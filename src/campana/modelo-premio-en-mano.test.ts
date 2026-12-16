@@ -4,8 +4,8 @@ import { leerCampana } from "./modelo";
 
 /**
  * El premio en mano en la lectura del sitio: qué se entrega, escrito en español y en inglés, en lugar de un monto. Solo va con
- * identidad persona y con todos los premios en "0". La sala lee el mismo campo y las dos lecturas tienen que aceptar y rechazar
- * lo mismo, porque lo que Tinkazo firma lo leen las dos.
+ * identidad persona y con todos los premios en "0". La sala lee el mismo campo y los casos compartidos tienen que recibir la
+ * misma respuesta en las dos lecturas, también con texto invisible, sustitutos sueltos y emojis en el tope.
  */
 
 const CIERRA = 1764356400000;
@@ -89,16 +89,51 @@ describe("leerCampana con premio en mano", () => {
     expect(Object.keys(lectura.campana)).not.toContain("premioEnMano");
   });
 
-  it("el premio escrito va de 1 a 60 caracteres en cada idioma", () => {
+  it("el premio escrito va de 1 a 60 puntos de código en cada idioma", () => {
     expect(delSitio({ ...MANO, premio_en_mano: { es: "a", en: "b" } }).ok).toBe(true);
     expect(delSitio({ ...MANO, premio_en_mano: { es: "a".repeat(60), en: "b".repeat(60) } }).ok).toBe(true);
+    expect(delSitio({ ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(60), en: "b" } }).ok).toBe(true);
     for (const malo of [
       { es: "", en: "Headphones" },
       { es: "Auriculares", en: "" },
       { es: "a".repeat(61), en: "Headphones" },
       { es: "Auriculares", en: "b".repeat(61) },
+      { es: "\u{1F381}".repeat(61), en: "Headphones" },
     ]) {
       expect(campoDelSitio({ ...MANO, premio_en_mano: malo }), JSON.stringify(malo)).toBe("premio_en_mano");
+    }
+  });
+
+  it("rechaza un premio que no tiene ningún carácter visible", () => {
+    for (const premio of ["\u{2800}", "\u{FE0F}", "\u{2028}", "\u{00A0} \u{2800}"]) {
+      expect(
+        campoDelSitio({ ...MANO, premio_en_mano: { es: premio, en: "Headphones" } }),
+        `es ${JSON.stringify(premio)}`,
+      ).toBe("premio_en_mano");
+      expect(
+        campoDelSitio({ ...MANO, premio_en_mano: { es: "Auriculares", en: premio } }),
+        `en ${JSON.stringify(premio)}`,
+      ).toBe("premio_en_mano");
+    }
+  });
+
+  it("saca una mitad de emoji suelta al leer, sin dejar la campaña sin abrir, y deja el emoji entero", () => {
+    const leido = (premio: Record<string, string>): unknown => {
+      const lectura = delSitio({ ...MANO, premio_en_mano: premio });
+      return lectura.ok ? lectura.campana.premioEnMano : lectura.campo;
+    };
+    expect(leido({ es: "\uD83DAuriculares", en: "Headphones" })).toEqual({ es: "Auriculares", en: "Headphones" });
+    expect(leido({ es: "Auriculares\uDE00", en: "Headphones\uD83D" })).toEqual({ es: "Auriculares", en: "Headphones" });
+    expect(leido({ es: "\u{1F381}", en: "\u{1F381}" })).toEqual({ es: "\u{1F381}", en: "\u{1F381}" });
+    // Firmado con la regla anterior: 60 unidades de UTF-16 con emojis (30 puntos) y una mitad suelta justo en el tope.
+    const treinta = "\u{1F381}".repeat(30);
+    expect(leido({ es: treinta, en: treinta })).toEqual({ es: treinta, en: treinta });
+    const justo = `${"x".repeat(58)}\uD83D\u{1F381}`.slice(0, 60);
+    expect(leido({ es: justo, en: "Headphones" })).toEqual({ es: "x".repeat(58), en: "Headphones" });
+    for (const premio of ["\uD83D", "\uDE00", "\uD83D "]) {
+      expect(campoDelSitio({ ...MANO, premio_en_mano: { es: premio, en: "Headphones" } }), JSON.stringify(premio)).toBe(
+        "premio_en_mano",
+      );
     }
   });
 
@@ -119,6 +154,15 @@ describe("el sitio y la sala leen igual el premio en mano", () => {
     ["sesenta caracteres", { ...MANO, premio_en_mano: { es: "a".repeat(60), en: "b".repeat(60) } }],
     ["sesenta y uno en español", { ...MANO, premio_en_mano: { es: "a".repeat(61), en: "b" } }],
     ["sesenta y uno en inglés", { ...MANO, premio_en_mano: { es: "a", en: "b".repeat(61) } }],
+    ["sesenta emojis", { ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(60), en: "\u{1F381}".repeat(60) } }],
+    ["sesenta y un emojis", { ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(61), en: "b" } }],
+    ["solo espacio braille", { ...MANO, premio_en_mano: { es: "\u{2800}", en: "b" } }],
+    ["solo selector de emoji", { ...MANO, premio_en_mano: { es: "a", en: "\u{FE0F}" } }],
+    ["solo separador de línea", { ...MANO, premio_en_mano: { es: "\u{2028}", en: "b" } }],
+    ["sustituto alto suelto", { ...MANO, premio_en_mano: { es: "\uD83DAuriculares", en: "b" } }],
+    ["sustituto bajo suelto", { ...MANO, premio_en_mano: { es: "a", en: "Headphones\uDE00" } }],
+    ["solo un sustituto suelto", { ...MANO, premio_en_mano: { es: "\uD83D", en: "b" } }],
+    ["sesenta unidades de la regla anterior con emojis", { ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(30), en: "b" } }],
     ["español vacío", { ...MANO, premio_en_mano: { es: "", en: "b" } }],
     ["inglés vacío", { ...MANO, premio_en_mano: { es: "a", en: "" } }],
     ["solo espacios en español", { ...MANO, premio_en_mano: { es: "   ", en: "b" } }],
@@ -161,5 +205,28 @@ describe("el sitio y la sala leen igual el premio en mano", () => {
       expect(sala.identidad).toBe("persona");
       expect(sitio.campana.premios.length).toBe(sala.premios);
     }
+  });
+});
+
+describe("lo firmado con la regla anterior sigue abriendo y lo nuevo se firma estricto", () => {
+  const conMitad = { ...MANO, premio_en_mano: { es: "\uD83DAuriculares", en: "Headphones\uDE00" } };
+  const treintaEmojis = { ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(30), en: "\u{1F381}".repeat(30) } };
+
+  it("un premio firmado con una mitad suelta se abre en el sitio y en la sala, ya limpio en el sitio", () => {
+    const sitio = delSitio(conMitad);
+    expect(sitio.ok && sitio.campana.premioEnMano).toEqual({ es: "Auriculares", en: "Headphones" });
+    expect(delaSala(conMitad).ok).toBe(true);
+  });
+
+  it("uno de 60 unidades con emojis se abre en las dos lecturas", () => {
+    expect(delSitio(treintaEmojis).ok).toBe(true);
+    expect(delaSala(treintaEmojis).ok).toBe(true);
+  });
+
+  it("lo que se firma por primera vez no acepta la mitad suelta, pero sí los 60 emojis", () => {
+    const alFirmar = (cambios: Record<string, unknown>) => leerTextoDeCampana(JSON.stringify({ ...base(), ...cambios }), CIERRA - 1, true);
+    expect(alFirmar(conMitad)).toEqual({ ok: false, motivo: "forma", campo: "premio_en_mano" });
+    expect(alFirmar(treintaEmojis).ok).toBe(true);
+    expect(alFirmar({ ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(60), en: "b" } }).ok).toBe(true);
   });
 });

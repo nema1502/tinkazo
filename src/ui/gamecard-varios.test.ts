@@ -12,9 +12,10 @@ import { SELECTOR } from "./recomendar";
  * clave de varios premios por convención y no tenía su texto: con dos premios o más la tarjeta la mostraba tal cual.
  */
 
-/** Los diez del selector (y, además, todo lo que el sitio sabe abrir: la demo y los auditores abren los que salieron). */
-const DIEZ: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi"];
-const TODOS: readonly Game[] = [...new Set<Game>([...DIEZ, ...SELECTOR, ...(Object.keys(NOMBRE) as Game[]), ...JUEGOS.map((j) => j.id)])];
+/** Los siete del selector, y los que salieron el 8 de diciembre de 2026 y siguen abriendo con `?demo=` (la demo y los auditores los abren). */
+const SIETE: readonly Game[] = ["race", "trompo", "pinata", "wheel", "sapo", "guajojo", "toborochi"];
+const FUERA: readonly Game[] = ["chovena", "teleferico", "oruro"];
+const TODOS: readonly Game[] = [...new Set<Game>([...SIETE, ...FUERA, ...SELECTOR, ...(Object.keys(NOMBRE) as Game[]), ...JUEGOS.map((j) => j.id)])];
 
 /** Una clave cruda: empieza con gc o jg y no tiene un solo espacio. */
 const esCruda = (texto: string): boolean => /^(gc|jg)\S*$/.test(texto);
@@ -43,9 +44,13 @@ afterEach(() => {
 });
 
 describe("la tarjeta de cómo se juega no muestra una clave cruda", () => {
-  it("los diez del selector están entre los que se recorren", () => {
-    for (const juego of DIEZ) {
+  it("los siete del selector están entre los que se recorren, y también los que salieron", () => {
+    for (const juego of SIETE) {
       expect(SELECTOR, juego).toContain(juego);
+      expect(TODOS, juego).toContain(juego);
+    }
+    for (const juego of FUERA) {
+      expect(SELECTOR, juego).not.toContain(juego);
       expect(TODOS, juego).toContain(juego);
     }
   });
@@ -105,10 +110,78 @@ describe("la regla de varios premios", () => {
 
   it("los que no tienen texto de varios premios dicen la regla y la nota general", () => {
     setLang("es");
-    for (const juego of ["trompo", "pinata", "wheel", "oruro"] as const) {
+    for (const juego of ["trompo", "pinata", "oruro"] as const) {
       const v = leer(juego, 5);
       expect(v.regla, juego).toBe(T.es[REGLA[juego] as string]);
       expect(v.extras, juego).toEqual([T.es.gcPrizesNote(5)]);
+    }
+  });
+});
+
+describe("la ruleta que gira una vez por premio (issue 424)", () => {
+  /** Abre la tarjeta con todo lo que puede cambiar su regla, lee lo que se ve y la cierra. */
+  function tarjeta(o: { personas?: number; premios: number; orden?: boolean; stand?: boolean; motorNuevo?: boolean; encadena?: boolean; cambiar?: boolean; repintarConMotor?: boolean }): Leido {
+    const t = showGameCard("wheel", o.personas ?? 18, o.premios, 0, undefined, "", undefined, o.orden ?? false, undefined, o.stand ?? false, o.motorNuevo ?? true, o.encadena ?? true);
+    try {
+      // El motor nuevo no arrancó: el de respaldo repinta la tarjeta con el mismo juego.
+      if (o.cambiar) t.update("wheel", false);
+      // Al revés: arrancó con el motor anterior y se repinta con el nuevo. Ahí la regla sí mira la cadena.
+      if (o.repintarConMotor) t.update("wheel", true);
+      const texto = (css: string): string => document.querySelector(css)?.textContent ?? "";
+      return { nombre: texto(".gc-nombre"), regla: texto(".gc-regla"), extras: [...document.querySelectorAll(".gc-extra")].map((e) => e.textContent ?? "") };
+    } finally {
+      t.hide();
+      document.querySelectorAll(".game-card").forEach((e) => e.remove());
+    }
+  }
+
+  it("con dos o tres premios dice que gira por cada uno, y con más, que gira para los tres primeros, sin la nota general", () => {
+    for (const lang of ["es", "en"] as const) {
+      setLang(lang);
+      for (const premios of [2, 3]) {
+        const v = tarjeta({ premios });
+        expect(v.regla, `${lang} ${premios}`).toBe(T[lang].gcWheelMany);
+        expect(v.extras).toEqual([]);
+      }
+      for (const premios of [4, 5, 12]) {
+        const v = tarjeta({ premios });
+        expect(v.regla, `${lang} ${premios}`).toBe(T[lang].gcWheelPodio);
+        expect(v.extras).toEqual([]);
+      }
+    }
+  });
+
+  it("con tantos premios como personas, en un orden, en el stand y con el motor anterior, la tarjeta de siempre", () => {
+    setLang("es");
+    // Ganan todos: gira una vez.
+    expect(tarjeta({ personas: 3, premios: 3 })).toMatchObject({ regla: T.es.gcWheel, extras: [T.es.gcPrizesNote(3)] });
+    // Un orden de turnos.
+    expect(tarjeta({ premios: 18, orden: true }).regla).toBe(T.es.gcWheelOrden);
+    // El stand: dice quién sale.
+    expect(tarjeta({ premios: 3, stand: true })).toMatchObject({ regla: T.es.gcStandWheel, extras: [T.es.gcStandNota(3)] });
+    // El motor anterior gira una vez: la regla de un giro con la nota de siempre.
+    expect(tarjeta({ premios: 3, motorNuevo: false })).toMatchObject({ regla: T.es.gcWheel, extras: [T.es.gcPrizesNote(3)] });
+    // Y si el motor nuevo no arranca, la tarjeta se repinta con la de un giro.
+    expect(tarjeta({ premios: 3, cambiar: true })).toMatchObject({ regla: T.es.gcWheel, extras: [T.es.gcPrizesNote(3)] });
+    // Con un premio, la de siempre.
+    expect(tarjeta({ premios: 1 })).toMatchObject({ regla: T.es.gcWheel, extras: [] });
+  });
+
+  it("sin la cadena en el show (el celular del sorteo normal) dice la regla de un giro, con tres premios y con más, y también al repintarla", () => {
+    for (const lang of ["es", "en"] as const) {
+      setLang(lang);
+      for (const premios of [2, 3, 4, 12]) {
+        expect(tarjeta({ premios, encadena: false }), `${lang} ${premios}`).toMatchObject({ regla: T[lang].gcWheel, extras: [T[lang].gcPrizesNote(premios)] });
+        expect(tarjeta({ premios, encadena: false, cambiar: true }), `${lang} ${premios} repintada`).toMatchObject({ regla: T[lang].gcWheel });
+      }
+      // Se abre con el motor anterior (la regla no mira la cadena) y se repinta con el nuevo: sin la cadena
+      // sigue diciendo un giro. Si update olvidara pasarle la cadena a la caja, diría los de varios giros.
+      for (const premios of [3, 12]) {
+        expect(tarjeta({ premios, motorNuevo: false, encadena: false, repintarConMotor: true }).regla, `${lang} ${premios} del motor anterior al nuevo`).toBe(T[lang].gcWheel);
+      }
+      // Con la cadena (la sala de una campaña o un ensayo, o Ver de nuevo), la de varios giros.
+      expect(tarjeta({ premios: 3, encadena: true }).regla).toBe(T[lang].gcWheelMany);
+      expect(tarjeta({ premios: 4, encadena: true }).regla).toBe(T[lang].gcWheelPodio);
     }
   });
 });

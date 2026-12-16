@@ -12,7 +12,9 @@
  * - Desde el 95 % del precio del paquete la orden queda pagada (los exchanges descuentan su comisión), más el recargo
  *   del QR entero si lo lleva: el recargo paga la verificación y la carga, sin tolerancia. Dos pagos de la misma orden
  *   suman. Un pago a una orden ya pagada no da nada: va entero a los sueltos como `repetido`. Así ningún paquete sale sin
- *   pasar por la venta pausada, el piso de créditos y el precio del día, que se miran al crear cada orden.
+ *   pasar por la venta pausada, el piso de créditos y el precio del día, que se miran al crear cada orden, salvo la
+ *   orden del permiso de terminar mientras su compra cargada reserva: esa no mira la pausa ni el piso, porque la
+ *   compra ya pasó el piso al dar el permiso.
  * - **Un pago nunca sirve para dos cuentas y nunca se pierde**: cada operación de Horizon se anota una sola vez, en
  *   `pagos` (atada a una orden, que es de una sola persona) o en `pagos_sueltos` (sin nota, una nota que no es de
  *   ninguna orden, otro activo, lo que sobra de una orden o un pago repetido). Lo suelto se asigna o se devuelve a mano.

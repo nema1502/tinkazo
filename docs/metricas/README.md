@@ -65,9 +65,20 @@ De dónde sale cada dato, para no creerle a un solo servidor:
    - en la ventana de 7 días, el RPC y el índice se cruzan. Si el RPC tiene eventos que todavía no aparecen en el índice, se informa sin fallar. Si el índice tiene más eventos, la comprobación falla.
 4. Cuenta el contrato vigente y los anteriores de `src/stellar/deployments.json`. De un contrato anterior solo entra lo que llega a su `ultimoId`: lo que se selle después ya no es un sorteo de Tinkazo.
 
+## El margen de los sellos
+
+`scripts/margen-sellos.mjs` dice con cuánto margen entró de verdad cada sello: el nacimiento de la ronda elegida menos la hora del ledger donde quedó (issue 76). El contrato pide 30 s como mínimo.
+
+```bash
+node scripts/margen-sellos.mjs --red mainnet
+node scripts/margen-sellos.mjs --red testnet --desde 2026-11-14 --hasta 2026-11-15
+```
+
+No usa el índice de eventos. La ronda y la hora del sello las guarda el propio contrato en cada sorteo (`round` y `sealed_at`), y se leen de su almacenamiento con el RPC mientras el sorteo siga vivo, unos 120 días. Quién pagó la comisión sale de la transacción del `seal`, buscada en Horizon entre las del ledger del sello. La tabla separa el uso real de las cuentas internas y de la lista de ejemplo, y cada uno por camino: la comisión la pagó otra cuenta (el portero, que se reconoce por su configuración, o el proveedor de la billetera de Google), la pagó quien firma (Varial, la cuenta de prueba o la línea de comandos), o el sello llegó desde otro contrato. No muestra cuentas de quien organiza, y `--json` guarda el margen de cada sello sin ellas.
+
 ## Los datos crudos de testnet
 
-El historial de testnet se borra el 16 de diciembre de 2026. Los eventos, las transacciones y la foto del día están guardados fuera del repo (privados, porque traen cuentas): `--crudos <carpeta>` los escribe, y `--desde-crudos <carpeta>` recalcula sin red. Los totales de este directorio son lo público; lo recalculable contra la red es todo lo de mainnet y, hasta el 16 de diciembre, lo de testnet.
+El historial de testnet se borra en cada reinicio de la red de prueba, que suele ser de 2 a 4 veces por año, a las 17:00 UTC y con al menos dos semanas de aviso en el panel de Stellar. Los eventos, las transacciones y la foto del día están guardados fuera del repo (privados, porque traen cuentas): `--crudos <carpeta>` los escribe, y `--desde-crudos <carpeta>` recalcula sin red. Los totales de este directorio son lo público; lo recalculable contra la red es todo lo de mainnet y, hasta el próximo reinicio, lo de testnet.
 
 ## Cómo programarlo
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-titulo-clave="titTerminos" data-desc-clave="descTerminos">
+<html lang="es" data-campanas="%VITE_CAMPANAS%" data-titulo-clave="titTerminos" data-desc-clave="descTerminos">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -39,17 +39,20 @@
     <nav class="topnav" aria-label="páginas">
       <a href="/#sortear" class="nav-app" data-i="navSortear">Sortear</a>
       <a href="/#mis-sorteos" data-i="navMis">Mis sorteos</a>
+      <!-- La entrada de las empresas, la misma de la portada: se ve solo con las campañas abiertas (el atributo data-campanas de html y styles.css). Esta, con el nombre corto, va en la fila del celular desde 412 px. La de Más lleva los dos nombres y en escritorio va en la fila. -->
+      <a href="/crear-campana.html" class="nav-empresas-cel" data-campana-enlace data-i="navEmpresasC">Empresas</a>
       <div class="mas">
         <button type="button" class="mas-btn" aria-expanded="false" aria-controls="mas-lista" data-i="navMas">Más</button>
         <div class="mas-lista" id="mas-lista">
           <a href="/juegos.html" data-i="navJuegos">Juegos</a>
           <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
+          <a href="/crear-campana.html" data-campana-enlace><span class="nav-emp-l" data-i="navEmpresas">Para empresas</span><span class="nav-emp-c" data-i="navEmpresasC">Empresas</span></a>
         </div>
       </div>
     </nav>
     <nav class="langs" aria-label="idioma">
-      <button id="l-es" class="on">es</button>
-      <button id="l-en">en</button>
+      <button id="l-es" class="on" data-i-aria="langEs" data-i-title="langEs" aria-label="Español (español)" title="Español (español)">es</button>
+      <button id="l-en" data-i-aria="langEn" data-i-title="langEn" aria-label="English (inglés)" title="English (inglés)">en</button>
     </nav>
   </div>
 </header>
@@ -91,7 +94,8 @@
       <h3 data-i="tmRetiroT">Si retirás tu dinero</h3>
       <p data-i="tmRetiroB">Recibir un premio en tu cuenta de Tinkazo es gratis, e ingresar dólares digitales a tu cuenta también.
         Retirar dólares digitales de tu cuenta de Google de Tinkazo a otra cuenta cuesta {c} dólares digitales por retiro,
-        sea cual sea el monto, y lo ves antes de confirmar.</p>
+        sea cual sea el monto, y lo ves antes de confirmar.
+        Lo menos que se retira son {k} dólares digitales: llega {l} y el costo es {c}.</p>
     </article>
     </template>
     <!-- La inscripción en tu evento: entra solo con el cobro del evento prendido (src/evento-texto.ts), que cambia {chico} y {grande} por los precios. -->
@@ -102,12 +106,13 @@
       <p data-i-html="tmEventoDia">Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo. Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> y te devolvemos el pago anterior, menos la parte del pago que corresponde a los sorteos que ya usaste. Los que no usaste se quitan.</p>
     </article>
     </template>
-    <!-- Lo que cuesta una campaña de empresa: entra solo con la comisión configurada (src/comision-texto.ts), que cambia {p} y {m} por los números. -->
+    <!-- Lo que cuesta una campaña de empresa: entra solo con la comisión configurada (src/comision-texto.ts), que cambia {p}, {m} y {c} por los números. -->
     <template data-con-comision>
     <article class="nota" id="comision" data-comision>
       <h3 data-i="tmComisionT">Si tu empresa sortea premios</h3>
       <p data-i="tmComisionB">Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m},
-        antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. Participar es gratis, siempre.</p>
+        antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos.
+        Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más, y también lo paga la empresa. Participar es gratis, siempre.</p>
     </article>
     </template>
     <article class="nota">
@@ -167,7 +172,7 @@
     </ul>
     </details>
     <ul class="tm-mas" style="max-width: 680px; color: var(--ink2); font-size: 14px; margin: 14px 0 0 18px; display: grid; gap: 8px">
-      <li data-i="tmMore3">Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. En el modo Prueba, guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.</li>
+      <li data-i="tmMore3">Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. En el modo Prueba, guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.</li>
       <li data-i-html="tmMore5">¿Dudas, o algo que corregir? Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.</li>
     </ul>
     <p class="row"><a class="mini" href="https://github.com/nema1502/tinkazo/blob/main/docs/legal.md" target="_blank" rel="noopener" data-i="tmLinkLegal">Lo que averiguamos de las leyes, país por país ↗</a><a class="mini" href="https://github.com/nema1502/tinkazo/issues" target="_blank" rel="noopener" data-i="sgLinkIssue">Abrir un issue ↗</a></p>
@@ -181,22 +186,28 @@
 
 <footer><div class="bar">
   <span data-i="footL">Tinkazo</span>
-  <nav class="pies" aria-label="secciones">
+  <nav class="pies pies-corto" aria-label="secciones">
     <a href="/juegos.html" data-i="navJuegos">Juegos</a>
     <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
-    <a href="/historia.html" data-i="navHistoria">Historia</a>
-    <a href="/marca.html" data-i="navMarca">Marca</a>
-    <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
     <a href="/precios.html" data-i="navPrecios">Precios</a>
-    <a href="/terminos.html" data-i="navTerminos">Términos</a>
-    <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
-    <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
-    <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
-    <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
-    <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
-    <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
-    <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
+    <a href="/crear-campana.html" data-campana-enlace data-i="navEmpresas">Para empresas</a>
+    <a href="/terminos.html" aria-current="page" data-i="navTerminos">Términos</a>
     <a href="https://tally.so/r/KpzoAA" target="_blank" rel="noopener" data-feedback="pie" data-i="navFeedback">Contanos qué mejorar</a>
+    <details class="pies-mas">
+      <summary data-i="navMasPaginas">Más páginas</summary>
+      <div class="pies-lista">
+        <a href="/historia.html" data-i="navHistoria">Historia</a>
+        <a href="/marca.html" data-i="navMarca">Marca</a>
+        <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
+        <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
+        <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
+        <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
+        <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
+        <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
+        <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
+        <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
+      </div>
+    </details>
   </nav>
   <span data-i="footR">Hecho con ♥ en Bolivia</span>
 </div></footer>

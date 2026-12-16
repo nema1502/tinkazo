@@ -2,6 +2,7 @@ import { Account, Asset, Keypair, Networks, Operation, type Transaction, Transac
 import type { CosignRequest } from "@pollar/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { almacenEnMemoria, reiniciar } from "./pollar-falso";
+import { candadoDePrueba } from "./candado-de-prueba";
 import { errorKey } from "./errores";
 
 /**
@@ -100,6 +101,8 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", almacenEnMemoria());
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "info").mockImplementation(() => undefined);
+  // Un candado por prueba: un voto sin respuesta lo retiene 65 s, y no tiene que trabar a la prueba siguiente.
+  Object.defineProperty(navigator, "locks", { value: candadoDePrueba().locks, configurable: true, writable: true });
   h.billetera = { address: P, provisioning: "CREATING", existsOnStellar: false };
   pollarWallet.address = P;
   pedido = pedidoDe(buena());
@@ -121,6 +124,7 @@ afterEach(async () => {
   expect(h.llamadas).not.toContain("reject");
   expect(h.llamadas).not.toContain("cancel");
   await pollarWallet.disconnect();
+  Reflect.deleteProperty(navigator, "locks");
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -129,7 +133,7 @@ afterEach(async () => {
 describe("activarCuenta con el pedido de la prueba en vivo", () => {
   it("lee, pide de nuevo una vez, verifica ese mismo objeto y estampa la propuesta de verify", async () => {
     await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
-    expect(llamadasDeCofirma()).toEqual(["refreshWalletState", "pending", "recovery.status", "refresh", "verify", "relay"]);
+    expect(llamadasDeCofirma()).toEqual(["refreshWalletState", "pending", "recovery.status", "refresh", "verify", "stamp", "relay"]);
     expect(h.argumentos.refresh).toEqual([["pedido-1"]]);
     expect(h.argumentos.verify?.[0]?.[0]).toBe(refrescado);
     const verificacion = await kitReal.verify(refrescado as unknown as CosignRequest);
@@ -139,6 +143,8 @@ describe("activarCuenta con el pedido de la prueba en vivo", () => {
     expect((cuerpo as { parameters: unknown }).parameters).toEqual(verificacion.proposal.body.parameters);
     expect((cuerpo as { organizationId: unknown }).organizationId).toBe(SUB);
     expect(opciones).toEqual({ requestId: "pedido-1" });
+    // La firma previa es sobre el mismo cuerpo que manda el voto, tal como el kit lo serializa.
+    expect(h.argumentos.stamp).toEqual([[JSON.stringify(cuerpo)]]);
     expect(votos()).toBeNull();
   });
 
@@ -367,7 +373,20 @@ describe("cómo termina", () => {
     expect(votos()).toBe("1");
   });
 
-  it("con dos votos fallados en esta pestaña: pollar-activacion-tope, sin tocar la co-firma", async () => {
+  it("el mismo pedido votado y FAILED: el toque siguiente no lo vota otra vez ni cuenta, y falla igual", async () => {
+    h.impl.relay = async () => ({ status: 200, body: {}, request: { ...refrescado, status: "FAILED", activityId: "actividad-1" } });
+    h.impl.get = async (id: string) => ({ ...pedido, id, status: "FAILED", activityId: "actividad-1" });
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-fallo");
+    expect(votos()).toBe("1");
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-fallo");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+    expect(votos()).toBe("1");
+  });
+
+  it("con dos votos fallados en esta pestaña (dos pedidos distintos, para llegar al tope): pollar-activacion-tope, sin tocar la co-firma", async () => {
+    // Cada lectura trae un pedido nuevo: el que esta página ya votó no se vota otra vez, se mira.
+    let n = 0;
+    h.impl.pending = async () => [{ ...structuredClone(pedido), id: `pedido-${++n}` }];
     h.impl.relay = async () => ({ status: 200, body: {}, request: { ...refrescado, status: "FAILED", activityId: "actividad-1" } });
     await falla(pollarWallet.activarCuenta());
     await falla(pollarWallet.activarCuenta());
@@ -392,14 +411,98 @@ describe("los errores del kit no salen con su cuerpo", () => {
     expect(votos()).toBe("1");
   });
 
-  it("un corte de red al votar sale con un código de red y cuenta como voto fallado", async () => {
+  it("un corte de red al votar no se vota otra vez: se mira el pedido, y si quedó aprobado, activada sin contar", async () => {
     h.impl.relay = async () => {
       throw new kit.PollarNetworkError("Request timed out");
     };
-    const e = await falla(pollarWallet.activarCuenta());
-    expect(e.message).toBe("SDK_NETWORK_TIMEOUT");
-    expect(["rpcDown", "offline"]).toContain(errorKey(e));
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+    expect(h.argumentos.get?.[0]).toEqual(["pedido-1", { sync: true }]);
+    expect(votos()).toBeNull();
+  });
+
+  // El kit arma su error con el código que trae la respuesta del proveedor, y lo deja también en el cuerpo.
+  const delProveedor = (code: string, extra: Record<string, unknown> = {}): Error => new kit.PollarApiError(code, { code, ...extra });
+
+  it.each([
+    ["este aparato que no puede aprobar", "SDK_COSIGN_DEVICE_NOT_ENROLLED", "pollar-activacion-fallo"],
+    ["lo armado que no coincide con el pedido", "SDK_COSIGN_VERIFICATION_FAILED", "pollar-activacion-fallo"],
+  ])("un voto que el proveedor rechaza antes de mandarlo (%s): el toque siguiente vota otra vez, y el tope de votos fallados frena al tercero", async (_que, code, mensaje) => {
+    h.impl.relay = async () => {
+      throw delProveedor(code, { details: "rechazado" });
+    };
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe(mensaje);
     expect(votos()).toBe("1");
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe(mensaje);
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(2);
+    expect(votos()).toBe("2");
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-tope");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(2);
+  });
+
+  it.each([
+    ["la falla del servicio de firma", "SDK_COSIGN_UPSTREAM_ERROR", "pollar-activacion-fallo"],
+    ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "SDK_CREDITS_INSUFFICIENT"],
+  ])("un voto que falla con un código que puede llegar con el voto adentro (%s): sale con su motivo, y el toque siguiente no vota, mira", async (_que, code, mensaje) => {
+    h.impl.relay = async () => {
+      throw delProveedor(code, { details: "rechazado" });
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (r: Pedido) => r;
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe(mensaje);
+    expect(votos()).toBe("1");
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("pendiente");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+    expect(votos()).toBe("1");
+  });
+
+  it("una respuesta de error sin el código del proveedor (la página de un intermediario): el toque siguiente no vota, mira", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarApiError("SDK_COSIGN_UPSTREAM_ERROR", {});
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (r: Pedido) => r;
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-fallo");
+    expect(votos()).toBe("1");
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("pendiente");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+    expect(h.llamadas.filter((n) => n === "refresh")).toHaveLength(1);
+  });
+
+  it("el voto salió y la lectura de después falla con un error del proveedor: el toque siguiente no vota, mira", async () => {
+    h.impl.relay = async () => ({ status: 200, body: {} });
+    let lecturas = 0;
+    h.impl.get = async (id: string) => {
+      if (++lecturas === 1) throw delProveedor("SDK_COSIGN_REQUEST_NOT_FOUND");
+      return aprobado({ ...pedido, id });
+    };
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-fallo");
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+  });
+
+  it("el tope de diez segundos de un pedido del kit antes del voto: pollar-activacion-tarda, sin votar ni contar", async () => {
+    h.impl.pending = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 10000ms");
+    };
+    const e = await falla(pollarWallet.activarCuenta());
+    expect(e.message).toBe("pollar-activacion-tarda");
+    expect(h.llamadas).not.toContain("relay");
+    expect(votos()).toBeNull();
+  });
+
+  it("el mismo tope sin conexión es de red", async () => {
+    h.impl.pending = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 10000ms");
+    };
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    try {
+      const e = await falla(pollarWallet.activarCuenta());
+      expect(e.message).toBe("SDK_NETWORK_TIMEOUT");
+      expect(["rpcDown", "offline"]).toContain(errorKey(e));
+    } finally {
+      Reflect.deleteProperty(navigator, "onLine");
+    }
   });
 
   it("sin créditos al leer los pedidos: el código de créditos, sin contar un voto", async () => {

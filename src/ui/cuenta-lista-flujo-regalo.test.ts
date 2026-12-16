@@ -115,18 +115,36 @@ describe("con el gratis por mes (VITE_GRATIS_MES=1), lo sabido vale en su mes de
     vi.stubEnv("VITE_GRATIS_MES", "1");
     vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-01T03:59:00.000Z"));
+    vi.setSystemTime(new Date("2026-11-30T03:59:00.000Z"));
     h.bienvenida = null;
     const f = await flujo();
     expect(await f.regaloDisponible()).toBeNull();
     expect(await f.regaloDisponible()).toBeNull();
     expect(h.estados).toBe(1);
-    // El 1 de diciembre a las 00:00 de La Paz: lo de noviembre ya no vale.
-    vi.setSystemTime(new Date("2026-12-01T04:00:00.000Z"));
+    // El 30 de noviembre a las 00:00 de La Paz el servicio todavía cuenta noviembre.
+    vi.setSystemTime(new Date("2026-11-30T04:00:00.000Z"));
+    expect(await f.regaloDisponible()).toBeNull();
+    expect(h.estados).toBe(1);
+    // Un milisegundo después, el servicio ya cuenta diciembre (24 horas antes del fin del mes): lo de noviembre ya no vale.
+    vi.setSystemTime(new Date("2026-11-30T04:00:00.001Z"));
     h.bienvenida = { estado: "lista", sorteos: 5 };
     expect(await f.regaloDisponible()).toBe(5);
     expect(h.estados).toBe(2);
     expect(await f.regaloDisponible()).toBe(5);
+    expect(h.estados).toBe(2);
+  });
+
+  it("sin el plazo del servidor, lo leído vale hasta su cambio de mes, 24 horas antes del fin del mes de Bolivia", async () => {
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-29T12:00:00.000Z"));
+    h.bienvenida = null;
+    const f = await flujo();
+    expect(await f.leerElRegalo()).toEqual({ disponible: null, nuncaTuvo: false, hasta: Date.parse("2026-11-30T04:00:00.001Z") });
+    // En las últimas 24 horas de noviembre el servidor ya cuenta diciembre: lo que se lee vale hasta su cambio a enero.
+    vi.setSystemTime(new Date("2026-11-30T04:00:00.001Z"));
+    expect(await f.leerElRegalo()).toEqual({ disponible: null, nuncaTuvo: false, hasta: Date.parse("2026-12-31T04:00:00.001Z") });
     expect(h.estados).toBe(2);
   });
 
@@ -147,12 +165,12 @@ describe("con el gratis por mes (VITE_GRATIS_MES=1), lo sabido vale en su mes de
     vi.stubEnv("VITE_GRATIS_MES", "1");
     vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-01T03:59:59.000Z"));
+    vi.setSystemTime(new Date("2026-11-30T03:59:59.000Z"));
     const f = await flujo();
     expect(await f.regaloDisponible()).toBe(3);
     const pedido = f.recibirRegalo();
-    // Contesta ya en diciembre: lo sabido queda con el mes de noviembre, y en diciembre se vuelve a preguntar.
-    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    // Contesta cuando el servicio ya cuenta diciembre: lo sabido queda con el mes de noviembre, y en diciembre se vuelve a preguntar.
+    vi.setSystemTime(new Date("2026-11-30T04:00:01.000Z"));
     expect(await pedido).toBe("dado");
     h.bienvenida = { estado: "lista", sorteos: 5 };
     expect(await f.regaloDisponible()).toBe(5);
@@ -185,13 +203,14 @@ describe("con el gratis por mes (VITE_GRATIS_MES=1), lo sabido vale en su mes de
     vi.stubEnv("VITE_GRATIS_MES", "1");
     vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-01T03:59:00.000Z"));
+    vi.setSystemTime(new Date("2026-11-30T03:59:00.000Z"));
     h.bienvenida = null;
     // Para el servidor ya es diciembre y le falta casi todo el mes.
     h.gratisMes = { mes: "2026-12", faltaMs: 30 * 24 * 3_600_000 };
     const f = await flujo();
     expect(await f.regaloDisponible()).toBeNull();
-    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    // Pasa el cambio de mes que el aparato calcula solo, 24 horas antes del fin de noviembre.
+    vi.setSystemTime(new Date("2026-11-30T04:00:01.000Z"));
     expect(await f.regaloDisponible()).toBeNull();
     expect(h.estados).toBe(1);
   });

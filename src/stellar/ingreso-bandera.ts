@@ -8,7 +8,7 @@ import { network } from "./config";
  * Con 1 y en Prueba. Cualquier otro valor la deja apagada, y en Oficial nunca vale: ahí sin cuenta no se sortea. La
  * variable se lee en cada llamada y la red solo si la variable es 1, así apagada no depende de nada más.
  */
-export function ingresoPlanB(env: Record<string, unknown> = import.meta.env, red?: string): boolean {
+export function ingresoPlanB(env?: Record<string, unknown>, red?: string): boolean {
   if (!ingresoPlanBPrendida(env)) return false;
   return (red ?? network.name) === "testnet";
 }
@@ -19,6 +19,6 @@ export function ingresoPlanB(env: Record<string, unknown> = import.meta.env, red
  * ofrece ni se elige nada, pero una marca dejada en Prueba tiene que borrarse al entrar con una cuenta, y no revivir sola
  * al volver a Prueba.
  */
-export function ingresoPlanBPrendida(env: Record<string, unknown> = import.meta.env): boolean {
-  return env.VITE_INGRESO_PLAN_B === "1";
+export function ingresoPlanBPrendida(env?: Record<string, unknown>): boolean {
+  return (env ? env.VITE_INGRESO_PLAN_B : import.meta.env.VITE_INGRESO_PLAN_B) === "1";
 }

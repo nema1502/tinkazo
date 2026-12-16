@@ -236,6 +236,7 @@ describe("estado y exportar", () => {
       "pagos_sueltos",
       "reserva",
       "sellos_portero",
+      "sorteos_conocidos",
       "sorteos_devueltos",
       "uso",
     ]);

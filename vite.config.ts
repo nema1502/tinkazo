@@ -1,12 +1,13 @@
 /// <reference types="vitest/config" />
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
+import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
 import {
   aplicarGratisMes,
   conGratisMesEnLaPagina,
@@ -23,8 +24,10 @@ import {
   sorteosDelGratisMes,
 } from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
+import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
+import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 
 type Dict = Record<string, unknown>;
 
@@ -43,6 +46,10 @@ type Dict = Record<string, unknown>;
  * las cadenas entre comillas de su código (la entrada y lo que importa sin
  * `import()`) que son claves del diccionario. Sobra alguna, no falta ninguna:
  * así entran también las que el código pone a mano, como `t("vCheckList")`.
+ * Lo que la página baja aparte con `import()` y pinta con estos mismos textos
+ * suma también sus claves, de la lista de `src/campana/partes-del-celular.ts`:
+ * las pantallas de después del sorteo del celular bajan en su propio trozo y
+ * sus textos siguen llegando con la página.
  *
  * La herramienta (`index.html`) importa `i18n.ts` y sigue con el diccionario
  * entero, porque los juegos lo usan con `T[getLang()]` y `t()`.
@@ -126,7 +133,11 @@ function textosPorPagina(): Plugin {
           }
           claves.add(k);
         }
-        for (const archivo of entradas.flatMap(alcanzables)) {
+        // Lo que la página baja aparte y pinta con estos textos aporta sus claves como si lo importara la entrada.
+        const aparte = entradas.flatMap((e) =>
+          (BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA[relative(raiz, e).split("\\").join("/")] ?? []).map((f) => resolve(raiz, f)),
+        );
+        for (const archivo of new Set([...entradas, ...aparte].flatMap(alcanzables))) {
           for (const m of readFileSync(archivo, "utf8").matchAll(/(["'`])([A-Za-z][A-Za-z0-9]*)\1/g)) {
             const k = m[2] as string;
             if (typeof T.es[k] === "string" && typeof T.en[k] === "string") claves.add(k);
@@ -184,10 +195,11 @@ function validarModoPremios(): Plugin {
 }
 
 /**
- * Los diccionarios cuyos textos se leen en las páginas aunque el sitio abra en Prueba: el base, el del modo Oficial y la
- * respuesta de la portada con el costo del retiro, que se pone encima de los dos.
+ * Los diccionarios cuyos textos se leen en las páginas aunque el sitio abra en Prueba: el base, el del modo Oficial, los
+ * textos sin la comisión de las campañas, que se ponen encima de los dos mientras la comisión no está configurada, y la
+ * respuesta de la portada con el costo del retiro, que va encima de todos.
  */
-const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/costo-del-retiro-portada.ts"];
+const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/comision-en-textos.ts", "src/costo-del-retiro-portada.ts"];
 
 /**
  * La publicación de producción con la venta de sorteos abierta no sale mientras las páginas, como salen construidas
@@ -321,8 +333,11 @@ function validarCostoDelRetiro(): Plugin {
     apply: "build",
     config(_config, { mode }) {
       const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
-      // La portada como sale construida: con la venta abierta, con la respuesta de la compra (`paginaConCobro`).
-      const portada = { "index.html": paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8")) };
+      // La portada como sale construida: con la venta abierta, con la respuesta de la compra (`paginaConCobro`), y sin la
+      // comisión configurada, sin su anuncio (`sinLaComisionEnLaPagina`). Así este freno solo mira lo del retiro: sin la
+      // comisión no puede parar una publicación.
+      const conLaCompra = paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8"));
+      const portada = { "index.html": sinLaComisionEnLaPagina(env, "index.html", conLaCompra).html };
       const problemas = [
         ...problemasDelRetiro(env, { cuentaDeCobros: cuentaDeCobrosDelWrangler() }),
         ...problemasDeLaPortadaConRetiro(env, portada),
@@ -372,6 +387,53 @@ function validarComision(): Plugin {
     },
     generateBundle() {
       if (publicar) this.emitFile({ type: "asset", fileName: "comision.json", source: `${JSON.stringify(publicar)}\n` });
+    },
+  };
+}
+
+/**
+ * El HTML de la ruleta y de Precios sin el anuncio de la comisión cuando el build no la tiene configurada
+ * (`src/comision-en-textos.ts`): ese build no la cobra, y el HTML es lo que leen los buscadores y la vista previa al
+ * compartir. Reescribe las frases con las mismas que dice el diccionario sin la comisión. Con la comisión configurada el
+ * HTML sale tal cual. Nunca frena una publicación: si la frase no está, avisa y sigue. Va después de la compra y antes del
+ * gratis por mes, como en `i18n.ts`.
+ */
+function sinLaComisionEnLasPaginas(): Plugin {
+  let entorno: Record<string, string> = {};
+  return {
+    name: "tinkazo:sin-la-comision",
+    configResolved(c) {
+      entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, ctx) {
+        const { html: nuevo, avisos } = sinLaComisionEnLaPagina(entorno, basename(ctx.filename), html);
+        for (const aviso of avisos) console.warn(`[tinkazo:sin-la-comision] ${aviso}`);
+        return nuevo;
+      },
+    },
+  };
+}
+
+/**
+ * Deja `banderas.json` en la carpeta publicada, en todo armado: cada variable `VITE_` del entorno de ese armado, menos las
+ * del sistema de publicación. El código del sitio lee por su nombre solo lo que usa (issue 341), así que ya no queda escrito
+ * el entorno entero, y la vigilancia de banderas (`pnpm check:banderas`) lee de este archivo lo que antes sacaba del código.
+ * El valor va escrito solo si es una bandera conocida (`1`, `mainnet`, `premios`...). De un monto, una cuenta o una llave va
+ * solo `definida`: el archivo es público. Ninguna página lo carga, así que no suma peso al sitio. Qué entra y qué se escribe
+ * lo decide `banderasDelArmado`, con sus pruebas.
+ */
+function publicarBanderas(): Plugin {
+  let contenido: Record<string, string> = {};
+  return {
+    name: "tinkazo:banderas",
+    apply: "build",
+    config(_config, { mode }) {
+      contenido = banderasDelArmado(loadEnv(mode, __dirname, ["VITE_"]));
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: ARCHIVO_DE_BANDERAS, source: `${JSON.stringify(contenido, null, 2)}\n` });
     },
   };
 }
@@ -584,8 +646,10 @@ export default defineConfig({
     validarModoPremios(),
     validarCostoDelRetiro(),
     validarComision(),
+    publicarBanderas(),
     validarPaginasConCobro(),
     compraEnLasPaginas(),
+    sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
     textosPorPagina(),
     adelantarLectura(),

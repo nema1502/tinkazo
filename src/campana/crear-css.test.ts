@@ -82,9 +82,28 @@ describe("la página para armar campañas, en el celular", () => {
     expect(abierta).toMatch(/flex-direction:\s*column\s*;/u);
   });
 
-  it("la barra de la vista tiene dos filas y las cuatro pestañas son una grilla de cuatro columnas iguales", () => {
+  it("la barra de la vista tiene el botón de volver y las cuatro pestañas son una grilla de cuatro columnas arriba del celular", () => {
     expect(regla(".ccp-vista-barra")).toMatch(/flex-direction:\s*column\s*;/u);
-    expect(regla(".ccp-pestanas")).toMatch(/grid-template-columns:\s*repeat\(4,\s*1fr\)/u);
+    expect(regla(".ccp-pestanas")).toMatch(/grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/u);
+    expect(regla(".ccp-caja")).toMatch(/flex-direction:\s*column\s*;/u);
+  });
+
+  it("las pestañas del celular tienen el mismo margen que el botón de volver, letra de 14 px o más y 44 px de alto", () => {
+    expect(regla(".ccp-pestanas")).toMatch(/padding:\s*0 16px\s*;/u);
+    expect(regla(".ccp-vista-barra")).toMatch(/padding:\s*8px 16px/u);
+    expect(regla(".ccp-pestana")).toMatch(/font-size:\s*(?:1[4-9]|[2-9]\d)px\s*;/u);
+    expect(regla(".ccp-pestana")).toMatch(/min-height:\s*(?:4[4-9]|[5-9]\d)px\s*;/u);
+  });
+
+  it("en el celular la elegida tapa la línea de arriba del marco y las otras quedan atrás", () => {
+    const elegida = regla('.ccp-pestana[aria-selected="true"]');
+    expect(elegida).toMatch(/background:\s*var\(--teal\)/u);
+    expect(elegida).toMatch(/border-bottom:\s*0\s*;/u);
+    expect(elegida).toMatch(/margin-bottom:\s*-2px\s*;/u);
+    expect(elegida).toMatch(/z-index:\s*2\s*;/u);
+    expect(regla(".ccp-pestana")).toMatch(/z-index:\s*1\s*;/u);
+    expect(regla(".ccp-pestana")).toMatch(/background:\s*var\(--field\)/u);
+    expect(regla(".ccp-marco")).toMatch(/border-top:\s*2px solid var\(--ink\)/u);
   });
 
   it("el iframe de la vista abierta llena lo que queda y no resta un alto fijo", () => {
@@ -106,9 +125,9 @@ describe("la página para armar campañas, en el celular", () => {
     }
   });
 
-  it("no usa colores sueltos: todo sale de las variables del sitio, salvo el fondo del marco del celular", () => {
+  it("no usa colores sueltos: todo sale de las variables del sitio, salvo el fondo del marco del celular y las dos placas del logo de la tarjeta chica (blanca, y la oscura de la tarjeta para compartir)", () => {
     const sueltos = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/gu)].map((m) => m[0]);
-    expect(sueltos).toEqual(["#fff"]);
+    expect(sueltos).toEqual(["#fff", "#171126", "#fff"]);
   });
 
   it("apaga las animaciones para quien lo pide", () => {
@@ -131,9 +150,34 @@ describe("la página para armar campañas, en una laptop", () => {
     expect(laptop).toMatch(/\.ccp-marco iframe \{[^}]*width:\s*390px\s*;\s*height:\s*844px/u);
   });
 
-  it("las cuatro pestañas van en vertical al costado del marco", () => {
+  it("las pestañas van en una columna al costado izquierdo del celular, dentro de la misma caja que el marco", () => {
     expect(laptop).toMatch(/\.ccp-pestanas \{[^}]*flex-direction:\s*column/u);
+    expect(laptop).toMatch(/\.ccp-pestanas \{[^}]*width:\s*var\(--ccp-ancho-pestanas\)/u);
     expect(laptop).toMatch(/\.ccp-vista \{[^}]*flex-direction:\s*row/u);
+    expect(laptop).toMatch(/\.ccp-caja \{[^}]*flex-direction:\s*row/u);
+  });
+
+  it("el ancho de las pestañas es propio, no depende de la escala, y la caja suma el borde del marco", () => {
+    expect(laptop).toMatch(/--ccp-ancho-pestanas:\s*(?:9[6-9]|1\d\d)px\s*;/u);
+    expect(laptop).toMatch(/\.ccp-caja \{[^}]*width:\s*calc\(var\(--ccp-ancho-pestanas\) \+ 390px \* var\(--ccp-escala, 1\) \+ 12px\)/u);
+    expect(laptop).not.toMatch(/\.ccp-pestanas \{[^}]*--ccp-escala/u);
+  });
+
+  it("cada pestaña de la columna mide 44 px o más, con letra de 14 px o más, y el rótulo parte solo entre palabras", () => {
+    expect(laptop).toMatch(/\.ccp-pestana \{[^}]*min-height:\s*(?:4[4-9]|[5-9]\d)px/u);
+    expect(laptop).toMatch(/\.ccp-pestana \{[^}]*font-size:\s*(?:1[4-9]|[2-9]\d)px/u);
+    expect(regla(".ccp-pestana")).toMatch(/overflow-wrap:\s*normal\s*;/u);
+    expect(css).not.toMatch(/\.ccp-pestana[^{]*\{[^}]*(?:word-break:\s*break-all|overflow-wrap:\s*(?:anywhere|break-word))/u);
+  });
+
+  it("la pestaña elegida cruza el borde del celular y su color entra en el marco, y las otras quedan atrás y corridas hacia afuera", () => {
+    expect(regla('.ccp-pestana[aria-selected="true"]')).toMatch(/background:\s*var\(--teal\)/u);
+    expect(laptop).toMatch(/\.ccp-pestana\[aria-selected="true"\] \{[^}]*margin-right:\s*-6px/u);
+    expect(laptop).toMatch(/\.ccp-pestana\[aria-selected="true"\] \{[^}]*border-right:\s*0/u);
+    expect(regla('.ccp-pestana[aria-selected="true"]')).toMatch(/z-index:\s*2/u);
+    expect(regla(".ccp-pestana")).toMatch(/z-index:\s*1/u);
+    expect(laptop).toMatch(/\.ccp-pestana \{[^}]*margin-right:\s*6px/u);
+    expect(laptop).toMatch(/\.ccp-marco \{[^}]*border:\s*6px solid var\(--ink\)/u);
   });
 
   it("los montos son una grilla de cuatro columnas que llena el ancho, de 56 a 72 px de alto y con letra de 24 a 40 px", () => {
@@ -217,5 +261,37 @@ describe("el aire antes de la barra fija", () => {
   it("el paso deja 16 px abajo en el celular para que el último renglón no toque la barra, y ninguno en la laptop, donde la barra no es fija", () => {
     expect(regla(".ccp-paso")).toMatch(/padding-bottom:\s*16px\s*;/u);
     expect(bloqueDeLaptop()).toMatch(/\.ccp-paso \{[^}]*padding-bottom:\s*0\s*;/u);
+  });
+});
+
+describe("la tarjeta chica del paso 1", () => {
+  it("se esconde por el atributo hidden, que gana sobre su display", () => {
+    // Que no se vea en laptop ni fuera del paso 1 lo hace panel.ts con hidden: lo prueba panel.test.ts montándolo. Acá, que
+    // la regla de hidden pisa el display: flex de la tarjeta y que la hoja de laptop no la toca.
+    expect(regla(".ccp-tarjeta-chica")).toMatch(/display:\s*flex\s*;/u);
+    expect(regla(".ccp [hidden]")).toMatch(/display:\s*none\s*!important\s*;/u);
+    expect(bloqueDeLaptop()).not.toContain("ccp-tarjeta");
+  });
+
+  it("no se desborda a 320 px: lo que fija ancho es chico y los textos se recortan o se parten", () => {
+    expect(regla(".ccp-tarjeta-chica")).toMatch(/min-width:\s*0\s*;/u);
+    expect(regla(".ccp-tarjeta-placa")).toMatch(/width:\s*44px\s*;/u);
+    expect(regla(".ccp-tarjeta-color")).toMatch(/width:\s*22px\s*;/u);
+    expect(regla(".ccp-tarjeta-textos")).toMatch(/min-width:\s*0\s*;/u);
+    const marca = regla(".ccp-tarjeta-marca");
+    expect(marca).toMatch(/text-overflow:\s*ellipsis\s*;/u);
+    expect(marca).toMatch(/white-space:\s*nowrap\s*;/u);
+    expect(regla(".ccp-tarjeta-premio")).toMatch(/overflow-wrap:\s*anywhere\s*;/u);
+  });
+
+  it("usa las variables del sitio para el fondo, el borde y el texto", () => {
+    expect(regla(".ccp-tarjeta-chica")).toMatch(/background:\s*var\(--card\)/u);
+    expect(regla(".ccp-tarjeta-chica")).toMatch(/color:\s*var\(--ink\)/u);
+    expect(regla(".ccp-tarjeta-premio")).toMatch(/color:\s*var\(--ink2\)/u);
+  });
+
+  it("la placa del logo es blanca y la de un logo claro es la oscura de la tarjeta para compartir", () => {
+    expect(regla(".ccp-tarjeta-placa")).toMatch(/background:\s*#fff\s*;/u);
+    expect(regla(".ccp-tarjeta-placa-oscura")).toMatch(/background:\s*#171126\s*;/u);
   });
 });

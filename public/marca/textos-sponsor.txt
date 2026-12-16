@@ -15,7 +15,7 @@ DESCRIPCIÓN EN 50 PALABRAS
 Tinkazo es una herramienta boliviana para hacer sorteos que cualquiera puede comprobar. Quien organiza pega la lista, Tinkazo la cierra antes de sortear y el ganador sale de un número público que nadie conoce antes. El resultado se cuenta en pantalla con juegos de Bolivia, como la carrera de llamas.
 
 DESCRIPCIÓN EN 100 PALABRAS
-Tinkazo es una herramienta boliviana para hacer sorteos que cualquiera puede comprobar, pensada para comunidades, meetups, clases y eventos. Quien organiza pega la lista de participantes y Tinkazo la cierra antes de sortear, así nadie puede cambiarla después. El ganador sale de un número público que nadie conoce de antemano, y cualquiera puede repetir la cuenta desde un enlace o un QR. El resultado se cuenta en la pantalla con diez juegos de Bolivia, como la carrera de llamas, el Guajojó, el Toborochi o La Entrada. Participar en un sorteo es gratis, siempre. Más en tinkazo.app y en Instagram, @tinkazo.app.
+Tinkazo es una herramienta boliviana para hacer sorteos que cualquiera puede comprobar, pensada para comunidades, meetups, clases y eventos. Quien organiza pega la lista de participantes y Tinkazo la cierra antes de sortear, así nadie puede cambiarla después. El ganador sale de un número público que nadie conoce de antemano, y cualquiera puede repetir la cuenta desde un enlace o un QR. El resultado se cuenta en la pantalla con siete juegos de Bolivia, como la carrera de llamas, el Guajojó, el Toborochi o la piñata. Participar en un sorteo es gratis, siempre. Más en tinkazo.app y en Instagram, @tinkazo.app.
 
 PARA REDES: TEXTOS SUGERIDOS PARA QUE PUBLIQUEN LOS ORGANIZADORES
 Cambialos como quieras. Si acordamos algo más (un sorteo o un lugar en el evento), sumalo.
@@ -50,7 +50,7 @@ DESCRIPTION IN 50 WORDS
 Tinkazo is a tool from Bolivia for running draws that anyone can check. The organizer pastes the list, Tinkazo locks it before the draw and the winner comes from a public number nobody knows in advance. The result is shown on screen with games from Bolivia, like the llama race.
 
 DESCRIPTION IN 100 WORDS
-Tinkazo is a tool from Bolivia for running draws anyone can check, made for communities, meetups, classes and events. The organizer pastes the list of participants and Tinkazo locks it before the draw, so nobody can change it afterwards. The winner comes from a public number nobody knows in advance, and anyone can redo the math from a link or a QR code. The result is shown on screen with ten games from Bolivia, like the llama race, the Guajojó, the Toborochi or La Entrada. Taking part in a draw is always free. More at tinkazo.app and on Instagram, @tinkazo.app.
+Tinkazo is a tool from Bolivia for running draws anyone can check, made for communities, meetups, classes and events. The organizer pastes the list of participants and Tinkazo locks it before the draw, so nobody can change it afterwards. The winner comes from a public number nobody knows in advance, and anyone can redo the math from a link or a QR code. The result is shown on screen with seven games from Bolivia, like the llama race, the Guajojó, the Toborochi or the piñata. Taking part in a draw is always free. More at tinkazo.app and on Instagram, @tinkazo.app.
 
 FOR SOCIAL MEDIA: TEXTS SUGGESTED FOR THE ORGANIZERS TO PUBLISH
 Change them as you like. If we agree on something more (a draw or a spot at the event), add it.

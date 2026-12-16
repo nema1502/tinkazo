@@ -39,12 +39,12 @@
  *
  * Uso:
  *   pnpm preview &
- *   node scripts/audit-emocion.mjs [juego|todos] [--semillas 16] [--vista 390x844]
+ *   node scripts/audit-emocion.mjs [juego|todos] [--semillas 16] [--vista 390x844] [--nw 3]
  *
  * `--vista 390x844` mira el show en la pantalla de un celular parado (por defecto, la
  * ventana de 1280x720): el golpe tiene que llegar también ahí. `--solo-zoom` se salta las
  * dieciséis semillas de los arcos y mira nada más el zoom y el cuadro del golpe (unos
- * minutos para los diez juegos en lugar de media hora).
+ * minutos para los siete juegos en lugar de media hora).
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -60,7 +60,7 @@ import { HUECO_BANDA, HUECO_MAXIMO, SILENCIO_BANDA, SOLO_ATENCION, fallasDeRitmo
  * el pico del zoom tiene que caer en el golpe, que es el instante en que sale el
  * cartel. Los demás todavía no lo tienen y no se miran.
  */
-// Los diez que todavía abren tienen el golpe de cámara (regla de letra, 26 de octubre de 2026), y todo juego del kit:
+// Los doce que todavía abren (los siete del selector y los cinco que salieron) tienen el golpe de cámara (regla de letra, 26 de octubre de 2026), y todo juego del kit:
 // el director de cámara hace el golpe (`kit/director.ts`).
 const CON_ZOOM = [...new Set([...CON_ZOOM_TODOS, ...juegosDelKit()])];
 const args = process.argv.slice(2);
@@ -88,6 +88,12 @@ const ritmoPersonas = Number(opt("--personas", "18"));
 // El motor nuevo es el de todos desde el 28 de septiembre (docs/motores.md);
 // `--motor clasico` mide los juegos del motor anterior. El nuevo usa la placa de video.
 const motor = opt("--motor", "pixi");
+/**
+ * `--nw 3`: la escena fija con tres premios en un solo show (`&nw=3`). La ruleta gira una vez por premio (issue 424): los
+ * arcos de cada semilla son los del primer giro, el golpe es uno solo (la corona final) y ninguna pasada queda vacía.
+ */
+const premiosEnShow = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
+const conPremios = premiosEnShow > 1 ? `&nw=${premiosEnShow}` : "";
 /** `--vista 390x844`: otra pantalla (celular, tablet, girado); sin ella, la ventana de siempre. */
 const vista = (opt("--vista", "").match(/^(\d+)x(\d+)$/) ?? []).slice(1).map(Number);
 const conVista = vista.length === 2;
@@ -168,7 +174,7 @@ try {
       const page = await abrir();
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: TURBO });
       // `auditar=marcas`: el juego anota su arco y el puesto de la ganadora en el lienzo solo si se lo piden (`kit/marcas.ts`).
-      await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&semilla=${semilla(i)}&auditar=marcas${motor ? `&motor=${motor}` : ""}` });
+      await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&semilla=${semilla(i)}&auditar=marcas${conPremios}${motor ? `&motor=${motor}` : ""}` });
       const ok = await page.waitFor("document.getElementById('race-canvas').dataset.arco", 20_000);
       if (!ok.ok) {
         arcos.push("?");
@@ -253,7 +259,7 @@ try {
       for (let i = 1; i <= zoomSemillas; i++) {
         const page = await abrir();
         await page.send("Page.addScriptToEvaluateOnNewDocument", { source: TURBO_ZOOM });
-        await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&semilla=${semilla(i)}&auditar=camara${motor ? `&motor=${motor}` : ""}` });
+        await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&semilla=${semilla(i)}&auditar=camara${conPremios}${motor ? `&motor=${motor}` : ""}` });
         // El show terminó cuando el estadio, que se vio abierto, se cierra. Si no
         // cierra en dos minutos, igual se lee lo que alcanzó a medir.
         await page.waitFor("window.__zoom && window.__zoom.vio && getComputedStyle(document.getElementById('stadium')).display !== 'block'", 120_000);
@@ -290,7 +296,7 @@ try {
       for (let i = 1; i <= ritmoSemillas; i++) {
         const page = await abrir();
         await page.send("Page.addScriptToEvaluateOnNewDocument", { source: TURBO_RITMO });
-        await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&semilla=${semilla(i)}&auditar=nino&n=${ritmoPersonas}${motor ? `&motor=${motor}` : ""}` });
+        await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&semilla=${semilla(i)}&auditar=nino&n=${ritmoPersonas}${conPremios}${motor ? `&motor=${motor}` : ""}` });
         // Hasta un segundo y medio después del golpe (lo que hay que oír antes de él ya sonó).
         await page.waitFor("window.__rit && window.__rit.golpeV !== null && window.__v() > window.__rit.golpeV * 1000 + 1500", 120_000);
         const rit = JSON.parse((await page.eval("JSON.stringify(window.__rit)")) || "null");

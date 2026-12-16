@@ -10,6 +10,7 @@ import { rpcRed } from "../stellar/rpc-red";
 import { pedirElSorteo, type RespuestaDelSorteo } from "../stellar/sorteo-servidor-api";
 import { activeWallet } from "../stellar/wallet-lite";
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
+import { claveDe, estaMarcado, MARCA_GUARDADA_MS, marcarEnLaPestana, marcarPorElCaminoDeSiempre, olvidarLasMarcas } from "./marca-del-camino";
 import type { AnchorStep } from "./anchor";
 
 /**
@@ -34,7 +35,19 @@ import type { AnchorStep } from "./anchor";
  *   Con cualquiera de los tres se sigue en el acto por el camino de siempre, sin el respiro de la duda, y esa respuesta no
  *   deja ninguna reserva nueva. La que dejó un pedido anterior de este mismo sorteo que no contestó en su tope se conserva
  *   hasta que se cierre sola: es el lado seguro, porque a lo sumo se espera de más. Ocupado no deja de lado al servicio
- *   porque anda bien, tarde lo deja de lado diez minutos porque su red anda mal, y el error interno, un minuto.
+ *   porque anda bien, tarde lo deja de lado diez minutos porque su red anda mal, y el error interno, un minuto. Ocupado
+ *   vuelve con `ocupado`: si después el camino de siempre se frena en la puerta del premio sin mandar nada,
+ *   `grabar-sorteo.ts` le pide el sorteo otra vez, una sola, con `inicioMs`, y ese pedido sale solo si todavía cabe entero
+ *   en el minuto de la sala.
+ * - **La marca.** Un sorteo marcado ya no se le pide al servicio en esta pestaña. Lo marca esta máquina cuando el
+ *   servicio aseguró que no es suyo o cuando la red dijo que el sorteo no está, y cada intento de `grabar-sorteo.ts` con su
+ *   propia ficha (`marca-del-camino.ts`) en cuanto el camino de siempre puede haber mandado una transacción: en el paso de
+ *   mandar, antes de esperar la respuesta, y de respaldo al fallar un intento que el envío dice que pudo dejar algo
+ *   (`entregado`). La ficha se guarda además en el navegador por `MARCA_GUARDADA_MS`, así una recarga u otra pestaña tampoco
+ *   le piden el sorteo al servicio mientras ese envío pueda entrar. El intento que termina diciendo que no quedó nada (un no
+ *   definitivo del portero o un rechazo de la red al recibir) quita solo su ficha. Un ocupado, un tarde, o un camino de
+ *   siempre que no mandó nada (la puerta del premio corta antes de firmar, una firma cancelada) no marcan: el siguiente
+ *   Guardar vuelve a preguntar.
  * - **Un pedido que no contestó en su tope se vuelve a pedir mientras queden en la etapa al menos
  *   `TOPE_MINIMO_DEL_PEDIDO_MS`.** El servicio junta en un solo trabajo los pedidos iguales de un sorteo y no empieza a
  *   mandar uno que ya lleva 9 segundos, así que está hecho para que su respuesta (el envío, ocupado o tarde) salga dentro de los 20 segundos de la etapa, y el segundo pedido es el que la
@@ -52,7 +65,11 @@ import type { AnchorStep } from "./anchor";
  *   los temporizadores, y al volver se revisa la hora y se abandona lo que ya pasó de su tope. Un pedido sin tiempo en la
  *   etapa no se manda. La etapa de pedir dura como mucho 20 segundos y la duda, con la red leyéndose, unos 8 más: son hasta
  *   unos 28 segundos que la sala espera de más antes de que arranque el camino de siempre, mirando Guardando. Pasa con el
- *   servicio caído, colgado o con su red lenta, y una sola vez por pestaña: después el disyuntor lo deja de lado. Esos
+ *   servicio caído, colgado o con su red lenta. Se repite cada vez que el servicio vuelve a probarse: el disyuntor lo deja de
+ *   lado (`dejarDeLado`) `DISYUNTOR_MS`, diez minutos, cuando el que falla es el servicio, y `DISYUNTOR_CORTO_MS`, un minuto, cuando
+ *   la causa es la red (la ronda sin llegar, la red ocupada o un error interno declarado sin mandar), y la recarga de la
+ *   página lo olvida. Si con el servicio caído la red tampoco se deja leer, el final es `sinConfirmar` y el servicio no se deja de
+ *   lado: cada intento puede repetir la espera. Esos
  *   segundos no suman al total: `grabar-sorteo.ts` se los descuenta al presupuesto del camino de siempre, con un mínimo de
  *   20 segundos, así que sala y servicio juntos no pasan de los 90 segundos de hoy. Un envío que el servicio dio por pendiente se espera como mucho `TOPE_DE_LA_SALA_MS` desde la
  *   entrada (lo que vive hoy la transacción de una cuenta de Google), y un repetido, `VISTO_SIN_RED_MS` desde que se vio.
@@ -61,7 +78,8 @@ import type { AnchorStep } from "./anchor";
  *   también después de que la transacción entró, termina a más tardar a los `TOPE_DE_LA_DUDA_SIN_RED_MS` desde la entrada,
  *   lo mismo que el camino de siempre, y hasta ahí solo se mira el contrato. La primera lectura de la duda y la del envío
  *   que entró se hacen siempre: una pestaña que vuelve de segundo plano pasada esa hora mira el contrato una vez antes de
- *   terminar.
+ *   terminar. Una lectura que corta el plazo de su espera antes de su propio tope no cuenta como un RPC caído ni pisa el
+ *   último error de verdad, y como toda lectura que no salió, nunca lleva al camino de siempre.
  * - **Reserva del servicio.** Si el pedido salió y no se sabe cómo terminó, el servicio puede tener reservado ese sorteo en
  *   el cupo de la cuenta unos catorce minutos (`reservaDelServicioViva`): quien sigue por el camino de siempre lo usa para
  *   no dar por definitivo un tope de sorteos que es de esa reserva. Un pedido que no se mandó por falta de tiempo no deja
@@ -164,8 +182,6 @@ interface Visto {
   cierre?: number;
 }
 const vistos = new Map<string, Visto>();
-/** Los sorteos que ya quedaron por el camino de siempre: no se le vuelve a pedir al servicio. */
-const marcados = new Set<string>();
 /**
  * Los sorteos para los que el servicio pudo dejar una reserva en su cupo del mes sin saber si el envío llegó, y hasta
  * cuándo. Esa reserva se cierra sola en unos catorce minutos, y mientras tanto cuenta como un sorteo más de la cuenta.
@@ -179,12 +195,15 @@ const dejarDeLado = (hasta: number): void => {
   disyuntorHasta = Math.max(disyuntorHasta, hasta);
 };
 
-/** Olvida todo lo que se recordaba (las pruebas). Nada de esto se guarda en el navegador: una recarga lo pierde. */
+/**
+ * Olvida todo lo que se recordaba (las pruebas). Casi nada de esto se guarda en el navegador, y una recarga lo pierde. La
+ * excepción es la marca de un sorteo que el camino de siempre llegó a mandar (`marcarPorElCaminoDeSiempre`).
+ */
 export function reiniciarElServicio(): void {
   vistos.clear();
-  marcados.clear();
   reservas.clear();
   disyuntorHasta = 0;
+  olvidarLasMarcas();
 }
 
 /**
@@ -197,12 +216,16 @@ export function reservaDelServicioViva(raffleId: bigint, ahora: () => number = D
   return hasta !== undefined && ahora() < hasta;
 }
 
-/** El sorteo en esta red y en este contrato: los números arrancan en 1 en cada contrato. */
-const claveDe = (id: bigint): string => `${network.name}|${network.contractId ?? ""}|${String(id)}`;
+/**
+ * Deja este sorteo por el camino de siempre (la marca vive en `marca-del-camino.ts`, que la escribe también `grabar-sorteo.ts`
+ * en cuanto el envío puede haber salido).
+ */
+export { marcarPorElCaminoDeSiempre, MARCA_GUARDADA_MS };
 
-/** Si este sorteo lo manda el servicio, según lo que hay en esta pestaña. */
+/** Si este sorteo lo manda el servicio, según lo que hay en esta pestaña y la marca guardada en el navegador. */
 export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ahora: () => number = Date.now): boolean {
   const url = configDelPortero().url;
+  const clave = claveDe(raffleId);
   return usaElSorteoDelServicio({
     bandera: sorteoPorServidor(),
     red: network.name,
@@ -211,7 +234,7 @@ export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ah
     pagarConMiCuenta,
     url: url !== null && formaDePortero(url) !== null ? url : null,
     apagadoPorAhora: ahora() < disyuntorHasta,
-    noParaEsteSorteo: marcados.has(claveDe(raffleId)),
+    noParaEsteSorteo: estaMarcado(clave, ahora()),
   });
 }
 
@@ -345,6 +368,13 @@ export interface PedidoDelServicio {
   alPaso?: (step: AnchorStep, detail?: string) => void;
   ahora?: () => number;
   dormir?: (ms: number) => Promise<void>;
+  /**
+   * La entrada del primer pedido de esta misma grabación, cuando se le vuelve a pedir al servicio (`grabar-sorteo.ts`). Los
+   * topes de la sala se cuentan desde ahí y no se reinician. Si ya no cabe un pedido entero en el minuto de la sala
+   * (`TOPE_DEL_PEDIDO_MS`), no se pide ni se mira nada: `camino-de-hoy` en el acto, sin marca, sin dejar de lado al
+   * servicio y sin pasos.
+   */
+  inicioMs?: number;
 }
 
 export type FinDelServicio =
@@ -352,12 +382,20 @@ export type FinDelServicio =
   | { estado: "listo"; valor: { winners: number[]; randomness: string; txHash?: string }; yaEstaba: boolean }
   /** Un no que se muestra, o que no se sabe (`sin-confirmar`): no se manda nada más por el otro camino. */
   | { estado: "error"; error: unknown }
-  /** El servicio no lo manda y la red no lo tiene: sigue el camino de siempre, con todo su presupuesto. */
-  | { estado: "camino-de-hoy" };
+  /**
+   * El servicio no lo manda y la red no lo tiene: sigue el camino de siempre, con todo su presupuesto. `ocupado`: el
+   * servicio dijo que estaba con otro sorteo, así que puede mandarlo más tarde.
+   */
+  | { estado: "camino-de-hoy"; ocupado?: true };
 
 const mismosNumeros = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-type Lectura = { ok: true; v: Ganadores | null } | { ok: false; error: unknown };
+/**
+ * Una lectura del sorteo en la red. `plazoPropio`: no contestó dentro del plazo de la espera que la pidió, que llegaba antes
+ * que su propio tope de lectura. No dice nada del RPC: no se lo da por caído ni cuenta como el último error. Tampoco dice que
+ * el sorteo no esté: como cualquier lectura que no salió, nunca lleva al camino de siempre.
+ */
+type Lectura = { ok: true; v: Ganadores | null } | { ok: false; error: unknown; plazoPropio?: true };
 
 /**
  * Manda el sorteo por el servicio y dice cómo terminó. Nunca lanza. Quien llama decide, con `camino-de-hoy`, si sigue por
@@ -371,21 +409,29 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
   const esperar = (ms: number): Promise<void> => dormirDeReloj(dormirBase, ms, ahora);
   const conTope = <T>(promesa: Promise<T>, hasta: number, alAbandonar?: () => void): Promise<T> => conTopeDeReloj(promesa, hasta, ahora, alAbandonar);
 
+  // Un pedido que vuelve en la misma grabación sale solo si todavía cabe uno entero en el minuto de la sala, contado desde la
+  // primera entrada. Si no cabe, nada: ni un pedido, ni la duda, ni la marca, ni el disyuntor.
+  if (p.inicioMs !== undefined && p.inicioMs + TOPE_DE_LA_SALA_MS - ahora() < TOPE_DEL_PEDIDO_MS) return { estado: "camino-de-hoy" };
+
   const rechazo = await f.rechazoSinGrabar();
   if (rechazo) return { estado: "error", error: rechazo };
 
-  /** La hora de la entrada: de acá se miden los topes de la sala, que no se reinician con una vuelta. */
-  const inicio = ahora();
+  const llegada = ahora();
+  /**
+   * La hora de la entrada: de acá se miden los topes de la sala, que no se reinician con una vuelta ni con un pedido que vuelve
+   * en la misma grabación (`inicioMs`).
+   */
+  const inicio = p.inicioMs !== undefined ? Math.min(p.inicioMs, llegada) : llegada;
   /** El comienzo de la etapa de pedir. Una vuelta por un sello gemelo arranca otra etapa, pero no pasa del minuto de la sala. */
-  let entrada = inicio;
+  let entrada = llegada;
   const hastaSala = inicio + TOPE_DE_LA_SALA_MS;
   alPaso("sending");
 
-  const caminoDeHoy = (o: { marca?: boolean; disyuntor?: boolean; disyuntorCorto?: boolean } = {}): FinDelServicio => {
-    if (o.marca) marcados.add(clave);
+  const caminoDeHoy = (o: { marca?: boolean; disyuntor?: boolean; disyuntorCorto?: boolean; ocupado?: boolean } = {}): FinDelServicio => {
+    if (o.marca) marcarEnLaPestana(clave);
     if (o.disyuntor) dejarDeLado(ahora() + DISYUNTOR_MS);
     else if (o.disyuntorCorto) dejarDeLado(ahora() + DISYUNTOR_CORTO_MS);
-    return { estado: "camino-de-hoy" };
+    return { estado: "camino-de-hoy", ...(o.ocupado ? { ocupado: true as const } : {}) };
   };
   const listo = (v: Ganadores, yaEstaba: boolean, txHash?: string): FinDelServicio => ({
     estado: "listo",
@@ -397,11 +443,25 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
     error: Object.assign(new Error("sin-confirmar", { cause: causa }), txHash ? { txHash } : {}),
   });
 
-  /** Lee el sorteo en la red con su tope. Un error de lectura no lanza: avisa al RPC y se devuelve. */
+  /**
+   * Lee el sorteo en la red con su tope (`topeMs`) y sin pasar del plazo de la espera que la pide (`hastaMs`). Un error de
+   * lectura no lanza: avisa al RPC y se devuelve. Si lo que la cortó fue el plazo de la espera, que llegaba antes que el tope
+   * de la lectura, el RPC no tuvo su tiempo: no se lo avisa y la lectura sale con `plazoPropio`. Sin nada de plazo no se
+   * empieza, porque ninguna respuesta llegaría a tiempo.
+   */
   const leer = async (hastaMs: number, topeMs: number = TOPE_DE_LECTURA_MS): Promise<Lectura> => {
+    if (hastaMs <= ahora()) return { ok: false, error: new Error("consulta-lenta: tope de tiempo"), plazoPropio: true };
+    const topeDeLaLectura = ahora() + topeMs;
+    // El plazo de la espera llega antes que el tope de la lectura: un corte por tiempo es de la espera, no del RPC.
+    const porLaEspera = hastaMs < topeDeLaLectura;
+    let cortada = false;
     try {
-      return { ok: true, v: await conTope(f.leer(p.raffleId), Math.min(ahora() + topeMs, hastaMs)) };
+      const v = await conTope(f.leer(p.raffleId), porLaEspera ? hastaMs : topeDeLaLectura, () => {
+        cortada = true;
+      });
+      return { ok: true, v };
     } catch (e) {
+      if (cortada && porLaEspera) return { ok: false, error: e, plazoPropio: true };
       f.alFallar(e);
       return { ok: false, error: e };
     }
@@ -413,13 +473,15 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
     const fin = inicio + TOPE_DE_LA_DUDA_SIN_RED_MS;
     let ultimoError: unknown = new Error("sin-confirmar");
     for (let vuelta = 0; ; vuelta++) {
-      // La primera lectura se hace siempre: si la pestaña volvió con el reloj adelantado, igual hay que mirar la red.
+      // La primera lectura se hace siempre: si la pestaña volvió con el reloj adelantado, igual hay que mirar la red. Las
+      // demás, hasta el fin de la duda: la que corta ese plazo no cuenta como un error del RPC ni pisa el último de verdad.
       const l = await leer(vuelta === 0 ? Number.POSITIVE_INFINITY : fin);
       if (l.ok && l.v) return listo(l.v, true);
       if (l.ok) {
-        // Limpio y vacío. El respiro cubre lo que el servicio tarde en cerrar lo que mandó hace un instante.
+        // Limpio y vacío. El respiro cubre lo que el servicio tarde en cerrar lo que mandó hace un instante. Es lo único que
+        // lleva al camino de siempre: un final por tiempo, o una lectura que no salió, nunca.
         if (ahora() >= t0 + RESPIRO_DE_LA_DUDA_MS) return caminoDeHoy({ marca: true, disyuntor: true });
-      } else {
+      } else if (!l.plazoPropio) {
         ultimoError = l.error;
       }
       if (ahora() >= fin) return sinConfirmar(ultimoError);
@@ -431,13 +493,16 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
   /** El servicio dice que el sorteo ya está hecho: se comprueba en la red antes de creerlo. */
   const yaDicho = async (): Promise<FinDelServicio> => {
     const hasta = ahora() + YA_DICHO_POR_EL_SERVICIO_MS;
+    /** El último error de verdad del RPC: el de una lectura que cortó el plazo de esta espera no lo pisa. */
+    let ultimoError: unknown = null;
     for (;;) {
       const l = await leer(hasta);
       if (l.ok && l.v) return listo(l.v, true);
+      if (!l.ok && !l.plazoPropio) ultimoError = l.error;
       if (ahora() + LEER_CADA_MS > hasta) {
         // El servicio acaba de decir que el sorteo existe: si la red no se deja leer, no se sabe nada y no se manda por el
         // otro camino. Sin marca, el botón Guardar vuelve a preguntar.
-        if (!l.ok) return sinConfirmar(l.error);
+        if (!l.ok) return sinConfirmar(ultimoError ?? l.error);
         // Limpio y vacío: el servicio aseguró que no manda nada y el camino de siempre lo encuentra con su propia
         // simulación. Con la marca, un nuevo clic en Guardar no vuelve a pasar por acá.
         return caminoDeHoy({ marca: true });
@@ -533,9 +598,12 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
             vacias++;
           } else {
             vacias = 0;
-            ultimoError = l.error;
-            // La transacción ya entró: no hace falta seguir en el mismo RPC. Se suelta para que el cambio que pidió `alFallar` se aplique.
-            suelta();
+            // Una lectura que cortó el plazo de esta espera no es un error del RPC: no pisa el último ni cambia de RPC.
+            if (!l.plazoPropio) {
+              ultimoError = l.error;
+              // La transacción ya entró: no hace falta seguir en el mismo RPC. Se suelta para que el cambio que pidió `alFallar` se aplique.
+              suelta();
+            }
           }
           if (vacias >= LECTURAS_VACIAS_DEL_QUE_ENTRO) {
             // Entró una transacción que no es de este sorteo (un sello gemelo, con la misma lista y la misma ronda): el

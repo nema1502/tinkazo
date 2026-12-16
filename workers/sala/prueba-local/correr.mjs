@@ -24,10 +24,13 @@ mkdirSync(carpeta, { recursive: true });
 
 let servidor = null;
 const apagar = () => servidor?.apagar();
-process.on("SIGINT", () => {
-  apagar();
-  process.exit(130);
-});
+// Fuera de Windows wrangler vive en su propio grupo: si este guion muere por cualquiera de estas señales, hay que apagarlo acá.
+for (const senal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(senal, () => {
+    apagar();
+    process.exit(130);
+  });
+}
 
 try {
   servidor = await levantar({

@@ -129,11 +129,50 @@ describe("el paso del premio en una campaña de personas", () => {
     expect(texto(".ccp-mano-marca")).toBe("Premio en mano");
     expect(texto(".ccp-cuerpo")).toContain("Cada persona que gana se lleva");
     expect(texto(".ccp-mano-linea")).toBe("Lo entregás en mano en el evento.");
+    // El navegador cuenta unidades de UTF-16, como la sala publicada hoy: el campo y el estado tienen el mismo tope de 60.
     expect(q<HTMLInputElement>("#ccp-premio-mano").maxLength).toBe(60);
     expect(existe("#ccp-monto-40")).toBe(false);
     expect(existe("#ccp-otro")).toBe(false);
     expect(texto(".ccp-cuerpo")).toContain("Cuántas personas ganan");
     expect(existe("#ccp-ganan-mas")).toBe(true);
+  });
+
+  it("al pasar de 60 unidades de UTF-16 el campo se corrige al instante a lo que se guarda y se firma", () => {
+    crear({ identidad: "persona" });
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-seguir");
+    const campo = q<HTMLInputElement>("#ccp-premio-mano");
+    // 100 letras: el campo no puede quedar mostrando más de lo que el estado guarda.
+    escribir("ccp-premio-mano", "a".repeat(100));
+    expect(campo.value).toBe("a".repeat(60));
+    // 31 emojis (62 unidades, más que el tope: un navegador que cuenta letras y no unidades los deja escribir): quedan 30 enteros,
+    // sin partir ninguno, y el premio entra en la sala publicada hoy.
+    escribir("ccp-premio-mano", "\u{1F381}".repeat(31));
+    expect(campo.value).toBe("\u{1F381}".repeat(30));
+    expect(campo.value).toHaveLength(60);
+    escribir("ccp-premio-mano", "\u{1F381}".repeat(60));
+    expect(campo.value).toBe("\u{1F381}".repeat(30));
+    // Un emoji que no cabe entero al final queda afuera: no se parte.
+    escribir("ccp-premio-mano", `${"a".repeat(59)}\u{1F381}`);
+    expect(campo.value).toBe("a".repeat(59));
+  });
+
+  it("el campo se corrige sin mover el cursor más allá del texto y deja intacto lo que cabe", () => {
+    crear({ identidad: "persona" });
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-seguir");
+    const campo = q<HTMLInputElement>("#ccp-premio-mano");
+    escribir("ccp-premio-mano", "b".repeat(60));
+    expect(campo.value).toBe("b".repeat(60));
+    campo.value = "c".repeat(75);
+    campo.setSelectionRange(10, 10);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(campo.value).toBe("c".repeat(60));
+    expect(campo.selectionStart).toBe(10);
+    campo.value = "d".repeat(75);
+    campo.setSelectionRange(75, 75);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(campo.selectionStart).toBe(60);
   });
 
   it("no muestra ningún total ni dólares", () => {

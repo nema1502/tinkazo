@@ -19,6 +19,7 @@ import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { decodeProof, esSinSello, type Proof } from "./protocol/proof";
 import { anclaDe, premioDe, revisarComprobante, type Revision } from "./protocol/verificacion";
 import { hayModoOficial, network, shortAddress, txUrl } from "./stellar/config";
+import { mandandoConFicha } from "./ui/marca-del-camino";
 import { crearLectorDeHistorial, type SelloDelHistorial } from "./stellar/historial";
 import { leerRegistroConRespaldo } from "./registro-con-respaldo";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "./pedido-con-plazo";
@@ -579,7 +580,7 @@ function contar(proof: Proof, r: Revision): void {
       );
       pintarTecnico(detalleDelHistorial(r, proof));
     }
-    // En testnet se dice: Stellar la borra entera el 16 de diciembre de 2026.
+    // En testnet se dice: Stellar la borra entera cada tanto.
     else verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
     if (primeraVez) contarFin(sellosRepetidos ? "yellow" : "green");
   } else if (r.veredicto === "pendiente") {
@@ -739,6 +740,32 @@ function pintarSellos(): void {
 }
 
 /**
+ * Manda el sorteo que quedó sellado sin sortear y cuenta cada paso en `note`. Con el sorteo por el servicio prendido, este
+ * envío también deja su ficha (`marca-del-camino.ts`), antes de que la transacción pueda estar en la red (en el paso de mandar
+ * o, con Pollar, justo antes de que firme y mande): otra pestaña que guarde el mismo sorteo mientras vuela no se lo pide al
+ * servicio. Apagado en el build, no se escribe nada. Exportada para probar el cableado sin montar la página.
+ */
+export function mandarElSorteoPendiente(
+  anchor: Pick<typeof import("./ui/anchor"), "drawOnChain" | "stepLabel">,
+  id: bigint,
+  g1: Uint8Array,
+  note: { textContent: string | null },
+  conServicio: boolean = import.meta.env.VITE_SORTEO_SERVIDOR === "1",
+): Promise<unknown> {
+  const mandar = (ganchos: { alPaso: (step: string) => void; alMandar: () => void }): Promise<unknown> =>
+    anchor.drawOnChain(
+      id,
+      g1,
+      (step) => {
+        ganchos.alPaso(step);
+        note.textContent = anchor.stepLabel(step);
+      },
+      { alMandar: ganchos.alMandar },
+    );
+  return conServicio ? mandandoConFicha(id, mandar) : mandar({ alPaso: () => undefined, alMandar: () => undefined });
+}
+
+/**
  * Un sorteo puede quedar sellado sin sortear si al organizador se le cortó la
  * luz a mitad del evento. `draw` no pide permiso a nadie, así que cualquiera
  * que abra el comprobante puede cerrarlo, y el resultado es el mismo: lo fija
@@ -784,9 +811,7 @@ function offerToFinish(proof: Proof, r: Revision): void {
 
       note.textContent = t("fetching");
       const { signature } = await drand.fetchRound(r.ronda, { attempts: 8, delayMs: 1500, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
-      await anchor.drawOnChain(BigInt(proof.id as string), drand.decompressG1(signature), (step) => {
-        note.textContent = anchor.stepLabel(step);
-      });
+      await mandarElSorteoPendiente(anchor, BigInt(proof.id as string), drand.decompressG1(signature), note);
       note.textContent = t("vFinishDone");
       setTimeout(() => location.reload(), 1200);
     } catch (e) {

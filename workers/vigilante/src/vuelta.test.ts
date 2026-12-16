@@ -96,6 +96,13 @@ const CASOS: Array<{ nombre: string; estado: () => unknown; asunto: RegExp; cifr
     clave: "patrocinadora-baja:saldo-no-leido",
   },
   { nombre: "las altas pausadas a mano", estado: () => estadoBien({ altasPausadas: true }), asunto: /altas están pausadas/i, cifras: [], clave: "altas-pausadas" },
+  {
+    nombre: "las devoluciones de sellos a mano",
+    estado: () => estadoBien({ devolucionesAMano: true }),
+    asunto: /^Las devoluciones de sellos quedan a mano$/,
+    cifras: ["error-config"],
+    clave: "devoluciones-a-mano",
+  },
   { nombre: "firmas sin explicar, tramo bajo", estado: () => estadoBien({ firmasSinExplicar: 14 }), asunto: /sin explicar/i, cifras: ["14"], clave: "firmas-sin-explicar:mas-de-10" },
   { nombre: "firmas sin explicar, tramo medio", estado: () => estadoBien({ firmasSinExplicar: 80 }), asunto: /sin explicar/i, cifras: ["80"], clave: "firmas-sin-explicar:mas-de-50" },
   { nombre: "firmas sin explicar, tramo alto", estado: () => estadoBien({ firmasSinExplicar: 300 }), asunto: /sin explicar/i, cifras: ["300"], clave: "firmas-sin-explicar:mas-de-200" },

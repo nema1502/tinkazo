@@ -49,7 +49,7 @@ Con el foco (docs/motores.md, "El foco del ganador"), apenas corona la escena se
 
 ## Cuánta gente
 
-Cualquier cantidad: con más de doce juega la clasificatoria. Solo con más de doce **ganadores** el sorteo pasa a la carrera de llamas (`playableGame` en `src/state.ts`). Sin WebGL o con `?motor=clasico` no hay versión del motor anterior y cuenta la carrera.
+El juego aguanta cualquier cantidad (`?demo=` y los auditores lo miran con 200): con más de doce juega la clasificatoria. El selector lo ofrece de 2 a 40 personas, ideal de 6 a 12 (`RANGOS` en `src/ui/recomendar.ts`). Solo con más de doce **ganadores** el sorteo pasa a la carrera de llamas (`playableGame` en `src/state.ts`). Sin WebGL o con `?motor=clasico` no hay versión del motor anterior y cuenta la carrera.
 
 ## En 3D
 

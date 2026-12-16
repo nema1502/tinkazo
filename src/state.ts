@@ -1,4 +1,7 @@
-import { normalCarrera, normalGuajojo, segundosDe } from "./duraciones";
+import { girosDeLaRuleta, normalCarrera, normalGuajojo, segundosDe, segundosRuleta } from "./duraciones";
+import { enStand } from "./ensayo-modo";
+import { MAX_STRETCH, MIN_STRETCH } from "./estiramiento";
+import { hasWebGL } from "./games/webgl";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
 
 /**
@@ -83,9 +86,9 @@ export interface Drawn {
   /**
    * Issue #102: con más de un lugar sellado, la sala ve un lugar por show y «Siguiente premio»
    * muestra el lugar que sigue del mismo resultado, con su show y sin sellar de nuevo. Cuántos
-   * lugares se mostraron hasta ahora, siempre al menos 1. Sin esto (la vista de espectador, un
-   * resultado retomado de Mis sorteos, un solo lugar o un orden de turnos) se muestran todos de
-   * una vez, como siempre.
+   * lugares se mostraron hasta ahora, siempre al menos 1. Sin esto (la vista de espectador, el
+   * ensayo, el stand, una campaña, un solo lugar o un orden de turnos) se muestran todos de una
+   * vez, como siempre. Ver de nuevo repite los que la sala ya vio.
    */
   revelados?: number;
 }
@@ -96,6 +99,24 @@ export const app: { game: Game; frozen: Frozen | null; drawn: Drawn | null } = {
   frozen: null,
   drawn: null,
 };
+
+/**
+ * El show que se juega es de un solo lugar de un sorteo con varios («Siguiente premio», issue 424): cuál, y quiénes
+ * ganaron los lugares de antes, por su puesto en la lista. Lo pone `playGame` (ui/draw.ts) antes de lanzar el juego y lo
+ * saca al terminar. La ruleta lo usa para girar con el azar de ese lugar, y no con el del primero, y para mostrar con su
+ * medalla a quienes ya ganaron. Sin un lugar que seguir, `null`.
+ */
+export interface LugarDelShow {
+  lugar: number;
+  anteriores: readonly number[];
+  /** De cuántos lugares es el sorteo, para la placa («Premio 1 de 3»). */
+  total?: number;
+}
+let lugarEnShow: LugarDelShow | null = null;
+export function setLugarDelShow(v: LugarDelShow | null): void {
+  lugarEnShow = v;
+}
+export const lugarDelShow = (): LugarDelShow | null => lugarEnShow;
 
 /** Variables CSS de la paleta, en el orden que usan carriles y gajos. */
 export const LCOLORS = ["--magenta", "--orange", "--teal", "--purple", "--yellow"] as const;
@@ -336,16 +357,8 @@ export function forzarRitmo(p: Pace | null): void {
 }
 const ritmo = (): Pace => forzado ?? pace;
 
-/**
- * Hasta dónde se deja estirar un juego.
- *
- * Más que esto no es más emoción, es cámara lenta. La ruleta tenía dos segundos
- * de crucero en los que la imagen es un borrón: multiplicarlos por tres y medio
- * son ocho segundos de nada. Un juego que topa acá necesita más contenido, no
- * ir más despacio.
- */
-const MAX_STRETCH = 2.2;
-const MIN_STRETCH = 0.55;
+// Hasta dónde se deja estirar un juego (`MIN_STRETCH` y `MAX_STRETCH`): en `estiramiento.ts`, sin DOM, porque los
+// tramos de la ruleta también lo leen.
 
 /** Segundos de juego del juego en curso, y los que no se estiran nunca. */
 let nominal = 0;
@@ -407,6 +420,37 @@ export function takeShowGate(): Promise<void> | null {
   return g;
 }
 
+/**
+ * Cuántos premios van en el primer show cuando todavía no se sorteó (issue 424): uno, salvo donde todos van juntos. El
+ * ensayo y una campaña lo dicen con la cantidad sellada (una función, porque se sella después); al salir vuelve a uno.
+ * Con el resultado a la vista manda el resultado (`paceSeconds`).
+ */
+let premiosEnShow: number | (() => number) = 1;
+export function setPremiosEnShow(n: number | (() => number)): void {
+  premiosEnShow = n;
+}
+const premiosDelShow = (): number => Math.max(1, typeof premiosEnShow === "function" ? premiosEnShow() : premiosEnShow);
+
+/**
+ * Si un show con varios premios puede encadenar giros de la ruleta (issue 424). El celular de quien mira lo apaga salvo
+ * que el enlace diga que la sala muestra todos los premios en un solo show (`espectador.ts`): en el sorteo de a un premio
+ * la sala gira una vez por show, y el celular también, como antes. Al cerrar la vista vuelve a prenderse.
+ */
+let cadenaEnElShow = true;
+export function setCadenaEnElShow(si: boolean): void {
+  cadenaEnElShow = si;
+}
+export const hayCadenaEnElShow = (): boolean => cadenaEnElShow;
+
+/**
+ * Ver de nuevo en curso (`draw.ts`): repite los lugares que la sala ya vio, con un giro de la ruleta por cada uno, y la
+ * duración que se promete es la de esos.
+ */
+let repeticion = false;
+export function setRepeticion(si: boolean): void {
+  repeticion = si;
+}
+
 /** El factor por el que se multiplica el tiempo del juego en curso. */
 export const paceFactor = (): number => {
   if (nominal <= 0) return 1;
@@ -428,6 +472,18 @@ export const currentPace = (): Pace => ritmo();
  * que está preparando un evento y quiere saber cuánto va a durar la pantalla.
  */
 export const paceSeconds = (p: Pace): number => {
+  // La ruleta con varios premios en un solo show gira una vez por premio, del 1.º al 3.º, y promete lo que eso suma
+  // (issue 424, `ruleta-giros.ts`). Los premios del show: los del resultado (uno si la sala los ve de a uno, con
+  // Siguiente premio, o los que ya vio si es Ver de nuevo), o antes de sortear, los que dice quien sabe que van todos
+  // juntos (el ensayo, una campaña). El motor anterior gira una vez (con `?motor=clasico` o sin WebGL: si el motor nuevo
+  // no arranca por otra cosa, `draw.ts` cae al anterior y esto promete de más), el stand también, y el celular sin la
+  // marca de la cadena (`hayCadenaEnElShow`).
+  if (app.game === "wheel" && app.frozen && params.get("motor") !== "clasico" && !enStand() && cadenaEnElShow && hasWebGL()) {
+    const d = app.drawn;
+    const premios = d ? (d.revelados !== undefined ? (repeticion ? Math.max(1, d.revelados) : 1) : d.winners.length) : premiosDelShow();
+    const giros = girosDeLaRuleta(premios, app.frozen.names.length, enStand());
+    if (giros > 1) return segundosRuleta(PACES[p], giros) + (conCuenta(p) ? CUENTA_SECONDS : 0);
+  }
   // La carrera de hasta 30 promete según cuánta gente corre; el resto, lo de siempre.
   // (El motor anterior, con `?motor=clasico`, no tiene pelotón: ahí vale lo de todos.)
   const propio =

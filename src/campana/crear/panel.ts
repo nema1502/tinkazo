@@ -9,9 +9,10 @@ import { network } from "../../stellar/config";
 import type { ValidacionDeCampana } from "../../sala/validar-campana";
 import { AFOROS_CON_PRECIO, eventoDeLaCampana, type CobroDelEvento, type EventoDeLaCampana } from "../cobro-evento";
 import { fechaTexto, horaTexto, premiosTexto, textoDelPremio } from "../formato";
-import type { ColorDeCampana, TipoDePaso } from "../modelo";
+import type { Bilingue, ColorDeCampana, TipoDePaso } from "../modelo";
 import { direccionDelPanel } from "../direccion-del-panel";
 import { sustituir } from "../sustituir";
+import type { TarjetaDeCampana } from "../tarjeta-para-compartir";
 import { PANTALLAS, VISTA_LISTA, VISTA_PREVIA, type MensajeDeVista, type PantallaDeVista } from "../vista-protocolo";
 import {
   armarCampana,
@@ -47,9 +48,10 @@ import {
   type Accion,
   type FormularioDeCampana,
   type NumeroDePaso,
+  type TipoDeLogo,
 } from "./estado";
 import { hoyEn, instantesDe, nombreCortoDeZona, sumarDias } from "./horas";
-import { blobDeLogo, type LogoAchicado } from "./logo";
+import { blobDeLogo, logoEsClaro, type LogoAchicado } from "./logo";
 import {
   GANAN_MAXIMO_CON_ENVIO,
   modoDelFormulario,
@@ -59,6 +61,7 @@ import {
   type PedidoDeModo,
 } from "./modo";
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
+import { textosDeLaTarjeta } from "./tarjeta";
 
 /** Lo que la página necesita de afuera: todo se inyecta para probarla sin navegador de verdad. */
 export interface DepsDelCreador {
@@ -74,11 +77,23 @@ export interface DepsDelCreador {
   demo: boolean;
   sufijo: () => string;
   achicar: (archivo: Blob, o: { blanco: boolean }) => Promise<LogoAchicado | null>;
+  /** Si un logo es claro y va sobre la placa oscura en la tarjeta chica (por defecto, la lectura de `./logo`). */
+  logoClaro?: (logo: { tipo: TipoDeLogo; datos: string }) => Promise<boolean>;
   leerArchivo: (archivo: Blob) => Promise<string>;
   validar: (texto: string, ahora: number) => Promise<ValidacionDeCampana>;
   descargar: (nombre: string, texto: string) => void;
   /** Compartir un archivo con la hoja del sistema, si el navegador sabe hacerlo. */
   compartir: { puede: (archivo: File) => boolean; enviar: (archivo: File) => Promise<boolean> } | null;
+  /**
+   * La tarjeta para compartir la campaña en redes antes del evento (`../tarjeta-para-compartir.ts`): la dibuja como imagen, o
+   * null si el navegador no puede, y la baja cuando el navegador no comparte. `enLaCompu` dice si la página está en una compu
+   * (`esCompu`): ahí el botón dice Bajar tarjeta y la baja directo. Sin esto, el último paso no la ofrece.
+   */
+  tarjeta?: {
+    dibujar: (datos: TarjetaDeCampana) => Promise<Blob | null>;
+    bajar: (nombre: string, imagen: Blob) => void;
+    enLaCompu?: () => boolean;
+  };
   costo: (idioma: Lang) => string | null;
   /**
    * Activar la campaña con la cuenta de Google de quien organiza: guarda el borrador (solo el JSON, nada personal) y lleva al
@@ -158,6 +173,22 @@ export function escalaDelCelular(ancho: number, alto: number): number {
   return Math.min(ancho / ANCHO_DEL_CELULAR, alto / ALTO_DEL_CELULAR, ESCALA_MAXIMA);
 }
 
+/** Desde este ancho de ventana la vista va al lado del formulario y las pestañas en columna al costado del celular. */
+export const CONSULTA_DE_LAPTOP = "(min-width: 900px)";
+/** Lo que el marco suma al celular: el borde de 6 px de cada lado, y la sombra de 6 px que cae abajo y a la derecha. */
+export const BORDE_DEL_MARCO = 12;
+export const SOMBRA_DEL_MARCO = 6;
+
+/**
+ * La escala del celular dentro de la caja de la laptop. Del alto de la caja se descuentan el borde del marco y su sombra, y
+ * del 40 % del ancho de la ventana, la columna de pestañas y el borde: así el celular entra entero sin tocar el borde de la ventana.
+ */
+export function escalaDeLaCaja(anchoDeVentana: number, altoDeLaCaja: number, anchoDePestanas: number): number {
+  const ancho = anchoDeVentana * 0.4 - anchoDePestanas - BORDE_DEL_MARCO;
+  const alto = altoDeLaCaja - BORDE_DEL_MARCO - SOMBRA_DEL_MARCO;
+  return escalaDelCelular(ancho, alto);
+}
+
 /** Qué pestaña de la vista acompaña a cada paso, y si el plegado de reglas se muestra abierto. */
 export function pestanaDelPaso(paso: NumeroDePaso): { pantalla: PantallaDeVista; reglasAbiertas: boolean } {
   if (paso === 4) return { pantalla: "hola", reglasAbiertas: false };
@@ -214,6 +245,15 @@ const CORREO_DE_CONTACTO = "hola@tinkazo.app";
 /** El panel de quien organiza en el modo oficial, donde está Tus campañas: la misma dirección a la que lleva Activar mi campaña. */
 export const DIRECCION_DE_TUS_CAMPANAS = "/?campana&red=oficial";
 const MS_DE_ESPERA_PARA_GUARDAR = 300;
+/** Lo que dura el aviso de la tarjeta recién bajada en la barra de abajo. */
+const MS_DEL_AVISO_DE_LA_TARJETA = 4000;
+/** Lo más que queda ocupado el botón de la tarjeta con la hoja de compartir abierta: después se suelta. */
+const MS_TOPE_DE_LA_HOJA = 20_000;
+/**
+ * Lo más que se espera el dibujo de la tarjeta: tarda menos de un segundo, y unos pocos la primera vez en un celular lento. Si no
+ * llega en este tiempo, la barra dice que algo no salió y el botón se suelta.
+ */
+const MS_TOPE_DEL_DIBUJO = 60_000;
 const FONDO_CLARO = "#ffffff";
 const FONDO_OSCURO = "#1b1530";
 
@@ -233,6 +273,17 @@ function leerDelAlmacen(almacen: Storage | null): FormularioDeCampana | null {
   }
 }
 
+/**
+ * Si, cuando compartir falla, la tarjeta se baja igual: sí, salvo que la persona haya cerrado la hoja (AbortError) o que ya
+ * hubiera una hoja abierta (InvalidStateError, que el candado del botón evita). Con cualquier otro error se baja: el navegador
+ * no deja (NotAllowedError), no puede con el archivo (TypeError), el destino falló (DataError, en Chrome de Android) o un
+ * navegador de una app tira un error con otro nombre.
+ */
+export function seBajaTrasFallar(e: unknown): boolean {
+  const nombre = typeof e === "object" && e !== null ? (e as { name?: unknown }).name : undefined;
+  return nombre !== "AbortError" && nombre !== "InvalidStateError";
+}
+
 export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador {
   const { tx } = deps;
   const fmt = (clave: string, valores: Record<string, string> = {}): string => sustituir(tx(clave), valores);
@@ -243,6 +294,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const modoDe = (g: FormularioDeCampana): ModoDelArmado => modoDelFormulario(g, pedido, deps.demo);
   /** Una campaña de personas con el premio en dólares: la gente se anota con Google y quien organiza manda cada premio. */
   const conDolares = (g: FormularioDeCampana): boolean => modoDe(g) === "personas-dolares";
+  /** El tope de personas que ganan en el modo que se arma: 8 con dólares (cada premio se manda) y 10 en los demás. */
+  const maximoDeGanan = (g: FormularioDeCampana): number => (conDolares(g) ? GANAN_MAXIMO_CON_ENVIO : MAXIMO_DE_GANAN);
+  /** Si un borrador sin archivo abierto se ajusta al tope de dólares al entrar al modo. */
+  const bajoDeGanan = (g: FormularioDeCampana): boolean => conDolares(g) && !g.conservado && g.ganan > GANAN_MAXIMO_CON_ENVIO;
   /** El cobro del evento del sitio, o null: sin él, nada de lo del tamaño aparece. */
   const cobroDelEvento: CobroDelEvento | null = deps.evento ?? null;
   /** Si el modo de un formulario paga el evento: premio en mano con el primer cobro, o personas con dólares con el segundo. */
@@ -292,17 +347,22 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     // Un archivo de personas con montos y sin premio escrito también lo pide, salvo donde se arman campañas de personas con dólares.
     if (modo === "personas-en-mano") return g.premioEnMano !== undefined ? g : { ...g, premioEnMano: "" };
     // Con dólares cada premio se manda: una campaña nueva lleva como mucho 8. A un archivo abierto no se le baja nada.
-    const acotado = modo === "personas-dolares" && !g.conservado && g.ganan > GANAN_MAXIMO_CON_ENVIO ? { ...g, ganan: GANAN_MAXIMO_CON_ENVIO } : g;
+    const acotado = bajoDeGanan(g) ? { ...g, ganan: GANAN_MAXIMO_CON_ENVIO } : g;
     if (acotado.premioEnMano === undefined) return acotado;
     const { premioEnMano: _quitado, ...resto } = acotado;
     return resto;
   };
-  let f: FormularioDeCampana = alModo(
-    deps.demo ? formularioDeDemostracion(manana(), deps.zona) : leerDelAlmacen(deps.almacen) ?? formularioInicial(deps.zona, deps.sufijo()),
-  );
+  const inicial: FormularioDeCampana = deps.demo
+    ? formularioDeDemostracion(manana(), deps.zona)
+    : leerDelAlmacen(deps.almacen) ?? formularioInicial(deps.zona, deps.sufijo());
+  let f: FormularioDeCampana = alModo(inicial);
   let pestanaManual: PantallaDeVista | null = null;
   let festejar = false;
   let faltaVisible: Falta | null = null;
+  // Un borrador guardado con más personas que ganan que el tope se ajusta al entrar o al abrirlo: se dice, no se hace en
+  // silencio. Es una marca y no el texto, que se arma al pintar en el idioma de ese momento, y dura hasta que la persona
+  // cambie esa cantidad.
+  let ajustoGanan = bajoDeGanan(inicial);
   let aviso = "";
   let descargada: string | null = null;
   let idiomaDeBases: Lang = deps.idioma();
@@ -317,6 +377,33 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let cancelarGuardado: (() => void) | null = null;
   let pendienteDeGuardar = false;
   let desmontado = false;
+  /**
+   * La tarjeta para compartir ya pedida, con los textos que la dibujaron: se empieza a dibujar al llegar al último paso, y
+   * Compartir tarjeta usa esa misma mientras nada cambie. Así la hoja de compartir sale enseguida del toque, que el navegador
+   * exige para abrirla.
+   */
+  let tarjetaPedida: { clave: string; png: Promise<Blob | null> } | null = null;
+  /** Si el botón de Compartir tarjeta (o Bajar tarjeta) está ocupado: mientras tanto otro toque no hace nada. */
+  let compartiendoTarjeta = false;
+  /**
+   * Los intentos de compartir la tarjeta: cuántos empezaron (el número del último) y cuáles siguen en curso. Un intento sigue en
+   * curso hasta que termina, aunque su botón ya se haya soltado: con la hoja de compartir abierta, el resultado llega cuando llega.
+   */
+  let intentosDeLaTarjeta = 0;
+  const intentosEnCurso = new Set<number>();
+  /**
+   * El número del último intento que entregó la tarjeta, compartiéndola o bajándola. Un intento que la entregó no la baja otra
+   * vez, y uno más viejo que falla después tampoco.
+   */
+  let ultimaEntrega = 0;
+  /** Cómo soltar el botón del intento que lo tiene ocupado: al desmontar se suelta, con sus relojes y su oyente. */
+  let soltarIntento: (() => void) | null = null;
+  /**
+   * Si la barra dice que la tarjeta se bajó: es la línea de la barra durante unos segundos, como un error, y después vuelve la de
+   * siempre. Cualquier cambio la saca antes.
+   */
+  let tarjetaBajada = false;
+  let cancelarAvisoDeLaTarjeta: (() => void) | null = null;
   /** Si los enlaces a Tus campañas se muestran: desde el principio, o cuando la sala dice que tiene la función. */
   let tusHay = deps.tusDisponible === undefined;
 
@@ -370,7 +457,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const deCuentas = basesAutomaticas(datosDeLasBases(f, false), deps.dic);
     return (f.bases.es !== null && f.bases.moldeEs === deCuentas.es) || (f.bases.en !== null && f.bases.moldeEn === deCuentas.en);
   };
-  const faltasDe = (): Falta[] => faltas(f, deps.ahora(), automaticasDe(f), pideAforo(f));
+  const faltasDe = (): Falta[] => faltas(f, deps.ahora(), automaticasDe(f), pideAforo(f), maximoDeGanan(f));
   const premios = (): bigint[] => Array.from({ length: f.ganan }, () => BigInt(f.monto ?? 40) * UNIDADES_POR_DOLAR);
 
   /* --- guardar lo cargado --- */
@@ -467,9 +554,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   raiz.replaceChildren();
   const columna = el("div", "ccp-col");
   const arriba = el("nav", "ccp-arriba");
+  // La tarjeta chica del paso 1: muestra cómo queda la campaña mientras se escribe, en el celular. Es decorativa.
+  const tarjeta = el("div", "ccp-tarjeta-chica");
+  tarjeta.setAttribute("aria-hidden", "true");
   const seccion = el("section", "ccp-paso");
   const barra = el("div", "ccp-accion");
-  columna.append(arriba, seccion, barra);
+  columna.append(arriba, tarjeta, seccion, barra);
   const vista = el("aside", "ccp-vista");
   const barraDeVista = el("div", "ccp-vista-barra");
   const volver = el("button", "ccp-volver", "");
@@ -477,9 +567,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const pestanas = el("div", "ccp-pestanas");
   const caja = el("div", "ccp-caja");
   const marco = el("div", "ccp-marco");
+  // El marco es el panel de las pestañas: todo lo que muestran vive en el celular que contiene.
+  marco.id = "ccp-panel";
+  marco.setAttribute("role", "tabpanel");
   marco.append(iframe);
-  caja.append(marco);
-  barraDeVista.append(volver, pestanas);
+  caja.append(pestanas, marco);
+  barraDeVista.append(volver);
   vista.append(barraDeVista, caja);
   const entradaDeArchivo = el("input");
   entradaDeArchivo.type = "file";
@@ -487,7 +580,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   entradaDeArchivo.hidden = true;
   entradaDeArchivo.id = "ccp-abrir-archivo";
   raiz.append(columna, vista, entradaDeArchivo);
-  const dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
+  // La medida corre después de pintar todo: así la caja ya tiene las pestañas y su alto se descuenta del celular.
+  let dejarDeMedir: () => void = () => undefined;
+  const consultaDeLaptop = typeof window.matchMedia === "function" ? window.matchMedia(CONSULTA_DE_LAPTOP) : null;
+  const enLaptop = (): boolean => consultaDeLaptop?.matches === true;
 
   /* --- ayudas de dibujo --- */
 
@@ -736,7 +832,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    */
   function cuantosGanan(): HTMLElement {
     const cuantos = el("div", "ccp-campo");
-    const maximo = conDolares(f) ? GANAN_MAXIMO_CON_ENVIO : MAXIMO_DE_GANAN;
+    const maximo = maximoDeGanan(f);
     cuantos.append(
       el("p", "ccp-rotulo", tx("ccCuantos")),
       contador(
@@ -750,6 +846,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         { minimo: 1, maximo },
       ),
     );
+    // Con dólares cada premio se manda y el tope es 8: al tope, una línea dice por qué el botón Más no suma.
+    if (conDolares(f) && f.ganan >= maximo) cuantos.append(el("p", "ccp-linea", tx("ccTopeGananDolares")));
     return cuantos;
   }
 
@@ -757,13 +855,21 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function paso2EnMano(premio: string): HTMLElement {
     const b = el("div", "ccp-cuerpo");
     b.append(el("p", "ccp-mano-marca", tx("ccManoMarca")));
-    b.append(
-      campo(
-        tx("ccCadaUno"),
-        "ccp-premio-mano",
-        entrada("ccp-premio-mano", premio, MAXIMO_DEL_PREMIO_EN_MANO, (v) => cambiar({ t: "premio-mano", valor: v }, false)),
-      ),
-    );
+    // El tope del campo es el de la sala desplegada hoy: 60 unidades de UTF-16, que es lo que cuenta el maxlength del navegador, y
+    // el estado corta igual sin partir un emoji (`MAXIMO_DEL_PREMIO_EN_MANO`, que sube a 60 puntos de código en un pedido aparte,
+    // cuando la sala nueva esté desplegada). Lo que se ve es lo que se guarda y se firma: si el texto pasa del tope (un navegador
+    // que cuenta letras y no unidades, o algo pegado), el campo se corrige al instante al texto cortado, con el cursor donde estaba
+    // (o al final, si ya no llega).
+    const escribir = (v: string): void => {
+      cambiar({ t: "premio-mano", valor: v }, false);
+      const cortado = f.premioEnMano;
+      if (cortado === undefined || v.length <= MAXIMO_DEL_PREMIO_EN_MANO || cortado === campoDelPremio.value) return;
+      const cursor = campoDelPremio.selectionStart ?? cortado.length;
+      campoDelPremio.value = cortado;
+      campoDelPremio.setSelectionRange(Math.min(cursor, cortado.length), Math.min(cursor, cortado.length));
+    };
+    const campoDelPremio = entrada("ccp-premio-mano", premio, MAXIMO_DEL_PREMIO_EN_MANO, escribir);
+    b.append(campo(tx("ccCadaUno"), "ccp-premio-mano", campoDelPremio));
     b.append(el("p", "ccp-linea ccp-mano-linea", tx("ccManoLinea")));
     b.append(cuantosGanan());
     const pasar = enlaceDeModo();
@@ -1047,13 +1153,28 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const idioma = deps.idioma();
     const t = instantesDe(f);
     const nombre = el("div", "ccp-resumen ccp-resumen-marca");
+    // El logo y el nombre van juntos: si al lado no entra el botón de la tarjeta, el que pasa abajo es el botón.
+    const marca = el("span", "ccp-marca");
     if (f.logo) {
       const logo = el("img", "ccp-logo-chico");
       logo.alt = "";
       logo.src = ["data:", f.logo.tipo, ";base64,", f.logo.datos].join("");
-      nombre.append(logo);
+      marca.append(logo);
     }
-    nombre.append(el("strong", "", f.nombre.trim()));
+    marca.append(el("strong", "", f.nombre.trim()));
+    nombre.append(marca);
+    // La tarjeta para anunciar la campaña en redes, secundaria y en el renglón de la marca: se ve sin bajar, también en una laptop
+    // de 768 de alto, y la barra de abajo sigue con su única acción principal. Se empieza a dibujar ya, para que el toque la comparta.
+    // En una compu se baja directo y el botón lo dice: se decide al pintar el paso, y el toque hace lo que dice el botón.
+    if (deps.tarjeta) {
+      const bajar = deps.tarjeta.enLaCompu?.() === true;
+      const rotulo = tx(bajar ? "ccBajarTarjeta" : "ccCompartirTarjeta");
+      const botonDeLaTarjeta = boton(rotulo, "ccp-secundario ccp-tarjeta", () => void compartirTarjeta(bajar), "ccp-tarjeta");
+      ponerOcupado(botonDeLaTarjeta, compartiendoTarjeta);
+      nombre.append(botonDeLaTarjeta);
+      const datos = datosDeLaTarjeta();
+      if (datos) void pngDeLaTarjeta(datos);
+    }
     const premio = el("div", "ccp-resumen");
     if (f.premioEnMano !== undefined) {
       // Sin montos ni costos: el premio escrito y para cuántas personas.
@@ -1142,6 +1263,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function mostrar(falta: Falta): void {
     if (falta.paso !== f.paso) cambiar({ t: "ir", paso: falta.paso });
     faltaVisible = falta;
+    sacarAvisoDeLaTarjeta();
     if (falta.paso === 4) revisados = new Set(f.pasos.map((_, i) => i));
     pintarPaso();
     pintarAccion();
@@ -1198,6 +1320,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     deps.descargar(nombre, contenidoDelArchivo(hecho.archivo));
     descargada = nombre;
     faltaVisible = null;
+    sacarAvisoDeLaTarjeta();
     pintarAccion();
   }
 
@@ -1211,6 +1334,186 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     } catch {
       /* quien cierra la hoja de compartir no es un error */
     }
+  }
+
+  /* --- la tarjeta para compartir --- */
+
+  /**
+   * Lo que dice la tarjeta, en el idioma de la página: la campaña tal como se activa (el lugar y el premio escrito en ese idioma,
+   * como los ve la gente al escanear). Null si todavía falta algo.
+   */
+  function datosDeLaTarjeta(hecho = armadoDeAhora()): TarjetaDeCampana | null {
+    const t = instantesDe(f);
+    if (!hecho || !t) return null;
+    const { lugar, premio_en_mano: premioEnMano } = hecho.archivo as { lugar: Bilingue; premio_en_mano?: Bilingue };
+    const campana = { marca: f.nombre.trim(), color: f.color, logo: f.logo, premios: premios(), premioEnMano, lugar, zona: f.zona };
+    return textosDeLaTarjeta({ ...campana, abreMs: t.abreMs, cierraMs: t.cierraMs, sorteoMs: t.sorteoMs }, deps.idioma(), tx);
+  }
+
+  /**
+   * La imagen de la tarjeta con estos textos: la que ya se pidió si no cambió nada, o una nueva. Null si no salió, y lo que no
+   * salió no se recuerda: el próximo toque la vuelve a pedir.
+   */
+  function pngDeLaTarjeta(datos: TarjetaDeCampana): Promise<Blob | null> {
+    const clave = JSON.stringify(datos);
+    if (tarjetaPedida?.clave === clave) return tarjetaPedida.png;
+    const pedida: { clave: string; png: Promise<Blob | null> } = { clave, png: Promise.resolve(null) };
+    pedida.png = (deps.tarjeta?.dibujar(datos) ?? Promise.resolve(null))
+      .catch(() => null)
+      .then((png) => {
+        if (!png && tarjetaPedida === pedida) tarjetaPedida = null;
+        return png;
+      });
+    tarjetaPedida = pedida;
+    return pedida.png;
+  }
+
+  /** El botón de la tarjeta ocupado (con aria-busy) y apagado, o libre. */
+  function ponerOcupado(b: HTMLButtonElement, ocupado: boolean): void {
+    b.disabled = ocupado;
+    if (ocupado) b.setAttribute("aria-busy", "true");
+    else b.removeAttribute("aria-busy");
+  }
+
+  /**
+   * Compartir tarjeta (o Bajar tarjeta): mientras corre, el botón queda ocupado y apagado y otro toque no hace nada, así un toque
+   * doble no comparte ni baja dos veces. Primero se espera la imagen: si no sale, o si no llega en 60 segundos, la barra dice que
+   * algo no salió. Con la imagen, se comparte con la hoja del sistema, o se baja si el navegador no comparte imágenes, en una compu
+   * (`bajar`, Bajar tarjeta), o si compartir falla con un error que no sea cerrar la hoja (`seBajaTrasFallar`). Con la hoja
+   * abierta, el botón se suelta a los 20 segundos o cuando la página vuelve a la vista, lo que pase primero: así no queda trabado
+   * si compartir no termina nunca. Soltar el botón solo lo deja tocable de nuevo: si compartir falla después, la tarjeta se baja
+   * igual, salvo que este intento u otro más nuevo ya la haya entregado (`ultimaEntrega`), que haya uno más nuevo en curso o que
+   * la página ya no esté. El botón se suelta también al terminar, y con él vuelve el foco, si estaba ahí.
+   */
+  async function compartirTarjeta(bajar: boolean): Promise<void> {
+    if (compartiendoTarjeta) return;
+    const primera = faltasDe()[0];
+    if (primera) return mostrar(primera);
+    const hecho = armadoDeAhora();
+    const datos = datosDeLaTarjeta(hecho);
+    const evento = hecho?.archivo.evento;
+    const tarjeta = deps.tarjeta;
+    if (!datos || !tarjeta || typeof evento !== "string") return;
+    // El botón se busca siempre dentro de este armador: nunca el de otro montado en la misma página.
+    const botonDeLaTarjeta = (): HTMLButtonElement | null => (desmontado ? null : raiz.querySelector<HTMLButtonElement>("#ccp-tarjeta"));
+    const conFoco = document.activeElement !== null && document.activeElement === botonDeLaTarjeta();
+    const ocupar = (ocupado: boolean): void => {
+      compartiendoTarjeta = ocupado;
+      const b = botonDeLaTarjeta();
+      if (b) ponerOcupado(b, ocupado);
+    };
+    const intento = ++intentosDeLaTarjeta;
+    intentosEnCurso.add(intento);
+    // Si el botón de este intento ya se soltó. Sus relojes se cancelan al soltarlo.
+    let suelto = false;
+    const relojes: Array<() => void> = [];
+    const alVolver = (): void => {
+      if (document.visibilityState === "visible") soltar();
+    };
+    function soltar(): void {
+      if (suelto) return;
+      suelto = true;
+      if (soltarIntento === soltar) soltarIntento = null;
+      for (const cancelar of relojes) cancelar();
+      document.removeEventListener("visibilitychange", alVolver);
+      ocupar(false);
+      if (conFoco) botonDeLaTarjeta()?.focus();
+    }
+    /** Marca que este intento entregó la tarjeta. */
+    const entregada = (): void => {
+      ultimaEntrega = Math.max(ultimaEntrega, intento);
+    };
+    /**
+     * Baja la tarjeta y avisa. No si este intento u otro más nuevo ya la entregó, si hay uno más nuevo en curso o si la página ya
+     * no está.
+     */
+    const entregar = (archivo: File): void => {
+      if (ultimaEntrega >= intento || desmontado || [...intentosEnCurso].some((otro) => otro > intento)) return;
+      if (bajarLaTarjeta(tarjeta, archivo)) entregada();
+    };
+    ocupar(true);
+    soltarIntento = soltar;
+    try {
+      const png = await new Promise<Blob | null>((resolver) => {
+        const enEspera = pngDeLaTarjeta(datos);
+        const cancelar = deps.esperar(() => {
+          // El dibujo quedó colgado: se olvida, así Probá de nuevo lo pide otra vez de verdad y no espera el mismo.
+          if (tarjetaPedida?.png === enEspera) tarjetaPedida = null;
+          resolver(null);
+        }, MS_TOPE_DEL_DIBUJO);
+        relojes.push(cancelar);
+        enEspera.then(
+          (imagen) => {
+            cancelar();
+            resolver(imagen);
+          },
+          () => {
+            cancelar();
+            resolver(null);
+          },
+        );
+      });
+      if (desmontado) return;
+      if (!png) return mostrar({ paso: 6, clave: "ccNoSalio" });
+      const archivo = new File([png], `${evento}.png`, { type: "image/png" });
+      let puede = false;
+      try {
+        puede = !bajar && deps.compartir?.puede(archivo) === true;
+      } catch {
+        puede = false;
+      }
+      if (!puede || !deps.compartir) return entregar(archivo);
+      // La hoja de compartir: desde que se abre corren el tope de 20 segundos y la vuelta a la vista.
+      relojes.push(deps.esperar(soltar, MS_TOPE_DE_LA_HOJA));
+      document.addEventListener("visibilitychange", alVolver);
+      try {
+        await deps.compartir.enviar(archivo);
+        entregada();
+      } catch (e) {
+        if (seBajaTrasFallar(e)) entregar(archivo);
+      }
+    } finally {
+      intentosEnCurso.delete(intento);
+      soltar();
+    }
+  }
+
+  /**
+   * Baja la tarjeta y la barra lo dice. Si bajarla falla, la barra dice el error de siempre, así nadie queda sin tarjeta y sin
+   * señal. Devuelve si se bajó.
+   */
+  function bajarLaTarjeta(tarjeta: NonNullable<DepsDelCreador["tarjeta"]>, archivo: File): boolean {
+    try {
+      tarjeta.bajar(archivo.name, archivo);
+    } catch {
+      if (!desmontado) mostrar({ paso: 6, clave: "ccNoSalio" });
+      return false;
+    }
+    if (!desmontado) avisarTarjetaBajada();
+    return true;
+  }
+
+  /**
+   * La barra dice que la tarjeta se bajó, unos segundos: al compartirla no hace falta, la hoja del sistema ya es la señal. El
+   * error que hubiera de antes se va, así no conviven un error y el aviso.
+   */
+  function avisarTarjetaBajada(): void {
+    sacarAvisoDeLaTarjeta();
+    faltaVisible = null;
+    tarjetaBajada = true;
+    pintarAccion();
+    cancelarAvisoDeLaTarjeta = deps.esperar(() => {
+      cancelarAvisoDeLaTarjeta = null;
+      tarjetaBajada = false;
+      if (!desmontado) pintarAccion();
+    }, MS_DEL_AVISO_DE_LA_TARJETA);
+  }
+
+  /** Saca el aviso de la tarjeta bajada sin dibujar nada: quien llama dibuja después. */
+  function sacarAvisoDeLaTarjeta(): void {
+    cancelarAvisoDeLaTarjeta?.();
+    cancelarAvisoDeLaTarjeta = null;
+    tarjetaBajada = false;
   }
 
   function enlaceDeCorreo(): string {
@@ -1321,14 +1624,16 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       if (valores.red) valores.red = tx(CLAVE_DE_RED[valores.red as TipoDePaso]);
       dicho.push({ texto: fmt(faltaVisible.clave, valores), error: true });
     }
+    if (ajustoGanan) dicho.push({ texto: tx("ccAjustoGananDolares"), error: false });
     if (aviso) dicho.push({ texto: aviso, error: false });
+    if (tarjetaBajada) dicho.push({ texto: tx("ccTarjetaBajada"), error: false });
     if (f.paso === 6) {
       const armado = armadoDeAhora();
       const t = instantesDe(f);
       if (armado && cambioUnaActivada(f, armado.archivo)) dicho.push({ texto: tx("ccCambiaste"), error: false });
       // Una sola línea en el último paso: qué falta para que esté activa, y después de bajarla qué hacer con ella.
-      // Si hay un error a la vista, el error es la línea: no se le suma otra.
-      const hayError = dicho.some((d) => d.error);
+      // Si hay un error a la vista, o el aviso de la tarjeta recién bajada, esa es la línea: no se le suma otra.
+      const hayError = dicho.some((d) => d.error) || tarjetaBajada;
       if (!hayError && descargada) dicho.push({ texto: tx("ccDescargada"), error: false });
       else if (!hayError && t) {
         const clave = puedeActivar() ? "ccListoLineaActivar" : "ccListoLinea";
@@ -1362,7 +1667,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   function seguirPaso(): void {
-    const falta = faltasDelPaso(f, f.paso, deps.ahora(), automaticasDe(f), pideAforo(f))[0];
+    const falta = faltasDelPaso(f, f.paso, deps.ahora(), automaticasDe(f), pideAforo(f), maximoDeGanan(f))[0];
     if (falta) {
       mostrar(falta);
       return;
@@ -1373,20 +1678,57 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- la vista --- */
 
+  /** Elige una pestaña a mano: cambia lo que muestra la vista y festeja solo al tocar Ganó. */
+  function elegirPestana(pantalla: PantallaDeVista): void {
+    pestanaManual = pantalla;
+    festejar = pantalla === "ganaste";
+    pintarPestanas();
+    agendarEnvio();
+  }
+
+  /**
+   * Teclado del patrón de pestañas con activación manual. Las flechas, Inicio y Fin solo mueven el foco: elegir es de Enter y
+   * Espacio, que el botón ya entiende como un clic. Así recorrer con flechas no festeja ni le manda un mensaje a la vista por
+   * cada paso. En columna (laptop) mueven Arriba y Abajo, en fila (celular) Izquierda y Derecha. Lo demás no se atrapa.
+   */
+  function moverPestanaConFlecha(e: KeyboardEvent): void {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const vertical = enLaptop();
+    const [atras, adelante] = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+    if (e.key !== atras && e.key !== adelante && e.key !== "Home" && e.key !== "End") return;
+    const origen = e.target instanceof HTMLElement ? e.target : null;
+    const indice = PANTALLAS.findIndex((p) => origen?.id === `ccp-tab-${p}`);
+    if (indice < 0) return;
+    const posicion = e.key === "Home" ? 0 : e.key === "End" ? PANTALLAS.length - 1 : (indice + (e.key === atras ? -1 : 1) + PANTALLAS.length) % PANTALLAS.length;
+    const destino = PANTALLAS[posicion];
+    if (!destino) return;
+    e.preventDefault();
+    document.getElementById(`ccp-tab-${destino}`)?.focus();
+  }
+
+  /** Las pestañas van en columna en la laptop y en fila en el celular: el lector de pantalla lo oye según la misma consulta del CSS. */
+  function orientarPestanas(): void {
+    pestanas.setAttribute("aria-orientation", enLaptop() ? "vertical" : "horizontal");
+  }
+
   function pintarPestanas(): void {
     // Las pestañas se dibujan de nuevo al tocarlas: el foco vuelve a la que tenía.
     conservarFoco(() => {
       pestanas.replaceChildren();
+      pestanas.setAttribute("role", "tablist");
+      pestanas.setAttribute("aria-label", tx("ccVistaTitulo"));
+      orientarPestanas();
+      const actual = pestanaActual();
       for (const pantalla of PANTALLAS) {
-        const b = boton(tx(CLAVE_DE_PESTANA[pantalla]), "ccp-pestana", () => {
-          pestanaManual = pantalla;
-          festejar = pantalla === "ganaste";
-          pintarPestanas();
-          agendarEnvio();
-        }, `ccp-tab-${pantalla}`);
-        b.setAttribute("aria-pressed", String(pestanaActual() === pantalla));
+        const b = boton(tx(CLAVE_DE_PESTANA[pantalla]), "ccp-pestana", () => elegirPestana(pantalla), `ccp-tab-${pantalla}`);
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(actual === pantalla));
+        b.setAttribute("aria-controls", "ccp-panel");
+        // Solo la elegida entra con Tab: de ahí se recorre con las flechas.
+        b.tabIndex = actual === pantalla ? 0 : -1;
         pestanas.append(b);
       }
+      marco.setAttribute("aria-labelledby", `ccp-tab-${actual}`);
       volver.textContent = tx("ccCerrarVista");
     });
   }
@@ -1394,6 +1736,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   /** La vista a pantalla completa es un diálogo: la columna de los pasos queda inerte mientras está abierta. */
   function pintarVista(): void {
     vista.classList.toggle("ccp-vista-abierta", vistaAbierta);
+    // A pantalla completa el celular es un espejo y no se maneja con teclado: Tab no entra a él y el foco no se pierde adentro.
+    if (vistaAbierta) iframe.tabIndex = -1;
+    else iframe.removeAttribute("tabindex");
     columna.classList.toggle("ccp-oculta", vistaAbierta);
     columna.toggleAttribute("inert", vistaAbierta);
     if (vistaAbierta) {
@@ -1415,32 +1760,122 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   volver.addEventListener("click", cerrarVista);
+  pestanas.addEventListener("keydown", moverPestanaConFlecha);
+  /** Si la ventana pasa a laptop con la vista abierta (se gira el celular o se agranda la ventana), la vista ya está al lado: se cierra. */
+  function alCambiarLaConsulta(): void {
+    orientarPestanas();
+    pintarTarjeta();
+    if (!vistaAbierta || !enLaptop()) return;
+    // En laptop Volver se esconde: si el foco estaba en la vista (Volver, una pestaña o el espejo), pasa a la pestaña elegida.
+    const teniaElFoco = vista.contains(document.activeElement);
+    vistaAbierta = false;
+    pintarVista();
+    if (teniaElFoco) pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]')?.focus();
+  }
+  consultaDeLaptop?.addEventListener("change", alCambiarLaConsulta);
+
+  /**
+   * Un toque o un clic adentro del espejo le da el foco a su documento, y ahí la trampa de Tab no oye las teclas. El espejo sigue
+   * recibiendo toques (hay que poder desplazarlo con el dedo), pero el foco vuelve en el cuadro siguiente a la pestaña elegida.
+   */
+  function alPerderElFocoLaVentana(): void {
+    if (!vistaAbierta || document.activeElement !== iframe) return;
+    deps.cuadro(() => {
+      if (desmontado || !vistaAbierta || document.activeElement !== iframe) return;
+      (pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]') ?? volver).focus();
+    });
+  }
+  window.addEventListener("blur", alPerderElFocoLaVentana);
 
   /** Con la vista abierta, Escape la cierra y Tab no sale de ella hacia lo que quedó detrás. */
   const alTocarTecla = (e: KeyboardEvent): void => {
-    if (!vistaAbierta) return;
+    if (!vistaAbierta || enLaptop()) return;
     if (e.key === "Escape") {
       e.preventDefault();
       cerrarVista();
       return;
     }
     if (e.key !== "Tab") return;
-    const botones = [...vista.querySelectorAll<HTMLButtonElement>("button")];
-    const primero = botones[0];
-    const ultimo = botones[botones.length - 1];
-    if (!primero || !ultimo) return;
+    // Con Tab solo se llega a Volver y a la pestaña elegida (las otras y el espejo de la vista tienen tabindex -1). Una pestaña con
+    // el foco, elegida o no, cuenta como la elegida para el orden: de ahí Tab y Mayús+Tab van a Volver, y de Volver a la elegida.
+    // Se decide siempre a mano para que el foco no caiga en el espejo ni salga del diálogo.
+    const elegida = pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]');
+    if (!elegida) return;
     const activo = document.activeElement;
-    if (e.shiftKey && (activo === primero || !vista.contains(activo))) {
-      e.preventDefault();
-      ultimo.focus();
-    } else if (!e.shiftKey && (activo === ultimo || !vista.contains(activo))) {
-      e.preventDefault();
-      primero.focus();
-    }
+    e.preventDefault();
+    if (activo === volver) elegida.focus();
+    else if (activo instanceof HTMLElement && pestanas.contains(activo)) volver.focus();
+    else if (e.shiftKey) elegida.focus();
+    else volver.focus();
   };
   document.addEventListener("keydown", alTocarTecla);
 
   /* --- el dibujo de todo --- */
+
+  /**
+   * El premio de la tarjeta chica, el mismo que dice la vista en vivo, y si es de muestra. Sin monto elegido ni premio en mano la
+   * vista dice 40 dólares marcados como muestra: la tarjeta no repite esa cifra que nadie eligió, dice el texto de muestra.
+   */
+  function premioDeLaTarjeta(): { texto: string; muestra: boolean } {
+    const idioma = deps.idioma();
+    if (f.premioEnMano !== undefined) {
+      const escrito = f.premioEnMano.trim();
+      const premioEnMano = escrito === ""
+        ? { es: deps.dic("es", "ccMuestraPremio"), en: deps.dic("en", "ccMuestraPremio") }
+        : { es: escrito, en: escrito };
+      return { texto: textoDelPremio({ premios: Array.from({ length: f.ganan }, () => 0n), premioEnMano }, idioma), muestra: escrito === "" };
+    }
+    if (f.monto === null) return { texto: tx("ccMuestraPremio"), muestra: true };
+    return { texto: textoDelPremio({ premios: premios() }, idioma), muestra: false };
+  }
+
+  /** Los logos que ya se leyeron para saber si van sobre la placa oscura, por sus datos. */
+  const logosClaros = new Map<string, boolean>();
+  const leerLogoClaro = deps.logoClaro ?? logoEsClaro;
+
+  /** Lee el logo una vez y, si es claro, pasa su placa a la oscura. Si mientras tanto cambió el logo, no hace nada. */
+  function ponerPlacaDelLogo(placa: HTMLElement, logo: { tipo: TipoDeLogo; datos: string }): void {
+    const clave = `${logo.tipo}:${logo.datos}`;
+    const conocido = logosClaros.get(clave);
+    placa.classList.toggle("ccp-tarjeta-placa-oscura", conocido === true);
+    if (conocido !== undefined) return;
+    void leerLogoClaro(logo)
+      .catch(() => false)
+      .then((claro) => {
+        logosClaros.set(clave, claro);
+        if (claro && placa.isConnected && f.logo?.datos === logo.datos) placa.classList.add("ccp-tarjeta-placa-oscura");
+      });
+  }
+
+  /**
+   * La tarjeta chica del paso 1 en el celular: la marca (el logo sobre su placa y el nombre), el color y el premio, tal como los
+   * muestra la vista en vivo. Sin nombre o sin premio dice el texto de muestra, marcado como tal. Es decorativa: un lector de
+   * pantalla no la anuncia, porque lo mismo ya está en los campos del formulario.
+   */
+  function pintarTarjeta(): void {
+    tarjeta.replaceChildren();
+    const mostrarla = f.paso === 1 && !enLaptop();
+    tarjeta.hidden = !mostrarla;
+    if (!mostrarla) return;
+    if (f.logo) {
+      const placa = el("span", "ccp-tarjeta-placa");
+      const logo = el("img", "ccp-tarjeta-logo");
+      logo.alt = "";
+      logo.src = ["data:", f.logo.tipo, ";base64,", f.logo.datos].join("");
+      placa.append(logo);
+      ponerPlacaDelLogo(placa, f.logo);
+      tarjeta.append(placa);
+    }
+    const color = el("span", "ccp-tarjeta-color");
+    color.style.background = f.color ? `var(--cmp-${f.color})` : "var(--magenta)";
+    const nombre = f.nombre.trim();
+    const marca = el("span", nombre === "" ? "ccp-tarjeta-marca ccp-tarjeta-muestra" : "ccp-tarjeta-marca", nombre || tx("ccMuestraMarca"));
+    const premio = premioDeLaTarjeta();
+    const textoPremio = el("span", premio.muestra ? "ccp-tarjeta-premio ccp-tarjeta-muestra" : "ccp-tarjeta-premio", premio.texto);
+    const textos = el("span", "ccp-tarjeta-textos");
+    textos.append(marca, textoPremio);
+    tarjeta.append(color, textos);
+  }
 
   function pintarPaso(): void {
     conservarFoco(() => {
@@ -1460,6 +1895,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   function pintarTodo(): void {
     pintarArriba();
+    pintarTarjeta();
     pintarPaso();
     pintarAccion();
     pintarPestanas();
@@ -1470,15 +1906,22 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function cambiar(a: Accion, repintar = true): void {
     const antes = f;
     f = reducir(f, a);
-    if (a.t === "abrir") f = alModo(f);
+    if (a.t === "abrir") {
+      ajustoGanan = bajoDeGanan(f);
+      f = alModo(f);
+    } else if (f.ganan !== antes.ganan) ajustoGanan = false;
     if (a.t !== "seguir" && a.t !== "ir") descargada = null;
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;
     faltaVisible = null;
+    sacarAvisoDeLaTarjeta();
     aviso = a.t === "fecha" && f.abre !== antes.abre ? fmt("ccHoraAjustada", { hora: f.abre }) : "";
     if (a.t !== "ir") guardarPronto();
     agendarEnvio();
     if (repintar) pintarTodo();
-    else pintarAccion();
+    else {
+      pintarTarjeta();
+      pintarAccion();
+    }
   }
 
   function ir(paso: NumeroDePaso): void {
@@ -1494,6 +1937,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   // La vista avisa cuando está lista y recién ahí se le manda el estado: antes de eso no hay quién escuche.
   pintarTodo();
+  dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
   if (deps.tusDisponible) {
     void deps
       .tusDisponible()
@@ -1511,10 +1955,14 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     desmontar: () => {
       guardarYa();
       desmontado = true;
+      sacarAvisoDeLaTarjeta();
+      soltarIntento?.();
       window.removeEventListener("pagehide", guardarYa);
       document.removeEventListener("visibilitychange", alOcultar);
       document.removeEventListener("keydown", alTocarTecla);
       window.removeEventListener("message", alRecibir);
+      consultaDeLaptop?.removeEventListener("change", alCambiarLaConsulta);
+      window.removeEventListener("blur", alPerderElFocoLaVentana);
       dejarDeMedir();
       raiz.replaceChildren();
     },

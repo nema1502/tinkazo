@@ -58,7 +58,7 @@ import {
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const REDES = {
+export const REDES = {
   testnet: {
     passphrase: "Test SDF Network ; September 2015",
     horizon: "https://horizon-testnet.stellar.org",

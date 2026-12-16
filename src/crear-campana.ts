@@ -6,7 +6,7 @@ import "./campana/campana.css";
 import "./campana/crear.css";
 import { getLang, initialLang, onLangChange, setLang, texto, textos } from "./idioma";
 import { campanasActivo } from "./campana/bandera";
-import { escalaDelCelular, montarCreador, type DepsDelCreador } from "./campana/crear/panel";
+import { CONSULTA_DE_LAPTOP, escalaDeLaCaja, montarCreador, type DepsDelCreador } from "./campana/crear/panel";
 import { achicarLogo, depsDelNavegador } from "./campana/crear/logo";
 import { zonaDelNavegador } from "./campana/crear/horas";
 import { sufijoNuevo } from "./campana/crear/estado";
@@ -20,6 +20,7 @@ import { anotarseSinBilleteraActivo } from "./campana/persona-bandera";
 import { campanasConGoogleActivo } from "./campana/con-google-bandera";
 import { UNIDADES_POR_DOLAR } from "./campana/crear/constantes";
 import { depsDelEvento, pedidoDeModo } from "./campana/crear/modo";
+import { esCompu } from "./campana/crear/tarjeta";
 import { eventoDelBuild } from "./stellar/evento-config";
 import { network } from "./stellar/config";
 
@@ -40,10 +41,9 @@ function almacenLocal(): Storage | null {
   }
 }
 
-/** Baja un texto como archivo: un enlace con descarga que se suelta enseguida. */
-function bajarTexto(nombre: string, contenido: string): void {
-  const tipo = nombre.endsWith(".txt") ? "text/plain" : "application/json";
-  const direccion = URL.createObjectURL(new Blob([contenido], { type: tipo }));
+/** Baja un archivo: un enlace con descarga que se suelta enseguida. */
+function bajarArchivo(nombre: string, archivo: Blob): void {
+  const direccion = URL.createObjectURL(archivo);
   const enlace = document.createElement("a");
   enlace.href = direccion;
   enlace.download = nombre;
@@ -51,6 +51,11 @@ function bajarTexto(nombre: string, contenido: string): void {
   enlace.click();
   enlace.remove();
   window.setTimeout(() => URL.revokeObjectURL(direccion), 10_000);
+}
+
+/** Baja un texto como archivo. */
+function bajarTexto(nombre: string, contenido: string): void {
+  bajarArchivo(nombre, new Blob([contenido], { type: nombre.endsWith(".txt") ? "text/plain" : "application/json" }));
 }
 
 /** Compartir con la hoja del sistema, solo si el navegador sabe compartir archivos. */
@@ -103,6 +108,18 @@ function depsReales(): DepsDelCreador {
     validar: (campana, ahora) => import("./sala/validar-campana").then((m) => m.validarCampanaParaElFirmador(campana, ahora)),
     descargar: bajarTexto,
     compartir: compartirConElSistema(),
+    // La tarjeta para compartir la campaña en redes: el dibujo se baja recién al llegar al último paso. En una compu (puntero
+    // fino y sin pantalla táctil) se baja directo, y en el celular se comparte.
+    tarjeta: {
+      dibujar: (datos) =>
+        import("./campana/tarjeta-para-compartir").then((m) => m.tarjetaPng(datos)).catch(() => null),
+      bajar: bajarArchivo,
+      enLaCompu: () =>
+        esCompu({
+          punteroFino: typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches,
+          toques: navigator.maxTouchPoints ?? 0,
+        }),
+    },
     costo: costoDelRetiroTexto,
     // Activar solo se ofrece con lo que cobra Tinkazo configurado: es el mismo cobro que después pide el panel. Sin eso, la
     // página es la de siempre y solo baja la campaña.
@@ -137,16 +154,29 @@ function depsReales(): DepsDelCreador {
       const temporizador = window.setTimeout(f, ms);
       return () => window.clearTimeout(temporizador);
     },
-    // La escala sale del alto de la caja y de un 40 % del ancho de la ventana: el ancho de la caja sale de la escala.
+    // La escala sale del alto de la caja y de un 40 % del ancho de la ventana, sin el borde del marco ni su sombra, y sin la
+    // columna de pestañas del costado: el ancho de la caja sale de la escala. Se vuelve a medir cuando cambian la caja, las
+    // pestañas (por el idioma), la ventana y las fuentes, que al cargar cambian lo que miden los rótulos.
     escala: (caja, alCambiar) => {
-      const medir = (): void => alCambiar(escalaDelCelular(window.innerWidth * 0.4, caja.clientHeight));
+      const pestanas = caja.querySelector<HTMLElement>(".ccp-pestanas");
+      // Sin matchMedia (un navegador muy viejo o un entorno de prueba) se mide como si no fuera laptop.
+      const laptop = typeof window.matchMedia === "function" ? window.matchMedia(CONSULTA_DE_LAPTOP) : null;
+      let vivo = true;
+      const medir = (): void => {
+        if (!vivo) return;
+        alCambiar(escalaDeLaCaja(window.innerWidth, caja.clientHeight, laptop?.matches ? (pestanas?.offsetWidth ?? 0) : 0));
+      };
       medir();
-      if (typeof ResizeObserver !== "function") return () => undefined;
-      const mirador = new ResizeObserver(medir);
-      mirador.observe(caja);
+      void document.fonts?.ready.then(medir);
+      laptop?.addEventListener("change", medir);
       window.addEventListener("resize", medir);
+      const mirador = typeof ResizeObserver === "function" ? new ResizeObserver(medir) : null;
+      mirador?.observe(caja);
+      if (pestanas) mirador?.observe(pestanas);
       return () => {
-        mirador.disconnect();
+        vivo = false;
+        mirador?.disconnect();
+        laptop?.removeEventListener("change", medir);
         window.removeEventListener("resize", medir);
       };
     },

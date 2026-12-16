@@ -11,8 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validarCampanaParaFirmar } from "../../sala/validar-campana";
 import { TEXTOS_CAMPANA } from "../textos";
 import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
+import { armarCampana } from "./armar";
+import { basesAutomaticas, basesFinales } from "./bases";
 import { comisionDelArmado } from "./costo";
-import { CLAVE_DE_GUARDADO, formularioInicial } from "./estado";
+import { CLAVE_DE_GUARDADO, formularioInicial, type FormularioDeCampana } from "./estado";
+import { instanteDe } from "./horas";
 import type { PedidoDeModo } from "./modo";
 import { type Creador, type DepsDelCreador, montarCreador } from "./panel";
 
@@ -165,6 +168,33 @@ async function bajarUna(cambios: Partial<DepsDelCreador>, ganan = 3, enMano = fa
   return archivo;
 }
 
+/** Un archivo de personas con dólares de 10 premios, con sus bases, para abrirlo en el armador. */
+function archivoDeDiez(): Record<string, unknown> {
+  const f: FormularioDeCampana = {
+    ...formularioInicial(LA_PAZ, "k3f9"),
+    nombre: "Alcancía Andina",
+    color: "verde",
+    monto: 40,
+    ganan: 10,
+    fecha: "2026-11-21",
+    lugar: "Hackathon",
+  };
+  const automaticas = basesAutomaticas(
+    {
+      marca: f.nombre,
+      ganan: f.ganan,
+      monto: f.monto ?? 40,
+      sorteoMs: instanteDe(f.fecha, f.sorteo, f.zona) ?? AHORA,
+      zona: f.zona,
+      conRedes: false,
+      costo: { es: null, en: null },
+      personas: true,
+    },
+    (i, k) => palabra(i, k),
+  );
+  return armarCampana(f, { bases: basesFinales(f.bases, automaticas).bases, identidad: "persona" });
+}
+
 /** Recorre los seis pasos y anota el título y los controles de cada uno, antes y después de elegir el premio. */
 function recorrido(cambios: Partial<DepsDelCreador>): string[][] {
   crear(cambios);
@@ -263,6 +293,29 @@ describe("cuántas personas ganan cuando cada premio se manda", () => {
     expect(q<HTMLButtonElement>("#ccp-ganan-mas").disabled).toBe(false);
   });
 
+  it("al llegar a 8, una línea bajo el contador dice por qué no se puede sumar, y se va al bajar", () => {
+    crear({ modo: CON_DOLARES });
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-seguir");
+    clic("ccp-monto-40");
+    for (let i = 0; i < 7; i += 1) clic("ccp-ganan-mas");
+    expect(texto("#ccp-ganan-numero")).toBe("8");
+    expect(texto(".ccp-cuerpo")).toContain("Hasta 8 personas: cada premio se envía por separado.");
+    clic("ccp-ganan-menos");
+    expect(texto("#ccp-ganan-numero")).toBe("7");
+    expect(texto(".ccp-cuerpo")).not.toContain("Hasta 8 personas:");
+  });
+
+  it("en inglés la línea del tope se dice en inglés", () => {
+    crear({ modo: CON_DOLARES }, "en");
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-seguir");
+    clic("ccp-monto-40");
+    for (let i = 0; i < 7; i += 1) clic("ccp-ganan-mas");
+    expect(texto("#ccp-ganan-numero")).toBe("8");
+    expect(texto(".ccp-cuerpo")).toContain("Up to 8 people: each prize is sent separately.");
+  });
+
   it("en una campaña de cuentas sigue llegando a 10, con el pedido de modo o sin él", () => {
     for (const cambios of [{}, { modo: DE_CUENTAS }]) {
       const creador = crear(cambios);
@@ -277,13 +330,40 @@ describe("cuántas personas ganan cuando cada premio se manda", () => {
     }
   });
 
-  it("un borrador guardado con 10 baja a 8 al entrar al modo", () => {
+  it("un borrador guardado con 10 baja a 8 al entrar al modo y lo avisa", () => {
     const guardado = { ...formularioInicial(LA_PAZ, "k3f9"), nombre: "Alcancía Andina", monto: 40, ganan: 10, paso: 2, visitado: 2 };
     localStorage.setItem(CLAVE_DE_GUARDADO, JSON.stringify(guardado));
     const creador = crear({ modo: CON_DOLARES });
     expect(creador.formulario().ganan).toBe(8);
     expect(texto("#ccp-ganan-numero")).toBe("8");
     expect(texto("#ccp-premio")).toBe("8 premios de 40 dólares digitales");
+    expect(texto(".ccp-lineas")).toBe("El borrador tenía más de 8 personas que ganan. Lo dejamos en 8.");
+    // Sigue a la vista mientras no se cambie esa cantidad, y se va al cambiarla.
+    clic("ccp-monto-40");
+    expect(texto(".ccp-lineas")).toBe("El borrador tenía más de 8 personas que ganan. Lo dejamos en 8.");
+    clic("ccp-ganan-menos");
+    expect(texto(".ccp-lineas")).toBe("");
+  });
+
+  it("el aviso del ajuste se dice en el idioma de cada pintura", () => {
+    const guardado = { ...formularioInicial(LA_PAZ, "k3f9"), nombre: "Alcancía Andina", monto: 40, ganan: 10, paso: 2, visitado: 2 };
+    localStorage.setItem(CLAVE_DE_GUARDADO, JSON.stringify(guardado));
+    let idioma: "es" | "en" = "es";
+    const creador = crear({ modo: CON_DOLARES, tx: (clave) => palabra(idioma, clave), idioma: () => idioma });
+    expect(texto(".ccp-lineas")).toBe("El borrador tenía más de 8 personas que ganan. Lo dejamos en 8.");
+    idioma = "en";
+    creador.pintar();
+    expect(texto(".ccp-lineas")).toBe("The draft had more than 8 winners. We set it to 8.");
+  });
+
+  it("un borrador con 10 que se abre desde un archivo también baja a 8 y lo avisa", async () => {
+    const guardado = { ...formularioInicial(LA_PAZ, "k3f9"), nombre: "Alcancía Andina", monto: 40, ganan: 10, paso: 2, visitado: 2 };
+    const creador = crear({ modo: CON_DOLARES });
+    expect(texto(".ccp-lineas")).toBe("");
+    elegirArchivo(JSON.stringify(guardado));
+    await asentar();
+    expect(creador.formulario().ganan).toBe(8);
+    expect(texto(".ccp-lineas")).toBe("El borrador tenía más de 8 personas que ganan. Lo dejamos en 8.");
   });
 
   it("el mismo borrador se queda en 10 en una campaña de cuentas y en una de premio en mano", () => {
@@ -307,6 +387,28 @@ describe("cuántas personas ganan cuando cada premio se manda", () => {
     expect(texto("#ccp-ganan-numero")).toBe("10");
     expect(q<HTMLButtonElement>("#ccp-ganan-mas").disabled).toBe(true);
     expect(q<HTMLButtonElement>("#ccp-ganan-menos").disabled).toBe(false);
+  });
+
+  it("un archivo de personas con más de 8 premios marca la falta y no se baja hasta bajarlo a 8", async () => {
+    const deDiez = archivoDeDiez();
+    expect(deDiez.premios).toHaveLength(10);
+    const creador = crear({ modo: CON_DOLARES, ...COBRO });
+    elegirArchivo(JSON.stringify(deDiez));
+    await asentar();
+    expect(creador.formulario().ganan).toBe(10);
+    clic("ccp-ir-6");
+    clic("ccp-descargar");
+    await asentar();
+    expect(bajadas).toEqual([]);
+    expect(titulo()).toBe("El premio");
+    expect(texto(".ccp-lineas")).toBe("Con dólares ganan hasta 8 personas. Bajá la cantidad.");
+    clic("ccp-ganan-menos");
+    clic("ccp-ganan-menos");
+    clic("ccp-ir-6");
+    clic("ccp-descargar");
+    await asentar();
+    expect(bajadas).toHaveLength(1);
+    expect((JSON.parse(bajadas[0] ?? "{}") as { premios: string[] }).premios).toHaveLength(8);
   });
 });
 

@@ -1,6 +1,8 @@
 // Los textos de los avisos: que digan qué pasa, las cifras y qué hacer en frases cortas, que el asunto se entienda en
 // la pantalla bloqueada del celular y que cumplan las reglas de escritura del proyecto (nada de punto y coma, comillas
 // angulares, rayas largas ni tecnicismos). Con estados de mentira, sin red.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   CLAVES_CONOCIDAS,
@@ -40,6 +42,7 @@ const CLAVES_DE_EJEMPLO = [
   "patrocinio-sin-leer",
   "patrocinio-prendido:sponsor_trustlines",
   "variables-mal-escritas:recargo-qr",
+  "devoluciones-a-mano",
   "respuesta-invalida",
   "sin-lectura",
   "vigilante-sin-clave",
@@ -152,16 +155,17 @@ describe("las cifras", () => {
     expect(m.texto).toContain("20,0 XLM");
   });
 
-  it("los créditos que no cubren las compras con QR en curso: lo que reservan y cuánto falta, y que se frenan canjes y compras", () => {
+  it("los créditos que no cubren las compras con QR en curso: lo que reservan y cuánto falta, y que las compras nuevas ya no entran y que los canjes pueden estar frenados", () => {
     const estado = estadoBien({ creditos: 2400, piso: 2000, margen: 400, reservasCompras: 530 });
     const m = mensajeDeAlerta({ claves: ["creditos-bajo-las-reservas"], problemas: [], recordatorio: false, arreglados: [], siguen: [] }, ctx(estado));
     expect(m.asunto).toBe("Créditos de Pollar bajo las compras en curso: cargá ya");
     const frase = m.texto.split("\n").find((l) => l.startsWith("Los créditos de Pollar no cubren"));
     expect(frase).toBe(
-      "Los créditos de Pollar no cubren las compras con QR en curso. Quedan 2.400, el piso es 2.000 y esas compras reservan 530, así que faltan 130. Ya no entran canjes de cupones ni compras nuevas.",
+      "Los créditos de Pollar no cubren las compras con QR en curso. Quedan 2.400, el piso es 2.000 y esas compras reservan 530, así que faltan 130. Ya no entran compras nuevas. Los canjes pueden estar frenados.",
     );
     expect(m.texto).toMatch(/Qué hacer: Cargá créditos en el panel de Pollar ahora/);
     expect(m.texto).toContain("compra anular");
+    expect(m.texto).not.toContain("si hay compras cargadas");
     // Sin las cifras no se inventa cuánto falta.
     const sinReservas = mensajeDeAlerta({ claves: ["creditos-bajo-las-reservas"], problemas: [], recordatorio: false, arreglados: [], siguen: [] }, ctx(estadoBien({ reservasCompras: "x" })));
     expect(sinReservas.texto).toMatch(/esas compras reservan sin leer, así que faltan sin leer/);
@@ -171,6 +175,16 @@ describe("las cifras", () => {
     expect(asunto(["creditos-bajo-las-reservas", "creditos-bajo-el-piso"])).toBe("Créditos de Pollar bajo el piso: cargá ya y 1 más");
     // El arreglo es el de los créditos.
     expect(mensajeDeArreglo({ arreglados: ["creditos-bajo-las-reservas"], siguen: [] }, ctx()).asunto).toBe("Arreglado: créditos de Pollar");
+  });
+
+  it("el registro público y la hoja de operación dicen la misma condición de los canjes cuando los créditos no cubren las compras en curso", () => {
+    const subfrase = "se frenan si los créditos tampoco cubren el piso más lo reservado por las compras ya cargadas";
+    const registro = revisarPortero(estadoBien({ creditos: 2400, piso: 2000, margen: 400, reservasCompras: 530 })).problemas[0];
+    const hoja = readFileSync(fileURLToPath(new URL("../../../docs/operacion.md", import.meta.url)), "utf8");
+    const fila = hoja.split("\n").find((l) => l.startsWith("| **Créditos de Pollar bajo las compras en curso: cargá ya**"));
+    expect(fila).toBeDefined();
+    expect(registro).toContain(subfrase);
+    expect(fila).toContain(subfrase);
   });
 
   it("créditos bajos con compras con QR en curso: lo que sobra se cuenta encima de lo reservado, como lo mide la revisión", () => {
@@ -307,13 +321,47 @@ describe("las cifras", () => {
     expect(prendidosLimpios(["b", "a\n"])).toEqual(["a", "b"]);
   });
 
-  it("con el patrocinio como se espera, el resumen dice lo esperado y no que está todo apagado", () => {
+  it("el resumen del patrocinio acepta varias banderas, cada motivo, un motivo que no conoce y un aceptados que no es lista", () => {
+    const linea = (patrocinioPollar: unknown) =>
+      mensajeDeResumen({ leyo: true, claves: [], problemas: [], horas: 24 }, ctx(estadoBien({ patrocinioPollar })))
+        .texto.split("\n")
+        .find((l) => l.startsWith("- Patrocinio de la app en Pollar:"));
+    const base = "- Patrocinio de la app en Pollar: lo esperado";
+    // Varias banderas: plural y en orden.
+    expect(linea({ esperado: true, prendidos: [], aceptados: ["sponsor_transfer_cosigned", "sponsor_trustlines"], motivo: "venta-y-pagos" })).toBe(
+      `${base}. Prendidos y aceptados: sponsor_transfer_cosigned, sponsor_trustlines. La lista permitida vale por la venta y los pagos.`,
+    );
+    expect(linea({ esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"], motivo: "venta" })).toBe(
+      `${base}. Prendido y aceptado: sponsor_trustlines. La lista permitida vale por la venta.`,
+    );
+    // Un motivo que no conoce no se dice ni se inventa otro.
+    expect(linea({ esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"], motivo: "regalo" })).toBe(`${base}. Prendido y aceptado: sponsor_trustlines.`);
+    expect(linea({ esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"] })).toBe(`${base}. Prendido y aceptado: sponsor_trustlines.`);
+    // Aceptados que no es una lista: no rompe y no inventa nada.
+    for (const aceptados of ["sponsor_trustlines", { 0: "sponsor_trustlines" }, 7, null, []]) {
+      expect(linea({ esperado: true, prendidos: [], aceptados, motivo: "pagos" })).toBe(base);
+    }
+  });
+
+  it("con el patrocinio como se espera, el resumen nombra lo aceptado que está prendido y no dice todo apagado", () => {
     const resumen = mensajeDeResumen(
+      { leyo: true, claves: [], problemas: [], horas: 24 },
+      ctx(
+        estadoBien({
+          patrocinioPollar: { esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"], motivo: "pagos" },
+        }),
+      ),
+    );
+    expect(resumen.texto).toContain(
+      "- Patrocinio de la app en Pollar: lo esperado. Prendido y aceptado: sponsor_trustlines. La lista permitida vale por los pagos.",
+    );
+    expect(resumen.texto).not.toMatch(/Patrocinio de la app en Pollar: todo apagado/);
+    // Un portero anterior no manda el detalle: el resumen dice lo esperado sin afirmar que está todo apagado.
+    const anterior = mensajeDeResumen(
       { leyo: true, claves: [], problemas: [], horas: 24 },
       ctx(estadoBien({ patrocinioPollar: { esperado: true, prendidos: [] } })),
     );
-    expect(resumen.texto).toContain("- Patrocinio de la app en Pollar: lo esperado (todo apagado salvo lo permitido)");
-    expect(resumen.texto).not.toMatch(/Patrocinio de la app en Pollar: todo apagado/);
+    expect(anterior.texto).toContain("- Patrocinio de la app en Pollar: lo esperado\n");
     // Sin leer sigue siendo sin leer.
     expect(
       mensajeDeResumen({ leyo: true, claves: [], problemas: [], horas: 24 }, ctx(estadoBien({ patrocinioPollar: null }))).texto,
@@ -343,6 +391,30 @@ describe("las cifras", () => {
     for (const raro of [null, "1794450000000", undefined, Number.NaN]) expect(linea(leidos(raro)), String(raro)).toBe("- Créditos de Pollar: 9.000");
     // Sin créditos leídos no hay hora que decir.
     expect(linea(estadoBien({ creditos: null, creditosLeidos: hace(7) }))).toBe("- Créditos de Pollar: sin leer");
+  });
+});
+
+describe("las devoluciones de sellos a mano", () => {
+  it("dice qué pasa y qué hacer con los textos de la hoja, sin variables mal escritas, y el arreglo lo dice corto", () => {
+    const m = mensajeDeAlerta({ claves: ["devoluciones-a-mano"], problemas: [], recordatorio: false, arreglados: [], siguen: [] }, ctx(estadoBien({ devolucionesAMano: true })));
+    expect(m.asunto).toBe("Las devoluciones de sellos quedan a mano");
+    const lineas = m.texto.split("\n");
+    expect(lineas).toContain(
+      "El servicio no pudo crear al arrancar la tabla del tope de cada sorteo. Los sellos y los sorteos siguen, pero un sello que entra tarde ya no se devuelve solo: queda anotado para devolverlo a mano.",
+    );
+    expect(lineas).toContain("Qué hacer: Mirá error-config en el registro del servicio y volvé a desplegarlo. Lo anotado se devuelve a mano (docs/operacion.md, Después del evento).");
+    expect(m.texto).not.toMatch(/mal escrit/);
+    for (const linea of lineas) expect(linea.length, linea).toBeLessThanOrEqual(220);
+    expect(mensajeDeArreglo({ arreglados: ["devoluciones-a-mano"], siguen: [] }, ctx()).asunto).toBe("Arreglado: devoluciones de sellos");
+  });
+
+  it("pesa más que las altas pausadas y menos que una variable mal escrita, y entra en el resumen", () => {
+    const asunto = (claves: string[]) => mensajeDeAlerta({ claves, problemas: [], recordatorio: false, arreglados: [], siguen: [] }, ctx()).asunto;
+    expect(asunto(["altas-pausadas", "devoluciones-a-mano"])).toBe("Las devoluciones de sellos quedan a mano y 1 más");
+    expect(asunto(["devoluciones-a-mano", "variables-mal-escritas:recargo-qr"])).toBe("Una variable del portero está mal escrita y 1 más");
+    const resumen = mensajeDeResumen({ leyo: true, claves: ["devoluciones-a-mano"], problemas: [], horas: 24 }, ctx());
+    expect(resumen.asunto).toBe("Resumen del portero: hay 1 problema");
+    expect(resumen.texto).toContain("queda anotado para devolverlo a mano");
   });
 });
 

@@ -40,8 +40,8 @@ describe("juegoPorDefecto con un orden de turnos", () => {
 });
 
 /**
- * En un orden de turnos solo se ofrecen los juegos que lo cuentan bien: la ruleta, la chovena, el Guajojó y la carrera. Los
- * otros hablan de premios en medio del show (la piñata, el teleférico, el trompo, el Toborochi, La Entrada) o no cuentan
+ * En un orden de turnos solo se ofrecen los juegos que lo cuentan bien: la ruleta, el Guajojó y la carrera (la chovena salió del selector el
+ * 8 de diciembre de 2026). Los otros hablan de premios en medio del show (la piñata, el trompo, el Toborochi) o no cuentan
  * el orden, y se ven apagados con su motivo. Si ninguno de los que sirven puede con la lista (más de doscientos turnos),
  * no se apaga nada: sortear tiene que seguir siendo posible.
  */
@@ -49,19 +49,19 @@ describe("los juegos de un orden de turnos", () => {
   const de = (n: number, turnos = true) => recomendar(n, n, turnos).games;
   const juego = (n: number, g: string) => de(n).find((r) => r.game === g);
 
-  it("son la ruleta, la chovena, el Guajojó y la carrera", () => {
-    expect([...JUEGOS_DE_TURNOS].sort()).toEqual(["chovena", "guajojo", "race", "wheel"]);
+  it("son la ruleta, el Guajojó y la carrera", () => {
+    expect([...JUEGOS_DE_TURNOS].sort()).toEqual(["guajojo", "race", "wheel"]);
     for (const g of JUEGOS_DE_TURNOS) expect(SELECTOR, g).toContain(g);
   });
 
-  it("con 18 turnos se apagan los que hablan de premios, y no la ruleta, la chovena ni el Guajojó", () => {
-    for (const g of ["pinata", "teleferico", "trompo", "toborochi", "oruro", "sapo"]) {
+  it("con 18 turnos se apagan los que hablan de premios, y no la ruleta ni el Guajojó", () => {
+    for (const g of ["pinata", "trompo", "toborochi", "sapo"]) {
       const r = juego(18, g);
       expect(r?.apagado, g).toBe(true);
       expect(r?.fits, g).toBe(false);
       expect(r?.note, g).toMatch(/^rec\.(sinTurnos|[a-z]+\.turnos)$/);
     }
-    for (const g of ["wheel", "chovena", "guajojo"]) {
+    for (const g of ["wheel", "guajojo"]) {
       expect(juego(18, g)?.apagado, g).toBeFalsy();
       expect(juego(18, g)?.fits, g).not.toBe(false);
     }
@@ -85,7 +85,7 @@ describe("los juegos de un orden de turnos", () => {
   it("lo apagado va al final de la lista, y lo que se ofrece antes", () => {
     const orden = de(18).map((r) => r.apagado === true);
     expect(orden).toEqual([...orden].sort((a, b) => Number(a) - Number(b)));
-    expect(orden.filter(Boolean).length).toBeGreaterThanOrEqual(6);
+    expect(orden.filter(Boolean).length).toBeGreaterThanOrEqual(5);
   });
 
   it("de 2 a 200 siempre queda la ruleta ofrecida: nunca se apaga todo", () => {
@@ -95,7 +95,7 @@ describe("los juegos de un orden de turnos", () => {
     }
   });
 
-  it("con más de 200 turnos ninguno de los cuatro puede con la lista: no se apaga nada y queda como siempre", () => {
+  it("con más de 200 turnos ninguno de los tres puede con la lista: no se apaga nada y queda como siempre", () => {
     for (const n of [201, 250, 300]) {
       expect(de(n).some((r) => r.apagado), `${n}`).toBe(false);
       const fits = (rs: ReturnType<typeof de>): Array<[string, boolean | null]> => rs.map((r) => [r.game, r.fits]).sort() as Array<[string, boolean | null]>;

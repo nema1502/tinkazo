@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { descifrarEquipo } from "../equipos/datos";
 import { fetchFalso, type Llamada, type Paso } from "../sala/fetch-falso";
 import type { DepsDelCelular, SesionDelCelular } from "./celular";
-import { depsDePersona, type PiezasDeLaPersona } from "./conectar-persona";
+import { depsDePersona, ENTRADA_EN_CURSO_MS, type PiezasDeLaPersona } from "./conectar-persona";
 import { campanaDeEjemplo } from "./ejemplo";
 import type { BotonDeGoogleDeVerdad } from "./google";
 import { SIN_CUENTA } from "./memoria";
@@ -60,6 +60,8 @@ interface Montaje {
   tocar: () => void;
   /** Google entrega el token al último botón montado, como hace el de verdad. */
   entregar: (credencial: string) => SesionDelCelular | null;
+  /** El último botón montado avisa que la entrada falló. */
+  fallar: () => void;
   bloqueos: string[];
   /** La línea provisoria que cada montaje del botón de Google recibió. */
   esperas: (string | undefined)[];
@@ -72,10 +74,12 @@ function montar(guion: Record<string, Paso[]>, o: { enLinea?: boolean; memoria?:
   const memoria = o.memoria ?? almacenFalso();
   let alEntrar: (credencial: string) => void = () => undefined;
   let alTocar: (() => void) | undefined;
+  let alFallar: (falla: "google") => void = () => undefined;
   const esperas: (string | undefined)[] = [];
   const google: BotonDeGoogleDeVerdad = {
-    montar: (_contenedor, entrar, _fallar, textoDeEspera, tocado) => {
+    montar: (_contenedor, entrar, fallar, textoDeEspera, tocado) => {
       alEntrar = entrar;
+      alFallar = fallar;
       alTocar = tocado;
       esperas.push(textoDeEspera);
       return () => undefined;
@@ -130,7 +134,8 @@ function montar(guion: Record<string, Paso[]>, o: { enLinea?: boolean; memoria?:
     if (!e.sinToque) tocar();
     return entregar(credencial);
   };
-  return { deps, llamadas, memoria, entrar, montarBoton, tocar, entregar, bloqueos, cada, esperas };
+  const fallar = (): void => alFallar("google");
+  return { deps, llamadas, memoria, entrar, montarBoton, tocar, entregar, fallar, bloqueos, cada, esperas };
 }
 
 /**
@@ -170,6 +175,66 @@ describe("depsDePersona", () => {
   it("la entrada es el botón de Google: da la sesión sin cuenta y con el nombre del perfil", () => {
     const { entrar } = montar({});
     expect(entrar(tokenDe("Ana Pérez"))).toEqual({ cuenta: SIN_CUENTA, nombre: "Ana P." });
+  });
+
+  it("entradaEnCurso dice si se tocó el botón de Google y el token todavía no llegó", () => {
+    const { deps, montarBoton, tocar, entregar } = montar({});
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    montarBoton();
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    tocar();
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    entregar(tokenDe("Ana Pérez"));
+    expect(deps.entradaEnCurso?.()).toBe(false);
+  });
+
+  it("un toque viejo ya no cuenta como entrada en curso: Google no avisa cuando se cierra su ventana sin entrar", () => {
+    const { deps, montarBoton, tocar } = montar({});
+    montarBoton();
+    tocar();
+    vi.advanceTimersByTime(ENTRADA_EN_CURSO_MS - 1);
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    // Un toque nuevo abre otra entrada, con su propio plazo.
+    tocar();
+    expect(deps.entradaEnCurso?.()).toBe(true);
+  });
+
+  it("un reloj del equipo que retrocede no deja la entrada en curso para siempre, y uno que se corrige un poco no la corta", () => {
+    const { deps, montarBoton, tocar } = montar({});
+    montarBoton();
+    tocar();
+    vi.setSystemTime(AHORA - 2_000);
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    vi.setSystemTime(AHORA - ENTRADA_EN_CURSO_MS);
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    vi.setSystemTime(AHORA + ENTRADA_EN_CURSO_MS - 1);
+    expect(deps.entradaEnCurso?.()).toBe(true);
+  });
+
+  it("la entrada deja de estar en curso cuando el botón avisa que falló o cuando se arma un botón nuevo", () => {
+    const { deps, montarBoton, tocar, fallar } = montar({});
+    montarBoton();
+    tocar();
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    fallar();
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    tocar();
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    // La previa se pintó de nuevo y armó otro botón: la ventana del anterior ya no tiene a quién contestarle.
+    montarBoton();
+    expect(deps.entradaEnCurso?.()).toBe(false);
+  });
+
+  it("un token que llega después de ese plazo entra igual", () => {
+    const { deps, montarBoton, tocar, entregar } = montar({});
+    montarBoton();
+    tocar();
+    vi.advanceTimersByTime(ENTRADA_EN_CURSO_MS + 60_000);
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    expect(entregar(tokenDe("Ana Pérez"))).toEqual({ cuenta: SIN_CUENTA, nombre: "Ana P." });
+    expect(deps.entradaEnCurso?.()).toBe(false);
   });
 
   it("la línea provisoria del botón llega a Google tal cual, para que no quede un hueco en blanco", () => {
@@ -275,6 +340,35 @@ describe("depsDePersona", () => {
     expect(await correr(deps.anotar("Ana", () => undefined))).toEqual({ ok: false, motivo: "wifi" });
     expect(llamadas.filter((l) => l.ruta === "alta")).toHaveLength(1);
     expect(llamadas.some((l) => l.ruta === "yo")).toBe(false);
+  });
+
+  it("si la sala dice que el tope es de la conexión, o de la persona, lo distingue sin repetir ni preguntar", async () => {
+    for (const [por, motivo] of [["conexion", "wifi-conexion"], ["persona", "wifi"]] as const) {
+      const { deps, llamadas, entrar } = montar({
+        alta: [{ estado: 429, cuerpo: { error: "cupo-conexion", por } }],
+        yo: [{ estado: 200, cuerpo: YO_ANOTADA }],
+      });
+      entrar(tokenDe("Ana"));
+      expect(await correr(deps.anotar("Ana", () => undefined)), por).toEqual({ ok: false, motivo });
+      expect(llamadas.filter((l) => l.ruta === "alta")).toHaveLength(1);
+      expect(llamadas.some((l) => l.ruta === "yo")).toBe(false);
+    }
+  });
+
+  it("si la respuesta se perdió y al repetir la sala frena con su tope, sea cual sea, queda el motivo de la red como antes", async () => {
+    // La recuperación de una campaña de personas es repetir el alta, y solo después de una falla de red o del proveedor: un 429
+    // contestado nunca la disparó. Con el campo `por` (conexión o persona) o sin él, el resultado es el mismo que en una sala
+    // anterior: ni el aviso de la wifi ni una consulta por la llave.
+    for (const cuerpo of [{ error: "cupo-conexion" }, { error: "cupo-conexion", por: "conexion" }, { error: "cupo-conexion", por: "persona" }]) {
+      const { deps, llamadas, entrar } = montar({
+        alta: ["corte", "corte", { estado: 429, cuerpo }],
+        yo: [{ estado: 200, cuerpo: YO_ANOTADA }],
+      }, { congelado: true });
+      entrar(tokenDe("Ana"));
+      expect(await correrDeAPoco(deps.anotar("Ana", () => undefined)), JSON.stringify(cuerpo)).toEqual({ ok: false, motivo: "red" });
+      expect(llamadas.filter((l) => l.ruta === "alta"), JSON.stringify(cuerpo)).toHaveLength(3);
+      expect(llamadas.some((l) => l.ruta === "yo"), JSON.stringify(cuerpo)).toBe(false);
+    }
   });
 
   it("No soy yo suelta la llave de este celular: la próxima persona no hereda lo que anotó la anterior", async () => {

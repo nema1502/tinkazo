@@ -36,7 +36,7 @@
 <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://tinkazo.app/#website","name":"Tinkazo","alternateName":["tinkazo.app"],"url":"https://tinkazo.app/","inLanguage":["es","en"],"image":"https://tinkazo.app/og.jpg","publisher":{"@id":"https://tinkazo.app/#organization"}},{"@type":"Organization","@id":"https://tinkazo.app/#organization","name":"Tinkazo","alternateName":["tinkazo.app"],"url":"https://tinkazo.app/","logo":"https://tinkazo.app/icon-512.png","description":"Sorteos verificables para eventos, clases y comunidades. Participar es gratis.","disambiguatingDescription":"Herramienta gratuita para elegir con justicia en eventos y clases. No vende participaciones ni paquetes de sorteos.","sameAs":["https://github.com/nema1502/tinkazo","https://www.instagram.com/tinkazo.app/"]},{"@type":"WebPage","@id":"https://tinkazo.app/#webpage","url":"https://tinkazo.app/","name":"Tinkazo: sorteo verificable y gratis para eventos y clases","description":"Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado, que sale de un número público. Gratis.","inLanguage":"es","isPartOf":{"@id":"https://tinkazo.app/#website"},"about":{"@id":"https://tinkazo.app/#app"}},{"@type":"SoftwareApplication","@id":"https://tinkazo.app/#app","name":"Tinkazo","url":"https://tinkazo.app/","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","inLanguage":["es","en"],"isAccessibleForFree":true,"image":"https://tinkazo.app/og.jpg","description":"Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado, que sale de un número público. Gratis.","disambiguatingDescription":"Herramienta gratuita para elegir con justicia en eventos y clases. No vende participaciones ni paquetes de sorteos.","publisher":{"@id":"https://tinkazo.app/#organization"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://tinkazo.app/#website","name":"Tinkazo","alternateName":["tinkazo.app"],"url":"https://tinkazo.app/","inLanguage":["es","en"],"image":"https://tinkazo.app/og.jpg","publisher":{"@id":"https://tinkazo.app/#organization"}},{"@type":"Organization","@id":"https://tinkazo.app/#organization","name":"Tinkazo","alternateName":["tinkazo.app"],"url":"https://tinkazo.app/","logo":"https://tinkazo.app/icon-512.png","description":"Sorteos verificables para eventos, clases y comunidades. Participar es gratis.","disambiguatingDescription":"Herramienta para elegir con justicia en eventos y clases. Participar es gratis, siempre. No vende participaciones ni paquetes de sorteos.","sameAs":["https://github.com/nema1502/tinkazo","https://www.instagram.com/tinkazo.app/"]},{"@type":"WebPage","@id":"https://tinkazo.app/#webpage","url":"https://tinkazo.app/","name":"Tinkazo: sorteo verificable y gratis para eventos y clases","description":"Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado, que sale de un número público. Gratis.","inLanguage":"es","isPartOf":{"@id":"https://tinkazo.app/#website"},"about":{"@id":"https://tinkazo.app/#app"}},{"@type":"SoftwareApplication","@id":"https://tinkazo.app/#app","name":"Tinkazo","url":"https://tinkazo.app/","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","inLanguage":["es","en"],"isAccessibleForFree":true,"image":"https://tinkazo.app/og.jpg","description":"Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado, que sale de un número público. Gratis.","disambiguatingDescription":"Herramienta para elegir con justicia en eventos y clases. Participar es gratis, siempre. No vende participaciones ni paquetes de sorteos.","publisher":{"@id":"https://tinkazo.app/#organization"}}]}</script>
 </head>
 <body>
 <header>
@@ -53,15 +53,15 @@
         <div class="mas-lista" id="mas-lista">
           <a href="/juegos.html" data-i="navJuegos">Juegos</a>
           <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
-          <!-- Para quien arma la campaña de una empresa: se ve solo con las campañas abiertas (el atributo data-campanas de html, puesto al construir, y styles.css). En escritorio va en la fila y en el celular, dentro de Más. Lleva los dos nombres y la hoja muestra uno: entre 1101 y 1439 px la fila de una línea no tiene lugar para el largo y dice Empresas, y en los demás anchos dice Para empresas. El que no se ve va con display none, así el lector de pantalla lee uno solo. -->
+          <!-- Para quien arma la campaña de una empresa: se ve solo con las campañas abiertas (el atributo data-campanas de html, puesto al construir, y styles.css). En escritorio va en la fila y en el celular, dentro de Más. Lleva los dos nombres y la hoja muestra uno: Empresas es la regla base y desde 1440 px, donde la fila de una línea tiene lugar, dice Para empresas. El que no se ve va con display none, así el lector de pantalla lee uno solo. -->
           <a href="/crear-campana.html" data-campana-enlace><span class="nav-emp-l" data-i="navEmpresas">Para empresas</span><span class="nav-emp-c" data-i="navEmpresasC">Empresas</span></a>
         </div>
       </div>
     </nav>
     <div class="header-lado">
       <nav class="langs" aria-label="idioma">
-        <button id="l-es" class="on">es</button>
-        <button id="l-en">en</button>
+        <button id="l-es" class="on" data-i-aria="langEs" data-i-title="langEs" aria-label="Español (español)" title="Español (español)">es</button>
+        <button id="l-en" data-i-aria="langEn" data-i-title="langEn" aria-label="English (inglés)" title="English (inglés)">en</button>
       </nav>
       <!-- La cuenta, siempre a la vista (src/ui/wallet-ui.ts, pintarCuenta): Entrar, Conectando… o la cuenta de adentro. -->
       <div class="auth" id="wallet-box"></div>
@@ -161,28 +161,25 @@
     <article>
       <div class="paso-media paso-juego" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><rect x="25" y="6" width="14" height="9" fill="var(--yellow)" stroke="var(--ink)" stroke-width="3"/><ellipse cx="32" cy="22" rx="23" ry="7" fill="var(--orange)" stroke="var(--ink)" stroke-width="3"/><path d="M9 22L32 58 55 22" fill="var(--magenta)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/><path d="M17 33h30" stroke="var(--ink)" stroke-width="3"/><circle cx="32" cy="58" r="2" fill="var(--ink)"/></svg></div>
       <div class="paso-txt">
-        <span class="num">03</span><h3 data-i="s3t">Elegí el juego</h3><p data-i="s3b">Gana quien sale de un número que nadie elige.</p>
+        <span class="num">03</span><h3 data-i="s3t">Elegí el juego</h3><p data-i="s3b">Siete juegos para el show: todos dan el mismo ganador.</p>
       </div>
     </article>
   </div>
 
   <section class="portada-sec portada-only" id="juegos">
     <span class="kicker" data-i="pjKicker">El show</span>
-    <h2 class="sec-t" data-i="pjT">Diez juegos. Ninguno decide nada.</h2>
+    <h2 class="sec-t" data-i="pjT">Siete juegos. Ninguno decide nada.</h2>
     <p class="sec-b" data-i="pjB">Tocá uno y miralo sortear con una lista de ejemplo, sin cuenta. Todos muestran el mismo resultado: cambia el show, no quién gana.</p>
     <!-- Cada imagen en dos tamaños, 360 y 640 (issue #267). `sizes` es el ancho al que se ve, medido (styles.css, .portada-juegos), y el
          navegador elige con la densidad de la pantalla: la de 1440 baja la chica y un celular de densidad 3 sigue con la de 640. -->
     <div class="portada-juegos">
-      <a href="/?demo=race&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/race.webp" srcset="/juegos/portada/race-360.webp 360w, /juegos/portada/race.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/race-light.webp" srcset="/juegos/portada/race-360-light.webp 360w, /juegos/portada/race-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameRace">Carrera de llamas</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=sapo&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/sapo.webp" srcset="/juegos/portada/sapo-360.webp 360w, /juegos/portada/sapo.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/sapo-light.webp" srcset="/juegos/portada/sapo-360-light.webp 360w, /juegos/portada/sapo-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameSapo">Sapo</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=trompo&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/trompo.webp" srcset="/juegos/portada/trompo-360.webp 360w, /juegos/portada/trompo.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/trompo-light.webp" srcset="/juegos/portada/trompo-360-light.webp 360w, /juegos/portada/trompo-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameTrompo">Trompo</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=chovena&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/chovena.webp" srcset="/juegos/portada/chovena-360.webp 360w, /juegos/portada/chovena.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/chovena-light.webp" srcset="/juegos/portada/chovena-360-light.webp 360w, /juegos/portada/chovena-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameCho">Chovena</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=pinata&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/pinata.webp" srcset="/juegos/portada/pinata-360.webp 360w, /juegos/portada/pinata.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/pinata-light.webp" srcset="/juegos/portada/pinata-360-light.webp 360w, /juegos/portada/pinata-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gamePinata">Piñata</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=wheel&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/wheel.webp" srcset="/juegos/portada/wheel-360.webp 360w, /juegos/portada/wheel.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/wheel-light.webp" srcset="/juegos/portada/wheel-360-light.webp 360w, /juegos/portada/wheel-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameWheel">Ruleta</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=teleferico&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/teleferico.webp" srcset="/juegos/portada/teleferico-360.webp 360w, /juegos/portada/teleferico.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/teleferico-light.webp" srcset="/juegos/portada/teleferico-360-light.webp 360w, /juegos/portada/teleferico-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameTeleferico">Teleférico</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=oruro&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/oruro.webp" srcset="/juegos/portada/oruro-360.webp 360w, /juegos/portada/oruro.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/oruro-light.webp" srcset="/juegos/portada/oruro-360-light.webp 360w, /juegos/portada/oruro-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameOruro">La Entrada</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=guajojo&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/guajojo.webp" srcset="/juegos/portada/guajojo-360.webp 360w, /juegos/portada/guajojo.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/guajojo-light.webp" srcset="/juegos/portada/guajojo-360-light.webp 360w, /juegos/portada/guajojo-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameGuajojo">Guajojó</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
-      <a href="/?demo=toborochi&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/toborochi.webp" srcset="/juegos/portada/toborochi-360.webp 360w, /juegos/portada/toborochi.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/toborochi-light.webp" srcset="/juegos/portada/toborochi-360-light.webp 360w, /juegos/portada/toborochi-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 175px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameToborochi">El Toborochi</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
+      <a href="/?demo=race&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/race.webp" srcset="/juegos/portada/race-360.webp 360w, /juegos/portada/race.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/race-light.webp" srcset="/juegos/portada/race-360-light.webp 360w, /juegos/portada/race-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameRace">Carrera de llamas</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
+      <a href="/?demo=sapo&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/sapo.webp" srcset="/juegos/portada/sapo-360.webp 360w, /juegos/portada/sapo.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/sapo-light.webp" srcset="/juegos/portada/sapo-360-light.webp 360w, /juegos/portada/sapo-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameSapo">Sapo</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
+      <a href="/?demo=trompo&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/trompo.webp" srcset="/juegos/portada/trompo-360.webp 360w, /juegos/portada/trompo.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/trompo-light.webp" srcset="/juegos/portada/trompo-360-light.webp 360w, /juegos/portada/trompo-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameTrompo">Trompo</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
+      <a href="/?demo=pinata&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/pinata.webp" srcset="/juegos/portada/pinata-360.webp 360w, /juegos/portada/pinata.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/pinata-light.webp" srcset="/juegos/portada/pinata-360-light.webp 360w, /juegos/portada/pinata-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gamePinata">Piñata</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
+      <a href="/?demo=wheel&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/wheel.webp" srcset="/juegos/portada/wheel-360.webp 360w, /juegos/portada/wheel.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/wheel-light.webp" srcset="/juegos/portada/wheel-360-light.webp 360w, /juegos/portada/wheel-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameWheel">Ruleta</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
+      <a href="/?demo=guajojo&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/guajojo.webp" srcset="/juegos/portada/guajojo-360.webp 360w, /juegos/portada/guajojo.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/guajojo-light.webp" srcset="/juegos/portada/guajojo-360-light.webp 360w, /juegos/portada/guajojo-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameGuajojo">Guajojó</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
+      <a href="/?demo=toborochi&amp;lead=3"><img class="pj-img pj-osc" src="/juegos/portada/toborochi.webp" srcset="/juegos/portada/toborochi-360.webp 360w, /juegos/portada/toborochi.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><img class="pj-img pj-cla" src="/juegos/portada/toborochi-light.webp" srcset="/juegos/portada/toborochi-360-light.webp 360w, /juegos/portada/toborochi-light.webp 640w" sizes="(max-width: 759px) calc(50vw - 46px), 246px" width="640" height="360" alt="" loading="lazy" decoding="async" /><span data-i="gameToborochi">El Toborochi</span><span class="pj-ver" data-i="pjVer">Ver demo</span></a>
     </div>
   </section>
 
@@ -199,13 +196,13 @@
         <track kind="captions" label="English" srclang="en" src="/videos/llamita-explica.en.vtt">
         Tu navegador no reproduce el video: <a href="/videos/llamita-explica.mp4">bajalo acá</a>.
       </video>
-      <figcaption data-i="confVideo">La llamita te lo explica en 44 segundos: cómo funciona y cómo comprobarlo vos mismo.</figcaption>
+      <figcaption data-i="confVideo">La llamita te lo explica en 39 segundos: cómo funciona y cómo comprobarlo vos mismo.</figcaption>
     </figure>
     <div class="sec-links">
       <a class="sec-link" href="/como-funciona.html" data-i="confMas">Cómo funciona, paso a paso &rarr;</a>
       <!-- Un sorteo de verdad con la lista de ejemplo: sellado y sorteado en testnet
-           el 4 de octubre de 2026 (#165). Testnet se borra el 16 de diciembre de 2026:
-           ese día, o al pasar a mainnet, hay que hacer otro y cambiar el enlace. -->
+           el 4 de octubre de 2026 (#165). Testnet se borra cada tanto:
+           al próximo reinicio, o al pasar a mainnet, hay que hacer otro y cambiar el enlace. -->
       <a class="sec-link" href="/verificar.html#zLY5BcptAEEWvMtXrWcAgQGKHkCVLJTkKWKqUU1k0TIPHNcwoA2ShVE7hE3jpRRauHIGLpVCy69-v_-__E35AIjgYbKmD5Csc0I2_kX0eVHch4LCzriF2wBaNAg77oZrwWltHHXDI0GnbsezZfh-m89QgO6NrcIIrRY1luX25qTtNBllmjbRuijpiqS3bDL0a352jK3AobD2lp82gNDrgkFvpVGPZkcYPBA5n1OQUskf733FQzUCapa6iW5tWaWTFML79w6mRbnzv2FlpXeHtqdXIDmSkvU567dBUlm3L8W38uFlWaBRpZJkbJjm-dhU6tlctVs8KvnFwdjASkkDE0SKOfQ4doSaZ9pD48cL3fREFgsPFqStBAoV1PVkmiUlqbdc7rNT4x3BWWcM0Mq26HidML9RetAUOnWoM9oOb7BjGc8_zKpyJui6DKEbh1_VsVktJIYlAlH4UYE1eNPP8QMyERCGCue97FIZeXZYLryrDOZXxLJaeLD0PRVkTBiIWtfAr4GCohwR66vpp4lBZM7WcltlKFMX98hTEy-KY7R-W4svh0ybfB9n-lJ7y7S7dFRuRPZ3XT_nq8ZQX21Wa3z3cAwclIQE_CuHXXw" data-i="confReal">Mirá un sorteo real, comprobado &rarr;</a>
     </div>
   </section>
@@ -214,10 +211,10 @@
     <span class="kicker" data-i="usosKicker">Para quién</span>
     <h2 class="sec-t" data-i="usosT">Para cuando a alguien le toca repartir.</h2>
     <div class="cards3">
-      <article><h3 data-i="uso1t">Meetups y comunidades</h3><p data-i="uso1b">El sorteo del final, con el proyector y todos mirando. Subís el CSV de Luma y sorteás solo entre los que vinieron.</p></article>
-      <article><h3 data-i="uso2t">Aulas y talleres</h3><p data-i="uso2b">Quién expone primero, quién se lleva el libro. Sin que nadie diga que lo eligió a su antojo.</p></article>
-      <article><h3 data-i="uso3t">Equipos de trabajo</h3><p data-i="uso3b">Sorteá el regalo de fin de año o el orden de los turnos, con un resultado que cualquiera revisa.</p></article>
-      <article><h3 data-i="uso4t">Ferias y eventos</h3><p data-i="uso4b">Premios para quienes vinieron, sin papeleo ni sospechas. Participar es gratis, siempre.</p></article>
+      <article><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><circle cx="8" cy="9.25" r="2.75"/><path d="M2.5 22v-1.5a3.5 3.5 0 0 1 3.5-3.5h4a3.5 3.5 0 0 1 3.5 3.5v1.5"/><circle cx="17.5" cy="5" r="2.5"/><path d="M16.5 12.5h1.5a3.5 3.5 0 0 1 3.5 3.5v2"/></svg></span><h3 data-i="uso1t">Meetups y comunidades</h3><p data-i="uso1b">El sorteo del final, con el proyector y todos mirando. Subís el CSV de Luma y sorteás solo entre los que vinieron.</p></article>
+      <article><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="2" width="19" height="15"/><path d="M7.5 7h9M7.5 12h5"/><path d="M8 17l-2 5M16 17l2 5"/></svg></span><h3 data-i="uso2t">Aulas y talleres</h3><p data-i="uso2b">Quién expone primero, quién se lleva el libro. Sin que nadie diga que lo eligió a su antojo.</p></article>
+      <article><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="8" width="19" height="12.5"/><path d="M8.5 8V3.5h7V8"/><path d="M2.5 13.5h19"/></svg></span><h3 data-i="uso3t">Equipos de trabajo</h3><p data-i="uso3b">Sorteá el regalo de fin de año o el orden de los turnos, con un resultado que cualquiera revisa.</p></article>
+      <article><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9l2-6h14l2 6a3 3 0 0 1-6 0a3 3 0 0 1-6 0a3 3 0 0 1-6 0z"/><path d="M9 9l.67-6M15 9l-.67-6"/><path d="M4.5 11.6V17M19.5 11.6V17"/><rect x="4.5" y="17" width="15" height="4.5"/></svg></span><h3 data-i="uso4t">Ferias y eventos</h3><p data-i="uso4b">Premios para quienes vinieron, sin papeleo ni sospechas. Participar es gratis, siempre.</p></article>
     </div>
   </section>
 
@@ -227,7 +224,7 @@
     <div class="faq">
       <details><summary data-i="faq1q">¿Alguien paga por participar?</summary><p data-i="faq1a">No. Nunca le cobramos a quien participa, y los términos prohíben usar Tinkazo para sorteos con entrada paga: no es una apuesta ni una rifa con boletos.</p></details>
       <details><summary data-i="faq2q">¿Mi gente tiene que instalar algo?</summary><p data-i="faq2a">No. Solo quien organiza entra con una cuenta, con Google y en dos pasos. En el sorteo, los participantes no instalan nada ni se registran, y para comprobar el resultado tampoco hace falta nada: el enlace alcanza. Solamente el registro de equipos de un evento con cupón pide una cuenta: quien anota a su equipo entra con Google, porque el cupón va a esa cuenta.</p></details>
-      <details><summary data-i="faq3q">¿Cuánto cuesta?</summary><p data-i="faq3a">Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta 50 centavos.</p></details>
+      <details><summary data-i="faq3q">¿Cuánto cuesta?</summary><p data-i="faq3a">Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 50 centavos por cada premio que se manda desde Tinkazo a quien gana. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta 50 centavos.</p></details>
       <details><summary data-i="faq5q">¿Qué queda guardado y dónde?</summary><p data-i-html="faq5a">Los nombres nunca se publican: quedan en tu equipo y en el comprobante que compartís. De cada sorteo solo queda un registro público, a nombre de tu cuenta y sin nombres. <a href="/como-funciona.html#que-se-guarda">Qué se guarda, en Cómo funciona</a>.</p></details>
     </div>
   </section>
@@ -563,6 +560,8 @@
       </div>
       <!-- En qué modo se sella (src/ui/freeze.ts): solo cuando existe el modo Oficial. Nace escondida. -->
       <p class="note sellar-modo" id="sellar-modo" style="display:none"></p>
+      <!-- Pasar a Oficial desde Prueba (src/ui/freeze.ts): un botón aparte de la línea, para que la reescritura de la línea no lo borre. Nace escondido. -->
+      <button class="ghost mini" id="sellar-oficial" type="button" style="display:none">Pasar a Oficial</button>
       <!-- La red antes de sellar (src/ui/red.ts): una frase, una acción, el detalle plegado. Nace escondida. Va pegada a los botones: explica la acción que reemplaza a "Sellar la lista". -->
       <aside class="red-estado" id="red-estado" role="status" aria-live="polite" data-i-aria="redRegion" aria-label="Estado de la red" style="display:none"></aside>
       <!-- Lo que le queda a la cuenta con el patrocinio de Tinkazo (src/ui/cupo-patrocinio.ts): solo cuando paga el servicio y hay cuenta. Nace escondida. -->
@@ -619,6 +618,10 @@
       </div>
       <p class="txstatus" id="draw-status" style="display:none"></p>
       <p class="kicker pick-label" id="pick-label" data-i="gameLabel">Juego</p>
+      <!-- Qué quiere decir la estrella de los juegos recomendados: una línea bajo el título, visible solo
+           cuando hay alguna tarjeta con estrella (styles.css, .rec-leyenda). -->
+      <p class="note rec-leyenda" id="rec-leyenda"><em class="rec-tag" aria-hidden="true">★</em>
+        <span data-i="recLeyenda">Los que mejor andan con esta cantidad de personas</span></p>
       <p class="note" id="rec-head" style="display:none"></p>
       <p class="note rec-sel-nota" id="rec-sel-nota" aria-live="polite"></p>
       <!-- Cuando el selector no es el de siempre: mientras corre el show no se cambia, y con el resultado puesto sirve para verlo de nuevo con otro juego (freeze.ts, pintarNotaDelJuego). -->
@@ -627,14 +630,15 @@
         <button id="g-race" class="on"><img class="sel-img sel-osc" src="/juegos/selector/race.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/race-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameRace">Carrera de llamas</span></button>
         <button id="g-sapo"><img class="sel-img sel-osc" src="/juegos/selector/sapo.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/sapo-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameSapo">Sapo</span></button>
         <button id="g-trompo"><img class="sel-img sel-osc" src="/juegos/selector/trompo.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/trompo-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameTrompo">Trompo</span></button>
-        <button id="g-chovena"><img class="sel-img sel-osc" src="/juegos/selector/chovena.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/chovena-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameCho">Chovena</span></button>
         <button id="g-pinata"><img class="sel-img sel-osc" src="/juegos/selector/pinata.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/pinata-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gamePinata">Piñata</span></button>
         <button id="g-wheel"><img class="sel-img sel-osc" src="/juegos/selector/wheel.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/wheel-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameWheel">Ruleta</span></button>
-        <!-- De pie y El Trueque salieron del selector el 26 de octubre de 2026: el botón queda apagado, y los dos siguen abriendo con ?demo=. -->
+        <!-- Salieron del selector: De pie y El Trueque (26 de octubre de 2026), la chovena, el teleférico y La Entrada (8 de diciembre de 2026,
+             issue 333: no se entendieron en la pantalla grande). El botón queda apagado, y los cinco siguen abriendo con ?demo=. -->
+        <button id="g-chovena" hidden><span data-i="gameCho">Chovena</span></button>
         <button id="g-quien" hidden><span data-i="gameQuien">De pie</span></button>
         <button id="g-trueque" hidden><span data-i="gameTrueque">El Trueque</span></button>
-        <button id="g-teleferico"><img class="sel-img sel-osc" src="/juegos/selector/teleferico.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/teleferico-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameTeleferico">Teleférico</span></button>
-        <button id="g-oruro"><img class="sel-img sel-osc" src="/juegos/selector/oruro.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/oruro-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameOruro">La Entrada</span></button>
+        <button id="g-teleferico" hidden><span data-i="gameTeleferico">Teleférico</span></button>
+        <button id="g-oruro" hidden><span data-i="gameOruro">La Entrada</span></button>
         <button id="g-guajojo"><img class="sel-img sel-osc" src="/juegos/selector/guajojo.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/guajojo-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameGuajojo">Guajojó</span></button>
         <button id="g-toborochi"><img class="sel-img sel-osc" src="/juegos/selector/toborochi.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><img class="sel-img sel-cla" src="/juegos/selector/toborochi-light.webp" width="320" height="180" alt="" loading="lazy" decoding="async" /><span data-i="gameToborochi">El Toborochi</span></button>
       </div>
@@ -705,6 +709,8 @@
             <button class="primary" id="btn-again-sin">Siguiente premio</button>
             <button class="ghost" id="btn-proof" data-i="shareProof">Compartir el resultado</button>
             <button class="ghost" id="btn-again-nueva" data-i="againNueva">Usar otra lista</button>
+            <!-- Pasar a Oficial al terminar un sorteo de Prueba (src/ui/draw.ts). Nace escondido. -->
+            <button class="ghost" id="btn-pasar-oficial" type="button" style="display:none">Pasar a Oficial</button>
           </div>
           <!-- Qué sigue para la sala y para quien organiza: una línea, sin botón (draw.ts, showAgain). -->
           <p class="note again-sigue" id="again-sigue"></p>
@@ -811,24 +817,29 @@
 
 <footer><div class="bar">
   <span data-i="footL">Tinkazo</span>
-  <nav class="pies" aria-label="secciones">
+  <nav class="pies pies-corto" aria-label="secciones">
     <a href="/juegos.html" data-i="navJuegos">Juegos</a>
     <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
-    <a href="/historia.html" data-i="navHistoria">Historia</a>
-    <a href="/marca.html" data-i="navMarca">Marca</a>
-    <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
     <a href="/precios.html" data-i="navPrecios">Precios</a>
     <!-- Se ve solo con las campañas abiertas, igual que el de la cabecera (el atributo data-campanas de html y styles.css). -->
     <a href="/crear-campana.html" data-campana-enlace data-i="navEmpresas">Para empresas</a>
     <a href="/terminos.html" data-i="navTerminos">Términos</a>
-    <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
-    <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
-    <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
-    <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
-    <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
-    <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
-    <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
     <a href="https://tally.so/r/KpzoAA" target="_blank" rel="noopener" data-feedback="pie" data-i="navFeedback">Contanos qué mejorar</a>
+    <details class="pies-mas">
+      <summary data-i="navMasPaginas">Más páginas</summary>
+      <div class="pies-lista">
+        <a href="/historia.html" data-i="navHistoria">Historia</a>
+        <a href="/marca.html" data-i="navMarca">Marca</a>
+        <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
+        <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
+        <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
+        <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
+        <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
+        <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
+        <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
+        <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
+      </div>
+    </details>
   </nav>
   <span data-i="footR">Hecho con ♥ en Bolivia</span>
 </div></footer>

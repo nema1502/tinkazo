@@ -12,6 +12,16 @@ const leer = (ruta: string): string => readFileSync(join(raiz, ruta), "utf8").re
 const readme = leer("workers/patrocinio/README.md");
 const hoja = leer("docs/operacion.md");
 
+// Cuántos sorteos da el regalo de bienvenida en la red principal, leído de `[env.mainnet.vars]`, y lo que gasta cada
+// persona que lo recibe: el ingreso (15), el alta (30) y 40 por cada sorteo. La lista y la cuenta de cada hora de los
+// documentos tienen que decir ese número, no el de una tarjeta (165, con sus 3 sorteos): si cambia el regalo o el número
+// de un documento y el otro no, la prueba falla.
+const wranglerPortero = leer("workers/patrocinio/wrangler.toml");
+const sorteosDelRegalo = Number(
+  new RegExp('^BIENVENIDA_SORTEOS = "(\\d+)"$', "m").exec(wranglerPortero.slice(wranglerPortero.indexOf("[env.mainnet.vars]")))?.[1],
+);
+const costoDelRegalo = 15 + 30 + 40 * sorteosDelRegalo;
+
 /** El texto de una sección `##` o `###` del documento, hasta el próximo encabezado del mismo nivel o de uno mayor. */
 function seccion(texto: string, encabezado: string): string {
   const inicio = texto.indexOf(`\n${encabezado}\n`);
@@ -101,7 +111,25 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
   const mainnet = wrangler.slice(wrangler.indexOf("[env.mainnet.vars]"));
   const variable = (nombre: string) => new RegExp(`^${nombre} = "([^"]*)"$`, "m").exec(mainnet)?.[1];
   const oraciones = (texto: string) => texto.split(/(?<=[.:])\s+|\n/);
+  // Busca el 40 o el 30 viejos junto a `sorteo` o `alta` sin exigir la palabra `piso`. Lo que se saltea es lo que existe hoy y
+  // nada más: cada costo vigente con su cifra y su contexto (se quita de la oración y lo demás se sigue mirando) y la oración
+  // hipotética exacta (se compara entera, no por su forma). Una oración que afirma en presente no queda exenta.
   const VIEJO = /\b(40|30)\b (créditos (más )?(al|del) piso|al piso|por (cada )?sorteo|por alta|por la activación)|\((40|30) por|a 40 créditos cada uno|de 40 a 20/;
+  /** Costos vigentes, con su cifra y lo que los rodea: se quitan del texto antes de partirlo en oraciones. */
+  const COSTOS_VIGENTES = [
+    // La línea del paquete pagado en dólares, entera: el costo va por sorteo del paquete y no sube el piso.
+    /\(la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de 2026\): 40 por sorteo del paquete, más 30 si la cuenta es nueva\./,
+    // El ejemplo de la hoja, con su cola: lo admitido a mano cuesta 40 por sorteo, no sube el piso.
+    /más 40 por cada sorteo admitido a mano \(con 5, a una cuenta ya activada, 8\.900\)/,
+    // El valor por defecto de la variable y lo que vale en mainnet, dichos juntos.
+    /300 créditos con 30 por alta y nada con la variable en `"0"`, como en mainnet/,
+  ];
+  const HIPOTETICAS = ["Con 40 por sorteo y 30 por alta, cada persona nueva con su regalo apartaría 150 créditos:"];
+  /** Las oraciones que dicen el 40 o el 30 viejos como vigentes: lo que queda de cada una después de quitar lo legítimo. */
+  const viejasEn = (texto: string): string[] =>
+    oraciones(COSTOS_VIGENTES.reduce((t, c) => t.replace(new RegExp(c.source, "g"), " "), texto)).filter(
+      (o) => !HIPOTETICAS.includes(o.trim().replace(/^(- |\d+\. )/, "")) && VIEJO.test(o),
+    );
   const FRASES_VIEJAS = ["reserva el peor caso", "reserva siempre el peor caso", "Con los valores de mainnet (40", "aparta 150 créditos", "el `piso` subió"];
 
   it("el archivo de mainnet tiene las dos variables en 0", () => {
@@ -111,11 +139,49 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
 
   for (const [nombre, texto] of [["docs/operacion.md", hoja], ["workers/patrocinio/README.md", readme]] as const) {
     it(`${nombre} no dice que un sorteo o un alta suben el piso en 40 o 30`, () => {
-      const viejas = oraciones(texto).filter((o) => /piso/.test(o) && VIEJO.test(o));
-      expect(viejas).toEqual([]);
+      expect(viejasEn(texto)).toEqual([]);
       for (const f of FRASES_VIEJAS) expect(texto, f).not.toContain(f);
     });
   }
+
+  // Frases que dicen el piso viejo como vigente, armadas para que las guardas no las dejen pasar. Cada una va sola en un texto
+  // de mentira y también entre frases legítimas de hoy: la comprobación tiene que atraparla en los dos casos.
+  const MENTIRAS = [
+    "Con 40 por sorteo y 30 por alta, el piso sube con cada sorteo.",
+    "El piso se calcula con 40 por sorteo.",
+    "El piso sube 40 por cada sorteo admitido a mano",
+    "El piso sube 40 por cada sorteo admitido a mano, y 30 por alta.",
+    "El piso sube 40 al piso por sorteo del paquete.",
+    "Cada sorteo suma 40 por sorteo del paquete al piso.",
+    "El piso sube 40 por sorteo del paquete.",
+    "El piso sube 40 por sorteo.",
+    "El piso suma 40 por sorteo y 30 por alta.",
+    "Cada alta suma 30 al piso.",
+    "Cada alta sin activar reserva 30 por la activación.",
+    "Con 40 por sorteo y 30 por alta, cada persona nueva con su regalo apartaría 150 créditos y el piso sube.",
+    "Con 40 por sorteo y 30 por alta, cada persona nueva con su regalo reserva 150 créditos:",
+    "Si es el valor de mainnet, el piso sube 40 por sorteo.",
+    "Hoy el piso sube: 40 por sorteo del paquete, más 30 si la cuenta es nueva.",
+  ];
+  // Las frases legítimas que existen hoy, tal como las dicen los documentos.
+  const LEGITIMAS = [
+    "   - Cada paquete pagado en dólares (la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de 2026): 40 por sorteo del paquete, más 30 si la cuenta es nueva.",
+    "**8.700** (300 + 6.600 + 1.500 + 300), más 40 por cada sorteo admitido a mano (con 5, a una cuenta ya activada, 8.900) y 50 por cada ganador con cuenta nueva.",
+    "Con 40 por sorteo y 30 por alta, cada persona nueva con su regalo apartaría 150 créditos:",
+    "(300 créditos con 30 por alta y nada con la variable en `\"0\"`, como en mainnet), así una tanda de activaciones no se come el lugar de quien ganó.",
+  ];
+
+  it("la comprobación atrapa las frases que dicen el piso viejo como vigente, solas y entre frases legítimas", () => {
+    for (const m of MENTIRAS) {
+      expect(viejasEn(m), `sola: ${m}`).not.toEqual([]);
+      expect(viejasEn(`${LEGITIMAS.join("\n")}\n${m}\n${LEGITIMAS.join("\n")}`), `entre legítimas: ${m}`).not.toEqual([]);
+    }
+  });
+
+  it("la comprobación deja pasar las frases legítimas que existen hoy", () => {
+    for (const l of LEGITIMAS) expect(viejasEn(l), l).toEqual([]);
+    expect(viejasEn(LEGITIMAS.join("\n"))).toEqual([]);
+  });
 
   it("el README dice que con el 0 las órdenes abiertas dejan de reservar y que se pueden vender más sorteos de los que cubren los créditos", () => {
     const ordenes = readme.slice(readme.indexOf("**Las órdenes abiertas reservan**"));
@@ -133,9 +199,10 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
 // puede prometer ese freno, ni pedir una cuenta con un dato que `estado` no trae (lo que le queda por gastar a una tarjeta
 // ya canjeada). La regla práctica es la misma en la hoja de operación y en el README del portero.
 describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
+  // Las frases enteras, con sus signos, su orden y su cola: la cuenta de cada hora es la parte más cara de equivocar.
   const REGLA = "cada tarjeta del evento cuenta 165, canjeada o no, hasta que el evento termine";
   const CUENTA =
-    "**`margen` ≥ 165 × (tarjetas del evento, canjeadas o no, + personas esperadas con el regalo) + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**";
+    "**`margen` ≥ 165 × tarjetas del evento, canjeadas o no, + " + costoDelRegalo + " × personas esperadas con el regalo + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano (más 30 por cada cuenta admitida que todavía no se activó) + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + 20 × ganadores que ya tenían cuenta y todavía no tienen la línea del dólar (más lo que cobre el proveedor por abrirla) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**";
   const SOLO_300 = "solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR cargadas";
   const ALERTA = "300 + 165 × tarjetas del evento, canjeadas o no";
   const cuantoCargar = readme.slice(readme.indexOf("- **Cuánto cargar y qué mirar el día de un evento.**")).split("\n")[0];
@@ -199,13 +266,14 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     "Cada sorteo que se usa (el sello y el sorteo, dos firmas de 20): 40.",
     "Cada reintento de una firma: 20.",
     "Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).",
-    "Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.",
+    `Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y ${costoDelRegalo} si recibe el regalo de bienvenida (el ingreso, el alta y los sorteos del regalo, a 40 cada uno: \`BIENVENIDA_SORTEOS\` vale ${sorteosDelRegalo} en la red principal, con 3 serían 165).`,
     "Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.",
     "Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca entró a Oficial.",
+    "Cada ganador que ya tenía cuenta y todavía no tiene la línea del dólar: 20 del voto de la línea, más lo que cobre el proveedor por abrirla.",
     "Cada pago de un premio o retiro firmado con una cuenta de Google: 20.",
     "Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la cuenta es nueva.",
-    'Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `"0"`): 40 por sorteo del paquete, más 30 si la cuenta es nueva.',
-    'Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy, `ALTAS_PAGO` en `"0"`): 20 de la firma del pago, más lo del paquete.',
+    "Cada paquete pagado en dólares (la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de 2026): 40 por sorteo del paquete, más 30 si la cuenta es nueva.",
+    "Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy en el sitio, sin `VITE_PAGO_CON_SALDO`): 20 de la firma del pago, más lo del paquete.",
     'Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): hasta 380 de la carga mientras la persona no pagó su primera compra con QR y hasta 150 desde ahí, más lo del paquete.',
   ];
   const NO_RESERVA =
@@ -260,6 +328,41 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     }
   });
 
+  // El regalo no cuesta lo que una tarjeta: con los sorteos de `BIENVENIDA_SORTEOS` de mainnet cuesta 15 + 30 + 40 por cada
+  // uno. El número de la lista, el de la cuenta de cada hora y el del ejemplo salen de esa variable.
+  it("el costo del regalo de la lista, de la cuenta y del ejemplo sale de BIENVENIDA_SORTEOS de mainnet", () => {
+    expect(Number.isInteger(sorteosDelRegalo) && sorteosDelRegalo > 0, "BIENVENIDA_SORTEOS de [env.mainnet.vars]").toBe(true);
+    const puntos = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    const reintentos = 300;
+    const ejemplo = `**${puntos(300 + 40 * 165 + 100 * costoDelRegalo + reintentos)}** (300 + ${puntos(40 * 165)} + ${puntos(100 * costoDelRegalo)} + ${reintentos})`;
+    for (const [nombre, texto] of [
+      ["docs/operacion.md, Antes del evento", antes],
+      ["workers/patrocinio/README.md, Cuánto cargar", cuantoCargar],
+      ["workers/patrocinio/wrangler.toml, el piso", comentarioDelPiso],
+    ] as const) {
+      const regalo = /(\d+) si recibe el regalo de bienvenida \([^)]*`BIENVENIDA_SORTEOS` vale (\d+) en la red principal/.exec(texto);
+      expect(regalo, `${nombre}: la lista dice lo que cuesta el regalo`).not.toBeNull();
+      expect(Number(regalo?.[1]), `${nombre}: el costo del regalo es 15 + 30 + 40 × ${sorteosDelRegalo}`).toBe(costoDelRegalo);
+      expect(Number(regalo?.[2]), `${nombre}: los sorteos del regalo`).toBe(sorteosDelRegalo);
+    }
+    for (const [nombre, texto] of [["README", cuantoCargar], ["hoja, durante", durante]] as const) {
+      const cuenta = /\+ (\d+) × personas esperadas con el regalo/.exec(texto);
+      expect(cuenta, `${nombre}: la cuenta separa a las personas con el regalo`).not.toBeNull();
+      expect(Number(cuenta?.[1]), `${nombre}: la cuenta cuenta el regalo a ${costoDelRegalo}`).toBe(costoDelRegalo);
+    }
+    for (const [nombre, texto] of [["README", cuantoCargar], ["hoja, antes", antes]] as const) {
+      expect(texto, `${nombre}: el ejemplo de los cien curiosos con el regalo`).toContain(ejemplo);
+      expect(texto, nombre).not.toContain("cada uno cuenta como una tarjeta");
+    }
+    // Quien renueva el gratis del mes gasta solo sus sorteos. La cuenta de cada hora lo cuenta como a quien recibe el
+    // regalo por primera vez, y la línea de Los créditos dice cuánto sobra: sus números salen de la misma variable.
+    const renueva = 40 * sorteosDelRegalo;
+    expect(hoja, "docs/operacion.md, Los créditos del gratis por mes").toContain(
+      `Con \`BIENVENIDA_SORTEOS\` en ${sorteosDelRegalo}, quien renueva gasta como mucho ${renueva} (sus ${sorteosDelRegalo} sorteos a 40). ` +
+        `La cuenta de cada hora lo cuenta a ${costoDelRegalo}, como a quien recibe el regalo por primera vez: le sobran ${costoDelRegalo - renueva}, que es el lado seguro.`,
+    );
+  });
+
   it("la cuenta de cada hora de la hoja manda a la lista y dice que el piso en 0 no reserva nada de eso", () => {
     expect(durante).toContain("con los costos de la lista de Antes del evento");
     expect(durante).toContain(NO_RESERVA);
@@ -306,6 +409,21 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     const paso2 = antes.slice(antes.indexOf("2. **Los créditos de Pollar.**"), antes.indexOf("\n3. "));
     expect(paso2).toContain('{"clave":"bienvenida_cerrada","valor":1}');
     expect(paso2).toContain("antes de abrir el stand");
+  });
+
+  // La mirada de cada media hora lleva el mismo alta (50) y el mismo ingreso (15) de la ganadora con cuenta nueva que la cuenta de
+  // cada hora y que la lista de Antes del evento: las cifras se leen de ahí, no de una cadena fija.
+  it("la mirada de cada media hora suma el alta y el ingreso de la ganadora con cuenta nueva, los de la cuenta de cada hora", () => {
+    const ingreso = /Cada ingreso con Google en Oficial \([^)]*\): (\d+)\./.exec(antes)?.[1];
+    const alta = /Cada ganador con cuenta nueva, [^:]*: (\d+) al activarse/.exec(antes)?.[1];
+    const cuenta = /(\d+) × ganadores con cuenta nueva \(más lo que cobre el proveedor por cada línea y (\d+) por cada ganador que nunca entró a Oficial\)/.exec(durante);
+    expect(ingreso, "la lista dice lo que cuesta el ingreso").toBeDefined();
+    expect(cuenta, "la cuenta de cada hora dice el alta y el ingreso del ganador").not.toBeNull();
+    expect(cuenta?.[1], "el alta de la cuenta de cada hora es la de la lista").toBe(alta);
+    expect(cuenta?.[2], "el ingreso de la cuenta de cada hora es el de la lista").toBe(ingreso);
+    const linea = hoja.split("\n").find((l) => l.startsWith("- `estado` del portero, como en Durante el evento, y el bloque `pagos`.")) ?? "";
+    expect(linea.length, "la línea de cada media hora").toBeGreaterThan(0);
+    expect(linea).toContain(`cada ganadora con cuenta nueva como ${alta}, más lo que cobre el proveedor por su línea y ${ingreso} por cada una que nunca entró a Oficial`);
   });
 });
 

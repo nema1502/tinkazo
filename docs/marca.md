@@ -188,26 +188,25 @@ El sitio está en español boliviano con voseo, y en inglés neutro. No hay un t
 
 Dentro de los juegos el texto es de relator de partido: mayúsculas, gritos, "¡NO RESPIRA NADIE!". Eso vive solo ahí. No se filtra a la página ni a una presentación.
 
-## Los ocho juegos
+## Los siete juegos
 
-Los del selector, en su orden. Cada uno tiene su color dominante, útil si una diapositiva los muestra. Siete salen de la cultura boliviana y latinoamericana (la ruleta es de todos). De pie y El Trueque salieron del selector el 26 de octubre de 2026 y siguen abriendo con `?demo=`.
+Los del selector, en su orden. Cada uno tiene su color dominante, útil si una diapositiva los muestra. Seis salen de la cultura boliviana y latinoamericana (la ruleta es de todos). De pie y El Trueque salieron del selector el 26 de octubre de 2026, y la chovena, el teleférico y La Entrada el 8 de diciembre de 2026: siguen abriendo con `?demo=`.
 
 | Juego | Color | En una frase |
 |---|---|---|
 | Carrera de llamas | Naranja y magenta | Ocho carriles por la cordillera |
 | Sapo | Madera, con la argolla amarilla y los aros de los cinco | La rana del cajón: la última argolla cae en el agujero de quien gana |
 | Trompo | Tierra, con trompos de los cinco | El ruedo de tiza: chocan y se caen hasta el mano a mano |
-| Chovena | Tierra colorada y tipoy blanco con las cintas de los cinco | La rueda chiquitana de la mano: cuando se corta la música, el que trastabilla sale |
 | Piñata | Los cinco, en conos | Cada palo tira caramelos; el último que queda adentro gana |
 | Ruleta | Los cinco, en gajos | La de siempre, pero que se ve girar con dos personas |
-| Teleférico | Los de las líneas, sobre un atardecer | Un convoy de cabinas por grupos: en cada estación baja un grupo entero |
-| Carnaval de Oruro | Rojo de las máscaras y amarillo, de noche | Una comparsa de la Diablada que se queda cuadra por cuadra hasta el Socavón |
+| Guajojó | Monte verde oscuro de noche, con los ojos amarillos del palo | El sendero: cuando el ave calla todos quedan quietos y al que cruje se le acaba el camino |
+| El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo se lleva flores y el colibrí se posa en una |
 
 ## Lo boliviano
 
 Entra por la función, nunca por la decoración. Si el elemento se puede sacar sin que nada deje de funcionar, es decoración y sobra.
 
-Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el aguayo que es el tablero de juego, el teleférico, cuyo cable es la barra de progreso y cuyas cabinas llevan los colores de las diez líneas de La Paz y El Alto, la entrada del Carnaval de Oruro, cuyas cuadras son las rondas de eliminación, y la rueda de la chovena, que se achica cada vez que alguien se suelta. El trompo y la piñata son de toda Latinoamérica y siguen la misma regla: el choque y el palo son los que eliminan. Los nombres de la lista de ejemplo (Quispe, Mamani, Choque, Condori, Limachi, Villca) son el detalle más sutil y el que más gusta.
+Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que dice cuándo caminar y cuándo quedarse quieto. El trompo y la piñata son de toda Latinoamérica y siguen la misma regla: el choque y el palo son los que eliminan. El aguayo, el teleférico (con sus cabinas en los colores de las diez líneas de La Paz y El Alto), la entrada del Carnaval de Oruro y la rueda de la chovena salieron del selector: siguen abriendo con `?demo=`, y el teleférico, La Entrada y la chovena están en observación (issue 333). Los nombres de la lista de ejemplo (Quispe, Mamani, Choque, Condori, Limachi, Villca) son el detalle más sutil y el que más gusta.
 
 **Lo que no va:** wiphalas, cholitas, el Illimani, Tiwanaku, ni la palabra "Bolivia" escrita en pantalla. El pie de página dice "Hecho en Bolivia" con el nombre de quien lo hizo, y con eso alcanza.
 
@@ -226,7 +225,7 @@ Todos medidos, no estimados. Si se actualizan, se actualizan acá también.
 | Tests del protocolo en TypeScript | 27 |
 | Tests de TypeScript en total | 196 |
 | Comprobaciones por juego del auditor | 20 |
-| Juegos | 8 |
+| Juegos | 7 |
 | Espera entre sellar y sortear, modo libre | 10 segundos |
 | Espera si el sorteo se ancla en Stellar | 45 segundos |
 | Dependencias para sortear | 3 (RPC de Stellar, relays de drand, la wallet del organizador) |

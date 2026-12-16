@@ -86,10 +86,14 @@ PATROCINADORES_APP = ""
 CUENTA_URL = ""
 # El libro, las rutas /v1/alta y la puerta del libro. Mientras el libro esté vacío, no pasa nadie.
 ALTAS = "1"
-# Las órdenes de pago nuevas y el sorteo del servidor, apagados hasta su prueba. El pago se prende con ALTAS_PAGO = "1",
-# con CUENTA_COBROS cargada y comprobada en la red (existe, tiene la línea del USDC de Circle y es propia). El sorteo del
-# servidor sigue en "0" mientras el sitio no lo use: la persona firma su sorteo y los precios cubren esa firma.
-ALTAS_PAGO = "0"
+# Las órdenes de pago nuevas y el sorteo del servidor. El pago va prendido desde el 13 de diciembre de 2026, para la venta
+# por unidad de PRECIOS, con CUENTA_COBROS cargada y comprobada en la red (existe, tiene la línea del USDC de Circle y es
+# propia). Va prendido en este archivo y no solo al desplegar: el sitio no publica la venta si acá no dice "1"
+# (docs/operacion.md, Cómo se abre la venta por unidad). Con "0" no nace ninguna orden nueva, y las que ya existen se
+# siguen leyendo y pagando. El sorteo del servidor va en "0" en este archivo a propósito: en mainnet está prendido desde el
+# 30 de noviembre de 2026, y el "1" y CUENTA_SORTEADORA se ponen al desplegar. Un despliegue con este archivo tal cual lo
+# apaga (docs/operacion.md).
+ALTAS_PAGO = "1"
 SORTEO_SERVIDOR = "0"
 # Con ALTAS, el portero paga un draw solo de un sello que pagó él (lo mande la persona o la sorteadora). Solo "0" lo
 # apaga: es el plan B si la lectura de get_raffle fallara en la red principal.
@@ -102,15 +106,14 @@ POLLAR_FONDEO = "inmediato"
 # repite CUENTA_PATROCINADORA o CUENTA_SORTEADORA no se toma y el pago queda apagado.
 CUENTA_COBROS = "GDMIGGM2J7GL24JL3UB5DLSTMMWFP5XTE3SDTTDZSPUFH7VMKFINKAO6"
 CUENTA_SORTEADORA = ""
-# producto:usdc:sorteos:dias. Mal escrito, no se vende nada. Los de la venta con la persona firmando su sorteo: 3 sorteos
-# por 4 USDC a 90 días y 10 por 10 USDC a un año, sin el de 50.
-# La venta por unidad se prende con el producto por unidad solo, PRECIOS = "sorteo:0.50:1:365" (0,50 USDC por sorteo, de 1
-# a 50 por pago, de a uno, que valen un año), junto con ALTAS_PAGO = "1". Sin alta ni p10, porque las páginas públicas dicen
-# que cada sorteo se paga y vale un año, y con paquetes mezclados eso sería falso. Lo que eso apaga es a propósito: el
-# primer paquete pago deja de ofrecerse (ya no hace falta, porque los sorteos gratis se dan al activar la cuenta)
-# y la compra con QR queda sin producto hasta que se rehaga para vender por unidad.
-# Mientras no esté "sorteo" acá, la venta, la lectura de los pagos y la alarma son las de siempre.
-PRECIOS = "alta:4:3:90,p10:10:10:365"
+# producto:usdc:sorteos:dias. Mal escrito, no se vende nada. Desde el 13 de diciembre de 2026, la venta por unidad: el
+# producto por unidad solo (0,50 USDC por sorteo, de 1 a 50 por pago, de a uno, que valen un año), junto con
+# ALTAS_PAGO = "1". Sin alta ni p10, porque las páginas públicas dicen que cada sorteo se paga y vale un año, y con paquetes
+# mezclados eso sería falso. Lo que eso apaga es a propósito: el primer paquete pago deja de ofrecerse (ya no hace falta,
+# porque los sorteos gratis se dan al activar la cuenta) y la compra con QR queda sin producto hasta que se rehaga para
+# vender por unidad. Antes iban los paquetes de la venta con la persona firmando su sorteo (3 sorteos por 4 USDC a 90 días
+# y 10 por 10 USDC a un año), que son también los del código con esta variable vacía.
+PRECIOS = "sorteo:0.50:1:365"
 # El piso de créditos de Pollar: CREDITOS_POR_SORTEO por cada sorteo prometido sin usar y CREDITOS_POR_ALTA por cada
 # alta sin activar, sobre la base de 300. En "0" desde el 28 de noviembre de 2026: el piso queda en la base. Lo que
 # gasta créditos de Pollar, por unidad (la misma lista de docs/operacion.md y del README):
@@ -120,19 +123,22 @@ PRECIOS = "alta:4:3:90,p10:10:10:365"
 # - Cada sorteo que se usa (el sello y el sorteo, dos firmas de 20): 40.
 # - Cada reintento de una firma: 20.
 # - Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).
-# - Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de
-#   bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.
+# - Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 245 si recibe el regalo de
+#   bienvenida (el ingreso, el alta y los sorteos del regalo, a 40 cada uno: `BIENVENIDA_SORTEOS` vale 5 en la red
+#   principal, con 3 serían 165).
 # - Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.
 # - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de
 #   la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca
 #   entró a Oficial.
+# - Cada ganador que ya tenía cuenta y todavía no tiene la línea del dólar: 20 del voto de la línea, más lo que cobre el
+#   proveedor por abrirla.
 # - Cada pago de un premio o retiro firmado con una cuenta de Google: 20.
 # - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la
 #   cuenta es nueva.
-# - Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `"0"`): 40 por sorteo del paquete, más 30 si la cuenta
-#   es nueva.
-# - Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy, `ALTAS_PAGO` en
-#   `"0"`): 20 de la firma del pago, más lo del paquete.
+# - Cada paquete pagado en dólares (la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de
+#   2026): 40 por sorteo del paquete, más 30 si la cuenta es nueva.
+# - Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy en el sitio, sin
+#   `VITE_PAGO_CON_SALDO`): 20 de la firma del pago, más lo del paquete.
 # - Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): hasta 380 de la carga mientras la persona no pagó su primera
 #   compra con QR y hasta 150 desde ahí, más lo del paquete.
 # Con `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` en `"0"` el servicio no reserva nada de esto, salvo la carga de cada

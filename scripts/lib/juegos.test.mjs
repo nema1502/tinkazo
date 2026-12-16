@@ -29,8 +29,8 @@ describe("los juegos del kit, para los auditores", () => {
     }
   });
 
-  it("los del selector y los que salieron no se pisan, y 'todos' son los diez del selector", () => {
-    expect(SELECTOR).toHaveLength(10);
+  it("los del selector y los que salieron no se pisan, y 'todos' son los siete del selector", () => {
+    expect(SELECTOR).toHaveLength(7);
     for (const j of FUERA_DEL_SELECTOR) expect(SELECTOR).not.toContain(j);
     expect(LOS_DOCE).toHaveLength(12);
     for (const j of LOS_DOCE.filter((x) => !SELECTOR.includes(x))) expect(FUERA_DEL_SELECTOR).toContain(j);

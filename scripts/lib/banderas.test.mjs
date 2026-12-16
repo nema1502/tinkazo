@@ -133,6 +133,19 @@ describe("comparar", () => {
   it("falla por una variable que la tabla dice sin definir y el sitio trae", () => {
     const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200", VITE_EQUIPOS: "1" }));
     expect(r.fallas.join(" ")).toContain("VITE_EQUIPOS");
+    expect(r.fallas.join(" ")).toContain("el sitio la trae definida");
+    expect(r.filas.find((f) => f.variable === "VITE_EQUIPOS").estado).toBe("definida en el sitio");
+  });
+
+  it("una variable que la tabla dice sin definir y el sitio trae vacía se informa vacía, y sigue siendo una falla", () => {
+    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200", VITE_EQUIPOS: "" }));
+    expect(r.fallas).toHaveLength(1);
+    expect(r.fallas[0]).toContain("VITE_EQUIPOS");
+    expect(r.fallas[0]).toContain("el sitio la trae vacía");
+    expect(r.fallas[0]).not.toContain("definida");
+    const fila = r.filas.find((f) => f.variable === "VITE_EQUIPOS");
+    expect(fila.ok).toBe(false);
+    expect(fila.estado).toBe("vacía en el sitio");
   });
 
   it("falla por una definida que falta o viene vacía", () => {
@@ -169,19 +182,40 @@ describe("comparar", () => {
     }
   });
 
-  it("la lista fija de reservadas trae las diez variables de montos, cuentas y llaves", () => {
+  it("la lista fija de reservadas trae las variables de montos, cuentas, direcciones y llaves", () => {
     expect([...RESERVADAS].sort()).toEqual([
       "VITE_COMISION_CUENTA",
       "VITE_COMISION_MINIMO",
       "VITE_COMISION_PB",
+      "VITE_CUENTA_PLANES",
+      "VITE_CUENTA_URL",
+      "VITE_ENLACES",
       "VITE_EVENTO_PRECIO_CHICO",
       "VITE_EVENTO_PRECIO_GRANDE",
+      "VITE_PAGOS_ACTIVO",
+      "VITE_PAGOS_CUENTAS",
+      "VITE_PATROCINIO_URL",
       "VITE_PATROCINIO_URL_MAINNET",
+      "VITE_PATROCINIO_URL_TESTNET",
       "VITE_POLLAR_PUBLISHABLE_KEY",
       "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET",
+      "VITE_POLLAR_PUBLISHABLE_KEY_TESTNET",
+      "VITE_RAMPA_CUENTAS",
+      "VITE_RAMPA_MINIMO",
       "VITE_RETIRO_COSTO",
       "VITE_RETIRO_CUENTA",
     ]);
+  });
+
+  it("un monto de prueba como el mínimo de la carga nunca sale escrito, ni con un 0 ni con un 1", () => {
+    const fila = "| `VITE_COMISION_PB` | apagada | definida |";
+    const filas = leerTabla(TABLA.replace(fila, "| `VITE_RAMPA_MINIMO` | sin mínimo | definida |")).filas;
+    for (const valor of ["0", "1", "true", "5"]) {
+      const r = comparar(filas, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_RAMPA_MINIMO: valor }));
+      expect(r.fallas).toEqual([]);
+      expect(JSON.stringify(r)).not.toContain(`trae ${valor}`);
+      expect(r.filas.find((f) => f.variable === "VITE_RAMPA_MINIMO").estado).toBe("definida");
+    }
   });
 
   it("en un desajuste de una bandera común solo se escribe el valor del sitio si es de los conocidos", () => {

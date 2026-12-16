@@ -4,7 +4,7 @@ import { validarCampanaParaFirmar } from "../../sala/validar-campana";
 import { network } from "../../stellar/config";
 import { leerCampana, type Bilingue } from "../modelo";
 import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
-import { armarCampana, campanaParaLaVista, formularioDesdeTexto } from "./armar";
+import { armarCampana, campanaParaLaVista, faltasDelPaso, formularioDesdeTexto } from "./armar";
 import { basesAutomaticas, basesFinales, type DatosDeLasBases } from "./bases";
 import { formularioInicial, type FormularioDeCampana } from "./estado";
 import { instanteDe } from "./horas";
@@ -117,6 +117,18 @@ describe("el archivo de una campaña de personas con dólares", () => {
     expect(deNuevo.identidad).toBe("persona");
     expect(deNuevo.premios).toEqual(["400000000", "400000000", "400000000"]);
     expect("premio_en_mano" in deNuevo).toBe(false);
+  });
+});
+
+describe("el paso del premio con el tope de dólares", () => {
+  it("pide bajar de 8 cuando se le pasa el tope, y sin el tope no", () => {
+    const nueve = lleno({ ganan: 9, monto: 5 });
+    expect(faltasDelPaso(nueve, 2, AHORA, automaticas(nueve), false, GANAN_MAXIMO_CON_ENVIO)).toEqual([
+      { paso: 2, clave: "ccFaltaGananDolares", donde: "ccp-ganan-menos" },
+    ]);
+    expect(faltasDelPaso(nueve, 2, AHORA, automaticas(nueve))).toEqual([]);
+    const ocho = lleno({ ganan: GANAN_MAXIMO_CON_ENVIO, monto: 5 });
+    expect(faltasDelPaso(ocho, 2, AHORA, automaticas(ocho), false, GANAN_MAXIMO_CON_ENVIO)).toEqual([]);
   });
 });
 

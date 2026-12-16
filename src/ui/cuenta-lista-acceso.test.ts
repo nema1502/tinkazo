@@ -108,10 +108,14 @@ describe("la orden, el pago y lo que se vende, solo con la compra en el build", 
   const CON_PAGO = { alta: true, libre: false, pago: true, sorteoServidor: false, qr: false };
   const SIN_PAGO = { alta: true, libre: false, pago: false, sorteoServidor: false, qr: false };
 
-  it("preguntar por la orden antes de pagar con el saldo, solo con la compra con QR en el build", () => {
-    expect(accesoDelServidor(sesion, { url: URL_PORTERO }, CON_PAGO).preguntarAntesDePagar).toBeUndefined();
-    expect(accesoDelServidor(sesion, { url: URL_PORTERO }).preguntarAntesDePagar).toBeUndefined();
-    expect(accesoDelServidor(sesion, { url: URL_PORTERO }, { ...CON_PAGO, qr: true }).preguntarAntesDePagar).toBe(true);
+  it("con el pago con saldo, el acceso trae siempre cómo preguntar por la orden, con o sin la compra con QR", () => {
+    const conBilletera = { ...sesion, pagar: async () => ({ estado: "no-salio" as const, motivo: "rechazado" as const }) };
+    for (const qr of [false, true]) {
+      const a = accesoDelServidor(conBilletera, { url: URL_PORTERO }, { ...CON_PAGO, qr }, true);
+      expect(a.saldo).toBeTruthy();
+      expect(typeof a.pago).toBe("function");
+      expect("preguntarAntesDePagar" in a).toBe(false);
+    }
   });
 
   it("con la compra apagada, el paso no tiene cómo pedir una orden ni preguntar por un pago", () => {

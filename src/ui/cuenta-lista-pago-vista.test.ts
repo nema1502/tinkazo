@@ -3,6 +3,7 @@ import { T } from "../i18n";
 import type { OrdenDePago } from "../stellar/alta-api";
 import { memoIdDe } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
+import { DESTINO_DE_PRUEBA, enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import { ACCESO_LIBRE, type AccesoEnLaVista, type EntradaVista, type PagoEnLaVista, type Vista, activarPermitido, faltaElAcceso, pagoInicial, vistaDe } from "./cuenta-lista-estado";
 import { MEDIOS_DE_PAGO, type MedioDePago } from "./pago-vista";
 
@@ -50,12 +51,15 @@ const ORDEN: OrdenDePago = {
   producto: "alta",
   usdc: "2.5",
   sorteos: 3,
-  destino: "GDESTINOCUENTADECOBROSDEPRUEBAXXXXXXXXXXXXXXXXXXXXXXXXX",
+  destino: DESTINO_DE_PRUEBA,
   nota: `tk:o:${ID}`,
   memoId: memoIdDe(ID) as string,
-  enlace: "web+stellar:pay?destination=GDESTINO",
+  enlace: enlaceDePagoDePrueba({ destino: DESTINO_DE_PRUEBA, usdc: "2.5", nota: `tk:o:${ID}` }),
   vence: Date.UTC(2026, 10, 14, 15, 0),
 };
+/** El enlace de la orden de prueba (2,5 dólares) y el que pide solo lo que falta cuando llegó 1 (1,5), escritos enteros. */
+const ENLACE_DE_2_5 = "web+stellar:pay?destination=GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H&amount=2.5&asset_code=USDC&asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&memo=tk%3Ao%3AABCD2345&memo_type=MEMO_TEXT";
+const ENLACE_DE_1_5 = ENLACE_DE_2_5.replace("amount=2.5", "amount=1.5");
 const CUPON = "K7M2-9QXA-4HTR";
 /** Dos medios, para ver la pregunta: hoy hay uno solo y la pregunta no aparece. */
 const DOS: readonly MedioDePago[] = [...MEDIOS_DE_PAGO, { id: "otro", clave: "pagoMedioApp" }];
@@ -161,14 +165,17 @@ describe("las reglas de todas las filas", () => {
     }
   });
 
-  it("los datos de pago que se muestran son los de la orden, tal cual, y sin orden no se muestra ninguno", () => {
+  it("los datos de pago que se muestran son los de la orden, tal cual (con un pago a medias, lo que falta), y sin orden no se muestra ninguno", () => {
     for (const e of todas()) {
       const vista = vistaDe(e);
       for (const c of vista.cajas) {
         if (!c.pago) continue;
         const o = e.acceso?.pago?.orden as OrdenDePago;
         expect(o, JSON.stringify(e.acceso)).toBeTruthy();
-        expect(c.pago).toMatchObject({ destino: o.destino, usdc: o.usdc, nota: o.nota, enlace: o.enlace, vence: o.vence });
+        // Con un pago a medias (en todos los casos de esta prueba llegó 1 de 2,5), el monto y el enlace son lo que falta: 1,5.
+        const aMedias = !!e.acceso?.pago?.falta;
+        expect(o.enlace).toBe(ENLACE_DE_2_5);
+        expect(c.pago).toMatchObject({ destino: o.destino, usdc: aMedias ? "1.5" : "2.5", nota: o.nota, enlace: aMedias ? ENLACE_DE_1_5 : ENLACE_DE_2_5, vence: o.vence });
       }
       if (!e.acceso?.pago?.orden) expect(vista.cajas.some((c) => c.pago), JSON.stringify(e.acceso)).toBe(false);
     }
@@ -352,6 +359,8 @@ describe("las filas, una por una", () => {
     expect(vista.cajas[0]?.nota).toEqual({ clave: "pagoFalta", vars: { recibido: "1,50", total: "2,50" } });
     expect(vista.cajas[0]?.pago?.nota).toBe(ORDEN.nota);
     expect(vista.principal).toMatchObject({ accion: "ya-pague" });
+    // El panel pide lo que falta (2,5 menos 1,5), no el total de la orden.
+    expect(vista.cajas[0]?.pago).toMatchObject({ usdc: "1", monto: "1", enlace: ENLACE_DE_2_5.replace("amount=2.5", "amount=1") });
   });
 
   it("si mirar el pago no salió: el motivo, y «Probar de nuevo» vuelve a mirar", () => {

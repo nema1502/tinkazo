@@ -27,6 +27,12 @@ export const STROOPS_POR_DOLAR = 10_000_000n;
 /** Los stroops de un centavo de dólar digital. */
 const STROOPS_POR_CENTAVO = STROOPS_POR_DOLAR / 100n;
 
+/** Lo menos que tiene que llegar con un retiro con costo: 1 dólar digital. */
+export const LLEGA_MINIMO_DEL_RETIRO = STROOPS_POR_DOLAR;
+
+/** Lo menos que se retira con un costo: el dólar que tiene que llegar más el costo. */
+export const minimoDelRetiro = (costo: bigint): bigint => costo + LLEGA_MINIMO_DEL_RETIRO;
+
 /** El costo más alto que se acepta, en stroops: 5 dólares digitales. Arriba de eso es un error de escritura. */
 export const TOPE_DEL_COSTO = 5n * STROOPS_POR_DOLAR;
 

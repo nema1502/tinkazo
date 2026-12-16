@@ -46,6 +46,8 @@ export interface PollarDeMentira {
   usersCaido: boolean;
   /** Solo `billing/credits` falla. */
   creditosCaido: boolean;
+  /** Se llama una sola vez cuando se lee billing/credits, y se vacía: sirve para mover el reloj en medio del pedido. */
+  alLeerCreditos: (() => void) | null;
   /** Los últimos movimientos de los créditos, como los devuelve `billing/credits`. */
   movimientos: unknown[];
   /** Los eventos que contesta la consulta de uso `billing/usage` (`[{ event, count, credits }]`). Por defecto, ninguno. */
@@ -88,6 +90,7 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
     caido: false,
     usersCaido: false,
     creditosCaido: false,
+    alLeerCreditos: null,
     movimientos: [],
     uso: [],
     usoCaido: false,
@@ -116,7 +119,16 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
       return resp(200, { code: "SERVER_SDK_USERS_LIST", success: true, content: { items, total: items.length, page: 1, limit: 200, totalPages: 1, stats: {} } });
     }
     if (u.pathname === "/v3/billing/credits" && pm.creditosCaido) return resp(503, { code: "DOWN", success: false });
-    if (u.pathname === "/v3/billing/credits") return resp(200, { code: "SERVER_BILLING_CREDITS", success: true, content: { billingModel: "PREPAID", available: pm.creditos, movements: pm.movimientos } });
+    if (u.pathname === "/v3/billing/credits") {
+      const g = pm.alLeerCreditos;
+      pm.alLeerCreditos = null;
+      g?.();
+      return resp(200, {
+        code: "SERVER_BILLING_CREDITS",
+        success: true,
+        content: { billingModel: "PREPAID", available: pm.creditos, movements: pm.movimientos },
+      });
+    }
     if (u.pathname === "/v3/billing/usage") {
       pm.consultasDeUso.push({ from: u.searchParams.get("from"), to: u.searchParams.get("to") });
       if (pm.usoCaido) return resp(503, { code: "DOWN", success: false });

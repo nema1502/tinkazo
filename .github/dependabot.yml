@@ -1,0 +1,42 @@
+# Qué propone Dependabot y cuánto (issue 273). Los pedidos que abre los revisa quien aprueba todo (.github/CODEOWNERS),
+# como cualquier otro, y pasan por la misma integración continua.
+version: 2
+updates:
+  # Las acciones de los flujos van fijadas por su SHA completo, con la versión en un comentario. Dependabot propone la
+  # subida conservando esa forma: cambia el SHA y el comentario. Todas juntas, en un solo pedido por semana.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/La_Paz
+    open-pull-requests-limit: 2
+    labels:
+      - dependencias
+    commit-message:
+      prefix: "Acciones:"
+    groups:
+      acciones:
+        patterns:
+          - "*"
+
+  # Las dependencias del sitio y de los servicios: solo los avisos de seguridad. Con el tope de pedidos en cero no
+  # propone subidas de versión, y las de seguridad, que no cuentan para ese tope, salen juntas en un solo pedido.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/La_Paz
+    open-pull-requests-limit: 0
+    labels:
+      - dependencias
+    commit-message:
+      prefix: "Seguridad:"
+    groups:
+      seguridad:
+        applies-to: security-updates
+        patterns:
+          - "*"

@@ -78,22 +78,21 @@ export interface EntornoDeCuenta {
 
 const hostActual = (): string => (typeof location !== "undefined" && typeof location.hostname === "string" ? location.hostname : "");
 
-/** El entorno del build, tal cual viene. */
+/** Las variables de la cuenta, leídas por su nombre en el build. */
 export function entornoDeCuenta(): EntornoDeCuenta {
-  const e = import.meta.env;
   return {
-    monedas: e.VITE_MONEDAS as string | undefined,
-    rampa: e.VITE_RAMPA as string | undefined,
-    rampaCuentas: e.VITE_RAMPA_CUENTAS as string | undefined,
-    rampaMinimo: e.VITE_RAMPA_MINIMO as string | undefined,
-    rampaDemo: e.VITE_RAMPA_DEMO as string | undefined,
-    rampaRegistro: e.VITE_RAMPA_REGISTRO as string | undefined,
-    rampaPractica: e.VITE_RAMPA_PRACTICA as string | undefined,
-    plan: e.VITE_PLAN_EQUIPO as string | undefined,
-    cuentaPlanes: e.VITE_CUENTA_PLANES as string | undefined,
-    url: e.VITE_CUENTA_URL as string | undefined,
-    votoPorContenido: e.VITE_VOTO_POR_CONTENIDO as string | undefined,
-    pagarConGoogle: e.VITE_PAGAR_CON_GOOGLE as string | undefined,
+    monedas: import.meta.env.VITE_MONEDAS as string | undefined,
+    rampa: import.meta.env.VITE_RAMPA as string | undefined,
+    rampaCuentas: import.meta.env.VITE_RAMPA_CUENTAS as string | undefined,
+    rampaMinimo: import.meta.env.VITE_RAMPA_MINIMO as string | undefined,
+    rampaDemo: import.meta.env.VITE_RAMPA_DEMO as string | undefined,
+    rampaRegistro: import.meta.env.VITE_RAMPA_REGISTRO as string | undefined,
+    rampaPractica: import.meta.env.VITE_RAMPA_PRACTICA as string | undefined,
+    plan: import.meta.env.VITE_PLAN_EQUIPO as string | undefined,
+    cuentaPlanes: import.meta.env.VITE_CUENTA_PLANES as string | undefined,
+    url: import.meta.env.VITE_CUENTA_URL as string | undefined,
+    votoPorContenido: import.meta.env.VITE_VOTO_POR_CONTENIDO as string | undefined,
+    pagarConGoogle: import.meta.env.VITE_PAGAR_CON_GOOGLE as string | undefined,
     host: hostActual(),
   };
 }

@@ -534,6 +534,39 @@
   font-weight: 900;
 }
 
+/* No soy yo pide confirmación antes de soltar la cuenta en este celular: la pregunta y dos acciones en el lugar del botón, dentro del
+   bloque de color. Todo va en la tinta fija de ese bloque, como el resto de lo que lleva, así se lee igual en los dos
+   temas. */
+.cmp-olvidar-pregunta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: stretch;
+  padding: 10px 12px 4px;
+  color: var(--cmp-tinta);
+  border: 2px solid var(--cmp-tinta);
+  font-size: var(--letra-sec);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.cmp-olvidar-pregunta:focus-visible {
+  outline: 2px solid var(--cmp-tinta);
+  outline-offset: 2px;
+}
+
+.cmp-olvidar-pregunta p {
+  margin: 0;
+}
+
+.cmp-olvidar-pregunta-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: center;
+}
+
 /* Cambiar de cuenta es un enlace chico dentro del bloque de arriba, y responde solo en su texto.
    Anotarme igual es el otro camino del aviso: del alto de un botón, pero sin ser la principal. */
 .cmp-anotarme-igual,

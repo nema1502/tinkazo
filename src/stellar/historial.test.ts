@@ -29,8 +29,8 @@ import redPremiosOtro from "./fixtures/rpc-getLedgerEntries-premios-CD3FDTS7-pro
  * Los cinco registros de `fixtures/` son las respuestas de verdad de Horizon de
  * testnet, grabadas el 25 de octubre de 2026: un sello del contrato vigente, el
  * último sello oficial de cada contrato anterior y un fee-bump (pedido por su hash
- * y por el de la transacción que envuelve). La testnet se borra el 16 de
- * diciembre: las pruebas no le piden nada a la red. El resto se arma con el SDK
+ * y por el de la transacción que envuelve). La testnet se borra cada tanto: las
+ * pruebas no le piden nada a la red. El resto se arma con el SDK
  * (`horizon-falso.ts`).
  */
 

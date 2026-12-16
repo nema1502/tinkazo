@@ -83,7 +83,18 @@ describe("el alta de campaña y el proveedor", () => {
     expect(anotar).toBeGreaterThan(verificar);
     expect(ruta).toContain("let cuenta = sesion.cuenta");
     expect(ruta).toContain("proveedor.billeteraDe(sesion.usuario)");
-    expect(ruta).not.toContain("cuerpo.cuenta");
+    // La cuenta que se anota sale del proveedor. La que dice el celular (issue #284) se lee en una sola línea y va solo a la
+    // comprobación previa, que pasada la hora de cierre decide con ella si vale la pena verificar, y a devolver la verificación
+    // que reservó esa cuenta si el proveedor no contesta. Esta mirada por texto se esquiva leyendo el campo de otra forma (con
+    // una desestructuración, por ejemplo): la que manda es la prueba de comportamiento de campana-reingreso-tarde.test.ts, una
+    // sesión de otra persona con la cuenta de Ana en el cuerpo, antes de la hora ("una persona nueva que dice la cuenta de otra
+    // se anota con la suya...") y después ("quien dice la cuenta de otra persona no entra ni toca su fila...").
+    const conCuentaDelCuerpo = ruta.split(/\r?\n/).filter((linea) => linea.includes("cuerpo.cuenta")).map((linea) => linea.trim());
+    expect(conCuentaDelCuerpo).toEqual(["const cuentaDicha = esCuentaValida(cuerpo.cuenta) ? cuerpo.cuenta : null;"]);
+    expect(ruta.match(/cuentaDicha/g)).toHaveLength(4);
+    expect(ruta).toContain(".prealta(ip, p, exigirPase, token, llave, d, cuentaDicha)");
+    expect(ruta).toContain("await sala.devolverVerificacionTardia(cuentaDicha, reserva);");
+    expect(ruta).toMatch(/\.anotarPersona\(\{\s*usuario: sesion\.usuario,\s*cuenta,/);
   });
 
   it("la vía de la sesión se decide con la lista de lo permitido y el modo estricto por defecto", () => {
@@ -101,7 +112,7 @@ describe("el alta de campaña y el proveedor", () => {
     const sinBilletera = ruta.indexOf('falla({ motivo: "sin-billetera" }, h)');
     expect(ruta.lastIndexOf(".rechazo(ip, token, false)", sinBilletera)).toBeGreaterThan(ruta.indexOf("billetera.cuenta === null"));
     expect(ruta.indexOf(".prealta(")).toBeLessThan(ruta.indexOf(".verificar("));
-    expect(ruta).toContain(".prealta(ip, p, exigirPase, token, llave, d)");
+    expect(ruta).toContain(".prealta(ip, p, exigirPase, token, llave, d, cuentaDicha)");
     expect(ruta).toContain(".yaEsta(sesion.usuario, llave, ip, token, sesion.vence, d)");
   });
 

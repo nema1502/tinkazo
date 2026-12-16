@@ -1,6 +1,6 @@
 /**
  * El modo de un evento, para la página del evento y para lo que se comparte de él. Un evento sale del enlace: cada
- * sorteo trae el `net` de su comprobante, y un sorteo de Prueba se borra el 16 de diciembre, así que quien lo mira
+ * sorteo trae el `net` de su comprobante, y un sorteo de Prueba se borra cuando Stellar reinicia esa red, así que quien lo mira
  * (o lo recibe en un grupo) tiene que saber que lo es. La verificación de un sorteo suelto ya lo dice con la
  * marca naranja (`verify.ts`); acá se hace lo mismo con el evento. Todo depende del modo Oficial: sin él, todo es de
  * Prueba y no hay nada que distinguir.

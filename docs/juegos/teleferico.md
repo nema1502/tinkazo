@@ -4,6 +4,8 @@ Un convoy de cabinas sube por el cable, una cabina por grupo. En cada estación 
 
 **Identificador:** `teleferico` · **Probalo:** [tinkazo.app/?demo=teleferico](https://tinkazo.app/?demo=teleferico) · **Agregado:** 24 de septiembre de 2026 · **Por grupos:** 20 de octubre de 2026
 
+**Fuera del selector desde el 8 de diciembre de 2026** (decisión del proyecto, [issue 333](https://github.com/nema1502/tinkazo/issues/333)): en los eventos del 28 de noviembre no se entendió en la pantalla grande, no se veía quién avanzaba ni quién ganaba. Queda en observación para ver si tiene arreglo. Sigue abriendo con `?demo=teleferico`; su captura se queda como fondo de su tarjeta y su código no se tocó.
+
 ## Por qué un teleférico
 
 Porque en La Paz y El Alto el teleférico no es una atracción, es el colectivo. Según la empresa que lo construyó, Mi Teleférico es **"the world's biggest urban ropeway network"**: diez líneas, 1.396 cabinas de diez pasajeros y unas trescientas mil personas por día. ([fuente](https://www.doppelmayr.com/en/reference-projects/reference-project-mi-teleferico/))

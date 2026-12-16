@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
-import { MAX_RECARGO_USDC, RECARGO_QR_POR_DEFECTO, leerConfig, leerPrecios, leerRecargo } from "./config";
+import { MAX_RECARGO_USDC, PRECIOS_POR_DEFECTO, RECARGO_QR_POR_DEFECTO, leerConfig, leerPrecios, leerRecargo } from "./config";
 import { preciosPublicos } from "./rutas-altas";
 
 /**
- * Lo que se configura de la compra con QR: si está abierta (`COMPRAS_QR`), cuántas personas nuevas por día
+ * Lo que se configura de la compra con QR: si está abierta (`COMPRAS_QR`), cuántas compras se dan por día
  * (`COMPRAS_QR_DIA`), la lista del piloto por variable (`COMPRAS_QR_PILOTO`), el mínimo en bolivianos de una carga
  * (`CARGA_MINIMO_BS`), el patrocinio de Pollar que la vigilancia acepta prendido (`PATROCINIO_PERMITIDO`) y el recargo
  * por pagar con QR (`RECARGO_QR`). Todo nace cerrado y solo vale en mainnet con el libro.
@@ -15,7 +15,7 @@ const G1 = Keypair.random().publicKey();
 const G2 = Keypair.random().publicKey();
 
 describe("las variables de la compra con QR", () => {
-  it("nacen cerradas: ni compra con QR, ni personas nuevas, ni mínimo, ni patrocinio permitido, ni piloto", () => {
+  it("nacen cerradas: ni compra con QR, ni compras por día, ni mínimo, ni patrocinio permitido, ni piloto", () => {
     for (const RED of ["mainnet", "testnet"]) {
       const cfg = leerConfig({ RED, ALTAS: "1", POLLAR_APP_ID: "app_1" });
       expect(cfg, RED).toMatchObject({ comprasQr: false, comprasQrDia: 0, cargaMinimoBs: 0, patrocinioPermitido: [] });
@@ -33,7 +33,7 @@ describe("las variables de la compra con QR", () => {
     expect(leerConfig({ RED: "testnet", ALTAS: "1", POLLAR_APP_ID: "app_1", COMPRAS_QR: "1" }).comprasQr).toBe(false);
   });
 
-  it("las personas nuevas por día y el mínimo de la carga son enteros; lo mal escrito vale 0", () => {
+  it("las compras por día y el mínimo de la carga son enteros; lo mal escrito vale 0", () => {
     expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", COMPRAS_QR_DIA: "5", CARGA_MINIMO_BS: "100" })).toMatchObject({ comprasQrDia: 5, cargaMinimoBs: 100 });
     for (const v of ["-1", "mucho", ""]) {
       const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", COMPRAS_QR_DIA: v, CARGA_MINIMO_BS: v });
@@ -114,10 +114,11 @@ describe("las variables de la compra con QR", () => {
     expect(cfg.faltaAltas).toEqual([]);
     // Con la venta cerrada y un pago prendido (los premios en dólares), la lista vale: paga la línea del USDC de las cuentas de Google.
     expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido }).patrocinioPermitido).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
-    // Con todas las variables del archivo: nada se vende, nada se carga y ninguna compra con QR empieza.
+    // Con todas las variables del archivo: la venta por unidad (desde el 13 de diciembre de 2026), y nada se carga ni
+    // empieza ninguna compra con QR.
     const fin = mainnet.indexOf("\n[", 1);
     const vars = Object.fromEntries([...mainnet.slice(0, fin > 0 ? fin : undefined).matchAll(/^([A-Z_]+) = "([^"]*)"$/gm)].map((m) => [m[1]!, m[2]!]));
-    expect(leerConfig(vars)).toMatchObject({ altas: true, altasPago: false, cargas: false, comprasQr: false, comprasQrDia: 0, comprasQrTodos: false, faltaAltas: [] });
+    expect(leerConfig(vars)).toMatchObject({ altas: true, altasPago: true, cargas: false, comprasQr: false, comprasQrDia: 0, comprasQrTodos: false, faltaAltas: [] });
     // El precio decidido para la semana (4 la primera vez y 0,50 las siguientes), no el valor por defecto del código.
     expect(mainnet).toMatch(/^RECARGO_QR = "4:0\.50"$/m);
     for (const v of ["COMPRAS_QR", "COMPRAS_QR_DIA", "COMPRAS_QR_PILOTO", "CARGA_MINIMO_BS", "PATROCINIO_PERMITIDO", "RECARGO_QR"]) expect(arriba, v).not.toMatch(new RegExp(`^${v}\\b`, "m"));
@@ -166,7 +167,8 @@ describe("ningún precio con QR pierde en el peor razonable", () => {
 
   it("el primer paquete con la primera vez, y el de diez con la primera vez y con las siguientes, con los números exactos", () => {
     const v = vars();
-    const precios = leerPrecios(v.PRECIOS ?? "");
+    // La compra con QR vende los paquetes, no el producto por unidad que trae hoy el archivo: se mide con ellos.
+    const precios = leerPrecios(PRECIOS_POR_DEFECTO);
     const recargo = leerRecargo(v.RECARGO_QR ?? "");
     expect(precios).not.toBeNull();
     expect(recargo).not.toBeNull();

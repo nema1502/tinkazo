@@ -28,6 +28,7 @@ import {
   type PanelDePago,
   faltaDe,
   lineaDelPago,
+  montoQueFalta,
   notaDelPago,
   panelDe,
   textoDelErrorDeLaOrden,
@@ -43,6 +44,8 @@ import {
  * - Lo que se vende sale del servidor (`oferta`), y la cuenta, el monto y la nota, de la orden que devolvió (`orden`):
  *   acá no se escribe ningún precio ni ningún dato del pago.
  * - Con un paquete a la venta, directo a los datos para pagar; con varios, primero cuál (el primero es la principal).
+ *   Los datos para pagar salen recién cuando se sabe cómo está el pago de la orden: el servidor devuelve la misma orden
+ *   mientras siga abierta, y con una parte ya llegada dicen lo que falta desde el primer pintado.
  * - Con el producto por unidad (`unidad` en lo que se vende), primero cuántos: el contador de menos y más, con el mínimo,
  *   el máximo y el paso del servidor, la línea del precio por sorteo y «Seguir con {total}», que no cobra: pide la
  *   orden de esa cantidad y pasa a los datos para pagar. Sin el producto por unidad, los paquetes de siempre.
@@ -71,11 +74,6 @@ export interface CompraDePaquetes {
   refrescarCupo(): void;
   /** Pagar con el saldo de la cuenta: solo con `VITE_PAGO_CON_SALDO` y la billetera del proveedor. */
   saldo?: PagoConSaldo;
-  /**
-   * Antes de pagar con el saldo, preguntarle al servidor cómo está la orden: solo con la compra con QR en el build
-   * (`compraQrActiva`), donde lo que llegó con el QR puede sumarse a la orden. Sin ella, como siempre.
-   */
-  preguntarAntesDePagar?: boolean;
 }
 
 /** `medio`: cómo pagar, solo cuando el saldo alcanza (antes de pedir la orden). */
@@ -132,6 +130,8 @@ export interface EstadoDelPaquete {
    * eso, lo que llegó de menos dice cuántos ya se sumaron, y no solo que falta.
    */
   dados: number;
+  /** Por unidad, los sorteos de la orden que volvió cuando no son los que se pidieron (una orden anterior a medias), o null. */
+  ordenDeOtraCantidad: number | null;
   /** Se puede pagar con el saldo de la cuenta en este sitio (`CompraDePaquetes.saldo`). Sin eso, se dice que todavía no sirve. */
   conSaldo: boolean;
 }
@@ -214,9 +214,11 @@ const VACIA = {
  */
 function lineaSola(e: EstadoDelPaquete, o: OrdenDePago, hayError: boolean): { textos: Texto[]; nota: Texto | null } {
   if (hayError) return { textos: [], nota: null };
-  const nota = conDados(e, notaDelPago({ ...e, noVisto: false }));
+  const nota = conOtraCantidad(e, conDados(e, notaDelPago({ ...e, noVisto: false })));
   if (nota?.clave === "pagoTarda") return { textos: [], nota: { clave: "pagoTardaSolo" } };
-  return nota ? { textos: [], nota } : { textos: [{ clave: "pagoLlegar", vars: { total: precioVisible(o.usdc, e.idioma) } }], nota: null };
+  if (nota) return { textos: [], nota };
+  // Sin nada llegado que decir: si la orden es de otra cantidad, ese aviso va en lugar de cuánto tiene que llegar.
+  return conAvisoPrevio(e, { textos: [{ clave: "pagoLlegar", vars: { total: precioVisible(o.usdc, e.idioma) } }], nota: null });
 }
 
 /**
@@ -242,6 +244,31 @@ function conDados(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
 }
 
 /**
+ * Pagando por unidad, si la orden que volvió es de otra cantidad que la elegida y lo que llegó de menos todavía no dio
+ * sorteos, la nota dice de cuántos sorteos es esa orden y cuánto falta, ya restado: el panel muestra el mismo monto que
+ * falta (`panelDe`). Se aplica después de `conDados`: con sorteos dados esa nota ya es `pagoFaltaDados` y acá queda tal cual.
+ */
+function conOtraCantidad(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
+  if (nota?.clave !== "pagoFalta" || e.ordenDeOtraCantidad === null || !e.falta) return nota;
+  const falta = faltaPara(e.falta.recibido, e.falta.total);
+  if (!/[1-9]/.test(falta)) return nota;
+  const n = e.ordenDeOtraCantidad;
+  return { clave: n === 1 ? "pagoFaltaOtraCantidad1" : "pagoFaltaOtraCantidad", vars: { n: String(n), falta: precioVisible(falta, e.idioma) } };
+}
+
+/**
+ * La orden que volvió es de otra cantidad y no hay nada llegado que decir (no le llegó nada, o la consulta falló): el
+ * aviso de la compra anterior, sin el monto, en lugar de la línea de cómo pagar. Sin eso, la línea diría cuánto tiene
+ * que llegar con el total de esa orden, como si fuera lo elegido. Con la línea ya ocupada por lo que pasó con el pago,
+ * o con un error a la vista, queda tal cual.
+ */
+function conAvisoPrevio(e: Pick<EstadoDelPaquete, "ordenDeOtraCantidad">, linea: { textos: Texto[]; nota: Texto | null }): { textos: Texto[]; nota: Texto | null } {
+  const n = e.ordenDeOtraCantidad;
+  if (n === null || linea.nota || linea.textos.length === 0) return linea;
+  return { textos: [], nota: { clave: n === 1 ? "pagoOtraCantidad1" : "pagoOtraCantidad", vars: { n: String(n) } } };
+}
+
+/**
  * Pagando el producto por unidad, que se mira solo: los datos de la orden y, abajo, «Buscando tu pago…». «Ya pagué» no
  * es la principal: aparece como texto chico a los 2 minutos sin el pago, y pregunta ya. Pasados los 30 minutos, que se
  * puede cerrar (llega igual), «Cerrar» de principal, y «Ya pagué» y «No llegó» chicos. Un error que no se arregla
@@ -249,7 +276,7 @@ function conDados(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
  */
 function vistaMirandoSola(e: EstadoDelPaquete, o: OrdenDePago, error: Texto | null, cerrar: BotonDelPaquete): VistaDelPaquete {
   const linea = lineaSola(e, o, !!error);
-  const panel = panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, false, e.noLlego);
+  const panel = panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, false, e.noLlego, e.falta);
   const texto = (accion: AccionDelPaquete, clave: string): BotonDelPaquete => boton(accion, clave, { forma: "texto" });
   const tras30 = e.tarda && !error ? [texto("ya-pague", "pagoYaPague"), ...(e.noLlego ? [] : [texto("no-llego", "pagoNoLlegoBoton")])] : [];
   const secundarios = e.buscando ? (e.yaPague ? [texto("mirar-ya", "pagoYaPague")] : []) : tras30;
@@ -293,6 +320,13 @@ function vistaDeCuantos(e: EstadoDelPaquete, p: ProductoALaVenta, u: NonNullable
   };
 }
 
+/**
+ * Ya se sabe que a la orden le llegó una parte y todavía falta. Con el saldo de la cuenta se pagaría el total de la orden
+ * (`PagoConSaldo.pagar`), de modo que lo ya llegado se pagaría dos veces: no se cobra nada, y los datos para pagar
+ * dicen lo que falta.
+ */
+const conPagoAMedias = (e: Pick<EstadoDelPaquete, "falta">): boolean => montoQueFalta(e.falta) !== null;
+
 /** Qué se ve en la ventana para lo que se sabe ahora. Una sola principal siempre. */
 export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
   const cerrar = boton("cerrar", "acctClose");
@@ -331,7 +365,7 @@ export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
   const buscando = ocupado("ya-pague", "pagoBuscando");
   const estado: Texto | null = e.buscando ? { clave: "pagoBuscando" } : null;
   // Con el saldo: la confirmación propia, el pago y después lo que diga el servidor (`pago-saldo.ts`).
-  if (e.medio === "saldo" && e.saldo) {
+  if (e.medio === "saldo" && e.saldo && !(e.saldoFase === "confirmar" && !e.incierto && conPagoAMedias(e))) {
     const mirando = e.saldoFase === "mirando" || e.incierto;
     const s = vistaDelSaldo({ idioma: e.idioma, saldo: e.saldo, fase: e.saldoFase, incierto: e.incierto, motivo: e.motivo, buscando: e.buscando, tarda: e.tarda, errorDelSondeo: mirando ? error : null }, o);
     const a = (b: { accion: string; clave: string; vars?: Record<string, string>; apagado: boolean; ocupado?: boolean }, forma?: "texto"): BotonDelPaquete => ({ ...b, accion: b.accion as AccionDelPaquete, ...(forma ? { forma } : {}) });
@@ -351,12 +385,12 @@ export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
   // El producto por unidad se mira solo desde que se muestra la orden.
   if (e.solo) return vistaMirandoSola(e, o, error, cerrar);
   const secundarios: BotonDelPaquete[] = e.tarda && !e.noLlego && !e.buscando ? [boton("no-llego", "pagoNoLlegoBoton", { forma: "texto" })] : [];
-  const linea = lineaDelPago(e, !!error);
+  const linea = conAvisoPrevio(e, lineaDelPago(e, !!error));
   return {
     textos: linea.textos,
     // Estoy en Bolivia lleva a la compra con QR, que es de paquetes fijos: con el producto por unidad no se ofrece.
-    panel: panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, e.cambio && !e.elegido?.unidad, e.noLlego),
-    nota: conDados(e, linea.nota),
+    panel: panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, e.cambio && !e.elegido?.unidad, e.noLlego, e.falta),
+    nota: conOtraCantidad(e, conDados(e, linea.nota)),
     error,
     secundarios,
     cierre: [],
@@ -397,6 +431,7 @@ export function paqueteInicial(idioma: "es" | "en", correo: string): EstadoDelPa
     solo: false,
     yaPague: false,
     dados: 0,
+    ordenDeOtraCantidad: null,
     conSaldo: false,
   };
 }
@@ -423,7 +458,7 @@ function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
 
 function poner(x: Texto): string {
   let s = t(x.clave);
-  for (const [k, v] of Object.entries(x.vars ?? {})) s = s.replaceAll(`{${k}}`, v);
+  for (const [k, v] of Object.entries(x.vars ?? {})) s = s.split(`{${k}}`).join(v);
   return s;
 }
 
@@ -621,6 +656,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     e.solo = false;
     e.yaPague = false;
     e.dados = 0;
+    e.ordenDeOtraCantidad = null;
     e.buscando = false;
     e.orden = null;
     e.falta = null;
@@ -678,35 +714,44 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     const ord = e.orden;
     const saldo = c.saldo;
     if (!saldo || !ord || e.medio !== "saldo" || e.saldoFase !== "confirmar" || e.incierto) return;
+    // Con un pago a medias ya conocido no se cobra nada del saldo: pagaría el total, con lo ya llegado de más. Va por los
+    // datos para pagar de siempre, que dicen lo que falta (lo mismo que con una orden de otra cantidad, en `pedir`).
+    if (conPagoAMedias(e)) {
+      e.medio = "app";
+      e.motivo = null;
+      e.error = null;
+      return pintar();
+    }
     e.saldoFase = "pagando";
     e.motivo = null;
     e.error = null;
     pintar();
-    // Con la compra con QR en el build, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin
-    // nada recibido. Pagada, se mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra
-    // app. Sin respuesta, no se manda nada. Sin la compra con QR, como siempre.
-    if (c.preguntarAntesDePagar) {
-      let antes: ResultadoDeAlta<PagoDeOrden>;
-      try {
-        antes = await conTope(c.pago(ord.id), TOPE_SERVIDOR_MS);
-      } catch {
-        antes = SIN_SERVICIO;
-      }
-      if (cerrada || e.orden !== ord) return;
-      if (!antes.ok) {
-        e.saldoFase = "confirmar";
-        e.motivo = "red";
-        return pintar();
-      }
-      if (antes.datos.pagada) {
-        e.saldoFase = "mirando";
-        return mirar();
-      }
-      if (/[1-9]/.test(antes.datos.recibido)) {
-        e.saldoFase = "confirmar";
-        e.medio = "app";
-        return mirar();
-      }
+    // Siempre, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin nada recibido. Pagada, se
+    // mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra app: el saldo pagaría el
+    // total y lo ya llegado se pagaría dos veces. Sin respuesta, no se manda nada.
+    let antes: ResultadoDeAlta<PagoDeOrden>;
+    try {
+      antes = await conTope(c.pago(ord.id), TOPE_SERVIDOR_MS);
+    } catch {
+      antes = SIN_SERVICIO;
+    }
+    if (cerrada || e.orden !== ord) return;
+    if (!antes.ok) {
+      e.saldoFase = "confirmar";
+      e.motivo = "red";
+      return pintar();
+    }
+    if (antes.datos.pagada) {
+      e.saldoFase = "mirando";
+      return mirar();
+    }
+    if (/[1-9]/.test(antes.datos.recibido)) {
+      e.saldoFase = "confirmar";
+      e.medio = "app";
+      // Lo recién leído ya dice lo que falta: el primer pintado no sale con el total y la consulta que sigue puede fallar.
+      e.falta = faltaDe(antes.datos.recibido, antes.datos.total);
+      e.noVisto = e.falta === null;
+      return mirar();
     }
     let r: Awaited<ReturnType<PagoConSaldo["pagar"]>>;
     try {
@@ -763,40 +808,65 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     pintar();
   }
 
-  async function pedir(p: ProductoALaVenta, medio: string): Promise<void> {
+  async function pedir(p: ProductoALaVenta, medioElegido: string): Promise<void> {
+    let medio = medioElegido;
     const n = ++pedidos;
     volverAEmpezar();
     e.elegido = p;
     e.medio = medio;
     e.fase = "pidiendo";
     pintar();
+    const pedida = p.unidad ? cantidadDe(e, p.unidad) : null;
     let r: ResultadoDeAlta<OrdenDePago>;
     try {
       // Por unidad, la orden lleva la cantidad del contador y el servidor arma el monto. Un paquete fijo, como siempre.
-      r = await conTope(p.unidad ? c.orden(p.id, cantidadDe(e, p.unidad)) : c.orden(p.id), TOPE_SERVIDOR_MS);
+      r = await conTope(pedida !== null ? c.orden(p.id, pedida) : c.orden(p.id), TOPE_SERVIDOR_MS);
     } catch {
       r = SIN_SERVICIO;
     }
     if (cerrada || n !== pedidos) return;
     if (r.ok) {
-      e.orden = r.datos;
-      e.fase = "pagando";
-      if (reloj) clearTimeout(reloj);
-      reloj = null;
-      const resta = r.datos.vence - Date.now();
-      if (resta > 0 && resta < 7 * 24 * 3_600_000) reloj = setTimeout(pintar, resta + 50);
-      // El producto por unidad, pagado desde otra app: se mira solo desde ya, y «Ya pagué» aparece a los 2 minutos.
-      if (p.unidad && medio === "app") {
-        e.solo = true;
-        relojYaPague = setTimeout(() => {
-          relojYaPague = null;
-          if (cerrada || e.fase !== "pagando") return;
-          e.yaPague = true;
-          pintar();
-        }, PRIMEROS_MS);
-        return mirar();
+      const ord = r.datos;
+      // Mientras siga abierta, el servidor devuelve la misma orden, y la orden no dice cuánto le llegó: antes de guardarla
+      // y de mostrar sus datos, cómo está su pago. Sin saberlo no se muestra nada para pagar (con una parte ya llegada, el
+      // total pagaría de más): como si la orden no se hubiera podido pedir por la red. La sesión vencida, como siempre.
+      let lectura: ResultadoDeAlta<PagoDeOrden>;
+      try {
+        lectura = await conTope(c.pago(ord.id), TOPE_SERVIDOR_MS);
+      } catch {
+        lectura = SIN_SERVICIO;
       }
-      return pintar();
+      if (cerrada || n !== pedidos) return;
+      if (lectura.ok) {
+        const leido = lectura.datos;
+        e.orden = ord;
+        if (leido.pagada) return llegoElPago(leido.sorteos.quedan);
+        e.falta = faltaDe(leido.recibido, leido.total);
+        e.noVisto = false;
+        e.ordenDeOtraCantidad = pedida !== null && ord.sorteos !== pedida ? ord.sorteos : null;
+        // Una orden de otra cantidad, o con una parte ya llegada: con el saldo se pagaría entera, sin descontar lo llegado
+        // y sin avisar. Va por los datos para pagar de siempre, que dicen lo que falta, sin cobrar nada del saldo.
+        if (e.ordenDeOtraCantidad !== null || e.falta !== null) medio = "app";
+        e.medio = medio;
+        e.fase = "pagando";
+        if (reloj) clearTimeout(reloj);
+        reloj = null;
+        const resta = ord.vence - Date.now();
+        if (resta > 0 && resta < 7 * 24 * 3_600_000) reloj = setTimeout(pintar, resta + 50);
+        // El producto por unidad, pagado desde otra app: se mira solo desde ya, y Ya pagué aparece a los 2 minutos.
+        if (p.unidad && medio === "app") {
+          e.solo = true;
+          relojYaPague = setTimeout(() => {
+            relojYaPague = null;
+            if (cerrada || e.fase !== "pagando") return;
+            e.yaPague = true;
+            pintar();
+          }, PRIMEROS_MS);
+          return mirar();
+        }
+        return pintar();
+      }
+      r = lectura.clave === "clErrSesion" ? lectura : SIN_SERVICIO;
     }
     e.error = textoDelErrorDeLaOrden(r, !!p.unidad);
     e.arreglo = r.clave === "clErrSesion" || r.clave === "altaErrCuentaDeOtro" ? "ninguno" : "probar";
@@ -806,6 +876,23 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
       e.elegido = null;
       e.fase = e.paquetes.length > 0 ? "elegir" : "sin-venta";
     } else e.fase = "elegir";
+    pintar();
+  }
+
+  /** Llegó el pago: los sorteos que quedan, como los dice el servidor, y la línea del cupo se pone al día. */
+  function llegoElPago(quedan: number): void {
+    pararYaPague();
+    e.buscando = false;
+    e.fase = "listo";
+    e.quedan = quedan;
+    e.orden = null;
+    if (reloj) clearTimeout(reloj);
+    reloj = null;
+    try {
+      c.refrescarCupo();
+    } catch {
+      /* la línea del cupo se entera la próxima vez */
+    }
     pintar();
   }
 
@@ -845,19 +932,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
         // Una respuesta buena borra la falla pasajera de antes.
         if (e.solo) e.error = null;
         if (r.datos.pagada) {
-          pararYaPague();
-          e.buscando = false;
-          e.fase = "listo";
-          e.quedan = r.datos.sorteos.quedan;
-          e.orden = null;
-          if (reloj) clearTimeout(reloj);
-          reloj = null;
-          try {
-            c.refrescarCupo();
-          } catch {
-            /* la línea del cupo se entera la próxima vez */
-          }
-          pintar();
+          llegoElPago(r.datos.sorteos.quedan);
           return "parar";
         }
         e.falta = faltaDe(r.datos.recibido, r.datos.total);

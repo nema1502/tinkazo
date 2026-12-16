@@ -13,6 +13,8 @@ Es un script aparte (`tinkazo-sala`) del de los enlaces (`tinkazo-enlaces`, en `
 
 ## La API
 
+Los orígenes desde los que se puede crear, administrar y abrir la pantalla de una sala (casi toda la API de la sala, y también lo que decide el `Access-Control-Allow-Origin` del CORS) son `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>`. Viven en un solo lugar, `workers/origenes.ts`, y cambiarlos es un renglón ahí. El portero tiene su propia copia de la regla, en `workers/patrocinio/src/http.ts`: cambiar la lista pide cambiarla también ahí.
+
 | Pedido | Qué hace | Límite |
 | --- | --- | --- |
 | `POST /v1/sala` | Crea la sala: `201 {"id", "token", "vence"}`. Solo desde `tinkazo.app`, `www`, las vistas de Vercel y `localhost` | 30 por dirección y por hora, 400 por día en total |
@@ -177,12 +179,14 @@ anotadas para el panel.
 
 #### El alta con la sesión verificada
 
-`POST /v1/sala/<id>/campana/alta` recibe `{"token","d","llave","p"?}`. La cuenta nunca se toma del cuerpo. El alta sigue
-este orden:
+`POST /v1/sala/<id>/campana/alta` recibe `{"token","d","llave","p"?,"cuenta"?}`. La cuenta que se anota nunca se toma del
+cuerpo: la da el proveedor. `cuenta` es la que el celular dice tener, y la sala la mira solo pasada la hora de cierre (ver Pasada
+la hora de cierre, más abajo). Lo que no tiene forma de cuenta es como si no viniera. El alta sigue este orden:
 
 1. Exige un origen permitido y revisa la forma de todos los campos antes de llamar a cualquier servicio.
 2. Si `PASE` no es `0`, exige el pase y lo comprueba junto con la fase y los topes de rechazos de la ficha y de la conexión. Lo que
    se rechaza en este paso o antes (forma, pase, fase) no gasta el tope de la conexión: no cuesta una llamada al proveedor.
+   Pasada la hora de cierre, con la fase todavía `abierta`, este paso cambia: ver Pasada la hora de cierre.
    Si la ficha es la de una sesión que el proveedor dio por buena hace menos de un minuto y su persona ya estaba anotada, es un
    reingreso y se resuelve acá, sin llamar al proveedor. Si esa persona salió con su motivo, contesta `409 quitada` también
    acá, sin llamar al proveedor.
@@ -192,7 +196,11 @@ este orden:
    campo que no viene, da `403 solo-google` y deja una línea `via-rechazada` en el registro (ver `SOLO_GOOGLE`). En el modo suave, que es un interruptor de emergencia, entra además quien no dice
    por dónde entró y se cuenta aparte.
 6. Si la persona ya estaba, reconoce su nueva llave y contesta `200 {"cuenta","ya":true}` sin duplicarla. Cada persona
-   tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada.
+   tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada. En una campaña de personas el cuerpo suma
+   un campo aditivo, `"por"`: `"persona"` si fue ese tope de reingresos (cambiar de red no lo destraba, solo esperar) o `"conexion"` si fue
+   el de la conexión (800 envíos en 10 minutos). El código no cambia: una sala sin el campo sigue contestando como antes y el celular
+   de personas la lee como tope de la persona. Con este tope, un sitio de antes con esta sala, o este sitio con la sala de antes, se
+   portan como hoy. Eso vale solo para el tope: el premio en mano tiene su propio orden (El premio en mano, más abajo).
 7. Si la sesión no trae cuenta, la consulta al proveedor; una falla da `502 pollar` y la ausencia da `409 sin-billetera`, que
    cuenta como un rechazo de esa ficha (costó dos llamadas) y no como un rechazo de la conexión: la misma sesión sin billetera
    se consulta como mucho 5 veces en diez minutos. El celular no tiene que reintentar más que eso con la misma sesión.
@@ -217,6 +225,64 @@ Lo que estos topes no frenan: quien manda 300 fichas distintas y falsas desde la
 agota el tope de rechazos de esa conexión, y las personas nuevas de esa conexión esperan hasta que termine la ventana. Cada una
 de esas fichas costó una llamada al proveedor, que es lo que el tope protege. La regla de límite de Cloudflare delante de
 `s.tinkazo.app` (ver la sección Muchas direcciones) es la otra defensa.
+
+#### Pasada la hora de cierre
+
+La fase puede seguir `abierta` después de la hora de cierre, si nadie cerró la lista a mano. Desde esa hora no se anota a nadie
+nuevo, y lo único que hace el alta es devolverle su lugar a quien ya estaba, por ejemplo cuando abre el enlace desde otro celular
+o desde otro navegador (issue #284). El celular dice en el alta la cuenta de su sesión (`cuenta`), y con eso la sala decide sin
+llamar a nadie si vale la pena verificar:
+
+- **Una persona nueva no cuesta ninguna llamada al proveedor.** Antes de verificar, la sala sigue solo con una ficha que verificó
+  hace menos de un minuto, o con la `cuenta` del pedido si esa cuenta está en la lista o salió de ella con su motivo. Todo lo
+  demás contesta `409 cerrada` sin llamar a nadie: una cuenta que no está, un pedido sin cuenta (una página de antes de este
+  cambio), un pase que no vale y un tope de rechazos agotado.
+- **La cuenta del pedido no se anota ni se toma por cierta.** La sesión se verifica igual y su persona tiene que ser una de la lista. Si lo
+  es, contesta `200 {"cuenta","ya":true}` y el celular nuevo pasa a ser el suyo, con el mismo tope de 6 reingresos por hora. Su
+  lugar y su nombre no cambian, aunque el alta traiga otro nombre: el nombre nuevo entra solo mientras la lista recibe altas.
+- **Quien salió con su motivo** recibe `409 quitada`, como antes de la hora.
+- **Cualquier otra sesión** (de otra persona, una que el proveedor no conoce, una de otra app o una que no es de Google) recibe
+  `409 cerrada`, la misma respuesta que una cuenta que no está, y cuenta como un rechazo de su ficha y de la conexión: repetirlo
+  llega a los topes de siempre, y la misma sesión repetida en el mismo minuto ya no llama a nadie. Nunca se busca la cuenta en
+  el proveedor ni se contesta `sin-billetera`.
+- **El tope de cada cuenta.** Cada cuenta nombrada tiene además 6 verificaciones tardías cada diez minutos
+  (`VERIFICACIONES_TARDIAS_POR_CUENTA`). Los topes de la ficha y de la conexión no frenan a quien reparte sesiones falsas entre
+  muchas conexiones nombrando una cuenta conocida, y este sí. Esas 6 son las verificaciones en que el proveedor contestó, con
+  una sesión buena o mala: la sala reserva una antes de llamar, y si el proveedor no da una respuesta (`502 pollar`, también
+  al buscar la billetera) o no está configurado (`503 sin-pollar`), el Worker la devuelve en la ventana en que se reservó.
+  Esas fallas no gastan las 6, así los reintentos de quien vuelve durante una caída no la dejan afuera, pero tienen su propio
+  tope: 30 por cuenta y por ventana (`FALLAS_DEL_PROVEEDOR_POR_CUENTA`). Con cualquiera de los dos lleno, la sala contesta
+  `429 {"error":"rechazos"}` sin llamar a nadie, con `Retry-After` hasta que termina la ventana, a cualquier sesión que nombre
+  esa cuenta. El celular ya lo lee como esperar: dice Probá de nuevo en unos minutos, sin texto nuevo en la página. Si la
+  devolución no llega a la sala, el pedido contesta igual `502` o `503` y la reserva queda gastada. Una ficha verificada hace
+  menos de un minuto no llama al proveedor y no gasta nada. Solo vale en las campañas de cuentas: en las de personas no hay
+  llamadas que cuidar. Se cuenta en la tabla de los rechazos de la conexión, con las claves `cuenta:` y `fallas:` seguidas de
+  la cuenta: como mucho dos filas por cuenta de la lista y por ventana, que se borran solas al pasar.
+- **Lo que el tope cubre y lo que no.** Las llamadas al proveedor quedan acotadas a 6 más 30 por cada cuenta de la lista y por
+  ventana de diez minutos, además de los topes de la ficha y de la conexión. Un ataque a una cuenta, desde pocas conexiones,
+  frena solo a esa cuenta y solo en esa ventana. Pero la lista es pública en el comprobante, y alguien con muchas conexiones
+  puede recorrerla entera y trabar durante esa ventana a todas las personas que vuelven desde otro celular: le cuesta 6 pedidos
+  con sesiones inventadas por cada cuenta y por ventana, y mantener la traba no le cuesta más. Quien vuelve desde el mismo
+  celular no se entera, porque la sala la reconoce por la llave de ese celular. Evitarlo del todo pide algo que el atacante no
+  tenga: una prueba de la persona que no pase por el proveedor, como la llave de su celular anterior (el segundo camino del
+  issue #284).
+- **Lo que la respuesta deja ver.** Con el proveedor caído, quien dice una cuenta de la lista recibe `502 pollar` y quien no,
+  `cerrada`. Se queda así a propósito: quien sí estaba tiene que saber que puede reintentar. Lo mismo con la sala sin el
+  proveedor configurado, que da `503 sin-pollar`. Con esas respuestas, y con lo que tarda la verificación, quien prueba con la
+  cuenta de otra persona puede notar que esa cuenta está en la lista. El tope de una cuenta lleno lo deja ver también: esa cuenta
+  recibe `429 rechazos` y una que no está, `cerrada`. Se acepta, porque la lista con las cuentas se publica igual en el
+  comprobante al sellar, así que la pista adelanta algo que después es público, y aparece solo con el proveedor caído, por el
+  tiempo o con el tope de esa cuenta gastado. La excepción es una cuenta quitada: el comprobante no la nombra, y la pista deja
+  ver que estuvo anotada. Cada prueba así le cuesta una verificación y un rechazo de los de siempre, y gasta una de las de esa
+  cuenta.
+- **Una conexión con el tope agotado.** Si alguien agota el tope de rechazos de una conexión (por ejemplo, probando sesiones
+  falsas desde la wifi del recinto), quien vuelve desde esa misma red también recibe `cerrada` hasta que termina la ventana de
+  diez minutos. Con los datos del celular, o en la ventana siguiente, vuelve igual. Antes de la hora pasa lo mismo, con
+  `429 rechazos`.
+- **La fase `cerrada` puesta a mano cierra igual que antes:** ni quien ya estaba vuelve, y no se llama a nadie.
+- **En una campaña de personas** no hace falta decir ninguna cuenta: el token de Google se verifica en el Worker, sin el
+  proveedor de cuentas, y si no es de nadie de la lista la sala contesta `409 cerrada`. Un token que no sirve sigue dando
+  `401 sesion`: ahí no hay ninguna cuenta que averiguar, y quien vuelve con un token vencido lee que entre de nuevo.
 
 `POST /v1/sala/<id>/campana/yo` no exige origen porque no escribe nada. Con la cuenta y la llave correctas devuelve
 `anotada: true`; con otra llave devuelve lo público y `anotada: false`. Nunca devuelve el número de anotación.
@@ -289,7 +355,7 @@ La activación al pagar firma las campañas de personas con premios en dólares,
 ruta `POST /v1/activar`, con el mismo costo del servicio que pagaba una campaña de cuentas (que desde el 30 de noviembre de 2026
 ya no se activa sola: ver el paso 4a de Activar una campaña al pagar). Con las personas apagadas contesta
 `503 personas-apagadas` antes de mirar la sesión o la red, así nadie gasta un tope ni paga por una campaña que la sala después no
-puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace, el premio en mano no se activa solo: un texto con `premio_en_mano`
+puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace en el código, el premio en mano no se activa solo: un texto con `premio_en_mano`
 da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
 evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
@@ -297,8 +363,19 @@ gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan h
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
 mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 
-- **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 caracteres, de una sola
-  línea, con algo escrito y sin caracteres invisibles. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
+- **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 puntos de código (un emoji cuenta uno),
+  de una sola línea y sin caracteres invisibles. Para lo que se firma por primera vez (el firmador, el armador y la activación al pagar)
+  tiene que tener además algo que se vea y ninguna mitad suelta de un emoji; al leer una campaña ya firmada con la regla anterior (hasta
+  60 unidades de UTF-16, con algo escrito) se acepta como antes. La sala publicada antes de esta regla mide 60 unidades de UTF-16 (un
+  emoji cuenta dos) y contesta `400 forma` con el campo `premio_en_mano` a un premio más largo, también al activar. El sitio se publica
+  al unir el pedido y esta sala se publica a mano, después. Por eso, mientras tanto, el armador del sitio y el firmador cuentan como la
+  sala de antes: 60 unidades de UTF-16. El armador corta ahí sin partir un emoji (`MAXIMO_DEL_PREMIO_EN_MANO` en
+  `src/campana/crear/estado.ts`), y el firmador no firma un premio más largo (`UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY` en
+  `src/sala/validar-campana.ts`), así un archivo armado a mano no queda firmado para fallar recién al crear la sala el día del evento.
+  Todo lo que arma o firma el sitio entra en las dos salas. Los dos topes suben juntos a 60 puntos de código, en el mismo pedido aparte,
+  cuando esta sala esté publicada (orden 1 de En qué orden se publican el sitio y la sala): el día que sube el del armador sube también
+  el del firmador. Para el premio en mano el orden no da lo mismo: ninguno de los dos sube antes de publicar esta sala. Solo vale con
+  `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
   `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. Con `EVENTO_AL_PAGAR` apagada, la activación al
@@ -321,7 +398,8 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   `.gserviceaccount.com`, con el motivo `correo-sin-verificar`. Ninguna persona tiene un correo así. El campo `azp` no rechaza
   a nadie: solo se mide. No le pregunta nada al proveedor de cuentas y
   nunca contesta `sin-billetera`. Valen los mismos topes, el mismo pase del QR, el mismo cupo, la misma fase y el mismo cierre por
-  hora que en una campaña de cuentas. Un token rechazado da `401 sesion` y suma a los rechazos de su ficha y a un contador propio de
+  hora que en una campaña de cuentas, y pasada la hora quien ya estaba vuelve a su lugar desde otro celular igual que allá (ver
+  Pasada la hora de cierre). Un token rechazado da `401 sesion` y suma a los rechazos de su ficha y a un contador propio de
   la conexión, de mil por ventana de diez minutos, muy por encima de las 150 personas de un salón. Nunca suma al tope de la
   conexión de cuentas (300), que es de todo el salón detrás de la misma red. Pasado el tope de mil, la sala no frena a nadie: el
   Worker verifica el token primero, que es local, y contesta `401 sesion` a los falsos sin llamar a la sala ni escribir una fila más.
@@ -449,11 +527,18 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   frase suelta que solo niega también frena. Las bases se leen enteras, con todos sus idiomas juntos: si una frase dice con
   sus palabras que Tinkazo guarda, todas las demás tienen que estar hechas con `SE_ADMITE`, y solo la frase que se escribe
   sola y remite a los Términos convive con frases de otra cosa. Una palabra de borrar o de plazo (`BORRA_O_PLAZO`) en
-  cualquier parte de las bases también frena. Esa es una lista y no una lista cerrada: junto a la frase que remite a los
-  Términos, una promesa de borrar escrita sin ninguna de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
+  cualquier parte de las bases también frena, y la marca y el premio en mano entran a las bases y se leen como el resto. Esa
+  es una lista y no una lista cerrada: junto a la frase que remite a los Términos, una promesa de borrar escrita sin ninguna
+  de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
   las que se escriben solas en una campaña de personas, no frenan. Lo decide la sala de esa campaña
   en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.
+  Límite conocido: frena cualquier palabra que empiece como las de la lista `BORRA_O_PLAZO` de `perfiles.ts`, esté donde
+  esté, también en la marca o en el premio en mano. No son solo palabras de plazo o de borrado a simple vista: además de
+  hasta, durante o vence, frenan temporada, exclusivo o apagado. Con Hasta la Vista Café, un menú exclusivo o un premio válido
+  hasta marzo la campaña no guarda perfiles, y se resuelve escribiendo la marca o el premio sin esa palabra. La frase
+  automática del tamaño de la campaña no cuenta: la de ahora (El máximo es de N personas) no trae ninguna, y la de las
+  campañas firmadas antes (Se anotan hasta N personas, entera y en su renglón) la sala la reconoce y no frena por ella.
 - **Cuándo se guarda.** Después de que el token de Google se verificó y el alta terminó bien: un alta nueva (`201`) o una persona
   que ya estaba y volvió con un token que la sala verificó (`200` con `ya`). En ese segundo caso la fila se pone al día con el
   correo, el nombre y la foto del token nuevo, `ultima_ms` pasa a ser la hora de esa vuelta (los términos la llaman la última vez
@@ -470,10 +555,14 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   `npx wrangler@4.160.0 tail --config wrangler.toml --search perfil-`.
 - **Las campañas de cuentas no cambian** con ninguna combinación de interruptores y nunca guardan un perfil.
 - **Nada los lee desde el código.** Ninguna ruta ni función de la sala devuelve, lista, cuenta ni borra perfiles, y `perfiles.ts`
-  no tiene ninguna. Quien tiene acceso de edición al Worker en la cuenta de Cloudflare los cuenta, los ve y borra a quien lo pide
-  desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`), y cada
-  consulta queda en el registro de auditoría de la cuenta. Las consultas están escritas en `docs/operacion.md`, en Leer, contar
-  y borrar un perfil.
+  no tiene ninguna. Quien entra a la cuenta de Cloudflare de Tinkazo los cuenta, los ve y borra a quien lo pide
+  desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`).
+  Según la documentación de Cloudflare, Data Studio exige como mínimo acceso de Editor al Worker que implementa el objeto y
+  todas las consultas que se corren en Data Studio quedan en el registro de auditoría de la cuenta
+  (https://developers.cloudflare.com/durable-objects/observability/data-studio/). Según la página de autorización de Workers para Durable Objects
+  (https://developers.cloudflare.com/workers/authorization/durable-objects/), el acceso de solo metadatos (Metadata Read-Only) incluye las
+  métricas, los logs y las trazas del objeto, sin dar acceso a los datos guardados en él. Las consultas están escritas en `docs/operacion.md`, en Leer, contar y borrar
+  un perfil.
 - **La línea y el perfil.** La línea de una persona sale del identificador de su cuenta de Google con la sal de la sala. Con el
   perfil guardado ese identificador queda en la tabla, así que mientras la sala viva (24 horas como máximo) quien tuviera a la vez
   la tabla y la sal podría recalcular la línea de cada perfil. Ningún código lo hace. Borrada la sala, la sal ya no existe y no se
@@ -520,7 +609,7 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    pago del costo del servicio. Desde el 28 de noviembre de 2026, además, ninguno de esos premios puede ser menor a 1 dólar
    digital, lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`, en `activar.ts`): con uno así, `400 forma` con el campo
    `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Con `premio_en_mano` y
-   `EVENTO_AL_PAGAR` apagada, que es como nace, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
+   `EVENTO_AL_PAGAR` apagada, que es como nace en el código, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
    su modo (El costo del evento, más abajo), una campaña de personas sin `aforo`, o con uno que no es 150 ni 300, da `400 forma` con
    el campo `aforo`. El premio en mano que paga el evento lleva de 1 a 10 premios, todos en `"0"`, y los topes de 8 premios y de 1
    dólar no le tocan.
@@ -530,41 +619,47 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
 3. Los topes: los de rechazos por conexión (300) y por sesión (5) de la lista de la sala, 60 pedidos por conexión cada 10 minutos
    y 5 campañas distintas por cuenta y por día (`429` con `Retry-After`: `rechazos`, `cupo-conexion`, `cupo-cuenta`). Repetir un
    evento que ya se activó hoy no gasta lugar. Viven en el objeto `Cupos`: ni la sesión ni la dirección se guardan en claro, y los
-   topes diarios de la activación guardan la cuenta como huella con sal del día. El tope por cuenta (`cupo-cuenta`) se mira acá,
-   antes del pago, en todas las campañas menos en una de cuentas que todavía no tiene su nota tomada: esa solo abre con un pago de
-   antes del corte, y mira primero ese pago (pasos 4a y 5) para que un `409` no quede escondido detrás de un `429`. Una de cuentas
-   con su nota ya tomada, y cualquier de personas, sí pasa por el tope antes de mirar la red.
+   topes diarios de la activación guardan la cuenta como huella con sal del día. El tope por cuenta (`cupo-cuenta`) se mira después
+   de la sesión y del rechazo de una campaña de cuentas que no va a abrir (paso 4a), antes del pago. Una campaña de cuentas que ya
+   se activó, y cualquiera de personas, pasa por el tope antes de mirar la red.
 4. La sesión, con el mismo código del alta de quien participa (`pollar.ts`): `401 sesion` (cuenta como rechazo), `403 no-google`
    (siempre en modo estricto, aunque `SOLO_GOOGLE` diga `suave`; también cuenta como rechazo), `403 organizadora` si la cuenta de
    la sesión no es la que nombra el archivo, `502 red` si el proveedor no contesta y `503 sin-pollar` si falta `POLLAR_SECRETO`.
    Estos pasos viven en `verificarQuienOrganiza` (`activar.ts`), que usan también las rutas de Tus campañas.
 4a. Las campañas de cuentas ya no se activan solas. Desde el 30 de noviembre de 2026, una campaña sin `"identidad": "persona"`
    (de cuentas, que tiene siempre premios en dólares y le crea una cuenta a cada persona que se anota) contesta
-   `409 {"error":"cuentas-con-dolares"}`, después de la sesión y antes del tope por cuenta y del portero: no gasta un lugar del
-   día ni da ningún acceso. En la que pagó antes del corte mira primero ese pago y recién entonces el tope por cuenta, así un `409` no
-   queda escondido detrás de un `429` que manda a esperar. Siguen dos, que la sala de antes ya activaba:
-   - La que ya se activó de cuentas con su pago: la nota de su evento (paso 7) la tomó una campaña de cuentas. El panel vuelve a
-     pedirla para crear la sala más cerca de la hora de abrir, y sigue como siempre, con su pago de los últimos 30 días. Esa pasa
-     por el tope por cuenta antes de mirar la red (paso 3): con el tope lleno es `429 cupo-cuenta` sin pedirle ninguna página a Horizon.
-   - La que pagó su comisión antes del corte, aunque no haya llegado a activarse (la sala o el portero estaban caídos, se cerró la
-     pestaña o el panel esperaba la hora). El corte es la hora del despliegue: se pasa una vez al desplegar, en milisegundos, con
-     `--var CORTE_CUENTAS_MS:<ms>` (ver El orden para desplegarlo, en `docs/operacion.md`). Sin esa variable es la primera vez que
-     despertó el objeto `Cupos` con esta sala, que `probar.mjs` provoca en seguida al crear sus salas. Queda escrito en la tabla
-     `activar_corte` del objeto `Cupos`. La variable solo lo adelanta (si el guardado es posterior) y nunca lo atrasa, y no vale si
-     no tiene 13 cifras, es anterior al 30 de noviembre de 2026 o está en el futuro (`leerCorteDeCuentas`). Al descartarlo, la
-     bitácora lo avisa con corte-cuentas-descartado y el motivo (`motivoDeCorteDescartado`). En el paso 5 solo suma lo pagado
-     antes del corte, y para llegar a los pagos de antes mira hasta 10 páginas en lugar de 3 (los de después se
-     saltan, pero ocupan páginas). Si alcanza, se activa y la nota queda de cuentas. Si no alcanza (no pagó, o pagó después del
-     corte), `409 cuentas-con-dolares` y no `402`: pagar ahora no la abre. Pasados 30 días del corte ningún pago de antes cuenta, y es
-     `409` sin mirar la red. Con tantos pagos que las 10 páginas se acaban ya en los de antes del corte sin que alguno alcance, también
-     `409`: reintentar no los achica. Con Horizon caído, o con páginas sin mirar antes de llegar a los de antes del corte, es
-     `502 red`, como siempre.
+   `409 {"error":"cuentas-con-dolares"}`, después de la sesión y antes del tope por cuenta, de Horizon y del portero: no gasta
+   un lugar del día ni da ningún acceso. La única excepción es la que ya se activó de cuentas con su pago: la nota de su evento
+   (paso 7) la tomó una campaña de cuentas. El panel vuelve a pedirla para crear la sala más cerca de la hora de abrir, y sigue como
+   siempre, con su pago de los últimos 30 días. Esa pasa por el tope por cuenta antes de mirar la red (paso 3): con el tope lleno
+   es `429 cupo-cuenta` sin pedirle ninguna página a Horizon.
 
-   Si la nota de su evento la tomó una campaña de personas, es `409` sin mirar la red: activar primero una de personas no abre
-   después una de cuentas con el mismo evento. La forma la guarda la nota al tomarse (columna `cuentas` de `activar_nota`: 1 de
-   cuentas, 0 de personas). Una nota tomada antes del cambio no la dice (null), y tampoco una que toma un Worker de antes durante
-   el despliegue, que no la pasa: la dice el texto que quedó guardado en Tus campañas, y sin texto cuenta el pago de antes del
-   corte. Lo miran `formaDeLaNota` y `corteDeCuentas` (`activar-cupos.ts`), que solo leen.
+   Si la nota la tomó una campaña de personas o nadie la tomó, es `409` sin mirar el tope ni la red. Sin la nota tomada como de
+   cuentas, un pago no alcanza por sí solo: pudo haberse hecho para una campaña de personas con el mismo evento, porque la nota
+   es la misma para las dos formas. La forma la guarda la nota al tomarse (columna `cuentas` de `activar_nota`: 1 de cuentas, 0 de
+   personas). Una nota tomada antes del cambio no la dice (null), y tampoco una que toma un Worker de antes durante el despliegue,
+   que no la pasa: la dice el texto que quedó guardado en Tus campañas, y sin texto no se activa. Lo mira `formaDeLaNota`
+   (`activar-cupos.ts`), que solo lee.
+
+   El corte histórico del cambio se guarda con la hora del despliegue: se pasa una vez, en milisegundos, con
+   `--var CORTE_CUENTAS_MS:<ms>` (ver El orden para desplegarlo, en `docs/operacion.md`). Sin esa variable es la primera vez que
+   despertó el objeto `Cupos` con esta sala, que `probar.mjs` provoca en seguida al crear sus salas. Queda escrito en la tabla
+   `activar_corte` del objeto `Cupos`. La variable solo lo adelanta (si el guardado es posterior) y nunca lo atrasa, y no vale si
+   no tiene 13 cifras, es anterior al 30 de noviembre de 2026 o está en el futuro (`leerCorteDeCuentas`). Al descartarlo, la
+   bitácora lo avisa con `corte-cuentas-descartado` y el motivo (`motivoDeCorteDescartado`). El corte guardado ya no decide qué
+   campañas se activan y el aviso `corte-cuentas-descartado` es solo informativo. La tabla `activar_corte` conserva el dato
+   histórico y la activación no lo lee.
+
+   Un pago que no abre se devuelve entero a la cuenta que pagó, como en El cobro del evento de `docs/operacion.md`, o la campaña
+   se firma a mano con la llave de siempre. Si la nota es anterior a la columna `cuentas` y no hay texto en `campanas_de_cuenta`,
+   `formaDeLaNota` devuelve null y la sala contesta `409`: ese caso va a mano, con la misma devolución o la misma firma.
+
+   Antes de desplegar, se listan los eventos de campañas de cuentas pendientes con un pago a la cuenta de Tinkazo en los últimos
+   30 días y sin la nota tomada como de cuentas, y a cada uno se le devuelve el total o se le firma a mano. Se encuentran como dice
+   Cómo se cuentan las campañas pagadas sin activar, en `docs/operacion.md`, con sus dos grupos: los pagos de los últimos 30 días
+   cuya nota no está en `activar_nota` (se busca a quien organiza por la cuenta que pagó) y las notas de `activar_nota` sin fila en
+   `campanas_de_cuenta`. Si el pago no deja saber la forma, se le pregunta a quien la armó.
+
    Pasados los 31 días la nota se libera, como antes, y para entonces el pago ya no cuenta (paso 5): una campaña de cuentas
    activada hace más de 30 días tampoco se volvía a activar con la sala de antes. El panel no cobra un borrador de cuentas (ver Lo
    que dice el panel, abajo), y una campaña de cuentas que necesite Tinkazo se firma a mano con la llave de siempre. La regla vive
@@ -576,10 +671,9 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    `COMISION_CUENTA`, exitosos, de una transacción con nota `id` igual a la nota del evento (`notaDeLaComision`), que salgan de
    la cuenta de la sesión y de los últimos 30 días. Se suman. Pagada cuando la suma llega a la comisión menos el costo del retiro
    (`umbralPagado`). Una campaña que paga el evento suma su precio a la comisión, en el mismo pago y con la misma nota, y con
-   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200 (10 cuando solo cuenta lo pagado antes del corte, paso 4a); si Horizon no contesta o quedan páginas sin mirar antes de llegar al umbral,
-   `502 red` y no firma. La única excepción es la campaña de cuentas con corte (paso 4a): si ya se llegó a los pagos de antes del
-   corte y las 10 páginas se acaban sin que alguno alcance, es `409 cuentas-con-dolares`, porque mirar de nuevo no los achica. Sin pagar, `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el
-   umbral).
+   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200. Si Horizon no contesta o
+   quedan páginas sin mirar antes de llegar al umbral, `502 red` y no firma. Sin pagar,
+   `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no
    `402 {"error":"sin-fondos","falta"}`. En una campaña de personas tiene que ser el total de los premios más el costo del retiro
    (`COSTO_RETIRO`) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
@@ -609,7 +703,7 @@ nuevo y la gente se anota con Google, y el botón Armarla de nuevo, que suelta e
 las campañas con Google apagada la línea no promete Google. Mientras mira, si no
 puede ver la red o si hay un pago en el aire o en duda, muestra el cobro de siempre (su espera, Sin conexión o la duda, con Volver
 a mirar) sin ofrecer pagar: con la red lenta, una que ya se pagó no ve que no se abre. Si el borrador ya está pagado (una campaña
-que ya se activó y vuelve para crear su sala, o una pagada antes del corte) sigue como siempre y decide la sala. Si la sala igual
+que ya se activó y vuelve para crear su sala) sigue como siempre y decide la sala. Si la sala igual
 contesta `409 cuentas-con-dolares`, el panel dice Tu pago está a salvo, con el correo de Tinkazo (hola@tinkazo.app) y la nota del
 pago, sin reintentar solo. Si la red vio llegar una parte del pago sin que alcance (una parte pagada antes del cambio), dice
 cuánto llegó, que está a salvo, que no pague más, y el mismo correo y la misma nota. En los dos casos el botón es Escribir a
@@ -625,20 +719,21 @@ Variables en `wrangler.toml`: `ACTIVAR_AL_PAGAR = "1"`, `COMISION_PB = "200"`, `
 del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangler@4 secret put`: `CAMPANAS_LLAVE_AUTO` (la llave
 privada Ed25519 de la activación automática, 32 bytes en hexadecimal), `SALA_SECRETO` (el mismo secreto que carga el portero, de 32 caracteres o más) y
 `POLLAR_SECRETO` (ya existe). Quien tenga la llave automática puede firmar campañas: vive solo como secreto de Cloudflare, y lo único que la
-mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, al desplegar la sala que ya
-no activa solas las campañas de cuentas (paso 4a).
+mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, para guardar el dato
+histórico del cambio (paso 4a).
 
 #### El costo del evento
 
 Una campaña de personas puede pagar también el evento, según su tamaño (`aforo`, en Campañas de personas): hasta 150 o hasta 300
-personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`, y nacen apagadas y vacías:
+personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`. En el código nacen apagadas y vacías, y el archivo
+de la red principal prende la primera desde el 13 de diciembre de 2026:
 
-- `EVENTO_AL_PAGAR = "0"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
+- `EVENTO_AL_PAGAR = "1"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
 - `EVENTO_CON_DOLARES = "0"`: solo con `"1"`, la campaña de personas con premios en dólares paga también el evento.
-- `EVENTO_PRECIO_CHICO = ""` y `EVENTO_PRECIO_GRANDE = ""`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en dólares
-  digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
+- `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en
+  dólares digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
 
-Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). Nacen vacíos y ningún precio está escrito en el código: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
+Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). El archivo de la red principal los trae desde el 13 de diciembre de 2026. En el código nacen vacíos y ningún precio está escrito ahí: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
 
 `configDelEvento` (`activar.ts`) exige la activación configurada y los dos precios bien escritos, cada uno de al menos el costo del
 retiro más 1 dólar, y el grande no menor que el chico. Si algo no cuadra devuelve `null` y todo queda como si no existiera: nunca se
@@ -757,7 +852,7 @@ Con el mismo interruptor, los mismos permisos de origen y la misma verificación
 - **El número del sorteo y la ronda** salen en el estado y en la consulta propia solo con la lista `sellada` o `sorteada`. Antes del sello la clave `sorteo` de la sala guarda la hora del sorteo, no el número, y no se manda en ninguna otra fase. La ronda del sello se escribe junto con el sello (clave `ronda_sello`). Una sala sellada antes de esta versión trae el número y no la ronda: el celular hace lo de siempre.
 - **`tuya`** solo llega si el pedido trajo un token. Es lo que le dice a una compu, ya en su primer pedido, que otra tomó la campaña.
 - **La caché del borde** (`cache.ts`): `GET campana/estado` sin pase y sin token, y `GET campana/resultado`, se recuerdan 2 segundos con la caché de Cloudflare de ese mismo dominio. Se guarda solo el estado y el cuerpo, nunca las cabeceras de origen (cada pedido recibe las suyas), solo 200 y 404, y con el camino como clave: un parámetro inventado no la esquiva. El `404 sin-resultado` (todavía no hay resultado) no se guarda nunca, ni en el borde ni en el navegador (`Cache-Control: no-store`): es lo que cambia justo cuando quien organiza lo lee. Un pedido con pase o con token ni se sirve de ahí ni se guarda. Sin la caché (Node, o un entorno que no la tiene) todo sigue como siempre. La respuesta puede atrasar dos segundos un cambio de fase, nunca adelantarlo.
-- **El reingreso** de quien ya estaba anotada reemplaza el nombre cifrado de su fila por el que trae el alta nuevo, y le avisa a la pantalla. Es lo que le devuelve su nombre a quien vuelve a escanear el QR cuando la campaña pasó a otra compu y su clave es otra. Mientras la fase no acepte altas solo cambia la llave del celular, como antes. La clave que descifra los nombres nunca llega al servidor.
+- **El reingreso** de quien ya estaba anotada reemplaza el nombre cifrado de su fila por el que trae el alta nuevo, y le avisa a la pantalla. Es lo que le devuelve su nombre a quien vuelve a escanear el QR cuando la campaña pasó a otra compu y su clave es otra. Mientras la fase no acepte altas solo cambia la llave del celular, como antes, y pasada la hora de cierre tampoco las acepta aunque siga `abierta`. La clave que descifra los nombres nunca llega al servidor.
 
 ### El aviso por correo a quien gana
 
@@ -894,6 +989,15 @@ y toma contra sello). `almacen-viejo.mjs` saca con `git archive` el código de l
 hay publicada), crea campañas con él, las deja en disco y arranca el código de ahora sobre ese mismo almacén: comprueba el `ALTER TABLE` y el `PRAGMA table_info` del motor real, el barrido, la toma sobre filas viejas, que una
 sellada de antes no se reabre y que un segundo arranque no repite el `ALTER`.
 
+La prueba se adapta a lo que trae la versión de partida, y la decisión es por partes: las columnas de `eventos_campana`, las
+tablas nuevas y la `ronda_sello` de las salas se miran cada una por su lado, porque no tienen que haber llegado en la misma
+versión. Cuando esa versión ya traía alguna de ellas, las comprobaciones que esperan la forma vieja de esa parte salen como
+`NO APLICA`, sin contar como pasadas ni como fallas, y lo que vale con cualquier forma se exige siempre. Si la partida ya
+guardaba la ronda del sello, la sellada de antes tiene que seguir trayéndola, igual a la de antes. Una falla real queda contada
+como `FALLA` y hace terminar la prueba con 1. El cierre dice cuántas no aplican (por ejemplo, `Todo en verde, 7 comprobaciones
+no aplican`), y si no aplicó ninguna de la forma vieja lo avisa con `ATENCION`: esa corrida no probó una migración desde un
+almacén de antes de Tus campañas.
+
 Hace falta un wrangler a mano. Se busca en `WRANGLER_JS`, en `node_modules` del repositorio y, por último, en la memoria de npx de
 la máquina (se corre con `node`, sin instalar nada global). Si no hay, `npx wrangler@4 --version` una vez lo deja en esa memoria.
 El almacén y las salidas quedan en `.wrangler/prueba-local/`, que git ignora.
@@ -908,13 +1012,13 @@ El almacén y las salidas quedan en `.wrangler/prueba-local/`, que git ignora.
 
 ### En qué orden se publican el sitio y la sala
 
-Unir un pedido a `main` publica el sitio en el momento. La sala, en cambio, se publica a mano, en una ventana sin campañas abiertas, porque publicarla reinicia los objetos y corta los sockets de las pantallas. Por eso hay un solo orden, y una excepción.
+Unir un pedido a `main` publica el sitio en el momento. La sala, en cambio, se publica a mano, en una ventana sin ninguna campaña en `abierta`, `cerrada` o `sellada`, y antes del próximo evento, porque publicarla reinicia los objetos y corta los sockets de las pantallas. Por eso hay un solo orden, y una excepción.
 
 1. **Primero el sitio, después la sala.** Es el orden general. El sitio nuevo tiene que andar contra la sala que está publicada: si usa algo que la sala todavía no tiene, primero le pregunta si lo tiene y, si no, no lo muestra (como hace Tus campañas). La sala se publica después, en su ventana.
 2. **Primero la sala, después el sitio**, solo cuando el sitio nuevo necesita la sala nueva y no puede preguntarle: por ejemplo, cuando la pantalla promete algo que solo la sala nueva cumple, como guardar el perfil de quien se anota. En ese caso la sala nueva tiene que andar igual con el sitio que está publicado, con lo nuevo apagado por su variable. Se publica la sala, se comprueba, se prende la variable y recién después se une el pedido del sitio.
 3. **Para apagar algo, al revés:** primero el sitio deja de usarlo o de prometerlo, y después se apaga en la sala.
 
-Una función que ya tiene su orden escrito lo sigue: los perfiles (más arriba, en esta guía) y el cobro del evento (`docs/operacion.md`) se prenden primero en la sala y después en el sitio. En el sitio, prender algo puede ser unir un pedido o poner su variable en Vercel y publicar de nuevo: los dos cuentan como publicar el sitio. Una pestaña que ya estaba abierta sigue con el sitio viejo hasta que se recarga.
+Una función que ya tiene su orden escrito lo sigue: los perfiles (más arriba, en esta guía) y el cobro del evento (`docs/operacion.md`) se prenden primero en la sala y después en el sitio. En el sitio, prender algo puede ser unir un pedido o poner su variable en Vercel y publicar de nuevo: los dos cuentan como publicar el sitio. Una pestaña que ya estaba abierta sigue con el sitio viejo hasta que se recarga. Unir un pedido al sitio no espera a que termine una campaña en curso: el sitio se publica igual, y la campaña sigue contra la sala que ya estaba publicada, que no se reinicia. Por eso el sitio nuevo tiene que andar contra esa sala (orden 1).
 
 En los dos órdenes, antes de publicar la sala: la palabra expresa del dueño, `node workers/sala/prueba-local/correr.mjs --completo`, `node workers/sala/prueba-local/almacen-viejo.mjs --desde <lo publicado>` y `npx wrangler@4 deploy --dry-run`. Cada paso que sigue dice qué orden usó.
 

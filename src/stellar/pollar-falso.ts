@@ -290,6 +290,8 @@ export function clienteFalso(h: EstadoPollarFalso): new (config: Record<string, 
         throw new Error("SDK_COSIGN_REQUEST_NOT_FOUND");
       }),
       verify: asincrono("verify", () => ({ ok: false, reason: "sin verify en la prueba" })),
+      // La firma de este navegador sobre un cuerpo, como `stamp` del kit: sin red.
+      stamp: asincrono("stamp", () => "sello-de-este-navegador"),
       relay: asincrono("relay", () => {
         throw new Error("SDK_COSIGN_UPSTREAM_ERROR");
       }),

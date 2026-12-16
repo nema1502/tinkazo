@@ -56,6 +56,15 @@ describe("problemasDeLasPaginasConCobro", () => {
     expect(en("como-funciona.html").join("\n")).toMatch(/data-i-html="cfCostoB"/);
   });
 
+  it("la descripción de la portada dice que participar es gratis, no que todo es gratis", () => {
+    const frase =
+      "Herramienta para elegir con justicia en eventos y clases. Participar es gratis, siempre. " +
+      "No vende participaciones ni paquetes de sorteos.";
+    expect(HOY["index.html"]).toContain(frase);
+    expect((HOY["index.html"] as string).split(frase).length - 1).toBe(2);
+    expect(HOY["index.html"]).not.toContain("Herramienta gratuita");
+  });
+
   it("sin FECHA_DEL_COBRO tampoco sale: los términos dicen desde qué día valen", () => {
     expect(problemasDeLasPaginasConCobro(PRODUCCION, prendidas(), null)).toEqual([expect.stringMatching(/^Falta FECHA_DEL_COBRO/)]);
   });
@@ -143,6 +152,6 @@ describe("problemasDeLasPaginasConCobro", () => {
     expect(config).toMatch(/problemasDeLasPaginasConCobro\(entorno, paginas, undefined, textosDeLasPaginasConCobro\(entorno\) \?\? undefined\)/);
     expect(config).toMatch(/plugins: \[[^\]]*validarPaginasConCobro\(\)/);
     // La compra en el HTML va antes que el gratis por mes, como en el diccionario.
-    expect(config).toMatch(/plugins: \[[^\]]*compraEnLasPaginas\(\),\s*gratisPorMesEnLasPaginas\(\)/);
+    expect(config).toMatch(/plugins: \[[^\]]*compraEnLasPaginas\(\),\s*(?:sinLaComisionEnLasPaginas\(\),\s*)?gratisPorMesEnLasPaginas\(\)/);
   });
 });

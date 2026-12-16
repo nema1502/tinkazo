@@ -132,8 +132,6 @@ export function accesoDelServidor(s: SesionDelAcceso, o: OpcionesDeAlta = {}, b:
   return {
     ...compra,
     ...saldo,
-    // Con la compra con QR en el build, antes de pagar con el saldo se pregunta cómo está la orden. Sin ella, como siempre.
-    ...(b.qr ? { preguntarAntesDePagar: true } : {}),
     async estado() {
       const tk = await tokenDe(s);
       if (!tk) return sinToken(s);

@@ -53,7 +53,7 @@ const fuera = resolve("public", "videos");
 const dejaCuadros = process.argv.includes("--deja-cuadros");
 
 /**
- * Las escenas, con sus segundos: 44 s en total. `desde` lo completa este
+ * Las escenas, con sus segundos: 39 s en total. `desde` lo completa este
  * script (segundos globales) y con esa misma tabla se arman los tiempos del
  * .vtt y el confVideo (la duración real).
  */
@@ -64,7 +64,6 @@ const ESCENAS = [
   { id: "cae", dur: 6 },
   { id: "compruebo", dur: 7 },
   { id: "trampa", dur: 4 },
-  { id: "juegos", dur: 5 },
   { id: "cierre", dur: 5 },
 ];
 let acumulado = 0;
@@ -116,9 +115,6 @@ const NARRACION = {
   ],
   trampa: [
     [0.3, 4, "Si alguien cambia un nombre, la lista no cuadra: trampa detectada.", "If someone changes a name, the list no longer matches: cheating gets caught."],
-  ],
-  juegos: [
-    [0.3, 5, "Y de paso: hay diez juegos, y todos sortean con este mismo método.", "And by the way: there are ten games, and all draw with this same method."],
   ],
   cierre: [
     [0.3, 3, "No hace falta creerme: cada paso se puede comprobar.", "You don't have to trust me: every step can be checked."],
@@ -269,10 +265,6 @@ function escenaHtml(id) {
     <div class="fila">Mateo</div><div class="fila">Valeria</div>
   </div>`)}
   <div class="banda" style="top:596px"><span class="chip roja" id="chipTrampa" style="opacity:0">Trampa detectada</span></div>`;
-    case "juegos":
-      return `
-  <div class="arriba" style="top:110px"><h1 data-i>Esto mismo, en diez juegos</h1>
-  <p class="sub" data-i style="margin-top:22px">Todos con este mismo sorteo: justo, y todos comprobables.</p></div>`;
     case "cierre":
       return `
   <div class="arriba cierre" style="top:130px"><h1 data-i>No hace falta creerme.</h1>
@@ -429,7 +421,6 @@ var RUTA = {
   cae: { a: [1050, 1020], y: 694, cara: -1 },
   compruebo: { a: [60, 96], y: 694, cara: 1 },
   trampa: { a: [1080, 1040], y: 694, cara: -1 },
-  juegos: { a: [-100, 1380], y: 694, cara: 1 },
   cierre: { a: [590, 590], y: 686, cara: 1, salto: true }
 };
 

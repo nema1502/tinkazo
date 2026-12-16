@@ -6,7 +6,7 @@
  * sella la lista de ejemplo, abre la espera en grande y el panel de juegos, y en cada pantalla y en los dos temas mide:
  *
  *  - el panel: fondo de papel lleno (la espera de atrás no se transparenta), sin desborde de costado, las capturas
- *    cargadas con una sola visible por tarjeta, cuántas columnas hay (cinco en una pantalla apaisada de 900 px o más),
+ *    cargadas con una sola visible por tarjeta, cuántas columnas hay (cuatro en una pantalla apaisada de 900 px o más, con las siete tarjetas en cuatro y tres),
  *    la letra del nombre y del rango (16 px, 20 px en el proyector común de 1280 x 720 y 1366 x 768, y 24 px en el
  *    proyector de 1600 x 900 o más), la opacidad de la captura apagada (0,3 en el tema claro y 0,45 en el oscuro) y que
  *    Sorprendeme y Listo estén a la vista;
@@ -40,6 +40,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch, sleep } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
+import { SELECTOR } from "./lib/juegos.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => {
@@ -200,7 +201,8 @@ const MEDIR_PANEL = `(() => {
   return JSON.stringify({
     vp,
     tarjetas: cartas.length,
-    columnas: filas(cartas.map((c) => c.getBoundingClientRect().left)),
+    // Las columnas son las tarjetas de la primera fila: la última fila, con menos tarjetas, va centrada y no cuenta.
+    columnas: cartas.filter((c) => Math.round(c.getBoundingClientRect().top) === Math.round(Math.min(...cartas.map((x) => x.getBoundingClientRect().top)))).length,
     filas: filas(cartas.map((c) => c.getBoundingClientRect().top)),
     anchoLista: Math.round(lista.getBoundingClientRect().width),
     anchoTarjeta: Math.round(cartas[0]?.getBoundingClientRect().width ?? 0),
@@ -381,7 +383,7 @@ async function medir(browser, v, tema) {
     const quien = `${id}`;
     if (outDir) await page.screenshot(join(outDir, `${id}-1-panel.png`));
 
-    check(`${quien} - hay diez tarjetas con su captura cargada y una sola visible`, p.tarjetas === 10 && p.capturas.every((c) => c.cargada && c.visibles === 1), JSON.stringify(p.capturas.filter((c) => !c.cargada || c.visibles !== 1)));
+    check(`${quien} - hay ${SELECTOR.length} tarjetas (una por juego del selector) con su captura cargada y una sola visible`, p.tarjetas === SELECTOR.length && p.capturas.every((c) => c.cargada && c.visibles === 1), JSON.stringify(p.capturas.filter((c) => !c.cargada || c.visibles !== 1)));
     check(`${quien} - el fondo del panel es de papel lleno`, p.fondoOpaco, p.fondo);
     check(`${quien} - sin desborde de costado`, !p.desbordaDeLado);
     check(`${quien} - Sorprendeme y Listo a la vista`, p.azarVisible === true && p.listoVisible === true, `Sorprendeme ${p.azarVisible} - Listo ${p.listoVisible}`);
@@ -402,7 +404,7 @@ async function medir(browser, v, tema) {
     check(`${quien} - el juego que no encaja con esta cantidad de gente se ve apagado`, p.noEncaja.length >= 1, p.noEncaja.join(", "));
     const apagado = tema === "light" ? 0.3 : 0.45;
     check(`${quien} - la captura que no encaja se apaga a ${apagado} en el tema ${tema === "light" ? "claro" : "oscuro"}`, p.opacidadNoEncaja !== null && Math.abs(p.opacidadNoEncaja - apagado) < 0.005, String(p.opacidadNoEncaja));
-    if (v.w >= 900 && v.w > v.h) check(`${quien} - cinco columnas en dos filas`, p.columnas === 5 && p.filas === 2, `${p.columnas} columnas, ${p.filas} filas`);
+    if (v.w >= 900 && v.w > v.h) check(`${quien} - cuatro columnas en dos filas (la segunda, con las que sobran, al centro)`, p.columnas === 4 && p.filas === 2, `${p.columnas} columnas, ${p.filas} filas`);
     if (proyector) check(`${quien} - en el proyector el panel crece`, p.anchoLista >= 1300 && p.anchoTarjeta >= 250, `lista ${p.anchoLista} px, tarjeta ${p.anchoTarjeta} px`);
     if (comun) check(`${quien} - en el proyector común la lista mide 1180 px`, Math.abs(p.anchoLista - 1180) <= 2, `lista ${p.anchoLista} px, tarjeta ${p.anchoTarjeta} px`);
     if (v.sinRecorrer) check(`${quien} - el panel entra entero, sin barra de desplazamiento`, !p.recorre, `alto ${p.alto} px en ${p.altoVisible} px`);
@@ -446,7 +448,7 @@ async function medir(browser, v, tema) {
       if (antes.pocoLugar) check(`${nombre} - con menos de dos filas y media a la vista no hay ruleta: solo la tarjeta de llegada`, r.pasos === 0, `${r.pasos} tarjetas en el camino`);
       else {
         check(`${nombre} - la luz recorre varias tarjetas`, r.pasos >= 5, `${r.pasos} tarjetas`);
-        // Con cinco columnas (dos filas parejas) la luz da la vuelta sin saltos. Con cuatro y una fila de dos al final, saltarse una
+        // Con cuatro columnas y dos filas (cuatro y tres al centro) la luz da la vuelta sin saltos. Con una fila de menos al final, saltarse una
         // tarjeta que no encaja puede costar hasta lo que mide una fila: nunca más que eso.
         const tope = Math.max(2.6, antes.columnas - 0.7);
         check(`${nombre} - la luz no salta de una punta de la grilla a la otra`, r.mayorSalto <= tope, `el mayor salto es de ${r.mayorSalto} tarjetas (hasta ${tope.toFixed(1)}), con ${antes.columnas} columnas`);

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { conCobroEnLaPagina, problemasDeLasPaginasConCobro, textosConCobro } from "./alta-textos-con-cobro";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
 import { comisionTexto, conLaComision, pintarLaComision } from "./comision-texto";
-import { costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
+import { conElCostoDelRetiro, costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { T, setLang } from "./i18n";
 
 const html = readFileSync(resolve("precios.html"), "utf8");
@@ -178,7 +178,7 @@ describe("las tarjetas de precios", () => {
     expect(document.querySelector("template[data-con-retiro]")).not.toBeNull();
     pintarElCostoDelRetiro(document, costoDelRetiroTexto("es", configured));
     expect(document.querySelector("template[data-con-retiro]")).toBeNull();
-    expect(text('[data-i="prRetiro"]')).toBe(String(T.es.prRetiro).replace("{c}", "0,50"));
+    expect(text('[data-i="prRetiro"]')).toBe(conElCostoDelRetiro(String(T.es.prRetiro), "0,50"));
     expect(document.querySelectorAll(".precios-tarjetas > .precios-tarjeta")).toHaveLength(commission ? 3 : 2);
     expect(document.querySelector(".precios-tarjetas [data-retiro]")).toBeNull();
   });
@@ -258,6 +258,18 @@ describe("las tarjetas de precios", () => {
     expect(enlaces?.selectores).toContain("main > section > a.sec-link");
     expect(enlaces?.declaraciones).toContain("text-decoration-thickness: 2px");
     expect(enlaces?.declaraciones).toContain("text-underline-offset: 2px");
+  });
+
+  it("Volver a sortear mide el blanco de toque de 44 px y conserva la letra de la nota", () => {
+    // Sale del enlace del final de la página: era el único que se quedaba con el alto de su renglón.
+    expect(document.querySelectorAll(".precios-volver a")).toHaveLength(1);
+    expect(document.querySelector(".precios-volver a")?.getAttribute("data-i")).toBe("backHome");
+    // El alto se resuelve como en .sec-link y en los enlaces del pie, sin declarar tamaño ni familia de letra.
+    const enlace = rule(".precios-volver a");
+    expect(enlace).toContain("display: inline-flex");
+    expect(enlace).toContain("align-items: center");
+    expect(enlace).toContain("min-height: 44px");
+    expect(enlace).not.toMatch(/(?:^|;)\s*(?:font|font-size|font-family|line-height):/);
   });
 
   it("el piso de 16 px alcanza la página y el pie, sin el chip de la cuenta ni los botones de idioma, y sale de la variable de letra", () => {

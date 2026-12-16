@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { chooseLang, getLang, onLangChange, t } from "../i18n";
 import { altaLibre } from "../stellar/alta-config";
 import {
@@ -20,8 +22,9 @@ import { network } from "../stellar/config";
 import { enlaceParaMandar } from "../campana/recibir";
 import { mostrar, normalizar } from "../stellar/cupon-codigo";
 import { esDeRed } from "../stellar/errores";
-import { TOPE_TOKEN_MS, VENTANA_TOKEN_MS } from "../stellar/pollar-config";
-import type { EstadoOficial, ResultadoDeActivar } from "../stellar/wallet-pollar";
+import { CLAVE_CANJES_SIN_RESPUESTA, TOPE_TOKEN_MS, VENTANA_TOKEN_MS } from "../stellar/pollar-config";
+import type { EstadoOficial, OpcionesDeActivar, ResultadoDeActivar } from "../stellar/wallet-pollar";
+import { TRAS_EL_VOTO_MS, VOTO_EN_VUELO_MS } from "../stellar/activacion-intento";
 import { ocultarCorreo } from "./cuenta-estado";
 import { contarPasoOficial } from "./contadores";
 import {
@@ -35,6 +38,7 @@ import {
   type Falla,
   type FaseDelPago,
   type ModoDelAcceso,
+  type MotivoTrasCanje,
   type PagoEnLaVista,
   type Para,
   type Secundario,
@@ -81,7 +85,12 @@ import { SIN_RESPUESTA, cancelo, codigoMalo, conTope, mailOk, noPermitido } from
 /** Lo que el paso le pide a la cuenta. Es `pollarWallet`; en la muestra y en las pruebas, un reemplazo. */
 export interface CuentaDelPaso {
   estadoOficial(fresco?: boolean): Promise<EstadoOficial>;
-  activarCuenta(): Promise<ResultadoDeActivar>;
+  /** Con la hora límite del toque (`hasta`): nada de la activación espera más que eso. */
+  activarCuenta(o?: OpcionesDeActivar): Promise<ResultadoDeActivar>;
+  /** Si un voto guardado antes de recargar todavía puede estar en camino. La billetera real lo trae, las muestras no lo necesitan. */
+  hayVotoDeActivacionEnCurso?(): boolean;
+  /** Cuántos milisegundos faltan para que venza el voto guardado: la pantalla vuelve a leer cuando pasan. */
+  votoDeActivacionFalta?(): number;
   alCambiarLaCuenta(cb: () => void): () => void;
   sesionViva(): boolean;
   confirmarAparatoConDesbloqueo(): Promise<boolean>;
@@ -195,11 +204,6 @@ export interface AccesoDelPaso {
   pago?(id: string): Promise<ResultadoDeAlta<PagoDeOrden>>;
   /** Pagar con el saldo de la cuenta (`pago-saldo.ts`): solo con `VITE_PAGO_CON_SALDO` y la billetera del proveedor. */
   saldo?: PagoConSaldo;
-  /**
-   * Antes de pagar con el saldo, preguntar cómo está la orden (`pago`): solo con la compra con QR en el build
-   * (`compraQrActiva`). Sin ella, como siempre.
-   */
-  preguntarAntesDePagar?: boolean;
 }
 
 /** Lo que sigue al canje, en orden. */
@@ -208,9 +212,8 @@ type PasoDelCanje = "pedido" | "activar" | "estado";
 /** Los motivos del canje que dicen que ese cupón no sirve: se olvida, y se deja el campo para corregirlo. */
 const CUPON_QUE_NO_SIRVE: ReadonlySet<string> = new Set(["forma", "cupon-no-existe", "cupon-vencido", "cupon-anulado", "cupon-usado", "lote-usado"]);
 
-/** Cada cuánto, y cuántas veces, se mira si ya está el pedido de crear la cuenta después del canje. */
+/** Cada cuánto se mira si ya está el pedido de crear la cuenta después del canje, hasta la hora del toque. */
 export const PEDIDO_CADA_MS = 2_000;
-export const PEDIDO_VECES = 20;
 
 /**
  * El canje en curso, fuera del paso: un doble toque, o cerrar y volver a abrir el paso mientras el servidor contesta,
@@ -238,6 +241,77 @@ function cuponDelAcceso(a: AccesoDelPaso): string | null {
   }
 }
 
+/**
+ * Los canjes que terminaron sin respuesta, por cuenta y código. Viven solo en esta pestaña: si el servidor aceptó pero
+ * la respuesta se perdió, el `repetido` del reintento confirma ese canje y permite contarlo. Nunca salen del navegador.
+ *
+ * No se guarda la dirección ni el código: solo los primeros 16 caracteres hexadecimales de un SHA-256 del par (el hash
+ * de `@noble/hashes` es síncrono, y así la marca queda escrita antes de que el próximo toque pregunte por ella), con la
+ * hora. Lo de más de diez minutos se descarta y no hay más de cuatro. Cerrar sesión, olvidar el cupón y pasar a Prueba
+ * la borran (`CLAVE_CANJES_SIN_RESPUESTA` está en `MARCAS_DE_LA_CUENTA`).
+ */
+const CANJES_SIN_RESPUESTA = CLAVE_CANJES_SIN_RESPUESTA;
+export const VIGENCIA_CANJE_SIN_RESPUESTA_MS = 10 * 60_000;
+export const TOPE_CANJES_SIN_RESPUESTA = 4;
+
+interface CanjeSinRespuesta {
+  h: string;
+  t: number;
+}
+
+function resumenDelCanje(cuenta: string, codigo: string): string {
+  return bytesToHex(sha256(new TextEncoder().encode(`${cuenta}:${codigo}`))).slice(0, 16);
+}
+
+function canjesSinRespuesta(): CanjeSinRespuesta[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(CANJES_SIN_RESPUESTA) ?? "[]");
+    if (!Array.isArray(v)) return [];
+    const ahora = Date.now();
+    return v
+      .filter((x): x is CanjeSinRespuesta => !!x && typeof x.h === "string" && typeof x.t === "number" && ahora - x.t <= VIGENCIA_CANJE_SIN_RESPUESTA_MS)
+      .slice(-TOPE_CANJES_SIN_RESPUESTA);
+  } catch {
+    return [];
+  }
+}
+
+function borrarCanjesSinRespuesta(): void {
+  try {
+    sessionStorage.removeItem(CANJES_SIN_RESPUESTA);
+  } catch {
+    /* sin almacenamiento no hay nada que borrar */
+  }
+}
+
+function marcarCanjeSinRespuesta(cuenta: string | null, codigo: string, si: boolean): void {
+  if (!cuenta) return;
+  const h = resumenDelCanje(cuenta, codigo);
+  const otros = canjesSinRespuesta().filter((x) => x.h !== h);
+  const siguientes = si ? [...otros, { h, t: Date.now() }].slice(-TOPE_CANJES_SIN_RESPUESTA) : otros;
+  try {
+    if (siguientes.length) sessionStorage.setItem(CANJES_SIN_RESPUESTA, JSON.stringify(siguientes));
+    else sessionStorage.removeItem(CANJES_SIN_RESPUESTA);
+  } catch {
+    /* sin almacenamiento no se puede recuperar el canje de otra carga */
+  }
+}
+
+function tuvoCanjeSinRespuesta(cuenta: string | null, codigo: string): boolean {
+  if (cuenta === null) return false;
+  const h = resumenDelCanje(cuenta, codigo);
+  return canjesSinRespuesta().some((x) => x.h === h);
+}
+
+/**
+ * Olvidar el cupón guardado también olvida la marca de ese par de cuenta y código, y solo esa: la de otro canje que
+ * quedó sin respuesta sigue esperando su reintento. El borrado de todas queda para cerrar sesión y pasar a Prueba.
+ */
+function olvidarElCupon(a: AccesoDelPaso, codigo: string): void {
+  marcarCanjeSinRespuesta(cuentaDelAcceso(a), codigo, false);
+  a.olvidarCupon();
+}
+
 function canjearUnaVez(a: AccesoDelPaso, codigo: string): Promise<ResultadoDeAlta<CanjeDeCupon>> {
   const cuenta = cuentaDelAcceso(a);
   if (cuenta && canjeEnVuelo && canjeEnVuelo.cuenta === cuenta && canjeEnVuelo.codigo === codigo) return canjeEnVuelo.promesa;
@@ -247,12 +321,17 @@ function canjearUnaVez(a: AccesoDelPaso, codigo: string): Promise<ResultadoDeAlt
     .catch((): ResultadoDeAlta<CanjeDeCupon> => sinServicio)
     .then((r) => {
       if (r.ok) {
-        // La etapa es el canje nuevo. Un repetido (el mismo cupón otra vez) no gastó otro uso: no cuenta, le queden o no
-        // sorteos, y menos el ya gastado, que la pantalla muestra como un cupón que ya se usó.
-        if (!r.datos.repetido) contarPasoOficial("cupon", network.name);
+        // Un repetido no gastó otro uso. Cuenta solo si esta pestaña dejó antes un canje de esta cuenta y este cupón sin
+        // respuesta. Límite conocido: ese repetido también puede venir de un canje que hizo la misma cuenta en otra pestaña o
+        // en otro aparato, y entonces se cuenta de más, porque la métrica deduplica por pestaña y no por cuenta.
+        if (!r.datos.repetido || tuvoCanjeSinRespuesta(cuenta, codigo)) contarPasoOficial("cupon", network.name);
+        marcarCanjeSinRespuesta(cuenta, codigo, false);
         // Un cupón ya canjeado no queda guardado; el de otra persona que entró después en la misma pestaña, sí.
-        if (cuponDelAcceso(a) === codigo) a.olvidarCupon();
+        if (cuponDelAcceso(a) === codigo) olvidarElCupon(a, codigo);
         if (cuentaDelAcceso(a) === cuenta) a.refrescarCupo();
+      } else {
+        // Solo sin red hay duda sobre si el canje salió. Una respuesta definitiva cierra esa duda.
+        marcarCanjeSinRespuesta(cuenta, codigo, r.motivo === "sin-red");
       }
       return r;
     })
@@ -302,12 +381,17 @@ export const MARCA_CODIGO = "tinkazo.cl.codigo";
 const LENTO_MS = 8_000;
 const CADA_LECTURA_MS = 4_000;
 const SONDEO_SIN_PEDIDO_MS = 20_000;
-const ESPERA_ACTIVACION_MS = 60_000;
 /**
  * Lo más que gira una espera del paso sin una salida, con la hora de verdad. Pasado esto, la caja que gira ofrece Volver a
  * cargar (o Probar de nuevo, esperando el pedido de crear la cuenta). Lo que corre sigue: si termina bien, sigue sola.
  */
 export const ESPERA_SIN_SALIDA_MS = 45_000;
+/**
+ * Lo que dura un toque que activa (Activar mi cuenta, Activar con mi cupón, o Probar de nuevo después del canje): cada
+ * espera que dispara, y la activación misma (`activarCuenta` con `hasta`), termina antes de esta hora, con lo suyo o con
+ * su falla. Un segundo antes de la salida, así la salida no aparece justo cuando la espera termina.
+ */
+export const ESPERA_DEL_TOQUE_MS = ESPERA_SIN_SALIDA_MS - 1_000;
 /**
  * Una lectura de Pollar (`estadoOficial`): la que se repite al esperar el pedido de crear la cuenta y la activación.
  * También la de lo que se vende, que no lleva sesión, y la del saldo.
@@ -321,6 +405,8 @@ const TOPE_LECTURA_MS = 10_000;
  */
 // La lectura espera el token (con su ventana paciente de #88) y después el pedido: cubre el más largo de los dos topes del token.
 export const TOPE_LECTURA_SERVIDOR_MS = Math.max(TOPE_TOKEN_MS, VENTANA_TOKEN_MS) + ESPERA_MS + 1_000;
+/** La orden del paquete que no se pudo pedir por la red: su texto y Probar de nuevo. */
+const SIN_RED_DE_LA_ORDEN: ErrorDeAlta = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
 /** Lo más que espera «Cerrar sesión» antes de cerrar el paso igual. */
 export const TOPE_CERRAR_MS = 12_000;
 /** Un toque en la principal no cuenta si cambió de acción hace menos que esto (o si el paso recién se abrió). */
@@ -348,7 +434,7 @@ const vacio = (): EstadoOficial => ({ activacion: "no-se-sabe", proteccion: "no-
 
 function texto(x: Texto): string {
   let s = t(x.clave);
-  for (const [k, v] of Object.entries(x.vars ?? {})) s = s.replaceAll(`{${k}}`, v);
+  for (const [k, v] of Object.entries(x.vars ?? {})) s = s.split(`{${k}}`).join(v);
   return x.luego ? `${s} ${texto(x.luego)}` : s;
 }
 
@@ -384,9 +470,28 @@ function fallaDeActivar(e: unknown, sesionViva: boolean): Falla {
   const m = mensaje(e);
   if (m === "pollar-activacion-tope") return "tope";
   if (m === "pollar-activacion-rara") return "rara";
+  if (m === "pollar-activacion-tarda") return typeof navigator !== "undefined" && navigator.onLine === false ? "red" : "tarda";
   if (m === "SDK_CREDITS_INSUFFICIENT") return "servicio";
   if (m === "SDK_NETWORK_TIMEOUT" || (typeof navigator !== "undefined" && navigator.onLine === false)) return "red";
   return "fallo";
+}
+
+/**
+ * Por qué no salió lo que sigue al canje, para decirlo con su texto: tardó, sin conexión, el pedido de crear la cuenta no
+ * apareció, o lo que dijo la activación (la regla o sin servicio). Sin motivo (falló de verdad, o el servidor de las altas
+ * contestó otra cosa), `null`: el texto de siempre.
+ */
+function motivoTrasCanje(x: unknown, paso: PasoDelCanje): MotivoTrasCanje | null {
+  const m = mensaje(x);
+  const sinConexion = typeof navigator !== "undefined" && navigator.onLine === false;
+  if (m === "sin-pedido") return "sin-pedido";
+  if (m === "red") return "red";
+  if (m === "tarda") return sinConexion ? "red" : "tarda";
+  if (paso === "activar" && m !== "sin-acceso") {
+    const f = fallaDeActivar(x, true);
+    return f === "tarda" || f === "red" || f === "rara" || f === "servicio" ? f : null;
+  }
+  return sinConexion ? "red" : null;
 }
 
 /** El error de un código que no se aceptó. */
@@ -421,8 +526,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   const promesa = new Promise<boolean>((r) => (resolver = r));
   let op: OpcionesDelPaso = { ...opciones };
   const subir = (o: OpcionesDelPaso): void => {
-    // «Usar un cupón» con el paso ya abierto: el campo, salvo que ya haya un cupón guardado.
-    if (o.cupon === "escribir" && !acc.pideCupon && acc.canjeado === null) {
+    // «Usar un cupón» con el paso ya abierto: el campo, salvo que ya haya un cupón guardado. Con un pago por confirmar,
+    // no: la persona ya pagó y la caja sigue con su pago.
+    if (o.cupon === "escribir" && !acc.pideCupon && acc.canjeado === null && !pagoPorConfirmar) {
       acc.pideCupon = true;
       if (!cuponEnMano()) acc.escribiendo = true;
     }
@@ -474,6 +580,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     cadena: false,
     /** Lo que sigue al canje y no salió: «Probar de nuevo» sigue desde ahí. */
     fallo: null as PasoDelCanje | null,
+    /** Por qué no salió, si se sabe: la falla lo dice con su texto. */
+    motivo: null as MotivoTrasCanje | null,
     /**
      * El último cupón que el servidor dijo que no sirve (no existe, venció, ya no vale, ya se usó): con ese mismo en el
      * campo la principal queda apagada, porque otro toque solo sumaba un intento fallido. Cambiarlo la prende.
@@ -529,6 +637,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let sondeoDelPago: Sondeo | null = null;
   /** Lo que se pidió de la orden: la respuesta de un pedido viejo no pisa la de uno nuevo. */
   let pedidosDeOrden = 0;
+  /**
+   * Una orden pagada cuyo acceso el estado todavía no confirmó: Probar de nuevo vuelve a leer el acceso por
+   * `alLlegarElPago`, que con el acceso sigue el camino del pago recibido.
+   */
+  let pagoPorConfirmar = false;
+  /** Cuántas veces llegó un pago por confirmar: un canje que lo ve cambiar mientras estaba en camino calla lo que no salió. */
+  let pagosLlegados = 0;
+  /** Sube cada vez que se aplica un acceso: una lectura de fondo que vuelve después de otra más nueva no la pisa. */
+  let versionDelAcceso = 0;
   /** El panel con los datos de la orden, armado una vez por orden y por idioma: así no se pierde «Copiado» al repintar. */
   let panelArmado: PanelArmado | null = null;
   /** El repintado del momento en que vence la nota que se está mostrando. */
@@ -556,6 +673,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let enVuelo = 0;
   let releerAlTerminar = false;
   const relojes = new Set<ReturnType<typeof setTimeout>>();
+  /** La relectura de solo lectura mientras dura un voto guardado antes de recargar (`releerCuandoVenzaElVoto`). */
+  let relojDelVotoGuardado: ReturnType<typeof setTimeout> | null = null;
+  /** La última lectura no contestó (falló o se pasó del tope). Lo mira la relectura del voto guardado para esperar más. */
+  let lecturaSinRespuesta = false;
+  /** Cuántas relecturas seguidas del voto guardado no contestaron. */
+  let fallasDeLaRelectura = 0;
+  /** Cuántas lecturas seguidas sin respuesta hubo ya vencido el voto guardado. */
+  let relecturasTrasVencer = 0;
   const despues = (f: () => void, ms: number): ReturnType<typeof setTimeout> => {
     const r = setTimeout(() => {
       relojes.delete(r);
@@ -572,9 +697,48 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let sondeo: ReturnType<typeof setTimeout> | null = null;
   /** El sondeo sin pedido ya terminó sin encontrarlo: no vuelve a empezar solo, sino con «Probar de nuevo». */
   let sondeoAgotado = false;
-  let esperaHasta = 0;
+  /** El sondeo que empezó un toque (la activación dijo que no hay pedido) no pasa de la hora de ese toque. Si no, `Infinity`. */
+  let sondeoTope = Infinity;
+  /**
+   * El sondeo dura sus 20 segundos completos. Si lo cortó la hora del toque, al terminar dice que no hay pedido pero no
+   * cuenta como una vez sin pedido: el aviso de salir y entrar sigue llegando recién después de dos sondeos completos.
+   */
+  let sondeoCompleto = true;
+  /**
+   * Cuándo la activación de un toque dijo pendiente, con el reloj que solo avanza, o `null`: el voto salió (o lo tiene
+   * otra pestaña) y la cuenta todavía no aparece. Durante `VOTO_EN_VUELO_MS` desde ahí (`votoSalio`), la cuenta que se ve
+   * preparando es ese voto, no que falte el pedido: no arranca el sondeo sin pedido, y una lectura que dice preparando
+   * deja la falla en tarda. Después de recargar pregunta a la billetera por la marca guardada, con la misma hora que usa
+   * el motor. Pasado ese tiempo, la pantalla vuelve a buscar el pedido como siempre: si la cuenta no aparece nunca,
+   * llega igual al aviso de salir y entrar. Un salto de la hora de pared no vence antes la ventana en memoria. Se limpia
+   * cuando la cuenta aparece, con un toque nuevo que activa y al cerrar el paso.
+   */
+  let votoSalioEn: number | null = null;
+  /** Si la billetera tiene un voto guardado antes de recargar que todavía puede estar en camino. */
+  const votoGuardadoEnCurso = (): boolean => {
+    try {
+      return cuenta.hayVotoDeActivacionEnCurso?.() === true;
+    } catch {
+      /* sin poder leer la marca vale la ventana en memoria, como antes */
+      return false;
+    }
+  };
+  /** `guardado`: lo que ya contestó `votoGuardadoEnCurso`, para decidir con una sola pregunta a la billetera. */
+  const votoSalio = (guardado = votoGuardadoEnCurso()): boolean =>
+    guardado || (votoSalioEn !== null && performance.now() - votoSalioEn < VOTO_EN_VUELO_MS);
   /** Desde cuándo gira una espera con salida (hora de verdad), o 0. Lo lleva `seguirLaEspera`. */
   let giraDesde = 0;
+  /** El mismo comienzo con un reloj monótono: un salto de la hora de pared no adelanta la salida. */
+  let giraDesdeMonotono = 0;
+  /**
+   * La página estuvo oculta durante esta espera, o ya lo estaba cuando empezó. Con el celular bloqueado, el reloj monótono
+   * y los temporizadores pueden frenarse, así que al volver vale la hora de pared, como antes de sumar ese reloj. Queda un
+   * límite aceptado: un equipo que se suspende con la página a la vista no avisa, y ahí la salida puede tardar hasta el
+   * plazo entero después de despertar.
+   */
+  let estuvoOculta = false;
+  /** Qué salida se anunció a quien usa lector de pantalla, o null si no hay ninguna anunciada. */
+  let salidaAnunciada: "recargar" | "dejar-el-pedido" | null = null;
   /** El temporizador de la espera ya cumplió: la salida queda a la vista aunque la hora de pared se corrija hacia atrás. */
   let esperaPasada = false;
   /**
@@ -585,6 +749,86 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let relojDeLaEspera: ReturnType<typeof setTimeout> | null = null;
   /** Mientras corre `esperarPedido`: si ya se pidió dejarla (Probar de nuevo con la espera pasada de tiempo). Si no, `null`. */
   let esperaDelPedido: { dejada: boolean } | null = null;
+  /** Lo que hace cada espera de un toque cuando la pestaña vuelve a la vista: mirar su hora en el acto. */
+  const alVolverALaVista = new Set<() => void>();
+  /** Desde cuándo está escondida la pestaña (hora de pared), o `null`; y la última vez que lo estuvo, de punta a punta. */
+  let ocultaDesde: number | null = null;
+  let ultimaOculta: { desde: number; hasta: number } | null = null;
+
+  /**
+   * El toque de la persona que activa, con su hora límite: cada espera que dispara (y la activación, con `hasta`) termina
+   * antes de esa hora. Probar de nuevo es un toque nuevo, con su hora nueva.
+   */
+  interface Toque {
+    readonly hasta: number;
+  }
+  const nuevoToque = (): Toque => ({ hasta: Date.now() + ESPERA_DEL_TOQUE_MS });
+  /** El tope de una espera de `ms` dentro del toque: lo que llegue primero, la espera o la hora del toque. */
+  const topeDe = (t: Toque, ms: number): number => Math.min(Date.now() + ms, t.hasta);
+  /**
+   * La última hora en que el voto del toque todavía puede salir: el motor no vota pasada la hora del toque menos
+   * `TRAS_EL_VOTO_MS`. Lo previo al voto (la espera del pedido y la pregunta del acceso) termina ahí.
+   */
+  const votarAntesDe = (t: Toque): number => t.hasta - TRAS_EL_VOTO_MS;
+  const sinConexion = (): boolean => typeof navigator !== "undefined" && navigator.onLine === false;
+
+  /**
+   * `p` con una hora tope (de pared): si no terminó a esa hora, rechaza con `tarda`. La hora se mira con el temporizador y
+   * también al volver la pestaña, porque el celular congela los temporizadores de una pestaña escondida. Con el paso
+   * cerrado no termina (nadie la espera). Lo que `p` haga después no cambia nada.
+   */
+  function conTopeDelPaso<T>(p: Promise<T>, hasta: number): Promise<T> {
+    if (Date.now() >= hasta) {
+      p.catch(() => undefined);
+      return Promise.reject(new Error("tarda"));
+    }
+    return new Promise<T>((si, no) => {
+      let listo = false;
+      const terminar = (f: () => void): void => {
+        if (listo) return;
+        listo = true;
+        clearTimeout(reloj);
+        relojes.delete(reloj);
+        alVolverALaVista.delete(mirar);
+        f();
+      };
+      const vencer = (): void => terminar(() => no(new Error("tarda")));
+      const mirar = (): void => {
+        if (Date.now() >= hasta) vencer();
+      };
+      const reloj = despues(vencer, hasta - Date.now());
+      alVolverALaVista.add(mirar);
+      p.then(
+        (v) => terminar(() => si(v)),
+        (e: unknown) => terminar(() => no(e)),
+      );
+    });
+  }
+
+  /**
+   * Una pausa de `ms` que no pasa de `hasta` y termina antes si la pestaña vuelve a la vista (`vuelta`): ahí se mira en el
+   * acto. Con el paso cerrado no termina (nadie la espera).
+   */
+  function pausaDelPaso(ms: number, hasta: number): Promise<"hora" | "vuelta"> {
+    return new Promise((r) => {
+      const terminar = (como: "hora" | "vuelta"): void => {
+        clearTimeout(reloj);
+        relojes.delete(reloj);
+        alVolverALaVista.delete(volvio);
+        r(como);
+      };
+      const volvio = (): void => terminar("vuelta");
+      const reloj = despues(() => terminar("hora"), Math.max(0, Math.min(ms, hasta - Date.now())));
+      alVolverALaVista.add(volvio);
+    });
+  }
+
+  /**
+   * La hora de una espera pasó con la pestaña escondida: el celular congeló las esperas y nadie las vio terminar. Ahí,
+   * antes de decir que tardó, se lee una vez más con su tope de siempre. Nunca se vota.
+   */
+  const vencioEscondida = (hasta: number): boolean =>
+    (ocultaDesde !== null && ocultaDesde <= hasta) || (ultimaOculta !== null && ultimaOculta.desde <= hasta && hasta <= ultimaOculta.hasta);
 
   /* ------------------------------------------------ el armado */
 
@@ -605,6 +849,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     `<button type="button" class="cl-texto cl-salida" data-salida="pasar-a-prueba"></button></div>` +
     `<button type="button" class="cl-texto cl-salida" data-salida="cerrar-sesion"></button></div>` +
     `<div class="cl-accion"><p class="cl-estado" role="status" aria-live="polite"></p>` +
+    `<span class="cl-aviso-salida sr-only" role="status" aria-live="polite" aria-atomic="true"></span>` +
     `<button type="button" class="cl-principal"></button><button type="button" class="cl-texto cl-volver"></button>` +
     `<button type="button" class="cl-texto cl-practicar" hidden></button></div></div></div>`;
   const $ = <T extends HTMLElement>(sel: string): T => raiz.querySelector(sel) as T;
@@ -618,6 +863,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   const aPrueba = $<HTMLButtonElement>('[data-salida="pasar-a-prueba"]');
   const cerrarSes = $<HTMLButtonElement>('[data-salida="cerrar-sesion"]');
   const estado = $<HTMLParagraphElement>(".cl-estado");
+  // Si desaparece el botón de la salida que tenía el foco y no hay otro en su lugar, el pie lo recibe cuando dice algo.
+  estado.tabIndex = -1;
+  const avisoSalida = $<HTMLSpanElement>(".cl-aviso-salida");
   const principal = $<HTMLButtonElement>(".cl-principal");
   const volver = $<HTMLButtonElement>(".cl-volver");
   const practicar = $<HTMLButtonElement>(".cl-practicar");
@@ -684,20 +932,30 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let codigoAMano = false;
 
   /**
-   * La salida de una espera larga, con la hora de verdad. Esperando el pedido de crear la cuenta, Probar de nuevo. En lo
-   * demás, Volver a cargar, salvo sin conexión: recargar llevaría a la página de error del navegador.
+   * La salida de una espera larga. La hora de pared y el reloj monótono tienen que llegar al plazo, salvo que ya lo haya
+   * dado por cumplido el temporizador o que la página haya estado oculta, donde vale la hora de pared sola. Esperando el
+   * pedido de crear la cuenta, Probar de nuevo. Al dejar esa espera, Volver a cargar sigue a la vista hasta que termine
+   * la lectura. Sin conexión no se ofrece recargar.
    */
   function demoraDeAhora(): "recargar" | "pedido" | null {
-    if (giraDesde === 0 || (!esperaPasada && Date.now() - giraDesde < ESPERA_SIN_SALIDA_MS)) return null;
-    if (esperaDelPedido) return esperaDelPedido.dejada ? null : "pedido";
+    if (giraDesde === 0) return null;
+    const faltaPared = Date.now() - giraDesde < ESPERA_SIN_SALIDA_MS;
+    const faltaMonotono = !estuvoOculta && performance.now() - giraDesdeMonotono < ESPERA_SIN_SALIDA_MS;
+    if (!esperaPasada && (faltaPared || faltaMonotono)) return null;
+    if (esperaDelPedido && !esperaDelPedido.dejada) return "pedido";
     if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
     return "recargar";
   }
 
-  /** Lo que la entrada dice de la espera: la salida de ahora, o nada (sin decirlo, no hay salida). */
-  const demoraEnLaEntrada = (): { demora?: "recargar" | "pedido" } => {
+  /**
+   * Lo que la entrada dice de la espera: la salida de ahora, o que no hay conexión, o nada. Sin conexión no hay salida
+   * (así lo acepta el diseño), pero el pie lo dice para que el paso no quede girando en silencio. La vista lo usa solo si
+   * algo gira de verdad en este cuadro: no depende del reloj de la espera, que se actualiza después de armarla.
+   */
+  const demoraEnLaEntrada = (): { demora?: "recargar" | "pedido"; sinConexion?: boolean } => {
     const d = demoraDeAhora();
-    return d ? { demora: d } : {};
+    if (d) return { demora: d };
+    return sinConexion() ? { sinConexion: true } : {};
   };
 
   const entrada = (): EntradaVista => ({
@@ -734,6 +992,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       canjeado: acc.canjeado,
       cadena: acc.cadena,
       fallaTrasCanje: acc.fallo !== null,
+      ...(acc.fallo !== null && acc.motivo ? { motivoTrasCanje: acc.motivo } : {}),
       ...(acc.delRegalo ? { delRegalo: true } : {}),
       ...(compraEnElBuild ? { pago: pagoEnLaVista() } : {}),
       ...(acc.bienvenida ? { bienvenida: { ...acc.bienvenida } } : {}),
@@ -841,6 +1100,25 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     segundosPintados = deAhora.codigo?.segundos ?? null;
     const portada = portadaDe(v);
     vistaActual = v;
+    // El aviso tiene su propia región: la línea de siempre puede no cambiar cuando aparece la salida. Se escribe una vez,
+    // cuando aparece una salida y con la página a la vista: lo que se escribe con la pestaña oculta no se oye. Pasar de
+    // Probar de nuevo a Volver a cargar no es una salida nueva: no se anuncia otra vez, y el texto se vacía para que no
+    // quede nombrando un botón que ya no está. Se borra cuando ya no hay ninguna salida.
+    const salidaVisible = v.cajas
+      .flatMap((c) => c.secundarios)
+      .find((s) => s.accion === "recargar" || s.accion === "dejar-el-pedido")?.accion;
+    if (salidaVisible !== "recargar" && salidaVisible !== "dejar-el-pedido") {
+      salidaAnunciada = null;
+      if (avisoSalida.textContent) avisoSalida.textContent = "";
+    } else if (salidaAnunciada === null) {
+      if (document.visibilityState !== "hidden") {
+        salidaAnunciada = salidaVisible;
+        avisoSalida.textContent = t(salidaVisible === "dejar-el-pedido" ? "clSalidaPedidoAviso" : "clSalidaRecargarAviso");
+      }
+    } else if (salidaAnunciada !== salidaVisible) {
+      salidaAnunciada = salidaVisible;
+      avisoSalida.textContent = "";
+    }
 
     raiz.classList.toggle("cl-final", v.final);
     $<HTMLSpanElement>(".cl-modo").textContent = t("netMain");
@@ -1023,7 +1301,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
           : enfocadoPliegue
             ? raiz.querySelector<HTMLElement>(`[data-pliegue="${enfocadoPliegue}"]`)
             : porAccion;
-      (de ?? (principal.disabled || principal.hidden ? titulo : principal)).focus({ preventScroll: true });
+      // Se fue el botón de la salida que tenía el foco: va al que tomó su lugar (Volver a cargar después de Probar de
+      // nuevo). Si no hay, al pie cuando dice algo, para no volver a leer el título. Con el pie vacío, que mide cero, al
+      // respaldo de siempre.
+      const deSiempre = principal.disabled || principal.hidden ? titulo : principal;
+      const sucesor =
+        enfocadoAccion === "dejar-el-pedido" ? raiz.querySelector<HTMLElement>('[data-accion="recargar"]:not([disabled])') : null;
+      const respaldo =
+        enfocadoAccion === "recargar" || enfocadoAccion === "dejar-el-pedido"
+          ? (sucesor ?? (estado.textContent?.trim() ? estado : deSiempre))
+          : deSiempre;
+      (de ?? respaldo).focus({ preventScroll: true });
     }
     const corriendo = st.codigo && Date.now() - st.codigo.desde < (OTRO_CODIGO_S + 1) * 1000;
     if (corriendo && !tic) tic = setInterval(alTic, 1000);
@@ -1086,8 +1374,20 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // Lo que sigue al canje lleva su propia cuenta de lo que corre: una lectura de fondo solo trae el estado.
     if (acc.cadena) return pintar();
     if (st.corre === "revisando") st.corre = null;
+    if (e.activacion === "lista") votoSalioEn = null;
+    const guardado = votoGuardadoEnCurso();
+    const marca = votoSalio(guardado);
+    // Con un voto en curso (activando o esperando que la cuenta aparezca) el sondeo sin pedido no arranca. Durante los
+    // 65 segundos después de un voto que salió, tampoco: la cuenta se ve preparando hasta que existe. Sin nada corriendo,
+    // eso es que tarda (también si decía sin conexión: esta lectura contestó), y la falla no se borra. La de un toque
+    // posterior que no salió (la que ya dice lo que pasó) también se queda: borrarla, sin sondeo, dejaría la pantalla
+    // girando. Pasado ese tiempo, lo de siempre: la falla se borra y el sondeo busca el pedido.
+    const conUnVoto = st.corre === "activando" || st.corre === "esperando";
+    const seCrea = marca && e.activacion === "preparando" && !conUnVoto;
     if (!cuentaSesionViva()) st.falla = "sesion";
-    else if (st.falla && ["red", "tarda", "fallo", "rara", "servicio", "prot-red"].includes(st.falla)) st.falla = null;
+    else if (seCrea) {
+      if (st.falla === null || st.falla === "red") st.falla = "tarda";
+    } else if (st.falla && ["red", "tarda", "fallo", "rara", "servicio", "prot-red"].includes(st.falla)) st.falla = null;
     else if (st.falla === "sin-pedido" && e.activacion !== "preparando") st.falla = null;
     if (antes.activacion !== "lista" && e.activacion === "lista") {
       if (st.corre === "activando" || st.corre === "esperando") {
@@ -1105,9 +1405,84 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       else st.aviso = "clProtegida";
     }
     if (e.proteccion !== "lista" && leerMarca() && !st.codigo) st.codigoRecargado = true;
-    // Sin pedido todavía: se mira cada 4 segundos durante 20, y si no aparece, se dice.
-    if (e.activacion === "preparando" && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
+    // Sin pedido todavía: se mira cada 4 segundos durante 20 (o hasta la hora del toque), y si no aparece, se dice.
+    if (e.activacion !== "preparando") {
+      // Sin preparar, el sondeo queda limpio: el próximo empieza de cero, con sus 20 segundos completos, y la vuelta que
+      // estaba programada no abre otro.
+      if (sondeo) {
+        clearTimeout(sondeo);
+        relojes.delete(sondeo);
+        sondeo = null;
+      }
+      sondeoTope = Infinity;
+      sondeoHasta = 0;
+      sondeoCompleto = true;
+    }
+    if (e.activacion === "preparando" && !conUnVoto && !marca && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
+    if (e.activacion === "preparando" && !conUnVoto && marca) releerCuandoVenzaElVoto(guardado);
+    else if (relojDelVotoGuardado) {
+      clearTimeout(relojDelVotoGuardado);
+      relojes.delete(relojDelVotoGuardado);
+      relojDelVotoGuardado = null;
+    }
     pintar();
+  }
+
+  /** Cuánto falta para que venza el voto guardado, o 0 si no hay o no se pudo saber. */
+  function faltaDelVotoGuardado(): number {
+    try {
+      return cuenta.votoDeActivacionFalta?.() ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Con un voto guardado antes de recargar la pantalla no sondea el pedido (el voto ya salió), pero sí lee la cuenta, solo
+   * lectura: cada 4 segundos y medio mientras el voto siga en su ventana, y una vez más justo después de que venza. Así la
+   * cuenta que aparece se ve enseguida y, vencido el voto, la pantalla ofrece la activación sin ningún aviso. Leer nunca
+   * vota. Una lectura que no contesta (un error, un 429, un tope, o un «no se sabe») no cambia la pantalla, como con
+   * «activando», y la siguiente espera más (9 segundos, el doble después, hasta 30) para no cargar al proveedor cuando muchas
+   * personas comparten el wifi. Si la última lectura al vencer el voto no contesta, se lee una vez más con ese retroceso, y si
+   * sigue sin saberse, se lee de la forma normal: la pantalla dice lo que pasa y vuelve a tener su botón. Nunca queda sin una
+   * lectura pendiente ni sin botón. Termina cuando ya no hay voto, la cuenta aparece o se cierra el paso.
+   *
+   * `vioElVoto`: quien llama acaba de ver el voto guardado en curso (`aplicar`, que por eso no arrancó el sondeo). Si venció
+   * entre esa pregunta y la de cuánto falta, la lectura de justo después del vencimiento se arma igual: sin ella la pantalla
+   * quedaba en preparando sin ninguna lectura pendiente. Vencido el voto, esa lectura ya no vuelve a armar otra.
+   */
+  function releerCuandoVenzaElVoto(vioElVoto = false): void {
+    if (relojDelVotoGuardado || cerrado || !cuenta.votoDeActivacionFalta) return;
+    if (st.est.activacion !== "preparando" || st.corre === "activando" || st.corre === "esperando") return;
+    const falta = faltaDelVotoGuardado();
+    if (!(falta > 0)) {
+      if (vioElVoto) armarLecturaDelVoto(500);
+      return;
+    }
+    const espera = fallasDeLaRelectura > 0 ? Math.min(30_000, 9_000 * 2 ** (fallasDeLaRelectura - 1)) : CADA_LECTURA_MS + 500;
+    armarLecturaDelVoto(Math.min(espera, falta + 500));
+  }
+
+  function armarLecturaDelVoto(ms: number): void {
+    relojDelVotoGuardado = despues(() => {
+      relojDelVotoGuardado = null;
+      void leer(true, undefined, false, true).finally(() => {
+        if (cerrado) return;
+        const sinRespuesta = lecturaSinRespuesta;
+        fallasDeLaRelectura = sinRespuesta ? fallasDeLaRelectura + 1 : 0;
+        if (!sinRespuesta) relecturasTrasVencer = 0;
+        else if (!(faltaDelVotoGuardado() > 0)) {
+          // El voto ya venció y la última lectura no contestó: una más con retroceso, y si sigue igual, la lectura normal.
+          if (relecturasTrasVencer++ === 0) armarLecturaDelVoto(Math.min(30_000, 9_000 * 2 ** (fallasDeLaRelectura - 1)));
+          else {
+            relecturasTrasVencer = 0;
+            void leer(true);
+          }
+          return;
+        }
+        releerCuandoVenzaElVoto();
+      });
+    }, ms);
   }
 
   function cuentaSesionViva(): boolean {
@@ -1118,30 +1493,44 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
   }
 
-  async function leer(fresco = true): Promise<void> {
+  /**
+   * Lee cómo está la cuenta, con su tope. Con `hasta` (la hora de un toque, o la de una última lectura), tampoco pasa de
+   * esa hora. Con `soloSiLista`, no cambia la pantalla salvo que la cuenta esté lista: así una lectura de fondo no borra
+   * la falla que se acaba de mostrar.
+   */
+  async function leer(fresco = true, hasta?: number, soloSiLista = false, silenciosa = false): Promise<void> {
     const n = ++lecturas;
     let e: EstadoOficial | null = null;
+    /** La lectura no contestó a tiempo: con conexión, tarda. Sin ella, o si falló, de red. */
+    let noContesto = false;
     enVuelo++;
     try {
-      e = await conTopeSimple(cuenta.estadoOficial(fresco), TOPE_LECTURA_MS);
-    } catch {
+      const lectura = cuenta.estadoOficial(fresco);
+      e = await (hasta === undefined ? conTopeSimple(lectura, TOPE_LECTURA_MS) : conTopeDelPaso(lectura, Math.min(Date.now() + TOPE_LECTURA_MS, hasta)));
+    } catch (x) {
       e = null;
+      noContesto = mensaje(x) === "tope" || mensaje(x) === "tarda";
     } finally {
       enVuelo--;
     }
+    lecturaSinRespuesta = e === null || (silenciosa && e.activacion === "no-se-sabe");
     // Un aviso que llegó mientras se leía se atiende una vez, al terminar: nunca dos lecturas por un mismo aviso.
     if (enVuelo === 0 && releerAlTerminar) {
       releerAlTerminar = false;
       alAviso();
     }
     if (cerrado || n !== lecturas) return;
+    if (soloSiLista && e?.activacion !== "lista") return;
     if (!e && acc.cadena) return;
+    // La relectura del voto guardado es de fondo: si no contesta o no sabe, la pantalla queda como está (salvo sin sesión).
+    if (silenciosa && lecturaSinRespuesta && cuentaSesionViva()) return;
     if (!e) {
       // Con el voto en vuelo o esperando el pedido, una lectura de fondo que no contestó no dice que algo no salió: lo que
-      // corre sigue girando, con su reloj de la salida, y termina solo (la activación, o su aviso a los 60 s).
+      // corre sigue girando y termina solo, a la hora de su toque. Tampoco sin conexión: mostrar ahí la falla de red cambia
+      // la acción principal con el voto todavía sin resolver.
       if (cuentaSesionViva() && (st.corre === "activando" || st.corre === "esperando")) return pintar();
       if (st.corre === "revisando") st.corre = null;
-      st.falla = cuentaSesionViva() ? "red" : "sesion";
+      st.falla = !cuentaSesionViva() ? "sesion" : noContesto && !sinConexion() ? "tarda" : "red";
       pintar();
       return;
     }
@@ -1154,15 +1543,33 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (sondeoHasta === 0) sondeoHasta = ahora + SONDEO_SIN_PEDIDO_MS;
     if (ahora >= sondeoHasta) {
       sondeoHasta = 0;
+      sondeoTope = Infinity;
       sondeoAgotado = true;
-      st.sinPedidoVeces += 1;
+      if (sondeoCompleto) st.sinPedidoVeces += 1;
+      sondeoCompleto = true;
       st.falla = st.sinPedidoVeces >= 2 ? "sin-pedido-fin" : "sin-pedido";
       return;
     }
-    sondeo = despues(() => {
-      sondeo = null;
-      void leer(true);
-    }, CADA_LECTURA_MS);
+    // El sondeo de un toque no pasa de su hora: la última vuelta llega a esa hora y lo dice sin leer otra vez.
+    const tope = sondeoTope;
+    const deUnToque = tope !== Infinity;
+    sondeo = despues(
+      () => {
+        sondeo = null;
+        if (deUnToque && Date.now() >= sondeoHasta) {
+          // Si su hora pasó con la pestaña escondida, una lectura más, con su tope, antes de decir que no hay pedido.
+          if (vencioEscondida(sondeoHasta)) {
+            void leer(true, Date.now() + TOPE_LECTURA_MS);
+            return;
+          }
+          sondear();
+          pintar();
+          return;
+        }
+        void leer(true, deUnToque ? tope : undefined);
+      },
+      deUnToque ? Math.min(CADA_LECTURA_MS, sondeoHasta - ahora) : CADA_LECTURA_MS,
+    );
   }
 
   /**
@@ -1193,12 +1600,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   }
 
   /**
-   * El reloj de la salida: empieza cuando aparece algo que gira y se borra cuando se va. Mide con la hora de verdad, y su
-   * temporizador da la espera por cumplida aunque la hora de pared vaya atrasada. Nunca corta, nunca lee y nunca vota.
+   * El reloj de la salida: empieza cuando aparece algo que gira y se borra cuando se va. Mide con la hora de verdad y con
+   * el reloj monótono. Su temporizador da la espera por cumplida aunque la hora de pared vaya atrasada. Nunca corta, nunca
+   * lee y nunca vota.
    */
   function seguirLaEspera(gira: boolean): void {
     if (!gira) {
       giraDesde = 0;
+      giraDesdeMonotono = 0;
+      estuvoOculta = false;
       esperaPasada = false;
       if (relojDeLaEspera) {
         clearTimeout(relojDeLaEspera);
@@ -1209,6 +1619,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
     if (giraDesde !== 0) return;
     giraDesde = Date.now();
+    giraDesdeMonotono = performance.now();
+    estuvoOculta = typeof document !== "undefined" && document.visibilityState === "hidden";
     relojDeLaEspera = despues(() => {
       relojDeLaEspera = null;
       esperaPasada = true;
@@ -1231,20 +1643,27 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /**
    * El voto que activa la cuenta: el único lugar de la página que lo pide (una prueba lo fija). Lo llaman solo «Activar
    * mi cuenta», «Activar con mi cupón» y «Probar de nuevo» después de un canje, siempre desde un toque de la persona.
+   * Cada llamada lleva la hora límite de su toque, y deja anotado si la activación dijo pendiente (`votoSalioEn`): lo
+   * que contesta manda. Pendiente pone la hora nueva, y activada o no hay limpian la marca. Si el toque termina sin
+   * contestar (rechaza, por ejemplo sin tiempo para votar), la marca del voto anterior queda, como queda en el motor.
    */
-  function votarLaActivacion(): Promise<ResultadoDeActivar> {
-    return cuenta.activarCuenta();
+  function votarLaActivacion(t: Toque): Promise<ResultadoDeActivar> {
+    return cuenta.activarCuenta({ hasta: t.hasta }).then((r) => {
+      votoSalioEn = r === "pendiente" ? performance.now() : null;
+      return r;
+    });
   }
 
-  async function activar(): Promise<void> {
+  async function activar(t: Toque): Promise<void> {
     // Falla cerrado: sin el acceso confirmado (o sin el build del plan B1), no hay voto, aunque el botón llegara a estar.
     if (!activarPermitido(entrada())) return;
     st.falla = null;
     st.aviso = null;
+    sondeoTope = Infinity;
     correr("activando");
     pintar();
     try {
-      const r = await votarLaActivacion();
+      const r = await votarLaActivacion(t);
       if (cerrado) return;
       if (r === "activada") {
         correr(null);
@@ -1258,17 +1677,28 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       if (r === "no-hay") {
         correr(null);
         st.est = { ...st.est, activacion: "preparando" };
-        sondeoHasta = 0;
+        // El sondeo sin pedido, sin pasar de la hora del toque: la última lectura empieza con tiempo para su tope entero.
+        const completo = Date.now() + SONDEO_SIN_PEDIDO_MS;
+        sondeoHasta = Math.min(completo, t.hasta - TOPE_LECTURA_MS);
+        sondeoCompleto = sondeoHasta >= completo;
+        sondeoTope = t.hasta;
         sondeoAgotado = false;
         sondear();
         pintar();
         return;
       }
-      // Pendiente: el voto salió y la cuenta todavía no aparece. Se mira cada 4 segundos, sin votar otra vez.
+      // Pendiente: el voto salió (o lo tiene otra pestaña) y la cuenta todavía no aparece. Se mira cada 4 segundos hasta la
+      // hora del toque, sin votar otra vez. Sin tiempo, tarda en el acto, y una lectura de fondo por si ya quedó lista.
+      if (Date.now() >= t.hasta) {
+        correr(null);
+        st.falla = sinConexion() ? "red" : "tarda";
+        pintar();
+        void leer(true, undefined, true);
+        return;
+      }
       correr("esperando");
-      esperaHasta = Date.now() + ESPERA_ACTIVACION_MS;
       pintar();
-      esperarActivacion();
+      void esperarActivacion(t);
     } catch (e) {
       if (cerrado) return;
       correr(null);
@@ -1277,26 +1707,36 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
   }
 
-  function esperarActivacion(): void {
-    despues(async () => {
-      if (st.corre !== "esperando") return;
-      await leer(true);
-      if (st.corre !== "esperando") return;
-      if (Date.now() >= esperaHasta) {
-        correr(null);
-        st.falla = "tarda";
-        pintar();
-        return;
-      }
-      esperarActivacion();
-    }, CADA_LECTURA_MS);
+  /**
+   * El voto salió y la cuenta todavía no aparece: se lee cada 4 segundos hasta la hora del toque, sin votar otra vez. Si
+   * aparece, `aplicar` la da por lista. Si no, tarda (o sin conexión). Si la hora pasó con la pestaña escondida, antes una
+   * lectura más, con su tope, decide.
+   */
+  async function esperarActivacion(t: Toque): Promise<void> {
+    while (Date.now() < t.hasta) {
+      await pausaDelPaso(CADA_LECTURA_MS, t.hasta);
+      if (cerrado || st.corre !== "esperando") return;
+      if (Date.now() >= t.hasta) break;
+      await leer(true, t.hasta);
+      if (cerrado || st.corre !== "esperando") return;
+    }
+    if (vencioEscondida(t.hasta)) {
+      await leer(true, Date.now() + TOPE_LECTURA_MS);
+      if (cerrado || st.corre !== "esperando") return;
+    }
+    correr(null);
+    st.falla = sinConexion() ? "red" : "tarda";
+    pintar();
   }
 
   /* ------------------------------------------------ el acceso y el cupón (el cobro por uso) */
 
   /** Lo que dijo el servidor del acceso. */
   function aplicarAcceso(r: ResultadoDeAlta<EstadoDeAlta>): void {
+    versionDelAcceso += 1;
     if (r.ok) {
+      // Con el acceso dado, por el camino que sea, ya no queda un pago por confirmar.
+      if (r.datos.acceso !== "ninguno") pagoPorConfirmar = false;
       acc.estado = r.datos.acceso === "ninguno" ? "ninguno" : "con";
       acc.por = r.datos.acceso === "ninguno" ? null : r.datos.acceso;
       acc.fondeo = r.datos.fondeo;
@@ -1349,9 +1789,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /**
    * Al volver con una orden abierta (y con la compra en el build): antes de pintar, una sola pregunta por su pago, en vez
    * de tirarla. Si ya está pagada, el acceso lo vuelve a decir el servidor (`/v1/alta/estado`, que ya la cuenta como
-   * pago): el sitio no lo da por su cuenta, y antes del voto se pregunta otra vez como siempre (`accesoParaVotar`). Si no
-   * está pagada, la orden y lo que llegó quedan guardados (`acc.orden`, `acc.cobro`). Si el pago no contesta, el acceso
-   * que ya se leyó vale igual: la orden no traba nada.
+   * pago): el sitio no lo da por su cuenta, y antes del voto se pregunta otra vez como siempre (`accesoParaVotar`). Si el
+   * estado no lo confirma, queda su motivo con Probar de nuevo, que lo vuelve a leer por el camino del pago recibido, como
+   * después de Ya pagué. Si no está pagada, la orden y lo que llegó quedan guardados (`acc.orden`, `acc.cobro`). Si el
+   * pago no contesta, el acceso que ya se leyó vale igual: la orden no traba nada.
    */
   async function retomarLaOrden(r: Extract<ResultadoDeAlta<EstadoDeAlta>, { ok: true }>): Promise<ResultadoDeAlta<EstadoDeAlta>> {
     const o = r.datos.orden;
@@ -1375,12 +1816,19 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     try {
       otra = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
     } catch {
-      return r;
+      otra = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
-    if (cerrado || !otra.ok || otra.datos.acceso === "ninguno") return r;
+    if (cerrado) return r;
     acc.orden = null;
-    st.aviso = "pagoListo";
-    return otra;
+    if (otra.ok && otra.datos.acceso !== "ninguno") {
+      st.aviso = "pagoListo";
+      return otra;
+    }
+    if (!otra.ok && otra.clave === "altaErrCuentaDeOtro") return otra;
+    // Pagada y sin el acceso confirmado: su motivo, con Probar de nuevo, aunque no haya paquete a la venta.
+    pagoPorConfirmar = true;
+    const motivo = otra.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(otra);
+    return { ok: false, clave: motivo.clave, vars: motivo.vars ?? {}, motivo: otra.ok ? "sin-red" : otra.motivo, estado: otra.ok ? 0 : otra.estado };
   }
 
   /* ------------------------------------------------ la compra del primer paquete */
@@ -1397,11 +1845,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * Al volver con la orden del primer paquete sin pagar: se pide la orden entera (el servidor devuelve la misma mientras
-   * siga abierta), para mostrar otra vez a dónde pagar, y lo que ya llegó. Nadie mira solo hasta que la persona toque «Ya
-   * pagué». Si no se puede pedir, la caja sigue como estaba: no se inventa ningún dato.
+   * siga abierta), para mostrar otra vez a dónde pagar, y lo que ya llegó. Nadie mira solo hasta que la persona toque Ya
+   * pagué. Si no se puede pedir, o no se sabe cuánto le llegó, la caja sigue como estaba: no se inventa ningún dato.
+   * `cobro`: lo que contestó la pregunta por su pago al volver, o `null` si no contestó. Sin respuesta, en esta apertura
+   * no se pregunta el pago otra vez (el servicio acaba de fallar). Si el estado trae lo recibido (el servicio lo manda
+   * siempre), se pide la orden y, si es la misma, se muestra con lo que falta según el estado: dos pedidos, el pago y la
+   * orden. Si el estado no lo trae, no se pide nada. Si la orden que vuelve es otra, no se muestra nada.
    */
   async function retomarLosDatos(o: OrdenAbierta, cobro: Extract<PagoDeOrden, { pagada: false }> | null): Promise<void> {
     if (!compraEnElBuild || !acceso?.orden || o.producto !== "alta") return;
+    // Sin respuesta y sin lo que trae el estado, no hay cómo saber cuánto le llegó: ni se pide la orden.
+    if (!cobro && o.recibido === undefined) return;
     const n = ++pedidosDeOrden;
     let r: ResultadoDeAlta<OrdenDePago> | null;
     try {
@@ -1410,8 +1864,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       r = null;
     }
     if (cerrado || n !== pedidosDeOrden || !r?.ok) return;
-    const misma = r.datos.id === o.id;
-    ponerLaOrden(r.datos, misma ? (cobro ? faltaDe(cobro.recibido, cobro.total) : faltaDe(o.recibido, o.usdc)) : null);
+    const orden = r.datos;
+    // Lo que ya llegó a esa orden: lo leído al volver, o lo que trae el estado. Si es otra orden, o de esta no se sabe
+    // cuánto le llegó, se pregunta antes de mostrarla. Sin saberlo, la caja sigue como estaba: con una parte ya llegada,
+    // el total pagaría de más.
+    if (orden.id === o.id && cobro) return ponerLaOrden(orden, faltaDe(cobro.recibido, cobro.total));
+    if (orden.id === o.id && o.recibido !== undefined) return ponerLaOrden(orden, faltaDe(o.recibido, o.usdc));
+    // Otra orden: se pregunta por su pago antes de mostrarla. Si la pregunta de recién no contestó, no se muestra nada.
+    if (!cobro) return;
+    const p = await leerElPagoDe(orden.id);
+    if (cerrado || n !== pedidosDeOrden || !p?.ok || p.datos.pagada) return;
+    ponerLaOrden(orden, faltaDe(p.datos.recibido, p.datos.total));
   }
 
   /** La orden en mano, para pagarla: de ahí salen la cuenta, el monto y la nota. */
@@ -1502,40 +1965,45 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     return pedirLaOrden();
   }
 
+  /** Cómo está el pago de una orden, una sola pregunta con el tope de siempre. `null` sin respuesta o sin cómo preguntar. */
+  async function leerElPagoDe(id: string): Promise<ResultadoDeAlta<PagoDeOrden> | null> {
+    try {
+      return acceso?.pago ? await conTopeSimple(acceso.pago(id), TOPE_LECTURA_SERVIDOR_MS) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Pagar con el saldo, desde la confirmación propia. Después, el acceso lo dice el servidor (`mirarElPago`). */
   async function pagarConSaldo(): Promise<void> {
     const o = compra.orden;
     const saldo = acceso?.saldo;
-    if (!saldo || !o || compra.medio !== "saldo" || compra.saldoFase !== "confirmar" || compra.incierto) return;
+    if (!acceso || !saldo || !o || compra.medio !== "saldo" || compra.saldoFase !== "confirmar" || compra.incierto) return;
     compra.saldoFase = "pagando";
     compra.motivo = null;
     compra.error = null;
     pintar();
-    // Con la compra con QR en el build, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin
-    // nada recibido. Pagada, se mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra
-    // app. Sin respuesta, no se manda nada. Sin la compra con QR, como siempre.
-    if (acceso?.pago && acceso.preguntarAntesDePagar) {
-      let antes: ResultadoDeAlta<PagoDeOrden> | null;
-      try {
-        antes = await conTopeSimple(acceso.pago(o.id), TOPE_LECTURA_SERVIDOR_MS);
-      } catch {
-        antes = null;
-      }
-      if (cerrado || compra.orden !== o) return;
-      if (!antes || !antes.ok) {
-        compra.saldoFase = "confirmar";
-        compra.motivo = "red";
-        return pintar();
-      }
-      if (antes.datos.pagada) {
-        compra.saldoFase = "mirando";
-        return mirarElPago();
-      }
-      if (/[1-9]/.test(antes.datos.recibido)) {
-        compra.saldoFase = "confirmar";
-        compra.medio = "app";
-        return mirarElPago();
-      }
+    // Siempre, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin nada recibido. Pagada, se
+    // mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra app: el saldo pagaría el
+    // total y lo ya llegado se pagaría dos veces. Sin respuesta, o sin cómo preguntar, no se manda nada.
+    const antes = await leerElPagoDe(o.id);
+    if (cerrado || compra.orden !== o) return;
+    if (!antes || !antes.ok) {
+      compra.saldoFase = "confirmar";
+      compra.motivo = "red";
+      return pintar();
+    }
+    if (antes.datos.pagada) {
+      compra.saldoFase = "mirando";
+      return mirarElPago();
+    }
+    if (/[1-9]/.test(antes.datos.recibido)) {
+      compra.saldoFase = "confirmar";
+      compra.medio = "app";
+      // Lo recién leído ya dice lo que falta: el primer pintado no sale con el total y la consulta que sigue puede fallar.
+      compra.falta = faltaDe(antes.datos.recibido, antes.datos.total);
+      compra.noVisto = compra.falta === null;
+      return mirarElPago();
     }
     let r: Awaited<ReturnType<PagoConSaldo["pagar"]>>;
     try {
@@ -1564,8 +2032,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   }
 
   /**
-   * Pide la orden del primer paquete. Bien: los datos para pagar. Si el paquete dejó de venderse, se dice por qué y no se
-   * ofrece más; con el acceso ya dado, se vuelve a preguntar el acceso; lo demás, con su texto y «Probar de nuevo».
+   * Pide la orden del primer paquete y, antes de mostrarla, cómo está su pago. Sin pagar: los datos para pagar, con lo
+   * que falta si ya llegó una parte. Pagada: la orden no queda a la vista y el acceso lo dice el servidor. Sin saber cómo
+   * está, como sin red. Si el paquete dejó de venderse, se dice por qué y no se ofrece más. Con el acceso ya dado, se
+   * vuelve a preguntar el acceso. Lo demás, con su texto y Probar de nuevo.
    */
   async function pedirLaOrden(producto = compra.alta?.id): Promise<void> {
     if (!acceso?.orden || !producto || compra.fase === "pidiendo") return;
@@ -1578,13 +2048,27 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     try {
       r = await conTopeSimple(acceso.orden(producto), TOPE_LECTURA_SERVIDOR_MS);
     } catch {
-      r = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
+      r = SIN_RED_DE_LA_ORDEN;
     }
     if (cerrado || n !== pedidosDeOrden) return;
     if (r.ok) {
-      ponerLaOrden(r.datos, null);
-      pintar();
-      return;
+      const o = r.datos;
+      // Mientras siga abierta, el servidor devuelve la misma orden, y la orden no dice cuánto le llegó: antes de guardarla
+      // y de mostrar sus datos, cómo está su pago. Sin saberlo no se muestra nada para pagar (con una parte ya llegada, el
+      // total pagaría de más): como si la orden no se hubiera podido pedir por la red. La sesión vencida, como siempre.
+      const p = await leerElPagoDe(o.id);
+      if (cerrado || n !== pedidosDeOrden) return;
+      if (p?.ok) {
+        // Pagada: la orden no se guarda para pagar y el acceso lo dice el servidor (`alLlegarElPago`, que suelta la orden
+        // antes de esperar el estado). Si todavía no lo da, queda su motivo y Probar de nuevo vuelve a leer el acceso.
+        if (p.datos.pagada) return alLlegarElPago();
+        ponerLaOrden(o, faltaDe(p.datos.recibido, p.datos.total));
+        // Con una parte ya llegada, el saldo pagaría el total: lo que falta va por los datos para pagar.
+        if (compra.falta !== null && compra.medio === "saldo") compra.medio = "app";
+        pintar();
+        return;
+      }
+      r = p && !p.ok && p.clave === "clErrSesion" ? p : SIN_RED_DE_LA_ORDEN;
     }
     volverDeLaCompra();
     if (r.motivo === "ya-tiene-acceso") return leerAcceso();
@@ -1649,11 +2133,29 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * Llegó el pago: el acceso lo dice el servidor (`/v1/alta/estado`), nunca el sitio. Con el acceso, «Recibimos tu pago.»
-   * y «Activar mi cuenta», que espera el toque de la persona. Si el estado todavía no lo ve, «Probar de nuevo» vuelve a
-   * mirar el pago.
+   * y «Activar mi cuenta», que espera el toque de la persona. La orden pagada se suelta antes de esperar el estado, como
+   * en Sumar sorteos: si el estado todavía no lo ve, queda su motivo sin ningún dato para pagar, y Probar de nuevo vuelve
+   * a leer el acceso por acá. No depende de que el paquete se siga vendiendo: con la orden pagada no se pide otra.
    */
   async function alLlegarElPago(): Promise<void> {
     if (!acceso) return;
+    // Pagada, por el sondeo o por la pregunta de antes de mostrarla: la orden ya no se paga y se suelta.
+    volverDeLaCompra();
+    // Con el acceso ya dado por otro camino (un cupón canjeado mientras se miraba el pago), no hay nada que confirmar.
+    if (accesoYaDado()) return conElAccesoYaDado();
+    // La persona ya pagó: si estaba escribiendo un cupón o se lo pidieron, sale de ahí (lo escrito queda en el campo, sin
+    // canjear). Mientras se lee el estado, la caja queda ocupada con Buscando tu pago, como mientras se mira el pago, y sin
+    // datos para pagar.
+    pagoPorConfirmar = true;
+    pagosLlegados += 1;
+    acc.escribiendo = false;
+    acc.pideCupon = false;
+    acc.estado = "ninguno";
+    acc.error = null;
+    acc.arreglo = "probar";
+    compra.fase = "pidiendo";
+    compra.buscando = true;
+    pintar();
     let e: ResultadoDeAlta<EstadoDeAlta>;
     try {
       e = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
@@ -1661,8 +2163,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       e = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
     if (cerrado) return;
+    volverDeLaCompra();
+    // Un acceso dado mientras se leía (el canje de un cupón) no se pisa.
+    if (accesoYaDado()) return conElAccesoYaDado();
     if (e.ok && e.datos.acceso !== "ninguno") {
-      volverDeLaCompra();
       acc.orden = null;
       acc.cobro = null;
       aplicarAcceso(e);
@@ -1672,14 +2176,51 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       return;
     }
     if (!e.ok && e.clave === "altaErrCuentaDeOtro") {
-      volverDeLaCompra();
+      pagoPorConfirmar = false;
       aplicarAcceso(e);
       pintar();
       return;
     }
-    compra.error = e.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(e);
-    compra.arreglo = e.ok ? "probar" : arregloDe(e);
+    // Sin el acceso: su motivo, con Probar de nuevo, el mismo camino que el error del acceso (`pagoPorConfirmar`).
+    acc.estado = "error";
+    acc.error = e.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(e);
+    acc.arreglo = e.ok ? "probar" : arregloDe(e);
     pintar();
+  }
+
+  /** El acceso ya está dado. Se pregunta con una función: lo que pasa mientras se espera (un canje) lo cambia. */
+  function accesoYaDado(): boolean {
+    return acc.estado === "con";
+  }
+
+  /**
+   * Una orden pagada cuando el acceso ya está dado: la caja sigue como estaba, sin la orden y sin pago por confirmar. El
+   * servidor ya sumó lo pagado: el acceso y el cupo se leen otra vez de fondo.
+   */
+  function conElAccesoYaDado(): void {
+    pagoPorConfirmar = false;
+    pintar();
+    void releerElAccesoDeFondo();
+  }
+
+  /**
+   * El acceso y el cupo, leídos otra vez de fondo, como después de activar. Si la lectura falla o todavía no ve el acceso,
+   * no cambia nada de lo que se ve: el acceso ya dado no se pisa. Tampoco si mientras tanto se aplicó otro acceso, más
+   * nuevo, o corre la cadena o quedó su falla: lo de ellas manda.
+   */
+  async function releerElAccesoDeFondo(): Promise<void> {
+    if (!acceso) return;
+    const version = versionDelAcceso;
+    try {
+      const r = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
+      if (r.ok && r.datos.acceso !== "ninguno" && !cerrado && !acc.cadena && !acc.fallo && version === versionDelAcceso) {
+        aplicarAcceso(r);
+        pintar();
+      }
+    } catch {
+      /* de fondo: lo que no contestó no cambia lo que se ve */
+    }
+    acceso.refrescarCupo();
   }
 
   /**
@@ -1700,55 +2241,82 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     acceso.refrescarCupo();
   }
 
-  /** Una pausa que se corta si el paso se cierra (la promesa queda sin resolver: nadie la espera). */
-  const pausa = (ms: number): Promise<void> => new Promise((r) => void despues(r, ms));
-
-  /** Después del canje, con la cuenta que se abre en el momento: el pedido de crearla, cada 2 segundos y hasta 20 veces. */
-  async function esperarPedido(): Promise<"hay" | "lista" | "no"> {
+  /**
+   * Después del canje, con la cuenta que se abre en el momento: el pedido de crearla, cada 2 segundos hasta la última hora
+   * en que el voto todavía puede salir (`votarAntesDe`, con la hora de pared, no por vueltas). Sin el pedido a esa hora:
+   * `sin-pedido` si alguna lectura contestó, y si ninguna contestó, `tarda` (o `red`, sin conexión). Si la hora pasó con la
+   * pestaña escondida, o si la cadena llegó acá ya sin tiempo (el canje o el regalo se la comieron), antes una lectura
+   * más, con su tope, para quedar con lo que hay. Nunca vota.
+   */
+  async function esperarPedido(t: Toque): Promise<"hay" | "lista" | "sin-pedido" | "tarda" | "red"> {
     const espera = { dejada: false };
     esperaDelPedido = espera;
     // Si la espera ya venía pasada de tiempo (el regalo que ya estaba y una lectura lenta antes), la salida dice la de acá.
     if (demoraDeAhora() !== null) pintar();
-    try {
-      for (let i = 0; i < PEDIDO_VECES; i++) {
-        if (i > 0) await pausa(PEDIDO_CADA_MS);
-        let e: EstadoOficial | null = null;
-        try {
-          // Sin pedirle a Pollar que relea la billetera: el kit ya la mira solo, y acá alcanza con los pedidos pendientes.
-          e = await conTopeSimple(cuenta.estadoOficial(false), TOPE_LECTURA_MS);
-        } catch {
-          e = null;
-        }
-        if (cerrado) return "no";
-        if (e) {
-          st.est = e;
-          if (e.activacion === "lista") return "lista";
-          if (e.activacion === "falta") return "hay";
-        }
-        // Probar de nuevo con la espera pasada de tiempo: tras la lectura en curso, que no se corta, sigue la falla de hoy.
-        if (espera.dejada) return "no";
+    let contesto = false;
+    /** Una lectura con su tope: `hay` o `lista`, o `null` si todavía no hay pedido (o no contestó). */
+    const mirar = async (tope: number): Promise<"hay" | "lista" | null> => {
+      let e: EstadoOficial;
+      try {
+        // Sin pedirle a Pollar que relea la billetera: el kit ya la mira solo, y acá alcanza con los pedidos pendientes.
+        e = await conTopeDelPaso(cuenta.estadoOficial(false), tope);
+      } catch {
+        return null;
       }
-      return "no";
+      if (cerrado) return null;
+      st.est = e;
+      if (e.activacion === "lista") return "lista";
+      if (e.activacion === "falta") return "hay";
+      if (e.activacion !== "no-se-sabe") contesto = true;
+      return null;
+    };
+    const limite = votarAntesDe(t);
+    const sinTiempo = Date.now() >= limite;
+    try {
+      for (let primera = true; Date.now() < limite; primera = false) {
+        if (!primera) {
+          await pausaDelPaso(PEDIDO_CADA_MS, limite);
+          if (cerrado || Date.now() >= limite) break;
+        }
+        const r = await mirar(Math.min(Date.now() + TOPE_LECTURA_MS, limite));
+        if (r) return r;
+        // Probar de nuevo con la espera pasada de tiempo: tras la lectura en curso, que no se corta, sigue la falla.
+        if (cerrado || espera.dejada) break;
+      }
+      if (!cerrado && !espera.dejada && (sinTiempo || vencioEscondida(limite))) {
+        const r = await mirar(Date.now() + TOPE_LECTURA_MS);
+        if (r) return r;
+      }
+      return contesto ? "sin-pedido" : sinConexion() ? "red" : "tarda";
     } finally {
       if (esperaDelPedido === espera) esperaDelPedido = null;
     }
   }
 
-  /** El voto salió y la cuenta todavía no aparece: se mira cada 4 segundos, hasta un minuto, sin votar otra vez. */
-  async function esperarQueSeActive(): Promise<boolean> {
-    const hasta = Date.now() + ESPERA_ACTIVACION_MS;
-    while (Date.now() < hasta) {
-      await pausa(CADA_LECTURA_MS);
+  /**
+   * El voto salió y la cuenta todavía no aparece: se mira cada 4 segundos hasta la hora del toque, sin votar otra vez. Si
+   * la hora pasó con la pestaña escondida, o si el voto contestó ya sin tiempo, antes una lectura más, con su tope, decide.
+   */
+  async function esperarQueSeActive(t: Toque): Promise<boolean> {
+    const sinTiempo = Date.now() >= t.hasta;
+    const mirar = async (tope: number): Promise<boolean> => {
       try {
-        const e = await conTopeSimple(cuenta.estadoOficial(true), TOPE_LECTURA_MS);
+        const e = await conTopeDelPaso(cuenta.estadoOficial(true), tope);
         if (cerrado) return false;
         st.est = e;
-        if (e.activacion === "lista") return true;
+        return e.activacion === "lista";
       } catch {
-        /* se mira otra vez */
+        return false;
       }
+    };
+    while (Date.now() < t.hasta) {
+      await pausaDelPaso(CADA_LECTURA_MS, t.hasta);
+      if (cerrado) return false;
+      if (Date.now() >= t.hasta) break;
+      if (await mirar(topeDe(t, TOPE_LECTURA_MS))) return true;
+      if (cerrado) return false;
     }
-    return false;
+    return !cerrado && (sinTiempo || vencioEscondida(t.hasta)) && (await mirar(Date.now() + TOPE_LECTURA_MS));
   }
 
   /**
@@ -1756,7 +2324,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * abrir mientras el servidor contesta, no canjean dos veces (`canjearUnaVez`). Un cupón escrito se guarda en la pestaña
    * antes de mandarlo, así no se pierde si se cierra el paso; se olvida cuando se canjea, o si no sirve.
    */
-  async function usarCupon(): Promise<void> {
+  async function usarCupon(t: Toque): Promise<void> {
     if (!acceso || st.corre === "canjeando" || acc.cadena || acc.fallo) return;
     const codigo = acc.escribiendo ? normalizar(campoCupon.value) : acceso.cuponGuardado();
     if (!codigo) {
@@ -1768,20 +2336,32 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       return;
     }
     if (acc.escribiendo) acceso.guardarCupon(codigo);
+    // Con un cupón, lo que siga lo dice su canje: un pago de antes sin confirmar ya no manda en Probar de nuevo.
+    pagoPorConfirmar = false;
     acc.error = null;
     st.falla = null;
     st.aviso = null;
     correr("canjeando");
     pintar();
+    const pagosAntes = pagosLlegados;
     const r = await canjearUnaVez(acceso, codigo);
     if (cerrado) return;
     correr(null);
+    // Si mientras este canje estaba en camino llegó el pago, la persona ya pagó: lo que no salió del cupón se calla, no
+    // vuelve a abrir el campo ni tapa la caja del pago, que sigue su camino. Sin eso (también mientras se mira un pago que
+    // no llegó), como siempre.
+    const llegoElPago = pagosLlegados !== pagosAntes;
+    if (!r.ok && llegoElPago) {
+      if (CUPON_QUE_NO_SIRVE.has(r.motivo)) olvidarElCupon(acceso, codigo);
+      pintar();
+      return;
+    }
     if (!r.ok) {
       acc.error = { clave: r.clave, vars: r.vars };
       acc.arreglo = arregloDe(r);
       if (CUPON_QUE_NO_SIRVE.has(r.motivo)) {
         // Ese cupón no sirve: se olvida, y queda escrito en el campo para corregirlo (la principal, apagada hasta que cambie).
-        acceso.olvidarCupon();
+        olvidarElCupon(acceso, codigo);
         acc.escribiendo = true;
         acc.codigoMalo = codigo;
         campoCupon.value = mostrar(codigo);
@@ -1796,9 +2376,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // El mismo cupón otra vez, y ya gastado: el servidor no suma nada y no quedan sorteos. Seguir llevaba a «Listo» y la
     // compuerta volvía a «Se te acabaron» sin decir por qué: se dice que ese cupón ya se usó, como un cupón que no sirve.
     if (r.datos.repetido && r.datos.sorteosSumados === 0 && r.datos.sorteos.quedan === 0) {
+      // Con el pago llegado mientras se canjeaba, como un cupón que no sirve: no vuelve a abrir el campo.
+      if (llegoElPago) {
+        olvidarElCupon(acceso, codigo);
+        pintar();
+        return;
+      }
       acc.error = { clave: "altaErrUsado" };
       acc.arreglo = "probar";
-      acceso.olvidarCupon();
+      olvidarElCupon(acceso, codigo);
       acc.escribiendo = true;
       acc.codigoMalo = codigo;
       campoCupon.value = mostrar(codigo);
@@ -1809,6 +2395,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
     // El servidor ya lo tiene: desde acá, nada vuelve a canjear.
     acc.codigoMalo = null;
+    versionDelAcceso += 1;
     acc.estado = "con";
     acc.por = "cupon";
     acc.delRegalo = false;
@@ -1816,21 +2403,22 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     acc.canjeado = r.datos.sorteosSumados > 0 ? r.datos.sorteosSumados : r.datos.sorteos.quedan;
     acc.escribiendo = false;
     campoCupon.value = "";
-    await seguirTrasElAcceso(r.datos.sigue);
+    await seguirTrasElAcceso(r.datos.sigue, t);
   }
 
   /**
    * Lo que sigue cuando el servidor ya dio el acceso (el canje de un cupón o el regalo), según su `sigue`. Crear la
    * billetera y abrir la cuenta desde el servidor todavía no están: el acceso quedó, y se sigue al volver.
    */
-  async function seguirTrasElAcceso(sigue: Sigue): Promise<void> {
+  async function seguirTrasElAcceso(sigue: Sigue, t: Toque): Promise<void> {
     const desde: PasoDelCanje | null = sigue === "lista" ? "estado" : sigue === "activar" && acc.fondeo === "inmediato" ? "pedido" : null;
     if (!desde) {
       acc.fallo = "estado";
+      acc.motivo = null;
       pintar();
       return;
     }
-    await seguirCadena(desde);
+    await seguirCadena(desde, t);
   }
 
   /**
@@ -1842,7 +2430,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    *   se activó (`altaSinActivarAhora`), un tope de intentos dice cuántos minutos esperar, y sin red, que no se pudo.
    *   Con todos esos, «Activar mi cuenta» vuelve a probar.
    */
-  async function usarBienvenida(): Promise<void> {
+  async function usarBienvenida(t: Toque): Promise<void> {
     if (!acceso?.reclamar || st.corre !== null || acc.cadena || acc.fallo) return;
     const pedir = acceso.reclamar;
     acc.error = null;
@@ -1852,9 +2440,11 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     pintar();
     let r: ResultadoDeAlta<ReclamoDelRegalo>;
     try {
-      r = await conTopeSimple(pedir.call(acceso), TOPE_LECTURA_SERVIDOR_MS);
-    } catch {
-      r = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
+      r = await conTopeDelPaso(pedir.call(acceso), topeDe(t, TOPE_LECTURA_SERVIDOR_MS));
+    } catch (x) {
+      // El servidor no contestó a tiempo: que tarda. Un pedido que lanzó es como sin red. Con los dos, Activar mi cuenta
+      // vuelve a probar.
+      r = { ok: false, clave: mensaje(x) === "tarda" ? "clErrTarda" : "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
     if (cerrado) return;
     correr(null);
@@ -1862,7 +2452,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       if (r.motivo === "ya-tiene-acceso") {
         // El acceso ya estaba (otra pestaña, un toque de antes): lo que sigue es del regalo, sea cual sea su nombre.
         acc.delRegalo = true;
-        return seguirConElAccesoDeAhora();
+        return seguirConElAccesoDeAhora(t);
       }
       // Un servicio que no conoce el regalo (volvió a una versión de antes): la caja del cupón, como antes del regalo.
       if (r.estado === 404) {
@@ -1886,22 +2476,24 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     acc.canjeado = r.datos.sorteosSumados > 0 ? r.datos.sorteosSumados : r.datos.sorteos.quedan;
     acc.sorteosDelRegalo = r.datos.sorteos;
     acc.regaloLleno = r.datos.regalo === "lleno";
-    await seguirTrasElAcceso(r.datos.sigue);
+    await seguirTrasElAcceso(r.datos.sigue, t);
   }
 
   /**
    * El servidor dijo que la persona ya tiene acceso: se le pregunta el estado de ahora y, si lo confirma, se sigue la
    * cadena desde donde está la cuenta (sin pedido de crearla todavía, a esperarlo). Si no lo confirma, la caja que toque.
    */
-  async function seguirConElAccesoDeAhora(): Promise<void> {
+  async function seguirConElAccesoDeAhora(t: Toque): Promise<void> {
     if (!acceso) return;
     correr("revisando");
     pintar();
     let e: ResultadoDeAlta<EstadoDeAlta>;
     try {
-      e = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
-    } catch {
-      e = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
+      e = await conTopeDelPaso(acceso.estado(), topeDe(t, TOPE_LECTURA_SERVIDOR_MS));
+    } catch (x) {
+      // No contestó a tiempo: que tarda. Una pregunta que lanzó es como sin red. Con las dos, Probar de nuevo vuelve a
+      // preguntar.
+      e = { ok: false, clave: mensaje(x) === "tarda" ? "clErrTarda" : "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
     if (cerrado) return;
     correr(null);
@@ -1910,7 +2502,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       pintar();
       return;
     }
-    await seguirTrasElAcceso(st.est.activacion === "lista" ? "lista" : "activar");
+    await seguirTrasElAcceso(st.est.activacion === "lista" ? "lista" : "activar", t);
   }
 
   /**
@@ -1919,13 +2511,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * la cadena termina. Sin respuesta, o sin la cuenta, lanza `sin-acceso`, y «Probar de nuevo» pregunta otra vez antes
    * de votar.
    */
-  async function accesoParaVotar(): Promise<"si" | "no"> {
+  async function accesoParaVotar(t: Toque): Promise<"si" | "no"> {
     if (!acceso) throw new Error("sin-acceso");
     let e: ResultadoDeAlta<EstadoDeAlta>;
     try {
-      e = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
-    } catch {
-      throw new Error("sin-acceso");
+      e = await conTopeDelPaso(acceso.estado(), Math.min(Date.now() + TOPE_LECTURA_SERVIDOR_MS, votarAntesDe(t)));
+    } catch (x) {
+      // No contestó mientras el voto todavía podía salir: tarda, sin votar.
+      throw new Error(mensaje(x) === "tarda" ? "tarda" : "sin-acceso");
     }
     if (cerrado) return "no";
     const mia = cuentaDelAcceso(acceso);
@@ -1952,11 +2545,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     throw new Error("sin-acceso");
   }
 
-  /** Lo que sigue al canje, desde `desde`. Si algo no sale, `altaCuponGuardado` y «Probar de nuevo» sigue desde ahí. */
-  async function seguirCadena(desde: PasoDelCanje): Promise<void> {
+  /**
+   * Lo que sigue al canje, desde `desde`, dentro de la hora del toque `t`. Si algo no sale, la falla con su motivo, y
+   * Probar de nuevo sigue desde ahí, con un toque nuevo. Con la cuenta ya activada, nunca una falla: se ve lista.
+   */
+  async function seguirCadena(desde: PasoDelCanje, t: Toque): Promise<void> {
     if (!acceso || acc.cadena) return;
     acc.cadena = true;
     acc.fallo = null;
+    acc.motivo = null;
     st.falla = null;
     st.aviso = null;
     let paso: PasoDelCanje = desde;
@@ -1965,9 +2562,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       if (paso === "pedido") {
         correr("activando");
         pintar();
-        const p = await esperarPedido();
+        const p = await esperarPedido(t);
         if (cerrado) return;
-        if (p === "no") throw new Error("sin-pedido");
+        if (p !== "hay" && p !== "lista") throw new Error(p);
         paso = p === "lista" ? "estado" : "activar";
       }
       if (paso === "activar") {
@@ -1975,13 +2572,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
         pintar();
         // Falla cerrado: el voto le cuesta créditos a Tinkazo. Antes de pedirlo, el servidor confirma con la sesión de
         // ahora que esta misma cuenta tiene acceso. Si el acceso quedó en otra cuenta, o el servidor no lo ve, no se vota.
-        if ((await accesoParaVotar()) === "no") return;
+        if ((await accesoParaVotar(t)) === "no") return;
         if (cerrado) return;
         // La página se está yendo: sin votar, queda la falla de hoy y su Probar de nuevo, que sale de un toque.
         if (recargando) throw new Error("tarda");
-        let r: ResultadoDeActivar | "esperada" = await votarLaActivacion();
+        let r: ResultadoDeActivar | "esperada" = await votarLaActivacion(t);
         if (cerrado) return;
-        if (r === "pendiente") r = (await esperarQueSeActive()) ? "esperada" : "pendiente";
+        if (r === "pendiente") r = (await esperarQueSeActive(t)) ? "esperada" : "pendiente";
         if (cerrado) return;
         if (r !== "activada" && r !== "esperada") throw new Error(r === "no-hay" ? "sin-pedido" : "tarda");
         st.est = { ...st.est, activacion: "lista" };
@@ -1990,19 +2587,38 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       }
       correr("revisando");
       pintar();
-      const e = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
+      let e: ResultadoDeAlta<EstadoDeAlta> | null;
+      try {
+        e = await conTopeDelPaso(acceso.estado(), topeDe(t, TOPE_LECTURA_SERVIDOR_MS));
+      } catch {
+        e = null;
+      }
       if (cerrado) return;
-      if (!e.ok) {
-        if (e.clave === "clErrSesion") st.falla = "sesion";
-        // El acceso quedó en otra cuenta: probar de nuevo no lo arregla, se dice con su texto (escribirnos o Prueba).
-        if (e.clave === "altaErrCuentaDeOtro") {
-          aplicarAcceso(e);
+      if (e && !e.ok && e.clave === "clErrSesion") {
+        st.falla = "sesion";
+        throw new Error("estado");
+      }
+      // El acceso quedó en otra cuenta: probar de nuevo no lo arregla, se dice con su texto (escribirnos o Prueba).
+      if (e && !e.ok && e.clave === "altaErrCuentaDeOtro") {
+        aplicarAcceso(e);
+        acc.cadena = false;
+        correr(null);
+        pintar();
+        return;
+      }
+      if (!e || !e.ok) {
+        // Con la cuenta ya activada no se muestra una falla: se ve lista, y el acceso y la cuenta se vuelven a leer de fondo.
+        // Si el servidor después dice que no hay acceso, vuelve la caja del cupón.
+        if (st.est.activacion === "lista") {
           acc.cadena = false;
           correr(null);
+          st.aviso = activo && st.est.proteccion !== "lista" ? "clActivada" : null;
           pintar();
+          void releerElAccesoTrasActivar();
+          void leer(false);
           return;
         }
-        throw new Error("estado");
+        throw new Error(e ? "estado" : "tarda");
       }
       aplicarAcceso(e);
       acceso.refrescarCupo();
@@ -2016,7 +2632,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       acc.cadena = false;
       correr(null);
       const m = mensaje(x);
-      if (paso === "activar" && !["sin-pedido", "tarda", "sin-acceso"].includes(m)) {
+      if (paso === "activar" && !["sin-pedido", "tarda", "red", "sin-acceso"].includes(m)) {
         // La activación falló con lo suyo: sin sesión, o sin arreglo desde acá, se dice como siempre.
         const f = fallaDeActivar(x, cuentaSesionViva());
         if (f === "sesion" || f === "tope") {
@@ -2031,6 +2647,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
         return;
       }
       acc.fallo = paso;
+      acc.motivo = motivoTrasCanje(x, paso);
       pintar();
     }
   }
@@ -2184,11 +2801,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (a !== "recargar") recargando = false;
     switch (a) {
       case "activar":
-        return activar();
+        return activar(nuevoToque());
       case "leer":
         st.falla = st.falla === "sin-pedido" ? null : st.falla;
         correr("revisando");
         sondeoHasta = 0;
+        sondeoTope = Infinity;
+        sondeoCompleto = true;
         sondeoAgotado = false;
         pintar();
         return leer(true);
@@ -2230,12 +2849,18 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       // La etapa de salir a Prueba se cuenta cuando el cambio de modo se pidió y salió. La recarga empieza después de este
       // toque, así que el conteo todavía sale de esta página.
       case "pasar-a-prueba":
-        if (salidas.puedePasarAPrueba() && salidas.pasarAPrueba()) contarPasoOficial("prueba", network.name);
+        if (salidas.puedePasarAPrueba() && salidas.pasarAPrueba()) {
+          borrarCanjesSinRespuesta();
+          contarPasoOficial("prueba", network.name);
+        }
         return;
       case "practicar": {
         if (!salidas.puedePasarAPrueba()) return;
         const salio = salidas.practicarEnPrueba ? salidas.practicarEnPrueba() : salidas.pasarAPrueba();
-        if (salio) contarPasoOficial("prueba", network.name);
+        if (salio) {
+          borrarCanjesSinRespuesta();
+          contarPasoOficial("prueba", network.name);
+        }
         return;
       }
       case "salir-y-entrar":
@@ -2273,13 +2898,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
         pintar();
         return;
       case "usar-cupon":
-        return usarCupon();
+        return usarCupon(nuevoToque());
       case "reclamar":
-        return usarBienvenida();
+        return usarBienvenida(nuevoToque());
       case "leer-acceso":
-        return leerAcceso();
+        // Con una orden pagada sin el acceso confirmado, leerlo otra vez sigue el camino del pago recibido.
+        return pagoPorConfirmar ? alLlegarElPago() : leerAcceso();
       case "seguir-cupon":
-        if (acc.fallo) return seguirCadena(acc.fallo);
+        if (acc.fallo) return seguirCadena(acc.fallo, nuevoToque());
         return;
       case "comprar":
         if (!compra.alta) return;
@@ -2511,6 +3137,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   function cerrar(valor: boolean, sinFoco = false): void {
     if (cerrado) return;
     cerrado = true;
+    votoSalioEn = null;
     // Con `aPedido` el paso se vuelve a abrir sin recargar: la marca del código mandado diría que se recargó, y no sería cierto.
     if (op.aPedido) marcarCodigo(false);
     sondeoDelPago?.parar();
@@ -2566,7 +3193,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     window.addEventListener("online", alVolverLaRed);
     // Volver a la pestaña, o que cambie la conexión: la espera se mira en el acto. Sin una espera en curso, nada.
     const mirarLaEspera = (): void => {
-      if (giraDesde !== 0 && document.visibilityState !== "hidden") pintar();
+      if (giraDesde === 0) return;
+      if (document.visibilityState === "hidden") estuvoOculta = true;
+      else pintar();
     };
     document.addEventListener("visibilitychange", mirarLaEspera);
     window.addEventListener("online", mirarLaEspera);
@@ -2578,6 +3207,30 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       document.removeEventListener("visibilitychange", mirarLaEspera);
       window.removeEventListener("online", mirarLaEspera);
       window.removeEventListener("offline", mirarLaEspera);
+    };
+  }
+  if (typeof window !== "undefined") {
+    // Las esperas de un toque se miden con la hora de pared: al volver a la pestaña (o al volver la página desde la caché
+    // del navegador), cada una mira su hora en el acto, porque el celular congela los temporizadores de una pestaña
+    // escondida. Se anota cuándo estuvo escondida, para leer una vez más si la hora del toque pasó ahí. Nunca vota.
+    if (document.visibilityState === "hidden") ocultaDesde = Date.now();
+    const alCambiarLaVista = (): void => {
+      if (document.visibilityState === "hidden") {
+        ocultaDesde ??= Date.now();
+        return;
+      }
+      if (ocultaDesde !== null) ultimaOculta = { desde: ocultaDesde, hasta: Date.now() };
+      ocultaDesde = null;
+      for (const mirar of [...alVolverALaVista]) mirar();
+    };
+    document.addEventListener("visibilitychange", alCambiarLaVista);
+    window.addEventListener("pageshow", alCambiarLaVista);
+    const antes = soltarAvisos;
+    soltarAvisos = () => {
+      antes();
+      document.removeEventListener("visibilitychange", alCambiarLaVista);
+      window.removeEventListener("pageshow", alCambiarLaVista);
+      alVolverALaVista.clear();
     };
   }
   st.codigoRecargado = st.est.proteccion !== "lista" && leerMarca();

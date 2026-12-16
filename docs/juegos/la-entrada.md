@@ -4,6 +4,8 @@ El Carnaval de Oruro, contado por fraternidades. Una banda de bronces abre el de
 
 *En inglés: [la-entrada.en.md](la-entrada.en.md).*
 
+**Fuera del selector desde el 8 de diciembre de 2026** (decisión del proyecto, [issue 333](https://github.com/nema1502/tinkazo/issues/333)): es una danza de grupos y la sala ve comparsas, no personas. Queda en observación para ver si tiene arreglo. Sigue abriendo con `?demo=oruro`; su captura se queda como fondo de su tarjeta y su código no se tocó.
+
 **Identificador:** `oruro` · **Probalo:** [tinkazo.app/?demo=oruro](https://tinkazo.app/?demo=oruro) · **Agregado:** 28 de septiembre de 2026, como Carnaval de Oruro · **Por fraternidades:** 21 de octubre de 2026
 
 ## Por qué La Entrada

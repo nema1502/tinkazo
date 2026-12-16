@@ -182,6 +182,23 @@ describe("el cliente contra el servicio de verdad", () => {
     expect(await estadoPublico(BASE_LOCAL, "ZZZZZZZZ", null, dep())).toBe("terminada");
   });
 
+  it("pasada la hora de cierre, quien ya estaba vuelve desde otro celular con la cuenta de su sesión y una persona nueva lee cerro", async () => {
+    await montar();
+    const ana = personaDePrueba(mundo, 1);
+    expect(await anotar(await cuerpoDe(ana.token, ana.llave))).toMatchObject({ ok: true, ya: false });
+    mundo.proveedor.llamadas = {};
+    vi.setSystemTime(AHORA + 3_600_000 + 60_000);
+    // Otro celular: otra sesión de la misma persona y otra llave.
+    const token = `${ana.token.slice(0, -4)}otro`;
+    mundo.proveedor.sesiones.set(token, { usuario: ana.usuario, contenido: { wallet: ana.cuenta } });
+    const otraLlave = "otro-celular".padEnd(22, "x");
+    expect(await anotar({ ...(await cuerpoDe(token, otraLlave)), cuenta: ana.cuenta })).toEqual({ ok: true, cuenta: ana.cuenta, ya: true });
+    expect(await miEstado(BASE_LOCAL, sala.id, ana.cuenta, otraLlave, dep())).toMatchObject({ anotada: true });
+    const nueva = personaDePrueba(mundo, 2);
+    expect(await anotar({ ...(await cuerpoDe(nueva.token, nueva.llave)), cuenta: nueva.cuenta })).toEqual({ ok: false, motivo: "cerro" });
+    expect(mundo.proveedor.llamadas).toEqual({ "/v3/tokens/verify": 1 });
+  });
+
   it("miEstado con la llave correcta dice anotada y con otra no", async () => {
     await montar();
     const persona = personaDePrueba(mundo, 7);

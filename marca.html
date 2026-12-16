@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-titulo-clave="maTitulo" data-desc-clave="maDesc">
+<html lang="es" data-campanas="%VITE_CAMPANAS%" data-titulo-clave="maTitulo" data-desc-clave="maDesc">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -36,15 +36,21 @@
     <nav class="topnav" aria-label="Páginas" data-i-aria="maPaginas">
       <a href="/#sortear" class="nav-app" data-i="navSortear">Sortear</a>
       <a href="/#mis-sorteos" data-i="navMis">Mis sorteos</a>
+      <!-- La entrada de las empresas, la misma de la portada: se ve solo con las campañas abiertas (el atributo data-campanas de html y styles.css). Esta, con el nombre corto, va en la fila del celular desde 412 px. La de Más lleva los dos nombres y en escritorio va en la fila. -->
+      <a href="/crear-campana.html" class="nav-empresas-cel" data-campana-enlace data-i="navEmpresasC">Empresas</a>
       <div class="mas">
         <button type="button" class="mas-btn" aria-expanded="false" aria-controls="mas-lista" data-i="navMas">Más</button>
         <div class="mas-lista" id="mas-lista">
           <a href="/juegos.html" data-i="navJuegos">Juegos</a>
           <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
+          <a href="/crear-campana.html" data-campana-enlace><span class="nav-emp-l" data-i="navEmpresas">Para empresas</span><span class="nav-emp-c" data-i="navEmpresasC">Empresas</span></a>
         </div>
       </div>
     </nav>
-    <nav class="langs" aria-label="Idioma" data-i-aria="maIdioma"><button id="l-es" class="on">es</button><button id="l-en">en</button></nav>
+    <nav class="langs" aria-label="Idioma" data-i-aria="maIdioma">
+      <button id="l-es" class="on" data-i-aria="langEs" data-i-title="langEs" aria-label="Español (español)" title="Español (español)">es</button>
+      <button id="l-en" data-i-aria="langEn" data-i-title="langEn" aria-label="English (inglés)" title="English (inglés)">en</button>
+    </nav>
   </div>
 </header>
 <main class="marca">
@@ -329,7 +335,7 @@
         </div>
         <div class="marca-copia">
           <div class="marca-copia-cab"><span data-i="maSp100T">En 100 palabras, para la presentación de sponsors</span><button type="button" class="mini" data-copiar="sp-d100" data-i="maCopiar">Copiar</button></div>
-          <p id="sp-d100" data-i="maSpD100">Tinkazo es una herramienta boliviana para hacer sorteos que cualquiera puede comprobar, pensada para comunidades, meetups, clases y eventos. Quien organiza pega la lista de participantes y Tinkazo la cierra antes de sortear, así nadie puede cambiarla después. El ganador sale de un número público que nadie conoce de antemano, y cualquiera puede repetir la cuenta desde un enlace o un QR. El resultado se cuenta en la pantalla con diez juegos de Bolivia, como la carrera de llamas, el Guajojó, el Toborochi o La Entrada. Participar en un sorteo es gratis, siempre. Más en tinkazo.app y en Instagram, @tinkazo.app.</p>
+          <p id="sp-d100" data-i="maSpD100">Tinkazo es una herramienta boliviana para hacer sorteos que cualquiera puede comprobar, pensada para comunidades, meetups, clases y eventos. Quien organiza pega la lista de participantes y Tinkazo la cierra antes de sortear, así nadie puede cambiarla después. El ganador sale de un número público que nadie conoce de antemano, y cualquiera puede repetir la cuenta desde un enlace o un QR. El resultado se cuenta en la pantalla con siete juegos de Bolivia, como la carrera de llamas, el Guajojó, el Toborochi o la piñata. Participar en un sorteo es gratis, siempre. Más en tinkazo.app y en Instagram, @tinkazo.app.</p>
         </div>
       </div>
       <h4 data-i="maSpPostT">Tres textos para redes, sugeridos para que publiquen los organizadores</h4>
@@ -888,9 +894,9 @@
         </div>
       </figure>
       <figure class="marca-qr-extra">
-        <div class="marca-vista marca-qr-codigo"><img src="/marca/qr/qr-juegos-blanco.svg" width="370" height="370" alt="Código QR que lleva a la página de los diez juegos" data-i-alt="maQrJuegosAlt" loading="lazy" /></div>
-        <figcaption id="qr-juegos" data-i="maQrJuegosT">Los diez juegos</figcaption>
-        <p class="marca-qr-desc" data-i="maQrJuegosB">Los diez juegos con que se cuenta el sorteo.</p>
+        <div class="marca-vista marca-qr-codigo"><img src="/marca/qr/qr-juegos-blanco.svg" width="370" height="370" alt="Código QR que lleva a la página de los juegos" data-i-alt="maQrJuegosAlt" loading="lazy" /></div>
+        <figcaption id="qr-juegos" data-i="maQrJuegosT">Los juegos</figcaption>
+        <p class="marca-qr-desc" data-i="maQrJuegosB">Los juegos con que se cuenta el sorteo.</p>
         <p class="marca-qr-lleva"><span data-i="maQrLleva">Lleva a</span> <code>tinkazo.app/<wbr>juegos.html</code></p>
         <div class="marca-descargas">
           <a class="mini" href="/marca/qr/qr-juegos-blanco.svg" download="tinkazo-qr-juegos.svg" aria-describedby="qr-juegos" data-i="maSvg">Descargar SVG</a>
@@ -1320,22 +1326,29 @@
 </main>
 <footer><div class="bar">
   <span data-i="footL">Tinkazo</span>
-  <nav class="pies" aria-label="Secciones" data-i-aria="maSecciones">
+  <nav class="pies pies-corto" aria-label="Secciones" data-i-aria="maSecciones">
     <a href="/juegos.html" data-i="navJuegos">Juegos</a>
     <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
-    <a href="/historia.html" data-i="navHistoria">Historia</a>
-    <a href="/marca.html" aria-current="page" data-i="navMarca">Marca</a>
-    <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
     <a href="/precios.html" data-i="navPrecios">Precios</a>
+    <a href="/crear-campana.html" data-campana-enlace data-i="navEmpresas">Para empresas</a>
     <a href="/terminos.html" data-i="navTerminos">Términos</a>
-    <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
-    <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
-    <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
-    <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
-    <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
-    <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
-    <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
     <a href="https://tally.so/r/KpzoAA" target="_blank" rel="noopener" data-feedback="pie" data-i="navFeedback">Contanos qué mejorar</a>
+    <!-- Abierto al cargar: adentro va la página actual, que con el plegado cerrado no se vería ni se anunciaría. -->
+    <details class="pies-mas" open>
+      <summary data-i="navMasPaginas">Más páginas</summary>
+      <div class="pies-lista">
+        <a href="/historia.html" data-i="navHistoria">Historia</a>
+        <a href="/marca.html" aria-current="page" data-i="navMarca">Marca</a>
+        <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
+        <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
+        <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
+        <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
+        <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
+        <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
+        <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
+        <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
+      </div>
+    </details>
   </nav>
   <span data-i="footR">Hecho con ♥ en Bolivia</span>
 </div></footer>

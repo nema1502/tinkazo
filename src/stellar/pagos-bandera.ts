@@ -6,6 +6,6 @@
  * Es un archivo propio y mínimo a propósito: la página de verificación lo trae siempre para preguntar, y con la bandera
  * apagada no baja nada más (ni el panel, ni sus textos, ni la lectura de la red).
  */
-export function pagosActivos(env: Record<string, unknown> = import.meta.env): boolean {
-  return env.VITE_PAGOS === "1";
+export function pagosActivos(env?: Record<string, unknown>): boolean {
+  return (env ? env.VITE_PAGOS : import.meta.env.VITE_PAGOS) === "1";
 }

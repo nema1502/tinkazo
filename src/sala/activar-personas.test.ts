@@ -148,7 +148,7 @@ describe("con las campañas de personas apagadas en la sala", () => {
       expect(r.status, JSON.stringify(cambios)).toBe(409);
       expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
     }
-    // El pago de la prueba es de después del corte: no la abre, y el portero no da ningún acceso.
+    // El pago de la prueba es reciente y la nota no figura como de cuentas: no la abre, y el portero no da ningún acceso.
     expect(m.portero.llamadas).toEqual([]);
   });
 });
@@ -236,7 +236,8 @@ describe("los fondos de una campaña de personas", () => {
     m.horizon.saldo = "100.0000000";
     expect((await m.activar(pedido({}))).status).toBe(409);
     expect((await m.activar(pedido({ identidad: "cuenta" }))).status).toBe(409);
-    // Solo se miran los pagos de antes del corte (el de la prueba es de después), y el portero no da ningún acceso.
+    // La nota no figura como de cuentas: sale antes de mirar la red y el portero no da ningún acceso.
+    expect(m.horizon.paginasPedidas).toBe(0);
     expect(m.portero.llamadas).toEqual([]);
   });
 });

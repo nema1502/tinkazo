@@ -44,7 +44,8 @@ import { musicOn, toggleMusic } from "./music";
 import { rotateWords } from "./ui/rotar";
 import { iniciarFeedback, origenDelResultado } from "./feedback";
 import { initMenuMas } from "./ui/menu";
-import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo, iniciarTemblorHero } from "./estilos-atencion";
+import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-atencion";
+import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { iniciarControlesDelEstadio } from "./ui/estadio-controles";
 import { logoParaSellar } from "./logo-guardado";
 import { iniciarLogo } from "./ui/logo-ui";
@@ -607,10 +608,12 @@ setLang(initialLang());
 // La palabra del sticker rota después de traducir: el texto sale del diccionario.
 rotateWords();
 // Las animaciones de atención (estilos-atencion.ts): el temblor de los botones
-// del hero tras ~8 s sin interactuar, el destello periódico del pie y el hover
-// vivo en las capturas de la portada. Ninguna decide nada del sorteo. Hoy entran
-// apagadas: cada una tiene su interruptor en ATENCION_PRENDIDA (ver TODO(merge-115)
-// en estilos-atencion.ts sobre los valores que traía guido/final).
+// del hero tras ~8 s sin interactuar (pocas veces, solo si se ve y nunca en la
+// demo, en estilos-atencion-temblor.ts: es solo de la portada y así no viaja a
+// la página del celular), el destello periódico del pie y el hover vivo en las
+// capturas de la portada. Ninguna decide nada del sorteo. Cada una tiene su
+// interruptor en ATENCION_PRENDIDA: las cuatro piezas corren desde que se
+// arreglaron (issues 70 y 71).
 iniciarTemblorHero();
 iniciarDestelloPie();
 iniciarHoverVivo(".portada-juegos a");

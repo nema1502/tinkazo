@@ -20,7 +20,7 @@ Es un script aparte de los otros (enlaces, portero, sala, música): un error ac�
 
 ## La API
 
-Solo desde `https://tinkazo.app`, `www`, las vistas de Vercel y `localhost` (cabecera `Origin`). Todo en JSON, hasta 512 bytes por pedido, `Cache-Control: no-store`.
+**Orígenes.** Solo desde `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>` (cabecera `Origin`). La lista vive en un solo lugar, `workers/origenes.ts`, y cambiarla es un renglón ahí. El portero tiene su propia copia de la regla, en `workers/patrocinio/src/http.ts`: cambiar la lista pide cambiarla también ahí. Todo en JSON, hasta 512 bytes por pedido, `Cache-Control: no-store`.
 
 | Pedido | Qué hace |
 | --- | --- |
@@ -78,7 +78,11 @@ Del lado del portero (`workers/patrocinio/src/plan.ts`): espera como máximo 1,5
 
 ## Cabeceras de seguridad
 
-Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que enlaces y sala (`workers/cabeceras.ts`, las pone `servir`). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas:
+Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que enlaces y sala
+(`workers/cabeceras.ts`, las pone `servir`). Si algo falla sin que el servicio lo espere, contesta un `500` con
+`{"error":"interno"}` y las cabeceras de seguridad, pero sin las de CORS: para una página de otro origen
+sigue siendo un error de red, como antes. Esa falla ya no cuenta como un error de la plataforma: se nota por el estado 500 y por la
+línea que queda en el registro, que con la observabilidad apagada se ve solo con la cola en vivo. Las cabeceras son estas:
 
 | Cabecera | Valor |
 | --- | --- |

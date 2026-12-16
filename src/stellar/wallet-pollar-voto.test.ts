@@ -770,6 +770,18 @@ describe("el tope de negativas de la pestaña", () => {
     expect(veces("signTx")).toBe(3);
   });
 
+  it("cambiar de cuenta sin cerrar sesión borra también los canjes de cupón sin respuesta", async () => {
+    dejarRechazar();
+    await unaNegativa();
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.canjesSinRespuesta, JSON.stringify([{ h: "0123456789abcdef", t: Date.now() }]));
+    const otraPersona = Keypair.random().publicKey();
+    h.billetera = { address: otraPersona, provisioning: "READY", existsOnStellar: true };
+    pollarWallet.address = otraPersona;
+    elKitDevuelve(pedidoDe(armar({ origen: otraPersona, secuencia: "11" }), { account: otraPersona, signWith: otraPersona }));
+    await falla(pollarWallet.signUnsponsored(armar({ origen: otraPersona }).toXDR()));
+    expect(sessionStorage.getItem(MARCAS_DE_LA_CUENTA.canjesSinRespuesta)).toBeNull();
+  });
+
   it("lo incierto y los errores del kit no cuentan", async () => {
     const a = armar();
     elKitDevuelve(pedidoDe(a, { status: "APPROVED" }));
@@ -797,7 +809,7 @@ describe("la activación de la cuenta no cambia con el voto a mano", () => {
     h.impl.relay = async () => ({ status: 200, body: {}, request: aprobado(crear, { submit: { status: "SUCCESS", hash: hashDe(t) } }) });
     await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
     expect(h.config).toMatchObject({ cosignManual: true });
-    expect(llamadasDelVoto()).toEqual(["refreshWalletState", "pending", "recovery.status", "refresh", "verify", "relay"]);
+    expect(llamadasDelVoto()).toEqual(["refreshWalletState", "pending", "recovery.status", "refresh", "verify", "stamp", "relay"]);
   });
 });
 

@@ -77,6 +77,8 @@ export interface AccesoEnLaVista {
   cadena: boolean;
   /** Algo de lo que sigue al canje no salió: el cupón quedó en la cuenta y se puede seguir sin volver a canjearlo. */
   fallaTrasCanje: boolean;
+  /** Por qué no salió lo que sigue al canje, si se sabe: cambia el texto de la falla. Sin esto, el de siempre. */
+  motivoTrasCanje?: MotivoTrasCanje;
   /** La compra del primer paquete, solo con la compra prendida en el build. Sin esto, ninguna fila del pago. */
   pago?: PagoEnLaVista;
   /**
@@ -214,6 +216,12 @@ export type Falla =
   | "prot-tarda"
   | "prot-no-quedo"
   | "prot-red";
+
+/**
+ * Por qué no salió lo que sigue al canje, cuando se sabe: tardó, sin conexión, el pedido de crear la cuenta no apareció, la
+ * regla no dejó votar, o no hay servicio. Sin motivo, falló de verdad.
+ */
+export type MotivoTrasCanje = Extract<Falla, "tarda" | "red" | "sin-pedido" | "rara" | "servicio">;
 
 const FALLAS_DE_PROTEGER: ReadonlySet<Falla> = new Set<Falla>(["desbloqueo", "desbloqueo-bloqueado", "codigo-malo", "codigo-vencido", "codigo-viejo", "correo-fallo", "correo-malo", "prot-tarda", "prot-no-quedo", "prot-red"]);
 
@@ -457,6 +465,11 @@ export interface EntradaVista {
    */
   demora?: "recargar" | "pedido";
   /**
+   * Lo que gira no tiene salida porque no hay conexión (así lo acepta el diseño): el pie dice que no hay conexión, sin
+   * cambiar la acción principal, que sigue con el voto en curso. Sin decirlo, no se avisa.
+   */
+  sinConexion?: boolean;
+  /**
    * El paso se abrió antes del primer sello oficial (`VITE_CUENTA_AL_SORTEO`): `sorteo` suma Volver en todo estado que no
    * es el final y cambia lo que dice; `otro` (Tus dólares) suma Volver y nada más. Sin decirlo, el paso de siempre.
    */
@@ -552,6 +565,9 @@ function giraConSalida(e: EntradaVista, botones: readonly (Boton | null)[]): boo
   return botones.some((b) => b?.ocupado === true && (GIRAN_AL_ACTIVAR.has(b.accion) ? e.activacion !== "lista" : GIRAN_AL_MANDAR.has(b.accion)));
 }
 
+/** Las líneas de lo que corre que no dicen más que "esperá": sin conexión, el pie dice eso, que es lo útil. */
+const LINEAS_QUE_CEDEN_A_SIN_RED: ReadonlySet<string> = new Set(["clActivarHaciendo", "clActivarLento", "altaRevisando"]);
+
 /** La vista tiene una espera que lleva el reloj de la salida (`cuenta-lista.ts`). */
 export function esperaDelPaso(e: EntradaVista, v: Vista): boolean {
   return !v.final && giraConSalida(e, [v.principal, ...v.cajas.flatMap((c) => c.secundarios)]);
@@ -590,6 +606,19 @@ const TEXTO_DE_LA_FALLA: Record<Falla, string[]> = {
   "prot-tarda": ["protTarda"],
   "prot-no-quedo": ["protNoQuedo"],
   "prot-red": ["clErrRed"],
+};
+
+/**
+ * El texto de una falla después del canje, por su motivo. Con el cupón, que el cupón quedó en la cuenta (ya dice que pruebe
+ * de nuevo), salvo sin conexión: el texto de la regla dice que no cambió nada, y con un cupón recién canjeado eso no es
+ * cierto. Con el regalo, el texto de cada motivo.
+ */
+const TEXTO_TRAS_CANJE: Record<MotivoTrasCanje, { regalo: string; cupon: string }> = {
+  tarda: { regalo: "clErrTarda", cupon: "altaCuponGuardado" },
+  "sin-pedido": { regalo: "clErrSinPedido", cupon: "altaCuponGuardado" },
+  red: { regalo: "clErrRed", cupon: "clErrRed" },
+  rara: { regalo: "clErrRara", cupon: "altaCuponGuardado" },
+  servicio: { regalo: "clErrServicio", cupon: "altaCuponGuardado" },
 };
 
 const textos = (claves: string[]): Texto[] => claves.map((clave) => ({ clave }));
@@ -692,8 +721,9 @@ function accesoActual(e: EntradaVista, caja: CajaVista): Armado {
   }
   // Algo después del canje no salió: el cupón quedó en la cuenta, y «Probar de nuevo» sigue desde ahí.
   if (a.fallaTrasCanje) {
-    // Con el regalo no hay cupón que nombrar: lo que no salió es activar la cuenta.
-    const clave = a.delRegalo ? "clErrFallo" : "altaCuponGuardado";
+    // Una sola línea. Con el regalo no hay cupón que nombrar: el motivo, o que no se pudo activar la cuenta.
+    const m = a.motivoTrasCanje;
+    const clave = m ? TEXTO_TRAS_CANJE[m][a.delRegalo ? "regalo" : "cupon"] : a.delRegalo ? "clErrFallo" : "altaCuponGuardado";
     return { caja: { ...base, estado: "no-salio", error: textos([clave]) }, principal: boton("seguir-cupon", "clProbarDeNuevo") };
   }
   // Lo que sigue al canje: esperar el pedido, activar y volver a preguntar.
@@ -847,7 +877,9 @@ function filaDelPago(e: EntradaVista, caja: CajaVista, p: PagoEnLaVista): Armado
   const volver: Secundario = { ...boton("volver-pago", "clVolver"), forma: "texto" };
   const conArreglo = (b: Boton): Boton | null => principalDelArreglo(e, p.arreglo, b);
   const medio = (m: MedioDePago): Boton => (m.id === "saldo" ? boton("pago-saldo", m.clave) : { ...boton("pago-medio", m.clave), medio: m.id });
-  if (p.fase === "pidiendo") return { caja: { ...base, estado: "haciendo", ocupada: true }, principal: ocupado("pago-medio", "pagoPreparando") };
+  // Pidiendo la orden. Con `buscando`, la orden ya está pagada y se lee el acceso: lo mismo que mientras se mira el pago,
+  // sin el panel.
+  if (p.fase === "pidiendo") return { caja: { ...base, estado: "haciendo", ocupada: true }, principal: p.buscando ? ocupado("ya-pague", "pagoBuscando") : ocupado("pago-medio", "pagoPreparando") };
   const o = p.orden;
   const saldo = p.conSaldo?.saldo ?? null;
   if (p.fase === "elegir" || !o) {
@@ -899,7 +931,7 @@ function filaDelPago(e: EntradaVista, caja: CajaVista, p: PagoEnLaVista): Armado
     };
   }
   const corto = p.conSaldo?.corto ?? null;
-  const panel: PanelDePago = panelDe(o, e.correoSesion, p.idioma, corto ? textoDelCorto(corto, p.idioma) : null, !!p.cambio, p.noLlego);
+  const panel: PanelDePago = panelDe(o, e.correoSesion, p.idioma, corto ? textoDelCorto(corto, p.idioma) : null, !!p.cambio, p.noLlego, p.falta);
   // Mientras se paga, el cupón y las salidas van de texto: lo que pesa a la vista son los datos y Ya pagué.
   const secundarios: Secundario[] = [{ ...boton("tengo-cupon", "altaTengoCupon"), forma: "texto" }];
   if (p.tarda && !p.noLlego && !p.buscando) secundarios.push({ ...boton("no-llego", "pagoNoLlegoBoton"), forma: "texto" });
@@ -1206,6 +1238,15 @@ function vistaDeSiempre(entrada: EntradaVista): Vista {
   const demora = e.demora;
   const conDemora = demora !== undefined && giraConSalida(e, [principalFinal, ...cajas.flatMap((c) => c.secundarios)]);
   const notas: string[] = e.puedePasarAPrueba || premio || pago ? [] : ["modeSwitchBlocked"];
+  // Sin conexión mientras algo gira y sin salida a la vista: el pie lo dice, y solo en lugar de una línea genérica de
+  // lo que corre (o de ninguna). Una línea más específica (el desbloqueo, el pago, un aviso) queda como está. La principal
+  // no cambia, y con una falla o una caja de Probar de nuevo, donde nada gira, no se dice.
+  const linea = lineaDeEstado(e);
+  const sinRed =
+    e.sinConexion === true &&
+    demora === undefined &&
+    giraConSalida(e, [principalFinal, ...cajas.flatMap((c) => c.secundarios)]) &&
+    (linea === null || LINEAS_QUE_CEDEN_A_SIN_RED.has(linea.clave));
   return {
     final: false,
     titulo: "clTitulo",
@@ -1214,7 +1255,11 @@ function vistaDeSiempre(entrada: EntradaVista): Vista {
     principal: principalFinal,
     volver: puedeVolverDelCupon(e) ? boton("volver", "clVolver") : null,
     primerOficial: false,
-    estado: conDemora ? (demora === "pedido" ? { clave: "clErrTarda" } : (lineaDeEstado(e) ?? { clave: "clActivarLento" })) : lineaDeEstado(e),
+    estado: sinRed
+      ? { clave: "clSinRedEspera" }
+      : conDemora
+        ? (demora === "pedido" ? { clave: "clErrTarda" } : (lineaDeEstado(e) ?? { clave: "clActivarLento" }))
+        : linea,
     notas,
     salidas: {
       prueba: premio || pago || principalFinal?.accion === "pasar-a-prueba" ? null : { apagado: !e.puedePasarAPrueba },

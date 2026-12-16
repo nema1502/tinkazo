@@ -132,6 +132,14 @@ async function abrir(direccion = ENLACE): Promise<void> {
   await asentar();
 }
 
+/**
+ * Sigue dejando pasar el tiempo real de a poco hasta que se cumpla algo. Las pantallas de después del sorteo bajan con import()
+ * y en una máquina cargada (la primera prueba que las pide, que las transforma en frío) tardan más de lo que dura un asentar.
+ */
+async function hasta(cumple: () => boolean, tope = 60): Promise<void> {
+  for (let vuelta = 0; vuelta < tope && !cumple(); vuelta += 1) await asentar();
+}
+
 function cambiarAIngles(): void {
   h.lang = "en";
   h.cambiarIdioma?.();
@@ -496,6 +504,7 @@ describe("participar.html: la demostración", () => {
 
   it("prepara la pantalla pedida por la dirección", async () => {
     await abrir("?demo=campana&estado=ganaste");
+    await hasta(() => texto("#cmp-estado h1") !== undefined);
     expect(texto("#cmp-estado h1")).toBe("Ganaste");
     expect(texto("#cmp-estado .primary")).toBe("Recibir mi premio");
   });

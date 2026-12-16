@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 
 /**
- * El selector de juegos con un orden de turnos (`freeze.ts`): se ofrecen los que lo cuentan bien (ruleta, chovena, Guajojó y
+ * El selector de juegos con un orden de turnos (`freeze.ts`): se ofrecen los que lo cuentan bien (ruleta, Guajojó y
  * carrera) y los demás se ven apagados, con su motivo a la vista y sin poder elegirse. Si quedó elegido uno de esos (el de
  * otro sorteo), pasa solo a uno que sirva. El sorteo común no cambia en nada.
  */
@@ -53,8 +53,8 @@ vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
 
 const JUEGOS = ["race", "sapo", "trompo", "chovena", "pinata", "wheel", "quien", "trueque", "teleferico", "oruro", "guajojo", "toborochi"];
-const OFRECIDOS = ["wheel", "chovena", "guajojo"];
-const APAGADOS = ["sapo", "trompo", "pinata", "teleferico", "oruro", "toborochi", "race"];
+const OFRECIDOS = ["wheel", "guajojo"];
+const APAGADOS = ["sapo", "trompo", "pinata", "toborochi", "race"];
 
 const nombres = (n: number): string[] => Array.from({ length: n }, (_, i) => `Participante ${i + 1}`);
 
@@ -77,7 +77,7 @@ beforeEach(() => {
 });
 
 describe("el selector con un orden de turnos", () => {
-  it("con 18 turnos solo se ofrecen la ruleta, la chovena y el Guajojó: los demás quedan apagados", async () => {
+  it("con 18 turnos solo se ofrecen la ruleta y el Guajojó: los demás quedan apagados", async () => {
     armarPagina("Turnos", 18);
     const { pintarRecomendacion } = await import("./freeze");
     pintarRecomendacion(nombres(18));
@@ -89,9 +89,8 @@ describe("el selector con un orden de turnos", () => {
       expect(boton(g).disabled, g).toBe(true);
       expect(boton(g).classList.contains("atenuado"), g).toBe(true);
     }
-    // Los botones que ya no están en el selector (De pie y El Trueque, ocultos) no se tocan.
-    expect(boton("quien").disabled).toBe(false);
-    expect(boton("trueque").disabled).toBe(false);
+    // Los botones que ya no están en el selector (ocultos) no se tocan.
+    for (const g of ["quien", "trueque", "chovena", "teleferico", "oruro"]) expect(boton(g).disabled, g).toBe(false);
   });
 
   it("cada tarjeta apagada dice su motivo a la vista, no solo para el lector de pantalla", async () => {
@@ -109,7 +108,7 @@ describe("el selector con un orden de turnos", () => {
     expect(nota("sapo")?.textContent).toBe("Con 18 turnos no entra: la mesa del sapo tiene 12 agujeros.");
     expect(nota("race")?.textContent).toBe("Con 18 turnos no entra: la carrera tiene 8 carriles.");
     // Las notas de lo que se ofrece siguen para el lector de pantalla, como siempre.
-    expect(nota("chovena")?.classList.contains("sr-only")).toBe(true);
+    expect(nota("guajojo")?.classList.contains("sr-only")).toBe(true);
   });
 
   it("los motivos se vuelven a escribir al cambiar de idioma", async () => {
@@ -177,7 +176,7 @@ describe("un juego apagado que estaba elegido pasa solo a uno que sirva", () => 
   };
 
   it("el trompo, la piñata o el sapo elegidos antes pasan a la ruleta", async () => {
-    for (const g of ["trompo", "pinata", "sapo", "teleferico", "toborochi", "oruro", "race"]) {
+    for (const g of ["trompo", "pinata", "sapo", "toborochi", "race"]) {
       vi.resetModules();
       const { app, f } = await con(g);
       f.dejarUnJuegoQueSirva(nombres(18), "Turnos");
@@ -188,7 +187,7 @@ describe("un juego apagado que estaba elegido pasa solo a uno que sirva", () => 
   });
 
   it("uno de los que sirven queda como está", async () => {
-    for (const g of ["wheel", "chovena", "guajojo"]) {
+    for (const g of ["wheel", "guajojo"]) {
       vi.resetModules();
       const { app, f } = await con(g);
       f.dejarUnJuegoQueSirva(nombres(18), "Turnos");
@@ -223,8 +222,8 @@ describe("pedir más ganadores que personas", () => {
     armarPagina("Turnos", 5);
     const { pintarRecomendacion } = await import("./freeze");
     pintarRecomendacion(nombres(3));
-    for (const g of ["trompo", "pinata", "sapo", "teleferico", "toborochi", "oruro"]) expect(boton(g).disabled, g).toBe(true);
-    for (const g of ["wheel", "chovena", "guajojo"]) expect(boton(g).disabled, g).toBe(false);
+    for (const g of ["trompo", "pinata", "sapo", "toborochi"]) expect(boton(g).disabled, g).toBe(true);
+    for (const g of ["wheel", "guajojo"]) expect(boton(g).disabled, g).toBe(false);
   });
 
   it("un juego de premios que estaba elegido pasa a la ruleta", async () => {
@@ -242,5 +241,43 @@ describe("pedir más ganadores que personas", () => {
     const { pintarRecomendacion } = await import("./freeze");
     pintarRecomendacion(nombres(3));
     for (const g of JUEGOS) expect(boton(g).disabled, g).toBe(false);
+  });
+});
+
+describe("un juego que salió del selector no queda elegido", () => {
+  const FUERA = ["chovena", "teleferico", "oruro", "quien", "trueque"];
+  const con = async (juego: string) => {
+    armarPagina("Un premio", 1);
+    for (const g of FUERA) boton(g).hidden = true;
+    const { app } = await import("../state");
+    const f = await import("./freeze");
+    app.game = juego as never;
+    return { app, f };
+  };
+
+  it("cae en el recomendado, sin error", async () => {
+    for (const g of FUERA) {
+      vi.resetModules();
+      const { app, f } = await con(g);
+      f.dejarUnJuegoQueSeOfrezca(nombres(12), "Un premio");
+      expect(app.game, g).toBe("race");
+      expect(boton("race").classList.contains("on"), g).toBe(true);
+    }
+  });
+
+  it("uno que sigue en el selector queda como está", async () => {
+    for (const g of ["sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"]) {
+      vi.resetModules();
+      const { app, f } = await con(g);
+      f.dejarUnJuegoQueSeOfrezca(nombres(12), "Un premio");
+      expect(app.game, g).toBe(g);
+    }
+  });
+
+  it("la demo juega el que pide su enlace, aunque ya no esté en el selector", async () => {
+    history.replaceState(null, "", "/?demo=chovena&lang=es");
+    const { app, f } = await con("chovena");
+    f.dejarUnJuegoQueSeOfrezca(nombres(12), "Un premio");
+    expect(app.game).toBe("chovena");
   });
 });

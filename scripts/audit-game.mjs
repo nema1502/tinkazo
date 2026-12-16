@@ -148,10 +148,11 @@ async function run() {
     await page.screenshot(join(outDir, `juego-${game}.png`));
 
     // ------------------------------ 7. con dos premios, el juego dice los dos
-    // Salió un sorteo de dos ganadores en el que el juego y la voz anunciaban
-    // uno solo: "el ganador es tal". El auditor corría siempre con un premio,
-    // así que no podía verlo. La comprobación mira el comentario del estadio
-    // mientras el juego corre, que es donde estaba la mentira.
+    // El sello fija los dos lugares, pero la sala los ve de a uno. El primer
+    // show nombra al primero y, al pedir el siguiente premio, el segundo show
+    // nombra al segundo. Antes esta comprobación esperaba los dos en el primer
+    // show, así que ya no podía pasar. Ahora guarda el relato de cada show y
+    // exige los dos índices en el comprobante antes de seguir.
     // Y corre en un celular, que es donde el cartel del ganador tiene más
     // chance de no entrar: el tamaño de la tipografía sale del alto de la
     // pantalla, y en vertical eso no dice nada del ancho.
@@ -161,14 +162,35 @@ async function run() {
       screenWidth: 390, screenHeight: 844,
     });
     await dos.send("Page.navigate", { url: `${url}&nw=2` });
-    const dichos = new Set();
-    let salio = false;
+    const dichosPrimero = new Set();
+    const dichosSegundo = new Set();
+    let primero = false;
+    let segundo = false;
+    let selladoDos = false;
+    let nombresPrimero = [];
     let cartel = null;
-    for (let i = 0; i < 900 && !salio; i++) {
+    // El pedido del siguiente premio: cuántas veces se tocó el botón, en qué
+    // vuelta fue la última y si el segundo show llegó a arrancar.
+    let clics = 0;
+    let pedidoEn = -1;
+    let arranco = false;
+    // En la demostración la fila está oculta por estilo, pero el botón
+    // conserva el recorrido real del siguiente premio. Dice si lo encontró.
+    const pedirSiguiente = async () =>
+      (await dos.eval(`(() => {
+        const b = document.getElementById('btn-again-sin');
+        if (!b) return 'falta';
+        b.click();
+        return 'tocado';
+      })()`)) === "tocado";
+    for (let i = 0; i < 1800 && !segundo; i++) {
       const linea = await dos.eval(
         `(document.querySelector('.commentary') || {}).textContent || ''`,
       );
-      if (linea) dichos.add(linea.trim());
+      // Entre un show y el otro queda a la vista la última línea del primero:
+      // el relato del segundo se junta recién cuando ese show arrancó.
+      if (linea && !primero) dichosPrimero.add(linea.trim());
+      else if (linea && arranco) dichosSegundo.add(linea.trim());
       // El cartel es la BANDA amarilla ancha, no cualquier amarillo: el
       // confeti también es amarillo y cae contra los dos bordes, así que
       // contando píxeles sueltos la comprobación fallaba sola una de cada dos
@@ -179,7 +201,7 @@ async function run() {
       // Cada cuatro sondeos, no todos: leer el lienzo entero fuerza una
       // lectura de vuelta desde la GPU y le compite al juego por el hilo. El
       // cartel dura tres segundos, así que uno cada 0,8 no se pierde ninguno.
-      const am = i % 4 !== 0 ? "" : await dos.eval(`(() => {
+      const am = primero || i % 4 !== 0 ? "" : await dos.eval(`(() => {
         const cv = document.getElementById('pixi-canvas') || document.querySelector('.stadium canvas');
         if (!cv || document.getElementById('stadium').style.display !== 'block') return '';
         // Primero el rectángulo que anota el propio juego al dibujar el cartel,
@@ -232,17 +254,60 @@ async function run() {
         cartel = hallado;
         await dos.screenshot(join(outDir, `juego-${game}-celular-ganador.png`));
       }
-      salio = (await dos.eval(`String(document.querySelectorAll('.winner-name').length > 0)`)) === "true";
-      if (!salio) await sleep(200);
+      const cantidad = Number(await dos.eval(`document.querySelectorAll('.winner-name').length`));
+      if (!primero && cantidad > 0) {
+        const primerState = JSON.parse(await dos.eval(READ_STATE));
+        nombresPrimero = primerState.winners.map((x) => String(x).trim()).filter(Boolean);
+        const sellado = /winners=\[(\d+),(\d+)\]/.exec(primerState.proof);
+        selladoDos = !!sellado;
+        primero = true;
+        // Sin dos lugares sellados y un solo nombre no hay un segundo show que
+        // pedir. La comprobación ya falló y no abre otro sorteo.
+        if (!selladoDos || nombresPrimero.length !== 1) break;
+        // El primer show acaba de terminar. Se espera unos segundos antes de
+        // pedir el siguiente premio, como haría quien presenta la sala.
+        await sleep(3000);
+        // Sin el botón no hay segundo show que esperar: falla ahí y lo dice.
+        if (!(await pedirSiguiente())) break;
+        clics = 1;
+        pedidoEn = i;
+      } else if (primero && cantidad >= 2) {
+        segundo = true;
+        // Con el segundo nombre a la vista el show arrancó, aunque haya
+        // empezado y terminado entre dos sondeos.
+        arranco = true;
+      } else if (primero && !arranco) {
+        arranco = (await dos.eval(
+          `String(document.getElementById('stadium').style.display === 'block')`,
+        )) === "true";
+        // Unos 15 segundos sin que arranque: se pide una vez más. Si tampoco
+        // arranca, la comprobación falla ahí en lugar de esperar seis minutos.
+        if (!arranco && i - pedidoEn > 75) {
+          if (clics >= 2 || !(await pedirSiguiente())) break;
+          clics += 1;
+          pedidoEn = i;
+        }
+      }
+      if (!segundo) await sleep(200);
     }
     const dosState = JSON.parse(await dos.eval(READ_STATE));
     const nombres = dosState.winners.map((x) => String(x).trim()).filter(Boolean);
-    const anuncio = [...dichos].find((x) => nombres.length === 2 && nombres.every((n) => x.includes(n)));
-    check(
-      "con dos premios el juego anuncia a los dos",
-      salio && nombres.length === 2 && !!anuncio,
-      anuncio ? `"${anuncio.slice(0, 64)}"` : `en pantalla ${JSON.stringify(nombres)}`,
+    const anuncioPrimero = [...dichosPrimero].find(
+      (x) => nombresPrimero.length === 1 && x.includes(nombresPrimero[0]),
     );
+    const anuncioSegundo = [...dichosSegundo].find(
+      (x) => nombres.length === 2 && x.includes(nombres[1]),
+    );
+    const completo = primero && segundo && selladoDos && nombresPrimero.length === 1 &&
+      nombres.length === 2 && !!anuncioPrimero && !!anuncioSegundo;
+    const detalle = anuncioPrimero && anuncioSegundo
+      ? `primero "${anuncioPrimero.slice(0, 48)}" | segundo "${anuncioSegundo.slice(0, 48)}"`
+      : `dos sellados ${selladoDos}, ` +
+        (clics === 0
+          ? "el siguiente premio no se pidió"
+          : `siguiente premio pedido ${clics} vez/veces, segundo show ${arranco ? "arrancó" : "no arrancó"}`) +
+        `, primer show ${JSON.stringify(nombresPrimero)}, final ${JSON.stringify(nombres)}`;
+    check("con dos premios el juego anuncia a los dos", completo, detalle);
 
     check(
       "en un celular el cartel del ganador entra en la pantalla",
@@ -333,8 +398,121 @@ async function run() {
       check(`la escena se dibuja en tema ${theme === "light" ? "claro" : "oscuro"}`, painted.ok);
       if (painted.ok) await p.screenshot(join(outDir, `juego-${game}-${theme}.png`));
     }
+
+    // --------------------------- 11. la ruleta con varios premios en un show
+    if (game === "wheel") await ruletaConVariosPremios(browser);
   } finally {
     await browser.close();
+  }
+}
+
+/**
+ * Lo que dice el relator en una escena, en orden y sin repetir la línea que sigue a la vista, hasta que el estadio se
+ * cierra. Devuelve las líneas, la lista y los ganadores de la escena (`window.__pose`).
+ */
+async function relatoDeLaEscena(browser, url) {
+  const p = await browser.open(url);
+  const lineas = [];
+  let visto = false;
+  let cerro = false;
+  for (let i = 0; i < 1500; i++) {
+    const e = JSON.parse(await p.eval(`JSON.stringify({
+      l: ((document.querySelector('.commentary') || {}).textContent || '').trim(),
+      v: document.getElementById('stadium')?.style.display === 'block',
+    })`));
+    if (e.v) visto = true;
+    if (e.l && lineas[lineas.length - 1] !== e.l) lineas.push(e.l);
+    if (visto && !e.v) {
+      cerro = true;
+      break;
+    }
+    await sleep(120);
+  }
+  const pose = JSON.parse(await p.eval(`JSON.stringify(window.__pose || null)`));
+  const excepciones = [...p.exceptions];
+  try {
+    await p.send("Page.close");
+  } catch {
+    /* ya cerrada */
+  }
+  return { lineas, pose, excepciones, cerro };
+}
+
+/**
+ * Issue 424: con varios premios en un solo show la ruleta gira una vez por premio, del 1.º al 3.º, y cada premio cierra
+ * con su marca ("¡El premio 2 es para Beto!"). Se mira con el relato de la escena fija (`&nw=3`, con dieciocho y con
+ * sesenta personas): cada ganador nombrado en su giro y en orden, y la línea del cartel final con los tres. Y en el sorteo
+ * normal, cada Siguiente premio gira con su propio azar y no nombra a quien ya ganó antes de su corona. Con el motor
+ * anterior la ruleta gira una vez y el cartel nombra a todos.
+ */
+async function ruletaConVariosPremios(browser) {
+  const marca = (linea, k, nombre) => linea.includes(nombre) && new RegExp(`(premio|prize) ${k}\\b`, "i").test(linea);
+  for (const gente of [0, 60]) {
+    const conGente = gente ? `&n=${gente}` : "";
+    const r = await relatoDeLaEscena(browser, `${base}/?pose=wheel&nw=3&pace=rapido&theme=dark${conGente}${conMotor}`);
+    const ganadores = (r.pose?.winners ?? []).slice(0, 3).map((i) => r.pose.names[i]);
+    const donde = ganadores.map((nombre, k) => r.lineas.findIndex((l) => marca(l, k + 1, nombre)));
+    const final = r.lineas.findLastIndex((l) => ganadores.length === 3 && ganadores.every((nombre) => l.includes(nombre)));
+    const quien = `${gente || 18} personas`;
+    if (motor === "clasico") {
+      // El motor anterior gira una vez: ninguna marca de premio, y el cartel con todos.
+      check(
+        `con tres premios y ${quien}, el motor anterior gira una vez y el cartel nombra a todos`,
+        r.cerro && donde.every((x) => x < 0) && final >= 0 && r.excepciones.length === 0,
+        `marcas ${JSON.stringify(donde)} · cartel ${final >= 0 ? `"${r.lineas[final].slice(0, 60)}"` : "sin los tres"}`,
+      );
+      continue;
+    }
+    const enOrden = donde.every((x) => x >= 0) && donde[0] < donde[1] && donde[1] < donde[2] && final > donde[2];
+    check(
+      `con tres premios y ${quien}, la ruleta nombra a cada uno en su giro, en orden, y el cartel a los tres`,
+      r.cerro && enOrden && r.excepciones.length === 0,
+      donde.every((x) => x >= 0)
+        ? `${donde.map((x) => `"${r.lineas[x].slice(0, 44)}"`).join(" | ")} · final ${final >= 0 ? `"${r.lineas[final].slice(0, 48)}"` : "sin los tres"}`
+        : `marcas ${JSON.stringify(donde)} de ${JSON.stringify(ganadores)} en ${r.lineas.length} líneas${r.excepciones[0] ? ` · ${r.excepciones[0].slice(0, 80)}` : ""}`,
+    );
+  }
+  if (motor === "clasico") return;
+
+  // El sorteo normal con tres lugares: el primer show es del 1.º, y Siguiente premio juega el 2.º con su propio giro.
+  // Mientras gira, quien ganó el 1.º no se nombra (ni como señuelo del amague) hasta que sale la corona del 2.º.
+  const p = await browser.open(`${base}/?demo=wheel&nw=3&lead=${lead}&pace=rapido${conMotor}`);
+  const primero = await p.waitFor("document.querySelectorAll('.winner-name').length > 0", 240_000);
+  let detalle = "el primer show no terminó";
+  let ok = false;
+  if (primero.ok) {
+    const proof = String(await p.eval(`document.getElementById('proof')?.textContent || ''`));
+    const sellados = (/winners=\[([0-9,]+)\]/.exec(proof)?.[1] ?? "").split(",").filter(Boolean).map(Number);
+    const n1 = SAMPLE[sellados[0]] ?? "";
+    const n2 = SAMPLE[sellados[1]] ?? "";
+    await sleep(2000);
+    await p.eval(`document.getElementById('btn-again-sin')?.click(); true`);
+    const lineas = [];
+    let visto = false;
+    for (let i = 0; i < 900; i++) {
+      const e = JSON.parse(await p.eval(`JSON.stringify({
+        l: ((document.querySelector('.commentary') || {}).textContent || '').trim(),
+        v: document.getElementById('stadium')?.style.display === 'block',
+      })`));
+      if (e.v) visto = true;
+      if (visto && e.l && lineas[lineas.length - 1] !== e.l) lineas.push(e.l);
+      if (visto && !e.v) break;
+      await sleep(150);
+    }
+    // La corona: "¡GANA X!", "¡SE LO LLEVA X!", "¡ES PARA X!" o "¡EL TINKAZO ES PARA X!", en mayúsculas.
+    const corona = lineas.findIndex((l) => l.includes(n2) && /GANA|LLEVA|ES PARA|TINKAZO|WINS|TAKES|IT'S/.test(l));
+    const antes = corona >= 0 ? lineas.slice(0, corona) : lineas;
+    const nombraAlPrimero = antes.filter((l) => n1 && l.includes(n1));
+    ok = visto && corona >= 0 && nombraAlPrimero.length === 0 && sellados.length === 3;
+    detalle = corona >= 0
+      ? `${lineas.length} líneas del 2.º show · ${nombraAlPrimero.length ? `nombra a ${n1}: "${nombraAlPrimero[0]}"` : `${n1} no se nombra`} · corona "${lineas[corona].slice(0, 44)}"`
+      : `el segundo show ${visto ? "no llegó a la corona" : "no arrancó"} (${lineas.length} líneas)`;
+  }
+  check("en un Siguiente premio de la ruleta, quien ya ganó no se nombra antes de la corona", ok, detalle);
+  try {
+    await p.send("Page.close");
+  } catch {
+    /* ya cerrada */
   }
 }
 

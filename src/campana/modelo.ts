@@ -3,7 +3,7 @@
  * Este archivo no toca el DOM ni la red: valida JSON no confiable y lo transforma en datos para la pantalla previa.
  */
 
-import { stripInvisibles } from "../invisibles";
+import { sinNadaQueSeVea, sinSustitutosSueltos, stripInvisibles } from "../invisibles";
 import { network } from "../stellar/config";
 import { TEXTOS_CAMPANA } from "./textos";
 
@@ -110,10 +110,12 @@ function leerBilingue(
   campo: string,
   maximo: number,
   permitirSaltos = false,
+  porPuntosDeCodigo = false,
 ): Bilingue | FalloDeCampana {
   if (!esObjeto(x) || !esCadena(x.es) || !esCadena(x.en)) return fallo(campo);
-  if (x.es.length < 1 || x.es.length > maximo) return fallo(campo);
-  if (x.en.length < 1 || x.en.length > maximo) return fallo(campo);
+  const largo = (texto: string): number => porPuntosDeCodigo ? Array.from(texto).length : texto.length;
+  if (largo(x.es) < 1 || largo(x.es) > maximo) return fallo(campo);
+  if (largo(x.en) < 1 || largo(x.en) > maximo) return fallo(campo);
   if (!textoLimpio(x.es, permitirSaltos) || !textoLimpio(x.en, permitirSaltos)) return fallo(campo);
   return { es: x.es, en: x.en };
 }
@@ -148,16 +150,19 @@ const MAXIMO_DE_PREMIO_EN_MANO = 60;
 
 /**
  * El premio en mano, si la campaña lo trae: undefined si falta el campo, el texto en los dos idiomas, o el fallo. Solo vale con
- * identidad persona. Es la misma regla que aplica la sala al texto firmado: de 1 a 60 caracteres en cada idioma, de una sola
- * línea, con algo escrito y sin nada que no se vea.
+ * identidad persona y tiene de 1 a 60 puntos de código en cada idioma, en una sola línea. Una mitad de emoji suelta se saca al
+ * leer, para no dejar sin abrir una campaña que ya está firmada con la regla anterior. El armador que abre una campaña así arma
+ * el premio ya limpio, así que la ve distinta de la firmada y pide activarla de nuevo. Un premio que queda sin nada que se vea
+ * no se acepta. Lo que se firma de nuevo pasa por la regla estricta del armador y de la sala, que no deja mitades sueltas.
  */
 function leerPremioEnMano(x: unknown, identidad: unknown): Bilingue | undefined | FalloDeCampana {
   if (x === undefined) return undefined;
   if (identidad !== "persona") return fallo("premio_en_mano");
-  const texto = leerBilingue(x, "premio_en_mano", MAXIMO_DE_PREMIO_EN_MANO);
+  const texto = leerBilingue(x, "premio_en_mano", MAXIMO_DE_PREMIO_EN_MANO, false, true);
   if (esFallo(texto)) return texto;
-  if (texto.es.trim() === "" || texto.en.trim() === "") return fallo("premio_en_mano");
-  return texto;
+  const limpio: Bilingue = { es: sinSustitutosSueltos(texto.es), en: sinSustitutosSueltos(texto.en) };
+  if (sinNadaQueSeVea(limpio.es) || sinNadaQueSeVea(limpio.en)) return fallo("premio_en_mano");
+  return limpio;
 }
 
 /** Con premio en mano todos los montos son exactamente cero. Sin él, de un centavo para arriba, como siempre. */
@@ -207,18 +212,20 @@ export function leerUrl(url: unknown, tipo: TipoDePaso): string | null {
   }
 }
 
+/** La clave del texto de cada tipo de pedido. Lo usan el lector, para el pedido que no trae texto, y la espera del celular. */
+export const CLAVES_DE_PASO: Record<TipoDePaso, string> = {
+  instagram: "cpPasoInstagram",
+  tiktok: "cpPasoTiktok",
+  x: "cpPasoX",
+  youtube: "cpPasoYoutube",
+  facebook: "cpPasoFacebook",
+  whatsapp: "cpPasoWhatsapp",
+  enlace: "cpPasoEnlace",
+  texto: "cpPasoEnlace",
+};
+
 function textoPorTipo(tipo: TipoDePaso, idioma: "es" | "en"): string {
-  const claves: Record<TipoDePaso, string> = {
-    instagram: "cpPasoInstagram",
-    tiktok: "cpPasoTiktok",
-    x: "cpPasoX",
-    youtube: "cpPasoYoutube",
-    facebook: "cpPasoFacebook",
-    whatsapp: "cpPasoWhatsapp",
-    enlace: "cpPasoEnlace",
-    texto: "cpPasoEnlace",
-  };
-  return TEXTOS_CAMPANA[idioma][claves[tipo]] ?? "";
+  return TEXTOS_CAMPANA[idioma][CLAVES_DE_PASO[tipo]] ?? "";
 }
 
 function leerTextoDePaso(x: unknown, tipo: TipoDePaso): Bilingue | FalloDeCampana {

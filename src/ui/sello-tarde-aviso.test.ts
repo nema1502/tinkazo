@@ -76,6 +76,65 @@ describe("qué se dice con un portero de antes (no anunció la devolución)", ()
   });
 });
 
+describe("qué se dice cuando el portero dijo que el sorteo de ESE intento ya volvió (devuelto)", () => {
+  const sinSorteos = errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 });
+  const cuenta = { cobroPorUso: true };
+
+  it("dice que el sorteo de ese intento ya volvió, con cero sorteos o con otro error, aunque no prometa otro (devuelve en false)", () => {
+    expect(avisoTrasFallarEnLaCadena(sinSorteos, { fallosEnLaCadena: 1, ...cuenta, devuelve: false, devuelto: true })).toBe("sin-sorteos-devuelto");
+    expect(avisoTrasFallarEnLaCadena(new Error("tx-FAILED"), { fallosEnLaCadena: 2, ...cuenta, devuelve: false, devuelto: true })).toBe("aviso-devuelto");
+  });
+
+  it("gana sobre la promesa: si los dos son true, ya volvió", () => {
+    expect(avisoTrasFallarEnLaCadena(sinSorteos, { fallosEnLaCadena: 1, ...cuenta, devuelve: true, devuelto: true })).toBe("sin-sorteos-devuelto");
+    expect(avisoTrasFallarEnLaCadena(new Error("tx-FAILED"), { fallosEnLaCadena: 1, ...cuenta, devuelve: true, devuelto: true })).toBe("aviso-devuelto");
+  });
+
+  it("sin devuelto, cada camino queda como estaba: la promesa, o escribinos", () => {
+    for (const devuelto of [false, undefined]) {
+      expect(avisoTrasFallarEnLaCadena(sinSorteos, { fallosEnLaCadena: 1, ...cuenta, devuelve: true, devuelto })).toBe("sin-sorteos");
+      expect(avisoTrasFallarEnLaCadena(sinSorteos, { fallosEnLaCadena: 1, ...cuenta, devuelve: false, devuelto })).toBe("sin-sorteos-sin-devolucion");
+      expect(avisoTrasFallarEnLaCadena(new Error("tx-FAILED"), { fallosEnLaCadena: 1, ...cuenta, devuelve: true, devuelto })).toBe("aviso");
+      expect(avisoTrasFallarEnLaCadena(new Error("tx-FAILED"), { fallosEnLaCadena: 1, ...cuenta, devuelve: false, devuelto })).toBe("aviso-sin-devolucion");
+    }
+  });
+
+  it("sin ningún intento en la cadena, o sin el cobro por uso para otro error, nada", () => {
+    expect(avisoTrasFallarEnLaCadena(sinSorteos, { fallosEnLaCadena: 0, ...cuenta, devuelve: false, devuelto: true })).toBeNull();
+    expect(avisoTrasFallarEnLaCadena(new Error("tx-FAILED"), { fallosEnLaCadena: 1, cobroPorUso: false, devuelve: false, devuelto: true })).toBeNull();
+  });
+
+  it("los textos dicen que el sorteo de este intento ya volvió, no prometen otro y no llevan jerga", () => {
+    expect(T.es.selloTardeSinSorteosDevuelto).toBe(
+      "La lista no quedó sellada a tiempo, y no fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Tocá Sellar la lista otra vez. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
+    );
+    expect(T.es.selloTardeSinSorteosDevueltoSinReintento).toBe(
+      "La lista no quedó sellada a tiempo, y no fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
+    );
+    expect(T.en.selloTardeSinSorteosDevuelto).toBe(
+      "Your list wasn't sealed in time, and it wasn't your fault. The Live draw from this attempt is already back in your account. Tap Seal the list again. If you don't see it back, write to us at hola@tinkazo.app.",
+    );
+    expect(T.en.selloTardeSinSorteosDevueltoSinReintento).toBe(
+      "Your list wasn't sealed in time, and it wasn't your fault. The Live draw from this attempt is already back in your account. If you don't see it back, write to us at hola@tinkazo.app.",
+    );
+    expect(T.es.selloTardeAvisoDevuelto).toBe("No fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.");
+    expect(T.en.selloTardeAvisoDevuelto).toBe("It wasn't your fault. The Live draw from this attempt is already back in your account. If you don't see it back, write to us at hola@tinkazo.app.");
+    for (const l of ["es", "en"] as const) {
+      for (const k of ["selloTardeSinSorteosDevuelto", "selloTardeSinSorteosDevueltoSinReintento", "selloTardeAvisoDevuelto"]) {
+        const s = T[l][k] ?? "";
+        expect(s, `${l}.${k}`).not.toMatch(/vuelve solo|comes back|en unos minutos|in a few minutes/);
+        expect(s, `${l}.${k}`).not.toMatch(/[«»;—·→]/);
+        expect(s, `${l}.${k}`).not.toMatch(/\b(ronda|round|firma|signature|ledger|contrato|contract|red|network|token|hash|transacci[oó]n|transaction|XLM|drand|rifa|raffle|ticket|loter[ií]a|lottery)\b/i);
+      }
+      // Sin la invitación, no se manda a sellar otra vez.
+      expect(T[l].selloTardeSinSorteosDevueltoSinReintento, l).not.toMatch(/Sellar la lista otra vez|Seal the list again/);
+    }
+    expect(T.en.selloTardeSinSorteosDevuelto).toMatch(/^[\x20-\x7e]+$/);
+    expect(T.en.selloTardeSinSorteosDevueltoSinReintento).toMatch(/^[\x20-\x7e]+$/);
+    expect(T.en.selloTardeAvisoDevuelto).toMatch(/^[\x20-\x7e]+$/);
+  });
+});
+
 describe("los textos", () => {
   it("con el portero que devuelve: qué pasó, que no fue un error de la persona, que el sorteo vuelve y a dónde escribir si no lo ve", () => {
     expect(T.es.selloTardeSinSorteos).toBe(

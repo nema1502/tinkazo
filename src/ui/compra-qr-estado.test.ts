@@ -4,8 +4,10 @@ import type { OrdenDePago } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
 import { USDC_MAINNET } from "../stellar/pagos";
 import { type LecturaDeCotizacion, type MarcasDeOrden, type PasoDeVerificacion, type PrecioDeCarga, SIN_MARCAS } from "../stellar/rampa-pollar";
+import { enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
+import { cobroDe } from "./compra-motor";
 import type { Texto } from "./cuenta-lista-estado";
-import { type CargaEnLaVentana, type LoQueSeSabe, type PantallaDeCompra, type PermisoDeCompra, cajaDeActivar, cajaDelPaquete, correoDeAyuda, cuentaCorta, pantallaDeCompra } from "./compra-qr-estado";
+import { type CargaEnLaVentana, type CobroDeLaOrden, type LoQueSeSabe, type PantallaDeCompra, type PermisoDeCompra, cajaDeActivar, cajaDelPaquete, cobroDeLaCompra, cobroDeLaOrden, correoDeAyuda, cuentaCorta, cuentaDeLaCarga, pantallaDeCompra } from "./compra-qr-estado";
 
 /**
  * La máquina de pantallas de la compra con QR, sin DOM: una fila por cada paso de cada recorrido de la compra y por
@@ -131,9 +133,17 @@ const ORDEN_DEL_PAQUETE: OrdenDePago = {
   destino: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
   nota: "tk:o:ABCD2345",
   memoId: "1",
-  enlace: "web+stellar:pay?destination=GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+  enlace: enlaceDePagoDePrueba({ destino: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H", usdc: "4", nota: "tk:o:ABCD2345" }),
   vence: Date.UTC(2026, 10, 19, 15, 0),
 };
+
+/** La orden de la compra ya cargada, como la da el servidor: el precio del paquete más el recargo del permiso. */
+const ORDEN_CARGADA: OrdenDePago = { ...ORDEN_DEL_PAQUETE, usdc: "8.25", precio: "4", recargo: "4.25", enlace: enlaceDePagoDePrueba({ destino: ORDEN_DEL_PAQUETE.destino, usdc: "8.25", nota: ORDEN_DEL_PAQUETE.nota }) };
+/**
+ * El cobro de una orden del paquete, armado como lo arma el motor (`cobroDe`), y la orden: el cobro solo vale para la suya.
+ * Sin decir cuál, la de la compra ya cargada. Sin decir lo recibido, nada.
+ */
+const conCobro = (c: { total: string; minimo: string; recibido?: string }, orden: OrdenDePago = ORDEN_CARGADA): Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete"> => ({ ordenDelPaquete: orden, cobro: cobroDe(orden, { recibido: "0", ...c }) });
 
 const base = (o: Partial<LoQueSeSabe> = {}): LoQueSeSabe => ({
   idioma: "es",
@@ -276,7 +286,7 @@ const FILAS: Fila[] = [
   { nombre: "primera compra: el envío sale de la cuenta de paso: en camino a tu cuenta", s: base({ permiso: CARGADA, carga: carga(enviando()) }), espera: { id: "camino", donde: "compraDondeViaje" } },
   {
     nombre: "primera compra: llegó y el saldo alcanza: Terminar mi compra",
-    s: base({ permiso: CARGADA, saldo: "8.4500000", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375" } }),
+    s: base({ permiso: CARGADA, saldo: "8.4500000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) }),
     espera: { id: "llego", titulo: "compraLlegoTitulo", linea: "compraLlegoLinea", principal: ["pagar-paquete", "compraTerminar"], datos: ["compraDatoSeUsan", "compraDatoPaquete", "compraDatoDonde"], donde: "compraDondeCuenta", plegado: ["compraLlegoMas"] },
   },
   { nombre: "primera compra: llegó pero el saldo no se leyó: primero se lee", s: base({ permiso: CARGADA, saldo: null, carga: carga(llego()) }), espera: { id: "espera", leer: "saldo", donde: "compraDondeCuenta" } },
@@ -311,7 +321,7 @@ const FILAS: Fila[] = [
   { nombre: "vuelve: vuelve sin la carga y con el saldo que alcanza: Terminar mi compra", s: base({ permiso: CARGADA, saldo: "8.4500000" }), espera: { id: "llego" } },
   {
     nombre: "vuelve: con un pago con el saldo mandado y sin reconocer, nunca pide pagar lo que falta",
-    s: base({ permiso: CARGADA, saldo: "0.2000000", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375", recibido: "0" }, pagoEnviado: true }),
+    s: base({ permiso: CARGADA, saldo: "0.2000000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375", recibido: "0" }), pagoEnviado: true }),
     espera: { id: "pago-no-se-sabe", principal: ["mirar-pago", "saldoVolverAMirar"], donde: "compraDondeTinkazo" },
   },
   { nombre: "vuelve: sin la carga y con un pago con el saldo sin reconocer, tampoco", s: base({ permiso: CARGADA, saldo: "0.2000000", pagoEnviado: true }), espera: { id: "pago-no-se-sabe" } },
@@ -391,14 +401,14 @@ const FILAS: Fila[] = [
   { nombre: "falla: un 402 con la carga abierta es de Tinkazo", s: base({ permiso: CARGADA, carga: carga(conStereum(), { dijoPago: AHORA }, { sinCreditos: true }) }), espera: { id: "frenada", linea: "compraFrenadaTinkazo" } },
   {
     nombre: "falla: llegó menos del 95 %",
-    s: base({ permiso: CARGADA, saldo: "7.5000000", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375" } }),
+    s: base({ permiso: CARGADA, saldo: "7.5000000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) }),
     espera: { id: "menos", titulo: "compraMenosTitulo", linea: "compraMenosLinea", principal: ["cargar-falta", "compraCargarFalta"], enlace: "compraOtraApp", donde: "compraDondeCuenta" },
   },
-  { nombre: "falla: llegó entre el 95 % y el total, se paga con el saldo", s: base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375" } }), espera: { id: "llego" } },
+  { nombre: "falla: llegó entre el 95 % y el total, se paga con el saldo", s: base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) }), espera: { id: "llego" } },
   { nombre: "falla: llegó menos que el total y no se sabe el mínimo: primero se lee", s: base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()) }), espera: { id: "espera", leer: "cobro" } },
   {
     nombre: "falla: el pago con el saldo vio que no alcanza: lo dice y vuelve a leer el saldo, sin otro Terminar mi compra igual",
-    s: base({ permiso: CARGADA, saldo: "8.4500000", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375" }, pago: { fase: "sin-saldo" } }),
+    s: base({ permiso: CARGADA, saldo: "8.4500000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }), pago: { fase: "sin-saldo" } }),
     espera: { id: "espera", linea: "compraPagoNoAlcanzo", principal: ["esperar", "compraUnMomento"], leer: "saldo", donde: "compraDondeCuenta" },
   },
   {
@@ -520,6 +530,25 @@ describe("las reglas de toda pantalla", () => {
       if (p.id === "qr") expect(p.datos.map((d) => d.clave), nombre).not.toContain("compraDatoDonde");
       else expect(p.datos.map((d) => d.clave), nombre).toContain("compraDatoDonde");
     }
+  });
+
+  it("la ayuda de un pago raro: sin la orden a medias, el dinero en tu cuenta; con ella, en camino a Tinkazo y con su número", () => {
+    const sinNada = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "0.2500000", medio: "app", pago: { fase: "raro" } }));
+    expect(sinNada.id).toBe("pago-raro");
+    expect(sinNada.donde).toBe("compraDondeCuenta");
+    expect(sinNada.numero).toBeNull();
+    // Con la orden del paquete a la vista, su número, y el dinero en tu cuenta como siempre.
+    const conLaOrden = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "0.2500000", medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE, pago: { fase: "raro" } }));
+    expect(conLaOrden.donde).toBe("compraDondeCuenta");
+    expect(conLaOrden.numero).toBe("ABCD2345");
+    // Con la orden a medias de la apertura: su número, y lo mandado en camino a Tinkazo.
+    const aMedias = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "0.2500000", medio: "app", pago: { fase: "raro", orden: "tk-0123abcd4567" } }));
+    expect(aMedias.id).toBe("pago-raro");
+    expect(aMedias.donde).toBe("compraDondeTinkazo");
+    // Los últimos 8 del id, en mayúsculas.
+    expect(aMedias.numero).toBe("ABCD4567");
+    expect(aMedias.datos.map((d) => d.clave)).toEqual(["compraDatoDonde", "compraDatoNumero"]);
+    expect(aMedias.principal.accion).toBe("escribir");
   });
 
   it("dónde está el dinero no pide confirmar en una pantalla donde no hay nada que confirmar", () => {
@@ -660,28 +689,28 @@ describe("los montos que ve la persona", () => {
 
   it("Se usa lo que cargaste: el total de la compra si el saldo alcanza, y el saldo si llegó entre el mínimo y el total", () => {
     expect(render0(pantallaDeCompra(base({ permiso: CARGADA, saldo: "8.4500000", carga: carga(llego()) })), "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 8,25 dólares");
-    expect(render0(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375" } })), "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 7,90 dólares");
+    expect(render0(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) })), "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 7,90 dólares");
   });
 
   it("lo que se paga con el saldo viaja en la pantalla: el total si alcanza, el saldo entero si llegó entre el mínimo y el total", () => {
     expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "8.4500000", carga: carga(llego()) })).pagar).toBe("8.25");
-    expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375" } })).pagar).toBe("7.9");
+    expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) })).pagar).toBe("7.9");
     expect(pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "12.0000000" })).pagar).toBe("10");
   });
 
   it("lo que falta se dice al centavo para arriba, y con un dólar justo en singular", () => {
-    const p = pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.5012345", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375" } }));
+    const p = pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.5012345", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) }));
     expect(render("es", p.linea)).toBe("Te faltan 0,75 dólares para este paquete.");
-    const uno = pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.2500000", carga: carga(llego()), cobro: { total: "8.25", minimo: "7.8375" } }));
+    const uno = pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.2500000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) }));
     expect(uno.linea).toEqual({ clave: "compraMenosLinea1" });
   });
 
   it("lo que el servidor ya recibió de la orden se descuenta: lo que falta y lo que se usa", () => {
     const cobro = { total: "8.25", minimo: "7.8375", recibido: "4" };
-    const falta = pantallaDeCompra(base({ permiso: CARGADA, saldo: "1.0000000", carga: carga(llego()), cobro }));
+    const falta = pantallaDeCompra(base({ permiso: CARGADA, saldo: "1.0000000", carga: carga(llego()), ...conCobro(cobro) }));
     expect(falta.id).toBe("menos");
     expect(render("es", falta.linea)).toBe("Te faltan 3,25 dólares para este paquete.");
-    const alcanza = pantallaDeCompra(base({ permiso: CARGADA, saldo: "4.2500000", carga: carga(llego()), cobro }));
+    const alcanza = pantallaDeCompra(base({ permiso: CARGADA, saldo: "4.2500000", carga: carga(llego()), ...conCobro(cobro) }));
     expect(alcanza.id).toBe("llego");
     expect(render0(alcanza, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 4,25 dólares");
   });
@@ -689,6 +718,200 @@ describe("los montos que ve la persona", () => {
   it("Pagar con mi saldo dice el precio del paquete, sin recargo: pagar con el saldo no usa el QR", () => {
     expect(render("es", pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "12.0000000" })).principal)).toBe("Pagar 10 dólares con mi saldo");
     expect(render("en", pantallaDeCompra(base({ idioma: "en", producto: P10, permiso: null, saldo: "12.0000000" })).principal)).toBe("Pay US$10 from my balance");
+  });
+
+  describe("Pagar con mi saldo con un pago a medias de la orden del paquete", () => {
+    const ORDEN_DE_10: OrdenDePago = { ...ORDEN_DEL_PAQUETE, producto: "p10", usdc: "10", sorteos: 10, enlace: enlaceDePagoDePrueba({ destino: ORDEN_DEL_PAQUETE.destino, usdc: "10", nota: ORDEN_DEL_PAQUETE.nota }) };
+    const MEDIAS = { total: "10", minimo: "9.5", recibido: "4" };
+    /** La orden de diez de una compra ya cargada, como la da el servidor: el precio del paquete más el recargo del permiso. */
+    const ORDEN_DE_10_CARGADA: OrdenDePago = { ...ORDEN_DE_10, usdc: "10.5", precio: "10", recargo: "0.5", enlace: enlaceDePagoDePrueba({ destino: ORDEN_DEL_PAQUETE.destino, usdc: "10.5", nota: ORDEN_DEL_PAQUETE.nota }) };
+    const P10_CARGADA: PermisoDeCompra = { ...PERMISO_P10, cargada: true };
+
+    it("el botón y lo que se firma son lo que falta, también en inglés", () => {
+      const p = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "12.0000000", ...conCobro(MEDIAS, ORDEN_DE_10) }));
+      expect(p.id).toBe("saldo");
+      expect(p.pagar).toBe("6");
+      expect(render("es", p.principal)).toBe("Pagar 6 dólares con mi saldo");
+      const en = pantallaDeCompra(base({ idioma: "en", producto: P10, permiso: null, saldo: "12.0000000", ...conCobro(MEDIAS, ORDEN_DE_10) }));
+      expect(render("en", en.principal)).toBe("Pay US$6 from my balance");
+      expect(en.pagar).toBe("6");
+    });
+
+    it("con una parte ya recibida no se ofrece el QR del banco: queda pagar lo que falta, con una sola principal; sin nada recibido, sí", () => {
+      const aMedias = pantallaDeCompra(base({ producto: P10, permiso: null, medio: "app", ...conCobro(MEDIAS, ORDEN_DE_10) }));
+      expect(aMedias.id).toBe("app");
+      expect(aMedias.app?.monto).toBe("6");
+      expect(aMedias.enlace).toBeNull();
+      expect(aMedias.principal.accion).toBe("ya-pague-app");
+      // Sin nada recibido, o sin el cobro leído, Estoy en Bolivia sigue.
+      for (const c of [conCobro({ total: "10", minimo: "9.5" }, ORDEN_DE_10), { ordenDelPaquete: ORDEN_DE_10 }]) {
+        const p = pantallaDeCompra(base({ producto: P10, permiso: null, medio: "app", ...c }));
+        expect(p.app?.monto).toBe("10");
+        expect(p.enlace?.accion).toBe("estoy-en-bolivia");
+      }
+    });
+
+    it("alcanza con que el saldo cubra lo que falta, aunque no cubra el precio del paquete", () => {
+      const p = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "7.0000000", ...conCobro(MEDIAS, ORDEN_DE_10) }));
+      expect(p.id).toBe("saldo");
+      expect(p.pagar).toBe("6");
+      // Sin el pago a medias, ese saldo no alcanza y no se ofrece.
+      expect(pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "7.0000000" })).id).not.toBe("saldo");
+    });
+
+    it("el cobro de otra orden no se usa: ni para el monto del saldo ni para los datos de otra app", () => {
+      const ajeno = { ordenDelPaquete: ORDEN_DE_10, cobro: { ...cobroDe(ORDEN_DE_10, MEDIAS), orden: "WXYZ6789" } };
+      const saldo = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "12.0000000", ...ajeno }));
+      expect(saldo.id).toBe("saldo");
+      expect(saldo.pagar).toBe("10");
+      expect(pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "7.0000000", ...ajeno })).id).not.toBe("saldo");
+      const app = pantallaDeCompra(base({ producto: P10, permiso: null, medio: "app", ...ajeno }));
+      expect(app.id).toBe("app");
+      expect(app.app?.monto).toBe("10");
+      expect(app.app?.enlace).toBe(ORDEN_DE_10.enlace);
+      // Sin la orden del paquete, un cobro suelto tampoco dice nada.
+      expect(pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "7.0000000", cobro: cobroDe(ORDEN_DE_10, MEDIAS) })).id).not.toBe("saldo");
+    });
+
+    it("la llegada tampoco usa el cobro de otra orden: sin el de la suya, lee primero", () => {
+      const ajeno = { ordenDelPaquete: ORDEN_CARGADA, cobro: { ...cobroDe(ORDEN_CARGADA, { total: "8.25", minimo: "7.8375", recibido: "0" }), orden: "WXYZ6789" } };
+      expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...ajeno }))).toMatchObject({ id: "espera", leer: "cobro" });
+      expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) })).id).toBe("llego");
+    });
+
+    it("la llegada, con la orden dejada en la misma compra, descuenta lo que ya recibió; con otra orden a la vista, no", () => {
+      const cobro = cobroDe(ORDEN_CARGADA, { total: "8.25", minimo: "7.8375", recibido: "4" });
+      // Sin la orden del paquete a la vista y con el cobro conservado: lo recibido se descuenta, como con la orden.
+      const conservado = pantallaDeCompra(base({ permiso: CARGADA, saldo: "1.0000000", carga: carga(llego()), cobro }));
+      expect(conservado.id).toBe("menos");
+      expect(render("es", conservado.linea)).toBe("Te faltan 3,25 dólares para este paquete.");
+      const alcanza = pantallaDeCompra(base({ permiso: CARGADA, saldo: "4.2500000", carga: carga(llego()), cobro }));
+      expect(alcanza.id).toBe("llego");
+      expect(render0(alcanza, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 4,25 dólares");
+      // Con la orden de ese cobro a la vista, lo mismo.
+      expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "1.0000000", carga: carga(llego()), cobro, ordenDelPaquete: ORDEN_CARGADA })).linea).toEqual(conservado.linea);
+      // Con otra orden a la vista, el cobro conservado no se usa: sin el de la suya, lee primero.
+      expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "4.2500000", carga: carga(llego()), cobro, ordenDelPaquete: { ...ORDEN_CARGADA, id: "WXYZ6789" } }))).toMatchObject({ id: "espera", leer: "cobro" });
+    });
+
+    it("el cobro de la compra se usa sin la orden a la vista, y solo del paquete de la compra; el de la orden, nunca sin ella", () => {
+      const cobro = cobroDe(ORDEN_CARGADA, { total: "8.25", minimo: "7.8375", recibido: "4" });
+      expect(cobroDeLaCompra({ cobro, ordenDelPaquete: null, producto: ALTA })).toBe(cobro);
+      expect(cobroDeLaCompra({ cobro, producto: ALTA })).toBe(cobro);
+      expect(cobroDeLaCompra({ cobro, ordenDelPaquete: ORDEN_CARGADA, producto: ALTA })).toBe(cobro);
+      expect(cobroDeLaCompra({ cobro, ordenDelPaquete: { ...ORDEN_CARGADA, id: "WXYZ6789" }, producto: ALTA })).toBeNull();
+      expect(cobroDeLaCompra({ cobro: null, ordenDelPaquete: ORDEN_CARGADA, producto: ALTA })).toBeNull();
+      // El cobro de una orden de otro paquete no cuenta para esta compra, ni con su orden a la vista.
+      expect(cobroDeLaCompra({ cobro, ordenDelPaquete: null, producto: P10 })).toBeNull();
+      expect(cobroDeLaCompra({ cobro, ordenDelPaquete: ORDEN_CARGADA, producto: P10 })).toBeNull();
+      expect(cobroDeLaOrden({ cobro, ordenDelPaquete: null })).toBeNull();
+      expect(cobroDeLaOrden({ cobro, ordenDelPaquete: ORDEN_CARGADA })).toBe(cobro);
+    });
+
+    it("la llegada con el cobro de una orden sin el recargo: lo que falta y lo que se usa salen de los 10,50 del permiso, sin descontar lo recibido", () => {
+      const sinRecargo = cobroDe(ORDEN_DE_10, { total: "10", minimo: "9.5", recibido: "4" });
+      // Con esa orden dejada (Estoy en Bolivia) y con ella a la vista, lo mismo: lo que le llegó no sirve para la carga.
+      for (const ordenDelPaquete of [null, ORDEN_DE_10]) {
+        const conCarga = (saldo: string) => base({ producto: P10, permiso: P10_CARGADA, saldo, carga: carga(llego()), cobro: sinRecargo, ordenDelPaquete });
+        const falta = pantallaDeCompra(conCarga("1.0000000"));
+        expect(falta.id).toBe("menos");
+        expect(render("es", falta.linea)).toBe("Te faltan 9,50 dólares para este paquete.");
+        const alcanza = pantallaDeCompra(conCarga("10.6000000"));
+        expect(alcanza.id).toBe("llego");
+        expect(render0(alcanza, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 10,50 dólares");
+        expect(alcanza.pagar).toBe("10.5");
+      }
+    });
+
+    it("la llegada con el cobro de la orden de la compra, que lleva el recargo: lo que falta y lo que se usa descuentan lo recibido", () => {
+      const conRecargo = cobroDe(ORDEN_DE_10_CARGADA, { total: "10.5", minimo: "9.975", recibido: "4" });
+      for (const ordenDelPaquete of [null, ORDEN_DE_10_CARGADA]) {
+        const conCarga = (saldo: string) => base({ producto: P10, permiso: P10_CARGADA, saldo, carga: carga(llego()), cobro: conRecargo, ordenDelPaquete });
+        const falta = pantallaDeCompra(conCarga("1.0000000"));
+        expect(falta.id).toBe("menos");
+        expect(render("es", falta.linea)).toBe("Te faltan 5,50 dólares para este paquete.");
+        const alcanza = pantallaDeCompra(conCarga("6.6000000"));
+        expect(alcanza.id).toBe("llego");
+        expect(render0(alcanza, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 6,50 dólares");
+        expect(alcanza.pagar).toBe("6.5");
+      }
+    });
+
+    it("la cuenta de la carga: el cobro de una orden con el recargo vale entero, el de una orden sin el recargo no descuenta nada", () => {
+      const sinRecargo = cobroDe(ORDEN_DE_10, { total: "10", minimo: "9.5", recibido: "4" });
+      const conRecargo = cobroDe(ORDEN_DE_10_CARGADA, { total: "10.5", minimo: "9.975", recibido: "4" });
+      const cuenta = (o: Partial<Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">> & Pick<LoQueSeSabe, "permiso">) => cuentaDeLaCarga({ producto: P10, ...o });
+      // Sin cobro: el total del permiso y nada recibido.
+      expect(cuenta({ permiso: P10_CARGADA, cobro: null })).toEqual({ total: "10.5", recibido: "0" });
+      expect(cuenta({ permiso: P10_CARGADA })).toEqual({ total: "10.5", recibido: "0" });
+      // Con el cobro de la orden con el recargo: su total y lo que recibió, sea cual sea el total del permiso.
+      expect(cuenta({ permiso: P10_CARGADA, cobro: conRecargo })).toEqual({ total: "10.5", recibido: "4" });
+      expect(cuenta({ permiso: { ...P10_CARGADA, total: "12.5" }, cobro: conRecargo })).toEqual({ total: "10.5", recibido: "4" });
+      expect(cuenta({ permiso: { ...P10_CARGADA, total: "8.5" }, cobro: conRecargo })).toEqual({ total: "10.5", recibido: "4" });
+      expect(cuenta({ permiso: null, cobro: conRecargo })).toEqual({ total: "10.5", recibido: "4" });
+      // Con el recargo en cero el servidor la ata igual a la compra: también vale entera.
+      const enCero = cobroDe({ ...ORDEN_DE_10, precio: "10", recargo: "0" }, { total: "10", minimo: "9.5", recibido: "4" });
+      expect(enCero.conRecargo).toBe(true);
+      expect(cuenta({ permiso: { ...P10_CARGADA, recargo: "0", total: "10" }, cobro: enCero })).toEqual({ total: "10", recibido: "4" });
+      // Con el de una orden sin el recargo: el total del permiso, y lo recibido no se descuenta, aunque los totales coincidan.
+      expect(cuenta({ permiso: P10_CARGADA, cobro: sinRecargo })).toEqual({ total: "10.5", recibido: "0" });
+      expect(cuenta({ permiso: { ...P10_CARGADA, total: "10" }, cobro: sinRecargo })).toEqual({ total: "10", recibido: "0" });
+      // Sin el total del permiso, el del cobro y lo que recibió.
+      expect(cuenta({ permiso: null, cobro: sinRecargo })).toEqual({ total: "10", recibido: "4" });
+      expect(cuenta({ permiso: { ...P10_CARGADA, total: null }, cobro: sinRecargo })).toEqual({ total: "10", recibido: "4" });
+      // El cobro de otra orden a la vista, o de otro paquete, no cuenta.
+      expect(cuenta({ permiso: P10_CARGADA, cobro: conRecargo, ordenDelPaquete: { ...ORDEN_DE_10, id: "WXYZ6789" } })).toEqual({ total: "10.5", recibido: "0" });
+      expect(cuenta({ permiso: P10_CARGADA, cobro: { ...conRecargo, producto: "alta" } })).toEqual({ total: "10.5", recibido: "0" });
+    });
+
+    it("el precio del paquete subió con la orden de la compra abierta: la llegada sale de esa orden, con lo que recibió, no del permiso de hoy", () => {
+      // La orden se creó con el precio de 10 más el recargo, y el permiso de hoy dice 12,50.
+      const conRecargo = cobroDe(ORDEN_DE_10_CARGADA, { total: "10.5", minimo: "9.975", recibido: "4" });
+      const subio: PermisoDeCompra = { ...P10_CARGADA, total: "12.5" };
+      const conCarga = (saldo: string) => base({ producto: P10, permiso: subio, saldo, carga: carga(llego()), cobro: conRecargo, ordenDelPaquete: null });
+      const falta = pantallaDeCompra(conCarga("1.0000000"));
+      expect(falta.id).toBe("menos");
+      expect(render("es", falta.linea)).toBe("Te faltan 5,50 dólares para este paquete.");
+      const alcanza = pantallaDeCompra(conCarga("6.6000000"));
+      expect(alcanza.id).toBe("llego");
+      expect(render0(alcanza, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 6,50 dólares");
+      expect(alcanza.pagar).toBe("6.5");
+    });
+
+    it("el precio del paquete bajó con la orden de la compra abierta: sigue valiendo esa orden", () => {
+      const conRecargo = cobroDe(ORDEN_DE_10_CARGADA, { total: "10.5", minimo: "9.975", recibido: "4" });
+      const bajo: PermisoDeCompra = { ...P10_CARGADA, total: "8.5" };
+      const alcanza = pantallaDeCompra(base({ producto: P10, permiso: bajo, saldo: "6.6000000", carga: carga(llego()), cobro: conRecargo }));
+      expect(alcanza.id).toBe("llego");
+      expect(render0(alcanza, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 6,50 dólares");
+      expect(alcanza.pagar).toBe("6.5");
+    });
+
+    it("el cobro de una orden de otro paquete no cuenta para la llegada: sin el de esta compra, lee primero", () => {
+      const deOtro = cobroDe({ ...ORDEN_DE_10_CARGADA, producto: "alta" }, { total: "10.5", minimo: "9.975", recibido: "4" });
+      expect(pantallaDeCompra(base({ producto: P10, permiso: P10_CARGADA, saldo: "6.6000000", carga: carga(llego()), cobro: deOtro }))).toMatchObject({ id: "espera", leer: "cobro" });
+    });
+
+    it("con la compra cargada y la carga ya cerrada, el saldo que cubre lo que falta de la orden con el recargo alcanza para terminar", () => {
+      const conRecargo = cobroDe(ORDEN_DE_10_CARGADA, { total: "10.5", minimo: "9.975", recibido: "4" });
+      const sinCarga = (saldo: string) => base({ producto: P10, permiso: P10_CARGADA, saldo, carga: null, cobro: conRecargo, ordenDelPaquete: ORDEN_DE_10_CARGADA });
+      // Sin la carga a la vista: 7 dólares de saldo no llegan a los 10,50 del total, pero sí a los 6,50 que faltan.
+      const p = pantallaDeCompra(sinCarga("7.0000000"));
+      expect(p.id).toBe("llego");
+      expect(p.principal.accion).toBe("pagar-paquete");
+      expect(render0(p, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 6,50 dólares");
+      expect(p.pagar).toBe("6.5");
+      // Justo lo que falta alcanza, y un centavo menos no.
+      const justo = pantallaDeCompra(sinCarga("6.5000000"));
+      expect(justo.id).toBe("llego");
+      expect(justo.pagar).toBe("6.5");
+      expect(pantallaDeCompra(sinCarga("6.4900000")).id).not.toBe("llego");
+      // Con el cobro de una orden sin el recargo, lo que le llegó no cuenta: 7 dólares no llegan a los 10,50 del permiso.
+      const sinRecargo = cobroDe(ORDEN_DE_10, { total: "10", minimo: "9.5", recibido: "4" });
+      expect(pantallaDeCompra(base({ producto: P10, permiso: P10_CARGADA, saldo: "7.0000000", carga: null, cobro: sinRecargo })).id).not.toBe("llego");
+      // Sin el cobro leído no cambia nada: el saldo tiene que llegar al total.
+      expect(pantallaDeCompra(base({ producto: P10, permiso: P10_CARGADA, saldo: "7.0000000", carga: null })).id).not.toBe("llego");
+    });
   });
 
   it("con la compra ya cargada, lo que llegó paga el total de la compra, no el precio sin recargo", () => {
@@ -726,8 +949,51 @@ describe("los montos que ve la persona", () => {
     expect(cuentaCorta(ORDEN_DEL_PAQUETE.destino)).toBe("GBRP…OX2H");
   });
 
+  describe("con un pago a medias, lo que falta y no el total", () => {
+    const EMISOR = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+    /** La orden de 4 dólares con su enlace escrito entero, y el mismo enlace pidiendo solo 2,5. */
+    const ENLACE_DE_4 = `web+stellar:pay?destination=${ORDEN_DEL_PAQUETE.destino}&amount=4&asset_code=USDC&asset_issuer=${EMISOR}&memo=tk%3Ao%3AABCD2345&memo_type=MEMO_TEXT`;
+    const ENLACE_DE_2_5 = ENLACE_DE_4.replace("amount=4", "amount=2.5");
+    /** El cobro de la orden de 4, con lo recibido o sin ese dato. */
+    const cobro = (recibido?: string): CobroDeLaOrden => (recibido === undefined ? { ...cobroDe(ORDEN_DEL_PAQUETE, { total: "4", minimo: "3.8", recibido: "0" }), recibido: undefined } : cobroDe(ORDEN_DEL_PAQUETE, { total: "4", minimo: "3.8", recibido }));
+
+    it("llegó una parte: el monto es lo que falta y el enlace lleva ese monto", () => {
+      expect(ORDEN_DEL_PAQUETE.enlace).toBe(ENLACE_DE_4);
+      const p = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE, cobro: cobro("1.5") }));
+      expect(p.id).toBe("app");
+      expect(p.app?.monto).toBe("2.5");
+      expect(p.app?.enlace).toBe(ENLACE_DE_2_5);
+      // La cuenta, la nota y el vencimiento no se tocan.
+      expect(p.app).toMatchObject({ nota: "tk:o:ABCD2345", cuenta: ORDEN_DEL_PAQUETE.destino, vence: ORDEN_DEL_PAQUETE.vence });
+      // Con siete decimales y sin ceros de más.
+      const poco = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE, cobro: cobro("3.9999999") }));
+      expect(poco.app?.monto).toBe("0.0000001");
+      expect(poco.app?.enlace).toBe(ENLACE_DE_4.replace("amount=4", "amount=0.0000001"));
+    });
+
+    it("llegó una parte y el enlace no cuadra con lo que falta: lo que falta sin enlace, nunca el enlace con el total", () => {
+      for (const enlace of [`${ENLACE_DE_4}&msg=hola`, `${ENLACE_DE_4}&amount=4`, ENLACE_DE_4.replace("&amount=4", ""), ENLACE_DE_4.replace("asset_code=USDC", "asset_code=EURC"), "https://malo.example/?amount=4"]) {
+        const p = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: { ...ORDEN_DEL_PAQUETE, enlace }, cobro: cobro("1.5") }));
+        expect(p.id, enlace).toBe("app");
+        expect(p.app?.monto, enlace).toBe("2.5");
+        expect(p.app?.enlace, enlace).toBeNull();
+      }
+    });
+
+    it("sin pago a medias, todo igual: el total y el enlace de la orden tal cual", () => {
+      for (const c of [undefined, cobro(), cobro("0"), cobro("0.0000000"), cobro("4"), cobro("4.5")]) {
+        const p = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE, ...(c ? { cobro: c } : {}) }));
+        expect(p.app?.monto, JSON.stringify(c)).toBe("4");
+        expect(p.app?.enlace, JSON.stringify(c)).toBe(ENLACE_DE_4);
+      }
+      // Un enlace que el cliente no podría comprobar sigue como vino cuando no hay un pago a medias.
+      const raro = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: { ...ORDEN_DEL_PAQUETE, enlace: `${ENLACE_DE_4}&msg=hola` }, cobro: cobro("0") }));
+      expect(raro.app?.enlace).toBe(`${ENLACE_DE_4}&msg=hola`);
+    });
+  });
+
   it("la orden con el recargo de una compra con QR en curso lo dice a la vista, con el número del servidor", () => {
-    const conRecargo = { ...ORDEN_DEL_PAQUETE, producto: "p10", usdc: "10.5", precio: "10", recargo: "0.5" };
+    const conRecargo = { ...ORDEN_DEL_PAQUETE, producto: "p10", usdc: "10.5", precio: "10", recargo: "0.5", enlace: enlaceDePagoDePrueba({ destino: ORDEN_DEL_PAQUETE.destino, usdc: "10.5", nota: ORDEN_DEL_PAQUETE.nota }) };
     const p = pantallaDeCompra(base({ producto: P10, permiso: null, medio: "app", ordenDelPaquete: conRecargo }));
     expect(p.id).toBe("app");
     expect(p.app?.monto).toBe("10.5");
@@ -739,6 +1005,13 @@ describe("los montos que ve la persona", () => {
     expect(uno.datos[1]?.clave).toBe("compraDatoIncluyeRecargo1");
     // Sin recargo, el dato no está.
     expect(pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE })).datos.map((d) => d.clave)).toEqual(["compraDatoMoneda"]);
+    // Con un pago a medias tampoco: el monto a la vista es lo que falta, no el total que trae el recargo.
+    const aMedias = pantallaDeCompra(base({ producto: P10, permiso: null, medio: "app", ordenDelPaquete: conRecargo, cobro: cobroDe(conRecargo, { total: "10.5", minimo: "9.975", recibido: "4" }) }));
+    expect(aMedias.app?.monto).toBe("6.5");
+    expect(aMedias.datos.map((d) => d.clave)).toEqual(["compraDatoMoneda"]);
+    // El enlace de la orden con recargo también pide lo que falta, con lo demás tal cual.
+    expect(conRecargo.enlace).toContain("amount=10.5&");
+    expect(aMedias.app?.enlace).toBe(conRecargo.enlace.replace("amount=10.5&", "amount=6.5&"));
   });
 
   it("después de anular, la compra sigue con su recargo: el final de la carga fallida lo dice plegado, sin pedir pagar", () => {

@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="es" class="precios-pagina" data-titulo-clave="titPrecios" data-desc-clave="descPrecios">
+<html lang="es" data-campanas="%VITE_CAMPANAS%" class="precios-pagina" data-titulo-clave="titPrecios" data-desc-clave="descPrecios">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Precios de Tinkazo: participar y comprobar es gratis</title>
-<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión." />
+<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales." />
 <link rel="canonical" href="https://tinkazo.app/precios.html" />
 <link rel="alternate" hreflang="es" href="https://tinkazo.app/precios.html" />
 <link rel="alternate" hreflang="en" href="https://tinkazo.app/precios.html?lang=en" />
 <link rel="alternate" hreflang="x-default" href="https://tinkazo.app/precios.html" />
 <meta property="og:title" content="Tinkazo pricing: taking part and checking are free" />
-<meta property="og:description" content="Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars." />
+<meta property="og:description" content="Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars." />
 <meta property="og:type" content="website" />
 <meta property="og:locale" content="es_BO" />
 <meta property="og:locale:alternate" content="en_US" />
@@ -22,14 +22,14 @@
 <meta property="og:image:alt" content="Tinkazo: sorteos que cualquiera puede comprobar" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Tinkazo pricing: taking part and checking are free" />
-<meta name="twitter:description" content="Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars." />
+<meta name="twitter:description" content="Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars." />
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fff6e9" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171126" />
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://tinkazo.app/precios.html#webpage","url":"https://tinkazo.app/precios.html","name":"Precios de Tinkazo: participar y comprobar es gratis","description":"Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.","inLanguage":"es","isPartOf":{"@id":"https://tinkazo.app/#website"},"breadcrumb":{"@id":"https://tinkazo.app/precios.html#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://tinkazo.app/precios.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Tinkazo","item":"https://tinkazo.app/"},{"@type":"ListItem","position":2,"name":"Precios","item":"https://tinkazo.app/precios.html"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://tinkazo.app/precios.html#webpage","url":"https://tinkazo.app/precios.html","name":"Precios de Tinkazo: participar y comprobar es gratis","description":"Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.","inLanguage":"es","isPartOf":{"@id":"https://tinkazo.app/#website"},"breadcrumb":{"@id":"https://tinkazo.app/precios.html#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://tinkazo.app/precios.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Tinkazo","item":"https://tinkazo.app/"},{"@type":"ListItem","position":2,"name":"Precios","item":"https://tinkazo.app/precios.html"}]}]}</script>
 </head>
 <body>
 <header>
@@ -39,17 +39,20 @@
     <nav class="topnav" aria-label="páginas">
       <a href="/#sortear" class="nav-app" data-i="navSortear">Sortear</a>
       <a href="/#mis-sorteos" data-i="navMis">Mis sorteos</a>
+      <!-- La entrada de las empresas, la misma de la portada: se ve solo con las campañas abiertas (el atributo data-campanas de html y styles.css). Esta, con el nombre corto, va en la fila del celular desde 412 px. La de Más lleva los dos nombres y en escritorio va en la fila. -->
+      <a href="/crear-campana.html" class="nav-empresas-cel" data-campana-enlace data-i="navEmpresasC">Empresas</a>
       <div class="mas">
         <button type="button" class="mas-btn" aria-expanded="false" aria-controls="mas-lista" data-i="navMas">Más</button>
         <div class="mas-lista" id="mas-lista">
           <a href="/juegos.html" data-i="navJuegos">Juegos</a>
           <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
+          <a href="/crear-campana.html" data-campana-enlace><span class="nav-emp-l" data-i="navEmpresas">Para empresas</span><span class="nav-emp-c" data-i="navEmpresasC">Empresas</span></a>
         </div>
       </div>
     </nav>
     <nav class="langs" aria-label="idioma">
-      <button id="l-es" class="on">es</button>
-      <button id="l-en">en</button>
+      <button id="l-es" class="on" data-i-aria="langEs" data-i-title="langEs" aria-label="Español (español)" title="Español (español)">es</button>
+      <button id="l-en" data-i-aria="langEn" data-i-title="langEn" aria-label="English (inglés)" title="English (inglés)">en</button>
     </nav>
   </div>
 </header>
@@ -110,17 +113,19 @@
     <h2 class="kicker" data-i="prRetiroT">Lo que cuesta retirar</h2>
     <p class="precios-texto" data-i="prRetiro">
       Recibir un premio es gratis, e ingresar dólares digitales a tu cuenta también.
-      Retirarlos a otra cuenta cuesta {c} dólares digitales por retiro, sea cual sea el monto.</p>
+      Retirarlos a otra cuenta cuesta {c} dólares digitales por retiro, sea cual sea el monto.
+      Lo menos que se retira son {k} dólares digitales: llega {l} y el costo es {c}.</p>
   </section>
   </template>
 
-  <!-- El detalle de lo que cuesta una campaña de empresa: entra con la misma comisión configurada que su tarjeta (src/comision-texto.ts), que cambia {p}, {m} y {e} por los números. -->
+  <!-- El detalle de lo que cuesta una campaña de empresa: entra con la misma comisión configurada que su tarjeta (src/comision-texto.ts), que cambia {p}, {m}, {c}, {r}, {n}, {u} y {e} por los números. -->
   <template data-con-comision>
   <section class="precios-seccion" data-comision>
     <h2 class="kicker" data-i="prComisionT">Lo que cuesta una campaña de empresa</h2>
     <p class="precios-texto" data-i="prComision" data-i-con-evento="prComisionEvento">
       Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción.
-      Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio: para repartir 120, carga {e}. Quien gana recibe el premio entero y anotarse es gratis.</p>
+      Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}.
+      Quien gana recibe el premio entero y anotarse es gratis.</p>
   </section>
   </template>
 
@@ -137,7 +142,7 @@
   <section class="precios-detalle precios-notas">
     <details class="tecnico">
       <summary data-i="detalleT">Para quien quiera el detalle</summary>
-      <p class="precios-texto" data-i="nextBody">Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026.</p>
+      <p class="precios-texto" data-i="nextBody">Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.</p>
       <p class="precios-texto" data-i="prLogoNota">El logo de tu comunidad en el sorteo es gratis, para todos, y siempre lleva al lado la leyenda Hecho con Tinkazo. Lo previsto para los planes pagos es otra cosa: sacar esa leyenda, los colores propios, el acta y el informe del evento. Todavía no existen, y te avisamos antes de cobrarlos.</p>
       <a class="sec-link" href="/como-funciona.html#que-queda" data-i="prDuraLink">Qué queda de tu sorteo y por cuánto tiempo →</a>
     </details>
@@ -149,22 +154,28 @@
 
 <footer><div class="bar">
   <span data-i="footL">Tinkazo</span>
-  <nav class="pies" aria-label="secciones">
+  <nav class="pies pies-corto" aria-label="secciones">
     <a href="/juegos.html" data-i="navJuegos">Juegos</a>
     <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
-    <a href="/historia.html" data-i="navHistoria">Historia</a>
-    <a href="/marca.html" data-i="navMarca">Marca</a>
-    <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
-    <a href="/precios.html" data-i="navPrecios">Precios</a>
+    <a href="/precios.html" aria-current="page" data-i="navPrecios">Precios</a>
+    <a href="/crear-campana.html" data-campana-enlace data-i="navEmpresas">Para empresas</a>
     <a href="/terminos.html" data-i="navTerminos">Términos</a>
-    <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
-    <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
-    <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
-    <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
-    <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
-    <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
-    <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
     <a href="https://tally.so/r/KpzoAA" target="_blank" rel="noopener" data-feedback="pie" data-i="navFeedback">Contanos qué mejorar</a>
+    <details class="pies-mas">
+      <summary data-i="navMasPaginas">Más páginas</summary>
+      <div class="pies-lista">
+        <a href="/historia.html" data-i="navHistoria">Historia</a>
+        <a href="/marca.html" data-i="navMarca">Marca</a>
+        <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
+        <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
+        <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
+        <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
+        <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
+        <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
+        <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
+        <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
+      </div>
+    </details>
   </nav>
   <span data-i="footR">Hecho con ♥ en Bolivia</span>
 </div></footer>

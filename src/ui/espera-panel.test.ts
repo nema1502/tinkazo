@@ -42,8 +42,8 @@ beforeEach(() => {
 });
 
 describe("qué juegos tienen captura, por el catálogo", () => {
-  it("los diez juegos del selector la tienen, y la pareja de archivos existe de verdad", () => {
-    expect(CON_CAPTURA).toHaveLength(10);
+  it("los siete juegos del selector la tienen, y la pareja de archivos existe de verdad", () => {
+    expect(CON_CAPTURA).toHaveLength(7);
     for (const game of CON_CAPTURA) {
       expect(tieneCaptura(game), game).toBe(true);
       expect(existsSync(`public/juegos/selector/${game}.webp`), `${game}.webp`).toBe(true);
@@ -51,8 +51,8 @@ describe("qué juegos tienen captura, por el catálogo", () => {
     }
   });
 
-  it("los que salieron del selector (De pie, El Trueque) y los desconocidos no la tienen", () => {
-    for (const game of ["quien", "trueque", "tombola", "fantasma", ""]) expect(tieneCaptura(game), game).toBe(false);
+  it("los que salieron del selector (la chovena, el teleférico, La Entrada, De pie, El Trueque) y los desconocidos no la tienen", () => {
+    for (const game of ["chovena", "teleferico", "oruro", "quien", "trueque", "tombola", "fantasma", ""]) expect(tieneCaptura(game), game).toBe(false);
   });
 
   it("no mira la página: sale igual sin selector, con los botones de siempre o con las tarjetas nuevas", () => {
@@ -72,7 +72,7 @@ describe("qué juegos tienen captura, por el catálogo", () => {
       document.body.innerHTML = html;
       const div = opcionesDe(CON_CAPTURA.map((game) => fila({ game })));
       const botones = [...div.querySelectorAll("button")];
-      expect(botones, escena).toHaveLength(10);
+      expect(botones, escena).toHaveLength(7);
       for (const b of botones) {
         expect(b.className, `${escena}: ${b.dataset.game}`).toContain("con-captura");
         expect(b.querySelectorAll("img"), `${escena}: ${b.dataset.game}`).toHaveLength(2);
@@ -179,9 +179,9 @@ function declaraciones(selector: string): string {
 
 describe("la grilla compacta del panel", () => {
   it("en un teléfono son dos columnas, y más en pantallas anchas", () => {
-    expect(declaraciones(".espera-juegos-lista")).toContain("repeat(2, 1fr)");
-    expect(css).toMatch(/@media \(min-width: 640px\) \{ \.espera-juegos-lista \{[^}]*repeat\(3, 1fr\)/);
-    expect(css).toMatch(/@media \(min-width: 720px\) \{ \.espera-juegos-lista \{[^}]*repeat\(4, 1fr\)/);
+    expect(declaraciones(".espera-juegos-lista")).toContain("--cols: 2");
+    expect(css).toMatch(/@media \(min-width: 640px\) \{ \.espera-juegos-lista \{[^}]*--cols: 3/);
+    expect(css).toMatch(/@media \(min-width: 720px\) \{ \.espera-juegos-lista \{[^}]*--cols: 4/);
   });
 
   it("el nombre y el rango de cada captura se leen a 16 px, la letra de la sala", () => {
@@ -208,15 +208,15 @@ describe("la grilla compacta del panel", () => {
     expect(css.indexOf(".espera-juego-op.con-captura .sel-osc {")).toBeGreaterThan(css.indexOf(".espera-juego-op.con-captura .sel-img {"));
   });
 
-  it("en una pantalla apaisada son cinco columnas: dos filas parejas que entran sin recorrerse", () => {
+  it("en una pantalla apaisada son cuatro columnas: siete juegos son cuatro y tres al centro, y entran sin recorrerse", () => {
     const apaisada = "@media (min-width: 900px) and (orientation: landscape) {";
     expect(css).toContain(apaisada);
     const regla = css.slice(css.indexOf(apaisada), css.indexOf(apaisada) + 400);
-    expect(regla).toMatch(/\.espera-juegos-lista \{[^}]*grid-template-columns: repeat\(5, 1fr\)[^}]*width: min\(100%, 1000px\)/);
+    expect(regla).toMatch(/\.espera-juegos-lista \{[^}]*--cols: 4[^}]*width: min\(100%, 800px\)/);
     // La barra de Sorprendeme y Listo es tan ancha como la lista.
-    expect(regla).toMatch(/\.espera-juegos-acc \{[^}]*width: min\(100%, 1000px\)/);
+    expect(regla).toMatch(/\.espera-juegos-acc \{[^}]*width: min\(100%, 800px\)/);
     // Gana por orden: va después de las de tres y cuatro columnas y después de la regla base de la barra.
-    expect(css.indexOf(apaisada)).toBeGreaterThan(css.indexOf("repeat(4, 1fr)"));
+    expect(css.indexOf(apaisada)).toBeGreaterThan(css.indexOf("{ --cols: 4; }"));
     expect(css.indexOf(apaisada)).toBeGreaterThan(css.indexOf(".espera-juegos-acc {"));
   });
 
@@ -224,24 +224,24 @@ describe("la grilla compacta del panel", () => {
     const proyector = "@media (min-width: 1600px) and (min-height: 900px) {";
     expect(css).toContain(proyector);
     const regla = css.slice(css.indexOf(proyector), css.indexOf(proyector) + 700);
-    expect(regla).toMatch(/\.espera-juegos-lista, \.espera-juegos-acc \{ width: min\(100%, 1400px\); \}/);
+    expect(regla).toMatch(/\.espera-juegos-lista, \.espera-juegos-acc \{ width: min\(100%, 1120px\); \}/);
     expect(regla).toMatch(/\.espera-juego-op\.con-captura \.espera-juego-nombre, \.espera-juego-op\.con-captura small \{ font-size: 24px; \}/);
     expect(regla).toMatch(/\.espera-juegos \.ghost \{ font-size: 22px; min-height: 56px; \}/);
-    // Y gana por orden sobre las cinco columnas de la pantalla apaisada.
+    // Y gana por orden sobre las cuatro columnas de la pantalla apaisada.
     expect(css.indexOf(proyector)).toBeGreaterThan(css.indexOf("@media (min-width: 900px) and (orientation: landscape) {"));
   });
 
-  it("un escalón intermedio para los proyectores comunes: 1180 px de ancho, 20 px de letra y botones de 18 px", () => {
+  it("un escalón intermedio para los proyectores comunes: 950 px de ancho, 20 px de letra y botones de 18 px", () => {
     // 1280 x 720 y 1366 x 768 entran; 1362 x 632 no (le faltan 68 px de alto) y queda como está.
     const escalon = "@media (min-width: 1180px) and (min-height: 700px) and (orientation: landscape) {";
     expect(css).toContain(escalon);
     const inicio = css.indexOf(escalon);
     const regla = css.slice(inicio, css.indexOf("@media", inicio + escalon.length));
-    expect(regla).toMatch(/\.espera-juegos-lista, \.espera-juegos-acc \{ width: min\(100%, 1180px\); \}/);
+    expect(regla).toMatch(/\.espera-juegos-lista, \.espera-juegos-acc \{ width: min\(100%, 950px\); \}/);
     expect(regla).toMatch(/\.espera-juego-op\.con-captura \.espera-juego-nombre, \.espera-juego-op\.con-captura small \{ font-size: 20px; \}/);
     expect(regla).toMatch(/\.espera-juegos-sub \{ font-size: 18px; \}/);
     expect(regla).toMatch(/\.espera-juegos \.ghost \{ font-size: 18px; min-height: 52px; \}/);
-    // Gana por orden sobre las cinco columnas, la regla base de los botones y la de la leyenda, y la del proyector (24 px)
+    // Gana por orden sobre las cuatro columnas, la regla base de los botones y la de la leyenda, y la del proyector (24 px)
     // lo pisa a su vez: el de 1600 x 900 no cambia.
     expect(inicio).toBeGreaterThan(css.indexOf("@media (min-width: 900px) and (orientation: landscape) {"));
     expect(inicio).toBeGreaterThan(css.indexOf(".espera-juegos .ghost { min-height: 48px; font-size: 16px; }"));
@@ -330,10 +330,10 @@ describe("el nombre del juego en la barra de arriba de la espera", () => {
 
 /**
  * La vista previa en movimiento (issue #116): en el panel de elección, la captura estática puede dejar su lugar unos
- * segundos a la miniatura del propio juego (el canvas del juego, chico, sin audio y sin interacción), montada recién
- * cuando la tarjeta entra en la vista y pausada al salir, con la captura volviendo a su lugar al terminar. Nada se
- * baja ni se monta fuera de vista, con movimiento reducido no hay nada en movimiento, y un juego sin vista registrada
- * queda con su captura de siempre (la elección y el orden no cambian).
+ * segundos a una escena chica del juego (un canvas sin audio y sin interacción), montada recién cuando la tarjeta entra
+ * en la vista y pausada al salir, con la captura volviendo a su lugar al terminar. Se mueven como mucho tres a la vez,
+ * la más visible primero. Nada se baja ni se monta fuera de vista ni con ahorro de datos, con movimiento reducido no hay
+ * nada en movimiento, y un juego sin vista registrada queda con su captura de siempre (la elección y el orden no cambian).
  *
  * Las funciones se cargan aparte (`await import`) para que una función que falta no tire abajo las pruebas de arriba:
  * el fallo de RED tiene que ser el de la función que falta y no un módulo roto entero.
@@ -391,6 +391,11 @@ describe("la vista previa en movimiento del panel de elección", () => {
         const vistas = tarjetas.filter((t) => this.enObs.has(t));
         this.cb(vistas.map((t) => ({ target: t, isIntersecting: en, intersectionRatio: parte } as IntersectionObserverEntry)), this as unknown as IntersectionObserver);
       }
+      /** Varias tarjetas en un mismo aviso, cada una con lo que se ve de ella, como avisa el navegador al abrir el panel. */
+      avisos(lista: [Element, number][]): void {
+        const vistas = lista.filter(([t]) => this.enObs.has(t));
+        this.cb(vistas.map(([t, parte]) => ({ target: t, isIntersecting: parte > 0, intersectionRatio: parte } as IntersectionObserverEntry)), this as unknown as IntersectionObserver);
+      }
     }
     return IOFalso;
   })();
@@ -408,20 +413,297 @@ describe("la vista previa en movimiento del panel de elección", () => {
   /** En el entorno de pruebas no hay IntersectionObserver ni matchMedia: los dos entran con su doble, a mano. */
   let reducido = false;
 
+  /** El equipo que dice tener el navegador: memoria en GB y núcleos. Con 8 y 8 se mueven tres vistas a la vez. */
+  const equipo = (memoria: number, nucleos: number): void => {
+    Object.defineProperty(navigator, "deviceMemory", { configurable: true, value: memoria });
+    Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, value: nucleos });
+  };
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("IntersectionObserver", ioFalso);
     vi.stubGlobal("matchMedia", (pregunta: string) => ({ matches: pregunta.includes("prefers-reduced-motion") && reducido }));
     ioFalso.ultimo = null;
     ioFalso.cortado = false;
+    reducido = false;
+    equipo(8, 8);
   });
   afterEach(async () => {
     // El registro de vistas es del módulo: sin limpieza, una prueba contamina a la siguiente.
     const m = await espera();
     m.pararVistasPrevias();
-    for (const game of ["race", "sapo", "fantasma"]) m.quitarVistaPrevia(game);
+    for (const game of [...SELECTOR, "fantasma"]) m.quitarVistaPrevia(game);
+    for (const prop of ["deviceMemory", "hardwareConcurrency", "connection"]) delete (navigator as unknown as Record<string, unknown>)[prop];
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("registra exactamente los juegos del selector sin cargar escenas ni tocar los retirados", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const cargar = vi.fn();
+    registrarVistasPrevias(cargar);
+    for (const game of SELECTOR) expect(m.previaDe(game)?.game, game).toBe(game);
+    for (const game of ["chovena", "teleferico", "oruro", "quien", "trueque", "autos", "amigo", "bolillas", "fantasma"]) expect(m.previaDe(game), game).toBeNull();
+    expect(cargar).not.toHaveBeenCalled();
+  });
+
+  it("se mueven como mucho tres a la vez, la tarjeta más visible primero, y la que termina deja su lugar", async () => {
+    const m = await espera();
+    const juegos = ["race", "sapo", "trompo", "wheel", "pinata"];
+    const de = new Map(juegos.map((game) => [game, vista(game, 4)]));
+    for (const { v } of de.values()) m.registrarVistaPrevia(v);
+    const panel = panelDe(juegos.map((game) => fila({ game })));
+    m.armarVistasPrevias(panel);
+    const montadas = (): string[] => juegos.filter((game) => de.get(game)!.llamadas.montar > 0);
+    const moviendose = (): number => juegos.filter((game) => de.get(game)!.llamadas.montar > de.get(game)!.llamadas.parar).length;
+    // Al abrir, el navegador avisa de todas juntas: entran las tres que más se ven, y entre dos iguales la de antes.
+    ioFalso.ultimo!.avisos([
+      [tarjetaDe(panel, "race"), 0.7],
+      [tarjetaDe(panel, "sapo"), 1],
+      [tarjetaDe(panel, "trompo"), 0.9],
+      [tarjetaDe(panel, "wheel"), 0.8],
+      [tarjetaDe(panel, "pinata"), 1],
+    ]);
+    expect(montadas()).toEqual(["sapo", "trompo", "pinata"]);
+    // Las que esperan se quedan con su captura, sin canvas.
+    for (const game of ["race", "wheel"]) {
+      expect(tarjetaDe(panel, game).querySelector("canvas"), game).toBeNull();
+      for (const img of tarjetaDe(panel, game).querySelectorAll("img")) expect(img.style.display, game).toBe("");
+    }
+    // Las tres cumplen sus segundos y dejan su lugar: entran la de 0,8 y la de 0,7, y nunca hay más de tres.
+    vi.advanceTimersByTime(4_000);
+    expect(montadas()).toEqual(juegos);
+    expect(moviendose()).toBe(2);
+    expect(tarjetaDe(panel, "sapo").querySelector("canvas")).toBeNull();
+    expect(tarjetaDe(panel, "wheel").querySelector("canvas")).not.toBeNull();
+    vi.advanceTimersByTime(4_000);
+    expect(moviendose()).toBe(0);
+    // Una por apertura: ninguna vuelve a montarse.
+    expect(juegos.map((game) => de.get(game)!.llamadas.montar)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("en un equipo justo se mueven dos a la vez, por la memoria o por los núcleos", async () => {
+    const m = await espera();
+    const juegos = ["race", "sapo", "trompo", "wheel"];
+    for (const [memoria, nucleos] of [[4, 8], [8, 4], [2, 2]] as const) {
+      equipo(memoria, nucleos);
+      const de = new Map(juegos.map((game) => [game, vista(game, 4)]));
+      for (const { v } of de.values()) m.registrarVistaPrevia(v);
+      const panel = panelDe(juegos.map((game) => fila({ game })));
+      m.armarVistasPrevias(panel);
+      ioFalso.ultimo!.avisos(juegos.map((game) => [tarjetaDe(panel, game), 1]));
+      expect(juegos.filter((game) => de.get(game)!.llamadas.montar > 0), `${memoria} GB y ${nucleos} núcleos`).toEqual(["race", "sapo"]);
+      m.pararVistasPrevias();
+      panel.remove();
+    }
+  });
+
+  it("la que sale de la vista deja su lugar a la que espera, y al volver espera su turno quieta", async () => {
+    const m = await espera();
+    const juegos = ["race", "sapo", "trompo", "wheel"];
+    const de = new Map(juegos.map((game) => [game, vista(game, 30)]));
+    for (const { v } of de.values()) m.registrarVistaPrevia(v);
+    const panel = panelDe(juegos.map((game) => fila({ game })));
+    m.armarVistasPrevias(panel);
+    ioFalso.ultimo!.avisos(juegos.map((game) => [tarjetaDe(panel, game), 1]));
+    const race = de.get("race")!.llamadas;
+    expect(de.get("wheel")!.llamadas.montar).toBe(0);
+    ioFalso.ultimo!.avisos([[tarjetaDe(panel, "race"), 0]]);
+    expect(race.pausar).toBe(1);
+    expect(de.get("wheel")!.llamadas.montar, "la que esperaba toma el lugar").toBe(1);
+    ioFalso.ultimo!.avisos([[tarjetaDe(panel, "race"), 1]]);
+    expect(race.reanudar, "vuelve a la vista, pero no hay lugar: sigue quieta").toBe(0);
+    ioFalso.ultimo!.avisos([[tarjetaDe(panel, "trompo"), 0]]);
+    expect(de.get("trompo")!.llamadas.pausar).toBe(1);
+    expect(race.reanudar, "se liberó un lugar: la quieta que se ve sigue").toBe(1);
+    expect(race.montar).toBe(1);
+  });
+
+  it("con ahorro de datos no se baja ni se mueve nada: quedan las capturas", async () => {
+    Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } });
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const cargar = vi.fn();
+    registrarVistasPrevias(cargar);
+    const panel = panelDe(SELECTOR.map((game) => fila({ game })));
+    const original = panel.innerHTML;
+    m.armarVistasPrevias(panel);
+    expect(ioFalso.ultimo, "ni siquiera mira la vista").toBeNull();
+    expect(cargar).not.toHaveBeenCalled();
+    expect(panel.innerHTML).toBe(original);
+  });
+
+  it("si el movimiento reducido se prende con el panel abierto se para todo, y la escucha se suelta", async () => {
+    const escuchas = new Set<(e: { matches: boolean }) => void>();
+    vi.stubGlobal("matchMedia", (pregunta: string) => ({
+      matches: false,
+      addEventListener: (_tipo: string, fn: (e: { matches: boolean }) => void) => {
+        if (pregunta.includes("prefers-reduced-motion")) escuchas.add(fn);
+      },
+      removeEventListener: (_tipo: string, fn: (e: { matches: boolean }) => void) => escuchas.delete(fn),
+    }));
+    const m = await espera();
+    const race = vista("race", 30);
+    const sapo = vista("sapo", 30);
+    m.registrarVistaPrevia(race.v);
+    m.registrarVistaPrevia(sapo.v);
+    const panel = panelDe([fila(), fila({ game: "sapo" })]);
+    m.armarVistasPrevias(panel);
+    expect(escuchas.size, "se escucha mientras haya vistas armadas").toBe(1);
+    ioFalso.ultimo!.aviso([tarjetaDe(panel, "race")], true, 1);
+    // Volver a la preferencia de siempre no cambia nada.
+    for (const fn of [...escuchas]) fn({ matches: false });
+    expect(race.llamadas.parar).toBe(0);
+    for (const fn of [...escuchas]) fn({ matches: true });
+    expect(race.llamadas.parar).toBe(1);
+    expect(tarjetaDe(panel, "race").querySelector("canvas")).toBeNull();
+    for (const img of tarjetaDe(panel, "race").querySelectorAll("img")) expect(img.style.display).toBe("");
+    expect(ioFalso.cortado, "deja de mirar la vista").toBe(true);
+    expect(escuchas.size, "y suelta la escucha").toBe(0);
+    ioFalso.ultimo!.aviso([tarjetaDe(panel, "sapo")], true, 1);
+    expect(sapo.llamadas.montar).toBe(0);
+    // Cerrar el panel también la suelta.
+    m.armarVistasPrevias(panel);
+    expect(escuchas.size).toBe(1);
+    m.pararVistasPrevias();
+    expect(escuchas.size).toBe(0);
+  });
+
+  it("el corte cuenta desde el primer cuadro: una descarga lenta no se come los segundos", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const control = { parar: vi.fn(), pausar: vi.fn(), reanudar: vi.fn() };
+    const montar = vi.fn(() => control);
+    let resolver!: (v: { montar: typeof montar }) => void;
+    registrarVistasPrevias(() => new Promise<{ montar: typeof montar }>((r) => { resolver = r; }));
+    const panel = panelDe([fila()]);
+    const tarjeta = tarjetaDe(panel, "race");
+    m.armarVistasPrevias(panel);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    // Cinco segundos bajando el trozo: la captura sigue a la vista.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(tarjeta.querySelector("canvas")?.style.display).toBe("none");
+    resolver({ montar });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tarjeta.querySelector("canvas")?.style.display).toBe("");
+    await vi.advanceTimersByTimeAsync(7_900);
+    expect(control.parar, "a los 7,9 s de su primer cuadro sigue").not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(control.parar).toHaveBeenCalledTimes(1);
+    expect(tarjeta.querySelector("canvas")).toBeNull();
+  });
+
+  it("carga solo al entrar al 60 %, conserva la captura hasta dibujar y la devuelve a los ocho segundos", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const control = { parar: vi.fn(), pausar: vi.fn(), reanudar: vi.fn() };
+    const montar = vi.fn(() => control);
+    let resolver!: (v: { montar: typeof montar }) => void;
+    const cargar = vi.fn(() => new Promise<{ montar: typeof montar }>((r) => { resolver = r; }));
+    registrarVistasPrevias(cargar);
+    const panel = panelDe([fila(), fila({ game: "sapo" })]);
+    const tarjeta = tarjetaDe(panel, "race");
+    const original = tarjeta.innerHTML;
+    m.armarVistasPrevias(panel);
+    expect(cargar).not.toHaveBeenCalled();
+    ioFalso.ultimo!.aviso([tarjeta], true, 0.59);
+    expect(cargar).not.toHaveBeenCalled();
+    ioFalso.ultimo!.aviso([tarjeta], true, 0.6);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    expect(montar).not.toHaveBeenCalled();
+    expect(tarjeta.querySelector("canvas")?.style.display).toBe("none");
+    for (const img of tarjeta.querySelectorAll("img")) expect(img.style.display).toBe("");
+    resolver({ montar });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(montar).toHaveBeenCalledExactlyOnceWith("race", tarjeta.querySelector("canvas"));
+    expect(tarjeta.querySelector("canvas")?.style.display).toBe("");
+    for (const img of tarjeta.querySelectorAll("img")) expect(img.style.display).toBe("none");
+    expect(tarjeta.getAttribute("aria-pressed")).toBe("false");
+    expect(tarjetaDe(panel, "sapo").querySelector("canvas")).toBeNull();
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(control.parar).toHaveBeenCalledTimes(1);
+    expect(tarjeta.innerHTML).toBe(original);
+  });
+
+  it("si la carga falla restaura la captura, no reintenta y deja elegir", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const cargar = vi.fn().mockRejectedValue(new Error("sin conexión"));
+    registrarVistasPrevias(cargar);
+    const panel = panelDe([fila()]);
+    const tarjeta = tarjetaDe(panel, "race") as HTMLButtonElement;
+    const original = tarjeta.innerHTML;
+    const elegir = vi.fn();
+    tarjeta.onclick = elegir;
+    m.armarVistasPrevias(panel);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    expect(tarjeta.innerHTML).toBe(original);
+    ioFalso.ultimo!.aviso([tarjeta], false, 0);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    tarjeta.click();
+    expect(elegir).toHaveBeenCalledTimes(1);
+  });
+
+  it("cerrar antes de descargar no monta después ni altera la tarjeta reabierta", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const montar = vi.fn();
+    let resolver!: (v: { montar: typeof montar }) => void;
+    registrarVistasPrevias(() => new Promise<{ montar: typeof montar }>((r) => { resolver = r; }));
+    const panel = panelDe([fila()]);
+    const tarjeta = tarjetaDe(panel, "race");
+    m.armarVistasPrevias(panel);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    m.pararVistasPrevias();
+    m.armarVistasPrevias(panel);
+    resolver({ montar });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(montar).not.toHaveBeenCalled();
+    expect(tarjeta.querySelector("canvas")).toBeNull();
+    for (const img of tarjeta.querySelectorAll("img")) expect(img.style.display).toBe("");
+  });
+
+  it("si sale mientras carga nace pausada, reanuda al volver y cierra una sola vez", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const control = { parar: vi.fn(), pausar: vi.fn(), reanudar: vi.fn() };
+    const montar = vi.fn(() => control);
+    let resolver!: (v: { montar: typeof montar }) => void;
+    registrarVistasPrevias(() => new Promise<{ montar: typeof montar }>((r) => { resolver = r; }));
+    const panel = panelDe([fila()]);
+    const tarjeta = tarjetaDe(panel, "race");
+    m.armarVistasPrevias(panel);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    ioFalso.ultimo!.aviso([tarjeta], false, 0);
+    resolver({ montar });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(control.pausar).toHaveBeenCalledTimes(1);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    expect(control.reanudar).toHaveBeenCalledTimes(1);
+    m.pararVistasPrevias();
+    m.pararVistasPrevias();
+    expect(control.parar).toHaveBeenCalledTimes(1);
+  });
+
+  it("el registro real no descarga con movimiento reducido ni sin observador", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const cargar = vi.fn();
+    registrarVistasPrevias(cargar);
+    const panel = panelDe(SELECTOR.map((game) => fila({ game })));
+    const original = panel.innerHTML;
+    reducido = true;
+    m.armarVistasPrevias(panel);
+    expect(ioFalso.ultimo).toBeNull();
+    reducido = false;
+    vi.stubGlobal("IntersectionObserver", undefined);
+    m.armarVistasPrevias(panel);
+    expect(cargar).not.toHaveBeenCalled();
+    expect(panel.innerHTML).toBe(original);
   });
 
   it("sin vista registrada no cambia nada: la tarjeta queda con su pareja de capturas y sin canvas", async () => {

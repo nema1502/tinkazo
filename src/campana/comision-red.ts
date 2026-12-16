@@ -91,23 +91,29 @@ export function pagoDeLaComision(rec: unknown, b: BusquedaDeComision): bigint | 
   return stroops >= CENTAVO ? stroops : null;
 }
 
-/**
- * El monto que un registro aporta a una devolución de la comisión, o `null` si no cuenta: un pago que SALE de la cuenta de Tinkazo
- * (`b.cuenta`) hacia otra, de dólares digitales de Circle, que salió bien, con la nota del evento y de al menos un centavo. Es lo que
- * hace quien opera al devolver una inscripción a mano, a la cuenta que pagó y con la misma nota. Puro.
- */
-export function devolucionDeLaComision(rec: unknown, b: BusquedaDeComision): bigint | null {
+/** Una salida de dólares digitales de la cuenta que cobra. `conLaNota` separa la devolución de las demás salidas. */
+function salidaDeLaComision(rec: unknown, b: BusquedaDeComision, conLaNota: boolean): bigint | null {
   if (!esObjeto(rec)) return null;
   if (rec.type !== "payment" && rec.type !== "path_payment_strict_send" && rec.type !== "path_payment_strict_receive") return null;
   const tx = rec.transaction;
   if (rec.transaction_successful === false || !esObjeto(tx) || tx.successful === false) return null;
   if (rec.from !== b.cuenta || typeof rec.to !== "string" || rec.to === b.cuenta || rec.asset_type !== "credit_alphanum4") return null;
   if (rec.asset_code !== USDC_MAINNET.code || rec.asset_issuer !== USDC_MAINNET.issuer) return null;
-  if (!esLaNota(tx, b.nota)) return null;
+  if (esLaNota(tx, b.nota) !== conLaNota) return null;
   const monto = rec.amount;
   if (typeof monto !== "string" || !ES_MONTO.test(monto)) return null;
   const stroops = stroopsDe(monto);
   return stroops >= CENTAVO ? stroops : null;
+}
+
+/** Una devolución hecha a mano, a otra cuenta y con la nota del evento. */
+export function devolucionDeLaComision(rec: unknown, b: BusquedaDeComision): bigint | null {
+  return salidaDeLaComision(rec, b, true);
+}
+
+/** Una salida sin la nota del evento. Puede no tener nota o tener una distinta. */
+function salidaSinLaNotaDeLaComision(rec: unknown, b: BusquedaDeComision): bigint | null {
+  return salidaDeLaComision(rec, b, false);
 }
 
 /**
@@ -200,28 +206,31 @@ export async function listarLosPagosDeLaComision(
   return { pagos, completa: fin === "fin" };
 }
 
-/** Un pago que salió de la cuenta de Tinkazo hacia quien había pagado, con la misma nota: una devolución ya hecha a mano. */
+/** Una salida de la cuenta que cobra. `devueltos` lleva la nota del evento y `salidasSinNota` reúne las demás. */
 export interface DevolucionHecha {
   hash: string;
   monto: bigint;
   /** Segundos Unix. */
   cuando: number;
-  /** La cuenta que recibió la devolución. */
+  /** La cuenta que recibió la salida. */
   a: string;
 }
 
 /**
- * Los pagos que llegaron con una nota y las devoluciones que salieron con ella, en una sola mirada a la historia de la cuenta que
- * cobra. Lo usa la herramienta de devolver una inscripción (`scripts/devolver-inscripcion.mjs`): lo que ya se devolvió se resta de
- * lo que falta devolver. `completa` es si se miró todo lo que había desde `desde`: sin eso, ni los pagos ni las devoluciones están todos.
+ * Los pagos que llegaron con una nota y las salidas de la cuenta que cobra, en una sola mirada a su historia. Lo usa la herramienta
+ * de devolver una inscripción (`scripts/devolver-inscripcion.mjs`): solo lo devuelto con la nota se resta de lo que falta devolver.
+ * Las salidas sin esa nota quedan aparte para que quien opera pueda revisarlas. `completa` dice si se miró todo lo que había desde
+ * `desde`. Sin eso, ni los pagos ni las salidas están todos.
  */
 export async function listarLosMovimientosDeLaComision(
   b: BusquedaDeComision,
   op: OpcionesDeLectura = {},
-): Promise<{ pagos: PagoDeLaComision[]; devueltos: DevolucionHecha[]; completa: boolean }> {
+): Promise<{ pagos: PagoDeLaComision[]; devueltos: DevolucionHecha[]; salidasSinNota: DevolucionHecha[]; completa: boolean }> {
   const pagos: PagoDeLaComision[] = [];
   const devueltos: DevolucionHecha[] = [];
-  const cuenta = (rec: unknown, busqueda: BusquedaDeComision): bigint | null => pagoDeLaComision(rec, busqueda) ?? devolucionDeLaComision(rec, busqueda);
+  const salidasSinNota: DevolucionHecha[] = [];
+  const cuenta = (rec: unknown, busqueda: BusquedaDeComision): bigint | null =>
+    pagoDeLaComision(rec, busqueda) ?? devolucionDeLaComision(rec, busqueda) ?? salidaSinLaNotaDeLaComision(rec, busqueda);
   const fin = await recorrer(
     { ...b, origen: null },
     op,
@@ -230,12 +239,16 @@ export async function listarLosMovimientosDeLaComision(
       const hash = rec.transaction_hash;
       if (cuando === null || typeof hash !== "string") return false;
       if (rec.to === b.cuenta && typeof rec.from === "string") pagos.push({ hash, monto, cuando, de: rec.from });
-      else if (rec.from === b.cuenta && typeof rec.to === "string") devueltos.push({ hash, monto, cuando, a: rec.to });
+      else if (rec.from === b.cuenta && typeof rec.to === "string") {
+        const salida = { hash, monto, cuando, a: rec.to };
+        if (esObjeto(rec.transaction) && esLaNota(rec.transaction, b.nota)) devueltos.push(salida);
+        else salidasSinNota.push(salida);
+      }
       return false;
     },
     cuenta,
   );
-  return { pagos, devueltos, completa: fin === "fin" };
+  return { pagos, devueltos, salidasSinNota, completa: fin === "fin" };
 }
 
 /**

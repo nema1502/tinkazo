@@ -53,7 +53,7 @@ describe("los textos del pago", () => {
     // Y la línea del precio por unidad, que es la que dice en qué se paga antes de pedir la orden.
     const tecnico = /\b(USDC|Stellar|exchange|memo)\b/i;
     const conTecnico = CLAVES.filter((k) => IDIOMAS.some((l) => tecnico.test((TEXTOS_ALTA_PAGO[l][k] as string).replace(/\{\w+\}/g, "")))).sort();
-    const lineasDelPago = ["pagoComo", "pagoFalta", "pagoFaltaDados", "pagoNota", "pagoNotaImporta", "pagoOtraNotaEnviada", "pagoRedEquivocada"];
+    const lineasDelPago = ["pagoComo", "pagoFalta", "pagoFaltaDados", "pagoFaltaOtraCantidad", "pagoFaltaOtraCantidad1", "pagoNota", "pagoNotaImporta", "pagoOtraNotaEnviada", "pagoRedEquivocada"];
     // Y la que dice cuánto tiene que llegar pagando por unidad, con el exchange y su comisión.
     expect(conTecnico).toEqual([...lineasDelPago, "pagoSirve", "pagoVence", "pagoVencida", "pagoUnidad", "pagoUnidadDias", "pagoLlegar"].sort());
   });
@@ -86,6 +86,21 @@ describe("los textos del pago", () => {
       expect(TEXTOS_ALTA_PAGO.es[k], k).toBe(es);
       expect(TEXTOS_ALTA_PAGO.en[k], k).toBe(en);
     }
+  });
+
+  it("las líneas de una orden de otra cantidad existen en los dos idiomas, palabra por palabra, con su forma de uno solo", () => {
+    const CASOS: Record<string, [string, string]> = {
+      pagoFaltaOtraCantidad: ["Compra anterior de {n} sorteos. Mandá {falta} más con la misma nota.", "Earlier purchase of {n} Live draws. Send {falta} more with the same memo."],
+      pagoFaltaOtraCantidad1: ["Compra anterior de 1 sorteo. Mandá {falta} más con la misma nota.", "Earlier purchase of 1 Live draw. Send {falta} more with the same memo."],
+      pagoOtraCantidad: ["Tenés una compra anterior de {n} sorteos sin terminar.", "You have an earlier purchase of {n} Live draws to finish."],
+      pagoOtraCantidad1: ["Tenés una compra anterior de 1 sorteo sin terminar.", "You have an earlier purchase of 1 Live draw to finish."],
+    };
+    for (const [k, [es, en]] of Object.entries(CASOS)) {
+      expect(TEXTOS_ALTA_PAGO.es[k], k).toBe(es);
+      expect(TEXTOS_ALTA_PAGO.en[k], k).toBe(en);
+    }
+    // Los de uno solo no llevan la cantidad, y los demás llevan los mismos datos entre llaves en los dos idiomas.
+    for (const k of ["pagoFaltaOtraCantidad1", "pagoOtraCantidad1"]) for (const l of IDIOMAS) expect(TEXTOS_ALTA_PAGO[l][k], `${l} ${k}`).not.toContain("{n}");
   });
 
   it("los casos de después de «No llegó» existen en los dos idiomas, palabra por palabra", () => {

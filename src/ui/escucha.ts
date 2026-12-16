@@ -341,7 +341,7 @@ export function armarEscucha(doc: Document, o: OpcionesEscucha): void {
 
   let ponerTitulo = true;
   for (const id of Object.values(IDENTIDADES)) {
-    // Los diez del selector van primero. Los que salieron de él, abajo y con su título.
+    // Los siete del selector van primero. Los que salieron de él, abajo y con su título.
     if (ponerTitulo && !IDENTIDADES_DEL_SELECTOR.includes(id.juego)) {
       ponerTitulo = false;
       const titulo = doc.createElement("p");

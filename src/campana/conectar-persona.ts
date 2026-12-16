@@ -30,10 +30,12 @@ import {
   resultadoDeCampanaDePersona,
   type CuerpoDeAltaDePersona,
 } from "../sala/celular-persona";
+import { servicioDeSala } from "../sala/cliente";
 import type { NetworkName } from "../stellar/config";
+import { aislarDelGuion } from "./aislar";
 import type { DepsDelCelular, EstadoPublico, ResultadoDelAlta } from "./celular";
 import type { Campana } from "./modelo";
-import { nombreDeLaCredencial, type BotonDeGoogleDeVerdad } from "./google";
+import { botonDeGoogle, cargarElGuionDeGoogle, nombreDeLaCredencial, type BotonDeGoogleDeVerdad } from "./google";
 import {
   almacenEnMemoria,
   CONSULTA_ESTIRADA_MS,
@@ -41,6 +43,7 @@ import {
   type BaseDelCelular,
 } from "./conectar";
 import { SIN_CUENTA } from "./memoria";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { permisoDePerfil } from "./persona-bandera";
 import { TEXTOS_DEL_PERFIL, claveConPerfil, enlaceALosTerminos } from "./textos-perfil";
 
@@ -68,10 +71,65 @@ export interface PiezasDeLaPersona {
   dep?: DependenciasDeCampana;
 }
 
+/**
+ * Cuánto se da por abierta la ventana de Google después de un toque en su botón. Google no avisa cuando la persona la cierra
+ * sin entrar: pasado este tiempo la entrada se da por abandonada, y la pantalla puede volver a pintarse.
+ */
+export const ENTRADA_EN_CURSO_MS = 3 * 60_000;
+
 const esperar = (ms: number): Promise<void> =>
   new Promise((resolver) => {
     setTimeout(resolver, ms);
   });
+
+/**
+ * Las dependencias del celular de personas con lo del navegador: el botón de Google del sitio (su guion baja recién cuando la
+ * pantalla necesita el botón, y antes la página deja de decir de dónde viene, ver `aislar.ts`), la sala de esta página, el
+ * almacenamiento y el candado entre pestañas. Vive acá y no en la página (`participar.ts`): solo lo usa una campaña de personas,
+ * y así baja con su conexión en lugar de con la entrada que baja todo celular.
+ */
+export function depsDePersonaEnElNavegador(o: {
+  base: BaseDelCelular;
+  campana: Campana;
+  enlace: { sala: string; clave: string; pase: string | null };
+  clienteId: string;
+  memoria: Storage | null;
+  red: NetworkName;
+}): DepsDelCelular {
+  return depsDePersona({
+    base: o.base,
+    campana: o.campana,
+    servicio: servicioDeSala(),
+    sala: o.enlace.sala,
+    clave: o.enlace.clave,
+    pase: o.enlace.pase,
+    google: botonDeGoogle({
+      clienteId: o.clienteId,
+      idioma: o.base.idioma,
+      oscuro: temaOscuro,
+      // Antes de que el guion de Google entre a la página: sin referencia (ver `aislar.ts`).
+      cargar: () => {
+        aislarDelGuion();
+        return cargarElGuionDeGoogle();
+      },
+    }),
+    memoria: o.memoria,
+    red: o.red,
+    enLinea: () => navigator.onLine !== false,
+    enlace: () => location.href,
+    ...(typeof navigator.locks?.request === "function"
+      ? { bloquear: <T>(nombre: string, trabajo: () => Promise<T>): Promise<T> => navigator.locks.request(nombre, trabajo) }
+      : {}),
+  });
+}
+
+/** Si la página está en tema oscuro: el de la dirección, o el del sistema si la dirección no fuerza ninguno. */
+function temaOscuro(): boolean {
+  const forzado = document.documentElement.dataset.theme;
+  if (forzado === "dark") return true;
+  if (forzado === "light") return false;
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
 
 /** Las dependencias del celular de una campaña de personas, con lo de verdad. */
 export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
@@ -93,6 +151,12 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   let nota: { conPerfil: boolean; cambio: boolean } | null = null;
   /** El último toque en el botón de Google: lo que decía la nota pintada junto a ese botón en ese instante. */
   let toque: { conPerfil: boolean } | null = null;
+  /**
+   * Desde cuándo hay una ventana de Google abierta por un toque, o null. Se cierra cuando llega el token, cuando el botón avisa
+   * que la entrada falló, cuando se arma un botón nuevo o al salir. Va aparte del toque, que sigue valiendo para el permiso de
+   * un token que llegue tarde.
+   */
+  let entradaDesde: number | null = null;
   /** El permiso de quien entró por esta página, fijado cuando llegó su token. Null mientras nadie entró, o desde que salió. */
   let permisoDeLaEntrada: boolean | null = null;
 
@@ -121,6 +185,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   function permisoAlEntrar(): boolean {
     const tocado = toque;
     toque = null;
+    entradaDesde = null;
     if (tocado !== null) return tocado.conPerfil;
     return nota !== null && nota.conPerfil && !nota.cambio;
   }
@@ -197,11 +262,14 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     // La entrada es el botón de Google (`persona.google`): esto no se usa y no abre ninguna ventana.
     entrar: () => Promise.reject(new Error("google")),
     persona: {
+      pantallas: PANTALLAS_DE_PERSONA,
       google: {
         montar: (contenedor, alEntrar, alFallar, textoDeEspera) => {
           // La nota que se pintó junto a este botón. Cambia solo con una pintura nueva de la previa, que arma otro botón.
           const conPerfil = nota?.conPerfil === true;
           if (conPerfil) sumarLosTerminos(contenedor);
+          // Un botón nuevo: si quedaba una ventana del anterior, ya no tiene a quién contestarle.
+          entradaDesde = null;
           return p.google.montar(
             contenedor,
             (token) => {
@@ -209,15 +277,25 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
               permisoDeLaEntrada = permisoAlEntrar();
               alEntrar({ cuenta: SIN_CUENTA, nombre: nombreDeLaCredencial(token) });
             },
-            alFallar,
+            (falla) => {
+              entradaDesde = null;
+              alFallar(falla);
+            },
             textoDeEspera,
             () => {
               toque = { conPerfil };
+              entradaDesde = ahora();
             },
           );
         },
       },
     },
+    // Mientras la ventana de Google está abierta (la persona tocó el botón y el token no llegó), la previa no se repinta por un
+    // cambio de lo que la sala dice que guarda: sacar el botón con la ventana abierta puede perder la respuesta de Google. Un
+    // toque viejo ya no cuenta: quien cerró la ventana sin entrar no deja la previa sin ponerse al día.
+    // Sin entrada la resta da infinito. Un reloj del equipo que se corrige unos segundos hacia atrás no corta la entrada en
+    // curso, y uno que retrocede más que el plazo la da por abandonada: nunca queda en curso para siempre.
+    entradaEnCurso: () => Math.abs(ahora() - (entradaDesde ?? -Infinity)) < ENTRADA_EN_CURSO_MS,
     // El toque se cuenta desde que este celular tiene el candado: esperar a que otra pestaña termine no gasta el tiempo del toque.
     anotar: (nombre, alReintentar) =>
       bloquear(`tinkazo.campana.alta.${p.sala}`, () => anotarEnLaSala(nombre, alReintentar, ahora())),
@@ -236,6 +314,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
       credencial = null;
       permisoDeLaEntrada = null;
       toque = null;
+      entradaDesde = null;
       olvidarLlaveDelCelular(p.sala, almacenDeLlaves);
     },
     // Sin cuenta que mover no hay costo de retiro que decir.

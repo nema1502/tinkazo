@@ -13,6 +13,7 @@ import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
 import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
+import { textosSinComision } from "./comision-en-textos";
 import { faqConElEvento } from "./evento-texto";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
@@ -160,6 +161,8 @@ export interface Dict {
   cWheelGroups: (gajos: number, max: number) => string;
   /** Quiénes son los del gajo que pasa: los primeros nombres, y cuántos más. */
   cWheelGroup: (nombres: string[], mas: number) => string;
+  /** La ruleta con varios premios en un solo show: la marca de cada premio, con quien se lo lleva (issue 424). */
+  cWheelPremio: (k: number, nombre: string) => string;
   cPasOut: (n: string) => string;
   /** Un co-ganador que sale antes del final: nunca se lo narra como perdedor. */
   cPrizeOut: (ns: string[]) => string;
@@ -483,7 +486,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Sellá la lista",
     s2b: "Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.",
     s3t: "Elegí el juego",
-    s3b: "Gana quien sale de un número que nadie elige.",
+    s3b: "Siete juegos para el show: todos dan el mismo ganador.",
     s1c: "Pegá los nombres o subí el CSV de Luma.",
     pasoMas: "Más detalle",
     p1: "Participantes", p2: "Lista sellada", p3: "El sorteo",
@@ -528,16 +531,21 @@ export const T: Record<Lang, Dict> = {
     modeOfficial: "Oficial",
     modeOfficialBody: "Para los sorteos que cuentan. El sello queda registrado en Stellar y cualquiera puede rehacer la cuenta con el comprobante.",
     modeTest: "Prueba",
-    modeTestBody: "Para practicar. Funciona igual, pero se borra el 16 de diciembre.",
+    modeTestBody: "Para practicar. Funciona igual, pero Stellar borra esa red cada tanto.",
     modeCurrent: "Estás en este modo",
     modeSwitchToOfficial: "Pasar a Oficial",
     modeSwitchToTest: "Pasar a Prueba",
+    switchToLive: "Pasar a Oficial",
+    switchToLiveConfirma: "Dejás este sorteo de Prueba. Lo vas a encontrar en Mis sorteos de Prueba.",
+    switchToLiveQuedar: "Quedarme",
+    switchToLiveEntendido: "Entendido",
+    modeSwitchFail: "No se pudo cambiar de modo. Probá de nuevo.",
     modeSwitchAccount: "En {otro} entrás de nuevo. Tu cuenta de {actual} te espera.",
     modeSwitchGuestAccount: "La Cuenta de prueba es solo de Prueba. En Oficial entrás con Google.",
     modeHaveCoupon: "Tengo un cupón",
     modeSwitchBlocked: "Terminá este sorteo antes de cambiar de modo.",
     sealModeOfficial: "Modo Oficial: este sorteo queda registrado en Stellar.",
-    sealModeTest: "Modo Prueba: se borra el 16 de diciembre. Para tu evento, pasá a Oficial.",
+    sealModeTest: "Modo Prueba: Stellar borra esa red cada tanto. Para tu evento, pasá a Oficial.",
     sealModeOtraRed: "Tu billetera está en otra red: así no se puede sellar en {modo}.",
     otraRedComoCambiar: "En tu billetera elegí {etiqueta} y volvé a tocar Sellar la lista.",
     walletNetLabelMain: "Main Net",
@@ -1002,6 +1010,8 @@ export const T: Record<Lang, Dict> = {
     gameLedger: "Cierre de Libro", gameRockets: "Carrera de cohetes", gameWheel: "Ruleta",
     cWheelGroups: (gajos, max) => `¡${gajos} gajos, hasta ${max} personas en cada uno!`,
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} y ${mas} más` : nombres.length > 1 ? `${nombres[0]} y ${nombres[1]}` : (nombres[0] ?? "")),
+    // En el stand la ruleta gira una sola vez (`ruleta-giros.ts`): esto no se dice ahí, pero si se dijera, sin premios.
+    cWheelPremio: (k, n) => (enStand() ? `¡Persona ${k}: ${n}!` : pick([`¡El premio ${k} es para ${n}!`, `¡${n} se lleva el premio ${k}!`])),
     // --- Constelación Stellar. Un pago que salta de nodo en nodo, como el
     //     path payment de Stellar, hasta encontrar ruta al ganador.
     cConstBuild: ["¡Se arma el cielo!", "¡Miren arriba!", "¡Se prenden las estrellas!"],
@@ -1031,6 +1041,8 @@ export const T: Record<Lang, Dict> = {
     // son claves "rec.<juego>.<lado>": ideal, bajo y alto dentro del rango, y
     // largo o corto cuando no encaja. Las que llevan números son funciones.
     recBadge: "Recomendado",
+    // La leyenda del selector: explica la estrella en una línea, con la misma idea que espRecomendadas.
+    recLeyenda: "Los que mejor andan con esta cantidad de personas",
     // La llama que acompaña los recorridos largos (`ui/llama-guia.ts`): el paso arriba del camino, el nombre de la barra
     // de progreso para el lector de pantalla y el nombre de cada tramo.
     llamaPaso: (p: number, total: number) => `Paso ${p} de ${total}`,
@@ -1277,7 +1289,7 @@ export const T: Record<Lang, Dict> = {
     qrCaptionSinSello: "Sin sello: escaneá para ver la lista y la cuenta",
     detalleT: "Para quien quiera el detalle",
     prPayCripto: "También pensamos aceptar cripto (USDC o XLM) desde una wallet, desde cualquier lugar.",
-    nextBody: "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. Hoy el costo de la red lo paga Tinkazo y el sitio funciona en modo prueba: guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026.",
+    nextBody: "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. Hoy el costo de la red lo paga Tinkazo y el sitio funciona en modo prueba: guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.",
     footL: "Tinkazo", footR: "Hecho con ♥ en Bolivia",
     builtOn: "Hecho con",
     // `seed` es la barra de arriba del sorteo: "NÚMERO PÚBLICO N.º 32254977".
@@ -1405,7 +1417,7 @@ export const T: Record<Lang, Dict> = {
     loginPracticar: "Practicar sin cuenta",
     // En Oficial, un ingreso que falló por el proveedor ofrece practicar en Prueba (src/ui/ingreso-plan-b.ts).
     ingresoPracticar: "Practicar en Prueba",
-    ingresoPracticarLinea: "En Prueba funciona igual, pero no cuenta y se borra el 16 de diciembre.",
+    ingresoPracticarLinea: "En Prueba funciona igual, pero no cuenta y esa red se borra cada tanto.",
     comoT: "Cómo se usa, en 4 pasos",
     comoAca: "Estás acá",
     como1T: "Pegá la lista",
@@ -1532,8 +1544,8 @@ export const T: Record<Lang, Dict> = {
     // --- Las páginas de lectura: juegos, historia y seguridad. Viven aparte de
     //     la herramienta: quien entra a sortear no tiene que leer nada antes.
     masTitle: "Para saber más",
-    masJuegosT: "Los diez juegos",
-    masJuegosB: "Carrera de llamas, chovena, trompo, piñata, Carnaval de Oruro, el sapo y dos más, con la captura de cada uno.",
+    masJuegosT: "Los siete juegos",
+    masJuegosB: "Carrera de llamas, trompo, piñata, el sapo, la ruleta, el Guajojó y El Toborochi, con la captura de cada uno.",
     masHistoriaT: "De dónde sale el nombre",
     masHistoriaB: "Un tinkazo es una corazonada y un tincazo es un golpecito. El sorteo es las dos cosas.",
     masSeguridadT: "Cómo se puede romper",
@@ -1567,7 +1579,7 @@ export const T: Record<Lang, Dict> = {
     titSeguridad: "Seguridad de un sorteo verificable: qué impide y qué no",
     descSeguridad: "Qué impide el protocolo de Tinkazo, qué ataques siguen abiertos y qué límites tiene la herramienta. Un sorteo verificable dice también dónde no llega.",
     titPrecios: "Precios de Tinkazo: participar y comprobar es gratis",
-    descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
+    descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
     titTerminos: "Términos y privacidad de Tinkazo, cortos y sin letra chica",
     descTerminos: "Participar es gratis, quien organiza responde por su sorteo y los nombres de su lista no se publican. Los términos y la privacidad de Tinkazo, en corto.",
     titRuleta: "Ruleta de nombres gratis y verificable para sortear",
@@ -1724,7 +1736,7 @@ export const T: Record<Lang, Dict> = {
     verifNotT: "Qué no promete",
     verifN1: "Quien organiza podría sellar la misma lista varias veces y publicar solo el resultado que le conviene. Por eso los sellos son públicos: la página de verificación muestra los de esa cuenta y marca los que repiten la misma lista. Eso no lo impide del todo: se ve, pero no se evita.",
     verifN2: "Si quien organiza usa una extensión del navegador conectada a otra red que la del sitio, el sello no queda registrado. El sorteo cierra igual, pero nadie más que quien organizó atestigua que esa era la lista. La página lo dice con un veredicto amarillo, en vez de un verde fácil.",
-    verifN3: "Hoy Tinkazo funciona en modo prueba. Guardá el comprobante de tus sorteos: sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026.",
+    verifN3: "Hoy Tinkazo funciona en modo prueba. Guardá el comprobante de tus sorteos: sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.",
     verifHowT: "Cómo comprobarlo vos mismo",
     verifHow1: "Abrí el enlace del comprobante desde tu celular",
     verifHow1B: "La página rehace el sorteo sola y te dice si da el mismo nombre.",
@@ -1733,6 +1745,9 @@ export const T: Record<Lang, Dict> = {
     verifHow3: "Los detalles técnicos están en Cómo funciona y en Seguridad",
     verifHow3B: "Acá no hacen falta. La página principal tampoco los necesita.",
     verifHowSeg: "Seguridad y límites →",
+    // El nombre de cada botón de idioma, en su idioma y en el de la página (issue 265).
+    langEs: "Español (español)",
+    langEn: "English (inglés)",
     // --- La portada, la herramienta y Cómo funciona (3 de octubre de 2026).
     navSortear: "Sortear",
     navComo: "Cómo funciona",
@@ -1743,7 +1758,7 @@ export const T: Record<Lang, Dict> = {
     navMas: "Más",
     ctaDemo: "Ver una demo",
     pjKicker: "El show",
-    pjT: "Diez juegos. Ninguno decide nada.",
+    pjT: "Siete juegos. Ninguno decide nada.",
     pjB: "Tocá uno y miralo sortear con una lista de ejemplo, sin cuenta. Todos muestran el mismo resultado: cambia el show, no quién gana.",
     pjVer: "Ver demo",
     confKicker: "Por qué creerle",
@@ -1751,7 +1766,7 @@ export const T: Record<Lang, Dict> = {
     conf1t: "Cualquiera puede comprobarlo",
     conf1b: "La lista se cierra antes de sortear y el ganador sale de un número que ni quien organiza ni Tinkazo pueden elegir. Desde un celular, cualquiera rehace el sorteo y le tiene que salir el mismo ganador.",
     confMas: "Cómo funciona, paso a paso →",
-    confVideo: "La llamita te lo explica en 44 segundos: cómo funciona y cómo comprobarlo vos mismo.",
+    confVideo: "La llamita te lo explica en 39 segundos: cómo funciona y cómo comprobarlo vos mismo.",
     confReal: "Mirá un sorteo real, comprobado →",
     usosKicker: "Para quién",
     usosT: "Para cuando a alguien le toca repartir.",
@@ -1858,7 +1873,7 @@ export const T: Record<Lang, Dict> = {
     cfDuraB1: "Lo que prueba tu sorteo es el sello: la transacción que quedó grabada en Stellar, con su hora, cuando cerraste la lista. El comprobante es tuyo: lo guardás, lo mandás y lo usás cuando quieras volver a comprobar el sorteo.",
     cfDura1: "<b>Tu comprobante:</b> dura lo que vos lo guardes. Mientras lo tengas, podés rehacer la cuenta cuando quieras.",
     cfDura2: "<b>La memoria del contrato:</b> 7 días en la red de prueba (testnet) y 120 en la red principal (mainnet). Es corta y no es lo que prueba el sorteo: lo prueba el sello.",
-    cfDura3: "<b>La red de prueba:</b> hoy Tinkazo funciona ahí, y Stellar la borra entera el 16 de diciembre de 2026, con los sellos y sus horas. Tu comprobante sigue sirviendo para rehacer la cuenta, pero nadie podrá confirmar la hora del sello.",
+    cfDura3: "<b>La red de prueba:</b> hoy Tinkazo funciona ahí, y Stellar la borra entera cada tanto, con los sellos y sus horas. Tu comprobante sigue sirviendo para rehacer la cuenta, pero nadie podrá confirmar la hora del sello.",
     cfCostoT: "Para quien quiera el detalle: cuánto cuesta la red",
     cfCostoB: 'Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. Hoy lo paga Tinkazo. Las cifras medidas, con su fecha, están en <a href="https://github.com/nema1502/tinkazo/blob/main/docs/deployments.md" target="_blank" rel="noopener">docs/deployments.md</a>.',
     cfDuraPromesa: "Este comprobante lleva lo necesario para volver a comprobar el sorteo con herramientas abiertas. La hora del sello la confirman los archivos públicos de Stellar mientras existan: nadie garantiza ese plazo, tampoco nosotros. Guardalo.",
@@ -2180,7 +2195,7 @@ export const T: Record<Lang, Dict> = {
     maSp100T: "En 100 palabras, para la presentación de sponsors",
     maSpD25: "Tinkazo hace sorteos que cualquiera puede comprobar. La lista se cierra antes de sortear y el ganador sale de un número público. Participar es gratis.",
     maSpD50: "Tinkazo es una herramienta boliviana para hacer sorteos que cualquiera puede comprobar. Quien organiza pega la lista, Tinkazo la cierra antes de sortear y el ganador sale de un número público que nadie conoce antes. El resultado se cuenta en pantalla con juegos de Bolivia, como la carrera de llamas.",
-    maSpD100: "Tinkazo es una herramienta boliviana para hacer sorteos que cualquiera puede comprobar, pensada para comunidades, meetups, clases y eventos. Quien organiza pega la lista de participantes y Tinkazo la cierra antes de sortear, así nadie puede cambiarla después. El ganador sale de un número público que nadie conoce de antemano, y cualquiera puede repetir la cuenta desde un enlace o un QR. El resultado se cuenta en la pantalla con diez juegos de Bolivia, como la carrera de llamas, el Guajojó, el Toborochi o La Entrada. Participar en un sorteo es gratis, siempre. Más en tinkazo.app y en Instagram, @tinkazo.app.",
+    maSpD100: "Tinkazo es una herramienta boliviana para hacer sorteos que cualquiera puede comprobar, pensada para comunidades, meetups, clases y eventos. Quien organiza pega la lista de participantes y Tinkazo la cierra antes de sortear, así nadie puede cambiarla después. El ganador sale de un número público que nadie conoce de antemano, y cualquiera puede repetir la cuenta desde un enlace o un QR. El resultado se cuenta en la pantalla con siete juegos de Bolivia, como la carrera de llamas, el Guajojó, el Toborochi o la piñata. Participar en un sorteo es gratis, siempre. Más en tinkazo.app y en Instagram, @tinkazo.app.",
     maCopiar: "Copiar",
     maCopiadoBtn: "Copiado",
     maSpPostT: "Tres textos para redes, sugeridos para que publiquen los organizadores",
@@ -2258,9 +2273,9 @@ export const T: Record<Lang, Dict> = {
     maQrCompT: "Comprobalo vos",
     maQrCompB: "Cómo cualquiera comprueba un sorteo, paso a paso.",
     maQrCompAlt: "Código QR que lleva a la explicación de cómo se comprueba un sorteo",
-    maQrJuegosT: "Los diez juegos",
-    maQrJuegosB: "Los diez juegos con que se cuenta el sorteo.",
-    maQrJuegosAlt: "Código QR que lleva a la página de los diez juegos",
+    maQrJuegosT: "Los juegos",
+    maQrJuegosB: "Los juegos con que se cuenta el sorteo.",
+    maQrJuegosAlt: "Código QR que lleva a la página de los juegos",
     maQrInstaT: "Seguinos",
     maQrInstaB: "Nuestro Instagram, @tinkazo.app.",
     maQrInstaAlt: "Código QR que lleva al Instagram de Tinkazo",
@@ -2272,7 +2287,7 @@ export const T: Record<Lang, Dict> = {
     maQrR5: "Probalo con un celular, a la distancia real, antes de imprimir todo.",
     maLetraLogo: "Los archivos del logo, el sello, los stickers, los afiches y las imágenes usan Montserrat, convertida en trazos para que se vea igual en cualquier equipo: Black para el nombre y Bold para la dirección. El sitio sigue con la letra del sistema.",
     navPrecios: "Precios", navCodigo: "Código", navInstagram: "Instagram", navFeedback: "Contanos qué mejorar",
-    jgKicker: "Diez juegos",
+    jgKicker: "Siete juegos",
     jgTitle: "El sorteo se mira",
     jgLead: "Cuando arranca el juego, el ganador ya está decidido. El juego solo lo cuenta.",
     jgRaceN: "Carrera de llamas",
@@ -2286,7 +2301,7 @@ export const T: Record<Lang, Dict> = {
     jgTelB: "Un convoy de cabinas sube por el cable, una por grupo, con los colores de las líneas de La Paz y El Alto. En cada estación baja un grupo entero, y en la última se baja de a uno hasta que quedan dos, que suben juntos. Hasta doscientas.",
     jgTomN: "Tómbola",
     jgTroN: "Trompo",
-    jgTroB: "El juego de patio: cada uno tira su trompo al ruedo de tiza, bailan, chocan y se sacan, hasta el mano a mano. Gana el último que sigue bailando. Hasta doscientas.",
+    jgTroB: "El juego de patio: cada uno tira su trompo al ruedo de tiza, bailan, chocan y se sacan, hasta el mano a mano. Gana el último que sigue bailando. Hasta catorce.",
     loreTrompoQ: "¿Trompo o peonza?",
     loreTrompoA: "El Diccionario de americanismos registra la palabra trompos, en plural, en Bolivia, Costa Rica y Uruguay, como el juego de niños que se practica con peonzas.",
     jgTotN: "Balsas de totora",
@@ -2358,6 +2373,9 @@ export const T: Record<Lang, Dict> = {
     gcTombola: "Cada uno tiene una bola con su número, y la lista está al lado del bombo. Gana la que cae en el vaso.",
     gcWheel: "Gana el gajo que queda bajo la flecha.",
     gcWheelOrden: "El gajo bajo la flecha tiene el turno 1. El orden completo sale al final.",
+    // La ruleta con varios premios en un solo show gira una vez por premio, hasta el tercero (issue 424).
+    gcWheelMany: "La rueda gira una vez por cada premio. Gana el gajo que queda bajo la flecha.",
+    gcWheelPodio: "La rueda gira para los tres primeros premios. Los demás salen en el resultado.",
     gcTeleferico: "Cada estación baja un grupo. Gana quien llega a la cumbre.",
     gcPasanaku: "La tela se cierra y los bultos se caen. Gana el que queda en el nudo.",
     gcStellar: "Un paquete salta de estrella en estrella. Gana la última que toca.",
@@ -2376,10 +2394,10 @@ export const T: Record<Lang, Dict> = {
     hiPasanakuT: "El aguayo carga",
     hiPasanakuB: "En Bolivia el aguayo no es solo una tela: se amarra a la espalda con lo que haga falta adentro, un bebé, la compra, la cosecha. El juego hace eso mismo. Cada nombre es un bulto sobre la tela, la tela se cierra y el que queda se va en el nudo.",
     hiReglaT: "Lo boliviano entra por la función",
-    hiReglaB: "Si un elemento se puede sacar sin que nada deje de funcionar, es decoración y sobra. Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el aguayo, que es el tablero de su juego, el teleférico, cuyo cable es la barra de progreso, y la entrada de Oruro, cuyas cuadras son las rondas de eliminación. No hay wiphalas de fondo ni cholitas de stock.",
+    hiReglaB: "Si un elemento se puede sacar sin que nada deje de funcionar, es decoración y sobra. Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el ruedo de tiza del trompo, que marca hasta dónde se sale, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que dice cuándo caminar y cuándo quedarse quieto. No hay wiphalas de fondo ni cholitas de stock.",
     hiQuienT: "Quién lo hace",
     hiQuienB: "Lo construyo yo, Nicolás, desde Santa Cruz de la Sierra. Es código abierto con licencia MIT, y el protocolo del sorteo está escrito paso a paso para que cualquiera pueda rehacerlo con sus propias herramientas.",
-    navTerminos: "Términos",
+    navTerminos: "Términos", navMasPaginas: "Más páginas",
     tmKicker: "Términos",
     tmTitle: "Términos y privacidad",
     tmLead: "Cortos, como tienen que ser. Tinkazo es una herramienta para sortear, y quien sortea sos vos.",
@@ -2401,7 +2419,7 @@ export const T: Record<Lang, Dict> = {
     tmMore2: "El sitio está en Vercel, que como todo alojamiento anota las visitas: dirección IP y navegador. También contamos visitas con la analítica de Vercel: qué página se abrió, desde qué país y en qué tipo de equipo, sin cookies y sin guardar quién sos. Si tu navegador pide que no te sigan, no te contamos. Los nombres no llegan a ninguno de los dos: van después del # de la dirección, que el navegador no le manda al servidor, y esa parte se corta antes de contar. El enlace corto pasa por Cloudflare, que también ve la dirección IP y el navegador de quien lo arma o lo abre. Nosotros usamos la dirección solo para contar cuántos enlaces arma cada una por hora, y no la guardamos. Desde el 4 de noviembre de 2026 contamos, sin saber quién es, cuántas veces se usa cada paso (abrir la ayuda, entrar, abrir el enlace de un cupón, armar la lista, mostrarla, sellar, sortear, compartir, y abrir o comprobar un resultado), con unos pocos datos de una lista cerrada: por dónde se entró, en cuál de los dos modos (Oficial o Prueba) y, si el enlace trae esa marca, de qué página llegaste (la portada, el aula, un encuentro, la ruleta, los eventos, la tarjeta de un cupón, o el comprobante o el video de otra persona), si el enlace del cupón se abrió en un navegador común o en el de una aplicación (una red social, por ejemplo), de dónde salió la lista y su tamaño aproximado, por qué falló algo, qué etapa del paso para dejar la cuenta lista del modo Oficial se alcanzó (abrirlo, canjear un cupón, activar la cuenta, protegerla, dejarla lista y pasar a Prueba), por dónde se compartió y, al compartir, abrir o comprobar, el número público del sorteo, que ya está en Stellar. Canjear dos veces el mismo cupón cuenta una sola vez. Nunca nombres, la lista, tu cuenta ni la hora: se guarda solo el total de cada día, y esos totales son públicos. Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse. Si tu navegador pide que no te sigan, tampoco lo contamos. De la demo o de un ensayo, solo contamos que llegó al ganador y si se abrió la ayuda. Cuando sumemos un paso nuevo, esta nota lo va a nombrar.",
     tmMoreSala: "En un stand, quien atiende puede mostrar un código QR para que la gente sume su nombre o apodo a una ronda de ejemplo. El nombre se cifra en tu celular con una clave que va solo en el QR, después del #, y que nunca llega a nuestro servicio: Cloudflare guarda los bytes cifrados, sin poder leerlos, hasta que quien atiende cierra la sala o pasan 10 horas, lo que ocurra primero, y después se borran. Solo se ven en la pantalla del stand y sirven para rondas de ejemplo que no se pueden comprobar: nunca entran a un sorteo sellado ni a un comprobante. Nosotros no guardamos tu dirección ni tu navegador junto al nombre, y de la dirección guardamos solo una huella, una hora, para contar cuántas salas se arman. Cloudflare, que presta el servicio, ve la dirección de cada pedido como cualquier proveedor de internet. Quien atiende puede quitar un nombre en cualquier momento. Si preferís no salir en la pantalla, no escribas tu nombre: participar en un sorteo es gratis y no depende de esto.",
     tmMoreCampanas: "Si organizás una campaña de una empresa con tu cuenta, para que la encuentres desde otra compu guardamos en Cloudflare, junto a tu cuenta, el texto firmado de tu campaña, su firma y si su evento ya se selló. Se guardan hasta 30 días después de la hora del sorteo, también antes de que se abra la inscripción, y como mucho 50 campañas por cuenta. Tu cuenta es pública a propósito, porque ya figura en el archivo de la campaña. No guardamos tu sesión de Google, ni cuándo ni desde dónde mirás tus campañas, ni la clave que abre los nombres de quienes se anotan: esa clave nunca llega a nuestros servidores.",
-    tmMore3: "Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. Hoy funciona en modo prueba: guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.",
+    tmMore3: "Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. Hoy funciona en modo prueba: guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.",
     tmMoreFeedback: "Si querés opinar, abrís un formulario de Tally, un servicio aparte: ahí queda lo que escribas y tu correo, si lo dejás, y Tally ve tu dirección IP y tu navegador, como cualquier sitio que visitás. Lo usamos solo para mejorar Tinkazo y contestarte. El enlace dice de qué parte venís y qué juego usaste. Nunca lleva la lista ni un nombre.",
     tmMore4: "Vigentes desde el 30 de noviembre de 2026, cuando sumamos la pregunta de si confiaste en el resultado, después de comprobarlo. El 4 de noviembre de 2026 habíamos sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, y empezado a contar, sin saber quién es, los pasos del sorteo. Antes se habían sumado el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
     tmMore5: '¿Dudas, o algo que corregir? Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.',
@@ -2426,7 +2444,7 @@ export const T: Record<Lang, Dict> = {
     sgLimitT: "Los límites que hay que decir",
     sgLimit1: "Sin anclar en Stellar, la cuenta cierra igual, pero nadie más que el organizador atestigua que esa era la lista. La página lo dice con un veredicto amarillo, en vez de un verde fácil.",
     sgLimit2: "Los nombres nunca suben a la cadena. Suben la huella de la lista, la cantidad de entradas, cuántos ganadores, la ronda, la hora del sello y su número de bloque, el premio o título que escribiste, la dirección de quien organiza y el número del sorteo. Al sortear se suman la prueba que publicó la ronda, el número que decidió la ronda, la hora del sorteo, si ya se sorteó, su número de bloque y las posiciones de los ganadores.",
-    sgLimit3: "Lo que el contrato guarda tiene alquiler: si nadie lo extiende, la entrada se archiva y deja de leerse hasta que alguien la restaure pagando. Y hoy el contrato está en testnet, que Stellar borra entera el 16 de diciembre de 2026: ahí sí se pierde el registro y el veredicto deja de ser verde.",
+    sgLimit3: "Lo que el contrato guarda tiene alquiler: si nadie lo extiende, la entrada se archiva y deja de leerse hasta que alguien la restaure pagando. Y hoy el contrato está en testnet, que Stellar borra entera cada tanto: ahí sí se pierde el registro y el veredicto deja de ser verde.",
     sgLimit4: "Si el faro público se cayera entero y para siempre, un sorteo sellado quedaría sin número. Hay cuatro relays, tres de drand.sh y uno de Cloudflare, y se rotan hasta que uno contesta.",
     sgLimitCorto: "El enlace corto (tinkazo.app/c/…) guarda en Cloudflare una copia del comprobante, cifrada en el navegador con una clave que va solo en el enlace: Tinkazo no la puede leer, y quien tenga el enlace o su QR ve la lista entera. No decide nada: abre el mismo comprobante, que se rehace como siempre. No vence, para que el sorteo se pueda volver a comprobar. Si alguien necesita que se borre, lo pide a hola@tinkazo.app, y borrarla no le quita la lista a quien ya la abrió. Si el servicio se cae, el enlace corto no abre mientras dure la caída: el enlace largo sigue andando, y quien organiza lo tiene en Mis sorteos, en el equipo donde sorteó.",
     sgLimit5: "El sello impide cambiar la lista después, no armarla mal desde el principio: quien organiza puede meter nombres de relleno o repetidos, o dejar afuera a alguien. Por eso, antes de sellar, la lista se puede mostrar a la sala con un QR para que cada uno se busque en su celular. Por lo mismo, los repetidos salen marcados, el comprobante tiene un buscador y la importación de Luma propone solo a los que hicieron check-in.",
@@ -2500,23 +2518,27 @@ export const T: Record<Lang, Dict> = {
     prNever2: "El premio llega entero a quien gana.",
     prNever3: "Comprobar un sorteo es gratis, siempre.",
     prNever4: "Nunca vendemos los nombres de tu lista.",
-    // El costo de retirar, dicho en precios, en los términos y en la ventana del saldo. {c} es el monto (src/costo-del-retiro.ts).
+    // El costo de retirar, dicho en precios, en los términos y en la ventana del saldo. {c} es el monto, {k} lo menos que se retira y {l} lo que tiene que llegar (src/costo-del-retiro.ts).
     prRetiroT: "Lo que cuesta retirar",
     prRetiro:
       "Recibir un premio es gratis, e ingresar dólares digitales a tu cuenta también. " +
-      "Retirarlos a otra cuenta cuesta {c} dólares digitales por retiro, sea cual sea el monto.",
+      "Retirarlos a otra cuenta cuesta {c} dólares digitales por retiro, sea cual sea el monto. " +
+      "Lo menos que se retira son {k} dólares digitales: llega {l} y el costo es {c}.",
     tmRetiroT: "Si retirás tu dinero",
     tmRetiroB:
       "Recibir un premio en tu cuenta de Tinkazo es gratis, e ingresar dólares digitales a tu cuenta también. " +
       "Retirar dólares digitales de tu cuenta de Google de Tinkazo a otra cuenta cuesta {c} dólares digitales por retiro, " +
-      "sea cual sea el monto, y lo ves antes de confirmar.",
+      "sea cual sea el monto, y lo ves antes de confirmar. " +
+      "Lo menos que se retira son {k} dólares digitales: llega {l} y el costo es {c}.",
     // Lo que cobra Tinkazo a una campaña de empresa, dicho en precios y en los términos. {p} es el porcentaje, {m} el mínimo y
-    // {e} lo que carga una empresa que reparte 120 (src/comision-texto.ts). Solo entran con la comisión configurada.
+    // {c} lo que cuesta mandar cada premio, {r}, {n} y {u} el ejemplo (repartir 120 en 3 premios de 40) y {e} lo que carga quien
+    // organiza ese ejemplo, con los envíos (src/comision-texto.ts). Solo entran con la comisión configurada.
     prComisionT: "Lo que cuesta una campaña de empresa",
     prComisionLink: "Armá tu campaña →",
     prComision:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción. " +
-      "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio: para repartir 120, carga {e}. Quien gana recibe el premio entero y anotarse es gratis.",
+      "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}. " +
+      "Quien gana recibe el premio entero y anotarse es gratis.",
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
@@ -2537,7 +2559,8 @@ export const T: Record<Lang, Dict> = {
       "Para repartir 120 en 3 premios de 40, con la inscripción de hasta 150 personas, ponés {x}.",
     prComisionEvento:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, y el precio del evento según el tamaño que elijas, hasta 150 o hasta 300 personas, " +
-      "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Quien gana recibe el premio entero y anotarse es gratis.",
+      "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. " +
+      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Quien gana recibe el premio entero y anotarse es gratis.",
     tmEventoT: "Si organizás un evento con inscripción",
     tmEventoB:
       "Si querés que la gente se anote sola desde su celular en un evento con premio en mano, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
@@ -2551,7 +2574,8 @@ export const T: Record<Lang, Dict> = {
     tmComisionT: "Si tu empresa sortea premios",
     tmComisionB:
       "Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, " +
-      "antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. Participar es gratis, siempre.",
+      "antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. " +
+      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más, y también lo paga la empresa. Participar es gratis, siempre.",
     tmCampDatosT: "Lo que se guarda en una campaña",
     tmCampDatosB:
       "Si te anotás en una campaña de empresa, en la sala queda esto: una huella de la persona, que se calcula con una clave propia de la sala y nunca es su identificador, " +
@@ -2595,14 +2619,22 @@ export const T: Record<Lang, Dict> = {
     "errAnchor.badWinnerCountViejo": "Esta red todavía admite hasta {tope} ganadores por sorteo. Elegí {tope} o menos y probá de nuevo.",
     "errAnchor.roundTooSoon": "El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.",
     // Después de un sello pagado por el portero que entró a la cadena y falló ahí (`ui/sello-tarde-aviso.ts`). Los dos
-    // primeros, solo si el portero anunció en /cupo que devuelve ese sorteo (con el tope del día lleno no lo anuncia). Hay
-    // casos en que igual no lo devuelve (un tope que se llenó después de preguntar, una falla que no se pudo comprobar):
-    // por eso, si no lo ve de vuelta, que escriba. El tercero y el cuarto, sin el anuncio: no prometen nada.
+    // primeros, solo si el portero anunció en /cupo que devuelve ese sorteo (`devuelve`, la promesa para el próximo sello
+    // tardío: con un tope lleno o con un sorteo de la cuenta devuelto en los últimos tres días no la hace). Hay casos en
+    // que igual no lo devuelve (un tope que se llenó después de preguntar, una falla que no se pudo comprobar): por eso,
+    // si no lo ve de vuelta, que escriba. El tercero y el cuarto, sin el anuncio: no prometen nada. Los del final
+    // (`Devuelto`), solo si el portero dijo, con el hash del sello que falló, que el sorteo de ESE intento ya volvió: no
+    // prometen otro, y invitan a sellar de nuevo solo si se sabe que quedan sorteos.
     selloTardeSinSorteos:
       "La lista no quedó sellada a tiempo, y no fue un error tuyo. Ese intento usó un sorteo oficial. Si falló por llegar tarde, vuelve solo en unos minutos. Después tocá Sellar la lista otra vez. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
     selloTardeAviso: "No fue un error tuyo. Si algún intento usó un sorteo oficial, vuelve solo en unos minutos. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
     selloTardeAvisoSinDevolucion: "No fue un error tuyo. Si algún intento usó un sorteo oficial y te hace falta, escribinos a hola@tinkazo.app.",
     selloTardeSinSorteosSinDevolucion: "La lista no quedó sellada. Un intento alcanzó a enviarse y usó un sorteo oficial. Si te hace falta, escribinos a hola@tinkazo.app.",
+    selloTardeSinSorteosDevuelto:
+      "La lista no quedó sellada a tiempo, y no fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Tocá Sellar la lista otra vez. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
+    selloTardeSinSorteosDevueltoSinReintento:
+      "La lista no quedó sellada a tiempo, y no fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
+    selloTardeAvisoDevuelto: "No fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
     "errAnchor.roundTooFar": "La hora de tu celular o tu compu está mal y el sorteo quedó a más de 30 días. Corregila y probá de nuevo.",
     "errAnchor.roundNotReady": "Ese número del sorteo todavía no se publica. Esperá unos segundos y probá de nuevo.",
     "errAnchor.invalidSignature": "No se pudo confirmar el número del sorteo. Probá de nuevo en unos segundos.",
@@ -2654,10 +2686,10 @@ export const T: Record<Lang, Dict> = {
     vVerdictOkKicker: "Cuadra todo", vVerdictBadKicker: "Algo no cuadra",
     vVerdictOkChain: "El sorteo cuadra y está en Stellar",
     vVerdictOkChainDetail: "Lo rehicimos acá y coincide con lo que quedó grabado en el contrato. Ese registro sigue ahí aunque Tinkazo desaparezca, y cualquiera puede leerlo.",
-    vVerdictOkChainDetailTest: "Lo rehicimos acá y coincide con lo que quedó grabado en el contrato. Está en testnet, la red de pruebas de Stellar, que se borra entera el 16 de diciembre de 2026: hasta entonces, cualquiera puede leer ese registro.",
+    vVerdictOkChainDetailTest: "Lo rehicimos acá y coincide con lo que quedó grabado en el contrato. Está en testnet, la red de pruebas de Stellar, que se borra entera cada tanto: hasta que eso pase, cualquiera puede leer ese registro.",
     vChainMissing: "el contrato no tiene ese sorteo",
     vVerdictMissing: "No está en la cadena",
-    vVerdictMissingDetail: "Las cuentas cierran, pero el contrato no tiene registrado este sorteo. Puede ser una red de pruebas borrada (testnet se borra el 16 de diciembre de 2026), un registro archivado o un número que no existe. Para comprobarlo en el historial de Stellar hace falta el código de la transacción del sello, y los enlaces más antiguos no lo traen. Sin ese registro, nadie atestigua que esta sea la lista sellada.",
+    vVerdictMissingDetail: "Las cuentas cierran, pero el contrato no tiene registrado este sorteo. Puede ser una red de pruebas borrada (testnet se borra cada tanto), un registro archivado o un número que no existe. Para comprobarlo en el historial de Stellar hace falta el código de la transacción del sello, y los enlaces más antiguos no lo traen. Sin ese registro, nadie atestigua que esta sea la lista sellada.",
     vVerdictBad: "Este sorteo no cuadra",
     vCannotFinish: "No pude terminar de revisar",
     vNoProof: "Este enlace no trae un sorteo",
@@ -2738,7 +2770,7 @@ export const T: Record<Lang, Dict> = {
     // Cuando el contrato ya no guarda el sorteo, el sello se comprueba con el historial de Stellar (protocolo §7.1).
     // {m} es una de las dos primeras: la memoria rápida de la red ya no guarda el sorteo (se archivó) o no se pudo leer ahora.
     vVerdictOkHistoryDetail: "{m}. Se comprobó con su historial público de Stellar: el sello es del {f} (código {c}) y el número público salió después. Lo rehicimos acá y da el mismo nombre, así que nadie pudo elegir el resultado. El número de sorteo que trae el enlace no se puede comprobar por este camino: el sorteo se reconoce por esa fecha y ese código.",
-    vVerdictOkHistoryDetailTest: "{m}. Se comprobó con su historial público de Stellar: el sello es del {f} (código {c}) y el número público salió después. Lo rehicimos acá y da el mismo nombre, así que nadie pudo elegir el resultado. El número de sorteo que trae el enlace no se puede comprobar por este camino: el sorteo se reconoce por esa fecha y ese código. Está en testnet, la red de pruebas de Stellar, que se borra entera el 16 de diciembre de 2026.",
+    vVerdictOkHistoryDetailTest: "{m}. Se comprobó con su historial público de Stellar: el sello es del {f} (código {c}) y el número público salió después. Lo rehicimos acá y da el mismo nombre, así que nadie pudo elegir el resultado. El número de sorteo que trae el enlace no se puede comprobar por este camino: el sorteo se reconoce por esa fecha y ese código. Está en testnet, la red de pruebas de Stellar, que se borra entera cada tanto.",
     vHistMemoriaArchivada: "Este sorteo ya no está en la memoria rápida de la red",
     vHistMemoriaSinLeer: "No pude leer este sorteo en la memoria rápida de la red",
     vTx: "Ver el sello en Stellar ↗",
@@ -2807,7 +2839,7 @@ export const T: Record<Lang, Dict> = {
     evTituloSellos: "Cuadran, pero hay sellos que no están en el enlace",
     evDetalleSellos: "Alguna de estas listas se selló más de una vez, y ese otro sello no está en este enlace. Puede tener una explicación, pero también es la forma de probar varias veces y mostrar solo el resultado que conviene: pedí los comprobantes de todos.",
     evVariasCuentas: "Ojo: estos sorteos los sellaron {n} cuentas distintas. Puede ser un evento con varios organizadores, o sorteos juntados de otros lados.",
-    evDetalleOkTest: "Todos cuadran con lo que quedó sellado en Stellar: la lista, el número público y el ganador. Están en testnet, la red de pruebas de Stellar, que se borra entera el 16 de diciembre de 2026.",
+    evDetalleOkTest: "Todos cuadran con lo que quedó sellado en Stellar: la lista, el número público y el ganador. Están en testnet, la red de pruebas de Stellar, que se borra entera cada tanto.",
     disconnect: "Salir", cancel: "Cancelar", connecting: "Conectando…",
     freighterHint: "Varial (antes Freighter), la billetera del navegador. Aprobás vos, nadie más.",
     freighterInstall: "No tenés la billetera Varial (antes Freighter). Bajala de varialwallet.com ↗",
@@ -2911,7 +2943,7 @@ export const T: Record<Lang, Dict> = {
     cmpVerificarEv: "Si querés verificarlos, entrá acá:\n{enlace}",
     cmpPie: "Sorteado con Tinkazo: https://tinkazo.app",
     cmpEvUno: "{t} (1 sorteo), verificable.", cmpEvVarios: "{t} ({n} sorteos), todos verificables.",
-    cmpEvPrueba: "Estos sorteos son del modo Prueba y se borran el 16 de diciembre.",
+    cmpEvPrueba: "Estos sorteos son del modo Prueba, que Stellar borra cada tanto.",
     // Sin sello (26 de octubre de 2026): si algún sorteo del evento se siguió sin sello, el mensaje no dice
     // "verificable" de ninguno ni "verificarlos", y el renglón de cada uno lleva `redSinSelloEtiqueta`.
     cmpVerSinSello: "Para ver la lista y la cuenta, entrá acá: {enlace}",
@@ -3012,7 +3044,7 @@ export const T: Record<Lang, Dict> = {
     cargaYaTengo: "Ya tengo dólares digitales",
     cargaComoSaco: "¿Cómo saco mi dinero?",
     cargaComoSacoTexto: "Tus dólares digitales están en tu cuenta y son tuyos. Pasarlos a tu banco todavía no se puede desde acá. Mientras tanto, podés mandarlos a otra cuenta tuya o a una app que los cambie a bolivianos.",
-    saldoRetiroPorQue: "Cada retiro cuesta {c} dólares digitales, sea cual sea el monto. Recibir premios es gratis.",
+    saldoRetiroPorQue: "Cada retiro cuesta {c} dólares digitales, sea cual sea el monto. Lo menos que se retira son {k} dólares digitales. Recibir premios es gratis.",
     cargaCuentaPrimero: "Para cargar, primero dejá tu cuenta lista.",
     cargaCuentaPrimeroBtn: "Dejar mi cuenta lista",
     saldoPremioPrimero: "Para recibir tu premio, dejá tu cuenta lista.",
@@ -3381,6 +3413,8 @@ export const T: Record<Lang, Dict> = {
     clActivarBoton: "Activar mi cuenta",
     clActivarHaciendo: "Activando tu cuenta…",
     clActivarLento: "Puede tardar unos segundos más.",
+    clSalidaRecargarAviso: "Ya podés volver a cargar.",
+    clSalidaPedidoAviso: "Ya podés probar de nuevo.",
     clActivada: "Tu cuenta quedó activada. Ahora, protegela.",
     clProtegerTitulo: "Protegé tu cuenta",
     clProtegerTextoCel: "Sin esto, tu cuenta solo anda en este celular.",
@@ -3428,7 +3462,10 @@ export const T: Record<Lang, Dict> = {
     clRevisando: "Revisando tu cuenta…",
     clProbarDeNuevo: "Probar de nuevo",
     clErrRed: "No hay conexión, revisá tu internet y probá de nuevo.",
+    clSinRedEspera: "Sin conexión. Seguimos cuando vuelva internet.",
     clNoCargo: "No se pudo cargar el paso de tu cuenta. Revisá tu internet y volvé a cargar la página.",
+    clTarda: "El paso de tu cuenta sigue cargando. Esperá unos segundos y tocá Sellar la lista de nuevo.",
+    clListo: "Ya cargó. Tocá Sellar la lista.",
     clErrTarda: "Está tardando más de lo normal, probá de nuevo en un momento.",
     clErrFallo: "No se pudo activar tu cuenta, probá de nuevo.",
     clErrTope: "No pudimos activar tu cuenta, cerrá sesión y entrá de nuevo o escribinos a hola@tinkazo.app.",
@@ -3453,7 +3490,7 @@ export const T: Record<Lang, Dict> = {
     // >>> kit:i18n-es (scripts/nuevo-juego.mjs escribe entre estas marcas)
     // --- guajojo
     gameGuajojo: "Guajojó", jgGuajojoN: "Guajojó",
-    jgGuajojoB: "Un sendero del monte de noche. Mientras canta el guajojó, todos caminan. Cuando calla, quietos: sus ojos amarillos barren el sendero y al que hace crujir una rama lo escucha y se sienta. Gana quien llega de pie al amanecer. Hasta doscientas.",
+    jgGuajojoB: "Un sendero del monte de noche. Mientras canta el guajojó, todos caminan. Cuando calla, quietos: sus ojos amarillos barren el sendero y al que hace crujir una rama lo escucha y se sienta. Gana quien llega de pie al amanecer. Hasta sesenta y cuatro.",
     gcGuajojo: "Si canta, caminen. Si calla, quietos. Gana quien sigue de pie al amanecer.",
     gcGuajojoOrden: "Si canta, caminen. Si calla, quietos. Quien sigue de pie al amanecer tiene el turno 1.",
     gcGuajojoMany: "Con varios premios, quien llega de pie al amanecer gana primero, y quien se sienta último también se lleva premio.",
@@ -3494,9 +3531,9 @@ export const T: Record<Lang, Dict> = {
     "rec.bolillas.corto": "Con una sola persona no hay troya.",
     // --- amigo
     gameAmigo: "Amigo secreto", jgAmigoN: "Amigo secreto",
-    jgAmigoB: "La mesa de sobres del amigo secreto: una tarjeta con la cara de cada uno y, adentro, a quién le toca regalar. La ronda de regalos sale del protocolo —nadie la elige— y al final se abre el sobre del premio, con su tarjeta amarilla y confeti. Hasta doscientas.",
-    gcAmigo: "Cada uno abre su sobre y descubre a quién le toca regalar. El premio lo destaca el show al final.",
-    gcAmigoMany: "Con varios premios, el sobre destacado al final se lleva el primero. Los demás premios salen en el cartel del final.",
+    jgAmigoB: "La mesa de sobres del amigo secreto: un sobre por persona con su cara y, adentro, a quién le toca regalar. La ronda de regalos sale del sorteo, no de un generador aparte.",
+    gcAmigo: "Cada uno abre su sobre y descubre a quién le toca regalar.",
+    gcAmigoMany: "Con varias personas, cada una abre su sobre y descubre a quién le toca regalar.",
     loreAmigoQ: "¿De dónde sale el amigo secreto?",
     loreAmigoA: "Borrador: todavía no tiene su historia ni su fuente, y no sale en ningún sorteo hasta que se escriba.",
     // --- /amigo
@@ -3730,7 +3767,7 @@ export const T: Record<Lang, Dict> = {
     sorteoMasTarde: "Tu sorteo queda en Mis sorteos: podés retomarlo desde ahí más tarde.",
     txCubriendo: "Estamos cubriendo el costo de la red por vos…",
     // Las campañas de personas: el comprobante, el show y el espectador de una lista de líneas de persona.
-    vListaDePersonas: "Hay líneas que no dicen a quién pertenecen. Se muestran como su lugar en la lista.",
+    vListaDePersonas: "No se puede mostrar el nombre de algunas personas. Se muestran como su lugar en la lista.",
     vLugarDeLaLista: "Lugar {n} de la lista",
     vLugar: "Lugar {n}",
     vPersonaAnotada: "Sin nombre",
@@ -3748,7 +3785,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Seal the list",
     s2b: "It is locked before the draw: nobody can change it without it showing.",
     s3t: "Pick a game",
-    s3b: "The winner comes from a number nobody picks.",
+    s3b: "Seven games for the show: they all give the same winner.",
     s1c: "Paste the names or upload the Luma CSV.",
     pasoMas: "More detail",
     p1: "Participants", p2: "Sealed list", p3: "The draw",
@@ -3791,16 +3828,21 @@ export const T: Record<Lang, Dict> = {
     modeOfficial: "Live",
     modeOfficialBody: "For the draws that count. The seal stays recorded on Stellar and anyone can redo the math with the receipt.",
     modeTest: "Test",
-    modeTestBody: "To practice. It works the same, but it is wiped on December 16.",
+    modeTestBody: "To practice. It works the same, but Stellar wipes that network from time to time.",
     modeCurrent: "You are in this mode",
     modeSwitchToOfficial: "Switch to Live",
     modeSwitchToTest: "Switch to Test",
+    switchToLive: "Switch to Live",
+    switchToLiveConfirma: "You are leaving this Test draw. You will find it in My draws, in Test.",
+    switchToLiveQuedar: "Stay here",
+    switchToLiveEntendido: "Got it",
+    modeSwitchFail: "Could not switch modes. Try again.",
     modeSwitchAccount: "In {otro} you sign in again. Your {actual} account will be waiting.",
     modeSwitchGuestAccount: "The test account only works in Test. In Live, sign in with Google.",
     modeHaveCoupon: "I have a coupon",
     modeSwitchBlocked: "Finish this draw before switching modes.",
     sealModeOfficial: "Live mode: this draw stays recorded on Stellar.",
-    sealModeTest: "Test mode: it is wiped on December 16. For your event, switch to Live.",
+    sealModeTest: "Test mode: Stellar wipes that network from time to time. For your event, switch to Live.",
     sealModeOtraRed: "Your wallet is on another network: you can't seal in {modo} like this.",
     otraRedComoCambiar: "In your wallet, pick {etiqueta} and tap Seal the list again.",
     walletNetLabelMain: "Main Net",
@@ -4247,6 +4289,7 @@ export const T: Record<Lang, Dict> = {
     gameLedger: "Ledger Close", gameRockets: "Rocket race", gameWheel: "Wheel",
     cWheelGroups: (gajos, max) => `${gajos} slices, up to ${max} people on each!`,
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} and ${mas} more` : nombres.length > 1 ? `${nombres[0]} and ${nombres[1]}` : (nombres[0] ?? "")),
+    cWheelPremio: (k, n) => (enStand() ? `Person ${k}: ${n}!` : pick([`Prize ${k} goes to ${n}!`, `${n} takes prize ${k}!`])),
     cConstBuild: ["The sky is coming together!", "Look up!", "Stars switching on!"],
     cConstReady: ["Everyone gets a star!", "The sky is full!",
       "Eyes up: that's all of you!", "Every one of you is up there!"],
@@ -4273,6 +4316,8 @@ export const T: Record<Lang, Dict> = {
     // "rec.<game>.<side>" keys: ideal, bajo (low) and alto (high) within the
     // range; largo (too many) and corto (too few) when it doesn't fit.
     recBadge: "Recommended",
+    // The selector's legend: one line explaining the star, matching espRecomendadas.
+    recLeyenda: "Best with this many people",
     llamaPaso: (p: number, total: number) => `Step ${p} of ${total}`,
     llamaPasoAria: (p: number, total: number, tramo: string) => `Step ${p} of ${total}: ${tramo}`,
     llamaAvance: "Your progress",
@@ -4509,7 +4554,7 @@ export const T: Record<Lang, Dict> = {
     qrCaptionSinSello: "No seal: scan to see the list and the math",
     detalleT: "For those who want the detail",
     prPayCripto: "We also plan to accept crypto (USDC or XLM) from a wallet, from anywhere.",
-    nextBody: "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Today Tinkazo pays the network cost and the site runs in test mode: keep the receipts of your draws, because they let anyone check them again even after the record resets on December 16, 2026.",
+    nextBody: "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Today Tinkazo pays the network cost and the site runs in test mode: keep the receipts of your draws, because they let anyone check them again even if the test network gets wiped, which happens from time to time.",
     footL: "Tinkazo", footR: "Made with ♥ in Bolivia",
     builtOn: "Built on",
     src: "source: paste / csv", frozenAt: "sealed:", seed: "public number no.", drandLink: "see the draw number ↗", proofOk: "proof verified",
@@ -4620,7 +4665,7 @@ export const T: Record<Lang, Dict> = {
     loginCopiarEnlace: "Copy the link",
     loginPracticar: "Practice without an account",
     ingresoPracticar: "Practice in Test",
-    ingresoPracticarLinea: "In Test it works the same, but it doesn't count and is wiped on December 16.",
+    ingresoPracticarLinea: "In Test it works the same, but it doesn't count and that network gets wiped from time to time.",
     comoT: "How to use it, in 4 steps",
     comoAca: "You are here",
     como1T: "Paste the list",
@@ -4745,8 +4790,8 @@ export const T: Record<Lang, Dict> = {
     drawIn: (mmss) => `Unlocks in ${mmss}`,
     backHome: "Back to the draw",
     masTitle: "More about it",
-    masJuegosT: "The ten reveals",
-    masJuegosB: "Llama race, chovena, spinning tops, piñata, Oruro Carnival, Sapo and two more, with a picture of each one.",
+    masJuegosT: "The seven reveals",
+    masJuegosB: "Llama race, spinning tops, piñata, Sapo, the wheel, Guajojó and The Toborochi, with a picture of each one.",
     masHistoriaT: "Where the name comes from",
     masHistoriaB: "A tinkazo is a hunch and a tincazo is a flick. A draw is both.",
     masSeguridadT: "Where it can fail",
@@ -4780,8 +4825,8 @@ export const T: Record<Lang, Dict> = {
     titSeguridad: "Verifiable draw security: what it stops and what it doesn't",
     descSeguridad: "What the Tinkazo protocol prevents, which attacks are still open and what limits the tool has. A verifiable draw also has to say where it falls short.",
     titPrecios: "Tinkazo pricing: taking part and checking are free",
-    // La misma cadena de og:description y twitter:description de precios.html (158 caracteres).
-    descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
+    // La misma cadena de og:description y twitter:description de precios.html (156 caracteres).
+    descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
     titTerminos: "Tinkazo terms and privacy, short and with no fine print",
     descTerminos: "Taking part is free, whoever runs a draw answers for it, and names on their list are not published. The terms and privacy of Tinkazo, kept short.",
     titRuleta: "Free, verifiable name wheel to draw a winner fairly",
@@ -4938,7 +4983,7 @@ export const T: Record<Lang, Dict> = {
     verifNotT: "What it doesn't promise",
     verifN1: "Whoever runs a draw could seal the same list several times and publish only the result that suits them. That's why seals are public: the verification page shows that account's seals and flags the ones that repeat the same list. It doesn't fully prevent it: it makes it visible, but doesn't stop it.",
     verifN2: "If the organizer's browser extension is on a different network than the site, the seal is not recorded. The draw still closes, but nobody other than the organizer attests that this was the list. The page says so with a yellow verdict instead of an easy green.",
-    verifN3: "Tinkazo runs in test mode today. Keep the receipt of your draws: it lets anyone check them again even after the record resets on December 16, 2026.",
+    verifN3: "Tinkazo runs in test mode today. Keep the receipt of your draws: it lets anyone check them again even if the test network gets wiped, which happens from time to time.",
     verifHowT: "How to check it yourself",
     verifHow1: "Open the receipt's link on your phone",
     verifHow1B: "The page redoes the draw by itself and tells you whether it gives the same name.",
@@ -4947,6 +4992,9 @@ export const T: Record<Lang, Dict> = {
     verifHow3: "The technical details are in How it works and in Security",
     verifHow3B: "You don't need them here. The home page doesn't need them either.",
     verifHowSeg: "Security and limits →",
+    // The name of each language button, in its own language and in the page's (issue 265).
+    langEs: "Español (Spanish)",
+    langEn: "English (English)",
     // --- La portada, la herramienta y Cómo funciona (3 de octubre de 2026).
     navSortear: "Draw",
     navComo: "How it works",
@@ -4957,7 +5005,7 @@ export const T: Record<Lang, Dict> = {
     navMas: "More",
     ctaDemo: "Watch a demo",
     pjKicker: "The show",
-    pjT: "Ten reveals. None of them decides anything.",
+    pjT: "Seven reveals. None of them decides anything.",
     pjB: "Tap one and watch it draw a sample list, no account needed. They all show the same result: the show changes, not who wins.",
     pjVer: "Watch demo",
     confKicker: "Why believe it",
@@ -4965,7 +5013,7 @@ export const T: Record<Lang, Dict> = {
     conf1t: "Anyone can check it",
     conf1b: "The list is locked before the draw, and the winner comes from a number that neither the organizer nor Tinkazo can pick. On a phone, anyone can redo the draw and must get the same winner.",
     confMas: "How it works, step by step →",
-    confVideo: "The little llama explains it in 44 seconds: how it works and how to check it yourself.",
+    confVideo: "The little llama explains it in 39 seconds: how it works and how to check it yourself.",
     confReal: "See a real draw, verified →",
     usosKicker: "Who it's for",
     usosT: "For whenever someone has to hand things out.",
@@ -5071,7 +5119,7 @@ export const T: Record<Lang, Dict> = {
     cfDuraB1: "What proves your draw is the seal: the transaction recorded on Stellar, with its time, when you closed the list. The receipt is yours: you keep it, you send it and you use it whenever you want to check the draw again.",
     cfDura1: "<b>Your receipt:</b> it lasts as long as you keep it. While you have it, you can redo the math whenever you want.",
     cfDura2: "<b>The contract's memory:</b> 7 days on the test network (testnet) and 120 on the main network (mainnet). It is short and it is not what proves the draw: the seal is.",
-    cfDura3: "<b>The test network:</b> Tinkazo runs there today, and Stellar wipes all of it on December 16, 2026, seals and their times included. Your receipt still lets anyone redo the math, but nobody will be able to confirm the seal time.",
+    cfDura3: "<b>The test network:</b> Tinkazo runs there today, and Stellar wipes all of it from time to time, seals and their times included. Your receipt still lets anyone redo the math, but nobody will be able to confirm the seal time.",
     cfCostoT: "For those who want the detail: what the network costs",
     cfCostoB: 'Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. Today Tinkazo pays it. The measured figures, with their dates, are in <a href="https://github.com/nema1502/tinkazo/blob/main/docs/deployments.md" target="_blank" rel="noopener">docs/deployments.md</a>.',
     cfDuraPromesa: "This receipt carries what is needed to re-check the draw with open tools. The seal time is confirmed by Stellar's public archives for as long as they exist: nobody guarantees that term, and neither do we. Keep it.",
@@ -5392,7 +5440,7 @@ export const T: Record<Lang, Dict> = {
     maSp100T: "In 100 words, for the sponsor introduction",
     maSpD25: "Tinkazo runs draws anyone can check. The list is locked before the draw and the winner comes from a public number. Taking part is free.",
     maSpD50: "Tinkazo is a tool from Bolivia for running draws that anyone can check. The organizer pastes the list, Tinkazo locks it before the draw and the winner comes from a public number nobody knows in advance. The result is shown on screen with games from Bolivia, like the llama race.",
-    maSpD100: "Tinkazo is a tool from Bolivia for running draws anyone can check, made for communities, meetups, classes and events. The organizer pastes the list of participants and Tinkazo locks it before the draw, so nobody can change it afterwards. The winner comes from a public number nobody knows in advance, and anyone can redo the math from a link or a QR code. The result is shown on screen with ten games from Bolivia, like the llama race, the Guajojó, the Toborochi or La Entrada. Taking part in a draw is always free. More at tinkazo.app and on Instagram, @tinkazo.app.",
+    maSpD100: "Tinkazo is a tool from Bolivia for running draws anyone can check, made for communities, meetups, classes and events. The organizer pastes the list of participants and Tinkazo locks it before the draw, so nobody can change it afterwards. The winner comes from a public number nobody knows in advance, and anyone can redo the math from a link or a QR code. The result is shown on screen with seven games from Bolivia, like the llama race, the Guajojó, the Toborochi or the piñata. Taking part in a draw is always free. More at tinkazo.app and on Instagram, @tinkazo.app.",
     maCopiar: "Copy",
     maCopiadoBtn: "Copied",
     maSpPostT: "Three social media posts, suggested for the organizers to publish",
@@ -5470,9 +5518,9 @@ export const T: Record<Lang, Dict> = {
     maQrCompT: "Check it yourself",
     maQrCompB: "How anyone checks a draw, step by step.",
     maQrCompAlt: "QR code that opens the explanation of how a draw is checked",
-    maQrJuegosT: "The ten games",
-    maQrJuegosB: "The ten games that tell the draw.",
-    maQrJuegosAlt: "QR code that opens the page of the ten games",
+    maQrJuegosT: "The reveals",
+    maQrJuegosB: "The reveals that tell the draw.",
+    maQrJuegosAlt: "QR code that opens the page of the reveals",
     maQrInstaT: "Follow us",
     maQrInstaB: "Our Instagram, @tinkazo.app.",
     maQrInstaAlt: "QR code that opens Tinkazo's Instagram",
@@ -5484,7 +5532,7 @@ export const T: Record<Lang, Dict> = {
     maQrR5: "Test it with a phone, at the real distance, before printing everything.",
     maLetraLogo: "The logo, seal, sticker, poster and image files use Montserrat, converted to outlines so it looks the same on any computer: Black for the name and Bold for the address. The site keeps using the system typeface.",
     navPrecios: "Pricing", navCodigo: "Code", navInstagram: "Instagram", navFeedback: "Tell us what to improve",
-    jgKicker: "Ten reveals",
+    jgKicker: "Seven reveals",
     jgTitle: "A draw you watch",
     jgLead: "When the game starts, the winner is already decided. The game only tells the story.",
     jgRaceN: "Llama race",
@@ -5498,7 +5546,7 @@ export const T: Record<Lang, Dict> = {
     jgTelB: "A convoy of cabins climbs the cable, one per group, wearing the colors of the La Paz and El Alto lines. At every station a whole group gets off, and at the last one riders get off one by one until two are left, and those two ride up together. Up to two hundred.",
     jgTomN: "Ball drum",
     jgTroN: "Spinning tops",
-    jgTroB: "The schoolyard game: everyone throws their top into a chalk ring, they spin, clash and knock each other out, down to a head-to-head. The last one still spinning wins. Up to two hundred.",
+    jgTroB: "The schoolyard game: everyone throws their top into a chalk ring, they spin, clash and knock each other out, down to a head-to-head. The last one still spinning wins. Up to fourteen.",
     jgLuzN: "Red light, green light",
     loreLuzQ: "Why a lighthouse?",
     loreLuzA: "drand calls itself a distributed randomness beacon that provides verifiable, unpredictable and unbiased random numbers. The League of Entropy runs it, and every Tinkazo draw is decided by one of its rounds.",
@@ -5569,6 +5617,8 @@ export const T: Record<Lang, Dict> = {
     gcTombola: "Everyone has a ball with their number, listed next to the drum. The one that drops into the cup wins.",
     gcWheel: "The slice under the pointer wins.",
     gcWheelOrden: "The slice under the pointer has turn 1. The full order appears at the end.",
+    gcWheelMany: "The wheel spins once for each prize. The slice under the pointer wins.",
+    gcWheelPodio: "The wheel spins for the first three prizes. The rest show up in the results.",
     gcTeleferico: "Each station drops a group. Whoever reaches the top wins.",
     gcPasanaku: "The cloth closes and the bundles fall out. The one left in the knot wins.",
     gcStellar: "A packet hops from star to star. The last star it touches wins.",
@@ -5587,10 +5637,10 @@ export const T: Record<Lang, Dict> = {
     hiPasanakuT: "The aguayo carries",
     hiPasanakuB: "In Bolivia an aguayo is not just a cloth: it is tied on the back with whatever needs carrying inside, a baby, the groceries, the harvest. The game does the same. Each name is a bundle on the cloth, the cloth closes and the one left goes off in the knot.",
     hiReglaT: "The Bolivian part earns its place",
-    hiReglaB: "If an element can be removed and nothing stops working, it is decoration and it goes. Every Bolivian thing in the product does something: the name, the llama mascot, the wheel's tricolor pin that marks each full turn, the aguayo, which is the board of its game, the cable car, whose cable is the progress bar, and the Oruro entrada, whose blocks are the elimination rounds. No wiphalas in the background, no stock photos.",
+    hiReglaB: "If an element can be removed and nothing stops working, it is decoration and it goes. Every Bolivian thing in the product does something: the name, the llama mascot, the wheel's tricolor pin that marks each full turn, the chalk ring of the spinning tops, which marks where you are out, the south wind of the Toborochi, which carries the flowers off until only the finalists remain, and the Guajojó's song, which says when to walk and when to freeze. No wiphalas in the background, no stock photos.",
     hiQuienT: "Who builds it",
     hiQuienB: "I'm Nicolás, from Santa Cruz de la Sierra, and I build it. It is open source under the MIT license, and the draw protocol is written step by step so anyone can redo it with their own tools.",
-    navTerminos: "Terms",
+    navTerminos: "Terms", navMasPaginas: "More pages",
     tmKicker: "Terms",
     tmTitle: "Terms and privacy",
     tmLead: "Short, as they should be. Tinkazo is a tool for running draws, and you are the one running them.",
@@ -5612,7 +5662,7 @@ export const T: Record<Lang, Dict> = {
     tmMore2: "The site is hosted on Vercel, which like any host logs visits: IP address and browser. We also count visits with Vercel's analytics: which page was opened, from which country and on what kind of device, with no cookies and without keeping who you are. If your browser asks not to be tracked, we don't count you. Names reach neither: they go after the # in the address, which the browser does not send to the server, and that part is cut off before counting. The short link goes through Cloudflare, which also sees the IP address and browser of whoever makes or opens one. We use the address only to count how many links each one makes per hour, and we don't store it. Since November 4, 2026 we count, without knowing who anyone is, how often each step is used (opening the help, signing in, opening a coupon link, putting the list together, showing it, sealing, drawing, sharing, and opening or checking a result), with a few details from a closed list: how someone signed in, in which of the two modes (Live or Test) and, if the link carries that mark, which page they came from (the home page, the classroom, a meetup, the wheel, events, a coupon card, or someone else's proof or video), whether the coupon link was opened in a regular browser or in an app's built-in browser (a social network, for example), where the list came from and its rough size, why something failed, which stage of the get-your-account-ready step in Live mode was reached (opening it, redeeming a coupon, activating the account, protecting it, getting it ready and switching to Test), how it was shared and, when sharing, opening or checking, the draw's public number, which is already on Stellar. Redeeming the same coupon twice counts once. Never names, the list, your account or the time: only each day's total is kept, and those totals are public. This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored. If your browser asks not to be tracked, we don't count this either. From the demo or a rehearsal, we only count that it reached the winner and whether the help was opened. When we add a new step, this note will name it.",
     tmMoreSala: "At a booth, whoever is running it can show a QR code so people can add their name or nickname to a sample round. The name is encrypted on your phone with a key that travels only in the QR, after the #, and never reaches our service: Cloudflare keeps the encrypted bytes, unable to read them, until whoever runs the booth closes the room or 10 hours pass, whichever comes first, and then they are deleted. They only show on the booth screen and are used for sample rounds that cannot be checked: they never go into a sealed draw or a proof. We do not keep your address or browser next to the name, and from the address we keep only a fingerprint, for one hour, to count how many rooms are set up. Cloudflare, which provides the service, sees the address of each request like any internet provider does. Whoever runs the booth can remove a name at any time. If you would rather not appear on the screen, do not type your name: taking part in a draw is free and does not depend on this.",
     tmMoreCampanas: "If you run a company campaign with your account, so you can find it from another computer we keep on Cloudflare, next to your account, the signed text of your campaign, its signature and whether its event was already sealed. They are kept for up to 30 days after the draw time, also before sign-ups open, and for at most 50 campaigns per account. Your account is public on purpose, because it is already written in the campaign file. We don't keep your Google session, when or from where you look at your campaigns, or the key that opens the names of the people who sign up: that key never reaches our servers.",
-    tmMore3: "Tinkazo is open source (MIT) and provided as is, without warranty. It runs in test mode today: keep the receipt of your draws, because it lets anyone check them again even after the record resets on December 16, 2026. If something breaks in the middle of a draw, anyone can run it again with the list and the draw number: that is what the written, step-by-step rules are for.",
+    tmMore3: "Tinkazo is open source (MIT) and provided as is, without warranty. It runs in test mode today: keep the receipt of your draws, because it lets anyone check them again even if the test network gets wiped, which happens from time to time. If something breaks in the middle of a draw, anyone can run it again with the list and the draw number: that is what the written, step-by-step rules are for.",
     tmMoreFeedback: "If you want to give feedback, you open a Tally form, a separate service: it keeps what you write and your email, if you leave it, and Tally sees your IP address and browser, like any site you visit. We only use it to improve Tinkazo and reply to you. The link says which part you came from and which game you used. It never carries the list or a name.",
     tmMore4: "In effect since November 30, 2026, when we added the question about whether you trusted the result, after checking it. On November 4, 2026 we had added the service that covers the network charge and counts each account's seals, and started counting the steps of a draw without knowing who takes them. Before that came the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
     tmMore5: 'Questions, or something to fix? Write to <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.',
@@ -5636,7 +5686,7 @@ export const T: Record<Lang, Dict> = {
     sgLimitT: "The limits worth saying",
     sgLimit1: "Without anchoring on Stellar the math still adds up, but nobody other than the organizer witnesses that this was the list. The page says so with a yellow verdict instead of an easy green.",
     sgLimit2: "Names never go on chain. What goes on chain is the list's fingerprint, the number of entries, how many winners, the round, the seal's time and block number, the prize or title you wrote, the organizer's address and the draw's number. Running the draw adds the proof the round published, the number the round decided, the draw's time, whether it has been drawn, its block number and the winners' positions.",
-    sgLimit3: "What the contract stores pays rent: if nobody extends it, the entry is archived and stops being readable until someone pays to restore it. And today the contract is on testnet, which Stellar wipes on December 16, 2026: there the record is lost and the verdict is no longer green.",
+    sgLimit3: "What the contract stores pays rent: if nobody extends it, the entry is archived and stops being readable until someone pays to restore it. And today the contract is on testnet, which Stellar wipes from time to time: there the record is lost and the verdict is no longer green.",
     sgLimit4: "If the public beacon went down entirely and forever, a sealed draw would be left without its number. There are four relays, three on drand.sh and one at Cloudflare, tried in rotation until one answers.",
     sgLimitCorto: "The short link (tinkazo.app/c/…) keeps a copy of the receipt on Cloudflare, encrypted in the browser with a key that travels only in the link: Tinkazo can't read it, and anyone with the link or its QR code sees the whole list. It decides nothing: it opens the same receipt, which is recomputed as always. It doesn't expire, so the draw can be checked again. If someone needs it deleted, they ask at hola@tinkazo.app, and deleting it doesn't take the list back from those who already opened it. If the service goes down, the short link won't open while it lasts: the long link still works, and the organizer has it in My draws, on the device where they ran the draw.",
     sgLimit5: "The seal stops the list from changing afterwards, not from being built wrong in the first place: the organizer can add filler or duplicate names, or leave someone out. That is why, before sealing, the list can be shown to the room with a QR so everyone can find their name on their phone. For the same reason, duplicates are flagged, the receipt has a search box, and the Luma import proposes only those who checked in.",
@@ -5709,23 +5759,27 @@ export const T: Record<Lang, Dict> = {
     prNever2: "The prize goes in full to whoever wins.",
     prNever3: "Checking a draw is free, always.",
     prNever4: "We never sell the names on your list.",
-    // The cost of withdrawing, said in pricing, in the terms and in the balance window. {c} is the amount (src/costo-del-retiro.ts).
+    // The cost of withdrawing, said in pricing, in the terms and in the balance window. {c} is the amount, {k} the least you can withdraw and {l} what has to arrive (src/costo-del-retiro.ts).
     prRetiroT: "What withdrawing costs",
     prRetiro:
       "Receiving a prize is free, and so is adding digital dollars to your account. " +
-      "Withdrawing them to another account costs {c} digital dollars per withdrawal, whatever the amount.",
+      "Withdrawing them to another account costs {c} digital dollars per withdrawal, whatever the amount. " +
+      "The least you can withdraw is {k} digital dollars: {l} arrives and the cost is {c}.",
     tmRetiroT: "If you withdraw your money",
     tmRetiroB:
       "Receiving a prize in your Tinkazo account is free, and so is adding digital dollars to your account. " +
       "Withdrawing digital dollars from your Tinkazo Google account to another account costs {c} digital dollars per withdrawal, " +
-      "whatever the amount, and you see it before you confirm.",
+      "whatever the amount, and you see it before you confirm. " +
+      "The least you can withdraw is {k} digital dollars: {l} arrives and the cost is {c}.",
     // What Tinkazo charges a company campaign, said on pricing and in the terms. {p} is the percentage, {m} the minimum and {e}
-    // what a company giving away 120 loads (src/comision-texto.ts). They only appear with the charge configured.
+    // what sending each prize costs, {r}, {n} and {u} the example (giving away 120 in 3 prizes of 40) and {e} what the organizer loads
+    // for that example, sending included (src/comision-texto.ts). They only appear with the charge configured.
     prComisionT: "What a company campaign costs",
     prComisionLink: "Build your campaign →",
     prComision:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, before sign-up opens. " +
-      "It pays it straight from its own account, added to what the company loads and never out of the prize: to give away 120, it loads {e}. " +
+      "It pays it straight from its own account, added to what the company loads and never out of the prize. " +
+      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. For example, to give away {r} in {n} prizes of {u}, it loads {e}. " +
       "The winner gets the full prize and signing up is free.",
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
@@ -5747,7 +5801,8 @@ export const T: Record<Lang, Dict> = {
       "To give away 120 in 3 prizes of 40, with the sign-up for up to 150 people, you put in {x}.",
     prComisionEvento:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, and the price of the event according to the size you choose, up to 150 or up to 300 people, " +
-      "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. The winner gets the full prize and signing up is free.",
+      "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. " +
+      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. The winner gets the full prize and signing up is free.",
     tmEventoT: "If you run an event with sign-up",
     tmEventoB:
       "If you want people to sign up on their own from their phones at an event with a prize handed over in person, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
@@ -5761,7 +5816,8 @@ export const T: Record<Lang, Dict> = {
     tmComisionT: "If your company gives away prizes",
     tmComisionB:
       "A company campaign with prizes in digital dollars pays Tinkazo {p} of the prize total, with a minimum of {m}, " +
-      "before sign-up opens. The company pays it straight from its own account. It is added to the prizes and never comes out of them. Taking part is always free.",
+      "before sign-up opens. The company pays it straight from its own account. It is added to the prizes and never comes out of them. " +
+      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more, also paid by the company. Taking part is always free.",
     tmCampDatosT: "What a campaign keeps",
     tmCampDatosB:
       "If you sign up for a company campaign, here is what the room keeps: a fingerprint of the person, computed with a key unique to the room and never their identifier, " +
@@ -5807,6 +5863,11 @@ export const T: Record<Lang, Dict> = {
     selloTardeAviso: "It wasn't your fault. If an attempt used a Live draw, it comes back on its own in a few minutes. If you don't see it back, write to us at hola@tinkazo.app.",
     selloTardeAvisoSinDevolucion: "It wasn't your fault. If an attempt used a Live draw and you need it back, write to us at hola@tinkazo.app.",
     selloTardeSinSorteosSinDevolucion: "Your list wasn't sealed. An attempt did get sent and used a Live draw. If you need it back, write to us at hola@tinkazo.app.",
+    selloTardeSinSorteosDevuelto:
+      "Your list wasn't sealed in time, and it wasn't your fault. The Live draw from this attempt is already back in your account. Tap Seal the list again. If you don't see it back, write to us at hola@tinkazo.app.",
+    selloTardeSinSorteosDevueltoSinReintento:
+      "Your list wasn't sealed in time, and it wasn't your fault. The Live draw from this attempt is already back in your account. If you don't see it back, write to us at hola@tinkazo.app.",
+    selloTardeAvisoDevuelto: "It wasn't your fault. The Live draw from this attempt is already back in your account. If you don't see it back, write to us at hola@tinkazo.app.",
     "errAnchor.roundTooFar": "Your device's clock is off and the draw ended up more than 30 days away. Fix it and try again.",
     "errAnchor.roundNotReady": "That draw number isn't published yet. Wait a few seconds and try again.",
     "errAnchor.invalidSignature": "The draw number couldn't be confirmed. Try again in a few seconds.",
@@ -5858,10 +5919,10 @@ export const T: Record<Lang, Dict> = {
     vVerdictOkKicker: "It all adds up", vVerdictBadKicker: "Something doesn't add up",
     vVerdictOkChain: "This draw checks out and it's on Stellar",
     vVerdictOkChainDetail: "We ran it again here and it matches what the contract recorded. That record stays there even if Tinkazo disappears, and anyone can read it.",
-    vVerdictOkChainDetailTest: "We ran it again here and it matches what the contract recorded. It is on testnet, Stellar's test network, which gets wiped on December 16, 2026: until then, anyone can read that record.",
+    vVerdictOkChainDetailTest: "We ran it again here and it matches what the contract recorded. It is on testnet, Stellar's test network, which gets wiped from time to time: until that happens, anyone can read that record.",
     vChainMissing: "the contract has no such draw",
     vVerdictMissing: "It's not on the chain",
-    vVerdictMissingDetail: "The math adds up, but the contract has no record of this draw. It may be a wiped test network (testnet is wiped on December 16, 2026), an archived record or a number that doesn't exist. To check it against Stellar's history you need the code of the seal transaction, and older links don't carry it. Without that record, nobody vouches that this is the sealed list.",
+    vVerdictMissingDetail: "The math adds up, but the contract has no record of this draw. It may be a wiped test network (testnet is wiped from time to time), an archived record or a number that doesn't exist. To check it against Stellar's history you need the code of the seal transaction, and older links don't carry it. Without that record, nobody vouches that this is the sealed list.",
     vVerdictBad: "This draw doesn't add up",
     vCannotFinish: "Couldn't finish checking",
     vNoProof: "This link carries no draw",
@@ -5941,7 +6002,7 @@ export const T: Record<Lang, Dict> = {
     // When the contract no longer keeps the draw, the seal is checked against Stellar's history (protocol §7.1).
     // {m} is one of the next two: the network's fast memory no longer holds the draw (it was archived) or it couldn't be read just now.
     vVerdictOkHistoryDetail: "{m}. It was checked against its public history on Stellar: the seal is from {f} (code {c}) and the public number came out after it. We ran it again here and got the same name, so nobody could pick the result. The draw number in the link can't be checked this way: the draw is recognized by that date and that code.",
-    vVerdictOkHistoryDetailTest: "{m}. It was checked against its public history on Stellar: the seal is from {f} (code {c}) and the public number came out after it. We ran it again here and got the same name, so nobody could pick the result. The draw number in the link can't be checked this way: the draw is recognized by that date and that code. It is on testnet, Stellar's test network, which gets wiped on December 16, 2026.",
+    vVerdictOkHistoryDetailTest: "{m}. It was checked against its public history on Stellar: the seal is from {f} (code {c}) and the public number came out after it. We ran it again here and got the same name, so nobody could pick the result. The draw number in the link can't be checked this way: the draw is recognized by that date and that code. It is on testnet, Stellar's test network, which gets wiped from time to time.",
     vHistMemoriaArchivada: "This draw is no longer in the network's fast memory",
     vHistMemoriaSinLeer: "I couldn't read this draw in the network's fast memory",
     vTx: "See the seal on Stellar ↗",
@@ -6010,7 +6071,7 @@ export const T: Record<Lang, Dict> = {
     evTituloSellos: "They add up, but there are seals that aren't in the link",
     evDetalleSellos: "One of these lists was sealed more than once, and that other seal isn't in this link. There may be a reason, but it is also how someone tries several times and shows only the result that suits them: ask for the receipts of all of them.",
     evVariasCuentas: "Note: {n} different accounts sealed these draws. It may be an event with several organizers, or draws gathered from elsewhere.",
-    evDetalleOkTest: "All of them match what was sealed on Stellar: the list, the public number and the winner. They are on testnet, Stellar's test network, which gets wiped on December 16, 2026.",
+    evDetalleOkTest: "All of them match what was sealed on Stellar: the list, the public number and the winner. They are on testnet, Stellar's test network, which gets wiped from time to time.",
     disconnect: "Sign out", cancel: "Cancel", connecting: "Connecting…",
     freighterHint: "Varial (formerly Freighter), the browser wallet. You approve it, nobody else.",
     freighterInstall: "You don't have the Varial (formerly Freighter) wallet. Get it at varialwallet.com ↗",
@@ -6111,7 +6172,7 @@ export const T: Record<Lang, Dict> = {
     cmpVerificarEv: "If you want to verify them, open this link:\n{enlace}",
     cmpPie: "Drawn with Tinkazo: https://tinkazo.app",
     cmpEvUno: "{t} (1 draw), verifiable.", cmpEvVarios: "{t} ({n} draws), all verifiable.",
-    cmpEvPrueba: "These draws are from Test mode and are wiped on December 16.",
+    cmpEvPrueba: "These draws are from Test mode, which Stellar wipes from time to time.",
     // Without a seal (26 October 2026): if any draw of the event went on without a seal, the message says
     // neither "verifiable" of any of them nor "verify them", and each one's line carries `redSinSelloEtiqueta`.
     cmpVerSinSello: "To see the list and the math, open this link: {enlace}",
@@ -6210,7 +6271,7 @@ export const T: Record<Lang, Dict> = {
     cargaYaTengo: "I already have digital dollars",
     cargaComoSaco: "How do I take my money out?",
     cargaComoSacoTexto: "Your digital dollars are in your account and they're yours. Moving them to your bank isn't possible from here yet. In the meantime, you can send them to another account of yours or to an app that changes them into bolivianos.",
-    saldoRetiroPorQue: "Each withdrawal costs {c} digital dollars, whatever the amount. Receiving prizes is free.",
+    saldoRetiroPorQue: "Each withdrawal costs {c} digital dollars, whatever the amount. The least you can withdraw is {k} digital dollars. Receiving prizes is free.",
     cargaCuentaPrimero: "To add money, first get your account ready.",
     cargaCuentaPrimeroBtn: "Get my account ready",
     saldoPremioPrimero: "To receive your prize, get your account ready.",
@@ -6574,6 +6635,8 @@ export const T: Record<Lang, Dict> = {
     clActivarBoton: "Activate my account",
     clActivarHaciendo: "Activating your account…",
     clActivarLento: "It can take a few more seconds.",
+    clSalidaRecargarAviso: "You can reload now.",
+    clSalidaPedidoAviso: "You can try again now.",
     clActivada: "Your account is active. Now protect it.",
     clProtegerTitulo: "Protect your account",
     clProtegerTextoCel: "Without this, your account only works on this phone.",
@@ -6621,7 +6684,10 @@ export const T: Record<Lang, Dict> = {
     clRevisando: "Checking your account…",
     clProbarDeNuevo: "Try again",
     clErrRed: "No connection, check your internet and try again.",
+    clSinRedEspera: "No connection. We will continue when the internet is back.",
     clNoCargo: "Your account step didn't load. Check your internet and reload the page.",
+    clTarda: "Your account step is still loading. Wait a few seconds and tap Seal the list again.",
+    clListo: "It's ready. Tap Seal the list.",
     clErrTarda: "This is taking longer than usual, try again in a moment.",
     clErrFallo: "We couldn't activate your account, try again.",
     clErrTope: "We couldn't activate your account, sign out and back in or write to hola@tinkazo.app.",
@@ -6646,7 +6712,7 @@ export const T: Record<Lang, Dict> = {
     // >>> kit:i18n-en (scripts/nuevo-juego.mjs escribe entre estas marcas)
     // --- guajojo
     gameGuajojo: "Guajojó", jgGuajojoN: "Guajojó",
-    jgGuajojoB: "A forest trail at night. While the guajojó sings, everyone walks. When it goes quiet, freeze: its yellow eyes sweep the trail, and anyone who snaps a twig is heard and sits down. Whoever is still standing at dawn wins. Up to two hundred.",
+    jgGuajojoB: "A forest trail at night. While the guajojó sings, everyone walks. When it goes quiet, freeze: its yellow eyes sweep the trail, and anyone who snaps a twig is heard and sits down. Whoever is still standing at dawn wins. Up to sixty-four.",
     gcGuajojo: "It sings: walk. It stops: freeze. Whoever is still standing at dawn wins.",
     gcGuajojoOrden: "It sings: walk. It stops: freeze. Whoever is still standing at dawn has turn 1.",
     gcGuajojoMany: "With several prizes, whoever reaches dawn standing wins first, and whoever sits down last wins a prize too.",
@@ -6686,9 +6752,9 @@ export const T: Record<Lang, Dict> = {
     "rec.bolillas.corto": "With one person there is no troya.",
     // --- amigo
     gameAmigo: "Secret friend", jgAmigoN: "Secret friend",
-    jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the protocol — nobody picks it — and at the end the prize envelope opens, with its yellow card and confetti. Up to two hundred.",
-    gcAmigo: "Everyone opens their envelope and finds out who they give their gift to. The show highlights the prize at the end.",
-    gcAmigoMany: "With several prizes, the envelope highlighted at the end takes the first one. The other prizes show on the final banner.",
+    jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the draw, not from a separate generator.",
+    gcAmigo: "Everyone opens their envelope and finds out who they give their gift to.",
+    gcAmigoMany: "With several people, each one opens their envelope and finds out who they give their gift to.",
     loreAmigoQ: "Where does Secret friend come from?",
     loreAmigoA: "Draft: it has no story or source yet, and it does not show in any draw until one is written.",
     // --- /amigo
@@ -6914,7 +6980,7 @@ export const T: Record<Lang, Dict> = {
     sorteoMasTarde: "Your draw stays in My draws: you can pick it up from there later.",
     txCubriendo: "We're covering the network cost for you…",
     // People campaigns: the receipt, the show and the viewer of a list of person lines.
-    vListaDePersonas: "Some lines don't say who they belong to. They show as their spot on the list.",
+    vListaDePersonas: "Some people's names can't be shown. They appear as their spot on the list.",
     vLugarDeLaLista: "Spot {n} on the list",
     vLugar: "Spot {n}",
     vPersonaAnotada: "No name",
@@ -6985,6 +7051,22 @@ if (HAY_MODO_OFICIAL) {
   if (network.name === "mainnet") {
     T.es.cuentaPideGoogle = puertaOficialEs!;
     T.en.cuentaPideGoogle = puertaOficialEn!;
+  }
+}
+
+// Sin la comisión configurada, la descripción de Precios, la ruleta y la respuesta de la portada del modo Oficial no anuncian
+// que una campaña paga una comisión (`comision-en-textos.ts`): un build así no cobra eso. La ruleta y la respuesta son textos
+// del modo Oficial, así que solo se cambian donde ese modo existe; sin él quedan los de siempre. Va antes de la compra, que
+// manda sobre estos textos, y antes del costo del retiro, que arma su propia respuesta de la portada.
+const sinComision = textosSinComision();
+if (sinComision) {
+  T.es.descPrecios = sinComision.es.descPrecios;
+  T.en.descPrecios = sinComision.en.descPrecios;
+  if (HAY_MODO_OFICIAL) {
+    for (const l of ["es", "en"] as const) {
+      T[l].rulF3B = sinComision[l].rulF3B;
+      T[l].faq3a = sinComision[l].faq3a;
+    }
   }
 }
 

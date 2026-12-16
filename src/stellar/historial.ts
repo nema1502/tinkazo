@@ -10,7 +10,7 @@ import { aceptarSelloDePremios, sobreDeLosArgumentos, type LecturaDeLaPromocion,
  * cambio, sigue en el historial de la red sin renta, y lo que dura lo decide
  * quien lo guarda: el Horizon público de mainnet guarda unos 413 días (una
  * ventana móvil, y la SDF lo describe cerca del fin de su vida) y el de testnet
- * se borra entero el 16 de diciembre de 2026. Con el hash de esa transacción
+ * se borra entero cada tanto. Con el hash de esa transacción
  * (`stx` del comprobante) se lee de Horizon, se decodifica lo que se mandó al
  * contrato y de ahí salen la huella de la lista, la cantidad, los ganadores, la
  * ronda y la hora del sello: lo mismo que guardaba el estado, salvo el número del

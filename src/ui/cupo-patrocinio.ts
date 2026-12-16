@@ -1,5 +1,6 @@
-import { gratisMesEnElBuild, inicioDelMesQueVieneDeBolivia } from "../alta-textos-con-cobro";
+import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
 import { sinGrabar } from "../ensayo-modo";
+import { hastaDelGratisMes } from "../plazo-del-gratis-mes";
 import { getLang, onLangChange, t } from "../i18n";
 import { app } from "../state";
 import { altaPagoActivo } from "../stellar/alta-config";
@@ -233,20 +234,21 @@ export function iniciarCupo(): void {
   let regalo: { cuenta: string; hasta: number | null; n: number | null; fallo: boolean; aviso?: "lleno" | "ya" } | null = null;
   let recibiendo = false;
   /**
-   * Hasta cuándo vale lo que se sabe del regalo mientras el servidor no dice su plazo: con el gratis por mes, el fin del mes
-   * de Bolivia con el reloj del aparato. Sin él, `null`: siempre el mismo.
+   * Hasta cuándo vale lo que se sabe del regalo mientras el servidor no dice su plazo: con el gratis por mes, el cambio de mes
+   * del servidor (24 horas antes del fin del mes de Bolivia, `hastaDelGratisMes`) con el reloj del aparato. Sin él, `null`:
+   * siempre el mismo.
    */
-  const hastaDeAhora = (): number | null => (gratisMesEnElBuild() ? inicioDelMesQueVieneDeBolivia(Date.now()) : null);
+  const hastaDeAhora = (): number | null => (gratisMesEnElBuild() ? hastaDelGratisMes(Date.now()) : null);
   /** El temporizador que mira el cambio de mes, solo con el gratis por mes. */
   let temporizador: ReturnType<typeof setTimeout> | undefined;
   /**
-   * Con el gratis por mes, vuelve a pintar un segundo después de que vence lo sabido del regalo (o, sin nada sabido, el fin
-   * del mes con el reloj del aparato), con un tope de un día. Cada lectura nueva lo vuelve a armar con su plazo.
+   * Con el gratis por mes, vuelve a pintar un segundo después de que vence lo sabido del regalo (o, sin nada sabido, el cambio
+   * de mes del servidor con el reloj del aparato), con un tope de un día. Cada lectura nueva lo vuelve a armar con su plazo.
    */
   const mirarElMes = (): void => {
     if (!gratisMesEnElBuild()) return;
     clearTimeout(temporizador);
-    const hasta = regalo?.hasta ?? inicioDelMesQueVieneDeBolivia(Date.now());
+    const hasta = regalo?.hasta ?? hastaDelGratisMes(Date.now());
     temporizador = setTimeout(() => {
       pintar();
       mirarElMes();

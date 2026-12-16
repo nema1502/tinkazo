@@ -7,7 +7,6 @@ import {
   antesDeActivar,
   contarRechazoDeActivar,
   crearTablasDeActivar,
-  corteDeCuentas,
   cupoDeCuenta,
   formaDeLaNota,
   leerCorteDeCuentas,
@@ -178,13 +177,16 @@ describe("con qué forma ya se activó un evento, sin tomar la nota", () => {
   });
 });
 
-describe("el corte de las campañas de cuentas", () => {
+describe("el corte histórico de las campañas de cuentas", () => {
+  /** Lo lee la prueba directamente de la tabla: la activación no lo consulta. */
+  const guardado = (base: Ejecutar): number | undefined => base<{ ms: number }>("SELECT ms FROM activar_corte WHERE clave = 'cuentas'")[0]?.ms;
+
   it("es la primera vez que corrió la sala y no se mueve después", () => {
     const db = new DatabaseSync(":memory:");
     const otro: Ejecutar = (consulta, ...parametros) => db.prepare(consulta).all(...parametros) as never;
     crearTablasDeActivar(otro, AHORA);
     crearTablasDeActivar(otro, AHORA + 86_400_000);
-    expect(corteDeCuentas(otro, AHORA + 2 * 86_400_000)).toBe(AHORA);
+    expect(guardado(otro)).toBe(AHORA);
   });
 
   /** Después del día del cambio, que es lo menos que acepta el corte que se pasa al desplegar. */
@@ -197,18 +199,18 @@ describe("el corte de las campañas de cuentas", () => {
   it("con la hora del despliegue, es esa y no la del primer despertar del objeto", () => {
     const otro = nueva();
     crearTablasDeActivar(otro, DESPLIEGUE + 3 * 3_600_000, DESPLIEGUE);
-    expect(corteDeCuentas(otro, DESPLIEGUE + 4 * 3_600_000)).toBe(DESPLIEGUE);
+    expect(guardado(otro)).toBe(DESPLIEGUE);
   });
 
   it("la hora del despliegue adelanta un corte guardado posterior, y nunca lo atrasa", () => {
     const otro = nueva();
     crearTablasDeActivar(otro, DESPLIEGUE + 3 * 3_600_000);
     crearTablasDeActivar(otro, DESPLIEGUE + 4 * 3_600_000, DESPLIEGUE);
-    expect(corteDeCuentas(otro, DESPLIEGUE + 5 * 3_600_000)).toBe(DESPLIEGUE);
+    expect(guardado(otro)).toBe(DESPLIEGUE);
     // Otro despliegue con una hora posterior, o sin ninguna, no lo mueve.
     crearTablasDeActivar(otro, DESPLIEGUE + 6 * 3_600_000, DESPLIEGUE + 5 * 3_600_000);
     crearTablasDeActivar(otro, DESPLIEGUE + 7 * 3_600_000);
-    expect(corteDeCuentas(otro, DESPLIEGUE + 8 * 3_600_000)).toBe(DESPLIEGUE);
+    expect(guardado(otro)).toBe(DESPLIEGUE);
   });
 
   it("la variable vale solo en milisegundos de 13 cifras, desde el día del cambio y no en el futuro", () => {

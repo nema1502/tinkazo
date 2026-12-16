@@ -25,6 +25,7 @@
  *   node scripts/audit-sound.mjs todos
  *   node scripts/audit-sound.mjs race --sonido pasos:b,musica:a   # la carrera con esas candidatas (src/sonidos/carrera.ts)
  *   node scripts/audit-sound.mjs race --consulta "pistasdesde=http://127.0.0.1:8796/&auditar=1"   # con su música de archivo
+ *   node scripts/audit-sound.mjs wheel --nw 3   # la escena fija con tres premios en un show: la ruleta gira por cada uno
  */
 
 import { launch } from "./lib/browser.mjs";
@@ -49,6 +50,9 @@ const sonidoCarrera = opt("--sonido", "");
 // escuchar la música de archivo servida desde la máquina de quien mide). Con `auditar`, se dice también qué hizo el
 // reproductor de pistas: si la pista sonó o si cayó a la de osciladores.
 const consulta = opt("--consulta", "").replace(/^[?&]+/, "");
+// Con `--nw 3`, la escena fija con tres premios en un solo show (`?pose=<juego>&nw=3`), en vez de la demo, que los muestra
+// de a uno: la ruleta gira una vez por premio (issue 424) y lo que suena es la cadena entera.
+const premiosEnShow = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
 if (motor !== "clasico") process.env.TINKAZO_GPU = "1";
 const lista = juegosDe(pedido);
 const registro = [];
@@ -189,7 +193,8 @@ async function correr(browser, juego) {
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: HOOK });
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: HOOK_VOZ });
   // Los archivos están apagados en el sitio (`banco.ts`): con `--con-banco` se prenden por la dirección.
-  await page.send("Page.navigate", { url: `${base}/?demo=${juego}&lead=3&pace=normal${motor ? `&motor=${motor}` : ""}${conBanco ? "&sonidoarchivo=1" : ""}${sonidoCarrera ? `&auditar=sonido&sonido=${encodeURIComponent(sonidoCarrera)}` : ""}${consulta ? `&${consulta}` : ""}` });
+  const escena = premiosEnShow > 1 ? `pose=${juego === "race" ? "1" : juego}&nw=${premiosEnShow}` : `demo=${juego}&lead=3`;
+  await page.send("Page.navigate", { url: `${base}/?${escena}&pace=normal${motor ? `&motor=${motor}` : ""}${conBanco ? "&sonidoarchivo=1" : ""}${sonidoCarrera ? `&auditar=sonido&sonido=${encodeURIComponent(sonidoCarrera)}` : ""}${consulta ? `&${consulta}` : ""}` });
 
   const arranco = await page.waitFor(
     `document.getElementById('stadium').style.display === 'block'`,

@@ -11,7 +11,8 @@
  * En Oficial salen además dos más, cada uno una vez por pestaña:
  * - `oficial_step`, las etapas del paso para dejar la cuenta lista, solo en la
  *   red principal (`contarPasoOficial` en `ui/contadores.ts`): `abrio` (se
- *   abrió), `cupon` (se canjeó un cupón nuevo, un repetido no cuenta),
+ *   abrió), `cupon` (se canjeó un cupón nuevo, y un repetido solo cuenta si
+ *   confirma uno cuya respuesta se perdió antes en esta pestaña),
  *   `activada`, `protegida`, `lista` y `prueba` (el cambio a Prueba se pidió y
  *   salió).
  * - `cupon_llegada`, que se abrió un enlace con un cupón con la forma correcta

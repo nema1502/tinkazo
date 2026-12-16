@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
+import { TEXTOS_SIN_COMISION } from "./comision-en-textos";
 import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { FRASES_CUPON_DE_ENTRADA, problemasDeLasPaginasEnOficial } from "./alta-textos-con-cobro";
 import { problemasDeAlta } from "./stellar/alta-build";
@@ -26,16 +27,13 @@ const REGALO = {
 const texto = (l: (typeof IDIOMAS)[number], k: string): string => String(T[l][k]);
 /**
  * Las únicas frases que pueden nombrar dólares: lo que paga hoy quien organiza una campaña con premios en dólares
- * digitales, que ya se cobra (issue 339). Sin montos: los pone la configuración del build.
+ * digitales, que ya se cobra (issue 339). Sin montos: los pone la configuración del build. La ruleta ya no está acá:
+ * su frase entra solo con la comisión configurada (comision-en-textos.ts), así que sin ella no nombra dólares.
  */
 const FRASE_COMISION: Readonly<Record<string, { es: string; en: string }>> = {
   faq3a: {
     es: "Si organizás una campaña con premios en dólares digitales, pagás una comisión.",
     en: "If you run a campaign with prizes in digital dollars, you pay a fee.",
-  },
-  rulF3B: {
-    es: "Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.",
-    en: "If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.",
   },
 };
 
@@ -60,7 +58,10 @@ describe("los textos del regalo de las páginas de lectura", () => {
     for (const l of IDIOMAS) {
       for (const k of CLAVES) {
         expect(Object.keys(TEXTOS_MODO_OFICIAL[l]), `${l} ${k}`).toContain(k);
-        expect(T[l][k], `${l} ${k}`).toBe(TEXTOS_MODO_OFICIAL[l][k]);
+        // rulF3B y faq3a son la excepción: sin la comisión configurada (como en las pruebas) el diccionario las cambia por
+        // la frase sin el cobro.
+        const sinElCobro = k === "rulF3B" || k === "faq3a";
+        expect(T[l][k], `${l} ${k}`).toBe(sinElCobro ? (TEXTOS_SIN_COMISION[l] as Record<string, string>)[k] : TEXTOS_MODO_OFICIAL[l][k]);
       }
     }
   });
@@ -175,12 +176,16 @@ describe("los textos del regalo de las páginas de lectura", () => {
     expect(texto("en", "cfCostoB")).toContain("In Test mode Tinkazo pays it.");
     // La respuesta de cuánto cuesta abre con el regalo y dice que paga quien organiza una campaña con premios en
     // dólares digitales, sin montos, y que los precios están en Precios (issue 339).
+    // Eso lo dice el diccionario del modo Oficial. Sin la comisión configurada (como en las pruebas) el diccionario no
+    // anuncia el cobro y sigue con lo de quién paga la red (comision-en-textos.ts).
     expect(
-      texto("es", "faq3a").startsWith(`${REGALO.es} ${FRASE_COMISION.faq3a?.es} Los precios están en la página Precios.`),
+      (TEXTOS_MODO_OFICIAL.es.faq3a as string).startsWith(`${REGALO.es} ${FRASE_COMISION.faq3a?.es} Los precios están en la página Precios.`),
     ).toBe(true);
     expect(
-      texto("en", "faq3a").startsWith(`${REGALO.en} ${FRASE_COMISION.faq3a?.en} The prices are on the Pricing page.`),
+      (TEXTOS_MODO_OFICIAL.en.faq3a as string).startsWith(`${REGALO.en} ${FRASE_COMISION.faq3a?.en} The prices are on the Pricing page.`),
     ).toBe(true);
+    expect(texto("es", "faq3a").startsWith(`${REGALO.es} En el modo Oficial, Tinkazo cubre la comisión de la red`)).toBe(true);
+    expect(texto("en", "faq3a").startsWith(`${REGALO.en} In Live mode, Tinkazo covers the network's charge`)).toBe(true);
   });
 
   it("los términos dicen qué guarda el servicio al dar el regalo, y después qué guarda al canjear un cupón y qué no", () => {
@@ -233,8 +238,11 @@ describe("los textos del regalo de las páginas de lectura", () => {
       // Solo la frase de la comisión de hoy puede nombrar dólares: se saca y el resto se revisa entero.
       const permitida = FRASE_COMISION[k];
       if (permitida) {
-        expect(texto("es", k), k).toContain(permitida.es);
-        expect(texto("en", k), k).toContain(permitida.en);
+        // En el diccionario del modo Oficial, que la trae. En el de este build, sin la comisión configurada, no está.
+        expect(TEXTOS_MODO_OFICIAL.es[k], k).toContain(permitida.es);
+        expect(TEXTOS_MODO_OFICIAL.en[k], k).toContain(permitida.en);
+        expect(texto("es", k), k).not.toContain(permitida.es);
+        expect(texto("en", k), k).not.toContain(permitida.en);
       }
       expect(texto("es", k).replace(permitida?.es ?? "", ""), k).not.toMatch(/d[oó]lar/i);
       expect(texto("en", k).replace(permitida?.en ?? "", ""), k).not.toMatch(/dollar/i);

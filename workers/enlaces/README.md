@@ -10,6 +10,8 @@ Un Worker de Cloudflare en `c.tinkazo.app` que guarda el comprobante de un sorte
 
 ## La API
 
+Los orígenes desde los que se puede **crear** un enlace son `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>`. Viven en un solo lugar, `workers/origenes.ts`, y cambiarlos es un renglón ahí. El portero tiene su propia copia de la regla, en `workers/patrocinio/src/http.ts`: cambiar la lista pide cambiarla también ahí. **Leer** sigue abierto a cualquier origen, a propósito: lo que guarda está cifrado.
+
 | Pedido | Qué hace |
 | --- | --- |
 | `POST /v1` con el cuerpo binario (hasta 256 KB) | Crea el enlace. Responde `201 {"id", "borrar"}`. Solo desde tinkazo.app, www, las vistas de Vercel y localhost |
@@ -24,7 +26,12 @@ Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en 
 
 ### Cabeceras de seguridad
 
-Toda respuesta que arma el servicio, buena, de error o una redirección, sale con las mismas cabeceras que cuenta y sala (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas. La lectura de un enlace sigue abierta a cualquier origen, como está pensada: lo que guarda está cifrado.
+Toda respuesta que arma el servicio, buena, de error o una redirección, sale con las mismas cabeceras que cuenta y sala
+(`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Si algo falla sin que el servicio lo espere, contesta un
+`500` con `{"error":"interno"}` y las cabeceras de seguridad, pero sin las de CORS: para una página de otro origen sigue
+siendo un error de red, como antes. Esa falla ya no cuenta como un error de la plataforma: se nota por el estado 500 y por la línea
+que queda en el registro, que con la observabilidad apagada se ve solo con la cola en vivo. La lectura de un enlace sigue abierta
+a cualquier origen, como está pensada: lo que guarda está cifrado.
 
 | Cabecera | Valor |
 | --- | --- |
@@ -121,6 +128,12 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 | `video_shared` | Se manda o se descarga el video | `channel`: `native`, `download` |
 | `proof_cta` | Quien miró un comprobante o un video toca "Hacer mi sorteo" | `from`: `proof`, `video` |
 | `google_window` | Entrar con Google con la ventana ya cerrada: sale el aviso de que se cerró antes de entrar, se entra igual con la ventana cerrada hace más de 6 segundos, vence el plazo largo de 50 segundos sin cuenta, o el SDK no deja mirar sus pedidos y vuelve la regla de los 6 segundos | `what`: `closed`, `late`, `timeout`, `no_api` |
+
+**Los límites del conteo una vez por pestaña** (`contarUnaVez` en `src/contar.ts`): la marca de lo ya contado vive en
+`sessionStorage`. Sin ese almacenamiento (modo privado o datos bloqueados), `cupon_llegada` y cada etapa de `oficial_step`
+se cuentan de nuevo en cada recarga. Y un canje que el servidor aceptó pero cuya respuesta se perdió queda fuera del total:
+al reintentar, el servidor contesta que ese cupón ya se canjeó por esa cuenta y eso tampoco cuenta. Son límites aceptados del conteo, no un
+cambio de lo que se guarda.
 
 **El origen** (`from` en `account_connected` y en `seal_confirmed`) es de qué enlace llegó quien sortea: la marca `?o=` de la dirección a la que entró, una palabra de la lista cerrada `ORIGENES`: `home` (la portada, y lo que se asume sin marca), `aula`, `meetup`, `ruleta`, `eventos`, `proof` (el comprobante de otro sorteo) y `video`. La pestaña la recuerda mientras vive, y `conOrigen` la pone dentro de un enlace para que siga al cambiar de navegador en los enlaces que la usen; no lleva nada de nadie. `?o=qr` y `?o=short` son otra cosa: dicen por dónde se abrió un comprobante (`via`).
 

@@ -11,6 +11,7 @@ import { AHORA, asentar, prepararCelular, propio, publico, SESION, type Mundo } 
 import type { BotonDeGoogle, DepsDelCelular, EstadoPropio, EstadoPublico, SesionDelCelular } from "./celular";
 import { guardarMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const SALA = "evento-ejemplo";
 const ANA: SesionDelCelular = { cuenta: SIN_CUENTA, nombre: "Ana P." };
@@ -100,7 +101,7 @@ describe("quien se anota mientras una consulta del estado está en vuelo", () =>
   it("en una campaña de personas, la respuesta vieja que dice que la lista cerró no pisa Ya estás adentro", async () => {
     const g = googleFalso();
     const estado = conFreno<EstadoPublico | "red" | "terminada">(() => publico());
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria: almacenFalso(), publico: estado.pedir });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria: almacenFalso(), publico: estado.pedir });
     g.entrar();
     await asentar();
     expect(titulo(mundo, "#cmp-hola")).toBe("Hola, Ana P.");
@@ -134,7 +135,7 @@ describe("quien se anota mientras una consulta del estado está en vuelo", () =>
     let fase: EstadoPublico["fase"] = "abierta";
     const resultado = conFreno<{ ganadoras: string[]; comprobante: string | null } | null | "red">(() => null);
     const mundo = await prepararCelular({
-      persona: { google: g.google },
+      persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA },
       sala: SALA,
       memoria: almacenFalso(),
       publico: async () => ({ ...publico(), fase }),
@@ -156,7 +157,7 @@ describe("quien se anota mientras una consulta del estado está en vuelo", () =>
   it("sin anotarse nadie, la respuesta que dice que la lista cerró se aplica como siempre", async () => {
     const g = googleFalso();
     const estado = conFreno<EstadoPublico | "red" | "terminada">(() => publico());
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria: almacenFalso(), publico: estado.pedir });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria: almacenFalso(), publico: estado.pedir });
     g.entrar();
     await asentar();
     estado.frenar();
@@ -173,8 +174,14 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     const g = googleFalso();
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria, yo });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria, yo });
     return { mundo, g };
+  }
+
+  /** No soy yo pide confirmar: el segundo toque es el que olvida este celular. */
+  function tocarNoSoyYo(mundo: Mundo): void {
+    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-si")?.click();
   }
 
   it("la respuesta de la persona anterior no vuelve a abrir Ya estás adentro: queda la previa con el botón de Google", async () => {
@@ -184,7 +191,7 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     propia.frenar();
     await mundo.disparar(15_000);
     expect(propia.enVuelo()).toBe(true);
-    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    tocarNoSoyYo(mundo);
     await asentar();
     expect(mundo.raiz.querySelector(".google-falso")).not.toBeNull();
     await propia.soltar(propio());
@@ -198,12 +205,55 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     const { mundo } = await anotada(propia.pedir);
     propia.frenar();
     await mundo.disparar(15_000);
-    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    tocarNoSoyYo(mundo);
     await asentar();
     await propia.soltar({ ...propio("sorteada"), gano: true, codigo: "4821" });
     expect(dice(mundo)).not.toContain("Ganaste");
     expect(mundo.raiz.querySelector(".cmp-codigo")).toBeNull();
     expect(mundo.raiz.querySelector(".google-falso")).not.toBeNull();
+  });
+
+  it("con Usar otra cuenta confirmado y la sesión saliendo, una respuesta vieja de la sala no cambia la pantalla ni el recuerdo", async () => {
+    const propia = conFreno<EstadoPropio | "red" | "terminada">(() => propio());
+    let terminar: () => void = () => undefined;
+    const salir = vi.fn(
+      () =>
+        new Promise<void>((resolver) => {
+          terminar = resolver;
+        }),
+    );
+    const g = googleFalso();
+    const memoria = almacenFalso();
+    guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria, yo: propia.pedir, salir });
+    propia.frenar();
+    await mundo.disparar(15_000);
+    expect(propia.enVuelo()).toBe(true);
+    tocarNoSoyYo(mundo);
+    await asentar();
+    expect(salir).toHaveBeenCalledTimes(1);
+    // La sesión todavía está saliendo y llega la respuesta de antes, que dice que ganó: no es para esta pantalla.
+    await propia.soltar({ ...propio("sorteada"), gano: true, codigo: "4821" });
+    expect(dice(mundo)).not.toContain("Ganaste");
+    expect(mundo.raiz.querySelector(".cmp-codigo")).toBeNull();
+    expect(escondida(mundo, "#cmp-adentro")).toBe(false);
+    expect(JSON.parse(memoria.getItem(`tinkazo.campana.${SALA}`) ?? "{}")).toMatchObject({ resultado: null, fase: "abierta" });
+    terminar();
+    await asentar();
+    expect(memoria.getItem(`tinkazo.campana.${SALA}`)).toBeNull();
+    expect(mundo.raiz.querySelector(".google-falso")).not.toBeNull();
+  });
+
+  it("una respuesta que llega con la pregunta ya a la vista, antes de confirmar, sí se aplica", async () => {
+    const propia = conFreno<EstadoPropio | "red" | "terminada">(() => propio());
+    const { mundo } = await anotada(propia.pedir);
+    propia.frenar();
+    await mundo.disparar(15_000);
+    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    expect(mundo.raiz.querySelector(".cmp-olvidar-pregunta")).not.toBeNull();
+    await propia.soltar({ ...propio("sorteada"), gano: true, codigo: "4821" });
+    expect(dice(mundo)).toContain("Ganaste");
+    expect(escondida(mundo, "#cmp-adentro")).toBe(true);
   });
 
   it("la consulta siguiente, ya desde la previa, se aplica como siempre", async () => {
@@ -212,10 +262,10 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     const g = googleFalso();
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria, yo: propia.pedir, publico: async () => ({ ...publico(), total }) });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria, yo: propia.pedir, publico: async () => ({ ...publico(), total }) });
     propia.frenar();
     await mundo.disparar(15_000);
-    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    tocarNoSoyYo(mundo);
     await asentar();
     await propia.soltar(propio());
     total = 52;

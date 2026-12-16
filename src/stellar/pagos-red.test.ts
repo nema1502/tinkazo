@@ -8,7 +8,7 @@ import { type BusquedaDePago, buscarPago, buscarPagoConDetalle, crearLectorDePag
 /**
  * Las respuestas de `fixtures/` son las de verdad, grabadas de testnet el 6 de noviembre de 2026: los pagos de la cuenta
  * ganadora con su transacción (Horizon) y los eventos de transferencia de ese activo hacia ella (RPC). La testnet se
- * borra el 16 de diciembre: las pruebas no le piden nada a la red.
+ * borra cada tanto: las pruebas no le piden nada a la red.
  */
 
 const ORG = "GDALL7OBL7A44KEXQJPQPKUFMS4A56UXWLTHNB3VIARSEJ65ILAZCFIT";

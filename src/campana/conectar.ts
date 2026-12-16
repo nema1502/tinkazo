@@ -190,7 +190,9 @@ export function depsConectadas(p: PiezasDelCelular): DepsDelCelular {
     const r = await anotarmeEnCampana(
       p.servicio,
       p.sala,
-      { token, d, llave: llave(), p: p.pase },
+      // La cuenta de esta sesión: pasada la hora de cierre, la sala le devuelve su lugar a quien ya estaba sin llamar a nadie por
+      // las demás (`CuerpoDeAlta`).
+      { token, d, llave: llave(), p: p.pase, cuenta },
       dep,
       alReintentar,
       { inicio, sosiego },

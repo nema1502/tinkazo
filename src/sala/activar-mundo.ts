@@ -18,10 +18,9 @@ export const LLAVE_AUTO_HEX = Buffer.from(LLAVE_AUTO_PRIVADA).toString("hex");
 export const LLAVE_AUTO_PUBLICA = Buffer.from(ed25519.getPublicKey(LLAVE_AUTO_PRIVADA)).toString("hex");
 export const HORA_DE_LA_PRUEBA = Date.UTC(2026, 10, 21, 15, 0, 0);
 /**
- * El corte de las campañas de cuentas en la prueba (la primera vez que corrió la sala que ya no las activa solas): dos horas
- * antes de la hora de la prueba. El pago de `pagoCompleto` es de una hora antes, después del corte: no activa una de cuentas.
+ * Una hora para los pagos anteriores al momento de la prueba. No es un corte: la activación no consulta ninguno para decidir.
  */
-export const CORTE_DE_LA_PRUEBA = HORA_DE_LA_PRUEBA - 2 * 3_600_000;
+export const HORA_DE_UN_PAGO_ANTERIOR = HORA_DE_LA_PRUEBA - 2 * 3_600_000;
 const DIA_S = 86_400;
 
 /** Lo que cuesta una campaña de dos premios de 50 dólares digitales con la configuración de la prueba. */
@@ -138,8 +137,6 @@ export async function montarMundoDeActivar(
   const portero: PorteroFalso = { modo: "ok", llamadas: [], devueltos: new Set(), consulta: "ok", consultas: [] };
   const organizadora = personaDePrueba(mundo, 1);
   const delProveedor = globalThis.fetch;
-  // El corte queda fijo, sin depender de la hora en que se montó el mundo.
-  mundo.ejecutar("cupos", "UPDATE activar_corte SET ms = ? WHERE clave = 'cuentas'", CORTE_DE_LA_PRUEBA);
 
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(url));

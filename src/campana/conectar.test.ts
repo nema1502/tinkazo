@@ -319,13 +319,17 @@ describe("el ritmo de las consultas", () => {
 });
 
 describe("anotar", () => {
-  it("anota con el token de la sesión, el nombre cifrado y el pase, y no manda la clave", async () => {
+  it("anota con el token de la sesión, el nombre cifrado, el pase y la cuenta de la sesión, y no manda la clave", async () => {
     const m = montar({ alta: [ALTA_OK] });
     await conSesion(m);
     expect(await alta(m)).toEqual({ ok: true, ya: false });
     const cuerpo = JSON.parse(String(m.llamadas[0]?.init.body)) as Record<string, string>;
     expect(cuerpo.token).toBe("tok_" + "x".repeat(30));
     expect(cuerpo.p).toBe(PASE);
+    // La cuenta de la sesión: pasada la hora de cierre, la sala le devuelve su lugar a quien ya estaba (issue #284).
+    expect(cuerpo.cuenta).toBe(CUENTA);
+    // El cuerpo se arma con los campos que le pasa esta página, y no viaja nada más.
+    expect(Object.keys(cuerpo).sort()).toEqual(["cuenta", "d", "llave", "p", "token"]);
     expect(cuerpo.d).not.toContain("Ana");
     expect(String(m.llamadas[0]?.init.body)).not.toContain(CLAVE);
     expect(m.llamadas[0]?.url).not.toContain(CLAVE);
@@ -517,6 +521,20 @@ describe("anotar", () => {
     await conSesion(m);
     expect(await alta(m)).toEqual({ ok: true, ya: true });
     expect(m.llamadas.filter((l) => l.ruta === "yo")).toHaveLength(1);
+  });
+
+  it("el tope de la conexión pregunta una vez por la cuenta, diga o no la sala cuál tope fue: quien ya estaba queda anotada", async () => {
+    // El campo `por` de la sala nueva solo viaja en las campañas de personas. Si llegara a una de cuentas, la lectura de cuentas lo
+    // ignora: sigue siendo `wifi` y la recuperación de un alta cuya respuesta se perdió sale como antes.
+    for (const cuerpo of [{ error: "cupo-conexion" }, { error: "cupo-conexion", por: "conexion" }, { error: "cupo-conexion", por: "persona" }]) {
+      const anotada = montar({ alta: [{ estado: 429, cuerpo }], yo: [{ estado: 200, cuerpo: YO_ANOTADA }] });
+      await conSesion(anotada);
+      expect(await alta(anotada), JSON.stringify(cuerpo)).toEqual({ ok: true, ya: true });
+      expect(anotada.llamadas.filter((l) => l.ruta === "yo"), JSON.stringify(cuerpo)).toHaveLength(1);
+      const sinAnotar = montar({ alta: [{ estado: 429, cuerpo }], yo: [{ estado: 200, cuerpo: { ...YO_ANOTADA, anotada: false } }] });
+      await conSesion(sinAnotar);
+      expect(await alta(sinAnotar), JSON.stringify(cuerpo)).toEqual({ ok: false, motivo: "wifi" });
+    }
   });
 
   it("un alta que corta y un yo con anotada false devuelve el motivo original", async () => {

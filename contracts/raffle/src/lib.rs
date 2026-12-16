@@ -327,9 +327,11 @@ impl TinkazoRaffle {
             .extend_ttl(&key, TTL_ENTRADA_THRESHOLD, TTL_ENTRADA_EXTEND_TO);
         let dkey = DataKey::Draw(raffle_id);
         if env.storage().persistent().has(&dkey) {
-            env.storage()
-                .persistent()
-                .extend_ttl(&dkey, TTL_ENTRADA_THRESHOLD, TTL_ENTRADA_EXTEND_TO);
+            env.storage().persistent().extend_ttl(
+                &dkey,
+                TTL_ENTRADA_THRESHOLD,
+                TTL_ENTRADA_EXTEND_TO,
+            );
         }
         env.storage()
             .instance()

@@ -9,17 +9,19 @@ import { readFileSync } from "node:fs";
  */
 
 /**
- * Los diez del selector, en el orden de `docs/juegos.md`: son los que se pueden elegir (el Guajojó y El Toborochi entraron el 2 de noviembre de 2026).
- * De pie y El Trueque salieron el 26 de octubre de 2026 (siguen abriendo con `?demo=`).
+ * Los siete del selector, en el orden de `docs/juegos.md`: son los que se pueden elegir (el Guajojó y El Toborochi entraron
+ * el 2 de noviembre de 2026). De pie y El Trueque salieron el 26 de octubre de 2026, y la chovena, el teleférico y La
+ * Entrada el 8 de diciembre de 2026 (issue 333: no se entendieron en la pantalla grande, o la sala ve comparsas y no
+ * personas): quedan en observación y siguen abriendo con `?demo=`.
  */
-export const SELECTOR = ["race", "sapo", "trompo", "chovena", "pinata", "wheel", "teleferico", "oruro", "guajojo", "toborochi"];
+export const SELECTOR = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"];
 
 /**
  * Los que salieron del selector y siguen abriendo con `?demo=`. No entran en un
  * `todos`: se piden por nombre (`audit-rigor.mjs tombola`) o con
  * `pnpm audit:todo --todos-los-juegos`.
  */
-export const FUERA_DEL_SELECTOR = ["tombola", "pasanaku", "stellar", "luz", "ledger", "rockets", "totora", "quien", "trueque"];
+export const FUERA_DEL_SELECTOR = ["tombola", "pasanaku", "stellar", "luz", "ledger", "rockets", "totora", "quien", "trueque", "chovena", "teleferico", "oruro"];
 
 /**
  * Un botón del selector está «apagado» cuando está pero no se ve: el propio botón (no el paso que lo contiene) con el
@@ -56,15 +58,17 @@ export function juegosDelKit(raiz = new URL("../..", import.meta.url)) {
 }
 
 /**
- * Los doce que hoy se pueden abrir y se auditan por completo: los diez del selector y los dos que salieron el 26 de
- * octubre de 2026 (De pie y El Trueque, que siguen con su juego, su letra y su golpe de cámara). Un `todos` mira los diez;
- * `doce` mira estos (hasta el 2 de noviembre de 2026 eran ocho más dos y se pedían con «diez»).
+ * Los doce que hoy se pueden abrir y se auditan por completo: los siete del selector y los cinco que salieron (la chovena,
+ * el teleférico y La Entrada el 8 de diciembre de 2026, De pie y El Trueque el 26 de octubre, que siguen con su juego, su
+ * letra y su golpe de cámara). Un `todos` mira los siete; `doce` mira estos (hasta el 2 de noviembre de 2026 eran ocho más
+ * dos y se pedían con «diez»; hasta el 8 de diciembre, diez del selector más dos). Siguen siendo doce: lo que salió del
+ * selector entró acá, así que el nombre no cambió.
  */
-export const LOS_DOCE = [...SELECTOR, "quien", "trueque"];
+export const LOS_DOCE = [...SELECTOR, "chovena", "teleferico", "oruro", "quien", "trueque"];
 
 /**
- * Los juegos de un pedido: "todos" son los del selector; "doce", los del selector más los dos que salieron (De pie y El
- * Trueque), para que ningún juego que todavía abre se quede sin auditar; una lista con comas, esos.
+ * Los juegos de un pedido: "todos" son los del selector; "doce", los del selector más los cinco que salieron (la chovena,
+ * el teleférico, La Entrada, De pie y El Trueque), para que ningún juego que todavía abre se quede sin auditar; una lista con comas, esos.
  */
 export function juegosDe(cual) {
   if (!cual || cual === "todos") return [...SELECTOR];

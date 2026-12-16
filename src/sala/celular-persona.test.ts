@@ -7,7 +7,7 @@ import {
   resultadoDeCampanaDePersona,
   type CuerpoDeAltaDePersona,
 } from "./celular-persona";
-import { resultadoDeCampana, type AltaEnCampana } from "./campana";
+import { leerAlta, resultadoDeCampana, type AltaEnCampana } from "./campana";
 import { fetchFalso, type Llamada, type Paso } from "./fetch-falso";
 
 const SERVICIO = "https://servicio.example.org";
@@ -73,6 +73,17 @@ describe("leerAltaDePersona: lo que contesta la sala", () => {
 
   it("el identificador de Google mal puesto en la sala tampoco se arregla esperando: dice que no abre desde acá", () => {
     expect(leerAltaDePersona(503, { error: "personas-configuracion" })).toEqual({ tipo: "final", motivo: "apagada" });
+  });
+
+  it("el tope cupo-conexion: con por conexion es el de la wifi, y con por persona o sin el campo se lee como siempre", () => {
+    expect(leerAltaDePersona(429, { error: "cupo-conexion", por: "conexion" })).toEqual({ tipo: "final", motivo: "wifi-conexion" });
+    expect(leerAltaDePersona(429, { error: "cupo-conexion", por: "persona" })).toEqual({ tipo: "final", motivo: "wifi" });
+    // Una sala anterior no manda el campo: es lo que hacía la base.
+    expect(leerAltaDePersona(429, { error: "cupo-conexion" })).toEqual({ tipo: "final", motivo: "wifi" });
+    // Un valor que no se conoce tampoco cambia nada.
+    expect(leerAltaDePersona(429, { error: "cupo-conexion", por: "otra-cosa" })).toEqual({ tipo: "final", motivo: "wifi" });
+    // Y la lectura de cuentas, que no conoce el campo, lo ignora.
+    expect(leerAlta(429, { error: "cupo-conexion", por: "persona" })).toEqual({ tipo: "final", motivo: "wifi" });
   });
 
   it("lo demás se lee como el alta de siempre", () => {

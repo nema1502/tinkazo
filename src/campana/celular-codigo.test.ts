@@ -9,10 +9,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang, texto as tx } from "../idioma";
 import { textoDeErrorDeAlta } from "./adentro";
-import { AHORA, asentar, prepararCelular, propio, publico } from "./celular-falso";
-import type { BotonDeGoogle, DepsDelCelular, EstadoPropio } from "./celular";
+import { AHORA, asentar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
+import { ESPERAS_DEL_CODIGO_MS, type BotonDeGoogle, type DepsDelCelular, type EstadoPropio } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const SALA = "evento-ejemplo";
 const CODIGO = "4821";
@@ -53,7 +54,7 @@ const EN: Partial<DepsDelCelular> = { idioma: () => "en", tx: (clave) => TEXTOS_
 
 const sorteada = (propioDe: Partial<EstadoPropio>): Partial<DepsDelCelular> => ({
   sala: SALA,
-  persona: { google },
+  persona: { google, pantallas: PANTALLAS_DE_PERSONA },
   publico: async () => ({ ...publico(), fase: "sorteada" }),
   yo: async () => ({ ...propio("sorteada"), ...propioDe }),
   resultado: async () => ({ ganadoras: ["p1:aaaaaaaaaaaaaaaaaaaaaaaaaa"], comprobante: "/verificar.html?demo=1" }),
@@ -150,6 +151,14 @@ describe("el código de quien ganó", () => {
 });
 
 describe("quien ve Ganaste antes de que llegue su código", () => {
+  /** Las consultas del reloj antes de parar: tres esperas cortas y ocho de un minuto (la primera prueba fija cuáles). */
+  const CONSULTAS_DEL_SONDEO = 11;
+
+  /** El reloj de la página pasa por todas las esperas del sondeo, una por una, hasta agotarlo. */
+  async function agotarElSondeo(mundo: Mundo): Promise<void> {
+    for (const ms of ESPERAS_DEL_CODIGO_MS) await mundo.disparar(ms);
+  }
+
   /** Quien recarga ya habiendo ganado ve Ganaste desde su memoria, y la sala contesta recién después. */
   async function conLaSalaCaida(): Promise<{ mundo: Awaited<ReturnType<typeof prepararCelular>>; dar: (codigo: string) => void; preguntas: () => number }> {
     let respuesta: EstadoPropio | "red" = "red";
@@ -179,26 +188,276 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
   });
 
-  it("si la sala no contestó, sigue preguntando cada pocos segundos hasta tenerlo y después deja de preguntar a ese ritmo", async () => {
+  it("el sondeo son tres esperas cortas y después una por minuto: unos 10 minutos con el ritmo del celular de personas", () => {
+    expect(ESPERAS_DEL_CODIGO_MS).toEqual([15_000, 30_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000]);
+    expect(ESPERAS_DEL_CODIGO_MS).toHaveLength(CONSULTAS_DEL_SONDEO);
+    // El celular de personas estira la espera de 15 segundos a 30 (`conectar-persona.ts`): en total son 10 minutos, más su azar.
+    expect(ESPERAS_DEL_CODIGO_MS.reduce((suma, ms) => suma + (ms === 15_000 ? 30_000 : ms), 0)).toBe(10 * 60_000);
+  });
+
+  it("si la sala no contesta, sigue pidiendo sin ningún botón hasta agotar las esperas y después para con Probar de nuevo", async () => {
     const { mundo, dar, preguntas } = await conLaSalaCaida();
+    const alEntrar = preguntas();
     await mundo.disparar(15_000);
+    expect(preguntas()).toBe(alEntrar + 1);
+    await mundo.disparar(30_000);
+    expect(preguntas()).toBe(alEntrar + 2);
+    // Pasadas las esperas cortas sigue una vez por minuto, y mientras tanto la pantalla dice dónde se entrega el premio, sin botón.
+    for (let consulta = 3; consulta <= CONSULTAS_DEL_SONDEO; consulta += 1) {
+      expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+      expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpEntregaL);
+      await mundo.disparar(60_000);
+      expect(preguntas()).toBe(alEntrar + consulta);
+    }
     expect(mundo.raiz.querySelector(".cmp-codigo-linea")).toBeNull();
-    const antes = preguntas();
+    expect(texto(mundo.raiz, "#cmp-estado button")).toBe(TEXTOS_CAMPANA.es.cpProbarDeNuevo);
+    expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpEntregaL);
+    // Agotadas las esperas, el reloj ya no pide nada.
+    await mundo.disparar(60_000);
+    expect(preguntas()).toBe(alEntrar + CONSULTAS_DEL_SONDEO);
+    // El reintento manual trae el código a la misma pantalla y el botón se va.
+    dar(CODIGO);
+    mundo.raiz.querySelector<HTMLButtonElement>("#cmp-estado button")?.click();
+    await asentar();
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+  });
+
+  it("Probar de nuevo da señal: el botón se apaga mientras busca, y si no llega el código lo dice y vuelve a ofrecerlo", async () => {
+    let pendiente: ((r: EstadoPropio | "red") => void) | null = null;
+    let manual = false;
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: () => {
+        preguntas += 1;
+        if (!manual) return Promise.resolve("red" as const);
+        return new Promise<EstadoPropio | "red">((resolver) => {
+          pendiente = resolver;
+        });
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    await agotarElSondeo(mundo);
+    const boton = (): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>("#cmp-estado button");
+    expect(boton()?.textContent).toBe(TEXTOS_CAMPANA.es.cpProbarDeNuevo);
+    expect(pantalla(mundo.raiz)).not.toContain(TEXTOS_CAMPANA.es.cpCodigoNoLlego);
+    manual = true;
+    const alAgotar = preguntas;
+    // Al tocar, mientras consulta: apagado.
+    boton()?.click();
+    expect(preguntas).toBe(alAgotar + 1);
+    expect(boton()?.disabled).toBe(true);
+    // Un segundo toque mientras busca no consulta de nuevo.
+    boton()?.click();
+    expect(preguntas).toBe(alAgotar + 1);
+    // La consulta falla por la red: una línea dice que no hay conexión (no que el código no llegó) y el botón vuelve.
+    pendiente!("red");
+    await asentar();
+    expect(boton()?.disabled).toBe(false);
+    expect(boton()?.textContent).toBe(TEXTOS_CAMPANA.es.cpProbarDeNuevo);
+    expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpSinRed);
+    expect(pantalla(mundo.raiz)).not.toContain(TEXTOS_CAMPANA.es.cpCodigoNoLlego);
+    // Vuelve la sala, pero sin el código: lo mismo.
+    boton()?.click();
+    expect(boton()?.disabled).toBe(true);
+    pendiente!({ ...propio("sorteada"), gano: true });
+    await asentar();
+    expect(boton()?.disabled).toBe(false);
+    expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpCodigoNoLlego);
+    // Cada toque es una consulta y nada más: no queda ningún sondeo andando, ni el de las esperas cortas ni el de cada minuto.
+    const conTodo = preguntas;
+    for (const ms of new Set(ESPERAS_DEL_CODIGO_MS)) await mundo.disparar(ms);
+    expect(preguntas).toBe(conTodo);
+    // Cuando llega, el código se muestra y el botón se va.
+    boton()?.click();
+    pendiente!({ ...propio("sorteada"), gano: true, codigo: CODIGO });
+    await asentar();
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    expect(boton()).toBeNull();
+    expect(pantalla(mundo.raiz)).not.toContain(TEXTOS_CAMPANA.es.cpCodigoNoLlego);
+  });
+
+  it("Probar de nuevo con otra consulta ya en vuelo apaga el botón, consulta igual y no dice nada raro", async () => {
+    let pendientes: Array<(r: EstadoPropio | "red") => void> = [];
+    let enVuelo = false;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: () => {
+        if (!enVuelo) return Promise.resolve("red" as const);
+        return new Promise<EstadoPropio | "red">((resolver) => {
+          pendientes.push(resolver);
+        });
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    await agotarElSondeo(mundo);
+    const boton = (): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>("#cmp-estado button");
+    enVuelo = true;
+    // Una consulta de la vuelta a la pestaña queda en vuelo.
+    void mundo.volver();
+    await asentar();
+    expect(pendientes).toHaveLength(1);
+    // El toque no se pierde en silencio: el botón se apaga y consulta él mismo.
+    boton()?.click();
+    expect(boton()?.disabled).toBe(true);
+    expect(pendientes).toHaveLength(2);
+    pendientes[1]!({ ...propio("sorteada"), gano: true, codigo: CODIGO });
+    await asentar();
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    expect(boton()).toBeNull();
+    pendientes[0]!({ ...propio("sorteada"), gano: true, codigo: CODIGO });
+    await asentar();
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    pendientes = [];
+  });
+
+  it("la línea nueva de Probar de nuevo existe en los dos idiomas, sin signos prohibidos", () => {
+    for (const idioma of ["es", "en"] as const) {
+      for (const clave of ["cpCodigoNoLlego"] as const) {
+        const linea = TEXTOS_CAMPANA[idioma][clave];
+        expect(linea, `${idioma} ${clave}`).toBeTruthy();
+        expect(linea).not.toMatch(/[;«»→—–·]/u);
+      }
+    }
+    expect(TEXTOS_CAMPANA.en.cpCodigoNoLlego).toMatch(/^[\x20-\x7E]+$/u);
+  });
+
+  it("las fallas de red también gastan las esperas: una respuesta sin el código completa la última", async () => {
+    let respuesta: EstadoPropio | "red" = "red";
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => {
+        preguntas += 1;
+        return respuesta;
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    const alEntrar = preguntas;
+    for (const ms of ESPERAS_DEL_CODIGO_MS.slice(0, -1)) await mundo.disparar(ms);
+    expect(preguntas).toBe(alEntrar + CONSULTAS_DEL_SONDEO - 1);
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+    respuesta = { ...propio("sorteada"), gano: true };
+    await mundo.disparar(60_000);
+    expect(preguntas).toBe(alEntrar + CONSULTAS_DEL_SONDEO);
+    expect(texto(mundo.raiz, "#cmp-estado button")).toBe(TEXTOS_CAMPANA.es.cpProbarDeNuevo);
+    await mundo.disparar(60_000);
+    expect(preguntas).toBe(alEntrar + CONSULTAS_DEL_SONDEO);
+  });
+
+  it("no repinta Ganaste cuando la consulta vuelve sin novedades", async () => {
+    const { mundo } = await conLaSalaCaida();
+    const antes = mundo.raiz.querySelector("#cmp-estado h1");
     await mundo.disparar(15_000);
-    expect(preguntas()).toBe(antes + 1);
+    expect(mundo.raiz.querySelector("#cmp-estado h1")).toBe(antes);
+  });
+
+  it("no repinta Ganaste cuando la sala contesta que ganó, sin código y sin novedades, y sí al llegar el código", async () => {
+    let respuesta: EstadoPropio = { ...propio("sorteada"), gano: true };
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => respuesta,
+      memoria: memoriaDeAnotada("gano"),
+    });
+    const titulo = (): Element | null => mundo.raiz.querySelector("#cmp-estado h1");
+    const antes = titulo();
+    expect(antes).not.toBeNull();
+    // La sala contesta de verdad, y lo mismo: la pantalla no se toca.
+    await mundo.disparar(15_000);
+    expect(titulo()).toBe(antes);
+    // Llega el código: ahora Ganaste cambia y se pinta de nuevo.
+    respuesta = { ...propio("sorteada"), gano: true, codigo: CODIGO };
+    await mundo.disparar(30_000);
+    expect(titulo()).not.toBe(antes);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    // Otra respuesta igual no la repinta, pero un repintado pedido (cambió el idioma, por ejemplo) sí.
+    const conCodigo = titulo();
+    await mundo.disparar(60_000);
+    expect(titulo()).toBe(conCodigo);
+    mundo.vista.pintar();
+    expect(titulo()).not.toBe(conCodigo);
+  });
+
+  it("si la sala contesta sin el código, el sondeo también para al agotar las esperas", async () => {
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => {
+        preguntas += 1;
+        return { ...propio("sorteada"), gano: true };
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    const alEntrar = preguntas;
+    await agotarElSondeo(mundo);
+    expect(preguntas).toBe(alEntrar + CONSULTAS_DEL_SONDEO);
+    expect(texto(mundo.raiz, "#cmp-estado button")).toBe(TEXTOS_CAMPANA.es.cpProbarDeNuevo);
+    await mundo.disparar(60_000);
+    expect(preguntas).toBe(alEntrar + CONSULTAS_DEL_SONDEO);
+  });
+
+  it("volver a la pestaña consulta en el acto y no gasta las consultas del reloj", async () => {
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => {
+        preguntas += 1;
+        return { ...propio("sorteada"), gano: true };
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    const alEntrar = preguntas;
+    await mundo.volver();
+    await mundo.volver();
+    await mundo.volver();
+    expect(preguntas).toBe(alEntrar + 3);
+    // Volver no gasta las consultas del reloj, que siguen su ritmo y después paran.
+    await agotarElSondeo(mundo);
+    expect(preguntas).toBe(alEntrar + 3 + CONSULTAS_DEL_SONDEO);
+    await mundo.disparar(60_000);
+    expect(preguntas).toBe(alEntrar + 3 + CONSULTAS_DEL_SONDEO);
+  });
+
+  it("si el código llega en la primera consulta, deja el ritmo corto y sigue con el de cada minuto", async () => {
+    const { mundo, dar, preguntas } = await conLaSalaCaida();
     dar(CODIGO);
     await mundo.disparar(15_000);
     expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
-    const hasta = preguntas();
+    const conCodigo = preguntas();
     await mundo.disparar(15_000);
-    expect(preguntas()).toBe(hasta);
+    expect(preguntas()).toBe(conCodigo);
+    await mundo.disparar(60_000);
+    expect(preguntas()).toBe(conCodigo + 1);
+  });
+
+  it("si el código llega en la segunda consulta, la siguiente sale al ritmo de cada minuto y no al corto", async () => {
+    let respuesta: EstadoPropio = { ...propio("sorteada"), gano: true };
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => {
+        preguntas += 1;
+        return respuesta;
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    await mundo.disparar(15_000);
+    respuesta = { ...propio("sorteada"), gano: true, codigo: CODIGO };
+    await mundo.disparar(30_000);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    const conCodigo = preguntas;
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(conCodigo);
+    await mundo.disparar(60_000);
+    expect(preguntas).toBe(conCodigo + 1);
   });
 });
 
 describe("quien salió de la lista en una campaña de personas", () => {
   it("por repetida ve su motivo sin hablar de una cuenta", async () => {
     const mundo = await prepararCelular({
-      persona: { google },
+      persona: { google, pantallas: PANTALLAS_DE_PERSONA },
       sala: SALA,
       yo: async () => ({ ...propio("abierta"), quitada: "repetida" }),
       memoria: memoriaDeAnotada(),
@@ -211,7 +470,7 @@ describe("quien salió de la lista en una campaña de personas", () => {
 
   it("en inglés dice duplicate person", async () => {
     const mundo = await prepararCelular({
-      persona: { google },
+      persona: { google, pantallas: PANTALLAS_DE_PERSONA },
       sala: SALA,
       yo: async () => ({ ...propio("abierta"), quitada: "repetida" }),
       memoria: memoriaDeAnotada(),
@@ -230,7 +489,7 @@ describe("quien salió de la lista en una campaña de personas", () => {
 
 describe("la sala ya no existe y el celular recuerda lo que pasó", () => {
   const sinSala = (memoria: Storage, cambios: Partial<DepsDelCelular> = {}): ReturnType<typeof prepararCelular> =>
-    prepararCelular({ persona: { google }, sala: SALA, publico: async () => "terminada", yo: async () => "terminada", memoria, ...cambios });
+    prepararCelular({ persona: { google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, publico: async () => "terminada", yo: async () => "terminada", memoria, ...cambios });
 
   it("quien recuerda que ganó en una campaña de personas oye que hable con quien organiza y no ve Recibir mi premio", async () => {
     const mundo = await sinSala(memoriaDeAnotada("gano"));
@@ -345,19 +604,27 @@ describe("la sala termina mientras quien ganó mira Ganaste", () => {
 
 describe("el mensaje de quien ya estaba anotada y pasó su tope de la hora", () => {
   const con = (persona: boolean): DepsDelCelular =>
-    ({ tx, ...(persona ? { persona: { google } } : {}) }) as unknown as DepsDelCelular;
+    ({ tx, ...(persona ? { persona: { google, pantallas: PANTALLAS_DE_PERSONA } } : {}) }) as unknown as DepsDelCelular;
 
-  it("en una campaña de personas no manda a cambiar de red: dice que hubo demasiados intentos", () => {
+  it("en una campaña de personas, sin saber cuál tope fue (una sala anterior), no la manda a cambiar de red: dice que hubo demasiados intentos", () => {
     setLang("es");
     expect(textoDeErrorDeAlta(con(true), "wifi")).toBe(TEXTOS_CAMPANA.es.cpErrTopePersona);
     expect(TEXTOS_CAMPANA.es.cpErrTopePersona).toBe("Hubo demasiados intentos desde acá. Probá de nuevo en un rato.");
     expect(TEXTOS_CAMPANA.es.cpErrTopePersona).not.toMatch(/wifi|datos del celular/iu);
   });
 
+  it("si la sala dice que el tope fue el de la conexión, aconseja probar con los datos del celular", () => {
+    setLang("es");
+    expect(textoDeErrorDeAlta(con(true), "wifi-conexion")).toBe(TEXTOS_CAMPANA.es.cpErrWifi);
+    expect(TEXTOS_CAMPANA.es.cpErrWifi).toContain("datos del celular");
+  });
+
   it("en inglés también", () => {
     setLang("en");
     expect(textoDeErrorDeAlta(con(true), "wifi")).toBe("Too many tries from here. Try again in a while.");
     expect(TEXTOS_CAMPANA.en.cpErrTopePersona).not.toMatch(/wifi|mobile data/iu);
+    expect(textoDeErrorDeAlta(con(true), "wifi-conexion")).toBe(TEXTOS_CAMPANA.en.cpErrWifi);
+    expect(TEXTOS_CAMPANA.en.cpErrWifi).toContain("mobile data");
   });
 
   it("una campaña de cuentas sigue con el texto de la wifi", () => {

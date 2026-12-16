@@ -1,19 +1,24 @@
 import { LEGIBLE, letraMinima } from "./letra";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
-import { paceFactor, setGameLength, type Beacon } from "../../state";
+import { hayCadenaEnElShow, lugarDelShow, paceFactor, setGameLength, type Beacon } from "../../state";
+import { enStand } from "../../ensayo-modo";
 import { beep, beepFor, fanfare, note } from "../../sound";
-import { writeStory } from "../drama";
 import { WINNER_HOLD, shorten, winnersLabel } from "../overlay";
 import { formaQueEntra } from "../nombres";
-import { gajoDe, repartir } from "../wheel-layout";
-import { FALSA, T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND, beatFor, type BeatReason } from "./wheel-beats";
+import { gajoDe } from "../wheel-layout";
+import { LINEA_TRAS_UN_NOMBRE, T_CREEP, T_CROWN, T_SETTLE, T_SPIN, T_WIND, beatFor, lineaTrasElAmague, nombraAlEntrar, sePuedeNombrar, type BeatReason, type TiemposGiro } from "./wheel-beats";
 import { lugarDe } from "./kit/respuestas";
 import { exponerNino } from "./nino";
-import { W0, planWheelMotion } from "./wheel-motion";
+import { W0 } from "./wheel-motion";
+import { MARCA_PRIMERO, extraRuleta, girosDeLaRuleta } from "./ruleta-giros";
+import { azarDelLugar, planDeLaCadena, planGiro, ruedaDe, unidadDe, type PlanDeGiro } from "./wheel-lugares";
 import { wheelFinalView, wheelInBox, wheelSelectedBody } from "./wheel-zoom-final";
-import { respuestasRuleta } from "./wheel-nino";
+import { BANDA_DEL_GAJO, LLEGA_S, MEDALLA_EN, cajaDeLaRueda, cartelQueViene, gajoDeLaFlecha, golpeDeLaCorona, radioDeMedalla, ritmoDeLaCorona, ritmoSinSaltos, techoDelRebote, tomaDeLaCorona } from "./wheel-corona";
+import { respuestasDeLaCadena, respuestasRuleta } from "./wheel-nino";
 import { CREAM, INK, YELLOW, contorno, mountPixi, type PixiStage } from "./stage";
+import type { Zona } from "./encuadre";
+import { zoomDeEmocion, type Golpe } from "./zoom-emocion";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
@@ -33,9 +38,20 @@ import type { EntradaRueda, GajoEntrada } from "../tres/wheel-3d"; // solo el ti
  * encima en el amague. Con el ganador se abre para que se vean sus gajos
  * encendidos, salvo en pantalla baja apaisada: ahí encuadra el gajo elegido y
  * la flecha debajo del nombre completo.
+ *
+ * Con varios premios en un solo show (issue 424: la campaña, el ensayo, el
+ * celular de quien mira, Ver de nuevo y la escena fija con `?nw=`), gira una vez
+ * por premio, del 1.º al 3.º, en la misma rueda (`ruleta-giros.ts`). El primer
+ * giro es el de un premio, cuadro por cuadro, hasta su marca. Cada premio cierra
+ * con su marca (su línea, su medalla en el gajo y su placa con el número), los
+ * giros que siguen arrancan donde paró el anterior con su propio azar
+ * (`wheel-lugares.ts`), y la corona sale una sola vez, al final, con todos. Quien
+ * ya ganó queda en la rueda con su medalla y apagado, no se nombra, y la rueda no
+ * amaga ni se traba en su gajo. Cada Siguiente premio del sorteo normal, que es
+ * un show de un premio, gira con el azar de su lugar y muestra igual a quienes
+ * ya ganaron (`lugarDelShow`).
  */
 
-const SEGS = 24;
 const TAU = Math.PI * 2;
 
 /**
@@ -56,6 +72,15 @@ function primerNombre(name: string): string {
   return name.trim().split(/\s+/)[0] ?? "";
 }
 
+/** La curva del rebote de una medalla: de cero a su tamaño, pasándose un poco. */
+function rebote(x: number): number {
+  if (x >= 1) return 1;
+  if (x <= 0) return 0;
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2;
+}
+
 /** Un renglón de la placa de los grupos. */
 interface PanelRow {
   row: Container;
@@ -63,63 +88,148 @@ interface PanelRow {
   lugar: Graphics;
   bar: Graphics;
   txt: Text;
-  /** Alto del renglón, y el ancho que queda para el nombre después de la barra de color. */
+  /** La medalla de quien ya ganó, con su número (issue 424): solo con varios premios en el show. */
+  medalla: Container | null;
+  numero: Text | null;
+  /** Alto del renglón, y el ancho que queda para el nombre después de la barra de color (sin la medalla y con ella). */
   h: number;
   maxW: number;
+  maxWm: number;
   barW: number;
   /** Índice de la persona en la lista, o -1 si el renglón está vacío. */
   idx: number;
 }
 
 /**
+ * Un giro de la rueda y lo que ya pasó en él: cuándo arranca en la hora del show, a qué ritmo corre su reloj y los
+ * cierres de una vez (cada golpe suena una sola vez, por un booleano, nunca por una ventana de tiempo).
+ */
+interface Vuelta {
+  /** El premio que se juega, desde cero. */
+  k: number;
+  plan: PlanDeGiro;
+  ti: Readonly<TiemposGiro>;
+  /** Cuándo arranca, en la hora del show (segundos de juego). */
+  inicio: number;
+  /** Segundos del reloj del giro por segundo de juego: 1 en el primero; en los de lugar, el factor del ritmo (van en reales). */
+  escala: number;
+  lastClick: number;
+  lastLap: number;
+  lastHum: number;
+  saidUpTo: number;
+  pegHits: number;
+  holdBeats: number;
+  /** El último gajo que el relator nombró mientras la rueda frena. */
+  namedCur: number;
+  didLock: boolean;
+  saidPeg: boolean;
+  saidLast: boolean;
+  /** La marca de su premio ya salió, y cuándo (en la hora del show), para el rebote de la medalla. */
+  didMarca: boolean;
+  marcaEn: number;
+  /** Cuándo dijo el relator su última línea en este giro, en la hora del giro. */
+  ultimaLinea: number;
+  /** El golpe y el clac de la traba o la parada falsa ya sonaron (en los giros de lugar van aparte de su línea). */
+  golpeTraba: boolean;
+}
+
+/**
  * `tres`: la vista en 3D (`?motor=3d`, src/games/tres/README.md). Si está, el lienzo queda transparente y debajo se
  * dibuja la rueda; el relator, el cartel, el foco y las placas de nombres siguen siendo de PixiJS. Sin `tres`, la
- * ruleta es la de siempre.
+ * ruleta es la de siempre. Con varios giros, o con medallas de quienes ya ganaron, la rueda va en 2D.
  */
 export async function wheelPixi(names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tres?: Montaje3D<EntradaRueda>): Promise<void> {
   const winnerIdx = winners[0] ?? 0;
+  const n = names.length;
+  // Cuántas veces gira: una por premio, del 1.º al 3.º, si todos van en este show (`ruleta-giros.ts`).
+  // El celular de quien mira, sin la marca de que la sala muestra todos en un solo show, gira una vez (`hayCadenaEnElShow`).
+  const giros = hayCadenaEnElShow() ? girosDeLaRuleta(winners.length, n, enStand()) : 1;
+  // Un Siguiente premio del sorteo normal: un show de un premio que gira con el azar de su lugar y muestra con su
+  // medalla a quienes ya ganaron, que no se nombran.
+  const lugarShow = lugarDelShow();
+  const siguiente = giros === 1 && lugarShow && lugarShow.lugar >= 2 ? lugarShow : null;
+  const anteriores = siguiente ? siguiente.anteriores.filter((i, j, a) => i !== winnerIdx && i >= 0 && i < n && a.indexOf(i) === j) : [];
+  /** Hay marcas, medallas o gajos apagados: la cadena, o un Siguiente premio con quienes ya ganaron. */
+  const conMarcas = giros > 1 || anteriores.length > 0;
   let skipFn = (): void => {};
-  const st = await mountPixi(beacon, done, () => skipFn(), { transparente: !!tres });
+  const st = await mountPixi(beacon, done, () => skipFn(), { transparente: !!tres && !conMarcas });
   if (!st) {
     done();
     return;
   }
   const S: PixiStage = st;
   const { rng, cam } = S;
-  const n = names.length;
-  const story = writeStory(rng, Math.max(2, n), winnerIdx % Math.max(2, n));
-  const falsa = story.arc === "susto" && n >= 2;
-  S.mark("arco", story.arc);
   // Con más de veinticuatro, la rueda sigue con veinticuatro gajos y cada uno
   // reúne a un grupo seguido de la lista (ver `wheel-layout.ts`).
-  const grupos = n > SEGS ? repartir(n) : null;
-  const rep = n <= 12 ? Math.max(1, Math.round(SEGS / n)) : 1;
-  const segs = grupos ? SEGS : n * rep;
+  const rueda = ruedaDe(n);
+  const { segs, rep, grupos } = rueda;
   const A = TAU / segs;
   /** Lo que cae bajo el puntero: una persona, o el grupo de su gajo si hay más de veinticuatro. */
-  const personOf = (k: number): number => (grupos ? ((k % segs) + segs) % segs : ((k % n) + n) % n);
-  /** Lo que gana: su gajo, con grupos, o la persona misma. */
-  const ganUnit = grupos ? gajoDe(grupos, winnerIdx) : winnerIdx;
+  const personOf = (k: number): number => unidadDe(rueda, k);
   /** El grupo más grande: cuántas filas lleva la placa de los grupos. */
   const tamMax = grupos ? Math.max(...grupos.map((g) => g.length)) : 1;
-  /** Cómo se nombra lo que pasa bajo la flecha: la persona, o los primeros del grupo. */
+  // El primer giro gasta el azar del estadio como siempre: la historia, el arranque, el gajo y la flecha dentro de él
+  // (`planGiro`). En un Siguiente premio, el azar de su lugar, para que no sea un calco del primero.
+  const primero = planGiro({
+    rng: siguiente ? azarDelLugar(beacon.randomness, siguiente.lugar) : rng,
+    rueda,
+    ganador: winnerIdx,
+    ...(anteriores.length ? { tomados: new Set(anteriores) } : {}),
+  });
+  S.mark("arco", primero.arco);
+  setGameLength(T_CROWN, WINNER_HOLD);
+  // Los giros que siguen, al montar y con su propio azar: no tocan el del estadio, que sigue siendo el de las frases.
+  const cadena = giros > 1 ? planDeLaCadena({ ronda: beacon.randomness, rueda, winners, primero, giros }) : [];
+  const vueltas: Vuelta[] = [primero, ...cadena].map((plan, k) => ({
+    k,
+    plan,
+    ti: plan.tiempos,
+    inicio: k === 0 ? 0 : Infinity,
+    escala: 1,
+    lastClick: Math.floor(plan.startSeg),
+    lastLap: -1,
+    lastHum: -1,
+    saidUpTo: -1,
+    pegHits: 0,
+    holdBeats: 0,
+    namedCur: -1,
+    didLock: false,
+    saidPeg: false,
+    saidLast: false,
+    didMarca: false,
+    marcaEn: -Infinity,
+    ultimaLinea: -Infinity,
+    golpeTraba: false,
+  }));
+  let vi = 0;
+  /** El giro en curso. */
+  let V = vueltas[0] as Vuelta;
+  /** Quienes ya ganaron antes de este show (un Siguiente premio). */
+  const anterioresSet = new Set(anteriores);
+  /** El número de premio de quien ya ganó o gana en este show: el de su medalla. */
+  const numeroDe = new Map<number, number>();
+  anteriores.forEach((p, j) => numeroDe.set(p, j + 1));
+  if (giros > 1) vueltas.forEach((W) => numeroDe.set(W.plan.ganador, W.k + 1));
+  /** Si la persona `p` ya ganó a esta altura del show: antes de este show, o en un giro con su marca. */
+  const ganoYa = (p: number): boolean => anterioresSet.has(p) || vueltas.some((W) => W.didMarca && W.plan.ganador === p);
+  /** Si el gajo `k` es de quien ya ganó antes del giro en curso (con grupos, si ya ganaron todos los de su gajo). */
+  const tomadaUnidad = (u: number): boolean => {
+    const tomados = V.plan.tomados;
+    if (!tomados.size) return false;
+    if (!grupos) return tomados.has(u);
+    const g = grupos[u] ?? [];
+    return g.length > 0 && g.every((i) => tomados.has(i));
+  };
+  /**
+   * Cómo se nombra lo que pasa bajo la flecha: la persona, o los primeros del grupo. Con quienes ya ganaron, el gajo se
+   * nombra por los dos primeros que todavía no.
+   */
   const etiqueta = (k: number): string => {
     if (!grupos) return names[k] ?? "";
-    const ns = (grupos[k] ?? []).slice(0, 2).map((i) => primerNombre(names[i] ?? ""));
-    return T[getLang()].cWheelGroup(ns, (grupos[k]?.length ?? 0) - ns.length);
+    const libres = (grupos[k] ?? []).filter((i) => !V.plan.tomados.has(i));
+    const ns = libres.slice(0, 2).map((i) => primerNombre(names[i] ?? ""));
+    return T[getLang()].cWheelGroup(ns, libres.length - ns.length);
   };
-  setGameLength(T_CROWN, WINNER_HOLD);
-
-  const startSeg = rng() * segs;
-  const winSeg = grupos ? ganUnit : winnerIdx + n * Math.floor(rng() * rep);
-  // La flecha para dentro del gajo ganador, nunca en su borde (ahí se confunde
-  // con el vecino), y no siempre en el medio: con el medio fijo el final se
-  // aprendía (auditoría, sección 8.7). Sale de la misma semilla; el gajo que
-  // gana no cambia, lo fija el número público.
-  const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
-  // Cómo gira hasta ahí, también de la semilla. Con grupos, cada gajo es un
-  // grupo y la vuelta de nombres es la rueda entera.
-  const mov = planWheelMotion({ segs, ciclo: grupos ? segs : n, startSeg, landing, falsa, rng });
 
   /* ============================================================ escena */
   /**
@@ -172,6 +282,24 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   let bigAv!: Sprite;
   let bigBar!: Graphics;
   /**
+   * Las medallas de la rueda (issue 424): una por premio que gira, en el gajo donde paró la flecha, y una por cada
+   * persona que ganó antes de este show. Se arman en `build`, antes de que la sala mire, y se prenden desde el estado.
+   */
+  let medallas: { cont: Container; num: Text; persona: number; vuelta: Vuelta | null; encima: boolean }[] = [];
+  /**
+   * La medalla del premio que acaba de salir va encima de la flecha hasta que arranca el giro que sigue (y en la corona,
+   * la del último): debajo, la punta le tapaba el número justo en su marca. Gira con la rueda.
+   */
+  let capaMarca: Container | null = null;
+  /** La medalla de cada renglón de la columna de nombres, para quien ya ganó. */
+  let medallasFila: (Container | null)[] = [];
+  /** El nombre de esas filas, con su ancho entero y lo que le queda sin la medalla y con ella. */
+  let nombresFila: ({ nm: Text; ancho: number; maxW: number; maxWm: number } | null)[] = [];
+  /** Las insignias de la placa grande, por número de premio: «Premio 2 de 3». */
+  let insignias = new Map<number, Container>();
+  /** La insignia que la placa muestra ahora (0, ninguna), para acomodar el nombre solo cuando cambia. */
+  let insigniaPuesta = 0;
+  /**
    * La placa de los grupos (con más de veinticuatro): una persona por renglón,
    * las del gajo que pasa bajo la flecha, y el renglón del ganador se enciende.
    */
@@ -181,6 +309,22 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   let lugarPintado = false;
   /** Dónde empieza la placa de los grupos en el celular: la rueda se encuadra encima. */
   let panelTop = 0;
+
+  /** Una medalla de radio `r`: disco amarillo con dos cintas cortas, borde de tinta y el número del premio en tinta. */
+  function medalla(numero: number, r: number): { cont: Container; num: Text } {
+    const cont = new Container();
+    // Las cintas bajan del disco, en V, con los colores del perno que marca la vuelta.
+    const cintas = new Graphics();
+    const borde = Math.max(1.5, r * 0.14);
+    for (const [s, color] of [[-1, 0xd52b1e], [1, 0x007a33]] as const) {
+      cintas.poly([s * r * 0.1, 0, s * r * 0.75, 0, s * r * 0.95, r * 1.75, s * r * 0.5, r * 1.5, s * r * 0.15, r * 1.75]).fill(color).stroke({ width: borde, color: INK });
+    }
+    const disco = new Graphics().circle(0, 0, r).fill(YELLOW).stroke({ width: borde, color: INK });
+    const num = S.text(String(numero), { fontSize: r * 1.3, fontWeight: "900", fill: INK });
+    num.anchor.set(0.5);
+    cont.addChild(cintas, disco, num);
+    return { cont, num };
+  }
 
   function discGraphics(R: number, u: number, withNames: boolean): Container {
     const c = new Container();
@@ -267,17 +411,42 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       txt.anchor.set(0, 0.5);
       txt.position.set(barW + 12 * k, rh / 2);
       row.addChild(fondo, lugar, bar, txt);
+      // La medalla de quien ya ganó, a la derecha del renglón (solo con varios premios en el show).
+      const m = conMarcas ? medalla(1, rh * 0.3) : null;
+      if (m) {
+        m.cont.position.set(colW - rh * 0.45, rh * 0.42);
+        m.cont.visible = false;
+        row.addChild(m.cont);
+      }
       const col = alto ? i % 2 : 0;
       const fila = alto ? Math.floor(i / 2) : i;
       row.position.set(x0 + col * (colW + gap), y0 + fila * (rh + gap));
       row.visible = false;
       panel.addChild(row);
-      panelRows.push({ row, fondo, lugar, bar, txt, h: rh, maxW: colW - barW - 24 * k, barW, idx: -1 });
+      const maxW = colW - barW - 24 * k;
+      // El lugar de la medalla se hace recién cuando sale (`medallasDelPanel`): antes del primer premio la placa es la de un premio.
+      panelRows.push({ row, fondo, lugar, bar, txt, medalla: m?.cont ?? null, numero: m?.num ?? null, h: rh, maxW, maxWm: m ? maxW - rh * 0.8 : maxW, barW, idx: -1 });
     }
     S.hud.addChild(panel);
   }
 
-  /** Pone en la placa a las personas del gajo `g`, una por renglón. */
+  /**
+   * Un renglón de la placa a media luz. Con medallas en la rueda se apaga lo de adentro y el fondo queda opaco: con el
+   * renglón entero transparente, la medalla de otro premio se veía a través del renglón de alguien que no ganó.
+   */
+  function mediaLuz(pr: PanelRow, apagado: boolean): void {
+    const a = apagado ? 0.5 : 1;
+    // Opaco solo con medallas en la rueda: antes de la primera marca, como con un premio.
+    const opaco = conMarcas && (anteriores.length > 0 || vueltas.some((W) => W.didMarca));
+    pr.row.alpha = opaco ? 1 : a;
+    if (!conMarcas) return;
+    const b = opaco ? a : 1;
+    pr.bar.alpha = b;
+    pr.txt.alpha = b;
+    if (pr.medalla) pr.medalla.alpha = b;
+  }
+
+  /** Pone en la placa a las personas del gajo `g`, una por renglón. Quien ya ganó va a media luz, con su número. */
   function setPanel(g: number): void {
     if (!grupos) return;
     panelFor = g;
@@ -287,7 +456,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const idx = miembros[i];
       pr.idx = idx ?? -1;
       pr.row.visible = idx !== undefined;
-      pr.row.alpha = 1;
+      mediaLuz(pr, idx !== undefined && V.plan.tomados.has(idx));
       pr.lugar.visible = false;
       pr.txt.style.fill = S.dark ? CREAM : INK;
       if (idx === undefined) return;
@@ -300,11 +469,12 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
 
   /** El lugar del ganador: su renglón se enciende y los demás se apagan un poco. */
   function pintarLugar(): void {
+    const ganador = V.plan.ganador;
     panelRows.forEach((pr) => {
-      const gana = pr.idx === winnerIdx;
+      const gana = pr.idx === ganador;
       pr.lugar.visible = gana;
       pr.txt.style.fill = gana ? INK : S.dark ? CREAM : INK;
-      pr.row.alpha = gana || pr.idx < 0 ? 1 : 0.5;
+      mediaLuz(pr, !(gana || pr.idx < 0));
     });
     lugarPintado = true;
   }
@@ -372,6 +542,37 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       .rect(-7.5 * u, -rr - 16.2 * u, 15 * u, 4.3 * u).fill(0xf9e300)
       .rect(-7.5 * u, -rr - 11.9 * u, 15 * u, 4.3 * u).fill(0x007a33);
     wheel.addChild(pegs);
+    // Las medallas, sobre el aro del gajo donde paró la flecha: no tapan el nombre escrito en el gajo, que termina antes.
+    medallas = [];
+    capaMarca = conMarcas ? new Container() : null;
+    if (capaMarca) {
+      // El radio y el lugar de `wheel-corona.ts`: la corona encuadra la rueda con sus medallas enteras.
+      const radio = radioDeMedalla(R, u);
+      const enGajo = (capa: Container, seg: number, corrido: number, numero: number, persona: number, vuelta: Vuelta | null): void => {
+        const { cont: m, num } = medalla(numero, radio);
+        const mid = seg * A - Math.PI / 2 + A / 2 + corrido;
+        m.position.set(Math.cos(mid) * R * MEDALLA_EN, Math.sin(mid) * R * MEDALLA_EN);
+        // Las cintas apuntan al centro; el número se endereza en cada cuadro (`pintarGajos`).
+        m.rotation = mid + Math.PI / 2;
+        m.visible = false;
+        capa.addChild(m);
+        medallas.push({ cont: m, num, persona, vuelta, encima: capa === capaMarca });
+      };
+      // Quien ganó antes de este show, en el primero de sus gajos (o en el de su grupo), y el premio de cada giro.
+      const lista: [number, number, number, Vuelta | null][] = anteriores.map((p) => [grupos ? gajoDe(grupos, p) : p, numeroDe.get(p) ?? 1, p, null]);
+      if (giros > 1) for (const W of vueltas) lista.push([W.plan.winSeg, W.k + 1, W.plan.ganador, W]);
+      // Con grupos, dos premios pueden caer en el mismo gajo: van uno al lado del otro, sin taparse.
+      const cuantas = new Map<number, number>();
+      for (const [seg] of lista) cuantas.set(seg, (cuantas.get(seg) ?? 0) + 1);
+      const puestas = new Map<number, number>();
+      for (const [seg, numero, persona, W] of lista) {
+        const i = puestas.get(seg) ?? 0;
+        puestas.set(seg, i + 1);
+        const corrido = (i - ((cuantas.get(seg) ?? 1) - 1) / 2) * 0.6 * A;
+        enGajo(wheel, seg, corrido, numero, persona, W);
+        if (W) enGajo(capaMarca, seg, corrido, numero, persona, W);
+      }
+    }
     S.scene.addChild(wheel);
 
     hub = new Container();
@@ -390,9 +591,12 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const post = new Graphics().rect(-6 * u, -R - 54 * u, 12 * u, 30 * u).fill(INK);
     S.scene.addChild(post, pointer);
     pointer.position.set(0, -R - 26 * u);
+    if (capaMarca) S.scene.addChild(capaMarca);
 
     // La columna de nombres (o una placa grande), fija en la pantalla.
     rows = [];
+    medallasFila = [];
+    nombresFila = [];
     const k = u;
     if (G.col) {
       const colW = G.cx - R - 90 * k;
@@ -411,9 +615,24 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         const nm = S.text(shorten(names[i] ?? "", 22), { fontSize: Math.min(26 * k, hgt * 0.36), fontWeight: "800", fill: S.dark ? CREAM : INK });
         nm.anchor.set(0, 0.5);
         nm.position.set(36 * k + av + 12 * k, hgt / 2);
+        // Con la medalla de quien ganó, el nombre deja lugar a la derecha, pero recién cuando la medalla sale (`draw`):
+        // `numeroDe` ya trae a quienes ganan los premios que siguen, y una fila más angosta antes de su marca los delataba.
+        const numero = conMarcas ? numeroDe.get(i) : undefined;
         const maxW = colW - (36 * k + av + 26 * k);
+        const ancho = nm.width;
         if (nm.width > maxW) nm.scale.set(maxW / nm.width);
         row.addChild(bgr, bar, sp, nm);
+        if (numero !== undefined) {
+          const m = medalla(numero, hgt * 0.24).cont;
+          m.position.set(colW - hgt * 0.42, hgt * 0.4);
+          m.visible = false;
+          row.addChild(m);
+          medallasFila[i] = m;
+          nombresFila[i] = { nm, ancho, maxW, maxWm: maxW - hgt * 0.75 };
+        } else {
+          medallasFila[i] = null;
+          nombresFila[i] = null;
+        }
         row.position.set(40 * k, y0 + i * (hgt + gap));
         S.hud.addChild(row);
         rows.push(row);
@@ -444,6 +663,26 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     bigName.anchor.set(0, 0.5);
     bigName.position.set(38 * k + 68 * k, ph / 2);
     bigPlate.addChild(bigAv, bigName);
+    // La insignia de cada premio («Premio 2 de 3»), debajo del nombre: armada acá, antes de que la sala mire.
+    insignias = new Map();
+    insigniaPuesta = 0;
+    if (conMarcas) {
+      const letra = Math.max(LEGIBLE.secPx, Math.min(ph * 0.26, 24 * k));
+      // De cuántos premios: los del show, o en un Siguiente premio, los del sorteo entero.
+      const total = Math.max(winners.length, siguiente?.total ?? 0, ...numeroDe.values());
+      for (const numero of new Set(numeroDe.values())) {
+        const c = new Container();
+        const tx = S.text(T[getLang()].cSapTally(numero, total), { fontSize: letra, fontWeight: "900", fill: INK });
+        tx.anchor.set(0, 0.5);
+        tx.position.set(10 * k, 0);
+        const fondo = new Graphics().roundRect(0, -letra * 0.68, tx.width + 20 * k, letra * 1.36, letra * 0.4).fill(YELLOW).stroke({ width: 2.5 * k, color: INK });
+        c.addChild(fondo, tx);
+        c.position.set(38 * k + 68 * k, ph * 0.74);
+        c.visible = false;
+        bigPlate.addChild(c);
+        insignias.set(numero, c);
+      }
+    }
     bigPlate.position.set(mid ? (sw - pw) / 2 : 40 * k, S.top() + 8 * k);
     // Con grupos, la placa grande no sale: la reemplaza la de los renglones, que
     // va a un costado y no tapa la rueda, así que la cámara no le pone límite.
@@ -468,7 +707,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   }
   let v3: Vista3D<EntradaRueda> | null = null;
   build();
-  v3 = enchufar3D(S, tres);
+  v3 = enchufar3D(S, conMarcas ? undefined : tres);
   if (v3) apagar2D();
   const crown = S.crown(names, winners);
   S.onResize(build);
@@ -479,23 +718,75 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
 
   /* ============================================================ estado */
   let tAll = 0, tHold = 0;
+  /**
+   * El factor del ritmo, tomado una vez al primer cuadro (con varios giros): la hora de un giro de lugar es la del show
+   * por esto, en segundos reales, como el sostén del cartel.
+   */
+  let f = 0;
+  /** Cuándo sale la corona, en la hora del show: la de siempre con un giro, y con varios, cuando termina el último. */
+  let tCorona = giros === 1 ? T_CROWN : Infinity;
+  /** Con varios giros, cuándo arranca cada uno: el 2.º después de la marca del 1.º, y cada uno al terminar el anterior. */
+  const arrancarReloj = (): void => {
+    if (f) return;
+    f = paceFactor();
+    let desde = T_CROWN + MARCA_PRIMERO / f;
+    for (const W of vueltas.slice(1)) {
+      W.inicio = desde;
+      W.escala = f;
+      desde += W.ti.fin / f;
+    }
+    tCorona = desde;
+  };
+  /** La hora de un giro, en su reloj. */
+  const horaDe = (W: Vuelta): number => (tAll - W.inicio) * W.escala;
+  /** El giro en curso: pasa al siguiente cuando llega su hora. */
+  const vueltaEn = (): Vuelta => {
+    while (vi + 1 < vueltas.length && tAll >= (vueltas[vi + 1] as Vuelta).inicio) {
+      vi++;
+      // Otro giro: la placa de los grupos vuelve a armarse con lo que pase bajo la flecha.
+      panelFor = -1;
+      lugarPintado = false;
+    }
+    V = vueltas[vi] as Vuelta;
+    return V;
+  };
   // El momento decisivo (`decisivo.ts`): el último tramo, cuando la rueda se arrastra hasta trabarse. Antes gira entera y
-  // lo que le falta recorrer sale de la semilla: no se ve dónde para. La ruleta cuenta solo el primer premio.
+  // lo que le falta recorrer sale de la semilla: no se ve dónde para. Con varios premios cuenta cualquiera, y el primero
+  // es el que llega antes: el mismo momento con uno o con tres.
   S.decisivoEn(() => tAll, momentoDecisivo(T_CREEP));
-  let rot = -startSeg * A;
-  let lastClick = Math.floor(startSeg), lastLap = -1, lastHum = -1, saidUpTo = -1;
-  let pegHits = 0, buildTick = 0, holdBeats = 0;
-  let cur = personOf(Math.floor(startSeg));
-  /** El último gajo que el relator nombró mientras la rueda frena. */
-  let namedCur = -1;
-  let flash = 0, bump = 0, didLock = false, saidPeg = false, saidLast = false, didCrown = false;
+  let rot = -primero.startSeg * A;
+  let buildTick = 0;
+  let cur = personOf(Math.floor(primero.startSeg));
+  let flash = 0, bump = 0, didCrown = false;
+  /**
+   * La corona, para la cámara (`wheel-corona.ts`): la hora del cuadro del cartel (ese cuadro queda como siempre), el golpe
+   * tal como se le pidió a la cámara (para saber cuánto acerca en el cuadro que viene) y el borde del cartel del cuadro
+   * anterior, para saber hacia dónde va mientras rebota.
+   */
+  let coronaEn = Infinity;
+  let golpeCorona: Golpe | null = null;
+  let cartelAntes: number | null = null;
+  /** Los sonidos que suenan un poco después: se cancelan al cerrar el estadio. */
+  const pendientes: ReturnType<typeof setTimeout>[] = [];
+  const luego = (fn: () => void, ms: number): void => {
+    pendientes.push(setTimeout(fn, ms));
+  };
+  S.onCleanup(() => pendientes.forEach((x) => clearTimeout(x)));
   // `?auditar=nino`: la prueba del niño (`scripts/audit-nino.mjs`) lee del plan quién va adelante, hacia dónde, cuánto falta y qué pasó. Solo lee.
   exponerNino({
     forma: "rueda",
-    duracion: T_CROWN,
+    // Con varios giros, el show entero hasta la corona con todos, en segundos de juego.
+    duracion: giros === 1 ? T_CROWN : T_CROWN + extraRuleta(giros) / paceFactor(),
     t: () => tAll,
     verdad: () => {
-      const r = respuestasRuleta({ n, segs, grupos, startSeg, mov, ganador: winnerIdx, falsa }, tAll);
+      const r =
+        giros === 1
+          ? respuestasRuleta({ n, segs, grupos, startSeg: primero.startSeg, mov: primero.mov, ganador: winnerIdx, falsa: primero.falsa }, tAll)
+          : respuestasDeLaCadena(
+              vueltas.map((W) => ({ n, segs, grupos, startSeg: W.plan.startSeg, mov: W.plan.mov, ganador: W.plan.ganador, falsa: W.plan.falsa, tiempos: W.ti, desde: W.inicio, escala: W.escala })),
+              tCorona,
+              tAll,
+            );
       // En qué parte de la pantalla cae el gajo que está bajo la flecha: lo decide la cámara, que el plan no conoce.
       const p = S.scene.toGlobal({ x: 0, y: -G.R * 0.78 });
       return { ...r, adelante: { ...r.adelante, lugar: lugarDe(p.x, p.y, S.sw(), S.sh()) } };
@@ -533,55 +824,127 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   }
 
   skipFn = (): void => {
-    if (tAll >= T_CROWN) return;
-    tAll = T_CROWN;
-    rot = -(startSeg + mov.total) * A;
-    didLock = true;
+    if (giros === 1) {
+      if (tAll >= T_CROWN) return;
+      tAll = T_CROWN;
+      rot = -(primero.startSeg + primero.mov.total) * A;
+      V.didLock = true;
+      crowned();
+      return;
+    }
+    // Con varios giros: a la corona con todos, con las marcas hechas sin sonido (las medallas puestas y los gajos de
+    // quienes ganaron apagados) y la rueda donde para el último giro.
+    if (didCrown) return;
+    arrancarReloj();
+    for (const W of vueltas) {
+      W.didLock = true;
+      W.saidPeg = true;
+      W.golpeTraba = true;
+      W.saidLast = true;
+      if (!W.didMarca) {
+        W.didMarca = true;
+        W.marcaEn = -Infinity;
+      }
+    }
+    tAll = tCorona;
+    vueltaEn();
+    rot = -(V.plan.startSeg + V.plan.mov.total) * A;
     crowned();
   };
   /** Aplica un beat de cámara de la agenda pura (wheel-beats.ts): una sola sacudida, en la coronación. */
   function camBeat(reason: BeatReason): void {
-    const b = beatFor(falsa, reason);
+    const b = beatFor(V.plan.falsa, reason);
     if (!b) return;
     if (b.kind === "shake") cam.shake(b.strength * G.u);
     else if (b.kind === "punch" || b.kind === "push") cam.punch(b.strength);
   }
+  /** La caja del relator, medida de verdad: una frase larga la hace crecer hacia arriba. */
+  const relator = document.getElementById("commentary");
+  /**
+   * Dónde va la rueda en la corona, en la pantalla: debajo del cartel, encima de la caja del relator y lejos de los
+   * costados. Abajo cuenta la franja del relator o, si la frase de la corona la hizo crecer más que ella, su borde de
+   * arriba de verdad (`offsetTop`, sin el acercamiento con que entra cada frase): en un celular, con tres nombres, la
+   * línea de la corona va en tres renglones y la caja sube casi 30 px sobre la franja.
+   */
+  const zonaCorona = (): Zona => {
+    const techo = relator?.textContent ? relator.offsetTop - 4 : Infinity;
+    return { ...zonaDelGajo(), y1: Math.min(S.sh() - S.bottom() - 10 * G.u, techo) };
+  };
+  /**
+   * Dónde queda el gajo de la flecha desde el golpe hasta que la cámara llega: la zona de siempre, con la franja del
+   * relator abajo. En el cuadro del cartel la cámara todavía está en el primer plano de la flecha y lo que cambia la guardia
+   * entra de una vez: con el techo de verdad de una frase de dos renglones, ese cuadro saltaba más que antes (de 26,8 a
+   * 38 % en 1440x900 con la columna de nombres, comprobación del issue 507). El techo de verdad entra por la toma, que la
+   * cámara suaviza, y por la guardia de la rueda entera.
+   */
+  const zonaDelGajo = (): Zona => {
+    const u = G.u;
+    return { x0: 8 * u, y0: S.placaBajo(winners.length) + 12 * u, x1: S.sw() - 8 * u, y1: S.sh() - S.bottom() - 10 * u };
+  };
   function crowned(): void {
     if (didCrown) return;
     didCrown = true;
-    cur = ganUnit;
+    coronaEn = tAll;
+    cur = V.plan.unidad;
     S.say(T[getLang()].cWin(winnersLabel(names, winners), winners.length > 1), 1);
     fanfare();
-    setTimeout(() => beep(note(17), 0.12, "triangle", 0.045), 520);
-    setTimeout(() => beep(note(19), 0.12, "triangle", 0.035), 700);
+    luego(() => beep(note(17), 0.12, "triangle", 0.045), 520);
+    luego(() => beep(note(19), 0.12, "triangle", 0.035), 700);
     // En un celular la rueda entera ya llena la pantalla y el golpe de 0,3 llegaba a 1,4 veces el plano general (se pide
-    // 1,6): sube a 0,55. El gajo ganador, debajo de la flecha, queda entero debajo del cartel y encima del relator con
-    // cualquier acercamiento: la cámara se corre lo justo (nunca antes del golpe: protegerlo antes lo delataría).
-    S.mark("golpe", cam.golpe(G.alto ? 0.55 : 0.3, 0.6, 1.1).toFixed(3));
-    cam.proteger({ x: -0.2 * G.R, y: -1.02 * G.R, w: 0.4 * G.R, h: 0.62 * G.R }, { x0: 8 * G.u, y0: S.placaBajo(winners.length) + 12 * G.u, x1: S.sw() - 8 * G.u, y1: S.sh() - S.bottom() - 10 * G.u });
+    // 1,6): sube a 0,55. Entra como siempre, pero se sostiene y vuelve en segundos reales (`wheel-corona.ts`): en la hora
+    // del juego, que con el ritmo normal corre a la mitad de la real, duraba casi todo el cartel y la caja del relator
+    // tapaba la parte de abajo de la rueda (issue 507). El gajo ganador, debajo de la flecha, queda entero debajo del
+    // cartel y encima del relator con cualquier acercamiento: la cámara se corre lo justo (nunca antes del golpe:
+    // protegerlo antes lo delataría).
+    const golpe = golpeDeLaCorona(f || paceFactor());
+    const amt = G.alto ? 0.55 : 0.3;
+    const t0 = cam.golpe(amt, golpe.sosten, golpe.vuelta);
+    golpeCorona = { t0, amt, hold: golpe.sosten, vuelta: golpe.vuelta };
+    S.mark("golpe", t0.toFixed(3));
+    cam.proteger(gajoDeLaFlecha(G.R), zonaDelGajo());
     camBeat("crown");
+  }
+  /**
+   * La marca del premio de un giro, con varios en el show: su línea, el par de notas con que el cartel hace entrar un
+   * renglón (un escalón más grave por premio), su medalla y su placa. Sin corona, golpe, sacudida ni respiro: eso sale
+   * una sola vez, al final.
+   */
+  function marcar(W: Vuelta): void {
+    if (W.didMarca) return;
+    W.didMarca = true;
+    W.marcaEn = tAll;
+    const k = W.k + 1;
+    S.mark("lugar", String(k));
+    S.say(T[getLang()].cWheelPremio(k, names[W.plan.ganador] ?? ""), 0.86);
+    beep(note(12 - 2 * (k - 1)), 0.42, "triangle", 0.055);
+    beep(note(7 - 2 * (k - 1)), 0.6, "triangle", 0.04);
   }
 
   function tickAudio(w: number): void {
-    if (tAll >= T_SPIN && tAll < T_BRAKE) {
-      const lap = Math.floor(mov.pos(tAll) / segs);
-      if (lap !== lastLap) {
-        lastLap = lap;
+    const hl = horaDe(V);
+    const ti = V.ti;
+    // En los giros de lugar, que van en segundos reales, el motor suena por encima de 12 gajos por segundo y los clics
+    // por debajo: así no pasan de catorce pitidos por segundo.
+    const motor = V.k === 0 ? 16 : 12;
+    if (hl >= ti.spin && hl < ti.brake) {
+      const lap = Math.floor(V.plan.mov.pos(hl) / segs);
+      if (lap !== V.lastLap) {
+        V.lastLap = lap;
         beep(note(15), 0.05, "sine", 0.03);
       }
     }
-    if (tAll >= T_SPIN && w > 16) {
-      const hum = Math.floor(tAll / 0.3);
-      if (hum !== lastHum) {
-        lastHum = hum;
+    if (hl >= ti.spin && w > motor) {
+      const hum = Math.floor(hl / 0.3);
+      if (hum !== V.lastHum) {
+        V.lastHum = hum;
         beepFor(note(Math.round((w / W0) * 4)), 0.36, "sawtooth", 0.026);
       }
       return;
     }
-    if (w > 16 || w <= 0) return;
+    if (w > motor || w <= 0) return;
     const s = Math.floor((((-rot / A) % segs) + segs) % segs);
-    if (s === lastClick) return;
-    lastClick = s;
+    if (s === V.lastClick) return;
+    V.lastClick = s;
     // Los últimos clics son los que deciden: en cada gajo que pasa cuando la rueda
     // casi para, la flecha da un golpecito.
     if (w < 3) bump = Math.max(bump, 0.1 + 0.08 * (1 - w / 3));
@@ -591,17 +954,16 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     }
     // Tic y tac, y cada vez más fuerte a medida que frena: eran ochenta clics
     // idénticos, y los últimos, que son los que deciden, pesaban lo mismo.
-    beep(note(s % 2 ? 7 : 8), 0.03, "square", 0.034 + 0.016 * (1 - w / 16));
+    beep(note(s % 2 ? 7 : 8), 0.03, "square", 0.034 + 0.016 * (1 - w / motor));
   }
 
-  function sayIfDue(w: number): void {
-    // Al saltar, la hora pasa directo al cartel: lo que quedaba por decir no
-    // se dice encima del ganador.
-    if (didCrown) return;
-    const cues: [number, () => void][] = [
+  /** Lo que dice el relator en el primer giro, a su hora: las frases de siempre. */
+  function frasesDelPrimero(): [number, () => void][] {
+    return [
       [0.05, () => S.say(t("cWheelBuild"), 0.1)],
       [0.7, () => S.say(grupos ? T[getLang()].cWheelGroups(segs, tamMax) : T[getLang()].cWheelSplit(segs, rep), 0.15)],
-      [T_WIND, () => S.say(t("cWheelCharge"), 0.3)],
+      // En un Siguiente premio, al cargar se anuncia su premio.
+      [T_WIND, () => S.say(siguiente ? T[getLang()].cSapNext(siguiente.lugar, siguiente.total ?? siguiente.lugar) : t("cWheelCharge"), 0.3)],
       [T_SPIN, () => S.say(t("cWheelGo"), 0.45)],
       [3.4, () => S.say(t("cWheelFast"), 0.5)],
       [5.6, () => S.say(t("cWheelSlow"), 0.62)],
@@ -616,17 +978,55 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         () => {
           S.say(t("cWheelLast"), 0.8);
           // El gajo de este momento no se nombra: se nombran los que entran después.
-          namedCur = cur;
+          V.namedCur = cur;
         },
       ],
       // Sin parada falsa, después de trabarse la rueda se arrastra hasta el
       // final: a veces se queda en el último nombrado y a veces pasa al otro.
-      ...(falsa ? [] : ([[T_SETTLE, () => S.say(t("cWheelWhere"), 0.96)]] as [number, () => void][])),
+      ...(primero.falsa ? [] : ([[T_SETTLE, () => S.say(t("cWheelWhere"), 0.96)]] as [number, () => void][])),
     ];
-    for (let i = saidUpTo + 1; i < cues.length; i++) {
+  }
+
+  /**
+   * Lo que dice el relator en un giro de lugar: el anuncio de su premio con la campanita del sapo, ¡Y GIRA!, ¡YA CASI
+   * PARA! y después los nombres, el amague o la traba. Sin las de mientras gira a fondo y frena, para no llenar.
+   */
+  function frasesDeLugar(W: Vuelta): [number, () => void][] {
+    const k = W.k + 1;
+    const decir = (msg: string, heat: number): void => {
+      S.say(msg, heat);
+      W.ultimaLinea = horaDe(W);
+    };
+    return [
+      [
+        0,
+        () => {
+          decir(T[getLang()].cSapNext(k, winners.length), k === 2 ? 0.6 : 0.7);
+          beep(note(8 + (k % 4)), 0.12, "sine", 0.04);
+        },
+      ],
+      [W.ti.spin, () => decir(t("cWheelGo"), 0.45)],
+      [
+        W.ti.creep,
+        () => {
+          decir(t("cWheelLast"), 0.8);
+          W.namedCur = cur;
+        },
+      ],
+    ];
+  }
+
+  function sayIfDue(w: number): void {
+    // Al saltar, la hora pasa directo al cartel: lo que quedaba por decir no
+    // se dice encima del ganador.
+    if (didCrown) return;
+    const hl = horaDe(V);
+    const ti = V.ti;
+    const cues = V.k === 0 ? frasesDelPrimero() : frasesDeLugar(V);
+    for (let i = V.saidUpTo + 1; i < cues.length; i++) {
       const cue = cues[i] as [number, () => void];
-      if (tAll < cue[0]) break;
-      saidUpTo = i;
+      if (hl < cue[0]) break;
+      V.saidUpTo = i;
       cue[1]();
     }
     // El nombre se dice cuando el puntero cambia de gajo y el gajo va a durar lo
@@ -634,35 +1034,75 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // decía cada 0,45 s desde los 4,5 gajos por segundo, y la línea nombraba
     // un gajo que la flecha ya había pasado, con la placa mostrando otro. Se
     // nombra hasta que se traba: después la rueda a veces se queda en el
-    // último nombrado y a veces avanza al siguiente.
-    if (tAll >= T_CREEP + 0.6 && tAll < T_HOLD && w < 2.5 && cur !== namedCur) {
-      namedCur = cur;
-      S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);
+    // último nombrado y a veces avanza al siguiente. Quien ya ganó pasa bajo la
+    // flecha pero no se nombra.
+    // Cuándo se nombra sale de `wheel-beats.ts` (`sePuedeNombrar`, `nombraAlEntrar`), lo mismo que mide la prueba de
+    // delatores del plan.
+    const alEntrar = nombraAlEntrar(ti);
+    if (!alEntrar) {
+      if (sePuedeNombrar(ti, hl, w) && cur !== V.namedCur) {
+        V.namedCur = cur;
+        if (!tomadaUnidad(cur)) S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);
+      }
+    } else if (hl >= ti.creep && hl < ti.hold && cur !== V.namedCur) {
+      // En los giros de lugar, que van en segundos reales, un gajo se nombra al
+      // entrar en él, nunca uno en el que ya estaba: al bajar de 2,5 gajos por
+      // segundo se nombraba el gajo de ese momento, y el siguiente podía entrar
+      // enseguida (el auditor exigente midió dos nombres a 0,05 s). Así cada
+      // nombre dura al menos 0,4 s. En el primer giro el reloj va estirado y eso
+      // no pasa: queda como siempre.
+      V.namedCur = cur;
+      if (sePuedeNombrar(ti, hl, w) && !tomadaUnidad(cur)) {
+        S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);
+        V.ultimaLinea = hl;
+      }
     }
-    if (tAll >= T_HOLD && !saidPeg) {
-      saidPeg = true;
-      S.say(falsa ? T[getLang()].cWheelFalse(etiqueta(cur)) : t("cWheelPeg"), 0.9);
+    if (!alEntrar && hl >= ti.hold && !V.saidPeg) {
+      V.saidPeg = true;
+      V.ultimaLinea = hl;
+      S.say(V.plan.falsa ? T[getLang()].cWheelFalse(etiqueta(cur)) : t("cWheelPeg"), 0.9);
       cam.punch(0.06);
       // La parada falsa tiene que sonar a parada: un clac como el de la traba,
       // más chico. Hasta el 7 de octubre de 2026 eran 2,7 s sin ningún efecto.
-      if (falsa) {
+      if (V.plan.falsa) {
         beep(note(5), 0.07, "square", 0.05);
         beep(note(0), 0.25, "sine", 0.06);
       }
     }
+    if (alEntrar && hl >= ti.hold) {
+      // El golpe y el clac de la traba, a su hora; la línea, 0,4 s después del último nombre si acaba de decirse uno.
+      if (!V.golpeTraba) {
+        V.golpeTraba = true;
+        cam.punch(0.06);
+        if (V.plan.falsa) {
+          beep(note(5), 0.07, "square", 0.05);
+          beep(note(0), 0.25, "sine", 0.06);
+        }
+      }
+      if (!V.saidPeg && hl >= V.ultimaLinea + LINEA_TRAS_UN_NOMBRE) {
+        V.saidPeg = true;
+        S.say(V.plan.falsa ? T[getLang()].cWheelFalse(etiqueta(cur)) : t("cWheelPeg"), 0.9);
+        V.ultimaLinea = hl;
+      }
+    }
     // La parada falsa se resuelve: se destraba y avanza uno o dos gajos, o se
     // queda en el nombrado. Hasta el 21 de octubre de 2026 avanzaba siempre
-    // uno, y el nombrado no ganaba nunca.
-    if (falsa && tAll >= T_HOLD + FALSA && !saidLast) {
-      saidLast = true;
-      if (mov.seQueda) {
+    // uno, y el nombrado no ganaba nunca. A la hora en que se destraba según el
+    // plan, con el movimiento: con quien ya ganó, antes de la de siempre si lo
+    // que se ve desde el señuelo lo pide, la misma se quede o avance. La parada
+    // más corta (`paradaMinima` en wheel-motion.ts) deja siempre `lineaTrasElAmague`
+    // después de la línea de la parada; el máximo de acá es solo un resguardo.
+    const sueltaDesde = V.plan.tomados.size ? Math.max(V.plan.mov.destraba, V.ultimaLinea + lineaTrasElAmague(ti)) : V.plan.mov.destraba;
+    if (V.plan.falsa && V.saidPeg && hl >= sueltaDesde && !V.saidLast) {
+      V.saidLast = true;
+      if (V.plan.mov.seQueda) {
         S.say(t("cWheelStays"), 0.95);
         beep(note(0), 0.18, "sine", 0.07);
-        setTimeout(() => beep(note(5), 0.1, "triangle", 0.045), 90);
+        luego(() => beep(note(5), 0.1, "triangle", 0.045), 90);
       } else {
         S.say(t("cWheelMoved"), 0.95);
         beep(note(3), 0.08, "square", 0.06);
-        setTimeout(() => beep(note(10), 0.12, "triangle", 0.05), 60);
+        luego(() => beep(note(10), 0.12, "triangle", 0.05), 60);
       }
       camBeat("tease");
     }
@@ -698,18 +1138,22 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   }
 
   // La pantalla baja apaisada conserva las tomas anteriores hasta coronar. En el 3D la rueda la mira otra cámara: sigue la de antes.
-  const finalApaisado = (): boolean => !v3 && !G.alto && S.sh() < 500 && tAll >= T_CROWN;
+  const finalApaisado = (): boolean => !v3 && !G.alto && S.sh() < 500 && tAll >= tCorona;
 
-  /** Solo el gajo donde aterrizó la flecha y la flecha física, sin aro ni halo. */
-  const selectedBody = (world: boolean) => wheelSelectedBody(segG[winSeg]!, pointer, world ? S.scene : undefined);
+  /** Solo el gajo donde aterrizó la flecha en el giro en curso y la flecha física, sin aro ni halo. */
+  const selectedBody = (world: boolean) => wheelSelectedBody(segG[V.plan.winSeg]!, pointer, world ? S.scene : undefined);
 
-  /** La cámara: pegada al cubo al armar, abierta al girar, encima del puntero al frenar. */
-  function direct(): void {
+  /** La cámara: pegada al cubo al armar, abierta al girar, encima del puntero al frenar. `dt` es el paso de este cuadro. */
+  function direct(dt: number): void {
     const rest = restView();
     const R = G.R;
     const u = G.u;
     const ptr = { x: 0, y: -R * 0.78 };
     const cajaArriba = S.sh() - S.bottom() - 10 * u;
+    const ti = V.ti;
+    const hl = horaDe(V);
+    // En los giros de lugar el reloj de la cámara sigue siendo el del juego: el ritmo con que llega se pasa a reales.
+    const ritmo = (x: number): number => x * V.escala;
     // En el celular, cuando frena, la rueda entera entre lo de arriba (la placa
     // del nombre, o la barra si los nombres van en la placa de los grupos) y lo
     // de abajo (la caja del relator, o la placa de los grupos). Acercada sobre la
@@ -719,45 +1163,134 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const celu = G.alto
       ? enCaja(grupos ? S.top() + 8 * u : plateBox.y + plateBox.h + 12 * u, grupos ? panelTop - 10 * u : cajaArriba, closeZoom(), true)
       : null;
-    if (tAll < T_WIND) {
-      const p = tAll / T_WIND;
-      cam.lookAt(rest.x * p, rest.y * p, 1.9 - 0.9 * p, 3);
-    } else if (tAll < T_BRAKE) {
-      cam.lookAt(rest.x, rest.y, 1, 2.5, -0.02 * Math.sin(tAll * 1.3));
-    } else if (tAll < T_CREEP) {
-      const p = (tAll - T_BRAKE) / (T_CREEP - T_BRAKE);
-      const e = p * p;
-      if (celu) cam.lookAt(rest.x + (celu.x - rest.x) * e, rest.y + (celu.y - rest.y) * e, 1 + (celu.z - 1) * e, 2);
-      else cam.lookAt(rest.x * (1 - e) + ptr.x * e * 0.6, rest.y * (1 - e) + ptr.y * e * 0.6, 1 + 0.45 * e, 2);
-    } else if (tAll < T_CROWN) {
-      if (celu) {
-        cam.lookAt(celu.x, celu.y, celu.z, 3.5);
+    if (tAll >= tCorona) {
+      if (finalApaisado()) {
+        // En la pantalla baja apaisada, el gajo elegido y la flecha de cerca (`wheel-zoom-final.ts`).
+        const body = selectedBody(true);
+        const safe = { x0: 8 * u, y0: S.placaBajo(winners.length) + 10 * u, x1: S.sw() - 8 * u, y1: cajaArriba };
+        const c = wheelFinalView({ ...G, sw: S.sw(), sh: S.sh() }, G.alto, body, safe);
+        cam.proteger(body, safe);
+        cam.lookAt(c.x, c.y, c.z, 6);
       } else {
-        const close = closeZoom();
-        const z = tAll >= T_HOLD ? close : 1.6 + (close - 1.6) * ((tAll - T_CREEP) / (T_HOLD - T_CREEP));
-        cam.lookAt(ptr.x, Math.min(ptr.y, underPlate(z)), z, 3.5);
+        // Con el ganador, la rueda entera entre el cartel, que sale arriba al centro, y la caja del relator: el gajo
+        // ganador queda arriba, bajo la flecha, y no lo tapa el cartel. Antes bajaba un 17 % de la pantalla y la caja le
+        // tapaba la parte de abajo (revisión visual, 21 de octubre de 2026). Llega en un segundo real, porque el cartel
+        // dura tres (`wheel-corona.ts`): hasta el 13 de diciembre de 2026 iba en la hora del juego, que con el ritmo
+        // normal corre a la mitad de la real, y con varios premios la caja tapaba la medalla de alguno casi todo el
+        // cartel (issue 507). Desde que llega, la rueda entera, con el aro y las medallas, queda protegida en esa zona:
+        // ni el sacudón la mete debajo del cartel o de la caja. Pasado el cuadro del cartel, la escena nunca se aleja más
+        // rápido que `ALEJA_MAX`: llega igual antes del segundo, sin tirones.
+        const fr = f || paceFactor();
+        const real = (tAll - tCorona) * fr;
+        const zona = zonaCorona();
+        const c = tomaDeLaCorona({ ...G, sw: S.sw(), sh: S.sh() }, cajaDeLaRueda(R, u, true, conMarcas), zona, G.alto ? 0.96 : 0.84);
+        const escala = S.scene.scale.x;
+        let ritmoCam = ritmoDeLaCorona(real, fr);
+        if (tAll > coronaEn) ritmoCam = ritmoSinSaltos(ritmoCam, cam.zoom, c.z, escala, golpeCorona ? zoomDeEmocion(cam.tiempo + dt, null, golpeCorona) : 0, dt, fr);
+        cam.lookAt(c.x, c.y, c.z, ritmoCam);
+        // Hasta que llega, el gajo de la flecha en su zona de siempre, y debajo del cartel de verdad mientras rebota.
+        const cartel = S.cartelBajo();
+        const borde = cartelQueViene(cartelAntes, cartel, 8 * u);
+        cartelAntes = cartel;
+        if (real >= LLEGA_S) cam.proteger(cajaDeLaRueda(R, u, false, conMarcas), zona);
+        else {
+          const gajo = zonaDelGajo();
+          cam.proteger(gajoDeLaFlecha(R), { ...gajo, y0: Math.max(gajo.y0, techoDelRebote(borde, escala, R, 2 * u)) });
+        }
       }
+    } else if (V.k > 0 && hl < ti.wind) {
+      // El anuncio del premio que sigue: la cámara vuelve al reposo.
+      cam.lookAt(rest.x, rest.y, 1, ritmo(2.5));
+    } else if (hl < ti.wind) {
+      const p = hl / ti.wind;
+      cam.lookAt(rest.x * p, rest.y * p, 1.9 - 0.9 * p, 3);
+    } else if (hl < ti.brake) {
+      cam.lookAt(rest.x, rest.y, 1, ritmo(2.5), -0.02 * Math.sin(tAll * 1.3));
+    } else if (hl < ti.creep) {
+      const p = (hl - ti.brake) / (ti.creep - ti.brake);
+      const e = p * p;
+      if (celu) cam.lookAt(rest.x + (celu.x - rest.x) * e, rest.y + (celu.y - rest.y) * e, 1 + (celu.z - 1) * e, ritmo(2));
+      else cam.lookAt(rest.x * (1 - e) + ptr.x * e * 0.6, rest.y * (1 - e) + ptr.y * e * 0.6, 1 + 0.45 * e, ritmo(2));
+    } else if (celu) {
+      cam.lookAt(celu.x, celu.y, celu.z, ritmo(3.5));
     } else {
-      // Con el ganador, la rueda entera entre el cartel, que sale arriba al
-      // centro, y la caja del relator: el gajo ganador queda arriba, bajo la
-      // flecha, y no lo tapa el cartel. Antes bajaba un 17 % de la pantalla y
-      // la caja le tapaba la parte de abajo (revisión visual, 21 de octubre de
-      // 2026). Llega en un segundo: el cartel dura tres, y al ritmo de antes la
-      // rueda recién terminaba de abrirse cuando el estadio se cerraba.
-      // En la pantalla baja apaisada, el gajo elegido y la flecha de cerca (`wheel-zoom-final.ts`).
-      const final = finalApaisado();
-      const body = final ? selectedBody(true) : { x: -0.2 * R, y: -1.02 * R, w: 0.4 * R, h: 0.62 * R };
-      const safe = { x0: 8 * u, y0: S.placaBajo(winners.length) + 10 * u, x1: S.sw() - 8 * u, y1: cajaArriba };
-      const c = final ? wheelFinalView({ ...G, sw: S.sw(), sh: S.sh() }, G.alto, body, safe) : enCaja(safe.y0, safe.y1, G.alto ? 0.96 : 0.84, false);
-      if (final) cam.proteger(body, safe);
-      cam.lookAt(c.x, c.y, c.z, 6);
+      const close = closeZoom();
+      // En la marca de un premio, la cámara se queda encima de la flecha y se acerca un 6 % más, despacio: dentro del
+      // margen que deja `underPlate`. Sin golpe ni sacudida, que son de la corona.
+      const marca = hl >= ti.marca ? Math.min(1, (tAll - V.marcaEn) * (f || 1) / MARCA_PRIMERO) : 0;
+      const z = (hl >= ti.hold ? close : 1.6 + (close - 1.6) * ((hl - ti.creep) / (ti.hold - ti.creep))) * (1 + 0.06 * marca);
+      cam.lookAt(ptr.x, Math.min(ptr.y, underPlate(z)), z, ritmo(3.5));
+    }
+  }
+
+  /**
+   * Los gajos con varios premios o con quienes ya ganaron: en la marca de un premio, los de quien lo gana salen y se
+   * prenden; al arrancar el giro que sigue vuelven en 0,4 s y quedan apagados, con su medalla (con grupos, el gajo sigue
+   * prendido mientras tenga gente sin premio). Con la corona salen los de todos los que giraron y los demás se apagan.
+   */
+  function pintarGajos(): void {
+    const u = G.u;
+    const corona = tAll >= tCorona;
+    const e = corona ? Math.min(1, (tAll - tCorona) * 2) : 0;
+    const hl = horaDe(V);
+    const ti = V.ti;
+    const anterior = V.k > 0 ? (vueltas[V.k - 1] as Vuelta) : null;
+    const cambio = anterior && hl < 0.4 ? Math.max(0, hl) / 0.4 : 1;
+    /** Si un gajo es de quien ya ganó y no tiene a nadie más en juego. */
+    const apagado = (j: number): boolean => {
+      const unidad = personOf(j);
+      if (!grupos) return ganoYa(unidad) && !(unidad === V.plan.ganador && V.didMarca);
+      const g = grupos[unidad] ?? [];
+      return g.length > 0 && g.every((i) => ganoYa(i));
+    };
+    segG.forEach((g, j) => {
+      const unidad = personOf(j);
+      let afuera = 0;
+      let alfa = 1;
+      if (corona) {
+        const giro = giros > 1 ? vueltas.some((W) => W.plan.unidad === unidad) : unidad === V.plan.unidad;
+        const recien = unidad === V.plan.unidad && V.didMarca;
+        afuera = giro ? (recien ? 1 : e) : 0;
+        alfa = giro ? (apagado(j) && !recien ? 0.45 + 0.55 * e : 1) : Math.min(apagado(j) ? 0.45 : 1, 1 - 0.55 * e);
+      } else if (V.didMarca && unidad === V.plan.unidad) {
+        afuera = Math.min(1, (hl - ti.marca) * 2);
+      } else if (anterior && unidad === anterior.plan.unidad && cambio < 1) {
+        afuera = 1 - cambio;
+        alfa = apagado(j) ? 1 - 0.55 * cambio : 1;
+      } else if (apagado(j)) alfa = 0.45;
+      const mid = j * A - Math.PI / 2 + A / 2;
+      g.position.set(Math.cos(mid) * 16 * u * afuera, Math.sin(mid) * 16 * u * afuera);
+      g.alpha = alfa;
+      // Las copias que hacen la estela al girar rápido se apagan igual: si no, el gajo apagado mostraba su color de
+      // antes por detrás, a medio apagar.
+      for (const copia of ghosts) {
+        const s = copia.children[j];
+        if (s) s.alpha = alfa;
+      }
+      const nm = segNames[j];
+      if (nm) nm.alpha = 0.85 * g.alpha;
+    });
+    // Las medallas: la de cada premio desde su marca, con un rebote de 0,3 s, encima de la flecha mientras dura su giro;
+    // las de antes del show, desde el arranque. El número va siempre derecho: girado con la rueda, un 1 cabeza abajo
+    // parecía otra cosa.
+    const fr = f || paceFactor();
+    for (const m of medallas) {
+      const W = m.vuelta;
+      const ve = !W ? true : W.didMarca && (m.encima ? V === W : V !== W);
+      m.cont.visible = ve;
+      if (!ve) continue;
+      m.cont.scale.set(W ? rebote(((tAll - W.marcaEn) * fr) / 0.3) : 1);
+      m.num.rotation = -(rot + m.cont.rotation);
     }
   }
 
   function draw(w: number, now: number, dt: number): void {
     const u = G.u;
+    const hl = horaDe(V);
+    const ti = V.ti;
     rays.rotation = -now * 0.04;
     wheel.rotation = rot;
+    if (capaMarca) capaMarca.rotation = rot;
     ghosts.forEach((g, i) => {
       g.rotation = rot - w * A * 0.012 * (i + 1);
       g.visible = !v3 && w > 6;
@@ -768,7 +1301,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     stripes.visible = w > 12;
     bulbs.visible = w <= 12;
     // Con el ganador, los foquitos se prenden en amarillo, de a uno sí y uno no.
-    const lit = tAll >= T_CROWN ? 1 + (Math.floor((tAll - T_CROWN) * 5) % 2) : 0;
+    const lit = tAll >= tCorona ? 1 + (Math.floor((tAll - tCorona) * 5) % 2) : 0;
     const key = shown * 3 + lit;
     if (!v3 && bulbs.visible && key !== bulbKey) {
       bulbKey = key;
@@ -780,15 +1313,16 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       }
     }
     hub.rotation = Math.max(-1.2, Math.min(1.2, -rot * 0.25)) * (w > 0 ? 1 : 0);
-    flapStep(dt, w);
+    flapStep(dt * V.escala, w);
     pointer.rotation = flapA;
     // Al trabarse, la lengüeta pega un golpe: crece y vuelve.
     pointer.scale.set(1 + (flash + bump) * 2.5);
     // Con el ganador, sus gajos salen hacia afuera y los demás se apagan.
-    if (tAll >= T_CROWN) {
+    if (conMarcas) pintarGajos();
+    else if (tAll >= T_CROWN) {
       const e = Math.min(1, (tAll - T_CROWN) * 2);
       segG.forEach((g, j) => {
-        const mine = personOf(j) === ganUnit;
+        const mine = personOf(j) === primero.unidad;
         const mid = j * A - Math.PI / 2 + A / 2;
         g.position.set(mine ? Math.cos(mid) * 16 * u * e : 0, mine ? Math.sin(mid) * 16 * u * e : 0);
         g.alpha = mine ? 1 : 1 - 0.55 * e;
@@ -799,12 +1333,18 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       });
     }
     // La columna: la fila del puntero se enciende; en el acercamiento, placa grande.
-    const close = tAll >= T_CREEP && tAll < T_CROWN + 10;
+    const close = hl >= ti.creep && hl < ti.marca + 10;
     rows.forEach((r, i) => {
       const on = i === cur;
       r.x = 40 * u + (on ? 12 * u : 0);
       r.scale.set(on ? 1.06 : 1);
-      r.alpha = close ? Math.max(0, 1 - (tAll - T_CREEP) * 2) : 1;
+      // Quien ya ganó queda a media luz, con su medalla.
+      const gano = conMarcas && ganoYa(i);
+      const medallaFila = medallasFila[i];
+      if (medallaFila) medallaFila.visible = gano;
+      const fila = nombresFila[i];
+      if (fila) fila.nm.scale.set(Math.min(1, (gano ? fila.maxWm : fila.maxW) / fila.ancho));
+      r.alpha = (gano ? 0.5 : 1) * (close ? Math.max(0, 1 - (hl - ti.creep) * 2) : 1);
     });
     // La placa, solo cuando se puede leer: girando cambiaba treinta veces por
     // segundo, y de entrada tapaba la rueda. Mientras gira, cada uno busca su
@@ -812,14 +1352,15 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     bigPlate.visible = !grupos && close && w < 4;
     // Arriba, al lado del cartel del ganador: se apaga enseguida, si no son
     // dos placas con el mismo nombre.
-    bigPlate.alpha = tAll >= T_CROWN ? Math.max(0, 1 - (tAll - T_CROWN) * 6) : 1;
+    bigPlate.alpha = tAll >= tCorona ? Math.max(0, 1 - (tAll - tCorona) * 6) : 1;
     // Con grupos, la placa de los renglones: el gajo que pasa, y al frenar, el lugar del ganador.
     if (grupos && panel) {
       panel.visible = close && w < 4;
-      panel.alpha = tAll >= T_CROWN ? Math.max(0, 1 - (tAll - T_CROWN) * 6) : 1;
+      panel.alpha = tAll >= tCorona ? Math.max(0, 1 - (tAll - tCorona) * 6) : 1;
       if (panel.visible) {
         if (panelFor !== cur) setPanel(cur);
-        if (!lugarPintado && tAll >= T_LOCK && panelFor === ganUnit) pintarLugar();
+        if (!lugarPintado && hl >= ti.lock && panelFor === V.plan.unidad) pintarLugar();
+        if (conMarcas) medallasDelPanel();
       }
     }
     const pname = names[cur] ?? "";
@@ -833,9 +1374,10 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       if (bigName.width > maxW) bigName.scale.set(maxW / bigName.width);
       bigBar.clear().rect(0, 0, 26 * u, plateBox.h).fill(S.color(cur));
     }
+    if (conMarcas && !grupos) insigniaDeLaPlaca();
     // Con el 3D: lo que el 2D ya puso en este cuadro (src/games/tres/wheel-3d.ts). Los gajos que ganan, solo desde el golpe.
     if (v3) {
-      if (tAll >= T_CROWN && !gananJ) gananJ = Array.from({ length: segs }, (_, j) => j).filter((j) => personOf(j) === ganUnit);
+      if (tAll >= T_CROWN && !gananJ) gananJ = Array.from({ length: segs }, (_, j) => j).filter((j) => personOf(j) === primero.unidad);
       v3.frame({
         ...entradaBase(S, tAll),
         R, version: version3D, gajos: gajos3D, letra: gajos3D.length ? letraMinima(u) : 0,
@@ -843,25 +1385,61 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         foquitos: shown, encendidos: lit as 0 | 1 | 2, ganan: tAll >= T_CROWN ? gananJ : null,
       });
     }
-    if (tAll >= T_CROWN) crown.at(tAll - T_CROWN);
+    if (tAll >= tCorona) crown.at(tAll - tCorona);
   }
   let gananJ: number[] | null = null;
+
+  /**
+   * La insignia de la placa grande: en la marca de un premio, su número («Premio 2 de 3»); cuando pasa bajo la flecha
+   * quien ya ganó, el suyo, con la placa a media luz. El nombre sube para dejarle lugar, y vuelve al medio sin insignia.
+   */
+  function insigniaDeLaPlaca(): void {
+    const marca = V.didMarca && cur === V.plan.unidad;
+    const yaGano = !marca && ganoYa(cur);
+    const numero = marca || yaGano ? (numeroDe.get(cur) ?? 0) : 0;
+    if (tAll < tCorona) bigPlate.alpha = yaGano ? 0.5 : 1;
+    if (numero === insigniaPuesta) return;
+    insigniaPuesta = numero;
+    for (const [k, c] of insignias) c.visible = k === numero;
+    bigName.position.y = plateBox.h * (numero ? 0.36 : 0.5);
+  }
+
+  /** Las medallas de los renglones de la placa de los grupos: quien ya ganó, o gana en esta marca, con su número. */
+  function medallasDelPanel(): void {
+    for (const pr of panelRows) {
+      if (!pr.medalla || !pr.numero) continue;
+      const numero = pr.idx >= 0 ? numeroDe.get(pr.idx) : undefined;
+      const ve = numero !== undefined && (ganoYa(pr.idx) || (V.didMarca && pr.idx === V.plan.ganador));
+      pr.medalla.visible = ve;
+      if (ve && pr.numero.text !== String(numero)) pr.numero.text = String(numero);
+      // El nombre le deja lugar a la medalla recién cuando la medalla sale.
+      const ancho = pr.txt.width / pr.txt.scale.x;
+      pr.txt.scale.set(Math.min(1, (ve ? pr.maxWm : pr.maxW) / ancho));
+    }
+  }
 
   // Para el auditor de emoción: el gajo ganador, debajo de la flecha, en la pantalla.
   S.ganadorEn(() => {
     const sw = S.sw(), sh = S.sh();
     const z = cam.toScreen(1, 0, sw, sh).x - cam.toScreen(0, 0, sw, sh).x;
     // La rueda está en el origen del mundo; la cámara es la que la lleva adonde manda la disposición.
-    const a = cam.toScreen(0, -G.R * 0.95, sw, sh), b = cam.toScreen(0, -G.R * 0.4, sw, sh);
+    // La banda de 0,95 R a 0,4 R: la que la corona cuida del cartel mientras rebota (`BANDA_DEL_GAJO`, `wheel-corona.ts`).
+    const a = cam.toScreen(0, -G.R * BANDA_DEL_GAJO, sw, sh), b = cam.toScreen(0, -G.R * 0.4, sw, sh);
     const ancho = G.R * 0.34 * z;
     return { x: a.x - ancho / 2, y: a.y, w: ancho, h: b.y - a.y };
-  }, () => (v3 ? null : selectedBody(false)), () => ({ activa: didCrown, tiempo: tAll - T_CROWN, fase: "wheel-final" }));
+  }, () => (v3 ? null : selectedBody(false)), () => ({ activa: didCrown, tiempo: tAll - tCorona, fase: "wheel-final" }));
 
   S.run((dt, now) => {
     tAll += dt;
-    S.breath(tAll, T_CROWN);
-    const w = mov.speed(tAll);
-    rot = -(startSeg + mov.pos(tAll)) * A;
+    // El respiro de la música, 0,4 s antes de la corona: una sola vez, en la puerta de la corona.
+    if (giros === 1) S.breath(tAll, T_CROWN);
+    else arrancarReloj();
+    vueltaEn();
+    const ti = V.ti;
+    const hl = horaDe(V);
+    if (giros > 1 && V.k === giros - 1) S.breath(hl, ti.fin, f);
+    const w = V.plan.mov.speed(hl);
+    rot = -(V.plan.startSeg + V.plan.mov.pos(hl)) * A;
     if (tAll < 1.1) {
       const want = Math.floor((tAll / 1.1) * 24);
       while (buildTick < want) {
@@ -869,49 +1447,56 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         buildTick++;
       }
     }
-    if (!falsa && tAll >= T_HOLD && tAll < T_SETTLE) {
-      const hits = Math.floor(Math.pow((tAll - T_HOLD) / (T_SETTLE - T_HOLD), 0.62) * 7);
-      while (pegHits < hits) {
-        pegHits++;
-        const q = pegHits / 7;
+    // Los pernos que golpean la lengüeta después de trabarse: siete en el primer giro, cuatro en los de lugar.
+    const pernos = V.k === 0 ? 7 : 4;
+    if (!V.plan.falsa && hl >= ti.hold && hl < ti.settle) {
+      const hits = Math.floor(Math.pow((hl - ti.hold) / (ti.settle - ti.hold), 0.62) * pernos);
+      while (V.pegHits < hits) {
+        V.pegHits++;
+        const q = V.pegHits / pernos;
         beep(note(Math.max(0, 2 - Math.round(q * 2))), 0.06, "square", 0.062 - q * 0.028);
       }
     }
     // Mientras dura la parada falsa, un latido. Los últimos 0,15 s van en
     // silencio, para que la sala crea que paró antes del "¡se movió!".
-    if (falsa && tAll >= T_HOLD && tAll < T_HOLD + FALSA - 0.15) {
-      const want = Math.floor((tAll - T_HOLD) / 0.25);
-      while (holdBeats < want) {
-        holdBeats++;
-        beep(note(0), 0.12, "sine", 0.06 + 0.008 * holdBeats);
+    if (V.plan.falsa && hl >= ti.hold && hl < V.plan.mov.destraba - 0.15) {
+      const want = Math.floor((hl - ti.hold) / 0.25);
+      while (V.holdBeats < want) {
+        V.holdBeats++;
+        beep(note(0), 0.12, "sine", 0.06 + 0.008 * V.holdBeats);
         beep(note(5), 0.08, "triangle", 0.03);
       }
     }
-    if (tAll >= T_LOCK && !didLock) {
-      didLock = true;
+    if (hl >= ti.lock && !V.didLock) {
+      V.didLock = true;
       flash = 0.12;
       // Corta: con su cola larga pisaba el silencio de antes del cartel.
       beep(note(0), 0.3, "sine", 0.08);
-      setTimeout(() => beep(note(5), 0.07, "square", 0.06), 40);
-      setTimeout(() => beep(note(15), 0.12, "triangle", 0.05), 90);
+      luego(() => beep(note(5), 0.07, "square", 0.06), 40);
+      luego(() => beep(note(15), 0.12, "triangle", 0.05), 90);
       camBeat("lock");
     }
-    flash = Math.max(0, flash - dt);
-    bump = Math.max(0, bump - dt * 8);
-    if (tAll >= T_CROWN) crowned();
+    const dl = dt * V.escala;
+    flash = Math.max(0, flash - dl);
+    bump = Math.max(0, bump - dl * 8);
+    // Con varios premios, la marca de cada uno: en el primer giro a la hora de la corona de siempre, en los otros a la suya.
+    if (giros > 1 && !V.didMarca && hl >= ti.marca) marcar(V);
+    if (tAll >= tCorona) crowned();
     else cur = personOf(segUnder());
     tickAudio(w);
     sayIfDue(w);
     // En el primer plano se mide el gajo con el giro, la salida del disco y la flexión de la flecha de ESTE cuadro.
     const final = finalApaisado();
     if (final) draw(w, now, dt);
-    direct();
+    direct(dt);
     cam.update(dt);
     cam.apply(S.scene, S.sw(), S.sh(), now);
     // El cartel y el relator ya están puestos: el estadio separa el gajo y la flecha y deja el nombre completo a la vista.
-    if (final) S.despejarGanador(selectedBody(false));
-    else draw(w, now, dt);
-    if (tAll >= T_CROWN) tHold += dt * paceFactor();
+    // Con varios giros no: la ficha del estadio lleva el nombre del primer premio y la flecha señala el gajo del último.
+    if (final) {
+      if (giros === 1) S.despejarGanador(selectedBody(false));
+    } else draw(w, now, dt);
+    if (tAll >= tCorona) tHold += dt * paceFactor();
     if (tHold >= WINNER_HOLD) S.cleanup();
   });
 }

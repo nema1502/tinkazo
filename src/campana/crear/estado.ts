@@ -4,12 +4,14 @@
  */
 
 import type { Lang } from "../../idioma";
-import { stripInvisibles } from "../../invisibles";
+import { cortarSinPartirEmoji, sinNadaQueSeVea, stripInvisibles } from "../../invisibles";
 import { esAforo, type AforoConPrecio } from "../cobro-evento";
 import type { Bilingue, ColorDeCampana, EstadoDeCampana, TipoDePaso } from "../modelo";
 import { MAXIMO_DE_LAS_BASES } from "./constantes";
 import { ajustarHoras } from "./horas";
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
+
+export { cortarSinPartirEmoji, sinNadaQueSeVea };
 
 export type NumeroDePaso = 1 | 2 | 3 | 4 | 5 | 6;
 export type TipoDeLogo = "image/webp" | "image/png" | "image/jpeg";
@@ -111,10 +113,29 @@ export const OTRO_MONTO = { minimo: 5, maximo: 1000, inicial: 10 } as const;
 export const MAXIMO_DE_GANAN = 10;
 export const MAXIMO_DEL_NOMBRE = 40;
 export const MAXIMO_DEL_LUGAR = 60;
+/**
+ * El tope del premio en mano en el armador: 60 unidades de UTF-16 (un emoji cuenta dos), como lo mide la sala publicada hoy, con
+ * un corte que no parte un emoji (`cortarElPremio`). El sitio se publica al unir y la sala nueva se despliega a mano, después: la
+ * sala nueva y el lector del sitio aceptan 60 puntos de código, así que lo que arma el sitio entra en las dos. Este tope sube a 60
+ * puntos de código en un pedido aparte, cuando la sala nueva esté desplegada, junto con el del firmador
+ * (`UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY` en `src/sala/validar-campana.ts`). Lo cuenta `workers/sala/README.md`, El premio en mano.
+ */
 export const MAXIMO_DEL_PREMIO_EN_MANO = 60;
 export const MAXIMO_DEL_PEDIDO = 120;
 export const CLAVE_DE_GUARDADO = "tinkazo.crear-campana.v1";
 export const COLORES_EN_ORDEN: readonly ColorDeCampana[] = ["rojo", "naranja", "amarillo", "verde", "azul", "morado"];
+
+/**
+ * El premio en mano cortado al tope del armador, sin partir un emoji ni dejar media bandera: lo usan el campo, el borrador y el
+ * archivo que se abre. Cuenta unidades de UTF-16 mientras la sala desplegada sea la de antes (`MAXIMO_DEL_PREMIO_EN_MANO`). Un
+ * premio sin nada que se vea queda vacío, así lo ve igual toda comprobación de que falta el premio (trim() no saca el braille ni
+ * el U+FE0F). Se mira después de cortar: un texto con muchos invisibles adelante y algo escrito pasado el tope queda, ya
+ * cortado, con solo invisibles.
+ */
+export function cortarElPremio(texto: string): string {
+  const cortado = cortarSinPartirEmoji(texto, MAXIMO_DEL_PREMIO_EN_MANO, true);
+  return sinNadaQueSeVea(cortado) ? "" : cortado;
+}
 
 /** De cuánto en cuánto sube el contador de otro monto desde un valor: de a 5 hasta 50, de a 10 hasta 200 y de a 50 después. */
 export function saltoDeSubida(monto: number): number {
@@ -221,36 +242,6 @@ export function limpiarTexto(texto: string, conSaltos = false): string {
   return sinInvisibles.replace(controles, "");
 }
 
-/** Un indicador regional: dos de ellos seguidos forman una bandera. */
-const esIndicadorRegional = (punto: number | undefined): boolean => punto !== undefined && punto >= 0x1f1e6 && punto <= 0x1f1ff;
-
-/**
- * Corta el texto a `maximo` unidades de UTF-16 sin dejar medio emoji. Si el corte cae entre las dos mitades de un carácter,
- * esa mitad se descarta, y si deja un indicador regional sin su pareja (media bandera), también. Después se vuelven a sacar
- * los invisibles: un corte dentro de una secuencia con unión deja la unión colgando al final, y la sala rechaza un texto que
- * cambia al sacarle los invisibles.
- */
-export function cortarSinPartirEmoji(texto: string, maximo: number): string {
-  if (texto.length <= maximo) return texto;
-  const corte = texto.slice(0, maximo);
-  const ultimo = corte.charCodeAt(corte.length - 1);
-  const siguiente = texto.charCodeAt(maximo);
-  const partido = ultimo >= 0xd800 && ultimo <= 0xdbff && siguiente >= 0xdc00 && siguiente <= 0xdfff;
-  const entero = partido ? corte.slice(0, -1) : corte;
-  const puntos = Array.from(entero);
-  let regionales = 0;
-  while (esIndicadorRegional(puntos[puntos.length - 1 - regionales]?.codePointAt(0))) regionales += 1;
-  return stripInvisibles(regionales % 2 === 1 ? puntos.slice(0, -1).join("") : entero);
-}
-
-/** Lo que no se ve: espacios de cualquier clase, caracteres que Unicode marca como ignorables al dibujar y el espacio braille. */
-const SIN_NADA_QUE_SE_VEA = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}\u{2800}]*$/u;
-
-/** Verdadero si el texto está vacío o solo trae caracteres que no se ven. */
-export function sinNadaQueSeVea(texto: string): boolean {
-  return SIN_NADA_QUE_SE_VEA.test(texto);
-}
-
 const entre = (n: number, minimo: number, maximo: number): number => Math.min(maximo, Math.max(minimo, n));
 
 function conPaso(f: FormularioDeCampana, indice: number, cambio: (p: PasoDelFormulario) => PasoDelFormulario): FormularioDeCampana {
@@ -293,13 +284,8 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
       const actual = f.monto ?? OTRO_MONTO.inicial;
       return { ...f, monto: entre(actual - saltoDeBajada(actual), OTRO_MONTO.minimo, OTRO_MONTO.maximo) };
     }
-    case "premio-mano": {
-      // Un premio sin nada que se vea queda vacío, así lo ve igual toda comprobación de que falta el premio (trim() no saca
-      // el braille ni el U+FE0F). Se mira después de cortar: un texto con muchos invisibles adelante y algo escrito pasado el
-      // tope queda, ya cortado, con solo invisibles.
-      const cortado = cortarSinPartirEmoji(limpiarTexto(a.valor), MAXIMO_DEL_PREMIO_EN_MANO);
-      return { ...f, premioEnMano: sinNadaQueSeVea(cortado) ? "" : cortado };
-    }
+    case "premio-mano":
+      return { ...f, premioEnMano: cortarElPremio(limpiarTexto(a.valor)) };
     case "aforo":
       return esAforo(a.valor) ? { ...f, aforo: a.valor } : f;
     case "ganan-mas":
@@ -363,6 +349,12 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const esCadena = (x: unknown, maximo: number): x is string => typeof x === "string" && x.length <= maximo;
 const esCadenaONulo = (x: unknown, maximo: number): x is string | null => x === null || esCadena(x, maximo);
+/**
+ * Un premio guardado se lee con holgura: un borrador o un archivo con media letra suelta de un emoji, o un poco más largo que el
+ * tope, tiene que seguir abriendo. Entra hasta cuatro veces el tope y después se limpia y se corta como en el campo
+ * (`cortarElPremio`), que saca las mitades sueltas.
+ */
+const esPremioGuardado = (x: unknown): x is string => esCadena(x, MAXIMO_DEL_PREMIO_EN_MANO * 4);
 const esHora = (x: unknown): x is string => typeof x === "string" && (x === "" || /^\d{2}:\d{2}$/u.test(x));
 const esFecha = (x: unknown): x is string => typeof x === "string" && (x === "" || /^\d{4}-\d{2}-\d{2}$/u.test(x));
 const esPaso = (x: unknown): x is NumeroDePaso => typeof x === "number" && Number.isInteger(x) && x >= 1 && x <= 6;
@@ -409,6 +401,12 @@ function leerConservado(x: unknown): ConservadoDelArchivo | null | undefined {
   if (recibirHastaMs !== null && !(typeof recibirHastaMs === "number" && Number.isSafeInteger(recibirHastaMs))) return undefined;
   // Lo que se guardó antes de que se conservara esto no lo trae: se asume lo que armaba la página hasta entonces.
   const lugar = esObjeto(x.lugar) && esCadena(x.lugar.es, 400) && esCadena(x.lugar.en, 400) ? { es: x.lugar.es, en: x.lugar.en } : null;
+  const premioEnMano =
+    esObjeto(x.premioEnMano) &&
+    esPremioGuardado(x.premioEnMano.es) &&
+    esPremioGuardado(x.premioEnMano.en)
+      ? { es: cortarElPremio(limpiarTexto(x.premioEnMano.es)), en: cortarElPremio(limpiarTexto(x.premioEnMano.en)) }
+      : undefined;
   return {
     organizadora: organizadora as string | null,
     contrato: contrato as string | null,
@@ -420,9 +418,7 @@ function leerConservado(x: unknown): ConservadoDelArchivo | null | undefined {
     red: x.red === "testnet" ? "testnet" : "mainnet",
     anotadas: typeof x.anotadas === "number" && Number.isSafeInteger(x.anotadas) && x.anotadas >= 0 ? x.anotadas : 0,
     ...(x.identidad === "persona" ? { identidad: "persona" as const } : {}),
-    ...(esObjeto(x.premioEnMano) && esCadena(x.premioEnMano.es, MAXIMO_DEL_PREMIO_EN_MANO) && esCadena(x.premioEnMano.en, MAXIMO_DEL_PREMIO_EN_MANO)
-      ? { premioEnMano: { es: x.premioEnMano.es, en: x.premioEnMano.en } }
-      : {}),
+    ...(premioEnMano ? { premioEnMano } : {}),
     lugar,
   };
 }
@@ -466,9 +462,11 @@ export function leerGuardado(texto: string | null): FormularioDeCampana | null {
   const monto = typeof x.monto === "number" && Number.isInteger(x.monto) && x.monto >= 1 && x.monto <= 100_000 ? x.monto : null;
   const ganan = typeof x.ganan === "number" && Number.isInteger(x.ganan) ? entre(x.ganan, 1, MAXIMO_DE_GANAN) : null;
   if (!esCadena(x.nombre, MAXIMO_DEL_NOMBRE) || !esCadena(x.lugar, MAXIMO_DEL_LUGAR) || ganan === null) return null;
-  if (x.premioEnMano !== undefined && !esCadena(x.premioEnMano, MAXIMO_DEL_PREMIO_EN_MANO)) return null;
+  if (x.premioEnMano !== undefined && !esPremioGuardado(x.premioEnMano)) return null;
   if (!esFecha(x.fecha) || !esHora(x.abre) || !esHora(x.cierra) || !esHora(x.sorteo) || !zonaValida(x.zona)) return null;
   if (typeof x.sufijo !== "string" || !/^[a-z0-9]{4}$/u.test(x.sufijo)) return null;
+  const premioEnMano =
+    typeof x.premioEnMano === "string" ? cortarElPremio(limpiarTexto(x.premioEnMano)) : undefined;
   return {
     v: 1,
     paso: x.paso,
@@ -479,7 +477,7 @@ export function leerGuardado(texto: string | null): FormularioDeCampana | null {
     color,
     monto,
     otroMonto: x.otroMonto === true,
-    ...(typeof x.premioEnMano === "string" ? { premioEnMano: x.premioEnMano } : {}),
+    ...(premioEnMano !== undefined ? { premioEnMano } : {}),
     ...(esAforo(x.aforo) ? { aforo: x.aforo } : {}),
     ganan,
     fecha: x.fecha,

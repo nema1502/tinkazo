@@ -521,13 +521,3 @@ export function ambiente(cual: "viento" | "colibri"): { buffer: AudioBuffer; id:
   const b = id ? tomar(id) : null;
   return id && b ? { buffer: b, id } : null;
 }
-
-/**
- * La cama de música de archivo del juego, si existe y está cargada. Hoy no se carga ninguna: la música de archivo
- * llega por pistas por secciones (`pistas-enganche.ts`), y las camas de 24 segundos ya no existen en el servicio.
- * Queda porque `src/music.ts` la consulta y devuelve `null`, que es la música de osciladores de siempre. Se va
- * junto con ese uso.
- */
-export function camaDeMusica(): AudioBuffer | null {
-  return juego ? (buffers.get(`${juego}/musica`)?.[0] ?? null) : null;
-}

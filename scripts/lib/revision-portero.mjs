@@ -29,6 +29,8 @@
  *   porque paga la línea del USDC de las cuentas de Google,
  * - las variables mal escritas y los secretos que faltan (`faltaAltas`, por su nombre fijo): lo que dependía de ellos
  *   quedó cerrado sin que nadie lo note;
+ * - las devoluciones de sellos a mano (`devolucionesAMano`): la tabla del tope de cada sorteo no se pudo crear al arrancar
+ *   y los sellos que entran tarde quedan anotados para devolverlos a mano. No es una variable mal escrita ni cierra nada;
  * - y que no sea el portero de mainnet: no se da por bueno el portero equivocado.
  *
  * Cada problema tiene una clave estable (sin las cifras, que se mueven). Se avisa cuando aparece un problema que no se
@@ -136,7 +138,7 @@ export function revisarPortero(e) {
   if (!esNumero(e.creditos) || !esNumero(e.piso)) hay("creditos-sin-leer", "no se pudo leer el saldo de créditos de Pollar o el piso");
   else if (e.creditos < e.piso) hay("creditos-bajo-el-piso", "los créditos de Pollar están por debajo del piso: el portero ya no acepta canjes de cupones nuevos, cargar créditos");
   else if (e.creditos < e.piso + reservas)
-    hay("creditos-bajo-las-reservas", "los créditos de Pollar no cubren las compras con QR en curso: el portero ya no acepta canjes ni compras nuevas y a quien tiene su dinero en camino le puede faltar un paso, cargar créditos ya");
+    hay("creditos-bajo-las-reservas", "los créditos de Pollar no cubren las compras con QR en curso: las compras nuevas ya se frenaron, los canjes de cupones se frenan si los créditos tampoco cubren el piso más lo reservado por las compras ya cargadas, y a quien tiene su dinero en camino le puede faltar un paso, cargar créditos ya");
   else if (e.creditos < e.piso + reservas + MARGEN_MINIMO) hay("creditos-bajos", "los créditos de Pollar están bajos, cerca del piso: cargar créditos");
   if (e.altasPausadas === true) hay("altas-pausadas", "las altas de cuentas nuevas están pausadas a mano");
   if (!esNumero(e.firmasSinExplicar)) hay("firmas-sin-comparar", "no se pudo comparar las firmas que cobró Pollar con las nuestras");
@@ -154,6 +156,10 @@ export function revisarPortero(e) {
   if (Array.isArray(e.faltaAltas) && e.faltaAltas.length > 0) {
     const nombres = prendidosLimpios(e.faltaAltas);
     hay(`variables-mal-escritas:${nombres.join(",")}`, `hay variables del portero mal escritas o secretos que faltan, y lo que depende de ellos quedó cerrado: ${nombres.join(", ")}`);
+  }
+  // La tabla del tope de cada sorteo que no se pudo crear al arrancar: solo con true, sin el campo nada.
+  if (e.devolucionesAMano === true) {
+    hay("devoluciones-a-mano", "la tabla del tope de cada sorteo no se pudo crear: los sellos que entran tarde ya no se devuelven solos y quedan anotados para devolverlos a mano");
   }
   return { problemas, claves };
 }

@@ -117,7 +117,7 @@ function imprimir(salida, detalle, porDefecto) {
   } else if (decision.veredicto === "una-sola-fuente") {
     console.log(`UNA SOLA FUENTE: la transacción ${corto} ${que}, según una sola organización (${quien}); ${decision.motivo}.`);
     if (red === "testnet" && porDefecto) {
-      console.log("En testnet, hasta donde se sabe, solo la SDF publica el historial, así que con las fuentes de siempre nunca hay una segunda; y la red entera se borra el 16 de diciembre de 2026.");
+      console.log("En testnet, hasta donde se sabe, solo la SDF publica el historial, así que con las fuentes de siempre nunca hay una segunda; y la red entera se borra cada tanto.");
     }
   } else {
     console.log(`NO VERIFICADO: ${decision.motivo}.`);

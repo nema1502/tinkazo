@@ -189,6 +189,20 @@ describe("lo que cambia con la compra", () => {
     for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraB, l).toMatch(l === "es" ? /gratis, siempre/ : /always free/);
   });
 
+  it("la respuesta de la ruleta dice comisión y no porcentaje, también con la compra", async () => {
+    const { TEXTOS_MODO_OFICIAL } = await import("./i18n-modo-oficial");
+    expect(CON_FECHA.es.rulF3B).toContain("pagás una comisión, como dice la página Precios.");
+    expect(CON_FECHA.en.rulF3B).toContain("you pay a fee, as the Pricing page says.");
+    for (const texto of [
+      TEXTOS_MODO_OFICIAL.es.rulF3B,
+      TEXTOS_MODO_OFICIAL.en.rulF3B,
+      CON_FECHA.es.rulF3B,
+      CON_FECHA.en.rulF3B,
+    ]) {
+      expect(texto).not.toMatch(/porcentaje|percentage/i);
+    }
+  });
+
   it("dicen que para más se paga cada sorteo que organizás, y con la billetera propia la comisión la paga quien entra", () => {
     for (const k of ["prNote", "prNoteComision", "faq3a", "rulF3B", "nextBody", "cfCostoB", "tmPatrocinio"]) {
       expect(CON_FECHA.es[k], k).toContain("Para más, pagás cada sorteo que organizás.");
@@ -551,9 +565,19 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     // Lo que dice Precios en la portada y en su descripción, también con el gratis por mes.
     expect(T.es.masPreciosB).toBe("Participar y comprobar un sorteo es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar.");
     expect(T.en.masPreciosB).toBe("Taking part in a draw and checking it are always free. Organizers run 5 Live draws for free every month, while there's room.");
-    expect(T.es.descPrecios).toBe("Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión.");
-    expect(T.en.descPrecios).toBe("Taking part and checking a draw are always free. Organizers get up to 5 free Live draws a month, and campaigns with prizes pay a fee.");
-    for (const l of IDIOMAS) expect([...String(T[l].descPrecios)].length, l).toBeLessThanOrEqual(160);
+    // La descripción de Precios con el gratis por mes y sin la comisión configurada (como en las pruebas): la comisión
+    // entra solo con su configuración (comision-en-textos.ts).
+    expect(T.es.descPrecios).toBe(
+      "Participar y comprobar es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar. Para más, usá un cupón.",
+    );
+    expect(T.en.descPrecios).toBe(
+      "Taking part and checking a draw are always free. Organizers run 5 Live draws for free every month, while there's room. For more, use a coupon.",
+    );
+    // Con el largo que pide el SEO. Con la comisión configurada, la prueba está en comision-en-textos.test.ts.
+    for (const l of IDIOMAS) {
+      expect([...String(T[l].descPrecios)].length, l).toBeGreaterThanOrEqual(140);
+      expect([...String(T[l].descPrecios)].length, l).toBeLessThanOrEqual(160);
+    }
     expect(T.es.tmPatrocinio).toContain(
       "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.",
     );

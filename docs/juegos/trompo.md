@@ -2,7 +2,7 @@
 
 El juego de patio. Un ruedo de tiza en el suelo, cada participante tira su trompo adentro y bailan. Después empiezan los choques: los trompos se sacan del ruedo o se quedan sin cuerda y se caen, hasta que quedan dos en un mano a mano. Gana el último que sigue bailando.
 
-**Identificador:** `trompo` · **Probalo:** [tinkazo.app/?demo=trompo](https://tinkazo.app/?demo=trompo) · **Agregado:** 28 de septiembre de 2026
+**Identificador:** `trompo` · **Probalo:** [tinkazo.app/?demo=trompo](https://tinkazo.app/?demo=trompo) · **Agregado:** 28 de septiembre de 2026 · **Para cuántas personas en el selector:** de 2 a 14, ideal de 5 a 14 (`RANGOS` en `src/ui/recomendar.ts`; el código manda: este documento decía 200)
 
 ## Por qué un trompo
 
@@ -65,7 +65,7 @@ El tamaño de cada trompo sale del lugar que hay en el ruedo, con topes.
 | 2 | Sin baile ni amagues: el mano a mano arranca cuando los dos ya están en el ruedo, con más aire entre choques para que cada casi se lea |
 | 14 | Todos llevan su nombre mientras bailan, y los choques se van dando de a uno |
 | 18 | Un ruedo lleno que se va vaciando de a pocos |
-| 200 | Trompos chicos, con muchos choques al principio; los nombres aparecen cuando quedan ocho |
+| 200 | Trompos chicos, con muchos choques al principio; los nombres aparecen cuando quedan ocho. El juego los aguanta (`?demo=` y los auditores lo miran con 200), pero el selector solo lo ofrece de 2 a 14 personas |
 
 ## Los tiempos
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 import type { IntentoDeSello } from "../stellar/envio";
 
 /**
@@ -113,6 +114,8 @@ async function almacen() {
     leer: (names: string[], organizer = "GAAA") => seguro.leerPendiente(organizer, huella(names), network.name, contrato),
   };
 }
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();

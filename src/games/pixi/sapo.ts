@@ -581,6 +581,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     x: number; y: number; ground: Point; scale: number; alpha: number; height: number;
     /** Lo que el 3D necesita para vestirla: qué hace, cuánto avanzó, hace cuánto aterrizó y en qué borde baila. */
     st: EstadoArgolla; u: number; edad: number; borde: Point | null;
+    /** La vuelta al aro ya elegida por el recorrido 2D, solo mientras baila. */
+    suspenso?: boolean;
   }
 
   const arc = (a: Point, b: Point, f: number, apex: number): Point => ({
@@ -652,6 +654,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     }
     let gp: Point;
     let hop: number;
+    let suspenso = false;
     if (o.th.kind === "near" && age < WOBBLE) {
       const u = age / WOBBLE;
       // El suspenso del borde: algunas casi-entran ruedan una vuelta al aro del agujero, como si se fueran a caer.
@@ -660,6 +663,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       const centro = o.th.rimSlot !== undefined ? (L.holes[o.th.rimSlot] as Point) : null;
       const giro = centro ? ruedaEnElAro(o) : 0;
       if (centro && giro !== 0) {
+        suspenso = true;
         const a0 = Math.atan2(o.th.landing.y - centro.y, o.th.landing.x - centro.x);
         const d0 = Math.hypot(o.th.landing.x - centro.x, o.th.landing.y - centro.y);
         const ang = a0 + giro * Math.PI * 2 * u;
@@ -684,7 +688,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const baila = o.th.kind === "near" && age < WOBBLE;
     const rim = o.th.kind === "near" && o.th.rimSlot !== undefined ? (L.holes[o.th.rimSlot] as Point) : null;
     return {
-      x: q.x, y: q.y - hop, ground: gp, scale: 1, alpha: 1 - off, height: hop,
+      x: q.x, y: q.y - hop, ground: gp, scale: 1, alpha: 1 - off, height: hop, suspenso,
       st: baila ? "baile" : "rueda", u: baila ? age / WOBBLE : o.th.kind === "near" ? 1 : 0, edad: baila ? age : age - (o.th.kind === "near" ? WOBBLE : 0), borde: baila ? rim : null,
     };
   };
@@ -1294,7 +1298,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       }
       if (tAll >= o.end && !(o.final && o.th.kind === "hit")) continue;
       const tk = tokenAt(o, Math.min(tAll, o.end));
-      out.push({ estado: tk.st, suelo: tk.ground, alto: tk.height / g.sc, escala: tk.scale, alfa: tk.alpha, u: tk.u, edad: tk.edad, ultima: o.final, borde: tk.borde });
+      out.push({ estado: tk.st, suelo: tk.ground, alto: tk.height / g.sc, escala: tk.scale, alfa: tk.alpha, u: tk.u, edad: tk.edad, ultima: o.final, borde: tk.borde, suspenso: tk.suspenso });
     }
     return out;
   }

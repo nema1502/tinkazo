@@ -493,26 +493,21 @@ describe("lo que publica /v1/alta/precios", () => {
   });
 });
 
-describe("el renglón que dice cómo prender la venta por unidad en la red principal", () => {
+describe("la venta por unidad en la red principal, como la trae el archivo", () => {
   const texto = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   const mainnet = texto.slice(texto.indexOf("[env.mainnet.vars]"));
-  const sugerido = /^# La venta por unidad se prende[^\n]*PRECIOS = "([^"]+)"/m.exec(mainnet)?.[1];
   const hoy = /^PRECIOS = "([^"]*)"/m.exec(mainnet)?.[1];
+  const pago = /^ALTAS_PAGO = "([^"]*)"/m.exec(mainnet)?.[1];
 
-  it("deja únicamente el producto por unidad, sin el primer paquete ni paquetes fijos", () => {
-    // El precio aprobado el 30 de noviembre de 2026: 0,50 por sorteo, de 1 a 50 de a uno.
-    expect(sugerido).toBe("sorteo:0.50:1:365");
-    const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", ALTAS_PAGO: "1", CUENTA_COBROS: COBROS, PRECIOS: sugerido ?? "" });
+  it("deja únicamente el producto por unidad, sin el primer paquete ni paquetes fijos, y con el pago prendido", () => {
+    // El precio aprobado el 30 de noviembre de 2026 y prendido el 13 de diciembre: 0,50 por sorteo, de 1 a 50 de a uno.
+    expect(hoy).toBe("sorteo:0.50:1:365");
+    expect(pago).toBe("1");
+    const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", ALTAS_PAGO: pago ?? "", CUENTA_COBROS: COBROS, PRECIOS: hoy ?? "" });
     const p = preciosPublicos(cfg);
+    expect(p.pago).toBe(true);
     expect(p.alta).toBeNull();
     expect(p.paquetes).toEqual([]);
     expect(p.unidad).toMatchObject({ producto: "sorteo", usdc: "0.50", dias: 365, minimo: 1, maximo: 50, paso: 1 });
-  });
-
-  it("los precios de hoy no traen el producto sorteo: la venta por unidad sigue apagada", () => {
-    expect(hoy).toBe("alta:4:3:90,p10:10:10:365");
-    expect(hoy?.split(",").some((x) => x.startsWith("sorteo:"))).toBe(false);
-    const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", ALTAS_PAGO: "1", CUENTA_COBROS: COBROS, PRECIOS: hoy ?? "" });
-    expect(preciosPublicos(cfg)).not.toHaveProperty("unidad");
   });
 });

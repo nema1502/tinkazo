@@ -47,6 +47,46 @@ describe("los documentos dicen lo que ve quien ganó y lo que no recupera", () =
     expect(parrafo).toContain("No soy yo existe solo en la pantalla de anotada con la lista abierta");
     expect(parrafo).toContain("después del cierre ninguna pantalla ofrece olvidar");
   });
+
+  it("la operación dice el ritmo con que Ganaste pide el código y cuándo para, como lo hace el celular", () => {
+    // Las esperas mismas las fija `src/campana/celular-codigo.test.ts`: 15 segundos (que el celular de personas estira a 30), 30,
+    // y nueve de 60.
+    const operacion = leer("../docs/operacion.md");
+    const desde = operacion.indexOf("Si el código tarda, el celular lo vuelve a pedir solo");
+    expect(desde).toBeGreaterThan(-1);
+    const renglon = operacion.slice(desde, desde + 600);
+    expect(renglon).toContain("a los 30 segundos más o menos, otra vez a los 30, a los 60 y después una vez por minuto, hasta sumar unos 10 minutos");
+    expect(renglon).toContain("Después para y ofrece Probar de nuevo");
+    expect(operacion).not.toContain("lo pide tres veces (a los 15, 30 y 60 segundos)");
+  });
+
+  it("la UX dice la pregunta de No soy yo con Cancelar primero, el aviso de después y el ritmo con que Ganaste pide el código", async () => {
+    const { TEXTOS_CAMPANA } = await import("./campana/textos");
+    const ux = leer("../docs/ux.md");
+    const desde = ux.indexOf("Con premio en mano, el panel no habla de plata");
+    const parrafo = ux.slice(desde, desde + 6000);
+    expect(parrafo).toContain("ofrece Cancelar y Usar otra cuenta, en ese orden");
+    expect(parrafo).toContain("el aviso de que quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta");
+    expect(parrafo).toContain("El foco va a la pregunta cuando aparece y al aviso cuando vuelve la previa");
+    expect(parrafo).toContain("lo sigue pidiendo, sin botones, unos 10 minutos: a los 30 segundos más o menos, otra vez a los 30, a los 60 y después una vez por minuto");
+    expect(parrafo).toContain("Cuenta también la consulta que no llega a la sala, así una sala caída no deja al celular preguntando sin fin");
+    expect(parrafo).toContain("Pasado ese tiempo para y ofrece Probar de nuevo, que consulta una vez por toque");
+    expect(parrafo).toContain("Volver a la pestaña también consulta, sin gastar ese tiempo");
+    expect(parrafo).not.toContain("Una consulta que no llega a la sala no cuenta para esas dos");
+    // Lo que dicen los documentos es lo que dice la pantalla.
+    expect(TEXTOS_CAMPANA.es.cpOlvidarAviso).toBe("Listo. Quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta.");
+  });
+
+  it("la operación dice cuánto dura la protección de la ventana de Google y qué cambios no repintan la previa", () => {
+    const operacion = leer("../docs/operacion.md");
+    const desde = operacion.indexOf("**El permiso es el de la nota que la persona tenía a la vista al tocar.**");
+    expect(desde).toBeGreaterThan(-1);
+    const renglon = operacion.slice(desde, desde + 1800);
+    expect(renglon).toContain("la previa no se vuelve a pintar por ningún cambio que llegue de la sala");
+    expect(renglon).toContain("pasan tres minutos del toque (Google no avisa cuando se cierra su ventana sin entrar)");
+    expect(renglon).toContain("El cambio de idioma sí pinta la previa");
+    expect(renglon).toContain("el cierre de la lista cambia la pantalla igual");
+  });
 });
 
 describe("los documentos dicen lo que el comprobante muestra de una lista de personas", () => {
@@ -108,7 +148,12 @@ describe("los documentos dicen lo que el panel mira antes de abrir y lo que el c
     const desde = operacion.indexOf("Quien ya se anotó y abre su página después del cierre");
     expect(desde).toBeGreaterThan(-1);
     const renglon = operacion.slice(desde, desde + 900);
-    expect(renglon).toContain("hasta cuatro veces");
+    // Dos consultas en total, como `INTENTOS_POR_LA_LLAVE` en `src/campana/celular.ts`, y después la pantalla pública con su botón.
+    expect(renglon).toContain("la repite una sola vez, al ritmo de las consultas de siempre (unos 30 segundos después");
+    expect(renglon).toContain("son dos consultas en total antes de mostrar una pantalla final");
+    expect(renglon).toContain("con el botón Probar de nuevo, que vuelve a preguntar por la llave del celular");
+    expect(renglon).not.toContain("hasta cuatro veces");
+    expect(renglon).not.toContain("un minuto y medio");
     expect(renglon).toContain(String(TEXTOS_CAMPANA.es.cpProbarDeNuevo));
     const rastro = operacion.indexOf("**Cuándo se pierde el rastro.**");
     expect(rastro).toBeGreaterThan(-1);

@@ -31,22 +31,26 @@ describe("los textos de la recomendación, en es y en en", () => {
   });
 });
 
+/** Los que salieron del selector con botón (apagado) en `index.html`, en el orden del HTML. */
+const FUERA = ["chovena", "quien", "trueque", "teleferico", "oruro"];
+
 describe("el selector y su recomendación hablan de los mismos juegos", () => {
   it("SELECTOR son los botones de GAME_BUTTONS en freeze.ts, en el mismo orden", () => {
     const fuente = readFileSync(new URL("./freeze.ts", import.meta.url), "utf8");
     const botones = [...fuente.matchAll(/\["g-[a-z]+", "([a-z]+)"\]/g)].map((m) => m[1] as string);
-    // De pie y El Trueque (26 de octubre de 2026) siguen en GAME_BUTTONS: sus botones quedan en el HTML, apagados.
+    // Los que salieron (De pie y El Trueque el 26 de octubre de 2026; la chovena, el teleférico y La Entrada el 8 de diciembre)
+    // siguen en GAME_BUTTONS: sus botones quedan en el HTML, apagados.
     // Más los del kit ya encendidos, que freeze.ts y recomendar.ts suman del catálogo.
     const encendidos = JUEGOS.filter((j) => j.selector && !botones.includes(j.id)).map((j) => j.id as string);
-    expect([...botones.filter((b) => b !== "quien" && b !== "trueque"), ...encendidos]).toEqual([...SELECTOR]);
+    expect([...botones.filter((b) => !FUERA.includes(b)), ...encendidos]).toEqual([...SELECTOR]);
   });
 
   it("la tómbola sale del selector: sigue existiendo, pero sin botón", () => {
     expect(SELECTOR).not.toContain("tombola");
   });
 
-  it("son los ocho del 26 de octubre de 2026 (De pie y El Trueque salieron) y, desde el 2 de noviembre, el Guajojó y El Toborochi, de las salas chicas a las grandes", () => {
-    expect([...SELECTOR]).toEqual(["race", "sapo", "trompo", "chovena", "pinata", "wheel", "teleferico", "oruro", "guajojo", "toborochi"]);
+  it("son los siete que quedan el 8 de diciembre de 2026 (salieron la chovena, el teleférico y La Entrada), con el Guajojó y El Toborochi al final, de las salas chicas a las grandes", () => {
+    expect([...SELECTOR]).toEqual(["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"]);
   });
 
   it("el Aguayo y la Constelación salen del selector, y el 26 de octubre de 2026 también De pie y El Trueque", () => {
@@ -54,15 +58,16 @@ describe("el selector y su recomendación hablan de los mismos juegos", () => {
     expect(SELECTOR).not.toContain("stellar");
     expect(SELECTOR).not.toContain("trueque");
     expect(SELECTOR).not.toContain("quien");
+    for (const fuera of ["chovena", "teleferico", "oruro"]) expect(SELECTOR).not.toContain(fuera);
   });
 
   it("los botones g-* de index.html son los mismos, en el mismo orden", () => {
     const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
     const selector = html.slice(html.indexOf('id="gamepick"'), html.indexOf("</div>", html.indexOf('id="gamepick"')));
     const botones = [...selector.matchAll(/<button id="g-([a-z]+)"/g)].map((m) => m[1]);
-    // Los dos que salieron (De pie y El Trueque) quedan en el HTML, apagados (`hidden`): audit-game los marca así.
+    // Los cinco que salieron quedan en el HTML, apagados (`hidden`): audit-game los marca así.
     const apagados = [...selector.matchAll(/<button id="g-([a-z]+)"( hidden)?/g)].filter((m) => m[2]).map((m) => m[1]);
-    expect(apagados).toEqual(["quien", "trueque"]);
+    expect(apagados).toEqual(FUERA);
     expect(botones.filter((b) => !apagados.includes(b))).toEqual([...SELECTOR]);
   });
 });
@@ -87,92 +92,82 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
     expect(grupos(1)).toEqual({
       encajan: [],
       neutral: ["pinata", "wheel"],
-      no: ["race", "sapo", "trompo", "chovena", "teleferico", "oruro", "guajojo", "toborochi"],
+      no: ["race", "sapo", "trompo", "guajojo", "toborochi"],
     });
   });
 
-  it("con 2, la mesa y la carrera y el trompo encajan (ninguno ideal); chovena, De pie, El Trueque, teleférico y La Entrada no llegan", () => {
+  it("con 2, la mesa, la carrera y el trompo encajan (ninguno ideal), y también el Guajojó y El Toborochi", () => {
     expect(grupos(2)).toEqual({
       encajan: ["sapo", "race", "trompo", "guajojo", "toborochi"],
       neutral: ["pinata", "wheel"],
-      no: ["chovena", "teleferico", "oruro"],
+      no: [],
     });
   });
 
-  it("con 8, el ideal de la carrera, el sapo y el trompo va primero, y chovena y De pie encajan justo en el mínimo", () => {
-    expect(grupos(8)).toEqual({
-      encajan: ["sapo", "race", "trompo", "guajojo", "toborochi", "chovena"],
-      neutral: ["pinata", "wheel"],
-      no: ["teleferico", "oruro"],
-    });
+  it("con 8 y con 12, todos los que tienen rango están en su ideal: el sapo, la carrera y el trompo van primero por puntaje", () => {
+    for (const n of [8, 12]) {
+      expect(grupos(n), String(n)).toEqual({
+        encajan: ["sapo", "race", "trompo", "guajojo", "toborochi"],
+        neutral: ["pinata", "wheel"],
+        no: [],
+      });
+    }
   });
 
-  it("con 12, chovena, el sapo, la carrera (el pelotón) y el trompo están en su ideal, y El Trueque entra por su mínimo", () => {
-    expect(grupos(12)).toEqual({
-      encajan: ["chovena", "sapo", "race", "trompo", "guajojo", "toborochi"],
-      neutral: ["pinata", "wheel"],
-      no: ["teleferico", "oruro"],
-    });
-  });
-
-  it("con 16, teleférico entra por su mínimo, y el sapo por la clasificatoria; El Trueque los pasa por puntaje", () => {
+  it("con 16, el trompo pasa de sus 14 y el sapo ya no está en su ideal (clasificatoria)", () => {
     expect(grupos(16)).toEqual({
-      encajan: ["chovena", "race", "guajojo", "toborochi", "sapo", "teleferico"],
-      neutral: ["pinata", "wheel"],
-      no: ["trompo", "oruro"],
-    });
-  });
-
-  it("con 30, El Trueque, chovena, teleférico y la carrera (el pelotón entero) están en su ideal; La Entrada entra por su mínimo y va al final; la ruleta sigue, neutral, hasta 200", () => {
-    expect(grupos(30)).toEqual({
-      encajan: ["chovena", "teleferico", "race", "guajojo", "toborochi", "sapo", "oruro"],
+      encajan: ["race", "guajojo", "toborochi", "sapo"],
       neutral: ["pinata", "wheel"],
       no: ["trompo"],
     });
   });
 
-  it("con 50, chovena y teleférico están en su ideal, y la carrera y La Entrada también encajan; el sapo pasa de su clasificatoria", () => {
+  it("con 30, la carrera (el pelotón entero), el Guajojó y El Toborochi están en su ideal", () => {
+    expect(grupos(30)).toEqual({
+      encajan: ["race", "guajojo", "toborochi", "sapo"],
+      neutral: ["pinata", "wheel"],
+      no: ["trompo"],
+    });
+  });
+
+  it("con 50, ninguno está en su ideal; el sapo pasa de su clasificatoria", () => {
     expect(grupos(50)).toEqual({
-      encajan: ["chovena", "teleferico", "race", "oruro", "guajojo", "toborochi"],
+      encajan: ["race", "guajojo", "toborochi"],
       neutral: ["pinata", "wheel"],
       no: ["sapo", "trompo"],
     });
   });
 
-  it("con 100, teleférico en su ideal; la carrera, con sus tandas, y La Entrada también encajan; chovena ya pasa de sus 80", () => {
-    expect(grupos(100)).toEqual({
-      encajan: ["teleferico", "race", "oruro", "guajojo", "toborochi"],
-      neutral: ["pinata", "wheel"],
-      no: ["sapo", "trompo", "chovena"],
-    });
+  it("con 100 y con 200, el Guajojó pasa de sus 64: quedan la carrera (con sus tandas) y El Toborochi", () => {
+    for (const n of [100, 200]) {
+      expect(grupos(n), String(n)).toEqual({
+        encajan: ["race", "toborochi"],
+        neutral: ["pinata", "wheel"],
+        no: ["sapo", "trompo", "guajojo"],
+      });
+    }
   });
 
-  it("con 200, teleférico, la carrera y La Entrada llegan justo a su máximo, y la piñata y la ruleta también", () => {
-    expect(grupos(200)).toEqual({
-      encajan: ["teleferico", "race", "oruro", "guajojo", "toborochi"],
-      neutral: ["pinata", "wheel"],
-      no: ["sapo", "trompo", "chovena"],
-    });
+  it("el Guajojó llega a 64 personas y con 65 no se ofrece, y dice por qué", () => {
+    const juego = (n: number) => recomendar(n).games.find((r) => r.game === "guajojo");
+    expect(juego(64)).toMatchObject({ fits: true, note: "rec.guajojo.alto" });
+    expect(juego(65)).toMatchObject({ fits: false, note: "rec.guajojo.largo", args: [65, 2, 64] });
+    expect((T.es["rec.guajojo.largo"] as (...a: number[]) => string)(65, 2, 64)).toBe("Con 65, no se ofrece: llega a 64.");
   });
 
-  it("Piñata solo tiene tope (200) y La Entrada va de 30 a 200 (docs/juegos.md)", () => {
+  it("Piñata solo tiene tope (200)", () => {
     const juego = (g: Game, n: number) => recomendar(n).games.find((r) => r.game === g);
     for (const n of [1, 2, 30, 200]) expect(juego("pinata", n), `pinata ${n}`).toMatchObject({ fits: null, note: null });
     expect(juego("pinata", 201)).toMatchObject({ fits: false, note: "rec.pinata.largo" });
-    expect(juego("oruro", 29)).toMatchObject({ fits: false, note: "rec.oruro.corto" });
-    expect(juego("oruro", 30)).toMatchObject({ fits: true, ideal: false, note: "rec.oruro.alto" });
-    expect(juego("oruro", 200)).toMatchObject({ fits: true, ideal: false, note: "rec.oruro.alto" });
-    expect(juego("oruro", 201)).toMatchObject({ fits: false, note: "rec.oruro.largo" });
   });
 
-  it("La Entrada, el Guajojó y El Toborochi, sin puntaje, van al final de los recomendados cuando no están en su ideal, y La Entrada nunca es la primera si otra encaja", () => {
-    const sinPuntaje = ["oruro", "guajojo", "toborochi"];
+  it("el Guajojó y El Toborochi, sin puntaje, van al final de los recomendados cuando no están en su ideal", () => {
+    const sinPuntaje = ["guajojo", "toborochi"];
     for (let n = 2; n <= 200; n++) {
       const rec = recomendar(n).games.filter((r) => r.fits === true);
       const encajan = rec.map((r) => r.game);
       const finales = rec.filter((r) => sinPuntaje.includes(r.game) && !r.ideal).map((r) => r.game);
       expect(encajan.slice(encajan.length - finales.length), `n=${n}`).toEqual(finales);
-      if (encajan.length > 1) expect(encajan[0], `n=${n}`).not.toBe("oruro");
     }
   });
 
@@ -233,14 +228,14 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
     expect(nota("race", 201)).toBe("rec.race.largo");
     expect(nota("race", 1)).toBe("rec.race.corto");
     expect(nota("sapo", 20)).toBe("rec.sapo.alto");
-    expect(nota("chovena", 70)).toBe("rec.chovena.alto");
-    expect(nota("teleferico", 170)).toBe("rec.teleferico.alto");
+    expect(nota("trompo", 10)).toBe("rec.trompo.ideal");
+    expect(nota("trompo", 15)).toBe("rec.trompo.largo");
   });
 
   it("los que salieron del selector no se ofrecen nunca, para ninguna cantidad", () => {
     for (let n = 0; n <= 210; n++) {
       const nombres = recomendar(n).games.map((r) => r.game);
-      for (const fuera of ["tombola", "pasanaku", "stellar", "luz", "ledger", "rockets", "totora"]) {
+      for (const fuera of ["tombola", "pasanaku", "stellar", "luz", "ledger", "rockets", "totora", "quien", "trueque", "chovena", "teleferico", "oruro"]) {
         expect(nombres, `${fuera} con ${n}`).not.toContain(fuera);
       }
     }
@@ -255,7 +250,7 @@ describe("recomendar: qué juegos sirven para cuántas personas (auditoría, sec
 describe("rangoVisible: lo que dice la tarjeta del selector bajo el nombre", () => {
   it("va del mínimo (2 si el juego no tiene) al máximo", () => {
     expect(Object.fromEntries(SELECTOR.map((g) => [g, rangoVisible(g)]))).toEqual({
-      race: "2–200", sapo: "2–40", trompo: "2–14", chovena: "8–80", pinata: "2–200", wheel: "2–200", teleferico: "16–200", oruro: "30–200", guajojo: "2–200", toborochi: "2–200",
+      race: "2–200", sapo: "2–40", trompo: "2–14", pinata: "2–200", wheel: "2–200", guajojo: "2–64", toborochi: "2–200",
     });
   });
 
