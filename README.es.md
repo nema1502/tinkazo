@@ -37,7 +37,7 @@ Tinkazo decide quién se lleva algo que ya se está regalando. Nadie paga por pa
 - **Nadie pone plata.** El premio lo pone quien organiza o un patrocinador, nunca los participantes, así que nadie gana con la plata de otros participantes.
 - **El contrato no guarda fondos.** Guarda la huella de la lista, los datos del sorteo y el resultado, nunca los nombres de la lista.
 - **Tinkazo nunca toca lo que se reparte.** Lo entrega quien organiza, como siempre, y Tinkazo no se queda con ninguna parte. Una campaña de empresa con premios en dólares digitales (USDC) le paga a Tinkazo el costo del servicio desde la cuenta de la empresa, aparte de los premios y nunca de ellos ([Qué cuesta](#qué-cuesta)). Participar sigue gratis, y quien ganó recibe el premio entero ([docs/premios.md](docs/premios.md)).
-- **Recibir un premio es gratis.** También si llega a una cuenta de Google de Tinkazo. Solo retirar de esa cuenta a otra tiene un costo ([Qué cuesta](#qué-cuesta)).
+- **Recibir un premio es gratis.** También si llega a una cuenta de Google de Tinkazo. Quien lo recibe paga solo si después lo retira a otra cuenta ([Qué cuesta](#qué-cuesta)).
 
 Entrar a un sorteo es gratis, siempre, sin nada que comprar. El marco legal, país por país, está en [docs/legal.md](docs/legal.md). Algunos identificadores del contrato todavía dicen *raffle* (`tinkazo-raffle`, `raffle_id`), de antes de que el nombre se asentara. Son parte de la interfaz del contrato desplegado, así que quedan como están.
 
@@ -208,6 +208,7 @@ Las proyecciones valen mientras el estado vivo de la red siga bajo los 2.000 MB 
 - **Sorteos oficiales.** Quien organiza y entra con Google puede recibir 5 sorteos oficiales gratis cada mes, mientras haya lugar. Los primeros 5 valen 60 días, y los de cada mes siguiente, hasta que ese mes termina. Un cupón suma más, y un sorteo de más de 50 ganadores usa dos.
 - **Campañas de empresa.** Una campaña con premios en dólares digitales (USDC) le paga a Tinkazo el 2 % del total de los premios, con un mínimo de 1,50 dólares digitales, y 0,50 por cada premio que se le manda a quien ganó desde el panel de la campaña. La empresa paga el costo del servicio desde su propia cuenta antes de abrir la inscripción, y todo se suma a los premios, nunca sale de ellos: para repartir 120 en tres premios de 40, carga 123,90.
 - **Retiros.** Pasar dólares digitales de una cuenta de Google de Tinkazo a otra cuenta cuesta 0,50 por retiro, y lo menos que se retira son 1,50.
+- **Envío de premios fuera de una campaña.** Pagarle a quien ganó desde una cuenta de Google de Tinkazo, con premios de 1 dólar digital o más, cuesta lo mismo que en una campaña: 0,50 por premio. Se suma al premio, que llega entero, y la pantalla dice el total antes de pagar.
 
 Están por salir dos opciones pagas más para quien organiza: más sorteos oficiales y la inscripción desde el celular para eventos con premio en mano. Sus precios están en [Lo que viene](#lo-que-viene), y los números vigentes, siempre en la [página de precios](https://tinkazo.app/precios.html) ([diseño](docs/premios.md)).
 

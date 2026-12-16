@@ -2542,6 +2542,17 @@ export const T: Record<Lang, Dict> = {
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
+    // El costo de mandar un premio desde la cuenta de Google: el mismo que el del retiro y que el del envío de cada premio de
+    // una campaña, con el mismo marcador {c}. Dicho en precios y en los términos.
+    prEnvioT: "Lo que cuesta mandar un premio",
+    prEnvio:
+      "Mandar un premio en dólares digitales desde tu cuenta de Tinkazo cuesta {c} dólares digitales por premio, también fuera de una campaña. " +
+      "Se suma al premio y lo ves antes de pagar: quien gana recibe el premio entero. El premio más chico que se manda es de {l} dólar digital.",
+    tmEnvioT: "Si mandás un premio desde tu cuenta",
+    tmEnvioB:
+      "Mandar un premio en dólares digitales desde tu cuenta de Google de Tinkazo cuesta {c} dólares digitales por premio, " +
+      "dentro o fuera de una campaña. Lo paga quien organiza, en el mismo pago que el premio: si el premio no sale, no se cobra nada, " +
+      "y quien gana lo recibe entero. Lo ves antes de confirmar. El premio más chico que se manda es de {l} dólar digital.",
     // La inscripción en tu evento, dicha en precios, en los términos y en la tarjeta de la campaña de empresa. {chico} y {grande}
     // son los precios hasta 150 y hasta 300 personas, y {x} lo que se pone para repartir 120 en 3 premios de 40
     // (src/evento-texto.ts). Solo entran con el cobro del evento prendido. Con solo el primer cobro (premio en mano) valen los textos
@@ -5782,6 +5793,17 @@ export const T: Record<Lang, Dict> = {
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
+    // The cost of sending a prize from the Google account: the same as withdrawing and as sending each prize of a campaign,
+    // with the same {c} placeholder. Said on pricing and in the terms.
+    prEnvioT: "What sending a prize costs",
+    prEnvio:
+      "Sending a prize in digital dollars from your Tinkazo account costs {c} digital dollars per prize, outside a campaign too. " +
+      "It is added to the prize and you see it before paying: the winner gets the whole prize. The smallest prize you can send is {l} digital dollar.",
+    tmEnvioT: "If you send a prize from your account",
+    tmEnvioB:
+      "Sending a prize in digital dollars from your Tinkazo Google account costs {c} digital dollars per prize, " +
+      "inside or outside a campaign. The organizer pays it, in the same payment as the prize: if the prize does not go out, nothing is charged, " +
+      "and the winner gets the whole prize. You see it before you confirm. The smallest prize you can send is {l} digital dollar.",
     // The sign-up for your event, said on pricing, in the terms and on the company campaign card. {chico} and {grande} are the
     // prices for up to 150 and up to 300 people, and {x} what you put in to give away 120 in 3 prizes of 40
     // (src/evento-texto.ts). They only appear with the event charge on. With only the first charge (prize handed over in person) the

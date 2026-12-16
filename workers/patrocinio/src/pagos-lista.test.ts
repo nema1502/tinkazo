@@ -30,14 +30,16 @@ const patrocinadora = Keypair.random();
 const sorteadora = Keypair.random();
 const cobros = Keypair.random();
 const COBROS = cobros.publicKey();
-/** El costo exacto del retiro: 0,50 USDC en diezmillonésimas. */
+/** El costo exacto de cada envío, el del premio y el del retiro: 0,50 USDC en diezmillonésimas. */
 const COSTO = 5_000_000;
+/** El pago del costo, como lo arma el sitio: la segunda operación de las dos formas. */
+const pagoDelCosto = (monto = "0.5000000") => pagoUsdc(COBROS, monto);
 
 const reglas = (forma: FormaDePago): ReglasDePago => ({
   passphrase: Networks.PUBLIC,
   forma,
   cuentaCobros: COBROS,
-  costoRetiro: COSTO,
+  costo: COSTO,
   cuentasDelPortero: [patrocinadora.publicKey(), sorteadora.publicKey(), COBROS],
 });
 
@@ -55,17 +57,20 @@ function aceptado(l: LecturaDePago): PagoLeido {
 }
 
 describe("el lector de pagos acepta lo que debe", () => {
-  it("un premio bien armado, con su hash, su cuenta, su nota y su destino", () => {
+  it("un premio bien armado, con su hash, su cuenta, su nota, su destino y su costo después del premio entero", () => {
     const persona = otraCuenta();
     const t = armar("premio", { persona, sorteo: "5", puesto: 0 });
     expect(aceptado(leerPago(t.xdr, reglas("premio")))).toEqual({
       forma: "premio",
       hash: t.hash,
       cuenta: origen.publicKey(),
-      salidas: [{ destino: persona, monto: 30_000_000n }],
+      salidas: [
+        { destino: persona, monto: 30_000_000n },
+        { destino: COBROS, monto: 5_000_000n },
+      ],
       nota: { tipo: "texto", valor: "tk:premio:5:0" },
       venceS: AHORA_DE_PRUEBA + 240,
-      feeDeclarado: 1000,
+      feeDeclarado: 2000,
       premio: { sorteo: "5", puesto: 0, destino: persona },
     });
   });
@@ -126,7 +131,7 @@ describe("el lector de pagos rechaza lo que no tiene exactamente la forma", () =
 
   it.each(OTRAS)("en lugar del pago, un %s da tipo", (nombre, hacer) => {
     // Sin nota: el SDK no arma una invocación de contrato con nota, y de todos modos el tipo se mira antes.
-    expect(dice(leerComo("premio", { operaciones: [hacer()], nota: null }))).toBe(`tipo/${nombre}`);
+    expect(dice(leerComo("premio", { operaciones: [hacer(), pagoDelCosto()], nota: null }))).toBe(`tipo/${nombre}`);
   });
 
   it("el costo del retiro cambiado por otra operación da tipo", () => {
@@ -149,7 +154,7 @@ describe("el lector de pagos rechaza lo que no tiene exactamente la forma", () =
     ["otro código con el emisor de Circle", new Asset("EURC", EMISOR_USDC), "otro"],
     ["USDC de doce letras", new Asset("USDCUSDCUSDC", EMISOR_USDC), "otro"],
   ])("en el premio, pagar en %s da activo", (_nombre, activo, detalle) => {
-    expect(dice(leerComo("premio", { operaciones: [pagoUsdc(otraCuenta(), "1.0000000", activo)] }))).toBe(`activo/${detalle}`);
+    expect(dice(leerComo("premio", { operaciones: [pagoUsdc(otraCuenta(), "1.0000000", activo), pagoDelCosto()] }))).toBe(`activo/${detalle}`);
   });
 
   it("en el retiro, pagar el costo en XLM da activo", () => {
@@ -201,7 +206,7 @@ describe("el lector de pagos rechaza lo que no tiene exactamente la forma", () =
     ["la misma cuenta", () => origen.publicKey()],
     ["otra cuenta", otraCuenta],
   ])("una operación con origen propio (%s) da origen-de-operacion", (_nombre, quien) => {
-    const operaciones = [Operation.payment({ destination: otraCuenta(), asset: USDC_DE_CIRCLE, amount: "1", source: quien() })];
+    const operaciones = [Operation.payment({ destination: otraCuenta(), asset: USDC_DE_CIRCLE, amount: "1", source: quien() }), pagoDelCosto()];
     expect(dice(leerComo("premio", { operaciones }))).toBe("origen-de-operacion/propio");
   });
 
@@ -264,8 +269,10 @@ describe("el lector de pagos rechaza lo que no tiene exactamente la forma", () =
     expect(dice(leerComo("retiro", { fee: 1001 }))).toBe("fee-alta/inclusion");
   });
 
-  it("la comisión justa pasa: 1000 en el premio y 2000 en el retiro", () => {
-    expect(aceptado(leerComo("premio", { fee: 1000 })).feeDeclarado).toBe(1000);
+  it("la comisión justa pasa: 2000 en el premio y en el retiro, que llevan dos pagos cada uno", () => {
+    expect(aceptado(leerComo("premio", { fee: 1000 })).feeDeclarado).toBe(2000);
+    expect(aceptado(leerComo("premio", { feeTotal: 2000 })).feeDeclarado).toBe(2000);
+    expect(dice(leerComo("premio", { feeTotal: 2001 }))).toBe("fee-alta/inclusion");
     expect(aceptado(leerComo("retiro", { feeTotal: 2000 })).feeDeclarado).toBe(2000);
   });
 
@@ -300,10 +307,10 @@ describe("el lector de pagos rechaza lo que no tiene exactamente la forma", () =
     expect(l.ok ? "ok" : l.hash).toBe(t.hash);
   });
 
-  it("un retiro sin cuenta de cobros o sin costo configurado no se acepta nunca", () => {
-    const sinCobros: ReglasDePago = { ...reglas("retiro"), cuentaCobros: null, cuentasDelPortero: [patrocinadora.publicKey()] };
-    expect(dice(leerComo("retiro", {}, sinCobros))).toBe("costo-destino/sin-configurar");
-    expect(dice(leerComo("retiro", {}, { ...reglas("retiro"), costoRetiro: null }))).toBe("costo-destino/sin-configurar");
+  it.each(["premio", "retiro"] as const)("un %s sin cuenta de cobros o sin costo configurado no se acepta nunca", (forma) => {
+    const sinCobros: ReglasDePago = { ...reglas(forma), cuentaCobros: null, cuentasDelPortero: [patrocinadora.publicKey()] };
+    expect(dice(leerComo(forma, {}, sinCobros))).toBe("costo-destino/sin-configurar");
+    expect(dice(leerComo(forma, {}, { ...reglas(forma), costo: null }))).toBe("costo-destino/sin-configurar");
   });
 });
 
@@ -351,10 +358,78 @@ describe("la nota del retiro nunca se lee como la orden de una compra", () => {
   });
 });
 
+describe("el premio lleva su costo, como el retiro", () => {
+  it("(ataque) un premio sin los 0,50, con un solo pago como el que armaba el sitio antes, da sin-costo", () => {
+    const persona = otraCuenta();
+    const soloElPremio = leerComo("premio", { operaciones: [pagoUsdc(persona, "3.0000000")] });
+    expect(dice(soloElPremio)).toBe("sin-costo/premio");
+    // El rechazo trae el hash: si ese sobre ya estuviera en el aire, la respuesta lo diría.
+    expect(soloElPremio.ok ? "ok" : soloElPremio.hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("(ataque) un retiro con un solo pago, sin su costo, también da sin-costo", () => {
+    expect(dice(leerComo("retiro", { operaciones: [pagoUsdc(otraCuenta(), "1.0000000")] }))).toBe("sin-costo/retiro");
+  });
+
+  it("con los 0,50 exactos a la cuenta de cobros pasa, y quien gana recibe el premio entero", () => {
+    const persona = otraCuenta();
+    const p = aceptado(leerComo("premio", { persona, monto: "40.0000000" }));
+    expect(p.salidas).toEqual([
+      { destino: persona, monto: 400_000_000n },
+      { destino: COBROS, monto: 5_000_000n },
+    ]);
+    expect(p.premio).toEqual({ sorteo: "5", puesto: 0, destino: persona });
+  });
+
+  it.each([
+    ["de menos (0,49)", "0.4900000"],
+    ["de más (0,51)", "0.5100000"],
+    ["de un stroop menos", "0.4999999"],
+  ])("(ataque) el costo del premio %s da costo-monto", (_nombre, costo) => {
+    expect(dice(leerComo("premio", { costo }))).toBe("costo-monto/segunda");
+  });
+
+  it("(ataque) el costo del premio a otra cuenta da costo-destino", () => {
+    const l = leerComo("premio", { operaciones: [pagoUsdc(otraCuenta(), "3.0000000"), pagoUsdc(otraCuenta(), "0.5000000")] });
+    expect(dice(l)).toBe("costo-destino/segunda");
+  });
+
+  it("(ataque) el costo primero y el premio después da destino-cobros", () => {
+    const l = leerComo("premio", { operaciones: [pagoDelCosto(), pagoUsdc(otraCuenta(), "3.0000000")] });
+    expect(dice(l)).toBe("destino-cobros/premio");
+  });
+
+  it("(ataque) el costo en XLM da activo", () => {
+    const l = leerComo("premio", { operaciones: [pagoUsdc(otraCuenta(), "3.0000000"), pagoUsdc(COBROS, "0.5000000", Asset.native())] });
+    expect(dice(l)).toBe("activo/nativo");
+  });
+
+  it("(ataque) el costo a la M de la cuenta de cobros da destino-m", () => {
+    const l = leerComo("premio", { operaciones: [pagoUsdc(otraCuenta(), "3.0000000"), pagoUsdc(direccionM(COBROS), "0.5000000")] });
+    expect(dice(l)).toBe("destino-m/multiplexado");
+  });
+
+  it("nunca dos costos en un envío: un premio que suma el costo del retiro tiene tres pagos y da operaciones", () => {
+    const l = leerComo("premio", { operaciones: [pagoUsdc(otraCuenta(), "3.0000000"), pagoDelCosto(), pagoDelCosto()] });
+    expect(dice(l)).toBe("operaciones/3");
+  });
+
+  it("un premio con un costo de origen propio, solo en la segunda operación, da origen-de-operacion", () => {
+    const costoConOrigen = Operation.payment({ destination: COBROS, asset: USDC_DE_CIRCLE, amount: "0.5", source: origen.publicKey() });
+    expect(dice(leerComo("premio", { operaciones: [pagoUsdc(otraCuenta(), "3.0000000"), costoConOrigen] }))).toBe("origen-de-operacion/propio");
+  });
+
+  it("un premio con un monto menor que el costo pasa igual: el costo lo cubre, y el mínimo de un dólar es del sitio", () => {
+    const p = aceptado(leerComo("premio", { monto: "0.0000001" }));
+    expect(p.salidas.map((s) => s.monto)).toEqual([1n, 5_000_000n]);
+  });
+});
+
 describe("el lector de pagos no mezcla las dos formas", () => {
-  it("un retiro mandado como premio da forma, y un premio mandado como retiro también", () => {
-    expect(dice(leerPago(armar("retiro").xdr, reglas("premio")))).toBe("forma/de-retiro");
-    expect(dice(leerPago(armar("premio").xdr, reglas("retiro")))).toBe("forma/de-premio");
+  it("las dos llevan dos pagos y las separa la nota: un retiro mandado como premio da nota, y un premio mandado como retiro también", () => {
+    expect(dice(leerPago(armar("retiro").xdr, reglas("premio")))).toBe("nota/premio");
+    expect(dice(leerPago(armar("retiro", { nota: Memo.text("tkz-retiro") }).xdr, reglas("premio")))).toBe("nota/premio");
+    expect(dice(leerPago(armar("premio").xdr, reglas("retiro")))).toBe("nota/retiro");
   });
 });
 
