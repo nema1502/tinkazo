@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   esParaElla: true,
   sellos: [] as unknown[],
   leidas: 0,
+  sinCadena: false,
   nombres: [] as string[],
   refrescar: vi.fn(),
   buscar: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock("../stellar/seals", async (orig) => ({
   ...(await orig<typeof import("../stellar/seals")>()),
   escanearContrato: async () => {
     h.leidas++;
+    if (h.sinCadena) return null;
     return { todos: h.sellos, truncated: false, leerGanadores: async () => undefined };
   },
   sealsOfAccount: async (quien: string) => {
@@ -69,7 +71,7 @@ const oferta = (): HTMLElement | null => document.getElementById("hist-otros-apa
 beforeEach(async () => {
   vi.resetModules();
   vi.stubEnv("VITE_LLAVE", "1");
-  Object.assign(h, { esParaElla: true, sellos: [], leidas: 0, nombres: [], cargar: async () => ({}) });
+  Object.assign(h, { esParaElla: true, sellos: [], leidas: 0, sinCadena: false, nombres: [], cargar: async () => ({}) });
   h.refrescar.mockReset().mockResolvedValue(false);
   h.buscar.mockReset();
   h.retomar.mockReset();
@@ -151,10 +153,51 @@ describe("la línea que ofrece buscar los de otro aparato", () => {
     expect(oferta()).not.toBeNull();
   });
 
+  it("si otra parte de la página se entera tarde de una cuenta suya, la línea sigue ahí y en un toque aparece su sorteo", async () => {
+    h.sellos = [sello()];
+    const hist = await import("./history");
+    hist.renderHistory(ANA);
+    await calma();
+    expect(hist.historyOf(ANA)).toEqual([]);
+    // El panel de la cuenta lee el estado cuando la cadena ya contestó sin esa cuenta.
+    await anotar([C_DE_ANA]);
+    hist.renderHistory(ANA);
+    await calma();
+    expect(hist.historyOf(ANA)).toEqual([]);
+    h.refrescar.mockResolvedValue(true);
+    oferta()?.querySelector("button")?.click();
+    await calma();
+    expect(hist.historyOf(ANA).map((e) => e.id)).toEqual(["42"]);
+    expect(h.buscar).not.toHaveBeenCalled();
+  });
+
+  it("queda anotado que se buscó solo cuando la cadena los trajo: si la cadena falló, al volver a abrir se ofrece otra vez", async () => {
+    const { misCuentas } = await import("../llave/sin-resolver");
+    h.refrescar.mockImplementation(async () => {
+      await anotar([C_DE_ANA]);
+      return true;
+    });
+    const hist = await import("./history");
+    hist.renderHistory(ANA);
+    await calma();
+    h.sinCadena = true;
+    oferta()?.querySelector("button")?.click();
+    await calma();
+    expect(oferta()?.textContent).toBe("No pudimos buscarlos. Probá de nuevo en un momento. Buscarlo");
+    expect(misCuentas("testnet", ANA, localStorage).confirmadas).toBeNull();
+    h.sinCadena = false;
+    const antes = Date.now();
+    oferta()?.querySelector("button")?.click();
+    await calma();
+    expect(oferta()?.textContent).toBe("No encontramos otros sorteos tuyos.");
+    expect(misCuentas("testnet", ANA, localStorage).confirmadas).toBeGreaterThanOrEqual(antes);
+    expect(misCuentas("testnet", ANA, localStorage).cuentas).toEqual([C_DE_ANA]);
+  });
+
   it("buscarlo confirma con Google y el sorteo del otro aparato aparece", async () => {
     h.sellos = [sello()];
     h.buscar.mockImplementation(async (_acciones: unknown, alSaber: () => void) => {
-      await anotar([C_DE_ANA], Date.now());
+      await anotar([C_DE_ANA]);
       alSaber();
     });
     const hist = await import("./history");
@@ -170,7 +213,7 @@ describe("la línea que ofrece buscar los de otro aparato", () => {
 
   it("si no había otros lo dice, y si el módulo no baja también, con el botón para probar de nuevo", async () => {
     h.refrescar.mockImplementation(async () => {
-      await anotar([], Date.now());
+      await anotar([]);
       return true;
     });
     const hist = await import("./history");

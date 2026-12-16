@@ -6,7 +6,7 @@
  * - a la cadena se le pregunta también por las cuentas de sellar de la persona (`sellosDeLaPersona`): las de este aparato, las que
  *   dicen sus filas de Mis sorteos y las que dijo el servicio (`misCuentas` en `src/llave/sin-resolver.ts`);
  * - las de sus otros aparatos las sabe solo el servicio, y para decirlas pide confirmar con Google: Mis sorteos lo ofrece en una línea
- *   (`pintarLaOferta`), a quien puede sellar con la llave y no lo confirmó hace poco;
+ *   (`pintarLaOferta`), a quien puede sellar con la llave y no los buscó hace poco;
  * - un sorteo sellado en otro aparato y sin sortear se retoma trayendo su lista (`traerLaLista`): los nombres no se publican nunca,
  *   así que no hay de dónde leerlos, y la huella dice si es la misma.
  *
@@ -15,7 +15,7 @@
  */
 import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
-import { misCuentas } from "../llave/sin-resolver";
+import { anotarMisCuentas, misCuentas } from "../llave/sin-resolver";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/quicknet";
 import { app } from "../state";
@@ -101,7 +101,7 @@ export async function sellosDeLaPersona(persona: string, contratos: readonly Con
 
 /* ------------------------------------------------ la línea que ofrece buscarlos */
 
-/** Cuánto vale haber confirmado con Google: después la línea vuelve, porque la persona pudo sellar con un aparato nuevo. */
+/** Cuánto vale haberlos buscado: después la línea vuelve, porque la persona pudo sellar con un aparato nuevo. */
 export const VALE_LA_CONFIRMACION_MS = 12 * 3600_000;
 /** Lo más que se espera a que baje el módulo de la llave en ese toque. */
 const TOPE_DEL_MODULO_MS = 15_000;
@@ -125,7 +125,7 @@ const ID = "hist-otros-aparatos";
 /** En qué está la búsqueda de cada persona en esta página (la línea se vuelve a pintar con la lista). */
 let estado: { organizer: string; que: "buscando" | "listo" | "nada" | "noSePudo" } | null = null;
 
-/** Si ahora corresponde ofrecerlo: puede sellar con la llave acá, y no lo confirmó hace poco. */
+/** Si ahora corresponde ofrecerlo: puede sellar con la llave acá, y no los buscó hace poco. */
 function corresponde(organizer: string): boolean {
   if (!laLlaveEsParaQuienEntro()) return false;
   const cuando = misCuentas(redDeLaPagina(), organizer, almacen()).confirmadas;
@@ -180,6 +180,8 @@ async function buscar(o: OfertaDeBuscar): Promise<void> {
     const got = await o.preguntar().catch(() => null);
     if (!o.sigue()) return decir(null);
     if (!got) return decir("noSePudo");
+    // Recién con los sorteos en la lista se da por buscado: saber las cuentas, o que la cadena no conteste, no alcanza.
+    anotarMisCuentas(redDeLaPagina(), o.organizer, [], almacen(), Date.now());
     o.poner(got);
     decir(o.cuantos() > antes ? "listo" : "nada");
   };

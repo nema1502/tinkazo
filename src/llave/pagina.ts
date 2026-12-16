@@ -801,14 +801,17 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     });
   }
 
-  /** El estado de quien está adentro, con su sesión del portero. Las cuentas que trae quedan anotadas para Mis sorteos. */
+  /**
+   * El estado de quien está adentro, con su sesión del portero. Las cuentas que trae quedan anotadas para Mis sorteos, sin dar por
+   * buscados sus sorteos: el panel de la cuenta también pasa por acá, y la lista de la página pudo armarse antes de saberlas.
+   */
   async function leerEstadoDeLaPersona(): Promise<EstadoConSesion> {
     const quien = persona();
     const r = await estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana, quien);
     // Las que llegaron a existir, en cualquier estado: lo que selló una marcada perdida sigue siendo de la persona.
     if (r.tipo === "estado" && quien !== null) {
       const suyas = r.estado.llaves.filter((l) => l.estado !== "creando" && l.estado !== "rechazada").map((l) => l.cuenta);
-      anotarMisCuentas(red, quien, suyas, almacen(), ahora());
+      anotarMisCuentas(red, quien, suyas, almacen());
     }
     return r;
   }

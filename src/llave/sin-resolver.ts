@@ -182,7 +182,7 @@ export function hayCuentaGuardada(red: string, almacen: SoloLeer | null, persona
 export const MAX_MIS_CUENTAS = 40;
 export const MAX_PERSONAS = 12;
 
-/** Lo que se sabe de las cuentas de sellar de una persona, y cuándo lo confirmó el servicio por última vez (null: nunca). */
+/** Lo que se sabe de las cuentas de sellar de una persona, y cuándo Mis sorteos terminó de buscar los de todas (null: nunca). */
 export interface MisCuentas {
   cuentas: string[];
   confirmadas: number | null;
@@ -200,8 +200,8 @@ export function misCuentas(red: string, persona: string | null, almacen: SoloLee
 }
 
 /**
- * Suma cuentas de sellar a las que se sabe que son de `persona`. Con `confirmadas`, las acaba de decir el servicio (todas las de
- * esa persona), y se anota cuándo. Se guardan con la marca de la persona, nunca con su dirección. Nunca lanza.
+ * Suma cuentas de sellar a las que se sabe que son de `persona`. Con `confirmadas`, Mis sorteos acaba de traer los sorteos de todas
+ * las que dijo el servicio, y se anota cuándo (`llave-historia.ts`). Se guardan con la marca de la persona, nunca con su dirección. Nunca lanza.
  */
 export function anotarMisCuentas(red: string, persona: string | null, cuentas: readonly string[], almacen: LeerYEscribir | null, confirmadas?: number): void {
   if (!persona || !almacen) return;

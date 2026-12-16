@@ -1535,7 +1535,8 @@ describe("las cuentas de los otros aparatos, para Mis sorteos", () => {
     await calma();
     expect(supo).toBe(1);
     expect(armazon()).toBeNull();
-    expect(misCuentas("testnet", ANA.direccion, m.almacen)).toEqual({ cuentas: [otro.cuenta], confirmadas: T0 });
+    // Saberlas no es haber buscado sus sorteos: eso lo anota Mis sorteos cuando los trae.
+    expect(misCuentas("testnet", ANA.direccion, m.almacen)).toEqual({ cuentas: [otro.cuenta], confirmadas: null });
     expect(m.enElPedido).toHaveLength(0);
   });
 
