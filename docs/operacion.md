@@ -1238,7 +1238,7 @@ curl -sS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/jso
 | `{"ok":true,"repetido":true}` | Ya estaba marcado, por ella o por nosotros. No cambió nada ni sale otro aviso | Decirle desde cuándo (`perdida` en la lista) |
 | `404 cuenta` | Esa cuenta no existe | Copiarla de nuevo de la lista, entera |
 | `409 otro-correo` | Existe, pero su dueña tiene otro correo. No se tocó nada | El mismo texto que con la lista vacía |
-| `409 creando` | Todavía se está creando | Esperar unos minutos, volver a ver la lista y repetirlo cuando diga `activa`. Si desapareció de la lista, nunca llegó a crearse y no hay nada que marcar |
+| `409 creando` | Todavía se está creando | Esperar unos minutos, volver a ver la lista y repetirlo apenas esté `activa`. Si desapareció de la lista, nunca llegó a crearse y no hay nada que marcar |
 | `400 cuerpo` | El correo o la cuenta están mal escritos | Corregirlos |
 | `503 apagado` | Faltan las tablas de la llave | Mirar el registro del servicio |
 
