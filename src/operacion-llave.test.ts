@@ -39,6 +39,29 @@ describe("docs/operacion.md: el orden para prender la llave", () => {
   });
 });
 
+/** El renglón que empieza con `inicio` (un punto de una lista), hasta el salto de línea. */
+function renglon(texto: string, inicio: string): string {
+  const desde = texto.indexOf(inicio);
+  expect(desde, inicio).toBeGreaterThan(-1);
+  const hasta = texto.indexOf("\n", desde);
+  return texto.slice(desde, hasta === -1 ? undefined : hasta);
+}
+
+describe("el gratis de cada mes entre la llave y el proveedor: lo que no se puede unir", () => {
+  // Un regalo del proveedor sin ficha leída o sin correo no deja la huella de su correo, así que nada lo une con la persona de la
+  // llave: los dos documentos lo dicen como límite, junto a la regla del tope del mes, que es lo que lo acota.
+  it("el README del portero lo dice junto al tope del mes, con las dos marcas y cómo se repara la de sin ficha", () => {
+    const limite = renglon(readme, "- **Lo que no se puede unir**");
+    expect(readme.indexOf("- **Lo que no se puede unir**")).toBeGreaterThan(readme.indexOf("- **El tope del mes acota lo que se repite cada mes**"));
+    for (const t of ["`proveedor-sin-ficha`", "`proveedor-sin-correo`", "`GRATIS_MES_TOPE`", "relleno"]) expect(limite, t).toContain(t);
+  });
+
+  it("docs/operacion.md lo dice en el camino de la llave", () => {
+    const camino = renglon(operacion, "- **Con la llave de quien organiza, un solo camino por persona.**");
+    for (const t of ["`proveedor-sin-ficha`", "`proveedor-sin-correo`", "límite"]) expect(camino, t).toContain(t);
+  });
+});
+
 describe("docs/operacion.md: para apagarla", () => {
   const apagar = parrafo(operacion, "**Para apagarla**");
 

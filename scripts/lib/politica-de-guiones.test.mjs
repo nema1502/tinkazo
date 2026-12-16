@@ -343,6 +343,13 @@ describe("los orígenes del código y la política", () => {
     ).toEqual([]);
   });
 
+  it("el control de las direcciones no cuenta las políticas de vercel.json: son más de dos y las nombra todas", () => {
+    expect(todasLasPoliticas(vercel).length).toBeGreaterThan(2);
+    const control = leer("scripts/check-politica-de-guiones.mjs");
+    expect(control).not.toMatch(/las dos políticas/);
+    expect(control).toContain("de cada política de vercel.json (la general y las dos con el botón de Google)");
+  });
+
   it("cada lugar que nombra la política lo usa algo: el código, el kit de cuentas o el botón de Google", () => {
     const direcciones = corpus.flatMap((a) => a.direcciones.map((d) => d.direccion));
     const sobrantes = [];
