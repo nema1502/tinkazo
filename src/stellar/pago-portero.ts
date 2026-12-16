@@ -3,13 +3,13 @@ import { TOPE_CUPO_MS, TOPE_PAGO_MS } from "./patrocinador";
 
 /**
  * El cliente del servicio de comisiones para los pagos que hace una cuenta de Google: el pago del premio de un sorteo y
- * el retiro con su costo. La cuenta firma sin el patrocinio del proveedor de cuentas y lo firmado se manda acá, al
+ * el retiro, cada uno con su costo. La cuenta firma sin el patrocinio del proveedor de cuentas y lo firmado se manda acá, al
  * portero, que paga la comisión de la red con su propia cuenta. Nunca vuelve al envío del proveedor.
  *
  * Tres pedidos al portero y uno a la red:
  *
  * - `mirarPagos`: el bloque `pagos` de `GET /v1/patrocinio/cupo`. Se mira antes de pedir una firma, que cuesta: si el
- *   portero no atiende esa forma, si exige otro costo de retiro o si la cuenta ya tiene un pago en el aire, no se firma.
+ *   portero no atiende esa forma, si exige otro costo en ella o si la cuenta ya tiene un pago en el aire, no se firma.
  * - `pedirElPago`: `POST /v1/patrocinio/pago` con la forma y el sobre firmado, una vez.
  * - `mandarElPago`: el pedido entero con sus reintentos. Reenviar el mismo sobre es inofensivo (tiene el mismo hash y la
  *   red aplica una sola transacción por secuencia), así que solo se reenvía ese, nunca otro. Lo que no es un rechazo claro
@@ -34,6 +34,11 @@ export interface PagosDelPortero {
   retiro: boolean;
   /** El costo del retiro que exige, en stroops, o `null` si no está configurado. */
   costoRetiro: bigint | null;
+  /**
+   * El costo que exige en el pago de un premio, en stroops, o `null` si no lo dice: un portero de antes, que pagaba el premio
+   * sin costo, no lo trae. Sin él no se pide la firma de un premio.
+   */
+  costoPremio: bigint | null;
   /** El pago de esta cuenta que sigue en el aire, si hay uno: su hash, su forma y hasta cuándo puede entrar (segundos). */
   enCurso: { hash: string; forma: FormaDelPago; vence: number } | null;
 }
@@ -64,7 +69,8 @@ function enCursoDelCupo(x: unknown): PagosDelPortero["enCurso"] | undefined {
 
 /**
  * Lee la respuesta de `/cupo`. Sin el bloque `pagos`, o con algo que no se entiende, no hay pagos: ante la duda no se
- * pide ninguna firma. Un portero de otra red tampoco tiene pagos para esta página.
+ * pide ninguna firma. Un portero de otra red tampoco tiene pagos para esta página. Sin `costoPremio` (un portero de antes)
+ * el retiro sigue igual y el costo del premio queda en `null`.
  */
 export function leerPagosDelCupo(estado: number, cuerpo: unknown): LecturaDePagos {
   if (estado !== 200 || !esObjeto(cuerpo)) return { tipo: "sin-respuesta" };
@@ -72,9 +78,10 @@ export function leerPagosDelCupo(estado: number, cuerpo: unknown): LecturaDePago
   const p = cuerpo.pagos;
   if (!esObjeto(p) || typeof p.premio !== "boolean" || typeof p.retiro !== "boolean") return { tipo: "sin-pagos" };
   const costoRetiro = costoDelCupo(p.costoRetiro);
+  const costoPremio = p.costoPremio === undefined ? null : costoDelCupo(p.costoPremio);
   const enCurso = enCursoDelCupo(p.enCurso);
-  if (costoRetiro === undefined || enCurso === undefined) return { tipo: "sin-pagos" };
-  return { tipo: "pagos", pagos: { premio: p.premio, retiro: p.retiro, costoRetiro, enCurso } };
+  if (costoRetiro === undefined || costoPremio === undefined || enCurso === undefined) return { tipo: "sin-pagos" };
+  return { tipo: "pagos", pagos: { premio: p.premio, retiro: p.retiro, costoRetiro, costoPremio, enCurso } };
 }
 
 /** Pregunta a `/cupo` por los pagos de esta cuenta, sin guardar nada: cada firma vuelve a preguntar. */

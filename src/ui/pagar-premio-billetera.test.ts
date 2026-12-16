@@ -56,6 +56,10 @@ const propia = (): BilleteraDeMentira => ({
 
 const prendida = (): boolean => true;
 const apagada = (): boolean => false;
+/** El costo de cada envío de la configuración del build: 0,50 a la cuenta de cobros. */
+const COBROS = Keypair.random().publicKey();
+const COSTO_ENVIO = { stroops: 5_000_000n, destino: COBROS };
+const conCosto = (): typeof COSTO_ENVIO => COSTO_ENVIO;
 const saldo100 = vi.fn(async (): Promise<bigint | null> => 1_000_000_000n);
 
 beforeEach(() => {
@@ -68,7 +72,7 @@ describe("la billetera de la cuenta de Google", () => {
   it("con pagar con Google y en la red principal, paga sola: lee su saldo y pasa el pago a su billetera", async () => {
     const w = deGoogle();
     activa.w = w;
-    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     expect(b?.direccion).toBe(ORG);
     expect(b?.firmaAdentro).toBe(true);
     expect(b?.mandaSola).toBeDefined();
@@ -82,7 +86,7 @@ describe("la billetera de la cuenta de Google", () => {
   it("lo que contesta la billetera llega tal cual: incierto, y no salió con su motivo", async () => {
     const w = deGoogle();
     activa.w = w;
-    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     const pedido = { cuenta: ORG, destino: GANA, monto: "50.0000000", nota: NOTA };
     w.pagarPremio?.mockResolvedValueOnce({ estado: "incierto" });
     expect(await b?.mandaSola?.pagar(XDR, pedido)).toEqual({ estado: "incierto" });
@@ -93,14 +97,14 @@ describe("la billetera de la cuenta de Google", () => {
   it("nunca firma un pago desde el formulario por otro camino: firmar lanza y no toca su billetera", async () => {
     const w = deGoogle();
     activa.w = w;
-    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     await expect(b?.firmar(XDR, "pass", ORG)).rejects.toThrow();
     expect(w.signTransaction).not.toHaveBeenCalled();
   });
 
   it("dice que un pago de ese premio está en camino solo mientras su marca sigue viva", async () => {
     activa.w = deGoogle();
-    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     const ahora = Math.floor(Date.now() / 1000);
     expect(b?.mandaSola?.enCamino?.(NOTA)).toBe(false);
     marcas.set(`tinkazo.pago-premio.${NOTA}`, ahora + 600);
@@ -113,7 +117,7 @@ describe("la billetera de la cuenta de Google", () => {
   it("sin pagar con Google queda como siempre: no firma adentro, no paga sola y no pregunta por el saldo", async () => {
     const w = deGoogle();
     activa.w = w;
-    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: apagada, saldo: saldo100 });
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: apagada, saldo: saldo100, costo: conCosto });
     expect(b?.firmaAdentro).toBe(false);
     expect(b?.mandaSola).toBeUndefined();
     expect(saldo100).not.toHaveBeenCalled();
@@ -122,23 +126,47 @@ describe("la billetera de la cuenta de Google", () => {
 
   it("fuera de la red principal no paga sola, aunque la bandera esté prendida", async () => {
     activa.w = deGoogle();
-    const b = await billeteraActiva({ red: "testnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const b = await billeteraActiva({ red: "testnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     expect(b?.firmaAdentro).toBe(false);
     expect(b?.mandaSola).toBeUndefined();
   });
 
   it("si la billetera no sabe pagar premios, no paga sola", async () => {
     activa.w = deGoogle({ sinPagarPremio: true });
-    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     expect(b?.firmaAdentro).toBe(false);
     expect(b?.mandaSola).toBeUndefined();
   });
 
   it("sin cuenta abierta no hay billetera", async () => {
     activa.w = null;
-    expect(await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 })).toBeNull();
+    expect(await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto })).toBeNull();
     activa.w = { ...deGoogle(), address: "" };
-    expect(await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 })).toBeNull();
+    expect(await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto })).toBeNull();
+  });
+});
+
+describe("el costo del envío", () => {
+  it("la cuenta de Google que paga sola lleva el costo de la configuración del build", async () => {
+    activa.w = deGoogle();
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
+    expect(b?.mandaSola?.costo).toEqual(COSTO_ENVIO);
+  });
+
+  it("sin el costo configurado no paga sola: el servicio no paga un premio sin su costo, y queda como siempre, para aprobarlo afuera", async () => {
+    const w = deGoogle();
+    activa.w = w;
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: () => null });
+    expect(b?.mandaSola).toBeUndefined();
+    expect(b?.firmaAdentro).toBe(false);
+    expect(saldo100).not.toHaveBeenCalled();
+  });
+
+  it("una billetera propia no lleva costo: firma adentro y paga sin pasar por Tinkazo", async () => {
+    activa.w = propia();
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
+    expect(b?.mandaSola).toBeUndefined();
+    expect(b?.firmaAdentro).toBe(true);
   });
 });
 
@@ -146,7 +174,7 @@ describe("una billetera propia", () => {
   it("firma adentro con su billetera, nunca paga sola, aunque la bandera esté prendida", async () => {
     const w = propia();
     activa.w = w;
-    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const b = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     expect(b?.firmaAdentro).toBe(true);
     expect(b?.mandaSola).toBeUndefined();
     expect(await b?.firmar(XDR, "pass", ORG)).toBe("firmado");
@@ -159,12 +187,14 @@ describe("pagar un premio con la billetera de la cuenta de Google", () => {
   it("arma el pago, se lo pasa a la billetera con lo que se vio y no firma ni manda por otro lado", async () => {
     const w = deGoogle();
     activa.w = w;
-    const billetera = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const billetera = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     const preparar = vi.fn(async (): Promise<Preparacion> => ({ ok: true, xdr: XDR, nota: NOTA, monto: "50.0000000" }));
     const mandar = vi.fn();
     const deps: Dependencias = { buscar: async (): Promise<LecturaDePago> => ({ tipo: "no-hay" }), preparar, mandar, billetera };
     const r = await pagarUnPremio(deps, { ...PEDIDO, desde: 1_800_000_000 });
     expect(r).toEqual({ tipo: "listo", hash: HASH, origen: ORG });
+    // Lo que se arma lleva el costo del envío; lo que se le pasa a la billetera es lo que se vio, y ella pone el costo.
+    expect(preparar).toHaveBeenCalledWith(expect.objectContaining({ origen: ORG, destino: GANA, monto: "50.0000000", costo: COSTO_ENVIO }));
     expect(w.pagarPremio).toHaveBeenCalledWith(XDR, { cuenta: ORG, destino: GANA, monto: "50.0000000", nota: NOTA });
     expect(mandar).not.toHaveBeenCalled();
     expect(w.signTransaction).not.toHaveBeenCalled();
@@ -173,7 +203,7 @@ describe("pagar un premio con la billetera de la cuenta de Google", () => {
   it("Pagar desde otra billetera arma el pago para aprobarlo afuera y no usa la billetera de Google", async () => {
     const w = deGoogle();
     activa.w = w;
-    const billetera = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+    const billetera = await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100, costo: conCosto });
     const otra = Keypair.random().publicKey();
     const preparar = vi.fn(async (): Promise<Preparacion> => ({ ok: true, xdr: XDR, nota: NOTA, monto: "50.0000000" }));
     const deps: Dependencias = { buscar: async (): Promise<LecturaDePago> => ({ tipo: "no-hay" }), preparar, mandar: vi.fn(), billetera };

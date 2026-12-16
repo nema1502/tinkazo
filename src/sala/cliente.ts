@@ -22,6 +22,8 @@ export const SERVICIO = "https://s.tinkazo.app";
 export const SONDEO_MS = 3_000;
 /** Cada cuánto se intenta reabrir el WebSocket cuando se cortó. */
 export const REINTENTO_MS = 8_000;
+/** Plazo de cada paso para quedar en vivo, que el WebSocket abra y que la sala conteste "listo". Vencido, se pasa al sondeo. */
+export const OPEN_TIMEOUT_MS = 10_000;
 /**
  * Cada cuánto se consulta de respaldo con el WebSocket «en vivo»: un socket que quedó medio muerto (un cambio de wifi, un
  * celular que se durmió) no avisa que se cortó, y sin esto la lista no subía hasta que algo la repintara. Cada consulta son
@@ -182,8 +184,9 @@ export interface EquipoDeSala {
 }
 
 /**
- * Escucha la sala. Abre el WebSocket y, si se corta o no abre, consulta cada
- * 3 s lo que falta y vuelve a intentarlo cada 8 s. Al reconectar pide todo lo
+ * Escucha la sala. Abre el WebSocket y, si se corta, no abre o la sala no
+ * contesta, consulta cada 3 s lo que falta y vuelve a intentarlo cada 8 s (mientras
+ * tanto el estado sigue siendo "sondeo"). Al reconectar pide todo lo
  * que no vio, así que no se pierde ningún nombre. Con el socket en vivo consulta
  * además cada 20 s, y con la pestaña oculta no: un socket medio muerto no avisa.
  * Si otra pantalla de la misma sala toma el relevo (cierre 4000), no reabre el
@@ -199,6 +202,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   let parado = false;
   let estado: EstadoDeConexion = "conectando";
   let ws: WebSocket | null = null;
+  let openTimeout: ReturnType<typeof setTimeout> | undefined;
   let sondeo: ReturnType<typeof setTimeout> | undefined;
   let reintento: ReturnType<typeof setTimeout> | undefined;
   let respaldo: ReturnType<typeof setTimeout> | undefined;
@@ -248,21 +252,42 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
     e.alEquipo?.(x);
   };
 
+  // Cancelar el temporizador no basta: una consulta en vuelo podría volver a programarlo.
+  let pollChain = 0;
+  const cancelPolling = (): void => {
+    pollChain++;
+    sacar(sondeo);
+  };
+  /**
+   * Cambia al quedar en vivo. Lo que se consultó antes ya no vale: desde ahí el socket avisa quién sale de la lista, y una
+   * respuesta vieja lo volvería a poner. Un corte no la cambia: con la red muy lenta, una consulta que tarda más que un
+   * reintento sigue siendo la única que trae los nombres.
+   */
+  let liveEpoch = 0;
+
   /** Pide lo que falta. Sirve para recargar la pantalla, para el sondeo y para ponerse al día al reconectar. */
   const consultar = async (): Promise<void> => {
     if (parado) return;
+    const epoch = liveEpoch;
+    const stale = (): boolean => parado || epoch !== liveEpoch;
     try {
       const r = await f(`${s.servicio}/v1/sala/${s.id}/nombres?desde=${ultimo}`, { headers: auth(s) });
+      if (stale()) return;
       if (r.status === 404) return cerrada();
-      if (await sinToken(r)) return tomada();
-      if (!r.ok) return;
-      for (const x of (await r.json()) as { n: number; d: string; r?: number[] }[]) recibir(x.n, x.d, x.r);
-      if (e.alEquipo) {
+      if ((await sinToken(r)) && !stale()) return tomada();
+      if (stale() || !r.ok) return;
+      for (const x of (await r.json()) as { n: number; d: string; r?: number[] }[]) {
+        if (stale()) return;
+        recibir(x.n, x.d, x.r);
+      }
+      if (!stale() && e.alEquipo) {
         const q = await f(`${s.servicio}/v1/sala/${s.id}/equipos?desde=${desdeV}`, { headers: auth(s) });
+        if (stale()) return;
         if (q.status === 404) return cerrada();
-        if (await sinToken(q)) return tomada();
-        if (q.ok) {
+        if ((await sinToken(q)) && !stale()) return tomada();
+        if (!stale() && q.ok) {
           for (const x of (await q.json()) as EquipoDeSala[]) {
+            if (stale()) return;
             desdeV = Math.max(desdeV, x.v);
             recibirEquipo(x);
           }
@@ -273,10 +298,23 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
     }
   };
 
+  /**
+   * La consulta que pide la pantalla. Si la sala quedó en vivo mientras volaba, su respuesta se descartó y se pide otra vez:
+   * quien la espera cuenta con que la lista quedó al día.
+   */
+  const ponerseAlDia = async (): Promise<void> => {
+    let epoch: number;
+    do {
+      epoch = liveEpoch;
+      await consultar();
+    } while (epoch !== liveEpoch);
+  };
+
   const sondear = (): void => {
     if (parado || estado === "en-vivo") return;
+    const chain = pollChain;
     void consultar().finally(() => {
-      if (!parado && estado !== "en-vivo") sondeo = poner(sondear, otraPantalla ? SONDEO_DE_OTRA_PANTALLA_MS : SONDEO_MS);
+      if (chain === pollChain) sondeo = poner(sondear, otraPantalla ? SONDEO_DE_OTRA_PANTALLA_MS : SONDEO_MS);
     });
   };
 
@@ -292,7 +330,6 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
 
   const conectar = (): void => {
     if (parado) return;
-    cambiar("conectando");
     let abierto = false;
     let socket: WebSocket;
     try {
@@ -301,12 +338,26 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
       return caer();
     }
     ws = socket;
+    const startTimeout = (): void => {
+      sacar(openTimeout);
+      openTimeout = poner(() => {
+        if (ws !== socket) return;
+        // Descartarlo antes de cerrar: el evento de cierre puede llegar después del reintento.
+        ws = null;
+        socket.close();
+        caer();
+      }, OPEN_TIMEOUT_MS);
+    };
+    startTimeout();
     socket.addEventListener("open", () => {
+      if (ws !== socket) return;
+      // El plazo vuelve a empezar y termina recién con "listo": un socket que abre y queda mudo no avisa que no sirve.
+      startTimeout();
       abierto = true;
       socket.send(JSON.stringify({ t: "hola", token: s.token }));
     });
     socket.addEventListener("message", (ev: MessageEvent) => {
-      if (typeof ev.data !== "string" || ev.data === "pong") return;
+      if (ws !== socket || typeof ev.data !== "string" || ev.data === "pong") return;
       let m: { t?: string; n?: number; d?: string; r?: number[]; v?: number; cuenta?: string; estado?: string; ronda?: unknown };
       try {
         m = JSON.parse(ev.data);
@@ -314,7 +365,11 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
         return;
       }
       if (m.t === "listo") {
+        sacar(openTimeout);
+        cancelPolling();
+        liveEpoch++;
         cambiar("en-vivo");
+        if (parado) return;
         // Al presentarse, la sala dice el estado de la lista y la ronda compartida (si ya se mandó): la pantalla que se
         // recarga se pone al día sin pedir nada más.
         if (m.estado === "cerrada") e.alCierreLista?.();
@@ -337,12 +392,14 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
     });
     socket.addEventListener("close", (ev: CloseEvent) => {
       if (ws !== socket) return;
+      sacar(openTimeout);
+      ws = null;
       // 1000 es «cerrada» o «vencida»; 4000 es otra pantalla de la misma sala: esta no vuelve a pelear por ella.
       if (ev.code === 1000 && abierto) return cerrada();
       if (ev.code === 4000) {
         otraPantalla = true;
         cambiar("sondeo");
-        sacar(sondeo);
+        cancelPolling();
         sondear();
         return;
       }
@@ -357,7 +414,8 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   function caer(): void {
     if (parado) return;
     cambiar("sondeo");
-    sacar(sondeo);
+    if (parado) return;
+    cancelPolling();
     sondear();
     sacar(reintento);
     reintento = poner(conectar, REINTENTO_MS);
@@ -365,11 +423,14 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
 
   function parar(): void {
     parado = true;
-    sacar(sondeo);
+    cancelPolling();
     sacar(reintento);
     sacar(respaldo);
+    sacar(openTimeout);
+    const socket = ws;
+    ws = null;
     try {
-      ws?.close(1000, "listo");
+      socket?.close(1000, "listo");
     } catch {
       /* ya cerrado */
     }
@@ -378,5 +439,5 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   void consultar();
   conectar();
   respaldar();
-  return { parar, consultar };
+  return { parar, consultar: ponerseAlDia };
 }
