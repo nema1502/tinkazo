@@ -1,6 +1,8 @@
 import { HORIZON_URLS, type NetworkName } from "./config";
 import { passphraseDe } from "./oficiales";
 import { type ActivoDePago, esDireccionG, notaDelPremio, stroopsDe } from "./pagos";
+import { type CostoDelRetiro, VIDA_DEL_PAGO_S } from "./pagos-regla";
+import { TOPE_DEL_COSTO } from "./retiro-config";
 import { mirarCuenta } from "./usdc-cuenta";
 
 /**
@@ -11,6 +13,11 @@ import { mirarCuenta } from "./usdc-cuenta";
  * nada ni guarda llaves) y se manda a Horizon. Antes de pedir la firma se mira la red para no hacer firmar un pago que
  * va a fallar: si la cuenta de destino no existe o no tiene el USDC activado (la línea de confianza), si la de quien paga
  * no tiene saldo.
+ *
+ * Con la cuenta de Google que paga sola, el pago lleva además el costo del envío (`DatosDelPago.costo`): un segundo pago
+ * de la misma moneda, en la misma transacción, por el costo exacto a la cuenta del costo. Quien gana recibe el premio
+ * entero, y si el premio no entra el costo tampoco. Ese pago va por el servicio de comisiones, que acepta una vida de 300
+ * segundos como mucho: vence a los 240 (`VIDA_DEL_PAGO_S`). Sin costo, el pago es el de siempre y vale 600 segundos.
  *
  * El SDK de Stellar se pide recién acá adentro, con `import()`: las páginas no lo bajan al abrirse.
  */
@@ -29,6 +36,12 @@ export interface DatosDelPago {
   raffleId: string | number | bigint;
   /** El puesto del premio, desde 0. */
   puesto: number;
+  /**
+   * El costo del envío: cuánto y a qué cuenta va, en un segundo pago de la misma moneda. Lo pone solo la cuenta de Google que
+   * paga sola, con la configuración del build y nunca con lo que diga la pantalla. Sin él (ausente o `null`), un solo pago,
+   * como el que firma una billetera propia.
+   */
+  costo?: CostoDelRetiro | null;
 }
 
 export interface OpcionesDeEnvio {
@@ -37,7 +50,7 @@ export interface OpcionesDeEnvio {
   tiempoMs?: number;
 }
 
-/** Por qué no se pudo preparar el pago. */
+/** Por qué no se pudo preparar el pago. `sin-cobro`: la cuenta del costo no puede recibirlo, y es cosa de Tinkazo. */
 export type MotivoSinPago =
   | "datos-invalidos"
   | "destino-sin-cuenta"
@@ -46,6 +59,7 @@ export type MotivoSinPago =
   | "origen-sin-cuenta"
   | "origen-sin-linea"
   | "origen-sin-saldo"
+  | "sin-cobro"
   | "sin-red";
 
 export type Preparacion =
@@ -77,42 +91,78 @@ const siete = (m: string): string => {
   return `${e}.${d.padEnd(7, "0").slice(0, 7)}`;
 };
 
+/** Un monto en stroops como lo pide un pago: siete decimales. */
+const enSiete = (s: bigint): string => `${s / 10_000_000n}.${(s % 10_000_000n).toString().padStart(7, "0")}`;
+
+/**
+ * El costo tiene forma: un monto positivo hasta el tope y una cuenta común que no es la que paga ni la de quien ganó (pagar
+ * el costo a quien gana sería pagarle de más, y a la propia cuenta, no cobrar nada).
+ */
+function costoValido(c: CostoDelRetiro, d: Pick<DatosDelPago, "origen" | "destino">): boolean {
+  if (typeof c.stroops !== "bigint" || c.stroops <= 0n || c.stroops > TOPE_DEL_COSTO) return false;
+  return esDireccionG(c.destino) && c.destino !== d.origen && c.destino !== d.destino;
+}
+
 /**
  * Arma el pago, sin firmar ni mandar nada: el sobre de la transacción en base 64 (XDR), listo para firmar. Con la
- * secuencia de la cuenta que paga. Lanza si los datos no valen (cuenta, monto, número del sorteo o puesto).
+ * secuencia de la cuenta que paga. Con costo, un segundo pago por el costo exacto a su cuenta, después del premio, y vida
+ * de 240 segundos. Lanza si los datos no valen (cuenta, monto, costo, número del sorteo o puesto).
  */
 export async function armarPago(d: DatosDelPago, secuencia: string): Promise<{ xdr: string; nota: string }> {
   if (!esDireccionG(d.origen) || !esDireccionG(d.destino) || !esDireccionG(d.activo.issuer)) throw new Error("pagos: cuenta inválida");
   if (!/^\d{1,13}\.\d{7}$/.test(d.monto) || stroopsDe(d.monto) <= 0n) throw new Error("pagos: monto inválido");
+  const costo = d.costo ?? null;
+  if (costo !== null && !costoValido(costo, d)) throw new Error("pagos: costo inválido");
   const nota = notaDelPremio(d.raffleId, d.puesto);
   const { Account, Asset, Memo, Operation, TransactionBuilder } = await import("@stellar/stellar-sdk");
-  const tx = new TransactionBuilder(new Account(d.origen, secuencia), { fee: COMISION, networkPassphrase: passphraseDe(d.red) })
-    .addOperation(Operation.payment({ destination: d.destino, asset: new Asset(d.activo.code, d.activo.issuer), amount: d.monto }))
+  const activo = new Asset(d.activo.code, d.activo.issuer);
+  const b = new TransactionBuilder(new Account(d.origen, secuencia), { fee: COMISION, networkPassphrase: passphraseDe(d.red) }).addOperation(
+    Operation.payment({ destination: d.destino, asset: activo, amount: d.monto }),
+  );
+  if (costo !== null) b.addOperation(Operation.payment({ destination: costo.destino, asset: activo, amount: enSiete(costo.stroops) }));
+  const tx = b
     .addMemo(Memo.text(nota))
-    .setTimeout(VALE_S)
+    .setTimeout(costo === null ? VALE_S : VIDA_DEL_PAGO_S)
     .build();
   return { xdr: tx.toXDR(), nota };
 }
 
+/** ¿La cuenta del costo puede recibirlo? Que exista, que tenga la línea autorizada de esa moneda y lugar para el costo. */
+function recibeElCosto(l: Awaited<ReturnType<typeof mirarCuenta>> | null, activo: ActivoDePago, costo: bigint): boolean {
+  if (l === null || typeof l !== "object") return false;
+  const linea = l.saldos.find((s) => s.code === activo.code && s.issuer === activo.issuer);
+  return !!linea && linea.autorizada && stroopsDe(siete(linea.limite)) - stroopsDe(siete(linea.saldo)) >= costo;
+}
+
 /**
- * Mira la red y arma el pago si va a entrar. Nunca lanza por la red: lo que no se pudo leer es `sin-red`.
- * No firma ni manda nada.
+ * Mira la red y arma el pago si va a entrar. Nunca lanza por la red: lo que no se pudo leer es `sin-red`. Con costo, la
+ * cuenta que paga tiene que tener el premio más el costo, y la cuenta del costo, poder recibirlo (si no, `sin-cobro` y no se
+ * arma nada). No firma ni manda nada.
  */
 export async function prepararPago(d: DatosDelPago, op: OpcionesDeEnvio = {}): Promise<Preparacion> {
   if (!esDireccionG(d.origen) || !esDireccionG(d.destino) || d.origen === d.destino) return { ok: false, motivo: "datos-invalidos" };
-  const [origen, destino] = await Promise.all([mirarCuenta(d.red, d.origen, op), mirarCuenta(d.red, d.destino, op)]);
-  if (origen === "sin-red" || destino === "sin-red") return { ok: false, motivo: "sin-red" };
+  const costo = d.costo ?? null;
+  if (costo !== null && !costoValido(costo, d)) return { ok: false, motivo: "datos-invalidos" };
+  const [origen, destino, cobros] = await Promise.all([
+    mirarCuenta(d.red, d.origen, op),
+    mirarCuenta(d.red, d.destino, op),
+    costo === null ? Promise.resolve(null) : mirarCuenta(d.red, costo.destino, op),
+  ]);
+  if (origen === "sin-red" || destino === "sin-red" || cobros === "sin-red") return { ok: false, motivo: "sin-red" };
   if (origen === "no-existe") return { ok: false, motivo: "origen-sin-cuenta" };
   if (destino === "no-existe") return { ok: false, motivo: "destino-sin-cuenta" };
 
   const es = (s: { code: string; issuer: string }): boolean => s.code === d.activo.code && s.issuer === d.activo.issuer;
   const suya = origen.saldos.find(es);
   if (!suya) return { ok: false, motivo: "origen-sin-linea" };
-  if (stroopsDe(siete(suya.saldo)) < stroopsDe(d.monto)) return { ok: false, motivo: "origen-sin-saldo", saldo: siete(suya.saldo) };
+  // Sale el premio y, con costo, el costo: los dos en la misma transacción.
+  const sale = stroopsDe(d.monto) + (costo?.stroops ?? 0n);
+  if (stroopsDe(siete(suya.saldo)) < sale) return { ok: false, motivo: "origen-sin-saldo", saldo: siete(suya.saldo) };
 
   const sua = destino.saldos.find(es);
   if (!sua || !sua.autorizada) return { ok: false, motivo: "destino-sin-linea" };
   if (stroopsDe(siete(sua.limite)) - stroopsDe(siete(sua.saldo)) < stroopsDe(d.monto)) return { ok: false, motivo: "destino-lleno" };
+  if (costo !== null && !recibeElCosto(cobros, d.activo, costo.stroops)) return { ok: false, motivo: "sin-cobro" };
 
   try {
     const { xdr, nota } = await armarPago(d, origen.secuencia);

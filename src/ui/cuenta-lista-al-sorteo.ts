@@ -10,7 +10,8 @@ import type { Boton, CajaVista, EntradaVista, Texto, Vista } from "./cuenta-list
  * - Con `sorteo` (el sello, el sorteo, el error del sello y los dos caminos del cupón), además: siempre la forma de un
  *   solo paso, y los textos nuevos, cada uno solo cuando la pantalla sabe lo que afirma:
  *   - «Tu primer sorteo oficial» solo si la cuenta no existe en la red (una cuenta que no existe nunca selló).
- *     Sin saber si existe, «Dejá tu cuenta lista», que no afirma nada;
+ *     Sin saber si existe, «Dejá tu cuenta lista», que no afirma nada. Con la cuenta recién creada en este mismo paso, el
+ *     título sigue igual mientras corren el regalo o el cupón: no cambia a mitad de la preparación;
  *   - la línea y el botón que preparan la cuenta, solo si la pantalla no sabe que ya está en la red;
  *   - Último paso solo con la primera parte lista y sabiendo que falta proteger;
  *   - «Listo. Ya podés sortear.» solo con sorteos que el servidor dijo que quedan, o para lanzar un sorteo ya sellado;
@@ -24,7 +25,7 @@ import type { Boton, CajaVista, EntradaVista, Texto, Vista } from "./cuenta-list
  */
 
 /** Lo que dice el kit cuando la cuenta todavía no existe en la red. */
-const NO_EXISTE: ReadonlySet<string> = new Set(["falta", "preparando", "fallo"]);
+export const NO_EXISTE: ReadonlySet<string> = new Set(["falta", "preparando", "fallo"]);
 
 const VOLVER: Readonly<Boton> = Object.freeze({ accion: "volver", clave: "clVolver", apagado: false });
 
@@ -74,6 +75,7 @@ export function vistaAPedido(e: EntradaVista, v: Vista): Vista {
 
   const titulo = (k: string): string => {
     if (k === "clActivarTitulo") return noExiste ? "csTitulo" : e.activacion === "no-se-sabe" ? "clTitulo" : k;
+    if (k === "altaTituloSorteos" && enCadena && e.estrenaCuenta) return "csTitulo";
     if (k === "clProtegerTitulo" && primeraLista && e.proteccion !== "no-se-sabe") return "csUltimo";
     if (k === "clAparatoTitulo") return e.celular ? "csAquiCel" : "csAquiCompu";
     return k;

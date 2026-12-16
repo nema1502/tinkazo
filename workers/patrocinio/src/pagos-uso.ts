@@ -1,11 +1,12 @@
 /**
- * Lo que el portero guarda de los pagos clásicos que paga: el pago de un premio y el retiro con su costo. Son dos tablas en
- * el mismo SQLite del objeto:
+ * Lo que el portero guarda de los pagos clásicos que paga: el pago de un premio y el retiro, cada uno con su costo. Son dos
+ * tablas en el mismo SQLite del objeto:
  *
  * - `pagos_portero`: una fila por transacción, con la forma, la cuenta que paga, su estado y lo que se estima y lo que cobró
  *   la red de comisión. Es lo que decide si un pago se puede reservar (los topes) y lo que cierra la alarma. Se purga.
- * - `retiros_cobrados`: el hash de cada retiro que se pagó, con la cuenta y el costo exacto que exigía. No se purga. Es lo que
- *   `cobros.ts` usa para reconocer, por la transacción, el pago del costo que llega a la cuenta de cobros, sin mirar su nota.
+ * - `retiros_cobrados`: el hash de cada pago con costo que se pagó (un retiro o, desde que lleva el suyo, un premio), con la
+ *   cuenta y el costo exacto que exigía. Conserva su nombre para no mover datos guardados. No se purga. Es lo que `cobros.ts`
+ *   usa para reconocer, por la transacción, el pago del costo que llega a la cuenta de cobros, sin mirar su nota.
  *
  * Los pagos van en tablas propias y no en `uso` a propósito: `Cupos.reservar` trata todo lo que no es un sello como un sorteo
  * y `gastoDeLaVentana` suma toda la tabla `uso`. Un presupuesto aparte hace que un abuso de pagos no deje sin sellos al
@@ -186,7 +187,7 @@ export interface PedidoDePago {
   vence: number;
   /** El premio: de qué sorteo y puesto, a quién y cuántos ganadores tiene el sorteo. Obligatorio en el premio. */
   premio: { contrato: string; sorteo: string; puesto: number; destino: string; ganadores: number } | null;
-  /** El retiro: el costo exacto que exige la segunda operación, en diezmillonésimas de USDC. Obligatorio en el retiro. */
+  /** El costo exacto que exige la segunda operación, en diezmillonésimas de USDC. Obligatorio en las dos formas. */
   costo: number | null;
 }
 
@@ -275,22 +276,23 @@ function conTexto(x: unknown): boolean {
  * presupuesto, un tope o una cantidad de ganadores que no fuera un número dejaría pasar todo en silencio.
  *
  * - Los topes: enteros desde 0. Un tope en 0 frena todo, que es el lado seguro.
- * - El pedido: un hash de verdad (es lo que reconoce el costo), la oferta y el vencimiento enteros y positivos.
- * - El premio: sin costo, con su contrato y su sorteo, entre 1 y 300 ganadores y un puesto que existe en ese sorteo. El
- *   servicio contesta `puesto` antes de llegar acá: esto es la segunda red.
- * - El retiro: sin premio y con un costo entero y positivo.
+ * - El pedido: un hash de verdad (es lo que reconoce el costo), la oferta y el vencimiento enteros y positivos, y un costo
+ *   entero y positivo en las dos formas.
+ * - El premio: con su contrato y su sorteo, entre 1 y 300 ganadores y un puesto que existe en ese sorteo. El servicio contesta
+ *   `puesto` antes de llegar acá: esto es la segunda red.
+ * - El retiro: sin premio.
  */
 function revisarPedido(p: PedidoDePago, lim: LimitesDePagos): void {
   if (!entero(lim.topePagos, 0) || !entero(lim.rechazosPorDia, 0)) {
     throw new Error("pago-topes");
   }
   const sobre = HASH.test(p.hash) && (p.envuelta === null || HASH.test(p.envuelta)) && conTexto(p.cuenta);
-  if (!sobre || !entero(p.estimado, 1) || !entero(p.vence, 1)) {
+  if (!sobre || !entero(p.estimado, 1) || !entero(p.vence, 1) || !entero(p.costo, 1)) {
     throw new Error("pago-forma");
   }
   if (p.forma === "premio") {
     const r = p.premio;
-    if (r === null || p.costo !== null || !conTexto(r.contrato) || !conTexto(r.sorteo) || !conTexto(r.destino)) {
+    if (r === null || !conTexto(r.contrato) || !conTexto(r.sorteo) || !conTexto(r.destino)) {
       throw new Error("pago-forma");
     }
     if (!entero(r.ganadores, 1) || r.ganadores > PUESTO_MAXIMO + 1 || !entero(r.puesto, 0) || r.puesto >= r.ganadores) {
@@ -298,7 +300,7 @@ function revisarPedido(p: PedidoDePago, lim: LimitesDePagos): void {
     }
     return;
   }
-  if (p.forma !== "retiro" || p.premio !== null || !entero(p.costo, 1)) {
+  if (p.forma !== "retiro" || p.premio !== null) {
     throw new Error("pago-forma");
   }
 }
@@ -350,7 +352,7 @@ export class UsoDePagos {
   private avisoDeCostoDado = false;
 
   /**
-   * `sql` es el mismo SQLite de `cupos`. `registrar` es la bitácora: solo se usa si leer el costo de un retiro falla o si un
+   * `sql` es el mismo SQLite de `cupos`. `registrar` es la bitácora: solo se usa si leer el costo de un pago falla o si un
    * premio que se dio por devuelto entró con su puesto ya ocupado por otro pago (`cerrar`).
    */
   constructor(
@@ -539,9 +541,9 @@ export class UsoDePagos {
    *
    * - Un hash que ya estaba contado (reservado, enviado o cerrado) no se cuenta de nuevo: `yaContado`.
    * - Un hash que estaba devuelto (la red no lo tomó) se reserva de nuevo, si pasa los topes.
-   * - En el retiro, la fila de `retiros_cobrados` se escribe en la misma transacción: si el pago entra, el costo se reconoce
-   *   aunque el objeto se caiga un instante después.
-   * - Un pedido mal armado (un premio sin sorteo o con un puesto que no existe, un retiro sin costo, un número que no es un
+   * - La fila de `retiros_cobrados`, en el premio y en el retiro, se escribe en la misma transacción: si el pago entra, el costo
+   *   se reconoce aunque el objeto se caiga un instante después.
+   * - Un pedido mal armado (un premio sin sorteo o con un puesto que no existe, un pago sin costo, un número que no es un
    *   número) o las tablas incompletas son un error de quien llama y lanzan sin escribir nada (`revisarPedido`).
    */
   reservar(p: PedidoDePago, ahora: number, lim: LimitesDePagos): ReservadoDePago {
@@ -578,7 +580,7 @@ export class UsoDePagos {
         p.estimado,
         p.vence,
       );
-      if (costo !== null && p.forma === "retiro") {
+      if (costo !== null) {
         this.sql.exec(
           "INSERT OR REPLACE INTO retiros_cobrados (hash, envuelta, cuenta, costo, ms) VALUES (?, ?, ?, ?, ?)",
           p.hash,
@@ -735,12 +737,12 @@ export class UsoDePagos {
     return { gasto24h: this.gastoDeLaVentana(ahora), enElAire: this.enElAire(), premio: deUna("premio"), retiro: deUna("retiro") };
   }
 
-  // ---------- el costo de un retiro, para cobros.ts ----------
+  // ---------- el costo de un retiro o de un premio, para cobros.ts ----------
 
   /**
-   * Si este pago a la cuenta de cobros es el costo de un retiro que pagó el portero: la misma transacción (por el hash de
-   * adentro o por el del fee-bump), la misma cuenta y el costo exacto. Nunca lanza: lo llama la lectura de los cobros, que no
-   * se puede caer por una tabla rota. Con la tabla rota da false y lo anota una sola vez.
+   * Si este pago a la cuenta de cobros es el costo de un retiro o de un premio que pagó el portero: la misma transacción (por el
+   * hash de adentro o por el del fee-bump), la misma cuenta y el costo exacto. Nunca lanza: lo llama la lectura de los cobros,
+   * que no se puede caer por una tabla rota. Con la tabla rota da false y lo anota una sola vez.
    */
   costoDeRetiro(hashes: readonly string[], de: string, monto: number): boolean {
     const validos = [...new Set(hashes.filter((h) => HASH.test(h)))];
@@ -770,7 +772,7 @@ export class UsoDePagos {
 
   /**
    * Borra lo cerrado que pasó de `PURGA_USO_MS`, salvo los premios que entraron bien (el comprobante los busca por su nota).
-   * Lo que sigue en el aire no se toca. `retiros_cobrados` no se purga nunca: es lo que reconoce el costo de cada retiro.
+   * Lo que sigue en el aire no se toca. `retiros_cobrados` no se purga nunca: es lo que reconoce el costo de cada pago.
    */
   purgar(ahora: number): void {
     this.sql.exec(

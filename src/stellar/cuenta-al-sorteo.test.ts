@@ -35,8 +35,8 @@ describe("VITE_CUENTA_AL_SORTEO", () => {
     expect(fuente).not.toMatch(/^\s*import\s/m);
   });
 
-  it("la tabla de banderas de docs/operacion.md la nombra apagada y sin definir en producción", () => {
+  it("la tabla de banderas de docs/operacion.md dice que nace apagada y que producción la trae prendida", () => {
     const doc = readFileSync(new URL("../../docs/operacion.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    expect(doc).toMatch(/^\| `VITE_CUENTA_AL_SORTEO` \| apagada, solo con `1` \| `sin definir` \| .+ \|$/m);
+    expect(doc).toMatch(/^\| `VITE_CUENTA_AL_SORTEO` \| apagada, solo con `1` \| `1` \| .+ \|$/m);
   });
 });
