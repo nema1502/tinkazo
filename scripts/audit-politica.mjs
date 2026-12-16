@@ -16,17 +16,24 @@
  * - la campaña de ejemplo en el celular y la página para armar campañas, con su vista previa en un marco;
  * - la verificación de un sorteo real (el enlace de la portada), hasta el veredicto;
  * - la escucha, tocando la primera candidata;
+ * - con `--solo cuenta`, y solo si se pide: un sorteo entero con la cuenta de prueba (entrar, cargarle saldo, sellar,
+ *   esperar el número público, el show y el resultado). Deja un sello en la red de pruebas;
+ * - la ventana para entrar, con todas sus formas a la vista, y la foto de una cuenta de Google;
  * - el ingreso con Google hasta que se abre la ventana del proveedor (no se entra: no hay cuenta);
  * - el botón de Google como lo pone una campaña de personas (su guion, su marco y su hoja de estilos), en la página del
  *   celular;
  * - y lo que la política tiene que frenar: un guion en línea agregado a la página, uno de un origen cualquiera y el de
- *   Google en una página que no es de campañas. Esos bloqueos se esperan: si no aparecen, la política no frena.
+ *   Google en una página que no es de campañas. Esos bloqueos se esperan: si no aparecen, la política no frena. Y otro
+ *   sitio que mete la portada, la del celular o la verificación en un marco: tiene que quedar vacío.
  *
  * Anota también a qué orígenes de afuera habló cada recorrido, que es el inventario visto desde el navegador.
  *
  * Uso:
  *   pnpm build
- *   CDP_PORT=<puerto> node scripts/audit-politica.mjs [--dist dist] [--solo paginas,juegos,flujos,frenos] [--out carpeta]
+ *   CDP_PORT=<puerto> node scripts/audit-politica.mjs [--dist dist] [--solo paginas,juegos,flujos,frenos,cuenta] [--out carpeta]
+ *
+ * Con `--out` deja el detalle en audit-politica.json y una captura del final de cada recorrido (y otra en medio de cada
+ * juego), para mirarlas.
  *
  * Con `--como-produccion` el sitio responde en https://tinkazo.app: un certificado propio (hace falta openssl) y el
  * nombre apuntado a esta compu solo en este Chrome. Así corren también las partes que se prenden solo en el dominio de
@@ -35,6 +42,7 @@
  * del embudo no salen hacia el contador de verdad: este recorrido no es uso.
  */
 import { execFileSync, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -52,6 +60,7 @@ const opcion = (nombre, porDefecto) => {
 const dist = resolve(raiz, opcion("--dist", "dist"));
 const solo = new Set(opcion("--solo", "paginas,juegos,flujos,frenos").split(","));
 const salida = opcion("--out", "");
+if (salida) mkdirSync(resolve(salida), { recursive: true });
 const comoProduccion = args.includes("--como-produccion");
 const JUEGOS = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"];
 
@@ -91,7 +100,12 @@ function certificadoPropio() {
   return { dir, tls: { key: readFileSync(join(dir, "llave.pem")), cert: readFileSync(join(dir, "cert.pem")) } };
 }
 
+/** Las imágenes a la vista que no se dibujaron: una que la política frena queda rota, aunque la página no diga nada. */
+const IMAGENES_ROTAS = `[...document.images].filter((i) => (i.currentSrc || i.src) && i.getClientRects().length && i.complete && i.naturalWidth === 0).map((i) => (i.currentSrc || i.src).slice(0, 80))`;
+
 const resultados = [];
+/** Lo que pasó al meter páginas en el marco de otro sitio. */
+const marcos = { testigo: null, abiertas: [] };
 
 /** Abre una pestaña con la escucha puesta, la lleva a `url`, corre `pasos` y devuelve lo que juntó. */
 async function recorrer(browser, nombre, url, { celular = false, pasos = null, espera = 2500, esperados = [] } = {}) {
@@ -118,8 +132,8 @@ async function recorrer(browser, nombre, url, { celular = false, pasos = null, e
         ? "wasm-eval"
         : /evaluate a string as JavaScript/i.test(texto)
           ? "eval"
-          : (/Refused to [a-z ]*?'([^']+)'/i.exec(texto)?.[1] ?? (/inline/i.test(texto) ? "inline" : texto.slice(0, 80)));
-      avisos.push({ fuente: "consola", directiva: /directive:? "([^\s"]+)/i.exec(texto)?.[1] ?? "?", bloqueado, archivo: m.params.entry.url, renglon: m.params.entry.lineNumber });
+          : (/'((?:https?|wss?|data|blob):[^']*)'/i.exec(texto)?.[1] ?? (/inline/i.test(texto) ? "inline" : texto.slice(0, 80)));
+      avisos.push({ fuente: "consola", directiva: /directive:? ["']([^\s"']+)/i.exec(texto)?.[1] ?? "?", bloqueado, archivo: m.params.entry.url, renglon: m.params.entry.lineNumber });
     } else if (m.method === "Network.requestWillBeSent") {
       try {
         const u = new URL(m.params.request.url);
@@ -148,6 +162,12 @@ async function recorrer(browser, nombre, url, { celular = false, pasos = null, e
   if (celular) {
     await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenWidth: 390, screenHeight: 844 });
   }
+  page.capturar = async (momento = "") => {
+    if (!salida) return;
+    const texto = `${nombre}${momento && `-${momento}`}`.normalize("NFD").replace(/\p{M}/gu, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 70);
+    const archivo = `${String(resultados.length + 1).padStart(2, "0")}-${texto}.png`;
+    await page.screenshot(join(resolve(salida), archivo)).catch((e) => notas.push(`sin captura: ${String(e?.message ?? e).slice(0, 80)}`));
+  };
   const t0 = Date.now();
   await page.send("Page.navigate", { url });
   await page.waitFor("document.readyState === 'complete'", 30_000);
@@ -165,6 +185,9 @@ async function recorrer(browser, nombre, url, { celular = false, pasos = null, e
   } catch {
     /* la página ya no está */
   }
+  const rotas = await page.eval(IMAGENES_ROTAS).catch(() => []);
+  if (rotas.length) notas.push(`IMÁGENES ROTAS: ${rotas.join(" ")}`);
+  await page.capturar();
   try {
     await page.send("Page.close", {}, 5000);
   } catch {
@@ -225,14 +248,24 @@ async function bajarHastaElFinal(page) {
 
 /** Espera al ganador de una demostración y anota con qué motor se dibujó. */
 async function hastaElGanador(page, notas) {
+  // Un toque en una esquina vacía: la música del juego no se baja antes del primer toque de la persona.
+  for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: 3, y: 400, button: "left", clickCount: 1 });
   const motores = new Set();
   const t0 = Date.now();
+  let empezo = 0;
+  let capturado = false;
   while (Date.now() - t0 < 180_000) {
     const e = JSON.parse(
-      await page.eval(`JSON.stringify({ g: document.querySelectorAll('.winner-name').length, p: !!document.querySelector('#pixi-canvas[data-calidad]'), t: !!document.getElementById('tres-canvas') })`).catch(() => "{}"),
+      await page.eval(`JSON.stringify({ e: document.getElementById('stadium')?.style.display === 'block', g: document.querySelectorAll('.winner-name').length, p: !!document.querySelector('#pixi-canvas[data-calidad]'), t: !!document.getElementById('tres-canvas') })`).catch(() => "{}"),
     );
     if (e.p) motores.add("PixiJS");
     if (e.t) motores.add("3D");
+    if (e.e && !empezo) empezo = Date.now();
+    // Una captura con el juego andando: sus texturas, sus nombres y su fondo, con la política puesta.
+    if (empezo && !capturado && Date.now() - empezo > 12_000) {
+      capturado = true;
+      await page.capturar("en pleno juego");
+    }
     if (e.g > 0) {
       notas.push(`ganador en ${Math.round((Date.now() - t0) / 1000)} s con ${[...motores].join(" y ") || "el motor anterior"}`);
       return true;
@@ -241,6 +274,32 @@ async function hastaElGanador(page, notas) {
   }
   notas.push("no llegó al ganador");
   return false;
+}
+
+/**
+ * Otro sitio (otro origen, en esta compu) mete una página en un marco. Devuelve si la página llegó a cargarse adentro: si
+ * el navegador la rechaza, pide su HTML y ninguno de sus archivos.
+ */
+async function seDejaEnmarcar(browser, nombre, servidor, base, ruta) {
+  const ajeno = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><title>otro sitio</title><p>otro sitio</p><iframe src="${base}${ruta}" width="900" height="600"></iframe>`);
+  });
+  await new Promise((ok) => ajeno.listen(0, "127.0.0.1", ok));
+  const desde = servidor.pedidos.length;
+  const page = await browser.open("about:blank");
+  try {
+    await page.send("Page.navigate", { url: `http://127.0.0.1:${ajeno.address().port}/` });
+    await sleep(5000);
+    if (salida) await page.screenshot(join(resolve(salida), `marco-${nombre}.png`)).catch(() => {});
+  } finally {
+    await page.send("Page.close", {}, 5000).catch(() => {});
+    ajeno.closeAllConnections?.();
+    ajeno.close();
+  }
+  const pedidos = servidor.pedidos.slice(desde).map((p) => p.ruta);
+  if (!pedidos.includes(ruta)) throw new Error(`el marco no llegó a pedir ${ruta}: no se comprobó nada`);
+  return pedidos.some((r) => r.startsWith("/assets/"));
 }
 
 async function principal() {
@@ -306,8 +365,8 @@ async function principal() {
         await recorrer(browser, "verificación de un sorteo real", `${base}${comprobante.replace(/&amp;/g, "&")}`, {
           espera: 1000,
           pasos: async (page, notas) => {
-            const r = await page.waitFor("document.querySelector('.verdict, .veredicto, [data-veredicto], #verdict, .v-verdict') && !/cargando|loading|comprobando|checking/i.test(document.body.innerText.slice(0, 400))", 90_000);
-            notas.push(r.ok ? `veredicto en ${Math.round(r.elapsed / 1000)} s` : "sin veredicto a la vista en 90 s");
+            const r = await page.waitFor("document.querySelector('#verdict.ok, #verdict.partial, #verdict.bad')", 90_000);
+            notas.push(r.ok ? `veredicto en ${Math.round(r.elapsed / 1000)} s: ${await page.eval("document.getElementById('verdict').className + ', ' + document.getElementById('verdict-title').textContent")}` : "sin veredicto a la vista en 90 s");
             await sleep(4000);
           },
         });
@@ -333,6 +392,42 @@ async function principal() {
           await sleep(1500);
           notas.push((await clicReal(page, "main button, button")) ? "tocó la primera" : "sin botones");
           await sleep(4000);
+        },
+      });
+      await recorrer(browser, "la ventana para entrar, con todas sus formas", `${base}/`, {
+        espera: 1500,
+        pasos: async (page, notas) => {
+          await page.waitFor("document.querySelector('#wallet-box .cuenta-chip')", 20_000);
+          if (!(await clicReal(page, "#wallet-box .cuenta-chip"))) {
+            notas.push("sin el botón Entrar");
+            return;
+          }
+          const abierta = await page.waitFor("document.querySelector('.login-opt')", 15_000);
+          if (abierta.ok && (await page.eval("document.querySelector('.login-otras')?.getAttribute('aria-expanded') === 'false'"))) await clicReal(page, ".login-otras");
+          await sleep(800);
+          const v = JSON.parse(
+            await page.eval(`JSON.stringify({
+              formas: [...document.querySelectorAll('.login-opt')].filter((o) => o.getClientRects().length).map((o) => ({ dice: o.querySelector('span')?.textContent, icono: (() => { const s = o.querySelector('svg')?.getBoundingClientRect(); return !!s && s.width > 8 && s.height > 8; })() })),
+              correo: !!document.querySelector('#login-mail')?.getClientRects().length,
+            })`),
+          );
+          notas.push(`${v.formas.map((f) => `${f.dice}${f.icono ? "" : " SIN ÍCONO"}`).join(", ")}${v.correo ? ", el correo" : ""}`);
+        },
+      });
+      // La foto llega con la sesión de quien entró: acá se pide una de verdad de ese mismo servicio, como la pide la cabecera.
+      await recorrer(browser, "la foto de una cuenta de Google", `${base}/`, {
+        pasos: async (page, notas) => {
+          const r = await page.eval(`new Promise((listo) => {
+            const img = new Image(96, 96);
+            img.referrerPolicy = "no-referrer";
+            img.style.cssText = "position:fixed;inset:16px auto auto 16px;z-index:99999";
+            img.onload = () => listo("se dibujó, de " + img.naturalWidth + " px");
+            img.onerror = () => listo("NO se dibujó");
+            img.src = "https://lh3.googleusercontent.com/a/default-user=s96-c";
+            document.body.append(img);
+            setTimeout(() => listo("no contestó en 15 s"), 15000);
+          })`);
+          notas.push(String(r));
         },
       });
       await recorrer(browser, "ingreso con Google hasta la ventana del proveedor", `${base}/`, {
@@ -389,7 +484,50 @@ async function principal() {
       });
     }
 
+    if (solo.has("cuenta")) {
+      await recorrer(browser, "un sorteo entero con la cuenta de prueba", `${base}/?red=prueba&lead=3&pace=rapido`, {
+        espera: 6000,
+        pasos: async (page, notas) => {
+          const exigir = async (que, expresion, ms) => {
+            const r = await page.waitFor(expresion, ms);
+            if (!r.ok) throw new Error(`${que}: no pasó en ${ms / 1000} s (${await page.eval("document.getElementById('seal-status')?.textContent ?? ''")})`);
+            notas.push(`${que} en ${Math.round(r.elapsed / 1000)} s`);
+          };
+          const seVe = (id) => `getComputedStyle(document.getElementById('${id}')).display !== 'none'`;
+          await page.waitFor("document.querySelector('#wallet-box .cuenta-chip')", 20_000);
+          await clicReal(page, "#wallet-box .cuenta-chip");
+          await exigir("la ventana para entrar", "document.querySelector('.login-opt')", 15_000);
+          if (await page.eval("document.querySelector('.login-otras')?.getAttribute('aria-expanded') === 'false'")) await clicReal(page, ".login-otras");
+          await page.eval("[...document.querySelectorAll('.login-opt')].find((o) => /prueba|test account/i.test(o.textContent)).click(), true");
+          await exigir("adentro y con saldo", "!document.querySelector('.modal-back') && document.querySelector('#wallet-box .hello')", 120_000);
+          await page.eval("document.getElementById('btn-sample').click(), true");
+          await sleep(1500);
+          await page.eval("document.getElementById('btn-freeze').click(), true");
+          await exigir("la lista sellada", `${seVe("sec-frozen")} && ${seVe("wait-box")}`, 240_000);
+          await page.capturar("sellada");
+          await exigir("el número público", "!document.getElementById('btn-draw').disabled", 180_000);
+          await page.eval("document.getElementById('btn-draw').click(), true");
+          if (!(await hastaElGanador(page, notas))) return;
+          await page.waitFor("(document.getElementById('qr-img')?.getAttribute('src') || '').length > 0", 60_000);
+        },
+      });
+    }
+
     if (solo.has("frenos")) {
+      // Primero que la medida mida: sin la directiva, el marco de otro sitio sí carga la página.
+      const abierta = JSON.parse(JSON.stringify(vercel).split("; frame-ancestors 'self'").join(""));
+      const testigo = await servirComoVercel({ dist, vercel: abierta });
+      try {
+        marcos.testigo = await seDejaEnmarcar(browser, "testigo", testigo, testigo.base, "/");
+      } finally {
+        await testigo.cerrar();
+      }
+      console.log(`[${marcos.testigo ? "ok" : "x"}] sin la directiva, otro sitio ${marcos.testigo ? "mete" : "NO mete"} la portada en un marco (el testigo de la medida)`);
+      for (const ruta of ["/", "/participar.html", "/verificar.html"]) {
+        const entro = await seDejaEnmarcar(browser, ruta === "/" ? "portada" : ruta.slice(1, -5), servidor, base, ruta);
+        if (entro) marcos.abiertas.push(ruta);
+        console.log(`[${entro ? "x" : "ok"}] otro sitio ${entro ? "METE" : "no puede meter"} ${ruta} en un marco`);
+      }
       const inyectar = async (page, notas) => {
         await page.eval(`(() => {
           const s = document.createElement("script");
@@ -440,11 +578,9 @@ async function principal() {
   console.log(`\nRecorridos: ${resultados.length}. Con bloqueos de la política: ${conBloqueos.length}. Frenos que no frenaron: ${sinFreno.length}.`);
   console.log("Orígenes de afuera a los que habló el sitio (recorridos que los usaron):");
   for (const [o, n] of [...afuera].sort()) console.log(`  ${o} (${n})`);
-  if (salida) {
-    mkdirSync(resolve(salida), { recursive: true });
-    writeFileSync(join(resolve(salida), "audit-politica.json"), `${JSON.stringify({ base, dist, resultados }, null, 2)}\n`);
-  }
-  process.exitCode = conBloqueos.length || sinFreno.length ? 1 : 0;
+  if (marcos.testigo !== null) console.log(`Páginas que otro sitio puede meter en un marco: ${marcos.abiertas.join(" ") || "ninguna"}.`);
+  if (salida) writeFileSync(join(resolve(salida), "audit-politica.json"), `${JSON.stringify({ base, dist, resultados, marcos }, null, 2)}\n`);
+  process.exitCode = conBloqueos.length || sinFreno.length || marcos.testigo === false || marcos.abiertas.length ? 1 : 0;
 }
 
 principal().catch((e) => {
