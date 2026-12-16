@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import { network } from "../stellar/config";
-import { anchorErrorText, cuentaPatrocinada } from "./anchor";
+import { anchorErrorText, cuentaPatrocinada, type PasoDelError } from "./anchor";
 
 /**
  * El mensaje de un error, y el detalle para la próxima vez.
@@ -33,7 +33,7 @@ async function tipoDeCuenta(): Promise<string> {
 }
 
 /** La línea del detalle de un error. */
-export async function lineaDelError(e: unknown, paso: "sello" | "sorteo"): Promise<string> {
+export async function lineaDelError(e: unknown, paso: PasoDelError): Promise<string> {
   const { errorKey, codigoTecnico } = await import("../stellar/errores");
   const cuando = new Date().toISOString().slice(0, 19) + "Z";
   return [cuando, paso, network.name, await tipoDeCuenta(), errorKey(e, { patrocinada: await cuentaPatrocinada() }), codigoTecnico(e)].join(" / ");
@@ -55,7 +55,7 @@ export function guardarError(linea: string): void {
  * detalle va al lado del mensaje y no adentro: el mensaje es lo que se lee (y lo
  * que miran los auditores), el detalle es para copiar.
  */
-export async function mostrarError(status: HTMLElement, e: unknown, paso: "sello" | "sorteo", ganadores?: number): Promise<void> {
+export async function mostrarError(status: HTMLElement, e: unknown, paso: PasoDelError, ganadores?: number): Promise<void> {
   const [mensaje, linea] = await Promise.all([anchorErrorText(e, paso, ganadores), lineaDelError(e, paso)]);
   status.textContent = mensaje;
   guardarError(linea);

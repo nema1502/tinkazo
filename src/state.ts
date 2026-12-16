@@ -62,6 +62,8 @@ export interface Frozen {
 }
 
 export interface Drawn {
+  /** La cuenta que estaba entrada al sortear: en su Mis sorteos queda, aunque después entre otra. */
+  cuenta?: string;
   beacon: Beacon;
   winners: number[];
   /** Hash de la transacción del sorteo, si se registró en el contrato. */

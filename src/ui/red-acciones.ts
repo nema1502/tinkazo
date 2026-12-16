@@ -121,7 +121,8 @@ const FRASE_ROJA: Record<CasoRed, string> = {
 export function fraseDelPatrocinio(p: DetalleDelPatrocinio | undefined, puedePagar: boolean, conCobroPorUso = false): string {
   switch (p?.motivo) {
     case "cupo-cuenta":
-      return p.que === "sorteos" ? "errAnchor.porteroCupoSorteos" : "errAnchor.porteroCupoSellos";
+      // Esta caja es la de antes de sellar. El tope que aparece al guardar un sorteo lo dice su propia línea (`anchorErrorText`).
+      return "errAnchor.porteroCupoSellos";
     case "ajena":
       if (conCobroPorUso) return "errAnchor.porteroSinAlta";
       return puedePagar ? "errAnchor.porteroAjenaPropia" : "errAnchor.porteroAjena";

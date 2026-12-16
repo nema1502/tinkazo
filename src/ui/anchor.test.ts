@@ -818,19 +818,75 @@ describe("en mainnet una cuenta de Pollar nunca ve la caja de fondos", () => {
     expect(await anchorErrorText(error)).toBe("Ahora no se pudo sellar, y no es por tu cuenta: no pudimos cubrir el costo de la red. Avisanos en hola@tinkazo.app y probá de nuevo más tarde.");
   });
 
-  it("al sortear, con la lista ya sellada, el patrocinio vacío habla de sortear y no culpa a la cuenta", async () => {
+  it("al guardar un sorteo que la sala ya vio, el patrocinio vacío dice que el ganador ya salió y no culpa a la cuenta", async () => {
     const { anchorErrorText } = await import("./anchor");
-    const alSortear =
-      "Tu lista sigue sellada y el ganador va a ser el mismo. No pudimos cubrir el costo de sortear. Tu sorteo queda en Mis sorteos: podés retomarlo desde ahí más tarde.";
+    const alGuardar =
+      "El ganador ya salió y no cambia. Falta guardar el sorteo. Ahora no pudimos cubrir el costo de la red. Queda en Mis sorteos para guardarlo más tarde.";
     h.wallet = pollar();
     // Las dos formas en que se queda sin con qué pagar el patrocinio de Pollar, y la del portero de Tinkazo.
     for (const e of [new Error("txInsufficientBalance"), new Error("SDK_CREDITS_INSUFFICIENT"), { name: "ErrorPortero", motivo: "fondo", estado: 503 }]) {
-      const texto = await anchorErrorText(e, "sorteo");
-      expect(texto, String((e as Error).message ?? (e as { motivo: string }).motivo)).toBe(alSortear);
+      const texto = await anchorErrorText(e, "guardar");
+      expect(texto, String((e as Error).message ?? (e as { motivo: string }).motivo)).toBe(alGuardar);
       expect(texto).not.toContain("sellar");
     }
     // Al sellar sigue diciendo "sellar", que es lo que pasa en ese paso.
     expect(await anchorErrorText(new Error("SDK_CREDITS_INSUFFICIENT"), "sello")).toContain("no se pudo sellar");
+  });
+
+  describe("al guardar un sorteo que la sala ya vio, ningún motivo habla de un sorteo que no pasó", () => {
+    const portero = (motivo: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(`portero-${motivo}`), { name: "ErrorPortero", motivo, estado: 403, ...extra });
+    const CASOS: [string, unknown][] = [
+      ["el tope del mes", portero("cupo-cuenta", { que: "sorteos", liberaEn: Date.UTC(2027, 0, 1) })],
+      ["el fondo", portero("fondo")],
+      ["el servicio apagado", portero("apagado")],
+      ["sin acceso", portero("sin-alta")],
+      ["una cuenta que el servicio no cubre", portero("cuenta-ajena")],
+      ["la cuenta sin activar", new Error("account-not-ready")],
+      ["la red", new TypeError("Failed to fetch")],
+      ["la persona no lo aprobó", new Error("User rejected the request")],
+      ["algo que no se reconoce", new Error("quién sabe")],
+    ];
+    it.each(CASOS)("%s: dice que el ganador no cambia y que falta guardarlo, en los dos idiomas", async (_caso, e) => {
+      const { anchorErrorText } = await import("./anchor");
+      const { setLang } = await import("../i18n");
+      h.wallet = pollar();
+      const es = await anchorErrorText(e, "guardar");
+      expect(es).toMatch(/El ganador (ya salió y )?no cambia/);
+      expect(es).toMatch(/guardar/);
+      expect(es).not.toMatch(/va a ser el mismo|podés sortear|sortearla|lista sigue|retomarlo|otra cuenta/);
+      expect(es.match(/no cambia/g)).toHaveLength(1);
+      // La página, con lo justo para cambiar de idioma.
+      vi.stubGlobal("document", { documentElement: { lang: "", dataset: {} }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], dispatchEvent: () => true });
+      try {
+        setLang("en");
+        const en = await anchorErrorText(e, "guardar");
+        expect(en).toMatch(/winner (is out and won't change|stays the same)/);
+        expect(en).toMatch(/saved?\b/);
+        expect(en).not.toMatch(/will be the same|run it again|can draw again|list stays|another/);
+      } finally {
+        setLang("es");
+      }
+    });
+
+    it("el tope del mes dice desde cuándo se puede guardar, y dónde", async () => {
+      const { anchorErrorText } = await import("./anchor");
+      const texto = await anchorErrorText(CASOS[0]?.[1], "guardar");
+      expect(texto).toMatch(/^El ganador ya salió y no cambia\. Falta guardar el sorteo\. Ya usaste los sorteos gratis de este mes: podés guardarlo desde Mis sorteos el .*enero.*\.$/);
+    });
+
+    it("los que ya lo dicen, o no saben si entró, van tal cual", async () => {
+      const { anchorErrorText } = await import("./anchor");
+      const { T } = await import("../i18n");
+      const premio = Object.assign(new Error("premio"), { name: "PremioGuardado", que: "puede-guardar" });
+      expect(await anchorErrorText(premio, "guardar")).toBe(T.es["errAnchor.premioGuardadoSorteo"]);
+      const incierto = Object.assign(new Error("x"), { name: "SelloIncierto" });
+      expect(await anchorErrorText(incierto, "guardar")).toBe(T.es["errAnchor.unconfirmed"]);
+    });
+
+    it("antes de que haya ganador (sortear) no se dice que ya salió", async () => {
+      const { anchorErrorText } = await import("./anchor");
+      for (const [, e] of CASOS) expect(await anchorErrorText(e, "sorteo")).not.toContain("ya salió");
+    });
   });
 });
 
