@@ -32,9 +32,15 @@ const h = vi.hoisted(() => ({
   fin: null as null | (() => void),
   remember: vi.fn(),
   paso: vi.fn(),
-  /** Lo que contesta el portero a `/cupo`: nada (caído), con acceso o sin acceso. */
-  portero: "caido" as "caido" | "con-acceso" | "sin-acceso",
+  /**
+   * Lo que contesta el portero a `/cupo`: nada (caído), con acceso, sin acceso, sin lo oficial, que no paga (apagado, sin
+   * configurar o sin fondo), o todavía nada (colgado, hasta que la prueba llame a `soltar`).
+   */
+  portero: "caido" as "caido" | "con-acceso" | "sin-acceso" | "sin-oficial" | "apagado" | "config" | "fondo" | "colgado",
+  soltar: null as null | (() => void),
   consultas: 0,
+  sesion: { address: "GAAA" } as { address?: string },
+  proteger: vi.fn(),
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -71,7 +77,10 @@ vi.mock("./sorteo-seguro", () => ({
 }));
 vi.mock("./red", () => ({ mostrarSinPatrocinio: async () => undefined }));
 vi.mock("./modo-ui", () => ({ practicarEnPrueba: () => undefined, puedeCambiarDeModo: () => true }));
-vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => false }));
+vi.mock("./proteger-flujo", () => ({
+  pideProtegerLaCuenta: async (e: unknown) => e instanceof Error && /RECOVERY_REQUIRED/.test(e.message),
+  protegerLaCuenta: (...a: unknown[]) => h.proteger(...a),
+}));
 vi.mock("../contar", () => ({ contar: () => false, contarPractica: () => undefined, errorContable: (c: string) => c, refDe: () => ({}) }));
 vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, verError: () => undefined }));
 vi.mock("../protocol/drand", () => ({ decompressG1: (s: string) => s }));
@@ -83,7 +92,7 @@ vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => true }));
 vi.mock("./freeze", () => ({ rotarJuego: () => undefined, secondsToRound: () => 0, unfreeze: () => undefined, alElegirDespuesDelResultado: () => undefined, irAlSelectorParaOtro: () => undefined, juegoParaVerDeNuevo: () => undefined, marcarShow: () => undefined, pintarNotaDelJuego: () => undefined }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
 vi.mock("./gamecard", () => ({ CARD_SECONDS: 3.5, showGameCard: () => null }));
-vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => h.sesion }));
 vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => true }));
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
@@ -114,10 +123,10 @@ const ESPERA = { timeout: 5000 };
  * Mueve el reloj de a 10 segundos hasta que se cumpla `cond`. El reintento solo de cada minuto queda programado cuando
  * termina el intento de antes, que pasa por módulos que se bajan aparte: no se sabe en qué instante exacto.
  */
-async function hastaQue(cond: () => void): Promise<void> {
+async function hastaQue(cond: () => void, pasoMs = 10_000): Promise<void> {
   await vi.waitFor(
     async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(pasoMs);
       cond();
     },
     { timeout: 8000, interval: 20 },
@@ -143,8 +152,12 @@ function fetchDeMentira(): void {
       const url = String(entrada instanceof Request ? entrada.url : entrada);
       if (!url.startsWith(PORTERO)) throw new TypeError("Failed to fetch");
       h.consultas++;
+      if (h.portero === "colgado") await new Promise<void>((r) => (h.soltar = r));
       if (h.portero === "caido") throw new TypeError("Failed to fetch");
-      return new Response(JSON.stringify(cupo(h.portero === "con-acceso")), { status: 200, headers: { "Content-Type": "application/json" } });
+      const { oficial, ...resto } = cupo(h.portero === "con-acceso");
+      const cuerpo =
+        h.portero === "sin-oficial" ? resto : h.portero === "apagado" || h.portero === "config" || h.portero === "fondo" ? { ...resto, prendido: false, motivo: h.portero } : { ...resto, oficial };
+      return new Response(JSON.stringify(cuerpo), { status: 200, headers: { "Content-Type": "application/json" } });
     }),
   );
 }
@@ -174,7 +187,10 @@ beforeEach(() => {
   h.paso.mockReset().mockResolvedValue(false);
   h.fin = null;
   h.portero = "caido";
+  h.soltar = null;
   h.consultas = 0;
+  h.sesion = { address: "GAAA" };
+  h.proteger.mockReset().mockResolvedValue(false);
   fetchDeMentira();
   Element.prototype.scrollIntoView = () => undefined;
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
@@ -277,5 +293,155 @@ describe("el portero que no contesta al sortear no frena el show", () => {
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
     // La línea del sorteo nuevo no dice nada del anterior.
     expect(grab().style.display).toBe("none");
+  });
+});
+
+/** Sortea y deja terminar el show, hasta que la grabación quede en `estado`. */
+async function sortearHasta(estado: string): Promise<typeof import("./draw")> {
+  const d = await sellar();
+  void d.draw();
+  await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
+  h.fin?.();
+  await vi.waitFor(() => expect(grab().dataset.grabacion).toBe(estado), ESPERA);
+  return d;
+}
+
+/** La línea de error, con Guardar el sorteo encendido y con su pulso. */
+function esperaElBoton(): void {
+  expect(grab().dataset.grabacion).toBe("error");
+  expect(grab().className).toMatch(/\bbad\b/);
+  expect(grab().textContent).not.toBe(T.es.grabPendiente);
+  expect(boton().disabled).toBe(false);
+  expect(boton().classList.contains("lista")).toBe(true);
+  expect(boton().textContent).toBe(T.es.grabReintentar);
+}
+
+describe("lo que no cambia con esperar no se dice como que se guarda solo", () => {
+  it.each(["apagado", "config", "fondo", "sin-oficial"] as const)("el portero que contesta que no (%s): el motivo con su botón, y no prueba solo", async (motivo) => {
+    h.portero = motivo;
+    await sortearHasta("error");
+    await vi.waitFor(esperaElBoton, ESPERA);
+    const consultas = h.consultas;
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(h.consultas).toBe(consultas);
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+  });
+
+  it("sin ninguna cuenta entrada, lo mismo", async () => {
+    h.sesion = {};
+    await sortearHasta("error");
+    await vi.waitFor(esperaElBoton, ESPERA);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(grab().dataset.grabacion).toBe("error");
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+  });
+
+  it("el portero que no contesta en un cuarto de hora: deja de probar solo y lo dice con su botón, que vuelve a empezar", async () => {
+    const { draw, VUELTAS_SOLAS } = await sortearHasta("pendiente");
+    expect(VUELTAS_SOLAS).toBe(15);
+    const primeras = h.consultas;
+    await hastaQue(() => expect(h.consultas).toBe(primeras + VUELTAS_SOLAS - 1), 30_000);
+    expect(grab().dataset.grabacion).toBe("pendiente");
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("error"), 30_000);
+    await vi.waitFor(esperaElBoton, ESPERA);
+    expect(h.consultas).toBe(primeras + VUELTAS_SOLAS);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(h.consultas).toBe(primeras + VUELTAS_SOLAS);
+    // El toque vuelve a probar y, si sigue sin contestar, la espera empieza de nuevo.
+    void draw();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("pendiente"), ESPERA);
+    h.portero = "con-acceso";
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+  }, 30_000);
+});
+
+describe("el reintento solo no hace nada que nadie pidió", () => {
+  it("si la cuenta pide protección, no abre la ventana: lo dice con su botón, y ese toque sí la abre", async () => {
+    const { draw } = await sortearHasta("pendiente");
+    h.portero = "con-acceso";
+    h.drawOnChain.mockRejectedValue(new Error("SDK_WALLET_RECOVERY_REQUIRED"));
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("error"));
+    await vi.waitFor(esperaElBoton, ESPERA);
+    expect(h.proteger).not.toHaveBeenCalled();
+    void draw();
+    await vi.waitFor(() => expect(h.proteger).toHaveBeenCalledTimes(1), ESPERA);
+  });
+
+  it("si ahora está entrada otra cuenta, no firma con ella ni lo anota en sus sorteos: lo guarda cuando vuelve la que sorteó", async () => {
+    const { draw } = await sortearHasta("pendiente");
+    h.portero = "con-acceso";
+    h.sesion = { address: "GBBB" };
+    const consultas = h.consultas;
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("error"));
+    expect(grab().textContent).toBe(T.es.grabOtraCuenta);
+    expect(h.consultas).toBe(consultas);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    void draw();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabOtraCuenta), ESPERA);
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+    h.sesion = { address: "GAAA" };
+    await vi.waitFor(() => expect(boton().disabled).toBe(false), ESPERA);
+    void draw();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"), ESPERA);
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    expect(h.remember.mock.calls.map(([fila]) => (fila as { organizer: string }).organizer)).not.toContain("GBBB");
+  });
+
+  it("si ya se llegó a pedir la firma y la red se cortó, no pide otra solo: la pide Guardar el sorteo", async () => {
+    h.portero = "con-acceso";
+    h.drawOnChain.mockImplementation(async (_id: unknown, _firma: unknown, alPaso: (p: string) => void) => {
+      alPaso("signing");
+      throw new TypeError("Failed to fetch");
+    });
+    await sortearHasta("error");
+    await vi.waitFor(esperaElBoton, ESPERA);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el candado de antes de la firma no tiene respuesta, no salió ninguna firma: queda por guardar y prueba solo", async () => {
+    h.portero = "con-acceso";
+    h.drawOnChain.mockImplementationOnce(async (_id: unknown, _firma: unknown, alPaso: (p: string) => void) => {
+      alPaso("signing");
+      const { ErrorPortero } = await import("../stellar/patrocinador");
+      throw new ErrorPortero("cerrado", 0, { detalle: "sin-respuesta" });
+    });
+    await sortearHasta("pendiente");
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    expect(h.drawOnChain).toHaveBeenCalledTimes(2);
+  });
+
+  it("mientras prueba solo, Guardar el sorteo sigue encendido, y un toque ahí se contesta sin mandar otra grabación", async () => {
+    const { draw } = await sortearHasta("pendiente");
+    h.portero = "colgado";
+    await hastaQue(() => expect(h.soltar).not.toBeNull(), 5_000);
+    expect(grab().textContent).toBe(T.es.grabPendiente);
+    expect(boton().disabled).toBe(false);
+    void draw();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabGuardando), ESPERA);
+    expect(boton().disabled).toBe(true);
+    h.portero = "con-acceso";
+    h.soltar?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"), ESPERA);
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("el primer intento con el portero callado", () => {
+  it("si otro ya lo había grabado, lo lee en el momento: guardado sin esperar el minuto y sin ninguna firma", async () => {
+    h.readDraw.mockResolvedValue({ winners: [...ESPERADOS], randomness: V.quicknet.randomness });
+    await sortearHasta("guardado");
+    expect(h.consultas).toBeGreaterThan(0);
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+  });
+
+  it("si leer lo grabado no vuelve nunca, la pantalla no se queda en que se está guardando", async () => {
+    h.readDraw.mockReturnValue(new Promise(() => undefined));
+    const { draw } = await sellar();
+    void draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), ESPERA);
+    h.fin?.();
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("pendiente"), 2_000);
   });
 });

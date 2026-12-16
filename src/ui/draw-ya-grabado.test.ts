@@ -72,6 +72,8 @@ vi.mock("./sorteo-seguro", () => ({
   sorteoReintentable: () => false,
   avisoDelReintento: () => "drawTry",
 }));
+// El enlace de verdad comprime con lo que jsdom no trae.
+vi.mock("../protocol/proof", async (orig) => ({ ...(await orig<typeof import("../protocol/proof")>()), proofUrl: async () => "https://comprobante.test/#1" }));
 vi.mock("./red", () => ({ mostrarSinPatrocinio: async () => undefined }));
 vi.mock("./modo-ui", () => ({ practicarEnPrueba: () => undefined, puedeCambiarDeModo: () => true }));
 vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => false }));
@@ -203,12 +205,37 @@ describe("un sorteo ya grabado por otro", () => {
     await vi.waitFor(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ id: "7", porGrabar: false })), ESPERA);
   });
 
+  it("mientras no se deja leer, los reintentos solos solo leen: un servidor atrasado no hace pedir otra firma", async () => {
+    await sortearHasta("pendiente");
+    // El próximo intento de mandarlo pasaría: ese servidor todavía no ve el sorteo grabado.
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness });
+    const lecturas = h.readDraw.mock.calls.length;
+    await hastaQue(() => expect(h.readDraw.mock.calls.length).toBeGreaterThan(lecturas + 1));
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    expect(grab().dataset.grabacion).toBe("pendiente");
+  });
+
+  it("si después de cinco lecturas sigue sin dejarse leer, deja de esperar y ofrece ver el sorteo grabado", async () => {
+    const { LECTURAS_DE_LO_GRABADO } = await sortearHasta("pendiente");
+    expect(LECTURAS_DE_LO_GRABADO).toBe(5);
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("recuperar"));
+    await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
+    expect(grab().textContent).toContain(T.es["errAnchor.alreadyDrawn"]);
+    const lecturas = h.readDraw.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(h.readDraw).toHaveBeenCalledTimes(lecturas);
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+  });
+
   it("si lo grabado tiene otros ganadores, lo dice como error grave y no lo da por guardado", async () => {
     await sortearHasta("pendiente");
     const otros = ESPERADOS.map((i) => (i + 1) % V.list.length);
     h.readDraw.mockResolvedValue({ winners: otros, randomness: V.quicknet.randomness });
     await hastaQue(() => expect(grab().dataset.grabacion).toBe("no-coincide"));
     expect(grab().textContent).toBe(T.es.grabNoCoincide);
+    // Ya no hay nada que guardar: el botón no queda ofreciéndolo.
+    expect(boton().disabled).toBe(true);
+    expect(boton().textContent).toBe(T.es.drawnDone);
     await vi.waitFor(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ id: "7", noCoincide: true })), ESPERA);
   });
 

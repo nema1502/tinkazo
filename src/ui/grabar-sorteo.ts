@@ -264,18 +264,29 @@ async function sinCubrirPorAhora(e: unknown): Promise<unknown> {
   }
 }
 
+/** Cuánto se espera leer lo grabado (`loQueYaQuedo`): una lectura que no vuelve no puede dejar la pantalla en que se está guardando. */
+export const TOPE_DE_LO_QUE_YA_QUEDO_MS = 8_000;
+
 /**
  * Si el sorteo ya quedó grabado (lo grabó un intento anterior cuya respuesta se perdió, Mis sorteos u otra persona: el
  * contrato no pide firma para sortear), cómo quedó comparado con lo que vio la sala. Con los mismos ganadores, guardado;
- * con otros, el error grave de siempre. `null` si todavía no está o el contrato no se deja leer. Solo lee: no manda nada,
+ * con otros, el error grave de siempre. `null` si todavía no está, o el contrato no se deja leer o no contesta a tiempo. Solo lee: no manda nada,
  * no pide ninguna firma ni le pregunta nada al portero.
  */
 export async function loQueYaQuedo(raffleId: bigint, esperados: readonly number[]): Promise<FinDeLaGrabacion | null> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
   try {
-    const grabado = await readDraw(raffleId);
+    const grabado = await Promise.race([
+      readDraw(raffleId),
+      new Promise<null>((r) => {
+        reloj = setTimeout(() => r(null), TOPE_DE_LO_QUE_YA_QUEDO_MS);
+      }),
+    ]);
     return grabado ? comparar(esperados, grabado, true) : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(reloj);
   }
 }
 

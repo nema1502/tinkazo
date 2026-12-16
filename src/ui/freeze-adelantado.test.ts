@@ -238,6 +238,9 @@ describe("el sorteo adelantado en el modo Oficial: las preguntas van con la grab
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 12000, interval: 50 });
     await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("error"), { timeout: 4000 });
     expect(h.acceso).toHaveBeenCalledWith(expect.objectContaining({ conPaso: false }));
+    // La grabación falló apenas nació el número, y el último tic de la cuenta regresiva llega hasta 250 ms después: el
+    // botón es de la grabación y no se lo apaga.
+    await dormir(600);
     expect(boton().disabled).toBe(false);
     expect(boton().textContent).toBe(t("grabReintentar"));
     expect(h.drawOnChain).not.toHaveBeenCalled();
