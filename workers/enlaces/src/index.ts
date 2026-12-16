@@ -499,7 +499,14 @@ async function atenderErrores(req: Request, env: Env, origen: string | null, url
   const v = validarAviso(cuerpo);
   if (!v.ok) return json({ error: v.motivo }, 400, h);
   if ((v.aviso.c === PRUEBA) !== conClave) return json({ error: "codigo" }, 400, h);
-  const r = await libro().sumarError(v.aviso, aparatoDe(req.headers.get("User-Agent")), req.headers.get("CF-Connecting-IP") ?? "sin-ip");
+  let r: Recibo;
+  try {
+    r = await libro().sumarError(v.aviso, aparatoDe(req.headers.get("User-Agent")), req.headers.get("CF-Connecting-IP") ?? "sin-ip");
+  } catch (e) {
+    // Con los permisos de CORS: sin ellos el navegador lo daría por un corte de la red y el sitio no sabría que falló acá.
+    console.error("enlaces: no se pudo guardar un aviso de error", e);
+    return json({ error: "interno" }, 503, h);
+  }
   if (r !== "ok") return json({ error: r }, 429, { ...h, "Retry-After": "3600" });
   return new Response(null, { status: 204, headers: h });
 }

@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 // Cuándo sale un aviso, cuántas veces y qué pasa si el servicio no está (issue 525).
 import { readFileSync } from "node:fs";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../idioma";
 
@@ -33,6 +35,7 @@ beforeEach(() => {
   setLang("es");
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -101,6 +104,31 @@ describe("un error que no para no traba la página", () => {
     dispatchEvent(new Event("online"));
     dispatchEvent(new Event("online"));
     expect(codigos()).toEqual(["SITIO-01", "SITIO-01"]);
+  });
+});
+
+describe("lo ajeno no gasta los intentos de lo nuestro", () => {
+  const nuestro = () => Object.assign(new TypeError("nuestro"), { stack: "TypeError: nuestro\n    at f (https://tinkazo.app/assets/race-Ab12Cd34.js:1:5)" });
+  const deExtension = (i: number) => Object.assign(new TypeError(`ajeno ${i} en https://tinkazo.app/`), { stack: `TypeError: ajeno ${i} en https://tinkazo.app/\n    at f (chrome-extension://abcdefghijklmnop/a.js:${i}:5)` });
+
+  it("una extensión que lanza errores distintos sin parar no tapa uno nuestro del mismo código", async () => {
+    const { avisar } = await cargar();
+    const caro = vi.spyOn(performance, "getEntriesByType");
+    for (let i = 0; i < 3000; i++) avisar("SITIO-01", "", deExtension(i));
+    expect(enviados).toEqual([]);
+    // Ni siquiera se miran los guiones cargados.
+    expect(caro).not.toHaveBeenCalled();
+    avisar("SITIO-01", "", nuestro());
+    expect(codigos()).toEqual(["SITIO-01"]);
+  });
+
+  it("los rechazos sin traza, que no se sabe de quién son, tienen su propio tope", async () => {
+    const { avisar } = await cargar();
+    for (let i = 0; i < 3000; i++) avisar("SITIO-02", "", `texto suelto ${i}`);
+    expect(codigos()).toEqual(["SITIO-02"]);
+    document.head.insertAdjacentHTML("beforeend", '<link rel="modulepreload" href="https://tinkazo.app/assets/race-Ab12Cd34.js">');
+    avisar("SITIO-02", "", nuestro());
+    expect(enviados.map((b) => (JSON.parse(b) as { u?: string }).u)).toEqual([undefined, "race-Ab12Cd34.js:1:5"]);
   });
 });
 
@@ -203,6 +231,121 @@ describe("el código a la vista", () => {
     document.body.innerHTML = '<div class="aviso"><p>No pudimos entrar.</p></div>';
     await asentar();
     expect(codigo(document.querySelector(".aviso p"))).toBe("Código ENTRAR 99");
+  });
+});
+
+describe("los mensajes que la pantalla ya sacó se sueltan solos", () => {
+  it("ni el elemento ni quien lo miraba quedan en la memoria", async () => {
+    setFlagsFromString("--expose-gc");
+    const juntarBasura = runInNewContext("gc") as () => void;
+    const { avisar } = await cargar("http://localhost:5173/");
+    const sacados: WeakRef<Element>[] = [];
+    const uno = () => {
+      const p = document.createElement("p");
+      p.textContent = "No pudimos.";
+      document.body.append(p);
+      avisar("rpcDown", "sellar", new Error("x"), p);
+      expect(p.hasAttribute("data-codigo-de-error")).toBe(true);
+      p.remove();
+      sacados.push(new WeakRef(p));
+    };
+    for (let i = 0; i < 20; i++) uno();
+    for (let i = 0; i < 10 && sacados.some((r) => r.deref()); i++) {
+      await asentar();
+      juntarBasura();
+    }
+    expect(sacados.filter((r) => r.deref())).toHaveLength(0);
+  });
+});
+
+describe("si el servicio contesta que no pudo", () => {
+  const MINUTO = 60_000;
+  const contesta = (status: number) => (responder = async () => ({ status }));
+  beforeEach(() => void vi.useFakeTimers());
+
+  it("con un 500, un aviso sale otra vez solo, y una sola", async () => {
+    const { avisar } = await cargar();
+    contesta(500);
+    avisar("grabNoCoincide", "resultado");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(codigos()).toEqual(["SELLO-01"]);
+    await vi.advanceTimersByTimeAsync(10 * MINUTO);
+    expect(codigos()).toEqual(["SELLO-01", "SELLO-01"]);
+    dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(10 * MINUTO);
+    expect(enviados).toHaveLength(2);
+  });
+
+  it("otro error enseguida no le gasta ese intento, y si la página se recarga sale ahí", async () => {
+    const { avisar } = await cargar();
+    contesta(503);
+    avisar("grabNoCoincide", "resultado");
+    await vi.advanceTimersByTimeAsync(0);
+    avisar("rpcDown", "sellar", new Error("x"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(codigos()).toEqual(["SELLO-01", "RED-01"]);
+    contesta(204);
+    const otra = await cargar();
+    otra.avisar("busy", "sellar", new Error("x"));
+    expect(codigos().slice(2).sort()).toEqual(["RED-01", "RED-02", "SELLO-01"]);
+    // La de antes, si vuelve de atrás, ve que ya salieron.
+    dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await vi.advanceTimersByTimeAsync(10 * MINUTO);
+    expect(enviados).toHaveLength(5);
+  });
+
+  it("si en el segundo intento se corta la red, no se pierde y sigue siendo el último", async () => {
+    const { avisar } = await cargar();
+    contesta(500);
+    avisar("grabNoCoincide", "resultado");
+    await vi.advanceTimersByTimeAsync(0);
+    responder = async () => Promise.reject(new TypeError("Failed to fetch"));
+    await vi.advanceTimersByTimeAsync(MINUTO);
+    contesta(500);
+    dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(10 * MINUTO);
+    expect(enviados).toHaveLength(3);
+  });
+
+  it.each([429, 400, 413])("con un %i no insiste, y lo urgente sale si vuelve a pasar", async (status) => {
+    const { avisar } = await cargar();
+    contesta(status);
+    avisar("grabNoCoincide", "resultado");
+    avisar("rpcDown", "sellar", new Error("x"));
+    await vi.advanceTimersByTimeAsync(10 * MINUTO);
+    expect(codigos()).toEqual(["SELLO-01", "RED-01"]);
+    contesta(204);
+    avisar("grabNoCoincide", "resultado");
+    avisar("rpcDown", "sellar", new Error("x"));
+    expect(codigos().slice(2)).toEqual(["SELLO-01"]);
+    await vi.advanceTimersByTimeAsync(10 * MINUTO);
+    avisar("grabNoCoincide", "resultado");
+    expect(enviados).toHaveLength(3);
+  });
+
+  it("también después de recargar, y en seguida", async () => {
+    const { avisar } = await cargar();
+    contesta(429);
+    avisar("grabNoCoincide", "resultado");
+    await vi.advanceTimersByTimeAsync(0);
+    const otra = await cargar();
+    otra.avisar("grabNoCoincide", "resultado");
+    expect(enviados).toHaveLength(2);
+  });
+
+  it.each([429, 500])("un error urgente que no para, con un %i, no llena al servicio de pedidos", async (status) => {
+    const { avisar } = await cargar();
+    contesta(status);
+    for (let i = 0; i < 600; i++) {
+      avisar("grabNoCoincide", "resultado");
+      await vi.advanceTimersByTimeAsync(16);
+    }
+    expect(enviados).toHaveLength(1);
+    for (let i = 0; i < 600; i++) {
+      avisar("grabNoCoincide", "resultado");
+      await vi.advanceTimersByTimeAsync(MINUTO);
+    }
+    expect(enviados.length).toBeLessThanOrEqual(16);
   });
 });
 

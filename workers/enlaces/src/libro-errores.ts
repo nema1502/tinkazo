@@ -55,6 +55,8 @@ const HORA_MS = 3_600_000;
 const DIA_MS = 24 * HORA_MS;
 /** Cada cuánto se vuelve a mirar lo publicado, como mucho, cuando llega una versión que no se conoce. */
 export const MIRAR_CADA_MS = 5 * 60_000;
+/** Lo mismo cuando la última lectura falló: pronto, porque mientras tanto lo publicado recién pasa por inventado. */
+export const MIRAR_OTRA_VEZ_MS = 15_000;
 /** Con qué navegadores, por renglón: los demás se juntan en `mas`. */
 const MAX_CON = 24;
 const DIRECCIONES = 20_000;
@@ -125,7 +127,9 @@ export class LibroDeErrores {
   private hoy: Hoy | null = null;
   private cortes = new Map<string, number>();
   private publicaciones: Map<string, Set<string>> | null = null;
-  private miradaEn = Number.NEGATIVE_INFINITY;
+  /** Desde cuándo se puede volver a mirar lo publicado, y la lectura en curso, que es una para todos. */
+  private mirarDesde = Number.NEGATIVE_INFINITY;
+  private mirando: Promise<void> | null = null;
   private borradoEl = "";
 
   constructor(
@@ -161,7 +165,8 @@ export class LibroDeErrores {
 
   /**
    * Si la versión y sus guiones son de algo publicado de verdad. Lo que no se conoce hace mirar lo publicado, cada cinco
-   * minutos como mucho: puede ser una publicación nueva, o la misma versión armada otra vez con otros nombres.
+   * minutos como mucho: puede ser una publicación nueva, o la misma versión armada otra vez con otros nombres. Los que llegan
+   * mientras se lee esperan esa misma lectura.
    */
   private async conoce(v: string, guiones: readonly string[], ahora: number): Promise<{ version: boolean; lugar: boolean }> {
     this.publicaciones ??= new Map(
@@ -172,19 +177,25 @@ export class LibroDeErrores {
       return { version: !!suyos, lugar: !!suyos && guiones.every((g) => suyos.has(g)) };
     };
     const ya = ver();
-    if (ya.lugar || !/^[0-9a-f]{7}$/.test(v) || ahora - this.miradaEn < MIRAR_CADA_MS) return ya;
-    this.miradaEn = ahora;
+    if (ya.lugar || !/^[0-9a-f]{7}$/.test(v) || (!this.mirando && ahora < this.mirarDesde)) return ya;
+    this.mirando ??= this.mirar(this.publicaciones, ahora).finally(() => (this.mirando = null));
+    await this.mirando;
+    return ver();
+  }
+
+  /** Lee lo publicado y lo suma a lo que se conoce. No lanza si no contesta o viene mal. */
+  private async mirar(publicaciones: Map<string, Set<string>>, ahora: number): Promise<void> {
     const p = await this.publicado().then(leerPublicacion, () => null);
-    if (!p) return ver();
-    const todos = new Set([...(this.publicaciones.get(p.v) ?? []), ...p.guiones]);
-    if (todos.size === this.publicaciones.get(p.v)?.size) return ver();
-    this.publicaciones.set(p.v, todos);
+    this.mirarDesde = ahora + (p ? MIRAR_CADA_MS : MIRAR_OTRA_VEZ_MS);
+    if (!p) return;
+    const todos = new Set([...(publicaciones.get(p.v) ?? []), ...p.guiones]);
+    if (todos.size === publicaciones.get(p.v)?.size) return;
+    publicaciones.set(p.v, todos);
     this.sql.exec("INSERT OR REPLACE INTO errores_publicaciones (v, guiones, visto) VALUES (?, ?, ?)", p.v, [...todos].join(" "), ahora);
     for (const f of this.sql.exec("SELECT v FROM errores_publicaciones ORDER BY visto DESC LIMIT -1 OFFSET ?", PUBLICACIONES).toArray()) {
       this.sql.exec("DELETE FROM errores_publicaciones WHERE v = ?", String(f.v));
-      this.publicaciones.delete(String(f.v));
+      publicaciones.delete(String(f.v));
     }
-    return ver();
   }
 
   /** Borra lo que pasó los 30 días. Corre una vez por día al recibir y también al leer: no depende de que haya errores. */
