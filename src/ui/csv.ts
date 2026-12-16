@@ -15,7 +15,7 @@
  * en la coma.
  */
 
-import { pareceNombre, sonGrupos } from "../comas";
+import { pareceNombre } from "../comas";
 import { stripInvisibles, withoutInvisibles } from "../invisibles";
 
 export interface Table {
@@ -184,8 +184,8 @@ export function unirNombreYApellido(table: Table): Table {
 /**
  * Un padrón sin encabezado, con el apellido en una columna y el nombre en la otra: la ventana proponía una sola y se
  * perdía la otra mitad. Si hay exactamente dos columnas que se leen como nombres (`pareceNombre`), se agrega al final una
- * que las une en el orden del archivo y se la propone primero. Con tres no se adivina cuáles van juntas. Si la segunda
- * repite unos pocos valores entre personas distintas puede ser un grupo: la unión se ofrece, pero se propone lo de siempre.
+ * que las une en el orden del archivo. La segunda también puede ser un estado o un grupo, y eso no se adivina: la ventana
+ * pregunta si van juntas (`importer.ts`). Con tres columnas así no se ofrece.
  */
 function unirDosDeNombres(table: Table): Table {
   const deNombres = table.columns.flatMap((_, c) => {
@@ -200,7 +200,6 @@ function unirDosDeNombres(table: Table): Table {
     ...table,
     columns: [...table.columns, `${table.columns[a]} + ${table.columns[b]}`],
     rows: table.rows.map((r) => [...r, [r[a], r[b]].map((v) => (v ?? "").trim()).filter(Boolean).join(" ")]),
-    suggested: sonGrupos(table.rows.map((r) => [r[a] ?? "", r[b] ?? ""])) ? table.suggested : unida,
     unida,
     partes: [a, b],
   };

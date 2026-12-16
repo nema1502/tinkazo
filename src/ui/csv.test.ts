@@ -463,11 +463,11 @@ describe("una fila que no encaja no descarta la tabla", () => {
     expect(looksTabular("Rojas, Mateo\nAna Vargas\nLuis Choque")).toBe(false);
   });
 
-  it("dos columnas de nombres sin encabezado: se propone la unión de las dos, en el orden del archivo", () => {
+  it("dos columnas de nombres sin encabezado: se ofrece la unión de las dos, en el orden del archivo, sin proponerla", () => {
     const t = parseTable("Mamani Quispe, Juan\nMamani Quispe, Rosa\nRojas, Beto")!;
     expect(t.headerDetected).toBe(false);
     expect(t.unida).toBe(2);
-    expect(t.suggested).toBe(2);
+    expect(t.suggested).not.toBe(2);
     expect(t.partes).toEqual([0, 1]);
     expect(t.rows.map((r) => r[2])).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa", "Rojas Beto"]);
   });
@@ -498,7 +498,7 @@ describe("una fila que no encaja no descarta la tabla", () => {
     }
   });
 
-  it("si la segunda columna repite unos pocos valores, la unión se ofrece sin proponerla y se puede filtrar por ella", () => {
+  it("si la segunda columna puede ser un grupo, se puede filtrar por ella", () => {
     const t = parseTable("Ana Quispe;Aymaras\nBeto Rojas;Quechuas\nCarla Flores;Aymaras\nNora Vargas;Quechuas")!;
     expect(t.suggested).toBe(0);
     expect(t.unida).toBe(2);

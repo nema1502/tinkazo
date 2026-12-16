@@ -360,13 +360,28 @@ function bytesDeHex(hex: string): Uint8Array | null {
  * Los nombres que ve el celular en el orden en que entraron a la sala (por su número), que es el orden con el que la
  * pantalla sella. El celular los junta de a pedazos: su propio nombre lo pone apenas la sala lo acepta, antes de que el
  * sondeo traiga a quienes entraron un instante antes. La huella depende del orden, así que el de llegada no sirve.
- * Cada nombre va sin su coma, como lo pone la pantalla en la lista (`nombreDeSala`).
+ * Van tal como se escribieron: la coma la resuelve `ganadoresDe`.
  */
 export function listaEnOrden(nombres: ReadonlyMap<number, string>): string[] {
-  return [...nombres.entries()].sort((a, b) => a[0] - b[0]).map(([, nombre]) => nombreDeSala(nombre));
+  return [...nombres.entries()].sort((a, b) => a[0] - b[0]).map(([, nombre]) => nombre);
 }
 
 export type ResultadoPersonal = "te-toco" | "no-gano" | "lista-distinta";
+
+/**
+ * La lista que se selló, o `null` si la del celular no es esa. Cada nombre va sin su coma, como lo pone la pantalla
+ * (`nombreDeSala`). Una pantalla abierta desde antes de ese cambio selló los nombres con la lista tal cual (`tal`): el
+ * celular prueba también esa, y la huella dice cuál es.
+ */
+function listaSellada(nombres: string[], ronda: RondaViva): { lista: string[]; hash: Uint8Array; tal: boolean } | null {
+  for (const tal of [false, true]) {
+    const lista = canonicalList((tal ? nombres : nombres.map(nombreDeSala)).join("\n"));
+    if (lista.length < 2) continue;
+    const hash = listHash(lista);
+    if (Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") === ronda.listHash) return { lista, hash, tal };
+  }
+  return null;
+}
 
 /**
  * Quienes salieron, con el mismo select del protocolo, o `null` si la lista del celular (los nombres
@@ -375,11 +390,9 @@ export type ResultadoPersonal = "te-toco" | "no-gano" | "lista-distinta";
  * la vista nunca inventa un resultado.
  */
 export function ganadoresDe(nombres: string[], ronda: RondaViva): string[] | null {
-  const lista = canonicalList(nombres.join("\n"));
-  if (lista.length < 2) return null;
-  const hash = listHash(lista);
-  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
-  if (hashHex !== ronda.listHash) return null;
+  const sellada = listaSellada(nombres, ronda);
+  if (!sellada) return null;
+  const { lista, hash } = sellada;
   const randomness = bytesDeHex(ronda.randomness);
   if (!randomness || ronda.k < 1 || ronda.k > lista.length) return null;
   let idx: number[];
@@ -398,6 +411,8 @@ export function ganadoresDe(nombres: string[], ronda: RondaViva): string[] | nul
 export function resultadoPersonal(nombres: string[], ronda: RondaViva, miNombre: string): ResultadoPersonal {
   const ganadores = ganadoresDe(nombres, ronda);
   if (!ganadores) return "lista-distinta";
+  // Con la lista tal cual, un nombre con coma quedó cortado y pudo quedar junto con otro: no se puede afirmar nada.
+  if (miNombre.includes(",") && listaSellada(nombres, ronda)?.tal) return "lista-distinta";
   const mios = claveDe(nombreDeSala(miNombre));
   return ganadores.some((g) => claveDe(g) === mios) ? "te-toco" : "no-gano";
 }

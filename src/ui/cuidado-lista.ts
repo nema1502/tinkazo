@@ -1,19 +1,14 @@
-import { arreglarComas, CUENTA } from "../comas";
+import { CUENTA } from "../comas";
 import { igualesQuitados } from "./csv";
-
-export { arreglarComas, leerLista } from "../comas";
 
 /**
  * Lo que la lista canónica deja afuera sin decirlo, mirado antes de sellar.
  *
  * La lista canónica toma de cada renglón lo que va antes de la primera coma, descarta lo que tiene un solo carácter y
- * junta lo que es igual (docs/protocolo.md §1). Es normativo y no se toca. Pero con «Mamani Quispe, Juan» y «Mamani
- * Quispe, Rosa», que es como viene la planilla de un curso, eso deja a una sola persona. Acá se arregla el texto antes de
- * que llegue a esa lista, siempre a la vista en el cuadro (`comas.ts`), y se cuenta lo que no va a entrar para poder
- * decirlo.
+ * junta lo que es igual (docs/protocolo.md §1). Es normativo y no se toca. Acá se cuenta lo que no va a entrar, para poder
+ * decirlo. Por la coma de «Apellido, Nombre» se pregunta aparte (`pregunta-comas.ts`).
  *
- * Todo es puro, sin pantalla: lo usan el cuadro (`participants.ts`), el sello (`freeze.ts`), la barra (`siguiente.ts`), el
- * Amigo secreto (`turnos.ts`), la sala del stand y quien rearma un comprobante con la planilla (`rebuild.ts`).
+ * Todo es puro, sin pantalla: lo usan el cuadro (`participants.ts`) y el Amigo secreto (`turnos.ts`).
  */
 
 const RENGLON = /\r?\n/;
@@ -23,7 +18,7 @@ const nombreDe = (renglon: string): string => (renglon.split(",")[0] ?? "").trim
 
 /** Los nombres que se leen del cuadro, uno por renglón y sin juntar los que son iguales. */
 export const nombresSinJuntar = (texto: string): string[] =>
-  arreglarComas(texto).texto.split(RENGLON).map(nombreDe).filter((n) => n.length >= 2);
+  texto.split(RENGLON).map(nombreDe).filter((n) => n.length >= 2);
 
 export interface Repetidos {
   /** Renglones de más escritos exactamente igual a otro. */
@@ -56,8 +51,7 @@ export function conVariasComas(texto: string): string[] {
 }
 
 /**
- * Los renglones donde lo que va después de la única coma es texto y no se lee como un nombre (un estado, un grupo, una
- * ciudad): entra solo lo de antes. Los datos con números, correos y enlaces ya se sabe que no son el nombre.
+ * Los renglones donde lo que va después de la única coma es texto (un estado, un grupo, una ciudad): entra solo lo de antes. Los datos con números, correos y enlaces ya se sabe que no son el nombre.
  */
 export function conTextoTrasLaComa(texto: string): string[] {
   if (!texto.includes(",")) return [];
@@ -68,9 +62,9 @@ export function conTextoTrasLaComa(texto: string): string[] {
     .filter((n) => n.length >= 2 && !CUENTA.test(n));
 }
 
-/** Los renglones de un solo carácter, que la lista descarta, en su orden y sin repetir. `omitir` salta un renglón (desde cero). */
-export function muyCortos(texto: string, omitir = -1): { n: number; cuales: string[] } {
-  const cortos = texto.split(RENGLON).map(nombreDe).filter((s, i) => s.length === 1 && i !== omitir);
+/** Los renglones de un solo carácter, que la lista descarta, en su orden y sin repetir. */
+export function muyCortos(texto: string): { n: number; cuales: string[] } {
+  const cortos = texto.split(RENGLON).map(nombreDe).filter((s) => s.length === 1);
   return { n: cortos.length, cuales: [...new Set(cortos)] };
 }
 

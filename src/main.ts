@@ -7,6 +7,7 @@ import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
 import { bindParticipants, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
 import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, freeze, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
+import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
 import { crearBotonesDelKit } from "./ui/botones-kit";
 import { JUEGOS } from "./games/pixi/kit/catalogo";
@@ -85,6 +86,8 @@ $("btn-sample").addEventListener("click", loadSample);
 // el clic abre la ventana para elegir una, que es lo que falta. Antes no hacía
 // nada, y parecía un botón roto (revisión visual, 21 de octubre de 2026).
 $("btn-freeze").addEventListener("click", () => {
+  // Antes que la ventana para entrar: cuánta gente hay depende de esta respuesta (src/ui/pregunta-comas.ts).
+  if (faltaResponderLasComas()) return;
   if ($("btn-freeze").getAttribute("aria-disabled") === "true") {
     // La ventana dice para qué: sellar esta lista, que la espera acá. Al entrar, el foco vuelve a "Sellar la lista".
     const motivo = t("loginParaSellar").replace("{n}", String(parseNames().length));

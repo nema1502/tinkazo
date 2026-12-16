@@ -67,14 +67,14 @@ vi.mock("./wallet-ui", () => ({
   frenarPorOtraRed: async () => false,
 }));
 vi.mock("./participants", async () => {
-  const { arreglarComas, leerLista } = await import("./cuidado-lista");
+  const { canonicalList } = await import("../protocol/canonical");
   const caja = (): HTMLTextAreaElement => document.getElementById("ta") as HTMLTextAreaElement;
   return {
     cerrarLista: () => undefined,
     olvidarBorrador: () => undefined,
-    parseNames: () => leerLista(caja().value),
+    parseNames: () => canonicalList(caja().value),
     setList: (texto: string) => {
-      caja().value = arreglarComas(texto).texto;
+      caja().value = texto;
     },
   };
 });
@@ -159,16 +159,37 @@ describe("sellar un reparto al que le borraron una línea a mano", () => {
   });
 });
 
-describe("sellar sin haber salido del cuadro, con el apellido y una coma", () => {
-  it("el cuadro queda sin las comas y lo sellado es lo que se ve: las dos personas", async () => {
-    ta().value = "Mamani Quispe, Juan\nMamani Quispe, Rosa";
+describe("sellar con una coma que puede ser de Apellido, Nombre", () => {
+  it("si alguien quedaría afuera, no se sella ni cambia el cuadro: se pide la respuesta", async () => {
+    const { PREGUNTAR_POR_LAS_COMAS } = await import("./pregunta-comas");
+    const pedida = vi.fn();
+    ta().addEventListener(PREGUNTAR_POR_LAS_COMAS, pedida);
+    ta().value = "Mamani, Juan\nMamani, Rosa\nBeto Rojas";
+    const { freeze } = await import("./freeze");
+    await freeze();
+    expect(pedida).toHaveBeenCalledTimes(1);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(ta().value).toBe("Mamani, Juan\nMamani, Rosa\nBeto Rojas");
+  });
+
+  it("dicho que no, se sella solo lo de antes de la coma y el dato no se publica", async () => {
+    const { dejarLasComas } = await import("./pregunta-comas");
+    ta().value = "Ana Quispe, Entregado\nAna Quispe, Listo\nBeto Rojas, Nuevo";
+    dejarLasComas(ta().value);
     h.sealOnChain.mockRejectedValue(new Error("boom"));
     const { freeze } = await import("./freeze");
     await freeze();
-    expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
-    const [sello] = h.sealOnChain.mock.calls[0] as [{ listHash: Uint8Array; count: number }];
-    expect(sello.count).toBe(2);
-    expect(bytesToHex(sello.listHash)).toBe(bytesToHex(listHash(["Mamani Quispe Juan", "Mamani Quispe Rosa"])));
+    const [sello] = h.sealOnChain.mock.calls[0] as [{ listHash: Uint8Array }];
+    expect(bytesToHex(sello.listHash)).toBe(bytesToHex(listHash(["Ana Quispe", "Beto Rojas"])));
+  });
+
+  it("si nadie queda afuera, la pregunta no frena el sello", async () => {
+    ta().value = "Ana Quispe, Entregado\nBeto Rojas, Listo";
+    h.sealOnChain.mockRejectedValue(new Error("boom"));
+    const { freeze } = await import("./freeze");
+    await freeze();
+    const [sello] = h.sealOnChain.mock.calls[0] as [{ listHash: Uint8Array }];
+    expect(bytesToHex(sello.listHash)).toBe(bytesToHex(listHash(["Ana Quispe", "Beto Rojas"])));
   });
 
   it("con un dato privado después de la coma, se sella solo el nombre y el cuadro no cambia", async () => {

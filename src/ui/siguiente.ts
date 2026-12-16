@@ -11,7 +11,7 @@ import { esResultadoDeTurnos } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { modesVisible } from "../modos/bandera";
 import { contar, seCuentaPorPersona } from "../participaciones";
-import { leerLista } from "./cuidado-lista";
+import { canonicalList } from "../protocol/canonical";
 import { topeDeGanadores } from "../stellar/config";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { premioDelResumen, premiosEscritos } from "./premios-escritos";
@@ -210,7 +210,7 @@ function calcular(): Toca {
   // En el paso 2 el botón también se apaga cuando falta una segunda persona (participants.ts): eso no es que se esté
   // sellando, y la barra sigue diciendo qué hay en la lista. Se cuenta con la misma regla que apaga el botón.
   const ta2 = paso === 2 ? (document.getElementById("ta") as HTMLTextAreaElement | null) : null;
-  const faltaOtraPersona = !!ta2 && contar(leerLista(ta2.value), modesVisible()).personas < 2;
+  const faltaOtraPersona = !!ta2 && contar(canonicalList(ta2.value), modesVisible()).personas < 2;
   // Un orden de turnos más largo de lo que admite la red también deja el botón apagado, y tampoco es sellar: no se puede,
   // y la barra lo dice con el tope. Se cuenta con la misma regla que apaga el botón (`ordenNoCabe`, participants.ts).
   const noCabe = paso === 2 && ordenNoCabe(n);
@@ -248,7 +248,7 @@ function calcular(): Toca {
   // la cuenta del cuadro y la cabecera después de sellar), la barra cuenta personas y líneas: en un orden de turnos
   // las líneas son turnos, y con varias participaciones son participaciones, no personas.
   const turnosActivo = document.getElementById("btn-turnos")?.getAttribute("aria-pressed") === "true";
-  const lineasDelCuadro = clave === "sigLista" ? leerLista((document.getElementById("ta") as HTMLTextAreaElement | null)?.value ?? "") : [];
+  const lineasDelCuadro = clave === "sigLista" ? canonicalList((document.getElementById("ta") as HTMLTextAreaElement | null)?.value ?? "") : [];
   if (clave === "sigLista" && (turnosActivo || modesVisible() || seCuentaPorPersona(lineasDelCuadro, false))) {
     // Las personas se cuentan con la misma función que el resto, desde el cuadro: leer el texto de las
     // fichas dependía de cómo se pintan y podía contar distinto que el cuadro y el resumen.

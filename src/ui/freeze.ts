@@ -50,7 +50,7 @@ import { ponerPremio, recordarPremio } from "./premios";
 import * as premiosModulo from "./premios";
 import { fijarPorCampana, fijoPorCampana, ganadoresPedidos, ponerGanadores } from "./ganadores";
 import { isTurnOrder } from "../modos/turnos";
-import { arreglarComas } from "./cuidado-lista";
+import { faltaResponderLasComas } from "./pregunta-comas";
 import { ajustarPremioDeTurnos, amigoRepetido, amigoRepetidoEnElCuadro, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
@@ -1080,6 +1080,9 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // red a la billetera, y un doble toque en ese momento sellaba dos veces la misma lista (y el segundo, al terminar,
   // soltaba el bloqueo del cambio de modo mientras el primero seguía sellando).
   if (sellandoYa) return;
+  // «Mamani, Juan» y «Mamani, Rosa» entran como una sola persona: antes de sellar, que no se deshace, se responde si lo de
+  // después de la coma es parte del nombre. La pregunta queda a la vista, debajo del cuadro.
+  if (faltaResponderLasComas()) return;
   sellandoYa = true;
   // Empezar cualquier sello (por la cuenta, el acceso o el error): el aviso de que el paso carga o cargó ya no vale.
   quitarAvisosDeLaCuenta();
@@ -1325,17 +1328,7 @@ async function siSeAcabaronLosSorteos(e: unknown, btn: HTMLButtonElement): Promi
   }
 }
 
-/**
- * «Apellido, Nombre»: la coma pasa a ser un espacio en el cuadro también al sellar, por si se tocó Sellar la lista sin
- * salir de él. La cuenta ya lo leía así (`leerLista`), y lo que se sella es lo que el cuadro muestra.
- */
-function sacarLasComas(): void {
-  const ta = document.getElementById("ta") as HTMLTextAreaElement | null;
-  if (ta && arreglarComas(ta.value).n) setList(ta.value, false);
-}
-
 async function sellar(opciones: OpcionesDeSellado): Promise<void> {
-  sacarLasComas();
   renumerarLaLista();
   const names = parseNames();
   if (!puedeSellar()) {

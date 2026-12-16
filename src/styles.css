@@ -1806,7 +1806,7 @@
   .imp-check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; min-height: 32px; }
   .imp-check input { accent-color: var(--magenta); width: 18px; height: 18px; margin-top: 1px; flex: 0 0 auto; }
   .imp-check span { display: flex; flex-direction: column; }
-  .imp-check small { color: var(--ink2); font-size: 14px; overflow-wrap: anywhere; }
+  .imp-check small, .imp-dupes small { color: var(--ink2); font-size: 14px; overflow-wrap: anywhere; }
   .imp-dupes { display: flex; flex-direction: column; gap: 6px; }
   .imp-priv { margin-top: auto; }
   .imp-list { display: flex; flex-direction: column; min-height: 0; min-width: 0; }

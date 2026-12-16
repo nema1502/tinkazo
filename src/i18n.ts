@@ -363,8 +363,8 @@ export interface Dict {
   pegSueltas: (n: number, ej: string) => string;
   /** Nombres escritos dos veces exactamente igual: entran una sola vez. */
   pegIguales: (n: number) => string;
-  /** La coma de «Apellido, Nombre» pasó a ser un espacio: en cuántos renglones, y cómo quedó el primero. */
-  pegComas: (n: number, ej: string) => string;
+  /** ¿Lo de después de la coma es parte del nombre? En cuántos renglones, y en uno de ejemplo, lo que entra hoy (vacío: nada) y lo que queda afuera. */
+  pegPregunta: (n: number, antes: string, despues: string) => string;
   /** Un nombre en renglones que cambian después de la coma: queda uno. `mas`: cuántos nombres más así. */
   pegDistintos: (nombre: string, renglones: number, mas: number) => string;
   /** Renglones con dos comas o más: lo único que entra del primero. */
@@ -658,7 +658,10 @@ export const T: Record<Lang, Dict> = {
     pegSueltas: (n, ej) => (n === 1 ? `La línea “${ej}” no tenía número. Si no es una persona, borrala.` : `${n} líneas no tenían número, como “${ej}”. Si no son personas, borralas.`),
     pegIguales: (n) => (n === 1 ? "Un nombre estaba dos veces igual: entra una sola vez." : `${n} nombres estaban repetidos igual: cada uno entra una sola vez.`),
     // Lo que la lista deja afuera, dicho antes de sellar (16 de diciembre de 2026, src/ui/cuidado-lista.ts).
-    pegComas: (n, ej) => (n === 1 ? `Cambiamos una coma por un espacio: ${ej}.` : `Cambiamos ${n} comas por espacios, como en ${ej}.`),
+    pegPregunta: (n, antes, despues) =>
+      `¿${despues} es parte del nombre? ${antes ? `Ahora entra solo ${antes}.` : "Ahora ese renglón no entra."}${n === 1 ? "" : ` Hay ${n} renglones así.`}`,
+    pegSi: "Sí, juntar",
+    pegNo: "No",
     pegDistintos: (nombre, r, mas) =>
       `${nombre} está en ${r} renglones distintos y entra una sola vez. Si no es la misma persona, agregá una inicial.${mas ? ` Hay ${mas === 1 ? "otro nombre" : `${mas} nombres más`} así.` : ""}`,
     pegVariasComas: (n, ej) =>
@@ -671,6 +674,8 @@ export const T: Record<Lang, Dict> = {
     pegCero: "Escribirlo como {n}",
     impColumna: "Columna {n}",
     impJuntas: "Columnas {a} y {b} juntas",
+    impJuntar: "¿La columna {n} es parte del nombre?",
+    impFaltaJuntar: "Falta decir si la columna {n} es parte del nombre.",
     premioPublico: "El premio queda a la vista de todos. No pongas nombres ni direcciones.",
     pegParecidos: (a, b, mas) => `${a} y ${b} parecen la misma persona. Si lo son, borrá uno.${mas ? ` Hay ${mas === 1 ? "otro par" : `${mas} pares más`} así.` : ""}`,
     impSkipped: (n, lines) => (n === 1 ? `No se pudo leer 1 fila (línea ${lines}): quedó afuera.` : `No se pudieron leer ${n} filas (líneas ${lines}): quedaron afuera.`),
@@ -3966,7 +3971,10 @@ export const T: Record<Lang, Dict> = {
     pegSueltas: (n, ej) => (n === 1 ? `The line “${ej}” had no number. If it isn't a person, delete it.` : `${n} lines had no number, like “${ej}”. If they aren't people, delete them.`),
     pegIguales: (n) => (n === 1 ? "One name was there twice, exactly the same: it goes in once." : `${n} names were repeated exactly: each goes in once.`),
     // What the list leaves out, said before sealing (Dec 16, 2026, src/ui/cuidado-lista.ts).
-    pegComas: (n, ej) => (n === 1 ? `We changed a comma to a space: ${ej}.` : `We changed ${n} commas to spaces, as in ${ej}.`),
+    pegPregunta: (n, antes, despues) =>
+      `Is ${despues} part of the name? ${antes ? `Right now only ${antes} goes in.` : "Right now that line stays out."}${n === 1 ? "" : ` ${n} lines are like that.`}`,
+    pegSi: "Yes, join them",
+    pegNo: "No",
     pegDistintos: (nombre, r, mas) =>
       `${nombre} is on ${r} different lines and goes in once. If it isn't the same person, add an initial.${mas ? ` There ${mas === 1 ? "is one more name" : `are ${mas} more names`} like that.` : ""}`,
     pegVariasComas: (n, ej) =>
@@ -3979,6 +3987,8 @@ export const T: Record<Lang, Dict> = {
     pegCero: "Write it as {n}",
     impColumna: "Column {n}",
     impJuntas: "Columns {a} and {b} together",
+    impJuntar: "Is column {n} part of the name?",
+    impFaltaJuntar: "Say whether column {n} is part of the name.",
     premioPublico: "Everyone can see the prize. Don't write names or addresses.",
     pegParecidos: (a, b, mas) => `${a} and ${b} look like the same person. If they are, delete one.${mas ? ` There ${mas === 1 ? "is one more pair" : `are ${mas} more pairs`} like that.` : ""}`,
     impSkipped: (n, lines) => (n === 1 ? `1 row couldn't be read (line ${lines}) and was left out.` : `${n} rows couldn't be read (lines ${lines}) and were left out.`),

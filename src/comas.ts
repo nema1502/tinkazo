@@ -1,15 +1,15 @@
 import { stripInvisibles } from "./invisibles";
-import { canonicalList } from "./protocol/canonical";
 
 /**
  * La coma de «Apellido, Nombre», antes de la lista canónica.
  *
  * La lista canónica toma de cada renglón lo que va antes de la primera coma (docs/protocolo.md §1). Con «Mamani Quispe,
- * Juan» y «Mamani Quispe, Rosa» eso deja a una sola persona, y por eso la coma pasa acá a ser un espacio. Pero lo que se
- * junta se sella y se publica: solo se junta lo que se lee como un nombre. Un estado, un grupo, una ciudad, un cargo, un
- * documento o un usuario se quedan detrás de la coma, que es donde siempre quedaron afuera.
+ * Juan» y «Mamani Quispe, Rosa» eso deja a una sola persona. Pero lo que se junta se sella y se publica, y mirando el
+ * texto no se puede saber: «Ana Quispe, Entregado» se escribe igual que un apellido y un nombre. Por eso acá nada se junta
+ * solo. Esto encuentra los renglones por los que vale la pena preguntar y arma cómo quedarían, y la persona responde con
+ * un toque (`ui/pregunta-comas.ts`).
  *
- * Es puro y liviano, sin pantalla ni textos: lo usan el cuadro, el sello, las salas, los celulares y el importador.
+ * Es puro y liviano, sin pantalla ni textos: lo usan el cuadro, las salas, los celulares y el importador.
  */
 
 const RENGLON = /\r?\n/;
@@ -23,9 +23,9 @@ const ADORNOS = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f"“”
 /** Palabras de letras, con los signos que llevan los nombres: el punto, en una inicial o al final («J.C.», «Jr.»). Puede cerrar con un número entre paréntesis. */
 const COMO_NOMBRE = /^(?:\p{L}\.)*\p{L}[\p{L}\p{M}'’`´-]*\.?(?:\s+(?:\p{L}\.)*\p{L}[\p{L}\p{M}'’`´-]*\.?)*(?:\s*\(\d{1,2}\))?$/u;
 
-/** Lo que dice una columna de estado o de marcas, entero: son letras, pero no es el nombre de nadie. */
+/** Por estas palabras no se pregunta: lo que dice una columna de estado o de marcas, entero. Que falte alguna solo cuesta una pregunta de más. */
 const ESTADO = new Set(
-  ("si no yes true false x ok f m presente ausente falto asistio pago pagado pagada pendiente confirmado confirmada aprobado aprobada " +
+  ("si no yes true false x ok presente ausente falto asistio pago pagado pagada pendiente confirmado confirmada aprobado aprobada " +
     "rechazado rechazada cancelado cancelada inscrito inscrita registrado registrada llego debe activo activa invitado invitada " +
     "approved confirmed declined cancelled paid unpaid registered pending attended absent present going guest vip general staff").split(" "),
 );
@@ -52,30 +52,16 @@ const clave = (s: string): string => stripInvisibles(s).normalize("NFD").replace
 /** Más larga que esto, una palabra es un código o una cuenta. */
 const PALABRA_MAX = 25;
 
-/** Lo que acompaña a un apellido, ¿se lee como un nombre? Hasta cuatro palabras de letras que no digan otra cosa. */
+/** Lo que acompaña a un apellido, ¿puede ser un nombre? Hasta cuatro palabras de letras que no digan otra cosa. */
 export function pareceNombre(crudo: string): boolean {
   const s = stripInvisibles(crudo).replace(ADORNOS, " ").replace(/\s+/g, " ").trim();
   if (!COMO_NOMBRE.test(s)) return false;
   const k = clave(s).replace(/\.$/, "");
   const palabras = k.split(" ").map((p) => p.replace(/\.$/, ""));
   const primera = palabras[0] ?? "";
-  return palabras.length <= 4 && palabras.every((p) => p.length <= PALABRA_MAX) && !ESTADO.has(k) && !LUGAR.has(k) && !GRUPO.has(primera) && !ARRANQUE.has(primera);
+  // Una inicial con su punto («X.») es de un nombre, aunque la letra sola sea una marca.
+  return palabras.length <= 4 && palabras.every((p) => p.length <= PALABRA_MAX) && (/^\p{L}\.$/u.test(s) || !ESTADO.has(k)) && !LUGAR.has(k) && !GRUPO.has(primera) && !ARRANQUE.has(primera);
 }
-
-/**
- * Pares de «lo de antes» y «lo de después»: ¿lo de después son grupos? Unos pocos valores que se repiten entre personas
- * distintas (Aymaras, Quechuas) son una columna, no nombres de pila. Si lo que se repite es lo de antes, son hermanos.
- */
-export function sonGrupos(pares: ReadonlyArray<readonly [string, string]>): boolean {
-  const unicos = new Map(pares.map(([a, b]) => [clave(a), clave(b)] as const).map((p) => [p.join("\n"), p]));
-  const antes = new Set([...unicos.values()].map(([a]) => a)).size;
-  const despues = new Set([...unicos.values()].map(([, b]) => b)).size;
-  return unicos.size >= 3 && despues * 2 <= unicos.size && antes >= unicos.size * 0.8;
-}
-
-/** «Ana Quispe, anaq»: una sola palabra en minúsculas detrás de un nombre y un apellido bien escritos es un usuario. */
-const esUsuario = (antes: string, despues: string): boolean =>
-  /^\p{Lu}\S*(?:\s+\p{Lu}\S*)+$/u.test(antes) && antes !== antes.toUpperCase() && /^\S+$/.test(despues) && despues === despues.toLowerCase();
 
 /** Las dos partes de un renglón con una sola coma, o null. Las comas del final son celdas vacías de una planilla: no separan nada. */
 function partir(renglon: string): [string, string] | null {
@@ -85,56 +71,52 @@ function partir(renglon: string): [string, string] | null {
   return partes.length === 2 && antes ? [antes, stripInvisibles(partes[1] ?? "").trim()] : null;
 }
 
-export interface ComasArregladas {
+export interface PorJuntar {
+  /** El texto con esas comas cambiadas por un espacio. Sin ninguna, es exactamente el que entró. */
   texto: string;
-  /** Cuántos renglones cambiaron. Con cero, el texto es exactamente el que entró. */
-  n: number;
-  /** El primero que cambió, como quedó. */
-  ejemplo: string;
+  /** Los renglones que cambiarían, tal como están. */
+  renglones: string[];
+  /** Un renglón de ejemplo: lo que entra hoy y lo que queda afuera. Primero uno que comparte lo de antes con otro renglón. */
+  antes: string;
+  despues: string;
 }
 
 /**
- * Cambia por un espacio la coma de «Apellido, Nombre»: la única coma del renglón, seguida de algo que se lee como un
- * nombre. Un número sigue siendo cuántas veces participa, y lo que no es un nombre se queda detrás de la coma. Un renglón
- * con dos comas o más no se adivina. Tampoco se junta cuando quien va antes de la coma ya está en otro renglón solo o con
- * un número, y lo de después es uno solo: es la misma persona con otro dato. Pasarlo dos veces da lo mismo.
+ * Los renglones que pueden ser «Apellido, Nombre»: una sola coma, seguida de algo que se lee como un nombre. Un número
+ * sigue siendo cuántas veces participa, y un renglón con dos comas o más no se adivina. `omitir`: por cuáles no hay que
+ * preguntar, y quedan como están.
  */
-export function arreglarComas(texto: string): ComasArregladas {
-  const igual = { texto, n: 0, ejemplo: "" };
-  if (!texto.includes(",")) return igual;
-  const renglones = texto.split(RENGLON);
-  const pares = renglones.map((r) => {
+export function comasPorJuntar(texto: string, omitir?: (renglon: string) => boolean): PorJuntar {
+  const salida: PorJuntar = { texto, renglones: [], antes: "", despues: "" };
+  if (!texto.includes(",")) return salida;
+  const todos = texto.split(RENGLON);
+  const veces = new Map<string, number>();
+  for (const r of todos) {
+    const antes = (partir(r)?.[0] ?? r.split(",")[0] ?? "").trim();
+    veces.set(antes, (veces.get(antes) ?? 0) + 1);
+  }
+  let ejemplo: [string, string] | null = null;
+  for (const [i, r] of todos.entries()) {
     const p = r.includes(",") ? partir(r) : null;
-    return p && !CUENTA.test(p[0]) && pareceNombre(p[1]) ? p : null;
-  });
-  const candidatos = pares.filter((p) => p !== null);
-  if (!candidatos.length || sonGrupos(candidatos)) return igual;
-  const nombres = new Map<string, Set<string>>();
-  for (const [a, d] of candidatos) nombres.set(a, (nombres.get(a) ?? new Set<string>()).add(d));
-  const yaEsta = new Set(renglones.filter((_, i) => !pares[i]).map((r) => (r.split(",")[0] ?? "").trim()));
-  let n = 0;
-  let ejemplo = "";
-  const salida = renglones.map((r, i) => {
-    const p = pares[i];
-    if (!p || (nombres.get(p[0])?.size === 1 && (yaEsta.has(p[0]) || esUsuario(p[0], p[1])))) return r;
-    n++;
-    const nuevo = p.join(" ");
-    ejemplo ||= nuevo;
-    return nuevo;
-  });
-  return n ? { texto: salida.join("\n"), n, ejemplo } : igual;
+    if (!p || CUENTA.test(p[0]) || !pareceNombre(p[1]) || omitir?.(r)) continue;
+    salida.renglones.push(r);
+    todos[i] = p.join(" ");
+    if (!ejemplo || ((veces.get(ejemplo[0]) ?? 0) < 2 && (veces.get(p[0]) ?? 0) > 1)) ejemplo = p;
+  }
+  if (!ejemplo) return salida;
+  [salida.antes, salida.despues] = ejemplo;
+  salida.texto = todos.join("\n");
+  return salida;
 }
 
-/** La lista que se cuenta y se sella con ese texto en el cuadro: la canónica, con las comas ya arregladas. */
-export const leerLista = (texto: string): string[] => canonicalList(arreglarComas(texto).texto);
-
 /**
- * El nombre que alguien escribió en su celular, como va a la lista: sin ninguna coma. Cada celular es una persona, así que
- * lo que quede detrás de la coma no es otro dato de la lista ni cuántas veces participa. La pantalla y los celulares usan
- * esta misma función: si no, cada uno llegaría a una lista distinta.
+ * El nombre que alguien escribió en su celular, como va a la lista: sin ninguna coma. Ahí no hay a quién preguntarle: cada
+ * celular es una persona que escribió su propio nombre, y si lo de después se lee como un nombre, es suyo. Lo demás, un
+ * número también, no pasa a la lista. Depende solo de ese nombre y nunca de los otros: la pantalla y cada celular usan esta
+ * misma función y llegan a la misma lista.
  */
 export function nombreDeSala(nombre: string): string {
   if (!nombre.includes(",")) return nombre;
-  const uno = (arreglarComas(nombre).texto.split(",")[0] ?? "").replace(/\s+/g, " ").trim();
+  const uno = (comasPorJuntar(nombre).texto.split(",")[0] ?? "").replace(/\s+/g, " ").trim();
   return uno.length >= 2 ? uno : nombre.replace(/[\s,]+/g, " ").trim();
 }

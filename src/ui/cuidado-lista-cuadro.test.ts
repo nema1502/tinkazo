@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 
 /**
- * La lista cuida a cada persona (`participants.ts` + `cuidado-lista.ts`), con el markup de verdad de `index.html`: el
- * apellido con coma no junta a dos personas, los nombres repetidos y los renglones muy cortos se dicen, y subir un archivo
+ * La lista cuida a cada persona (`participants.ts` + `cuidado-lista.ts`), con el markup de verdad de `index.html`: la
+ * coma de Apellido, Nombre se pregunta con un toque, los nombres repetidos y los renglones muy cortos se dicen, y subir un archivo
  * encima de una lista escrita tiene vuelta. Con una lista limpia no sale nada nuevo.
  */
 
@@ -20,6 +20,9 @@ const cuenta = (): string => $("lista-cuenta").textContent ?? "";
 const aviso = (): string => ($("csv-aviso").style.display === "none" ? "" : ($("csv-aviso").textContent ?? ""));
 /** Lo que dice el aviso de debajo del cuadro, o vacío si no se ve. */
 const cuidado = (): string => ($("lista-cuidado")?.hidden === false ? ($("lista-cuidado-texto").textContent ?? "") : "");
+
+const boton = (cual: "si" | "no" | "ceros"): HTMLButtonElement => $(`lista-cuidado-${cual}`) as HTMLButtonElement;
+const PREGUNTA = "¿Juan es parte del nombre? Ahora entra solo Mamani Quispe. Hay 2 renglones así.";
 
 type Participantes = typeof import("./participants");
 
@@ -72,61 +75,155 @@ afterEach(() => {
 });
 
 describe("el apellido primero, con una coma", () => {
-  it("escrito a mano, cada renglón es una persona desde la primera tecla, sin tocar lo que se está escribiendo", async () => {
+  it("escrito a mano, se pregunta al salir del cuadro, y nada cambia hasta que se responde", async () => {
     const p = await montar();
     escribir(PADRON);
+    expect(cuidado()).toBe("");
+    salir();
+    expect(cuidado()).toBe(PREGUNTA);
+    expect([boton("si").hidden, boton("no").hidden, boton("ceros").hidden]).toEqual([false, false, true]);
+    expect(ta().value).toBe(PADRON);
+    boton("si").click();
+    expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
     expect(p.parseNames()).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa"]);
     expect(cuenta()).toBe("Lista de 2 personas");
-    expect(sellar().disabled).toBe(false);
-    ta().setSelectionRange(5, 5);
+    expect(cuidado()).toBe("");
+    expect([boton("si").hidden, boton("no").hidden]).toEqual([true, true]);
+  });
+
+  it("juntar pasa por el historial del cuadro: Ctrl+Z devuelve las comas", async () => {
+    await montar();
+    escribir(PADRON);
+    salir();
+    const ordenes: string[] = [];
+    document.execCommand = (orden: string, _ui?: boolean, texto?: string): boolean => {
+      ordenes.push(orden);
+      ta().setRangeText(texto ?? "", ta().selectionStart, ta().selectionEnd, "end");
+      ta().dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    };
+    boton("si").click();
+    expect(ordenes).toEqual(["insertText"]);
+    expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
+  });
+
+  it("dicho que no, el dato no pasa al nombre, no se publica y no se vuelve a preguntar por esos renglones", async () => {
+    const p = await montar();
+    const lista = "Ana Quispe, Entregado\nBeto Rojas, Listo\nCarla Flores, Yacuiba";
+    escribir(lista);
+    salir();
+    expect(cuidado()).toBe("¿Entregado es parte del nombre? Ahora entra solo Ana Quispe. Hay 3 renglones así.");
+    boton("no").click();
+    expect(cuidado()).toBe("");
+    expect(ta().value).toBe(lista);
+    expect(p.parseNames()).toEqual(["Ana Quispe", "Beto Rojas", "Carla Flores"]);
+    salir();
+    expect(cuidado()).toBe("");
+    // Uno nuevo se pregunta solo, y juntar no toca a los otros.
+    escribir(`${lista}\nMamani, Juan`);
+    salir();
+    expect(cuidado()).toBe("¿Juan es parte del nombre? Ahora entra solo Mamani.");
+    boton("si").click();
+    expect(ta().value).toBe(`${lista}\nMamani Juan`);
+  });
+
+  it("una persona con dos datos que no son su nombre sigue siendo una, y se dice", async () => {
+    const p = await montar();
+    escribir("Ana Quispe, Entregado\nBeto Rojas, Listo\nAna Quispe, Nuevo");
+    salir();
+    boton("no").click();
+    expect(p.parseNames()).toEqual(["Ana Quispe", "Beto Rojas"]);
+    expect(cuidado()).toBe("Ana Quispe está en 2 renglones distintos y entra una sola vez. Si no es la misma persona, agregá una inicial.");
+  });
+
+  it("no se pregunta por el renglón que se está escribiendo", async () => {
+    await montar();
+    escribir("Ana Vargas\nBeto Flores\nMamani, Jua");
     dejarDeTeclear();
-    expect(ta().value).toBe(PADRON);
-    expect(ta().selectionStart).toBe(5);
+    expect(cuidado()).toBe("");
+    salir();
+    expect(cuidado()).toBe("¿Jua es parte del nombre? Ahora entra solo Mamani.");
   });
 
-  it("al salir del cuadro, la coma pasa a ser un espacio a la vista, y se dice", async () => {
+  it("al tocar Sellar la lista con alguien que quedaría afuera, la pregunta toma el foco", async () => {
     await montar();
-    escribir(PADRON);
-    salir();
-    expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
-    expect(cuidado()).toBe("Cambiamos 2 comas por espacios, como en Mamani Quispe Juan.");
-    salir();
-    expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
+    escribir(`${PADRON}\nBeto Rojas`);
+    const { faltaResponderLasComas } = await import("./pregunta-comas");
+    expect(faltaResponderLasComas()).toBe(true);
+    expect(cuidado()).toBe(PREGUNTA);
+    expect(document.activeElement).toBe($("lista-cuidado"));
+    boton("no").click();
+    expect(faltaResponderLasComas()).toBe(false);
   });
 
-  it("si vuelve al cuadro enseguida, no se le cambia nada mientras escribe", async () => {
-    await montar();
-    escribir(PADRON);
-    ta().blur();
-    ta().focus();
-    vi.advanceTimersByTime(2000);
-    expect(ta().value).toBe(PADRON);
+  it("cambiar cuántas veces participa alguien no borra a quien comparte el apellido: primero se responde", async () => {
+    await montar("/?modo=varias");
+    const lista = `${PADRON}\nBeto Rojas`;
+    escribir(lista);
+    ($("btn-varias") as HTMLButtonElement).click();
+    const mas = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>(".varias-mas")];
+    mas().at(-1)?.click();
+    expect(ta().value).toBe(lista);
+    expect(cuidado()).toBe(PREGUNTA);
+    boton("si").click();
+    mas()[0]?.click();
+    expect(ta().value).toBe("Mamani Quispe Juan (1/2)\nMamani Quispe Juan (2/2)\nMamani Quispe Rosa\nBeto Rojas");
+  });
+
+  it("los números de una lista tampoco se usan hasta responder", async () => {
+    await montar("/?modo=varias");
+    const lista = `Ana Quispe, 2\n${PADRON}`;
+    escribir(lista);
+    ($("btn-part-si") as HTMLButtonElement).click();
+    expect(ta().value).toBe(lista);
+    boton("si").click();
+    ($("btn-part-si") as HTMLButtonElement).click();
+    expect(ta().value.split("\n")).toEqual(["Ana Quispe (1/2)", "Ana Quispe (2/2)", "Mamani Quispe Juan", "Mamani Quispe Rosa"]);
+  });
+
+  it("la lista entra igual pegada de una vez, de a un renglón o en un archivo", async () => {
+    const todo = `Nora Rojas\nBeto Flores\nAna Vargas\n${PADRON}`;
+    const entrar: Array<(p: Participantes) => void> = [
+      () => pegar(todo),
+      () => todo.split("\n").forEach((r) => pegar(ta().value ? `\n${r}` : r)),
+      (p) => p.loadFile(todo, "curso.csv"),
+      (p) => p.setList(todo),
+    ];
+    for (const como of entrar) {
+      const p = await montar();
+      como(p);
+      salir();
+      expect(ta().value).toBe(todo);
+      expect(cuidado()).toBe(PREGUNTA);
+      boton("si").click();
+      expect(p.parseNames()).toEqual(["Nora Rojas", "Beto Flores", "Ana Vargas", "Mamani Quispe Juan", "Mamani Quispe Rosa"]);
+    }
   });
 
   it("un padrón de treinta renglones con los mismos apellidos, pegado debajo de otro nombre, son treinta y una personas", async () => {
     const p = await montar();
     escribir("Nora Rojas");
     pegar(Array.from({ length: 30 }, (_, i) => `Mamani Quispe, Persona ${String.fromCharCode(65 + (i % 26))}${i < 26 ? "a" : "b"}`).join("\n"));
+    expect(cuidado()).toBe("¿Persona Aa es parte del nombre? Ahora entra solo Mamani Quispe. Hay 30 renglones así.");
+    boton("si").click();
     expect(p.parseNames()).toHaveLength(31);
     expect(ta().value).not.toContain(",");
-    expect(aviso()).toBe("Cambiamos 30 comas por espacios, como en Mamani Quispe Persona Aa.");
-    expect(aviso()).not.toContain("repetidos");
   });
 
-  it("en un archivo con algunas comas, también", async () => {
-    const p = await montar();
-    p.loadFile(`Nora Rojas\nBeto Flores\nAna Vargas\n${PADRON}`, "curso.csv");
-    expect(p.parseNames()).toEqual(["Nora Rojas", "Beto Flores", "Ana Vargas", "Mamani Quispe Juan", "Mamani Quispe Rosa"]);
-    expect(aviso()).toContain("Cambiamos 2 comas por espacios");
-  });
-
-  it("un borrador guardado con comas vuelve con las dos personas, y se dice", async () => {
+  it("un borrador guardado con comas vuelve igual, y se pregunta", async () => {
     sessionStorage.setItem("tinkazo.borrador", JSON.stringify({ texto: PADRON, premio: "", nw: 1 }));
     const p = await montar();
     p.reponerBorrador();
-    expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
-    expect(aviso()).toContain("Recuperamos la lista que tenías en esta pestaña.");
-    expect(aviso()).toContain("Cambiamos 2 comas por espacios");
+    expect(ta().value).toBe(PADRON);
+    expect(aviso()).toBe("Recuperamos la lista que tenías en esta pestaña.");
+    expect(cuidado()).toBe(PREGUNTA);
+  });
+
+  it("con un número antes de la coma, dice que el renglón no entra", async () => {
+    await montar();
+    escribir("Nora Rojas\n1, Ana Quispe");
+    salir();
+    expect(cuidado()).toBe("¿Ana Quispe es parte del nombre? Ahora ese renglón no entra.");
   });
 
   it("con un número después de la coma, la pregunta de siempre y el cuadro sin tocar", async () => {
@@ -138,7 +235,7 @@ describe("el apellido primero, con una coma", () => {
     expect(cuidado()).toBe("");
   });
 
-  it("un correo o un teléfono después de la coma no pasan al nombre", async () => {
+  it("un correo o un teléfono después de la coma no pasan al nombre ni se pregunta por ellos", async () => {
     const p = await montar();
     const lista = "Ana Quispe, ana@example.org\nBeto Rojas, 70012345\nNora Flores, cel 700 12 345";
     escribir(lista);
@@ -148,26 +245,33 @@ describe("el apellido primero, con una coma", () => {
     expect(cuidado()).toBe("");
   });
 
-  it("el panel de varias participaciones encuentra a la persona aunque el cuadro todavía tenga la coma", async () => {
-    await montar("/?modo=varias");
+  it("al cambiar de idioma, la pregunta se vuelve a escribir", async () => {
+    await montar();
     escribir(PADRON);
-    ($("btn-varias") as HTMLButtonElement).click();
-    const mas = [...document.querySelectorAll<HTMLButtonElement>(".varias-mas")];
-    expect(mas.map((b) => b.dataset.persona)).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa"]);
-    mas[0]?.click();
-    expect(ta().value).toBe("Mamani Quispe Juan (1/2)\nMamani Quispe Juan (2/2)\nMamani Quispe Rosa");
+    salir();
+    (await import("../i18n")).setLang("en");
+    expect(cuidado()).toBe("Is Juan part of the name? Right now only Mamani Quispe goes in. 2 lines are like that.");
   });
 });
 
 describe("los nombres repetidos", () => {
   it("escritos a mano, se dicen cuando se deja de teclear y no antes", async () => {
     await montar();
-    escribir("Ana\nBeto\nAna");
+    escribir("Ana\nBeto\nAna\n");
     expect(cuidado()).toBe("");
     dejarDeTeclear();
     expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
     escribir("Ana\nBeto\nAna Flores");
     expect(cuidado()).toBe("");
+  });
+
+  it("un nombre a medio escribir que coincide con otro no se avisa: ese renglón espera a que se salga de él", async () => {
+    await montar();
+    escribir("Ana\nBeto\nAna");
+    dejarDeTeclear();
+    expect(cuidado()).toBe("");
+    salir();
+    expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
   });
 
   it("no dice que estaban iguales si no lo estaban: dos contactos distintos con el mismo nombre", async () => {
@@ -197,27 +301,21 @@ describe("los nombres repetidos", () => {
 
   it("mientras se sigue escribiendo, el aviso que ya está no cambia con cada tecla: espera a que se deje de teclear", async () => {
     await montar();
-    escribir("Ana\nBeto\nAna");
+    escribir("Ana\nBeto\nAna\n");
     dejarDeTeclear();
     const antes = cuidado();
-    escribir("Ana\nBeto\nAna\nBeto");
+    expect(antes).not.toBe("");
+    escribir("Ana\nBeto\nAna\nBeto\n");
     expect(cuidado()).toBe(antes);
     dejarDeTeclear();
     expect(cuidado()).toBe("2 nombres estaban repetidos igual: cada uno entra una sola vez.");
   });
 
-  it("un borrador con comas y con repetidos dice las dos cosas", async () => {
-    sessionStorage.setItem("tinkazo.borrador", JSON.stringify({ texto: `${PADRON}\nAna\nAna`, premio: "", nw: 1 }));
-    const p = await montar();
-    p.reponerBorrador();
-    expect(aviso()).toContain("Cambiamos 2 comas por espacios");
-    expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
-  });
-
-  it("una lista puesta por la página con comas y con repetidos, también", async () => {
+  it("con la pregunta por la coma y con repetidos, una cosa por vez", async () => {
     const p = await montar();
     p.setList(`${PADRON}\nAna\nAna`);
-    expect(aviso()).toContain("Cambiamos 2 comas por espacios");
+    expect(cuidado()).toBe(PREGUNTA);
+    boton("si").click();
     expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
   });
 
@@ -367,13 +465,50 @@ describe("subir un archivo encima de una lista escrita", () => {
 });
 
 describe("dos columnas de nombres sin encabezado", () => {
-  it("pegadas en el cuadro vacío, la ventana propone las dos juntas", async () => {
+  const q = <E extends HTMLElement>(sel: string): E => document.querySelector(sel) as E;
+  const responder = (valor: "si" | "no"): void => q<HTMLInputElement>(`.imp-junta[value="${valor}"]`).click();
+  const usar = (): HTMLButtonElement => q<HTMLButtonElement>(".imp-use");
+
+  it("la ventana no elige por su cuenta: pregunta si van juntas, y Usar espera la respuesta", async () => {
     const p = await montar();
-    pegar(PADRON);
-    const columna = document.querySelector<HTMLSelectElement>(".imp-col");
-    expect(columna?.selectedOptions[0]?.textContent).toBe("Columnas 1 y 2 juntas");
-    document.querySelector<HTMLButtonElement>(".imp-use")?.click();
-    expect(p.parseNames()).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa"]);
+    pegar("Mamani Quispe, Juan\nMamani Quispe, Rosa\nRojas, Juan");
+    expect(usar().disabled).toBe(true);
+    expect(q(".imp-need").textContent).toMatch(/^Falta decir si la columna [12] es parte del nombre\.$/);
+    expect(document.querySelector(".imp-junta:checked")).toBeNull();
+    expect(document.querySelector(".imp-dup")).toBeNull();
+    responder("si");
+    expect(q<HTMLSelectElement>(".imp-col").selectedOptions[0]?.textContent).toBe("Columnas 1 y 2 juntas");
+    expect(q<HTMLInputElement>(".imp-junta:checked").value).toBe("si");
+    usar().click();
+    expect(p.parseNames()).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa", "Rojas Juan"]);
+  });
+
+  it("quien trae un solo nombre, sin nada en la otra columna, entra igual", async () => {
+    const p = await montar();
+    pegar(`Nora Rojas\n${PADRON}`);
+    responder("si");
+    usar().click();
+    expect(p.parseNames()).toEqual(["Nora Rojas", "Mamani Quispe Juan", "Mamani Quispe Rosa"]);
+  });
+
+  it("dicho que no, entra solo el nombre y el otro dato no se publica", async () => {
+    const p = await montar();
+    pegar("Ana Quispe, Entregado\nBeto Rojas, Listo\nAna Quispe, Listo");
+    responder("si");
+    responder("no");
+    expect(q<HTMLInputElement>(".imp-junta:checked").value).toBe("no");
+    expect(q(".imp-need").textContent).toBe("");
+    q<HTMLSelectElement>(".imp-col").value = "0";
+    q(".imp-col").dispatchEvent(new Event("change", { bubbles: true }));
+    usar().click();
+    expect(p.parseNames()).toEqual(["Ana Quispe", "Beto Rojas"]);
+  });
+
+  it("la lista que no trae esas dos columnas no pregunta nada", async () => {
+    await montar();
+    pegar("Ana Quispe,ana@example.org\nBeto Rojas,beto@example.org");
+    expect(document.querySelector(".imp-junta")).toBeNull();
+    expect(usar().disabled).toBe(false);
   });
 });
 
@@ -397,7 +532,8 @@ describe("una lista limpia", () => {
   it("con la lista cerrada no queda ningún aviso ni se toca el cuadro", async () => {
     const p = await montar();
     escribir("Ana\nBeto\nAna");
-    dejarDeTeclear();
+    salir();
+    expect(cuidado()).not.toBe("");
     p.cerrarLista(true);
     expect(cuidado()).toBe("");
   });
@@ -420,9 +556,9 @@ describe("los textos nuevos", () => {
     for (const l of ["es", "en"] as const) {
       const D = T[l];
       const textos = [
-        D.pegComas(1, "Rojas Ana"), D.pegComas(3, "Rojas Ana"), D.pegDistintos("Ana", 2, 0), D.pegDistintos("Ana", 2, 1), D.pegDistintos("Ana", 2, 3),
+        D.pegPregunta(1, "Rojas", "Ana"), D.pegPregunta(3, "Rojas", "Ana"), D.pegPregunta(1, "", "Ana"), D.pegDistintos("Ana", 2, 0), D.pegDistintos("Ana", 2, 1), D.pegDistintos("Ana", 2, 3),
         D.pegVariasComas(1, "Ana"), D.pegVariasComas(2, "Ana"), D.pegTrasComa(1, "Ana"), D.pegTrasComa(2, "Ana"), D.pegCortas(1, "A", true), D.pegCortas(9, "1, 2", false),
-        D.pegCeros, D.pegCero, D.impColumna, D.impJuntas, D.premioPublico,
+        D.pegCeros, D.pegCero, D.pegSi, D.pegNo, D.impColumna, D.impJuntas, D.impJuntar, D.impFaltaJuntar, D.premioPublico,
       ].map(String);
       for (const s of textos) {
         expect(s, s).not.toMatch(/[;«»—·!¡→]/u);

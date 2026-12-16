@@ -58,8 +58,8 @@ describe("rearmar el comprobante", () => {
     expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(sellada);
   });
 
-  it("una lista con comas sellada antes de ese cambio se sigue encontrando", async () => {
-    const texto = "Ana, La Paz\nBeto, Oruro";
+  it("con la misma planilla, si quien selló dijo que no iban juntos, también la encuentra", async () => {
+    const texto = "Ana Quispe, Entregado\nBeto Rojas, Listo";
     const r = await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(texto))), count: 2 }), texto, BASE);
     expect(r.ok).toBe(true);
   });

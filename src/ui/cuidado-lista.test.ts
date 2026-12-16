@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { comasPorJuntar, nombreDeSala } from "../comas";
 import { canonicalList } from "../protocol/canonical";
-import { repartir } from "../participaciones";
-import { arreglarComas, conCeros, conTextoTrasLaComa, conVariasComas, leerLista, moverCursor, muyCortos, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
+import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
 
+/** La lista que se sellaría si la persona dice que sí. */
+const juntando = (texto: string): string[] => canonicalList(comasPorJuntar(texto).texto);
 const CUENTA = `G${"A".repeat(55)}`;
 
 describe("la coma de «Apellido, Nombre»", () => {
@@ -16,13 +18,19 @@ describe("la coma de «Apellido, Nombre»", () => {
     ["José Torres, Jr.", "José Torres Jr."],
     ["Mamani, ‎Juan", "Mamani Juan"],
     ["Mamani, juan", "Mamani juan"],
-    ["MAMANI QUISPE, juan", "MAMANI QUISPE juan"],
+    ["Pérez López, juan", "Pérez López juan"],
+    ["García, M.", "García M."],
+    ["García, F", "García F"],
+    ["García, X.", "García X."],
     ["Quispe, J.C.", "Quispe J.C."],
     ["Fernández, María de los Ángeles", "Fernández María de los Ángeles"],
     ["Quispe, Ana (2)", "Quispe Ana (2)"],
     ["Quispe, Ana 🎉", "Quispe Ana 🎉"],
-  ])("%s pasa a %s", (antes, despues) => {
-    expect(arreglarComas(antes)).toEqual({ texto: despues, n: 1, ejemplo: despues });
+  ])("por %s se pregunta, y juntando queda %s", (renglon, junto) => {
+    const p = comasPorJuntar(renglon);
+    expect(p.renglones).toEqual([renglon]);
+    expect(p.texto).toBe(junto);
+    expect(`${p.antes} ${p.despues}`).toBe(junto);
   });
 
   it.each([
@@ -40,7 +48,6 @@ describe("la coma de «Apellido, Nombre»", () => {
     ["un documento corto", "Ana Quispe, CI 1234"],
     ["una fecha con mes y año", "Ana Quispe, mayo de 1990"],
     ["un usuario con número o guion bajo", "Ana Quispe, ana_q92"],
-    ["un usuario en minúsculas", "Ana Quispe, anaquispe"],
     ["un usuario con punto", "Ana Quispe, quispe.ana"],
     ["un correo dicho con letras", "Ana Quispe, arroba anaq"],
     ["un estado", "Ana Quispe, Confirmada"],
@@ -59,51 +66,57 @@ describe("la coma de «Apellido, Nombre»", () => {
     ["un tabulador", "Mamani\tJuan"],
     ["una cuenta sola", CUENTA],
     ["sin coma", "Ana Quispe"],
-  ])("no toca %s", (_que, renglon) => {
-    expect(arreglarComas(renglon)).toEqual({ texto: renglon, n: 0, ejemplo: "" });
+  ])("no pregunta por %s", (_que, renglon) => {
+    expect(comasPorJuntar(renglon)).toEqual({ texto: renglon, renglones: [], antes: "", despues: "" });
   });
 
-  it("pasarla dos veces da lo mismo", () => {
-    const texto = 'Mamani, Juan\n"Rojas, Rosa"\nAna, 3\nBeto, 70012345\nPérez, Ana, 2\n\nMesa 1, silla 2,\nNora Paz, Pagado\nBeto, Illimani';
-    const una = arreglarComas(texto).texto;
-    expect(arreglarComas(una)).toEqual({ texto: una, n: 0, ejemplo: "" });
+  it("juntar dos veces da lo mismo", () => {
+    const una = comasPorJuntar('Mamani, Juan\n"Rojas, Rosa"\nAna, 3\nBeto, 70012345\nPérez, Ana, 2\n\nMesa 1, silla 2,\nNora Paz, Pagado').texto;
+    expect(comasPorJuntar(una)).toMatchObject({ texto: una, renglones: [] });
   });
 
-  it("un texto sin nada que arreglar sale idéntico, con sus finales de renglón", () => {
-    expect(arreglarComas("Ana, 3\r\nBeto\r\n").texto).toBe("Ana, 3\r\nBeto\r\n");
+  it("un texto por el que no hay que preguntar sale idéntico, con sus finales de renglón", () => {
+    expect(comasPorJuntar("Ana, 3\r\nBeto\r\n").texto).toBe("Ana, 3\r\nBeto\r\n");
   });
 
-  it("la misma persona con dos estados sigue siendo una, y se dice", () => {
-    const texto = "Ana Quispe, Confirmada\nBeto Rojas, Pagado\nAna Quispe, Pendiente";
-    expect(leerLista(texto)).toEqual(["Ana Quispe", "Beto Rojas"]);
-    expect(repetidosDeLaLista(arreglarComas(texto).texto).distintos).toEqual([{ nombre: "Ana Quispe", renglones: 2 }]);
+  it("el ejemplo es uno que comparte lo de antes con otro renglón, que es donde alguien queda afuera", () => {
+    expect(comasPorJuntar("Rojas, Beto\nMamani, Juan\nMamani, Rosa")).toMatchObject({ antes: "Mamani", despues: "Juan" });
+    expect(comasPorJuntar("Rojas, Beto\nMamani\nMamani, Rosa")).toMatchObject({ antes: "Mamani", despues: "Rosa" });
+    expect(comasPorJuntar("Rojas, Beto\nMamani, Juan")).toMatchObject({ antes: "Rojas", despues: "Beto" });
   });
 
-  it("una columna que repite unos pocos grupos entre personas distintas no es un nombre, aunque no se la conozca", () => {
-    const texto = "Ana Quispe, Aymaras\nBeto Rojas, Quechuas\nCarla Flores, Aymaras\nNora Vargas, Quechuas";
-    expect(arreglarComas(texto).n).toBe(0);
-    expect(leerLista(texto)).toEqual(["Ana Quispe", "Beto Rojas", "Carla Flores", "Nora Vargas"]);
+  it("un curso de treinta con nombres de pila que se repiten se junta entero, sin dejar a nadie afuera", () => {
+    const apellidos = Array.from({ length: 28 }, (_, i) => `Apellido${String.fromCharCode(65 + i % 26)}${i < 26 ? "a" : "b"}`);
+    const pilas = ["Juan", "María", "José", "Rosa"];
+    const curso = [...apellidos, "Mamani", "Mamani"].map((a, i) => `${a}, ${pilas[i % 4]}`).join("\n");
+    expect(canonicalList(curso)).toHaveLength(29);
+    expect(juntando(curso)).toHaveLength(30);
   });
 
-  it("los hermanos con nombres que se repiten entre familias son cada uno una persona", () => {
-    expect(leerLista("Mamani, Juan\nMamani, Rosa\nQuispe, Juan\nQuispe, Rosa")).toEqual(["Mamani Juan", "Mamani Rosa", "Quispe Juan", "Quispe Rosa"]);
-  });
-
-  it("quien ya está solo o con un número no pasa a ser dos por otro renglón con texto", () => {
-    expect(leerLista("Ana Quispe, 3\nAna Quispe, Illimani")).toEqual(["Ana Quispe"]);
-    expect(leerLista("Ana Quispe\nAna Quispe, Illimani")).toEqual(["Ana Quispe"]);
-    expect(leerLista("Mamani, 2\nMamani, Juan\nMamani, Rosa")).toEqual(["Mamani", "Mamani Juan", "Mamani Rosa"]);
-  });
-
-  it("treinta personas con los mismos apellidos son treinta, y hoy la lista canónica deja una", () => {
+  it("treinta personas con los mismos apellidos son treinta, y la lista canónica sola deja una", () => {
     const padron = Array.from({ length: 30 }, (_, i) => `MAMANI QUISPE, PERSONA ${String.fromCharCode(65 + Math.floor(i / 6))}${String.fromCharCode(65 + (i % 6))}`).join("\n");
     expect(canonicalList(padron)).toHaveLength(1);
-    expect(leerLista(padron)).toHaveLength(30);
+    expect(juntando(padron)).toHaveLength(30);
   });
 
-  it("las participaciones se reparten igual que siempre, y quien tiene coma y nombre no se junta con otro", () => {
-    const texto = arreglarComas("Ana Quispe, 2\nMamani, Juan\nMamani, Rosa").texto;
-    expect(repartir(texto)?.split("\n")).toEqual(["Ana Quispe (1/2)", "Ana Quispe (2/2)", "Mamani Juan", "Mamani Rosa"]);
+  it("los renglones que se piden omitir quedan como están", () => {
+    const p = comasPorJuntar("Ana Quispe, Entregado\nMamani, Juan", (r) => r === "Ana Quispe, Entregado");
+    expect(p).toMatchObject({ texto: "Ana Quispe, Entregado\nMamani Juan", renglones: ["Mamani, Juan"] });
+  });
+});
+
+describe("el nombre que alguien escribió en su celular", () => {
+  it.each([
+    ["Mamani, Rosa", "Mamani Rosa"],
+    ["Pérez López, juan", "Pérez López juan"],
+    ["García, M.", "García M."],
+    ["Luis Rojas, 9", "Luis Rojas"],
+    ["Ana Quispe, soy de la sucursal", "Ana Quispe"],
+    ["A, 3", "A 3"],
+    ["Ana Quispe", "Ana Quispe"],
+  ])("%s entra como %s, y nunca con una coma", (escrito, entra) => {
+    expect(nombreDeSala(escrito)).toBe(entra);
+    expect(nombreDeSala(entra)).toBe(entra);
   });
 });
 
@@ -118,7 +131,7 @@ describe("lo que la lista junta", () => {
   });
 
   it("los nombres sin juntar conservan los dos iguales", () => {
-    expect(nombresSinJuntar("Nora\nMamani, Juan\nNora\n7\n")).toEqual(["Nora", "Mamani Juan", "Nora"]);
+    expect(nombresSinJuntar("Nora\nMamani, Juan\nNora\n7\n")).toEqual(["Nora", "Mamani", "Nora"]);
   });
 
   it("los renglones con varias comas y texto, no los de números ni los de una cuenta", () => {
@@ -129,7 +142,7 @@ describe("lo que la lista junta", () => {
 describe("los renglones de un solo carácter", () => {
   it("se cuentan todos y se nombran una vez", () => {
     expect(muyCortos("1\n2\n2\n10\nA\n\nAna")).toEqual({ n: 4, cuales: ["1", "2", "A"] });
-    expect(muyCortos("Ana\nB", 1)).toEqual({ n: 0, cuales: [] });
+    expect(muyCortos("Ana\nBe")).toEqual({ n: 0, cuales: [] });
   });
 
   it("los números de una cifra llevan un cero adelante, y lo demás queda igual", () => {

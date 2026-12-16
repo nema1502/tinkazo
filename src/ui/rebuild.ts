@@ -4,7 +4,7 @@ import { canonicalList, listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/quicknet";
 import { PROOF_VERSION, proofUrl } from "../protocol/proof";
 import { network } from "../stellar/config";
-import { leerLista } from "./cuidado-lista";
+import { comasPorJuntar } from "../comas";
 import type { Entry } from "./history";
 
 /**
@@ -27,11 +27,11 @@ export type Rearmado =
   | { ok: false; motivo: "huella" };
 
 export async function rearmar(entry: Entry, texto: string, base?: string): Promise<Rearmado> {
-  // La lista sellada ya no trae la coma de «Apellido, Nombre», y la planilla con la que se vuelve sí. Los sorteos de antes
-  // se sellaron con la lista tal cual: se prueban las dos formas, y la huella dice cuál es.
+  // La planilla con la que se vuelve puede traer «Apellido, Nombre», y quien selló pudo decir que iban juntos o que no: se
+  // prueban las dos formas, y la huella dice cuál es.
   const esLaSellada = (l: string[]): boolean => l.length === entry.count && bytesToHex(listHash(l)) === entry.listHash;
-  const sinComas = leerLista(texto);
-  const names = esLaSellada(sinComas) ? sinComas : canonicalList(texto);
+  const juntos = canonicalList(comasPorJuntar(texto).texto);
+  const names = esLaSellada(juntos) ? juntos : canonicalList(texto);
   if (names.length !== entry.count) {
     return { ok: false, motivo: "cantidad", cuantos: names.length };
   }

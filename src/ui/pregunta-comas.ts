@@ -1,0 +1,48 @@
+import { type PorJuntar, comasPorJuntar } from "../comas";
+import { canonicalList } from "../protocol/canonical";
+
+/**
+ * La pregunta por la coma: ¿lo que va después es parte del nombre?
+ *
+ * «Mamani Quispe, Juan» y «Ana Quispe, Entregado» se escriben igual, y equivocarse sale caro para los dos lados: sin juntar,
+ * alguien queda afuera; juntando, se publica un dato que no es el nombre y una persona pasa a ser dos. Lo sabe quien trajo
+ * la lista, así que se le pregunta una vez, debajo del cuadro y con un ejemplo. Nada cambia hasta que responde.
+ *
+ * Solo frena si hay alguien que quedaría afuera (`faltaResponderLasComas`): al sellar, y antes de repartir participaciones.
+ */
+
+/** Los renglones por los que ya se dijo que no, en esta pestaña. Uno nuevo se vuelve a preguntar. */
+const dejados = new Set<string>();
+
+const yaDijoQueNo = (renglon: string): boolean => dejados.has(renglon.trim());
+
+const RENGLON = /\r?\n/;
+
+/** Lo que hay que preguntar de ese texto, o null si no trae nada así o ya se respondió por todos esos renglones. */
+export function preguntaDeComas(texto: string): PorJuntar | null {
+  const p = comasPorJuntar(texto, yaDijoQueNo);
+  return p.renglones.length ? p : null;
+}
+
+/** «No»: lo de después de la coma no es el nombre. Esos renglones quedan como están. */
+export function dejarLasComas(texto: string): void {
+  for (const r of comasPorJuntar(texto).renglones) dejados.add(r.trim());
+}
+
+/** El texto sin los renglones por los que ya se dijo que no: de esos no hace falta avisar que entra solo lo de antes. */
+export const sinLosDejados = (texto: string): string => texto.split(RENGLON).filter((r) => !yaDijoQueNo(r)).join("\n");
+
+/** El aviso que recibe el cuadro para mostrar la pregunta (participants.ts). */
+export const PREGUNTAR_POR_LAS_COMAS = "tinkazo:comas";
+
+/**
+ * ¿Hay que responder antes de seguir? Solo si juntando entra más gente que sin juntar: sellar no se deshace, y esa persona
+ * se quedaría sin participar. Si falta, la pregunta queda a la vista con el foco.
+ */
+export function faltaResponderLasComas(): boolean {
+  const ta = typeof document === "undefined" ? null : (document.getElementById("ta") as HTMLTextAreaElement | null);
+  const p = ta?.value ? preguntaDeComas(ta.value) : null;
+  if (!ta || !p || canonicalList(p.texto).length <= canonicalList(ta.value).length) return false;
+  ta.dispatchEvent(new Event(PREGUNTAR_POR_LAS_COMAS));
+  return true;
+}

@@ -14,6 +14,7 @@ import { acortar, enlaceParaElQr } from "../enlace-corto";
 import { pintarQr } from "./qr";
 import { servicioDeSala } from "../sala/cliente";
 import { revisarNombre } from "../sala/filtro";
+import { nombreDeSala } from "../comas";
 import {
   anotarseEnSala,
   seguirVivo,
@@ -952,7 +953,7 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
     ol.setAttribute("aria-label", t("jiPListaAria"));
     for (const nombre of listaEnOrden(nombres)) {
       const li = document.createElement("li");
-      li.textContent = nombre;
+      li.textContent = nombreDeSala(nombre);
       ol.append(li);
     }
     nodo.replaceChildren(ol);

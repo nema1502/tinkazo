@@ -330,6 +330,14 @@ describe("el panel del organizador", () => {
     const resultados = escritos.map((mio) => resultadoPersonal(enElCelular, ronda, mio));
     expect(resultados.filter((r) => r === "te-toco")).toHaveLength(1);
     expect(resultados.filter((r) => r === "no-gano")).toHaveLength(2);
+    // Una pantalla abierta desde antes cortaba en la coma: el celular reconoce esa lista, y a quien quedó junto con otro no
+    // le afirma nada.
+    const { listHash: _, ...resto } = ronda;
+    const deAntes = { ...resto, k: 1, listHash: bytesToHex(listHash(["Mamani", "Ana Quispe", "Beto"])) };
+    const conBeto = [...enElCelular, "Beto"];
+    expect(ganadoresDe(conBeto, deAntes)).toHaveLength(1);
+    expect(resultadoPersonal(conBeto, deAntes, "Mamani, Rosa")).toBe("lista-distinta");
+    expect(["te-toco", "no-gano"]).toContain(resultadoPersonal(conBeto, deAntes, "Beto"));
   });
 
   it("un nombre con enlace se descarta y se quita de la sala solo", async () => {
