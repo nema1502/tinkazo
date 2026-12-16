@@ -1,0 +1,234 @@
+// El vigía de la carga: lo que se ve cuando un archivo de la página no baja (issue 510).
+//
+// Va en línea en cada página armada, antes de las hojas de estilo y de los módulos (`vigiaDeCarga` en vite.config.ts), y
+// no depende de ningún archivo: es justo lo que vigila. Viaja sin estos comentarios ni la sangría
+// (`scripts/lib/vigia-de-carga.mjs`), y la política de `vercel.json` lleva el hash de ese texto: si se cambia algo acá, la
+// prueba dice qué hash poner.
+//
+// - Mientras falte una hoja de estilos, el cuerpo no se ve: la página cruda no aparece ni un cuadro.
+// - Una hoja que falla, o que tarda con la red quieta, se pide una vez más sola. Si entra, la página sale bien y nadie se
+//   entera. Si tampoco llega, sale el aviso con Recargar sobre un fondo limpio.
+// - Un módulo que falla no se vuelve a pedir: el navegador recuerda el fallo hasta recargar. El aviso sale en el acto.
+// - Lo que no falla ni llega se mide con la red quieta: segundos seguidos sin que termine de bajar ningún archivo. Una
+//   red lenta que avanza no lo despierta, y un teléfono dormido no suma segundos.
+// - Cuando al final llega todo, el aviso se va solo y el vigía se apaga. Nunca recarga por su cuenta.
+(() => {
+  const d = document;
+  const raiz = d.documentElement;
+  // Una página de lectura sin su JavaScript se lee igual: ahí el aviso es una tarjeta abajo y no tapa nada.
+  const lectura = "lectura" in d.currentScript.dataset;
+  const HOJA = "link[rel=stylesheet]";
+  const GUION = "script[type=module][src]";
+  // Segundos con la red quieta: a los primeros se vuelve a pedir la hoja que falta, a los segundos sale el aviso. Medido en un
+  // celular justo (procesador seis veces más lento): el hueco más largo de una carga sana es de 1,1 s a 750 kb/s, de 3,2 s a
+  // 400 kb/s y de 5,7 s a 200 kb/s. El aviso espera el doble del peor.
+  const REPETIR = 6;
+  const AVISAR = 12;
+
+  // El tema y el idioma, con las mismas reglas que la página (`tema-forzado.ts` e `initialLang` en `idioma.ts`).
+  const pide = new URLSearchParams(location.search);
+  const tema = pide.get("theme");
+  const forzado = tema === "light" || tema === "dark";
+  if (forzado) raiz.dataset.theme = tema;
+  const oscuro = forzado ? tema === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  let lengua = pide.get("lang");
+  const vale = () => lengua === "es" || lengua === "en";
+  try {
+    if (!vale()) lengua = localStorage.getItem("tinkazo.lang");
+  } catch {}
+  if (!vale()) lengua = /^en/i.test(navigator.language) ? "en" : "es";
+  const [FRASE, BOTON, CARGANDO] =
+    lengua === "en" ? ["The page did not finish loading.", "Reload", "Loading..."] : ["La página no terminó de cargar.", "Recargar", "Cargando..."];
+
+  // Quien llega directo a la herramienta (las mismas direcciones que `initVistas` en main.ts) no ve pasar la portada.
+  const directo =
+    /^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
+    ["demo", "pose", "instant"].some((k) => pide.has(k)) ||
+    /^(turnos|varias)$/i.test((pide.get("modo") || "").trim());
+  const [PAPEL, TINTA, ACENTO] = oscuro ? ["#171126", "#f6efe2", "#ff5cb3"] : ["#fff6e9", "#191919", "#e93d9c"];
+  const estilo = d.createElement("style");
+  estilo.textContent = `
+[data-carga]{background:${PAPEL}}
+[data-carga=cruda],[data-carga=tapada]{overflow:hidden}
+[data-carga=espera] body{opacity:0!important}
+[data-carga=cruda] body{display:none!important}
+body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-only{display:none!important}
+[data-directo] body:not([data-vista]) main::before{content:"${CARGANDO}";display:block;padding:25vh 20px;text-align:center;font-size:20px;animation:vigia .3s 1.5s both}
+@keyframes vigia{0%{opacity:0}}
+#aviso-carga{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;background:${PAPEL};color:${TINTA};font:700 20px/1.4 system-ui,sans-serif;text-align:center}
+#aviso-carga.abajo{inset:auto 12px 12px;max-width:560px;margin:auto;flex-flow:wrap;gap:12px 20px;padding:14px;font-size:16px;border:3px solid ${TINTA}}
+#aviso-carga p{margin:0}
+#aviso-carga button{min-height:48px;padding:0 28px;font:800 18px system-ui,sans-serif;color:#191919;background:${ACENTO};border:3px solid ${TINTA};border-radius:0;box-shadow:3px 3px 0 ${TINTA};cursor:pointer}
+#aviso-carga button:focus-visible{outline:3px solid ${TINTA};outline-offset:5px}
+#aviso-carga button:disabled{opacity:.6}`;
+  d.head.append(estilo);
+
+  // Cómo va cada archivo, por su dirección: 1 llegó, 2 falló, 3 falló también la segunda vez.
+  const va = {};
+  const pedidas = {};
+  let quieta = 0;
+  let aviso = null;
+  let cruda = false;
+  let fin = false;
+  // Los archivos de la página son los de su HTML: los que agrega después la herramienta no cuentan.
+  let hojas = [];
+  let guiones = [];
+  let contados = false;
+  const todos = (q) => [...d.querySelectorAll(q)];
+  const entera = () => d.readyState !== "loading";
+  const contar = () => {
+    if (contados) return;
+    hojas = todos(HOJA);
+    guiones = todos(GUION);
+    contados = entera();
+  };
+  const puesta = (l) => {
+    if (va[l.href] === 1) return true;
+    try {
+      return l.sheet.cssRules.length > 0;
+    } catch {
+      return false;
+    }
+  };
+
+  /** La segunda vez de una hoja, sin la caché. Entra en el lugar de la primera, para no cambiar qué regla gana. */
+  const repetir = (l) => {
+    const u = l.href;
+    if (pedidas[u]) return;
+    pedidas[u] = d.createElement("style");
+    l.after(pedidas[u]);
+    fetch(u, { cache: "reload" })
+      .then((r) => (r.ok && /css/.test(r.headers.get("content-type")) ? r.text() : Promise.reject()))
+      .then((css) => {
+        if (va[u] !== 1) {
+          va[u] = 1;
+          pedidas[u].textContent = css;
+          soltar();
+        }
+      })
+      .catch(() => {
+        // Si la primera sigue en camino, todavía puede llegar.
+        va[u] = va[u] === 2 ? 3 : va[u];
+        pedidas[u].fallo = true;
+      })
+      .then(paso);
+  };
+  /** Una hoja colgada no deja pintar nada: se cambia por su etiqueta apagada, que no se pide ni frena. */
+  const soltar = () => {
+    hojas = hojas.map((l) => {
+      const v = va[l.href];
+      const pendiente = !l.sheet && !l.hasAttribute("disabled") && v !== 2 && v !== 3;
+      if (!pendiente || (v !== 1 && !aviso)) return l;
+      const apagada = l.cloneNode();
+      apagada.setAttribute("disabled", "");
+      l.replaceWith(apagada);
+      return apagada;
+    });
+  };
+
+  const recargar = (boton) => {
+    boton.disabled = true;
+    // Un archivo que dio 404 queda guardado un año con ese error (las cabeceras de /assets/ valen también para el 404), y
+    // recargar lo volvería a leer de la caché. Antes de recargar se vuelven a pedir los que quedaron guardados así.
+    const limpiar = todos(`link[rel=modulepreload],${HOJA},${GUION}`).map((e) => {
+      const u = e.href || e.src;
+      return fetch(u, { cache: "only-if-cached", mode: "same-origin" })
+        .then((r) => r.ok || fetch(u, { cache: "reload" }))
+        .catch(() => 0);
+    });
+    void Promise.race([Promise.all(limpiar), new Promise((listo) => setTimeout(listo, 4000))]).then(() => location.reload());
+  };
+
+  const avisar = () => {
+    if (aviso) return;
+    aviso = d.createElement("div");
+    aviso.id = "aviso-carga";
+    aviso.lang = lengua;
+    aviso.setAttribute("role", "alert");
+    const frase = d.createElement("p");
+    frase.textContent = FRASE;
+    const boton = d.createElement("button");
+    boton.type = "button";
+    boton.textContent = BOTON;
+    boton.onclick = () => recargar(boton);
+    aviso.append(frase, boton);
+    raiz.insertBefore(aviso, d.body);
+    soltar();
+  };
+
+  const paso = () => {
+    if (fin) return;
+    contar();
+    const vestida = !!d.body && hojas.every(puesta);
+    const corrio = entera() && guiones.every((g) => va[g.src] === 1);
+    // La herramienta corrió pero no llegó a elegir qué mostrar: se cortó a mitad de camino.
+    const trunca = corrio && d.querySelector(".app-only") && !d.body.dataset.vista;
+    if (vestida && corrio && !trunca) return cerrar();
+    if (trunca || quieta >= AVISAR || hojas.some((l) => va[l.href] === 3) || guiones.some((g) => va[g.src] === 2)) avisar();
+    const tapa = aviso && !(vestida && lectura);
+    if (aviso) {
+      aviso.className = tapa ? "" : "abajo";
+      if (d.body) d.body.inert = tapa;
+    }
+    const falta = aviso || hojas.some((l) => va[l.href] > 1);
+    const estado = vestida ? (tapa ? "tapada" : "") : falta ? "cruda" : "espera";
+    cruda = cruda || estado === "cruda";
+    if (estado) raiz.dataset.carga = estado;
+    else delete raiz.dataset.carga;
+  };
+
+  const oir = (e) => {
+    const t = e.target;
+    if (!t.matches(`${HOJA},${GUION}`)) return;
+    const u = t.href || t.src;
+    contar();
+    if (!hojas.includes(t) && !guiones.includes(t)) return;
+    if (e.type === "load") va[u] = 1;
+    else if (va[u] !== 1) {
+      va[u] = pedidas[u] && pedidas[u].fallo ? 3 : 2;
+      if (hojas.includes(t)) repetir(t);
+    }
+    paso();
+  };
+  const reloj = setInterval(() => {
+    quieta++;
+    contar();
+    if (quieta >= REPETIR) hojas.forEach((l) => puesta(l) || repetir(l));
+    paso();
+  }, 1000);
+  const red = new PerformanceObserver(() => {
+    quieta = 0;
+  });
+  red.observe({ type: "resource" });
+  // En el documento y no en la ventana, adonde el `load` de un archivo no llega.
+  d.addEventListener("load", oir, true);
+  d.addEventListener("error", oir, true);
+  d.addEventListener("readystatechange", paso);
+
+  /** Llegó todo: el aviso se va, la página vuelve a medir lo suyo y acá no queda nada corriendo. */
+  const cerrar = () => {
+    fin = true;
+    clearInterval(reloj);
+    red.disconnect();
+    d.removeEventListener("load", oir, true);
+    d.removeEventListener("error", oir, true);
+    delete raiz.dataset.carga;
+    delete raiz.dataset.directo;
+    if (aviso) {
+      aviso.remove();
+      d.body.inert = false;
+    }
+    // Lo que se midió con el cuerpo escondido se vuelve a medir.
+    if (aviso || cruda) dispatchEvent(new Event("resize"));
+  };
+
+  // Desde acá, con todo escuchando, el cuerpo espera a sus hojas.
+  if (directo) raiz.dataset.directo = "";
+  raiz.dataset.carga = "espera";
+  // Antes del primer cuadro que se pinta: con las hojas puestas, la página se muestra en ese mismo cuadro.
+  const cuadro = () => {
+    paso();
+    if (raiz.dataset.carga === "espera") requestAnimationFrame(cuadro);
+  };
+  requestAnimationFrame(cuadro);
+})();

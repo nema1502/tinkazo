@@ -10,6 +10,7 @@ import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
 import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
 import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
+import { conVigia } from "./scripts/lib/vigia-de-carga.mjs";
 import {
   aplicarGratisMes,
   conGratisMesEnLaPagina,
@@ -538,7 +539,7 @@ function pruebaDeLlave(): Plugin {
  * tres de sorteo (meetup, clase y verificable) son de lectura como las demás.
  * La herramienta no, que arranca audio, sesiones y miniaturas, y el contador de
  * visitas espera a que la página se muestre (`analytics.ts`). Los navegadores
- * sin speculation rules ignoran el bloque. Es el único guion en línea del sitio:
+ * sin speculation rules ignoran el bloque. Va en línea, como el vigía de la carga:
  * la política de `vercel.json` lleva el hash de su texto, y `politicaDeGuiones`
  * frena el armado si no coinciden.
  */
@@ -546,6 +547,21 @@ function adelantarLectura(): Plugin {
   return {
     name: "tinkazo:adelantar-lectura",
     transformIndexHtml: () => [{ tag: "script", attrs: { type: "speculationrules" }, children: textoDeLasReglas(), injectTo: "head" }],
+  };
+}
+
+/**
+ * El vigía de la carga (`src/vigia-de-carga.js`): si una hoja de estilos o un módulo no baja, la página lo dice con un
+ * aviso y Recargar, y nunca se ve cruda. Va en línea y antes del primer archivo de cada página armada, menos la del celular
+ * de quien participa. Solo al construir: en `pnpm dev` los estilos llegan con el JavaScript y no hay hojas que vigilar.
+ */
+function vigiaDeCarga(): Plugin {
+  return {
+    name: "tinkazo:vigia-de-carga",
+    apply: "build",
+    // Después de los demás: las hojas y los módulos ya están en la página con su nombre final.
+    enforce: "post",
+    transformIndexHtml: { order: "post", handler: (html, ctx) => conVigia(html, ctx.path) },
   };
 }
 
@@ -694,6 +710,7 @@ export default defineConfig({
     gratisPorMesEnLasPaginas(),
     textosPorPagina(),
     adelantarLectura(),
+    vigiaDeCarga(),
     enlacesCortos(),
     avisoDeTrozosGrandes(),
     politicaDeGuiones(),
