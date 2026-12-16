@@ -31,11 +31,18 @@ describe("docs/operacion.md: el orden para prender la llave", () => {
     expect(paso).toMatch(/antes que el sitio/);
   });
 
-  it("no dice que el archivo del portero alcanza para que un despliegue no la apague: le faltan la sorteadora, las selladoras y la renta", () => {
+  it("dice que en el archivo del portero va apagada, que wrangler directo la apagaría y que se despliega solo con su herramienta", () => {
     for (const [nombre, texto] of [["operacion", operacion], ["README", readme]] as const) {
       expect(texto, nombre).not.toMatch(/un despliegue desde el repositorio no la apag/);
-      expect(texto, nombre).toMatch(/con el archivo tal cual la deja apagada/);
+      // El archivo nunca la trae prendida: la pone la herramienta en el Worker, al desplegar.
+      expect(texto, nombre).not.toMatch(/el archivo la trae prendida/);
+      expect(texto, nombre).not.toMatch(/`LLAVE_MAINNET = "1"` y `LLAVE_AVISO_CORREO = "1"`/);
+      expect(texto, nombre).not.toMatch(/`LLAVE_AVISO_CORREO` en `"1"` en el portero/);
+      expect(texto, nombre).toMatch(/en el archivo va apagada a propósito/);
+      expect(texto, nombre).toMatch(/un despliegue con wrangler directo la apagaría/);
+      expect(texto, nombre).toMatch(/se despliega solo con su herramienta/);
     }
+    expect(operacion).toMatch(/prendida en producción desde el 16 de diciembre de 2026/);
   });
 });
 
@@ -69,6 +76,13 @@ describe("docs/operacion.md: para apagarla", () => {
     expect(apagar).toMatch(/fila `VITE_LLAVE`/);
     expect(apagar).toMatch(/`sin definir`/);
     expect(apagar).toMatch(/mismo cambio/);
+  });
+
+  it("dice primero el sitio y después el portero, y no pide nada del archivo del portero: lo que se mira es el portero en vivo", () => {
+    expect(apagar).toMatch(/primero el sitio/);
+    expect(apagar).toMatch(/después el portero/);
+    expect(apagar).not.toMatch(/variables del portero en `"1"`/);
+    expect(apagar).toMatch(/`\/v1\/llave\/estado`/);
   });
 
   it("dice que la política de la portada sigue abriendo el botón de Google: la bandera apaga el código, no la política", () => {

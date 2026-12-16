@@ -251,17 +251,16 @@ ORGANIZADORAS_DIA = "30"
 # de 1 a 1000; 0 vuelve a 25). El remitente es una dirección del dominio habilitado para el envío, como el de la sala.
 CORREO_BIENVENIDA = "0"
 CORREO_DE = "hola@tinkazo.app"
-# La llave de quien organiza (la passkey para sellar). Está prendida en la red principal desde el 16 de diciembre de 2026, y
-# los interruptores lo dicen acá (README, El orden para prender la llave). El archivo solo no la prende: SORTEO_SERVIDOR va en
-# "0" y CUENTA_SORTEADORA vacía (arriba), y las selladoras y la cuenta de la renta van vacías. Todo eso se pasa al desplegar,
-# así que un despliegue con el archivo tal cual la deja apagada, como al sorteo del servidor. Para apagarla, primero el sitio
-# y después estos tres en "0", con la palabra de quien mantiene el proyecto. El desplegador es el de src/llave/fila-principal.ts.
-LLAVE = "1"
-LLAVE_MAINNET = "1"
+# La llave de quien organiza (la passkey para sellar). En este archivo nace apagada: se prende solo en el Worker al desplegar,
+# con la palabra de quien mantiene el proyecto (README, El orden para prender la llave). El desplegador es el escrito en
+# src/llave/fila-principal.ts. Las selladoras y la cuenta de la renta las pone el Worker al desplegar. Como acá va apagada, un
+# despliegue con wrangler directo la apagaría: el portero de la red principal se despliega solo con su herramienta.
+LLAVE = "0"
+LLAVE_MAINNET = "0"
 GOOGLE_CLIENT_ID = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com"
 LLAVE_RP_ID = "tinkazo.app"
 LLAVE_ORIGENES = "https://tinkazo.app"
 CUENTA_DESPLEGADOR = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66"
 CUENTAS_SELLADORAS = ""
 CUENTA_RENTA = ""
-LLAVE_AVISO_CORREO = "1"
+LLAVE_AVISO_CORREO = "0"

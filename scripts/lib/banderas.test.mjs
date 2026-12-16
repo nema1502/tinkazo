@@ -4,7 +4,19 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { archivosDeLaPortada, comparar, faltaParaLaLlave, leerTabla, referenciasRelativas, RESERVADAS, sacarVariables } from "./banderas.mjs";
+import {
+  archivosDeLaPortada,
+  comparar,
+  ESTADO_DE_LA_LLAVE,
+  faltaParaLaLlave,
+  leerLlaveDelPortero,
+  leerTabla,
+  ORIGEN_DE_LA_LLAVE,
+  pedirLlaveDelPortero,
+  referenciasRelativas,
+  RESERVADAS,
+  sacarVariables,
+} from "./banderas.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 
@@ -231,30 +243,102 @@ describe("comparar", () => {
 describe("faltaParaLaLlave", () => {
   const PRENDIDA = [{ variable: "VITE_LLAVE", produccion: "1" }];
   const FILA = (desplegador) => `export const FILA_PRINCIPAL = Object.freeze({\n  desplegador: ${desplegador},\n});`;
-  const TOML = '[vars]\nLLAVE = "0"\n\n[env.mainnet.vars]\nLLAVE = "1"\nLLAVE_MAINNET = "1"\nLLAVE_AVISO_CORREO = "1"\n\n[[env.mainnet.unsafe.bindings]]\nname = "x"\n';
   const G = `"G${"A".repeat(55)}"`;
 
-  it("con el desplegador escrito y el portero prendido no falta nada", () => {
-    expect(faltaParaLaLlave(PRENDIDA, FILA(G), TOML)).toEqual([]);
+  it("con el desplegador escrito no falta nada: el archivo del portero no se mira, la llave del portero se mira en vivo", () => {
+    expect(faltaParaLaLlave(PRENDIDA, FILA(G))).toEqual([]);
+    // Un tercer argumento (el archivo del portero, con la llave apagada a propósito) no cambia nada.
+    expect(faltaParaLaLlave(PRENDIDA, FILA(G), '[env.mainnet.vars]\nLLAVE = "0"\nLLAVE_MAINNET = "0"\n')).toEqual([]);
   });
 
-  it("con el desplegador en hueco, o el portero sin sus variables, dice qué falta", () => {
-    expect(faltaParaLaLlave(PRENDIDA, FILA("null"), TOML)).toEqual(["el desplegador de la red principal en src/llave/fila-principal.ts"]);
-    const sinPortero = faltaParaLaLlave(PRENDIDA, FILA(G), '[vars]\nLLAVE = "1"\nLLAVE_MAINNET = "1"\nLLAVE_AVISO_CORREO = "1"\n\n[env.mainnet.vars]\nALTAS = "1"\n');
-    expect(sinPortero).toHaveLength(3);
-    expect(sinPortero.join(" ")).toContain("LLAVE_AVISO_CORREO");
-    expect(faltaParaLaLlave(PRENDIDA, "", "")).toHaveLength(4);
+  it("con el desplegador en hueco, o sin el archivo de la fila, dice qué falta", () => {
+    expect(faltaParaLaLlave(PRENDIDA, FILA("null"))).toEqual(["el desplegador de la red principal en src/llave/fila-principal.ts"]);
+    expect(faltaParaLaLlave(PRENDIDA, "")).toEqual(["el desplegador de la red principal en src/llave/fila-principal.ts"]);
   });
 
-  it("con los archivos del repositorio, a la fila VITE_LLAVE no le falta nada: lo que dice la tabla está escrito en el portero", () => {
+  it("con los archivos del repositorio, a la fila VITE_LLAVE no le falta nada: el desplegador está escrito", () => {
     const raiz = resolve(aqui, "..", "..");
     const leerDe = (ruta) => readFileSync(resolve(raiz, ruta), "utf8");
     const { filas } = leerTabla(leerDe("docs/operacion.md"));
-    expect(faltaParaLaLlave(filas, leerDe("src/llave/fila-principal.ts"), leerDe("workers/patrocinio/wrangler.toml"))).toEqual([]);
+    expect(faltaParaLaLlave(filas, leerDe("src/llave/fila-principal.ts"))).toEqual([]);
   });
 
   it("con la fila en otro valor, o sin la fila, no mira nada", () => {
-    expect(faltaParaLaLlave([{ variable: "VITE_LLAVE", produccion: "sin definir" }], FILA("null"), "")).toEqual([]);
-    expect(faltaParaLaLlave([], FILA("null"), "")).toEqual([]);
+    expect(faltaParaLaLlave([{ variable: "VITE_LLAVE", produccion: "sin definir" }], FILA("null"))).toEqual([]);
+    expect(faltaParaLaLlave([], FILA("null"))).toEqual([]);
+  });
+
+  it("ya no exporta la lista de variables del archivo del portero", async () => {
+    const modulo = await import("./banderas.mjs");
+    expect(modulo).not.toHaveProperty("VARIABLES_DE_LA_LLAVE_EN_EL_PORTERO");
+  });
+});
+
+describe("la llave en el portero, en vivo", () => {
+  it("pregunta por la ruta del estado de la llave, desde el origen del sitio", () => {
+    expect(ESTADO_DE_LA_LLAVE).toBe("https://pm.tinkazo.app/v1/llave/estado");
+    expect(ORIGEN_DE_LA_LLAVE).toBe("https://tinkazo.app");
+  });
+
+  it("401 es la llave prendida: la ruta existe y pide sesión", () => {
+    expect(leerLlaveDelPortero(401)).toEqual({ ok: true, motivo: "" });
+  });
+
+  it("404 es la llave apagada en el portero", () => {
+    const r = leerLlaveDelPortero(404);
+    expect(r.ok).toBe(false);
+    expect(r.motivo).toMatch(/apagada en el portero/);
+    expect(r.motivo).toContain("404");
+  });
+
+  it("otra respuesta falla y dice qué contestó", () => {
+    for (const codigo of [200, 403, 500, 503]) {
+      const r = leerLlaveDelPortero(codigo);
+      expect(r.ok, String(codigo)).toBe(false);
+      expect(r.motivo, String(codigo)).toContain(`contestó ${codigo}`);
+      expect(r.motivo, String(codigo)).not.toMatch(/apagada/);
+    }
+  });
+
+  it("sin red falla y dice que no contestó, con lo que se supo", () => {
+    const r = leerLlaveDelPortero(null, "sin respuesta, en 3 intentos");
+    expect(r.ok).toBe(false);
+    expect(r.motivo).toMatch(/no contestó/);
+    expect(r.motivo).toContain("en 3 intentos");
+    expect(leerLlaveDelPortero(undefined).ok).toBe(false);
+  });
+
+  it("pide solo con GET, con el origen del sitio, y reintenta solo lo que no contestó o contestó 5xx", async () => {
+    const pedidos = [];
+    const respuestas = [new Error("caída"), { status: 502 }, { status: 401 }];
+    const fetchFn = async (url, init) => {
+      pedidos.push({ url, init });
+      const r = respuestas.shift();
+      if (r instanceof Error) throw r;
+      return r;
+    };
+    const r = await pedirLlaveDelPortero({ fetchFn, dormir: async () => {}, reintentos: 2 });
+    expect(r).toEqual({ estado: 401, detalle: "" });
+    expect(pedidos).toHaveLength(3);
+    for (const p of pedidos) {
+      expect(p.url).toBe(ESTADO_DE_LA_LLAVE);
+      expect(p.init.method).toBe("GET");
+      expect(p.init.headers.origin).toBe("https://tinkazo.app");
+      expect(p.init.body).toBeUndefined();
+    }
+  });
+
+  it("un 404 no se reintenta, y sin red después de los reintentos vuelve sin código y dice cuántos intentos", async () => {
+    let n = 0;
+    const r404 = await pedirLlaveDelPortero({ fetchFn: async () => (n++, { status: 404 }), dormir: async () => {}, reintentos: 2 });
+    expect(r404.estado).toBe(404);
+    expect(n).toBe(1);
+    const sinRed = await pedirLlaveDelPortero({ fetchFn: async () => { throw new Error("caída"); }, dormir: async () => {}, reintentos: 2 });
+    expect(sinRed.estado).toBeNull();
+    expect(sinRed.detalle).toMatch(/en 3 intentos/);
+    expect(leerLlaveDelPortero(sinRed.estado, sinRed.detalle).ok).toBe(false);
+    const caido = await pedirLlaveDelPortero({ fetchFn: async () => ({ status: 500 }), dormir: async () => {}, reintentos: 1 });
+    expect(caido.estado).toBe(500);
+    expect(leerLlaveDelPortero(caido.estado).motivo).toContain("contestó 500");
   });
 });

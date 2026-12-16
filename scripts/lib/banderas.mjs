@@ -570,21 +570,60 @@ export function comparar(tabla, variables) {
   return { filas, fallas };
 }
 
-/** Lo que tiene que traer escrito el portero de la red principal para que la llave de quien organiza esté prendida de verdad. */
-export const VARIABLES_DE_LA_LLAVE_EN_EL_PORTERO = ["LLAVE", "LLAVE_MAINNET", "LLAVE_AVISO_CORREO"];
+/**
+ * Lo que falta en el repositorio para que la fila VITE_LLAVE en `1` sea cierta: el desplegador de la red principal en
+ * `src/llave/fila-principal.ts`. Sin él el sitio lleva el módulo y no se lo ofrece a nadie. `filaPrincipal` es el texto de ese
+ * archivo. El archivo del portero no se mira: ahí la llave va apagada a propósito y la prende en el Worker su herramienta de
+ * despliegue. Que el portero la tenga prendida se pregunta en vivo (`pedirLlaveDelPortero`). Con la fila en otro valor, nada.
+ */
+export function faltaParaLaLlave(filas, filaPrincipal) {
+  if (filas.find((f) => f.variable === "VITE_LLAVE")?.produccion !== "1") return [];
+  if (/^\s*desplegador:\s*"G[A-Z2-7]{55}"/m.test(filaPrincipal ?? "")) return [];
+  return ["el desplegador de la red principal en src/llave/fila-principal.ts"];
+}
+
+/** La ruta del portero de la red principal que dice si la llave está prendida: sin sesión contesta 401, y con la llave apagada, 404. */
+export const ESTADO_DE_LA_LLAVE = "https://pm.tinkazo.app/v1/llave/estado";
+/** El origen desde el que se pregunta, el del sitio: el único que el portero acepta para la llave. */
+export const ORIGEN_DE_LA_LLAVE = "https://tinkazo.app";
 
 /**
- * Lo que falta para que la fila VITE_LLAVE en `1` sea cierta. El valor de la variable no alcanza: sin el desplegador en
- * `src/llave/fila-principal.ts` el sitio lleva el módulo y no se lo ofrece a nadie, y sin las variables del portero el servicio
- * contesta que no existe. `filaPrincipal` y `toml` son el texto de esos dos archivos. Con la fila en otro valor, nada.
+ * Lee lo que contestó el portero a `GET /v1/llave/estado` sin sesión. `estado` es el código, o `null` si no contestó;
+ * `detalle` es lo que se supo en ese caso. 401 es la llave prendida (la ruta existe y pide sesión), 404 es la llave apagada en
+ * el portero, y cualquier otra cosa falla diciendo qué contestó. Devuelve `{ ok, motivo }`.
  */
-export function faltaParaLaLlave(filas, filaPrincipal, toml) {
-  if (filas.find((f) => f.variable === "VITE_LLAVE")?.produccion !== "1") return [];
-  const faltan = [];
-  if (!/^\s*desplegador:\s*"G[A-Z2-7]{55}"/m.test(filaPrincipal)) faltan.push("el desplegador de la red principal en src/llave/fila-principal.ts");
-  const seccion = toml.split(/^\s*\[{1,2}/m).find((s) => s.startsWith("env.mainnet.vars]")) ?? "";
-  for (const nombre of VARIABLES_DE_LA_LLAVE_EN_EL_PORTERO) {
-    if (!new RegExp(`^\\s*${nombre}\\s*=\\s*"1"`, "m").test(seccion)) faltan.push(`${nombre} en "1" en [env.mainnet.vars] de workers/patrocinio/wrangler.toml`);
+export function leerLlaveDelPortero(estado, detalle = "") {
+  if (estado === 401) return { ok: true, motivo: "" };
+  if (estado === 404) return { ok: false, motivo: "la llave está apagada en el portero: GET /v1/llave/estado contestó 404" };
+  if (typeof estado !== "number") return { ok: false, motivo: `el portero no contestó a GET /v1/llave/estado${detalle ? ` (${detalle})` : ""}` };
+  return { ok: false, motivo: `el portero contestó ${estado} a GET /v1/llave/estado, y con la llave prendida contesta 401` };
+}
+
+/**
+ * Pregunta al portero por la llave: solo `GET`, sin cuerpo ni sesión, con el origen del sitio. No crea ningún desafío ni escribe
+ * nada. Lo que no contestó, o contestó 5xx, se pide de nuevo (`reintentos` veces más); otro código es definitivo. Devuelve
+ * `{ estado, detalle }`, con `estado` en `null` si no hubo respuesta. Todo lo de afuera se puede reemplazar para probarlo sin red.
+ */
+export async function pedirLlaveDelPortero(opciones = {}) {
+  const { fetchFn = fetch, reintentos = REINTENTOS, esperaMs = ESPERA_ENTRE_INTENTOS_MS, tiempoMs = TIEMPO_POR_INTENTO_MS, dormir = dormirDeVerdad } = opciones;
+  let ultimo = null;
+  let motivo = "sin respuesta";
+  let intentos = 0;
+  for (let n = 0; n <= reintentos; n++) {
+    if (n > 0) await dormir(esperaMs);
+    intentos++;
+    try {
+      const res = await fetchFn(ESTADO_DE_LA_LLAVE, {
+        method: "GET",
+        headers: { origin: ORIGEN_DE_LA_LLAVE, "user-agent": "check-banderas" },
+        signal: AbortSignal.timeout(tiempoMs),
+      });
+      ultimo = res.status;
+      if (res.status < 500) return { estado: res.status, detalle: "" };
+    } catch (e) {
+      ultimo = null;
+      motivo = e && (e.name === "TimeoutError" || e.name === "AbortError") ? "no contestó a tiempo" : "sin respuesta";
+    }
   }
-  return faltan;
+  return { estado: ultimo, detalle: ultimo === null ? `${motivo}, en ${intentos} ${intentos === 1 ? "intento" : "intentos"}` : "" };
 }
