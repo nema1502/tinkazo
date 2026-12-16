@@ -6,6 +6,7 @@ import type { TxArmada } from "./envio-sdk";
 import { grifoApagado, grifoDisponible, hayAyudaDeFondos } from "../stellar/grifo";
 import { conAyudaDeFondos, conCuentaLista, conTope, dormirCancelable, esperarCuenta, esperarHasta } from "./reintento";
 import { sinGrabar } from "../ensayo-modo";
+import { avisarError } from "../errores/aviso";
 
 export type { IntentoDeSello, Resolucion } from "../stellar/envio";
 
@@ -794,6 +795,11 @@ export function selloSinGrabar(e: unknown): boolean {
  * de ganadores dice si la red todavía admite menos de lo pedido (`errores.ts`).
  */
 export async function anchorErrorText(e: unknown, paso?: "sello" | "sorteo", ganadores?: number): Promise<string> {
+  return (await errorDelAncla(e, paso, ganadores)).texto;
+}
+
+/** El mensaje y su clave, de la misma decisión: con la clave se busca el código que la persona ve y que nos llega. */
+async function errorDelAncla(e: unknown, paso?: "sello" | "sorteo", ganadores?: number): Promise<{ texto: string; clave: string }> {
   try {
     const { errorKey, esNoDelPortero, textoDelError, TOPE_DE_LOS_CONTRATOS_VIEJOS } = await import("../stellar/errores");
     // Con el cobro por uso, una cuenta que el portero no cubre oye lo mismo que en la caja de la red: que todavía no tiene acceso.
@@ -802,7 +808,7 @@ export async function anchorErrorText(e: unknown, paso?: "sello" | "sorteo", gan
     // se invita a probar de nuevo. El conteo sigue diciendo `cofirmaDistinta`: las variantes son solo de lo que se lee.
     if (tipo === "cofirmaDistinta") {
       const base = t(paso === "sorteo" ? "errAnchor.cofirmaDistintaSorteo" : "errAnchor.cofirmaDistinta");
-      return `${base} ${t(/tinkazo-cofirma-distinta-tope/.test(textoDelError(e)) ? "cofirmaEscribinos" : "cofirmaOtraVez")}`;
+      return { texto: `${base} ${t(/tinkazo-cofirma-distinta-tope/.test(textoDelError(e)) ? "cofirmaEscribinos" : "cofirmaOtraVez")}`, clave: tipo };
     }
     // Con el sorteo ya sellado la frase cambia: la lista no se pierde y el ganador va a ser el mismo. Vale igual cuando el
     // que no puede pagar es el portero (`porteroFondo`) que cuando es el patrocinio de Pollar (`sponsorEmpty`, cuyo texto
@@ -815,7 +821,7 @@ export async function anchorErrorText(e: unknown, paso?: "sello" | "sorteo", gan
     if (tipo === "badWinnerCount" && (ganadores ?? 0) > TOPE_DE_LOS_CONTRATOS_VIEJOS) tipo = "badWinnerCountViejo";
     const clave = "errAnchor." + tipo;
     let texto = t(clave);
-    if (!texto || texto === clave) return t("errAnchor.unknown");
+    if (!texto || texto === clave) return { texto: t("errAnchor.unknown"), clave: tipo };
     // El cupo dice cuándo vuelve; si el día no es uno que se pueda decir, "primero del mes que viene".
     if (esNoDelPortero(e) && texto.includes("{fecha}")) {
       const { fechaOCercana } = await import("../stellar/patrocinador");
@@ -823,9 +829,9 @@ export async function anchorErrorText(e: unknown, paso?: "sello" | "sorteo", gan
     }
     const dicho = texto.split("{fecha}").join(t("errAnchor.cupoPronto")).split("{tope}").join(String(TOPE_DE_LOS_CONTRATOS_VIEJOS));
     // Con el sorteo sin hacer, no se pierde: queda en Mis sorteos para sortearlo después.
-    return paso === "sorteo" && (tipo === "porteroFondoSorteo" || tipo === "porteroCupoSorteos") ? `${dicho} ${t("sorteoMasTarde")}` : dicho;
+    return { texto: paso === "sorteo" && (tipo === "porteroFondoSorteo" || tipo === "porteroCupoSorteos") ? `${dicho} ${t("sorteoMasTarde")}` : dicho, clave: tipo };
   } catch {
-    return sinConexion();
+    return { texto: sinConexion(), clave: "unknown" };
   }
 }
 
@@ -873,6 +879,8 @@ export async function escribirError(status: HTMLElement, e: unknown, paso: "sell
     limpiarDetalle(status.id);
     status.textContent = await anchorErrorText(e, paso, ganadores);
   }
+  // Nada espera al aviso: se arma aparte, y si no sale no pasa nada.
+  void errorDelAncla(e, paso, ganadores).then(({ clave }) => avisarError(clave, paso === "sello" ? "sellar" : "sortear", e, status));
 }
 
 /**

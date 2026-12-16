@@ -45,6 +45,8 @@ import {
   type EstadoDeEntrada,
 } from "./previa";
 
+import { avisarError } from "../errores/aviso";
+
 export type Fase = "lista" | "abierta" | "cerrada" | "sellada" | "sorteada";
 export type MotivoDeSalida = "repetida" | "evento" | "pidio" | "otro";
 /**
@@ -493,6 +495,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         (error: unknown) => {
           entrada.desde = null;
           entrada.falla = motivoDeEntrada(error);
+          avisarError(`cel-entrar-${entrada.falla}`, "", error);
           entrada.libreHasta = entrada.falla === "limite" ? deps.ahora() + segundosDeLimite(error) * 1000 : null;
           // La pantalla que tocó la persona pudo cambiarse mientras tanto: la nueva muestra el error.
           if (!desmontado && estado.pantalla === "previa") pintar();
@@ -977,12 +980,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     const vuelta = lectura.vuelta;
     soltarElRelojDeLaLectura();
     lectura.leyendo = true;
-    let leida: LecturaDelCelular | null;
-    try {
-      leida = await deps.cuenta.leer(cuenta);
-    } catch {
-      leida = null;
-    }
+    const leida = await deps.cuenta.leer(cuenta).catch(() => null);
     if (desmontado || vuelta !== lectura.vuelta) return;
     lectura.leyendo = false;
     lectura.datos = leida;
@@ -1418,13 +1416,20 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     guardarMemoria(deps.memoria, deps.sala, memoria);
   }
 
-  async function pedirResultado(): Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red"> {
+  /**
+   * Los pedidos contestan `red` cuando la sala no responde. Si uno lanza, es una falla del código que la persona lee como
+   * falta de conexión: se sigue igual y se avisa (issue 525).
+   */
+  async function oRed<T>(pedir: () => Promise<T>): Promise<T | "red"> {
     try {
-      return await deps.resultado();
-    } catch {
+      return await pedir();
+    } catch (e) {
+      avisarError("CEL-01", "", e);
       return "red";
     }
   }
+
+  const pedirResultado = (): Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red"> => oRed(() => deps.resultado());
 
   async function mostrarSorteoPublico(): Promise<void> {
     const vale = alSalir();
@@ -1572,13 +1577,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   async function pedirPropio(): Promise<EstadoPropio | "red" | "terminada"> {
     // La marca va solo si el correo de la sesión está confirmado, una sola vez: sin respuesta, se vuelve a intentar.
     const conMarca = marcaPendiente && lecturaVigente()?.correoDeLaSesionConfirmado === true;
-    try {
-      const propio = await (conMarca ? deps.yo(true) : deps.yo());
-      if (conMarca && propio !== "red") marcaPendiente = false;
-      return propio;
-    } catch {
-      return "red";
-    }
+    const propio = await oRed(() => (conMarca ? deps.yo(true) : deps.yo()));
+    if (conMarca && propio !== "red") marcaPendiente = false;
+    return propio;
   }
 
   async function consultarPropio(porElCodigo = false): Promise<boolean | void> {
@@ -1629,12 +1630,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // y no después de ella.
     if (memoria?.resultado) bajarDespues();
     const vale = alSalir();
-    let publico: EstadoPublico | "red" | "terminada";
-    try {
-      publico = await deps.publico();
-    } catch {
-      publico = "red";
-    }
+    const publico = await oRed(() => deps.publico());
     if (!vale()) return;
     if (publico === "red") {
       ir("sin-red");
@@ -1653,13 +1649,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Quien ya está anotada y recarga no retoma la sesión del proveedor: la espera no la necesita (la consulta propia va a la
     // sala con la cuenta que recuerda este navegador y la llave del celular), y retomarla son varios pedidos por recarga. Se
     // retoma cuando haga falta: al tocar Entrar, al confirmar el correo o al ir a recibir el premio.
-    if (!memoria) {
-      try {
-        sesion = await deps.sesion();
-      } catch {
-        sesion = null;
-      }
-    }
+    if (!memoria) sesion = await deps.sesion().catch(() => null);
     if (!vale()) return;
     estado.sesion = sesion;
     // La lectura de la cuenta sale en paralelo: ni Hola ni la alta la esperan.
@@ -1727,12 +1717,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (porLaLlave) await iniciar();
       else if (estado.pantalla === "previa" || estado.pantalla === "hola") {
         const vale = alSalir();
-        let publico: EstadoPublico | "red" | "terminada";
-        try {
-          publico = await deps.publico();
-        } catch {
-          publico = "red";
-        }
+        const publico = await oRed(() => deps.publico());
         if (!vale() || publico === "red") return;
         ultimaRespuesta = deps.ahora();
         if (publico === "terminada") {
@@ -1773,17 +1758,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         pintar();
       }
     }, 3000);
-    let resultado: ResultadoDelAlta;
-    try {
-      resultado = await deps.anotar(estado.sesion.nombre, (motivo) => {
-        if (estado.anotando && estado.pantalla === "hola") {
-          estado.errorAlta = motivo;
-          pintar();
-        }
-      });
-    } catch {
-      resultado = { ok: false, motivo: "red" };
-    }
+    const { nombre } = estado.sesion;
+    const contestado = await oRed(() => deps.anotar(nombre, (motivo) => {
+      if (estado.anotando && estado.pantalla === "hola") {
+        estado.errorAlta = motivo;
+        pintar();
+      }
+    }));
+    const resultado: ResultadoDelAlta = contestado === "red" ? { ok: false, motivo: contestado } : contestado;
     if (temporizadorAlta !== null) window.clearTimeout(temporizadorAlta);
     temporizadorAlta = null;
     if (desmontado) return;
@@ -1838,6 +1820,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       ir("cerrada");
       return;
     }
+    // Lo que es de la persona o de la lista (completa, cerrada, otra cuenta) no tiene código y no avisa.
+    // Si el alta lanzó, ya avisó `oRed`.
+    if (contestado !== "red") avisarError(`cel-${resultado.motivo}`);
     // En una campaña de personas, repetir el pedido a una sala sin el modo prendido (apagada) no lo arregla: pantalla final, sin Acepto.
     if (resultado.motivo === "llena" || resultado.motivo === "apagada") {
       ir(resultado.motivo);

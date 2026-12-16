@@ -17,6 +17,7 @@ import {
 } from "./cliente";
 import { enlaceDeParticipante, ganadoresDe } from "./participante";
 import type { RondaDeSala } from "../../workers/sala/src/logica";
+import { avisarError } from "../errores/aviso";
 
 /**
  * El panel del organizador de los juegos interactivos: la misma sala del stand
@@ -169,6 +170,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       // No se pudo sacar del objeto: vuelve a la lista y se avisa, para no perder el nombre en silencio.
       entradas.set(n, e);
       mensajeError = tx("standSalaErrQuitar");
+      avisarError("standSalaErrQuitar", "sala", undefined, ".ji-error:not([hidden])");
       pintar();
     }
   }
@@ -249,7 +251,9 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       empezarAEscuchar(sala);
     } catch (e) {
       const motivo = e instanceof Error ? e.message : "otro";
-      mensajeError = tx(motivo === "red" ? "standSalaErrRed" : motivo === "cupo-ip" ? "standSalaErrCupoIp" : motivo === "cupo-dia" ? "standSalaErrCupoDia" : "standSalaErrOtro");
+      const clave = motivo === "red" ? "standSalaErrRed" : motivo === "cupo-ip" ? "standSalaErrCupoIp" : motivo === "cupo-dia" ? "standSalaErrCupoDia" : "standSalaErrOtro";
+      mensajeError = tx(clave);
+      avisarError(clave, "sala", e, ".ji-error:not([hidden])");
     }
     boton.disabled = false;
     pintar();
@@ -265,6 +269,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     if (bien === "no-existe") return noDisponible();
     if (!bien) {
       mensajeError = tx("standSalaErrCerrar");
+      avisarError("standSalaErrCerrar", "sala", undefined, ".ji-error:not([hidden])");
       pintar();
       return;
     }
@@ -297,6 +302,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       if (!quitado) {
         sellando = false;
         mensajeError = tx("standSalaErrQuitar");
+        avisarError("standSalaErrQuitar", "sala", undefined, ".ji-error:not([hidden])");
         pintar();
         return;
       }
@@ -336,6 +342,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     boton.disabled = false;
     if (!bien) {
       mensajeError = tx("standSalaErrCerrar");
+      avisarError("standSalaErrCerrar", "sala", undefined, ".ji-error:not([hidden])");
       pintar();
       return;
     }
