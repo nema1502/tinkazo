@@ -1,9 +1,14 @@
 # Vigilancia de la renta del contrato.
 #
-# Una vez por día mira cuánta renta les queda a las dos entradas que sostienen el
-# contrato de la red principal, la instancia y el código, con scripts/check-renta.mjs.
-# La corrida falla si a alguna le quedan menos de 60 días, el umbral en el que
-# docs/deployments.md manda extenderlas, o si no pudo preguntarle a la red. Que falle es
+# Una vez por día mira cuánta renta les queda a las entradas que sostienen el producto
+# en la red principal, con scripts/check-renta.mjs: la instancia y el código del contrato
+# del sorteo, y la instancia y el código del verificador de la passkey y el código de la
+# cuenta de sellar. La corrida falla si a alguna le quedan menos de 60 días, el umbral en
+# el que docs/deployments.md manda extenderlas, si alguna falta o está archivada, si no se
+# pudo leer qué código corre el contrato, o si no pudo preguntarle a la red. Lo de la
+# passkey alarma recién cuando la llave está prendida en la red principal (su desplegador
+# escrito en src/llave/fila-principal.ts): mientras no, se muestra como información. El
+# guion no extiende nada: solo avisa. Que falle es
 # el aviso: GitHub manda un correo por la corrida fallida a quien editó el `cron` por
 # última vez, sin depender de ninguna laptop prendida. Mientras nadie extienda, vuelve a
 # fallar cada día: es un recordatorio, no un ruido, porque a los 60 días todavía sobra
@@ -44,5 +49,5 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Mirar la renta de la instancia y del código
+      - name: Mirar la renta del contrato y de la passkey
         run: node scripts/check-renta.mjs --red mainnet --dias 60

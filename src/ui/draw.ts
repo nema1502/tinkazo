@@ -12,7 +12,7 @@ import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
-import { type FinDeLaGrabacion, grabarElSorteo } from "./grabar-sorteo";
+import { esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo } from "./grabar-sorteo";
 import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
@@ -66,6 +66,7 @@ import { ponerNombresEnteros } from "../games/nombres-enteros";
 import { pagosActivos } from "../stellar/pagos-bandera";
 import { cobroPorUso } from "../stellar/cobro-oficial";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
+import { seSelloConLaLlave } from "../llave/sin-resolver";
 
 /** Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). */
 async function resolveBeacon(
@@ -129,9 +130,24 @@ export async function draw(opciones: { adelantado?: boolean } = {}): Promise<voi
  */
 async function sortear(adelantado = false): Promise<void> {
   if (!app.frozen) return;
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque). Un sorteo retomado del que nada en este
+  // navegador dice si se selló con ella: se espera la respuesta de la cadena, que arrancó al retomarlo. Sin ella, quien nunca activó la
+  // cuenta del proveedor se quedaba en sus compuertas.
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && app.frozen.retomada && network.name === "mainnet" && !selladaConLlave(app.frozen)) {
+    if (enLasCompuertas) return;
+    enLasCompuertas = true;
+    try {
+      await quienSelloSegunLaRed(app.frozen.raffleId);
+    } finally {
+      enLasCompuertas = false;
+    }
+    if (!app.frozen) return;
+  }
   // En modo Oficial, si la memoria dice que a la cuenta le falta activarse, el paso «Dejá tu cuenta lista» antes de
   // sortear. Solo la memoria y sin red: el sorteo se lanza solo desde la espera. Fuera del modo Oficial no se baja nada.
-  if (app.frozen.raffleId !== undefined && network.name === "mainnet") {
+  // Una lista sellada con la llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta condición) no pasa
+  // por ellas: el sorteo lo manda el servicio, que mira los topes de la persona dueña, y no pide la firma de nadie.
+  if (app.frozen.raffleId !== undefined && network.name === "mainnet" && !((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && selladaConLlave(app.frozen))) {
     // Un toque mientras otro sigue en las compuertas no hace nada: el botón se apaga recién después de ellas, y con el
     // portero lento (hasta 6 s) un segundo toque pedía otra firma del mismo sorteo.
     if (enLasCompuertas) return;
@@ -488,6 +504,8 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
   try {
     const [{ errorKey }, { avisoDelReintento }] = await Promise.all([import("../stellar/errores"), import("./sorteo-seguro")]);
     if (puerta) await puerta;
+    // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta línea): si tarda, una línea tranquila.
+    if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") void lineaSiTardaConLlave(g, caja);
     fin = await grabarElSorteo({
       raffleId,
       round: g.sello.round,
@@ -645,6 +663,8 @@ async function alNoGuardar(g: PorGrabar, error: unknown): Promise<void> {
   // ganador todavía en grande.
   caja.dataset.grabacion = recupera ? "recuperar" : "error";
   await escribirError(caja, error, "sorteo");
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta línea): lo archivado tiene su texto.
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") await textoDeLaLlaveAlNoGuardar(caja, g, error);
   const btn = $<HTMLButtonElement>("btn-draw");
   btn.disabled = false;
   btn.classList.add("lista");
@@ -662,6 +682,56 @@ async function alNoGuardar(g: PorGrabar, error: unknown): Promise<void> {
   const segunda = (await sePuedeSortearPagando(error)) ? accionDePagarConMiCuenta() : undefined;
   verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() }, segunda);
   if (segunda) ponerSegundaAccion(caja, segunda);
+}
+
+/**
+ * El texto propio del sorteo de una lista sellada con la llave que no se pudo guardar (`llave-grabar.ts`): lo archivado en la red, que
+ * el servicio no paga, se dice en palabras simples en lugar del de siempre. Nunca lanza: si no baja, queda el de siempre.
+ */
+async function textoDeLaLlaveAlNoGuardar(caja: HTMLElement, g: PorGrabar, error: unknown): Promise<void> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  if (!selladaConLlave(g.sello)) return;
+  try {
+    const texto = await (await import("./llave-grabar")).textoAlNoGuardar(error, getLang() === "en" ? "en" : "es");
+    if (texto) caja.textContent = texto;
+  } catch {
+    // Queda el texto de siempre.
+  }
+}
+
+/**
+ * Mientras el servicio graba el sorteo de una lista sellada con la llave (`llave-grabar.ts`): si pasa el primer minuto, la caja de la
+ * grabación suma una sola línea tranquila, sin contador de intentos (`llGrabarTarda`, por la puerta del módulo), y la línea se va
+ * cuando termina. Va como texto, así la pantalla grande, que repite el texto de la caja, la dice también. Nunca lanza.
+ */
+async function lineaSiTardaConLlave(g: PorGrabar, caja: HTMLElement): Promise<void> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  const raffleId = g.sello.raffleId;
+  if (raffleId === undefined || !selladaConLlave(g.sello)) return;
+  try {
+    const llave = await import("./llave-grabar");
+    let terminada = false;
+    let linea: ChildNode[] = [];
+    llave.escucharLaTardanza(raffleId, (tarda) => {
+      if (!tarda) {
+        terminada = true;
+        for (const n of linea) n.remove();
+        linea = [];
+        return;
+      }
+      void llave.textoDeLaTardanza(getLang() === "en" ? "en" : "es").then((texto) => {
+        // Una sola vez, y solo si la caja sigue diciendo que guarda este sorteo.
+        if (!texto || terminada || linea.length > 0 || !sigueEnPantalla(g) || caja.dataset.grabacion !== "guardando") return;
+        // El espacio va en el texto: la pantalla grande junta solo los textos de la caja, sin el salto, y sin él las frases se pegan.
+        linea = [document.createElement("br"), document.createTextNode(` ${texto}`)];
+        caja.append(...linea);
+      });
+    });
+  } catch {
+    // Sin la línea: la caja sigue en Guardando.
+  }
 }
 
 /**
@@ -734,6 +804,38 @@ function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string, tras
   const texto = t("onChain");
   a.textContent = (trasUnPunto ? texto.charAt(0).toUpperCase() + texto.slice(1) : texto) + " ↗";
   linea.appendChild(a);
+}
+
+/** Lo más que el toque de sortear espera a que la cadena diga quién selló un sorteo retomado. */
+const TOPE_DE_QUIEN_SELLO_MS = 4_000;
+
+/**
+ * Le pregunta a la cadena si un sorteo retomado se selló con la llave (`grabar-sorteo.ts` lo deja anotado en la lista sellada). Si no
+ * contesta a tiempo, el sorteo sigue y la grabación vuelve a preguntar antes de pedir ninguna firma. Nunca lanza.
+ */
+async function quienSelloSegunLaRed(raffleId: bigint | undefined): Promise<void> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") || raffleId === undefined) return;
+  const pregunta = esDeLaLlaveSegunLaRed(raffleId).catch(() => false);
+  await Promise.race([pregunta, new Promise((r) => setTimeout(r, TOPE_DE_QUIEN_SELLO_MS))]);
+}
+
+/**
+ * Si la lista sellada se selló con la llave de quien organiza (detrás de `VITE_LLAVE`): lo dice la lista sellada de esta página o,
+ * en un sorteo retomado (después de recargar, o sellado en otra pestaña), lo que la llave anotó en este navegador o su fila de Mis
+ * sorteos (`seSelloConLaLlave` en `src/llave/sin-resolver.ts`). Quien organiza en el contrato es la cuenta del aparato, y el sorteo no pide su
+ * firma: no hay nada que la cuenta del proveedor tenga que tener lista ni acceso que mirarle. Nunca lanza.
+ */
+function selladaConLlave(sello: NonNullable<typeof app.frozen>): boolean {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  if (sello.selladaConLlave === true) return true;
+  if (sello.raffleId === undefined || !network.contractId) return false;
+  try {
+    return seSelloConLaLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId, String(sello.raffleId), Date.now(), localStorage);
+  } catch {
+    return false;
+  }
 }
 
 /**

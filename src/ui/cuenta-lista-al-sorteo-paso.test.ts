@@ -118,49 +118,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-/** El servidor de mentira con los sorteos de regalo sin pedir: `soltarRegalo` contesta el pedido. `tardaMs`, lo que demora en decir cómo está. */
-function servidorConRegalo(tardaMs = 0) {
-  const srv = { acceso: "ninguno" as EstadoDeAlta["acceso"], bienvenida: true };
-  let soltarRegalo: (() => void) | null = null;
-  const estadoDe = (): ResultadoDeAlta<EstadoDeAlta> => ({
-    ok: true,
-    datos: {
-      acceso: srv.acceso,
-      cuenta: "GAAA",
-      abierta: false,
-      pedido: null,
-      sorteos: { quedan: srv.acceso === "ninguno" ? 0 : 3, proximoVence: null },
-      orden: null,
-      fondeo: "inmediato",
-      ...(srv.bienvenida ? { bienvenida: { estado: "lista" as const, sorteos: 3 } } : {}),
-    },
-  });
-  const reclamar = vi.fn(
-    () =>
-      new Promise<ResultadoDeAlta<ReclamoDelRegalo>>((r) => {
-        soltarRegalo = () => {
-          srv.acceso = "admin";
-          srv.bienvenida = false;
-          r({ ok: true, datos: { ok: true, repetido: false, sorteosSumados: 3, sorteos: { quedan: 3, proximoVence: null }, regalo: "dado", sigue: "activar" } });
-        };
-      }),
-  );
-  const acceso: AccesoDelPaso = {
-    estado: vi.fn(async () => {
-      if (tardaMs) await new Promise((r) => setTimeout(r, tardaMs));
-      return estadoDe();
-    }),
-    canjear: vi.fn(),
-    reclamar,
-    cuponGuardado: () => null,
-    guardarCupon: vi.fn(),
-    olvidarCupon: vi.fn(),
-    refrescarCupo: vi.fn(),
-    cuenta: () => "GAAA",
-  };
-  return { acceso, reclamar, soltarRegalo: (): void => (soltarRegalo as (() => void) | null)?.() };
-}
-
 describe("con aPedido, el paso se puede cerrar en todo estado", () => {
   it("una cuenta nueva: los textos de antes del primer sorteo, Volver y las dos salidas a la vista", async () => {
     const { cuenta } = cuentaFalsa();
@@ -258,7 +215,41 @@ describe("con aPedido, el paso se puede cerrar en todo estado", () => {
 
   it("Volver con el regalo pedido: el servidor termina una vez, y al reabrir el paso no lo vuelve a pedir", async () => {
     const { cuenta } = cuentaFalsa();
-    const { acceso, reclamar, soltarRegalo } = servidorConRegalo();
+    const srv = { acceso: "ninguno" as EstadoDeAlta["acceso"], bienvenida: true };
+    let soltarRegalo: (() => void) | null = null;
+    const estadoDe = (): ResultadoDeAlta<EstadoDeAlta> => ({
+      ok: true,
+      datos: {
+        acceso: srv.acceso,
+        cuenta: "GAAA",
+        abierta: false,
+        pedido: null,
+        sorteos: { quedan: srv.acceso === "ninguno" ? 0 : 3, proximoVence: null },
+        orden: null,
+        fondeo: "inmediato",
+        ...(srv.bienvenida ? { bienvenida: { estado: "lista" as const, sorteos: 3 } } : {}),
+      },
+    });
+    const reclamar = vi.fn(
+      () =>
+        new Promise<ResultadoDeAlta<ReclamoDelRegalo>>((r) => {
+          soltarRegalo = () => {
+            srv.acceso = "admin";
+            srv.bienvenida = false;
+            r({ ok: true, datos: { ok: true, repetido: false, sorteosSumados: 3, sorteos: { quedan: 3, proximoVence: null }, regalo: "dado", sigue: "activar" } });
+          };
+        }),
+    );
+    const acceso: AccesoDelPaso = {
+      estado: vi.fn(async () => estadoDe()),
+      canjear: vi.fn(),
+      reclamar,
+      cuponGuardado: () => null,
+      guardarCupon: vi.fn(),
+      olvidarCupon: vi.fn(),
+      refrescarCupo: vi.fn(),
+      cuenta: () => "GAAA",
+    };
     await abrir(cuenta, { aPedido: "sorteo", acceso });
     expect(principal().textContent).toBe(t("csBoton"));
     expect(principal().dataset.accion).toBe("reclamar");
@@ -267,7 +258,7 @@ describe("con aPedido, el paso se puede cerrar en todo estado", () => {
     expect(reclamar).toHaveBeenCalledTimes(1);
     boton(t("clVolver")).click();
     await pasa();
-    soltarRegalo();
+    (soltarRegalo as (() => void) | null)?.();
     await pasa();
     await abrir(cuenta, { aPedido: "sorteo", acceso });
     await pasa(2_000);
@@ -275,29 +266,6 @@ describe("con aPedido, el paso se puede cerrar en todo estado", () => {
     expect(principal().textContent).toBe(t("csBoton"));
     expect(reclamar).toHaveBeenCalledTimes(1);
     expect(cuenta.activarCuenta).not.toHaveBeenCalled();
-  });
-
-  it("una cuenta nueva con el regalo: el título no cambia a mitad de la preparación", async () => {
-    const { cuenta, sim } = cuentaFalsa();
-    // Con el wifi de un evento el servidor tarda: en ese hueco la cuenta ya existe y el paso la sigue preparando.
-    const { acceso, soltarRegalo } = servidorConRegalo(1_000);
-    await abrir(cuenta, { aPedido: "sorteo", acceso });
-    await pasa(1_500);
-    const titulos = [titulo()];
-    const mirar = async (ms: number): Promise<void> => {
-      for (let i = 0; i < ms; i += 50) {
-        await pasa(50);
-        if (titulo() !== titulos.at(-1)) titulos.push(titulo());
-      }
-    };
-    principal().click();
-    await mirar(500);
-    soltarRegalo();
-    await mirar(2_000);
-    expect(sim.votos).toBe(1);
-    sim.soltarVoto();
-    await mirar(5_000);
-    expect(titulos).toEqual([t("csTitulo"), t("csUltimo")]);
   });
 
   it("el enlace de ayuda del bloqueo nombra lo mismo que su botón", async () => {

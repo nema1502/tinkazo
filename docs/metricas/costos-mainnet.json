@@ -1,0 +1,585 @@
+{
+  "red": "mainnet",
+  "nota": "Lo que costó cada sorteo, contado desde las transacciones públicas de la red. Sin cuentas, listas ni nombres: salen el camino, los hashes de las dos transacciones, las comisiones que cobró la red (en stroops, 10 000 000 stroops son 1 XLM), los créditos del proveedor de billeteras por la regla de abajo y la hora. Los créditos no están en la red: salen de la regla.",
+  "corte": {
+    "ledger": 65896273,
+    "cerroEn": "2026-12-08T23:30:16Z"
+  },
+  "fuente": {
+    "horizon": true,
+    "cuentasLeidas": 2,
+    "transaccionesLeidas": 48,
+    "caminosDePrueba": true
+  },
+  "regla": {
+    "creditosPorConfirmacionConCofirma": 20,
+    "creditosPorDolar": 100,
+    "creditosSonUnMaximo": true,
+    "aclaracion": "Los créditos son los que cobraría el proveedor de billeteras por su lista de hoy y no están en la red. Pueden ser menos: una organizadora con su propia billetera no le cuesta créditos y se cuenta igual."
+  },
+  "comprobaciones": {
+    "ok": true,
+    "detalle": [
+      "ok CANQLUVT: 20 sellos leídos, los mismos que tiene el contrato (numerados por orden de llegada)",
+      "ok los sellos y los sorteos se enlazan sin repetidos ni sorteos antes de su ronda",
+      "-- las selladoras y el código de la cuenta de la llave son de prueba: ningún sello se clasifica como passkey hasta que se carguen los reales"
+    ]
+  },
+  "porCamino": {
+    "passkey": {
+      "sorteos": 0,
+      "conSorteo": 0,
+      "desde": null,
+      "hasta": null,
+      "medianaComisionSelloStroops": null,
+      "medianaComisionSorteoStroops": null,
+      "medianaComisionTotalStroops": null,
+      "creditosSobre": 0,
+      "medianaCreditosSello": null,
+      "medianaCreditosSorteo": null,
+      "medianaCreditos": null,
+      "medianaDolaresDeCreditos": null,
+      "sorteosSinCreditosEnElSorteo": 0,
+      "sinSortear": 0,
+      "sorteoSinLeer": 0,
+      "sorteoSinDato": 0,
+      "sorteosDeOtraCuenta": 0,
+      "regimenes": {
+        "servicio": {
+          "sorteos": 0,
+          "conSorteo": 0,
+          "desde": null,
+          "hasta": null,
+          "medianaComisionSelloStroops": null,
+          "medianaComisionSorteoStroops": null,
+          "medianaComisionTotalStroops": null,
+          "creditosSobre": 0,
+          "medianaCreditosSello": null,
+          "medianaCreditosSorteo": null,
+          "medianaCreditos": null,
+          "medianaDolaresDeCreditos": null,
+          "sorteosSinCreditosEnElSorteo": 0
+        },
+        "organizadora": {
+          "sorteos": 0,
+          "conSorteo": 0,
+          "desde": null,
+          "hasta": null,
+          "medianaComisionSelloStroops": null,
+          "medianaComisionSorteoStroops": null,
+          "medianaComisionTotalStroops": null,
+          "creditosSobre": 0,
+          "medianaCreditosSello": null,
+          "medianaCreditosSorteo": null,
+          "medianaCreditos": null,
+          "medianaDolaresDeCreditos": null,
+          "sorteosSinCreditosEnElSorteo": 0
+        }
+      }
+    },
+    "firma-de-hoy": {
+      "sorteos": 20,
+      "conSorteo": 18,
+      "desde": "2026-11-11T17:53:47Z",
+      "hasta": "2026-12-05T20:38:14Z",
+      "medianaComisionSelloStroops": 814082,
+      "medianaComisionSorteoStroops": 669474,
+      "medianaComisionTotalStroops": 1483556,
+      "creditosSobre": 18,
+      "medianaCreditosSello": 20,
+      "medianaCreditosSorteo": 20,
+      "medianaCreditos": 40,
+      "medianaDolaresDeCreditos": 0.4,
+      "sorteosSinCreditosEnElSorteo": 6,
+      "sinSortear": 2,
+      "sorteoSinLeer": 0,
+      "sorteoSinDato": 0,
+      "sorteosDeOtraCuenta": 0,
+      "regimenes": {
+        "servicio": {
+          "sorteos": 6,
+          "conSorteo": 6,
+          "desde": "2026-11-30T12:41:42Z",
+          "hasta": "2026-12-05T20:38:14Z",
+          "medianaComisionSelloStroops": 814082,
+          "medianaComisionSorteoStroops": 669474,
+          "medianaComisionTotalStroops": 1483557,
+          "creditosSobre": 6,
+          "medianaCreditosSello": 20,
+          "medianaCreditosSorteo": 0,
+          "medianaCreditos": 20,
+          "medianaDolaresDeCreditos": 0.2,
+          "sorteosSinCreditosEnElSorteo": 6
+        },
+        "organizadora": {
+          "sorteos": 12,
+          "conSorteo": 12,
+          "desde": "2026-11-11T17:53:47Z",
+          "hasta": "2026-11-28T21:41:30Z",
+          "medianaComisionSelloStroops": 814082,
+          "medianaComisionSorteoStroops": 669474,
+          "medianaComisionTotalStroops": 1483556,
+          "creditosSobre": 12,
+          "medianaCreditosSello": 20,
+          "medianaCreditosSorteo": 20,
+          "medianaCreditos": 40,
+          "medianaDolaresDeCreditos": 0.4,
+          "sorteosSinCreditosEnElSorteo": 0
+        }
+      }
+    },
+    "sin-clasificar": {
+      "sorteos": 0,
+      "conSorteo": 0,
+      "desde": null,
+      "hasta": null,
+      "medianaComisionSelloStroops": null,
+      "medianaComisionSorteoStroops": null,
+      "medianaComisionTotalStroops": null,
+      "creditosSobre": 0,
+      "medianaCreditosSello": null,
+      "medianaCreditosSorteo": null,
+      "medianaCreditos": null,
+      "medianaDolaresDeCreditos": null,
+      "sorteosSinCreditosEnElSorteo": 0,
+      "sinSortear": 0,
+      "sorteoSinLeer": 0,
+      "sorteoSinDato": 0,
+      "sorteosDeOtraCuenta": 0,
+      "regimenes": {
+        "servicio": {
+          "sorteos": 0,
+          "conSorteo": 0,
+          "desde": null,
+          "hasta": null,
+          "medianaComisionSelloStroops": null,
+          "medianaComisionSorteoStroops": null,
+          "medianaComisionTotalStroops": null,
+          "creditosSobre": 0,
+          "medianaCreditosSello": null,
+          "medianaCreditosSorteo": null,
+          "medianaCreditos": null,
+          "medianaDolaresDeCreditos": null,
+          "sorteosSinCreditosEnElSorteo": 0
+        },
+        "organizadora": {
+          "sorteos": 0,
+          "conSorteo": 0,
+          "desde": null,
+          "hasta": null,
+          "medianaComisionSelloStroops": null,
+          "medianaComisionSorteoStroops": null,
+          "medianaComisionTotalStroops": null,
+          "creditosSobre": 0,
+          "medianaCreditosSello": null,
+          "medianaCreditosSorteo": null,
+          "medianaCreditos": null,
+          "medianaDolaresDeCreditos": null,
+          "sorteosSinCreditosEnElSorteo": 0
+        }
+      }
+    }
+  },
+  "sorteos": [
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 1,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "a6887ff8df057c4f84c13cac9f72261633a2b5beec2c21d93642893d7011f6f8",
+      "sorteoTx": "13771da1ebdf2130f06a44a29ccf4f5f9c3fe9c39b7ca0a0c95337de32b0cd57",
+      "comisionSelloStroops": 900555,
+      "comisionSorteoStroops": 669478,
+      "comisionTotalStroops": 1570033,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-11T17:52:32Z",
+      "sorteadoEn": "2026-11-11T17:53:47Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 2,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "e39249d2411b0987fc5d81b14e465562e55e941c4dcfb13bb831784fd6bf6696",
+      "sorteoTx": "ac374cbb54ca0f812708be0a0e1db139b814510b7b7dab504229e7102fcea723",
+      "comisionSelloStroops": 827453,
+      "comisionSorteoStroops": 669478,
+      "comisionTotalStroops": 1496931,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-13T11:44:42Z",
+      "sorteadoEn": "2026-11-13T11:45:57Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 3,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "d25c915da901d2510f4b424583b519047a5eddcc9e446cdc3bb08e27a9d78edd",
+      "sorteoTx": "5f1e2ecce7bc4fa4f892d2684b1742e03e4034c7096054f8fc1a1204cb338533",
+      "comisionSelloStroops": 827453,
+      "comisionSorteoStroops": 723004,
+      "comisionTotalStroops": 1550457,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-14T03:26:37Z",
+      "sorteadoEn": "2026-11-14T03:27:52Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 4,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "6e5d7cf544dfee4d3bf68a407b1a7435f26970d779f83b0512cf23a45bb2c9ef",
+      "sorteoTx": "b168c8ed66279d2df882bd29514c67e6dee7ad13b81c268a519b1a53221b75a6",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-18T11:56:47Z",
+      "sorteadoEn": "2026-11-18T11:58:02Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 5,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "b02d4fba7a3bb730cd482bf1fd466177a6fd7cb3f6d859c62ab6877abd1cfbc2",
+      "sorteoTx": "2bd67d7f4a3e908272535f3e6c06ee95a5414d6d2699c1908c8beca0c7f4fd4e",
+      "comisionSelloStroops": 807396,
+      "comisionSorteoStroops": 669473,
+      "comisionTotalStroops": 1476869,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-20T03:02:59Z",
+      "sorteadoEn": "2026-11-20T03:05:24Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 6,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "98dbf6f0a538c2234282b597619989ebde9b7c216c935d62c28fca2155177849",
+      "sorteoTx": "b70e24d178e6f3bcfd8d4865700e4c17103fb4a92a19dc1150df2e88689a76fc",
+      "comisionSelloStroops": 807396,
+      "comisionSorteoStroops": 669473,
+      "comisionTotalStroops": 1476869,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-20T09:13:34Z",
+      "sorteadoEn": "2026-11-20T09:14:59Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 7,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "fbf24d9c8daa09a85737269a3565c8227f3e38ebff5d408bef2726a6ac194b6e",
+      "sorteoTx": "fec1cbe8396b8008c892dc23c0bb248e8d3ec256d07980b3b1e5d720ee92cc3c",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-20T21:44:59Z",
+      "sorteadoEn": "2026-11-20T21:46:34Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 8,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "71053b6e2c55ca8f1056e33a54fa054adb4f56e623cad3a2460e3fdd5b7a7280",
+      "sorteoTx": "42ee2cb3c43130383641f78b4c28b5ccd581102e946ba5896e5fdcbc69292758",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669473,
+      "comisionTotalStroops": 1483555,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-22T13:52:06Z",
+      "sorteadoEn": "2026-11-22T13:54:21Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 9,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "96331c2d84fc7b31878badbb2a4fc5061733e3941ff1fd3de51d6d1101b45f81",
+      "sorteoTx": "82e478230631598f1bb8a86b823db357641ff8dbb6e4ec5574ea8475bf0c5bf2",
+      "comisionSelloStroops": 807396,
+      "comisionSorteoStroops": 669473,
+      "comisionTotalStroops": 1476869,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-28T15:05:09Z",
+      "sorteadoEn": "2026-11-28T15:06:24Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 10,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "0b8eb7ccb424cc2fd0ab66786c96b9f4fc63a48cb322f7c4d28106e25f8fb312",
+      "sorteoTx": "8f395ef5278e1b40bdffe410fda6a294d2fd16548f701b06741c15bb38b501e3",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-28T21:34:50Z",
+      "sorteadoEn": "2026-11-28T21:36:00Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 11,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "59db0a2af8a041c6b05a8272113261d43c559159c44a2ea68e230ef38b1175fc",
+      "sorteoTx": "908b18ffb88118f982e9d6c4ddfcdca5314f79acd201a294c8bbe88a2bccbdde",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-28T21:38:15Z",
+      "sorteadoEn": "2026-11-28T21:39:30Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 12,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "8c2ea5513dbaebc9bcfc9e46cb19866e95d2dd8ee9f9e4cc083cd223c7467787",
+      "sorteoTx": "391332c36012639a28b3c541c1b55e3b9c7c27ee86bab1fc7eb29c3d61b1b633",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 20,
+        "total": 40
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "organizadora",
+      "selladoEn": "2026-11-28T21:40:15Z",
+      "sorteadoEn": "2026-11-28T21:41:30Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 13,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "b81f928b36f40afb52c10b438b65c158a1b9df8923ebd1c0cde06c6be906307c",
+      "sorteoTx": "a2c12dd431d6ca83726184ac17f63bd0c2b4d7da7962d761b27a221dd3c310f1",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "servicio",
+      "selladoEn": "2026-11-30T12:40:32Z",
+      "sorteadoEn": "2026-11-30T12:41:42Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 14,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "fdc0668f671f4af751f7f0ba9c9ec3dcf508e2838836b159e8e7123d0e88489a",
+      "sorteoTx": "62064842cbacdee7cfc39058e9d5d649ed118bb23f7784f176da447587f838e8",
+      "comisionSelloStroops": 794024,
+      "comisionSorteoStroops": 723037,
+      "comisionTotalStroops": 1517061,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "servicio",
+      "selladoEn": "2026-12-01T18:18:11Z",
+      "sorteadoEn": "2026-12-01T18:19:21Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 15,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "bc16ab70e020a957634b61ce536be85f1ab277f78a709089f21429a32546613b",
+      "sorteoTx": "7329594e5ad6e07cc44c53c6870571ac92912d6c0c5c9dae57c548c56e6d16ea",
+      "comisionSelloStroops": 807396,
+      "comisionSorteoStroops": 696234,
+      "comisionTotalStroops": 1503630,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "servicio",
+      "selladoEn": "2026-12-01T18:24:31Z",
+      "sorteadoEn": "2026-12-01T18:25:41Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 16,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "5c1bec0ad87dc7d7b75eb0daaef16a18074777abd7b8fefce3d861a67d907a9f",
+      "sorteoTx": null,
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": null,
+      "comisionTotalStroops": null,
+      "creditos": {
+        "sello": 20,
+        "sorteo": null,
+        "total": null
+      },
+      "estadoDelSorteo": "sin-sortear",
+      "quienSortea": null,
+      "selladoEn": "2026-12-05T20:25:54Z",
+      "sorteadoEn": null
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 17,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "2c19e2b3bba52985474e160b091d0e1726b0d3f8a3d8b1a1e7fb6b46958c6c1b",
+      "sorteoTx": "587b7238163fa6ad1b031369cffdaf89d14a70ac3b9763d3d504d8b3a9214a08",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "servicio",
+      "selladoEn": "2026-12-05T20:32:49Z",
+      "sorteadoEn": "2026-12-05T20:33:59Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 18,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "22218ffeb89a3505b2c74a2fd6ce0f63e61141ec211e0f0486c9c3c1f087b3b1",
+      "sorteoTx": "459cabeaa71bbc3dcd991a1f7424f0345c4c848b0760dbd5cf0cdeb7a51a8cc0",
+      "comisionSelloStroops": 814084,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483558,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "servicio",
+      "selladoEn": "2026-12-05T20:34:59Z",
+      "sorteadoEn": "2026-12-05T20:36:09Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 19,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "759b5da0abbcfb8b13c50347bcbc984931dd56f395603c60450e981d9ec8d571",
+      "sorteoTx": "27a7a9aeb0f8b6764eda789ecb1c5152513b232ba2194dd050ea5d93abe48274",
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": 669474,
+      "comisionTotalStroops": 1483556,
+      "creditos": {
+        "sello": 20,
+        "sorteo": 0,
+        "total": 20
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "servicio",
+      "selladoEn": "2026-12-05T20:37:04Z",
+      "sorteadoEn": "2026-12-05T20:38:14Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 20,
+      "camino": "firma-de-hoy",
+      "motivo": "cuenta-comun-pagada-con-aumento",
+      "selloTx": "87820ea498272a93a6e326876fb34ee1ca4d9e1b0062b184933d3ac0b05eb536",
+      "sorteoTx": null,
+      "comisionSelloStroops": 814082,
+      "comisionSorteoStroops": null,
+      "comisionTotalStroops": null,
+      "creditos": {
+        "sello": 20,
+        "sorteo": null,
+        "total": null
+      },
+      "estadoDelSorteo": "sin-sortear",
+      "quienSortea": null,
+      "selladoEn": "2026-12-05T20:41:09Z",
+      "sorteadoEn": null
+    }
+  ]
+}

@@ -1,0 +1,455 @@
+/**
+ * Las personas de la llave de quien organiza y lo que el portero guarda de ellas, con su SQL (las tablas son las de
+ * `tablas-llave.ts`).
+ *
+ * Una persona es `v1:` y el HMAC-SHA256 con `PERSONA_SECRETO_V1` de `google:` seguido del identificador de su cuenta de Google
+ * (`personaDe`). Su correo se guarda solo como huella, `c1:` y el HMAC con OTRO secreto, `CORREO_SECRETO_V1`, del correo
+ * normalizado (`huellaDeCorreo`). Nunca se guarda el identificador de Google, el correo, el nombre ni el token. Los dos
+ * secretos no se rotan: cambiarlos cambia todas las personas y todas las huellas.
+ *
+ * Lo demás:
+ *  - Los desafíos usados (`gastarDesafio`): el desafío se emite sin escribir nada (`desafio.ts`) y se guarda recién al gastarlo,
+ *    en el mismo tramo sin esperas en que se acepta el token que lo trae. Así sirve una sola vez. Uno de perdida que marcó una
+ *    cuenta deja además su marca (`anotarPerdidaHecha`), para contestar igual al mismo pedido repetido (`perdidaRepetida`).
+ *  - El regalo único de la persona (`darRegalo`): sus sorteos oficiales con `ref` `llave-gratis:{persona}` y `pagador` igual a
+ *    `portero`, uno por persona y uno por correo entre los dos caminos (`regalos_unicos`), con frenos por día y por hora.
+ *  - Las cuentas de la persona (`cuentas_llave`): leerlas para el estado y marcar una como perdida.
+ *  - Los topes de crear de una persona (`topesDeCrear`), que mira el estado y que la creación usa para frenar.
+ *
+ * Todo lo que escribe es síncrono y sin esperas: los HMAC se calculan antes y entran ya hechos.
+ */
+import { DIA_MS } from "../config";
+import type { Cupos, Sql } from "../cupos";
+import { ponerAlDia } from "./conciliacion";
+import {
+  ESTADOS_LLAVE,
+  ETIQUETAS,
+  type EstadoLlave,
+  type EstadoRegalo,
+  type Etiqueta,
+  type LlaveDeEstado,
+  type Nacimiento,
+  type Proposito,
+  esCuentaC,
+} from "../../../../src/llave/contrato-portero";
+
+/** Las personas de la llave empiezan así (la versión del HMAC). Un usuario del proveedor nunca empieza así. */
+export const PREFIJO_PERSONA = "v1:";
+export const ES_PERSONA = /^v1:[0-9a-f]{64}$/;
+/** Las huellas de correo empiezan así. */
+export const PREFIJO_HUELLA = "c1:";
+const ES_HUELLA = /^c1:[0-9a-f]{64}$/;
+/** El `ref` del regalo de una persona de la llave: otro prefijo que el de la bienvenida del proveedor (`gratis:`), así ninguna consulta de hoy lo ve. */
+export const REF_REGALO_LLAVE = "llave-gratis:";
+const HORA_MS = 3_600_000;
+/** El propósito de la fila de marca de una perdida hecha, en `desafios` (`Personas.anotarPerdidaHecha`). */
+export const PERDIDA_HECHA = "perdida-hecha";
+/** La clave de esa marca: el desafío y la cuenta que marcó. */
+const marcaDePerdida = (desafio: string, cuenta: string): string => `${desafio}|${cuenta}`;
+
+/** Una cuenta de la llave: una cuenta de contrato (C…). La usan solo las rutas de la llave: las de hoy siguen pidiendo una G. */
+export const esLlave = (c: unknown): c is string => esCuentaC(c);
+
+const texto = new TextEncoder();
+
+async function hmacHex(secreto: string, mensaje: string): Promise<string> {
+  const llave = await crypto.subtle.importKey("raw", texto.encode(secreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const firma = new Uint8Array(await crypto.subtle.sign("HMAC", llave, texto.encode(mensaje)));
+  return Array.from(firma, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * La persona de un usuario de Google verificado (`google:` y su identificador, como lo da `identidad-google.ts`): `v1:` y el
+ * HMAC-SHA256 con `PERSONA_SECRETO_V1` de ese texto, en hex.
+ */
+export async function personaDe(usuarioDeGoogle: string, secreto: string): Promise<string> {
+  if (!/^google:[0-9A-Za-z_.-]{1,255}$/.test(usuarioDeGoogle)) throw new Error("persona-forma");
+  return `${PREFIJO_PERSONA}${await hmacHex(secreto, usuarioDeGoogle)}`;
+}
+
+/** Los dominios del correo de Google donde los puntos no cuentan y lo que va después de un `+` es una etiqueta. */
+const DOMINIOS_DE_GMAIL: ReadonlySet<string> = new Set(["gmail.com", "googlemail.com"]);
+
+/**
+ * El correo como se compara entre los dos caminos: sin espacios alrededor y en minúsculas y, en gmail.com y googlemail.com,
+ * sin los puntos ni la etiqueta con signo más de la parte de antes de la arroba, y con googlemail.com como gmail.com, que es el
+ * mismo buzón (`Ana.Perez+sorteos` en GoogleMail es `anaperez` en Gmail). null si no tiene forma de correo. Cambiarlo cambia
+ * las huellas: se hace antes de cualquier relleno en la red principal.
+ */
+export function normalizarCorreo(correo: string): string | null {
+  const c = correo.trim().toLowerCase();
+  const arroba = c.lastIndexOf("@");
+  if (arroba <= 0 || arroba === c.length - 1) return null;
+  let dominio = c.slice(arroba + 1);
+  let local = c.slice(0, arroba);
+  if (DOMINIOS_DE_GMAIL.has(dominio)) {
+    local = (local.split("+")[0] ?? "").replace(/\./g, "");
+    dominio = "gmail.com";
+  }
+  return local ? `${local}@${dominio}` : null;
+}
+
+/** La huella de un correo: `c1:` y el HMAC-SHA256 con `CORREO_SECRETO_V1` del correo normalizado. null si no tiene forma de correo. */
+export async function huellaDeCorreo(correo: string, secreto: string): Promise<string | null> {
+  const n = normalizarCorreo(correo);
+  return n === null ? null : `${PREFIJO_HUELLA}${await hmacHex(secreto, n)}`;
+}
+
+/** Una fila de `personas`. */
+export interface FilaPersona {
+  persona: string;
+  huella_correo: string | null;
+  creada: number;
+  ultimo: number;
+  sesion_desde: number;
+  bloqueada: number;
+}
+
+/** Cómo terminó pedir el regalo de la persona. */
+export type RegaloDeLlave = { dado: true; sorteos: number; vence: number } | { dado: false; motivo: "ya" | "otro-camino" | "cerrado" } | { freno: "dia" | "hora" };
+
+/** Lo que mira `topesDeCrear` de cada cuenta de la persona. */
+export interface FilaParaTopes {
+  estado: string;
+  /** 1 si la creación llegó a un ledger y cobró. */
+  gastada: number;
+  creada: number;
+  /** Cuándo cambió por última vez: en una perdida, cuándo se marcó. */
+  actualizada: number;
+}
+
+/** Hasta cuántas cuentas entre `creando` y `activa` tiene una persona. Una `alterada` no cuenta. */
+export const MAX_ACTIVAS = 4;
+/** Creaciones cobradas (o en curso) por persona: 1 cada 24 horas y 3 cada 30 días. */
+export const CREAR_POR_DIA = 1;
+export const CREAR_POR_30_DIAS = 3;
+/** Una creación dentro de las 72 horas de marcar una perdida no cuenta en el tope de 30 días, hasta 2 por ventana. */
+export const EXENCION_PERDIDA_MS = 72 * HORA_MS;
+export const EXENCIONES_POR_30_DIAS = 2;
+
+export interface TopesDeCrear {
+  activas: number;
+  maxActivas: number;
+  puedeCrear: boolean;
+  /** Cuándo se podrá crear si hoy no se puede por tiempo; null si se puede ya o si hace falta marcar una cuenta perdida. */
+  proximaEn: number | null;
+  /** El tope que frena, o null. */
+  que: "activas" | "dia" | "30d" | null;
+}
+
+/**
+ * Los topes de crear de una persona, con sus cuentas (decisión 7 del diseño). Cuentan las creaciones que cobraron y las que
+ * están en curso (una `creando` puede cobrar). Una por cada 24 horas; tres cada 30 días, sin contar a lo sumo dos que se
+ * hicieron dentro de las 72 horas de marcar una perdida (cada perdida que cobró libera una: una con `gastada` en 0 no); y hasta
+ * 4 entre `creando` y `activa`. Puro.
+ */
+export function topesDeCrear(filas: readonly FilaParaTopes[], ahora: number): TopesDeCrear {
+  const activas = filas.filter((f) => f.estado === "creando" || f.estado === "activa").length;
+  const cuentan = filas
+    .filter((f) => Number(f.gastada) === 1 || f.estado === "creando")
+    .map((f) => Number(f.creada))
+    .sort((a, b) => a - b);
+  // Solo libera una perdida que cobró: una que nunca cobró (gastada en 0) no costó nada que haya que reponer.
+  const perdidas = filas
+    .filter((f) => f.estado === "perdida" && Number(f.gastada) === 1)
+    .map((f) => Number(f.actualizada))
+    .sort((a, b) => a - b);
+  // Una ventana con `max` lugares: si está llena, se libera cuando sale la que deja un lugar.
+  const liberaEn = (dentro: number[], max: number, ventana: number): number | null => (dentro.length >= max ? (dentro[dentro.length - max] as number) + ventana : null);
+  const delDia = cuentan.filter((t) => t > ahora - DIA_MS);
+  const finDia = liberaEn(delDia, CREAR_POR_DIA, DIA_MS);
+  const usadas = new Set<number>();
+  const contadas: number[] = [];
+  for (const t of cuentan.filter((x) => x > ahora - 30 * DIA_MS)) {
+    const i = usadas.size < EXENCIONES_POR_30_DIAS ? perdidas.findIndex((p, j) => !usadas.has(j) && p <= t && t < p + EXENCION_PERDIDA_MS) : -1;
+    if (i >= 0) usadas.add(i);
+    else contadas.push(t);
+  }
+  const fin30 = liberaEn(contadas, CREAR_POR_30_DIAS, 30 * DIA_MS);
+  const que = activas >= MAX_ACTIVAS ? "activas" : finDia !== null ? "dia" : fin30 !== null ? "30d" : null;
+  const proximaEn = que === null || que === "activas" ? null : Math.max(finDia ?? 0, fin30 ?? 0);
+  return { activas, maxActivas: MAX_ACTIVAS, puedeCrear: que === null, proximaEn, que };
+}
+
+export class Personas {
+  constructor(
+    private readonly sql: Sql,
+    private readonly cupos: Cupos,
+  ) {}
+
+  private filas(consulta: string, ...enlaces: unknown[]): Array<Record<string, unknown>> {
+    return this.sql.exec(consulta, ...enlaces).toArray();
+  }
+
+  private numero(consulta: string, ...enlaces: unknown[]): number {
+    return Number(this.filas(consulta, ...enlaces)[0]?.n ?? 0);
+  }
+
+  // ---------- los desafíos ----------
+
+  /**
+   * Gasta un desafío que ya pasó `leerDesafio` (su firma y su propósito) con su vencimiento: verdadero si todavía vive y nadie lo
+   * usó, y desde ahí queda usado. Si no, falso. La tabla guarda solo los desafíos usados: emitirlos no escribe nada. Antes de
+   * mirar se borran los vencidos, por el índice de su vencimiento (un vencido no puede volver a pasar, esté o no en la tabla).
+   * Síncrono: se llama en el mismo tramo sin esperas en que se acepta el token, así dos pedidos con el mismo no pasan los dos.
+   */
+  gastarDesafio(d: { desafio: string; proposito: Proposito; vence: number }, ahora: number): boolean {
+    if (d.vence <= ahora) return false;
+    this.sql.exec("DELETE FROM desafios WHERE vence <= ?", ahora);
+    if (this.filas("SELECT 1 AS n FROM desafios WHERE desafio = ?", d.desafio).length > 0) return false;
+    this.sql.exec("INSERT INTO desafios (desafio, proposito, vence, usado) VALUES (?, ?, ?, 1)", d.desafio, d.proposito, d.vence);
+    return true;
+  }
+
+  /**
+   * Anota que el desafío `d` marcó perdida `cuenta` y cortó las sesiones de `persona`: una fila de marca en `desafios`
+   * (`<desafío>|<cuenta>`, con el propósito `perdida-hecha` y el mismo vencimiento, así se purga con él), con el `sesion_desde`
+   * que dejó ese corte en la columna `usado`. Un desafío es base64url, sin `|`: la marca nunca choca con uno de verdad. Es lo que
+   * deja contestar igual al mismo pedido repetido (`perdidaRepetida`). Síncrono, en el mismo tramo que gasta el desafío, marca la
+   * cuenta y corta las sesiones (después del corte).
+   */
+  anotarPerdidaHecha(d: { desafio: string; vence: number }, cuenta: string, persona: string): void {
+    const corte = this.leer(persona)?.sesion_desde ?? 0;
+    this.sql.exec("INSERT OR IGNORE INTO desafios (desafio, proposito, vence, usado) VALUES (?, ?, ?, ?)", marcaDePerdida(d.desafio, cuenta), PERDIDA_HECHA, d.vence, corte);
+  }
+
+  /**
+   * La mirada idempotente de la perdida, como la de crear: con un token entero válido (ya mirado) cuyo desafío ya se usó, es el
+   * mismo pedido otra vez si ese mismo desafío marcó perdida esta misma cuenta (su marca, todavía viva), la cuenta es de esta
+   * persona y sigue perdida, la persona no está bloqueada y nada cortó sus sesiones después (su `sesion_desde` es exactamente el
+   * que dejó aquel pedido, guardado en la marca): ni cerrar todas las sesiones ni marcar otra cuenta perdida. Entonces se le
+   * contesta igual, con una sesión nueva. Si no, falso (y la ruta contesta 401 nonce). Solo lee: no gasta nada ni corta sesiones.
+   */
+  perdidaRepetida(p: { persona: string; cuenta: string; desafio: { desafio: string; vence: number } }, ahora: number): boolean {
+    if (p.desafio.vence <= ahora) return false;
+    const marca = this.filas("SELECT usado FROM desafios WHERE desafio = ? AND proposito = ? AND vence > ?", marcaDePerdida(p.desafio.desafio, p.cuenta), PERDIDA_HECHA, ahora)[0];
+    if (!marca) return false;
+    const quien = this.leer(p.persona);
+    if (!quien || quien.bloqueada !== 0 || quien.sesion_desde !== Number(marca.usado)) return false;
+    return this.filas("SELECT 1 AS n FROM cuentas_llave WHERE cuenta = ? AND persona = ? AND estado = 'perdida'", p.cuenta, p.persona).length > 0;
+  }
+
+  // ---------- las personas ----------
+
+  leer(persona: string): FilaPersona | null {
+    const f = this.filas("SELECT persona, huella_correo, creada, ultimo, sesion_desde, bloqueada FROM personas WHERE persona = ?", persona)[0];
+    if (!f) return null;
+    return {
+      persona: String(f.persona),
+      huella_correo: f.huella_correo === null || f.huella_correo === undefined ? null : String(f.huella_correo),
+      creada: Number(f.creada),
+      ultimo: Number(f.ultimo),
+      sesion_desde: Number(f.sesion_desde),
+      bloqueada: Number(f.bloqueada),
+    };
+  }
+
+  /**
+   * Anota que la persona entró: la crea o le cambia la última vez y la huella de su correo (sin una huella nueva queda la de
+   * antes). Una persona bloqueada no se toca: `bloqueada`.
+   */
+  entrar(p: { persona: string; huella: string | null }, ahora: number): "ok" | "bloqueada" {
+    if (!ES_PERSONA.test(p.persona) || (p.huella !== null && !ES_HUELLA.test(p.huella))) throw new Error("persona-forma");
+    const f = this.leer(p.persona);
+    if (f && f.bloqueada !== 0) return "bloqueada";
+    this.asegurar(p, ahora);
+    return "ok";
+  }
+
+  /** Crea la fila de la persona si no está, o le cambia la última vez y la huella. No mira si está bloqueada. */
+  private asegurar(p: { persona: string; huella: string | null }, ahora: number): void {
+    this.sql.exec(
+      "INSERT INTO personas (persona, huella_correo, creada, ultimo, sesion_desde, bloqueada) VALUES (?, ?, ?, ?, 0, 0) ON CONFLICT(persona) DO UPDATE SET huella_correo = COALESCE(excluded.huella_correo, personas.huella_correo), ultimo = excluded.ultimo",
+      p.persona,
+      p.huella,
+      ahora,
+      ahora,
+    );
+  }
+
+  /** Corta todas las sesiones de la persona emitidas antes de `desde` (ms). La hora nunca baja. */
+  cortarSesiones(persona: string, desde: number): void {
+    this.sql.exec("UPDATE personas SET sesion_desde = MAX(sesion_desde, ?) WHERE persona = ?", desde, persona);
+  }
+
+  // ---------- sus cuentas ----------
+
+  /** Las cuentas de la persona, como las muestra el estado, de la más vieja a la más nueva. */
+  llavesDe(persona: string): LlaveDeEstado[] {
+    const filas = this.filas(
+      "SELECT credencial, cuenta, pub, rp_id, estado, etiqueta, creada, hash_externo, hash_interno, ledger_nacimiento, sobre FROM cuentas_llave WHERE persona = ? ORDER BY creada, cuenta",
+      persona,
+    );
+    return filas.map((f) => {
+      const hash = f.hash_externo;
+      const nacimiento: Nacimiento | null =
+        typeof hash === "string" && typeof f.hash_interno === "string" && f.ledger_nacimiento !== null && f.ledger_nacimiento !== undefined && typeof f.sobre === "string"
+          ? { hash, hashInterno: f.hash_interno, ledger: Number(f.ledger_nacimiento), sobre: f.sobre }
+          : null;
+      const estado = String(f.estado);
+      const etiqueta = f.etiqueta === null || f.etiqueta === undefined ? null : String(f.etiqueta);
+      return {
+        credentialId: String(f.credencial),
+        cuenta: String(f.cuenta),
+        publicKey: String(f.pub),
+        rpId: String(f.rp_id),
+        estado: (ESTADOS_LLAVE as readonly string[]).includes(estado) ? (estado as EstadoLlave) : "rechazada",
+        etiqueta: etiqueta !== null && (ETIQUETAS as readonly string[]).includes(etiqueta) ? (etiqueta as Etiqueta) : null,
+        creada: Number(f.creada),
+        nacimiento,
+      };
+    });
+  }
+
+  /** Lo que mira `topesDeCrear` de las cuentas de la persona. */
+  filasParaTopes(persona: string): FilaParaTopes[] {
+    return this.filas("SELECT estado, gastada, creada, actualizada FROM cuentas_llave WHERE persona = ?", persona).map((f) => ({
+      estado: String(f.estado),
+      gastada: Number(f.gastada),
+      creada: Number(f.creada),
+      actualizada: Number(f.actualizada),
+    }));
+  }
+
+  /**
+   * Marca una cuenta como perdida, solo desde `activa` o `alterada`: `bloqueada` si la persona está bloqueada (antes de mirar
+   * nada más, como en `entrar`: no se marca nada ni se toca su fila), `sin-llave` si no hay fila para esa cuenta o es una
+   * `rechazada` (nunca llegó a existir), `ajena` si es de otra persona, y `creando` si todavía se está creando: su fila queda
+   * como está, porque esa creación todavía puede cobrar y terminar (marcarla movería los topes de crear). Idempotente: una que
+   * ya estaba perdida queda igual (y su hora de perdida no cambia). Deja la fila de la persona para que la sesión nueva tenga
+   * dónde mirarse. No corta las sesiones: lo hace quien llama, en el mismo tramo.
+   */
+  marcarPerdida(p: { persona: string; huella: string | null; cuenta: string }, ahora: number): "ok" | "sin-llave" | "ajena" | "bloqueada" | "creando" {
+    const quien = this.leer(p.persona);
+    if (quien && quien.bloqueada !== 0) return "bloqueada";
+    const f = this.filas("SELECT persona, estado FROM cuentas_llave WHERE cuenta = ?", p.cuenta)[0];
+    if (!f) return "sin-llave";
+    if (f.persona !== p.persona) return "ajena";
+    if (f.estado === "creando") return "creando";
+    if (f.estado === "activa" || f.estado === "alterada") {
+      this.sql.exec("UPDATE cuentas_llave SET estado = 'perdida', actualizada = ? WHERE cuenta = ? AND persona = ?", ahora, p.cuenta, p.persona);
+    } else if (f.estado !== "perdida") return "sin-llave";
+    this.asegurar({ persona: p.persona, huella: p.huella }, ahora);
+    return "ok";
+  }
+
+  // ---------- el regalo ----------
+
+  /**
+   * Cuántos regalos de personas de la llave se dieron después de `desde` (ms): su fila de `regalos_unicos` (una por regalo, con
+   * el camino `llave` y la misma hora), por el índice de camino y hora. Recorre solo los del día o la hora que mira el freno.
+   */
+  private regalosDesde(desde: number): number {
+    return this.numero("SELECT COUNT(*) AS n FROM regalos_unicos WHERE camino = 'llave' AND creado > ?", desde);
+  }
+
+  /** Qué freno del regalo está lleno ahora, o null. */
+  private frenoDelRegalo(frenos: { dia: number; hora: number }, ahora: number): "dia" | "hora" | null {
+    if (this.regalosDesde(ahora - DIA_MS) >= frenos.dia) return "dia";
+    if (this.regalosDesde(ahora - HORA_MS) >= frenos.hora) return "hora";
+    return null;
+  }
+
+  /** Si la persona ya tiene su regalo. */
+  private tieneRegalo(persona: string): boolean {
+    return this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", `${REF_REGALO_LLAVE}${persona}`).length > 0;
+  }
+
+  /** Lo que dice la huella de un correo: si ya tuvo su regalo por algún camino, y si fue el de esta persona. */
+  private huellaUsada(huella: string, persona: string): "suya" | "otra" | null {
+    const u = this.filas("SELECT camino, quien FROM regalos_unicos WHERE huella = ?", huella)[0];
+    if (!u) return null;
+    return u.camino === "llave" && u.quien === persona ? "suya" : "otra";
+  }
+
+  /**
+   * El regalo de la persona, en un solo tramo sin esperas: `ya` si ya lo tiene; `otro-camino` si su correo ya tuvo el regalo
+   * (por el proveedor o con otra persona) o si no se sabe su correo; `cerrado` si el regalo está cerrado (`cerrado`, de
+   * `regaloDeLlaveCerrado`, sus sorteos o sus días por debajo de 1, que nunca son un error, o mientras quede un regalo del
+   * proveedor sin conciliar, `hayRegalosSinConciliar`); el freno del día o de la hora si está
+   * lleno; y si no, sus sorteos (`ref` `llave-gratis:{persona}`, `pagador` igual a `portero`, sin cuenta) y la huella de su correo
+   * en `regalos_unicos`. Lo mismo dos veces da `ya`. Como en el del proveedor, `ya` y `otro-camino` van antes que el cierre.
+   */
+  darRegalo(p: { persona: string; huella: string | null; sorteos: number; dias: number; frenos: { dia: number; hora: number }; cerrado: boolean }, ahora: number): RegaloDeLlave {
+    if (!ES_PERSONA.test(p.persona)) throw new Error("regalo-persona");
+    return this.cupos.transaccion((): RegaloDeLlave => {
+      if (this.tieneRegalo(p.persona)) return { dado: false, motivo: "ya" };
+      if (p.huella === null) return { dado: false, motivo: "otro-camino" };
+      const usada = this.huellaUsada(p.huella, p.persona);
+      if (usada) return { dado: false, motivo: usada === "suya" ? "ya" : "otro-camino" };
+      // También cerrado mientras quede un regalo del proveedor sin conciliar (`hayRegalosSinConciliar`).
+      if (p.cerrado || p.sorteos < 1 || p.dias < 1 || this.hayRegalosSinConciliar()) return { dado: false, motivo: "cerrado" };
+      const freno = this.frenoDelRegalo(p.frenos, ahora);
+      if (freno) return { freno };
+      const ref = `${REF_REGALO_LLAVE}${p.persona}`;
+      this.cupos.otorgar({ usuario: p.persona, cuenta: null, origen: "gratis", ref, sorteos: p.sorteos, dias: p.dias, pagador: "portero" }, ahora);
+      this.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'llave', ?, ?, ?)", p.huella, p.persona, ref, ahora);
+      return { dado: true, sorteos: p.sorteos, vence: ahora + p.dias * DIA_MS };
+    });
+  }
+
+  /**
+   * Lo que el estado dice del regalo, en el orden de `darRegalo`: `dado`, `otro-camino`, `cerrado`, `freno` o `disponible`. No
+   * da ni cambia nada: lo único que puede escribir es la lista interna de pendientes al ponerla al día, y si eso falla da
+   * `cerrado` sin lanzar.
+   */
+  estadoDelRegalo(persona: string, huella: string | null, frenos: { dia: number; hora: number }, ahora: number, cerrado: boolean): EstadoRegalo {
+    if (this.tieneRegalo(persona)) return "dado";
+    if (huella === null || this.huellaUsada(huella, persona) !== null) return "otro-camino";
+    if (cerrado || this.hayRegalosSinConciliar()) return "cerrado";
+    return this.frenoDelRegalo(frenos, ahora) ? "freno" : "disponible";
+  }
+
+  // ---------- para el estado del portero ----------
+
+  /**
+   * Las cifras de la llave para el estado del portero, sin ninguna persona ni cuenta: cuántas personas hay, las cuentas por
+   * estado, los sorteos prometidos del portero (sin usar y sin vencer), los regalos dados por cada camino y los regalos del
+   * proveedor que todavía no tienen la huella de su correo (los que rellena `POST /v1/admin/regalos/huellas`). Van al bloque
+   * `passkey` de `/v1/patrocinio/estado` (`estado-llave.ts`): el nombre `llave` ya es el de la llave que firma del portero.
+   */
+  resumen(ahora: number): Record<string, unknown> {
+    const porEstado: Record<string, number> = {};
+    for (const f of this.filas("SELECT estado, COUNT(*) AS n FROM cuentas_llave GROUP BY estado")) porEstado[String(f.estado)] = Number(f.n);
+    const regalos: Record<string, number> = {};
+    for (const f of this.filas("SELECT camino, COUNT(*) AS n FROM regalos_unicos GROUP BY camino")) regalos[String(f.camino)] = Number(f.n);
+    return {
+      personas: this.numero("SELECT COUNT(*) AS n FROM personas"),
+      llaves: porEstado,
+      prometidosPortero: this.cupos.hayPagador
+        ? this.numero("SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE pagador = 'portero' AND vence > ? AND usados < sorteos", ahora)
+        : 0,
+      regalosUnicos: regalos,
+      regalosSinHuella: this.regalosSinHuella(),
+    };
+  }
+
+  /**
+   * Los regalos de bienvenida del proveedor (`gratis:<persona>`) sin su fila en `regalos_unicos`: los que se dieron con la llave
+   * apagada o pendientes, y que el relleno o el conciliador todavía no concilió. Los que no tienen correo ya tienen su fila de
+   * marca y no cuentan. Es la cuenta guardada (`conciliacion.ts`), puesta al día con lo que se dio desde la última vez: no
+   * recorre ninguna tabla entera.
+   */
+  regalosSinHuella(): number {
+    return ponerAlDia(this.sql);
+  }
+
+  /**
+   * Si queda algún regalo del proveedor sin conciliar (`regalosSinHuella` mayor que 0). Mientras quede uno, el regalo de la llave
+   * está cerrado: el correo de ese regalo podría ser el de quien pide, y sin su huella no se vería. Así la llave nunca da uno de
+   * más. Si la cuenta no se puede leer, falla cerrado: cuenta como que queda alguno.
+   */
+  hayRegalosSinConciliar(): boolean {
+    try {
+      return ponerAlDia(this.sql) > 0;
+    } catch {
+      return true;
+    }
+  }
+}
+
+/**
+ * Los regalos del proveedor sin su fila en `regalos_unicos`, contados de una vez: recorre todo el rango de `gratis:`. El portero
+ * ya no lo usa para mirar la cuenta (es la de `conciliacion.ts`, guardada): queda para comprobarla en las pruebas.
+ */
+export const SIN_CONCILIAR = "FROM derechos d WHERE d.ref >= 'gratis:' AND d.ref < 'gratis;' AND d.origen = 'gratis' AND NOT EXISTS (SELECT 1 FROM regalos_unicos r WHERE r.ref = d.ref)";

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
-import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 
 /**
  * Los textos del logo de la comunidad: en los dos idiomas, sin el separador
@@ -89,9 +88,9 @@ describe("textos del logo", () => {
     expect(precios).toContain(`data-i="prLogoNota">${T.es.prLogoNota as string}</p>`);
   });
 
-  it("el sitemap tiene la fecha de los términos (la de la pregunta de confianza) y la del cambio de precios (29 de noviembre de 2026, issue 339)", () => {
+  it("el sitemap tiene la fecha de los términos y la del cambio de precios (29 de noviembre de 2026, issue 339)", () => {
     const mapa = readFileSync("public/sitemap.xml", "utf8");
-    expect(mapa).toContain(`terminos.html</loc><lastmod>${FECHA_DE_LA_PREGUNTA}<`);
+    expect(mapa).toMatch(/terminos\.html<\/loc><lastmod>2026-11-11/);
     expect(mapa).toMatch(/precios\.html<\/loc><lastmod>2026-11-29/);
   });
 

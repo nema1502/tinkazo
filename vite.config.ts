@@ -8,8 +8,6 @@ import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, prob
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
-import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
-import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
 import {
   aplicarGratisMes,
   conGratisMesEnLaPagina,
@@ -29,6 +27,8 @@ import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
+import { avisosDeLaLlave, esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
+import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 
 type Dict = Record<string, unknown>;
@@ -59,6 +59,9 @@ type Dict = Record<string, unknown>;
 function textosPorPagina(): Plugin {
   const raiz = __dirname;
   const i18n = resolve(raiz, "src/i18n.ts");
+  // Los textos de páginas que todavía no se publican viven aparte del diccionario grande, para no sumarle peso a la herramienta.
+  // Acá se suman al diccionario con que se arman las páginas: solo viajan al HTML de la página que los usa.
+  const textosDeCostos = resolve(raiz, "src/costos-textos.ts");
   let cache: { cuando: number; T: Record<"es" | "en", Dict> } | null = null;
   /**
    * El gratis por mes en este build (`VITE_GRATIS_MES=1`), con su número (`VITE_GRATIS_MES_SORTEOS`), o `null`: los textos de
@@ -69,9 +72,11 @@ function textosPorPagina(): Plugin {
   let entorno: Record<string, string> = {};
 
   const diccionario = async (): Promise<Record<"es" | "en", Dict>> => {
-    const cuando = Math.max(statSync(i18n).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
+    const cuando = Math.max(statSync(i18n).mtimeMs, statSync(textosDeCostos).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
     if (cache?.cuando !== cuando) {
       const { module } = await runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      const extra = await runnerImport<{ TEXTOS_COSTOS: Record<"es" | "en", Dict> }>(textosDeCostos, { configFile: false, logLevel: "silent" });
+      for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l]);
       // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
@@ -531,61 +536,98 @@ function pruebaDeLlave(): Plugin {
 }
 
 /**
- * Las páginas de lectura se adelantan: cuando el mouse se posa 200 ms sobre un
- * enlace a otra (o al tocarlo, en el celular), Chrome la prerenderiza y al
- * hacer clic se muestra al instante. Solo esas once
- * (`scripts/lib/adelantar-lectura.mjs`): son livianas y no tienen efectos. Las
- * tres de sorteo (meetup, clase y verificable) son de lectura como las demás.
- * La herramienta no, que arranca audio, sesiones y miniaturas, y el contador de
- * visitas espera a que la página se muestre (`analytics.ts`). Los navegadores
- * sin speculation rules ignoran el bloque. Es el único guion en línea del sitio:
- * la política de `vercel.json` lleva el hash de su texto, y `politicaDeGuiones`
- * frena el armado si no coinciden.
- */
-function adelantarLectura(): Plugin {
-  return {
-    name: "tinkazo:adelantar-lectura",
-    transformIndexHtml: () => [{ tag: "script", attrs: { type: "speculationrules" }, children: textoDeLasReglas(), injectTo: "head" }],
-  };
-}
-
-/**
- * Cada página que sale del armado tiene una sola política de contenido en `vercel.json` (la cabecera
- * `Content-Security-Policy`, ver `scripts/lib/politica-de-guiones.mjs`), y esa política deja correr cada guion en línea
- * de la página: su `script-src` trae el hash del texto. La política no deja correr ningún guion en línea sin su hash,
- * así que uno nuevo, o uno que cambió, se apagaría en producción sin avisar: acá el armado se frena y dice qué hash falta.
- * Mira el HTML tal como queda escrito, después de todo lo que le agregan los demás complementos.
+ * El módulo de la llave de quien organiza (`src/llave/`, issue 301) viaja solo con `VITE_LLAVE` (`1` o `prueba`), y solo
+ * para la herramienta (`src/llave/en-el-build.ts`):
  *
- * Antes de armar mira también si una variable que trae la dirección de un servicio (`VITE_CUENTA_URL`, el portero, los
- * enlaces cortos) apunta a uno que la política no deja usar: la prueba mira el código, no el entorno de cada publicación.
- * La publicación de producción (`VERCEL_ENV=production`) no sale así. Las vistas previas y los armados de esta compu
- * salen con un aviso en el registro del armado: ahí ese servicio queda frenado. El mensaje nombra la variable y nunca su
- * valor.
+ * - Una bandera mal puesta frena el armado antes de armar nada (`problemasDeLaLlave`). Con `1` y el desplegador de la red
+ *   principal todavía en hueco, el armado sigue con un aviso en el registro (`avisosDeLaLlave`): la llave viaja apagada.
+ * - Apagada, ningún trozo trae un módulo de `src/llave/` fuera de la puerta (`carga.ts` lee el literal de la bandera y el
+ *   armado borra su `import()`).
+ * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/llave/`, ni por imports estáticos ni por `import()`:
+ *   participar, verificar, crear-campana, c.html, las páginas de lectura y la página de prueba quedan como están.
+ * - Prendida, lo que `index.html` baja al abrir no trae el módulo: se baja con `import()` desde `carga.ts`.
+ * - Los archivos de la llave que viven en `src/ui/` (el botón, `llave-sello.ts`, y la grabación, `llave-grabar.ts`) cuentan como el
+ *   módulo en las tres: viven fuera de la carpeta, pero son de la llave.
+ *
+ * La revisión de `dist` (`scripts/check-sin-prueba-de-llave.mjs`, con `--con-llave`) mira además los textos.
  */
-function politicaDeGuiones(): Plugin {
+function llaveDelSitio(): Plugin {
+  let prendida = false;
   let avisos: string[] = [];
+  const herramienta = rutaNormal(resolve(__dirname, "index.html")).toLowerCase();
+  const esLaHerramienta = (id: string | null | undefined): boolean => !!id && rutaNormal(id).toLowerCase() === herramienta;
   return {
-    name: "tinkazo:politica-de-guiones",
+    name: "tinkazo:llave-del-sitio",
     apply: "build",
-    enforce: "post",
     config(_config, { mode }) {
       const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
-      avisos = variablesQueLaPoliticaNoDeja(leerVercel(resolve(__dirname, "vercel.json")), env);
-      if (avisos.length && env.VERCEL_ENV === "production") {
-        throw new Error(`La política de contenido de vercel.json no deja usar lo que pide el entorno:\n- ${avisos.join("\n- ")}`);
-      }
+      const problemas = problemasDeLaLlave(env, FILA_PRINCIPAL.desplegador);
+      if (problemas.length) throw new Error(`La llave de quien organiza está mal puesta:\n- ${problemas.join("\n- ")}`);
+      prendida = llaveEnElArmado(env);
+      avisos = avisosDeLaLlave(env, FILA_PRINCIPAL.desplegador);
     },
     buildStart() {
       for (const aviso of avisos) this.warn(aviso);
     },
-    writeBundle(_salida, bundle) {
-      const vercel = leerVercel(resolve(__dirname, "vercel.json"));
-      const paginas = Object.values(bundle).filter((a) => a.type === "asset" && a.fileName.endsWith(".html"));
-      if (paginas.length === 0) this.error("La política de guiones no encontró ninguna página en el armado: no se pudo comprobar nada.");
-      const texto = (fuente: string | Uint8Array): string => (typeof fuente === "string" ? fuente : new TextDecoder().decode(fuente));
-      const problemas = paginas.flatMap((a) => (a.type === "asset" ? problemasDeLaPagina(vercel, `/${a.fileName}`, texto(a.source)) : []));
-      if (problemas.length) this.error(`La política de guiones de vercel.json no deja correr lo que el armado puso en las páginas:\n- ${problemas.join("\n- ")}`);
+    generateBundle(_salida, bundle) {
+      const trozos = Object.values(bundle).filter((t) => t.type === "chunk");
+      const porNombre = new Map(trozos.map((t) => [t.fileName, t]));
+      const modulos = (t: (typeof trozos)[number], cual: (id: string) => boolean): string[] => (t.type === "chunk" ? Object.keys(t.modules).filter(cual) : []);
+      /** Los trozos que alcanza una entrada: por imports estáticos y, si se pide, también por `import()`. */
+      const alcanzados = (desde: string, conImport: boolean): Array<(typeof trozos)[number]> => {
+        const vistos = new Set<string>();
+        const salida: Array<(typeof trozos)[number]> = [];
+        const pendientes = [desde];
+        while (pendientes.length) {
+          const nombre = pendientes.pop() as string;
+          if (vistos.has(nombre)) continue;
+          vistos.add(nombre);
+          const t = porNombre.get(nombre);
+          if (!t || t.type !== "chunk") continue;
+          salida.push(t);
+          pendientes.push(...t.imports, ...(conImport ? t.dynamicImports : []));
+        }
+        return salida;
+      };
+      if (!prendida) {
+        const sueltos = trozos.flatMap((t) => modulos(t, (id) => esDelModuloDeLaLlave(id) || esDeLaLlaveFueraDeLaCarpeta(id)));
+        if (sueltos.length) this.error(`La llave viajó en un armado sin VITE_LLAVE: ${sueltos.slice(0, 3).map((m) => rutaNormal(m).split("/src/")[1] ?? m).join(", ")}`);
+      }
+      for (const entrada of trozos) {
+        if (entrada.type !== "chunk" || !entrada.isEntry || esLaHerramienta(entrada.facadeModuleId)) continue;
+        for (const t of alcanzados(entrada.fileName, true)) {
+          const deLaLlave = modulos(t, (id) => esModuloDeLaLlave(id) || esDeLaLlaveFueraDeLaCarpeta(id));
+          if (deLaLlave.length) this.error(`La entrada ${entrada.fileName} alcanza la llave (${rutaNormal(deLaLlave[0] ?? "").split("/src/")[1] ?? ""}): solo la herramienta puede.`);
+        }
+      }
+      const deLaHerramienta = trozos.find((t) => t.type === "chunk" && t.isEntry && esLaHerramienta(t.facadeModuleId));
+      if (deLaHerramienta) {
+        for (const t of alcanzados(deLaHerramienta.fileName, false)) {
+          const alAbrir = modulos(t, (id) => esDelModuloDeLaLlave(id) || esDeLaLlaveFueraDeLaCarpeta(id));
+          if (alAbrir.length) this.error(`La herramienta baja el módulo de la llave al abrirse (${rutaNormal(alAbrir[0] ?? "").split("/src/")[1] ?? ""}): tiene que bajarse con import() desde src/llave/carga.ts.`);
+        }
+      }
     },
+  };
+}
+
+/**
+ * Las páginas de lectura se adelantan: cuando el mouse se posa 200 ms sobre un
+ * enlace a otra (o al tocarlo, en el celular), Chrome la prerenderiza y al
+ * hacer clic se muestra al instante. Solo esas once: son livianas y no tienen
+ * efectos. Las tres de sorteo (meetup, clase y verificable) son de lectura como
+ * las demás. La herramienta no, que arranca audio, sesiones y miniaturas, y el
+ * contador de visitas espera a que la página se muestre (`analytics.ts`). Los
+ * navegadores sin speculation rules ignoran el bloque.
+ */
+function adelantarLectura(): Plugin {
+  const paginas = ["juegos", "como-funciona", "historia", "seguridad", "precios", "terminos", "sorteo-para-meetup", "sorteo-en-clase", "sorteo-verificable", "ruleta-de-nombres", "sorteo-para-eventos"];
+  const reglas = {
+    prerender: [{ where: { href_matches: paginas.map((p) => `/${p}.html`) }, eagerness: "moderate" }],
+  };
+  return {
+    name: "tinkazo:adelantar-lectura",
+    transformIndexHtml: () => [{ tag: "script", attrs: { type: "speculationrules" }, children: JSON.stringify(reglas), injectTo: "head" }],
   };
 }
 
@@ -683,6 +725,7 @@ function avisoDeTrozosGrandes(limiteKb = 500): Plugin {
 export default defineConfig({
   plugins: [
     pruebaDeLlave(),
+    llaveDelSitio(),
     validarBanderasDeAlta(),
     validarModoPremios(),
     validarCostoDelRetiro(),
@@ -696,7 +739,6 @@ export default defineConfig({
     adelantarLectura(),
     enlacesCortos(),
     avisoDeTrozosGrandes(),
-    politicaDeGuiones(),
   ],
   build: {
     target: "es2022",
@@ -729,6 +771,8 @@ export default defineConfig({
         c: resolve(__dirname, "c.html"),
         terminos: resolve(__dirname, "terminos.html"),
         escucha: resolve(__dirname, "escucha.html"),
+        // Se publica con el sitio, sin enlaces desde ninguna página, fuera del mapa y con noindex (ver su comentario).
+        costos: resolve(__dirname, "costos.html"),
       },
     },
   },
@@ -741,8 +785,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "**/worktrees/**"],
     // Las pruebas corren siempre con el sitio abriendo en Prueba: un `.env.local` traído de Vercel con
     // `VITE_STELLAR_NETWORK=mainnet` no puede cambiar la red de cientos de pruebas que hoy dan Prueba por sentado.
-    // Lo mismo con la cuenta al primer sorteo, que en producción está prendida: cada prueba la prende cuando la mira.
-    env: { VITE_STELLAR_NETWORK: "", VITE_CUENTA_AL_SORTEO: "" },
+    env: { VITE_STELLAR_NETWORK: "" },
     // Con la máquina cargada, las pruebas que verifican firmas reales o cargan el SDK de Stellar pasan de 5 segundos,
     // y las que simulan cientos de carreras enteras pasan de 30 cuando el procesador trabaja en modo silencioso o
     // hay otras tareas al lado. Subir el margen no esconde fallas: deja de confundir la carga con un error.

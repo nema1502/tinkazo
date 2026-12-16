@@ -100,7 +100,7 @@ jobs:
       # `pnpm typecheck` mira solo `src/`. Cada servicio tiene su tsconfig.json, con los tipos de
       # Cloudflare de workers/tipos-cf.d.ts y sin sus pruebas, que ya corren en `pruebas`. Se miran
       # todos aunque falle uno, para ver todos los errores en una sola corrida. Falta patrocinio:
-      # todavía no pasa `tsc` y sus tipos se arreglan aparte.
+      # todavía no pasa `tsc` y sus tipos se arreglan aparte (el paso que sigue lo mira a medias).
       - name: Tipos de los servicios
         run: |
           fallo=0
@@ -113,6 +113,11 @@ jobs:
             echo "::endgroup::"
           done
           exit "$fallo"
+      # Patrocinio a medias: la carpeta de la llave y lo que comparte con el sitio sin ningún error de tipos, y el resto
+      # del portero sin errores que no tenía antes de la llave, comparados por archivo, código y texto
+      # (workers/patrocinio/tipos-llave.mjs).
+      - name: Tipos de la llave del portero
+        run: pnpm check:tipos-llave
       # En esta revisión automática las variables del último commit no existen. Se ponen valores de prueba en este armado
       # para que la comprobación de `dist` más abajo sea real: si el código volviera a llevar el entorno entero, los
       # valores aparecerían en el sitio y esa comprobación frenaría la integración. Ningún código lee estas variables.
@@ -141,10 +146,6 @@ jobs:
       # armado principal, hecho arriba con las tres variables de prueba, y frena la integración si aparecen en él.
       - name: El armado del sitio no trae el autor ni el mensaje del último commit
         run: node scripts/check-sin-entorno-del-sistema.mjs dist
-      # La política de contenido de vercel.json (issue 485) contra el sitio armado: cada página con una sola política que
-      # deja correr sus guiones en línea, y ninguna dirección del código armado, bibliotecas incluidas, sin clasificar.
-      - name: La política de contenido cubre lo que carga el sitio
-        run: node scripts/check-politica-de-guiones.mjs dist
       # Lo mismo en este armado: con las variables de prueba puestas, la comprobación de abajo es real y no pasa
       # siempre aunque el sitio llevara el entorno entero.
       - name: Armado con la prueba de la llave
@@ -157,6 +158,18 @@ jobs:
         run: node scripts/check-sin-prueba-de-llave.mjs dist-llave --presente
       - name: El armado con las variables del sistema puestas no las trae
         run: node scripts/check-sin-entorno-del-sistema.mjs dist-llave
+      # La llave de quien organiza (src/llave/) viaja solo con VITE_LLAVE. Estos armados ejercitan lo que el armado de
+      # arriba no puede: la revisión del armado con la llave prendida (la entrada no alcanza el módulo y la herramienta no lo
+      # baja al abrir) y la del dist con --con-llave (la fila de su red y nunca la de la otra, lo suyo solo en los trozos del
+      # módulo y nada de las corridas locales). Con 1, el de la red principal. Con prueba, el de la corrida local.
+      - name: Armado con la llave de quien organiza, en la red principal
+        run: VITE_LLAVE=1 pnpm exec vite build --outDir dist-con-llave
+      - name: El armado con la llave trae su módulo y nada de la red de prueba
+        run: node scripts/check-sin-prueba-de-llave.mjs dist-con-llave --con-llave
+      - name: Armado con la llave de quien organiza, en la red de prueba (el de la corrida local)
+        run: VITE_LLAVE=prueba VITE_LLAVE_RP_ID=localhost pnpm exec vite build --outDir dist-llave-local
+      - name: El armado local con la llave trae su módulo y nada de la red principal
+        run: node scripts/check-sin-prueba-de-llave.mjs dist-llave-local --con-llave=prueba
       # Las páginas de lectura se rompen en silencio: una imagen que no está,
       # una clave de idioma que falta, un enlace del pie a una página borrada.
       - name: Páginas de lectura
@@ -198,8 +211,9 @@ jobs:
         run: |
           # Sin una base que se pueda leer (la primera subida de una rama), se corre por las dudas.
           # Cuenta como tocar la sala cambiar la sala o lo que ella usa de afuera: el código del sitio que importa,
-          # los tipos compartidos, las dependencias y este mismo archivo.
-          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- workers/sala workers/tipos-cf.d.ts src/campana src/invisibles src/protocol src/sala src/stellar src/index.ts package.json pnpm-lock.yaml .github/workflows/ci.yml; then
+          # los tipos compartidos, cómo se levanta wrangler en local (scripts/lib/wrangler-local.mjs y su prueba, que
+          # importa el servidor de la sala), las dependencias y este mismo archivo.
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- workers/sala workers/tipos-cf.d.ts scripts/lib/wrangler-local.mjs scripts/lib/wrangler-local.test.mjs src/campana src/invisibles src/protocol src/sala src/stellar src/index.ts package.json pnpm-lock.yaml .github/workflows/ci.yml; then
             echo "toca=no" >> "$GITHUB_OUTPUT"
             echo "El cambio no toca la sala ni lo que ella usa: la prueba local no corre."
           else

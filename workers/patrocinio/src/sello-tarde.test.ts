@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Keypair, Networks } from "@stellar/stellar-sdk/base";
+import { Keypair, Networks, xdr } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
 import { QUICKNET, roundTime } from "../../../src/protocol/quicknet";
@@ -115,5 +115,54 @@ describe("lo que no se puede comprobar no se devuelve", () => {
     expect(selloQueEntroTarde(t.hash, c, O)).toEqual({ ok: false, motivo: "otro-error" });
     // Un evento que no se entiende no cambia nada.
     expect(selloQueEntroTarde(t.hash, { ...c, diagnosticos: ["basura"] }, O)).toMatchObject({ ok: true });
+  });
+});
+
+describe("un sello con la llave (paquete D): solo con los diagnósticos que nombran el error 5 y ningún otro", () => {
+  const conLlave = { ...O, exigirDiagnostico: true };
+  /** Un evento de diagnóstico con un error del anfitrión (la autorización, el presupuesto). */
+  const deAnfitrion = (tipo: "sceAuth" | "sceBudget") =>
+    new xdr.DiagnosticEvent({
+      inSuccessfulContractCall: false,
+      event: new xdr.ContractEvent({
+        ext: xdr.ExtensionPoint.v0(),
+        contractId: null,
+        type: xdr.ContractEventType.diagnostic,
+        body: xdr.ContractEventBody.v0(new xdr.ContractEventV0({ topics: [xdr.ScVal.scvSymbol("error"), xdr.ScVal.scvError(xdr.ScError[tipo](xdr.ScErrorCode.scecInvalidAction))], data: xdr.ScVal.scvVoid() })),
+      }),
+    } as never).toXdr("base64");
+
+  it("con el error 5 en los diagnósticos, tarde como siempre", () => {
+    const t = sello();
+    const c = selloQueEntro({ xdr: t.xdr, ronda: RONDA, faltaban: 25, diagnosticos: [diagnosticoDeError(CODIGO_RONDA_MUY_CERCA)] });
+    expect(selloQueEntroTarde(t.hash, c, conLlave)).toMatchObject({ ok: true, faltaban: 25 });
+  });
+
+  it("sin diagnósticos (o con ninguno que se lea): queda para mirarlo a mano", () => {
+    const t = sello();
+    const c = selloQueEntro({ xdr: t.xdr, ronda: RONDA, faltaban: 25 });
+    expect(selloQueEntroTarde(t.hash, c, conLlave)).toEqual({ ok: false, motivo: "sin-diagnosticos" });
+    expect(selloQueEntroTarde(t.hash, { ...c, diagnosticos: ["basura"] }, conLlave)).toEqual({ ok: false, motivo: "sin-diagnosticos" });
+    // Sin la regla de la llave, lo de siempre.
+    expect(selloQueEntroTarde(t.hash, c, O)).toMatchObject({ ok: true });
+  });
+
+  it("un fallo de la autorización o del presupuesto, aunque también nombre el 5, no se devuelve", () => {
+    const t = sello();
+    for (const tipo of ["sceAuth", "sceBudget"] as const) {
+      const c = selloQueEntro({ xdr: t.xdr, ronda: RONDA, faltaban: 25, diagnosticos: [deAnfitrion(tipo), diagnosticoDeError(CODIGO_RONDA_MUY_CERCA)] });
+      expect(selloQueEntroTarde(t.hash, c, conLlave), tipo).toEqual({ ok: false, motivo: "otro-error" });
+    }
+  });
+
+  it("diagnósticos que no nombran ningún error del contrato: no se devuelve", () => {
+    const t = sello();
+    const c = selloQueEntro({ xdr: t.xdr, ronda: RONDA, faltaban: 25, diagnosticos: [deAnfitrion("sceAuth")] });
+    expect(selloQueEntroTarde(t.hash, c, conLlave)).toEqual({ ok: false, motivo: "otro-error" });
+  });
+
+  it("a tiempo sigue siendo a tiempo, con o sin diagnósticos", () => {
+    const t = sello();
+    expect(selloQueEntroTarde(t.hash, selloQueEntro({ xdr: t.xdr, ronda: RONDA, faltaban: 31 }), conLlave)).toEqual({ ok: false, motivo: "a-tiempo" });
   });
 });

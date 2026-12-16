@@ -7,6 +7,7 @@ import { Keypair } from "@stellar/stellar-sdk/base";
 import { ALFABETO, Altas, huella } from "./altas";
 import { DIA_MS, type Env, leerConfig } from "./config";
 import { Cupos } from "./cupos";
+import { type TopesDelTurno, TurnoDeFichas } from "./fichas-proveedor";
 import { type MemoriaCreditos, Pollar } from "./pollar";
 import type { CuentaEnRed } from "./red";
 import { PuertaAltas } from "./rutas-altas";
@@ -44,6 +45,12 @@ export interface PollarDeMentira {
   caido: boolean;
   /** Solo `users` falla. */
   usersCaido: boolean;
+  /** Solo `users` contesta mal: con un 429, con un 403 o con una forma que no se entiende. */
+  usersFalla: "429" | "403" | "forma" | null;
+  /** Mientras esté puesta, `users` no contesta hasta que se cumpla: para ver pedidos a la vez. */
+  usersEsperan: Promise<void> | null;
+  /** Cuánto avanza el reloj de la prueba mientras `users` contesta (ms): una ficha lenta. */
+  usersDemora: number;
   /** Solo `billing/credits` falla. */
   creditosCaido: boolean;
   /** Se llama una sola vez cuando se lee billing/credits, y se vacía: sirve para mover el reloj en medio del pedido. */
@@ -74,6 +81,14 @@ export interface OpcionesDelMontaje {
   sql?: ReturnType<typeof sqlDePrueba>;
   /** Lo que la puerta llama al dar un regalo, para el correo de bienvenida. Sin esto, como siempre. */
   alRegalar?: () => void;
+  /** La huella del correo, como con la llave de quien organiza prendida. Sin esto, el regalo es el de siempre. */
+  huellaDeCorreo?: (correo: string) => Promise<string | null>;
+  /** El turno de las fichas del proveedor. Sin esto, uno nuevo con el reloj de la prueba (lo devuelve el montaje). */
+  turnoDeFichas?: TurnoDeFichas;
+  /** Lo que la puerta llama al dar un regalo pendiente de conciliar. Sin esto, el montaje cuenta los avisos (`pendientesAvisados`). */
+  alPendiente?: () => void;
+  /** Los topes del turno nuevo, si no se da uno: por ejemplo, sin tope por minuto donde la prueba no lo mira. */
+  topesDelTurno?: Partial<TopesDelTurno>;
 }
 
 export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje = {}) {
@@ -89,6 +104,9 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
     creditos: 100_000,
     caido: false,
     usersCaido: false,
+    usersFalla: null,
+    usersEsperan: null,
+    usersDemora: 0,
     creditosCaido: false,
     alLeerCreditos: null,
     movimientos: [],
@@ -112,7 +130,12 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
       return resp(200, { code: "SERVER_TOKEN_VERIFIED", success: true, content: { userId: s.usuario, applicationId: s.app ?? APP, expiresAt: new Date(ahora + 3_600_000).toISOString(), network: s.red ?? "mainnet", wallet: s.wallet ?? null, profile: {}, authProvider: "google" } });
     }
     if (u.pathname === "/v3/users") {
+      if (pm.usersEsperan) await pm.usersEsperan;
+      ahora += pm.usersDemora;
       if (pm.usersCaido) return resp(503, { code: "DOWN", success: false });
+      if (pm.usersFalla === "429") return resp(429, { code: "TOO_MANY_REQUESTS", success: false });
+      if (pm.usersFalla === "403") return resp(403, { code: "FORBIDDEN", success: false });
+      if (pm.usersFalla === "forma") return resp(200, { code: "SERVER_SDK_USERS_LIST", success: true, content: { filas: [] } });
       const q = u.searchParams.get("q") ?? "";
       const wallets = pm.billeteras.get(q) ? [{ network: "STELLAR", public_key: pm.billeteras.get(q) }] : [];
       const items = pm.billeteras.has(q) ? [{ id: q, email: "x@y.z", wallet_public_key: null, wallets, ...(pm.fichas.get(q) ?? {}) }] : [];
@@ -158,6 +181,9 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
       return abiertas.has(g) ? { patrocinador: null, balance: 0n } : null;
     },
   };
+  const turno = opciones.turnoDeFichas ?? new TurnoDeFichas(() => ahora, opciones.topesDelTurno);
+  /** Cuántas veces la puerta avisó que dio un regalo pendiente de conciliar. */
+  const avisos = { pendientes: 0 };
   const puerta = new PuertaAltas({
     cfg,
     cupos,
@@ -168,6 +194,9 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
     reloj: () => ahora,
     registrar: (e, d) => void anotado.push([e, d]),
     ...(opciones.alRegalar ? { alRegalar: opciones.alRegalar } : {}),
+    ...(opciones.huellaDeCorreo ? { huellaDeCorreo: opciones.huellaDeCorreo } : {}),
+    turnoDeFichas: turno,
+    alPendiente: opciones.alPendiente ?? (() => void avisos.pendientes++),
   });
 
   /** Una persona con su sesión y, si se dice, su billetera de Stellar. */
@@ -201,6 +230,9 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
     estado,
     abrir,
     gratis,
+    turno,
+    /** Cuántas veces se avisó un regalo pendiente de conciliar. */
+    pendientesAvisados: () => avisos.pendientes,
     mover: (ms: number) => (ahora += ms),
     hora: () => ahora,
   };

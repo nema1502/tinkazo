@@ -9,7 +9,7 @@ body:
     id: zona
     attributes:
       label: Zona
-      description: El reparto está en https://github.com/nema1502/tinkazo/blob/main/CONTRIBUTING.md#las-zonas
+      description: El reparto está en https://github.com/nema1502/tinkazo/issues/277
       options:
         - Frente
         - Servicios

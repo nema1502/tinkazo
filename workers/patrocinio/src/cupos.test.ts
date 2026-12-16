@@ -288,8 +288,33 @@ describe("lo que se guarda", () => {
     res(c, CUENTA, "seal", T0);
     const todo = c.exportar();
     expect(Object.keys(todo).sort()).toEqual(["ajustes", "cuenta_app", "cuentas", "reserva", "uso"]);
+    // Con la llave apagada y nada suyo guardado, las columnas de siempre: sin `titular`, aunque la tabla la tenga.
     expect(Object.keys(todo.uso?.[0] ?? {}).sort()).toEqual(["creado", "cuenta", "estado", "estimado", "hash", "mes", "metodo", "real", "vence"]);
     expect(JSON.stringify(todo)).not.toMatch(/ip|nombre|correo|email/i);
+    // Con la llave prendida, también `titular` (la persona de la llave, un seudónimo `v1:…`): en los sellos de una cuenta G, nulo.
+    const conLlave = c.exportar(false, true);
+    expect(Object.keys(conLlave.uso?.[0] ?? {}).sort()).toEqual(["creado", "cuenta", "estado", "estimado", "hash", "mes", "metodo", "real", "titular", "vence"]);
+    expect(conLlave.uso?.[0]?.titular).toBeNull();
+  });
+
+  it("uso y derechos suman titular y pagador con la llave prendida o con filas suyas, y si no, salen como siempre", () => {
+    const { c } = nuevo();
+    res(c, CUENTA, "seal", T0);
+    c.otorgar({ usuario: "usr_1", cuenta: null, origen: "gratis", ref: "gratis:usr_1", sorteos: 3, dias: 60 }, T0);
+    const columnas = (todo: Record<string, Array<Record<string, unknown>>>, tabla: string) => Object.keys(todo[tabla]?.[0] ?? {});
+    const apagada = c.exportar(true);
+    expect(columnas(apagada, "uso")).not.toContain("titular");
+    expect(columnas(apagada, "derechos")).not.toContain("pagador");
+    // Las de siempre, en su orden, con las demás columnas intactas.
+    expect(columnas(apagada, "derechos")).toEqual(["id", "usuario", "cuenta", "origen", "ref", "sorteos", "usados", "creado", "vence"]);
+    const prendida = c.exportar(true, true);
+    expect(columnas(prendida, "uso")).toContain("titular");
+    expect(columnas(prendida, "derechos")).toEqual(["id", "usuario", "cuenta", "origen", "ref", "sorteos", "usados", "creado", "vence", "pagador"]);
+    // Apagada, pero con un derecho de una persona de la llave guardado: las dos columnas, para no perder de quién es.
+    c.otorgar({ usuario: `v1:${"a".repeat(64)}`, cuenta: null, origen: "gratis", ref: `llave-gratis:v1:${"a".repeat(64)}`, sorteos: 3, dias: 60, pagador: "portero" }, T0);
+    const conFilas = c.exportar(true);
+    expect(columnas(conFilas, "uso")).toContain("titular");
+    expect(conFilas.derechos?.find((d) => d.pagador === "portero")).toMatchObject({ usuario: `v1:${"a".repeat(64)}` });
   });
 
   it("se purga lo viejo al escribir, y lo que sigue en el aire no", () => {

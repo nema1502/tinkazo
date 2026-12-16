@@ -474,8 +474,6 @@ export interface EntradaVista {
    * es el final y cambia lo que dice; `otro` (Tus dólares) suma Volver y nada más. Sin decirlo, el paso de siempre.
    */
   aPedido?: "sorteo" | "otro";
-  /** Con `aPedido`: la cuenta no existía en la red cuando se abrió el paso. Lo que corre desde ahí la está estrenando. */
-  estrenaCuenta?: boolean;
 }
 
 /** El acceso de siempre: activar no pide nada. */

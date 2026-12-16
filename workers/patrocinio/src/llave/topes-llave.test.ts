@@ -1,0 +1,154 @@
+import { Keypair } from "@stellar/stellar-sdk/base";
+import { describe, expect, it } from "vitest";
+import { leerConfig } from "../config";
+import { Cupos } from "../cupos";
+import type { Red } from "../red";
+import { Portero, firmanteDe } from "../servicio";
+import { sqlDePrueba } from "../sqlite-prueba";
+import { AJUSTES_LLAVE, TOPES_LLAVE, creacionesPorHora, desafiosPorHora, frenosDelRegaloDeLlave, limitesDeTitular, llaveEnPausa, regaloDeLlaveCerrado, topeDeBolsa } from "./topes-llave";
+
+/**
+ * Los topes de la llave: sus ajustes en caliente con techo en el código (por la ruta de ajustes de siempre), las bolsas, los
+ * frenos y los topes de una persona, que no preguntan por el plan ni miran las cuentas verificadas.
+ */
+
+const XLM = 10_000_000;
+const sinRed = {} as Red;
+
+/** El portero de la prueba, con la llave prendida (sus ajustes existen solo así) salvo que se pida apagada. */
+async function portero(env: Parameters<typeof leerConfig>[0] = {}, llave = true) {
+  const cupos = new Cupos(sqlDePrueba());
+  const cfg = leerConfig(env);
+  const p = new Portero({ ...cfg, llave: { ...cfg.llave, activa: llave } }, cupos, sinRed, await firmanteDe(Keypair.random().secret()), Keypair.random().publicKey(), () => 1_800_000_000_000);
+  return { p, cupos, ajuste: (c: string) => cupos.ajuste(c) };
+}
+
+describe("los ajustes de la llave", () => {
+  it("son los nueve del contrato, cada uno con su valor por defecto y su techo", () => {
+    expect(Object.values(AJUSTES_LLAVE).sort()).toEqual(
+      ["llave_pausa", "llave_bolsa_crear", "llave_bolsa_sello", "llave_bolsa_renta", "llave_sellos_mes", "llave_regalo_dia", "llave_regalo_hora", "llave_crear_hora", "llave_desafio_hora"].sort(),
+    );
+    // El freno de desafíos por grupo de dirección: alto, porque un evento entero sale por la misma red.
+    expect(TOPES_LLAVE.llave_desafio_hora).toEqual({ porDefecto: 2_000, techo: 20_000 });
+    expect(desafiosPorHora(() => undefined)).toBe(2_000);
+    expect(desafiosPorHora(() => "15000")).toBe(15_000);
+    expect(desafiosPorHora(() => "20001")).toBe(2_000);
+    expect(TOPES_LLAVE.llave_bolsa_crear).toEqual({ porDefecto: 3 * XLM, techo: 6 * XLM });
+    expect(TOPES_LLAVE.llave_bolsa_sello).toEqual({ porDefecto: 8 * XLM, techo: 12 * XLM });
+    expect(TOPES_LLAVE.llave_bolsa_renta).toEqual({ porDefecto: 2 * XLM, techo: 4 * XLM });
+    expect(TOPES_LLAVE.llave_crear_hora.porDefecto).toBe(10);
+  });
+
+  it("la ruta de ajustes los acepta de 0 a su techo, y nada por encima, ni con decimales, ni negativos", async () => {
+    const { p, ajuste } = await portero();
+    for (const [clave, { techo }] of Object.entries(TOPES_LLAVE)) {
+      expect(p.ajustar(clave, techo), clave).toBe(true);
+      expect(ajuste(clave), clave).toBe(String(techo));
+      expect(p.ajustar(clave, techo + 1), clave).toBe(false);
+      expect(p.ajustar(clave, -1), clave).toBe(false);
+      expect(p.ajustar(clave, 0.5), clave).toBe(false);
+      expect(p.ajustar(clave, 0), clave).toBe(true);
+    }
+    expect(p.ajustar("llave_otra", 1)).toBe(false);
+  });
+
+  it("con la llave apagada, la ruta de ajustes no conoce ninguna clave llave_*: 400 como antes de la llave, sin guardar nada", async () => {
+    const { p, ajuste } = await portero({}, false);
+    for (const [clave, { porDefecto }] of Object.entries(TOPES_LLAVE)) {
+      for (const valor of [0, 1, porDefecto]) expect(p.ajustar(clave, valor), `${clave} ${valor}`).toBe(false);
+      expect(ajuste(clave), clave).toBeUndefined();
+    }
+    // Las de siempre siguen igual.
+    expect(p.ajustar("max_sellos_mes", 10)).toBe(true);
+    expect(ajuste("max_sellos_mes")).toBe("10");
+  });
+
+  it("lo ajustado vale hasta su techo; 0 o algo mal escrito vuelve al de por defecto", async () => {
+    const { p, ajuste } = await portero();
+    expect(topeDeBolsa("crear", ajuste)).toBe(3 * XLM);
+    p.ajustar("llave_bolsa_crear", 5 * XLM);
+    expect(topeDeBolsa("crear", ajuste)).toBe(5 * XLM);
+    p.ajustar("llave_bolsa_crear", 0);
+    expect(topeDeBolsa("crear", ajuste)).toBe(3 * XLM);
+    expect(topeDeBolsa("sello", () => "9e9")).toBe(8 * XLM);
+    expect(topeDeBolsa("renta", () => String(10 * XLM))).toBe(2 * XLM);
+    expect(frenosDelRegaloDeLlave(() => undefined)).toEqual({ dia: 30, hora: 10 });
+    expect(creacionesPorHora(() => "25")).toBe(25);
+    expect(llaveEnPausa(ajuste)).toBe(false);
+    p.ajustar("llave_pausa", 1);
+    expect(llaveEnPausa(ajuste)).toBe(true);
+    expect(p.ajustar("llave_pausa", 2)).toBe(false);
+  });
+
+  it("los frenos del regalo: un 0 puesto en caliente vale 0 (cierra), no el de por defecto; mal escrito, el de por defecto", async () => {
+    const { p, ajuste } = await portero();
+    p.ajustar("llave_regalo_dia", 0);
+    expect(frenosDelRegaloDeLlave(ajuste)).toEqual({ dia: 0, hora: 10 });
+    p.ajustar("llave_regalo_dia", 5);
+    p.ajustar("llave_regalo_hora", 0);
+    expect(frenosDelRegaloDeLlave(ajuste)).toEqual({ dia: 5, hora: 0 });
+    expect(frenosDelRegaloDeLlave((c) => (c === "llave_regalo_hora" ? "00" : c === "llave_regalo_dia" ? "x" : undefined))).toEqual({ dia: 30, hora: 10 });
+  });
+});
+
+describe("el regalo de la llave cerrado, con la regla del del proveedor", () => {
+  const PRINCIPAL = { RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_inventada" };
+  const nada = () => undefined;
+  const con = (clave: string, valor: string) => (c: string) => (c === clave ? valor : undefined);
+
+  it("abierto con la bienvenida de la red principal y sin ningún ajuste que lo cierre", () => {
+    expect(regaloDeLlaveCerrado(leerConfig(PRINCIPAL), nada)).toBe(false);
+  });
+
+  it("en la red principal lo cierran BIENVENIDA en 0, las altas apagadas, y los sorteos o los días en 0 o mal escritos", () => {
+    for (const extra of [{ BIENVENIDA: "0" }, { ALTAS: "0" }, { BIENVENIDA_SORTEOS: "0" }, { BIENVENIDA_DIAS: "0" }, { BIENVENIDA_SORTEOS: "tres" }]) {
+      expect(regaloDeLlaveCerrado(leerConfig({ ...PRINCIPAL, ...extra }), nada), JSON.stringify(extra)).toBe(true);
+    }
+  });
+
+  it("en las dos redes lo cierran bienvenida_cerrada, la pausa de las altas y un 0 en sus frenos", () => {
+    for (const cfg of [leerConfig(PRINCIPAL), leerConfig({ RED: "testnet" })]) {
+      expect(regaloDeLlaveCerrado(cfg, nada), cfg.red).toBe(false);
+      for (const [clave, valor] of [
+        ["bienvenida_cerrada", "1"],
+        ["altas_pausadas", "1"],
+        ["llave_regalo_dia", "0"],
+        ["llave_regalo_hora", "0"],
+      ] as const) {
+        expect(regaloDeLlaveCerrado(cfg, con(clave, valor)), `${cfg.red} ${clave}`).toBe(true);
+      }
+      // Abrirlo otra vez es sacar el ajuste: bienvenida_cerrada en 0 y la pausa en 0 no lo cierran.
+      expect(regaloDeLlaveCerrado(cfg, con("bienvenida_cerrada", "0")), cfg.red).toBe(false);
+      expect(regaloDeLlaveCerrado(cfg, con("altas_pausadas", "0")), cfg.red).toBe(false);
+    }
+  });
+
+  it("en la red de prueba la bienvenida de la configuración no se mira (ahí siempre está apagada): la corrida local regala igual", () => {
+    const prueba = leerConfig({ RED: "testnet" });
+    expect(prueba.bienvenida).toBe(false);
+    expect(regaloDeLlaveCerrado(prueba, nada)).toBe(false);
+    // Con los sorteos o los días por debajo de 1, en cualquier red.
+    expect(regaloDeLlaveCerrado({ ...prueba, bienvenidaSorteos: 0 }, nada)).toBe(true);
+    expect(regaloDeLlaveCerrado({ ...prueba, bienvenidaDias: 0 }, nada)).toBe(true);
+  });
+});
+
+describe("los topes de una persona", () => {
+  it("sus sellos del mes son los de siempre de una cuenta o los ajustados, con los sorteos oficiales siempre y la bolsa de sellos como tope", async () => {
+    const { p, ajuste } = await portero({ RED: "testnet", MAX_SELLOS_MES: "12" });
+    expect(p.limitesDeTitular()).toEqual({ maxSellos: 12, maxSorteos: 24, topeGeneral: 8 * XLM, reservaSorteo: 82_000, porSorteos: true });
+    p.ajustar("llave_sellos_mes", 40);
+    p.ajustar("llave_bolsa_sello", 10 * XLM);
+    expect(limitesDeTitular(leerConfig({ RED: "mainnet", MAX_SELLOS_MES: "12" }), ajuste)).toEqual({ maxSellos: 40, maxSorteos: 40, topeGeneral: 10 * XLM, reservaSorteo: 82_000, porSorteos: true });
+  });
+
+  it("no miran las cuentas verificadas ni el ajuste de sellos de las G", async () => {
+    const { p } = await portero({ RED: "testnet", CUENTAS_VERIFICADAS: "GABC" });
+    p.ajustar("max_sellos_mes", 3);
+    expect(p.limitesDeTitular().maxSellos).toBe(20);
+  });
+
+  it("con MAX_SELLOS_MES por encima del techo, el techo", () => {
+    expect(limitesDeTitular(leerConfig({ RED: "testnet", MAX_SELLOS_MES: "5000" }), () => undefined).maxSellos).toBe(TOPES_LLAVE.llave_sellos_mes.techo);
+  });
+});
