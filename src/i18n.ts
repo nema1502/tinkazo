@@ -2621,6 +2621,7 @@ export const T: Record<Lang, Dict> = {
     "errAnchor.badWinnerCount": "Esa cantidad de ganadores no va. Elegí menos que las personas de la lista.",
     "errAnchor.badWinnerCountViejo": "Esta red todavía admite hasta {tope} ganadores por sorteo. Elegí {tope} o menos y probá de nuevo.",
     "errAnchor.roundTooSoon": "El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.",
+    "errAnchor.roundTooSoonHora": "No se pudo sellar. Revisá que la hora de tu celular o tu compu esté bien y tocá Sellar la lista otra vez.",
     // Después de un sello pagado por el portero que entró a la cadena y falló ahí (`ui/sello-tarde-aviso.ts`). Los dos
     // primeros, solo si el portero anunció en /cupo que devuelve ese sorteo (`devuelve`, la promesa para el próximo sello
     // tardío: con un tope lleno o con un sorteo de la cuenta devuelto en los últimos tres días no la hace). Hay casos en
@@ -5861,6 +5862,7 @@ export const T: Record<Lang, Dict> = {
     "errAnchor.badWinnerCount": "That number of winners doesn't work. Pick fewer winners than people.",
     "errAnchor.badWinnerCountViejo": "This network still allows up to {tope} winners per draw. Pick {tope} or fewer and try again.",
     "errAnchor.roundTooSoon": "Sealing took longer than expected. Tap Seal the list again.",
+    "errAnchor.roundTooSoonHora": "We couldn't seal your list. Check that the time on your phone or computer is right, then tap Seal the list again.",
     selloTardeSinSorteos:
       "Your list wasn't sealed in time, and it wasn't your fault. That attempt used a Live draw. If it failed because it arrived late, it comes back in a few minutes. Then tap Seal the list again. If you don't see it back, write to us at hola@tinkazo.app.",
     selloTardeAviso: "It wasn't your fault. If an attempt used a Live draw, it comes back on its own in a few minutes. If you don't see it back, write to us at hola@tinkazo.app.",
