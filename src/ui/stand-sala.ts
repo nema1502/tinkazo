@@ -5,6 +5,7 @@ import { enStand } from "../ensayo-modo";
 import { descifrarNombre } from "../sala/cifra";
 import { type EstadoDeConexion, type Sala, cerrarSala, crearSala, enlaceDeSala, escucharSala, quitarNombreEnSala } from "../sala/cliente";
 import { revisarNombre } from "../sala/filtro";
+import { HOLGURA_DE_LA_PANTALLA } from "../sala/nombre-de-sala";
 import { pintarQr, precargarQr } from "./qr";
 import { hayNombresSinLlevar, preguntarAntesDeSalir } from "./stand-sala-salida";
 import { parseNames, setList } from "./participants";
@@ -184,9 +185,9 @@ async function llego(n: number, dato: string): Promise<void> {
     if (ilegibles.size > TOPE_ILEGIBLES) pintar();
     return;
   }
-  const v = revisarNombre(claro);
+  const v = revisarNombre(claro, HOLGURA_DE_LA_PANTALLA);
   if (v.estado === "descartar") {
-    // Un enlace, un nombre vacío o que no entra (más de 60 letras): no se muestra, y tampoco queda en el objeto.
+    // Un enlace, un nombre vacío o que no entra (más de 60 letras y el margen): no se muestra, y tampoco queda en el objeto.
     void quitarNombreEnSala(s, n);
     return;
   }

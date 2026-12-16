@@ -179,6 +179,23 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+describe("un nombre de más letras de las que cuenta la pantalla", () => {
+  it("de 62 letras para esta pantalla, queda en la sala: el celular lo aceptó y no se borra en silencio", async () => {
+    await cargar();
+    await mostrarQr();
+    h.escucha?.alNombre(1, "a".repeat(62));
+    await vi.waitFor(() => expect(el("sala-cuenta").textContent).toBe("1 persona"));
+    expect(h.quitarNombreEnSala).not.toHaveBeenCalled();
+  });
+
+  it("de muchas más letras, se quita de la sala", async () => {
+    await cargar();
+    await mostrarQr();
+    h.escucha?.alNombre(1, "a".repeat(80));
+    await vi.waitFor(() => expect(h.quitarNombreEnSala).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("cerrar o recargar la pestaña con la sala abierta", () => {
   it("sin ninguna sala no pregunta nada", async () => {
     await cargar();

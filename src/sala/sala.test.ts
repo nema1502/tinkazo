@@ -14,6 +14,7 @@ import {
 import { canonicalList } from "../protocol/canonical";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre, normalizarNombreParaHuella } from "./cifra";
 import { MAX_NOMBRE, hayPalabraFea, llevaEnlace, revisarNombre } from "./filtro";
+import { HOLGURA_DE_LA_PANTALLA } from "./nombre-de-sala";
 import { crearSala, enlaceDeSala, escucharSala, type Sala } from "./cliente";
 
 /** El cifrado de la página del celular, tal cual va dentro del HTML. */
@@ -249,6 +250,16 @@ describe("el filtro de nombres", () => {
     // La letra con tilde en dos caracteres (A y el acento suelto) cuenta como una.
     expect(revisarNombre("A\u0301".repeat(60)).estado).toBe("ok");
     expect(revisarNombre("A\u0301".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
+  });
+  it("la pantalla del anfitrión acepta con margen lo que el celular pudo contar distinto, y descarta más allá", () => {
+    expect(HOLGURA_DE_LA_PANTALLA).toBe(4);
+    // El celular y la pantalla cuentan las letras con el Intl.Segmenter de cada navegador: un nombre de 60 para uno puede ser de 61 o 62 para el otro.
+    for (const n of [61, 62, 60 + HOLGURA_DE_LA_PANTALLA]) expect(revisarNombre("a".repeat(n), HOLGURA_DE_LA_PANTALLA).estado, String(n)).toBe("ok");
+    expect(revisarNombre("a".repeat(61 + HOLGURA_DE_LA_PANTALLA), HOLGURA_DE_LA_PANTALLA)).toEqual({ estado: "descartar", motivo: "largo" });
+    // El peso en bytes y las marcas apiladas no tienen margen: son el tope real de la sala.
+    expect(revisarNombre("👨‍👩‍👧‍👦".repeat(60), HOLGURA_DE_LA_PANTALLA)).toEqual({ estado: "descartar", motivo: "largo" });
+    // Sin el margen (la página del celular y la vista de los juegos) el tope sigue en 60.
+    expect(revisarNombre("a".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
   });
   it("la coma, el punto y coma y el tabulador pasan a ser un espacio: el nombre es el mismo en todas las pantallas", () => {
     expect(revisarNombre("Quispe Mamani, Juan")).toEqual({ estado: "ok", nombre: "Quispe Mamani Juan" });

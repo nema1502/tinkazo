@@ -114,12 +114,13 @@ export function nombreLimpio(crudo: string): string {
 /**
  * Qué se hace con un nombre que llegó de un celular, ya descifrado. Lo que
  * entra en la pantalla es siempre una sola línea, sin invisibles, sin comas y de hasta
- * 60 letras de las que se ven.
+ * 60 letras de las que se ven. La pantalla de quien atiende pasa `HOLGURA_DE_LA_PANTALLA` (`nombre-de-sala.ts`): así no borra de
+ * la sala a quien el celular dejó entrar por contar las letras un poco distinto.
  */
-export function revisarNombre(crudo: string): Veredicto {
+export function revisarNombre(crudo: string, holgura = 0): Veredicto {
   const nombre = nombreLimpio(crudo);
   if (!nombre) return { estado: "descartar", motivo: "vacio" };
-  if (!entraEnLaSala(nombre)) return { estado: "descartar", motivo: "largo" };
+  if (!entraEnLaSala(nombre, holgura)) return { estado: "descartar", motivo: "largo" };
   return clasificar(nombre);
 }
 

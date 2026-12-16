@@ -4,6 +4,7 @@ import { canonicalList, listHash } from "../protocol/canonical";
 import { pintarQr, precargarQr } from "../ui/qr";
 import { descifrarNombre } from "./cifra";
 import { revisarNombre } from "./filtro";
+import { HOLGURA_DE_LA_PANTALLA } from "./nombre-de-sala";
 import {
   type Dependencias,
   type EstadoDeConexion,
@@ -142,7 +143,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       pintar();
       return;
     }
-    const v = revisarNombre(claro);
+    const v = revisarNombre(claro, HOLGURA_DE_LA_PANTALLA);
     if (v.estado === "descartar") {
       void quitarNombreEnSala(s, n, deps.dep);
       return;

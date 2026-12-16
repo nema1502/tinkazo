@@ -10,6 +10,15 @@
 export const MAX_LETRAS = 60;
 
 /**
+ * Cuántas letras de más acepta la pantalla de quien atiende. El celular y la pantalla cuentan las letras con el
+ * `Intl.Segmenter` de su propio navegador, y cada versión de Unicode agrupa distinto los emojis nuevos, las banderas y
+ * algunas escrituras: un nombre de 60 letras para el celular puede ser de 61 para la pantalla. El celular es quien corta
+ * en 60. La pantalla, que no tiene cómo avisarle a nadie, deja pasar ese margen en lugar de borrar de la sala a quien ya
+ * vio su alta. El peso en bytes y las marcas apiladas no tienen margen.
+ */
+export const HOLGURA_DE_LA_PANTALLA = 4;
+
+/**
  * Lo más que apila una sola letra que se ve (la letra y sus marcas, o los emojis de una familia unidos). Una familia de
  * emojis llega a siete, un acento o dos son uno o dos. Sin este tope, unas cien marcas apiladas sobre una letra cabrían en
  * los bytes y se dibujarían por fuera de su renglón en la pantalla grande.
@@ -41,11 +50,11 @@ export function pasaDeLetras(nombre: string): boolean {
   return contarLetras(nombre) > MAX_LETRAS;
 }
 
-/** Si el nombre entra: hasta 60 letras que se ven, ninguna con marcas de más, y que lo cifrado no pase del tope de la sala. */
-export function entraEnLaSala(nombre: string): boolean {
+/** Si el nombre entra: hasta 60 letras que se ven (más la `holgura` de la pantalla), ninguna con marcas de más, y que lo cifrado no pase del tope de la sala. */
+export function entraEnLaSala(nombre: string, holgura = 0): boolean {
   const letras = letrasDe(nombre);
   return (
-    letras.length <= MAX_LETRAS &&
+    letras.length <= MAX_LETRAS + holgura &&
     letras.every((l) => Array.from(l).length <= MAX_PUNTOS_POR_LETRA) &&
     new TextEncoder().encode(nombre).length <= MAX_BYTES_DEL_TEXTO
   );
