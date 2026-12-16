@@ -189,14 +189,20 @@ describe("--privado falla cerrado: solo es afuera si git dice que no hay ningún
     writeFileSync(join(r, ".gitignore"), "privado/\n");
     const ruta = join(r, "privado", "testnet.md");
     expect(revisarRutaPrivada(ruta)).toBe(ruta);
-    // La forma que tiene git de simular otro dueño: con ella, git se niega a mirar el repositorio.
-    const antes = process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
-    process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = "1";
+    // La forma que tiene git de simular otro dueño: con ella, git se niega a mirar el repositorio. La máquina puede tener
+    // todas las carpetas marcadas como propias en su configuración (las de GitHub la traen así): acá no se lee ninguna.
+    const vacia = join(r, "sin-configuracion");
+    writeFileSync(vacia, "");
+    const deLaPrueba = { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: vacia };
+    const antes = Object.fromEntries(Object.keys(deLaPrueba).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, deLaPrueba);
     try {
       expect(() => revisarRutaPrivada(ruta)).toThrow(/no se pudo preguntarle a git/);
     } finally {
-      if (antes === undefined) delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
-      else process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = antes;
+      for (const [k, v] of Object.entries(antes)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
     }
   });
 

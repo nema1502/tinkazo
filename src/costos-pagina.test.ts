@@ -66,7 +66,10 @@ describe("costos.html está lista y sin publicar", () => {
     const seguridad = leer("seguridad.html");
     const parte = (h: string, desde: string, hasta: string): string => h.slice(h.indexOf(desde), h.indexOf(hasta));
     expect(parte(html, "<header>", "<main>")).toBe(parte(seguridad, "<header>", "<main>"));
-    expect(parte(html, "<footer>", "<script")).toBe(parte(seguridad, "<footer>", "<script"));
+    // Precios marca su propio enlace como la página actual: acá no se marca ninguno y el plegado va cerrado.
+    const pie = parte(html, "<footer>", "</footer>");
+    expect(pie).toContain("pies-mas");
+    expect(pie).toBe(parte(leer("precios.html"), "<footer>", "</footer>").replace(' aria-current="page"', ""));
   });
 
   it("lee el archivo generado y no pide nada a la red ni importa el módulo de prueba de la llave", () => {

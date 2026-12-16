@@ -9,7 +9,7 @@
  *    espera que la extienda (la red de prueba le da 7 días a una cuenta nueva, y el umbral de la renta ahí es esa vida) y que
  *    después de la renta siga viva más allá de su día 8.
  *  - `archivar`, la otra de `.prueba.json`, la que se deja archivar a propósito. Mientras no se archive, se siembra sin sellos
- *    recientes ni sorteos: la renta no la mantiene y su vida no se toca. Cuando ya está archivada (desde cerca del 16-dic-2026),
+ *    recientes ni sorteos: la renta no la mantiene y su vida no se toca. Cuando ya está archivada (desde mediados de diciembre de 2026),
  *    se siembra con un sello reciente y se espera que la renta la restaure dentro de su tope, sin marcarla alterada.
  *  - `real`, la cuenta de `CREACION_REAL` (`src/prueba-llave/datos-reales.ts`), creada en la red de prueba en el ledger 5.924.414 y
  *    archivada en parte desde entonces: se siembra para una persona con sorteos sin usar. Si algo suyo está archivado, se espera
