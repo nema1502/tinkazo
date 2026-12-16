@@ -4,7 +4,7 @@ El portero de mainnet (`https://pm.tinkazo.app`) paga las comisiones de sellar y
 
 Hay dos claves, distintas entre sí, y ninguna va en el repositorio, en un chat, en un comando ni en una captura:
 
-- **La clave de operar** (`ADMIN_TOKEN`): mirar el estado, pausar y reanudar las altas, apagar y encender, cambiar el tope, exportar y anular una compra con QR que no se pagó. En los ejemplos es `$T`.
+- **La clave de operar** (`ADMIN_TOKEN`): mirar el estado, pausar y reanudar las altas, apagar y encender, cambiar el tope, exportar, anular una compra con QR que no se pagó y, con la llave de quien organiza prendida, devolver un sello suyo que entró tarde. En los ejemplos es `$T`.
 - **La clave de cupones** (`CUPONES_TOKEN`): crear y anular cupones y admitir cuentas. `scripts/cupones.mjs` la toma de `TINKAZO_CUPONES_TOKEN`.
 
 ```bash
@@ -78,7 +78,7 @@ La cuenta, hasta que el evento termine, con los costos de la lista de Antes del 
 | `creditos: null` | Pollar no contesta. Diez minutos se usa el último saldo; después, los canjes nuevos se pausan solos | Esperar y avisar. Quien ya canjeó sigue sellando |
 | `cuponesHoy` sube sin tarjetas repartidas | Alguien está usando códigos que no se dieron (una foto de la pila) | `pausar` y anular el lote |
 | `error-config` o `error-interno` en el registro del Worker | Algo de configuración o del objeto | `pausar` y revisar, sin desplegar |
-| `porDevolver24h` por encima de 0 | Sellos que entraron tarde y no se devolvieron solos. Cada sorteo se devuelve una sola vez, una vez por cuenta en 24 horas y cinco veces en total en 24 horas: lo que pasa de ahí queda pendiente, igual que una falla que no se pudo probar. Con una devolución por cuenta al día, dos intentos tardíos del mismo clic alcanzan para dejar una cuenta en cero | Si una cuenta quedó sin sorteos o escribe, darle el sorteo en el momento con `node scripts/cupones.mjs dar` (no hace falta desplegar ni pausar). El resto, después del evento (`workers/patrocinio/README.md`, El sello que entró tarde) |
+| `porDevolver24h` por encima de 0 | Sellos que entraron tarde y no se devolvieron solos. Cada sorteo se devuelve una sola vez, una vez por cuenta en 24 horas y cinco veces en total en 24 horas: lo que pasa de ahí queda pendiente, igual que una falla que no se pudo probar. Con una devolución por cuenta al día, dos intentos tardíos del mismo clic alcanzan para dejar una cuenta en cero | Si una cuenta quedó sin sorteos o escribe, darle el sorteo en el momento con `node scripts/cupones.mjs dar` (no hace falta desplegar ni pausar). El resto, después del evento (`workers/patrocinio/README.md`, El sello que entró tarde). Con la llave de quien organiza prendida, `passkey.devoluciones` dice cuántos son de sus personas y cuántos de las demás cuentas: los de las personas no se dan con `cupones.mjs`, se devuelven como dice La llave en un evento, y tienen su propio tope de cinco en total, aparte del de las demás |
 | `pagos.gasto24h` pasa el 80 % de `pagos.topeStroops` | El portero va a dejar de pagar premios y retiros al llegar al tope de sus comisiones (el de los sellos es otro) | Subir el tope en caliente (hasta 10 XLM) o pausar la forma que más gasta |
 | `pagos.premio.fallo24h` o `pagos.retiro.fallo24h` cerca de `pagos.rechazosPorDia` | Los pagos que la red rechazó al aplicarse se acercan al tope de esa forma: pasado, da `503 fondo` hasta que el día corra | Mirar el registro del Worker, pausar esa forma y ver por qué la red los rechaza (una línea sacada, un saldo gastado) |
 | `faltaAltas` con `pagos-premio`, `retiros`, `costo-retiro`, `alta-premio`, `tablas-pagos` o `tablas-alta-premio` | Esa forma quedó apagada: variable mal escrita, sin su configuración o sin su tabla | Sin desplegar: lo demás, los sellos y los sorteos siguen. Avisar a quien mantiene el proyecto |
@@ -104,7 +104,7 @@ Durante el evento no se toca Pollar ni ninguna bandera del sitio o del portero, 
 2. **El estado de cada lote**, para el informe: `node scripts/cupones.mjs estado --lote <evento> --json`.
 3. **Exportar todo**, fuera del repositorio:
    `curl -fsS -H "Authorization: Bearer $T" $P/v1/patrocinio/exportar -o exporte-AAAA-MM-DD.json`
-4. **Los sellos que no se devolvieron solos**: en el exporte, las filas de `devoluciones_pendientes` con motivo `tope`, `tope-general`, `mismo-sorteo`, `sin-tope-por-sorteo` o `sin-probar`. Esa tabla no marca lo que ya se dio a mano: lo dado figura en `derechos`, con la referencia `admin:devuelto-` seguida de los 8 primeros del hash, siempre que se haya dado con esa `--ref`, como pide el README del servicio. Con el hash se mira el sello y, si fue por la ronda, se le da el sorteo a esa cuenta con `node scripts/cupones.mjs dar` (`workers/patrocinio/README.md`, El sello que entró tarde). No esperar: `porDevolver24h` del estado cuenta solo el último día y esas filas se borran a los 35 días.
+4. **Los sellos que no se devolvieron solos**: en el exporte, las filas de `devoluciones_pendientes` con motivo `tope`, `tope-general`, `mismo-sorteo`, `sin-tope-por-sorteo`, `sin-probar` o `sin-diagnosticos`. Las que tienen una cuenta que empieza con C son de la llave de quien organiza (`sin-diagnosticos` es solo suyo): se devuelven como dice Devolver a mano un sello con la llave, más abajo, y lo que sigue es para las demás, las que empiezan con G. Esa tabla no marca lo que ya se dio a mano: lo dado figura en `derechos`, con la referencia `admin:devuelto-` seguida de los 8 primeros del hash, siempre que se haya dado con esa `--ref`, como pide el README del servicio. Con el hash se mira el sello y, si fue por la ronda, se le da el sorteo a esa cuenta con `node scripts/cupones.mjs dar` (`workers/patrocinio/README.md`, El sello que entró tarde). No esperar: `porDevolver24h` del estado cuenta solo el último día y esas filas se borran a los 35 días.
 5. **Bajar el tope general** a 15 XLM y sumar a mano los sorteos que falten a la cuenta de quien organiza.
 6. Anotar créditos y XLM gastados contra lo cargado.
 7. **Volver la regla de límite de Cloudflare a 60 pedidos en 10 segundos**, con el valor anotado antes, si se subió o se apagó para el evento. La misma ráfaga de Antes del evento tiene que mostrar algún `429`.
@@ -1145,6 +1145,55 @@ Las fichas del relleno comparten el turno con las del regalo de las altas y del 
 5. **El relleno otra vez**, entero, hasta que `faltan` valga 0: los regalos del proveedor que se dieron entre el primer relleno y el paso 4 quedaron sin huella. Es idempotente. Si se olvida, nadie recibe dos regalos: mientras quede un regalo del proveedor sin conciliar, el regalo de la llave contesta `cerrado` para todos (el registro anota `llave-regalo` con `sinConciliar`) hasta que el relleno termine.
 6. La primera cuenta y el primer sello con la llave, con una cuenta del equipo.
 7. Recién después, la opción en el sitio (`VITE_LLAVE`).
+
+### La llave en un evento
+
+Con la llave prendida hay topes que cuentan por conexión: en un evento todos salen a internet por la misma, y los de siempre están pensados para una casa. **Un rato antes de que empiece**, si varias personas van a preparar su aparato ahí, se suben sin desplegar, con la clave de operar. Este ejemplo es para 12 personas:
+
+```bash
+ajuste() { curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d "{\"clave\":\"$1\",\"valor\":$2}" $P/v1/patrocinio/ajustes; echo " $1"; }
+ajuste llave_crear_grupo_dia 15      # cuántas personas preparan su aparato por día desde la misma conexión
+ajuste llave_crear_hora 15           # cuántas por hora, entre todas las conexiones
+ajuste llave_bolsa_crear 60000000    # lo que se puede gastar en un día en preparar aparatos, en stroops (6 XLM, su techo)
+ajuste llave_regalo_grupo_dia 15     # cuántos regalos de bienvenida por día desde la misma conexión
+ajuste llave_regalo_hora 15          # cuántos por hora, entre todas las conexiones
+```
+
+| Ajuste | De siempre | Techo | Cómo se vuelve |
+| --- | --- | --- | --- |
+| `llave_crear_grupo_dia` | 2 | 200 | `0` |
+| `llave_crear_hora` | 10 | 100 | `0` |
+| `llave_bolsa_crear` | 30000000 (3 XLM) | 60000000 (6 XLM) | `0` |
+| `llave_regalo_grupo_dia` | 5 | 1.000 | `0` |
+| `llave_regalo_hora` | 10 | 200 | **`10`, nunca `0`**: en este y en `llave_regalo_dia` un `0` cierra el regalo |
+| `llave_regalo_dia` | 30 | 1.000 | **`30`, nunca `0`** |
+
+- **Cuánta gente entra en la bolsa.** Preparar un aparato puede costar hasta 0,22 XLM, y quien entró por primera vez hace menos de 7 días usa solo la mitad de la bolsa. Con 6 XLM alcanza seguro para 13 personas nuevas por día, y con los 3 XLM de siempre, para 6. Si van a ser más, que preparen su aparato en días distintos antes del evento. Más de 6 XLM hay que desplegarlo.
+- **La conexión** es el grupo de direcciones vecinas (el /24 de una IPv4 o el /64 de una IPv6), y el día es el de la hora universal: en Bolivia corta a las 20:00. Se guarda una huella del grupo y las cantidades, nunca la dirección, y se borra a los dos días.
+- **Sellar no necesita preparación.** Su freno es de 300 pedidos por hora por persona (`llave_sellar_persona_hora`, techo 3.000) y 3.000 por conexión (`llave_sellar_grupo_hora`, techo 30.000), así que muchos premios seguidos no lo tocan. Lo que sí frena antes es el cupo del mes de una persona (`llave_sellos_mes`, 20 de siempre, techo 100): si alguien va a sellar más de 20 listas en el mes, se sube, y con `0` vuelve.
+
+**Cuando termina, se vuelve a lo de siempre**:
+
+```bash
+for a in llave_crear_grupo_dia llave_crear_hora llave_bolsa_crear llave_regalo_grupo_dia; do ajuste $a 0; done
+ajuste llave_regalo_hora 10
+```
+
+Los ajustes quedan guardados hasta que se cambian, también si se despliega. Para ver cómo quedaron: la tabla `ajustes` del exporte. Con la llave apagada, estas claves contestan `400`.
+
+### Devolver a mano un sello con la llave
+
+Un sello que entró tarde le vuelve solo a la persona cuando la red dice por qué falló. A veces no lo dice: el servicio pregunta seis veces, a distintos servidores, y si ninguno lo trae el sello queda pendiente con el motivo `sin-diagnosticos`. También quedan pendientes los que pasan un tope (`tope`, `tope-general` o `mismo-sorteo`) y los que no se pudieron leer (`sin-probar`). En el estado, `passkey.devoluciones.personas.porDevolver` dice cuántos hay en total. La persona se quedó sin ese sorteo hasta que alguien lo mire:
+
+1. En el exporte, en `devoluciones_pendientes`, buscar las filas con una cuenta que empieza con C y copiar su `hash` entero.
+2. Mirar esa transacción en un explorador. Corresponde devolverlo si **entró, falló y al cierre de su ledger le faltaban menos de 30 segundos a la ronda**, o ya había pasado. La ronda está en `sellos_llave` del mismo exporte, en la fila con ese `hash_interno`, y su hora, en segundos desde 1970, es `1692803367 + (ronda - 1) * 3`. Si entró con más de 30 segundos, falló por otra cosa: no se devuelve.
+3. Devolverlo, con una referencia que lo explique:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"hash":"<el hash entero>","ref":"<evento>"}' $P/v1/admin/llave/devolver
+```
+
+Contesta `{"ok":true,"repetido":false,"devueltos":1,"sorteos":{...}}`, con los que le quedan ahora a esa persona. Si su lote ya había vencido, vuelve en uno nuevo que dura un día: avisarle. Repetirlo no suma nada (`"repetido":true`). Un `409` dice por qué no: `no-fallo` (no entró y falló, o esa lista quedó sellada por otro envío), `no-pendiente` (falló por otra cosa, o no está en la lista), `en-prueba` (el servicio todavía está preguntando, unos 6 minutos) o `sin-consumo` (no gastó nada). Las pendientes se borran a los 35 días. Lo que se devuelve a mano no ocupa el lugar de las devoluciones que salen solas ese día.
 
 **Con la llave prendida, el regalo del proveedor nunca se pierde ni espera por la ficha.** Si el turno tiene lugar en ese momento, se lee la ficha de la persona y se mira su correo. Si no hay lugar (en un evento entran muchos a la vez), hay pausa o el proveedor no puede dar la ficha, el regalo sale igual, como sin la llave, y queda pendiente de conciliar (el registro anota `regalo-pendiente`). La alarma del portero concilia los pendientes sola, de a uno cada 15 segundos mientras quede alguno (el registro anota `conciliar-regalo` con el resultado y cuántos quedan), y mientras quede uno el regalo de la llave está cerrado. Si un pendiente resulta tener el correo de alguien que ya recibió el regalo de la llave (usó la llave primero y después entró por el proveedor justo cuando no se le podía leer la ficha), ese regalo fue uno de más: queda anotado como `regalo-de-mas` y no se le quita nada a nadie. Si eso aparece, no hay que hacer nada más que mirarlo: es raro y preferible a dejar sin regalo a una sala. Si `conciliar-regalo` aparece seguido con `pasajera`, el proveedor está lento o en su tope: mirar el registro del portero (`conciliar-huella` y `regalo-huella` con su código).
 
