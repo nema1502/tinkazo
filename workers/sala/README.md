@@ -1032,6 +1032,25 @@ npx wrangler@4 deploy
 node probar.mjs https://s.tinkazo.app
 ```
 
+### Nombres de hasta 60 letras: qué pasa en cada cruce
+
+El tope de un nombre pasó de 40 a 60 letras de las que se ven (una letra con tilde en dos caracteres o una familia de emojis cuentan una) y la coma, el punto y coma y el tabulador pasaron a ser un espacio. El tope vive en tres lugares que cambian a la vez: la página del celular de esta sala (`src/pagina.ts`), la pantalla del sitio (`src/sala/filtro.ts`) y la vista del celular de los juegos interactivos (`src/ui/espectador.ts`). La sala no mira el texto, que le llega cifrado: solo pesa los bytes (`MAX_BYTES_NOMBRE`, 256, que dejan 227 para el texto), y eso no cambió. Las dos páginas de celular dejan de mandar lo que pasa de 60 letras o de 227 bytes, así que el servicio, viejo o nuevo, nunca rechaza un nombre por su peso.
+
+**Orden: primero el sitio, después la sala** (orden 1 de arriba). Qué pasa con cada combinación, con un nombre de 50 letras y con `Quispe Mamani, Juan`:
+
+| Pantalla del sitio | Página del celular (la sala) | Nombre de 50 letras | Nombre con coma |
+|---|---|---|---|
+| nueva | vieja (el orden correcto, mientras no se publica la sala) | La página vieja lo corta a 40, como siempre. Nadie se pierde y el defecto sigue hasta publicar la sala. | La página vieja manda la coma. La pantalla nueva la lee como espacio, sella esa lista y el celular de los juegos arma la misma: el resultado coincide. |
+| nueva | nueva | Entra entero. | La coma sale antes de mandar: el nombre es el mismo en las dos pantallas y la huella coincide. |
+| **vieja** | nueva (el orden al revés, o una pantalla abierta de antes que no se recargó) | **La pantalla vieja descarta lo de más de 40 letras y lo quita de la sala, y el celular dice Listo. Se pierde esa persona sin aviso.** Solo les pasa a los nombres de 41 a 60 letras que lleguen mientras esa pantalla siga vieja. | Entra bien: la página nueva ya mandó el nombre sin coma. |
+| vieja | vieja | Como hasta hoy. | Como hasta hoy. |
+
+- A nadie ya anotado se le pierde el nombre en ningún cruce: lo que ya está en la sala tiene 40 letras o menos y es válido en las dos versiones. Un nombre guardado con coma se sigue mostrando, ahora sin la coma.
+- Una pestaña de celular abierta de antes (la página vieja, que recuerda el nombre hasta 12 horas) sigue anotando y corrigiendo con la sala nueva: es el mismo pedido y el mismo cifrado.
+- Por eso, antes de publicar la sala se recargan las pantallas del stand que estén abiertas desde antes del sitio nuevo, y no se publica con una sala abierta (regla de arriba).
+- Volver atrás el sitio con nombres de 41 a 60 letras ya guardados los pierde, por la misma razón que la fila en negrita. Si hace falta volver atrás, se vuelve atrás la sala primero.
+- Los dos avisos nuevos de la página (`tope` y `acortado`) existen en español y en inglés. Un celular sin `Intl.Segmenter` (un navegador muy viejo) cuenta cada emoji compuesto como varias letras: es el único caso en que cuenta distinto que la pantalla, y solo lo acorta de más.
+
 ### Publicar Tus campañas (la sala con las rutas nuevas)
 
 Publicar necesita la palabra expresa del dueño. Ventana: sin ninguna campaña en `abierta`, `cerrada` o `sellada`, y antes del próximo evento.

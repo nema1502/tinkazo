@@ -1,4 +1,5 @@
 import { stripInvisibles } from "../invisibles";
+import { MAX_LETRAS, entraEnLaSala, sinSeparadores } from "./nombre-de-sala";
 
 /**
  * Lo que se revisa de cada nombre antes de ponerlo en la pantalla grande.
@@ -8,7 +9,8 @@ import { stripInvisibles } from "../invisibles";
  * lee los nombres. Ninguna lista lo atrapa todo: alguien tiene que estar
  * mirando la pantalla (docs de la sala).
  *
- * - sin caracteres invisibles (`stripInvisibles`), sin saltos de línea, hasta 40 caracteres;
+ * - sin caracteres invisibles (`stripInvisibles`), sin saltos de línea, con la coma, el punto y coma y el tabulador
+ *   cambiados por un espacio, hasta 60 letras de las que se ven;
  * - sin enlaces ni correos: se descartan;
  * - lo que coincide con la lista de palabras (español e inglés) queda en «Para revisar»:
  *   no sale en la pantalla hasta que quien atiende lo deja.
@@ -20,7 +22,8 @@ import { stripInvisibles } from "../invisibles";
  * (la `verga` de Vergara) solo cuentan como palabra entera.
  */
 
-export const MAX_NOMBRE = 40;
+/** Las letras que se ven que entran en un nombre: el mismo tope de la página del celular y de la vista de los juegos. */
+export const MAX_NOMBRE = MAX_LETRAS;
 
 export type Veredicto =
   | { estado: "ok"; nombre: string }
@@ -97,15 +100,37 @@ export function llevaEnlace(s: string): boolean {
   return /https?:|\bwww\.|\b[\w-]+\.(com|net|org|app|io|bo|me|ly|co|xyz|gg|tv|link|info)\b|@\w+\.\w|\bt\.me\/|wa\.me\//i.test(s);
 }
 
-/**
- * Qué se hace con un nombre que llegó de un celular, ya descifrado. Lo que
- * entra en la pantalla es siempre una sola línea, sin invisibles y de hasta 40
- * caracteres.
- */
-export function revisarNombre(crudo: string): Veredicto {
-  const nombre = stripInvisibles(crudo.replace(/[\r\n\t]+/g, " ")).replace(/\s+/g, " ").trim();
-  if (!nombre) return { estado: "descartar", motivo: "vacio" };
-  if (Array.from(nombre).length > MAX_NOMBRE) return { estado: "descartar", motivo: "largo" };
+/** Lo que queda después de mirar el largo: un enlace se descarta, una palabra fea espera, el resto pasa. */
+function clasificar(nombre: string): Veredicto {
   if (llevaEnlace(nombre)) return { estado: "descartar", motivo: "enlace" };
   return hayPalabraFea(nombre) ? { estado: "revisar", nombre } : { estado: "ok", nombre };
+}
+
+/** El nombre como lo ve la pantalla: una sola línea, sin invisibles ni comas, con los espacios de a uno. */
+export function nombreLimpio(crudo: string): string {
+  return stripInvisibles(sinSeparadores(crudo)).replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Qué se hace con un nombre que llegó de un celular, ya descifrado. Lo que
+ * entra en la pantalla es siempre una sola línea, sin invisibles, sin comas y de hasta
+ * 60 letras de las que se ven.
+ */
+export function revisarNombre(crudo: string): Veredicto {
+  const nombre = nombreLimpio(crudo);
+  if (!nombre) return { estado: "descartar", motivo: "vacio" };
+  if (!entraEnLaSala(nombre)) return { estado: "descartar", motivo: "largo" };
+  return clasificar(nombre);
+}
+
+/**
+ * La misma revisión para lo que no es el nombre de una persona de la sala: el nombre de un equipo y el de sus integrantes,
+ * que tienen sus propios topes (`equipos/modelo.ts`) y se miran como siempre, con 40 caracteres y sin tocar las comas. Va aparte
+ * porque la página del celular de quien participa también la usa, y no necesita el conteo de letras que se ven.
+ */
+export function revisarTexto(crudo: string, maxCaracteres = 40): Veredicto {
+  const nombre = stripInvisibles(crudo.replace(/[\r\n\t]+/g, " ")).replace(/\s+/g, " ").trim();
+  if (!nombre) return { estado: "descartar", motivo: "vacio" };
+  if (Array.from(nombre).length > maxCaracteres) return { estado: "descartar", motivo: "largo" };
+  return clasificar(nombre);
 }

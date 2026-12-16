@@ -3,6 +3,7 @@ import type { RondaDeSala } from "../../workers/sala/src/logica";
 import { listHash, canonicalList } from "../protocol/canonical";
 import { select } from "../protocol/select";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre } from "./cifra";
+import { sinSeparadores } from "./nombre-de-sala";
 
 /**
  * El participante de los juegos interactivos, visto desde su celular: entra por el QR de la sala
@@ -345,7 +346,7 @@ export function datosDeParticipante(hash: string = location.hash): DatosParticip
 
 /** El nombre sin distinguir mayúsculas ni espacios de más (la misma normalización de la pantalla del stand). */
 function claveDe(nombre: string): string {
-  return nombre.normalize("NFC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+  return sinSeparadores(nombre).normalize("NFC").toLocaleLowerCase();
 }
 
 function bytesDeHex(hex: string): Uint8Array | null {
@@ -373,7 +374,9 @@ export type ResultadoPersonal = "te-toco" | "no-gano" | "lista-distinta";
  * la vista nunca inventa un resultado.
  */
 export function ganadoresDe(nombres: string[], ronda: RondaViva): string[] | null {
-  const lista = canonicalList(nombres.join("\n"));
+  // La pantalla lee cada nombre sin coma, sin punto y coma y sin tabulador (`revisarNombre`) y sella esa lista. Un nombre que
+  // llegó con coma de una página del celular de antes se lee igual acá, o la lista del celular no sería la sellada.
+  const lista = canonicalList(nombres.map(sinSeparadores).join("\n"));
   if (lista.length < 2) return null;
   const hash = listHash(lista);
   const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");

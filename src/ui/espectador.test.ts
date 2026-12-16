@@ -783,6 +783,52 @@ describe("la vista del participante", () => {
     expect(vista().textContent).toContain(T.es.jiPNombreMalo);
   });
 
+  it("un nombre de 54 letras se manda entero", async () => {
+    const angeles = "María de los Ángeles Fernández de Córdova y Villarroel";
+    abrirParticipante(PARTICIPANTE, "es");
+    expect(input().maxLength).toBeGreaterThanOrEqual(100);
+    input().value = angeles;
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.anotarseEnSala).toHaveBeenCalledWith("AbCd1234", PARTICIPANTE.clave, angeles, "http://sala.test");
+  });
+
+  it("de 61 letras no se manda: queda hasta la última palabra entera, lo dice, y el segundo toque lo manda", async () => {
+    const largo = "María de los Ángeles Fernández de Córdova y Villarroel Quispe Mamani";
+    abrirParticipante(PARTICIPANTE, "es");
+    input().value = largo;
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.anotarseEnSala).not.toHaveBeenCalled();
+    const campo = input().value;
+    expect(campo).toBe("María de los Ángeles Fernández de Córdova y Villarroel");
+    expect(largo.charAt(campo.length)).toBe(" ");
+    expect(vista().textContent).toContain(T.es.jiPNombreAcortado);
+    expect(vista().textContent).not.toContain(T.es.jiPNombreMalo);
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.anotarseEnSala).toHaveBeenCalledWith("AbCd1234", PARTICIPANTE.clave, campo, "http://sala.test");
+  });
+
+  it("mientras escribe, al pasar las 60 letras el tope se dice debajo del campo, y al volver deja de decirse", () => {
+    abrirParticipante(PARTICIPANTE, "es");
+    input().value = "a".repeat(61);
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+    expect(vista().querySelector(".ji-p-aviso")?.textContent).toBe(T.es.jiPNombreTope);
+    input().value = "a".repeat(60);
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+    expect(vista().querySelector(".ji-p-aviso")?.textContent).toBe("");
+  });
+
+  it("una coma en el nombre pasa a ser un espacio antes de mandarlo, y así se ve en la lista", async () => {
+    abrirParticipante(PARTICIPANTE, "es");
+    input().value = "Quispe Mamani, Juan";
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.anotarseEnSala).toHaveBeenCalledWith("AbCd1234", PARTICIPANTE.clave, "Quispe Mamani Juan", "http://sala.test");
+    expect([...vista().querySelectorAll("ol li")].map((li) => li.textContent)).toEqual(["Quispe Mamani Juan"]);
+  });
+
   it("si la sala lo rechaza, dice por qué", async () => {
     for (const [motivo, clave] of [["cerrada", "jiPTarde"], ["llena", "jiPErrLlena"], ["rapido", "jiPErrOtro"], ["otro", "jiPErrOtro"]] as const) {
       h.anotarseEnSala.mockResolvedValue({ ok: false, motivo });

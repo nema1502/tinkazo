@@ -3,6 +3,8 @@ import { webcrypto } from "node:crypto";
 import { TextEncoder } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS, paginaCelular } from "../../workers/sala/src/pagina";
+import { descifrarNombre, huellaNombre } from "./cifra";
+import { revisarNombre } from "./filtro";
 
 /** La página real, con su documento y sus servicios de navegador simulados. Ninguna prueba sale a la red. */
 const ID = "AbCd1234";
@@ -240,5 +242,126 @@ describe("los estados de la página del celular", () => {
     expect(el("hy").textContent).toBe(TEXTOS.en.ya.replace("{nombre}", "Ana"));
     expect(el("hb").textContent).toBe(TEXTOS.en.listoB);
     expect(document.documentElement.lang).toBe("en");
+  });
+});
+
+/** Lo que la página mandó en sus altas: el nombre ya descifrado y su huella. */
+async function lasAltas(pedir: ReturnType<typeof vi.fn>): Promise<{ nombre: string | null; h: string }[]> {
+  const altas = pedir.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === "POST");
+  return Promise.all(
+    altas.map(async (c) => {
+      const cuerpo = JSON.parse((c[1] as RequestInit).body as string) as { d: string; h: string };
+      return { nombre: await descifrarNombre(CLAVE, cuerpo.d), h: cuerpo.h };
+    }),
+  );
+}
+
+describe("nombres de hasta 60 letras", () => {
+  const angeles = "María de los Ángeles Fernández de Córdova y Villarroel";
+
+  it("un nombre de 54 letras sale entero", async () => {
+    const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    await enviar(angeles);
+    esperarListo(angeles);
+    expect((await lasAltas(pedir)).map((a) => a.nombre)).toEqual([angeles]);
+  });
+
+  it("40, 41 y 60 letras salen enteras", async () => {
+    for (const n of [40, 41, 60]) {
+      const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+      montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+      await enviar("a".repeat(n));
+      expect((await lasAltas(pedir)).map((a) => a.nombre), String(n)).toEqual(["a".repeat(n)]);
+    }
+  });
+
+  it("las letras con tilde en dos caracteres cuentan una: 60 salen enteras", async () => {
+    const nombre = "A\u0301".repeat(60);
+    expect(nombre.length).toBe(120);
+    const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    await enviar(nombre);
+    expect((await lasAltas(pedir)).map((a) => a.nombre)).toEqual([nombre]);
+  });
+
+  it("el campo no corta nada por su cuenta: deja escribir más de 60 para poder avisar", () => {
+    montar(new AlmacenFalso(), vi.fn(async () => respuesta(200)) as unknown as typeof fetch);
+    expect(Number(el<HTMLInputElement>("n").getAttribute("maxlength"))).toBeGreaterThanOrEqual(100);
+  });
+
+  it("de 61 letras no manda nada: lo deja hasta la última palabra entera, lo dice, y el segundo toque lo manda", async () => {
+    const largo = `${angeles} Quispe Mamani`; // 54 + 14 letras
+    const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    await enviar(largo);
+    expect(await lasAltas(pedir)).toEqual([]);
+    const campo = el<HTMLInputElement>("n").value;
+    expect(Array.from(campo).length).toBeLessThanOrEqual(60);
+    expect(largo.startsWith(campo)).toBe(true);
+    expect(largo.charAt(campo.length)).toBe(" ");
+    expect(campo).toBe(angeles);
+    expect(el("msg").textContent).toBe(TEXTOS.es.acortado);
+    expect(el("form").hidden).toBe(false);
+    await enviar(campo);
+    expect((await lasAltas(pedir)).map((a) => a.nombre)).toEqual([campo]);
+  });
+
+  it("mientras se escribe, al pasar las 60 dice el tope debajo del campo, y deja de decirlo al volver", () => {
+    montar(new AlmacenFalso(), vi.fn(async () => respuesta(200)) as unknown as typeof fetch);
+    const campo = el<HTMLInputElement>("n");
+    campo.value = "a".repeat(61);
+    campo.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(el("msg").textContent).toBe(TEXTOS.es.tope);
+    expect(el("msg").className).toBe("mal");
+    campo.value = "a".repeat(60);
+    campo.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(el("msg").textContent).toBe("");
+  });
+
+  it("los dos avisos existen en inglés, sin tildes", () => {
+    for (const k of ["tope", "acortado"] as const) {
+      expect(TEXTOS.en[k]).toMatch(/^[\x20-\x7e]+$/);
+      expect(TEXTOS.es[k].length).toBeGreaterThan(10);
+    }
+    expect(TEXTOS.en.tope).toContain("60");
+    expect(TEXTOS.es.tope).toContain("60");
+  });
+});
+
+describe("la coma y sus parientes en el nombre", () => {
+  it("una coma pasa a ser un espacio antes de mandarlo, y la huella es la del nombre sin coma", async () => {
+    const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    await enviar("Quispe Mamani, Juan");
+    esperarListo("Quispe Mamani Juan");
+    const [alta] = await lasAltas(pedir);
+    expect(alta?.nombre).toBe("Quispe Mamani Juan");
+    expect(alta?.h).toBe(await huellaNombre(CLAVE, "Quispe Mamani Juan"));
+  });
+
+  it("el punto y coma y el tabulador también, sin pegar las palabras", async () => {
+    const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    await enviar("Pérez;Ana\tMaría,Luz");
+    expect((await lasAltas(pedir)).map((a) => a.nombre)).toEqual(["Pérez Ana María Luz"]);
+  });
+
+  it("una coma sola o solo comas no es un nombre", async () => {
+    const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    await enviar(" , ; ");
+    expect(await lasAltas(pedir)).toEqual([]);
+    expect(el("msg").textContent).toBe(TEXTOS.es.vacio);
+  });
+
+  it("la página y el filtro de la pantalla dejan el mismo nombre, para que la huella coincida en todas partes", async () => {
+    for (const crudo of ["Quispe Mamani, Juan", "  Ana ,, Pérez  ", "A;B\tC", "María\u200b Luz", "Rojas,Mateo", "ÁNGEL, de la Cruz"]) {
+      const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+      montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+      await enviar(crudo);
+      const v = revisarNombre(crudo);
+      expect(v.estado === "descartar" ? null : v.nombre, crudo).toBe((await lasAltas(pedir))[0]?.nombre);
+    }
   });
 });

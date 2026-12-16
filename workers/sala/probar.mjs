@@ -507,7 +507,37 @@ async function probarTusCampanas() {
   }
 }
 
+/**
+ * Los nombres de hasta 60 letras. La sala no lee el texto (le llega cifrado): solo pesa los bytes, así que un nombre de 54 letras,
+ * uno de 60 con tilde y uno con coma entran y vuelven iguales. La página del celular lleva el tope nuevo y sus dos avisos, en
+ * los dos idiomas. Crea una sala propia y la cierra al terminar: no toca la cuenta de nombres de las pruebas de después.
+ */
+async function probarNombresLargos() {
+  const pagina = await (await fetch(`${base}/AbCd1234`)).text();
+  check("la página del celular deja escribir más de 60 para poder avisar el tope", pagina.includes('maxlength="200"'));
+  check("la página del celular dice el tope en español y en inglés", pagina.includes("Entran hasta 60 letras.") && pagina.includes("Up to 60 letters fit."));
+  const creada = await crear();
+  if (creada.status !== 201) return check("nombres largos: se pudo crear una sala", false, String(creada.status));
+  const sala = await creada.json();
+  // La clave del QR de esta sala: la `clave` de más abajo se declara después, y esta parte corre antes.
+  const claveDeLaSala = b64(crypto.getRandomValues(new Uint8Array(16)));
+  const alta = async (nombre) => {
+    const d = await cifrar(claveDeLaSala, nombre);
+    const h = await huella(claveDeLaSala, nombre);
+    return fetch(`${base}/v1/sala/${sala.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ d, h, llave: nuevaLlave() }) });
+  };
+  const angeles = "María de los Ángeles Fernández de Córdova y Villarroel";
+  const sesenta = "Á".repeat(60);
+  const conComa = "Quispe Mamani Juan";
+  for (const nombre of [angeles, sesenta, conComa]) check(`nombres largos: ${Array.from(nombre).length} letras entran (201)`, (await alta(nombre)).status === 201, nombre.slice(0, 20));
+  const guardados = await (await fetch(`${base}/v1/sala/${sala.id}/nombres?desde=0`, { headers: auth(sala.token) })).json();
+  const claros = await Promise.all(guardados.map((f) => descifrar(claveDeLaSala, f.d)));
+  check("nombres largos: salen iguales al descifrarlos", [angeles, sesenta, conComa].every((n) => claros.includes(n)), JSON.stringify(claros).slice(0, 80));
+  await fetch(`${base}/v1/sala/${sala.id}`, { method: "DELETE", headers: auth(sala.token) });
+}
+
 if (soloTus) {
+  await probarNombresLargos();
   await probarTusCampanas();
   console.log(fallas ? `\n${fallas} FALLAS` : "\nTodo en verde");
   process.exit(fallas ? 1 : 0);
@@ -892,7 +922,10 @@ if (conTope) {
   }
 }
 
-if (conTus) await probarTusCampanas();
+if (conTus) {
+  await probarNombresLargos();
+  await probarTusCampanas();
+}
 
 console.log(fallas ? `\n${fallas} FALLAS` : "\nTodo en verde");
 process.exit(fallas ? 1 : 0);
