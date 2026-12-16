@@ -651,6 +651,11 @@ export function cambiosDelGratisMes(n: number): Cambios {
         "Los sorteos oficiales gratis te llegan por un solo camino, al preparar tu aparato o con tu cuenta de siempre, nunca por los dos, y los de cada mes los pedís por ese mismo camino, con un botón, mientras haya lugar.",
       ],
       ["Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio", `Para darte tus ${n} sorteos oficiales gratis de cada mes, ese servicio`],
+      // Con el gratis por mes la misma persona los recibe cada mes: lo que se evita es darlos dos veces en el mismo mes. El freno de
+      // la conexión cuenta solo los primeros (las renovaciones no lo gastan, `Personas.darRegalo`).
+      ["Para no darlos dos veces a la misma persona", "Para no darlos dos veces en el mismo mes a la misma persona"],
+      ["evita dar dos veces los sorteos gratis", "evita dar los sorteos gratis dos veces en el mismo mes"],
+      ["cuántas veces se dan los sorteos gratis por día", "cuántas veces se dan por día los primeros sorteos gratis"],
       // La descripción de Precios con la compra, como en inglés: en español la frase general ya cabe en los 160 caracteres.
       [
         "Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, paga cada uno que organiza.",
@@ -679,6 +684,9 @@ export function cambiosDelGratisMes(n: number): Cambios {
         "Your free Live draws come through one path only, when you set up your device or with your usual account, never both, and you ask for the monthly ones that same way, with a button, while there's room.",
       ],
       ["To give you your 3 free Live draws only once, that service", `To give you your ${n} free Live draws each month, that service`],
+      ["To avoid giving them twice to the same person", "To avoid giving them twice in the same month to the same person"],
+      ["avoid giving the free draws twice.", "avoid giving the free draws twice in the same month."],
+      ["how many times the free draws are given per day", "how many times the first free draws are given per day"],
       // La descripción de Precios con la compra (`CON_COBRO.descPrecios`), antes que la frase general: con ella pasaría de 160
       // caracteres con 10 sorteos. Esta frase está solo ahí, así que sin la compra nada cambia.
       [

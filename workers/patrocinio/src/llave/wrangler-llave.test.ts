@@ -4,8 +4,9 @@ import { leerConfigLlave } from "./config-llave";
 import { REDES_DE_LLAVE } from "./redes";
 
 /**
- * Las variables de la llave del portero de la red principal, en `wrangler.toml`: las nueve, en su orden, con la llave apagada en
- * el archivo (se prende solo en el Worker al desplegar), el desplegador escrito en el código y el cliente de Google del sitio.
+ * Las variables de la llave del portero de la red principal, en `wrangler.toml`: las nueve, en su orden, con la llave prendida en
+ * el archivo (así un despliegue desde el repositorio no la apaga), el desplegador escrito en el código y el cliente de Google del
+ * sitio. Las selladoras y la cuenta de la renta se completan al desplegar.
  */
 
 /** El desplegador de la red principal, escrito a mano: si el archivo o la fila cambian, estas pruebas fallan. */
@@ -13,15 +14,15 @@ const DESPLEGADOR_PRINCIPAL = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKM
 const CLIENTE_DE_GOOGLE = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com";
 
 const LAS_NUEVE: ReadonlyArray<readonly [string, string]> = [
-  ["LLAVE", "0"],
-  ["LLAVE_MAINNET", "0"],
+  ["LLAVE", "1"],
+  ["LLAVE_MAINNET", "1"],
   ["GOOGLE_CLIENT_ID", CLIENTE_DE_GOOGLE],
   ["LLAVE_RP_ID", "tinkazo.app"],
   ["LLAVE_ORIGENES", "https://tinkazo.app"],
   ["CUENTA_DESPLEGADOR", DESPLEGADOR_PRINCIPAL],
   ["CUENTAS_SELLADORAS", ""],
   ["CUENTA_RENTA", ""],
-  ["LLAVE_AVISO_CORREO", "0"],
+  ["LLAVE_AVISO_CORREO", "1"],
 ];
 
 /** Las variables de una tabla de un TOML, en su orden y sin comentarios. */
@@ -58,14 +59,17 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     for (const [n] of LAS_NUEVE) expect(nombres.filter((x) => x === n), n).toHaveLength(1);
   });
 
-  it("con un comentario encima que dice que nace apagada y se prende solo en el Worker al desplegar", () => {
+  it("con un comentario encima que dice que está prendida, por qué va escrita acá y cómo se apaga", () => {
     const lineas = portero.split(/\r?\n/);
-    const i = lineas.findIndex((l) => l.trim() === 'LLAVE = "0"');
+    const i = lineas.findIndex((l) => l.trim() === 'LLAVE = "1"');
+    expect(i).toBeGreaterThan(-1);
     const comentario: string[] = [];
     for (let j = i - 1; j >= 0 && (lineas[j] ?? "").trim().startsWith("#"); j--) comentario.unshift(lineas[j] ?? "");
     const texto = comentario.join(" ");
-    expect(texto).toMatch(/nace apagada/);
-    expect(texto).toMatch(/al desplegar/);
+    expect(texto).toMatch(/Está prendida en la red principal/);
+    expect(texto).toMatch(/un despliegue desde el repositorio no la apague/);
+    expect(texto).toMatch(/primero el sitio/);
+    expect(texto).not.toMatch(/nace apagada/);
   });
 
   it("el desplegador es el escrito en la fila de la red principal", () => {
@@ -82,13 +86,13 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     for (const [n] of LAS_NUEVE) expect(deArriba, n).not.toContain(n);
   });
 
-  it("con el archivo tal cual, la llave queda apagada y no se lee nada", () => {
-    const vars = Object.fromEntries(deMainnet);
+  it("con los interruptores apagados a mano, la llave queda apagada y no se lee nada", () => {
+    const vars = { ...Object.fromEntries(deMainnet), LLAVE: "0", LLAVE_MAINNET: "0" };
     expect(leerConfigLlave(vars)).toMatchObject({ activa: false, desplegador: null, falta: [] });
   });
 
-  it("con los dos interruptores prendidos, el desplegador sale de la fila y no falta como cuenta", () => {
-    const cfg = leerConfigLlave({ ...Object.fromEntries(deMainnet), LLAVE: "1", LLAVE_MAINNET: "1" });
+  it("con el archivo tal cual, el desplegador sale de la fila y no falta como cuenta", () => {
+    const cfg = leerConfigLlave(Object.fromEntries(deMainnet));
     expect(cfg.desplegador).toBe(DESPLEGADOR_PRINCIPAL);
     expect(cfg.falta).not.toContain("cuenta-desplegador");
     // Sin las claves ni las selladoras, que se cargan en el Worker al desplegar, sigue apagada.

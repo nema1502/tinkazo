@@ -246,6 +246,13 @@ describe("faltaParaLaLlave", () => {
     expect(faltaParaLaLlave(PRENDIDA, "", "")).toHaveLength(4);
   });
 
+  it("con los archivos del repositorio, a la fila VITE_LLAVE no le falta nada: lo que dice la tabla está escrito en el portero", () => {
+    const raiz = resolve(aqui, "..", "..");
+    const leerDe = (ruta) => readFileSync(resolve(raiz, ruta), "utf8");
+    const { filas } = leerTabla(leerDe("docs/operacion.md"));
+    expect(faltaParaLaLlave(filas, leerDe("src/llave/fila-principal.ts"), leerDe("workers/patrocinio/wrangler.toml"))).toEqual([]);
+  });
+
   it("con la fila en otro valor, o sin la fila, no mira nada", () => {
     expect(faltaParaLaLlave([{ variable: "VITE_LLAVE", produccion: "sin definir" }], FILA("null"), "")).toEqual([]);
     expect(faltaParaLaLlave([], FILA("null"), "")).toEqual([]);

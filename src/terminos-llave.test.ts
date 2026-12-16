@@ -266,6 +266,36 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     for (const l of IDIOMAS) expect(mes(l), l).not.toMatch(/tampoco con tu cuenta de siempre|not even with your usual account|no recibís los de cada mes|don't get the monthly/u);
   });
 
+  it("con el gratis de cada mes, ningún texto dice que los sorteos gratis no se dan dos veces, ni que el freno de la conexión cuenta los de cada mes", () => {
+    // Con el gratis por mes la misma persona los recibe cada mes: lo que se evita es darlos dos veces en el mismo mes.
+    const DOS_VECES = /dos veces (a la misma persona|los sorteos gratis)|twice to the same person|free draws twice\b(?! in the same month)/u;
+    // Las renovaciones no gastan el freno de la conexión: solo los primeros (`Personas.darRegalo`).
+    expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("if (p.conexion && !r.renovado) {");
+    const FRENO_DE_TODOS = /cuántas veces se dan los sorteos gratis|how many times the free draws are given/u;
+    for (const l of IDIOMAS) {
+      for (const k of ["tmMore1", "tmLlaveDatos", "tmLlaveGuarda"]) {
+        for (const de of [texto(l, k), String(TEXTOS_MODO_OFICIAL[l][k] ?? "")]) {
+          const t = conGratisMes(de, l, 5);
+          expect(t, `${l} ${k}`).not.toMatch(DOS_VECES);
+          expect(t, `${l} ${k}`).not.toMatch(FRENO_DE_TODOS);
+          expect(conGratisMes(t, l, 5), `${l} ${k} dos veces`).toBe(t);
+        }
+      }
+    }
+    expect(conGratisMes(leer("terminos.html"), "es", 5)).not.toMatch(DOS_VECES);
+    expect(conGratisMes(leer("terminos.html"), "es", 5)).not.toMatch(FRENO_DE_TODOS);
+    // Sin el gratis por mes los textos siguen diciendo que no se dan dos veces.
+    expect(String(TEXTOS_MODO_OFICIAL.es.tmMore1)).toMatch(DOS_VECES);
+    expect(texto("en", "tmLlaveDatos")).toMatch(DOS_VECES);
+  });
+
+  it("los sorteos que quedan se usan desde un aparato preparado solo si se preparó uno: con la cuenta de siempre se quedan en ella", () => {
+    for (const l of IDIOMAS) expect(texto(l, "tmLlaveOtro"), l).not.toMatch(/se usan solo desde un aparato preparado|only work from a device you set up/u);
+    expect(texto("es", "tmLlaveOtro")).toContain("Si preparaste un aparato, los sorteos oficiales que te quedan siguen con tu cuenta de Google y se usan desde los aparatos que prepares con ella. Si sellás con tu cuenta de siempre, se quedan en esa cuenta.");
+    expect(texto("en", "tmLlaveOtro")).toContain("If you set up a device, the Live draws you have left stay with your Google account and work from the devices you set up with it. If you seal with your usual account, they stay in that account.");
+    expect(leer("terminos.html")).toContain(`data-i="tmLlaveOtro">${texto("es", "tmLlaveOtro")}<`);
+  });
+
   it("la llave lleva el primer nombre de la persona entre las contraseñas del aparato, y el texto lo dice", () => {
     expect(nombreVisible("es", "Ana Flores")).toBe("Sorteos de Ana");
     expect(texto("es", "tmLlaveSesion")).toContain("con tu primer nombre para que la reconozcas");
