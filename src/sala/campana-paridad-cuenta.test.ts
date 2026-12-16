@@ -105,7 +105,7 @@ class Rastro {
 }
 
 /** Las tablas que se sumaron después de grabar la foto (`workers/sala/src/volver.ts`): no cambian ninguna de las de antes. */
-const TABLAS_SUMADAS = ["campana_quitadas_nombres", "campana_vueltas"];
+const TABLAS_SUMADAS = ["campana_quitadas_nombres"];
 
 /** Lo que la sala guarda por dentro y no depende del azar: tablas, claves y valores fijos. */
 function foto(mundo: MundoDeSala, id: string): unknown {

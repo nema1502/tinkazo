@@ -373,8 +373,8 @@ export async function leerQuitadas(s: Sala, dep: DependenciasOrg = {}): Promise<
   return lista;
 }
 
-/** Cómo terminó el pedido de dejar volver a alguien: `cerrada` es que la lista ya no recibe gente. */
-export type RespuestaDeVolver = true | "cerrada" | FallaDeSala;
+/** Cómo terminó el pedido de dejar volver a alguien: `cerrada` es que la lista ya no recibe gente, y `llena`, que no le queda lugar. */
+export type RespuestaDeVolver = true | "cerrada" | "llena" | FallaDeSala;
 
 /** Deja que una persona quitada se anote de nuevo. Quien ya no estaba quitada cuenta como hecha: repetirlo es lo mismo que una vez. */
 export async function dejarVolver(s: Sala, cuenta: string, dep: DependenciasOrg = {}): Promise<RespuestaDeVolver> {
@@ -384,6 +384,7 @@ export async function dejarVolver(s: Sala, cuenta: string, dep: DependenciasOrg 
   const error = await motivoDe(r);
   if (r.status === 404 && error === "no-esta") return true;
   if (r.status === 409 && error === "cerrada") return "cerrada";
+  if (r.status === 429 && error === "llena") return "llena";
   return fallaConMotivo(r.status, error);
 }
 

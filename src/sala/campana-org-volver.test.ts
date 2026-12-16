@@ -53,6 +53,8 @@ describe("dejar volver", () => {
 
   it("cada falla vuelve con su motivo", async () => {
     expect(await dejarVolver(SALA, "GA", con(409, { error: "cerrada" }).dep)).toBe("cerrada");
+    expect(await dejarVolver(SALA, "GA", con(429, { error: "llena" }).dep)).toBe("llena");
+    expect(await dejarVolver(SALA, "GA", con(429, { error: "rapido" }).dep)).toBe("rechazo");
     expect(await dejarVolver(SALA, "GA", con(403, { error: "token" }).dep)).toBe("token");
     expect(await dejarVolver(SALA, "GA", con(404, { error: "no-existe" }).dep)).toBe("no-existe");
     expect(await dejarVolver(SALA, "GA", con(500, "roto").dep)).toBe("red");

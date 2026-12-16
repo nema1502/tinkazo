@@ -9,7 +9,7 @@ import { diaUtc, esCuentaValida, grupoDeIp, iguales } from "./logica";
 import { crearTablasDeEquipos, siguienteVersion } from "./registro";
 import type { Ejecutar } from "./registro";
 import { crearTablasDeVigilancia } from "./vigilancia-campana";
-import { crearTablasDeVuelta, esVuelta, olvidarNombresQuitados, recordarQuitada } from "./volver";
+import { crearTablaDeNombresQuitados, esVuelta, olvidarNombresQuitados, recordarQuitada } from "./volver";
 import { deHex, esPedidoLocal, verificarFirma } from "./firma";
 import type { VariablesDePrueba } from "./firma";
 import type { SelloEnLaRed } from "./cadena";
@@ -214,6 +214,11 @@ export function aforoDeLaSala(sql: Ejecutar): number {
   if (crudo === undefined || !/^\d{1,4}$/.test(crudo)) return CAMPANA_MAX;
   const aforo = Number(crudo);
   return aforo >= 1 && aforo < CAMPANA_MAX ? aforo : CAMPANA_MAX;
+}
+
+/** Si ya se anotaron todas las personas que entran en esta sala. */
+export function listaLlena(sql: Ejecutar): boolean {
+  return (sql<{ c: number }>("SELECT COUNT(*) AS c FROM equipos")[0]?.c ?? 0) >= aforoDeLaSala(sql);
 }
 
 /** Lo más largo que se guarda del nombre de la empresa en la lista de Tus campañas. */
@@ -682,8 +687,8 @@ export function crearTablasDeCampana(sql: Ejecutar): void {
     "CREATE TABLE IF NOT EXISTS campana_quitadas " +
       "(cuenta TEXT PRIMARY KEY, persona TEXT NOT NULL, llave TEXT NOT NULL, motivo TEXT NOT NULL)",
   );
-  // A quiénes se quitó y quiénes volvieron (`volver.ts`).
-  crearTablasDeVuelta(sql);
+  // El nombre cifrado de quien se quitó (`volver.ts`).
+  crearTablaDeNombresQuitados(sql);
   // Un aviso por cuenta ganadora. Repetir el pedido no agrega otra fila.
   sql("CREATE TABLE IF NOT EXISTS campana_avisos (cuenta TEXT PRIMARY KEY)");
 }
@@ -1210,7 +1215,7 @@ export function anotarPersona(
   // espera que nunca la va a abrir. Contar el envío de la conexión igual: el alta costó su llamada al proveedor.
   // El tope es el `aforo` firmado de la sala, o `CAMPANA_MAX` sin él: se mira en este mismo bloque sin esperas, así dos altas a
   // la vez no lo pasan.
-  if ((sql<{ c: number }>("SELECT COUNT(*) AS c FROM equipos")[0]?.c ?? 0) >= aforoDeLaSala(sql)) {
+  if (listaLlena(sql)) {
     contarEnvio(sql, alta.grupo, ritmo.ventana, false);
     return { ok: false, motivo: "llena" };
   }

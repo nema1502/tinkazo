@@ -111,7 +111,7 @@ con los bits sobrantes del final distintos de cero no es canónica y no verifica
 | `GET /v1/sala/<id>/campana/resultado` | Devuelve `{"sorteo","ganadoras","comprobante"}`, o `404` mientras no hay | Sin token. Se recuerda 2 segundos en el borde |
 | `POST /v1/sala/<id>/campana/quitar` | JSON `{"n","motivo"}`: saca a una persona antes del sello. `204` | Con el token. Hasta 200 bytes |
 | `GET /v1/sala/<id>/campana/quitadas` | `{"quitadas":[{"cuenta","motivo","n"?,"d"?}]}`: a quiénes se quitó, la última arriba, con su número y su nombre cifrado | Con el token. Nunca se recuerda (`no-store`) |
-| `POST /v1/sala/<id>/campana/volver` | JSON `{"cuenta"}`: esa persona se puede anotar de nuevo desde su celular. `204`. Con la lista cerrada o pasada la hora, `409 {"error":"cerrada"}`. Si no estaba quitada, `404 {"error":"no-esta"}` | Con el token. Hasta 200 bytes |
+| `POST /v1/sala/<id>/campana/volver` | JSON `{"cuenta"}`: esa persona se puede anotar de nuevo desde su celular. `204`. Con la lista cerrada o pasada la hora, `409 {"error":"cerrada"}`. Con la lista llena, `429 {"error":"llena"}` y sigue quitada. Si no estaba quitada, `404 {"error":"no-esta"}` | Con el token. Hasta 200 bytes |
 | `POST /v1/sala/<id>/campana/avisar` | JSON `{"cuenta"}`: avisa a una ganadora después del sorteo. `204` | Con el token. Hasta 200 bytes |
 | `GET /v1/sala/<id>/campana/entrega` | `{"codigos"}`: el código de entrega de cuatro cifras de cada ganadora, en orden de puesto. Solo en una campaña de personas ya sorteada | Con el token. Nunca se recuerda (`no-store`). No escribe nada |
 | `POST /v1/sala/<id>/campana/alta` | Sesión, datos cifrados, llave y pase. `201`, o `200` si ya estaba. Si ya estaba y la lista todavía acepta altas, el nombre cifrado de su fila pasa al nuevo (con la clave de la compu nueva) y sube su versión | Desde el sitio. Hasta 6.000 bytes |
@@ -171,8 +171,10 @@ El estado público suma `quitadas`, con cuántas personas salieron por cada moti
 a entrar, con el mismo token que pide quitar. Eso borra su marca y nada más: no la anota. La persona se anota otra vez desde su
 celular, con el pase y los topes de siempre, entra con un número nuevo y la lista la cuenta una sola vez. Tampoco suma de nuevo en
 las vías ni en las activaciones del día. El nombre de quien se quitó sigue cifrado, con la clave solo en la compu de quien organiza,
-y la sala lo borra al dejarla volver y al sellar la lista. Todo vive en dos tablas que se suman (`campana_quitadas_nombres` y
-`campana_vueltas`) y que se crean solas la primera vez que hacen falta, también en una sala creada antes.
+y la sala lo borra al dejarla volver y al sellar la lista. Vive en una tabla que se suma (`campana_quitadas_nombres`) y que se crea
+sola la primera vez que hace falta, también en una sala creada antes. Con la lista llena no la deja volver: seguiría sin poder
+anotarse. Que una persona ya había entrado se recuerda en una clave de la tabla `sala` con su huella (`vuelta:<huella>`), así que un
+alta solo suma una lectura.
 
 Avisar exige la fase `sorteada` y una cuenta que figure entre las ganadoras. En otro caso contesta
 `400 {"error":"no-gano"}`. Repetir el aviso contesta `204` y conserva una sola marca por cuenta.

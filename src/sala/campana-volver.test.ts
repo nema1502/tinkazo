@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { altaDe, campanaAbierta, montarMundo, personaDePrueba, type MundoDeSala, type PersonaDePrueba, type SalaDeCampana } from "./mundo-sala";
 
@@ -9,6 +10,7 @@ vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
  */
 const AHORA = Date.UTC(2026, 11, 16, 15, 0, 0);
 const NOMBRE = "N".repeat(60);
+const deVerdad = DatabaseSync.prototype.prepare;
 
 let mundo: MundoDeSala;
 let sala: SalaDeCampana;
@@ -172,6 +174,42 @@ describe("quién puede y hasta cuándo", () => {
   });
 });
 
+describe("con la lista llena", () => {
+  it("dice llena y la deja quitada, y cuando se libera un lugar la deja volver", async () => {
+    await quitar(numeroDe(ana));
+    sql("INSERT INTO sala (k, v) VALUES ('aforo', '1')");
+    const r = await dejarVolver(ana.cuenta);
+    expect([r.status, await cuerpoDe(r)]).toEqual([429, { error: "llena" }]);
+    expect((await cuerpoDe(await quitadas())).quitadas).toHaveLength(1);
+    await quitar(numeroDe(beto));
+    expect((await dejarVolver(ana.cuenta)).status).toBe(204);
+    expect((await altaDe(mundo, sala.id, ana)).status).toBe(201);
+    // Cerrada manda sobre llena, y a quien no se quitó la lista llena no le cambia la respuesta.
+    expect((await dejarVolver(ana.cuenta)).status).toBe(404);
+    expect((await fase({ fase: "cerrada" })).status).toBe(204);
+    expect(await cuerpoDe(await dejarVolver(beto.cuenta))).toEqual({ error: "cerrada" });
+  });
+});
+
+describe("el alta con el evento lleno de gente", () => {
+  // La sala es de un solo hilo y todas las altas pasan por ella: la vuelta de quitar no les suma armar tablas. La de las
+  // activaciones del día es de antes y la asegura su propia cuenta.
+  it("anotarse, por primera vez o al volver, no crea ninguna tabla de la vuelta", async () => {
+    await quitar(numeroDe(ana));
+    await dejarVolver(ana.cuenta);
+    const pedidas: string[] = [];
+    const preparar = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (this: DatabaseSync, consulta: string) {
+      pedidas.push(consulta);
+      return deVerdad.call(this, consulta);
+    });
+    expect((await altaDe(mundo, sala.id, ana)).status).toBe(201);
+    expect((await altaDe(mundo, sala.id, personaDePrueba(mundo, 3))).status).toBe(201);
+    preparar.mockRestore();
+    expect(pedidas.filter((c) => c.startsWith("INSERT INTO equipos"))).toHaveLength(2);
+    expect(pedidas.filter((c) => /^\s*(?:CREATE|ALTER|DROP)/iu.test(c) && !c.includes("campana_activaciones"))).toEqual([]);
+  });
+});
+
 describe("la lista de personas quitadas", () => {
   it("trae a cada una con su número, su nombre cifrado y el motivo, la última arriba, y nunca la huella de nadie", async () => {
     const [nAna, nBeto] = [numeroDe(ana), numeroDe(beto)];
@@ -198,15 +236,11 @@ describe("la lista de personas quitadas", () => {
   it("una sala de antes, sin las tablas nuevas, lista a quien ya se había quitado y la deja volver", async () => {
     await quitar(numeroDe(ana), "repetida");
     sql("DROP TABLE campana_quitadas_nombres");
-    sql("DROP TABLE campana_vueltas");
     expect(await cuerpoDe(await quitadas())).toEqual({ quitadas: [{ cuenta: ana.cuenta, motivo: "repetida" }] });
     sql("DROP TABLE campana_quitadas_nombres");
-    sql("DROP TABLE campana_vueltas");
     expect((await quitar(numeroDe(beto))).status).toBe(204);
     sql("DROP TABLE campana_quitadas_nombres");
-    sql("DROP TABLE campana_vueltas");
     expect((await dejarVolver(ana.cuenta)).status).toBe(204);
-    sql("DROP TABLE campana_vueltas");
     expect((await altaDe(mundo, sala.id, ana)).status).toBe(201);
   });
 });

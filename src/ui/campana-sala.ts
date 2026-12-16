@@ -2,6 +2,7 @@ import "../campana/campana-sala.css";
 import { campanasActivo } from "../campana/bandera";
 import { esLineaDePersona } from "../campana/forma-persona";
 import {
+  type FilaDeGanadora,
   accionesDelPuente,
   alCambiarElPuente,
   avisosPendientes,
@@ -562,6 +563,8 @@ const REINTENTO_DEL_DEPOSITO_MS = 5_000;
 const vigenteElDeposito = (edadMs: number): boolean => edadMs >= 0 && edadMs < VIDA_DE_LA_LECTURA_DEL_DEPOSITO_MS;
 /** Cuánto hay para arrepentirse de una quita antes de que la sala se entere. */
 const DESHACER_MS = 30_000;
+/** Con la lista cerrada el sorteo espera a la quita: se puede deshacer menos tiempo, y si hace falta la lista se vuelve a abrir. */
+const DESHACER_CERRADA_MS = 5_000;
 /** Si una quita no llegó a la sala, se vuelve a mandar sola: quitar dos veces es lo mismo que una. */
 const REINTENTO_QUITA_MS = 3_000;
 /** Si el pase no llega, se prueba otra vez a los 10 s y el QR de antes sigue. */
@@ -2670,8 +2673,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
 
   function elegirMotivo(n: number, motivo: MotivoDeSalida): void {
     preguntando.delete(n);
-    // La sala recién se entera a los 30 s: hasta entonces Deshacer no deja rastro.
-    const parar = deps.esperar(() => void mandarQuitar(n), DESHACER_MS);
+    // La sala recién se entera cuando pasa ese tiempo: hasta entonces Deshacer no deja rastro.
+    const parar = deps.esperar(() => void mandarQuitar(n), vista === "cerrada" ? DESHACER_CERRADA_MS : DESHACER_MS);
     pendientes.set(n, { motivo, parar });
     recordar();
     alCambiarLasFilas();
@@ -3509,6 +3512,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const mandar = deps.mandarPremio;
     if (!mandar || abriendoMandar) return;
     const s = sala;
+    // La ventana cambia lo que se ve en la pantalla: el código que estaba a la vista se tapa, como con el show.
+    codigos.tapar();
     abriendoMandar = true;
     const r = await Promise.resolve()
       .then(() => mandar.abrir({ llega, para }))
@@ -3529,9 +3534,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   /**
    * Lo que suma una fila del resultado en dólares: el monto de su puesto, siempre, y con su código en el panel el botón de
    * mandarlo, si esta sesión puede. El código es lo que dice a quién se le manda el premio: sin él no hay botón. La ventana
-   * de Mandar tapa la lista, así que dice de quién es el premio con el nombre y el código: dos nombres iguales no se confunden.
+   * de Mandar tapa la lista, así que dice de quién es el premio con el nombre y su lugar: dos nombres iguales no se confunden. El
+   * código no lo dice: la ventana se ve en la sala igual que el panel, y queda abierta sin límite de tiempo.
    */
-  function premioDeLaFila(puesto: number, nombre: string, codigo: string | undefined): HTMLElement[] {
+  function premioDeLaFila(puesto: number, { cuenta, nombre, codigo }: FilaDeGanadora): HTMLElement[] {
     const monto = montoDelPuesto(campana, puesto);
     if (monto === null) return [];
     const idioma = deps.idioma();
@@ -3539,8 +3545,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     dicho.className = "cpo-marca";
     dicho.textContent = premiosTexto([monto], idioma, true);
     if (codigo === undefined || !puedeMandar || !deps.mandarPremio) return [dicho];
-    const para = fmt("cpoMandarPara", { nombre, codigo });
-    return [dicho, boton(fmt("cpoMandarMonto", { monto: montoConCentavos(monto, idioma) }), "ghost", () => void mandarElPremio(monto, para))];
+    const para = fmt("cpoMandarPara", { nombre, n: puesto + 1 });
+    const mandar = boton(fmt("cpoMandarMonto", { monto: montoConCentavos(monto, idioma) }), "ghost", () => void mandarElPremio(monto, para));
+    mandar.dataset.mandarDe = cuenta;
+    return [dicho, mandar];
   }
 
   /** Cada ganadora con su botón de Avisar a y lo que dijo el servicio del acceso. Solo con el resultado en la sala. */
@@ -3580,7 +3588,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         // Sin servicio del acceso no hay nada que preparar ni que recibir: de la fila sale solo el código, si se tiene.
         // Sale tapado, y se mira de a uno.
         if (g.codigo !== undefined) li.append(...codigos.fila({ cuenta: g.cuenta, nombre: g.nombre, codigo: g.codigo }));
-        if (enDolares) li.append(...premioDeLaFila(i, g.nombre, g.codigo));
+        if (enDolares) li.append(...premioDeLaFila(i, g));
         return li;
       }
       if (g.alta !== "esperando" && g.alta.estado === "puede") {
@@ -3988,7 +3996,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       p.textContent = fmt("cpoSalio", { nombre: dicho, motivo });
       li.append(p);
       if (pendientes.has(f.n)) li.append(botonDeFila("cpoDeshacer", "deshacer", f.n, "ghost"));
-      // Con la lista cerrada el sorteo espera a la quita: quien ya está seguro no espera los 30 segundos.
+      // Con la lista cerrada el sorteo espera a la quita: quien ya está seguro no espera ni los 5 segundos.
       if (pendientes.has(f.n) && vista === "cerrada") li.append(botonDeFila("cpoQuitarAhora", "quitar-ahora", f.n, "ghost"));
       return li;
     }

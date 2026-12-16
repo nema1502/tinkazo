@@ -96,7 +96,7 @@ export function crearListaDeQuitadas(deps: DepsDeLasQuitadas): ListaDeQuitadas {
       vuelta++;
       filas = filas.filter((x) => x.cuenta !== f.cuenta);
     }
-    dicho = { clave: r === true ? "cpoVolvio" : r === "cerrada" ? "cpoVolverCerrada" : "cpoSinConexion", nombre };
+    dicho = { clave: r === true ? "cpoVolvio" : r === "cerrada" ? "cpoVolverCerrada" : r === "llena" ? "cpoVolverLlena" : "cpoSinConexion", nombre };
     deps.alCambiar();
     // El botón que se tocó se apagó o se fue con su fila: el foco queda en lo que sigue, sin sacárselo a otra cosa.
     if (document.activeElement !== document.body && document.activeElement !== null) return;

@@ -55,7 +55,8 @@
  *   GET    /v1/sala/<id>/campana/quitadas  Authorization: Bearer <token>, contesta 200 {"quitadas":[{"cuenta","motivo","n"?,"d"?}]}, la
  *                                           última arriba. "d" es su nombre cifrado. Cache-Control: no-store
  *   POST   /v1/sala/<id>/campana/volver    Authorization: Bearer <token> JSON {"cuenta"}: contesta 204 y esa persona se puede anotar de
- *                                           nuevo desde su celular. Con la lista cerrada 409 cerrada, y 404 no-esta si no se la quitó
+ *                                           nuevo desde su celular. Con la lista cerrada 409 cerrada, sin lugar 429 llena (sigue
+ *                                           quitada), y 404 no-esta si no se la quitó
  *   POST   /v1/sala/<id>/campana/avisar    Authorization: Bearer <token> JSON {"cuenta"} → 204
  *   POST   /v1/sala/<id>/campana/alta      JSON {"token","d","llave","p"?} → 201 {"cuenta"} o 200 {"cuenta","ya"}
  *   POST   /v1/sala/<id>/campana/alta      JSON {"google","d","llave","p"?,"perfil"?}: contesta 201 {"anotada":true} o 200 {"anotada":true,"ya":true}
@@ -187,6 +188,7 @@ import {
   modoSoloGoogle,
   paseDe,
   paseValido,
+  listaLlena,
   pasoLaHora,
   prealtaDeCampana,
   quitarPersona as quitarDeCampana,
@@ -1235,7 +1237,10 @@ export class Sala extends DurableObject<Env> {
   async dejarVolver(token: string, cuenta: string): Promise<Resultado> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
-    return dejarVolverACampana(this.sql, cuenta, this.dato("fase") === "abierta" && !pasoLaHora(this.sql, Date.now()));
+    return dejarVolverACampana(this.sql, cuenta, {
+      abierta: this.dato("fase") === "abierta" && !pasoLaHora(this.sql, Date.now()),
+      llena: listaLlena(this.sql),
+    });
   }
 
   /** Marca el aviso para una ganadora. El celular lo consulta con su propia llave. */

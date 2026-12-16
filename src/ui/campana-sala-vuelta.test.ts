@@ -173,6 +173,26 @@ describe("la lista de personas quitadas", () => {
     expect(dichos).toEqual(["La lista ya cerró. No puede volver nadie.", "Sin conexión. Probá de nuevo.", "Sin conexión. Probá de nuevo."]);
   });
 
+  it("con la lista llena dice que no hay lugar, la persona sigue ahí y se puede probar de nuevo", async () => {
+    enLaSala = [await quitada(1, "Ana")];
+    respuestas = ["llena", "llena"];
+    await abrirInscripcion(m, p);
+    await vi.waitFor(() => expect(nombres()).toEqual(["Ana"]));
+    dejar(0).click();
+    await suelta();
+    expect(texto(p, "#cpo-vuelta")).toBe("La lista está llena. No hay lugar para Ana.");
+    expect(nombres()).toEqual(["Ana"]);
+    m.idioma = "en";
+    p.pintar();
+    expect(texto(p, "#cpo-vuelta")).toBe("The list is full. There's no room for Ana.");
+    m.idioma = "es";
+    dejar(0).click();
+    await suelta();
+    dejar(0).click();
+    await suelta();
+    expect(texto(p, "#cpo-vuelta")).toBe("Ana puede anotarse otra vez. Que escanee el QR.");
+  });
+
   it("con la lista cerrada o pasada la hora no se ofrece, y al volver a abrirla sí", async () => {
     await abrirInscripcion(m, p);
     await alta(m, 1, "Ana");
@@ -224,7 +244,29 @@ describe("la lista de personas quitadas", () => {
 });
 
 describe("una quita con la lista ya cerrada", () => {
-  it("Quitar ahora no espera los treinta segundos, y mientras tanto el panel dice qué pasa", async () => {
+  it("el sorteo espera cinco segundos, no treinta, y en ese tiempo se puede deshacer", async () => {
+    await abrirInscripcion(m, p);
+    for (const [n, nombre] of [[1, "Ana"], [2, "Beto"], [3, "Nora"]] as const) await alta(m, n, nombre);
+    await vi.waitFor(() => expect(filasDe(p)).toHaveLength(3));
+    boton(p, "Cerrar la lista").click();
+    await confirmarCierre(m, p, "Cerrar con 3 personas");
+    await vi.waitFor(() => expect(m.cerradas.length).toBeGreaterThan(0));
+    botonDeFila(p, 1, "Quitar").click();
+    botonDeFila(p, 1, "Otro").click();
+    await m.correr(4_999);
+    botonDeFila(p, 1, "Deshacer").click();
+    await m.correr(30_000);
+    expect(m.quitadas).toEqual([]);
+    botonDeFila(p, 1, "Quitar").click();
+    botonDeFila(p, 1, "Otro").click();
+    await m.correr(4_999);
+    expect(m.quitadas).toEqual([]);
+    await m.correr(1);
+    await suelta();
+    expect(m.quitadas).toEqual([[1, "otro"]]);
+  });
+
+  it("Quitar ahora no espera los cinco segundos, y mientras tanto el panel dice qué pasa", async () => {
     await abrirInscripcion(m, p);
     await alta(m, 1, "Ana");
     await alta(m, 2, "Beto");

@@ -256,7 +256,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     expect(partes(filasDelResultado(p)[2] as HTMLLIElement)).toEqual(["Beto R.", "Avisar a Beto R.", "Ver código", "40,00 dólares digitales"]);
   });
 
-  it("Mandar abre con el premio de ese puesto, y el nombre y el código de esa fila", async () => {
+  it("Mandar abre con el premio de ese puesto, y el nombre y el lugar de esa fila", async () => {
     const m = mundo();
     const mandar = conMandar(m);
     const p = await enSorteada(m, { identidad: "persona", premios: ["400000000", "250000000", "105000000"] });
@@ -266,15 +266,15 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     expect(partes(filasDelResultado(p)[2] as HTMLLIElement)).toContain("10,50 dólares digitales");
     botonDeLaFila(p, 1, "Mandar 25,00").click();
     await suelta(3);
-    expect(mandar.abiertas).toEqual([{ llega: 250_000_000n, para: "Ganadora 2, código 7310" }]);
+    expect(mandar.abiertas).toEqual([{ llega: 250_000_000n, para: "Ganadora 2, lugar 2" }]);
     botonDeLaFila(p, 2, "Mandar 10,50").click();
     await suelta(3);
-    expect(mandar.abiertas[1]).toEqual({ llega: 105_000_000n, para: "Beto R., código 0042" });
+    expect(mandar.abiertas[1]).toEqual({ llega: 105_000_000n, para: "Beto R., lugar 3" });
     expect(texto(p, "#cpo-aviso")).toBe("");
   });
 
   // La ventana tapa la lista: lo que dice de quién es el premio tiene que alcanzar para no confundir dos puestos.
-  it("con dos ganadoras del mismo nombre, cada Mandar dice el código de su fila", async () => {
+  it("con dos ganadoras del mismo nombre, cada Mandar dice el lugar de su fila", async () => {
     const m = mundo();
     const mandar = conMandar(m);
     const p = await enSorteada(m, { identidad: "persona", premios: ["400000000", "250000000"] });
@@ -285,9 +285,42 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     botonDeLaFila(p, 0, "Mandar 40,00").click();
     await suelta(3);
     expect(mandar.abiertas).toEqual([
-      { llega: 250_000_000n, para: "Ana P., código 9036" },
-      { llega: 400_000_000n, para: "Ana P., código 0421" },
+      { llega: 250_000_000n, para: "Ana P., lugar 2" },
+      { llega: 400_000_000n, para: "Ana P., lugar 1" },
     ]);
+  });
+
+  // La ventana queda abierta sin límite de tiempo y se proyecta igual que el panel: no puede llevar el código.
+  it("Mandar no dice ningún código, y tapa el que estaba abierto antes de abrir la ventana", async () => {
+    for (const idioma of ["es", "en"] as const) {
+      const m = mundo();
+      const mandar = conMandar(m);
+      const p = await enSorteada(m, { identidad: "persona", premios: ["400000000", "250000000", "105000000"] });
+      m.idioma = idioma;
+      ponerPaso(resultado(TRES_CON_CODIGO()));
+      await suelta(3);
+      const queSeVe: string[] = [];
+      const puente = m.deps.mandarPremio;
+      const abrir = puente?.abrir;
+      if (!puente || !abrir) throw new Error("falta Mandar");
+      puente.abrir = async (premio) => {
+        queSeVe.push(document.documentElement.outerHTML);
+        return abrir(premio);
+      };
+      const verCodigo = idioma === "es" ? "Ver código" : "Show code";
+      botonDeLaFila(p, 1, verCodigo).click();
+      expect(filasDelResultado(p)[1]?.textContent).toContain("7310");
+      const b = botonDeLaFila(p, 1, idioma === "es" ? "Mandar 25,00" : "Send 25.00");
+      b.focus();
+      b.click();
+      await suelta(3);
+      expect(mandar.abiertas).toEqual([{ llega: 250_000_000n, para: idioma === "es" ? "Ganadora 2, lugar 2" : "Ganadora 2, place 2" }]);
+      expect(queSeVe).toHaveLength(1);
+      for (const codigo of ["0421", "7310", "0042"]) expect(queSeVe[0], codigo).not.toContain(codigo);
+      // La ventana devuelve el foco a lo que lo tenía al abrirse: tiene que ser el botón de ahora, y no uno que ya se fue.
+      expect((document.activeElement as HTMLElement | null)?.textContent).toBe(idioma === "es" ? "Mandar 25,00" : "Send 25.00");
+      cerrarTodos();
+    }
   });
 
   it("con otro envío en camino no se abre nada y arriba lo dice", async () => {
@@ -300,7 +333,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     botonDeLaFila(p, 0, "Mandar 40,00").click();
     await suelta(3);
     expect(texto(p, "#cpo-aviso")).toBe("Hay otro pago en camino. Probá en unos minutos.");
-    // Las filas siguen como estaban: nombre, código y monto a la vista, y el botón para probar más tarde.
+    // Las filas siguen como estaban: el nombre, el código tapado y el monto, y el botón para probar más tarde.
     expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Ver código", "40,00 dólares digitales", "Mandar 40,00"]);
     // Cuando después se abre bien, el aviso de antes se va.
     botonDeLaFila(p, 0, "Mandar 40,00").click();
@@ -373,7 +406,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     botonDeLaFila(p, 0, "Mandar 40,00").click();
     botonDeLaFila(p, 1, "Mandar 40,00").click();
     await suelta(3);
-    expect(mandar.abiertas).toEqual([{ llega: 400_000_000n, para: "Ana P., código 0421" }]);
+    expect(mandar.abiertas).toEqual([{ llega: 400_000_000n, para: "Ana P., lugar 1" }]);
     soltar();
     mandar.espera = null;
     await suelta(3);
@@ -451,7 +484,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Marked as notified.", "Show code", "40.00 digital dollars", "Send 40.00"]);
     botonDeLaFila(p, 1, "Send 40.00").click();
     await suelta(3);
-    expect(mandar.abiertas).toEqual([{ llega: 400_000_000n, para: "Winner 2, code 7310" }]);
+    expect(mandar.abiertas).toEqual([{ llega: 400_000_000n, para: "Winner 2, place 2" }]);
   });
 });
 

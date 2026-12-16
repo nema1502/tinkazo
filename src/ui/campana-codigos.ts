@@ -22,7 +22,7 @@ export interface CodigosTapados {
   fila: (de: { cuenta: string; nombre: string; codigo: string }) => HTMLElement[];
   /** Tapa el que esté a la vista. No hace nada si no hay ninguno. */
   tapar: () => void;
-  /** Rearma la lista con `armar` y le devuelve el foco al mismo botón de código que lo tenía. */
+  /** Rearma la lista con `armar` y le devuelve el foco al mismo botón que lo tenía: el de ver el código, o el de mandar el premio. */
   conElFoco: (lista: HTMLElement, armar: () => void) => void;
   detener: () => void;
 }
@@ -82,10 +82,13 @@ export function crearCodigosTapados(deps: DepsDeLosCodigos): CodigosTapados {
     },
     conElFoco: (lista, armar) => {
       const activo = document.activeElement;
-      const de = activo instanceof HTMLElement && lista.contains(activo) ? activo.dataset.codigoDe : undefined;
+      const tenia: Record<string, string | undefined> = activo instanceof HTMLElement && lista.contains(activo) ? { ...activo.dataset } : {};
       armar();
-      if (de === undefined) return;
-      [...lista.querySelectorAll<HTMLElement>("[data-codigo-de]")].find((x) => x.dataset.codigoDe === de)?.focus({ preventScroll: true });
+      for (const cual of ["codigoDe", "mandarDe"]) {
+        const de = tenia[cual];
+        if (de === undefined) continue;
+        [...lista.querySelectorAll<HTMLElement>("button")].find((x) => x.dataset[cual] === de)?.focus({ preventScroll: true });
+      }
     },
     detener: () => {
       soltar();
