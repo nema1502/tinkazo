@@ -2054,6 +2054,8 @@
   .cards3 .conf-unica .ico { grid-row: 1 / span 2; margin-top: 2px; }
   .cards3 .conf-unica h3 { margin-top: 0; }
   .cards3 .conf-unica p { font-size: clamp(16px, 1.5vw, 19px); max-width: 78ch; }
+  /* "Hecho con" y el logo, al pie de la tarjeta y en la columna del texto: con la marca de la izquierda en dos filas, sin esto caería debajo de ella. */
+  .cards3 .conf-unica .built-on { grid-column: 2; margin-top: 8px; }
   @media (max-width: 560px) { .cards3 .conf-unica { display: block; } .cards3 .conf-unica h3 { margin-top: 12px; } }
   /* Sin una palabra sola en el último renglón de los títulos y de los textos de lectura (portada y páginas de lectura; la herramienta no). */
   body:not([data-vista="app"]) main :is(h2, h3, summary) { text-wrap: balance; }
