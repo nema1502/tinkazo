@@ -5,14 +5,14 @@ import { T, getLang, onLangChange, t } from "../i18n";
 import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
 import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
-import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
+import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
 import { resultadoDelSello } from "../sorteo-local";
 import { LECTURA_DE_LA_TARJETA_S, arranqueDelShow, juegoTrasLaLlegada, msHasta } from "../arranque-del-show";
 import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla, type Ancla } from "../reloj-de-la-ronda";
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
-import { type FinDeLaGrabacion, grabarElSorteo } from "./grabar-sorteo";
+import { type FinDeLaGrabacion, grabarElSorteo, loQueYaQuedo } from "./grabar-sorteo";
 import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
@@ -67,18 +67,80 @@ import { pagosActivos } from "../stellar/pagos-bandera";
 import { cobroPorUso } from "../stellar/cobro-oficial";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
 
-/** Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). */
+/**
+ * Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). `pedidos`: cuántas veces se le pide a los
+ * relays y cuánto se espera entre una y otra. Sin decirlo, los doce intentos de siempre, cada dos segundos.
+ */
 async function resolveBeacon(
   round: number,
   onAttempt: (attempt: number, total: number) => void,
+  pedidos: { attempts?: number; delayMs?: number } = {},
 ): Promise<Beacon> {
   // El modo stand nunca toca la red para elegir, con o sin internet: no hay dos caminos ni detección de red que falle en vivo.
   if (enStand()) return faroDeStand(round);
   // Con plazo por pedido: un relay colgado cuenta como uno que falló, y se pasa al siguiente (`pedido-con-plazo.ts`).
-  const { signature } = await fetchRound(round, { onAttempt, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
+  const { signature } = await fetchRound(round, { ...pedidos, onAttempt, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
   // En un worker, que la cuenta regresiva levantó: la cortina no se traba.
   if (!(await verifyRoundAsync(round, signature))) throw new Error("bad-signature");
   return { round, randomness: bytesToHex(randomnessOf(signature)), signature };
+}
+
+/**
+ * Las esperas entre un pedido y el siguiente del número que tarda (`seguirPidiendoElNumero`): de 5 a 10 segundos, siempre
+ * las mismas (el show es reproducible: nada sale al azar). Después de la última, se sigue con ella.
+ */
+export const ESPERAS_DEL_NUMERO_MS = [5_000, 7_500, 10_000] as const;
+
+/**
+ * Cuánto se pide el número solo antes de devolverle a la sala un botón. Un corte corto pasa antes; si la red de ese lugar
+ * no deja llegar al número, quien organiza tiene que enterarse y poder hacer algo (cambiar de red, o empezar de nuevo).
+ */
+export const AVISO_DEL_NUMERO_MS = 5 * 60_000;
+
+/**
+ * El número del sorteo no llegó con los doce intentos de `resolveBeacon`: se lo sigue pidiendo solo, sin que nadie toque
+ * Reintentar, a los cuatro relays de una vez y cada 5 a 10 segundos (`ESPERAS_DEL_NUMERO_MS`), mientras el sello siga en
+ * pantalla sin sortear. La lista no cambia y el ganador va a ser el mismo: el número ya está elegido por el sello. Devuelve
+ * el número comprobado, o `null` si el sello se soltó o ya se sorteó. Una firma que no cuadra corta como siempre
+ * (`bad-signature`). Hasta el 13 de diciembre de 2026 la sala miraba "Tocá Reintentar el sorteo" y no seguía sola.
+ *
+ * Si pasan cinco minutos (`AVISO_DEL_NUMERO_MS`) se llama a `alTardar`, que lo dice con su botón, y se lo sigue pidiendo
+ * igual. Recibe `pedirYa`, que corta la espera en curso y vuelve a contar los cinco minutos.
+ */
+async function seguirPidiendoElNumero(sello: NonNullable<typeof app.frozen>, alTardar: (pedirYa: () => void) => void): Promise<Beacon | null> {
+  let cortarLaEspera: () => void = () => undefined;
+  let aviso: ReturnType<typeof setTimeout> | undefined;
+  const armarElAviso = (): void => {
+    clearTimeout(aviso);
+    aviso = setTimeout(() => {
+      if (app.frozen !== sello || app.drawn) return;
+      alTardar(() => {
+        armarElAviso();
+        cortarLaEspera();
+      });
+    }, AVISO_DEL_NUMERO_MS);
+  };
+  armarElAviso();
+  try {
+    for (let i = 0; ; i++) {
+      const espera = ESPERAS_DEL_NUMERO_MS[Math.min(i, ESPERAS_DEL_NUMERO_MS.length - 1)];
+      await new Promise<void>((r) => {
+        const reloj = setTimeout(r, espera);
+        cortarLaEspera = () => {
+          clearTimeout(reloj);
+          r();
+        };
+      });
+      if (app.frozen !== sello || app.drawn) return null;
+      try {
+        return await resolveBeacon(sello.round, () => undefined, { attempts: QUICKNET.relays.length, delayMs: 0 });
+      } catch (e) {
+        if (e instanceof Error && e.message === "bad-signature") throw e;
+      }
+    }
+  } finally {
+    clearTimeout(aviso);
+  }
 }
 
 /** La acción corresponde al sello que falló; nunca se hereda al siguiente sorteo. */
@@ -86,9 +148,6 @@ let recuperacion: { sello: NonNullable<typeof app.frozen>; accion: AccionError }
 
 /** Ya se abrió "Protegé tu cuenta" en este intento de sortear: si vuelve a pedirla, se dice y no se repite. */
 let protegiendoElSorteo = false;
-
-/** Un sorteo está pasando por las compuertas del modo Oficial (el paso de la cuenta, el acceso). */
-let enLasCompuertas = false;
 
 /**
  * `adelantado`: lo lanza la espera en grande en los últimos segundos antes de que nazca el número (`freeze.ts`), para
@@ -100,9 +159,10 @@ export async function draw(opciones: { adelantado?: boolean } = {}): Promise<voi
     return;
   }
   recuperacion = null;
-  // El sorteo ya se jugó y falta grabarlo (falló, o la billetera no lo aprobó): el botón vuelve a probar, sin otro show.
+  // El sorteo ya se jugó y falta grabarlo (falló, quedó por guardar o la billetera no lo aprobó): el botón vuelve a
+  // probar, sin otro show. Es un toque de la persona: si a la cuenta le falta un paso, se le abre (`preguntarAntesDeGrabar`).
   if (porGrabar && porGrabar.sello === app.frozen && app.drawn) {
-    await grabarAparte({ ...porGrabar, pagarConMiCuenta: tomarLaEleccion() });
+    await grabarAparte({ ...porGrabar, pagarConMiCuenta: tomarLaEleccion() }, null, { aPedido: true });
     return;
   }
   if (!app.frozen || app.drawn || sorteoEnMarcha(app.frozen)) return;
@@ -129,36 +189,10 @@ export async function draw(opciones: { adelantado?: boolean } = {}): Promise<voi
  */
 async function sortear(adelantado = false): Promise<void> {
   if (!app.frozen) return;
-  // En modo Oficial, si la memoria dice que a la cuenta le falta activarse, el paso «Dejá tu cuenta lista» antes de
-  // sortear. Solo la memoria y sin red: el sorteo se lanza solo desde la espera. Fuera del modo Oficial no se baja nada.
-  if (app.frozen.raffleId !== undefined && network.name === "mainnet") {
-    // Un toque mientras otro sigue en las compuertas no hace nada: el botón se apaga recién después de ellas, y con el
-    // portero lento (hasta 6 s) un segundo toque pedía otra firma del mismo sorteo.
-    if (enLasCompuertas) return;
-    enLasCompuertas = true;
-    try {
-      let flujo: typeof import("./cuenta-lista-flujo") | null = null;
-      try {
-        flujo = await import("./cuenta-lista-flujo");
-      } catch {
-        // No bajó: el sorteo sigue sin la compuerta. Ya está sellado, así que la cuenta estaba lista al sellar; si igual
-        // le faltara algo, el sorteo falla antes de firmar y lo dice. Frenarlo acá lo dejaba muerto hasta recargar.
-        flujo = null;
-      }
-      if (flujo && flujo.faltaEnLaMemoria() && !(await flujo.cuentaListaParaGrabar("sorteo", { volverA: document.getElementById("btn-draw"), alSeguir: pedirPantallaDelSorteo }))) {
-        // Salió del paso sin dejar la cuenta lista: no se sortea, y se dice por qué, con el botón para volver a probar.
-        // Hasta el 16 de noviembre de 2026 no se decía nada, y lanzado desde la espera en grande la dejaba sin salida.
-        if (app.frozen && !app.drawn) cortoLaCompuerta("drawCuentaSinLista");
-        return;
-      }
-      if (!app.frozen || app.drawn) return;
-      // Con el cobro por uso del modo Oficial, ninguna firma del sorteo sin el acceso de la cuenta (`sin-sorteos.ts`).
-      if (cobroPorUso() && !(await accesoOficialParaSortear())) return;
-      if (!app.frozen || app.drawn) return;
-    } finally {
-      enLasCompuertas = false;
-    }
-  }
+  // Las dos preguntas del modo Oficial (si a la cuenta le falta un paso y si el portero le da acceso) no van acá sino con
+  // la grabación (`preguntarAntesDeGrabar`): la lista ya está sellada y el ganador ya está decidido, así que el show sale
+  // aunque el servicio de Tinkazo no conteste, y ninguna firma sale sin el sí del portero. Hasta el 13 de diciembre de
+  // 2026 iban antes del show, y con el portero callado la sala miraba un error en lugar del juego.
   // "Sortear pagando con mi cuenta", si se eligió: vale para este intento y no se hereda al siguiente.
   const pagarConMiCuenta = tomarLaEleccion();
   // Tiene que correr dentro del clic: los navegadores no dejan hablar a una
@@ -199,7 +233,8 @@ async function sortear(adelantado = false): Promise<void> {
   // Un Amigo secreto tampoco: no hay show ni lugares que mostrar, el resultado es la lista entera con su enlace.
   const deAUnoPorElSello = nWinners > 1 && !orden && !amigo && !enEnsayo() && !enStand() && !deCampana;
   const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, undefined, deAUnoPorElSello ? 1 : undefined);
-  const tarjeta: Previa | null = card ? { card, game: juego } : null;
+  /** La tarjeta que está arriba. Si el número tarda se va, y el juego abre la suya cuando llega (`playGame`). */
+  let tarjeta: Previa | null = card ? { card, game: juego } : null;
   // Sin tarjeta, la cortina mientras llega el número. Desde la espera en grande, ella misma hace de cortina hasta que
   // el show la tapa (espera.ts), y si algo falla se queda, con la pantalla completa. En un Amigo secreto, ninguna de
   // las dos: no hay juego que anunciar, y la sala no tiene que leer nada que hable del orden.
@@ -235,7 +270,7 @@ async function sortear(adelantado = false): Promise<void> {
 
     // Lanzado por la espera en grande: el número llega con un pedido que espera su nacimiento, y esa llegada es la hora
     // cero del juego (el ancla). Si el servicio que retiene no contesta, o la firma no da, como siempre.
-    const conAncla = adelantado && !enStand();
+    let conAncla = adelantado && !enStand();
     // La cuenta regresiva ya la pidió unos segundos antes (`freeze.ts`): esta es la misma, también en Rápido.
     ancla = conAncla ? await anclaDeLaRondaUnaVez(sello.round) : null;
     let beacon: Beacon | null = null;
@@ -251,13 +286,71 @@ async function sortear(adelantado = false): Promise<void> {
         // que hay entre un intento y el siguiente.
         const falta = enStand() ? 0 : msHasta(roundTime(sello.round), horaDeLaRonda() * 1000);
         if (falta > 0) await new Promise((r) => setTimeout(r, falta));
-        beacon = await resolveBeacon(sello.round, (attempt, total) => {
-          if (attempt > 1) status.textContent = T[getLang()].drandTry(attempt, total);
-        });
+        try {
+          beacon = await resolveBeacon(sello.round, (attempt, total) => {
+            if (attempt > 1) status.textContent = T[getLang()].drandTry(attempt, total);
+          });
+        } catch (e) {
+          if (e instanceof Error && e.message === "bad-signature") throw e;
+          // El número tarda: se lo sigue pidiendo solo, sin que nadie toque Reintentar. La tarjeta se va (cuando llegue,
+          // el juego abre la suya) y la pantalla completa se queda para el show. La línea lo dice en la página y, con la
+          // espera en grande abierta, en lugar de su "Ya casi", sin botón (`espera.ts`).
+          tarjeta?.card.hide();
+          tarjeta = null;
+          cortina?.cerrar();
+          const sigueProbando = (): void => {
+            status.className = "txstatus";
+            status.textContent = t("drandSigo");
+            verError(status, undefined, undefined, { sigueSolo: true });
+          };
+          sigueProbando();
+          try {
+            beacon = await seguirPidiendoElNumero(sello, (pedirYa) => {
+              // Ya pasó demasiado para una línea calma: el motivo y Reintentar, en la página y en la espera en grande. El
+              // sorteo sigue en marcha y el número se sigue pidiendo: el toque lo pide en el momento, no lanza otro sorteo.
+              const accion: AccionError = {
+                texto: t("drawRetry"),
+                ejecutar: () => {
+                  if (recuperacion?.accion !== accion) return;
+                  recuperacion = null;
+                  btn.disabled = true;
+                  btn.classList.remove("lista");
+                  btn.textContent = t("fetching");
+                  sigueProbando();
+                  pedirYa();
+                },
+              };
+              recuperacion = { sello, accion };
+              btn.disabled = false;
+              btn.classList.add("lista");
+              btn.textContent = accion.texto;
+              status.className = "txstatus bad";
+              status.textContent = t("drandDown");
+              verError(status, accion);
+            });
+          } finally {
+            // Llegó, se soltó el sello o la firma no cuadra: el botón ya no pide el número.
+            if (recuperacion?.sello === sello) {
+              recuperacion = null;
+              // Con el sello soltado, el botón ya es de otro sorteo: no se lo apaga.
+              if (app.frozen === sello) {
+                btn.disabled = true;
+                btn.classList.remove("lista");
+              }
+            }
+          }
+          if (!beacon) {
+            sinShow();
+            return;
+          }
+          // La sala ya no va a la hora fija que daba la llegada: el juego arranca cuando termina su tarjeta.
+          conAncla = false;
+        }
         llegada = performance.now();
         status.style.display = "none";
       }
     } catch (e) {
+      // La firma del número no cuadra: se dice, con el botón para volver a probar.
       sinShow();
       btn.disabled = false;
       // Sigue siendo lo único que hay que hacer: el pulso vuelve, y el mensaje se ve aunque se haya apretado la barra.
@@ -278,7 +371,8 @@ async function sortear(adelantado = false): Promise<void> {
     // (`sorteo-local.ts`). Con sello, el contrato hace la misma cuenta y no puede dar otro: al grabarlo se comparan.
     const winners = resultadoDelSello({ listHash, count: names.length, numWinners: nWinners }, beacon);
     // Hay resultado: la tarjeta sigue con la cuenta de la sala, y después el juego. Lanzado por la espera, a la hora fija
-    // que da la llegada del número; el estadio arranca a esa misma hora (`en-hora.ts`).
+    // que da la llegada del número; el estadio arranca a esa misma hora (`en-hora.ts`). Si el número tardó y llegó con
+    // los pedidos solos, el juego abre su tarjeta entera y arranca cuando ella termina, como sin la espera.
     const terminaEn = conAncla ? llegada + juegoTrasLaLlegada(conCuenta()) * 1000 : null;
     hayResultado(terminaEn !== null ? { terminaEn } : undefined);
 
@@ -295,11 +389,12 @@ async function sortear(adelantado = false): Promise<void> {
     // El sorteo de una campaña tampoco (`deCampana`, arriba): su panel esconde «Siguiente premio» y avisa a los celulares
     // con los lugares todos al revelar, así que la sala ve sus premios en un solo show. Es la misma pregunta que hace `reveal`.
     const deAUno = winners.length > 1 && deAUnoPorElSello;
-    app.drawn = { beacon, winners, ...(deAUno ? { revelados: 1 } : {}) };
+    const cuenta = currentSession()?.address;
+    app.drawn = { beacon, winners, ...(deAUno ? { revelados: 1 } : {}), ...(cuenta ? { cuenta } : {}) };
     // Con sello, el sorteo se graba aparte y el show no lo espera. Con la billetera propia, recién después del show:
     // su ventana para aprobar no puede tapar el juego. Con las demás cuentas, ya: la grabación espera sola el margen
     // de la cadena mientras se juega.
-    const graba: PorGrabar | null = raffleId !== undefined ? { sello, beacon, winners, pagarConMiCuenta } : null;
+    const graba: PorGrabar | null = raffleId !== undefined ? { sello, beacon, winners, pagarConMiCuenta, ...(cuenta ? { cuenta } : {}) } : null;
     fijado = { beacon, winners, graba };
     // Mis sorteos lo sabe ya, antes del show: con sus ganadores y por guardar. Si la pestaña se cierra o se recarga
     // durante el show, la fila ofrece Guardarlo ahora. Hasta el 16 de noviembre de 2026 se anotaba recién con el
@@ -422,6 +517,8 @@ interface PorGrabar {
   beacon: Beacon;
   winners: number[];
   pagarConMiCuenta: boolean;
+  /** La cuenta que estaba entrada al sortear: es la que lo guarda, y en su Mis sorteos queda anotado. */
+  cuenta?: string;
 }
 
 /** El sorteo de la pantalla cuya grabación no terminó bien: el botón de sortear la vuelve a probar (`draw`). */
@@ -453,57 +550,98 @@ const cajaDeLaGrabacion = (): HTMLElement => document.getElementById("grab-estad
 /** El sorteo que se graba sigue siendo el de la pantalla (no se pasó al siguiente premio). */
 const sigueEnPantalla = (g: PorGrabar): boolean => app.frozen === g.sello && app.drawn?.beacon === g.beacon;
 
+/** Cómo se lanza un intento de grabar (`grabarAparte`). */
+interface IntentoDeGrabar {
+  /** Lo pidió la persona (Guardar el sorteo, o volver de proteger la cuenta): si a la cuenta le falta un paso, se abre. */
+  aPedido?: boolean;
+  /** El reintento solo de cada minuto (`alQuedarPorGuardar`): no vuelve a decir «Guardando», no abre nada ni apaga el botón. */
+  solo?: boolean;
+}
+
+/**
+ * Ahora hay otra cuenta entrada que la que hizo el sorteo. No lo guarda ella, igual que en Mis sorteos: la firma, el costo
+ * y el acceso serían de otra persona. Sin ninguna cuenta entrada decide el camino de siempre, que no tiene con qué firmar.
+ */
+function esDeOtraCuenta(g: PorGrabar): boolean {
+  const ahora = currentSession()?.address;
+  return !!g.cuenta && !!ahora && ahora !== g.cuenta;
+}
+
 /**
  * Graba aparte un sorteo que la sala ya vio (`grabar-sorteo.ts`): cuando la cadena lo acepta, con los reintentos de
  * siempre. Mientras tanto el resultado dice que se está guardando, y al terminar lo dice y completa el comprobante con
  * el enlace del sorteo grabado. Si la pantalla ya pasó a otro sorteo, sigue igual y lo anota en Mis sorteos. Si no se
- * puede, el ganador no cambia: lo dice, con el botón para volver a probar, y Mis sorteos lo puede terminar más tarde.
- * No lanza nunca: el show ya está en marcha.
+ * puede, el ganador no cambia: lo dice, y si es algo que se arregla solo queda por guardar y se vuelve a probar solo
+ * (`alQuedarPorGuardar`). Mis sorteos lo puede terminar más tarde. No lanza nunca: el show ya está en marcha.
+ *
+ * Antes de pedir ninguna firma, las dos preguntas del modo Oficial (`preguntarAntesDeGrabar`). Un intento que no es el
+ * primero mira antes si el sorteo ya quedó grabado (lo grabó otro intento, Mis sorteos u otra persona): con los mismos
+ * ganadores cuenta como guardado, sin preguntarle nada al portero. El primero lo mira si algo no lo deja seguir (esas
+ * preguntas, o que ahora haya otra cuenta entrada): la sala lo lee guardado en el momento, y no un error ni al minuto.
  */
-async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = null): Promise<void> {
+async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = null, o: IntentoDeGrabar = {}): Promise<void> {
   const raffleId = g.sello.raffleId;
   if (raffleId === undefined) return;
   // Ya se está grabando este sorteo: otro toque no manda otra grabación. Las de otros sellos siguen cada una por su lado.
-  if (grabandoAhora.has(g.sello)) return;
+  // Si el que corre es el reintento solo, que deja el botón encendido, el toque se contesta: se está guardando.
+  if (grabandoAhora.has(g.sello)) {
+    if (o.aPedido && sigueEnPantalla(g)) decirQueSeGuarda();
+    return;
+  }
   grabandoAhora.add(g.sello);
+  // Este intento reemplaza al reintento solo que estuviera esperando su minuto.
+  soltarElReintento(g.sello);
+  const espera = contarLaVuelta(g.sello, o.solo === true);
   // Con celulares mirando, la grabación espera su puerta (`puerta-de-la-grabacion.ts`). Mientras tanto, y hasta que
   // quede guardado, salir de la página pregunta: cerrar justo después de quién gana lo dejaría sin grabar.
   const conCelulares = puerta !== null && hayEspectadores(g.sello);
   if (conCelulares) window.addEventListener("beforeunload", avisarAntesDeSalir);
-  // Hasta que quede guardado, el botón de sortear de este sello la vuelve a probar (con el botón apagado mientras va).
-  porGrabar = g;
+  // Hasta que quede guardado, el botón de sortear de este sello la vuelve a probar (con el botón apagado mientras va). Un
+  // reintento solo de un sorteo que ya no está en pantalla no toca el botón del que sí está.
+  if (sigueEnPantalla(g)) porGrabar = g;
   const caja = cajaDeLaGrabacion();
   const escribir = (texto: string): void => {
-    if (!sigueEnPantalla(g)) return;
-    limpiarDetalle(caja.id);
-    caja.style.display = "block";
-    caja.className = "txstatus";
-    caja.dataset.grabacion = "guardando";
-    caja.textContent = texto;
+    if (sigueEnPantalla(g)) escribirQueSeGuarda(caja, texto);
   };
-  escribir(t("grabGuardando"));
-  const btn = document.getElementById("btn-draw");
-  if (btn instanceof HTMLButtonElement && sigueEnPantalla(g)) btn.disabled = true;
-  let fin: FinDeLaGrabacion;
+  // El reintento solo deja la línea calma y el botón como están: se ve el cambio recién cuando queda guardado. Apagar el
+  // botón dejaba Guardar el sorteo muerto mientras el portero tardaba, y un toque justo ahí no hacía nada.
+  if (!o.solo && sigueEnPantalla(g)) decirQueSeGuarda();
+  let fin: FinDeLaGrabacion | { estado: "otra-cuenta" };
+  /** Cuántas veces este intento llegó al paso de la firma (`seArreglaSolo`). */
+  let firmas = 0;
   try {
     const [{ errorKey }, { avisoDelReintento }] = await Promise.all([import("../stellar/errores"), import("./sorteo-seguro")]);
     if (puerta) await puerta;
-    fin = await grabarElSorteo({
-      raffleId,
-      round: g.sello.round,
-      signature: g.beacon.signature,
-      esperados: g.winners,
-      pagarConMiCuenta: g.pagarConMiCuenta,
-      // Con la billetera propia, se ve lo que hay que aprobar: es lo único que tiene que hacer la persona.
-      alPaso: (step, detail) => {
-        if (step === "signing" && currentSession()?.aMano === true && sigueEnPantalla(g)) showTxStatus(caja.id, step, detail);
-      },
-      // Dice lo que pasó: la red no contestó, estaba ocupada, todavía no se puede grabar u otra cosa.
-      alReintentar: (proximo, total, e) => {
-        const aviso = avisoDelReintento(errorKey(e));
-        escribir(aviso === "drawTry" ? T[getLang()].drawTry(proximo, total) : t(aviso).replace("{i}", String(proximo)).replace("{n}", String(total)));
-      },
-    });
+    const primero = !o.solo && !o.aPedido;
+    const grabar = async (): Promise<typeof fin> => {
+      const ya = primero && !esDeOtraCuenta(g) ? null : await loQueYaQuedo(raffleId, g.winners);
+      if (ya) return ya;
+      // La red ya dijo que está grabado y todavía no se deja leer: el reintento solo lee, no vuelve a mandar nada. Un servidor
+      // atrasado que no lo ve dejaría pasar la simulación, y sería otra firma del mismo sorteo.
+      if (o.solo && espera.yaGrabado !== null) return { estado: "fallo", error: espera.yaGrabado };
+      if (esDeOtraCuenta(g)) return { estado: "otra-cuenta" };
+      const no = await preguntarAntesDeGrabar(o.aPedido === true);
+      if (no) return (primero ? await loQueYaQuedo(raffleId, g.winners) : null) ?? { estado: "fallo", error: no.error };
+      return grabarElSorteo({
+        raffleId,
+        round: g.sello.round,
+        signature: g.beacon.signature,
+        esperados: g.winners,
+        pagarConMiCuenta: g.pagarConMiCuenta,
+        // Con la billetera propia, se ve lo que hay que aprobar: es lo único que tiene que hacer la persona.
+        alPaso: (step, detail) => {
+          if (step === "signing") firmas++;
+          if (step === "signing" && currentSession()?.aMano === true && sigueEnPantalla(g)) showTxStatus(caja.id, step, detail);
+        },
+        // Dice lo que pasó: la red no contestó, estaba ocupada, todavía no se puede grabar u otra cosa.
+        alReintentar: (proximo, total, e) => {
+          if (o.solo) return;
+          const aviso = avisoDelReintento(errorKey(e));
+          escribir(aviso === "drawTry" ? T[getLang()].drawTry(proximo, total) : t(aviso).replace("{i}", String(proximo)).replace("{n}", String(total)));
+        },
+      });
+    };
+    fin = await grabar();
   } catch (e) {
     fin = { estado: "fallo", error: e };
   } finally {
@@ -511,14 +649,175 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
     grabandoAhora.delete(g.sello);
     if (conCelulares) window.removeEventListener("beforeunload", avisarAntesDeSalir);
   }
-  if (fin.estado !== "fallo" && porGrabar === g) porGrabar = null;
+  if ((fin.estado === "guardado" || fin.estado === "no-coincide") && porGrabar === g) porGrabar = null;
   try {
+    if (fin.estado === "guardado" || fin.estado === "no-coincide") esperas.delete(g.sello);
     if (fin.estado === "guardado") alGuardar(g, fin.txHash);
     else if (fin.estado === "no-coincide") alNoCoincidir(g, fin.esperados, fin.grabados);
-    else await alNoGuardar(g, fin.error);
+    else if (fin.estado === "otra-cuenta") alSerDeOtraCuenta(g);
+    else await alNoGuardar(g, fin.error, o, firmas);
   } catch (e) {
     console.warn("[tinkazo] no se pudo decir cómo terminó la grabación", e);
   }
+}
+
+/** La línea de que se está guardando, o de en qué va: sin alarma. */
+function escribirQueSeGuarda(caja: HTMLElement, texto: string): void {
+  limpiarDetalle(caja.id);
+  caja.style.display = "block";
+  caja.className = "txstatus";
+  caja.dataset.grabacion = "guardando";
+  caja.textContent = texto;
+}
+
+/** El sorteo de la pantalla se está guardando: la línea lo dice y el botón se apaga hasta que se sepa cómo terminó. */
+function decirQueSeGuarda(): void {
+  escribirQueSeGuarda(cajaDeLaGrabacion(), t("grabGuardando"));
+  const btn = document.getElementById("btn-draw");
+  if (btn instanceof HTMLButtonElement) btn.disabled = true;
+}
+
+/**
+ * Las dos preguntas del modo Oficial antes de pedir la firma del sorteo, que hasta el 13 de diciembre de 2026 iban antes
+ * del show: si la memoria dice que a la cuenta le falta activarse (`faltaEnLaMemoria`, sin red) y, con el cobro por uso,
+ * si el portero dice que tiene acceso (`accesoParaSortear`). Sortear lo que ya está sellado no gasta sorteos oficiales.
+ * `null` si se puede pedir la firma; si no, el error que lo dice, como el candado de antes de la firma (`envio-sdk.ts`),
+ * que sigue en su lugar por si se llega por otro camino. El portero que no contesta (o el módulo que no baja) es algo
+ * que se arregla solo: `alNoGuardar` lo deja por guardar y lo vuelve a probar solo.
+ *
+ * Los pasos de la cuenta (activarla, o el cupón del acceso) se abren solo si la persona tocó Guardar el sorteo
+ * (`aPedido`): nunca encima del show ni solos. Fuera del modo Oficial no se pregunta nada.
+ */
+async function preguntarAntesDeGrabar(aPedido: boolean): Promise<{ error: unknown } | null> {
+  if (network.name !== "mainnet") return null;
+  const volverA = document.getElementById("btn-draw");
+  let flujo: typeof import("./cuenta-lista-flujo") | null = null;
+  try {
+    flujo = await import("./cuenta-lista-flujo");
+  } catch {
+    // No bajó: se sigue sin la pregunta. Ya está sellado, así que la cuenta estaba lista al sellar; si igual le faltara
+    // algo, la firma falla antes de salir y lo dice. Frenarlo acá lo dejaba sin guardar hasta recargar.
+    flujo = null;
+  }
+  if (flujo?.faltaEnLaMemoria() && !(aPedido && (await flujo.cuentaListaParaGrabar("sorteo", { volverA })))) return { error: new Error("account-not-ready") };
+  if (!cobroPorUso()) return null;
+  try {
+    const [{ accesoParaSortear }, { errorDelAcceso }] = await Promise.all([import("./sin-sorteos"), import("../stellar/acceso-oficial")]);
+    const a = await accesoParaSortear({ volverA, conPaso: aPedido });
+    return a.que === "sigue" ? null : { error: errorDelAcceso(a) };
+  } catch (e) {
+    // No bajó la pregunta: no se firma, y queda por guardar como un corte de la red.
+    return { error: e };
+  }
+}
+
+/** Cada cuánto se vuelve a probar solo un sorteo que quedó por guardar (`alQuedarPorGuardar`), mientras la página siga abierta. */
+export const REINTENTO_DE_LA_GRABACION_MS = 60_000;
+
+/**
+ * Cuántas veces seguidas prueba sola, como mucho: un cuarto de hora. Un corte más largo que eso no se puede seguir diciendo
+ * con una línea calma: se dice como error, con Guardar el sorteo, y ese toque vuelve a empezar la cuenta.
+ */
+export const VUELTAS_SOLAS = 15;
+
+/**
+ * Cuántas veces seguidas vuelve a leer un sorteo que la red dice que ya está grabado y no se deja leer. Después se ofrece ver
+ * el sorteo grabado (`ofrecerRecuperacion`): puede estar archivado, y entonces leerlo de nuevo da lo mismo siempre. Un
+ * servidor atrasado se pone al día en segundos: con dos lecturas alcanza, y la salida no tarda más de dos minutos.
+ */
+export const LECTURAS_DE_LO_GRABADO = 2;
+
+/** Lo que lleva esperando un sorteo por guardar: las vueltas solas y, si la red dijo que ya está grabado, ese error. */
+interface EsperaDeLaGrabacion {
+  vueltas: number;
+  yaGrabado: unknown;
+}
+
+/** La espera de cada sorteo por guardar, por sello. Un intento que no es solo la empieza de nuevo. */
+const esperas = new Map<object, EsperaDeLaGrabacion>();
+
+/** Anota que arranca un intento y devuelve la espera de ese sello. */
+function contarLaVuelta(sello: object, solo: boolean): EsperaDeLaGrabacion {
+  const previa = solo ? esperas.get(sello) : undefined;
+  const espera = { vueltas: previa ? previa.vueltas + 1 : solo ? 1 : 0, yaGrabado: previa?.yaGrabado ?? null };
+  esperas.set(sello, espera);
+  return espera;
+}
+
+/** El próximo reintento solo de cada sorteo que quedó por guardar, por sello. */
+const reintentosSolos = new Map<object, ReturnType<typeof setTimeout>>();
+
+/** Que este sorteo se vuelva a probar solo dentro de un minuto, si no hay ya un reintento esperando. */
+function programarElReintento(g: PorGrabar): void {
+  if (reintentosSolos.has(g.sello)) return;
+  reintentosSolos.set(
+    g.sello,
+    setTimeout(() => {
+      reintentosSolos.delete(g.sello);
+      void grabarAparte(g, null, { solo: true });
+    }, REINTENTO_DE_LA_GRABACION_MS),
+  );
+}
+
+function soltarElReintento(sello: object): void {
+  const reloj = reintentosSolos.get(sello);
+  if (reloj !== undefined) clearTimeout(reloj);
+  reintentosSolos.delete(sello);
+}
+
+/**
+ * Lo que no deja guardar ahora y se arregla solo, sin que quien organiza haga nada: el servicio de Tinkazo no contestó
+ * (`sin-respuesta`, antes de pedir ninguna firma), la red no contestó, todavía no ve el número, o el sorteo ya está grabado y
+ * todavía no se deja leer.
+ *
+ * Los demás cerrados del portero no entran: sin cuenta entrada, sin dirección, sin lo oficial, apagado, sin configurar o sin
+ * fondo no cambian con esperar un minuto, y alguien tiene que hacer algo. Se dicen como error, con Guardar el sorteo.
+ *
+ * `firmas`: cuántas veces llegó este intento al paso de la firma. Si pudo haber salido un pedido de firma no se vuelve a
+ * probar solo, porque sería otra firma por lo mismo: eso lo pide la persona. El cerrado sale después de ese paso y antes de
+ * la firma (`envio-sdk.ts`), así que su última vez no cuenta.
+ *
+ * Con la billetera propia, cada intento abre su ventana para aprobar: sola, al minuto, saldría encima de lo que la sala
+ * esté mirando. Ahí solo se espera lo que ya está grabado y falta leer, que no pide nada. Lo demás lo pide la persona.
+ */
+async function seArreglaSolo(error: unknown, firmas: number): Promise<boolean> {
+  const { errorKey, esNoDelPortero } = await import("../stellar/errores");
+  const clave = errorKey(error);
+  if (clave === "alreadyDrawn") return true;
+  if (currentSession()?.aMano === true) return false;
+  if (esNoDelPortero(error)) return error.motivo === "cerrado" && (error as { detalle?: unknown }).detalle === "sin-respuesta" && firmas <= 1;
+  return ["rpcDown", "offline", "roundNotReady"].includes(clave) && firmas === 0;
+}
+
+/** Quedan vueltas solas para este sorteo: las de siempre o, si ya está grabado, las de volver a leerlo. */
+function quedanVueltas(sello: object, yaGrabado: boolean): boolean {
+  return (esperas.get(sello)?.vueltas ?? 0) < (yaGrabado ? LECTURAS_DE_LO_GRABADO : VUELTAS_SOLAS);
+}
+
+/**
+ * No se pudo guardar ahora por algo que se arregla solo (`seArreglaSolo`): el ganador ya salió y no cambia. Una línea
+ * calma, sin alarma ni pulso (la pantalla grande la repite sin botón, `pantalla.ts`), y otro intento solo cada minuto
+ * mientras la página siga abierta, con un tope (`VUELTAS_SOLAS`). Guardar el sorteo queda a mano para probar antes. Mis sorteos ya lo tiene por guardar
+ * desde el show y lo puede terminar después. Si la pantalla ya pasó a otro sorteo, se anota una vez (`solo`: lo que no
+ * se pudo fue el reintento de cada minuto, que no vuelve a pintar Mis sorteos) y se sigue probando.
+ */
+function alQuedarPorGuardar(g: PorGrabar, solo = false): void {
+  programarElReintento(g);
+  if (!sigueEnPantalla(g)) {
+    if (!solo) anotarEnMisSorteos(g, { porGrabar: true });
+    return;
+  }
+  const caja = cajaDeLaGrabacion();
+  limpiarDetalle(caja.id);
+  caja.style.display = "block";
+  caja.className = "txstatus";
+  caja.dataset.grabacion = "pendiente";
+  caja.textContent = t("grabPendiente");
+  const btn = $<HTMLButtonElement>("btn-draw");
+  btn.disabled = false;
+  btn.classList.remove("lista");
+  btn.dataset.i = "grabReintentar";
+  btn.textContent = t("grabReintentar");
 }
 
 /** Quedó grabado: el resultado lo dice, y el comprobante y Mis sorteos se completan con el enlace del sorteo grabado. */
@@ -586,7 +885,64 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   caja.dataset.grabacion = "no-coincide";
   caja.setAttribute("role", "alert");
   caja.textContent = t("grabNoCoincide");
+  // El reintento solo deja Guardar el sorteo encendido: acá ya no hay nada que guardar.
+  const btn = $<HTMLButtonElement>("btn-draw");
+  btn.disabled = true;
+  btn.classList.remove("lista");
+  btn.dataset.i = "drawnDone";
+  btn.textContent = t("drawnDone");
   verError(caja);
+}
+
+/**
+ * El sorteo lo hizo otra cuenta que la que está entrada ahora (`esDeOtraCuenta`): no se pide ninguna firma ni se sigue
+ * probando solo. Ya está anotado por guardar en Mis sorteos de la cuenta que lo hizo. Si sigue en pantalla, la línea lo dice
+ * sin Guardar el sorteo, que con esta cuenta no puede hacer nada (la pantalla grande tampoco lo pone), y el botón vuelve
+ * cuando entra la que sorteó. No se guarda solo en ese momento: sería una firma que nadie pidió.
+ */
+function alSerDeOtraCuenta(g: PorGrabar): void {
+  if (!sigueEnPantalla(g)) return;
+  const caja = cajaDeLaGrabacion();
+  limpiarDetalle(caja.id);
+  caja.style.display = "block";
+  caja.className = "txstatus bad";
+  caja.dataset.grabacion = "otra-cuenta";
+  caja.textContent = t("grabOtraCuenta");
+  const btn = $<HTMLButtonElement>("btn-draw");
+  btn.disabled = true;
+  btn.classList.remove("lista");
+  btn.dataset.i = "drawnDone";
+  btn.textContent = t("drawnDone");
+  verError(caja);
+  soltarLaVuelta();
+  const alEntrar = (): void => {
+    // Se pasó a otro sorteo, o un intento ya dijo otra cosa: no hay nada que esperar.
+    if (!sigueEnPantalla(g) || caja.dataset.grabacion !== "otra-cuenta") soltarLaVuelta();
+    else if (currentSession()?.address === g.cuenta) {
+      soltarLaVuelta();
+      caja.dataset.grabacion = "error";
+      caja.textContent = t("grabFaltaGuardar");
+      ofrecerGuardar();
+      verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() });
+    }
+  };
+  document.addEventListener("tinkazo:sesion", alEntrar);
+  soltarLaVuelta = () => {
+    document.removeEventListener("tinkazo:sesion", alEntrar);
+    soltarLaVuelta = () => undefined;
+  };
+}
+
+/** Deja de esperar que vuelva a entrar la cuenta que sorteó (`alSerDeOtraCuenta`). */
+let soltarLaVuelta: () => void = () => undefined;
+
+/** El botón de sortear vuelve a ofrecer Guardar el sorteo, con el pulso de lo que hay que hacer ahora. */
+function ofrecerGuardar(): void {
+  const btn = $<HTMLButtonElement>("btn-draw");
+  btn.disabled = false;
+  btn.classList.add("lista");
+  btn.dataset.i = "grabReintentar";
+  btn.textContent = t("grabReintentar");
 }
 
 /** El resultado de la pantalla está en duda: lo grabado no coincide (`alNoCoincidir`). No se comparte hasta revisarlo. */
@@ -613,31 +969,55 @@ function apagarCompartir(): void {
   for (const b of deAmigo) b.disabled = true;
 }
 
-/** No se pudo grabar: el ganador no cambia. Se dice por qué, con el botón para volver a probar. */
-async function alNoGuardar(g: PorGrabar, error: unknown): Promise<void> {
+/**
+ * No se pudo grabar: el ganador no cambia. Si es algo que se arregla solo, queda por guardar, con la línea calma y otro
+ * intento solo cada minuto (`alQuedarPorGuardar`), hasta que se acaban las vueltas. Si no, se dice por qué, con el botón
+ * para volver a probar. `o.solo`: lo que falló es el reintento solo de cada minuto, que no se vuelve a contar.
+ */
+async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, firmas: number): Promise<void> {
   const { errorKey } = await import("../stellar/errores");
   const caja = cajaDeLaGrabacion();
+  const solo = o.solo === true;
+  const clave = errorKey(error);
   // Pollar 0.12 (mainnet): la cuenta pide una forma de recuperarla antes de firmar. Se abre "Protegé tu cuenta" y, si
-  // la protege, se graba de nuevo, una sola vez por intento (el contrato acepta un solo sorteo por sello).
-  if (!protegiendoElSorteo && (await pideProtegerLaCuenta(error))) {
+  // la protege, se graba de nuevo, una sola vez por intento (el contrato acepta un solo sorteo por sello). Solo si la persona
+  // tocó Guardar el sorteo: el primer intento corre durante el show y el de cada minuto no lo pidió nadie, y abrirla ahí la
+  // ponía encima de la sala y soltaba la pantalla completa. Esos lo dicen, con el botón que la abre.
+  if (o.aPedido && !protegiendoElSorteo && (await pideProtegerLaCuenta(error))) {
     protegiendoElSorteo = true;
     try {
       if (await protegerLaCuenta($("btn-draw"), caja.id)) {
-        await grabarAparte(g);
+        await grabarAparte(g, null, { aPedido: true });
         return;
       }
     } finally {
       protegiendoElSorteo = false;
     }
   }
-  // Un solo fallo contado: el del final, no el que abrió la ventana de proteger la cuenta.
-  contar("draw_failed", { network: network.name, error: errorContable(errorKey(error, { patrocinada: await cuentaPatrocinada() }), error) });
+  // Un solo fallo contado: el del final, no el que abrió la ventana de proteger la cuenta. El reintento solo no cuenta:
+  // con el servicio caído serían uno por minuto.
+  if (!solo) contar("draw_failed", { network: network.name, error: errorContable(errorKey(error, { patrocinada: await cuentaPatrocinada() }), error) });
   console.warn("[tinkazo] el sorteo no se pudo grabar", error);
+  // Lo que se arregla solo queda por guardar, salvo que haya otra salida que lo guarda ya (pagar con la propia cuenta, en
+  // Prueba): esa se ofrece como siempre, abajo. En el modo Oficial con una cuenta de Google no existe.
+  let conSegunda: boolean | null = null;
+  const yaGrabado = clave === "alreadyDrawn";
+  if ((await seArreglaSolo(error, firmas)) && quedanVueltas(g.sello, yaGrabado)) {
+    conSegunda = await sePuedeSortearPagando(error);
+    if (!conSegunda) {
+      const espera = esperas.get(g.sello);
+      if (espera && yaGrabado) espera.yaGrabado = error;
+      alQuedarPorGuardar(g, solo);
+      return;
+    }
+  }
+  esperas.delete(g.sello);
   if (!sigueEnPantalla(g)) {
     anotarEnMisSorteos(g, { porGrabar: true });
     return;
   }
-  const clave = errorKey(error);
+  // Un sorteo que ya estaba grabado llega acá recién cuando se acabaron las lecturas solas (`LECTURAS_DE_LO_GRABADO`). Hasta
+  // el 13 de diciembre de 2026 salía como error de entrada y se llevaba a la persona a otra página.
   const recupera = clave === "notFound" || clave === "alreadyDrawn" ? clave : null;
   caja.style.display = "block";
   caja.className = "txstatus bad";
@@ -646,12 +1026,8 @@ async function alNoGuardar(g: PorGrabar, error: unknown): Promise<void> {
   // Guardar el sorteo ejecutaba la recuperación, que se llevaba el proyector al comprobante o soltaba el sello con el
   // ganador todavía en grande.
   caja.dataset.grabacion = recupera ? "recuperar" : "error";
-  await escribirError(caja, error, "sorteo");
-  const btn = $<HTMLButtonElement>("btn-draw");
-  btn.disabled = false;
-  btn.classList.add("lista");
-  btn.dataset.i = "grabReintentar";
-  btn.textContent = t("grabReintentar");
+  await escribirError(caja, error, "guardar");
+  ofrecerGuardar();
   if (recupera) {
     await ofrecerRecuperacion(caja, recupera, g.beacon);
     return;
@@ -661,7 +1037,7 @@ async function alNoGuardar(g: PorGrabar, error: unknown): Promise<void> {
   // termina el sorteo. Con `premioSinSaber` sí: la próxima lectura puede responder.
   if (clave === "premioGuardado" && (await ofrecerElComprobante(caja, g))) return;
   // El servicio que cubre la comisión no pudo: si la cuenta tiene con qué pagar la suya, esa es la segunda salida.
-  const segunda = (await sePuedeSortearPagando(error)) ? accionDePagarConMiCuenta() : undefined;
+  const segunda = (conSegunda ?? (await sePuedeSortearPagando(error))) ? accionDePagarConMiCuenta() : undefined;
   verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() }, segunda);
   if (segunda) ponerSegundaAccion(caja, segunda);
 }
@@ -672,7 +1048,9 @@ async function alNoGuardar(g: PorGrabar, error: unknown): Promise<void> {
  * dibujar Mis sorteos, que pregunta a la cadena; con el show recién arrancando no hace falta.
  */
 function anotarEnMisSorteos(g: PorGrabar, cambios: { porGrabar: boolean; drawTx?: string; noCoincide?: boolean }, pintar = true): void {
-  const quien = sinGrabar() ? undefined : currentSession()?.address;
+  // En los de la cuenta que lo sorteó, aunque ahora haya otra entrada: la fila de otra cuenta no se pinta en esta página.
+  const ahora = currentSession()?.address;
+  const quien = sinGrabar() ? undefined : (g.cuenta ?? ahora);
   if (!quien || g.sello.sinCuenta) return;
   const { sello } = g;
   void import("./history")
@@ -696,7 +1074,7 @@ function anotarEnMisSorteos(g: PorGrabar, cambios: { porGrabar: boolean; drawTx?
         ...(sello.raffleId !== undefined && network.contractId ? { contract: network.contractId } : {}),
         ...cambios,
       });
-      if (pintar) h.renderHistory(quien);
+      if (pintar && (ahora === undefined || ahora === quien)) h.renderHistory(quien);
     })
     // Mis sorteos no está en la página (otra vista) o no bajó: lo anotado queda para la próxima vez que se pinte.
     .catch((e: unknown) => console.warn("[tinkazo] Mis sorteos no se pudo anotar", e));
@@ -736,58 +1114,6 @@ function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string, tras
   const texto = t("onChain");
   a.textContent = (trasUnPunto ? texto.charAt(0).toUpperCase() + texto.slice(1) : texto) + " ↗";
   linea.appendChild(a);
-}
-
-/**
- * La compuerta del sorteo con el cobro por uso: el portero tiene que decir que la cuenta tiene acceso al modo Oficial.
- * Sin acceso, el paso de la cuenta; si no contesta, no se firma y se dice, con el botón para volver a probar. Sortear lo
- * que ya está sellado no gasta sorteos oficiales. Si el módulo no baja, tampoco se firma.
- */
-async function accesoOficialParaSortear(): Promise<boolean> {
-  const btn = document.getElementById("btn-draw");
-  const status = document.getElementById("draw-status");
-  let clave = "errAnchor.porteroFondoSorteo";
-  try {
-    const { accesoParaSortear } = await import("./sin-sorteos");
-    const r = await accesoParaSortear({
-      volverA: btn,
-      alRevisar: (revisando) => {
-        // Como la compuerta del sello: mientras se revisa, el botón no se aprieta.
-        if (btn instanceof HTMLButtonElement) btn.disabled = revisando;
-        if (!status) return;
-        status.style.display = revisando ? "block" : "none";
-        status.className = "txstatus";
-        if (revisando) status.textContent = t("clRevisando");
-      },
-    });
-    if (r.sigue) return true;
-    clave = r.clave;
-  } catch {
-    /* no bajó: cerrado, con el mensaje de volver a probar */
-  }
-  cortoLaCompuerta(clave);
-  return false;
-}
-
-/**
- * Una compuerta del modo Oficial no dejó seguir (la cuenta sin activar, el acceso): el sorteo no arrancó. El motivo
- * junto al botón, que vuelve a probar, y la espera en grande lo muestra en grande con su Reintentar (`verError`).
- * Lanzado por adelantado, antes de que nazca el número, la cuenta regresiva vuelve a mandar el botón y lo enciende
- * cuando nace (`sorteo-en-marcha.ts`).
- */
-function cortoLaCompuerta(clave: string): void {
-  const btn = document.getElementById("btn-draw");
-  if (btn instanceof HTMLButtonElement) {
-    btn.disabled = false;
-    btn.classList.add("lista");
-    btn.textContent = t("drawRetry");
-  }
-  const status = document.getElementById("draw-status");
-  if (!status) return;
-  status.style.display = "block";
-  status.className = "txstatus bad";
-  status.textContent = t(clave);
-  verError(status);
 }
 
 /**
@@ -2163,11 +2489,14 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   // cuenta, igual que en el sello (freeze.ts).
   const f2 = app.frozen;
   const who = sinGrabar() ? undefined : currentSession()?.address;
-  // Lo que nació sin cuenta no se anota, aunque la persona haya entrado con una mientras esperaba la ronda.
-  if (f2 && who && !f2.sinCuenta) {
+  // En los de la cuenta que lo sorteó, aunque ahora haya otra entrada (`anotarEnMisSorteos`).
+  const suya = sinGrabar() ? undefined : (d.cuenta ?? who);
+  // Lo que nació sin cuenta no se anota, aunque la persona haya entrado con una mientras esperaba la ronda. Si la sesión se
+  // cayó, igual: sin esto la fila seguía por guardar con el sorteo ya guardado.
+  if (f2 && suya && !f2.sinCuenta) {
     void import("./history").then((h) => {
       h.remember({
-        organizer: who,
+        organizer: suya,
         listHash: f2.listHash,
         count: names.length,
         numWinners: winners.length,
@@ -2191,7 +2520,7 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
         // Sin sello (la red no dejó sellar): Mis sorteos lo dice.
         ...(sinSello ? { sinSello: true } : {}),
       });
-      h.renderHistory(who);
+      if (suya === who) h.renderHistory(suya);
     });
   }
   // Los avisos primero: el QR carga su librería aparte y tarda, y hacer

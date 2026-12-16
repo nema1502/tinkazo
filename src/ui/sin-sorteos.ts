@@ -341,12 +341,12 @@ export async function accesoParaSellar(ganadores: number, o: OpcionesDeLaCompuer
 }
 
 /**
- * La compuerta del sorteo: el acceso, y nada más. Si no deja seguir, la clave de lo que se le dice a la persona (quien
- * llama la escribe donde va el error del sorteo).
+ * La pregunta del sorteo: el acceso, y nada más. La hace la grabación, antes de pedir la firma (`draw.ts`): el show ya
+ * corrió con el resultado calculado. Devuelve lo que dijo el portero (para el sorteo, `sigue`, `sin-acceso` o `cerrado`).
+ * Sin acceso, el paso de la cuenta solo con `conPaso` (la persona tocó Guardar el sorteo): al volver, se pregunta de nuevo.
  */
-export async function accesoParaSortear(o: OpcionesDeLaCompuerta = {}): Promise<{ sigue: true } | { sigue: false; clave: string }> {
+export async function accesoParaSortear(o: OpcionesDeLaCompuerta & { conPaso?: boolean } = {}): Promise<Acceso> {
   let a = await revisar("sorteo", undefined, o);
-  if (a.que === "sin-acceso" && (await abrirElPaso("sorteo", o.volverA))) a = await revisar("sorteo", undefined, o);
-  if (a.que === "sigue") return { sigue: true };
-  return { sigue: false, clave: a.que === "sin-acceso" ? "errAnchor.porteroSinAlta" : "errAnchor.porteroFondoSorteo" };
+  if (a.que === "sin-acceso" && o.conPaso !== false && (await abrirElPaso("sorteo", o.volverA))) a = await revisar("sorteo", undefined, o);
+  return a;
 }

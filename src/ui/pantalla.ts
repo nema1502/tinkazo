@@ -258,11 +258,12 @@ let alComprobante: (e: Event) => void = () => undefined;
 
 /**
  * El sorteo se graba aparte del show (`draw.ts`), y la línea que dice cómo va (`#grab-estado`) queda tapada por la
- * pantalla grande. Esta la repite abajo, discreta: guardando, guardado, o que no se pudo con el botón para volver a
+ * pantalla grande. Esta la repite abajo, discreta: guardando, guardado, por guardar (`pendiente`: el servicio o la red no
+ * contestaron y la página vuelve a probar sola, así que va calma y sin botón), o que no se pudo con el botón para volver a
  * probar (el mismo de la página). Si lo que sigue no es guardar (el sorteo ya estaba grabado, o hay que volver a
- * preparar la lista), lo dice sin botón: eso se hace desde la página. Si lo guardado no coincide con lo que se ve, lo
- * dice como alerta y el QR se va: ese resultado no se comparte hasta revisarlo. Sin sorteo grabado (sin sello, la demo)
- * no se ve nada.
+ * preparar la lista) o ahora está entrada otra cuenta (`otra-cuenta`), lo dice sin botón: eso se hace desde la página. Si
+ * lo guardado no coincide con lo que se ve, lo dice como alerta y el QR se va: ese resultado no se comparte hasta
+ * revisarlo. Sin sorteo grabado (sin sello, la demo) no se ve nada.
  */
 function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: () => void; enDuda: () => boolean } {
   const grab = document.getElementById("grab-estado");
@@ -273,6 +274,8 @@ function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: ()
     const estado = grab.dataset.grabacion;
     const visible = !!estado && grab.style.display !== "none";
     linea.hidden = !visible;
+    // Con el motivo y su botón, la línea ocupa más alto: la pantalla le hace lugar (`styles.css`).
+    back.classList.toggle("con-aviso", visible && estado === "error");
     if (!visible || !estado) {
       linea.replaceChildren();
       return;
