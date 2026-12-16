@@ -233,6 +233,12 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const statusOf = (i: number): string => (scol >= 0 ? (tb.rows[i]?.[scol] ?? "").trim() : "");
   const dupeRows = (): Set<number> => new Set(built.dupes.flat());
 
+  /** Lo que se busca en una fila: el nombre como vino y como queda. Lo que se ve al buscar es lo mismo que marcan los botones. */
+  const textoDeLaFila = (r: readonly string[], i: number): string => {
+    const raw = cleanName(r[s.nameCol] ?? "");
+    return `${raw} ${built.final[i] || raw}`;
+  };
+
   const renderRows = (): void => {
     const faces = tb.rows.length <= MAX_FACES;
     const rep = dupeRows();
@@ -258,7 +264,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
       }
       const raw = cleanName(r[s.nameCol] ?? "");
       const shown = built.final[i] || raw;
-      if (needle && !needle(`${raw} ${shown}`)) return;
+      if (needle && !needle(textoDeLaFila(r, i))) return;
       const on = !!s.picked[i];
       const badges: string[] = [];
       const c = came(i);
@@ -430,8 +436,9 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   });
   const setVisible = (on: boolean): void => {
     const needle = filtroDeBusqueda(search);
-    tb.rows.forEach((r, i) => {
-      if (needle && !needle(cleanName(r[s.nameCol] ?? ""))) return;
+    const visibles = tb.rows.map((r, i) => !needle || needle(textoDeLaFila(r, i)));
+    tb.rows.forEach((_, i) => {
+      if (!visibles[i]) return;
       if (s.picked[i] !== on) s.hand++;
       s.picked[i] = on;
     });

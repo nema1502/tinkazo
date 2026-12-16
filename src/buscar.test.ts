@@ -111,6 +111,14 @@ describe("buscar por palabras (#528)", () => {
     expect(puestos(" - ' . ")).toEqual([]);
   });
 
+  it("un apodo hecho solo de emojis o de signos se busca tal cual", () => {
+    const lista = ["Ana Quispe", "\u{1F525}\u{1F525}\u{1F525}", "Juan Pérez (1)", "***"];
+    expect(buscar(lista, "\u{1F525}")).toEqual([2]);
+    expect(buscar(lista, "***")).toEqual([4]);
+    expect(buscar(lista, "(")).toEqual([3]);
+    expect(buscar(lista, "\u{1F338}")).toEqual([]);
+  });
+
   it("ignora los caracteres que no se ven", () => {
     expect(buscar(["Ana\u200B Quispe"], "ana quispe")).toEqual([1]);
     expect(buscar(["Ana Quispe"], "an\u200Ba")).toEqual([1]);

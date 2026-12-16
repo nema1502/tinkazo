@@ -60,12 +60,15 @@ function claveGuardada(s: string): string {
  * Lo que se escribió, como una función que dice si un texto lo contiene. Se busca por palabras, en cualquier orden:
  * cada palabra escrita tiene que ser el comienzo de alguna palabra del texto, o estar adentro de una si tiene tres
  * letras o más. Las palabras que no son de letras latinas ni números (otros alfabetos) se buscan como trozo. Las
- * tildes, las mayúsculas, los guiones, los puntos y los apóstrofos no cuentan, y la eñe vale como la ene. Devuelve
- * `null` si no hay nada que buscar (vacío o solo signos).
+ * tildes, las mayúsculas, los guiones, los puntos y los apóstrofos no cuentan, y la eñe vale como la ene. Un apodo
+ * hecho solo de emojis o de signos no tiene palabras: se busca tal cual. Devuelve `null` si no se escribió nada.
  */
 export function filtroDeBusqueda(q: string): ((texto: string) => boolean) | null {
   const palabras = claveDeBusqueda(q).split(" ").filter(Boolean);
-  if (!palabras.length) return null;
+  if (!palabras.length) {
+    const tal = normalizar(q);
+    return tal ? (texto) => normalizar(texto).includes(tal) : null;
+  }
   return (texto) => {
     const k = claveGuardada(texto);
     const partes = k.split(" ");

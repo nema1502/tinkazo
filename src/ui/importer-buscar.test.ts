@@ -43,6 +43,18 @@ describe("la ventana de importar busca por palabras", () => {
     expect(document.querySelector(".imp-empty")?.textContent).toContain("Probá solo con el apellido");
   });
 
+  it("marcar o desmarcar las visibles toca solo las filas que se ven", () => {
+    // Dos personas con el mismo nombre: la segunda queda numerada, y con ese número se la encuentra.
+    const dos = { ...tabla, rows: [["Ana Quispe"], ["Ana Quispe"], ["Beto Rojas"]] } as unknown as Table;
+    document.body.replaceChildren();
+    openImporter({ ...initialState(dos, "lista.csv"), distinct: ["ana quispe"] }, () => undefined);
+    expect(buscar("(2)")).toEqual(["Ana Quispe (2)"]);
+    (document.querySelector(".imp-off") as HTMLButtonElement).click();
+    buscar("");
+    const marcadas = [...document.querySelectorAll<HTMLInputElement>(".imp-rows input[type=checkbox]")].map((x) => x.checked);
+    expect(marcadas).toEqual([true, false, true]);
+  });
+
   it("al borrar lo escrito vuelven todos", () => {
     buscar("ana");
     expect(buscar("")).toHaveLength(nombres.length);
