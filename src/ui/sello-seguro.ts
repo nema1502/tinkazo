@@ -1,6 +1,7 @@
 import { roundTime, targetRound } from "../protocol/quicknet";
 import { type IntentoDeSello, type Resolucion, esSelloIncierto } from "../stellar/envio";
 import { esDeRed, textoDelError } from "../stellar/errores";
+import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
 
 /**
  * Sellar sin dejar nunca dos sellos de la misma lista.
@@ -116,9 +117,10 @@ export function margenDelPrimerIntento(lead: number, o: { conPortero: boolean; p
 /**
  * La ronda de cada intento, contada desde ahora: el margen del camino más `masLejosS`
  * (`MAS_LEJOS_POR_INTENTO_S` por cada ronda que no quedó grabada). Es la que pasa a
- * `PasosDelSello.rondaNueva`, y la pantalla muestra la cuenta y la hora de la que salga.
+ * `PasosDelSello.rondaNueva`, y la pantalla muestra la cuenta y la hora de la que salga. "Ahora" es la hora de la red
+ * (`hora-de-la-red.ts`): la misma del aparato, salvo que su reloj esté corrido más de quince segundos.
  */
-export function rondasDesde(margenS: number, ahoraS: () => number = () => Math.floor(Date.now() / 1000)): (masLejosS?: number) => { round: number; ts: number } {
+export function rondasDesde(margenS: number, ahoraS: () => number = () => Math.floor(ahoraEnLaRed())): (masLejosS?: number) => { round: number; ts: number } {
   return (masLejosS = 0) => {
     const ahora = ahoraS();
     return { round: targetRound(ahora, margenS + masLejosS), ts: ahora };
@@ -286,7 +288,7 @@ export function leerPendiente(
   listHash: string,
   red: string,
   contrato: string,
-  ahoraS = Date.now() / 1000,
+  ahoraS = ahoraEnLaRed(),
 ): { intento: IntentoDeSello; premio: string } | null {
   const quien = { organizer, listHash };
   // Primero lo de esta pestaña: si el almacenamiento no dejó guardar, está acá.
@@ -301,7 +303,7 @@ export function leerPendiente(
  */
 export function guardarPendiente(intento: IntentoDeSello | null, red: string, contrato: string, premio: string, de: DuenoDelIntento): void {
   const quien = intento ? { organizer: intento.organizer, listHash: intento.listHash } : de;
-  const ahoraS = Date.now() / 1000;
+  const ahoraS = ahoraEnLaRed();
   const nuevo: Guardado[] = intento ? [{ intento, red, contrato, premio }] : [];
   const conEste = (l: Guardado[]): Guardado[] => [...l.filter((g) => !esDe(g, quien, red, contrato) && vigente(g, ahoraS)), ...nuevo];
   enMemoria = conEste(enMemoria);

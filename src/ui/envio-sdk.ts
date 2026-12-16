@@ -32,6 +32,26 @@ export interface TxArmada {
 }
 
 /**
+ * Hasta cuándo vale una transacción ya armada, en la hora de la red. El SDK cuenta el vencimiento con el reloj del aparato
+ * y no acepta uno que para ese reloj ya pasó: con la hora adelantada, la transacción quedaba valiendo esos minutos u
+ * horas de más, y el portero no toma una que valga más de cinco minutos (`hora-de-la-red.ts`). Cambia solo eso: la
+ * comisión, los datos y la operación quedan como estaban. Con una billetera que firma acá, el SDK lo vuelve a poner al
+ * firmar, con el reloj del aparato: vale de más, y el contrato sigue sin aceptarla tarde.
+ */
+export async function ponerVencimiento(tx: TxArmada, hastaS: number): Promise<void> {
+  if (!tx.built) return;
+  const { TransactionBuilder } = await import("@stellar/stellar-sdk");
+  const armada = tx as unknown as { built: Parameters<typeof TransactionBuilder.cloneFrom>[0] };
+  // Los recursos del contrato van aparte: `cloneFrom` no los copia, y sin ellos la red la rechaza por malformada.
+  const sobre = armada.built.toEnvelope();
+  const extra = sobre.type === "envelopeTypeTx" ? sobre.value.tx.ext : null;
+  armada.built = TransactionBuilder.cloneFrom(armada.built, {
+    timebounds: { minTime: 0, maxTime: Math.round(hastaS) },
+    ...(extra?.type === "sorobanData" ? { sorobanData: extra.value } : {}),
+  }).build();
+}
+
+/**
  * Un desenlace que dice que la transacción no dejó nada, como error que
  * `errorKey` y `selloSinGrabar` entienden:
  *
