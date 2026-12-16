@@ -56,6 +56,94 @@ describe("una vez por error y con tope", () => {
   });
 });
 
+describe("un error que no para no traba la página", () => {
+  const ruidoso = (i: number, mensaje = "x") => Object.assign(new TypeError(mensaje), { stack: `TypeError: ${mensaje}\n    at f (https://tinkazo.app/assets/race-Ab12Cd34.js:1:5)`, i });
+
+  it("el mismo, sesenta veces por segundo, se arma una sola vez", async () => {
+    const { avisar } = await cargar();
+    const caro = vi.spyOn(performance, "getEntriesByType");
+    for (let i = 0; i < 3000; i++) avisar("SITIO-01", "", ruidoso(i));
+    expect(codigos()).toEqual(["SITIO-01"]);
+    expect(caro).toHaveBeenCalledTimes(1);
+  });
+
+  it("si cada vez es distinto hay un tope que no se pasa, y el ruido no tapa a otro código", async () => {
+    const { avisar } = await cargar();
+    const caro = vi.spyOn(performance, "getEntriesByType");
+    for (let i = 0; i < 3000; i++) avisar("SITIO-01", "", ruidoso(i, `cuadro ${i}`));
+    expect(caro.mock.calls.length).toBeLessThanOrEqual(8);
+    avisar("compraFalloConPago", "pagar", new Error("x"));
+    expect(codigos()).toContain("PAGO-02");
+  });
+
+  it("repetido, el código sigue saliendo junto al mensaje", async () => {
+    const { avisar } = await cargar();
+    for (let i = 0; i < 20; i++) {
+      document.body.innerHTML = "<p>No pudimos.</p>";
+      avisar("rpcDown", "sellar", new Error("x"), document.querySelector("p"));
+    }
+    expect(document.querySelector("p")?.getAttribute("data-codigo-de-error")).toBe("Código RED 01");
+    expect(codigos()).toEqual(["RED-01"]);
+  });
+
+  it("con la dirección bloqueada, repetirse no la vuelve a pedir", async () => {
+    const { avisar } = await cargar();
+    responder = async () => Promise.reject(new TypeError("Failed to fetch"));
+    for (let i = 0; i < 50; i++) {
+      avisar("SITIO-01", "", ruidoso(i));
+      await Promise.resolve();
+    }
+    await asentar();
+    for (let i = 0; i < 50; i++) avisar("SITIO-01", "", ruidoso(i));
+    expect(enviados).toHaveLength(1);
+    // Queda en la cola, y sale una sola vez al volver la conexión.
+    responder = async () => ({ status: 204 });
+    dispatchEvent(new Event("online"));
+    dispatchEvent(new Event("online"));
+    expect(codigos()).toEqual(["SITIO-01", "SITIO-01"]);
+  });
+});
+
+describe("con el almacenamiento del navegador lleno", () => {
+  const lleno = (hasta = 0) => {
+    const escribir = Storage.prototype.setItem;
+    return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      if (v.length > hasta) throw new DOMException("x", "QuotaExceededError");
+      escribir.call(this, k, v);
+    });
+  };
+
+  it("cada aviso sale una vez, también el que esperaba la conexión desde antes de llenarse", async () => {
+    const { avisar } = await cargar();
+    enLinea = false;
+    avisar("offline", "sellar", new TypeError("Failed to fetch"));
+    lleno();
+    enLinea = true;
+    dispatchEvent(new Event("online"));
+    await asentar();
+    avisar("busy", "sellar", new Error("x"));
+    avisar("unknown", "sellar", new Error("x"));
+    avisar("busy", "sellar", new Error("y"));
+    expect(codigos()).toEqual(["RED-03", "RED-02", "SELLO-99"]);
+  });
+
+  it("al recargar no queda una cola vieja, y si entra algo, lo ya avisado se recuerda", async () => {
+    const { avisar } = await cargar();
+    enLinea = false;
+    avisar("offline", "sellar", new TypeError("Failed to fetch"));
+    lleno(60);
+    avisar("busy", "sellar", new Error("x"));
+    enLinea = true;
+    dispatchEvent(new Event("online"));
+    await asentar();
+    const antes = codigos();
+    expect(antes).toEqual(["RED-03", "RED-02"]);
+    const otra = await cargar();
+    otra.avisar("busy", "sellar", new Error("x"));
+    expect(codigos()).toEqual(antes);
+  });
+});
+
 describe("lo que es de la persona o del negocio no avisa", () => {
   it("cancelar, un cupón usado, la lista completa o una clave que no existe", async () => {
     const { avisar } = await cargar();

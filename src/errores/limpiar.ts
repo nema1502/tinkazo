@@ -129,6 +129,11 @@ export function guionesCargados(origen: string): Set<string> {
   return new Set(direcciones.filter((d) => d.startsWith(base)).map((d) => d.slice(base.length)).filter((g) => FORMA_DEL_GUION.test(g)));
 }
 
+/** Para saber si un error ya pasó en esta página, sin analizarlo. Se compara en memoria: no sale ni se guarda. */
+export function firmaDe(e: unknown): string {
+  return `${textoDe(campo(e, "name"))} ${(textoDe(campo(e, "stack")) || textoDe(campo(e, "message")) || textoDe(e)).slice(0, 1000)}`;
+}
+
 /** Un corte de la red, por la forma: el `fetch` que no llegó, en las palabras de cada navegador. */
 export function esCorteDeRed(e: unknown): boolean {
   const m = textoDe(campo(e, "message"));

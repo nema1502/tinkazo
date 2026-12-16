@@ -11,14 +11,14 @@
  *
  * Todo va adentro de un `try` y nada espera la respuesta: si el aviso no sale, no pasa nada, y nunca provoca otro.
  */
-import { type Aviso, PAGINAS, PASOS, claseDe, esUrgente, validarAviso } from "../../workers/enlaces/src/errores";
+import { type Aviso, type Codigo, PAGINAS, PASOS, claseDe, esUrgente, validarAviso } from "../../workers/enlaces/src/errores";
 import { puedeContar } from "../contar";
 import { sinGrabar } from "../ensayo-modo";
 import { getLang } from "../idioma";
 import { network } from "../stellar/config";
 import type { Pendiente } from "./aviso";
 import { codigoDe } from "./codigo-de";
-import { esCorteDeRed, esIgnorable, guionesCargados, lugarDe, pistaDe, tipoDe } from "./limpiar";
+import { esCorteDeRed, esIgnorable, firmaDe, guionesCargados, lugarDe, pistaDe, tipoDe } from "./limpiar";
 
 /**
  * Adónde va el aviso. Vacío, no sale nada y el código se ve igual.
@@ -41,25 +41,39 @@ interface Memoria {
   apagado?: true;
 }
 
-/** Si el almacenamiento no responde, vale la memoria de la página. */
-let enMemoria: Memoria = { ya: [], cola: [] };
+/**
+ * Lo de esta pestaña. Se lee del almacenamiento una sola vez y desde ahí manda la de la página: si el almacenamiento está
+ * lleno, lo que quedó escrito es viejo, y leerlo otra vez volvería a mandar lo que ya salió.
+ */
+let memoria: Memoria | null = null;
 
-function leer(): Memoria {
+function guardada(): Memoria | null {
   try {
     const x = JSON.parse(sessionStorage.getItem(GUARDADO) ?? "null") as Partial<Memoria> | null;
     if (x && Array.isArray(x.ya) && Array.isArray(x.cola)) return { ya: x.ya, cola: x.cola, ...(x.apagado ? { apagado: true as const } : {}) };
   } catch {
-    /* se sigue con la de la página */
+    /* bloqueado, o no se entiende: se sigue con la de la página */
   }
-  return enMemoria;
+  return null;
 }
 
+const leer = (): Memoria => (memoria ??= guardada() ?? { ya: [], cola: [] });
+
 function guardar(m: Memoria): void {
-  enMemoria = m;
+  memoria = m;
+  // Sin lugar para todo, va solo lo ya avisado. Si tampoco entra, se borra: al recargar no puede quedar una cola vieja.
+  for (const x of [m, { ...m, cola: [] }]) {
+    try {
+      sessionStorage.setItem(GUARDADO, JSON.stringify(x));
+      return;
+    } catch {
+      /* se prueba con menos */
+    }
+  }
   try {
-    sessionStorage.setItem(GUARDADO, JSON.stringify(m));
+    sessionStorage.removeItem(GUARDADO);
   } catch {
-    /* queda en la página */
+    /* bloqueado: no hay nada escrito */
   }
 }
 
@@ -142,8 +156,17 @@ function delCelular(clave: string): { paso: string; donde: string } | null {
   return { paso: clave.startsWith("cel-carga-") ? "abrir" : clave.startsWith("cel-entrar-") ? "entrar" : "anotarse", donde: ".cmp-error, #cmp-estado p" };
 }
 
-/** Arma el aviso de un pendiente, o `null` si no hay nada que avisar. Deja el código a la vista si hay dónde. */
-export function armar([clave, paso = "", error, donde]: Pendiente): Aviso | null {
+/** Lo que se sabe de un pendiente sin trabajo: alcanza para mostrar su código y para decidir si vale la pena armar el aviso. */
+interface Visto {
+  c: Codigo;
+  paso: string;
+  error: unknown;
+  /** Lo atrapó un oyente y no una pantalla: puede ser de cualquiera y repetirse en cada cuadro. */
+  inesperado: boolean;
+}
+
+/** El código de un pendiente, que queda a la vista si hay dónde, o `null` si no hay nada que avisar. */
+function mirar([clave, paso = "", error, donde]: Pendiente): Visto | null {
   const c = codigoDe(clave, error, enLinea());
   if (!c) return null;
   const celular = delCelular(clave);
@@ -160,6 +183,31 @@ export function armar([clave, paso = "", error, donde]: Pendiente): Aviso | null
   if (inesperado && (esIgnorable(error) || (esCorteDeRed(error) && (yendose || !enLinea() || document.visibilityState === "hidden")))) return null;
   // Un archivo que no bajó sin conexión no es una falla del sitio.
   if (c === "SITIO-04" && !enLinea()) return null;
+  return { c, paso, error, inesperado };
+}
+
+/**
+ * Los intentos de esta página. Un error puede repetirse en cada cuadro de la animación, y armar un aviso mira los guiones
+ * cargados, la traza entera y el almacenamiento: eso se hace una vez por error distinto y con un tope que no se pasa nunca.
+ * El tope es por código, para que uno ruidoso no calle a otro: los códigos son una lista cerrada, así que el total también.
+ */
+const INTENTOS = 8;
+const intentados = new Set<string>();
+const intentos = new Map<Codigo, number>();
+
+/** Si ya se intentó uno igual, o demasiados de su código. Solo compara textos: es lo primero que se mira. */
+function sobra({ c, paso, error }: Visto): boolean {
+  const van = intentos.get(c) ?? 0;
+  if (van >= INTENTOS) return true;
+  const igual = `${c} ${paso} ${firmaDe(error)}`;
+  if (intentados.has(igual)) return true;
+  intentados.add(igual);
+  intentos.set(c, van + 1);
+  return false;
+}
+
+/** Arma el aviso, o `null` si el error no es de este sitio. */
+function armar({ c, paso, error, inesperado }: Visto): Aviso | null {
   const lugar = lugarDe(error, location.origin, guionesCargados(location.origin));
   // De una extensión, de la aplicación que abrió la página, o un error ajeno del que el navegador no dice nada.
   if (inesperado && (lugar.ajeno || (c === "SITIO-01" && !error))) return null;
@@ -206,18 +254,24 @@ function mandar(): void {
   }
 }
 
-function avisar(p: Pendiente): void {
-  const a = armar(p);
-  if (!a || claseDe(a.c) === "prueba" || !puedeContar(location, navigator)) return;
+/** Deja el aviso en la cola. Devuelve si quedó algo nuevo para mandar. */
+function avisar(p: Pendiente): boolean {
+  const visto = mirar(p);
+  if (!visto || claseDe(visto.c) === "prueba" || sobra(visto) || !puedeContar(location, navigator)) return false;
   const m = leer();
+  if (m.apagado || m.ya.length >= MAX) return false;
+  const a = armar(visto);
+  if (!a) return false;
   const id = `${a.c} ${a.s} ${a.u.split(" ")[0] ?? ""}`;
-  if (m.ya.includes(id) || m.ya.length >= (esUrgente(a) ? MAX : MAX - 1)) return;
+  if (m.ya.includes(id) || m.ya.length >= (esUrgente(a) ? MAX : MAX - 1)) return false;
   guardar({ ...m, ya: [...m.ya, id], cola: [...m.cola, cuerpo(a)].slice(-MAX) });
+  return true;
 }
 
 let escuchando = false;
-function escuchar(): void {
-  if (escuchando) return;
+/** Devuelve si es la primera vez en esta página. */
+function escuchar(): boolean {
+  if (escuchando) return false;
   escuchando = true;
   addEventListener("online", () => {
     try {
@@ -227,7 +281,11 @@ function escuchar(): void {
     }
   });
   addEventListener("pagehide", () => (yendose = true));
-  addEventListener("pageshow", () => (yendose = false));
+  addEventListener("pageshow", (e) => {
+    yendose = false;
+    // La página vuelve entera de atrás, y otra de esta pestaña pudo mandar lo que acá seguía esperando.
+    if (e.persisted) memoria = guardada() ?? memoria;
+  });
   // El idioma de la página está en <html lang>: se mira ahí y no con un oyente propio del diccionario.
   new MutationObserver(() => {
     for (const [donde, { codigo, idioma }] of aLaVista) {
@@ -235,20 +293,23 @@ function escuchar(): void {
       else if (idioma !== getLang()) mostrar(donde, codigo);
     }
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+  return true;
 }
 
 /** Toma todo lo que espera y lo avisa. Nunca lanza. */
 export function vaciar(cola: Pendiente[]): void {
   try {
-    escuchar();
+    // Se manda si hay algo nuevo, o la primera vez, por lo que quedó de antes de recargar. Con la dirección bloqueada por
+    // una extensión, un error que se repite volvería a pedirla sin fin.
+    let algo = escuchar();
     for (const p of cola.splice(0)) {
       try {
-        avisar(p);
+        if (avisar(p)) algo = true;
       } catch {
         /* un error que no se deja leer: se pierde, y la página sigue */
       }
     }
-    mandar();
+    if (algo) mandar();
   } catch {
     /* el aviso nunca molesta */
   }
