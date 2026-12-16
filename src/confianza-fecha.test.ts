@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fechaDeLosTerminos, textosConCobro, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
+import { FECHA_DEL_GRATIS_MES, conGratisMes, fechaDeLosTerminos, textosConCobro, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 
@@ -56,5 +56,14 @@ describe("el día de la pregunta de confianza está igual en todos los textos", 
     expect(doc).toContain(`### Respuestas de confianza: prendidas desde el ${es}`);
     expect(doc).toContain(`https://c.tinkazo.app/v1/contar\` desde el ${es}`);
     expect(doc).toContain(`que la pregunta se hizo desde el ${es} hasta ese día`);
+  });
+
+  it("con el gratis por mes prendido, los términos abren con el día de la pregunta y nombran el del gratis por mes debajo, una sola vez", () => {
+    const gratis = fechaDeLosTerminos(FECHA_DEL_GRATIS_MES) as { es: string; en: string };
+    const html = conGratisMes(leer("terminos.html"), "es", 5);
+    expect(html).toContain(`<li data-i="tmMore4">Vigentes desde el ${es}, cuando sumamos la pregunta de si confiaste en el resultado, después de comprobarlo. El ${gratis.es} habíamos sumado los sorteos oficiales gratis de cada mes. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
+    expect(html.match(/Vigentes desde el/g)).toHaveLength(1);
+    const ingles = conGratisMes(TEXTOS_MODO_OFICIAL.en.tmMore4 as string, "en", 5);
+    expect(ingles).toMatch(new RegExp(`^In effect since ${en}, when we added the question about whether you trusted the result, after checking it\\. On ${gratis.en} we had added free Live draws each month\\. On November 11, 2026`));
   });
 });
