@@ -75,6 +75,7 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 
 <div align="center">
 <img src="docs/capturas/readme/resultado-celular-es.webp" alt="El resultado de un sorteo en un celular: la tarjeta de quien ganó y el botón para mostrarlo en grande" width="250">
+<img src="docs/capturas/readme/verificar-es.webp" alt="La página de verificación: un sorteo de ejemplo del modo Prueba rehecho en el navegador, con el veredicto en verde y quien ganó" width="560">
 </div>
 
 ## Por qué Stellar

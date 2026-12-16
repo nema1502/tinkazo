@@ -75,6 +75,7 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 
 <div align="center">
 <img src="docs/capturas/readme/resultado-celular.webp" alt="The result of a draw on a phone: the winner's card and the button to show it big" width="250">
+<img src="docs/capturas/readme/verificar.webp" alt="The verification page: a sample Test mode draw recomputed in the browser, with a green verdict and the winner" width="560">
 </div>
 
 ## Why Stellar
