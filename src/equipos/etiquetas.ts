@@ -1,6 +1,6 @@
 import { esLineaDePersona } from "../campana/forma-persona";
 import { texto as t } from "../idioma";
-import { canonicalList } from "../protocol/canonical";
+import { leerLista } from "../comas";
 import { cuentaCorta } from "./modelo";
 
 /**
@@ -112,7 +112,7 @@ function lugarEnElCuadro(linea: string): number {
   if (!(ta instanceof HTMLTextAreaElement)) return -1;
   if (ta.value !== valorDelCuadro) {
     valorDelCuadro = ta.value;
-    lugaresDelCuadro = new Map(canonicalList(ta.value).map((l, i): [string, number] => [l, i]));
+    lugaresDelCuadro = new Map(leerLista(ta.value).map((l, i): [string, number] => [l, i]));
   }
   return lugaresDelCuadro.get(linea) ?? -1;
 }
@@ -142,7 +142,7 @@ export const nombreOLugar = (linea: string, indice: number): string => etiquetas
 function lineasDelCuadro(): string[] {
   if (typeof document === "undefined") return [];
   const ta = document.getElementById("ta");
-  return ta instanceof HTMLTextAreaElement ? canonicalList(ta.value) : [];
+  return ta instanceof HTMLTextAreaElement ? leerLista(ta.value) : [];
 }
 
 /**

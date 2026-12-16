@@ -262,6 +262,8 @@ function armarCampos(cuantos: number): void {
       input.dataset.lugar = String(i + 2);
       input.placeholder = t("prizeLugarPh");
       input.setAttribute("aria-label", etiquetaDeLugar(i + 2, getLang()));
+      // La línea de debajo de los campos, que dice que el premio queda a la vista de todos, vale para cada uno.
+      input.setAttribute("aria-describedby", "prize-publico");
       input.value = valores[i] ?? "";
       input.disabled = campo instanceof HTMLInputElement ? campo.disabled : false;
       // Cada lugar en su renglón, con su rótulo a la izquierda, como el cuadro de arriba.

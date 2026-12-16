@@ -369,6 +369,8 @@ export interface Dict {
   pegDistintos: (nombre: string, renglones: number, mas: number) => string;
   /** Renglones con dos comas o más: lo único que entra del primero. */
   pegVariasComas: (n: number, ej: string) => string;
+  /** Renglones donde después de la coma va algo que no es un nombre: cuántos, y lo único que entra del primero. */
+  pegTrasComa: (n: number, ej: string) => string;
   /** Renglones de un solo carácter, que no entran. `letras`: alguno no es un número. */
   pegCortas: (n: number, cuales: string, letras: boolean) => string;
   /** Dos nombres que parecen la misma persona escrita distinto, y cuántos pares más. */
@@ -663,11 +665,13 @@ export const T: Record<Lang, Dict> = {
       `${n === 1 ? `Un renglón tiene varias comas: entra solo ${ej}.` : `${n} renglones tienen varias comas: entra solo lo de antes de la primera, como ${ej}.`} Dejá un nombre por renglón.`,
     pegCortas: (n, cuales, letras) =>
       `${n === 1 ? "Un renglón es muy corto y no entra" : `${n} renglones son muy cortos y no entran`}: ${cuales}.${letras ? " Escribí el nombre completo." : ""}`,
+    pegTrasComa: (n, ej) =>
+      n === 1 ? `De un renglón entra solo lo que va antes de la coma: ${ej}.` : `De ${n} renglones entra solo lo que va antes de la coma, como ${ej}.`,
     pegCeros: "Escribirlos como {n}",
     pegCero: "Escribirlo como {n}",
     impColumna: "Columna {n}",
     impJuntas: "Columnas {a} y {b} juntas",
-    premioPublico: "Esto queda a la vista de todos. No pongas nombres ni direcciones.",
+    premioPublico: "El premio queda a la vista de todos. No pongas nombres ni direcciones.",
     pegParecidos: (a, b, mas) => `${a} y ${b} parecen la misma persona. Si lo son, borrá uno.${mas ? ` Hay ${mas === 1 ? "otro par" : `${mas} pares más`} así.` : ""}`,
     impSkipped: (n, lines) => (n === 1 ? `No se pudo leer 1 fila (línea ${lines}): quedó afuera.` : `No se pudieron leer ${n} filas (líneas ${lines}): quedaron afuera.`),
     impSkippedHint: "Suele ser una coma sin comillas. Corregila en el archivo y subilo de nuevo, o agregá ese nombre a mano.",
@@ -3969,11 +3973,13 @@ export const T: Record<Lang, Dict> = {
       `${n === 1 ? `One line has several commas: only ${ej} goes in.` : `${n} lines have several commas: only what comes before the first one goes in, like ${ej}.`} Leave one name per line.`,
     pegCortas: (n, cuales, letras) =>
       `${n === 1 ? "One line is too short and stays out" : `${n} lines are too short and stay out`}: ${cuales}.${letras ? " Write the full name." : ""}`,
+    pegTrasComa: (n, ej) =>
+      n === 1 ? `From one line, only what comes before the comma goes in: ${ej}.` : `From ${n} lines, only what comes before the comma goes in, like ${ej}.`,
     pegCeros: "Write them as {n}",
     pegCero: "Write it as {n}",
     impColumna: "Column {n}",
     impJuntas: "Columns {a} and {b} together",
-    premioPublico: "Everyone can see this. Don't write names or addresses.",
+    premioPublico: "Everyone can see the prize. Don't write names or addresses.",
     pegParecidos: (a, b, mas) => `${a} and ${b} look like the same person. If they are, delete one.${mas ? ` There ${mas === 1 ? "is one more pair" : `are ${mas} more pairs`} like that.` : ""}`,
     impSkipped: (n, lines) => (n === 1 ? `1 row couldn't be read (line ${lines}) and was left out.` : `${n} rows couldn't be read (lines ${lines}) and were left out.`),
     impSkippedHint: "It's usually a comma without quotes. Fix it in the file and upload it again, or add that name by hand.",

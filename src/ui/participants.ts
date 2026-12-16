@@ -6,7 +6,7 @@ import { canonicalList } from "../protocol/canonical";
 import { MAX_WINNERS } from "../protocol/select";
 import { type Dict, T, getLang, onLangChange, t } from "../i18n";
 import { type Table, cleanName, decodeText, dropListHeader, parseTable, quitarNumeracion } from "./csv";
-import { arreglarComas, conCeros, conVariasComas, leerLista, muyCortos, repetidosDeLaLista } from "./cuidado-lista";
+import { arreglarComas, conCeros, conTextoTrasLaComa, conVariasComas, leerLista, moverCursor, muyCortos, repetidosDeLaLista } from "./cuidado-lista";
 import { type ImportResult, type ImportState, initialState, openImporter } from "./importer";
 import { stripInvisibles, stripInvisiblesByLine } from "../invisibles";
 import { parecidos } from "../buscar";
@@ -300,6 +300,13 @@ export function bindParticipants(): void {
   const ta = $<HTMLTextAreaElement>("ta");
   refreshPlaceholder();
   ta.addEventListener("input", (e) => {
+    // Un arreglo de lo mismo que ya estaba (`escribirConCeros`): no es otra lista, y los avisos se quedan.
+    if (corrigiendo) {
+      renderNames();
+      guardarPronto();
+      return;
+    }
+    tecleando = true;
     // Si edita a mano, manda lo que escribió: el resumen del archivo ya no aplica.
     hideSummary();
     quitarAvisos();
@@ -621,8 +628,9 @@ function avisosDeNumeracion(num: ReturnType<typeof quitarNumeracion>): Array<(L:
  */
 function avisarCarga(partes: Array<(L: Dict) => string>): void {
   const todo = [...partes, ...avisosDeRepetidos()];
-  if (todo.length) avisar((L) => juntar(todo, L));
-  pintarCuidado(true);
+  tecleando = false;
+  if (todo.length) avisar((L) => juntar(todo, L), true);
+  pintarCuidado("nuevo");
 }
 
 /** Varios avisos en un solo texto. El que no tiene nada que decir ahora (un repetido, en un Amigo secreto) no deja hueco. */
@@ -637,8 +645,8 @@ const avisosDeComas = ({ n, ejemplo }: { n: number; ejemplo: string }): Array<(L
 const corto = (s: string): string => (Array.from(s).length > 48 ? `${Array.from(s).slice(0, 47).join("").trimEnd()}…` : s);
 
 /**
- * Los nombres que la lista junta, dichos como son: los que estaban escritos igual, los que cambian después de la coma, y
- * los que parecen la misma persona. En un Amigo secreto los dos primeros callan: ahí no entran una sola vez, se frena el
+ * Los nombres que la lista junta, dichos como son: los que estaban escritos igual, los que cambian después de la coma (o,
+ * si no hay ninguno así, de cuáles entra solo lo de antes), y los que parecen la misma persona. En un Amigo secreto los dos primeros callan: ahí no entran una sola vez, se frena el
  * sello y la línea de junto a Sellar dice quién es (`amigoRepetidoEnElCuadro`).
  */
 function avisosDeRepetidos(): Array<(L: Dict) => string> {
@@ -650,8 +658,11 @@ function avisosDeRepetidos(): Array<(L: Dict) => string> {
   const [d] = document.getElementById("participaciones-aviso")?.style.display === "none" ? distintos : [];
   const varias = conVariasComas(texto);
   const [primera] = varias;
+  const sueltas = conTextoTrasLaComa(texto);
+  const [suelta] = sueltas;
   if (d) salida.push((L) => (modoAmigoActivo() ? "" : L.pegDistintos(corto(d.nombre), d.renglones, distintos.length - 1)));
   else if (primera) salida.push((L) => L.pegVariasComas(varias.length, corto(primera)));
+  else if (suelta) salida.push((L) => L.pegTrasComa(sueltas.length, corto(suelta)));
   const pares = parecidos(canonicalList(texto));
   const [par] = pares;
   if (par) salida.push((L) => L.pegParecidos(par[0], par[1], pares.length - 1));
@@ -667,13 +678,17 @@ const TRAS_SALIR_MS = 350;
 let mirarLuego = 0;
 /** Las comas que se cambiaron al salir del cuadro, hasta que la lista vuelve a cambiar. */
 let comasAlSalir: { n: number; ejemplo: string } = { n: 0, ejemplo: "" };
+/** Lo último que pasó en el cuadro fue una tecla, y no una lista pegada o cargada entera. */
+let tecleando = false;
+/** El cambio que está entrando al cuadro es un arreglo nuestro, no otra lista. */
+let corrigiendo = false;
 
 /** Al escribir a mano: cuando se deja de teclear. */
 function mirarAlDejarDeTeclear(): void {
   comasAlSalir = { n: 0, ejemplo: "" };
   window.clearTimeout(mirarLuego);
   mirarLuego = window.setTimeout(() => {
-    if (typeof document !== "undefined" && document.getElementById("ta")) pintarCuidado(true);
+    if (typeof document !== "undefined" && document.getElementById("ta")) pintarCuidado("nuevo");
   }, DEJO_DE_TECLEAR_MS);
 }
 
@@ -700,40 +715,57 @@ function alSalirDelCuadro(): void {
     corregirCuadro(r.texto);
     comasAlSalir = r;
   }
-  pintarCuidado(true);
+  pintarCuidado("nuevo");
 }
 
 /** Un toque: los números de una cifra pasan a escribirse con un cero adelante, y entran al sorteo. */
 function escribirConCeros(): void {
   if (listaCerrada()) return;
-  corregirCuadro(conCeros($<HTMLTextAreaElement>("ta").value));
-  pintarCuidado(true);
-  // El botón se fue: con teclado el foco sigue en la lista. En el celular no, que abriría el teclado.
-  if (!tactil()) $<HTMLTextAreaElement>("ta").focus({ preventScroll: true });
+  const ta = $<HTMLTextAreaElement>("ta");
+  const antes = ta.value;
+  const nuevo = conCeros(antes);
+  if (tactil()) corregirCuadro(nuevo);
+  else {
+    // El botón se va: con teclado el foco sigue en la lista, en la misma letra, y Ctrl+Z devuelve los números. En el
+    // celular no, que abriría el teclado.
+    const [desde, hasta] = [ta.selectionStart, ta.selectionEnd];
+    const arriba = ta.scrollTop;
+    ta.focus({ preventScroll: true });
+    corrigiendo = true;
+    try {
+      reemplazar(ta, nuevo);
+    } finally {
+      corrigiendo = false;
+    }
+    ta.setSelectionRange(moverCursor(antes, nuevo, desde), moverCursor(antes, nuevo, hasta));
+    ta.scrollTop = arriba;
+  }
+  pintarCuidado("nuevo");
 }
 
 /**
  * El aviso de debajo del cuadro: las comas que se cambiaron al salir, los repetidos que se escribieron a mano y los
- * renglones de un solo carácter, que no entran. Aparece solo con `nuevo` (dejó de teclear, salió del cuadro o cargó algo);
- * mientras se escribe únicamente se actualiza o se va, para no correr el cuadro debajo de quien está tecleando.
+ * renglones de un solo carácter, que no entran. Aparece y cambia solo con algo `nuevo` (dejó de teclear, salió del cuadro o
+ * cargó algo). Con cada `tecla` únicamente se va si ya no hay nada que decir: es una región que el lector de pantalla lee
+ * entera cada vez que cambia, y el cuadro no se le corre a quien escribe. Con otras `palabras` (el idioma, el modo) se
+ * vuelve a escribir.
  */
-function pintarCuidado(nuevo = false): void {
+function pintarCuidado(por: "tecla" | "nuevo" | "palabras" = "tecla"): void {
   const caja = document.getElementById("lista-cuidado");
   const linea = document.getElementById("lista-cuidado-texto");
   const boton = document.getElementById("lista-cuidado-ceros");
-  if (!caja || !linea || !boton || (!nuevo && caja.hidden)) return;
+  if (!caja || !linea || !boton || (por !== "nuevo" && caja.hidden)) return;
   const ta = $<HTMLTextAreaElement>("ta");
   const L = T[getLang()];
-  // Los repetidos de lo que se cargó ya los dice la nota de arriba del cuadro.
-  const partes = [...avisosDeComas(comasAlSalir), ...(aviso ? [] : avisosDeRepetidos())];
-  // La primera letra del nombre que se está escribiendo no es un renglón corto: ese renglón espera.
-  const escribiendo = document.activeElement === ta ? ta.value.slice(0, ta.selectionStart).split("\n").length - 1 : -1;
-  const texto = textoSinComas();
-  const todos = muyCortos(texto);
-  const cortos = todos.n === 1 ? muyCortos(texto, escribiendo) : todos;
+  // Los repetidos de lo que se cargó ya los dice la nota de arriba del cuadro, si es de esas.
+  const partes = [...avisosDeComas(comasAlSalir), ...(aviso && avisoConRepetidos ? [] : avisosDeRepetidos())];
+  // La primera letra del nombre que se está escribiendo no es un renglón corto: ese renglón espera, haya otros o no.
+  const escribiendo = tecleando && document.activeElement === ta ? ta.value.slice(0, ta.selectionStart).split("\n").length - 1 : -1;
+  const cortos = muyCortos(textoSinComas(), escribiendo);
   const cifras = cortos.cuales.filter((c) => /^\d$/.test(c));
   if (cortos.n) partes.push((D) => D.pegCortas(cortos.n, listaDeNombres(cortos.cuales), cifras.length < cortos.cuales.length));
   const dice = listaCerrada() ? "" : juntar(partes, L);
+  if (por === "tecla" && dice) return;
   if (linea.textContent !== dice) linea.textContent = dice;
   caja.hidden = !dice;
   boton.hidden = !dice || !cifras.length;
@@ -1088,9 +1120,12 @@ function showSummary(): void {
  * función del idioma para volver a escribirlo si cambia.
  */
 let aviso: ((L: Dict) => string) | null = null;
+/** Ese aviso ya trae los repetidos: el de debajo del cuadro no los dice otra vez. */
+let avisoConRepetidos = false;
 
-function avisar(texto: (L: Dict) => string): void {
+function avisar(texto: (L: Dict) => string, conRepetidos = false): void {
   aviso = texto;
+  avisoConRepetidos = conRepetidos;
   reescribirAviso();
 }
 
@@ -1107,7 +1142,7 @@ function reescribirAviso(): void {
     el.textContent = aviso(T[getLang()]);
     el.style.display = el.textContent ? "" : "none";
   }
-  pintarCuidado();
+  pintarCuidado("palabras");
 }
 
 // El resumen y el aviso se vuelven a escribir al cambiar de idioma.
@@ -1136,13 +1171,14 @@ export function setList(text: string, clearSummary = true): void {
   if (clearSummary) hideSummary();
   quitarAvisos();
   comasAlSalir = { n: 0, ejemplo: "" };
+  tecleando = false;
   // Todo lo que entra por acá (un borrador, la lista del stand, la sala) llega sin la coma de «Apellido, Nombre».
   const comas = arreglarComas(text);
   $<HTMLTextAreaElement>("ta").value = comas.texto;
   renderNames();
   guardarPronto();
   if (comas.n) avisar((L) => juntar(avisosDeComas(comas), L));
-  pintarCuidado(true);
+  pintarCuidado("nuevo");
 }
 
 /* ------------------------------------------------------------ el borrador */

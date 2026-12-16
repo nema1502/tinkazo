@@ -485,7 +485,26 @@ describe("una fila que no encaja no descarta la tabla", () => {
   });
 
   it("tres columnas de texto no se unen solas: la persona elige", () => {
-    expect(parseTable("Mamani;Juan;La Paz\nRojas;Rosa;Oruro")!.unida).toBeUndefined();
+    expect(parseTable("Mamani;Quispe;Juan\nRojas;Flores;Rosa")!.unida).toBeUndefined();
+    // Una ciudad no es una tercera columna de nombres.
+    expect(parseTable("Mamani;Juan;La Paz\nRojas;Rosa;Oruro")!.partes).toEqual([0, 1]);
+  });
+
+  it("una columna de ciudades, de cargos o de estados distintos no se une: se propone el nombre solo", () => {
+    for (const texto of ["Ana Quispe;La Paz\nBeto Rojas;Oruro\nCarla Flores;Sucre", "Ana Quispe;Gerencia\nBeto Rojas;Contador", "Ana Quispe;Pagado\nBeto Rojas;Pendiente"]) {
+      const t = parseTable(texto)!;
+      expect(t.unida, texto).toBeUndefined();
+      expect(t.suggested, texto).toBe(0);
+    }
+  });
+
+  it("si la segunda columna repite unos pocos valores, la unión se ofrece sin proponerla y se puede filtrar por ella", () => {
+    const t = parseTable("Ana Quispe;Aymaras\nBeto Rojas;Quechuas\nCarla Flores;Aymaras\nNora Vargas;Quechuas")!;
+    expect(t.suggested).toBe(0);
+    expect(t.unida).toBe(2);
+    expect(filterChoices(t, 0)).toContainEqual({ column: 1, value: "Aymaras" });
+    // Con la unión elegida, sus dos partes son el nombre y no un filtro.
+    expect(filterChoices(t, 2)).toEqual([]);
   });
 
   it("el punto y coma de Excel en español gana aunque los nombres tengan comas", () => {

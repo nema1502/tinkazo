@@ -59,6 +59,11 @@ describe("con el mapa de etiquetas vacío, ninguna cadena visible es una línea 
     SIN_LINEA(etiquetaDe(L[0]!));
   });
 
+  it("con un apellido y una coma más arriba en el cuadro, el lugar es el de la lista que se sella", () => {
+    ponerCuadro(["Mamani, Rosa", "Mamani, Juan", L[0]!]);
+    expect(etiquetaDe(L[0]!)).toBe("Lugar 3");
+  });
+
   it("etiquetaDe dice Sin nombre si la línea no está en el cuadro o no hay cuadro", () => {
     expect(etiquetaDe(L[0]!)).toBe("Sin nombre");
     ponerCuadro([L[1]!, L[2]!]);

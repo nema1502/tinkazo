@@ -532,12 +532,12 @@ En el sorteo de una empresa por QR hay tres pantallas distintas y cada una tiene
 
 La lista que se sella toma de cada renglón lo que va antes de la primera coma, descarta lo que tiene un solo carácter y junta lo que es igual ([protocolo.md](protocolo.md) §1). Eso no se toca. Lo que cambia es lo que le llega: `src/ui/cuidado-lista.ts` arregla el texto antes, a la vista en el cuadro, y dice lo que no va a entrar. Con una lista limpia no sale nada y no hay ningún toque más.
 
-- **Apellido, Nombre.** Si el renglón trae una sola coma y después viene una letra, la coma pasa a ser un espacio. La cuenta lo lee así desde la primera tecla. El cuadro cambia al pegar, al subir un archivo, al salir de él y al sellar, nunca mientras se escribe. Un número después de la coma sigue siendo cuántas veces participa. Un correo, un enlace, un teléfono, un documento o una dirección se quedan detrás de la coma, para no publicarlos. Con dos comas o más no se adivina: se dice qué es lo único que entra.
-- **Dos columnas de nombres sin encabezado.** La ventana de importar propone las dos juntas y deja elegir otra.
+- **Apellido, Nombre.** Si el renglón trae una sola coma y lo que sigue se lee como un nombre (`src/comas.ts`), la coma pasa a ser un espacio. La cuenta lo lee así desde la primera tecla. El cuadro cambia al pegar, al subir un archivo, al salir de él y al sellar, nunca mientras se escribe. Un número después de la coma sigue siendo cuántas veces participa. Lo que no es un nombre se queda detrás de la coma y no se publica: un correo, un teléfono, un documento, una fecha, un usuario, un estado (Confirmada, Pagado), un grupo, una ciudad o un cargo. Una columna que repite unos pocos valores entre personas distintas es un grupo. Se dice que de esos renglones entra solo lo de antes. En una sala, cada celular es una persona y su nombre entra sin ninguna coma, igual en la pantalla y en los celulares. Con dos comas o más no se adivina: se dice qué es lo único que entra.
+- **Dos columnas de nombres sin encabezado.** La ventana de importar propone las dos juntas y deja elegir otra. Si la segunda parece un grupo, las dos juntas quedan como una opción más.
 - **Repetidos.** Se dicen también al escribir a mano, cuando se deja de teclear. Que estaban iguales se dice solo si lo estaban. En un Amigo secreto, dos nombres iguales frenan el sello con la misma línea que los parecidos.
 - **Un solo carácter.** Los renglones que no entran se cuentan y se nombran. Si son números, un toque los escribe como 01, 02 y 03.
 - **Un archivo encima de una lista escrita** deja a la vista Recuperar la lista anterior, hasta que la lista cambia.
-- **El premio** lleva debajo una línea: queda a la vista de todos.
+- **El premio** lleva debajo una línea, atada al campo de cada lugar: queda a la vista de todos.
 
 ## La lista de comprobación
 

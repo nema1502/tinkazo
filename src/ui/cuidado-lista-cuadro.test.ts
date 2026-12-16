@@ -106,10 +106,10 @@ describe("el apellido primero, con una coma", () => {
   it("un padrón de treinta renglones con los mismos apellidos, pegado debajo de otro nombre, son treinta y una personas", async () => {
     const p = await montar();
     escribir("Nora Rojas");
-    pegar(Array.from({ length: 30 }, (_, i) => `Mamani Quispe, Persona ${String.fromCharCode(65 + (i % 26))}${i}`).join("\n"));
+    pegar(Array.from({ length: 30 }, (_, i) => `Mamani Quispe, Persona ${String.fromCharCode(65 + (i % 26))}${i < 26 ? "a" : "b"}`).join("\n"));
     expect(p.parseNames()).toHaveLength(31);
     expect(ta().value).not.toContain(",");
-    expect(aviso()).toBe("Cambiamos 30 comas por espacios, como en Mamani Quispe Persona A0.");
+    expect(aviso()).toBe("Cambiamos 30 comas por espacios, como en Mamani Quispe Persona Aa.");
     expect(aviso()).not.toContain("repetidos");
   });
 
@@ -176,6 +176,49 @@ describe("los nombres repetidos", () => {
     salir();
     expect(cuidado()).toBe("Ana está en 2 renglones distintos y entra una sola vez. Si no es la misma persona, agregá una inicial.");
     expect(cuidado()).not.toContain("igual:");
+  });
+
+  it("una persona con dos estados entra una sola vez, sin publicar el estado, y se dice", async () => {
+    const p = await montar();
+    const lista = "Ana Quispe, Confirmada\nBeto Rojas, Pagado\nAna Quispe, Pendiente";
+    escribir(lista);
+    salir();
+    expect(p.parseNames()).toEqual(["Ana Quispe", "Beto Rojas"]);
+    expect(ta().value).toBe(lista);
+    expect(cuidado()).toBe("Ana Quispe está en 2 renglones distintos y entra una sola vez. Si no es la misma persona, agregá una inicial.");
+  });
+
+  it("lo que queda detrás de la coma se dice, para que nadie crea que entra", async () => {
+    await montar();
+    escribir("Ana Quispe, La Paz\nBeto Rojas, Oruro\nCarla Flores");
+    salir();
+    expect(cuidado()).toBe("De 2 renglones entra solo lo que va antes de la coma, como Ana Quispe.");
+  });
+
+  it("mientras se sigue escribiendo, el aviso que ya está no cambia con cada tecla: espera a que se deje de teclear", async () => {
+    await montar();
+    escribir("Ana\nBeto\nAna");
+    dejarDeTeclear();
+    const antes = cuidado();
+    escribir("Ana\nBeto\nAna\nBeto");
+    expect(cuidado()).toBe(antes);
+    dejarDeTeclear();
+    expect(cuidado()).toBe("2 nombres estaban repetidos igual: cada uno entra una sola vez.");
+  });
+
+  it("un borrador con comas y con repetidos dice las dos cosas", async () => {
+    sessionStorage.setItem("tinkazo.borrador", JSON.stringify({ texto: `${PADRON}\nAna\nAna`, premio: "", nw: 1 }));
+    const p = await montar();
+    p.reponerBorrador();
+    expect(aviso()).toContain("Cambiamos 2 comas por espacios");
+    expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
+  });
+
+  it("una lista puesta por la página con comas y con repetidos, también", async () => {
+    const p = await montar();
+    p.setList(`${PADRON}\nAna\nAna`);
+    expect(aviso()).toContain("Cambiamos 2 comas por espacios");
+    expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
   });
 
   it("un renglón con varias comas dice qué es lo único que entra", async () => {
@@ -257,6 +300,27 @@ describe("los renglones de un solo carácter", () => {
     escribir("Beto\nCarla\nA");
     dejarDeTeclear();
     expect(cuidado()).toBe("");
+  });
+
+  it("tampoco se avisa el renglón que se está escribiendo si ya había otro corto", async () => {
+    await montar();
+    escribir("B\nCarla\nNora\nA");
+    dejarDeTeclear();
+    expect(cuidado()).toBe("Un renglón es muy corto y no entra: B. Escribí el nombre completo.");
+    salir();
+    expect(cuidado()).toContain("2 renglones son muy cortos y no entran: B y A.");
+  });
+
+  it("al escribir los ceros, el cursor sigue donde estaba y la nota de arriba no se va", async () => {
+    await montar();
+    pegar("1\n2\nAna Quispe\nBeto Rojas\nAna Quispe");
+    const nota = aviso();
+    expect(nota).toContain("dos veces igual");
+    ta().setSelectionRange(7, 7);
+    ($("lista-cuidado-ceros") as HTMLButtonElement).click();
+    expect(ta().value).toBe("01\n02\nAna Quispe\nBeto Rojas\nAna Quispe");
+    expect(ta().selectionStart).toBe(9);
+    expect(aviso()).toBe(nota);
   });
 });
 
@@ -343,11 +407,11 @@ describe("el premio queda a la vista de todos", () => {
   it("lo dice una línea debajo del campo, en los dos idiomas, atada al campo", async () => {
     await montar();
     const linea = $("prize-publico");
-    expect(linea.textContent).toBe("Esto queda a la vista de todos. No pongas nombres ni direcciones.");
+    expect(linea.textContent).toBe("El premio queda a la vista de todos. No pongas nombres ni direcciones.");
     expect(linea.dataset.i).toBe("premioPublico");
     expect($("prize").compareDocumentPosition(linea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect($("prize").getAttribute("aria-describedby")).toBe("prize-publico");
-    expect(T.en.premioPublico).toBe("Everyone can see this. Don't write names or addresses.");
+    expect(T.en.premioPublico).toBe("Everyone can see the prize. Don't write names or addresses.");
   });
 });
 
@@ -357,7 +421,7 @@ describe("los textos nuevos", () => {
       const D = T[l];
       const textos = [
         D.pegComas(1, "Rojas Ana"), D.pegComas(3, "Rojas Ana"), D.pegDistintos("Ana", 2, 0), D.pegDistintos("Ana", 2, 1), D.pegDistintos("Ana", 2, 3),
-        D.pegVariasComas(1, "Ana"), D.pegVariasComas(2, "Ana"), D.pegCortas(1, "A", true), D.pegCortas(9, "1, 2", false),
+        D.pegVariasComas(1, "Ana"), D.pegVariasComas(2, "Ana"), D.pegTrasComa(1, "Ana"), D.pegTrasComa(2, "Ana"), D.pegCortas(1, "A", true), D.pegCortas(9, "1, 2", false),
         D.pegCeros, D.pegCero, D.impColumna, D.impJuntas, D.premioPublico,
       ].map(String);
       for (const s of textos) {

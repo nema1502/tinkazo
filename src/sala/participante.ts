@@ -1,5 +1,6 @@
 import { validarRondaDeSala } from "../../workers/sala/src/logica";
 import type { RondaDeSala } from "../../workers/sala/src/logica";
+import { nombreDeSala } from "../comas";
 import { listHash, canonicalList } from "../protocol/canonical";
 import { select } from "../protocol/select";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre } from "./cifra";
@@ -359,9 +360,10 @@ function bytesDeHex(hex: string): Uint8Array | null {
  * Los nombres que ve el celular en el orden en que entraron a la sala (por su número), que es el orden con el que la
  * pantalla sella. El celular los junta de a pedazos: su propio nombre lo pone apenas la sala lo acepta, antes de que el
  * sondeo traiga a quienes entraron un instante antes. La huella depende del orden, así que el de llegada no sirve.
+ * Cada nombre va sin su coma, como lo pone la pantalla en la lista (`nombreDeSala`).
  */
 export function listaEnOrden(nombres: ReadonlyMap<number, string>): string[] {
-  return [...nombres.entries()].sort((a, b) => a[0] - b[0]).map(([, nombre]) => nombre);
+  return [...nombres.entries()].sort((a, b) => a[0] - b[0]).map(([, nombre]) => nombreDeSala(nombre));
 }
 
 export type ResultadoPersonal = "te-toco" | "no-gano" | "lista-distinta";
@@ -396,6 +398,6 @@ export function ganadoresDe(nombres: string[], ronda: RondaViva): string[] | nul
 export function resultadoPersonal(nombres: string[], ronda: RondaViva, miNombre: string): ResultadoPersonal {
   const ganadores = ganadoresDe(nombres, ronda);
   if (!ganadores) return "lista-distinta";
-  const mios = claveDe(miNombre);
+  const mios = claveDe(nombreDeSala(miNombre));
   return ganadores.some((g) => claveDe(g) === mios) ? "te-toco" : "no-gano";
 }

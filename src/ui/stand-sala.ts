@@ -6,7 +6,7 @@ import { descifrarNombre } from "../sala/cifra";
 import { type EstadoDeConexion, type Sala, cerrarSala, crearSala, enlaceDeSala, escucharSala, quitarNombreEnSala } from "../sala/cliente";
 import { revisarNombre } from "../sala/filtro";
 import { pintarQr, precargarQr } from "./qr";
-import { arreglarComas } from "./cuidado-lista";
+import { nombreDeSala } from "../comas";
 import { parseNames, setList } from "./participants";
 import {
   alAvisarEnStand,
@@ -191,7 +191,7 @@ async function llego(n: number, dato: string): Promise<void> {
     return;
   }
   // «Mamani, Rosa» entra como se lee en voz alta: con la coma, la lista se quedaba solo con Mamani.
-  const nombre = arreglarComas(v.nombre).texto;
+  const nombre = nombreDeSala(v.nombre);
   const k = clave(nombre);
   const repetido = !dejados.has(n) && [...entradas.values()].some((x) => clave(x.nombre) === k);
   const e: Entrada = { nombre, estado: (v.estado === "revisar" || repetido) && !dejados.has(n) ? "revisar" : "ok", puesta: false, repetido };

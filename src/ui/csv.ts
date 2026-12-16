@@ -15,6 +15,7 @@
  * en la coma.
  */
 
+import { pareceNombre, sonGrupos } from "../comas";
 import { stripInvisibles, withoutInvisibles } from "../invisibles";
 
 export interface Table {
@@ -180,24 +181,17 @@ export function unirNombreYApellido(table: Table): Table {
   };
 }
 
-/** Un valor que se lee como un nombre: letras, espacios y los signos que llevan los nombres. */
-const COMO_NOMBRE = /^\p{L}[\p{L}\p{M}\s'’`´.-]*$/u;
-/** Lo que dice una columna de estado o de marcas: son letras, pero no es el nombre de nadie. */
-const ESTADO =
-  /^(?:s[ií]|no|yes|true|false|x|ok|f|m|presente|ausente|falt[oó]|asisti[oó]|pag[oó]|pagad[oa]|pendiente|confirmad[oa]|aprobad[oa]|invitad[oa]|approved|confirmed|pending|attended|going|guest|vip|general|staff)$/i;
-
 /**
  * Un padrón sin encabezado, con el apellido en una columna y el nombre en la otra: la ventana proponía una sola y se
- * perdía la otra mitad. Si hay exactamente dos columnas de nombres, se agrega al final una que las une en el orden del
- * archivo y se la propone primero. Con tres no se adivina cuáles van juntas. La ventana muestra cómo queda cada nombre y
- * deja elegir otra columna.
+ * perdía la otra mitad. Si hay exactamente dos columnas que se leen como nombres (`pareceNombre`), se agrega al final una
+ * que las une en el orden del archivo y se la propone primero. Con tres no se adivina cuáles van juntas. Si la segunda
+ * repite unos pocos valores entre personas distintas puede ser un grupo: la unión se ofrece, pero se propone lo de siempre.
  */
 function unirDosDeNombres(table: Table): Table {
   const deNombres = table.columns.flatMap((_, c) => {
     const valores = table.rows.map((r) => stripInvisibles(r[c] ?? "").trim()).filter(Boolean);
-    const nombres = valores.filter((v) => COMO_NOMBRE.test(v)).length;
-    const si = valores.length * 2 >= table.rows.length && nombres >= valores.length * 0.8 && !valores.every((v) => ESTADO.test(v));
-    return si && valores.length ? [c] : [];
+    const nombres = valores.filter(pareceNombre).length;
+    return valores.length && valores.length * 2 >= table.rows.length && nombres >= valores.length * 0.8 ? [c] : [];
   });
   const [a, b] = deNombres;
   if (table.rows.length < 2 || deNombres.length !== 2 || a === undefined || b === undefined) return table;
@@ -206,7 +200,7 @@ function unirDosDeNombres(table: Table): Table {
     ...table,
     columns: [...table.columns, `${table.columns[a]} + ${table.columns[b]}`],
     rows: table.rows.map((r) => [...r, [r[a], r[b]].map((v) => (v ?? "").trim()).filter(Boolean).join(" ")]),
-    suggested: unida,
+    suggested: sonGrupos(table.rows.map((r) => [r[a] ?? "", r[b] ?? ""])) ? table.suggested : unida,
     unida,
     partes: [a, b],
   };
@@ -302,7 +296,7 @@ const NOT_FILTER = /^(first|last|full|display|guest|attendee)?[ _]?name$|^nombre
 export function filterChoices(table: Table, except: number): RowFilter[] {
   const out: RowFilter[] = [];
   table.columns.forEach((name, c) => {
-    if (c === except || c === table.unida || table.partes?.includes(c) || (table.headerDetected && NOT_FILTER.test(name.trim()))) return;
+    if (c === except || c === table.unida || (except === table.unida && table.partes?.includes(c)) || (table.headerDetected && NOT_FILTER.test(name.trim()))) return;
     const vals = table.rows.map((r) => cell(r, c));
     const empties = vals.filter((v) => v === "").length;
     if (empties > 0 && empties < vals.length) out.push({ column: c, value: null });
