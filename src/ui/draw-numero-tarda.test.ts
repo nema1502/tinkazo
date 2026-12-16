@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { T } from "../i18n";
+
+/**
+ * Nunca para (issue 482): el número del sorteo que tarda se sigue pidiendo solo, cada 5 a 10 segundos, sin que nadie
+ * toque Reintentar. La línea lo dice ("Sigo probando solo: la lista no cambia y el ganador va a ser el mismo") y, cuando
+ * el número llega, el show sale solo con el mismo ganador. Hasta el 13 de diciembre de 2026, después de los doce intentos
+ * la sala leía "Tocá Reintentar el sorteo" y el sorteo no seguía hasta que alguien lo tocara.
+ */
+
+const V = JSON.parse(readFileSync(join(process.cwd(), "docs/vectors.json"), "utf8")) as {
+  list: string[];
+  list_hash: string;
+  quicknet: { round: number; signature: string; randomness: string };
+  cases: { k: number; winners: number[] }[];
+};
+
+const ESPERADOS = V.cases.find((c) => c.k === 1)?.winners ?? [];
+
+const h = vi.hoisted(() => ({
+  fetchRound: vi.fn(),
+  verifica: true,
+  juego: vi.fn(),
+  verError: vi.fn(),
+  drawOnChain: vi.fn(),
+}));
+
+vi.mock("./anchor", () => ({
+  cuentaPatrocinada: async () => true,
+  drawOnChain: (...a: unknown[]) => h.drawOnChain(...a),
+  escribirError: async (status: HTMLElement, e: unknown) => {
+    status.textContent = (e as Error).message;
+  },
+  existenciaDelSorteo: async () => "existe",
+  limpiarDetalle: () => undefined,
+  readDraw: async () => null,
+  showTxStatus: () => undefined,
+  stepLabel: (paso: string) => paso,
+}));
+vi.mock("./sorteo-seguro", () => ({
+  sortearConReintentos: async (o: { intentar: () => Promise<unknown> }) => {
+    try {
+      return { ok: true, valor: await o.intentar(), yaEstaba: false };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  },
+  sorteoReintentable: () => false,
+  avisoDelReintento: () => "drawTry",
+}));
+vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => false }));
+vi.mock("../contar", () => ({ contar: () => false, contarPractica: () => undefined, errorContable: (c: string) => c, refDe: () => ({}) }));
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, verError: (m: HTMLElement, a?: unknown, s?: unknown, o?: unknown) => h.verError(m.textContent, a, s, o) }));
+vi.mock("../protocol/drand", () => ({ decompressG1: (s: string) => s }));
+vi.mock("../protocol/quicknet", async (orig) => ({
+  ...(await orig<typeof import("../protocol/quicknet")>()),
+  fetchRound: (...a: unknown[]) => h.fetchRound(...a),
+}));
+vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => h.verifica }));
+vi.mock("./freeze", () => ({ rotarJuego: () => undefined, secondsToRound: () => 0, unfreeze: () => undefined, alElegirDespuesDelResultado: () => undefined, irAlSelectorParaOtro: () => undefined, juegoParaVerDeNuevo: () => undefined, marcarShow: () => undefined, pintarNotaDelJuego: () => undefined }));
+vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
+vi.mock("./gamecard", () => ({ CARD_SECONDS: 3.5, showGameCard: () => null }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
+vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => true }));
+vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
+vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
+vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaParaLaSala: () => null }));
+vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
+vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
+vi.mock("./pantalla", () => ({ mostrarResultado: async () => undefined }));
+vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
+vi.mock("../games/engine", () => ({ usePixi: () => true }));
+vi.mock("../games/pixi", () => ({
+  playPixi: async (_g: unknown, _n: unknown, winners: number[]) => {
+    h.juego([...winners]);
+    return true;
+  },
+}));
+vi.mock("../games/lore", () => ({ loreFor: () => null }));
+vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
+vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
+vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
+vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, ponerLogoDeRuta: () => undefined, rutaDe: () => "" }));
+
+const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
+/** Lo que se espera a que algo pase: la primera vez se bajan los módulos de la grabación, y con la máquina cargada tarda. */
+const ESPERA = { timeout: 5000 };
+
+async function sellar(): Promise<typeof import("./draw")> {
+  const state = await import("../state");
+  state.app.drawn = null;
+  state.app.frozen = { names: [...V.list], listHash: V.list_hash, ts: 1, at: "", prize: "Una pizza", round: V.quicknet.round, numWinners: 1, raffleId: 7n } as never;
+  return import("./draw");
+}
+
+const estado = (): HTMLElement => document.getElementById("draw-status") as HTMLElement;
+const boton = (): HTMLButtonElement => document.getElementById("btn-draw") as HTMLButtonElement;
+const noLlega = (): Promise<never> => Promise.reject(new Error("relay 404"));
+const llega = () => Promise.resolve({ round: V.quicknet.round, signature: V.quicknet.signature });
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  history.replaceState(null, "", "/");
+  sessionStorage.clear();
+  h.fetchRound.mockReset();
+  h.verifica = true;
+  h.juego.mockReset();
+  h.verError.mockReset();
+  h.drawOnChain.mockReset().mockReturnValue(new Promise(() => undefined));
+  Element.prototype.scrollIntoView = () => undefined;
+  document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("el número del sorteo que tarda", () => {
+  it("se sigue pidiendo solo, cada 5 a 10 segundos, y el show sale solo con el mismo ganador cuando llega", async () => {
+    // Los doce intentos de siempre no lo traen, el primer pedido solo tampoco, y el segundo sí.
+    h.fetchRound.mockImplementationOnce(noLlega).mockImplementationOnce(noLlega).mockImplementationOnce(llega);
+    const { draw, ESPERAS_DEL_NUMERO_MS } = await sellar();
+    void draw();
+    await vi.waitFor(() => expect(estado().textContent).toBe(T.es.drandSigo), ESPERA);
+    // La línea calma, sin pedir que se toque nada: no es un error y el botón no se ofrece.
+    expect(estado().className).not.toMatch(/\bbad\b/);
+    expect(boton().disabled).toBe(true);
+    expect(boton().textContent).not.toBe(T.es.drawRetry);
+    // La espera en grande la recibe para decirla sin botón.
+    expect(h.verError).toHaveBeenCalledWith(T.es.drandSigo, undefined, undefined, { sigueSolo: true });
+    expect(h.juego).not.toHaveBeenCalled();
+    // Cada 5 a 10 segundos, siempre los mismos: nada al azar.
+    expect(ESPERAS_DEL_NUMERO_MS.every((ms) => ms >= 5_000 && ms <= 10_000)).toBe(true);
+    expect(h.fetchRound).toHaveBeenCalledTimes(1);
+    // Un segundo antes de la primera espera todavía no pidió (`vi.waitFor` también mueve el reloj, de a 50 ms).
+    await vi.advanceTimersByTimeAsync(ESPERAS_DEL_NUMERO_MS[0] - 1_000);
+    expect(h.fetchRound).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.waitFor(() => expect(h.fetchRound).toHaveBeenCalledTimes(2), ESPERA);
+    // Cada pedido solo es una vuelta por los cuatro relays, sin las esperas de dos segundos entre ellos.
+    expect(h.fetchRound.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ attempts: 4, delayMs: 0 }));
+    await vi.advanceTimersByTimeAsync(ESPERAS_DEL_NUMERO_MS[1]);
+    // Llegó: el show sale solo, con el ganador de siempre, sin que nadie tocara Reintentar.
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
+    expect(h.fetchRound).toHaveBeenCalledTimes(3);
+    expect(estado().style.display).toBe("none");
+  });
+
+  it("si se suelta el sello mientras tanto, deja de pedirlo", async () => {
+    h.fetchRound.mockImplementation(noLlega);
+    const { draw, ESPERAS_DEL_NUMERO_MS } = await sellar();
+    const termino = draw();
+    await vi.waitFor(() => expect(estado().textContent).toBe(T.es.drandSigo), ESPERA);
+    const state = await import("../state");
+    state.app.frozen = null;
+    await vi.advanceTimersByTimeAsync(ESPERAS_DEL_NUMERO_MS[0] + 100);
+    await termino;
+    expect(h.fetchRound).toHaveBeenCalledTimes(1);
+    expect(h.juego).not.toHaveBeenCalled();
+  });
+
+  it("una firma que no cuadra corta como siempre: lo dice, con el botón para volver a probar", async () => {
+    h.fetchRound.mockImplementation(llega);
+    h.verifica = false;
+    const { draw } = await sellar();
+    await draw();
+    expect(estado().textContent).toBe(T.es.badSig);
+    expect(estado().className).toMatch(/\bbad\b/);
+    expect(boton().disabled).toBe(false);
+    expect(boton().textContent).toBe(T.es.drawRetry);
+    expect(h.juego).not.toHaveBeenCalled();
+  });
+});

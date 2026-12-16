@@ -264,6 +264,21 @@ async function sinCubrirPorAhora(e: unknown): Promise<unknown> {
   }
 }
 
+/**
+ * Si el sorteo ya quedó grabado (lo grabó un intento anterior cuya respuesta se perdió, Mis sorteos u otra persona: el
+ * contrato no pide firma para sortear), cómo quedó comparado con lo que vio la sala. Con los mismos ganadores, guardado;
+ * con otros, el error grave de siempre. `null` si todavía no está o el contrato no se deja leer. Solo lee: no manda nada,
+ * no pide ninguna firma ni le pregunta nada al portero.
+ */
+export async function loQueYaQuedo(raffleId: bigint, esperados: readonly number[]): Promise<FinDeLaGrabacion | null> {
+  try {
+    const grabado = await readDraw(raffleId);
+    return grabado ? comparar(esperados, grabado, true) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Compara los ganadores que dice el contrato con los que la sala ya vio. */
 function comparar(esperados: readonly number[], valor: { winners: readonly number[]; txHash?: string }, yaEstaba: boolean): FinDeLaGrabacion {
   const grabados = [...valor.winners];
