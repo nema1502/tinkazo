@@ -59,8 +59,11 @@ export interface Sala {
   servicio: string;
 }
 
-/** Lo que se muestra en el QR: la página del celular, con la clave después del `#`. */
-export const enlaceDeSala = (s: Pick<Sala, "id" | "clave" | "servicio">): string => `${s.servicio}/${s.id}#${s.clave}`;
+/**
+ * Lo que se muestra en el QR: la página del celular, con la clave después del `#`. `t=60` dice que esta pantalla lee nombres de
+ * hasta 60 letras: sin esa marca (el QR de una pantalla anterior, que borra de la sala lo de más de 40) la página del celular corta en 40.
+ */
+export const enlaceDeSala = (s: Pick<Sala, "id" | "clave" | "servicio">): string => `${s.servicio}/${s.id}?t=60#${s.clave}`;
 
 export interface Dependencias {
   fetch?: typeof fetch;

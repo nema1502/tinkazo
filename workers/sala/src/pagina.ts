@@ -52,6 +52,9 @@ export const TEXTOS = {
     red: "No hay conexión. Probá de nuevo en un momento.",
     vacio: "Escribí tu nombre o apodo.",
     enlace: "En la pantalla no se muestran enlaces. Escribí solo tu nombre.",
+    tope: "Entran hasta 60 letras.",
+    acortado: "Lo dejamos hasta la última palabra que entra. Tocá Sumarme para entrar así.",
+    pesado: "Ese nombre no entra. Probá con uno más corto.",
     otroError: "No pudimos sumarte. Probá de nuevo.",
     lang: "es",
   },
@@ -78,6 +81,9 @@ export const TEXTOS = {
     red: "No connection. Try again in a moment.",
     vacio: "Type your name or nickname.",
     enlace: "Links are not shown on the screen. Type just your name.",
+    tope: "Up to 60 letters fit.",
+    acortado: "We kept every whole word that fits. Tap Join to go in like this.",
+    pesado: "That name does not fit. Try a shorter one.",
     otroError: "We couldn't add you. Try again.",
     lang: "en",
   },
@@ -151,7 +157,7 @@ button[disabled]{opacity:.6}
 <p id="g"></p>
 <form id="f" autocomplete="off" novalidate>
 <label for="n" id="l"></label>
-<input id="n" name="n" maxlength="40" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+<input id="n" name="n" maxlength="200" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
 <button id="b" type="submit"></button>
 </form>
 <p id="msg" role="status" aria-live="polite"></p>
@@ -182,7 +188,13 @@ var clave=location.hash.slice(1);
 var INV=new RegExp("${INVISIBLES}","g");
 function dec(m,mal){var e=$("msg");e.textContent=m;e.className=mal?"mal":""}
 if(!/^[A-Za-z0-9_-]{22}$/.test(clave)||!/^[0-9A-Za-z]{8}$/.test(id)){dec(X.incompleto,1);$("n").disabled=true;$("b").disabled=true}
-function limpiar(s){return s.replace(INV,"").replace(/\\s+/g," ").trim()}
+function limpiar(s){return s.replace(/[\\r\\n\\t,;]+/g," ").replace(INV,"").replace(/\\s+/g," ").trim()}
+var SEG=typeof Intl!=="undefined"&&Intl.Segmenter?new Intl.Segmenter(undefined,{granularity:"grapheme"}):null;
+function letras(s){return SEG?Array.from(SEG.segment(s),function(x){return x.segment}):Array.from(s.normalize("NFC"))}
+function entra(s){var l=letras(s);if(l.length>60||new TextEncoder().encode(s).length>227)return false;for(var i=0;i<l.length;i++)if(Array.from(l[i]).length>8)return false;return true}
+function sobra(s){return letras(s).length>60?X.tope:X.pesado}
+function acortar(s){if(entra(s))return s;var p=s.split(" "),c="";for(var i=0;i<p.length;i++){var n=c?c+" "+p[i]:p[i];if(!entra(n))break;c=n}if(c)return c;var l=letras(s);while(l.length&&!entra(l.join("")))l.pop();return l.join("").replace(/\\s+$/,"")}
+if(!/[?&]t=60(&|$)/.test(location.search))$("n").maxLength=40;
 function conEnlace(s){return /https?:|www\\.|\\w\\.(com|net|org|app|io|bo|me|ly|co)\\b|@\\w+\\.\\w/i.test(s)}
 var CLAVE_LOCAL="tk-sala:"+id;
 var recuerdo=null;
@@ -202,13 +214,14 @@ $("b").disabled=true;
 }
 limpiarRecuerdos();recuerdo=cargar();if(recuerdo&&recuerdo.nombre)mostrarHecho();
 if(!(recuerdo&&recuerdo.nombre)&&!$("b").disabled)revisarAlCargar();
+$("n").addEventListener("input",function(){var m=$("msg").textContent;var v=limpiar(this.value);if(!entra(v))dec(sobra(v),1);else if(m===X.tope||m===X.pesado||m===X.acortado)dec("",0)});
 $("f").addEventListener("submit",async function(e){
 e.preventDefault();
 var b=$("b");if(b.disabled)return;
 var nombre=limpiar($("n").value);
 if(!nombre){dec(X.vacio,1);return}
 if(conEnlace(nombre)){dec(X.enlace,1);return}
-nombre=Array.from(nombre).slice(0,40).join("");
+if(!entra(nombre)){nombre=acortar(nombre);$("n").value=nombre;dec(X.acortado,1);return}
 b.disabled=true;dec("",0);
 try{
 var llave=asegurarLlave();recuerdo.hora=Date.now();guardar();

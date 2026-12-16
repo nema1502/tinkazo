@@ -3,6 +3,7 @@ import type { RondaDeSala } from "../../workers/sala/src/logica";
 import { listHash, canonicalList } from "../protocol/canonical";
 import { select } from "../protocol/select";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre } from "./cifra";
+import { sinSeparadores } from "./nombre-de-sala";
 
 /**
  * El participante de los juegos interactivos, visto desde su celular: entra por el QR de la sala
@@ -301,6 +302,8 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
 export interface DatosParticipante {
   id: string;
   clave: string;
+  /** El enlace lo armó una pantalla que lee nombres de hasta 60 letras. Sin esto, es de una pantalla anterior, que borra lo de más de 40. */
+  largos?: true;
 }
 
 const VERSION_ENLACE = 1;
@@ -323,7 +326,7 @@ function deB64url(s: string): string {
  * QR del stand: con ella el celular descifra los nombres de la lista.
  */
 export function enlaceDeParticipante(d: DatosParticipante, origen = location.origin): string {
-  return `${origen}/#participante=${aB64url(JSON.stringify({ v: VERSION_ENLACE, ...d }))}`;
+  return `${origen}/#participante=${aB64url(JSON.stringify({ v: VERSION_ENLACE, id: d.id, clave: d.clave, t: 60 }))}`;
 }
 
 /** Los datos que trae el fragmento `#participante=…`, o `null` si no es ese enlace o está roto. */
@@ -331,11 +334,11 @@ export function datosDeParticipante(hash: string = location.hash): DatosParticip
   const m = /^#participante=([A-Za-z0-9_-]+)$/.exec(hash);
   if (!m?.[1]) return null;
   try {
-    const j = JSON.parse(deB64url(m[1])) as Partial<DatosParticipante> & { v?: unknown };
+    const j = JSON.parse(deB64url(m[1])) as Partial<DatosParticipante> & { v?: unknown; t?: unknown };
     if (j.v !== VERSION_ENLACE) return null;
     if (typeof j.id !== "string" || !/^[0-9A-Za-z]{8}$/.test(j.id)) return null;
     if (typeof j.clave !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(j.clave)) return null;
-    return { id: j.id, clave: j.clave };
+    return j.t === 60 ? { id: j.id, clave: j.clave, largos: true } : { id: j.id, clave: j.clave };
   } catch {
     return null;
   }
@@ -345,7 +348,7 @@ export function datosDeParticipante(hash: string = location.hash): DatosParticip
 
 /** El nombre sin distinguir mayúsculas ni espacios de más (la misma normalización de la pantalla del stand). */
 function claveDe(nombre: string): string {
-  return nombre.normalize("NFC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+  return sinSeparadores(nombre).normalize("NFC").toLocaleLowerCase();
 }
 
 function bytesDeHex(hex: string): Uint8Array | null {
@@ -373,7 +376,9 @@ export type ResultadoPersonal = "te-toco" | "no-gano" | "lista-distinta";
  * la vista nunca inventa un resultado.
  */
 export function ganadoresDe(nombres: string[], ronda: RondaViva): string[] | null {
-  const lista = canonicalList(nombres.join("\n"));
+  // La pantalla lee cada nombre sin coma, sin punto y coma y sin tabulador (`revisarNombre`) y sella esa lista. Un nombre que
+  // llegó con coma de una página del celular de antes se lee igual acá, o la lista del celular no sería la sellada.
+  const lista = canonicalList(nombres.map(sinSeparadores).join("\n"));
   if (lista.length < 2) return null;
   const hash = listHash(lista);
   const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");

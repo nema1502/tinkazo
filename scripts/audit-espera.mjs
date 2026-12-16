@@ -48,9 +48,9 @@
  *  - con la espera cerrada antes de que nazca el número ("Volver a la página"),
  *    todo queda como antes: el show no arranca solo y "Lanzar el sorteo" queda
  *    con el foco;
- *  - si traer el número falla (se cortan los relays a propósito), el motivo y
- *    "Reintentar el sorteo" se ven en la espera, en grande, con la pantalla
- *    completa; al volver la red y apretarlo, el show arranca.
+ *  - si el número tarda (se cortan los relays a propósito), la espera dice que
+ *    sigue probando sola, en grande, sin botón y con la pantalla completa; al
+ *    volver la red, el show arranca solo, sin tocar nada (issue 482).
  *
  * Deja capturas de la transición en `--out`, una cada `--cada` ms.
  *
@@ -314,10 +314,10 @@ async function volver(browser, v) {
   }
 }
 
-/** Si traer el número falla, el reintento se ve en grande. */
+/** Si el número tarda, la espera dice que sigue probando sola, sin botón, y el show arranca solo cuando vuelve la red. */
 async function sinNumero(browser, v) {
   const quien = `${v.etiqueta} ${tema}`;
-  console.log(`\n  ${quien} · sin el número, el reintento en grande`);
+  console.log(`\n  ${quien} · el número que tarda, en grande`);
   const page = await browser.open("about:blank");
   try {
     await sellar(page, v);
@@ -330,23 +330,26 @@ async function sinNumero(browser, v) {
     await page.eval(MUESTREO);
     await clicReal(page, "#btn-espera");
     await page.waitFor("document.querySelector('.espera')", 8000);
-    info("esperando a que se rindan los intentos (unos 25 s)…");
-    const fallo = await page.waitFor("document.querySelector('.espera .espera-accion')", 60000);
+    info("esperando a que se terminen los primeros intentos (unos 25 s)…");
+    const sigue = await page.waitFor("/Sigo probando solo|I keep trying on my own/.test((document.querySelector('.espera .espera-sigue:not([hidden]) .cortina-t') || {}).textContent || '')", 60000);
     const estado = JSON.parse(
       await page.eval(
-        "JSON.stringify({ motivo: (document.querySelector('.espera .espera-motivo') || {}).textContent || '', boton: (document.querySelector('.espera .espera-accion') || {}).textContent || '', foco: document.activeElement && document.activeElement.className, fs: !!document.fullscreenElement })",
+        "JSON.stringify({ linea: (document.querySelector('.espera .espera-sigue .cortina-t') || {}).textContent || '', boton: !!document.querySelector('.espera .espera-accion'), fs: !!document.fullscreenElement })",
       ),
     );
-    check(`${quien} · el motivo y "Reintentar el sorteo" se ven en la espera`, fallo.ok && !!estado.motivo && !!estado.boton, `"${estado.motivo}" · "${estado.boton}"`);
-    check(`${quien} · el reintento tiene el foco`, /espera-accion/.test(estado.foco || ""));
+    check(`${quien} · la espera dice que sigue probando sola`, sigue.ok && !!estado.linea, `"${estado.linea}"`);
+    check(`${quien} · sin botón: no hay que tocar nada`, !estado.boton);
+    // La tarjeta de cómo se juega, que salió antes de que naciera el número, se va con un fundido. Se espera a que no esté:
+    // si no, tapa la captura y más abajo se la tomaría por el show que arranca.
+    const sinTarjeta = await page.waitFor("!document.querySelector('.game-card')", 5000);
+    check(`${quien} · la tarjeta de cómo se juega no queda tapando la línea`, sinTarjeta.ok);
     const m = await page.eval("window.__muestras");
     if (m.some((x) => x.espera && x.fs)) check(`${quien} · sigue en pantalla completa`, estado.fs);
     await page.screenshot(join(outDir, `espera-${v.etiqueta}-${tema}-sin-numero.png`));
-    // Vuelve la red, y el reintento lleva al show.
+    // Vuelve la red: el show arranca solo, sin tocar nada (se pide cada 5 a 10 segundos).
     await page.send("Fetch.disable");
-    await clicReal(page, ".espera .espera-accion");
-    const show = await page.waitFor("document.querySelector('.game-card') || document.getElementById('stadium').style.display === 'block'", 30000);
-    check(`${quien} · al reintentar con la red de vuelta, el show arranca`, show.ok);
+    const show = await page.waitFor("document.querySelector('.game-card') || document.getElementById('stadium').style.display === 'block'", 40000);
+    check(`${quien} · al volver la red, el show arranca solo`, show.ok, show.ok ? `en ${(show.elapsed / 1000).toFixed(0)} s` : "no arrancó en 40 s");
     await page.eval("window.__parar = true; true");
   } finally {
     await page.send("Page.close").catch(() => undefined);

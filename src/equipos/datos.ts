@@ -1,5 +1,5 @@
 import { cifrarNombre, descifrarNombre } from "../sala/cifra";
-import { revisarNombre } from "../sala/filtro";
+import { revisarTexto } from "../sala/filtro";
 import { type DatosDeEquipo, MAX_INTEGRANTES } from "./modelo";
 
 /**
@@ -38,7 +38,7 @@ export async function descifrarEquipo(clave: string, dato: string): Promise<Dato
 export function revisarEquipo(e: DatosDeEquipo): { equipo: DatosDeEquipo; revisar: boolean } | null {
   let revisar = false;
   const limpio = (s: string): string | null => {
-    const v = revisarNombre(s);
+    const v = revisarTexto(s);
     if (v.estado === "descartar") return null;
     if (v.estado === "revisar") revisar = true;
     return v.nombre;

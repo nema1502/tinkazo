@@ -53,6 +53,10 @@
  *     del resultado y la pantalla grande (protocolo §8). Y con la cuenta de prueba,
  *     que paga ella, el costo alto solo avisa (amarillo) y se puede sellar;
  *  4. sin saldo: Horizon dice que la cuenta tiene 0,01 XLM; "Cargar saldo de prueba".
+ * Y en la primera pantalla, en un build con modo Oficial, el portero que no contesta justo al sortear (issue 482): con la
+ * lista ya sellada y una cuenta de Google, el show arranca igual, al final queda la línea calma de que se guarda solo, no
+ * sale ningún pago ni envío y al minuto vuelve a preguntar solo. Sin gastar un sorteo oficial: la sesión y el sello se
+ * arman en el navegador y lo demás se intercepta (`porteroCalladoAlSortear`).
  * Solo dos mandan una transacción, y de verdad, a la testnet con la cuenta de prueba (y solo en la primera pantalla):
  * "al volver la red, sella sola" y "el primer RPC cortado sella por el segundo". En los demás se corta todo
  * `sendTransaction`. `--fallos none` los saltea.
@@ -76,6 +80,7 @@
  * Sale con código 1 si algo falla.
  */
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -760,6 +765,143 @@ async function ingresoCortadoEnOficial(browser, vista, tema) {
 }
 
 /**
+ * En Oficial, con la lista ya sellada y una cuenta de Google, el portero que no contesta justo al sortear no frena el show
+ * (issue 482). Hasta el 13 de diciembre de 2026 la sala miraba "No pudimos cubrir el costo de sortear" en lugar del juego.
+ *
+ * No gasta un sorteo oficial ni manda nada. La sesión de Google se arma en el navegador: el kit del proveedor la retoma de
+ * su almacenamiento sin preguntar, y todo pedido al proveedor se corta (con la red cortada, el kit la mantiene). El sorteo
+ * sellado se retoma de Mis sorteos, con una lista inventada, su huella y una ronda que ya nació. Se cortan la consulta al
+ * portero (`/cupo`) y cualquier envío a la red. Comprueba que el show arranca, que al final la línea calma está a la vista
+ * y no es un error, que no salió ningún pago ni envío y, si `completo`, que al minuto vuelve a preguntar solo sin firmar.
+ *
+ * Pide la llave publicable de Pollar de la red principal (`VITE_POLLAR_PUBLISHABLE_KEY_MAINNET`, la misma con que se
+ * construyó el sitio): con ella se sabe dónde guarda el kit su sesión. Sin ella, o con un build sin modo Oficial, se anota
+ * y se saltea. Con ella, una sesión que no se retoma es una falla. `--portero` es la dirección del portero de la red principal del build (por defecto, la de producción).
+ */
+const PORTERO_OFICIAL = opt("--portero", "https://pm.tinkazo.app").replace(/\/$/, "");
+/** Una cuenta de ejemplo de la red principal (la de la documentación de Stellar): la sesión inventada es de ella. */
+const CUENTA_DE_EJEMPLO = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+/** La línea calma del sorteo que quedó por guardar (`grabPendiente`), en los dos idiomas. */
+const LINEA_CALMA = /El ganador ya salió y no cambia\. Se guarda solo en cuanto se pueda\.|The winner is out and won't change\. It gets saved automatically as soon as possible\./;
+
+async function porteroCalladoAlSortear(browser, vista, tema, completo) {
+  const [etiqueta, ancho, alto, dpr, celular] = vista;
+  const quien = `${etiqueta} ${tema}, el portero callado al sortear en Oficial`;
+  const llave = String(process.env.VITE_POLLAR_PUBLISHABLE_KEY_MAINNET ?? "").trim();
+  if (!llave) {
+    info(`${quien}: falta VITE_POLLAR_PUBLISHABLE_KEY_MAINNET para armar la sesión de Google, se saltea`);
+    return;
+  }
+  // Donde el kit del proveedor guarda su sesión: los primeros 16 bytes del SHA-256 de la llave, en hexadecimal.
+  const huellaDeLaLlave = createHash("sha256").update(llave, "utf8").digest("hex").slice(0, 32);
+  const contrato = JSON.parse(readFileSync(new URL("../src/stellar/deployments.json", import.meta.url), "utf8")).mainnet?.contractId ?? "";
+  const ahora = Math.floor(Date.now() / 1000);
+  const names = Array.from({ length: 12 }, (_, i) => `Persona ${i + 1}`);
+  const sesion = {
+    clientSessionId: "auditor-flujo-482",
+    userId: "auditor-flujo-482",
+    status: "authenticated",
+    token: { accessToken: "auditor", refreshToken: "auditor", expiresAt: ahora + 3600 },
+    user: { id: "auditor-flujo-482", ready: true },
+    wallet: { type: "internal", address: CUENTA_DE_EJEMPLO, chain: "STELLAR", existsOnStellar: true, provisioning: "READY" },
+  };
+  // Un sello de hace un minuto, sin sortear, con una ronda que nació hace unos 15 segundos (quicknet: génesis y 3 s).
+  const fila = {
+    id: "987654", contract: contrato, organizer: CUENTA_DE_EJEMPLO,
+    listHash: createHash("sha256").update(names.join("\n"), "utf8").digest("hex"), count: names.length, numWinners: 1,
+    round: Math.floor((ahora - 15 - 1692803367) / 3) + 1, sealedAt: ahora - 60, prize: "Termo", names,
+  };
+  const sembrar = `(() => {
+    if (sessionStorage.getItem('auditor-482')) return;
+    sessionStorage.setItem('auditor-482', '1');
+    localStorage.setItem(${JSON.stringify(`pollar:${huellaDeLaLlave}:session`)}, ${JSON.stringify(JSON.stringify(sesion))});
+    localStorage.setItem('tinkazo.pollar.intent.mainnet', 'google');
+    localStorage.setItem('tinkazo.session.kind.mainnet', 'google');
+    localStorage.setItem('tinkazo.history.mainnet', ${JSON.stringify(JSON.stringify([fila]))});
+  })()`;
+  const pedidos = { cupo: 0, cupoHoras: [], porteroOtro: [], envios: 0, firmas: 0 };
+  const page = await browser.open("about:blank");
+  try {
+    await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: dpr, mobile: celular, screenWidth: ancho, screenHeight: alto });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: sembrar });
+    await interceptar(page, ["*pollar.xyz*", `${PORTERO_OFICIAL}*`, "*sorobanrpc.com*", "*lightsail.network*"], (r) => {
+      if (/pollar\.xyz/.test(r.url)) {
+        if (/\/tx\/sign|\/sign\b/.test(r.url)) pedidos.firmas++;
+        return "fallar";
+      }
+      if (r.url.startsWith(PORTERO_OFICIAL)) {
+        const ruta = new URL(r.url).pathname;
+        if (/\/cupo$/.test(ruta)) {
+          pedidos.cupo++;
+          pedidos.cupoHoras.push(Date.now());
+        }
+        // Lo que paga o manda: el pago de una firma (`POST /v1/patrocinio`) o el sorteo del servicio (`POST /v1/sorteo`).
+        else if (r.method === "POST" && /^\/v1\/(patrocinio|sorteo)$/.test(ruta)) pedidos.porteroOtro.push(ruta);
+        return "fallar";
+      }
+      if (metodoRpc(r) === "sendTransaction") {
+        pedidos.envios++;
+        return "fallar";
+      }
+      return "seguir";
+    });
+    await page.send("Page.navigate", { url: `${base}/?theme=${tema}&lang=${lang}&pace=rapido&red=oficial#sortear` });
+    await page.waitFor("document.readyState === 'complete'", 20000);
+    if ((await page.eval("String(sessionStorage.getItem('tinkazo.red'))")) !== "oficial") {
+      info(`${quien}: este build no tiene modo Oficial, se saltea`);
+      return;
+    }
+    const adentro = await page.waitFor("document.querySelector('#wallet-box .cuenta-chip')?.dataset.estado === 'dentro'", 30000);
+    // Con la llave en el entorno se pidió este caso: si la sesión no se retoma es una falla y no algo para saltear, que
+    // daría por bueno lo que no se miró.
+    hayFalla(!adentro.ok, "la sesión de Google no se retomó: ¿el build no trae la misma llave de Pollar de la red principal, o cambió lo que guarda el kit?");
+    const pendiente = await page.waitFor("!!document.querySelector('#pendiente [data-retomar-pendiente]')", 20000);
+    hayFalla(!pendiente.ok, "Mis sorteos no ofreció retomar el sorteo sellado");
+    await page.eval("document.querySelector('#pendiente [data-retomar-pendiente]').click(); true");
+    const listo = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none' && !document.getElementById('btn-draw').disabled", 20000);
+    hayFalla(!listo.ok, "el sorteo retomado no quedó listo para lanzar");
+    await quieto(page);
+    const consultasAntes = pedidos.cupo;
+    const alLanzar = Date.now();
+    await pulsar(page, { etiqueta, tema, celular }, REAL.ronda, "lanzar el sorteo con el portero callado");
+    const show = await page.waitFor("!!document.querySelector('.game-card') || document.getElementById('stadium').style.display === 'block'", 30000);
+    check(`${quien}: el show arranca`, show.ok, show.ok ? `en ${(show.elapsed / 1000).toFixed(1)} s` : "no arrancó en 30 s");
+    if (!show.ok) {
+      const motivo = await page.eval("String((document.getElementById('draw-status') || {}).textContent || '').trim()");
+      info(`${quien}: lo que dice la página: "${motivo.slice(0, 160)}"`);
+      return;
+    }
+    const linea = await page.waitFor(`(() => { const g = document.getElementById('grab-estado'); return !!g && g.dataset.grabacion === 'pendiente' && getComputedStyle(g).display !== 'none' && getComputedStyle(document.getElementById('winner-box')).display !== 'none'; })()`, 90000);
+    const estado = JSON.parse(await page.eval(`JSON.stringify((() => { const g = document.getElementById('grab-estado'); const r = g.getBoundingClientRect(); return { texto: (g.textContent || '').trim(), clase: g.className, rol: g.getAttribute('role'), top: Math.round(r.top), bottom: Math.round(r.bottom), alto: innerHeight, ganador: (document.getElementById('winner-cards').textContent || '').trim().slice(0, 60) }; })())`));
+    check(`${quien}: al final queda la línea calma de que se guarda solo`, linea.ok && LINEA_CALMA.test(estado.texto), `"${estado.texto.slice(0, 110)}"`);
+    check(`${quien}: la línea no es un error`, !/\bbad\b/.test(estado.clase), estado.clase);
+    check(`${quien}: el resultado está a la vista`, !!estado.ganador, estado.ganador);
+    check(`${quien}: se le preguntó al portero y no contestó`, pedidos.cupo > consultasAntes, `${pedidos.cupo - consultasAntes} consultas`);
+    check(`${quien}: no se pidió ninguna firma ni salió ningún pago o envío`, pedidos.firmas === 0 && pedidos.envios === 0 && pedidos.porteroOtro.length === 0, `firmas ${pedidos.firmas}, envíos ${pedidos.envios}, pagos o sorteos al portero: ${pedidos.porteroOtro.join(" ") || "ninguno"}`);
+    check(`${quien}: la línea no dice drand, firma, hash ni XLM`, !/drand|firma|hash|XLM|signature/i.test(estado.texto), "");
+    await page.eval("document.getElementById('grab-estado').scrollIntoView({ block: 'center' }); true");
+    await quieto(page);
+    await page.screenshot(join(outDir, `flujo-${etiqueta}-${tema}-8-portero-callado-al-sortear.png`));
+    if (completo) {
+      // El reintento solo de cada minuto: vuelve a preguntar al minuto de la primera pregunta, sigue sin firmar y la línea
+      // no cambia. La primera pregunta es la de la grabación, apenas arranca el show.
+      const primera = pedidos.cupoHoras.find((h) => h >= alLanzar) ?? Date.now();
+      info(`${quien}: se espera el reintento solo (un minuto)…`);
+      while (Date.now() - primera < 80000 && !pedidos.cupoHoras.some((h) => h - primera >= 55000)) await sleep(1000);
+      const reintento = pedidos.cupoHoras.find((h) => h - primera >= 55000);
+      const aLos = reintento ? Math.round((reintento - primera) / 1000) : null;
+      check(`${quien}: al minuto vuelve a preguntar solo`, aLos !== null && aLos <= 75, aLos !== null ? `a los ${aLos} s de la primera pregunta` : "no volvió a preguntar en 80 s");
+      const despues = await page.eval("String((document.getElementById('grab-estado') || {}).textContent || '').trim()");
+      check(`${quien}: después del reintento, sin firmas y con la misma línea`, pedidos.firmas === 0 && pedidos.envios === 0 && pedidos.porteroOtro.length === 0 && LINEA_CALMA.test(despues), `"${despues.slice(0, 80)}"`);
+    }
+    check(`${quien}: sin excepciones`, page.exceptions.length === 0, page.exceptions.slice(0, 2).join(" | "));
+  } finally {
+    await page.eval("localStorage.clear(); sessionStorage.clear(); true").catch(() => undefined);
+    await cerrar(page);
+  }
+}
+
+/**
  * Un sorteo que se siguió sin sello nunca suena a sellado ni invita a comprobar (protocolo §8: lo que no está anclado
  * jamás se presenta como verificable). "Sin sello: no se puede comprobar" no invita a nada, es lo que se quiere decir;
  * cualquier otro "comprobar", "verificar" o "check" sí.
@@ -1377,6 +1519,7 @@ async function main() {
     const soloEnLaPrimera = [
       ["el primer RPC cortado", (b, v, t) => primerRpcCortado(b, v, t)],
       ["el ingreso cortado en Oficial", (b, v, t) => ingresoCortadoEnOficial(b, v, t)],
+      ["el portero callado al sortear en Oficial", (b, v, t, primera) => porteroCalladoAlSortear(b, v, t, primera)],
     ];
     const casos = i === 0 ? [...casosDeFallos, ...soloEnLaPrimera] : casosDeFallos;
     for (const [nombre, correr] of casos) {

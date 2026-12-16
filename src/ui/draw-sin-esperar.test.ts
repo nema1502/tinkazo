@@ -227,6 +227,29 @@ describe("el juego arranca cuando nace el número", () => {
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
   });
+
+  it("con la billetera propia, si la red no contesta no se vuelve a pedir la aprobación sola: la pide Guardar el sorteo", async () => {
+    // Cada intento abre la ventana de la billetera: sola, al minuto, saldría encima de lo que la sala esté mirando.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      h.sesion = { address: "GAAA", aMano: true };
+      h.drawOnChain.mockRejectedValue(new TypeError("Failed to fetch"));
+      await sellar();
+      const { draw } = await import("./draw");
+      await draw();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+      h.fin?.();
+      await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("error"), { timeout: 5000 });
+      const btn = document.getElementById("btn-draw") as HTMLButtonElement;
+      expect(btn.disabled).toBe(false);
+      expect(btn.textContent).toBe("Guardar el sorteo");
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("lo que no graba", () => {

@@ -11,8 +11,10 @@ import {
   nombreCifradoValido,
   origenPermitido,
 } from "../../workers/sala/src/logica";
+import { canonicalList } from "../protocol/canonical";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre, normalizarNombreParaHuella } from "./cifra";
 import { MAX_NOMBRE, hayPalabraFea, llevaEnlace, revisarNombre } from "./filtro";
+import { HOLGURA_DE_LA_PANTALLA } from "./nombre-de-sala";
 import { crearSala, enlaceDeSala, escucharSala, type Sala } from "./cliente";
 
 /** El cifrado de la página del celular, tal cual va dentro del HTML. */
@@ -229,12 +231,44 @@ describe("el filtro de nombres", () => {
       expect(revisarNombre(n)).toEqual({ estado: "descartar", motivo: "enlace" });
     }
   });
-  it("descarta lo vacío y lo de más de 40 caracteres", () => {
+  it("descarta lo vacío y lo de más de 60 letras", () => {
+    expect(MAX_NOMBRE).toBe(60);
     expect(revisarNombre("   ")).toEqual({ estado: "descartar", motivo: "vacio" });
     expect(revisarNombre("​​")).toEqual({ estado: "descartar", motivo: "vacio" });
     expect(revisarNombre("a".repeat(MAX_NOMBRE + 1))).toEqual({ estado: "descartar", motivo: "largo" });
     expect(revisarNombre("a".repeat(MAX_NOMBRE)).estado).toBe("ok");
-    expect(revisarNombre("🦙".repeat(MAX_NOMBRE)).estado).toBe("ok");
+    expect(revisarNombre("🦙".repeat(50)).estado).toBe("ok");
+  });
+  it("deja entrar nombres de 40, 41, 54 y 60 letras, con tildes y con emojis, y descarta uno de 61", () => {
+    const angeles = "María de los Ángeles Fernández de Córdova y Villarroel";
+    expect(Array.from(angeles)).toHaveLength(54);
+    for (const nombre of ["a".repeat(40), "a".repeat(41), angeles, "Á".repeat(60)]) expect(revisarNombre(nombre), nombre).toEqual({ estado: "ok", nombre });
+    // La familia de emojis cuenta como una letra, pero 60 de ellas no caben en lo cifrado que guarda la sala.
+    expect(revisarNombre("👨‍👩‍👧‍👦".repeat(60))).toEqual({ estado: "descartar", motivo: "largo" });
+    expect(revisarNombre("👨‍👩‍👧‍👦".repeat(8))).toEqual({ estado: "ok", nombre: "👨‍👩‍👧‍👦".repeat(8) });
+    expect(revisarNombre("Á".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
+    // La letra con tilde en dos caracteres (A y el acento suelto) cuenta como una.
+    expect(revisarNombre("A\u0301".repeat(60)).estado).toBe("ok");
+    expect(revisarNombre("A\u0301".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
+  });
+  it("la pantalla del anfitrión acepta con margen lo que el celular pudo contar distinto, y descarta más allá", () => {
+    expect(HOLGURA_DE_LA_PANTALLA).toBe(4);
+    // El celular y la pantalla cuentan las letras con el Intl.Segmenter de cada navegador: un nombre de 60 para uno puede ser de 61 o 62 para el otro.
+    for (const n of [61, 62, 60 + HOLGURA_DE_LA_PANTALLA]) expect(revisarNombre("a".repeat(n), HOLGURA_DE_LA_PANTALLA).estado, String(n)).toBe("ok");
+    expect(revisarNombre("a".repeat(61 + HOLGURA_DE_LA_PANTALLA), HOLGURA_DE_LA_PANTALLA)).toEqual({ estado: "descartar", motivo: "largo" });
+    // El peso en bytes y las marcas apiladas no tienen margen: son el tope real de la sala.
+    expect(revisarNombre("👨‍👩‍👧‍👦".repeat(60), HOLGURA_DE_LA_PANTALLA)).toEqual({ estado: "descartar", motivo: "largo" });
+    // Sin el margen (la página del celular y la vista de los juegos) el tope sigue en 60.
+    expect(revisarNombre("a".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
+  });
+  it("la coma, el punto y coma y el tabulador pasan a ser un espacio: el nombre es el mismo en todas las pantallas", () => {
+    expect(revisarNombre("Quispe Mamani, Juan")).toEqual({ estado: "ok", nombre: "Quispe Mamani Juan" });
+    expect(revisarNombre("Pérez,Ana")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
+    expect(revisarNombre("Pérez; Ana")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
+    expect(revisarNombre("Pérez\tAna")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
+    // Dos personas con los mismos apellidos ya no se funden en una: la lista sellada no corta en la coma.
+    const lista = canonicalList([revisarNombre("Mamani Quispe, Juan"), revisarNombre("Mamani Quispe, Rosa")].map((v) => ("nombre" in v ? v.nombre : "")).join("\n"));
+    expect(lista).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa"]);
   });
   it("saca los invisibles y los saltos de línea: entra una sola línea", () => {
     expect(revisarNombre("A​na\n\nQuispe‮")).toEqual({ estado: "ok", nombre: "Ana Quispe" });
@@ -272,8 +306,8 @@ describe("el cliente de la sala", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("el QR lleva la página del celular y la clave después del #", () => {
-    expect(enlaceDeSala(sala)).toBe(`http://sala.test/AbCd1234#${"c".repeat(22)}`);
+  it("el QR lleva la página del celular, la marca de los nombres de 60 letras y la clave después del #", () => {
+    expect(enlaceDeSala(sala)).toBe(`http://sala.test/AbCd1234?t=60#${"c".repeat(22)}`);
   });
 
   it("crear la sala devuelve id y token del servicio, y una clave que se genera acá", async () => {
