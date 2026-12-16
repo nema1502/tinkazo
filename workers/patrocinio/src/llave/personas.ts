@@ -21,6 +21,7 @@
 import { DIA_MS } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { ponerAlDia } from "./conciliacion";
+import { diaUtc } from "./freno-de-grupo";
 import {
   ESTADOS_LLAVE,
   ETIQUETAS,
@@ -106,7 +107,19 @@ export interface FilaPersona {
 }
 
 /** Cómo terminó pedir el regalo de la persona. */
-export type RegaloDeLlave = { dado: true; sorteos: number; vence: number } | { dado: false; motivo: "ya" | "otro-camino" | "cerrado" } | { freno: "dia" | "hora" };
+export type RegaloDeLlave = { dado: true; sorteos: number; vence: number } | { dado: false; motivo: "ya" | "otro-camino" | "cerrado" } | { freno: FrenoDelRegalo };
+
+/** Qué freno del regalo está lleno: el de todas las personas en el día o en la hora, o el de su conexión en el día. */
+export type FrenoDelRegalo = "dia" | "hora" | "conexion";
+
+/**
+ * La conexión de quien pide el regalo: su grupo de dirección (el HMAC de `grupoDeFreno`, nunca la dirección) y cuántos regalos se
+ * le dan por día UTC.
+ */
+export interface ConexionDelRegalo {
+  grupo: string;
+  max: number;
+}
 
 /** Lo que mira `topesDeCrear` de cada cuenta de la persona. */
 export interface FilaParaTopes {
@@ -343,10 +356,11 @@ export class Personas {
     return this.numero("SELECT COUNT(*) AS n FROM regalos_unicos WHERE camino = 'llave' AND creado > ?", desde);
   }
 
-  /** Qué freno del regalo está lleno ahora, o null. */
-  private frenoDelRegalo(frenos: { dia: number; hora: number }, ahora: number): "dia" | "hora" | null {
+  /** Qué freno del regalo está lleno ahora, o null. El de la conexión va al final: los de todos son el último techo. */
+  private frenoDelRegalo(frenos: { dia: number; hora: number }, ahora: number, conexion?: ConexionDelRegalo): FrenoDelRegalo | null {
     if (this.regalosDesde(ahora - DIA_MS) >= frenos.dia) return "dia";
     if (this.regalosDesde(ahora - HORA_MS) >= frenos.hora) return "hora";
+    if (conexion && this.numero("SELECT COALESCE(SUM(regalos), 0) AS n FROM frenos_ip WHERE grupo = ? AND dia = ?", conexion.grupo, diaUtc(ahora)) >= conexion.max) return "conexion";
     return null;
   }
 
@@ -366,11 +380,12 @@ export class Personas {
    * El regalo de la persona, en un solo tramo sin esperas: `ya` si ya lo tiene; `otro-camino` si su correo ya tuvo el regalo
    * (por el proveedor o con otra persona) o si no se sabe su correo; `cerrado` si el regalo está cerrado (`cerrado`, de
    * `regaloDeLlaveCerrado`, sus sorteos o sus días por debajo de 1, que nunca son un error, o mientras quede un regalo del
-   * proveedor sin conciliar, `hayRegalosSinConciliar`); el freno del día o de la hora si está
-   * lleno; y si no, sus sorteos (`ref` `llave-gratis:{persona}`, `pagador` igual a `portero`, sin cuenta) y la huella de su correo
-   * en `regalos_unicos`. Lo mismo dos veces da `ya`. Como en el del proveedor, `ya` y `otro-camino` van antes que el cierre.
+   * proveedor sin conciliar, `hayRegalosSinConciliar`); el freno del día, de la hora o de su conexión
+   * (`conexion`) si está lleno; y si no, sus sorteos (`ref` `llave-gratis:{persona}`, `pagador` igual a `portero`, sin cuenta), la
+   * huella de su correo en `regalos_unicos` y uno más en la cuenta de su conexión (`frenos_ip.regalos`). Lo mismo dos veces da
+   * `ya`. Como en el del proveedor, `ya` y `otro-camino` van antes que el cierre.
    */
-  darRegalo(p: { persona: string; huella: string | null; sorteos: number; dias: number; frenos: { dia: number; hora: number }; cerrado: boolean }, ahora: number): RegaloDeLlave {
+  darRegalo(p: { persona: string; huella: string | null; sorteos: number; dias: number; frenos: { dia: number; hora: number }; cerrado: boolean; conexion?: ConexionDelRegalo }, ahora: number): RegaloDeLlave {
     if (!ES_PERSONA.test(p.persona)) throw new Error("regalo-persona");
     return this.cupos.transaccion((): RegaloDeLlave => {
       if (this.tieneRegalo(p.persona)) return { dado: false, motivo: "ya" };
@@ -379,11 +394,15 @@ export class Personas {
       if (usada) return { dado: false, motivo: usada === "suya" ? "ya" : "otro-camino" };
       // También cerrado mientras quede un regalo del proveedor sin conciliar (`hayRegalosSinConciliar`).
       if (p.cerrado || p.sorteos < 1 || p.dias < 1 || this.hayRegalosSinConciliar()) return { dado: false, motivo: "cerrado" };
-      const freno = this.frenoDelRegalo(p.frenos, ahora);
+      const freno = this.frenoDelRegalo(p.frenos, ahora, p.conexion);
       if (freno) return { freno };
       const ref = `${REF_REGALO_LLAVE}${p.persona}`;
       this.cupos.otorgar({ usuario: p.persona, cuenta: null, origen: "gratis", ref, sorteos: p.sorteos, dias: p.dias, pagador: "portero" }, ahora);
       this.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'llave', ?, ?, ?)", p.huella, p.persona, ref, ahora);
+      if (p.conexion) {
+        this.sql.exec("DELETE FROM frenos_ip WHERE dia < ?", diaUtc(ahora - 2 * DIA_MS));
+        this.sql.exec("INSERT INTO frenos_ip (grupo, dia, regalos) VALUES (?, ?, 1) ON CONFLICT(grupo, dia) DO UPDATE SET regalos = regalos + 1", p.conexion.grupo, diaUtc(ahora));
+      }
       return { dado: true, sorteos: p.sorteos, vence: ahora + p.dias * DIA_MS };
     });
   }
@@ -393,11 +412,11 @@ export class Personas {
    * da ni cambia nada: lo único que puede escribir es la lista interna de pendientes al ponerla al día, y si eso falla da
    * `cerrado` sin lanzar.
    */
-  estadoDelRegalo(persona: string, huella: string | null, frenos: { dia: number; hora: number }, ahora: number, cerrado: boolean): EstadoRegalo {
+  estadoDelRegalo(persona: string, huella: string | null, frenos: { dia: number; hora: number }, ahora: number, cerrado: boolean, conexion?: ConexionDelRegalo): EstadoRegalo {
     if (this.tieneRegalo(persona)) return "dado";
     if (huella === null || this.huellaUsada(huella, persona) !== null) return "otro-camino";
     if (cerrado || this.hayRegalosSinConciliar()) return "cerrado";
-    return this.frenoDelRegalo(frenos, ahora) ? "freno" : "disponible";
+    return this.frenoDelRegalo(frenos, ahora, conexion) ? "freno" : "disponible";
   }
 
   // ---------- para el estado del portero ----------

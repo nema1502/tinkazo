@@ -103,9 +103,9 @@ function montar(env: Record<string, unknown> = ENV) {
   e.PATROCINIO = { idFromName: (n: string) => n, get: () => objeto };
   let ip = 0;
   /** Un pedido a una ruta de la llave, con su cuerpo y su sesión; la respuesta se mira contra el contrato. */
-  const llamar = async (ruta: RutaLlave, o: { cuerpo?: unknown; sesion?: string } = {}) => {
+  const llamar = async (ruta: RutaLlave, o: { cuerpo?: unknown; sesion?: string; ip?: string } = {}) => {
     const metodo = ruta === "estado" || ruta === "sello" ? "GET" : "POST";
-    const cabeceras: Record<string, string> = { Origin: SITIO, "Content-Type": "application/json", "CF-Connecting-IP": `10.0.0.${++ip % 250}` };
+    const cabeceras: Record<string, string> = { Origin: SITIO, "Content-Type": "application/json", "CF-Connecting-IP": o.ip ?? `10.0.0.${++ip % 250}` };
     if (o.sesion) cabeceras.Authorization = `Bearer ${o.sesion}`;
     const req = new Request(`http://127.0.0.1:8793/v1/llave/${ruta}`, { method: metodo, headers: cabeceras, ...(metodo === "POST" ? { body: JSON.stringify(o.cuerpo ?? {}) } : {}) });
     const r = await trabajador.fetch(req, e as never);
@@ -476,6 +476,56 @@ describe("la sesión en estado, regalo y cerrar sesiones", () => {
     expect((await m.llamar("regalo", { sesion: a })).estado).toBe(200);
     expect(await m.llamar("regalo", { sesion: b })).toEqual({ estado: 429, cuerpo: { motivo: "freno", que: "hora" } });
     expect((await m.llamar("estado", { sesion: b })).cuerpo).toMatchObject({ regalo: { estado: "freno" } });
+  });
+
+  it("el regalo cuenta por conexión y por día: una sola conexión no vacía lo de todos, y el tope se mueve en caliente", async () => {
+    const m = montar();
+    const cupos = new Cupos(m.sql);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const persona = (n: number) => m.entrar({ sub: `30${n}`, email: `p${n}@example.org` });
+    try {
+      // Cinco cuentas de Google desde el mismo grupo de direcciones.
+      for (let n = 0; n < 5; n++) expect((await m.llamar("regalo", { sesion: await persona(n), ip: `10.0.0.${n + 1}` })).cuerpo, String(n)).toMatchObject({ dado: true });
+      const sexta = await persona(6);
+      expect(await m.llamar("regalo", { sesion: sexta, ip: "10.0.0.200" })).toEqual({ estado: 429, cuerpo: { motivo: "freno", que: "dia" } });
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('"evento":"llave-regalo","resultado":"freno-conexion"'));
+      // El estado dice lo mismo desde esa conexión, y desde otra lo sigue ofreciendo.
+      expect((await m.llamar("estado", { sesion: sexta, ip: "10.0.0.200" })).cuerpo).toMatchObject({ regalo: { estado: "freno" } });
+      expect((await m.llamar("estado", { sesion: sexta, ip: "10.7.0.1" })).cuerpo).toMatchObject({ regalo: { estado: "disponible" } });
+      // Otra conexión recibe el suyo: los topes de todos siguen con lugar.
+      expect((await m.llamar("regalo", { sesion: await persona(7), ip: "10.7.0.1" })).cuerpo).toMatchObject({ dado: true });
+      // Antes de un evento se sube, y con un 0 vuelve al de siempre.
+      cupos.fijarAjuste("llave_regalo_grupo_dia", "6", T);
+      expect((await m.llamar("regalo", { sesion: sexta, ip: "10.0.0.200" })).cuerpo).toMatchObject({ dado: true });
+      cupos.fijarAjuste("llave_regalo_grupo_dia", "0", T);
+      const octava = await persona(8);
+      expect((await m.llamar("regalo", { sesion: octava, ip: "10.0.0.201" })).estado).toBe(429);
+      // Se guarda cuántos por grupo y por día, nunca la dirección.
+      const filas = m.sql.exec("SELECT grupo, dia, regalos, creaciones FROM frenos_ip ORDER BY regalos DESC").toArray();
+      expect(filas).toEqual([
+        { grupo: expect.stringMatching(/^[0-9a-f]{32}$/), dia: "2026-12-08", regalos: 6, creaciones: 0 },
+        { grupo: expect.stringMatching(/^[0-9a-f]{32}$/), dia: "2026-12-08", regalos: 1, creaciones: 0 },
+      ]);
+      // Al día siguiente, la misma conexión vuelve a poder (con una sesión nueva).
+      vi.setSystemTime(T + 86_400_000);
+      expect((await m.llamar("regalo", { sesion: await persona(8), ip: "10.0.0.201" })).cuerpo).toMatchObject({ dado: true });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("pedirlo dos veces o no recibirlo no gasta el lugar de la conexión, y los topes de todos siguen mandando", async () => {
+    const m = montar();
+    const cupos = new Cupos(m.sql);
+    const regalos = () => Number(m.sql.exec("SELECT COALESCE(SUM(regalos), 0) AS n FROM frenos_ip").toArray()[0]?.n);
+    const a = await m.entrar({ sub: "4001", email: "a@example.org" });
+    for (let i = 0; i < 3; i++) await m.llamar("regalo", { sesion: a, ip: "10.0.0.1" });
+    expect(regalos()).toBe(1);
+    cupos.fijarAjuste("llave_regalo_grupo_dia", "1000", T);
+    cupos.fijarAjuste("llave_regalo_dia", "1", T);
+    const b = await m.entrar({ sub: "4002", email: "b@example.org" });
+    expect(await m.llamar("regalo", { sesion: b, ip: "10.0.0.2" })).toEqual({ estado: 429, cuerpo: { motivo: "freno", que: "dia" } });
+    expect(regalos()).toBe(1);
   });
 });
 

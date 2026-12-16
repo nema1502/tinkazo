@@ -55,10 +55,11 @@
  */
 import { Account, Address, FeeBumpTransaction, Operation, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import { ERRORES, type Motivo, type PedidoCrear, SIN_SABER, deBase64url } from "../../../../src/llave/contrato-portero";
-import { DIA_MS, grupoDeIp } from "../config";
+import { DIA_MS } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { ErrorDeRed } from "../red";
 import type { Respuesta } from "../servicio";
+import { diaUtc, grupoDeFreno } from "./freno-de-grupo";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { type CreacionDeCuenta, INCLUSION_INTERNA, TOPE_RECURSOS_CREAR, direccionDeLaCuenta, funcionDeCreacion, revisarCreacion, revisarRegistro, salDeLaCuenta } from "./lista-blanca-crear";
 import { Personas, topesDeCrear } from "./personas";
@@ -67,7 +68,7 @@ import type { Desplegador } from "./desplegador";
 import { redDelPortero } from "./redes";
 import { type Identidad, identidadDe } from "./rutas-identidad";
 import { emitirSesion } from "./sesion";
-import { creacionesPorHora, llaveEnPausa, topeDeBolsa } from "./topes-llave";
+import { creacionesPorGrupoDia, creacionesPorHora, llaveEnPausa, topeDeBolsa } from "./topes-llave";
 
 const HORA_MS = 3_600_000;
 /** Cuánto vale la interna de una creación, en segundos: tiene que entrar en el minuto. */
@@ -92,14 +93,10 @@ export const CONFIRMAR_CADA_MS = 1_000;
 export const CONFIRMAR_EN_EL_PEDIDO = 10;
 /** Cuándo vuelve a preguntar el sitio por una creación en curso, o a pedirla con el desplegador ocupado. */
 export const REINTENTAR_EN_MS = 5_000;
-/** Las creaciones por grupo de dirección (IPv4 /24, IPv6 /64) y por día UTC (decisión 13). */
-export const CREACIONES_POR_GRUPO_DIA = 2;
 /** Una persona más nueva que esto (y sin cupón) usa solo la mitad de la bolsa de crear: la otra mitad queda para las de antes. */
 export const PERSONA_NUEVA_MS = 7 * DIA_MS;
 /** Una fila `creando` sin envío (sin hash) pasa a `rechazada` a la hora (la purga del contrato). */
 export const SIN_ENVIO_MS = HORA_MS;
-/** La etiqueta con que se deriva de `SESION_SECRETO` la clave del freno por grupo de dirección. */
-export const ETIQUETA_FRENO_IP = "tinkazo/llave/freno-ip/v1";
 
 /** Lo que la creación necesita del objeto. */
 export interface DependenciasDeCrear {
@@ -374,23 +371,6 @@ export async function terminarCreaciones(d: DependenciasDeTerminar): Promise<boo
 
 // ---------- los frenos ----------
 
-/** El día UTC de un instante, `AAAA-MM-DD`: lo único del momento que guarda el freno por grupo. */
-const diaUtc = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-
-/**
- * El grupo de dirección de quien pide, como lo guarda `frenos_ip`: el HMAC (con una clave derivada de `SESION_SECRETO` con su
- * propia etiqueta) del prefijo /24 de una IPv4 o /64 de una IPv6, en hex y truncado a 16 bytes. Nunca la dirección.
- */
-export async function grupoDeFreno(ip: string, secreto: string): Promise<string> {
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(grupoDeIp(ip));
-  const prefijo = v4 ? `${v4[1]}.${v4[2]}.${v4[3]}.0/24` : grupoDeIp(ip);
-  const texto = new TextEncoder();
-  const base = await crypto.subtle.importKey("raw", texto.encode(secreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const derivada = new Uint8Array(await crypto.subtle.sign("HMAC", base, texto.encode(ETIQUETA_FRENO_IP)));
-  const clave = await crypto.subtle.importKey("raw", derivada, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return hex(new Uint8Array(await crypto.subtle.sign("HMAC", clave, texto.encode(prefijo))).slice(0, 16));
-}
-
 /** Las creaciones que cuentan (en curso o cobradas) de la última hora, entre todas las personas. */
 function creacionesDeLaHora(sql: Sql, ahora: number): number {
   return Number(sql.exec("SELECT COUNT(*) AS n FROM cuentas_llave WHERE creada > ? AND (estado = 'creando' OR gastada = 1)", ahora - HORA_MS).toArray()[0]?.n ?? 0);
@@ -440,7 +420,7 @@ function mirarYFrenar(c: ContextoLlave, personas: Personas, persona: string, par
   const t = topesDeCrear(personas.filasParaTopes(persona), ahora);
   if (!t.puedeCrear && t.que) return respuesta(error("tope-persona", { que: t.que, liberaEn: t.proximaEn ?? 0 }));
   if (creacionesDeLaHora(c.sql, ahora) >= creacionesPorHora(ajuste)) return respuesta(error("tope-crear", { que: "hora" }));
-  if (creacionesDelGrupo(c.sql, grupo, diaUtc(ahora)) >= CREACIONES_POR_GRUPO_DIA) return respuesta(error("tope-crear", { que: "ip" }));
+  if (creacionesDelGrupo(c.sql, grupo, diaUtc(ahora)) >= creacionesPorGrupoDia(ajuste)) return respuesta(error("tope-crear", { que: "ip" }));
   const bolsa = bolsaPara(c, personas, persona, ahora);
   const gastado = c.cupos.gastoDeBolsa("crear", ahora);
   if (estimado === null ? gastado >= bolsa : gastado + estimado > bolsa) return respuesta(error("bolsa"));

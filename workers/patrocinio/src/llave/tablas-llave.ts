@@ -62,7 +62,7 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
   ["sellos_llave_intencion_viva", "CREATE UNIQUE INDEX IF NOT EXISTS sellos_llave_intencion_viva ON sellos_llave (intencion) WHERE estado IN ('reservado', 'enviado', 'ok', 'ajeno-por-ver', 'ajeno')"],
   ["sellos_llave_hash", "CREATE INDEX IF NOT EXISTS sellos_llave_hash ON sellos_llave (hash_interno)"],
   ["selladoras", "CREATE TABLE IF NOT EXISTS selladoras (cuenta TEXT PRIMARY KEY, hash_pendiente TEXT, max_time INTEGER, actualizada INTEGER NOT NULL)"],
-  ["frenos_ip", "CREATE TABLE IF NOT EXISTS frenos_ip (grupo TEXT NOT NULL, dia TEXT NOT NULL, creaciones INTEGER NOT NULL DEFAULT 0, entradas INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (grupo, dia))"],
+  ["frenos_ip", "CREATE TABLE IF NOT EXISTS frenos_ip (grupo TEXT NOT NULL, dia TEXT NOT NULL, creaciones INTEGER NOT NULL DEFAULT 0, entradas INTEGER NOT NULL DEFAULT 0, regalos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (grupo, dia))"],
 ];
 
 /** Los estados de `sellos_llave` con la intención viva: los que el índice único no deja repetir. */
@@ -147,7 +147,9 @@ export function exportarTablasDeLlave(sql: Sql, siempre: boolean, registrar?: (e
  * (paquete D, vuelta 4), la última vez que la alarma miró una fila que no se pudo decidir, null en las de antes; y
  * `sellos_llave.visto`, el ledger en que la simulación vio usado el nonce de un ajeno sin sobre, null en las de antes; y
  * `sellos_llave.contrato` (paquete D, vuelta 6), el contrato del sorteo al que apuntaba el pedido: en las de antes, el de la
- * configuración en las vivas (`rellenarContrato`, en cada arranque mientras quede alguna vacía) y null en las cerradas.
+ * configuración en las vivas (`rellenarContrato`, en cada arranque mientras quede alguna vacía) y null en las cerradas; y
+ * `frenos_ip.regalos`, los regalos de la llave que recibió ese grupo de dirección ese día, con 0 en las de antes (el código que no
+ * la conoce no la nombra y sigue escribiendo igual).
  */
 export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, columna: string, alter: string]> = [
   ["cuentas_llave", "grupo_ip", "ALTER TABLE cuentas_llave ADD COLUMN grupo_ip TEXT"],
@@ -155,15 +157,16 @@ export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, co
   ["sellos_llave", "revisado", "ALTER TABLE sellos_llave ADD COLUMN revisado INTEGER"],
   ["sellos_llave", "visto", "ALTER TABLE sellos_llave ADD COLUMN visto INTEGER"],
   ["sellos_llave", "contrato", "ALTER TABLE sellos_llave ADD COLUMN contrato TEXT"],
+  ["frenos_ip", "regalos", "ALTER TABLE frenos_ip ADD COLUMN regalos INTEGER NOT NULL DEFAULT 0"],
 ];
 
 /**
  * Las columnas sin las que el cierre de lo ya reservado sigue andando: la alarma solo las lee, y sin ellas las lee vacías
  * (`columnasOpcionalesQueFaltan`). Sin `sellos_llave.visto`, la búsqueda hacia atrás de un ajeno lee después del vencimiento de la
- * firma; sin `sellos_llave.contrato`, no busca, y la fila queda sin decidir con su aviso. Las rutas sí las escriben: sin alguna, se
- * apagan.
+ * firma; sin `sellos_llave.contrato`, no busca, y la fila queda sin decidir con su aviso. `frenos_ip.regalos` no la mira. Las rutas
+ * sí las escriben: sin alguna, se apagan.
  */
-export const COLUMNAS_OPCIONALES_DE_LLAVE: readonly string[] = ["sellos_llave.visto", "sellos_llave.contrato"];
+export const COLUMNAS_OPCIONALES_DE_LLAVE: readonly string[] = ["sellos_llave.visto", "sellos_llave.contrato", "frenos_ip.regalos"];
 
 /** Las columnas opcionales de `sellos_llave` que no se pudieron sumar, por base: las anota `crearTablasDeLlave`. */
 const opcionalesQueFaltan = new WeakMap<Sql, ReadonlySet<string>>();
@@ -235,6 +238,7 @@ export function crearTablasDeLlave(sql: Sql, o: OpcionesDeTablasLlave = {}): Est
   // vacía (un arranque sin contrato, o un relleno que falló) lo toma en el siguiente que lo trae.
   if (o.contrato && !faltan.includes("sellos_llave") && !faltan.includes("sellos_llave.contrato")) rellenarContrato(sql, o.contrato, o.registrar);
   const opcionales = faltan.filter((n) => COLUMNAS_OPCIONALES_DE_LLAVE.includes(n));
-  opcionalesQueFaltan.set(sql, new Set(opcionales.map((n) => n.slice(n.indexOf(".") + 1))));
+  const deSellos = "sellos_llave.";
+  opcionalesQueFaltan.set(sql, new Set(opcionales.filter((n) => n.startsWith(deSellos)).map((n) => n.slice(deSellos.length))));
   return { sinLlaves: faltan.length > 0, sinCierre: faltan.length > opcionales.length, faltan, error };
 }

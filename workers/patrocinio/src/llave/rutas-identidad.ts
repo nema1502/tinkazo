@@ -24,11 +24,12 @@
 import { ERRORES, type Motivo, type PedidoDesafio, type PedidoEntrar, type PedidoPerdida, type Proposito, type RespuestaEstado } from "../../../../src/llave/contrato-portero";
 import type { Respuesta } from "../servicio";
 import { emitirDesafio, leerDesafio } from "./desafio";
+import { grupoDeFreno } from "./freno-de-grupo";
 import { frescura, verificarIdentidadDeGoogle } from "./identidad-google";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
-import { type FilaPersona, Personas, huellaDeCorreo, personaDe, topesDeCrear } from "./personas";
+import { type ConexionDelRegalo, type FilaPersona, Personas, huellaDeCorreo, personaDe, topesDeCrear } from "./personas";
 import { type CargaDeSesion, emitirSesion, leerSesion, vigente } from "./sesion";
-import { frenosDelRegaloDeLlave, limitesDeTitular, regaloDeLlaveCerrado } from "./topes-llave";
+import { frenosDelRegaloDeLlave, limitesDeTitular, regaloDeLlaveCerrado, regalosPorGrupoDia } from "./topes-llave";
 
 const error = (motivo: Motivo, extra: Record<string, unknown> = {}): Respuesta => ({ estado: ERRORES[motivo].estado, cuerpo: { motivo, ...extra } });
 
@@ -88,6 +89,9 @@ function personaVigente(carga: CargaDeSesion, personas: Personas, ahora: number)
 /** Lo que se ajustó en caliente, leído de los ajustes del objeto. */
 const ajustesDe = (c: ContextoLlave) => (clave: string) => c.cupos.ajuste(clave);
 
+/** La conexión de quien pide, para el freno del regalo: su grupo (ya calculado) y cuántos se le dan por día. Síncrona. */
+const conexionDe = (c: ContextoLlave, grupo: string): ConexionDelRegalo => ({ grupo, max: regalosPorGrupoDia(ajustesDe(c)) });
+
 /** 1. Un desafío nuevo de un solo uso, para pasarlo como nonce a Google. No escribe nada: lo firma el portero. */
 const desafio: ManejadorLlave = async (p, c) => {
   const { proposito } = p.pedido as PedidoDesafio;
@@ -118,6 +122,7 @@ const entrar: ManejadorLlave = async (p, c) => {
 const estado: ManejadorLlave = async (p, c) => {
   const s = await sesionDe(p.sesion, c);
   if (!s.ok) return s.respuesta;
+  const grupo = await grupoDeFreno(p.ip, c.claves.sesion);
   const personas = new Personas(c.sql, c.cupos);
   const ahora = c.reloj();
   const v = personaVigente(s.carga, personas, ahora);
@@ -131,19 +136,21 @@ const estado: ManejadorLlave = async (p, c) => {
     llaves: personas.llavesDe(persona),
     sorteos: { quedan: q.quedan, venceProximo: q.proximoVence?.fecha ?? null },
     cupoMes: { sellos: cupo.sellos, max: cupo.maxSellos, liberaEn: cupo.liberaEn },
-    regalo: { estado: personas.estadoDelRegalo(persona, v.fila.huella_correo, frenosDelRegaloDeLlave(ajuste), ahora, regaloDeLlaveCerrado(c.cfg, ajuste)) },
+    regalo: { estado: personas.estadoDelRegalo(persona, v.fila.huella_correo, frenosDelRegaloDeLlave(ajuste), ahora, regaloDeLlaveCerrado(c.cfg, ajuste), conexionDe(c, grupo)) },
     topes: { activas: t.activas, maxActivas: t.maxActivas, puedeCrear: t.puedeCrear, proximaEn: t.proximaEn },
   };
   return { estado: 200, cuerpo: { ...cuerpo } };
 };
 
 /**
- * 4. El regalo de la persona: los sorteos de la bienvenida de la red, uno por persona y por correo entre los dos caminos. Con el
+ * 4. El regalo de la persona: los sorteos de la bienvenida de la red, uno por persona y por correo entre los dos caminos, con sus
+ * frenos: los de todas las personas (por día y por hora) y el de su conexión (por día, con el mismo grupo que usa crear). Con el
  * regalo cerrado por la misma regla que el del proveedor (`regaloDeLlaveCerrado`), `{dado: false, motivo: "cerrado"}`.
  */
 const regalo: ManejadorLlave = async (p, c) => {
   const s = await sesionDe(p.sesion, c);
   if (!s.ok) return s.respuesta;
+  const grupo = await grupoDeFreno(p.ip, c.claves.sesion);
   const personas = new Personas(c.sql, c.cupos);
   // Desde acá, sin esperas: la sesión se mira con la fila de la persona en el mismo tramo en que se da el regalo.
   const ahora = c.reloj();
@@ -152,12 +159,13 @@ const regalo: ManejadorLlave = async (p, c) => {
   const ajuste = ajustesDe(c);
   const frenos = frenosDelRegaloDeLlave(ajuste);
   const cerrado = regaloDeLlaveCerrado(c.cfg, ajuste);
-  const r = personas.darRegalo({ persona: v.fila.persona, huella: v.fila.huella_correo, sorteos: c.cfg.bienvenidaSorteos, dias: c.cfg.bienvenidaDias, frenos, cerrado }, ahora);
+  const r = personas.darRegalo({ persona: v.fila.persona, huella: v.fila.huella_correo, sorteos: c.cfg.bienvenidaSorteos, dias: c.cfg.bienvenidaDias, frenos, cerrado, conexion: conexionDe(c, grupo) }, ahora);
   // Cerrado, la bitácora dice si es porque quedan regalos del proveedor sin conciliar (falta una vuelta del relleno).
   const datos: Record<string, string | number> = { resultado: "freno" in r ? `freno-${r.freno}` : r.dado ? "dado" : r.motivo };
   if (!("freno" in r) && !r.dado && r.motivo === "cerrado" && !cerrado) datos.sinConciliar = 1;
   anotar(c, "llave-regalo", datos);
-  if ("freno" in r) return error("freno", { que: r.freno });
+  // El de la conexión también se libera con el día: es lo que dice el contrato. La bitácora los distingue.
+  if ("freno" in r) return error("freno", { que: r.freno === "conexion" ? "dia" : r.freno });
   return { estado: 200, cuerpo: { ...r } };
 };
 

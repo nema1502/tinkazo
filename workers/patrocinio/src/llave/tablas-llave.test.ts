@@ -369,3 +369,25 @@ describe("sellos_llave de antes, sin la columna contrato (paquete D, vuelta 6)",
     expect(crearTablasDeLlave(sql, { contrato: "CDELACONFIGURACION" })).toMatchObject({ sinLlaves: true, sinCierre: false, faltan: ["sellos_llave.contrato"] });
   });
 });
+
+describe("frenos_ip de antes, sin la columna regalos", () => {
+  const tablaVieja = (sql: ReturnType<typeof sqlDePrueba>) => {
+    sql.exec("CREATE TABLE frenos_ip (grupo TEXT NOT NULL, dia TEXT NOT NULL, creaciones INTEGER NOT NULL DEFAULT 0, entradas INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (grupo, dia))");
+    sql.exec("INSERT INTO frenos_ip (grupo, dia, creaciones, entradas) VALUES ('g', '2026-12-16', 2, 0)");
+  };
+
+  it("crearTablasDeLlave se la suma con 0 sin perder lo contado, y el código de antes sigue escribiendo igual", () => {
+    const sql = sqlDePrueba();
+    tablaVieja(sql);
+    expect(crearTablasDeLlave(sql)).toEqual({ sinLlaves: false, sinCierre: false, faltan: [], error: null });
+    // Lo que escribe la versión de antes: no nombra la columna nueva.
+    sql.exec("INSERT INTO frenos_ip (grupo, dia, creaciones, entradas) VALUES ('g', '2026-12-16', 1, 0) ON CONFLICT(grupo, dia) DO UPDATE SET creaciones = creaciones + 1");
+    expect(sql.exec("SELECT * FROM frenos_ip").toArray()).toEqual([{ grupo: "g", dia: "2026-12-16", creaciones: 3, entradas: 0, regalos: 0 }]);
+  });
+
+  it("si no se puede sumar, se apagan las rutas pero no el cierre de lo ya reservado", () => {
+    const sql = sqlQueFallaEn(/ALTER TABLE frenos_ip ADD COLUMN regalos/);
+    tablaVieja(sql);
+    expect(crearTablasDeLlave(sql)).toMatchObject({ sinLlaves: true, sinCierre: false, faltan: ["frenos_ip.regalos"] });
+  });
+});

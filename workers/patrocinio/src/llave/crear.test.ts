@@ -17,17 +17,16 @@ import { sqlDePrueba } from "../sqlite-prueba";
 import { RedDeCrearFalsa, autorizacionDeCreacion, claveDeDato, claveDeInstanciaDe, registroDePrueba, type RegistroDePrueba } from "./crear-prueba";
 import {
   CONFIRMAR_EN_EL_PEDIDO,
-  CREACIONES_POR_GRUPO_DIA,
   MARGEN_RECHAZO_S,
   VENTANA_CREAR_S,
   creacionEnElAire,
-  grupoDeFreno,
   terminarCon,
   terminarCreaciones,
   venceDelSobre,
 } from "./crear";
 import { emitirDesafio } from "./desafio";
 import { Desplegador } from "./desplegador";
+import { grupoDeFreno } from "./freno-de-grupo";
 import { crearMemoriaDeLlaves } from "./identidad-google";
 import { type ContextoLlave, atenderLlaveEnElObjeto } from "./index-llave";
 import { TOPE_RECURSOS_CREAR, direccionDeLaCuenta, revisarCreacion, salDeLaCuenta } from "./lista-blanca-crear";
@@ -492,12 +491,24 @@ describe("los frenos de todos", () => {
     const m = await montar();
     expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), ANA), "10.0.0.1")).estado).toBe(200);
     expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), BETO), "10.0.0.2")).estado).toBe(200);
-    expect(CREACIONES_POR_GRUPO_DIA).toBe(2);
     expect(await m.llamar(await m.pedidoDe(await registroDePrueba(), CARLA), "10.0.0.99")).toEqual({ estado: 429, cuerpo: { motivo: "tope-crear", que: "ip" } });
     expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), CARLA), "10.0.1.5")).estado).toBe(200);
     // Al día siguiente, el mismo bloque vuelve a poder.
     m.correr(DIA);
     expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), { sub: "4", email: "d@example.org" }), "10.0.0.7")).estado).toBe(200);
+  });
+
+  it("el freno por grupo de dirección se mueve en caliente para un evento, y con un 0 vuelve a 2", async () => {
+    const m = await montar();
+    m.cupos.fijarAjuste("llave_crear_grupo_dia", "3", T);
+    const gente = [ANA, BETO, CARLA];
+    for (const [i, quien] of gente.entries()) expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), quien), `10.0.0.${i + 1}`)).estado).toBe(200);
+    const cuarta = { sub: "4", email: "d@example.org" };
+    expect(await m.llamar(await m.pedidoDe(await registroDePrueba(), cuarta), "10.0.0.9")).toEqual({ estado: 429, cuerpo: { motivo: "tope-crear", que: "ip" } });
+    m.cupos.fijarAjuste("llave_crear_grupo_dia", "4", T);
+    expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), cuarta), "10.0.0.9")).estado).toBe(200);
+    m.cupos.fijarAjuste("llave_crear_grupo_dia", "0", T);
+    expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), { sub: "5", email: "e@example.org" }), "10.0.0.10")).estado).toBe(429);
   });
 
   it("la bolsa de crear: una persona nueva usa la mitad, una de antes la entera, y lo que no entra da 503 sin gastar nada", async () => {
