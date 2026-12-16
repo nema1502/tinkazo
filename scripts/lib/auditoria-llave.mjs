@@ -4,8 +4,8 @@
  * Recorre cada pantalla y cada fallo (F1 a F8) de verdad, en el armado local de la llave (`VITE_LLAVE=prueba`), contra un
  * portero y una red de mentira que contesta este mismo guion: nada sale a la red. El navegador tiene un autenticador virtual
  * (CDP WebAuthn), Google es un guion de mentira que entrega un token con el desafío del portero, y la sesión es la cuenta de
- * prueba con la marca del auditor que pide el camino de Google (`tinkazo.llave.prueba.ingreso`, que solo lee el armado
- * `prueba` en localhost). La creación devuelve una cuenta nacida de verdad (`cuentaNacida` de las pruebas del módulo), y la
+ * prueba con las marcas del auditor que piden el camino de Google y dicen su correo (`tinkazo.llave.prueba.ingreso` y
+ * `tinkazo.llave.prueba.correo`, que solo lee el armado `prueba` en localhost). La creación devuelve una cuenta nacida de verdad (`cuentaNacida` de las pruebas del módulo), y la
  * red de mentira contesta el control en vivo de esa cuenta: lo que el sitio comprueba se comprueba igual.
  *
  * En cada pantalla, en las cinco pantallas y a 200 % y en los dos temas: una sola acción principal a la vista y tocable,
@@ -32,6 +32,7 @@ const raiz = new URL("../../", import.meta.url);
 const ayuda = await import(new URL("src/llave/ayuda-de-pruebas.ts", raiz).href);
 const { FILA_DE_PRUEBA } = await import(new URL("src/llave/fila-de-prueba.ts", raiz).href);
 const { aBase64url } = await import(new URL("src/llave/contrato-portero.ts", raiz).href);
+const { marcaPara } = await import(new URL("src/llave/dueno.ts", raiz).href);
 const { Address, Keypair, xdr } = await import("@stellar/stellar-sdk/base");
 
 /** La base del portero en el armado del auditor: nunca contesta nadie más que este guion. */
@@ -52,6 +53,9 @@ export const VISTAS = [
   ["celular", 390, 844, 2, true],
   ["zoom-200", 681, 316, 2, false],
 ];
+
+/** El correo de la cuenta de Google de mentira (`GUION_DE_GOOGLE`): el de la sesión tiene que ser el mismo para confirmar. */
+const CORREO = "ana@example.org";
 
 /** El navegador de un celular común, para las pantallas de celular. */
 const UA_DE_CELULAR = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
@@ -108,6 +112,9 @@ function crearMundo() {
         if (caso === "tope-activas") return json({ motivo: "tope-persona", que: "activas", liberaEn: Date.now() + 1 }, 429);
         if (caso === "tope-dia") return json({ motivo: "tope-persona", que: "dia", liberaEn: Date.now() + 86_400_000 }, 429);
         if (caso === "token-viejo") return json({ motivo: "token", razon: "viejo" }, 401);
+        if (caso === "tope-30d") return json({ motivo: "tope-persona", que: "30d", liberaEn: Date.now() + 11 * 86_400_000 }, 429);
+        if (caso === "tope-hora") return json({ motivo: "tope-crear", que: "hora" }, 429);
+        if (caso === "tope-ip") return json({ motivo: "tope-crear", que: "ip" }, 429);
         // Un token que el portero rechaza por la audiencia (un cliente de Google distinto en el sitio y en el portero): apagada.
         if (caso === "token-audiencia") return json({ motivo: "token", razon: "audiencia" }, 401);
         if (caso === "red") return json({ motivo: "red", detalle: "rpc-corte" }, 502);
@@ -414,13 +421,16 @@ export async function auditarLaLlave(o) {
       if (sembrada && autenticador) await page.send("WebAuthn.addCredential", { authenticatorId: autenticador, credential: sembrada.credencialVirtual });
       Object.assign(mundo.opciones, caso.estado ?? {});
       for (const [ruta, casos] of Object.entries(caso.guion ?? {})) mundo.guion[ruta] = [...casos];
+      // La cuenta de sellar es de quien está adentro, salvo en el caso de la compu compartida, que es de otra persona.
+      const quien = Keypair.random();
+      const dueno = marcaPara(caso.deOtra ? Keypair.random().publicKey() : quien.publicKey());
       const semilla = {
-        "tinkazo.guest.secret.testnet": Keypair.random().secret(),
+        "tinkazo.guest.secret.testnet": quien.secret(),
         "tinkazo.session.kind.testnet": "guest",
-        ...(sembrada ? { "tinkazo.llave.testnet.cuentas": JSON.stringify([sembrada.guardada]) } : {}),
+        ...(sembrada ? { "tinkazo.llave.testnet.cuentas": JSON.stringify([{ ...sembrada.guardada, dueno }]) } : {}),
       };
       await page.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: `if (location.origin === ${JSON.stringify(new URL(o.base).origin)} && !sessionStorage.getItem('auditor.sembrado')) { sessionStorage.setItem('auditor.sembrado', '1'); localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(semilla)})) localStorage.setItem(k, v); sessionStorage.setItem('tinkazo.llave.prueba.ingreso', 'google'); sessionStorage.setItem('tinkazo.red', 'prueba'); ${caso.passkey ? `sessionStorage.setItem('auditor.passkey', ${JSON.stringify(caso.passkey)});` : ""} }`,
+        source: `if (location.origin === ${JSON.stringify(new URL(o.base).origin)} && !sessionStorage.getItem('auditor.sembrado')) { sessionStorage.setItem('auditor.sembrado', '1'); localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(semilla)})) localStorage.setItem(k, v); sessionStorage.setItem('tinkazo.llave.prueba.ingreso', 'google'); sessionStorage.setItem('tinkazo.llave.prueba.correo', ${JSON.stringify(caso.correo ?? CORREO)}); sessionStorage.setItem('tinkazo.red', 'prueba'); ${caso.passkey ? `sessionStorage.setItem('auditor.passkey', ${JSON.stringify(caso.passkey)});` : ""} }`,
       });
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENTO });
       // Todo lo que no es el sitio lo contesta este guion, o falla: nada sale a la red.
@@ -432,6 +442,8 @@ export async function auditarLaLlave(o) {
         const url = request.url;
         void (async () => {
           let r = null;
+          // El módulo de la llave tarda en bajar (una conexión lenta): el resto del sitio, como siempre.
+          if (caso.demoraDelModulo && /\/assets\/modulo-de-prueba[^/]*\.js/.test(url)) await sleep(caso.demoraDelModulo);
           if (esDelOrigen(url, origen)) return page.send("Fetch.continueRequest", { requestId }).catch(() => {});
           if (url.startsWith(PORTERO)) r = request.method === "OPTIONS" ? { estado: 204, cuerpo: "", tipo: "text/plain" } : await mundo.portero(url, request.postData ?? "");
           else if (/soroban-testnet\.stellar\.org|rpc\.ankr\.com/.test(url)) r = request.method === "POST" ? await mundo.rpc(request.postData ?? "{}") : null;
@@ -459,6 +471,7 @@ export async function auditarLaLlave(o) {
       if (!entro.ok) throw new Error("la cuenta de prueba no volvió");
       await page.eval("document.getElementById('btn-sample').click(); true");
       await sleep(500);
+      if (caso.sinEsperar) return { page, mundo, autenticador, camino: "", llego: true };
       // El módulo de la llave baja con la página quieta: cuando llegó, el botón dice el camino que tomaría el toque. Se espera el
       // del caso (lo que el sitio no sabe todavía cuenta del lado prudente: al principio puede decir el camino de hoy).
       const esperado = caso.camino ?? (caso.ua ? "salir-de-la-app" : caso.sembrada ? "llave" : "pedir-aparato");
@@ -494,7 +507,7 @@ export async function auditarLaLlave(o) {
     };
 
     /** Lo que se comprueba en cada pantalla de la parte del aparato. */
-    async function mirar(page, quien, ctx, esperada) {
+    async function mirar(page, quien, ctx, esperada, captura = esperada) {
       await sleep(400);
       const m = JSON.parse(await page.eval(MEDIR));
       check(`${quien}: se ve ${esperada}`, m.abierta && m.pantalla === esperada, m.abierta ? `${m.pantalla}` : "cerrada");
@@ -509,7 +522,7 @@ export async function auditarLaLlave(o) {
       check(`${quien}: sin scroll de costado`, m.scrollX <= 1, `${m.scrollX}px`);
       if (ctx.celular) check(`${quien}: blancos de toque de 44 px`, m.toques.length === 0, m.toques.slice(0, 3).map((x) => `"${x.t}" ${x.h}px`).join(" | "));
       check(`${quien}: contraste del texto`, m.texto.length === 0, m.texto.slice(0, 3).map((x) => `"${x.t}" ${x.r}<${x.pide}`).join(" | "));
-      await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-${esperada}.png`));
+      await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-${captura}.png`));
       return m;
     }
 
@@ -555,6 +568,71 @@ export async function auditarLaLlave(o) {
       F2c: async (ctx) => creacionQueFalla(ctx, "F2c", { passkey: "registro" }),
       F3: async (ctx) => creacionQueFalla(ctx, "F3", { guion: { crear: ["red"] } }),
       F4a: async (ctx) => creacionQueFalla(ctx, "F4a", { guion: { crear: ["tope-dia"] } }),
+      // Los otros topes de preparar: cada uno con su causa y con cuánto falta, si se sabe.
+      "F4a-30d": async (ctx) => creacionQueFalla(ctx, "F4a", { guion: { crear: ["tope-30d"] }, dice: /otro en 11 días/ }, "F4a-30d"),
+      "F4a-hora": async (ctx) => creacionQueFalla(ctx, "F4a", { guion: { crear: ["tope-hora"] }, dice: /en una hora/ }, "F4a-hora"),
+      "F4a-conexion": async (ctx) => creacionQueFalla(ctx, "F4a", { guion: { crear: ["tope-ip"] }, dice: /otra conexión/ }, "F4a-conexion"),
+      // Una compu compartida: la cuenta de sellar que hay es de otra persona. Se ofrece preparar la propia, sin nombrar la otra.
+      compartida: async (ctx) => {
+        const { page, camino } = await abrir(ctx.vista, ctx.tema, { sembrada: true, deOtra: true, camino: "pedir-aparato" });
+        check(`${ctx.quien}: la cuenta de otra persona no se usa, se ofrece preparar la propia`, camino === "pedir-aparato", camino);
+        await tocar(page, "#btn-freeze");
+        await esperarPantalla(page, "P0a");
+        check(`${ctx.quien}: no se pidió la huella de nadie`, (await gesto(page)).filter((g) => g.que !== "completa").length === 0);
+        return page;
+      },
+      // En la confirmación elige la cuenta de Google de otra persona: lo dice, y el botón de Google sigue ahí.
+      "otra-persona": async (ctx) => {
+        const { page, mundo } = await abrir(ctx.vista, ctx.tema, { correo: "beto@example.org" });
+        await tocar(page, "#btn-freeze");
+        await esperarPantalla(page, "P0a");
+        await page.waitFor("!!document.querySelector('.gis-falso')", 15000);
+        await tocar(page, ".gis-falso");
+        await page.waitFor("/Esa no es la cuenta con la que entraste/.test(document.querySelector('.ll-aparato .cl-error-texto')?.textContent ?? '')", 10000);
+        await page.waitFor("!!document.querySelector('.gis-falso')", 15000);
+        const m = await mirar(page, `${ctx.quien}`, ctx, "P0a", "otra-persona");
+        check(`${ctx.quien}: lo dice en una línea y no manda nada`, m.visible.some((t) => /Elegí la misma/.test(t)) && !mundo.pedidos.includes("crear") && !mundo.pedidos.includes("entrar"), mundo.pedidos.join(","));
+        return page;
+      },
+      // Un toque antes de que baje lo de la llave: la línea dice qué pasa, y cuando llega la lista se sella con ese mismo toque.
+      "primer-toque": async (ctx) => {
+        const { page } = await abrir(ctx.vista, ctx.tema, { sembrada: true, sinEsperar: true, demoraDelModulo: 1500 });
+        await tocar(page, "#btn-freeze");
+        const linea = await page.waitFor("/Preparando tu desbloqueo/.test(document.getElementById('llave-espera')?.textContent ?? '')", 5000);
+        const seVe = await page.eval("(() => { const l = document.getElementById('llave-espera')?.getBoundingClientRect(); return !!l && l.height > 0 && l.top >= 0 && l.bottom <= innerHeight; })()");
+        check(`${ctx.quien}: el toque dice qué está pasando, a la vista sin bajar`, linea.ok && seVe, await page.eval("document.getElementById('llave-espera')?.textContent ?? ''"));
+        await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-primer-toque.png`));
+        // Sigue solo mientras el gesto vale (unos 5 segundos en Chrome). Si la máquina anduvo lenta, pide otro toque: las dos valen.
+        const fin = await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block' || /Tocá Sellar la lista otra vez/.test(document.getElementById('llave-espera')?.textContent ?? '')", 30000);
+        const otraVez = await page.eval("/otra vez/.test(document.getElementById('llave-espera')?.textContent ?? '')");
+        check(`${ctx.quien}: cuando llega, sigue solo o pide otro toque`, fin.ok, otraVez ? "pide otro toque" : "siguió solo");
+        if (otraVez) {
+          await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-primer-toque-otra-vez.png`));
+          await tocar(page, "#btn-freeze");
+          check(`${ctx.quien}: con el otro toque queda sellada`, (await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block'", 30000)).ok);
+        }
+        return page;
+      },
+      // Mis sorteos ofrece buscar los de otro aparato: la línea, la confirmación y lo que encontró.
+      buscar: async (ctx) => {
+        const { page } = await abrir(ctx.vista, ctx.tema, { estado: { red: "sin-el-sello" } });
+        await page.eval("location.hash = '#mis-sorteos'; true");
+        const linea = await page.waitFor("!!document.querySelector('#hist-otros-aparatos button')", 15000);
+        check(`${ctx.quien}: Mis sorteos lo ofrece en una línea`, linea.ok);
+        await page.eval("document.getElementById('hist-otros-aparatos')?.scrollIntoView({ block: 'center' }); true");
+        await sleep(300);
+        await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-mis-sorteos.png`));
+        await tocar(page, "#hist-otros-aparatos button");
+        await esperarPantalla(page, "buscar");
+        await page.waitFor("!!document.querySelector('.gis-falso')", 15000);
+        await mirar(page, `${ctx.quien}`, ctx, "buscar");
+        await tocar(page, ".gis-falso");
+        await page.waitFor("!document.querySelector('.ll-aparato')", 15000);
+        const fin = await page.waitFor("/No encontramos otros sorteos/.test(document.getElementById('hist-otros-aparatos')?.textContent ?? '')", 15000);
+        check(`${ctx.quien}: dice lo que encontró`, fin.ok, await page.eval("document.getElementById('hist-otros-aparatos')?.textContent ?? ''"));
+        await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-mis-sorteos-despues.png`));
+        return page;
+      },
       F4b: async (ctx) => selloQueFalla(ctx, "F4b", { sembrada: true, guion: { sellar: ["bolsa"] } }),
       F4c: async (ctx) => creacionQueFalla(ctx, "F4c", { guion: { crear: ["tope-activas"] } }),
       F5: async (ctx) => creacionQueFalla(ctx, "F5", { guion: { crear: ["nacimiento-falso"] } }),
@@ -628,7 +706,7 @@ export async function auditarLaLlave(o) {
     }
 
     /** De la oferta (P0a y P0) hasta la pantalla del fallo de preparar. */
-    async function creacionQueFalla(ctx, fallo, caso) {
+    async function creacionQueFalla(ctx, fallo, caso, captura = fallo) {
       const { page } = await abrir(ctx.vista, ctx.tema, caso);
       await tocar(page, "#btn-freeze");
       await esperarPantalla(page, "P0a");
@@ -638,7 +716,8 @@ export async function auditarLaLlave(o) {
       await tocar(page, ".ll-aparato .cl-principal");
       await esperarPantalla(page, fallo, 40000);
       if (fallo === "F7") await page.waitFor("!!document.querySelector('.gis-falso')", 15000);
-      await mirar(page, `${ctx.quien} ${fallo}`, ctx, fallo);
+      const m = await mirar(page, `${ctx.quien} ${fallo}`, ctx, fallo, captura);
+      if (caso.dice) check(`${ctx.quien}: dice la causa y cuánto falta`, caso.dice.test(m.bajada ?? ""), m.bajada);
       return page;
     }
 
