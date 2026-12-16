@@ -620,6 +620,17 @@ describe("el hover vivo de las capturas", () => {
  * abajo bajaba y engordaba; en la portada la captura se comía el aire del marco; y al salir volvía de golpe, porque se
  * quitaba una animación infinita. Ahora el borde lo pone el marco, la captura se recorta en su lugar y el movimiento es una
  * transición, que al salir vuelve desde donde estaba. Se mira el CSS: el tamaño y el recorte no se pueden medir en jsdom.
+ *
+ * Y lo que se vio mal en la portada después (issue 508): el marco iba en la tarjeta, con aspect-ratio y sin box-sizing (la
+ * regla de * no alcanza a los seudoelementos), y medía 1,75 px más que la captura: quedaba una franja del fondo abajo. La
+ * captura se recortaba con un clip-path que crecía con ella, y con la animación en el compositor la orilla de ese recorte
+ * salía difusa: asomaba un píxel afuera del marco o dejaba ver el fondo adentro. Recortar justo en el borde de afuera de la
+ * línea tampoco alcanzó: con la pantalla a 125 % o 150 % el redondeo a los píxeles dejaba la orilla de la captura afuera, y
+ * mientras la tarjeta se levantaba con transform pasaba por medios píxeles y asomaba una línea de la captura. Y con el marco
+ * como borde de la caja quedaba, a 125 % y 150 %, una costura clara entre la línea y la captura. Ahora el marco va encima,
+ * con box-sizing: border-box, la caja recorta 1 px adentro del borde de afuera de la línea, la captura sobresale ese píxel
+ * (la orilla suavizada de su capa queda recortada) y la tarjeta se levanta con top y left. Que se vea bien se midió con
+ * capturas en Chrome, cuadro a cuadro, a 100, 125, 150 y 200 %.
  */
 describe("el CSS del hover vivo", () => {
   const css = readFileSync("src/styles.css", "utf8");
@@ -630,17 +641,36 @@ describe("el CSS del hover vivo", () => {
     expect(css).not.toMatch(/\.juego img \{[^}]*border/);
   });
 
-  it("en la portada el marco de la captura no crece: lo dibuja la tarjeta encima, y la captura se recorta a su lugar", () => {
-    expect(css).toContain('.portada-juegos a::after { content: ""; position: absolute; top: 8px; left: 8px; right: 8px; aspect-ratio: 16 / 9; border: 2px solid var(--ink); pointer-events: none; }');
-    expect(css).toContain(".portada-juegos .pj-img { border-color: transparent; }");
-    // El recorte va con la escala: lo que queda a la vista es siempre la caja quieta de la captura, sin el aire del marco.
-    expect(css).toContain(".portada-juegos a.hover-vivo .pj-img { clip-path: inset(");
-    expect(css).toContain(".portada-juegos .pj-img { clip-path: inset(0); }");
+  it("en la portada el marco va encima de la captura y mide lo mismo que ella: su ::after declara box-sizing: border-box (issue 508)", () => {
+    // La regla de * no alcanza a los seudoelementos: sin box-sizing el 16/9 iba al contenido y el marco medía 1,75 px más.
+    expect(css).toContain('.portada-juegos a::after { content: ""; position: absolute; top: 8px; left: 8px; right: 8px; aspect-ratio: 16 / 9; box-sizing: border-box; border: 2px solid var(--ink); pointer-events: none; }');
+  });
+
+  it("en la portada lo que crece se recorta 1 px adentro del borde de afuera del marco, y la captura sobresale ese píxel (issue 508)", () => {
+    // El borde de 1 px de la caja pone el recorte debajo de la línea de 2 px: nada de la captura llega al borde de afuera.
+    expect(css).toContain(".portada-juegos .pj-caja { display: block; overflow: hidden; border: 1px solid var(--ink); }");
+    // La captura llena la caja entera (mide lo mismo que el marco) y su orilla queda recortada debajo de la línea: mientras
+    // crece va en una capa propia con la orilla suavizada, y esa orilla dejaba una línea clara junto al marco.
+    expect(css).toContain(".portada-juegos .pj-img { border-width: 0; width: calc(100% + 2px); margin: -1px; }");
+  });
+
+  it("en la portada nada se recorta con clip-path: su orilla sale difusa mientras la captura crece (issue 508)", () => {
+    const reglas = css.split("\n").filter((l) => l.trim().startsWith(".portada-juegos"));
+    expect(reglas.filter((l) => l.includes("clip-path"))).toEqual([]);
+  });
+
+  it("con el hover vivo la tarjeta se levanta con top y left, no con transform: así no pasa por medios píxeles (issue 508)", () => {
+    const bloque = css.slice(css.indexOf("@media (hover: hover) and (prefers-reduced-motion: no-preference) {"));
+    const media = bloque.slice(0, bloque.indexOf("\n  }\n"));
+    expect(media).toContain(".portada-juegos a { position: relative; top: 0; left: 0; transition: top 0.12s ease, left 0.12s ease, box-shadow 0.12s ease; }");
+    expect(media).toContain(".portada-juegos a:hover { transform: none; top: -2px; left: -2px; }");
+    // Sin el hover vivo (celular, movimiento reducido) la tarjeta se levanta como siempre.
+    expect(css).toContain(".portada-juegos a:hover { transform: translate(-2px, -2px); box-shadow: var(--sh); }");
   });
 
   it("entra lento y sale suave desde donde estaba: transición, no una animación infinita que se corta", () => {
     expect(css).not.toContain("ken-burns-atencion");
-    expect(css).toContain(".portada-juegos .pj-img, .juego img { transform-origin: 40% 35%; transition: transform 0.6s ease-out, clip-path 0.6s ease-out; }");
+    expect(css).toContain(".portada-juegos .pj-img, .juego img { transform-origin: 40% 35%; transition: transform 0.6s ease-out; }");
     expect(css).toContain(".portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { transform: scale(1.06); transition-duration: 7s; transition-timing-function: ease-in-out; }");
   });
 
