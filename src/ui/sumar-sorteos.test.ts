@@ -71,16 +71,33 @@ describe("mientras lee", () => {
     expect([...(hoja()?.querySelectorAll(".opcion") ?? [])].map((x) => (x as HTMLElement).dataset.forma)).toEqual(["regalo", "dolares"]);
   });
 
-  it("lo que llega después de 1,2 s no mueve nada en esta apertura", async () => {
+  it("lo que se vende que no llegó a los 1,2 s no se pierde: Dólares digitales queda en su lugar, y lo que llega después no mueve nada", async () => {
     let dar: (o: Oferta) => void = () => undefined;
-    await abrir(fuentes({ oferta: () => new Promise((r) => (dar = r)) }));
+    const { eleccion } = await abrir(fuentes({ regalo: async () => null, oferta: () => new Promise((r) => (dar = r)) }));
     await pasa(TOPE_DE_LECTURA_MS);
-    const antes = hoja()?.querySelector(".dlg-cuerpo")?.innerHTML;
+    expect([...(hoja()?.querySelectorAll(".opcion") ?? [])].map((x) => (x as HTMLElement).dataset.forma)).toEqual(["dolares"]);
+    expect(hoja()?.querySelector('[data-forma="dolares"] .opcion-nombre')?.textContent).toBe("Dólares digitales");
     expect(accion("menos")).toBeNull();
+    expect(tecla().textContent).toBe("Pagar");
+    const antes = hoja()?.querySelector(".dlg-cuerpo")?.innerHTML;
     dar(VENTA);
     await pasa(100);
     expect(hoja()?.querySelector(".dlg-cuerpo")?.innerHTML).toBe(antes);
     expect(hoja()?.querySelectorAll(".tecla").length).toBe(1);
+    // Pagar sigue a la ventana de los paquetes, que pregunta cuántos ella misma.
+    tecla().click();
+    await expect(eleccion).resolves.toEqual({ que: "pagar", producto: null, cantidad: null });
+  });
+
+  it("desde Tu cuenta, el acceso que llega tarde y dice que no: Dólares digitales se va", async () => {
+    let dar: (a: boolean | null) => void = () => undefined;
+    await abrir(fuentes({ acceso: () => new Promise((r) => (dar = r)) }));
+    await pasa(TOPE_DE_LECTURA_MS);
+    expect([...(hoja()?.querySelectorAll(".opcion") ?? [])].map((x) => (x as HTMLElement).dataset.forma)).toEqual(["regalo", "dolares"]);
+    dar(false);
+    await pasa(100);
+    expect(hoja()?.querySelector('[data-forma="dolares"]')).toBeNull();
+    expect(tecla().textContent).toBe("Dame mis 5 sorteos");
   });
 
   it("sin la venta a la vista no le pregunta nada a nadie sobre la venta", async () => {
@@ -121,7 +138,7 @@ describe("Dame mis 5 sorteos", () => {
   });
 
   it.each(["sello", "ficha"] as const)("desde %s, si llega, la hoja se cierra sola y devuelve que sumó", async (desde) => {
-    const { eleccion } = await abrir(fuentes({ desde, recibo: "ya-con-sorteos" }));
+    const { eleccion } = await abrir(fuentes({ desde, recibo: "dado" }));
     tecla().click();
     await pasa(2_000);
     expect(hoja()?.querySelector('[role="status"]')?.textContent).toBe("Llegaron tus 5 sorteos");
@@ -144,6 +161,63 @@ describe("Dame mis 5 sorteos", () => {
     await pasa(MOTIVO_MS);
     expect(!!hoja()?.querySelector('[data-forma="regalo"]')).toBe(queda);
     expect(tecla().textContent).toBe(queda ? "Dame mis 5 sorteos" : "Pagar 0,50 dólares");
+  });
+});
+
+describe("el regalo que no llegó con sorteos en la cuenta, y cerrar mientras se pide", () => {
+  it.each([
+    ["lleno-con-sorteos", "Ahora no hay"],
+    ["ya-con-sorteos", "Ya los pediste"],
+  ] as const)("%s: no dice que llegaron, dice el motivo, y desde el sello se cierra para que vuelva a mirar", async (recibo, motivo) => {
+    const { eleccion } = await abrir(fuentes({ desde: "sello", recibo }));
+    tecla().click();
+    await pasa(2_000);
+    expect(hoja()?.querySelector(".hoja-aviso")).toBeNull();
+    expect(tecla().textContent).toBe(motivo);
+    await pasa(MOTIVO_MS);
+    await expect(eleccion).resolves.toEqual({ que: "regalo" });
+  });
+
+  it("lleno-con-sorteos desde Tu cuenta: el motivo, la fila se va y la tecla pasa a Listo", async () => {
+    await abrir(fuentes({ recibo: "lleno-con-sorteos" }));
+    tecla().click();
+    await pasa(2_000);
+    expect(tecla().textContent).toBe("Ahora no hay");
+    await pasa(MOTIVO_MS);
+    expect(hoja()?.querySelector('[data-forma="regalo"]')).toBeNull();
+    expect(hoja()?.querySelector(".hoja-aviso")).toBeNull();
+    expect(tecla().textContent).toBe("Listo");
+  });
+
+  it.each([
+    ["dado", { que: "regalo" }],
+    ["ya-con-sorteos", { que: "regalo" }],
+    ["error", { que: "cerrar" }],
+  ] as const)("cerrar mientras se pide (%s): la hoja se va y lo que devuelve espera la respuesta", async (recibo, esperada) => {
+    const { eleccion } = await abrir(fuentes({ desde: "sello", recibo }));
+    tecla().click();
+    await pasa(100);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await pasa();
+    expect(hoja()).toBeNull();
+    let resuelta: EleccionDeLaHoja | null = null;
+    void eleccion.then((e) => (resuelta = e));
+    await pasa(100);
+    expect(resuelta).toBeNull();
+    await pasa(2_000);
+    expect(resuelta).toEqual(esperada);
+  });
+
+  it("cerrada mientras se pide, se puede abrir otra enseguida", async () => {
+    const { eleccion } = await abrir(fuentes({ desde: "sello" }));
+    tecla().click();
+    await pasa(100);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await pasa();
+    const otra = abrirHojaDeSumar(fuentes({ desde: "sello" }));
+    await pasa();
+    expect(hoja()).not.toBeNull();
+    expect(otra).not.toBe(eleccion);
   });
 });
 

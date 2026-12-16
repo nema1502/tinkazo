@@ -89,7 +89,30 @@ describe("la tabla de la hoja", () => {
     const v = vistaDeLaHoja(entrada("cuenta", "unidad", true, true, false, false, "es"));
     expect(v.aLaVista).toEqual(["Sumar sorteos", "Tus 5 del mes", "Dólares digitales", "0,50 dólares", "1 sorteo", "Tengo un cupón", "QR de tu banco", "Muy pronto", "Dame mis 5 sorteos"]);
     const en = vistaDeLaHoja({ ...entrada("cuenta", "unidad", true, true, false, false, "en"), elegida: "dolares", cantidad: 7 });
-    expect(en.aLaVista).toEqual(["Add draws", "Your 5 this month", "Digital dollars", "US$0.50", "7 draws", "I have a coupon", "Your bank's QR", "Coming soon", "Pay US$3.50"]);
+    expect(en.aLaVista).toEqual(["Add draws", "Your 5 this month", "Digital dollars", "US$3.50", "7 draws", "I have a coupon", "Your bank's QR", "Coming soon", "Pay US$3.50"]);
+  });
+
+  it("lo que cuesta en la fila es lo que dice la tecla, para 1, 2, 7 y 50, en los dos idiomas", () => {
+    for (const idioma of ["es", "en"] as const)
+      for (const n of [1, 2, 7, 50]) {
+        const v = vistaDeLaHoja({ ...entrada("ficha", "unidad", false, true, false, false, idioma), cantidad: n });
+        const total = varsDelTotal(UNIDAD, n, idioma).total;
+        expect(v.opciones[0]?.precio).toBe(total);
+        expect(v.tecla?.texto).toBe(`${idioma === "es" ? "Pagar" : "Pay"} ${total}`);
+      }
+  });
+
+  it("con lo que se vende todavía en camino, Dólares digitales sale sin precio ni contador y la tecla dice Pagar", () => {
+    for (const idioma of ["es", "en"] as const) {
+      const v = vistaDeLaHoja({ ...entrada("cuenta", "unidad", false, true, false, false, idioma), oferta: null, ventaEnCamino: true });
+      expect(v.opciones).toEqual([{ forma: "dolares", icono: "celular", nombre: idioma === "es" ? "Dólares digitales" : "Digital dollars", precio: null, contador: null }]);
+      expect(v.tecla).toEqual({ accion: "pagar", icono: "celular", texto: idioma === "es" ? "Pagar" : "Pay" });
+      expect(v.producto).toBeNull();
+    }
+    // Sin acceso, sin la venta, o desde el sello con el regalo a mano, no.
+    expect(vistaDeLaHoja({ ...entrada("cuenta", "unidad", false, false, false, false, "es"), oferta: null, ventaEnCamino: true }).opciones).toEqual([]);
+    expect(vistaDeLaHoja({ ...entrada("cuenta", "cerrada", false, true, false, false, "es"), ventaEnCamino: true }).opciones).toEqual([]);
+    expect(vistaDeLaHoja({ ...entrada("sello", "unidad", true, true, false, false, "es"), oferta: null, ventaEnCamino: true }).opciones.map((o) => o.forma)).toEqual(["regalo"]);
   });
 
   it("la tecla de pagar dice el total de varsDelTotal, para 1, 2, 7 y 50, y el contador no pasa del mínimo ni del máximo", () => {

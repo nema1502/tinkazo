@@ -10,8 +10,10 @@ import { type ClaveDeSumar, textoDeSumar } from "../sumar-textos";
  * Cada pieza sale solo si su puerta está abierta para esa cuenta:
  * - Tus 5 del mes, si el servidor dice que hay regalo para pedir ahora.
  * - Dólares digitales, si la venta está a la vista, el servidor la ofrece y la cuenta tiene acceso. Con el producto por
- *   unidad, con su contador. Desde el sello, si ya está el regalo, no se ofrece: el regalo alcanza en un toque y la
- *   ventana de antes tampoco ofrece comprar con el regalo a mano.
+ *   unidad, con su contador, y lo que cuesta es el total de la cantidad elegida, lo mismo que dice la tecla. Desde el
+ *   sello, si ya está el regalo, no se ofrece: el regalo alcanza en un toque y la ventana de antes tampoco ofrece
+ *   comprar con el regalo a mano. Si lo que se vende (o el acceso) todavía viene en camino, la fila sale igual, sin
+ *   precio ni contador, y Pagar sigue a la ventana de los paquetes, que pregunta cuántos ella misma.
  * - Tengo un cupón, con el acceso por cupón prendido. Sortear en Prueba, solo desde el sello y si se puede cambiar de modo.
  * - Al final, la fila QR de tu banco con la marca Muy pronto, siempre que la compra con QR siga apagada. No paga ni pide
  *   nada: abre su vista.
@@ -45,6 +47,11 @@ export interface EntradaDeLaHoja {
   elegida?: FormaDeSumar | null;
   /** La cantidad del contador, o `null` (la inicial). */
   cantidad?: number | null;
+  /**
+   * Lo que se vende o el acceso no llegaron al tope de la lectura y siguen en camino: Dólares digitales sale sin precio
+   * ni contador, salvo que el acceso ya se sepa que no.
+   */
+  ventaEnCamino?: boolean;
 }
 
 export interface ContadorDeLaHoja {
@@ -120,12 +127,18 @@ export const palabrasDe = (texto: string): number => texto.split(/\s+/u).filter(
 /** Las palabras de todo lo que se lee a la vista. */
 export const contarPalabras = (aLaVista: readonly string[]): number => aLaVista.reduce((n, x) => n + palabrasDe(x), 0);
 
+/** Desde el sello, con el regalo a mano, no se ofrece pagar. */
+const conElRegaloEnElSello = (e: EntradaDeLaHoja): boolean => e.desde === "sello" && e.regalo !== null && e.regalo > 0;
+
 /** El producto que vende la hoja: el primero que ofrece el servidor (el producto por unidad va primero), o `null`. */
 function productoDe(e: EntradaDeLaHoja): ProductoALaVenta | null {
   if (!e.venta || e.acceso !== true || !e.oferta) return null;
-  if (e.desde === "sello" && e.regalo !== null && e.regalo > 0) return null;
+  if (conElRegaloEnElSello(e)) return null;
   return e.oferta.paquetes[0] ?? null;
 }
+
+/** Dólares digitales sin lo que se vende todavía: la venta a la vista, en camino, y sin saberse que no hay acceso. */
+const dolaresEnCamino = (e: EntradaDeLaHoja): boolean => e.venta && e.ventaEnCamino === true && e.acceso !== false && !conElRegaloEnElSello(e);
 
 /** Lo que dice el contador: «1 sorteo» o «{n} sorteos». */
 export const diceElContador = (n: number, idioma: Idioma): string => (n === 1 ? s("sumarSorteo1", idioma) : s("sumarSorteosN", idioma, { n }));
@@ -152,11 +165,12 @@ export function vistaDeLaHoja(e: EntradaDeLaHoja): VistaDeLaHoja {
       const lista = cantidadesDe(u);
       contador = { cantidad, dice: diceElContador(cantidad, idioma), menosApagado: cantidad <= (lista[0] ?? cantidad), masApagado: cantidad >= (lista[lista.length - 1] ?? cantidad) };
     }
-    // El precio de un sorteo, como lo dice el servidor. Con paquetes fijos, el del primero solo si es el único.
+    // Lo que cuesta: con el producto por unidad, el total de la cantidad elegida (el de la tecla). Con paquetes fijos, el
+    // precio del primero solo si es el único.
     const unico = !u && (e.oferta?.paquetes.length ?? 0) === 1;
-    const precio = u || unico ? varsDelProducto(producto, idioma).precio : null;
+    const precio = u && cantidad !== null ? varsDelTotal(producto, cantidad, idioma).total : unico ? varsDelProducto(producto, idioma).precio : null;
     opciones.push({ forma: "dolares", icono: "celular", nombre: s("sumarDolares", idioma), precio, contador });
-  }
+  } else if (dolaresEnCamino(e)) opciones.push({ forma: "dolares", icono: "celular", nombre: s("sumarDolares", idioma), precio: null, contador: null });
   const formas = opciones.map((o) => o.forma);
   const elegida: FormaDeSumar | null = e.elegida && formas.includes(e.elegida) ? e.elegida : (formas[0] ?? null);
 
@@ -171,7 +185,7 @@ export function vistaDeLaHoja(e: EntradaDeLaHoja): VistaDeLaHoja {
   else if (elegida === "dolares" && producto) {
     const total = producto.unidad && cantidad !== null ? varsDelTotal(producto, cantidad, idioma).total : (e.oferta?.paquetes.length ?? 0) === 1 ? varsDelProducto(producto, idioma).precio : null;
     tecla = { accion: "pagar", icono: "celular", texto: total !== null ? s("sumarPagar", idioma, { total }) : titulo };
-  }
+  } else if (elegida === "dolares") tecla = { accion: "pagar", icono: "celular", texto: s("sumarPagarSinMonto", idioma) };
 
   const aLaVista = [
     titulo,

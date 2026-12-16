@@ -18,10 +18,15 @@ import { type DesdeDeLaHoja, type FormaDeSumar, type Idioma, TOPE_DE_LECTURA_MS,
  *   fila QR de tu banco con la marca Muy pronto, que abre su vista y no paga nada.
  * - Una sola tecla, fija en el pie: la de la forma elegida. Sin ninguna forma no hay tecla.
  * - Mientras lee (hasta `TOPE_DE_LECTURA_MS`), solo el título y la tecla trabajando. Después se pinta todo de una vez, y
- *   lo que llega más tarde no cambia nada: nada salta bajo el dedo.
+ *   lo que llega más tarde no cambia nada: nada salta bajo el dedo. Si lo que se vende todavía no llegó, Dólares
+ *   digitales sale igual en su lugar, sin precio ni contador, y Pagar sigue a la ventana de los paquetes, que lo lee ella
+ *   misma: con la red lenta no se pierde la forma de pagar. Solo si lo que llega tarde dice que no hay cómo pagar, la
+ *   fila se va.
  * - Pedir el regalo deja la tecla trabajando. Si llegó, el aviso va en el lugar de la fila y, desde Tu cuenta, la tecla
  *   pasa a Listo; desde el sello o la ficha la hoja se cierra sola para que el sello vuelva a mirar. Si no llegó, el
- *   motivo va un momento dentro de la misma tecla.
+ *   motivo va un momento dentro de la misma tecla. Si no llegó pero la cuenta igual tiene sorteos, también el motivo, y
+ *   después como si hubiera llegado: el sello vuelve a mirar. Si la persona cierra la hoja mientras se pide, lo que
+ *   devuelve espera la respuesta, así el sello no pierde los sorteos que llegaron.
  *
  * Recibe sus fuentes de datos como argumento (las pruebas y la demo las reemplazan) y devuelve lo que eligió la persona:
  * quien la abrió hace lo que sigue (pagar, el cupón o Prueba).
@@ -48,7 +53,8 @@ export interface FuentesDeLaHoja {
 
 export type EleccionDeLaHoja =
   | { que: "regalo" }
-  | { que: "pagar"; producto: ProductoALaVenta; cantidad: number | null }
+  /** `producto` es `null` si lo que se vende no había llegado: la ventana de los paquetes lo lee ella misma. */
+  | { que: "pagar"; producto: ProductoALaVenta | null; cantidad: number | null }
   | { que: "cupon" }
   | { que: "prueba" }
   | { que: "cerrar" };
@@ -62,8 +68,11 @@ export const AVISO_MS = 4_000;
 /** Desde el sello o la ficha, cuánto se ve el aviso antes de que la hoja se cierre sola. */
 export const CIERRE_TRAS_REGALO_MS = 1_200;
 
-/** Los recibos que dejan sorteos en la cuenta: el sello vuelve a mirar. */
-const LLEGO: readonly ReciboDelRegalo[] = ["dado", "lleno-con-sorteos", "ya-con-sorteos"];
+/**
+ * Los recibos que dejan sorteos en la cuenta: el sello vuelve a mirar. Solo con `dado` llegaron los del regalo: con los
+ * otros dos el regalo no se dio, pero la cuenta tiene sorteos por otro lado.
+ */
+const CON_SORTEOS: readonly ReciboDelRegalo[] = ["dado", "lleno-con-sorteos", "ya-con-sorteos"];
 
 let abierta: Promise<EleccionDeLaHoja> | null = null;
 
@@ -102,8 +111,10 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
   const promesa = new Promise<EleccionDeLaHoja>((r) => (resolver = r));
   abierta = promesa;
   let listo = false;
-  /** Llegaron los sorteos del regalo: cerrar la hoja de cualquier forma devuelve que sumó. */
+  /** La cuenta tiene sorteos después de pedir el regalo: cerrar la hoja de cualquier forma devuelve que sumó. */
   let llego = false;
+  /** La hoja se cerró mientras se pedía el regalo: lo que devuelve sale de la respuesta. */
+  let cerradaPidiendo = false;
   const relojes = new Set<ReturnType<typeof setTimeout>>();
   const despues = (ms: number, fn: () => void): void => {
     const r = setTimeout(() => {
@@ -112,16 +123,33 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     }, ms);
     relojes.add(r);
   };
-  const terminar = (e: EleccionDeLaHoja): void => {
-    if (listo) return;
+  /** La hoja deja de existir: nada más se pinta y se puede abrir otra. */
+  const soltar = (): void => {
     listo = true;
     for (const r of relojes) clearTimeout(r);
     relojes.clear();
-    abierta = null;
+    if (abierta === promesa) abierta = null;
+  };
+  const terminar = (e: EleccionDeLaHoja): void => {
+    if (listo) return;
+    soltar();
     resolver(e);
   };
 
-  const dlg = abrirDialogo({ titulo: t("cupoOfSumar"), forma: "hoja", onCerrar: () => terminar(llego ? { que: "regalo" } : { que: "cerrar" }) });
+  const dlg = abrirDialogo({
+    titulo: t("cupoOfSumar"),
+    forma: "hoja",
+    onCerrar: () => {
+      if (listo) return;
+      // Cerrada mientras se pide el regalo: la hoja se va ya, y lo que devuelve espera la respuesta (`pedirRegalo`).
+      if (pidiendo && !llego) {
+        soltar();
+        cerradaPidiendo = true;
+        return;
+      }
+      terminar(llego ? { que: "regalo" } : { que: "cerrar" });
+    },
+  });
   dlg.card.classList.add("sumar-hoja");
   dlg.card.dataset.hoja = "sumar";
   const h2 = dlg.card.querySelector<HTMLElement>(".dlg-h") as HTMLElement;
@@ -131,6 +159,8 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
 
   /** Lo que se supo al tope: no cambia en esta apertura. */
   let leido: { regalo: number | null; oferta: Oferta | null; acceso: boolean | null; prueba: boolean } | null = null;
+  /** Lo que se vende o el acceso no llegaron al tope: Dólares digitales queda sin precio ni contador. */
+  let enCamino = false;
   let elegida: FormaDeSumar | null = null;
   /** La forma que tocó la persona (el círculo o el contador), o `null`. */
   let tocada: FormaDeSumar | null = null;
@@ -158,6 +188,7 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       qrActiva: f.qrActiva,
       elegida,
       cantidad,
+      ventaEnCamino: enCamino,
     });
 
   /** La tecla: trabajando mientras lee, la de la forma elegida, el motivo, Listo o nada. */
@@ -420,9 +451,26 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     }
     pidiendo = false;
     pidiendoLargo = false;
-    if (listo) return;
+    if (listo) {
+      if (cerradaPidiendo) resolver(CON_SORTEOS.includes(r) ? { que: "regalo" } : { que: "cerrar" });
+      return;
+    }
     const n = leido.regalo ?? 0;
-    if (LLEGO.includes(r)) {
+    if (r === "lleno-con-sorteos" || r === "ya-con-sorteos") {
+      // El regalo no se dio, pero la cuenta tiene sorteos: el motivo, sin decir que llegaron, y después como si llegaran.
+      llego = true;
+      motivo = textoDeSumar(r === "ya-con-sorteos" ? "sumarRegaloYa" : "sumarRegaloNoHay", idioma());
+      pintar();
+      despues(MOTIVO_MS, () => {
+        motivo = null;
+        if (leido) leido = { ...leido, regalo: null };
+        elegida = null;
+        if (f.desde !== "cuenta") elegir({ que: "regalo" });
+        else pintar();
+      });
+      return;
+    }
+    if (r === "dado") {
       llego = true;
       aviso = textoDeSumar("sumarRegaloLlegaron", idioma(), { n });
       elegida = null;
@@ -456,20 +504,28 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     if (accion === "listo") return elegir({ que: "regalo" });
     if (accion === "pagar") {
       const v = vista();
-      if (v.producto) elegir({ que: "pagar", producto: v.producto, cantidad: v.producto.unidad ? v.cantidad : null });
+      if (v.tecla?.accion === "pagar") elegir({ que: "pagar", producto: v.producto, cantidad: v.producto?.unidad ? v.cantidad : null });
     }
   });
 
   pintar();
   void (async () => {
     const sinVenta: Oferta = { alta: null, paquetes: [] };
-    const [regalo, oferta, acceso] = await Promise.all([
-      conTope(f.regalo(), TOPE_DE_LECTURA_MS, null),
-      f.venta ? conTope(f.oferta(), TOPE_DE_LECTURA_MS, null as Oferta | null) : Promise.resolve(sinVenta),
-      f.venta ? conTope(f.acceso(), TOPE_DE_LECTURA_MS, null) : Promise.resolve(null),
-    ]);
+    // Lo que se vende y el acceso, juntos y sin tope: nunca lanza. Al tope, `null` quiere decir que sigue en camino.
+    const venta: Promise<readonly [Oferta | null, boolean | null]> = f.venta
+      ? Promise.all([f.oferta().catch(() => null), f.acceso().catch(() => null)])
+      : Promise.resolve([sinVenta, null] as const);
+    const [regalo, aTiempo] = await Promise.all([conTope(f.regalo(), TOPE_DE_LECTURA_MS, null), conTope<readonly [Oferta | null, boolean | null] | null>(venta, TOPE_DE_LECTURA_MS, null)]);
     if (listo) return;
-    leido = { regalo, oferta, acceso, prueba: f.puedePrueba() };
+    leido = { regalo, oferta: aTiempo?.[0] ?? null, acceso: aTiempo?.[1] ?? null, prueba: f.puedePrueba() };
+    enCamino = f.venta && aTiempo === null;
+    pintar();
+    if (!enCamino) return;
+    // Llegó tarde: la fila queda como está, y Pagar sigue a la ventana de los paquetes. Solo si dice que no hay cómo
+    // pagar (sin acceso o sin nada a la venta), la fila se va.
+    const [oferta, acceso] = await venta;
+    if (listo || (acceso === true && (oferta?.paquetes.length ?? 0) > 0)) return;
+    enCamino = false;
     pintar();
   })();
   return promesa;
