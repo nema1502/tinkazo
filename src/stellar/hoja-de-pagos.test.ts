@@ -102,6 +102,11 @@ describe("la parte de pagos de la hoja de operación", () => {
 
   it("los despliegues van con la versión probada de wrangler, la configuración y la red principal", () => {
     for (const l of pagos.split("\n").filter((x) => x.includes("wrangler"))) {
+      // El portero de la red principal se despliega con su herramienta: wrangler directo apaga la llave de quien organiza.
+      if (!l.includes("npx wrangler")) {
+        expect(l).toContain("herramienta de despliegue del portero");
+        continue;
+      }
       expect(l).toContain("npx wrangler@4.160.0");
       expect(l).toContain("--config wrangler.toml");
       expect(l).toContain("--env mainnet");

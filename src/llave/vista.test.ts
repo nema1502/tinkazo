@@ -349,10 +349,16 @@ describe("los sorteos gratis en la pantalla de quedarse sin sorteos", () => {
 
   it("si no llegan, el cupón de siempre con lo que pasó; sin nada para pedir, la de siempre", () => {
     for (const l of IDIOMAS) {
-      for (const [regalo, texto] of [["lleno", "llRegaloLleno"], ["ya", "llRegaloYa"], ["ya-uno", "llRegaloYaUno"], ["otro", "llRegaloOtro"]] as const) expect(f8(regalo, l)).toEqual({ ...f8(undefined, l), estado: TEXTOS_LLAVE[l][texto] });
+      for (const [regalo, texto] of [["lleno", "llRegaloLleno"], ["ya", "llRegaloYa"], ["ya-uno", "llRegaloYaUno"], ["otro", "llRegaloOtro"], ["otro-mes", "llRegaloOtroMes"]] as const) expect(f8(regalo, l)).toEqual({ ...f8(undefined, l), estado: TEXTOS_LLAVE[l][texto] });
     }
     // Sin el gratis por mes no se habla de este mes.
     for (const l of IDIOMAS) expect(TEXTOS_LLAVE[l].llRegaloYaUno).not.toMatch(/mes|month/i);
+    // El de otra cuenta: sin el gratis por mes no habla del mes, y con él dice que los de cada mes se piden por esa cuenta.
+    for (const l of IDIOMAS) expect(TEXTOS_LLAVE[l].llRegaloOtro).not.toMatch(/mes|month/i);
+    expect(TEXTOS_LLAVE.es.llRegaloOtroMes).toMatch(/otra cuenta/);
+    expect(TEXTOS_LLAVE.es.llRegaloOtroMes).toMatch(/cada mes/);
+    expect(TEXTOS_LLAVE.en.llRegaloOtroMes).toMatch(/other account/);
+    expect(TEXTOS_LLAVE.en.llRegaloOtroMes).toMatch(/each month/);
     expect(f8(undefined)).toMatchObject({ principal: { accion: "cupon" }, estado: null });
   });
 

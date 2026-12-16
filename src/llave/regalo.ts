@@ -44,14 +44,15 @@ export interface RegaloPedido {
 
 /**
  * Lo que la pantalla dice si no llegaron: no se supo, ahora no hay, ya los recibió (este mes, o sin el gratis por mes en el
- * sitio, sin hablar del mes) o los recibió con otra cuenta. Null si llegaron.
+ * sitio, sin hablar del mes) o los recibió con otra cuenta (con el gratis por mes, que los de cada mes se piden desde esa
+ * cuenta). Null si llegaron.
  */
-export type AvisoDelRegalo = "error" | "lleno" | "ya" | "ya-uno" | "otro";
+export type AvisoDelRegalo = "error" | "lleno" | "ya" | "ya-uno" | "otro" | "otro-mes";
 
 export function avisoDelRegalo(g: RegaloPedido): AvisoDelRegalo | null {
   if (g.recibo === "dado") return null;
   if (g.recibo === "error") return "error";
-  if (g.otroCamino) return "otro";
+  if (g.otroCamino) return gratisMesEnElBuild() ? "otro-mes" : "otro";
   if (g.recibo.startsWith("ya")) return gratisMesEnElBuild() ? "ya" : "ya-uno";
   return "lleno";
 }

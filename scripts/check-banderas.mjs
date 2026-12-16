@@ -11,6 +11,12 @@
  * lo dice: no busca en el código lo que un sitio nuevo ya no trae. El informe dice siempre de
  * dónde salieron los valores.
  *
+ * Con VITE_LLAVE en 1 en la tabla mira además lo que esa bandera necesita para prender de verdad: el desplegador de la red
+ * principal, en el repositorio (`faltaParaLaLlave`), y la llave prendida en el portero, en vivo. Para eso pide solo
+ * GET https://pm.tinkazo.app/v1/llave/estado con el origen del sitio, que sin sesión contesta 401 con la llave prendida y 404
+ * con la llave apagada (`pedirLlaveDelPortero`, `leerLlaveDelPortero`). No crea nada ni escribe nada. El archivo del portero
+ * no se mira: ahí la llave va apagada a propósito y la prende en el Worker su herramienta de despliegue.
+ *
  * Falla, con un mensaje por cada diferencia, si una fila no coincide con el sitio o si el
  * sitio trae una variable que la tabla no nombra. Las variables del sistema de publicación
  * (VITE_VERCEL_*) no se leen ni se muestran. El valor de una variable reservada (un monto,
@@ -42,8 +48,11 @@ import {
   comparar,
   describirNoBajaron,
   explicarSinVariables,
+  faltaParaLaLlave,
   leerDelSitio,
+  leerLlaveDelPortero,
   leerTabla,
+  pedirLlaveDelPortero,
   TITULO_SECCION,
   TOPE_TOTAL_MS,
 } from "./lib/banderas.mjs";
@@ -91,6 +100,17 @@ if (tabla.encontrada) {
   if (tabla.lectura) console.log(`Fecha de lectura que dice la tabla: ${tabla.lectura}`);
 }
 
+// VITE_LLAVE en 1 no alcanza para que la llave esté prendida: se mira el desplegador en el repositorio y el portero en vivo.
+const llavePrendida = tabla.filas.some((f) => f.variable === "VITE_LLAVE" && f.produccion === "1");
+// La pregunta al portero sale ya y se espera después de leer el sitio: corre a la vez y no gasta el tiempo de esa lectura. Lo más
+// que tarda, con sus reintentos, entra en el tope de la lectura, así que tampoco la corta el último recurso.
+const preguntaAlPortero = llavePrendida ? pedirLlaveDelPortero() : null;
+if (llavePrendida) {
+  const fila = await readFile(join(RAIZ, "src/llave/fila-principal.ts"), "utf8").catch(() => null);
+  const faltan = faltaParaLaLlave(tabla.filas, fila);
+  check(faltan.length === 0, "la llave que la tabla da por prendida tiene su desplegador", faltan.length ? `falta ${faltan.join(", ")}` : "");
+}
+
 let sitio = null;
 if (tabla.encontrada && tabla.filas.length) {
   try {
@@ -103,6 +123,11 @@ if (tabla.encontrada && tabla.filas.length) {
   } catch (e) {
     check(false, `se pudo leer el sitio ${base}`, e instanceof Error ? e.message : "sin respuesta");
   }
+}
+if (preguntaAlPortero) {
+  const { estado, detalle } = await preguntaAlPortero;
+  const portero = leerLlaveDelPortero(estado, detalle);
+  check(portero.ok, "la llave que la tabla da por prendida está prendida en el portero", portero.motivo);
 }
 /** Compara la tabla con las variables que salieron del sitio y cuenta cada fila y cada diferencia. */
 function compararConLaTabla(variables) {

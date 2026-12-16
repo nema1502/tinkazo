@@ -1679,9 +1679,15 @@ describe("los sorteos gratis, los primeros y los de cada mes", () => {
     m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
     principal()?.dispatchEvent(clic());
     await calma();
-    expect(estado()).toBe("Tus sorteos gratis ya los recibiste con otra cuenta.");
+    // Con el gratis por mes, dice además desde dónde se piden los de cada mes.
+    expect(estado()).toBe("Tus sorteos gratis llegan por tu otra cuenta. Los de cada mes se piden desde esa cuenta.");
     expect(principal()?.textContent).toBe("Usar un cupón");
     vi.unstubAllEnvs();
+    m.guion.regalo = ["otro-camino"];
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(estado()).toBe("Tus sorteos gratis ya los recibiste con otra cuenta.");
     m.guion.regalo = ["ya"];
     m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
     principal()?.dispatchEvent(clic());

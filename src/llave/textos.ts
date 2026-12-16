@@ -131,6 +131,8 @@ const ES = {
   llRegaloYa: "Los sorteos gratis de este mes ya los recibiste.",
   llRegaloYaUno: "Tus sorteos gratis ya los recibiste.",
   llRegaloOtro: "Tus sorteos gratis ya los recibiste con otra cuenta.",
+  // Con el gratis por mes: los de cada mes salen por un solo camino, el de la cuenta con la que llegaron los primeros.
+  llRegaloOtroMes: "Tus sorteos gratis llegan por tu otra cuenta. Los de cada mes se piden desde esa cuenta.",
   llAjenoTitulo: "La lista pudo quedar sellada",
   // Mis sorteos pregunta por las cuentas de la persona al abrirse, así que un sello que entró aparece ahí al volver a abrir la página.
   llAjenoLinea: "Si se selló, aparece en Mis sorteos cuando vuelvas a abrir la página. Si no, te devolvemos tu sorteo oficial. Si tarda más de un día, escribinos a hola@tinkazo.app.",
@@ -282,6 +284,7 @@ const EN: Record<keyof typeof ES, string> = {
   llRegaloYa: "You already got this month's free draws.",
   llRegaloYaUno: "You already got your free draws.",
   llRegaloOtro: "You already got your free draws with another account.",
+  llRegaloOtroMes: "Your free draws come through your other account. Ask for each month's draws from that account.",
   llAjenoTitulo: "The list may have been sealed",
   llAjenoLinea: "If it was, it shows up in My draws when you open the page again. If not, we'll give your official draw back. If it takes more than a day, write to us at hola@tinkazo.app.",
   llYaSorteada: "This list was already drawn. You'll find it in My draws.",

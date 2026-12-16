@@ -121,7 +121,7 @@ const muchosTurnos = async () => {
 const no = () => Promise.resolve({ ok: false, headers: new Map([["content-type", "text/html"]]), text: () => Promise.resolve("<h1>404</h1>") });
 
 describe("el vigía de la carga", () => {
-  it("va antes del primer archivo de la página, con su hash en las dos políticas", () => {
+  it("va antes del primer archivo de la página, con su hash en cada política", () => {
     const html = conVigia(PAGINA, "/index.html");
     const vigia = html.indexOf(textoDelVigia());
     expect(vigia).toBeGreaterThan(0);

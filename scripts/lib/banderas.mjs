@@ -569,3 +569,64 @@ export function comparar(tabla, variables) {
   }
   return { filas, fallas };
 }
+
+/**
+ * Lo que falta en el repositorio para que la fila VITE_LLAVE en `1` sea cierta: el desplegador de la red principal en
+ * `src/llave/fila-principal.ts`. Sin él el sitio lleva el módulo y no se lo ofrece a nadie. `filaPrincipal` es el texto de ese
+ * archivo, o `null` si no se pudo leer, y entonces lo dice así. El archivo del portero no se mira: ahí la llave va apagada a propósito y la prende en el Worker su herramienta de
+ * despliegue. Que el portero la tenga prendida se pregunta en vivo (`pedirLlaveDelPortero`). Con la fila en otro valor, nada.
+ */
+export function faltaParaLaLlave(filas, filaPrincipal) {
+  if (filas.find((f) => f.variable === "VITE_LLAVE")?.produccion !== "1") return [];
+  // Un archivo que no se pudo leer (por ejemplo, porque no se bajó con el repositorio) no es un desplegador que falta.
+  if (filaPrincipal === null || filaPrincipal === undefined) return ["leer el desplegador: no se pudo leer src/llave/fila-principal.ts"];
+  if (/^\s*desplegador:\s*"G[A-Z2-7]{55}"/m.test(filaPrincipal)) return [];
+  return ["el desplegador de la red principal en src/llave/fila-principal.ts"];
+}
+
+/** La ruta del portero de la red principal que dice si la llave está prendida: sin sesión contesta 401, y con la llave apagada, 404. */
+export const ESTADO_DE_LA_LLAVE = "https://pm.tinkazo.app/v1/llave/estado";
+/** El origen desde el que se pregunta, el del sitio: el único que el portero acepta para la llave. */
+export const ORIGEN_DE_LA_LLAVE = "https://tinkazo.app";
+
+/**
+ * Lee lo que contestó el portero a `GET /v1/llave/estado` sin sesión. `estado` es el código, o `null` si no contestó;
+ * `detalle` es lo que se supo en ese caso. 401 es la llave prendida (la ruta existe y pide sesión), 404 es la llave apagada en
+ * el portero, y cualquier otra cosa falla diciendo qué contestó. Devuelve `{ ok, motivo }`.
+ */
+export function leerLlaveDelPortero(estado, detalle = "") {
+  if (estado === 401) return { ok: true, motivo: "" };
+  if (estado === 404) return { ok: false, motivo: "la llave está apagada en el portero: GET /v1/llave/estado contestó 404" };
+  if (typeof estado !== "number") return { ok: false, motivo: `el portero no contestó a GET /v1/llave/estado${detalle ? ` (${detalle})` : ""}` };
+  return { ok: false, motivo: `el portero contestó ${estado} a GET /v1/llave/estado, y con la llave prendida contesta 401` };
+}
+
+/**
+ * Pregunta al portero por la llave: solo `GET`, sin cuerpo ni sesión, con el origen del sitio. No crea ningún desafío ni escribe
+ * nada. Lo que no contestó, o contestó 429 o 5xx, se pide de nuevo (`reintentos` veces más); otro código es definitivo. Devuelve
+ * `{ estado, detalle }`, con `estado` en `null` si no hubo respuesta. Todo lo de afuera se puede reemplazar para probarlo sin red.
+ */
+export async function pedirLlaveDelPortero(opciones = {}) {
+  const { fetchFn = fetch, reintentos = REINTENTOS, esperaMs = ESPERA_ENTRE_INTENTOS_MS, tiempoMs = TIEMPO_POR_INTENTO_MS, dormir = dormirDeVerdad } = opciones;
+  let ultimo = null;
+  let motivo = "sin respuesta";
+  let intentos = 0;
+  for (let n = 0; n <= reintentos; n++) {
+    if (n > 0) await dormir(esperaMs);
+    intentos++;
+    try {
+      const res = await fetchFn(ESTADO_DE_LA_LLAVE, {
+        method: "GET",
+        headers: { origin: ORIGEN_DE_LA_LLAVE, "user-agent": "check-banderas" },
+        signal: AbortSignal.timeout(tiempoMs),
+      });
+      ultimo = res.status;
+      // Un 429 es el portero frenando un rato: se pide de nuevo, como un 5xx.
+      if (res.status < 500 && res.status !== 429) return { estado: res.status, detalle: "" };
+    } catch (e) {
+      ultimo = null;
+      motivo = e && (e.name === "TimeoutError" || e.name === "AbortError") ? "no contestó a tiempo" : "sin respuesta";
+    }
+  }
+  return { estado: ultimo, detalle: ultimo === null ? `${motivo}, en ${intentos} ${intentos === 1 ? "intento" : "intentos"}` : "" };
+}
