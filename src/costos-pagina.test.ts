@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { PAGINAS_QUE_SE_ADELANTAN } from "../scripts/lib/adelantar-lectura.mjs";
 import { TEXTOS_COSTOS } from "./costos-textos";
 import { T } from "./i18n";
 
@@ -40,9 +41,8 @@ describe("costos.html se publica sin enlaces y sin que los buscadores la muestre
     expect(otras.length).toBeGreaterThan(10);
     const enlazan = otras.filter((f) => /costos(\.html)?["'#?/]/.test(leer(f)) || /navCostos/.test(leer(f)));
     expect(enlazan).toEqual([]);
-    const adelantar = leer("vite.config.ts").match(/function adelantarLectura\(\)[\s\S]*?const reglas/)?.[0] ?? "";
-    expect(adelantar).not.toContain("costos");
-    expect(adelantar).toContain("seguridad");
+    expect(PAGINAS_QUE_SE_ADELANTAN).not.toContain("costos");
+    expect(PAGINAS_QUE_SE_ADELANTAN).toContain("seguridad");
   });
 
   it("ningún código del sitio ni página de public/ la enlaza ni nombra su clave del pie", () => {

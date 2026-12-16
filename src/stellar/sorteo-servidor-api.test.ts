@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { errorKey } from "./errores";
 import { ErrorPortero } from "./patrocinador";
 import { ESPERA_RONDA_NO_LISTA_MS, leerRespuestaDelSorteo, pedirElSorteo, type RespuestaDelSorteo } from "./sorteo-servidor-api";
@@ -60,6 +60,8 @@ describe("el pedido", () => {
 const hoy = (m: Partial<{ marca: boolean; disyuntor: boolean; olvidar: boolean; disyuntorCorto: true; ocupado: true }> = {}): RespuestaDelSorteo => ({ accion: "hoy", marca: false, disyuntor: false, olvidar: false, ...m });
 
 describe("la tabla de respuestas", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   const filas: [string, number, unknown, RespuestaDelSorteo][] = [
     ["200 PENDING", 200, { hash: HASH, status: "PENDING" }, { accion: "mandado", hash: HASH, pendiente: true }],
     ["200 DUPLICATE", 200, { hash: HASH.toUpperCase(), status: "DUPLICATE" }, { accion: "mandado", hash: HASH, pendiente: false }],
@@ -123,6 +125,7 @@ describe("la tabla de respuestas", () => {
   });
 
   it("503 archivado (un sello con la llave cuyo sorteo pide restaurar algo): un no seguro que se muestra, no reintentable, nunca incierto", () => {
+    vi.stubEnv("VITE_LLAVE", "1");
     for (const cuerpo of [{ motivo: "archivado" }, { motivo: "archivado", que: "compartido" }]) {
       const r = leerRespuestaDelSorteo(503, cuerpo);
       expect(r.accion, JSON.stringify(cuerpo)).toBe("error");
@@ -132,6 +135,11 @@ describe("la tabla de respuestas", () => {
       expect(e).toMatchObject({ motivo: "no-permitida", razon: "restaurar", estado: 503, reintentable: false });
       expect(errorKey(e, { enLinea: true })).toBe("unknown");
     }
+  });
+
+  it("con la llave apagada, archivado es un no desconocido, como siempre: el sitio sale igual que sin la llave", () => {
+    vi.stubEnv("VITE_LLAVE", "");
+    expect(leerRespuestaDelSorteo(503, { motivo: "archivado" })).toEqual({ accion: "incierto" });
   });
 
   it("solo el ocupado dice que estaba con otro sorteo: ningún otro no lleva la señal para volver a pedir", () => {

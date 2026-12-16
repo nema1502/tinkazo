@@ -109,8 +109,9 @@ export function leerRespuestaDelSorteo(estado: number, cuerpo: unknown): Respues
     if (motivo === "tarde") return delServicio();
     // El sorteo de un sello con la llave pide restaurar algo archivado y el servicio no lo paga: no reservó ni mandó nada, y
     // pedirlo otra vez da lo mismo hasta que se restaure. Lo archivado no es de la cuenta (el mismo no que da el portero por algo
-    // que pide restaurar): se muestra, sin reintentar y sin el camino de siempre, que no sortea esa lista.
-    if (motivo === "archivado") return { accion: "error", error: new ErrorPortero("no-permitida", 503, { razon: "restaurar" }) };
+    // que pide restaurar): se muestra, sin reintentar y sin el camino de siempre, que no sortea esa lista. Detrás de VITE_LLAVE:
+    // apagada, el armado borra esta línea.
+    if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && motivo === "archivado") return { accion: "error", error: new ErrorPortero("no-permitida", 503, { razon: "restaurar" }) };
     return { accion: "incierto" };
   }
   // Falló al envolver, antes de mandar, y ya devolvió lo reservado. Cualquier otro 500 puede haber mandado.
