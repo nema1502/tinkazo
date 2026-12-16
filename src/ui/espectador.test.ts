@@ -820,6 +820,15 @@ describe("la vista del participante", () => {
     expect(vista().querySelector(".ji-p-aviso")?.textContent).toBe("");
   });
 
+  it("con 57 emojis (pocas letras, muchos bytes) no dice 60 letras: dice que no entra", () => {
+    abrirParticipante(PARTICIPANTE, "es");
+    input().value = "🦙".repeat(57);
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+    expect(vista().querySelector(".ji-p-aviso")?.textContent).toBe(T.es.jiPNombrePesado);
+    expect(T.es.jiPNombrePesado).not.toContain("60");
+    expect(T.en.jiPNombrePesado).toMatch(/^[\x20-\x7e]+$/);
+  });
+
   it("una coma en el nombre pasa a ser un espacio antes de mandarlo, y así se ve en la lista", async () => {
     abrirParticipante(PARTICIPANTE, "es");
     input().value = "Quispe Mamani, Juan";

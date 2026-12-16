@@ -10,6 +10,13 @@
 export const MAX_LETRAS = 60;
 
 /**
+ * Lo más que apila una sola letra que se ve (la letra y sus marcas, o los emojis de una familia unidos). Una familia de
+ * emojis llega a siete, un acento o dos son uno o dos. Sin este tope, unas cien marcas apiladas sobre una letra cabrían en
+ * los bytes y se dibujarían por fuera de su renglón en la pantalla grande.
+ */
+export const MAX_PUNTOS_POR_LETRA = 8;
+
+/**
  * Lo más que pesa el texto de un nombre antes de cifrarlo. La sala guarda hasta 256 bytes por nombre y el cifrado le suma
  * la versión (1), el IV (12) y la etiqueta (16): `MAX_BYTES_NOMBRE` en `workers/sala/src/logica.ts`.
  */
@@ -29,9 +36,19 @@ export function contarLetras(s: string): number {
   return letrasDe(s).length;
 }
 
-/** Si el nombre entra: hasta 60 letras que se ven, y que lo cifrado no pase del tope de la sala. */
+/** Si lo que sobra son letras: más de 60 de las que se ven. Si no, lo que no entra son los bytes o las marcas de una letra. */
+export function pasaDeLetras(nombre: string): boolean {
+  return contarLetras(nombre) > MAX_LETRAS;
+}
+
+/** Si el nombre entra: hasta 60 letras que se ven, ninguna con marcas de más, y que lo cifrado no pase del tope de la sala. */
 export function entraEnLaSala(nombre: string): boolean {
-  return contarLetras(nombre) <= MAX_LETRAS && new TextEncoder().encode(nombre).length <= MAX_BYTES_DEL_TEXTO;
+  const letras = letrasDe(nombre);
+  return (
+    letras.length <= MAX_LETRAS &&
+    letras.every((l) => Array.from(l).length <= MAX_PUNTOS_POR_LETRA) &&
+    new TextEncoder().encode(nombre).length <= MAX_BYTES_DEL_TEXTO
+  );
 }
 
 /**

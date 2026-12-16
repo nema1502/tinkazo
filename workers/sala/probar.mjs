@@ -510,7 +510,9 @@ async function probarTusCampanas() {
 /**
  * Los nombres de hasta 60 letras. La sala no lee el texto (le llega cifrado): solo pesa los bytes, así que un nombre de 54 letras,
  * uno de 60 con tilde y uno con coma entran y vuelven iguales. La página del celular lleva el tope nuevo y sus dos avisos, en
- * los dos idiomas. Crea una sala propia y la cierra al terminar: no toca la cuenta de nombres de las pruebas de después.
+ * los dos idiomas. Crea una sala propia y la cierra siempre al terminar, también si algo falla a medias: no toca la cuenta de
+ * nombres de las pruebas de después. Pide el servicio ya publicado con la página nueva: contra uno anterior falla en el
+ * tope del campo y en los avisos, y eso es lo esperado hasta que se publique la sala.
  */
 async function probarNombresLargos() {
   const pagina = await (await fetch(`${base}/AbCd1234`)).text();
@@ -521,19 +523,22 @@ async function probarNombresLargos() {
   const sala = await creada.json();
   // La clave del QR de esta sala: la `clave` de más abajo se declara después, y esta parte corre antes.
   const claveDeLaSala = b64(crypto.getRandomValues(new Uint8Array(16)));
-  const alta = async (nombre) => {
-    const d = await cifrar(claveDeLaSala, nombre);
-    const h = await huella(claveDeLaSala, nombre);
-    return fetch(`${base}/v1/sala/${sala.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ d, h, llave: nuevaLlave() }) });
-  };
-  const angeles = "María de los Ángeles Fernández de Córdova y Villarroel";
-  const sesenta = "Á".repeat(60);
-  const conComa = "Quispe Mamani Juan";
-  for (const nombre of [angeles, sesenta, conComa]) check(`nombres largos: ${Array.from(nombre).length} letras entran (201)`, (await alta(nombre)).status === 201, nombre.slice(0, 20));
-  const guardados = await (await fetch(`${base}/v1/sala/${sala.id}/nombres?desde=0`, { headers: auth(sala.token) })).json();
-  const claros = await Promise.all(guardados.map((f) => descifrar(claveDeLaSala, f.d)));
-  check("nombres largos: salen iguales al descifrarlos", [angeles, sesenta, conComa].every((n) => claros.includes(n)), JSON.stringify(claros).slice(0, 80));
-  await fetch(`${base}/v1/sala/${sala.id}`, { method: "DELETE", headers: auth(sala.token) });
+  try {
+    const alta = async (nombre) => {
+      const d = await cifrar(claveDeLaSala, nombre);
+      const h = await huella(claveDeLaSala, nombre);
+      return fetch(`${base}/v1/sala/${sala.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ d, h, llave: nuevaLlave() }) });
+    };
+    const angeles = "María de los Ángeles Fernández de Córdova y Villarroel";
+    const sesenta = "Á".repeat(60);
+    const conComa = "Quispe Mamani Juan";
+    for (const nombre of [angeles, sesenta, conComa]) check(`nombres largos: ${Array.from(nombre).length} letras entran (201)`, (await alta(nombre)).status === 201, nombre.slice(0, 20));
+    const guardados = await (await fetch(`${base}/v1/sala/${sala.id}/nombres?desde=0`, { headers: auth(sala.token) })).json();
+    const claros = await Promise.all(guardados.map((f) => descifrar(claveDeLaSala, f.d)));
+    check("nombres largos: salen iguales al descifrarlos", [angeles, sesenta, conComa].every((n) => claros.includes(n)), JSON.stringify(claros).slice(0, 80));
+  } finally {
+    await fetch(`${base}/v1/sala/${sala.id}`, { method: "DELETE", headers: auth(sala.token) });
+  }
 }
 
 if (soloTus) {

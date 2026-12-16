@@ -4,7 +4,8 @@ import { TextEncoder } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS, paginaCelular } from "../../workers/sala/src/pagina";
 import { descifrarNombre, huellaNombre } from "./cifra";
-import { revisarNombre } from "./filtro";
+import { nombreLimpio, revisarNombre } from "./filtro";
+import { MAX_PUNTOS_POR_LETRA, entraEnLaSala } from "./nombre-de-sala";
 
 /** La página real, con su documento y sus servicios de navegador simulados. Ninguna prueba sale a la red. */
 const ID = "AbCd1234";
@@ -319,8 +320,34 @@ describe("nombres de hasta 60 letras", () => {
     expect(el("msg").textContent).toBe("");
   });
 
+  it("con 57 emojis (menos de 60 letras, pero más bytes de los que caben) no dice 60 letras: dice que no entra", () => {
+    montar(new AlmacenFalso(), vi.fn(async () => respuesta(200)) as unknown as typeof fetch);
+    const campo = el<HTMLInputElement>("n");
+    campo.value = "🦙".repeat(57);
+    campo.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(el("msg").textContent).toBe(TEXTOS.es.pesado);
+    expect(el("msg").textContent).not.toContain("60");
+    campo.value = "a".repeat(61);
+    campo.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(el("msg").textContent).toBe(TEXTOS.es.tope);
+    campo.value = "🦙".repeat(40);
+    campo.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(el("msg").textContent).toBe("");
+  });
+
+  it("una letra con marcas apiladas de más no se manda, igual que en la pantalla", async () => {
+    const zalgo = "a" + "́".repeat(MAX_PUNTOS_POR_LETRA);
+    for (const nombre of [zalgo, `Ana ${zalgo}`, "Ana", "Á".repeat(60), "🦙".repeat(57), "🦙".repeat(56)]) {
+      const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+      montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+      await enviar(nombre);
+      const salio = (await lasAltas(pedir)).length > 0;
+      expect(salio, nombre.slice(0, 12)).toBe(entraEnLaSala(nombreLimpio(nombre)));
+    }
+  });
+
   it("los dos avisos existen en inglés, sin tildes", () => {
-    for (const k of ["tope", "acortado"] as const) {
+    for (const k of ["tope", "acortado", "pesado"] as const) {
       expect(TEXTOS.en[k]).toMatch(/^[\x20-\x7e]+$/);
       expect(TEXTOS.es[k].length).toBeGreaterThan(10);
     }

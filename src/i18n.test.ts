@@ -500,7 +500,7 @@ describe("los juegos interactivos", () => {
       "jiErrRonda", "jiResultadoT", "jiRondaEjemplo", "jiPRotulo", "jiPEstadoEntra", "jiPNombreEt", "jiPNombrePh", "jiPNombreBtn",
       "jiPListo", "jiPListaAria", "jiPCerrada", "jiPTarde", "jiPNoGano", "jiPGanadores", "jiPNoSePudo", "jiPFin",
       "jiPErrLlena", "jiPErrRed", "jiPErrOtro", "jiPNombreMalo", "jiPEjemplo", "jiPErrRepetido", "jiErrNoDisponible",
-      "jiPMarcaEjemplo", "jiPNombreTope", "jiPNombreAcortado",
+      "jiPMarcaEjemplo", "jiPNombreTope", "jiPNombreAcortado", "jiPNombrePesado",
     ]) {
       expect(typeof T.es[k], `es.${k}`).toBe("string");
       expect(typeof T.en[k], `en.${k}`).toBe("string");

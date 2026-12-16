@@ -14,7 +14,7 @@ import { acortar, enlaceParaElQr } from "../enlace-corto";
 import { pintarQr } from "./qr";
 import { servicioDeSala } from "../sala/cliente";
 import { nombreLimpio, revisarNombre } from "../sala/filtro";
-import { acortarSinCortarPalabras, entraEnLaSala } from "../sala/nombre-de-sala";
+import { acortarSinCortarPalabras, entraEnLaSala, pasaDeLetras } from "../sala/nombre-de-sala";
 import {
   anotarseEnSala,
   seguirVivo,
@@ -1080,8 +1080,9 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
     boton.addEventListener("click", mandar);
     // Al pasar el tope se dice mientras escribe, debajo del campo, y se deja de decir al volver a entrar.
     input.addEventListener("input", () => {
-      if (!entraEnLaSala(nombreLimpio(input.value))) aviso.textContent = t("jiPNombreTope");
-      else if (aviso.textContent === t("jiPNombreTope") || aviso.textContent === t("jiPNombreAcortado")) aviso.textContent = "";
+      const limpio = nombreLimpio(input.value);
+      if (!entraEnLaSala(limpio)) aviso.textContent = t(pasaDeLetras(limpio) ? "jiPNombreTope" : "jiPNombrePesado");
+      else if ([t("jiPNombreTope"), t("jiPNombrePesado"), t("jiPNombreAcortado")].includes(aviso.textContent ?? "")) aviso.textContent = "";
     });
     input.addEventListener("keydown", (ev: KeyboardEvent) => {
       if (ev.key === "Enter") {

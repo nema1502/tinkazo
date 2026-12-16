@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_BYTES_DEL_TEXTO, MAX_LETRAS, acortarSinCortarPalabras, contarLetras, entraEnLaSala, sinSeparadores } from "./nombre-de-sala";
+import { MAX_BYTES_DEL_TEXTO, MAX_LETRAS, MAX_PUNTOS_POR_LETRA, acortarSinCortarPalabras, contarLetras, entraEnLaSala, pasaDeLetras, sinSeparadores } from "./nombre-de-sala";
 
 const ANGELES = "María de los Ángeles Fernández de Córdova y Villarroel";
 const FAMILIA = "👨‍👩‍👧‍👦";
@@ -41,6 +41,29 @@ describe("el tope de la sala", () => {
     expect(MAX_BYTES_DEL_TEXTO).toBe(256 - 1 - 12 - 16);
     expect(entraEnLaSala("🦙".repeat(60))).toBe(false);
     expect(entraEnLaSala("🦙".repeat(56))).toBe(true);
+  });
+});
+
+describe("el tope de lo que apila una sola letra", () => {
+  it("una letra con unas pocas marcas entra, y una familia de emojis también", () => {
+    expect(entraEnLaSala("a" + "́".repeat(3))).toBe(true);
+    expect(entraEnLaSala(FAMILIA)).toBe(true);
+    expect(entraEnLaSala("a" + "́".repeat(MAX_PUNTOS_POR_LETRA - 1))).toBe(true);
+  });
+
+  it("una letra con marcas apiladas de más no entra, aunque pese poco y sea una sola letra", () => {
+    const zalgo = "a" + "́".repeat(MAX_PUNTOS_POR_LETRA);
+    expect(contarLetras(zalgo)).toBe(1);
+    expect(new TextEncoder().encode(zalgo).length).toBeLessThan(MAX_BYTES_DEL_TEXTO);
+    expect(entraEnLaSala(zalgo)).toBe(false);
+    expect(entraEnLaSala(`Ana ${zalgo}`)).toBe(false);
+  });
+
+  it("pasaDeLetras dice si lo que sobra son letras, y no marcas ni bytes", () => {
+    expect(pasaDeLetras("a".repeat(61))).toBe(true);
+    expect(pasaDeLetras("a".repeat(60))).toBe(false);
+    expect(pasaDeLetras("🦙".repeat(57))).toBe(false);
+    expect(pasaDeLetras("a" + "́".repeat(MAX_PUNTOS_POR_LETRA))).toBe(false);
   });
 });
 

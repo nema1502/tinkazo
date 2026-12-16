@@ -43,7 +43,7 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
  * 4127aa3189d3ff4145249a48f14430d294eb3ebd0b5db9602d03693ad49c07c5.
  *
  * El 16 de diciembre de 2026 (issue 530, nombres de hasta 60 letras) cambió a propósito el cuerpo de la página del celular
- * (`paginaCelular`): el tope, los dos avisos nuevos y la coma. Se cambiaron en este archivo solo las dos entradas de la página del
+ * (`paginaCelular`): el tope, sus tres avisos nuevos, el tope de marcas por letra y la coma. Se cambiaron en este archivo solo las dos entradas de la página del
  * celular, una por recorrido, poniendo el cuerpo nuevo donde estaba el viejo. Ninguna otra respuesta ni cabecera cambia.
  */
 const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);

@@ -186,7 +186,7 @@ async function llego(n: number, dato: string): Promise<void> {
   }
   const v = revisarNombre(claro);
   if (v.estado === "descartar") {
-    // Un enlace, un nombre vacío o de más de 40 caracteres: no se muestra, y tampoco queda en el objeto.
+    // Un enlace, un nombre vacío o que no entra (más de 60 letras): no se muestra, y tampoco queda en el objeto.
     void quitarNombreEnSala(s, n);
     return;
   }
