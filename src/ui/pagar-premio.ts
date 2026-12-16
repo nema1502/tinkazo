@@ -14,7 +14,10 @@ import {
 } from "../stellar/pagos";
 import { type DatosDelPago, type Envio, type MotivoDeRechazo, type MotivoSinPago, mandarPago, prepararPago } from "../stellar/pagos-envio";
 import { type BusquedaDePago, buscarPago } from "../stellar/pagos-red";
+import type { CostoDelRetiro } from "../stellar/pagos-regla";
+import { LLEGA_MINIMO_DEL_RETIRO, costoDelRetiro, cuentaDelRetiro } from "../stellar/retiro-config";
 import { mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
+import { entornoDelBuild } from "../stellar/venta-piloto";
 import { montoConCentavos } from "../campana/formato";
 import { crearFilaViva } from "./fila-viva";
 import { type ManejadorDePagar, alCambiarDeIdioma, el, textoDePagos as tx } from "./panel-ganadores";
@@ -32,8 +35,13 @@ import { premioDeLugarEn } from "./lugares-de-meta";
  * sale fijo del texto del premio cuando se puede leer, o se elige con un contador de a un dólar. Se muestra el saldo de la
  * cuenta que paga y, si no alcanza, se dice cuánto falta y se ofrece cargar dólares digitales. El pago lo hace esa
  * billetera: acá solo se arma, se le pasa y se traduce lo que contesta. La ofrece la cuenta de Google de la red principal
- * con pagar con Google prendido (`billeteraActiva`); sin la bandera todo queda como estaba. El camino de siempre, el
- * pago listo para aprobarlo en otra billetera, queda plegado en «Pagar desde otra billetera».
+ * con pagar con Google prendido y el costo del envío configurado (`billeteraActiva`); sin eso todo queda como estaba. El
+ * camino de siempre, el pago listo para aprobarlo en otra billetera, queda plegado en «Pagar desde otra billetera».
+ *
+ * Esa cuenta paga además el costo de cada envío (`PagoSolo.costo`), el mismo que en una campaña: va en el mismo pago, después
+ * del premio, y quien gana recibe el premio entero. La pantalla dice el costo y el total antes de pagar, y el total es lo que
+ * se arma y se aprueba. Un premio de menos de 1 dólar digital (lo menos que llega con un envío) no se paga con esa cuenta: la
+ * pantalla lo dice y deja pagarlo desde otra billetera, que no lleva costo.
  *
  * La cuenta de quien ganó se vuelve a leer de la lista sellada justo antes de pagar con esa cuenta (`destinoDe`): nunca de
  * un campo de la pantalla ni de lo que quedó pintado. Si ya no se puede asegurar que sea la misma, no se paga nada.
@@ -73,6 +81,11 @@ export type ResultadoDelPremio =
 
 /** Una cuenta que paga sola, vista desde acá: lee su saldo y hace el pago que se le arma. */
 export interface PagoSolo {
+  /**
+   * El costo de cada premio que manda: cuánto, en stroops, y a qué cuenta va, de la configuración del build. Se arma en el mismo
+   * pago, después del premio: la cuenta paga el premio más esto y el premio llega entero.
+   */
+  costo: CostoDelRetiro;
   /** Lo que tiene la cuenta en dólares digitales, en stroops, o `null` si no se pudo leer. */
   saldo(): Promise<bigint | null>;
   /** Paga el pago armado. Nunca lanza: lo que sale mal es un resultado. */
@@ -136,6 +149,8 @@ export interface PedidoDePago {
 
 export type Resultado =
   | { tipo: "monto-malo" }
+  /** Con la cuenta que paga sola, un premio de menos de 1 dólar digital: no se arma nada. Se paga desde otra billetera. */
+  | { tipo: "premio-chico" }
   | { tipo: "cuenta-mala" }
   | { tipo: "no-se-puede"; motivo: MotivoSinPago; saldo?: string }
   /** El pago está armado y se firma afuera. */
@@ -185,31 +200,35 @@ export function montoFijoDelPremio(premio: string): bigint | null {
   return normal === null ? null : stroopsDe(normal);
 }
 
+/** Lo menos que puede ser un premio que manda la cuenta que paga sola: lo menos que llega con un envío, como en una campaña. */
+export const PREMIO_MINIMO_CON_LA_CUENTA = LLEGA_MINIMO_DEL_RETIRO;
+
 /**
- * Lo menos y lo más que marca el contador con este saldo. Nunca menos de un dólar ni más que el saldo. Con menos de un
- * dólar en la cuenta el piso es lo que hay. Con la cuenta vacía queda en un dólar, y la pantalla dice cuánto falta.
+ * Lo menos y lo más que marca el contador con este saldo y el costo de cada envío (`costo`). Nunca menos de un dólar (lo
+ * menos que llega con un envío) ni más de lo que alcanza pagando también el costo. Si el saldo no alcanza para un dólar más
+ * el costo, queda en un dólar, y la pantalla dice cuánto falta.
  */
-export function limitesDelContador(saldo: bigint | null): { piso: bigint; techo: bigint } {
-  const hasta = saldo === null ? TOPE_SIN_SALDO : saldo;
-  const piso = hasta > 0n && hasta < UN_DOLAR ? hasta : UN_DOLAR;
+export function limitesDelContador(saldo: bigint | null, costo: bigint): { piso: bigint; techo: bigint } {
+  const hasta = saldo === null ? TOPE_SIN_SALDO : saldo - costo;
+  const piso = PREMIO_MINIMO_CON_LA_CUENTA;
   return { piso, techo: hasta > piso ? hasta : piso };
 }
 
 /** Un monto dentro de lo que deja el contador. */
-export function acotarMonto(monto: bigint, saldo: bigint | null): bigint {
-  const { piso, techo } = limitesDelContador(saldo);
+export function acotarMonto(monto: bigint, saldo: bigint | null, costo: bigint): bigint {
+  const { piso, techo } = limitesDelContador(saldo, costo);
   if (monto < piso) return piso;
   return monto > techo ? techo : monto;
 }
 
 /** Sube o baja un dólar el monto, sin salirse de lo que deja el contador. */
-export function deAUnDolarSolo(monto: bigint, signo: 1 | -1, saldo: bigint | null): bigint {
-  return acotarMonto(monto + BigInt(signo) * UN_DOLAR, saldo);
+export function deAUnDolarSolo(monto: bigint, signo: 1 | -1, saldo: bigint | null, costo: bigint): bigint {
+  return acotarMonto(monto + BigInt(signo) * UN_DOLAR, saldo, costo);
 }
 
 /** Con qué monto arranca el contador: dólares enteros desde `desde` (el monto fijo, si había uno), o un dólar. */
-export function arranqueDelContador(desde: bigint | null, saldo: bigint | null): bigint {
-  return acotarMonto(desde === null ? UN_DOLAR : (desde / UN_DOLAR) * UN_DOLAR, saldo);
+export function arranqueDelContador(desde: bigint | null, saldo: bigint | null, costo: bigint): bigint {
+  return acotarMonto(desde === null ? UN_DOLAR : (desde / UN_DOLAR) * UN_DOLAR, saldo, costo);
 }
 
 /** Un monto en stroops como lo pide el pago: siete decimales. */
@@ -233,6 +252,7 @@ function montoParaLeer(monto: string): string {
 /**
  * Los pasos de un pago, sin pantalla: valida el monto, busca en la red si el premio ya está pagado, mira las cuentas,
  * arma el pago y, si hay billetera que firme acá, lo firma y lo manda. Nunca lanza. No manda nada si algo de antes falla.
+ * Con la cuenta que paga sola, el premio es de 1 dólar digital o más y el pago lleva su costo (`PagoSolo.costo`).
  */
 export async function pagarUnPremio(deps: Dependencias, p: PedidoDePago): Promise<Resultado> {
   const monto = montoDePago(p.monto);
@@ -243,6 +263,8 @@ export async function pagarUnPremio(deps: Dependencias, p: PedidoDePago): Promis
   const firmaAdentro = !!b?.firmaAdentro && p.afuera !== true;
   const origen = firmaAdentro || solo ? (b as Billetera).direccion : (p.cuentaQuePaga ?? (p.afuera === true ? "" : (b?.direccion ?? "")));
   if (!esDireccionG(origen)) return { tipo: "cuenta-mala" };
+  // Con la cuenta, un premio menor a lo menos que llega con un envío no se arma: ni se mira la red.
+  if (solo && stroopsDe(monto) < PREMIO_MINIMO_CON_LA_CUENTA) return { tipo: "premio-chico" };
 
   deps.alAvanzar?.("mirando");
   let busqueda: BusquedaDePago;
@@ -258,7 +280,9 @@ export async function pagarUnPremio(deps: Dependencias, p: PedidoDePago): Promis
   if (previo.tipo === "pagado") return { tipo: "ya-pagado", hash: previo.hash, origen: previo.de };
   if (previo.tipo === "sin-consulta") return { tipo: "sin-consulta" };
 
-  const prep = await deps.preparar({ red: p.red, origen, destino: p.destino, activo: p.activo, monto, raffleId: p.raffleId, puesto: p.puesto });
+  // Con la cuenta que paga sola, el costo de su configuración va en el mismo pago. Afuera o con una billetera propia, no.
+  const datos: DatosDelPago = { red: p.red, origen, destino: p.destino, activo: p.activo, monto, raffleId: p.raffleId, puesto: p.puesto };
+  const prep = await deps.preparar(solo ? { ...datos, costo: solo.costo } : datos);
   if (!prep.ok) return { tipo: "no-se-puede", motivo: prep.motivo, ...(prep.saldo !== undefined ? { saldo: prep.saldo } : {}) };
   if (solo) return pagarSola(solo, { xdr: prep.xdr, nota: prep.nota, monto: prep.monto }, { destino: p.destino, origen, busqueda }, deps.alAvanzar);
   if (!firmaAdentro) return { tipo: "afuera", xdr: prep.xdr, nota: prep.nota, origen };
@@ -331,14 +355,26 @@ export interface EntornoDeLaBilletera {
   pagarConGoogle: () => boolean;
   /** Cuánto tiene la cuenta en dólares digitales. */
   saldo: (red: NetworkName, cuenta: string) => Promise<bigint | null>;
+  /** El costo de cada envío y su cuenta, de la configuración del build, o `null` si no está configurado. */
+  costo: () => CostoDelRetiro | null;
+}
+
+/**
+ * El costo de cada envío según la configuración del build (`VITE_RETIRO_COSTO` y `VITE_RETIRO_CUENTA`): el mismo del retiro y
+ * del envío de cada premio de una campaña. `null` sin los dos.
+ */
+export function costoDelEnvioDelBuild(env: Record<string, unknown> = entornoDelBuild()): CostoDelRetiro | null {
+  const stroops = costoDelRetiro(env);
+  const destino = cuentaDelRetiro(env);
+  return stroops === null || destino === null ? null : { stroops, destino };
 }
 
 /**
  * La billetera activa de la página, si firma pagos acá. Una billetera propia firma adentro. Una cuenta de Google de la red
- * principal, con pagar con Google prendido y su billetera lista para pagar premios, paga sola (`mandaSola`): lee su saldo
- * y le pasa el pago a la billetera, que lo revisa, lo aprueba con su voto y lo manda por el servicio de comisiones. Esa
- * billetera nunca firma un pago desde acá por otro camino (`firmar` lanza), y sin la bandera queda como siempre: no firma
- * adentro y el pago se arma para aprobarlo afuera.
+ * principal, con pagar con Google prendido, el costo del envío configurado y su billetera lista para pagar premios, paga sola
+ * (`mandaSola`): lee su saldo y le pasa el pago a la billetera, que lo revisa, lo aprueba con su voto y lo manda por el
+ * servicio de comisiones, que no paga un premio sin su costo. Esa billetera nunca firma un pago desde acá por otro camino
+ * (`firmar` lanza), y sin la bandera o sin el costo queda como siempre: no firma adentro y el pago se arma para aprobarlo afuera.
  */
 export async function billeteraActiva(entorno: Partial<EntornoDeLaBilletera> = {}): Promise<Billetera | null> {
   const [{ activeWallet }, pollar] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
@@ -357,13 +393,15 @@ export async function billeteraActiva(entorno: Partial<EntornoDeLaBilletera> = {
     firmar: async (xdr, networkPassphrase, address) => (await w.signTransaction(xdr, { networkPassphrase, address })).signedTxXdr,
   };
   if (paga === undefined || red !== "mainnet" || !hayBandera()) return base;
+  const costo = (entorno.costo ?? costoDelEnvioDelBuild)();
+  if (costo === null) return base;
   const saldo = (): Promise<bigint | null> => leerSaldo(red, direccion);
   // La marca del premio que pone la billetera al pedir la firma, y que vive mientras ese pago pueda entrar.
   const enCamino = (nota: string): boolean => {
     const hasta = pollar.leerMarcaDeLaCuenta(pollar.MARCA_DEL_PREMIO + nota);
     return hasta !== null && hasta > Math.floor(Date.now() / 1000);
   };
-  const mandaSola: PagoSolo = { saldo, pagar: (xdr, pedido) => paga(xdr, pedido), enCamino };
+  const mandaSola: PagoSolo = { costo, saldo, pagar: (xdr, pedido) => paga(xdr, pedido), enCamino };
   return { ...base, firmaAdentro: true, firmar: noFirmaAcaPorEllaSola, mandaSola };
 }
 
@@ -383,23 +421,35 @@ export interface Mensaje {
   cargar: boolean;
 }
 
+/** Con qué se dice un resultado: quién gana, la red, el monto del premio y, con la cuenta que paga sola, el costo del envío. */
+export interface ContextoDelMensaje {
+  quien: string;
+  red: NetworkName;
+  monto: string;
+  google?: boolean;
+  /** El costo del envío en stroops, con la cuenta que paga sola: lo que falta se cuenta sobre el premio más el costo. */
+  costo?: bigint;
+}
+
 /**
  * Qué texto va con cada resultado (su clave y lo que se le reemplaza), y si ofrece "Avisarle" o cargar saldo. Con
  * `google` (la cuenta que paga sola) algunos resultados tienen su propio texto, que habla de los dólares digitales de la cuenta.
  */
-export function mensajeDe(r: Resultado, c: { quien: string; red: NetworkName; monto: string; google?: boolean }): Mensaje {
+export function mensajeDe(r: Resultado, c: ContextoDelMensaje): Mensaje {
   const base = mensajeBase(r, c);
   // Cargar saldo ayuda solo cuando falta del lado de la cuenta que paga sola: sin cuenta, sin dólares digitales o sin saldo.
   const faltaEnLaCuenta = r.tipo === "no-se-puede" && ["origen-sin-saldo", "origen-sin-linea", "origen-sin-cuenta"].includes(r.motivo);
   return { ...base, cargar: c.google === true && faltaEnLaCuenta };
 }
 
-function mensajeBase(r: Resultado, c: { quien: string; red: NetworkName; monto: string; google?: boolean }): Omit<Mensaje, "cargar"> {
+function mensajeBase(r: Resultado, c: ContextoDelMensaje): Omit<Mensaje, "cargar"> {
   const v: Record<string, string> = { quien: c.quien, red: c.red, monto: montoParaLeer(c.monto) };
   const g = c.google === true;
   switch (r.tipo) {
     case "monto-malo":
       return { clave: "pgMontoMal", vars: v, avisar: false, error: true };
+    case "premio-chico":
+      return { clave: "pgGooglePremioChico", vars: v, avisar: false, error: true };
     case "cuenta-mala":
       return { clave: "pgCuentaMala", vars: v, avisar: false, error: true };
     case "no-se-puede":
@@ -415,10 +465,13 @@ function mensajeBase(r: Resultado, c: { quien: string; red: NetworkName; monto: 
         case "origen-sin-linea":
           return { clave: "pgSinLineaPropia", vars: v, avisar: false, error: true };
         case "origen-sin-saldo":
-          if (g) return { clave: "pgGoogleNoAlcanza", vars: { ...v, ...cuantoFalta(c.monto, r.saldo) }, avisar: false, error: true };
+          if (g) return { clave: "pgGoogleNoAlcanza", vars: { ...v, ...cuantoFalta(c.monto, r.saldo, c.costo ?? 0n) }, avisar: false, error: true };
           return { clave: "pgSinSaldo", vars: { ...v, saldo: formatoDeMonto(stroopsDe(r.saldo ?? "0")) }, avisar: false, error: true };
         case "sin-red":
           return { clave: "pgSinRed", vars: v, avisar: false, error: true };
+        case "sin-cobro":
+          // La cuenta del costo no puede recibirlo: es de este lado, no de quien paga ni de quien gana.
+          return { clave: "pgGoogleAhoraNo", vars: v, avisar: false, error: true };
         default:
           return { clave: "pgCuentaMala", vars: v, avisar: false, error: true };
       }
@@ -450,11 +503,21 @@ function mensajeBase(r: Resultado, c: { quien: string; red: NetworkName; monto: 
   }
 }
 
-/** Lo que tiene la cuenta, el monto del premio y lo que falta, en el idioma de ahora: para el texto de que no alcanza. */
-function cuantoFalta(monto: string, saldo: string | undefined): Record<string, string> {
-  const quiere = stroopsDe(montoDePago(monto) ?? "0");
+/**
+ * Lo que tiene la cuenta, el monto del premio, el costo del envío, el total y lo que falta, en el idioma de ahora: para el
+ * texto de que no alcanza. Lo que falta se cuenta sobre el total, que es lo que sale de la cuenta.
+ */
+function cuantoFalta(monto: string, saldo: string | undefined, costo: bigint): Record<string, string> {
+  const premio = stroopsDe(montoDePago(monto) ?? "0");
+  const total = premio + costo;
   const tiene = stroopsDe(saldo ?? "0");
-  return { saldo: formatoDeMonto(tiene), monto: formatoDeMonto(quiere), falta: formatoDeMonto(quiere > tiene ? quiere - tiene : 0n) };
+  return {
+    saldo: formatoDeMonto(tiene),
+    monto: formatoDeMonto(premio),
+    costo: formatoDeMonto(costo),
+    total: formatoDeMonto(total),
+    falta: formatoDeMonto(total > tiene ? total - tiene : 0n),
+  };
 }
 
 /** Los mensajes que son una espera (la ruedita) y los que dicen que el pago ya salió (el tilde). */
@@ -649,11 +712,13 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     let ultimaFrenada = false;
     let reloj: ReturnType<typeof setTimeout> | undefined;
     let ocupado = false;
-    // La cuenta que paga sola: quién es, cuánto tiene, y qué monto va a pagar (fijo del premio o elegido con el contador).
+    // La cuenta que paga sola: quién es, cuánto tiene, cuánto cuesta cada envío, y qué monto va a pagar (fijo del premio o
+    // elegido con el contador). Lo que sale de la cuenta es el premio más el costo.
     let solo: PagoSolo | null = null;
     let cuentaSola = "";
     let abrirCarga: Dependencias["cargar"];
     let saldo: bigint | null = null;
+    let costo = 0n;
     const fijo = montoFijoDelPremio(premioDeLaFila);
     let enContador = fijo === null;
     let cuanto = fijo ?? UN_DOLAR;
@@ -697,15 +762,19 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     /** Un pago de este premio con la cuenta que todavía puede entrar, y ninguno que este formulario esté mandando ahora. */
     const enCaminoAhora = (): boolean => solo !== null && !hecho && !ocupado && enDuda === null && enCamino();
 
+    /** Con la cuenta que paga sola: el premio es menor a lo menos que llega con un envío, y no se paga con ella. */
+    const premioChico = (): boolean => solo !== null && cuanto < PREMIO_MINIMO_CON_LA_CUENTA;
+    /** Con la cuenta que paga sola y su saldo leído: el premio más el costo no alcanza. */
+    const sinSaldoAhora = (): boolean => solo !== null && saldo !== null && cuanto + costo > saldo;
+
     /**
      * Qué botones se ven. Con un pago en duda, o uno de este premio con la cuenta que todavía puede entrar, Pagar no se ve ni
      * se puede tocar: queda Volver a mirar como única acción principal. Cuando eso cambia, se le avisa al panel de la fila.
      */
     const pintarAcciones = (): void => {
       const frenado = enDuda !== null || enCaminoAhora();
-      const sinSaldo = solo !== null && saldo !== null && cuanto > saldo;
       volver.hidden = hecho || !frenado || mirandoDuda;
-      pagar.hidden = hecho || frenado || sinSaldo || cargarPorMensaje;
+      pagar.hidden = hecho || frenado || sinSaldoAhora() || premioChico() || cargarPorMensaje;
       pagar.disabled = ocupado || frenado || hecho;
       if (frenado !== ultimaFrenada) {
         ultimaFrenada = frenado;
@@ -713,18 +782,23 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       }
     };
 
-    /** El formulario de la cuenta que paga sola: el monto, el saldo, lo que falta y qué botones se ven. */
+    /**
+     * El formulario de la cuenta que paga sola: el monto, el costo del envío y el total, el saldo, lo que falta y qué botones
+     * se ven. El total que se dice es lo que se arma: el premio y, en el mismo pago, el costo.
+     */
     const pintarSola = (): void => {
       if (solo === null) return;
       const tiene = saldo;
-      const sinSaldo = tiene !== null && cuanto > tiene;
+      const chico = premioChico();
+      const sinSaldo = !chico && sinSaldoAhora();
       // Con un pago de este premio en camino (y sin que se esté pagando ahora), el aviso ocupa el lugar de la línea de la plata.
       const camino = enCaminoAhora();
       const frenado = enDuda !== null || camino;
       const quieto = ocupado || frenado || hecho;
       const num = (n: bigint): string => formatoDeMonto(n);
       const conUnidad = (n: bigint): string => tx("saldoMonto", { n: num(n) });
-      const { piso, techo } = limitesDelContador(tiene);
+      const total = cuanto + costo;
+      const { piso, techo } = limitesDelContador(tiene, costo);
       montos.hidden = hecho;
       grande.hidden = enContador;
       grande.textContent = conUnidad(cuanto);
@@ -739,15 +813,17 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       otroMonto.hidden = enContador || frenado;
       otroMonto.disabled = quieto;
       explica.hidden = hecho || enDuda !== null || (sinSaldo && !camino);
-      explica.classList.toggle("aviso", camino);
+      explica.classList.toggle("aviso", camino || chico);
+      const vars = { monto: num(cuanto), quien: fila.nombre, costo: num(costo), total: num(total) };
       if (camino) explica.textContent = tx("pgGoogleEnCamino");
-      else if (tiene === null) explica.textContent = tx("pgGoogleVasSinSaldo", { monto: num(cuanto), quien: fila.nombre });
-      else if (!sinSaldo) explica.textContent = tx("pgGoogleVas", { monto: num(cuanto), quien: fila.nombre, resto: conUnidad(tiene - cuanto) });
+      else if (chico) explica.textContent = tx("pgGooglePremioChico", vars);
+      else if (tiene === null) explica.textContent = tx("pgGoogleVasSinSaldo", vars);
+      else if (!sinSaldo) explica.textContent = tx("pgGoogleVas", { ...vars, resto: conUnidad(tiene - total) });
       falta.hidden = hecho || frenado || !sinSaldo;
-      falta.textContent =
-        tiene !== null && sinSaldo ? tx("pgGoogleNoAlcanza", { saldo: num(tiene), monto: num(cuanto), falta: num(cuanto - tiene) }) : "";
+      falta.textContent = tiene !== null && sinSaldo ? tx("pgGoogleNoAlcanza", { ...vars, saldo: num(tiene), falta: num(total - tiene) }) : "";
       cargar.textContent = tx("pgGoogleCargar");
-      cargar.hidden = hecho || frenado || !(sinSaldo || cargarPorMensaje);
+      // Un premio chico no se arregla cargando: se paga desde otra billetera.
+      cargar.hidden = hecho || frenado || chico || !(sinSaldo || cargarPorMensaje);
       otraBResumen.textContent = tx("pgGoogleOtraBilletera");
       armarAfuera.textContent = tx("pgArmar");
       // Con un pago en duda, o uno de este premio con la cuenta que todavía puede entrar, no se arma otro desde otra
@@ -788,7 +864,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       // Una lectura más nueva manda: la que llegó tarde no pisa lo que ya se ve.
       if (esta !== lecturas) return;
       saldo = leido;
-      if (enContador) cuanto = acotarMonto(cuanto, saldo);
+      if (enContador) cuanto = acotarMonto(cuanto, saldo, costo);
       pintarSola();
     };
 
@@ -796,6 +872,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     const entrarEnSola = (deps: Dependencias, lector: PagoSolo): void => {
       const primera = solo === null;
       solo = lector;
+      costo = lector.costo.stroops;
       depsDeLaCuenta = deps;
       cuentaSola = deps.billetera?.direccion ?? "";
       abrirCarga = deps.cargar;
@@ -919,9 +996,9 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       decir(null);
       pintarSola();
     };
-    menos.addEventListener("click", () => cambiarMonto(deAUnDolarSolo(cuanto, -1, saldo), true));
-    mas.addEventListener("click", () => cambiarMonto(deAUnDolarSolo(cuanto, 1, saldo), true));
-    otroMonto.addEventListener("click", () => cambiarMonto(arranqueDelContador(fijo, saldo), true));
+    menos.addEventListener("click", () => cambiarMonto(deAUnDolarSolo(cuanto, -1, saldo, costo), true));
+    mas.addEventListener("click", () => cambiarMonto(deAUnDolarSolo(cuanto, 1, saldo, costo), true));
+    otroMonto.addEventListener("click", () => cambiarMonto(arranqueDelContador(fijo, saldo, costo), true));
     cargar.addEventListener("click", () => {
       abrirCarga?.(cuentaSola, () => {
         // Al volver de cargar, lo que se dijo antes de cargar ya no vale: se vuelve a leer el saldo.
@@ -1014,7 +1091,9 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
         );
         progreso = null;
         montoAviso = montoParaLeer(montoTexto);
-        const contexto = { quien: fila.nombre, red: ctx.red, monto: montoTexto, google: conLaCuenta };
+        // Con la cuenta, lo que falta se dice sobre el premio más el costo del envío, que es lo que sale de ella.
+        const contexto: ContextoDelMensaje = { quien: fila.nombre, red: ctx.red, monto: montoTexto, google: conLaCuenta };
+        if (conLaCuenta) contexto.costo = costo;
         const m = mensajeDe(r, contexto);
         if (conLaCuenta && r.tipo === "no-se-puede" && r.motivo === "origen-sin-saldo" && r.saldo !== undefined) {
           // La red dice que no alcanza: el formulario lo muestra con lo que falta y el botón de cargar.

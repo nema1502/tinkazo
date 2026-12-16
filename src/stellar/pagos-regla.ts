@@ -22,8 +22,8 @@ import { TOPE_DEL_COSTO } from "./retiro-config";
  * - Operaciones de pago en USDC de Circle y sin cuenta propia (la de la transacción es la única que mueve plata).
  * - Cada destino es una dirección común de la red (la que empieza con G), tal cual: una multiplexada no vale.
  * - Comisión de 1000 por operación y solo una condición de tiempo: vence más adelante y como mucho a los 300 segundos.
- * - El premio es un solo pago al puesto, con la nota del premio. El retiro es el pago a la persona por lo que llega
- *   y, si hay costo, un segundo pago por el costo exacto a la cuenta del costo, en ese orden y nada más.
+ * - El premio es el pago al puesto por el premio entero, con la nota del premio. El retiro es el pago a la persona por lo
+ *   que llega. En los dos, si hay costo, un segundo pago por el costo exacto a la cuenta del costo, en ese orden y nada más.
  */
 
 /** Cuánto vive un pago armado, en segundos: lo justo para firmarlo y mandarlo. */
@@ -260,42 +260,59 @@ function motivoDelPago(op: OperacionDelPago, esperado: { destino: string; monto:
 /**
  * El pago de un premio que se pide ver. La cuenta es la de la sesión, el destino el de la lista sellada en ese puesto,
  * el monto el que la persona vio (hasta siete decimales, con punto) y la nota `notaDelPremio(sorteo, puesto)`. El activo
- * no viene en el pedido: es siempre el USDC de Circle.
+ * no viene en el pedido: es siempre el USDC de Circle. `costo` es el del envío, que sale de la configuración del build y
+ * nunca de la pantalla: con él son dos pagos, en este orden, el premio entero a quien ganó y después el costo exacto a su
+ * cuenta. `null` es un solo pago, sin costo.
  */
 export interface PedidoDelPremio {
   cuenta: string;
   destino: string;
   monto: string;
   nota: string;
+  costo: CostoDelRetiro | null;
 }
 
-/** El pedido tiene forma: dos cuentas comunes y distintas, un monto positivo y la nota de un premio en su forma única. */
+/**
+ * El pedido tiene forma: dos cuentas comunes y distintas, un monto positivo, la nota de un premio en su forma única y un
+ * costo que vale o ninguno.
+ */
 function pedidoDelPremioValido(p: PedidoDelPremio): boolean {
   if (!esDireccionG(p.cuenta) || !esDireccionG(p.destino) || p.cuenta === p.destino) return false;
   if (typeof p.monto !== "string" || stroopsDelMonto(p.monto) === null) return false;
+  if (p.costo !== null && !costoValido(p.costo, p.cuenta, p.destino)) return false;
   return typeof p.nota === "string" && p.nota.length <= NOTA_TEXTO_BYTES && FORMA_DE_LA_NOTA_DEL_PREMIO.test(p.nota);
 }
 
 /**
- * ¿Es exactamente el pago de un premio, y nada más? Una sola operación de pago de esta cuenta, en el USDC de Circle, al
- * destino de la lista y por el monto que la persona vio, con la nota del premio. `null` si lo es, el motivo si no.
+ * ¿Es exactamente el pago de un premio, y nada más? Un pago de esta cuenta, en el USDC de Circle, al destino de la lista
+ * y por el monto que la persona vio, con la nota del premio. Con costo, después de ese pago va el costo exacto a la cuenta
+ * del costo, y nada más. `null` si lo es, el motivo si no.
  */
 export function motivoContraElPremio(leido: PagoArmado | null, pedido: PedidoDelPremio, o: OpcionesDeLaRegla): MotivoDeLaRegla | null {
   const monto = pedidoDelPremioValido(pedido) ? stroopsDelMonto(pedido.monto) : null;
   if (monto === null) return "pedido";
   if (!leido) return "no se lee";
-  const delSobre = motivoDelSobre(leido, pedido.cuenta, 1, o.ahora);
+  const delSobre = motivoDelSobre(leido, pedido.cuenta, pedido.costo ? 2 : 1, o.ahora);
   if (delSobre) return delSobre;
-  const [pago] = leido.operaciones;
+  const [pago, costo] = leido.operaciones;
   if (!pago) return "operaciones de menos";
+  if (pedido.costo && costo && pago.destino === pedido.costo.destino && costo.destino === pedido.destino) return "orden al revés";
   const delPago = motivoDelPago(pago, { destino: pedido.destino, monto }, false);
   if (delPago) return delPago;
+  if (pedido.costo) {
+    if (!costo) return "operaciones de menos";
+    const delCosto = motivoDelPago(costo, { destino: pedido.costo.destino, monto: pedido.costo.stroops }, true);
+    if (delCosto) return delCosto;
+  }
   return leido.nota.tipo === "texto" && leido.nota.valor === pedido.nota ? null : "otra nota";
 }
 
 /* ----------------------------------------------------------------------- el retiro */
 
-/** El costo del retiro: cuánto, en stroops, y a qué cuenta común va. Sale de la configuración del build, nunca de la pantalla. */
+/**
+ * El costo del retiro: cuánto, en stroops, y a qué cuenta común va. Es también el del pago de un premio con la cuenta de
+ * Google, que cobra lo mismo. Sale de la configuración del build, nunca de la pantalla.
+ */
 export interface CostoDelRetiro {
   stroops: bigint;
   destino: string;
