@@ -171,7 +171,7 @@ describe("las pruebas no dependen del entorno de la máquina", () => {
     // Vitest corre desde la raíz del repositorio (en jsdom, `import.meta.url` no es una dirección de archivo).
     const config = readFileSync("vite.config.ts", "utf8");
     const pruebas = config.slice(config.indexOf("  test: {"));
-    expect(pruebas).toMatch(/^\s*env: \{ VITE_STELLAR_NETWORK: ""[, ]/m);
+    expect(pruebas).toMatch(/^\s*env: \{ VITE_STELLAR_NETWORK: "" \},/m);
   });
 
   it("en las pruebas la variable llega vacía aunque un .env.local diga otra cosa", () => {

@@ -14,7 +14,7 @@ En casi todo el mundo, un juego de azar regulado (una lotería) necesita tres co
 - **España.** Los sorteos promocionales gratuitos quedan fuera de la ley del juego, salvo el impuesto; si participar no es gratis, pasan al régimen de licencias ([DGOJ, combinaciones aleatorias](https://www.ordenacionjuego.es/en/node/69)).
 - **Argentina.** Al revés, y con el mismo efecto: prohíbe los sorteos en los que participar dependa de comprar algo ([DNU 274/2019, art. 14](https://servicios.infoleg.gob.ar/infolegInternet/anexos/320000-324999/322236/norma.htm)).
 
-**En Tinkazo los participantes no pagan nada, y para entrar a un sorteo común no hace falta ninguna cuenta.** Dos casos piden entrar con Google, también gratis: el registro de equipos de un evento con cupón (el cupón va a esa cuenta) y la campaña de una empresa, donde cada persona entra una sola vez para anotarse. Que entrar sea gratis es lo que más nos cuida en todas partes, y por eso es una regla del producto (ver "Lo que decide el producto").
+**En Tinkazo los participantes no pagan nada, ni siquiera abren una cuenta.** Eso es lo que más nos cuida en todas partes, y por eso es una regla del producto (ver "Lo que decide el producto").
 
 ## Bolivia
 
@@ -88,7 +88,7 @@ Para los correos de Luma el plan de [premios.md](premios.md) sigue la misma lín
 ### Los premios en dinero
 
 - **El ganador tributa en su país.** En Estados Unidos, por ejemplo, un premio es ingreso por su valor de mercado el día que se recibe ([IRS, publicación 525](https://www.irs.gov/publications/p525)). Tinkazo no retiene ni reporta nada, porque nunca tiene el premio.
-- **Tinkazo no custodia premios.** El premio en dólares digitales va directo de la cuenta de quien organiza a la de quien ganó, sin saldos reclamables ni cuentas intermedias. Tinkazo no lo toca en ningún momento, y eso lo mantiene lejos de ser un intermediario financiero. El costo del servicio de una campaña de empresa se paga aparte: la empresa manda un pago directo desde su cuenta a la cuenta de cobros de Tinkazo antes de abrir la inscripción, con el número del evento como nota, y ese pago nunca va mezclado con el premio ([premios.md](premios.md)).
+- **Tinkazo no custodia premios.** El saldo reclamable de la propuesta va de la cuenta del organizador a la del ganador. Tinkazo no lo toca en ningún momento, y eso lo mantiene lejos de ser un intermediario financiero. El costo del servicio de una campaña de empresa se paga aparte: la empresa manda un pago directo desde su cuenta a la cuenta de cobros de Tinkazo antes de abrir la inscripción, con el número del evento como nota, y ese pago nunca va mezclado con el premio ([premios.md](premios.md)).
 - **Hay países donde los criptoactivos están prohibidos o muy restringidos.** Un premio en USDC no se ofrece a esos participantes sin revisar antes.
 - **Un premio en dinero con fines de propaganda es justo lo que regulan Brasil, Colombia y México.** Ahí, el patrocinador que fondea un premio necesita su permiso.
 

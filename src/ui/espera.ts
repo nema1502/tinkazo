@@ -1042,13 +1042,13 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     ajusta();
   };
 
+  /** La línea de mientras llega el número, con sus puntos. Sin texto, la de la cortina del sorteo. */
+  const mientrasLlega = (texto = t("cortinaNumero")): string =>
+    `<p class="cortina-t" role="status">${esc(texto)}</p>` + `<span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span>`;
+
   /** Lo que se ve mientras llega el número: lo mismo que la cortina del sorteo. La grabación va aparte y no se espera. */
   const sortear = (): void => {
-    pasar(
-      "sorteando",
-      `<p class="cortina-t" role="status">${esc(t("cortinaNumero"))}</p>` +
-        `<span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span>`,
-    );
+    pasar("sorteando", mientrasLlega());
     // En la demo el sorteo lo lanza la propia demo: apretarlo acá sortearía dos veces.
     if (document.body.dataset.demo !== "1") sorteo.sortear();
   };
@@ -1074,9 +1074,17 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
    * hasta él: con la espera abierta se ve en grande, con la acción para reintentar.
    */
   const alError = (e: Event): void => {
-    if (fase !== "sorteando") return;
+    // También con el motivo ya a la vista (`fallo`): el número que tarda vuelve a su línea al tocar Reintentar, y si después
+    // pasa otra cosa, el motivo es el nuevo.
+    if (fase !== "sorteando" && fase !== "fallo") return;
     e.preventDefault();
     const evento = e as EventoError;
+    // El número que tarda: la página lo sigue pidiendo sola. La línea va en lugar de "Ya casi", sin botón, y la espera
+    // sigue esperando hasta que el show la tape.
+    if (evento.sigueSolo) {
+      pasar("sorteando", mientrasLlega(String(evento.detail ?? "")));
+      return;
+    }
     accion("fallo", String(evento.detail ?? ""), evento.accion?.texto ?? t("drawRetry"), evento.accion?.ejecutar ?? sortear, evento.segunda);
   };
   document.addEventListener("tinkazo:error", alError);

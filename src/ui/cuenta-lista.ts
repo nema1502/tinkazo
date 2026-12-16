@@ -50,7 +50,6 @@ import {
   portadaDe,
   vistaDe,
 } from "./cuenta-lista-estado";
-import { NO_EXISTE } from "./cuenta-lista-al-sorteo";
 import type { MotivoDelPago } from "../stellar/pago-con-saldo";
 import { type SaldoDeDolares, alcanza, faltaPara } from "../stellar/saldo-dolares";
 import { type PanelArmado, panelDeLaOrden } from "./pago-panel";
@@ -959,9 +958,6 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     return sinConexion() ? { sinConexion: true } : {};
   };
 
-  /** La cuenta no existía en alguna lectura desde que se abrió el paso: si ahora existe, la creó este mismo paso. */
-  let estrenaCuenta = false;
-
   const entrada = (): EntradaVista => ({
     ...st.est,
     corre: st.corre,
@@ -1004,7 +1000,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       ...(acc.cupo ? { cupo: sorteosParaLaVista(acc.cupo) } : {}),
     },
     ...demoraEnLaEntrada(),
-    ...(op.aPedido ? { aPedido: op.aPedido, estrenaCuenta: (estrenaCuenta ||= NO_EXISTE.has(st.est.activacion)) } : {}),
+    ...(op.aPedido ? { aPedido: op.aPedido } : {}),
   });
 
   /** Los sorteos del regalo como los dice la línea del final: la fecha, ya en el idioma de la persona. */
