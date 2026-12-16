@@ -1,0 +1,379 @@
+// El vigía de la carga (`src/vigia-de-carga.js`), el guion en línea que cuida la página cuando un archivo no baja. Acá corre
+// el texto exacto que viaja, en una página de mentira: los archivos llegan, fallan o quedan colgados cuando la prueba lo dice.
+// Lo que solo se ve pintado (que la página cruda no aparece ni un cuadro) se mira en un navegador.
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
+import { describe, expect, it } from "vitest";
+import { directivas, hashDeGuion, leerVercel, todasLasPoliticas } from "./politica-de-guiones.mjs";
+import { conVigia, PAGINAS_DE_LECTURA, textoDelVigia } from "./vigia-de-carga.mjs";
+
+const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const HOJAS = ["menu", "logo", "index"];
+
+/** Una página armada como las del sitio: la entrada, dos trozos y tres hojas, con la portada y la herramienta adentro. */
+const PAGINA = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>x</title>
+  <script type="module" crossorigin src="/assets/index.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/i18n.js">
+  ${HOJAS.map((h) => `<link rel="stylesheet" crossorigin href="/assets/${h}.css">`).join("\n  ")}
+</head><body><main><h1 class="portada-only">Portada</h1><section class="app-only">Herramienta</section></main></body></html>`;
+
+const unTurno = () => new Promise((listo) => setTimeout(listo, 0));
+
+/** Abre la página con el vigía. `red` dice qué contesta cada pedido de `fetch`; `segundos` hace correr el reloj de la red quieta. */
+async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", html = PAGINA, idioma = "es-BO", guardado = null, oscuro = false, mide = true, red = () => new Promise(() => {}) } = {}) {
+  const pedidos = [];
+  const cuadros = [];
+  let reloj = null;
+  let alAvanzar = null;
+  let recargas = 0;
+  const dom = new JSDOM(conVigia(html, pagina), {
+    url,
+    runScripts: "dangerously",
+    beforeParse(w) {
+      Object.defineProperty(w.navigator, "language", { value: idioma });
+      if (guardado) w.localStorage.setItem("tinkazo.lang", guardado);
+      w.matchMedia = () => ({ matches: oscuro });
+      w.requestAnimationFrame = (f) => cuadros.push(f);
+      w.setInterval = (f) => {
+        reloj = f;
+        return 7;
+      };
+      w.clearInterval = (n) => {
+        if (n === 7) reloj = null;
+      };
+      w.PerformanceObserver = class {
+        constructor(f) {
+          alAvanzar = f;
+        }
+        observe() {
+          // Un navegador viejo, o uno que no sabe mirar la red.
+          if (!mide) throw new TypeError("resource");
+        }
+        disconnect() {
+          alAvanzar = null;
+        }
+      };
+      // Las respuestas de verdad, para leer un cuerpo que llega de a trozos.
+      w.Response = Response;
+      w.TransformStream = TransformStream;
+      w.fetch = (u, opciones = {}) => {
+        pedidos.push(`${opciones.cache} ${u.replace("https://tinkazo.app", "")}`);
+        return red(u.replace("https://tinkazo.app", ""), opciones.cache);
+      };
+    },
+  });
+  const w = dom.window;
+  const d = w.document;
+  // Recargar no existe acá: jsdom avisa por la consola virtual que no navega, y con eso alcanza para contarla.
+  dom.virtualConsole.on("jsdomError", (e) => {
+    if (/navigation/i.test(e.message)) recargas++;
+  });
+  const de = (nombre) => d.querySelector(`link[rel=stylesheet][href*="${nombre}"], script[src*="${nombre}"]`);
+  await unTurno();
+  const pagina_ = {
+    w,
+    d,
+    pedidos,
+    recargas: () => recargas,
+    de,
+    llega: async (...nombres) => {
+      for (const n of nombres) {
+        alAvanzar?.();
+        de(n).dispatchEvent(new w.Event("load"));
+      }
+      await unTurno();
+    },
+    falla: async (n) => {
+      de(n).dispatchEvent(new w.Event("error"));
+      await unTurno();
+      await unTurno();
+    },
+    segundos: async (n) => {
+      for (let i = 0; i < n; i++) reloj?.();
+      await unTurno();
+    },
+    avanza: () => alAvanzar?.(),
+    apagado: () => reloj === null && alAvanzar === null,
+    cuadro: () => cuadros.splice(0).forEach((f) => f()),
+    carga: () => d.documentElement.dataset.carga,
+    aviso: () => d.getElementById("aviso-carga"),
+  };
+  return pagina_;
+}
+
+const css = (texto) => Promise.resolve({ ok: true, headers: new Map([["content-type", "text/css"]]), text: () => Promise.resolve(texto) });
+/** Una hoja que baja de a poco: cada `trozo()` llega con la red, y `fin()` la termina. */
+function goteo() {
+  let canal;
+  const cuerpo = new ReadableStream({ start: (c) => (canal = c) });
+  const bytes = new TextEncoder();
+  return {
+    respuesta: () => Promise.resolve(new Response(cuerpo, { headers: { "content-type": "text/css" } })),
+    trozo: (t = ".z{}") => canal.enqueue(bytes.encode(t)),
+    fin: () => canal.close(),
+  };
+}
+const muchosTurnos = async () => {
+  for (let i = 0; i < 6; i++) await unTurno();
+};
+const no = () => Promise.resolve({ ok: false, headers: new Map([["content-type", "text/html"]]), text: () => Promise.resolve("<h1>404</h1>") });
+
+describe("el vigía de la carga", () => {
+  it("va antes del primer archivo de la página, con su hash en las dos políticas", () => {
+    const html = conVigia(PAGINA, "/index.html");
+    const vigia = html.indexOf(textoDelVigia());
+    expect(vigia).toBeGreaterThan(0);
+    for (const archivo of ['type="module"', 'rel="stylesheet"', 'rel="modulepreload"']) expect(html.indexOf(archivo), archivo).toBeGreaterThan(vigia);
+    // Justo antes del primero, y el resto de la página sin tocar.
+    expect(html.slice(vigia + textoDelVigia().length).trimStart().startsWith('</script>\n  <script type="module"')).toBe(true);
+    expect(html.replace(/\s+/g, "").length).toBe(PAGINA.replace(/\s+/g, "").length + `<script>${textoDelVigia()}</script>`.replace(/\s+/g, "").length);
+    const hash = hashDeGuion(textoDelVigia());
+    for (const { source, politica } of todasLasPoliticas(leerVercel(resolve(raiz, "vercel.json")))) {
+      expect(directivas(politica).get("script-src"), `${source}: si cambió src/vigia-de-carga.js, este es el hash nuevo para vercel.json`).toContain(hash);
+    }
+  });
+
+  it("el texto que viaja no trae comentarios, retornos de Windows ni el cierre de un guion", () => {
+    expect(textoDelVigia()).not.toMatch(/\r|<\/script|^\s*\/[/*]|^\s*\*/m);
+    expect(new TextEncoder().encode(textoDelVigia()).length).toBeLessThan(7500);
+  });
+
+  it("la página del celular de quien participa queda como estaba, y las de lectura se leen aunque falte su JavaScript", () => {
+    expect(conVigia(PAGINA, "/participar.html")).toBe(PAGINA);
+    expect(PAGINAS_DE_LECTURA).toContain("juegos");
+    expect(conVigia(PAGINA, "/juegos.html")).toContain("<script data-lectura>");
+    expect(conVigia(PAGINA, "/verificar.html")).not.toContain("data-lectura");
+  });
+
+  it("en una carga normal el cuerpo espera a sus hojas, aparece en el primer cuadro y no queda nada corriendo", async () => {
+    const p = await abrir();
+    expect(p.carga()).toBe("espera");
+    await p.llega("menu", "logo");
+    p.cuadro();
+    expect(p.carga()).toBe("espera");
+    await p.llega("index.css");
+    expect(p.carga()).toBeUndefined();
+    expect(p.apagado()).toBe(false);
+    p.d.body.dataset.vista = "portada";
+    await p.llega("index.js");
+    expect(p.apagado()).toBe(true);
+    expect(p.aviso()).toBeNull();
+    expect(p.pedidos).toEqual([]);
+  });
+
+  it("una hoja que falla se pide una vez más y entra en su lugar, sin aviso", async () => {
+    const p = await abrir({ red: () => css(".x{color:red}") });
+    await p.llega("logo", "index.css");
+    await p.falla("menu");
+    expect(p.pedidos).toEqual(["reload /assets/menu.css"]);
+    expect(p.carga()).toBeUndefined();
+    expect(p.aviso()).toBeNull();
+    const orden = [...p.d.head.querySelectorAll("link[rel=stylesheet], style")].map((e) => e.getAttribute("href") ?? e.textContent.slice(0, 12));
+    expect(orden.slice(-4)).toEqual(["/assets/menu.css", ".x{color:red}".slice(0, 12), "/assets/logo.css", "/assets/index.css"]);
+  });
+
+  it("si la hoja tampoco llega la segunda vez, el aviso sale en el acto y el cuerpo no se ve", async () => {
+    const p = await abrir({ red: no });
+    await p.llega("menu", "logo", "index.js");
+    await p.falla("index.css");
+    expect(p.pedidos).toHaveLength(1);
+    expect(p.carga()).toBe("cruda");
+    expect(p.aviso()?.textContent).toBe("La página no terminó de cargar.Recargar");
+    expect(p.aviso()?.parentElement).toBe(p.d.documentElement);
+  });
+
+  it("una hoja colgada se vuelve a pedir con la red quieta, y con la segunda puesta la primera deja de frenar", async () => {
+    let contesta;
+    const p = await abrir({ red: () => new Promise((r) => (contesta = r)) });
+    await p.llega("menu", "logo");
+    await p.segundos(5);
+    expect(p.pedidos).toEqual([]);
+    await p.segundos(1);
+    expect(p.pedidos).toEqual(["reload /assets/index.css"]);
+    contesta(await css(".y{}"));
+    await unTurno();
+    await unTurno();
+    expect(p.carga()).toBeUndefined();
+    expect(p.aviso()).toBeNull();
+    expect(p.de("index.css").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("colgada las dos veces, sale el aviso y la hoja suelta la página para que se vea", async () => {
+    const p = await abrir();
+    await p.llega("menu", "logo");
+    await p.segundos(11);
+    expect(p.aviso()).toBeNull();
+    await p.segundos(1);
+    expect(p.aviso()).not.toBeNull();
+    expect(p.carga()).toBe("cruda");
+    expect(p.de("index.css").hasAttribute("disabled")).toBe(true);
+    expect(p.pedidos).toHaveLength(1);
+  });
+
+  it("un módulo que falla saca el aviso en el acto, sin pedirlo de nuevo, y tapa la portada sin vida", async () => {
+    const p = await abrir();
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    await p.falla("index.js");
+    expect(p.pedidos).toEqual([]);
+    expect(p.carga()).toBe("tapada");
+    expect(p.aviso()?.className).toBe("");
+    expect(p.d.body.inert).toBe(true);
+  });
+
+  it("una red lenta que avanza no lo despierta; quieta, sí, y si al final llega todo el aviso se va solo", async () => {
+    const p = await abrir();
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    for (let i = 0; i < 5; i++) {
+      await p.segundos(11);
+      p.avanza();
+    }
+    expect(p.aviso()).toBeNull();
+    await p.segundos(25);
+    expect(p.aviso()).not.toBeNull();
+    let medidas = 0;
+    p.w.addEventListener("resize", () => medidas++);
+    p.d.body.dataset.vista = "app";
+    await p.llega("index.js");
+    expect(p.aviso()).toBeNull();
+    expect(p.carga()).toBeUndefined();
+    expect(p.d.body.inert).toBe(false);
+    expect(medidas).toBe(1);
+    expect(p.apagado()).toBe(true);
+  });
+
+  it("con la página a la vista, un archivo que tarda sin fallar es una tarjeta abajo, más tarde, y no tapa nada", async () => {
+    // Un trozo grande de JavaScript que baja despacio no cuenta como avance hasta que termina.
+    const p = await abrir();
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    await p.segundos(24);
+    expect(p.aviso()).toBeNull();
+    expect(p.pedidos).toEqual([]);
+    await p.segundos(1);
+    expect(p.aviso()?.className).toBe("abajo");
+    expect(p.d.body.inert).toBe(false);
+    expect(p.carga()).toBeUndefined();
+    // Si después algo falla de verdad, ahí sí tapa la portada sin vida.
+    await p.falla("index.js");
+    expect(p.aviso()?.className).toBe("");
+    expect(p.d.body.inert).toBe(true);
+  });
+
+  it("una hoja que todavía baja cuenta como red que avanza: no avisa ni se corta la primera", async () => {
+    const g = goteo();
+    const p = await abrir({ red: g.respuesta });
+    await p.llega("menu", "logo");
+    await p.segundos(6);
+    expect(p.pedidos).toEqual(["reload /assets/index.css"]);
+    for (let i = 0; i < 6; i++) {
+      await p.segundos(5);
+      g.trozo();
+      await muchosTurnos();
+    }
+    expect(p.aviso()).toBeNull();
+    expect(p.de("index.css").hasAttribute("disabled")).toBe(false);
+    g.fin();
+    await muchosTurnos();
+    expect(p.carga()).toBeUndefined();
+    expect(p.aviso()).toBeNull();
+    expect(p.de("index.css").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("si el navegador no sabe mirar la red, no avisa por tiempo, y un fallo sí avisa", async () => {
+    const p = await abrir({ mide: false });
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    await p.segundos(60);
+    expect(p.aviso()).toBeNull();
+    await p.falla("index.js");
+    expect(p.aviso()).not.toBeNull();
+  });
+
+  it("en una página de lectura, un módulo que falla no corta la hoja que todavía baja", async () => {
+    const html = PAGINA.replace(' class="app-only"', "");
+    const p = await abrir({ html, pagina: "/juegos.html" });
+    await p.llega("menu", "logo");
+    await p.falla("index.js");
+    expect(p.de("index.css").hasAttribute("disabled")).toBe(false);
+    await p.llega("index.css");
+    expect(p.aviso()?.className).toBe("abajo");
+    expect(p.carga()).toBeUndefined();
+  });
+
+  it("si la herramienta corre pero se corta antes de elegir qué mostrar, también avisa", async () => {
+    const p = await abrir();
+    await p.llega(...HOJAS.map((h) => `${h}.css`), "index.js");
+    expect(p.aviso()).not.toBeNull();
+  });
+
+  it("en una página de lectura el aviso va abajo y deja leer; sin sus estilos, tapa todo", async () => {
+    const html = PAGINA.replace(' class="app-only"', "");
+    const p = await abrir({ html, pagina: "/juegos.html" });
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    await p.falla("index.js");
+    expect(p.aviso()?.className).toBe("abajo");
+    expect(p.d.body.inert).toBe(false);
+    expect(p.carga()).toBeUndefined();
+    const q = await abrir({ html, pagina: "/juegos.html", red: no });
+    await q.falla("menu");
+    expect(q.aviso()?.className).toBe("");
+    expect(q.carga()).toBe("cruda");
+  });
+
+  it("una hoja o un módulo que agrega después la herramienta no es asunto suyo", async () => {
+    const p = await abrir({ red: no });
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    const otra = p.d.createElement("link");
+    otra.rel = "stylesheet";
+    otra.href = "/assets/despues.css";
+    p.d.head.append(otra);
+    await p.falla("despues");
+    expect(p.pedidos).toEqual([]);
+    expect(p.aviso()).toBeNull();
+  });
+
+  it("habla en el idioma de la dirección, del guardado o del navegador, y en el tema pedido", async () => {
+    const dice = async (op) => {
+      const p = await abrir(op);
+      await p.falla("index.js");
+      return [p.aviso()?.lang, p.aviso()?.querySelector("button")?.textContent, p.d.documentElement.dataset.theme, p.d.head.querySelector("style")?.textContent.includes("#171126")];
+    };
+    expect(await dice({ url: "https://tinkazo.app/?lang=en&theme=dark", guardado: "es" })).toEqual(["en", "Reload", "dark", true]);
+    expect(await dice({ url: "https://tinkazo.app/?theme=light", guardado: "en", oscuro: true })).toEqual(["en", "Reload", "light", false]);
+    expect(await dice({ idioma: "en-US", oscuro: true })).toEqual(["en", "Reload", undefined, true]);
+    expect(await dice({ idioma: "pt-BR" })).toEqual(["es", "Recargar", undefined, false]);
+  });
+
+  it("quien llega directo a la herramienta no ve pasar la portada", async () => {
+    const directo = async (resto) => (await abrir({ url: `https://tinkazo.app/${resto}` })).d.documentElement.hasAttribute("data-directo");
+    for (const r of ["#sortear", "#mis-sorteos", "#ta", "#como-se-usa", "?demo=race", "?pose=1", "?instant=1", "?modo=turnos", "?modo=Varias"]) expect(await directo(r), r).toBe(true);
+    for (const r of ["", "#confiar", "#portada", "?lang=en", "?modo=otro"]) expect(await directo(r), r).toBe(false);
+    // Las mismas direcciones que abren la herramienta en `initVistas`.
+    const main = readFileSync(resolve(raiz, "src/main.ts"), "utf8");
+    expect(main).toContain('const deApp = ["demo", "pose", "instant"].some((k) => params.has(k)) || abreLaHerramienta();');
+    expect(readFileSync(resolve(raiz, "src/modos/bandera.ts"), "utf8")).toContain('const MODES: readonly ModeName[] = ["turnos", "varias"];');
+  });
+
+  it("Recargar limpia de la caché los archivos que quedaron guardados con error, y recién ahí recarga, una sola vez", async () => {
+    const p = await abrir({
+      red: (u, cache) => {
+        if (cache === "only-if-cached") return u.includes("i18n") ? no() : u.includes("index.js") ? Promise.reject(new TypeError("no está")) : css("");
+        return css("");
+      },
+    });
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    p.w.sessionStorage.setItem("tinkazo.borrador", "Ana");
+    await p.falla("index.js");
+    const boton = p.aviso().querySelector("button");
+    expect(p.recargas()).toBe(0);
+    boton.click();
+    boton.click();
+    expect(boton.disabled).toBe(true);
+    await unTurno();
+    await unTurno();
+    expect(p.pedidos.filter((x) => x.startsWith("reload"))).toEqual(["reload /assets/i18n.js"]);
+    expect(p.pedidos.filter((x) => x.startsWith("only-if-cached"))).toHaveLength(5);
+    expect(p.recargas()).toBe(1);
+    expect(p.w.sessionStorage.getItem("tinkazo.borrador")).toBe("Ana");
+  });
+});
