@@ -394,3 +394,46 @@ describe("los métodos que los Safari viejos no traen, en la herramienta de quie
     expect(usosProhibidos('// Object["hasOwn"](o, k)')).toEqual([]);
   });
 });
+
+/**
+ * `docs/architecture.md` dice desde qué navegadores anda cada página. Lo que dice no se puede quedar viejo sin que nadie lo
+ * note: si cambia el `target` del armado, o si una de las excepciones de `src/stellar/` deja de usar un método que los Safari
+ * viejos no traen (o suma uno), el texto se vuelve a medir.
+ */
+describe("docs/architecture.md: desde qué navegadores anda cada página", () => {
+  const raiz = join(SRC, "..");
+  const documento = (): string => readFileSync(join(raiz, "docs", "architecture.md"), "utf8").split("\r\n").join("\n");
+  const seccion = (): string => {
+    const texto = documento();
+    const desde = texto.indexOf("### Navegadores que soportan cada página");
+    expect(desde).toBeGreaterThanOrEqual(0);
+    const hasta = texto.indexOf("\n### ", desde + 5);
+    return texto.slice(desde, hasta === -1 ? undefined : hasta);
+  };
+
+  it("dice el target del armado tal como está en vite.config.ts", () => {
+    const config = readFileSync(join(raiz, "vite.config.ts"), "utf8");
+    const target = /build:\s*\{[^}]*?target:\s*"([^"]+)"/.exec(config)?.[1];
+    expect(target, "el target de build en vite.config.ts").toBeDefined();
+    expect(seccion()).toContain(`build.target: "${target}"`);
+  });
+
+  it("nombra cada archivo excepcionado de src/stellar/ que todavía usa un método que los Safari viejos no traen", () => {
+    const sinNombrar = [...EXCEPCIONES_STELLAR].filter((ruta) => {
+      const usos = usosProhibidos(readFileSync(join(SRC, ruta), "utf8")).filter((uso) => !uso.includes("replaceAll"));
+      return usos.length > 0 && !seccion().includes(`src/${ruta}`);
+    });
+    expect(sinNombrar).toEqual([]);
+  });
+
+  it("la tabla da una versión de Safari, de Chrome y de Firefox en cada fila", () => {
+    const filas = seccion().split("\n").filter((linea) => /^\| (Celular|El mismo|Herramienta|La misma)/.test(linea));
+    expect(filas.length).toBeGreaterThanOrEqual(5);
+    for (const fila of filas) {
+      const celdas = fila.split("|").map((c) => c.trim());
+      expect(celdas[2], fila).toMatch(/^\d+(\.\d+)?$/);
+      expect(celdas[3], fila).toMatch(/^\d+$/);
+      expect(celdas[4], fila).toMatch(/^\d+$/);
+    }
+  });
+});

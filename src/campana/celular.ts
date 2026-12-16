@@ -333,7 +333,7 @@ export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [
   15_000, 30_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000,
 ];
 
-/** El ritmo de Ganaste cuando el código ya está a la vista. */
+/** El ritmo de Ganaste cuando el código ya está a la vista, y el de quien no ganó o salió de la lista. */
 const CONSULTA_DE_GANASTE_MS = 60_000;
 
 /**
@@ -1171,7 +1171,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Ganaste, en una campaña de personas, pide el código unos 10 minutos con las esperas de arriba y después para hasta un toque
     // o una vuelta a la pestaña. Quien ya lo tiene sigue con la consulta de cada minuto.
     if (pantalla === "gano") return esperandoElCodigo() ? (ESPERAS_DEL_CODIGO_MS[sinCodigo] ?? null) : CONSULTA_DE_GANASTE_MS;
-    if (pantalla === "otra") return 60_000;
+    // Quien salió de la lista también: si quien organiza la dejó volver, la pantalla pasa sola a poder anotarse.
+    if (pantalla === "otra" || pantalla === "salio") return CONSULTA_DE_GANASTE_MS;
     // Solo personas: antes de la primera pantalla, la consulta propia por la llave que quedó sin respuesta se repite a este ritmo.
     return pantalla === "inicial" && sinRespuesta > 0 ? 15_000 : null;
   };
@@ -1329,14 +1330,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       pintarTerminoSinResultado(raiz, deps);
       return;
     }
-    if (estado.pantalla === "sin-red") {
+    if (estado.pantalla === "sin-red" || estado.pantalla === "pase") {
       const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
-      if (seccion) pintarEstadoDeCarga(seccion, deps.tx, "sin-red", () => void iniciar());
-      return;
-    }
-    if (estado.pantalla === "pase") {
-      const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
-      if (seccion) pintarEstadoDeCarga(seccion, deps.tx, "pase-vencido");
+      // Probar de nuevo sale solo sin conexión: con el pase vencido se escanea el QR otra vez.
+      if (seccion) pintarEstadoDeCarga(seccion, deps.tx, estado.pantalla === "pase" ? "pase-vencido" : "sin-red", () => void iniciar());
       return;
     }
     if (estado.pantalla === "llena" || estado.pantalla === "apagada") {
@@ -1397,19 +1394,15 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     pintar();
   }
 
-  function guardar(cambios: Partial<MemoriaDeCampana> = {}): void {
+  function guardar(cambios: Pick<MemoriaDeCampana, "fase"> & Partial<MemoriaDeCampana>): void {
     const cuenta = estado.sesion?.cuenta ?? estado.memoria?.cuenta;
     if (!cuenta) return;
     const anterior = estado.memoria;
     const memoria: MemoriaDeCampana = {
       cuenta,
-      fase: cambios.fase ?? estado.propio?.fase ?? anterior?.fase ?? "abierta",
-      resultado: cambios.resultado === undefined
-        ? anterior?.resultado ?? null
-        : cambios.resultado,
-      comprobante: cambios.comprobante === undefined
-        ? anterior?.comprobante ?? null
-        : cambios.comprobante,
+      resultado: anterior?.resultado ?? null,
+      comprobante: anterior?.comprobante ?? null,
+      ...cambios,
       guardado: deps.ahora(),
       // Solo personas: el premio escrito y sus datos, para armarlo en el idioma de quien mira cuando la sala ya no esté.
       ...(deps.persona ? { premio: premioDeQuienGano(deps), premioDatos: premioRecordado(deps) } : {}),
@@ -1419,11 +1412,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   }
 
   async function pedirResultado(): Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red"> {
-    try {
-      return await deps.resultado();
-    } catch {
-      return "red";
-    }
+    return deps.resultado().catch(() => "red" as const);
   }
 
   async function mostrarSorteoPublico(): Promise<void> {
@@ -1435,10 +1424,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   }
 
   async function mostrarFasePublica(fase: Fase): Promise<void> {
-    if (fase === "lista") ir("lista");
-    else if (fase === "abierta") ir("previa");
-    else if (fase === "cerrada" || fase === "sellada") ir("cerrada");
-    else await mostrarSorteoPublico();
+    if (fase === "sorteada") await mostrarSorteoPublico();
+    else ir(fase === "abierta" ? "previa" : fase === "sellada" ? "cerrada" : fase);
   }
 
   /**
@@ -1516,6 +1503,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
   }
 
+  /** La sala le dijo a la llave de este celular que salió de la lista. */
+  let salioPorSuLlave = false;
+
   async function aplicarPropio(propio: EstadoPropio): Promise<void> {
     if (desmontado) return;
     // Con la lista cerrada el sorteo se acerca: si el trozo de después no llegó, se pide ya, sin esperar a la consulta siguiente.
@@ -1530,10 +1520,20 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       pase: estado.publico?.pase ?? "sin",
     };
     if (propio.quitada) {
+      salioPorSuLlave = true;
       estado.motivoSalida = propio.quitada;
-      guardar({ fase: propio.fase });
+      // Nadie está anotada antes de abrir: con esa fase el recuerdo dice que salió, y al recargar no se muestra la espera.
+      guardar({ fase: "lista" });
       ir("salio");
       return;
+    }
+    // La sala solo dice `quitada` a la llave de la fila que se quitó. A otro celular de la misma persona le contesta siempre que no
+    // está anotada, también si sigue afuera: sin haberlo dicho antes a este celular no quiere decir que la dejaron volver.
+    if (estado.pantalla === "salio" && !salioPorSuLlave) return;
+    // Salió y la dejaron volver: se olvida el recuerdo y se empieza de nuevo, con lo que la campaña permita ahora.
+    if (estado.pantalla === "salio" && !propio.anotada) {
+      borrarMemoria(deps.memoria, deps.sala);
+      return iniciar();
     }
     if (propio.fase === "sorteada") {
       const vale = alSalir();
@@ -1611,14 +1611,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       cierraMs: estado.publico?.cierraMs ?? deps.campana.cierraMs,
       anotada: true,
     };
-    if (memoria.resultado === "gano") {
-      estado.festejoGrandeHecho = true;
-      ir("gano");
-    } else if (memoria.resultado === "otra") {
-      ir("otra");
-    } else {
-      ir("adentro");
-    }
+    if (memoria.resultado === "gano") estado.festejoGrandeHecho = true;
+    salioPorSuLlave = memoria.fase === "lista";
+    ir(memoria.resultado ?? (memoria.fase === "lista" ? "salio" : "adentro"));
   }
 
   async function iniciar(): Promise<void> {
@@ -1629,12 +1624,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // y no después de ella.
     if (memoria?.resultado) bajarDespues();
     const vale = alSalir();
-    let publico: EstadoPublico | "red" | "terminada";
-    try {
-      publico = await deps.publico();
-    } catch {
-      publico = "red";
-    }
+    const publico = await deps.publico().catch(() => "red" as const);
     if (!vale()) return;
     if (publico === "red") {
       ir("sin-red");
@@ -1654,11 +1644,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // sala con la cuenta que recuerda este navegador y la llave del celular), y retomarla son varios pedidos por recarga. Se
     // retoma cuando haga falta: al tocar Entrar, al confirmar el correo o al ir a recibir el premio.
     if (!memoria) {
-      try {
-        sesion = await deps.sesion();
-      } catch {
-        sesion = null;
-      }
+      sesion = await deps.sesion().catch(() => null);
     }
     if (!vale()) return;
     estado.sesion = sesion;
@@ -1716,7 +1702,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // y su Probar de nuevo. Se empieza otra vez: lo público y, con la llave, lo propio.
     const porLaLlave = sinRespuesta > 0 && (estado.pantalla === "inicial" || estado.pantalla === "cerrada" || estado.pantalla === "sorteada");
     if (!porLaLlave && estado.pantalla !== "previa" && estado.pantalla !== "hola" && estado.pantalla !== "adentro"
-      && estado.pantalla !== "gano" && estado.pantalla !== "otra") return;
+      && estado.pantalla !== "gano" && estado.pantalla !== "otra" && estado.pantalla !== "salio") return;
     // En la ventana del resultado, al volver a la pestaña se pregunta por el resultado y no por la consulta propia.
     if (!porLaLlave && sorteo?.consulta()?.cadaMs != null) {
       await preguntarResultado();
@@ -1727,12 +1713,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (porLaLlave) await iniciar();
       else if (estado.pantalla === "previa" || estado.pantalla === "hola") {
         const vale = alSalir();
-        let publico: EstadoPublico | "red" | "terminada";
-        try {
-          publico = await deps.publico();
-        } catch {
-          publico = "red";
-        }
+        const publico = await deps.publico().catch(() => "red" as const);
         if (!vale() || publico === "red") return;
         ultimaRespuesta = deps.ahora();
         if (publico === "terminada") {
@@ -1823,9 +1804,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     if (resultado.motivo === "quitada") {
       const propio = await pedirPropio();
-      estado.motivoSalida = propio !== "red" && propio !== "terminada" && propio.quitada
-        ? propio.quitada
-        : "otro";
+      if (propio !== "red" && propio !== "terminada" && propio.quitada) return aplicarPropio(propio);
+      salioPorSuLlave = false;
+      estado.motivoSalida = "otro";
       ir("salio");
       return;
     }

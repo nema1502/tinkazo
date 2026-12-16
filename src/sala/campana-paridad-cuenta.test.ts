@@ -104,12 +104,15 @@ class Rastro {
   }
 }
 
+/** Las tablas que se sumaron después de grabar la foto (`workers/sala/src/volver.ts`): no cambian ninguna de las de antes. */
+const TABLAS_SUMADAS = ["campana_quitadas_nombres"];
+
 /** Lo que la sala guarda por dentro y no depende del azar: tablas, claves y valores fijos. */
 function foto(mundo: MundoDeSala, id: string): unknown {
   const sala = `sala:${id}`;
   const q = (consulta: string) => mundo.ejecutar(sala, consulta);
   return {
-    tablas: q("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"),
+    tablas: q("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").filter((t) => !TABLAS_SUMADAS.includes(String(t.name))),
     claves: q("SELECT k FROM sala ORDER BY k").map((f) => f.k),
     datos: q(
       "SELECT k, v FROM sala WHERE k IN ('fase','cierra','premios','sorteo','lista','ganadoras','comprobante'," +

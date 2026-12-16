@@ -46,13 +46,17 @@ const AHORA = 1_800_000_000;
 const NOTA = "tk:premio:77:0";
 const usdc = new Asset(USDC_MAINNET.code, USDC_MAINNET.issuer);
 
-/** El pago de un premio como lo arma la página: un solo pago de 1 dólar digital a quien ganó, con la nota del premio. */
-function armarPremio(o: { destino?: string; monto?: string; nota?: string; secuencia?: string } = {}): Transaction {
-  return new TransactionBuilder(new Account(P, o.secuencia ?? "10"), { fee: "1000", networkPassphrase: Networks.PUBLIC })
-    .addOperation(Operation.payment({ destination: o.destino ?? GANA, asset: usdc, amount: o.monto ?? "1.0000000" }))
-    .addMemo(Memo.text(o.nota ?? NOTA))
-    .setTimeout(240)
-    .build();
+/**
+ * El pago de un premio como lo arma la página para la cuenta de Google: 1 dólar digital entero a quien ganó y después el costo
+ * del envío (0,50) a la cuenta de cobros, con la nota del premio. `costo: null` lo arma sin el costo, como antes.
+ */
+function armarPremio(o: { destino?: string; monto?: string; nota?: string; secuencia?: string; costo?: string | null; cobros?: string } = {}): Transaction {
+  const b = new TransactionBuilder(new Account(P, o.secuencia ?? "10"), { fee: "1000", networkPassphrase: Networks.PUBLIC }).addOperation(
+    Operation.payment({ destination: o.destino ?? GANA, asset: usdc, amount: o.monto ?? "1.0000000" }),
+  );
+  const costo = o.costo === undefined ? "0.5000000" : o.costo;
+  if (costo !== null) b.addOperation(Operation.payment({ destination: o.cobros ?? COBROS, asset: usdc, amount: costo }));
+  return b.addMemo(Memo.text(o.nota ?? NOTA)).setTimeout(240).build();
 }
 /** Lo que la persona vio: la cuenta que paga, quien ganó según la lista sellada, el monto y la nota del premio. */
 const PEDIDO = { cuenta: P, destino: GANA, monto: "1.0000000", nota: NOTA };
@@ -114,6 +118,7 @@ const pagosDeSiempre = (): Record<string, unknown> => ({
   retiro: true,
   altaPremio: false,
   costoRetiro: { usdc: "0.50", monto: 5_000_000 },
+  costoPremio: { usdc: "0.50", monto: 5_000_000 },
   enCurso: null,
 });
 const tomado = (t: Transaction, estado = "ok"): Respuesta => ({
@@ -282,6 +287,63 @@ describe("la regla del premio, antes de pedir nada", () => {
     servicio.pagos = { ...pagosDeSiempre(), premio: false };
     expect(await pollarWallet.pagarPremio(armarPremio().toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "ahora-no" });
     expect(veces("signTx")).toBe(0);
+  });
+});
+
+describe("el costo del envío, el mismo que dentro de una campaña", () => {
+  it("un premio sin los 0,50 (un solo pago, como antes) no pasa la regla: sin firma ni servicio", async () => {
+    expect(await pollarWallet.pagarPremio(armarPremio({ costo: null }).toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "regla" });
+    expect(veces("signTx")).toBe(0);
+    expect(consultasAlCupo).toEqual([]);
+  });
+
+  it("otro costo que el de la configuración, u otra cuenta que la de cobros, no pasa la regla", async () => {
+    for (const t of [armarPremio({ costo: "0.4000000" }), armarPremio({ costo: "1.0000000" }), armarPremio({ cobros: Keypair.random().publicKey() })]) {
+      expect(await pollarWallet.pagarPremio(t.toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "regla" });
+    }
+    expect(veces("signTx")).toBe(0);
+    expect(pedidosAlPago).toEqual([]);
+  });
+
+  it("un premio de menos de 1 dólar digital no se paga con la cuenta: sin firma ni servicio", async () => {
+    const chico = armarPremio({ monto: "0.9999999" });
+    expect(await pollarWallet.pagarPremio(chico.toXDR(), { ...PEDIDO, monto: "0.9999999" })).toEqual({ estado: "no-salio", motivo: "regla" });
+    expect(veces("signTx")).toBe(0);
+    expect(consultasAlCupo).toEqual([]);
+  });
+
+  it("sin el costo configurado en el sitio no se pide nada: el servicio no paga un premio sin su costo", async () => {
+    vi.stubEnv("VITE_RETIRO_COSTO", "");
+    expect(await pollarWallet.pagarPremio(armarPremio().toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "ahora-no" });
+    expect(veces("signTx")).toBe(0);
+    expect(consultasAlCupo).toEqual([]);
+  });
+
+  it("un servicio de antes, que no dice el costo del premio, no recibe el pedido de la firma", async () => {
+    const { costoPremio: _sinElCosto, ...deAntes } = pagosDeSiempre();
+    servicio.pagos = deAntes;
+    expect(await pollarWallet.pagarPremio(armarPremio().toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "ahora-no" });
+    expect(consultasAlCupo).toHaveLength(1);
+    expect(veces("signTx")).toBe(0);
+  });
+
+  it("un servicio que exige otro costo del premio tampoco", async () => {
+    servicio.pagos = { ...pagosDeSiempre(), costoPremio: { usdc: "0.40", monto: 4_000_000 } };
+    expect(await pollarWallet.pagarPremio(armarPremio().toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "ahora-no" });
+    expect(veces("signTx")).toBe(0);
+  });
+
+  it("con los 0,50 se firma y va al servicio tal cual: el premio entero a quien ganó y el costo a cobros, en un solo sobre", async () => {
+    const t = armarPremio();
+    laFirmaSale(t);
+    servicio.respuestas = [tomado(t)];
+    expect(await pollarWallet.pagarPremio(t.toXDR(), PEDIDO)).toEqual({ estado: "salio", hash: hashDe(t) });
+    expect(pedidosAlPago).toEqual([{ forma: "premio", xdr: firmada(t) }]);
+    const enviado = TransactionBuilder.fromXDR(String(pedidosAlPago[0]?.xdr), Networks.PUBLIC) as Transaction;
+    expect(enviado.operations.map((op) => (op.type === "payment" ? [op.destination, op.amount] : null))).toEqual([
+      [GANA, "1.0000000"],
+      [COBROS, "0.5000000"],
+    ]);
   });
 });
 

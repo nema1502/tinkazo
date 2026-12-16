@@ -88,7 +88,7 @@ describe("el panel y el paso de pasar la lista", () => {
     (filaDe(p, 1).querySelector('button[data-motivo="otro"]') as HTMLButtonElement).click();
     expect(llamadas.length).toBeGreaterThanOrEqual(2);
     expect(llamadas[llamadas.length - 1]?.quitas()).toEqual([1]);
-    await m.correr(5_100);
+    await m.correr(30_100);
     expect(llamadas[llamadas.length - 1]?.quitas()).toEqual([]);
   });
 
