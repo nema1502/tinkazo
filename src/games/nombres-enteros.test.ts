@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { corto, planCarrera } from "./llamas/carrera-show";
+import { planCarrera } from "./llamas/carrera-show";
 import { ctxDe } from "./llamas/carrera-prueba";
-import { formasDe, planNombres } from "./nombres";
+import { formasDe, nombresDelJuego, planNombres } from "./nombres";
 import { esNombreEntero, ponerNombresEnteros } from "./nombres-enteros";
 
 /**
@@ -14,19 +14,15 @@ const EQUIPOS = ["Las Wawas", "Los Cóndores", "Team Rocket Andino", "Byte Club"
 afterEach(() => ponerNombresEnteros([]));
 
 describe("nombres enteros", () => {
-  it("sin equipos, el nombre de dos palabras se sigue acortando como el de una persona", () => {
-    expect(esNombreEntero("Las Wawas")).toBe(false);
-    expect(corto("Las Wawas")).toBe("Las W.");
-    expect(formasDe("María Quispe")).toEqual(["M", "María", "María Q.", "María Quispe"]);
+  it("sin equipos, el nombre de una persona va con su primer apellido y, si no entra, con la inicial", () => {
+    expect(esNombreEntero("Byte Club")).toBe(false);
+    expect(formasDe("María Fernanda Quispe Mamani")).toEqual(["M", "María Q.", "María Quispe", "María Fernanda Quispe Mamani"]);
   });
 
   it("el nombre de un equipo va entero en el relator y en las fichas, menos en la inicial", () => {
     ponerNombresEnteros(EQUIPOS);
-    expect(corto("Las Wawas")).toBe("Las Wawas");
-    expect(corto("Los Tarijeños de la Luna")).toBe("Los Tarijeños de la Luna");
-    expect(formasDe("Las Wawas")).toEqual(["L", "Las Wawas", "Las Wawas", "Las Wawas"]);
-    // Una persona que no es un equipo se acorta igual que siempre.
-    expect(corto("María Quispe Mamani")).toBe("María M.");
+    expect(nombresDelJuego(["Team Rocket Andino", "Byte Club", "María Quispe Mamani"])).toEqual(["Team Rocket Andino", "Byte Club", "María Quispe"]);
+    expect(formasDe("Byte Club")).toEqual(["B", "Byte Club", "Byte Club", "Byte Club"]);
   });
 
   it("el plan de nombres no les cambia el nivel 3 por distinguirlos", () => {

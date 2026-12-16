@@ -1,7 +1,8 @@
 import { T, getLang, t } from "../i18n";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { drawAvatar, paceFactor, setGameLength, type Beacon } from "../state";
-import { INK, WINNER_HOLD, chrome, clamp, drawFlag, ease, mount, drawWinnerPlate, flashScreen, shorten, winnerNames, winnersLabel } from "./overlay";
+import { INK, WINNER_HOLD, chrome, clamp, drawFlag, ease, mount, drawWinnerPlate, flashScreen, winnerNames, winnersLabel } from "./overlay";
+import { nombreEnCaja, planNombres, type Formas } from "./nombres";
 import { writeStory } from "./drama";
 import { FALSA, T_BRAKE, T_CREEP, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND } from "./pixi/wheel-beats";
 import { W0, planWheelMotion } from "./pixi/wheel-motion";
@@ -59,6 +60,8 @@ export function wheelSpin(
   // La animación se centra en el primero; el cartel y el narrador cantan
   // a todos. Con tres premios sorteados, la sala tiene que oír tres nombres.
   const winnerIdx = winners[0] ?? 0;
+  /** Cómo se llama cada uno en la rueda y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const formas = planNombres(names).formas;
   const st = mount(beacon, done, () => skip());
   if (!st) {
     done();
@@ -258,14 +261,14 @@ export function wheelSpin(
     // que se traba.
     if (tAll >= T_CREEP + 0.6 && tAll < T_HOLD && w < 2.5 && cur !== namedCur) {
       namedCur = cur;
-      say(T[getLang()].cWheelOn(names[cur] ?? ""), 0.55);
+      say(T[getLang()].cWheelOn(formas[cur]?.[2] ?? ""), 0.55);
     }
     // Con cierre, no con ventana. Una ventana de 0,05 s de juego dura cuatro o
     // cinco cuadros, así que `say` se disparaba cuatro o cinco veces y cada una
     // cancelaba a la anterior: el narrador tartamudeaba, y justo en el clímax.
     if (tAll >= T_HOLD && !saidPeg) {
       saidPeg = true;
-      say(falsa ? T[getLang()].cWheelFalse(names[cur] ?? "") : t("cWheelPeg"), 0.9);
+      say(falsa ? T[getLang()].cWheelFalse(formas[cur]?.[2] ?? "") : t("cWheelPeg"), 0.9);
     }
     // La parada falsa se resuelve: se destraba y avanza uno o dos gajos, o se
     // queda en el nombrado.
@@ -541,7 +544,6 @@ export function wheelSpin(
     c.fillRect(0, 0, on ? 26 * k : 10 * k, hgt);
     const av = Math.min(hgt * 0.62, 44 * k);
     drawAvatar(c, names[idx] ?? "", 36 * k, (hgt - av) / 2, av);
-    const label = names[idx] ?? "";
     const tx = 36 * k + av + 12 * k;
     // El tope por alto de placa existe para que no reviente el renglón; el
     // tope por ancho, para que un nombre entero entre antes de cortarlo. En
@@ -550,9 +552,8 @@ export function wheelSpin(
     c.textAlign = "left";
     c.textBaseline = "middle";
     c.fillStyle = dark ? "#f6efe2" : INK;
-    let cut = label.length;
-    while (cut > 4 && c.measureText(shorten(label, cut)).width > w - tx - 14 * k) cut--;
-    c.fillText(shorten(label, cut), tx, hgt / 2);
+    const en = nombreEnCaja(formas[idx] as Formas, 3, w - tx - 14 * k, (s) => c.measureText(s).width);
+    c.fillText(en.texto, tx, hgt / 2, w - tx - 14 * k);
     c.textBaseline = "alphabetic";
     c.restore();
   }

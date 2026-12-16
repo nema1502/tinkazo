@@ -2,6 +2,7 @@ import { T, getLang, t } from "../i18n";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { paceFactor, setGameLength, type Beacon } from "../state";
 import { INK, WINNER_HOLD, chrome, clamp, ease, mount, drawWinnerPlate, flashScreen, winnerNames, winnersLabel } from "./overlay";
+import { nombresDelJuego } from "./nombres";
 import { writeStory } from "./drama";
 
 /**
@@ -73,6 +74,8 @@ export function tombola(
   done: () => void,
 ): void {
   const winnerIdx = winners[0] ?? 0;
+  /** Cómo se llama cada uno en el juego y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   const st = mount(beacon, done, () => skip());
   if (!st) {
     done();
@@ -835,7 +838,7 @@ export function tombola(
       chip(`${t("cTomNum")} ${num}`, x + r + 10 * k, y - r - 6 * k, 1, 1.4);
     }
     if (tAll >= tLand && tAll < tCrown) {
-      chip(names[winnerIdx] ?? "", cup.x - 60 * k, cup.y - 60 * k, clamp((tAll - tLand) / 0.2, 0, 1), 1.5);
+      chip(cortos[winnerIdx] ?? "", cup.x - 60 * k, cup.y - 60 * k, clamp((tAll - tLand) / 0.2, 0, 1), 1.5, false, names[winnerIdx]);
     }
   }
 

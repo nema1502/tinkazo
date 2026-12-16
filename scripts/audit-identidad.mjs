@@ -8,7 +8,7 @@
  * por primera vez cada nombre, en la escena o en el HUD, antes de que salga el
  * cartel del ganador (`identidadDe` en src/games/pixi/stage.ts). Un nombre cuenta
  * si se ve entero en pantalla, con opacidad de 0,6 o más y un alto de al menos
- * 2,6% de la pantalla (la regla de la letra, `docs/marca.md`); las etiquetas cortas ("María Q.") cuentan si no se
+ * 2,6% de la pantalla (la regla de la letra, `docs/marca.md`); las formas cortas ("María G.") cuentan si no se
  * confunden con otro nombre.
  *
  * Se pidió el 4 de octubre de 2026, mirando la tómbola: salía el número
@@ -17,9 +17,10 @@
  * - **Con 8, todos se ven** antes del ganador, en todos los juegos.
  * - **Con 18, se ven 9 de cada 10** en los juegos que prometen 18 o más.
  * - Con 30 y con 50, cuántos: se informa, sin aprobar ni rechazar todavía.
- * - **El nombre entero** (la versión estricta): el texto es igual al nombre, sin
- *   cortes ni iniciales. La carrera de hasta 30 promete que cada uno lo ve
- *   completo antes del ganador (`COMPLETOS`): con 8, con 18 y con 30, todos.
+ * - **Con su apellido** (la versión estricta): el texto es la forma del juego
+ *   (el nombre y el primer apellido) o el nombre entero, no solo la inicial. La
+ *   carrera de hasta 30 promete que cada uno se ve así antes del ganador
+ *   (`COMPLETOS`): con 8, con 18 y con 30, todos.
  *
  * Todos prometen hasta 200 (la ruleta, con más de veinticuatro, reúne grupos en
  * cada gajo; con más de 200 pasa a la tómbola): cada juego se mide hasta lo que promete.
@@ -51,9 +52,9 @@ import { juegosDe } from "./lib/juegos.mjs";
  */
 const PROMETE = {};
 /**
- * Hasta cuántos promete mostrar a cada uno con su nombre ENTERO antes del
- * ganador. La carrera lo cumple hasta 30 (el pelotón, y los ocho de la final
- * con su nombre completo); lo demás se informa sin aprobar ni rechazar.
+ * Hasta cuántos promete mostrar a cada uno con su apellido antes del ganador.
+ * La carrera lo cumple hasta 30 (el cartel de la salida y las fichas); lo
+ * demás se informa sin aprobar ni rechazar.
  */
 const COMPLETOS = { race: 30 };
 /** Índice del ganador en la escena fija (`?pose=`): la cuarta persona de la lista. */
@@ -158,12 +159,12 @@ try {
       if (gente === 8) check(`con 8${conPremios}, todos se ven`, vistos.length === r.est.n, detalle);
       else if (gente === 18) check(`con 18${conPremios}, se ven 9 de cada 10`, vistos.length >= Math.ceil(r.est.n * 0.9), detalle);
       else console.log(`  · con ${gente}: ${detalle}`);
-      // El nombre entero, la versión estricta: se informa siempre y se exige donde se promete.
+      // Con su apellido, la versión estricta: se informa siempre y se exige donde se promete.
       const enteros = (r.est.completos ?? []).filter((t) => t >= 0);
       const faltan = (r.est.completos ?? []).map((t, i) => (t < 0 ? i : -1)).filter((i) => i >= 0);
-      const detalleE = `${enteros.length} de ${r.est.n} con el nombre entero${enteros.length ? `; el último, a los ${Math.max(...enteros).toFixed(1)} s` : ""}`;
+      const detalleE = `${enteros.length} de ${r.est.n} con su apellido${enteros.length ? `; el último, a los ${Math.max(...enteros).toFixed(1)} s` : ""}`;
       fila[`e${gente}`] = `${Math.round((enteros.length / r.est.n) * 100)}%`;
-      if (gente <= (COMPLETOS[juego] ?? 0)) check(`con ${gente}, todos ven su nombre entero antes del ganador`, enteros.length === r.est.n, `${detalleE}${faltan.length ? `; faltan los puestos ${faltan.slice(0, 8).join(", ")}` : ""}`);
+      if (gente <= (COMPLETOS[juego] ?? 0)) check(`con ${gente}, todos se ven con su apellido antes del ganador`, enteros.length === r.est.n, `${detalleE}${faltan.length ? `; faltan los puestos ${faltan.slice(0, 8).join(", ")}` : ""}`);
       else console.log(`  · con ${gente}: ${detalleE}`);
       // El ganador lo fija la escena fija: la cuarta persona (`W3` en src/main.ts).
       // Tiene que leerse antes del cartel, si no nadie sabe de quién es.
@@ -181,7 +182,7 @@ try {
 console.log("\nCuántos se ven antes del ganador:");
 console.log(`  juego       ${GENTE.map((g) => `con ${g}`.padStart(8)).join("")}`);
 for (const f of resumen) console.log(`  ${f.juego.padEnd(12)}${GENTE.map((g) => String(f[g] ?? "").padStart(8)).join("")}`);
-console.log("\nCuántos ven su nombre entero antes del ganador:");
+console.log("\nCuántos se ven con su apellido antes del ganador:");
 for (const f of resumen) console.log(`  ${f.juego.padEnd(12)}${GENTE.map((g) => String(f[`e${g}`] ?? "").padStart(8)).join("")}`);
 const malos = checks.filter((c) => !c.ok);
 console.log(`\n${malos.length ? "RECHAZADO" : "APROBADO"}: ${checks.length - malos.length}/${checks.length} comprobaciones`);

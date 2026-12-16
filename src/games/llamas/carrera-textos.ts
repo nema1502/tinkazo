@@ -5,8 +5,8 @@ import type { Textos } from "../pixi/kit";
 /**
  * Lo que dice el relator de la carrera: seis palabras o menos, un nombre por
  * línea como mucho y ningún número (los números van en el marcador). El ritmo lo
- * llevan el cuerpo y el sonido, no la voz. Los nombres llegan cortos (nombre de
- * pila e inicial): el nombre entero está en el cartel de la salida.
+ * llevan el cuerpo y el sonido, no la voz. Los nombres llegan como corren (el
+ * nombre y el primer apellido): el entero es de quien gana.
  *
  * En la final los momentos (se plantó, tropezó, viene de atrás, mano a mano) no
  * llevan nombre: nombrarlos decía quién gana. Los nombres de la final son los de

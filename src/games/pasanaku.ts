@@ -1,7 +1,8 @@
 import { T, getLang, t } from "../i18n";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { paceFactor, setGameLength, type Beacon } from "../state";
-import { INK, WINNER_HOLD, chrome, clamp, drawFlag, ease, mount, drawWinnerPlate, flashScreen, shorten, winnerNames, winnersLabel } from "./overlay";
+import { INK, WINNER_HOLD, chrome, clamp, drawFlag, ease, mount, drawWinnerPlate, flashScreen, winnerNames, winnersLabel } from "./overlay";
+import { nombresDelJuego } from "./nombres";
 import { writeStory } from "./drama";
 
 /**
@@ -74,6 +75,8 @@ export function pasanaku(
   // La animación se centra en el primero; el cartel y el narrador cantan
   // a todos. Con tres premios sorteados, la sala tiene que oír tres nombres.
   const winnerIdx = winners[0] ?? 0;
+  /** Cómo se llama cada uno en el juego y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   const st = mount(beacon, done, () => skip());
   if (!st) {
     done();
@@ -279,7 +282,7 @@ export function pasanaku(
       // su línea duraba un cuarto de segundo antes de que la pisara la corona.
       if (tAll - lastOut > 0.5 && alive().length <= 8 && keep > 1) {
         lastOut = tAll;
-        say(T[getLang()].cPasOut(names[q.idx] ?? ""), 0.5);
+        say(T[getLang()].cPasOut(cortos[q.idx] ?? ""), 0.5);
       }
     }
   }
@@ -329,7 +332,7 @@ export function pasanaku(
     if (phase === "cinch") {
       if (susto && !saidSusto && tAll >= SUSTO + 0.25) {
         saidSusto = true;
-        say(T[getLang()].cPasClose(names[winnerIdx] ?? ""), 0.8);
+        say(T[getLang()].cPasClose(cortos[winnerIdx] ?? ""), 0.8);
         beep(note(1), 0.1, "square", 0.05);
         setTimeout(() => beep(note(8), 0.12, "triangle", 0.045), 80);
       }
@@ -781,7 +784,7 @@ export function pasanaku(
       [...live]
         .sort((a, bb) => a.y - bb.y)
         .forEach((q, i) => {
-          chip(names[q.idx] ?? "", q.x + r + 6 * k, q.y - r - 10 * k - liftK * 70 * k - i * 26 * k, 1);
+          chip(cortos[q.idx] ?? "", q.x + r + 6 * k, q.y - r - 10 * k - liftK * 70 * k - i * 26 * k, 1, 1, false, names[q.idx]);
         });
     }
     if (tem) c.restore();

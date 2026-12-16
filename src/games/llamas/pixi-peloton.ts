@@ -4,7 +4,7 @@ import { T, getLang } from "../../i18n";
 import { beep, note } from "../../sound";
 import { vibrar } from "../../vibrar";
 import { emblemasDe, type Emblema } from "../emblemas";
-import { ajustar, mediana, nivelBase, nivelesDe, nivelPorCantidad, planNombres, type Nivel, type PlanNombres } from "../nombres";
+import { ajustar, mediana, nivelBase, nivelPorCantidad, planNombres, type Nivel, type PlanNombres } from "../nombres";
 import { CREAM, INK, MONO, YELLOW, hash, seeded, type PixiStage } from "../pixi/stage";
 import { ANUNCIO, AVISO, FINALISTAS, type PlanPeloton, type Terreno } from "./peloton-plan";
 import { disponerPeloton, reasignarCeldas, zonaPeloton, type Disposicion, type Lugar } from "./peloton-forma";
@@ -237,8 +237,7 @@ export function crearPeloton(h: Anfitrion): Peloton {
     celda.push(new Map(v.map((p, i) => [p, nuevas[i] as number])));
   }
 
-  /** Para cada estado: el nivel base y el de cada uno de los que siguen. */
-  const niveles: Map<number, Nivel>[] = [];
+  /** Para cada estado, el nivel de todos los que siguen. */
   const bases: Nivel[] = [];
   viv.forEach((v, j) => {
     const m = v.length;
@@ -248,8 +247,6 @@ export function crearPeloton(h: Anfitrion): Peloton {
     const previo = bases[j - 1] ?? 1;
     const b = Math.max(previo, nivelBase(m, lugar, med)) as Nivel;
     bases.push(b);
-    const nvs = nivelesDe(pn, v, b);
-    niveles.push(new Map(v.map((p, i) => [p, nvs[i] as Nivel])));
   });
 
   const fichas = new Map<string, Ficha>();
@@ -302,9 +299,9 @@ export function crearPeloton(h: Anfitrion): Peloton {
   const cola: (() => void)[] = [];
   viv.forEach((v, j) => {
     const d = disp[j] as Disposicion;
-    for (const p of v) cola.push(() => ficha(p, (niveles[j] as Map<number, Nivel>).get(p) ?? 1, false, d.cellW));
+    for (const p of v) cola.push(() => ficha(p, bases[j] as Nivel, false, d.cellW));
     const e = evs[j];
-    if (e) for (const p of e.personas) cola.push(() => ficha(p, 4, true));
+    if (e) for (const p of e.personas) cola.push(() => ficha(p, 3, true));
   });
   let hecho = 0;
   const precalentar = (cuantas: number): void => {
@@ -633,7 +630,7 @@ export function crearPeloton(h: Anfitrion): Peloton {
     }
 
     /* Las fichas. */
-    const nivelHoy = niveles[j] as Map<number, Nivel>;
+    const nivelHoy = bases[j] as Nivel;
     const pop = bases[j] !== (bases[j - 1] ?? bases[j]) ? 1 + 0.3 * Math.max(0, 1 - (t - tCambio(j)) / 0.35) : 1;
     for (const c of capaFichas.children) c.visible = false;
     const poner = (fi: Ficha, x: number, y: number, escala: number, alfa: number, z: number): void => {
@@ -656,9 +653,7 @@ export function crearPeloton(h: Anfitrion): Peloton {
       const l = llamas.get(p) as LlamaPelo;
       if (!l.root.visible && !echado) continue;
       if (!echado) {
-        const nv = nivelHoy.get(p);
-        if (nv === undefined) continue;
-        const fi = ficha(p, nv, false, dHoy.cellW);
+        const fi = ficha(p, nivelHoy, false, dHoy.cellW);
         const x = l.root.x, y = cabeza({ x: l.root.x, y: l.root.y, s: l.root.scale.x }) + 6 * u;
         // El vuelo al cartel de su carril.
         const k = h.lanes.indexOf(p);
@@ -677,10 +672,10 @@ export function crearPeloton(h: Anfitrion): Peloton {
         const dt = t - tCae;
         if (dt < 0) {
           // La segunda de una pareja todavía de pie un instante: conserva su ficha chica.
-          const fi = ficha(p, niveles[e as number]?.get(p) ?? 1, false, (disp[e as number] as Disposicion).cellW);
+          const fi = ficha(p, bases[e as number] ?? 1, false, (disp[e as number] as Disposicion).cellW);
           poner(fi, l.root.x, cabeza({ x: l.root.x, y: l.root.y, s: l.root.scale.x }) + 6 * u, 1, 1, 1000 + p);
         } else if (dt < GRANDE) {
-          const fi = ficha(p, 4, true);
+          const fi = ficha(p, 3, true);
           const crece = 1 + 0.18 * Math.sin(Math.min(1, dt / 0.35) * Math.PI) * 1;
           const sube = salida(dt / 0.4) * 22 * u;
           const alfa = dt > GRANDE - 0.25 ? (GRANDE - dt) / 0.25 : 1;

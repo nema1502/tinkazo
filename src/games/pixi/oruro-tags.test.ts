@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_LABEL_ITEMS, layoutLabels, type LabelItem } from "./pinata-labels";
 import {
-  MAX_TAGS, OUT_HOLD, OUT_FADE, ROLL_MAX_DURATION, estimateTagSize, idHash, outTreatment, planRollCall, rollCallAt, rollCallSlot, selectTags, tagBudget, tagName, type TagCandidate,
+  MAX_TAGS, OUT_HOLD, OUT_FADE, ROLL_MAX_DURATION, estimateTagSize, idHash, outTreatment, planRollCall, rollCallAt, rollCallSlot, selectTags, tagBudget, type TagCandidate,
 } from "./oruro-tags";
 
 const cand = (id: number, depth: number, extra: Partial<TagCandidate> = {}): TagCandidate => ({
@@ -55,7 +55,7 @@ describe("selectTags", () => {
   });
 });
 
-describe("tagBudget / estimateTagSize / tagName", () => {
+describe("tagBudget / estimateTagSize", () => {
   it("scales with area and stays within [0, MAX_TAGS]", () => {
     const sz = estimateTagSize(1.2, 12);
     const phone = tagBudget(390, 844, 100, 118, sz.w, sz.h);
@@ -79,14 +79,6 @@ describe("tagBudget / estimateTagSize / tagName", () => {
     expect(tagBudget(NaN, 844, 100, 118, 100, 20)).toBe(0);
     expect(tagBudget(390, 844, 100, 118, 100, NaN)).toBe(0);
     expect(estimateTagSize(NaN, 12).w).toBeGreaterThan(0);
-  });
-
-  it("shortens long names and keeps short ones", () => {
-    expect(tagName("Ana", 12)).toBe("Ana");
-    expect(tagName("Maximiliano Fernandez", 12)).toBe("Maximiliano…");
-    expect(Array.from(tagName("Maximiliano Fernandez", 12)).length).toBe(12);
-    expect(tagName("  Bo  ", 12)).toBe("Bo");
-    expect(tagName("", 12)).toBe("");
   });
 });
 
@@ -153,7 +145,7 @@ describe("selection + layoutLabels", () => {
   it("holds with 200 devils", () => run(390, 844, 100, 118, 1.2 * 0.93, 200));
 });
 
-describe("tie-break and name guards", () => {
+describe("tie-break", () => {
   it("breaks depth ties by hash of the id, not by lowest id", () => {
     const cs = Array.from({ length: 12 }, (_, i) => cand(i, 5));
     const a = selectTags(cs, 4, new Set()).shown;
@@ -162,10 +154,6 @@ describe("tie-break and name guards", () => {
     expect(a).not.toEqual([0, 1, 2, 3]);
     expect(idHash(3)).toBe(idHash(3));
     expect(idHash(3)).not.toBe(idHash(4));
-  });
-  it("tagName survives a non-finite max", () => {
-    expect(tagName("Maximiliano Fernandez", NaN)).toBe("Maximiliano…");
-    expect(tagName("Ana", Infinity)).toBe("Ana");
   });
 });
 
