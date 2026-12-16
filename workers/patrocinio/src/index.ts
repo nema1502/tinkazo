@@ -104,6 +104,7 @@ import { type DependenciasDeCrear, creacionEnElAire, hayCreaciones, terminarCrea
 import { Cerrojo, Desplegador } from "./llave/desplegador";
 import { RpcRedLlave } from "./llave/red-llave";
 import { type DependenciasDeSellar, duenoDeLaCuenta, haySellosPendientes, sellosSinDecidir, terminarSellos } from "./llave/sellar";
+import { FrenoDeSellar } from "./llave/freno-por-hora";
 import { GrupoDeSelladoras, asegurarSelladoras } from "./llave/selladoras";
 import { EVENTO_EN_EL_AIRE_MS, crearTablaDeRenta, eventoEnCurso, proximaEnElAire, proximaRenta, rentaEnElAire, vueltaDeRenta } from "./llave/renta";
 import { estadoDeLaLlave } from "./llave/estado-llave";
@@ -219,6 +220,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
    * promesa guardada sin esperas entre mirar y guardar, que se borra si armarla falla.
    */
   private selladorasDeLlave: { clave: string; listo: Promise<GrupoDeSelladoras> } | null = null;
+  /** El freno de sellar con la llave, por persona y por conexión (`llave/freno-por-hora.ts`): vive en la memoria del objeto. */
+  private readonly frenoDeSellar = new FrenoDeSellar();
 
   constructor(ctx: DurableObjectState, env: EnvPortero) {
     super(ctx, env);
@@ -288,6 +291,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       return {
         red: new RpcRedLlave(cfg.rpcUrls),
         selladoras,
+        freno: this.frenoDeSellar,
         envolver: (xdr) => envolverConPatrocinadora(xdr, { cuentaPatrocinadora: patrocinadora, firmante, inclusionBump: cfg.inclusionBump, passphrase: cfg.passphrase }),
         alQuedarEnElAire: () => void this.programar(),
       };

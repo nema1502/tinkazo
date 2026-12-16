@@ -5,7 +5,7 @@ import { Cupos } from "../cupos";
 import type { Red } from "../red";
 import { Portero, firmanteDe } from "../servicio";
 import { sqlDePrueba } from "../sqlite-prueba";
-import { AJUSTES_LLAVE, TOPES_LLAVE, creacionesPorHora, desafiosPorHora, frenosDelRegaloDeLlave, limitesDeTitular, llaveEnPausa, regaloDeLlaveCerrado, topeDeBolsa } from "./topes-llave";
+import { AJUSTES_LLAVE, TOPES_LLAVE, creacionesPorGrupoDia, creacionesPorHora, desafiosPorHora, frenosDelRegaloDeLlave, limitesDeTitular, llaveEnPausa, regaloDeLlaveCerrado, regalosPorGrupoDia, sellarPorHora, topeDeBolsa } from "./topes-llave";
 
 /**
  * Los topes de la llave: sus ajustes en caliente con techo en el código (por la ruta de ajustes de siempre), las bolsas, los
@@ -24,9 +24,9 @@ async function portero(env: Parameters<typeof leerConfig>[0] = {}, llave = true)
 }
 
 describe("los ajustes de la llave", () => {
-  it("son los nueve del contrato, cada uno con su valor por defecto y su techo", () => {
+  it("son los trece de la llave, cada uno con su valor por defecto y su techo", () => {
     expect(Object.values(AJUSTES_LLAVE).sort()).toEqual(
-      ["llave_pausa", "llave_bolsa_crear", "llave_bolsa_sello", "llave_bolsa_renta", "llave_sellos_mes", "llave_regalo_dia", "llave_regalo_hora", "llave_crear_hora", "llave_desafio_hora"].sort(),
+      ["llave_pausa", "llave_bolsa_crear", "llave_bolsa_sello", "llave_bolsa_renta", "llave_sellos_mes", "llave_regalo_dia", "llave_regalo_hora", "llave_crear_hora", "llave_desafio_hora", "llave_sellar_persona_hora", "llave_sellar_grupo_hora", "llave_regalo_grupo_dia", "llave_crear_grupo_dia"].sort(),
     );
     // El freno de desafíos por grupo de dirección: alto, porque un evento entero sale por la misma red.
     expect(TOPES_LLAVE.llave_desafio_hora).toEqual({ porDefecto: 2_000, techo: 20_000 });
@@ -37,6 +37,13 @@ describe("los ajustes de la llave", () => {
     expect(TOPES_LLAVE.llave_bolsa_sello).toEqual({ porDefecto: 8 * XLM, techo: 12 * XLM });
     expect(TOPES_LLAVE.llave_bolsa_renta).toEqual({ porDefecto: 2 * XLM, techo: 4 * XLM });
     expect(TOPES_LLAVE.llave_crear_hora.porDefecto).toBe(10);
+    // Los que cuentan por conexión: el de creaciones nace en 2 por día, como siempre, y se puede subir para un evento.
+    expect(TOPES_LLAVE.llave_crear_grupo_dia).toEqual({ porDefecto: 2, techo: 200 });
+    expect(TOPES_LLAVE.llave_regalo_grupo_dia).toEqual({ porDefecto: 5, techo: 1_000 });
+    expect([creacionesPorGrupoDia(() => undefined), creacionesPorGrupoDia(() => "40"), creacionesPorGrupoDia(() => "201"), creacionesPorGrupoDia(() => "0")]).toEqual([2, 40, 2, 2]);
+    expect([regalosPorGrupoDia(() => undefined), regalosPorGrupoDia(() => "40"), regalosPorGrupoDia(() => "1001"), regalosPorGrupoDia(() => "0")]).toEqual([5, 40, 5, 5]);
+    expect(sellarPorHora(() => undefined)).toEqual({ persona: 300, grupo: 3_000 });
+    expect(sellarPorHora((c) => (c === "llave_sellar_persona_hora" ? "3001" : "30000"))).toEqual({ persona: 300, grupo: 30_000 });
   });
 
   it("la ruta de ajustes los acepta de 0 a su techo, y nada por encima, ni con decimales, ni negativos", async () => {

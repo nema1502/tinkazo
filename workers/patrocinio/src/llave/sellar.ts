@@ -5,7 +5,7 @@
  *     200 {estado:"enviado", hash, nonce}, o el estado del pedido repetido {estado, hash, nonce, sorteo?} (`sorteo` solo con ok)
  *     400 forma | no-permitida {razon} | vencimiento | firma {razon} | fallaria {codigoContrato}   402 sin-sorteos {vencieron}
  *     403 llave-desconocida | llave-perdida | bloqueada   409 cuenta-alterada | firma-vieja | ronda-cerca | nonce-repetido |
- *     en-curso {nonce, hash, estado}   429 cupo-mes {liberaEn, max}   503 bolsa | ocupado {reintentarEn} | archivado {que} |
+ *     en-curso {nonce, hash, estado}   429 cupo-mes {liberaEn, max} | ip {reintentarEn}   503 bolsa | ocupado {reintentarEn} | archivado {que} |
  *     apagado pausa   502 red {detalle} (con `sin-saber` y el `nonce`, el envío pudo salir)
  *   GET /v1/llave/sello?cuenta=C&nonce=N   200 {estado, hash?, sorteo?, venceLedger?}   solo lectura
  *
@@ -17,22 +17,25 @@
  *     La pausa (`llave_pausa`) frena todo lo que sigue.
  *  b. La cuenta: sin fila o sin crear, 403 `llave-desconocida`; perdida, 403; alterada, 409; la persona bloqueada, 403.
  *  d. La firma de la passkey, con WebCrypto y sin red (`firma-webauthn.ts`).
- *  e. El vencimiento y la ronda contra el último ledger: menos de 20 ledgers de vida, 409 `firma-vieja`; más de 120, 400
+ *  e. La intención viva: otra fila con los mismos argumentos y otro nonce, 409 `en-curso` con su estado.
+ *  f. El freno por persona y por conexión, en la memoria del objeto (`freno-por-hora.ts`): pasado su tope de la hora, 429 `ip`.
+ *     Cuenta solo pedidos con una firma buena, y va después de las miradas por el nonce y por la intención: quien ya tiene su
+ *     sello en la red recibe siempre su estado, nunca un freno.
+ *  g. Una mirada a los derechos, al cupo del mes y a la bolsa de la persona, sin escribir nada. Hasta acá, ninguna llamada a la red.
+ *  h. El vencimiento y la ronda contra el último ledger: menos de 20 ledgers de vida, 409 `firma-vieja`; más de 120, 400
  *     `vencimiento`; menos de 50 s entre el cierre del último ledger y la ronda, 409 `ronda-cerca`. Nada de esto paga.
- *  f. La intención viva: otra fila con los mismos argumentos y otro nonce, 409 `en-curso` con su estado.
- *  g. El control en vivo de la cuenta (`control-vivo.ts`): alterada, se marca y 409; sin respuesta, 502 `red` `control`.
- *  h. Una mirada rápida a los derechos, al cupo del mes y a la bolsa de la persona, sin escribir nada.
- *  i. Una selladora libre (`selladoras.ts`). Todas tomadas: 503 `ocupado`. La interna: origen la selladora, su secuencia más
+ *  i. El control en vivo de la cuenta (`control-vivo.ts`): alterada, se marca y 409; sin respuesta, 502 `red` `control`.
+ *  j. Una selladora libre (`selladoras.ts`). Todas tomadas: 503 `ocupado`. La interna: origen la selladora, su secuencia más
  *     uno, la operación con `func` y la entrada tal cual, y `maxTime` igual al menor entre el cierre más 60 s y la ronda menos 31.
- *  j. La simulación con la autorización exigida (`enforce`): ahí la red corre la cuenta con la firma. Lo archivado compartido,
+ *  k. La simulación con la autorización exigida (`enforce`): ahí la red corre la cuenta con la firma. Lo archivado compartido,
  *     503 `archivado` sin pagar; lo de la cuenta, dentro de su tope. El tope de recursos.
- *  k. Los recursos del portero (`recursosDelSello`), la interna ensamblada revisada entera (`revisarInterna`), la firma de la
+ *  l. Los recursos del portero (`recursosDelSello`), la interna ensamblada revisada entera (`revisarInterna`), la firma de la
  *     selladora y el sobre de la patrocinadora. El portero arma la transacción con campos ya validados: nunca firma un XDR que
  *     llegó armado.
- *  l. Un solo tramo sin esperas: la cuenta sigue activa y de la misma persona, la persona sin bloquear, la pausa, (C, nonce) y
+ *  m. Un solo tramo sin esperas: la cuenta sigue activa y de la misma persona, la persona sin bloquear, la pausa, (C, nonce) y
  *     la intención otra vez, la reserva (`Cupos.reservar` con la C, la persona como titular y el sello para `sellos_portero`),
  *     la fila de `sellos_llave` con el sobre y el pendiente de la selladora. Si algo no pasa, no queda nada escrito.
- *  m. Mandar. PENDING o DUPLICATE: `enviado`, y una espera de fondo cierra la fila y suelta la selladora. Un corte, un tiempo
+ *  n. Mandar. PENDING o DUPLICATE: `enviado`, y una espera de fondo cierra la fila y suelta la selladora. Un corte, un tiempo
  *     vencido, un 5xx, un TRY_AGAIN_LATER después de un nodo incierto, un `txBadSeq`, un status desconocido o un ERROR sin
  *     código: 502 `red` `sin-saber` con el nonce; la fila sigue `reservado` y la terminan la espera o la alarma (que reenvía el
  *     mismo sobre mientras pueda entrar). Solo un rechazo limpio (un TRY_AGAIN_LATER sin nodo incierto antes, o un ERROR con su
@@ -89,6 +92,7 @@ import { INTENTOS_DE_PRUEBA, type Respuesta } from "../servicio";
 import { controlEnVivo } from "./control-vivo";
 import { hashesDelSobre } from "./crear";
 import { comprobarFirmaDelSello } from "./firma-webauthn";
+import type { FrenoDeSellar } from "./freno-por-hora";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import {
   INCLUSION_INTERNA,
@@ -108,7 +112,7 @@ import type { ConsultaLlave, EnvioLlave, LecturaDeEntradas, RedLlave, Simulacion
 import { redDelPortero } from "./redes";
 import { type GrupoDeSelladoras, MARGEN_SELLADORA_S, type Selladora, type TurnosDeSobres, anotarPendiente, soltarPendiente } from "./selladoras";
 import { claveDeLaInstancia, clavesDeLaVentana, juzgarHaciaAtras, juzgarVentana, siguienteDelContrato, sorteoDelSobre, ventanaHaciaAtras } from "./sorteo-sellado";
-import { limitesDeTitular, llaveEnPausa } from "./topes-llave";
+import { limitesDeTitular, llaveEnPausa, sellarPorHora } from "./topes-llave";
 import { columnasOpcionalesQueFaltan } from "./tablas-llave";
 
 /** Lo mínimo que le tiene que quedar a la firma al mandarla, en ledgers (409 `firma-vieja`). */
@@ -160,6 +164,8 @@ export const ETIQUETA_AJENO = "tinkazo/llave/ajeno/v1";
 export interface DependenciasDeSellar {
   red: RedLlave;
   selladoras: GrupoDeSelladoras;
+  /** El freno por persona y por conexión, en la memoria del objeto: uno solo para todos los pedidos. */
+  freno: FrenoDeSellar;
   /** La interna firmada, envuelta en el aumento de comisión de la patrocinadora y firmado: el `envolver()` de hoy. */
   envolver(xdrInterna: string): Promise<string>;
   /** Se llama al dejar un sello en el aire: el objeto programa su alarma. */
@@ -1088,7 +1094,28 @@ export const sellar: ManejadorLlave = async (p, c) => {
     anotar(c, { resultado: `firma-${firma.razon}`, motivo: firma.motivo });
     return error("firma", { razon: firma.razon });
   }
-  // e. El vencimiento y la ronda, contra el último ledger. Nada de esto paga.
+  // e. La intención viva de otro nonce. Va antes que los topes: a quien gastó su último sorteo en ese sello se le contesta que
+  // ya está en curso, y no que no le quedan.
+  const viva = intencionViva(c.sql, s.intencion);
+  if (viva && viva.nonce !== s.nonce) {
+    anotar(c, { resultado: "en-curso" });
+    return enCurso(viva);
+  }
+  // f. El freno por persona y por conexión, en memoria. Con la firma ya comprobada: nadie le gasta el lugar a otra persona.
+  const frenado = d.freno.toca({ persona: cuenta.persona, ip: p.ip }, sellarPorHora(ajuste), c.reloj());
+  if (frenado) {
+    anotar(c, { resultado: `freno-${frenado.que}` });
+    return error("ip", { reintentarEn: frenado.hasta });
+  }
+  // g. Una mirada a los derechos, el cupo y la bolsa de la persona, solo con la base: un pedido que no puede salir no le cuesta
+  // ninguna llamada a la red. Lo que vale se mira de nuevo al reservar.
+  const lim = limitesDeTitular(c.cfg, ajuste);
+  const mirada = mirarTopes(c, cuenta.persona, s.ganadores, lim);
+  if (mirada) {
+    anotar(c, { resultado: String(mirada.cuerpo.motivo) });
+    return mirada;
+  }
+  // h. El vencimiento y la ronda, contra el último ledger: desde acá se llama a la red. Nada de esto paga.
   let ultimo;
   try {
     ultimo = await d.red.ultimoLedger();
@@ -1110,13 +1137,7 @@ export const sellar: ManejadorLlave = async (p, c) => {
     anotar(c, { resultado: "ronda-cerca" });
     return error("ronda-cerca");
   }
-  // f. La intención viva de otro nonce.
-  const viva = intencionViva(c.sql, s.intencion);
-  if (viva && viva.nonce !== s.nonce) {
-    anotar(c, { resultado: "en-curso" });
-    return enCurso(viva);
-  }
-  // g. El control en vivo de la cuenta.
+  // i. El control en vivo de la cuenta.
   const control = await controlEnVivo(d.red, { cuenta: s.cuenta, passphrase: c.cfg.passphrase, codigoCuenta: fila.codigoCuenta, verificador: fila.verificador, llave, credencial });
   if (control.estado === "alterada") {
     c.sql.exec("UPDATE cuentas_llave SET estado = 'alterada', actualizada = ? WHERE cuenta = ? AND estado = 'activa'", c.reloj(), s.cuenta);
@@ -1127,14 +1148,7 @@ export const sellar: ManejadorLlave = async (p, c) => {
     anotar(c, { resultado: "red-control", detalle: control.detalle });
     return error("red", { detalle: "control" });
   }
-  // h. Una mirada rápida a los derechos, el cupo y la bolsa de la persona. Lo que vale se mira de nuevo al reservar.
-  const lim = limitesDeTitular(c.cfg, ajuste);
-  const mirada = mirarTopes(c, cuenta.persona, s.ganadores, lim);
-  if (mirada) {
-    anotar(c, { resultado: String(mirada.cuerpo.motivo) });
-    return mirada;
-  }
-  // i. Una selladora libre.
+  // j. Una selladora libre.
   const x: Sello = { c, d, s, persona: cuenta.persona, cierreS, horaRonda, lim, contrato, codigoContrato };
   const trabajo = d.selladoras.tomar(c.reloj(), (selladora, retener) => sellarCon(x, selladora, retener));
   if (trabajo) return trabajo;
@@ -1224,7 +1238,7 @@ async function ajenoDesdeLaSimulacion(x: Sello, visto: number): Promise<Respuest
 }
 
 /**
- * Lo que se vuelve a mirar dentro del tramo que reserva (paso l): la cuenta sigue activa y de la misma persona, la persona sin
+ * Lo que se vuelve a mirar dentro del tramo que reserva (paso m): la cuenta sigue activa y de la misma persona, la persona sin
  * bloquear, la pausa, (C, nonce) y la intención. Devuelve la respuesta por la fila de un pedido igual que ya existe (sin escribir
  * nada), lanza un `Rechazo`, o null si se puede reservar.
  */
@@ -1339,7 +1353,7 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
   const usada = ultimaSecuenciaUsada(c.sql, selladora.cuenta);
   if (usada !== null && usada > actual) actual = usada;
   const maxTime = Math.min(x.cierreS + VENTANA_SELLO_S, x.horaRonda - ANTES_DE_LA_RONDA_S);
-  // j. La simulación, con la autorización exigida: la red corre la cuenta con la firma de la passkey.
+  // k. La simulación, con la autorización exigida: la red corre la cuenta con la firma de la passkey.
   let sim: SimulacionLlave;
   try {
     sim = await d.red.simular(armarInterna({ passphrase, selladora: selladora.cuenta, actual, func: s.func, entrada: s.entrada, maxTime, datos: null }).toXDR(), "enforce");
@@ -1363,7 +1377,7 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
     anotar(c, { resultado: "recursos-altos", minimo: sim.minResourceFee });
     return noPermitida("recursos");
   }
-  // k. Los recursos del portero, la interna revisada entera, la firma de la selladora y el sobre.
+  // l. Los recursos del portero, la interna revisada entera, la firma de la selladora y el sobre.
   const recursos = recursosDelSello(sim.minResourceFee);
   let interna: Transaction;
   try {
@@ -1399,7 +1413,7 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
     return error("interno");
   }
   const estimado = recursos + 2 * c.cfg.inclusionBump;
-  // l. Un solo tramo sin esperas. Lo que no pasa lanza un `Rechazo` y no queda nada escrito.
+  // m. Un solo tramo sin esperas. Lo que no pasa lanza un `Rechazo` y no queda nada escrito.
   const ahora = c.reloj();
   let escrito: Respuesta | null;
   try {
@@ -1426,7 +1440,7 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
   if (escrito) return escrito;
   d.alQuedarEnElAire?.();
   anotar(c, { resultado: "reservado" });
-  // m. Mandar.
+  // n. Mandar.
   const cerrar: DependenciasDeCerrar = { sql: c.sql, cupos: c.cupos, red: d.red, reloj: c.reloj, ...(c.registrar ? { registrar: c.registrar } : {}) };
   const esperar = d.esperar ?? dormir;
   /** No se sabe si llegó: la fila sigue en el aire con su sobre, la selladora retenida, y la terminan la espera o la alarma. */

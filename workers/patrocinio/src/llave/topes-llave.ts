@@ -25,6 +25,10 @@ export const AJUSTES_LLAVE = {
   regaloHora: "llave_regalo_hora",
   crearHora: "llave_crear_hora",
   desafioHora: "llave_desafio_hora",
+  sellarPersonaHora: "llave_sellar_persona_hora",
+  sellarGrupoHora: "llave_sellar_grupo_hora",
+  regaloGrupoDia: "llave_regalo_grupo_dia",
+  crearGrupoDia: "llave_crear_grupo_dia",
 } as const;
 
 export type AjusteDeLlave = (typeof AJUSTES_LLAVE)[keyof typeof AJUSTES_LLAVE];
@@ -35,7 +39,12 @@ export type AjusteDeLlave = (typeof AJUSTES_LLAVE)[keyof typeof AJUSTES_LLAVE];
  * (`MAX_SELLOS_MES`, ver `limitesDeTitular`). Los frenos del regalo de la persona (por día y por hora) y el de creaciones por
  * hora entre todas las personas (10, decisión 13) acotan lo que una sola persona con muchas cuentas de Google podría pedir. El
  * de desafíos por hora y por grupo de dirección (2.000, techo 20.000) es solo una defensa contra el abuso grueso: en un evento
- * entero sale por la misma red, y emitir un desafío no escribe nada. `llave_pausa` vale 0 o 1.
+ * entero sale por la misma red, y emitir un desafío no escribe nada. Los de sellar por hora cuentan pedidos con una firma buena,
+ * no sellos: 300 por persona (techo 3.000), que deja lugar a muchos premios seguidos con sus reintentos, y 3.000 por conexión
+ * (techo 30.000), para una sala entera con una sola salida a internet. Los que cuentan por grupo de dirección y por día (el /24 de
+ * una IPv4 o el /64 de una IPv6, `frenos_ip`) son dos: las creaciones (2, techo 200) y los regalos (5, techo 1.000). Se suman a los
+ * topes de todos, no los reemplazan: están para que una sola conexión no vacíe lo de las demás, y se suben antes de un evento
+ * donde mucha gente prepara su aparato por la misma salida a internet (`docs/operacion.md`). `llave_pausa` vale 0 o 1.
  */
 export const TOPES_LLAVE: Readonly<Record<AjusteDeLlave, { porDefecto: number; techo: number }>> = Object.freeze({
   llave_pausa: { porDefecto: 0, techo: 1 },
@@ -47,6 +56,10 @@ export const TOPES_LLAVE: Readonly<Record<AjusteDeLlave, { porDefecto: number; t
   llave_regalo_hora: { porDefecto: 10, techo: 200 },
   llave_crear_hora: { porDefecto: 10, techo: 100 },
   llave_desafio_hora: { porDefecto: 2_000, techo: 20_000 },
+  llave_sellar_persona_hora: { porDefecto: 300, techo: 3_000 },
+  llave_sellar_grupo_hora: { porDefecto: 3_000, techo: 30_000 },
+  llave_regalo_grupo_dia: { porDefecto: 5, techo: 1_000 },
+  llave_crear_grupo_dia: { porDefecto: 2, techo: 200 },
 });
 
 /** Si la clave es de un ajuste de la llave. */
@@ -106,8 +119,20 @@ export function regaloDeLlaveCerrado(cfg: Pick<Config, "red" | "bienvenida" | "b
 /** Cuántas creaciones de cuentas se aceptan por hora entre todas las personas. */
 export const creacionesPorHora = (ajuste: Leer): number => enCaliente(AJUSTES_LLAVE.crearHora, ajuste);
 
+/** Cuántas creaciones se aceptan por día UTC a un mismo grupo de dirección (`frenos_ip.creaciones`). */
+export const creacionesPorGrupoDia = (ajuste: Leer): number => enCaliente(AJUSTES_LLAVE.crearGrupoDia, ajuste);
+
+/** Cuántos regalos de la llave se dan por día UTC a un mismo grupo de dirección (`frenos_ip.regalos`), dentro de los topes de todos. */
+export const regalosPorGrupoDia = (ajuste: Leer): number => enCaliente(AJUSTES_LLAVE.regaloGrupoDia, ajuste);
+
 /** Cuántos desafíos se emiten por hora a un mismo grupo de dirección (el freno del Worker, `index-llave.ts`). */
 export const desafiosPorHora = (ajuste: Leer): number => enCaliente(AJUSTES_LLAVE.desafioHora, ajuste);
+
+/** Cuántos pedidos de sellar con una firma buena se atienden por hora a una persona y a una conexión (el freno de `sellar.ts`). */
+export const sellarPorHora = (ajuste: Leer): { persona: number; grupo: number } => ({
+  persona: enCaliente(AJUSTES_LLAVE.sellarPersonaHora, ajuste),
+  grupo: enCaliente(AJUSTES_LLAVE.sellarGrupoHora, ajuste),
+});
 
 /**
  * Los topes de una persona de la llave (`Cupos.reservar` con titular): sus sellos del mes (el ajuste `llave_sellos_mes` o, sin

@@ -11,6 +11,7 @@ import { leerConfig } from "../config";
 import { Cupos, type Sql } from "../cupos";
 import { envolverConPatrocinadora, firmanteDe } from "../servicio";
 import { sqlDePrueba } from "../sqlite-prueba";
+import { FrenoDeSellar } from "./freno-por-hora";
 import { type ContextoLlave, atenderLlaveEnElObjeto } from "./index-llave";
 import { type ComoFirma, type PasskeyDePrueba, RedDeSellarFalsa, SITIO, cuentaEnLaRed, pedidoDeSello } from "./sellar-prueba";
 import { terminarSellos } from "./sellar";
@@ -79,6 +80,7 @@ export async function montarSello(o: { selladoras?: string[]; sql?: Sql & { db?:
     sellar: {
       red,
       selladoras: armarGrupo(),
+      freno: new FrenoDeSellar(),
       envolver: (x) => envolverConPatrocinadora(x, { cuentaPatrocinadora: PATROCINADORA.publicKey(), firmante, inclusionBump: cfg.inclusionBump, passphrase: cfg.passphrase }),
       alQuedarEnElAire: () => {
         enElAire++;
@@ -153,6 +155,7 @@ export async function montarSello(o: { selladoras?: string[]; sql?: Sql & { db?:
     /** Un objeto que se reinició: las selladoras nuevas, sin nada en la memoria. */
     reiniciar: () => {
       deps.selladoras = armarGrupo();
+      deps.freno = new FrenoDeSellar();
     },
     enElAire: () => enElAire,
     correr: (ms: number) => {

@@ -15,7 +15,7 @@
  * Las rutas de la identidad (`rutas-identidad.ts`), la creación (`crear.ts`) y el sello con su consulta (`sellar.ts`, paquete
  * D) tienen su lógica. La cabecera de los casos del portero de mentira no se lee acá.
  */
-import { type Config, type Env, grupoDeIp, leerConfig } from "../config";
+import { type Config, type Env, leerConfig } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { cors, json, origenPermitido } from "../http";
 import { registrador } from "../registrador";
@@ -26,6 +26,7 @@ import type { EnvLlave } from "./config-llave";
 import { type DependenciasDeCrear, crear } from "./crear";
 import { type DependenciasDeSellar, sellar, sello } from "./sellar";
 import { emitirDesafio } from "./desafio";
+import { FrenoPorIp } from "./freno-por-hora";
 import type { OpcionesDeIdentidad } from "./identidad-google";
 import { MANEJADORES_DE_IDENTIDAD } from "./rutas-identidad";
 import type { EstadoDeTablasLlave } from "./tablas-llave";
@@ -33,6 +34,7 @@ import { TOPES_LLAVE } from "./topes-llave";
 
 // Lo que engancha el objeto, desde un solo lugar.
 export { crearTablasDeLlave, type EstadoDeTablasLlave } from "./tablas-llave";
+export { FRENO_IP_MAX, FrenoPorIp } from "./freno-por-hora";
 
 const registrar = registrador();
 
@@ -118,60 +120,6 @@ export function llaveAtiende(cfg: Pick<Config, "llave">, anfitrion: string): boo
 export const DESAFIOS_POR_IP_HORA = TOPES_LLAVE.llave_desafio_hora.porDefecto;
 /** Cada cuánto, como mucho, un nodo vuelve a leer del objeto el tope en caliente de los desafíos. */
 export const TOPE_DESAFIOS_VIGENCIA_MS = 60_000;
-/** Cuántos grupos recuerda el freno de un nodo como mucho (unos pocos MB): pasado esto, olvida el que empezó su hora primero. */
-export const FRENO_IP_MAX = 10_000;
-const HORA_MS = 3_600_000;
-/** Cada cuánto, como mucho, el freno saca los grupos cuya hora ya terminó. */
-const BARRIDO_MS = 60_000;
-
-/**
- * Pedidos por grupo de dirección en una ventana de una hora desde el primero, en memoria: no guarda la dirección tal cual. El
- * mapa queda en el orden en que empezó cada ventana (una ventana nueva sale y vuelve a entrar al final) y todas duran lo mismo,
- * así que lo más viejo está siempre al principio: el tope saca de ahí sin recorrer nada, y el barrido, a lo sumo una vez por
- * minuto, saca las vencidas desde el principio y para en la primera que sigue viva.
- */
-export class FrenoPorIp {
-  private readonly cuentas = new Map<string, { n: number; vence: number }>();
-  private proximoBarrido = 0;
-
-  constructor(
-    private readonly max: number = FRENO_IP_MAX,
-    private readonly ventanaMs: number = HORA_MS,
-  ) {}
-
-  /** Cuántos grupos recuerda ahora. */
-  get recordados(): number {
-    return this.cuentas.size;
-  }
-
-  /** Anota un pedido; null si puede seguir o, pasado `tope`, hasta cuándo queda frenado (ms). */
-  toca(ip: string, tope: number, ahora: number): number | null {
-    this.barrer(ahora);
-    const clave = grupoDeIp(ip);
-    const f = this.cuentas.get(clave);
-    if (f && f.vence > ahora) {
-      f.n += 1;
-      return f.n <= tope ? null : f.vence;
-    }
-    if (f) this.cuentas.delete(clave);
-    while (this.cuentas.size >= this.max) {
-      const masVieja = this.cuentas.keys().next();
-      if (masVieja.done) break;
-      this.cuentas.delete(masVieja.value);
-    }
-    this.cuentas.set(clave, { n: 1, vence: ahora + this.ventanaMs });
-    return null;
-  }
-
-  private barrer(ahora: number): void {
-    if (ahora < this.proximoBarrido) return;
-    this.proximoBarrido = ahora + BARRIDO_MS;
-    for (const [k, v] of this.cuentas) {
-      if (v.vence > ahora) break;
-      this.cuentas.delete(k);
-    }
-  }
-}
 
 const desafiosPorIp = new FrenoPorIp();
 
