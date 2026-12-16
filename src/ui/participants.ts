@@ -261,8 +261,9 @@ function pintarResumen(): void {
   // Sin repetidos, un Amigo secreto dice cuántas personas y que la lista se cierra: nadie gana nada. El nombre entra como
   // función para que un $$ o un $& escrito en la lista no se lea como patrón del reemplazo.
   const repetido = amigoRepetidoEnElCuadro();
-  // A la vista lo dice la línea de debajo del cuadro, al lado de la lista (`pintarCuidado`). Acá queda para el lector de pantalla, atado al botón.
-  if (repetido) el.classList.add("sr-only");
+  // Cuando la línea de debajo del cuadro ya lo dice, al lado de la lista (`pintarCuidado`), esta queda para el lector de
+  // pantalla, atada al botón. Mientras esa línea todavía no lo dice, se ve esta: Sellar nunca queda apagado sin su motivo.
+  if (repetido && loDiceElCuadro(repetido)) el.classList.add("sr-only");
   el.textContent = repetido
     ? t("amigoRepetido").replace("{nombre}", () => repetido)
     : ordenNoCabe(entradas)
@@ -673,14 +674,24 @@ const juntar = (partes: ReadonlyArray<(L: Dict) => string>, L: Dict): string =>
 const corto = (s: string): string => (Array.from(s).length > 48 ? `${Array.from(s).slice(0, 47).join("").trimEnd()}…` : s);
 
 /**
- * Los nombres que la lista junta porque estaban escritos igual o, si no hay, los que parecen la misma persona. En un Amigo
- * secreto que por eso no se sella callan: `loQueQuedaAfuera` ya dice quién es.
+ * Los nombres que la lista junta porque estaban escritos igual, y los que parecen la misma persona escrita distinto. La
+ * nota de arriba del cuadro dice los dos. Con `deAUno`, para la línea de debajo del cuadro, uno solo: primero los que
+ * parecen la misma persona, que entran dos veces, y cuando se resuelve, los iguales, que la lista ya junta sola. Los
+ * iguales callan en un Amigo secreto que por eso no se sella: `loQueQuedaAfuera` ya dice quién es.
  */
-function avisosDeRepetidos(texto: string): Array<(L: Dict) => string> {
+function avisosDeRepetidos(texto: string, deAUno = false): Array<(L: Dict) => string> {
   const { iguales } = repetidosDeLaLista(texto);
   const [par] = parecidos(canonicalList(texto));
-  const dice = iguales ? (L: Dict) => L.pegIguales(iguales) : par ? (L: Dict) => L.pegParecidos(corto(par[0]), corto(par[1])) : null;
-  return dice ? [(L) => (modoAmigoActivo() && amigoRepetidoEnElCuadro() ? "" : dice(L))] : [];
+  const losIguales = iguales ? (L: Dict) => (modoAmigoActivo() && amigoRepetidoEnElCuadro() ? "" : L.pegIguales(iguales)) : null;
+  const losParecidos = par ? (L: Dict) => L.pegParecidos(corto(par[0]), corto(par[1])) : null;
+  return (deAUno ? [losParecidos ?? losIguales] : [losIguales, losParecidos]).filter((a): a is (L: Dict) => string => a !== null);
+}
+
+/** La línea de debajo del cuadro está a la vista y dice que en el Amigo secreto `repetido` está dos veces. */
+function loDiceElCuadro(repetido: string): boolean {
+  const caja = document.getElementById("lista-cuidado");
+  const linea = document.getElementById("lista-cuidado-texto");
+  return !!caja && !caja.hidden && linea?.textContent === t("amigoRepetido").replace("{nombre}", () => corto(repetido));
 }
 
 /**
@@ -785,9 +796,10 @@ function pintarCuidado(por: "tecla" | "nuevo" | "palabras" = "tecla"): void {
   const L = T[getLang()];
   if (listaCerrada()) deshacer = null;
   $("lista-cuidado-deshacer").hidden = deshacer === null;
-  // El renglón que se está escribiendo espera: un nombre a medias no es uno repetido, ni uno corto, ni uno con coma.
+  // El renglón que se está escribiendo espera: un nombre a medias no es uno repetido, ni uno corto, ni uno con coma. Salvo
+  // en un Amigo secreto que por un repetido ya no se puede sellar: Sellar se apagó en el acto, y el motivo no espera.
   const renglones = ta.value.split("\n");
-  if (tecleando && document.activeElement === ta) renglones[ta.value.slice(0, ta.selectionStart).split("\n").length - 1] = "";
+  if (tecleando && document.activeElement === ta && !amigoRepetidoEnElCuadro()) renglones[ta.value.slice(0, ta.selectionStart).split("\n").length - 1] = "";
   const texto = listaCerrada() || falla ? "" : renglones.join("\n");
   const pregunta = preguntaDeComas(texto);
   const cuantos = pregunta?.renglones.length ?? 0;
@@ -823,7 +835,7 @@ function pintarCuidado(por: "tecla" | "nuevo" | "palabras" = "tecla"): void {
 /** Lo que no cambia quién entra: un repetido o, si no hay, lo que sigue a una coma. Calla si la nota de arriba ya dice algo. */
 function loDemas(texto: string, L: Dict): string {
   if (aviso?.(L)) return "";
-  return juntar(avisosDeRepetidos(texto), L) || (conTextoTrasLaComa(sinLosDejados(texto)).length ? t("pegTrasComa") : "");
+  return juntar(avisosDeRepetidos(texto, true), L) || (conTextoTrasLaComa(sinLosDejados(texto)).length ? t("pegTrasComa") : "");
 }
 
 /** ¿Lo pegado es una tabla o trae el encabezado de la columna? Si no, se pega como siempre. */

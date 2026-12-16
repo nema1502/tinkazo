@@ -11,8 +11,21 @@ import { canonicalList } from "../protocol/canonical";
  * Solo frena si hay alguien que quedaría afuera (`faltaResponderLasComas`): al sellar, y antes de repartir participaciones.
  */
 
-/** Los renglones por los que ya se dijo que no, en esta pestaña. Uno nuevo se vuelve a preguntar. */
-const dejados = new Set<string>();
+/**
+ * Los renglones por los que ya se dijo que no, en esta pestaña. Uno nuevo se vuelve a preguntar. Se guardan como el
+ * borrador del cuadro (`participants.ts`): con una recarga vuelve la lista, y la respuesta tiene que volver con ella.
+ */
+const CLAVE = "tinkazo.comas-no";
+const dejados = new Set<string>(leerDejados());
+
+function leerDejados(): string[] {
+  try {
+    const guardado: unknown = JSON.parse(sessionStorage.getItem(CLAVE) ?? "[]");
+    return Array.isArray(guardado) ? guardado.filter((r): r is string => typeof r === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 const yaDijoQueNo = (renglon: string): boolean => dejados.has(renglon.trim());
 
@@ -27,6 +40,11 @@ export function preguntaDeComas(texto: string): PorJuntar | null {
 /** «No»: lo de después de la coma no es el nombre. Esos renglones, por los que se preguntó, quedan como están. */
 export function dejarLasComas(renglones: readonly string[]): void {
   for (const r of renglones) dejados.add(r.trim());
+  try {
+    sessionStorage.setItem(CLAVE, JSON.stringify([...dejados]));
+  } catch {
+    /* sin almacenamiento, vale hasta recargar */
+  }
 }
 
 /** El texto sin los renglones por los que ya se dijo que no: de esos no hace falta avisar que entra solo lo de antes. */

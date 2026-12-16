@@ -129,6 +129,20 @@ describe("el apellido primero, con una coma", () => {
     expect(ta().value).toBe(`${lista}\nMamani Juan`);
   });
 
+  it("el No se recuerda al recargar la página: no se vuelve a preguntar ni frena el sello", async () => {
+    await montar();
+    escribir(PADRON);
+    salir();
+    expect(cuidado()).toBe(PREGUNTA);
+    boton("no").click();
+    // La misma pestaña, recargada: el cuadro vuelve con su borrador y la respuesta sigue valiendo.
+    await montar();
+    escribir(PADRON);
+    salir();
+    expect(cuidado()).not.toBe(PREGUNTA);
+    expect((await import("./pregunta-comas")).faltaResponderLasComas()).toBe(false);
+  });
+
   it("una persona con dos datos que no son su nombre sigue siendo una, y se dice", async () => {
     const p = await montar();
     escribir("Ana Quispe, Entregado\nBeto Rojas, Listo\nAna Quispe, Nuevo");
@@ -411,6 +425,23 @@ describe("los nombres repetidos", () => {
     expect(cuidado()).toBe("Entra solo Ana. Poné un nombre por renglón.");
     expect(ta().value).toBe("Ana, Nora, Beto\nCarla Flores");
   });
+
+  it("pegada con un nombre dos veces igual y otro escrito distinto, la nota de arriba dice las dos cosas", async () => {
+    await montar();
+    pegar("Ana Quispe\nLuis Mamani\nAna Quispe\nana quispe");
+    expect(aviso()).toContain("Un nombre repetido: entra una vez.");
+    expect(aviso()).toContain("parecen la misma persona");
+  });
+
+  it("escrita, la línea de debajo dice primero los que parecen la misma persona, que entran dos veces", async () => {
+    await montar();
+    escribir("Ana Quispe\nLuis Mamani\nAna Quispe\nana quispe\n");
+    salir();
+    expect(cuidado()).toMatch(/parecen la misma persona/);
+    escribir("Ana Quispe\nLuis Mamani\nAna Quispe\n");
+    salir();
+    expect(cuidado()).toBe("Un nombre repetido: entra una vez.");
+  });
 });
 
 describe("un Amigo secreto con dos nombres escritos exactamente igual", () => {
@@ -429,6 +460,18 @@ describe("un Amigo secreto con dos nombres escritos exactamente igual", () => {
     escribir("Nora\nBeto\nNora P\nCarla");
     expect(sellar().disabled).toBe(false);
     expect($("sellar-resumen").classList.contains("sr-only")).toBe(false);
+  });
+
+  it("con el repetido en el renglón que se está escribiendo, se dice al dejar de teclear sin salir del cuadro", async () => {
+    await montar("/?modo=turnos");
+    (await import("./turnos")).ponerModoAmigo(true);
+    escribir("Nora\nBeto\nCarla\nNora");
+    expect(sellar().disabled).toBe(true);
+    // Mientras la línea de debajo del cuadro todavía no lo dice, se ve la de junto a Sellar.
+    expect($("sellar-resumen").classList.contains("sr-only")).toBe(false);
+    dejarDeTeclear();
+    expect(cuidado()).toBe("Nora está dos veces. Agregá una inicial.");
+    expect($("sellar-resumen").classList.contains("sr-only")).toBe(true);
   });
 
   it("al pasar a Amigo secreto con la lista ya escrita, se dice en el acto, y al volver se va", async () => {
