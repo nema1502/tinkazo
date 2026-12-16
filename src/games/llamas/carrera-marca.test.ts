@@ -12,7 +12,8 @@ import { subfilasDe } from "./carrera-trayectorias";
 import { ENSANCHE } from "./carrera-obstaculos";
 import { CARRIL_ANTES, CUERPO } from "./carrera-marcha";
 import { ctxDe } from "./carrera-prueba";
-import { CINTA_SIN_SENALAR, MARCA_MIN, MARCA_VENTAJA, RECTA, corto, planCarrera, type Datos } from "./carrera-show";
+import { nombresDelJuego } from "../nombres";
+import { CINTA_SIN_SENALAR, MARCA_MIN, MARCA_VENTAJA, RECTA, planCarrera, type Datos } from "./carrera-show";
 import { TEXTOS_CARRERA } from "./carrera-textos";
 
 /**
@@ -37,13 +38,13 @@ const carVa = es.carVa as (n: string) => string;
 const carAdelante = es.carAdelante as (n: string, v: number) => string;
 const carHinchada = es.carHinchada as (n: string) => string;
 
-/** Las líneas que nombran a la puntera y a quiénes puede nombrar cada una (con más de 32 personas, dos pueden tener el mismo nombre corto). */
+/** Las líneas que nombran a la puntera y a quién nombra cada una. */
 function lineasDePuntera(nombres: readonly string[]): Map<string, Set<number>> {
   const m = new Map<string, Set<number>>();
   const poner = (texto: string, i: number): void => void (m.get(texto) ?? m.set(texto, new Set()).get(texto))?.add(i);
-  nombres.forEach((nm, i) => {
-    poner(carVa(corto(nm)), i);
-    for (let v = 0; v < 3; v++) poner(carAdelante(corto(nm), v), i);
+  nombresDelJuego(nombres).forEach((nm, i) => {
+    poner(carVa(nm), i);
+    for (let v = 0; v < 3; v++) poner(carAdelante(nm, v), i);
   });
   return m;
 }
@@ -197,7 +198,7 @@ describe("la carrera de siempre: lo que se lee y lo que se ve dicen lo mismo", (
         const ctx = ctxDe(n, s);
         const plan = planDe(n, s);
         const d = plan.datos;
-        const porTexto = new Map(d.lanes.map((q) => [carHinchada(corto(ctx.nombres[q] as string)), q] as const));
+        const porTexto = new Map(d.lanes.map((q) => [carHinchada(d.cortos[q] as string), q] as const));
         const gritan = plan.guion.filter((l) => l.texto !== undefined).map((l) => ({ t: l.t, q: porTexto.get(typeof l.texto === "function" ? l.texto() : (l.texto as string)) })).filter((x) => x.q !== undefined);
         if (!gritan.length) continue;
         for (const [nombre, P] of Object.entries(PANTALLAS)) {
@@ -229,7 +230,7 @@ describe("la carrera de siempre: lo que se lee y lo que se ve dicen lo mismo", (
           const plan = planDe(n, s);
           const d = plan.datos;
           const tTension = d.tAbre + 0.55 * (d.tCrown - d.tAbre);
-          const porTexto = new Map(d.lanes.map((q) => [carHinchada(corto(ctx.nombres[q] as string)), q] as const));
+          const porTexto = new Map(d.lanes.map((q) => [carHinchada(d.cortos[q] as string), q] as const));
           const gritan = plan.guion.filter((l) => l.texto !== undefined && l.t >= tTension).map((l) => ({ t: l.t, q: porTexto.get(typeof l.texto === "function" ? l.texto() : (l.texto as string)) })).filter((x) => x.q !== undefined);
           if (!gritan.length) continue;
           const carr = carrilesDe(P, d.lanes.length, nombrePx);

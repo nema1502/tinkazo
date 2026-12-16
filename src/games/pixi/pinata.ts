@@ -5,6 +5,7 @@ import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, fanfare, note } from "../../sound";
 import { enOrden, writeStory } from "../drama";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
+import { nombreEnCaja, nivelDeTodos, pideCara, planNombres, type Formas } from "../nombres";
 import { capRecent, conTitulo, enVuelo, juntar, layoutLabels, listaAdentro, listaCaidos, type LabelItem, type ListaGeo, type Rect } from "./pinata-labels";
 import { createPile, shouldSettle, type Pile } from "./pinata-monton";
 import { calendarioDePalos } from "./pinata-plan";
@@ -45,22 +46,6 @@ import { HOLGURA_3D } from "./ganador-altura";
  * en un montoncito que crece (antes quedaban todos en el piso, a una altura
  * al azar), y al romperse la olla se parte en pedazos que salen girando.
  */
-
-/** El nombre que entra en una fila de la lista: entero si cabe, si no, el de pila con la inicial del apellido. */
-function etiqueta(nombre: string, max: number): string {
-  if (nombre.length <= max) return nombre;
-  const partes = nombre.trim().split(/\s+/);
-  const pila = partes[0] ?? "";
-  const corto = partes.length > 1 ? `${pila} ${(partes[partes.length - 1] ?? "").charAt(0)}.` : pila;
-  return corto.length <= max ? corto : `${pila.slice(0, Math.max(1, max - 1))}…`;
-}
-
-/**
- * Cuántas letras entran en una fila de la lista de los caídos. En la pantalla
- * ancha eran 18; con la letra legible, 16 dejan las dos columnas del ancho de
- * antes, lejos de la piñata.
- */
-const listaMax = (phone: boolean): number => (phone ? 15 : 16);
 
 const DT = 1 / 120;
 const T_HANG = 3.0;
@@ -113,6 +98,9 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   const S: PixiStage = st;
   const { rng, cam } = S;
   const n = names.length;
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const formas = planNombres(names).formas;
+  const corto = (id: number): string => formas[id]?.[2] ?? "";
   const story = writeStory(rng, Math.max(2, n), winnerIdx % Math.max(2, n));
   S.mark("arco", story.arc);
   const rivalIdx = n >= 2 ? (story.rival === winnerIdx ? (winnerIdx + 1) % n : story.rival % n) : winnerIdx;
@@ -478,7 +466,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       const left = inside().length;
       if (s.drop.length > 0 && tAll - lastOutSaid > 1.2) {
         lastOutSaid = tAll;
-        const nm = (id: number): string => names[id] ?? "";
+        const nm = corto;
         const w = 0.5 + 0.2 * (1 - left / n);
         // Uno: su nombre. Dos o tres: todos en una línea. Más: el primero y
         // cuántos más. Si cae un co-ganador, no se lo nombra al salir: sale con su
@@ -497,14 +485,14 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     }
     if (story.arc === "susto" && !peekSaid && tAll >= T_PEEK + 0.35) {
       peekSaid = true;
-      S.say(T[getLang()].cPinAlmost(names[peekIdx] ?? ""), 0.8);
+      S.say(T[getLang()].cPinAlmost(corto(peekIdx)), 0.8);
       beep(note(14), 0.1, "square", 0.05);
       setTimeout(() => beep(note(9), 0.12, "sine", 0.04), 110);
     }
     if (!lastSaid2 && inside().length === 2 && n > 2 && tAll >= T_HANG) {
       lastSaid2 = true;
       said2At = tAll;
-      if (story.arc !== "tapada") S.say(T[getLang()].cPinLast(...enOrden(names[winnerIdx] ?? "", names[rivalIdx] ?? "")), 0.8);
+      if (story.arc !== "tapada") S.say(T[getLang()].cPinLast(...enOrden(corto(winnerIdx), corto(rivalIdx))), 0.8);
     }
     if (!brokeDone && tAll >= T_BREAK) {
       brokeDone = true;
@@ -585,9 +573,13 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
    */
   let faceLayer!: Container;
   const candyFaces = new Map<number, Sprite>();
-  type Fila = { c: Container; bg: Graphics; sq: Graphics; tx: ReturnType<PixiStage["text"]> };
+  type Fila = { c: Container; bg: Graphics; sq: Graphics; cara: Sprite; tx: ReturnType<PixiStage["text"]> };
   /** Los que cayeron (a la derecha) y los que siguen adentro (a la izquierda, o en el mismo lugar en un celular): cada lista con su título. */
   let lista!: ListaGeo;
+  /** Cada nombre como va en las listas, todos en la misma forma. */
+  let enLista: { texto: string; escala: number }[] = [];
+  /** A alguno no le alcanza lo que entra («María G.» tres veces): entonces todas las filas llevan la cara en lugar del color. */
+  let carasEnLista = false;
   let listaRows: Fila[] = [];
   let listaMore!: ReturnType<PixiStage["text"]>;
   let listaTit!: ReturnType<PixiStage["text"]>;
@@ -751,10 +743,18 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     const letraLista = S.letra(LEGIBLE.sec);
     const medida = S.text("", { fontSize: letraLista, fontWeight: "800" });
     let anchoLista = 0;
-    for (const nm of names) {
-      medida.text = etiqueta(nm, listaMax(phone));
-      anchoLista = Math.max(anchoLista, medida.width);
-    }
+    const mide = (s: string): number => {
+      medida.text = s;
+      return medida.width;
+    };
+    // La forma de los nombres de las listas es una para todos: la que le entra al nombre típico en lo más ancha que puede ser la
+    // columna, que es lo que sobra de pedirla enorme.
+    const lugar = listaCaidos({ w: g.w, k, top: 0, floor: g.floor, phone, letra: letraLista, ancho: g.w });
+    const libre = lugar.colW - lugar.rowH * 0.85 - 10 * k;
+    const nivel = nivelDeTodos(formas, libre, mide);
+    enLista = formas.map((f) => nombreEnCaja(f, nivel, libre, mide));
+    carasEnLista = enLista.some((e, i) => pideCara(formas[i] as Formas, e.texto));
+    for (const e of enLista) anchoLista = Math.max(anchoLista, mide(e.texto) * e.escala);
     medida.destroy();
     // En un celular la fila de marcas ocupa casi todo el ancho de arriba y la columna de la derecha empieza debajo de ella.
     marcasH = reservaDeMarcas(n, k, g.w).alto;
@@ -769,14 +769,17 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
         const c = new Container();
         const bg = new Graphics();
         const sq = new Graphics();
+        const cara = new Sprite();
+        cara.anchor.set(0, 0.5);
+        cara.position.set(4, (geo.rowH - 3) / 2);
         const tx = S.text("", { fontSize: geo.letra, fontWeight: "800", fill: S.dark ? CREAM : INK });
         tx.anchor.set(0, 0.5);
         tx.position.set(geo.rowH * 0.85, geo.rowH / 2);
-        c.addChild(bg, sq, tx);
+        c.addChild(bg, sq, cara, tx);
         c.position.set(geo.x + (i % geo.cols) * geo.colW, geo.y + Math.floor(i / geo.cols) * geo.rowH);
         c.visible = false;
         listaCont.addChild(c);
-        rows.push({ c, bg, sq, tx });
+        rows.push({ c, bg, sq, cara, tx });
       }
       return rows;
     };
@@ -1056,9 +1059,16 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
         r.c.alpha = 1;
         r.tx.alpha = apagada && !marcada ? 0.78 : 1;
         r.tx.style.fill = marcada || !S.dark ? INK : CREAM;
-        r.tx.text = etiqueta(names[id] ?? "", listaMax(phone));
+        const enFila = enLista[id] ?? { texto: "", escala: 1 };
+        r.tx.text = enFila.texto;
+        r.tx.scale.set(enFila.escala);
         r.bg.clear().roundRect(0, 0, geo.colW - 4, geo.rowH - 3, 4).fill(marcada ? YELLOW : fondo).stroke({ width: 2, color: INK });
-        r.sq.clear().rect(4, 4, geo.rowH * 0.3, geo.rowH - 11).fill(S.color(id));
+        r.sq.clear();
+        r.cara.visible = carasEnLista;
+        if (carasEnLista) {
+          r.cara.texture = S.face(names[id] ?? "");
+          r.cara.width = r.cara.height = geo.rowH * 0.85 - 8;
+        } else r.sq.rect(4, 4, geo.rowH * 0.3, geo.rowH - 11).fill(S.color(id));
       });
     };
     // En un celular las dos listas comparten filas: se apagan todas y se pinta la que toca.
@@ -1254,10 +1264,10 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
    * de la pantalla.
    */
   const FLIGHT_KEY = (id: number): number => -1 - id;
-  function chipFor(key: number, name: string, scale: number): Container {
+  function chipFor(key: number, id: number, scale: number): Container {
     let ch = chipOf.get(key);
     if (!ch) {
-      ch = S.chip(name, scale);
+      ch = S.chip(corto(id), scale, names[id] ?? "");
       chipOf.set(key, ch);
       chipLayer.addChild(ch);
       chipDim.set(key, { w: ch.width, h: ch.height });
@@ -1303,7 +1313,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     cap.shown.forEach((id, rank) => {
       const c = candies[id] as Candy;
       const key = FLIGHT_KEY(id);
-      chipFor(key, names[id] ?? "", scaleFly);
+      chipFor(key, id, scaleFly);
       const q = cam.toScreen(c.x + sz * 1.2, c.y - sz * 1.6, g.w, g.h);
       const left = c.settled ? LINGER - (tAll - c.settledAt) : 1;
       put(key, q.x, q.y - (chipDim.get(key) as { h: number }).h / 2, 500 - rank, left < 0.35 ? Math.max(0, left / 0.35) : 1);

@@ -71,12 +71,6 @@ export function tagBudget(w: number, h: number, top: number, bottom: number, tag
   return Math.min(MAX_TAGS, Math.max(0, Math.floor((usable * share) / per)));
 }
 
-export function tagName(name: string, max: number): string {
-  const chars = Array.from(name.trim());
-  const m = Math.max(2, Math.floor(fin(max) ? max : 12));
-  return chars.length <= m ? chars.join("") : `${chars.slice(0, m - 1).join("")}…`;
-}
-
 /** Index of the tag being introduced at time t during the roll call, or -1. */
 export function rollCallSlot(t: number, t0: number, t1: number, count: number): number {
   if (![t, t0, t1].every(fin) || count <= 0 || t1 <= t0 || t < t0 || t >= t1) return -1;

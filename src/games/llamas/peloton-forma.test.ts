@@ -30,7 +30,7 @@ function geometria(sw: number, sh: number): { u: number; portrait: boolean; top:
 /** El ancho de la ficha del nivel que toca por cantidad, como lo mide `pixi-peloton.ts` (letra de 13 a 17 px). */
 function anchoFicha(m: number, u: number, portrait: boolean): number {
   const fs = Math.max(15 * Math.min(2, u), portrait ? 13 : 12);
-  const letras = { 1: 1.2, 2: 5.5, 3: 8.5, 4: 14 }[nivelPorCantidad(m)];
+  const letras = { 1: 1.2, 2: 8.5, 3: 14, 4: 24 }[nivelPorCantidad(m)];
   return Math.round(fs * 1.45) + 3 * Math.max(4, 5 * u) + letras * fs * 0.58 + 4 * u;
 }
 

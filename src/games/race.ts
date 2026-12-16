@@ -4,7 +4,8 @@ import { LCOLORS, drawAvatar, paceFactor, skipMotion, setGameLength, yaContaron,
 import { beep, beepFor, fanfare, note } from "../sound";
 import { NO_POSE, THEMES, type Pose, type ThemeId } from "./themes";
 import { enOrden, tension, writeStory, type Arc, type Story } from "./drama";
-import { registerSkip, WINNER_HOLD, chrome, drawWinnerPlate, flashScreen, shorten, winnerNames, winnersLabel } from "./overlay";
+import { registerSkip, WINNER_HOLD, chrome, drawWinnerPlate, flashScreen, winnerNames, winnersLabel } from "./overlay";
+import { nombreEnCaja, nivelDeTodos, planNombres, type Formas } from "./nombres";
 import { musicCue, startMusic, stopMusic } from "../music";
 
 /* Modo estadio: carrera de llamas a pantalla completa, sembrada con el número del sorteo. */
@@ -12,6 +13,8 @@ import { musicCue, startMusic, stopMusic } from "../music";
 interface Runner {
   i: number;
   name: string;
+  /** Las formas del nombre para dibujarlo y decirlo: en la pista nunca va el entero. */
+  formas: Formas;
   color: string;
   x: number;
   v: number;
@@ -36,6 +39,7 @@ export function stadiumRace(
   themeId: ThemeId = "andes",
 ): void {
   const winnerIdx = winners[0] ?? 0;
+  const formas = planNombres(names).formas;
   const skin = THEMES[themeId];
   // Igual que los juegos nuevos: `?instant=1` es del auditor, y la preferencia
   // del sistema es de una persona a la que las animaciones le hacen mal.
@@ -118,8 +122,9 @@ export function stadiumRace(
     [laneIdx[i], laneIdx[j]] = [laneIdx[j] as number, laneIdx[i] as number];
   }
   const runners: Runner[] = laneIdx.map((i, k) => ({
-    i, name: names[i] ?? "", color: color(k), x: 0, v: 0, n1: rng() * 7, stride: k, row: k,
+    i, name: names[i] ?? "", formas: formas[i] as Formas, color: color(k), x: 0, v: 0, n1: rng() * 7, stride: k, row: k,
   }));
+  const enPista = runners.map((r) => r.formas);
   // Arrancan en la línea de salida; `xAt` los ubica desde el primer cuadro.
   runners.forEach((r) => { r.x = canvas.width * (canvas.height > canvas.width * 1.1 ? 0.36 : 0.2); });
 
@@ -495,7 +500,7 @@ export function stadiumRace(
     const leader = runners.reduce((a, b) => (b.x > a.x ? b : a));
     if (leader.i !== lastLeader && tRace > 1 && !saidLast) {
       lastLeader = leader.i;
-      if (sayIf(T[getLang()].cLead(leader.name), 0.3 + 0.4 * prog)) {
+      if (sayIf(T[getLang()].cLead(leader.formas[2]), 0.3 + 0.4 * prog)) {
         beep(note(12), 0.12, "triangle", 0.05);
         setTimeout(() => beep(note(15), 0.1, "triangle", 0.04), 70);
       }
@@ -544,7 +549,7 @@ export function stadiumRace(
     return true;
   }
   const key = (base: string): string => `${base}${skin.voice}`;
-  const nameOf = (k: number): string => (runners[k] as Runner).name;
+  const nameOf = (k: number): string => (runners[k] as Runner).formas[2];
   function storyBeats(prog: number): void {
     const L_ = T[getLang()];
     const calor = 0.35 + 0.5 * tension(story, prog);
@@ -836,8 +841,13 @@ export function stadiumRace(
       // Quién va primero ahora, no quién anunció el relator: el relator se
       // calla en los últimos metros y el resaltado quedaba en otra.
       const punta = phase === "race" && r === runners.reduce((a, b) => (b.x > a.x ? b : a));
-      const label = vertical ? shorten(r.name.split(" ")[0] ?? r.name, 12) : shorten(r.name, 18);
-      const fs = Math.max(13, Math.min(laneH * 0.42, (punta ? 19 : 16) * uc));
+      const fs0 = Math.max(13, Math.min(laneH * 0.42, (punta ? 19 : 16) * uc));
+      c.font = `800 ${fs0}px system-ui, sans-serif`;
+      const mide = (s: string): number => c.measureText(s).width;
+      const libre = fs0 * (vertical ? 7 : 11);
+      const en = nombreEnCaja(r.formas, nivelDeTodos(enPista, libre, mide), libre, mide, 0.75);
+      const label = en.texto;
+      const fs = fs0 * en.escala;
       c.font = `800 ${fs}px system-ui, sans-serif`;
       const tw = c.measureText(label).width;
       const hh = fs + 12 * uc, av = hh - 8 * uc;
@@ -889,7 +899,10 @@ export function stadiumRace(
         // tinta sobre el fondo oscuro.
         c.fillStyle = primero || gana ? INK : "#f6efe2";
         c.font = `800 ${13 * ut}px system-ui, sans-serif`;
-        c.fillText(shorten(r.name, 16), x0 + 54 * ut, y + 6 * ut);
+        const mide = (s: string): number => c.measureText(s).width;
+        const enTabla = nombreEnCaja(r.formas, nivelDeTodos(enPista, bw - 60 * ut, mide, 0.85), bw - 60 * ut, mide, 0.75);
+        c.font = `800 ${13 * ut * enTabla.escala}px system-ui, sans-serif`;
+        c.fillText(enTabla.texto, x0 + 54 * ut, y + 6 * ut);
       });
       c.globalAlpha = 1;
       c.textBaseline = "alphabetic";

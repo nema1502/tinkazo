@@ -3,14 +3,14 @@ import { T, getLang, t } from "../../i18n";
 import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, fanfare, note } from "../../sound";
 import { writeStory } from "../drama";
-import { WINNER_HOLD, clamp, ease, shorten, winnersLabel } from "../overlay";
+import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { CONTADOR, medidasContador, CREAM, INK, MONO, YELLOW, mountPixi, type FocoAt, type PixiStage } from "./stage";
 import { tiemposFoco } from "./foco";
 import { colorDeNombre } from "./foco-vista";
 import { cabe, encuadrar, unir, type Caja, type Zona } from "./encuadre";
 import { sapoEstadoGanador, sapoFinalCloseUp, sapoFinalFrame, sapoPrimerPlano3D } from "./sapo-zoom-final";
 import { avatarColor } from "../../avatar";
-import { formasDe } from "../nombres";
+import { formasDesde, nivelDeTodos, pideCara, planNombres, type Formas } from "../nombres";
 import { escalaChipLegible } from "./letra";
 import { assignSlots } from "./slots";
 import { planQualifier } from "./qualifier";
@@ -167,7 +167,10 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   };
   /** El índice original de quien está en el agujero `s`. */
   const whoAt = (s: number): number => fin[plan.nameAt[s] as number] as number;
-  const nameOfSlot = (s: number): string => names[whoAt(s)] ?? "";
+  /** Cómo se llama cada uno en la mesa y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const formas = planNombres(names).formas;
+  const corto = (i: number): string => formas[i]?.[2] ?? "";
+  const nameOfSlot = (s: number): string => corto(whoAt(s));
   /** El agujero de cada participante original que llegó a la final. */
   const slotOfName = new Map<number, number>();
   for (let s = 0; s < holes; s++) slotOfName.set(whoAt(s), s);
@@ -210,6 +213,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
    */
   let sentados: (Container | undefined)[] = [];
   let anchoSentado: number[] = [];
+  /** Cuánto se aparta de su agujero el nombre de arriba y el de abajo, al medio (`apartarDelMedio`). */
+  let aparta: number[] = [];
   /** Lo que mide el nombre de la persona `i` cuando se sienta: el compacto en un celular, el chip de siempre en una pantalla ancha. */
   const anchoDe = (i: number): number => (S.portrait() ? (anchoSentado[i] ?? anchoNombre[i] ?? 0) : (anchoNombre[i] ?? 0));
   /** Lo que mide de alto un chip a escala 1, con su sombra, en unidades de `S.u()`. */
@@ -267,8 +272,31 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const h = L.holes[s] as Point;
     const d = Math.hypot(h.x, h.y) || 1;
     const ux = h.x / d, uy = h.y / d;
-    return { ax: ux > 0.35 ? 0 : ux < -0.35 ? 1 : 0.5, ay: uy < -0.6 ? 1 : uy > 0.6 ? 0 : 0.5 };
+    const aire = aparta[s] ?? 0;
+    return { ax: ux > 0.35 ? 0 : ux < -0.35 ? 1 : 0.5, ay: uy < -0.6 ? 1 + aire : uy > 0.6 ? -aire : 0.5 };
   };
+  /**
+   * En un celular, el nombre de arriba y el de abajo, al medio, caían encima de los de sus vecinos y les tapaban la última letra:
+   * cuánto se aparta cada uno de su agujero, en altos de ficha, lo justo para quedar en otro renglón. Solo si se pisan.
+   */
+  function apartarDelMedio(): void {
+    aparta = [];
+    if (!S.portrait()) return;
+    const e = g.k * labelScale(), alto = (sentados.find(Boolean)?.height ?? altoNombre * g.k) * labelScale();
+    const caja = (s: number): { x0: number; x1: number; y0: number; y1: number; an: { ax: number; ay: number } } => {
+      const p = P(labelAt(s)), an = anchorOf(s), w = anchoDe(whoAt(s)) * e;
+      return { x0: p.x - w * an.ax, x1: p.x + w * (1 - an.ax), y0: p.y - alto * an.ay, y1: p.y + alto * (1 - an.ay), an };
+    };
+    const cajas = L.holes.map((_, s) => caja(s));
+    cajas.forEach((c, s) => {
+      if (c.an.ax !== 0.5 || c.an.ay === 0.5) return;
+      const arriba = c.an.ay === 1;
+      for (const v of cajas) {
+        if (v === c || v.x1 <= c.x0 || v.x0 >= c.x1 || v.y1 <= c.y0 || v.y0 >= c.y1) continue;
+        aparta[s] = Math.max(aparta[s] ?? 0, (arriba ? c.y1 - v.y0 : v.y1 - c.y0) / alto);
+      }
+    });
+  }
   /**
    * La medida del cajón en pantalla: la tapa con su frente y sus patas. La usan
    * el encuadre y el dibujo, para que la mesa que mide la cámara sea siempre la
@@ -393,46 +421,10 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   // En horizontal, 1 (antes 0,9): con la regla de la letra de la sala (28 px en 1080) la mesa de 12 pasa de 26 a 29 px (regla de letra, 26 de octubre de 2026).
   // En un celular, la escala de la regla (0,97: 17 px): era 0,6, que dejaba los nombres de la mesa en 9 a 11 px.
   const labelScale = (): number => (S.portrait() ? escalaChipLegible(S.u()) : 1);
-  /** Nombre y `n` letras del apellido: "María Q.", "María Qu.". En la mesa entran doce, y el nombre entero no. */
-  const corto = (nm: string, n = 1): string => {
-    const p = nm.trim().split(/\s+/);
-    if (p.length < 2) return Array.from(nm.trim()).length > 13 ? shorten(nm.trim(), 13) : nm.trim();
-    const ap = Array.from(p.slice(1).join(" "));
-    // Si el corte cae en el fin de una palabra, "Peña." se leería como el apellido entero.
-    if (n >= ap.length || ap[n] === " " || ap[n - 1] === " ") return shorten(nm.trim(), 18);
-    return `${p[0]} ${ap.slice(0, n).join("")}.`;
-  };
-
   /**
-   * La etiqueta de cada nombre: la más corta que no choque con la de otra
-   * persona. "María Q." dos veces pasa a "María Qu." y "María Qs."; si no
-   * alcanza, el nombre entero acortado por el medio.
-   */
-  const etiqueta: string[] = (() => {
-    const out = names.map((nm) => corto(nm));
-    for (let n = 2; n <= 6; n++) {
-      const veces = new Map<string, number>();
-      for (const c of out) veces.set(c, (veces.get(c) ?? 0) + 1);
-      let quedan = false;
-      names.forEach((nm, i) => {
-        if ((veces.get(out[i] as string) ?? 0) > 1) {
-          out[i] = corto(nm, n);
-          quedan = true;
-        }
-      });
-      if (!quedan) break;
-    }
-    const veces = new Map<string, number>();
-    for (const c of out) veces.set(c, (veces.get(c) ?? 0) + 1);
-    return names.map((nm, i) => ((veces.get(out[i] as string) ?? 0) > 1 ? shorten(nm, 18) : (out[i] as string)));
-  })();
-
-  /**
-   * Los chips compactos de los nombres sentados (solo en un celular): a cada uno de los que llegan a la mesa, la forma
-   * más larga de su nombre (la etiqueta, el de pila o la inicial) cuyo chip, sin cara, entra a su lado a la letra de la
-   * regla: no más de un cuarto del ancho de la pantalla. Dos personas no quedan con el mismo texto: si pasa, las dos
-   * vuelven a su etiqueta, que es única en la lista. Hasta el 26 de octubre de 2026 el nombre se achicaba a 0,6 para
-   * entrar (9 a 11 px); ahora se muestra menos del nombre y a la letra de la regla.
+   * Los chips compactos de los nombres sentados (solo en un celular), a la letra de la regla: no más de un cuarto del ancho de
+   * la pantalla. Todos con la misma forma, la que le entra al nombre típico de la mesa; al que no, la que sigue. Van sin cara,
+   * salvo dos que se leerían igual («María G.»): ahí la cara es lo que los separa.
    */
   function construirSentados(k: number): void {
     sentados = [];
@@ -440,39 +432,20 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     if (!S.portrait()) return;
     const tope = 0.27 * S.sw();
     const esc = labelScale();
-    const texto = new Map<number, string>();
-    for (const [i] of slotOfName) {
-      const nm = names[i] ?? "";
-      const f = formasDe(nm);
-      const candidatos = [etiqueta[i] ?? corto(nm), f[1], f[0]];
-      for (let j = 0; j < candidatos.length; j++) {
-        const cand = candidatos[j] as string;
-        const c = S.chip(cand, 1, nm, null, false);
-        if (j === candidatos.length - 1 || c.width * esc <= tope) {
-          sentados[i] = c;
-          texto.set(i, cand);
-          break;
-        }
-        c.destroy({ children: true });
-      }
-    }
-    const veces = new Map<string, number[]>();
-    for (const [i, tx] of texto) veces.set(tx.toLowerCase(), [...(veces.get(tx.toLowerCase()) ?? []), i]);
-    for (const idxs of veces.values()) {
-      if (idxs.length < 2) continue;
-      for (const i of idxs) {
+    const enLaMesa = [...slotOfName.keys()];
+    const medir = (s: string): number => {
+      const c = S.chip(s, 1, s, null, false);
+      const w = c.width * esc;
+      c.destroy({ children: true });
+      return w;
+    };
+    const nivel = nivelDeTodos(enLaMesa.map((i) => formas[i] as Formas), tope, medir);
+    for (const i of enLaMesa) {
+      for (const s of formasDesde(formas[i] as Formas, nivel)) {
         sentados[i]?.destroy({ children: true });
-        // La etiqueta única de la lista; si es larga (dos "Jorge Mamani" se llaman "Jorge Mamani 2" y "Jorge Mamani 3"),
-        // el nombre, la inicial del apellido y el número: "Jorge M. 3".
-        const nm = names[i] ?? "";
-        const num = /^(.*\S)\s+(\d+)$/.exec(nm.trim());
-        const corta = num ? `${formasDe(num[1] as string)[2]} ${num[2]}` : formasDe(nm)[2];
-        let c = S.chip(etiqueta[i] ?? corto(nm), 1, nm, null, false);
-        if (c.width * esc > tope * 1.2) {
-          c.destroy({ children: true });
-          c = S.chip(corta, 1, nm, null, false);
-        }
+        const c = S.chip(s, 1, names[i] ?? "", null, pideCara(formas[i] as Formas, s));
         sentados[i] = c;
+        if (c.width * esc <= tope * 1.2) break;
       }
     }
     sentados.forEach((c, i) => {
@@ -495,9 +468,9 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       }
     }
     chipLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    chips = names.map((nm) => {
-      // La cara es la del nombre entero: con la etiqueta corta salía la cara de otra persona.
-      const c = S.chip(etiqueta[names.indexOf(nm)] ?? corto(nm), 1, nm);
+    chips = names.map((nm, i) => {
+      // La cara es la del nombre entero: con la forma corta salía la cara de otra persona.
+      const c = S.chip(corto(i), 1, nm);
       c.visible = false;
       chipLayer.addChild(c);
       return c;
@@ -506,6 +479,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     altoNombre = (chips[0]?.height ?? 25 * k) / k;
     construirSentados(k);
     g = G();
+    apartarDelMedio();
     // La grilla de la clasificatoria: todos los nombres a la vista, del tamaño
     // que entre. Las celdas miden lo que el chip más ancho y su alto de verdad:
     // con las de 150 por 30 de antes, los chips de letra legible se pisaban
@@ -1567,10 +1541,10 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     pintarMarcas(marcasG, { total: all, quedan: siguen, k, w: g.w });
     counterG.position.set(22 * k, S.top() + 10 * k);
     counterG.visible = !crowned && !finalCloseUp();
-    // El encuadre le deja su lugar (`contadorBajo`) y ya no se apaga con el zoom: solo con la cámara muy cerca y solo si una
-    // ficha le queda justo debajo.
+    // El encuadre le deja su lugar (`contadorBajo`) y ya no se apaga con el zoom: solo si una ficha le queda justo debajo, que
+    // pasa con la cámara cerca o mientras va hacia el último agujero. El nombre de una persona importa más que la cuenta.
     const cajaContador = { x0: 22 * k, y0: S.top() + 10 * k, x1: 22 * k + Math.max(bw, reservaDeMarcas(all, k, g.w).ancho) + 5 * k, y1: contadorBajo() };
-    counterG.alpha = cam.zoom > 1.3 && [...fichas.values()].some((f) => f.x1 > cajaContador.x0 && f.x0 < cajaContador.x1 && f.y1 > cajaContador.y0 && f.y0 < cajaContador.y1) ? 0 : 1;
+    counterG.alpha = [...fichas.values()].some((f) => f.x1 > cajaContador.x0 && f.x0 < cajaContador.x1 && f.y1 > cajaContador.y0 && f.y0 < cajaContador.y1) ? 0 : 1;
 
     // Los agujeros ya ocupados: una medalla con el orden (o una tilde con un solo ganador).
     for (const o of tosses) {

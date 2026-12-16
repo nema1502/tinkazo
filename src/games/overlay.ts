@@ -1,3 +1,4 @@
+import { envolverConAviso, nombresDelJuego } from "./nombres";
 import { $ } from "../dom";
 import { LCOLORS, drawAvatar, paceFactor, skipMotion, type Beacon } from "../state";
 import { esSoloMirar } from "../solo-mirar";
@@ -49,7 +50,8 @@ export interface Stage {
    * `alRevés` ancla el chip por su borde derecho en `x`, para ponerlo a la
    * izquierda de algo: en un celular a la derecha no suele haber lugar.
    */
-  chip: (name: string, x: number, y: number, alpha?: number, scale?: number, alRevés?: boolean) => number;
+  /** `cara` es el nombre entero, del que sale la foto, cuando `name` es la forma del juego. */
+  chip: (name: string, x: number, y: number, alpha?: number, scale?: number, alRevés?: boolean, cara?: string) => number;
   /** Desmonta y devuelve el control a la página. Idempotente. */
   cleanup: () => void;
   /** `true` cuando el tema de la página es oscuro. */
@@ -157,10 +159,9 @@ export function mount(beacon: Beacon, done: () => void, onSkip: () => void): Sta
       );
       musicCue(heat);
     },
-    chip(name, x, y, alpha = 1, scale = 1, alRevés = false) {
+    chip(name, x, y, alpha = 1, scale = 1, alRevés = false, cara = name) {
       const k = u() * scale;
       const av = 18 * k;
-      const label = shorten(name, 20);
       c.save();
       c.globalAlpha = alpha;
       // El espaciado de letras en lienzo existe desde 2025. En un navegador
@@ -169,7 +170,7 @@ export function mount(beacon: Beacon, done: () => void, onSkip: () => void): Sta
       c.font = `${scale > 1.2 ? 800 : 700} ${12 * k}px system-ui, sans-serif`;
       c.textAlign = "left";
       c.textBaseline = "alphabetic";
-      const bw = c.measureText(label).width + av + 18 * k;
+      const bw = c.measureText(name).width + av + 18 * k;
       // Que no se salga por los costados. El chip se ancla al nodo, y un nodo
       // cerca del borde ·cosa común en una pantalla vertical· lo empujaba
       // afuera: quedaba medio nombre cortado contra el filo del lienzo.
@@ -203,10 +204,10 @@ export function mount(beacon: Beacon, done: () => void, onSkip: () => void): Sta
       if (round) c.roundRect(bx + 4 * k, y - 11 * k, av, av, 3 * k);
       else c.rect(bx + 4 * k, y - 11 * k, av, av);
       c.clip();
-      drawAvatar(c, name, bx + 4 * k, y - 11 * k, av);
+      drawAvatar(c, cara, bx + 4 * k, y - 11 * k, av);
       c.restore();
       c.fillStyle = INK;
-      c.fillText(label, bx + av + 10 * k, y + 3 * k);
+      c.fillText(name, bx + av + 10 * k, y + 3 * k);
       c.letterSpacing = "0px";
       c.restore();
       return bw;
@@ -397,10 +398,17 @@ export function winnerNames(names: string[], winners: readonly number[]): string
   return winners.map((i) => names[i] ?? "").filter(Boolean);
 }
 
-/** Los ganadores en una línea, para el narrador y para el cartel. */
+/** Hasta cuántas letras dice el relator a varios con su nombre entero: unos tres renglones de un celular. */
+const LARGO_DEL_RELATO = 70;
+
+/**
+ * Los ganadores en una línea, para el narrador. Van enteros; si son varios y todos juntos no entran en su caja, van como en el
+ * juego, porque tapaba el cartel, que es el que los muestra enteros siempre.
+ */
 export function winnersLabel(names: string[], winners: readonly number[], max = 3): string {
-  const all = winnerNames(names, winners);
+  let all = winnerNames(names, winners);
   if (all.length <= 1) return all[0] ?? "";
+  if (all.slice(0, max).join(", ").length > LARGO_DEL_RELATO) all = winnerNames(nombresDelJuego(names), winners);
   if (all.length <= max) return nameList(all);
   return nameList(all.slice(0, max), all.length - max);
 }
@@ -436,7 +444,7 @@ export function drawWinnerPlate(
 ): void {
   const many = names.length > 1;
   let size = many ? Math.max(24 * k, (maxSize * k) / Math.min(names.length, 3)) : maxSize * k;
-  const rows = names.map((n, i) => (many ? `${i + 1}. ${shorten(n, 22)}` : shorten(n, 26)));
+  let rows: string[] = [];
   c.save();
   c.translate(cx, cy);
   c.scale(scale, scale);
@@ -456,10 +464,14 @@ export function drawWinnerPlate(
   let wide = 0;
   for (let i = 0; i < 9; i++) {
     c.font = `900 ${size}px system-ui, sans-serif`;
+    // El nombre va entero, en los renglones que haga falta, y recién si ni así entra se achica la letra.
+    const partidos = names.map((n, j) => envolverConAviso(many ? `${j + 1}. ${n}` : n, cabe - 72 * k, (s) => c.measureText(s).width, true));
+    rows = partidos.flatMap((p) => p.lineas);
     wide = rows.reduce((m, r) => Math.max(m, c.measureText(r).width), 0);
     // A tamaño final, no al de la animación de entrada: `scale` crece cuadro a
     // cuadro y medir contra él haría bailar la tipografía mientras entra.
-    if (wide + 72 * k <= cabe || size <= 14) break;
+    const alto = rows.length * size * 1.2 + 44 * k;
+    if ((wide + 72 * k <= cabe && alto <= c.canvas.height * 0.5 && !partidos.some((p) => p.partioPalabra || p.lineas.length > 2)) || size <= 14) break;
     size *= 0.86;
   }
   const bw = wide + 72 * k;
@@ -497,19 +509,3 @@ export const ease = {
 };
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-
-/**
- * Acorta un nombre sin que dos personas queden iguales.
- *
- * Cortar por el final es lo natural y es justo lo que falla acá: "María
- * Fernanda Quispe Mamani" y "María Fernanda Quispe Rojas" se vuelven la misma
- * cosa, y en una sala llena de apellidos compartidos eso pasa seguido. Cortar
- * por el medio conserva las dos puntas, que es donde está la diferencia.
- */
-export function shorten(name: string, max: number): string {
-  if (name.length <= max) return name;
-  if (max < 6) return name.slice(0, Math.max(1, max - 1)) + "…";
-  const head = Math.ceil((max - 1) * 0.55);
-  const tail = max - 1 - head;
-  return name.slice(0, head) + "…" + name.slice(name.length - tail);
-}

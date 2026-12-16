@@ -83,7 +83,7 @@ const PILA = ["Ana", "Beto", "Carla", "Diego", "Elena", "Fabio", "Gala", "Hugo",
 
 /**
  * La lista de `n` personas de la auditoría: "Ana A.", "Beto A."... y, desde la
- * trece, "Ana B.". Cada nombre ya es su forma corta (`corto`), así que el
+ * trece, "Ana B.". Cada nombre ya es como se dice en el juego (`nombresDelJuego`), así que el
  * relator los dice enteros y `nombresEn` los reconoce sin dudar.
  */
 export const nombresDeAuditoria = (n) => Array.from({ length: n }, (_, i) => `${PILA[i % PILA.length]} ${String.fromCharCode(65 + Math.floor(i / PILA.length))}.`);

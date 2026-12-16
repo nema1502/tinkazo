@@ -2,6 +2,7 @@ import { T, getLang, t } from "../i18n";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { drawAvatar, paceFactor, setGameLength, type Beacon } from "../state";
 import { INK, WINNER_HOLD, chrome, clamp, ease, mount, drawWinnerPlate, flashScreen, winnerNames, winnersLabel } from "./overlay";
+import { nombresDelJuego } from "./nombres";
 import { writeStory } from "./drama";
 
 /**
@@ -113,6 +114,8 @@ export function cableCar(
   beacon: Beacon,
   done: () => void,
 ): void {
+  /** Cómo se llama cada uno en las cabinas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   // La animación se centra en el primero; el cartel y el narrador cantan a
   // todos. Con tres premios sorteados, la sala tiene que oír tres nombres.
   const st = mount(beacon, done, () => skip());
@@ -210,7 +213,7 @@ export function cableCar(
           // Con la junta nadie con premio se baja nunca. Si el horario algún
           // día soltara a un ganador, el relator lo cantaría con premio igual.
           const idx = who[0] as number;
-          sayNow((winners.includes(idx) ? T[lang].cTelPrize : T[lang].cTelOff)(names[idx] ?? ""), 0.9);
+          sayNow((winners.includes(idx) ? T[lang].cTelPrize : T[lang].cTelOff)(cortos[idx] ?? ""), 0.9);
         } else sayNow(T[lang].cTelStop(s.station, who.length, left[s.round + 1] as number), 0.5 + 0.3 * (s.round / Math.max(1, R)));
         if (!silent) {
           const blips = Math.min(6, who.length);
@@ -229,7 +232,7 @@ export function cableCar(
     });
     if (puerta) {
       once("puerta", tAll >= puertaA, () => {
-        sayNow(T[lang].cTelDoor(names[doorWho] ?? ""), 0.85);
+        sayNow(T[lang].cTelDoor(cortos[doorWho] ?? ""), 0.85);
         if (!silent) {
           beep(note(12), 0.08, "triangle", 0.04);
           setTimeout(() => beep(note(15), 0.1, "triangle", 0.035), 70);
@@ -243,7 +246,7 @@ export function cableCar(
     if (mordaza) {
       once("suelta", tAll >= mA, () => {
         const who = slipCab === winnerCab ? winnerIdx : (rank[1] as number);
-        sayNow(T[lang].cTelSlip(names[who] ?? ""), 0.9);
+        sayNow(T[lang].cTelSlip(cortos[who] ?? ""), 0.9);
         // Cinco notas que bajan: la cabina que se va cable abajo.
         if (!silent) [14, 12, 10, 8, 6].forEach((d, i) => setTimeout(() => beep(note(d), 0.06, "square", 0.035), i * 45));
       });
@@ -674,7 +677,7 @@ export function cableCar(
       c.textAlign = "center";
       if (pl.who.length && pl.off <= 3 && since < 2.4 && since > 0.3) {
         const a = clamp(Math.min(since - 0.3, 2.4 - since) / 0.3, 0, 1);
-        pl.who.forEach((idx, i) => chip(names[idx] ?? "", x - bw / 2 - 190 * k, ty + 34 * k + i * 30 * k, a));
+        pl.who.forEach((idx, i) => chip(cortos[idx] ?? "", x - bw / 2 - 190 * k, ty + 34 * k + i * 30 * k, a, 1, false, names[idx]));
         c.textAlign = "center";
         c.textBaseline = "middle";
       }
@@ -792,7 +795,7 @@ export function cableCar(
     const head = headAt(tAll);
     const sw = swingAt(tAll);
     const few = leftAt(tAll) <= C && tAll > T_BOARD;
-    const labels: { name: string; x: number; y: number; izq?: boolean }[] = [];
+    const labels: { name: string; cara: string; x: number; y: number; izq?: boolean }[] = [];
     for (let cab = C - 1; cab >= 0; cab--) {
       const td = detachT[cab] as number;
       let alpha = 1;
@@ -825,11 +828,11 @@ export function cableCar(
       // cabina, tapando la puerta del amague.
       if (few && who.length === 1 && alpha === 1) {
         labels.push(vertical
-          ? { name: names[who[0] as number] ?? "", x: p.x - cw / 2 - 14 * k, y: p.y + 24 * k + ch / 2 + 8 * k, izq: true }
-          : { name: names[who[0] as number] ?? "", x: p.x - 40 * k, y: p.y + 24 * k + ch + 28 * k });
+          ? { name: cortos[who[0] as number] ?? "", cara: names[who[0] as number] ?? "", x: p.x - cw / 2 - 14 * k, y: p.y + 24 * k + ch / 2 + 8 * k, izq: true }
+          : { name: cortos[who[0] as number] ?? "", cara: names[who[0] as number] ?? "", x: p.x - 40 * k, y: p.y + 24 * k + ch + 28 * k });
       }
     }
-    if (tAll < T_CROWN) for (const L of labels) chip(L.name, L.x, L.y, 1, 1.15, L.izq);
+    if (tAll < T_CROWN) for (const L of labels) chip(L.name, L.x, L.y, 1, 1.15, L.izq, L.cara);
   }
 
   /**
