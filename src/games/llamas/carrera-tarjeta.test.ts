@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { corto } from "./carrera-base";
+import { planNombres } from "../nombres";
 import { nombresDe } from "./carrera-prueba";
-import { partirEnDos, tarjetaRetrato } from "./carrera-tarjeta";
+import { INTERLINEA, partirEnDos, tarjetaApaisada, tarjetaRetrato } from "./carrera-tarjeta";
+import { NOMBRES_DIFICILES } from "../nombres-dificiles";
 
 /**
  * La tarjeta de nombres del celular: el 25 % de la pantalla como mucho (sección 4 de la dirección). El ancho de un texto se aproxima con
@@ -9,6 +10,9 @@ import { partirEnDos, tarjetaRetrato } from "./carrera-tarjeta";
  * con la letra de verdad.
  */
 
+/** Las dos formas que le llegan a la tarjeta: con el apellido y con la inicial. */
+const conApellido = (nombres: string[]): string[] => planNombres(nombres).formas.map((f) => f[2]);
+const conInicial = (nombres: string[]): string[] => planNombres(nombres).formas.map((f) => f[1]);
 const medir = (s: string, px: number): number => s.length * px * 0.56;
 const PANTALLAS = [
   { w: 390, h: 844, u: 0.929 },
@@ -17,8 +21,8 @@ const PANTALLAS = [
 ];
 
 const tarjeta = (n: number, p: (typeof PANTALLAS)[number]) => {
-  const textos = nombresDe(n);
-  return tarjetaRetrato({ textos, cortos: textos.map(corto), medir, w: p.w, h: p.h, u: p.u, pxNominal: 17.6, pxMinimo: 16 });
+  const nombres = nombresDe(n);
+  return tarjetaRetrato({ textos: conApellido(nombres), cortos: conInicial(nombres), medir, w: p.w, h: p.h, u: p.u, pxNominal: 17.6, pxMinimo: 16 });
 };
 
 describe("la tarjeta de nombres en un celular parado", () => {
@@ -42,7 +46,7 @@ describe("la tarjeta de nombres en un celular parado", () => {
     }
   });
 
-  it("con pocos nombres usa los nombres enteros; solo con muchos pasa a la forma corta", () => {
+  it("con pocos nombres van con el apellido; solo con muchos pasan todos a la inicial", () => {
     expect(tarjeta(8, PANTALLAS[0] as (typeof PANTALLAS)[number]).corto).toBe(false);
     expect(tarjeta(18, PANTALLAS[0] as (typeof PANTALLAS)[number]).corto).toBe(false);
     expect(tarjeta(30, PANTALLAS[0] as (typeof PANTALLAS)[number]).corto).toBe(true);
@@ -54,27 +58,27 @@ describe("la tarjeta de nombres en un celular parado", () => {
       expect(d.cols * d.filas).toBeGreaterThanOrEqual(n);
       expect(d.cols * d.filas - n).toBeLessThan(d.filas);
       expect(d.anchoCol).toHaveLength(d.cols);
-      expect(d.dosLineas).toHaveLength(n);
+      expect(d.renglones).toHaveLength(n);
     }
   });
 
   it("un nombre más ancho que su columna se parte en dos renglones por el espacio del medio", () => {
     expect(partirEnDos("Fernanda Gutiérrez Pérez")).toEqual(["Fernanda", "Gutiérrez Pérez"]);
     expect(partirEnDos("Ana")).toEqual(["Ana"]);
+    expect(partirEnDos("Juan de la Vega")).toEqual(["Juan", "de la Vega"]);
     const textos = ["María Fernanda Quispe Mamani Condori", "Ana"];
     const d = tarjetaRetrato({ textos, cortos: ["María Q.", "Ana"], medir, w: 390, h: 844, u: 0.929, pxNominal: 17.6, pxMinimo: 16 });
-    expect(d.dosLineas[0]).toBe(true);
-    expect(d.dosLineas[1]).toBe(false);
+    expect(d.renglones).toEqual([2, 1]);
   });
 
   it("cada nombre se dibuja con el texto que midió el diseño: entero, o partido en dos renglones", () => {
     for (const n of [5, 18, 30]) {
-      const textos = nombresDe(n);
-      const d = tarjetaRetrato({ textos, cortos: textos.map(corto), medir, w: 390, h: 844, u: 0.929, pxNominal: 17.6, pxMinimo: 16 });
-      const usados = d.corto ? textos.map(corto) : textos;
+      const textos = conApellido(nombresDe(n)), cortos = conInicial(nombresDe(n));
+      const d = tarjetaRetrato({ textos, cortos, medir, w: 390, h: 844, u: 0.929, pxNominal: 17.6, pxMinimo: 16 });
+      const usados = d.corto ? cortos : textos;
       expect(d.rotulos).toHaveLength(n);
       d.rotulos.forEach((r, j) => {
-        expect(r.split("\n"), `nombre ${j}`).toHaveLength(d.dosLineas[j] ? 2 : 1);
+        expect(r.split("\n"), `nombre ${j}`).toHaveLength(d.renglones[j] as number);
         expect(r.replace("\n", " "), `nombre ${j}`).toBe(usados[j]);
       });
     }
@@ -91,7 +95,7 @@ describe("un nombre que no entra ni partido en dos: la tarjeta no falla y todo c
     { w: 390, h: 844, u: 0.929 },
   ];
   const otros = (n: number): string[] => nombresDe(n);
-  const armar = (textos: string[], p: (typeof chicas)[number], cortos: string[] = textos.map(corto)) =>
+  const armar = (textos: string[], p: (typeof chicas)[number], cortos: string[] = conInicial(textos)) =>
     tarjetaRetrato({ textos, cortos, medir, w: p.w, h: p.h, u: p.u, pxNominal: 17.6, pxMinimo: 16 });
 
   /** Lo que mide de ancho el renglón más largo de un nombre, según el texto que el diseño dibuja. */
@@ -114,34 +118,27 @@ describe("un nombre que no entra ni partido en dos: la tarjeta no falla y todo c
           expect(d.w, donde).toBeLessThanOrEqual(p.w * 0.97);
           expect(Number.isFinite(d.h) && d.h > 0, donde).toBe(true);
           expect(d.parte, donde).toBeCloseTo((d.w * d.h) / (p.w * p.h), 9);
-          // El nombre largo va en dos renglones como mucho, y cada renglón de cada nombre entra en su columna.
-          expect((d.rotulos[lugar] as string).split("\n").length, donde).toBe(2);
-          expect(d.dosLineas[lugar], donde).toBe(true);
+          // El nombre largo va entero, en los renglones que haga falta, y cada renglón de cada nombre entra en su columna.
+          expect((d.rotulos[lugar] as string).replace(/-?\n/g, ""), donde).toBe(palabra);
+          expect(d.renglones[lugar], donde).toBeGreaterThan(1);
           d.rotulos.forEach((r, j) => {
             const c = Math.floor(j / d.filas);
             expect(anchoDe(r, d.px), `${donde}: nombre ${j} (${r.length} caracteres)`).toBeLessThanOrEqual((d.anchoCol[c] as number) + 1e-6);
-            expect(d.dosLineas[j], `${donde}: nombre ${j}`).toBe(r.includes("\n"));
+            expect(d.renglones[j], `${donde}: nombre ${j}`).toBe(r.split("\n").length);
           });
         }
       });
     }
   }
 
-  it("un nombre de 45 letras se parte por las letras sin perder ninguna; uno de 80 se corta con «…» y los demás quedan enteros", () => {
+  it("una palabra larguísima se parte por sílabas sin perder ninguna letra, nunca con puntos suspensivos, y los demás quedan como estaban", () => {
     const p = chicas[0] as (typeof chicas)[number];
-    const letras45 = "Abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs";
-    const letras80 = letras45 + letras45.slice(0, 35);
-    expect(letras45).toHaveLength(45);
-    expect(letras80).toHaveLength(80);
-    const d45 = armar([letras45, "Ana", "Luis Pérez"], p);
-    expect((d45.rotulos[0] as string).replace("\n", "")).toBe(letras45);
-    expect(d45.rotulos.slice(1)).toEqual(["Ana", "Luis Pérez"]);
-    const d80 = armar([letras80, "Ana", "Luis Pérez"], p);
-    const r80 = d80.rotulos[0] as string;
-    expect(r80.endsWith("…")).toBe(true);
-    expect(letras80.startsWith((r80.split("\n")[0] as string))).toBe(true);
-    expect(r80.replace("\n", "").replace("…", "").length).toBeLessThan(80);
-    expect(d80.rotulos.slice(1).map((r) => r.replace("\n", " "))).toEqual(["Ana", "Luis Pérez"]);
+    for (const larga of ["Maximilianodelosremediosdelacandelaria", "Supercalifragilisticoespialidosoincreiblementelargoparaunatarjeta"]) {
+      const d = armar([larga, "Ana", "Luis Pérez"], p);
+      expect((d.rotulos[0] as string).replace(/-?\n/g, "")).toBe(larga);
+      expect(d.rotulos.join("")).not.toContain("…");
+      expect(d.rotulos.slice(1)).toEqual(["Ana", "Luis Pérez"]);
+    }
   });
 
   it("si es lo único que hay, también entra", () => {
@@ -149,17 +146,51 @@ describe("un nombre que no entra ni partido en dos: la tarjeta no falla y todo c
       const d = armar(["Z".repeat(200)], p);
       expect(d.rotulos).toHaveLength(1);
       expect(d.w).toBeLessThanOrEqual(p.w * 0.97);
-      expect((d.rotulos[0] as string).endsWith("…")).toBe(true);
+      expect((d.rotulos[0] as string).replace(/-?\n/g, "")).toBe("Z".repeat(200));
     }
   });
 
-  it("los nombres de siempre no cambian: ninguno se corta ni se parte por las letras", () => {
+  it("los nombres de siempre no se parten por las letras", () => {
     for (const p of chicas) for (const n of [2, 8, 18, 30]) {
-      const textos = otros(n);
+      const textos = conApellido(otros(n));
       const d = armar(textos, p);
-      const usados = d.corto ? textos.map(corto) : textos;
+      const usados = d.corto ? conInicial(textos) : textos;
       d.rotulos.forEach((r, j) => expect(r.replace("\n", " "), `${p.w}: nombre ${j}`).toBe(usados[j]));
     }
   });
 });
 
+describe("la tarjeta en una pantalla apaisada", () => {
+  const dificiles = NOMBRES_DIFICILES.map(([nm]) => nm);
+  // A un costado (las tandas, y hasta doce personas) y en el centro (hasta treinta), en un proyector, una laptop y un celular girado.
+  const AREAS = [
+    { w: 423, h: 560, hueco: 17.5, px: 23.8, min: 23.4 },
+    { w: 572, h: 690, hueco: 21, px: 28.5, min: 28.1 },
+    { w: 1324, h: 560, hueco: 17.5, px: 23.8, min: 23.4 },
+    { w: 263, h: 160, hueco: 7.6, px: 16, min: 16 },
+  ];
+  for (const a of AREAS) {
+    for (const [cual, lista] of [["los de siempre", nombresDe(25)], ["veinte difíciles", dificiles.slice(0, 20)], ["los otros veinte", dificiles.slice(20)], ["doce", dificiles.slice(0, 12)]] as const) {
+      it(`${a.w} por ${a.h}, ${cual}: cada renglón entra en su columna, ninguno a menos de la letra que se lee`, () => {
+        const d = tarjetaApaisada({ textos: conApellido([...lista]), cortos: conInicial([...lista]), medir, w: a.w, h: a.h, hueco: a.hueco, pxNominal: a.px, pxMinimo: a.min });
+        expect(d.lineas).toHaveLength(lista.length);
+        expect(d.px).toBeGreaterThanOrEqual(a.min - 1e-9);
+        expect(d.cols * d.anchoCol + (d.cols - 1) * a.hueco).toBeLessThanOrEqual(a.w + 1e-6);
+        for (const l of d.lineas.flat()) {
+          expect(medir(l, d.px), l).toBeLessThanOrEqual(d.anchoCol + 1e-6);
+          expect(l).not.toContain("…");
+        }
+        // En el celular girado veinte nombres no entran a la letra que se lee: ahí la tarjeta es la más baja que se pudo armar.
+        if (a.h > 200) for (let c = 0; c < d.cols; c++) {
+          const renglones = d.lineas.slice(c * d.filas, (c + 1) * d.filas).reduce((s, l) => s + l.length, 0);
+          expect(renglones * d.px * INTERLINEA).toBeLessThanOrEqual(a.h + 1e-6);
+        }
+      });
+    }
+  }
+  it("uno larguísimo va en tres renglones y no baja a los demás a la inicial", () => {
+    const lista = [...nombresDe(15), "Compañía Distribuidora Pérez"];
+    const d = tarjetaApaisada({ textos: conApellido(lista), cortos: conInicial(lista), medir, w: 400, h: 560, hueco: 17.5, pxNominal: 23.8, pxMinimo: 23.4 });
+    expect(d.lineas.flat().some((l) => /\p{Lu}\.$/u.test(l))).toBe(false);
+  });
+});

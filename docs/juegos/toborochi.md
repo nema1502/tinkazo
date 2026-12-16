@@ -10,7 +10,7 @@ Quedan dos. El viento para en seco y cae un pétalo; cuando el colibrí se suspe
 
 ## Para cuántas personas
 
-Mínimo 2, ideal de 8 a 40, máximo 200. Con 3, flores enormes y una ráfaga de práctica; con 8, el nombre entero en cada flor; con 18, nombre de pila (con inicial si se repite); con 30, seis ramas de cinco; con más de 64 no hay tandas de nombres.
+Mínimo 2, ideal de 8 a 40, máximo 200. Con 3, flores enormes y una ráfaga de práctica; con 8 y con 18, el nombre y el primer apellido, o la inicial si no entra; con 30, seis ramas de cinco; con más de 64 no hay tandas de nombres.
 
 | Personas | Ráfagas | Show hasta el golpe (sin estirar) |
 |---|---|---|
@@ -60,7 +60,7 @@ Además, en la primera ráfaga de los otros arcos, una flor sorteada puede colga
 
 ## Cómo cada uno lee su nombre antes del ganador
 
-1. Tandas de ocho con el nombre entero (`S.batch`), hasta 64 personas.
+1. Tandas de ocho con el nombre y el primer apellido (`S.batch`), hasta 64 personas.
 2. En cada calma, hasta ocho de las que quedan (cinco en un celular), y hasta seis durante cada ráfaga (tres en un celular).
 3. Cada flor que cae lleva su nombre al suelo (hasta diez por ráfaga).
 4. La alfombra los conserva: una rejilla en el suelo con el nombre de las últimas que cayeron, al nivel que entra en su casilla.

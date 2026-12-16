@@ -4,6 +4,7 @@ import { T, getLang, t } from "../../i18n";
 import { musicHold } from "../../music";
 import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
+import { nombresDelJuego } from "../nombres";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { CHIP_SCALE, CREAM, INK, MONO, YELLOW, contorno, hash, mountPixi, seeded, type FocoAt, type PixiStage } from "./stage";
 import { tiemposFoco } from "./foco";
@@ -57,6 +58,8 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
   /** El 3D (`src/games/tres/teleferico-3d.ts`): si arranca, dibuja el mundo y las cabinas debajo; si no, el 2D sigue como siempre. */
   const v3 = enchufar3D(S, tres);
   const P = planCableCar(names, winners, rng);
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   /** El foco de la coronación: cuándo golpea y cuándo sale el cartel (`foco.ts`). */
   const FOCO = tiemposFoco(P.story.arc);
   setGameLength(T_CROWN, WINNER_HOLD + FOCO.placa);
@@ -513,8 +516,8 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
           // que son los que descuenta el contador en este mismo instante. En la
           // última, el que se nombra es el que no llega a la cumbre. Si no se baja
           // nadie (ganan todos), no hay nada que decir.
-          if (who.length === 1) sayNow(T[lang].cTelOff(names[who[0] as number] ?? ""), calor);
-          else if (who.length > 1) sayNow(T[lang].cTelOffN(who.slice(0, 3).map((i) => names[i] ?? ""), Math.max(0, who.length - 3)), calor);
+          if (who.length === 1) sayNow(T[lang].cTelOff(cortos[who[0] as number] ?? ""), calor);
+          else if (who.length > 1) sayNow(T[lang].cTelOffN(who.slice(0, 3).map((i) => cortos[i] ?? ""), Math.max(0, who.length - 3)), calor);
         }
         // El golpe suena cuando la cara toca el andén.
         if (!silent) {
@@ -528,7 +531,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
     }
     if (puerta) {
       once("puerta", tAll >= P.puertaA, () => {
-        sayNow(T[lang].cTelDoor(names[P.nombrado] ?? ""), 0.85);
+        sayNow(T[lang].cTelDoor(cortos[P.nombrado] ?? ""), 0.85);
         if (!silent) {
           beep(note(12), 0.08, "triangle", 0.04);
           setTimeout(() => beep(note(15), 0.1, "triangle", 0.035), 70);
@@ -548,7 +551,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
     if (mordaza) {
       // Se suelta, y mientras resbala el chirrido del cable baja (en `sounds`).
       once("suelta", tAll >= P.mA, () => {
-        sayNow(T[lang].cTelSlip(names[P.nombrado] ?? ""), 0.9);
+        sayNow(T[lang].cTelSlip(cortos[P.nombrado] ?? ""), 0.9);
         if (!silent) {
           musicHold(true);
           [14, 12, 10, 8, 6].forEach((d, i) => setTimeout(() => beep(note(d), 0.06, "square", 0.035), i * 45));
@@ -813,9 +816,9 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
 
   /** El renglón de una persona en el andén, todavía sin mostrar. */
   function boardChip(idx: number, sc: number): Container {
-    const nm = names[idx] ?? "";
+    const nm = cortos[idx] ?? "";
     // El co-ganador que se baja antes lleva su estrella: el relator dice que se va con premio.
-    const c = S.chip(winners.indexOf(idx) > 0 ? `★ ${nm}` : nm, sc, nm);
+    const c = S.chip(winners.indexOf(idx) > 0 ? `★ ${nm}` : nm, sc, names[idx] ?? "");
     // Quien se bajó ya no sigue: su nombre lleva una raya roja. Un nombre quieto junto a la estación se leía como «sigue arriba» (prueba del niño, 2 de noviembre de 2026).
     const lb = c.getLocalBounds();
     // Va detrás de la cara y de la letra (entre el fondo y ellas) y fina: gruesa y encima partía las minúsculas y el nombre no se leía.
@@ -1093,8 +1096,8 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
   const porPersona = (cab: number, who: number[]): boolean => finalista(cab) && tAll >= tFinal && who.length <= 2;
   function etiquetas(cab: number, who: number[]): string[] {
     if (who.length === 0) return [];
-    if (who.length === 1) return [names[who[0] as number] ?? ""];
-    if (porPersona(cab, who)) return [names[who[0] as number] ?? "", names[who[1] as number] ?? ""];
+    if (who.length === 1) return [cortos[who[0] as number] ?? ""];
+    if (porPersona(cab, who)) return [cortos[who[0] as number] ?? "", cortos[who[1] as number] ?? ""];
     if (finalista(cab) && tAll >= tFinal) return [];
     const grupo = GRUPOS[P.groupOfCab[cab] ?? 0]?.nombre ?? "";
     // En 3D la cabina no lleva el «×N» en la esquina: la cuenta va con el nombre del grupo.

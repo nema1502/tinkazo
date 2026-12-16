@@ -2,7 +2,7 @@ import { acotar, hashDe, sembrar } from "./kit/azar";
 import { decisivo as momentoDecisivo, primeraQueDejaSoloPremiados } from "./decisivo";
 import { planoEntero, planoSobre } from "./kit/director";
 import { PRIORIDAD } from "./kit/guion";
-import { planNombres } from "./kit/nombres";
+import { nombresDelJuego } from "../nombres";
 import type { Arc, Caja, Contexto, Kit, LineaGuion, Momentos, Plan, Respuestas } from "./kit/tipos";
 import { cajaDeFlor, cajaDelArbol, disposicion, geoDe, type Disposicion, type Lugar } from "./toborochi-arbol";
 
@@ -164,8 +164,6 @@ export interface Datos {
 /** Cuántos nombres vuelan con sus flores en una misma ráfaga. */
 export const VUELO_MAX = 10;
 
-/** El nombre de pila, para el relator: corto, y la sala sabe de quién se habla. */
-const pilaDe = (formas: readonly (readonly string[])[], i: number): string => (formas[i]?.[1] as string | undefined) ?? "";
 
 /**
  * El momento decisivo del Toborochi (`decisivo.ts`), en segundos de juego. Lo primero de:
@@ -426,8 +424,8 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     horasFijas.push(h.t0 + 0.1);
   }
   const hiloContado = (h: Hilo): boolean => hilosContados.has(h);
-  const formas = planNombres(ctx.nombres).formas;
-  const pila = (i: number): string => pilaDe(formas, i);
+  const cortos = nombresDelJuego(ctx.nombres);
+  const corto = (i: number): string => cortos[i] ?? "";
   const guion: LineaGuion[] = [{ t: 0.3, texto: ctx.txt("intro"), calor: 0.15, hacer: (k) => k.sonido.escalera([5, 7, 9, 11, 14], 110) }];
   if (tTandas) {
     // Una frase cada tres segundos mientras llegan los nombres, para que la sala siempre tenga qué leer.
@@ -449,15 +447,15 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     if (c.j === 0 && lejos) guion.push({ t: c.t0 + 0.35, texto: ctx.txt("asoma"), calor: 0.3 });
     else guion.push({ t: c.t0 + 0.2, texto: ctx.txt("paso"), calor: 0.3 });
     for (const p of c.premios) {
-      guion.push({ t: p.t, texto: () => ctx.txt("conPremio", pila(p.quien)), calor: 0.4, prioridad: PRIORIDAD.importante, hecho: { tipo: "salio", quien: p.quien }, hacer: (k) => k.sonido.salida() });
+      guion.push({ t: p.t, texto: () => ctx.txt("conPremio", corto(p.quien)), calor: 0.4, prioridad: PRIORIDAD.importante, hecho: { tipo: "salio", quien: p.quien }, hacer: (k) => k.sonido.salida() });
     }
   }
   for (const h of hilos) {
-    guion.push({ t: h.t0 + 0.1, texto: () => ctx.txt("hilo", pila(h.quien)), calor: 0.55, prioridad: PRIORIDAD.importante, ...(hiloContado(h) ? { hecho: { tipo: "casi" as const, quien: h.quien } } : {}), hacer: (k) => k.sonido.latido() });
+    guion.push({ t: h.t0 + 0.1, texto: () => ctx.txt("hilo", corto(h.quien)), calor: 0.55, prioridad: PRIORIDAD.importante, ...(hiloContado(h) ? { hecho: { tipo: "casi" as const, quien: h.quien } } : {}), hacer: (k) => k.sonido.latido() });
   }
   if (engancha) {
     const e = engancha;
-    guion.push({ t: e.t + 0.45, texto: () => ctx.txt("engancha", pila(e.quien)), calor: 0.55, prioridad: PRIORIDAD.importante, ...(engancheContado ? { hecho: { tipo: "casi" as const, quien: e.quien } } : {}), hacer: (k) => k.sonido.latido() });
+    guion.push({ t: e.t + 0.45, texto: () => ctx.txt("engancha", corto(e.quien)), calor: 0.55, prioridad: PRIORIDAD.importante, ...(engancheContado ? { hecho: { tipo: "casi" as const, quien: e.quien } } : {}), hacer: (k) => k.sonido.latido() });
   }
   guion.push({ t: tQuedan0 + 0.05, texto: ctx.txt("quedanDos"), calor: 0.6, prioridad: PRIORIDAD.importante, hacer: (k) => k.sonido.tono(10, "evento") });
   guion.push({ t: tColibri0 + 0.1, texto: ctx.txt("colibri"), calor: 0.7, prioridad: PRIORIDAD.importante });
@@ -469,7 +467,7 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     const ultima = m === visitas.length - 1;
     guion.push({ t: v.llega, hacer: (k) => k.sonido.zumbido(T_HOVER, 0.6) });
     if (!ultima) guion.push({ t: v.sale, hacer: (k) => k.sonido.zumbido(T_TRASIEGO, 0.3) });
-    const texto = sinNombres ? () => ctx.txt(m % 2 === 0 ? "visitaSin" : "visitaOtra") : () => ctx.txt("visita", pila(v.quien));
+    const texto = sinNombres ? () => ctx.txt(m % 2 === 0 ? "visitaSin" : "visitaOtra") : () => ctx.txt("visita", corto(v.quien));
     // El rito de decir un nombre es la palabra grande de la sala: cada visita del colibrí va en mayúsculas, la de la ganadora igual que las demás.
     guion.push({ t: v.llega + 0.05, texto, calor: 0.75 + 0.05 * m, prioridad: PRIORIDAD.importante, grito: true, hecho: { tipo: "casi", quien: v.quien }, hacer: (k) => k.sonido.una(`tsip:${m}`, () => k.sonido.tono(18, "evento", { dur: 0.06, vol: 0.04 })) });
   });

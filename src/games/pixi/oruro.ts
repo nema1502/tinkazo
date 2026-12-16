@@ -1,5 +1,5 @@
 import { LEGIBLE, escalaChipLegible, letraMinima } from "./letra";
-import { formaQueEntra } from "../nombres";
+import { nombreEnCaja, nivelDeTodos, planNombres, type Formas, type Nivel } from "../nombres";
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
 import { musicHold } from "../../music";
@@ -12,7 +12,7 @@ import { CHIP_SCALE, medidasContador, CREAM, INK, MONO, YELLOW, hash, mountPixi,
 import { tiemposFoco } from "./foco";
 import { colorDeNombre } from "./foco-vista";
 import { layoutLabels, type LabelItem, type Rect } from "./pinata-labels";
-import { OUT_HOLD, estimateTagSize, outTreatment, selectTags, tagBudget, tagName, type TagCandidate } from "./oruro-tags";
+import { OUT_HOLD, estimateTagSize, outTreatment, selectTags, tagBudget, type TagCandidate } from "./oruro-tags";
 import { decisivoDeLaEntrada, planEntrada, type Arch, type Frat } from "./entrada-plan";
 import { gruposDeOruro, horaDeCaer, respuestasOruro } from "./oruro-nino";
 import { exponerNino } from "./nino";
@@ -162,6 +162,9 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
   // comparsa y los que se quedan, y los nombres tienen que leerse en el viaje.
   cam.noBlur();
   const n = names.length;
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const formas = planNombres(names).formas;
+  const corto = (i: number): string => formas[i]?.[2] ?? "";
   const P = planEntrada(n, winners, rng);
   S.mark("arco", P.arc);
   /** El foco de la coronación: cuándo golpea y cuándo sale el cartel (`foco.ts`). */
@@ -615,6 +618,8 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
   let rosterFor = -1;
   let rosterRows: { tx: ReturnType<PixiStage["text"]>; av: Sprite }[] = [];
   let rosterBuilt = 0;
+  /** La forma de los nombres del cartel que se está armando, la misma para todos sus renglones. */
+  let rosterNivel: Nivel | null = null;
   let rosterBox = { x: 0, y: 0, w: 0, h: 0 };
   /** Los carteles de cada fraternidad sobre su bloque, en la pantalla. */
   const fratLabels = new Map<number, { c: Container; w: number; h: number }>();
@@ -789,13 +794,16 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
       av.width = av.height = geo.fs * 1.15;
       av.position.set(x - 4 * k, y + (geo.rh - geo.fs * 1.15) / 2);
       const tx = S.text("", { fontSize: geo.fs, fontWeight: "800", fill: S.dark ? CREAM : INK });
-      // El nombre que entra en el renglón a la letra del cartel: entero, "Andrés V.", "Andrés". Antes se achicaba hasta 0,72.
+      // La forma que entra en el renglón a la letra del cartel, la misma para todos los de la fraternidad.
       const maxW = colW - geo.fs * 1.5 - 12 * k;
-      const forma = formaQueEntra(names[idx] ?? "", maxW, (s) => {
+      const mide = (s: string): number => {
         tx.text = s;
         return tx.width;
-      });
-      tx.text = forma;
+      };
+      if (i === 0 || rosterNivel === null) rosterNivel = nivelDeTodos(f.members.map((m) => formas[m] as Formas), maxW, mide);
+      const en = nombreEnCaja(formas[idx] as Formas, rosterNivel, maxW, mide);
+      tx.text = en.texto;
+      tx.scale.set(en.escala);
       tx.anchor.set(0, 0.5);
       tx.position.set(x + geo.fs * 1.3, y + geo.rh / 2);
       roster.addChild(av, tx);
@@ -853,7 +861,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
         ex.ids.slice(0, 5).forEach((_, i) => setTimeout(() => beep(note(14 - i), 0.12, "triangle", 0.035), i * 70));
         beep(note(4 + up), 0.25, "sawtooth", 0.03);
         // Un co-ganador no se nombra al salir: se dice que sale con premio.
-        const nm = ex.ids.map((i) => names[i] ?? "");
+        const nm = ex.ids.map(corto);
         if (ex.prizes > 0) say(L.cOruMemPrize(a.k, ex.ids.length, ex.prizes), 0.6 + 0.2 * (a.k / P.arches.length));
         else if (ex.ids.length <= 3) say(L.cOruMemStay(a.k, nm), 0.6 + 0.2 * (a.k / P.arches.length));
         else say(L.cOruMemMany(a.k, ex.ids.length, f.article, f.name), 0.55 + 0.2 * (a.k / P.arches.length));
@@ -866,7 +874,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
     if (fk) {
       once("fake", tAll >= fk.t0, () => {
         const f = P.frats[fk.g] as Frat;
-        say(fk.ids.length > 1 ? L.cOruFake(f.article, f.name) : L.cOruFakeOne(names[fk.ids[0] as number] ?? ""), 0.65);
+        say(fk.ids.length > 1 ? L.cOruFake(f.article, f.name) : L.cOruFakeOne(corto(fk.ids[0] as number)), 0.65);
         beep(note(9), 0.14, "triangle", 0.045);
         setTimeout(() => beep(note(4), 0.16, "triangle", 0.04), 120);
       });
@@ -896,7 +904,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
     if (sc) {
       once("scare", tAll >= sc.t, () => {
         const d = byIdx.get(sc.who) as Dancer;
-        say(L.cOruScare(names[sc.who] ?? "", prendaDe(d.f.dance, d.woman)), 0.85);
+        say(L.cOruScare(corto(sc.who), prendaDe(d.f.dance, d.woman)), 0.85);
         beep(note(1), 0.1, "square", 0.05);
         setTimeout(() => beep(note(8), 0.12, "triangle", 0.045), 80);
         cam.shake(8 * S.u());
@@ -914,7 +922,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
           d.strike = undefined;
           d.prize = undefined;
         }
-        say(L.cOruDuel(...enOrden(names[winnerIdx] ?? "", names[rivalIdx] ?? "")), 0.8);
+        say(L.cOruDuel(...enOrden(corto(winnerIdx), corto(rivalIdx))), 0.8);
       });
       P.jumps.forEach((j, i) => {
         once(`jump${i}`, tAll >= j.t, () => {
@@ -925,7 +933,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
           once(`trip${i}`, tAll >= j.t + jumpLen(i) * 0.55, () => {
             beep(note(2), 0.16, "triangle", 0.045);
             setTimeout(() => beep(note(1), 0.12, "triangle", 0.04), 90);
-            if (j.stumble === "big" && !(sc && sc.who === j.who && Math.abs(sc.t - j.t) < 0.01)) say(L.cOruTrip(names[j.who] ?? ""), 0.85);
+            if (j.stumble === "big" && !(sc && sc.who === j.who && Math.abs(sc.t - j.t) < 0.01)) say(L.cOruTrip(corto(j.who)), 0.85);
             if (j.stumble === "big") cam.shake(7 * S.u());
           });
         }
@@ -933,7 +941,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
           once("fall", tAll >= j.t + jumpLen(i) * 0.55, () => {
             const d = byIdx.get(j.who) as Dancer;
             // Si el que se cae tiene premio, no se lo nombra.
-            const nombre = winners.includes(j.who) ? "" : names[j.who] ?? "";
+            const nombre = winners.includes(j.who) ? "" : corto(j.who);
             say(L.cOruFall(nombre, prendaDe(d.f.dance, d.woman)), 0.9);
             [9, 6, 2].forEach((dg, k) => setTimeout(() => beep(note(dg), 0.14, "triangle", 0.045), k * 110));
             setTimeout(() => beep(note(0), 0.25, "triangle", 0.06), 330);
@@ -1315,19 +1323,21 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
   /** El cartel de un bailarín de la última fraternidad: se arma una vez y se reusa. */
   function tagOf(d: Dancer, kc: number, scale: number): Container {
     if (d.chip) return d.chip;
-    const c = S.chip(tagName(names[d.idx] ?? "", TAG_CHARS), scale, names[d.idx] ?? "");
+    const c = S.chip(corto(d.idx), scale, names[d.idx] ?? "");
     const w = c.width;
     d.tagW = w;
+    // El alto de la ficha sin su sombra: crece si el nombre va en dos renglones.
+    const alto = 2 * c.pivot.y;
     // La barra del color de su fraternidad, debajo del nombre.
-    c.addChild(new Graphics().rect(4 * kc, 17.5 * kc, w - 8 * kc, 4 * kc).fill(d.f.color));
+    c.addChild(new Graphics().rect(4 * kc, alto - 4.5 * kc, w - 8 * kc, 4 * kc).fill(d.f.color));
     // La raya va detrás de la letra (el nombre se lee entero) y fina: gruesa y encima partía las minúsculas por la mitad.
-    const x = new Graphics().moveTo(4 * kc, 11.5 * kc).lineTo(w - 6 * kc, 11.5 * kc).stroke({ width: Math.max(1.5, 12 * kc * 0.08), color: 0xd52b1e, cap: "round" });
+    const x = new Graphics().moveTo(4 * kc, alto / 2 + 0.5 * kc).lineTo(w - 6 * kc, alto / 2 + 0.5 * kc).stroke({ width: Math.max(1.5, 12 * kc * 0.08), color: 0xd52b1e, cap: "round" });
     x.visible = false;
     c.addChildAt(x, 2);
     d.strike = x;
     // Un co-ganador que se queda no va tachado: lleva un borde amarillo.
     if (winners.includes(d.idx)) {
-      const prize = new Graphics().roundRect(-1.5 * kc, -1.5 * kc, w + 3 * kc, 25 * kc, 6 * kc).stroke({ width: 3 * kc, color: YELLOW });
+      const prize = new Graphics().roundRect(-1.5 * kc, -1.5 * kc, w + 3 * kc, alto + 3 * kc, 6 * kc).stroke({ width: 3 * kc, color: YELLOW });
       prize.visible = false;
       c.addChild(prize);
       d.prize = prize;

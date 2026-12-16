@@ -1,5 +1,6 @@
 import { Container, Graphics } from "pixi.js";
 import { isMuted } from "../../sound";
+import { nombresDelJuego } from "../nombres";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { EntradaBolillas } from "../tres/bolillas-3d";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
@@ -39,7 +40,6 @@ import {
   flashDe,
   golpesDe,
   manoDe,
-  nombreCorto,
   persecucionDe,
   palpitoDe,
   polvoDe,
@@ -92,6 +92,8 @@ interface Escena {
   mano: Graphics;
   /** Un chip por canica (la figura con cara y nombre), creado cuando se ve por primera vez. */
   chips: Map<number, Container>;
+  /** Cómo se llama cada uno en su ficha: el nombre y el primer apellido. */
+  cortos: string[];
   /** La escala de esos chips: la etiqueta más chica que se lee, en proporción al círculo (`escalaChipDe`). */
   escala: number;
   /** El anuncio de la diana del próximo tiro (el anillo con rayas, S19). */
@@ -211,7 +213,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     } else if (!traza("fondo")) fondo.visible = false;
     const entrada3 = v3 ? previa?.entrada3 ?? entrada3Vacia() : null;
     const sacudidas = previa?.sacudidas ?? new Set<string>();
-    return { fondo, mundo, sombra, fx, mano, anuncio, chips: new Map(), bol: new Map(), sacudidas, m, escala, v3, entrada3 };
+    return { fondo, mundo, sombra, fx, mano, anuncio, chips: new Map(), cortos: nombresDelJuego(k.nombres), bol: new Map(), sacudidas, m, escala, v3, entrada3 };
   },
 
   cuadro(k, plan, e, t) {
@@ -319,7 +321,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
 
       let chip = e.chips.get(persona);
       if (!chip) {
-        chip = k.S.chip(nombreCorto(k.nombres[persona] ?? ""), e.escala);
+        chip = k.S.chip(e.cortos[persona] ?? "", e.escala, k.nombres[persona] ?? "");
         e.chips.set(persona, chip);
         e.mundo.addChild(chip);
       }

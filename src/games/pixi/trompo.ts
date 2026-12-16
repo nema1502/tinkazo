@@ -5,6 +5,7 @@ import { auditaCon, paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { enOrden, writeStory } from "../drama";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
+import { nombresDelJuego } from "../nombres";
 import { dentro, unir, type Caja, type Zona } from "./encuadre";
 import { exponerNino } from "./nino";
 import { lugarDe } from "./kit/respuestas";
@@ -149,6 +150,8 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
   // El 3D, si hay y arranca: apaga el fondo, el suelo y los trompos del 2D (en `build`) y dibuja debajo.
   const v3 = enchufar3D(S, tres);
   const n = names.length;
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   const story = writeStory(rng, Math.max(2, n), winnerIdx % Math.max(2, n));
   S.mark("arco", story.arc);
   const rivalIdx = n >= 2 ? (story.rival === winnerIdx ? (winnerIdx + 1) % n : story.rival % n) : winnerIdx;
@@ -483,8 +486,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     // nombres en el relato, el suyo caía pegado a otro y se perdía.
     if (!quiet && (premio || (tAll - lastOutSaid > 1.2 && (left <= 12 || hits.length <= 16)))) {
       lastOutSaid = tAll;
-      const nm = names[v.idx] ?? "";
-      say(premio ? T[getLang()].cPrizeOut([nm]) : T[getLang()].cTroOut(nm), 0.45 + 0.2 * (1 - left / n) + (premio ? 0.1 : 0));
+      say(premio ? T[getLang()].cPrizeOut([names[v.idx] ?? ""]) : T[getLang()].cTroOut(cortos[v.idx] ?? ""), 0.45 + 0.2 * (1 - left / n) + (premio ? 0.1 : 0));
     }
   }
 
@@ -547,7 +549,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
       if (edge) {
         tipo = "borde";
         edgeAt = tAll;
-        say(T[getLang()].cTroEdge(names[v.idx] ?? ""), 0.7);
+        say(T[getLang()].cTroEdge(cortos[v.idx] ?? ""), 0.7);
       } else {
         v.vz = 1.2 + pow * 0.9;
         v.spin = (hash(v.idx, 21) < 0.5 ? -1 : 1) * (9 + sp * 1.2);
@@ -624,7 +626,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     if (casi) {
       casi.casiAt = tAll;
       recoverAt = tAll + 1.2;
-      say(story.arc === "tapada" ? t("cTroWobbleAny") : T[getLang()].cTroWobble(names[casi.idx] ?? ""), 0.85);
+      say(story.arc === "tapada" ? t("cTroWobbleAny") : T[getLang()].cTroWobble(cortos[casi.idx] ?? ""), 0.85);
     }
     impacts.push({ x: win.x + nx * rn, y: win.y + ny * rn, at: tFx, pow, nx, ny, seed: 400 + clashHits * 13, tier: 3 });
     flashAt = tFx;
@@ -963,7 +965,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
       if (clashIdx < clashes.length && td >= (clashes[clashIdx] as number) + GRACE) clash(true);
       if (sustoTop && !wobbleSaid && td >= duelDur * 0.5) {
         wobbleSaid = true;
-        say(T[getLang()].cTroWobble(names[sustoTop.idx] ?? ""), 0.85);
+        say(T[getLang()].cTroWobble(cortos[sustoTop.idx] ?? ""), 0.85);
         beep(note(1), 0.12, "square", 0.05);
       }
       if (sustoTop && wobbleSaid && !recoverSaid && td >= duelDur * 0.5 + 0.9) {
@@ -977,8 +979,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
       const lastClash = T_DUEL + (clashes.at(-1) as number);
       if (riv.alive && tAll >= lastClash + 0.7) {
         knockOut(riv, "fall", true);
-        const nm = names[rivalIdx] ?? "";
-        say(winners.indexOf(riv.idx) > 0 ? T[getLang()].cPrizeOut([nm]) : T[getLang()].cTroSpent(nm), 0.95);
+        say(winners.indexOf(riv.idx) > 0 ? T[getLang()].cPrizeOut([names[rivalIdx] ?? ""]) : T[getLang()].cTroSpent(cortos[rivalIdx] ?? ""), 0.95);
       }
       // El trompo que se apaga: notas que bajan mientras cabecea, y el golpe
       // sordo cuando se acuesta. En la hora del juego, para que caigan con lo
@@ -1586,10 +1587,10 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
       // El contador: ningún nombre se pone encima, ni el que sale por el borde.
       const cont = counterRoot.getBounds();
       for (const { q, out, p } of at) {
-        const nm = names[q.idx] ?? "";
+        const nm = cortos[q.idx] ?? "", entero = names[q.idx] ?? "";
         const chip = out
-          ? (q.outChip ??= chips.addChild(S.chip(winners.indexOf(q.idx) > 0 ? `★ ${nm}` : nm, 1, nm)))
-          : (q.chip ??= chips.addChild(S.chip(nm)));
+          ? (q.outChip ??= chips.addChild(S.chip(winners.indexOf(q.idx) > 0 ? `★ ${nm}` : nm, 1, entero)))
+          : (q.chip ??= chips.addChild(S.chip(nm, 1, entero)));
         const escala = out ? 1 : grande;
         chip.alpha = out ? clamp((OUT_TAG - q.out) / 0.5, 0, 1) : 1;
         chip.visible = true;
@@ -1710,7 +1711,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
       victimOf.clear();
       for (const h of hits) h.done = true;
       for (const q of tops) if (q.alive && q !== win && q !== riv) knockOut(q, "fall", true);
-      if (n >= 2) say(T[getLang()].cTroDuel(...enOrden(names[winnerIdx] ?? "", names[rivalIdx] ?? "")), 0.7);
+      if (n >= 2) say(T[getLang()].cTroDuel(...enOrden(cortos[winnerIdx] ?? "", cortos[rivalIdx] ?? "")), 0.7);
     }
     script();
     sayPending();
