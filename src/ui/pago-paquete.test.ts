@@ -434,6 +434,8 @@ describe("sumar sorteos", () => {
     expect(cambio?.textContent).toBe(t("compraEstoy"));
     // Antes de los datos.
     expect(panel()?.firstElementChild).toBe(cambio);
+    // Dentro de la hoja, un botón de tono: nada subrayado.
+    expect(cambio?.className).toBe("hoja-tono pago-cambio");
     await tocar(cambio);
     expect(guardado.get("tinkazo:medio-de-pago")).toBe("qr");
     expect(card()).toBeNull();

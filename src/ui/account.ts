@@ -16,6 +16,7 @@ import { type EstadoDeCuenta, con, monedasHtml, planHtml, saldoHtml, tienditaHtm
 import { pintarQr } from "./qr";
 import { altaActiva } from "../stellar/alta-config";
 import { sinGrabar } from "../ensayo-modo";
+import { avisarQueNoCargo } from "./aviso-no-cargo";
 import "./hoja.css";
 
 /**
@@ -318,13 +319,22 @@ function act(s: Open, el: HTMLElement): void {
       void import("./canje").then((m) => m.abrirCanje());
       break;
     case "sumar":
-      // La hoja Sumar sorteos, abierta desde Tu cuenta: el foco vuelve al botón de la cuenta al cerrarla.
-      closeAccount();
-      void import("./cuenta-lista-flujo").then((m) => m.abrirSumarSorteos({ desde: "cuenta" })).catch(() => undefined);
+      // La hoja Sumar sorteos, abierta desde Tu cuenta: el foco vuelve al botón de la cuenta al cerrarla. Tu cuenta se
+      // cierra recién cuando bajó lo que abre la hoja: si no baja, queda abierta y se dice.
+      void import("./cuenta-lista-flujo")
+        .then((m) => {
+          closeAccount();
+          return m.abrirSumarSorteos({ desde: "cuenta" });
+        })
+        .catch(() => avisarQueNoCargo());
       break;
     case "cupon":
-      closeAccount();
-      void import("./cuenta-lista-flujo").then((m) => m.abrirParaElError("sello", null, { cupon: "escribir" })).catch(() => undefined);
+      void import("./cuenta-lista-flujo")
+        .then((m) => {
+          closeAccount();
+          return m.abrirParaElError("sello", null, { cupon: "escribir" });
+        })
+        .catch(() => avisarQueNoCargo());
       break;
     case "tienda-qr":
       s.tiendaQr = !s.tiendaQr;

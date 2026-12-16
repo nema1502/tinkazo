@@ -124,9 +124,11 @@ function enlaceDePago(enlace: string): HTMLElement[] {
 /**
  * El panel, armado una vez por orden: quien lo muestra lo vuelve a usar mientras no cambie nada de lo que dice (`panelDeLaOrden`).
  * `alCambiar`: el toque de Estoy en Bolivia, si el panel lo ofrece (sin quien lo atienda, no se pinta). `abierto`: Más
- * detalles se arma abierto, porque quien lo veía lo había abierto.
+ * detalles se arma abierto, porque quien lo veía lo había abierto. `enHoja`: el panel va dentro de una hoja
+ * (`hoja.css`), donde Estoy en Bolivia y Más detalles son botones de tono con ícono. Sin esto, el estilo de siempre de
+ * Dejá tu cuenta lista.
  */
-export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => void; abierto?: boolean; vigencia?: number } = {}): HTMLDivElement {
+export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => void; abierto?: boolean; vigencia?: number; enHoja?: boolean } = {}): HTMLDivElement {
   const el = document.createElement("div");
   el.className = "pago-panel";
   el.dataset.pago = "panel";
@@ -134,7 +136,7 @@ export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => 
   if (p.cambio && alCambiar) {
     const cambio = document.createElement("button");
     cambio.type = "button";
-    cambio.className = "hoja-tono pago-cambio";
+    cambio.className = o.enHoja ? "hoja-tono pago-cambio" : "cl-texto pago-cambio";
     cambio.dataset.pago = "cambio";
     cambio.textContent = poner(p.cambio);
     cambio.addEventListener("click", (e) => alCambiar(e));
@@ -177,7 +179,7 @@ export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => 
   mas.open = o.abierto === true;
   const resumen = document.createElement("summary");
   // En la hoja, un botón de tono con su ícono, nunca un texto subrayado.
-  resumen.dataset.ico = "mas";
+  if (o.enHoja) resumen.dataset.ico = "mas";
   resumen.textContent = t("pagoMasDetalles");
   mas.append(resumen);
   for (const x of p.detalles) {
@@ -212,7 +214,7 @@ export interface PanelArmado {
  * casos a Más detalles, o cuando llega una parte y el monto pasa a ser lo que falta, se arma de nuevo, y si es la misma
  * orden, Más detalles queda abierto o cerrado como estaba. `previo`: el que ya se armó.
  */
-export function panelDeLaOrden(previo: PanelArmado | null, p: PanelDePago, idioma: string, o: { alCambiar?: (e: Event) => void; vigencia?: number } = {}): PanelArmado {
+export function panelDeLaOrden(previo: PanelArmado | null, p: PanelDePago, idioma: string, o: { alCambiar?: (e: Event) => void; vigencia?: number; enHoja?: boolean } = {}): PanelArmado {
   const orden = `${p.nota}|${p.destino}|${p.vence}|${p.memoId}`;
   const clave = `${orden}|${p.usdc}|${p.enlace}|${p.correo}|${p.cambio ? "qr" : ""}|${p.detalles.map((x) => x.clave).join(",")}|${JSON.stringify(p.saldo ?? null)}|${idioma}|${o.vigencia ?? ""}`;
   if (previo?.clave === clave) return previo;

@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   sinGrabar: false,
   sumar: vi.fn(async () => false),
   error: vi.fn(async () => false),
+  noCargo: vi.fn(),
 }));
 
 vi.mock("./history", () => ({ historyOf: () => [], renderHistory: () => undefined }));
@@ -28,6 +29,7 @@ vi.mock("../stellar/config", async (orig) => {
 vi.mock("../stellar/alta-config", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-config")>()), altaActiva: () => h.alta }));
 vi.mock("../ensayo-modo", async (orig) => ({ ...(await orig<typeof import("../ensayo-modo")>()), sinGrabar: () => h.sinGrabar }));
 vi.mock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error }));
+vi.mock("./aviso-no-cargo", async (orig) => ({ ...(await orig<typeof import("./aviso-no-cargo")>()), avisarQueNoCargo: h.noCargo }));
 
 async function abrirElPanel(label = "Google"): Promise<void> {
   const { openAccount, closeAccount } = await import("./account");
@@ -44,6 +46,7 @@ beforeEach(() => {
   h.sinGrabar = false;
   h.sumar.mockClear();
   h.error.mockClear();
+  h.noCargo.mockClear();
   localStorage.clear();
   document.body.innerHTML = "";
 });
@@ -85,6 +88,22 @@ describe("Sumar sorteos en Tu cuenta", () => {
       await abrirElPanel(label);
       expect(boton("sumar"), label).toBeNull();
       expect(boton("cupon"), label).toBeNull();
+    }
+  });
+
+  it.each(["sumar", "cupon"])("si lo que abre %s no baja, lo dice y Tu cuenta queda abierta", async (k) => {
+    vi.doMock("./cuenta-lista-flujo", () => {
+      throw new Error("sin red");
+    });
+    try {
+      await abrirElPanel();
+      boton(k)?.click();
+      await vi.waitFor(() => expect(h.noCargo).toHaveBeenCalledTimes(1));
+      expect(document.querySelector(".acct-card")).not.toBeNull();
+      expect(h.sumar).not.toHaveBeenCalled();
+      expect(h.error).not.toHaveBeenCalled();
+    } finally {
+      vi.doMock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error }));
     }
   });
 
