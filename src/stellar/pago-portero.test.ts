@@ -32,18 +32,36 @@ const SOBRE = { hash: HASH, vence: T0 / 1000 + 240 };
 const bloque = (cambios: Record<string, unknown> = {}): Record<string, unknown> => ({
   red: "mainnet",
   rige: "portero",
-  pagos: { premio: true, retiro: true, altaPremio: false, costoRetiro: { usdc: "0.50", monto: 5_000_000 }, enCurso: null, ...cambios },
+  pagos: {
+    premio: true,
+    retiro: true,
+    altaPremio: false,
+    costoRetiro: { usdc: "0.50", monto: 5_000_000 },
+    costoPremio: { usdc: "0.50", monto: 5_000_000 },
+    enCurso: null,
+    ...cambios,
+  },
 });
 
 const respuesta = (estado: number, cuerpo: unknown): Response =>
   new Response(cuerpo === undefined ? null : JSON.stringify(cuerpo), { status: estado });
 
 describe("lo que dice el cupo de los pagos", () => {
-  it("lee el bloque entero: las dos formas, el costo en stroops y sin pago en el aire", () => {
+  it("lee el bloque entero: las dos formas, el costo de cada una en stroops y sin pago en el aire", () => {
     expect(leerPagosDelCupo(200, bloque())).toEqual({
       tipo: "pagos",
-      pagos: { premio: true, retiro: true, costoRetiro: 5_000_000n, enCurso: null },
+      pagos: { premio: true, retiro: true, costoRetiro: 5_000_000n, costoPremio: 5_000_000n, enCurso: null },
     });
+  });
+
+  it("un servicio de antes no dice el costo del premio: el retiro sigue igual y el costo del premio queda en null", () => {
+    const deAntes = { ...(bloque().pagos as Record<string, unknown>) };
+    delete deAntes.costoPremio;
+    expect(leerPagosDelCupo(200, { red: "mainnet", rige: "portero", pagos: deAntes })).toEqual({
+      tipo: "pagos",
+      pagos: { premio: true, retiro: true, costoRetiro: 5_000_000n, costoPremio: null, enCurso: null },
+    });
+    expect(leerPagosDelCupo(200, bloque({ costoPremio: null }))).toMatchObject({ tipo: "pagos", pagos: { costoPremio: null } });
   });
 
   it("lee el pago que la cuenta tiene en el aire", () => {
@@ -59,6 +77,9 @@ describe("lo que dice el cupo de los pagos", () => {
   it("un costo que no es un entero positivo no se entiende y no hay pagos", () => {
     expect(leerPagosDelCupo(200, bloque({ costoRetiro: { monto: "5000000" } }))).toEqual({ tipo: "sin-pagos" });
     expect(leerPagosDelCupo(200, bloque({ costoRetiro: { monto: 0 } }))).toEqual({ tipo: "sin-pagos" });
+    expect(leerPagosDelCupo(200, bloque({ costoPremio: { monto: "5000000" } }))).toEqual({ tipo: "sin-pagos" });
+    expect(leerPagosDelCupo(200, bloque({ costoPremio: { monto: -1 } }))).toEqual({ tipo: "sin-pagos" });
+    expect(leerPagosDelCupo(200, bloque({ costoPremio: "0.50" }))).toEqual({ tipo: "sin-pagos" });
   });
 
   it("un pago en el aire que no se entiende deja sin pagos", () => {
