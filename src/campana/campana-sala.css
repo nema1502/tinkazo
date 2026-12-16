@@ -195,6 +195,12 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 .cpo-panel > .cpo-acciones { grid-area: acc; }
 /* El lugar del QR queda reservado: un recuadro cuadrado de 300 px (o del ancho que haya) que no cambia si el QR se dibuja de nuevo. */
 .cpo-panel > .cpo-qr { grid-area: qr; justify-self: center; display: grid; place-items: center; width: min(300px, 100%); aspect-ratio: 1 / 1; text-align: center; max-width: 100%; }
+/* Copiar enlace y Compartir van en el mismo lugar que el QR, corridos hacia abajo lo que mide su recuadro: quedan pegados a él
+   aunque la otra columna sea más alta, y si no entran en un renglón bajan sin tapar nada. */
+.cpo-panel > .cpo-enlace { grid-area: qr; align-self: start; justify-self: center; max-width: 100%; margin-top: calc(min(300px, 100%) + 12px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+:is(.cpo-panel, .campana-grande) :is(.cen-copiar, .cen-compartir) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; white-space: nowrap; }
+.cen-ico { display: grid; flex: 0 0 auto; }
+.cen-ico svg { display: block; width: 20px; height: 20px; }
 .cpo-panel > .cpo-lista { grid-area: lista; min-width: 0; }
 .cpo-numero { font-size: clamp(48px, 9vw, 96px); font-weight: 900; line-height: 1; margin: 0; }
 .cpo-n-etiqueta { font-size: clamp(18px, 2.4vw, 24px); font-weight: 800; }
@@ -331,7 +337,10 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 .cg-etiqueta { font-size: max(24px, 3.4vh); font-weight: 800; }
 .cg-cierre { font-size: max(24px, 3.4vh); font-weight: 800; margin: 0; font-variant-numeric: tabular-nums; }
 .cg-cerro { font-size: clamp(40px, 6vh, 72px); font-weight: 900; text-align: center; margin: 0; overflow-wrap: anywhere; }
-.campana-grande .cg-volver { width: 100%; min-height: 64px; font-size: max(20px, 2.6vh); margin-top: auto; }
+.cg-controles { display: flex; align-items: stretch; gap: 12px; margin-top: auto; }
+.campana-grande .cg-volver { flex: 1 1 0; min-width: 0; min-height: 64px; font-size: max(20px, 2.6vh); }
+/* Chico y sin el color de la principal: es para quien maneja la pantalla, no para quien la mira de lejos. */
+.campana-grande .cen-copiar { flex: 0 0 auto; }
 .cg-numero.sube { animation: cg-salto 320ms ease-out; }
 @keyframes cg-salto { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 
@@ -351,7 +360,7 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
   .cg-numero { font-size: clamp(64px, 28vh, 320px); }
   .cg-cerro { font-size: clamp(56px, 16vh, 200px); line-height: 1; }
   /* Sin el margen automático el espacio libre se reparte entre los renglones y no queda un bloque vacío encima del botón. */
-  .campana-grande .cg-volver { margin-top: 0; }
+  .cg-controles { margin-top: 0; }
 }
 /* Con alto de sobra, sin barras de desplazamiento sobre la imagen proyectada. En un celular acostado, con scroll. */
 @media (min-width: 900px) and (min-height: 560px) {

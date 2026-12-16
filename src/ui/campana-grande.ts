@@ -2,6 +2,7 @@ import type { Lang } from "../idioma";
 import { type Campana } from "../campana/modelo";
 import { horaTexto, textoDelPremio } from "../campana/formato";
 import { regresiva } from "../equipos/pantalla-stand";
+import { conBotonesDelEnlace, crearCopiarEnlace } from "./campana-enlace";
 
 /**
  * La pantalla grande de la campaña, para el proyector. Es una capa del mismo panel y no otra pestaña: dos pantallas con
@@ -91,7 +92,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     '<p class="cg-cartel"></p>' +
     '<p class="cg-cuenta"><span class="cg-numero"></span> <span class="cg-etiqueta"></span></p>' +
     '<p class="cg-cierre"></p>' +
-    '<button type="button" class="primary cg-volver"></button>' +
+    '<div class="cg-controles"><button type="button" class="primary cg-volver"></button></div>' +
     "</div>";
   const $ = <T extends HTMLElement>(clase: string): T => capa.querySelector<T>(`.${clase}`) as T;
   const img = $<HTMLImageElement>("cg-img");
@@ -106,6 +107,16 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
   const etiqueta = $("cg-etiqueta");
   const cierre = $("cg-cierre");
   const volver = $<HTMLButtonElement>("cg-volver");
+  // Copiar enlace va chico y al lado de Volver: esto se proyecta, y en la columna del QR no hay nada más que mirar.
+  const copiar = crearCopiarEnlace({
+    tx: deps.tx,
+    enlace: () => {
+      const d = deps.datos();
+      return d && conBotonesDelEnlace(d.campana) && !d.cerrada && d.qrVigente ? d.enlace : null;
+    },
+    esperar: deps.esperar,
+  });
+  volver.before(copiar.boton);
 
   let abierto = false;
   let volverA: HTMLElement | null = null;
@@ -125,6 +136,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     apps.textContent = tx("cpoNoDesdeApps");
     img.alt = tx("cpoQrAlt");
     volver.textContent = tx("cpoVolver");
+    copiar.pintar();
     const emblema = d.campana.empresa.logo;
     logo.hidden = emblema === null;
     if (emblema) logo.src = `data:${emblema.tipo};base64,${emblema.datos}`;
@@ -188,10 +200,11 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
 
   const tecla = (e: KeyboardEvent): void => {
     if (e.key === "Escape") cerrar();
-    // Hay un solo botón: el foco no sale de la capa.
+    // Son dos botones, o solo Volver sin enlace para copiar: el foco va de uno al otro y no sale de la capa.
     else if (e.key === "Tab") {
       e.preventDefault();
-      volver.focus({ preventScroll: true });
+      const otro = document.activeElement === volver && !copiar.boton.hidden ? copiar.boton : volver;
+      otro.focus({ preventScroll: true });
     }
   };
   const alCambiarTamano = (): void => {

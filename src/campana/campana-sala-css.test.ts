@@ -67,7 +67,7 @@ describe("la pantalla grande de la campaña", () => {
     const dos = bloque(DOS_COLUMNAS);
     expect(dos).toContain(".cg-numero { font-size: clamp(64px, 28vh, 320px); }");
     expect(dos).toContain(".cg-cerro { font-size: clamp(56px, 16vh, 200px); line-height: 1; }");
-    expect(dos).toContain(".campana-grande .cg-volver { margin-top: 0; }");
+    expect(dos).toContain(".cg-controles { margin-top: 0; }");
   });
 
   it("lo que cierra la lista no ensancha la columna del QR ni parte el título", () => {

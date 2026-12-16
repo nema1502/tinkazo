@@ -86,6 +86,7 @@ import { generarClave } from "../sala/cifra";
 import { type Escucha, type EquipoDeSala, escucharSala } from "../sala/cliente";
 import { network } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
+import { conBotonesDelEnlace, crearBotonesDelEnlace } from "./campana-enlace";
 import { type PantallaGrande, crearPantallaGrande, rellenar } from "./campana-grande";
 import { type AccionDeComision, type ControlDeComision, type DepsDeComision, crearControlDeComision } from "./campana-comision";
 import { cambiarDeCuentaReal, depsDeComisionReales, entrarConGoogleReal } from "./campana-comision-real";
@@ -641,6 +642,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     '<div id="cpo-previa" class="cpo-previa" hidden>' +
     '<img id="cpo-logo" class="cpo-logo" alt="" hidden><p id="cpo-premio" class="cpo-premio"></p></div>' +
     '<div id="cpo-qr" class="cpo-qr" hidden><img id="cpo-qr-img" alt=""></div>' +
+    '<div id="cpo-enlace" class="cpo-enlace" hidden></div>' +
     '<p id="cpo-numero" class="cpo-numero" hidden><span id="cpo-n"></span> <span id="cpo-n-etiqueta" class="cpo-n-etiqueta"></span></p>' +
     '<div id="cpo-acciones" class="cpo-acciones"><div id="cpo-fila" class="cpo-viva"></div></div>' +
     '<ul id="cpo-ganadoras" class="cpo-ul cpo-ganadoras" hidden></ul>' +
@@ -1649,6 +1651,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const p = new URLSearchParams({ c: sala.evento, s: sala.id, p: pase, red: sala.red === "mainnet" ? "oficial" : "prueba" });
     return `${deps.origen()}/participar.html?${p.toString()}#${sala.clave}`;
   }
+
+  /** Copiar enlace y Compartir, debajo del QR: el mismo enlace y solo mientras el QR está a la vista. */
+  const botonesDelEnlace = crearBotonesDelEnlace(
+    { tx, enlace: () => (vista === "abierta" && conBotonesDelEnlace(campana) ? enlaceDelQr() : null), esperar: deps.esperar },
+    q("cpo-enlace"),
+  );
 
   /** El QR se dibuja en `pintarBloques`, cuando su recuadro está a la vista: ahí se puede medir el lugar que tiene. */
   function pintarQrs(): void {
@@ -3868,6 +3876,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       ultimoEnlace = enlace;
       void deps.qr(qrImg, enlace, 300, true);
     }
+    botonesDelEnlace.pintar();
     // Solo se dice algo cuando el pase dejó de renovarse: con el sondeo andando solo no hay nada que hacer.
     conexionEl.hidden = !(enAbierta && (paseCaido || paseRechazado || (pase !== null && !qrVigente())));
     // Con el QR a la vista se avisa que puede vencer. Sin QR no hay nada que pueda vencer: se dice que se reconecta.
