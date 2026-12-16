@@ -1,4 +1,5 @@
 import { arranqueDelShow, msHasta } from "../arranque-del-show";
+import { selladoConLlave } from "../llave/sin-resolver";
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
 import { drawOnChain, readDraw, type AnchorStep } from "./anchor";
 import { unaGrabacionALaVez } from "./grabacion-en-curso";
@@ -115,6 +116,23 @@ export function grabarElSorteo(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> 
   return unaGrabacionALaVez(p.raffleId, () => grabar(p));
 }
 
+/**
+ * Si el sorteo se selló con la llave de quien organiza (detrás de `VITE_LLAVE`), sin bajar nada suyo: lo dice la lista sellada de esta
+ * página o, si se retomó, lo que la llave anotó en este navegador al sellar. El estado y la red son de la página, que ya los tiene:
+ * con `import()` solo para que este archivo se pueda usar sin una página. Nunca lanza.
+ */
+async function seSelloConLaLlave(raffleId: bigint): Promise<boolean> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  try {
+    const [{ app }, { network }] = await Promise.all([import("../state"), import("../stellar/config")]);
+    if (app.frozen?.raffleId === raffleId && app.frozen.selladaConLlave === true) return true;
+    return selladoConLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId ?? "", String(raffleId), Date.now(), localStorage);
+  } catch {
+    return false;
+  }
+}
+
 async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   const dormir = p.dormir ?? dormirDeVerdad;
   // La cadena acepta el sorteo unos segundos después de nacer el número: hasta entonces, nada que mandar. Con el reloj de
@@ -122,6 +140,20 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   const falta = msHasta(arranqueDelShow(p.round).grabable, (p.ahora ?? ahoraDeLaRondaMs)());
   if (falta > 0) await dormir(falta);
   const [{ decompressG1 }, { sortearConReintentos, sorteoReintentable }] = await Promise.all([import("../protocol/drand"), import("./sorteo-seguro")]);
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque). Una lista sellada con la llave la graba
+  // solo el servicio cuando grabaría la cuenta del proveedor: nunca el camino de siempre, que le contestaría que no y gastaría una
+  // firma (`llave-grabar.ts`). Si lo de la llave no baja, una lista suya no se graba por el camino de siempre: se dice como
+  // cualquier falla y Reintentar lo vuelve a bajar. Una lista que no se selló con la llave no baja nada ni depende de eso.
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && (await seSelloConLaLlave(p.raffleId))) {
+    let llave: typeof import("./llave-grabar");
+    try {
+      llave = await import("./llave-grabar");
+    } catch (e) {
+      return { estado: "fallo", error: e };
+    }
+    const conLlave = await llave.grabarConLlave(p, { comparar: (valor, yaEstaba) => comparar(p.esperados, valor, yaEstaba), descomprimir: decompressG1, reintentable: sorteoReintentable, dormir });
+    if (conLlave) return conLlave;
+  }
   // Apagado en el build, la condición es una constante falsa y todo este bloque desaparece: el camino de siempre, sin
   // cargar nada de más. Prendido, el servicio de comisiones manda el sorteo de una cuenta de Google en la red principal
   // (`sorteo-del-servicio.ts`) y, si asegura que no lo manda, sigue el camino de abajo. Lo que se esperó al servicio se

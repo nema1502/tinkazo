@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es" data-titulo-clave="titCostos" data-desc-clave="descCostos">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cuánto cuesta un sorteo en Tinkazo, medido en la red</title>
+<meta name="description" content="Lo que cobró la red por cada sorteo hecho con Tinkazo, contado de la cadena pública y con su fecha. Dos caminos lado a lado, sin precio fijo prometido." />
+<!--
+  La página de costos, lista pero todavía sin publicar: lleva noindex, no está en el mapa del sitio, ninguna página del sitio
+  la enlaza (ni el pie ni el menú) y no se adelanta al pasar el mouse. Se ve abriendo /costos.html a mano.
+  Lee lo que genera `pnpm metricas:costos` (docs/metricas/costos-mainnet.json) y no pide nada a la red.
+  Para publicarla, con la palabra de quien mantiene el proyecto, en el mismo cambio:
+    1. quitar esta etiqueta noindex y el encabezado de /costos.html en vercel.json;
+    2. sumarla a public/sitemap.xml (con sus hreflang, como las demás);
+    3. sumar su enlace al pie de cada página HTML (con su clave navCostos y su texto en es y en) y a PAGINAS de scripts/check-paginas.mjs,
+       y pasarla de SIN_ENLACE a PAGINAS;
+    4. pasarla de INTERNAS a PUBLICAS en src/seo.test.ts, sumarla a PAGINAS de src/seo-paginas.test.ts y sacarla de src/costos-pagina.test.ts;
+    5. sumarla a la lista de `adelantarLectura` de vite.config.ts;
+    6. antes, cargar en docs/metricas/caminos.json las selladoras y el código reales de la cuenta de la llave, y regenerar el archivo.
+-->
+<meta name="robots" content="noindex, nofollow" />
+<link rel="canonical" href="https://tinkazo.app/costos.html" />
+<link rel="alternate" hreflang="es" href="https://tinkazo.app/costos.html" />
+<link rel="alternate" hreflang="en" href="https://tinkazo.app/costos.html?lang=en" />
+<link rel="alternate" hreflang="x-default" href="https://tinkazo.app/costos.html" />
+<meta property="og:title" content="Tinkazo costs: what a draw cost, measured" />
+<meta property="og:description" content="What each draw cost on the main network, measured and dated. Lo que costó cada sorteo en la red principal, medido y con su fecha." />
+<meta property="og:type" content="website" />
+<meta property="og:locale" content="es_BO" />
+<meta property="og:locale:alternate" content="en_US" />
+<meta property="og:site_name" content="Tinkazo" />
+<meta property="og:url" content="https://tinkazo.app/costos.html" />
+<meta property="og:image" content="https://tinkazo.app/og.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Tinkazo: sorteos que cualquiera puede comprobar" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Tinkazo costs: what a draw cost, measured" />
+<meta name="twitter:description" content="What each draw cost on the main network, measured and dated. Lo que costó cada sorteo en la red principal, medido y con su fecha." />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fff6e9" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171126" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://tinkazo.app/costos.html#webpage","url":"https://tinkazo.app/costos.html","name":"Cuánto cuesta un sorteo en Tinkazo, medido en la red","description":"Lo que cobró la red por cada sorteo hecho con Tinkazo, contado de la cadena pública y con su fecha. Dos caminos lado a lado, sin precio fijo prometido.","inLanguage":"es","isPartOf":{"@id":"https://tinkazo.app/#website"},"breadcrumb":{"@id":"https://tinkazo.app/costos.html#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://tinkazo.app/costos.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Tinkazo","item":"https://tinkazo.app/"},{"@type":"ListItem","position":2,"name":"Costos","item":"https://tinkazo.app/costos.html"}]}]}</script>
+<style>
+  .cos-dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin-top: 14px; font-size: var(--letra-sec); }
+  .cos-dl dt { color: var(--ink2); }
+  .cos-dl dd { margin: 0; font-weight: 800; text-align: right; }
+  .cos-vacio, .cos-aparte { font-size: var(--letra-sec); color: var(--ink2); margin-top: 14px; }
+  .cos-lista { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; max-width: 720px; }
+  .cos-lista details { background: var(--card); border: var(--bw) solid var(--ink); }
+  /* Las filas de la lista no son el botón de "Ver la lista": letra normal, de lado a lado, sin caja propia. */
+  details.tecnico .cos-lista summary { display: flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 0; background: none; color: var(--ink); font-family: inherit; font-size: var(--letra-sec); font-weight: 700; letter-spacing: normal; text-transform: none; cursor: pointer; }
+  .cos-detalle { padding: 2px 14px 14px; display: grid; gap: 6px; font-size: var(--letra-sec); color: var(--ink2); }
+  details.tecnico .cos-lista .cos-comprobantes summary { padding: 0; font-weight: 400; color: var(--ink2); text-decoration: underline; text-underline-offset: 3px; }
+  .cos-hash { margin: 6px 0 0; font-family: ui-monospace, Consolas, monospace; font-size: 14px; overflow-wrap: anywhere; word-break: break-all; }
+  .cos-hash a { color: var(--ink2); display: inline-block; padding: 8px 0; }
+  .cos-como { max-width: 680px; color: var(--ink2); font-size: var(--letra-sec); margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="stripe"></div>
+  <div class="bar">
+    <a class="wordmark" href="/" aria-label="Tinkazo"><span class="wm-llama" aria-hidden="true"><svg viewBox="-1 -3 24 28"><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></svg></span><span class="wm-text">Tinka<b>zo</b></span></a>
+    <nav class="topnav" aria-label="páginas">
+      <a href="/#sortear" class="nav-app" data-i="navSortear">Sortear</a>
+      <a href="/#mis-sorteos" data-i="navMis">Mis sorteos</a>
+      <div class="mas">
+        <button type="button" class="mas-btn" aria-expanded="false" aria-controls="mas-lista" data-i="navMas">Más</button>
+        <div class="mas-lista" id="mas-lista">
+          <a href="/juegos.html" data-i="navJuegos">Juegos</a>
+          <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
+        </div>
+      </div>
+    </nav>
+    <nav class="langs" aria-label="idioma">
+      <button id="l-es" class="on">es</button>
+      <button id="l-en">en</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero" style="padding: 48px 0 8px">
+    <div class="hero-copy">
+      <span class="sticker" style="background:var(--yellow)" data-i="cosKicker">Costos</span>
+      <h1 style="font-size: clamp(32px, 4.6vw, 48px)" data-i="cosTitle">Cuánto cuesta un sorteo</h1>
+      <p class="lead" data-i="cosLead">Lo que cobró la red por cada sorteo hecho con Tinkazo, contado de la cadena pública y con su fecha. Son medidas, no promesas: la red cambia y estos números también.</p>
+    </div>
+  </section>
+
+  <section class="block" style="margin-top: 26px">
+    <div class="head"><h2 data-i="cosCaminosT">Dos caminos, lado a lado</h2><span class="kicker" id="cos-fecha"></span></div>
+    <div class="body">
+      <div class="notas notas-largas" id="cos-caminos"></div>
+      <p class="cos-como" id="cos-no-valido" hidden></p>
+      <p class="cos-como" data-i="cosMediana">Cada cifra es la mediana de los sorteos medidos de ese camino, con el sorteo como se hace hoy.</p>
+      <p class="cos-como" data-i="cosMaximo">Los créditos son los que cobraría el proveedor por su lista de hoy. Pueden ser menos: quien organiza con su propia billetera no gasta ninguno.</p>
+      <p class="cos-como" id="cos-sin-clasificar" hidden></p>
+    </div>
+  </section>
+
+  <section style="padding: 6px 0 12px">
+    <h2 class="kicker" data-i="cosComoT">Cómo se midió</h2>
+    <p class="cos-como" id="cos-como1"></p>
+    <p class="cos-como" id="cos-como2"></p>
+    <p class="cos-como" data-i="cosComo3">Un costo medido hoy no es un precio fijo ni una promesa. La red ajusta sus comisiones, y un sorteo de otra época pudo costar distinto.</p>
+    <p class="row"><a class="mini" href="https://github.com/nema1502/tinkazo/blob/main/docs/metricas/README.md" target="_blank" rel="noopener" data-i="cosComoLink">Cómo recalcularlo</a></p>
+  </section>
+
+  <section style="padding: 6px 0 34px">
+    <h2 class="kicker" data-i="cosListaT">Los sorteos, uno por uno</h2>
+    <details class="tecnico">
+      <summary data-i="cosListaVer">Ver la lista</summary>
+      <ol class="cos-lista" id="cos-lista"></ol>
+    </details>
+  </section>
+
+  <section style="padding: 0 0 40px">
+    <p class="note"><a href="/" data-i="backHome">Volver a sortear</a></p>
+  </section>
+</main>
+
+<footer><div class="bar">
+  <span data-i="footL">Tinkazo</span>
+  <nav class="pies" aria-label="secciones">
+    <a href="/juegos.html" data-i="navJuegos">Juegos</a>
+    <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
+    <a href="/historia.html" data-i="navHistoria">Historia</a>
+    <a href="/marca.html" data-i="navMarca">Marca</a>
+    <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
+    <a href="/precios.html" data-i="navPrecios">Precios</a>
+    <a href="/terminos.html" data-i="navTerminos">Términos</a>
+    <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
+    <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
+    <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
+    <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
+    <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
+    <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
+    <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
+    <a href="https://tally.so/r/KpzoAA" target="_blank" rel="noopener" data-feedback="pie" data-i="navFeedback">Contanos qué mejorar</a>
+  </nav>
+  <span data-i="footR">Hecho con ♥ en Bolivia</span>
+</div></footer>
+<script type="module" src="/src/costos.ts"></script>
+</body>
+</html>

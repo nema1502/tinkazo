@@ -53,6 +53,12 @@ export interface Frozen {
    */
   sinCuenta?: boolean;
   /**
+   * Se selló con la llave de quien organiza (detrás de `VITE_LLAVE`): quien organiza en el contrato es la cuenta de su aparato, no
+   * la del proveedor de cuentas, y el sorteo no pide su firma. Por eso no pasa por las compuertas de esa cuenta (`draw.ts`). Un
+   * sorteo retomado no lo trae: lo dice lo que la llave anotó en este navegador (`selladoConLlave` de `llave/sin-resolver.ts`).
+   */
+  selladaConLlave?: true;
+  /**
    * La huella del logo de la comunidad de este sorteo (`logo.ts`), leída al
    * sellar: así volver a compartir un sorteo de septiembre no le pone el logo de
    * octubre. No es parte del sorteo: no entra en el sello, en la huella de la

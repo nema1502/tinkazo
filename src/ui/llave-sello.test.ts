@@ -1,0 +1,825 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { textoDeLaLlave, type ClaveDeLaLlave } from "../llave/textos";
+import { lineaDelIncierto } from "../llave/vista";
+
+/**
+ * El botón de sellar con la llave (`llave-sello.ts`, paquete F, vuelta 1 de la revisión): nunca queda en Revisando sin salida
+ * (el módulo que no baja tiene tope), al soltar Revisando se apaga igual que con la lista de siempre, y un toque que solo
+ * pregunta por un sello que pudo salir no dice Desbloqueá para sellar.
+ */
+
+const h = vi.hoisted(() => ({
+  nombres: ["Ana", "Beto"] as string[],
+  cargar: (() => new Promise(() => undefined)) as () => Promise<unknown>,
+  lp: null as unknown,
+  historia: [] as Array<Record<string, unknown>>,
+  campanaCambiada: false,
+  pendienteDeHoy: false,
+  contados: [] as Array<[string, Record<string, unknown>]>,
+}));
+
+/** La cuenta de sellar de este aparato: una C de verdad (la forma que toma el módulo). */
+const C_DE_PRUEBA = "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW";
+/** Un sello guardado de esta lista, con la forma entera que lee el módulo (`pendiente.ts`). */
+const filaDelSello = (huella: string, desde = Date.now()): Record<string, unknown> => ({ cuenta: C_DE_PRUEBA, huella, cantidad: 2, ganadores: 1, meta: "Una mochila", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde });
+/** Una marca de firmando de otra pestaña para esta lista. */
+const marcaDe = (huella: string, pestana: string): Record<string, unknown> => ({ cuenta: C_DE_PRUEBA, huella, desde: Date.now(), pestana });
+
+vi.mock("../llave/bandera", () => ({ armadoDeLlave: () => "1", redDeLaLlave: () => "testnet" }));
+vi.mock("../llave/rp", () => ({ rpDeLaLlave: () => ({ rpId: "localhost", origenes: ["http://localhost:3000"], red: "testnet" }) }));
+vi.mock("../llave/carga", () => ({
+  cargarLlave: () => h.cargar(),
+  llaveCargada: () => (h.lp ? { laLlaveDeLaPagina: () => h.lp, contextoDelArmado: () => null } : null),
+  precargarLlave: () => undefined,
+}));
+vi.mock("../llave/dispositivo", () => ({ revisarAparato: async () => ({ enApp: false, puedeSellar: true, tipo: "celular" }) }));
+vi.mock("../campana/en-curso", () => ({ esListaDeCampana: () => false, listaCambiadaDeLaCampana: () => h.campanaCambiada }));
+vi.mock("./sello-seguro", () => ({ leerPendiente: () => (h.pendienteDeHoy ? { intento: { round: 1 }, premio: "" } : null) }));
+vi.mock("../contar", () => ({
+  contar: (e: string, p: Record<string, unknown>) => void h.contados.push([e, p]),
+  errorContable: (c: string) => c,
+}));
+vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false }));
+vi.mock("./anchor", () => ({ hideTxStatus: () => undefined, resolverSelloEnLaRed: async () => ({ estado: "no-se-sabe", error: null }), showTxStatus: () => undefined, stepLabel: (paso: string) => paso }));
+vi.mock("./cuenta-estado", () => ({ viaDe: () => "google" }));
+vi.mock("./modo-ui", () => ({
+  pasarAModo: () => undefined,
+  puedeCambiarDeModo: () => true,
+  // La confirmación de la primera vez en Oficial, como la de verdad: solo en Oficial y hasta que se confirma en este navegador.
+  haceFaltaConfirmar: (red: string, visto: boolean) => red === "mainnet" && !visto,
+  yaConfirmoPrimerOficial: () => localStorage.getItem("tinkazo.oficial.confirmado") !== null,
+  marcarPrimerOficial: () => localStorage.setItem("tinkazo.oficial.confirmado", "1"),
+}));
+vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => ({ address: "GAAA", label: "google" }) }));
+vi.mock("./participants", () => ({ listaBloqueada: () => false, parseNames: () => h.nombres }));
+vi.mock("./turnos", () => ({ amigoRepetido: () => null, ordenNoCabe: () => false }));
+vi.mock("../modos/bandera", () => ({ modesVisible: () => false }));
+vi.mock("./history", () => ({ historyOf: () => h.historia }));
+// En Oficial, lo de fondo pregunta si la cuenta del proveedor está activada: acá no se sabe nunca.
+vi.mock("../stellar/wallet-pollar", () => ({ pollarWallet: { estadoOficial: async () => ({ activacion: "no-se-sabe" }) } }));
+
+/** Lo que `freeze.ts` le da a la llave, sin nada de la página de verdad. */
+function paginaFalsa() {
+  return {
+    sellada: [] as Array<Record<string, unknown>>,
+    repuestos: [] as Array<[string, number]>,
+    retomadas: [] as Array<Record<string, unknown>>,
+    puedeSellar: () => true,
+    nombres: () => h.nombres,
+    premio: () => "Una mochila",
+    ganadores: () => 1,
+    cerrarLista: (_cerrada: boolean): void => undefined,
+    marcarSellado: () => undefined,
+    marcarMandando: () => undefined,
+    soltarLoPedido: () => undefined,
+    // Como la página de verdad con la grande pedida (`?grande=1`, fuera del stand y el ensayo): la quiere.
+    pedirLaGrande: (_c: boolean): boolean => true,
+    sellar: () => undefined,
+    reponerCampos(premio: string, ganadores: number) {
+      this.repuestos.push([premio, ganadores]);
+    },
+    alQuedarSellada(d: Record<string, unknown>) {
+      this.sellada.push(d);
+    },
+    retomarSellada(e: unknown) {
+      this.retomadas.push(e as Record<string, unknown>);
+    },
+  };
+}
+
+/** Una llave de la página de mentira: el camino de la llave, con su estado del botón y su toque. */
+function llaveFalsa(
+  o: {
+    estado?: () => "revisando" | "listo";
+    tocar?: (lista: unknown, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void) => Promise<unknown> | null;
+    camino?: (d: { yaSello: boolean; cuentaDelProveedorActiva: boolean }) => string;
+    seguir?: () => Promise<unknown>;
+    vigilar?: (datos: () => unknown) => void;
+    abrir?: () => void;
+    fallos?: Array<[string, unknown]>;
+  } = {},
+) {
+  return {
+    camino: o.camino ?? (() => "llave"),
+    vigilar: o.vigilar ?? (() => undefined),
+    estadoDelBoton: o.estado ?? (() => "listo"),
+    tocarSellar: o.tocar ?? (() => new Promise(() => undefined)),
+    seguirSello: o.seguir ?? (() => new Promise(() => undefined)),
+    texto: (k: ClaveDeLaLlave) => textoDeLaLlave(k, "es"),
+    // Como la del módulo (`pagina.ts`): el título y la línea, y en F3-incierto cuánto falta.
+    lineaSinResolver: (f: "F3-incierto" | "ajeno", hasta?: number) =>
+      f === "ajeno" ? `${textoDeLaLlave("llAjenoTitulo", "es")}. ${textoDeLaLlave("llAjenoLinea", "es")}` : `${textoDeLaLlave("llF3InciertoTitulo", "es")}. ${lineaDelIncierto(hasta === undefined ? undefined : hasta - Date.now(), "es")}`,
+    meta: (t: string) => t,
+    mostrarFallo: (f: string, _a: unknown, op?: unknown) => void o.fallos?.push([f, op]),
+    abrirAparato: o.abrir ?? (() => undefined),
+  };
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  h.nombres = ["Ana", "Beto"];
+  h.cargar = () => new Promise(() => undefined);
+  h.lp = null;
+  h.historia = [];
+  h.campanaCambiada = false;
+  h.pendienteDeHoy = false;
+  h.contados = [];
+  document.body.innerHTML = `<button id="btn-freeze">Sellar la lista</button><div id="seal-status"></div>`;
+  localStorage.clear();
+  // Este aparato tiene una cuenta de sellar guardada: el camino preliminar es la llave.
+  localStorage.setItem("tinkazo.llave.testnet.cuentas", JSON.stringify([{ cuenta: "C" }]));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const boton = (): HTMLButtonElement => document.getElementById("btn-freeze") as HTMLButtonElement;
+
+describe("el botón de sellar con la llave", () => {
+  it("si el módulo de la llave no baja, Revisando tiene tope: el botón vuelve y el toque siguiente sigue por el camino de hoy", async () => {
+    vi.useFakeTimers();
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    const p = paginaFalsa();
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(boton().disabled).toBe(true);
+    expect(boton().textContent).toBe("Revisando…");
+    await vi.advanceTimersByTimeAsync(m.TOPE_DEL_MODULO_MS + 10);
+    expect(boton().dataset.llave).toBeUndefined();
+    expect(boton().disabled).toBe(false);
+    expect(m.sellarConLlave({}, p)).toBeNull();
+  });
+
+  it("con una precarga en curso, el toque igual tiene su tope", async () => {
+    vi.useFakeTimers();
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    // Con el aparato ya mirado, la segunda pintada arranca la precarga (que mira cada medio segundo hasta 20 s).
+    m.caminoDelBoton(boton(), () => undefined);
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(m.TOPE_DEL_MODULO_MS + 10);
+    expect(boton().dataset.llave).toBeUndefined();
+  });
+
+  it("al soltar Revisando el botón se apaga igual que con la lista de siempre: con una sola persona no se enciende", async () => {
+    let estado: "revisando" | "listo" = "revisando";
+    h.lp = llaveFalsa({ estado: () => estado });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    m.pintarElBoton(boton());
+    expect(boton().dataset.llave).toBe("revisando");
+    expect(boton().disabled).toBe(true);
+    h.nombres = ["Ana"];
+    estado = "listo";
+    m.pintarElBoton(boton());
+    expect(boton().dataset.llave).toBeUndefined();
+    expect(boton().disabled).toBe(true);
+    // Con dos personas, encendido.
+    h.nombres = ["Ana", "Beto"];
+    estado = "revisando";
+    m.pintarElBoton(boton());
+    estado = "listo";
+    m.pintarElBoton(boton());
+    expect(boton().disabled).toBe(false);
+  });
+
+  it("un toque que solo pregunta por un sello que pudo salir dice eso, y no Desbloqueá para sellar", async () => {
+    h.lp = llaveFalsa({
+      tocar: (_lista, _alDesbloquear, alPreguntar) => {
+        alPreguntar?.();
+        return new Promise(() => undefined);
+      },
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(boton().textContent).toBe("Revisando…");
+    expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
+    // Y uno que desbloquea, lo de siempre.
+    h.lp = llaveFalsa();
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(boton().textContent).toBe("Desbloqueá para sellar");
+    expect(document.getElementById("seal-status")?.textContent).toBe("Esperando tu desbloqueo");
+  });
+});
+
+describe("el botón de sellar con la llave, vuelta 2 de la revisión", () => {
+  /** La huella de la lista de dos que usan estas pruebas, como la calcula el toque. */
+  async function huellaDeLaLista(): Promise<string> {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    return bytesToHex(listHash(h.nombres));
+  }
+
+  it("un sello retomado se anota con SUS ganadores y SU premio, y los campos vuelven a eso", async () => {
+    h.lp = llaveFalsa({
+      tocar: () => Promise.resolve({ tipo: "enviado" }),
+      seguir: async () => ({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: "C" }, retomado: { ganadores: 3, meta: "Tres mochilas" } }),
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    await m.sellarConLlave({}, p);
+    expect(p.sellada).toHaveLength(1);
+    expect(p.sellada[0]).toMatchObject({ numWinners: 3, prize: "Tres mochilas", raffleId: 42n });
+    expect(p.repuestos).toEqual([["Tres mochilas", 3]]);
+  });
+
+  it("en el segundo premio no vuelve a ofrecer preparar el aparato: la persona ya selló", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: (d) => (d.yaSello || d.cuentaDelProveedorActiva ? "proveedor" : "pedir-aparato"), abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    // El primer premio: sin sorteos todavía, se ofrece preparar el aparato.
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(abiertos).toBe(1);
+    // Ese premio se selló (por el camino de hoy, por ejemplo): el segundo sigue por el camino de hoy, sin ofrecer nada.
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    expect(abiertos).toBe(1);
+  });
+
+  it("sin el módulo y con un sello de la llave guardado para esta lista, el toque nunca sigue por el camino de hoy", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const huella = await huellaDeLaLista();
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    const p = paginaFalsa();
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
+    await vi.advanceTimersByTimeAsync(m.TOPE_DEL_MODULO_MS + 10);
+    // El módulo no llegó: el botón vuelve y dice que todavía no se sabe. El toque siguiente vuelve a probar, no sella por otro lado.
+    expect(boton().dataset.llave).toBeUndefined();
+    expect(document.getElementById("seal-status")?.textContent).toBe("Todavía no sabemos si se selló. Probá de nuevo en un momento.");
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(boton().textContent).toBe("Revisando…");
+  });
+
+  it("con el módulo y una marca de firmando de esta lista, aunque el camino sea el de hoy, el toque pregunta por la llave", async () => {
+    const huella = await huellaDeLaLista();
+    localStorage.setItem("tinkazo.llave.testnet.firmando", JSON.stringify([marcaDe(huella, "otra-pestana")]));
+    let toques = 0;
+    h.lp = llaveFalsa({
+      camino: () => "proveedor",
+      tocar: (_l, _d, alPreguntar) => {
+        toques++;
+        alPreguntar?.();
+        return new Promise(() => undefined);
+      },
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(toques).toBe(1);
+    expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
+  });
+
+  it("con la lista sellada (la espera y el sorteo), la revisión de la llave deja de mirar", async () => {
+    let datos: (() => unknown) | null = null;
+    h.lp = llaveFalsa({ vigilar: (d) => void (datos = d) });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    expect(datos).not.toBeNull();
+    expect((datos as unknown as () => unknown)()).not.toBeNull();
+    const { app } = await import("../state");
+    app.frozen = { names: ["Ana", "Beto"] } as never;
+    try {
+      expect((datos as unknown as () => unknown)()).toBeNull();
+    } finally {
+      app.frozen = null;
+    }
+  });
+});
+
+describe("el botón de sellar con la llave, vuelta 3 de la revisión", () => {
+  async function huellaDeLaLista(): Promise<string> {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    return bytesToHex(listHash(h.nombres));
+  }
+
+  it("con un sello de la llave guardado para esta lista, Sellar de otra forma tampoco sella por el camino de hoy", async () => {
+    const huella = await huellaDeLaLista();
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+    let toques = 0;
+    h.lp = llaveFalsa({
+      tocar: (_l, _d, alPreguntar) => {
+        toques++;
+        alPreguntar?.();
+        return new Promise(() => undefined);
+      },
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.sellarConLlave({ sinLlave: true }, paginaFalsa())).not.toBeNull();
+    expect(toques).toBe(1);
+    // Sin nada sin resolver, otra forma sí sigue por el camino de hoy.
+    localStorage.removeItem("tinkazo.llave.testnet.pendiente");
+    expect(m.sellarConLlave({ sinLlave: true }, paginaFalsa())).toBeNull();
+  });
+
+  it("después de F3-incierto la lista sigue cerrada pero el botón no se apaga: Probar de nuevo, con la línea de qué pasó", async () => {
+    const huella = await huellaDeLaLista();
+    h.lp = llaveFalsa({
+      tocar: () => Promise.resolve({ tipo: "incierto" }),
+      seguir: async () => {
+        // El sello quedó guardado: lo que pregunta el toque siguiente.
+        localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+        return { tipo: "fallo", fallo: "F3-incierto" };
+      },
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    const cerradas: boolean[] = [];
+    // Como la de verdad: cerrar la lista apaga el botón (`renderNames`).
+    p.cerrarLista = (v: boolean) => {
+      cerradas.push(v);
+      if (v) boton().disabled = true;
+    };
+    await m.sellarConLlave({}, p);
+    expect(cerradas.at(-1)).toBe(true);
+    expect(boton().disabled).toBe(false);
+    expect(boton().textContent).toBe("Probar de nuevo");
+    expect(document.getElementById("seal-status")?.textContent).toContain("Todavía no sabemos si se selló");
+    // Otra pintada que lo apague (la lista cerrada) no lo deja apagado.
+    boton().disabled = true;
+    m.pintarElBoton(boton());
+    expect(boton().disabled).toBe(false);
+    // Y su toque pregunta por la ruta 9 (no un sello nuevo).
+    expect(h.contados.filter(([e]) => e === "seal_failed")).toHaveLength(1);
+  });
+
+  it("una lista de campaña que se cambió después de pasarla no se sella con la llave: va al camino de hoy y su aviso", async () => {
+    h.campanaCambiada = true;
+    let toques = 0;
+    h.lp = llaveFalsa({ tocar: () => (toques++, new Promise(() => undefined)) });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    expect(toques).toBe(0);
+  });
+
+  it("si el camino de hoy dejó un sello de esta lista sin saber si entró, la llave no firma otro: lo averigua el camino de hoy", async () => {
+    const { network } = await import("../stellar/config");
+    const antes = network.contractId;
+    (network as { contractId: string | null }).contractId = antes || "CCONTRATO";
+    h.pendienteDeHoy = true;
+    let toques = 0;
+    h.lp = llaveFalsa({ tocar: () => (toques++, new Promise(() => undefined)) });
+    try {
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+      expect(toques).toBe(0);
+    } finally {
+      (network as { contractId: string | null }).contractId = antes;
+    }
+  });
+
+  it("un sello retomado se anota con el premio como lo escribió la persona y la hora en que se selló", async () => {
+    h.lp = llaveFalsa({
+      tocar: () => Promise.resolve({ tipo: "enviado" }),
+      seguir: async () => ({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: "C" }, retomado: { ganadores: 3, meta: "Sorteo de comunidad", premio: "", desde: 1_800_000_000_000 } }),
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    await m.sellarConLlave({}, p);
+    expect(p.sellada[0]).toMatchObject({ prize: "", numWinners: 3, ts: 1_800_000_000 });
+    expect(p.repuestos).toEqual([["", 3]]);
+  });
+
+  it("el embudo cuenta el sello que sale y el que falla, como el camino de hoy; una pregunta no cuenta como sello", async () => {
+    h.lp = llaveFalsa({ tocar: () => Promise.resolve({ tipo: "rechazado" }), seguir: async () => ({ tipo: "fallo", fallo: "F6" }) });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    await m.sellarConLlave({}, paginaFalsa());
+    expect(h.contados.map(([e]) => e)).toEqual(["seal_sent", "seal_failed"]);
+    expect(h.contados[1]?.[1]).toMatchObject({ error: "roundTooSoon" });
+  });
+
+  it("dos esperas del módulo a la vez: las dos terminan, y la de la lista sin resolver dice que todavía no se sabe", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    // Un toque sin el módulo: espera con tope.
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    // Mientras tanto aparece un sello guardado de esta lista (otra pestaña): el toque siguiente espera también.
+    const huella = await huellaDeLaLista();
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
+    await vi.advanceTimersByTimeAsync(m.TOPE_DEL_MODULO_MS + 10);
+    expect(document.getElementById("seal-status")?.textContent).toBe("Todavía no sabemos si se selló. Probá de nuevo en un momento.");
+  });
+
+  /** Un sello que termina bien después de un desbloqueo que tardó más que el gesto (jsdom no tiene `userActivation`). */
+  async function selladaSinGesto(): Promise<{ pedidas: () => number }> {
+    let pedidas = 0;
+    Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: () => ((pedidas += 1), Promise.resolve()) });
+    // Como un navegador sin la pantalla completa puesta (jsdom no la trae).
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, value: null });
+    h.lp = llaveFalsa({
+      tocar: (_l, alDesbloquear) => Promise.resolve().then(() => (alDesbloquear(), { tipo: "enviado" })),
+      seguir: async () => ({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: "C" } }),
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    await m.sellarConLlave({}, paginaFalsa());
+    return { pedidas: () => pedidas };
+  }
+
+  it("si el desbloqueo tardó más que el gesto, el primer toque en la espera en grande pide la pantalla completa, una sola vez", async () => {
+    sessionStorage.clear();
+    const { pedidas } = await selladaSinGesto();
+    expect(pedidas()).toBe(0);
+    document.body.insertAdjacentHTML("beforeend", `<div class="espera"><button id="elegir">Elegir juego</button></div>`);
+    document.getElementById("elegir")?.click();
+    expect(pedidas()).toBe(1);
+    document.getElementById("elegir")?.click();
+    expect(pedidas()).toBe(1);
+  });
+
+  /**
+   * Un toque que queda en "no se sabe" porque otra pestaña estaba firmando esta lista (su sello guardado), y después esa pestaña
+   * lo resuelve: el sello guardado ya no está. Devuelve la página falsa y cuántos toques pidieron el desbloqueo.
+   */
+  async function sinResolverQueResolvioOtra(): Promise<{ p: ReturnType<typeof paginaFalsa>; toques: () => number; m: typeof import("./llave-sello"); huella: string }> {
+    const huella = await huellaDeLaLista();
+    let toques = 0;
+    h.lp = llaveFalsa({
+      tocar: () => {
+        toques++;
+        return Promise.resolve({ tipo: "incierto" });
+      },
+      seguir: async () => {
+        localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+        return { tipo: "fallo", fallo: "F3-incierto" };
+      },
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    p.cerrarLista = (v: boolean) => {
+      if (v) boton().disabled = true;
+    };
+    await m.sellarConLlave({}, p);
+    // La otra pestaña preguntó por el sello, quedó sellado y lo anotó en Mis sorteos.
+    localStorage.removeItem("tinkazo.llave.testnet.pendiente");
+    return { p, toques: () => toques, m, huella };
+  }
+
+  it("si otra pestaña resolvió lo que quedó sin resolver, el botón sigue encendido con la lista cerrada (nunca apagado)", async () => {
+    const { m } = await sinResolverQueResolvioOtra();
+    boton().disabled = true;
+    m.pintarElBoton(boton());
+    expect(boton().disabled).toBe(false);
+    expect(boton().textContent).toBe("Probar de nuevo");
+  });
+
+  it("si otra pestaña la dejó sellada y sin sortear, el toque la retoma como Mis sorteos y no sella otra vez", async () => {
+    const { p, toques, m, huella } = await sinResolverQueResolvioOtra();
+    h.historia = [{ organizer: "GAAA", listHash: huella, id: "42", sealedAt: Math.floor(Date.now() / 1000), prize: "Una mochila", numWinners: 1, names: h.nombres, count: 2, round: 7 }];
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(p.retomadas).toHaveLength(1);
+    expect(p.retomadas[0]).toMatchObject({ id: "42", listHash: huella });
+    expect(toques()).toBe(1);
+  });
+
+  it("si otra pestaña ya la sorteó, el toque lo dice y no sella; otro toque sella, a propósito", async () => {
+    const { p, toques, m, huella } = await sinResolverQueResolvioOtra();
+    h.historia = [{ organizer: "GAAA", listHash: huella, id: "42", sealedAt: Math.floor(Date.now() / 1000), prize: "Una mochila", numWinners: 1, names: h.nombres, winners: ["Ana"], count: 2, round: 7 }];
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(p.retomadas).toHaveLength(0);
+    expect(toques()).toBe(1);
+    expect(boton().disabled).toBe(false);
+    expect(document.getElementById("seal-status")?.textContent).toBe("Esta lista ya se sorteó. La ves en Mis sorteos.");
+    m.sellarConLlave({}, p);
+    expect(toques()).toBe(2);
+  });
+
+  it("si en Mis sorteos no hay nada de esta lista, el toque sigue y sella", async () => {
+    const { p, toques, m } = await sinResolverQueResolvioOtra();
+    h.historia = [];
+    m.sellarConLlave({}, p);
+    expect(toques()).toBe(2);
+    expect(p.retomadas).toHaveLength(0);
+  });
+
+  it("la pantalla completa se pide en el mismo toque, justo después de pedir el desbloqueo y con el gesto vivo; una pregunta no la pide", async () => {
+    Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive: true } });
+    try {
+      const orden: string[] = [];
+      h.lp = llaveFalsa({
+        tocar: (_l, _d, alPreguntar, alPedir) => {
+          if (orden.includes("get")) {
+            alPreguntar?.();
+            return new Promise(() => undefined);
+          }
+          orden.push("get");
+          alPedir?.();
+          return new Promise(() => undefined);
+        },
+      });
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      const p = paginaFalsa();
+      p.pedirLaGrande = ((c: boolean) => void orden.push(`grande:${c}`)) as never;
+      m.sellarConLlave({}, p);
+      expect(orden).toEqual(["get", "grande:true"]);
+      // Otro toque que solo pregunta por un sello que pudo salir (el primero sigue en curso, así que se prueba con otra página): no
+      // pide nada mientras no se sepa en qué quedó.
+      const p2 = paginaFalsa();
+      p2.pedirLaGrande = ((c: boolean) => (orden.push(`grande2:${c}`), true)) as never;
+      vi.resetModules();
+      const m2 = await import("./llave-sello");
+      m2.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      m2.sellarConLlave({}, p2);
+      expect(orden.filter((x) => x.startsWith("grande2"))).toEqual([]);
+    } finally {
+      Reflect.deleteProperty(navigator, "userActivation");
+    }
+  });
+
+  it("la primera vez en Oficial en este navegador, la misma confirmación que el camino de hoy: su Sellar es el gesto de la llave", async () => {
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    try {
+      let toques = 0;
+      h.lp = llaveFalsa({ tocar: () => (toques++, new Promise(() => undefined)) });
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      const p = paginaFalsa();
+      p.sellar = () => void m.sellarConLlave({}, p);
+      expect(m.sellarConLlave({}, p)).not.toBeNull();
+      expect(toques).toBe(0);
+      const sellar = document.querySelector<HTMLButtonElement>(".dlg-main");
+      expect(sellar?.textContent).toBe("Sellar");
+      sellar?.click();
+      // El desbloqueo se pidió en el clic de Sellar, y la próxima vez ya no pregunta.
+      expect(toques).toBe(1);
+      expect(document.querySelector(".dlg-main")).toBeNull();
+      expect(localStorage.getItem("tinkazo.oficial.confirmado")).toBe("1");
+    } finally {
+      (network as { name: string }).name = antes;
+    }
+  });
+
+  it("si ese primer toque cierra la espera (Volver a la página), no pide la pantalla completa", async () => {
+    sessionStorage.clear();
+    const { pedidas } = await selladaSinGesto();
+    document.body.insertAdjacentHTML("beforeend", `<div class="espera"><button id="volver">Volver a la página</button></div>`);
+    document.getElementById("volver")?.addEventListener("click", () => document.querySelector(".espera")?.remove());
+    document.getElementById("volver")?.click();
+    expect(pedidas()).toBe(0);
+  });
+});
+
+describe("el botón de sellar con la llave, vuelta 4 de la revisión", () => {
+  afterEach(() => {
+    // Mis sorteos vuelve a bajar enseguida (esto también saca el que quedó lento: la fábrica de `vi.mock` queda guardada).
+    vi.doMock("./history", () => ({ historyOf: () => h.historia }));
+  });
+
+  async function huellaDeLaLista(): Promise<string> {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    return bytesToHex(listHash(h.nombres));
+  }
+
+  /** Un toque que queda en "no se sabe" (F3-incierto, con su sello guardado), y después otra pestaña lo resuelve. */
+  async function quedoSinResolverYOtraLoResolvio(): Promise<{ p: ReturnType<typeof paginaFalsa>; toques: () => number; m: typeof import("./llave-sello"); huella: string }> {
+    const huella = await huellaDeLaLista();
+    let toques = 0;
+    h.lp = llaveFalsa({
+      tocar: () => {
+        toques++;
+        return Promise.resolve({ tipo: "incierto" });
+      },
+      seguir: async () => {
+        localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+        return { tipo: "fallo", fallo: "F3-incierto" };
+      },
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    p.cerrarLista = (v: boolean) => {
+      if (v) boton().disabled = true;
+    };
+    await m.sellarConLlave({}, p);
+    localStorage.removeItem("tinkazo.llave.testnet.pendiente");
+    return { p, toques: () => toques, m, huella };
+  }
+
+  /** La pantalla completa de verdad no está en jsdom: se cuenta cada pedido. */
+  function contarPantallaCompleta(): () => number {
+    let pedidas = 0;
+    Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: () => ((pedidas += 1), Promise.resolve()) });
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, value: null });
+    return () => pedidas;
+  }
+
+  it("si la página no quiere la espera en grande (el stand, el ensayo o la grande apagada), el primer toque en la espera no pide la pantalla completa", async () => {
+    sessionStorage.clear();
+    const pedidas = contarPantallaCompleta();
+    h.lp = llaveFalsa({
+      tocar: (_l, alDesbloquear) => Promise.resolve().then(() => (alDesbloquear(), { tipo: "enviado" })),
+      seguir: async () => ({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: "C" } }),
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    p.pedirLaGrande = () => false;
+    await m.sellarConLlave({}, p);
+    document.body.insertAdjacentHTML("beforeend", `<div class="espera"><button id="elegir-sin-grande">Elegir juego</button></div>`);
+    document.getElementById("elegir-sin-grande")?.click();
+    expect(pedidas()).toBe(0);
+  });
+
+  it("al retomar un sello guardado (un toque que solo pregunta), la espera en grande se abre al quedar sellada, y sin gesto la pantalla completa la pide el primer toque", async () => {
+    sessionStorage.clear();
+    const pedidas = contarPantallaCompleta();
+    const grandes: boolean[] = [];
+    h.lp = llaveFalsa({
+      tocar: (_l, _d, alPreguntar) => {
+        alPreguntar?.();
+        return Promise.resolve({ tipo: "sellado" });
+      },
+      seguir: async () => ({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: "C" }, retomado: { ganadores: 1, meta: "Una mochila", premio: "Una mochila", desde: Date.now() } }),
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    p.pedirLaGrande = (c: boolean) => (grandes.push(c), true);
+    await m.sellarConLlave({}, p);
+    // Sin `userActivation` (jsdom), el toque ya no vale como gesto: la espera en grande sí, la pantalla completa después.
+    expect(grandes).toEqual([false]);
+    expect(p.sellada).toHaveLength(1);
+    document.body.insertAdjacentHTML("beforeend", `<div class="espera"><button id="elegir-retomada">Elegir juego</button></div>`);
+    document.getElementById("elegir-retomada")?.click();
+    expect(pedidas()).toBe(1);
+  });
+
+  it("con el gesto vivo, una pregunta pide la pantalla completa recién cuando se sabe que quedó sellada, y si sigue sin saberse no la pide", async () => {
+    sessionStorage.clear();
+    Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive: true } });
+    contarPantallaCompleta();
+    try {
+      const casos: Array<[unknown, string[]]> = [
+        [{ tipo: "fallo", fallo: "F3-incierto" }, ["preguntó", "supo"]],
+        [{ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: "C" }, retomado: { ganadores: 1, meta: "Una mochila", premio: "Una mochila", desde: Date.now() } }, ["preguntó", "supo", "grande:true", "sellada"]],
+      ];
+      for (const [fin, esperado] of casos) {
+        vi.resetModules();
+        const orden: string[] = [];
+        h.lp = llaveFalsa({
+          tocar: (_l, _d, alPreguntar) => {
+            alPreguntar?.();
+            orden.push("preguntó");
+            return Promise.resolve({ tipo: "x" });
+          },
+          seguir: async () => (orden.push("supo"), fin),
+        });
+        const m = await import("./llave-sello");
+        m.caminoDelBoton(boton(), () => undefined);
+        await new Promise((r) => setTimeout(r, 0));
+        const p = paginaFalsa();
+        p.pedirLaGrande = (c: boolean) => (orden.push(`grande:${c}`), true);
+        p.alQuedarSellada = () => void orden.push("sellada");
+        await m.sellarConLlave({}, p);
+        expect(orden).toEqual(esperado);
+      }
+    } finally {
+      Reflect.deleteProperty(navigator, "userActivation");
+    }
+  });
+
+  it("si lo de la llave llega después del tope, la línea de que todavía no se sabe se va (el toque siguiente pregunta)", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    let llegar: (v: unknown) => void = () => undefined;
+    const carga = new Promise((r) => (llegar = r));
+    h.cargar = () => carga;
+    const huella = await huellaDeLaLista();
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(m.TOPE_DEL_MODULO_MS + 10);
+    expect(document.getElementById("seal-status")?.textContent).toBe("Todavía no sabemos si se selló. Probá de nuevo en un momento.");
+    h.lp = llaveFalsa();
+    llegar({});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.getElementById("seal-status")?.textContent).toBe("");
+  });
+
+  it("si otra pestaña la selló con otro premio u otros ganadores, el toque la retoma con los de esa entrada y no sella otra vez", async () => {
+    const { p, toques, m, huella } = await quedoSinResolverYOtraLoResolvio();
+    h.historia = [{ organizer: "GAAA", listHash: huella, id: "42", sealedAt: Math.floor(Date.now() / 1000), prize: "Dos mochilas", numWinners: 2, names: h.nombres, count: 2, round: 7 }];
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(p.retomadas).toHaveLength(1);
+    expect(p.retomadas[0]).toMatchObject({ id: "42", prize: "Dos mochilas", numWinners: 2 });
+    expect(toques()).toBe(1);
+  });
+
+  it("si Mis sorteos todavía no bajó, el toque espera a que baje antes de reabrir la lista: nunca firma a ciegas", async () => {
+    let bajar: () => void = () => undefined;
+    const lenta = new Promise<void>((r) => (bajar = r));
+    vi.doMock("./history", async () => {
+      await lenta;
+      return { historyOf: () => h.historia };
+    });
+    const { p, toques, m } = await quedoSinResolverYOtraLoResolvio();
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(toques()).toBe(1);
+    expect(boton().textContent).toBe("Revisando…");
+    expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
+    // Baja sin nada de esta lista: la lista se abre y el botón vuelve. El toque siguiente sella, con su propio gesto.
+    h.historia = [];
+    bajar();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(boton().disabled).toBe(false);
+    expect(boton().textContent).not.toBe("Revisando…");
+    m.sellarConLlave({}, p);
+    expect(toques()).toBe(2);
+  });
+
+  it("una fila del sello guardado que el módulo no toma no salta las guardas del sello: la lista de campaña cambiada va al camino de hoy", async () => {
+    const huella = await huellaDeLaLista();
+    // La forma de antes, sin lo firmado ni lo sellado y con una cuenta que no es una C: el módulo no la toma.
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([{ cuenta: "C", huella, nonce: "1", desde: Date.now() }]));
+    h.campanaCambiada = true;
+    let toques = 0;
+    h.lp = llaveFalsa({ tocar: () => (toques++, new Promise(() => undefined)) });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    expect(toques).toBe(0);
+  });
+
+  it("F3-incierto con hasta cuándo ese sello todavía puede entrar: la línea de la página y la pantalla dicen cuánto falta", async () => {
+    const fallos: Array<[string, unknown]> = [];
+    const hasta = Date.now() + 40_000;
+    h.lp = llaveFalsa({ fallos, tocar: () => Promise.resolve({ tipo: "incierto" }), seguir: async () => ({ tipo: "fallo", fallo: "F3-incierto", hasta }) });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    await m.sellarConLlave({}, paginaFalsa());
+    expect(document.getElementById("seal-status")?.textContent).toBe("Todavía no sabemos si se selló. En unos segundos vamos a poder saberlo. Probá de nuevo entonces. No vamos a sellar dos veces.");
+    expect(fallos).toEqual([["F3-incierto", { hasta }]]);
+    expect(boton().textContent).toBe("Probar de nuevo");
+  });
+
+  it("al quedar sellada con la llave, se anota en este navegador: su sorteo no pasa por las compuertas de la cuenta del proveedor", async () => {
+    const { network } = await import("../stellar/config");
+    const antes = network.contractId;
+    (network as { contractId: string | null }).contractId = antes || "CCONTRATO";
+    try {
+      h.lp = llaveFalsa({ tocar: () => Promise.resolve({ tipo: "enviado" }), seguir: async () => ({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: "C" } }) });
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      await m.sellarConLlave({}, paginaFalsa());
+      const { selladoConLlave } = await import("../llave/sin-resolver");
+      expect(selladoConLlave("testnet", network.contractId ?? "", "42", Date.now(), localStorage)).toBe(true);
+      expect(selladoConLlave("testnet", network.contractId ?? "", "43", Date.now(), localStorage)).toBe(false);
+    } finally {
+      (network as { contractId: string | null }).contractId = antes;
+    }
+  });
+});

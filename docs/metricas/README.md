@@ -91,6 +91,33 @@ El flujo `.github/workflows/metricas-cadena.yml` es solo manual. Para correrlo u
 
 `actividadDe({ contrato })` y `actividadDe({ cuenta })`, en `scripts/lib/metricas-cadena.mjs`, devuelven eventos o transacciones con ledger y hora. Es la pieza para listar, por ejemplo, las cuentas que firmaron algo en un contrato. No decide qué cuenta como una inscripción: devuelve las piezas y quien consume filtra.
 
+## Cuánto cuesta cada sorteo y por qué camino salió
+
+`costos-<red>.json` (hoy `costos-mainnet.json`) lista, por sorteo, lo que costó: el número, el camino, los hashes de la transacción del sello y de la del sorteo, las comisiones que cobró la red en stroops, los créditos del proveedor de billeteras y la hora, y trae la mediana por camino. Es lo que lee la página de costos. No lleva cuentas, listas ni nombres.
+
+```bash
+pnpm metricas:costos                                    # escribe docs/metricas/costos-mainnet.json
+node scripts/metricas-cadena.mjs --costos --red mainnet --sin-escribir   # solo imprime
+```
+
+Se arma sin el índice de terceros de arriba, que en la red principal ya cobra, y sin el RPC, que guarda unos 7 días: lee de Horizon las transacciones de la cuenta de comisiones del servicio (que paga los sellos y los sorteos de las cuentas comunes y todos los que manda la sorteadora) y las de las cuentas selladoras de la llave (que pagan solas los sellos por passkey), y de cada sobre saca la función, la comisión y la hora. El número del sorteo no viaja en el sobre del sello: se asigna por orden de llegada y solo se acepta si la cuenta cierra, tantos sellos leídos como `next_id - 1`. Si no cierra (por ejemplo, un sello que pagó otra cuenta que no se lee), los sorteos salen sin número ni enlace, la comprobación falla y el guion sale con 1: no se adivina. Cada sorteo se enlaza con su sello por el número que lleva el `draw`, y se descarta el que cerró antes de la ronda que decidía.
+
+Los caminos (`scripts/lib/caminos.mjs`, configuración en `caminos.json`):
+
+| Camino | Cómo se reconoce |
+|---|---|
+| `passkey` | La organizadora del sello es una dirección de contrato (empieza con C) con el código de la cuenta de la llave, y la transacción sale de una de las selladoras. Suma 0 créditos |
+| `firma-de-hoy` | La organizadora es una cuenta común (G), suya la transacción, y la comisión la paga la cuenta de comisiones con un aumento de comisión (fee bump). Cuesta lo que dice la regla |
+| `sin-clasificar` | Todo lo demás, con su motivo. Nunca se adivina |
+
+Los créditos no están en la cadena: salen de `regla` en `caminos.json`, que copia la que dicen `workers/patrocinio/README.md` y `docs/operacion.md` (cada confirmación de una cuenta con cofirma, 20 créditos; 100 créditos, 1 dólar). El sello de hoy cuesta una confirmación. El sorteo cuesta otra si lo manda la propia organizadora, y ninguna si lo manda una sorteadora del servicio (desde el 30 de noviembre de 2026). Si no se sabe quién lo mandó, queda sin dato, no en cero.
+
+Las medianas van por camino y por quién mandó el sorteo (`regimenes`): hasta el 30 de noviembre lo mandaba la propia organizadora y desde entonces lo manda una sorteadora del servicio, así que la cifra de hoy y la de antes no se mezclan. Los créditos de cada régimen salen de la misma población (`creditosSobre`). Los créditos son un máximo por la regla de hoy, no una medida: una organizadora con su propia billetera no le cuesta créditos y se cuenta igual (`regla.creditosSonUnMaximo`). De un sello sin sorteo leído, `estadoDelSorteo` dice si el contrato lo da por sellado todavía (`sin-sortear`), por sorteado con su transacción fuera de las cuentas leídas (`sorteo-sin-leer`) o no se pudo preguntar (`sin-dato`). Se leen la cuenta de comisiones, las sorteadoras y las selladoras de `caminos.json`.
+
+`--costos` pide `--red` explícita y rechaza `--desde-crudos`, `--crudos`, `--totales` y `--concurrencia`, que no usa. Si una comprobación da mal, sale con 1 y no pisa el archivo versionado: escribe `costos-<red>.fallido.json` al lado, que no se versiona. El corte reproducible (`--hasta-ledger`) solo vale mientras no haya sellos nuevos: el `next_id` de hoy no cuadra con los sellos de un día anterior.
+
+**Las selladoras y el código de la cuenta de la llave de `caminos.json` son valores de prueba, marcados `prueba: true`.** Mientras lo sean, el guion los ignora y avisa: ningún sello se clasifica como passkey. Cuando existan los reales, se reemplaza cada bloque por la dirección y el hash verdaderos, se quita `prueba` y se vuelve a generar el archivo. Otra cosa que no cubre: un sello que pagó una cuenta que el guion no lee (la propia organizadora, por ejemplo) rompe la cuenta de arriba y se dice, en lugar de repartir mal los números.
+
 ## Por qué Node y no otra cosa
 
 El script es JavaScript de Node con el SDK de Stellar que el sitio ya usa. Alcanza: son unos 2 000 eventos y unas 2 000 transacciones por corrida, que baja en un par de minutos con 3 o 4 pedidos a la vez, y no hace falta un indexador propio ni una base de datos. Si algún día el volumen de mainnet lo supera, la salida es un indexador sobre Galexie o Hubble, y los totales que se verifican con este script no cambian.

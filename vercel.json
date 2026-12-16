@@ -48,6 +48,15 @@
       ]
     },
     {
+      "source": "/costos.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
       "source": "/c/(.*)",
       "headers": [
         {

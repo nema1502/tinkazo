@@ -7,7 +7,8 @@ import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { DIA_MS } from "./config";
 import { escena } from "./devolucion-prueba";
-import { DEVOLUCIONES_POR_DIA, DEVOLUCIONES_POR_DIA_EN_TOTAL } from "./servicio";
+import { DEVOLUCIONES_POR_DIA, DEVOLUCIONES_POR_DIA_EN_TOTAL, DEVOLUCIONES_POR_DIA_EN_TOTAL_PERSONAS } from "./servicio";
+import { sqlDePrueba } from "./sqlite-prueba";
 
 describe("el tope de devoluciones por día de todo el portero", () => {
   it("es más alto que el de una cuenta", () => {
@@ -38,6 +39,25 @@ describe("el tope de devoluciones por día de todo el portero", () => {
     expect(s.e.anotado).toContainEqual({ evento: "devolucion-negada", datos: { hash: t.hash.slice(0, 8), motivo: "tope-general" } });
     expect(s.e.cupos.exportar(true).devoluciones_pendientes).toMatchObject([{ hash: t.hash, motivo: "tope-general" }]);
     expect(s.e.cupos.resumen(s.e.ahora)).toMatchObject({ devueltos24h: DEVOLUCIONES_POR_DIA_EN_TOTAL, porDevolver24h: 1 });
+  });
+
+  it("las devoluciones de las personas de la llave van en su bolsa: no le gastan el tope a las cuentas G", async () => {
+    const sql = sqlDePrueba();
+    const s = escena({ sql });
+    // El día lleno de devoluciones de personas de la llave (`v1:…`), más que el tope de todas las G.
+    for (let i = 0; i < DEVOLUCIONES_POR_DIA_EN_TOTAL_PERSONAS + 1; i++) {
+      sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, 1, 1, 25)", (i + 1).toString(16).padStart(64, "0"), `v1:${(i + 1).toString(16).padStart(64, "0")}`, s.e.ahora - 60_000);
+    }
+    const m = await s.portero();
+    const org = s.admitida(1);
+    const t = s.sello(org);
+    expect((await m.procesar(t.xdr)).estado).toBe(200);
+    s.entroTarde(t);
+    s.pasaLaEspera();
+    await m.reconciliar();
+    // La cuenta G recupera su sorteo: el tope de todas las G sigue vacío.
+    expect(s.quedan(org)).toBe(1);
+    expect(s.e.cupos.exportar(true).devoluciones_pendientes).toEqual([]);
   });
 
   it("lo devuelto hace más de un día no cuenta para el tope de hoy", async () => {

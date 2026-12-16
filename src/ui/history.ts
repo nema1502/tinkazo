@@ -643,6 +643,8 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   // La puerta del premio (`VITE_RAMPA=premios`): el aviso propio, con lo que se puede hacer, y no el de siempre.
   const clavePremio = await claveDeLaPuertaDelPremio(fin.error);
   const nota = notaDeGrabar(boton, clavePremio ? t(`errAnchor.${clavePremio}Sorteo`) : t("grabNoSePudo"));
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta línea): lo archivado tiene su texto.
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") await textoDeLaLlaveEnLaNota(nota, fila.id, fin.error);
   if (clavePremio === "premioGuardado") {
     // La cuenta ya puede guardar dinero y no firma: volver a probar da lo mismo, y pagar con la cuenta propia no existe con
     // Google. La acción principal pasa a ser el comprobante, donde cualquiera con una billetera termina el sorteo.
@@ -666,6 +668,21 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   propio.textContent = t("grabarPropio");
   propio.addEventListener("click", () => void grabarLoQueFalta(fila, boton, true));
   nota.insertAdjacentElement("afterend", propio);
+}
+
+/**
+ * El texto propio del sorteo de una lista sellada con la llave que no se pudo guardar (`llave-grabar.ts`): lo archivado en la red, que
+ * el servicio no paga, se dice en palabras simples en la nota, en lugar del de siempre. Nunca lanza: si no baja, queda el de siempre.
+ */
+async function textoDeLaLlaveEnLaNota(nota: HTMLElement, id: string, error: unknown): Promise<void> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  try {
+    const texto = await (await import("./llave-grabar")).textoDelSorteoAlNoGuardar(BigInt(id), error, getLang() === "en" ? "en" : "es");
+    if (texto) nota.textContent = texto;
+  } catch {
+    // Queda el texto de siempre.
+  }
 }
 
 function enlazarRearmado(): void {

@@ -41,6 +41,13 @@ const base = (() => {
 })();
 
 const PAGINAS = ["juegos", "como-funciona", "historia", "seguridad", "precios", "terminos", "sorteo-para-meetup", "sorteo-en-clase", "sorteo-verificable", "ruleta-de-nombres", "sorteo-para-eventos", "marca"];
+/**
+ * Las de lectura que ya existen pero todavía no se publican: se miran igual que las otras (imágenes, traducciones, celular,
+ * temas, blancos de toque y el pie, que tiene que ser el completo, con el enlace a cada página de PAGINAS), pero ninguna otra
+ * página las enlaza: su nombre no está en PAGINAS, así que no se les pide a los pies. Al publicarla, pasa a PAGINAS junto con
+ * su enlace en el pie de todas (ver el comentario de su HTML).
+ */
+const SIN_ENLACE = ["costos"];
 const VISTAS = [
   { tema: "dark", ancho: 1280, alto: 900, como: "escritorio" },
   { tema: "light", ancho: 1280, alto: 900, como: "escritorio" },
@@ -151,7 +158,7 @@ const mirarElPieEnIngles = async (page) => {
 
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width: 1280, height: 900 });
 try {
-  for (const p of PAGINAS) {
+  for (const p of [...PAGINAS, ...SIN_ENLACE]) {
     console.log(`\n${p}.html`);
     for (const { tema, ancho, alto, como } of VISTAS_LECTURA) {
       const page = await browser.open(`${base}/${p}.html?theme=${tema}`);

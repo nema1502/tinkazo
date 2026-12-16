@@ -294,13 +294,28 @@ export class Sorteadora {
   }
 }
 
+/** Los anfitriones donde atiende la llave en la red de prueba: los mismos de `llaveAtiende` (`llave/index-llave.ts`). */
+const ANFITRIONES_LOCALES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost"]);
+
 /**
- * La ruta `/v1/sorteo` del Worker, sin Cloudflare (se prueba en Node). Solo en mainnet: en testnet devuelve null y la
- * ruta sigue sin existir. Abierta desde los orígenes del sitio, sin sesión: lo peor que logra un pedido es adelantar un
- * sorteo que iba a dar lo mismo, una sola vez por sello, y solo de un sello que pagó el portero.
+ * Si la ruta existe en este pedido: en mainnet, siempre. En testnet, solo con la llave prendida y el sorteo por el servicio
+ * (`cfg.sorteoServidor`, que en testnet pide la llave, `SORTEO_SERVIDOR` en 1 y la sorteadora: `config.ts`), y solo en un
+ * anfitrión local, como las rutas de la llave (paquete D: el sorteo de un sello con la llave sale siempre por acá). Sin la
+ * llave, en testnet la ruta sigue sin existir.
+ */
+function sorteoAtiende(cfg: Config, anfitrion: string): boolean {
+  if (cfg.red === "mainnet") return true;
+  return cfg.llave.activa && cfg.sorteoServidor && (!cfg.llave.soloLocal || ANFITRIONES_LOCALES.has(anfitrion));
+}
+
+/**
+ * La ruta `/v1/sorteo` del Worker, sin Cloudflare (se prueba en Node). En mainnet; en testnet, solo con la llave (ver
+ * `sorteoAtiende`): si no, devuelve null y la ruta sigue sin existir. Abierta desde los orígenes del sitio, sin sesión: lo
+ * peor que logra un pedido es adelantar un sorteo que iba a dar lo mismo, una sola vez por sello, y solo de un sello que
+ * pagó el portero.
  */
 export async function atenderSorteo(request: Request, cfg: Config, porIp: PorIp, llamar: (sorteo: string, firma: string) => Promise<Respuesta>): Promise<Response | null> {
-  if (cfg.red !== "mainnet") return null;
+  if (!sorteoAtiende(cfg, new URL(request.url).hostname)) return null;
   const origen = request.headers.get("Origin");
   const cabeceras = cors(origen, false);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cabeceras });

@@ -37,6 +37,11 @@ docs/capturas/*
 .wrangler/
 .dev.vars
 
+# Las llaves y semillas de la red de prueba que dejan los guiones del portero (preparar-testnet.mjs, también con
+# --llave) y la corrida local de la llave. Nunca se versionan, aunque sean de la red de prueba.
+.prueba.json
+.prueba.*.json
+
 # La música de archivo no viaja con el repositorio (ver public/sonidos/LICENCIA.md). Hoy no se carga ninguna, pero la
 # regla queda para que una cama dejada en local no se suba por error.
 public/sonidos/*/musica*.mp3
@@ -65,3 +70,6 @@ medidas-llave.json
 
 # El registro de trabajo de las herramientas de cada quien no se versiona.
 odd/
+
+# Lo que dejan los costos de la cadena cuando una comprobación da mal: se mira, no se versiona
+docs/metricas/*.fallido.json

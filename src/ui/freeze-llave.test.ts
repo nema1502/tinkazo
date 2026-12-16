@@ -1,0 +1,373 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Lo que hace `freeze.ts` cuando la lista quedó sellada con la llave de quien organiza (`alQuedarSellada`, detrás de
+ * VITE_LLAVE): lo mismo que el final del sello de hoy. El sorteo se anota a nombre de la sesión (así el aviso de lo
+ * pendiente, Guardarlo ahora y el archivo lo tratan como a los demás, y Ya no uso este aparato no lo esconde), la traba de la
+ * cantidad de ganadoras de una campaña se suelta, y la demo y el ensayo no se anotan.
+ */
+
+const h = vi.hoisted(() => {
+  const conLlave = vi.fn();
+  return {
+    sinGrabar: false,
+    sesion: { address: "GSESION", label: "Google" } as { address: string; label: string } | null,
+    remember: vi.fn(),
+    recordarPremio: vi.fn(),
+    sealOnChain: vi.fn(),
+    conLlave,
+    /** La llave del botón: el toque sella enseguida, con la cuenta de este aparato (una C) como organizadora en el contrato. */
+    moduloDeLaLlave: () => ({
+      caminoDelBoton: () => false,
+      pintarElBoton: () => undefined,
+      sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
+        conLlave();
+        p.alQuedarSellada({ names: ["Ana", "Beto"], hash: "07".repeat(32), prize: "Una mochila", numWinners: 1, round: 123, ts: 1_800_000_000, raffleId: 42n, sealTx: "ab".repeat(32), organizador: "CLLAVEDEESTEAPARATO" });
+        return Promise.resolve();
+      },
+    }),
+  };
+});
+
+vi.mock("../stellar/config", async (orig) => {
+  const o = await orig<typeof import("../stellar/config")>();
+  return { ...o, network: { ...o.network, name: "testnet", contractId: "CREAL" } };
+});
+vi.mock("./anchor", () => ({
+  clienteListo: async () => undefined,
+  cuentaPatrocinada: async () => true,
+  escribirError: async () => undefined,
+  hideTxStatus: () => undefined,
+  margenParaAprobar: async () => 0,
+  pagaElPortero: async () => false,
+  precargarParaElSorteo: () => undefined,
+  resolverSelloEnLaRed: async () => null,
+  sealOnChain: (...a: unknown[]) => h.sealOnChain(...a),
+  selloSinGrabar: () => false,
+  showTxStatus: () => undefined,
+  stepLabel: (paso: string) => paso,
+}));
+vi.mock("../contar", () => ({ contar: () => undefined, errorContable: (c: string) => c, origenActual: () => "" }));
+vi.mock("./sello-seguro", async (orig) => ({
+  ...(await orig<typeof import("./sello-seguro")>()),
+  leerPendiente: () => null,
+  guardarPendiente: () => undefined,
+  sellarSinDuplicar: async (inicial: { round: number; ts: number }, o: { sellar: (r: number) => Promise<unknown> }) => {
+    await o.sellar(inicial.round);
+    return { raffleId: 1n, txHash: "H", round: inicial.round, ts: inicial.ts };
+  },
+}));
+vi.mock("../ensayo-modo", () => ({ ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => false, enStand: () => false, sinGrabar: () => h.sinGrabar }));
+vi.mock("./wallet-ui", () => ({
+  apruebaAMano: () => false,
+  canAnchor: () => true,
+  claveDeSellar: () => "freeze",
+  currentSession: () => h.sesion,
+  billeteraEnOtraRed: () => false,
+  frenarPorOtraRed: async () => false,
+  cerrarSesion: () => undefined,
+  openPicker: () => undefined,
+}));
+vi.mock("./modo-ui", () => ({ confirmarPrimerSelloOficial: async () => true, marcarSellandoAhora: () => undefined }));
+vi.mock("./participants", () => ({ cerrarLista: () => undefined, olvidarBorrador: () => undefined, parseNames: () => ["Ana", "Beto"], setList: () => undefined }));
+vi.mock("./red", () => ({
+  chequearAntesDeSellar: async () => true,
+  hayAccionDeRed: () => false,
+  limpiarRed: () => undefined,
+  marcarSellado: () => undefined,
+  mostrarCostoAlto: async () => undefined,
+  mostrarSinPatrocinio: async () => undefined,
+  mostrarSinSaldo: async () => undefined,
+  patrocinioDelError: () => null,
+  verLaRedTrasFallar: async () => false,
+  verSinSello: async () => undefined,
+}));
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, barraActiva: () => false, verError: () => undefined }));
+vi.mock("./qr", () => ({ precargarQr: async () => undefined }));
+vi.mock("./vista-grande", () => ({ entornoDeAhora: () => ({}), grandeAlSellar: () => false }));
+vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
+vi.mock("../games/engine", () => ({ preloadGame: () => undefined }));
+vi.mock("../games/pixi/kit/catalogo", () => ({ JUEGOS: [] }));
+vi.mock("./premios", () => ({ ponerPremio: () => undefined, recordarPremio: (...a: unknown[]) => h.recordarPremio(...a) }));
+vi.mock("./recomendar", () => ({ juegoPorDefecto: () => "race", juegoSiguiente: () => "race", rangoParaLeer: () => [0, 0], rangoVisible: () => [0, 0], recomendar: () => ({ games: [] }) }));
+vi.mock("./gamecard", () => ({ claveNombre: () => "" }));
+vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
+vi.mock("../logo-guardado", () => ({ logoParaSellar: () => null }));
+vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined }));
+vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
+// La llave del botón: el toque sella enseguida. Lo que tiene que bajar tarde o nunca lo cambia cada prueba con `vi.doMock` (el
+// resultado de esta fábrica queda guardado aunque se reinicien los módulos).
+vi.mock("./llave-sello", () => h.moduloDeLaLlave());
+
+function armarPagina(): void {
+  document.body.innerHTML = `<button id="btn-freeze"></button><p id="sellar-modo" style="display:none"></p><input id="prize" value="Una mochila"><input id="nw" type="number" value="1"><div id="seal-status"></div>${["freeze-hint", "free-rule", "sec-frozen", "k-n", "k-digest", "k-status", "frozen-ts", "wheel-cap", "wait-box", "wait-round", "wait-left"].map((id) => `<div id="${id}"></div>`).join("")}<button id="btn-draw"></button><button id="g-wheel"></button>`;
+  Element.prototype.scrollIntoView = () => undefined;
+}
+
+/** Sella con la llave: la primera pintada del botón baja lo de la llave, y el toque sigue por ella. */
+async function sellarConLaLlave(): Promise<void> {
+  const f = await import("./freeze");
+  f.refreshFreezeLabel();
+  await new Promise((r) => setTimeout(r, 0));
+  await f.freeze().catch(() => undefined);
+  await new Promise((r) => setTimeout(r, 0));
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  h.sinGrabar = false;
+  h.sesion = { address: "GSESION", label: "Google" };
+  h.remember.mockReset();
+  h.recordarPremio.mockReset();
+  h.sealOnChain.mockReset();
+  h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
+  h.conLlave.mockReset();
+  localStorage.clear();
+  armarPagina();
+  vi.stubEnv("VITE_LLAVE", "1");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("la lista sellada con la llave", () => {
+  it("se anota en Mis sorteos a nombre de la sesión, como todo sello, con su número y su contrato", async () => {
+    await sellarConLaLlave();
+    expect(h.remember).toHaveBeenCalledTimes(1);
+    expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ organizer: "GSESION", id: "42", contract: "CREAL", listHash: "07".repeat(32), round: 123, names: ["Ana", "Beto"] });
+    expect(h.recordarPremio).toHaveBeenCalledWith("Una mochila");
+  });
+
+  it("suelta la traba de la cantidad de ganadoras de una campaña, como el final del sello de hoy", async () => {
+    const g = await import("./ganadores");
+    g.fijarPorCampana(true);
+    expect(g.fijoPorCampana()).toBe(true);
+    await sellarConLaLlave();
+    const despues = await import("./ganadores");
+    expect(despues.fijoPorCampana()).toBe(false);
+  });
+
+  it("la demo y el ensayo no cuentan ni se anotan", async () => {
+    h.sinGrabar = true;
+    await sellarConLaLlave();
+    expect(h.remember).not.toHaveBeenCalled();
+    expect(h.recordarPremio).not.toHaveBeenCalled();
+  });
+});
+
+describe("sin lo de la llave del botón, con algo de la llave sin resolver para esta lista", () => {
+  async function guardarPendiente(): Promise<void> {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    const huella = bytesToHex(listHash(["Ana", "Beto"]));
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", huella, cantidad: 2, ganadores: 1, meta: "Una mochila", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde: Date.now() }]));
+  }
+
+  it("ningún camino la sella, ni el de hoy ni Sellar de otra forma: el botón dice Comprobando y baja lo de la llave", async () => {
+    await guardarPendiente();
+    const { freeze } = await import("./freeze");
+    // Lo de la llave del botón todavía no bajó (ninguna pintada antes del toque).
+    await freeze().catch(() => undefined);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(h.conLlave).not.toHaveBeenCalled();
+    expect(h.remember).not.toHaveBeenCalled();
+    expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
+  });
+
+  it("Sellar de otra forma tampoco", async () => {
+    await guardarPendiente();
+    const { freeze } = await import("./freeze");
+    await freeze({ sinLlave: true } as never).catch(() => undefined);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(h.conLlave).not.toHaveBeenCalled();
+  });
+
+  it("una marca de firmando de esta misma pestaña (de antes de recargar) no frena", async () => {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    const huella = bytesToHex(listHash(["Ana", "Beto"]));
+    sessionStorage.setItem("tinkazo.llave.pestana", "pestana-de-aca");
+    localStorage.setItem("tinkazo.llave.testnet.firmando", JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", huella, desde: Date.now(), pestana: "pestana-de-aca" }]));
+    const { freeze } = await import("./freeze");
+    await freeze().catch(() => undefined);
+    // Sin lo de la llave cargado y sin nada sin resolver, sigue por el camino de hoy.
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    sessionStorage.removeItem("tinkazo.llave.pestana");
+  });
+});
+
+describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del sello", () => {
+  /** Un sello de la llave guardado para esta lista, con la forma entera que lee el módulo. */
+  async function huellaDeLaLista(): Promise<string> {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    return bytesToHex(listHash(["Ana", "Beto"]));
+  }
+  const C_DE_PRUEBA = "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW";
+  const filaDelSello = (huella: string, desde: number): Record<string, unknown> => ({ cuenta: C_DE_PRUEBA, huella, cantidad: 2, ganadores: 1, meta: "Una mochila", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde });
+  const estado = (): string => document.getElementById("seal-status")?.textContent ?? "";
+  const boton = (): string => document.getElementById("btn-freeze")?.textContent ?? "";
+
+  afterEach(() => {
+    vi.useRealTimers();
+    sessionStorage.clear();
+    // Lo de la llave del botón vuelve a bajar enseguida (esto también saca la que quedó colgada).
+    vi.doMock("./llave-sello", () => h.moduloDeLaLlave());
+  });
+
+  it("con una cuenta de sellar de la llave en este aparato, un toque apurado no sella con la cuenta del proveedor: espera, y el siguiente sigue con la llave", async () => {
+    const { claveDe } = await import("../llave/estado");
+    localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA }]));
+    const { freeze } = await import("./freeze");
+    // Lo de la llave del botón todavía no bajó (ninguna pintada antes del toque).
+    await freeze().catch(() => undefined);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(h.conLlave).not.toHaveBeenCalled();
+    expect(boton()).toBe("Revisando…");
+    // Bajó: el botón vuelve, y el toque siguiente sigue con la llave.
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(boton()).not.toBe("Revisando…");
+    await freeze().catch(() => undefined);
+    expect(h.conLlave).toHaveBeenCalledTimes(1);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
+  it("si lo de la llave del botón no baja a tiempo, el toque siguiente sigue por el camino de hoy (nada quedaba sin resolver)", async () => {
+    vi.useFakeTimers();
+    // La conexión se colgó: lo de la llave del botón no baja nunca.
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const { claveDe } = await import("../llave/estado");
+    localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA }]));
+    const { freeze } = await import("./freeze");
+    void freeze().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boton()).toBe("Revisando…");
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_010);
+    expect(boton()).not.toBe("Revisando…");
+    vi.useRealTimers();
+    await freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("con algo sin resolver, si lo de la llave del botón llega después del tope, la línea de que todavía no se sabe se va", async () => {
+    vi.useFakeTimers();
+    let llegar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (llegar = r));
+    vi.doMock("./llave-sello", async () => {
+      await llega;
+      return h.moduloDeLaLlave();
+    });
+    const huella = await huellaDeLaLista();
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella, Date.now())]));
+    const { freeze } = await import("./freeze");
+    void freeze().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(estado()).toBe("Comprobando si la lista ya se selló");
+    await vi.advanceTimersByTimeAsync(10_010);
+    expect(estado()).toBe("Todavía no sabemos si se selló. Probá de nuevo en un momento.");
+    llegar();
+    for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(0);
+    expect(estado()).toBe("");
+  });
+
+  it("la lista sellada con la llave queda marcada así: su sorteo no pasa por las compuertas de la cuenta del proveedor", async () => {
+    await sellarConLaLlave();
+    const { app } = await import("../state");
+    expect(app.frozen?.selladaConLlave).toBe(true);
+    expect(app.frozen?.raffleId).toBe(42n);
+  });
+});
+
+describe("vuelta 4: la guarda de freeze.ts lee lo mismo que el módulo (las claves y las vidas de sin-resolver.ts)", () => {
+  const C_DE_PRUEBA = "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW";
+  const AHORA = 1_800_000_000_000;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    sessionStorage.clear();
+  });
+
+  /** Cada caso arma el almacén con las constantes del módulo; la guarda de freeze.ts tiene que decir lo mismo que `hayAlgoSinResolver`. */
+  const casos: Array<[string, (k: typeof import("../llave/sin-resolver"), huella: string) => void]> = [
+    ["el sello guardado, justo adentro de su vida", (k, huella) => localStorage.setItem(k.claveDelPendiente("testnet"), JSON.stringify([fila(huella, AHORA - k.VIDA_DEL_PENDIENTE_MS + 1)]))],
+    ["el sello guardado, justo afuera de su vida", (k, huella) => localStorage.setItem(k.claveDelPendiente("testnet"), JSON.stringify([fila(huella, AHORA - k.VIDA_DEL_PENDIENTE_MS)]))],
+    ["la marca de otra pestaña, justo adentro de su vida", (k, huella) => localStorage.setItem(k.claveDeLaMarca("testnet"), JSON.stringify([{ cuenta: C_DE_PRUEBA, huella, desde: AHORA - k.VIDA_DE_LA_MARCA_MS + 1, pestana: "otra-pestana-1" }]))],
+    ["la marca de otra pestaña, justo afuera de su vida", (k, huella) => localStorage.setItem(k.claveDeLaMarca("testnet"), JSON.stringify([{ cuenta: C_DE_PRUEBA, huella, desde: AHORA - k.VIDA_DE_LA_MARCA_MS, pestana: "otra-pestana-1" }]))],
+    [
+      "la marca de esta misma pestaña",
+      (k, huella) => {
+        sessionStorage.setItem(k.CLAVE_DE_LA_PESTANA, "esta-pestana-1");
+        localStorage.setItem(k.claveDeLaMarca("testnet"), JSON.stringify([{ cuenta: C_DE_PRUEBA, huella, desde: AHORA, pestana: "esta-pestana-1" }]));
+      },
+    ],
+    ["un sello guardado que el módulo no toma (le falta la firma)", (k, huella) => localStorage.setItem(k.claveDelPendiente("testnet"), JSON.stringify([{ ...fila(huella, AHORA), auth: undefined }]))],
+    ["una marca que el módulo no toma (la cuenta no es una cuenta)", (k, huella) => localStorage.setItem(k.claveDeLaMarca("testnet"), JSON.stringify([{ cuenta: "C", huella, desde: AHORA, pestana: "otra-pestana-1" }]))],
+    ["un sello guardado de otra lista", (k) => localStorage.setItem(k.claveDelPendiente("testnet"), JSON.stringify([fila("cd".repeat(32), AHORA)]))],
+    ["un sello guardado de la otra red", (k, huella) => localStorage.setItem(k.claveDelPendiente("mainnet"), JSON.stringify([fila(huella, AHORA)]))],
+  ];
+  function fila(huella: string, desde: number): Record<string, unknown> {
+    return { cuenta: C_DE_PRUEBA, huella, cantidad: 2, ganadores: 1, meta: "Una mochila", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde };
+  }
+
+  it.each(casos)("%s", async (_nombre, armar) => {
+    vi.useFakeTimers({ now: AHORA, toFake: ["Date"] });
+    const k = await import("../llave/sin-resolver");
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    const huella = bytesToHex(listHash(["Ana", "Beto"]));
+    armar(k, huella);
+    const esperado = k.hayAlgoSinResolver("testnet", huella, Date.now(), localStorage, k.pestanaGuardada(sessionStorage));
+    const { freeze } = await import("./freeze");
+    // Lo de la llave del botón no bajó: decide la guarda de freeze.ts.
+    await freeze().catch(() => undefined);
+    const espero = h.sealOnChain.mock.calls.length === 0;
+    expect(espero).toBe(esperado);
+    expect(document.getElementById("seal-status")?.textContent === "Comprobando si la lista ya se selló").toBe(esperado);
+  });
+});
+
+describe("lo de la llave del botón se baja solo para quien puede sellar con ella", () => {
+  afterEach(() => {
+    vi.doMock("./llave-sello", () => h.moduloDeLaLlave());
+  });
+
+  /** Pinta el botón y dice si se bajó lo de la llave. */
+  async function seBaja(): Promise<boolean> {
+    vi.resetModules();
+    let bajadas = 0;
+    vi.doMock("./llave-sello", () => {
+      bajadas += 1;
+      return h.moduloDeLaLlave();
+    });
+    const { refreshFreezeLabel } = await import("./freeze");
+    refreshFreezeLabel();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    return bajadas > 0;
+  }
+
+  it("con Google sí; sin sesión, con otra cuenta o en la demo, no", async () => {
+    expect(await seBaja()).toBe(true);
+    for (const label of ["Email", "Varial", "Freighter", "Prueba"]) {
+      h.sesion = { address: "GSESION", label };
+      expect(await seBaja(), label).toBe(false);
+    }
+    h.sesion = null;
+    expect(await seBaja(), "sin sesión").toBe(false);
+    h.sesion = { address: "GSESION", label: "Google" };
+    h.sinGrabar = true;
+    expect(await seBaja(), "la demo").toBe(false);
+  });
+
+  it("con otra cuenta y una cuenta de sellar guardada en el aparato, el toque sella por el camino de hoy sin esperar a la llave", async () => {
+    const { claveDeLasCuentas } = await import("../llave/sin-resolver");
+    localStorage.setItem(claveDeLasCuentas("testnet"), JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" }]));
+    h.sesion = { address: "GSESION", label: "Varial" };
+    const { freeze } = await import("./freeze");
+    await freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(h.conLlave).not.toHaveBeenCalled();
+  });
+});

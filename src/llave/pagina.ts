@@ -1,0 +1,1192 @@
+/**
+ * La llave en la página de la herramienta (paquete F): qué camino de sello toca, la revisión previa al sello (P4), el toque de
+ * sellar, la parte del aparato (P0a a P3) y las pantallas de los fallos. Lo usa `src/ui/freeze.ts`, detrás del literal de la
+ * bandera, con lo que sabe la página (la sesión, la red y la lista). Nada de esto viaja sin la bandera.
+ *
+ * El orden de los gestos (decisión 6 y 9 del diseño):
+ * - `tocarSellar` es sincrónico hasta `navigator.credentials.get`: el clic de Sellar la lista lo llama antes de pedir la
+ *   pantalla completa y antes de cualquier espera. Con la revisión vencida, o sin ella, no pide nada (`null`): el botón vuelve
+ *   a Revisando. Con un sello de esa lista que pudo haber salido, tampoco: primero pregunta por él (ruta 9).
+ * - Preparar el aparato son dos toques: el de Google (P0a) y el de Preparar este celular, que llama a `prepararAparato` dentro
+ *   de su clic (su primera espera es `credentials.create`).
+ * - Lo que necesita otro toque de sellar (P3 Sellar la lista, Probar de nuevo) llama a `acciones.sellar()` dentro de su clic.
+ *
+ * Lo asíncrono (si el aparato puede, la cuenta del proveedor, la revisión) se calcula de fondo con `vigilar`, y el toque
+ * decide con lo que ya se sabe.
+ */
+import { RAZONES_DEL_SITIO, credencialesQueExcluir, creacionPendiente, prepararAparato, seguirCreacion, usarLlaveExistente, volverAComprobar, type ComprobacionPendiente, type ContextoDelAparato, type CreacionPedida, type ResultadoDePreparar, type SesionDelPortero } from "./aparato";
+import { caminoDeSello, type Camino, type Ingreso } from "./camino";
+import type { LlaveDeEstado } from "./contrato-portero";
+import { OTRA_PESTANA, PAGINA_SE_FUE, alTocarSellar, mandarSello, type ListaParaSellar, type ResultadoDelEnvio, type ResultadoDelToque, type SelloFirmado } from "./desbloqueo";
+import { revisarAparato, type Aparato, type TipoDeAparato } from "./dispositivo";
+import { recortarMeta } from "./entrada";
+import { ahoraNoVigente, almacenEnUso, anotarAhoraNo, cuentasDelAparato, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
+import { falloDePreparar, falloDelToque, type Fallo } from "./fallos";
+import { getLang } from "../i18n";
+import { tokenParaElToque, tokenParaMandar, type IngresoListo, type TokenDeGoogle } from "./ingreso";
+import type { ContextoDeLaLlave } from "./modulo";
+import { nombreVisible } from "./nombre-visible";
+import { montarP0a, type OpcionesDeP0a } from "./p0a";
+import { abrirPantalla, pantallaAbierta, type PantallaMontada, type SalidasDeLaPantalla } from "./pantalla";
+import { firmandoEnOtraPestana, guardarPendiente, idDeLaPestana, marcarFirmando, olvidarPendiente, otroPendienteVivo, pendienteConNonce, pendienteDe, pendienteDeLaLista, soltarFirmando, soltarMarcasDeLaPestana, type SelloPendiente } from "./pendiente";
+import { resolverSelloIncierto } from "./portero-llave";
+import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
+import { leerUltimoLedger } from "./rpc-llave";
+import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada } from "./sesion";
+import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import { lineaDelIncierto, type Accion, type Pantalla } from "./vista";
+import { roundTime } from "../protocol/quicknet";
+
+/** Lo que sabe la página de quien está adentro, sin bajar nada. */
+export interface DatosDeLaPagina {
+  ingreso: Ingreso;
+  redDeLaPagina: "mainnet" | "testnet";
+  /** La cuenta del proveedor ya está activada (sella hoy sin pedir nada). */
+  cuentaDelProveedorActiva: boolean;
+  /** La persona ya selló algún sorteo. */
+  yaSello: boolean;
+}
+
+/** Lo que la página hace por la llave, dentro del toque que lo pide. */
+export interface AccionesDeLaPagina {
+  /** Sellar con la llave en este mismo toque (P3, Probar de nuevo): `freeze()`. */
+  sellar: () => void;
+  /** Sellar de otra forma, en este mismo toque (el camino de hoy). Con `cupon`, abierto en la caja del cupón. */
+  otraForma: (o?: { cupon?: boolean }) => void;
+  /** A dónde vuelve el foco al cerrar (el botón de sellar). */
+  volverA: HTMLElement | null;
+  salidas: SalidasDeLaPantalla;
+  modo: "main" | "test";
+  /** Copia el enlace de la página (F2a). Sin esto, `navigator.clipboard`. */
+  copiarEnlace?: () => Promise<boolean>;
+}
+
+/** Lo que dice el botón de sellar con el camino de la llave. */
+export type EstadoDelBoton = "revisando" | "listo";
+
+/** Cómo terminó un sello con la llave, ya seguido hasta su número. */
+export type DesenlaceDelSello =
+  /**
+   * Sellada. `retomado`: el sello era uno guardado (de un toque anterior, preguntado por la ruta 9): queda con SU cantidad de
+   * ganadores y SU premio, no con lo que diga el formulario ahora.
+   */
+  | { tipo: "sellado"; raffleId: bigint; hash?: string; sello: SelloFirmado; retomado?: { ganadores: number; meta: string; premio?: string; desde: number } }
+  /** `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía puede entrar (la hora límite de su ronda), en ms. */
+  | { tipo: "fallo"; fallo: Fallo; hasta?: number }
+  /** La lectura venció: el botón vuelve a Revisando y hace falta otro toque. */
+  | { tipo: "revisando" };
+
+/** Lo que la página sabe hacer para seguir un sello hasta su número (`resolverSelloEnLaRed` de `anchor.ts`). */
+export type ResolverDelSello = (intento: {
+  organizer: string;
+  listHash: string;
+  round: number;
+  count: number;
+  numWinners: number;
+  meta: string;
+  desde: number;
+  hash?: string;
+}) => Promise<{ estado: "entro"; raffleId: string; hash?: string } | { estado: "no-entro" } | { estado: "no-se-sabe"; error: unknown }>;
+
+export interface OpcionesDeLaLlave {
+  almacen?: AlmacenLocal | null;
+  pestana?: AlmacenLocal | null;
+  ahora?: () => number;
+  /** Para probar: el aparato ya mirado, sin preguntarle al navegador. */
+  aparato?: Aparato;
+  /** Para probar: lo que se le pide al contexto del aparato (credenciales, azar, reloj...). */
+  extra?: Partial<ContextoDelAparato>;
+  idioma?: () => "es" | "en";
+  /** Para probar: lo que se le pasa a P0a (Google de mentira, su reloj). */
+  deP0a?: Partial<OpcionesDeP0a>;
+  /** Para probar: si un clic lo hizo la persona. Por defecto, `isTrusted`. */
+  confiar?: (evento: Event) => boolean;
+  /**
+   * Para probar: cada cuánto se relee el ledger, cuánto se espera para volver a revisar, cuánto puede quedar el botón en
+   * Revisando y cuánto sigue encendido al volver a la pestaña con la lectura vieja (20 s, 5 s, 8 s y 2 s).
+   */
+  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number };
+}
+
+export interface LlaveDeLaPagina {
+  readonly contexto: ContextoDeLaLlave;
+  /** El camino de sello ahora, con lo que se sabe (sincrónico). */
+  camino(d: DatosDeLaPagina): Camino;
+  /** Arranca lo de fondo: mirar el aparato y, con el camino de la llave, la revisión previa. `alCambiar` repinta el botón. */
+  vigilar(datos: () => DatosDeLaPagina | null, alCambiar: () => void): void;
+  /** Lo que dice el botón de sellar con el camino de la llave. */
+  estadoDelBoton(): EstadoDelBoton;
+  /**
+   * El toque de Sellar la lista: sincrónico hasta pedir el desbloqueo. null: no está lista la revisión (Revisando).
+   * `alPreguntar` se llama, dentro del toque, cuando no hay nada que desbloquear y solo se pregunta en qué quedó un sello de esa
+   * lista (uno guardado que pudo salir, u otra pestaña firmándola): la pantalla dice eso y no Desbloqueá para sellar.
+   * `alPedirDesbloqueo` se llama en el mismo turno del toque, justo después de pedir el desbloqueo (nunca antes): ahí la página
+   * pide la pantalla completa, con el gesto todavía vivo.
+   */
+  tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void): Promise<ResultadoDelToque> | null;
+  /** Sigue un toque hasta su número del sorteo (o su fallo), con la red de la página. */
+  seguirSello(r: ResultadoDelToque, lista: ListaParaSellar & { huellaHex: string }, resolver: ResolverDelSello): Promise<DesenlaceDelSello>;
+  /** Abre la parte del aparato: P0a y lo que sigue. */
+  abrirAparato(acciones: AccionesDeLaPagina): void;
+  /**
+   * Abre la pantalla de un fallo del sello, con su salida. `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía
+   * puede entrar, para decir cuánto falta para poder saberlo.
+   */
+  mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, o?: { hasta?: number }): void;
+  /** La línea de la página con la lista sin resolver: qué pasó, y en F3-incierto, cuánto falta para poder saberlo. */
+  lineaSinResolver(f: "F3-incierto" | "ajeno", hasta?: number): string;
+  texto(clave: ClaveDeLaLlave): string;
+  /** El nombre del premio como se sella con la llave: hasta 160 bytes, sin partir un carácter. */
+  meta(texto: string): string;
+  /** La cuenta de este aparato para la red, si hay una. */
+  cuentaDeEsteAparato(): LlaveDelAparato | null;
+  /**
+   * La parte de la llave en el panel de la cuenta: Sellás con este celular, Tus sorteos oficiales, los premios en dólares,
+   * Tus aparatos y Ya no uso este aparato (pide Google otra vez). Solo si este aparato sella con la llave.
+   */
+  panel(lugar: HTMLElement, acciones: AccionesDeLaPagina): void;
+}
+
+/** El tiempo entre lecturas del ledger con la pantalla a la vista. */
+const RELEER_MS = 20_000;
+/** Cuánto se espera para volver a revisar después de una revisión que no contestó. */
+const REVISAR_OTRA_VEZ_MS = 5_000;
+/**
+ * Lo más que el botón dice Revisando… (apagado) mientras la revisión no llega: después vuelve con su texto, y su toque muestra
+ * F3 con su salida (como dos revisiones que no contestaron). Nunca trabado mientras el RPC anda lento o se cae.
+ */
+const TOPE_DE_REVISANDO_MS = 8_000;
+/**
+ * Cuánto sigue encendido el botón al volver a la pestaña con la lectura vieja (con la pestaña oculta no se relee): mientras se
+ * renueva, sin apagarlo. Si la lectura no llega en ese rato, Revisando (con su tope). Su toque, con la lectura vieja, dice
+ * Revisando y vuelve a revisar: nunca firma con ella.
+ */
+const GRACIA_AL_VOLVER_MS = 2_000;
+/** Lo que el contrato pide de margen antes de la ronda (`MIN_LEAD_SECS`): pasada esa hora, un sello de esa ronda ya no entra. */
+const MARGEN_DEL_CONTRATO_S = 30;
+/** Un ledger de margen, para decir cuánto falta (la red cierra uno cada unos cinco segundos). */
+const UN_LEDGER_MS = 6_000;
+
+/** Hasta cuándo un sello de esa ronda todavía puede entrar, en ms (para decir cuánto falta: nunca decide nada). */
+const hastaQuePuedeEntrar = (ronda: number): number => (roundTime(ronda) - MARGEN_DEL_CONTRATO_S) * 1000 + UN_LEDGER_MS;
+
+let unica: { ctx: ContextoDeLaLlave; llave: LlaveDeLaPagina } | null = null;
+
+/** La llave de esta página para el contexto del armado (una sola por página). null si la llave no se ofrece acá. */
+export function laLlaveDeLaPagina(armar: () => ContextoDeLaLlave | null, o: OpcionesDeLaLlave = {}): LlaveDeLaPagina | null {
+  if (unica) return unica.llave;
+  const ctx = armar();
+  if (!ctx) return null;
+  const llave = crearLlaveDeLaPagina(ctx, o);
+  unica = { ctx, llave };
+  return llave;
+}
+
+/** Para las pruebas: olvida la llave de la página. */
+export function olvidarLaLlaveDeLaPagina(): void {
+  unica = null;
+}
+
+export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlave = {}): LlaveDeLaPagina {
+  const ahora = o.ahora ?? Date.now;
+  const releerMs = o.tiempos?.releerMs ?? RELEER_MS;
+  const revisarOtraVezMs = o.tiempos?.revisarOtraVezMs ?? REVISAR_OTRA_VEZ_MS;
+  const topeDeRevisandoMs = o.tiempos?.topeDeRevisandoMs ?? TOPE_DE_REVISANDO_MS;
+  const graciaAlVolverMs = o.tiempos?.graciaAlVolverMs ?? GRACIA_AL_VOLVER_MS;
+  const red = ctx.fila.nombre;
+  const almacen = (): AlmacenLocal | null => almacenEnUso(o.almacen);
+  const idioma = o.idioma ?? ((): "es" | "en" => (getLang() === "en" ? "en" : "es"));
+  const tx = (c: ClaveDeLaLlave): string => textoDeLaLlave(c, idioma());
+  const contextoDelAparato: ContextoDelAparato = {
+    fila: ctx.fila,
+    rp: ctx.rp,
+    desplegador: ctx.desplegador,
+    cliente: ctx.cliente,
+    rpc: ctx.rpc,
+    fuentes: { rpc: ctx.rpcUrls, horizon: ctx.horizon },
+    ...(o.almacen !== undefined ? { almacen: o.almacen } : {}),
+    ...(o.pestana !== undefined ? { pestana: o.pestana } : {}),
+    ...(o.extra ?? {}),
+  };
+
+  /** El almacén de la pestaña (`sessionStorage`), donde vive el id de esta pestaña. */
+  const almacenDeLaPestana = (): AlmacenLocal | null => {
+    if (o.pestana !== undefined) return o.pestana;
+    try {
+      return typeof sessionStorage === "undefined" ? null : sessionStorage;
+    } catch {
+      return null;
+    }
+  };
+  const azar = contextoDelAparato.azar ?? (typeof crypto === "undefined" ? undefined : crypto);
+  /** El id de esta pestaña: va en la marca de firmando, para que la propia no la frene (y se suelte al recargar o al irse). */
+  const pestanaId = idDeLaPestana(almacenDeLaPestana(), () =>
+    azar ? Array.from(azar.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("") : `p${String(ahora())}`,
+  );
+  // Las marcas que esta pestaña dejó antes de recargarse (en medio de un desbloqueo) no la traban: si su sello alcanzó a guardarse,
+  // el toque siguiente pregunta por él.
+  soltarMarcasDeLaPestana(red, pestanaId, almacen());
+  /** Los candados de lista que tienen los toques en curso de esta página. */
+  const candadosVivos = new Set<{ soltar(): void }>();
+  /** Sube al irse de la página: un toque de antes que vuelva (la página guardada al ir atrás) ya no manda su firma. */
+  let generacion = 0;
+  // Al irse de la página, sus marcas y sus candados se van con ella, y lo que estaba por mandarse ya no sale.
+  if (typeof window !== "undefined")
+    window.addEventListener("pagehide", () => {
+      generacion += 1;
+      for (const c of [...candadosVivos]) c.soltar();
+      soltarMarcasDeLaPestana(red, pestanaId, almacen());
+    });
+
+  let aparato: Aparato | null = o.aparato ?? null;
+  let mirandoAparato = false;
+  let preparado: SelloPreparado | null = null;
+  let revisando = false;
+  /** Desde cuándo falta una revisión vigente (null: la hay). Pasado el tope, el botón vuelve y el toque da F3. */
+  let sinRevisionDesde: number | null = null;
+  let relojDelTope: ReturnType<typeof setTimeout> | null = null;
+  let fallasDeRevision = 0;
+  /** La revisión que falló y va a volver a probarse sola (null: ninguna en espera). Mientras espera, pintar el botón no lanza otra. */
+  let relojDelReintento: ReturnType<typeof setTimeout> | null = null;
+  let alterada: string | null = null;
+  let relojDeLectura: ReturnType<typeof setInterval> | null = null;
+  /** Lo que la página quiere saber (el botón de sellar) y lo que quiere saber una pantalla abierta (P3). */
+  let oyenteDeLaPagina: () => void = () => undefined;
+  let sigueVigilando: () => boolean = () => true;
+  const oyentes = new Set<() => void>();
+  const avisar = (): void => {
+    oyenteDeLaPagina();
+    for (const f of [...oyentes]) f();
+  };
+  let ultimoFallo: Fallo | null = null;
+
+  const tipo = (): TipoDeAparato => aparato?.tipo ?? "celular";
+
+  function cuentaDeEsteAparato(): LlaveDelAparato | null {
+    return cuentasDelAparato(red, almacen()).find((c) => c.rpId === ctx.rp.rpId) ?? null;
+  }
+
+  function camino(d: DatosDeLaPagina): Camino {
+    const conCuenta = cuentaDeEsteAparato() !== null;
+    return caminoDeSello({
+      redDeLaLlave: red,
+      // Sin el cliente de Google no se ofrece preparar el aparato (P0a no se arma). Sellar con la cuenta ya sembrada no lo pide.
+      seOfreceAca: conCuenta || ctx.clienteDeGoogle !== null,
+      redDeLaPagina: d.redDeLaPagina,
+      ingreso: d.ingreso,
+      cuentaEnEsteAparato: conCuenta,
+      aparato,
+      cuentaDelProveedorActiva: d.cuentaDelProveedorActiva,
+      yaSello: d.yaSello,
+      ahoraNo: ahoraNoVigente(red, ahora(), almacen()),
+    });
+  }
+
+  function mirarAparato(): void {
+    if (aparato || mirandoAparato) return;
+    mirandoAparato = true;
+    void revisarAparato().then(
+      (a) => {
+        aparato = a;
+        avisar();
+      },
+      () => undefined,
+    );
+  }
+
+  /** Anota desde cuándo falta la revisión, y avisa al pasar el tope para que el botón vuelva. */
+  function faltaRevision(): void {
+    if (sinRevisionDesde !== null) return;
+    sinRevisionDesde = ahora();
+    if (relojDelTope) clearTimeout(relojDelTope);
+    relojDelTope = setTimeout(() => {
+      relojDelTope = null;
+      avisar();
+    }, topeDeRevisandoMs + 10);
+  }
+
+  /** La revisión se pasó de su tope: el botón no se queda en Revisando, y el toque muestra F3. */
+  const revisionVencida = (): boolean => sinRevisionDesde !== null && ahora() - sinRevisionDesde >= topeDeRevisandoMs;
+
+  /** La revisión previa al sello (P4): el ledger y el control en vivo de la cuenta de este aparato. */
+  function revisar(): void {
+    const cuenta = cuentaDeEsteAparato();
+    if (!cuenta) return;
+    // Falta una revisión vigente: desde ahora corre el tope de Revisando (también si ya hay una en camino).
+    if (!preparado || !sigueListo(preparado, ahora())) faltaRevision();
+    if (revisando) return;
+    revisando = true;
+    void prepararSello({ fila: ctx.fila, rp: ctx.rp, cuenta, rpc: ctx.rpc, ahora }).then(
+      (r) => {
+        revisando = false;
+        if ("listo" in r) {
+          preparado = r.listo;
+          fallasDeRevision = 0;
+          alterada = null;
+          sinRevisionDesde = null;
+        } else if (r.falla === "alterada") {
+          preparado = null;
+          alterada = r.motivo;
+        } else {
+          preparado = null;
+          fallasDeRevision += 1;
+          revisarMasTarde();
+        }
+        avisar();
+      },
+      () => {
+        revisando = false;
+        fallasDeRevision += 1;
+        revisarMasTarde();
+        avisar();
+      },
+    );
+  }
+
+  /**
+   * Una revisión que no contestó se vuelve a probar, mientras la página o una pantalla la necesiten. Con la pestaña oculta no:
+   * al volver a la vista se relee (`mirarLaVisibilidad`). Un solo reintento en espera a la vez.
+   */
+  function revisarMasTarde(): void {
+    if (relojDelReintento) return;
+    relojDelReintento = setTimeout(() => {
+      relojDelReintento = null;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (sigueVigilando() || oyentes.size > 0) revisar();
+    }, revisarOtraVezMs);
+  }
+
+  /** Con la pantalla a la vista, la lectura del ledger se renueva cada 20 s (decisión 9). */
+  function renovarLectura(): void {
+    // La página dejó de necesitarla (la lista ya se selló, o no hay sesión): el reloj se para hasta el próximo `vigilar`.
+    if (!sigueVigilando() && oyentes.size === 0) {
+      if (relojDeLectura) clearInterval(relojDeLectura);
+      relojDeLectura = null;
+      return;
+    }
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    const p = preparado;
+    if (!p) return revisar();
+    void refrescarLectura(p, ctx.rpc, ahora).then(
+      (nuevo) => {
+        if (preparado === p) {
+          preparado = nuevo;
+          sinRevisionDesde = null;
+        }
+        avisar();
+      },
+      () => {
+        // La relectura no contestó: es una revisión que falló. Sin esto, con la lectura vieja el botón quedaba en Revisando, apagado
+        // y sin salida. Así cuentan las fallas, se vuelve a probar, y a la segunda el toque muestra F3 con su salida.
+        if (preparado === p) preparado = null;
+        revisar();
+        avisar();
+      },
+    );
+  }
+
+  /**
+   * Al volver a la pestaña, la lectura se renueva enseguida (con la pestaña oculta no se relee y queda vieja). Mientras tanto el
+   * botón sigue encendido unos segundos (`estadoDelBoton`), y pasado ese rato se vuelve a pintar: si la lectura no llegó, dice
+   * Revisando. En la base el botón no se apagaba al volver.
+   */
+  let mirandoLaVisibilidad = false;
+  /** Cuándo volvió la pestaña a la vista por última vez (null: no se ocultó). */
+  let volvioALaVista: number | null = null;
+  function mirarLaVisibilidad(): void {
+    if (mirandoLaVisibilidad || typeof document === "undefined") return;
+    mirandoLaVisibilidad = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      volvioALaVista = ahora();
+      setTimeout(() => avisar(), graciaAlVolverMs + 10);
+      renovarLectura();
+    });
+  }
+
+  function vigilar(datos: () => DatosDeLaPagina | null, alCambiar: () => void): void {
+    oyenteDeLaPagina = alCambiar;
+    sigueVigilando = () => {
+      const d = datos();
+      return d !== null && camino(d) === "llave";
+    };
+    mirarAparato();
+    mirarLaVisibilidad();
+    const d = datos();
+    if (!d || camino(d) !== "llave") return;
+    // Una revisión que falló avisa, el botón se pinta y pintarlo vuelve a pasar por acá: si ya hay un reintento en espera, lo lanza su
+    // reloj. Sin esto, cada falla pedía otra revisión en el acto, sin pausa, mientras la red no contestara.
+    if (!preparado && !revisando && alterada === null && !relojDelReintento) revisar();
+    if (!relojDeLectura) relojDeLectura = setInterval(renovarLectura, releerMs);
+  }
+
+  function estadoDelBoton(): EstadoDelBoton {
+    if (preparado && sigueListo(preparado, ahora())) return "listo";
+    // Sin una revisión vigente (ninguna todavía, o la lectura vieja): cuenta el tope desde ahí.
+    faltaRevision();
+    if (alterada !== null || fallasDeRevision >= 2 || revisionVencida()) return "listo";
+    // Recién vuelta la pestaña, con una revisión que solo tiene la lectura vieja: mientras se renueva, encendido unos segundos.
+    return preparado !== null && volvioALaVista !== null && ahora() - volvioALaVista < graciaAlVolverMs ? "listo" : "revisando";
+  }
+
+  function tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void): Promise<ResultadoDelToque> | null {
+    const cuenta = cuentaDeEsteAparato();
+    // Un sello de esta lista que pudo haber salido: se pregunta antes de firmar otro. El de la cuenta de este aparato, o el de
+    // cualquier cuenta de este aparato para esta lista (la cuenta pudo olvidarse después): nunca dos sellos de la misma lista.
+    const previo = (cuenta ? pendienteDe(red, cuenta.cuenta, lista.huellaHex, ahora(), almacen()) : null) ?? pendienteDeLaLista(red, lista.huellaHex, ahora(), almacen());
+    if (previo) {
+      alPreguntar?.();
+      return preguntarPorElPendiente(previo);
+    }
+    // Otra pestaña está firmando esta misma lista (su desbloqueo está abierto): no se firma otra. Todavía no se sabe en qué
+    // queda, y el toque siguiente pregunta por lo que esa pestaña haya guardado.
+    if (firmandoEnOtraPestana(red, null, lista.huellaHex, ahora(), almacen(), pestanaId)) {
+      alPreguntar?.();
+      return Promise.resolve({ tipo: "incierto", sello: selloVacio(cuenta?.cuenta ?? "") });
+    }
+    if (!cuenta) return null;
+    // Una alteración probada no se firma: F5b, sin pedir nada.
+    if (alterada !== null) return Promise.resolve({ tipo: "rechazado", motivo: "cuenta-alterada", salida: "otra-forma", sello: selloVacio(cuenta.cuenta) });
+    // Una lectura vieja es como ninguna: se revisa de nuevo (y pasado el tope, F3).
+    const p = preparado && sigueListo(preparado, ahora()) ? preparado : null;
+    if (!p) {
+      // Dos revisiones que no contestaron, o la revisión se pasó de su tope: sin ella no se firma. El servicio no contesta (F3,
+      // con Probar de nuevo y al segundo Sellar de otra forma).
+      if (fallasDeRevision >= 2 || revisionVencida()) {
+        revisar();
+        return Promise.resolve({ tipo: "rechazado", motivo: "red", salida: "reintentar", sello: selloVacio(cuenta.cuenta) });
+      }
+      revisar();
+      return null;
+    }
+    // La marca de firmando, sin esperar nada (es el almacén, sincrónico): otra pestaña que toque ahora la ve y no firma. Releída en
+    // el mismo turno: si otra pestaña escribió la suya a la vez, esta se retira (a lo sumo se retiran las dos y nadie firma).
+    marcarFirmando(red, cuenta.cuenta, lista.huellaHex, ahora(), almacen(), pestanaId);
+    if (firmandoEnOtraPestana(red, null, lista.huellaHex, ahora(), almacen(), pestanaId)) {
+      soltarFirmando(red, cuenta.cuenta, lista.huellaHex, almacen(), pestanaId);
+      alPreguntar?.();
+      return Promise.resolve({ tipo: "incierto", sello: selloVacio(cuenta.cuenta) });
+    }
+    // El candado de la lista entre pestañas (`navigator.locks`), pedido sin esperar: no frena el gesto. Se mira antes de mandar.
+    const candado = pedirCandado(lista.huellaHex);
+    candadosVivos.add(candado);
+    const deEstaVez = generacion;
+    const soltar = (): void => {
+      soltarFirmando(red, cuenta.cuenta, lista.huellaHex, almacen(), pestanaId);
+      candado.soltar();
+      candadosVivos.delete(candado);
+    };
+    const toque = alTocarSellar(p, lista, {
+      cliente: ctx.cliente,
+      rpc: ctx.rpc,
+      almacen: almacen(),
+      ahora,
+      ...(contextoDelAparato.credenciales ? { credenciales: contextoDelAparato.credenciales } : {}),
+      ...(contextoDelAparato.azar ? { azar: contextoDelAparato.azar } : {}),
+      ...(contextoDelAparato.subtle ? { subtle: contextoDelAparato.subtle } : {}),
+      ...(contextoDelAparato.dormir ? { dormir: contextoDelAparato.dormir } : {}),
+      ...(alPedirDesbloqueo ? { alPedirDesbloqueo } : {}),
+      alDesbloquear,
+      antesDeMandar: (s) => {
+        // Otra pestaña tiene el candado de esta lista o ya guardó su sello, o esta página se fue en el medio: esta firma no sale
+        // (nunca dos envíos de la misma lista). Todavía no se sabe en qué queda: el toque siguiente pregunta.
+        if (deEstaVez !== generacion) {
+          // La página se fue en el medio y volvió (la memoria del navegador al ir atrás): no sale nada, y no es incierto.
+          soltar();
+          throw new Error(PAGINA_SE_FUE);
+        }
+        if (candado.deOtra() || otroPendienteVivo(red, s.cuenta, lista.huellaHex, s.nonce, ahora(), almacen())) {
+          soltar();
+          throw new Error(OTRA_PESTANA);
+        }
+        const guardado: SelloPendiente = { ...s, huella: lista.huellaHex, cantidad: lista.cantidad, ganadores: lista.ganadores, meta: lista.meta, ...(lista.premio !== undefined ? { premio: lista.premio } : {}), desde: ahora() };
+        const guardo = guardarPendiente(red, guardado, ahora(), almacen());
+        // Con el sello guardado, la marca ya no hace falta: el toque de otra pestaña pregunta por él.
+        soltar();
+        if (!guardo) throw new Error("sin-almacen");
+      },
+    });
+    return toque.then(
+      (r) => {
+        soltar();
+        // La lectura venció entre la revisión y el toque: se revisa de nuevo.
+        if (r.tipo === "revisando") {
+          preparado = null;
+          revisar();
+        }
+        return r;
+      },
+      (e: unknown) => {
+        soltar();
+        throw e;
+      },
+    );
+  }
+
+  /** Un sello pendiente: lo que dice la ruta 9, y si la firma sigue viva y no se recibió, se reenvía la MISMA. */
+  async function preguntarPorElPendiente(s: SelloPendiente): Promise<ResultadoDelToque> {
+    const leido = await leerUltimoLedger(ctx.rpc, ahora).catch(() => undefined);
+    const saber = await resolverSelloIncierto(ctx.cliente, { cuenta: s.cuenta, nonce: s.nonce, vence: s.vence }, leido);
+    switch (saber.saber) {
+      case "sellado":
+        return { tipo: "sellado", sorteo: saber.sorteo, ...(saber.hash ? { hash: saber.hash } : {}), sello: s };
+      case "en-curso":
+        return saber.hash ? { tipo: "enviado", hash: saber.hash, sello: s } : { tipo: "incierto", sello: s };
+      case "ajeno":
+        return { tipo: "ajeno", sello: s, ...(saber.sorteo !== undefined ? { sorteo: saber.sorteo } : {}) };
+      case "fallo":
+        return { tipo: "rechazado", motivo: "fallo", salida: "reintentar", sello: s };
+      case "no-entro":
+        return { tipo: "no-entro", sello: s };
+      case "reenviable":
+        // La misma entrada, que ya se mandó una vez: sin tiempo para la ronda no es F6 sino incierto (`mandarSello`).
+        return mandarSello(s, { cliente: ctx.cliente, rpc: ctx.rpc, almacen: almacen(), ahora, ...(contextoDelAparato.dormir ? { dormir: contextoDelAparato.dormir } : {}) }, { yaPudoSalir: true });
+      case "sin-respuesta":
+        return { tipo: "incierto", sello: s };
+    }
+  }
+
+  async function seguirSello(r: ResultadoDelToque, lista: ListaParaSellar & { huellaHex: string }, resolver: ResolverDelSello): Promise<DesenlaceDelSello> {
+    if (r.tipo === "revisando") return { tipo: "revisando" };
+    // No se sabe en qué quedó (el servicio no contestó la ruta 9, o la misma firma ya no se pudo reenviar): lo dice la red.
+    if (r.tipo === "incierto") return porLaRed(r.sello, lista, resolver);
+    const fallo = falloDelToque(r);
+    // La cuenta de este aparato se marcó perdida (desde otro aparato) o el portero no la conoce: no va a sellar más. El aparato
+    // la olvida y la pantalla ofrece prepararlo de nuevo (decisión del 9-dic). La alterada no: esa se sigue avisando.
+    if (fallo === "F5b" && r.tipo === "rechazado" && (r.motivo === "llave-perdida" || r.motivo === "llave-desconocida")) {
+      olvidarCuenta(red, r.sello.cuenta, almacen());
+      olvidarPendiente(red, r.sello.cuenta, r.sello.nonce, almacen());
+      preparado = null;
+      avisar();
+      return { tipo: "fallo", fallo: "F5b-perdida" };
+    }
+    if (fallo) {
+      // Lo que no se sabe o pudo quedar sellado queda guardado: el próximo toque pregunta por él. Lo demás ya se sabe.
+      if ("sello" in r && fallo !== "F3-incierto" && fallo !== "ajeno" && r.sello.auth !== "") olvidarPendiente(red, r.sello.cuenta, r.sello.nonce, almacen());
+      // Un sello ajeno está en el contrato: con el número que leyó el portero, ese. Si no lo trajo, se busca por la cuenta, la
+      // lista y la ronda.
+      if (fallo === "ajeno" && r.tipo === "ajeno") {
+        if (r.sorteo !== undefined) return sellado(r.sello, r.sorteo);
+        const busca = await resolver(intentoDe(r.sello, lista)).catch((error: unknown) => ({ estado: "no-se-sabe" as const, error }));
+        if (busca.estado === "entro") return sellado(r.sello, busca.raffleId, busca.hash);
+      }
+      return { tipo: "fallo", fallo };
+    }
+    if (r.tipo === "sellado") return sellado(r.sello, r.sorteo, r.hash);
+    // Enviado o en curso: se sigue por el hash de la interna hasta el número del sorteo.
+    if (r.tipo === "enviado" || r.tipo === "en-curso") {
+      const fin = await resolver({ ...intentoDe(r.sello, lista), hash: r.hash }).catch((error: unknown) => ({ estado: "no-se-sabe" as const, error }));
+      if (fin.estado === "entro") return sellado(r.sello, fin.raffleId, fin.hash ?? r.hash);
+      if (fin.estado === "no-entro") {
+        olvidarPendiente(red, r.sello.cuenta, r.sello.nonce, almacen());
+        return { tipo: "fallo", fallo: "no-se-pudo" };
+      }
+      return { tipo: "fallo", fallo: "F3-incierto", hasta: hastaQuePuedeEntrar(r.sello.ronda) };
+    }
+    return { tipo: "fallo", fallo: "F3-incierto" };
+  }
+
+  /**
+   * Un sello del que no se sabe en qué quedó: el servicio no contestó la ruta 9 (caído, apagado, con un error o sin dejar entrar
+   * desde esta conexión), o la misma firma ya no se pudo reenviar a tiempo. Lo dice la red (`resolver`, que es
+   * `resolverSelloEnLaRed`, con la hora de la red de testigo y nunca el reloj del aparato):
+   * - el sorteo está: quedó sellada con ese número;
+   * - la red ya pasó la hora límite de la ronda de ese sello sin que el sorteo esté: no entró ni puede entrar (el contrato lo
+   *   rechazaría), el sello guardado se olvida y recién ahí se ofrece sellarla de otra forma (F3-no-entro). Si de esa lista queda
+   *   otro sello guardado, u otra pestaña firmándola, todavía no se sabe: el toque siguiente pregunta por ese;
+   * - la red tampoco contesta: F3-incierto, con hasta cuándo ese sello todavía puede entrar (para decir cuánto falta).
+   * Solo se busca un sello que pudo salir: el que quedó guardado antes de mandarlo (de este toque o de uno anterior). Lo que no
+   * salió de la página (otra pestaña llegó primero, o la estaba firmando) sigue sin saberse, y el toque siguiente pregunta por el
+   * de la otra. Nunca dos sellos de la misma lista mientras el viejo todavía pueda entrar.
+   */
+  async function porLaRed(s: SelloFirmado, lista: ListaParaSellar & { huellaHex: string }, resolver: ResolverDelSello): Promise<DesenlaceDelSello> {
+    const guardado = s.auth === "" ? null : esGuardado(s) ? s : pendienteConNonce(red, s.cuenta, s.nonce, ahora(), almacen());
+    if (!guardado) return { tipo: "fallo", fallo: "F3-incierto" };
+    const busca = await resolver(intentoDe(guardado, lista)).catch((error: unknown) => ({ estado: "no-se-sabe" as const, error }));
+    if (busca.estado === "entro") return sellado(s, busca.raffleId, busca.hash);
+    if (busca.estado === "no-entro") {
+      olvidarPendiente(red, s.cuenta, s.nonce, almacen());
+      if (pendienteDeLaLista(red, guardado.huella, ahora(), almacen()) || firmandoEnOtraPestana(red, null, guardado.huella, ahora(), almacen(), pestanaId)) return { tipo: "fallo", fallo: "F3-incierto" };
+      return { tipo: "fallo", fallo: "F3-no-entro" };
+    }
+    return { tipo: "fallo", fallo: "F3-incierto", hasta: hastaQuePuedeEntrar(guardado.ronda) };
+  }
+
+  function sellado(s: SelloFirmado, numero: string, hash?: string): DesenlaceDelSello {
+    olvidarPendiente(red, s.cuenta, s.nonce, almacen());
+    ultimoFallo = null;
+    let raffleId: bigint;
+    try {
+      raffleId = BigInt(numero);
+    } catch {
+      return { tipo: "fallo", fallo: "F3-incierto" };
+    }
+    return {
+      tipo: "sellado",
+      raffleId,
+      ...(hash ? { hash } : {}),
+      sello: s,
+      ...(esGuardado(s) ? { retomado: { ganadores: s.ganadores, meta: s.meta, ...(s.premio !== undefined ? { premio: s.premio } : {}), desde: s.desde } } : {}),
+    };
+  }
+
+  /**
+   * Lo que busca el sello en la red. Un sello guardado (de un toque anterior) se busca con lo que se selló entonces (su lista, su
+   * cantidad de ganadores, su premio y desde cuándo), no con el formulario de ahora.
+   */
+  function intentoDe(s: SelloFirmado, lista: ListaParaSellar & { huellaHex: string }) {
+    if (esGuardado(s)) return { organizer: s.cuenta, listHash: s.huella, round: s.ronda, count: s.cantidad, numWinners: s.ganadores, meta: s.meta, desde: Math.floor(s.desde / 1000) };
+    return { organizer: s.cuenta, listHash: lista.huellaHex, round: s.ronda, count: lista.cantidad, numWinners: lista.ganadores, meta: lista.meta, desde: Math.floor(ahora() / 1000) };
+  }
+
+  /* ------------------------------------------------ las pantallas */
+
+  function abrir(inicial: Pantalla, acciones: AccionesDeLaPagina, alAccion: (a: Accion, ev: MouseEvent, m: PantallaMontada) => void): PantallaMontada {
+    let montada: PantallaMontada | null = null;
+    const m = abrirPantalla(inicial, {
+      aparato: tipo(),
+      modo: acciones.modo,
+      salidas: acciones.salidas,
+      volverA: acciones.volverA,
+      montarGoogle: (lugares, proposito, sinCabeza) =>
+        montarP0a(lugares, {
+          proposito,
+          cliente: ctx.cliente,
+          clienteDeGoogle: ctx.clienteDeGoogle,
+          red,
+          idioma,
+          oscuro: temaOscuro,
+          sinCabeza,
+          alListo: (r) => alGoogle?.(r),
+          alFallar: (f) => {
+            if (f.rearmado || (f.salida !== "otra-forma" && f.salida !== "ayuda")) return;
+            // En Ya no uso este aparato no hay lista ni otra forma de sellar: escribirnos, con Volver a la lista.
+            if (montada?.actual.p === "ya-no-usa") montada.pintar({ p: "ya-no-usa", fase: "ayuda" });
+            // Lo que P0a no arregla con su botón (la llave apagada, una persona bloqueada) es un fallo con su salida.
+            else montada?.pintar({ p: "fallo", fallo: f.salida === "otra-forma" ? "apagada" : "ayuda", repetido: false });
+          },
+          ...(o.pestana !== undefined ? { pestana: o.pestana } : {}),
+          ...(o.deP0a ?? {}),
+        }),
+      ...(o.confiar ? { confiar: o.confiar } : {}),
+      alAccion: (a, ev) => {
+        if (montada) alAccion(a, ev, montada);
+      },
+      alVolver: () => montada?.cerrar(),
+    });
+    montada = m;
+    return m;
+  }
+
+  /** Lo que P0a entrega (un token o una sesión): lo atiende la pantalla que está abierta. */
+  let alGoogle: ((r: IngresoListo) => void) | null = null;
+
+  function fallo(f: Fallo, hasta?: number): Pantalla {
+    const repetido = ultimoFallo === f;
+    ultimoFallo = f;
+    return { p: "fallo", fallo: f, repetido, ...(f === "F3-incierto" && hasta !== undefined ? { faltaMs: hasta - ahora() } : {}) };
+  }
+
+  /** La línea de la página con la lista sin resolver (el título y la línea de la pantalla, en una). */
+  function lineaSinResolver(f: "F3-incierto" | "ajeno", hasta?: number): string {
+    if (f === "ajeno") return `${tx("llAjenoTitulo")}. ${tx("llAjenoLinea")}`;
+    return `${tx("llF3InciertoTitulo")}. ${lineaDelIncierto(hasta === undefined ? undefined : hasta - ahora(), idioma())}`;
+  }
+
+  /** Lo común de las acciones de un fallo. Devuelve si la atendió. */
+  function accionDeFallo(a: Accion, m: PantallaMontada, acciones: AccionesDeLaPagina): boolean {
+    switch (a) {
+      case "otra-forma":
+        m.cerrar();
+        acciones.otraForma();
+        return true;
+      case "cupon":
+        m.cerrar();
+        acciones.otraForma({ cupon: true });
+        return true;
+      case "volver-a-la-lista":
+        m.cerrar();
+        return true;
+      case "copiar-enlace": {
+        // Dentro de una app el portapapeles suele faltar o estar negado: se prueba el de siempre, después el respaldo, y si nada
+        // copia, la pantalla muestra el enlace para copiarlo a mano. Nunca un toque sin respuesta.
+        const enlace = typeof document === "undefined" ? "" : (document.location?.href ?? "");
+        const copiar = acciones.copiarEnlace ?? (() => copiarEnlaceDeLaPagina(enlace));
+        void Promise.resolve()
+          .then(copiar)
+          .catch(() => false)
+          .then((si) => {
+            if (m.abierta && m.actual.p === "fallo") m.pintar({ ...m.actual, copiado: si, ...(si ? {} : { enlace }) });
+          });
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  function mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, extra: { hasta?: number } = {}): void {
+    // Un fallo del sello nunca pide Google (F7 es solo para el estado y para crear): lo que entregue no se usa.
+    alGoogle = null;
+    abrir(fallo(f, extra.hasta), acciones, (a, _ev, m) => {
+      if (accionDeFallo(a, m, acciones)) return;
+      // F5b-perdida: la cuenta de este aparato ya no está. Preparar este celular abre la parte del aparato, desde Google.
+      if (a === "preparar-aparato") {
+        abrirAparato(acciones);
+        return;
+      }
+      // Probar de nuevo y preguntar: otro toque de sellar, en este mismo clic (con un pendiente, solo pregunta).
+      if (a === "probar-de-nuevo" || a === "preguntar") {
+        m.cerrar();
+        acciones.sellar();
+      }
+    });
+  }
+
+  function abrirAparato(acciones: AccionesDeLaPagina): void {
+    let token: TokenDeGoogle | null = null;
+    let sesion: SesionDelPortero | null = guardadaDeAhora();
+    let excluir: string[] = cuentasDelAparato(red, almacen()).map((c) => c.credentialId);
+    let llaves: LlaveDeEstado[] = [];
+    let creacion: CreacionPedida | null = null;
+    let pendiente: ComprobacionPendiente | null = null;
+    let corriendo = false;
+    /**
+     * Cuántas veces seguidas el portero rechazó el token por la firma: puede ser una llave de Google rotada que todavía no tiene
+     * (se pide Google otra vez), pero a la segunda seguida no se da más vueltas (la llave no anda ahora: Sellar como siempre).
+     */
+    let firmasSeguidas = 0;
+    /** La passkey sobrante quedó porque el almacén no dejó guardar: después de borrarla, preparar de nuevo daría lo mismo. */
+    let sobraPorElAlmacen = false;
+
+    function guardadaDeAhora(): SesionDelPortero | null {
+      const s = sesionGuardada(red, ahora(), undefined, o.pestana);
+      return s ? { sesion: s.sesion, vence: s.vence } : null;
+    }
+
+    /** Con una sesión, lo que el portero sabe de la persona: las llaves que no se registran de nuevo y cuántos sorteos tiene. */
+    async function leerEstado(): Promise<{ quedan: number | null; regalo: string | null }> {
+      const r = await estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana);
+      if (r.tipo !== "estado") return { quedan: null, regalo: null };
+      llaves = r.estado.llaves;
+      excluir = [...new Set([...excluir, ...credencialesQueExcluir(r.estado.llaves, ctx.rp.rpId)])];
+      return { quedan: r.estado.sorteos.quedan, regalo: r.estado.regalo.estado };
+    }
+
+    const m = abrir({ p: "P0a", proposito: "crear" }, acciones, (a, ev, mm) => {
+      // Sellar de otra forma desde un fallo de preparar: no se vuelve a ofrecer preparar el aparato en el premio siguiente.
+      if (a === "otra-forma" || a === "cupon") anotarAhoraNo(red, ahora(), almacen());
+      if (accionDeFallo(a, mm, acciones)) return;
+      switch (a) {
+        case "ahora-no":
+          anotarAhoraNo(red, ahora(), almacen());
+          mm.cerrar();
+          acciones.otraForma();
+          return;
+        case "preparar":
+        case "ya-la-borre":
+        case "probar-de-nuevo": {
+          if (a === "ya-la-borre" && sobraPorElAlmacen) {
+            // Ya la borró, y este navegador sigue sin dejar guardar: otra vez daría otra passkey sobrante. Sellar de otra forma.
+            mm.pintar(fallo("sin-almacen"));
+            return;
+          }
+          // Preparar (y lo que vuelve a prepararlo): el token adentro del clic, y `prepararAparato` en el mismo turno.
+          if (mm.actual.p === "fallo" && mm.actual.fallo !== "F1" && mm.actual.fallo !== "F3" && mm.actual.fallo !== "no-se-pudo") return;
+          const jwt = tokenParaElToque(token, ev, { ahora, ...(o.confiar ? { confiar: o.confiar } : {}) });
+          if (!jwt) {
+            // Sin un token que sirva (venció, o el toque no es de la persona): Google otra vez.
+            mm.pintar({ p: "P0a", proposito: "crear", otraVez: token !== null });
+            return;
+          }
+          const aviso = mm.actual.p === "huerfana" ? mm.actual.aviso.id : undefined;
+          const desde = cierreDeAhora();
+          const promesa = prepararAparato(contextoDelAparato, {
+            token: jwt,
+            ...(sesion ? { sesion: sesion.sesion } : {}),
+            nombreVisible: nombreVisible(idioma(), token?.nombre ?? null),
+            etiqueta: tipo(),
+            excluir,
+            ...(aviso !== undefined ? { idHuerfanaAvisada: aviso } : {}),
+          });
+          correr(mm, promesa, desde);
+          return;
+        }
+        case "seguir-creacion":
+          if (creacion) correr(mm, seguirCreacion(contextoDelAparato, creacion, sesion ?? undefined), cierreDeAhora());
+          return;
+        case "volver-a-comprobar":
+          if (pendiente) correr(mm, volverAComprobar(contextoDelAparato, pendiente), cierreDeAhora());
+          return;
+        case "usar-llave": {
+          mm.pintar({ p: "P2b", corre: true });
+          correr(mm, usarLlaveExistente(contextoDelAparato, llaves), cierreDeAhora());
+          return;
+        }
+        case "sellar":
+          // P3: otro toque de sellar, en este mismo clic. La revisión ya está (la principal estaba apagada mientras no).
+          mm.cerrar();
+          acciones.sellar();
+          return;
+      }
+    });
+
+    alGoogle = (r) => {
+      if (!m.abierta) return;
+      if (r.tipo === "token" && r.token.proposito === "crear") {
+        token = r.token;
+        m.pintar({ p: "P0" });
+        return;
+      }
+      if (r.tipo === "sesion") {
+        sesion = { sesion: r.sesion.sesion, vence: r.sesion.vence };
+        void leerEstado().catch(() => undefined);
+        // Entró para seguir una creación a medias.
+        if (creacion) correr(m, seguirCreacion(contextoDelAparato, creacion, sesion), cierreDeAhora());
+        else m.pintar({ p: "P0" });
+      }
+    };
+
+    // Con una sesión guardada en la pestaña, las llaves de la persona se leen mientras mira P0a: así el registro excluye las
+    // que ya tiene y el regalo está listo para P3.
+    if (sesion) void leerEstado().catch(() => undefined);
+    // Una creación a medias de una recarga se retoma con el próximo Preparar (no registra otra passkey).
+    creacion = creacionPendiente(contextoDelAparato);
+
+    function correr(mm: PantallaMontada, promesa: Promise<ResultadoDePreparar>, desde: number): void {
+      if (corriendo) return;
+      corriendo = true;
+      if (mm.actual.p !== "P2b") mm.pintar({ p: "P2", fase: "corre" });
+      void promesa.then(
+        (r) => {
+          corriendo = false;
+          if (mm.abierta) void despues(mm, r, desde);
+        },
+        () => {
+          corriendo = false;
+          if (mm.abierta) mm.pintar(fallo("F3"));
+        },
+      );
+    }
+
+    async function despues(mm: PantallaMontada, r: ResultadoDePreparar, desde: number): Promise<void> {
+      if ("sesion" in r && r.sesion) {
+        sesion = r.sesion;
+        recordarSesion(red, r.sesion, token?.sujeto ?? null, desde, o.pestana);
+      }
+      // El token rechazado por la firma, seguido. Pedir entrar o un token nuevo en el medio (sin un rechazo) no corta la cuenta;
+      // otro rechazo del token, o cualquier otro resultado, sí.
+      const pideEntrar = (r.tipo === "incierta" || r.tipo === "creando") && r.salida === "entrar";
+      const razon = r.tipo === "incierta" ? r.razon : undefined;
+      if (pideEntrar && razon === "firma") firmasSeguidas += 1;
+      else if (!pideEntrar || razon !== undefined) firmasSeguidas = 0;
+      switch (r.tipo) {
+        case "lista":
+          ultimoFallo = null;
+          await listo(mm);
+          return;
+        case "ya-tiene":
+          // La lista de llaves de la persona hace falta para usar la que tiene: con sesión ya se leyó.
+          if (!llaves.length) await leerEstado().catch(() => undefined);
+          mm.pintar({ p: "P2b" });
+          return;
+        case "creando":
+        case "incierta":
+          creacion = r.creacion;
+          if (r.salida === "entrar") {
+            if (firmasSeguidas >= 2) {
+              mm.pintar(fallo("apagada"));
+              return;
+            }
+            // F7: Google otra vez. Con la sesión que falta se sigue la creación; con el token, otro toque de Preparar.
+            if (r.falta === "token") token = null;
+            mm.pintar({ p: "P0a", proposito: r.falta === "token" ? "crear" : "entrar", otraVez: true });
+            return;
+          }
+          mm.pintar({ p: "P2", fase: "probar" });
+          return;
+        case "preparando":
+          mm.pintar({ p: "P2", fase: "otra-pestana" });
+          return;
+        case "sin-respuesta":
+          if (r.pendiente) {
+            pendiente = r.pendiente;
+            mm.pintar({ p: "P2", fase: "casi-listo" });
+            return;
+          }
+          mm.pintar(fallo("F3"));
+          return;
+        case "no-se-registro":
+          if (r.huerfana) {
+            mm.pintar({ p: "huerfana", aviso: r.huerfana });
+            return;
+          }
+          break;
+        case "otro-camino":
+          // La passkey se registró y el almacén no dejó guardar su creación: primero se pide borrarla, después Sellar de otra forma.
+          if (r.huerfana) {
+            sobraPorElAlmacen = r.motivo === "sin-almacen";
+            mm.pintar({ p: "huerfana", aviso: r.huerfana });
+            return;
+          }
+          break;
+        default:
+          break;
+      }
+      const f = falloDePreparar(r);
+      mm.pintar(fallo(f ?? "F3"));
+    }
+
+    /** P3: la cifra del portero (con el regalo, si está para dar) y la revisión del sello antes de ofrecer Sellar. */
+    async function listo(mm: PantallaMontada): Promise<void> {
+      mm.pintar({ p: "P3", sorteos: null, revision: "revisando" });
+      let sorteos: number | null = null;
+      const e = await leerEstado().catch(() => ({ quedan: null, regalo: null }));
+      sorteos = e.quedan;
+      if (e.regalo === "disponible" && sesion) {
+        const g = await ctx.cliente.regalo(sesion.sesion).catch(() => null);
+        if (g && g.tipo === "ok" && g.cuerpo.dado) sorteos = (sorteos ?? 0) + g.cuerpo.sorteos;
+      }
+      if (!mm.abierta) return;
+      // Sin sorteos oficiales para sellar así, y nada que los traiga: lo dice antes del toque (F8).
+      if (sorteos === 0) {
+        mm.pintar(fallo("F8"));
+        return;
+      }
+      preparado = null;
+      alterada = null;
+      fallasDeRevision = 0;
+      const pintarP3 = (): void => {
+        if (!mm.abierta || mm.actual.p !== "P3") return;
+        if (alterada !== null) mm.pintar(fallo("F5b"));
+        else if (fallasDeRevision >= 2) mm.pintar(fallo("F3"));
+        // Pasado el tope, Sellar la lista se enciende igual: su toque muestra F3 con su salida, nunca un botón apagado sin fin.
+        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando" });
+      };
+      const oyente = (): void => {
+        if (!mm.abierta || mm.actual.p !== "P3") oyentes.delete(oyente);
+        else pintarP3();
+      };
+      oyentes.add(oyente);
+      revisar();
+      if (!relojDeLectura) relojDeLectura = setInterval(renovarLectura, releerMs);
+      pintarP3();
+    }
+  }
+
+  function panel(lugar: HTMLElement, acciones: AccionesDeLaPagina): void {
+    const cuenta = cuentaDeEsteAparato();
+    if (!cuenta) return;
+    const doc = lugar.ownerDocument;
+    const el = <K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase: string, texto = ""): HTMLElementTagNameMap[K] => {
+      const x = doc.createElement(etiqueta);
+      x.className = clase;
+      x.textContent = texto;
+      return x;
+    };
+    const seccion = el("section", "acct-sec ll-panel");
+    const esCompu = tipo() === "compu";
+    const titulo = el("h3", "kicker", tx(esCompu ? "llPanelCompu" : "llPanelCelular"));
+    const sorteos = el("p", "acct-via ll-panel-sorteos");
+    sorteos.hidden = true;
+    const premios = el("p", "acct-via ll-panel-premios", tx("llPanelPremios"));
+    const aparatos = el("p", "acct-via ll-panel-aparatos");
+    aparatos.hidden = true;
+    const boton = el("button", "mini ghost ll-ya-no-uso", tx("llYaNoUso"));
+    boton.type = "button";
+    boton.addEventListener("click", () => yaNoUso(cuenta, acciones));
+    seccion.append(titulo, sorteos, premios, aparatos, boton);
+    lugar.append(seccion);
+    // Con la sesión del portero en la pestaña: cuántos sorteos oficiales quedan para sellar así y los aparatos de la persona.
+    void estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana).then(
+      (r) => {
+        if (r.tipo !== "estado" || !seccion.isConnected) return;
+        const n = r.estado.sorteos.quedan;
+        sorteos.textContent = n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
+        sorteos.hidden = false;
+        const activas = r.estado.llaves.filter((l) => l.estado === "activa" && l.rpId === ctx.rp.rpId);
+        const nombres = activas.map((l) => (l.credentialId === cuenta.credentialId ? tx(l.etiqueta === "compu" ? "llPanelEstaCompu" : "llPanelEsteCelular") : tx(l.etiqueta === "compu" ? "llPanelOtraCompu" : "llPanelOtroCelular")));
+        if (nombres.length) {
+          aparatos.textContent = `${tx("llPanelAparatos")}: ${nombres.join(", ")}.`;
+          aparatos.hidden = false;
+        }
+      },
+      () => undefined,
+    );
+  }
+
+  /**
+   * Ya no uso este aparato: Google otra vez (marcar perdida pide un token fresco), y la cuenta deja de sellar. Lo que sale mal
+   * tiene sus propias pantallas, sin la lista de por medio: no conectó (Probar de nuevo vuelve a Google, el token de antes ya
+   * se usó), o escribirnos. Un token vencido o de otro pedido vuelve a pedir Google; uno que este sitio no puede dar bien, no.
+   */
+  function yaNoUso(cuenta: LlaveDelAparato, acciones: AccionesDeLaPagina): void {
+    const m = abrir({ p: "ya-no-usa", fase: "confirmar" }, acciones, (a, _ev, mm) => {
+      if (a === "volver-a-la-lista" || a === "otra-forma" || a === "cupon") mm.cerrar();
+      else if (a === "probar-de-nuevo") mm.pintar({ p: "ya-no-usa", fase: "confirmar" });
+    });
+    let firmasSeguidas = 0;
+    const dejarDeUsarla = (): void => {
+      olvidarCuenta(red, cuenta.cuenta, almacen());
+      preparado = null;
+      avisar();
+    };
+    alGoogle = (r) => {
+      if (!m.abierta || r.tipo !== "token" || r.token.proposito !== "perdida") return;
+      const jwt = tokenParaMandar(r.token, { ahora });
+      if (!jwt) {
+        // Venció antes de salir: Google otra vez, en la misma pantalla.
+        m.otraVezGoogle();
+        return;
+      }
+      const desde = cierreDeAhora();
+      const sujeto = r.token.sujeto;
+      void ctx.cliente.perdida(jwt, cuenta.cuenta).then(
+        (res) => {
+          if (!m.abierta) {
+            if (res.tipo === "ok" || (res.tipo === "error" && (res.motivo === "sin-llave" || res.motivo === "ajena"))) dejarDeUsarla();
+            return;
+          }
+          if (res.tipo === "ok") {
+            recordarSesion(red, { sesion: res.cuerpo.sesion, vence: res.cuerpo.vence }, sujeto, desde, o.pestana);
+            dejarDeUsarla();
+            m.pintar({ p: "ya-no-usa", fase: "hecho" });
+            return;
+          }
+          if (res.tipo !== "error") {
+            m.pintar({ p: "ya-no-usa", fase: "sin-conexion" });
+            return;
+          }
+          // El servicio no la conoce: este aparato deja de usarla y no queda nada por marcar.
+          if (res.motivo === "sin-llave") {
+            dejarDeUsarla();
+            m.pintar({ p: "ya-no-usa", fase: "hecho" });
+            return;
+          }
+          // Es la cuenta de otra persona: este aparato no la usa más, pero marcarla le toca a su dueña.
+          if (res.motivo === "ajena") {
+            dejarDeUsarla();
+            m.pintar({ p: "ya-no-usa", fase: "ayuda" });
+            return;
+          }
+          if (res.motivo === "token" && !RAZONES_DEL_SITIO.has(String(res.cuerpo.razon))) {
+            // La firma (una llave de Google rotada) se prueba una vez más; a la segunda seguida, escribirnos.
+            firmasSeguidas = res.cuerpo.razon === "firma" ? firmasSeguidas + 1 : 0;
+            if (firmasSeguidas >= 2) {
+              m.pintar({ p: "ya-no-usa", fase: "ayuda" });
+              return;
+            }
+            m.otraVezGoogle();
+            return;
+          }
+          const otraVez = res.fila.salida === "reintentar" || res.fila.salida === "esperar";
+          m.pintar({ p: "ya-no-usa", fase: otraVez ? "sin-conexion" : "ayuda" });
+        },
+        () => {
+          if (m.abierta) m.pintar({ p: "ya-no-usa", fase: "sin-conexion" });
+        },
+      );
+    };
+  }
+
+  return {
+    contexto: ctx,
+    camino,
+    vigilar,
+    estadoDelBoton,
+    tocarSellar,
+    seguirSello,
+    abrirAparato,
+    mostrarFallo,
+    lineaSinResolver,
+    texto: tx,
+    meta: (texto) => recortarMeta(texto),
+    cuentaDeEsteAparato,
+    panel,
+  };
+}
+
+/** Si la página está en tema oscuro: el que fuerza la dirección, o el del sistema (la misma regla de participar). */
+function temaOscuro(): boolean {
+  if (typeof document === "undefined") return false;
+  const forzado = document.documentElement.dataset.theme;
+  if (forzado === "dark") return true;
+  if (forzado === "light") return false;
+  return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+/** Lo más que se espera al portapapeles del navegador antes de probar el respaldo. */
+const TOPE_DEL_PORTAPAPELES_MS = 1_500;
+
+/**
+ * Copia el enlace de la página: el portapapeles del navegador y, si falta, lo niega o no contesta (el navegador de una app), el
+ * respaldo con un cuadro de texto seleccionado. Devuelve si copió.
+ */
+async function copiarEnlaceDeLaPagina(enlace: string): Promise<boolean> {
+  try {
+    const portapapeles = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (portapapeles?.writeText) {
+      // Dentro de algunas apps la promesa no termina nunca: con un tope corto se sigue con el respaldo.
+      const copio = await Promise.race([portapapeles.writeText(enlace).then(() => true), new Promise<false>((listo) => setTimeout(() => listo(false), TOPE_DEL_PORTAPAPELES_MS))]);
+      if (copio) return true;
+    }
+  } catch {
+    /* sigue con el respaldo */
+  }
+  try {
+    const cuadro = document.createElement("textarea");
+    cuadro.value = enlace;
+    cuadro.setAttribute("readonly", "");
+    cuadro.style.position = "fixed";
+    cuadro.style.opacity = "0";
+    document.body.append(cuadro);
+    cuadro.select();
+    const copio = typeof document.execCommand === "function" && document.execCommand("copy");
+    cuadro.remove();
+    return copio === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Si el sello es uno guardado (`SelloPendiente`, de un toque anterior), con lo que se selló entonces. */
+const esGuardado = (s: SelloFirmado): s is SelloPendiente => typeof (s as Partial<SelloPendiente>).huella === "string" && typeof (s as Partial<SelloPendiente>).ganadores === "number";
+
+/**
+ * El candado de una lista entre pestañas (`navigator.locks`), pedido sin esperar (`ifAvailable`): nada se espera antes del
+ * desbloqueo. `deOtra` dice si otra pestaña lo tenía (entonces esta no manda). Sin `navigator.locks`, nunca es de otra: cuidan la
+ * marca y el sello guardado.
+ */
+function pedirCandado(huella: string): { deOtra(): boolean; soltar(): void } {
+  const candados = typeof navigator === "undefined" ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
+  if (!candados || typeof candados.request !== "function") return { deOtra: () => false, soltar: () => undefined };
+  let estado: "pidiendo" | "mio" | "de-otra" | "suelto" = "pidiendo";
+  let liberar: (() => void) | null = null;
+  void candados
+    .request(`tinkazo.llave.firmando.${huella}`, { ifAvailable: true }, (candado) => {
+      if (!candado) {
+        if (estado === "pidiendo") estado = "de-otra";
+        return undefined;
+      }
+      if (estado === "suelto") return undefined;
+      estado = "mio";
+      return new Promise<void>((listo) => {
+        liberar = listo;
+      });
+    })
+    .catch(() => undefined);
+  return {
+    deOtra: () => estado === "de-otra",
+    soltar: () => {
+      estado = "suelto";
+      liberar?.();
+      liberar = null;
+    },
+  };
+}
+
+/** Un sello sin entrada, para los fallos que se deciden antes de firmar (no se guarda ni se manda). */
+const selloVacio = (cuenta: string): SelloFirmado => ({ cuenta, func: "", auth: "", nonce: "0", vence: 0, ronda: 0 });
+
+/** Si la parte del aparato está abierta. */
+export const hayPantallaAbierta = (): boolean => pantallaAbierta() !== null;
