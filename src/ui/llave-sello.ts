@@ -1036,7 +1036,7 @@ async function seguir(
     estadoSinResolver = null;
     p.cerrarLista(false);
   }
-  lp.mostrarFallo(fin.fallo, acciones, fin.hasta !== undefined ? { hasta: fin.hasta } : {});
+  lp.mostrarFallo(fin.fallo, acciones, { ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}), ...(fin.regalo ? { regalo: fin.regalo } : {}) });
 }
 
 /**

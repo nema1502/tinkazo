@@ -331,6 +331,23 @@ describe("las respuestas, a mano", () => {
     expect(ESTADOS_REGALO).toEqual(["disponible", "dado", "otro-camino", "freno", "cerrado"]);
   });
 
+  it("los gratis de cada mes: en el estado, si es una renovación y el mes; en el freno, el tope; y en el sello sin sorteos, si están para pedir", () => {
+    const con = (regalo: unknown, gratisMes?: unknown) => problemaDeRespuesta("estado", 200, { ...estado([]), regalo, ...(gratisMes === undefined ? {} : { gratisMes }) });
+    expect(con({ estado: "disponible", renovacion: true }, { mes: "2026-12", faltaMs: 0 })).toBeNull();
+    expect(con({ estado: "dado" }, { mes: "2026-12", faltaMs: 31 * 86_400_000 })).toBeNull();
+    for (const malo of [{ estado: "disponible", renovacion: false }, { estado: "disponible", renovacion: 1 }, { estado: "disponible", mes: "2026-12" }]) expect(con(malo), JSON.stringify(malo)).toBe("regalo");
+    for (const malo of [{ mes: "2026-13", faltaMs: 0 }, { mes: "2026-12" }, { mes: "2026-12", faltaMs: -1 }, { mes: "2026-12", faltaMs: 40 * 86_400_000 }, { mes: "2026-12", faltaMs: 1, tope: 3 }, null, "2026-12"])
+      expect(con({ estado: "dado" }, malo), JSON.stringify(malo)).toBe("gratisMes");
+    expect(problemaDeRespuesta("regalo", 429, { motivo: "freno", que: "mes" })).toBeNull();
+    // El de una misma conexión, que se dice aparte, sigue al lado del tope del mes.
+    expect(problemaDeRespuesta("regalo", 429, { motivo: "freno", que: "ip" })).toBeNull();
+    expect(problemaDeRespuesta("regalo", 429, { motivo: "freno", que: "conexion" })).toBe("que");
+    expect(problemaDeRespuesta("sellar", 402, { motivo: "sin-sorteos", vencieron: 0 })).toBeNull();
+    expect(problemaDeRespuesta("sellar", 402, { motivo: "sin-sorteos", vencieron: 0, regalo: true })).toBeNull();
+    expect(problemaDeRespuesta("sellar", 402, { motivo: "sin-sorteos", vencieron: 0, regalo: false })).toBe("regalo");
+    expect(problemaDeRespuesta("sellar", 402, { motivo: "sin-sorteos", regalo: true })).toBe("campos");
+  });
+
   it("el sello: el número del sorteo con ok, siempre, y fuera de ok solo con ajeno (el sorteo que dejó la entrada en el contrato)", () => {
     expect(problemaDeRespuesta("sello", 200, { estado: "ok", hash: "a".repeat(64), sorteo: "3" })).toBeNull();
     expect(problemaDeRespuesta("sello", 200, { estado: "ok", hash: "a".repeat(64) })).toBe("sello-ok-sin-sorteo");

@@ -332,3 +332,33 @@ describe("buscar los sorteos de otro aparato", () => {
     for (const fase of ["confirmar", "corre", "sin-conexion", "ayuda"] as const) expect(vistaDe({ p: "buscar", fase }, "es", "compu").lista, fase).toBeNull();
   });
 });
+
+describe("los sorteos gratis en la pantalla de quedarse sin sorteos", () => {
+  const f8 = (regalo: Extract<Pantalla, { p: "fallo" }>["regalo"], l: "es" | "en" = "es") => vistaDe({ p: "fallo", fallo: "F8", repetido: false, ...(regalo ? { regalo } : {}) }, l, "celular");
+
+  it("para pedir, un botón y nada que explicar, con el cupón de siempre a mano; pidiéndolos, apagado", () => {
+    for (const l of IDIOMAS) {
+      const cupon = { accion: "cupon", texto: TEXTOS_LLAVE[l].llUsarCupon };
+      const v = f8("listo", l);
+      expect(v).toMatchObject({ pantalla: "F8", lista: "no-sellada", lineas: [TEXTOS_LLAVE[l].llNoSeSello], principal: { accion: "recibir", texto: TEXTOS_LLAVE[l].llRecibir }, secundario: cupon, estado: null });
+      expect(f8("corre", l)).toMatchObject({ principal: { accion: "recibir", ocupado: true, apagado: true }, secundario: cupon });
+      // Si pedirlos falla, se puede probar de nuevo sin perder la salida de siempre.
+      expect(f8("error", l)).toMatchObject({ principal: { accion: "recibir" }, secundario: cupon, estado: TEXTOS_LLAVE[l].llRegaloError });
+    }
+  });
+
+  it("si no llegan, el cupón de siempre con lo que pasó; sin nada para pedir, la de siempre", () => {
+    for (const l of IDIOMAS) {
+      for (const [regalo, texto] of [["lleno", "llRegaloLleno"], ["ya", "llRegaloYa"], ["ya-uno", "llRegaloYaUno"], ["otro", "llRegaloOtro"]] as const) expect(f8(regalo, l)).toEqual({ ...f8(undefined, l), estado: TEXTOS_LLAVE[l][texto] });
+    }
+    // Sin el gratis por mes no se habla de este mes.
+    for (const l of IDIOMAS) expect(TEXTOS_LLAVE[l].llRegaloYaUno).not.toMatch(/mes|month/i);
+    expect(f8(undefined)).toMatchObject({ principal: { accion: "cupon" }, estado: null });
+  });
+
+  it("recibidos: sellar es otro toque, con cuántos tiene si se sabe", () => {
+    expect(vistaDe({ p: "recibido", sorteos: 5 }, "es", "compu")).toMatchObject({ titulo: "Listo, ya podés sellar", lineas: ["Tenés 5 sorteos oficiales."], lista: null, principal: { accion: "sellar", texto: "Sellar la lista" } });
+    expect(vistaDe({ p: "recibido", sorteos: 1 }, "en", "compu").lineas).toEqual(["You have 1 official draw."]);
+    expect(vistaDe({ p: "recibido", sorteos: null }, "es", "compu").lineas).toEqual([]);
+  });
+});

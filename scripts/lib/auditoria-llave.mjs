@@ -16,7 +16,7 @@
  *
  * El sitio se arma y se sirve aparte (`--base`), así:
  *   VITE_LLAVE=prueba VITE_LLAVE_RP_ID=localhost VITE_LLAVE_DESPLEGADOR=<DESPLEGADOR> VITE_GOOGLE_CLIENT_ID=prueba.tinkazo.invalid \
- *   VITE_PATROCINIO_URL_TESTNET=http://127.0.0.1:8799 pnpm exec vite build --outDir <dir>
+ *   VITE_GRATIS_MES=1 VITE_GRATIS_MES_SORTEOS=5 VITE_PATROCINIO_URL_TESTNET=http://127.0.0.1:8799 pnpm exec vite build --outDir <dir>
  *   pnpm exec vite preview --outDir <dir> --port 4183 --strictPort
  * (el desplegador de mentira lo imprime `node scripts/audit-flujo.mjs --llave --desplegador`).
  */
@@ -72,7 +72,7 @@ function crearMundo() {
   const guion = {};
   const pedidos = [];
   let desafios = 0;
-  const estadoDe = (o) => ({ quedan: o.quedan ?? 3, regalo: o.regalo ?? "dado" });
+  const estadoDe = (o) => ({ quedan: o.quedan ?? 3, regalo: { estado: o.regalo ?? "dado", ...(o.renovacion && o.regalo === "disponible" ? { renovacion: true } : {}) } });
   const opciones = { quedan: 3, regalo: "dado" };
 
   /** El nonce de una entrada firmada, para contestar como el portero. */
@@ -102,12 +102,13 @@ function crearMundo() {
           llaves: lista,
           sorteos: { quedan: e.quedan, venceProximo: null },
           cupoMes: { sellos: 0, max: 20, liberaEn: Date.now() + 86_400_000 },
-          regalo: { estado: e.regalo },
+          regalo: e.regalo,
           topes: { activas: lista.length, maxActivas: 4, puedeCrear: true, proximaEn: null },
         });
       }
       case "regalo":
-        return json({ dado: true, sorteos: 3, vence: Date.now() + 60 * 86_400_000 });
+        Object.assign(opciones, { quedan: opciones.quedan + 5, regalo: "dado" });
+        return json({ dado: true, sorteos: 5, vence: Date.now() + 20 * 86_400_000 });
       case "crear": {
         if (caso === "tope-activas") return json({ motivo: "tope-persona", que: "activas", liberaEn: Date.now() + 1 }, 429);
         if (caso === "tope-dia") return json({ motivo: "tope-persona", que: "dia", liberaEn: Date.now() + 86_400_000 }, 429);
@@ -136,6 +137,7 @@ function crearMundo() {
         const nonce = nonceDe(JSON.parse(cuerpo).auth);
         if (caso === "ronda-cerca") return json({ motivo: "ronda-cerca" }, 409);
         if (caso === "sin-sorteos") return json({ motivo: "sin-sorteos", vencieron: 0 }, 402);
+        if (caso === "sin-sorteos-con-regalo") return json({ motivo: "sin-sorteos", vencieron: 0, regalo: true }, 402);
         if (caso === "bolsa") return json({ motivo: "bolsa" }, 503);
         if (caso === "sin-saber") return json({ motivo: "red", detalle: "sin-saber", nonce }, 502);
         // La cuenta de este aparato se marcó perdida desde otro aparato.
@@ -641,6 +643,49 @@ export async function auditarLaLlave(o) {
       F6: async (ctx) => selloQueFalla(ctx, "F6", { sembrada: true, guion: { sellar: ["ronda-cerca"] } }),
       F7: async (ctx) => creacionQueFalla(ctx, "F7", { guion: { crear: ["token-viejo"] } }),
       F8: async (ctx) => selloQueFalla(ctx, "F8", { sembrada: true, guion: { sellar: ["sin-sorteos"] } }),
+      // Sin sorteos y con los gratis del mes para pedir, otro día (sin la sesión en la pestaña): un botón, Google, y sellar.
+      "F8-gratis": async (ctx) => {
+        const page = await selloQueFalla(ctx, "F8", { sembrada: true, estado: { quedan: 0, regalo: "disponible", renovacion: true }, guion: { sellar: ["sin-sorteos-con-regalo"] } }, "F8-gratis");
+        const boton = await page.eval("document.querySelector('.ll-aparato .cl-principal')?.textContent ?? ''");
+        check(`${ctx.quien}: la principal pide los sorteos gratis`, boton === "Recibir mis sorteos gratis", boton);
+        await tocar(page, ".ll-aparato .cl-principal");
+        await esperarPantalla(page, "P0a");
+        await page.waitFor("!!document.querySelector('.gis-falso')", 15000);
+        await tocar(page, ".gis-falso");
+        await esperarPantalla(page, "recibido");
+        const m = await mirar(page, `${ctx.quien} recibido`, ctx, "recibido");
+        check(`${ctx.quien}: dice cuántos tiene y ofrece sellar`, /5 sorteos oficiales/.test(m.bajada ?? "") && m.principal?.texto === "Sellar la lista", `${m.bajada} ${m.principal?.texto}`);
+        await tocar(page, ".ll-aparato .cl-principal");
+        const sellada = await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block'", 30000);
+        check(`${ctx.quien}: ese toque sella la lista`, sellada.ok);
+        return page;
+      },
+      // El panel de la cuenta, otro día: ver los sorteos con Google, y pedir los del mes con un toque.
+      "panel-gratis": async (ctx) => {
+        const { page } = await abrir(ctx.vista, ctx.tema, { sembrada: true, estado: { quedan: 1, regalo: "disponible", renovacion: true } });
+        const foto = async (nombre) => {
+          await page.eval("document.querySelector('.ll-panel')?.scrollIntoView({ block: 'center' }); true");
+          await sleep(300);
+          await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-${nombre}.png`));
+        };
+        const seVe = (sel) => `(() => { const b = document.querySelector(${JSON.stringify(sel)}); return !!b && !b.hidden && b.getBoundingClientRect().height > 0; })()`;
+        await tocar(page, "#wallet-box .cuenta-chip");
+        check(`${ctx.quien}: sin la sesión ofrece ver los sorteos`, (await page.waitFor(seVe(".ll-panel .ll-ver-sorteos"), 15000)).ok);
+        await foto("panel-ver");
+        await tocar(page, ".ll-panel .ll-ver-sorteos");
+        await esperarPantalla(page, "buscar");
+        await page.waitFor("!!document.querySelector('.gis-falso')", 15000);
+        await tocar(page, ".gis-falso");
+        check(`${ctx.quien}: con Google, ofrece los del mes`, (await page.waitFor(seVe(".ll-panel .ll-recibir"), 15000)).ok);
+        const alto = await page.eval("Math.round(document.querySelector('.ll-panel .ll-recibir')?.getBoundingClientRect().height ?? 0)");
+        if (ctx.celular) check(`${ctx.quien}: el botón se toca bien (44 px)`, alto >= 44, `${alto}px`);
+        await foto("panel-recibir");
+        await tocar(page, ".ll-panel .ll-recibir");
+        const fin = await page.waitFor(`/6 sorteos oficiales/.test(document.querySelector('.ll-panel-sorteos')?.textContent ?? '') && !${seVe(".ll-panel .ll-recibir")}`, 15000);
+        check(`${ctx.quien}: un toque los suma y el botón se va`, fin.ok, await page.eval("document.querySelector('.ll-panel-sorteos')?.textContent ?? ''"));
+        await foto("panel-recibidos");
+        return page;
+      },
       // Los que dicen algo distinto de la lista: no se sabe, pudo quedar sellada, no se pudo, y la llave apagada.
       // El portero no dice en qué quedó y la red tampoco puede decirlo (la de mentira no dice la hora): no se sabe. El sitio
       // pregunta a la red hasta 20 s antes de decirlo.
@@ -653,14 +698,14 @@ export async function auditarLaLlave(o) {
     };
 
     /** Del toque de sellar con la cuenta ya sembrada hasta la pantalla del fallo. */
-    async function selloQueFalla(ctx, fallo, caso) {
+    async function selloQueFalla(ctx, fallo, caso, captura = fallo) {
       const { page, mundo, autenticador, camino } = await abrir(ctx.vista, ctx.tema, caso);
       check(`${ctx.quien}: con la cuenta sembrada el camino es la llave`, camino === "llave", camino);
       if (caso.cancelar && autenticador) await page.send("WebAuthn.setUserVerified", { authenticatorId: autenticador, isUserVerified: false });
       await tocar(page, "#btn-freeze");
       // F3-incierto y ajeno preguntan a la red hasta 20 s antes de decirlo.
       await esperarPantalla(page, fallo, fallo === "F3-incierto" || fallo === "ajeno" ? 60000 : 30000);
-      const m = await mirar(page, `${ctx.quien} ${fallo}`, ctx, fallo);
+      const m = await mirar(page, `${ctx.quien} ${fallo}`, ctx, fallo, captura);
       if (fallo === "F3-no-entro") {
         // Recién ahora otra forma: la principal es Sellar de otra forma, con Probar de nuevo de texto, y el sello viejo ya no está.
         const secundario = await page.eval("document.querySelector('.ll-aparato .ll-secundario')?.textContent ?? ''");

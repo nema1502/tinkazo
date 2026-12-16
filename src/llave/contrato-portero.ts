@@ -225,8 +225,11 @@ export interface RespuestaEstado {
   llaves: LlaveDeEstado[];
   sorteos: { quedan: number; venceProximo: number | null };
   cupoMes: { sellos: number; max: number; liberaEn: number };
-  regalo: { estado: EstadoRegalo };
+  /** `renovacion`, solo con el gratis por mes: lo que le toca a la persona es el de un mes siguiente al primero. */
+  regalo: { estado: EstadoRegalo; renovacion?: true };
   topes: { activas: number; maxActivas: number; puedeCrear: boolean; proximaEn: number | null };
+  /** Solo con el gratis por mes: el mes del portero (`AAAA-MM`) y cuántos ms faltan para que cambie, como `/v1/alta/estado`. */
+  gratisMes?: { mes: string; faltaMs: number };
 }
 export type RespuestaRegalo = { dado: true; sorteos: number; vence: number } | { dado: false; motivo: "ya" | "otro-camino" | "cerrado" };
 /**
@@ -428,7 +431,8 @@ export const RAZONES_NO_PERMITIDA: Partial<Record<RutaLlave, readonly string[]>>
 };
 export const TOPES_PERSONA = ["activas", "dia", "30d"] as const;
 export const TOPES_CREAR = ["hora", "ip"] as const;
-export const FRENOS_REGALO = ["dia", "hora", "ip"] as const;
+/** `ip`: el de una misma conexión. `mes`: el tope de personas que renuevan los gratis en un mes, entre la llave y el proveedor. */
+export const FRENOS_REGALO = ["dia", "hora", "ip", "mes"] as const;
 /** El detalle de `red` con que el envío pudo salir: el sitio pregunta antes de ofrecer otra cosa. */
 export const SIN_SABER = "sin-saber";
 
@@ -482,7 +486,8 @@ function problemaDeCampos(ruta: RutaLlave, motivo: Motivo, o: Campos): string | 
     case "cupo-mes":
       return solo(["liberaEn", "max"]) ?? (!esInstante(o.liberaEn) ? "liberaEn" : esEntero(o.max, 0, 100_000) ? null : "max");
     case "sin-sorteos":
-      return solo(["vencieron"]) ?? (esEntero(o.vencieron, 0, 1_000_000) ? null : "vencieron");
+      // `regalo`: los sorteos gratis de la persona están para pedir (con el gratis por mes). Si no, no viene.
+      return solo(["vencieron"], ["regalo"]) ?? (!esEntero(o.vencieron, 0, 1_000_000) ? "vencieron" : opcional(o, "regalo", (x) => x === true) ? null : "regalo");
     case "fallaria":
       // El contrato lo pide: la simulación falló con un error del contrato, y el número es lo que dice cuál.
       // El portero (paquete D) lo tiene que mandar SIEMPRE con codigoContrato: una simulación que falla sin código del
@@ -606,6 +611,10 @@ function problemaDeLlave(l: unknown): string | null {
   return l.nacimiento === null ? null : problemaDeNacimiento(l.nacimiento);
 }
 
+/** El mes del gratis por mes: `AAAA-MM` y lo que falta para que el portero cambie de mes, nunca más que un mes y un día. */
+const esMesDelGratis = (x: unknown): boolean =>
+  esObjeto(x) && soloClaves(x, ["mes", "faltaMs"]) && typeof x.mes === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(x.mes) && esEntero(x.faltaMs, 0, 32 * 86_400_000);
+
 const opcional = (o: Campos, c: string, f: (x: unknown) => boolean): boolean => !Object.hasOwn(o, c) || f(o[c]);
 
 function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | null {
@@ -617,7 +626,7 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
     case "entrar":
       return soloClaves(c, ["sesion", "vence"]) && esSesion(c.sesion) && esInstante(c.vence) ? null : "sesion";
     case "estado": {
-      if (!soloClaves(c, ["llaves", "sorteos", "cupoMes", "regalo", "topes"]) || !Array.isArray(c.llaves)) return "estado";
+      if (!soloClaves(c, ["llaves", "sorteos", "cupoMes", "regalo", "topes"], ["gratisMes"]) || !Array.isArray(c.llaves)) return "estado";
       for (const l of c.llaves) {
         const p = problemaDeLlave(l);
         if (p) return p;
@@ -627,7 +636,8 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
       const m = c.cupoMes;
       if (!esObjeto(m) || !soloClaves(m, ["sellos", "max", "liberaEn"]) || !esEntero(m.sellos, 0, 100_000) || !esEntero(m.max, 0, 100_000) || !esInstante(m.liberaEn)) return "cupoMes";
       const g = c.regalo;
-      if (!esObjeto(g) || !soloClaves(g, ["estado"]) || !de(ESTADOS_REGALO, g.estado)) return "regalo";
+      if (!esObjeto(g) || !soloClaves(g, ["estado"], ["renovacion"]) || !de(ESTADOS_REGALO, g.estado) || !opcional(g, "renovacion", (x) => x === true)) return "regalo";
+      if (!opcional(c, "gratisMes", esMesDelGratis)) return "gratisMes";
       const t = c.topes;
       if (!esObjeto(t) || !soloClaves(t, ["activas", "maxActivas", "puedeCrear", "proximaEn"])) return "topes";
       if (!esEntero(t.activas, 0, 100) || !esEntero(t.maxActivas, 0, 100) || typeof t.puedeCrear !== "boolean" || !(t.proximaEn === null || esInstante(t.proximaEn))) return "topes";

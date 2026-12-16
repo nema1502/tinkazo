@@ -967,3 +967,13 @@ export const ANTICIPO_GRATIS_MES_MS = 24 * 3_600_000;
 export function instanteDelGratisMes(ms: number): number {
   return inicioDelMesQueVieneBolivia(ms) - ms < ANTICIPO_GRATIS_MES_MS ? ms + ANTICIPO_GRATIS_MES_MS : ms;
 }
+
+/**
+ * El mes del gratis por mes para el portero (`AAAA-MM`, de Bolivia, con el mismo reloj que el regalo) y cuántos ms faltan hasta
+ * que el portero cambie de mes. Es lo que dice el estado de los dos caminos (`/v1/alta/estado` y `/v1/llave/estado`): el sitio
+ * guarda lo que sabe del regalo con este mes y vuelve a preguntar cuando se cumple ese plazo, sin depender del reloj del aparato.
+ */
+export function mesDelGratis(ahora: number): { mes: string; faltaMs: number } {
+  const delMes = instanteDelGratisMes(ahora);
+  return { mes: mesBolivia(delMes), faltaMs: Math.max(0, inicioDelMesQueVieneBolivia(delMes) - ANTICIPO_GRATIS_MES_MS - ahora) };
+}

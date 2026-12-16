@@ -56,8 +56,11 @@ export type ResultadoDelEnvio =
    * que, si no, el sorteo oficial vuelve en 24 horas.
    */
   | { tipo: "ajeno"; sello: SelloFirmado; sorteo?: string }
-  /** No se selló: el portero dijo que no, o entró y falló. La lista sigue igual. */
-  | { tipo: "rechazado"; motivo: Motivo | "fallo" | "devuelto"; salida: Salida; sello: SelloFirmado }
+  /**
+   * No se selló: el portero dijo que no, o entró y falló. La lista sigue igual. `regalo`: se quedó sin sorteos oficiales y el
+   * portero dice que los gratis están para pedir.
+   */
+  | { tipo: "rechazado"; motivo: Motivo | "fallo" | "devuelto"; salida: Salida; sello: SelloFirmado; regalo?: true }
   /** No entró ni puede entrar (la firma venció sin que el portero la recibiera). La lista sigue igual. */
   | { tipo: "no-entro"; sello: SelloFirmado }
   /** A la ronda le quedan menos de 55 s: no se manda nada más (F6). */
@@ -245,7 +248,7 @@ export async function mandarSello(sello: SelloFirmado, deps: DependenciasDelToqu
         await dormir(Math.min(MAX_ESPERA_MS, Math.max(500, Number.isFinite(hasta) ? hasta - ahora() - (deps.correccionMs?.() ?? 0) : 2000)));
         continue;
       }
-      if (!r.pudoSalir) return { tipo: "rechazado", motivo: r.motivo, salida: r.fila.salida, sello };
+      if (!r.pudoSalir) return { tipo: "rechazado", motivo: r.motivo, salida: r.fila.salida, sello, ...(r.motivo === "sin-sorteos" && r.cuerpo.regalo === true ? { regalo: true as const } : {}) };
     }
     // Pudo haber salido (un corte, un 500, un 502 sin saber, una respuesta fuera del contrato): se pregunta antes de nada.
     pudoSalir = true;

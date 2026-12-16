@@ -11,17 +11,19 @@
  *  - Los desafíos usados (`gastarDesafio`): el desafío se emite sin escribir nada (`desafio.ts`) y se guarda recién al gastarlo,
  *    en el mismo tramo sin esperas en que se acepta el token que lo trae. Así sirve una sola vez. Uno de perdida que marcó una
  *    cuenta deja además su marca (`anotarPerdidaHecha`), para contestar igual al mismo pedido repetido (`perdidaRepetida`).
- *  - El regalo único de la persona (`darRegalo`): sus sorteos oficiales con `ref` `llave-gratis:{persona}` y `pagador` igual a
- *    `portero`, uno por persona y uno por correo entre los dos caminos (`regalos_unicos`), con frenos por día y por hora.
+ *  - El regalo de la persona (`darRegalo`): sus sorteos oficiales con `ref` `llave-gratis:{persona}` y `pagador` igual a
+ *    `portero`, uno por persona y uno por correo entre los dos caminos (`regalos_unicos`), con frenos por día y por hora. Con el
+ *    gratis por mes, quien empezó con la llave los renueva con la llave cada mes (`mes:<AAAA-MM>:{persona}`), nunca por los dos.
  *  - Las cuentas de la persona (`cuentas_llave`): leerlas para el estado y marcar una como perdida, ella o quien opera con el correo
  *    desde el que escribió.
  *  - Los topes de crear de una persona (`topesDeCrear`), que mira el estado y que la creación usa para frenar.
  *
  * Todo lo que escribe es síncrono y sin esperas: los HMAC se calculan antes y entran ya hechos.
  */
-import { DIA_MS } from "../config";
+import { Altas, refDelMes } from "../altas";
+import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia } from "../config";
 import type { Cupos, Sql } from "../cupos";
-import { ponerAlDia } from "./conciliacion";
+import { CAMINO_DEL_CORREO, CAMINO_DE_LA_LLAVE, esDeLaLlave, ponerAlDia, repetidasDelCorreo } from "./conciliacion";
 import { diaUtc } from "./freno-de-grupo";
 import {
   ESTADOS_LLAVE,
@@ -44,6 +46,8 @@ const ES_HUELLA = /^c1:[0-9a-f]{64}$/;
 /** El `ref` del regalo de una persona de la llave: otro prefijo que el de la bienvenida del proveedor (`gratis:`), así ninguna consulta de hoy lo ve. */
 export const REF_REGALO_LLAVE = "llave-gratis:";
 const HORA_MS = 3_600_000;
+/** El rango de `ref` de las renovaciones de un mes que son de personas de la llave (`mes:<AAAA-MM>:v1:…`), para leer solo esas. */
+const rangoDelMes = (mes: string): [string, string] => [refDelMes(PREFIJO_PERSONA, mes), refDelMes("v1;", mes)];
 /** El propósito de la fila de marca de una perdida hecha, en `desafios` (`Personas.anotarPerdidaHecha`). */
 export const PERDIDA_HECHA = "perdida-hecha";
 /** La clave de esa marca: el desafío y la cuenta que marcó. */
@@ -107,11 +111,14 @@ export interface FilaPersona {
   bloqueada: number;
 }
 
-/** Cómo terminó pedir el regalo de la persona. */
-export type RegaloDeLlave = { dado: true; sorteos: number; vence: number } | { dado: false; motivo: "ya" | "otro-camino" | "cerrado" } | { freno: FrenoDelRegalo };
+/** Cómo terminó pedir el regalo de la persona. `renovado`: son los de un mes siguiente al primero (el gratis por mes). */
+export type RegaloDeLlave = { dado: true; sorteos: number; vence: number; renovado?: true } | { dado: false; motivo: "ya" | "otro-camino" | "cerrado" } | { freno: FrenoDelRegalo };
 
-/** Qué freno del regalo está lleno: el de todas las personas en el día o en la hora, o el de su conexión en el día. */
-export type FrenoDelRegalo = "dia" | "hora" | "conexion";
+/**
+ * Qué freno del regalo está lleno: el de todas las personas en el día o en la hora, el de su conexión en el día o, en una
+ * renovación, el tope del gratis por mes entre los dos caminos.
+ */
+export type FrenoDelRegalo = "dia" | "hora" | "conexion" | "mes";
 
 /**
  * La conexión de quien pide el regalo: su grupo de dirección (el HMAC de `grupoDeFreno`, nunca la dirección) y cuántos regalos se
@@ -120,6 +127,21 @@ export type FrenoDelRegalo = "dia" | "hora" | "conexion";
 export interface ConexionDelRegalo {
   grupo: string;
   max: number;
+}
+
+/** Las reglas que valen ahora para dar el regalo (`reglasDelRegalo`, de `regalo-del-mes.ts`). */
+export interface ReglasDelRegalo {
+  frenos: { dia: number; hora: number };
+  cerrado: boolean;
+  conexion?: ConexionDelRegalo;
+  /** El tope del gratis por mes, entre los dos caminos. Sin él (o null, con `GRATIS_MES` apagado), el regalo es uno solo. */
+  topeDelMes?: number | null;
+}
+
+/** Quién pide el regalo: la persona, con la huella de su correo de ahora. */
+export interface PedidoDeRegalo extends ReglasDelRegalo {
+  persona: string;
+  huella: string | null;
 }
 
 /** Lo que mira `topesDeCrear` de cada cuenta de la persona. */
@@ -186,10 +208,15 @@ export function topesDeCrear(filas: readonly FilaParaTopes[], ahora: number): To
 }
 
 export class Personas {
+  /** El libro de las altas del proveedor: el tope del mes entre los dos caminos y lo que recibió por el suyo. Solo se lee. */
+  private readonly altas: Altas;
+
   constructor(
     private readonly sql: Sql,
     private readonly cupos: Cupos,
-  ) {}
+  ) {
+    this.altas = new Altas(sql, cupos);
+  }
 
   private filas(consulta: string, ...enlaces: unknown[]): Array<Record<string, unknown>> {
     return this.sql.exec(consulta, ...enlaces).toArray();
@@ -385,14 +412,19 @@ export class Personas {
   // ---------- el regalo ----------
 
   /**
-   * Cuántos regalos de personas de la llave se dieron después de `desde` (ms): su fila de `regalos_unicos` (una por regalo, con
-   * el camino `llave` y la misma hora), por el índice de camino y hora. Recorre solo los del día o la hora que mira el freno.
+   * Cuántos primeros regalos de personas de la llave se dieron después de `desde` (ms): su fila de `regalos_unicos` (una por
+   * regalo, con el camino `llave` y la misma hora), por el índice de camino y hora. Recorre solo los del día o la hora que mira el
+   * freno. Las renovaciones no cuentan (su fila, si la dejan, es la del camino del correo): como en el proveedor, los frenos son
+   * de las personas nuevas.
    */
   private regalosDesde(desde: number): number {
-    return this.numero("SELECT COUNT(*) AS n FROM regalos_unicos WHERE camino = 'llave' AND creado > ?", desde);
+    return this.numero("SELECT COUNT(*) AS n FROM regalos_unicos WHERE camino = ? AND creado > ?", CAMINO_DE_LA_LLAVE, desde);
   }
 
-  /** Qué freno del regalo está lleno ahora, o null. El de la conexión va al final: los de todos son el último techo. */
+  /**
+   * Qué freno del primer regalo está lleno ahora, o null. El de la conexión va al final: los de todos son el último techo. Una
+   * renovación no lo mira: a ella la frena el tope del mes.
+   */
   private frenoDelRegalo(frenos: { dia: number; hora: number }, ahora: number, conexion?: ConexionDelRegalo): FrenoDelRegalo | null {
     if (this.regalosDesde(ahora - DIA_MS) >= frenos.dia) return "dia";
     if (this.regalosDesde(ahora - HORA_MS) >= frenos.hora) return "hora";
@@ -400,16 +432,59 @@ export class Personas {
     return null;
   }
 
-  /** Si la persona ya tiene su regalo. */
-  private tieneRegalo(persona: string): boolean {
-    return this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", `${REF_REGALO_LLAVE}${persona}`).length > 0;
+  /** Cuándo recibió la persona su primer regalo de la llave (ms), o null si todavía no. */
+  private primerRegalo(persona: string): number | null {
+    const d = this.filas("SELECT creado FROM derechos WHERE ref = ?", `${REF_REGALO_LLAVE}${persona}`)[0];
+    return d ? Number(d.creado) : null;
+  }
+
+  /** Si la persona ya recibió alguna vez su regalo de la llave: lo que le toca después es una renovación. Solo lee. */
+  tieneRegalo(persona: string): boolean {
+    return this.primerRegalo(persona) !== null;
   }
 
   /** Lo que dice la huella de un correo: si ya tuvo su regalo por algún camino, y si fue el de esta persona. */
   private huellaUsada(huella: string, persona: string): "suya" | "otra" | null {
     const u = this.filas("SELECT camino, quien FROM regalos_unicos WHERE huella = ?", huella)[0];
     if (!u) return null;
-    return u.camino === "llave" && u.quien === persona ? "suya" : "otra";
+    return esDeLaLlave(u.camino) && u.quien === persona ? "suya" : "otra";
+  }
+
+  /**
+   * Si la persona ya recibió lo de este mes, con el mismo mes que el proveedor (`instanteDelGratisMes`): su primer regalo (dado en
+   * `primero`), su renovación o, si el proveedor le dio uno de más a alguno de sus correos, lo que recibió por ahí este mes. Así
+   * nunca son los dos caminos en el mismo mes.
+   */
+  private recibioEsteMes(persona: string, huella: string | null, primero: number, ahora: number): boolean {
+    const mes = mesBolivia(instanteDelGratisMes(ahora));
+    if (mesBolivia(instanteDelGratisMes(primero)) === mes) return true;
+    if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDelMes(persona, mes)).length > 0) return true;
+    const correos = new Set(this.filas("SELECT huella FROM regalos_unicos WHERE ref = ?", `${REF_REGALO_LLAVE}${persona}`).map((f) => String(f.huella)));
+    if (huella !== null) correos.add(huella);
+    return [...correos].some((h) => repetidasDelCorreo(this.sql, h).some((quien) => this.altas.recibioEsteMes(quien, ahora)));
+  }
+
+  /**
+   * Si el regalo sale ahora, y por qué no, en orden: ya lo tiene (con el gratis por mes, ya recibió lo de este mes); su correo lo
+   * tuvo por otro camino o con otra persona, o no se sabe su correo; cerrado (también mientras quede un regalo del proveedor sin
+   * conciliar, `hayRegalosSinConciliar`); el tope del mes, solo para una renovación y entre los dos caminos juntos; y los frenos
+   * por día, hora y conexión, solo para el primero. Como en el proveedor, las renovaciones ni gastan ni miran esos frenos: así un
+   * pico de renovaciones a principio de mes no deja sin su primer regalo a nadie nuevo. Es la única mirada: la usan el que lo da y
+   * el estado, así nunca dicen cosas distintas.
+   */
+  private mirarRegalo(p: PedidoDeRegalo, ahora: number): { sale: true; renovado: boolean } | { sale: false; motivo: "ya" | "otro-camino" | "cerrado" } | { sale: false; freno: FrenoDelRegalo } {
+    const primero = this.primerRegalo(p.persona);
+    const topeDelMes = p.topeDelMes ?? null;
+    if (primero !== null && (topeDelMes === null || this.recibioEsteMes(p.persona, p.huella, primero, ahora))) return { sale: false, motivo: "ya" };
+    if (p.huella === null) return { sale: false, motivo: "otro-camino" };
+    const usada = this.huellaUsada(p.huella, p.persona);
+    if (usada === "otra") return { sale: false, motivo: "otro-camino" };
+    // Su correo dice que ya lo recibió y su derecho no está: no se le da otro primero.
+    if (usada === "suya" && primero === null) return { sale: false, motivo: "ya" };
+    if (p.cerrado || this.hayRegalosSinConciliar()) return { sale: false, motivo: "cerrado" };
+    if (primero !== null) return topeDelMes !== null && this.altas.gratisDelMes(ahora).dados >= topeDelMes ? { sale: false, freno: "mes" } : { sale: true, renovado: true };
+    const freno = this.frenoDelRegalo(p.frenos, ahora, p.conexion);
+    return freno ? { sale: false, freno } : { sale: true, renovado: false };
   }
 
   /**
@@ -420,39 +495,59 @@ export class Personas {
    * (`conexion`) si está lleno; y si no, sus sorteos (`ref` `llave-gratis:{persona}`, `pagador` igual a `portero`, sin cuenta), la
    * huella de su correo en `regalos_unicos` y uno más en la cuenta de su conexión (`frenos_ip.regalos`). Lo mismo dos veces da
    * `ya`. Como en el del proveedor, `ya` y `otro-camino` van antes que el cierre.
+   *
+   * Con `topeDelMes` (el gratis por mes), `ya` es haberlo recibido este mes, y desde el mes siguiente al primero se renueva: los
+   * mismos sorteos, con `ref` `mes:<AAAA-MM>:{persona}` (la misma forma que las del proveedor: el tope cuenta las dos juntas y un
+   * sorteo devuelto tarde vuelve igual), que valen hasta el último instante de su mes de Bolivia. El mes es el del proveedor
+   * (`instanteDelGratisMes`): en las últimas 24 horas ya es el que empieza. Es de la persona, no del aparato: sus cuentas no se
+   * miran. Al renovar, un correo nuevo de su cuenta de Google queda tomado (`CAMINO_DEL_CORREO`). Una renovación no mira ni gasta
+   * los frenos por día, hora y conexión, que son del primer regalo: la frena el tope del mes.
    */
-  darRegalo(p: { persona: string; huella: string | null; sorteos: number; dias: number; frenos: { dia: number; hora: number }; cerrado: boolean; conexion?: ConexionDelRegalo }, ahora: number): RegaloDeLlave {
+  darRegalo(p: PedidoDeRegalo & { sorteos: number; dias: number }, ahora: number): RegaloDeLlave {
     if (!ES_PERSONA.test(p.persona)) throw new Error("regalo-persona");
     return this.cupos.transaccion((): RegaloDeLlave => {
-      if (this.tieneRegalo(p.persona)) return { dado: false, motivo: "ya" };
-      if (p.huella === null) return { dado: false, motivo: "otro-camino" };
-      const usada = this.huellaUsada(p.huella, p.persona);
-      if (usada) return { dado: false, motivo: usada === "suya" ? "ya" : "otro-camino" };
-      // También cerrado mientras quede un regalo del proveedor sin conciliar (`hayRegalosSinConciliar`).
-      if (p.cerrado || p.sorteos < 1 || p.dias < 1 || this.hayRegalosSinConciliar()) return { dado: false, motivo: "cerrado" };
-      const freno = this.frenoDelRegalo(p.frenos, ahora, p.conexion);
-      if (freno) return { freno };
-      const ref = `${REF_REGALO_LLAVE}${p.persona}`;
-      this.cupos.otorgar({ usuario: p.persona, cuenta: null, origen: "gratis", ref, sorteos: p.sorteos, dias: p.dias, pagador: "portero" }, ahora);
-      this.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'llave', ?, ?, ?)", p.huella, p.persona, ref, ahora);
-      if (p.conexion) {
+      const r = this.mirarRegalo({ ...p, cerrado: p.cerrado || p.sorteos < 1 || p.dias < 1 }, ahora);
+      if (!r.sale) return "freno" in r ? { freno: r.freno } : { dado: false, motivo: r.motivo };
+      const refPrimero = `${REF_REGALO_LLAVE}${p.persona}`;
+      const derecho = { usuario: p.persona, cuenta: null, origen: "gratis" as const, sorteos: p.sorteos, dias: p.dias, pagador: "portero" as const };
+      const delMes = instanteDelGratisMes(ahora);
+      const vence = r.renovado ? inicioDelMesQueVieneBolivia(delMes) - 1 : ahora + p.dias * DIA_MS;
+      if (r.renovado) {
+        this.cupos.otorgar({ ...derecho, ref: refDelMes(p.persona, mesBolivia(delMes)), vence }, ahora);
+        this.sql.exec("INSERT OR IGNORE INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, ?, ?, ?, ?)", p.huella, CAMINO_DEL_CORREO, p.persona, refPrimero, ahora);
+      } else {
+        this.cupos.otorgar({ ...derecho, ref: refPrimero }, ahora);
+        this.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, ?, ?, ?, ?)", p.huella, CAMINO_DE_LA_LLAVE, p.persona, refPrimero, ahora);
+      }
+      // La cuenta de la conexión es la del primer regalo: una renovación no la gasta.
+      if (p.conexion && !r.renovado) {
         this.sql.exec("DELETE FROM frenos_ip WHERE dia < ?", diaUtc(ahora - 2 * DIA_MS));
         this.sql.exec("INSERT INTO frenos_ip (grupo, dia, regalos) VALUES (?, ?, 1) ON CONFLICT(grupo, dia) DO UPDATE SET regalos = regalos + 1", p.conexion.grupo, diaUtc(ahora));
       }
-      return { dado: true, sorteos: p.sorteos, vence: ahora + p.dias * DIA_MS };
+      return { dado: true, sorteos: p.sorteos, vence, ...(r.renovado ? { renovado: true as const } : {}) };
     });
   }
 
   /**
-   * Lo que el estado dice del regalo, en el orden de `darRegalo`: `dado`, `otro-camino`, `cerrado`, `freno` o `disponible`. No
-   * da ni cambia nada: lo único que puede escribir es la lista interna de pendientes al ponerla al día, y si eso falla da
-   * `cerrado` sin lanzar.
+   * Lo que el estado dice del regalo, con la misma mirada que `darRegalo`: `dado` (con el gratis por mes, lo de este mes),
+   * `otro-camino`, `cerrado`, `freno` o `disponible`. No da ni cambia nada: lo único que puede escribir es la lista interna de
+   * pendientes al ponerla al día, y si eso falla da `cerrado` sin lanzar.
    */
-  estadoDelRegalo(persona: string, huella: string | null, frenos: { dia: number; hora: number }, ahora: number, cerrado: boolean, conexion?: ConexionDelRegalo): EstadoRegalo {
-    if (this.tieneRegalo(persona)) return "dado";
-    if (huella === null || this.huellaUsada(huella, persona) !== null) return "otro-camino";
-    if (cerrado || this.hayRegalosSinConciliar()) return "cerrado";
-    return this.frenoDelRegalo(frenos, ahora, conexion) ? "freno" : "disponible";
+  estadoDelRegalo(p: PedidoDeRegalo, ahora: number): EstadoRegalo {
+    const r = this.mirarRegalo(p, ahora);
+    if (r.sale) return "disponible";
+    if ("freno" in r) return "freno";
+    return r.motivo === "ya" ? "dado" : r.motivo;
+  }
+
+  /**
+   * Las renovaciones de este mes con la llave, para el estado del portero: cuántas y cuántos de esos sorteos se usaron, cuántas
+   * entre los dos caminos juntos (lo que cuenta el tope) y el tope de ahora.
+   */
+  resumenDelMes(tope: number, ahora: number): { mes: string; dados: number; usados: number; entreLosDos: number; tope: number } {
+    const todos = this.altas.gratisDelMes(ahora);
+    const f = this.filas("SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE ref >= ? AND ref < ?", ...rangoDelMes(todos.mes))[0];
+    return { mes: todos.mes, dados: Number(f?.n ?? 0), usados: Number(f?.u ?? 0), entreLosDos: todos.dados, tope };
   }
 
   // ---------- para el estado del portero ----------
