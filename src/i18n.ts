@@ -117,6 +117,8 @@ export interface Dict {
   lugarDe: (n: number, total: number) => string;
   /** Issue #102: la verdad a la sala en el resultado: los lugares no se eligen después del número. */
   lugaresFijos: string;
+  /** Issue 529: la misma línea mientras quedan lugares sin mostrar. Hasta verlos todos no hay No está ni Usar otra lista. */
+  lugaresPrimero: string;
   /** Issue #102: la misma verdad antes de sellar, cuando el sello trae varios lugares de una. */
   fijosAlNacer: string;
   /** Issue #102: el botón «Siguiente premio» mientras quedan lugares del mismo sello por mostrar. */
@@ -1324,6 +1326,7 @@ export const T: Record<Lang, Dict> = {
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron y no están en esta lista. Quedan ${n}.` : nombres.length === 1 ? `${nombres[0]} ya ganó y no está en esta lista. Quedan ${n}.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron y no están en esta lista. Quedan ${n}.`),
     lugarDe: (n, total) => `Lugar ${n} de ${total}`,
     lugaresFijos: "Todos los lugares ya están decididos.",
+    lugaresPrimero: "Todos los lugares ya están decididos. Primero se muestran los que faltan.",
     fijosAlNacer: "El número elige todos los lugares de una vez: cuando nazca quedan fijos, y desde ese momento cualquiera los puede calcular.",
     againLugarBoton: "Siguiente premio",
     againLugar: (n, total) => `Sigue el lugar ${n} de ${total}.`,
@@ -3360,6 +3363,7 @@ export const T: Record<Lang, Dict> = {
     cuentaSalio: "Cerraste tu sesión.",
     // Textos del 26 de octubre de 2026
     masResultado: "Otra lista, copiar el mensaje y más",
+    masResultadoSinLista: "Copiar el mensaje y más",
     // Bases antes de sellar (1 de noviembre de 2026)
     rulesNotePre: "Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.",
     ctaGoogleCorto: "Entrar con Google",
@@ -4579,6 +4583,7 @@ export const T: Record<Lang, Dict> = {
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are off this list. ${n} left.` : nombres.length === 1 ? `${nombres[0]} already won and is off this list. ${n} left.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are off this list. ${n} left.`),
     lugarDe: (n, total) => `Place ${n} of ${total}`,
     lugaresFijos: "Every place is already decided.",
+    lugaresPrimero: "Every place is already decided. The ones left are shown first.",
     fijosAlNacer: "The number picks every place at once: they're fixed the moment it is born, and anyone can compute them from then on.",
     againLugarBoton: "Next prize",
     againLugar: (n, total) => `Place ${n} of ${total} is next.`,
@@ -6580,6 +6585,7 @@ export const T: Record<Lang, Dict> = {
     cuentaSalio: "You signed out.",
     // Textos del 26 de octubre de 2026
     masResultado: "Another list, copy the message and more",
+    masResultadoSinLista: "Copy the message and more",
     // Rules before sealing (November 1, 2026)
     rulesNotePre: "Paste them on Luma, WhatsApp or wherever you announce the draw before you start. They say how the winner is chosen and when the draw's number is published.",
     ctaGoogleCorto: "Sign in with Google",
