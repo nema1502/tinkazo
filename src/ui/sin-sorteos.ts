@@ -20,8 +20,9 @@ import { currentSession } from "./wallet-ui";
  *   entra con su cuenta todavía sin recibir, la principal es «Recibirlos» (no es un cobro): al llegar, se vuelve a mirar.
  *   Sin el regalo y sin nada a la venta, la principal es «Sortear en Prueba», que pasa a Prueba y entra solo con la
  *   cuenta de prueba, con la lista intacta. Con un paquete a la venta, la principal es «Sumar sorteos», que no cobra:
- *   abre la ventana de los paquetes (`pago-paquete.ts`), y Prueba queda a la vista como segunda. El cupón va siempre
- *   como enlace chico. Al llegar el pago se vuelve a mirar y, con sorteos que alcancen, se sella.
+ *   abre la hoja Sumar sorteos (`sumar-sorteos.ts`), y Prueba queda a la vista como segunda. El cupón va siempre
+ *   como botón secundario con su ícono. Al llegar sorteos (el pago, el cupón o el regalo) se vuelve a mirar y, con
+ *   sorteos que alcancen, se sella.
  * - Llegó al tope de sellos del mes, o el portero no contesta: la caja de la red, con su frase y su acción.
  */
 
@@ -74,6 +75,11 @@ export interface OpcionesDeSeAcabaron {
   regalo?: () => Promise<number | null>;
   nuncaTuvo?: () => Promise<boolean | null>;
   aviso?: string;
+  /**
+   * Quién pasa a Prueba y si se puede (la demo, que no cambia de modo de verdad). Sin esto, `practicarEnPrueba` y
+   * `puedeCambiarDeModo` de siempre.
+   */
+  prueba?: { puede: () => boolean; pasar: () => void };
 }
 
 /** Lo que no se sabe del regalo: ni regalo disponible ni si la cuenta tuvo sorteos. */
@@ -130,13 +136,18 @@ async function elegirSinSorteos(): Promise<Exclude<EleccionSinSorteos, "regalo">
  */
 export const TOPE_DE_LECTURA_MS = 1_200;
 
-/** El enlace chico de la ventana: un botón con forma de texto subrayado. */
-function enlaceChico(texto: string, accion: string): HTMLButtonElement {
+/** La etiqueta del cupón, de la misma familia de íconos de la hoja: decorativa, el nombre va en el texto. */
+const ETIQUETA =
+  '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-inline-end:8px"><path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.3" cy="8.3" r=".8" fill="currentColor"/></svg>';
+
+/** Tengo un cupón: un botón secundario, como Sortear en Prueba, con el ícono de la etiqueta. Nunca un enlace subrayado. */
+function botonDelCupon(texto: string, accion: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
-  b.className = "login-link sin-sorteos-enlace";
+  b.className = "mini ghost sin-sorteos-cupon";
   b.dataset.accion = accion;
-  b.textContent = texto;
+  b.innerHTML = ETIQUETA;
+  b.append(texto);
   return b;
 }
 
@@ -183,14 +194,15 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
       despues?.();
     };
     let prueba: HTMLButtonElement | null = null;
-    if (puedeCambiarDeModo()) {
+    const aPrueba = o.prueba ?? { puede: puedeCambiarDeModo, pasar: () => void practicarEnPrueba() };
+    if (aPrueba.puede()) {
       prueba = document.createElement("button");
       prueba.type = "button";
       prueba.dataset.accion = "prueba";
       prueba.textContent = t("pagoSortearEnPrueba");
-      prueba.addEventListener("click", elegir("prueba", () => void practicarEnPrueba()));
+      prueba.addEventListener("click", elegir("prueba", () => aPrueba.pasar()));
     }
-    const cupon = enlaceChico(t("altaTengoCupon"), "cupon");
+    const cupon = botonDelCupon(t("altaTengoCupon"), "cupon");
     cupon.addEventListener("click", elegir("cupon"));
     /** Lo que se supo después de abrir: el regalo disponible, el botón de sumar y si nunca tuvo sorteos. */
     let regalo: number | null = null;
@@ -220,7 +232,7 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
             : t("cupoOfCeroTextoSinVenta");
       texto.textContent = o.aviso ? t(o.aviso) : deSiempre;
       for (const b of [recibir, sumar, prueba]) if (b) b.className = b === principal ? "dlg-main" : "mini ghost";
-      cupon.className = principal === cupon ? "dlg-main" : "login-link sin-sorteos-enlace";
+      cupon.className = principal === cupon ? "dlg-main" : "mini ghost sin-sorteos-cupon";
       // Con el regalo, Sumar sorteos no va (salvo que ya fuera la principal cuando llegó).
       const resto = [recibir, conRegalo && principal !== sumar ? null : sumar, prueba, cupon];
       dlg.pie.replaceChildren(principal, ...resto.filter((b): b is HTMLButtonElement => b !== null && b !== principal));
@@ -284,11 +296,11 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
   });
 }
 
-/** «Sumar sorteos» desde «Se te acabaron»: la ventana de los paquetes. `true` si llegó el pago. */
+/** «Sumar sorteos» desde «Se te acabaron»: la hoja, abierta desde el sello. `true` si sumó sorteos. */
 async function sumarSorteos(): Promise<boolean> {
   try {
     const flujo = await import("./cuenta-lista-flujo");
-    return await flujo.abrirSumarSorteos();
+    return await flujo.abrirSumarSorteos({ desde: "sello" });
   } catch {
     avisarQueNoCargo();
     return false;

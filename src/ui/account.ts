@@ -14,6 +14,10 @@ import { leerCuenta } from "../stellar/cuenta-api";
 import { modoDeRampa, planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
 import { type EstadoDeCuenta, con, monedasHtml, planHtml, saldoHtml, tienditaHtml } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { altaActiva } from "../stellar/alta-config";
+import { sinGrabar } from "../ensayo-modo";
+import { avisarQueNoCargo } from "./aviso-no-cargo";
+import "./hoja.css";
 
 /**
  * El panel de la cuenta.
@@ -314,6 +318,33 @@ function act(s: Open, el: HTMLElement): void {
       closeAccount();
       void import("./canje").then((m) => m.abrirCanje());
       break;
+    case "sumar":
+      // La hoja Sumar sorteos, abierta desde Tu cuenta: el foco vuelve al botón de la cuenta al cerrarla. Tu cuenta se
+      // cierra recién cuando bajó lo que abre la hoja y la sesión de la cuenta sigue viva: si no, queda abierta y se dice.
+      void import("./cuenta-lista-flujo")
+        .then((m) => {
+          if (!m.aplica()) {
+            avisarQueNoCargo();
+            return false;
+          }
+          closeAccount();
+          return m.abrirSumarSorteos({ desde: "cuenta" });
+        })
+        .catch(() => avisarQueNoCargo());
+      break;
+    case "cupon":
+      void import("./cuenta-lista-flujo")
+        .then((m) => {
+          if (!m.aplica()) {
+            avisarQueNoCargo();
+            return false;
+          }
+          closeAccount();
+          // Desde Tu cuenta nadie está sellando: el campo del cupón se abre como al entrar, con Seguir al final.
+          return m.abrirElCupon("cuenta");
+        })
+        .catch(() => avisarQueNoCargo());
+      break;
     case "tienda-qr":
       s.tiendaQr = !s.tiendaQr;
       paint(s);
@@ -423,6 +454,28 @@ function esteAparatoSella(persona: string): boolean {
 }
 
 /**
+ * Sumar sorteos y Tengo un cupón, debajo de la red y el saldo: en la red principal, con una cuenta de Google o de correo,
+ * el acceso por cupón a la vista y fuera de la demo, el ensayo y el stand. En un aparato que sella con la llave no salen:
+ * lo comprado y el cupón suman del lado de la cuenta de Google, y la llave no los puede gastar. Salen aunque la venta esté
+ * cerrada: la hoja tiene el regalo si toca, el cupón y el QR Muy pronto.
+ */
+function sumarALaVista(view: AccountView): boolean {
+  if (network.name !== "mainnet") return false;
+  const via = viaDe(view.label);
+  if (via !== "google" && via !== "email") return false;
+  if (!altaActiva() || sinGrabar()) return false;
+  return !esteAparatoSella(view.address);
+}
+
+function sumarHtml(): string {
+  return (
+    `<div class="hoja acct-sumar">` +
+    `<button type="button" class="cuadro" data-k="sumar" data-ico="mas">${esc(t("cupoOfSumar"))}</button>` +
+    `<button type="button" class="cuadro" data-k="cupon" data-ico="etiqueta">${esc(t("altaTengoCupon"))}</button></div>`
+  );
+}
+
+/**
  * Arma todo el contenido de la tarjeta. Se llama al abrir, cuando llega el
  * historial y cuando cambia el idioma: conserva dónde estaba el scroll y qué
  * botón tenía el foco, así que cambiar de idioma no hace perder el lugar.
@@ -482,6 +535,7 @@ function paint(s: Open): void {
       : `<span class="acct-badge net${mainnet ? " main" : ""}">${esc(t(mainnet ? "acctNetMain" : "acctNetTest"))}</span>`) + `${sinGrifo}${balance}</div>` +
     (fund ? `<div class="acct-badges">${fund}</div>` : "") +
     `<a class="acct-link" data-k="explorer" href="${esc(accountUrl(view.address))}" target="_blank" rel="noopener">${esc(t("fundExplorer"))}</a></section>` +
+    (sumarALaVista(view) ? sumarHtml() : "") +
     // Cargar saldo, monedas, tiendita y plan del equipo: cada una detrás de su bandera (nada sale con todas apagadas).
     (modoDeRampa() === "apagada" ? "" : saldoHtml({ aviso: s.aviso }, t)) +
     (s.cuenta === null ? "" : monedasHtml(s.cuenta, t) + tienditaHtml(s.cuenta, { idioma: getLang(), qr: s.tiendaQr }, t)) +

@@ -3,7 +3,7 @@ import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
 import { hastaDelGratisMes } from "../plazo-del-gratis-mes";
 import { campanasActivo } from "../campana/bandera";
 import { VIDA_PREMIO_MS, esInvitada, leerPremio, marcarPremio, soltarInvitada, soltarPremio } from "../campana/invitada";
-import { compraQrActiva } from "../stellar/alta-config";
+import { altaActiva, compraQrActiva } from "../stellar/alta-config";
 import { network } from "../stellar/config";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { enPractica, sinGrabar } from "../ensayo-modo";
@@ -610,49 +610,161 @@ export async function abrirParaElError(para: "sello" | "sorteo", volverA: HTMLEl
 }
 
 /**
- * «Sumar sorteos» con la cuenta ya lista (la ventana de los paquetes, `pago-paquete.ts`), con el servidor de las altas y
- * la sesión de ahora. Lo abren «Se te acabaron los sorteos oficiales» y la línea del cupo. Sin la compra en el build, o
- * fuera de Oficial con una cuenta de Google o de correo, no abre nada. `true` si llegó el pago. Nunca lanza.
+ * Tengo un cupón: el paso de la cuenta abierto en el campo del cupón. Desde el sello, como cuando el sello falló por la
+ * cuenta (`abrirParaElError`), con Sellar la lista al final. Desde Tu cuenta o la línea del cupo nadie está sellando: se
+ * abre como al entrar, con Seguir al final, igual que Tus dólares digitales. `true` si siguió con la cuenta lista.
  */
-export async function abrirSumarSorteos(o: { producto?: string | null } = {}): Promise<boolean> {
+export async function abrirElCupon(desde: import("./sumar-sorteos-vista").DesdeDeLaHoja, volverA: HTMLElement | null = null): Promise<boolean> {
+  if (desde === "sello") return abrirParaElError("sello", volverA, { cupon: "escribir" });
   if (!aplica()) return false;
-  let mods: [typeof import("./pago-paquete"), typeof import("../stellar/wallet-pollar"), typeof import("./wallet-ui"), typeof import("./cuenta-lista-acceso"), typeof import("./cuenta-estado")];
+  return abrirPaso("entrada", { volverA, cupon: "escribir", ...(alSorteo() ? { aPedido: "otro" as const } : {}) });
+}
+
+/**
+ * Si este aparato sella con la llave de quien está adentro (detrás de `VITE_LLAVE`), como lo mira Tu cuenta. Lo comprado
+ * y el cupón suman del lado de la cuenta de Google o de correo, y la llave todavía no los puede gastar. Nunca lanza.
+ */
+async function selloConLaLlave(cuenta: string | null): Promise<boolean> {
+  if (!cuenta || !(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   try {
-    mods = await Promise.all([import("./pago-paquete"), import("../stellar/wallet-pollar"), import("./wallet-ui"), import("./cuenta-lista-acceso"), import("./cuenta-estado")]);
+    const { hayCuentaGuardada } = await import("../llave/sin-resolver");
+    return hayCuentaGuardada(network.name === "mainnet" ? "mainnet" : "testnet", localStorage, cuenta);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * «Sumar sorteos»: la hoja con todas las formas de conseguir sorteos oficiales que andan para esta cuenta
+ * (`sumar-sorteos.ts`), con el servidor de las altas y la sesión de ahora. La abren la ventana «Se te acabaron los
+ * sorteos oficiales» (`desde: "sello"`), la línea del cupo (`"ficha"`, lo que vale sin decir nada) y Tu cuenta
+ * (`"cuenta"`). Se abre también sin la venta a la vista, con lo que no se compra (el regalo y el cupón) y el QR Muy
+ * pronto. En un aparato que sella con la llave, la hoja no ofrece pagar ni el cupón (la llave no los puede gastar): el
+ * regalo del mes y el QR Muy pronto. Fuera de Oficial con una cuenta de Google o de correo no abre nada. Lo que elige la
+ * persona sigue acá: pagar abre la ventana de los paquetes (`pago-paquete.ts`) con el producto y la cantidad, el cupón
+ * abre su campo en «Dejá tu cuenta lista» (como al entrar, salvo desde el sello) y Prueba pasa a Prueba. Devuelve `true`
+ * si sumó sorteos, por el pago, el cupón o el regalo. Nunca lanza.
+ */
+export async function abrirSumarSorteos(o: { producto?: string | null; desde?: import("./sumar-sorteos-vista").DesdeDeLaHoja } = {}): Promise<boolean> {
+  if (!aplica()) return false;
+  const desde = o.desde ?? "ficha";
+  const volverA = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  let mods: [
+    typeof import("./pago-paquete"),
+    typeof import("../stellar/wallet-pollar"),
+    typeof import("./wallet-ui"),
+    typeof import("./cuenta-lista-acceso"),
+    typeof import("./cuenta-estado"),
+    typeof import("./sumar-sorteos"),
+    typeof import("./modo-ui"),
+    typeof import("../stellar/alta-oferta"),
+  ];
+  try {
+    mods = await Promise.all([
+      import("./pago-paquete"),
+      import("../stellar/wallet-pollar"),
+      import("./wallet-ui"),
+      import("./cuenta-lista-acceso"),
+      import("./cuenta-estado"),
+      import("./sumar-sorteos"),
+      import("./modo-ui"),
+      import("../stellar/alta-oferta"),
+    ]);
   } catch (e) {
     console.warn("[tinkazo] no se pudo bajar la ventana de sumar sorteos", e);
     avisarQueNoCargo();
     return false;
   }
-  const [paquete, wp, ui, { fuenteDelAcceso }, { ocultarCorreo }] = mods;
+  const [paquete, wp, ui, { fuenteDelAcceso }, { ocultarCorreo }, hoja, modo, { ofertaContesto }] = mods;
   try {
     const sesion = sesionDelAcceso(wp, ui);
     const acceso = fuenteDelAcceso(sesion);
-    if (typeof acceso !== "object") return false;
-    const { oferta, orden, pago, saldo } = acceso;
-    if (!oferta || !orden || !pago) return false;
+    const conAcceso = typeof acceso === "object" ? acceso : null;
+    const cuenta = ui.currentSession()?.address ?? null;
+    // Con la llave, ni la venta ni el cupón: lo que sumen no lo puede gastar.
+    const conLlave = await selloConLaLlave(cuenta);
+    // La venta: solo con la compra a la vista (las tres de `AccesoDelPaso` existen solo así). Sin ella no se pregunta nada.
+    const venta =
+      !conLlave && conAcceso?.oferta && conAcceso.orden && conAcceso.pago ? { oferta: conAcceso.oferta, orden: conAcceso.orden, pago: conAcceso.pago, saldo: conAcceso.saldo } : null;
     // La compra con QR, solo con su bandera en el build: apagada, no se baja nada ni se pregunta nada.
-    const qr = compraQrActiva() ? await compraConQr(wp, ui, sesion, { oferta, refrescarCupo: () => acceso.refrescarCupo() }) : null;
+    const qr = venta && conAcceso && compraQrActiva() ? await compraConQr(wp, ui, sesion, { oferta: venta.oferta, refrescarCupo: () => conAcceso.refrescarCupo() }) : null;
     // Con una compra con QR ya cargada el dinero puede estar en camino: Tu compra la retoma donde quedó.
     const enCurso = qr?.compraQr.abierta?.cargada ? qr.compraQr.abierta.producto : null;
     if (qr && enCurso) {
       qr.alQr(enCurso);
       return false;
     }
-    return await paquete.abrirSumarSorteos(
-      {
-        oferta: () => oferta(),
-        // La cantidad, solo con el producto por unidad: un paquete fijo se pide como siempre.
-        orden: (p, n) => (n === undefined ? orden(p) : orden(p, n)),
-        pago: (id) => pago(id),
-        refrescarCupo: () => acceso.refrescarCupo(),
-        ...(saldo ? { saldo } : {}),
+    const eleccion = await hoja.abrirHojaDeSumar({
+      desde,
+      venta: venta !== null,
+      cupon: altaActiva() && !conLlave,
+      qrActiva: compraQrActiva(),
+      puedePrueba: () => modo.puedeCambiarDeModo(),
+      regalo: async () => (await leerElRegalo()).disponible,
+      // Vacío porque el servidor de precios no contestó es `null`: la fila de pagar sale sin precio. Vacío contestado es
+      // la venta en pausa: no se ofrece pagar.
+      oferta: async () => {
+        if (!venta) return { alta: null, paquetes: [] };
+        const o = await venta.oferta();
+        return o.paquetes.length > 0 || ofertaContesto() ? o : null;
       },
-      { correo: ocultarCorreo(ui.currentSession()?.mail ?? ""), producto: o.producto ?? null, ...(qr ? { alQr: qr.alQr, medio: qr.medio } : {}) },
-    );
+      // Desde el sello y la ficha ya tiene acceso: por eso llegó ahí. Desde Tu cuenta, lo que ya leyó la línea del cupo.
+      acceso: desde === "cuenta" ? () => accesoDeLaCuenta(cuenta) : async () => true,
+      recibir: () => recibirRegalo(),
+    });
+    switch (eleccion.que) {
+      case "regalo":
+        return true;
+      case "cupon":
+        if (conLlave) return false;
+        return await abrirElCupon(desde, volverA);
+      case "prueba":
+        modo.practicarEnPrueba();
+        return false;
+      case "pagar": {
+        if (!venta || !conAcceso) return false;
+        const { oferta, orden, pago, saldo } = venta;
+        return await paquete.abrirSumarSorteos(
+          {
+            oferta: () => oferta(),
+            // La cantidad, solo con el producto por unidad: un paquete fijo se pide como siempre.
+            orden: (p, n) => (n === undefined ? orden(p) : orden(p, n)),
+            pago: (id) => pago(id),
+            refrescarCupo: () => conAcceso.refrescarCupo(),
+            ...(saldo ? { saldo } : {}),
+          },
+          {
+            correo: ocultarCorreo(ui.currentSession()?.mail ?? ""),
+            producto: o.producto ?? null,
+            ...(eleccion.cantidad !== null ? { cantidad: eleccion.cantidad } : {}),
+            // Desde el sello, pagar desde otra app puede tardar: Prueba queda a un toque en el pie.
+            ...(desde === "sello" && modo.puedeCambiarDeModo() ? { conPrueba: () => void modo.practicarEnPrueba() } : {}),
+            ...(qr ? { alQr: qr.alQr, medio: qr.medio } : {}),
+          },
+        );
+      }
+      default:
+        return false;
+    }
   } catch (e) {
     console.warn("[tinkazo] no se pudo abrir la ventana de sumar sorteos", e);
     return false;
+  }
+}
+
+/**
+ * Si la cuenta tiene acceso al modo Oficial, como lo mira la línea del cupo: lo oficial que trae el estado del patrocinio
+ * (casi siempre ya leído). `null` si no se sabe. Nunca lanza.
+ */
+async function accesoDeLaCuenta(cuenta: string | null): Promise<boolean | null> {
+  if (!cuenta) return null;
+  try {
+    const { estadoDelPatrocinio } = await import("../stellar/patrocinador");
+    const e = await estadoDelPatrocinio(cuenta);
+    if (e.rige === "cerrado" || !e.oficial) return null;
+    return e.oficial.acceso;
+  } catch {
+    return null;
   }
 }
 

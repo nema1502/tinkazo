@@ -5,11 +5,13 @@ import type { PreciosDeAlta, ResultadoDeAlta } from "./stellar/alta-api";
 import { banderasDeAlta, compraQrActiva } from "./stellar/alta-config";
 import { ofertaDe, recargoQrDe } from "./stellar/alta-oferta";
 import { medioDeEstaCuenta, medioPorDefecto } from "./ui/medio-de-pago";
+import { vistaDeLaHoja } from "./ui/sumar-sorteos-vista";
 
 /**
- * Con la compra con QR apagada (`VITE_COMPRA_QR`, que nace apagada), nada de lo que se ve hoy cambia: las banderas de
- * siempre dan lo mismo, el camino de pago es el de hoy (otra app y sin enlace), lo que se ofrece es lo mismo aunque el
- * servidor anuncie el recargo del QR, y el diccionario solo suma claves nuevas.
+ * Con la compra con QR apagada (`VITE_COMPRA_QR`, que nace apagada), lo único del QR que se ve es la fila Muy pronto de la
+ * hoja Sumar sorteos, que no paga ni pide nada. Lo demás no cambia: las banderas de siempre dan lo mismo, el camino de
+ * pago es el de hoy (otra app y sin enlace), lo que se ofrece es lo mismo aunque el servidor anuncie el recargo del QR,
+ * y el diccionario solo suma claves nuevas.
  */
 
 const VALORES = [undefined, "0", "1"] as const;
@@ -21,6 +23,20 @@ function antes(env: Record<string, string | undefined>, red: string) {
   const alta = env.VITE_ALTA === "1" && !!env.VITE_PATROCINIO_URL_MAINNET;
   return { alta, libre: env.VITE_ALTA_LIBRE === "1" && env.VITE_ALTA !== "1", pago: alta && env.VITE_ALTA_PAGO === "1", sorteoServidor: alta && env.VITE_SORTEO_SERVIDOR === "1" };
 }
+
+describe("con la compra con QR apagada, lo único del QR a la vista es la fila Muy pronto de la hoja", () => {
+  it("la fila sale en la hoja con la compra apagada, abre su vista y no paga, y con la compra prendida no sale", () => {
+    for (const idioma of ["es", "en"] as const)
+      for (const desde of ["sello", "ficha", "cuenta"] as const) {
+        const base = { desde, idioma, regalo: null, venta: false, oferta: null, acceso: null, cupon: true, puedePrueba: true };
+        const apagada = vistaDeLaHoja({ ...base, qrActiva: compraQrActiva() });
+        expect(apagada.qr?.abre).toBe("vista");
+        expect(apagada.qr?.marca).toBe(idioma === "es" ? "Muy pronto" : "Coming soon");
+        expect(apagada.tecla).toBeNull();
+        expect(vistaDeLaHoja({ ...base, qrActiva: true }).qr).toBeNull();
+      }
+  });
+});
 
 describe("con la compra con QR apagada no cambia nada de lo que se ve hoy", () => {
   it("las banderas de siempre dan lo mismo que antes, y la del QR apagada, en todas las combinaciones sin VITE_COMPRA_QR", () => {

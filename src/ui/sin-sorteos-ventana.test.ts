@@ -5,7 +5,7 @@ import type { Oferta } from "../stellar/alta-oferta";
 /**
  * La ventana «Se te acabaron los sorteos oficiales», caso por caso: sin venta, con venta y quien nunca tuvo sorteos
  * oficiales. Un título, una línea y una sola acción principal; «Sortear en Prueba» pasa a Prueba con la cuenta de prueba
- * y nunca va gris; el cupón queda como enlace chico. En jsdom, sin red y sin reloj.
+ * y nunca va gris; el cupón queda como botón secundario con su ícono. En jsdom, sin red y sin reloj.
  */
 
 const h = vi.hoisted(() => ({
@@ -64,7 +64,7 @@ afterEach(() => {
 });
 
 describe("sin venta", () => {
-  it("título, la línea de que en Prueba no cuenta y Sortear en Prueba como única principal, con el cupón de enlace chico", async () => {
+  it("título, la línea de que en Prueba no cuenta y Sortear en Prueba como única principal, con el cupón como botón secundario", async () => {
     const m = await cargar();
     void m.ventana.abrirSeAcabaron({ oferta: async () => SIN_NADA });
     await soltar();
@@ -75,8 +75,20 @@ describe("sin venta", () => {
     const cupon = accion("cupon");
     expect(cupon?.textContent).toBe("Tengo un cupón");
     expect(cupon?.classList.contains("dlg-main")).toBe(false);
-    expect(cupon?.classList.contains("sin-sorteos-enlace")).toBe(true);
+    expect(cupon?.classList.contains("sin-sorteos-cupon")).toBe(true);
     expect(accion("comprar")).toBeNull();
+  });
+
+  it("Tengo un cupón es un botón con el ícono de la etiqueta, nunca un enlace subrayado", async () => {
+    const m = await cargar();
+    void m.ventana.abrirSeAcabaron({ oferta: async () => SIN_NADA });
+    await soltar();
+    const cupon = accion("cupon");
+    expect(cupon?.tagName).toBe("BUTTON");
+    expect(cupon?.classList.contains("login-link")).toBe(false);
+    expect(cupon?.classList.contains("sin-sorteos-enlace")).toBe(false);
+    expect(cupon?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(dlg().querySelector(".login-link")).toBeNull();
   });
 
   it("en inglés, los textos del plan letra por letra", async () => {
@@ -121,7 +133,7 @@ describe("sin venta", () => {
 });
 
 describe("con venta", () => {
-  it("la línea de sumar, Sumar sorteos como principal, Sortear en Prueba a la vista y el cupón de enlace chico", async () => {
+  it("la línea de sumar, Sumar sorteos como principal, Sortear en Prueba a la vista y el cupón como botón secundario", async () => {
     const m = await cargar(true);
     void m.ventana.abrirSeAcabaron({ oferta: async () => CON_PAQUETE });
     await soltar();
@@ -131,8 +143,8 @@ describe("con venta", () => {
     const prueba = accion("prueba");
     expect(prueba?.textContent).toBe("Sortear en Prueba");
     expect(prueba?.classList.contains("dlg-main")).toBe(false);
-    expect(accion("cupon")?.classList.contains("sin-sorteos-enlace")).toBe(true);
-    // El orden del pie: la principal, la segunda y el enlace chico.
+    expect(accion("cupon")?.classList.contains("sin-sorteos-cupon")).toBe(true);
+    // El orden del pie: la principal, la segunda y el cupón.
     expect([...dlg().querySelectorAll<HTMLElement>(".dlg-pie > button")].map((b) => b.dataset.accion)).toEqual(["comprar", "prueba", "cupon"]);
   });
 
@@ -187,7 +199,7 @@ describe("quien nunca tuvo sorteos oficiales", () => {
     // la de Prueba, que no le dice que los va a recibir. Los botones, los del caso sin venta.
     expect(linea()).toBe("Hoy ya se entregaron los sorteos gratis. Podés recibirlos más tarde.");
     expect(principales().map((b) => b.textContent)).toEqual(["Sortear en Prueba"]);
-    expect(accion("cupon")?.classList.contains("sin-sorteos-enlace")).toBe(true);
+    expect(accion("cupon")?.classList.contains("sin-sorteos-cupon")).toBe(true);
   });
 
   it("lo mismo en inglés", async () => {

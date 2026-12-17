@@ -146,6 +146,9 @@ describe("comprar el primer paquete", () => {
       const cambio = panel()?.querySelector<HTMLElement>('[data-pago="cambio"]');
       expect(cambio?.textContent).toBe(t("compraEstoy"));
       expect(panel()?.firstElementChild).toBe(cambio);
+      // Fuera de la hoja, con el estilo de siempre de Dejá tu cuenta lista: la forma de tono solo existe dentro de la hoja.
+      expect(cambio?.className).toBe("cl-texto pago-cambio");
+      expect(panel()?.querySelector<HTMLElement>('details[data-pago="detalles"] > summary')?.dataset.ico).toBeUndefined();
       await tocar(cambio);
       expect(localStorage.getItem("tinkazo:medio-de-pago")).toBe("qr");
       expect(alQr).toHaveBeenCalledTimes(1);

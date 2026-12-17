@@ -17,6 +17,7 @@ import { TOPE_TOKEN_MS, VENTANA_TOKEN_MS } from "../stellar/pollar-config";
 import { type SaldoDeDolares, alcanza, faltaPara } from "../stellar/saldo-dolares";
 import type { Texto } from "./cuenta-lista-estado";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
+import "./hoja.css";
 import { recordarMedio } from "./medio-de-pago";
 import { type PanelArmado, panelDeLaOrden } from "./pago-panel";
 import { type FaseDelSaldo, type PagoConSaldo, type SaldoCorto, lineaDelSaldo, mediosConSaldo, textoDelCorto, trasPagar, vistaDelSaldo } from "./pago-saldo";
@@ -483,7 +484,33 @@ export interface OpcionesDeSumar {
   medio?: "qr" | "app";
   /** Dónde se recuerda la elección: el navegador por defecto, `null` para no recordarla (la demo). */
   almacenDelMedio?: Pick<Storage, "getItem" | "setItem"> | null;
+  /**
+   * La cantidad que ya se eligió en la hoja Sumar sorteos. Con el producto por unidad y una cantidad que el servidor
+   * acepta, la ventana arranca pidiendo la orden de esa cantidad, sin su paso de cuántos. Sin esto, como siempre.
+   */
+  cantidad?: number;
+  /**
+   * Quién pasa a Prueba. Con esto, Sortear en Prueba va en el pie mientras se espera el pago (desde el sello: pagar desde
+   * otra app puede tardar minutos y el evento no para). Cierra la ventana, sin el pago, y lo llama.
+   */
+  conPrueba?: () => void;
 }
+
+/**
+ * El ícono de cada acción secundaria: en la hoja todas son botones de tono con su ícono, las que eran texto chico y las
+ * que eran botones de al lado (otro paquete, la otra forma de pagar).
+ */
+const ICONO_DE_ACCION: Partial<Record<AccionDelPaquete, string>> = {
+  "ya-pague": "listo",
+  "mirar-ya": "listo",
+  "no-llego": "cerrar",
+  "saldo-otro-medio": "celular",
+  "medio-app": "celular",
+  "medio-saldo": "pago",
+  elegir: "pago",
+};
+/** El ícono de la tecla principal, por lo que dice: pagar lleva el celular y Ya pagué el tilde. Las demás, sin ícono. */
+const ICONO_DE_LA_PRINCIPAL: Readonly<Record<string, string>> = { pagoSeguirTotal: "celular", pagoYaPague: "listo" };
 
 /**
  * Abre «Sumar sorteos» y espera. `true` si llegó el pago (los sorteos ya están en la cuenta); `false` si se cerró sin
@@ -511,6 +538,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
 
   const dlg = abrirDialogo({
     titulo: t("cupoOfSumar"),
+    forma: "hoja",
     onCerrar: () => {
       cerrada = true;
       sondeo?.parar();
@@ -527,9 +555,26 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
   const estado = lineaDeEstado();
   const principal = botonPrincipal("");
   dlg.pie.append(estado, principal);
+  /** Sortear en Prueba en el pie, solo si quien abrió la ventana sabe pasar a Prueba. */
+  const prueba = o.conPrueba ? document.createElement("button") : null;
+  if (prueba && o.conPrueba) {
+    const pasar = o.conPrueba;
+    prueba.type = "button";
+    prueba.className = "hoja-tono";
+    prueba.dataset.accion = "prueba";
+    prueba.dataset.ico = "prueba";
+    prueba.addEventListener("click", () => {
+      if (cerrada) return;
+      dlg.cerrar();
+      pasar();
+    });
+    dlg.pie.append(prueba);
+  }
 
   const panelDe_ = (p: PanelDePago): HTMLElement => {
-    panelArmado = panelDeLaOrden(panelArmado, p, getLang(), { alCambiar: () => alQr() });
+    // Cuánto valen los sorteos del producto por unidad, como un dato más del panel: el paso de cuántos ya no siempre se ve.
+    const vigencia = e.elegido?.unidad ? { vigencia: e.elegido.dias } : {};
+    panelArmado = panelDeLaOrden(panelArmado, p, getLang(), { alCambiar: () => alQr(), enHoja: true, ...vigencia });
     return panelArmado.el;
   };
 
@@ -578,8 +623,10 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     for (const s of v.secundarios) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = s.forma === "texto" ? "cl-texto" : "cl-secundario";
+      b.className = "hoja-tono";
       b.dataset.accion = s.accion;
+      const icono = ICONO_DE_ACCION[s.accion];
+      if (icono) b.dataset.ico = icono;
       if (s.producto) b.dataset.producto = s.producto;
       b.textContent = poner(s);
       b.disabled = s.apagado;
@@ -595,10 +642,19 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     if (p.producto) principal.dataset.producto = p.producto;
     else delete principal.dataset.producto;
     principal.textContent = poner(p);
+    const icoPrincipal = ICONO_DE_LA_PRINCIPAL[p.clave];
+    if (icoPrincipal) principal.dataset.ico = icoPrincipal;
+    else delete principal.dataset.ico;
     principal.disabled = p.apagado;
     if (p.ocupado) principal.setAttribute("aria-busy", "true");
     else principal.removeAttribute("aria-busy");
     estado.textContent = v.estado ? poner(v.estado) : "";
+    if (prueba) {
+      prueba.textContent = t("pagoSortearEnPrueba");
+      // Con poco alto queda solo el ícono (hoja.css): el nombre se lee al pasar por encima.
+      prueba.title = t("pagoSortearEnPrueba");
+      prueba.hidden = e.fase === "listo";
+    }
     // Lo mismo que dice la principal apagada se oye, no se ve dos veces.
     estado.classList.toggle("sr-only", !!v.estado && p.apagado && v.estado.clave === p.clave);
     // El foco no se pierde con el repintado: el mismo «Copiar» si sigue ahí, o la principal. En el contador, el mismo
@@ -796,8 +852,14 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     }
     // Un paquete fijo nombrado por quien abrió la ventana, directo a pagarlo, como siempre.
     if (nombrado && !nombrado.unidad) return elegirPaquete(nombrado);
-    // El producto por unidad: primero cuántos, con el contador en la cantidad inicial.
+    // El producto por unidad: primero cuántos, con el contador en la cantidad inicial. Si la hoja ya eligió una cantidad
+    // que el servidor acepta, directo a pedir la orden de esa cantidad.
     const primero = e.paquetes[0];
+    if (primero?.unidad && o.cantidad !== undefined && cantidadesDe(primero.unidad).includes(o.cantidad)) {
+      e.cantidad = o.cantidad;
+      e.fase = "elegir";
+      return elegirPaquete(primero);
+    }
     if (primero?.unidad) {
       e.cantidad = cantidadDe(e, primero.unidad);
       e.fase = "elegir";

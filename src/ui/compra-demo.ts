@@ -8,6 +8,7 @@ import { type AccionDeCompra, type LoQueSeSabe, type PantallaDeCompra, type Perm
 import { type AccionDeAfuera, type AvisoDelMotor, type DetalleDePantalla, type MotorDeCompra, type VentanaDeCompra, abrirCompra, aparatoDeEsteNavegador } from "./compra-qr";
 import { type CompraDePaquetes, abrirSumarSorteos } from "./pago-paquete";
 import { qrDataUrl } from "./qr";
+import type { FuentesDeLaHoja } from "./sumar-sorteos";
 
 /**
  * La demo de la compra con QR: la ventana Tu compra de verdad, con órdenes inventadas y sin red. Solo en la máquina de
@@ -538,6 +539,69 @@ function sumarDeMentira(reloj: () => number): CompraDePaquetes {
   };
 }
 
+/* ================================================================== la hoja Sumar sorteos, de mentira */
+
+/**
+ * Los escenarios de la hoja Sumar sorteos, para mirarla en el navegador: la hoja de verdad con fuentes de mentira y sin
+ * red. Lo que se elige en la hoja no sigue a ningún lado: la nota de la demo lo dice.
+ */
+export const ESCENARIOS_DE_SUMAR = ["hoja-hoy", "hoja-regalo", "hoja-venta-regalo", "hoja-sello", "hoja-qr", "pagar", "se-acabaron"] as const;
+export type EscenarioDeSumar = (typeof ESCENARIOS_DE_SUMAR)[number];
+
+const NOMBRES_DE_SUMAR: Record<EscenarioDeSumar, Bil> = {
+  "hoja-hoy": { es: "Sumar sorteos, desde Tu cuenta, hoy", en: "Add draws, from Your account, today" },
+  "hoja-regalo": { es: "Sumar sorteos, con los del mes", en: "Add draws, with this month's" },
+  "hoja-venta-regalo": { es: "Sumar sorteos, con venta y los del mes", en: "Add draws, with sales and this month's" },
+  "hoja-sello": { es: "Sumar sorteos, desde el sello", en: "Add draws, from sealing" },
+  "hoja-qr": { es: "Sumar sorteos, el QR del banco", en: "Add draws, the bank QR" },
+  pagar: { es: "El paso de pagar", en: "The pay step" },
+  "se-acabaron": { es: "Se te acabaron, sin venta", en: "Out of draws, no sales" },
+};
+
+const UNIDAD_DEMO: ProductoALaVenta = { id: "sorteo", usdc: "0.5", sorteos: 1, dias: 365, unidad: { minimo: 1, maximo: 50, paso: 1 } };
+
+/** Las fuentes de mentira de cada escenario de la hoja. */
+function fuentesDeMentira(e: EscenarioDeSumar): FuentesDeLaHoja {
+  const venta = e === "hoja-venta-regalo" || e === "hoja-sello";
+  const regalo = e === "hoja-regalo" || e === "hoja-venta-regalo";
+  return {
+    desde: e === "hoja-sello" ? "sello" : "cuenta",
+    venta,
+    cupon: true,
+    qrActiva: false,
+    puedePrueba: () => true,
+    regalo: async () => (regalo ? 5 : null),
+    oferta: async () => ({ alta: null, paquetes: [UNIDAD_DEMO] }),
+    acceso: async () => true,
+    recibir: () => new Promise((r) => setTimeout(() => r("dado"), PAUSA_MS)),
+  };
+}
+
+/** Abre un escenario de la hoja. `nota` dice a dónde seguiría lo elegido. */
+async function abrirEscenarioDeSumar(e: EscenarioDeSumar, nota: HTMLElement, reloj: () => number): Promise<void> {
+  if (e === "pagar") {
+    const { abrirSumarSorteos: abrirPago } = await import("./pago-paquete");
+    void abrirPago(sumarDeMentira(reloj), { correo: "a•••@example.org", almacenDelMedio: null, conPrueba: () => (nota.textContent = `${tx(TEXTOS.afuera)} ${t("pagoSortearEnPrueba")}.`) });
+    return;
+  }
+  if (e === "se-acabaron") {
+    const { abrirSeAcabaron } = await import("./sin-sorteos");
+    // Prueba no cambia el modo de verdad: solo lo dice la nota.
+    void abrirSeAcabaron({
+      oferta: async () => ({ alta: null, paquetes: [] }),
+      regalo: async () => null,
+      nuncaTuvo: async () => null,
+      prueba: { puede: () => true, pasar: () => (nota.textContent = `${tx(TEXTOS.afuera)} ${t("pagoSortearEnPrueba")}.`) },
+    });
+    return;
+  }
+  const { abrirHojaDeSumar } = await import("./sumar-sorteos");
+  const eleccion = abrirHojaDeSumar(fuentesDeMentira(e === "hoja-qr" ? "hoja-hoy" : e));
+  if (e === "hoja-qr") setTimeout(() => document.querySelector<HTMLElement>('[data-hoja="sumar"] [data-accion="qr"]')?.click(), 1_400);
+  const r = await eleccion;
+  if (r.que !== "cerrar") nota.textContent = `${tx(TEXTOS.afuera)} ${r.que}.`;
+}
+
 /* ================================================================== la lista de compras de mentira */
 
 let abierta: VentanaDeCompra | null = null;
@@ -615,6 +679,22 @@ export function montarDemoDeCompra(o: OpcionesDeLaDemo = {}): boolean {
   });
   li.append(sumar);
   lista.append(li);
+  // La hoja Sumar sorteos y lo que abre, con fuentes de mentira.
+  for (const e of ESCENARIOS_DE_SUMAR) {
+    const fila = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.hojaDemo = e;
+    b.textContent = tx(NOMBRES_DE_SUMAR[e]);
+    b.addEventListener("click", () => {
+      nota.textContent = "";
+      abierta?.cerrar();
+      abierta = null;
+      void abrirEscenarioDeSumar(e, nota, o.reloj ?? (() => Date.now())).catch(() => undefined);
+    });
+    fila.append(b);
+    lista.append(fila);
+  }
   panel.append(titulo, linea, lista, nota);
   document.body.append(panel);
   return true;

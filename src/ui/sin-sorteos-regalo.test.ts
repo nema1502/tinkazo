@@ -5,7 +5,7 @@ import { SIN_OFERTA, type Oferta } from "../stellar/alta-oferta";
 
 /**
  * «Se te acabaron los sorteos oficiales» con el regalo de quien entra con su cuenta: con el regalo disponible,
- * «Recibirlos» va primero y es la principal, con «Sortear en Prueba» a la vista y el cupón de enlace chico; sin él, la
+ * «Recibirlos» va primero y es la principal, con «Sortear en Prueba» a la vista y el cupón como botón secundario; sin él, la
  * tabla de siempre (Sortear en Prueba, o Sumar sorteos con la venta). Quien nunca tuvo sorteos ve el título que lo dice.
  * Y la compuerta del sello: al recibirlo, se vuelve a mirar y se sella. El servidor, el flujo y la red son de mentira.
  */
@@ -17,6 +17,11 @@ const h = vi.hoisted(() => ({
   recibe: "dado" as "dado" | "lleno" | "ya" | "lleno-con-sorteos" | "ya-con-sorteos" | "sin-sorteos" | "error",
   recibidos: 0,
   accesos: [] as unknown[],
+  /** Lo que vende el servidor cuando la ventana lo lee sola (sin `oferta`): nada, salvo que la prueba diga otra cosa. */
+  oferta: { alta: null, paquetes: [] } as Oferta,
+  /** Lo que devuelve la hoja Sumar sorteos, y con qué se abrió. */
+  suma: false,
+  hojas: [] as unknown[],
 }));
 
 vi.mock("./cuenta-lista-flujo", () => ({
@@ -28,9 +33,13 @@ vi.mock("./cuenta-lista-flujo", () => ({
     if (h.recibe !== "error") h.regalo = null;
     return h.recibe;
   },
-  abrirSumarSorteos: async () => false,
+  abrirSumarSorteos: async (o: unknown) => {
+    h.hojas.push(o);
+    return h.suma;
+  },
   abrirParaElError: async () => false,
 }));
+vi.mock("../stellar/alta-oferta", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-oferta")>()), leerOferta: async () => h.oferta }));
 vi.mock("../stellar/acceso-oficial", () => ({ consultarAcceso: async () => h.accesos.shift() }));
 vi.mock("./modo-ui", () => ({ practicarEnPrueba: vi.fn(), puedeCambiarDeModo: () => true }));
 vi.mock("./red", () => ({ mostrarSinPatrocinio: vi.fn(async () => undefined) }));
@@ -58,6 +67,9 @@ beforeEach(() => {
   h.recibe = "dado";
   h.recibidos = 0;
   h.accesos = [];
+  h.oferta = { alta: null, paquetes: [] };
+  h.suma = false;
+  h.hojas = [];
 });
 
 describe("«Se te acabaron» con el regalo", () => {
@@ -68,10 +80,10 @@ describe("«Se te acabaron» con el regalo", () => {
     expect(pie()[0]?.dataset.accion).toBe("regalo");
     expect(principales()).toEqual([t("cupoOfRecibir")]);
     expect(textoDeLaVentana()).toBe("Ya podés recibir tus 3 sorteos gratis.");
-    // Sortear en Prueba sigue a la vista como segunda, y el cupón como enlace chico.
+    // Sortear en Prueba sigue a la vista como segunda, y el cupón como botón secundario.
     expect(pie().map((b) => b.dataset.accion)).toEqual(["regalo", "prueba", "cupon"]);
     expect(pie()[1]?.textContent).toBe(t("pagoSortearEnPrueba"));
-    expect(pie()[2]?.classList.contains("sin-sorteos-enlace")).toBe(true);
+    expect(pie()[2]?.classList.contains("sin-sorteos-cupon")).toBe(true);
     expect(titulo()).toBe(t("cupoOfCeroTitulo"));
     cerrarLaVentana();
   });
@@ -242,6 +254,53 @@ describe("la compuerta del sello con el regalo", () => {
     cerrarLaVentana();
     await expect(sigue).resolves.toBe(false);
     expect(h.recibidos).toBe(1);
+  });
+});
+
+describe("la compuerta del sello con la hoja Sumar sorteos", () => {
+  const sinSorteos: Acceso = { que: "sin-sorteos", quedan: 0, hacenFalta: 1 };
+
+  it("Sumar sorteos sale solo con venta, y abre la hoja desde el sello", async () => {
+    h.accesos = [sinSorteos];
+    const sinVenta = accesoParaSellar(1);
+    await esperar();
+    await esperar();
+    expect(pie().some((b) => b.dataset.accion === "comprar")).toBe(false);
+    cerrarLaVentana();
+    await expect(sinVenta).resolves.toBe(false);
+
+    h.oferta = { alta: null, paquetes: [P10] };
+    h.accesos = [sinSorteos];
+    const conVenta = accesoParaSellar(1);
+    await esperar();
+    await esperar();
+    pie().find((b) => b.dataset.accion === "comprar")?.click();
+    await expect(conVenta).resolves.toBe(false);
+    expect(h.hojas).toEqual([{ desde: "sello" }]);
+  });
+
+  it("si la hoja sumó sorteos (el pago, el cupón o el regalo), se vuelve a mirar y se sella", async () => {
+    h.oferta = { alta: null, paquetes: [P10] };
+    h.suma = true;
+    h.accesos = [sinSorteos, { que: "sigue" }];
+    const sigue = accesoParaSellar(1);
+    await esperar();
+    await esperar();
+    pie().find((b) => b.dataset.accion === "comprar")?.click();
+    await expect(sigue).resolves.toBe(true);
+    expect(h.accesos).toEqual([]);
+  });
+
+  it("si se cerró la hoja o se eligió Prueba (devuelve false), no se sella", async () => {
+    h.oferta = { alta: null, paquetes: [P10] };
+    h.suma = false;
+    h.accesos = [sinSorteos, { que: "sigue" }];
+    const sigue = accesoParaSellar(1);
+    await esperar();
+    await esperar();
+    pie().find((b) => b.dataset.accion === "comprar")?.click();
+    await expect(sigue).resolves.toBe(false);
+    expect(h.accesos).toEqual([{ que: "sigue" }]);
   });
 });
 

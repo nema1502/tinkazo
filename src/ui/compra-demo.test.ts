@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang, t } from "../i18n";
-import { ESCENARIOS, type Escenario, montarDemoDeCompra } from "./compra-demo";
+import { ESCENARIOS, ESCENARIOS_DE_SUMAR, type Escenario, type EscenarioDeSumar, montarDemoDeCompra } from "./compra-demo";
 
 vi.mock("./qr", () => ({ qrDataUrl: vi.fn(async () => null), pintarQr: vi.fn(async () => false) }));
+const modo = vi.hoisted(() => ({ practicar: vi.fn(() => true) }));
+vi.mock("./modo-ui", async (orig) => ({ ...(await orig<typeof import("./modo-ui")>()), practicarEnPrueba: modo.practicar }));
 
 /**
  * La demo de la compra (`compra-demo.ts`): solo en la máquina de quien prueba y con `VITE_RAMPA_DEMO`, con órdenes
@@ -154,11 +156,61 @@ describe("la ventana Sumar sorteos, pagando con dólares digitales", () => {
   });
 });
 
+describe("los escenarios de la hoja Sumar sorteos", () => {
+  /** Lo que tiene que quedar abierto con cada botón de la demo. */
+  const ABRE: Record<EscenarioDeSumar, { selector: string; titulo: string }> = {
+    "hoja-hoy": { selector: '[data-hoja="sumar"]', titulo: "Sumar sorteos" },
+    "hoja-regalo": { selector: '[data-hoja="sumar"]', titulo: "Sumar sorteos" },
+    "hoja-venta-regalo": { selector: '[data-hoja="sumar"]', titulo: "Sumar sorteos" },
+    "hoja-sello": { selector: '[data-hoja="sumar"]', titulo: "Sumar sorteos" },
+    "hoja-qr": { selector: '[data-hoja="sumar"]', titulo: "QR de tu banco" },
+    pagar: { selector: '[data-pago="paquete"]', titulo: "Sumar sorteos" },
+    "se-acabaron": { selector: ".dlg-card.sin-sorteos", titulo: t("cupoOfCeroTitulo") },
+  };
+
+  it.each([...ESCENARIOS_DE_SUMAR])("%s abre lo suyo, con fuentes de mentira y sin red", async (e) => {
+    const red = vi.spyOn(globalThis, "fetch");
+    expect(montarDemoDeCompra({ entorno: LOCAL, confiar: () => true, reloj: () => ahora })).toBe(true);
+    const b = document.querySelector<HTMLButtonElement>(`.cq-demo [data-hoja-demo="${e}"]`);
+    expect(b).not.toBeNull();
+    b?.click();
+    // Lo que abre baja aparte: con la máquina ocupada puede tardar más que lo de siempre.
+    await vi.waitFor(() => expect(document.querySelector(ABRE[e].selector)).not.toBeNull(), { timeout: 10_000 });
+    await pasar(1_500);
+    const abierto = document.querySelector<HTMLElement>(ABRE[e].selector);
+    expect(abierto?.querySelector(".dlg-h")?.textContent).toBe(ABRE[e].titulo);
+    expect(red).not.toHaveBeenCalled();
+    red.mockRestore();
+    (abierto?.querySelector('[data-dlg="x"]') as HTMLButtonElement | null)?.click();
+    await pasar(50);
+  });
+
+  it("Se te acabaron: Sortear en Prueba no pasa a Prueba de verdad ni toca el modo guardado, lo dice la nota", async () => {
+    modo.practicar.mockClear();
+    expect(montarDemoDeCompra({ entorno: LOCAL, confiar: () => true, reloj: () => ahora })).toBe(true);
+    document.querySelector<HTMLButtonElement>('.cq-demo [data-hoja-demo="se-acabaron"]')?.click();
+    await vi.waitFor(() => expect(document.querySelector(".dlg-card.sin-sorteos")).not.toBeNull(), { timeout: 10_000 });
+    await pasar(1_500);
+    const prueba = document.querySelector<HTMLButtonElement>('.dlg-card.sin-sorteos [data-accion="prueba"]');
+    expect(prueba?.textContent).toBe(t("pagoSortearEnPrueba"));
+    prueba?.click();
+    await pasar(50);
+    expect(modo.practicar).not.toHaveBeenCalled();
+    expect(document.querySelector(".cq-demo-nota")?.textContent).toContain(t("pagoSortearEnPrueba"));
+  });
+
+  it("los siete, en la lista de la demo y en orden", () => {
+    expect(montarDemoDeCompra({ entorno: LOCAL })).toBe(true);
+    expect([...document.querySelectorAll<HTMLElement>(".cq-demo [data-hoja-demo]")].map((b) => b.dataset.hojaDemo)).toEqual([...ESCENARIOS_DE_SUMAR]);
+  });
+});
+
 describe("dónde se puede ver la demo", () => {
   it("fuera de la máquina de quien prueba, o sin la bandera, no pone nada", () => {
     expect(montarDemoDeCompra({ entorno: { host: "tinkazo.app", rampaDemo: "1" } })).toBe(false);
     expect(montarDemoDeCompra({ entorno: { host: "localhost" } })).toBe(false);
     expect(document.querySelector(".cq-demo")).toBeNull();
+    expect(document.querySelector("[data-hoja-demo]")).toBeNull();
     expect(card()).toBeNull();
   });
 

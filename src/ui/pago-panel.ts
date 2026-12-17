@@ -1,4 +1,5 @@
-import { t } from "../i18n";
+import { getLang, t } from "../i18n";
+import { textoDeSumar } from "../sumar-textos";
 import type { Texto } from "./cuenta-lista-estado";
 import type { PanelDePago } from "./pago-vista";
 import { pintarQr } from "./qr";
@@ -123,9 +124,11 @@ function enlaceDePago(enlace: string): HTMLElement[] {
 /**
  * El panel, armado una vez por orden: quien lo muestra lo vuelve a usar mientras no cambie nada de lo que dice (`panelDeLaOrden`).
  * `alCambiar`: el toque de Estoy en Bolivia, si el panel lo ofrece (sin quien lo atienda, no se pinta). `abierto`: Más
- * detalles se arma abierto, porque quien lo veía lo había abierto.
+ * detalles se arma abierto, porque quien lo veía lo había abierto. `enHoja`: el panel va dentro de una hoja
+ * (`hoja.css`), donde Estoy en Bolivia y Más detalles son botones de tono con ícono. Sin esto, el estilo de siempre de
+ * Dejá tu cuenta lista.
  */
-export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => void; abierto?: boolean } = {}): HTMLDivElement {
+export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => void; abierto?: boolean; vigencia?: number; enHoja?: boolean } = {}): HTMLDivElement {
   const el = document.createElement("div");
   el.className = "pago-panel";
   el.dataset.pago = "panel";
@@ -133,7 +136,7 @@ export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => 
   if (p.cambio && alCambiar) {
     const cambio = document.createElement("button");
     cambio.type = "button";
-    cambio.className = "cl-texto pago-cambio";
+    cambio.className = o.enHoja ? "hoja-tono pago-cambio" : "cl-texto pago-cambio";
     cambio.dataset.pago = "cambio";
     cambio.textContent = poner(p.cambio);
     cambio.addEventListener("click", (e) => alCambiar(e));
@@ -146,6 +149,12 @@ export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => 
   dato(el, { dato: "monto", etiqueta: t("pagoMonto"), valor: `${p.monto} USDC`, copia: p.usdc });
   dato(el, { dato: "nota", etiqueta: t("compraNotaRotulo"), valor: p.nota, copia: p.nota });
   dato(el, { dato: "destino", etiqueta: t("pagoCuenta"), valor: p.cuentaCorta, copia: p.destino });
+  // Cuánto valen los sorteos, con los días del servidor (hoy, un año): el producto por unidad, sin nombrar la moneda.
+  if (o.vigencia !== undefined && o.vigencia > 0) {
+    const idioma = getLang();
+    const valor = o.vigencia === 365 ? textoDeSumar("sumarUnAnio", idioma) : textoDeSumar("sumarDias", idioma, { n: o.vigencia });
+    dato(el, { dato: "vigencia", etiqueta: textoDeSumar("sumarValen", idioma), valor, copia: null });
+  }
 
   // Con saldo en la cuenta que no alcanza, al final de los datos (para que no se lea como lo que hay que mandar): cuánto
   // hay y cuánto falta, como dato y sin nada que copiar.
@@ -169,6 +178,8 @@ export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => 
   mas.dataset.pago = "detalles";
   mas.open = o.abierto === true;
   const resumen = document.createElement("summary");
+  // En la hoja, un botón de tono con su ícono, nunca un texto subrayado.
+  if (o.enHoja) resumen.dataset.ico = "mas";
   resumen.textContent = t("pagoMasDetalles");
   mas.append(resumen);
   for (const x of p.detalles) {
@@ -203,9 +214,9 @@ export interface PanelArmado {
  * casos a Más detalles, o cuando llega una parte y el monto pasa a ser lo que falta, se arma de nuevo, y si es la misma
  * orden, Más detalles queda abierto o cerrado como estaba. `previo`: el que ya se armó.
  */
-export function panelDeLaOrden(previo: PanelArmado | null, p: PanelDePago, idioma: string, o: { alCambiar?: (e: Event) => void } = {}): PanelArmado {
+export function panelDeLaOrden(previo: PanelArmado | null, p: PanelDePago, idioma: string, o: { alCambiar?: (e: Event) => void; vigencia?: number; enHoja?: boolean } = {}): PanelArmado {
   const orden = `${p.nota}|${p.destino}|${p.vence}|${p.memoId}`;
-  const clave = `${orden}|${p.usdc}|${p.enlace}|${p.correo}|${p.cambio ? "qr" : ""}|${p.detalles.map((x) => x.clave).join(",")}|${JSON.stringify(p.saldo ?? null)}|${idioma}`;
+  const clave = `${orden}|${p.usdc}|${p.enlace}|${p.correo}|${p.cambio ? "qr" : ""}|${p.detalles.map((x) => x.clave).join(",")}|${JSON.stringify(p.saldo ?? null)}|${idioma}|${o.vigencia ?? ""}`;
   if (previo?.clave === clave) return previo;
   const abierto = previo?.orden === orden && previo.el.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]')?.open === true;
   return { orden, clave, el: armarPanelDePago(p, { ...o, abierto }) };

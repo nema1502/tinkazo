@@ -81,6 +81,12 @@ describe("el panel del pago", () => {
     const primero = el.firstElementChild as HTMLElement;
     expect(primero.dataset.pago).toBe("cambio");
     expect(primero.textContent).toBe(t("compraEstoy"));
+    // Sin decir que va en la hoja, el estilo de siempre. En la hoja, un botón de tono, y Más detalles con su ícono.
+    expect(primero.className).toBe("cl-texto pago-cambio");
+    expect(el.querySelector<HTMLElement>('details[data-pago="detalles"] > summary')?.dataset.ico).toBeUndefined();
+    const enHoja = armarPanelDePago({ ...PANEL, cambio: { clave: "compraEstoy" } }, { alCambiar, enHoja: true });
+    expect((enHoja.firstElementChild as HTMLElement).className).toBe("hoja-tono pago-cambio");
+    expect(enHoja.querySelector<HTMLElement>('details[data-pago="detalles"] > summary')?.dataset.ico).toBe("mas");
     primero.click();
     expect(alCambiar).toHaveBeenCalledTimes(1);
     // Sin el cambio, o sin quien lo atienda, no hay enlace.

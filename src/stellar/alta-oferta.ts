@@ -111,6 +111,14 @@ export async function leerOferta(o: OpcionesDeOferta = {}): Promise<Oferta> {
   return copia(await enCamino);
 }
 
+/**
+ * Si lo último que se leyó de lo que se vende vino del servidor y todavía vale (5 minutos): así se distingue una venta
+ * en pausa o apagada, que el servidor contestó vacía, de un servidor que no contestó, que también deja nada a la venta.
+ */
+export function ofertaContesto(ahora: number = Date.now()): boolean {
+  return recordada !== null && ahora - recordada.ms < CACHE_OFERTA_MS && ahora >= recordada.ms;
+}
+
 const copia = (x: Oferta): Oferta => ({
   alta: x.alta ? { ...x.alta } : null,
   paquetes: x.paquetes.map((p) => (p.unidad ? { ...p, unidad: { ...p.unidad } } : { ...p })),
