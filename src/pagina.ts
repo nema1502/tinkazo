@@ -18,6 +18,7 @@ import { banderasDeAlta } from "./stellar/alta-config";
 import { cargaElCobro } from "./cobro-en-la-pagina";
 import { fijarElTema } from "./tema-forzado";
 import { iniciarDestelloPie, iniciarHoverVivo } from "./estilos-atencion";
+import { esconderLaEntradaDeEquipos } from "./equipos/entrada-en-pagina";
 
 /**
  * Las páginas de lectura: precios, juegos, historia y seguridad.
@@ -93,6 +94,8 @@ function montarLaCuenta(): void {
   lado.appendChild(chip);
 }
 initMenuMas();
+// Con el registro de equipos apagado, Sorteo para eventos no ofrece su botón.
+esconderLaEntradaDeEquipos(document);
 iniciarFeedback();
 // El costo de retirar va en precios y en términos, dentro de un molde que solo se abre con el costo configurado (hoy no
 // lo está, y la página queda como estaba). Se pone después de cada `setLang`, que escribe el texto con su marcador.

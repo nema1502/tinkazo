@@ -339,6 +339,15 @@ describe("la línea del paso 4 con los lugares de a uno", () => {
     initSiguiente({ segundos: () => 0 });
   }
 
+  it("con Compartir el resultado como principal de la página, la barra repite ese y no Otro premio", async () => {
+    await conResultado(3);
+    byId("btn-proof").className = "primary";
+    byId("btn-proof").textContent = "Compartir el resultado";
+    const { actualizarPaso } = await import("./siguiente");
+    actualizarPaso();
+    expect(byId("sig-btn").textContent).toBe("Compartir el resultado");
+  });
+
   it("con lugares por mostrar dice qué lugar salió, no que ya salieron los ganadores", async () => {
     await conResultado(1);
     expect(linea()).toBe("Paso 4 de 4: ya salió el lugar 1 de 3");

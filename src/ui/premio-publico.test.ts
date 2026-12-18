@@ -171,6 +171,8 @@ describe("la línea de debajo del premio", () => {
 
   it("si los premios no entran en el sello, se dice eso solo", async () => {
     await montar(4);
+    // Cuatro lugares piden cuatro nombres: con tres en la lista, el contador dice Ganan 3 y hay tres campos.
+    (await import("./participants")).setList("Ana Quispe\nBeto Mamani\nCarla Flores\nDiego Rojas");
     for (const n of [1, 2, 3, 4]) escribir(`${"Premio bien largo ".repeat(3)}70012345`, n);
     esperar();
     expect(document.getElementById("prize-largo")?.hidden).toBe(false);

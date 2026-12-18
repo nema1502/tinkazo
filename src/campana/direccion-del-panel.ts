@@ -8,13 +8,25 @@
 /** La dirección base: `campana` sin valor, como la lee `campana-arranque.ts`. */
 export const DIRECCION_DE_LA_CAMPANA = "/?campana&red=oficial";
 
-/** `desde` es la consulta de la página de donde se sale (`location.search`, con o sin el signo de pregunta). */
-export function direccionDelPanel(desde: string): string {
+/** El idioma y el tema de la dirección de donde se sale, listos para sumar a otra: `lang=en&theme=light`, o vacío. */
+function idiomaYTema(desde: string): string {
   const consulta = new URLSearchParams(desde);
   const sumar: string[] = [];
   const idioma = consulta.get("lang");
   if (idioma === "es" || idioma === "en") sumar.push(`lang=${idioma}`);
   const tema = consulta.get("theme");
   if (tema === "light" || tema === "dark") sumar.push(`theme=${tema}`);
-  return sumar.length === 0 ? DIRECCION_DE_LA_CAMPANA : `${DIRECCION_DE_LA_CAMPANA}&${sumar.join("&")}`;
+  return sumar.join("&");
+}
+
+/** `desde` es la consulta de la página de donde se sale (`location.search`, con o sin el signo de pregunta). */
+export function direccionDelPanel(desde: string): string {
+  const sumar = idiomaYTema(desde);
+  return sumar === "" ? DIRECCION_DE_LA_CAMPANA : `${DIRECCION_DE_LA_CAMPANA}&${sumar}`;
+}
+
+/** El registro de equipos con cupón (la herramienta con su panel a la vista), con el mismo idioma y el mismo tema. */
+export function direccionDeEquipos(desde: string): string {
+  const sumar = idiomaYTema(desde);
+  return `/?equipos${sumar === "" ? "" : `&${sumar}`}#sortear`;
 }

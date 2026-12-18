@@ -315,7 +315,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     await vi.advanceTimersByTimeAsync(10_010);
     expect(boton()).not.toBe("Revisando…");
     // Se pasa a la forma de siempre, y lo dice.
-    expect(linea()).toBe("No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.");
+    expect(linea()).toBe("No pudimos preparar tu desbloqueo. Tocá Sellar y sellás como siempre.");
     vi.useRealTimers();
     await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
@@ -418,7 +418,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     await vi.advanceTimersByTimeAsync(10_010);
     expect(h.sealOnChain).not.toHaveBeenCalled();
     expect(boton()).not.toBe("Revisando…");
-    expect(linea()).toBe("Ya está. Tocá Sellar la lista otra vez.");
+    expect(linea()).toBe("Ya está. Tocá Sellar otra vez.");
     vi.useRealTimers();
     await f.freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
@@ -444,7 +444,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     // Ni la llave ni el sello con la cuenta del proveedor (que es lo que habría hecho con su camino): un sello no se deshace.
     expect(h.conLlave).not.toHaveBeenCalled();
     expect(h.sealOnChain).not.toHaveBeenCalled();
-    expect(linea()).toBe("Ya está. Tocá Sellar la lista otra vez.");
+    expect(linea()).toBe("Ya está. Tocá Sellar otra vez.");
     expect(boton()).not.toBe("Revisando…");
   });
 

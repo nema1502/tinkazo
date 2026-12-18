@@ -146,7 +146,9 @@ describe("«Se te acabaron» con el regalo", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(principales()).toEqual([t("pagoSortearEnPrueba")]);
       expect(pie().map((b) => b.dataset.accion)).toEqual(["prueba", "regalo", "cupon"]);
-      expect(pie()[1]?.classList.contains("mini")).toBe(true);
+      // Segunda: el botón de tono de la hoja, no la tecla.
+      expect(pie()[1]?.classList.contains("hoja-tono")).toBe(true);
+      expect(pie()[1]?.classList.contains("dlg-main")).toBe(false);
       expect(textoDeLaVentana()).toBe("Ya podés recibir tus 3 sorteos gratis.");
       cerrarLaVentana();
     } finally {

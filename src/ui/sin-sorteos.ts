@@ -8,6 +8,7 @@ import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import { practicarEnPrueba, puedeCambiarDeModo } from "./modo-ui";
 import { mostrarSinPatrocinio } from "./red";
 import { currentSession } from "./wallet-ui";
+import "./hoja.css";
 
 /**
  * Las compuertas del acceso con el cobro por uso del modo Oficial (`cobro-oficial.ts`), con lo que ve la persona. Solo
@@ -136,19 +137,38 @@ async function elegirSinSorteos(): Promise<Exclude<EleccionSinSorteos, "regalo">
  */
 export const TOPE_DE_LECTURA_MS = 1_200;
 
-/** La etiqueta del cupón, de la misma familia de íconos de la hoja: decorativa, el nombre va en el texto. */
-const ETIQUETA =
-  '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-inline-end:8px"><path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.3" cy="8.3" r=".8" fill="currentColor"/></svg>';
+/**
+ * Los íconos de los botones de la ventana, de la misma familia que la hoja Sumar sorteos (`hoja.css`): grilla de 24 y
+ * trazo de 2. Son decorativos: el nombre del botón va en su texto.
+ */
+const ICONOS = {
+  etiqueta: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.3" cy="8.3" r=".8" fill="currentColor"/>',
+  mas: '<path d="M12 5v14M5 12h14"/>',
+  prueba: '<path d="M9.5 3.5h5M10.5 3.5v6L5 18.8a1.1 1.1 0 0 0 1 1.7h12a1.1 1.1 0 0 0 1-1.7L13.5 9.5v-6M8 14.5h8"/>',
+  regalo:
+    '<path d="M3.5 8h17v4.5h-17zM5 12.5V20h14v-7.5M12 8v12M12 8C10.6 4 6.7 3.2 6.7 5.7 6.7 7.6 9.4 8 12 8zM12 8c1.4-4 5.3-4.8 5.3-2.3C17.3 7.6 14.6 8 12 8z"/>',
+} as const;
+
+/** Pone el ícono delante del texto del botón, sin tocar el texto. */
+function conIcono(b: HTMLButtonElement, nombre: keyof typeof ICONOS): HTMLButtonElement {
+  b.insertAdjacentHTML(
+    "afterbegin",
+    `<svg data-icono="${nombre}" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none">${ICONOS[nombre]}</svg>`,
+  );
+  return b;
+}
+
+/** Lo que no es la principal: un botón de tono a lo ancho, como en la hoja. */
+const SEGUNDA = "hoja-tono";
 
 /** Tengo un cupón: un botón secundario, como Sortear en Prueba, con el ícono de la etiqueta. Nunca un enlace subrayado. */
 function botonDelCupon(texto: string, accion: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
-  b.className = "mini ghost sin-sorteos-cupon";
+  b.className = `${SEGUNDA} sin-sorteos-cupon`;
   b.dataset.accion = accion;
-  b.innerHTML = ETIQUETA;
-  b.append(texto);
-  return b;
+  b.textContent = texto;
+  return conIcono(b, "etiqueta");
 }
 
 /**
@@ -182,7 +202,8 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
       listo = true;
       resolve(e);
     };
-    const dlg = abrirDialogo({ titulo: t("cupoOfCeroTitulo"), onCerrar: () => terminar("cerrar") });
+    // En forma de hoja, como Sumar sorteos, que se abre desde acá: la misma superficie, la misma tecla y los mismos íconos.
+    const dlg = abrirDialogo({ titulo: t("cupoOfCeroTitulo"), onCerrar: () => terminar("cerrar"), forma: "hoja" });
     dlg.card.classList.add("sin-sorteos");
     const titulo = dlg.card.querySelector<HTMLElement>(".dlg-h");
     const texto = document.createElement("p");
@@ -200,6 +221,7 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
       prueba.type = "button";
       prueba.dataset.accion = "prueba";
       prueba.textContent = t("pagoSortearEnPrueba");
+      conIcono(prueba, "prueba");
       prueba.addEventListener("click", elegir("prueba", () => aPrueba.pasar()));
     }
     const cupon = botonDelCupon(t("altaTengoCupon"), "cupon");
@@ -231,8 +253,8 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
             ? sinElDeHoy
             : t("cupoOfCeroTextoSinVenta");
       texto.textContent = o.aviso ? t(o.aviso) : deSiempre;
-      for (const b of [recibir, sumar, prueba]) if (b) b.className = b === principal ? "dlg-main" : "mini ghost";
-      cupon.className = principal === cupon ? "dlg-main" : "mini ghost sin-sorteos-cupon";
+      for (const b of [recibir, sumar, prueba]) if (b) b.className = b === principal ? "dlg-main" : SEGUNDA;
+      cupon.className = principal === cupon ? "dlg-main" : `${SEGUNDA} sin-sorteos-cupon`;
       // Con el regalo, Sumar sorteos no va (salvo que ya fuera la principal cuando llegó).
       const resto = [recibir, conRegalo && principal !== sumar ? null : sumar, prueba, cupon];
       dlg.pie.replaceChildren(principal, ...resto.filter((b): b is HTMLButtonElement => b !== null && b !== principal));
@@ -254,7 +276,7 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
       (n) => {
         if (listo || n === null || !(n > 0)) return;
         regalo = n;
-        recibir = botonPrincipal(t("cupoOfRecibir"));
+        recibir = conIcono(botonPrincipal(t("cupoOfRecibir")), "regalo");
         recibir.dataset.accion = "regalo";
         recibir.addEventListener("click", elegir("regalo"));
         alSaber();
@@ -274,7 +296,7 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
     const ofertaLeida = (o.oferta ?? leerOferta)().then(
       (oferta) => {
         if (listo || oferta.paquetes.length === 0) return;
-        sumar = botonPrincipal(t("cupoOfSumar"));
+        sumar = conIcono(botonPrincipal(t("cupoOfSumar")), "mas");
         sumar.dataset.accion = "comprar";
         sumar.addEventListener("click", elegir("comprar"));
         alSaber();

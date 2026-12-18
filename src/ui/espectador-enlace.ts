@@ -234,7 +234,7 @@ export function figuraDelQrHtml(): string {
   return (
     `<figure class="espera-qr" data-estado="preparando">` +
     `<img alt="" hidden />` +
-    `<figcaption hidden>${esc(t("espQrT"))}</figcaption>` +
+    `<figcaption data-ico="celular" hidden>${esc(t("espQrT"))}</figcaption>` +
     `<p class="espera-qr-estado" role="status">${esc(t("espQrPreparando"))}</p>` +
     `<button class="ghost espera-qr-otra" type="button" hidden>${esc(t("espProbar"))}</button>` +
     // Se cambió el juego con el QR a la vista y no se pudo reescribir el enlace de antes: este QR es nuevo.

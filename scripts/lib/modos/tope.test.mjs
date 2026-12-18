@@ -25,7 +25,7 @@ describe("el tope del orden de turnos en Prueba (issue #95)", () => {
   it("la nota del tope es la de src/i18n.ts, con la cifra de la red, en los dos idiomas", () => {
     expect(esNotaDelTope("El orden llega hasta 32 turnos en este modo. Achicá la lista para poder sellar.", 32)).toBe(true);
     expect(esNotaDelTope("The order goes up to 32 turns in this mode. Shorten the list to seal it.", 32)).toBe(true);
-    // La nota de al elegir el modo (turnsCap) no es la del tope pasado, y otra cifra tampoco.
+    // Una frase parecida no es la del tope pasado, y otra cifra tampoco.
     expect(esNotaDelTope("El orden llega hasta 32 turnos.", 32)).toBe(false);
     expect(esNotaDelTope("El orden llega hasta 300 turnos en este modo.", 32)).toBe(false);
   });
@@ -44,8 +44,6 @@ describe("el tope del orden de turnos en Prueba (issue #95)", () => {
         expect(nota).not.toContain("{");
         expect(esNotaDelTope(nota, 32)).toBe(true);
         expect(esNotaDelTope(nota, 300)).toBe(false);
-        // La nota de al elegir el modo (turnsCap) es otra frase: no es la del tope pasado.
-        expect(esNotaDelTope(sustituir(T[lang].turnsCap, { n: 32 }), 32)).toBe(false);
       });
 
       it(`${lang}: la barra (sigTope) la acepta la comprobacion, y la de sellando no`, () => {
@@ -66,12 +64,12 @@ describe("el tope del orden de turnos en Prueba (issue #95)", () => {
   });
 
   it("las frases de otros modos que el auditor deja pasar son exactamente las de src/i18n.ts", () => {
-    const deI18n = ["es", "en"].flatMap((lang) => [T[lang].modoSorteo, T[lang].modoSorteoSub, T[lang]["rec.sinTurnos"]]);
+    const deI18n = ["es", "en"].flatMap((lang) => [T[lang].modoSorteo, T[lang]["rec.sinTurnos"]]);
     expect([...FRASES_DE_OTROS_MODOS].sort()).toEqual([...deI18n].sort());
   });
 
   it("solo esas frases pasan: un texto de premio que se cuele no es una de ellas", () => {
-    expect(FRASES_DE_OTROS_MODOS).toContain("Sortear premios");
+    expect(FRASES_DE_OTROS_MODOS).toContain("Premios");
     expect(FRASES_DE_OTROS_MODOS).not.toContain("Premio: un auricular");
     expect(FRASES_DE_OTROS_MODOS).not.toContain("Sortear premios y mas");
   });

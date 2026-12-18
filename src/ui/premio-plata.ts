@@ -1,3 +1,4 @@
+import { enfocarElPrimeroQueSeVe } from "./foco-a-la-vista";
 import { campanasActivo } from "../campana/bandera";
 import { EVENTO_PRACTICA, sinGrabar } from "../ensayo-modo";
 import { montoDelPremio } from "../stellar/pagos";
@@ -155,9 +156,10 @@ function cerrar(): void {
   }
   const el = aviso();
   if (el) el.hidden = true;
-  // La cruz desaparece con el foco adentro: pasa al enlace discreto de al lado, que ahora se ve, y nunca a un campo de texto (en
-  // un celular abriría el teclado) ni a Sellar la lista (un segundo Enter sellaría).
-  document.querySelector<HTMLElement>(".premio-campana a")?.focus({ preventScroll: true });
+  // La cruz desaparece con el foco adentro: pasa a Sumar uno, que está debajo, y nunca a un campo de texto (en un celular
+  // abriría el teclado) ni a la tecla (un segundo Enter sellaría). Si Sumar uno está apagado (la cantidad llegó al tope) o
+  // escondido (Turnos y Amigo secreto no tienen cuántos ganan), al que sigue que se pueda usar, hasta Opciones.
+  enfocarElPrimeroQueSeVe(["#nw-mas", "#nw-menos", "#premio-campo button", "#btn-premios-lugar", "#mas-opciones > summary"]);
 }
 
 /** Se llama una vez, con la herramienta armada. Con las campañas cerradas no engancha nada. */

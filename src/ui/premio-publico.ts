@@ -97,6 +97,7 @@ export function lineaDelCampo(campo: HTMLInputElement): HTMLParagraphElement {
   const linea = document.createElement("p");
   linea.id = idDeLinea(campo);
   linea.className = `note aviso-premio ${CLASE}`;
+  linea.dataset.ico = "info";
   linea.setAttribute("role", "status");
   return linea;
 }
