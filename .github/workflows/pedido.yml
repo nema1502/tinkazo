@@ -1,0 +1,78 @@
+# Lo que se revisa en cada pedido además de la integración continua, sin frenar nada:
+#   - `forma`: que la rama, el título y el cuerpo sigan la guía (CONTRIBUTING.md y
+#     docs/git/workflow.md). La lógica vive en scripts/revisar-pedido.mjs, con sus pruebas. Lo que
+#     encuentra lo dice como aviso y en el resumen de la corrida, y termina siempre en verde: los
+#     pedidos se unen solo con todas las comprobaciones en verde, así que un rojo acá frenaría todo.
+#   - `zonas`: las etiquetas de zona, según las carpetas que toca el pedido (.github/labeler.yml).
+#
+# Corre con `pull_request` y nunca con `pull_request_target`: ese evento le da permisos de
+# escritura y los secretos a un flujo que mira código de un pedido ajeno. Con `pull_request`, un
+# pedido desde otra copia del repositorio recibe un permiso de solo lectura, así que el paso de las
+# etiquetas se saltea en ese caso y lo dice en el resumen.
+#
+# Las acciones van fijadas por el SHA completo de su commit, con la versión en un comentario, como
+# en ci.yml (ahí está cómo se actualizan).
+name: Pedido
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+# Ningún permiso a nivel del flujo: cada trabajo pide el suyo.
+permissions: {}
+
+jobs:
+  forma:
+    name: Forma del pedido
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      # El guion lee el pedido del evento (GITHUB_EVENT_PATH): el título y el cuerpo no pasan por
+      # la línea de comandos. Sale siempre con 0, y si algo ajeno al pedido lo rompe (la máquina,
+      # la red), el paso tampoco tumba el trabajo.
+      - name: Revisar la rama, el título y el cuerpo
+        continue-on-error: true
+        run: node scripts/revisar-pedido.mjs
+
+  zonas:
+    name: Etiquetas de zona
+    # Editar el título o el cuerpo no cambia qué archivos toca el pedido.
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # Sin bajar el código del pedido: la acción lee .github/labeler.yml por su cuenta. Solo suma
+      # etiquetas, nunca saca (sync-labels queda apagado), y una falla suya no frena el pedido.
+      - name: Poner las etiquetas de zona
+        id: etiquetas
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+      - name: Contar qué etiquetas puso
+        if: always()
+        env:
+          RESULTADO: ${{ steps.etiquetas.outcome }}
+          NUEVAS: ${{ steps.etiquetas.outputs.new-labels }}
+        run: |
+          case "$RESULTADO" in
+            success)
+              if [ -n "$NUEVAS" ]; then texto="Se sumaron: $NUEVAS."; else texto="No hizo falta sumar ninguna."; fi ;;
+            skipped)
+              texto="El pedido viene de otra copia del repositorio, que no puede poner etiquetas. La dirección las pone al revisarlo." ;;
+            *)
+              texto="No se pudieron poner. No frena el pedido: la dirección las pone al revisarlo."
+              echo "::warning title=Etiquetas de zona::$texto" ;;
+          esac
+          printf '## Etiquetas de zona\n\n%s\n' "$texto" >> "$GITHUB_STEP_SUMMARY"

@@ -4,10 +4,14 @@ Gracias por querer ayudar. Esta guía dice cómo se propone un cambio, cómo se 
 
 Si lo que encontraste es una falla de seguridad, no abras un issue. Seguí [SECURITY.md](SECURITY.md).
 
+Quienes participamos seguimos el [código de conducta](CODE_OF_CONDUCT.md).
+
 ## Antes de empezar
 
 1. Buscá si ya hay un issue o un pedido sobre lo mismo. Si lo hay, comentá ahí en vez de abrir otro.
 2. Si no lo hay, abrí un issue con el formulario que corresponda. Conviene esperar una respuesta antes de escribir mucho código, para no trabajar en algo que no va a entrar: un cambio que nadie pidió puede quedar sin unir, y es una pena que pase después de horas de trabajo.
+   - El título del issue dice qué pasa, en unos 80 caracteres como mucho y sin números de issue ni de pedido. Por ejemplo, *La sala no cierra cuando se va la última persona*.
+   - Cada formulario le pone su tipo al issue: Bug para algo que falla, Feature para una mejora y Task para un trabajo del equipo. El tipo reemplaza a las etiquetas en inglés que se usaban antes.
 3. Un issue tiene un solo dueño, la persona asignada. Si el issue tiene responsable, preguntale en el mismo issue antes de empezar. Si pasan unos días sin respuesta, avisá ahí mismo y la dirección decide quién sigue.
 4. Un pedido por issue, y chico. Si el issue es grande, se parte en issues antes de empezar.
 
@@ -21,7 +25,7 @@ Somos tres con permiso de escritura: [@nema1502](https://github.com/nema1502) ll
 | Servicios | [@muimui69](https://github.com/muimui69) | Los servicios de `workers/` (con cómo baja el sitio los archivos del servicio de música), la integración continua (`.github/workflows/` y `.github/dependabot.yml`), las dependencias, los datos de la cadena (`scripts/metricas-cadena.mjs`, `docs/metricas/`) y los guiones de datos de `scripts/` | El despliegue de cualquier servicio, los flujos con secretos y `.github/workflows/release.yml` |
 | Dirección | [@nema1502](https://github.com/nema1502) | El protocolo y el contrato (`contracts/`, `src/protocol/`, `docs/protocolo.md`, `docs/vectors.json`), lo que se sella, la espera y el sello (`src/ui/freeze.ts`, `src/ui/espera.ts`, `src/ui/sello-seguro.ts`, `src/ui/anchor.ts`), el ingreso con cuenta (`src/stellar/wallet-pollar.ts`, `src/ui/wallet-ui.ts`), el dinero (pagos, premios, retiros y lo que paga el servicio de comisiones), los secretos, `vercel.json`, la operación de producción, el auditor de flujo (`scripts/audit-flujo.mjs`) y la integración de pedidos | Todo lo de esta fila se pregunta antes en el issue |
 
-Lo que no figura en la tabla se pregunta en el issue antes de tocarlo. Un issue con la etiqueta `espera otra rama` depende de un trabajo que todavía no entró a `main`: no se empieza hasta que el issue avise que esa rama entró.
+En los pedidos, la etiqueta de zona se pone sola según las carpetas que tocan, con el reparto de esta tabla (está en [.github/labeler.yml](.github/labeler.yml)). Lo que no figura en la tabla se pregunta en el issue antes de tocarlo. Un issue con la etiqueta `espera otra rama` depende de un trabajo que todavía no entró a `main`: no se empieza hasta que el issue avise que esa rama entró.
 
 ## Ramas
 
@@ -74,6 +78,10 @@ Cada pedido corre la integración continua. Para unir a `main` se exigen, ademá
 - Que tu rama esté al día con `main`.
 
 Si una comprobación falla, el pedido no se une. Mirá el registro, arreglá y volvé a subir. Si la falla parece ajena a tu cambio, decilo en el pedido.
+
+Además, cada pedido pasa por `Forma del pedido`, `Etiquetas de zona` y `Revisión de dependencias`, que solo avisan y terminan siempre en verde: no frenan la unión.
+
+La forma del pedido mira que la rama siga [la guía de ramas](docs/git/workflow.md), que el título tenga 72 caracteres o menos, que el cuerpo enlace su issue con Closes o Refs y que no traiga líneas de coautoría ni de atribución. La revisión de dependencias avisa si una dependencia nueva, o una que sube de versión, trae un aviso de seguridad conocido. Lo que encuentran aparece como aviso en el pedido y en el resumen de la corrida, con cómo arreglarlo. Conviene arreglarlo antes de pedir la revisión.
 
 Los pedidos desde una copia propia del repositorio esperan que la dirección apruebe cada corrida de la revisión automática antes de empezar. Es normal.
 
