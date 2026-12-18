@@ -70,7 +70,7 @@ vi.mock("./qr", () => ({
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
-vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaEnGrande: () => null }));
 vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));

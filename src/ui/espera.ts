@@ -1,4 +1,5 @@
 import { esc } from "../dom";
+import { piezaEnGrande } from "./logo-sorteo";
 import type { AccionError, EventoError } from "./error-accion";
 import { getLang, onLangChange, t } from "../i18n";
 import { app, avatar, currentPace, type Game } from "../state";
@@ -619,6 +620,10 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     juegoHtml(juegos, "flujo") +
     panelDeJuegosHtml(juegos, f.names.length);
   document.body.appendChild(back);
+  // El logo de la comunidad, arriba a la izquierda y grande: es la apertura, y nadie compite todavía (logo-sorteo.ts).
+  // Cuando ya se dibujó, la capa vuelve a medir: el relleno de arriba cuenta con la barra que creció (logo.css).
+  const logo = piezaEnGrande("espera", () => void (back.isConnected && ajusta()));
+  if (logo) back.querySelector(".espera-top")?.prepend(logo);
   /**
    * El QR del espectador (`espectador-enlace.ts`), con lo de ahora: el juego, el ritmo y, si ya está sellado en
    * Stellar, la red y el número del sorteo. Se rearma si cambia el juego desde la espera o si el sello entra tarde.

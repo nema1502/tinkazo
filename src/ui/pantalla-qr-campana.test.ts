@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("../enlace-corto", () => ({ acortar: async () => null, enlaceParaElQr: async () => ({ ahora: "", despues: Promise.resolve(null) }) }));
 vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => false }));
-vi.mock("./logo-sorteo", () => ({ piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ piezaEnGrande: () => null }));
 vi.mock("./sorteo-de-campana", () => ({
   sorteoDeCampana: (...a: unknown[]) => {
     h.preguntas.push(a);

@@ -28,6 +28,8 @@ let sellandoAhora = false;
 export function marcarSellandoAhora(v: boolean): void {
   sellandoAhora = v;
 }
+/** Si el sello va camino a la red ahora mismo (`logo-a-tiempo.ts`). */
+export const seEstaSellando = (): boolean => sellandoAhora;
 
 /**
  * La guarda del cambio de modo, en un solo lugar: la usan la hoja, el pie de Mis sorteos, la confirmación del primer

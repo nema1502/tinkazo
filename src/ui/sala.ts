@@ -12,6 +12,7 @@ import { contar } from "../contar";
 import { contar as contarPersonas, cuentaParaMostrar, seCuentaPorPersona } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { etiquetaDe } from "../equipos/etiquetas";
+import { logoDeLaLista, piezaEnGrande } from "./logo-sorteo";
 import { LEGIBLE } from "../games/pixi/letra";
 import { copiarTexto, mandarTexto } from "./mandar";
 
@@ -105,6 +106,11 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
   document.body.appendChild(back);
+  // El logo de la comunidad, arriba a la izquierda: la misma esquina que va a tener en el show.
+  // Con la huella con que se sellaría: la lista de una campaña de empresa no lleva el logo de la comunidad. Cuando el logo
+  // termina de abrirse los nombres se miden otra vez: si la barra de arriba cambió de alto, la letra se ajusta.
+  const logo = piezaEnGrande("lista", () => requestAnimationFrame(() => back.isConnected && ajustar()), { logo: logoDeLaLista(hash) });
+  if (logo) back.querySelector(".sala-top")?.prepend(logo);
   const ol = back.querySelector<HTMLElement>(".sala-nombres");
   const ajustar = (): void => {
     if (ol) encajar(ol);

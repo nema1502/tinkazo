@@ -204,7 +204,7 @@ describe("el panel de quien organiza", () => {
   });
 
   it("en elegir, la vista previa, la inscripción abierta y confirmar se esconde el editor de la lista de debajo del panel", () => {
-    expect(css).toContain("#btn-stand, #mas-opciones, #premio-campo, #logo-fila, #ganadores-control, .sellar-acciones");
+    expect(css).toContain("#btn-stand, #mas-opciones, #premio-campo, #ganadores-control, .sellar-acciones");
     expect(css).toContain("#sec-participants > .head");
     expect(css).toContain(
       'body:has(#cpo-panel:is([data-vista="elegir"], [data-vista="previa"], [data-vista="abierta"], [data-vista="confirmar"],',
@@ -262,7 +262,7 @@ describe("el panel de quien organiza", () => {
     expect(inicio).toBeGreaterThan(-1);
     const regla = css.slice(inicio, css.indexOf("}", inicio));
     for (const id of [
-      "#btn-stand", "#mas-opciones", "#premio-campo", "#logo-fila", "#ganadores-control", "#btn-sala", "#btn-ensayo", "#btn-interactivos",
+      "#btn-stand", "#mas-opciones", "#premio-campo", "#ganadores-control", "#btn-sala", "#btn-ensayo", "#btn-interactivos",
       "#freeze-hint", "#names", "#rules-pre-row", "#turnos-opcion", "#btn-varias", "#como-panel",
       "#sec-participants > .head",
     ]) {

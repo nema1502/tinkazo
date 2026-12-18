@@ -13,7 +13,7 @@ import { htmlDeGanadores } from "./resultado-ganadores";
 
 vi.mock("../enlace-corto", () => ({ acortar: async () => null, enlaceParaElQr: async () => ({ ahora: "", despues: Promise.resolve(null) }) }));
 vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => false }));
-vi.mock("./logo-sorteo", () => ({ piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ piezaEnGrande: () => null }));
 
 const numero = Uint8Array.from({ length: 32 }, (_, i) => (i * 37 + 11) & 255);
 const huella = Uint8Array.from({ length: 32 }, (_, i) => (i * 91 + 5) & 255);
