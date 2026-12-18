@@ -72,7 +72,7 @@ export const TEXTOS_SOLO_DEL_ARMADO_LOCAL = ["tinkazo.llave.prueba.ingreso", "ti
 /** Un archivo de la carpeta de la llave del sitio, en un mapa de fuentes. */
 const DE_LA_LLAVE = /\/src\/llave\/[^/]+$/;
 /** Los archivos chicos de la llave que la herramienta puede llevar sin el módulo (los mismos de `src/llave/en-el-build.ts`). */
-export const PUERTA_DE_LA_LLAVE = ["carga.ts", "bandera.ts", "rp.ts", "camino.ts", "dispositivo.ts", "sin-resolver.ts", "dueno.ts", "espera.ts"];
+export const PUERTA_DE_LA_LLAVE = ["carga.ts", "bandera.ts", "rp.ts", "camino.ts", "dispositivo.ts", "sin-resolver.ts", "dueno.ts", "espera.ts", "activada.ts"];
 const esDeLaPuerta = (ruta) => PUERTA_DE_LA_LLAVE.some((f) => ruta.endsWith(`/src/llave/${f}`));
 
 const EXTENSIONES_DE_TEXTO = new Set([".js", ".mjs", ".html", ".css", ".json", ".map", ".txt", ".xml", ".webmanifest"]);

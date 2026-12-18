@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { claveDeActivadas } from "../llave/activada";
 import { caminoDeSello } from "../llave/camino";
 import { listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/quicknet";
@@ -251,6 +252,8 @@ describe("preparar este aparato se ofrece a quien nunca selló con la cuenta del
     h.red = "mainnet";
     guardar([fila({ llave: C_DE_ANA })]);
     for (const [activacion, ofrece] of [["lista", false], ["no-se-sabe", false], ["falta", true]] as Array<[string, boolean]>) {
+      // Cada caso es otra persona: la activación que anotó el caso anterior en este navegador (`activada.ts`) no vale para este.
+      localStorage.removeItem(claveDeActivadas("mainnet"));
       h.activacion = activacion;
       expect((await abrir()).tocar(), activacion).toBe(ofrece);
     }

@@ -16,6 +16,8 @@ const h = vi.hoisted(() => {
     quien: undefined as string | undefined,
     sesion: { address: "GSESION", label: "Google" } as { address: string; label: string } | null,
     remember: vi.fn(),
+    /** Mis sorteos de quien está adentro. */
+    historia: [] as Array<Record<string, unknown>>,
     recordarPremio: vi.fn(),
     sealOnChain: vi.fn(),
     esperar: vi.fn(),
@@ -31,6 +33,7 @@ const h = vi.hoisted(() => {
       caminoDelBoton: (): boolean => h.tomaElBoton,
       pintarElBoton: () => undefined,
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
+      seguirElMismoToque: () => undefined,
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
         conLlave();
         p.alQuedarSellada({ ...(h.quien ? { quien: h.quien } : {}), names: ["Ana", "Beto"], hash: "07".repeat(32), prize: "Una mochila", numWinners: 1, round: 123, ts: 1_800_000_000, raffleId: 42n, sealTx: "ab".repeat(32), cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" });
@@ -106,7 +109,7 @@ vi.mock("./recomendar", () => ({ juegoPorDefecto: () => "race", juegoSiguiente: 
 vi.mock("./gamecard", () => ({ claveNombre: () => "" }));
 vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
 vi.mock("../logo-guardado", () => ({ logoParaSellar: () => null }));
-vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined }));
+vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined, historyOf: () => h.historia }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
 // La llave del botón: el toque sella enseguida. Lo que tiene que bajar tarde o nunca lo cambia cada prueba con `vi.doMock` (el
 // resultado de esta fábrica queda guardado aunque se reinicien los módulos).
@@ -132,6 +135,7 @@ beforeEach(() => {
   h.quien = undefined;
   h.sesion = { address: "GSESION", label: "Google" };
   h.remember.mockReset();
+  h.historia = [];
   h.recordarPremio.mockReset();
   h.sealOnChain.mockReset();
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
@@ -272,6 +276,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     sessionStorage.clear();
     // Lo de la llave del botón vuelve a bajar enseguida (esto también saca la que quedó colgada).
     vi.doMock("./llave-sello", () => h.moduloDeLaLlave());
+    vi.unstubAllGlobals();
   });
 
   it("con una cuenta de sellar de la llave en este aparato, un toque apurado no sella con la cuenta del proveedor: espera, y el siguiente sigue con la llave", async () => {
@@ -330,6 +335,216 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
       expect(h.sealOnChain, String(dueno)).toHaveBeenCalledTimes(1);
       expect(h.conLlave).not.toHaveBeenCalled();
     }
+  });
+
+  /**
+   * Lo que baja con la primera pintada del botón (`llave-temprana.ts`) llega: se esperan esos mismos módulos (con la máquina cargada,
+   * su primera bajada tarda más que unas vueltas del reloj), y unas vueltas más para que `freeze.ts` los tome y mire el aparato.
+   */
+  const vueltas = async (): Promise<void> => {
+    await import("./llave-temprana");
+    // Y Mis sorteos, que ese módulo baja para saber si la persona ya selló con la cuenta del proveedor.
+    await import("./history");
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+
+  /**
+   * El sello con la cuenta del proveedor sale y no termina: lo sigue el mismo toque desde un reloj, sin nadie que espere su promesa,
+   * y lo que haría al terminar (pintar la lista sellada) necesita la página entera, que esta prueba no arma.
+   */
+  const selloQueNoTermina = (): void => void h.sealOnChain.mockReturnValue(new Promise(() => undefined));
+
+  /** Donde la llave se ofrece: el armado local de la llave, en localhost y en la red de prueba. */
+  const dondeSeOfrece = (sirve = true): void => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_LLAVE_RP_ID", "");
+    // El aparato: si tiene un desbloqueo que sirve para la llave.
+    vi.stubGlobal("PublicKeyCredential", { isUserVerifyingPlatformAuthenticatorAvailable: async () => sirve });
+  };
+
+  it("con Google y sin cuenta de sellar en este aparato, un toque mientras lo de la llave del botón baja lo espera y sigue con él", async () => {
+    dondeSeOfrece();
+    let llegar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (llegar = r));
+    // Lo de la llave del botón, que acá solo cuenta el toque (lo que decide su camino lo prueban sus propias pruebas).
+    vi.doMock("./llave-sello", async () => {
+      await llega;
+      return { ...h.moduloDeLaLlave(), sellarConLlave: () => (h.conLlave(), Promise.resolve()) };
+    });
+    const f = await import("./freeze");
+    // La primera pintada del botón empieza a bajarlo, y la persona toca antes de que llegue.
+    f.refreshFreezeLabel();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(boton()).toBe("Revisando…");
+    // Todavía no se sabe si se le ofrece preparar el aparato: la línea no lo promete.
+    expect(linea()).toBe("Revisando tu cuenta. Un momento…");
+    // Llegó: el mismo toque sigue por lo de la llave, que decide su camino.
+    llegar();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(h.conLlave).toHaveBeenCalledTimes(1);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(boton()).not.toBe("Revisando…");
+  });
+
+  it("si lo de la llave del botón no llega a tiempo, el mismo toque sella como siempre, sin error y sin pedir otro toque", async () => {
+    dondeSeOfrece();
+    selloQueNoTermina();
+    vi.useFakeTimers();
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    void f.freeze().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boton()).toBe("Revisando…");
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_010);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(boton()).not.toBe("Revisando…");
+    expect(linea()).toBe("");
+  });
+
+  it("si mientras esperaba la persona hizo otra cosa, no sella sola: pide otro toque, sin error, y ese sella como siempre", async () => {
+    dondeSeOfrece();
+    vi.useFakeTimers();
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    void f.freeze().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boton()).toBe("Revisando…");
+    // Cambió el premio mientras tanto.
+    document.getElementById("prize")?.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10_010);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(boton()).not.toBe("Revisando…");
+    expect(linea()).toBe("Ya está. Tocá Sellar la lista otra vez.");
+    vi.useRealTimers();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("si lo de la llave del botón llega pero la persona hizo otra cosa mientras esperaba, el toque no sigue solo por ningún lado", async () => {
+    dondeSeOfrece();
+    let llegar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (llegar = r));
+    vi.doMock("./llave-sello", async () => {
+      await llega;
+      return { ...h.moduloDeLaLlave(), sellarConLlave: () => (h.conLlave(), null) };
+    });
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await f.freeze().catch(() => undefined);
+    expect(boton()).toBe("Revisando…");
+    // Editó la lista mientras tanto.
+    document.body.insertAdjacentHTML("beforeend", `<textarea id="lista-de-prueba"></textarea>`);
+    document.getElementById("lista-de-prueba")?.dispatchEvent(new Event("input", { bubbles: true }));
+    llegar();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+    // Ni la llave ni el sello con la cuenta del proveedor (que es lo que habría hecho con su camino): un sello no se deshace.
+    expect(h.conLlave).not.toHaveBeenCalled();
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(linea()).toBe("Ya está. Tocá Sellar la lista otra vez.");
+    expect(boton()).not.toBe("Revisando…");
+  });
+
+  it("un Tab, o tocar el mismo botón apagado mientras espera, no cuenta como hacer otra cosa: el toque sigue solo", async () => {
+    dondeSeOfrece();
+    selloQueNoTermina();
+    vi.useFakeTimers();
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    void f.freeze().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    document.dispatchEvent(new Event("pointerdown"));
+    document.getElementById("btn-freeze")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10_010);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(linea()).toBe("");
+  });
+
+  it("con un aparato que ya se sabe que no sirve para la llave, el toque sella enseguida aunque lo de la llave del botón esté bajando", async () => {
+    dondeSeOfrece(false);
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    // La primera pintada del botón baja lo que se mira antes del módulo, y eso mira el aparato, que contesta enseguida.
+    f.refreshFreezeLabel();
+    await vueltas();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(linea()).toBe("");
+  });
+
+  it("con Ahora no elegido en este aparato, el toque sella enseguida aunque lo de la llave del botón esté bajando", async () => {
+    dondeSeOfrece();
+    const { claveDeAhoraNo } = await import("../llave/sin-resolver");
+    const { marcaPara } = await import("../llave/dueno");
+    localStorage.setItem(claveDeAhoraNo("testnet"), JSON.stringify([{ dueno: marcaPara("GSESION"), desde: Date.now() - 1000 }]));
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await vueltas();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(linea()).toBe("");
+  });
+
+  it("quien ya selló con la cuenta del proveedor (lo dice Mis sorteos) sella enseguida aunque lo de la llave del botón esté bajando", async () => {
+    dondeSeOfrece();
+    h.historia = [{ organizer: "GSESION", id: "7", contract: "CREAL", names: ["Ana", "Beto"] }];
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await vueltas();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(linea()).toBe("");
+  });
+
+  it("un sorteo sellado con la llave en Mis sorteos no cuenta como sellado con la cuenta del proveedor: el toque espera", async () => {
+    dondeSeOfrece();
+    h.historia = [{ organizer: "GSESION", id: "7", contract: "CREAL", llave: C_DE_PRUEBA, names: ["Ana", "Beto"] }];
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await vueltas();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(boton()).toBe("Revisando…");
+  });
+
+  it("si la primera bajada de lo de la llave del botón falló, el toque de quien entró con Google la vuelve a pedir y sigue con ella", async () => {
+    dondeSeOfrece();
+    let veces = 0;
+    vi.doMock("./llave-sello", async () => {
+      veces += 1;
+      if (veces === 1) throw new Error("sin conexión");
+      return { ...h.moduloDeLaLlave(), sellarConLlave: () => (h.conLlave(), Promise.resolve()) };
+    });
+    const f = await import("./freeze");
+    // La primera pintada la pide, y esa bajada falla.
+    f.refreshFreezeLabel();
+    await vueltas();
+    expect(veces).toBe(1);
+    // El toque, unos segundos después (sin esperar los 30 s hasta el reintento de las pintadas).
+    await f.freeze().catch(() => undefined);
+    await vueltas();
+    expect(veces).toBe(2);
+    expect(h.conLlave).toHaveBeenCalledTimes(1);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
+  it("donde la llave no se ofrece, el toque sella como siempre aunque lo de la llave del botón esté bajando", async () => {
+    // La llave de la red principal fuera de su anfitrión.
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await vueltas();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(linea()).toBe("");
   });
 
   it("con algo sin resolver, si lo de la llave del botón llega después del tope, la línea de que todavía no se sabe se va", async () => {
