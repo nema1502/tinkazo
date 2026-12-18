@@ -23,7 +23,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
     `alreadyDrawn noFunds userRejected recoveryRequired deviceNotEnrolled porteroAjenaPropia premioGuardado premioGuardadoSorteo porteroSinAlta porteroSinSorteos
      jiPErrRepetido logoNoAbre logoPesa altaErrForma altaErrNoExiste altaErrVencido altaErrAnulado altaErrUsado altaErrLote altaErrLoteLlave
      cpErrVentana cpErrCerrada cpErrPase cpErrSesion cpErrSoloGoogle eqErrCuenta eqErrCuentaCopiada eqErrEvento eqErrCuentaEvento eqErrSinSaldo eqErrSinDestino eqErrOtraRed eqErrCancelada
-     eqpErrCuenta eqpErrCuentaCopiada eqpErrVentana eqpErrCerroVentana eqpErrNombre eqpErrPocos eqpErrLargo eqpErrEnlace eqpErrAjena eqpErrCupon
+     eqpErrCuenta eqpErrCuentaCopiada eqpErrVentana eqpErrCerroVentana eqpErrNombre eqpErrPocos eqpErrLargo eqpErrEnlace eqpErrAjena eqpErrCupon eqpErrOcupada
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,
   ),
   ...con(NEGOCIO, `porteroCupoSellos porteroCupoSorteos cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido llErrBloqueada llErrEspera llRegaloLleno llRegaloYa llRegaloYaUno llRegaloOtro llRegaloOtroMes`),
