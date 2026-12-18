@@ -19,7 +19,7 @@ import { select } from "../protocol/select";
 import { avisarQueTarda } from "./numero-tarda";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
-import { copiarEnElGesto, enlacesDelReparto } from "./amigo-enlaces";
+import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
 import { cuentaPatrocinada, escribirError, existenciaDelSorteo, limpiarDetalle, showTxStatus } from "./anchor";
@@ -981,7 +981,7 @@ function apagarCompartir(): void {
     if (b instanceof HTMLButtonElement) b.disabled = true;
   }
   // En un Amigo secreto, los enlaces de cada persona y el comprobante: serían de un sorteo que no coincide con lo grabado.
-  const deAmigo = document.querySelectorAll<HTMLButtonElement>("#winner-box [data-amigo-enlace], #winner-box [data-amigo-comprobante]");
+  const deAmigo = document.querySelectorAll<HTMLButtonElement>("#winner-box [data-amigo-enlace], #winner-box [data-amigo-mandar], #winner-box [data-amigo-comprobante]");
   for (const b of deAmigo) b.disabled = true;
 }
 
@@ -1636,8 +1636,10 @@ const esDeAmigo = (): boolean =>
   !!app.frozen && !!app.drawn && isSecretSanta(app.frozen.names.length, app.drawn.winners.length, app.frozen.prize);
 
 /**
- * El resultado de un Amigo secreto (issue #99, S5): la lista de personas, cada una con su botón Copiar enlace. El
- * enlace abre la página personal (`confirmar.html`), que dice solo a quién le regala esa persona.
+ * El resultado de un Amigo secreto (issue #99, S5): la lista de personas, cada una con Mandar (su enlace, en un toque, por
+ * el menú del teléfono o WhatsApp) y Copiar enlace de segunda. Lo enviado queda marcado y se recuerda en este navegador
+ * (`enviadosDe`), así se ve a quién le falta aunque la página se recargue. El enlace abre la página personal
+ * (`confirmar.html`), que dice solo a quién le regala esa persona.
  *
  * Las filas van en el orden de la lista sellada (el que se pegó), nunca en el sorteado: el orden sorteado es el reparto
  * (quien sale en el lugar j le regala a quien sale en el j + 1), y una lista en ese orden lo mostraba entero en la
@@ -1645,7 +1647,8 @@ const esDeAmigo = (): boolean =>
  * de la persona en la lista sellada: ni el DOM guarda el orden sorteado.
  *
  * Los enlaces se arman apenas sale el resultado (comprimir el fragmento es asíncrono) y quedan como texto: al tocar
- * Copiar se copia en el mismo gesto, porque Safari en el iPhone no deja escribir el portapapeles después de un `await`.
+ * Mandar o Copiar se manda o se copia en el mismo gesto, porque Safari en el iPhone no deja abrir el menú de compartir ni
+ * escribir el portapapeles después de un `await`.
  * Los nombres que se ven van sin el sufijo de una línea sellada (`turnOrderDisplayNames`); lo que viaja en el enlace es
  * el nombre sellado, tal cual está en el sello.
  */
@@ -1653,10 +1656,14 @@ let enlacesAmigo: Map<number, Promise<string>> | null = null;
 /** Los enlaces ya armados, por posición en la lista sellada: lo que copia el toque sin esperar nada. */
 let enlacesListos = new Map<number, string>();
 let amigoEnlazado = false;
+/** El sorteo de la lista a la vista, para recordar a quién ya se le mandó: la huella de la lista y la ronda, como Mis sorteos. */
+let claveAmigo = "";
 
 function pintarAmigo(names: string[], winners: number[]): void {
   const f = app.frozen;
   const round = app.drawn?.beacon.round ?? 0;
+  claveAmigo = f ? `${f.listHash}:${f.round}` : "";
+  const enviados = enviadosDe(claveAmigo);
   // Los nombres como se leen, en el orden de la lista sellada: la identidad como «orden» no reordena nada.
   const visibles = turnOrderDisplayNames(names, names.map((_, i) => i));
   // El enlace k del reparto es el de quien salió en el lugar k, o sea la persona `winners[k]` de la lista sellada.
@@ -1672,11 +1679,7 @@ function pintarAmigo(names: string[], winners: number[]): void {
     `<h3 class="winner-lista-t" id="winner-lista-t" data-i="amigoResultadoT">${esc(t("amigoResultadoT"))}</h3>` +
     `<p class="note" data-i="amigoResultadoNota">${esc(t("amigoResultadoNota"))}</p>` +
     `<ul class="winner-lista amigo-lista" aria-labelledby="winner-lista-t">${visibles
-      .map(
-        (nombre, i) =>
-          `<li class="winner-fila amigo-fila"><span class="winner-name">${esc(nombre)}</span>` +
-          `<button class="ghost mini" type="button" data-amigo-enlace="${i}" data-i="amigoCopiar">${esc(t("amigoCopiar"))}</button></li>`,
-      )
+      .map((nombre, i) => filaDeAmigo(nombre, i, { copiar: "data-amigo-enlace", enviado: enviados.has(i) }))
       .join("")}</ul>`;
   // El comprobante completo, aparte y chico (S7): lleva el reparto entero, y se comparte después del intercambio. Se
   // copia, no se abre: abrirlo acá ponía el reparto en una pantalla que puede estar proyectada. Es un enlace de texto y
@@ -1707,14 +1710,25 @@ function pintarAmigo(names: string[], winners: number[]): void {
   }
 }
 
-/** Un toque en «Copiar enlace»: deja el enlace personal de esa persona en el portapapeles, con una línea que dice qué es. */
+/**
+ * Un toque en Mandar o en Copiar enlace: manda el enlace personal de esa persona, con el mensaje que dice qué es, o lo
+ * deja en el portapapeles. Solo lo mandado marca la fila como Enviado y se recuerda. Lo copiado dice Copiado: todavía no
+ * le llegó a nadie.
+ *
+ * Si el toque llega en el primer instante, cuando el enlace todavía se arma, se manda o se copia cuando esté, ya fuera
+ * del gesto. Ahí el navegador puede no abrir nada: queda Copiado o el mensaje a la vista, y nunca la marca de Enviado.
+ */
 function alTocarEnlaceAmigo(e: Event): void {
-  const b = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("button[data-amigo-enlace]");
+  const b = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("button[data-amigo-enlace], button[data-amigo-mandar]");
   if (!b || b.disabled || enDuda()) return;
-  const i = Number(b.dataset.amigoEnlace);
+  const mandar = b.dataset.amigoMandar !== undefined;
+  const i = Number(mandar ? b.dataset.amigoMandar : b.dataset.amigoEnlace);
   const fila = b.closest<HTMLElement>("li") ?? b;
   const nombre = fila.querySelector(".winner-name")?.textContent ?? "";
-  const copiar = (enlace: string): void => copiarEnElGesto(t("amigoEnlaceMsg").replace("{enlace}", enlace), b, fila, nombre);
+  const clave = claveAmigo;
+  const recordar = (): void => marcarEnviado(clave, i);
+  const copiar = (enlace: string): void =>
+    mandar ? mandarEnElGesto(nombre, enlace, fila, recordar) : copiarEnElGesto(mensajeDeAmigo(nombre, enlace), b, fila, rotuloDelMensaje(nombre));
   const listo = enlacesListos.get(i);
   if (listo) {
     copiar(listo);
@@ -1817,10 +1831,10 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // En el ensayo, lo que sigue es su final (ensayo.ts): "Probar otro juego", y después "Sortear con mi lista".
   // "Siguiente premio" y compartir no van: no se sorteó nada.
   const siguiente = showAgain();
-  // En un Amigo secreto lo que sigue es mandar los enlaces: el foco va al primer «Copiar enlace».
-  const primerCopiar = amigo ? document.querySelector<HTMLButtonElement>("#winner-cards [data-amigo-enlace]") : null;
+  // En un Amigo secreto lo que sigue es mandar los enlaces: el foco va al primer Mandar.
+  const primerMandar = amigo ? document.querySelector<HTMLButtonElement>("#winner-cards [data-amigo-mandar]") : null;
   const principal =
-    primerCopiar ??
+    primerMandar ??
     (enStand()
       ? ((document.getElementById("stand-otra") as HTMLButtonElement | null) ?? siguiente)
       : enEnsayo()

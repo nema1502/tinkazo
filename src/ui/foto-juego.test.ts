@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Game } from "../state";
 // El diccionario entero, como en la página del sorteo: compartir.ts lee sus textos de ahí.
-import "../i18n";
+import { T } from "../i18n";
 
 /**
  * La foto con el fondo del juego que se jugó:
@@ -641,8 +641,16 @@ describe("el diálogo: dos fotos lado a lado y se comparte la elegida", () => {
     expect(bajadas).toEqual(["tinkazo-sorteo-278-juego.png", "tinkazo-sorteo-278.png"]);
   });
 
-  it("WhatsApp con la hoja del sistema: solo la elegida, con el mismo mensaje", async () => {
+  // El celular (puntero grueso): ahí Compartir por WhatsApp abre la hoja del teléfono. En la compu va directo a WhatsApp Web.
+  const enCelular = (): void => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q }));
+  };
+
+  it("en el celular, WhatsApp con la hoja del teléfono: solo la elegida, con el mismo mensaje", async () => {
+    enCelular();
     const share = vi.fn(async (_d: ShareData) => undefined);
+    const abrirPestana = vi.fn();
+    vi.stubGlobal("open", abrirPestana);
     vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { canShare: () => true, share }));
     const dlg = await abrir({ juego: "race" });
     const wa = dlg.querySelector<HTMLButtonElement>("[data-whatsapp]") as HTMLButtonElement;
@@ -657,6 +665,43 @@ describe("el diálogo: dos fotos lado a lado y se comparte la elegida", () => {
     wa.click();
     await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(2));
     expect((share.mock.calls[1]?.[0] as ShareData).files?.map((f) => f.name)).toEqual(["tinkazo-sorteo-278.png"]);
+    expect((share.mock.calls[1]?.[0] as ShareData).text).toBe(primera.text);
+    // La hoja del teléfono ya lleva a WhatsApp: no se abre otra pestaña ni se baja nada.
+    expect(abrirPestana).not.toHaveBeenCalled();
+    expect(bajadas).toEqual([]);
+  });
+
+  it("en la computadora, aunque haya hoja del sistema: WhatsApp Web con el mensaje escrito y la elegida en el portapapeles", async () => {
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    const write = vi.fn(async (_items: unknown[]) => undefined);
+    const abrirPestana = vi.fn();
+    class Item {
+      constructor(public datos: Record<string, Blob>) {}
+    }
+    vi.stubGlobal("ClipboardItem", Item);
+    vi.stubGlobal("open", abrirPestana);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { canShare: () => true, share, clipboard: { write } }));
+    const dlg = await abrir({ juego: "race" });
+    const wa = dlg.querySelector<HTMLButtonElement>("[data-whatsapp]") as HTMLButtonElement;
+    const mensaje = (dlg.querySelector("#cmp-txt") as HTMLTextAreaElement).value;
+    wa.click();
+    await vi.waitFor(() => expect(abrirPestana).toHaveBeenCalledTimes(1));
+    expect(share).not.toHaveBeenCalled();
+    expect(String(abrirPestana.mock.calls[0]?.[0])).toBe(`https://web.whatsapp.com/send?text=${encodeURIComponent(mensaje)}`);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(((write.mock.calls[0]?.[0] as Item[])[0] as Item).datos["image/png"]).toHaveProperty("name", "tinkazo-sorteo-278-juego.png");
+    expect(bajadas).toEqual([]);
+    expect(dlg.querySelector(".cmp-aviso")?.textContent).toBe(T.es.cmpPegaLaFoto);
+    // Elegida la clásica, la que va al portapapeles es la clásica, con el mismo mensaje.
+    (opciones(dlg)[1] as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(wa.disabled).toBe(false));
+    await new Promise((r) => setTimeout(r, 0));
+    wa.click();
+    await vi.waitFor(() => expect(abrirPestana).toHaveBeenCalledTimes(2));
+    expect(String(abrirPestana.mock.calls[1]?.[0])).toBe(`https://web.whatsapp.com/send?text=${encodeURIComponent(mensaje)}`);
+    expect(((write.mock.calls[1]?.[0] as Item[])[0] as Item).datos["image/png"]).toHaveProperty("name", "tinkazo-sorteo-278.png");
+    expect(share).not.toHaveBeenCalled();
+    expect(bajadas).toEqual([]);
   });
 
   it("en la computadora, sin hoja del sistema: copia la elegida y no baja nada", async () => {
@@ -712,22 +757,58 @@ describe("el diálogo: dos fotos lado a lado y se comparte la elegida", () => {
     expect(h.fondo).not.toHaveBeenCalled();
   });
 
-  it("un evento en varias partes: las fotos de siempre, sin elegir, y se bajan y comparten todas", async () => {
+  async function abrirEvento(): Promise<HTMLDialogElement> {
     const { abrirCompartir, fotoDeSorteo } = await import("./compartir");
-    const share = vi.fn(async (_d: ShareData) => undefined);
-    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { canShare: () => true, share }));
     const f = fotoDeSorteo("es", datos, enlace);
     abrirCompartir({ titulo: "Evento", preparar: async () => ({ mensaje: "m", fotos: [f, f], archivo: "tinkazo-ev", corto: false }), medir: { evento: true } }, "es");
     const dlg = document.querySelector("dialog") as HTMLDialogElement;
     await vi.waitFor(() => expect(dlg.querySelector<HTMLButtonElement>("[data-whatsapp]")?.disabled).toBe(false));
+    return dlg;
+  }
+
+  it("un evento en varias partes: las fotos de siempre, sin elegir, y se bajan todas", async () => {
+    const dlg = await abrirEvento();
     expect(opciones(dlg)).toEqual([]);
     expect(dlg.querySelectorAll(".cmp-fotos > img.cmp-png")).toHaveLength(2);
     expect(dlg.querySelector<HTMLButtonElement>("[data-bajar]")?.textContent).toBe("Descargar las fotos");
     (dlg.querySelector("[data-bajar]") as HTMLButtonElement).click();
     expect(bajadas).toEqual(["tinkazo-ev-1.png", "tinkazo-ev-2.png"]);
+  });
+
+  it("un evento en varias partes, en el celular: la hoja del teléfono con todas las fotos y el mensaje", async () => {
+    enCelular();
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    const abrirPestana = vi.fn();
+    vi.stubGlobal("open", abrirPestana);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { canShare: () => true, share }));
+    const dlg = await abrirEvento();
     (dlg.querySelector("[data-whatsapp]") as HTMLButtonElement).click();
     await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    expect((share.mock.calls[0]?.[0] as ShareData).files).toHaveLength(2);
+    const d = share.mock.calls[0]?.[0] as ShareData;
+    expect(d.files?.map((f) => f.name)).toEqual(["tinkazo-ev-1.png", "tinkazo-ev-2.png"]);
+    expect(d.text).toBe("m");
+    expect(abrirPestana).not.toHaveBeenCalled();
+    expect(bajadas).toEqual([]);
+  });
+
+  it("un evento en varias partes, en la computadora: WhatsApp Web con el mensaje escrito, y las fotos se bajan para adjuntarlas", async () => {
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    const write = vi.fn(async (_items: unknown[]) => undefined);
+    const abrirPestana = vi.fn();
+    vi.stubGlobal("ClipboardItem", class {
+      constructor(readonly datos: Record<string, Blob>) {}
+    });
+    vi.stubGlobal("open", abrirPestana);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { canShare: () => true, share, clipboard: { write } }));
+    const dlg = await abrirEvento();
+    (dlg.querySelector("[data-whatsapp]") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(abrirPestana).toHaveBeenCalledTimes(1));
+    expect(String(abrirPestana.mock.calls[0]?.[0])).toBe("https://web.whatsapp.com/send?text=m");
+    expect(share).not.toHaveBeenCalled();
+    // Dos fotos no entran juntas en el portapapeles: se bajan las dos y el aviso dice que se adjuntan.
+    expect(write).not.toHaveBeenCalled();
+    expect(bajadas).toEqual(["tinkazo-ev-1.png", "tinkazo-ev-2.png"]);
+    expect(dlg.querySelector(".cmp-aviso")?.textContent).toBe(T.es.cmpAdjuntaLasFotos);
   });
 
   it("los eventos no llevan foto del juego", async () => {

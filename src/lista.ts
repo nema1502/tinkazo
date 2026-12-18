@@ -10,6 +10,7 @@ import { buscar, repetidos, vecesExacto } from "./buscar";
 import { contar, seCuentaPorPersona } from "./participaciones";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { esLineaDePersona } from "./campana/forma-persona";
+import { enlazarAvisar, mostrarAvisar } from "./lista-avisar";
 
 /**
  * La lista para revisar antes de sellar, en el celular de cada participante.
@@ -78,6 +79,10 @@ function buscarAhora(): void {
   const q = $<HTMLInputElement>("l-buscar").value;
   const out = $("l-buscar-out");
   const puestos = buscar(names, q);
+  // Quien no aparece le avisa a quien organiza en un toque, mientras la lista todavía se puede arreglar. Si la página
+  // no trae el botón, el buscador sigue igual.
+  const avisar = document.getElementById("l-avisar");
+  if (avisar instanceof HTMLButtonElement) mostrarAvisar(avisar, { buscado: q, encontrados: puestos.length, sellada: listaSellada() });
   document.querySelectorAll("#l-lista li.match").forEach((li) => li.classList.remove("match"));
   if (!q.trim()) {
     out.textContent = "";
@@ -97,6 +102,9 @@ function buscarAhora(): void {
   out.textContent = texto;
   document.querySelector(`#l-lista li[data-p="${puestos[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
 }
+
+/** La lista llegó ya sellada, o cerrada sin sello (`?sellada=1` o `?sellada=sin`): ya no se puede arreglar. */
+const listaSellada = (): boolean => ["1", "sin"].includes(new URLSearchParams(location.search).get("sellada") ?? "");
 
 /**
  * Desde la lista ya sellada (`?sellada=1`, lo agrega "Mostrar la lista en
@@ -133,6 +141,9 @@ async function main(): Promise<void> {
     if (names.some((n) => esLineaDePersona(n))) sinBuscador();
     pintar();
     $<HTMLInputElement>("l-buscar").addEventListener("input", buscarAhora);
+    const avisar = document.getElementById("l-avisar");
+    const aMano = document.getElementById("l-avisar-a-mano");
+    if (avisar instanceof HTMLButtonElement && aMano) enlazarAvisar(avisar, () => $<HTMLInputElement>("l-buscar").value, aMano);
     onLangChange(pintar);
   } catch {
     $("l-error").style.display = "block";

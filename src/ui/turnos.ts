@@ -115,6 +115,8 @@ const ROTULOS: ReadonlyArray<readonly [selector: string, apagado: string, turnos
 
 /** El texto flotante de «Copiar las bases», que no dice quién gana en ninguno de los tres modos. */
 const claveDeLasBases = (): string => (!encendido ? "rulesNote" : amigo ? "amigoRulesNote" : "turnsRulesNote");
+/** El de Mandar las bases, que tampoco. */
+const claveDeMandarLasBases = (): string => (!encendido ? "rulesNoteMandar" : amigo ? "amigoRulesNoteMandar" : "turnsRulesNoteMandar");
 
 /**
  * El tercer botón del selector, Amigo secreto. Se arma acá la primera vez que los modos están a la vista: el markup de
@@ -175,6 +177,11 @@ function pintar(): void {
   if (bases) {
     bases.dataset.iTitle = claveDeLasBases();
     bases.title = t(bases.dataset.iTitle);
+  }
+  const mandarBases = $id("btn-rules-mandar");
+  if (mandarBases) {
+    mandarBases.dataset.iTitle = claveDeMandarLasBases();
+    mandarBases.title = t(mandarBases.dataset.iTitle);
   }
   // Los premios sugeridos («Termo», «Polera») y cuántos ganan no tienen sentido cuando salen todos.
   for (const id of ["prize-chips", "ganadores-control"]) {

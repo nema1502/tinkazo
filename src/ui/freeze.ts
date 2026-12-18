@@ -1,6 +1,7 @@
 import { $ } from "../dom";
 import { marcaDeTiempo } from "../stellar/marca-de-tiempo";
 import { T, getLang, onLangChange, t } from "../i18n";
+import { mandarTexto } from "./mandar";
 import {
   ANCHOR_LEAD_SECONDS,
   CAMPANA_LEAD_SECONDS,
@@ -2665,8 +2666,10 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
  * antes de sortear (docs/legal.md). Tinkazo ya sabe casi todo, y la parte de
  * "cómo se elige" es el protocolo. Se ofrecen apenas se sella, que es cuando
  * dicen algo que todavía nadie puede acomodar: la ronda no existe.
+ *
+ * Con `mandar`, se mandan en vez de copiarse (`mandarLasBases`).
  */
-export async function copyRules(btn: HTMLButtonElement): Promise<void> {
+export async function copyRules(btn: HTMLButtonElement, mandar = false): Promise<void> {
   const f = app.frozen;
   if (!f) return;
   const lang = getLang();
@@ -2694,10 +2697,11 @@ export async function copyRules(btn: HTMLButtonElement): Promise<void> {
     // Cómo se verifica, explicado sin jerga; seguridad cuenta qué impide y qué no.
     verifyUrl: `${location.origin}/como-funciona.html`,
   });
+  if (mandar && (await mandarLasBases(text, "rules-text"))) return;
   try {
     await navigator.clipboard.writeText(text);
     btn.textContent = t("copied");
-    setTimeout(() => { btn.textContent = t("copyRules"); }, 1600);
+    setTimeout(() => { btn.textContent = t(btn.dataset.i ?? "copyRules"); }, 1600);
   } catch {
     // Sin permiso para el portapapeles, el texto queda a la vista para copiarlo a mano.
     const pre = $("rules-text");
@@ -2735,9 +2739,9 @@ function renderSealSummary(): void {
 /**
  * Las bases antes de sellar: lo que ya se sabe (premio, cuántos ganan, cuántas
  * personas) y cómo se elige, sin huella, fechas ni número, que todavía no
- * existen. Para avisar del sorteo antes de empezar el evento.
+ * existen. Para avisar del sorteo antes de empezar el evento. Con `mandar`, se mandan en vez de copiarse.
  */
-export async function copyRulesPre(btn: HTMLButtonElement): Promise<void> {
+export async function copyRulesPre(btn: HTMLButtonElement, mandar = false): Promise<void> {
   const lang = getLang();
   const names = parseNames();
   // Para copiar hacen falta dos personas, contadas como siempre; lo que dicen las bases, con la cuenta del cuadro.
@@ -2758,6 +2762,7 @@ export async function copyRulesPre(btn: HTMLButtonElement): Promise<void> {
     winners,
     verifyUrl: `${location.origin}/como-funciona.html`,
   });
+  if (mandar && (await mandarLasBases(text, "rules-pre-text"))) return;
   try {
     await navigator.clipboard.writeText(text);
     // Copiar no se ve: el cuadro lo dice y, debajo, una línea dice dónde pegarlas. Las dos se van solas.
@@ -2768,7 +2773,7 @@ export async function copyRulesPre(btn: HTMLButtonElement): Promise<void> {
       linea.hidden = false;
     }
     setTimeout(() => {
-      btn.textContent = t("basesCorto");
+      btn.textContent = t(btn.dataset.i ?? "basesCorto");
       if (linea) linea.hidden = true;
     }, 4000);
   } catch {
@@ -2776,4 +2781,21 @@ export async function copyRulesPre(btn: HTMLButtonElement): Promise<void> {
     pre.textContent = text;
     pre.style.display = "block";
   }
+}
+
+/**
+ * Manda las bases (docs/ux.md, principio 10): el menú del teléfono en el celular, WhatsApp Web con las bases escritas en
+ * la compu. Se llama en el mismo toque, sin un `await` antes. Devuelve true si ya está (se mandaron, o la persona cerró
+ * el menú). Si no salió nada, ni copiadas, las bases quedan a la vista en `pre` para copiarlas a mano. Si solo se pudieron
+ * copiar, devuelve false y quien llama sigue como Copiar, que lo dice.
+ */
+async function mandarLasBases(text: string, pre: string): Promise<boolean> {
+  const r = await mandarTexto(text);
+  if (r === "copy") return false;
+  if (r === null) {
+    const el = $(pre);
+    el.textContent = text;
+    el.style.display = "block";
+  }
+  return true;
 }

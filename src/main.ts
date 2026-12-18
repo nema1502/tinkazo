@@ -182,7 +182,10 @@ $("btn-proof").addEventListener("pointerdown", adelantarCorto);
 $("winner-cards").addEventListener("click", alTocarGanadores);
 $<HTMLButtonElement>("btn-copy").addEventListener("click", (e) => void copySummary(e.currentTarget as HTMLButtonElement));
 $<HTMLButtonElement>("btn-rules").addEventListener("click", (e) => void copyRules(e.currentTarget as HTMLButtonElement));
-$<HTMLButtonElement>("btn-rules-pre").addEventListener("click", (e) => void copyRulesPre(e.currentTarget as HTMLButtonElement));
+// Las bases se mandan en un toque (docs/ux.md, principio 10), y Copiar queda al lado para Luma.
+$<HTMLButtonElement>("btn-rules-mandar").addEventListener("click", (e) => void copyRules(e.currentTarget as HTMLButtonElement, true));
+$<HTMLButtonElement>("btn-rules-pre").addEventListener("click", (e) => void copyRulesPre(e.currentTarget as HTMLButtonElement, true));
+$<HTMLButtonElement>("btn-rules-pre-copiar").addEventListener("click", (e) => void copyRulesPre(e.currentTarget as HTMLButtonElement));
 $("btn-proof").addEventListener("click", shareProof);
 // El contador del embudo (src/contar.ts): avisarle al ganador también es compartir.
 $("btn-whatsapp").addEventListener("click", () => contarCompartido("whatsapp"));

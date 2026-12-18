@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { T } from "./i18n";
+
+/**
+ * La página del evento tiene su Compartir (docs/ux.md, principio 10): un botón que manda el enlace de la página con
+ * una línea que dice qué es, en lugar del enlace suelto del pie.
+ */
+
+const abiertas: string[] = [];
+
+beforeEach(() => {
+  vi.resetModules();
+  abiertas.length = 0;
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+  vi.stubGlobal("open", (url: string) => {
+    abiertas.push(url);
+    return { opener: null };
+  });
+  document.body.innerHTML = '<div><button id="ev-compartir"></button></div>';
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("compartir el evento", () => {
+  it("con nombre y sin nombre, el mensaje dice qué es y lleva el enlace", async () => {
+    const { mensajeDelEvento } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    expect(mensajeDelEvento("Feria", "https://tinkazo.app/evento.html#x", "es")).toContain("Feria");
+    expect(mensajeDelEvento("Feria", "https://tinkazo.app/evento.html#x", "es")).toContain("https://tinkazo.app/evento.html#x");
+    expect(mensajeDelEvento("", "https://tinkazo.app/evento.html#x", "en")).toContain("https://tinkazo.app/evento.html#x");
+    expect(mensajeDelEvento("", "u", "es")).not.toContain("{titulo}");
+  });
+
+  it("al tocarlo, en la compu abre WhatsApp Web con el mensaje y el enlace de la página", async () => {
+    const { enlazarCompartir } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    enlazarCompartir(b, () => "Feria");
+    b.click();
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+    const texto = decodeURIComponent(abiertas[0]?.split("?text=")[1] ?? "");
+    expect(abiertas[0]?.startsWith("https://web.whatsapp.com/send?text=")).toBe(true);
+    expect(texto).toContain(location.href);
+    expect(texto).toContain("Feria");
+  });
+
+  it("si el navegador no abrió WhatsApp y solo se copió, lo dice debajo del botón", async () => {
+    vi.stubGlobal("open", () => null);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });
+    const { enlazarCompartir } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    enlazarCompartir(b, () => "Feria");
+    b.click();
+    await vi.waitFor(() => expect(document.querySelector(".ev-aviso")?.textContent).toBe(T.es.evCopiado));
+    expect(document.querySelector(".ev-aviso")?.getAttribute("role")).toBe("status");
+  });
+
+  it("Copiar enlace copia el enlace de la página y lo dice. Si no puede, el enlace queda a la vista", async () => {
+    const escrito: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void escrito.push(s) } });
+    document.body.innerHTML = '<div><button id="ev-compartir"></button><button id="ev-copiar"></button></div>';
+    const { enlazarCopiar } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-copiar") as HTMLButtonElement;
+    enlazarCopiar(b);
+    b.click();
+    await vi.waitFor(() => expect(escrito).toEqual([location.href]));
+    await vi.waitFor(() => expect(document.querySelector(".ev-aviso")?.textContent).toBe(T.es.evCopiado));
+    expect(abiertas).toEqual([]);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => Promise.reject(new Error("no")) } });
+    b.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>("textarea.ev-a-mano")?.value).toBe(location.href));
+  });
+
+  it("en la página: un botón Compartir, y ningún enlace suelto con flecha", () => {
+    const html = readFileSync("evento.html", "utf8");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const b = doc.getElementById("ev-compartir");
+    expect(b?.tagName).toBe("BUTTON");
+    expect(T.es[b?.dataset.i ?? ""]).toBe(b?.textContent);
+    expect(doc.querySelector("main p.note > a[href='/']")).toBeNull();
+    expect(doc.querySelector("main")?.textContent ?? "").not.toContain("\u2190");
+    // Copiar enlace al lado, de segunda, para quien usa otra app: nace escondido como Compartir.
+    const copiar = doc.getElementById("ev-copiar");
+    expect(copiar?.tagName).toBe("BUTTON");
+    expect(copiar?.hasAttribute("hidden")).toBe(true);
+    expect(copiar?.classList.contains("primary")).toBe(false);
+    expect(T.es[copiar?.dataset.i ?? ""]).toBe(copiar?.textContent);
+    expect(b?.nextElementSibling).toBe(copiar);
+    for (const k of ["evCompartir", "evCompartirMsg", "evCompartirMsgSin", "evSortear", "evCopiar", "evCopiado"]) {
+      for (const l of ["es", "en"] as const) {
+        const v = String((T[l] as unknown as Record<string, unknown>)[k] ?? "");
+        expect(v, `${l}.${k}`).not.toBe("");
+        expect(v).not.toMatch(/[;«»\u00b7\u2014\u2192\u2190]/);
+        if (l === "en") expect(v).toMatch(/^[\x20-\x7e]+$/);
+      }
+    }
+    // Las páginas de lectura no cargan la familia de íconos de la herramienta (ficha.test.ts): el botón va con su palabra.
+    expect(readFileSync("src/evento.ts", "utf8")).not.toContain("iconos.css");
+  });
+});

@@ -546,8 +546,10 @@
           <button class="cuadro-op" type="button" id="btn-nombre-sorteo" data-ico="etiqueta" hidden aria-expanded="false" aria-controls="premio-campo" data-i="nombreDelSorteo" data-i-aria="nombreDelSorteoAria" aria-label="Nombre del sorteo">Nombre</button>
           <!-- El logo de la comunidad (src/ui/logo-ui.ts): dos toques, sin confirmar. No es parte del sorteo. -->
           <label class="cuadro-op" id="logo-poner" data-ico="imagen" for="logo-input"><span data-i="logoPoner">Logo</span><input id="logo-input" data-i-aria="logoPonerAria" aria-label="Logo de tu comunidad, para el sorteo" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" /></label>
+          <!-- Las bases se mandan (Bases: el menú del teléfono o WhatsApp con las bases escritas) y se copian para Luma (src/ui/freeze.ts, copyRulesPre). -->
           <div class="rules-pre-row" id="rules-pre-row" style="display:none">
-            <button class="cuadro-op" id="btn-rules-pre" type="button" data-ico="bases" data-i="basesCorto" data-i-aria="basesAria" aria-label="Bases del sorteo, para copiar" data-i-title="rulesNotePre" title="Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.">Bases</button>
+            <button class="cuadro-op" id="btn-rules-pre" type="button" data-ico="compartir" data-i="basesCorto" data-i-aria="basesMandarAria" aria-label="Bases del sorteo, para mandar al grupo" data-i-title="rulesNotePreMandar" title="Mandalas al grupo donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.">Bases</button>
+            <button class="cuadro-op" id="btn-rules-pre-copiar" type="button" data-ico="copiar" data-i="basesCopiarCorto" data-i-aria="basesCopiarAria" aria-label="Copiar bases, para pegarlas en Luma" data-i-title="rulesNotePre" title="Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.">Copiar bases</button>
           </div>
           <div class="red-fila" id="red-fila">
             <button class="cuadro-op" type="button" id="btn-red" data-ico="red"><span id="btn-red-txt" data-i="redBtn">Revisar la red</span></button>
@@ -687,7 +689,7 @@
         </select>
       </div>
       <div class="row rules-row">
-        <button class="ghost" id="btn-rules" data-i="copyRules" data-i-title="rulesNote" title="Pegalas en Luma, en WhatsApp o donde avisaste del sorteo. Dicen cómo se elige antes de que se sepa quién gana, y dejan anotado cuál es el sorteo que vale.">Copiar las bases</button>
+        <button class="ghost" id="btn-rules-mandar" type="button" data-ico="compartir" data-i="mandarRules" data-i-title="rulesNoteMandar" title="Mandalas al grupo donde avisaste del sorteo. Dicen cómo se elige antes de que se sepa quién gana.">Mandar las bases</button><button class="ghost" id="btn-rules" data-ico="copiar" data-i="copyRules" data-i-title="rulesNote" title="Pegalas en Luma, en WhatsApp o donde avisaste del sorteo. Dicen cómo se elige antes de que se sepa quién gana, y dejan anotado cuál es el sorteo que vale.">Copiar las bases</button>
         <!-- Con la lista cerrada, el sello en la cadena (src/ui/ver-sello.ts). Nace escondido. -->
         <a class="ghost" id="btn-sello-espera" target="_blank" rel="noopener" data-ico="candado" data-i="selloVer" data-i-aria="selloVerAria" aria-label="Sello de la lista, en otra pestaña" hidden>Sello</a>
       </div>

@@ -740,10 +740,22 @@
   ) {
     display: none !important;
   }
-  /* La fila ya copiada queda marcada, para saber a quién ya se le mandó. El cuadro de copiar a mano baja a su renglón. */
+  /* Cada fila: el nombre y la marca de Enviado arriba, y en su propio renglón Mandar y Copiar enlace, que se reparten el
+     ancho (src/ui/amigo-enlaces.ts, filaDeAmigo). La fila ya enviada o copiada queda marcada, para saber a quién le falta.
+     El cuadro de copiar a mano baja a su renglón. */
   .amigo-fila { flex-wrap: wrap; }
-  .amigo-fila.copiado { background: var(--paper); color: var(--ink); }
+  .amigo-fila.copiado, .amigo-fila.enviado { background: var(--paper); color: var(--ink); }
+  .amigo-fila .winner-name { overflow-wrap: anywhere; }
+  .amigo-fila .amigo-marca { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 16px; --ico-lado: 20px; }
+  .amigo-fila .amigo-marca[hidden] { display: none; }
+  .amigo-botones { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+  .amigo-botones .mini { flex: 1 1 0; min-width: max-content; gap: 8px; --ico-lado: 20px; }
   .amigo-fila .amigo-a-mano { flex: 1 1 100%; min-height: 3em; margin-top: 4px; }
+  /* En el celular el nombre se lleva el renglón entero y la marca de Enviado baja al suyo: al lado, la marca le quitaba
+     tanto lugar que a 360 px un nombre como Ana Paz se partía en dos renglones. */
+  @media (max-width: 420px) {
+    .amigo-fila .winner-name { flex: 1 1 100%; }
+  }
   .amigo-aviso { margin-top: 16px; }
   .amigo-aviso .enlace { margin: 0; }
   /* Los enlaces de nuevo desde Mis sorteos (src/ui/history.ts): la misma lista, con la letra de la tarjeta. */
@@ -766,12 +778,6 @@
   html[data-modo-lista="amigo"] #btn-draw[data-i="drawnDone"] { display: none !important; }
   /* En el resultado, Usar otra lista va solo, sin el marco grande que en los otros modos junta título, línea y botones. */
   #winner-box.es-amigo .again { padding: 0; background: none; border: 0; box-shadow: none; }
-  /* En el celular el nombre se lleva el renglón entero y Copiar enlace va debajo, a todo el ancho: al lado, el botón
-     dejaba tan poco lugar que a 360 px Ana Paz se partía en dos renglones. */
-  @media (max-width: 420px) {
-    .amigo-fila .winner-name { flex: 1 1 100%; }
-    .amigo-fila [data-amigo-enlace] { flex: 1 1 100%; }
-  }
   /* La página del enlace de cada persona (confirmar.html, src/confirmar.ts). Las dos secciones nacen con hidden y el
      .hero se arma con display:grid, que le ganaría al atributo: sin esta regla el regalo vacío quedaría encima del aviso
      del enlace roto. El nombre de a quién le regala va grande y, si es muy largo, se parte en vez de salirse. */
@@ -2542,6 +2548,9 @@
   .sala-nombres li em, .lista-nombres li em { font-style: normal; font-size: max(14px, 0.72em); text-transform: uppercase; letter-spacing: 0.08em; border: 2px solid currentColor; padding: 0 4px; margin-left: 4px; }
   .sala-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; align-self: start; background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 14px; }
   .sala-qr img { max-width: 100%; height: auto; image-rendering: pixelated; background: #fff; }
+  /* Mandar al grupo y Copiar enlace, uno al lado del otro: uno debajo del otro, el recuadro del QR no entraba en una
+     pantalla baja de 632 px. El enlace a mano, si hace falta, baja a su renglón. */
+  .sala-qr-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .sala-qr p { font-weight: 800; font-size: 15px; }
   .sala-pie { font-weight: 700; font-size: clamp(14px, 1.3vw, 18px); border-top: 2px dashed var(--ink); padding-top: 10px; }
   /* El resultado en grande (pantalla.ts): el nombre es lo más grande, y el QR lo segundo, para leerlo desde el fondo. */
@@ -2606,7 +2615,12 @@
     .pantalla-body { flex: none; grid-template-columns: 1fr; align-items: start; }
     .pantalla.muchos .pantalla-ganadores { grid-template-columns: 1fr; }
   }
-  @media (max-width: 700px) { .sala-body { grid-template-columns: 1fr; } .sala-qr { display: none; } }
+  /* En el celular el QR no sirve (nadie escanea su propia pantalla): queda solo Mandar al grupo, debajo de la lista. */
+  @media (max-width: 700px) {
+    .sala-body { grid-template-columns: 1fr; }
+    .sala-qr { background: none; border: 0; box-shadow: none; padding: 0; align-self: stretch; }
+    .sala-qr :is(img, p) { display: none; }
+  }
 
   /* La lista en el celular, y buscarse en el comprobante. */
   .lista-pg input[type="search"], #v-buscar {
@@ -2614,6 +2628,16 @@
     border: var(--bw) solid var(--ink); background: var(--card); color: var(--ink); box-shadow: var(--sh-sm);
   }
   .buscar-out { min-height: 1.4em; font-weight: 800; margin-bottom: 12px; }
+  /* Lo que se manda en un toque (docs/ux.md, principio 10): Avisar que no estoy en la lista del celular (src/lista-avisar.ts),
+     Compartir en la página del evento (src/evento-compartir.ts) y Mandar al grupo en la lista en grande (src/ui/sala.ts). En
+     la herramienta con su ícono (las páginas de lectura no cargan la familia de íconos), y escondidos de verdad: el display
+     de los botones le gana al atributo hidden. Si no salió nada, el texto queda a la vista para copiarlo a mano. */
+  #l-avisar, #ev-compartir, #ev-copiar, .sala-qr :is([data-mandar], [data-copiar]) { gap: 8px; --ico-lado: 20px; }
+  #l-avisar[hidden], #ev-compartir[hidden], #ev-copiar[hidden] { display: none; }
+  #l-avisar { margin: 0 0 12px; }
+  .l-avisar-a-mano:empty { display: none; }
+  .sala-a-mano, .ev-a-mano { box-sizing: border-box; width: 100%; min-height: 44px; font: inherit; }
+  .ev-aviso { flex: 1 1 100%; margin: 0; font-weight: 800; }
   .lista-huella { margin: 4px 0 18px; }
   .lista-huella b { background: var(--yellow); color: #191919; padding: 0 6px; }
   .lista-nombres { padding-left: 2.4em; column-width: 240px; column-gap: 26px; font-size: 16px; line-height: 1.7; }

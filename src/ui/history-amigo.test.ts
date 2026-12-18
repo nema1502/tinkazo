@@ -150,10 +150,97 @@ describe("un Amigo secreto ya sorteado en Mis sorteos", () => {
     const hist = await pintar(amigo({ winnerIdx: SORTEADO }));
     tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
     await vi.waitFor(() => expect(filas()[1]?.querySelector("button")?.disabled).toBe(false));
-    filas()[1]?.querySelector<HTMLButtonElement>("button")?.click();
+    filas()[1]?.querySelector<HTMLButtonElement>("[data-amigo-copiar]")?.click();
     await vi.waitFor(() => expect(filas()[1]?.classList.contains("copiado")).toBe(true));
     hist.renderHistory(WHO);
-    expect(filas()[1]?.querySelector("button")?.textContent).toBe(T.es.copied);
-    expect(filas()[0]?.querySelector("button")?.textContent).toBe(T.es.amigoCopiar);
+    expect(filas()[1]?.querySelector("[data-amigo-copiar]")?.textContent).toBe(T.es.copied);
+    expect(filas()[0]?.querySelector("[data-amigo-copiar]")?.textContent).toBe(T.es.amigoCopiar);
+  });
+});
+
+describe("mandar los enlaces desde Mis sorteos", () => {
+  const abiertas: string[] = [];
+  beforeEach(() => {
+    abiertas.length = 0;
+    vi.stubGlobal("open", (url: string) => {
+      abiertas.push(url);
+      return { opener: null };
+    });
+  });
+  const mandado = (): string => decodeURIComponent((abiertas.at(-1) ?? "").split("?text=")[1] ?? "");
+
+  it("cada fila manda el enlace de su persona, con su nombre para el lector, y no dice a quién le regala", async () => {
+    await pintar(amigo({ winnerIdx: SORTEADO }));
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()[0]?.querySelector<HTMLButtonElement>("[data-amigo-mandar]")?.disabled).toBe(false));
+    const b = filas()[0]?.querySelector<HTMLButtonElement>("[data-amigo-mandar]");
+    expect(b?.dataset.ico).toBe("compartir");
+    expect(b?.getAttribute("aria-label")).toBe("Mandar su enlace a Ana");
+    b?.click();
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+    expect(abiertas[0]?.startsWith("https://web.whatsapp.com/send?text=")).toBe(true);
+    expect(mandado().startsWith("Ana, ")).toBe(true);
+    // A Ana le toca Beto: el mensaje no lo nombra.
+    expect(mandado().split("http")[0]).not.toContain("Beto");
+    const parte = await decodeAmigo(mandado().split("#")[1] ?? "");
+    expect(parte.from).toBe("Ana");
+    expect(parte.to).toBe("Beto");
+  });
+
+  it("lo enviado queda marcado y sigue marcado después de recargar", async () => {
+    await pintar(amigo({ winnerIdx: SORTEADO }));
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()[2]?.querySelector<HTMLButtonElement>("[data-amigo-mandar]")?.disabled).toBe(false));
+    filas()[2]?.querySelector<HTMLButtonElement>("[data-amigo-mandar]")?.click();
+    await vi.waitFor(() => expect(filas()[2]?.classList.contains("enviado")).toBe(true));
+    expect(filas()[2]?.querySelector<HTMLElement>(".amigo-marca")?.hidden).toBe(false);
+    // La recarga: los módulos de nuevo, la misma sección y lo que quedó guardado en este navegador.
+    vi.resetModules();
+    document.body.innerHTML = `<div id="pendiente" style="display:none"></div>${seccionDeMisSorteos()}`;
+    const hist = await import("./history");
+    hist.renderHistory(WHO);
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()).toHaveLength(4));
+    expect(filas().map((li) => li.classList.contains("enviado"))).toEqual([false, false, true, false]);
+  });
+
+  it("si solo se pudo copiar, la fila dice Copiado y no Enviado, también al volver a pintar", async () => {
+    vi.stubGlobal("open", () => null);
+    const hist = await pintar(amigo({ winnerIdx: SORTEADO }));
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()[1]?.querySelector<HTMLButtonElement>("[data-amigo-mandar]")?.disabled).toBe(false));
+    filas()[1]?.querySelector<HTMLButtonElement>("[data-amigo-mandar]")?.click();
+    await vi.waitFor(() => expect(filas()[1]?.querySelector("[data-amigo-copiar]")?.textContent).toBe(T.es.copied));
+    expect(copiado().startsWith("Beto, ")).toBe(true);
+    expect(filas()[1]?.classList.contains("enviado")).toBe(false);
+    hist.renderHistory(WHO);
+    expect(filas()[1]?.classList.contains("copiado")).toBe(true);
+    expect(filas()[1]?.classList.contains("enviado")).toBe(false);
+    expect(filas()[1]?.querySelector("[data-amigo-copiar]")?.textContent).toBe(T.es.copied);
+  });
+
+  it("Copiar no guarda la marca de Enviado: después de recargar, la fila solo copiada no dice Enviado", async () => {
+    await pintar(amigo({ winnerIdx: SORTEADO }));
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()[0]?.querySelector<HTMLButtonElement>("[data-amigo-copiar]")?.disabled).toBe(false));
+    filas()[0]?.querySelector<HTMLButtonElement>("[data-amigo-copiar]")?.click();
+    await vi.waitFor(() => expect(filas()[0]?.classList.contains("copiado")).toBe(true));
+    expect(filas()[0]?.classList.contains("enviado")).toBe(false);
+    vi.resetModules();
+    document.body.innerHTML = `<div id="pendiente" style="display:none"></div>${seccionDeMisSorteos()}`;
+    const hist = await import("./history");
+    hist.renderHistory(WHO);
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()).toHaveLength(4));
+    expect(filas()[0]?.classList.contains("enviado")).toBe(false);
+  });
+
+  it("la marca del resultado se ve también acá: es la misma lista", async () => {
+    const { marcarEnviado } = await import("./amigo-enlaces");
+    marcarEnviado(`${"ab".repeat(32)}:77`, 3);
+    await pintar(amigo({ winnerIdx: SORTEADO }));
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()).toHaveLength(4));
+    expect(filas()[3]?.classList.contains("enviado")).toBe(true);
   });
 });
