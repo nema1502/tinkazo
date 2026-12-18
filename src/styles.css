@@ -751,6 +751,11 @@
   .amigo-botones { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
   .amigo-botones .mini { flex: 1 1 0; min-width: max-content; gap: 8px; --ico-lado: 20px; }
   .amigo-fila .amigo-a-mano { flex: 1 1 100%; min-height: 3em; margin-top: 4px; }
+  /* En el celular el nombre se lleva el renglón entero y la marca de Enviado baja al suyo: al lado, la marca le quitaba
+     tanto lugar que a 360 px un nombre como Ana Paz se partía en dos renglones. */
+  @media (max-width: 420px) {
+    .amigo-fila .winner-name { flex: 1 1 100%; }
+  }
   .amigo-aviso { margin-top: 16px; }
   .amigo-aviso .enlace { margin: 0; }
   /* Los enlaces de nuevo desde Mis sorteos (src/ui/history.ts): la misma lista, con la letra de la tarjeta. */
@@ -2543,6 +2548,9 @@
   .sala-nombres li em, .lista-nombres li em { font-style: normal; font-size: max(14px, 0.72em); text-transform: uppercase; letter-spacing: 0.08em; border: 2px solid currentColor; padding: 0 4px; margin-left: 4px; }
   .sala-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; align-self: start; background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 14px; }
   .sala-qr img { max-width: 100%; height: auto; image-rendering: pixelated; background: #fff; }
+  /* Mandar al grupo y Copiar enlace, uno al lado del otro: uno debajo del otro, el recuadro del QR no entraba en una
+     pantalla baja de 632 px. El enlace a mano, si hace falta, baja a su renglón. */
+  .sala-qr-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .sala-qr p { font-weight: 800; font-size: 15px; }
   .sala-pie { font-weight: 700; font-size: clamp(14px, 1.3vw, 18px); border-top: 2px dashed var(--ink); padding-top: 10px; }
   /* El resultado en grande (pantalla.ts): el nombre es lo más grande, y el QR lo segundo, para leerlo desde el fondo. */
@@ -2624,11 +2632,12 @@
      Compartir en la página del evento (src/evento-compartir.ts) y Mandar al grupo en la lista en grande (src/ui/sala.ts). En
      la herramienta con su ícono (las páginas de lectura no cargan la familia de íconos), y escondidos de verdad: el display
      de los botones le gana al atributo hidden. Si no salió nada, el texto queda a la vista para copiarlo a mano. */
-  #l-avisar, #ev-compartir, .sala-qr [data-mandar] { gap: 8px; --ico-lado: 20px; }
-  #l-avisar[hidden], #ev-compartir[hidden] { display: none; }
+  #l-avisar, #ev-compartir, #ev-copiar, .sala-qr :is([data-mandar], [data-copiar]) { gap: 8px; --ico-lado: 20px; }
+  #l-avisar[hidden], #ev-compartir[hidden], #ev-copiar[hidden] { display: none; }
   #l-avisar { margin: 0 0 12px; }
   .l-avisar-a-mano:empty { display: none; }
   .sala-a-mano, .ev-a-mano { box-sizing: border-box; width: 100%; min-height: 44px; font: inherit; }
+  .ev-aviso { flex: 1 1 100%; margin: 0; font-weight: 800; }
   .lista-huella { margin: 4px 0 18px; }
   .lista-huella b { background: var(--yellow); color: #191919; padding: 0 6px; }
   .lista-nombres { padding-left: 2.4em; column-width: 240px; column-gap: 26px; font-size: 16px; line-height: 1.7; }

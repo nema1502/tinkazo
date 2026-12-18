@@ -1874,14 +1874,20 @@ export const T: Record<Lang, Dict> = {
     salaMandar: "Mandar al grupo",
     salaMandarMsg: "La lista del sorteo, para que cada uno se busque: {enlace}",
     salaEnviado: "Enviado",
+    // Copiar enlace queda al lado de Mandar al grupo, para quien usa otra app o un correo.
+    salaCopiarEnlace: "Copiar enlace",
     // La lista del celular antes del sello (lista-avisar.ts): quien no se encuentra le avisa a quien organiza con un toque.
     listaAvisar: "Avisar que no estoy",
     listaAvisarMsg: "Hola. Busqué mi nombre en la lista del sorteo y no aparezco. Soy {nombre}.",
+    listaAvisarCopiado: "Quedó copiado. Pegalo en el chat de quien organiza.",
     // La página del evento (evento-compartir.ts): Compartir manda el enlace de la página, con una línea que dice qué es.
     evCompartir: "Compartir",
     evCompartirMsg: "Los sorteos de {titulo}, con su resultado: {enlace}",
     evCompartirMsgSin: "Los sorteos del evento, con su resultado: {enlace}",
     evSortear: "Sortear con Tinkazo",
+    // Copiar enlace, al lado de Compartir, para quien usa otra app. Lo que se dice cuando el enlace solo quedó copiado.
+    evCopiar: "Copiar enlace",
+    evCopiado: "Quedó copiado. Pegalo donde quieras.",
     vSealsEjemplo: "Es la lista de ejemplo del sitio: la sella cualquiera que lo prueba con su cuenta, así que verla repetida no dice nada.",
     salaPie: "¿Falta alguien o se repite? Después de sellar no cambia.",
     // La lista ya sellada, en el proyector y en el celular (21 de octubre de 2026).
@@ -3425,6 +3431,10 @@ export const T: Record<Lang, Dict> = {
     basesCopiarAria: "Copiar bases, para pegarlas en Luma",
     mandarRules: "Mandar las bases",
     rulesNoteMandar: "Mandalas al grupo donde avisaste del sorteo. Dicen cómo se elige antes de que se sepa quién gana.",
+    // Antes de sellar, y en Turnos y Amigo secreto, el texto flotante no habla de quién gana (turnos.ts).
+    rulesNotePreMandar: "Mandalas al grupo donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.",
+    turnsRulesNoteMandar: "Mandalas al grupo donde avisaste del sorteo. Dicen cómo se elige el orden antes de que se sepa.",
+    amigoRulesNoteMandar: "Mandalas al grupo donde avisaste del sorteo. Dicen cómo se elige quién regala a quién antes de que se sepa.",
     ctaGoogleCorto: "Entrar con Google",
     // El logo de la comunidad (2 de noviembre de 2026): src/logo.ts, src/ui/logo-ui.ts
     logoHecho: "Hecho con Tinkazo",
@@ -3755,6 +3765,9 @@ export const T: Record<Lang, Dict> = {
     amigoMandarAria: "Mandar su enlace a {nombre}",
     amigoCopiarAria: "Copiar enlace de {nombre}",
     amigoEnviado: "Enviado",
+    // Ya copiado, el lector oye lo que dice el botón. El cuadro de copiar a mano, cuando nada salió, dice qué mensaje es.
+    amigoCopiadoAria: "Copiado: enlace de {nombre}",
+    amigoMensajeAria: "Mensaje para {nombre}, para copiarlo",
     // Mis sorteos vuelve a armar los enlaces de cada persona (history.ts), si la pestaña se cerró mientras se mandaban.
     amigoHistEnlaces: "Ver los enlaces",
     // Lo que se manda (o se copia) a cada persona: a quién va, que el enlace es solo suyo, y el enlace. Nunca a quién le regala.
@@ -5178,12 +5191,16 @@ export const T: Record<Lang, Dict> = {
     salaMandar: "Send to the group",
     salaMandarMsg: "The draw list, so everyone can find their name: {enlace}",
     salaEnviado: "Sent",
+    salaCopiarEnlace: "Copy link",
     listaAvisar: "Tell them I'm missing",
     listaAvisarMsg: "Hi. I looked for my name on the draw list and I am not there. I am {nombre}.",
+    listaAvisarCopiado: "Copied. Paste it in your chat with the organizer.",
     evCompartir: "Share",
     evCompartirMsg: "The draws of {titulo}, with their results: {enlace}",
     evCompartirMsgSin: "The event draws, with their results: {enlace}",
     evSortear: "Run a draw with Tinkazo",
+    evCopiar: "Copy link",
+    evCopiado: "Copied. Paste it wherever you like.",
     vSealsEjemplo: "This is the site's sample list: anyone trying the site with an account seals it, so seeing it repeated means nothing.",
     salaPie: "Someone missing or repeated? After sealing, nothing changes.",
     // The list once sealed, on the projector and on the phone (Oct 21, 2026).
@@ -6700,6 +6717,9 @@ export const T: Record<Lang, Dict> = {
     basesCopiarAria: "Copy rules, to paste on Luma",
     mandarRules: "Send the rules",
     rulesNoteMandar: "Send them to the group where you announced the draw. They say how the winner is chosen before anyone knows.",
+    rulesNotePreMandar: "Send them to the group where you announce the draw before you start. They say how it is chosen and when the draw's number is published.",
+    turnsRulesNoteMandar: "Send them to the group where you announced the draw. They say how the order is chosen before anyone knows it.",
+    amigoRulesNoteMandar: "Send them to the group where you announced the draw. They say how the gift exchange is chosen before anyone knows it.",
     ctaGoogleCorto: "Sign in with Google",
     // The community logo (November 2, 2026): src/logo.ts, src/ui/logo-ui.ts
     logoHecho: "Made with Tinkazo",
@@ -7021,6 +7041,8 @@ export const T: Record<Lang, Dict> = {
     amigoMandarAria: "Send their link to {nombre}",
     amigoCopiarAria: "Copy link for {nombre}",
     amigoEnviado: "Sent",
+    amigoCopiadoAria: "Copied: link for {nombre}",
+    amigoMensajeAria: "Message for {nombre}, to copy",
     amigoHistEnlaces: "See the links",
     // What is sent (or copied) to each person: who it is for, that the link is only theirs, and the link. Never who they give to.
     amigoEnlaceMsg: "{nombre}, this is your Secret Santa link. It is only for you: open it to see who you give a gift to.\n{enlace}",

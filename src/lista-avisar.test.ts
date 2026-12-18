@@ -62,12 +62,27 @@ describe("avisar que no estoy", () => {
     expect(decodeURIComponent(abiertas[0]?.split("?text=")[1] ?? "")).toContain("Nora Paz.");
   });
 
+  it("si el navegador no abrió WhatsApp y solo se copió, lo dice debajo del botón", async () => {
+    vi.stubGlobal("open", () => null);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });
+    const { enlazarAvisar } = await import("./lista-avisar");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("l-avisar") as HTMLButtonElement;
+    const aMano = document.getElementById("l-avisar-a-mano") as HTMLElement;
+    enlazarAvisar(b, () => "Nora", aMano);
+    b.click();
+    await vi.waitFor(() => expect(aMano.textContent).toBe(T.es.listaAvisarCopiado));
+  });
+
   it("en la página: el botón nace escondido, con su texto en los dos idiomas", () => {
     const doc = new DOMParser().parseFromString(readFileSync("lista.html", "utf8"), "text/html");
     const b = doc.getElementById("l-avisar");
     expect(b?.hasAttribute("hidden")).toBe(true);
     expect(T.es[b?.dataset.i ?? ""]).toBe(b?.textContent);
-    for (const k of ["listaAvisar", "listaAvisarMsg"]) {
+    // Lo que se dice debajo del botón se anuncia al lector de pantalla.
+    expect(doc.getElementById("l-avisar-a-mano")?.getAttribute("role")).toBe("status");
+    for (const k of ["listaAvisar", "listaAvisarMsg", "listaAvisarCopiado"]) {
       for (const l of ["es", "en"] as const) {
         const v = String((T[l] as unknown as Record<string, unknown>)[k] ?? "");
         expect(v, `${l}.${k}`).not.toBe("");

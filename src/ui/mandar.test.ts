@@ -83,6 +83,17 @@ describe("mandar un texto", () => {
     expect(preguntar).not.toHaveBeenCalled();
   });
 
+  it("en la compu, cada Mandar vuelve a la misma pestaña de WhatsApp en vez de abrir otra", async () => {
+    const destinos: Array<string | undefined> = [];
+    vi.stubGlobal("open", (_url: string, destino?: string) => {
+      destinos.push(destino);
+      return { opener: null };
+    });
+    await mandarTexto(MSG);
+    await mandarTexto("Beto, este es tu enlace");
+    expect(destinos).toEqual(["tinkazo-whatsapp", "tinkazo-whatsapp"]);
+  });
+
   it("el enlace de WhatsApp lleva el texto entero, con sus saltos de línea", () => {
     expect(enlaceDeWhatsapp("Hola\nAna & Beto", false)).toBe("https://web.whatsapp.com/send?text=Hola%0AAna%20%26%20Beto");
     expect(enlaceDeWhatsapp("Hola", true)).toBe("https://wa.me/?text=Hola");

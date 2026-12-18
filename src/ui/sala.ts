@@ -13,7 +13,7 @@ import { contar as contarPersonas, cuentaParaMostrar, seCuentaPorPersona } from 
 import { modesVisible } from "../modos/bandera";
 import { etiquetaDe } from "../equipos/etiquetas";
 import { LEGIBLE } from "../games/pixi/letra";
-import { mandarTexto } from "./mandar";
+import { copiarTexto, mandarTexto } from "./mandar";
 
 /**
  * La lista a la vista de la sala, antes de sellar.
@@ -100,7 +100,8 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
       .join("") +
     `</ol>` +
     `<aside class="sala-qr"><img alt="" /><p>${esc(t("salaQr"))}</p>` +
-    `<button class="ghost mini" type="button" data-mandar data-ico="compartir">${esc(t("salaMandar"))}</button></aside>` +
+    `<div class="sala-qr-acciones"><button class="ghost mini" type="button" data-mandar data-ico="compartir">${esc(t("salaMandar"))}</button>` +
+    `<button class="ghost mini" type="button" data-copiar data-ico="copiar">${esc(t("salaCopiarEnlace"))}</button></div></aside>` +
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
   document.body.appendChild(back);
@@ -147,6 +148,14 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
       else if (r === null) enlaceAMano(mandar, url);
     });
   });
+  // Copiar enlace, al lado: para quien usa otra app, un correo o Luma. Se copia en el mismo gesto.
+  const copiar = back.querySelector<HTMLButtonElement>("[data-copiar]");
+  copiar?.addEventListener("click", () => {
+    void copiarTexto(url).then((ok) => {
+      if (ok) copiar.textContent = t("salaCopiado");
+      else enlaceAMano(copiar, url);
+    });
+  });
   back.dataset.url = url;
   const img = back.querySelector<HTMLImageElement>(".sala-qr img");
   const listo = img ? await pintarQr(img, url, Math.min(260, innerWidth * 0.2)) : false;
@@ -163,7 +172,8 @@ function enlaceAMano(boton: HTMLButtonElement, url: string): void {
     campo.className = "sala-a-mano";
     campo.readOnly = true;
     campo.setAttribute("aria-label", t("salaMandar"));
-    boton.after(campo);
+    // Debajo de Mandar y de Copiar, en su renglón: no se mete entre los dos botones.
+    (boton.parentElement ?? boton).append(campo);
   }
   campo.value = url;
   campo.select();

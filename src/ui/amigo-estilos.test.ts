@@ -49,4 +49,10 @@ describe("el Amigo secreto deja a la vista solo lo que sirve", () => {
     expect(cuerpoDe(/^\.amigo-fila \.amigo-marca\[hidden\]$/)).toMatch(/display:\s*none/);
     expect(cuerpoDe(/\.amigo-fila\.enviado/)).toMatch(/background/);
   });
+
+  it("en el celular el nombre se lleva el renglón entero y la marca de Enviado baja: no compiten por el lugar", () => {
+    const bloque = /@media \(max-width: 420px\)\s*\{([^@]*?\.amigo-fila[^@]*?)\}\s*\}/.exec(estilos)?.[1] ?? "";
+    expect(bloque).toMatch(/\.amigo-fila \.winner-name\s*\{\s*flex:\s*1 1 100%/);
+    expect(cuerpoDe(/^\.amigo-fila \.winner-name$/)).toMatch(/overflow-wrap:\s*anywhere/);
+  });
 });

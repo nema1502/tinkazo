@@ -79,8 +79,10 @@ function buscarAhora(): void {
   const q = $<HTMLInputElement>("l-buscar").value;
   const out = $("l-buscar-out");
   const puestos = buscar(names, q);
-  // Quien no aparece le avisa a quien organiza en un toque, mientras la lista todavía se puede arreglar.
-  mostrarAvisar($<HTMLButtonElement>("l-avisar"), { buscado: q, encontrados: puestos.length, sellada: listaSellada() });
+  // Quien no aparece le avisa a quien organiza en un toque, mientras la lista todavía se puede arreglar. Si la página
+  // no trae el botón, el buscador sigue igual.
+  const avisar = document.getElementById("l-avisar");
+  if (avisar instanceof HTMLButtonElement) mostrarAvisar(avisar, { buscado: q, encontrados: puestos.length, sellada: listaSellada() });
   document.querySelectorAll("#l-lista li.match").forEach((li) => li.classList.remove("match"));
   if (!q.trim()) {
     out.textContent = "";
@@ -139,7 +141,9 @@ async function main(): Promise<void> {
     if (names.some((n) => esLineaDePersona(n))) sinBuscador();
     pintar();
     $<HTMLInputElement>("l-buscar").addEventListener("input", buscarAhora);
-    enlazarAvisar($<HTMLButtonElement>("l-avisar"), () => $<HTMLInputElement>("l-buscar").value, $("l-avisar-a-mano"));
+    const avisar = document.getElementById("l-avisar");
+    const aMano = document.getElementById("l-avisar-a-mano");
+    if (avisar instanceof HTMLButtonElement && aMano) enlazarAvisar(avisar, () => $<HTMLInputElement>("l-buscar").value, aMano);
     onLangChange(pintar);
   } catch {
     $("l-error").style.display = "block";

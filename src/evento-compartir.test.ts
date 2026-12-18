@@ -50,6 +50,37 @@ describe("compartir el evento", () => {
     expect(texto).toContain("Feria");
   });
 
+  it("si el navegador no abrió WhatsApp y solo se copió, lo dice debajo del botón", async () => {
+    vi.stubGlobal("open", () => null);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });
+    const { enlazarCompartir } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    enlazarCompartir(b, () => "Feria");
+    b.click();
+    await vi.waitFor(() => expect(document.querySelector(".ev-aviso")?.textContent).toBe(T.es.evCopiado));
+    expect(document.querySelector(".ev-aviso")?.getAttribute("role")).toBe("status");
+  });
+
+  it("Copiar enlace copia el enlace de la página y lo dice. Si no puede, el enlace queda a la vista", async () => {
+    const escrito: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void escrito.push(s) } });
+    document.body.innerHTML = '<div><button id="ev-compartir"></button><button id="ev-copiar"></button></div>';
+    const { enlazarCopiar } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-copiar") as HTMLButtonElement;
+    enlazarCopiar(b);
+    b.click();
+    await vi.waitFor(() => expect(escrito).toEqual([location.href]));
+    await vi.waitFor(() => expect(document.querySelector(".ev-aviso")?.textContent).toBe(T.es.evCopiado));
+    expect(abiertas).toEqual([]);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => Promise.reject(new Error("no")) } });
+    b.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>("textarea.ev-a-mano")?.value).toBe(location.href));
+  });
+
   it("en la página: un botón Compartir, y ningún enlace suelto con flecha", () => {
     const html = readFileSync("evento.html", "utf8");
     const doc = new DOMParser().parseFromString(html, "text/html");
@@ -58,7 +89,14 @@ describe("compartir el evento", () => {
     expect(T.es[b?.dataset.i ?? ""]).toBe(b?.textContent);
     expect(doc.querySelector("main p.note > a[href='/']")).toBeNull();
     expect(doc.querySelector("main")?.textContent ?? "").not.toContain("\u2190");
-    for (const k of ["evCompartir", "evCompartirMsg", "evCompartirMsgSin", "evSortear"]) {
+    // Copiar enlace al lado, de segunda, para quien usa otra app: nace escondido como Compartir.
+    const copiar = doc.getElementById("ev-copiar");
+    expect(copiar?.tagName).toBe("BUTTON");
+    expect(copiar?.hasAttribute("hidden")).toBe(true);
+    expect(copiar?.classList.contains("primary")).toBe(false);
+    expect(T.es[copiar?.dataset.i ?? ""]).toBe(copiar?.textContent);
+    expect(b?.nextElementSibling).toBe(copiar);
+    for (const k of ["evCompartir", "evCompartirMsg", "evCompartirMsgSin", "evSortear", "evCopiar", "evCopiado"]) {
       for (const l of ["es", "en"] as const) {
         const v = String((T[l] as unknown as Record<string, unknown>)[k] ?? "");
         expect(v, `${l}.${k}`).not.toBe("");

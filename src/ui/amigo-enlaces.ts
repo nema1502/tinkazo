@@ -8,7 +8,9 @@ import { mandarTexto } from "./mandar";
  * Los enlaces personales de un Amigo secreto, cómo se mandan y cómo se copian. Los usan el resultado (`draw.ts`,
  * `pintarAmigo`) y Mis sorteos (`history.ts`), que los vuelve a armar si la pestaña se cerró o se recargó mientras se
  * mandaban. Cada fila manda el enlace de su persona en un toque (`mandar.ts`: el menú del teléfono en el celular,
- * WhatsApp Web en la compu), y Copiar queda de segunda. Lo enviado queda marcado y se recuerda en este navegador.
+ * WhatsApp Web en la compu), y Copiar queda de segunda. Lo enviado queda marcado y se recuerda en este navegador. Lo
+ * que solo se copió dice Copiado y no se recuerda como enviado: la marca dice a quién le falta, y un enlace copiado
+ * todavía no le llegó a nadie.
  */
 
 /**
@@ -30,15 +32,12 @@ export function enlacesDelReparto(
 /**
  * Copia un texto en el mismo gesto del toque: Safari en el iPhone no deja escribir el portapapeles después de un `await`.
  * Sin permiso para el portapapeles, el texto queda en un cuadro debajo de `donde`, ya elegido, para copiarlo a mano: uno
- * solo por lugar, aunque se toque de nuevo. `alCopiar`, si se copió: Mis sorteos lo anota para que la fila siga en
- * Copiado aunque la lista se vuelva a pintar.
+ * solo por lugar, aunque se toque de nuevo. `rotulo` nombra ese cuadro para el lector de pantalla. `alCopiar`, si se
+ * copió: Mis sorteos lo anota para que la fila siga en Copiado aunque la lista se vuelva a pintar.
  */
 export function copiarEnElGesto(texto: string, boton: HTMLButtonElement, donde: HTMLElement, rotulo: string, alCopiar?: () => void): void {
   const listo = (): void => {
-    // Queda en «Copiado», con la clave puesta: el cambio de idioma lo sigue, y con 20 personas se sabe a quién ya se le mandó.
-    boton.dataset.i = "copied";
-    boton.textContent = t("copied");
-    donde.classList.add("copiado");
+    ponerCopiado(boton, donde);
     alCopiar?.();
   };
   const aMano = (): void => dejarAMano(texto, donde, rotulo);
@@ -47,6 +46,18 @@ export function copiarEnElGesto(texto: string, boton: HTMLButtonElement, donde: 
   } catch {
     aMano();
   }
+}
+
+/**
+ * El botón queda en «Copiado», con la clave puesta: el cambio de idioma lo sigue, y con 20 personas se ve qué ya se
+ * copió. En una fila del Amigo secreto, el lector oye lo mismo que se ve: «Copiado: enlace de Ana».
+ */
+function ponerCopiado(boton: HTMLButtonElement, donde: HTMLElement): void {
+  boton.dataset.i = "copied";
+  boton.textContent = t("copied");
+  donde.classList.add("copiado");
+  const nombre = donde.classList.contains("amigo-fila") ? donde.querySelector(".winner-name")?.textContent : null;
+  if (nombre != null) boton.setAttribute("aria-label", rotuloCopiado(nombre));
 }
 
 /** El texto en un cuadro debajo de `donde`, ya elegido, para copiarlo a mano: uno solo por lugar. */
@@ -75,6 +86,10 @@ export const mensajeDeAmigo = (nombre: string, enlace: string): string =>
 /** Los rótulos del lector de pantalla de una fila, con el nombre completo: «Mandar su enlace a Ana Quispe». */
 const rotuloMandar = (nombre: string): string => t("amigoMandarAria").replace("{nombre}", () => nombre);
 const rotuloCopiar = (nombre: string): string => t("amigoCopiarAria").replace("{nombre}", () => nombre);
+/** Ya copiado, el rótulo empieza con lo que dice el botón: «Copiado: enlace de Ana Quispe». */
+const rotuloCopiado = (nombre: string): string => t("amigoCopiadoAria").replace("{nombre}", () => nombre);
+/** El cuadro de copiar a mano, cuando nada salió: «Mensaje para Ana Quispe, para copiarlo». */
+export const rotuloDelMensaje = (nombre: string): string => t("amigoMensajeAria").replace("{nombre}", () => nombre);
 
 /**
  * Una fila de la lista: el nombre y la marca de enviado arriba, y debajo, en su renglón, Mandar con el ícono de compartir
@@ -94,7 +109,7 @@ export function filaDeAmigo(
     `<li class="${clases}"><span class="winner-name">${esc(nombre)}</span>` +
     `<span class="amigo-marca" data-ico="listo" data-i="amigoEnviado"${op.enviado ? "" : " hidden"}>${esc(t("amigoEnviado"))}</span>` +
     `<span class="amigo-botones"><button class="ghost mini amigo-mandar" type="button" data-amigo-mandar="${k}" data-ico="compartir" data-i="amigoMandar" aria-label="${esc(rotuloMandar(nombre))}"${apagado}>${esc(t("amigoMandar"))}</button>` +
-    `<button class="ghost mini amigo-copiar" type="button" ${op.copiar}="${k}" data-ico="copiar" data-i="${rotulo}" aria-label="${esc(rotuloCopiar(nombre))}"${apagado}>${esc(t(rotulo))}</button></span></li>`
+    `<button class="ghost mini amigo-copiar" type="button" ${op.copiar}="${k}" data-ico="copiar" data-i="${rotulo}" aria-label="${esc(op.copiado ? rotuloCopiado(nombre) : rotuloCopiar(nombre))}"${apagado}>${esc(t(rotulo))}</button></span></li>`
   );
 }
 
@@ -103,7 +118,9 @@ function rotularFilas(): void {
   for (const fila of document.querySelectorAll<HTMLElement>(".amigo-fila")) {
     const nombre = fila.querySelector(".winner-name")?.textContent ?? "";
     fila.querySelector("[data-amigo-mandar]")?.setAttribute("aria-label", rotuloMandar(nombre));
-    fila.querySelector(":is([data-amigo-enlace], [data-amigo-copiar])")?.setAttribute("aria-label", rotuloCopiar(nombre));
+    const copiar = fila.querySelector<HTMLElement>(":is([data-amigo-enlace], [data-amigo-copiar])");
+    copiar?.setAttribute("aria-label", copiar.dataset.i === "copied" ? rotuloCopiado(nombre) : rotuloCopiar(nombre));
+    fila.querySelector("textarea.amigo-a-mano")?.setAttribute("aria-label", rotuloDelMensaje(nombre));
   }
 }
 onLangChange(rotularFilas);
@@ -116,16 +133,24 @@ export function marcarFila(fila: HTMLElement): void {
 }
 
 /**
- * Manda el enlace a su persona, en el mismo gesto del toque (el teléfono solo abre su menú durante el gesto). Si salió,
- * la fila queda marcada y `alMandar` lo recuerda. Si la persona cerró el menú, no pasa nada. Si no salió nada (ni
- * WhatsApp ni el portapapeles), el mensaje queda a la vista, ya elegido, para copiarlo a mano.
+ * Manda el enlace a su persona, en el mismo gesto del toque (el teléfono solo abre su menú durante el gesto). Si salió
+ * por el menú del teléfono o por WhatsApp, la fila queda marcada y `alMandar` lo recuerda. Si el navegador no abrió nada
+ * y solo se pudo copiar, no se marca como enviado: el botón Copiar de la fila dice Copiado, como si se hubiera tocado, y
+ * `alCopiar` lo anota. Si la persona cerró el menú, no pasa nada. Si no salió nada (ni WhatsApp ni el portapapeles), el
+ * mensaje queda a la vista, ya elegido, para copiarlo a mano.
  */
-export function mandarEnElGesto(nombre: string, enlace: string, fila: HTMLElement, alMandar: () => void): void {
+export function mandarEnElGesto(nombre: string, enlace: string, fila: HTMLElement, alMandar: () => void, alCopiar?: () => void): void {
   const texto = mensajeDeAmigo(nombre, enlace);
   void mandarTexto(texto).then((r) => {
     if (r === "cancelado") return;
     if (r === null) {
-      dejarAMano(texto, fila, nombre);
+      dejarAMano(texto, fila, rotuloDelMensaje(nombre));
+      return;
+    }
+    if (r === "copy") {
+      const copiar = fila.querySelector<HTMLButtonElement>(":is([data-amigo-enlace], [data-amigo-copiar])");
+      if (copiar) ponerCopiado(copiar, fila);
+      alCopiar?.();
       return;
     }
     marcarFila(fila);

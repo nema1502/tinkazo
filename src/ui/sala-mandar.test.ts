@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 
@@ -67,8 +68,34 @@ describe("la lista en grande se manda al grupo", () => {
     expect(preguntar).not.toHaveBeenCalled();
   });
 
+  it("Copiar enlace queda al lado de Mandar, para Telegram, un correo o Luma: copia el enlace y lo dice", async () => {
+    const escrito: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void escrito.push(s) } });
+    const sala = await abrir();
+    const b = sala.querySelector<HTMLButtonElement>("[data-copiar]");
+    expect(b?.dataset.ico).toBe("copiar");
+    expect(b?.textContent).toBe(T.es.salaCopiarEnlace);
+    expect(sala.querySelector("[data-mandar]")?.nextElementSibling).toBe(b);
+    // Uno al lado del otro: uno debajo del otro, el recuadro del QR no entraba en una pantalla baja.
+    expect(b?.parentElement?.classList.contains("sala-qr-acciones")).toBe(true);
+    const estilos = readFileSync("src/styles.css", "utf8");
+    expect(/\.sala-qr-acciones\s*\{[^}]*display:\s*flex/.test(estilos)).toBe(true);
+    b?.click();
+    await vi.waitFor(() => expect(b?.textContent).toBe(T.es.salaCopiado));
+    expect(escrito).toEqual([sala.dataset.url]);
+    expect(abiertas).toEqual([]);
+  });
+
+  it("si Copiar no puede, el enlace queda a la vista y elegido, sin prompt", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => Promise.reject(new Error("no")) } });
+    const sala = await abrir();
+    sala.querySelector<HTMLButtonElement>("[data-copiar]")?.click();
+    await vi.waitFor(() => expect(sala.querySelector<HTMLInputElement>(".sala-a-mano")?.value).toBe(sala.dataset.url));
+    expect(preguntar).not.toHaveBeenCalled();
+  });
+
   it("los textos van en los dos idiomas, sin signos prohibidos, y el inglés en ASCII", () => {
-    for (const k of ["salaMandar", "salaMandarMsg", "salaEnviado"]) {
+    for (const k of ["salaMandar", "salaMandarMsg", "salaEnviado", "salaCopiarEnlace"]) {
       for (const l of ["es", "en"] as const) {
         const v = String((T[l] as unknown as Record<string, unknown>)[k] ?? "");
         expect(v, `${l}.${k}`).not.toBe("");

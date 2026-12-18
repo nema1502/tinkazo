@@ -463,6 +463,62 @@ describe("cada persona del Amigo secreto recibe su enlace en un toque", () => {
     Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
   });
 
+  it("si el navegador no abrió WhatsApp y solo se copió, la fila dice Copiado y no queda como Enviado", async () => {
+    vi.stubGlobal("open", () => null);
+    await resultado();
+    mandarDe("Diego").click();
+    await vi.waitFor(() => expect(botonDe("Diego").textContent).toBe(T.es.copied));
+    expect(copiado().startsWith("Diego, ")).toBe(true);
+    expect(filaDe("Diego").classList.contains("copiado")).toBe(true);
+    expect(filaDe("Diego").classList.contains("enviado")).toBe(false);
+    expect(filaDe("Diego").querySelector<HTMLElement>(".amigo-marca")?.hidden).toBe(true);
+    // Lo copiado no se recuerda como enviado: al recargar, Diego sigue sin la marca.
+    expect(localStorage.getItem("tinkazo.amigoEnviados") ?? "").not.toMatch(/\d/);
+  });
+
+  it("Copiar no guarda la marca de Enviado: después de recargar, la fila solo copiada no dice Enviado", async () => {
+    await resultado();
+    botonDe("Eva").click();
+    await vi.waitFor(() => expect(filaDe("Eva").classList.contains("copiado")).toBe(true));
+    expect(filaDe("Eva").classList.contains("enviado")).toBe(false);
+    vi.resetModules();
+    document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
+    await resultado();
+    expect(filaDe("Eva").classList.contains("enviado")).toBe(false);
+    expect(filaDe("Eva").querySelector<HTMLElement>(".amigo-marca")?.hidden).toBe(true);
+  });
+
+  it("el lector oye Copiado cuando el botón dice Copiado, y la caja de copiar a mano dice qué mensaje es", async () => {
+    await resultado({ names: ["Ana Quispe", "Beto", "Carla"], winners: [2, 0, 1] });
+    botonDe("Ana Quispe").click();
+    await vi.waitFor(() => expect(botonDe("Ana Quispe").textContent).toBe(T.es.copied));
+    expect(botonDe("Ana Quispe").getAttribute("aria-label")).toBe("Copiado: enlace de Ana Quispe");
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    expect(botonDe("Ana Quispe").getAttribute("aria-label")).toBe("Copied: link for Ana Quispe");
+    setLang("es");
+    // Nada sale: ni WhatsApp ni el portapapeles. El mensaje queda en una caja que se nombra como tal.
+    vi.stubGlobal("open", () => null);
+    h.escribir.mockImplementation(async () => {
+      throw new Error("sin permiso");
+    });
+    mandarDe("Beto").click();
+    await vi.waitFor(() => expect(filaDe("Beto").querySelector("textarea")).not.toBeNull());
+    expect(filaDe("Beto").querySelector("textarea")?.getAttribute("aria-label")).toBe("Mensaje para Beto, para copiarlo");
+  });
+
+  it("al salir el resultado, el foco va al primer Mandar: es lo que sigue", async () => {
+    // jsdom no tiene diseño: todo se ve, para que el foco diferido del resultado (`enfocarDespues`) lo dé.
+    const antes = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get: () => document.body });
+    try {
+      await resultado();
+      await vi.waitFor(() => expect(document.activeElement).toBe(mandarDe("Ana")), { timeout: 3000 });
+    } finally {
+      if (antes) Object.defineProperty(HTMLElement.prototype, "offsetParent", antes);
+    }
+  });
+
   it("con lo grabado en duda, Mandar también queda apagado", async () => {
     await resultado({ noCoincide: true });
     await vi.waitFor(() => expect(mandarDe("Ana").disabled).toBe(true));

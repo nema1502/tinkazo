@@ -204,6 +204,37 @@ describe("mandar los enlaces desde Mis sorteos", () => {
     expect(filas().map((li) => li.classList.contains("enviado"))).toEqual([false, false, true, false]);
   });
 
+  it("si solo se pudo copiar, la fila dice Copiado y no Enviado, también al volver a pintar", async () => {
+    vi.stubGlobal("open", () => null);
+    const hist = await pintar(amigo({ winnerIdx: SORTEADO }));
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()[1]?.querySelector<HTMLButtonElement>("[data-amigo-mandar]")?.disabled).toBe(false));
+    filas()[1]?.querySelector<HTMLButtonElement>("[data-amigo-mandar]")?.click();
+    await vi.waitFor(() => expect(filas()[1]?.querySelector("[data-amigo-copiar]")?.textContent).toBe(T.es.copied));
+    expect(copiado().startsWith("Beto, ")).toBe(true);
+    expect(filas()[1]?.classList.contains("enviado")).toBe(false);
+    hist.renderHistory(WHO);
+    expect(filas()[1]?.classList.contains("copiado")).toBe(true);
+    expect(filas()[1]?.classList.contains("enviado")).toBe(false);
+    expect(filas()[1]?.querySelector("[data-amigo-copiar]")?.textContent).toBe(T.es.copied);
+  });
+
+  it("Copiar no guarda la marca de Enviado: después de recargar, la fila solo copiada no dice Enviado", async () => {
+    await pintar(amigo({ winnerIdx: SORTEADO }));
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()[0]?.querySelector<HTMLButtonElement>("[data-amigo-copiar]")?.disabled).toBe(false));
+    filas()[0]?.querySelector<HTMLButtonElement>("[data-amigo-copiar]")?.click();
+    await vi.waitFor(() => expect(filas()[0]?.classList.contains("copiado")).toBe(true));
+    expect(filas()[0]?.classList.contains("enviado")).toBe(false);
+    vi.resetModules();
+    document.body.innerHTML = `<div id="pendiente" style="display:none"></div>${seccionDeMisSorteos()}`;
+    const hist = await import("./history");
+    hist.renderHistory(WHO);
+    tarjeta().querySelector<HTMLButtonElement>("[data-amigo-enlaces]")?.click();
+    await vi.waitFor(() => expect(filas()).toHaveLength(4));
+    expect(filas()[0]?.classList.contains("enviado")).toBe(false);
+  });
+
   it("la marca del resultado se ve también acá: es la misma lista", async () => {
     const { marcarEnviado } = await import("./amigo-enlaces");
     marcarEnviado(`${"ab".repeat(32)}:77`, 3);

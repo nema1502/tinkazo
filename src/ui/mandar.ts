@@ -25,13 +25,19 @@ export function enlaceDeWhatsapp(texto: string, celular = esCelular()): string {
 }
 
 /**
- * Abre WhatsApp con el mensaje en una pestaña nueva. Devuelve false si el navegador no la dejó abrir. Sin `noopener` en
- * la llamada, que siempre devuelve null y no deja saberlo: la pestaña nueva se suelta de esta enseguida.
+ * El nombre de la pestaña de WhatsApp: con diez personas en un Amigo secreto, cada Mandar vuelve a la misma pestaña en
+ * vez de abrir diez de WhatsApp Web, que deja una sola sesión activa y en las otras pide usarla ahí.
+ */
+const PESTANA_DE_WHATSAPP = "tinkazo-whatsapp";
+
+/**
+ * Abre WhatsApp con el mensaje en su pestaña, o en una nueva. Devuelve false si el navegador no la dejó abrir. Sin
+ * `noopener` en la llamada, que siempre devuelve null y no deja saberlo: la pestaña nueva se suelta de esta enseguida.
  */
 export function abrirWhatsapp(texto: string, celular = esCelular()): boolean {
   let w: Window | null = null;
   try {
-    w = window.open(enlaceDeWhatsapp(texto, celular), "_blank");
+    w = window.open(enlaceDeWhatsapp(texto, celular), PESTANA_DE_WHATSAPP);
   } catch {
     w = null;
   }

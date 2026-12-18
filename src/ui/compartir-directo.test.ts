@@ -106,6 +106,17 @@ describe("Compartir en Instagram, en el celular", () => {
     expect(abiertas).toEqual([]);
   });
 
+  it("si el teléfono no deja compartir, baja la foto y dice que se sube desde Instagram, sin una pestaña que el navegador bloquea", async () => {
+    h.tactil = true;
+    compartir.mockRejectedValue(new DOMException("sin toque", "NotAllowedError"));
+    const bajar = vi.mocked(HTMLAnchorElement.prototype.click);
+    const dlg = await abrir();
+    dlg.querySelector<HTMLButtonElement>("[data-instagram]")?.click();
+    await vi.waitFor(() => expect(dlg.querySelector(".cmp-aviso")?.textContent).toBe(T.es.cmpIgAviso));
+    expect(bajar).toHaveBeenCalled();
+    expect(abiertas).toEqual([]);
+  });
+
   it("si la persona cierra la hoja, no abre nada más", async () => {
     h.tactil = true;
     compartir.mockRejectedValue(new DOMException("cerrado", "AbortError"));

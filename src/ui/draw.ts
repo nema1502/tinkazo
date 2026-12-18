@@ -19,7 +19,7 @@ import { select } from "../protocol/select";
 import { avisarQueTarda } from "./numero-tarda";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
-import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo } from "./amigo-enlaces";
+import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
 import { cuentaPatrocinada, escribirError, existenciaDelSorteo, limpiarDetalle, showTxStatus } from "./anchor";
@@ -1712,7 +1712,11 @@ function pintarAmigo(names: string[], winners: number[]): void {
 
 /**
  * Un toque en Mandar o en Copiar enlace: manda el enlace personal de esa persona, con el mensaje que dice qué es, o lo
- * deja en el portapapeles. Las dos cosas marcan la fila y lo recuerdan.
+ * deja en el portapapeles. Solo lo mandado marca la fila como Enviado y se recuerda. Lo copiado dice Copiado: todavía no
+ * le llegó a nadie.
+ *
+ * Si el toque llega en el primer instante, cuando el enlace todavía se arma, se manda o se copia cuando esté, ya fuera
+ * del gesto. Ahí el navegador puede no abrir nada: queda Copiado o el mensaje a la vista, y nunca la marca de Enviado.
  */
 function alTocarEnlaceAmigo(e: Event): void {
   const b = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("button[data-amigo-enlace], button[data-amigo-mandar]");
@@ -1724,7 +1728,7 @@ function alTocarEnlaceAmigo(e: Event): void {
   const clave = claveAmigo;
   const recordar = (): void => marcarEnviado(clave, i);
   const copiar = (enlace: string): void =>
-    mandar ? mandarEnElGesto(nombre, enlace, fila, recordar) : copiarEnElGesto(mensajeDeAmigo(nombre, enlace), b, fila, nombre, recordar);
+    mandar ? mandarEnElGesto(nombre, enlace, fila, recordar) : copiarEnElGesto(mensajeDeAmigo(nombre, enlace), b, fila, rotuloDelMensaje(nombre));
   const listo = enlacesListos.get(i);
   if (listo) {
     copiar(listo);
@@ -1827,10 +1831,10 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // En el ensayo, lo que sigue es su final (ensayo.ts): "Probar otro juego", y después "Sortear con mi lista".
   // "Siguiente premio" y compartir no van: no se sorteó nada.
   const siguiente = showAgain();
-  // En un Amigo secreto lo que sigue es mandar los enlaces: el foco va al primer «Copiar enlace».
-  const primerCopiar = amigo ? document.querySelector<HTMLButtonElement>("#winner-cards [data-amigo-enlace]") : null;
+  // En un Amigo secreto lo que sigue es mandar los enlaces: el foco va al primer Mandar.
+  const primerMandar = amigo ? document.querySelector<HTMLButtonElement>("#winner-cards [data-amigo-mandar]") : null;
   const principal =
-    primerCopiar ??
+    primerMandar ??
     (enStand()
       ? ((document.getElementById("stand-otra") as HTMLButtonElement | null) ?? siguiente)
       : enEnsayo()

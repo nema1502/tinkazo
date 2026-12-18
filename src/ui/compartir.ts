@@ -618,7 +618,9 @@ export function abrirCompartir(p: Paquete, lang: Lang = getLang()): void {
     contarCompartido(p, "copy");
   });
   // Instagram: en móvil, la foto elegida va por la hoja del teléfono, donde está Instagram. Si el teléfono no puede
-  // compartir archivos, se baja y se abre Instagram, donde se sube.
+  // compartir archivos, se baja y se abre Instagram, donde se sube, en el mismo toque. Si la hoja no se abrió por otra
+  // cosa que no sea la persona cerrándola, el toque ya pasó y el navegador bloquearía la pestaña: la foto se baja y el
+  // aviso dice que se sube desde Instagram.
   ig.addEventListener("click", () => {
     const primera = elegidos()[0];
     const datos: ShareData | null = primera ? { files: [primera] } : null;
@@ -629,16 +631,16 @@ export function abrirCompartir(p: Paquete, lang: Lang = getLang()): void {
           contarCompartido(p, "native");
         },
         (e: unknown) => {
-          if (!(e instanceof DOMException && e.name === "AbortError")) instagramAMano(primera);
+          if (!(e instanceof DOMException && e.name === "AbortError")) instagramAMano(primera, false);
         },
       );
       return;
     }
-    instagramAMano(primera);
+    instagramAMano(primera, true);
   });
-  const instagramAMano = (primera: File | undefined): void => {
+  const instagramAMano = (primera: File | undefined, abrir: boolean): void => {
     if (primera) descargar(primera);
-    window.open("https://www.instagram.com/", "_blank", "noopener");
+    if (abrir) window.open("https://www.instagram.com/", "_blank", "noopener");
     avisar(cad(lang, "cmpIgAviso"));
     contarCompartido(p, "copy");
   };

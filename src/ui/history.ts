@@ -13,7 +13,7 @@ import { contratosOficiales } from "../stellar/oficiales";
 import type { ChainRaffle } from "../stellar/seals";
 import { cuentaDeLaEntrada, cuentasDe } from "./cuenta-entrada";
 import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupar";
-import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo } from "./amigo-enlaces";
+import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
 import { alTerminarDeGrabar, seEstaGrabando } from "./grabacion-en-curso";
 import {
@@ -1351,14 +1351,13 @@ function copiarEnlaceDeMisSorteos(b: HTMLButtonElement): void {
   if (!enlace || b.disabled) return;
   const fila = b.closest<HTMLElement>("li") ?? b;
   const nombre = fila.querySelector(".winner-name")?.textContent ?? "";
+  // Lo copiado sigue en Copiado si la lista se vuelve a pintar. No se recuerda como enviado: todavía no le llegó a nadie.
+  const anotarCopiado = (): void => void enlacesCopiados.set(clave, new Set([...(enlacesCopiados.get(clave) ?? []), k]));
   if (mandar) {
-    mandarEnElGesto(nombre, enlace, fila, () => marcarEnviado(clave, k));
+    mandarEnElGesto(nombre, enlace, fila, () => marcarEnviado(clave, k), anotarCopiado);
     return;
   }
-  copiarEnElGesto(mensajeDeAmigo(nombre, enlace), b, fila, nombre, () => {
-    enlacesCopiados.set(clave, new Set([...(enlacesCopiados.get(clave) ?? []), k]));
-    marcarEnviado(clave, k);
-  });
+  copiarEnElGesto(mensajeDeAmigo(nombre, enlace), b, fila, rotuloDelMensaje(nombre), anotarCopiado);
 }
 
 /** Una tarjeta: el estado, el premio, cuántos y quién ganó, y una acción principal. */
