@@ -332,6 +332,64 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     }
   });
 
+  /** Donde la llave se ofrece: el armado local de la llave, en localhost y en la red de prueba. */
+  const dondeSeOfrece = (): void => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_LLAVE_RP_ID", "");
+  };
+
+  it("con Google y sin cuenta de sellar en este aparato, un toque mientras lo de la llave del botón baja lo espera y sigue con él", async () => {
+    dondeSeOfrece();
+    let llegar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (llegar = r));
+    // Lo de la llave del botón, que acá solo cuenta el toque (lo que decide su camino lo prueban sus propias pruebas).
+    vi.doMock("./llave-sello", async () => {
+      await llega;
+      return { ...h.moduloDeLaLlave(), sellarConLlave: () => (h.conLlave(), Promise.resolve()) };
+    });
+    const f = await import("./freeze");
+    // La primera pintada del botón empieza a bajarlo, y la persona toca antes de que llegue.
+    f.refreshFreezeLabel();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(boton()).toBe("Revisando…");
+    expect(linea()).toBe("Preparando tu desbloqueo. Un momento…");
+    // Llegó: el mismo toque sigue por lo de la llave, que decide su camino.
+    llegar();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(h.conLlave).toHaveBeenCalledTimes(1);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(boton()).not.toBe("Revisando…");
+  });
+
+  it("si lo de la llave del botón no llega a tiempo, lo dice, y el toque siguiente sella como siempre", async () => {
+    dondeSeOfrece();
+    vi.useFakeTimers();
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    void f.freeze().catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boton()).toBe("Revisando…");
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_010);
+    expect(boton()).not.toBe("Revisando…");
+    expect(linea()).toBe("No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.");
+    vi.useRealTimers();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("donde la llave no se ofrece, el toque sella como siempre aunque lo de la llave del botón esté bajando", async () => {
+    // La llave de la red principal fuera de su anfitrión.
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(linea()).toBe("");
+  });
+
   it("con algo sin resolver, si lo de la llave del botón llega después del tope, la línea de que todavía no se sabe se va", async () => {
     vi.useFakeTimers();
     let llegar: () => void = () => undefined;

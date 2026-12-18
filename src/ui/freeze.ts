@@ -67,6 +67,8 @@ import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCamb
 import type { PaginaDelSello } from "./llave-sello";
 import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
 import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
+import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
+import { rpDeLaLlave } from "../llave/rp";
 import { frenarSinElPaso, quitarAvisosDeLaCuenta } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
@@ -1136,6 +1138,13 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
         esperarLaLlaveDelSello(false, opciones);
         return;
       }
+      // Quien acaba de entrar con Google toca enseguida, mientras lo de la llave del botón todavía baja: este toque lo espera, con su
+      // tope, y sigue con él (la llave decide si le ofrece preparar el aparato). Sin esto se iba callado a la cuenta del proveedor, y
+      // después de ese sello ya no se le ofrecería nunca.
+      if (!llaveDelSello && !llaveDelSelloNoLlego && seBajaParaGoogle()) {
+        esperarLaLlaveDelSello(false, opciones, true);
+        return;
+      }
       // Desde acá cada camino dice lo suyo: la línea de un toque de antes se va.
       lineaDeLaEspera(null, "es");
       const conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, paginaDelSello()) ?? null;
@@ -1259,6 +1268,22 @@ function hayCuentaDeLaLlave(): boolean {
 }
 
 /**
+ * Si lo de la llave del botón se está bajando para quien entró con Google, con la lista lista para sellar, en la página donde la llave
+ * se ofrece y en su red (`bandera.ts` y `rp.ts`, puros y chicos): donde un toque apurado puede ser de alguien a quien se le ofrecería
+ * preparar el aparato. Nunca lanza.
+ */
+function seBajaParaGoogle(): boolean {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  if (!bajandoLaLlaveDelSello || !puedeSellarConLaLlave() || !puedeSellar()) return false;
+  try {
+    return redDeLaLlave() === redDeLaPagina() && rpDeLaLlave({ armado: armadoDeLlave(), host: location.hostname, origen: location.origin, rpIdDelArmado: import.meta.env.VITE_LLAVE_RP_ID }) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Lo de la llave del botón no bajó y el toque lo necesita: Revisando…, y se baja (con tope). `sinResolver`: la lista quedó sin
  * resolver con la llave, con la línea Comprobando. Si llega, el botón vuelve y el toque siguiente sigue con la llave (con algo
  * sin resolver, pregunta por la ruta 9). Si no llega: con algo sin resolver, la línea de que todavía no se sabe, y cada toque
@@ -1268,7 +1293,7 @@ function hayCuentaDeLaLlave(): boolean {
  * El toque nunca queda mudo: sin nada por resolver, la línea dice que se está preparando el desbloqueo. Si llega, la llave sigue con
  * ese toque (`esperarElToque`: sola si el gesto todavía vale, o pidiendo otro), y si no, dice que el siguiente sella como siempre.
  */
-function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellado = {}): void {
+function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellado = {}, seguirSolo = false): void {
   const btn = $<HTMLButtonElement>("btn-freeze");
   const estado = document.getElementById("seal-status");
   const en = getLang() === "en";
@@ -1300,7 +1325,9 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
     btn.textContent = t(btn.dataset.i);
     if (!m && !sinResolver) llaveDelSelloNoLlego = true;
     if (!sinResolver) {
-      if (m) m.esperarElToque(() => void freeze(opciones));
+      // `seguirSolo`: sin cuenta de este aparato, el mismo toque vuelve a pasar por la llave, que lo sigue con sus propias esperas.
+      if (m && seguirSolo) setTimeout(() => void freeze(opciones), 0);
+      else if (m) m.esperarElToque(() => void freeze(opciones));
       else {
         lineaDeLaEspera("comoSiempre", en ? "en" : "es");
         avisarError("SITIO-04", "sellar", undefined, "#llave-espera");

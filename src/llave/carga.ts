@@ -81,7 +81,8 @@ export const REINTENTOS_DE_LA_PRECARGA = 2;
 /**
  * Baja el módulo con la página quieta, solo si va a hacer falta: con la bandera prendida, en su anfitrión (`rp.ts`), con
  * WebAuthn en el navegador, con una sesión de Google, con el camino de sello en la llave o pidiendo preparar el aparato, con
- * un aparato que puede sellar (`revisarAparato`) y sin el ahorro de datos del navegador prendido. Al abrir la página todavía
+ * un aparato que puede sellar (`revisarAparato`) y sin el ahorro de datos del navegador prendido. Para ofrecer preparar el aparato
+ * baja enseguida, sin esperar a la página quieta. Al abrir la página todavía
  * no se sabe la sesión ni el camino: la pantalla de la cuenta vuelve a llamar con lo que sabe. Se agenda una vez por página,
  * y si la bajada falla, una llamada siguiente vuelve a intentarla, hasta 2 veces. No pide nada a la red de Stellar ni al
  * portero, y nunca lanza. `cargar` es la bajada (una prueba pone la suya).
@@ -104,6 +105,12 @@ export function precargarLlave(condiciones?: CondicionesDeLaPrecarga | null, ven
       fallidas += 1;
       if (fallidas <= REINTENTOS_DE_LA_PRECARGA) agendada = false;
     });
+  // Para ofrecer preparar el aparato baja enseguida: quien acaba de entrar con Google toca Sellar apenas vuelve, y un toque que
+  // espera al módulo tarda lo que tarde la bajada. Con la cuenta de este aparato, con la página quieta.
+  if (condiciones.camino === "pedir-aparato") {
+    setTimeout(bajar, 0);
+    return;
+  }
   setTimeout(() => {
     if (typeof requestIdleCallback === "function") requestIdleCallback(bajar, { timeout: 5000 });
     else bajar();

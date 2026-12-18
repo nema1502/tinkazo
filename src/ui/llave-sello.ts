@@ -79,8 +79,20 @@ export interface PaginaDelSello {
 /** Un sorteo de Mis sorteos con su lista, lo que hace falta para retomarlo. */
 export type SelladaEnMisSorteos = import("./history").Entry & { names: string[] };
 
-/** `yaSello`: si cada persona ya selló con la cuenta del proveedor. Sin su dato, todavía no se leyó. Un sí no se borra. */
-const cache: { aparato: Aparato | null; mirando: boolean; activa: Map<string, boolean>; yaSello: Map<string, boolean> } = { aparato: null, mirando: false, activa: new Map(), yaSello: new Map() };
+/**
+ * `yaSello`: si cada persona ya selló con la cuenta del proveedor. Sin su dato, todavía no se leyó. Un sí no se borra. `activa`: si su
+ * cuenta del proveedor está activada, solo cuando se supo (sin su dato, todavía no se leyó o no se pudo saber). `leyendo`, `fallas` y
+ * `proxima`: la lectura de la activación en curso, cuántas veces no se supo y desde cuándo se puede volver a leer.
+ */
+const cache: {
+  aparato: Aparato | null;
+  mirando: boolean;
+  activa: Map<string, boolean>;
+  yaSello: Map<string, boolean>;
+  leyendo: Set<string>;
+  fallas: Map<string, number>;
+  proxima: Map<string, number>;
+} = { aparato: null, mirando: false, activa: new Map(), yaSello: new Map(), leyendo: new Set(), fallas: new Map(), proxima: new Map() };
 
 /** Un sello con la llave en curso (desde el toque hasta saber en qué quedó): el botón es de él y lo de fondo no lo pinta. */
 let selloEnCurso = false;
@@ -206,16 +218,67 @@ function leerDeFondo(alCambiar: () => void): void {
       // No bajó: se vuelve a probar en la próxima pintada. Mientras tanto no se ofrece a ciegas.
       .catch(() => void (bajandoHistoria = false));
   }
-  if (network.name === "mainnet" && !cache.activa.has(s.address) && ingresoDe(s.label) === "google") {
-    cache.activa.set(s.address, true);
-    void import("../stellar/wallet-pollar")
-      .then((w) => w.pollarWallet.estadoOficial(false))
-      .then((e) => {
-        if (e.activacion !== "no-se-sabe") cache.activa.set(s.address, e.activacion === "lista");
-        alCambiar();
-      })
-      .catch(() => undefined);
+  if (network.name === "mainnet" && ingresoDe(s.label) === "google") leerLaActivacion(s.address, alCambiar);
+}
+
+/** Lo más que se espera la lectura de la activación de la cuenta del proveedor: pasado eso no se sabe, y se vuelve a leer. */
+export const TOPE_DE_LA_ACTIVACION_MS = 4_000;
+/** Cuánto se espera para volver a leerla cuando no se supo (no contestó, o contestó que no se sabe). */
+export const REINTENTO_DE_LA_ACTIVACION_MS = 3_000;
+/** Las veces que se vuelve a leer sola. Después, en la pintada o el toque siguiente. */
+const RELECTURAS_SOLAS = 3;
+
+/** La billetera del proveedor, ya bajada: con ella, lo que se sabe sin red se mira al instante. */
+let billetera: typeof import("../stellar/wallet-pollar") | null = null;
+
+/** Si el kit del proveedor ya sabe, sin red, que la cuenta está activada: queda anotada y no se espera a nadie. */
+function activadaSinRed(w: typeof import("../stellar/wallet-pollar"), quien: string): boolean {
+  let lista = false;
+  try {
+    lista = w.pollarWallet.estadoOficialLocal?.().activacion === "lista";
+  } catch {
+    lista = false;
   }
+  if (lista) cache.activa.set(quien, true);
+  return lista;
+}
+
+/**
+ * Lee si la cuenta del proveedor de quien está adentro ya está activada, con tope. Mientras no se sabe, la página no la toma por
+ * activada para siempre: si no contesta o contesta que no se sabe, se vuelve a leer. Lo que no se sabe cuenta para el lado prudente
+ * (`datosDeLaPagina`). Nunca lanza.
+ */
+function leerLaActivacion(quien: string, alCambiar: () => void): void {
+  if (cache.activa.has(quien) || cache.leyendo.has(quien)) return;
+  if (billetera && activadaSinRed(billetera, quien)) return;
+  if (Date.now() < (cache.proxima.get(quien) ?? 0)) return;
+  cache.leyendo.add(quien);
+  let hecho = false;
+  const terminar = (e: { activacion: string } | null): void => {
+    // Lo que se supo, aunque llegue después del tope, vale.
+    if (e && e.activacion !== "no-se-sabe") cache.activa.set(quien, e.activacion === "lista");
+    if (hecho) {
+      if (cache.activa.has(quien)) alCambiar();
+      return;
+    }
+    hecho = true;
+    clearTimeout(tope);
+    cache.leyendo.delete(quien);
+    if (!cache.activa.has(quien)) {
+      const fallas = (cache.fallas.get(quien) ?? 0) + 1;
+      cache.fallas.set(quien, fallas);
+      cache.proxima.set(quien, Date.now() + REINTENTO_DE_LA_ACTIVACION_MS);
+      if (fallas <= RELECTURAS_SOLAS) setTimeout(alCambiar, REINTENTO_DE_LA_ACTIVACION_MS + 10);
+    }
+    alCambiar();
+  };
+  const tope = setTimeout(() => terminar(null), TOPE_DE_LA_ACTIVACION_MS);
+  void import("../stellar/wallet-pollar")
+    .then((w) => {
+      billetera = w;
+      return activadaSinRed(w, quien) ? { activacion: "lista" } : w.pollarWallet.estadoOficial(false);
+    })
+    .then(terminar, () => terminar(null));
 }
 
 /**
@@ -230,10 +293,13 @@ const horaDeLaRed = {
   },
 };
 
-/** La llave de esta página, si su módulo ya está cargado y se ofrece acá. */
+/**
+ * La llave de esta página, si su módulo ya está cargado y se ofrece acá. Nace con el aparato que el botón ya miró: un toque que
+ * esperó al módulo sigue con su camino de verdad, sin esperar otra vez la respuesta del navegador.
+ */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, ...(cache.aparato ? { aparato: cache.aparato } : {}) }) : null;
 }
 
 /** Las salidas de una pantalla de la llave y a dónde vuelve el foco. Sin una lista de por medio, sellar no hace nada. */
@@ -287,7 +353,7 @@ function pintarRevisando(btn: HTMLButtonElement, lp: LlaveDeLaPagina | null): vo
  * El camino con lo que la página sabe sin bajar el módulo (la puerta de la llave: bandera, anfitrión y aparato, y si este
  * aparato guarda una cuenta o eligió Ahora no). Sirve para saber si el módulo va a hacer falta: el de verdad lo decide él.
  */
-function caminoPreliminar(datos: DatosDeLaPagina): Camino {
+function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cache.aparato): Camino {
   const red = datos.redDeLaPagina;
   return caminoDeSello({
     redDeLaLlave: redDeLaLlave(),
@@ -295,7 +361,7 @@ function caminoPreliminar(datos: DatosDeLaPagina): Camino {
     redDeLaPagina: red,
     ingreso: datos.ingreso,
     cuentaEnEsteAparato: hayCuentaGuardada(red, almacenDelNavegador(), persona()),
-    aparato: cache.aparato,
+    aparato,
     cuentaDelProveedorActiva: datos.cuentaDelProveedorActiva,
     yaSello: datos.yaSello,
     ahoraNo: ahoraNoVigente(red, Date.now(), persona(), almacenDelNavegador()),
@@ -345,7 +411,8 @@ export function esperarElToque(sellar: () => void): void {
  */
 function seguirElToque(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
   const espera = toqueEnEspera;
-  if (!espera) return;
+  // Mientras espera a las lecturas de fondo, ese toque lo sigue su espera (`esperarLasLecturas`).
+  if (!espera || esperandoLecturas) return;
   if (Date.now() > espera.hasta || !laListaDejaSellar()) {
     toqueEnEspera = null;
     decirDeLaEspera(null);
@@ -465,6 +532,13 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
 export function pintarElBoton(btn: HTMLButtonElement): void {
   if (selloEnCurso) return;
   const lp = laLlave();
+  // Un toque espera a las lecturas de fondo: el botón sigue en Revisando hasta que vuelvan o se cumpla su tope.
+  if (esperandoLecturas) {
+    pintarRevisando(btn, lp);
+    const mirar = mirarLaEspera;
+    if (mirar) setTimeout(mirar, 0);
+    return;
+  }
   // La lista de la página quedó sin resolver: el botón sigue encendido y pregunta (aunque la lista esté cerrada). También si
   // mientras tanto lo resolvió otra pestaña: el toque mira Mis sorteos antes de sellar (`sellarConLlave`), y la lista sigue
   // cerrada hasta ese toque. Nunca un botón apagado con la lista cerrada.
@@ -588,6 +662,72 @@ function esperarAlAparato(p: PaginaDelSello, btn: HTMLButtonElement | null): Pro
   return Promise.resolve();
 }
 
+/** Lo más que un toque espera a las lecturas de fondo de quien todavía no se sabe si se le ofrece preparar el aparato. */
+export const TOPE_DE_LAS_LECTURAS_MS = 5_000;
+/** Un aparato que sirve para la llave: lo que se supone del que todavía no se miró, para saber si la oferta está en juego. */
+const APARATO_QUE_SIRVE: Aparato = { enApp: false, puedeSellar: true, tipo: "celular" };
+/** Un toque espera a las lecturas: el botón es de esa espera. */
+let esperandoLecturas = false;
+/** Cómo mira esa espera si ya volvieron las lecturas. */
+let mirarLaEspera: (() => void) | null = null;
+/** La espera de ese toque se cumplió sin las lecturas: el toque que sigue solo va como siempre (uno nuevo vuelve a mirar). */
+let lecturasVencidas = false;
+
+/**
+ * Si al toque de ahora le falta alguna lectura de fondo (el aparato, Mis sorteos o, en Oficial, si la cuenta del proveedor está
+ * activada) que puede decidir que se le ofrezca preparar el aparato: con lo que falta a favor de la oferta el camino la ofrece, y
+ * con lo que ya se sabe en contra no. A quien ya se sabe que no se le ofrece (activada, ya selló, Ahora no, un aparato que no
+ * sirve, otra forma de entrar) no le falta nada.
+ */
+function faltanLecturas(datos: DatosDeLaPagina): boolean {
+  const quien = persona();
+  if (quien === null) return false;
+  const oficial = datos.redDeLaPagina === "mainnet";
+  if (cache.aparato !== null && cache.yaSello.has(quien) && (!oficial || cache.activa.has(quien))) return false;
+  const aFavor: DatosDeLaPagina = { ...datos, yaSello: cache.yaSello.get(quien) ?? false, cuentaDelProveedorActiva: oficial ? (cache.activa.get(quien) ?? false) : false };
+  return caminoPreliminar(aFavor, cache.aparato ?? APARATO_QUE_SIRVE) === "pedir-aparato";
+}
+
+/**
+ * Un toque de quien acaba de entrar, antes de que vuelvan las lecturas de fondo: Revisando…, con la línea de que se está preparando,
+ * y espera (con tope) en vez de irse callado a la cuenta del proveedor, desde donde ya no se le ofrecería preparar el aparato. Con
+ * las lecturas, el mismo toque sigue por donde digan. Pasado el tope, sigue como siempre, y un toque nuevo vuelve a mirar.
+ */
+function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null): Promise<void> {
+  esperarElToque(() => p.sellar());
+  if (btn) pintarRevisando(btn, laLlave());
+  if (esperandoLecturas) return Promise.resolve();
+  esperandoLecturas = true;
+  const desde = Date.now();
+  let hecho = false;
+  const mirar = (): void => {
+    if (hecho) return;
+    const datos = datosDeLaPagina();
+    const vencida = Date.now() - desde >= TOPE_DE_LAS_LECTURAS_MS;
+    if (datos && !vencida && faltanLecturas(datos)) {
+      // Lo que no se pudo leer (Mis sorteos que no bajó, la activación pasado su reintento) se vuelve a pedir.
+      leerDeFondo(() => repintarElBoton?.());
+      return;
+    }
+    hecho = true;
+    clearInterval(reloj);
+    esperandoLecturas = false;
+    mirarLaEspera = null;
+    if (btn) soltarRevisando(btn);
+    const espera = toqueEnEspera;
+    toqueEnEspera = null;
+    decirDeLaEspera(null);
+    if (espera && !espera.movida && datos) {
+      if (vencida) lecturasVencidas = true;
+      setTimeout(() => p.sellar(), 0);
+    } else repintarElBoton?.();
+  };
+  // Cada lectura que vuelve repinta el botón, y la pintada mira enseguida (`pintarElBoton`). El reloj, por el tope y lo que no volvió.
+  mirarLaEspera = mirar;
+  const reloj = setInterval(mirar, 100);
+  return Promise.resolve();
+}
+
 /** Mis sorteos se está bajando para saber si otra pestaña resolvió la lista: el botón es de esa espera. */
 let esperandoMisSorteos = false;
 
@@ -671,6 +811,11 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   }
   if (!sinResolver) estadoSinResolver = null;
   if (opciones.sinLlave && !sinResolver) return null;
+  // Quien entró con Google y todavía no se sabe si se le ofrece preparar el aparato (las lecturas de fondo no volvieron): el toque
+  // espera, con tope. Si se fuera callado a la cuenta del proveedor, después de ese sello ya no se le ofrecería nunca.
+  const vencidas = lecturasVencidas;
+  lecturasVencidas = false;
+  if (!sinResolver && !vencidas && faltanLecturas(datos)) return esperarLasLecturas(p, document.getElementById("btn-freeze") as HTMLButtonElement | null);
   const lp = laLlave();
   if (!lp && sinResolver) {
     esperarElModuloSinResolver();

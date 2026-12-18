@@ -49,11 +49,22 @@ const delNavegador = (): EntornoDelAparato => ({
 /** Lo más que se espera a que el navegador diga si hay un autenticador: hay navegadores donde esa pregunta no termina nunca. */
 export const TOPE_DEL_APARATO_MS = 5_000;
 
+/** La pregunta al navegador de esta página, una sola vez: la respuesta no cambia mientras la página está abierta. */
+let laDeEstaPagina: Promise<Aparato> | null = null;
+
 /**
  * Mira el aparato una vez, antes del toque. Nunca lanza y siempre termina (a los `TOPE_DEL_APARATO_MS`): lo que no se sabe es que no
  * puede, y se sella como siempre. Sin el tope, un toque que esperaba esta respuesta dejaba el botón de sellar apagado para siempre.
+ * Sin entorno (el navegador de esta página), quien pregunta después recibe la misma respuesta: en un celular con Android la pregunta
+ * tarda, y la llave de la página que nace cuando el botón ya la sabía no puede decidir su camino sin ella.
  */
-export async function revisarAparato(e: EntornoDelAparato = delNavegador()): Promise<Aparato> {
+export function revisarAparato(e?: EntornoDelAparato): Promise<Aparato> {
+  if (e) return mirarElAparato(e);
+  laDeEstaPagina ??= mirarElAparato(delNavegador());
+  return laDeEstaPagina;
+}
+
+async function mirarElAparato(e: EntornoDelAparato): Promise<Aparato> {
   const tipo = tipoDeAparato(e.ua, e.toques ?? 0);
   const enApp = enNavegadorDeApp(e.ua, e.pantallaDeInicio === true);
   if (enApp) return { enApp, puedeSellar: false, tipo };

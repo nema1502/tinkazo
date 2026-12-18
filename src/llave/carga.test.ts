@@ -109,6 +109,28 @@ describe("cargarLlave", () => {
   });
 });
 
+describe("con el camino de preparar el aparato", () => {
+  it("baja el módulo enseguida, sin la espera fija ni la página quieta: quien entra con Google toca Sellar apenas vuelve", async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    const carga = await import("./carga");
+    vi.useFakeTimers();
+    let bajadas = 0;
+    carga.precargarLlave({ ...CONDICIONES, camino: "pedir-aparato" }, PRINCIPAL, () => ((bajadas += 1), Promise.resolve()));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bajadas).toBe(1);
+  });
+
+  it("con la cuenta de este aparato sigue esperando a la página quieta", async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    const carga = await import("./carga");
+    vi.useFakeTimers();
+    let bajadas = 0;
+    carga.precargarLlave(CONDICIONES, PRINCIPAL, () => ((bajadas += 1), Promise.resolve()));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bajadas).toBe(0);
+  });
+});
+
 describe("cuando la precarga falla", () => {
   it("si la bajada falla, una llamada siguiente vuelve a intentarla, hasta 2 veces por página", async () => {
     vi.stubEnv("VITE_LLAVE", "1");

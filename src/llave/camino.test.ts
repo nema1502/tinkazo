@@ -48,6 +48,15 @@ describe("el aparato", () => {
   });
 });
 
+describe("la pregunta al navegador de esta página", () => {
+  it("se hace una sola vez: quien pregunta después recibe la misma respuesta, sin esperar otra vuelta del navegador", () => {
+    const primera = revisarAparato();
+    expect(revisarAparato()).toBe(primera);
+    // Con un entorno de prueba, cada pregunta es la suya.
+    expect(revisarAparato({ ua: WINDOWS_CHROME })).not.toBe(primera);
+  });
+});
+
 describe("el navegador que no contesta si tiene un autenticador", () => {
   it("no deja a nadie esperando: pasado el tope, es que no puede y se sella como siempre", async () => {
     vi.useFakeTimers();
