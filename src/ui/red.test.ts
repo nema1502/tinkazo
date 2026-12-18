@@ -882,4 +882,28 @@ describe("con la llave de quien organiza", () => {
     expect(visible()).toBe(false);
     expect(boton().textContent).toBe("Sellar la lista");
   });
+
+  it("si mientras se volvía a mirar la red el botón pasó a la llave, la caja que había quedado de antes se va", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    // Solo la hora es de mentira: así se puede adelantar y la mirada siguiente no usa la de hace un rato.
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    const aTiempo = falsa.fetch;
+    await cargar();
+    hayLista();
+    // La primera mirada dejó la caja a la vista.
+    await esperar(() => expect(visible()).toBe(true));
+    // Pasó el minuto: la mirada siguiente vuelve a preguntar, y la red tarda.
+    vi.setSystemTime(Date.now() + 120_000);
+    const enEspera: Array<() => void> = [];
+    vi.stubGlobal("fetch", ((...a: Parameters<typeof fetch>) => new Promise<Response>((ok, mal) => void enEspera.push(() => void aTiempo(...a).then(ok, mal)))) as typeof fetch);
+    hayLista();
+    await esperar(() => expect(enEspera.length).toBeGreaterThan(0));
+    boton().dataset.llaveCamino = "pedir-aparato";
+    vi.stubGlobal("fetch", aTiempo);
+    for (const f of enEspera.splice(0)) f();
+    await new Promise((x) => setTimeout(x, 300));
+    expect(visible()).toBe(false);
+    vi.useRealTimers();
+  });
 });
