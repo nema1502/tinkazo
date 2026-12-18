@@ -412,14 +412,20 @@ describe("quien ya activó su cuenta del proveedor, en Oficial", () => {
       // Otra página: la lectura con red ya no contesta, y el kit todavía no sabe.
       vi.resetModules();
       const { network } = await import("../stellar/config");
+      const antes = network.name;
       (network as { name: string }).name = "mainnet";
-      h.estadoOficial = () => new Promise(() => undefined);
-      h.local = { activacion: "no-se-sabe" };
-      const otra = await pagina(abiertas);
-      otra.pintar();
-      await calma();
-      expect(otra.m.sellarConLlave({}, otra.p)).toBeNull();
-      expect(linea()).toBe("");
+      try {
+        h.estadoOficial = () => new Promise(() => undefined);
+        h.local = { activacion: "no-se-sabe" };
+        const otra = await pagina(abiertas);
+        otra.pintar();
+        await calma();
+        expect(otra.m.sellarConLlave({}, otra.p)).toBeNull();
+        expect(linea()).toBe("");
+      } finally {
+        // Esta página queda abierta en las pruebas que siguen: vuelve a la red de antes, como `enOficial`.
+        (network as { name: string }).name = antes;
+      }
     });
   });
 
