@@ -910,6 +910,7 @@ describe("formularios de issue", () => {
     "zona:servicios",
     "en integración",
     "espera otra rama",
+    "dependencias",
   ];
   const etiquetas = (): Set<string> =>
     new Set(

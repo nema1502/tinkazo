@@ -109,6 +109,7 @@ describe("el enlace al issue", () => {
     "## Issue\n\nRefs #12 y Refs #40",
     "Closes https://github.com/nema1502/tinkazo/issues/12",
     "Refs nema1502/tinkazo#12",
+    "Closes: #12",
   ])("%j enlaza su issue", (cuerpo) => {
     expect(revisarEnlace(cuerpo, "fix/issue-12-cierre-de-sala")).toEqual([]);
   });
@@ -140,6 +141,10 @@ describe("el enlace al issue", () => {
     expect(claves(hallazgos)).toEqual(["enlace-otro-issue"]);
     expect(hallazgos[0].mensaje).toContain("12");
     expect(hallazgos[0].mensaje).toContain("40");
+  });
+
+  it("compara el número como número: issue-012 es el 12", () => {
+    expect(revisarEnlace("Refs #12", "fix/issue-012-cierre-de-sala")).toEqual([]);
   });
 
   it("si la rama no trae número, no compara", () => {

@@ -98,21 +98,28 @@ const sinCitas = (cuerpo) =>
     .replace(/(`+)[\s\S]*?\1/g, "");
 
 const ISSUE = String.raw`(?:#|nema1502/tinkazo#|https://github\.com/nema1502/tinkazo/issues/)(\d+)\b`;
-const PALABRAS_DE_LA_GUIA = new RegExp(String.raw`\b(?:closes|refs)\s+${ISSUE}`, "gi");
-const OTRAS_PALABRAS = new RegExp(String.raw`\b(?:close|closed|fix|fixes|fixed|resolve|resolves|resolved)\s+${ISSUE}`, "i");
+// GitHub acepta la palabra con dos puntos o sin ellos: Closes #12 y Closes: #12.
+const PALABRAS_DE_LA_GUIA = new RegExp(String.raw`\b(?:closes|refs):?\s+${ISSUE}`, "gi");
+const OTRAS_PALABRAS = new RegExp(String.raw`\b(?:close|closed|fix|fixes|fixed|resolve|resolves|resolved):?\s+${ISSUE}`, "i");
+
+/** Un número de issue sin ceros adelante: issue-012 es el 12. */
+const numero = (texto) => String(Number(texto));
 
 /** El número del issue que dice la rama, si lo dice. */
-const issueDeLaRama = (rama) => /^[a-z]+\/issue-(\d+)(?:-|$)/.exec(String(rama ?? "").trim())?.[1];
+const issueDeLaRama = (rama) => {
+  const n = /^[a-z]+\/issue-(\d+)(?:-|$)/.exec(String(rama ?? "").trim())?.[1];
+  return n === undefined ? undefined : numero(n);
+};
 
 export function revisarEnlace(cuerpo, rama) {
   const texto = sinCitas(cuerpo);
-  const enlazados = [...texto.matchAll(PALABRAS_DE_LA_GUIA)].map((m) => m[1]);
+  const enlazados = [...texto.matchAll(PALABRAS_DE_LA_GUIA)].map((m) => numero(m[1]));
   const deLaRama = issueDeLaRama(rama);
   const titulo = "Enlace al issue";
   if (enlazados.length === 0) {
     const otra = OTRAS_PALABRAS.exec(texto);
     if (otra) {
-      const n = otra[1];
+      const n = numero(otra[1]);
       return [
         hallazgo(
           "enlace-palabra",
@@ -163,7 +170,7 @@ export function revisarAtribuciones(cuerpo) {
       "atribucion",
       "Líneas de atribución",
       `El cuerpo trae ${citas.length === 1 ? "una línea" : "líneas"} de coautoría o de atribución: ${citas.join(", ")}.`,
-      "Borralas con el botón Edit. Al unirse, el cuerpo pasa a ser el mensaje del commit en main, y ahí no van líneas de coautoría ni de atribución.",
+      `${citas.length === 1 ? "Borrala" : "Borralas"} con el botón Edit. Al unirse, el cuerpo pasa a ser el mensaje del commit en main, y ahí no van líneas de coautoría ni de atribución.`,
     ),
   ];
 }
