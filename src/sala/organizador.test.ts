@@ -553,6 +553,28 @@ describe("el panel del organizador", () => {
     document.getElementById("btn-interactivos")?.click();
     expect(document.querySelector(".ji-capa")).toBeTruthy();
   });
+
+  it("al cerrarlo, si el botón quedó adentro de un panel que se escondió, el foco vuelve al botón que abre ese panel", async () => {
+    document.body.innerHTML =
+      `<button type="button" id="btn-mas-formas" aria-controls="mas-formas">Más formas</button>` +
+      `<div id="mas-formas"><button type="button" id="btn-interactivos">Jugar en celulares</button></div>`;
+    const sala = salaDeMentira();
+    initOrganizadorInteractivo({
+      tx: (k) => t(k),
+      qr: async (img: HTMLImageElement) => {
+        img.setAttribute("src", "data:image/png;base64,qr");
+        return true;
+      },
+      enlaceDeParticipante: (d) => `${SERVICIO}/${d.id}#${d.clave}`,
+      servicio: SERVICIO,
+      dep: { fetch: sala.router as unknown as typeof fetch, socket: (u) => new sala.SocketDeMentira(u) as unknown as WebSocket },
+    });
+    document.getElementById("btn-interactivos")?.click();
+    // La ficha cierra Más formas al elegir (ficha.ts): el botón que abrió el panel ya no se puede enfocar.
+    (document.getElementById("mas-formas") as HTMLElement).hidden = true;
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement?.id).toBe("btn-mas-formas");
+  });
 });
 
 describe("el flujo completo: unirse, cerrar, sellar y el resultado personal", () => {

@@ -136,7 +136,7 @@ describe("elegir el archivo", () => {
     m.enStand = false;
     m.enEnsayo = true;
     await elegirArchivo(m, p, archivoDe());
-    expect(texto(p, "#cpo-aviso")).toBe("Salí del ensayo primero.");
+    expect(texto(p, "#cpo-aviso")).toBe("Salí del ejemplo primero.");
     expect(vistaDe(p)).toBe("elegir");
   });
 

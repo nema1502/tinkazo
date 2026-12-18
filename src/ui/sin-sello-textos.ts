@@ -6,8 +6,9 @@ import { T, t, type Lang } from "../i18n";
  * Cuando la red no deja sellar y quien organiza decide seguir, la lista se cierra en la
  * herramienta pero nadie atestigua en la cadena que se cerró antes de que existiera el
  * número. Ese sorteo no se puede comprobar, y la regla del protocolo es que lo que no
- * está anclado nunca se presenta como verificable. Por eso cada texto que dice "sellada"
- * o invita a comprobar tiene su versión sin sello: el título de la sección, la línea bajo
+ * está anclado nunca se presenta como verificable. Por eso cada texto que dice que la lista está
+ * cerrada o invita a comprobar tiene su versión sin sello, que lo dice con todas las letras (desde el
+ * 16 de diciembre de 2026 la de siempre dice cerrada y no sellada): el título de la sección, la línea bajo
  * la cuenta, la espera en grande, la lista de la sala, y el QR del resultado en la página
  * y en grande. Hasta el 26 de octubre de 2026 solo cambiaban el botón y la nota del
  * resultado, y la sala, que es lo que se proyecta, seguía leyendo "sellada: ya nadie la
@@ -23,7 +24,7 @@ export const sinSelloAhora = (f: { sinSello?: boolean; raffleId?: bigint } | nul
 
 /** Las claves de cada texto: [con sello, sin sello]. */
 export const TEXTOS_DEL_SELLO = {
-  /** El título de la sección ("Lista sellada"). */
+  /** El título de la sección ("Lista cerrada"). */
   titulo: ["p2", "p2SinSello"],
   /** La línea bajo la cuenta, en la página. */
   lineaDeLaEspera: ["waitLine", "waitLineSinSello"],

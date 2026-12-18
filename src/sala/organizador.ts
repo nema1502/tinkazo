@@ -455,8 +455,9 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     abierta = false;
     raiz.hidden = true;
     removeEventListener("keydown", tecla);
-    // La sala sigue: el organizador puede reabrir el panel con la lista que había.
-    volverA?.focus({ preventScroll: true });
+    // La sala sigue: el organizador puede reabrir el panel con la lista que había. Si el botón que lo abrió quedó adentro de
+    // un panel que se escondió (Más formas, en la ficha), el foco va al botón que abre ese panel y no se pierde.
+    destinoDelFoco(volverA)?.focus({ preventScroll: true });
   }
 
   q<HTMLButtonElement>(".ji-abrir").addEventListener("click", () => void abrirSala());
@@ -467,6 +468,13 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
   pintar();
 
   return { raiz, abierta: () => abierta, abrir, cerrar, pintar };
+}
+
+/** Adónde vuelve el foco: el botón, o el que abre el panel escondido donde quedó (su `aria-controls`). */
+function destinoDelFoco(boton: HTMLElement | null): HTMLElement | null {
+  const escondido = boton?.closest<HTMLElement>("[hidden]");
+  if (!boton || !escondido?.id) return boton;
+  return document.querySelector<HTMLElement>(`[aria-controls="${escondido.id}"]`) ?? boton;
 }
 
 /**

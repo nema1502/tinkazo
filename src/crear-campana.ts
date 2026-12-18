@@ -4,6 +4,7 @@ import "./pagina";
 import "./version-nueva";
 import "./campana/campana.css";
 import "./campana/crear.css";
+import "./iconos.css";
 import { getLang, initialLang, onLangChange, setLang, texto, textos } from "./idioma";
 import { campanasActivo } from "./campana/bandera";
 import { CONSULTA_DE_LAPTOP, escalaDeLaCaja, montarCreador, type DepsDelCreador } from "./campana/crear/panel";

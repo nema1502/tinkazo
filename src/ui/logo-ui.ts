@@ -44,9 +44,33 @@ function muestra(clase: string, logo: Parameters<typeof crearPieza>[0]): HTMLEle
   return m;
 }
 
+/**
+ * Con un logo guardado, su miniatura al lado de Opciones, a la vista aunque esté cerrado: el logo sale en el sorteo, en
+ * la foto y en el enlace, y nadie tiene que abrir nada para saber que está puesto. No suma palabras: para el lector de
+ * pantalla dice Con logo. Al cambiar de idioma el rótulo de Opciones se reescribe entero, y por eso se vuelve a poner.
+ */
+function marcarOpciones(actual: ReturnType<typeof logoActual>): void {
+  const resumen = document.querySelector<HTMLElement>("#mas-opciones > summary");
+  if (!resumen) return;
+  let mini = resumen.querySelector<HTMLElement>(".opciones-logo");
+  if (!actual) {
+    mini?.remove();
+    return;
+  }
+  if (!mini) {
+    mini = document.createElement("span");
+    mini.className = "opciones-logo";
+    mini.setAttribute("role", "img");
+    resumen.append(mini);
+  }
+  mini.setAttribute("aria-label", t("logoPuesto"));
+  mini.replaceChildren(crearPieza(actual.logo, { sinHecho: true }));
+}
+
 /** Pone en pantalla lo que hay: el botón solo, o la vista previa. */
 function pintar(): void {
   const actual = logoActual();
+  marcarOpciones(actual);
   $("logo-poner").hidden = !!actual;
   $("logo-vista").hidden = !actual;
   const muestras = $("logo-muestras");
@@ -109,6 +133,7 @@ export function iniciarLogo(): void {
   alCambiarLogo(pintar);
   onLangChange(() => {
     if (aviso) decir(aviso.clave, aviso.error);
+    marcarOpciones(logoActual());
   });
   pintar();
 }

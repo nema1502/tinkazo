@@ -166,6 +166,7 @@ describe("los escenarios de la hoja Sumar sorteos", () => {
     "hoja-qr": { selector: '[data-hoja="sumar"]', titulo: "QR de tu banco" },
     pagar: { selector: '[data-pago="paquete"]', titulo: "Sumar sorteos" },
     "se-acabaron": { selector: ".dlg-card.sin-sorteos", titulo: t("cupoOfCeroTitulo") },
+    "se-acabaron-venta": { selector: ".dlg-card.sin-sorteos", titulo: t("cupoOfCeroTitulo") },
   };
 
   it.each([...ESCENARIOS_DE_SUMAR])("%s abre lo suyo, con fuentes de mentira y sin red", async (e) => {

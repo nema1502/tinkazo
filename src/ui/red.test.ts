@@ -267,6 +267,15 @@ describe("la red está bien", () => {
     expect((els["red-fila"] as El).style.display).toBe("none");
   });
 
+  it("con cuenta y lista la caja no dice nada, y Revisar la red está en Más opciones", async () => {
+    red(bien());
+    await cargar();
+    hayLista();
+    await esperar(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    expect((els["red-fila"] as El).style.display).toBe("");
+    expect(visible()).toBe(false);
+  });
+
   it("el botón de un toque dice 'La red está bien: podés sellar.' y se va solo", async () => {
     red(bien());
     await cargar();
@@ -275,6 +284,57 @@ describe("la red está bien", () => {
     await esperar(() => expect(frase()).toBe("La red está bien: podés sellar."));
     expect(caja().className).toContain("verde");
     expect(visible()).toBe(true);
+  });
+});
+
+describe("la red se vigila sola solo cuando algo anda mal", () => {
+  it("con la red verde en la primera mirada no se vuelve a preguntar cada minuto", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red(bien());
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync(1_000);
+    const n = falsa.pedidos.length;
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(falsa.pedidos).toHaveLength(n);
+  });
+
+  it("con la caja a la vista por un problema, se vuelve a mirar y se va sola cuando la red mejora", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(visible()).toBe(true));
+    red(bien());
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+  });
+
+  it.each(["sin-patrocinio", "sin-saldo", "costo-alto"] as const)("la vigilancia no borra ni pisa el motivo de un sello que no entró: %s", async (caso) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    const { r } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(visible()).toBe(true));
+    if (caso === "sin-patrocinio") await r.mostrarSinPatrocinio({ motivo: "cerrado" });
+    else if (caso === "sin-saldo") await r.mostrarSinSaldo();
+    else await r.mostrarCostoAlto(69.2, false);
+    const motivo = frase();
+    const accion = boton().textContent;
+    // La red sigue mal: la vigilancia no pone el corte encima del motivo.
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(visible(), caso).toBe(true);
+    expect(frase(), caso).toBe(motivo);
+    expect(boton().textContent, caso).toBe(accion);
+    // La red vuelve: tampoco lo borra.
+    red(bien());
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(visible(), caso).toBe(true);
+    expect(frase(), caso).toBe(motivo);
   });
 });
 

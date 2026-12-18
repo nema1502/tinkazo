@@ -475,7 +475,7 @@ describe("después de un sello que entró a la cadena y falló", () => {
     const { t } = await import("../i18n");
     await freeze().catch(() => undefined);
     expect(status()).toBe(t("selloTardeSinSorteosDevueltoSinReintento"));
-    expect(status()).not.toMatch(/Sellar la lista otra vez|Seal the list again/);
+    expect(status()).not.toMatch(/Sellar otra vez|Seal again/);
   });
 
   it("dos sorteos de la misma cuenta, uno devuelto hace diez minutos y otro tardío nuevo que no vuelve: no dice que volvió", async () => {

@@ -14,7 +14,7 @@ describe("la línea de la espera", () => {
     lineaDeLaEspera("otraVez", "es");
     expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
     const linea = document.querySelector(".sellar-acciones")?.nextElementSibling;
-    expect(linea?.textContent).toBe("Ya está. Tocá Sellar la lista otra vez.");
+    expect(linea?.textContent).toBe("Ya está. Tocá Sellar otra vez.");
     expect(diceLaEspera("otraVez")).toBe(true);
     expect(diceLaEspera("comoSiempre")).toBe(false);
     expect(document.getElementById("seal-status")?.textContent).toBe("");

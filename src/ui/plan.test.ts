@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PagoFalso } from "../../workers/cuenta/src/horizon-falso";
 import { BASE, mundoFalso } from "../../workers/cuenta/src/mundo-falso";
 import { DIA_MS, EMISOR_USDC, PLAN, enlaceDePago, memoDePlan } from "../../workers/cuenta/src/reglas";
-import { setLang, t } from "../i18n";
+import { T, setLang, t } from "../i18n";
 import { fechaLarga } from "./monedas-vista";
 import { abrirPlan } from "./plan";
 
@@ -91,6 +91,14 @@ describe("lo que se muestra para pagar", () => {
     // El logo ya existe y es gratis para todos; el nombre del equipo en el show sigue siendo futuro.
     expect(cuerpo).toContain("es gratis para todos");
     expect(cuerpo).toMatch(/Próximamente: el nombre del equipo en el show\./);
+  });
+
+  it("nombra el botón del logo como se ve, en español y en inglés", () => {
+    for (const idioma of ["es", "en"] as const) {
+      const boton = T[idioma].logoPoner;
+      expect(boton).toBe("Logo");
+      expect(T[idioma].planI3, idioma).toContain(idioma === "es" ? `botón ${boton}` : `the ${boton} button`);
+    }
   });
 
   it("los sorteos propios que promete el texto son los que da el plan, en español y en inglés", () => {

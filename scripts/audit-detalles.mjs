@@ -194,7 +194,7 @@ const DETALLES = {
               ),
             )
           : {};
-        check(`${quien} · "Mostrar la lista en grande" muestra la sellada`, sala.ok && s.n === 22 && /sellada/i.test(s.sticker) && s.sello.startsWith(s.huella), sala.ok ? `"${s.sticker}" · ${s.n} nombres · huella ${s.huella} / sello ${s.sello}` : "no se abrió");
+        check(`${quien} · "Mostrar la lista en grande" muestra la sellada`, sala.ok && s.n === 22 && /cerrada/i.test(s.sticker) && s.sello.startsWith(s.huella), sala.ok ? `"${s.sticker}" · ${s.n} nombres · huella ${s.huella} / sello ${s.sello}` : "no se abrió");
         await captura(page, "D01", v, tema, "sala");
         await page.eval("document.querySelector('.sala [data-cerrar]')?.click(); true");
         await sleep(300);
@@ -286,77 +286,37 @@ const DETALLES = {
   },
 
   D08: {
-    // La regla de hoy (participants.ts, onboarding.ts, styles.css): con el
-    // cuadro vacío se ofrece el ejemplo. En una red con contrato es el ensayo
-    // ("o probá con un ejemplo, sin grabar nada", #btn-ensayo); en una sin
-    // contrato, "Cargar ejemplo" (#btn-sample). La primera vez, además, la
-    // oferta vive arriba ("¿Primera vez? Probalo con un ejemplo", #pv-ensayo
-    // dentro de #primera-vez) y mientras se ve, el enlace de abajo se esconde.
-    // Con nombres en el cuadro no se ofrece nada; al vaciarlo, vuelve. La
-    // oferta de arriba se puede cerrar con la cruz y queda cerrada en el
-    // equipo: a partir de ahí el ejemplo vive abajo. Desde el modo stand
-    // (2 de noviembre de 2026), en práctica no se ve ninguno de los dos.
-    que: "el ejemplo con el cuadro vacío (oferta de primera vez y enlace de abajo)",
+    // La regla de hoy (participants.ts): con el cuadro vacío se ofrece un ejemplo, junto a Pegar lista. En una red con
+    // contrato es el ensayo (Un ejemplo, #btn-ensayo), que no graba nada; en una sin contrato, "Cargar ejemplo"
+    // (#btn-sample). Nunca los dos. Con nombres en el cuadro no se ofrece; al vaciarlo, vuelve. En práctica no se ve ninguno.
+    que: "el ejemplo con el cuadro vacío",
     async correr(browser, v, tema, quien) {
-      // Se abre la herramienta en limpio, como quien llega por primera vez:
-      // los detallitos anteriores dejan su borrador guardado (D03 deja 12
-      // nombres, el premio y la cantidad) y sin limpiarlo el cuadro nacería
-      // lleno y el "vacío" no se mediría.
+      // Se abre la herramienta en limpio, como quien llega por primera vez: los detallitos anteriores dejan su borrador
+      // guardado (D03 deja 12 nombres, el premio y la cantidad) y sin limpiarlo el cuadro nacería lleno.
       const page = await abrir(browser, v, tema);
       try {
         await page.eval("localStorage.clear(); true");
         await page.send("Page.reload");
         await page.waitFor("document.readyState === 'complete'", 20000);
         await sleep(900);
-        // La herramienta tarda en arrancar (los juegos se traen después): hasta
-        // que pinta la regla, los enlaces están como en el markup y el que se
-        // elige es otro. Con el cuadro vacío y fuera de práctica, la regla de
-        // hoy muestra la oferta de arriba o el enlace de abajo: se espera a
-        // ver alguno de los tres.
-        const listo = await page.waitFor(`(${visible("#pv-ensayo")}) || (${visible("#btn-ensayo")}) || (${visible("#btn-sample")})`, 20000);
-        check(`${quien} · con el cuadro vacío, el ejemplo se ofrece`, listo.ok, listo.ok ? `a los ${listo.elapsed} ms` : "no se ve ni la oferta de primera vez ni el enlace de abajo: ¿la pestaña está en práctica o la herramienta no arrancó?");
+        // La herramienta tarda en arrancar (los juegos se traen después): se espera a ver alguno de los dos.
+        const listo = await page.waitFor(`(${visible("#btn-ensayo")}) || (${visible("#btn-sample")})`, 20000);
+        check(`${quien} · con el cuadro vacío, el ejemplo se ofrece`, listo.ok, listo.ok ? `a los ${listo.elapsed} ms` : "no se ve ningún ejemplo: ¿la pestaña está en práctica o la herramienta no arrancó?");
         if (!listo.ok) throw new Error("el ejemplo no se ofrece con el cuadro vacío");
-        const estado = async () => JSON.parse(await page.eval(`JSON.stringify({
-          primera: (${visible("#primera-vez")}),
-          pv: (${visible("#pv-ensayo")}),
-          ensayo: (${visible("#btn-ensayo")}),
-          sample: (${visible("#btn-sample")})
-        })`));
-        let st = await estado();
-        check(`${quien} · sin cerrar nada, se ve la oferta de primera vez`, st.primera && st.pv, JSON.stringify(st));
-        check(`${quien} · mientras se ve la oferta, el enlace de abajo se esconde`, !st.ensayo, JSON.stringify(st));
-        check(`${quien} · los dos enlaces de abajo no se ofrecen a la vez`, !(st.ensayo && st.sample), JSON.stringify(st));
-        // Sin cerrar: con nombres se esconde todo; al vaciarlo, vuelve la oferta.
+        const estado = async () => JSON.parse(await page.eval(`JSON.stringify({ ensayo: (${visible("#btn-ensayo")}), sample: (${visible("#btn-sample")}) })`));
+        const st = await estado();
+        check(`${quien} · se ofrece uno solo, el de esta red`, !(st.ensayo && st.sample), JSON.stringify(st));
         await escribir(page, "Ana Quispe\nLuis Mamani");
         await sleep(600);
         const conNombres = await estado();
         await page.eval("document.getElementById('sec-participants').scrollIntoView({ block: 'start' }); true");
         await sleep(300);
         await captura(page, "D08", v, tema, "con-nombres");
-        check(`${quien} · con nombres en el cuadro, el ejemplo no se ofrece`, !conNombres.primera && !conNombres.pv && !conNombres.ensayo && !conNombres.sample, JSON.stringify(conNombres));
-        await escribir(page, "");
-        await sleep(600);
-        const vacio = await estado();
-        check(`${quien} · al vaciarlo sin haber cerrado, vuelve la oferta de primera vez`, vacio.primera && vacio.pv && !vacio.ensayo, JSON.stringify(vacio));
-        // La oferta de arriba se puede cerrar y queda cerrada en el equipo: a
-        // partir de ahí, con el cuadro vacío, el ejemplo vive abajo. Cuál de
-        // los dos es dice la red: el ensayo con contrato, "Cargar ejemplo" sin
-        // él. Nunca los dos.
-        await page.eval("document.getElementById('pv-cerrar').click(); true");
-        await sleep(600);
-        const cerrado = await estado();
-        check(`${quien} · la oferta de primera vez se puede cerrar`, !cerrado.primera && !cerrado.pv, JSON.stringify(cerrado));
-        const abajo = cerrado.ensayo ? "ensayo" : cerrado.sample ? "sample" : "ninguno";
-        check(`${quien} · cerrada la oferta y con el cuadro vacío, el ejemplo sigue abajo`, abajo !== "ninguno", `${abajo} ${JSON.stringify(cerrado)}`);
-        check(`${quien} · abajo sigue uno solo, el de esta red`, !(cerrado.ensayo && cerrado.sample), JSON.stringify(cerrado));
-        await escribir(page, "Ana Quispe\nLuis Mamani");
-        await sleep(600);
-        const conNombres2 = await estado();
-        check(`${quien} · con nombres, abajo tampoco se ofrece`, !conNombres2.primera && !conNombres2.ensayo && !conNombres2.sample, JSON.stringify(conNombres2));
+        check(`${quien} · con nombres en el cuadro, el ejemplo no se ofrece`, !conNombres.ensayo && !conNombres.sample, JSON.stringify(conNombres));
         await escribir(page, "");
         await sleep(600);
         const vuelve = await estado();
-        check(`${quien} · al vaciarlo, vuelve el mismo de abajo y la oferta sigue cerrada`, !vuelve.primera && ((abajo === "ensayo" && vuelve.ensayo && !vuelve.sample) || (abajo === "sample" && vuelve.sample && !vuelve.ensayo)), JSON.stringify(vuelve));
+        check(`${quien} · al vaciarlo, vuelve el mismo`, vuelve.ensayo === st.ensayo && vuelve.sample === st.sample, JSON.stringify(vuelve));
       } finally {
         await page.send("Page.close").catch(() => undefined);
       }
@@ -375,7 +335,7 @@ const DETALLES = {
         await sleep(1400);
         const f = await foco(page);
         const barra = await page.eval("document.getElementById('siguiente').classList.contains('on')");
-        check(`${quien} · un momento después del resultado, el foco está en "Siguiente premio"`, f === (barra ? "sig-btn" : "btn-again-sin"), `foco en ${f}${barra ? " (con la barra)" : ""}`);
+        check(`${quien} · un momento después del resultado, el foco está en Compartir el resultado`, f === (barra ? "sig-btn" : "btn-proof"), `foco en ${f}${barra ? " (con la barra)" : ""}`);
         // Sin la espera en grande, el resultado queda en la página, como siempre (D04 es solo desde la espera).
         check(`${quien} · sin la espera en grande, el resultado no se abre en grande`, !(await page.eval("!!document.querySelector('.pantalla')")));
         const espera = await page.eval("document.getElementById('wait-left').textContent");
@@ -394,12 +354,12 @@ const DETALLES = {
         // Cambiar de idioma vuelve a pintar la puerta: el modo libre se arma de nuevo.
         await libre(page);
         // El siguiente premio: la caja vuelve a contar, y si el foco ya está en algo, no se lo quita.
-        // "Sellar" no responde los primeros 700 ms después de "Siguiente premio" (freeze.ts): un doble toque no sella.
+        // "Sellar" no responde los primeros 700 ms después de "Otro premio" (freeze.ts): un doble toque no sella.
         await page.eval("document.getElementById('btn-again-sin').click(); true");
         await sleep(900);
         await sellar(page);
         const cuenta = await page.eval("document.getElementById('wait-left').textContent");
-        check(`${quien} · con la lista sellada otra vez, la caja vuelve a contar`, /^\d+:\d\d$|^Ya se puede sortear/.test(cuenta), `"${cuenta}"`);
+        check(`${quien} · con la lista sellada otra vez, la caja vuelve a esperar, sin reloj`, /^(Todavía nadie sabe quién gana|Ya casi|Ya se puede sortear\.)$/.test(cuenta), `"${cuenta}"`);
         await sortearYSaltar(page);
         await page.eval("document.getElementById('btn-grande').focus({ preventScroll: true }); true");
         await sleep(1400);

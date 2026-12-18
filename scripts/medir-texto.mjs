@@ -8,7 +8,7 @@
  *     [--vistas celular,escritorio,proyector] [--min 16] [--out carpeta]
  *
  * Pasos: portada, herramienta con la lista vacía, lista cargada, sellada y
- * esperando, número listo, resultado (con "Siguiente premio") y el estadio.
+ * esperando, número listo, resultado (con "Compartir el resultado") y el estadio.
  * No sella nada en ninguna cadena. Deja `inventario-<vista>.json` en `--out`.
  */
 import { mkdirSync, writeFileSync } from "node:fs";

@@ -364,7 +364,7 @@ describe("un toque antes de que vuelvan las lecturas, en Oficial", () => {
       await calma();
       expect(p.toques).toEqual([]);
       expect(abiertas.n).toBe(0);
-      expect(linea()).toBe("Ya está. Tocá Sellar la lista otra vez.");
+      expect(linea()).toBe("Ya está. Tocá Sellar otra vez.");
       expect(boton().textContent).not.toBe("Revisando…");
     });
   });

@@ -54,7 +54,7 @@ function encajar(ol: HTMLElement): void {
   ol.style.fontSize = `${chico}px`;
 }
 
-export async function mostrarLista(): Promise<void> {
+export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   const sellada = app.frozen;
   const names = sellada ? sellada.names : parseNames();
   if (names.length < 2) return;
@@ -77,6 +77,9 @@ export async function mostrarLista(): Promise<void> {
       ? t("salaN").replace("{n}", String(participaciones))
       : t("salaPart").replace("{n}", String(personas)).replace("{k}", String(participaciones));
 
+  // Quien la abrió: el botón de la ficha o, con la lista sellada, el de la espera. Al cerrar, el foco vuelve ahí. Lo dice
+  // quien llama, porque un toque no siempre deja el foco en el botón.
+  const abrio = desde ?? (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
   const back = document.createElement("div");
   back.className = "sala";
   back.setAttribute("role", "dialog");
@@ -112,7 +115,7 @@ export async function mostrarLista(): Promise<void> {
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
     // El foco vuelve al botón que la abrió, y no al cuerpo de la página.
-    document.getElementById("btn-sala")?.focus({ preventScroll: true });
+    (abrio?.isConnected ? abrio : document.getElementById("btn-sala"))?.focus({ preventScroll: true });
   };
   const tecla = (e: KeyboardEvent): void => {
     if (e.key === "Escape") cerrar();

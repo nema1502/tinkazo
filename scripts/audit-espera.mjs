@@ -22,7 +22,7 @@
  *  - no aparece la cortina del sorteo encima de la espera: ella hace de cortina;
  *  - el show termina en el resultado en grande, sin un cuadro de la página en
  *    el medio, con la pantalla completa y el QR del comprobante; y "Cerrar"
- *    vuelve a la página, suelta la pantalla completa y deja "Siguiente premio"
+ *    vuelve a la página, suelta la pantalla completa y deja "Compartir el resultado"
  *    con el foco (desde el 21 de octubre de 2026, buscador de detalles D04);
  *  - el QR de ese resultado lleva el enlace corto, como el de "Mostrar en
  *    grande", y no lo espera más de dos segundos. El servicio de enlaces cortos
@@ -277,7 +277,7 @@ async function desemboca(browser, v, modo) {
     const cerro = await page.waitFor("!document.querySelector('.pantalla') && !document.fullscreenElement", 5000);
     await sleep(500);
     const f = await page.eval("document.activeElement && document.activeElement.id");
-    check(`${quien} · "Cerrar" vuelve a la página, sin pantalla completa y con "Siguiente premio" con el foco`, cerro.ok && (f === "btn-again-sin" || f === "sig-btn"), `foco en ${f || "body"}`);
+    check(`${quien} · "Cerrar" vuelve a la página, sin pantalla completa y con Compartir el resultado con el foco`, cerro.ok && (f === "btn-proof" || f === "sig-btn"), `foco en ${f || "body"}`);
     await page.screenshot(join(outDir, `espera-${v.etiqueta}-${tema}-resultado.png`));
   } finally {
     await page.send("Page.close").catch(() => undefined);

@@ -1,11 +1,12 @@
-import { onLangChange, t } from "../i18n";
+import { getLang, onLangChange, t } from "../i18n";
 import { MAX_WINNERS } from "../protocol/select";
 import { topeDeGanadores } from "../stellar/config";
 
 /**
- * Cuántos ganan: un contador con menos y más, y atajos para lo común, a la vista junto a Sellar la lista.
+ * Cuántos ganan: un contador con menos y más, pegado al premio, que dice Gana 1 o Ganan 3.
  *
- * La persona nunca escribe un número. Los botones cambian de a uno y los atajos ofrecen 1, 2, 3, 5 y 10. El campo
+ * La persona nunca escribe un número. Los botones cambian de a uno. Los atajos 3, 5 y 10 salen después del primer toque en
+ * más, para que nadie toque diez veces y para que quien sortea uno no los vea nunca. El campo
  * escondido `#nw` sigue siendo la única fuente de verdad, como `#prize`: el sello, el resumen, las bases y el borrador
  * lo leen con `ganadoresPedidos()`. `#nw-valor` muestra esa cantidad y los botones solo la cambian mediante el campo.
  *
@@ -21,7 +22,13 @@ import { topeDeGanadores } from "../stellar/config";
  */
 
 /** Los atajos, en el orden en que se ven. */
-export const ATAJOS: readonly number[] = [1, 2, 3, 5, 10];
+export const ATAJOS: readonly number[] = [3, 5, 10];
+
+/** El rótulo del contador con uno y con varios, en el sorteo y en el stand. */
+const ROTULOS: readonly (readonly [string, string])[] = [
+  ["winnersUno", "winners"],
+  ["standSaleUno", "standSalen"],
+];
 
 /** Los atajos que caben en un tope. */
 export const atajosHasta = (tope: number): number[] => ATAJOS.filter((a) => a <= tope);
@@ -54,7 +61,9 @@ let fijo = false;
 let deCampana = false;
 /** El modo stand (`ponerContadorDelStand`): el contador se llama Cuántos salen y el tope es la lista de la ronda. */
 let enElStand = false;
-/** Cuántas líneas tiene la lista ahora (`lineasDeLaLista`, desde `renderNames`). Solo cuenta en el stand. */
+/** Ya se tocó más (o la cantidad vino puesta en más de uno): los atajos están a la vista y no se van al bajar a uno. */
+let conAtajos = false;
+/** Cuántas líneas tiene la lista ahora (`lineasDeLaLista`, desde `renderNames`). */
 let lineas = 0;
 
 /**
@@ -65,17 +74,50 @@ export function ganadoresPedidos(): number {
   return acotar(campo()?.value);
 }
 
-/** Lo que se ofrece: el tope de la red y, en el stand, además las líneas de la lista de la ronda. Nunca menos de 1. */
-const topeAhora = (): number => (enElStand ? Math.max(1, Math.min(lineas, topeDeGanadores())) : topeDeGanadores());
+/**
+ * Lo que se ofrece: el tope de la red y, con una lista que ya se puede sortear, además sus líneas. Con tres nombres no se
+ * piden diez ganadores: se sellaban tres y la pantalla decía diez. Antes de tener dos nombres la cantidad se elige igual,
+ * y el stand espera a la lista. Con la cantidad fija (turnos, una campaña) manda lo que ya se decidió.
+ */
+const topeAhora = (): number =>
+  enElStand || (lineas >= 2 && !fijo && !deCampana) ? Math.max(1, Math.min(lineas, topeDeGanadores())) : topeDeGanadores();
 
 /**
- * Lo que muestra el contador. En el stand, lo pedido sin pasar de la lista: lo que va a salir en la ronda. Lo pedido
- * (`#nw`) no se toca, y si la lista vuelve a crecer, vuelve a lo pedido.
+ * Lo que muestra el contador: lo pedido sin pasar de la lista, que es lo que se va a sellar. Lo pedido (`#nw`) no se
+ * toca, y si la lista vuelve a crecer, vuelve a lo pedido.
  */
-const mostrado = (): number => (enElStand ? Math.min(ganadoresPedidos(), topeAhora()) : ganadoresPedidos());
+const mostrado = (): number => (fijo || deCampana ? ganadoresPedidos() : Math.min(ganadoresPedidos(), topeAhora()));
+
+/**
+ * Lo mismo que dice el contador: cuántos ganan con la lista de ahora. Lo leen los campos de premio por lugar y la línea
+ * del cupo, para no ofrecer el 5.º premio con tres nombres en la lista. El sello sigue leyendo `ganadoresPedidos()` y
+ * lo acota a la lista él mismo.
+ */
+export const ganadoresMostrados = (): number => mostrado();
+
+/**
+ * El aviso de que cambió lo que muestra el contador sin que cambie lo pedido (la lista creció o se achicó). Va por el
+ * campo `#nw`, pero no es `change`: lo pedido no cambió, así que el borrador y el resumen no tienen nada que guardar.
+ */
+export const CAMBIO_MOSTRADO = "tinkazo:ganadores-mostrados";
+
+/**
+ * El número y su palabra en el orden del idioma, en el documento y no solo a la vista: "Gana 1" y "1 winner". Así lo leen
+ * el lector de pantalla y quien copia. Solo mueve los nodos si el orden no es el del idioma.
+ */
+function ordenarElContador(): void {
+  const valor = document.getElementById("nw-valor");
+  const rotulo = document.getElementById("nw-etiqueta");
+  const dice = valor?.parentElement;
+  if (!valor || !rotulo || !dice || rotulo.parentElement !== dice) return;
+  const numeroPrimero = getLang() === "en";
+  const yaEsta = !!(valor.compareDocumentPosition(rotulo) & Node.DOCUMENT_POSITION_FOLLOWING) === numeroPrimero;
+  if (!yaEsta) dice.replaceChildren(...(numeroPrimero ? [valor, " ", rotulo] : [rotulo, " ", valor]));
+}
 
 /** El número visible, el atajo elegido y los botones que se pueden tocar con el tope que corresponde. */
 function sincronizar(): void {
+  ordenarElContador();
   const tope = topeAhora();
   const actual = mostrado();
   // En el stand el contador aparece cuando la ronda se puede empezar: con menos de dos nombres sería un control sin uso.
@@ -83,6 +125,17 @@ function sincronizar(): void {
   if (control && enElStand) control.hidden = lineas < 2;
   const visible = document.getElementById("nw-valor");
   if (visible) visible.textContent = String(actual);
+  // Gana 1, Ganan 3. En el stand, Sale 1, Salen 3. Con otro rótulo puesto (el del orden de turnos), no se toca.
+  const rotulo = document.getElementById("nw-etiqueta");
+  const par = ROTULOS.find((r) => r.includes(rotulo?.dataset.i ?? ""));
+  if (rotulo && par) {
+    rotulo.dataset.i = par[actual === 1 ? 0 : 1];
+    rotulo.textContent = t(rotulo.dataset.i);
+  }
+  // Una cantidad que puso el modo de turnos no es un toque en más: los atajos no salen por eso.
+  if (actual > 1 && !fijo) conAtajos = true;
+  const grupo = document.getElementById("nw-atajos");
+  if (grupo) grupo.hidden = !conAtajos || !atajosHasta(tope).length;
   const bloqueado = cerrado || fijo || deCampana;
   for (const b of atajos()) {
     const n = Number(b.dataset.n);
@@ -147,12 +200,14 @@ function avisarTope(si: boolean): void {
 }
 
 /**
- * Cuántas líneas tiene la lista ahora. La llama `renderNames` cada vez que la lista cambia. En el stand mueve el tope
- * y muestra o esconde el contador. Fuera de él solo la anota.
+ * Cuántas líneas tiene la lista ahora. La llama `renderNames` cada vez que la lista cambia: mueve el tope y, en el
+ * stand, muestra o esconde el contador.
  */
 export function lineasDeLaLista(n: number): void {
+  const antes = mostrado();
   lineas = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
-  if (enElStand) sincronizar();
+  sincronizar();
+  if (mostrado() !== antes) campo()?.dispatchEvent(new CustomEvent(CAMBIO_MOSTRADO));
 }
 
 /**
@@ -219,7 +274,7 @@ export function montarGanadores(): void {
     // Lo escuchan el borrador y el resumen de Sellar la lista.
     el.dispatchEvent(new Event("change", { bubbles: true }));
   };
-  // Menos y más parten de lo que se ve: en el stand, con la lista más corta que lo pedido, no de lo pedido.
+  // Menos y más parten de lo que se ve: con la lista más corta que lo pedido, no de lo pedido.
   boton("nw-menos")?.addEventListener("click", () => elegir(Math.max(1, mostrado() - 1)));
   boton("nw-mas")?.addEventListener("click", () => elegir(Math.min(topeAhora(), mostrado() + 1)));
   document.getElementById("nw-atajos")?.addEventListener("click", (e) => {
@@ -227,6 +282,9 @@ export function montarGanadores(): void {
     if (!b) return;
     elegir(Number(b.dataset.n));
   });
-  onLangChange(() => avisarTope(avisado));
+  onLangChange(() => {
+    avisarTope(avisado);
+    ordenarElContador();
+  });
   sincronizar();
 }

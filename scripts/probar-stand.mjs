@@ -5,7 +5,7 @@
  *   node scripts/probar-stand.mjs --base http://localhost:4173 [--rondas 8] [--captura salida/]
  *
  * Lo que comprueba (docs/ux.md y la sección 3 de la especificación del stand):
- *  1. Desde la portada, Tengo un stand entra al modo, que queda en la pestaña
+ *  1. Desde la portada, Probarlo en mi stand entra al modo, que queda en la pestaña
  *     (sessionStorage) y no en la dirección.
  *  2. Con la red cortada de verdad (`Network.emulateNetworkConditions`, offline),
  *     cada ronda arranca sola, sale alguien, y no hay NINGÚN pedido a drand, a
@@ -70,10 +70,10 @@ try {
 
   // 1. Entrar desde la portada.
   check(
-    "la portada ofrece Tengo un stand",
+    "la portada ofrece Probarlo en mi stand",
     await page.eval(`(() => {
       const b = document.querySelector('.hero [data-entrar-stand]');
-      return !!b && b.textContent.trim() === 'Tengo un stand';
+      return !!b && b.textContent.trim() === 'Probarlo en mi stand';
     })()`),
   );
   await page.eval(`document.querySelector('.hero [data-entrar-stand]').click()`);
@@ -120,7 +120,7 @@ try {
     }
     if (salen > 1) {
       const c = JSON.parse(await page.eval(`JSON.stringify({ rotulo: document.getElementById('nw-etiqueta').textContent, valor: document.getElementById('nw-valor').textContent, resumen: document.getElementById('sellar-resumen').textContent, visible: document.getElementById('ganadores-control').offsetParent !== null })`));
-      check(`${etiqueta} ${n}: Cuántos salen marca ${salen} y el resumen lo dice`, c.visible && c.rotulo === "Cuántos salen" && c.valor === String(salen) && c.resumen === `14 personas en la ronda, salen ${salen}`, JSON.stringify(c));
+      check(`${etiqueta} ${n}: Cuántos salen marca ${salen} y el resumen lo dice`, c.visible && /^Salen?$/.test(c.rotulo) && c.valor === String(salen) && c.resumen === `14 personas en la ronda, salen ${salen}`, JSON.stringify(c));
     }
     // Anota cada línea que el relator escribe en la ronda (la caja y la región de los lectores de pantalla).
     await page.eval(`(() => {

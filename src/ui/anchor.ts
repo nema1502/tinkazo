@@ -742,10 +742,14 @@ export function showTxStatus(containerId: string, step: AnchorStep, detail?: str
   if (!host) return;
   limpiarDetalle(containerId);
   host.style.display = "block";
-  host.className = step === "confirmed" ? "txstatus ok" : "txstatus";
+  // Un paso del sello lleva `es-paso`: en la ficha lo dice la tecla y la línea queda para el lector de pantalla (ficha.css). Lo
+  // demás que se escribe en esta línea es un aviso y se ve.
+  host.className = step === "confirmed" ? "txstatus ok" : "txstatus es-paso";
   host.textContent = stepLabel(step, containerId === "draw-status" ? "sorteo" : "sello");
   if (step === "signing" && detail && !firmaSinVentana) {
-    // El costo antes de firmar, no después. Solo a quien aprueba en su billetera.
+    // El costo antes de firmar, no después. Solo a quien aprueba en su billetera. Los demás pasos ya los dice la tecla: en la
+    // ficha la línea sin costo queda para el lector de pantalla (ficha.css).
+    host.className = "txstatus con-costo";
     host.textContent = `${stepLabel(step)} ${t("txCost")} ${detail}`;
     return;
   }

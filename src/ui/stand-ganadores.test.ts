@@ -206,11 +206,11 @@ describe("lo que el stand esconde y lo que deja", () => {
   it("esconde los orígenes, el logo, la lista en grande, los equipos y la cuenta de junto al cuadro", () => {
     const ids = [
       "origenes",
-      "pegar-ayuda",
+      "mas-formas",
+      "lista-cab",
       "luma-ayuda",
       "logo-fila",
       "btn-sala",
-      "btn-equipos",
       "equipos-panel",
       "lista-cuenta",
     ];
@@ -245,9 +245,9 @@ describe("lo que el stand esconde y lo que deja", () => {
     }
   });
 
-  it("la herramienta ofrece el stand antes del cuadro y la portada tiene su botón", () => {
-    expect(pagina.indexOf('id="btn-stand"')).toBeGreaterThan(0);
-    expect(pagina.indexOf('id="btn-stand"')).toBeLessThan(pagina.indexOf('id="ta"'));
+  it("la herramienta ofrece el stand en Más formas y la portada tiene su botón", () => {
+    expect(pagina.indexOf('id="btn-stand"')).toBeGreaterThan(pagina.indexOf('id="mas-formas"'));
+    expect(pagina.indexOf('id="btn-stand"')).toBeLessThan(pagina.indexOf('id="premio-campo"'));
     const hero = pagina.indexOf('class="hero hero-portada');
     const entrada = pagina.indexOf("data-entrar-stand");
     const cierre = pagina.indexOf("</section>", hero);
@@ -348,9 +348,9 @@ describe("arreglos de la sala y de la banda", () => {
 describe("la guía y la comprobación de la sala siguen lo que existe", () => {
   const ux = readFileSync(join(process.cwd(), "docs/ux.md"), "utf8");
 
-  it("la guía ubica Tengo un stand en la portada y arriba del cuadro", () => {
-    expect(ux).toContain('con "Probar con un ejemplo" y "Tengo un stand" como alternativas');
-    expect(ux).toContain('deja a la vista "Tengo un stand" arriba del cuadro');
+  it("la guía ubica las dos puertas del stand, en la portada y en Más formas", () => {
+    expect(ux).toContain('con "Probar con un ejemplo" y "Probarlo en mi stand" como alternativas');
+    expect(ux).toContain("El stand está en Más formas, como En un stand");
     expect(ux).toContain("No pide cuenta ni graba nada");
   });
 

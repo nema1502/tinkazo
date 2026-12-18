@@ -545,7 +545,7 @@ function sumarDeMentira(reloj: () => number): CompraDePaquetes {
  * Los escenarios de la hoja Sumar sorteos, para mirarla en el navegador: la hoja de verdad con fuentes de mentira y sin
  * red. Lo que se elige en la hoja no sigue a ningún lado: la nota de la demo lo dice.
  */
-export const ESCENARIOS_DE_SUMAR = ["hoja-hoy", "hoja-regalo", "hoja-venta-regalo", "hoja-sello", "hoja-qr", "pagar", "se-acabaron"] as const;
+export const ESCENARIOS_DE_SUMAR = ["hoja-hoy", "hoja-regalo", "hoja-venta-regalo", "hoja-sello", "hoja-qr", "pagar", "se-acabaron", "se-acabaron-venta"] as const;
 export type EscenarioDeSumar = (typeof ESCENARIOS_DE_SUMAR)[number];
 
 const NOMBRES_DE_SUMAR: Record<EscenarioDeSumar, Bil> = {
@@ -556,6 +556,7 @@ const NOMBRES_DE_SUMAR: Record<EscenarioDeSumar, Bil> = {
   "hoja-qr": { es: "Sumar sorteos, el QR del banco", en: "Add draws, the bank QR" },
   pagar: { es: "El paso de pagar", en: "The pay step" },
   "se-acabaron": { es: "Se te acabaron, sin venta", en: "Out of draws, no sales" },
+  "se-acabaron-venta": { es: "Se te acabaron, con venta", en: "Out of draws, with sales" },
 };
 
 const UNIDAD_DEMO: ProductoALaVenta = { id: "sorteo", usdc: "0.5", sorteos: 1, dias: 365, unidad: { minimo: 1, maximo: 50, paso: 1 } };
@@ -584,11 +585,11 @@ async function abrirEscenarioDeSumar(e: EscenarioDeSumar, nota: HTMLElement, rel
     void abrirPago(sumarDeMentira(reloj), { correo: "a•••@example.org", almacenDelMedio: null, conPrueba: () => (nota.textContent = `${tx(TEXTOS.afuera)} ${t("pagoSortearEnPrueba")}.`) });
     return;
   }
-  if (e === "se-acabaron") {
+  if (e === "se-acabaron" || e === "se-acabaron-venta") {
     const { abrirSeAcabaron } = await import("./sin-sorteos");
-    // Prueba no cambia el modo de verdad: solo lo dice la nota.
+    // Prueba no cambia el modo de verdad: solo lo dice la nota. Con venta, Sumar sorteos es la principal.
     void abrirSeAcabaron({
-      oferta: async () => ({ alta: null, paquetes: [] }),
+      oferta: async () => ({ alta: null, paquetes: e === "se-acabaron-venta" ? [UNIDAD_DEMO] : [] }),
       regalo: async () => null,
       nuncaTuvo: async () => null,
       prueba: { puede: () => true, pasar: () => (nota.textContent = `${tx(TEXTOS.afuera)} ${t("pagoSortearEnPrueba")}.`) },

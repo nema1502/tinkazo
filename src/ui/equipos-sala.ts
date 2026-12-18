@@ -47,6 +47,8 @@ import { avisarError } from "../errores/aviso";
  */
 
 const CLAVE = "tinkazo.equipos.sala";
+/** Los equipos con cupón ya son la lista del sorteo: lo que sigue está en la ficha. */
+const LISTA_DE_EQUIPOS_PUESTA = "tinkazo:lista-de-equipos";
 const REVISAR_CADA_MS = 20_000;
 const PAUSA_TRAS_ENVIAR_MS = 4_000;
 /** Si la lectura de los pagos quedó a medias por su tope, la próxima va a los pocos segundos, sin pasarse del límite de Horizon. */
@@ -62,6 +64,8 @@ export interface DepsDelPanel {
   tx: (clave: string) => string;
   /** La cuenta con que se entró, para proponerla como cuenta del evento. */
   cuentaDeLaSesion: () => string | null;
+  /** Abre la ventana de entrar. Sin esto, se pide la cuenta en su campo. */
+  entrar?: () => void;
   crearSala: () => Promise<Sala>;
   cerrarSala: (s: Sala) => Promise<boolean>;
   configurar: (s: Sala, c: ConfigEquipos) => Promise<boolean>;
@@ -102,6 +106,7 @@ export function depsReales(): DepsDelPanel {
   return {
     tx: t,
     cuentaDeLaSesion: () => activeWallet()?.address ?? null,
+    entrar: () => void import("./wallet-ui").then((m) => m.openPicker({ volverA: document.getElementById("eq-abrir") ?? undefined })),
     crearSala: () => crearSala(),
     cerrarSala: (s) => cerrarSala(s),
     configurar: (s, c) => configurarRegistro(s, c),
@@ -236,16 +241,21 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   /* ---------------------------------------------------------------- armado */
 
   raiz.innerHTML =
-    `<h3 id="eq-t" data-eq="eqT"></h3>` +
+    `<div class="eq-cab"><h3 id="eq-t" data-eq="eqT"></h3><button class="ghost solo-ico" type="button" id="eq-x" data-ico="cerrar"></button></div>` +
     `<div id="eq-config">` +
-    `<p class="note" data-eq="eqB"></p>` +
+    `<p class="sr-only" data-eq="eqB"></p>` +
     `<fieldset class="eq-modo"><legend data-eq="eqModoT"></legend>` +
-    `<label class="eq-opcion"><input type="radio" name="eq-modo" value="sorteo" checked /><span><b data-eq="eqModoSorteo"></b><small data-eq="eqModoSorteoB"></small></span></label>` +
-    `<label class="eq-opcion"><input type="radio" name="eq-modo" value="cupon" /><span><b data-eq="eqModoCupon"></b><small data-eq="eqModoCuponB"></small></span></label>` +
+    `<label class="eq-opcion" data-ico="premios"><input type="radio" name="eq-modo" value="sorteo" checked aria-describedby="eq-modo-s" /><b data-eq="eqModoSorteo"></b><small class="sr-only" id="eq-modo-s" data-eq="eqModoSorteoB"></small></label>` +
+    `<label class="eq-opcion" data-ico="equipos"><input type="radio" name="eq-modo" value="cupon" aria-describedby="eq-modo-c" /><b data-eq="eqModoCupon"></b><small class="sr-only" id="eq-modo-c" data-eq="eqModoCuponB"></small></label>` +
     `</fieldset>` +
+    // Lo que pide la opción elegida, recién al elegirla (ficha.css la muestra solo con Los que sortean marcada).
+    `<p class="eq-modo-linea" data-ico="info" aria-hidden="true" data-eq="eqModoSorteoCorta"></p>` +
+    // Los dos vienen puestos: el evento y la cuenta con que se entró. Se abren solos si falta alguno (`abrir`).
+    `<details class="mas eq-mas" id="eq-mas"><summary data-ico="ajustes" data-eq="masOpciones"></summary>` +
     `<div class="field"><label for="eq-evento" data-eq="eqEvento"></label><input id="eq-evento" type="text" maxlength="19" autocomplete="off" spellcheck="false" /><small data-eq="eqEventoAyuda"></small></div>` +
     `<div class="field"><label for="eq-cuenta" data-eq="eqCuentaEvento"></label><input id="eq-cuenta" type="text" maxlength="56" autocomplete="off" spellcheck="false" class="mono" /><small data-eq="eqCuentaEventoAyuda"></small></div>` +
-    `<button class="ghost" type="button" id="eq-abrir" data-eq="eqAbrir"></button>` +
+    `</details>` +
+    `<button class="primary" type="button" id="eq-abrir" data-eq="eqAbrir"></button>` +
     `</div>` +
     `<p class="ss-error" id="eq-error" role="status" hidden></p>` +
     `<div id="eq-sala" hidden>` +
@@ -478,6 +488,10 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const evento = q<HTMLInputElement>("eq-evento").value.trim();
     const cuenta = q<HTMLInputElement>("eq-cuenta").value.trim();
     const elegido = raiz.querySelector<HTMLInputElement>('input[name="eq-modo"]:checked')?.value;
+    // Sin cuenta abierta no hay de dónde mandar los cupones: primero se entra, y al volver la cuenta ya está puesta.
+    if (!cuenta && !deps.cuentaDeLaSesion() && deps.entrar) return deps.entrar();
+    // Lo que falta está plegado: se abre para corregirlo.
+    if (!eventoValido(evento) || !esCuenta(cuenta)) q<HTMLDetailsElement>("eq-mas").open = true;
     if (!eventoValido(evento)) return aviso(tx("eqErrEvento"));
     if (!esCuenta(cuenta)) return aviso(tx(ES_CUENTA.test(cuenta) ? "eqErrCuentaCopiada" : "eqErrCuenta"));
     const nuevo: ConfigEquipos = { modo: elegido === "cupon" ? "cupon" : "sorteo", evento, cuenta };
@@ -746,7 +760,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       // Las etiquetas van antes que la lista: al pintarla, el resumen de Sellar la lista y la cuenta del cuadro ya saben que son equipos.
       deps.ponerEtiquetas(etiquetas);
       if (!deps.ponerLista(lineas.join("\n"))) return aviso(tx("eqListaSellada"));
-      // Quien figura con cupón en la sala y no se leyó en la red no entra, pero se dice: no queda afuera en silencio.
+      // Quien figura con cupón en la sala y no se leyó en la red no entra, pero se dice: no queda afuera en silencio. Por eso
+      // el panel se cierra solo cuando entraron todos: con alguno afuera, el aviso queda a la vista y se cierra con su cruz.
+      if (!quedan.length) document.dispatchEvent(new CustomEvent(LISTA_DE_EQUIPOS_PUESTA));
       aviso(quedan.length ? `${fmt("eqListaPuesta", { n: lineas.length })} ${textoSinConfirmar(quedan.length)}` : fmt("eqListaPuesta", { n: lineas.length }));
     } finally {
       usandoLista = false;
@@ -829,6 +845,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
 
   function pintar(): void {
     for (const el of raiz.querySelectorAll<HTMLElement>("[data-eq]")) el.textContent = tx(el.dataset.eq ?? "");
+    q("eq-x").setAttribute("aria-label", tx("eqCerrarPanel"));
+    q("eq-x").title = tx("eqCerrarPanel");
     const abierta = sala !== null && config !== null;
     q("eq-config").hidden = abierta;
     q("eq-sala").hidden = !abierta;
@@ -998,54 +1016,59 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
 
 /* ------------------------------------------------------------------ cableado */
 
+/** El parámetro que abre la herramienta con el registro de equipos a la vista: `/?equipos#sortear`. */
+export const ATAJO_EQUIPOS = "equipos";
+
 /**
  * Se llama una vez, con la herramienta armada. Con la bandera apagada no hace nada: no agrega ni un elemento.
- * Con la bandera prendida pone un enlace («Tengo equipos») junto al del stand, y el panel, plegado, arriba del
- * cuadro de la lista.
+ *
+ * La ficha del sorteo no lo nombra: es de quien organiza un evento con equipos, y se entra por Para empresas
+ * (crear-campana.html) y por Sorteo para eventos, con un botón que abre la herramienta con `?equipos`. El parámetro queda en
+ * la dirección, así el panel sigue abierto al recargar. También se ve si en esta pestaña quedó un registro abierto.
+ *
+ * Abierto, el panel es la pantalla: ni pestañas, ni premio, ni la tecla de sellar, que son del sorteo (`viendo-equipos`, en
+ * `ficha.css`). Se cierra con su cruz, que saca el parámetro de la dirección, o solo cuando los equipos con cupón pasan a ser la
+ * lista y no quedó ninguno afuera: si quedó alguno, el aviso que lo dice se lee en el panel. Con un registro abierto queda a un toque en Más opciones, con Equipos.
  */
 export function initEquiposSala(deps: DepsDelPanel = depsReales()): PanelDeEquipos | null {
   if (!equiposActivo()) return null;
-  const origenes = document.getElementById("origenes");
-  const pie = document.getElementById("btn-stand");
-  if (!origenes || !pie) return null;
+  const lugar = document.getElementById("lista-cab") ?? document.getElementById("origenes");
+  if (!lugar) return null;
   const panel = crearPanelDeEquipos(deps);
-  const entrada = document.createElement("button");
-  entrada.type = "button";
-  entrada.className = "enlace";
-  entrada.id = "btn-equipos";
-  entrada.setAttribute("aria-expanded", "false");
-  entrada.setAttribute("aria-controls", "equipos-panel");
-  const texto = (): void => {
-    entrada.textContent = t("eqEntrada");
+  lugar.before(panel.raiz);
+  const volver = document.getElementById("btn-volver-equipos");
+  const mostrar = (si: boolean): void => {
+    panel.raiz.hidden = !si;
+    document.getElementById("sec-participants")?.classList.toggle("viendo-equipos", si);
+    if (volver) volver.hidden = si || !hayRegistro();
+    if (si) panel.pintar();
   };
-  texto();
-  entrada.addEventListener("click", () => {
-    panel.raiz.hidden = !panel.raiz.hidden;
-    entrada.setAttribute("aria-expanded", String(!panel.raiz.hidden));
-    if (!panel.raiz.hidden) {
-      panel.pintar();
-      // El panel está arriba del cuadro y el enlace dentro del pliegue de abajo: se lo lleva a la vista.
-      const reducido = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      panel.raiz.scrollIntoView?.({ behavior: reducido ? "auto" : "smooth", block: "nearest" });
-    }
+  const hayRegistro = (): boolean => panel.raiz.querySelector("#eq-sala:not([hidden])") !== null;
+  mostrar(new URLSearchParams(location.search).has(ATAJO_EQUIPOS) || hayRegistro());
+  // Cerrado el panel, la dirección deja de pedirlo: al recargar no vuelve a tapar la tecla.
+  const sacarElAtajo = (): void => {
+    const resto = new URLSearchParams(location.search);
+    if (!resto.has(ATAJO_EQUIPOS)) return;
+    resto.delete(ATAJO_EQUIPOS);
+    // Sin `resto.size`, que un navegador anterior a 2023 no tiene: ahí daba vacío y se llevaba también el idioma y el tema.
+    const quedan = resto.toString();
+    history.replaceState(null, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${location.hash}`);
+  };
+  panel.raiz.querySelector("#eq-x")?.addEventListener("click", () => {
+    mostrar(false);
+    sacarElAtajo();
+    document.getElementById("btn-mas-formas")?.focus({ preventScroll: true });
   });
-  origenes.before(panel.raiz);
-  // El enlace va dentro del pliegue de las opciones: quien sortea sin equipos no lo ve en el camino común. Sin ese pliegue
-  // (otra pantalla), queda junto al del stand.
-  const pliegue = document.getElementById("mas-opciones");
-  if (pliegue) pliegue.append(entrada);
-  else pie.after(entrada);
-  // Si el registro sigue abierto (se recargó la pantalla), el panel se ve.
-  if (panel.raiz.querySelector("#eq-sala:not([hidden])")) {
-    panel.raiz.hidden = false;
-    entrada.setAttribute("aria-expanded", "true");
-    // El enlace vive dentro del pliegue de las opciones: con el panel a la vista, el pliegue no puede quedar cerrado.
-    if (pliegue instanceof HTMLDetailsElement) pliegue.open = true;
-  }
-  onLangChange(() => {
-    texto();
-    panel.pintar();
+  volver?.addEventListener("click", () => {
+    mostrar(true);
+    panel.raiz.scrollIntoView?.({ block: "nearest" });
   });
+  document.addEventListener(LISTA_DE_EQUIPOS_PUESTA, () => {
+    mostrar(false);
+    sacarElAtajo();
+    document.getElementById("btn-freeze")?.focus({ preventScroll: true });
+  });
+  onLangChange(() => panel.pintar());
   // La sesión puede llegar después de armarse la herramienta: se vuelve a proponer la cuenta.
   document.addEventListener("tinkazo:sesion", () => panel.pintar());
   return panel;

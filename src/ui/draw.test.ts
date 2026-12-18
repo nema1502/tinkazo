@@ -279,8 +279,10 @@ describe("un sello con tres lugares", () => {
     await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P3]));
     expect(h.unfreeze).not.toHaveBeenCalled();
     h.fin?.();
-    await vi.waitFor(() => expect(document.getElementById("lugar-actual")?.textContent).toMatch(/3 de 3/));
-    expect(app.drawn?.revelados).toBe(3);
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    // Con el último a la vista ya no falta ninguno: cada tarjeta lleva su número y la línea del lugar se va.
+    await vi.waitFor(() => expect(document.getElementById("lugar-actual")?.style.display).toBe("none"));
+    expect(cards()).toContain(N3);
 
     // Al terminar los tres: vuelve a lo de hoy, sellar entre quienes quedan.
     siguientePremio();
@@ -453,6 +455,37 @@ describe("con un solo lugar sellado no cambia nada", () => {
     siguientePremio();
     expect(h.unfreeze).toHaveBeenCalledTimes(1);
     expect(app.drawn).toBeNull();
+  });
+});
+
+describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda para el lector", () => {
+  it("con una sola persona sin premio la línea lo dice a la vista, con su ícono", async () => {
+    const state = await import("../state");
+    state.app.drawn = null;
+    state.app.frozen = { names: ["Ana Quispe", "Beto Mamani"], listHash: V.list_hash, ts: 1, at: "", prize: "Una pizza", round: V.quicknet.round, numWinners: 1, raffleId: 7n } as never;
+    h.drawOnChain.mockResolvedValue({ winners: [0], randomness: V.quicknet.randomness, txHash: TX });
+    const { draw } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([0]));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain("Ana Quispe"));
+    const linea = document.getElementById("again-left") as HTMLElement;
+    await vi.waitFor(() => expect(linea.textContent).toBe("Queda una sola persona sin premio: para otro sorteo, usá otra lista."));
+    expect(linea.classList.contains("sr-only")).toBe(false);
+    expect(linea.dataset.ico).toBe("info");
+  });
+
+  it("con gente para otro premio, cuántos quedan es para el lector de pantalla", async () => {
+    await sellarCon(1);
+    const { draw } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    const linea = document.getElementById("again-left") as HTMLElement;
+    await vi.waitFor(() => expect(linea.textContent).toMatch(/[Qq]uedan/));
+    expect(linea.classList.contains("sr-only")).toBe(true);
+    expect(linea.dataset.ico).toBeUndefined();
   });
 });
 

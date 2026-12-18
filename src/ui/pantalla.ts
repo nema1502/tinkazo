@@ -44,7 +44,9 @@ export const MAX_CON_CARA = 12;
  * cuando está. Las dos con el enlace corto, salvo en la demo: desde ese día
  * mostrar en grande arme el corto, y el final del show desde la
  * espera es mostrarlo en grande. `volverA` es lo que queda con el foco
- * al cerrar: "Siguiente premio", que es lo que sigue. Salir de la pantalla
+ * al cerrar, que es lo que sigue en la página: "Siguiente premio" si quedan
+ * lugares de este sorteo o, si ya salieron todos, "Compartir el resultado", con
+ * "Otro premio" al lado. Acá van los mismos botones. Salir de la pantalla
  * completa también la cierra, como a la espera: Escape la suelta el navegador
  * sin avisarle a la página, y quedaba la vista en grande dentro de la ventana.
  */
@@ -61,6 +63,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   // suyo con «Siguiente premio», y mostrarlos acá contaba el final antes de jugarlo. Sin progresión, todos.
   const ganadores = drawn.winners.slice(0, drawn.revelados ?? drawn.winners.length);
   const n = ganadores.length;
+  const faltan = n < drawn.winners.length;
   const varios = n > 1;
   // Con varios, el premio va una vez, arriba de las tarjetas, y cada tarjeta
   // lleva su número: repetido en cada una, partía los nombres y no entraban
@@ -87,23 +90,29 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   // Un sorteo que se siguió sin sello no promete lo que no se puede comprobar: ni "comprobalo vos" ni "nadie eligió".
   const sinSello = sinSelloAhora(frozen);
 
-  // "Siguiente premio (quedan 11)", si es lo que sigue: el mismo botón de la página, con su texto.
-  const sig = op.volverA?.id === "btn-again-sin" && op.volverA.offsetParent !== null ? op.volverA : null;
-  const siguiente = sig ? (sig.textContent ?? "").replace(/\s+/g, " ").trim() : "";
+  // Lo que sigue, con los mismos botones de la página y su texto: Siguiente premio, o Compartir con Otro premio al lado.
+  const aLaVista = (el: HTMLElement | null | undefined): HTMLElement | null => (el && el.offsetParent !== null ? el : null);
+  const textoDe = (el: HTMLElement | null): string => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const compartir = op.volverA?.id === "btn-proof" ? aLaVista(op.volverA) : null;
+  const sig = op.volverA?.id === "btn-again-sin" ? aLaVista(op.volverA) : compartir ? aLaVista(document.getElementById("btn-again-sin")) : null;
+  const siguiente = textoDe(sig);
 
   const back = document.createElement("div");
   back.className = `sala pantalla${varios ? " varios" : ""}${muchos ? " muchos" : ""}${lista ? " lista" : ""}${turnos ? " turnos" : ""}`;
   back.setAttribute("role", "dialog");
   back.setAttribute("aria-modal", "true");
   back.setAttribute("aria-label", t("pantallaT"));
+  back.tabIndex = -1;
   back.innerHTML =
     `<div class="sala-top"><span class="sticker">${esc(t("pantallaT"))}</span>` +
     // El QR del espectador (ui/espectador.ts): quien llegó tarde escanea y ve el mismo show.
     // Solo en un sorteo real, como el QR de la espera: la demo y el ensayo no comparten nada.
-    (!sinGrabar() ? `<button class="ghost" type="button" data-espectador>${esc(t("espQrBoton"))}</button>` : "") +
-    // Lo que sigue, a un toque desde la sala: con gente sin premio, "Siguiente premio" es el botón grande.
-    (siguiente ? `<button class="primary pantalla-sig" type="button" data-siguiente>${esc(siguiente)}</button>` : "") +
-    `<button class="ghost" type="button" data-cerrar>${esc(t("salaCerrar"))}</button></div>` +
+    // Con el último lugar ya a la vista no queda nada que ver en vivo: un solo QR, el de comprobar, y este va a Más (draw.ts).
+    (!sinGrabar() && faltan ? `<button class="ghost" type="button" data-espectador data-ico="celular">${esc(t("espQrBoton"))}</button>` : "") +
+    // Lo que sigue, a un toque desde la sala. Uno solo es el grande.
+    (compartir ? `<button class="primary pantalla-sig" type="button" data-compartir data-ico="compartir">${esc(textoDe(compartir))}</button>` : "") +
+    (siguiente ? `<button class="${compartir ? "ghost" : "primary pantalla-sig"}" type="button" data-siguiente data-ico="regalo">${esc(siguiente)}</button>` : "") +
+    `<button class="ghost" type="button" data-cerrar data-ico="cerrar">${esc(t("salaCerrar"))}</button></div>` +
     `<div class="pantalla-body">` +
     `<div class="pantalla-ganadores">` +
     (turnos
@@ -148,7 +157,20 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     `<p class="pantalla-grab" hidden></p>`;
   document.body.appendChild(back);
 
-  const ajustar = (): void => encajar(back, n);
+  const img = back.querySelector<HTMLImageElement>(".pantalla-qr img");
+  // El lugar del QR sale del tamaño de ahora: al enchufar un proyector o salir de la pantalla completa, primero cede él y
+  // después se busca la letra. Calculado una sola vez al abrir, en una ventana más baja el QR no entraba y el nombre de quien
+  // ganó caía a la letra mínima.
+  let lado = 0;
+  let ultimo = "";
+  const ajustar = (): void => {
+    const antes = lado;
+    lado = ladoDelQr(n, innerWidth, innerHeight);
+    back.style.setProperty("--qr-lado", `${lado}px`);
+    encajar(back, n);
+    // Se vuelve a dibujar a su medida, con módulos enteros: achicado por el navegador se lee peor.
+    if (ultimo && img && lado !== antes) void pintarQrDelComprobante(img, ultimo, lado).then(() => back.isConnected && encajar(back, n));
+  };
   // El logo de la comunidad, en la barra de arriba después de la calcomanía. Va por DOM y no por `innerHTML`; al abrirse vuelve a medir.
   // No va en `.pantalla-ganadores`: ahí solo están los nombres.
   const logo = piezaParaLaSala(() => requestAnimationFrame(ajustar));
@@ -184,48 +206,26 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   addEventListener("keydown", tecla);
   document.addEventListener("fullscreenchange", pantalla);
   back.querySelector<HTMLButtonElement>("[data-cerrar]")?.addEventListener("click", cerrar);
-  back.querySelector<HTMLButtonElement>("[data-siguiente]")?.addEventListener("click", () => {
-    cerrar();
-    sig?.click();
-  });
+  for (const [marca, real] of [["[data-siguiente]", sig], ["[data-compartir]", compartir]] as const) {
+    back.querySelector<HTMLButtonElement>(marca)?.addEventListener("click", () => {
+      cerrar();
+      real?.click();
+    });
+  }
   // El mismo panel de QR que la espera: con la ronda ya nacida, el espectador arranca el show enseguida.
   // TODO(merge-115): en guido/final este botón armaba el enlace con la ronda y la lista; al integrar el
   // espectador de origin/main, el enlace exige un sorteo sellado en un contrato oficial (datosDelEnlace lo
   // rechaza sin eso), así que se arma con datosDeLaEspera: sin sello no hay QR, como en la espera.
-  back.querySelector<HTMLButtonElement>("[data-espectador]")?.addEventListener("click", () => {
-    const f = app.frozen;
-    const d = app.drawn;
-    if (!f || !d) return;
-    const datos = datosDeLaEspera(f, {
-      juego: d.juego ?? app.game,
-      ritmo: currentPace(),
-      premios: d.winners.length,
-      red: network.name,
-      contrato: network.contractId,
-      // Una campaña muestra todos sus premios en un solo show: el celular también los encadena (como en la espera).
-      unShow: sorteoDeCampana(f.raffleId, f.listHash),
-    });
-    if (!datos) return;
-    void import("./espectador").then((m) => m.abrirPanelQrEspectador(m.enlaceEspectador(datos)));
-  });
-  back.querySelector<HTMLButtonElement>("[data-cerrar]")?.focus();
+  back.querySelector<HTMLButtonElement>("[data-espectador]")?.addEventListener("click", abrirQrDelEspectador);
+  // El foco va a la ventana y no a Cerrar: con el marco del foco, Cerrar pesaba más que quien ganó. El teclado sigue desde acá.
+  back.focus({ preventScroll: true });
   // Se pide con el clic todavía fresco: pasado ese momento, el navegador la niega.
   // Desde el show ya está puesta (la heredó de la espera) y no se pide.
   if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => undefined);
 
   // El comprobante se arma aparte después del sorteo: si todavía no está, el
-  // cartel sale sin QR y no se queda esperando. Lo más grande que deje la
-  // pantalla junto a los nombres: con cincuenta nombres el QR tiene más de
-  // cien módulos por lado, y desde las sillas cada píxel cuenta.
-  const img = back.querySelector<HTMLImageElement>(".pantalla-qr img");
-  const celular = innerWidth <= 700;
-  const lado = celular
-    ? innerWidth * 0.7
-    : muchos
-      ? Math.min(innerHeight * 0.5, innerWidth * 0.28)
-      : varios
-        ? Math.min(innerHeight * 0.56, innerWidth * 0.32)
-        : Math.min(innerHeight * 0.6, innerWidth * 0.36);
+  // cartel sale sin QR y no se queda esperando. Su lado lo da `ladoDelQr`:
+  // grande, pero después del nombre de quien ganó.
   /** Cada QR que se pinta lleva su vuelta: si llega otro comprobante mientras tanto, el viejo ya no se pinta encima. */
   let vuelta = 0;
   const sigue = (mia: number): boolean => mia === vuelta && !cerrada && back.isConnected && !grabacion.enDuda();
@@ -235,12 +235,16 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     // Si se cerró mientras llegaba el comprobante o salía el corto, no hay nada que pintar.
     if (!sigue(mia)) return;
     const listo = ahora && img ? await pintarQrDelComprobante(img, ahora, lado) : false;
+    if (listo) ultimo = ahora;
     if (!listo && primero) back.querySelector(".pantalla-qr")?.remove();
     ajustar();
     if (!listo || !img) return;
     // El corto que llegó tarde reemplaza al largo.
     const corto = await despues;
-    if (corto && sigue(mia) && (await pintarQrDelComprobante(img, corto, lado))) ajustar();
+    if (corto && sigue(mia) && (await pintarQrDelComprobante(img, corto, lado))) {
+      ultimo = corto;
+      ajustar();
+    }
   };
   // Cuando el sorteo termina de guardarse, el comprobante suma el enlace del sorteo grabado (`draw.ts`): el QR pasa a
   // ese. Hasta el 16 de noviembre de 2026 la pantalla grande se quedaba con el de antes de guardar.
@@ -251,6 +255,41 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   document.addEventListener("tinkazo:comprobante", alComprobante);
   const link = await Promise.resolve(enlace).catch(() => "");
   if (vuelta === 0) await pintarQr(link, true);
+}
+
+/**
+ * El lado del QR de comprobar, en px. En el celular parado es el 70 % del ancho: es el QR con el que la sala comprueba el
+ * sorteo, y con un comprobante de muchos nombres (más de cien módulos por lado) achicarlo deja módulos que la cámara no
+ * separa. En el celular acostado y en el proyector el nombre es lo primero: el QR queda en un tercio del alto o menos de la
+ * mitad, para que la letra la decida el nombre y no él.
+ */
+export function ladoDelQr(ganadores: number, ancho: number, alto: number): number {
+  if (ancho <= 700 && alto >= ancho) return Math.round(ancho * 0.7);
+  // El marco y la línea de debajo suman unos 70 px: el QR entero queda en un tercio del alto.
+  if (ancho <= 700) return Math.round(Math.max(110, Math.min(ancho * 0.56, alto / 3 - 70)));
+  const parte = ganadores > 5 ? 0.4 : ganadores > 1 ? 0.43 : 0.46;
+  return Math.round(Math.min(alto * parte, ancho * 0.28));
+}
+
+/**
+ * El QR del espectador, con la ronda ya nacida: quien llegó tarde escanea y ve el mismo show. Solo con un sorteo sellado en un
+ * contrato oficial (`datosDeLaEspera`): sin eso no hay enlace. Lo abren la pantalla grande, mientras faltan lugares, y Más.
+ */
+export function abrirQrDelEspectador(): void {
+  const f = app.frozen;
+  const d = app.drawn;
+  if (!f || !d) return;
+  const datos = datosDeLaEspera(f, {
+    juego: d.juego ?? app.game,
+    ritmo: currentPace(),
+    premios: d.winners.length,
+    red: network.name,
+    contrato: network.contractId,
+    // Una campaña muestra todos sus premios en un solo show: el celular también los encadena (como en la espera).
+    unShow: sorteoDeCampana(f.raffleId, f.listHash),
+  });
+  if (!datos) return;
+  void import("./espectador").then((m) => m.abrirPanelQrEspectador(m.enlaceEspectador(datos)));
 }
 
 /** El QR de la pantalla grande que está abierta escucha los comprobantes nuevos (`mostrarResultado`). */

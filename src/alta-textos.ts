@@ -123,7 +123,7 @@ export const TEXTOS_ALTA: { es: Record<string, string>; en: Record<string, strin
     cupoOfDoble: "With more than 50 winners, this draw uses 2.",
     cupoOfSumar: "Add draws",
     cupoOfCeroTitulo: "You're out of Live draws",
-    cupoOfCeroTexto: "Add more so this one counts. In Test it doesn't count.",
+    cupoOfCeroTexto: "Add more so this one counts. Test draws don't count.",
     cupoOfVencidoTexto: "Your Live draws expired on {fecha}. Use a coupon or add draws. Test mode is still free.",
     cupoOfSumarPaquete: "Run {sorteos} for {precio}",
     cupoOfCeroSumar: "You're out of Live draws. Use a coupon or add draws.",

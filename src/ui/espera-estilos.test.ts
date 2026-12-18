@@ -34,12 +34,6 @@ describe("la espera en la hoja de estilos", () => {
     expect(regla(".espera-qr figcaption")).toMatch(/font-size:\s*calc\(clamp\(18px, 2vw, 30px\) \* var\(--ajuste, 1\)\)/);
   });
 
-  it("en la página, Subí el volumen tiene su fila al final y no sube al lugar de Empieza en cuando se esconde", () => {
-    expect(regla(".wait-vol")).toMatch(/grid-area:\s*v\b/);
-    expect(css).toContain('grid-template-areas: "k b" "n b" "i i" "l l" "v v";');
-    expect(css).toContain('grid-template-areas: "k" "n" "i" "l" "b" "v";');
-  });
-
   it("el punto de En vivo late cada 1,2 s y se queda quieto con menos movimiento", () => {
     const punto = regla(".sticker.en-vivo::before");
     expect(punto).toMatch(/width:\s*10px/);

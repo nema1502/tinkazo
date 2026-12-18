@@ -48,7 +48,7 @@
   // Quien llega directo a la herramienta (las mismas direcciones que `initVistas` en main.ts) no ve pasar la portada.
   const directo =
     /^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
-    ["demo", "pose", "instant"].some((k) => pide.has(k)) ||
+    ["demo", "pose", "instant", "equipos"].some((k) => pide.has(k)) ||
     /^(turnos|varias)$/i.test((pide.get("modo") || "").trim());
   const [PAPEL, TINTA, ACENTO] = oscuro ? ["#171126", "#f6efe2", "#ff5cb3"] : ["#fff6e9", "#191919", "#e93d9c"];
   const estilo = d.createElement("style");
