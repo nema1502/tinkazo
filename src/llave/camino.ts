@@ -72,3 +72,42 @@ export function caminoDeSello(d: DatosDelCamino): Camino {
   if (d.cuentaDelProveedorActiva || d.yaSello || d.ahoraNo) return "proveedor";
   return "pedir-aparato";
 }
+
+/** Un aparato que sirve para la llave: lo que se supone del que todavía no se miró. */
+export const APARATO_QUE_SIRVE: Aparato = { enApp: false, puedeSellar: true, tipo: "celular" };
+
+/** Lo que la página sabe sin el módulo de la llave de quien entró con Google y no tiene una cuenta de la llave en este aparato. */
+export interface LoQueSeSabeSinElModulo {
+  redDeLaLlave: "mainnet" | "testnet" | null;
+  /** Si la llave se ofrece en esta página (`rpDeLaLlave` no es null). */
+  seOfreceAca: boolean;
+  redDeLaPagina: "mainnet" | "testnet";
+  /** El aparato, si ya se miró de verdad, o null. */
+  aparato: Aparato | null;
+  /** El kit del proveedor ya sabe, sin red, que la cuenta está activada. */
+  activadaSinRed: boolean;
+  /** Eligió Ahora no en este aparato. */
+  ahoraNo: boolean;
+}
+
+/**
+ * Si a esa persona todavía se le puede ofrecer preparar el aparato, con lo que se sabe sin el módulo (lo mira `src/ui/freeze.ts`
+ * antes de que baje nada). Lo que no se sabe cuenta a favor de la oferta (un aparato que sirve, la cuenta sin activar, sin sellos
+ * con el proveedor): un toque apurado espera solo si la oferta sigue en juego, y quien ya se sabe que no la recibe sella enseguida.
+ */
+export function puedeOfrecerseElAparato(d: LoQueSeSabeSinElModulo): boolean {
+  return (
+    caminoDeSello({
+      redDeLaLlave: d.redDeLaLlave,
+      seOfreceAca: d.seOfreceAca,
+      redDeLaPagina: d.redDeLaPagina,
+      ingreso: "google",
+      cuentaEnEsteAparato: false,
+      aparato: d.aparato ?? APARATO_QUE_SIRVE,
+      // En la red de prueba la cuenta del proveedor no se activa: nunca cuenta como activada.
+      cuentaDelProveedorActiva: d.redDeLaPagina === "mainnet" && d.activadaSinRed,
+      yaSello: false,
+      ahoraNo: d.ahoraNo,
+    }) === "pedir-aparato"
+  );
+}

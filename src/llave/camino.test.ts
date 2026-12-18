@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { aparatoSirveParaLaLlave, caminoDeSello, type DatosDelCamino } from "./camino";
+import { APARATO_QUE_SIRVE, aparatoSirveParaLaLlave, caminoDeSello, puedeOfrecerseElAparato, type DatosDelCamino, type LoQueSeSabeSinElModulo } from "./camino";
 import { TOPE_DEL_APARATO_MS, revisarAparato, tipoDeAparato, type Aparato } from "./dispositivo";
 
 /** Si el aparato puede sellar con la llave, y por qué camino sella cada persona. */
@@ -70,6 +70,37 @@ describe("el navegador que no contesta si tiene un autenticador", () => {
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("en la pregunta de esta página, lo que salió por el tope no queda guardado: la siguiente vuelve a preguntar", async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    let preguntas = 0;
+    let contesta = false;
+    vi.stubGlobal("navigator", { userAgent: ANDROID_CHROME, maxTouchPoints: 5 });
+    vi.stubGlobal("window", {
+      PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => (preguntas++, contesta ? Promise.resolve(true) : new Promise(() => undefined)) },
+    });
+    try {
+      const d = await import("./dispositivo");
+      const primera = d.revisarAparato();
+      await vi.advanceTimersByTimeAsync(d.TOPE_DEL_APARATO_MS + 10);
+      expect(await primera).toMatchObject({ puedeSellar: false });
+      // Por el tope no se sabe: no se da por mirado.
+      expect(d.aparatoYaMirado()).toBeNull();
+      contesta = true;
+      const segunda = d.revisarAparato();
+      expect(segunda).not.toBe(primera);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await segunda).toEqual({ enApp: false, puedeSellar: true, tipo: "celular" });
+      expect(preguntas).toBe(2);
+      expect(d.aparatoYaMirado()).toEqual({ enApp: false, puedeSellar: true, tipo: "celular" });
+      // Lo que contestó de verdad sí queda.
+      expect(d.revisarAparato()).toBe(segunda);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 });
@@ -152,5 +183,44 @@ describe("caminoDeSello", () => {
     expect(caminoDeSello({ ...base, aparato: null })).toBe("proveedor");
     expect(caminoDeSello({ ...base, aparato: { ...puede, enApp: true } })).toBe("proveedor");
     expect(caminoDeSello({ ...base, aparato: { ...puede, puedeSellar: false } })).toBe("proveedor");
+  });
+});
+
+/**
+ * Si a quien entró con Google todavía se le puede ofrecer preparar el aparato, con lo que la página sabe sin el módulo de la llave
+ * (issue 559). Lo que no se sabe cuenta a favor de la oferta; lo que se sabe en contra la descarta, y ese toque sella enseguida.
+ */
+
+const base: LoQueSeSabeSinElModulo = { redDeLaLlave: "testnet", seOfreceAca: true, redDeLaPagina: "testnet", aparato: null, activadaSinRed: false, ahoraNo: false };
+
+describe("la oferta de preparar el aparato, antes del módulo", () => {
+  it("sin saber nada todavía, puede ofrecerse", () => {
+    expect(puedeOfrecerseElAparato(base)).toBe(true);
+    expect(puedeOfrecerseElAparato({ ...base, aparato: APARATO_QUE_SIRVE })).toBe(true);
+  });
+
+  it("con un aparato ya mirado que no sirve, o dentro de una app, no", () => {
+    expect(puedeOfrecerseElAparato({ ...base, aparato: { ...APARATO_QUE_SIRVE, puedeSellar: false } })).toBe(false);
+    expect(puedeOfrecerseElAparato({ ...base, aparato: { ...APARATO_QUE_SIRVE, enApp: true } })).toBe(false);
+  });
+
+  it("con Ahora no elegido, no", () => {
+    expect(puedeOfrecerseElAparato({ ...base, ahoraNo: true })).toBe(false);
+  });
+
+  it("en Oficial, con la cuenta del proveedor activada que ya se sabe sin red, no", () => {
+    const oficial: LoQueSeSabeSinElModulo = { ...base, redDeLaLlave: "mainnet", redDeLaPagina: "mainnet" };
+    expect(puedeOfrecerseElAparato(oficial)).toBe(true);
+    expect(puedeOfrecerseElAparato({ ...oficial, activadaSinRed: true })).toBe(false);
+  });
+
+  it("en la red de prueba la activación no cuenta: la cuenta del proveedor ahí no se activa", () => {
+    expect(puedeOfrecerseElAparato({ ...base, activadaSinRed: true })).toBe(true);
+  });
+
+  it("donde la llave no se ofrece, o en la otra red, no", () => {
+    expect(puedeOfrecerseElAparato({ ...base, seOfreceAca: false })).toBe(false);
+    expect(puedeOfrecerseElAparato({ ...base, redDeLaLlave: "mainnet" })).toBe(false);
+    expect(puedeOfrecerseElAparato({ ...base, redDeLaLlave: null })).toBe(false);
   });
 });

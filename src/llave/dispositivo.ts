@@ -51,34 +51,49 @@ export const TOPE_DEL_APARATO_MS = 5_000;
 
 /** La pregunta al navegador de esta página, una sola vez: la respuesta no cambia mientras la página está abierta. */
 let laDeEstaPagina: Promise<Aparato> | null = null;
+/** Lo que contestó de verdad esa pregunta, cuando ya volvió. */
+let yaMirado: Aparato | null = null;
 
 /**
  * Mira el aparato una vez, antes del toque. Nunca lanza y siempre termina (a los `TOPE_DEL_APARATO_MS`): lo que no se sabe es que no
  * puede, y se sella como siempre. Sin el tope, un toque que esperaba esta respuesta dejaba el botón de sellar apagado para siempre.
  * Sin entorno (el navegador de esta página), quien pregunta después recibe la misma respuesta: en un celular con Android la pregunta
- * tarda, y la llave de la página que nace cuando el botón ya la sabía no puede decidir su camino sin ella.
+ * tarda, y la llave de la página que nace cuando el botón ya la sabía no puede decidir su camino sin ella. Lo que salió por el tope o
+ * por un error no queda guardado: la pregunta siguiente vuelve a mirar.
  */
 export function revisarAparato(e?: EntornoDelAparato): Promise<Aparato> {
-  if (e) return mirarElAparato(e);
-  laDeEstaPagina ??= mirarElAparato(delNavegador());
-  return laDeEstaPagina;
+  if (e) return mirarElAparato(e).then((r) => r.aparato);
+  if (laDeEstaPagina) return laDeEstaPagina;
+  const esta: Promise<Aparato> = mirarElAparato(delNavegador()).then((r) => {
+    if (laDeEstaPagina === esta) {
+      if (r.seSupo) yaMirado = r.aparato;
+      else laDeEstaPagina = null;
+    }
+    return r.aparato;
+  });
+  laDeEstaPagina = esta;
+  return esta;
 }
 
-async function mirarElAparato(e: EntornoDelAparato): Promise<Aparato> {
+/** Lo que ya contestó de verdad la pregunta de esta página, sin esperar nada, o null si todavía no se sabe. */
+export const aparatoYaMirado = (): Aparato | null => yaMirado;
+
+/** `seSupo`: el navegador contestó (no salió por el tope ni por un error). */
+async function mirarElAparato(e: EntornoDelAparato): Promise<{ aparato: Aparato; seSupo: boolean }> {
   const tipo = tipoDeAparato(e.ua, e.toques ?? 0);
   const enApp = enNavegadorDeApp(e.ua, e.pantallaDeInicio === true);
-  if (enApp) return { enApp, puedeSellar: false, tipo };
+  if (enApp) return { aparato: { enApp, puedeSellar: false, tipo }, seSupo: true };
   const pregunta = e.clave?.isUserVerifyingPlatformAuthenticatorAvailable;
-  if (typeof pregunta !== "function") return { enApp, puedeSellar: false, tipo };
+  if (typeof pregunta !== "function") return { aparato: { enApp, puedeSellar: false, tipo }, seSupo: true };
   let reloj: ReturnType<typeof setTimeout> | undefined;
   try {
-    const tope = new Promise<false>((r) => {
-      reloj = setTimeout(() => r(false), TOPE_DEL_APARATO_MS);
+    const tope = new Promise<null>((r) => {
+      reloj = setTimeout(() => r(null), TOPE_DEL_APARATO_MS);
     });
-    const puede = (await Promise.race([pregunta.call(e.clave), tope])) === true;
-    return { enApp, puedeSellar: puede, tipo };
+    const respuesta = await Promise.race([pregunta.call(e.clave), tope]);
+    return { aparato: { enApp, puedeSellar: respuesta === true, tipo }, seSupo: respuesta !== null };
   } catch {
-    return { enApp, puedeSellar: false, tipo };
+    return { aparato: { enApp, puedeSellar: false, tipo }, seSupo: false };
   } finally {
     clearTimeout(reloj);
   }

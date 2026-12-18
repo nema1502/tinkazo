@@ -66,9 +66,11 @@ import { pintarVer3D } from "./ver3d";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import type { PaginaDelSello } from "./llave-sello";
 import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
-import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
+import { ahoraNoVigente, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
 import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
 import { rpDeLaLlave } from "../llave/rp";
+import { aparatoYaMirado, revisarAparato } from "../llave/dispositivo";
+import { puedeOfrecerseElAparato } from "../llave/camino";
 import { frenarSinElPaso, quitarAvisosDeLaCuenta } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
@@ -984,7 +986,10 @@ export function refreshFreezeLabel(): void {
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
     if (llaveDelSello) {
       if (llaveDelSello.caminoDelBoton($<HTMLButtonElement>("btn-freeze"), refreshFreezeLabel) && cajaDeLaRevisionPrevia()) limpiarRed();
-    } else if (puedeSellarConLaLlave()) void bajarLaLlaveDelSello(false);
+    } else if (puedeSellarConLaLlave()) {
+      void bajarLaLlaveDelSello(false);
+      mirarAntesDelModulo();
+    }
   }
   // Si la red no deja sellar, el botón lleva la acción del caso (`red.ts`): no se pisa.
   if (hayAccionDeRed()) return;
@@ -1277,7 +1282,46 @@ function seBajaParaGoogle(): boolean {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   if (!bajandoLaLlaveDelSello || !puedeSellarConLaLlave() || !puedeSellar()) return false;
   try {
-    return redDeLaLlave() === redDeLaPagina() && rpDeLaLlave({ armado: armadoDeLlave(), host: location.hostname, origen: location.origin, rpIdDelArmado: import.meta.env.VITE_LLAVE_RP_ID }) !== null;
+    // Solo si la oferta sigue en juego con lo que ya se sabe sin el módulo: quien ya se sabe que no la recibe (un aparato que no
+    // sirve, Ahora no, la cuenta del proveedor activada) sella enseguida, como antes.
+    const red = redDeLaPagina();
+    return puedeOfrecerseElAparato({
+      redDeLaLlave: redDeLaLlave(),
+      seOfreceAca: rpDeLaLlave({ armado: armadoDeLlave(), host: location.hostname, origen: location.origin, rpIdDelArmado: import.meta.env.VITE_LLAVE_RP_ID }) !== null,
+      redDeLaPagina: red,
+      aparato: aparatoYaMirado(),
+      activadaSinRed: red === "mainnet" && activadaSegunElKit(),
+      ahoraNo: ahoraNoVigente(red, Date.now(), currentSession()?.address ?? null, localStorage),
+    });
+  } catch {
+    return false;
+  }
+}
+
+/** La billetera del proveedor, ya bajada (con Google es la de la sesión), para mirar sin red si la cuenta está activada. */
+let billeteraDelProveedor: typeof import("../stellar/wallet-pollar") | null = null;
+let pidiendoLaBilletera = false;
+
+/**
+ * Lo que `seBajaParaGoogle` necesita saber sin esperar: el aparato (la pregunta al navegador empieza acá, y la llave la reusa) y, en
+ * Oficial, la billetera del proveedor. Nunca lanza.
+ */
+function mirarAntesDelModulo(): void {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  void revisarAparato();
+  if (network.name !== "mainnet" || billeteraDelProveedor || pidiendoLaBilletera) return;
+  pidiendoLaBilletera = true;
+  void import("../stellar/wallet-pollar").then(
+    (w) => void (billeteraDelProveedor = w),
+    () => void (pidiendoLaBilletera = false),
+  );
+}
+
+/** Si el kit del proveedor ya sabe, sin red, que la cuenta de la sesión está activada. Nunca lanza. */
+function activadaSegunElKit(): boolean {
+  try {
+    return billeteraDelProveedor?.pollarWallet.estadoOficialLocal().activacion === "lista";
   } catch {
     return false;
   }
@@ -1292,6 +1336,8 @@ function seBajaParaGoogle(): boolean {
  *
  * El toque nunca queda mudo: sin nada por resolver, la línea dice que se está preparando el desbloqueo. Si llega, la llave sigue con
  * ese toque (`esperarElToque`: sola si el gesto todavía vale, o pidiendo otro), y si no, dice que el siguiente sella como siempre.
+ * `seguirSolo` (Google sin cuenta de este aparato): si no llega, el mismo toque sella como siempre, salvo que la persona haya hecho
+ * otra cosa mientras esperaba.
  */
 function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellado = {}, seguirSolo = false): void {
   const btn = $<HTMLButtonElement>("btn-freeze");
@@ -1309,7 +1355,12 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
     estado.textContent = comprobando;
   }
   let hecho = false;
+  // `seguirSolo`: si mientras espera la persona hace otra cosa (cambia el premio, edita la lista), ese toque ya no sigue solo.
+  let movida = false;
+  const moverse = (): void => void (movida = true);
+  if (seguirSolo) for (const tipo of ["pointerdown", "keydown"]) document.addEventListener(tipo, moverse, true);
   const terminar = (m: typeof import("./llave-sello") | null): void => {
+    if (seguirSolo) for (const tipo of ["pointerdown", "keydown"]) document.removeEventListener(tipo, moverse, true);
     if (hecho) {
       // Llegó tarde: la línea de que se sella como siempre tampoco dice ya la verdad.
       if (m && diceLaEspera("comoSiempre")) lineaDeLaEspera(null, "es");
@@ -1328,7 +1379,12 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
       // `seguirSolo`: sin cuenta de este aparato, el mismo toque vuelve a pasar por la llave, que lo sigue con sus propias esperas.
       if (m && seguirSolo) setTimeout(() => void freeze(opciones), 0);
       else if (m) m.esperarElToque(() => void freeze(opciones));
-      else {
+      else if (seguirSolo && !movida) {
+        // Sin cuenta de este aparato no hay nada que la llave tenga que resolver: el mismo toque sella como siempre, sin error y
+        // sin pedir otro (`llaveDelSelloNoLlego` lo manda por el camino de hoy).
+        lineaDeLaEspera(null, "es");
+        setTimeout(() => void freeze(opciones), 0);
+      } else {
         lineaDeLaEspera("comoSiempre", en ? "en" : "es");
         avisarError("SITIO-04", "sellar", undefined, "#llave-espera");
       }
