@@ -127,8 +127,9 @@ export const esDelModuloDeLaLlave = (id: string): boolean => esModuloDeLaLlave(i
 /**
  * Los archivos de la llave que viven fuera de la carpeta: el botón (`src/ui/llave-sello.ts`, que bajan `freeze.ts` y `account.ts`) y
  * la grabación del sorteo de una lista sellada con la llave (`src/ui/llave-grabar.ts`, que bajan `grabar-sorteo.ts`, `draw.ts` y
- * `history.ts`), y los sorteos de la llave en Mis sorteos (`src/ui/llave-historia.ts`, que baja `history.ts`).
+ * `history.ts`), los sorteos de la llave en Mis sorteos (`src/ui/llave-historia.ts`, que baja `history.ts`) y el cupón y la compra
+ * con la llave (`src/ui/llave-comprado.ts`, que bajan `cuenta-lista-flujo.ts` y `account.ts`).
  * Solo los baja la herramienta, con `import()` y detrás del literal de la bandera. El armado los vigila como al módulo: apagada,
  * ningún trozo los trae, ninguna otra entrada los alcanza, y la herramienta no los baja al abrir.
  */
-export const esDeLaLlaveFueraDeLaCarpeta = (id: string): boolean => /\/src\/ui\/llave-(?:sello|grabar|historia)\.ts$/.test(rutaNormal(id).replace(/\?.*$/, ""));
+export const esDeLaLlaveFueraDeLaCarpeta = (id: string): boolean => /\/src\/ui\/llave-(?:sello|grabar|historia|comprado)\.ts$/.test(rutaNormal(id).replace(/\?.*$/, ""));

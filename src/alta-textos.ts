@@ -47,6 +47,8 @@ export const TEXTOS_ALTA: { es: Record<string, string>; en: Record<string, strin
     altaErrAnulado: "Ese cupón ya no vale, pedile otro a quien te lo dio.",
     altaErrUsado: "Ese cupón ya se usó, entrá con la cuenta que lo usó o pedí otro.",
     altaErrLote: "Ya usaste un cupón de este evento, y sus sorteos están en esta cuenta.",
+    // Con la llave: el cupón del evento pudo usarse con la cuenta de Google, y sus sorteos quedan allá.
+    altaErrLoteLlave: "Ya usaste un cupón de este evento. Es uno por persona.",
     altaErrIntentos: "Hay una pausa con los cupones, probá de nuevo en {min} minutos.",
     altaErrServicio: "Ahora no podemos revisar cupones ni pagos, probá de nuevo en un momento.",
 
@@ -106,6 +108,7 @@ export const TEXTOS_ALTA: { es: Record<string, string>; en: Record<string, strin
     altaErrAnulado: "That coupon is no longer valid, ask whoever gave it to you for a new one.",
     altaErrUsado: "That coupon was already used, sign in with the account that used it or get another.",
     altaErrLote: "You already used a coupon from this event, and its draws are on this account.",
+    altaErrLoteLlave: "You already used a coupon from this event. It's one per person.",
     altaErrIntentos: "Coupons are paused for now, try again in {min} minutes.",
     altaErrServicio: "We can't check coupons or payments right now, try again in a moment.",
 

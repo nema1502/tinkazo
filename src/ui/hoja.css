@@ -187,3 +187,5 @@
 /* Sumar sorteos y Tengo un cupón, debajo de la red y el saldo: dos botones de tono con el ícono arriba. */
 .acct-sumar.hoja { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .acct-sumar.hoja .cuadro { min-height: 72px; }
+/* Con la llave y un portero que hoy no canjea cupones, Sumar sorteos va solo: todo el ancho. */
+.acct-sumar.hoja .cuadro:only-child { grid-column: 1 / -1; }

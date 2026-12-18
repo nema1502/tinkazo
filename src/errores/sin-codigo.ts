@@ -21,7 +21,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(
     PERSONA,
     `alreadyDrawn noFunds userRejected recoveryRequired deviceNotEnrolled porteroAjenaPropia premioGuardado premioGuardadoSorteo porteroSinAlta porteroSinSorteos
-     jiPErrRepetido logoNoAbre logoPesa altaErrForma altaErrNoExiste altaErrVencido altaErrAnulado altaErrUsado altaErrLote
+     jiPErrRepetido logoNoAbre logoPesa altaErrForma altaErrNoExiste altaErrVencido altaErrAnulado altaErrUsado altaErrLote altaErrLoteLlave
      cpErrVentana cpErrCerrada cpErrPase cpErrSesion cpErrSoloGoogle eqErrCuenta eqErrCuentaCopiada eqErrEvento eqErrCuentaEvento eqErrSinSaldo eqErrSinDestino eqErrOtraRed eqErrCancelada
      eqpErrCuenta eqpErrCuentaCopiada eqpErrVentana eqpErrCerroVentana eqpErrNombre eqpErrPocos eqpErrLargo eqpErrEnlace eqpErrAjena eqpErrCupon
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,

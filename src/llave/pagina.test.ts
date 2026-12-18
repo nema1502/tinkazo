@@ -163,6 +163,8 @@ interface OpcionesDelMundo {
   tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number };
   /** Claves que el almacén no deja guardar. */
   noGuarda?: (clave: string) => boolean;
+  /** Lo mismo con el almacén de la pestaña (`sessionStorage`). */
+  pestanaNoGuarda?: (clave: string) => boolean;
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -314,7 +316,7 @@ function mundo(o: OpcionesDelMundo = {}) {
   const marca = { t: 1_000 };
   const reloj = { t: T0 };
   const a = almacen(o.noGuarda);
-  const pestana = almacen();
+  const pestana = almacen(o.pestanaNoGuarda);
   /** Quién está adentro del sitio ahora, o null. */
   const adentro: { quien: { direccion: string; correo: string | null } | null } = { quien: ANA };
   const ctx: ContextoDeLaLlave = {
@@ -1563,6 +1565,45 @@ describe("las cuentas de los otros aparatos, para Mis sorteos", () => {
     principal()?.dispatchEvent(clic());
     await calma();
     expect(supo).toBe(1);
+  });
+});
+
+describe("la sesión para el cupón y la compra con la llave (#552)", () => {
+  it("sin la sesión de la pestaña pide confirmar con Google y da la nueva; con ella, la da sin pantalla", async () => {
+    const m = mundo();
+    const pedida = m.lp.sesionConGoogle(m.acciones);
+    await calma();
+    expect(pantalla()).toBe("buscar");
+    expect(armazon()?.dataset.principal).toBe("google");
+    m.entregar();
+    await calma();
+    const sesion = await pedida;
+    expect(sesion).toMatch(/^tk1\./);
+    expect(armazon()).toBeNull();
+    await expect(m.lp.sesionConGoogle(m.acciones)).resolves.toBe(sesion);
+    expect(armazon()).toBeNull();
+  });
+
+  it("si la pestaña no deja guardar la sesión, da igual la que acaba de entregar el portero", async () => {
+    const m = mundo({ pestanaNoGuarda: () => true });
+    const pedida = m.lp.sesionConGoogle(m.acciones);
+    await calma();
+    expect(pantalla()).toBe("buscar");
+    m.entregar();
+    await calma();
+    await expect(pedida).resolves.toMatch(/^tk1\./);
+    expect(armazon()).toBeNull();
+    expect(m.pestana.datos.size).toBe(0);
+  });
+
+  it("si vuelve sin confirmar, no hay sesión y no se pide nada al portero", async () => {
+    const m = mundo();
+    const pedida = m.lp.sesionConGoogle(m.acciones);
+    await calma();
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    await expect(pedida).resolves.toBeNull();
+    expect(armazon()).toBeNull();
+    expect(m.pedidos.filter((p) => p.ruta !== "desafio")).toEqual([]);
   });
 });
 

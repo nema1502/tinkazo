@@ -105,13 +105,16 @@ import { PUESTO_MAXIMO } from "./pagos-lista";
 import { pagosPrendidos } from "./pagos-servicio";
 import { AJUSTE_ALTAS_PREMIO_DIA, AJUSTES_DE_PAUSA, type UsoDePagos, topeEnCaliente } from "./pagos-uso";
 import { type Creditos, type MemoriaCreditos, type Pollar, type Sesion, formaDeToken } from "./pollar";
-import { TurnoDeFichas } from "./fichas-proveedor";
+import { type ClaseDeFicha, TurnoDeFichas } from "./fichas-proveedor";
 import { type PorIp, cupoPorHora } from "./por-ip";
 import { ErrorDeRed, type Red } from "./red";
 import type { Respuesta } from "./servicio";
 import { type SorteoEnRed, leerNumeroDeSorteo } from "./sorteadora";
 import { FIRMAS_SIN_EXPLICAR_MAX, contarFirmas, patrocinioEsperado } from "./vigilancia";
 import { VENTANA_CUENTAS_MINUTOS } from "./lectura-cuentas";
+import type { DependenciasDeComprado } from "./llave/comprado";
+import { ES_PERSONA_DE_LA_LLAVE } from "./llave/mismo-correo";
+import { limitesDeTitular, llaveEnPausa } from "./llave/topes-llave";
 
 /** Códigos fallidos por persona y por hora. Pasado esto, 429 hasta que pase la hora. */
 export const FALLIDOS_POR_USUARIO_HORA = 5;
@@ -579,6 +582,7 @@ export class PuertaAltas {
    */
   permiteConvertir(c: { usuario: string; sorteos: number; altaNueva: boolean }, ahora: number): boolean {
     const { cfg, cupos, pollar } = this.d;
+    if (ES_PERSONA_DE_LA_LLAVE.test(c.usuario)) return this.permiteConvertirConLaLlave(ahora);
     if (cfg.red !== "mainnet" || !cfg.altas || !cfg.altasPago || !unidadDe(cfg) || !pollar || this.sinColumnas()) return false;
     if (cupos.ajuste(AJUSTE_VENTA_PAUSADA) === "1") return false;
     if (this.fueraDelPiloto(cupos.altaDe(c.usuario)?.cuenta ?? null)) return false;
@@ -586,6 +590,19 @@ export class PuertaAltas {
     const pausa = this.pausa(pollar.creditosGuardados(), costo, ahora, this.reservaDeVenta(ahora, null));
     if (pausa) this.registrar("alta-pausa", { motivo: pausa, donde: "conversion" });
     return pausa === null;
+  }
+
+  /**
+   * Si se convierte lo que llegó de más a una orden de una persona de la llave (#552): los frenos de una orden nueva con la llave
+   * (`llave/comprado.ts`), sin los créditos del proveedor. La venta por unidad prendida y sin pausar, la llave dentro del piloto,
+   * ni la llave ni las altas en pausa y la bolsa de sellos de 24 horas con lugar. Síncrono y sin escribir nada.
+   */
+  private permiteConvertirConLaLlave(ahora: number): boolean {
+    const { cfg, cupos } = this.d;
+    if (cfg.red !== "mainnet" || !cfg.altas || !cfg.altasPago || !unidadDe(cfg) || this.sinColumnas()) return false;
+    const ajuste = (clave: string) => cupos.ajuste(clave);
+    if (ajuste(AJUSTE_VENTA_PAUSADA) === "1" || ajuste(AJUSTE_PAUSA) === "1" || llaveEnPausa(ajuste) || this.fueraDelPiloto(null)) return false;
+    return cupos.gastoDeBolsa("sello", ahora) < limitesDeTitular(cfg, ajuste).topeGeneral;
   }
 
   /**
@@ -1003,23 +1020,26 @@ export class PuertaAltas {
    * dar, el tope de fichas en vuelo o el del minuto), `pendiente` enseguida, sin pedir nada ni esperar un lugar. El correo no
    * sale de acá: se recuerda la huella. Nunca lanza.
    */
-  private correoDelRegalo(usuario: string): Promise<CorreoDelRegalo> {
+  private correoDelRegalo(usuario: string, clase: ClaseDeFicha = "alta"): Promise<CorreoDelRegalo> {
     const sabido = this.correosDelRegalo.get(usuario);
     if (sabido && sabido.hasta > this.reloj()) return Promise.resolve(sabido.correo);
     // Lo de una persona que ya se está leyendo se comparte, hasta que queda en la memoria: dos pedidos a la vez, una ficha.
     const enCurso = this.correosEnVuelo.get(usuario);
     if (enCurso) return enCurso;
-    const lectura = this.leerCorreoDelRegalo(usuario).finally(() => this.correosEnVuelo.delete(usuario));
+    const lectura = this.leerCorreoDelRegalo(usuario, clase).finally(() => this.correosEnVuelo.delete(usuario));
     this.correosEnVuelo.set(usuario, lectura);
     return lectura;
   }
 
-  /** Lee la ficha por el turno, calcula la huella y la deja en la memoria antes de terminar. Nunca lanza. */
-  private async leerCorreoDelRegalo(usuario: string): Promise<CorreoDelRegalo> {
+  /**
+   * Lee la ficha por el turno, con la clase de quien la pide (`fondo` para el correo de un canje ya hecho), calcula la huella y la
+   * deja en la memoria antes de terminar. Nunca lanza.
+   */
+  private async leerCorreoDelRegalo(usuario: string, clase: ClaseDeFicha): Promise<CorreoDelRegalo> {
     const huellaDe = this.d.huellaDeCorreo;
     const pollar = this.d.pollar;
     if (!huellaDe || !pollar) return "pendiente";
-    const enVuelo = this.turnoDeFichas.ficha(usuario, () => pollar.fichaDelRegalo(usuario, "regalo-huella"), "alta");
+    const enVuelo = this.turnoDeFichas.ficha(usuario, () => pollar.fichaDelRegalo(usuario, "regalo-huella"), clase);
     if (!enVuelo) return "pendiente";
     let correo: CorreoDelRegalo;
     try {
@@ -1035,6 +1055,28 @@ export class PuertaAltas {
     }
     if (correo !== "pendiente") this.recordarCorreoDelRegalo(usuario, correo, this.reloj());
     return correo;
+  }
+
+  /** Lo que la memoria ya sabe del correo de la persona (su huella o `sin-correo`), sin pedir nada. undefined si no sabe. */
+  private correoEnLaMemoria(usuario: string): CorreoDelRegalo | undefined {
+    const sabido = this.correosDelRegalo.get(usuario);
+    return sabido && sabido.hasta > this.reloj() && sabido.correo !== "pendiente" ? sabido.correo : undefined;
+  }
+
+  /**
+   * Después de un canje bueno con la llave prendida y sin el correo sabido: lee la ficha de fondo (clase `fondo` del turno, que
+   * nunca le quita el lugar a unir ni al regalo, y sin que el canje la espere) y anota su huella con el lote. Si no hay lugar o
+   * no da un correo, queda anotado como `canje-sin-huella` y el lote se ata por lo demás que sabe el portero. Nunca lanza.
+   */
+  private anotarCorreoDeFondo(usuario: string, lote: string): void {
+    void this.correoDelRegalo(usuario, "fondo").then((correo) => {
+      try {
+        if (typeof correo === "object") this.d.altas.anotarCorreoDeUnCanje({ lote, usuario, huella: correo.huella }, this.reloj());
+        else this.registrar("canje-sin-huella", { motivo: correo });
+      } catch (e) {
+        this.registrar("error-interno", { donde: "canje-huella", error: e instanceof Error ? e.name : "desconocido" });
+      }
+    });
   }
 
   private recordarCorreoDelRegalo(usuario: string, correo: CorreoDelRegalo, ahora: number, vida = MEMORIA_CORREO_REGALO_MS): void {
@@ -1453,9 +1495,19 @@ export class PuertaAltas {
     const c = await this.cuentaDe(ses.s, suya);
     if (!c.ok) return r(502, { motivo: "pollar" });
     const cuenta = c.cuenta;
-    const abierta = await this.abierta(cuenta, suya);
-    // El saldo se lee antes (con su memoria de 60 s); si el canje resulta repetido, ni se mira.
-    const creditos = await (this.d.pollar as Pollar).creditos();
+    // El saldo se lee antes (con su memoria de 60 s); si el canje resulta repetido, ni se mira. Con la llave prendida, el correo
+    // de la persona ata el lote a ella también con la llave: el que la memoria ya sabe, o, solo si una persona de la llave ya
+    // canjeó ese lote y nada de lo que se sabe la ata, su ficha, a la vez que el saldo. Un código que no sirve o uno repetido
+    // nunca pide la ficha. Si no se pudo leer ahora, el canje sale como antes y queda anotado.
+    const conLaLlave = !!this.d.huellaDeCorreo;
+    const enLaMemoria = conLaLlave ? this.correoEnLaMemoria(usuario) : undefined;
+    const leer = conLaLlave && enLaMemoria === undefined && this.d.altas.pideElCorreoParaCanjear(h, usuario, this.reloj());
+    const [abierta, creditos, leido] = await Promise.all([
+      this.abierta(cuenta, suya),
+      (this.d.pollar as Pollar).creditos(),
+      leer ? this.correoDelRegalo(usuario) : Promise.resolve(undefined),
+    ]);
+    const correo = enLaMemoria ?? leido;
 
     // Desde acá, sin await: el canje comprueba, mira el piso y gasta en una transacción.
     const ahora = this.reloj();
@@ -1464,8 +1516,15 @@ export class PuertaAltas {
       pausa.motivo = this.pausa(creditos, this.d.cfg.creditosPorSorteo * x.sorteos + (x.altaNueva ? this.d.cfg.creditosPorAlta : 0), ahora);
       return pausa.motivo ? ("altas-pausadas" as const) : null;
     };
-    const res = this.d.altas.canjear({ huella: h, usuario, cuenta, freno }, ahora);
+    // Con la llave prendida y sus tablas (la huella del correo), un lote tampoco se canjea otra vez con la llave.
+    const huellaDelCorreo = typeof correo === "object" ? correo.huella : null;
+    const res = this.d.altas.canjear({ huella: h, usuario, cuenta, freno, conLaLlave, correo: huellaDelCorreo }, ahora);
     if (pausa.motivo) this.registrar("alta-pausa", { motivo: pausa.motivo });
+    // Un canje bueno sin el correo sabido: si ya se leyó y no dio uno, queda anotado; si no se leyó, se lee de fondo.
+    if (res.ok && !res.repetido && conLaLlave && huellaDelCorreo === null) {
+      if (typeof correo === "string") this.registrar("canje-sin-huella", { motivo: correo });
+      else this.anotarCorreoDeFondo(usuario, res.lote);
+    }
     if (!res.ok) {
       if (FALLIDOS.has(res.motivo)) this.fallido(usuario, p.ip);
       if (res.motivo === "cuenta-de-otro") this.registrar("error-alta", { motivo: "cuenta-de-otro" });
@@ -1529,6 +1588,31 @@ export class PuertaAltas {
   private fallido(usuario: string, ip: string): void {
     this.porUsuario.fallo(usuario);
     this.codigosPorIp.fallo(grupoDeIp(ip));
+  }
+
+  /**
+   * Lo que usan el cupón, la orden y el pago con la llave de quien organiza (`llave/comprado.ts`, #552): el mismo secreto de los
+   * cupones, el mismo freno de intentos por persona y por conexión (un intento que falla por un camino cuenta también en el otro),
+   * las órdenes, la lectura de los pagos y la lista del piloto. Fuera de la red principal o sin las altas, nada: esas rutas
+   * contestan 503. Ni la sesión ni los créditos del proveedor: lo de la llave no los usa.
+   */
+  paraLaLlave(): DependenciasDeComprado {
+    const { cfg, cobros, lector, cuponSecreto } = this.d;
+    const prendida = cfg.red === "mainnet" && cfg.altas;
+    return {
+      cuponSecreto: prendida && cuponSecreto && cuponSecreto.length >= SECRETO_MINIMO ? cuponSecreto : null,
+      cobros: prendida && cobros && cfg.cuentaCobros ? cobros : null,
+      lector: prendida && lector ? lector : null,
+      destino: cfg.cuentaCobros,
+      intentos: {
+        trabado: (usuario, ip) => this.porUsuario.trabado(usuario) ?? this.codigosPorIp.trabado(grupoDeIp(ip)),
+        fallido: (usuario, ip) => this.fallido(usuario, ip),
+      },
+      ventaAbierta: () => cfg.altasPago && !this.sinColumnas(),
+      // La persona de la llave no tiene una cuenta G en la lista: con una lista puesta queda afuera, con `todos` o sin lista no.
+      fueraDelPiloto: () => this.fueraDelPiloto(null),
+      ...(this.d.alCrearOrden ? { alCrearOrden: this.d.alCrearOrden } : {}),
+    };
   }
 
   // ---------- el alta de quien ganó ----------

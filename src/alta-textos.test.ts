@@ -16,13 +16,14 @@ const variables = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m)
  * de «Organizá 10…» y «…50…» son una sola, `cupoOfSumarPaquete`: el producto y su precio los dice el servidor.
  * `cupoOfCeroSumar` es el texto del diseño para cero sorteos con la compra prendida, con nombre propio: va solo en la
  * línea del cupo, junto al botón de sumar, y `errAnchor.porteroSinSorteos` dice siempre el que no ofrece comprar.
+ * `altaErrLoteLlave` es el lote ya usado con la llave del aparato, que no dice en qué cuenta están sus sorteos (#552).
  */
 const DEL_DISENO = [
   "altaFranja", "altaAbrirAfuera", "altaCopiarEnlace", "altaConBilleteraPropia",
   "altaTexto", "altaTengoCupon", "altaPrimerPaquete", "altaPrimerPaqueteNota", "altaNoTengo", "altaNoTengoResumen",
   "altaCuponListo", "altaActivarConCupon", "altaOtroCupon", "altaCuponLabel", "altaCuponAyuda", "altaRevisando",
   "altaCuponOk", "altaCuponOk1", "altaActivarCupon", "altaActivarPago", "altaYaActivada", "altaCuponGuardado",
-  "altaErrForma", "altaErrNoExiste", "altaErrVencido", "altaErrAnulado", "altaErrUsado", "altaErrLote", "altaErrIntentos", "altaErrServicio",
+  "altaErrForma", "altaErrNoExiste", "altaErrVencido", "altaErrAnulado", "altaErrUsado", "altaErrLote", "altaErrLoteLlave", "altaErrIntentos", "altaErrServicio",
   "cupoOfQuedan", "cupoOfQueda1", "cupoOfRegalo", "cupoOfRegalo1", "cupoOfVencen", "cupoOfVencenTodos", "cupoOfPocos", "cupoOfUnoPorPremio", "cupoOfDoble",
   "cupoOfSumar", "cupoOfCeroTitulo", "cupoOfCeroTexto", "cupoOfVencidoTexto", "cupoOfSumarPaquete", "cupoOfCeroSumar",
   "cupoOfUsarCupon", "cupoOfTopeMes", "errAnchor.porteroSinAlta", "errAnchor.porteroSinSorteos",
@@ -97,6 +98,9 @@ describe("lo que decidió quien dirige", () => {
     expect(TEXTOS_ALTA.es.altaErrLote).toBe("Ya usaste un cupón de este evento, y sus sorteos están en esta cuenta.");
     expect(TEXTOS_ALTA.en.altaErrUsado).toBe("That coupon was already used, sign in with the account that used it or get another.");
     expect(TEXTOS_ALTA.en.altaErrLote).toBe("You already used a coupon from this event, and its draws are on this account.");
+    // Con la llave, la misma persona pudo usarlo con su cuenta de Google: no dice dónde están sus sorteos.
+    expect(TEXTOS_ALTA.es.altaErrLoteLlave).toBe("Ya usaste un cupón de este evento. Es uno por persona.");
+    expect(TEXTOS_ALTA.en.altaErrLoteLlave).toBe("You already used a coupon from this event. It's one per person.");
   });
 
   it("la ayuda del campo nombra el QR de la tarjeta", () => {

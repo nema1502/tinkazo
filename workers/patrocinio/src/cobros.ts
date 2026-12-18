@@ -124,6 +124,11 @@ export const PAGINAS_POR_MINUTO = 20;
 const TIPOS = new Set(["payment", "path_payment_strict_send", "path_payment_strict_receive"]);
 const DIGITOS = /^\d{1,30}$/;
 const ID_ORDEN = new RegExp(`^[${ALFABETO}]{${LARGO_ORDEN}}$`);
+/**
+ * Una persona de la llave de quien organiza (#552): su orden es suya, sin alta del proveedor, y lo que da va con el pagador
+ * `portero` y sin cuenta, como todo lo de la llave (la regla de los dos mundos de `Cupos.otorgar`).
+ */
+const ES_PERSONA = /^v1:[0-9a-f]{64}$/;
 const DOS_A_LA_40 = 2n ** 40n;
 const MAX_NOTA = 64;
 /** Un hash de transacción en hexadecimal minúscula. */
@@ -591,9 +596,10 @@ export class Cobros {
    */
   sorteosEnOrdenesVivas(ahora: number, excluirUsuario: string | null = null): number {
     const dados = "COALESCE((SELECT SUM(d.sorteos) FROM derechos d WHERE d.ref LIKE 'orden:' || o.id || ':%'), 0)";
+    // Las de las personas de la llave no: sus sorteos los paga la patrocinadora, no los créditos del proveedor.
     const consulta =
       `SELECT COALESCE(SUM(MAX(0, o.sorteos - ${dados})), 0) AS n FROM ordenes o ` +
-      "WHERE o.pagada IS NULL AND o.metodo IS NULL AND o.vence > ? AND o.creada > ? AND (? IS NULL OR o.usuario <> ?)";
+      "WHERE o.pagada IS NULL AND o.metodo IS NULL AND o.vence > ? AND o.creada > ? AND (? IS NULL OR o.usuario <> ?) AND o.usuario NOT LIKE 'v1:%'";
     return Number(this.filas(consulta, ahora, ahora - RESERVA_ORDEN_MS, excluirUsuario, excluirUsuario)[0]?.n ?? 0);
   }
 
@@ -1026,7 +1032,8 @@ export class Cobros {
    * Convierte en sorteos lo que llegó de más (`sobrante`), dos veces (`repetido`) o a una orden reemplazada (`cerrada`) de una
    * orden por unidad: `floor(monto / precio de hoy)`, como mucho `CONVERSION_MAXIMA`, con `ref` `conv:<operacion>` y origen
    * `paquete`. Solo si hoy se vende por unidad y la conversión lo permite (`Conversion.permite`). Una orden cerrada para
-   * devolver nunca convierte. Devuelve lo que se convirtió, en diezmillonésimas: el resto queda suelto, como siempre.
+   * devolver nunca convierte. La de una persona de la llave (#552) convierte a la persona, sin alta, sin cuenta y con el pagador
+   * `portero`. Devuelve lo que se convirtió, en diezmillonésimas: el resto queda suelto, como siempre.
    */
   private convertir(o: FilaOrden, motivo: "sobrante" | "repetido" | "cerrada", op: Operacion, monto: number, ahora: number): number {
     if (o.producto !== "sorteo" || !this.conversion) return 0;
@@ -1035,6 +1042,13 @@ export class Cobros {
     if (!unidad || unidad.id !== "sorteo" || unidad.sorteos !== 1 || unidad.monto <= 0) return 0;
     const sorteos = Math.min(CONVERSION_MAXIMA, Math.floor(monto / unidad.monto));
     if (sorteos < 1) return 0;
+    // La de una persona de la llave convierte con los frenos de la llave (`Conversion.permite`), sin alta: a la persona, sin cuenta
+    // y con el pagador `portero`, como lo pagado.
+    if (ES_PERSONA.test(o.usuario)) {
+      if (!this.conversion.permite({ usuario: o.usuario, sorteos, altaNueva: false }, ahora)) return 0;
+      const deLaPersona = { usuario: o.usuario, cuenta: null, origen: "paquete" as const, ref: `conv:${op.operacion}`, sorteos, dias: unidad.dias, pagador: "portero" as const };
+      return this.cupos.otorgar(deLaPersona, ahora).repetido ? 0 : sorteos * unidad.monto;
+    }
     const alta = this.cupos.altaDe(o.usuario);
     if (!this.conversion.permite({ usuario: o.usuario, sorteos, altaNueva: alta === null }, ahora)) return 0;
     const nueva = [
@@ -1061,12 +1075,18 @@ export class Cobros {
    * Lo que da una orden pagada: el alta si la persona no tenía (un pago siempre cubre la activación) y los sorteos de la
    * orden, que vencen a los días de la orden desde ahora. Si la persona ya tiene su cuenta atada, cuentan para esa cuenta;
    * si no, se atan cuando el servidor sepa su cuenta (`/v1/alta/estado` o `/v1/alta/pago`). `sorteos` es para la orden por
-   * unidad, que da de a partes: sin él, los de la orden.
+   * unidad, que da de a partes: sin él, los de la orden. La orden de una persona de la llave (#552) no hace alta: sus sorteos son
+   * de la persona, sin cuenta y con el pagador `portero`.
    */
   private conceder(o: FilaOrden, ref: string, ahora: number, sorteos = o.sorteos): void {
+    const origen = o.producto === "alta" ? "alta" : "paquete";
+    // La orden de una persona de la llave: sin alta, a la persona, sin cuenta y con el pagador `portero`.
+    if (ES_PERSONA.test(o.usuario)) {
+      this.cupos.otorgar({ usuario: o.usuario, cuenta: null, origen, ref, sorteos, dias: o.dias, pagador: "portero" }, ahora);
+      return;
+    }
     const alta = this.cupos.altaDe(o.usuario);
     if (!alta) this.sql.exec("INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) VALUES (?, 'pago', ?, NULL, NULL, 'autorizada', ?, ?)", o.usuario, `orden:${o.id}`, ahora, ahora);
-    const origen = o.producto === "alta" ? "alta" : "paquete";
     this.cupos.otorgar({ usuario: o.usuario, cuenta: alta?.cuenta ?? null, origen, ref, sorteos, dias: o.dias }, ahora);
   }
 
@@ -1084,7 +1104,8 @@ export class Cobros {
       const dia = diaUtc(ahora);
       const altasHoy = Number(this.cupos.ajuste(`altas_dia:${dia}`) ?? 0);
       const sorteosHoy = Number(this.cupos.ajuste(`derechos_dia:${dia}`) ?? 0);
-      const altaNueva = this.cupos.altaDe(o.usuario) === null;
+      // La orden de una persona de la llave no hace ningún alta.
+      const altaNueva = !ES_PERSONA.test(o.usuario) && this.cupos.altaDe(o.usuario) === null;
       if (altaNueva && altasHoy + 1 > p.techoAltas) return { ok: false, motivo: "techo-altas" };
       if (sorteosHoy + o.sorteos > p.techoSorteos) return { ok: false, motivo: "techo-sorteos" };
       this.sql.exec("UPDATE ordenes SET pagada = ?, metodo = ?, ref = ? WHERE id = ? AND pagada IS NULL", ahora, p.metodo, `${p.metodo}:${p.ref}`, o.id);

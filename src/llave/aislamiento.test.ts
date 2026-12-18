@@ -424,6 +424,13 @@ describe("las reglas del armado de la llave", () => {
     expect(esDeLaLlaveFueraDeLaCarpeta("C:\\sitio\\x\\src\\ui\\llave-grabar.ts?import")).toBe(true);
     expect(esDeLaLlaveFueraDeLaCarpeta("/x/src/ui/llave-sello.test.ts")).toBe(false);
     expect(esDeLaLlaveFueraDeLaCarpeta("/x/src/ui/llave-grabar.test.ts")).toBe(false);
+    // Los sorteos de la llave en Mis sorteos y el cupón y la compra con la llave, igual.
+    for (const archivo of ["llave-historia", "llave-comprado"]) {
+      expect(esDeLaLlaveFueraDeLaCarpeta(`/x/src/ui/${archivo}.ts`), archivo).toBe(true);
+      expect(esDeLaLlaveFueraDeLaCarpeta(`C:\\sitio\\x\\src\\ui\\${archivo}.ts?import`), archivo).toBe(true);
+      expect(esDeLaLlaveFueraDeLaCarpeta(`/x/src/ui/${archivo}.ts?import`), archivo).toBe(true);
+      expect(esDeLaLlaveFueraDeLaCarpeta(`/x/src/ui/${archivo}.test.ts`), archivo).toBe(false);
+    }
     expect(esDeLaLlaveFueraDeLaCarpeta("/x/src/ui/grabar-sorteo.ts")).toBe(false);
     expect(esDeLaLlaveFueraDeLaCarpeta("/x/src/ui/freeze.ts")).toBe(false);
     expect(esDeLaLlaveFueraDeLaCarpeta("/x/src/llave/carga.ts")).toBe(false);

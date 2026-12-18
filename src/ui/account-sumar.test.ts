@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Sumar sorteos y Tengo un cupón en Tu cuenta (`account.ts`): salen en la red principal, con una cuenta de Google o de
  * correo, el acceso por cupón a la vista y fuera de la demo, el ensayo y el stand. No salen en Prueba, con Varial, con la
- * cuenta de prueba, en la demo ni en un aparato que sella con la llave. Abren la hoja desde Tu cuenta y el campo del cupón.
+ * cuenta de prueba ni en la demo. En un aparato que sella con la llave salen solo si el portero tiene el cupón y la compra con la
+ * llave (#552). Abren la hoja desde Tu cuenta y el campo del cupón.
  */
 
 const h = vi.hoisted(() => ({
@@ -120,14 +121,98 @@ describe("Sumar sorteos en Tu cuenta", () => {
     expect(h.cupon).not.toHaveBeenCalled();
   });
 
-  it("en un aparato que sella con la llave no salen", async () => {
+  /** Este aparato sella con la llave de Ana (lo que guarda el navegador), y lo que el portero atiende con la llave (null: no se sabe). */
+  async function conLaLlave(conoce: { cupon: boolean; venta: boolean } | null | Promise<never>): Promise<void> {
     vi.stubEnv("VITE_LLAVE", "1");
     vi.doMock("./llave-sello", () => ({ llaveEnElPanel: vi.fn() }));
+    vi.doMock("./llave-comprado", () => ({ conoceLoComprado: () => Promise.resolve(conoce) }));
     const [{ claveDeLasCuentas }, { marcaPara }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../llave/dueno"), import("../stellar/config")]);
     localStorage.setItem(claveDeLasCuentas(network.name), JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", dueno: marcaPara("GAAA") }]));
+  }
+
+  it("en un aparato que sella con la llave no salen si el portero no tiene el cupón y la compra con la llave", async () => {
+    await conLaLlave({ cupon: false, venta: false });
     await abrirElPanel("Google");
+    await new Promise((r) => setTimeout(r, 20));
     expect(boton("sumar")).toBeNull();
     expect(boton("cupon")).toBeNull();
     vi.doUnmock("./llave-sello");
+    vi.doUnmock("./llave-comprado");
+  });
+
+  it("en un aparato que sella con la llave salen si el portero los tiene, y abren la hoja y el cupón como siempre", async () => {
+    await conLaLlave({ cupon: true, venta: true });
+    await abrirElPanel("Google");
+    await vi.waitFor(() => expect(boton("sumar")?.textContent).toBe("Sumar sorteos"));
+    expect(boton("cupon")?.textContent).toBe("Tengo un cupón");
+    boton("cupon")?.click();
+    await vi.waitFor(() => expect(h.cupon).toHaveBeenCalledWith("cuenta"));
+    // Y si después el portero deja de tenerlos (se volvió a una versión anterior), se esconden de nuevo.
+    vi.doMock("./llave-comprado", () => ({ conoceLoComprado: async () => ({ cupon: false, venta: false }) }));
+    await abrirElPanel("Google");
+    await vi.waitFor(() => expect(boton("sumar")).toBeNull());
+    vi.doUnmock("./llave-sello");
+    vi.doUnmock("./llave-comprado");
+  });
+
+  it("con la venta y sin el cupón en el portero, sale Sumar sorteos solo: Tengo un cupón llevaría el cupón a la cuenta de Google", async () => {
+    await conLaLlave({ cupon: false, venta: true });
+    await abrirElPanel("Google");
+    await vi.waitFor(() => expect(boton("sumar")?.textContent).toBe("Sumar sorteos"));
+    expect(boton("cupon")).toBeNull();
+    vi.doUnmock("./llave-sello");
+    vi.doUnmock("./llave-comprado");
+  });
+
+  it("si la pregunta no sabe (no contestó a tiempo), Tu cuenta sigue con lo último que se supo: no esconde Sumar sorteos", async () => {
+    vi.resetModules();
+    sessionStorage.clear();
+    const [{ recordarLoQueAtiende }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../stellar/config")]);
+    recordarLoQueAtiende(network.name, { cupon: true, venta: true }, Date.now(), sessionStorage);
+    await conLaLlave(null);
+    await abrirElPanel("Google");
+    expect(boton("sumar")?.textContent).toBe("Sumar sorteos");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(boton("sumar")?.textContent).toBe("Sumar sorteos");
+    expect(boton("cupon")?.textContent).toBe("Tengo un cupón");
+    sessionStorage.clear();
+    vi.doUnmock("./llave-sello");
+    vi.doUnmock("./llave-comprado");
+  });
+
+  it("cuando la respuesta llega después, suma solo la fila de Sumar sorteos, debajo de la red, sin volver a pintar el panel", async () => {
+    vi.resetModules();
+    sessionStorage.clear();
+    let contestar: (v: { cupon: boolean; venta: boolean }) => void = () => undefined;
+    await conLaLlave(new Promise<{ cupon: boolean; venta: boolean }>((r) => (contestar = r)) as unknown as Promise<never>);
+    await abrirElPanel("Google");
+    expect(boton("sumar")).toBeNull();
+    const sonido = boton("sound");
+    const cuerpo = document.querySelector(".acct-card .acct-body");
+    contestar({ cupon: true, venta: true });
+    await vi.waitFor(() => expect(boton("sumar")?.textContent).toBe("Sumar sorteos"));
+    expect(boton("cupon")?.textContent).toBe("Tengo un cupón");
+    expect(sonido?.isConnected).toBe(true);
+    expect(document.querySelector(".acct-card .acct-body")).toBe(cuerpo);
+    expect(document.querySelector(".acct-body > .acct-sec + .acct-sumar")).not.toBeNull();
+    expect(document.querySelectorAll(".acct-sumar")).toHaveLength(1);
+    sessionStorage.clear();
+    vi.doUnmock("./llave-sello");
+    vi.doUnmock("./llave-comprado");
+  });
+
+  it("lo que el portero contestó en esta pestaña sale desde el primer pintado, sin esperar la pregunta: Tu cuenta no salta", async () => {
+    // Una página nueva: Tu cuenta todavía no miró nada.
+    vi.resetModules();
+    const [{ recordarLoQueAtiende }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../stellar/config")]);
+    recordarLoQueAtiende(network.name, { cupon: true, venta: true }, Date.now(), sessionStorage);
+    // La pregunta no contesta nunca: lo que sale, sale por lo recordado.
+    await conLaLlave(new Promise<never>(() => undefined));
+    await abrirElPanel("Google");
+    expect(boton("sumar")?.textContent).toBe("Sumar sorteos");
+    expect(boton("cupon")?.textContent).toBe("Tengo un cupón");
+    sessionStorage.clear();
+    vi.doUnmock("./llave-sello");
+    vi.doUnmock("./llave-comprado");
   });
 });

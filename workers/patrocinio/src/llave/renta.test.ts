@@ -135,6 +135,15 @@ describe("quién se mantiene", () => {
     expect(tocadas(m.red.enviados[0] as string).claves).toEqual(a.claves);
   });
 
+  it("la de una persona con un sorteo comprado con la llave se mantiene aunque haga 200 días que no sella", async () => {
+    const m = await montarRenta();
+    const a = m.cuentaDe(ANA, { ultimoSello: T - 200 * DIA, vida: { hasta: m.red.ledger + LEDGERS_POR_DIA } });
+    // Un sorteo pagado con la llave (#552): de la persona, sin cuenta, del portero y por 365 días.
+    m.cupos.otorgar({ usuario: ANA, cuenta: null, origen: "paquete", ref: "orden:ABCD2345", sorteos: 1, dias: 365, pagador: "portero" }, m.ahora());
+    await m.vuelta();
+    expect(tocadas(m.red.enviados[0] as string).claves).toEqual(a.claves);
+  });
+
   it("no la mantienen sorteos ya usados, vencidos, ni los del camino del proveedor", async () => {
     const m = await montarRenta();
     const poco = { hasta: m.red.ledger + LEDGERS_POR_DIA };

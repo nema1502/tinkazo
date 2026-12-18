@@ -148,7 +148,7 @@ export type EstadoSelloRepetido = Exclude<EstadoSello, "no-recibido">;
 export type EstadoVivo = "reservado" | "enviado" | "ok" | "ajeno";
 export const ESTADOS_VIVOS: readonly EstadoVivo[] = ["reservado", "enviado", "ok", "ajeno"];
 
-export type RutaLlave = "desafio" | "entrar" | "estado" | "regalo" | "crear" | "perdida" | "cerrar-sesiones" | "sellar" | "sello" | "unir";
+export type RutaLlave = "desafio" | "entrar" | "estado" | "regalo" | "crear" | "perdida" | "cerrar-sesiones" | "sellar" | "sello" | "unir" | "cupon" | "orden" | "pago" | "comprado";
 
 export interface PedidoDesafio {
   proposito: Proposito;
@@ -196,6 +196,21 @@ export interface PedidoSellar {
 export interface PedidoUnir {
   pollar: string;
 }
+/**
+ * Lo comprado y el cupón con la llave (rutas 11 a 13, con la sesión): lo que dan es de la persona de la sesión, nunca de una
+ * cuenta que diga el navegador. El cupón va como lo escribió la persona (el portero lo normaliza), el producto con su cantidad
+ * si es el de por unidad, y la orden por su id.
+ */
+export interface PedidoCupon {
+  cupon: string;
+}
+export interface PedidoOrden {
+  producto: string;
+  cantidad?: number;
+}
+export interface PedidoPago {
+  orden: string;
+}
 /** La consulta de `GET /v1/llave/sello?cuenta=C&nonce=N`. */
 export interface ConsultaSello {
   cuenta: string;
@@ -214,6 +229,10 @@ export interface PedidosDe {
   sellar: PedidoSellar;
   sello: ConsultaSello;
   unir: PedidoUnir;
+  cupon: PedidoCupon;
+  orden: PedidoOrden;
+  pago: PedidoPago;
+  comprado: null;
 }
 
 /** El nacimiento de una cuenta: el hash del sobre que entró (el de fuera), el de la interna, el ledger y ese sobre en base64. */
@@ -290,6 +309,42 @@ export interface RespuestaSello {
   sorteo?: string;
   venceLedger?: number;
 }
+/** Los sorteos oficiales de la persona después de un cupón o un pago: cuántos quedan y el próximo vencimiento (en ms). */
+export interface SorteosDeLaPersona {
+  quedan: number;
+  proximoVence: { fecha: number; cuantos: number } | null;
+}
+export interface RespuestaCupon {
+  /** El mismo cupón otra vez, por la misma persona: no gastó otro uso. */
+  repetido: boolean;
+  sorteosSumados: number;
+  sorteos: SorteosDeLaPersona;
+}
+/** La orden de pago, como la de `/v1/alta/orden`: a qué cuenta pagar, cuánto, con qué nota y hasta cuándo vale. */
+export interface OrdenDeLaPersona {
+  id: string;
+  producto: string;
+  usdc: string;
+  sorteos: number;
+  destino: string;
+  nota: string;
+  memoId: string;
+  enlace: string;
+  vence: number;
+}
+export interface RespuestaOrden {
+  orden: OrdenDeLaPersona;
+}
+export type RespuestaPago = { pagada: true; sorteos: SorteosDeLaPersona } | { pagada: false; recibido: string; total: string; minimo: string; sorteosDados?: number };
+/**
+ * Lo que este portero atiende hoy con la llave (ruta 14, sin sesión ni nada de nadie): `cupon`, si canjea un cupón, y `venta`, si
+ * crea una orden nueva y lee su pago. Los dos en `false` con lo que falta en la configuración, con la llave o las altas en pausa,
+ * y `venta` también con la venta pausada o fuera del piloto. El sitio ofrece solo lo que dice `true`.
+ */
+export interface RespuestaComprado {
+  cupon: boolean;
+  venta: boolean;
+}
 
 /** Lo que contesta cada ruta cuando sale bien (200, y 202 en crear). */
 export interface RespuestasDe {
@@ -303,6 +358,10 @@ export interface RespuestasDe {
   sellar: RespuestaSellar;
   sello: RespuestaSello;
   unir: RespuestaUnir;
+  cupon: RespuestaCupon;
+  orden: RespuestaOrden;
+  pago: RespuestaPago;
+  comprado: RespuestaComprado;
 }
 
 // ---------- la tabla de errores ----------
@@ -383,6 +442,18 @@ export const ERRORES = {
   "union-ocupada": { estado: 409, reintentable: false, pudoSalir: false, salida: "ayuda" },
   /** El proveedor no dio por buena la sesión (`sesion`, `otra-app`) o no contestó (`caido`). */
   pollar: { estado: 502, reintentable: false, pudoSalir: false, salida: "reintentar" },
+  // El cupón, la orden y el pago (rutas 11 a 13), con los mismos estados que `/v1/alta/*`.
+  "cupon-no-existe": { estado: 404, reintentable: false, pudoSalir: false, salida: "ayuda" },
+  "cupon-vencido": { estado: 410, reintentable: false, pudoSalir: false, salida: "ayuda" },
+  "cupon-anulado": { estado: 410, reintentable: false, pudoSalir: false, salida: "ayuda" },
+  "cupon-usado": { estado: 409, reintentable: false, pudoSalir: false, salida: "ayuda" },
+  "lote-usado": { estado: 409, reintentable: false, pudoSalir: false, salida: "ayuda" },
+  intentos: { estado: 429, reintentable: false, pudoSalir: false, salida: "esperar" },
+  producto: { estado: 400, reintentable: false, pudoSalir: false, salida: "otra-forma" },
+  "venta-pausada": { estado: 503, reintentable: false, pudoSalir: false, salida: "otra-forma" },
+  "fuera-del-piloto": { estado: 503, reintentable: false, pudoSalir: false, salida: "otra-forma" },
+  orden: { estado: 404, reintentable: false, pudoSalir: false, salida: "ayuda" },
+  "orden-cerrada": { estado: 410, reintentable: false, pudoSalir: false, salida: "otra-forma" },
 } as const satisfies Record<string, FilaDeError>;
 
 export type Motivo = keyof typeof ERRORES;
@@ -404,7 +475,7 @@ export interface DefinicionDeRuta {
 }
 
 /**
- * Las nueve rutas, su método, si piden sesión y qué motivos contestan. Crear y marcar perdida verifican un token de Google
+ * Las catorce rutas, su método, si piden sesión y qué motivos contestan. Crear y marcar perdida verifican un token de Google
  * igual que entrar, así que también pueden contestar `google` (503) si no se pudieron leer las llaves de Google.
  */
 export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
@@ -452,11 +523,18 @@ export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
   sello: { metodo: "GET", sesion: false, errores: [...ERRORES_COMUNES] },
   // 18-dic: la cuenta de antes con las dos sesiones abiertas. `freno` con `que` `hora` (la persona) o `ip` (la conexión).
   unir: { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion", "otra-cuenta", "union-ocupada", "pollar", "freno"] },
+  // 18-dic (#552), rutas 11 a 13: lo comprado y el cupón con la llave, a nombre de la persona de la sesión. `apagado` con `config` si el portero
+  // no tiene los cupones o los pagos, y con `pausa` si la llave o las altas están en pausa.
+  cupon: { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion", "intentos", "cupon-no-existe", "cupon-vencido", "cupon-anulado", "cupon-usado", "lote-usado"] },
+  orden: { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion", "producto", "venta-pausada", "fuera-del-piloto", "bolsa"] },
+  pago: { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion", "orden", "orden-cerrada", "red"] },
+  // 18-dic (#552), ruta 14: si el cupón y la venta con la llave se atienden hoy. Sin sesión: no lee ni escribe nada de nadie.
+  comprado: { metodo: "GET", sesion: false, errores: [...ERRORES_COMUNES] },
 };
 
 export const NOMBRES_DE_RUTAS = Object.keys(RUTAS) as RutaLlave[];
 
-/** La ruta de un camino (`/v1/llave/crear`), o null si no es una de las diez. */
+/** La ruta de un camino (`/v1/llave/crear`), o null si no es una de las catorce. */
 export function rutaDeCamino(camino: string): RutaLlave | null {
   if (!camino.startsWith(PREFIJO_RUTAS)) return null;
   const nombre = camino.slice(PREFIJO_RUTAS.length);
@@ -469,8 +547,11 @@ export const RAZONES_TOKEN = ["firma", "emisor", "audiencia", "vencido", "correo
 /** `vieja` (18-dic): una sesión de más de 180 s, o ya usada, para crear: hace falta confirmar con Google otra vez. */
 export const RAZONES_SESION = ["forma", "vencida", "cortada", "vieja"] as const;
 export const RAZONES_FIRMA = ["forma", "firmante", "desafio", "origen", "rp", "banderas", "curva", "simulacion"] as const;
-/** `pollar` (18-dic): unir sin el proveedor de cuentas en este portero. */
-export const DETALLES_APAGADO = ["pausa", "tablas-llave", "pollar"] as const;
+/**
+ * `pollar` (18-dic): unir sin el proveedor de cuentas en este portero. `config` (18-dic, #552): al portero le falta lo de los
+ * cupones o de los pagos, en las rutas de lo comprado.
+ */
+export const DETALLES_APAGADO = ["pausa", "tablas-llave", "pollar", "config"] as const;
 /** Por qué el proveedor no sirvió para unir. */
 export const RAZONES_POLLAR = ["sesion", "otra-app", "caido"] as const;
 /** `no-permitida` cambia de razones según la ruta. */
@@ -503,6 +584,7 @@ function problemaDeCampos(ruta: RutaLlave, motivo: Motivo, o: Campos): string | 
   switch (motivo) {
     case "ip":
     case "ocupado":
+    case "intentos":
       return solo(["reintentarEn"]) ?? (esInstante(o.reintentarEn) ? null : "reintentarEn");
     case "apagado":
       return solo(["detalle"]) ?? (de(DETALLES_APAGADO, o.detalle) ? null : "detalle");
@@ -534,6 +616,8 @@ function problemaDeCampos(ruta: RutaLlave, motivo: Motivo, o: Campos): string | 
     }
     case "en-curso":
       return solo(["nonce", "hash", "estado"]) ?? (!esNonce(o.nonce) ? "nonce" : !esHash(o.hash) ? "hash" : de(ESTADOS_VIVOS, o.estado) ? null : "estado");
+    case "cupon-vencido":
+      return solo(["vence"]) ?? (esInstante(o.vence) ? null : "vence");
     case "cupo-mes":
       return solo(["liberaEn", "max"]) ?? (!esInstante(o.liberaEn) ? "liberaEn" : esEntero(o.max, 0, 100_000) ? null : "max");
     case "sin-sorteos":
@@ -610,11 +694,22 @@ function validarPedidoSinTipo(ruta: RutaLlave, c: unknown): Validado<unknown> {
       if (!esBase64(c.func, 1, MAX_CUERPO)) return mal("func");
       return esBase64(c.auth, 1, MAX_CUERPO) ? bien({ cuenta: c.cuenta, func: c.func, auth: c.auth }) : mal("auth");
     case "estado":
+    case "comprado":
       return c === null ? bien(null) : mal("sin-cuerpo");
     case "unir":
       return esObjeto(c) && soloClaves(c, ["pollar"]) && esTokenDelProveedor(c.pollar) ? bien({ pollar: c.pollar }) : mal("pollar");
     case "sello":
       return validarConsultaSello(c);
+    case "cupon":
+      // Como lo escribió la persona: el portero lo normaliza, y uno que no es un cupón es `forma` con su intento fallido.
+      return esObjeto(c) && soloClaves(c, ["cupon"]) && typeof c.cupon === "string" && c.cupon.length >= 1 && c.cupon.length <= 200 ? bien({ cupon: c.cupon }) : mal("cupon");
+    case "orden": {
+      if (!esObjeto(c) || !soloClaves(c, ["producto"], ["cantidad"]) || typeof c.producto !== "string" || !/^[a-z0-9]{1,20}$/.test(c.producto)) return mal("producto");
+      if (!Object.hasOwn(c, "cantidad")) return bien({ producto: c.producto });
+      return esEntero(c.cantidad, 1, 1000) ? bien({ producto: c.producto, cantidad: c.cantidad }) : mal("cantidad");
+    }
+    case "pago":
+      return esObjeto(c) && soloClaves(c, ["orden"]) && typeof c.orden === "string" && c.orden.length >= 1 && c.orden.length <= 40 ? bien({ orden: c.orden }) : mal("orden");
   }
 }
 
@@ -670,6 +765,27 @@ const esMesDelGratis = (x: unknown): boolean =>
 
 const opcional = (o: Campos, c: string, f: (x: unknown) => boolean): boolean => !Object.hasOwn(o, c) || f(o[c]);
 
+/** Un monto como lo escribe el portero (`usdcTexto`): con punto y hasta 7 decimales. */
+const esMonto = (x: unknown): x is string => typeof x === "string" && /^\d{1,15}(?:\.\d{1,7})?$/.test(x);
+
+/** Los sorteos de la persona después de un cupón o un pago: cuántos quedan y, si hay, el próximo vencimiento y cuántos vencen. */
+const esSorteosDeLaPersona = (x: unknown): boolean => {
+  if (!esObjeto(x) || !soloClaves(x, ["quedan", "proximoVence"]) || !esEntero(x.quedan, 0, 1_000_000)) return false;
+  const p = x.proximoVence;
+  return p === null || (esObjeto(p) && soloClaves(p, ["fecha", "cuantos"]) && esInstante(p.fecha) && esEntero(p.cuantos, 1, 1_000_000));
+};
+
+/**
+ * La orden de pago por su forma: el id de 8 caracteres de los cupones, una cuenta G para pagar, la nota `tk:o:<id>` y su número.
+ * Que el enlace cuadre con el monto, la cuenta y la nota lo mira el sitio con lo mismo que usa para `/v1/alta/orden`.
+ */
+const esOrdenDeLaPersona = (x: unknown): boolean => {
+  if (!esObjeto(x) || !soloClaves(x, ["id", "producto", "usdc", "sorteos", "destino", "nota", "memoId", "enlace", "vence"])) return false;
+  if (typeof x.id !== "string" || !/^[0-9A-HJKMNP-TV-Z]{8}$/.test(x.id) || typeof x.producto !== "string" || !/^[a-z0-9]{1,20}$/.test(x.producto)) return false;
+  if (!esMonto(x.usdc) || !esEntero(x.sorteos, 1, 1000) || typeof x.destino !== "string" || !StrKey.isValidEd25519PublicKey(x.destino)) return false;
+  if (x.nota !== `tk:o:${x.id}` || typeof x.memoId !== "string" || !/^\d{1,20}$/.test(x.memoId)) return false;
+  return typeof x.enlace === "string" && x.enlace.length <= 1024 && esInstante(x.vence);
+};
 /** Las direcciones G de las cuentas de antes: sin repetir y no más de 50. */
 const sonCuentasG = (x: unknown): boolean => Array.isArray(x) && x.length <= 50 && x.every(esCuentaG) && new Set(x).size === x.length;
 /** El campo `antes` del estado (18-dic). */
@@ -742,6 +858,16 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
       // el de `ajeno` no es de ninguna y `devuelto` no entró. Y el vencimiento de la firma, solo con una fila: `no-recibido` no lo trae.
       if (c.hash !== undefined && !(["reservado", "enviado", "ok", "fallo"] as const).some((e) => e === c.estado)) return "sello-hash-sin-transaccion";
       return c.estado === "no-recibido" && c.venceLedger !== undefined ? "sello-vence-sin-fila" : null;
+    case "cupon":
+      return soloClaves(c, ["repetido", "sorteosSumados", "sorteos"]) && typeof c.repetido === "boolean" && esEntero(c.sorteosSumados, 0, 1_000_000) && esSorteosDeLaPersona(c.sorteos) ? null : "cupon";
+    case "orden":
+      return soloClaves(c, ["orden"]) && esOrdenDeLaPersona(c.orden) ? null : "orden";
+    case "pago":
+      if (c.pagada === true) return soloClaves(c, ["pagada", "sorteos"]) && esSorteosDeLaPersona(c.sorteos) ? null : "pago";
+      if (c.pagada !== false || !soloClaves(c, ["pagada", "recibido", "total", "minimo"], ["sorteosDados"])) return "pago";
+      return esMonto(c.recibido) && esMonto(c.total) && esMonto(c.minimo) && opcional(c, "sorteosDados", (x) => esEntero(x, 0, 1000)) ? null : "pago";
+    case "comprado":
+      return soloClaves(c, ["cupon", "venta"]) && typeof c.cupon === "boolean" && typeof c.venta === "boolean" ? null : "comprado";
   }
 }
 

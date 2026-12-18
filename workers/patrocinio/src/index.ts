@@ -98,6 +98,7 @@ import { haciaHorizon } from "./servidores";
 import { atenderLineaBase, RUTA_LINEA_BASE } from "./linea-base";
 import { type EnvLlave, secretoDeCorreo } from "./llave/config-llave";
 import { type EstadoDeTablasLlave, type PedidoLlave, atenderLlave, atenderLlaveEnElObjeto, crearTablasDeLlave } from "./llave/index-llave";
+import type { DependenciasDeComprado } from "./llave/comprado";
 import { huellaDeCorreo } from "./llave/personas";
 import { TABLAS_DEL_RELLENO, rellenarHuellas } from "./llave/relleno-huellas";
 import { type DependenciasConciliador, PASO_CONCILIADOR_MS, esperaTrasFallas, ponerAlDia, vueltaDelConciliador } from "./llave/conciliacion";
@@ -259,6 +260,11 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const sellar = cfg.llave.activa && pedido.ruta === "sellar" ? await this.dependenciasDeSellar(cfg) : null;
     const aviso = cfg.llave.activa ? this.avisoDeLlave(cfg) : null;
     const unir = cfg.llave.activa && pedido.ruta === "unir" ? await this.dependenciasDeUnir() : null;
+    // El cupón, la orden, el pago y lo que se atiende con la llave (#552) usan la puerta de las altas: solo en la red principal y
+    // con las altas.
+    const deLoComprado = pedido.ruta === "cupon" || pedido.ruta === "orden" || pedido.ruta === "pago" || pedido.ruta === "comprado";
+    const comprado = cfg.llave.activa && deLoComprado ? await this.dependenciasDeLoComprado() : null;
+    const compradoConFalla = comprado === "falla";
     return atenderLlaveEnElObjeto(pedido, {
       sql: this.sql,
       tablas: this.tablasLlave,
@@ -271,6 +277,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       ...(sellar ? { sellar } : {}),
       ...(aviso ? { aviso } : {}),
       ...(unir ? { unir } : {}),
+      ...(comprado && comprado !== "falla" ? { comprado } : {}),
+      ...(compradoConFalla ? { compradoConFalla } : {}),
     });
   }
 
@@ -288,6 +296,21 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const pollar = this.pollar;
     if (!pollar) return null;
     return { verificar: (t) => pollar.verificar(t), ficha: (u) => pollar.fichaDelRegalo(u, "llave-unir"), turno: this.turnoDeFichas, freno: this.frenoDeUnir };
+  }
+
+  /**
+   * Lo que el cupón, la orden y el pago con la llave necesitan de la puerta de las altas (`PuertaAltas.paraLaLlave`): null fuera
+   * de la red principal o sin la puerta, y entonces esas rutas contestan 503 `apagado` `config`. `falla` si armarla lanzó: lo
+   * mismo para esas tres, y lo que se atiende (14) contesta 503 en lugar de decir que no atiende nada. Nunca lanza.
+   */
+  private async dependenciasDeLoComprado(): Promise<DependenciasDeComprado | null | "falla"> {
+    try {
+      await this.obtener();
+      return this.puerta?.paraLaLlave() ?? null;
+    } catch (e) {
+      registrar("error-interno", { donde: "comprado-dependencias", error: e instanceof Error ? e.name : "desconocido" });
+      return "falla";
+    }
   }
 
   /**

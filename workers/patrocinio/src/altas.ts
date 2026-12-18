@@ -17,6 +17,7 @@ import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia }
 import { MAX_SORTEOS_POR_CUPON, normalizar } from "./cupon-codigo";
 import { type Cupos, type Sql, entre, texto } from "./cupos";
 import { CAMINO_SIN_CORREO, empezoConLaLlave, ponerAlDia } from "./llave/conciliacion";
+import { algunoCanjeoElLote, anotarCorreoDelCanje, delMismoCorreo } from "./llave/mismo-correo";
 
 export { ALFABETO, LARGO_CUPON, MAX_SORTEOS_POR_CUPON, mostrar, normalizar } from "./cupon-codigo";
 
@@ -218,12 +219,25 @@ export class Altas {
    * navegador), con su cuenta si ya se sabe. Todo en una transacción y sin esperar a nadie:
    *
    * - La misma persona con el mismo cupón otra vez: lo mismo (`repetido`), sin gastar otro uso.
-   * - Si no: que exista, que no esté anulado ni vencido, que le queden usos y que la persona no tenga otro del mismo lote.
+   * - Si no: que exista, que no esté anulado ni vencido, que le queden usos y que la persona no tenga otro del mismo lote. Con
+   *   `conLaLlave` (la llave de quien organiza prendida, con sus tablas), tampoco con la llave: la persona de la llave con el
+   *   mismo correo (`llave/mismo-correo.ts`), también por la huella de su ficha (`correo`), que queda anotada con el lote.
    * - `freno` (el piso de créditos, la pausa) puede pararlo antes de escribir: el cupón no se gasta.
    * - Si pasa: un uso más, el canje, el alta si la persona no tenía (el cupón cubre la activación), sus sorteos con
    *   `ref` `cupon:<huella>:<usuario>` y, con la cuenta, la cuenta atada y en el libro.
    */
-  canjear(p: { huella: string; usuario: string; cuenta: string | null; freno?: (c: { sorteos: number; altaNueva: boolean }) => MotivoFreno | null }, ahora: number): Canje {
+  canjear(
+    p: {
+      huella: string;
+      usuario: string;
+      cuenta: string | null;
+      freno?: (c: { sorteos: number; altaNueva: boolean }) => MotivoFreno | null;
+      conLaLlave?: boolean;
+      /** Con la llave: la huella del correo de la persona, de su ficha (null si no se pudo leer). Ata y queda anotada con el lote. */
+      correo?: string | null;
+    },
+    ahora: number,
+  ): Canje {
     if (typeof p.huella !== "string" || !HUELLA.test(p.huella)) throw new Error("canje-huella");
     if (!texto(p.usuario, 200) || p.usuario.startsWith("cuenta:")) throw new Error("canje-usuario");
     if (p.cuenta !== null && !StrKey.isValidEd25519PublicKey(p.cuenta)) throw new Error("canje-cuenta");
@@ -232,6 +246,8 @@ export class Altas {
       const previo = this.filas("SELECT lote FROM canjes WHERE huella = ? AND usuario = ?", h, usuario)[0];
       if (previo) {
         if (cuenta && this.cupos.atar(usuario, cuenta, ahora) === "cuenta-de-otro") return { ok: false, motivo: "cuenta-de-otro" };
+        // Un canje de antes de la llave (o sin la ficha leída) también queda atado a su correo.
+        if (p.conLaLlave && p.correo) anotarCorreoDelCanje(this.sql, { lote: String(previo.lote), usuario, huella: p.correo }, ahora);
         return { ok: true, repetido: true, sorteosSumados: 0, lote: String(previo.lote), altaNueva: false };
       }
       const c = this.filas("SELECT lote, vence, usos_max, usos, sorteos, dias, anulado FROM cupones WHERE huella = ?", h)[0];
@@ -241,6 +257,8 @@ export class Altas {
       if (Number(c.usos) >= Number(c.usos_max)) return { ok: false, motivo: "cupon-usado" };
       const lote = String(c.lote);
       if (this.filas("SELECT 1 AS n FROM canjes WHERE lote = ? AND usuario = ?", lote, usuario).length) return { ok: false, motivo: "lote-usado" };
+      const correo = p.conLaLlave && p.correo ? p.correo : null;
+      if (p.conLaLlave && algunoCanjeoElLote(this.sql, lote, delMismoCorreo(this.sql, usuario, correo ? [correo] : []))) return { ok: false, motivo: "lote-usado" };
       if (cuenta && this.cupos.cuentaDeOtro(usuario, cuenta)) return { ok: false, motivo: "cuenta-de-otro" };
       const sorteos = Number(c.sorteos);
       const altaNueva = this.filas("SELECT 1 AS n FROM altas WHERE usuario = ?", usuario).length === 0;
@@ -251,10 +269,34 @@ export class Altas {
       this.sql.exec("INSERT INTO canjes (huella, usuario, lote, creado) VALUES (?, ?, ?, ?)", h, usuario, lote, ahora);
       if (altaNueva) this.sql.exec("INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) VALUES (?, 'cupon', ?, NULL, NULL, 'autorizada', ?, ?)", usuario, `cupon:${h}`, ahora, ahora);
       this.cupos.otorgar({ usuario, cuenta: null, origen: "cupon", ref: `cupon:${h}:${usuario}`, sorteos, dias: Number(c.dias) }, ahora);
+      // Con la llave, su correo queda atado a este lote: la misma persona con la llave ya no lo canjea otra vez.
+      if (correo) anotarCorreoDelCanje(this.sql, { lote, usuario, huella: correo }, ahora);
       // Ya se comprobó que no choca: si igual no ata, se deshace todo.
       if (cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") throw new Error("canje-atar");
       return { ok: true, repetido: false, sorteosSumados: sorteos, lote, altaNueva };
     });
+  }
+
+  /**
+   * Con la llave: si para canjear este cupón hay que saber ya el correo de la persona (su ficha). Solo si el código existe, vale
+   * (sin anular, sin vencer, con usos), no es repetido, la persona no tiene otro del lote, alguna persona de la llave ya canjeó
+   * ese lote y lo que el portero ya sabe (`delMismoCorreo`) no la ata a ninguna. En todo lo demás, el canje no necesita la
+   * ficha: un código que no sirve o uno repetido no la pide, y el correo de un canje bueno se anota después, de fondo
+   * (`anotarCorreoDeUnCanje`). Solo lee, sin esperas.
+   */
+  pideElCorreoParaCanjear(huella: string, usuario: string, ahora: number): boolean {
+    if (this.filas("SELECT 1 AS n FROM canjes WHERE huella = ? AND usuario = ?", huella, usuario).length) return false;
+    const c = this.filas("SELECT lote, vence, usos_max, usos, anulado FROM cupones WHERE huella = ?", huella)[0];
+    if (!c || Number(c.anulado) || ahora > Number(c.vence) || Number(c.usos) >= Number(c.usos_max)) return false;
+    const lote = String(c.lote);
+    if (this.filas("SELECT 1 AS n FROM canjes WHERE lote = ? AND usuario = ?", lote, usuario).length) return false;
+    if (this.filas("SELECT 1 AS n FROM canjes WHERE lote = ? AND substr(usuario, 1, 3) = 'v1:' LIMIT 1", lote).length === 0) return false;
+    return !algunoCanjeoElLote(this.sql, lote, delMismoCorreo(this.sql, usuario));
+  }
+
+  /** Anota, después del canje, la huella del correo de quien canjeó `lote` con su cuenta del proveedor (`anotarCorreoDelCanje`). */
+  anotarCorreoDeUnCanje(p: { lote: string; usuario: string; huella: string }, ahora: number): void {
+    anotarCorreoDelCanje(this.sql, p, ahora);
   }
 
   /**
@@ -492,8 +534,11 @@ export class Altas {
     const creados = Number(f?.creados ?? 0);
     if (!creados) return null;
     const canjeados = Number(this.filas("SELECT COUNT(*) AS n FROM canjes WHERE lote = ?", lote)[0]?.n ?? 0);
+    // Las personas de la llave (`v1:`) canjean sin cuenta: cada una cuenta como la suya. Sin nombrar `derechos.pagador`, que
+    // puede faltar.
     const d = this.filas(
-      "SELECT COUNT(DISTINCT d.cuenta) AS cuentas, COALESCE(SUM(d.usados), 0) AS usados FROM canjes k JOIN derechos d ON d.ref = 'cupon:' || k.huella || ':' || k.usuario WHERE k.lote = ?",
+      "SELECT COUNT(DISTINCT d.cuenta) + COUNT(DISTINCT CASE WHEN d.cuenta IS NULL AND k.usuario LIKE 'v1:%' THEN k.usuario END) AS cuentas, " +
+        "COALESCE(SUM(d.usados), 0) AS usados FROM canjes k JOIN derechos d ON d.ref = 'cupon:' || k.huella || ':' || k.usuario WHERE k.lote = ?",
       lote,
     )[0];
     const anulados = Number(f?.anulados ?? 0);

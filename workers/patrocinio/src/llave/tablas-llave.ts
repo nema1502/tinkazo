@@ -16,6 +16,16 @@
 import type { Sql } from "../cupos";
 import { NOMBRES_DE_UNIONES, TABLAS_DE_UNIONES } from "./uniones";
 
+/**
+ * La huella del correo de quien canjeó un lote con su cuenta del proveedor, con la llave prendida (`mismo-correo.ts`), #552: así
+ * la misma persona no vuelve a canjear ese lote con la llave, aunque nunca haya pedido el regalo de bienvenida. Opcional: si no se
+ * pudo crear, el canje sale como antes (sin ese lazo), queda en `faltan` y no apaga ni las rutas, ni la alarma, ni las uniones.
+ */
+export const TABLAS_DE_CANJES_CORREO: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
+  ["canjes_correo", "CREATE TABLE IF NOT EXISTS canjes_correo (lote TEXT NOT NULL, usuario TEXT NOT NULL, huella_correo TEXT NOT NULL, creado INTEGER NOT NULL, PRIMARY KEY (lote, usuario))"],
+  ["canjes_correo_huella", "CREATE INDEX IF NOT EXISTS canjes_correo_huella ON canjes_correo (huella_correo, lote)"],
+];
+
 /** Cada consulta con un nombre fijo, para saber cuál faltó. Son las del contrato, en su orden. */
 export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
   ["personas", "CREATE TABLE IF NOT EXISTS personas (persona TEXT PRIMARY KEY, huella_correo TEXT, creada INTEGER NOT NULL, ultimo INTEGER NOT NULL, sesion_desde INTEGER NOT NULL DEFAULT 0, bloqueada INTEGER NOT NULL DEFAULT 0)"],
@@ -66,19 +76,22 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
   ["frenos_ip", "CREATE TABLE IF NOT EXISTS frenos_ip (grupo TEXT NOT NULL, dia TEXT NOT NULL, creaciones INTEGER NOT NULL DEFAULT 0, entradas INTEGER NOT NULL DEFAULT 0, regalos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (grupo, dia))"],
   // 18-dic: las cuentas de antes (`uniones.ts`). Opcionales: sin ellas se apagan las uniones y lo demás de la llave sigue.
   ...TABLAS_DE_UNIONES,
+  // 18-dic (#552): el correo de los canjes con la cuenta del proveedor. Opcional, como las de arriba.
+  ...TABLAS_DE_CANJES_CORREO,
 ];
 
 /** Los estados de `sellos_llave` con la intención viva: los que el índice único no deja repetir. */
 export const ESTADOS_DE_INTENCION_VIVA = ["reservado", "enviado", "ok", "ajeno-por-ver", "ajeno"] as const;
 
 /**
- * Las tablas y los índices de la llave sin los que lo demás sigue: los de las cuentas de antes (`uniones.ts`). Si falta alguno, las
- * uniones se apagan (`unionesListas`) y ni las rutas ni la alarma se frenan.
+ * Las tablas y los índices de la llave sin los que lo demás sigue: los de las cuentas de antes (`uniones.ts`) y el correo de los
+ * canjes (`TABLAS_DE_CANJES_CORREO`). Si falta alguno de las cuentas de antes, las uniones se apagan (`unionesListas`); si falta el
+ * correo de los canjes, el canje sale sin ese lazo. Ni las rutas ni la alarma se frenan.
  */
-export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = NOMBRES_DE_UNIONES;
+export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = [...NOMBRES_DE_UNIONES, ...TABLAS_DE_CANJES_CORREO.map(([n]) => n)];
 
-/** Si las tablas de las cuentas de antes están: sin ellas, nada se une ni se lee de ellas. */
-export const unionesListas = (t: Pick<EstadoDeTablasLlave, "faltan">): boolean => !t.faltan.some((n) => TABLAS_OPCIONALES_DE_LLAVE.includes(n));
+/** Si las tablas de las cuentas de antes están: sin ellas, nada se une ni se lee de ellas. Las del correo de los canjes no cuentan. */
+export const unionesListas = (t: Pick<EstadoDeTablasLlave, "faltan">): boolean => !t.faltan.some((n) => NOMBRES_DE_UNIONES.includes(n));
 
 export interface EstadoDeTablasLlave {
   /** Si falta alguna tabla o columna: las rutas de la llave contestan 503 `apagado` `tablas-llave`. */
@@ -97,8 +110,8 @@ export interface EstadoDeTablasLlave {
 
 /**
  * Las tablas de la llave que van al exporte semanal (las del contrato), con su consulta y en un orden fijo: las personas, sus
- * cuentas, los regalos únicos, los sellos, las selladoras, el índice del libro y las uniones de las cuentas de antes. Los desafíos
- * y los frenos por dirección son de paso y no van.
+ * cuentas, los regalos únicos, los sellos, las selladoras, el índice del libro, las uniones de las cuentas de antes y el correo de
+ * los canjes. Los desafíos y los frenos por dirección son de paso y no van.
  */
 export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
   ["personas", "SELECT * FROM personas ORDER BY creada, persona"],
@@ -108,6 +121,7 @@ export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta:
   ["selladoras", "SELECT * FROM selladoras ORDER BY cuenta"],
   ["huellas_del_libro", "SELECT * FROM huellas_del_libro ORDER BY creado, usuario, huella"],
   ["uniones", "SELECT * FROM uniones ORDER BY creado, usuario"],
+  ["canjes_correo", "SELECT * FROM canjes_correo ORDER BY creado, lote, usuario"],
 ];
 
 /** Lo que la llave suma al exporte: las tablas que se pudieron leer y los nombres de las que no. */
@@ -257,6 +271,6 @@ export function crearTablasDeLlave(sql: Sql, o: OpcionesDeTablasLlave = {}): Est
   const opcionales = faltan.filter((n) => COLUMNAS_OPCIONALES_DE_LLAVE.includes(n) || TABLAS_OPCIONALES_DE_LLAVE.includes(n));
   const deSellos = "sellos_llave.";
   opcionalesQueFaltan.set(sql, new Set(opcionales.filter((n) => n.startsWith(deSellos)).map((n) => n.slice(deSellos.length))));
-  const deUniones = faltan.filter((n) => TABLAS_OPCIONALES_DE_LLAVE.includes(n)).length;
-  return { sinLlaves: faltan.length > deUniones, sinCierre: faltan.length > opcionales.length, faltan, error };
+  const deTablasOpcionales = faltan.filter((n) => TABLAS_OPCIONALES_DE_LLAVE.includes(n)).length;
+  return { sinLlaves: faltan.length > deTablasOpcionales, sinCierre: faltan.length > opcionales.length, faltan, error };
 }
