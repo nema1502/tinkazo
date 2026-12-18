@@ -127,7 +127,11 @@ async function enOficial<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Lo que la prueba anterior dejó bajando (la billetera del proveedor de una lectura) termina antes de empezar: si no, su lectura
+  // se cuenta en esta, con lo que esta prepara.
+  await vi.dynamicImportSettled();
+  await new Promise((r) => setTimeout(r, 0));
   vi.resetModules();
   h.nombres = ["Ana", "Beto"];
   h.cargar = () => new Promise(() => undefined);
