@@ -700,13 +700,17 @@ function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null): P
   esperandoLecturas = true;
   const desde = Date.now();
   let hecho = false;
+  let pedidoHace = 0;
   const mirar = (): void => {
     if (hecho) return;
     const datos = datosDeLaPagina();
     const vencida = Date.now() - desde >= TOPE_DE_LAS_LECTURAS_MS;
     if (datos && !vencida && faltanLecturas(datos)) {
-      // Lo que no se pudo leer (Mis sorteos que no bajó, la activación pasado su reintento) se vuelve a pedir.
-      leerDeFondo(() => repintarElBoton?.());
+      // Lo que no se pudo leer (Mis sorteos que no bajó, la activación pasado su reintento) se vuelve a pedir, una vez por segundo.
+      if (Date.now() - pedidoHace >= 1_000) {
+        pedidoHace = Date.now();
+        leerDeFondo(() => repintarElBoton?.());
+      }
       return;
     }
     hecho = true;
