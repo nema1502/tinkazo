@@ -5,6 +5,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { guirnalda } from "../navidad";
+import { crearNavidad3D } from "./carrera-navidad-3d";
 import { LLAMA_ALTO } from "./carrera-forma";
 import {
   TAM3D, ZC, altoPostePorton, camara3D, colocar, corrimientoLider, escala3D, escalaMarca, finishPostOpacity, MARCA_ALTO, PUNTOS_LLAMA,
@@ -368,6 +369,8 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);
   const basura = new Basura();
   const piezas = crearPiezas(basura, o.navidad);
+  // El árbol, las luces de la tribuna y la nieve (`carrera-navidad-3d.ts`): detrás de la pista, donde no corre nadie.
+  const fiesta = o.navidad ? crearNavidad3D(escena, basura, o.tema === "claro") : null;
   // La luz del tema (`carrera-luz.ts`): el día en el claro, el atardecer de siempre en el oscuro.
   const luz = luzDe(o.tema);
   // El color del horizonte: donde el cielo y la niebla se juntan.
@@ -686,6 +689,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
       if (malla.instanceColor) malla.instanceColor.needsUpdate = true;
       fijo.add(malla);
       tribuna = { malla, base, dummy };
+      fiesta?.armar(fijo, B, { tribuna: { x0, x1, frente: baseZ, pisos: tiers }, zPista: zTop, xMeta: xm });
       if (o.navidad) {
         const c = lienzo(400, 160);
         if (c) {
@@ -942,6 +946,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     sol.target.position.set(pose.mira[0], 0, pose.mira[2]);
     sol.position.set(pose.mira[0] + solDesde[0], solDesde[1], pose.mira[2] + solDesde[2]);
 
+    fiesta?.cuadro(e.t, camara);
     renderer.render(escena, camara);
 
     if (auditoria) {

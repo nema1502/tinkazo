@@ -1,5 +1,6 @@
 import { temporadaDe } from "../temporada";
 import { guirnaldas } from "../navidad-pixi";
+import { crearNavidad2D } from "./carrera-navidad-2d";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { auditaCon, paceFactor, params } from "../../state";
 import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
@@ -121,6 +122,8 @@ function crearEscena(k: Kit, d: Datos, navidad: boolean, fabrica3d: Fabrica3D | 
   etiquetas.sortableChildren = true;
   mundo.addChild(suelo, marcas, porton, raya, estelas, obstaculosG, corredoras, borlaCapa, etiquetas);
   S.scene.addChild(mundo);
+  // El árbol, las luces de la recta y la nieve (`carrera-navidad-2d.ts`): justo encima del suelo y en el cielo, debajo de todo lo demás.
+  const fiesta = navidad ? crearNavidad2D({ cielo, mundo, suelo }, S.dark) : null;
   const hud = new Container();
   S.hud.addChild(hud);
 
@@ -1301,6 +1304,7 @@ const MARGEN_LETRERO_Y = 0.5;
   function dibujar(t: number): void {
     const vz = cam.zoom || 1;
     if (!tres) pintarSuelo(t);
+    if (!tres) fiesta?.cuadro(t, cam.x, vz);
     const cuadroMarcha: [number, number, number, string | null, number][] = [];
     const llamasSolidos: [number, number, number, number, number, string | null][] = [];
     const gente3: Corredora3D[] = [];
@@ -1855,6 +1859,8 @@ const MARGEN_LETRERO_Y = 0.5;
     for (const c of enUso.values()) olvidarEtiqueta(c.etiqueta);
     pintarCielo();
     pintarMarcas();
+    // Los postes, como los pinta `pintarSuelo`: uno cada 0,2 anchos, hasta antes de la meta. El cable va solo en la recta.
+    fiesta?.armar({ w: P.w, h: P.h, u: P.u, metaX, pie: forma.y0 - 4 * P.u, postes: { primero: F0 + 0.1 * P.w, paso: 0.2 * P.w, desde: Xs, hasta: metaX - 40 * P.u } });
     pintarCinta();
     cartelClave = "";
     director3D = null;
@@ -1897,6 +1903,7 @@ const MARGEN_LETRERO_Y = 0.5;
       S.focoSobreTres();
       // El estadio y las llamas del 2D se apagan; las fichas de nombre pasan a la pantalla, sobre el 3D.
       cielo.visible = false;
+      fiesta?.apagar();
       suelo.visible = false;
       marcas.visible = false;
       porton.visible = false;
