@@ -776,12 +776,18 @@ describe("la orden y el pago con la llave", () => {
 });
 
 describe("lo que el portero atiende hoy con la llave", () => {
-  const atiende = async (e: ReturnType<typeof montar>) => (await e.llamar("comprado", "", null)).cuerpo;
+  /** Unir con el proveedor, como en el objeto (`c.unir`): sin eso no hay bolsa única que avisar. */
+  const conUnir = (e: ReturnType<typeof montar>): ReturnType<typeof montar> => {
+    const pollar = e.m.pollar as NonNullable<typeof e.m.pollar>;
+    e.contexto.unir ??= { verificar: (tk) => pollar.verificar(tk), ficha: (u) => pollar.fichaDelRegalo(u, "llave-unir"), turno: new TurnoDeFichas(e.m.hora), freno: new FrenoDeSellar() };
+    return e;
+  };
+  const atiende = async (e: ReturnType<typeof montar>) => (await conUnir(e).llamar("comprado", "", null)).cuerpo;
 
   it("el cupón y la venta, sin sesión y sin escribir nada", async () => {
     const e = montar();
     const antes = e.m.sql.exec("SELECT COUNT(*) AS n FROM derechos").toArray()[0]?.n;
-    const r = await atenderLlaveEnElObjeto({ ruta: "comprado", pedido: null, sesion: null, anfitrion: "pm.tinkazo.app", ip: IP } as PedidoLlave, e.contexto);
+    const r = await atenderLlaveEnElObjeto({ ruta: "comprado", pedido: null, sesion: null, anfitrion: "pm.tinkazo.app", ip: IP } as PedidoLlave, conUnir(e).contexto);
     expect(r).toEqual({ estado: 200, cuerpo: { cupon: true, venta: true, bolsa: true } });
     expect(e.m.sql.exec("SELECT COUNT(*) AS n FROM derechos").toArray()[0]?.n).toBe(antes);
     expect(e.m.pm.llamadas).toEqual([]);
@@ -791,7 +797,7 @@ describe("lo que el portero atiende hoy con la llave", () => {
     const e = montar();
     for (const clave of [AJUSTES_LLAVE.pausa, AJUSTE_PAUSA]) {
       e.m.cupos.fijarAjuste(clave, "1", e.m.hora());
-      expect(await atiende(e), clave).toEqual({ cupon: false, venta: false, bolsa: true });
+      expect(await atiende(e), clave).toEqual({ cupon: false, venta: false });
       e.m.cupos.fijarAjuste(clave, "0", e.m.hora());
     }
     expect(await atiende(montar({}, { sinComprado: true }))).toEqual({ cupon: false, venta: false, bolsa: true });
@@ -808,6 +814,27 @@ describe("lo que el portero atiende hoy con la llave", () => {
     expect(problemaDeRespuesta("comprado", 200, { cupon: true, venta: false })).toBeNull();
     expect(problemaDeRespuesta("comprado", 200, { cupon: true, venta: false, bolsa: true })).toBeNull();
     expect(problemaDeRespuesta("comprado", 200, { cupon: true, venta: false, bolsa: "si" })).not.toBeNull();
+  });
+
+  it("dice que tiene la bolsa única solo si unir puede salir: sin pausa de las uniones ni de la llave, con el proveedor y con el pagador (#570)", async () => {
+    const pausaDeUniones = conUnir(montar());
+    pausaDeUniones.m.cupos.fijarAjuste(AJUSTES_LLAVE.union, "1", pausaDeUniones.m.hora());
+    expect(await atiende(pausaDeUniones)).toEqual({ cupon: true, venta: true });
+    const sinProveedor = montar();
+    expect(await (await sinProveedor.llamar("comprado", "", null)).cuerpo).toEqual({ cupon: true, venta: true });
+    const sinPagador = conUnir(montar());
+    Object.defineProperty(sinPagador.m.cupos, "hayPagador", { get: () => false });
+    expect(await atiende(sinPagador)).toEqual({ cupon: true, venta: true });
+    for (const clave of [AJUSTES_LLAVE.pausa, AJUSTE_PAUSA]) {
+      const pausada = conUnir(montar());
+      pausada.m.cupos.fijarAjuste(clave, "1", pausada.m.hora());
+      expect(await atiende(pausada), clave).not.toHaveProperty("bolsa");
+    }
+    // Y unir contesta lo mismo: apagado por la misma razón.
+    const ana = await pausaDeUniones.entra("ana");
+    expect(await pausaDeUniones.llamar("unir", ana.sesion, { pollar: "pollar-token-de-prueba-1234567890" })).toEqual({ estado: 503, cuerpo: { motivo: "apagado", detalle: "pausa" } });
+    const beto = await sinProveedor.entra("beto");
+    expect(await sinProveedor.llamar("unir", beto.sesion, { pollar: "pollar-token-de-prueba-1234567890" })).toEqual({ estado: 503, cuerpo: { motivo: "apagado", detalle: "pollar" } });
   });
 
   it("si lo de lo comprado no se pudo armar por una falla del objeto, no se sabe: 503 apagado, no que no atiende nada", async () => {

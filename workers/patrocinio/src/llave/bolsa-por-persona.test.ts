@@ -9,8 +9,9 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { Administracion } from "../admin";
 import { SECRETO_CUPON, montarAltas } from "../altas-prueba";
-import { DIA_MS } from "../config";
+import { AJUSTE_PAUSA, DIA_MS } from "../config";
 import type { Limites } from "../cupos";
+import { TECHO_ALTAS_BOLSA_DIA } from "../rutas-altas";
 import { Personas } from "./personas";
 import { crearTablasDeLlave } from "./tablas-llave";
 
@@ -335,6 +336,42 @@ describe("el gratis del mes es de la persona: uno por mes entre los dos caminos"
     expect(mayor).toBeLessThanOrEqual(100);
   });
 
+  it("unida solo por su cuenta G: el gratis que ya recibió ese usuario este mes cuenta, por los dos caminos", async () => {
+    const e = montar();
+    const ana = persona(1);
+    const g = Keypair.random().publicKey();
+    const personas = new Personas(e.m.sql, e.m.cupos);
+    personas.entrar({ persona: ana, huella: CORREO_ANA }, e.m.hora());
+    expect(personas.darRegalo({ persona: ana, huella: CORREO_ANA, ...reglas }, e.m.hora())).toMatchObject({ dado: true });
+    e.m.mover(DICIEMBRE + DIA_MS - e.m.hora());
+    // En diciembre, antes de unirse, Beto recibe su primer regalo por el proveedor con la cuenta G.
+    const google = e.m.persona("usr_beto", g);
+    expect((await e.m.gratis(google.token)).cuerpo).toMatchObject({ regalo: "dado" });
+    // La unión no nombra a usr_beto: es la de su cuenta G (`cuenta:G`), y por esa cuenta su sesión llega a la persona.
+    e.unir(`cuenta:${g}`, ana, g);
+    expect(e.m.cupos.personaUnida({ cuenta: g })).toBe(ana);
+    expect((await e.m.gratis(google.token)).cuerpo).toMatchObject({ regalo: "ya" });
+    expect(personas.darRegalo({ persona: ana, huella: CORREO_ANA, ...reglas }, e.m.hora())).toEqual({ dado: false, motivo: "ya" });
+    expect(e.filas().filter((f) => f.origen === "gratis").map((f) => f.usuario)).toEqual([ana, "usr_beto"]);
+  });
+
+  it("unida solo por su cuenta G: el regalo de ese usuario de un mes anterior hace del de este mes una renovación de la persona", async () => {
+    const e = montar();
+    const ana = persona(1);
+    const g = Keypair.random().publicKey();
+    const google = e.m.persona("usr_beto", g);
+    expect((await e.m.gratis(google.token)).cuerpo).toMatchObject({ regalo: "dado" });
+    e.unir(`cuenta:${g}`, ana, g);
+    expect(e.m.altas.laPersonaRecibioAlguna(ana)).toBe(true);
+    e.m.mover(DICIEMBRE + DIA_MS - e.m.hora());
+    expect((await e.m.gratis(google.token)).cuerpo).toMatchObject({ regalo: "dado", sorteosSumados: 5 });
+    const delMes = e.m.sql.exec("SELECT usuario, cuenta, pagador, ref FROM derechos WHERE substr(ref, 1, 4) = 'mes:'").toArray();
+    expect(delMes).toEqual([{ usuario: ana, cuenta: null, pagador: "portero", ref: `mes:2026-12:${ana}` }]);
+    const personas = new Personas(e.m.sql, e.m.cupos);
+    personas.entrar({ persona: ana, huella: CORREO_ANA }, e.m.hora());
+    expect(personas.darRegalo({ persona: ana, huella: CORREO_ANA, ...reglas }, e.m.hora())).toEqual({ dado: false, motivo: "ya" });
+  });
+
   it("quien no está unido recibe el gratis de siempre en cada camino", async () => {
     const e = montar();
     const ana = persona(1);
@@ -362,6 +399,40 @@ describe("el acceso de una cuenta de antes unida cuenta la bolsa de su persona",
     expect((await e.m.abrir(google.token)).estado).not.toBe(403);
     // Y con la cuenta del proveedor sella con lo de la persona.
     expect(e.porProveedor(g).r).toMatchObject({ ok: true });
+  });
+
+  it("el alta por la bolsa pasa por los frenos de siempre: la pausa a mano, el piso de créditos y un techo por día", async () => {
+    const altasPorLaBolsa = (e: ReturnType<typeof montar>) => Number(e.m.sql.exec("SELECT COUNT(*) AS n FROM altas WHERE substr(ref, 1, 6) = 'bolsa:'").toArray()[0]?.n);
+    // Pausada a mano: ni el estado ni abrir la crean, y abrir no llama a nadie.
+    const pausada = montar();
+    pausada.deLaLlave(persona(1), 3);
+    pausada.unir("usr_ana", persona(1));
+    pausada.m.cupos.fijarAjuste(AJUSTE_PAUSA, "1", pausada.m.hora());
+    const ana = pausada.m.persona("usr_ana", Keypair.random().publicKey());
+    expect((await pausada.m.estado(ana.token)).cuerpo).toMatchObject({ acceso: "ninguno" });
+    expect((await pausada.m.abrir(ana.token)).estado).toBe(403);
+    expect(altasPorLaBolsa(pausada)).toBe(0);
+    // Sin créditos por encima del piso, tampoco.
+    const sinCreditos = montar();
+    sinCreditos.deLaLlave(persona(1), 3);
+    sinCreditos.unir("usr_ana", persona(1));
+    sinCreditos.m.pm.creditos = 0;
+    const ana2 = sinCreditos.m.persona("usr_ana", Keypair.random().publicKey());
+    expect((await sinCreditos.m.estado(ana2.token)).cuerpo).toMatchObject({ acceso: "ninguno" });
+    expect((await sinCreditos.m.abrir(ana2.token)).estado).toBe(403);
+    expect(altasPorLaBolsa(sinCreditos)).toBe(0);
+    // Con el techo del día lleno, la siguiente espera al día que viene.
+    const llena = montar();
+    for (let i = 0; i < TECHO_ALTAS_BOLSA_DIA; i++) {
+      const t = llena.m.hora();
+      llena.m.sql.exec("INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) VALUES (?, 'admin', ?, NULL, NULL, 'autorizada', ?, ?)", `usr_${i}`, `bolsa:usr_${i}`, t, t);
+    }
+    llena.deLaLlave(persona(1), 3);
+    llena.unir("usr_ana", persona(1));
+    const ana3 = llena.m.persona("usr_ana", Keypair.random().publicKey());
+    expect((await llena.m.estado(ana3.token)).cuerpo).toMatchObject({ acceso: "ninguno" });
+    llena.m.mover(DIA_MS + 1);
+    expect((await llena.m.estado(ana3.token)).cuerpo).toMatchObject({ acceso: "admin" });
   });
 
   it("sin sorteos en la bolsa, o sin estar unida, como siempre: sin acceso", async () => {

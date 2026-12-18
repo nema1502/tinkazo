@@ -1424,6 +1424,23 @@ export class Cupos {
   }
 
   /**
+   * Los regalos del proveedor (`origen` gratis, del proveedor) que caen en la bolsa de una persona, con la misma regla que la bolsa:
+   * los de sus cuentas de antes por usuario y por cuenta G. Así el gratis del mes ve también al usuario que llega a la persona solo
+   * por su cuenta G (`personaUnida({ cuenta })`), aunque no figure en `uniones`. Su `ref` y cuándo se dio. Vacío sin uniones, sin
+   * `derechos.pagador` o si `uniones` no se puede leer. Solo lee, con los mismos pocos valores siempre.
+   */
+  regalosDeAntes(persona: string): Array<{ ref: string; creado: number }> {
+    if (!this.hayPagador) return [];
+    return this.filasDeUniones(
+      `SELECT ref, creado FROM derechos WHERE origen = 'gratis' AND COALESCE(pagador, 'proveedor') = 'proveedor' AND (${deLasCuentasDeAntes("?")})`,
+      persona,
+      persona,
+      persona,
+      persona,
+    ).map((f) => ({ ref: String(f.ref), creado: Number(f.creado) }));
+  }
+
+  /**
    * El filtro de `derechos` de la bolsa de una persona, con sus enlaces: sus derechos del portero (`usuario` la persona y `pagador`
    * `portero`) y los del proveedor (`pagador` NULL o `proveedor`) de sus cuentas de antes, por usuario y por cuenta G. Con `cuenta`
    * (el sello por el proveedor), además los del proveedor de esa cuenta, aunque la unión no la tenga anotada. Nada se mueve de fila:
@@ -1519,6 +1536,11 @@ export class Cupos {
     this.sql.exec("UPDATE derechos SET cuenta = ? WHERE usuario = ? AND cuenta IS NULL", cuenta, usuario);
     this.admitir(cuenta, String(alta.motivo) as MotivoAlta, ahora);
     return "ok";
+  }
+
+  /** Cuántas altas por la bolsa (`bolsa:<usuario>`) nacieron desde `desde`. Solo lee. */
+  altasPorLaBolsaDesde(desde: number): number {
+    return this.numero("SELECT COUNT(*) AS n FROM altas WHERE substr(ref, 1, 6) = 'bolsa:' AND creada > ?", desde);
   }
 
   /**

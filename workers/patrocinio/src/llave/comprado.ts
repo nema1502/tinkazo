@@ -33,7 +33,7 @@
  * la sesión, el código ni la orden: solo resultados fijos.
  */
 import type { Respuesta } from "../servicio";
-import { unionesListas } from "./tablas-llave";
+import { porQueNoSeUne } from "./rutas-unir";
 import { ERRORES, type Motivo, type OrdenDeLaPersona, type PedidoCupon, type PedidoOrden, type PedidoPago, type SorteosDeLaPersona } from "../../../../src/llave/contrato-portero";
 import { huella, normalizar } from "../altas";
 import { AJUSTE_VENTA_PAUSADA, type Cobros, type FilaOrden, enlaceDePago, estaCerrada, memoIdDe, normalizarOrden, notaDe, productoPorUnidad, puedeHonrarse, usdcTexto } from "../cobros";
@@ -277,9 +277,11 @@ const comprado: ManejadorLlave = (_p, c) => {
     libre && !!d.cobros && !!d.destino && !!d.lector && d.ventaAbierta() && ajuste(AJUSTE_VENTA_PAUSADA) !== "1" && !d.fueraDelPiloto() && vendibleConLaLlave(c.cfg.precios).length > 0;
   const venta = abierta && c.cupos.gastoDeBolsa("sello", c.reloj()) < limitesDeTitular(c.cfg, ajuste).topeGeneral;
   // `bolsa` (#570): este portero junta los sorteos de una persona y los de sus cuentas de antes unidas en una sola bolsa, que se
-  // usa desde los dos caminos. Solo con las tablas de las uniones: sin ellas cada camino ve lo suyo. Con eso el sitio ofrece la
-  // llave también a quien ya usaba su cuenta del proveedor, sin que pierda nada. Un portero de antes no lo dice.
-  return { estado: 200, cuerpo: { cupon, venta, ...(unionesListas(c.tablas) ? { bolsa: true } : {}) } };
+  // usa desde los dos caminos. Solo si unir puede salir de verdad (`porQueNoSeUne`), con la columna del pagador (sin ella no hay
+  // bolsa) y sin la llave ni las altas en pausa: con eso el sitio ofrece la llave también a quien ya usaba su cuenta del
+  // proveedor, sin que pierda nada. Sin el aviso, todo como antes. Un portero de antes no lo dice.
+  const bolsa = porQueNoSeUne(c) === null && c.cupos.hayPagador && !enPausa(c);
+  return { estado: 200, cuerpo: { cupon, venta, ...(bolsa ? { bolsa: true } : {}) } };
 };
 
 /** Los manejadores de lo comprado con la llave, por ruta. */

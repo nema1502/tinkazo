@@ -172,6 +172,11 @@ export { AJUSTE_PAUSA };
 export const AJUSTE_CREDITOS = "creditos_ultimo";
 /** Cada cuánto se le puede pedir a Pollar que abra la cuenta de una misma persona (`/v1/alta/abrir`). */
 export const ESPERA_ABRIR_MS = 60_000;
+/**
+ * Las altas por la bolsa (#570, `altaPorLaBolsa`) que nacen en 24 horas, como mucho: cada una puede pedir abrir una cuenta. Las
+ * que no entran esperan al día siguiente, y mientras tanto la persona sella con la llave.
+ */
+export const TECHO_ALTAS_BOLSA_DIA = 50;
 /** La ventana de la vigilancia de firmas: las últimas 24 horas. */
 const VENTANA_FIRMAS_MS = 86_400_000;
 /**
@@ -539,10 +544,14 @@ export class PuertaAltas {
    * mano (`admin`, que el sitio de antes ya conoce) con la referencia `bolsa:<usuario>`. Quien ya tiene la suya o la de su cuenta,
    * o no está unido, o su persona no tiene sorteos, no cambia. Síncrono: se llama en la jugada que escribe.
    */
-  private altaPorLaBolsa(usuario: string, cuenta: string | null, ahora: number): FilaAlta | null {
+  private altaPorLaBolsa(usuario: string, cuenta: string | null, ahora: number, creditos: Creditos): FilaAlta | null {
     const ya = this.altaQueVale(usuario, cuenta);
     if (ya) return ya;
     if (!this.accesoPorLaBolsa(usuario, cuenta, ahora)) return null;
+    // Un alta nueva promete abrir una cuenta: los frenos de la bienvenida (la pausa a mano y el piso de créditos, `pausa`) y un
+    // techo por día.
+    if (this.pausa(creditos, this.d.cfg.creditosPorAlta, ahora) !== null) return null;
+    if (this.d.cupos.altasPorLaBolsaDesde(ahora - DIA_MS) >= TECHO_ALTAS_BOLSA_DIA) return null;
     this.d.cupos.darAltaPorLaBolsa(usuario, ahora);
     return this.d.cupos.altaDe(usuario);
   }
@@ -826,10 +835,12 @@ export class PuertaAltas {
     if (!this.altaQueVale(usuario, cuenta) && !this.accesoPorLaBolsa(usuario, cuenta, this.reloj())) return r(403, { motivo: "sin-acceso" });
     if (!cuenta) return r(409, { motivo: "sin-billetera" });
     const abierta = await this.abierta(cuenta, suya ?? this.d.cupos.altaDe(`cuenta:${cuenta}`));
+    // Los créditos, solo si el alta tendría que nacer por la bolsa (con su memoria de 60 s).
+    const creditosBolsa = !this.altaQueVale(usuario, cuenta) && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
 
     // Desde acá hasta llamar a Pollar, sin await: atar, mirar la espera y anotarla es una sola jugada.
     const ahora = this.reloj();
-    const alta = this.altaPorLaBolsa(usuario, cuenta, ahora);
+    const alta = this.altaPorLaBolsa(usuario, cuenta, ahora, creditosBolsa);
     if (!alta) return r(403, { motivo: "sin-acceso" });
     const atado = this.d.cupos.transaccion(() => {
       const a = alta.usuario === usuario && (alta.cuenta === null || !this.d.cupos.estaEnElLibro(cuenta)) ? this.d.cupos.atar(usuario, cuenta, ahora) : "ok";
@@ -884,10 +895,12 @@ export class PuertaAltas {
     // El regalo de bienvenida: los créditos se leen solo si todavía podría recibirlo (con su memoria de 60 s).
     const podriaRecibir = this.regaloAbierto() && !this.yaLoRecibio(usuario, ahora);
     const creditosRegalo = podriaRecibir && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
+    // Los de un alta por la bolsa, solo si tendría que nacer ahora (#570).
+    const creditosBolsa = !this.altaQueVale(usuario, cuenta) && this.accesoPorLaBolsa(usuario, cuenta, ahora) && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
 
     // Desde acá, sin await y con la misma hora de arriba: leer y escribir es una sola jugada. Una cuenta de antes unida sin alta
     // propia la recibe si la bolsa de su persona tiene sorteos (#570).
-    const alta = this.altaPorLaBolsa(usuario, cuenta, ahora);
+    const alta = this.altaPorLaBolsa(usuario, cuenta, ahora, creditosBolsa);
     if (alta && cuenta) {
       const atado = this.d.cupos.transaccion(() => {
         const a = alta.usuario === usuario && (alta.cuenta === null || !this.d.cupos.estaEnElLibro(cuenta)) ? this.d.cupos.atar(usuario, cuenta, ahora) : "ok";
@@ -930,14 +943,14 @@ export class PuertaAltas {
    */
   private yaLoRecibio(usuario: string, ahora: number, persona: string | null = null): boolean {
     // De una cuenta de antes unida, lo de su persona, por cualquiera de los dos caminos (#570).
-    if (persona !== null) return this.d.altas.laPersonaYaRecibio(persona, this.d.cfg.gratisMes, ahora);
+    if (persona !== null) return this.d.altas.laPersonaYaRecibio(persona, this.d.cfg.gratisMes, ahora, usuario);
     return this.d.cfg.gratisMes ? this.d.altas.recibioEsteMes(usuario, ahora) : this.d.altas.recibioBienvenida(usuario);
   }
 
   /** Si darle el gratis ahora sería renovarlo: con el gratis por mes, a quien ya lo recibió alguna vez (de una unida, su persona). */
   private esRenovacion(usuario: string, persona: string | null = null): boolean {
     if (!this.d.cfg.gratisMes) return false;
-    return persona !== null ? this.d.altas.laPersonaRecibioAlguna(persona) : this.d.altas.recibioBienvenida(usuario);
+    return persona !== null ? this.d.altas.laPersonaRecibioAlguna(persona, usuario) : this.d.altas.recibioBienvenida(usuario);
   }
 
   /**

@@ -368,12 +368,12 @@ export class Altas {
       // Sin alta propia, la de su cuenta: la que le dio quien organizó un sorteo que ganó, o un alta a mano.
       const deSuCuenta = !suya && cuenta ? this.cupos.altaDe(`cuenta:${cuenta}`) : null;
       const persona = p.persona ?? null;
-      const ya = persona !== null ? this.laPersonaYaRecibio(persona, mensual, ahora) : mensual ? this.recibioEsteMes(usuario, ahora) : this.recibioBienvenida(usuario);
+      const ya = persona !== null ? this.laPersonaYaRecibio(persona, mensual, ahora, usuario) : mensual ? this.recibioEsteMes(usuario, ahora) : this.recibioBienvenida(usuario);
       if (ya) {
         if (suya && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") return { ok: false, motivo: "cuenta-de-otro" };
         return { ok: true, regalo: "ya", sorteosSumados: 0, altaNueva: false, causa: null, ...(mensual ? { renovado: false } : {}) };
       }
-      const renovado = mensual && (persona !== null ? this.laPersonaRecibioAlguna(persona) : this.recibioBienvenida(usuario));
+      const renovado = mensual && (persona !== null ? this.laPersonaRecibioAlguna(persona, usuario) : this.recibioBienvenida(usuario));
       const delMes = instanteDelGratisMes(ahora);
       if (p.pausada) return { ok: false, motivo: "altas-pausadas" };
       // La renovación de una cuenta de antes unida es de su persona (#570): va a la persona, del portero y sin cuenta, como la que
@@ -449,23 +449,33 @@ export class Altas {
 
   /**
    * Si la persona de la llave (#570) ya recibió lo que le toca, por cualquiera de los dos caminos: con el gratis por mes, lo de este
-   * mes (su renovación, su primer regalo de la llave dado este mes, o lo de este mes de alguna de sus cuentas de antes unidas); sin
-   * él, alguna vez. Solo lee.
+   * mes (su renovación, su primer regalo de la llave dado este mes, o lo de este mes de alguna de sus cuentas de antes); sin él,
+   * alguna vez. Sus cuentas de antes son las de `uniones`, el `usuario` que pregunta (el que llegó a la persona, también solo por su
+   * cuenta G) y los regalos del proveedor que caen en su bolsa (`regalosDeAntes`): la misma regla que la bolsa. Solo lee.
    */
-  laPersonaYaRecibio(persona: string, mensual: boolean, ahora: number): boolean {
-    const unidos = this.cupos.usuariosDeAntes(persona);
-    if (!mensual) return this.laPersonaRecibioAlguna(persona);
+  laPersonaYaRecibio(persona: string, mensual: boolean, ahora: number, usuario: string | null = null): boolean {
+    if (!mensual) return this.laPersonaRecibioAlguna(persona, usuario);
     const mes = mesBolivia(instanteDelGratisMes(ahora));
     if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDelMes(persona, mes)).length > 0) return true;
     const primero = this.filas("SELECT creado FROM derechos WHERE ref = ?", `${REF_DEL_REGALO_DE_LA_LLAVE}${persona}`)[0];
     if (primero !== undefined && mesBolivia(instanteDelGratisMes(Number(primero.creado))) === mes) return true;
-    return unidos.some((u) => this.recibioEsteMes(u, ahora));
+    if (this.cuentasDeAntes(persona, usuario).some((u) => this.recibioEsteMes(u, ahora))) return true;
+    return this.cupos.regalosDeAntes(persona).some((r) => r.ref.startsWith(`mes:${mes}:`) || (r.ref.startsWith(PREFIJO_BIENVENIDA) && mesBolivia(instanteDelGratisMes(r.creado)) === mes));
   }
 
-  /** Si la persona de la llave (#570) recibió alguna vez su primer regalo, por la llave o con alguna de sus cuentas de antes. Solo lee. */
-  laPersonaRecibioAlguna(persona: string): boolean {
+  /**
+   * Si la persona de la llave (#570) recibió alguna vez su primer regalo, por la llave o con alguna de sus cuentas de antes (las de
+   * `laPersonaYaRecibio`). Solo lee.
+   */
+  laPersonaRecibioAlguna(persona: string, usuario: string | null = null): boolean {
     if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", `${REF_DEL_REGALO_DE_LA_LLAVE}${persona}`).length > 0) return true;
-    return this.cupos.usuariosDeAntes(persona).some((u) => this.recibioBienvenida(u));
+    if (this.cuentasDeAntes(persona, usuario).some((u) => this.recibioBienvenida(u))) return true;
+    return this.cupos.regalosDeAntes(persona).length > 0;
+  }
+
+  /** Los usuarios del proveedor unidos a la persona y el que pregunta, sin repetir. Solo lee. */
+  private cuentasDeAntes(persona: string, usuario: string | null): string[] {
+    return [...new Set([...(usuario !== null ? [usuario] : []), ...this.cupos.usuariosDeAntes(persona)])];
   }
 
   /** Si los gratis de cada mes de esta persona del proveedor salen solo por la llave: empezó con ella (`empezoConLaLlave`). Solo lee. */

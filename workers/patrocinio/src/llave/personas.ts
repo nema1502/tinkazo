@@ -448,6 +448,8 @@ export class Personas {
       const d = this.filas(`SELECT MIN(creado) AS creado FROM derechos WHERE ref IN (${parte.map(() => "?").join(", ")})`, ...parte)[0];
       if (d && d.creado !== null && d.creado !== undefined) primero = primero === null ? Number(d.creado) : Math.min(primero, Number(d.creado));
     }
+    // Y los regalos del proveedor que caen en su bolsa por la cuenta G, aunque su usuario no figure en `uniones`.
+    for (const r of this.cupos.regalosDeAntes(persona)) primero = primero === null ? r.creado : Math.min(primero, r.creado);
     return primero;
   }
 
@@ -476,8 +478,9 @@ export class Personas {
     const mes = mesBolivia(instanteDelGratisMes(ahora));
     if (mesBolivia(instanteDelGratisMes(primero)) === mes) return true;
     if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDelMes(persona, mes)).length > 0) return true;
-    // Lo de este mes de sus cuentas de antes unidas (#570): su regalo de bienvenida dado este mes o su renovación del mes.
-    if (this.cupos.usuariosDeAntes(persona).some((u) => this.altas.recibioEsteMes(u, ahora))) return true;
+    // Lo de este mes de sus cuentas de antes (#570), con la misma regla que el proveedor (`laPersonaYaRecibio`): las unidas y los
+    // regalos del proveedor que caen en su bolsa, también los de quien llega a la persona solo por su cuenta G.
+    if (this.altas.laPersonaYaRecibio(persona, true, ahora)) return true;
     const correos = new Set(this.filas("SELECT huella FROM regalos_unicos WHERE ref = ?", `${REF_REGALO_LLAVE}${persona}`).map((f) => String(f.huella)));
     if (huella !== null) correos.add(huella);
     return [...correos].some((h) => repetidasDelCorreo(this.sql, h).some((quien) => this.altas.recibioEsteMes(quien, ahora)));
