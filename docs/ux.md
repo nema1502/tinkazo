@@ -27,6 +27,40 @@ Una prueba con alguien que usaba la herramienta por primera vez (19 de octubre d
 6. **Ninguna ventana se corta.** Una ventana entra entera en la pantalla o se recorre por dentro; nada queda fuera de alcance, tampoco a 200 % de zoom. Lo revisa `scripts/audit-ui.mjs`.
 7. **Nada de tecnicismos en lo que ve quien sortea.** Nada de drand, bytes, firmas, hashes ni "XLM": lo técnico va plegado o en las páginas de seguridad y de verificar (ver [marca.md](marca.md)). Desde el 6 de noviembre de 2026 tampoco hay una cifra de la red a la vista (ni XLM, ni centavos, ni "comisión", ni "testnet"): hoy se dice "modo prueba" y "registro", y el costo de la red es "lo cubre Tinkazo en el plan Gratis". Lo que sí hace falta saber va en un plegado que se titula "Para quien quiera el detalle", o en Cómo funciona; las cifras medidas, con su fecha, en [deployments.md](deployments.md).
 8. **Lo que explica un selector o un botón va plegado detrás de una i** (20 de noviembre de 2026). Se entiende mirándolo: debajo no va ningún párrafo de ayuda a la vista. La explicación se abre con una i dibujada (un botón con blanco de toque de 48 px, nombre para el lector de pantalla y `aria-expanded`), cerrada de entrada, pegada a lo que explica y con el panel debajo de ella, para que al abrirlo no se corra nada de lo que se toca. Lo que frena algo no se pliega: se ve cuando pasa. El primero es el selector de modos: la i va debajo del marco de los tres botones, a la derecha (`#btn-modo-info` y `#modo-info` en `index.html`, armada en `src/ui/turnos.ts`), y abierta dice lo que hace el modo elegido y, en el Amigo secreto, que quien organiza ve el reparto y que se puede calcular. El tope de la lista y que con 2 o 3 personas no hay secreto salen a la vista en `#turnos-nota`, y la persona repetida, junto a Sellar. La i no ocupa un renglón propio: cuelga en el aire de debajo del marco, sobre el costado de Pegar lista, que le deja ese lado libre, así el cuadro de nombres sigue a la vista en un celular de 360 x 780. Si al abrirla el panel quedaría debajo de la barra de lo que sigue, la página baja lo justo para verlo entero. Excepción (9 de diciembre de 2026): la clave de un símbolo que se ve en el selector no se pliega, porque nada importante se cuenta solo con un símbolo. Es una sola línea corta, aparece solo cuando el símbolo está y no es un párrafo de ayuda: el primero es la estrella de los juegos recomendados, con su línea bajo el título Juego (`#rec-leyenda`), que se ve solo mientras alguna tarjeta lleva estrella.
+9. **El momento del sorteo no se interrumpe** (18 de diciembre de 2026). Desde el toque de Sortear o Sellar hasta que quien organiza cierra el resultado en grande no aparece nada nuevo: ni preparar el aparato, ni permisos, ni ventanas de Google o del proveedor de cuentas, ni el paso de la cuenta, ni términos, ni pagos, ofertas o compras, ni avisos de versión nueva, ni preguntas. Solo el desbloqueo de una llave ya preparada, o un error que de verdad frena, en una línea y con una acción. Lo de una sola vez va al entrar o al abrir la herramienta, y lo que se ofrece después va en el resultado. El detalle, en la sección que sigue.
+
+## El momento del sorteo (18 de diciembre de 2026)
+
+Cuando alguien sortea está en toda esa emoción: la sala mira la pantalla y espera. Desde el toque de Sortear o Sellar hasta que quien organiza cierra el resultado en grande no aparece nada nuevo. Ni preparar el aparato, ni permisos del navegador, ni ventanas de Google o del proveedor de cuentas, ni el paso de la cuenta, ni términos, ni pagos, ofertas o compras, ni avisos de versión nueva, ni preguntas.
+
+En ese tramo solo pueden aparecer dos cosas:
+
+- El desbloqueo de una llave que ya estaba preparada (la huella, la cara o el bloqueo del aparato), o la aprobación de una billetera ya conectada. Las dos van antes del show y nunca durante el anuncio.
+- Un error que de verdad frena el sorteo, en una línea junto al botón y con una sola acción.
+
+Si algo que frena se puede saber antes, se avisa antes. Con la lista en pantalla, el botón de sortear se convierte en la acción que destraba: Recibir mis 5 del mes, Usar un cupón, Dejá tu cuenta lista o Entrar. El toque de Sellar no descubre nada que se podía leer con la página quieta.
+
+Dónde va cada cosa:
+
+- Lo de una sola vez va al entrar o al abrir la herramienta, con Volver y con Ahora no: entrar, preparar el aparato, activar y proteger la cuenta, confirmar una compu nueva, unir cuentas, aceptar los términos, confirmar que el sorteo cuenta y renovar la sesión que está por vencer.
+- Lo que se ofrece después va en el resultado, cuando se cierra la pantalla grande: preparar el aparato para la próxima, sumar sorteos, pagar el premio y guardar el sorteo que no se grabó.
+- Lo que el toque necesita se baja y se lee con la página quieta: las piezas de la página, el estado de la cuenta, cuántos sorteos quedan y si el aparato sirve para la llave. El toque no espera una red para decidir qué ofrecer.
+- Durante el show y el anuncio, un error de fondo (la grabación, la sesión, la red) se dice con una línea calma en la pantalla grande. El motivo y su acción van en la página, al cerrarla. Nada con alerta encima de quien ganó.
+- La respuesta de un servidor no cambia el camino del sello en medio de un evento: el segundo premio se sella igual que el primero.
+
+Lo mismo vale para el celular de quien se anota en un evento con la fila esperando y para la pantalla del stand. Anotarse no pide cuenta, permisos ni datos que solo hacen falta después. Lo que hace falta para cobrar un premio se dice al anotarse y se resuelve después del evento, con un enlace propio.
+
+**Por qué.** El 18 de diciembre de 2026 se vio que preparar el aparato se ofrecía al tocar Sellar, con la sala esperando, porque ahí le hacía falta la firma al código. Ninguna revisión lo vio. Al decidir dónde va un paso, la pregunta es dónde está la persona, no dónde lo necesita el código.
+
+**Lo que hoy no cumple, con su issue.** El paso de la cuenta, preparar el aparato, la pregunta Este sorteo cuenta y Se te acabaron los sorteos salen al tocar Sellar (#557). El toque espera descargas y lecturas (#576). La grabación habla durante el anuncio (#573). El anuncio de un premio en dólares muestra los pasos para cobrar (#574). El registro de equipos pide entrar antes de anotar (#575). La prueba que recorre el sello en cada estado y el recorrido con `scripts/audit-flujo.mjs` van en #577.
+
+**Para revisar**, a mano hasta que lo mida la máquina:
+
+- [ ] Del toque de Sellar o Sortear al cierre del resultado en grande no se abre ninguna ventana, paso, oferta ni pregunta nueva. Se mira con cuenta nueva, cuenta de antes en un aparato nuevo, navegador sin almacenamiento, sin sorteos, sin acceso, tope del mes, llave sin preparar, llave perdida, grabación que falla y billetera propia. Solo se acepta el desbloqueo de una llave ya preparada o una línea de error con una acción.
+- [ ] Sin sorteos, sin acceso, sin la cuenta lista o con la red caída, el botón de sellar ya dice qué hacer antes del toque.
+- [ ] El toque de Sellar pasa a la espera sin esperar descargas ni lecturas, también con la red del evento lenta.
+- [ ] Durante el show y el resultado en grande no hay alertas, ni botones nuevos, ni ventanas del navegador o de la billetera.
+- [ ] En el celular de quien se anota, anotarse no pide cuenta ni permisos, y lo que hace falta para cobrar se dice al anotarse.
 
 ## Cómo está armado
 
@@ -403,6 +437,8 @@ Lo miden `scripts/audit-flujo.mjs --fallos` (la red de Stellar cortada, solo el 
 
 ## Dejá tu cuenta lista (11 de noviembre de 2026)
 
+**Contra la regla del momento del sorteo.** Que este paso se abra al tocar Sellar la lista o al sortear va contra esa regla (18 de diciembre de 2026, más arriba) y se mueve al entrar o al abrir la herramienta con el ingreso propio (#557). Hasta entonces, lo que sigue dice cómo funciona hoy.
+
 En modo Oficial, una cuenta de Google o de correo no queda lista al entrar: falta **activarla** (un toque, no se paga nada: lo cubre Tinkazo) y **protegerla** (el desbloqueo del celular o de la compu, o un código al correo), sin lo cual no puede sellar ni sortear con esa cuenta. Con `VITE_LLAVE` prendida hay otro camino: quien entró con Google, todavía no activó esa cuenta ni selló y tiene un aparato que sirve, prepara su aparato y sella sin este paso (ver La llave de quien organiza). Para los demás, «Dejá tu cuenta lista» es un paso a pantalla completa y obligatorio que tapa todo, también la cabecera, hasta que estén las dos partes (`src/ui/cuenta-lista.ts`; qué se ve en cada estado, `cuenta-lista-estado.ts`; cuándo se abre, `cuenta-lista-flujo.ts`).
 
 **Cuándo aparece.** Solo en modo Oficial con una cuenta de Google o de correo, y solo si falta algo y no sella con su aparato: al entrar (una cuenta nueva lo ve enseguida, sin esperar la red), al retomar la sesión, al tocar «Sellar la lista» (si no se sabe, revisa hasta 4 segundos con «Revisando tu cuenta…» en el botón), al tocar «Pagar» el servicio de una campaña de empresa (antes de cobrar nada: el paso termina en «Seguir» con «Ya podés pagar desde esta compu.» y quien organiza vuelve a tocar «Pagar», así la cuenta queda lista en la compu donde paga y no solo en la del evento) y al sortear (solo con lo que ya sabe, sin red: el sorteo se lanza solo desde la espera). También si el sello o el sorteo fallan por la cuenta. Nunca en Prueba, con Varial, en la demo, en el ensayo ni en el stand, y al entrar no se abre solo con un sorteo sellado sin sortear ni con la espera, la tarjeta del juego, la cortina o el estadio a la vista.
@@ -448,6 +484,8 @@ Sin el acceso por cupón en el build (`VITE_ALTA` apagado) y sin el plan B1 (`VI
 ## La llave de quien organiza (9 de diciembre de 2026, detrás de `VITE_LLAVE`, prendida en producción)
 
 Quien entró con Google puede sellar con su celular o su compu: su huella, su cara o la clave del aparato desbloquean el sello, y Tinkazo nunca la ve. Sin la bandera nada de esto existe y el sitio no cambia. Participar nunca la pide.
+
+**Contra la regla del momento del sorteo.** Hoy preparar el aparato se ofrece al tocar Sellar la lista, con Confirmá que sos vos y Preparar en el medio del sello. Va contra esa regla (18 de diciembre de 2026) y se mueve al entrar con el ingreso propio (#557): Entrar, la cuenta de Google y Preparar este aparato en la misma ventana, y al sellar solo el desbloqueo. Hasta entonces, lo que sigue dice cómo funciona hoy.
 
 **Lo que hay que explicar no va en las pantallas.** Qué guarda Tinkazo, por cuánto tiempo, y qué pasa si se pierde el aparato o se borran los datos del navegador está en los términos, en el recuadro Si sellás con tu huella, tu cara o tu PIN. Quién tiene la llave lo dice la tabla de Cómo funciona. Las pantallas no suman ni una línea por eso.
 
