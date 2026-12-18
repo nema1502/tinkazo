@@ -10,7 +10,6 @@ import { buscar, repetidos, vecesExacto } from "./buscar";
 import { contar, seCuentaPorPersona } from "./participaciones";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { esLineaDePersona } from "./campana/forma-persona";
-import "./iconos.css";
 import { enlazarAvisar, mostrarAvisar } from "./lista-avisar";
 
 /**

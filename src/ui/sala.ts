@@ -150,7 +150,8 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   back.dataset.url = url;
   const img = back.querySelector<HTMLImageElement>(".sala-qr img");
   const listo = img ? await pintarQr(img, url, Math.min(260, innerWidth * 0.2)) : false;
-  if (!listo) back.querySelector(".sala-qr")?.remove();
+  // Sin QR, Mandar al grupo se queda: es la otra forma de llegar a la lista.
+  if (!listo) back.querySelectorAll(".sala-qr img, .sala-qr p").forEach((e) => e.remove());
   ajustar();
 }
 

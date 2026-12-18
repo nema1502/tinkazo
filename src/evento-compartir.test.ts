@@ -50,23 +50,23 @@ describe("compartir el evento", () => {
     expect(texto).toContain("Feria");
   });
 
-  it("en la página: un botón Compartir con su ícono, y ningún enlace suelto con flecha", () => {
+  it("en la página: un botón Compartir, y ningún enlace suelto con flecha", () => {
     const html = readFileSync("evento.html", "utf8");
     const doc = new DOMParser().parseFromString(html, "text/html");
     const b = doc.getElementById("ev-compartir");
     expect(b?.tagName).toBe("BUTTON");
-    expect(b?.dataset.ico).toBe("compartir");
     expect(T.es[b?.dataset.i ?? ""]).toBe(b?.textContent);
     expect(doc.querySelector("main p.note > a[href='/']")).toBeNull();
-    expect(doc.querySelector("main")?.textContent ?? "").not.toContain("←");
+    expect(doc.querySelector("main")?.textContent ?? "").not.toContain("\u2190");
     for (const k of ["evCompartir", "evCompartirMsg", "evCompartirMsgSin", "evSortear"]) {
       for (const l of ["es", "en"] as const) {
         const v = String((T[l] as unknown as Record<string, unknown>)[k] ?? "");
         expect(v, `${l}.${k}`).not.toBe("");
-        expect(v).not.toMatch(/[;«»·—→←]/);
+        expect(v).not.toMatch(/[;«»\u00b7\u2014\u2192\u2190]/);
         if (l === "en") expect(v).toMatch(/^[\x20-\x7e]+$/);
       }
     }
-    expect(readFileSync("src/evento.ts", "utf8")).toContain('import "./iconos.css"');
+    // Las páginas de lectura no cargan la familia de íconos de la herramienta (ficha.test.ts): el botón va con su palabra.
+    expect(readFileSync("src/evento.ts", "utf8")).not.toContain("iconos.css");
   });
 });

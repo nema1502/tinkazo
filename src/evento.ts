@@ -31,7 +31,6 @@ import {
 import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { eventoEsDePrueba, veredictoConModo } from "./evento-modo";
 import { hayModoOficial } from "./stellar/config";
-import "./iconos.css";
 import { enlazarCompartir } from "./evento-compartir";
 
 /**

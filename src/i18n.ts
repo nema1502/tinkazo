@@ -3748,7 +3748,7 @@ export const T: Record<Lang, Dict> = {
     // Al nacer la ronda: la lista de personas en el orden pegado, con su enlace, nunca el reparto.
     amigoResultadoT: "Mandale a cada uno su enlace",
     amigoResultadoNota: "Por privado: cada enlace dice solo a quién le regala esa persona.",
-    amigoCopiar: "Copiar enlace",
+    amigoCopiar: "Copiar",
     // Cada fila manda el enlace de su persona (amigo-enlaces.ts): el menú del teléfono en el celular, WhatsApp en la compu.
     // El lector de pantalla oye a quién va. Lo ya enviado queda marcado en la fila, también después de recargar.
     amigoMandar: "Mandar",
@@ -7015,7 +7015,7 @@ export const T: Record<Lang, Dict> = {
     // When the round is born: the list of people in the pasted order, with their link, never the exchange.
     amigoResultadoT: "Send each person their link",
     amigoResultadoNota: "Privately: each link says only who that person gives to.",
-    amigoCopiar: "Copy link",
+    amigoCopiar: "Copy",
     // Each row sends its person their link (amigo-enlaces.ts). The screen reader hears who it goes to.
     amigoMandar: "Send",
     amigoMandarAria: "Send their link to {nombre}",

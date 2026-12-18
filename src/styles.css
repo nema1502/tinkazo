@@ -2607,7 +2607,12 @@
     .pantalla-body { flex: none; grid-template-columns: 1fr; align-items: start; }
     .pantalla.muchos .pantalla-ganadores { grid-template-columns: 1fr; }
   }
-  @media (max-width: 700px) { .sala-body { grid-template-columns: 1fr; } .sala-qr { display: none; } }
+  /* En el celular el QR no sirve (nadie escanea su propia pantalla): queda solo Mandar al grupo, debajo de la lista. */
+  @media (max-width: 700px) {
+    .sala-body { grid-template-columns: 1fr; }
+    .sala-qr { background: none; border: 0; box-shadow: none; padding: 0; align-self: stretch; }
+    .sala-qr :is(img, p) { display: none; }
+  }
 
   /* La lista en el celular, y buscarse en el comprobante. */
   .lista-pg input[type="search"], #v-buscar {
@@ -2616,9 +2621,9 @@
   }
   .buscar-out { min-height: 1.4em; font-weight: 800; margin-bottom: 12px; }
   /* Lo que se manda en un toque (docs/ux.md, principio 10): Avisar que no estoy en la lista del celular (src/lista-avisar.ts),
-     Compartir en la página del evento (src/evento-compartir.ts) y Mandar al grupo en la lista en grande (src/ui/sala.ts). Con
-     su ícono y escondidos de verdad: el display de los botones le gana al atributo hidden. Si no salió nada, el texto queda
-     a la vista para copiarlo a mano. */
+     Compartir en la página del evento (src/evento-compartir.ts) y Mandar al grupo en la lista en grande (src/ui/sala.ts). En
+     la herramienta con su ícono (las páginas de lectura no cargan la familia de íconos), y escondidos de verdad: el display
+     de los botones le gana al atributo hidden. Si no salió nada, el texto queda a la vista para copiarlo a mano. */
   #l-avisar, #ev-compartir, .sala-qr [data-mandar] { gap: 8px; --ico-lado: 20px; }
   #l-avisar[hidden], #ev-compartir[hidden] { display: none; }
   #l-avisar { margin: 0 0 12px; }

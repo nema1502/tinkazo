@@ -72,7 +72,7 @@ describe("la lista en grande se manda al grupo", () => {
       for (const l of ["es", "en"] as const) {
         const v = String((T[l] as unknown as Record<string, unknown>)[k] ?? "");
         expect(v, `${l}.${k}`).not.toBe("");
-        expect(v).not.toMatch(/[;«»·—→]/);
+        expect(v).not.toMatch(/[;«»\u00b7\u2014\u2192]/);
         if (l === "en") expect(v).toMatch(/^[\x20-\x7e]+$/);
       }
     }

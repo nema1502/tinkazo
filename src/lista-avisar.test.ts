@@ -62,20 +62,20 @@ describe("avisar que no estoy", () => {
     expect(decodeURIComponent(abiertas[0]?.split("?text=")[1] ?? "")).toContain("Nora Paz.");
   });
 
-  it("en la página: el botón nace escondido, con el ícono de compartir y su texto en los dos idiomas", () => {
+  it("en la página: el botón nace escondido, con su texto en los dos idiomas", () => {
     const doc = new DOMParser().parseFromString(readFileSync("lista.html", "utf8"), "text/html");
     const b = doc.getElementById("l-avisar");
     expect(b?.hasAttribute("hidden")).toBe(true);
-    expect(b?.dataset.ico).toBe("compartir");
     expect(T.es[b?.dataset.i ?? ""]).toBe(b?.textContent);
     for (const k of ["listaAvisar", "listaAvisarMsg"]) {
       for (const l of ["es", "en"] as const) {
         const v = String((T[l] as unknown as Record<string, unknown>)[k] ?? "");
         expect(v, `${l}.${k}`).not.toBe("");
-        expect(v).not.toMatch(/[;«»·—→]/);
+        expect(v).not.toMatch(/[;«»\u00b7\u2014\u2192]/);
         if (l === "en") expect(v).toMatch(/^[\x20-\x7e]+$/);
       }
     }
-    expect(readFileSync("src/lista.ts", "utf8")).toContain('import "./iconos.css"');
+    // Las páginas de lectura no cargan la familia de íconos de la herramienta (ficha.test.ts): el botón va con su palabra.
+    expect(readFileSync("src/lista.ts", "utf8")).not.toContain("iconos.css");
   });
 });
