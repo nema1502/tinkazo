@@ -98,6 +98,18 @@ describe("devolver a mano un sello con la llave", () => {
     expect(m.eventos).toEqual([["admin-llave-devuelto", { hash: H(1).slice(0, 8), motivo: "sin-diagnosticos", sorteos: 1, aNuevo: 0 }]]);
   });
 
+  it("con una cuenta de antes unida, lo que dice que le queda es toda la bolsa de la persona, lo mismo que ve ella", () => {
+    const m = montar();
+    const g = Keypair.random().publicKey();
+    m.cupos.otorgar({ usuario: "usr_ana", cuenta: g, origen: "cupon", ref: "cupon:x:usr_ana", sorteos: 4, dias: 90 }, T - DIA);
+    m.sql.exec("INSERT INTO uniones (usuario, persona, cuenta, via, creado) VALUES ('usr_ana', ?, ?, 'correo', ?)", ANA, g, T - DIA);
+    selloFallido(m.sql, m.cupos, H(1));
+    m.pendiente(H(1));
+    const r = m.devolver({ hash: H(1), ref: "evento-18dic" });
+    expect(r).toMatchObject({ estado: 200, cuerpo: { ok: true, devueltos: 1, sorteos: { quedan: 7 } } });
+    expect((r.cuerpo as { sorteos: { quedan: number } }).sorteos.quedan).toBe(m.cupos.quedanDeLaBolsa(ANA, m.ahora()).quedan);
+  });
+
   it("una sola vez por sello: repetirlo no suma nada, tampoco con otra referencia", () => {
     const m = montar();
     selloFallido(m.sql, m.cupos, H(1), { ganadores: 60 });

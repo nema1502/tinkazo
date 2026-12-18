@@ -296,6 +296,130 @@ export function recordarLoQueAtiende(red: string, valor: { cupon: boolean; venta
   }
 }
 
+/**
+ * La clave del aviso de la bolsa única del portero (#570), en el almacén del navegador (`localStorage`): así lo leen también el botón
+ * de sellar antes de que baje lo de la llave (`llave-temprana.ts`) y las otras pestañas. Es del portero: no lleva a nadie.
+ */
+export const claveDeLaBolsaUnica = (red: string): string => `tinkazo.llave.${red}.bolsa`;
+
+/**
+ * Cuánto vale el aviso de la bolsa única sin que el portero lo repita. Lo apaga un no del portero (`recordarBolsaUnica` con `false`),
+ * no el paso del tiempo: una pestaña quieta o un portero lento no hacen aparecer y desaparecer la oferta. El sitio vuelve a
+ * preguntar mucho antes (`llave-sello.ts`). Este tope es solo para un aviso que quedó olvidado en el navegador.
+ */
+export const VIDA_DE_LA_BOLSA_UNICA_MS = 24 * 3600_000;
+
+/**
+ * Anota lo que dijo el portero de `red` sobre la bolsa única: con `true`, la hora; con `false` (un portero de antes, o uno que volvió
+ * a su versión anterior), lo borra. Nunca lanza.
+ */
+export function recordarBolsaUnica(red: string, bolsa: boolean, ahora: number, almacen: (LeerYEscribir & { removeItem?(clave: string): void }) | null): void {
+  try {
+    if (bolsa) almacen?.setItem(claveDeLaBolsaUnica(red), JSON.stringify({ desde: Math.floor(ahora) }));
+    else almacen?.removeItem?.(claveDeLaBolsaUnica(red));
+  } catch {
+    /* sin almacén o lleno: se vuelve a preguntar */
+  }
+}
+
+/** Si el portero de `red` dijo que tiene la bolsa única y no dijo después que no (con el tope de un día). Sin el dato, no. Nunca lanza. */
+export function bolsaUnicaRecordada(red: string, ahora: number, almacen: SoloLeer | null): boolean {
+  try {
+    const texto = almacen?.getItem(claveDeLaBolsaUnica(red));
+    if (!texto) return false;
+    const x: unknown = JSON.parse(texto);
+    return typeof x === "object" && x !== null && vivo((x as Record<string, unknown>).desde, ahora, VIDA_DE_LA_BOLSA_UNICA_MS);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * La marca de la unión pendiente (#570), en el almacén del navegador: quien ya usaba su cuenta del proveedor preparó este aparato y
+ * su cuenta de siempre todavía no quedó unida a la llave. Mientras esté, sella por el camino de siempre, donde están sus sorteos
+ * (`caminoDeSello`). Es de la red y de quien está adentro.
+ */
+const claveDeLaUnionPendiente = (red: string, persona: string): string => `tinkazo.llave.${red}.unir.${persona}`;
+
+/** Pone (`pendiente`) o borra la marca de la unión pendiente de `persona` en `red`. Sin persona, nada. Nunca lanza. */
+export function anotarUnionPendiente(red: string, persona: string | null, pendiente: boolean, almacen: (LeerYEscribir & { removeItem?(clave: string): void }) | null): void {
+  if (!persona) return;
+  try {
+    if (pendiente) almacen?.setItem(claveDeLaUnionPendiente(red, persona), "1");
+    else almacen?.removeItem?.(claveDeLaUnionPendiente(red, persona));
+  } catch {
+    /* sin almacén: la llave sigue como antes */
+  }
+}
+
+/** Lo que vale la marca de una unión que el portero contestó que no sale (`anotarUnionSinVuelta`): esto y la hora. */
+const SIN_VUELTA = "no-une:";
+
+/**
+ * Cuánto no se vuelve a pedir una unión que el portero contestó que no sale (la cuenta de siempre es de otro correo, o ya está
+ * unida a otra persona): cada pedido le cuesta al portero una verificación con el proveedor, y la respuesta no cambia por insistir.
+ */
+export const VIDA_DE_LA_UNION_SIN_VUELTA_MS = 24 * 3600_000;
+
+/** Si la unión de `persona` en `red` quedó pendiente en este navegador, también la que no sale. Sin el dato, no. Nunca lanza. */
+export function unionPendiente(red: string, persona: string | null, almacen: SoloLeer | null): boolean {
+  if (!persona) return false;
+  try {
+    const v = almacen?.getItem(claveDeLaUnionPendiente(red, persona));
+    return v === "1" || (typeof v === "string" && v.startsWith(SIN_VUELTA));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Anota que el portero contestó que la unión de `persona` en `red` no sale: sigue pendiente (`unionPendiente`, por el camino de
+ * siempre), pero no se vuelve a pedir de fondo por un día (`unionSinVuelta`). Sin persona, nada. Nunca lanza.
+ */
+export function anotarUnionSinVuelta(red: string, persona: string | null, ahora: number, almacen: LeerYEscribir | null): void {
+  if (!persona) return;
+  try {
+    almacen?.setItem(claveDeLaUnionPendiente(red, persona), `${SIN_VUELTA}${ahora}`);
+  } catch {
+    /* sin almacén: la llave sigue como antes */
+  }
+}
+
+/** Si la unión de `persona` en `red` es una que el portero contestó que no sale, hace menos de un día. Sin el dato, no. Nunca lanza. */
+export function unionSinVuelta(red: string, persona: string | null, ahora: number, almacen: SoloLeer | null): boolean {
+  if (!persona) return false;
+  try {
+    const v = almacen?.getItem(claveDeLaUnionPendiente(red, persona));
+    return typeof v === "string" && v.startsWith(SIN_VUELTA) && vivo(Number(v.slice(SIN_VUELTA.length)), ahora, VIDA_DE_LA_UNION_SIN_VUELTA_MS);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Anota que la cuenta de siempre de `persona` quedó unida a la llave en `red` por la bolsa única (#570): reemplaza la marca de la
+ * unión pendiente. Con ella, si el portero deja de avisar la bolsa (volvió a su versión anterior), quien usa la cuenta del proveedor
+ * sella otra vez por el camino de siempre, donde el portero de antes ve sus sorteos (`caminoDeSello`). Sin persona, nada. Nunca lanza.
+ */
+export function anotarUnionHecha(red: string, persona: string | null, almacen: LeerYEscribir | null): void {
+  if (!persona) return;
+  try {
+    almacen?.setItem(claveDeLaUnionPendiente(red, persona), "unida");
+  } catch {
+    /* sin almacén: la llave sigue como antes */
+  }
+}
+
+/** Si la cuenta de siempre de `persona` quedó unida en `red` por la bolsa única, en este navegador. Sin el dato, no. Nunca lanza. */
+export function unidaPorLaBolsa(red: string, persona: string | null, almacen: SoloLeer | null): boolean {
+  if (!persona) return false;
+  try {
+    return almacen?.getItem(claveDeLaUnionPendiente(red, persona)) === "unida";
+  } catch {
+    return false;
+  }
+}
+
 /** Lo que contestó el portero de `red` hace menos de 10 minutos, o null. Nunca lanza. */
 export function loQueAtiendeRecordado(red: string, ahora: number, almacen: SoloLeer | null): { cupon: boolean; venta: boolean } | null {
   try {

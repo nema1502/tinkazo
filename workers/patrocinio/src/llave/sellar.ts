@@ -1167,7 +1167,7 @@ export const sellar: ManejadorLlave = async (p, c) => {
 /** Los derechos, el cupo del mes y la bolsa de la persona, sin escribir nada: el rechazo, o null si puede seguir. */
 function mirarTopes(c: ContextoLlave, persona: string, ganadores: number, lim: Limites): Respuesta | null {
   const ahora = c.reloj();
-  const q = c.cupos.quedan({ usuario: persona }, ahora, "portero");
+  const q = c.cupos.quedanDeLaBolsa(persona, ahora);
   if (q.quedan < sorteosDeUnSello(ganadores)) return error("sin-sorteos", { vencieron: q.vencieron });
   const cupo = c.cupos.consultar(persona, ahora, lim);
   if (cupo.sellos >= cupo.maxSellos) return error("cupo-mes", { liberaEn: cupo.liberaEn, max: cupo.maxSellos });

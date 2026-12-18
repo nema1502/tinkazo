@@ -1,7 +1,7 @@
 import { avatar } from "../avatar";
 import { esc } from "../dom";
 import { type Lang, chooseLang, getLang, onLangChange, t } from "../i18n";
-import { hayCuentaGuardada, loQueAtiendeRecordado } from "../llave/sin-resolver";
+import { bolsaUnicaRecordada, hayCuentaGuardada, loQueAtiendeRecordado, unionPendiente } from "../llave/sin-resolver";
 import { accountUrl, hayModoOficial, network } from "../stellar/config";
 import { grifoApagado, grifoDisponible } from "../stellar/grifo";
 import { PACES, currentPace, paceSeconds, setPace, type Pace } from "../state";
@@ -443,11 +443,29 @@ function paceName(p: Pace): string {
   return t(p === "rapido" ? "paceFast" : p === "normal" ? "paceNormal" : "paceEpic");
 }
 
-/** Si este aparato guarda una cuenta de sellar de la llave de quien está adentro (detrás de `VITE_LLAVE`). Nunca lanza. */
+/**
+ * Si este aparato guarda una cuenta de sellar de la llave de quien está adentro (detrás de `VITE_LLAVE`). Con la unión de su cuenta
+ * de siempre pendiente (#570) sella por el camino de siempre (`caminoDeSello`), y Tu cuenta es la de siempre. Nunca lanza.
+ */
 function esteAparatoSella(persona: string): boolean {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   try {
-    return hayCuentaGuardada(network.name === "mainnet" ? "mainnet" : "testnet", localStorage, persona);
+    const red = network.name === "mainnet" ? "mainnet" : "testnet";
+    return hayCuentaGuardada(red, localStorage, persona) && !unionPendiente(red, persona, localStorage);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Si Tu cuenta puede llevar Preparar este celular (#570): con Google, en Oficial, con el aviso de la bolsa única y sin una cuenta de
+ * la llave en este aparato. Lo demás (el aparato, la cuenta del proveedor) lo mira `llaveEnElPanel`. Nunca lanza.
+ */
+function prepararEnTuCuenta(view: AccountView): boolean {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  if (network.name !== "mainnet" || viaDe(view.label) !== "google") return false;
+  try {
+    return bolsaUnicaRecordada("mainnet", Date.now(), localStorage) && !hayCuentaGuardada("mainnet", localStorage, view.address);
   } catch {
     return false;
   }
@@ -643,7 +661,8 @@ function paint(s: Open): void {
   const newBody = card.querySelector<HTMLElement>(".acct-body");
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): Sellás con este celular y sus aparatos. Sin
   // una cuenta de sellar guardada en este aparato esa parte no sale, así que tampoco se baja.
-  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && newBody && esteAparatoSella(view.address)) void import("./llave-sello").then((m) => m.llaveEnElPanel(newBody)).catch(() => undefined);
+  // Sin ella, Preparar este celular si se le ofrece acá (#570).
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && newBody && (esteAparatoSella(view.address) || prepararEnTuCuenta(view))) void import("./llave-sello").then((m) => m.llaveEnElPanel(newBody)).catch(() => undefined);
   // El cupón y la compra con la llave (#552): si todavía no se sabe si el portero los tiene, se pregunta de fondo.
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esteAparatoSella(view.address)) preguntarLoComprado(s);
   if (newBody) newBody.scrollTop = scroll;

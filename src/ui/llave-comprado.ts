@@ -3,7 +3,8 @@
  * cupón), `account.ts` (Tu cuenta) y `llave-sello.ts` (Te quedaste sin sorteos oficiales), siempre con `import()` y detrás del
  * literal de `import.meta.env.VITE_LLAVE`: sin la bandera el armado no lo lleva.
  *
- * - `conoceLoComprado`: lo que el portero atiende hoy con la llave, el cupón y la venta (ruta 14, sin sesión y con un tope de
+ * - `conoceLoComprado`: lo que el portero atiende hoy con la llave, el cupón y la venta, y si junta en una bolsa lo de la llave y lo
+ *   de la cuenta del proveedor (#570, que queda en el navegador para el camino de sello: `recordarBolsaUnica`) (ruta 14, sin sesión y con un tope de
  *   3 segundos). Si atiende algo, se recuerda 10 minutos en la pestaña (`recordarLoQueAtiende`, que Tu cuenta lee sin esperar). Si
  *   no atiende nada (sin la ruta, la llave apagada en el portero, una pausa) o no contestó, solo 2 minutos en la página: así nadie
  *   paga la espera dos veces, y un portero que se prende o sale de la pausa se nota enseguida. Sin nada que atienda, el sitio
@@ -20,7 +21,7 @@ import { esc } from "../dom";
 import { getLang, t } from "../i18n";
 import { cargarLlave } from "../llave/carga";
 import type { LoCompradoDeLaLlave } from "../llave/comprado";
-import { loQueAtiendeRecordado, recordarLoQueAtiende } from "../llave/sin-resolver";
+import { loQueAtiendeRecordado, recordarBolsaUnica, recordarLoQueAtiende } from "../llave/sin-resolver";
 import { textoDelError } from "../stellar/alta-api";
 import { network } from "../stellar/config";
 import { normalizar } from "../stellar/cupon-codigo";
@@ -61,6 +62,15 @@ function almacen(): Storage | null {
   }
 }
 
+/** El almacén del navegador, donde queda el aviso de la bolsa única (`recordarBolsaUnica`), o null si no hay. */
+function navegador(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Lo que el portero atiende hoy con la llave, o null si no se sabe (no contestó, o la llave no se pudo bajar). Lo recordado no
  * pregunta, y una sola pregunta a la vez aunque la pidan varios. Nunca lanza.
@@ -83,6 +93,8 @@ export function conoceLoComprado(): Promise<LoQueAtiende | null> {
       }
       const atiende = { cupon: r.cupon, venta: r.venta };
       ultimoSabido = { atiende, en: Date.now() };
+      // La bolsa única (#570): con ella la página ofrece la llave también a quien ya usa la cuenta del proveedor. Sin ella se olvida.
+      recordarBolsaUnica(red, r.bolsa === true, Date.now(), navegador());
       // Que no atiende nada se recuerda poco y solo en la página: puede ser el portero de antes o una pausa que termina.
       if (!r.cupon && !r.venta) nadaHasta = Date.now() + SIN_SABER_MS;
       else recordarLoQueAtiende(red, r, Date.now(), almacen());

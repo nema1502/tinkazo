@@ -344,6 +344,12 @@ export type RespuestaPago = { pagada: true; sorteos: SorteosDeLaPersona } | { pa
 export interface RespuestaComprado {
   cupon: boolean;
   venta: boolean;
+  /**
+   * 18-dic (#570), opcional: el portero junta en una sola bolsa los sorteos de la persona y los de sus cuentas de antes unidas, y
+   * los usa desde los dos caminos. Solo con `true` el sitio ofrece la llave también a quien ya usa su cuenta del proveedor. Un
+   * portero de antes no lo manda.
+   */
+  bolsa?: boolean;
 }
 
 /** Lo que contesta cada ruta cuando sale bien (200, y 202 en crear). */
@@ -867,7 +873,7 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
       if (c.pagada !== false || !soloClaves(c, ["pagada", "recibido", "total", "minimo"], ["sorteosDados"])) return "pago";
       return esMonto(c.recibido) && esMonto(c.total) && esMonto(c.minimo) && opcional(c, "sorteosDados", (x) => esEntero(x, 0, 1000)) ? null : "pago";
     case "comprado":
-      return soloClaves(c, ["cupon", "venta"]) && typeof c.cupon === "boolean" && typeof c.venta === "boolean" ? null : "comprado";
+      return soloClaves(c, ["cupon", "venta"], ["bolsa"]) && typeof c.cupon === "boolean" && typeof c.venta === "boolean" && opcional(c, "bolsa", (x) => typeof x === "boolean") ? null : "comprado";
   }
 }
 
