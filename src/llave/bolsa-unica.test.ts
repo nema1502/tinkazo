@@ -17,14 +17,17 @@ function almacen() {
 }
 
 describe("el aviso de la bolsa única se recuerda en el navegador", () => {
-  it("diez minutos con el sí; un no lo olvida; sin almacén, no se sabe", () => {
+  it("el sí se recuerda hasta que el portero diga que no (con un tope de un día); un no lo olvida; sin almacén, no se sabe", () => {
     const a = almacen();
     expect(bolsaUnicaRecordada("mainnet", T, a)).toBe(false);
     recordarBolsaUnica("mainnet", true, T, a);
     expect(a.m.has(claveDeLaBolsaUnica("mainnet"))).toBe(true);
     expect(bolsaUnicaRecordada("mainnet", T + 9 * 60_000, a)).toBe(true);
     expect(bolsaUnicaRecordada("testnet", T, a)).toBe(false);
-    expect(bolsaUnicaRecordada("mainnet", T + 11 * 60_000, a)).toBe(false);
+    // Una pestaña quieta o un portero lento no apagan la oferta a los diez minutos: el aviso sigue hasta un no del portero.
+    expect(bolsaUnicaRecordada("mainnet", T + 11 * 60_000, a)).toBe(true);
+    expect(bolsaUnicaRecordada("mainnet", T + 23 * 3600_000, a)).toBe(true);
+    expect(bolsaUnicaRecordada("mainnet", T + 25 * 3600_000, a)).toBe(false);
     // El portero de antes (o uno que volvió a su versión anterior) no lo dice: se olvida enseguida.
     recordarBolsaUnica("mainnet", false, T + 60_000, a);
     expect(bolsaUnicaRecordada("mainnet", T + 60_000, a)).toBe(false);
@@ -88,7 +91,7 @@ describe("unir la cuenta de siempre al preparar el aparato", () => {
     expect(await u.unir(SESION)).toBe("unida");
     expect(unir).toHaveBeenCalledTimes(1);
     expect(unir).toHaveBeenCalledWith(SESION, TOKEN);
-    expect(u.descartada()).toBe(false);
+    expect(u.descartada(SESION)).toBe(false);
   });
 
   it("dos pedidos a la vez comparten el mismo", async () => {
@@ -102,7 +105,7 @@ describe("unir la cuenta de siempre al preparar el aparato", () => {
     const unir = vi.fn(async () => error("otra-cuenta"));
     const u = unionAlPreparar({ cliente: { unir }, tokenDelProveedor: async () => TOKEN });
     expect(await u.unir(SESION)).toBe("otra-cuenta");
-    expect(u.descartada()).toBe(true);
+    expect(u.descartada(SESION)).toBe(true);
     expect(await u.unir(SESION)).toBe("otra-cuenta");
     expect(unir).toHaveBeenCalledTimes(1);
   });
@@ -126,7 +129,7 @@ describe("unir la cuenta de siempre al preparar el aparato", () => {
     const u = unionAlPreparar({ cliente: { unir }, tokenDelProveedor: async () => TOKEN });
     for (let i = 0; i < 4; i++) expect(await u.unir(SESION)).toBe("nada");
     expect(unir).toHaveBeenCalledTimes(3);
-    expect(u.descartada()).toBe(false);
+    expect(u.descartada(SESION)).toBe(false);
   });
 
   it("un fallo de paso (el proveedor caído, el freno, una pausa) no se da por contestado: la próxima vez se pregunta de nuevo", async () => {
@@ -136,6 +139,45 @@ describe("unir la cuenta de siempre al preparar el aparato", () => {
     for (let i = 0; i < 3; i++) expect(await u.unir(SESION)).toBe("nada");
     expect(await u.unir(SESION)).toBe("unida");
     expect(unir).toHaveBeenCalledTimes(4);
+  });
+
+  it("lo contestado vale para la sesión del portero de quien lo pidió: otra persona que entra después pregunta de nuevo", async () => {
+    const OTRA = "tk1.eyJ2IjoxfQ.nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn";
+    const respuestas = [error("otra-cuenta"), ok];
+    const unir = vi.fn(async () => respuestas.shift() as RespuestaDelPortero<"unir">);
+    const u = unionAlPreparar({ cliente: { unir }, tokenDelProveedor: async () => TOKEN });
+    expect(await u.unir(SESION)).toBe("otra-cuenta");
+    expect(u.descartada(SESION)).toBe(true);
+    // Cerró la sesión y entró otra persona, en la misma página: no hereda la otra cuenta ni la unión de la anterior.
+    expect(u.descartada(OTRA)).toBe(false);
+    expect(await u.unir(OTRA)).toBe("unida");
+    expect(unir).toHaveBeenCalledTimes(2);
+    expect(unir).toHaveBeenLastCalledWith(OTRA, TOKEN);
+    expect(u.descartada(OTRA)).toBe(false);
+    expect(u.descartada(null)).toBe(false);
+  });
+
+  it("un pedido en curso de otra sesión no se comparte, y su respuesta no se anota para la nueva", async () => {
+    const OTRA = "tk1.eyJ2IjoxfQ.nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn";
+    let soltar = (): void => undefined;
+    const tarda = new Promise<void>((r) => {
+      soltar = r;
+    });
+    const respuestas = [error("otra-cuenta"), error("sesion")];
+    const unir = vi.fn(async (s: string) => {
+      if (s === SESION) await tarda;
+      return respuestas.shift() as RespuestaDelPortero<"unir">;
+    });
+    const u = unionAlPreparar({ cliente: { unir }, tokenDelProveedor: async () => TOKEN });
+    const primera = u.unir(SESION);
+    await Promise.resolve();
+    const segunda = u.unir(OTRA);
+    expect(await segunda).toBe("otra-cuenta");
+    soltar();
+    expect(await primera).toBe("nada");
+    expect(unir).toHaveBeenCalledTimes(2);
+    expect(u.descartada(OTRA)).toBe(true);
+    expect(u.descartada(SESION)).toBe(false);
   });
 
   it("de fondo, después de un fallo de paso se espera dos minutos antes de preguntar otra vez", async () => {

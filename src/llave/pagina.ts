@@ -273,7 +273,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   const graciaAlVolverMs = o.tiempos?.graciaAlVolverMs ?? GRACIA_AL_VOLVER_MS;
   const red = ctx.fila.nombre;
   const almacen = (): AlmacenLocal | null => almacenEnUso(o.almacen);
-  /** Unir la cuenta de siempre de este navegador con la persona, una vez por página, al preparar el aparato (#570). */
+  /** Unir la cuenta de siempre de este navegador con la persona, una vez por sesión del portero, al preparar el aparato (#570). */
   const union = unionAlPreparar({ cliente: ctx.cliente, ahora: () => ahora(), ...(o.tokenDelProveedor ? { tokenDelProveedor: o.tokenDelProveedor } : {}) });
   const idioma = o.idioma ?? ((): "es" | "en" => (getLang() === "en" ? "en" : "es"));
   const tx = (c: ClaveDeLaLlave): string => textoDeLaLlave(c, idioma());
@@ -1102,6 +1102,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     function correr(mm: PantallaMontada, promesa: Promise<ResultadoDePreparar>, desde: DesdeCuando): void {
       if (corriendo) return;
       corriendo = true;
+      // Quien ya usa su cuenta del proveedor (#570): la unión queda pendiente desde antes de que exista la cuenta de este aparato, así
+      // una página que se corta en el medio no la deja sellando con la llave sin su cuenta de siempre. `listo` la borra si se unió.
+      // Sin cuenta en este aparato la marca no cambia nada (`caminoDeSello`).
+      if (o.usaLaCuentaDelProveedor?.() === true) anotarUnionPendiente(red, desde.persona, true, almacen());
       if (mm.actual.p !== "P2b") mm.pintar({ p: "P2", fase: "corre" });
       void promesa.then(
         (r) => {
@@ -1221,7 +1225,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         if (alterada !== null) mm.pintar(fallo("F5b"));
         else if (fallasDeRevision >= 2) mm.pintar(fallo("F3"));
         // Pasado el tope, Sellar la lista se enciende igual: su toque muestra F3 con su salida, nunca un botón apagado sin fin.
-        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando", ...(union.descartada() ? { otraCuenta: true as const } : {}) });
+        // El aviso de la otra cuenta, solo para quien la usa: sigue por el camino de siempre (`pendiente`). A quien no la usa no le
+        // falta nada, y sella con la llave.
+        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando", ...(pendiente && union.descartada(sesion?.sesion ?? null) ? { otraCuenta: true as const } : {}) });
       };
       const oyente = (): void => {
         if (!mm.abierta || mm.actual.p !== "P3") oyentes.delete(oyente);

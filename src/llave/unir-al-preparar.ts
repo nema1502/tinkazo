@@ -5,8 +5,9 @@
  * une solo. Si el portero contesta `otra-cuenta` (la cuenta de siempre es de otro correo), la pantalla lo dice y esa sesión del
  * proveedor no se usa para nada más en esta página.
  *
- * Lo que el portero contesta de una vez (unida, otra cuenta, ya unida a otra persona) se recuerda en la página y no se vuelve a
- * preguntar. Un fallo de paso (el proveedor caído, el freno, una pausa, la sesión del portero vencida, sin respuesta) no: la
+ * Lo que el portero contesta de una vez (unida, otra cuenta, ya unida a otra persona) se recuerda para esa sesión del portero y no se
+ * vuelve a preguntar. Con otra sesión (cerró la suya y entró otra persona, en la misma página), todo empieza de nuevo: nadie hereda
+ * lo que se contestó para otra. Un fallo de paso (el proveedor caído, el freno, una pausa, la sesión del portero vencida, sin respuesta) no: la
  * próxima vez se pregunta de nuevo. De fondo (`deFondo`), después de un fallo de paso se espera `ESPERA_DE_FONDO_MS`, así una
  * página abierta no gasta los intentos por hora que el portero deja.
  *
@@ -27,21 +28,37 @@ export interface UnionAlPreparar {
    * preguntar. Con `deFondo`, después de un fallo de paso espera `ESPERA_DE_FONDO_MS`. Nunca lanza.
    */
   unir(sesion: string, o?: { deFondo?: boolean }): Promise<ResultadoDeUnir>;
-  /** Si el portero dijo que la cuenta de siempre de este navegador es de otra persona: entonces no se usa para nada más. */
-  descartada(): boolean;
+  /**
+   * Si el portero dijo, para esta sesión del portero, que la cuenta de siempre de este navegador es de otra persona: entonces no se
+   * usa para nada más. Con otra sesión, o sin ninguna, no.
+   */
+  descartada(sesion: string | null): boolean;
 }
 
 export function unionAlPreparar(o: { cliente: Pick<ClientePortero, "unir">; tokenDelProveedor?: () => Promise<string | null>; ahora?: () => number }): UnionAlPreparar {
   const ahora = o.ahora ?? Date.now;
-  /** Lo que el portero contestó de una vez en esta página (unida, otra cuenta, ocupada), o null mientras no. */
+  /** La sesión del portero para la que vale lo de abajo: con otra, se empieza de nuevo (`para`). */
+  let de: string | null = null;
+  /** Lo que el portero contestó de una vez para esa sesión (unida, otra cuenta, ocupada), o null mientras no. */
   let final: ResultadoDeUnir | null = null;
   /** Si contestó que la cuenta de siempre de este navegador es de otra persona. */
   let deOtra = false;
   /** Desde cuándo se puede volver a preguntar de fondo, después de un fallo de paso. */
   let deFondoDesde = 0;
-  let enCurso: Promise<ResultadoDeUnir> | null = null;
+  let enCurso: { sesion: string; promesa: Promise<ResultadoDeUnir> } | null = null;
+
+  /** Lo recordado pasa a ser de `sesion`: si era de otra, se olvida. */
+  function para(sesion: string): void {
+    if (sesion === de) return;
+    de = sesion;
+    final = null;
+    deOtra = false;
+    deFondoDesde = 0;
+  }
 
   async function una(sesion: string): Promise<ResultadoDeUnir> {
+    // Lo que se contesta para una sesión que ya no es la de ahora no se anota: es de la persona que estaba antes.
+    const sigue = (): boolean => de === sesion;
     if (!o.tokenDelProveedor) return "nada";
     let token: string | null = null;
     try {
@@ -54,37 +71,41 @@ export function unionAlPreparar(o: { cliente: Pick<ClientePortero, "unir">; toke
     try {
       const r = await o.cliente.unir(sesion, token);
       if (r.tipo === "ok") {
-        final = "unida";
+        if (sigue()) final = "unida";
         return "unida";
       }
       if (r.tipo === "error" && r.motivo === "otra-cuenta") {
-        deOtra = true;
-        final = "otra-cuenta";
+        if (sigue()) {
+          deOtra = true;
+          final = "otra-cuenta";
+        }
         return "otra-cuenta";
       }
       // Ya unida a otra persona: no cambia por preguntar otra vez.
       if (r.tipo === "error" && r.motivo === "union-ocupada") {
-        final = "nada";
+        if (sigue()) final = "nada";
         return "nada";
       }
     } catch {
       /* un fallo de paso, como los de abajo */
     }
     // El proveedor caído, el freno, una pausa, la sesión del portero vencida o sin respuesta: se puede probar de nuevo.
-    deFondoDesde = ahora() + ESPERA_DE_FONDO_MS;
+    if (sigue()) deFondoDesde = ahora() + ESPERA_DE_FONDO_MS;
     return "nada";
   }
 
   return {
     unir(sesion, op) {
+      para(sesion);
       if (final !== null) return Promise.resolve(final);
-      if (enCurso) return enCurso;
+      if (enCurso?.sesion === sesion) return enCurso.promesa;
       if (op?.deFondo === true && ahora() < deFondoDesde) return Promise.resolve("nada");
-      enCurso = una(sesion).finally(() => {
-        enCurso = null;
+      const promesa = una(sesion).finally(() => {
+        if (enCurso?.promesa === promesa) enCurso = null;
       });
-      return enCurso;
+      enCurso = { sesion, promesa };
+      return promesa;
     },
-    descartada: () => deOtra,
+    descartada: (sesion) => sesion !== null && sesion === de && deOtra,
   };
 }

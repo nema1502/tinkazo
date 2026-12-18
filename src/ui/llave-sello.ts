@@ -160,15 +160,19 @@ function datosDeLaPagina(): DatosDeLaPagina | null {
 let bolsaOtraVezDesde = 0;
 /** Si el portero no contestó: se prueba otra vez en una pintada de 2 minutos después. */
 const BOLSA_OTRA_VEZ_MS = 2 * 60_000;
-/** Con una respuesta, se vuelve a preguntar un minuto antes de que el aviso venza en el navegador: así la oferta no se apaga sola. */
-const BOLSA_ANTES_DE_VENCER_MS = VIDA_DE_LO_QUE_ATIENDE_MS - 60_000;
+/**
+ * Con una respuesta, cada cuánto se vuelve a preguntar. El aviso no se apaga mientras tanto (`bolsaUnicaRecordada`): solo con un no
+ * del portero, así la oferta no aparece y desaparece en una pestaña quieta o con el portero lento.
+ */
+const BOLSA_OTRA_VEZ_CON_RESPUESTA_MS = VIDA_DE_LO_QUE_ATIENDE_MS - 60_000;
 
 /**
  * Pregunta de fondo si el portero junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570), sin bajar el módulo de
  * la llave (`bolsa-del-portero.ts`): así, con el portero de antes, quien ya usa la cuenta del proveedor no baja nada. Solo en la red
  * principal, donde la cuenta del proveedor se activa, y solo la llama `caminoDelBoton` para quien el aviso cambiaría la oferta. La
  * respuesta queda en el navegador (`recordarBolsaUnica`) y, si cambió lo que se sabía, el botón se vuelve a pintar (con el aviso, la
- * precarga baja el módulo). Se vuelve a preguntar antes de que el aviso venza, o a los 2 minutos si no se supo. Nunca lanza.
+ * precarga baja el módulo). Se vuelve a preguntar a los 9 minutos, o a los 2 si no se supo: mientras no contesta, vale lo último que
+ * dijo. Nunca lanza.
  */
 function preguntarLaBolsa(alCambiar: () => void): void {
   if (Date.now() < bolsaOtraVezDesde || network.name !== "mainnet") return;
@@ -183,7 +187,7 @@ function preguntarLaBolsa(alCambiar: () => void): void {
         bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_MS;
         return;
       }
-      bolsaOtraVezDesde = Date.now() + BOLSA_ANTES_DE_VENCER_MS;
+      bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_CON_RESPUESTA_MS;
       recordarBolsaUnica(red, r, Date.now(), almacenDelNavegador());
       if (bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador()) !== antes) alCambiar();
     });

@@ -303,6 +303,13 @@ export function recordarLoQueAtiende(red: string, valor: { cupon: boolean; venta
 export const claveDeLaBolsaUnica = (red: string): string => `tinkazo.llave.${red}.bolsa`;
 
 /**
+ * Cuánto vale el aviso de la bolsa única sin que el portero lo repita. Lo apaga un no del portero (`recordarBolsaUnica` con `false`),
+ * no el paso del tiempo: una pestaña quieta o un portero lento no hacen aparecer y desaparecer la oferta. El sitio vuelve a
+ * preguntar mucho antes (`llave-sello.ts`). Este tope es solo para un aviso que quedó olvidado en el navegador.
+ */
+export const VIDA_DE_LA_BOLSA_UNICA_MS = 24 * 3600_000;
+
+/**
  * Anota lo que dijo el portero de `red` sobre la bolsa única: con `true`, la hora; con `false` (un portero de antes, o uno que volvió
  * a su versión anterior), lo borra. Nunca lanza.
  */
@@ -315,13 +322,13 @@ export function recordarBolsaUnica(red: string, bolsa: boolean, ahora: number, a
   }
 }
 
-/** Si el portero de `red` dijo hace menos de 10 minutos que tiene la bolsa única. Sin el dato, no. Nunca lanza. */
+/** Si el portero de `red` dijo que tiene la bolsa única y no dijo después que no (con el tope de un día). Sin el dato, no. Nunca lanza. */
 export function bolsaUnicaRecordada(red: string, ahora: number, almacen: SoloLeer | null): boolean {
   try {
     const texto = almacen?.getItem(claveDeLaBolsaUnica(red));
     if (!texto) return false;
     const x: unknown = JSON.parse(texto);
-    return typeof x === "object" && x !== null && vivo((x as Record<string, unknown>).desde, ahora, VIDA_DE_LO_QUE_ATIENDE_MS);
+    return typeof x === "object" && x !== null && vivo((x as Record<string, unknown>).desde, ahora, VIDA_DE_LA_BOLSA_UNICA_MS);
   } catch {
     return false;
   }
