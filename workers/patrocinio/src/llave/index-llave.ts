@@ -29,6 +29,7 @@ import { emitirDesafio } from "./desafio";
 import { FrenoPorIp } from "./freno-por-hora";
 import type { OpcionesDeIdentidad } from "./identidad-google";
 import { MANEJADORES_DE_IDENTIDAD } from "./rutas-identidad";
+import { type DependenciasDeUnir, unir } from "./rutas-unir";
 import type { EstadoDeTablasLlave } from "./tablas-llave";
 import { TOPES_LLAVE } from "./topes-llave";
 
@@ -91,12 +92,17 @@ export interface ContextoLlave {
   sellar?: DependenciasDeSellar;
   /** El aviso por correo al crear y al marcar perdida (`LLAVE_AVISO_CORREO`). Sin esto no se avisa. Nunca lanza ni hace esperar. */
   aviso?: Aviso;
+  /**
+   * Lo que unir una cuenta de antes necesita del objeto (18-dic): el proveedor de cuentas, el turno de sus fichas y el freno de
+   * intentos. Sin esto (fuera de la red principal, o sin el proveedor), unir contesta 503 `apagado` `pollar`.
+   */
+  unir?: DependenciasDeUnir;
 }
 
 export type ManejadorLlave = (pedido: PedidoLlave, contexto: ContextoLlave) => Respuesta | Promise<Respuesta>;
 
-/** Las rutas con lógica: la identidad, la creación, el sello y su consulta. */
-export const MANEJADORES: Readonly<Partial<Record<RutaLlave, ManejadorLlave>>> = Object.freeze({ ...MANEJADORES_DE_IDENTIDAD, crear, sellar, sello });
+/** Las rutas con lógica: la identidad, la creación, el sello y su consulta, y unir las cuentas de antes. */
+export const MANEJADORES: Readonly<Partial<Record<RutaLlave, ManejadorLlave>>> = Object.freeze({ ...MANEJADORES_DE_IDENTIDAD, crear, sellar, sello, unir });
 
 const ANFITRIONES_LOCALES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost"]);
 /** Lo mismo que contesta hoy el portero a una ruta que no existe. */

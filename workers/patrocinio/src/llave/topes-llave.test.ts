@@ -37,10 +37,12 @@ describe("el tope del gratis por mes", () => {
 });
 
 describe("los ajustes de la llave", () => {
-  it("son los trece de la llave, cada uno con su valor por defecto y su techo", () => {
+  it("son los catorce de la llave, cada uno con su valor por defecto y su techo", () => {
     expect(Object.values(AJUSTES_LLAVE).sort()).toEqual(
-      ["llave_pausa", "llave_bolsa_crear", "llave_bolsa_sello", "llave_bolsa_renta", "llave_sellos_mes", "llave_regalo_dia", "llave_regalo_hora", "llave_crear_hora", "llave_desafio_hora", "llave_sellar_persona_hora", "llave_sellar_grupo_hora", "llave_regalo_grupo_dia", "llave_crear_grupo_dia"].sort(),
+      ["llave_pausa", "llave_bolsa_crear", "llave_bolsa_sello", "llave_bolsa_renta", "llave_sellos_mes", "llave_regalo_dia", "llave_regalo_hora", "llave_crear_hora", "llave_desafio_hora", "llave_sellar_persona_hora", "llave_sellar_grupo_hora", "llave_regalo_grupo_dia", "llave_crear_grupo_dia", "llave_union"].sort(),
     );
+    // La pausa de las uniones de las cuentas de antes (18-dic): 0 o 1, como la de la llave.
+    expect(TOPES_LLAVE.llave_union).toEqual({ porDefecto: 0, techo: 1 });
     // El freno de desafíos por grupo de dirección: alto, porque un evento entero sale por la misma red.
     expect(TOPES_LLAVE.llave_desafio_hora).toEqual({ porDefecto: 2_000, techo: 20_000 });
     expect(desafiosPorHora(() => undefined)).toBe(2_000);

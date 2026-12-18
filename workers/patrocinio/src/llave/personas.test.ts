@@ -325,12 +325,13 @@ describe("los topes de crear", () => {
     expect(topesDeCrear([], T)).toEqual({ activas: 0, maxActivas: 4, puedeCrear: true, proximaEn: null, que: null });
   });
 
-  it("una por cada 24 horas: una que cobró o una en curso frenan hasta un día después", () => {
-    expect(topesDeCrear([f("activa", 1, T - 1000)], T)).toEqual({ activas: 1, maxActivas: 4, puedeCrear: false, proximaEn: T - 1000 + DIA_MS, que: "dia" });
-    expect(topesDeCrear([f("creando", 0, T - 1000)], T)).toMatchObject({ puedeCrear: false, que: "dia" });
+  it("dos por cada 24 horas: dos que cobraron o están en curso frenan hasta que la primera cumple un día", () => {
+    expect(topesDeCrear([f("activa", 1, T - 1000)], T)).toMatchObject({ puedeCrear: true, que: null });
+    expect(topesDeCrear([f("activa", 1, T - 5000), f("activa", 1, T - 1000)], T)).toEqual({ activas: 2, maxActivas: 4, puedeCrear: false, proximaEn: T - 5000 + DIA_MS, que: "dia" });
+    expect(topesDeCrear([f("activa", 1, T - 5000), f("creando", 0, T - 1000)], T)).toMatchObject({ puedeCrear: false, que: "dia" });
     // Una rechazada que nunca cobró no cuenta.
-    expect(topesDeCrear([f("rechazada", 0, T - 1000)], T)).toMatchObject({ puedeCrear: true });
-    expect(topesDeCrear([f("activa", 1, T - DIA_MS)], T)).toMatchObject({ puedeCrear: true });
+    expect(topesDeCrear([f("activa", 1, T - 5000), f("rechazada", 0, T - 1000)], T)).toMatchObject({ puedeCrear: true });
+    expect(topesDeCrear([f("activa", 1, T - DIA_MS), f("activa", 1, T - 1000)], T)).toMatchObject({ puedeCrear: true });
   });
 
   it("tres cada 30 días, y el más viejo libera", () => {

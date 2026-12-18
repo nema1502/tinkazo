@@ -10,12 +10,12 @@ const T = Date.UTC(2026, 11, 8, 12, 0, 0);
 const fila = (extra: Partial<{ sesion_desde: number; bloqueada: number }> = {}) => ({ sesion_desde: 0, bloqueada: 0, ...extra });
 
 describe("emitir y leer", () => {
-  it("la sesión tiene la forma del contrato, vive 12 horas y se lee con el mismo secreto", async () => {
+  it("la sesión tiene la forma del contrato, vive 30 días y se lee con el mismo secreto", async () => {
     const s = await emitirSesion(PERSONA, T, SECRETO);
     expect(esSesion(s.sesion)).toBe(true);
     expect(sesionDeCabecera(`Bearer ${s.sesion}`)).toBe(s.sesion);
     expect(s.vence).toBe(T + SESION_MS);
-    expect(SESION_MS).toBe(12 * 3_600_000);
+    expect(SESION_MS).toBe(30 * 24 * 3_600_000);
     expect(await leerSesion(s.sesion, SECRETO)).toEqual({ ok: true, carga: { v: 1, p: PERSONA, i: T, e: T + SESION_MS } });
   });
 

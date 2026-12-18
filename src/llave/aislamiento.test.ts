@@ -167,7 +167,8 @@ describe("la puerta es chica: sin el SDK, sin el código de la cuenta y sin ning
     for (const f of puerta) {
       expect(existsSync(f), rel(f)).toBe(true);
       for (const i of estaticos(leer(f))) {
-        const permitido = (i.startsWith("./") && PUERTA_DE_LA_LLAVE.includes(`${i.slice(2)}.ts`)) || i === "../navegador";
+        // `../ui/salir-de-la-llave`: el olvido de la sesión al cerrar la del sitio, chico y sin importar nada (18-dic).
+        const permitido = (i.startsWith("./") && PUERTA_DE_LA_LLAVE.includes(`${i.slice(2)}.ts`)) || i === "../navegador" || i === "../ui/salir-de-la-llave";
         expect(permitido, `${rel(f)}: ${i}`).toBe(true);
       }
     }
@@ -443,7 +444,7 @@ describe("las pruebas no dependen del .env.local de quien las corre", () => {
     const leenElEntorno = /\barmadoDeLlave\(\)|\bredDeLaLlave\(\)|\bdesplegadorDelArmado\(|\brpIdDelArmado\(|\bclienteDeGoogleDelArmado\(|\bcontextoDelArmado\(|\bcargarLlave\(|\bprecargarLlave\(/;
     const pruebas = deLaCarpeta.filter((f) => f.endsWith(".test.ts") && !f.endsWith(`${sep}aislamiento.test.ts`));
     const conEntorno = pruebas.filter((f) => leenElEntorno.test(sinComentarios(leer(f))));
-    expect(conEntorno.map(rel).sort()).toEqual(["src/llave/carga.test.ts", "src/llave/redes.test.ts", "src/llave/rp.test.ts"]);
+    expect(conEntorno.map(rel).sort()).toEqual(["src/llave/carga.test.ts", "src/llave/cerrar-sesion.test.ts", "src/llave/redes.test.ts", "src/llave/rp.test.ts"]);
     for (const f of conEntorno) {
       const t = sinComentarios(leer(f));
       const antes = /^beforeEach\(\(\) => \{([\s\S]*?)^\}\);/m.exec(t)?.[1] ?? "";

@@ -509,8 +509,26 @@ export class Pollar {
     return { ok: false, falla: f.clase === "rara" ? "pasajera" : f.clase };
   }
 
-  /** Lee la fila de la persona en `users` y anota cada falla con `evento` y un código fijo. Nunca lanza. */
-  private async leerFicha(usuario: string, evento: string): Promise<LecturaDeFicha> {
+  /**
+   * La ficha de la persona que tiene esta dirección G entre sus billeteras de Stellar (18-dic, el relleno del libro para las altas
+   * `cuenta:G`), con la misma lectura y el mismo registro que `fichaDelRegalo`: la fila que la tiene, una sola; sin ninguna o con
+   * dos, `definitiva`. El correo vive solo en memoria.
+   */
+  async fichaDeLaCuenta(cuenta: string, evento: string): Promise<FichaDelRegalo> {
+    if (typeof cuenta !== "string" || g(cuenta) !== cuenta) {
+      this.registrar(evento, { codigo: "cuenta" });
+      return { ok: false, falla: "pasajera" };
+    }
+    const f = await this.leerFicha(cuenta, evento, (fila) => cuentasDe(fila.wallets).includes(cuenta));
+    if (f.ok) return { ok: true, correo: f.datos.correo };
+    return { ok: false, falla: f.clase === "rara" ? "pasajera" : f.clase };
+  }
+
+  /**
+   * Lee la fila de la persona en `users` y anota cada falla con `evento` y un código fijo. Nunca lanza. `esLaFila` elige la fila
+   * entre las que trae la búsqueda: por defecto, la que tiene exactamente este id.
+   */
+  private async leerFicha(usuario: string, evento: string, esLaFila: (fila: Record<string, unknown>) => boolean = (fila) => fila.id === usuario): Promise<LecturaDeFicha> {
     const falla = (clase: "definitiva" | "limite" | "pasajera" | "rara", codigo: string | number): LecturaDeFicha => {
       this.registrar(evento, { codigo });
       return { ok: false, clase };
@@ -526,7 +544,7 @@ export class Pollar {
       const c = l.cuerpo?.content;
       const items = c && typeof c === "object" && !Array.isArray(c) ? (c as { items?: unknown }).items : undefined;
       if (l.cuerpo?.success !== true || l.cuerpo.code !== "SERVER_SDK_USERS_LIST" || !Array.isArray(items)) return falla("rara", "forma");
-      const filas = items.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && (x as { id?: unknown }).id === usuario);
+      const filas = items.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x) && esLaFila(x as Record<string, unknown>));
       if (filas.length !== 1) return falla("definitiva", filas.length ? "filas-repetidas" : "sin-fila");
       const fila = filas[0] as Record<string, unknown>;
       if (!esCorreo(fila.email)) return falla("definitiva", "sin-correo");

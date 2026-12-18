@@ -51,13 +51,16 @@
  *   POST /v1/admin/pagos/pausar | reanudar {"forma"}   POST /v1/admin/pagos/tope   (con ADMIN_TOKEN, también con los pagos apagados)
  *
  * La llave de quien organiza (`llave/`), solo con `cfg.llave.activa` (apagada, 404 como cualquier ruta que no existe):
- *   POST /v1/llave/desafio | entrar | regalo | crear | perdida | cerrar-sesiones | sellar   GET /v1/llave/estado | sello
+ *   POST /v1/llave/desafio | entrar | regalo | crear | perdida | cerrar-sesiones | sellar | unir   GET /v1/llave/estado | sello
  *   (contrato: `src/llave/contrato-portero.ts`). El sorteo de un sello con la llave sale siempre por `/v1/sorteo`, que en testnet
  *   existe solo con la llave prendida (la corrida local).
  * Con la clave de administración y solo en mainnet, aunque la llave esté apagada:
  *   POST /v1/admin/regalos/huellas {despues, cuantos}   la huella del correo de los regalos de antes (`llave/relleno-huellas.ts`)
+ *   POST /v1/admin/libro/huellas {despues, cuantos, contar}   la huella del correo de las cuentas de antes (`llave/relleno-libro.ts`)
  * Con la clave de administración, solo en mainnet y solo con la llave prendida:
  *   POST /v1/admin/llave/devolver {hash, ref}   devuelve un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`)
+ *   POST /v1/admin/llave/unir {correo|huella, usuario}   POST /v1/admin/llave/desunir {usuario}   las cuentas de antes a mano
+ *   (`llave/uniones-a-mano.ts`)
  *
  * Solo en mainnet con ALTAS=1 y CORREO_BIENVENIDA=1 (nace en 0): el correo de bienvenida, unos 20 minutos después del regalo,
  * desde la alarma y después de los sellos y los pagos (`correo-envios.ts`). La dirección se lee de la ficha y no se guarda.
@@ -99,7 +102,10 @@ import { huellaDeCorreo } from "./llave/personas";
 import { TABLAS_DEL_RELLENO, rellenarHuellas } from "./llave/relleno-huellas";
 import { type DependenciasConciliador, PASO_CONCILIADOR_MS, esperaTrasFallas, ponerAlDia, vueltaDelConciliador } from "./llave/conciliacion";
 import { cuentaPatrocinadoraDe } from "./cuentas-portero";
-import { exportarTablasDeLlave } from "./llave/tablas-llave";
+import { exportarTablasDeLlave, unionesListas } from "./llave/tablas-llave";
+import { rellenarLibro } from "./llave/relleno-libro";
+import type { DependenciasDeUnir } from "./llave/rutas-unir";
+import { desunirAMano, unirAMano } from "./llave/uniones-a-mano";
 import { desafiosPorHora } from "./llave/topes-llave";
 import { type Aviso, avisoPorCorreo } from "./llave/aviso-correo";
 import { type DependenciasDeCrear, creacionEnElAire, hayCreaciones, terminarCreaciones } from "./llave/crear";
@@ -226,6 +232,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   private selladorasDeLlave: { clave: string; listo: Promise<GrupoDeSelladoras> } | null = null;
   /** El freno de sellar con la llave, por persona y por conexión (`llave/freno-por-hora.ts`): vive en la memoria del objeto. */
   private readonly frenoDeSellar = new FrenoDeSellar();
+  /** Los intentos de unir una cuenta de antes por persona y por conexión, en la memoria del objeto (`llave/rutas-unir.ts`). */
+  private readonly frenoDeUnir = new FrenoDeSellar();
 
   constructor(ctx: DurableObjectState, env: EnvPortero) {
     super(ctx, env);
@@ -250,6 +258,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const crear = cfg.llave.activa && pedido.ruta === "crear" ? await this.dependenciasDeCrear(cfg) : null;
     const sellar = cfg.llave.activa && pedido.ruta === "sellar" ? await this.dependenciasDeSellar(cfg) : null;
     const aviso = cfg.llave.activa ? this.avisoDeLlave(cfg) : null;
+    const unir = cfg.llave.activa && pedido.ruta === "unir" ? await this.dependenciasDeUnir() : null;
     return atenderLlaveEnElObjeto(pedido, {
       sql: this.sql,
       tablas: this.tablasLlave,
@@ -261,7 +270,24 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       ...(crear ? { crear } : {}),
       ...(sellar ? { sellar } : {}),
       ...(aviso ? { aviso } : {}),
+      ...(unir ? { unir } : {}),
     });
+  }
+
+  /**
+   * Lo que unir una cuenta de antes necesita del objeto (`llave/rutas-unir.ts`): el proveedor de cuentas de la red principal (su
+   * verificación de la sesión y la ficha de un usuario, por el turno de las fichas) y el freno de intentos. Null sin el proveedor:
+   * unir contesta 503 `apagado` `pollar`. Nunca lanza.
+   */
+  private async dependenciasDeUnir(): Promise<DependenciasDeUnir | null> {
+    try {
+      await this.obtener();
+    } catch {
+      return null;
+    }
+    const pollar = this.pollar;
+    if (!pollar) return null;
+    return { verificar: (t) => pollar.verificar(t), ficha: (u) => pollar.fichaDelRegalo(u, "llave-unir"), turno: this.turnoDeFichas, freno: this.frenoDeUnir };
   }
 
   /**
@@ -542,6 +568,41 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       },
       datos,
     );
+  }
+
+  /**
+   * `POST /v1/admin/libro/huellas` (solo mainnet, la clave ya la miró el Worker): la huella del correo de cada usuario del libro,
+   * para reconocer las cuentas de antes (`llave/relleno-libro.ts`). Como el de los regalos, pide el proveedor y `CORREO_SECRETO_V1`,
+   * no la llave prendida, y comparte con él el turno y el cerrojo.
+   */
+  private async rellenarLibro(datos: unknown): Promise<Respuesta> {
+    const secreto = secretoDeCorreo(this.env);
+    const pollar = this.pollar;
+    if (!pollar) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "pollar" } };
+    if (!secreto) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "correo-secreto" } };
+    if (!unionesListas(this.tablasLlave) || this.tablasLlave.faltan.some((t) => TABLAS_DEL_RELLENO.includes(t))) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    return rellenarLibro(
+      {
+        sql: this.sql,
+        ficha: (usuario) => pollar.fichaDelRegalo(usuario, "relleno-libro"),
+        fichaDeCuenta: (cuenta) => pollar.fichaDeLaCuenta(cuenta, "relleno-libro"),
+        huellaDe: (correo) => huellaDeCorreo(correo, secreto),
+        turno: this.turnoDeFichas,
+        registrar,
+      },
+      datos,
+    );
+  }
+
+  /**
+   * `POST /v1/admin/llave/unir` y `/desunir` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): unir y deshacer
+   * a mano una cuenta de antes (`llave/uniones-a-mano.ts`).
+   */
+  private async unionesAMano(accion: "llave-unir" | "llave-desunir", datos: unknown): Promise<Respuesta> {
+    if (!leerConfig(this.env).llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
+    if (this.tablasLlave.sinLlaves || !unionesListas(this.tablasLlave)) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    const d = { sql: this.sql, secretoDelCorreo: this.env.CORREO_SECRETO_V1 ?? "", registrar };
+    return accion === "llave-unir" ? unirAMano(d, datos) : desunirAMano(d, datos);
   }
 
   private async obtener(): Promise<Portero> {
@@ -1183,6 +1244,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     if (!this.administracion) return { estado: 503, cuerpo: { motivo: "apagado" } };
     try {
       if (accion === "regalos-huellas") return await this.rellenarHuellas(datos);
+      if (accion === "libro-huellas") return await this.rellenarLibro(datos);
+      if (accion === "llave-unir" || accion === "llave-desunir") return await this.unionesAMano(accion, datos);
       if (accion === "llave-devolver") return this.devolverDeLlave(datos);
       if (accion === "llave-cuentas" || accion === "llave-perdida") return await this.aparatoPerdido(accion, datos);
       return await this.administracion.atender(accion, datos);

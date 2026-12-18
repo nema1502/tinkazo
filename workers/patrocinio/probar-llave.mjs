@@ -351,7 +351,7 @@ async function limpio() {
   // ---------- 4. entrar ----------
   console.log("\n## 4. entrar");
   const e1 = await entrar(A);
-  ver("entrar con un token bueno: 200 con una sesión tk1. de 12 horas", e1.estado === 200 && e1.json?.sesion?.startsWith("tk1.") && Math.abs(e1.json.vence - Date.now() - 12 * 3_600_000) < 60_000, motivo(e1));
+  ver("entrar con un token bueno: 200 con una sesión tk1. de 30 días", e1.estado === 200 && e1.json?.sesion?.startsWith("tk1.") && Math.abs(e1.json.vence - Date.now() - 30 * 24 * 3_600_000) < 60_000, motivo(e1));
   r = await pedir("POST", "/v1/llave/entrar", { cuerpo: { token: e1.token } });
   ver("el mismo token otra vez: 401 token nonce (el desafío sirve una vez)", esError(r, 401, "token", { razon: "nonce" }), motivo(r));
   {

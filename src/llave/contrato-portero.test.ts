@@ -48,6 +48,8 @@ const LLAVE = aBase64url(Uint8Array.from("046b17d1f2e12c4247f8bce6e563a440f27703
 const CREDENCIAL = aBase64url(hash(texto("credencial")).slice(0, 16));
 const DATOS_AUTENTICADOR = aBase64url(new Uint8Array(37).fill(5));
 const JSON_CLIENTE = aBase64url(texto('{"type":"webauthn.create"}'));
+/** Un token del proveedor de cuentas, por su forma: lo que el sitio manda a unir. */
+const DEL_PROVEEDOR = "pollar-token-de-prueba-1234567890";
 
 function entradaDe(cuenta: string, nonce: bigint): string {
   const args = [xdr.ScVal.scvAddress(Address.fromString(cuenta).toScAddress()), xdr.ScVal.scvBytes(new Uint8Array(32)), xdr.ScVal.scvU32(10), xdr.ScVal.scvU32(1), xdr.ScVal.scvU64(1n), xdr.ScVal.scvString("")];
@@ -72,6 +74,7 @@ const CUERPOS: Record<RutaLlave, unknown> = {
   "cerrar-sesiones": {},
   sellar: { cuenta: C, func: FUNC, auth: AUTH },
   sello: null,
+  unir: { pollar: DEL_PROVEEDOR },
 };
 
 describe("los formatos", () => {
@@ -130,7 +133,8 @@ describe("lo que piden las rutas", () => {
       for (const clave of Object.keys(cuerpo as object)) {
         const sin = { ...(cuerpo as Record<string, unknown>) };
         delete sin[clave];
-        expect(validarPedido(ruta, sin).ok, `${ruta} sin ${clave}`).toBe(false);
+        // Crear sin el token de Google pasa la forma: lo reemplaza la sesión recién hecha (la mira el portero).
+        expect(validarPedido(ruta, sin).ok, `${ruta} sin ${clave}`).toBe(ruta === "crear" && clave === "token");
         expect(validarPedido(ruta, { ...(cuerpo as object), [clave]: 7 }).ok, `${ruta} con ${clave} numérico`).toBe(false);
       }
     }
@@ -166,10 +170,11 @@ describe("lo que piden las rutas", () => {
     expect(validarConsultaSello({ cuenta: C, nonce: "1" }).ok).toBe(true);
   });
 
-  it("las rutas: nueve, con su método y su sesión", () => {
-    expect([...NOMBRES_DE_RUTAS].sort()).toEqual(["cerrar-sesiones", "crear", "desafio", "entrar", "estado", "perdida", "regalo", "sellar", "sello"]);
+  it("las rutas: diez, con su método y su sesión", () => {
+    expect([...NOMBRES_DE_RUTAS].sort()).toEqual(["cerrar-sesiones", "crear", "desafio", "entrar", "estado", "perdida", "regalo", "sellar", "sello", "unir"]);
     expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].metodo === "GET").sort()).toEqual(["estado", "sello"]);
-    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion).sort()).toEqual(["cerrar-sesiones", "estado", "regalo"]);
+    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === true).sort()).toEqual(["cerrar-sesiones", "estado", "regalo", "unir"]);
+    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === "opcional")).toEqual(["crear"]);
     expect(rutaDeCamino("/v1/llave/crear")).toBe("crear");
     for (const malo of ["/v1/llave/", "/v1/llave/crear/", "/v1/llave/toString", "/v1/llave/__proto__", "/v1/alta/crear"]) expect(rutaDeCamino(malo), malo).toBeNull();
   });
@@ -217,18 +222,22 @@ const ESTADO_EN_EL_CONTRATO: Record<Motivo, number> = {
   "nonce-repetido": 409,
   "en-curso": 409,
   "cupo-mes": 429,
+  "otra-cuenta": 409,
+  "union-ocupada": 409,
+  pollar: 502,
 };
 const PROPIOS_EN_EL_CONTRATO: Record<RutaLlave, Motivo[]> = {
   desafio: [],
   entrar: ["token", "bloqueada", "google"],
   estado: ["sesion"],
   regalo: ["freno", "sesion"],
-  crear: ["no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red"],
+  crear: ["sesion", "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red"],
   perdida: ["token", "google", "ajena", "sin-llave", "bloqueada", "creando"],
   "cerrar-sesiones": ["sesion"],
   // 9-dic (paquete D): `bloqueada`, la persona dueña de la cuenta está bloqueada.
   sellar: ["no-permitida", "vencimiento", "firma", "fallaria", "sin-sorteos", "llave-desconocida", "llave-perdida", "cuenta-alterada", "firma-vieja", "ronda-cerca", "nonce-repetido", "en-curso", "cupo-mes", "bolsa", "ocupado", "archivado", "red", "bloqueada"],
   sello: [],
+  unir: ["sesion", "otra-cuenta", "union-ocupada", "pollar", "freno"],
 };
 const COMUNES: Motivo[] = ["cuerpo", "forma", "no-existe", "metodo", "origen", "ip", "apagado", "interno"];
 
@@ -417,6 +426,48 @@ describe("la capa común", () => {
     expect(revisarCuerpo("sello", null, new URLSearchParams({ cuenta: C, nonce: "3" }))).toEqual({ ok: true, pedido: { cuenta: C, nonce: "3" } });
     expect(revisarCuerpo("sello", null, new URLSearchParams({ cuenta: C }))).toMatchObject({ ok: false, cuerpo: { motivo: "forma" } });
     expect(revisarCuerpo("estado", null, vacia)).toEqual({ ok: true, pedido: null });
+  });
+});
+
+describe("las cuentas de antes en el contrato", () => {
+  const G1 = StrKey.encodeEd25519PublicKey(hash(texto("g1")));
+  const G2 = StrKey.encodeEd25519PublicKey(hash(texto("g2")));
+  const estado = { llaves: [], sorteos: { quedan: 1, venceProximo: null }, cupoMes: { sellos: 0, max: 20, liberaEn: 9 }, regalo: { estado: "dado" }, topes: { activas: 0, maxActivas: 4, puedeCrear: true, proximaEn: null } };
+
+  it("el estado se lee igual con y sin el campo antes (las cuentas de antes y si queda alguna por unir)", () => {
+    expect(problemaDeRespuesta("estado", 200, estado)).toBeNull();
+    expect(problemaDeRespuesta("estado", 200, { ...estado, antes: { cuentas: [G1, G2], porUnir: false } })).toBeNull();
+    expect(problemaDeRespuesta("estado", 200, { ...estado, antes: { cuentas: [], porUnir: true } })).toBeNull();
+    for (const malo of [{ cuentas: [C], porUnir: false }, { cuentas: [G1, G1], porUnir: false }, { cuentas: [G1] }, { cuentas: [G1], porUnir: "no" }, { cuentas: G1, porUnir: true }, { cuentas: [], porUnir: true, otra: 1 }]) {
+      expect(problemaDeRespuesta("estado", 200, { ...estado, antes: malo }), JSON.stringify(malo)).toBe("antes");
+    }
+  });
+
+  it("unir: el token del proveedor en el cuerpo, la sesión propia en la cabecera; contesta las cuentas unidas", () => {
+    expect(validarPedido("unir", { pollar: DEL_PROVEEDOR }).ok).toBe(true);
+    // La sesión propia nunca va como token del proveedor.
+    expect(validarPedido("unir", { pollar: SESION }).ok).toBe(false);
+    for (const malo of ["corto", 7, "con espacios que no van 123456", "x".repeat(4097)]) expect(validarPedido("unir", { pollar: malo }).ok, String(malo)).toBe(false);
+    expect(problemaDeRespuesta("unir", 200, { cuentas: [G1] })).toBeNull();
+    expect(problemaDeRespuesta("unir", 200, { cuentas: [] })).toBeNull();
+    expect(problemaDeRespuesta("unir", 200, { cuentas: [C] })).toBe("unir");
+    expect(problemaDeRespuesta("unir", 409, { motivo: "otra-cuenta" })).toBeNull();
+    expect(problemaDeRespuesta("unir", 409, { motivo: "union-ocupada" })).toBeNull();
+    expect(problemaDeRespuesta("unir", 502, { motivo: "pollar", razon: "sesion" })).toBeNull();
+    expect(problemaDeRespuesta("unir", 502, { motivo: "pollar", razon: "otra" })).toBe("razon");
+    expect(problemaDeRespuesta("unir", 503, { motivo: "apagado", detalle: "pollar" })).toBeNull();
+    expect(problemaDeRespuesta("crear", 409, { motivo: "otra-cuenta" })).toBe("motivo-de-otra-ruta");
+  });
+
+  it("crear acepta la sesión recién hecha en la cabecera, o el token de Google como siempre", () => {
+    const permitido = (o: string | null) => o === "http://localhost:4173";
+    const enc = (autorizacion: string | null) => revisarEncabezado({ metodo: "POST", camino: "/v1/llave/crear", origen: "http://localhost:4173", autorizacion, largoDeclarado: null }, permitido);
+    expect(enc(null)).toEqual({ ok: true, ruta: "crear", sesion: null });
+    expect(enc(`Bearer ${SESION}`)).toEqual({ ok: true, ruta: "crear", sesion: SESION });
+    expect(enc(`Bearer ${TOKEN}`)).toMatchObject({ ok: false, estado: 401, cuerpo: { motivo: "sesion", razon: "forma" } });
+    const { token: _sinToken, ...sinToken } = CUERPOS.crear as Record<string, unknown>;
+    expect(validarPedido("crear", sinToken).ok).toBe(true);
+    expect(problemaDeRespuesta("crear", 401, { motivo: "sesion", razon: "vieja" })).toBeNull();
   });
 });
 

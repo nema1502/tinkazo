@@ -118,6 +118,23 @@ describe("lo que pide el cliente pasa el contrato, y lo que contesta el portero 
   });
 });
 
+describe("las cuentas de antes y crear con la sesión (18-dic)", () => {
+  it("crear lleva la sesión solo si se la pasan, y entonces puede ir sin el token; unir lleva la sesión en la cabecera y el token del proveedor en el cuerpo", async () => {
+    const { f, pedidos } = fetchDelFalso({ unir: ["ok", "otra-cuenta"] });
+    const cliente = crearClientePortero({ base: BASE, fetch: f });
+    const sesion = await SESION_FALSA(f);
+    await cliente.crear(CREAR);
+    expect(pedidos.at(-1)?.autorizacion).toBeNull();
+    const { token: _sinToken, ...sinToken } = CREAR;
+    expect((await cliente.crear(sinToken, sesion)).tipo).toBe("ok");
+    expect(pedidos.at(-1)).toMatchObject({ ruta: "crear", autorizacion: `Bearer ${sesion}` });
+    expect(JSON.parse(pedidos.at(-1)?.cuerpo ?? "{}")).not.toHaveProperty("token");
+    expect(await cliente.unir(sesion, "pollar-token-de-prueba-1234567890")).toMatchObject({ tipo: "ok", cuerpo: { cuentas: [expect.stringMatching(/^G/)] } });
+    expect(pedidos.at(-1)).toMatchObject({ ruta: "unir", autorizacion: `Bearer ${sesion}`, cuerpo: JSON.stringify({ pollar: "pollar-token-de-prueba-1234567890" }) });
+    expect(await cliente.unir(sesion, "pollar-token-de-prueba-1234567890")).toMatchObject({ tipo: "error", estado: 409, motivo: "otra-cuenta" });
+  });
+});
+
 describe("preguntar antes de repetir", () => {
   const preguntar = async (caso: string, menor?: number) => {
     const { f, pedidos } = fetchDelFalso({ sello: [caso] });

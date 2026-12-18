@@ -459,14 +459,14 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 
 ### La llave con dos pestañas a la vez
 
-Preparar el aparato para la llave (`VITE_LLAVE`) deja una sola preparación en curso por pestaña. Entre pestañas lo intenta con una marca en el almacén del navegador, y esa exclusión es de mejor esfuerzo: el toque de Preparar no puede esperar nada antes de pedir la passkey, y sin una espera dos pestañas de procesos distintos no se enteran a tiempo una de la otra. Dos toques en dos pestañas en el mismo instante pueden registrar dos passkeys. La red de seguridad es el portero, que deja crear una sola cuenta por día de forma atómica, así que no nace una segunda cuenta. La pestaña que termina de registrar después ve la creación que guardó la otra: no manda su passkey al portero, la anota como huérfana y avisa que hay que borrarla. Si las dos terminan de registrar en el mismo instante, las dos creaciones llegan al portero y la segunda choca con el tope del día. Esa passkey queda en el aparato sin cuenta, y puede quedar sin aviso.
+Preparar el aparato para la llave (`VITE_LLAVE`) deja una sola preparación en curso por pestaña. Entre pestañas lo intenta con una marca en el almacén del navegador, y esa exclusión es de mejor esfuerzo: el toque de Preparar no puede esperar nada antes de pedir la passkey, y sin una espera dos pestañas de procesos distintos no se enteran a tiempo una de la otra. Dos toques en dos pestañas en el mismo instante pueden registrar dos passkeys. La red de seguridad es el portero, que cuenta las creaciones de cada persona de forma atómica: dos por día desde el 18 de diciembre de 2026 (una hasta entonces), para que el celular y la compu se preparen el mismo día. La pestaña que termina de registrar después ve la creación que guardó la otra: no manda su passkey al portero, la anota como huérfana y avisa que hay que borrarla. Si las dos terminan de registrar en el mismo instante, las dos creaciones llegan al portero: con el tope de dos por día pueden nacer las dos cuentas en el mismo aparato. Las dos sellan y ocupan dos de los 4 lugares, y la persona puede marcar una con Ya no uso este aparato. Si ya había preparado otro ese día, la segunda choca con el tope del día: esa passkey queda en el aparato sin cuenta, y puede quedar sin aviso.
 
 ### La llave: entrar con Google
 
 Antes de preparar un aparato, quien organiza confirma su cuenta con el botón de Google del sitio, el mismo de las campañas de personas, en un toque aparte (la pantalla P0a). El token de Google lleva como `nonce` un desafío del portero (`POST /v1/llave/desafio`), que vive 5 minutos y sirve una vez: el botón pide otro mientras la pantalla está a la vista, antes de que se ponga viejo. Preparar el aparato es otro toque, después del de Google: un solo toque nunca hace las dos cosas.
 
 - **El cliente de Google** es `VITE_GOOGLE_CLIENT_ID`, el mismo que verifica el portero de la llave en `GOOGLE_CLIENT_ID`: si difieren, el portero contesta `token` con razón `audiencia` y nadie prepara un aparato: la pantalla dice que esa forma de sellar no está disponible y ofrece sellar como siempre, y el registro del portero anota `llave-token` con la razón. Lo mismo con razón `emisor`, `firma` o `mal-formado`. Entre sus orígenes autorizados tiene que estar `https://tinkazo.app` (cambiarlo pide la palabra de quien mantiene el proyecto). Un armado con `VITE_LLAVE` y sin el identificador no ofrece preparar aparatos, y quien ya tiene su cuenta en el aparato sigue sellando.
-- **La sesión del portero** (la que dan entrar, crear y marcar perdida, de 12 horas) vive en el almacén de la pestaña, nunca en el del navegador: otra pestaña, o el navegador cerrado, vuelve a entrar con Google para ver su estado. Sellar no la pide: una sesión vencida o cortada nunca frena un sello.
+- **La sesión del portero** (la que dan entrar, crear y marcar perdida) dura 30 días desde el 18 de diciembre de 2026 (antes, 12 horas). Su hora de emisión es la del token de Google que la autorizó, nunca la de cuando sale. El sitio la guarda en el almacén de la pestaña, nunca en el del navegador: otra pestaña, o el navegador cerrado, vuelve a entrar con Google para ver su estado. Cerrar sesión en el sitio la borra. Sellar no la pide: una sesión vencida o cortada nunca frena un sello. Preparar un aparato acepta, en lugar del token de Google, esa misma sesión si se emitió hace menos de 180 segundos: la ventana se cuenta siempre desde la última confirmación con Google, y cada sesión sirve para una sola creación. Con la sesión no sale el aviso por correo de crear: el portero no guarda el correo. Marcar perdido un aparato sigue pidiendo un token de Google fresco.
 
 - **La misma cuenta de Google con la que entró al sitio.** En una compu compartida, la ventana de Google ofrece las cuentas de todas. El sitio compara el correo de la cuenta elegida con el de la sesión (en memoria, nunca se guarda ni se manda) y, si no es el mismo, no usa ese token y pide elegir la misma. Mientras la sesión no diga su correo (al retomarla tarda unos segundos), tampoco lo usa: pide probar de nuevo en un momento. Quien cambió el correo de su cuenta de Google sigue sellando con la cuenta de su aparato, que va atada a la dirección de su sesión y no al correo. Para preparar otro aparato, el correo de la sesión y el de Google tienen que volver a coincidir.
 
@@ -1181,7 +1181,7 @@ Las fichas del relleno comparten el turno con las del regalo de las altas y del 
 
 **Si alguien pide que se borre lo suyo.** No hay una ruta que borre a una persona, y los términos lo dicen: quien lo pide escribe desde el correo de su cuenta de Google y se le contesta qué se puede borrar, contando los exportes guardados. Borrar su fila de `regalos_unicos` le dejaría recibir otra vez el regalo. Lo que quedó en la red no se puede borrar.
 
-**Si alguien perdió el aparato.** El botón Ya no uso este aparato está solo en el panel del mismo aparato. Si no lo tiene a mano, escribe a `hola@tinkazo.app` desde el correo de su cuenta de Google y lo marca quien opera, como dice [Marcar como perdido un aparato](#marcar-como-perdido-un-aparato). Mientras tanto, quien encuentre el aparato tiene que desbloquearlo para sellar. El perdido, o el de un navegador al que se le borraron los datos, ocupa uno de sus 4 lugares hasta que se marca. Marcado, deja de contar, y el aparato que prepare en las 72 horas siguientes no cuenta en el tope de 3 cada 30 días (hasta dos por ventana, y solo si la creación del perdido se cobró). El de uno por día sigue (`topesDeCrear` en `workers/patrocinio/src/llave/personas.ts`). Puede preparar otro aparato aunque ya haya sellado con la llave o traído sus sorteos con Buscarlo: lo cierra solo haber activado su cuenta del proveedor o haber sellado con ella (`src/llave/camino.ts`).
+**Si alguien perdió el aparato.** El botón Ya no uso este aparato está solo en el panel del mismo aparato. Si no lo tiene a mano, escribe a `hola@tinkazo.app` desde el correo de su cuenta de Google y lo marca quien opera, como dice [Marcar como perdido un aparato](#marcar-como-perdido-un-aparato). Mientras tanto, quien encuentre el aparato tiene que desbloquearlo para sellar. El perdido, o el de un navegador al que se le borraron los datos, ocupa uno de sus 4 lugares hasta que se marca. Marcado, deja de contar, y el aparato que prepare en las 72 horas siguientes no cuenta en el tope de 3 cada 30 días (hasta dos por ventana, y solo si la creación del perdido se cobró). El de dos por día sigue (`topesDeCrear` en `workers/patrocinio/src/llave/personas.ts`). Puede preparar otro aparato aunque ya haya sellado con la llave o traído sus sorteos con Buscarlo: lo cierra solo haber activado su cuenta del proveedor o haber sellado con ella (`src/llave/camino.ts`).
 
 ### La llave en un evento
 
@@ -1259,7 +1259,7 @@ Si no sabe cuál es, ayudan estas preguntas:
 - ¿Cuándo sellaste un sorteo con ese aparato por última vez? Se compara con `ultimoSello`. Uno que selló después de que lo perdió, y ella no fue, también es ese.
 - ¿Tenés los otros a mano? En Mis sorteos están los que selló, con su fecha: los que selló con el que tiene descartan esa cuenta.
 
-Si ni así se sabe, se le ofrece marcar todos los que no reconoce. El que tenga con ella lo prepara otra vez, uno por día.
+Si ni así se sabe, se le ofrece marcar todos los que no reconoce. El que tenga con ella lo prepara otra vez, hasta dos por día.
 
 **3. Marcarlo**, con el mismo correo y la cuenta elegida:
 
@@ -1283,7 +1283,7 @@ curl -sS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/jso
 
 **Lo que no hace.** No deshace lo que ese aparato ya selló: si algo lo selló otra persona, se le dice cuál es y que no lo anuncie. Tampoco cierra la sesión del sitio que haya quedado abierta en ese aparato: la cuida el bloqueo del aparato. Y una cuenta perdida no vuelve a activa: no hay una ruta para deshacerlo.
 
-**Si alguien se hace pasar por otra persona.** Lo peor que puede pasar es que se apague un aparato ajeno: molesta, sobre todo en un evento, y no roba nada. Nadie ve listas ni nombres, no se mueve ningún sorteo ni premio y no se gana acceso a la cuenta. Por eso se espera la respuesta en el paso 2, y por eso el aviso le llega siempre a la dueña. Para deshacerlo, la persona prepara ese aparato otra vez: al tocar Sellar la lista, el aparato le dice que ya no puede sellar y le ofrece prepararlo. Se puede preparar uno por día y tres cada 30 días, y mientras tanto tiene Sellar de otra forma. Conviene prepararlo antes: quien sella de otra forma pasa a usar la cuenta de siempre, y el sitio ya no le ofrece preparar aparatos.
+**Si alguien se hace pasar por otra persona.** Lo peor que puede pasar es que se apague un aparato ajeno: molesta, sobre todo en un evento, y no roba nada. Nadie ve listas ni nombres, no se mueve ningún sorteo ni premio y no se gana acceso a la cuenta. Por eso se espera la respuesta en el paso 2, y por eso el aviso le llega siempre a la dueña. Para deshacerlo, la persona prepara ese aparato otra vez: al tocar Sellar la lista, el aparato le dice que ya no puede sellar y le ofrece prepararlo. Se pueden preparar dos por día y tres cada 30 días, y mientras tanto tiene Sellar de otra forma. Conviene prepararlo antes: quien sella de otra forma pasa a usar la cuenta de siempre, y el sitio ya no le ofrece preparar aparatos.
 
 Si responde el aviso diciendo que no fue ella, se mira cómo se marcó: en el exporte, en `cuentas_llave`, la fila de esa cuenta.
 
@@ -1291,6 +1291,55 @@ Si responde el aviso diciendo que no fue ella, se mira cómo se marcó: en el ex
 - **`perdida_a_mano` vacía**: se marcó confirmando con su cuenta de Google, así que alguien entró a esa cuenta. Se le dice que cambie la contraseña de Google y cierre ahí las sesiones que no reconoce, y se marcan los aparatos que no preparó ella.
 
 El correo no queda guardado en el servicio ni en su registro, que anota solo el resultado (`admin-llave-perdida` y `admin-llave-cuentas`).
+
+### Las cuentas de antes
+
+Quien usaba Tinkazo con su cuenta del proveedor (Pollar) tiene ahí su usuario, su dirección G, sus sorteos y lo que le queda. Cuando entra con el Google de Tinkazo, el portero tiene que reconocerlo sin moverle nada. Para eso hay dos tablas nuevas, aparte de todo lo de antes (`workers/patrocinio/src/llave/uniones.ts`):
+
+- **`huellas_del_libro`**: la huella del correo (la misma `c1:` de `personas`, con `CORREO_SECRETO_V1`) de cada usuario del proveedor que tiene algo en el libro (altas, derechos, canjes, órdenes o compras con QR), o la marca `sin-correo` del que no tiene uno que leer. Junto con las filas del proveedor de `regalos_unicos`, que no se tocan, es el índice del libro. Nunca guarda el correo.
+- **`uniones`**: cada usuario del proveedor (su id, o `cuenta:G` en las altas a mano, de campañas y de premios) unido a una persona de la llave, una sola, con su dirección G y cómo se unió (`via`): `correo`, `dos-sesiones` o `a-mano`.
+
+Nada se borra ni se mueve: sus sorteos siguen donde estaban. Si una unión sale mal, se deshace a mano y todo queda como antes. Si hay que volver a la versión anterior del portero, las dos tablas quedan aparte y nada se pierde. Si alguna de las dos no se pudo crear, se apagan solo las uniones: la entrada, crear y sellar siguen.
+
+**Cómo se une.**
+
+- **Sola, al entrar.** En `POST /v1/llave/entrar` y en `POST /v1/llave/crear` con un token de Google, en el mismo tramo que gasta el desafío y anota a la persona, si su correo es de Gmail (`gmail.com` o `googlemail.com`, sin puntos ni la etiqueta con más): se unen todos los usuarios del índice con la huella de su correo que todavía no tienen unión. Solo con Gmail, porque solo ahí Google se declara dueño del correo. Si alguno ya está unido a otra persona, no se une ninguno (el registro anota `ocupada`). Nunca se le pregunta nada al proveedor. Uno que aparece después en el índice se une en la entrada siguiente.
+- **Con las dos sesiones**, `POST /v1/llave/unir`: la sesión del portero en la cabecera y `{pollar}` con el token del proveedor en el cuerpo. El portero verifica ese token con el proveedor, busca la huella del correo de ese usuario en el índice y, si no está, la lee de su ficha (el correo vive solo en memoria). Une si es la misma huella que la de la persona. Si no, `409 otra-cuenta` y no une nada. Uno ya unido a otra persona, `409 union-ocupada`. Tiene un freno de 10 intentos por hora por persona y 60 por conexión (`429 freno`). Es para quien entra con un correo que no es de Gmail: mientras tanto, el estado le dice `antes.porUnir`.
+- **A mano**, para quien escribe a `hola@tinkazo.app` desde su correo, con la clave de operar y con la llave prendida. Antes se le confirma por correo, como al marcar un aparato perdido, que las dos cuentas son suyas y del mismo correo:
+
+```bash
+read -rp "Correo: " CORREO
+curl -sS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d "{\"correo\":\"$CORREO\",\"usuario\":\"<el id del proveedor o cuenta:G>\"}" $P/v1/admin/llave/unir
+curl -sS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"usuario":"<el mismo>"}' $P/v1/admin/llave/desunir
+```
+
+Unir contesta `{"ok":true,"repetido":false}` (o `true` si ya estaba), `404 persona` si ese correo nunca entró con la llave, `409 personas` si dos personas tienen ese correo (no se toca nada) y `409 union-ocupada` si el usuario ya está unido a otra. Deshacer contesta `{"ok":true}` o `404 sin-union`, y borra solo la fila de la unión.
+
+**Lo que ve la persona.** `GET /v1/llave/estado` suma, solo si hay algo que decir, `antes: {cuentas, porUnir}`: las direcciones G de sus cuentas de antes, sin repetir, y si el índice tiene alguna más de su correo sin unir. Este paquete no cambia quién gasta qué sorteo.
+
+**El relleno del libro.** Antes de la primera unión, el índice tiene solo los usuarios que recibieron el regalo de bienvenida. El relleno suma a los demás, con la clave de operar, solo en la red principal y aunque la llave esté apagada (pide `CORREO_SECRETO_V1`). Primero la pasada que solo cuenta, que no le pide nada al proveedor ni escribe:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"despues":"","cuantos":10,"contar":true}' $P/v1/admin/libro/huellas
+```
+
+Contesta `{libro, conHuella, faltan}`. Después, la de verdad, de a 10:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"despues":"","cuantos":10,"contar":false}' $P/v1/admin/libro/huellas
+```
+
+Contesta `{vistos, guardados, sinCorreo, gmail, otros, pasajeras, faltan, siguiente}`: `gmail` y `otros` cuentan los correos leídos que son o no de Gmail. Se repite con `"despues"` igual al `siguiente` de la respuesta hasta que vuelva `null`, y de nuevo desde `""` hasta que `faltan` valga 0. Recorre solo los usuarios que no tienen nada en el índice, así cortarlo y retomarlo nunca repite a nadie. Las fichas salen por el mismo turno que las del relleno de los regalos, como fondo (una en vuelo y 4 por minuto): un pedido que llega sin lugar contesta con menos `vistos`, se espera un minuto y se repite. Una ficha que falla por ahora corta el lote sin dejar nada (`pasajeras`). Para un `cuenta:G` se busca la ficha que tiene esa dirección. Un solo relleno a la vez, compartido con el de los regalos (`409 relleno-en-curso`). No se corre durante un evento. El registro anota `relleno-libro` con las cifras, sin ningún usuario ni correo.
+
+**La pausa.** El ajuste `llave_union` en `1` apaga la unión sola y `POST /v1/llave/unir` (`503 apagado pausa`) sin apagar la entrada. Con `0` vuelve. Es lo primero si una unión sale mal:
+
+```bash
+ajuste llave_union 1
+```
+
+**Lo que se ve de afuera.** El bloque `passkey` de `GET /v1/patrocinio/estado` suma `uniones: {porVia, ocupadas, porUnir, faltanDelLibro}`: las uniones por vía, las personas con una cuenta de su correo unida a otra persona, las que tienen alguna sin unir y los usuarios del libro que el relleno todavía no leyó. El registro anota `llave-union` con la vía y el resultado (`unida` con `cuantos`, `ocupada`, `no-gmail`, `pausa`, `otra-cuenta` y otros fijos), nunca el id del proveedor, la cuenta, la persona ni el correo.
+
+**Si alguien pide que se borre lo suyo.** Las dos tablas salen en el exporte, como las demás de la llave. Para sacar sus uniones se usa `desunir` con cada usuario. Su huella en `huellas_del_libro` se borra a mano, como las demás filas de la llave, y el relleno la vuelve a sumar mientras su usuario siga en el libro: se le dice.
 
 ## El vigilante
 

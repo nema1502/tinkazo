@@ -2,7 +2,8 @@
  * La sesión propia del portero para quien organiza con la llave: `tk1.{carga}.{mac}`, sin estado.
  *
  *  - `carga`: base64url sin relleno del JSON `{v:1, p, i, e}`: la persona (`v1:…`), la hora de emisión y la de vencimiento, en
- *    milisegundos. Vive 12 horas. Sin correo, nombre ni nada de Google.
+ *    milisegundos. Vive 30 días (18-dic; antes, 12 horas). Sin correo, nombre ni nada de Google. La emisión es la de lo que la
+ *    autorizó (el token de Google o la sesión con que se creó), no la hora en que sale: crear con la sesión mira esa emisión.
  *  - `mac`: HMAC-SHA256 con `SESION_SECRETO` sobre el texto `tk1.` seguido de la carga, en base64url (43 caracteres). Se
  *    verifica con `crypto.subtle.verify`, que compara en tiempo constante.
  *
@@ -16,8 +17,10 @@
  */
 import { PREFIJO_SESION, aBase64url, deBase64url, esSesion } from "../../../../src/llave/contrato-portero";
 
-/** Cuánto vive una sesión: 12 horas. */
-export const SESION_MS = 12 * 3_600_000;
+/** Cuánto vive una sesión: 30 días. Sortear no la necesita, y preparar un aparato con ella pide que sea de menos de 180 s. */
+export const SESION_MS = 30 * 24 * 3_600_000;
+/** Lo más vieja que puede ser la sesión con que se crea una cuenta, en lugar del token de Google: 180 s desde su emisión. */
+export const SESION_PARA_CREAR_MS = 180_000;
 
 const ES_PERSONA = /^v1:[0-9a-f]{64}$/;
 
@@ -40,7 +43,7 @@ async function llaveDe(secreto: string, usos: KeyUsage[]): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", texto.encode(secreto), { name: "HMAC", hash: "SHA-256" }, false, usos);
 }
 
-/** Una sesión nueva para `persona`, emitida en `desde` (ms) y que vence 12 horas después. */
+/** Una sesión nueva para `persona`, emitida en `desde` (ms) y que vence 30 días después. */
 export async function emitirSesion(persona: string, desde: number, secreto: string): Promise<{ sesion: string; vence: number }> {
   if (!ES_PERSONA.test(persona) || !Number.isSafeInteger(desde) || desde < 0) throw new Error("sesion-forma");
   const vence = desde + SESION_MS;

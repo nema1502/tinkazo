@@ -118,18 +118,21 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(texto("en", "tmLlaveGuarda")).toContain("when you signed in for the first and the last time");
   });
 
-  it("los plazos son los del código: 12 horas la confirmación, 35 días el registro de los sellos, y los topes de aparatos", () => {
-    expect(SESION_MS).toBe(12 * 3_600_000);
+  it("los plazos son los del código: 30 días la confirmación, 35 días el registro de los sellos, y los topes de aparatos", () => {
+    expect(SESION_MS).toBe(30 * 24 * 3_600_000);
     expect(leer("workers/patrocinio/src/llave/sellar.ts")).toContain("export const PURGA_SELLOS_MS = 35 * DIA_MS;");
-    expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_DIA = 1;");
+    expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_DIA = 2;");
     expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_30_DIAS = 3;");
-    expect(texto("es", "tmLlaveSesion")).toContain("queda solo en esa pestaña y vale 12 horas como máximo");
-    expect(texto("en", "tmLlaveSesion")).toContain("stays only in that tab and lasts 12 hours at most");
+    expect(texto("es", "tmLlaveSesion")).toContain("dura como mucho 30 días en el aparato donde la hiciste, y se borra cuando cerrás sesión");
+    expect(texto("en", "tmLlaveSesion")).toContain("lasts 30 days at most on the device where you did it, and it's cleared when you sign out");
+    // Las cuentas de antes (18-dic): qué se guarda para reconocerlas, y que el correo no.
+    expect(texto("es", "tmLlaveDatos")).toContain("guardamos cuál es: el identificador que le da Pollar y su dirección pública");
+    expect(texto("en", "tmLlaveDatos")).toContain("keep which one it is: the identifier Pollar gives it and its public address");
     expect(texto("es", "tmLlaveBorrar")).toContain("se borra de nuestro servicio a los 35 días");
     expect(texto("en", "tmLlaveBorrar")).toContain("is deleted from our service after 35 days");
     expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const MAX_ACTIVAS = 4;");
-    expect(texto("es", "tmLlaveTopes")).toContain("Podés preparar un aparato por día y 3 cada 30 días, o alguno más si marcaste uno que ya no usás. Podés tener hasta 4 a la vez.");
-    expect(texto("en", "tmLlaveTopes")).toContain("You can set up one device a day and 3 every 30 days, or a few more if you marked one you don't use anymore. You can have up to 4 at a time.");
+    expect(texto("es", "tmLlaveTopes")).toContain("Podés preparar dos aparatos por día y 3 cada 30 días, o alguno más si marcaste uno que ya no usás. Podés tener hasta 4 a la vez.");
+    expect(texto("en", "tmLlaveTopes")).toContain("You can set up two devices a day and 3 every 30 days, or a few more if you marked one you don't use anymore. You can have up to 4 at a time.");
     // Entre las 4 cuentan solo las activas y las que se están creando: una perdida deja su lugar, y la marca la persona o quien
     // opera. El perdido y el que quedó sin los datos del navegador lo ocupan hasta que se marcan. Se lee del texto: traer el
     // archivo acá arrastra los tipos del Worker.

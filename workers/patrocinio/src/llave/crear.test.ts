@@ -31,7 +31,7 @@ import { crearMemoriaDeLlaves } from "./identidad-google";
 import { type ContextoLlave, atenderLlaveEnElObjeto } from "./index-llave";
 import { TOPE_RECURSOS_CREAR, direccionDeLaCuenta, revisarCreacion, salDeLaCuenta } from "./lista-blanca-crear";
 import { personaDe } from "./personas";
-import { leerSesion, vigente } from "./sesion";
+import { emitirSesion, leerSesion, vigente } from "./sesion";
 import { crearTablasDeLlave } from "./tablas-llave";
 
 const SITIO = "http://localhost:4173";
@@ -390,7 +390,10 @@ describe("los topes de la persona", () => {
     expect(estados[0]).toBe(202);
     expect([429, 503]).toContain(estados[1]);
     expect(m.red.enviados).toHaveLength(1);
-    // Con la primera todavía creando, otra del mismo día: 429, aunque el cerrojo ya esté libre.
+    // Con la primera todavía creando, la segunda del mismo día pasa (son dos por día) y la tercera no, aunque el cerrojo esté libre.
+    m.correr((VENTANA_CREAR_S + 120) * 1000);
+    await m.desplegador.libre();
+    expect((await m.llamar(await m.pedidoDe(await registroDePrueba()))).estado).toBe(202);
     m.correr((VENTANA_CREAR_S + 120) * 1000);
     await m.desplegador.libre();
     const otra = await m.llamar(await m.pedidoDe(await registroDePrueba()));
@@ -399,6 +402,8 @@ describe("los topes de la persona", () => {
 
   it("el tope del día es atómico con una en creando: si otra se mete mientras se simula, el tramo que escribe la frena sin dejar nada", async () => {
     const m = await montar();
+    // Ya preparó un aparato hoy: la que se mete es la segunda del día, y esta sería la tercera.
+    await m.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3_600_000, n: 9 });
     const persona = await m.personaDeGoogle(ANA);
     m.red.antesDeSimular = () => {
       // Otra creación de Ana entra mientras esta espera a la red (otro objeto, otro camino: lo que sea).
@@ -416,10 +421,10 @@ describe("los topes de la persona", () => {
     expect(m.cuantos("uso")).toBe(0);
     expect(m.cuantos("desafios")).toBe(0);
     expect(m.cuantos("frenos_ip")).toBe(0);
-    expect(m.cuantos("cuentas_llave")).toBe(1);
+    expect(m.cuantos("cuentas_llave")).toBe(2);
   });
 
-  it("4 entre creando y activas, 1 por día y 3 cada 30 días; una alterada no cuenta entre las 4", async () => {
+  it("4 entre creando y activas, 2 por día y 3 cada 30 días; una alterada no cuenta entre las 4", async () => {
     const viejo = T - 40 * DIA;
     const m = await montar();
     for (let n = 0; n < 4; n++) await m.fila(ANA, { estado: "activa", gastada: 1, creada: viejo + n, n });
@@ -428,8 +433,9 @@ describe("los topes de la persona", () => {
     expect((await m.llamar(await m.pedidoDe(await registroDePrueba()))).estado).toBe(200);
 
     const dia = await montar();
-    await dia.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3_600_000, n: 1 });
-    expect(await dia.llamar(await dia.pedidoDe(await registroDePrueba()))).toEqual({ estado: 429, cuerpo: { motivo: "tope-persona", que: "dia", liberaEn: T - 3_600_000 + DIA } });
+    await dia.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3 * 3_600_000, n: 1 });
+    await dia.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3_600_000, n: 2 });
+    expect(await dia.llamar(await dia.pedidoDe(await registroDePrueba()))).toEqual({ estado: 429, cuerpo: { motivo: "tope-persona", que: "dia", liberaEn: T - 3 * 3_600_000 + DIA } });
 
     const treinta = await montar();
     for (const [n, hace] of [2, 5, 10].entries()) await treinta.fila(ANA, { estado: "activa", gastada: 1, creada: T - hace * DIA, n });
@@ -439,15 +445,19 @@ describe("los topes de la persona", () => {
   });
 
   it("una en creando cuenta para el día; una rechazada sin cobrar no cuenta; una rechazada cobrada sí", async () => {
+    // Con otra del día ya hecha: la que se mira es la segunda.
     const creando = await montar();
+    await creando.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3_600_000, n: 9 });
     await creando.fila(ANA, { estado: "creando", gastada: 0, creada: T - 60_000, n: 1 });
     expect(await creando.llamar(await creando.pedidoDe(await registroDePrueba()))).toMatchObject({ estado: 429, cuerpo: { motivo: "tope-persona", que: "dia" } });
 
     const sinCobrar = await montar();
+    await sinCobrar.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3_600_000, n: 9 });
     await sinCobrar.fila(ANA, { estado: "rechazada", gastada: 0, creada: T - 60_000, n: 1 });
     expect((await sinCobrar.llamar(await sinCobrar.pedidoDe(await registroDePrueba()))).estado).toBe(200);
 
     const cobrada = await montar();
+    await cobrada.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3_600_000, n: 9 });
     await cobrada.fila(ANA, { estado: "rechazada", gastada: 1, creada: T - 60_000, n: 1 });
     expect(await cobrada.llamar(await cobrada.pedidoDe(await registroDePrueba()))).toMatchObject({ estado: 429, cuerpo: { motivo: "tope-persona", que: "dia" } });
   });
@@ -785,10 +795,12 @@ describe("lo que pasa al mandar", () => {
 
   it("entró y falló: 502 fallo-en-red, la fila rechazada y cobrada (cuenta en los topes), y el mismo par contesta lo mismo", async () => {
     const m = await montar();
+    // Ya preparó un aparato hoy: con la que falló, son las dos del día.
+    await m.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3_600_000, n: 9 });
     m.red.desenlace = "falla";
     const reg = await registroDePrueba();
     expect(await m.llamar(await m.pedidoDe(reg))).toEqual({ estado: 502, cuerpo: { motivo: "fallo-en-red" } });
-    expect(m.filas()[0]).toMatchObject({ estado: "rechazada", gastada: 1 });
+    expect(m.filas()[1]).toMatchObject({ estado: "rechazada", gastada: 1 });
     expect(m.sql.exec("SELECT estado, real FROM uso").toArray()).toEqual([{ estado: "fallo", real: m.red.recursos }]);
     expect(await m.llamar(await m.pedidoDe(reg))).toEqual({ estado: 502, cuerpo: { motivo: "fallo-en-red" } });
     m.red.desenlace = "bien";
@@ -1023,6 +1035,69 @@ describe("sin lo que crear necesita del objeto", () => {
     expect(await m.llamar(await m.pedidoDe(await registroDePrueba()))).toEqual({ estado: 500, cuerpo: { motivo: "interno" } });
     expect(m.eventos.some(([e]) => e === "error-config")).toBe(true);
     expect(m.cuantos("desafios")).toBe(0);
+  });
+});
+
+describe("crear con la sesión recién hecha, en lugar del token de Google", () => {
+  /** La persona de Ana anotada y una sesión suya emitida `haceMs` antes de ahora. */
+  const sesionDeAna = async (m: Awaited<ReturnType<typeof montar>>, haceMs: number) => {
+    const persona = await m.personaDeGoogle(ANA);
+    m.sql.exec("INSERT OR IGNORE INTO personas (persona, huella_correo, creada, ultimo, sesion_desde, bloqueada) VALUES (?, NULL, ?, ?, 0, 0)", persona, T - DIA, T - DIA);
+    return (await emitirSesion(persona, m.ahora() - haceMs, CLAVES.SESION_SECRETO)).sesion;
+  };
+  const conSesion = async (m: Awaited<ReturnType<typeof montar>>, sesion: string | null, reg: RegistroDePrueba) => {
+    const pedido = { ...reg.pedido, etiqueta: "celular" } as PedidoCrear;
+    const r = await atenderLlaveEnElObjeto({ ruta: "crear", pedido, sesion, anfitrion: "127.0.0.1", ip: "10.0.0.1" }, m.contexto);
+    expect(problemaDeRespuesta("crear", r.estado, r.cuerpo), `${r.estado} ${JSON.stringify(r.cuerpo)}`).toBeNull();
+    return r;
+  };
+
+  it("una sesión de hace 179 s sirve; una de hace 181 s no, y pide entrar otra vez", async () => {
+    const m = await montar();
+    const r = await conSesion(m, await sesionDeAna(m, 179_000), await registroDePrueba());
+    expect(r.estado).toBe(200);
+    const vieja = await montar();
+    expect(await conSesion(vieja, await sesionDeAna(vieja, 181_000), await registroDePrueba())).toEqual({ estado: 401, cuerpo: { motivo: "sesion", razon: "vieja" } });
+    expect(vieja.red.simulaciones).toBe(0);
+  });
+
+  it("la sesión que devuelve crear lleva la emisión de la que la autorizó: no estira la ventana", async () => {
+    const m = await montar();
+    const s = await sesionDeAna(m, 100_000);
+    const emitida = (await leerSesion(s, CLAVES.SESION_SECRETO)) as { ok: true; carga: { i: number } };
+    const r = await conSesion(m, s, await registroDePrueba());
+    const nueva = (await leerSesion(String(r.cuerpo.sesion), CLAVES.SESION_SECRETO)) as { ok: true; carga: { i: number } };
+    expect(nueva.carga.i).toBe(emitida.carga.i);
+    // Con un token, la de la emisión del token (su iat), no la hora de crear.
+    const t = await montar();
+    t.correr(30_000);
+    const iat = (Math.floor(t.ahora() / 1000) - 5) * 1000;
+    const conToken = await t.llamar(await t.pedidoDe(await registroDePrueba()));
+    const deToken = (await leerSesion(String(conToken.cuerpo.sesion), CLAVES.SESION_SECRETO)) as { ok: true; carga: { i: number } };
+    expect(deToken.carga.i).toBe(iat);
+  });
+
+  it("una sesión sirve para una sola creación, como un token", async () => {
+    const m = await montar();
+    const s = await sesionDeAna(m, 10_000);
+    expect((await conSesion(m, s, await registroDePrueba())).estado).toBe(200);
+    expect(await conSesion(m, s, await registroDePrueba())).toEqual({ estado: 401, cuerpo: { motivo: "sesion", razon: "vieja" } });
+  });
+
+  it("cerrar todas las sesiones la corta, y sin token ni sesión no hay creación", async () => {
+    const m = await montar();
+    const s = await sesionDeAna(m, 10_000);
+    m.sql.exec("UPDATE personas SET sesion_desde = ?", m.ahora());
+    expect(await conSesion(m, s, await registroDePrueba())).toEqual({ estado: 401, cuerpo: { motivo: "sesion", razon: "cortada" } });
+    expect(await conSesion(m, null, await registroDePrueba())).toEqual({ estado: 401, cuerpo: { motivo: "sesion", razon: "forma" } });
+    expect(m.red.simulaciones).toBe(0);
+  });
+
+  it("dos creaciones por día: la segunda pasa y la tercera no", async () => {
+    const m = await montar();
+    await m.fila(ANA, { estado: "activa", gastada: 1, creada: T - 3_600_000, n: 1 });
+    expect((await m.llamar(await m.pedidoDe(await registroDePrueba()))).estado).toBe(200);
+    expect(await m.llamar(await m.pedidoDe(await registroDePrueba()))).toEqual({ estado: 429, cuerpo: { motivo: "tope-persona", que: "dia", liberaEn: T - 3_600_000 + DIA } });
   });
 });
 

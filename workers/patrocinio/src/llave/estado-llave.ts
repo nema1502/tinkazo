@@ -14,6 +14,10 @@
  * dice que la cuenta de la renta no está). Nunca queda apagada en silencio. Sale solo con la llave prendida: apagada, el estado es
  * el de siempre (y sin las tablas de la llave, el objeto da solo `{ renta: { apagada: "tablas" } }`).
  *
+ * Suma `uniones` (18-dic), las cuentas de antes: las uniones por vía, las personas con una cuenta de su correo unida a otra
+ * (`ocupadas`), las que tienen alguna sin unir (`porUnir`) y los usuarios del libro que el relleno todavía no leyó
+ * (`faltanDelLibro`). Sin nombres, cuentas ni personas.
+ *
  * Con el gratis por mes prendido suma `gratisMes`: el mes, cuántas personas renovaron con la llave y cuántos de esos sorteos se
  * usaron, cuántas entre los dos caminos (lo que cuenta el tope) y el tope.
  *
@@ -25,6 +29,7 @@ import { Personas } from "./personas";
 import { resumenDeRenta } from "./renta";
 import { selladorasTomadas } from "./selladoras";
 import { llaveEnPausa, topeDeBolsa, topeDelGratisMes } from "./topes-llave";
+import { Uniones } from "./uniones";
 
 export interface OpcionesDelEstado {
   sql: Sql;
@@ -83,5 +88,6 @@ export function estadoDeLaLlave(o: OpcionesDelEstado): Record<string, unknown> {
     devoluciones: parte("devoluciones", () => o.cupos.resumenDeDevoluciones(o.ahora)),
     archivado: resumen ? { cuentas: resumen.archivadas } : null,
     renta,
+    uniones: parte("uniones", () => new Uniones(o.sql).resumen()),
   };
 }

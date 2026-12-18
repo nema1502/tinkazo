@@ -92,6 +92,7 @@ const CUERPOS: Record<RutaLlave, unknown> = {
   "cerrar-sesiones": {},
   sellar: { cuenta: C, func: "AAAA", auth: "AAAA" },
   sello: null,
+  unir: { pollar: "pollar-token-de-prueba-1234567890" },
 };
 
 let ipDePrueba = 0;

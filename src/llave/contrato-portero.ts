@@ -115,6 +115,15 @@ export function sesionDeCabecera(cabecera: string | null | undefined): string | 
   return esSesion(sesion) ? sesion : null;
 }
 
+/**
+ * Un token del proveedor de cuentas por su forma (la de `formaDeToken` del portero): de 20 a 4.096 letras, números, `-`, `_` y
+ * `.`. Nunca una sesión propia: esa no sale hacia el proveedor.
+ */
+const esTokenDelProveedor = (s: unknown): s is string => typeof s === "string" && s.length >= 20 && s.length <= 4096 && /^[A-Za-z0-9\-_.]+$/.test(s) && !s.startsWith(PREFIJO_SESION);
+
+/** Una dirección G de Stellar. */
+const esCuentaG = (s: unknown): s is string => typeof s === "string" && StrKey.isValidEd25519PublicKey(s);
+
 /** Un token de Google por su forma: un JWS compacto (tres partes en base64url). Lo que vale lo decide el verificador. */
 const esToken = (s: unknown): s is string => typeof s === "string" && s.length <= 4096 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(s);
 
@@ -139,7 +148,7 @@ export type EstadoSelloRepetido = Exclude<EstadoSello, "no-recibido">;
 export type EstadoVivo = "reservado" | "enviado" | "ok" | "ajeno";
 export const ESTADOS_VIVOS: readonly EstadoVivo[] = ["reservado", "enviado", "ok", "ajeno"];
 
-export type RutaLlave = "desafio" | "entrar" | "estado" | "regalo" | "crear" | "perdida" | "cerrar-sesiones" | "sellar" | "sello";
+export type RutaLlave = "desafio" | "entrar" | "estado" | "regalo" | "crear" | "perdida" | "cerrar-sesiones" | "sellar" | "sello" | "unir";
 
 export interface PedidoDesafio {
   proposito: Proposito;
@@ -158,7 +167,11 @@ export type PedidoVacio = Record<string, never>;
  * ocupa su cuenta.
  */
 export interface PedidoCrear {
-  token: string;
+  /**
+   * El token de Google con su desafío de `crear`. Puede faltar si en la cabecera va la sesión propia emitida hace menos de 180 s
+   * (18-dic): la ventana se cuenta desde la última confirmación con Google. El portero lo mira; la forma no.
+   */
+  token?: string;
   credentialId: string;
   publicKey: string;
   clientDataJSON: string;
@@ -175,6 +188,13 @@ export interface PedidoSellar {
   func: string;
   /** XDR en base64 de la SorobanAuthorizationEntry ya firmada. */
   auth: string;
+}
+/**
+ * Unir (18-dic): la cuenta de antes, la del proveedor de cuentas, con la persona de la sesión propia (en la cabecera). `pollar` es
+ * el token del proveedor, que el portero le pregunta a él. La sesión propia nunca va en este campo.
+ */
+export interface PedidoUnir {
+  pollar: string;
 }
 /** La consulta de `GET /v1/llave/sello?cuenta=C&nonce=N`. */
 export interface ConsultaSello {
@@ -193,6 +213,7 @@ export interface PedidosDe {
   "cerrar-sesiones": PedidoVacio;
   sellar: PedidoSellar;
   sello: ConsultaSello;
+  unir: PedidoUnir;
 }
 
 /** El nacimiento de una cuenta: el hash del sobre que entró (el de fuera), el de la interna, el ledger y ese sobre en base64. */
@@ -230,6 +251,11 @@ export interface RespuestaEstado {
   topes: { activas: number; maxActivas: number; puedeCrear: boolean; proximaEn: number | null };
   /** Solo con el gratis por mes: el mes del portero (`AAAA-MM`) y cuántos ms faltan para que cambie, como `/v1/alta/estado`. */
   gratisMes?: { mes: string; faltaMs: number };
+  /**
+   * Las cuentas de antes (18-dic): las direcciones G de las cuentas del proveedor unidas a la persona, sin repetir, y si el libro
+   * tiene alguna más de su correo sin unir. Opcional: el portero lo manda solo si hay algo que decir.
+   */
+  antes?: { cuentas: string[]; porUnir: boolean };
 }
 export type RespuestaRegalo = { dado: true; sorteos: number; vence: number } | { dado: false; motivo: "ya" | "otro-camino" | "cerrado" };
 /**
@@ -247,6 +273,10 @@ export interface RespuestaPerdida {
   vence: number;
 }
 export type RespuestaVacia = Record<string, never>;
+/** Unir: las cuentas de antes de la persona después de unir, como `antes.cuentas` del estado. */
+export interface RespuestaUnir {
+  cuentas: string[];
+}
 export interface RespuestaSellar {
   estado: EstadoSelloRepetido;
   /** El hash de la interna: el que el sitio sigue en el RPC. */
@@ -272,6 +302,7 @@ export interface RespuestasDe {
   "cerrar-sesiones": RespuestaVacia;
   sellar: RespuestaSellar;
   sello: RespuestaSello;
+  unir: RespuestaUnir;
 }
 
 // ---------- la tabla de errores ----------
@@ -345,6 +376,13 @@ export const ERRORES = {
   "nonce-repetido": { estado: 409, reintentable: false, pudoSalir: false, salida: "reintentar" },
   "en-curso": { estado: 409, reintentable: false, pudoSalir: true, salida: "esperar" },
   "cupo-mes": { estado: 429, reintentable: false, pudoSalir: false, salida: "esperar" },
+  // Unir (18-dic).
+  /** La cuenta del proveedor es de otro correo (o no tiene uno que leer): no se une nada. */
+  "otra-cuenta": { estado: 409, reintentable: false, pudoSalir: false, salida: "ayuda" },
+  /** Esa cuenta del proveedor ya está unida a otra persona. */
+  "union-ocupada": { estado: 409, reintentable: false, pudoSalir: false, salida: "ayuda" },
+  /** El proveedor no dio por buena la sesión (`sesion`, `otra-app`) o no contestó (`caido`). */
+  pollar: { estado: 502, reintentable: false, pudoSalir: false, salida: "reintentar" },
 } as const satisfies Record<string, FilaDeError>;
 
 export type Motivo = keyof typeof ERRORES;
@@ -356,8 +394,11 @@ export const ERRORES_COMUNES = ["cuerpo", "forma", "no-existe", "metodo", "orige
 
 export interface DefinicionDeRuta {
   metodo: "GET" | "POST";
-  /** Si pide la sesión propia del portero en `Authorization`. */
-  sesion: boolean;
+  /**
+   * Si pide la sesión propia del portero en `Authorization`. `opcional` (crear, 18-dic): si viene se mira su forma, y si no
+   * viene, el pedido trae otra cosa que la reemplaza (el token de Google).
+   */
+  sesion: boolean | "opcional";
   /** Los motivos que puede contestar, los comunes incluidos. */
   errores: readonly Motivo[];
 }
@@ -371,10 +412,12 @@ export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
   entrar: { metodo: "POST", sesion: false, errores: [...ERRORES_COMUNES, "token", "bloqueada", "google"] },
   estado: { metodo: "GET", sesion: true, errores: [...ERRORES_COMUNES, "sesion"] },
   regalo: { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion", "freno"] },
+  // `sesion` (18-dic): la sesión recién hecha en lugar del token de Google, si no tiene la forma, venció, se cortó o tiene más de
+  // 180 s (`vieja`).
   crear: {
     metodo: "POST",
-    sesion: false,
-    errores: [...ERRORES_COMUNES, "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red"],
+    sesion: "opcional",
+    errores: [...ERRORES_COMUNES, "sesion", "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red"],
   },
   // `bloqueada` (8-dic): una persona bloqueada no marca nada, igual que en entrar. `creando` (9-dic): solo se marca una cuenta
   // activa o alterada, y una que todavía se está creando contesta 409 sin tocar su fila.
@@ -407,11 +450,13 @@ export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
     ],
   },
   sello: { metodo: "GET", sesion: false, errores: [...ERRORES_COMUNES] },
+  // 18-dic: la cuenta de antes con las dos sesiones abiertas. `freno` con `que` `hora` (la persona) o `ip` (la conexión).
+  unir: { metodo: "POST", sesion: true, errores: [...ERRORES_COMUNES, "sesion", "otra-cuenta", "union-ocupada", "pollar", "freno"] },
 };
 
 export const NOMBRES_DE_RUTAS = Object.keys(RUTAS) as RutaLlave[];
 
-/** La ruta de un camino (`/v1/llave/crear`), o null si no es una de las nueve. */
+/** La ruta de un camino (`/v1/llave/crear`), o null si no es una de las diez. */
 export function rutaDeCamino(camino: string): RutaLlave | null {
   if (!camino.startsWith(PREFIJO_RUTAS)) return null;
   const nombre = camino.slice(PREFIJO_RUTAS.length);
@@ -421,9 +466,13 @@ export function rutaDeCamino(camino: string): RutaLlave | null {
 // ---------- lo que acompaña a cada motivo ----------
 
 export const RAZONES_TOKEN = ["firma", "emisor", "audiencia", "vencido", "correo-sin-verificar", "mal-formado", "viejo", "nonce"] as const;
-export const RAZONES_SESION = ["forma", "vencida", "cortada"] as const;
+/** `vieja` (18-dic): una sesión de más de 180 s, o ya usada, para crear: hace falta confirmar con Google otra vez. */
+export const RAZONES_SESION = ["forma", "vencida", "cortada", "vieja"] as const;
 export const RAZONES_FIRMA = ["forma", "firmante", "desafio", "origen", "rp", "banderas", "curva", "simulacion"] as const;
-export const DETALLES_APAGADO = ["pausa", "tablas-llave"] as const;
+/** `pollar` (18-dic): unir sin el proveedor de cuentas en este portero. */
+export const DETALLES_APAGADO = ["pausa", "tablas-llave", "pollar"] as const;
+/** Por qué el proveedor no sirvió para unir. */
+export const RAZONES_POLLAR = ["sesion", "otra-app", "caido"] as const;
 /** `no-permitida` cambia de razones según la ruta. */
 export const RAZONES_NO_PERMITIDA: Partial<Record<RutaLlave, readonly string[]>> = {
   crear: ["llave", "credencial-larga", "registro", "rp", "origen"],
@@ -463,6 +512,8 @@ function problemaDeCampos(ruta: RutaLlave, motivo: Motivo, o: Campos): string | 
       return solo(["razon"]) ?? (de(RAZONES_SESION, o.razon) ? null : "razon");
     case "firma":
       return solo(["razon"]) ?? (de(RAZONES_FIRMA, o.razon) ? null : "razon");
+    case "pollar":
+      return solo(["razon"]) ?? (de(RAZONES_POLLAR, o.razon) ? null : "razon");
     case "no-permitida":
       return solo(["razon"]) ?? (de(RAZONES_NO_PERMITIDA[ruta] ?? [], o.razon) ? null : "razon");
     case "freno":
@@ -539,15 +590,15 @@ function validarPedidoSinTipo(ruta: RutaLlave, c: unknown): Validado<unknown> {
     case "cerrar-sesiones":
       return vacio(c);
     case "crear": {
-      if (!esObjeto(c) || !soloClaves(c, ["token", "credentialId", "publicKey", "clientDataJSON", "authenticatorData", "etiqueta"])) return mal("campos");
-      if (!esToken(c.token)) return mal("token");
+      if (!esObjeto(c) || !soloClaves(c, ["credentialId", "publicKey", "clientDataJSON", "authenticatorData", "etiqueta"], ["token"])) return mal("campos");
+      if (Object.hasOwn(c, "token") && !esToken(c.token)) return mal("token");
       // La credencial hasta 1023 bytes, el tope de WebAuthn: la de 192 a 1023 es `no-permitida` `credencial-larga`, no de forma.
       if (!esBase64url(c.credentialId, 1, 1023)) return mal("credentialId");
       if (!esBase64url(c.publicKey, 1, 1024)) return mal("publicKey");
       if (!esBase64url(c.clientDataJSON, 1, 4096)) return mal("clientDataJSON");
       if (!esBase64url(c.authenticatorData, 37, 4096)) return mal("authenticatorData");
       if (!de(ETIQUETAS, c.etiqueta)) return mal("etiqueta");
-      return bien({ token: c.token, credentialId: c.credentialId, publicKey: c.publicKey, clientDataJSON: c.clientDataJSON, authenticatorData: c.authenticatorData, etiqueta: c.etiqueta });
+      return bien({ ...(Object.hasOwn(c, "token") ? { token: c.token } : {}), credentialId: c.credentialId, publicKey: c.publicKey, clientDataJSON: c.clientDataJSON, authenticatorData: c.authenticatorData, etiqueta: c.etiqueta });
     }
     case "perdida":
       if (!esObjeto(c) || !soloClaves(c, ["token", "cuenta"])) return mal("campos");
@@ -560,6 +611,8 @@ function validarPedidoSinTipo(ruta: RutaLlave, c: unknown): Validado<unknown> {
       return esBase64(c.auth, 1, MAX_CUERPO) ? bien({ cuenta: c.cuenta, func: c.func, auth: c.auth }) : mal("auth");
     case "estado":
       return c === null ? bien(null) : mal("sin-cuerpo");
+    case "unir":
+      return esObjeto(c) && soloClaves(c, ["pollar"]) && esTokenDelProveedor(c.pollar) ? bien({ pollar: c.pollar }) : mal("pollar");
     case "sello":
       return validarConsultaSello(c);
   }
@@ -617,6 +670,11 @@ const esMesDelGratis = (x: unknown): boolean =>
 
 const opcional = (o: Campos, c: string, f: (x: unknown) => boolean): boolean => !Object.hasOwn(o, c) || f(o[c]);
 
+/** Las direcciones G de las cuentas de antes: sin repetir y no más de 50. */
+const sonCuentasG = (x: unknown): boolean => Array.isArray(x) && x.length <= 50 && x.every(esCuentaG) && new Set(x).size === x.length;
+/** El campo `antes` del estado (18-dic). */
+const esAntes = (x: unknown): boolean => esObjeto(x) && soloClaves(x, ["cuentas", "porUnir"]) && sonCuentasG(x.cuentas) && typeof x.porUnir === "boolean";
+
 function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | null {
   if (!esObjeto(c)) return "no-es-objeto";
   if (estado === 202 && ruta !== "crear") return "202-fuera-de-crear";
@@ -626,7 +684,7 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
     case "entrar":
       return soloClaves(c, ["sesion", "vence"]) && esSesion(c.sesion) && esInstante(c.vence) ? null : "sesion";
     case "estado": {
-      if (!soloClaves(c, ["llaves", "sorteos", "cupoMes", "regalo", "topes"], ["gratisMes"]) || !Array.isArray(c.llaves)) return "estado";
+      if (!soloClaves(c, ["llaves", "sorteos", "cupoMes", "regalo", "topes"], ["gratisMes", "antes"]) || !Array.isArray(c.llaves)) return "estado";
       for (const l of c.llaves) {
         const p = problemaDeLlave(l);
         if (p) return p;
@@ -638,6 +696,7 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
       const g = c.regalo;
       if (!esObjeto(g) || !soloClaves(g, ["estado"], ["renovacion"]) || !de(ESTADOS_REGALO, g.estado) || !opcional(g, "renovacion", (x) => x === true)) return "regalo";
       if (!opcional(c, "gratisMes", esMesDelGratis)) return "gratisMes";
+      if (!opcional(c, "antes", esAntes)) return "antes";
       const t = c.topes;
       if (!esObjeto(t) || !soloClaves(t, ["activas", "maxActivas", "puedeCrear", "proximaEn"])) return "topes";
       if (!esEntero(t.activas, 0, 100) || !esEntero(t.maxActivas, 0, 100) || typeof t.puedeCrear !== "boolean" || !(t.proximaEn === null || esInstante(t.proximaEn))) return "topes";
@@ -663,6 +722,8 @@ function problemaDeExito(ruta: RutaLlave, estado: number, c: unknown): string | 
       return soloClaves(c, ["estado", "sesion", "vence"]) && c.estado === "perdida" && esSesion(c.sesion) && esInstante(c.vence) ? null : "perdida";
     case "cerrar-sesiones":
       return Object.keys(c).length === 0 ? null : "cerrar";
+    case "unir":
+      return soloClaves(c, ["cuentas"]) && sonCuentasG(c.cuentas) ? null : "unir";
     case "sellar":
       if (!soloClaves(c, ["estado", "hash", "nonce"], ["sorteo"])) return "sellar";
       if (!de(ESTADOS_SELLO, c.estado) || c.estado === "no-recibido" || !esHash(c.hash) || !esNonce(c.nonce)) return "sellar";
@@ -744,6 +805,8 @@ export function revisarEncabezado(e: Encabezado, origenPermitido: (origen: strin
   if (!origenPermitido(e.origen)) return { ok: false, ...error("origen") };
   if (def.metodo === "POST" && e.largoDeclarado !== null && e.largoDeclarado > MAX_CUERPO) return { ok: false, ...error("cuerpo") };
   if (!def.sesion) return { ok: true, ruta, sesion: null };
+  // Opcional: sin la cabecera, sin sesión; con ella, que tenga la forma.
+  if (def.sesion === "opcional" && e.autorizacion === null) return { ok: true, ruta, sesion: null };
   const sesion = sesionDeCabecera(e.autorizacion);
   return sesion ? { ok: true, ruta, sesion } : { ok: false, ...error("sesion", { razon: "forma" }) };
 }

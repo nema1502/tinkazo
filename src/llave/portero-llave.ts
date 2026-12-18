@@ -54,11 +54,14 @@ export interface ClientePortero {
   entrar(token: string): Promise<RespuestaDelPortero<"entrar">>;
   estado(sesion: string): Promise<RespuestaDelPortero<"estado">>;
   regalo(sesion: string): Promise<RespuestaDelPortero<"regalo">>;
-  crear(pedido: PedidoCrear): Promise<RespuestaDelPortero<"crear">>;
+  /** Con `sesion` (la recién hecha, de menos de 180 s), el pedido puede ir sin el token de Google. */
+  crear(pedido: PedidoCrear, sesion?: string): Promise<RespuestaDelPortero<"crear">>;
   perdida(token: string, cuenta: string): Promise<RespuestaDelPortero<"perdida">>;
   cerrarSesiones(sesion: string): Promise<RespuestaDelPortero<"cerrar-sesiones">>;
   sellar(pedido: PedidoSellar): Promise<RespuestaDelPortero<"sellar">>;
   sello(cuenta: string, nonce: string): Promise<RespuestaDelPortero<"sello">>;
+  /** Une la cuenta de antes (la del proveedor, por su token) con la persona de la sesión propia. */
+  unir(sesion: string, pollar: string): Promise<RespuestaDelPortero<"unir">>;
 }
 
 export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
@@ -73,7 +76,8 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
     const incierto = (detalle: string): RespuestaDelPortero<R> => (manda ? { tipo: "incierto", detalle } : { tipo: "sin-respuesta", detalle });
     const cabeceras: Record<string, string> = { ...(o.cabeceras ?? {}) };
     if (def.metodo === "POST") cabeceras["Content-Type"] = "application/json";
-    if (def.sesion) cabeceras.Authorization = `Bearer ${x.sesion ?? ""}`;
+    // La sesión opcional (crear) va solo si se la pasa.
+    if (def.sesion === true || (def.sesion === "opcional" && x.sesion !== undefined)) cabeceras.Authorization = `Bearer ${x.sesion ?? ""}`;
     const consulta = x.consulta ? `?${new URLSearchParams(x.consulta).toString()}` : "";
     // El plazo cubre el pedido y la lectura del cuerpo (`plazo.ts`: sin AbortSignal.timeout, que Safari viejo no trae).
     const plazo = plazoDe(topeMs);
@@ -114,11 +118,12 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
     entrar: (token) => pedir("entrar", { cuerpo: { token } }),
     estado: (sesion) => pedir("estado", { sesion }),
     regalo: (sesion) => pedir("regalo", { sesion, cuerpo: {} }),
-    crear: (pedido) => pedir("crear", { cuerpo: pedido }),
+    crear: (pedido, sesion) => pedir("crear", { cuerpo: pedido, ...(sesion !== undefined ? { sesion } : {}) }),
     perdida: (token, cuenta) => pedir("perdida", { cuerpo: { token, cuenta } }),
     cerrarSesiones: (sesion) => pedir("cerrar-sesiones", { sesion, cuerpo: {} }),
     sellar: (pedido) => pedir("sellar", { cuerpo: pedido }),
     sello: (cuenta, nonce) => pedir("sello", { consulta: { cuenta, nonce } }),
+    unir: (sesion, pollar) => pedir("unir", { sesion, cuerpo: { pollar } }),
   };
 }
 
