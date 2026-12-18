@@ -259,7 +259,10 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const crear = cfg.llave.activa && pedido.ruta === "crear" ? await this.dependenciasDeCrear(cfg) : null;
     const sellar = cfg.llave.activa && pedido.ruta === "sellar" ? await this.dependenciasDeSellar(cfg) : null;
     const aviso = cfg.llave.activa ? this.avisoDeLlave(cfg) : null;
-    const unir = cfg.llave.activa && pedido.ruta === "unir" ? await this.dependenciasDeUnir() : null;
+    // Lo que se atiende (`comprado`) también las lleva: su aviso de la bolsa sale solo si unir puede salir de verdad
+    // (`porQueNoSeUne`). Armarlas no le pide nada al proveedor: son sus funciones, y `comprado` solo mira que estén.
+    const conUnir = pedido.ruta === "unir" || pedido.ruta === "comprado";
+    const unir = cfg.llave.activa && conUnir ? await this.dependenciasDeUnir() : null;
     // El cupón, la orden, el pago y lo que se atiende con la llave (#552) usan la puerta de las altas: solo en la red principal y
     // con las altas.
     const deLoComprado = pedido.ruta === "cupon" || pedido.ruta === "orden" || pedido.ruta === "pago" || pedido.ruta === "comprado";
@@ -285,7 +288,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   /**
    * Lo que unir una cuenta de antes necesita del objeto (`llave/rutas-unir.ts`): el proveedor de cuentas de la red principal (su
    * verificación de la sesión y la ficha de un usuario, por el turno de las fichas) y el freno de intentos. Null sin el proveedor:
-   * unir contesta 503 `apagado` `pollar`. Nunca lanza.
+   * unir contesta 503 `apagado` `pollar`. Las arma también lo que se atiende (`comprado`), que solo mira que estén: por eso
+   * armarlas no llama al proveedor ni pide fichas. Nunca lanza.
    */
   private async dependenciasDeUnir(): Promise<DependenciasDeUnir | null> {
     try {
