@@ -3,6 +3,10 @@
  * pasa la dirección donde recibe dólares digitales: acá va la línea que lo dice y, para quien no tiene dónde recibirlos, un
  * plegado con tres pasos y el enlace que abre la herramienta.
  *
+ * El momento del sorteo no se interrumpe (docs/ux.md): mientras la sala festeja, Ganaste dice quién ganó y qué ganó, con su
+ * código, y nada más. Cómo cobrar llega solo cuando termina el anuncio, en el mismo lugar y sin pintar de nuevo la pantalla.
+ * Quien vuelve a abrir su enlace después del sorteo, o a quien ya llamaron del stand, lo ve enseguida.
+ *
  * Se baja con lo de Ganaste (`premio.ts`, que lo vuelve a exportar) mientras la persona espera el sorteo: la entrada de la página
  * no lo carga, y al llegar el resultado ya está. Sus textos van en un diccionario propio (`textos-ganaste-dolares.ts`).
  */
@@ -16,6 +20,12 @@ import { TEXTOS_GANASTE_DOLARES } from "./textos-ganaste-dolares";
  */
 export const destinoDeAbrirTinkazo = (red: "mainnet" | "testnet"): string => (red === "mainnet" ? "/?red=oficial" : "/?red=prueba");
 
+/**
+ * Lo que dura el anuncio en el celular de quien ganó, desde que Ganaste llega con su festejo: el resultado le llega cuando la
+ * pantalla grande corona, y en ese rato la sala festeja.
+ */
+export const DURA_EL_ANUNCIO_MS = 30_000;
+
 function parrafo(texto: string): HTMLParagraphElement {
   const p = document.createElement("p");
   p.className = "cmp-apoyo";
@@ -28,11 +38,57 @@ function parrafo(texto: string): HTMLParagraphElement {
  */
 export interface MemoriaDelPlegado {
   abierto: boolean;
+  /**
+   * Hasta cuándo dura el anuncio (reloj de la página), o 0 si no hay anuncio: Ganaste llegó sin festejo porque ya se había
+   * visto, o el anuncio ya terminó. Sin decidir mientras no se completó ningún Ganaste.
+   */
+  anuncioHasta?: number;
+  /** Ya se pidió decidir si hay anuncio, al terminar el turno en que se pintó Ganaste. */
+  decidiendo?: boolean;
+  /** El reloj que completa el bloque al terminar el anuncio: uno solo, aunque Ganaste se pinte de nuevo. */
+  reloj?: number;
+}
+
+/**
+ * Si Ganaste llegó en vivo: la página festeja en el mismo turno en que lo pinta y lo completa (`celular.ts`), así que se mira al
+ * terminar ese turno. Con el festejo grande es el anuncio. Sin festejo es quien vuelve a abrir su enlace, que ya lo vio.
+ */
+function decidirElAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: MemoriaDelPlegado): void {
+  if (memoria.decidiendo) return;
+  memoria.decidiendo = true;
+  queueMicrotask(() => {
+    const enVivo = raiz.querySelector("#cmp-estado.cmp-gano > .cmp-festejo-grande") !== null;
+    memoria.anuncioHasta = enVivo ? deps.ahora() + DURA_EL_ANUNCIO_MS : 0;
+    completarEnDolares(raiz, deps, memoria);
+  });
+}
+
+/** Mientras dura el anuncio, deja un solo reloj que vuelve a completar el bloque cuando termina. Dice si el anuncio sigue. */
+function esperarAlAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: MemoriaDelPlegado): boolean {
+  // Quien organiza ya la llamó al stand: el anuncio quedó atrás.
+  const llamada = raiz.querySelector("#cmp-estado.cmp-gano .cmp-cartel") !== null;
+  const falta = llamada ? 0 : (memoria.anuncioHasta ?? 0) - deps.ahora();
+  if (falta <= 0) {
+    memoria.anuncioHasta = 0;
+    if (memoria.reloj !== undefined) window.clearTimeout(memoria.reloj);
+    delete memoria.reloj;
+    return false;
+  }
+  if (memoria.reloj === undefined) {
+    memoria.reloj = window.setTimeout(() => {
+      // El reloj manda: cumplido, el anuncio terminó aunque el reloj de la página diga otra cosa.
+      delete memoria.reloj;
+      memoria.anuncioHasta = 0;
+      completarEnDolares(raiz, deps, memoria);
+    }, falta);
+  }
+  return true;
 }
 
 /**
  * Completa el bloque de Ganaste que ya está pintado. Solo en una campaña de personas sin premio en mano: en las demás no hace
- * nada. Un bloque ya completado tampoco se toca. Con memoria, el plegado nace abierto si estaba abierto en el repintado anterior.
+ * nada. Un bloque ya completado tampoco se toca. Con memoria (la de la página), espera a que termine el anuncio, y el plegado
+ * nace abierto si estaba abierto en el repintado anterior.
  * La línea va justo después de la del código (o de la última línea de apoyo, si el código todavía no llegó) y el plegado justo
  * debajo: el enlace para ver cómo se eligió queda donde estaba, al final del bloque.
  */
@@ -40,6 +96,13 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memo
   if (!deps.persona || deps.campana.premioEnMano !== undefined) return;
   const bloque = raiz.querySelector<HTMLElement>(".cmp-gano .cmp-hero");
   if (!bloque || bloque.querySelector("[data-cmp-dolares]")) return;
+  if (memoria) {
+    if (memoria.anuncioHasta === undefined) {
+      decidirElAnuncio(raiz, deps, memoria);
+      return;
+    }
+    if (esperarAlAnuncio(raiz, deps, memoria)) return;
+  }
   const tx = (clave: string): string => TEXTOS_GANASTE_DOLARES[deps.idioma()][clave] ?? "";
   const direccion = parrafo(tx("gdDireccion"));
   direccion.dataset.cmpDolares = "";

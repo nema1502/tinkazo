@@ -14,7 +14,8 @@ import { pintarGano } from "./despues";
 import type { BotonDeGoogle, DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
-import { completarEnDolares, type MemoriaDelPlegado } from "./ganaste-dolares";
+import { festejar } from "./festejo";
+import { completarEnDolares, DURA_EL_ANUNCIO_MS, type MemoriaDelPlegado } from "./ganaste-dolares";
 import type { Campana } from "./modelo";
 import * as premio from "./premio";
 import { TEXTOS_CAMPANA } from "./textos";
@@ -229,6 +230,13 @@ describe("Ganaste en una campaña de personas con el premio en dólares", () => 
   });
 });
 
+/** Ganaste completado con la memoria de la página: lo de los dólares se decide recién al terminar el turno (`ganaste-dolares.ts`). */
+async function ganasteConMemoria(raiz: HTMLElement, deps: DepsDelCelular, memoria: MemoriaDelPlegado): Promise<HTMLElement> {
+  const bloque = ganaste(raiz, deps, { memoria });
+  await Promise.resolve();
+  return bloque;
+}
+
 describe("el plegado y el repintado de Ganaste", () => {
   it("sin memoria el plegado nace cerrado, como siempre", () => {
     const { raiz, deps } = preparar(conDolares());
@@ -236,30 +244,30 @@ describe("el plegado y el repintado de Ganaste", () => {
     expect(plegado(bloque)?.open).toBe(false);
   });
 
-  it("con memoria nueva el plegado nace cerrado", () => {
+  it("con memoria nueva el plegado nace cerrado", async () => {
     const memoria = { abierto: false };
     const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps, { memoria });
+    const bloque = await ganasteConMemoria(raiz, deps, memoria);
     expect(plegado(bloque)?.open).toBe(false);
     expect(memoria.abierto).toBe(false);
   });
 
-  it("abrir el plegado lo anota en la memoria", () => {
+  it("abrir el plegado lo anota en la memoria", async () => {
     const memoria = { abierto: false };
     const { raiz, deps } = preparar(conDolares());
-    const caja = plegado(ganaste(raiz, deps, { memoria })) as HTMLDetailsElement;
+    const caja = plegado(await ganasteConMemoria(raiz, deps, memoria)) as HTMLDetailsElement;
     caja.open = true;
     caja.dispatchEvent(new Event("toggle"));
     expect(memoria.abierto).toBe(true);
   });
 
-  it("un repintado deja el plegado abierto si estaba abierto", () => {
+  it("un repintado deja el plegado abierto si estaba abierto", async () => {
     const memoria = { abierto: false };
     const { raiz, deps } = preparar(conDolares());
-    const antes = plegado(ganaste(raiz, deps, { memoria })) as HTMLDetailsElement;
+    const antes = plegado(await ganasteConMemoria(raiz, deps, memoria)) as HTMLDetailsElement;
     antes.open = true;
     antes.dispatchEvent(new Event("toggle"));
-    const bloque = ganaste(raiz, deps, { memoria });
+    const bloque = await ganasteConMemoria(raiz, deps, memoria);
     const nuevo = plegado(bloque) as HTMLDetailsElement;
     expect(nuevo.open).toBe(true);
     expect(nuevo).not.toBe(antes);
@@ -267,25 +275,129 @@ describe("el plegado y el repintado de Ganaste", () => {
     expect(bloque.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
   });
 
-  it("un repintado deja el plegado cerrado si se cerró", () => {
+  it("un repintado deja el plegado cerrado si se cerró", async () => {
     const memoria = { abierto: false };
     const { raiz, deps } = preparar(conDolares());
-    const caja = plegado(ganaste(raiz, deps, { memoria })) as HTMLDetailsElement;
+    const caja = plegado(await ganasteConMemoria(raiz, deps, memoria)) as HTMLDetailsElement;
     caja.open = true;
     caja.dispatchEvent(new Event("toggle"));
     caja.open = false;
     caja.dispatchEvent(new Event("toggle"));
-    const bloque = ganaste(raiz, deps, { memoria });
+    const bloque = await ganasteConMemoria(raiz, deps, memoria);
     expect(plegado(bloque)?.open).toBe(false);
     expect(memoria.abierto).toBe(false);
   });
 
-  it("una memoria de un repintado no abre un plegado de otra pantalla", () => {
+  it("una memoria de un repintado no abre un plegado de otra pantalla", async () => {
     const { raiz, deps } = preparar(conDolares({ identidad: "persona", premios: [0n, 0n, 0n], premioEnMano: { es: "Auriculares", en: "Headphones" } }));
     pintarGano(raiz, deps, { avisado: false, comprobante: COMPROBANTE, codigo: CODIGO });
     const memoria: MemoriaDelPlegado = { abierto: true };
     completarEnDolares(raiz, deps, memoria);
+    await Promise.resolve();
     expect(raiz.querySelector("#cmp-estado details")).toBeNull();
+  });
+});
+
+describe("el anuncio dice quién ganó y qué ganó, y cómo cobrar llega después", () => {
+  /** Ganaste como llega en vivo a la página: se pinta, se completa y enseguida festeja, todo en el mismo turno. */
+  async function enVivo(
+    raiz: HTMLElement,
+    deps: DepsDelCelular,
+    memoria: MemoriaDelPlegado,
+    datos: { avisado?: boolean } = {},
+  ): Promise<HTMLElement> {
+    const bloque = ganaste(raiz, deps, { memoria, ...datos });
+    festejar(raiz.querySelector<HTMLElement>("#cmp-estado") as HTMLElement, { grande: true, reducido: true, vibrar: () => undefined });
+    await Promise.resolve();
+    return bloque;
+  }
+
+  /** Las mismas dependencias con un reloj que la prueba mueve. */
+  function conReloj(deps: DepsDelCelular): { deps: DepsDelCelular; mover: (ms: number) => void } {
+    let ahora = AHORA;
+    return {
+      deps: { ...deps, ahora: () => ahora },
+      mover: (ms) => {
+        ahora += ms;
+        vi.advanceTimersByTime(ms);
+      },
+    };
+  }
+
+  it("mientras dura el anuncio no hay línea ni plegado: Ganaste, el premio y el código", async () => {
+    const { raiz, deps } = preparar(conDolares());
+    const bloque = await enVivo(raiz, deps, { abierto: false });
+    expect(linea(bloque)).toBeNull();
+    expect(plegado(bloque)).toBeNull();
+    expect(hijos(bloque)).toEqual(["div.cmp-marca", "h1.", "p.cmp-premio-resultado", "p.cmp-apoyo", "a.cmp-suave"]);
+    expect(raiz.querySelector("#cmp-estado")?.textContent).not.toMatch(/dirección|recibirlos|Abrir Tinkazo/u);
+  });
+
+  it("en inglés, lo mismo: nada de la dirección durante el anuncio", async () => {
+    const { raiz, deps } = preparar(conDolares(), { idioma: "en" });
+    const bloque = await enVivo(raiz, deps, { abierto: false });
+    expect(raiz.querySelector("#cmp-estado h1")?.textContent).toBe("You won");
+    expect(raiz.querySelector("#cmp-estado")?.textContent).not.toMatch(/address|nowhere|Open Tinkazo/u);
+    expect(linea(bloque)).toBeNull();
+  });
+
+  it("al terminar el anuncio la línea y el plegado llegan solos, en su lugar y sin pintar de nuevo la pantalla", async () => {
+    const preparado = preparar(conDolares());
+    const { deps, mover } = conReloj(preparado.deps);
+    const bloque = await enVivo(preparado.raiz, deps, { abierto: false });
+    const festejo = preparado.raiz.querySelector("#cmp-estado > .cmp-festejo");
+    mover(DURA_EL_ANUNCIO_MS - 1);
+    expect(linea(bloque)).toBeNull();
+    mover(1);
+    expect(preparado.raiz.querySelector("#cmp-estado .cmp-hero")).toBe(bloque);
+    expect(festejo?.isConnected).toBe(true);
+    expect(bloque.querySelector(".cmp-codigo-linea")?.nextElementSibling).toBe(linea(bloque));
+    expect(linea(bloque)?.textContent).toBe("Y pasale la dirección donde recibís dólares digitales.");
+    expect(plegado(bloque)?.querySelector("summary")?.textContent).toBe("No tengo dónde recibirlos");
+  });
+
+  it("los repintados durante el anuncio no suman relojes ni lo alargan, y no repiten nada", async () => {
+    const preparado = preparar(conDolares());
+    const { deps, mover } = conReloj(preparado.deps);
+    const memoria: MemoriaDelPlegado = { abierto: false };
+    await enVivo(preparado.raiz, deps, memoria);
+    mover(5_000);
+    // Llegó el código: Ganaste se pinta de nuevo, sin festejo.
+    const bloque = ganaste(preparado.raiz, deps, { memoria });
+    await Promise.resolve();
+    expect(linea(bloque)).toBeNull();
+    expect(vi.getTimerCount()).toBe(1);
+    mover(DURA_EL_ANUNCIO_MS - 5_000);
+    expect(bloque.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
+    expect(bloque.querySelectorAll("details")).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+    // Pasado el anuncio, un repintado lo trae enseguida.
+    const otro = ganaste(preparado.raiz, deps, { memoria });
+    expect(linea(otro)).not.toBeNull();
+  });
+
+  it("si quien organiza ya la llamó al stand, cómo cobrar va enseguida", async () => {
+    const { raiz, deps } = preparar(conDolares());
+    const bloque = await enVivo(raiz, deps, { abierto: false }, { avisado: true });
+    expect(linea(bloque)).not.toBeNull();
+    expect(plegado(bloque)).not.toBeNull();
+  });
+
+  it("quien vuelve a abrir su enlace después del sorteo, sin festejo, ve cómo cobrar enseguida", async () => {
+    const { raiz, deps } = preparar(conDolares());
+    const bloque = ganaste(raiz, deps, { memoria: { abierto: false } });
+    await Promise.resolve();
+    expect(linea(bloque)).not.toBeNull();
+    expect(plegado(bloque)).not.toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("si Ganaste ya no está cuando termina el anuncio, no hace nada y no falla", async () => {
+    const preparado = preparar(conDolares());
+    const { deps, mover } = conReloj(preparado.deps);
+    await enVivo(preparado.raiz, deps, { abierto: false });
+    document.body.innerHTML = "";
+    expect(() => mover(DURA_EL_ANUNCIO_MS)).not.toThrow();
   });
 });
 

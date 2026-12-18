@@ -2,16 +2,18 @@
 /**
  * El papel picado de Ganaste en una campaña de personas con el premio en dólares no se corta cuando lo de Ganaste termina de
  * bajarse con la pantalla ya pintada. Pasa con quien abre la página después del sorteo: llega a Ganaste casi sin esperar, y la
- * descarga que empezó en la espera termina después. La línea y el plegado se suman en su lugar, sin pintar la pantalla de nuevo.
+ * descarga que empezó en la espera termina después. Mientras dura el anuncio no se suma nada, y al terminar la línea y el plegado
+ * se suman en su lugar, sin pintar la pantalla de nuevo.
  * La descarga se frena a mano con una compuerta: el orden no depende de cuánto tarde en transformarse el módulo.
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../idioma";
-import { AHORA, pasar, prepararCelular, propio, publico } from "./celular-falso";
+import { AHORA, asentar, pasar, prepararCelular, propio, publico } from "./celular-falso";
 import type { BotonDeGoogle } from "./celular";
 import { guardarMemoria, SIN_CUENTA } from "./memoria";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
+import { DURA_EL_ANUNCIO_MS } from "./ganaste-dolares";
 
 const compuerta = vi.hoisted(() => {
   let soltar = (): void => undefined;
@@ -91,7 +93,12 @@ describe("el festejo de Ganaste con lo de los dólares bajando tarde", () => {
     expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")).toBeNull();
 
     compuerta.abrir();
-    await vi.waitFor(() => expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")).not.toBeNull(), { timeout: 5000, interval: 20 });
+    await asentar();
+    await asentar();
+    // Llegó con el anuncio en curso: tampoco dice cómo cobrar mientras la sala festeja.
+    expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")).toBeNull();
+    // Termina el anuncio y la línea llega sola. Si la descarga se resolviera una vuelta más tarde, el anuncio cuenta desde ahí.
+    for (let vuelta = 0; vuelta < 3 && !mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]"); vuelta += 1) await pasar(DURA_EL_ANUNCIO_MS);
     expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")?.textContent).toBe(DIRECCION);
     expect(mundo.raiz.querySelector("#cmp-estado .cmp-codigo-linea")?.nextElementSibling?.textContent).toBe(DIRECCION);
     expect(mundo.raiz.querySelectorAll("#cmp-estado details")).toHaveLength(1);
