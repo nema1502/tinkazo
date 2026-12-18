@@ -74,6 +74,15 @@ const calma = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
 };
 
+/**
+ * Lo que la página baja con import() (la billetera del proveedor y Mis sorteos, de mentira), ya bajado: así una prueba con el reloj
+ * cambiado espera a las promesas y no a la bajada de los archivos, que con la máquina cargada tarda más que unas vueltas.
+ */
+async function precalentar(): Promise<void> {
+  await import("../stellar/wallet-pollar");
+  await import("./history");
+}
+
 /** La página de mentira: su Sellar vuelve a tocar Sellar la lista (como `freeze`), y anota qué hizo cada toque. */
 function paginaQueSella(m: typeof import("./llave-sello")) {
   const p = {
@@ -187,6 +196,7 @@ describe("un toque antes de que baje el módulo, con la llave de verdad", () => 
     let llegar: () => void = () => undefined;
     h.cargar = () => new Promise<unknown>((r) => (llegar = () => r({})));
     const m = await import("./llave-sello");
+    await precalentar();
     const pintar = (): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
@@ -225,6 +235,7 @@ describe("un toque antes de que vuelvan las lecturas, en Oficial", () => {
   async function pagina(abiertas: { n: number }) {
     h.modulo = { contextoDelArmado: () => null, laLlaveDeLaPagina: () => llaveQueDecide(abiertas) };
     const m = await import("./llave-sello");
+    await precalentar();
     const pintar = (): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
@@ -378,6 +389,7 @@ describe("quien ya activó su cuenta del proveedor, en Oficial", () => {
   async function pagina(abiertas: { n: number }) {
     h.modulo = { contextoDelArmado: () => null, laLlaveDeLaPagina: () => llaveQueDecide(abiertas) };
     const m = await import("./llave-sello");
+    await precalentar();
     const pintar = (): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
@@ -453,6 +465,8 @@ describe("el tope de todo el toque", () => {
     await enOficial(async () => {
       h.estadoOficial = () => new Promise(() => undefined);
       const m = await import("./llave-sello");
+      await precalentar();
+    await precalentar();
       const pintar = (): void => {
         m.caminoDelBoton(boton(), pintar);
         m.pintarElBoton(boton());
@@ -478,6 +492,8 @@ describe("el tope de todo el toque", () => {
     await enOficial(async () => {
       h.estadoOficial = () => new Promise(() => undefined);
       const m = await import("./llave-sello");
+      await precalentar();
+    await precalentar();
       const pintar = (): void => {
         m.caminoDelBoton(boton(), pintar);
         m.pintarElBoton(boton());
@@ -502,6 +518,7 @@ describe("la lectura de la activación", () => {
   async function pagina(abiertas: { n: number }) {
     h.modulo = { contextoDelArmado: () => null, laLlaveDeLaPagina: () => llaveQueDecide(abiertas) };
     const m = await import("./llave-sello");
+    await precalentar();
     const pintar = (): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());

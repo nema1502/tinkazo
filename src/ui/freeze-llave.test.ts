@@ -337,8 +337,14 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     }
   });
 
-  /** Unas vueltas del reloj: lo que baja con la primera pintada del botón (`llave-temprana.ts`) llega. */
+  /**
+   * Lo que baja con la primera pintada del botón (`llave-temprana.ts`) llega: se esperan esos mismos módulos (con la máquina cargada,
+   * su primera bajada tarda más que unas vueltas del reloj), y unas vueltas más para que `freeze.ts` los tome y mire el aparato.
+   */
   const vueltas = async (): Promise<void> => {
+    await import("./llave-temprana");
+    // Y Mis sorteos, que ese módulo baja para saber si la persona ya selló con la cuenta del proveedor.
+    await import("./history");
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
   };
 
