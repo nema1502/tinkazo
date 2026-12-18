@@ -172,12 +172,7 @@
   body[data-vista="app"] main #sec-participants details.mas > summary::after { content: ""; margin-left: auto; width: 9px; height: 9px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); }
   body[data-vista="app"] main #sec-participants details.mas[open] > summary::after { transform: translateY(2px) rotate(225deg); }
   body[data-vista="app"] main #sec-participants details.mas > :not(summary) { margin-top: 8px; }
-  /* Con un logo guardado, su miniatura al lado de Opciones, también cerrado (logo-ui.ts). */
-  body[data-vista="app"] main #sec-participants details.mas > summary .opciones-logo { display: inline-flex; align-items: center; margin-left: 10px; }
-  body[data-vista="app"] main #sec-participants details.mas > summary .opciones-logo .logo-pieza { --logo-alto: 22px; }
   body[data-vista="app"] main #sec-participants .bases-pegar { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 16px; font-weight: 700; color: var(--ink2); --ico-lado: 20px; }
-  body[data-vista="app"] main #sec-participants .logo-fila { margin: 0; }
-  body[data-vista="app"] main #sec-participants .logo-vista { margin-top: 10px; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .varias-panel { background: none; border: 0; padding: 8px 0 0; margin: 0; }
 
   /* La tecla: pegada abajo mientras la hoja está a la vista, y debajo de ella nada. Con el teclado abierto o una pantalla baja no se

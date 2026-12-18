@@ -14,7 +14,8 @@ import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { datosDeLaEspera } from "./espectador-enlace";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { network } from "../stellar/config";
-import { piezaParaLaSala } from "./logo-sorteo";
+import { hechoConTinkazo, piezaEnGrande } from "./logo-sorteo";
+import { LOGO_EN_TARJETA, PISO_EN_TARJETA } from "../logo-lugares";
 import { premioDeLugarEn } from "./lugares-de-meta";
 
 /**
@@ -163,18 +164,55 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   // ganó caía a la letra mínima.
   let lado = 0;
   let ultimo = "";
+  // El logo de la comunidad. Con un solo ganador va adentro de su tarjeta amarilla, en su propio renglón arriba del nombre:
+  // es el momento que se fotografía, y ahí lo ve la foto de cada uno (docs/ux.md, "Dónde va"). Hecho con Tinkazo queda solo
+  // arriba a la izquierda, con la llama. Con varios, el logo va arriba a la izquierda con su Hecho con, como en el show: una
+  // tarjeta por persona no lo repite. Va por DOM y no por `innerHTML`, y al abrirse vuelve a medir. En la tarjeta un cuadrado
+  // mide 0,9 de la letra del nombre (`LOGO_EN_TARJETA`), con un piso de 96 a 1920 x 1080 (`PISO_EN_TARJETA`). Afuera, 0,8.
+  const tarjeta = !lista && !varios ? back.querySelector<HTMLElement>(".pantalla-ganador > div") : null;
+  const nombre = (): Element => back.querySelector(".pantalla-nombre") ?? back.querySelector(".pantalla-ganadores") ?? back;
+  const letraDelNombre = (): number => parseFloat(getComputedStyle(nombre()).fontSize) || 64;
+  // En un celular, el logo usa el lugar de Ganó en el celular: medido a 390 de ancho y no achicado desde 1920. Con un ganador
+  // va en su tarjeta, y con varios arriba con su Hecho con: achicado desde 1920 un cuadrado quedaba de 24 px y la firma, con
+  // su piso de 14 px, salía más grande que el logo.
+  // Si el logo no se puede abrir (un archivo que este navegador ya no decodifica), la pieza se quita sola y con ella se van
+  // su renglón de la tarjeta y Hecho con suelto: la pantalla queda como sin logo, nunca con un hueco ni una firma sola.
+  const alrededor: Element[] = [];
+  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => requestAnimationFrame(ajustar), {
+    tope: () =>
+      tarjeta
+        ? Math.max(28, innerWidth <= 700 ? 0 : PISO_EN_TARJETA * Math.min(innerWidth / 1920, innerHeight / 1080), LOGO_EN_TARJETA * letraDelNombre())
+        : Math.max(32, 0.8 * letraDelNombre()),
+    enTarjeta: !!tarjeta,
+    alFallar: () => {
+      for (const e of alrededor.splice(0)) e.remove();
+      requestAnimationFrame(ajustar);
+    },
+  });
+  if (logo && tarjeta) {
+    const marca = document.createElement("div");
+    marca.className = "pantalla-marca";
+    marca.append(logo);
+    tarjeta.prepend(marca);
+    const firma = hechoConTinkazo();
+    back.querySelector(".sala-top")?.prepend(firma);
+    alrededor.push(marca, firma);
+  } else if (logo) back.querySelector(".sala-top")?.prepend(logo);
   const ajustar = (): void => {
     const antes = lado;
     lado = ladoDelQr(n, innerWidth, innerHeight);
     back.style.setProperty("--qr-lado", `${lado}px`);
     encajar(back, n);
+    // El logo se mide con la letra del nombre, y al medirse cambia el alto de su renglón: la letra se vuelve a buscar con el
+    // logo ya puesto, y el logo se mide otra vez con esa letra.
+    if (logo?.medir) {
+      logo.medir();
+      encajar(back, n);
+      logo.medir();
+    }
     // Se vuelve a dibujar a su medida, con módulos enteros: achicado por el navegador se lee peor.
     if (ultimo && img && lado !== antes) void pintarQrDelComprobante(img, ultimo, lado).then(() => back.isConnected && encajar(back, n));
   };
-  // El logo de la comunidad, en la barra de arriba después de la calcomanía. Va por DOM y no por `innerHTML`; al abrirse vuelve a medir.
-  // No va en `.pantalla-ganadores`: ahí solo están los nombres.
-  const logo = piezaParaLaSala(() => requestAnimationFrame(ajustar));
-  if (logo) back.querySelector(".sala-top .sticker")?.after(logo);
   ajustar();
   // Al pasar a pantalla completa cambia el tamaño: se vuelve a medir.
   addEventListener("resize", ajustar);

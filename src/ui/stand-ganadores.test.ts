@@ -209,7 +209,7 @@ describe("lo que el stand esconde y lo que deja", () => {
       "mas-formas",
       "lista-cab",
       "luma-ayuda",
-      "logo-fila",
+      "logo-poner",
       "btn-sala",
       "equipos-panel",
       "lista-cuenta",

@@ -10,7 +10,7 @@ import { letraDeLosNombres, letraQueEntra, PISO_UN_RENGLON } from "./pantalla";
 
 vi.mock("../enlace-corto", () => ({ acortar: async () => null, enlaceParaElQr: async () => ({ ahora: "", despues: Promise.resolve(null) }) }));
 vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => false }));
-vi.mock("./logo-sorteo", () => ({ piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ piezaEnGrande: () => null }));
 
 /** Lo que ocupa a lo ancho un texto con esa letra: 0,55 de la letra por carácter. */
 const ancho = (texto: string, letra: number): number => Array.from(texto).length * 0.55 * letra;

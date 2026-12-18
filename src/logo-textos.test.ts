@@ -10,8 +10,7 @@ import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
  */
 
 const CLAVES = [
-  "logoHecho", "logoAlt", "logoPoner", "logoCambiar", "logoQuitar", "logoFondo", "logoVista", "logoNoAbre", "logoPesa",
-  "logoGrande", "logoListo", "logoQuitado", "logoSinGuardar", "logoComprobar", "tmLogoT", "tmLogoB", "prLogoNota",
+  "logoHecho", "logoHechoCon", "logoAlt", "logoPoner", "logoPuesto", "logoDeshacer", "logoDespues", "logoDespuesAviso", "logoPerdido", "logoReintentar", "logoNoAbrio", "logoComprobar", "tmLogoT", "tmLogoB", "prLogoNota",
 ] as const;
 
 describe("textos del logo", () => {
@@ -34,7 +33,7 @@ describe("textos del logo", () => {
   });
 
   it("el español usa voseo, no tuteo", () => {
-    for (const k of ["logoVista", "logoNoAbre", "logoPesa", "logoGrande", "logoSinGuardar", "logoComprobar", "tmLogoB"] as const) {
+    for (const k of ["logoPerdido", "logoNoAbrio", "logoComprobar", "tmLogoB"] as const) {
       expect(String(T.es[k]), k).not.toMatch(/\b(?:puedes|tienes|sube|usa|prueba|escríbenos|escribenos)\b/i);
     }
   });
@@ -58,16 +57,33 @@ describe("textos del logo", () => {
     }
   });
 
-  it("la vista previa dice dónde sale, y que el logo de un sponsor no va", () => {
-    expect(String(T.es.logoVista)).toMatch(/en la foto/);
-    expect(String(T.es.logoVista)).toMatch(/no el de un sponsor/);
-    expect(String(T.en.logoVista)).toMatch(/the photo/);
-    expect(String(T.en.logoVista)).toMatch(/not a sponsor's/);
+  it("que el logo de un sponsor no va lo dicen los términos, no una línea en la ventana", () => {
+    expect(String(T.es.tmLogoB)).toMatch(/El de un sponsor o el de otra persona no va/);
+    expect(String(T.en.tmLogoB)).toMatch(/A sponsor's or someone else's doesn't belong here/);
   });
 
-  it("la vista previa dice que el logo queda solo en este navegador", () => {
-    expect(String(T.es.logoVista)).toMatch(/solo en este navegador/);
-    expect(String(T.en.logoVista)).toMatch(/only in this browser/);
+  it("Hecho con Tinkazo se parte en dos renglones sin cambiar lo que dice", () => {
+    for (const l of ["es", "en"] as const) expect(`${String(T[l].logoHechoCon)} Tinkazo`).toBe(T[l].logoHecho);
+  });
+
+  it("los términos dicen cuánto queda un logo borrado que usa un sorteo, y qué sale cuando hay ocho", () => {
+    expect(String(T.es.tmLogoB)).toMatch(/sin mostrarlo/);
+    expect(String(T.es.tmLogoB)).toMatch(/lo borra después de que borrás ese sorteo/);
+    expect(String(T.es.tmLogoB)).toMatch(/El de un ensayo queda un día/);
+    expect(String(T.es.tmLogoB)).toMatch(/primero uno que ningún sorteo use/);
+    expect(String(T.es.tmLogoB)).not.toMatch(/mientras esté ese sorteo/);
+    expect(String(T.en.tmLogoB)).toMatch(/without showing it/);
+    expect(String(T.en.tmLogoB)).toMatch(/deletes it after you delete that draw/);
+    expect(String(T.en.tmLogoB)).toMatch(/The one from a rehearsal stays for a day/);
+    expect(String(T.en.tmLogoB)).toMatch(/first one that no draw uses/);
+  });
+
+  it("los términos dicen que el logo queda solo en este navegador, no en una cuenta", () => {
+    // La ventana Tu logo no lleva texto: lo dicen los términos, que la ficha enlaza al entrar.
+    expect(String(T.es.tmLogoB)).toMatch(/lo guarda acá/);
+    expect(String(T.es.tmLogoB)).toMatch(/No lo guardamos en una cuenta/);
+    expect(String(T.en.tmLogoB)).toMatch(/keeps it here/);
+    expect(String(T.en.tmLogoB)).toMatch(/We don't store it in an account/);
   });
 
   it("los términos dicen que el logo no es parte del sorteo, que Tinkazo no lo revisa y cómo se borra", () => {
@@ -80,6 +96,20 @@ describe("textos del logo", () => {
     expect(String(T.es.tmQ4B)).toContain("tu logo, si subiste uno");
     expect(String(T.es.tmCortoB)).toContain("y tu logo, si subiste uno");
     expect(String(T.en.tmCortoB)).toContain("and your logo, if you uploaded one");
+  });
+
+  it("los términos dicen lo que de verdad queda en el navegador: la imagen elegida, hasta ocho, y dónde se borra", () => {
+    const es = String(T.es.tmLogoB), en = String(T.en.tmLogoB);
+    expect(es).toContain("con la imagen que elegiste");
+    expect(es).toContain("Guarda hasta ocho, los que confirmaste con Listo.");
+    expect(es).toContain("Una imagen que solo probaste se va al cerrar la página.");
+    expect(es).toContain("Quitar lo saca del próximo sorteo y lo deja en Tus logos: ahí se borra");
+    expect(en).toContain("with the image you picked");
+    expect(en).toContain("It keeps up to eight, the ones you confirmed with Done.");
+    expect(en).toContain("An image you only tried goes away when you close the page.");
+    expect(en).toContain("Remove takes it off the next draw and leaves it in Your logos: you delete it there");
+    for (const v of [es, en]) expect(v).not.toMatch(/[;«»]/);
+    expect(en).toMatch(/^[\x20-\x7e]+$/);
   });
 
   it("terminos.html y precios.html traen el mismo texto en español que el diccionario", () => {
