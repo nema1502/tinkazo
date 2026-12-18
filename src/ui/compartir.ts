@@ -16,6 +16,10 @@ import { modesFlagOn, requestedMode } from "../modos/bandera";
 import { hayModoOficial } from "../stellar/config";
 import { eventoEsDePrueba } from "../evento-modo";
 import type { PropsDe, Ref } from "../../workers/enlaces/src/conteo";
+import { esCelular } from "./mandar";
+
+// El ayudante de mandar un texto a otra persona vive en `mandar.ts`, liviano, y se exporta también desde acá.
+export { abrirWhatsapp, copiarTexto, enlaceDeWhatsapp, esCelular, mandarTexto, type Mandado } from "./mandar";
 
 /**
  * Compartir un sorteo o un evento: la foto con quién ganó y el QR para
@@ -419,29 +423,26 @@ function descargar(f: File): void {
 type Aviso = (texto: string) => void;
 
 /**
- * "Compartir por WhatsApp". Si el navegador puede compartir archivos (el
- * celular, y también Windows, macOS y ChromeOS), la hoja del sistema con la
- * foto y el mensaje: WhatsApp recibe las dos cosas. Si no, la foto va al
- * portapapeles (o se baja, si no se puede) y se abre WhatsApp con el mensaje
- * escrito, avisando que hay que pegar la foto.
+ * "Compartir por WhatsApp". En el celular, si el teléfono puede compartir
+ * archivos, su hoja con la foto y el mensaje: WhatsApp recibe las dos cosas.
+ * En la compu va directo a WhatsApp Web (docs/ux.md, principio 10): la hoja de
+ * Windows o macOS muchas veces no trae WhatsApp. Ahí, y en el celular que no
+ * puede, la foto va al portapapeles (o se baja, si no se puede) y se abre
+ * WhatsApp con el mensaje escrito, avisando que hay que pegar la foto.
  */
 async function compartirPorWhatsapp(archivos: File[], mensaje: string, avisar: Aviso, lang: Lang): Promise<"native" | "whatsapp" | null> {
+  const celular = esCelular();
   const datos: ShareData = archivos.length ? { files: archivos, text: mensaje } : { text: mensaje };
-  if (typeof navigator.canShare === "function" && navigator.canShare(datos)) {
+  if (celular && typeof navigator.canShare === "function" && navigator.canShare(datos)) {
     try {
       await navigator.share(datos);
       avisar("");
       return "native";
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
-        // En la computadora, la hoja del sistema puede no tener WhatsApp: se dice qué hacer, sin insistir.
-        if (!matchMedia("(pointer: coarse)").matches) avisar(cad(lang, "cmpNoAparece"));
-        return null;
-      }
-      // Si el navegador no deja (por ejemplo, porque se venció el toque), sigue como en la computadora.
+      if (e instanceof DOMException && e.name === "AbortError") return null;
+      // Si el teléfono no deja (por ejemplo, porque se venció el toque), sigue con WhatsApp.
     }
   }
-  const celular = matchMedia("(pointer: coarse)").matches;
   let copiada = false;
   const primera = archivos[0];
   if (archivos.length === 1 && primera && !celular && typeof ClipboardItem === "function" && navigator.clipboard?.write) {
@@ -596,7 +597,7 @@ export function abrirCompartir(p: Paquete, lang: Lang = getLang()): void {
     // El publicador de Facebook recibe un enlace, no un mensaje: sin enlace (un sorteo sin sello) no se ofrece.
     fb.disabled = !enlaceParaPublicar;
     fb.hidden = !enlaceParaPublicar;
-    const celular = matchMedia("(pointer: coarse)").matches;
+    const celular = esCelular();
     ig.disabled = !celular || !archivos.length;
     ig.hidden = !celular;
     bajar.disabled = !archivos.length;
@@ -616,14 +617,31 @@ export function abrirCompartir(p: Paquete, lang: Lang = getLang()): void {
     window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(enlaceParaPublicar)}`, "_blank", "noopener,width=640,height=560");
     contarCompartido(p, "copy");
   });
-  // Instagram: en móvil, la foto elegida se baja y se abre Instagram, donde se sube.
+  // Instagram: en móvil, la foto elegida va por la hoja del teléfono, donde está Instagram. Si el teléfono no puede
+  // compartir archivos, se baja y se abre Instagram, donde se sube.
   ig.addEventListener("click", () => {
     const primera = elegidos()[0];
+    const datos: ShareData | null = primera ? { files: [primera] } : null;
+    if (datos && typeof navigator.canShare === "function" && navigator.canShare(datos)) {
+      void navigator.share(datos).then(
+        () => {
+          avisar("");
+          contarCompartido(p, "native");
+        },
+        (e: unknown) => {
+          if (!(e instanceof DOMException && e.name === "AbortError")) instagramAMano(primera);
+        },
+      );
+      return;
+    }
+    instagramAMano(primera);
+  });
+  const instagramAMano = (primera: File | undefined): void => {
     if (primera) descargar(primera);
     window.open("https://www.instagram.com/", "_blank", "noopener");
     avisar(cad(lang, "cmpIgAviso"));
     contarCompartido(p, "copy");
-  });
+  };
   wa.addEventListener("click", () => {
     if (compartiendo) return;
     compartiendo = true;
