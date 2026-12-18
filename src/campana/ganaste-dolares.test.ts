@@ -299,7 +299,10 @@ describe("el plegado y el repintado de Ganaste", () => {
 });
 
 describe("el anuncio dice quién ganó y qué ganó, y cómo cobrar llega después", () => {
-  /** Ganaste como llega en vivo a la página: se pinta, se completa y enseguida festeja, todo en el mismo turno. */
+  /**
+   * Ganaste como llega en vivo a la página: se pinta, se completa y enseguida festeja, todo en el mismo turno. Al festejar, la
+   * página anota en la memoria cuándo fue.
+   */
   async function enVivo(
     raiz: HTMLElement,
     deps: DepsDelCelular,
@@ -307,6 +310,7 @@ describe("el anuncio dice quién ganó y qué ganó, y cómo cobrar llega despu�
     datos: { avisado?: boolean } = {},
   ): Promise<HTMLElement> {
     const bloque = ganaste(raiz, deps, { memoria, ...datos });
+    memoria.festejo = deps.ahora();
     festejar(raiz.querySelector<HTMLElement>("#cmp-estado") as HTMLElement, { grande: true, reducido: true, vibrar: () => undefined });
     await Promise.resolve();
     return bloque;
@@ -390,6 +394,22 @@ describe("el anuncio dice quién ganó y qué ganó, y cómo cobrar llega despu�
     expect(linea(bloque)).not.toBeNull();
     expect(plegado(bloque)).not.toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("el anuncio cuenta desde el festejo anotado aunque Ganaste se haya pintado de nuevo sin el papel picado", async () => {
+    const preparado = preparar(conDolares());
+    const { deps, mover } = conReloj(preparado.deps);
+    // Festejó hace diez segundos, y lo de los dólares recién ahora se completa sobre un Ganaste pintado de nuevo.
+    const memoria: MemoriaDelPlegado = { festejo: deps.ahora() - 10_000 };
+    const bloque = ganaste(preparado.raiz, deps, { memoria });
+    await Promise.resolve();
+    expect(preparado.raiz.querySelector("#cmp-estado > .cmp-festejo")).toBeNull();
+    expect(linea(bloque)).toBeNull();
+    mover(DURA_EL_ANUNCIO_MS - 10_001);
+    expect(linea(bloque)).toBeNull();
+    mover(1);
+    expect(linea(bloque)?.textContent).toBe("Y pasale la dirección donde recibís dólares digitales.");
+    expect(plegado(bloque)?.open).toBe(false);
   });
 
   it("si Ganaste ya no está cuando termina el anuncio, no hace nada y no falla", async () => {

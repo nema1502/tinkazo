@@ -97,7 +97,7 @@ describe("el festejo de Ganaste con lo de los dólares bajando tarde", () => {
     await asentar();
     // Llegó con el anuncio en curso: tampoco dice cómo cobrar mientras la sala festeja.
     expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")).toBeNull();
-    // Termina el anuncio y la línea llega sola. Si la descarga se resolviera una vuelta más tarde, el anuncio cuenta desde ahí.
+    // Termina el anuncio, contado desde el festejo, y la línea llega sola.
     for (let vuelta = 0; vuelta < 3 && !mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]"); vuelta += 1) await pasar(DURA_EL_ANUNCIO_MS);
     expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")?.textContent).toBe(DIRECCION);
     expect(mundo.raiz.querySelector("#cmp-estado .cmp-codigo-linea")?.nextElementSibling?.textContent).toBe(DIRECCION);

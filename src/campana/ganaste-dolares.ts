@@ -37,7 +37,13 @@ function parrafo(texto: string): HTMLParagraphElement {
  * La memoria que guarda quien llama, fuera del bloque que se repinta, para que el plegado nuevo nazca como estaba el anterior.
  */
 export interface MemoriaDelPlegado {
-  abierto: boolean;
+  /** Si quien ganó dejó abierto el plegado. Sin anotar, nace cerrado. */
+  abierto?: boolean;
+  /**
+   * Cuándo festejó Ganaste (reloj de la página): ahí empieza el anuncio. Lo anota la página al festejar, en el mismo turno en que
+   * pinta Ganaste. Sin anotar, Ganaste llegó sin festejo: quien vuelve a abrir su enlace después del sorteo, que ya lo vio.
+   */
+  festejo?: number;
   /**
    * Hasta cuándo dura el anuncio (reloj de la página), o 0 si no hay anuncio: Ganaste llegó sin festejo porque ya se había
    * visto, o el anuncio ya terminó. Sin decidir mientras no se completó ningún Ganaste.
@@ -51,14 +57,15 @@ export interface MemoriaDelPlegado {
 
 /**
  * Si Ganaste llegó en vivo: la página festeja en el mismo turno en que lo pinta y lo completa (`celular.ts`), así que se mira al
- * terminar ese turno. Con el festejo grande es el anuncio. Sin festejo es quien vuelve a abrir su enlace, que ya lo vio.
+ * terminar ese turno. Con el festejo anotado, el anuncio dura desde ese momento. Se mira en la memoria y no en la pantalla: si lo
+ * de los dólares baja tarde, Ganaste pudo pintarse de nuevo y el papel picado ya no está, pero la sala sigue festejando. Sin
+ * festejo es quien vuelve a abrir su enlace, que ya lo vio.
  */
 function decidirElAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: MemoriaDelPlegado): void {
   if (memoria.decidiendo) return;
   memoria.decidiendo = true;
   queueMicrotask(() => {
-    const enVivo = raiz.querySelector("#cmp-estado.cmp-gano > .cmp-festejo-grande") !== null;
-    memoria.anuncioHasta = enVivo ? deps.ahora() + DURA_EL_ANUNCIO_MS : 0;
+    memoria.anuncioHasta = memoria.festejo === undefined ? 0 : memoria.festejo + DURA_EL_ANUNCIO_MS;
     completarEnDolares(raiz, deps, memoria);
   });
 }
@@ -110,7 +117,7 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memo
   const memoriaDelPlegado = memoria;
   if (memoriaDelPlegado) {
     // El evento toggle no burbujea, por eso el oyente va en el propio details. Se dispara también al abrirse por código, con el mismo valor.
-    plegado.open = memoriaDelPlegado.abierto;
+    plegado.open = memoriaDelPlegado.abierto === true;
     plegado.addEventListener("toggle", () => {
       memoriaDelPlegado.abierto = plegado.open;
     });
