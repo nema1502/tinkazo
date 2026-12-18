@@ -101,6 +101,8 @@
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .cuadro-op { flex-direction: column; gap: 8px; width: 100%; height: 100%; min-height: 84px; padding: 12px 8px; font-size: 16px; text-align: center; text-wrap: balance; --ico-lado: 26px; }
   body[data-vista="app"] main #sec-participants .mas-formas { margin-top: 8px; padding-top: 10px; }
   body[data-vista="app"] main #sec-participants :is(.rules-pre-row, .red-fila) { margin: 0; display: block; }
+  /* Bases (manda) y Copiar bases (para Luma) son dos cuadros de la grilla, cada uno con su lugar. */
+  body[data-vista="app"] main #sec-participants .rules-pre-row { display: contents; }
   /* Luma elegido: quedan sus dos pasos, numerados y con las palabras que se tocan allá, y Elegir el archivo, la única tecla. Tocar
      Luma otra vez vuelve a los cuadros. */
   body[data-vista="app"] main #sec-participants .ficha-lista:has(.mas-formas:not([hidden]) .luma-ayuda:not([hidden])) :is(.origenes, .cuadros > :not(#luma-q, #luma-cerrar)) { display: none; }

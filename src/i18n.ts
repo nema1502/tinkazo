@@ -3406,6 +3406,13 @@ export const T: Record<Lang, Dict> = {
     masResultadoSinLista: "Más",
     // Bases antes de sellar (1 de noviembre de 2026)
     rulesNotePre: "Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.",
+    // Las bases se mandan (docs/ux.md, principio 10): Bases y Mandar las bases abren el menú del teléfono o WhatsApp con
+    // las bases escritas. Copiar queda al lado, para pegarlas en Luma (freeze.ts, copyRulesPre y copyRules).
+    basesMandarAria: "Bases del sorteo, para mandar al grupo",
+    basesCopiarCorto: "Copiar bases",
+    basesCopiarAria: "Copiar bases, para pegarlas en Luma",
+    mandarRules: "Mandar las bases",
+    rulesNoteMandar: "Mandalas al grupo donde avisaste del sorteo. Dicen cómo se elige antes de que se sepa quién gana.",
     ctaGoogleCorto: "Entrar con Google",
     // El logo de la comunidad (2 de noviembre de 2026): src/logo.ts, src/ui/logo-ui.ts
     logoHecho: "Hecho con Tinkazo",
@@ -6666,6 +6673,12 @@ export const T: Record<Lang, Dict> = {
     masResultadoSinLista: "More",
     // Rules before sealing (November 1, 2026)
     rulesNotePre: "Paste them on Luma, WhatsApp or wherever you announce the draw before you start. They say how the winner is chosen and when the draw's number is published.",
+    // The rules are sent (docs/ux.md, principle 10). Copy stays next to them, to paste on Luma.
+    basesMandarAria: "Rules of the draw, to send to the group",
+    basesCopiarCorto: "Copy rules",
+    basesCopiarAria: "Copy rules, to paste on Luma",
+    mandarRules: "Send the rules",
+    rulesNoteMandar: "Send them to the group where you announced the draw. They say how the winner is chosen before anyone knows.",
     ctaGoogleCorto: "Sign in with Google",
     // The community logo (November 2, 2026): src/logo.ts, src/ui/logo-ui.ts
     logoHecho: "Made with Tinkazo",
