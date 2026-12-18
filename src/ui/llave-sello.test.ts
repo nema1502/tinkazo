@@ -32,6 +32,8 @@ const h = vi.hoisted(() => ({
   precargas: [] as unknown[],
   bolsa: false as boolean | "no-se-sabe",
   preguntasDeLaBolsa: 0,
+  /** La prueba que corre: cuenta una por prueba (`deEstaPrueba`). */
+  prueba: 0,
 }));
 vi.mock("./llave-comprado", () => ({
   adelantarLoComprado: () => void h.adelantos++,
@@ -150,8 +152,45 @@ function llaveFalsa(
   };
 }
 
+/**
+ * Lo que una prueba le da a su página (pintar el botón) vale solo mientras corre esa prueba. El `llave-sello` de una prueba anterior
+ * sigue vivo, y lo suyo que vuelve tarde llamaría a esa pintada en medio de la prueba siguiente: buscaría el botón de esa otra
+ * prueba (`boton()`) y lo pintaría con el módulo viejo.
+ */
+function deEstaPrueba<A extends unknown[]>(f: (...a: A) => void): (...a: A) => void {
+  const esta = h.prueba;
+  return (...a: A): void => {
+    if (h.prueba === esta) f(...a);
+  };
+}
+
+/**
+ * Los relojes que deja cada prueba. `vi.resetModules` le da a cada prueba un `llave-sello` nuevo, pero el de la prueba anterior
+ * sigue vivo con sus esperas, y los simulacros de arriba son uno solo para todo el archivo. La más larga es la que mira cada medio
+ * segundo si el módulo de la llave ya bajó (hasta 20 s): en cuanto una prueba siguiente ponía su llave (`h.lp`), esa espera vieja
+ * repintaba el botón de la prueba nueva y le sacaba el Revisando que la prueba acababa de poner (la del cupón que no termina fallaba
+ * así, según el orden y el tiempo de cada corrida). Al terminar cada prueba se cortan los relojes que dejó.
+ */
+const relojesVivos = new Set<ReturnType<typeof setTimeout>>();
+const relojDeVerdad = globalThis.setTimeout;
+const intervaloDeVerdad = globalThis.setInterval;
+globalThis.setTimeout = ((f: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
+  const id = relojDeVerdad(() => {
+    relojesVivos.delete(id);
+    f(...a);
+  }, ms);
+  relojesVivos.add(id);
+  return id;
+}) as unknown as typeof setTimeout;
+globalThis.setInterval = ((f: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
+  const id = intervaloDeVerdad(f, ms, ...a);
+  relojesVivos.add(id);
+  return id;
+}) as unknown as typeof setInterval;
+
 beforeEach(() => {
   vi.resetModules();
+  h.prueba += 1;
   h.nombres = ["Ana", "Beto"];
   h.cargar = () => new Promise(() => undefined);
   h.lp = null;
@@ -177,6 +216,11 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  for (const id of relojesVivos) {
+    clearTimeout(id);
+    clearInterval(id);
+  }
+  relojesVivos.clear();
 });
 
 const boton = (): HTMLButtonElement => document.getElementById("btn-freeze") as HTMLButtonElement;
@@ -389,10 +433,10 @@ describe("el botón de sellar con la llave, vuelta 2 de la revisión", () => {
       // El portero de antes: contesta sin el aviso. No baja nada y la oferta no cambia.
       let pintadas = 0;
       const m = await import("./llave-sello");
-      const pintar = (): void => {
+      const pintar = deEstaPrueba((): void => {
         pintadas++;
         m.caminoDelBoton(boton(), pintar);
-      };
+      });
       m.caminoDelBoton(boton(), pintar);
       await vi.advanceTimersByTimeAsync(0);
       expect(h.preguntasDeLaBolsa).toBe(1);
@@ -433,7 +477,7 @@ describe("el botón de sellar con la llave, vuelta 2 de la revisión", () => {
     localStorage.setItem("tinkazo.llave.mainnet.unir.GAAA", "unida");
     try {
       const m = await import("./llave-sello");
-      const pintar = (): void => void m.caminoDelBoton(boton(), pintar);
+      const pintar = deEstaPrueba((): void => void m.caminoDelBoton(boton(), pintar));
       m.caminoDelBoton(boton(), pintar);
       await vi.advanceTimersByTimeAsync(0);
       // El portero volvió atrás (o todavía no se sabe): se pregunta, y mientras tanto no baja la llave.
@@ -1046,10 +1090,10 @@ describe("el primer toque nunca queda mudo", () => {
     let llegar: () => void = () => undefined;
     h.cargar = () => new Promise<unknown>((r) => (llegar = () => r({})));
     const m = await import("./llave-sello");
-    const pintar = (): void => {
+    const pintar = deEstaPrueba((): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
-    };
+    });
     pintar();
     await calma();
     const p = { ...paginaFalsa(), siguio: 0, sellar: () => void p.siguio++ };
@@ -1124,10 +1168,10 @@ describe("el primer toque nunca queda mudo", () => {
     h.lp = llaveFalsa();
     gesto(true);
     const m = await import("./llave-sello");
-    const pintar = (): void => {
+    const pintar = deEstaPrueba((): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
-    };
+    });
     pintar();
     const p = { ...paginaFalsa(), siguio: 0, sellar: () => void p.siguio++ };
     expect(m.sellarConLlave({}, p)).not.toBeNull();
@@ -1143,10 +1187,10 @@ describe("el primer toque nunca queda mudo", () => {
     h.lp = llaveFalsa({ camino: () => "proveedor" });
     gesto(false);
     const m = await import("./llave-sello");
-    const pintar = (): void => {
+    const pintar = deEstaPrueba((): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
-    };
+    });
     pintar();
     const p = { ...paginaFalsa(), siguio: 0, sellar: () => void p.siguio++ };
     expect(m.sellarConLlave({}, p)).not.toBeNull();
