@@ -4275,7 +4275,7 @@ export function montarPanelDeCampana(deps: DepsDelPanelDeCampana = depsReales(),
   const origenes = document.getElementById("origenes");
   if (!origenes || document.getElementById("cpo-panel")) return;
   const panel = crearPanelDeCampana(deps);
-  origenes.before(panel.raiz);
+  (document.getElementById("lista-cab") ?? origenes).before(panel.raiz);
   onLangChange(() => panel.pintar());
 }
 

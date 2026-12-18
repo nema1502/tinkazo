@@ -10,8 +10,8 @@ import { T } from "../i18n";
 
 describe("el botón de la lista en grande", () => {
   it("dice que la muestra en grande, en español y en inglés", () => {
-    expect(T.es.salaBtn).toBe("Mostrar la lista en grande");
-    expect(T.en.salaBtn).toBe("Show the list on the big screen");
+    expect(T.es.salaBtn).toBe("Ver la lista en grande");
+    expect(T.en.salaBtn).toBe("Show the list full screen");
   });
 
   it("la guía del meetup lo nombra con el texto exacto del botón en cada idioma", () => {
@@ -19,9 +19,20 @@ describe("el botón de la lista en grande", () => {
     expect(guia).toContain(`<strong>${T.es.salaBtn}</strong>`);
     expect(guia).toContain(`<strong>${T.en.salaBtn}</strong>`);
     // Ningún nombre viejo del botón queda en la guía.
-    for (const viejo of ["Mostrar la lista a la pantalla", "Mostrar la lista a la sala", "Show the list on the screen", "Show the list big", "Show the list to the room"]) {
+    for (const viejo of ["Mostrar la lista en grande", "Show the list on the big screen", "Mostrar la lista a la pantalla", "Mostrar la lista a la sala", "Show the list on the screen", "Show the list big", "Show the list to the room"]) {
       expect(guia).not.toContain(viejo);
     }
+  });
+
+  it("la guía del meetup dice dónde está cada botón con el nombre que se ve: el ícono junto a La lista y el pliegue Opciones", () => {
+    const guia = readFileSync(new URL("../../sorteo-para-meetup.html", import.meta.url), "utf8");
+    // Ver la lista en grande es un botón de solo ícono: la guía dice dónde está, junto al título de la lista.
+    expect(guia).toContain(`junto a <strong>${T.es.laLista}</strong>`);
+    expect(guia).toContain(`next to <strong>${T.en.laLista}</strong>`);
+    // El pliegue se llama Opciones: Más opciones no existe en la pantalla.
+    expect(guia).toContain(`en <strong>${T.es.masOpciones}</strong>`);
+    expect(guia).toContain(`in <strong>${T.en.masOpciones}</strong>`);
+    expect(guia).not.toMatch(/Más opciones|More options/);
   });
 });
 

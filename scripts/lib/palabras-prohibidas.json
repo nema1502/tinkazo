@@ -134,13 +134,6 @@
   "excepciones": [
     {
       "archivo": "src/i18n.ts",
-      "clave": "freeRule",
-      "regla": "apuesta",
-      "motivo": "el texto legal niega que sea una apuesta: dice lo que Tinkazo no es",
-      "fecha": "2026-11-02"
-    },
-    {
-      "archivo": "src/i18n.ts",
       "clave": "faq1a",
       "regla": "apuesta",
       "motivo": "el texto legal niega que sea una apuesta: dice lo que Tinkazo no es",

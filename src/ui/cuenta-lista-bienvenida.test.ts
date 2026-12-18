@@ -236,10 +236,9 @@ describe("la cadena de «Activar mi cuenta» con el regalo", () => {
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
     expect(textoDe()).toContain(t("clListaTitulo"));
     expect(bajada()).toBe(`${t("altaBienvenidaLlena")} ${t("altaBienvenidaMasTarde")}`);
-    // El final no tiene salidas: se cierra con su principal. Sortear en Prueba queda como enlace chico, con el nombre de
-    // «Se te acabaron»: Practicar sin cuenta diría lo contrario de Tu cuenta está lista.
+    // El final no tiene salidas: se cierra con su principal. Sortear en Prueba queda como enlace chico, una sola vez.
     expect(boton(t("pagoSortearEnPrueba")).classList.contains("cl-texto")).toBe(true);
-    expect(visibles().some((b) => b.textContent === t("loginPracticar"))).toBe(false);
+    expect(visibles().filter((b) => b.textContent === t("pagoSortearEnPrueba"))).toHaveLength(1);
     await pasa();
     principal().click();
     await expect(promesa).resolves.toBe(true);
@@ -271,7 +270,6 @@ describe("la cadena de «Activar mi cuenta» con el regalo", () => {
     await pasa(PEDIDO_CADA_MS * 2);
     expect(textoDe()).toContain(t("clListaTitulo"));
     expect(visibles().some((b) => b.textContent === t("pagoSortearEnPrueba"))).toBe(false);
-    expect(visibles().some((b) => b.textContent === t("loginPracticar"))).toBe(false);
     await pasa();
     principal().click();
     await expect(promesa).resolves.toBe(true);

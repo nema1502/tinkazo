@@ -16,6 +16,7 @@ import { type AccionRed, type ContextoDelPanel, NOMBRE_DE_ACCION, type Panel, TE
 import { verError } from "./siguiente";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { canAnchor, claveDeSellar, currentSession } from "./wallet-ui";
+import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -186,6 +187,8 @@ let reloj: ReturnType<typeof setInterval> | undefined;
 let restan = 0;
 let ocultar: ReturnType<typeof setTimeout> | undefined;
 let vigilando: ReturnType<typeof setInterval> | undefined;
+/** La vigilancia la pidió la persona (el botón de la red, Esperar a la red): sigue aunque la red ande bien. */
+let vigilaPorPedido = false;
 let pidiendo = false;
 
 const botonDeSellar = (): HTMLButtonElement => $<HTMLButtonElement>("btn-freeze");
@@ -203,6 +206,8 @@ function detenerReloj(): void {
 function aplicarAlBoton(): void {
   if (sellando || app.frozen) return;
   const btn = botonDeSellar();
+  // Faltan nombres: lo dice el botón, apagado, y la red todavía no tiene nada que decir.
+  if (diceLoQueFalta(btn)) return;
   // Mientras se mira la red o se carga saldo el botón lo dice, y no se toca.
   if (vista.tipo === "ocupado") {
     alApretar = null;
@@ -225,7 +230,7 @@ function aplicarAlBoton(): void {
     alApretar = null;
     // La red nunca participa en una ronda de stand: al repintar, conserva su propia acción.
     btn.dataset.i = enStand() ? "standEmpezar" : claveDeSellar();
-    btn.textContent = t(btn.dataset.i);
+    btn.textContent = textoDeLaTecla(btn.dataset.i);
     // En el modo «Orden de turnos», con una lista que la red no admite, sellar sigue apagado (`turnos.ts`). Lo mismo en
     // un Amigo secreto con alguien dos veces: la línea de junto a Sellar dice por qué.
     btn.disabled = ordenNoCabe() || !!amigoRepetidoEnElCuadro();
@@ -364,6 +369,10 @@ function pintar(): void {
   if (vista.tipo !== "sin-sello" && vista.tipo !== "confirmar" && nivel !== "verde") ponerDetalle(caja, registroParaCopiar(8) || "—");
   aplicarAlBoton();
 }
+
+/** Lo que se ve es el motivo de un sello que no entró, que la red no explica: sin quien pague, sin saldo o costo alto. */
+const esMotivoDelSello = (): boolean =>
+  (vista.tipo === "panel" || vista.tipo === "respuesta") && (vista.p.caso === "sin-patrocinio" || vista.p.caso === "sin-saldo" || vista.p.caso === "costo-alto");
 
 /** Qué se está viendo ahora (después de un `await`, otra parte pudo haberlo cambiado). */
 const tipoDeVista = (): Vista["tipo"] => vista.tipo;
@@ -703,7 +712,8 @@ const puedeMirar = (): boolean => canAnchor() && !sinGrabar() && !app.frozen && 
 
 function mostrarElBoton(): void {
   const fila = document.getElementById("red-fila");
-  // Con la lista ya sellada no hay nada que preguntarle a la red: el botón se va.
+  // Desde el 16 de diciembre de 2026 la red se mira sola al cambiar la lista y cada 60 s (`programar`, `vigilar`), y la caja
+  // sale solo si algo falla. Quien quiera preguntarle tiene el cuadro Revisar la red en Más opciones: con cuenta y sin sellar.
   if (fila) fila.style.display = canAnchor() && !sinGrabar() && !app.frozen ? "" : "none";
 }
 
@@ -734,6 +744,8 @@ function programar(): void {
     }
     void (async () => {
       const d = await chequeo.verificar();
+      // Con la red bien no hay nada que vigilar: solo si la caja va a salir, para que se vaya sola cuando la red mejore.
+      if (d.nivel !== "verde") vigilar(false);
       if (sellando || pidiendo || !puedeMirar() || tipoDeVista() === "confirmar" || tipoDeVista() === "ocupado") return;
       // No pisa "sellar": al fallar el sello, la lista se vuelve a dibujar y este chequeo corre solo; la persona
       // sigue queriendo sellar, y si la red vuelve se sigue (`volverAMirar`).
@@ -745,15 +757,28 @@ function programar(): void {
   }, 900);
 }
 
-/** La red vigilada: cada 60 s se vuelve a mirar, y si mejoró la caja se va sola. Arranca con el botón y con "Esperar a la red". */
-function vigilar(): void {
+/**
+ * La red vigilada: cada 60 s se vuelve a mirar, y si mejoró la caja se va sola. La piden el botón y "Esperar a la red", y
+ * sigue mientras la página esté abierta. La arranca también la primera mirada que no dio verde (`porPedido` en falso): esa
+ * se apaga sola cuando la red vuelve a andar bien, así una pestaña con la red sana no pregunta cada minuto.
+ */
+function vigilar(porPedido = true): void {
+  if (porPedido) vigilaPorPedido = true;
   if (vigilando !== undefined) return;
   vigilando = setInterval(() => {
     if (document.visibilityState === "hidden" || !puedeMirar() || sellando || vista.tipo === "ocupado" || vista.tipo === "confirmar") return;
+    // El motivo de un sello que no entró (sin quien pague, sin saldo, costo alto) y su acción se quedan: no son de la red.
+    if (esMotivoDelSello()) return;
     if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) return;
     void chequeo.verificar({ forzar: true }).then((nuevo) => {
       if (nuevo.nivel !== "verde") void mostrar(nuevo, "panel");
-      else if (vista.tipo === "panel") ver({ tipo: "nada" });
+      else {
+        if (vista.tipo === "panel") ver({ tipo: "nada" });
+        if (!vigilaPorPedido && vigilando !== undefined) {
+          clearInterval(vigilando);
+          vigilando = undefined;
+        }
+      }
     });
   }, umbralesDe(network.name).comun.repetirCadaS * 1000);
 }
@@ -818,6 +843,12 @@ export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>
   });
   const names = document.getElementById("names");
   if (names) new MutationObserver(programar).observe(names, { childList: true });
+  // Faltaron nombres y la tecla lo dijo (`participants.ts`), sin tocar lo de la red. Al volver los nombres, si la tecla seguía
+  // siendo de la red, vuelve a decir su acción: su toque es de ella (`alApretarSellar`), y una tecla que dice Sellar y hace otra
+  // cosa engaña. Si la red ya no tiene nada que decir, la tecla vuelve a ser la de sellar.
+  document.addEventListener(AVISO_ALCANZAN, () => {
+    if (hayAccionDeRed()) aplicarAlBoton();
+  });
   onLangChange(() => {
     if (vista.tipo !== "nada") pintar();
     const texto = document.getElementById("btn-red-txt");

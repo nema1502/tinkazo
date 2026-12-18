@@ -1,47 +1,23 @@
 import { t } from "../i18n";
 
 /**
- * Lo plegado de la lista (Premio y subir CSV, o con el orden de turnos elegido Nombre de los turnos y subir CSV,
- * `#mas-opciones`): se abre solo si la persona ya eligió algo ahí adentro, para que lo que eligió no quede escondido.
- * Cuántos ganan quedó afuera, junto al botón de sellar: cambiarlo no abre este pliegue.
- *
- * Con el orden de turnos elegido en el selector de arriba (`src/ui/turnos.ts`), el nombre Turnos lo pone la herramienta:
- * eso no es algo elegido ahí adentro y no abre el pliegue. Un nombre escrito por la persona, sí. Lo mismo con el Amigo
- * secreto (la marca `data-modo-lista="amigo"` en `<html>`, que pone `src/ui/turnos.ts`) y su nombre de siempre.
- *
- * Y lo plegado del resultado (`#mas-resultado`, ver `plegarElResultado`).
+ * Lo plegado del resultado (`#mas-resultado`, ver `plegarElResultado`). Más opciones (`#mas-opciones`), en la ficha, no se
+ * abre solo: el premio y cuántos ganan están siempre a la vista, y lo que guarda no es parte de lo que se sella.
  */
 export function initPlegables(): void {
   plegarElResultado();
-  const mas = document.getElementById("mas-opciones") as HTMLDetailsElement | null;
-  if (!mas) return;
-  const prize = document.getElementById("prize") as HTMLInputElement | null;
-  const enOrden = (): boolean => document.getElementById("btn-turnos")?.getAttribute("aria-pressed") === "true";
-  const enAmigo = (): boolean => document.documentElement.dataset.modoLista === "amigo";
-  const revisar = (): void => {
-    const premio = prize?.value.trim() ?? "";
-    const delModo =
-      (enOrden() && ["Turnos", "Turns"].includes(premio)) || (enAmigo() && ["Amigo secreto", "Secret Santa"].includes(premio));
-    const premioElegido = premio !== "" && !delModo;
-    if (premioElegido) mas.open = true;
-  };
-  prize?.addEventListener("input", revisar);
-  // Un premio que se pone por código (los chips, "Siguiente premio") no avisa con un evento: se mira al tocar.
-  mas.parentElement?.addEventListener("click", () => setTimeout(revisar, 0));
-  window.addEventListener("pageshow", revisar);
-  revisar();
 }
 
 /**
- * El resultado, con una sola acción principal y lo demás detrás de un pliegue (regla de letra, 26 de octubre de
- * 2026): después del ganador queda "Siguiente premio" (o "Compartir el
- * resultado" si no queda con quién sortear), "Mostrar en grande" y "Avisarle por WhatsApp". "Usar otra lista",
- * "Copiar el mensaje" y "Avisarle por correo" se usan poco y estaban todos a la vista: eran siete botones en una
- * pantalla donde se pide uno. Se pliegan en "Otra lista, copiar el mensaje y más", debajo de la acción principal.
+ * El resultado, con una sola acción principal y lo demás detrás de un pliegue: después del ganador queda Compartir con Otro
+ * premio al lado (o Siguiente premio si quedan lugares de este sorteo) y una fila chica con En grande, Otro juego y WhatsApp.
+ * Todo lo que se usa poco va en Más, cada cosa como un botón con su ícono: usar otra lista, copiar el mensaje, el correo, ver el
+ * registro, pasar a Oficial y opinar. La historia del nombre no va en la herramienta: vive en su página (historia.html), y un
+ * párrafo sobre algo que no está pasando no se ofrece al terminar un sorteo.
  *
  * Los botones son los de siempre, con sus ids y sus manejadores: solo cambian de lugar, así que nada de lo que los
- * usa se entera. Se arma acá y no en `index.html` para no repetir el markup de tres controles que otro código ya
- * escribe (el href del correo, el texto de copiado) y que cada auditor busca por su id.
+ * usa se entera. Se arma acá y no en `index.html` para no repetir el markup de controles que otro código ya escribe (el
+ * href del correo, el texto de copiado) y que cada auditor busca por su id.
  */
 function plegarElResultado(): void {
   const fila = document.getElementById("again-acciones");
@@ -53,12 +29,47 @@ function plegarElResultado(): void {
   det.className = "mas";
   det.id = "mas-resultado";
   const resumen = document.createElement("summary");
+  resumen.dataset.ico = "formas";
   resumen.dataset.i = "masResultado";
   resumen.textContent = t("masResultado");
   const botones = document.createElement("div");
   botones.className = "row";
   botones.append(otra, copiar, correo);
+  // Ver el registro, el sello, el QR para ver en vivo, pasar a Oficial y opinar, cada uno con su lógica de cuándo se ve. En la demostración
+  // no hay Más: la opinión y la historia se quedan a la vista, en su lugar.
+  const demo = new URLSearchParams(location.search).has("demo");
+  const registro = document.getElementById("btn-registro");
+  const sello = document.getElementById("btn-sello");
+  const enVivo = document.getElementById("btn-ver-en-vivo");
+  const oficial = document.getElementById("btn-pasar-oficial");
+  for (const el of [registro, sello, enVivo, oficial]) if (el) botones.append(el);
+  if (!demo) opinarEnMas(botones);
   det.append(resumen, botones);
-  // Debajo de la línea de "qué sigue" si está: primero lo que se dice, después lo que se usa poco.
-  (document.getElementById("again-sigue") ?? fila).after(det);
+  // La línea de Luma (dónde pegar el mensaje), que sale solo con una lista que vino de Luma.
+  const sigue = document.getElementById("again-sigue");
+  if (sigue && !demo) det.append(sigue);
+  const whatsapp = document.getElementById("btn-whatsapp");
+  const chicos = document.querySelector(".grande-row");
+  if (whatsapp && chicos) chicos.append(whatsapp);
+  // Al final de todo, debajo del QR.
+  (document.querySelector("#winner-box .verify") ?? fila).after(det);
+}
+
+/**
+ * Opinar va al final de Más. En el ensayo, Más no se ve (ficha.css, con `data-ensayo`): ahí Opinar vuelve a su lugar de siempre,
+ * debajo del resultado, para que la opinión del ejemplo tenga su entrada. El ensayo se prende después de armar el pliegue, así
+ * que se lo mira cada vez que cambia.
+ */
+function opinarEnMas(fila: HTMLElement): void {
+  const opinar = document.getElementById("feedback-fin");
+  if (!opinar) return;
+  const lugar = document.createComment("feedback-fin");
+  opinar.before(lugar);
+  const ubicar = (): void => {
+    if (document.body.dataset.ensayo === "1") {
+      if (opinar.parentElement === fila) lugar.after(opinar);
+    } else if (opinar.parentElement !== fila) fila.append(opinar);
+  };
+  ubicar();
+  if (typeof MutationObserver !== "undefined") new MutationObserver(ubicar).observe(document.body, { attributes: true, attributeFilter: ["data-ensayo"] });
 }

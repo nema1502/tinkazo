@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("../enlace-corto", () => ({ acortar: async () => null, enlaceParaElQr: async () => ({ ahora: "", despues: Promise.resolve(null) }) }));
 vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => false }));
-vi.mock("./logo-sorteo", () => ({ piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ piezaEnGrande: () => null }));
 vi.mock("./sorteo-de-campana", () => ({
   sorteoDeCampana: (...a: unknown[]) => {
     h.preguntas.push(a);
@@ -48,9 +48,9 @@ async function tocarElQr(): Promise<Record<string, unknown> | null> {
   app.game = "wheel";
   app.frozen = { names: [...NOMBRES], listHash: "ab".repeat(32), ts: 1, at: "", prize: "Termo", round: 7, raffleId: 42n } as never;
   app.drawn = { beacon: { round: 7, randomness: "00".repeat(32), signature: "" }, winners: [1, 3, 5] } as never;
-  const { mostrarResultado } = await import("./pantalla");
-  await mostrarResultado("https://tinkazo.app/v#x");
-  document.querySelector<HTMLButtonElement>("[data-espectador]")?.click();
+  // Con todos los lugares a la vista, el QR para ver en vivo ya no está en la pantalla grande: va en Más, con la misma función.
+  const { abrirQrDelEspectador } = await import("./pantalla");
+  abrirQrDelEspectador();
   await vi.waitFor(() => expect(h.datos).not.toBeNull());
   return h.datos;
 }

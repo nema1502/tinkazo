@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../enlace-corto", () => ({ acortar: async () => null, enlaceParaElQr: async () => ({ ahora: "", despues: Promise.resolve(null) }) }));
 vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => false }));
-vi.mock("./logo-sorteo", () => ({ piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ piezaEnGrande: () => null }));
 
 /** Las medidas de mentira: el cuerpo, de 358 px, se pasa por `sobra`, y la tarjeta girada ocupa `anchoGirada`. */
 function medir(sobra: number, anchoGirada: number): void {

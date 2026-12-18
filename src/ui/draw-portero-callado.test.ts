@@ -250,7 +250,7 @@ describe("el portero que no contesta al sortear no frena el show", () => {
     h.portero = "con-acceso";
     await hastaQue(() => expect(grab().dataset.grabacion).toBe("guardado"));
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
-    expect(grab().textContent).toMatch(/Sorteo guardado/);
+    expect(grab().textContent).toContain(String(T.es.grabGuardado));
     expect(boton().textContent).toBe(T.es.drawnDone);
     await vi.waitFor(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ id: "7", porGrabar: false, drawTx: TX })), ESPERA);
   });

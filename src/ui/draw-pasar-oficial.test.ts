@@ -163,9 +163,12 @@ describe("el botón de pasar a Oficial en el resultado", () => {
     expect(boton().style.display).toBe("");
     expect(boton().textContent).toBe(T.es.switchToLive);
     expect(boton().className).toBe("ghost");
-    // La principal sigue siendo la de siempre: el siguiente premio.
+    // Salió el único lugar: la principal es compartirlo, y Otro premio va al lado.
     const acciones = document.getElementById("again-acciones") as HTMLElement;
-    expect(acciones.firstElementChild?.id).toBe("btn-again-sin");
+    expect(acciones.firstElementChild?.id).toBe("btn-proof");
+    expect(document.getElementById("btn-proof")?.className).toBe("primary");
+    expect(document.getElementById("btn-again-sin")?.className).toBe("ghost");
+    expect(document.getElementById("btn-again-sin")?.textContent).toBe("Otro premio");
     expect(boton().textContent).not.toMatch(/repetir|de nuevo|again/i);
   });
 

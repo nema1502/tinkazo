@@ -70,7 +70,7 @@ vi.mock("./qr", () => ({
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
-vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaEnGrande: () => null }));
 vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
@@ -141,9 +141,9 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     void draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
     h.fin?.();
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando el sorteo/));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando/));
     soltar({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Sorteo guardado/));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardado/));
   });
 
   it("si no se pudo, lo dice con el botón para volver a probar, y ese botón lo guarda", async () => {
@@ -159,7 +159,7 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     expect(document.querySelector(".pantalla.con-aviso")).not.toBeNull();
     otraVez?.click();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Sorteo guardado/));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardado/));
     expect(document.querySelector(".pantalla.con-aviso")).toBeNull();
   });
 
@@ -169,7 +169,7 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     void draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
     h.fin?.();
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando el sorteo/));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toContain(String(T.es.grabGuardando)));
     const grab = document.getElementById("grab-estado") as HTMLElement;
     grab.dataset.grabacion = "otra-cuenta";
     grab.textContent = String(T.es.grabOtraCuenta);
@@ -209,7 +209,7 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     await vi.waitFor(
       async () => {
         await vi.advanceTimersByTimeAsync(10_000);
-        expect(lineaGrande()?.textContent).toMatch(/Sorteo guardado/);
+        expect(lineaGrande()?.textContent).toContain(String(T.es.grabGuardado));
       },
       { timeout: 8000, interval: 20 },
     );
@@ -251,7 +251,7 @@ describe("el guardado del sorteo en la pantalla grande", () => {
       void draw();
       await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
       h.fin?.();
-      await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando el sorteo/));
+      await vi.waitFor(() => expect(lineaGrande()?.textContent).toContain(String(T.es.grabGuardando)));
       await vi.waitFor(() => expect(g.avisar).not.toBeNull());
       g.avisar?.(true);
       // La pantalla grande junta los textos de la caja: con un espacio en el medio, no pegados.

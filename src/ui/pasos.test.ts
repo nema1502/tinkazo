@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
-import { acortarPremio, claveDelPaso, claveEnElStand, detalleDeLista, lineaDelPaso, pasoDe, premioQueEntra, relojDe } from "./pasos";
+import { acortarPremio, claveDeLaEspera, claveDelPaso, claveEnElStand, detalleDeLista, lineaDelPaso, pasoDe, premioQueEntra } from "./pasos";
 
 describe("en qué paso está el sorteo", () => {
   it("sin dos nombres todavía es la lista", () => {
@@ -81,15 +81,17 @@ describe("de qué se trata cada paso", () => {
 });
 
 describe("la línea de la barra", () => {
-  it("el reloj sale con minutos y segundos de dos cifras", () => {
-    expect(relojDe(0)).toBe("0:00");
-    expect(relojDe(25)).toBe("0:25");
-    expect(relojDe(65)).toBe("1:05");
-    expect(relojDe(600)).toBe("10:00");
+  it("la espera se dice con palabras: falta un momento y, en los últimos cinco segundos, ya casi", () => {
+    for (const s of [90, 45, 6]) expect(claveDeLaEspera(s), String(s)).toBe("espMomento");
+    for (const s of [5, 1, 0]) expect(claveDeLaEspera(s), String(s)).toBe("cortinaNumero");
+    expect(T.es.espMomento).toBe("Falta un momento");
+    expect(T.en.espMomento).toBe("Just a moment");
+    expect(T.es.cortinaNumero).toBe("Ya casi");
+    expect(T.en.cortinaNumero).toBe("Almost there");
   });
 
-  it("nombra el paso, de qué se trata y, si corre, la cuenta", () => {
-    expect(lineaDelPaso("Paso 3 de 4", "Esperando la ronda", "0:25")).toBe("Paso 3 de 4: esperando la ronda, 0:25");
+  it("nombra el paso y de qué se trata", () => {
+    expect(lineaDelPaso("Paso 3 de 4", "La lista ya está cerrada")).toBe("Paso 3 de 4: la lista ya está cerrada");
     expect(lineaDelPaso("Paso 4 de 4", "Ya salió el ganador")).toBe("Paso 4 de 4: ya salió el ganador");
     // Una frase: ni mayúsculas, ni punto medio, ni el detalle numérico tocado.
     expect(lineaDelPaso("Paso 2 de 4", "18 personas, Laptop")).toBe("Paso 2 de 4: 18 personas, Laptop");
@@ -325,9 +327,10 @@ describe("la línea de la barra con el premio", () => {
 });
 
 describe("la lista sellada", () => {
-  it("la cuenta regresiva del botón de sortear dice cuánto falta", () => {
-    expect(T.es.drawIn("0:25")).toBe("Se habilita en 0:25");
-    expect(T.en.drawIn("0:25")).toBe("Unlocks in 0:25");
+  it("lo que se lee en la espera no lleva números ni reloj", () => {
+    for (const l of ["es", "en"] as const) {
+      for (const k of ["espMomento", "cortinaNumero", "sigEspera", "espSticker", "waitNow", "waitLine", "ensGuia2"]) expect(T[l][k] as string, `${l}.${k}`).not.toMatch(/\d|\{/);
+    }
   });
 
   it("el juego elegido y 'Cambiar de juego' existen en los dos idiomas", () => {
@@ -339,17 +342,13 @@ describe("la lista sellada", () => {
 });
 
 describe("lo que sigue después del ganador", () => {
-  it("el botón dice 'siguiente' y cuántos quedan, en los dos idiomas", () => {
-    expect(T.es.againSin(16)).toMatch(/Siguiente premio/);
-    expect(T.es.againSin(16)).toMatch(/16/);
-    expect(T.en.againSin(16)).toMatch(/Next prize/);
-    expect(T.en.againSin(16)).toMatch(/16/);
-  });
-
-  it("el contador no se separa de su número: en un celular angosto el botón se parte en 'Siguiente premio' y '(quedan 16)', nunca queda '16)' solo", () => {
-    // A 360 y 375 px el botón no entra en un renglón. Con un espacio común entre la palabra y el número, el segundo renglón podía quedar con el número suelto.
-    expect(T.es.againSin(16)).toBe("Siguiente premio (quedan\xa016)");
-    expect(T.en.againSin(16)).toBe("Next prize (16\xa0left)");
+  it("otro sorteo con la misma lista se llama Otro premio, y la ayuda del botón avisa que es otro sorteo", () => {
+    expect(T.es.againSin).toBe("Otro premio");
+    expect(T.en.againSin).toBe("Another prize");
+    expect(T.es.againLeft(16, false)).toBe("Quedan 16 personas sin premio.");
+    expect(T.es.againSinTip).toMatch(/otro sorteo/);
+    expect(T.en.againSinTip).toMatch(/new draw/);
+    expect(T.en.againLeft(1, false)).toBe("1 person is left without a prize.");
   });
 
   it("el título y el aviso de cuántos quedan existen en los dos idiomas", () => {

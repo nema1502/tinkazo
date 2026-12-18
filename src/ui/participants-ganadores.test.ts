@@ -50,8 +50,8 @@ describe("el resumen de Sellar la lista sigue a Cuántos ganan", () => {
     expect(resumen()).toContain("150 personas, 100 ganadores");
     chip(5).click();
     expect(resumen()).toContain("150 personas, 5 ganadores");
-    chip(1).click();
-    expect(resumen()).toContain("150 personas, 1 ganador");
+    chip(3).click();
+    expect(resumen()).toContain("150 personas, 3 ganadores");
   });
 
   it("con tres elegidos con el botón de más, lo repite en español y en inglés", async () => {
@@ -111,10 +111,10 @@ describe("al sellar", () => {
     const p = await montar(30);
     p.cerrarLista(true);
     expect(campo().disabled).toBe(true);
-    for (const n of [1, 2, 3, 5, 10]) expect(chip(n).disabled, `atajo ${n}`).toBe(true);
+    for (const n of [3, 5, 10]) expect(chip(n).disabled, `atajo ${n}`).toBe(true);
     p.cerrarLista(false);
     expect(campo().disabled).toBe(false);
-    for (const n of [1, 2, 3, 5, 10]) expect(chip(n).disabled, `atajo ${n}`).toBe(false);
+    for (const n of [3, 5, 10]) expect(chip(n).disabled, `atajo ${n}`).toBe(false);
   });
 });
 

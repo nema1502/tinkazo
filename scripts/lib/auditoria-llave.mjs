@@ -605,7 +605,7 @@ export async function auditarLaLlave(o) {
         check(`${ctx.quien}: el toque dice qué está pasando, a la vista sin bajar`, linea.ok && seVe, await page.eval("document.getElementById('llave-espera')?.textContent ?? ''"));
         await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-primer-toque.png`));
         // Sigue solo mientras el gesto vale (unos 5 segundos en Chrome). Si la máquina anduvo lenta, pide otro toque: las dos valen.
-        const fin = await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block' || /Tocá Sellar la lista otra vez/.test(document.getElementById('llave-espera')?.textContent ?? '')", 30000);
+        const fin = await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block' || /Tocá Sellar otra vez/.test(document.getElementById('llave-espera')?.textContent ?? '')", 30000);
         const otraVez = await page.eval("/otra vez/.test(document.getElementById('llave-espera')?.textContent ?? '')");
         check(`${ctx.quien}: cuando llega, sigue solo o pide otro toque`, fin.ok, otraVez ? "pide otro toque" : "siguió solo");
         if (otraVez) {

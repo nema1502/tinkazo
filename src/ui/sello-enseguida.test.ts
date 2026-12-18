@@ -64,7 +64,7 @@ describe("el primer paso del sello", () => {
     const { showTxStatus } = await import("./anchor");
     showTxStatus("seal-status", "starting");
     expect(host.textContent).toBe("Preparando el sello…");
-    expect(host.className).toBe("txstatus");
+    expect(host.className).toBe("txstatus es-paso");
     expect(host.style.display).toBe("block");
     expect(quitados).toEqual(["seal-status-detalle"]);
   });

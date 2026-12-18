@@ -1,5 +1,7 @@
 import "./styles.css";
+import "./iconos.css";
 import { cargaOpcional } from "./version-nueva";
+import { adelantarLaCarga, cargarEstilosDeLaHerramienta } from "./herramienta-carga";
 import { $ } from "./dom";
 import { chooseLang, initialLang, onLangChange, setLang, t } from "./i18n";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
@@ -27,8 +29,9 @@ import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { usePixi } from "./games/engine";
 import { MARCA_INGRESAR, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
+import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
-import { initOnboarding } from "./ui/onboarding";
+import { iniciarFicha } from "./ui/ficha";
 import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
@@ -50,7 +53,8 @@ import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-a
 import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { iniciarControlesDelEstadio } from "./ui/estadio-controles";
 import { logoParaSellar } from "./logo-guardado";
-import { iniciarLogo } from "./ui/logo-ui";
+import { iniciarLogo } from "./ui/logo-ficha";
+import { iniciarSoltar } from "./logo-soltar";
 import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
 import { iniciarVer3D } from "./ui/ver3d";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
@@ -156,7 +160,10 @@ $("btn-draw").addEventListener("click", () => void draw());
 // La espera en grande lanza el sorteo unos segundos antes de que nazca el número, para leer la tarjeta mientras tanto (freeze.ts).
 document.addEventListener("tinkazo:adelantar", () => void draw({ adelantado: true }));
 // La lista a la vista de la sala, antes de sellar: el blindaje contra inflarla.
+$("btn-ver-en-vivo").addEventListener("click", () => void import("./ui/pantalla").then((m) => m.abrirQrDelEspectador()));
 $("btn-sala").addEventListener("click", () => void import("./ui/sala").then((m) => m.mostrarLista()));
+const salaSellada = $("btn-sala-sellada");
+salaSellada.addEventListener("click", () => void import("./ui/sala").then((m) => m.mostrarLista(salaSellada)));
 // Precargada con la página quieta: si se publica una versión nueva con la
 // pestaña abierta, o se corta el wifi, el botón igual abre (QA, 16 de octubre).
 setTimeout(() => void import("./ui/sala").catch(() => undefined), 4000);
@@ -229,8 +236,9 @@ if (vibracionDisponible()) {
 $("st-skip").addEventListener("click", skipGame);
 // Los botones del estadio se esconden solos: en el proyector no son parte del juego.
 iniciarControlesDelEstadio();
-// El logo de la comunidad: el botón arriba de sellar y la pieza del estadio (no es parte del sorteo).
+// El logo de la comunidad: el cuadro Tu logo, soltar o pegar una imagen en la página, y la pieza del estadio (no es parte del sorteo).
 iniciarLogo();
+iniciarSoltar();
 iniciarLogoEnElEstadio();
 bindParticipants();
 montarPremios();
@@ -278,9 +286,11 @@ iniciarFeedback(
 refreshFreezeLabel();
 // Los pasos de arriba y la barra de "lo que sigue", con la herramienta ya armada.
 initSiguiente({ segundos: secondsToRound });
-// "¿Cómo se usa?" y la oferta de la primera vez, que miran en qué paso se está.
+// "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
-initOnboarding();
+iniciarFicha();
+// Los términos junto a la tecla, solo para quien no los aceptó al entrar (una sesión de antes), hasta su primer sello en Oficial.
+iniciarTerminosAlSellar(() => !!currentSession());
 initLumaAyuda();
 // La demo de la compra con QR (`?compra-demo`): solo en la máquina de quien prueba y con VITE_RAMPA_DEMO=1, con datos
 // inventados y sin red (`ui/compra-demo.ts`). Se baja aparte, y nada se abre hasta tocar una compra de la lista.
@@ -302,7 +312,8 @@ function initVistas(): void {
   type Tab = "nuevo" | "historial";
   const body = document.body;
   // `?modo=turnos` y `?modo=varias` abren la herramienta directo: es el enlace que se publica en un grupo (src/modos/bandera.ts).
-  const deApp = ["demo", "pose", "instant"].some((k) => params.has(k)) || abreLaHerramienta();
+  // `?equipos` también: es el botón de Para empresas y de Sorteo para eventos (src/ui/equipos-sala.ts).
+  const deApp = ["demo", "pose", "instant", "equipos"].some((k) => params.has(k)) || abreLaHerramienta();
   const marcar = (): void => {
     const hist = body.dataset.tab === "historial";
     // En el menú, la página actual: Sortear o Mis sorteos, según la pestaña.
@@ -315,6 +326,8 @@ function initVistas(): void {
   };
   const setVista = (v: "portada" | "app", tab?: Tab): void => {
     const antes = body.dataset.vista;
+    // Las hojas de la herramienta bajan recién ahora (`herramienta-carga.ts`): la portada no las descarga.
+    if (v === "app") void cargarEstilosDeLaHerramienta();
     body.dataset.vista = v;
     if (tab) body.dataset.tab = tab;
     marcar();
@@ -340,6 +353,8 @@ function initVistas(): void {
   if (params.has("demo")) body.dataset.demo = "1";
   setVista(deApp ? "app" : "portada");
   porHash();
+  // Desde la portada, las hojas de la herramienta empiezan a bajar al pasar por un botón que la abre.
+  if (body.dataset.vista !== "app") adelantarLaCarga();
   addEventListener("hashchange", () => void porHash());
   $("hist-entrar").addEventListener("click", () => {
     void import("./ui/wallet-ui").then((w) => void w.openPicker());
@@ -366,7 +381,8 @@ function initVistas(): void {
       // quien tocaba "Entrar con Google" aterrizaba en el sorteo sin que Pollar se hubiera abierto (26 de octubre
       // de 2026). Al entrar, la página abre la herramienta sola (más abajo, `tinkazo:sesion`).
       e.preventDefault();
-      void entrar().then(() => {
+      // Los dos botones de la portada llevan la línea de los términos debajo: entrar por ellos los acepta.
+      void entrar({ conTerminos: true }).then(() => {
         if (currentSession()) history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
       });
     });

@@ -14,4 +14,7 @@
 export const BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA: Readonly<Record<string, readonly string[]>> = {
   // Las pantallas de después del sorteo, y lo que solo pinta una campaña de personas (baja con su conexión).
   "src/participar.ts": ["src/campana/despues.ts", "src/campana/pantallas-persona.ts"],
+  // La franja del logo de la comunidad: baja solo si el enlace corto trajo un logo.
+  "src/verify.ts": ["src/ui/logo-franja.ts"],
+  "src/evento.ts": ["src/ui/logo-franja.ts"],
 };

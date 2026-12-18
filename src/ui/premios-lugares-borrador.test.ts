@@ -75,6 +75,27 @@ describe("los premios por lugar no se pierden", () => {
     expect(cajaDeLugares().hidden).toBe(false);
   });
 
+  it("con la lista achicada, al recargar no se pierden los premios de los lugares que la lista sacó de la vista", async () => {
+    const CUATRO = ["Bici", "Termo", "Libro", "Gorra"];
+    const antes = await montar(6);
+    escribirPremios(CUATRO);
+    const ta = document.getElementById("ta") as HTMLTextAreaElement;
+    ta.value = "Ana\nNora";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(antes.premios.premiosDeLosCampos()).toEqual(["Bici", "Termo"]);
+    antes.participants.guardarBorrador();
+    const guardado = sessionStorage.getItem(BORRADOR) as string;
+    const despues = await montar(0);
+    sessionStorage.setItem(BORRADOR, guardado);
+    despues.participants.reponerBorrador();
+    expect(despues.premios.premiosDeLosCampos()).toEqual(["Bici", "Termo"]);
+    // La lista vuelve a alcanzar: cada premio, en su lugar.
+    const otra = document.getElementById("ta") as HTMLTextAreaElement;
+    otra.value = Array.from({ length: 6 }, (_, i) => `Participante ${i + 1}`).join("\n");
+    otra.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(despues.premios.premiosDeLosCampos()).toEqual(CUATRO);
+  });
+
   it("al pasar a Orden de turnos y volver a Sortear premios", async () => {
     history.replaceState(null, "", "/?modo=turnos");
     const { turnos, premios } = await montar(6);

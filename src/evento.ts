@@ -18,7 +18,6 @@ import { fechaLarga } from "./ui/agrupar";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { contarAperturaDeEvento, quitarMarca, refDe, viaDe } from "./contar";
 import { tomarLogoEntrante } from "./enlace-corto";
-import { pintarFranja } from "./ui/logo-franja";
 import {
   esOrdenDeTurnos,
   ganadoresDelEnlaceCoinciden,
@@ -358,10 +357,18 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
  * del veredicto, solo en verde o amarillo, y nunca decide nada (src/ui/logo-franja.ts).
  */
 const logoDelEnlace = tomarLogoEntrante(location.pathname + location.hash);
+/** El último veredicto: la franja se pinta con este aunque su trozo llegue tarde. */
+let estadoDelLogo: "ok" | "partial" | "bad" | "working" = "working";
+/** La franja baja aparte y solo si el enlace trajo un logo: un evento sin logo no carga su código. */
+function franjaDelLogo(): void {
+  if (!logoDelEnlace) return;
+  void import("./ui/logo-franja").then((m) => m.pintarFranja(logoDelEnlace, estadoDelLogo)).catch(() => undefined);
+}
 
 /** El veredicto de arriba: el color, el rótulo chico, el titular y lo que sigue. */
 function veredicto(estado: "ok" | "partial" | "bad" | "working", kicker: string, titulo: string, detalle: string, aviso = ""): void {
-  pintarFranja(logoDelEnlace, estado);
+  estadoDelLogo = estado;
+  franjaDelLogo();
   $("ev-veredicto").className = `verdict ${estado}`;
   // Un evento de Prueba lo dice arriba y en cualquier color (con los dos modos a la vista, como la verificación de un sorteo).
   const modo = veredictoConModo({ estado, kicker: t(kicker), detalle, prueba: hayModoOficial && eventoEsDePrueba(entran) }, t);

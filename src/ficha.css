@@ -1,0 +1,753 @@
+  /* La ficha del sorteo (16 de diciembre de 2026, docs/ux.md, "La ficha del sorteo"): el modo, la lista, el premio, cuántos
+     ganan y la tecla. Va después de herramienta.css y la carga solo index.html (main.ts). Superficies de tono, sin marcos
+     de color: lo elegido se marca con tinta y con tono, los íconos toman el color de la letra, y el único color es el magenta
+     de la acción principal. En el celular todo va en una columna y la tecla queda pegada abajo. Desde 900 px son dos: la lista
+     a la izquierda y, a la derecha, el premio, cuántos ganan y la tecla. */
+  :root { --f-tono: #f4ead9; --f-tono2: #ebdfc9; --f-linea: #e6dac4; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --f-tono: #322843; --f-tono2: #403353; --f-linea: #3f3452; }
+  }
+  :root[data-theme="dark"] { --f-tono: #322843; --f-tono2: #403353; --f-linea: #3f3452; }
+
+  /* Con la lista en edición la pantalla es la ficha y nada más: el título y los pasos quedan para el lector de pantalla. */
+  body[data-vista="app"][data-tab="nuevo"] .appbar,
+  body[data-vista="app"][data-tab="nuevo"] .ensayo-guia:not([hidden]),
+  body[data-vista="app"][data-tab="nuevo"] #wait-box .wait-num,
+  body[data-vista="app"] #sig-paso {
+    display: block; position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main { padding-top: 14px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants { background: none; border: 0; border-radius: 0; margin-bottom: 20px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants > .body { padding: 0; }
+  body[data-vista="app"] main #sec-participants [hidden] { display: none !important; }
+
+  /* Las pestañas del modo, pegadas a la hoja: la elegida es parte de ella. La primera cierra con el borde izquierdo, así que esa
+     esquina de la hoja es recta y la línea no se corta. */
+  body[data-vista="app"] main #sec-participants .modo-elegir { margin: 0; max-width: none; }
+  body[data-vista="app"] main #sec-participants .modo-botones { display: flex; gap: 4px; padding: 0; background: none; border: 0; border-radius: 0; }
+  body[data-vista="app"] main #sec-participants .modo-botones::before { content: none; }
+  body[data-vista="app"] main #sec-participants .modo-op {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; min-width: 0; padding: 4px 16px 5px;
+    background: none; color: var(--ink2); border: 1px solid transparent; border-bottom: 0; border-radius: 14px 14px 0 0; position: relative; cursor: pointer;
+  }
+  body[data-vista="app"] main #sec-participants .modo-op[aria-pressed="true"] { background: var(--card); color: var(--ink); border-color: var(--f-linea); }
+  body[data-vista="app"] main #sec-participants .modo-op[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; background: var(--card); }
+  body[data-vista="app"] main #sec-participants .modo-op:hover:not(:disabled):not([aria-pressed="true"]) { color: var(--ink); background: var(--f-tono); }
+  body[data-vista="app"] main #sec-participants .modo-op:disabled:not([aria-pressed="true"]) { color: var(--muted); }
+  body[data-vista="app"] main #sec-participants .modo-tit { font-size: 17px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+  body[data-vista="app"] main #sec-participants .modo-op[aria-pressed="true"] .modo-tit { font-weight: 900; }
+
+  /* La hoja. */
+  body[data-vista="app"] main #sec-participants .ficha-hoja {
+    display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--f-linea); border-radius: 0 18px 18px 18px; padding: 16px;
+  }
+  body[data-vista="app"] main #sec-participants :is(.ficha-lista, .ficha-lado) { display: contents; }
+  body[data-vista="app"] main #sec-participants :is(.gate, .pendiente) { margin: 0 0 14px; }
+
+  /* Un solo botón de tono para todo lo que no es la tecla. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.ghost, .mini, .chip.live, .cuadro-op, .solo-ico, .nw-paso, .premio-chips button, details.mas > summary):not(.primary):not(:where(.stand-sala.grande *)) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 8px 16px; margin: 0;
+    background: var(--f-tono); color: var(--ink); border: 1px solid transparent; border-radius: 12px; box-shadow: none; transform: none;
+    font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.2; letter-spacing: 0; text-transform: none; text-decoration: none; cursor: pointer;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.ghost, .mini, .chip.live, .cuadro-op, .solo-ico, .nw-paso, .premio-chips button, details.mas > summary):not(.primary):not(:where(.stand-sala.grande *)):hover:not(:disabled) {
+    background: var(--f-tono2); border-color: transparent; color: var(--ink);
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.ghost, .mini, .chip.live, .cuadro-op, .solo-ico, .nw-paso, .premio-chips button):not(.primary):disabled { color: var(--muted); cursor: default; }
+  /* Lo abierto se marca con el tono fuerte y un borde de tinta, como lo elegido: no se vuelve un bloque negro. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.ghost, .mini, .cuadro-op, .chip.live)[aria-expanded="true"] { background: var(--f-tono2); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .solo-ico { flex: none; width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; }
+  body[data-vista="app"] main #sec-participants :is(button, a, summary, label):focus-visible,
+  body[data-vista="app"] main #sec-participants label:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+
+  /* La lista: su nombre, cuántos hay y verla en grande. */
+  body[data-vista="app"] main #sec-participants .lista-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; min-height: 48px; margin: 0 0 10px; }
+  body[data-vista="app"] main #sec-participants .lista-cab > :is(h3, .lista-cuenta) { white-space: nowrap; }
+  body[data-vista="app"] main #sec-participants .lista-cab h3 { font-size: 22px; font-weight: 900; letter-spacing: -0.01em; line-height: 1.2; }
+  body[data-vista="app"] main #sec-participants .lista-cuenta { margin: 0; font-size: 20px; font-weight: 400; color: var(--ink2); line-height: 1.2; }
+  body[data-vista="app"] main #sec-participants .lista-cuenta .cuenta-num { font-size: inherit; font-weight: 700; }
+  body[data-vista="app"] main #sec-participants .lista-cab #btn-sala { margin-left: auto; }
+  /* El cuadro, como una hoja rayada: un nombre por renglón se entiende mirándolo. */
+  body[data-vista="app"] main #sec-participants .cuadro { position: relative; display: flex; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #ta {
+    flex: 1 1 auto; height: 182px; min-height: 110px; padding: 0 66px 0 14px; resize: none;
+    color: var(--ink); font-family: inherit; font-size: 17px; font-weight: 500; line-height: 36px;
+    background: repeating-linear-gradient(transparent 0 35px, var(--f-linea) 35px 36px) local, var(--card);
+    border: 1px solid var(--t-borde); border-radius: 12px;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #ta:placeholder-shown { height: 146px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#ta, #prize, .premio-lugares input, #varias-buscar, #eq-evento, #eq-cuenta):focus { outline: 2px solid var(--ink); outline-offset: 0; border-color: var(--ink); box-shadow: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .otro-nombre { position: absolute; z-index: 2; right: 16px; bottom: 8px; background: var(--card); border: 1px solid var(--t-borde); }
+  body[data-vista="app"] main #sec-participants .lista-cuenta-nota { margin: 8px 0 0; }
+  body[data-vista="app"] main #sec-participants .origenes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; max-width: none; padding: 0; }
+  body[data-vista="app"] main #sec-participants .origenes > * { min-width: 0; }
+  body[data-vista="app"] main #sec-participants .origenes #btn-pegar.primary { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; }
+  body[data-vista="app"] main #sec-participants .origenes #btn-recuperar { grid-column: 1 / -1; }
+  /* Con la lista vacía y Más formas abierto, Un ejemplo se va (el tope de palabras de Más formas abierto): Más formas ocupa su
+     fila, sin hueco al lado, y el ejemplo vuelve al cerrarlo. */
+  body[data-vista="app"] main #sec-participants .origenes:has(#btn-pegar.primary) #btn-mas-formas[aria-expanded="true"] { grid-column: 1 / -1; }
+  body[data-vista="app"] main #sec-participants .ficha-lista:has(#mas-formas:not([hidden])) #btn-ensayo { display: none !important; }
+
+  /* En una tableta parada sobra alto y la lista lo usa. En un celular bajo falta, y el cuadro muestra menos renglones
+     para que el premio se vea entero arriba de la tecla. */
+  @media (max-width: 480px) and (max-height: 700px) { body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#ta, #ta:placeholder-shown) { height: 110px; min-height: 74px; } }
+  @media (max-width: 480px) and (max-height: 600px) { body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#ta, #ta:placeholder-shown) { height: 74px; } }
+  @media (max-width: 899px) and (min-height: 950px) { body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #sec-participants #ta:not(:placeholder-shown) { height: 326px; } }
+  /* Lo que se abre o recibe el foco queda por encima de la tecla pegada, nunca tapado. */
+  @media (max-width: 899px) and (min-height: 481px) { html:has(body[data-vista="app"][data-tab="nuevo"]) { scroll-padding-bottom: 104px; } }
+
+  /* Los cuadros: ícono y una a tres palabras. */
+  body[data-vista="app"] main #sec-participants .cuadros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .cuadro-op { flex-direction: column; gap: 8px; width: 100%; height: 100%; min-height: 84px; padding: 12px 8px; font-size: 16px; text-align: center; text-wrap: balance; --ico-lado: 26px; }
+  body[data-vista="app"] main #sec-participants .mas-formas { margin-top: 8px; padding-top: 10px; }
+  body[data-vista="app"] main #sec-participants :is(.rules-pre-row, .red-fila) { margin: 0; display: block; }
+  /* Luma elegido: quedan sus dos pasos, numerados y con las palabras que se tocan allá, y Elegir el archivo, la única tecla. Tocar
+     Luma otra vez vuelve a los cuadros. */
+  body[data-vista="app"] main #sec-participants .ficha-lista:has(.mas-formas:not([hidden]) .luma-ayuda:not([hidden])) :is(.origenes, .cuadros > :not(#luma-q, #luma-cerrar)) { display: none; }
+  body[data-vista="app"] main #sec-participants .cuadros:has(#luma-q[aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr) auto; }
+  /* La X de Luma, al lado de su barra, solo con los pasos abiertos. */
+  body[data-vista="app"] main #sec-participants .cuadros:not(:has(#luma-q[aria-expanded="true"])) #luma-cerrar { display: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #luma-cerrar { width: 52px; min-width: 52px; height: 52px; min-height: 52px; align-self: center; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #luma-q[aria-expanded="true"] { flex-direction: row; min-height: 52px; padding: 8px 14px; background: var(--f-tono); color: var(--ink); }
+  body[data-vista="app"] main #sec-participants .luma-ayuda { margin: 10px 0 0; padding: 0; background: none; border: 0; }
+  body[data-vista="app"] main #sec-participants .luma-ayuda ol { list-style: none; margin: 0; padding: 0; counter-reset: luma; }
+  body[data-vista="app"] main #sec-participants .luma-ayuda li { display: flex; align-items: center; gap: 12px; min-height: 46px; margin: 0; counter-increment: luma; border-bottom: 1px solid var(--f-linea); font-size: 18px; font-weight: 700; line-height: 1.3; }
+  body[data-vista="app"] main #sec-participants .luma-ayuda li::before { content: counter(luma); flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--card); font-size: 16px; font-weight: 900; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .luma-ayuda #luma-chip { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin: 14px 0 0; font-size: 18px; }
+  /* Es la tecla del momento mientras la de sellar no se puede tocar: sin nombres todavía. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja:has(#btn-freeze:disabled) .luma-ayuda #luma-chip {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 60px; margin: 14px 0 5px; padding: 8px 14px; cursor: pointer;
+    background: var(--magenta); color: var(--on-accent); border: 0; border-radius: 14px; box-shadow: 0 5px 0 var(--t-canto); font-size: 20px; font-weight: 900; line-height: 1.2; transform: none;
+  }
+  @media (max-width: 899px) { body[data-vista="app"] main #sec-participants .ficha-hoja:has(.mas-formas:not([hidden]) .luma-ayuda:not([hidden])) .tecla:has(#btn-freeze:disabled) { display: none; } }
+
+  /* El premio y cuántos ganan, en la misma franja. */
+  body[data-vista="app"] main #sec-participants .premio-campo { position: relative; margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--f-linea); }
+  body[data-vista="app"] main #sec-participants :is(.premio-campo > .premio-fila, .premio-lugares .premio-fila) { position: relative; display: block; }
+  body[data-vista="app"] main #sec-participants :is(.premio-campo > .premio-fila, .premio-lugares .premio-fila)::before { position: absolute; left: 15px; top: calc(50% - 11px); color: var(--ink2); background-color: var(--ink2); pointer-events: none; }
+  /* Con premios distintos cada campo es igual al de arriba: el mismo ancho, el regalo y su lugar adentro, a la izquierda. */
+  body[data-vista="app"] main #sec-participants :is(#prize-n1, .premio-lugares .premio-lugar-n) { position: absolute; left: 48px; top: 50%; transform: translateY(-50%); min-width: 0; padding: 0; font-size: 15px; font-weight: 800; color: var(--ink2); white-space: nowrap; pointer-events: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#prize-n1:not([hidden]) + #prize, .premio-lugares input) { width: 100%; padding-left: 140px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#prize, .premio-lugares input) {
+    min-height: 54px; padding: 10px 14px; font-size: 17px; font-weight: 700; font-family: inherit; background: var(--card); border: 1px solid var(--t-borde); border-radius: 12px;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #prize { padding-left: 48px; }
+  body[data-vista="app"] main #sec-participants :is(#prize, .premio-lugares input)::placeholder { color: var(--muted); font-weight: 500; opacity: 1; }
+  /* El rótulo de cada lugar se lee como el texto de ayuda del premio: gris y sin negrita. Así un campo vacío no parece escrito. */
+  body[data-vista="app"] main #sec-participants :is(#prize-n1, .premio-lugares .premio-lugar-n) { font-size: 16px; font-weight: 500; color: var(--muted); }
+  /* Las sugerencias cuelgan del campo, encima de lo que sigue: abrirlas o cerrarlas no corre nada. */
+  body[data-vista="app"] main #sec-participants #prize-chips {
+    display: none; position: absolute; z-index: 9; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 12px; gap: 8px;
+    background: var(--card); border: 1px solid var(--t-borde); border-radius: 14px; box-shadow: 0 14px 34px rgb(0 0 0 / 0.22);
+  }
+  body[data-vista="app"] main #sec-participants .premio-campo.sugiere #prize-chips:not(:empty) { display: flex; }
+  @media (max-width: 899px) { body[data-vista="app"] main #sec-participants #prize-chips button:nth-child(n + 6) { display: none; } }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .premio-chips button { min-height: 48px; padding: 6px 14px; font-size: 16px; }
+  /* Lo elegido se marca igual en toda la ficha: el tono fuerte con un borde de tinta, como Más formas abierto. Nunca un bloque negro. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .premio-chips button[aria-pressed="true"]:not(.primary):not(.x) { background: var(--f-tono2); color: var(--ink); border-color: transparent; box-shadow: inset 0 0 0 2px var(--ink); }
+  /* El premio en plata: un botón, recién cuando alguien escribe plata. */
+  body[data-vista="app"] main #sec-participants .aviso-plata { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 0; background: none; border: 0; border-radius: 0; }
+  body[data-vista="app"] main #sec-participants .aviso-plata .ghost { flex: 1 1 auto; }
+
+  body[data-vista="app"] main #sec-participants .sellar-ganadores { margin: 8px 0 0; }
+  body[data-vista="app"] main #sec-participants .nw-grupo { display: block; }
+  body[data-vista="app"] main #sec-participants .nw-contador { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--f-tono); border-radius: 12px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .nw-paso { width: 58px; min-width: 58px; height: 54px; padding: 0; }
+  body[data-vista="app"] main #sec-participants .nw-dice { font-size: 18px; color: var(--ink2); white-space: nowrap; }
+  body[data-vista="app"] main #sec-participants .nw-dice label { font: inherit; color: inherit; margin: 0; }
+  body[data-vista="app"] main #sec-participants #nw-valor { min-width: 0; padding: 0; font-size: 21px; font-weight: 900; color: var(--ink); }
+  html[lang="en"] body[data-vista="app"] main #sec-participants .nw-dice { display: inline-flex; align-items: baseline; gap: 5px; }
+  body[data-vista="app"] main #sec-participants .amigo-privacidad-fila { margin: 8px 0 0; }
+  body[data-vista="app"] main #sec-participants .amigo-privacidad-fila[hidden], body[data-vista="app"] main #sec-participants :is(#amigo-privacidad, #turnos-ayuda)[hidden] { display: none; }
+  body[data-vista="app"] main #sec-participants :is(#amigo-privacidad, #turnos-ayuda) { margin: 8px 0 0; font-size: 16px; color: var(--ink); }
+  body[data-vista="app"] main #sec-participants .nw-atajos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 0; }
+  body[data-vista="app"] main #sec-participants #btn-premios-lugar { width: 100%; margin-top: 8px; }
+  body[data-vista="app"] main #sec-participants .premio-lugares { margin-top: 8px; }
+
+  /* Más opciones, una sola fila cerrada. */
+  body[data-vista="app"] main #sec-participants details.mas { margin: 8px 0 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants details.mas > summary { display: flex; width: 100%; justify-content: flex-start; list-style: none; }
+  body[data-vista="app"] main #sec-participants details.mas > summary::after { content: ""; margin-left: auto; width: 9px; height: 9px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); }
+  body[data-vista="app"] main #sec-participants details.mas[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+  body[data-vista="app"] main #sec-participants details.mas > :not(summary) { margin-top: 8px; }
+  body[data-vista="app"] main #sec-participants .bases-pegar { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 16px; font-weight: 700; color: var(--ink2); --ico-lado: 20px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .varias-panel { background: none; border: 0; padding: 8px 0 0; margin: 0; }
+
+  /* La tecla: pegada abajo mientras la hoja está a la vista, y debajo de ella nada. Con el teclado abierto o una pantalla baja no se
+     pega: taparía lo que se escribe, y si queda afuera la ofrece la barra de lo que sigue (siguiente.ts). */
+  body[data-vista="app"] main #sec-participants .tecla {
+    order: 9; margin: 14px -16px -16px; padding: 12px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--card); border-top: 1px solid var(--f-linea); border-radius: 0 0 18px 18px;
+  }
+  @media (min-height: 481px) { body[data-vista="app"] main #sec-participants:not(.lista-cerrada.sellada) .tecla { position: sticky; bottom: 0; z-index: 6; } }
+  body[data-vista="app"] main #sec-participants .tecla > :is(.txstatus, .note, .red-estado, .fund) { margin: 0 0 10px; }
+  body[data-vista="app"] main #sec-participants .tecla > .txstatus.es-paso:not(.bad):not(.ok):not(.con-costo) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  body[data-vista="app"] main .txstatus:not(.bad):not(.ok) { border-left-color: var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze { width: 100%; min-height: 60px; margin: 0; padding: 8px 14px; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze.primary:not(:disabled) { margin-bottom: 5px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze:disabled { background: var(--f-tono); border: 1px solid var(--f-linea); color: var(--ink2); }
+  /* En Prueba, la tecla lleva su etiqueta adentro, con su color. */
+  body[data-vista="app"] main #sec-participants #btn-freeze[data-modo]:not(:disabled)::after {
+    content: attr(data-modo); padding: 3px 9px; border-radius: 7px; background: var(--orange); color: var(--on-accent); border: 1.5px solid var(--on-accent); font-size: 16px; font-weight: 800; line-height: 1.2;
+  }
+  body[data-vista="app"] main #sec-participants .tecla-cupo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  body[data-vista="app"] main #sec-participants .tecla-cupo:has(> :not([style*="none"])) { margin: 0 0 10px; }
+  body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea { flex: 0 1 auto; margin: 0; padding: 5px 12px; background: var(--f-tono); border: 0; border-radius: 9px; font-size: 16px; font-weight: 700; color: var(--ink); }
+  /* Cuántos sorteos quedan, en dos o tres palabras. La frase entera la lee el lector de pantalla y sale al pasar el mouse. */
+  body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea[data-corta] { font-size: 0; }
+  body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea[data-corta]::before { content: attr(data-corta); font-size: 16px; line-height: 1.4; }
+  /* Con Sumar sorteos al lado, un solo botón: el más y cuántos quedan. La etiqueta sigue ahí para el lector de pantalla. */
+  body[data-vista="app"] main #sec-participants .tecla-cupo .cupo-linea[data-corta]:has(+ .cupo-sumar[data-corta]:not([style*="none"])) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .tecla-cupo .cupo-sumar[data-corta] { font-size: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .tecla-cupo .cupo-sumar[data-corta]::after { content: attr(data-corta); font-size: 17px; line-height: 1.2; }
+
+  @media (max-width: 899px) {
+    /* En el celular la hoja llega casi al borde, y la tecla, al borde. */
+    body[data-vista="app"][data-tab="nuevo"] main:has(#sec-participants:not([style*="none"])) { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+  }
+  @media (max-width: 480px) {
+    body[data-vista="app"] main #sec-participants .modo-botones { gap: 0; }
+    /* Las tres pestañas ocupan todo el ancho: la última también cierra con el borde de la hoja. */
+    body[data-vista="app"] main #sec-participants .ficha-hoja { border-top-right-radius: 0; }
+    body[data-vista="app"] main #sec-participants .modo-op { flex: 1 1 auto; padding: 4px 7px 5px; gap: 6px; }
+    body[data-vista="app"] main #sec-participants .modo-tit { font-size: 16px; }
+    body[data-vista="app"] main #sec-participants .ficha-hoja { padding: 12px 14px 14px; }
+    body[data-vista="app"] main #sec-participants .tecla { margin: 12px -14px -14px; padding-inline: 14px; }
+  }
+  /* La etiqueta de Prueba va colgada del borde de arriba de la tecla, a la derecha: el candado y lo que dice entran en un renglón,
+     centrados, también a 320 px y en la columna angosta de la compu. Es lo único que dice en qué modo se sella: a 16 px, como
+     el resto de la ficha, y fuera del renglón de la tecla, así no le quita ancho. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze[data-modo]:not(:disabled) { position: relative; white-space: nowrap; }
+  body[data-vista="app"] main #sec-participants #btn-freeze[data-modo]:not(:disabled)::after { position: absolute; top: -11px; right: 14px; padding: 1px 8px; font-size: 16px; line-height: 1.25; border-width: 1.5px; }
+  /* En 360 px cada botón en un renglón. */
+  @media (max-width: 379px) {
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants #origenes > :is(button, label):not(.primary) { padding-inline: 8px; font-size: 16px; gap: 7px; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze { padding-inline: 8px; font-size: 18px; gap: 8px; }
+  }
+  @media (max-width: 359px) {
+    body[data-vista="app"] main #sec-participants .modo-op { flex-direction: column; gap: 2px; min-height: 54px; --ico-lado: 20px; }
+    body[data-vista="app"] main #sec-participants .modo-tit { font-size: 16px; }
+    /* Pegar lista y Más formas, cada uno en un renglón y parejos. */
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants #origenes :is(button, label) { padding-inline: 6px; gap: 6px; font-size: 15px; white-space: nowrap; --ico-lado: 20px; }
+  }
+  /* Un celular chico y bajo: menos aire entre la lista y el premio, para que el campo entre entero arriba de la tecla. */
+  @media (max-width: 480px) and (max-height: 600px) {
+    body[data-vista="app"] main #sec-participants .ficha-hoja { padding-top: 10px; }
+    body[data-vista="app"] main #sec-participants .lista-cab { margin-bottom: 6px; }
+    body[data-vista="app"] main #sec-participants .premio-campo { margin-top: 10px; padding-top: 10px; }
+    body[data-vista="app"] main #sec-participants .tecla { padding-top: 10px; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze { min-height: 54px; }
+  }
+
+  /* Desde 900 px, dos columnas y todo sin bajar la página. */
+  @media (min-width: 900px), (min-width: 640px) and (max-height: 480px) {
+    body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main { max-width: 1220px; }
+    body[data-vista="app"] main #sec-participants .ficha-hoja {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 412px); padding: 0;
+      height: calc(100svh - var(--f-arriba, 152px)); min-height: 430px; max-height: 680px;
+    }
+    body[data-vista="app"] main #sec-participants .ficha-lista { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 20px 26px 24px; overflow-y: auto; }
+    body[data-vista="app"] main #sec-participants .ficha-lado { display: flex; flex-direction: column; min-height: 0; padding: 24px 26px; border-left: 1px solid var(--f-linea); overflow-y: auto; }
+    body[data-vista="app"] main #sec-participants .cuadro { flex: 1 1 auto; min-height: 150px; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#ta, #ta:placeholder-shown) { height: auto; min-height: 0; resize: none; }
+    /* En fila, y si no entran (la página a 200 %, un celular acostado), bajan al renglón de abajo sin pisarse. */
+    body[data-vista="app"] main #sec-participants .origenes { display: flex; flex-wrap: wrap; }
+    body[data-vista="app"] main #sec-participants .origenes > * { white-space: nowrap; padding-inline: 14px; }
+    body[data-vista="app"] main #sec-participants .origenes #btn-pegar.primary { min-height: 50px; margin: 0 0 5px; padding: 8px 18px; font-size: 17px; }
+    body[data-vista="app"] main #sec-participants .mas-formas .cuadros { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    body[data-vista="app"] main #sec-participants .mas-formas .cuadros .cuadro-op { padding-inline: 6px; }
+    body[data-vista="app"] main #sec-participants .luma-ayuda #luma-chip { width: auto; max-width: 360px; }
+    body[data-vista="app"] main #sec-participants .premio-campo { margin: 0; padding: 0; border: 0; }
+    body[data-vista="app"] main #sec-participants:not(.lista-cerrada.sellada) .tecla { position: sticky; bottom: -24px; margin: auto 0 -24px; padding: 14px 0 24px; background: var(--card); border: 0; border-radius: 0; }
+    body[data-vista="app"] main #sec-participants .ficha-lado > .sellar-ganadores { margin-top: 10px; }
+    /* Los cuadros de Opciones, más bajos en la columna de la derecha: abiertos entran con la tecla sin que la columna tenga
+       que bajar sola. */
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-lado details.mas .cuadro-op { min-height: 66px; padding: 8px 6px; gap: 5px; font-size: 15px; --ico-lado: 22px; }
+    /* La escena del juego, debajo de cuántos ganan, con la forma del dibujo: nunca un marco con franjas vacías. Crece hasta un
+       tope recortando apenas los costados, y lo que sobra de alto queda como aire arriba de la tecla. Es la misma en todos los
+       pasos de la ficha. */
+    body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .ficha-escena { display: block; flex: 1 1 auto; aspect-ratio: 16 / 9; max-height: 320px; min-height: 0; margin-top: 12px; border-radius: 14px; overflow: hidden; }
+    body[data-vista="app"] main #sec-participants .ficha-escena img { width: 100%; height: 100%; object-fit: cover; }
+    body[data-vista="app"] main #sec-participants .ficha-escena + details.mas { margin-top: 12px; }
+    /* Con Más opciones o los premios distintos abiertos, la escena se va entera: una tira recortada no dice nada. */
+    body[data-vista="app"] main #sec-participants .ficha-lado:is(:has(details.mas[open]), :has(#prize-lugares:not([hidden]):not(.plegados))) .ficha-escena { display: none; }
+    /* En Turnos no hay premio ni cuántos ganan: la escena toma ese lugar, más alta y recortando más los costados. */
+    body[data-vista="app"] main #sec-participants:has(#modo-botones[data-modo="turnos"]) .ficha-escena { max-height: 440px; }
+    /* En el Amigo secreto no hay juego: dos personas y un regalo en el medio, dibujados con la familia de íconos, sueltos en el
+       aire de la columna y sin caja de tono que parezca una imagen que no cargó. */
+    body[data-vista="app"] main #sec-participants .ficha-escena.escena-amigo { display: flex; aspect-ratio: auto; max-height: none; min-height: 120px; align-items: center; justify-content: center; gap: 26px; color: var(--ink2); --ico-lado: 76px; }
+    body[data-vista="app"] main #sec-participants .ficha-escena.escena-amigo > [data-ico] { display: flex; }
+    body[data-vista="app"] main #sec-participants .ficha-escena.escena-amigo > [data-ico="regalo"] { color: var(--ink); --ico-lado: 96px; }
+    body[data-vista="app"] main #sec-participants #btn-freeze.primary:not(:disabled) { margin-bottom: 5px; }
+  }
+  /* Entre 900 y 1100 px la cabecera va en dos filas: la hoja empieza más abajo y entra igual. */
+  @media (min-width: 900px) and (max-width: 1100px) { body[data-vista="app"] { --f-arriba: 222px; } }
+  /* Una ventana baja no tiene alto para la escena entera: no va, y la columna queda con lo que se toca. */
+  @media (min-width: 900px) and (max-height: 610px), (min-width: 900px) and (max-width: 1100px) and (max-height: 680px) {
+    body[data-vista="app"] main #sec-participants .ficha-escena { display: none !important; }
+  }
+  /* Un celular acostado, o la página a 200 %: las mismas dos columnas en lo que hay de alto. La cabecera no es fija ahí, así
+     que bajar la página le deja todo el alto a la hoja. */
+  @media (min-width: 640px) and (max-height: 480px) {
+    body[data-vista="app"] { --f-arriba: 122px; }
+    body[data-vista="app"][data-tab="nuevo"] main { padding-top: 8px; }
+    body[data-vista="app"] main #sec-participants .modo-op { min-height: 48px; }
+    body[data-vista="app"] main #sec-participants .ficha-hoja { grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); min-height: 236px; }
+    body[data-vista="app"] main #sec-participants .ficha-lista { padding: 8px 14px 12px; }
+    body[data-vista="app"] main #sec-participants .ficha-lado { padding: 12px 14px; }
+    body[data-vista="app"] main #sec-participants .lista-cab { min-height: 44px; margin-bottom: 6px; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants .lista-cab .solo-ico { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+    body[data-vista="app"] main #sec-participants .cuadro { min-height: 74px; }
+    body[data-vista="app"] main #sec-participants:not(.lista-cerrada.sellada) .tecla { bottom: -12px; margin-bottom: -12px; padding: 8px 0 12px; }
+    body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .ficha-escena { display: none; }
+    body[data-vista="app"] main #sec-participants .ficha-escena + details.mas { margin-top: 8px; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze { min-height: 52px; }
+  }
+  body[data-vista="app"] main #sec-participants .premio-lugares.plegados { display: none; }
+  .ficha-escena { display: none; }
+  .ficha-escena[hidden] { display: none !important; }
+  .ficha-escena .sel-osc { display: none; }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) .ficha-escena .sel-osc { display: block; }
+    html:not([data-theme="light"]) .ficha-escena .sel-cla { display: none; }
+  }
+  html[data-theme="dark"] .ficha-escena .sel-osc { display: block; }
+  html[data-theme="dark"] .ficha-escena .sel-cla { display: none; }
+
+  /* Los nombres numerados, encima del cuadro mientras no se escribe (src/ui/columnas.ts), en todos los tamaños: un nombre largo
+     sigue en el renglón de abajo con sangría, debajo de su número, y no parece otra persona. Tocarlos es ponerse a escribir. En el
+     celular, una columna. En la tableta y entre 900 y 1199 px, hasta dos. Desde 1200, hasta tres, con diez nombres por columna
+     como mínimo. Los renglones llegan hasta el borde: abajo queda el aire del botón de otro nombre, y nada queda debajo de él.
+     Si la lista entra entera cada columna corre por su cuenta, de arriba abajo. Si hay que bajar, se numera por filas
+     (.por-filas): lo que se ve nunca salta un número. */
+  .cuadro-columnas { display: none; }
+  body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .cuadro:not(:focus-within) > .cuadro-columnas:not([hidden]) {
+    display: block; position: absolute; inset: 0; z-index: 1; overflow-y: auto; padding: 0 14px 58px 12px; cursor: text;
+    background: var(--card); border: 1px solid var(--t-borde); border-radius: 12px;
+  }
+  .cuadro-columnas ol { list-style: none; margin: 0; padding: 0; counter-reset: persona; }
+  .cuadro-columnas li { counter-increment: persona; display: flex; gap: 10px; min-height: 36px; padding: 7px 0 6px; border-bottom: 1px solid var(--f-linea); font-size: 17px; font-weight: 500; line-height: 22px; overflow-wrap: anywhere; break-inside: avoid; }
+  .cuadro-columnas li::before { content: counter(persona); flex: none; min-width: 2ch; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .cuadro-columnas li:hover { background: var(--f-tono); }
+  /* En una pantalla táctil cada renglón es un blanco de toque: 44 px, como todo lo que se toca. */
+  @media (pointer: coarse) {
+    .cuadro-columnas li { min-height: 44px; align-items: center; }
+  }
+  /* Numerada por filas, la lista baja debajo del botón de otro nombre: los renglones de la última columna le dejan su lugar, y
+     nada queda tapado. Si entra entera no hace falta: termina antes del aire de abajo. */
+  .cuadro-columnas.por-filas li { padding-right: 56px; }
+  /* Dos columnas donde la lista tiene el ancho: la tableta parada y la compu chica. En un celular acostado o a 200 % la lista
+     va en la mitad del ancho, y una columna se lee mejor que dos apretadas. */
+  @media (min-width: 600px) and (min-height: 481px) {
+    .cuadro-columnas ol { columns: var(--c2, 1); column-gap: 22px; }
+    .cuadro-columnas.por-filas ol { display: grid; grid-template-columns: repeat(var(--c2, 1), minmax(0, 1fr)); column-gap: 22px; }
+    .cuadro-columnas.por-filas[data-c2="2"] li:not(:nth-child(2n)) { padding-right: 0; }
+  }
+  @media (min-width: 900px) { body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .cuadro:not(:focus-within) > .cuadro-columnas:not([hidden]) { padding-top: 4px; } }
+  @media (min-width: 900px) and (max-width: 1199px) { .cuadro-columnas li { gap: 7px; font-size: 16px; } }
+  @media (min-width: 1200px) {
+    .cuadro-columnas ol { columns: var(--c3, 1); }
+    .cuadro-columnas.por-filas ol { grid-template-columns: repeat(var(--c3, 1), minmax(0, 1fr)); }
+    .cuadro-columnas.por-filas[data-c3="2"] li { padding-right: 0; }
+    .cuadro-columnas.por-filas[data-c3="2"] li:nth-child(2n) { padding-right: 56px; }
+    .cuadro-columnas.por-filas[data-c3="3"] li { padding-right: 0; }
+    .cuadro-columnas.por-filas[data-c3="3"] li:nth-child(3n) { padding-right: 56px; }
+  }
+
+  /* Veces por persona ocupa el lugar de la lista: un solo lugar para bajar, y la tecla se queda donde estaba. */
+  body[data-vista="app"] main #sec-participants.viendo-veces .ficha-lista > :not(.varias-panel) { display: none; }
+  @media (max-width: 899px) and (min-height: 481px) { body[data-vista="app"] main #sec-participants.viendo-veces .ficha-lado > :not(.tecla) { display: none; } }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .varias-panel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+  body[data-vista="app"] main #sec-participants .varias-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; margin: 0 0 10px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .varias-cab h3 { font-size: 22px; font-weight: 900; line-height: 1.2; }
+  body[data-vista="app"] main #sec-participants .varias-cuenta { margin: 0 0 10px; font-size: 17px; font-weight: 400; color: var(--ink2); }
+  body[data-vista="app"] main #sec-participants .varias-buscar { position: relative; margin: 0 0 6px; }
+  body[data-vista="app"] main #sec-participants .varias-buscar::before { position: absolute; left: 14px; top: calc(50% - 11px); color: var(--ink2); pointer-events: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .varias-buscar input { width: 100%; min-height: 50px; padding: 8px 14px 8px 46px; background: var(--card); border: 1px solid var(--t-borde); border-radius: 12px; font-size: 17px; }
+  body[data-vista="app"] main #sec-participants .varias-buscar input::placeholder { color: var(--muted); opacity: 1; }
+  body[data-vista="app"] main #sec-participants .varias-lista { flex: 1 1 auto; min-height: 0; max-height: none; margin: 0; overflow: visible; padding: 0; }
+  body[data-vista="app"] main #sec-participants .varias-fila { border-top: 0; border-bottom: 1px solid var(--f-linea); }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.varias-menos, .varias-mas) { --ico-lado: 20px; }
+  @media (min-width: 900px) {
+    body[data-vista="app"] main #sec-participants .varias-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: 26px; overflow-y: auto; padding-right: 12px; }
+  }
+
+  /* Lo que se desplaza, con una barra fina del color de los bordes y sin flechas. */
+  body[data-vista="app"], html:has(> body[data-vista="app"]) { scrollbar-color: var(--t-borde) transparent; }
+  html:has(> body[data-vista="app"]), body[data-vista="app"] * { scrollbar-width: thin; }
+
+  /* ---------------------------------------------------------------- la lista cerrada, la espera y el resultado */
+
+  /* Cerrada la lista, la ficha se va: queda solo lo que falló, si falló algo. El panel de una campaña y el stand siguen a la vista. */
+  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants { margin: 0; }
+  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants :is(.modo-elegir, .ficha-lista, .ficha-lado > :not(.tecla), .tecla > :not(.red-estado, .fund), .names) { display: none !important; }
+  body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants :is(.ficha-hoja, .ficha-lado, .tecla) { display: block; position: static; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; }
+
+  /* Lo secundario, del mismo tono en todo el recorrido. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) :is(.ghost, .mini, details.mas > summary, select) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 8px 16px; background: var(--f-tono); color: var(--ink);
+    border: 1px solid transparent; border-radius: 12px; font-size: 17px; font-weight: 700; line-height: 1.2; text-decoration: none;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) :is(.ghost, .mini, details.mas > summary):hover:not(:disabled) { background: var(--f-tono2); border-color: transparent; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) details.mas > summary { justify-content: flex-start; list-style: none; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) details.mas > summary::after { content: ""; margin-left: auto; width: 9px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); }
+  body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) details.mas[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+  body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) .enlace { color: var(--ink); text-decoration: none; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) [hidden] { display: none !important; }
+
+  /* La espera en la página: cerrada, el número del sorteo, la tecla y el juego elegido. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen > .head h2 { display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 900; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen > .head { justify-content: flex-start; align-items: center; padding: 18px 20px 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #frozen-ts { display: none; }
+  /* En grande, en la esquina del título, como en la ficha. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen { position: relative; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen #btn-espera { position: absolute; top: 12px; right: 16px; }
+  body[data-vista="app"][data-tab="nuevo"] main #wait-box { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; background: none; border: 0; padding: 0; margin: 0 0 14px; }
+  body[data-vista="app"][data-tab="nuevo"] main #wait-box[style*="none"] { display: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #wait-box .wait-main { display: block; flex: 1 1 260px; }
+  body[data-vista="app"][data-tab="nuevo"] main #wait-box .wait-id { margin: 4px 0 0; font-size: 16px; }
+  /* Ver la lista sellada en grande: un botón de ícono al lado de lo que quedó cerrado. */
+  body[data-vista="app"][data-tab="nuevo"] main #wait-box #btn-sala-sellada { flex: none; width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #wait-box:has(> #btn-sala-sellada) { flex-wrap: nowrap; }
+  body[data-vista="app"][data-tab="nuevo"] main #wait-box:has(> #btn-sala-sellada) .wait-main { flex: 0 1 auto; min-width: 0; }
+  /* Qué quedó cerrado: cuántas personas y el premio, cada uno con su ícono, sin frases. */
+  body[data-vista="app"][data-tab="nuevo"] main #cerrada-que { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #cerrada-que[hidden], body[data-vista="app"][data-tab="nuevo"] main #cerrada-que [hidden] { display: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #cerrada-que > span { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px 6px 10px; background: var(--f-tono); border-radius: 10px; color: var(--ink); font-size: 18px; font-weight: 800; --ico-lado: 20px; }
+  body[data-vista="app"][data-tab="nuevo"] main #wait-box .wait-line:not([data-i="waitLineSinSello"]) { display: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .lanzar { margin: 0; flex-direction: column; align-items: stretch; gap: 12px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen #btn-draw { width: 100%; font-size: 20px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen #btn-draw:disabled { background: var(--f-tono); border: 1px solid var(--f-linea); }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .juego-actual { flex-wrap: nowrap; justify-content: space-between; gap: 12px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .juego-actual b { font-size: 18px; font-weight: 800; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen details.mas { margin: 10px 0 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen:not(.ver-juegos) :is(#pick-label, #rec-leyenda, #rec-head, #juego-nota, #gamepick, #wheel-cap, #ver3d-row) { display: none !important; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen :is(#pick-label, #rec-sel-nota, #rec-head) { display: none; }
+  /* Un juego elegido que no encaja con la lista (no cuenta tantos premios, o no anda con tanta gente) dice por qué, con los
+     juegos abiertos o plegados: la tarjeta sigue tocable y sin esta línea nada lo avisaba. El que encaja no dice nada. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen:has(#gamepick > button.on.atenuado) #rec-sel-nota:not(:empty) { display: block; }
+  /* Que se vuelve a ver el mismo resultado lo dice el título de la hoja. La frase entera y la de la estrella, para el lector de pantalla. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen :is(#juego-nota, #rec-leyenda) { display: block; position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .gamepick { margin-top: 12px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen #btn-cambiar[aria-expanded="true"] { background: var(--f-tono2); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+
+  /* Los juegos. El recomendado lleva su estrella en la esquina de la escena, y el elegido va con fondo de tono y su tilde. */
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button { position: relative; }
+  /* Los juegos en una grilla pareja que ocupa el ancho de la hoja: todas las filas arrancan en el mismo borde. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .gamepick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 42%), 1fr)); justify-content: stretch; max-width: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .gamepick button { width: auto; min-width: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick .rec-tag { position: absolute; top: 14px; right: 14px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border-radius: 50%; background: var(--card); color: var(--ink); font-size: 16px; line-height: 1; }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button.on { border-color: transparent; background: var(--f-tono2); }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button.on::after {
+    content: ""; position: absolute; top: 14px; left: 14px; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--ink);
+  }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button.on::before {
+    content: ""; position: absolute; z-index: 1; top: 20px; left: 19px; width: 15px; height: 8px; border: solid var(--card); border-width: 0 0 3px 3px; transform: rotate(-45deg) scale(0.85);
+  }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+
+  /* Verlo con otro juego: una hoja con los juegos y los ajustes, sin la tecla ni el resultado detrás. */
+  body[data-vista="app"].eligiendo-juego main #sec-draw { display: none !important; }
+  body[data-vista="app"] main .juegos-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 0; }
+  body[data-vista="app"] main .juegos-cab[hidden] { display: none; }
+  body[data-vista="app"] main .juegos-cab h2 { font-size: 24px; font-weight: 900; line-height: 1.2; }
+  body[data-vista="app"][data-tab="nuevo"] main .juegos-cab .solo-ico { flex: none; width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; }
+
+  /* El resultado: quien ganó, compartir y poco más. La espera se va, salvo el selector si se pidió otro juego. */
+  body[data-vista="app"][data-tab="nuevo"][data-paso="4"]:not([data-stand="1"]) main #sec-frozen:not(.ver-juegos) { display: none !important; }
+  body[data-vista="app"][data-tab="nuevo"][data-paso="4"]:not([data-stand="1"]) main #sec-frozen :is(.head, #wait-box, .lanzar, #draw-status) { display: none !important; }
+  body[data-vista="app"][data-tab="nuevo"][data-paso="4"] main #sec-draw > .head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box > .kicker[data-i="winnerLabel"] { display: none; }
+  /* «Lugar 1 de 3» alcanza: que los demás lugares ya están decididos lo lee el lector de pantalla. */
+  body[data-vista="app"][data-tab="nuevo"] main #lugares-fijos { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box > .again { margin: 14px 0 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #again-acciones { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #again-acciones > .primary { width: 100%; font-size: 20px; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(#again-acciones, #mas-resultado .row) > :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box .grande-row { display: grid; align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 8px; margin: 10px 0 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box .grande-row .ghost { flex-direction: column; gap: 6px; min-height: 76px; min-width: 0; padding: 10px 4px; font-size: 16px; text-align: center; }
+  /* En inglés los nombres son más largos: un punto menos de letra, y entran en un renglón, como en español. */
+  html[lang="en"] body[data-vista="app"][data-tab="nuevo"] main #winner-box .grande-row .ghost { font-size: 15px; letter-spacing: -0.01em; }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas { margin: 10px 0 0; }
+  /* El mismo aire entre el pliegue y su primera fila que entre las filas, y Opinar es un cuadro más de la grilla. */
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas .row { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 8px 0 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas .row > * { margin: 0; width: auto; }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box .verify { display: block; margin: 16px 0 0; padding: 0; background: none; border: 0; text-align: center; }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box .verify .qr p { max-width: none; font-size: 16px; color: var(--ink2); }
+  body[data-vista="app"][data-tab="nuevo"] main #grab-estado { border: 0; padding: 0; margin: 12px 0 0; font-size: 16px; color: var(--ink2); }
+  body[data-vista="app"][data-tab="nuevo"] main #grab-estado a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 6px; padding: 4px 12px; background: var(--f-tono); border-radius: 10px; color: var(--ink); text-decoration: none; }
+  @media (min-width: 900px) {
+    body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]) main { max-width: 960px; }
+    body[data-vista="app"][data-tab="nuevo"][data-paso="4"]:not([data-ensayo="1"]):not([data-demo="1"]) main #winner-box:has(#qr-box:not([style*="none"])) { position: relative; padding-right: 250px; }
+    body[data-vista="app"][data-tab="nuevo"][data-paso="4"]:not([data-ensayo="1"]):not([data-demo="1"]) main #winner-box .verify { position: absolute; top: 24px; right: 8px; margin: 0; }
+    body[data-vista="app"][data-tab="nuevo"] main #again-acciones { grid-template-columns: 1.4fr 1fr; }
+    body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas .row { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  /* El pie queda debajo de la primera pantalla, en todos los pasos: en la herramienta no compite con lo que se está haciendo. */
+  body[data-vista="app"] main { min-height: calc(100svh - 64px); }
+
+  /* ---------------------------------------------------------------- lo que aparece en la ficha cuando hace falta */
+
+  /* Las fichas repiten lo que ya dice el cuadro: se ven solo con una lista de equipos, donde el cuadro trae cuentas. */
+  body[data-vista="app"] main #sec-participants:not(.con-equipos) .names { display: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .enlace {
+    display: inline-flex; align-items: center; min-height: 48px; margin: 0; padding: 8px 14px; background: var(--f-tono); border-radius: 12px; color: var(--ink); font-size: 16px; text-decoration: none;
+  }
+  /* El panel de Ayuda no está adentro de la ficha: su Probar con un ejemplo va igual, como botón en tinta. */
+  body[data-vista="app"][data-tab="nuevo"] main #como-panel .enlace {
+    display: inline-flex; align-items: center; min-height: 48px; margin: 0; padding: 8px 14px; background: var(--f-tono); border-radius: 12px; color: var(--ink); font-size: 16px; text-decoration: none;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.varias-menos, .varias-mas) { background: var(--f-tono); border: 1px solid transparent; border-radius: 10px; box-shadow: none; color: var(--ink); }
+  /* El registro de equipos y la sala del stand, con las mismas superficies. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .equipos-panel { margin: 0 0 18px; padding: 0 0 18px; background: none; border: 0; border-bottom: 1px solid var(--f-linea); border-radius: 0; box-shadow: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .equipos-panel fieldset { border: 1px solid var(--f-linea); border-radius: 12px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants input[type="radio"] { accent-color: var(--ink); }
+  body:has(#cpo-panel) main #equipos-panel { display: none; }
+  /* Con el panel de una campaña, la hoja es una sola columna y la tecla va en su lugar. */
+  body[data-vista="app"]:has(#cpo-panel) main #sec-participants .ficha-hoja { display: flex; height: auto; max-height: none; min-height: 0; padding: 16px; }
+  body[data-vista="app"]:has(#cpo-panel) main #sec-participants .ficha-lista { display: block; padding: 0; overflow: visible; }
+  body[data-vista="app"]:has(#cpo-panel) main #sec-participants .ficha-lado { display: block; padding: 0; border: 0; overflow: visible; }
+  body[data-vista="app"]:has(#cpo-panel) main #sec-participants .tecla { position: static; margin: 14px 0 0; padding: 0; border: 0; background: none; }
+
+  /* Mis sorteos, con las mismas superficies y sin sombras duras. */
+  body[data-vista="app"][data-tab="historial"] main { --sh: 0 0 0 0 transparent; --sh-sm: 0 0 0 0 transparent; }
+  body[data-vista="app"][data-tab="historial"] main section.block { background: var(--card); border: 1px solid var(--f-linea); border-radius: 18px; }
+  body[data-vista="app"][data-tab="historial"] main section.block > .head { border-bottom: 0; padding-bottom: 0; }
+  body[data-vista="app"][data-tab="historial"] main .kicker { font-family: inherit; font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--ink2); }
+  body[data-vista="app"][data-tab="historial"] main button.primary { min-height: 60px; border: 0; border-radius: 14px; box-shadow: 0 5px 0 var(--t-canto); margin-bottom: 5px; transform: none; }
+  body[data-vista="app"][data-tab="historial"] main .sin-sesion button.primary { width: 100%; max-width: 360px; }
+  body[data-vista="app"][data-tab="historial"] main button.primary[data-ico] { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+  body[data-vista="app"][data-tab="historial"] main :is(.ghost, .mini, .enlace, .sec-link, .hist-why > summary) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 14px; margin: 0; background: var(--f-tono); color: var(--ink);
+    border: 1px solid transparent; border-radius: 12px; box-shadow: none; transform: none; font-family: inherit; font-size: 16px; font-weight: 700; text-decoration: none; text-transform: none; letter-spacing: 0;
+  }
+  body[data-vista="app"][data-tab="historial"] main .hist-card { border: 1px solid var(--f-linea); border-radius: 14px; box-shadow: none; transform: none; }
+  body[data-vista="app"][data-tab="historial"] main #hist-vacio > .body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 24px; }
+  body[data-vista="app"][data-tab="historial"] main #hist-vacio > .body > p { margin: 0; }
+  body[data-vista="app"][data-tab="historial"] main #hist-vacio > .body > p:not(:has(a, button)) { flex: 1 0 100%; }
+  body[data-vista="app"][data-tab="historial"] main #hist-vacio p { font-size: 18px; }
+  body[data-vista="app"][data-tab="historial"] main .hist-otro-modo:not([style*="none"]) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0 0; }
+
+  /* La lista cerrada y el resultado: los pliegues, a todo el ancho. Quien ganó, en uno o dos renglones y completo. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) details.mas > summary { display: flex; width: 100%; }
+  body[data-vista="app"][data-tab="nuevo"]:is([data-demo="1"], [data-ensayo="1"], [data-stand="1"]) main #mas-resultado { display: none !important; }
+  body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card .winner-name { font-size: clamp(28px, 3.5vw, 46px); line-height: 1.12; }
+
+  /* El aviso de que la cuenta quedó lista: aparece un momento arriba, encima de todo, y se va solo. No mueve nada ni recibe toques,
+     y no tapa ningún control de la ficha: en la compu va debajo de la cabecera fija, a la altura de las pestañas, donde a la
+     derecha no hay nada, y en el celular arriba de todo, sobre la cabecera, que no es fija. */
+  body[data-vista="app"] .wallet-notice.arriba {
+    position: fixed; z-index: 60; top: max(10px, env(safe-area-inset-top, 0px)); bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: max-content; height: auto; max-width: calc(100vw - 24px);
+    display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 18px; background: var(--ink); color: var(--card); border: 0; border-radius: 14px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+    font-size: 17px; font-weight: 700; line-height: 1.3; text-align: left; pointer-events: none;
+  }
+  @media (min-width: 1101px) { body[data-vista="app"] .wallet-notice.arriba { top: 84px; left: auto; right: max(24px, calc((100vw - 1220px) / 2 + 24px)); transform: none; } }
+
+  /* La barra de lo que sigue es solo su botón: el paso lo lee el lector de pantalla. */
+  body[data-vista="app"] .siguiente .sig-in { justify-content: center; }
+  body[data-vista="app"] .siguiente #sig-btn { width: min(100%, 560px); display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+
+  /* La sala del stand: sus dos maneras de empezar, con aire entre una y otra. */
+  body[data-vista="app"] main #sec-participants #sala-cerrada { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+
+  /* El resultado en grande (pantalla.ts), con las mismas superficies: quien ganó es lo único con color, el título lo lee el lector
+     de pantalla y los botones van en tono. En el celular primero se ve quién ganó, y la acción principal queda abajo, a mano. */
+  body[data-vista="app"] .sala.pantalla > .sala-top > .sticker { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  body[data-vista="app"] .sala.pantalla .sala-top button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 52px; padding: 8px 18px; border: 1px solid transparent; border-radius: 12px; box-shadow: none; transform: none; font-family: inherit; font-size: 17px; font-weight: 700; text-transform: none; letter-spacing: 0;
+  }
+  body[data-vista="app"] .sala.pantalla .sala-top .ghost { background: var(--f-tono); color: var(--ink); }
+  body[data-vista="app"] .sala.pantalla .sala-top .ghost:hover { background: var(--f-tono2); }
+  body[data-vista="app"] .sala.pantalla .sala-top .primary { font-size: 20px; font-weight: 900; border: 0; box-shadow: 0 5px 0 var(--t-canto); }
+  body[data-vista="app"] .sala.pantalla .sala-top button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  body[data-vista="app"] .sala.pantalla .pantalla-qr { border: 1px solid var(--f-linea); border-radius: 18px; box-shadow: none; }
+  body[data-vista="app"] .sala.pantalla .pantalla-qr img { max-height: var(--qr-lado, none); max-width: min(100%, var(--qr-lado, 100%)); }
+  body[data-vista="app"] .sala.pantalla .pantalla-ganador { transform: none; }
+  body[data-vista="app"] .sala.pantalla:focus { outline: none; }
+  body[data-vista="app"] .sala.pantalla .pantalla-grab { border: 0; padding: 0; }
+  /* En la sala, que se está guardando o ya se guardó lo lee el lector de pantalla: se ve solo lo que hay que resolver. */
+  body[data-vista="app"] .sala.pantalla .pantalla-grab:is([data-grabacion="guardando"], [data-grabacion="guardado"]) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 700px) {
+    body[data-vista="app"] .sala.pantalla { gap: 10px; padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-bottom: 14px; }
+    body[data-vista="app"] .sala.pantalla > .sala-top { display: contents; }
+    /* El nombre y el QR, enteros entre Cerrar y la tecla: el QR es chico y queda al medio de lo que sobra. */
+    body[data-vista="app"] .sala.pantalla:not(.lista) > .pantalla-body { flex: 1 0 auto; align-content: space-evenly; justify-items: center; }
+    body[data-vista="app"] .sala.pantalla .pantalla-qr { padding: 12px; gap: 4px; }
+    body[data-vista="app"] .sala.pantalla .pantalla-qr p { font-size: 18px; }
+    body[data-vista="app"] .sala.pantalla .pantalla-qr .mono { display: none; }
+    body[data-vista="app"] .sala.pantalla .sala-top [data-cerrar] { order: -1; align-self: flex-end; }
+    body[data-vista="app"] .sala.pantalla > .pantalla-body { order: 1; }
+    body[data-vista="app"] .sala.pantalla .sala-top .primary { order: 2; position: sticky; bottom: 14px; z-index: 2; flex: none; min-height: 60px; box-shadow: 0 5px 0 var(--t-canto), 0 0 0 14px var(--paper); }
+    body[data-vista="app"] .sala.pantalla .sala-top .ghost:not([data-cerrar]) { order: 3; flex: none; }
+    body[data-vista="app"] .sala.pantalla > .pantalla-grab { order: 4; }
+  }
+
+  /* Con poco alto (un celular acostado chico o 200 % de zoom), la tecla no se pega abajo: taparía el nombre. Va después de él. */
+  @media (max-width: 700px) and (max-height: 480px) { body[data-vista="app"] .sala.pantalla .sala-top .primary { position: static; box-shadow: 0 5px 0 var(--t-canto); } }
+
+  /* La espera en grande (espera.ts), con las mismas superficies. */
+  body[data-vista="app"] .espera button:not(.primary):not(.espera-juego-op) {
+    min-height: 48px; padding: 8px 16px; background: var(--f-tono); color: var(--ink); border: 1px solid transparent; border-radius: 12px; box-shadow: none; transform: none; font-family: inherit; font-weight: 700; text-transform: none; letter-spacing: 0;
+  }
+  body[data-vista="app"] .espera button:not(.primary):not(.espera-juego-op):hover { background: var(--f-tono2); }
+  body[data-vista="app"] .espera button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+  body[data-vista="app"] .espera .espera-cinta span { border: 1px solid var(--f-linea); border-radius: 12px; box-shadow: none; }
+  body[data-vista="app"] .espera .espera-prueba { border: 0; border-radius: 8px; box-shadow: none; letter-spacing: 0; text-transform: none; }
+  body[data-vista="app"] .espera .espera-qr img { border: 0; border-radius: 12px; box-shadow: none; }
+  /* Nadie sabe quién gana todavía: lo dice el candado con cuántos, y la frase la lee el lector de pantalla. */
+  body[data-vista="app"] .espera:not(.espectador) .espera-top .sticker { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  body[data-vista="app"] .espera:not(.espectador) .espera-top .espera-volver-largo { display: none; }
+  body[data-vista="app"] .espera:not(.espectador) .espera-top .espera-volver-corto { display: inline; }
+  body[data-vista="app"] .espera :is(button[data-volver], button[data-juego]) { display: inline-flex; align-items: center; gap: 8px; }
+  /* El premio en tinta sobre el tono: el amarillo es solo de quien gana, y todavía no ganó nadie. */
+  body[data-vista="app"] .espera .espera-premio b { background: var(--f-tono); color: var(--ink); border-radius: 8px; padding: 0 0.25em; }
+  body[data-vista="app"] .espera .espera-pie[data-n] { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink); font-size: 0; --ico-lado: 28px; }
+  body[data-vista="app"] .espera .espera-pie[data-n]::after { content: attr(data-n); font-size: calc(clamp(24px, 2.4vw, 38px) * var(--ajuste, 1)); font-weight: 900; line-height: 1.2; }
+  body[data-vista="app"] .espera:not(.espectador) .espera-qr figcaption { display: flex; justify-content: center; font-size: 0; --ico-lado: 34px; }
+  body[data-vista="app"] .espera:not(.espectador) .espera-qr figcaption[hidden] { display: none; }
+  body[data-vista="app"] .espera .espera-juegos-sub { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Las tarjetas de quien ganó, derechas, parejas y a todo el ancho. Con varios, el premio va una vez arriba y cada una lleva su
+     lugar delante, y ¿No está? va chico a la derecha. */
+  body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card { transform: none !important; display: flex; flex-direction: row; align-items: center; gap: 14px; width: 100%; margin: 0 0 12px; padding: 14px 18px; border: 0; border-radius: 16px; box-shadow: none; }
+  body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card > div { flex: 1 1 auto; }
+  /* El emblema lleva su contorno de tinta: uno amarillo sobre la tarjeta amarilla no se pierde. */
+  body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card img { border: 0; border-radius: 10px; box-shadow: 0 0 0 2px #191919; }
+  .winner-lugar { flex: none; min-width: 1.2ch; font-size: 30px; font-weight: 900; line-height: 1; text-align: center; }
+  body[data-vista="app"][data-tab="nuevo"] main #winner-cards > .winner-lista-premio { margin: 0 0 12px; font-size: 20px; font-weight: 800; }
+  body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card .ausente-btn { border: 0; border-radius: 10px; background: rgb(25 25 25 / 0.1); }
+  body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card .ausente-btn.si { background: #191919; }
+  @media (min-width: 560px) {
+    body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card > div:has(> .ausente) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 14px; }
+    body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card > div > * { grid-column: 1; }
+    body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card > div > .ausente:not(:has(.ausente-q)) { grid-column: 2; grid-row: 1 / span 2; width: auto; min-width: 0; margin: 0; }
+    body[data-vista="app"][data-tab="nuevo"]:not([data-stand="1"]) main #winner-cards .winner-card > div > .ausente:has(.ausente-q) { grid-column: 1 / -1; width: auto; }
+  }
+  /* Guardando y Guardado: la misma etiqueta chica, con el reloj y después la tilde de la familia de íconos (iconos.css). Si falta
+     algo, la línea de siempre, que dice qué hacer. */
+  body[data-vista="app"][data-tab="nuevo"] main #grab-estado:is([data-grabacion="guardado"], [data-grabacion="guardando"]) {
+    display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; margin: 12px 0 0; padding: 6px 14px 6px 10px; border: 0; background: var(--f-tono); border-radius: 10px; color: var(--ink); font-size: 16px; font-weight: 700; --ico-lado: 20px;
+  }
+  /* draw.ts la muestra con display: block en el atributo style. Así el ícono, que va en ::before, quedaba como una caja en línea
+     sin ancho y no se veía: la etiqueta se fuerza a ser una fila. */
+  body[data-vista="app"][data-tab="nuevo"] main #grab-estado:is([data-grabacion="guardado"], [data-grabacion="guardando"]):not([style*="none"]) { display: inline-flex !important; }
+  body[data-vista="app"][data-tab="nuevo"] main #grab-estado[data-grabacion="guardado"]::before { background-color: var(--teal-ink); }
+
+  /* Mis sorteos sin nada todavía: su ícono, el botón debajo y el mismo aire arriba y abajo. */
+  body[data-vista="app"][data-tab="historial"] main #hist-vacio > .body { flex-direction: column; justify-content: center; min-height: min(440px, 56svh); text-align: center; }
+  body[data-vista="app"][data-tab="historial"] main #hist-vacio > .body > p:not(:has(a, button)) { flex: none; }
+  .vacio-ico { --ico-lado: 64px; display: grid; place-items: center; width: 112px; height: 112px; margin-bottom: 6px; border-radius: 50%; background: var(--f-tono); color: var(--ink2); }
+  body[data-vista="app"][data-tab="historial"] main .sin-sesion button.primary { min-width: min(300px, 70vw); }
+  /* En la cabecera, una sola marca: el fondo de tono, en la sección donde se está. */
+  body[data-vista="app"][data-tab="historial"] header .topnav a.nav-app { background: none; }
+  body[data-vista="app"] header .topnav a[aria-current="page"]:not(.nav-app) { background: var(--t-elegido); border-radius: var(--t-esquina); border-bottom-color: transparent; }
+  body[data-vista="app"] header .topnav a:hover { border-bottom-color: transparent; }
+  /* Para el dedo: la llama y los idiomas, 44 px de ancho como mínimo. */
+  body[data-vista="app"] header :is(.wordmark, .langs button) { min-width: 44px; }
+
+  /* El stand: una etiqueta y su salida, sin banda, y dos maneras de empezar, lado a lado. */
+  body[data-vista="app"][data-tab="nuevo"][data-stand="1"] .stand-banda { justify-content: space-between; margin: 14px auto 10px; padding: 0 2px; background: none; box-shadow: none; }
+  /* La etiqueta del stand en tinta sobre el tono, como Guardado: el naranja dice Prueba, y el stand es otra cosa. */
+  body[data-vista="app"][data-stand="1"] .stand-banda p { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 10px; background: var(--f-tono); color: var(--ink); font-size: 17px; }
+  body[data-vista="app"][data-stand="1"] .stand-banda button.ghost { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 48px; padding: 8px 14px; background: var(--f-tono); color: var(--ink); border: 0; border-radius: 12px; box-shadow: none; font-size: 16px; }
+  body[data-vista="app"] main #sec-participants .stand-sala:not(.grande) > h3 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  body[data-vista="app"] main #sec-participants #sala-cerrada > * { flex: 1 1 200px; min-height: 60px; margin: 0; }
+  /* La sala del stand es parte de la hoja: sin una tarjeta adentro de otra. */
+  body[data-vista="app"][data-stand="1"] main #sec-participants .stand-sala:not(.grande) { margin: 0 0 14px; padding: 0; background: none; border: 0; box-shadow: none; }
+  /* En la compu el stand es una sola columna: las dos maneras de empezar, la lista, cuántos salen y la tecla, uno debajo del
+     otro y sin una columna vacía al lado. */
+  @media (min-width: 900px) {
+    body[data-vista="app"][data-tab="nuevo"][data-stand="1"] main { max-width: 860px; }
+    body[data-vista="app"][data-stand="1"] main #sec-participants .ficha-hoja { display: flex; height: auto; max-height: none; min-height: 0; padding: 24px 28px; }
+    body[data-vista="app"][data-stand="1"] main #sec-participants .ficha-lista { display: block; padding: 0; overflow: visible; }
+    body[data-vista="app"][data-stand="1"] main #sec-participants .ficha-lado { display: block; padding: 0; border: 0; overflow: visible; }
+    body[data-vista="app"][data-tab="nuevo"][data-stand="1"] main #sec-participants #ta { height: 254px; }
+    body[data-vista="app"][data-stand="1"] main #sec-participants .ficha-lado > .sellar-ganadores { margin-top: 14px; }
+    body[data-vista="app"][data-stand="1"] main #sec-participants:not(.lista-cerrada.sellada) .tecla { position: static; margin: 14px 0 0; padding: 0; border: 0; background: none; }
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #sala-cerrada > :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 16px; font-size: 17px; font-weight: 700; }
+  /* El registro de equipos es su propia pantalla: ni pestañas, ni premio, ni la tecla de sellar (src/ui/equipos-sala.ts). */
+  body[data-vista="app"] main #sec-participants.viendo-equipos :is(.modo-elegir, .ficha-lado, .ficha-lista > :not(.equipos-panel)) { display: none !important; }
+  body[data-vista="app"] main #sec-participants.viendo-equipos .ficha-hoja { display: block; height: auto; max-height: none; min-height: 0; max-width: 760px; margin: 14px auto 0; border-radius: 18px; }
+  body[data-vista="app"] main #sec-participants.viendo-equipos .ficha-lista { display: block; padding: 4px 8px 8px; overflow: visible; }
+  @media (min-width: 900px) { body[data-vista="app"] main #sec-participants.viendo-equipos .ficha-hoja { padding: 22px 20px 18px; } }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants.viendo-equipos .equipos-panel { margin: 0; padding: 0; border: 0; }
+  body[data-vista="app"] main #sec-participants .eq-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; }
+  body[data-vista="app"] main #sec-participants .eq-cab h3 { margin: 0; font-size: 24px; font-weight: 900; line-height: 1.2; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .equipos-panel fieldset.eq-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; border: 0; }
+  body[data-vista="app"] main #sec-participants .eq-modo legend { padding: 0 0 10px; font-size: 18px; font-weight: 700; color: var(--ink2); }
+  body[data-vista="app"] main #sec-participants .eq-opcion { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 96px; padding: 12px 8px; background: var(--f-tono); color: var(--ink); border-radius: 14px; text-align: center; --ico-lado: 28px; }
+  body[data-vista="app"] main #sec-participants .eq-opcion:has(input:checked) { background: var(--f-tono2); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+  body[data-vista="app"] main #sec-participants .eq-opcion:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+  /* Lo que pide la opción elegida, recién al elegirla y en una línea. */
+  body[data-vista="app"] main #sec-participants .eq-modo-linea { display: none; margin: 10px 0 0; font-size: 16px; font-weight: 700; color: var(--ink2); }
+  body[data-vista="app"] main #sec-participants .eq-modo:has(input[value="sorteo"]:checked) + .eq-modo-linea { display: flex; align-items: center; gap: 8px; --ico-lado: 20px; }
+  body[data-vista="app"] main #sec-participants .eq-opcion input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  body[data-vista="app"] main #sec-participants .eq-opcion b { font-size: 18px; line-height: 1.2; }
+  body[data-vista="app"] main #sec-participants .eq-mas { margin: 12px 0 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .equipos-panel #eq-abrir { width: 100%; min-height: 60px; margin: 16px 0 5px; font-size: 20px; }
+  /* La historia del nombre y la leyenda del juego no van en el resultado de la herramienta: son párrafos sobre algo que no está
+     pasando, y tienen su página (historia.html). En la demostración de la portada se quedan. */
+  body[data-vista="app"][data-tab="nuevo"]:not([data-demo="1"]) main #winner-box :is(#lore-box, #leyenda-box) { display: none !important; }
+  /* Con los premios distintos a la vista la cantidad ya está decidida: quedan menos y más, sin los atajos. */
+  body[data-vista="app"] main #sec-participants #ganadores-control:has(#prize-lugares:not([hidden]):not(.plegados)) #nw-atajos { display: none; }
+
+  /* Los avisos de la lista y del premio (participants.ts, premio-publico.ts y premios.ts): nacen cuando pasa lo que avisan, al
+     lado de lo que lo causó, en una línea con su ícono sobre el tono de la ficha, y se van cuando se resuelve. Nunca en amarillo
+     ni con una raya de color: el amarillo es solo de quien gana. Los botones de la respuesta, en la misma fila si entran. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #csv-aviso, #again-note, .aviso-premio:not(:empty)) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; padding: 10px 12px; background: var(--f-tono); color: var(--ink);
+    border: 0; border-radius: 12px; box-shadow: none; transform: none; font-size: 16px; font-weight: 700; line-height: 1.35; --ico-lado: 20px;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) > p { flex: 1 1 220px; display: flex; align-items: flex-start; gap: 10px; margin: 0; }
+  /* Una línea pareja, sin una palabra sola abajo. En el celular la respuesta va debajo, a todo el ancho de la línea. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) > p { text-wrap: balance; }
+  @media (max-width: 480px) { body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) > p { flex-basis: 100%; } }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#csv-aviso, #again-note, .aviso-premio) { align-items: flex-start; flex-wrap: nowrap; gap: 10px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #csv-aviso, #again-note, .aviso-premio) [data-ico]::before,
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#csv-aviso, #again-note, .aviso-premio)[data-ico]::before { margin-top: 1px; color: var(--ink2); background-color: var(--ink2); }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado-texto, #part-pregunta-texto):empty { display: none; }
+  /* La línea del premio vacía sigue en la página, para el lector de pantalla (styles.css): solo sin su ícono. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .aviso-premio:empty::before { content: none; }
+  /* Sin nada que decir, solo Deshacer: el botón, sin recuadro. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #lista-cuidado:has(> p:empty) { padding: 0; background: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .part-pregunta-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) .part-pregunta-btns .mini { min-height: 44px; padding: 6px 14px; background: var(--card); font-size: 16px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) .part-pregunta-btns .mini:hover:not(:disabled) { background: var(--f-tono2); }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #lista-cuidado:has(> p:empty) .part-pregunta-btns .mini { background: var(--f-tono); }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .premio-lugares > .aviso-premio { margin: 0 0 8px; }
+
+/* El pie, en la herramienta, con la letra de todo lo demás: la letra de máquina y las mayúsculas espaciadas quedan para lo que se
+   comprueba. El nombre en tinta y la línea de Bolivia en gris. */
+body[data-vista="app"] footer .bar { font-family: inherit; text-transform: none; letter-spacing: 0; }
+body[data-vista="app"] footer .bar > [data-i="footL"] { font-size: 16px; font-weight: 900; color: var(--ink); }
+body[data-vista="app"] footer .bar [data-i="footR"] { font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--ink2); }
+body[data-vista="app"] footer .pies a { letter-spacing: 0; }
+
+/* Cuando falta alto (un celular acostado o la compu a 200 %) la cabecera va en una sola fila, como en el celular parado: Sortear,
+   Mis sorteos y lo demás dentro de Más, la llama sola y la cuenta en su cara. El idioma sigue con sus dos botones: el botón solo,
+   con su globo, es del celular parado. Así la ficha arranca arriba y la lista se ve. */
+@media (min-width: 640px) and (max-width: 1100px) and (max-height: 500px) {
+  body[data-vista="app"] header .bar { flex-wrap: nowrap; padding-block: 8px; }
+  body[data-vista="app"] header .wm-text { display: none; }
+  body[data-vista="app"] header .topnav { order: 0; flex: 1 1 auto; flex-basis: auto; justify-content: flex-start; margin: 0; padding: 0; }
+  body[data-vista="app"] header .topnav .mas { display: block; position: relative; }
+  body[data-vista="app"] header .topnav .mas-btn {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 44px; min-width: 44px; padding: 0 11px;
+    background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink); font-weight: 800; font-size: 16px; cursor: pointer;
+  }
+  body[data-vista="app"] header .topnav .mas-btn::after { content: ""; border: 5px solid transparent; border-top: 6px solid currentColor; border-bottom: 0; }
+  body[data-vista="app"] header .topnav .mas-lista {
+    display: none; position: absolute; top: 100%; right: 0; z-index: 30; margin-top: 6px; flex-direction: column; min-width: 210px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--t-esquina); box-shadow: 0 10px 30px rgb(0 0 0 / 0.25); overflow: hidden;
+  }
+  body[data-vista="app"] header .topnav .mas.abierto .mas-lista { display: flex; }
+  body[data-vista="app"] header .topnav .mas-lista a { min-height: 44px; padding: 0 16px; border-bottom: 0; }
+  body[data-vista="app"] header .cuenta-chip.dentro .cc-txt { display: none; }
+  /* Empresas va adentro de Más, no en la fila, donde quedaba cortada. */
+  body[data-vista="app"] header .topnav a.nav-empresas-cel { display: none; }
+  html:is([data-campanas="1"], [data-campanas="true"]) body[data-vista="app"] header .topnav .mas-lista a[data-campana-enlace] { display: inline-flex; }
+  body[data-vista="app"] { --f-arriba: 132px; }
+}

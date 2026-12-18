@@ -152,7 +152,7 @@ describe("retomar un sorteo sellado con el modo de la pantalla distinto", () => 
     expect(sorteo().getAttribute("aria-pressed")).toBe("true");
     expect(turnos().getAttribute("aria-pressed")).toBe("false");
     expect(titulo()).toBe("Participantes");
-    expect(ayuda()).toBe(T.es.modoSorteoAyuda);
+    expect(ayuda()).toBe("");
     expect(turnos().disabled).toBe(true);
   });
 

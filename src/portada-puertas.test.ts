@@ -116,9 +116,10 @@ describe("la bandera de las campañas se decide antes del primer pintado", () =>
     expect(readFileSync("src/campana/bandera.ts", "utf8")).toContain("import.meta.env.VITE_CAMPANAS");
   });
 
-  it("hay seis lugares marcados (cabecera dos, puerta, final de la portada, aviso de Sortear y pie) y ninguno nace con hidden", () => {
+  it("hay cinco lugares marcados (cabecera dos, puerta, final de la portada y pie), ninguno en la ficha, y ninguno nace con hidden", () => {
     armar("1");
-    expect(marcados()).toHaveLength(6);
+    expect(marcados()).toHaveLength(5);
+    expect(document.querySelectorAll("#sec-participants [data-campana-enlace]")).toHaveLength(0);
     expect(marcados().filter((e) => e.hasAttribute("hidden"))).toHaveLength(0);
     // Todo enlace a armar una campaña está dentro de un lugar marcado, o es el del aviso del premio (que se muestra solo).
     for (const a of document.querySelectorAll<HTMLElement>('a[href="/crear-campana.html"]')) {
@@ -135,12 +136,12 @@ describe("la bandera de las campañas se decide antes del primer pintado", () =>
     }
   });
 
-  it("con la bandera cerrada, vacía o sin definir la regla esconde los seis y quedan dos puertas, sin hueco", () => {
+  it("con la bandera cerrada, vacía o sin definir la regla esconde los cinco y quedan dos puertas, sin hueco", () => {
     for (const v of ["", "0", "false", "si", undefined]) {
       expect(campanasActivo(v), String(v)).toBe(false);
       armar(v);
       const escondidos = [...document.querySelectorAll<HTMLElement>(selectorCerrado())];
-      expect(escondidos, String(v)).toHaveLength(6);
+      expect(escondidos, String(v)).toHaveLength(5);
       const quedan = puertas().filter((p) => !escondidos.includes(p));
       expect(quedan.map((p) => p.className), String(v)).toEqual(["puerta puerta-lista", "puerta puerta-stand"]);
     }
@@ -463,9 +464,5 @@ describe("la portada en el celular y en la laptop", () => {
     expect(html).not.toContain("hero-alt");
     expect(css).not.toContain("hero-alt");
     expect(css).not.toMatch(/.hero-shot picture { display: none; }/);
-  });
-
-  it("el enlace de la campaña en Sortear se lee morado como los demás enlaces del panel", () => {
-    expect(css).toMatch(/\.premio-campana a \{[^}]*color: var\(--purple-ink\)/);
   });
 });

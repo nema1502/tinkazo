@@ -70,7 +70,6 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   raiz.setAttribute("aria-modal", "true");
   raiz.setAttribute("aria-labelledby", "stp-t");
   raiz.innerHTML =
-    `<div class="stripe stp-franja" aria-hidden="true"></div>` +
     `<div class="stp-qr">` +
     `<h2 class="stp-t" id="stp-t" data-st="eqTitQr"></h2>` +
     `<img class="stp-img" alt="" />` +

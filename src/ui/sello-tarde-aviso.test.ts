@@ -106,13 +106,13 @@ describe("qué se dice cuando el portero dijo que el sorteo de ESE intento ya vo
 
   it("los textos dicen que el sorteo de este intento ya volvió, no prometen otro y no llevan jerga", () => {
     expect(T.es.selloTardeSinSorteosDevuelto).toBe(
-      "La lista no quedó sellada a tiempo, y no fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Tocá Sellar la lista otra vez. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
+      "La lista no quedó sellada a tiempo, y no fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Tocá Sellar otra vez. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
     );
     expect(T.es.selloTardeSinSorteosDevueltoSinReintento).toBe(
       "La lista no quedó sellada a tiempo, y no fue un error tuyo. El sorteo oficial de este intento ya volvió a tu cuenta. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
     );
     expect(T.en.selloTardeSinSorteosDevuelto).toBe(
-      "Your list wasn't sealed in time, and it wasn't your fault. The Live draw from this attempt is already back in your account. Tap Seal the list again. If you don't see it back, write to us at hola@tinkazo.app.",
+      "Your list wasn't sealed in time, and it wasn't your fault. The Live draw from this attempt is already back in your account. Tap Seal again. If you don't see it back, write to us at hola@tinkazo.app.",
     );
     expect(T.en.selloTardeSinSorteosDevueltoSinReintento).toBe(
       "Your list wasn't sealed in time, and it wasn't your fault. The Live draw from this attempt is already back in your account. If you don't see it back, write to us at hola@tinkazo.app.",
@@ -127,7 +127,7 @@ describe("qué se dice cuando el portero dijo que el sorteo de ESE intento ya vo
         expect(s, `${l}.${k}`).not.toMatch(/\b(ronda|round|firma|signature|ledger|contrato|contract|red|network|token|hash|transacci[oó]n|transaction|XLM|drand|rifa|raffle|ticket|loter[ií]a|lottery)\b/i);
       }
       // Sin la invitación, no se manda a sellar otra vez.
-      expect(T[l].selloTardeSinSorteosDevueltoSinReintento, l).not.toMatch(/Sellar la lista otra vez|Seal the list again/);
+      expect(T[l].selloTardeSinSorteosDevueltoSinReintento, l).not.toMatch(/Sellar otra vez|Seal again/);
     }
     expect(T.en.selloTardeSinSorteosDevuelto).toMatch(/^[\x20-\x7e]+$/);
     expect(T.en.selloTardeSinSorteosDevueltoSinReintento).toMatch(/^[\x20-\x7e]+$/);
@@ -138,10 +138,10 @@ describe("qué se dice cuando el portero dijo que el sorteo de ESE intento ya vo
 describe("los textos", () => {
   it("con el portero que devuelve: qué pasó, que no fue un error de la persona, que el sorteo vuelve y a dónde escribir si no lo ve", () => {
     expect(T.es.selloTardeSinSorteos).toBe(
-      "La lista no quedó sellada a tiempo, y no fue un error tuyo. Ese intento usó un sorteo oficial. Si falló por llegar tarde, vuelve solo en unos minutos. Después tocá Sellar la lista otra vez. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
+      "La lista no quedó sellada a tiempo, y no fue un error tuyo. Ese intento usó un sorteo oficial. Si falló por llegar tarde, vuelve solo en unos minutos. Después tocá Sellar otra vez. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
     );
     expect(T.en.selloTardeSinSorteos).toBe(
-      "Your list wasn't sealed in time, and it wasn't your fault. That attempt used a Live draw. If it failed because it arrived late, it comes back in a few minutes. Then tap Seal the list again. If you don't see it back, write to us at hola@tinkazo.app.",
+      "Your list wasn't sealed in time, and it wasn't your fault. That attempt used a Live draw. If it failed because it arrived late, it comes back in a few minutes. Then tap Seal again. If you don't see it back, write to us at hola@tinkazo.app.",
     );
     expect(T.es.selloTardeAviso).toBe("No fue un error tuyo. Si algún intento usó un sorteo oficial, vuelve solo en unos minutos. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.");
     expect(T.en.selloTardeAviso).toBe("It wasn't your fault. If an attempt used a Live draw, it comes back on its own in a few minutes. If you don't see it back, write to us at hola@tinkazo.app.");

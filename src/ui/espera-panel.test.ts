@@ -98,7 +98,7 @@ describe("las opciones del panel Elegí el juego", () => {
     expect(imgs.every((i) => i.getAttribute("alt") === "")).toBe(true);
   });
 
-  it("el contrato no se negocia: data-game, aria-pressed, la estrella con su sr-only y el rango", () => {
+  it("el contrato no se negocia: data-game, aria-pressed, la estrella con su sr-only y el rango para el lector de pantalla", () => {
     const div = opcionesDe([
       fila(),
       fila({ game: "sapo", nombre: "Sapo", rango: "6–50", recomendado: false }),
@@ -114,8 +114,8 @@ describe("las opciones del panel Elegí el juego", () => {
     expect(estrella.getAttribute("aria-hidden")).toBe("true");
     expect(carrera.querySelector(".sr-only")?.textContent).toContain("Recomendado");
     expect(sapo.querySelector("i")).toBeNull();
-    expect(sapo.querySelector(".sr-only")).toBeNull();
-    expect(sapo.querySelector("small")?.textContent).toBe("6 a 50 personas");
+    // El tramo ya no se ve debajo de cada juego (2–200 no se entendía): lo lee el lector de pantalla.
+    expect(sapo.querySelector("small.sr-only")?.textContent).toBe("6 a 50 personas");
     expect(trompo.querySelector("small")).toBeNull();
   });
 
@@ -146,6 +146,21 @@ describe("las opciones del panel Elegí el juego", () => {
     expect(trompo.disabled).toBe(false);
     expect(trompo.dataset.game).toBe("trompo");
     expect(trompo.querySelector("small")?.textContent).toBe("2 a 14 personas");
+  });
+
+  it("el que no encaja dice a la vista solo hasta cuántas personas anda", () => {
+    const trompo = opcionesDe([fila({ game: "trompo", nombre: "Trompo", rango: "2–14", recomendado: false, encaja: false, limite: "Hasta 14" })]).querySelector("button") as HTMLButtonElement;
+    const chico = trompo.querySelector("small") as HTMLElement;
+    expect(chico.textContent).toBe("Hasta 14");
+    expect(chico.classList.contains("sr-only")).toBe(false);
+  });
+
+  it("el lector de pantalla también sabe que no encaja: hasta cuántas anda y el tramo entero, como en la ficha", () => {
+    const trompo = opcionesDe([fila({ game: "trompo", nombre: "Trompo", rango: "2–14", recomendado: false, encaja: false, limite: "Hasta 14" })]).querySelector("button") as HTMLButtonElement;
+    expect(trompo.querySelector("[aria-hidden]")).toBeNull();
+    const leido = [...trompo.querySelectorAll("small, .sr-only")].map((e) => e.textContent ?? "").join(" ");
+    expect(leido).toContain("Hasta 14");
+    expect(leido).toContain("2 a 14 personas");
   });
 
   it("un juego sin captura queda como el botón de texto de siempre, sin caja vacía", () => {

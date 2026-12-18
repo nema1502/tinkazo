@@ -12,6 +12,7 @@ import { contar } from "../contar";
 import { contar as contarPersonas, cuentaParaMostrar, seCuentaPorPersona } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { etiquetaDe } from "../equipos/etiquetas";
+import { logoDeLaLista, piezaEnGrande } from "./logo-sorteo";
 import { LEGIBLE } from "../games/pixi/letra";
 
 /**
@@ -54,7 +55,7 @@ function encajar(ol: HTMLElement): void {
   ol.style.fontSize = `${chico}px`;
 }
 
-export async function mostrarLista(): Promise<void> {
+export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   const sellada = app.frozen;
   const names = sellada ? sellada.names : parseNames();
   if (names.length < 2) return;
@@ -77,6 +78,9 @@ export async function mostrarLista(): Promise<void> {
       ? t("salaN").replace("{n}", String(participaciones))
       : t("salaPart").replace("{n}", String(personas)).replace("{k}", String(participaciones));
 
+  // Quien la abrió: el botón de la ficha o, con la lista sellada, el de la espera. Al cerrar, el foco vuelve ahí. Lo dice
+  // quien llama, porque un toque no siempre deja el foco en el botón.
+  const abrio = desde ?? (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
   const back = document.createElement("div");
   back.className = "sala";
   back.setAttribute("role", "dialog");
@@ -100,6 +104,11 @@ export async function mostrarLista(): Promise<void> {
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
   document.body.appendChild(back);
+  // El logo de la comunidad, arriba a la izquierda: la misma esquina que va a tener en el show.
+  // Con la huella con que se sellaría: la lista de una campaña de empresa no lleva el logo de la comunidad. Cuando el logo
+  // termina de abrirse los nombres se miden otra vez: si la barra de arriba cambió de alto, la letra se ajusta.
+  const logo = piezaEnGrande("lista", () => requestAnimationFrame(() => back.isConnected && ajustar()), { logo: logoDeLaLista(hash) });
+  if (logo) back.querySelector(".sala-top")?.prepend(logo);
   const ol = back.querySelector<HTMLElement>(".sala-nombres");
   const ajustar = (): void => {
     if (ol) encajar(ol);
@@ -112,7 +121,7 @@ export async function mostrarLista(): Promise<void> {
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
     // El foco vuelve al botón que la abrió, y no al cuerpo de la página.
-    document.getElementById("btn-sala")?.focus({ preventScroll: true });
+    (abrio?.isConnected ? abrio : document.getElementById("btn-sala"))?.focus({ preventScroll: true });
   };
   const tecla = (e: KeyboardEvent): void => {
     if (e.key === "Escape") cerrar();

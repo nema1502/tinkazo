@@ -1,6 +1,6 @@
 import { texto as t } from "../idioma";
 import { huellaLogo, logoALienzo, type Logo } from "../logo";
-import { crearPieza } from "./logo-pieza";
+import { crearPieza, fondoDe } from "./logo-pieza";
 
 /**
  * La franja del logo en la página de comprobar (`verificar.html`) y en la del
@@ -35,7 +35,8 @@ export function pintarFranja(logo: Logo | null, estado: "ok" | "partial" | "bad"
   nota.className = "note";
   nota.dataset.i = "logoComprobar";
   nota.textContent = t("logoComprobar");
-  caja.append(crearPieza(logo), nota);
+  // Lo que tiene detrás es la tarjeta del tema (#221a33 en oscuro), no un blanco fijo.
+  caja.append(crearPieza(logo, { lugar: "comprobar", escala: 1, hecho: true, superficie: () => fondoDe(caja) }), nota);
   // Un logo que no se puede abrir no deja una franja con solo el texto: se esconde.
   void logoALienzo(logo).then((c) => {
     if (!c && caja.dataset.huella === huella) {

@@ -616,7 +616,7 @@ describe("una cuenta de Pollar que todavía no existe en la red", () => {
       // Lo que hace freeze.ts: lo reconoce y reintenta con otra ronda, sin que haya quedado nada en la cadena.
       const { selloSinGrabar, anchorErrorText } = await import("./anchor");
       expect(selloSinGrabar(error)).toBe(true);
-      expect(await anchorErrorText(error)).toBe("El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.");
+      expect(await anchorErrorText(error)).toBe("El sello tardó más de lo previsto. Tocá Sellar otra vez.");
       // Ni simuló, ni firmó, ni mandó nada.
       expect(pasos.map(([p]) => p)).toEqual(["preparing"]);
       expect(h.seal).not.toHaveBeenCalled();
@@ -955,7 +955,7 @@ describe("el margen de la ronda al empezar a armar el sello", () => {
     const { error } = await sellar(conMargen(10));
     const { selloSinGrabar, anchorErrorText } = await import("./anchor");
     expect(selloSinGrabar(error)).toBe(true);
-    expect(await anchorErrorText(error)).toBe("El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.");
+    expect(await anchorErrorText(error)).toBe("El sello tardó más de lo previsto. Tocá Sellar otra vez.");
   });
 });
 
@@ -2038,12 +2038,12 @@ describe("el reloj del aparato corrido (issue 529)", () => {
     // `setLang` también escribe en la página: alcanza con lo que toca.
     vi.stubGlobal("document", { documentElement: { lang: "", dataset: {} }, title: "", dispatchEvent: () => true, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] });
     const { setLang } = await import("../i18n");
-    expect(await anchorErrorText(cerca, "sello")).toBe("No se pudo sellar. Revisá que la hora de tu celular o tu compu esté bien y tocá Sellar la lista otra vez.");
+    expect(await anchorErrorText(cerca, "sello")).toBe("No se pudo sellar. Revisá que la hora de tu celular o tu compu esté bien y tocá Sellar otra vez.");
     setLang("en");
-    expect(await anchorErrorText(cerca, "sello")).toBe("We couldn't seal your list. Check that the time on your phone or computer is right, then tap Seal the list again.");
+    expect(await anchorErrorText(cerca, "sello")).toBe("We couldn't seal your list. Check that the time on your phone or computer is right, then tap Seal again.");
     setLang("es");
     // Con la hora sabida, la causa es otra: el mensaje de siempre.
     await relojCorrido(0);
-    expect(await anchorErrorText(cerca, "sello")).toBe("El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.");
+    expect(await anchorErrorText(cerca, "sello")).toBe("El sello tardó más de lo previsto. Tocá Sellar otra vez.");
   });
 });

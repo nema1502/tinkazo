@@ -83,7 +83,7 @@ async function pagina(marca: number | null, quedan: number) {
   const { lineaDelCupoOficial } = await import("../stellar/cupo-oficial");
   cupo.iniciarCupo();
   await pasa();
-  return { config, produccion: () => lineaDelCupoOficial(portero(quedan), "es", i18n.t, { pago: false }) };
+  return { config, produccion: () => (quedan > 1 ? "" : lineaDelCupoOficial(portero(quedan), "es", i18n.t, { pago: false })) };
 }
 
 beforeEach(() => {

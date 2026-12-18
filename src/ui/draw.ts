@@ -16,6 +16,7 @@ import { esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo, loQueYaQu
 import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
+import { avisarQueTarda } from "./numero-tarda";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto } from "./amigo-enlaces";
@@ -291,6 +292,8 @@ async function sortear(adelantado = false): Promise<void> {
         try {
           beacon = await resolveBeacon(sello.round, (attempt, total) => {
             if (attempt > 1) status.textContent = T[getLang()].drandTry(attempt, total);
+            // La espera en grande lo lee en lugar de Ya casi.
+            if (attempt > 1) avisarQueTarda(status.textContent);
           });
         } catch (e) {
           if (e instanceof Error && e.message === "bad-signature") throw e;
@@ -851,7 +854,7 @@ function alGuardar(g: PorGrabar, txHash: string | undefined): void {
   caja.className = "txstatus ok";
   caja.dataset.grabacion = "guardado";
   caja.textContent = t("grabGuardado");
-  if (txHash) enlaceDelSorteo(caja, txHash, " ", true);
+  if (txHash) ponerVerRegistro(txHash);
   const btn = $<HTMLButtonElement>("btn-draw");
   btn.disabled = true;
   btn.classList.remove("lista");
@@ -1162,16 +1165,19 @@ function pintarLugarActual(): void {
     return;
   }
   const cual = Math.min(d.revelados, d.winners.length);
+  // Con todos a la vista ya no falta ninguno: cada tarjeta lleva su número y la línea no dice nada.
+  if (cual >= d.winners.length) {
+    lugar.style.display = "none";
+    lugar.textContent = "";
+    return;
+  }
   const premio = premioDelLugar(cual);
   lugar.textContent = T[getLang()].lugarDe(cual, d.winners.length) + (premio ? `: ${premio}` : "");
   lugar.style.display = "block";
 }
 
-/**
- * El enlace al sorteo grabado, al final de una línea, si todavía no lo tiene. Cuando la línea termina en punto, el
- * enlace empieza con mayúscula (`trasUnPunto`).
- */
-function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string, trasUnPunto = false): void {
+/** El enlace al sorteo grabado, al final de la línea técnica, si todavía no lo tiene. */
+function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string): void {
   if (linea.querySelector("a[data-sorteo-grabado]")) return;
   linea.append(antes);
   const a = document.createElement("a");
@@ -1179,9 +1185,20 @@ function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string, tras
   a.target = "_blank";
   a.rel = "noopener";
   a.dataset.sorteoGrabado = "1";
-  const texto = t("onChain");
-  a.textContent = (trasUnPunto ? texto.charAt(0).toUpperCase() + texto.slice(1) : texto) + " ↗";
+  a.textContent = `${t("onChain")} ↗`;
   linea.appendChild(a);
+}
+
+/**
+ * Ver registro, el sorteo grabado en la cadena: un botón con su ícono adentro de Más (`plegable.ts`), donde va lo que se usa
+ * poco. Junto a quien ganó queda solo Guardado. Sin sorteo grabado (o con otro nuevo, `newDraw`) se esconde.
+ */
+function ponerVerRegistro(txHash: string | null): void {
+  const a = document.getElementById("btn-registro");
+  if (!(a instanceof HTMLAnchorElement)) return;
+  a.hidden = !txHash;
+  if (txHash) a.href = txUrl(txHash);
+  else a.removeAttribute("href");
 }
 
 /**
@@ -1789,6 +1806,10 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // El enlace del sorteo grabado. Si todavía se está grabando, lo agrega la grabación al terminar (`alGuardar`).
   const drawTx = app.drawn?.drawTx;
   if (drawTx) enlaceDelSorteo(proof, drawTx, ", ");
+  ponerVerRegistro(drawTx ?? null);
+  // El QR para ver el show en el celular, de un sorteo sellado (pantalla.ts). En un Amigo secreto mostraría el reparto.
+  const enVivo = document.getElementById("btn-ver-en-vivo");
+  if (enVivo) enVivo.hidden = amigo || sinGrabar() || app.frozen?.raffleId === undefined;
   const url = roundUrl(beacon.round);
   const dl = $<HTMLAnchorElement>("drand-link");
   dl.href = url;
@@ -2153,9 +2174,11 @@ export function siguientePremio(): void {
 
 /**
  * Lo que sigue después del ganador, pegado al ganador: cuántos quedan sin
- * premio y qué se hace ahora. Hay una sola acción principal. Si queda con quién
- * sortear, "Siguiente premio" (con cuántas personas quedan); si no, "Compartir
- * el comprobante". Lo demás, secundario. Hasta el 19 de octubre de 2026 esto
+ * premio y qué se hace ahora. Hay una sola acción principal. Con lugares de este
+ * mismo sorteo por mostrar, "Siguiente premio". Si ya salieron todos, primero
+ * Compartir el resultado, y "Otro premio", que es otro sorteo, queda al lado
+ * (desde el 16 de diciembre de 2026: quien sorteó un premio terminó, y lo que
+ * quiere es contarlo). Hasta el 19 de octubre de 2026 esto
  * estaba debajo de la verificación, el QR y la historia, a más de una pantalla
  * de distancia, y "Sortear entre los que quedan" no decía "siguiente".
  *
@@ -2185,8 +2208,14 @@ function showAgain(): HTMLButtonElement {
   sin.style.display = amigo ? "none" : alcanza || pendiente ? "" : "none";
   comprobante.style.display = amigo ? "none" : "";
   // Con lugares por mostrar el botón no promete el cuadro de personas: sin contador, que todavía no se sella.
-  sin.textContent = amigo || !pendiente ? L.againSin(mostrar) : L.againLugarBoton;
-  comprobante.className = alcanza || pendiente || amigo ? "ghost" : "primary";
+  sin.textContent = amigo || !pendiente ? t("againSin") : L.againLugarBoton;
+  // Otro premio es otro sorteo, y lo dice la ayuda del botón. Con lugares por mostrar es el mismo, y no lleva ayuda.
+  if (pendiente) delete sin.dataset.iTitle;
+  else sin.dataset.iTitle = "againSinTip";
+  sin.title = pendiente ? "" : t("againSinTip");
+  // Las dos clases se ponen siempre, en los dos sentidos: la misma pestaña sigue con otro sorteo.
+  comprobante.className = pendiente || amigo ? "ghost" : "primary";
+  sin.className = pendiente ? "primary" : "ghost";
   const otra = $<HTMLButtonElement>("btn-again-nueva");
   otra.className = "ghost";
   const faltanLugares = quedanSinMostrar();
@@ -2200,7 +2229,7 @@ function showAgain(): HTMLButtonElement {
   // si no lo está: sacarla y volverla a poner le quita el foco, y esto también
   // corre al cambiar de idioma. En un Amigo secreto «Usar otra lista» sale del pliegue de lo que se usa poco
   // (`plegable.ts`), que trae copiar el mensaje y el correo y acá no va. Con otro sorteo vuelve a su lugar en el pliegue.
-  const principal = amigo ? otra : alcanza || pendiente ? sin : comprobante;
+  const principal = amigo ? otra : pendiente ? sin : comprobante;
   const acciones = $("again-acciones");
   if (acciones.firstElementChild !== principal) acciones.prepend(principal);
   const pliegue = document.getElementById("mas-resultado");
@@ -2216,7 +2245,7 @@ function showAgain(): HTMLButtonElement {
   }
   const titulo = $("again-t");
   titulo.style.display = amigo ? "none" : "";
-  titulo.dataset.i = alcanza || pendiente ? "againTitle" : "againTitleFin";
+  titulo.dataset.i = pendiente ? "againTitle" : "againTitleFin";
   titulo.textContent = t(titulo.dataset.i);
   // En un orden de turnos no queda nadie por sortear, y no se habla de ganar ni de premios.
   const linea = $("again-left");
@@ -2230,15 +2259,18 @@ function showAgain(): HTMLButtonElement {
         : esDeTurnos()
           ? t("turnsAgainFew")
           : L.againFew(mostrar, selladaEsDeEquipos());
-  // Qué sigue, para la sala y para quien organiza: una línea, sin botón (los botones son los de arriba y el pliegue).
-  // En un Amigo secreto no se muestra en grande ni se comparte la foto: el resultado ya está a la vista, sin reparto.
+  // Cuando explica por qué no hay Otro premio, se ve, con su ícono. Cuántos quedan, si hay para otro, queda para el lector.
+  const explica = !amigo && !pendiente && !alcanza;
+  linea.classList.toggle("sr-only", !explica);
+  if (explica) linea.dataset.ico = "info";
+  else delete linea.dataset.ico;
+  // Con una lista que vino de Luma, dónde pegar el mensaje: una línea adentro de Más, junto a Copiar el mensaje
+  // (`plegable.ts`). Lo demás lo dicen los botones.
   const sigue = $("again-sigue");
-  if (amigo) {
-    sigue.hidden = true;
-  } else {
-    sigue.hidden = false;
-    sigue.dataset.i = listaVinoDeLuma() ? "againSigueLuma" : "againSigue";
-    sigue.textContent = t(sigue.dataset.i);
+  sigue.hidden = amigo || !listaVinoDeLuma();
+  if (!sigue.hidden) {
+    sigue.dataset.i = "againSigueLuma";
+    sigue.textContent = t("againSigueLuma");
   }
   $("again-row").style.display = "block";
   // En Prueba, terminado un sorteo que graba, se ofrece pasar a Oficial, como debajo de Sellar. No en el Ensayo, la demo
@@ -2390,6 +2422,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
     grab.textContent = "";
     delete grab.dataset.grabacion;
   }
+  ponerVerRegistro(null);
   $("winner-cards").innerHTML = "";
   // El panel de ganadores y pagos del sorteo anterior (pagos-resultado.ts) no se queda para el siguiente.
   const pagosBox = document.getElementById("pagos-box");

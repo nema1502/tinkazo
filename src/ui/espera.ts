@@ -1,4 +1,5 @@
 import { esc } from "../dom";
+import { piezaEnGrande } from "./logo-sorteo";
 import type { AccionError, EventoError } from "./error-accion";
 import { getLang, onLangChange, t } from "../i18n";
 import { app, avatar, currentPace, type Game } from "../state";
@@ -8,6 +9,7 @@ import { entradaDe } from "../games/pixi/kit/catalogo";
 import { QUEDA_MS, elegirAlAzar, enRueda, posiblesDe, type JuegoAzar } from "./azar";
 import { enEnsayo, sinGrabar } from "../ensayo-modo";
 import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos";
+import { claveDeLaEspera } from "./pasos";
 import { rechazarGrande } from "./vista-grande";
 import { soltarPantallaCompleta } from "./pantalla-completa";
 import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
@@ -20,6 +22,7 @@ import { isTurnOrder } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { registrarVistasPrevias } from "./vistas-previas";
 import { sorteoDeCampana } from "./sorteo-de-campana";
+import { NUMERO_TARDA } from "./numero-tarda";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -84,6 +87,8 @@ export interface OpcionDeJuego {
   nombre: string;
   /** El tramo de personas en que luce ("6–12"), o vacío. */
   rango: string;
+  /** Con esta cantidad no encaja: hasta cuántas personas anda (Hasta 14), o desde cuántas. */
+  limite?: string;
   recomendado: boolean;
   elegido: boolean;
   /** `false`: con esta cantidad de gente el juego no encaja, y su tarjeta se ve apagada. Sin dato, se ve como las demás. */
@@ -222,8 +227,8 @@ function juegoHtml(juegos: OpcionDeJuego[], lugar: "barra" | "flujo"): string {
   const actual = juegos.find((j) => j.elegido) ?? juegos[0];
   return (
     `<div class="espera-juego en-${lugar}">` +
-    `<span class="espera-juego-n">${esc(t("espJuego"))} <b>${esc(actual?.nombre ?? "")}</b></span>` +
-    `<button class="ghost" type="button" data-juego aria-haspopup="true" aria-expanded="false">${esc(t("cambiarJuego"))}</button>` +
+    `<span class="espera-juego-n"><b>${esc(actual?.nombre ?? "")}</b></span>` +
+    `<button class="ghost" type="button" data-juego data-ico="juego" aria-haspopup="true" aria-expanded="false">${esc(t("cambiarJuego"))}</button>` +
     `</div>`
   );
 }
@@ -533,7 +538,13 @@ export function opcionesHtml(juegos: OpcionDeJuego[]): string {
         imgs +
         `<span class="espera-juego-nombre">${j.recomendado ? `<i aria-hidden="true">★</i> ` : ""}${esc(j.nombre)}</span>` +
         (j.recomendado ? `<span class="sr-only">, ${esc(t("recBadge"))}</span>` : "") +
-        (j.rango ? `<small>${esc(rangoConUnidad(j.rango))}</small>` : "") +
+        // El que sirve no dice su tramo: va primero, con su estrella. El que no, hasta cuántas personas anda, y el lector de
+        // pantalla también oye el tramo entero: si no, sonaba igual que uno que sirve.
+        (j.rango
+          ? j.limite
+            ? `<small>${esc(j.limite)}</small><span class="sr-only">, ${esc(rangoConUnidad(j.rango))}</span>`
+            : `<small class="sr-only">${esc(rangoConUnidad(j.rango))}</small>`
+          : "") +
         `</button>`
       );
     })
@@ -572,7 +583,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     `<span class="sticker">${esc(t(claveDelCartel))}</span>` +
     // En Prueba, la sala entera ve en qué modo está el sorteo; en Oficial, nada.
     (hayModoOficial && network.name === "testnet" ? `<span class="espera-prueba">${esc(t("netTest"))}</span>` : "") +
-    `<div class="espera-top-acc">${juegoHtml(juegos, "barra")}<button class="ghost" type="button" data-volver data-i-aria="espVolver" aria-label="${esc(t("espVolver"))}"><span class="espera-volver-largo" data-i="espVolver">${esc(t("espVolver"))}</span><span class="espera-volver-corto" data-i="espVolverCorto">${esc(t("espVolverCorto"))}</span></button></div>` +
+    `<div class="espera-top-acc">${juegoHtml(juegos, "barra")}<button class="ghost" type="button" data-volver data-ico="volver" data-i-aria="espVolver" aria-label="${esc(t("espVolver"))}"><span class="espera-volver-largo" data-i="espVolver">${esc(t("espVolver"))}</span><span class="espera-volver-corto" data-i="espVolverCorto">${esc(t("espVolverCorto"))}</span></button></div>` +
     `</div>` +
     // En el ensayo también se ve que no se graba, como en el estadio (ensayo.ts).
     (enEnsayo() ? `<p class="espera-ensayo">${esc(t("ensEstadio"))}</p>` : "") +
@@ -581,12 +592,11 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
         ? `<p class="espera-premio">${esc(t("cortinaSeOrden"))}</p>`
         : `<p class="espera-premio">${esc(t("cortinaSe"))} <b>${esc(f.prize)}</b></p>`
       : "") +
-    `<div class="espera-reloj mono">0:00</div>` +
-    // Lo que pasa cuando nace el número: la línea de la cortina, la acción grande o el error. Va pegado al reloj, igual
-    // que la línea de la cuenta: con el QR en el medio, la leyenda del QR y esta línea se leían como una sola frase
-    // (Escaneá y miralo en tu celular para que empiece), y al nacer el número el QR subía al lugar del reloj.
+    // Lo que falta, con palabras y sin reloj (`claveDeLaEspera`): lo escribe el tic de más abajo.
+    `<div class="espera-reloj"></div>` +
+    // Lo que pasa cuando nace el número: la línea de la cortina, la acción grande o el error. Va pegado a la frase de
+    // la espera: con el QR en el medio, al nacer el número el QR subía a su lugar.
     `<div class="espera-sigue" hidden></div>` +
-    `<p class="espera-t">${esc(t("espFaltan"))}</p>` +
     // Los números públicos que van naciendo mientras se espera, con el contador de faltantes (issue #79, en freeze.ts).
     `<div class="espera-feed" hidden></div>` +
     // El QR del espectador (ui/espectador.ts): quien lo escanea ve la misma cuenta y el mismo show. Lleva solo el
@@ -596,7 +606,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     `<div class="espera-teaser-caja"></div>` +
     `<div class="espera-nombres">${cintas(f.names)}</div>` +
     // Sin sello (la red no dejó sellar) no dice "sellada": la sala lo lee desde el fondo y no debe creer que se puede comprobar.
-    `<p class="espera-pie">${esc(
+    // A la vista, el candado y cuántos (espera y ficha.css): la frase la lee el lector de pantalla.
+    `<p class="espera-pie"${sinSelloAhora(f) ? "" : ` data-ico="candado" data-n="${f.names.length}"`}>${esc(
       sinGanador ? pieSinGanador(getLang(), f.names.length, sinSelloAhora(f)) : pieDeLaEspera(getLang(), f.names.length, sinSelloAhora(f)),
     )}</p>` +
     // Desde el 20 de noviembre de 2026 la sala no la ve (el CSS la esconde): lo dice el pie, y una frase de confianza
@@ -609,6 +620,9 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     juegoHtml(juegos, "flujo") +
     panelDeJuegosHtml(juegos, f.names.length);
   document.body.appendChild(back);
+  // El logo de la comunidad, arriba a la izquierda y grande: es la apertura, y nadie compite todavía (logo-sorteo.ts).
+  const logo = piezaEnGrande("espera", () => undefined);
+  if (logo) back.querySelector(".espera-top")?.prepend(logo);
   /**
    * El QR del espectador (`espectador-enlace.ts`), con lo de ahora: el juego, el ritmo y, si ya está sellado en
    * Stellar, la red y el número del sorteo. Se rearma si cambia el juego desde la espera o si el sello entra tarde.
@@ -676,7 +690,6 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
 
   const sticker = back.querySelector<HTMLElement>(".sticker");
   const reloj = back.querySelector<HTMLElement>(".espera-reloj");
-  const debajo = back.querySelector<HTMLElement>(".espera-t");
   const sigue = back.querySelector<HTMLElement>(".espera-sigue");
   const volver = back.querySelector<HTMLButtonElement>("[data-volver]");
   const filasJuego = [...back.querySelectorAll<HTMLElement>(".espera-juego")];
@@ -717,6 +730,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     removeEventListener("resize", medirBarra);
     removeEventListener("keydown", tecla);
     document.removeEventListener("tinkazo:error", alError);
+    document.removeEventListener(NUMERO_TARDA, alTardar);
     document.removeEventListener("tinkazo:sello", alSello);
     document.removeEventListener("tinkazo:cambio-con-qr", alCambiar);
     document.removeEventListener("tinkazo:ritmo", alCambiar);
@@ -1018,7 +1032,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   addEventListener("keydown", tecla);
   volver?.addEventListener("click", salir);
 
-  /** Pasa a otra fase: la cuenta y su línea dejan su lugar a lo que sigue, con el mismo alto (los nombres no saltan). */
+  /** Pasa a otra fase: la frase de la espera deja su lugar a lo que sigue, con el mismo alto (los nombres no saltan). */
   const pasar = (a: Fase, html: string): void => {
     fase = a;
     if (a === "lanzar") {
@@ -1033,10 +1047,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     }
     if (!sigue) return;
     if (reloj && !reloj.hidden) {
-      const hueco = parseFloat(getComputedStyle(back).rowGap) || 0;
-      sigue.style.minHeight = `${reloj.offsetHeight + (debajo?.offsetHeight ?? 0) + hueco}px`;
+      sigue.style.minHeight = `${reloj.offsetHeight}px`;
       reloj.hidden = true;
-      if (debajo) debajo.hidden = true;
       // Con el número en camino, la fila de números que nacen y su contador dejan su lugar.
       back.querySelector<HTMLElement>(".espera-feed")?.setAttribute("hidden", "");
     }
@@ -1092,10 +1104,21 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     accion("fallo", String(evento.detail ?? ""), evento.accion?.texto ?? t("drawRetry"), evento.accion?.ejecutar ?? sortear, evento.segunda);
   };
   document.addEventListener("tinkazo:error", alError);
+  // El número tarda más de un intento (`draw.ts`): la sala lo lee en lugar de Ya casi. Sin reloj a la vista, es la única
+  // señal de que algo demora.
+  const alTardar = (e: Event): void => {
+    const p = fase === "sorteando" ? sigue?.querySelector<HTMLElement>(".cortina-t") : null;
+    if (p) p.textContent = String((e as CustomEvent<string>).detail ?? "");
+  };
+  document.addEventListener(NUMERO_TARDA, alTardar);
   // El sello entró tarde (el reintento de "Seguir sin sello", `freeze.ts`): el pie deja de decir que no se puede comprobar.
   const alSello = (): void => {
     const pie = back.querySelector<HTMLElement>(".espera-pie");
     const pieDe = sinGanador ? pieSinGanador : pieDeLaEspera;
+    if (pie && app.frozen && !sinSelloAhora(app.frozen)) {
+      pie.dataset.ico = "candado";
+      pie.dataset.n = String(app.frozen.names.length);
+    }
     if (pie && app.frozen) pie.textContent = pieDe(getLang(), app.frozen.names.length, sinSelloAhora(app.frozen));
     // Ahora el sorteo está sellado: el enlace del espectador lleva su número, y el celular espera lo grabado como la sala.
     armarQr();
@@ -1127,7 +1150,10 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     }
     if (fase !== "cuenta" || !reloj) return;
     const s = Math.max(0, segundos());
-    reloj.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    const texto = t(claveDeLaEspera(s));
+    if (reloj.textContent !== texto) reloj.textContent = texto;
+    // Los segundos no se ven: los lee el auditor para comparar la sala con los celulares.
+    reloj.dataset.faltan = String(s);
     // Los últimos cinco segundos suben de tono, uno por uno: el pre-show sube hasta el show.
     if (s <= 5 && s !== ultimoTic) {
       ultimoTic = s;

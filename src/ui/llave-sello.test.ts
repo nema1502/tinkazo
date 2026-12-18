@@ -197,6 +197,43 @@ describe("el botón de sellar con la llave", () => {
     expect(boton().disabled).toBe(false);
   });
 
+  it("al soltar Revisando la tecla vuelve a decir cuántos se sellan, como la escribe la lista", async () => {
+    let estado: "revisando" | "listo" = "revisando";
+    h.lp = llaveFalsa({ estado: () => estado });
+    const { anotarLaCuenta } = await import("./boton-de-sellar");
+    anotarLaCuenta(2, "nombres");
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    h.nombres = ["Ana", "Beto"];
+    m.pintarElBoton(boton());
+    expect(boton().dataset.llave).toBe("revisando");
+    estado = "listo";
+    m.pintarElBoton(boton());
+    expect(boton().textContent).toBe("Sellar los 2 nombres");
+  });
+
+  it("si mientras revisaba la lista quedó con un nombre, al soltar Revisando la tecla apagada dice qué falta", async () => {
+    let estado: "revisando" | "listo" = "revisando";
+    h.lp = llaveFalsa({ estado: () => estado });
+    const { anotarLaCuenta } = await import("./boton-de-sellar");
+    anotarLaCuenta(2, "nombres");
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    m.pintarElBoton(boton());
+    expect(boton().dataset.llave).toBe("revisando");
+    h.nombres = ["Ana"];
+    anotarLaCuenta(1, "nombres");
+    estado = "listo";
+    m.pintarElBoton(boton());
+    expect(boton().disabled).toBe(true);
+    expect(boton().dataset.i).toBe("freezeHintUno");
+    expect(boton().textContent).toBe("Falta 1 nombre");
+  });
+
   it("un toque que solo pregunta por un sello que pudo salir dice eso, y no Desbloqueá para sellar", async () => {
     h.lp = llaveFalsa({
       tocar: (_lista, _alDesbloquear, alPreguntar) => {
@@ -836,8 +873,8 @@ describe("el primer toque nunca queda mudo", () => {
   /** La línea pegada al botón: lo siguiente en la página es ella. */
   const estado = (): string => (document.getElementById("btn-freeze")?.nextElementSibling as HTMLElement | null)?.id === "llave-espera" ? (document.getElementById("llave-espera")?.textContent ?? "") : "";
   const PREPARANDO = "Preparando tu desbloqueo. Un momento…";
-  const OTRA_VEZ = "Ya está. Tocá Sellar la lista otra vez.";
-  const COMO_SIEMPRE = "No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.";
+  const OTRA_VEZ = "Ya está. Tocá Sellar otra vez.";
+  const COMO_SIEMPRE = "No pudimos preparar tu desbloqueo. Tocá Sellar y sellás como siempre.";
   /** El gesto de la persona, vivo o ya gastado. */
   function gesto(activo: boolean): void {
     Object.defineProperty(navigator, "userActivation", { value: { isActive: activo }, configurable: true });

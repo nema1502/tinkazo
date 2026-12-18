@@ -34,6 +34,7 @@ import { hideTxStatus, resolverSelloEnLaRed, showTxStatus, stepLabel, type Ancho
 import { viaDe } from "./cuenta-estado";
 import { haceFaltaConfirmar, marcarPrimerOficial, pasarAModo, puedeCambiarDeModo, yaConfirmoPrimerOficial } from "./modo-ui";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
+import { claveDeLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { cerrarSesion, claveDeSellar, currentSession } from "./wallet-ui";
 import { listaBloqueada, parseNames } from "./participants";
 import { amigoRepetido, ordenNoCabe } from "./turnos";
@@ -503,8 +504,16 @@ function soltarRevisando(btn: HTMLButtonElement): void {
   if (btn.dataset.llave !== "revisando") return;
   delete btn.dataset.llave;
   btn.disabled = !laListaDejaSellar();
+  // Si mientras revisaba la lista quedó con menos de dos personas, la tecla apagada dice qué falta, como la escribe la lista.
+  const nombres = parseNames();
+  if (contar(nombres, modesVisible()).personas < 2 && !listaBloqueada()) {
+    btn.dataset.i = claveDeLoQueFalta(nombres.length);
+    btn.textContent = t(btn.dataset.i);
+    return;
+  }
   btn.dataset.i = claveDeSellar();
-  btn.textContent = t(btn.dataset.i);
+  // Con la cuenta de la lista, como la escriben `freeze.ts` y la lista: Sellar los 25 nombres.
+  btn.textContent = textoDeLaTecla(btn.dataset.i);
 }
 
 /** El almacén de la pestaña (`sessionStorage`), donde vive el id de esta pestaña. */

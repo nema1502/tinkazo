@@ -45,6 +45,8 @@ vi.mock("./anchor", () => ({
   showTxStatus: (id: string, paso: string) => {
     const host = document.getElementById(id);
     if (host) host.textContent = paso;
+    // Como el de verdad: un paso del sello lleva `es-paso`, y la ficha lo deja solo para el lector de pantalla.
+    if (host) host.className = paso === "confirmed" ? "txstatus ok" : "txstatus es-paso";
   },
   stepLabel: (paso: string) => paso,
 }));
@@ -164,12 +166,16 @@ describe("sellar cuando la cuenta pide protección", () => {
     h.sealOnChain.mockRejectedValueOnce(recuperacion()).mockImplementation(async (_a: unknown, onStep: (p: string) => void) => {
       onStep("simulating");
       vistos.push(document.getElementById("seal-status")?.textContent ?? "");
+      clases.push(document.getElementById("seal-status")?.className ?? "");
       throw new Error("boom");
     });
+    const clases: string[] = [];
     h.proteger.mockResolvedValue(true);
     const { freeze } = await import("./freeze");
     await freeze();
     expect(vistos[0]).toContain(t("protSigue"));
+    // Se ve: un paso del sello se calla en la ficha, pero que la cuenta quedó protegida es un aviso.
+    expect(clases[0]).not.toMatch(/\bes-paso\b/);
   });
 
   it("si no la protege: vuelve a la lista, dice el motivo y cuenta el fallo una vez", async () => {

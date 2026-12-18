@@ -310,7 +310,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     await vi.advanceTimersByTimeAsync(10_010);
     expect(boton()).not.toBe("Revisando…");
     // Se pasa a la forma de siempre, y lo dice.
-    expect(linea()).toBe("No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.");
+    expect(linea()).toBe("No pudimos preparar tu desbloqueo. Tocá Sellar y sellás como siempre.");
     vi.useRealTimers();
     await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);

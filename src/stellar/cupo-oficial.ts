@@ -65,15 +65,40 @@ export function lineaDelCupoOficial(estado: EstadoDelPatrocinio | null, idioma: 
     return poner(decir("cupoOfTopeMes"), { max: estado.cupo.sellos.max, fecha: fechaOCercana(estado.cupo.liberaEn, idioma, decir("errAnchor.cupoPronto")) });
   }
   const quedan = cuantosQuedan(s.quedan, decir, o.pago === true && s.quedan <= POCOS_SORTEOS);
+  const vence = cuandoVencen(s, idioma, decir);
+  return vence === null ? quedan : `${quedan} ${vence}`;
+}
+
+/** «3 vencen el 14 de enero.», o `null` si no hay vencimiento que decir. */
+function cuandoVencen(s: Sorteos, idioma: string, decir: Decir): string | null {
   const v = s.proximoVence;
-  if (!v || !(v.cuantos > 0)) return quedan;
+  if (!v || !(v.cuantos > 0)) return null;
   const fecha = fechaDeVencimiento(v.fecha, idioma);
-  if (!fecha) return quedan;
+  if (!fecha) return null;
   // En singular cuando es uno solo: «Vence el…» con un solo sorteo, y «1 vence el…» si vence uno de varios.
   const todos = v.cuantos >= s.quedan;
   const clave = todos ? (s.quedan === 1 ? "cupoOfVenceSolo" : "cupoOfVencenTodos") : v.cuantos === 1 ? "cupoOfVence1" : "cupoOfVencen";
-  const vence = poner(decir(clave), { n: v.cuantos, fecha });
-  return `${quedan} ${vence}`;
+  return poner(decir(clave), { n: v.cuantos, fecha });
+}
+
+/** Con cuántos días de anticipación se avisa que vencen sorteos, aunque queden muchos. */
+export const DIAS_DE_AVISO = 7;
+
+/**
+ * Si algunos de los sorteos oficiales que quedan vencen dentro de una semana: entonces la línea del cupo se ve aunque queden
+ * muchos, para que nadie los pierda sin enterarse.
+ */
+export function vencenPronto(estado: EstadoDelPatrocinio | null, ahora: number): boolean {
+  const s = sorteosDe(estado);
+  const v = s?.proximoVence;
+  return !!s && s.quedan > 0 && !!v && v.cuantos > 0 && v.fecha - ahora <= DIAS_DE_AVISO * 24 * 60 * 60 * 1000;
+}
+
+/** Lo que se ve en la ficha cuando vencen pronto: «3 vencen el 14 de enero», sin el punto. `null` si no hay qué decir. */
+export function vencimientoCorto(estado: EstadoDelPatrocinio | null, idioma: string, decir: Decir): string | null {
+  const s = sorteosDe(estado);
+  const vence = s ? cuandoVencen(s, idioma, decir) : null;
+  return vence === null ? null : vence.replace(/\.$/, "");
 }
 
 /**

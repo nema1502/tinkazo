@@ -35,6 +35,8 @@ export interface EntornoDelCupon {
   /** La cuenta se está retomando o conectando: todavía no se sabe si hay sesión. */
   ocupada(): boolean;
   entrar(): void;
+  /** Si al entrar se aceptan los términos (el modo Oficial). */
+  conTerminos?(): boolean;
   /** Lo que dice el botón de entrar. */
   claveDeEntrar(): string;
   copiar(texto: string): Promise<boolean>;
@@ -115,6 +117,13 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
     franja.appendChild(texto);
     if (modo === "entrar") {
       franja.appendChild(boton("cupon-franja-b", t(env.claveDeEntrar()), () => env.entrar()));
+      // Este botón va directo a Google, sin la ventana de entrar: los términos que se aceptan al entrar van debajo de él.
+      if (env.conTerminos?.()) {
+        const terminos = document.createElement("p");
+        terminos.className = "login-terminos cupon-franja-terminos";
+        terminos.innerHTML = t("entrarTerminos");
+        franja.appendChild(terminos);
+      }
     } else if (modo === "afuera") {
       const copiar = boton("cupon-franja-b", t(copiado ? "errCopiado" : "altaCopiarEnlace"), () => {
         const d = env.direccion();

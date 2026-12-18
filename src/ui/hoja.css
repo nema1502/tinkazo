@@ -181,6 +181,14 @@
   .dlg-card.hoja.pago-paquete > .dlg-pie > .dlg-main { grid-column: 1; }
   .dlg-card.hoja.pago-paquete > .dlg-pie > .hoja-tono[data-accion="prueba"] { grid-column: 2; width: 60px; min-height: 60px; padding: 0; gap: 0; font-size: 0; --ico-lado: 26px; }
 }
+/* Se te acabaron los sorteos lleva la tecla y hasta tres salidas (Sumar sorteos, Sortear en Prueba, Tengo un cupón): una debajo
+   de otra no entran con poca altura, y la tarjeta corta lo que sobra. Con poca altura la tecla va en su renglón y las salidas en
+   el de abajo, repartidas, cada una con su ícono arriba y su nombre a la vista. Si aun así no entra, el pie se recorre. */
+@media (max-height: 480px) {
+  .dlg-card.hoja.sin-sorteos > .dlg-pie { flex-direction: row; flex-wrap: wrap; align-items: stretch; flex-shrink: 1; min-height: 0; overflow-y: auto; padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .dlg-card.hoja.sin-sorteos > .dlg-pie > .dlg-main { flex: 1 0 100%; }
+  .dlg-card.hoja.sin-sorteos > .dlg-pie > .hoja-tono { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 4px; padding: 6px 8px; line-height: 1.2; }
+}
 
 /* ------------------------------------------------------------------ Tu cuenta */
 

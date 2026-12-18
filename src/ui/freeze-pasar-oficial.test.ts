@@ -163,12 +163,15 @@ afterEach(() => {
 });
 
 describe("el botón de pasar a Oficial debajo de Sellar", () => {
-  it("en Prueba la línea lo muestra y tocarlo llama a pasarAModo(\"mainnet\") una sola vez, sin confirmar", async () => {
+  it("en Prueba la tecla lleva su etiqueta, el botón se ve y tocarlo llama a pasarAModo(\"mainnet\") una sola vez, sin confirmar", async () => {
     const { refreshFreezeLabel } = await import("./freeze");
     refreshFreezeLabel();
-    expect(linea().textContent).toBe(T.es.sealModeTest);
+    // En Prueba no hay ninguna frase: la tecla lleva la etiqueta con su nombre.
+    expect(linea().textContent).toBe("");
+    expect((document.getElementById("btn-freeze") as HTMLElement).dataset.modo).toBe(T.es.netTest);
     expect(boton().style.display).toBe("");
-    expect(boton().textContent).toBe(T.es.switchToLive);
+    expect(boton().textContent).toBe(T.es.netMain);
+    expect(boton().getAttribute("aria-label")).toBe(T.es.switchToLive);
     expect(boton().className).not.toContain("primary");
     h.pasar.mockReturnValue(true);
     boton().click();
@@ -239,11 +242,12 @@ describe("el botón de pasar a Oficial debajo de Sellar", () => {
     expect((boton() as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("en Oficial no hay botón", async () => {
+  it("en Oficial no hay botón ni línea: es lo de siempre", async () => {
     h.red = "mainnet";
     const { refreshFreezeLabel } = await import("./freeze");
     refreshFreezeLabel();
-    expect(linea().textContent).toBe(T.es.sealModeOfficial);
+    expect(linea().textContent).toBe("");
+    expect(linea().style.display).toBe("none");
     expect(boton().style.display).toBe("none");
   });
 
@@ -284,9 +288,11 @@ describe("el botón de pasar a Oficial debajo de Sellar", () => {
     const { setLang } = await import("../i18n");
     refreshFreezeLabel();
     setLang("en");
-    expect(linea().textContent).toBe(T.en.sealModeTest);
-    expect(boton().textContent).toBe(T.en.switchToLive);
+    expect((document.getElementById("btn-freeze") as HTMLElement).dataset.modo).toBe(T.en.netTest);
+    expect(boton().textContent).toBe(T.en.netMain);
+    expect(boton().getAttribute("aria-label")).toBe(T.en.switchToLive);
     setLang("es");
-    expect(boton().textContent).toBe(T.es.switchToLive);
+    expect(boton().textContent).toBe(T.es.netMain);
+    expect(boton().getAttribute("aria-label")).toBe(T.es.switchToLive);
   });
 });

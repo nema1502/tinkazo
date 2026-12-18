@@ -6,7 +6,7 @@ import { T } from "../i18n";
 
 /**
  * Con el sorteo por el servicio prendido, quien organiza con su cuenta de Google no ve ningún paso de aprobar: la línea
- * de la grabación pasa de "Guardando el sorteo" a "Sorteo guardado" con el enlace, el botón dice que ya se sorteó y se
+ * de la grabación pasa de "Guardando" a "Guardado", con Ver registro en Más, el botón dice que ya se sorteó y se
  * cuenta el sorteo confirmado. Y una cuenta que ya puede guardar premios ve lo mismo: la puerta del premio protege
  * firmas, y acá no hay ninguna.
  */
@@ -72,7 +72,7 @@ vi.mock("./qr", () => ({
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
-vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaEnGrande: () => null }));
 vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
@@ -155,7 +155,7 @@ afterEach(() => {
 });
 
 describe("el sorteo que manda el servicio, en la pantalla", () => {
-  it("pasa de Guardando el sorteo a Sorteo guardado con el enlace, sin ningún paso de aprobar", async () => {
+  it("pasa de Guardando a Guardado, con Ver registro en Más, sin ningún paso de aprobar", async () => {
     let soltar: (v: unknown) => void = () => undefined;
     h.servicio.mockImplementation((p: { alPaso: (s: string, d?: string) => void }) => {
       p.alPaso("sending");
@@ -172,12 +172,16 @@ describe("el sorteo que manda el servicio, en la pantalla", () => {
     void draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
     h.fin?.();
-    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.textContent).toMatch(/Guardando el sorteo/));
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.textContent).toMatch(/Guardando/));
     soltar({ estado: "listo", valor: { winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX }, yaEstaba: false });
     await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("guardado"));
     const caja = document.getElementById("grab-estado");
     expect(caja?.textContent).toContain(String(T.es.grabGuardado));
-    expect(caja?.querySelector("a")?.getAttribute("href")).toContain(TX);
+    // Ver el registro va en Más, como botón con ícono: junto a quien ganó queda solo Guardado.
+    expect(caja?.querySelector("a")).toBeNull();
+    const registro = document.getElementById("btn-registro") as HTMLAnchorElement;
+    expect(registro.hidden).toBe(false);
+    expect(registro.getAttribute("href")).toContain(TX);
     expect(document.getElementById("btn-draw")?.textContent).toBe(String(T.es.drawnDone));
     expect(h.contar).toHaveBeenCalledWith("draw_confirmed", expect.anything());
     expect(h.drawOnChain).not.toHaveBeenCalled();
