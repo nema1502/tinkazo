@@ -26,7 +26,11 @@ import {
   esNonceDeEntrada,
   hayAlgoSinResolver,
   hayCuentaGuardada,
+  VIDA_DE_LO_QUE_ATIENDE_MS,
+  claveDeLoQueAtiende,
+  loQueAtiendeRecordado,
   misCuentas,
+  recordarLoQueAtiende,
   seSelloConLaLlave,
   selladoConLlave,
 } from "./sin-resolver";
@@ -275,5 +279,25 @@ describe("Ahora no, sin el módulo", () => {
     anotarAhoraNo("testnet", T0, null, b);
     expect(b.datos.size).toBe(0);
     expect(() => anotarAhoraNo("testnet", T0, ANA, null)).not.toThrow();
+  });
+});
+
+describe("lo que el portero atiende con la llave, recordado en la pestaña", () => {
+  it("vale 10 minutos y en su red; una fila rara, del futuro o sin almacén no vale", () => {
+    const a = almacen();
+    recordarLoQueAtiende("mainnet", { cupon: true, venta: false }, T0, a);
+    expect(loQueAtiendeRecordado("mainnet", T0 + 1, a)).toEqual({ cupon: true, venta: false });
+    expect(loQueAtiendeRecordado("mainnet", T0 + VIDA_DE_LO_QUE_ATIENDE_MS - 1, a)).toEqual({ cupon: true, venta: false });
+    expect(loQueAtiendeRecordado("mainnet", T0 + VIDA_DE_LO_QUE_ATIENDE_MS, a)).toBeNull();
+    expect(loQueAtiendeRecordado("testnet", T0 + 1, a)).toBeNull();
+    expect(loQueAtiendeRecordado("mainnet", T0 - VIDA_DE_LO_QUE_ATIENDE_MS, a)).toBeNull();
+    // Solo lo que dijo el portero: ni personas ni cuentas.
+    expect(JSON.parse(a.datos.get(claveDeLoQueAtiende("mainnet")) ?? "null")).toEqual({ cupon: true, venta: false, desde: T0 });
+    for (const rara of ["{", "[]", JSON.stringify({ cupon: "si", venta: false, desde: T0 }), JSON.stringify({ cupon: true, desde: T0 })]) {
+      a.datos.set(claveDeLoQueAtiende("mainnet"), rara);
+      expect(loQueAtiendeRecordado("mainnet", T0 + 1, a), rara).toBeNull();
+    }
+    expect(loQueAtiendeRecordado("mainnet", T0, null)).toBeNull();
+    expect(() => recordarLoQueAtiende("mainnet", { cupon: true, venta: true }, T0, null)).not.toThrow();
   });
 });

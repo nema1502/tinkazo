@@ -19,6 +19,8 @@
  *   aparatos: con ellas Mis sorteos le pregunta a la cadena (`src/ui/llave-historia.ts`).
  * - Quién eligió Ahora no en la oferta de preparar el aparato (`anotarAhoraNo` y `ahoraNoVigente`): vale para esa persona, y a las
  *   demás de este navegador se les sigue ofreciendo.
+ * - Lo que el portero atiende hoy con la llave, el cupón y la venta (`recordarLoQueAtiende` y `loQueAtiendeRecordado`): así Tu cuenta
+ *   pinta Sumar sorteos y Tengo un cupón desde la primera vez, sin saltar cuando llega la respuesta.
  *
  * `freeze.ts`, `draw.ts`, `grabar-sorteo.ts` y `account.ts` lo importan fijo y lo usan solo detrás del literal de la bandera: viaja
  * con ellos, así que no hay nada que esperar a que baje, y apagada, como acá nada corre al cargar, el armado no lo lleva.
@@ -276,4 +278,35 @@ export function seSelloConLaLlave(red: string, contrato: string, id: string, aho
 /** Si el sorteo `id` del contrato `contrato` se selló con la llave en este navegador (y se anotó hace menos de su vida). */
 export function selladoConLlave(red: string, contrato: string, id: string, ahora: number, almacen: SoloLeer | null): boolean {
   return filas(almacen, claveDeLosSellados(red)).some((x) => esFilaDeSellado(x) && x.id === id && x.contrato === contrato && vivo(x.desde, ahora, VIDA_DE_LOS_SELLADOS_MS));
+}
+
+/* ------------------------------------------------ lo que el portero atiende con la llave */
+
+/** Cuánto se recuerda en la pestaña lo que el portero atiende con la llave (ruta 14). */
+export const VIDA_DE_LO_QUE_ATIENDE_MS = 10 * 60_000;
+/** La clave de lo que el portero atiende, en el almacén de la pestaña (`sessionStorage`). Es del portero: no lleva a nadie. */
+export const claveDeLoQueAtiende = (red: string): string => `tinkazo.llave.${red}.atiende`;
+
+/** Anota lo que contestó el portero de `red`. Sin almacén o lleno, no se anota y se vuelve a preguntar. Nunca lanza. */
+export function recordarLoQueAtiende(red: string, valor: { cupon: boolean; venta: boolean }, ahora: number, almacen: LeerYEscribir | null): void {
+  try {
+    almacen?.setItem(claveDeLoQueAtiende(red), JSON.stringify({ cupon: valor.cupon, venta: valor.venta, desde: Math.floor(ahora) }));
+  } catch {
+    /* sin almacén o lleno: se vuelve a preguntar */
+  }
+}
+
+/** Lo que contestó el portero de `red` hace menos de 10 minutos, o null. Nunca lanza. */
+export function loQueAtiendeRecordado(red: string, ahora: number, almacen: SoloLeer | null): { cupon: boolean; venta: boolean } | null {
+  try {
+    const texto = almacen?.getItem(claveDeLoQueAtiende(red));
+    if (!texto) return null;
+    const x: unknown = JSON.parse(texto);
+    if (typeof x !== "object" || x === null || Array.isArray(x)) return null;
+    const { cupon, venta, desde } = x as Record<string, unknown>;
+    if (typeof cupon !== "boolean" || typeof venta !== "boolean" || !vivo(desde, ahora, VIDA_DE_LO_QUE_ATIENDE_MS)) return null;
+    return { cupon, venta };
+  } catch {
+    return null;
+  }
 }

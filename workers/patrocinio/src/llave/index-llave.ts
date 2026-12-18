@@ -12,8 +12,8 @@
  *    `tablas-llave` si sus tablas o sus columnas (`uso.titular`, `derechos.pagador`) no se pudieron crear, y busca el
  *    manejador de la ruta.
  *
- * Las rutas de la identidad (`rutas-identidad.ts`), la creación (`crear.ts`) y el sello con su consulta (`sellar.ts`, paquete
- * D) tienen su lógica. La cabecera de los casos del portero de mentira no se lee acá.
+ * Las rutas de la identidad (`rutas-identidad.ts`), la creación (`crear.ts`), el sello con su consulta (`sellar.ts`, paquete
+ * D) y lo comprado con el cupón (`comprado.ts`, #552) tienen su lógica. La cabecera de los casos del portero de mentira no se lee acá.
  */
 import { type Config, type Env, leerConfig } from "../config";
 import type { Cupos, Sql } from "../cupos";
@@ -22,6 +22,7 @@ import { registrador } from "../registrador";
 import type { Respuesta } from "../servicio";
 import { MAX_CUERPO, PREFIJO_RUTAS, RUTAS, type PedidoDesafio, type PedidosDe, type RutaLlave, revisarCuerpo, revisarEncabezado } from "../../../../src/llave/contrato-portero";
 import type { Aviso } from "./aviso-correo";
+import { type DependenciasDeComprado, MANEJADORES_DE_LO_COMPRADO } from "./comprado";
 import type { EnvLlave } from "./config-llave";
 import { type DependenciasDeCrear, crear } from "./crear";
 import { type DependenciasDeSellar, sellar, sello } from "./sellar";
@@ -97,12 +98,22 @@ export interface ContextoLlave {
    * intentos. Sin esto (fuera de la red principal, o sin el proveedor), unir contesta 503 `apagado` `pollar`.
    */
   unir?: DependenciasDeUnir;
+  /**
+   * Lo que el cupón, la orden y el pago con la llave necesitan de la puerta de las altas (#552): los cupones, las órdenes, la
+   * lectura de los pagos y el freno de intentos. Sin esto (fuera de la red principal, sin las altas), contestan 503 `apagado`.
+   */
+  comprado?: DependenciasDeComprado;
+  /**
+   * Lo de arriba no se pudo armar por una falla del objeto (no porque falte en la configuración): lo que se atiende (14) contesta
+   * 503 `apagado` en lugar de decir que no se atiende nada, así el sitio no lo recuerda como una respuesta.
+   */
+  compradoConFalla?: boolean;
 }
 
 export type ManejadorLlave = (pedido: PedidoLlave, contexto: ContextoLlave) => Respuesta | Promise<Respuesta>;
 
-/** Las rutas con lógica: la identidad, la creación, el sello y su consulta, y unir las cuentas de antes. */
-export const MANEJADORES: Readonly<Partial<Record<RutaLlave, ManejadorLlave>>> = Object.freeze({ ...MANEJADORES_DE_IDENTIDAD, crear, sellar, sello, unir });
+/** Las rutas con lógica: la identidad, la creación, el sello y su consulta, unir las cuentas de antes, y lo comprado y el cupón. */
+export const MANEJADORES: Readonly<Partial<Record<RutaLlave, ManejadorLlave>>> = Object.freeze({ ...MANEJADORES_DE_IDENTIDAD, crear, sellar, sello, unir, ...MANEJADORES_DE_LO_COMPRADO });
 
 const ANFITRIONES_LOCALES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost"]);
 /** Lo mismo que contesta hoy el portero a una ruta que no existe. */
@@ -162,6 +173,35 @@ function topeDeDesafios(leer: (() => Promise<number>) | undefined, ahora: number
     esperarDespues?.(lectura);
   }
   return valor;
+}
+
+/**
+ * Lo que se atiende hoy con la llave (ruta 14) es igual para todos y no lleva sesión: cada nodo recuerda lo que contestó el objeto
+ * unos segundos, y mientras una pregunta va al objeto las demás la esperan. Así muchas preguntas sin sesión llegan al objeto como
+ * mucho una vez cada `VIDA_DE_LO_COMPRADO_MS` por nodo, y nunca le quitan el turno a las altas, los pagos ni los sellos. Una
+ * pregunta que lanza no se recuerda.
+ */
+export const VIDA_DE_LO_COMPRADO_MS = 10_000;
+let loCompradoDelNodo: { hasta: number; respuesta: Respuesta } | null = null;
+let loCompradoEnVuelo: Promise<Respuesta> | null = null;
+/** Solo para las pruebas: olvida lo que este nodo recuerda de la ruta 14, como un nodo que arranca. */
+export function olvidarLoCompradoDelNodo(): void {
+  loCompradoDelNodo = null;
+  loCompradoEnVuelo = null;
+}
+
+function loCompradoDe(preguntar: () => Promise<Respuesta>, reloj: () => number): Promise<Respuesta> {
+  if (loCompradoDelNodo && loCompradoDelNodo.hasta > reloj()) return Promise.resolve(loCompradoDelNodo.respuesta);
+  loCompradoEnVuelo ??= (async () => {
+    try {
+      const respuesta = await preguntar();
+      loCompradoDelNodo = { hasta: reloj() + VIDA_DE_LO_COMPRADO_MS, respuesta };
+      return respuesta;
+    } finally {
+      loCompradoEnVuelo = null;
+    }
+  })();
+  return loCompradoEnVuelo;
 }
 
 /**
@@ -241,7 +281,9 @@ export async function atenderLlave(
       const { proposito } = cuerpo.pedido as PedidoDesafio;
       return json(await emitirDesafio(proposito, reloj(), env.SESION_SECRETO ?? ""), 200, cabeceras);
     }
-    const r = await objeto()({ ruta: encabezado.ruta, pedido: cuerpo.pedido, sesion: encabezado.sesion, anfitrion: url.hostname, ip });
+    const pedidoLlave: PedidoLlave = { ruta: encabezado.ruta, pedido: cuerpo.pedido, sesion: encabezado.sesion, anfitrion: url.hostname, ip };
+    // Lo que se atiende (14): lo que este nodo recuerda, sin llegar al objeto cada vez.
+    const r = encabezado.ruta === "comprado" ? await loCompradoDe(() => objeto()(pedidoLlave), reloj) : await objeto()(pedidoLlave);
     return json(r.cuerpo, r.estado, cabeceras);
   } catch (e) {
     // Solo el nombre del error: el mensaje podría llevar algo del pedido.

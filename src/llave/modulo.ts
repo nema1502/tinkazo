@@ -12,6 +12,7 @@
  * - Sellar: `prepararSello` y `refrescarLectura` antes del toque; `alTocarSellar` en el toque; `mandarSello` para Probar de
  *   nuevo con la misma firma; `resolverSelloIncierto` para preguntar por un sello que pudo haber salido.
  * - El estado del aparato, por red (`estado`), y el cliente de las rutas (`crearClientePortero`).
+ * - El cupón y la compra con la llave (`loCompradoConLaSesion`, #552), con la forma de las pantallas de la cuenta de Google.
  * - El ingreso con Google propio: `montarP0a` (la pantalla) o `montarIngreso` (solo el botón, con el desafío del portero como
  *   `nonce`); `tokenParaElToque` adentro del toque de Preparar y `tokenParaMandar` para marcar perdida; la sesión del portero
  *   en la pestaña (`sesionGuardada`, `recordarSesion` con el `cierreDeAhora` de antes del pedido, `olvidarSesiones`,
@@ -38,6 +39,8 @@ export * as estado from "./estado";
 export { comprobarCreacion, confirmarNacimiento } from "./nacimiento";
 export { nombreVisible } from "./nombre-visible";
 export { buscarLlaveEnElEstado, crearClientePortero, resolverSelloIncierto } from "./portero-llave";
+export { loCompradoConLaSesion } from "./comprado";
+export type { LoCompradoDeLaLlave } from "./comprado";
 export { prepararSello, refrescarLectura, sigueListo } from "./revision";
 export type { SelloPreparado } from "./revision";
 export { leerUltimoLedger } from "./rpc-llave";

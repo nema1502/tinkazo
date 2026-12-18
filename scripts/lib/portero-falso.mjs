@@ -104,6 +104,12 @@ const EXITOS = {
   sellar: ["ok", "repetido"],
   // `ajeno-con-sorteo`: el ajeno con el número del sorteo que la entrada dejó en el contrato, cuando el portero lo leyó.
   sello: ["ok", ...ESTADOS_SELLO.filter((e) => e !== "ok"), "ajeno-con-sorteo"],
+  // 18-dic (#552): lo comprado y el cupón con la llave.
+  cupon: ["ok", "repetido"],
+  orden: ["ok"],
+  pago: ["ok", "pendiente"],
+  // `ok`: el cupón y la venta; `solo-cupon`: la venta cerrada (en pausa o fuera del piloto); `nada`: sin los cupones ni los pagos.
+  comprado: ["ok", "solo-cupon", "nada"],
   // `sin-cuentas`: unida una cuenta de antes que todavía no tiene dirección.
   unir: ["ok", "sin-cuentas"],
 };
@@ -174,6 +180,24 @@ const HASH_A = hex("falso:a");
 const HASH_B = hex("falso:b");
 const SOBRE_EJEMPLO = sha256("falso:sobre").toString("base64");
 const LEDGER_EJEMPLO = 1_000_000;
+/** La cuenta de cobros de mentira y el emisor del USDC de Circle, para la orden de ejemplo. */
+const COBROS_EJEMPLO = StrKey.encodeEd25519PublicKey(sha256("falso:cobros"));
+const EMISOR_USDC = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const ORDEN_EJEMPLO = "ABCD2345";
+const ALFABETO_ORDEN = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/** La orden de ejemplo, armada como la arma el portero (`cobros.ts`): la nota, su número y el enlace que cuadra. */
+function ordenFalsa(pedido, t) {
+  const sorteos = pedido.producto === "sorteo" ? pedido.cantidad : pedido.producto === "p50" ? 50 : 10;
+  const centavos = pedido.producto === "sorteo" ? 50 * sorteos : sorteos === 50 ? 2000 : 500;
+  const usdc = centavos % 100 === 0 ? String(centavos / 100) : (centavos / 100).toFixed(2).replace(/0$/, "");
+  const nota = `tk:o:${ORDEN_EJEMPLO}`;
+  let n = 0n;
+  for (const c of ORDEN_EJEMPLO) n = n * 32n + BigInt(ALFABETO_ORDEN.indexOf(c));
+  const q = new URLSearchParams({ destination: COBROS_EJEMPLO, amount: usdc, asset_code: "USDC", asset_issuer: EMISOR_USDC, memo: nota, memo_type: "MEMO_TEXT" });
+  return { id: ORDEN_EJEMPLO, producto: pedido.producto, usdc, sorteos, destino: COBROS_EJEMPLO, nota, memoId: n.toString(), enlace: `web+stellar:pay?${q.toString()}`, vence: t + 72 * HORA_MS };
+}
+
 /** Una cuenta de antes, del proveedor: una G de mentira. */
 const CUENTA_DE_ANTES = StrKey.encodeEd25519PublicKey(sha256("falso:cuenta-de-antes"));
 
@@ -229,6 +253,10 @@ function camposDeError(ruta, motivo, variante, ahora, pedido) {
       return { nonce: "77", hash: HASH_B, estado: variante };
     case "cupo-mes":
       return { liberaEn: ahora + 24 * HORA_MS, max: 20 };
+    case "intentos":
+      return { reintentarEn: ahora + HORA_MS };
+    case "cupon-vencido":
+      return { vence: ahora - 24 * HORA_MS };
     case "sin-sorteos":
       return { vencieron: 2 };
     case "fallaria":
@@ -240,9 +268,11 @@ function camposDeError(ruta, motivo, variante, ahora, pedido) {
 
 /**
  * Un portero de mentira. `ahora` fija el reloj (para pruebas). Con `apagado`, todo contesta 404 como el portero con la
- * llave apagada. `llamadas` anota cada pedido que llegó a una ruta: `{ruta, caso, estado}`.
+ * llave apagada. Con `sinLoComprado`, el cupón, la orden, el pago y lo que se atiende contestan 404 `no-existe`, como el portero de
+ * antes de esas rutas.
+ * `llamadas` anota cada pedido que llegó a una ruta: `{ruta, caso, estado}`.
  */
-export function crearPorteroFalso({ ahora = () => Date.now(), apagado = false } = {}) {
+export function crearPorteroFalso({ ahora = () => Date.now(), apagado = false, sinLoComprado = false } = {}) {
   /** Las cuentas creadas, por el par `credentialId|publicKey`. */
   const cuentas = new Map();
   const llamadas = [];
@@ -305,6 +335,20 @@ export function crearPorteroFalso({ ahora = () => Date.now(), apagado = false } 
         const hash = createHash("sha256").update(pedido.auth).digest("hex");
         return caso === "repetido" ? { estado: 200, cuerpo: { estado: "ok", hash, nonce: c.nonce, sorteo: "17" } } : { estado: 200, cuerpo: { estado: "enviado", hash, nonce: c.nonce } };
       }
+      case "cupon":
+        return { estado: 200, cuerpo: { repetido: caso === "repetido", sorteosSumados: caso === "repetido" ? 0 : 3, sorteos: { quedan: 6, proximoVence: { fecha: t + 60 * 24 * HORA_MS, cuantos: 3 } } } };
+      case "orden": {
+        // Como el portero de verdad: el primer paquete y lo que no se vende son `producto`, y la cantidad va solo con el de por unidad.
+        if (!["sorteo", "p10", "p50"].includes(pedido.producto)) return { estado: 400, cuerpo: { motivo: "producto" } };
+        if ((pedido.producto === "sorteo") !== (pedido.cantidad !== undefined)) return { estado: 400, cuerpo: { motivo: "forma" } };
+        return { estado: 200, cuerpo: { orden: ordenFalsa(pedido, t) } };
+      }
+      case "comprado":
+        return { estado: 200, cuerpo: { cupon: caso !== "nada", venta: caso === "ok" } };
+      case "pago":
+        return caso === "pendiente"
+          ? { estado: 200, cuerpo: { pagada: false, recibido: "0", total: "5", minimo: "4.75" } }
+          : { estado: 200, cuerpo: { pagada: true, sorteos: { quedan: 13, proximoVence: { fecha: t + 60 * 24 * HORA_MS, cuantos: 3 } } } };
       case "unir":
         return { estado: 200, cuerpo: { cuentas: caso === "sin-cuentas" ? [] : [CUENTA_DE_ANTES] } };
       case "sello":
@@ -321,6 +365,7 @@ export function crearPorteroFalso({ ahora = () => Date.now(), apagado = false } 
   async function atender(request) {
     const url = new URL(request.url);
     const origen = request.headers.get("Origin");
+    const deLoComprado = ["cupon", "orden", "pago", "comprado"].some((r) => url.pathname === `${PREFIJO_RUTAS}${r}`);
     if (!url.pathname.startsWith(PREFIJO_RUTAS) || apagado) {
       // Como el portero de hoy: al preflight le contesta 204 con el CORS de siempre, y a lo demás, 404.
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsDeHoy(origen) });
@@ -328,6 +373,8 @@ export function crearPorteroFalso({ ahora = () => Date.now(), apagado = false } 
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origen) });
     const cabeceras = cors(origen);
+    // El portero de antes del cupón y la compra con la llave: no conoce esas rutas.
+    if (sinLoComprado && deLoComprado) return json({ motivo: "no-existe" }, 404, cabeceras);
     const declarado = Number(request.headers.get("Content-Length") ?? "");
     const enc = revisarEncabezado(
       { metodo: request.method, camino: url.pathname, origen, autorizacion: request.headers.get("Authorization"), largoDeclarado: Number.isFinite(declarado) && request.headers.has("Content-Length") ? declarado : null },

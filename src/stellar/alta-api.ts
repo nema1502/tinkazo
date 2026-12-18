@@ -403,7 +403,8 @@ export function textoDelError(e: ErrorDeAlta, decir: (clave: string) => string):
 const claveDe = (tabla: Readonly<Record<string, string>>, motivo: string): string | undefined =>
   Object.prototype.hasOwnProperty.call(tabla, motivo) ? tabla[motivo] : undefined;
 
-function errorDeRespuesta(estado: number, cuerpo: unknown, o: OpcionesDeAlta, propias: Readonly<Record<string, string>> = {}): ErrorDeAlta {
+/** El error de una respuesta del portero, con su clave y sus datos. Lo usa también lo comprado con la llave (`src/llave/comprado.ts`). */
+export function errorDeRespuesta(estado: number, cuerpo: unknown, o: OpcionesDeAlta, propias: Readonly<Record<string, string>> = {}): ErrorDeAlta {
   const c = (cuerpo && typeof cuerpo === "object" ? cuerpo : {}) as Record<string, unknown>;
   let motivo = typeof c.motivo === "string" ? c.motivo.slice(0, 60) : "";
   if (!motivo && estado === 401) motivo = "sesion";
@@ -568,7 +569,7 @@ export function enlaceConMonto(o: Pick<OrdenDePago, "enlace" | "destino" | "nota
 }
 
 /** La orden entera, comprobada dato por dato y contra el producto que se pidió. `null` si algo no cuadra. */
-function leerOrdenDePago(x: unknown, producto: string): OrdenDePago | null {
+export function leerOrdenDePago(x: unknown, producto: string): OrdenDePago | null {
   const o = objeto(x);
   if (!o || !esTexto(o.id) || !ID_ORDEN.test(o.id) || o.producto !== producto) return null;
   const id = o.id;

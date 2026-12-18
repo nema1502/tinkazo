@@ -1,7 +1,7 @@
 import { avatar } from "../avatar";
 import { esc } from "../dom";
 import { type Lang, chooseLang, getLang, onLangChange, t } from "../i18n";
-import { hayCuentaGuardada } from "../llave/sin-resolver";
+import { hayCuentaGuardada, loQueAtiendeRecordado } from "../llave/sin-resolver";
 import { accountUrl, hayModoOficial, network } from "../stellar/config";
 import { grifoApagado, grifoDisponible } from "../stellar/grifo";
 import { PACES, currentPace, paceSeconds, setPace, type Pace } from "../state";
@@ -454,24 +454,107 @@ function esteAparatoSella(persona: string): boolean {
 }
 
 /**
+ * Si el portero atiende el cupón o la compra con la llave (#552), como se pintó la última vez: null hasta la primera vez que se
+ * mira en esta página. Se pregunta de fondo al pintar Tu cuenta en un aparato que sella con la llave, y si cambia, Tu cuenta se
+ * vuelve a pintar.
+ */
+let loCompradoConLlave: { cupon: boolean; venta: boolean } | null = null;
+const NADA_CON_LLAVE = { cupon: false, venta: false };
+let preguntandoLoComprado = false;
+
+/**
+ * Lo que se pinta: lo último que se supo en la página o, la primera vez, lo que el portero contestó en esta pestaña hace menos de
+ * 10 minutos (`llave-comprado.ts` lo recuerda). Así Tu cuenta no pinta sin Sumar sorteos y los suma un momento después. Detrás
+ * del literal de la bandera: sin la llave el armado no lo lleva. Nunca lanza.
+ */
+function ofreceConLlave(): { cupon: boolean; venta: boolean } {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return NADA_CON_LLAVE;
+  if (loCompradoConLlave === null) {
+    try {
+      loCompradoConLlave = loQueAtiendeRecordado(network.name === "mainnet" ? "mainnet" : "testnet", Date.now(), sessionStorage) ?? NADA_CON_LLAVE;
+    } catch {
+      loCompradoConLlave = NADA_CON_LLAVE;
+    }
+  }
+  return loCompradoConLlave;
+}
+
+/** Si Tengo un cupón sale en Tu cuenta: siempre que sale Sumar sorteos, salvo en un aparato con la llave cuyo portero no canjea hoy. */
+function cuponALaVista(view: AccountView): boolean {
+  return !esteAparatoSella(view.address) || ofreceConLlave().cupon;
+}
+
+/**
  * Sumar sorteos y Tengo un cupón, debajo de la red y el saldo: en la red principal, con una cuenta de Google o de correo,
- * el acceso por cupón a la vista y fuera de la demo, el ensayo y el stand. En un aparato que sella con la llave no salen:
- * lo comprado y el cupón suman del lado de la cuenta de Google, y la llave no los puede gastar. Salen aunque la venta esté
- * cerrada: la hoja tiene el regalo si toca, el cupón y el QR Muy pronto.
+ * el acceso por cupón a la vista y fuera de la demo, el ensayo y el stand. En un aparato que sella con la llave salen si el
+ * portero tiene el cupón y la compra con la llave: van a nombre de la cuenta de Tinkazo y se sellan con la llave. Si no los
+ * tiene (o todavía no se sabe), no salen, como antes. Salen aunque la venta esté cerrada: la hoja tiene el regalo si toca, el
+ * cupón y el QR Muy pronto.
  */
 function sumarALaVista(view: AccountView): boolean {
   if (network.name !== "mainnet") return false;
   const via = viaDe(view.label);
   if (via !== "google" && via !== "email") return false;
   if (!altaActiva() || sinGrabar()) return false;
-  return !esteAparatoSella(view.address);
+  if (!esteAparatoSella(view.address)) return true;
+  const o = ofreceConLlave();
+  return o.cupon || o.venta;
 }
 
-function sumarHtml(): string {
+/**
+ * Pregunta de fondo si el portero tiene el cupón y la compra con la llave y, si cambió lo que se pintó, cambia solo la fila de
+ * Sumar sorteos (`ponerSumar`). Si no se sabe (no contestó a tiempo), sigue lo último que se supo.
+ */
+function preguntarLoComprado(s: Open): void {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  if (preguntandoLoComprado) return;
+  preguntandoLoComprado = true;
+  void import("./llave-comprado")
+    .then((m) => m.conoceLoComprado())
+    .then((r) => {
+      preguntandoLoComprado = false;
+      if (r === null) return;
+      const antes = ofreceConLlave();
+      if (r.cupon === antes.cupon && r.venta === antes.venta) return;
+      loCompradoConLlave = { cupon: r.cupon, venta: r.venta };
+      if (s.card.isConnected) ponerSumar(s);
+    })
+    .catch(() => {
+      preguntandoLoComprado = false;
+    });
+}
+
+/**
+ * Pone, cambia o saca la fila de Sumar sorteos sin volver a pintar Tu cuenta: va donde la pinta `paint`, debajo de la red y el
+ * saldo (y de la parte de la llave, si ya está). Lo demás del panel, lo que se está escribiendo y el scroll quedan como estaban, y
+ * si el foco estaba en la fila vieja pasa al mismo botón de la nueva.
+ */
+function ponerSumar(s: Open): void {
+  const cuerpo = s.card.querySelector<HTMLElement>(".acct-body");
+  if (!cuerpo) return;
+  const vieja = cuerpo.querySelector<HTMLElement>(":scope > .acct-sumar");
+  const activo = document.activeElement;
+  const foco = vieja && activo instanceof HTMLElement && vieja.contains(activo) ? (activo.closest<HTMLElement>("[data-k]")?.dataset.k ?? null) : null;
+  const html = sumarALaVista(s.view) ? sumarHtml(cuponALaVista(s.view)) : "";
+  const scroll = cuerpo.scrollTop;
+  if (vieja) {
+    if (html) vieja.insertAdjacentHTML("afterend", html);
+    vieja.remove();
+  } else if (html) {
+    const antes = cuerpo.querySelector(":scope > .ll-panel-lugar") ?? cuerpo.querySelector(":scope > .acct-sec");
+    if (antes) antes.insertAdjacentHTML("afterend", html);
+    else cuerpo.insertAdjacentHTML("afterbegin", html);
+  }
+  cuerpo.scrollTop = scroll;
+  if (foco) cuerpo.querySelector<HTMLElement>(`:scope > .acct-sumar [data-k="${foco}"]`)?.focus({ preventScroll: true });
+}
+
+function sumarHtml(conCupon = true): string {
   return (
     `<div class="hoja acct-sumar">` +
     `<button type="button" class="cuadro" data-k="sumar" data-ico="mas">${esc(t("cupoOfSumar"))}</button>` +
-    `<button type="button" class="cuadro" data-k="cupon" data-ico="etiqueta">${esc(t("altaTengoCupon"))}</button></div>`
+    (conCupon ? `<button type="button" class="cuadro" data-k="cupon" data-ico="etiqueta">${esc(t("altaTengoCupon"))}</button>` : "") +
+    `</div>`
   );
 }
 
@@ -535,7 +618,7 @@ function paint(s: Open): void {
       : `<span class="acct-badge net${mainnet ? " main" : ""}">${esc(t(mainnet ? "acctNetMain" : "acctNetTest"))}</span>`) + `${sinGrifo}${balance}</div>` +
     (fund ? `<div class="acct-badges">${fund}</div>` : "") +
     `<a class="acct-link" data-k="explorer" href="${esc(accountUrl(view.address))}" target="_blank" rel="noopener">${esc(t("fundExplorer"))}</a></section>` +
-    (sumarALaVista(view) ? sumarHtml() : "") +
+    (sumarALaVista(view) ? sumarHtml(cuponALaVista(view)) : "") +
     // Cargar saldo, monedas, tiendita y plan del equipo: cada una detrás de su bandera (nada sale con todas apagadas).
     (modoDeRampa() === "apagada" ? "" : saldoHtml({ aviso: s.aviso }, t)) +
     (s.cuenta === null ? "" : monedasHtml(s.cuenta, t) + tienditaHtml(s.cuenta, { idioma: getLang(), qr: s.tiendaQr }, t)) +
@@ -561,6 +644,8 @@ function paint(s: Open): void {
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): Sellás con este celular y sus aparatos. Sin
   // una cuenta de sellar guardada en este aparato esa parte no sale, así que tampoco se baja.
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && newBody && esteAparatoSella(view.address)) void import("./llave-sello").then((m) => m.llaveEnElPanel(newBody)).catch(() => undefined);
+  // El cupón y la compra con la llave (#552): si todavía no se sabe si el portero los tiene, se pregunta de fondo.
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esteAparatoSella(view.address)) preguntarLoComprado(s);
   if (newBody) newBody.scrollTop = scroll;
   // El código de la tiendita: la cuenta, en QR, para mostrarla en el stand.
   const qr = card.querySelector<HTMLImageElement>("img.tienda-qr");

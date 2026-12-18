@@ -124,14 +124,14 @@ export function unirAlEntrar(c: ContextoLlave, p: { persona: string; huella: str
 }
 
 /** La carga de la sesión, con su mac bueno. Que siga vigente se mira después, con la fila de la persona, en el tramo que escribe. */
-async function sesionDe(sesion: string | null, c: ContextoLlave): Promise<{ ok: true; carga: CargaDeSesion } | { ok: false; respuesta: Respuesta }> {
+export async function sesionDe(sesion: string | null, c: ContextoLlave): Promise<{ ok: true; carga: CargaDeSesion } | { ok: false; respuesta: Respuesta }> {
   if (sesion === null) return { ok: false, respuesta: error("sesion", { razon: "forma" }) };
   const s = await leerSesion(sesion, c.claves.sesion);
   return s.ok ? s : { ok: false, respuesta: error("sesion", { razon: s.razon }) };
 }
 
 /** La fila de la persona de una sesión que sigue vigente, o el 401 que corresponde. Síncrono. */
-function personaVigente(carga: CargaDeSesion, personas: Personas, ahora: number): { ok: true; fila: FilaPersona } | { ok: false; respuesta: Respuesta } {
+export function personaVigente(carga: CargaDeSesion, personas: Personas, ahora: number): { ok: true; fila: FilaPersona } | { ok: false; respuesta: Respuesta } {
   const fila = personas.leer(carga.p);
   const v = vigente(carga, fila, ahora);
   if (!v.ok || !fila) return { ok: false, respuesta: error("sesion", { razon: v.ok ? "cortada" : v.razon }) };

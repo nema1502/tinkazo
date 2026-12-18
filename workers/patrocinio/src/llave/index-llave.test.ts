@@ -12,7 +12,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_CUERPO, NOMBRES_DE_RUTAS, RUTAS, type RutaLlave, problemaDeRespuesta } from "../../../../src/llave/contrato-portero";
 import { sqlDePrueba, sqlQueFallaEn } from "../sqlite-prueba";
 import { leerDesafio } from "./desafio";
-import { DESAFIOS_POR_IP_HORA, FRENO_IP_MAX, FrenoPorIp, TOPE_DESAFIOS_VIGENCIA_MS, atenderLlave, leerConTope, olvidarTopeDeDesafios } from "./index-llave";
+import {
+  DESAFIOS_POR_IP_HORA,
+  FRENO_IP_MAX,
+  FrenoPorIp,
+  TOPE_DESAFIOS_VIGENCIA_MS,
+  VIDA_DE_LO_COMPRADO_MS,
+  atenderLlave,
+  leerConTope,
+  olvidarLoCompradoDelNodo,
+  olvidarTopeDeDesafios,
+} from "./index-llave";
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class {
@@ -32,6 +42,7 @@ vi.mock("./redes", async (importOriginal) => {
 });
 afterEach(() => {
   fila.desplegadorPrincipal = null;
+  olvidarLoCompradoDelNodo();
 });
 
 const { default: trabajador, Patrocinio } = await import("../index");
@@ -93,6 +104,10 @@ const CUERPOS: Record<RutaLlave, unknown> = {
   sellar: { cuenta: C, func: "AAAA", auth: "AAAA" },
   sello: null,
   unir: { pollar: "pollar-token-de-prueba-1234567890" },
+  cupon: { cupon: "ABCD-EFGH-JKMN" },
+  orden: { producto: "p10" },
+  pago: { orden: "ABCD2345" },
+  comprado: null,
 };
 
 let ipDePrueba = 0;
@@ -455,6 +470,48 @@ describe("el exporte, el estado y el relleno de huellas", () => {
     expect(sinClave.status).toBe(401);
     const prueba = montar({ RED: "testnet", ADMIN_TOKEN: ADMIN, CORREO_SECRETO_V1: "c".repeat(40) });
     expect((await conAdmin(prueba.env, "/v1/admin/regalos/huellas", { despues: 0, cuantos: 5 })).status).toBe(404);
+  });
+});
+
+describe("lo que se atiende hoy con la llave (ruta 14), sin sesión", () => {
+  it("cada nodo lo pregunta al objeto como mucho una vez cada diez segundos, y las preguntas a la vez esperan la misma", async () => {
+    const m = montar(PRUEBA_LOCAL);
+    let ahora = 1_000_000;
+    let llamadas = 0;
+    const objeto = () => async () => {
+      llamadas++;
+      return { estado: 200, cuerpo: { cupon: true, venta: false } };
+    };
+    const preguntar = () => atenderLlave(pedido("comprado"), m.env as never, objeto, () => ahora);
+    const juntas = await Promise.all([preguntar(), preguntar(), preguntar()]);
+    for (const r of juntas) expect(await r?.json()).toEqual({ cupon: true, venta: false });
+    expect(llamadas).toBe(1);
+    ahora += VIDA_DE_LO_COMPRADO_MS - 1;
+    expect((await preguntar())?.status).toBe(200);
+    expect(llamadas).toBe(1);
+    ahora += 1;
+    expect((await preguntar())?.status).toBe(200);
+    expect(llamadas).toBe(2);
+  });
+
+  it("una pregunta que lanza no se recuerda: la siguiente vuelve a ir al objeto", async () => {
+    const m = montar(PRUEBA_LOCAL);
+    let falla = true;
+    let llamadas = 0;
+    const objeto = () => async () => {
+      llamadas++;
+      if (falla) throw new Error("caido");
+      return { estado: 200, cuerpo: { cupon: false, venta: false } };
+    };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await atenderLlave(pedido("comprado"), m.env as never, objeto))?.status).toBe(500);
+    } finally {
+      error.mockRestore();
+    }
+    falla = false;
+    expect((await atenderLlave(pedido("comprado"), m.env as never, objeto))?.status).toBe(200);
+    expect(llamadas).toBe(2);
   });
 });
 

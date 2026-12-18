@@ -340,8 +340,74 @@ function accionesDe(p: PaginaDelSello): AccionesDeLaPagina {
   return {
     ...accionesSinLista(document.getElementById("btn-freeze")),
     sellar: () => p.sellar(),
-    otraForma: (o) => p.sellar({ sinLlave: true, ...(o?.cupon ? { cupon: true } : {}) }),
+    otraForma: (o) => (o?.cupon ? cuponDesdeElSello(p) : p.sellar({ sinLlave: true })),
   };
+}
+
+/** Usar un cupón desde F8 está averiguando si el portero lo atiende: el botón de sellar dice Revisando… y otro toque no hace nada. */
+let cuponEnCamino = false;
+
+/**
+ * Lo más que Usar un cupón desde F8 averigua si el portero lo atiende, sumando bajar su trozo (`llave-comprado.ts`) y la pregunta
+ * (que tiene su propio tope de un segundo y medio). Pasado eso, como antes: la caja del cupón por el camino de siempre.
+ */
+export const TOPE_DEL_CUPON_MS = 4_000;
+
+/**
+ * Usar un cupón desde Te quedaste sin sorteos oficiales (F8). Con el cupón con la llave en el portero (#552), el cupón va a nombre
+ * de la cuenta de Tinkazo y, si sumó, se vuelve a sellar con la llave. Si el portero no lo atiende o no contestó en un segundo y
+ * medio, como antes: se sella esa vez por el camino de siempre, con la caja del cupón. Mientras se averigua, el botón de sellar
+ * dice Revisando… (apagado) y otro toque de Usar un cupón no arranca nada: nunca una pantalla quieta sin aviso ni dos caminos.
+ * Todo lo que averigua tiene tope (`TOPE_DEL_CUPON_MS`): si el trozo no baja a tiempo, también como antes, y lo que llegue después
+ * ya no abre nada.
+ */
+function cuponDesdeElSello(p: PaginaDelSello): void {
+  if (cuponEnCamino) return;
+  cuponEnCamino = true;
+  const btn = document.getElementById("btn-freeze") as HTMLButtonElement | null;
+  if (btn) pintarRevisando(btn, laLlave());
+  let hecho = false;
+  /** Termina lo que se averigua: el botón vuelve. Devuelve `false` si ya había terminado (por el tope, o por la respuesta). */
+  const terminar = (): boolean => {
+    if (hecho) return false;
+    hecho = true;
+    clearTimeout(tope);
+    cuponEnCamino = false;
+    if (btn) soltarRevisando(btn);
+    return true;
+  };
+  const comoAntes = (): void => {
+    if (terminar()) p.sellar({ sinLlave: true, cupon: true });
+  };
+  const tope = setTimeout(comoAntes, TOPE_DEL_CUPON_MS);
+  void import("./llave-comprado")
+    .then(async (m) => {
+      if (hecho) return;
+      const llave = await m.loCompradoConLaLlave(btn);
+      if (!llave?.ofrece.cupon) {
+        comoAntes();
+        return;
+      }
+      if (!terminar()) return;
+      if (await m.abrirCuponConLaLlave(llave)) p.sellar();
+    })
+    .catch(comoAntes);
+}
+
+/** Si ya se preguntó en esta página lo que el portero atiende con la llave (`adelantarLoComprado`). */
+let loCompradoAdelantado = false;
+
+/**
+ * En un aparato que sella con la llave, pregunta de fondo lo que el portero atiende (el cupón y la compra), una vez por página:
+ * así Tu cuenta, Sumar sorteos y Usar un cupón ya lo tienen y no esperan ni saltan. Si el módulo no bajó, se prueba en la próxima
+ * pintada. Nunca lanza.
+ */
+function adelantarLoComprado(): void {
+  if (loCompradoAdelantado) return;
+  loCompradoAdelantado = true;
+  void import("./llave-comprado")
+    .then((m) => m.adelantarLoComprado())
+    .catch(() => void (loCompradoAdelantado = false));
 }
 
 /**
@@ -542,6 +608,7 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
   lp.vigilar(datosDeLaPagina, repintar);
   // Para quien opera y para el auditor: el camino que tomaría el toque de ahora.
   btn.dataset.llaveCamino = lp.camino(datos);
+  if (btn.dataset.llaveCamino === "llave") adelantarLoComprado();
   return tomaElBoton();
 }
 
@@ -570,6 +637,7 @@ export function pintarElBoton(btn: HTMLButtonElement): void {
     estadoSinResolver = null;
   }
   if (lp && btn.dataset.llaveCamino === "llave" && lp.estadoDelBoton() === "revisando") pintarRevisando(btn, lp);
+  else if (cuponEnCamino) pintarRevisando(btn, lp);
   else soltarRevisando(btn);
   if (lp) seguirElToque(btn, lp);
 }

@@ -186,6 +186,11 @@ export interface LlaveDeLaPagina {
   /** Lo mismo con Google de por medio (la pantalla de confirmar, para entrar). `alSaber` se llama cuando ya están anotadas. */
   buscarMisCuentas(acciones: AccionesDeLaPagina, alSaber: () => void): void;
   /**
+   * La sesión del portero de quien está adentro, para el cupón y la compra con la llave (#552): la de la pestaña si sirve y, si
+   * no, Confirmá que sos vos con Google. null si cierra la pantalla sin entrar. Nunca lanza.
+   */
+  sesionConGoogle(acciones: AccionesDeLaPagina): Promise<string | null>;
+  /**
    * La parte de la llave en el panel de la cuenta: Sellás con este celular, Tus sorteos oficiales, los premios en dólares,
    * Tus aparatos y Ya no uso este aparato (pide Google otra vez). Solo si este aparato sella con la llave.
    */
@@ -916,6 +921,31 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     };
   }
 
+  function sesionConGoogle(acciones: AccionesDeLaPagina): Promise<string | null> {
+    const deAhora = (): string | null => sesionGuardada(red, ahora(), undefined, o.pestana, persona())?.sesion ?? null;
+    const ya = deAhora();
+    if (ya) return Promise.resolve(ya);
+    return new Promise((resolver) => {
+      /** La que acaba de entregar el portero, por si la pestaña no la pudo guardar (almacén lleno o bloqueado). */
+      let entregada: string | null = null;
+      const m = abrir({ p: "buscar", fase: "confirmar" }, acciones, (a, _ev, mm) => {
+        if (a === "volver-a-la-lista" || a === "buscar-otra-vez") mm.cerrar();
+      });
+      // Se cierre como se cierre (Volver, Escape, Cerrar sesión u otra pantalla que se abre encima), dice la sesión que quedó.
+      const cerrar = m.cerrar;
+      m.cerrar = () => {
+        const abierta = m.abierta;
+        cerrar();
+        if (abierta) resolver(deAhora() ?? entregada);
+      };
+      alGoogle = (r) => {
+        if (!m.abierta || r.tipo !== "sesion") return;
+        if (!r.guardada) entregada = r.sesion.sesion;
+        m.cerrar();
+      };
+    });
+  }
+
   function abrirAparato(acciones: AccionesDeLaPagina): void {
     let token: TokenDeGoogle | null = null;
     let sesion: SesionDelPortero | null = guardadaDeAhora();
@@ -1325,6 +1355,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     cuentaDeEsteAparato,
     refrescarMisCuentas,
     buscarMisCuentas,
+    sesionConGoogle,
     panel,
   };
 }

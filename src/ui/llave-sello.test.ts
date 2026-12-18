@@ -22,6 +22,22 @@ const h = vi.hoisted(() => ({
   quien: "GAAA",
   /** Lo que tarda en mirarse el aparato. */
   aparato: (async () => ({ enApp: false, puedeSellar: true, tipo: "celular" })) as () => Promise<unknown>,
+  /** El cupón y la compra con la llave (#552): cuántas veces se adelantó y se pidió, y lo que contesta. */
+  adelantos: 0,
+  pedidosDeLoComprado: 0,
+  loComprado: (async () => null) as () => Promise<unknown>,
+  cupones: 0,
+}));
+vi.mock("./llave-comprado", () => ({
+  adelantarLoComprado: () => void h.adelantos++,
+  loCompradoConLaLlave: () => {
+    h.pedidosDeLoComprado++;
+    return h.loComprado();
+  },
+  abrirCuponConLaLlave: async () => {
+    h.cupones++;
+    return false;
+  },
 }));
 
 /** La cuenta de sellar de este aparato: una C de verdad (la forma que toma el módulo). */
@@ -133,6 +149,10 @@ beforeEach(() => {
   h.contados = [];
   h.quien = "GAAA";
   h.aparato = async () => ({ enApp: false, puedeSellar: true, tipo: "celular" });
+  h.adelantos = 0;
+  h.pedidosDeLoComprado = 0;
+  h.loComprado = async () => null;
+  h.cupones = 0;
   document.body.innerHTML = `<button id="btn-freeze">Sellar la lista</button><div id="seal-status"></div>`;
   localStorage.clear();
   // Este aparato tiene una cuenta de sellar guardada: el camino preliminar es la llave.
@@ -1043,5 +1063,97 @@ describe("en una compu compartida", () => {
     h.quien = "GAAA";
     expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
     expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
+  });
+});
+
+describe("el cupón y la compra con la llave (#552)", () => {
+  it("con el camino de la llave, la página pregunta de fondo lo que atiende el portero, una sola vez", async () => {
+    h.lp = llaveFalsa();
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.adelantos).toBe(1);
+  });
+
+  it("con otro camino no pregunta nada", async () => {
+    h.lp = llaveFalsa({ camino: () => "proveedor" });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.adelantos).toBe(0);
+  });
+
+  it("Usar un cupón desde F8 dice Revisando en el botón mientras averigua, y otro toque no arranca nada", async () => {
+    let acciones: { otraForma: (o?: { cupon?: boolean }) => void } | null = null;
+    h.lp = {
+      ...llaveFalsa({ camino: () => "salir-de-la-app" }),
+      mostrarFallo: (_f: string, a: unknown) => void (acciones = a as typeof acciones),
+    };
+    let contestar: (v: unknown) => void = () => undefined;
+    h.loComprado = () => new Promise((r) => (contestar = r));
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = { ...paginaFalsa(), sellos: [] as unknown[], sellar: (o?: unknown) => void p.sellos.push(o ?? null) };
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(acciones).not.toBeNull();
+    const a = acciones as unknown as { otraForma: (o?: { cupon?: boolean }) => void };
+    a.otraForma({ cupon: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(boton().disabled).toBe(true);
+    expect(boton().textContent).toBe(textoDeLaLlave("llRevisando", "es"));
+    a.otraForma({ cupon: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.pedidosDeLoComprado).toBe(1);
+    // El portero tiene el cupón con la llave: se abre su ventana y el botón vuelve.
+    contestar({ ofrece: { cupon: true, venta: false }, canjear: async () => ({ ok: false }) });
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.cupones).toBe(1);
+    expect(boton().dataset.llave).toBeUndefined();
+    expect(boton().disabled).toBe(false);
+    expect(p.sellos).toEqual([]);
+    // Ya terminó: otro toque vuelve a averiguar. Sin el cupón en el portero, como antes: el camino de siempre con la caja del cupón.
+    h.loComprado = async () => null;
+    a.otraForma({ cupon: true });
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.pedidosDeLoComprado).toBe(2);
+    expect(p.sellos).toEqual([{ sinLlave: true, cupon: true }]);
+    expect(boton().dataset.llave).toBeUndefined();
+  });
+
+  it("si averiguar no termina, al tope sigue como antes con la caja del cupón, y lo que llega tarde no abre nada", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    let acciones: { otraForma: (o?: { cupon?: boolean }) => void } | null = null;
+    h.lp = {
+      ...llaveFalsa({ camino: () => "salir-de-la-app" }),
+      mostrarFallo: (_f: string, a: unknown) => void (acciones = a as typeof acciones),
+    };
+    let contestar: (v: unknown) => void = () => undefined;
+    h.loComprado = () => new Promise((r) => (contestar = r));
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    const p = { ...paginaFalsa(), sellos: [] as unknown[], sellar: (o?: unknown) => void p.sellos.push(o ?? null) };
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    const a = acciones as unknown as { otraForma: (o?: { cupon?: boolean }) => void };
+    a.otraForma({ cupon: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boton().disabled).toBe(true);
+    expect(p.sellos).toEqual([]);
+    // Nunca Revisando para siempre: pasado el tope, el camino de siempre con la caja del cupón, y el botón vuelve.
+    await vi.advanceTimersByTimeAsync(m.TOPE_DEL_CUPON_MS + 10);
+    expect(p.sellos).toEqual([{ sinLlave: true, cupon: true }]);
+    expect(boton().dataset.llave).toBeUndefined();
+    // Lo que contesta tarde ya no abre la ventana del cupón con la llave ni sella otra vez: un solo camino.
+    contestar({ ofrece: { cupon: true, venta: false }, canjear: async () => ({ ok: true }) });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.cupones).toBe(0);
+    expect(p.sellos).toEqual([{ sinLlave: true, cupon: true }]);
   });
 });

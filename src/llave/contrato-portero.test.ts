@@ -75,6 +75,10 @@ const CUERPOS: Record<RutaLlave, unknown> = {
   sellar: { cuenta: C, func: FUNC, auth: AUTH },
   sello: null,
   unir: { pollar: DEL_PROVEEDOR },
+  cupon: { cupon: "ABCD-EFGH-JKMN" },
+  orden: { producto: "p10" },
+  pago: { orden: "ABCD2345" },
+  comprado: null,
 };
 
 describe("los formatos", () => {
@@ -170,10 +174,11 @@ describe("lo que piden las rutas", () => {
     expect(validarConsultaSello({ cuenta: C, nonce: "1" }).ok).toBe(true);
   });
 
-  it("las rutas: diez, con su método y su sesión", () => {
-    expect([...NOMBRES_DE_RUTAS].sort()).toEqual(["cerrar-sesiones", "crear", "desafio", "entrar", "estado", "perdida", "regalo", "sellar", "sello", "unir"]);
-    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].metodo === "GET").sort()).toEqual(["estado", "sello"]);
-    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === true).sort()).toEqual(["cerrar-sesiones", "estado", "regalo", "unir"]);
+  it("las rutas: catorce, en su orden, con su método y su sesión", () => {
+    // El orden es el de su número: unir es la 10, el cupón, la orden y el pago la 11 a la 13, y lo que se atiende la 14.
+    expect(NOMBRES_DE_RUTAS).toEqual(["desafio", "entrar", "estado", "regalo", "crear", "perdida", "cerrar-sesiones", "sellar", "sello", "unir", "cupon", "orden", "pago", "comprado"]);
+    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].metodo === "GET").sort()).toEqual(["comprado", "estado", "sello"]);
+    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === true).sort()).toEqual(["cerrar-sesiones", "cupon", "estado", "orden", "pago", "regalo", "unir"]);
     expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === "opcional")).toEqual(["crear"]);
     expect(rutaDeCamino("/v1/llave/crear")).toBe("crear");
     for (const malo of ["/v1/llave/", "/v1/llave/crear/", "/v1/llave/toString", "/v1/llave/__proto__", "/v1/alta/crear"]) expect(rutaDeCamino(malo), malo).toBeNull();
@@ -225,6 +230,17 @@ const ESTADO_EN_EL_CONTRATO: Record<Motivo, number> = {
   "otra-cuenta": 409,
   "union-ocupada": 409,
   pollar: 502,
+  "cupon-no-existe": 404,
+  "cupon-vencido": 410,
+  "cupon-anulado": 410,
+  "cupon-usado": 409,
+  "lote-usado": 409,
+  intentos: 429,
+  producto: 400,
+  "venta-pausada": 503,
+  "fuera-del-piloto": 503,
+  orden: 404,
+  "orden-cerrada": 410,
 };
 const PROPIOS_EN_EL_CONTRATO: Record<RutaLlave, Motivo[]> = {
   desafio: [],
@@ -238,6 +254,11 @@ const PROPIOS_EN_EL_CONTRATO: Record<RutaLlave, Motivo[]> = {
   sellar: ["no-permitida", "vencimiento", "firma", "fallaria", "sin-sorteos", "llave-desconocida", "llave-perdida", "cuenta-alterada", "firma-vieja", "ronda-cerca", "nonce-repetido", "en-curso", "cupo-mes", "bolsa", "ocupado", "archivado", "red", "bloqueada"],
   sello: [],
   unir: ["sesion", "otra-cuenta", "union-ocupada", "pollar", "freno"],
+  // 18-dic (#552): lo comprado y el cupón con la llave.
+  cupon: ["sesion", "intentos", "cupon-no-existe", "cupon-vencido", "cupon-anulado", "cupon-usado", "lote-usado"],
+  orden: ["sesion", "producto", "venta-pausada", "fuera-del-piloto", "bolsa"],
+  pago: ["sesion", "orden", "orden-cerrada", "red"],
+  comprado: [],
 };
 const COMUNES: Motivo[] = ["cuerpo", "forma", "no-existe", "metodo", "origen", "ip", "apagado", "interno"];
 

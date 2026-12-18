@@ -10,6 +10,8 @@ import { enPractica, sinGrabar } from "../ensayo-modo";
 import { activeWallet } from "../stellar/wallet-lite";
 import type { EstadoOficial } from "../stellar/wallet-pollar";
 import type { Acceso, Bienvenida, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
+import type { LoCompradoDeLaLlave } from "../llave/comprado";
+import type { LoCompradoConLaLlave } from "./llave-comprado";
 import type { Para } from "./cuenta-lista-estado";
 import type { OpcionesDelPaso } from "./cuenta-lista";
 import {
@@ -617,12 +619,47 @@ export async function abrirParaElError(para: "sello" | "sorteo", volverA: HTMLEl
 export async function abrirElCupon(desde: import("./sumar-sorteos-vista").DesdeDeLaHoja, volverA: HTMLElement | null = null): Promise<boolean> {
   if (desde === "sello") return abrirParaElError("sello", volverA, { cupon: "escribir" });
   if (!aplica()) return false;
+  // En un aparato que sella con la llave, el cupón va a nombre de la cuenta de Tinkazo (#552), si el portero lo tiene. Si no lo
+  // tiene o no contestó, nunca el cupón de la cuenta de Google, que la llave no puede gastar: se dice que no se pudo, como abrir
+  // Sumar sorteos.
+  if (await selloConLaLlave(billetera()?.address ?? null)) {
+    const llave = await loCompradoConLaLlave(volverA);
+    if (llave?.ofrece.cupon) return cuponConLaLlave(llave);
+    avisarQueNoCargo();
+    return false;
+  }
   return abrirPaso("entrada", { volverA, cupon: "escribir", ...(alSorteo() ? { aPedido: "otro" as const } : {}) });
 }
 
 /**
- * Si este aparato sella con la llave de quien está adentro (detrás de `VITE_LLAVE`), como lo mira Tu cuenta. Lo comprado
- * y el cupón suman del lado de la cuenta de Google o de correo, y la llave todavía no los puede gastar. Nunca lanza.
+ * El cupón y la compra con la llave (#552): a nombre de la cuenta de Tinkazo de quien está adentro y para sellar con la llave,
+ * con lo que el portero atiende hoy (`ofrece`). null si no atiende nada o no contestó a tiempo (el portero de antes, la llave
+ * apagada en él, una pausa): entonces el aparato que sella con la llave no los ofrece, como antes. Detrás del literal de la
+ * bandera: sin la llave el armado no baja nada. Nunca lanza.
+ */
+async function loCompradoConLaLlave(volverA: HTMLElement | null): Promise<LoCompradoConLaLlave | null> {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return null;
+  try {
+    return await (await import("./llave-comprado")).loCompradoConLaLlave(volverA);
+  } catch {
+    return null;
+  }
+}
+
+/** Tengo un cupón con la llave: su ventana. `true` si sumó sorteos. Nunca lanza. */
+async function cuponConLaLlave(llave: Pick<LoCompradoDeLaLlave, "canjear">): Promise<boolean> {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  try {
+    return await (await import("./llave-comprado")).abrirCuponConLaLlave(llave);
+  } catch {
+    avisarQueNoCargo();
+    return false;
+  }
+}
+
+/**
+ * Si este aparato sella con la llave de quien está adentro (detrás de `VITE_LLAVE`), como lo mira Tu cuenta. Con la llave, el
+ * cupón y la compra van por sus rutas (`loCompradoConLaLlave`), y sin ellas no se ofrecen. Nunca lanza.
  */
 async function selloConLaLlave(cuenta: string | null): Promise<boolean> {
   if (!cuenta || !(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
@@ -639,8 +676,8 @@ async function selloConLaLlave(cuenta: string | null): Promise<boolean> {
  * (`sumar-sorteos.ts`), con el servidor de las altas y la sesión de ahora. La abren la ventana «Se te acabaron los
  * sorteos oficiales» (`desde: "sello"`), la línea del cupo (`"ficha"`, lo que vale sin decir nada) y Tu cuenta
  * (`"cuenta"`). Se abre también sin la venta a la vista, con lo que no se compra (el regalo y el cupón) y el QR Muy
- * pronto. En un aparato que sella con la llave, la hoja no ofrece pagar ni el cupón (la llave no los puede gastar): el
- * regalo del mes y el QR Muy pronto. Fuera de Oficial con una cuenta de Google o de correo no abre nada. Lo que elige la
+ * pronto. En un aparato que sella con la llave, pagar y el cupón van a nombre de la cuenta de Tinkazo y se sellan con la llave
+ * (#552), si el portero los tiene: si no, la hoja no los ofrece (el regalo del mes y el QR Muy pronto). Fuera de Oficial con una cuenta de Google o de correo no abre nada. Lo que elige la
  * persona sigue acá: pagar abre la ventana de los paquetes (`pago-paquete.ts`) con el producto y la cantidad, el cupón
  * abre su campo en «Dejá tu cuenta lista» (como al entrar, salvo desde el sello) y Prueba pasa a Prueba. Devuelve `true`
  * si sumó sorteos, por el pago, el cupón o el regalo. Nunca lanza.
@@ -681,13 +718,15 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
     const acceso = fuenteDelAcceso(sesion);
     const conAcceso = typeof acceso === "object" ? acceso : null;
     const cuenta = ui.currentSession()?.address ?? null;
-    // Con la llave, ni la venta ni el cupón: lo que sumen no lo puede gastar.
+    // Con la llave, el cupón y la compra van a nombre de la cuenta de Tinkazo (#552), si el portero los tiene. Si no, ni la venta
+    // ni el cupón: lo que sumen no lo podría gastar.
     const conLlave = await selloConLaLlave(cuenta);
+    const llave = conLlave ? await loCompradoConLaLlave(volverA) : null;
     // La venta: solo con la compra a la vista (las tres de `AccesoDelPaso` existen solo así). Sin ella no se pregunta nada.
-    const venta =
-      !conLlave && conAcceso?.oferta && conAcceso.orden && conAcceso.pago ? { oferta: conAcceso.oferta, orden: conAcceso.orden, pago: conAcceso.pago, saldo: conAcceso.saldo } : null;
-    // La compra con QR, solo con su bandera en el build: apagada, no se baja nada ni se pregunta nada.
-    const qr = venta && conAcceso && compraQrActiva() ? await compraConQr(wp, ui, sesion, { oferta: venta.oferta, refrescarCupo: () => conAcceso.refrescarCupo() }) : null;
+    const compra = llave?.ofrece.venta ? { orden: llave.orden, pago: llave.pago } : !conLlave && conAcceso?.orden && conAcceso.pago ? { orden: conAcceso.orden, pago: conAcceso.pago } : null;
+    const venta = conAcceso?.oferta && compra ? { oferta: conAcceso.oferta, orden: compra.orden, pago: compra.pago, saldo: conAcceso.saldo } : null;
+    // La compra con QR, solo con su bandera en el build: apagada, no se baja nada ni se pregunta nada. Con la llave, no.
+    const qr = venta && conAcceso && !conLlave && compraQrActiva() ? await compraConQr(wp, ui, sesion, { oferta: venta.oferta, refrescarCupo: () => conAcceso.refrescarCupo() }) : null;
     // Con una compra con QR ya cargada el dinero puede estar en camino: Tu compra la retoma donde quedó.
     const enCurso = qr?.compraQr.abierta?.cargada ? qr.compraQr.abierta.producto : null;
     if (qr && enCurso) {
@@ -697,7 +736,7 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
     const eleccion = await hoja.abrirHojaDeSumar({
       desde,
       venta: venta !== null,
-      cupon: altaActiva() && !conLlave,
+      cupon: altaActiva() && (!conLlave || llave?.ofrece.cupon === true),
       qrActiva: compraQrActiva(),
       puedePrueba: () => modo.puedeCambiarDeModo(),
       regalo: async () => (await leerElRegalo()).disponible,
@@ -709,14 +748,15 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
         return o.paquetes.length > 0 || ofertaContesto() ? o : null;
       },
       // Desde el sello y la ficha ya tiene acceso: por eso llegó ahí. Desde Tu cuenta, lo que ya leyó la línea del cupo.
-      acceso: desde === "cuenta" ? () => accesoDeLaCuenta(cuenta) : async () => true,
+      // Con la llave no hace falta un acceso de la cuenta de Google: lo de la llave es de la persona.
+      acceso: desde === "cuenta" && !llave ? () => accesoDeLaCuenta(cuenta) : async () => true,
       recibir: () => recibirRegalo(),
     });
     switch (eleccion.que) {
       case "regalo":
         return true;
       case "cupon":
-        if (conLlave) return false;
+        if (conLlave) return llave?.ofrece.cupon ? await cuponConLaLlave(llave) : false;
         return await abrirElCupon(desde, volverA);
       case "prueba":
         modo.practicarEnPrueba();

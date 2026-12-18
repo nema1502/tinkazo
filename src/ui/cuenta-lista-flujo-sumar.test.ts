@@ -24,6 +24,12 @@ const h = vi.hoisted(() => ({
   llave: false,
   contesto: true,
   vacia: false,
+  /** El cupón y la compra con la llave (#552): null si el portero no los tiene. */
+  loComprado: null as null | { canjear: ReturnType<typeof vi.fn>; orden: ReturnType<typeof vi.fn>; pago: ReturnType<typeof vi.fn>; ofrece: { cupon: boolean; venta: boolean } },
+  cuponesConLlave: [] as unknown[],
+  cuponConLlave: true,
+  /** Cuántas veces se dijo que no se pudo cargar. */
+  noCargo: 0,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -84,6 +90,17 @@ vi.mock("./pago-paquete", () => ({
     return h.pagado;
   },
 }));
+vi.mock("./aviso-no-cargo", async (orig) => ({
+  ...(await orig<typeof import("./aviso-no-cargo")>()),
+  avisarQueNoCargo: () => void h.noCargo++,
+}));
+vi.mock("./llave-comprado", () => ({
+  loCompradoConLaLlave: async () => h.loComprado,
+  abrirCuponConLaLlave: async (l: unknown) => {
+    h.cuponesConLlave.push(l);
+    return h.cuponConLlave;
+  },
+}));
 vi.mock("./cuenta-lista", () => ({
   abrirCuentaLista: async (_w: unknown, _acc: unknown, op: unknown) => {
     h.pasos.push(op);
@@ -106,6 +123,10 @@ beforeEach(() => {
   h.llave = false;
   h.contesto = true;
   h.vacia = false;
+  h.loComprado = null;
+  h.cuponesConLlave = [];
+  h.cuponConLlave = true;
+  h.noCargo = 0;
   vi.unstubAllEnvs();
 });
 
@@ -188,7 +209,7 @@ describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
     await expect(h.hojas[0]?.oferta()).resolves.toEqual({ alta: null, paquetes: [] });
   });
 
-  it("en un aparato que sella con la llave, la hoja no ofrece pagar ni el cupón: lo comprado y el cupón no le sirven a la llave", async () => {
+  it("en un aparato que sella con la llave y un portero sin el cupón y la compra con la llave, la hoja no ofrece pagar ni el cupón", async () => {
     vi.stubEnv("VITE_LLAVE", "1");
     h.llave = true;
     for (const desde of ["sello", "ficha", "cuenta"] as const) {
@@ -212,6 +233,74 @@ describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
     await flujo.abrirSumarSorteos({ desde: "ficha" });
     expect(h.hojas[0]?.venta).toBe(true);
     expect(h.hojas[0]?.cupon).toBe(true);
+  });
+
+  it("en un aparato que sella con la llave y un portero con el cupón y la compra con la llave, la hoja los ofrece y van por la llave", async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    h.llave = true;
+    const llave = { canjear: vi.fn(), orden: vi.fn(async () => ({ ok: true })), pago: vi.fn(async () => ({ ok: true })), ofrece: { cupon: true, venta: true } };
+    h.loComprado = llave;
+    for (const desde of ["sello", "ficha", "cuenta"] as const) {
+      h.hojas = [];
+      await flujo.abrirSumarSorteos({ desde });
+      expect(h.hojas[0]?.venta, desde).toBe(true);
+      expect(h.hojas[0]?.cupon, desde).toBe(true);
+      // Con la llave no hace falta el acceso de la cuenta de Google: también desde Tu cuenta.
+      await expect(h.hojas[0]?.acceso(), desde).resolves.toBe(true);
+    }
+    // Pagar: la ventana de los paquetes pide la orden y el pago a la llave, nunca a la cuenta de Google.
+    h.eleccion = { que: "pagar", producto: UNIDAD, cantidad: 3 };
+    await expect(flujo.abrirSumarSorteos({ desde: "ficha" })).resolves.toBe(true);
+    const [compra] = h.paquetes[0] as [{ orden: (p: string, n?: number) => Promise<unknown>; pago: (id: string) => Promise<unknown> }];
+    await compra.orden("unidad", 3);
+    await compra.pago("ABCD2345");
+    expect(llave.orden).toHaveBeenCalledWith("unidad", 3);
+    expect(llave.pago).toHaveBeenCalledWith("ABCD2345");
+    // El cupón: la ventana del cupón con la llave, y no el campo de Dejá tu cuenta lista.
+    h.eleccion = { que: "cupon" };
+    await expect(flujo.abrirSumarSorteos({ desde: "sello" })).resolves.toBe(true);
+    expect(h.cuponesConLlave).toEqual([llave]);
+    expect(h.pasos).toEqual([]);
+    h.cuponConLlave = false;
+    await expect(flujo.abrirSumarSorteos({ desde: "cuenta" })).resolves.toBe(false);
+    // Tengo un cupón desde Tu cuenta, igual.
+    h.cuponConLlave = true;
+    await expect(flujo.abrirElCupon("cuenta")).resolves.toBe(true);
+    expect(h.cuponesConLlave).toHaveLength(3);
+    expect(h.pasos).toEqual([]);
+  });
+
+  it("Tengo un cupón desde Tu cuenta con la llave y el portero sin el cupón o sin contestar: nunca el campo de la cuenta de Google, dice que no se pudo", async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    h.llave = true;
+    const base = { canjear: vi.fn(), orden: vi.fn(), pago: vi.fn() };
+    for (const loComprado of [null, { ...base, ofrece: { cupon: false, venta: true } }]) {
+      h.loComprado = loComprado;
+      await expect(flujo.abrirElCupon("cuenta")).resolves.toBe(false);
+    }
+    expect(h.pasos).toEqual([]);
+    expect(h.cuponesConLlave).toEqual([]);
+    expect(h.noCargo).toBe(2);
+  });
+
+  it("con la llave, la hoja ofrece solo lo que el portero atiende hoy: el cupón sin la venta, o la venta sin el cupón", async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    h.llave = true;
+    const base = { canjear: vi.fn(), orden: vi.fn(async () => ({ ok: true })), pago: vi.fn(async () => ({ ok: true })) };
+    h.loComprado = { ...base, ofrece: { cupon: true, venta: false } };
+    await flujo.abrirSumarSorteos({ desde: "ficha" });
+    expect(h.hojas[0]?.venta).toBe(false);
+    expect(h.hojas[0]?.cupon).toBe(true);
+    h.hojas = [];
+    h.loComprado = { ...base, ofrece: { cupon: false, venta: true } };
+    await flujo.abrirSumarSorteos({ desde: "ficha" });
+    expect(h.hojas[0]?.venta).toBe(true);
+    expect(h.hojas[0]?.cupon).toBe(false);
+    // Sin el cupón en el portero, elegirlo no abre nada: ni la ventana de la llave ni el campo de la cuenta de Google.
+    h.eleccion = { que: "cupon" };
+    await expect(flujo.abrirSumarSorteos({ desde: "ficha" })).resolves.toBe(false);
+    expect(h.cuponesConLlave).toEqual([]);
+    expect(h.pasos).toEqual([]);
   });
 
   it("lo que se vende: vacío porque el servidor de precios no contestó es null (la fila de pagar sale sin precio), vacío contestado es vacío (en pausa, no sale)", async () => {

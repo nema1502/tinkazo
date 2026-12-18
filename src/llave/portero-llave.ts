@@ -20,6 +20,7 @@ import {
   type PedidoCrear,
   type PedidoSellar,
   type Proposito,
+  type RespuestaComprado,
   type RespuestasDe,
   type RutaLlave,
 } from "./contrato-portero";
@@ -46,6 +47,12 @@ export interface OpcionesDelCliente {
   cabeceras?: Record<string, string>;
 }
 
+/**
+ * Cuánto se espera, como mucho, la pregunta de lo que atiende el portero (ruta 14): la hacen Tu cuenta y Sumar sorteos antes de
+ * ofrecer el cupón y la compra con la llave, y no tiene que hacer esperar a nadie.
+ */
+export const TOPE_DE_LA_PREGUNTA_MS = 3_000;
+
 /** Las rutas que mandan una transacción a la red. */
 const MANDAN: ReadonlySet<RutaLlave> = new Set(["crear", "sellar"]);
 
@@ -62,6 +69,18 @@ export interface ClientePortero {
   sello(cuenta: string, nonce: string): Promise<RespuestaDelPortero<"sello">>;
   /** Une la cuenta de antes (la del proveedor, por su token) con la persona de la sesión propia. */
   unir(sesion: string, pollar: string): Promise<RespuestaDelPortero<"unir">>;
+  /** Canjear un cupón a nombre de la persona de la sesión (#552). */
+  cupon(sesion: string, cupon: string): Promise<RespuestaDelPortero<"cupon">>;
+  /** La orden de un producto (con su cantidad, solo el de por unidad) a nombre de la persona de la sesión. */
+  orden(sesion: string, producto: string, cantidad?: number): Promise<RespuestaDelPortero<"orden">>;
+  /** Si la orden de la persona ya está pagada. */
+  pago(sesion: string, orden: string): Promise<RespuestaDelPortero<"pago">>;
+  /**
+   * Lo que este portero atiende hoy con la llave: el cupón y la venta (ruta 14, un GET sin sesión). Los dos en `false` si contesta
+   * que la ruta no existe (el portero de antes, o la llave apagada), y `no-se-sabe` si no contestó algo del contrato dentro de
+   * `topeMs` (`TOPE_DE_LA_PREGUNTA_MS` sin decir nada).
+   */
+  conoceLoComprado(topeMs?: number): Promise<RespuestaComprado | "no-se-sabe">;
 }
 
 export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
@@ -70,7 +89,7 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
   const f = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const topeMs = o.topeMs ?? 25_000;
 
-  async function pedir<R extends RutaLlave>(ruta: R, x: { cuerpo?: unknown; sesion?: string; consulta?: Record<string, string> } = {}): Promise<RespuestaDelPortero<R>> {
+  async function pedir<R extends RutaLlave>(ruta: R, x: { cuerpo?: unknown; sesion?: string; consulta?: Record<string, string>; topeMs?: number } = {}): Promise<RespuestaDelPortero<R>> {
     const def = RUTAS[ruta];
     const manda = MANDAN.has(ruta);
     const incierto = (detalle: string): RespuestaDelPortero<R> => (manda ? { tipo: "incierto", detalle } : { tipo: "sin-respuesta", detalle });
@@ -80,7 +99,7 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
     if (def.sesion === true || (def.sesion === "opcional" && x.sesion !== undefined)) cabeceras.Authorization = `Bearer ${x.sesion ?? ""}`;
     const consulta = x.consulta ? `?${new URLSearchParams(x.consulta).toString()}` : "";
     // El plazo cubre el pedido y la lectura del cuerpo (`plazo.ts`: sin AbortSignal.timeout, que Safari viejo no trae).
-    const plazo = plazoDe(topeMs);
+    const plazo = plazoDe(x.topeMs ?? topeMs);
     let r: Response;
     let cuerpo: unknown;
     try {
@@ -124,6 +143,14 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
     sellar: (pedido) => pedir("sellar", { cuerpo: pedido }),
     sello: (cuenta, nonce) => pedir("sello", { consulta: { cuenta, nonce } }),
     unir: (sesion, pollar) => pedir("unir", { sesion, cuerpo: { pollar } }),
+    cupon: (sesion, cupon) => pedir("cupon", { sesion, cuerpo: { cupon } }),
+    orden: (sesion, producto, cantidad) => pedir("orden", { sesion, cuerpo: cantidad === undefined ? { producto } : { producto, cantidad } }),
+    pago: (sesion, orden) => pedir("pago", { sesion, cuerpo: { orden } }),
+    async conoceLoComprado(tope = TOPE_DE_LA_PREGUNTA_MS) {
+      const r = await pedir("comprado", { topeMs: tope });
+      if (r.tipo === "ok") return { cupon: r.cuerpo.cupon, venta: r.cuerpo.venta };
+      return r.tipo === "error" && r.motivo === "no-existe" ? { cupon: false, venta: false } : "no-se-sabe";
+    },
   };
 }
 
