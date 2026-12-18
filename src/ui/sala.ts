@@ -13,6 +13,7 @@ import { contar as contarPersonas, cuentaParaMostrar, seCuentaPorPersona } from 
 import { modesVisible } from "../modos/bandera";
 import { etiquetaDe } from "../equipos/etiquetas";
 import { LEGIBLE } from "../games/pixi/letra";
+import { mandarTexto } from "./mandar";
 
 /**
  * La lista a la vista de la sala, antes de sellar.
@@ -99,7 +100,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
       .join("") +
     `</ol>` +
     `<aside class="sala-qr"><img alt="" /><p>${esc(t("salaQr"))}</p>` +
-    `<button class="ghost mini" type="button" data-copiar>${esc(t("salaCopiar"))}</button></aside>` +
+    `<button class="ghost mini" type="button" data-mandar data-ico="compartir">${esc(t("salaMandar"))}</button></aside>` +
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
   document.body.appendChild(back);
@@ -135,17 +136,34 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   // conoce la bandera de quien organiza y lee el modo de la dirección. Sin los modos, el enlace queda como siempre.
   if (modos && seCuentaPorPersona(names, true)) enlace.searchParams.set("modo", "varias");
   const url = enlace.toString();
-  // Para pegarlo en el grupo del evento, si alguien no puede escanear.
-  const copiar = back.querySelector<HTMLButtonElement>("[data-copiar]");
-  copiar?.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(url).then(
-      () => (copiar.textContent = t("salaCopiado")),
-      () => window.prompt(t("salaCopiar"), url),
-    );
+  // Para mandarlo al grupo del evento, si alguien no puede escanear: en un toque, el menú del teléfono o WhatsApp con el
+  // mensaje escrito (docs/ux.md, principio 10). Si solo se pudo copiar, lo dice. Si no salió nada, el enlace queda a la
+  // vista y elegido, nunca en un prompt del navegador.
+  const mandar = back.querySelector<HTMLButtonElement>("[data-mandar]");
+  mandar?.addEventListener("click", () => {
+    void mandarTexto(t("salaMandarMsg").replace("{enlace}", () => url)).then((r) => {
+      if (r === "native" || r === "whatsapp") mandar.textContent = t("salaEnviado");
+      else if (r === "copy") mandar.textContent = t("salaCopiado");
+      else if (r === null) enlaceAMano(mandar, url);
+    });
   });
   back.dataset.url = url;
   const img = back.querySelector<HTMLImageElement>(".sala-qr img");
   const listo = img ? await pintarQr(img, url, Math.min(260, innerWidth * 0.2)) : false;
   if (!listo) back.querySelector(".sala-qr")?.remove();
   ajustar();
+}
+
+/** El enlace en un campo debajo del botón, ya elegido, para copiarlo a mano: uno solo, aunque se toque de nuevo. */
+function enlaceAMano(boton: HTMLButtonElement, url: string): void {
+  let campo = boton.parentElement?.querySelector<HTMLInputElement>("input.sala-a-mano") ?? null;
+  if (!campo) {
+    campo = document.createElement("input");
+    campo.className = "sala-a-mano";
+    campo.readOnly = true;
+    campo.setAttribute("aria-label", t("salaMandar"));
+    boton.after(campo);
+  }
+  campo.value = url;
+  campo.select();
 }

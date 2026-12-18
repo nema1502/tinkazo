@@ -31,6 +31,8 @@ import {
 import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { eventoEsDePrueba, veredictoConModo } from "./evento-modo";
 import { hayModoOficial } from "./stellar/config";
+import "./iconos.css";
+import { enlazarCompartir } from "./evento-compartir";
 
 /**
  * La página de un evento: varios sorteos del mismo día, en un solo enlace.
@@ -442,6 +444,8 @@ async function main(): Promise<void> {
     pintar();
     return;
   }
+  // Con un evento que se pudo leer, Compartir manda el enlace de esta página.
+  $("ev-compartir").hidden = false;
   // Si el fragmento cambia con la página abierta, lo que se ve ya no es lo del enlace.
   window.addEventListener("hashchange", () => location.reload());
   // La firma de la ronda se verifica en un worker: se levanta ya, mientras se
@@ -474,4 +478,5 @@ async function main(): Promise<void> {
 }
 
 onLangChange(pintar);
+enlazarCompartir($<HTMLButtonElement>("ev-compartir"), () => evento?.titulo ?? "");
 void main();

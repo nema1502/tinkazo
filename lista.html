@@ -64,6 +64,9 @@
     <label class="kicker" for="l-buscar" data-i="buscateL">¿Estás en la lista?</label>
     <input id="l-buscar" type="search" autocomplete="off" placeholder="Escribí tu nombre" data-i-ph="buscatePh" />
     <p class="buscar-out" id="l-buscar-out" role="status" aria-live="polite"></p>
+    <!-- Quien no se encuentra le avisa a quien organiza, con el mensaje escrito (src/lista-avisar.ts). Solo antes del sello. -->
+    <button class="ghost" id="l-avisar" type="button" data-ico="compartir" data-i="listaAvisar" hidden>Avisar que no estoy</button>
+    <p class="note l-avisar-a-mano" id="l-avisar-a-mano"></p>
     <ol class="lista-nombres" id="l-lista"></ol>
   </section>
 </main>

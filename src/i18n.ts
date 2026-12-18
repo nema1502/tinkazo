@@ -1870,6 +1870,18 @@ export const T: Record<Lang, Dict> = {
     salaRep: "repetido",
     salaCopiar: "Copiar el enlace para el grupo",
     salaCopiado: "Copiado ✓",
+    // El enlace de la lista en grande se manda al grupo en un toque (sala.ts, docs/ux.md principio 10).
+    salaMandar: "Mandar al grupo",
+    salaMandarMsg: "La lista del sorteo, para que cada uno se busque: {enlace}",
+    salaEnviado: "Enviado",
+    // La lista del celular antes del sello (lista-avisar.ts): quien no se encuentra le avisa a quien organiza con un toque.
+    listaAvisar: "Avisar que no estoy",
+    listaAvisarMsg: "Hola. Busqué mi nombre en la lista del sorteo y no aparezco. Soy {nombre}.",
+    // La página del evento (evento-compartir.ts): Compartir manda el enlace de la página, con una línea que dice qué es.
+    evCompartir: "Compartir",
+    evCompartirMsg: "Los sorteos de {titulo}, con su resultado: {enlace}",
+    evCompartirMsgSin: "Los sorteos del evento, con su resultado: {enlace}",
+    evSortear: "Sortear con Tinkazo",
     vSealsEjemplo: "Es la lista de ejemplo del sitio: la sella cualquiera que lo prueba con su cuenta, así que verla repetida no dice nada.",
     salaPie: "¿Falta alguien o se repite? Después de sellar no cambia.",
     // La lista ya sellada, en el proyector y en el celular (21 de octubre de 2026).
@@ -5163,6 +5175,15 @@ export const T: Record<Lang, Dict> = {
     salaRep: "repeated",
     salaCopiar: "Copy the link for the group",
     salaCopiado: "Copied ✓",
+    salaMandar: "Send to the group",
+    salaMandarMsg: "The draw list, so everyone can find their name: {enlace}",
+    salaEnviado: "Sent",
+    listaAvisar: "Tell them I'm missing",
+    listaAvisarMsg: "Hi. I looked for my name on the draw list and I am not there. I am {nombre}.",
+    evCompartir: "Share",
+    evCompartirMsg: "The draws of {titulo}, with their results: {enlace}",
+    evCompartirMsgSin: "The event draws, with their results: {enlace}",
+    evSortear: "Run a draw with Tinkazo",
     vSealsEjemplo: "This is the site's sample list: anyone trying the site with an account seals it, so seeing it repeated means nothing.",
     salaPie: "Someone missing or repeated? After sealing, nothing changes.",
     // The list once sealed, on the projector and on the phone (Oct 21, 2026).
