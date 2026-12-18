@@ -1,5 +1,6 @@
 name: Trabajo del equipo (solo equipo)
 description: Para el equipo. Si sos de afuera, usá los otros dos formularios.
+type: Task
 body:
   - type: markdown
     attributes:

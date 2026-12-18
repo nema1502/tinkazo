@@ -33,10 +33,13 @@ const config = perezoso(() => leer(".github/ISSUE_TEMPLATE/config.yml"));
 const ci = perezoso(() => leer(".github/workflows/ci.yml"));
 const paquete = perezoso(() => JSON.parse(leer("package.json")) as { scripts: Record<string, string> });
 const guiaRamas = perezoso(() => leer("docs/git/workflow.md"));
+const conducta = perezoso(() => leer("CODE_OF_CONDUCT.md"));
 
 const URL_REPARTO = "https://github.com/nema1502/tinkazo/blob/main/CONTRIBUTING.md#las-zonas";
 const REPO = "https://github.com/nema1502/tinkazo";
 const SITIO = "https://tinkazo.app/";
+/** El reporte privado de fallas de seguridad de GitHub, prendido en el repositorio. */
+const REPORTE_PRIVADO = `${REPO}/security/advisories/new`;
 
 /** Los enlaces relativos de un Markdown, sin el ancla. */
 const enlacesRelativos = (texto: string): string[] =>
@@ -110,6 +113,36 @@ describe("CONTRIBUTING.md", () => {
     expect(exigidas.filter((nombre) => !ci().includes(`name: ${nombre}`))).toEqual([]);
   });
 
+  it("las revisiones que solo avisan existen con ese nombre y ninguna figura entre las que se exigen para unir", () => {
+    const seccionDeRevision = seccion(contribuir(), "La revisión automática");
+    const parrafo = seccionDeRevision.split("\n\n").find((p) => /solo avisan/.test(p));
+    expect(parrafo).toBeDefined();
+    const nombradas = [...parrafo!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!);
+    expect(nombradas.length).toBeGreaterThanOrEqual(3);
+    const flujos = leer(".github/workflows/pedido.yml") + leer(".github/workflows/dependencias.yml");
+    expect(nombradas.filter((nombre) => !flujos.includes(`name: ${nombre}`))).toEqual([]);
+    const exigidas = [...seccionDeRevision.matchAll(/^- La comprobación `([^`]+)`/gm)].map((m) => m[1]!);
+    expect(exigidas.filter((nombre) => nombradas.includes(nombre))).toEqual([]);
+  });
+
+  it("dice qué lleva el título de un issue y nombra el tipo que pone cada formulario", () => {
+    const antes = seccion(contribuir(), "Antes de empezar");
+    expect(antes).toMatch(/título del issue/);
+    expect(antes).toMatch(/80 caracteres/);
+    const tipos = archivosDeFormularios()
+      .filter((n) => n !== "config.yml")
+      .map((n) => /^type: (\w+)$/m.exec(leer(`.github/ISSUE_TEMPLATE/${n}`))?.[1]);
+    expect(tipos.length).toBe(3);
+    for (const tipo of tipos) {
+      expect(tipo).toBeDefined();
+      expect(antes, tipo).toMatch(new RegExp(`\\b${tipo}\\b`));
+    }
+  });
+
+  it("enlaza el código de conducta", () => {
+    expect(enlacesRelativos(contribuir())).toContain("CODE_OF_CONDUCT.md");
+  });
+
   it("al decir cómo se une nombra las tres cosas y no dice que frenen solo las comprobaciones", () => {
     const unir = seccion(contribuir(), "Cómo se revisa y se une");
     expect(unir).toMatch(/comprobaciones/);
@@ -133,7 +166,7 @@ describe("CONTRIBUTING.md", () => {
   });
 
   it("los textos públicos solo ofrecen el correo permitido", () => {
-    const textos = [contribuir(), seguridad(), plantilla()];
+    const textos = [contribuir(), seguridad(), plantilla(), conducta()];
     const correos = new Set(textos.flatMap((t) => [...t.matchAll(/[\w.+-]+@[\w.-]+\.\w+/g)].map((m) => m[0])));
     expect([...correos].filter((c) => c !== "hola@tinkazo.app")).toEqual([]);
   });
@@ -146,6 +179,10 @@ describe("SECURITY.md", () => {
     const enlaces = enlacesRelativos(seguridad());
     expect(enlaces.length).toBeGreaterThan(0);
     expect(enlaces.filter((r) => !existe(r))).toEqual([]);
+  });
+
+  it("no dice que falte el reporte privado, que está prendido", () => {
+    expect(seguridad()).not.toMatch(/no hay (un )?reporte privado|no private (vulnerability )?report/i);
   });
 
   it("no trae cifras de plazo ni montos", () => {
@@ -185,12 +222,36 @@ describe("SECURITY.md", () => {
       ["que decide quien reporta", /siempre tuya/, /always yours/],
       ["la forma de probar", /red de prueba o con sorteos tuyos/, /test network or with your own draws/],
       ["no entrar a datos ajenos", /sin entrar a datos de otras personas/, /without (accessing|entering|reaching) (other people's|anyone else's) data/],
+      ["el reporte privado de GitHub", new RegExp(REPORTE_PRIVADO), new RegExp(REPORTE_PRIVADO)],
+      ["el correo", /hola@tinkazo\.app/, /hola@tinkazo\.app/],
     ];
     const cuerpo = seguridad().split("\n").slice(1).join("\n");
     for (const [que, es, en] of hechos) {
       expect(es.test(cuerpo), `español: ${que}`).toBe(true);
       expect(en.test(resumenIngles()), `inglés: ${que}`).toBe(true);
     }
+  });
+});
+
+describe("CODE_OF_CONDUCT.md", () => {
+  it("se puede contactar por el correo del proyecto", () => {
+    expect(conducta()).toContain("hola@tinkazo.app");
+  });
+
+  it("dice de qué texto viene, con su versión y su dirección, como pide la licencia del original", () => {
+    expect(conducta()).toMatch(/Contributor Covenant/);
+    expect(conducta()).toContain("https://www.contributor-covenant.org/version/2/1/code_of_conduct.html");
+    expect(conducta()).toMatch(/2\.1/);
+  });
+
+  it("trae las cuatro consecuencias de la guía de aplicación del original", () => {
+    for (const paso of ["Corrección", "Advertencia", "Expulsión temporal", "Expulsión permanente"]) {
+      expect(conducta(), paso).toMatch(new RegExp(`^### \\d\\. ${paso}$`, "m"));
+    }
+  });
+
+  it("los enlaces relativos apuntan a archivos que existen", () => {
+    expect(enlacesRelativos(conducta()).filter((r) => !existe(r))).toEqual([]);
   });
 });
 
@@ -459,6 +520,7 @@ describe("textos públicos de gobierno", () => {
     { archivo: "SECURITY.md", texto: seguridad() },
     { archivo: ".github/pull_request_template.md", texto: plantilla() },
     { archivo: "docs/git/workflow.md", texto: guiaRamas() },
+    { archivo: "CODE_OF_CONDUCT.md", texto: conducta() },
     ...archivosDeFormularios().map((n) => ({ archivo: n, texto: leer(`.github/ISSUE_TEMPLATE/${n}`) })),
   ];
 
@@ -873,6 +935,26 @@ describe("formularios de issue", () => {
   it("el formulario del equipo enlaza el reparto con su dirección completa", () => {
     expect(leer(".github/ISSUE_TEMPLATE/trabajo.yml")).toContain(URL_REPARTO);
   });
+
+  // El tipo de issue de GitHub reemplaza a las etiquetas que decían lo mismo en inglés. Los tipos
+  // que existen en el repositorio (gh api graphql, repository.issueTypes) se actualizan a mano.
+  const TIPOS_DEL_REPOSITORIO = ["Task", "Bug", "Feature"];
+  const TIPO_DE_CADA_FORMULARIO: Record<string, string> = { "falla.yml": "Bug", "mejora.yml": "Feature", "trabajo.yml": "Task" };
+  const ETIQUETAS_QUE_EL_TIPO_REEMPLAZA = ["bug", "enhancement", "type:feature"];
+
+  it("cada formulario tiene su tipo asignado en la prueba", () => {
+    expect(Object.keys(TIPO_DE_CADA_FORMULARIO).sort()).toEqual([...archivos].sort());
+  });
+
+  it.each(casos)("$archivo pone el tipo de issue que le toca, y el tipo existe", ({ archivo }) => {
+    const tipo = sinComillas(leerFormulario(archivo).claves["type"] ?? "");
+    expect(tipo).toBe(TIPO_DE_CADA_FORMULARIO[archivo]);
+    expect(TIPOS_DEL_REPOSITORIO).toContain(tipo);
+  });
+
+  it.each(casos)("$archivo no pone las etiquetas que el tipo reemplaza", ({ archivo }) => {
+    expect(leerFormulario(archivo).labels.filter((e) => ETIQUETAS_QUE_EL_TIPO_REEMPLAZA.includes(e))).toEqual([]);
+  });
 });
 
 describe("sintaxis de los YAML de .github/ISSUE_TEMPLATE", () => {
@@ -953,17 +1035,23 @@ describe("config.yml", () => {
       texto: m[3]!,
     }));
 
-  it("el enlace de seguridad lleva a la política del repositorio, que existe", () => {
+  it("el enlace de seguridad abre el reporte privado y nombra la política, que existe", () => {
     const seguridadEnlace = enlacesDeConfig().find((e) => /seguridad/i.test(e.nombre));
     expect(seguridadEnlace).toBeDefined();
-    expect(seguridadEnlace!.url).toBe(`${REPO}/blob/main/SECURITY.md`);
+    expect(seguridadEnlace!.url).toBe(REPORTE_PRIVADO);
+    expect(seguridadEnlace!.texto).toContain("SECURITY.md");
     expect(existe("SECURITY.md")).toBe(true);
   });
 
-  it("cada enlace lleva a un archivo del repositorio que existe o a una página del sitio que existe", () => {
+  it("no dice que falte el reporte privado, que está prendido", () => {
+    expect(config()).not.toMatch(/no hay (un )?reporte privado/i);
+  });
+
+  it("cada enlace lleva al reporte privado, a un archivo del repositorio que existe o a una página del sitio que existe", () => {
     const enlaces = enlacesDeConfig();
     expect(enlaces.length).toBeGreaterThan(0);
     for (const e of enlaces) {
+      if (e.url === REPORTE_PRIVADO) continue;
       if (e.url.startsWith(`${REPO}/blob/main/`)) {
         expect(existe(e.url.slice(`${REPO}/blob/main/`.length)), e.url).toBe(true);
       } else {

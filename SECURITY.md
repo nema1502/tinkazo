@@ -1,4 +1,4 @@
-> **English:** to report a security issue, email hola@tinkazo.app with the subject "Security". Please do not open a public issue. In scope are the draw contract (`tinkazo-raffle`), the protocol, the site, the services in `workers/` (reading, changing or deleting other people's data, or getting a service to pay or sign something it should not) and the code in this repository. We ask you to give us time to fix it or to warn the people it affects before making it public. This is a request, not a condition: the decision to publish is always yours. Please test on the test network or with your own draws, without accessing other people's data or taking the service down. We do not offer monetary rewards and we do not commit to response times. Known and accepted risks are in [docs/threat-model.en.md](docs/threat-model.en.md).
+> **English:** to report a security issue, use the private report form at https://github.com/nema1502/tinkazo/security/advisories/new, which only the team can see, or email hola@tinkazo.app with the subject "Security". Please do not open a public issue. In scope are the draw contract (`tinkazo-raffle`), the protocol, the site, the services in `workers/` (reading, changing or deleting other people's data, or getting a service to pay or sign something it should not) and the code in this repository. We ask you to give us time to fix it or to warn the people it affects before making it public. This is a request, not a condition: the decision to publish is always yours. Please test on the test network or with your own draws, without accessing other people's data or taking the service down. We do not offer monetary rewards and we do not commit to response times. Known and accepted risks are in [docs/threat-model.en.md](docs/threat-model.en.md).
 
 # Política de seguridad
 
@@ -6,7 +6,10 @@ Si encontraste una falla en Tinkazo, gracias por avisarnos antes de contarla.
 
 ## Cómo avisar
 
-Escribí a **hola@tinkazo.app** con el asunto "Seguridad".
+Hay dos caminos, los dos privados:
+
+- **El reporte privado de GitHub**, en https://github.com/nema1502/tinkazo/security/advisories/new. Lo ve solo el equipo, y ahí mismo podemos conversar con vos y preparar el arreglo. Necesitás una cuenta de GitHub.
+- **Un correo** a **hola@tinkazo.app** con el asunto "Seguridad", si no tenés cuenta de GitHub o preferís escribir.
 
 No abras un issue ni un pedido público con el detalle: ahí lo ve cualquiera antes de que esté arreglado.
 

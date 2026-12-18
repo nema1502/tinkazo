@@ -1,6 +1,6 @@
 name: Una mejora o un pedido
 description: Algo que Tinkazo podría hacer mejor, o algo nuevo que haría falta
-labels: ["enhancement"]
+type: Feature
 body:
   - type: markdown
     attributes:
