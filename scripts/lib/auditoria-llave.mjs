@@ -27,6 +27,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./browser.mjs";
 import { esDelOrigen, esDeLocalhost, rutaAdentro } from "./sitio-local.mjs";
+import { teclaDeSellar } from "./textos-de-la-tecla.mjs";
 
 const raiz = new URL("../../", import.meta.url);
 const ayuda = await import(new URL("src/llave/ayuda-de-pruebas.ts", raiz).href);
@@ -605,7 +606,7 @@ export async function auditarLaLlave(o) {
         check(`${ctx.quien}: el toque dice qué está pasando, a la vista sin bajar`, linea.ok && seVe, await page.eval("document.getElementById('llave-espera')?.textContent ?? ''"));
         await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-primer-toque.png`));
         // Sigue solo mientras el gesto vale (unos 5 segundos en Chrome). Si la máquina anduvo lenta, pide otro toque: las dos valen.
-        const fin = await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block' || /Tocá Sellar la lista otra vez/.test(document.getElementById('llave-espera')?.textContent ?? '')", 30000);
+        const fin = await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block' || /Tocá Sellar otra vez/.test(document.getElementById('llave-espera')?.textContent ?? '')", 30000);
         const otraVez = await page.eval("/otra vez/.test(document.getElementById('llave-espera')?.textContent ?? '')");
         check(`${ctx.quien}: cuando llega, sigue solo o pide otro toque`, fin.ok, otraVez ? "pide otro toque" : "siguió solo");
         if (otraVez) {
@@ -715,7 +716,8 @@ export async function auditarLaLlave(o) {
         await tocar(page, ".ll-aparato .cl-volver");
         await page.waitFor("!document.querySelector('.ll-aparato')", 10000);
         const b = JSON.parse(await page.eval("JSON.stringify({ apagado: document.getElementById('btn-freeze').disabled, texto: document.getElementById('btn-freeze').textContent, lista: document.getElementById('ta')?.disabled })"));
-        check(`${ctx.quien} F3-no-entro: al volver, la lista está abierta y el botón dice Sellar la lista`, !b.apagado && b.texto === "Sellar la lista" && b.lista === false, JSON.stringify(b));
+        // La tecla dice cuántos sella («Sellar los 6 nombres»), o la frase sola con menos de dos renglones: se lee de las traducciones.
+        check(`${ctx.quien} F3-no-entro: al volver, la lista está abierta y la tecla vuelve a sellar`, !b.apagado && teclaDeSellar().test(b.texto) && b.lista === false, JSON.stringify(b));
         await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-${fallo}-pagina.png`));
       }
       if (fallo === "F3-incierto" || fallo === "ajeno") {

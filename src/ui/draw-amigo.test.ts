@@ -84,14 +84,15 @@ const SORTEADO = [3, 0, 5, 1, 4, 2];
 
 /** Pone el resultado en pantalla: la lista, lo que salió y si el sello entró. */
 async function resultado(
-  o: { names?: string[]; winners?: number[]; prize?: string; raffleId?: bigint; noCoincide?: boolean; sinSello?: boolean } = {},
+  o: { names?: string[]; winners?: number[]; prize?: string; raffleId?: bigint; noCoincide?: boolean; sinSello?: boolean; drawTx?: string; sealTx?: string } = {},
 ): Promise<void> {
   const names = o.names ?? NOMBRES;
   const winners = o.winners ?? SORTEADO;
   const { app } = await import("../state");
-  app.drawn = { winners, beacon, ...(o.noCoincide ? { noCoincide: true } : {}) };
+  app.drawn = { winners, beacon, ...(o.noCoincide ? { noCoincide: true } : {}), ...(o.drawTx ? { drawTx: o.drawTx } : {}) };
   app.frozen = {
     names, listHash: "00".repeat(32), ts: 1, at: "", prize: o.prize ?? "Amigo secreto", round: 7,
+    ...(o.sealTx ? { sealTx: o.sealTx } : {}),
     ...(o.sinSello ? { sinSello: true } : { raffleId: o.raffleId ?? 5n }),
   } as never;
   const { reveal } = await import("./draw");
@@ -264,6 +265,30 @@ describe("la fila de lo que sigue en un Amigo secreto", () => {
     expect(seVe("btn-email")).toBe(false);
   });
 
+  /** A un toque: se ve y ningún pliegue cerrado lo guarda. */
+  const aUnToque = (id: string): boolean => seVe(id) && !$(id).closest("details:not([open])");
+
+  it("Registro, Sello y Opinar quedan a un toque, sin el mensaje ni el correo, que llevarían el reparto", async () => {
+    await plegar();
+    await resultado({ drawTx: "ab".repeat(32), sealTx: "cd".repeat(32) });
+    (await import("./ver-sello")).ponerVerSello();
+    expect(aUnToque("btn-registro")).toBe(true);
+    expect(aUnToque("btn-sello")).toBe(true);
+    expect(aUnToque("feedback-fin")).toBe(true);
+    expect(seVe("btn-copy")).toBe(false);
+    expect(seVe("btn-email")).toBe(false);
+    expect(seVe("btn-ver-en-vivo")).toBe(false);
+  });
+
+  it("si quien organiza pliega Más, cambiar de idioma no lo vuelve a abrir", async () => {
+    await plegar();
+    await resultado({ drawTx: "ab".repeat(32) });
+    ($("mas-resultado") as HTMLDetailsElement).open = false;
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    expect(($("mas-resultado") as HTMLDetailsElement).open).toBe(false);
+  });
+
   it("un sorteo común después, en la misma pestaña, vuelve a mostrar todo como siempre", async () => {
     await plegar();
     await resultado();
@@ -274,6 +299,9 @@ describe("la fila de lo que sigue en un Amigo secreto", () => {
     expect($("again-left").textContent).not.toBe("");
     expect($("btn-again-nueva").closest("#mas-resultado")).not.toBeNull();
     expect(seVe("mas-resultado")).toBe(true);
+    expect(seVe("btn-copy")).toBe(true);
+    expect(seVe("btn-email")).toBe(true);
+    expect(($("mas-resultado") as HTMLDetailsElement).open).toBe(false);
   });
 });
 

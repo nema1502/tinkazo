@@ -1,6 +1,6 @@
 import { esc } from "../dom";
 import { getLang, onLangChange, t, T } from "../i18n";
-import { fijoPorCampana, ganadoresPedidos } from "./ganadores";
+import { CAMBIO_MOSTRADO, fijoPorCampana, ganadoresMostrados, ganadoresPedidos } from "./ganadores";
 import { lugaresDeMeta, pareceRotulo } from "./lugares-de-meta";
 import { refrescarAvisoDePlata } from "./premio-plata";
 import { lineaDelCampo, mirarPremioPronto } from "./premio-publico";
@@ -10,9 +10,9 @@ import { lineaDelCampo, mirarPremioPronto } from "./premio-publico";
  *
  * Quien organiza un evento rara vez sortea algo raro: una polera, un libro, una
  * entrada. Escribirlo cada vez, con el teclado del celular y frente a la sala,
- * era lo que más se repetía. Ahora arriba del cuadro hay botones con lo que
+ * era lo que más se repetía. Al tocar el campo vacío salen botones con lo que
  * más se sortea, y primero los últimos premios que esta persona usó; tocar uno
- * lo pone en el cuadro, y el cuadro sigue ahí para escribir el que sea.
+ * lo pone en el cuadro y se van. El cuadro sigue ahí para escribir el que sea.
  *
  * El cuadro (`#prize`) sigue siendo la única fuente de verdad: el sello, la
  * imagen y las bases lo leen de ahí, como siempre. Los botones solo lo escriben
@@ -231,6 +231,8 @@ function rotuloDeLugar(lugar: number): HTMLSpanElement {
 function rotularElPrimero(): void {
   const caja = cajaLugares();
   const varios = !!caja && !caja.hidden && camposDeLugares().some((i) => i.value.trim() !== "");
+  if (varios) lugaresAbiertos = true;
+  mostrarLugares();
   const rotulo = document.getElementById("prize-n1");
   if (rotulo) {
     rotulo.hidden = !varios;
@@ -242,12 +244,49 @@ function rotularElPrimero(): void {
   else campo.removeAttribute("aria-label");
 }
 
-/** Arma `cuantos - 1` campos por lugar, conservando lo que ya estaba escrito. */
-function armarCampos(cuantos: number): void {
+/** Los campos por lugar están a la vista: se tocó Premios distintos, o alguno ya tiene algo escrito. */
+let lugaresAbiertos = false;
+
+/**
+ * Con más de un ganador, los campos por lugar no salen solos: se ofrecen con el botón Premios distintos, porque casi siempre
+ * todos se llevan lo mismo. Abiertos, el botón se va. Lo escrito nunca queda escondido.
+ */
+function mostrarLugares(): void {
+  const caja = cajaLugares();
+  const boton = document.getElementById("btn-premios-lugar");
+  if (!caja || !boton) return;
+  const hay = !caja.hidden;
+  if (!hay) lugaresAbiertos = false;
+  caja.classList.toggle("plegados", hay && !lugaresAbiertos);
+  boton.hidden = !hay || lugaresAbiertos;
+  boton.setAttribute("aria-expanded", String(lugaresAbiertos));
+}
+
+/** Las sugerencias salen con el campo vacío y enfocado, y se van al escribir, al elegir o al salir de él. */
+function sugerir(si: boolean): void {
+  document.getElementById("premio-campo")?.classList.toggle("sugiere", si);
+}
+
+/**
+ * Lo escrito en cada lugar del 2.º en adelante cuando solo la lista los sacó de la vista: si la lista se achica un momento
+ * (se está pegando o corrigiendo), el premio del 4.º lugar vuelve a su campo cuando la lista vuelve a alcanzar. Cualquier
+ * otro cambio (la cantidad, el modo, una campaña) arma los campos con lo que se ve y la olvida, como siempre. El cambio de
+ * idioma no cuenta: solo cambian los rótulos. Va al borrador de la pestaña (`premiosDeLaReserva`) y vuelve con él.
+ */
+let reserva: string[] = [];
+
+/**
+ * Arma `cuantos - 1` campos por lugar, conservando lo que ya estaba escrito. `porLaLista`: el cambio vino de la lista
+ * (`CAMBIO_MOSTRADO`), y lo de los lugares que se van queda en la reserva.
+ */
+function armarCampos(cuantos: number, porLaLista = false): void {
   const caja = cajaLugares();
   if (!caja) return;
   const campo = document.getElementById("prize");
-  const valores = camposDeLugares().map((i) => i.value);
+  const ahora = camposDeLugares().map((i) => i.value);
+  if (porLaLista) ahora.forEach((v, i) => (reserva[i] = v));
+  else reserva = [];
+  const valores = porLaLista ? reserva : ahora;
   caja.hidden = cuantos <= 1;
   if (caja.hidden) {
     caja.replaceChildren();
@@ -261,13 +300,16 @@ function armarCampos(cuantos: number): void {
       input.maxLength = 60;
       input.autocomplete = "off";
       input.dataset.lugar = String(i + 2);
-      input.placeholder = t("prizeLugarPh");
+      // Su rótulo de la izquierda ya dice qué va: el campo vacío no repite una frase en cada lugar.
+      input.placeholder = "";
       input.setAttribute("aria-label", etiquetaDeLugar(i + 2, getLang()));
       input.value = valores[i] ?? "";
       input.disabled = campo instanceof HTMLInputElement ? campo.disabled : false;
       // Cada lugar en su renglón, con su rótulo a la izquierda, como el cuadro de arriba.
       const fila = document.createElement("div");
       fila.className = "premio-fila";
+      // El mismo regalo que el campo de arriba: los campos de cada lugar son iguales (ficha.css).
+      fila.dataset.ico = "regalo";
       fila.append(rotuloDeLugar(i + 2), input);
       return [fila, lineaDelCampo(input)];
     }),
@@ -282,8 +324,20 @@ function armarCampos(cuantos: number): void {
  * la sala, y un premio de otro lugar escrito antes se colaba en ese texto.
  */
 export function actualizarLugares(): void {
-  armarCampos(lugaresApagados || fijoPorCampana() ? 1 : ganadoresPedidos());
+  armarCampos(lugaresApagados || fijoPorCampana() ? 1 : ganadoresMostrados());
 }
+
+/** La lista creció o se achicó y el contador dice otra cantidad: los campos lo siguen, sin perder lo escrito. */
+const seguirALaLista = (): void => armarCampos(lugaresApagados || fijoPorCampana() ? 1 : ganadoresMostrados(), true);
+
+/**
+ * Los premios del 2.º lugar en adelante que hay que guardar: lo que está en los campos y, después, lo que la lista sacó de
+ * la vista y espera en la reserva. Al recargar o al volver de entrar con Google vuelven todos (`reponerLugares`).
+ */
+export const premiosDeLaReserva = (): string[] => {
+  const campos = camposDeLugares().map((i) => i.value);
+  return Array.from({ length: Math.max(campos.length, reserva.length) }, (_, i) => (i < campos.length ? campos[i] : reserva[i]) ?? "");
+};
 
 /** El premio de cada lugar tal como está en los campos: el cuadro de siempre es el del 1.er. */
 export const premiosDeLosCampos = (): string[] => {
@@ -296,6 +350,7 @@ export const premiosDeLosCampos = (): string[] => {
  * maneja quien llama, con `ponerPremio`. Sirve para que un sorteo nuevo no herede los premios del anterior.
  */
 export function vaciarLugares(): void {
+  reserva = [];
   for (const input of camposDeLugares()) input.value = "";
   pintarLargo();
 }
@@ -311,6 +366,8 @@ export function reponerLugares(valores: readonly unknown[]): void {
     const valor = valores[i];
     if (typeof valor === "string") input.value = recortar(valor);
   });
+  // Lo que no tiene campo porque la lista todavía no alcanza espera en la reserva, como si la lista lo hubiera sacado.
+  reserva = valores.map((v) => (typeof v === "string" ? recortar(v) : ""));
   pintarLargo();
 }
 
@@ -484,6 +541,31 @@ export function montarPremios(): void {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-premio]");
     if (!b || p.campo.disabled) return;
     ponerPremio(alternar(p.campo.value, b.dataset.premio ?? ""));
+    sugerir(false);
+    // Elegido: en un celular el teclado se va, que taparía la tecla. El foco pasa a lo que sigue, cuántos ganan, y no queda
+    // en el aire: con el teclado se sigue desde ahí.
+    if (document.activeElement === p.campo) {
+      const sigue = document.getElementById("nw-mas");
+      if (sigue instanceof HTMLButtonElement && !sigue.disabled && !sigue.hidden) sigue.focus({ preventScroll: true });
+      else p.campo.blur();
+    }
+  });
+  // Apretar una sugerencia no le saca el foco al campo: si se lo sacara, se irían antes de recibir el toque.
+  p.caja.addEventListener("mousedown", (e) => e.preventDefault());
+  const mirar = (): void => sugerir(document.activeElement === p.campo && !p.campo.value.trim() && !p.campo.disabled);
+  p.campo.addEventListener("focus", mirar);
+  p.campo.addEventListener("click", mirar);
+  p.campo.addEventListener("input", mirar);
+  document.getElementById("premio-campo")?.addEventListener("focusout", (e) => {
+    if (!(e.relatedTarget instanceof Node) || !p.caja.contains(e.relatedTarget)) sugerir(false);
+  });
+  document.getElementById("premio-campo")?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") sugerir(false);
+  });
+  document.getElementById("btn-premios-lugar")?.addEventListener("click", () => {
+    lugaresAbiertos = true;
+    mostrarLugares();
+    camposDeLugares()[0]?.focus();
   });
   p.campo.addEventListener("input", sincronizarPremios);
   // Al escribir, en el cuadro o en un lugar, se ve enseguida si lo escrito ya no entra en lo que se sella.
@@ -492,9 +574,12 @@ export function montarPremios(): void {
   // Con más de un ganador, un campo por lugar: sigue la cantidad y, al cambiar de idioma, los rótulos.
   document.getElementById("nw")?.addEventListener("change", actualizarLugares);
   document.getElementById("nw")?.addEventListener("input", actualizarLugares);
+  // La lista creció o se achicó y el contador dice otra cantidad: los campos lo siguen.
+  document.getElementById("nw")?.addEventListener(CAMBIO_MOSTRADO, seguirALaLista);
+  // El idioma cambia los rótulos y no la cantidad: los campos se rearman sin olvidar lo que la lista sacó de la vista.
   onLangChange(() => {
     pintar();
-    actualizarLugares();
+    seguirALaLista();
   });
   actualizarLugares();
   pintar();
@@ -504,5 +589,6 @@ export function montarPremios(): void {
 export function reiniciarPremios(): void {
   salieron = [];
   montado = false;
+  lugaresAbiertos = false;
 }
 

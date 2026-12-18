@@ -93,14 +93,16 @@ function tarjeta(d: DatosDeGanadores, k: number): string {
   const name = nombreParaMostrar(d, k);
   const varios = d.winners.length > 1;
   const premio = premioDe(d, k);
-  // Con varios y un premio por lugar, el lugar va delante con su rótulo («2.º premio: Termo»): el número pegado detrás
-  // («Termo #2») se leía como el termo número dos. Con un premio para todos, «Se lleva: Termo #2», como siempre.
+  // Con varios y un premio por lugar, el lugar va delante con su rótulo («2.º premio: Termo»). Con un premio para todos, el
+  // premio va una sola vez, arriba de las tarjetas (`htmlDeGanadores`), y cada una lleva su número delante del nombre:
+  // pegado detrás («Termo #2») se leía como el termo número dos.
   const porLugar = varios && premioDeLugarEn(d.prize, k + 1) !== null;
   const lleva = porLugar
     ? `<span>${esc(T[getLang()].prizeLugar(k + 1))}:</span> ${esc(premio)}`
-    : `<span data-i="winsPrize">${esc(t("winsPrize"))}</span> ${esc(premio)}${varios ? ` #${k + 1}` : ""}`;
-  const tag = premio ? `<p class="winner-prize">${lleva}</p>` : varios ? `<p class="winner-prize">#${k + 1}</p>` : "";
-  return `<div class="winner-card" style="transform: rotate(${k % 2 ? 1.5 : -1.5}deg)">
+    : `<span data-i="winsPrize">${esc(t("winsPrize"))}</span> ${esc(premio)}`;
+  const tag = premio && (porLugar || !varios) ? `<p class="winner-prize">${lleva}</p>` : "";
+  const numero = varios ? `<span class="winner-lugar">${k + 1}</span>` : "";
+  return `<div class="winner-card" style="transform: rotate(${k % 2 ? 1.5 : -1.5}deg)">${numero}
         <img src="${d.avatar(name, 128)}" alt="" />
         <div>
           <p class="winner-name" id="wn-${k}">${esc(name)}</p>
@@ -142,11 +144,11 @@ export function htmlDeGanadores(d: DatosDeGanadores): string {
   const varias = salieronVariasVeces(d.names, d.winners, d.porPersona ?? true)
     .map((v) => `<p class="again-note veces">${esc(T[getLang()].salioVarias(v.nombre, v.veces, v.puestos))}</p>`)
     .join("");
-  if (!enLista(n)) return d.winners.map((_, k) => tarjeta(d, k)).join(" ") + varias;
-  // «Cada quien se lleva» solo con un premio para todos: con premios por lugar, cada renglón dice el suyo (`fila`).
+  // «Cada quien se lleva» solo con un premio para todos: con premios por lugar, cada tarjeta o cada renglón dice el suyo.
   const porLugar = premioDeLugarEn(d.prize, 1) !== null;
   const premio =
     d.prize && !porLugar ? `<p class="winner-prize winner-lista-premio"><span>${esc(t("winnersCadaUno"))}</span> ${esc(d.prize)}</p>` : "";
+  if (!enLista(n)) return (n > 1 ? premio : "") + d.winners.map((_, k) => tarjeta(d, k)).join(" ") + varias;
   return (
     tarjeta(d, 0) +
     `<h3 class="winner-lista-t" id="winner-lista-t">${esc(t(d.stand ? "standOtros" : "winnersOtros").replace("{n}", String(n - 1)))}</h3>${premio}` +

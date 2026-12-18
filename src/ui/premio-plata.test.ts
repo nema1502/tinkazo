@@ -195,7 +195,7 @@ describe("el aviso debajo del campo del premio", () => {
     document.body.innerHTML = html.slice(html.indexOf("<body>") + 6, html.indexOf("</body>"));
     montarAvisoDePlata(true);
     escribir(premio(), "50 USD");
-    const enlace = document.querySelector<HTMLElement>(".premio-campana a")!;
+    const enlace = document.querySelector<HTMLElement>("#prize-plata a")!;
     salir(premio(), enlace);
     expect(aviso().hidden).toBe(false);
   });
@@ -276,13 +276,48 @@ describe("el aviso debajo del campo del premio", () => {
     expect(aviso().hidden).toBe(true);
   });
 
+  /** Se ve: ni él ni lo que lo contiene están escondidos. */
+  const seVe = (el: Element | null): boolean => {
+    for (let e = el as HTMLElement | null; e; e = e.parentElement) if (e.hidden || getComputedStyle(e).display === "none") return false;
+    return el !== null;
+  };
+
+  it("al cerrarlo con Sumar uno apagado (la cantidad ya llegó al tope), el foco cae en un control habilitado y a la vista", () => {
+    montarAvisoDePlata(true);
+    escribirYSalir(premio(), "50 USD");
+    (document.getElementById("nw-mas") as HTMLButtonElement).disabled = true;
+    const x = document.getElementById("prize-plata-x") as HTMLButtonElement;
+    x.focus();
+    x.click();
+    const activo = document.activeElement as HTMLElement;
+    expect(activo).not.toBe(document.body);
+    expect((activo as HTMLButtonElement).disabled ?? false).toBe(false);
+    expect(seVe(activo)).toBe(true);
+    expect(activo instanceof HTMLInputElement || activo instanceof HTMLTextAreaElement).toBe(false);
+    expect(activo.id).not.toBe("btn-freeze");
+  });
+
+  it("al cerrarlo con cuántos ganan escondido, el foco cae en un control a la vista", () => {
+    montarAvisoDePlata(true);
+    escribirYSalir(premio(), "50 USD");
+    (document.getElementById("ganadores-control") as HTMLElement).style.display = "none";
+    const x = document.getElementById("prize-plata-x") as HTMLButtonElement;
+    x.focus();
+    x.click();
+    const activo = document.activeElement as HTMLElement;
+    expect(activo).not.toBe(document.body);
+    expect(seVe(activo)).toBe(true);
+    expect(activo instanceof HTMLInputElement || activo instanceof HTMLTextAreaElement).toBe(false);
+  });
+
   it("el enlace a armar la campaña abre en otra pestaña y no saca a quien organiza de la lista que está armando", () => {
     const enlaceDelAviso = aviso().querySelector("a");
     expect(enlaceDelAviso?.getAttribute("target")).toBe("_blank");
     expect(enlaceDelAviso?.getAttribute("rel")).toContain("noopener");
-    const discreto = document.querySelector(".premio-campana a");
-    expect(discreto?.getAttribute("target")).toBe("_blank");
-    expect(discreto?.getAttribute("rel")).toContain("noopener");
+    // Es un botón con su ícono, no un texto subrayado, y es el único lugar de la ficha que nombra las campañas.
+    expect(enlaceDelAviso?.classList.contains("ghost")).toBe(true);
+    expect(enlaceDelAviso?.dataset.ico).toBeTruthy();
+    expect(document.querySelectorAll('#sec-participants a[href="/crear-campana.html"]')).toHaveLength(1);
   });
 
   it("sin almacenamiento sigue funcionando: el cierre vale mientras dura la página", () => {
@@ -493,24 +528,8 @@ describe("tocar un botón justo después de escribir, en un navegador que no da 
   });
 });
 
-describe("el enlace discreto a la campaña", () => {
-  const enlace = (): HTMLElement => document.querySelector<HTMLElement>(".premio-campana") as HTMLElement;
-
-  it("está junto al campo y marcado: con las campañas cerradas lo esconde la regla de la bandera", () => {
-    expect(enlace().hasAttribute("data-campana-enlace")).toBe(true);
-    expect(enlace().hidden).toBe(false);
-    expect(enlace().closest(".field")?.querySelector("#prize")).not.toBeNull();
-    expect(enlace().querySelector("a")?.getAttribute("href")).toBe("/crear-campana.html");
-  });
-
-  it("es un enlace con forma de enlace, no un botón", () => {
-    expect(enlace().querySelector("a.enlace")).not.toBeNull();
-    expect(enlace().querySelector("button, .primary, .ghost")).toBeNull();
-  });
-});
-
 describe("los textos, en los dos idiomas", () => {
-  const CLAVES = ["plEnlace", "plAviso", "plCerrar"];
+  const CLAVES = ["plBoton", "plCerrar", "plAyuda"];
 
   it("existen en español y en inglés, y el HTML dice lo mismo que el diccionario", () => {
     for (const k of CLAVES) {
@@ -518,7 +537,7 @@ describe("los textos, en los dos idiomas", () => {
       expect(typeof T.en[k], `en.${k}`).toBe("string");
       expect(T.en[k], k).not.toBe(T.es[k]);
     }
-    for (const k of ["plEnlace", "plAviso"]) {
+    for (const k of ["plBoton"]) {
       expect(html.match(new RegExp(`data-i="${k}">([^<]+)<`))?.[1], k).toBe(T.es[k]);
     }
     expect(html).toContain('data-i-aria="plCerrar"');
@@ -529,16 +548,29 @@ describe("los textos, en los dos idiomas", () => {
       for (const k of CLAVES) {
         const v = T[l][k] as string;
         expect(v, `${l}.${k}`).not.toMatch(/[«»;]/);
-        // El aviso sí dice dinero: es justo lo que le explica a quien escribe un monto (ver la prueba de abajo).
-        const vedadas = k === "plAviso" ? /rifa|loter|raffle|ticket|boleto|apuesta|suerte|plata|cash/i : /rifa|loter|raffle|ticket|boleto|apuesta|suerte|plata|dinero|money|cash/i;
+        const vedadas = /rifa|loter|raffle|ticket|boleto|apuesta|suerte|plata|dinero|money|cash/i;
         expect(v, `${l}.${k}`).not.toMatch(vedadas);
       }
     }
   });
 
-  it("el aviso pregunta si el premio es dinero, que es lo que se entiende, y no si tiene valor", () => {
-    expect(T.es.plAviso).toBe("¿El premio es dinero? Con una campaña, quien gana lo recibe en dólares digitales.");
-    expect(T.en.plAviso).toBe("Is the prize money? With a campaign, the winner gets it in digital dollars.");
-    expect(html).toContain(`data-i="plAviso">${T.es.plAviso}<`);
+  it("es solo un botón de hasta tres palabras que nombra lo que pasa, no el producto, sin ninguna frase al lado", () => {
+    expect(T.es.plBoton).toBe("Pagar el premio");
+    expect(T.en.plBoton).toBe("Pay the prize");
+    const caja = new DOMParser().parseFromString(html, "text/html").getElementById("prize-plata");
+    expect(caja?.textContent?.trim().split(/\s+/).length).toBeLessThanOrEqual(3);
+    expect(T.es.plBoton).not.toMatch(/campa/i);
+    expect(caja?.querySelector("p")).toBeNull();
+  });
+
+  it("lo que hace se dice al pasar el mouse y al lector de pantalla, que nombra primero lo que se ve, y que se arma en otra pestaña", () => {
+    const boton = new DOMParser().parseFromString(html, "text/html").querySelector<HTMLAnchorElement>("#prize-plata a");
+    expect(boton?.dataset.iTitle).toBe("plAyuda");
+    expect(boton?.dataset.iAria).toBe("plAyuda");
+    expect(boton?.getAttribute("aria-label")).toBe(T.es.plAyuda);
+    for (const l of ["es", "en"] as const) {
+      expect(String(T[l].plAyuda).startsWith(String(T[l].plBoton)), l).toBe(true);
+      expect(T[l].plAyuda, l).toMatch(/pestaña|tab/);
+    }
   });
 });

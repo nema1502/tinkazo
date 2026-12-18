@@ -69,7 +69,7 @@ describe("sin venta", () => {
     void m.ventana.abrirSeAcabaron({ oferta: async () => SIN_NADA });
     await soltar();
     expect(titulo()).toBe("Se te acabaron los sorteos oficiales");
-    expect(linea()).toBe("En Prueba funciona igual, pero no cuenta y esa red se borra cada tanto.");
+    expect(linea()).toBe("En Prueba funciona igual, pero no cuenta y se borra cada tanto.");
     expect(principales().map((b) => b.textContent)).toEqual(["Sortear en Prueba"]);
     expect(principales()[0]?.dataset.accion).toBe("prueba");
     const cupon = accion("cupon");
@@ -97,7 +97,7 @@ describe("sin venta", () => {
     void m.ventana.abrirSeAcabaron({ oferta: async () => SIN_NADA });
     await soltar();
     expect(titulo()).toBe("You're out of Live draws");
-    expect(linea()).toBe("In Test it works the same, but it doesn't count and that network gets wiped from time to time.");
+    expect(linea()).toBe("It works the same in Test, but doesn't count and gets wiped.");
     expect(principales().map((b) => b.textContent)).toEqual(["Run it in Test"]);
     expect(accion("cupon")?.textContent).toBe("I have a coupon");
   });
@@ -153,7 +153,7 @@ describe("con venta", () => {
     m.setLang("en");
     void m.ventana.abrirSeAcabaron({ oferta: async () => CON_PAQUETE });
     await soltar();
-    expect(linea()).toBe("Add more so this one counts. In Test it doesn't count.");
+    expect(linea()).toBe("Add more so this one counts. Test draws don't count.");
     expect(principales().map((b) => b.textContent)).toEqual(["Add draws"]);
     expect(accion("prueba")?.textContent).toBe("Run it in Test");
   });
@@ -176,6 +176,33 @@ describe("con venta", () => {
     dar(CON_PAQUETE);
     await soltar();
     expect(document.querySelector('[data-accion="comprar"]')).toBeNull();
+  });
+});
+
+describe("cada botón con su ícono", () => {
+  /** El ícono de un botón: el dibujo decorativo de la familia, que el lector de pantalla salta. */
+  const icono = (b: HTMLElement | null): string | null => {
+    const svg = b?.querySelector("svg");
+    return svg?.getAttribute("aria-hidden") === "true" ? (svg.dataset.icono ?? null) : null;
+  };
+
+  it("Sumar sorteos lleva el más, Sortear en Prueba el frasco y Tengo un cupón la etiqueta, y el texto sigue siendo el nombre", async () => {
+    const m = await cargar(true);
+    void m.ventana.abrirSeAcabaron({ oferta: async () => CON_PAQUETE });
+    await soltar();
+    expect([...dlg().querySelectorAll<HTMLElement>(".dlg-pie > button")].map((b) => [b.dataset.accion, icono(b), b.textContent])).toEqual([
+      ["comprar", "mas", "Sumar sorteos"],
+      ["prueba", "prueba", "Sortear en Prueba"],
+      ["cupon", "etiqueta", "Tengo un cupón"],
+    ]);
+  });
+
+  it("Recibirlos lleva el regalo", async () => {
+    const m = await cargar(true);
+    void m.ventana.abrirSeAcabaron({ oferta: async () => SIN_NADA, regalo: async () => 5, nuncaTuvo: async () => false });
+    await soltar();
+    expect(icono(accion("regalo"))).toBe("regalo");
+    expect(accion("regalo")?.textContent).toBe(m.t("cupoOfRecibir"));
   });
 });
 
@@ -218,7 +245,7 @@ describe("quien nunca tuvo sorteos oficiales", () => {
     void m.ventana.abrirSeAcabaron({ oferta: async () => CON_PAQUETE, nuncaTuvo: async () => true });
     await soltar();
     expect(titulo()).toBe("You don't have Live draws yet");
-    expect(linea()).toBe("Add more so this one counts. In Test it doesn't count.");
+    expect(linea()).toBe("Add more so this one counts. Test draws don't count.");
     expect(principales().map((b) => b.textContent)).toEqual(["Add draws"]);
   });
 

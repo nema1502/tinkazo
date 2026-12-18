@@ -103,6 +103,17 @@ export function rangoVisible(game: Game): string | null {
 }
 
 /**
+ * Lo que dice la tarjeta de un juego que no encaja con `n` personas: Hasta 14, o Desde 4 si la lista es más chica que su
+ * mínimo. `null` si no es por la cantidad de personas (por ejemplo, no entran los premios).
+ */
+export function limiteVisible(game: Game, n: number): { clave: "recHasta" | "recDesde"; n: number } | null {
+  const r = RANGOS[game];
+  if (!r) return null;
+  if (r.maximo !== undefined && n > r.maximo) return { clave: "recHasta", n: r.maximo };
+  return r.minimo !== undefined && n < r.minimo ? { clave: "recDesde", n: r.minimo } : null;
+}
+
+/**
  * El rango para leerlo en voz alta (el `aria-label` del selector): "4–30" dicho con la plantilla del idioma. La raya
  * se lee con la palabra de cada idioma: "Para 4 a 30 personas", pero "For 4 to 30 people". Hasta el 26 de octubre de
  * 2026 la unión era siempre " a ", y en inglés salía "For 4 a 30 people".

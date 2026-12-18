@@ -58,11 +58,16 @@ describe("textos del logo", () => {
     }
   });
 
-  it("la vista previa dice que queda en este navegador y que el logo de un sponsor no va", () => {
-    expect(String(T.es.logoVista)).toMatch(/en este navegador/);
-    expect(String(T.es.logoVista)).toMatch(/sponsor no va/);
-    expect(String(T.en.logoVista)).toMatch(/stays in this browser/);
-    expect(String(T.en.logoVista)).toMatch(/sponsor's logo does not go/);
+  it("la vista previa dice dónde sale, y que el logo de un sponsor no va", () => {
+    expect(String(T.es.logoVista)).toMatch(/en la foto/);
+    expect(String(T.es.logoVista)).toMatch(/no el de un sponsor/);
+    expect(String(T.en.logoVista)).toMatch(/the photo/);
+    expect(String(T.en.logoVista)).toMatch(/not a sponsor's/);
+  });
+
+  it("la vista previa dice que el logo queda solo en este navegador", () => {
+    expect(String(T.es.logoVista)).toMatch(/solo en este navegador/);
+    expect(String(T.en.logoVista)).toMatch(/only in this browser/);
   });
 
   it("los términos dicen que el logo no es parte del sorteo, que Tinkazo no lo revisa y cómo se borra", () => {

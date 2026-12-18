@@ -40,6 +40,20 @@ export function repetidosDeLaLista(texto: string): Repetidos {
   return { iguales: igualesQuitados(texto) - distintos.reduce((a, d) => a + d.renglones - 1, 0), distintos };
 }
 
+/** Los nombres escritos igual en más de un renglón, en su orden y sin repetir: para decir cuál, si es uno solo. */
+export function nombresIguales(texto: string): string[] {
+  const vistos = new Set<string>();
+  const iguales: string[] = [];
+  for (const r of texto.split(RENGLON)) {
+    const nombre = nombreDe(r);
+    if (nombre.length < 2) continue;
+    const entero = r.replace(/[\s,]+$/, "").trim();
+    if (!vistos.has(entero)) vistos.add(entero);
+    else if (!iguales.includes(nombre)) iguales.push(nombre);
+  }
+  return iguales;
+}
+
 /** Los renglones con dos comas o más donde lo que sigue es texto: entra solo lo de antes de la primera. */
 export function conVariasComas(texto: string): string[] {
   if (!texto.includes(",")) return [];

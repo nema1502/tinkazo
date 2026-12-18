@@ -220,3 +220,66 @@ describe("el aviso de que los premios no entran", () => {
     expect(encuadrados).toEqual([{ id: "prize-largo", op: { block: "center" } }]);
   });
 });
+
+describe("los campos por lugar siguen lo que dice el contador", () => {
+  it("con cinco pedidos y tres nombres, hay campos hasta el 3.er lugar, y al crecer la lista vuelven los demás con lo escrito", async () => {
+    armarPagina(5);
+    const g = await import("./ganadores");
+    const { montarPremios } = await import("./premios");
+    montarPremios();
+    escribir(4, "Libro");
+    g.lineasDeLaLista(3);
+    expect(g.ganadoresMostrados()).toBe(3);
+    expect(lugar(3)).not.toBeNull();
+    expect(lugar(4)).toBeNull();
+    g.lineasDeLaLista(8);
+    expect(lugar(5)).not.toBeNull();
+    expect(lugar(4).value).toBe("Libro");
+  });
+
+  it("cambiar de idioma con la lista achicada no pierde lo escrito en un lugar que no se ve", async () => {
+    armarPagina(5);
+    const g = await import("./ganadores");
+    const i18n = await import("../i18n");
+    const { montarPremios } = await import("./premios");
+    montarPremios();
+    escribir(4, "Libro");
+    g.lineasDeLaLista(3);
+    i18n.setLang("en");
+    i18n.setLang("es");
+    g.lineasDeLaLista(8);
+    expect(lugar(4).value).toBe("Libro");
+  });
+
+  it("lo que se guarda lleva también lo de los lugares que la lista sacó de la vista, y al reponerlo vuelve cuando la lista alcanza", async () => {
+    armarPagina(5);
+    const g = await import("./ganadores");
+    const { montarPremios, premiosDeLaReserva, reponerLugares } = await import("./premios");
+    montarPremios();
+    escribir(2, "Termo");
+    escribir(4, "Libro");
+    g.lineasDeLaLista(3);
+    expect(premiosDeLaReserva()).toEqual(["Termo", "", "Libro", ""]);
+    // Lo que está a la vista manda sobre lo guardado de ese mismo lugar.
+    escribir(2, "Gorra");
+    expect(premiosDeLaReserva()).toEqual(["Gorra", "", "Libro", ""]);
+    // Otra vez la página, con la lista corta: lo del 4.º lugar no tiene campo y espera.
+    reponerLugares(["Termo", "", "Libro"]);
+    expect(lugar(2).value).toBe("Termo");
+    expect(lugar(4)).toBeNull();
+    g.lineasDeLaLista(8);
+    expect(lugar(4).value).toBe("Libro");
+  });
+
+  it("empezar de nuevo vacía también lo que quedó guardado de un lugar que no se ve", async () => {
+    armarPagina(3);
+    const g = await import("./ganadores");
+    const { montarPremios, vaciarLugares } = await import("./premios");
+    montarPremios();
+    escribir(3, "Libro");
+    g.lineasDeLaLista(2);
+    vaciarLugares();
+    g.lineasDeLaLista(8);
+    expect(lugar(3).value).toBe("");
+  });
+});

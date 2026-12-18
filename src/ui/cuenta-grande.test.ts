@@ -40,21 +40,21 @@ describe("el número grande de la cuenta", () => {
   it("con varias participaciones solo el primer número va en grande y el texto no cambia", async () => {
     await montar("varias");
     escribir("Ana (1/3)\nAna (2/3)\nAna (3/3)\nBeto\nCarla");
-    expect(cuenta().textContent).toBe("Lista de 3 personas, 5 participaciones");
+    expect(cuenta().textContent).toBe("3 personas, 5 participaciones");
     expect(numeros().map((b) => b.textContent)).toEqual(["3"]);
   });
 
   it("con una lista común el número de personas va en grande", async () => {
     await montar();
     escribir("Ana\nBeto\nCarla\nDora");
-    expect(cuenta().textContent).toBe("Lista de 4 personas");
+    expect(cuenta().textContent).toBe("4 nombres");
     expect(numeros().map((b) => b.textContent)).toEqual(["4"]);
   });
 
   it("con una sola persona también", async () => {
     await montar();
     escribir("Ana");
-    expect(cuenta().textContent).toBe("Lista de 1 persona");
+    expect(cuenta().textContent).toBe("1 nombre");
     expect(numeros().map((b) => b.textContent)).toEqual(["1"]);
   });
 
@@ -71,7 +71,7 @@ describe("el número grande de la cuenta", () => {
     escribir("Ana (1/3)\nAna (2/3)\nAna (3/3)\nBeto\nCarla");
     const { setLang } = await import("../i18n");
     setLang("en");
-    expect(cuenta().textContent).toBe("List of 3 people, 5 entries");
+    expect(cuenta().textContent).toBe("3 people, 5 entries");
     expect(numeros().map((b) => b.textContent)).toEqual(["3"]);
     setLang("es");
   });

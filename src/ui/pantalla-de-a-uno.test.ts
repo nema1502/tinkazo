@@ -50,6 +50,45 @@ describe("la pantalla grande con los lugares de a uno", () => {
   });
 });
 
+describe("lo que sigue, desde la pantalla grande", () => {
+  /** La página con sus dos botones a la vista, y la pantalla grande abierta con `cual` como lo que sigue. */
+  async function abrirCon(cual: "btn-again-sin" | "btn-proof"): Promise<{ tocados: string[] }> {
+    vi.resetModules();
+    document.body.innerHTML = '<button id="btn-again-sin">Otro premio</button><button id="btn-proof">Compartir el resultado</button>';
+    const tocados: string[] = [];
+    for (const id of ["btn-again-sin", "btn-proof"]) {
+      const b = document.getElementById(id) as HTMLElement;
+      // jsdom no dibuja: sin esto, ningún botón está a la vista.
+      Object.defineProperty(b, "offsetParent", { value: document.body });
+      b.addEventListener("click", () => tocados.push(id));
+    }
+    const { app } = await import("../state");
+    app.frozen = { names: [...NOMBRES], listHash: "00".repeat(32), ts: 1, at: "", prize: "Termo", round: 1 } as never;
+    app.drawn = { beacon: { round: 1, randomness: "00".repeat(32), signature: "" }, winners: [1] } as never;
+    const { mostrarResultado } = await import("./pantalla");
+    await mostrarResultado("https://tinkazo.app/v#x", { volverA: document.getElementById(cual) as HTMLElement });
+    return { tocados };
+  }
+  const principales = (): (string | null)[] => [...document.querySelectorAll(".pantalla .primary")].map((b) => b.textContent);
+
+  it("si ya salieron todos, Compartir es el grande y Otro premio va al lado, y cada uno toca el de la página", async () => {
+    const { tocados } = await abrirCon("btn-proof");
+    expect(principales()).toEqual(["Compartir el resultado"]);
+    expect(document.querySelector(".pantalla [data-siguiente]")?.className).toBe("ghost");
+    (document.querySelector(".pantalla [data-compartir]") as HTMLElement).click();
+    expect(document.querySelector(".pantalla")).toBeNull();
+    expect(tocados).toEqual(["btn-proof"]);
+  });
+
+  it("si quedan lugares, el grande es el del lugar que sigue, y solo ese", async () => {
+    const { tocados } = await abrirCon("btn-again-sin");
+    expect(principales()).toHaveLength(1);
+    expect(document.querySelector(".pantalla [data-compartir]")).toBeNull();
+    (document.querySelector(".pantalla [data-siguiente]") as HTMLElement).click();
+    expect(tocados).toEqual(["btn-again-sin"]);
+  });
+});
+
 /** Lo que dice debajo de cada nombre en la pantalla grande. */
 const pies = (): string[] => [...document.querySelectorAll(".pantalla .pantalla-premio")].map((e) => e.textContent ?? "");
 

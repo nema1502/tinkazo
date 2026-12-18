@@ -15,6 +15,13 @@ const fuente = (ruta: string): string => readFileSync(new URL(ruta, import.meta.
 /** "Sin sello: no se puede comprobar" no invita a nada: es lo que se quiere decir. Lo demás con "comprobar" sí. */
 const NEGADO = /no se (?:puede|va a poder) comprobar|(?:can't|cannot|won't be able to) be (?:checked|verified)/gi;
 const SUENA_A_SELLADO = /sellad[oa]s?|sealed/i;
+/** Con sello se dice que la lista está cerrada, sin más. Sin sello, siempre se dice que es sin sello: es lo que las distingue. */
+const CERRADA = /cerrada|closed/i;
+const SIN_SELLO = /sin sello|no seal/i;
+const conSello = (texto: string, donde = ""): void => {
+  expect(texto, donde).toMatch(CERRADA);
+  expect(texto, donde).not.toMatch(SIN_SELLO);
+};
 const INVITA = /comprob|verific|\bverif|\bcheck/i;
 
 const cadena = (lang: Lang, clave: string): string => {
@@ -50,17 +57,17 @@ describe("los cuatro lugares: la espera en grande, el título, el QR del resulta
       expect(sin).toMatch(lang === "es" ? /sin sello/i : /no seal/i);
       expect(sin).toMatch(lang === "es" ? /no se puede comprobar/ : /can't be checked/);
       expect(con).toBe(T[lang].espPie(18));
-      expect(con).toMatch(SUENA_A_SELLADO);
+      conSello(con);
       expect(sin).not.toBe(con);
     });
 
-    it(`${lang}: el título de la sección sin sello es "lista cerrada, sin sello"; con sello, "lista sellada"`, () => {
+    it(`${lang}: el título de la sección sin sello es "lista cerrada, sin sello"; con sello, "lista cerrada"`, () => {
       const sin = cadena(lang, claveDelSello("titulo", true));
       const con = cadena(lang, claveDelSello("titulo", false));
       expect(sin).not.toMatch(SUENA_A_SELLADO);
       expect(sin).toMatch(lang === "es" ? /^Lista cerrada, sin sello$/ : /^List closed, no seal$/);
       expect(con).toBe(cadena(lang, "p2"));
-      expect(con).toMatch(SUENA_A_SELLADO);
+      conSello(con);
     });
 
     it(`${lang}: la línea bajo la cuenta sin sello no promete que nadie pueda cambiar ni elegir nada`, () => {
@@ -70,6 +77,7 @@ describe("los cuatro lugares: la espera en grande, el título, el QR del resulta
       expect(sin.replace(NEGADO, "")).not.toMatch(INVITA);
       expect(sin).toMatch(lang === "es" ? /sin sello/i : /no seal/i);
       expect(con).toBe(cadena(lang, "waitLine"));
+      conSello(con);
     });
 
     it(`${lang}: el QR del resultado sin sello no invita a comprobar; con sello, sí`, () => {
@@ -97,13 +105,13 @@ describe("los cuatro lugares: la espera en grande, el título, el QR del resulta
         expect(sin, `${lang}.${cual}`).not.toMatch(SUENA_A_SELLADO);
         expect(sin.replace(NEGADO, ""), `${lang}.${cual}`).not.toMatch(INVITA);
         expect(sin, `${lang}.${cual}`).toMatch(lang === "es" ? /sin sello/i : /no seal/i);
-        expect(con, `${lang}.${cual}`).toMatch(SUENA_A_SELLADO);
+        conSello(con, `${lang}.${cual}`);
       }
       const nota = cadena(lang, "listaNotaCerrada");
       expect(nota).not.toMatch(SUENA_A_SELLADO);
       expect(nota.replace(NEGADO, "")).not.toMatch(INVITA);
       expect(nota).toMatch(lang === "es" ? /sin sello/i : /no seal/i);
-      expect(cadena(lang, "listaNotaSellada")).toMatch(SUENA_A_SELLADO);
+      conSello(cadena(lang, "listaNotaSellada"));
     });
   }
 
@@ -130,7 +138,7 @@ describe("ponerTextoDelSello", () => {
     expect(el.textContent).not.toMatch(SUENA_A_SELLADO);
     ponerTextoDelSello(el, "titulo", false);
     expect(el.dataset.i).toBe("p2");
-    expect(el.textContent).toMatch(SUENA_A_SELLADO);
+    conSello(el.textContent ?? "");
   });
 
   it("no rompe si el elemento no está", () => {

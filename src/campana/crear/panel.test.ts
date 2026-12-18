@@ -1044,7 +1044,9 @@ describe("abrir una campaña", () => {
     const enlace = q<HTMLAnchorElement>("#ccp-tus");
     expect(enlace.getAttribute("href")).toBe("/?campana&red=oficial");
     expect(enlace.textContent).toBe("Tus campañas");
-    expect(enlace.className).toContain("ccp-enlace");
+    // Un cuadro con su ícono, al lado de Abrir campaña y de Equipos con cupón: nada subrayado.
+    expect(enlace.className).toContain("ccp-cuadro");
+    expect(enlace.dataset.ico).toBe("historial");
     // También está en el menú de los tres puntos, con cualquier cosa cargada.
     expect(q<HTMLAnchorElement>("#ccp-tus-mas").getAttribute("href")).toBe("/?campana&red=oficial");
     escribir("ccp-nombre", "Nora Café");

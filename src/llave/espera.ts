@@ -16,8 +16,8 @@ export function textosDeLaEspera(): Record<LineaDeLaEspera, { es: string; en: st
   return {
     revisando: { es: "Revisando tu cuenta. Un momento…", en: "Checking your account. One moment..." },
     preparando: { es: "Preparando tu desbloqueo. Un momento…", en: "Getting your unlock ready. One moment..." },
-    otraVez: { es: "Ya está. Tocá Sellar la lista otra vez.", en: "Ready. Tap Seal the list again." },
-    comoSiempre: { es: "No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.", en: "We couldn't get your unlock ready. Tap Seal the list to seal as usual." },
+    otraVez: { es: "Ya está. Tocá Sellar otra vez.", en: "Ready. Tap Seal again." },
+    comoSiempre: { es: "No pudimos preparar tu desbloqueo. Tocá Sellar y sellás como siempre.", en: "We couldn't get your unlock ready. Tap Seal to seal as usual." },
   };
 }
 

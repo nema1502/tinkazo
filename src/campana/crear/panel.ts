@@ -4,13 +4,14 @@
  * en un servidor: lo cargado vive en este navegador, y la activación es de Tinkazo.
  */
 
+import { equiposActivo } from "../../equipos/bandera";
 import type { Lang } from "../../idioma";
 import { network } from "../../stellar/config";
 import type { ValidacionDeCampana } from "../../sala/validar-campana";
 import { AFOROS_CON_PRECIO, eventoDeLaCampana, type CobroDelEvento, type EventoDeLaCampana } from "../cobro-evento";
 import { fechaTexto, horaTexto, premiosTexto, textoDelPremio } from "../formato";
 import type { Bilingue, ColorDeCampana, TipoDePaso } from "../modelo";
-import { direccionDelPanel } from "../direccion-del-panel";
+import { direccionDeEquipos, direccionDelPanel } from "../direccion-del-panel";
 import { sustituir } from "../sustituir";
 import type { TarjetaDeCampana } from "../tarjeta-para-compartir";
 import { PANTALLAS, VISTA_LISTA, VISTA_PREVIA, type MensajeDeVista, type PantallaDeVista } from "../vista-protocolo";
@@ -683,6 +684,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- el enlace a Tus campañas, solo si la sala tiene la función --- */
 
+  /** Un botón o un enlace con su ícono de la familia de la herramienta (`iconos.css`). */
+  function cuadro<E extends HTMLElement>(e: E, icono: string): E {
+    e.dataset.ico = icono;
+    return e;
+  }
+
   function enlaceDeTusCampanas(clase: string, id: string): HTMLAnchorElement {
     const a = el("a", clase, tx("ccTusCampanas"));
     // El idioma y el tema de esta dirección viajan al panel, como al activar: sin ellos abría con los de la memoria y el sistema.
@@ -697,7 +704,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     tusHay = true;
     pintarArriba();
     const yaTengo = raiz.querySelector("#ccp-ya-tengo");
-    if (yaTengo && !raiz.querySelector("#ccp-tus")) yaTengo.after(enlaceDeTusCampanas("ccp-enlace ccp-tus", "ccp-tus"));
+    if (yaTengo && !raiz.querySelector("#ccp-tus")) yaTengo.after(cuadro(enlaceDeTusCampanas("ccp-cuadro ccp-tus", "ccp-tus"), "historial"));
   }
 
   /* --- arriba: en qué paso está --- */
@@ -821,9 +828,19 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
     b.append(colores);
     if (f.nombre === "" && f.logo === null && f.monto === null && f.pasos.length === 0 && f.origen === null) {
-      b.append(boton(tx("ccYaTenes"), "ccp-enlace ccp-ya-tengo", () => entradaDeArchivo.click(), "ccp-ya-tengo"));
+      // Las salidas de quien no viene a armar una campaña nueva: tres cuadros con su ícono, antes de la barra de Seguir.
+      const salidas = el("div", "ccp-cuadros");
+      salidas.append(cuadro(boton(tx("ccYaTenes"), "ccp-cuadro ccp-ya-tengo", () => entradaDeArchivo.click(), "ccp-ya-tengo"), "carpeta"));
       // Quien llega a otra compu: sus campañas ya activadas se piden desde el panel, con la misma cuenta.
-      if (tusHay) b.append(enlaceDeTusCampanas("ccp-enlace ccp-tus", "ccp-tus"));
+      if (tusHay) salidas.append(cuadro(enlaceDeTusCampanas("ccp-cuadro ccp-tus", "ccp-tus"), "historial"));
+      // El registro de equipos con cupón no es una campaña: abre la herramienta con su panel a la vista (ui/equipos-sala.ts).
+      if (equiposActivo()) {
+        const equipos = el("a", "ccp-cuadro ccp-equipos", tx("ccEquipos"));
+        equipos.id = "btn-equipos";
+        equipos.href = direccionDeEquipos(deps.consulta ?? "");
+        salidas.append(cuadro(equipos, "equipos"));
+      }
+      b.append(salidas);
     }
     return b;
   }

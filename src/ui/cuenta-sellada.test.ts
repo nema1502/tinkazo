@@ -100,6 +100,20 @@ describe("después de sellar un reparto con nombres a secas", () => {
     expect(document.getElementById("k-entries")?.textContent).toBe("participaciones de 3 personas");
   });
 
+  it("el número del sorteo sale en el idioma que se está viendo", async () => {
+    for (const [lang, dice] of [["en", "Draw #7"], ["es", "Sorteo #7"]] as const) {
+      vi.resetModules();
+      // El idioma, antes de cargar la herramienta: acá no está la página entera que se vuelve a pintar al cambiarlo.
+      (await import("../i18n")).setLang(lang);
+      document.body.insertAdjacentHTML("beforeend", '<p id="wait-id" style="display:none"></p>');
+      const { pintarNumeroDelSorteo } = await sellada(MIXTA);
+      pintarNumeroDelSorteo();
+      expect(document.getElementById("wait-id")?.textContent).toBe(dice);
+      expect(document.getElementById("wait-id")?.style.display).toBe("block");
+      document.getElementById("wait-id")?.remove();
+    }
+  });
+
   it("sin los modos, la misma lista se cuenta como siempre: 5 personas", async () => {
     vi.stubEnv("VITE_MODOS", "0");
     history.replaceState(null, "", "/?lang=es");

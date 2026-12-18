@@ -954,12 +954,14 @@ describe("el QR del espectador durante la espera", () => {
     expect(pedidos()[0]?.datos.c).toBeUndefined();
   });
 
-  it("la línea de la cuenta va pegada al reloj y el QR después: su leyenda no se lee junto con esa línea", async () => {
+  it("lo que sigue va pegado a la frase de la espera y el QR después: al nacer el número, el QR no salta", async () => {
     await abrirEspera(2, { nombres: ["Ana", "Beto", "Cami"], raffleId: 42n });
     const orden = [...document.querySelectorAll<HTMLElement>(".espera > *")].map((el) => el.className.split(" ")[0]);
     const reloj = orden.indexOf("espera-reloj");
-    expect(orden.slice(reloj, reloj + 3)).toEqual(["espera-reloj", "espera-sigue", "espera-t"]);
-    expect(orden.indexOf("espera-qr")).toBeGreaterThan(orden.indexOf("espera-t"));
+    expect(orden.slice(reloj, reloj + 2)).toEqual(["espera-reloj", "espera-sigue"]);
+    expect(orden.indexOf("espera-qr")).toBeGreaterThan(orden.indexOf("espera-sigue"));
+    // Sin reloj ni cuenta regresiva: una frase, sin un solo número.
+    expect(document.querySelector(".espera-reloj")?.textContent).toMatch(/^(Falta un momento|Ya casi)$/);
   });
 
   it("en la demo no hay QR: no es un sorteo real", async () => {
@@ -1077,6 +1079,16 @@ describe("la calcomanía de la sala cuando nace el número", () => {
     expect(capa.querySelector(".espera-sigue .cortina-t")?.textContent).toBe(T.es.cortinaNumero);
     expect(sticker.textContent).toBe(T.es.espSticker);
     expect(capa.getAttribute("aria-label")).toBe(T.es.espSticker);
+  });
+
+  it("si el número tarda, la sala lo lee en lugar de Ya casi, y antes de que nazca no", async () => {
+    const { nacioElNumero, capa } = await abrirCon(false);
+    const tarda = (): boolean => document.dispatchEvent(new CustomEvent("tinkazo:numero-tarda", { detail: "Todavía no llega el número" }));
+    tarda();
+    expect(capa.textContent).not.toContain("Todavía no llega el número");
+    nacioElNumero();
+    tarda();
+    expect(capa.querySelector(".espera-sigue .cortina-t")?.textContent).toBe("Todavía no llega el número");
   });
 
   it("si el sorteo falla y se ofrece reintentarlo, la calcomanía tampoco cambia", async () => {

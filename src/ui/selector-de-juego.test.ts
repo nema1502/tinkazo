@@ -165,13 +165,13 @@ describe("el selector de juegos", () => {
     expect(marcados()).toEqual(["g-trompo"]);
   });
 
-  it("los botones de otro juego dejan el foco en un juego que no es el de ahora", async () => {
+  it("los botones de otro juego dejan el foco en el juego elegido, que lleva su tilde: un solo juego marcado", async () => {
     const { app } = await import("../state");
     app.drawn = null;
     const { irAlSelectorParaOtro, setGame } = await import("./freeze");
     setGame("race");
     irAlSelectorParaOtro();
-    expect(document.activeElement?.id).toBe("g-sapo");
+    expect(document.activeElement?.id).toBe("g-race");
   });
 });
 

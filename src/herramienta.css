@@ -1,0 +1,175 @@
+  /* La herramienta de quien organiza, tranquila (16 de diciembre de 2026, docs/marca.md, "La herramienta y lo que se proyecta").
+     Va después de styles.css y la carga solo index.html (main.ts): las páginas de lectura, la comprobación y el celular de quien
+     participa no la bajan. Acá no hay bordes gruesos ni sombras duras: superficies de tono, esquinas suaves y un color por
+     significado. Magenta, la única acción principal. Lo elegido va en tinta o con fondo de tono: nada azul ni violeta. Turquesa, cerrado, oficial y comprobado. Amarillo,
+     quien ganó y nada más. Naranja, Prueba y Ejemplo. El borde grueso y la sombra dura quedan para la tecla principal, para el
+     cartel de quien gana y para lo que se proyecta (el estadio, la espera y la sala, que no viven dentro de main).
+     Todo cuelga de la pestaña Sortear, y los colores nuevos van en los tres bloques de tema, como en styles.css. */
+  :root { --t-borde: #8a8172; --t-elegido: #f4ead9; --t-canto: #9c1f63; --t-esquina: 12px; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --t-borde: #8d84a0; --t-elegido: #382d4b; --t-canto: #a52f6e; }
+  }
+  :root[data-theme="dark"] { --t-borde: #8d84a0; --t-elegido: #382d4b; --t-canto: #a52f6e; }
+
+  /* Sin sombras duras en lo que es trabajo. El cartel de quien gana y el QR del stand en grande conservan las suyas. */
+  body[data-vista="app"][data-tab="nuevo"] main { --sh: 0 0 0 0 transparent; --sh-sm: 0 0 0 0 transparent; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(.winner-card, .winner-fila, .stand-sala.grande) { --sh: 6px 6px 0 var(--ink); --sh-sm: 3px 3px 0 var(--ink); }
+
+  /* Las superficies: el bloque de cada paso, la guía y lo que se abre. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(section.block, .como-panel, .fund) {
+    border: 1px solid var(--line); border-radius: 18px;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main section.block { margin-bottom: 24px; }
+  body[data-vista="app"][data-tab="nuevo"] main .head { border-bottom: 0; padding-bottom: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(.again, .lore, .verify, .wait, .varias-panel, .luma-ayuda, .gate, .ya-entraste, .again-note, .part-pregunta, .red-estado, .como-tarjeta, .gan, .aviso-plata):not(.veces) {
+    background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: var(--t-esquina); transform: none;
+  }
+  /* Un aviso se distingue por su raya: en tinta si es algo para hacer, turquesa si salió bien. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(.gate, .again-note, .part-pregunta, .red-estado, .aviso-plata):not(.veces) { border-left: 4px solid var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main :is(.ya-entraste, .red-estado.verde) { border-left: 4px solid var(--teal); }
+  /* La barra de lo que falta arreglar al importar una lista, en tinta: nada violeta en la herramienta. La ventana cuelga del cuerpo. */
+  body[data-vista="app"] .imp-fix { border-left-color: var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main .red-estado.rojo { border-left: 4px solid var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main .cupo-linea--cero { border-left-color: var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main .como-tarjeta.aca { border: 2px solid var(--ink); box-shadow: none; }
+  body[data-vista="app"][data-tab="nuevo"] main .como-tarjeta .como-n,
+  body[data-vista="app"][data-tab="nuevo"] main .como-tarjeta .como-aca,
+  body[data-vista="app"] main .btn-como .como-q { background: var(--t-elegido); color: var(--ink); border: 1px solid var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main .como-tarjeta .como-aca { text-transform: none; letter-spacing: 0; border-radius: 6px; }
+  body[data-vista="app"][data-tab="nuevo"] main .como-n { border-radius: 8px; }
+  body[data-vista="app"][data-tab="nuevo"] main .como-boton { transform: none; border: 1px solid var(--t-canto); border-radius: 8px; }
+  body[data-vista="app"][data-tab="nuevo"] main .winner-box { border-top: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main .lore .lore-tab { display: none; }
+  body[data-vista="app"][data-tab="nuevo"] main .lore { padding-left: 18px; }
+  body[data-vista="app"][data-tab="nuevo"] main .verify .qr img { border: 1px solid var(--line); border-radius: 8px; }
+
+  /* Los campos: se ven como campos, con un borde que se distingue (3,5 a 1 o más contra su fondo y contra la tarjeta). */
+  body[data-vista="app"][data-tab="nuevo"] main :is(textarea, input[type="text"], select) {
+    background: var(--field); border: 2px solid var(--t-borde); border-radius: var(--t-esquina); font-family: inherit;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #ta { font-size: 17px; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(textarea, input[type="text"], select):focus { outline: 3px solid var(--ink); outline-offset: 1px; box-shadow: none; }
+
+  /* La tecla: lo único que grita. Un cuerpo magenta con su canto, que se hunde al tocarla. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(button.primary, a.primary),
+  body[data-vista="app"][data-tab="nuevo"] main #btn-pegar.primary,
+  body[data-vista="app"][data-tab="nuevo"] #sig-btn {
+    min-height: 60px; border: 0; border-radius: 14px; box-shadow: 0 5px 0 var(--t-canto); margin-bottom: 5px;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #btn-pegar.primary { min-height: 52px; }
+  body[data-vista="app"][data-tab="nuevo"] :is(main button.primary, main a.primary, main #btn-pegar.primary, #sig-btn):hover:not(:disabled) { transform: none; box-shadow: 0 5px 0 var(--t-canto); filter: brightness(1.05); }
+  body[data-vista="app"][data-tab="nuevo"] :is(main button.primary, main a.primary, main #btn-pegar.primary, #sig-btn):active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 var(--t-canto); }
+  /* Encendida porque ya se puede sortear: un aro de tono, que el amarillo es de quien gana. */
+  body[data-vista="app"][data-tab="nuevo"] main button.primary.lista { box-shadow: 0 5px 0 var(--t-canto), 0 0 0 7px var(--t-elegido); }
+  /* Apagada dice qué falta: el mismo tamaño, sin color y sin canto. El texto da 8,8 a 1. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(#btn-freeze, #btn-draw):is(.ghost, .primary):disabled,
+  body[data-vista="app"][data-tab="nuevo"] #sig-btn:disabled {
+    min-height: 60px; font-size: var(--letra-prin); font-weight: 800; padding: 12px 24px; margin-bottom: 5px;
+    background: var(--field); color: var(--ink2); border: 2px solid var(--line); border-radius: 14px; box-shadow: none; transform: none;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main .sellar-acciones #btn-freeze { flex: 1 1 320px; }
+  /* Lo que se hace con la lista antes de sortear. Sin nombres no hay nada que mostrar. */
+  body[data-vista="app"][data-tab="nuevo"] main .lista-ver { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #lista-cuenta[style*="none"] ~ .lista-ver { display: none; }
+  body[data-vista="app"][data-tab="nuevo"] main .lista-ver #rules-pre-row { margin: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main .lista-ver :is(#btn-sala, #btn-rules-pre) { min-height: 48px; padding-block: 8px; }
+  body[data-vista="app"][data-tab="nuevo"] main .sellar-sin-cuenta { font-weight: 400; }
+
+  /* Lo secundario: plano, con su nombre y sin saltos. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(button.ghost, a.ghost, button.mini, a.mini, .premio-chips button, .nw-paso, .varias-mas, .varias-menos, details.mas > summary):not(:where(.stand-sala.grande *)),
+  body[data-vista="app"][data-tab="nuevo"] main #origenes :is(label.chip, button.chip:not(.primary)),
+  body[data-vista="app"][data-tab="nuevo"] main label.chip.live {
+    background: var(--field); color: var(--ink); border: 1px solid var(--t-borde); border-radius: var(--t-esquina); box-shadow: none; transform: none;
+    font-family: inherit; text-transform: none; letter-spacing: 0;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main :is(button.ghost, a.ghost, button.mini, a.mini, .premio-chips button, .nw-paso, .varias-mas, .varias-menos, details.mas > summary, .chip.live):not(:where(.primary, .stand-sala.grande *)):hover:not(:disabled):not([aria-pressed="true"]) {
+    background: var(--card); border-color: var(--ink2); box-shadow: none; transform: none;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main :is(button.ghost, button.mini, .premio-chips button, .nw-paso, .varias-mas, .varias-menos):disabled { color: var(--muted); border-color: var(--line); opacity: 1; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(.lista-cerrada, .lista-cerrada #origenes) .chip.live:not(.primary) { color: var(--muted); border: 1px dashed var(--line); cursor: not-allowed; }
+  /* Con la lista cerrada, el aviso de Prueba y su salida ya no deciden nada acá: los ofrece el resultado. */
+  body[data-vista="app"][data-tab="nuevo"] main .lista-cerrada :is(#sellar-modo, #sellar-oficial) { display: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #origenes button.chip.luma-q { border-radius: 50%; width: 48px; height: 48px; padding: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main details.mas > summary::after { color: var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main details.tecnico summary { font-family: inherit; font-size: 16px; text-transform: none; letter-spacing: 0; }
+  /* Los que cambian algo ya elegido van en tinta. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(#btn-cambiar, #logo-cambiar, #csv-edit) { color: var(--ink); }
+
+  /* Lo elegido: borde de tinta y fondo de tono. Se distingue también sin color, por el borde y el tilde. */
+  body[data-vista="app"][data-tab="nuevo"] main .modo-botones { background: var(--field); border-color: var(--line); border-radius: 14px; }
+  body[data-vista="app"][data-tab="nuevo"] main .modo-botones::before,
+  body[data-vista="app"][data-tab="nuevo"] main .modo-op[aria-pressed="true"] { background-color: var(--t-elegido); border: 2px solid var(--ink); border-radius: 10px; }
+  body[data-vista="app"][data-tab="nuevo"] main .modo-op { border-radius: 10px; }
+  body[data-vista="app"][data-tab="nuevo"] main .modo-op[aria-pressed="true"] { color: var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main .modo-op[aria-pressed="true"] .modo-ico { transform: none; }
+  body[data-vista="app"][data-tab="nuevo"] main .modo-op:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--line); }
+  body[data-vista="app"][data-tab="nuevo"] main .premio-chips button[aria-pressed="true"],
+  body[data-vista="app"][data-tab="nuevo"] main .varias-num.varias,
+  body[data-vista="app"][data-tab="nuevo"] main #origenes button.chip.luma-q[aria-expanded="true"],
+  body[data-vista="app"][data-tab="nuevo"] main .btn-como[aria-expanded="true"] {
+    background: var(--t-elegido); color: var(--ink); border: 2px solid var(--ink); border-radius: var(--t-esquina); box-shadow: none; transform: none;
+  }
+  body[data-vista="app"][data-tab="nuevo"] main #origenes button.chip.luma-q[aria-expanded="true"] { border-radius: 50%; }
+
+  /* El juego: la escena manda, y el elegido va como todo lo elegido. */
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button { background: var(--field); color: var(--ink); border: 2px solid transparent; border-radius: 14px; box-shadow: none; transform: none; }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button:hover:not(:disabled):not(.on) { border-color: var(--t-borde); }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button.on { background: var(--t-elegido); border-color: var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button.on :is(.rec-nota, .rec-rango) { color: var(--ink2); }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button.atenuado:not(.on) { color: var(--ink2); border: 1px dashed var(--t-borde); }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick .sel-img { border: 0; border-radius: 8px; }
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick .rec-rango { font-family: inherit; }
+  /* La escena arriba y pareja en toda la fila, aunque un nombre vaya en dos renglones. */
+  body[data-vista="app"][data-tab="nuevo"] main .gamepick button { justify-content: flex-start; }
+  body[data-vista="app"][data-tab="nuevo"] main .rec-sel-nota { margin-bottom: 12px; }
+  body[data-vista="app"][data-tab="nuevo"] main :is(.gamepick, .rec-leyenda) .rec-tag { background: none; color: var(--ink); border: 0; padding: 0 4px; }
+
+  /* Los rótulos, sin mayúsculas ni letras separadas. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(.kicker, .field label, .fund .fund-tag) { font-family: inherit; font-size: 16px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--ink2); }
+  body[data-vista="app"][data-tab="nuevo"] main #pick-label { font-size: 18px; font-weight: 800; color: var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main .fund .fund-tag { color: var(--on-accent); border: 0; border-radius: 8px; transform: none; }
+  body[data-vista="app"][data-tab="nuevo"] main .fund .fund-addr code { border: 1px solid var(--t-borde); border-radius: 8px; }
+
+  /* La lista, en fichas parejas. */
+  body[data-vista="app"][data-tab="nuevo"] main .names i { background: var(--field); border: 1px solid var(--line); border-radius: 10px; transform: none; padding: 5px 12px 5px 6px; }
+  body[data-vista="app"][data-tab="nuevo"] main .names i img { border: 0; border-radius: 5px; width: 24px; height: 24px; }
+  body[data-vista="app"][data-tab="nuevo"] main .varias-fila { border-color: var(--line); }
+
+  /* La espera en la página: una frase tranquila, sin reloj. */
+  body[data-vista="app"][data-tab="nuevo"] main .wait-id { background: none; color: var(--ink2); border: 0; box-shadow: none; padding: 0; }
+
+  /* Ejemplo y demostración van en naranja, que es el color de lo que no queda registrado. */
+  body[data-vista="app"][data-tab="nuevo"] main :is(.demo-banner, .ensayo-banda, .stand-banda, .demo-fin, .ensayo-fin) { background: var(--orange); color: var(--on-accent); border: 0; border-radius: var(--t-esquina); }
+  body[data-vista="app"][data-tab="nuevo"] main :is(.demo-fin, .ensayo-fin) .enlace { color: var(--on-accent); }
+  body[data-vista="app"][data-tab="nuevo"] main :is(.stand-sala:not(.grande), .ss-nombres li, .ss-revisar li) { border: 1px solid var(--line); border-radius: var(--t-esquina); }
+
+  /* Los cuatro pasos y la barra de lo que sigue. */
+  body[data-vista="app"] .p-b { border-radius: 4px; }
+  body[data-vista="app"] .pasos li.actual .p-b { background: var(--ink); }
+  body[data-vista="app"] :is(.siguiente, footer) { border-top: 1px solid var(--line); }
+
+  /* La cabecera, mientras se trabaja: los mismos botones y medidas de siempre, sin gritar. */
+  body[data-vista="app"] header { border-bottom: 1px solid var(--line); }
+  body[data-vista="app"] header :is(.langs button, .cuenta-chip, button.netbadge, .topnav a.nav-app) { border-color: var(--line); border-radius: var(--t-esquina); box-shadow: none; }
+  body[data-vista="app"] header .auth:has(> button.netbadge:not(.bad)) .netbadge + .hello { border-left-color: var(--line); }
+  body[data-vista="app"] header .cuenta-chip:hover { transform: none; box-shadow: none; border-color: var(--t-borde); }
+  body[data-vista="app"] header .langs button.on,
+  body[data-vista="app"] header .topnav a.nav-app { background: var(--t-elegido); color: var(--ink); border-color: transparent; }
+  body[data-vista="app"] header .topnav a[aria-current="page"]:not(.nav-app) { border-bottom-color: var(--ink); }
+  body[data-vista="app"] header .cuenta-chip .hello-face:is(.cc-letra, .cc-icono) { background: var(--t-elegido); color: var(--ink); }
+  body[data-vista="app"] header .netbadge { box-shadow: none; text-transform: none; letter-spacing: 0; font-family: inherit; }
+  @media (max-width: 760px) {
+    body[data-vista="app"] header .topnav .mas-lista { border: 1px solid var(--line); border-radius: var(--t-esquina); box-shadow: 0 10px 30px rgb(0 0 0 / 0.25); overflow: hidden; }
+    body[data-vista="app"] header .topnav .mas-lista a:is(:hover, [aria-current="page"]) { background: var(--t-elegido); color: var(--ink); }
+  }
+
+  @media (max-width: 560px) {
+    body[data-vista="app"][data-tab="nuevo"] main { padding: 0 14px; }
+    body[data-vista="app"][data-tab="nuevo"] main section.block .body { padding: 16px; }
+    body[data-vista="app"][data-tab="nuevo"] main section.block .head { padding: 16px 16px 0; }
+    body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) .body { padding: 16px; }
+    body[data-vista="app"][data-tab="nuevo"] main .winner-box { padding: 8px 4px 4px; }
+    body[data-vista="app"][data-tab="nuevo"] main :is(#btn-freeze, #btn-draw):disabled { padding-inline: 8px; }
+    body[data-vista="app"][data-tab="nuevo"] main #origenes { gap: 8px; }
+    body[data-vista="app"][data-tab="nuevo"] main #origenes :is(label.chip, button.chip:not(.primary, .luma-q)) { padding-inline: 9px; }
+  }

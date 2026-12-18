@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DIRECCION_DE_LA_CAMPANA, direccionDelPanel } from "./direccion-del-panel";
+import { DIRECCION_DE_LA_CAMPANA, direccionDeEquipos, direccionDelPanel } from "./direccion-del-panel";
 
 describe("la dirección del panel de la campaña", () => {
   it("sin idioma ni tema en la dirección de origen es la de siempre", () => {
@@ -17,5 +17,18 @@ describe("la dirección del panel de la campaña", () => {
   it("lo que no es un idioma ni un tema conocido no se pasa", () => {
     expect(direccionDelPanel("?lang=fr&theme=rosa")).toBe("/?campana&red=oficial");
     expect(direccionDelPanel("?lang=en%26red%3Dprueba")).toBe("/?campana&red=oficial");
+  });
+});
+
+describe("la dirección del registro de equipos", () => {
+  it("sin idioma ni tema es la de siempre, con la pestaña Sortear", () => {
+    expect(direccionDeEquipos("")).toBe("/?equipos#sortear");
+    expect(direccionDeEquipos("?demo=1")).toBe("/?equipos#sortear");
+  });
+
+  it("lleva el idioma y el tema de la dirección de donde se sale, y nada más", () => {
+    expect(direccionDeEquipos("?lang=en&theme=light")).toBe("/?equipos&lang=en&theme=light#sortear");
+    expect(direccionDeEquipos("theme=dark")).toBe("/?equipos&theme=dark#sortear");
+    expect(direccionDeEquipos("?lang=fr&theme=rosa")).toBe("/?equipos#sortear");
   });
 });

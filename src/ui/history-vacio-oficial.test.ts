@@ -52,13 +52,12 @@ afterEach(() => {
 const lineaVacia = (): HTMLElement => document.getElementById("hist-vacio-otro-modo") as HTMLElement;
 
 describe("Mis sorteos vacío y el otro modo", () => {
-  it("en Oficial, la cuenta vacía dice que los sorteos de Prueba están en Prueba y ofrece volver", async () => {
+  it("en Oficial, la cuenta vacía lleva a los sorteos de Prueba con un botón, sin una frase al lado", async () => {
     const hist = await import("./history");
     hist.renderHistory(WHO);
     expect(lineaVacia().style.display).not.toBe("none");
-    expect(lineaVacia().textContent).toContain(T.es.historyOtherModeTest);
     const boton = lineaVacia().querySelector("button");
-    expect(boton?.textContent).toBe(T.es.historySwitchToTest);
+    expect(boton?.textContent).toBe(T.es.historyOtherModeTest);
     boton?.click();
     // El botón carga `modo-ui` recién al tocarlo: con la suite entera corriendo, esa carga pasa del segundo que
     // espera `waitFor` por defecto. Se le da tiempo de sobra; lo que se comprueba es el cambio de modo, no la demora.
@@ -71,8 +70,7 @@ describe("Mis sorteos vacío y el otro modo", () => {
     h.red = "testnet";
     const hist = await import("./history");
     hist.renderHistory(WHO);
-    expect(lineaVacia().textContent).toContain(T.es.historyOtherModeOfficial);
-    expect(lineaVacia().querySelector("button")?.textContent).toBe(T.es.historySwitchToOfficial);
+    expect(lineaVacia().querySelector("button")?.textContent).toBe(T.es.historyOtherModeOfficial);
   });
 
   it("sin modo Oficial, la cuenta vacía queda como hoy: sin la línea", async () => {
