@@ -229,8 +229,8 @@ describe("con la compra prendida, todo texto que ofrece comprar tiene su botón,
     (dlg.querySelector('[data-dlg="x"]') as HTMLButtonElement).click();
   });
 
-  it("la línea del cupo con pocos o ninguno: con un paquete a la venta, lo que ofrece va con «Sumar sorteos», que abre la compra", async () => {
-    for (const quedan of [2, 1, 0]) {
+  it("la línea del cupo con uno o ninguno: con un paquete a la venta, lo que ofrece va con «Sumar sorteos», que abre la compra", async () => {
+    for (const quedan of [1, 0]) {
       document.body.innerHTML = '<main id="pagina"><input id="nw" value="1" /><p id="cupo-linea" style="display:none"></p><div id="again-acciones"></div><div id="names"></div></main>';
       const m = await cargar(true);
       m.state.app.frozen = null;
@@ -250,7 +250,7 @@ describe("con la compra prendida, todo texto que ofrece comprar tiene su botón,
     }
   });
 
-  it("con la marca del piloto en este navegador, Sumar sorteos aparece también con más de 2; sin la marca, o con la venta abierta para todos, no", async () => {
+  it("con la marca del piloto en este navegador, Sumar sorteos aparece también con más de 1; sin la marca, o con la venta abierta para todos, no", async () => {
     const casos = [
       { marca: true, abierta: false, ve: true },
       { marca: false, abierta: false, ve: false },
@@ -269,7 +269,8 @@ describe("con la compra prendida, todo texto que ofrece comprar tiene su botón,
       m.cupo.iniciarCupo();
       await pasa(20);
       const caso = JSON.stringify(c);
-      expect(document.getElementById("cupo-linea")?.textContent, caso).toBe("Te quedan 5 sorteos oficiales.");
+      // Con cinco, la línea sale solo para acompañar al botón de quien prueba la compra.
+      expect(document.getElementById("cupo-linea")?.textContent, caso).toBe(c.ve ? "Te quedan 5 sorteos oficiales." : "");
       const botones = botonesDeComprar(document);
       expect(botones.map((b) => b.id), caso).toEqual(c.ve ? ["cupo-sumar"] : []);
       expect(ofrecen(document), caso).toEqual([]);

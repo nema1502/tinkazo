@@ -2,6 +2,7 @@ import { drawAvatar } from "../avatar";
 import { qrLienzo } from "./qr";
 import { marcarQr } from "../contar";
 import { logoALienzo, type Logo } from "../logo";
+import { LUGARES, optico } from "../logo-lugares";
 import { GEO, planEscanearArriba, planLista, type EscanearPlan, type Medida, type PlanLista, type Texto } from "./foto-lista";
 
 /**
@@ -21,9 +22,11 @@ import { GEO, planEscanearArriba, planLista, type EscanearPlan, type Medida, typ
  * es tan largo que el QR no se leería en la foto, no se dibuja: la foto dice
  * que el enlace va en el mensaje.
  *
- * Si quien organiza puso el logo de su comunidad (`logo.ts`), va arriba a la
- * derecha, en su placa, con "Hecho con Tinkazo" a su izquierda en dos renglones.
- * Sin logo, la foto es la de siempre, píxel por píxel. El QR no se toca.
+ * Si quien organiza puso el logo de su comunidad (`logo.ts`), la cabecera es
+ * suya: el logo arriba a la izquierda, en su placa y en el lugar de la marca, y
+ * "Hecho con Tinkazo" chico a la derecha, con la llama. La marca no se repite y
+ * la foto va sin la franja de colores. Sin logo, la foto es la de siempre,
+ * píxel por píxel. El QR no se toca.
  *
  * Con `fondo` (el juego que se jugó), la foto va sobre la ilustración plana de
  * ese juego (`foto-fondos.ts`), con paneles de tinta oscuros detrás de la marca
@@ -84,10 +87,12 @@ export interface Foto {
   escanear: string;
   /** Lo que dice la foto en lugar del QR, si no se leería. */
   sinQr: string;
-  /** El logo de la comunidad (`logo.ts`): arriba a la derecha. Sin él, la foto no cambia. */
+  /** El logo de la comunidad (`logo.ts`): arriba a la izquierda, en el lugar de la marca. Sin él, la foto no cambia. */
   logo?: Logo;
   /** "Hecho con Tinkazo": va a la izquierda del logo, siempre con él. */
   hecho?: string;
+  /** El logo ya abierto en un lienzo, en lugar de `logo`: la muestra de la ventana Tu logo, con el que se está editando. */
+  logoLienzo?: HTMLCanvasElement;
   /** El juego que se jugó: la foto va sobre su ilustración, si tiene. Sin él, la foto no cambia. */
   fondo?: string;
   /**
@@ -332,30 +337,47 @@ function marca(c: Ctx, x: number, base: number): void {
 }
 
 /**
- * El logo de la comunidad: la placa arriba a la derecha (de y=34 a y=158, 124 px
- * de alto y hasta 248 de ancho, pegada al margen derecho) y "Hecho con / Tinkazo"
- * a su izquierda, en dos renglones de 28 px. La marca termina cerca de x=410 y el
- * rótulo arranca en y=176: no se pisan. Es la imagen ya aplanada sobre su
- * placa: sirve sobre el fondo oscuro de la foto sin medir nada.
+ * El logo de la comunidad, en la cabecera: la placa arriba a la izquierda, en el
+ * lugar de la marca (de y=34 a y=158 un cuadrado de 124, y un apaisado con la
+ * misma ley de la proporción que las pantallas, hasta 300 de ancho), y "Hecho
+ * con / Tinkazo" chico a la derecha, en dos renglones y con la llama. La marca
+ * Tinkazo no se repite. El rótulo arranca en y=176: no se pisan. Es la imagen ya
+ * aplanada sobre su placa: sirve sobre el fondo oscuro de la foto sin medir nada.
  */
 const LOGO_Y = 34;
 const LOGO_ALTO = 124;
 function logoYHecho(c: Ctx, logo: HTMLCanvasElement, hecho: string): void {
-  const w = Math.min(2 * LOGO_ALTO, Math.max(1, Math.round((logo.width / logo.height) * LOGO_ALTO)));
-  const x = W - M - w;
-  calcomania(c, x, LOGO_Y, w, LOGO_ALTO, "#ffffff", 0, () => {
+  const r = logo.width / Math.max(1, logo.height), t = optico(LUGARES.foto, r);
+  const h = Math.max(1, Math.round(t.h)), w = Math.max(1, Math.round(h * r));
+  const y = LOGO_Y + Math.round((LOGO_ALTO - h) / 2);
+  calcomania(c, M, y, w, h, "#ffffff", 0, () => {
     c.imageSmoothingQuality = "high";
-    c.drawImage(logo, 0, 0, w, LOGO_ALTO);
+    c.drawImage(logo, 0, 0, w, h);
   }, 8);
   // "Hecho con Tinkazo" en dos renglones: se corta en el último espacio ("Hecho con / Tinkazo", "Made with / Tinkazo").
   const corte = hecho.lastIndexOf(" ");
-  const renglones = corte > 0 ? [hecho.slice(0, corte), hecho.slice(corte + 1)] : [hecho];
-  c.font = `800 28px ${SANS}`;
-  c.fillStyle = C.crema2;
+  const arriba = corte > 0 ? hecho.slice(0, corte) : "", marcaTexto = corte > 0 ? hecho.slice(corte + 1) : hecho;
+  const medio = LOGO_Y + LOGO_ALTO / 2, derecha = W - M;
   c.textAlign = "right";
-  const medio = LOGO_Y + LOGO_ALTO / 2;
-  renglones.forEach((r, i) => c.fillText(r, x - 22, medio + 10 + (i - (renglones.length - 1) / 2) * 34));
+  c.font = `800 26px ${SANS}`;
+  const a1 = arriba ? c.measureText(arriba).width : 0;
+  if (arriba) {
+    c.fillStyle = C.crema2;
+    c.fillText(arriba, derecha, medio - 6);
+  }
+  c.font = `900 36px ${SANS}`;
+  const a2 = c.measureText(marcaTexto).width;
+  c.fillStyle = C.crema;
+  c.fillText(marcaTexto, derecha, medio + 32);
   c.textAlign = "left";
+  // La llama, en magenta y del alto de los dos renglones, a la izquierda del más ancho.
+  const e = 2, x = derecha - Math.max(a1, a2) - 14 - 23 * e;
+  c.save();
+  c.translate(x, medio - 34);
+  c.rotate((-3 * Math.PI) / 180);
+  c.fillStyle = C.magenta;
+  for (const [rx, ry, rw, rh] of LLAMA) c.fillRect((rx + 1) * e, (ry + 3) * e, rw * e, rh * e);
+  c.restore();
 }
 
 /* ------------------------------------------------------------- el medio */
@@ -1044,8 +1066,12 @@ async function pintar(f: Foto): Promise<{ lienzo: HTMLCanvasElement; conFondo: b
     c.fillStyle = C.fondo;
     c.fillRect(0, 0, W, H);
   }
-  franja(c, 0);
-  franja(c, H - 16);
+  // El logo de la comunidad, si hay y se puede abrir: nunca frena la foto. Con él la cabecera es suya y no va la franja.
+  const logo = f.logo || f.logoLienzo ? (f.logoLienzo ?? (f.logo ? await logoALienzo(f.logo).catch(() => null) : null)) : null;
+  if (!logo) {
+    franja(c, 0);
+    franja(c, H - 16);
+  }
   // El rótulo de la foto del juego sin logo puede ir en dos renglones (y el panel de arriba, 10 px más alto).
   let rotulo: string[] | null = null;
   if (conFondo) {
@@ -1058,12 +1084,8 @@ async function pintar(f: Foto): Promise<{ lienzo: HTMLCanvasElement; conFondo: b
     const ancho = f.logo ? ANCHO : Math.min(ANCHO, Math.ceil(Math.max(anchoMarca, anchoRotulo)));
     panel(c, M - 28, 40, ancho + 56, rotulo.length > 1 ? 180 : 170);
   }
-  marca(c, M, 132);
-  // El logo de la comunidad, si hay y se puede abrir: nunca frena la foto.
-  if (f.logo) {
-    const l = await logoALienzo(f.logo).catch(() => null);
-    if (l) logoYHecho(c, l, f.hecho ?? "Hecho con Tinkazo");
-  }
+  if (logo) logoYHecho(c, logo, f.hecho ?? "Hecho con Tinkazo");
+  else marca(c, M, 132);
 
   // El rótulo: qué es, el número y cuándo, en versalitas espaciadas.
   c.font = `700 25px ${MONO}`;

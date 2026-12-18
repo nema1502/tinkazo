@@ -10,11 +10,9 @@ import { fijarGanadores, ponerGanadores } from "./ganadores";
 import { actualizarLugares, bloquearLugares, ponerPremio, premiosDeLosCampos, reponerLugares } from "./premios";
 
 /**
- * El modo del sorteo, elegido a la vista: el selector de arriba de la lista (`#turnos-opcion` de `index.html`), con tres
- * botones grandes: Sortear premios (`#btn-modo-sorteo`), Orden de turnos (`#btn-turnos`) y Amigo secreto (`#btn-amigo`,
- * armado acá, issue #99). Hasta el 13 de noviembre de 2026 el orden era un renglón dentro del pliegue de las opciones y
- * casi nadie lo encontraba. Es una elección previa: no lleva el color de las acciones y no compite con Pegar lista ni
- * con Sellar la lista.
+ * El modo del sorteo, elegido a la vista: las tres pestañas de arriba de la ficha (`#turnos-opcion` de `index.html`), con un
+ * ícono y una palabra: Premios (`#btn-modo-sorteo`), Turnos (`#btn-turnos`) y Amigo secreto (`#btn-amigo`, armado acá, issue
+ * #99). Es una elección previa: no lleva el color de las acciones y no compite con Pegar lista ni con la tecla.
  *
  * El orden y el Amigo secreto usan el mismo sorteo: ganan todas las personas y el resultado es una permutación completa
  * de la lista. No hay un sorteo distinto por debajo: es el de siempre con tantos premios como personas, así que el sello,
@@ -27,14 +25,10 @@ import { actualizarLugares, bloquearLugares, ponerPremio, premiosDeLosCampos, re
  * - Si la lista pasa de lo que admite el contrato de esta red, no se puede sellar: un orden incompleto nunca se presenta
  *   como un orden, ni un Amigo secreto a medias como un Amigo secreto. No es un aviso, es que el botón de sellar queda
  *   apagado (`ordenNoCabe`).
- * - El tope de la red se ve ya al elegir el modo (issue #95): la nota del selector lo dice con la cifra de esta red
- *   aunque la lista todavía entre, y cuando la lista lo pasa pasa a decir por qué no se puede sellar. La cifra se lee
- *   en cada pintado; un cambio de red recompone la página, así que no hay estado de la red que actualizar aparte.
- * - El título del paso dice lo que va a pasar. Lo que hace el modo elegido va plegado detrás de la i de debajo del
- *   selector (`#btn-modo-info`, desde el 20 de noviembre de 2026: dos párrafos a la vista eran demasiado texto en el
- *   celular). En el Amigo secreto el pliegue trae una línea más (`#amigo-privacidad`), lo que el modo no protege: quien
- *   organiza ve el reparto, y quien tenga la lista y el número del sorteo lo puede calcular. Que con 2 o 3 personas no
- *   hay secreto (S3) no se pliega: sale a la vista en la nota del selector (`#turnos-nota`), igual que el tope.
+ * - Lo que hace el modo no se escribe en la pantalla: lo dice la ayuda de su pestaña al pasar el mouse y, para el lector de
+ *   pantalla, `#turnos-ayuda` al elegirlo. La del Amigo secreto dice además que quien organiza ve el reparto.
+ * - El tope de la red no se adelanta: cuando la lista lo pasa, la nota (`#turnos-nota`) dice por qué no se puede sellar. Lo
+ *   mismo con un Amigo secreto de 2 o 3 personas, donde no hay secreto: sale cuando pasa.
  *
  * El botón del Amigo secreto se arma acá y no en el HTML porque el selector vive en `index.html`, que es de producción:
  * así el markup de siempre no cambia y el modo entra con su propia pieza.
@@ -108,27 +102,15 @@ const nombreDelModo = (texto: string): string => (amigo ? secretPrize(texto, t("
 
 /**
  * Los rótulos que cambian con el modo: se cambia la clave (`data-i`) y el cambio de idioma los sigue traduciendo. El
- * título del paso y la ayuda del pliegue de la i dicen lo que va a pasar. [selector, apagado, turnos, amigo].
+ * título del paso dice lo que va a pasar. [selector, apagado, turnos, amigo].
  */
 const ROTULOS: ReadonlyArray<readonly [selector: string, apagado: string, turnos: string, amigo: string]> = [
-  ['label[for="nw"]', "winners", "turnsCount", "amigoCount"],
   ["#prize-etiqueta", "prizeLabel", "turnsPrizeLabel", "amigoPrizeLabel"],
   ["#p1-titulo", "p1", "turnsTitulo", "amigoTitulo"],
-  ["#turnos-ayuda", "modoSorteoAyuda", "turnsHelp", "amigoHelp"],
 ];
-
-/** El rótulo del pliegue de las opciones dice lo que guarda: en el sorteo común, el premio, cuántos ganan y el CSV; con el orden, el nombre de los turnos y el CSV; con el Amigo secreto, el suyo y el CSV. */
-const claveDelPliegue = (): string => (!encendido ? "masOpciones" : amigo ? "amigoMas" : "turnsMas");
 
 /** El texto flotante de «Copiar las bases», que no dice quién gana en ninguno de los tres modos. */
 const claveDeLasBases = (): string => (!encendido ? "rulesNote" : amigo ? "amigoRulesNote" : "turnsRulesNote");
-
-function rotularElPliegue(): void {
-  const el = document.querySelector<HTMLElement>("#mas-opciones > summary");
-  if (!el) return;
-  el.dataset.i = claveDelPliegue();
-  el.textContent = t(el.dataset.i);
-}
 
 /**
  * El tercer botón del selector, Amigo secreto. Se arma acá la primera vez que los modos están a la vista: el markup de
@@ -143,36 +125,16 @@ function armarBotonAmigo(): HTMLButtonElement | null {
   b.type = "button";
   b.id = "btn-amigo";
   b.className = "modo-op";
+  b.dataset.ico = "amigo";
   b.setAttribute("aria-pressed", "false");
   b.setAttribute("aria-describedby", "turnos-ayuda");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "modo-ico");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  // Dos personas y una flecha de una a la otra: cada uno le regala a otro. Era un regalo, igual al de Sortear premios.
-  path.setAttribute(
-    "d",
-    "M7 4.5h10M14.5 2l2.5 2.5-2.5 2.5M8.5 11a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M20.5 11a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0" +
-      "M2 21a4 4 0 0 1 8 0M14 21a4 4 0 0 1 8 0",
-  );
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "2");
-  path.setAttribute("stroke-linejoin", "round");
-  path.setAttribute("stroke-linecap", "round");
-  svg.appendChild(path);
-  b.appendChild(svg);
+  b.dataset.iTitle = "amigoHelp";
+  b.title = t("amigoHelp");
   const tit = document.createElement("span");
   tit.className = "modo-tit";
   tit.dataset.i = "amigoOption";
   tit.textContent = t("amigoOption");
-  const sub = document.createElement("span");
-  sub.className = "modo-sub";
-  sub.dataset.i = "amigoSub";
-  sub.textContent = t("amigoSub");
-  b.append(tit, sub);
+  b.append(tit);
   grupo.appendChild(b);
   b.addEventListener("click", () => elegirAmigo(b));
   return b;
@@ -182,27 +144,9 @@ function armarBotonAmigo(): HTMLButtonElement | null {
 function elegirAmigo(desde: HTMLButtonElement): void {
   if (desde.disabled || (encendido && amigo)) return;
   ponerModoAmigo(true);
-  animarElCambio();
 }
 
-/**
- * La línea de privacidad antes de sellar (S3). Se arma una vez, junto a la ayuda del selector y dentro de su pliegue:
- * es una explicación y no un aviso, así que no se anuncia sola (el de 2 o 3 personas va en `#turnos-nota`).
- */
-function armarLineaDePrivacidad(): HTMLElement | null {
-  let el = $id<HTMLElement>("amigo-privacidad");
-  if (el) return el;
-  const ayuda = $id("turnos-ayuda");
-  if (!ayuda) return null;
-  el = document.createElement("p");
-  el.id = "amigo-privacidad";
-  el.className = "note amigo-privacidad";
-  el.hidden = true;
-  ayuda.after(el);
-  return el;
-}
-
-/** Pone en pantalla lo que depende del modo: los tres botones, los rótulos, lo que sobra, el aviso del tope y la línea de privacidad. */
+/** Pone en pantalla lo que depende del modo: los tres botones, los rótulos, lo que sobra, la línea de ayuda y el aviso del tope. */
 function pintar(): void {
   armarBotonAmigo();
   $id("btn-turnos")?.setAttribute("aria-pressed", String(encendido && !amigo));
@@ -223,15 +167,14 @@ function pintar(): void {
     el.dataset.i = !encendido ? apagado : amigo ? deAmigo : turnos;
     el.textContent = t(el.dataset.i);
   }
-  rotularElPliegue();
   // El texto flotante de «Copiar las bases» no dice quién gana: se cambia la clave y el cambio de idioma la sigue.
   const bases = $id("btn-rules");
   if (bases) {
     bases.dataset.iTitle = claveDeLasBases();
     bases.title = t(bases.dataset.iTitle);
   }
-  // Los premios sugeridos («Termo», «Polera») y los atajos de cuántos ganan no tienen sentido cuando salen todos.
-  for (const id of ["prize-chips", "nw-atajos"]) {
+  // Los premios sugeridos («Termo», «Polera») y cuántos ganan no tienen sentido cuando salen todos.
+  for (const id of ["prize-chips", "ganadores-control"]) {
     const el = $id(id);
     if (el) el.style.display = encendido ? "none" : "";
   }
@@ -245,78 +188,28 @@ function pintar(): void {
 }
 
 /**
- * Lo que cambia al tocar un modo se nota: el título del paso y la ayuda entran con un movimiento corto (styles.css,
- * `.modo-cambia`, apagado con `prefers-reduced-motion`). Se vuelve a disparar en cada cambio.
- */
-function animarElCambio(): void {
-  for (const id of ["p1-titulo", "turnos-ayuda"]) {
-    const el = $id(id);
-    if (!el) continue;
-    el.classList.remove("modo-cambia");
-    void el.offsetWidth;
-    el.classList.add("modo-cambia");
-  }
-}
-
-/**
- * La nota del selector, a la vista y nunca plegada, sale ya al elegir el modo y dice, en orden de urgencia: por qué la
- * lista no se puede sellar (el orden y el Amigo secreto llegan hasta N, cuenta las líneas, no las personas), que en un
- * Amigo secreto con 2 o 3 personas no hay secreto, o — issue #95 — el tope de esta red aunque la lista entre. Lo que el
- * modo no protege con 4 o más va en el pliegue de la i, junto a la ayuda.
+ * La ayuda y la nota del modo. La ayuda, para el lector de pantalla, dice lo que hace el modo elegido. La nota sale solo cuando pasa lo que avisa, en orden de urgencia: por qué la lista no se puede sellar (el orden
+ * y el Amigo secreto llegan hasta N, cuenta las líneas, no las personas), o que con 2 o 3 personas no hay secreto.
  */
 function pintarAviso(): void {
+  const ayuda = $id("turnos-ayuda");
+  if (ayuda) {
+    ayuda.hidden = !encendido;
+    if (encendido) {
+      ayuda.dataset.i = amigo ? "amigoHelp" : "turnsHelp";
+      ayuda.textContent = t(ayuda.dataset.i);
+    } else {
+      delete ayuda.dataset.i;
+      ayuda.textContent = "";
+    }
+  }
   const nota = $id("turnos-nota");
   if (nota) {
     const excede = ordenNoCabe();
     const sinSecreto = encendido && amigo && noHaySecreto(personas);
-    const alElegir = encendido && !excede && !sinSecreto ? t(amigo ? "amigoCap" : "turnsCap").replace("{n}", String(topeDeGanadores())) : "";
-    nota.textContent = excede
-      ? t("turnsLimit").replace("{n}", String(topeDeGanadores()))
-      : sinSecreto
-        ? t("amigoPrivacidadPoca")
-        : alElegir;
-    nota.hidden = !excede && !sinSecreto && !alElegir;
+    nota.textContent = excede ? t("turnsLimit").replace("{n}", String(topeDeGanadores())) : sinSecreto ? t("amigoPrivacidadPoca") : "";
+    nota.hidden = !excede && !sinSecreto;
   }
-  // La línea de privacidad (S3), en el pliegue: con el Amigo secreto elegido, lo que se decidió.
-  const linea = armarLineaDePrivacidad();
-  if (linea) {
-    linea.textContent = amigo ? t("amigoPrivacidad") : "";
-    linea.hidden = !amigo;
-  }
-}
-
-/**
- * La i de debajo del selector despliega y pliega lo que hace el modo elegido (`#modo-info`). Nace cerrada y no guarda
- * nada. El panel va debajo de la i: al abrirlo no se corre nada de lo que está arriba, ni la i misma. Abierto o
- * cerrado, al cambiar de modo los textos ya son los del modo nuevo (`ROTULOS` y `pintarAviso`). Escape lo cierra con
- * el foco en el selector, y el foco queda en la i.
- *
- * Al abrirlo, si el panel termina debajo de la pantalla o donde entra la barra de lo que sigue, la página baja lo justo
- * para verlo entero: el alto de la barra va en su `scroll-margin-bottom` (styles.css). A 320 px el panel empujaba
- * Pegar lista fuera de la pantalla, entraba la barra y lo tapaba entero: la i se llenaba y no se leía nada. Si ya se ve,
- * no se mueve nada.
- */
-function montarLaI(opcion: HTMLElement): void {
-  const i = $id<HTMLButtonElement>("btn-modo-info");
-  const panel = $id("modo-info");
-  if (!i || !panel) return;
-  const poner = (abierto: boolean): void => {
-    panel.hidden = !abierto;
-    i.setAttribute("aria-expanded", String(abierto));
-  };
-  poner(false);
-  i.addEventListener("click", () => {
-    const abrir = panel.hasAttribute("hidden");
-    poner(abrir);
-    if (!abrir) return;
-    const reducido = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    panel.scrollIntoView?.({ block: "nearest", behavior: reducido ? "auto" : "smooth" });
-  });
-  opcion.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || panel.hasAttribute("hidden")) return;
-    poner(false);
-    i.focus({ preventScroll: true });
-  });
 }
 
 /**
@@ -447,23 +340,18 @@ export function montarTurnos(): void {
   if (!opcion || !boton || montado) return;
   montado = true;
   opcion.hidden = !modesVisible();
-  armarLineaDePrivacidad();
-  montarLaI(opcion);
-  rotularElPliegue();
   // Cada botón elige su modo. Tocar el que ya está elegido no hace nada: no es un interruptor.
   const elegir = (modo: "turnos" | "amigo", desde: HTMLButtonElement): void => {
     if (desde.disabled) return;
     if (modo === "turnos" ? encendido && !amigo : encendido && amigo) return;
     if (modo === "turnos") ponerModoTurnos(true);
     else ponerModoAmigo(true);
-    animarElCambio();
   };
   boton.addEventListener("click", () => elegir("turnos", boton));
   const sorteo = $id<HTMLButtonElement>("btn-modo-sorteo");
   sorteo?.addEventListener("click", () => {
     if (sorteo.disabled || !encendido) return;
     ponerModoTurnos(false);
-    animarElCambio();
   });
   // Al salir del nombre, si no empieza con la frase del modo, se le pone por delante. Y un nombre que empieza con la
   // frase del otro modo alinea el modo (el borrador que vuelve).

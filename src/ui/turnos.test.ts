@@ -24,7 +24,6 @@ const opcion = (): HTMLElement => $("turnos-opcion");
 const boton = (): HTMLButtonElement => $("btn-turnos") as HTMLButtonElement;
 const amigoBtn = (): HTMLButtonElement | null => document.getElementById("btn-amigo") as HTMLButtonElement | null;
 const nota = (): HTMLElement => $("turnos-nota");
-const privacidad = (): HTMLElement | null => document.getElementById("amigo-privacidad") as HTMLElement | null;
 const rotulo = (selector: string): string => document.querySelector(selector)?.textContent ?? "";
 const BORRADOR = "tinkazo.borrador";
 /** El punto medio (U+00B7) no se escribe en ningún texto que se vea: se arma con su código para no dejarlo en el archivo. */
@@ -79,26 +78,23 @@ describe("el markup de la opción", () => {
     const html = new DOMParser().parseFromString(pagina, "text/html");
     expect(html.getElementById("turnos-opcion")?.hasAttribute("hidden")).toBe(true);
     expect(html.getElementById("btn-turnos")?.getAttribute("aria-pressed")).toBe("false");
-    for (const clave of ["turnsOption", "turnsHelp", "turnsExample", "turnsCount", "turnsPrizeLabel", "turnsPrize", "turnsMas", "turnsLimit"]) {
+    for (const clave of ["turnsOption", "modoTurnos", "turnsHelp", "turnsPrizeLabel", "turnsPrize", "turnsLimit"]) {
       for (const l of ["es", "en"] as const) expect(typeof T[l][clave], `${l}.${clave}`).toBe("string");
     }
     expect(T.es.turnsLimit).toContain("{n}");
     expect(T.en.turnsLimit).toContain("{n}");
   });
 
-  it("la ayuda dice lo de la propuesta y el ejemplo es la única línea con pasanaku", () => {
+  it("la pestaña dice Turnos, y la ayuda que salen todos en orden", () => {
+    expect(T.es.modoTurnos).toBe("Turnos");
+    expect(T.en.modoTurnos).toBe("Turns");
+    // El nombre entero es el título de lo que se comparte.
     expect(T.es.turnsOption).toBe("Orden de turnos");
     expect(T.en.turnsOption).toBe("Turn order");
-    expect(T.es.turnsHelp).toBe("Salen todos, en orden. Ese orden son los turnos.");
-    expect(T.en.turnsHelp).toBe("Everyone is drawn, in order. That order sets the turns.");
+    expect(T.es.turnsHelp).toBe("Salen todos, en orden.");
+    expect(T.en.turnsHelp).toBe("Everyone is drawn, in order.");
     expect(T.es.turnsPrize).toBe("Turnos");
     expect(T.en.turnsPrize).toBe("Turns");
-    const claves = Object.keys(T.es).filter((k) => k.startsWith("turns"));
-    const conPasanaku = claves.filter((k) => /pasanaku/i.test(String(T.es[k])) || /pasanaku/i.test(String(T.en[k])));
-    expect(conPasanaku).toEqual(["turnsExample"]);
-    // Desde el 13 de noviembre de 2026 el ejemplo va debajo del nombre, en el botón del selector: corto, y con otro uso al lado.
-    expect(T.es.turnsExample).toBe("Para un pasanaku o exposiciones");
-    expect(T.en.turnsExample).toBe("For a pasanaku or presentations");
   });
 
   it("ningún texto del modo usa las palabras de ganar, en ninguno de los dos idiomas", () => {
@@ -120,11 +116,10 @@ describe("con la bandera apagada a propósito (VITE_MODOS=0) la herramienta es l
     expect(opcion().hidden).toBe(true);
     expect(campo().disabled).toBe(false);
     expect(campo().value).toBe("1");
-    expect(rotulo('label[for="nw"]')).toBe("Cuántos ganan");
-    expect(rotulo("#prize-etiqueta")).toBe("¿Qué sorteás? (opcional)");
-    expect(rotulo("#mas-opciones > summary")).toBe("Premio y subir CSV");
+    expect(rotulo('label[for="nw"]')).toBe("Gana");
+    expect(rotulo("#prize-etiqueta")).toBe("¿Qué se sortea?");
     expect($("prize-chips").style.display).toBe("");
-    expect($("nw-atajos").style.display).toBe("");
+    expect($("ganadores-control").style.display).toBe("");
     expect(premio().value).toBe("");
   });
 
@@ -202,7 +197,7 @@ describe("prendido: la cantidad sigue a la lista", () => {
     expect(campo().value).toBe("12");
     expect(campo().disabled).toBe(true);
     for (const b of document.querySelectorAll<HTMLButtonElement>("#nw-atajos button")) expect(b.disabled).toBe(true);
-    expect($("nw-atajos").style.display).toBe("none");
+    expect($("ganadores-control").style.display).toBe("none");
     expect($("prize-chips").style.display).toBe("none");
     expect(premio().value).toBe("Turnos");
     // El nombre se puede editar: no se bloquea.
@@ -211,10 +206,8 @@ describe("prendido: la cantidad sigue a la lista", () => {
 
   it("los rótulos hablan de turnos y no de ganar ni de premio", async () => {
     await prender(12);
-    expect(rotulo('label[for="nw"]')).toBe("Cuántos turnos");
-    expect(rotulo("#prize-etiqueta")).toBe("Nombre de los turnos (opcional)");
-    expect(rotulo("#mas-opciones > summary")).toBe("Nombre de los turnos y subir CSV");
-    expect(document.querySelector('label[for="nw"]')?.getAttribute("data-i")).toBe("turnsCount");
+    expect($("ganadores-control").style.display).toBe("none");
+    expect(rotulo("#prize-etiqueta")).toBe("Nombre de los turnos");
   });
 
   it("si la lista cambia, los turnos son la nueva cantidad", async () => {
@@ -264,8 +257,8 @@ describe("prendido: la cantidad sigue a la lista", () => {
     expect(campo().value).toBe("3");
     expect(campo().disabled).toBe(false);
     expect(premio().value).toBe("Termo");
-    expect(rotulo('label[for="nw"]')).toBe("Cuántos ganan");
-    expect($("nw-atajos").style.display).toBe("");
+    expect(rotulo('label[for="nw"]')).toBe("Ganan");
+    expect($("ganadores-control").style.display).toBe("");
     expect($("prize-chips").style.display).toBe("");
   });
 
@@ -329,11 +322,11 @@ describe("el nombre de los turnos", () => {
     turnos.ponerModoTurnos(true);
     setLang("en");
     expect(premio().value).toBe("Turns");
-    expect(rotulo('label[for="nw"]')).toBe("How many turns");
+    expect(rotulo("#prize-etiqueta")).toBe("Name of the turns");
     escribirPremio("Turnos de limpieza");
     setLang("es");
     expect(premio().value).toBe("Turnos de limpieza");
-    expect(rotulo('label[for="nw"]')).toBe("Cuántos turnos");
+    expect(rotulo("#prize-etiqueta")).toBe("Nombre de los turnos");
   });
 });
 
@@ -400,22 +393,22 @@ describe("el tope de la red: un orden incompleto no se sella", () => {
     expect(sellar().disabled).toBe(true);
   });
 
-  it("con 32 entra, con 33 no; al volver a una lista que entra, la nota queda con el tope y se puede sellar", async () => {
+  it("con 32 entra, con 33 no; al volver a una lista que entra, la nota se va y se puede sellar", async () => {
     const { turnos } = await prender(32, 32);
     expect(turnos.ordenNoCabe()).toBe(false);
     expect(sellar().disabled).toBe(false);
-    // Issue #95: ya al elegir el modo se ve el tope de la red, aunque la lista entre.
-    expect(nota().hidden).toBe(false);
-    expect(nota().textContent).toBe("El orden llega hasta 32 turnos.");
+    // Mientras la lista entra no hay nada que avisar.
+    expect(nota().hidden).toBe(true);
     poner(33);
     expect(turnos.ordenNoCabe()).toBe(true);
     expect(sellar().disabled).toBe(true);
     expect(nota().hidden).toBe(false);
+    expect(nota().textContent).toContain("hasta 32 turnos");
     poner(20);
     expect(sellar().disabled).toBe(false);
-    // La nota no se va: queda con el tope de la red, que sigue siendo útil.
-    expect(nota().hidden).toBe(false);
-    expect(nota().textContent).toBe("El orden llega hasta 32 turnos.");
+    // Resuelto, el aviso se va.
+    expect(nota().hidden).toBe(true);
+    expect(nota().textContent).toBe("");
   });
 
   it("apagar el modo con una lista que no entra deja sellar como siempre", async () => {
@@ -441,7 +434,7 @@ describe("el tope de la red: un orden incompleto no se sella", () => {
   });
 });
 
-describe("la nota del tope de la red ya al elegir el modo (issue #95)", () => {
+describe("el tope de la red no se adelanta", () => {
   const prender = async (n: number, tope = 300): Promise<Modulos> => {
     history.replaceState(null, "", "/?modo=turnos");
     const m = await montar(n, tope);
@@ -449,52 +442,22 @@ describe("la nota del tope de la red ya al elegir el modo (issue #95)", () => {
     return m;
   };
 
-  it("al elegir el orden, la nota dice el tope de la red aunque la lista entre", async () => {
-    await prender(12, 300);
-    expect(nota().hidden).toBe(false);
-    expect(nota().textContent).toBe("El orden llega hasta 300 turnos.");
-  });
-
-  it("al elegir el Amigo secreto dice el tope de participantes; de vuelta a Sortear premios, la nota se apaga", async () => {
+  it("al elegir Turnos o Amigo secreto con una lista que entra, no se dice nada", async () => {
     const { turnos } = await prender(12, 300);
-    turnos.ponerModoAmigo(true);
-    expect(nota().hidden).toBe(false);
-    expect(nota().textContent).toBe("Hasta 300 personas pueden participar.");
-    turnos.ponerModoAmigo(false);
     expect(nota().hidden).toBe(true);
     expect(nota().textContent).toBe("");
+    turnos.ponerModoAmigo(true);
+    expect(nota().hidden).toBe(true);
   });
 
-  it("el tope es el de la red de ahora, no uno fijo", async () => {
-    await prender(12, 32);
-    expect(nota().textContent).toBe("El orden llega hasta 32 turnos.");
-  });
-
-  it("en inglés también", async () => {
-    await prender(12, 300);
+  it("cuando la lista lo pasa, la cifra es la de la red de ahora, en los dos idiomas", async () => {
+    await prender(40, 32);
+    expect(nota().hidden).toBe(false);
+    expect(nota().textContent).toBe(String(T.es.turnsLimit).replace("{n}", "32"));
     const { setLang } = await import("../i18n");
     setLang("en");
-    expect(nota().textContent).toBe("The order goes up to 300 turns.");
+    expect(nota().textContent).toBe(String(T.en.turnsLimit).replace("{n}", "32"));
     setLang("es");
-  });
-
-  it("cuando la lista no entra, el aviso de siempre (por qué no se puede sellar) sigue ganando", async () => {
-    await prender(40, 32);
-    expect(nota().textContent).toBe(String(T.es.turnsLimit).replace("{n}", "32"));
-    expect(nota().textContent).not.toContain("320");
-  });
-
-  it("en el Amigo secreto con 2 o 3 personas, el aviso de que no hay secreto sigue ganando", async () => {
-    vi.stubEnv("VITE_MODOS", "1");
-    await montar(3, 300);
-    amigoBtn()?.click();
-    expect(nota().textContent).toBe(String(T.es.amigoPrivacidadPoca));
-  });
-
-  it("sin el modo elegido la nota no dice nada, como siempre", async () => {
-    await montar(12, 300);
-    expect(nota().hidden).toBe(true);
-    expect(nota().textContent).toBe("");
   });
 });
 
@@ -623,9 +586,8 @@ describe("el botón de Amigo secreto en el selector (S2)", () => {
 
   it("los rótulos hablan del amigo secreto y no de turnos", async () => {
     await prenderAmigo(12);
-    expect(rotulo('label[for="nw"]')).toBe("Cuántos participan");
-    expect(rotulo("#prize-etiqueta")).toBe("Nombre del amigo secreto (opcional)");
-    expect(rotulo("#mas-opciones > summary")).toBe("Nombre del amigo secreto y subir CSV");
+    expect($("ganadores-control").style.display).toBe("none");
+    expect(rotulo("#prize-etiqueta")).toBe("Nombre del amigo secreto");
   });
 
   it("el nombre escrito se ajusta con la frase por delante, y antes de sellar también", async () => {
@@ -641,6 +603,7 @@ describe("el botón de Amigo secreto en el selector (S2)", () => {
     await prenderAmigo(40, 32);
     expect(sellar().disabled).toBe(true);
     expect(nota().hidden).toBe(false);
+    expect(nota().textContent).toContain("hasta 32 turnos");
     poner(20);
     expect(sellar().disabled).toBe(false);
   });
@@ -696,7 +659,7 @@ describe("el botón de Amigo secreto en el selector (S2)", () => {
   });
 });
 
-describe("la línea de privacidad antes de sellar (S3)", () => {
+describe("lo que el Amigo secreto no protege (S3)", () => {
   const prenderAmigo = async (n: number): Promise<Modulos> => {
     vi.stubEnv("VITE_MODOS", "1");
     const m = await montar(n);
@@ -704,45 +667,26 @@ describe("la línea de privacidad antes de sellar (S3)", () => {
     return m;
   };
 
-  it("con el modo amigo, el pliegue de la i dice que quien tiene la lista podría calcular el reparto", async () => {
+  it("la ayuda de su pestaña dice que quien organiza ve el reparto, también para el lector de pantalla", async () => {
     await prenderAmigo(10);
-    const linea = privacidad();
-    expect(linea).toBeTruthy();
-    expect(linea?.hidden).toBe(false);
-    // Desde el 20 de noviembre de 2026 es una explicación del modo: va en el pliegue de la i, no a la vista.
-    expect($("modo-info").contains(linea)).toBe(true);
-    expect(linea?.textContent).toMatch(/calcular/i);
+    expect(amigoBtn()?.title).toMatch(/vos ves el reparto/i);
+    expect(amigoBtn()?.getAttribute("aria-describedby")).toBe("turnos-ayuda");
+    expect($("turnos-ayuda").textContent).toMatch(/vos ves el reparto/i);
   });
 
-  it("con 2 o 3 personas dice que no hay secreto, a la vista en la nota del selector y fuera del pliegue", async () => {
+  it("con 2 o 3 personas dice que no hay secreto, y con 4 el aviso se va", async () => {
     for (const n of [2, 3]) {
       await prenderAmigo(n);
       expect(nota().hidden, `${n} personas`).toBe(false);
       expect(nota().textContent, `${n} personas`).toMatch(/no hay secreto/i);
-      expect($("modo-info").contains(nota()), `${n} personas`).toBe(false);
     }
     await prenderAmigo(4);
-    // Issue #95: con una lista que entra la nota toma lo del tope de la red, no el de que no hay secreto.
-    expect(nota().hidden).toBe(false);
-    expect(nota().textContent).toBe(String(T.es.amigoCap).replace("{n}", "300"));
+    expect(nota().hidden).toBe(true);
   });
 
-  it("no esconde nada: nombra a quien organiza y a la lista con el número, en los dos idiomas", async () => {
-    await prenderAmigo(10);
-    expect(privacidad()?.textContent).toMatch(/quien organiza ve todo el reparto/i);
-    // Con la lista y el número del sorteo alcanza: ese número va a la vista en la espera y dentro de cada enlace.
-    // Decir que hace falta leer el registro público sugería que sin ese paso no se podía.
-    expect(privacidad()?.textContent).toMatch(/la lista y el número del sorteo/i);
-    expect(privacidad()?.textContent).not.toMatch(/registro público/i);
-    expect(T.en.amigoPrivacidad).toMatch(/organizer sees the whole exchange/i);
-    expect(T.en.amigoPrivacidad).toMatch(/the list and the draw number/i);
-    expect(T.en.amigoPrivacidad).not.toMatch(/public record/i);
-  });
-
-  it("sin el modo amigo no se ve", async () => {
-    vi.stubEnv("VITE_MODOS", "1");
-    await montar(10);
-    expect(privacidad()?.hidden).toBe(true);
+  it("que con la lista y el número se puede calcular se dice al mandar los enlaces, en los dos idiomas", () => {
+    expect(T.es.amigoAvisoComprobante).toMatch(/la lista y el número del sorteo/i);
+    expect(T.en.amigoAvisoComprobante).toMatch(/the list and the draw number/i);
   });
 });
 
@@ -781,7 +725,7 @@ describe("la marca del Amigo secreto en la página (data-modo-lista)", () => {
   it("la hoja esconde los juegos y el volumen del paso 2, y la verificación del resultado", () => {
     const css = readFileSync(join(process.cwd(), "src", "styles.css"), "utf8");
     const paso2 = /html\[data-modo-lista="amigo"\] :is\(([^)]*)\)\s*\{\s*display: none !important;/.exec(css)?.[1] ?? "";
-    for (const sel of ["#gamepick", "#pick-label", "#lanzar .juego-actual", "#wait-box .wait-vol", "#ver3d-row"]) expect(paso2).toContain(sel);
+    for (const sel of ["#gamepick", "#pick-label", "#lanzar .juego-actual", "#ver3d-row"]) expect(paso2).toContain(sel);
     const resultado = /#winner-box\.es-amigo :is\(([^)]*)\)\s*\{\s*display: none !important;/.exec(css)?.[1] ?? "";
     for (const sel of [".verify", "#lore-box", ".grande-row", "#motion-note"]) expect(resultado).toContain(sel);
   });

@@ -155,9 +155,9 @@ function cerrar(): void {
   }
   const el = aviso();
   if (el) el.hidden = true;
-  // La cruz desaparece con el foco adentro: pasa al enlace discreto de al lado, que ahora se ve, y nunca a un campo de texto (en
-  // un celular abriría el teclado) ni a Sellar la lista (un segundo Enter sellaría).
-  document.querySelector<HTMLElement>(".premio-campana a")?.focus({ preventScroll: true });
+  // La cruz desaparece con el foco adentro: pasa a Sumar uno, que está debajo, y nunca a un campo de texto (en un celular
+  // abriría el teclado) ni a la tecla (un segundo Enter sellaría).
+  document.getElementById("nw-mas")?.focus({ preventScroll: true });
 }
 
 /** Se llama una vez, con la herramienta armada. Con las campañas cerradas no engancha nada. */

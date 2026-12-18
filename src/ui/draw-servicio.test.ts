@@ -72,7 +72,7 @@ vi.mock("./qr", () => ({
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
-vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaEnGrande: () => null }));
 vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
@@ -172,7 +172,7 @@ describe("el sorteo que manda el servicio, en la pantalla", () => {
     void draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
     h.fin?.();
-    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.textContent).toMatch(/Guardando el sorteo/));
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.textContent).toMatch(/Guardando/));
     soltar({ estado: "listo", valor: { winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX }, yaEstaba: false });
     await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("guardado"));
     const caja = document.getElementById("grab-estado");

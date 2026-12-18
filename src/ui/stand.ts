@@ -54,12 +54,6 @@ function montar(): void {
   ponerModoTurnos(false);
   ponerPremio("");
   ponerContadorDelStand();
-  // El pliegue de las opciones solo guarda el CSV: sin el premio, su rótulo no puede nombrarlo.
-  const pliegue = document.querySelector<HTMLElement>("#mas-opciones > summary");
-  if (pliegue) {
-    pliegue.dataset.i = "srcCsv";
-    pliegue.textContent = t("srcCsv");
-  }
   // Los títulos dicen dónde se está. Salir recarga la página y vuelven los de siempre.
   ponerClave(document.querySelector<HTMLElement>(".appbar-t h2.tab-nuevo"), "standTitulo");
   ponerClave(document.getElementById("p1-titulo"), "standP1");

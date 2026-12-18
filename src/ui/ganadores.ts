@@ -3,9 +3,10 @@ import { MAX_WINNERS } from "../protocol/select";
 import { topeDeGanadores } from "../stellar/config";
 
 /**
- * Cuántos ganan: un contador con menos y más, y atajos para lo común, a la vista junto a Sellar la lista.
+ * Cuántos ganan: un contador con menos y más, pegado al premio, que dice Gana 1 o Ganan 3.
  *
- * La persona nunca escribe un número. Los botones cambian de a uno y los atajos ofrecen 1, 2, 3, 5 y 10. El campo
+ * La persona nunca escribe un número. Los botones cambian de a uno. Los atajos 3, 5 y 10 salen después del primer toque en
+ * más, para que nadie toque diez veces y para que quien sortea uno no los vea nunca. El campo
  * escondido `#nw` sigue siendo la única fuente de verdad, como `#prize`: el sello, el resumen, las bases y el borrador
  * lo leen con `ganadoresPedidos()`. `#nw-valor` muestra esa cantidad y los botones solo la cambian mediante el campo.
  *
@@ -21,7 +22,13 @@ import { topeDeGanadores } from "../stellar/config";
  */
 
 /** Los atajos, en el orden en que se ven. */
-export const ATAJOS: readonly number[] = [1, 2, 3, 5, 10];
+export const ATAJOS: readonly number[] = [3, 5, 10];
+
+/** El rótulo del contador con uno y con varios, en el sorteo y en el stand. */
+const ROTULOS: readonly (readonly [string, string])[] = [
+  ["winnersUno", "winners"],
+  ["standSaleUno", "standSalen"],
+];
 
 /** Los atajos que caben en un tope. */
 export const atajosHasta = (tope: number): number[] => ATAJOS.filter((a) => a <= tope);
@@ -54,6 +61,8 @@ let fijo = false;
 let deCampana = false;
 /** El modo stand (`ponerContadorDelStand`): el contador se llama Cuántos salen y el tope es la lista de la ronda. */
 let enElStand = false;
+/** Ya se tocó más (o la cantidad vino puesta en más de uno): los atajos están a la vista y no se van al bajar a uno. */
+let conAtajos = false;
 /** Cuántas líneas tiene la lista ahora (`lineasDeLaLista`, desde `renderNames`). Solo cuenta en el stand. */
 let lineas = 0;
 
@@ -83,6 +92,16 @@ function sincronizar(): void {
   if (control && enElStand) control.hidden = lineas < 2;
   const visible = document.getElementById("nw-valor");
   if (visible) visible.textContent = String(actual);
+  // Gana 1, Ganan 3. En el stand, Sale 1, Salen 3. Con otro rótulo puesto (el del orden de turnos), no se toca.
+  const rotulo = document.getElementById("nw-etiqueta");
+  const par = ROTULOS.find((r) => r.includes(rotulo?.dataset.i ?? ""));
+  if (rotulo && par) {
+    rotulo.dataset.i = par[actual === 1 ? 0 : 1];
+    rotulo.textContent = t(rotulo.dataset.i);
+  }
+  if (actual > 1) conAtajos = true;
+  const grupo = document.getElementById("nw-atajos");
+  if (grupo) grupo.hidden = !conAtajos || !atajosHasta(tope).length;
   const bloqueado = cerrado || fijo || deCampana;
   for (const b of atajos()) {
     const n = Number(b.dataset.n);

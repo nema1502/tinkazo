@@ -35,7 +35,7 @@ export function pintarFranja(logo: Logo | null, estado: "ok" | "partial" | "bad"
   nota.className = "note";
   nota.dataset.i = "logoComprobar";
   nota.textContent = t("logoComprobar");
-  caja.append(crearPieza(logo), nota);
+  caja.append(crearPieza(logo, { lugar: "comprobar", escala: 1, hecho: true }), nota);
   // Un logo que no se puede abrir no deja una franja con solo el texto: se esconde.
   void logoALienzo(logo).then((c) => {
     if (!c && caja.dataset.huella === huella) {

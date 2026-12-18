@@ -7,7 +7,7 @@
 export const TEXTOS_EQUIPOS: { es: Record<string, string>; en: Record<string, string> } = {
   es: {
     /* --- quien organiza: la entrada y la configuración --- */
-    eqEntrada: "Tengo equipos: registro con cupón",
+    eqEntrada: "Registrar equipos con cupón",
     eqT: "Equipos con cupón",
     eqB: "Cada equipo se anota desde el celular de su encargado con su cuenta. Los que reciben el cupón entran a la lista del sorteo, en el orden en que lo reciben.",
     eqModoT: "¿Qué hace falta para recibir el cupón?",
@@ -197,7 +197,7 @@ export const TEXTOS_EQUIPOS: { es: Record<string, string>; en: Record<string, st
     eqpVolver: "Hacé el tuyo, gratis",
   },
   en: {
-    eqEntrada: "I have teams: sign-up with coupons",
+    eqEntrada: "Register teams with coupons",
     eqT: "Teams with coupons",
     eqB: "Each team signs up from its lead's phone with their account. The ones that get the coupon go on the draw list, in the order they received it.",
     eqModoT: "What does a team need to get the coupon?",

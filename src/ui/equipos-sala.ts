@@ -985,54 +985,28 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
 
 /* ------------------------------------------------------------------ cableado */
 
+/** El parámetro que abre la herramienta con el registro de equipos a la vista: `/?equipos#sortear`. */
+export const ATAJO_EQUIPOS = "equipos";
+
 /**
  * Se llama una vez, con la herramienta armada. Con la bandera apagada no hace nada: no agrega ni un elemento.
- * Con la bandera prendida pone un enlace («Tengo equipos») junto al del stand, y el panel, plegado, arriba del
- * cuadro de la lista.
+ *
+ * La ficha del sorteo no lo nombra: es de quien organiza un evento con equipos, y se entra por Para empresas
+ * (crear-campana.html) y por Sorteo para eventos, con un botón que abre la herramienta con `?equipos`. El parámetro queda en
+ * la dirección, así el panel sigue abierto al recargar. También se ve si en esta pestaña quedó un registro abierto.
  */
 export function initEquiposSala(deps: DepsDelPanel = depsReales()): PanelDeEquipos | null {
   if (!equiposActivo()) return null;
-  const origenes = document.getElementById("origenes");
-  const pie = document.getElementById("btn-stand");
-  if (!origenes || !pie) return null;
+  const lugar = document.getElementById("lista-cab") ?? document.getElementById("origenes");
+  if (!lugar) return null;
   const panel = crearPanelDeEquipos(deps);
-  const entrada = document.createElement("button");
-  entrada.type = "button";
-  entrada.className = "enlace";
-  entrada.id = "btn-equipos";
-  entrada.setAttribute("aria-expanded", "false");
-  entrada.setAttribute("aria-controls", "equipos-panel");
-  const texto = (): void => {
-    entrada.textContent = t("eqEntrada");
-  };
-  texto();
-  entrada.addEventListener("click", () => {
-    panel.raiz.hidden = !panel.raiz.hidden;
-    entrada.setAttribute("aria-expanded", String(!panel.raiz.hidden));
-    if (!panel.raiz.hidden) {
-      panel.pintar();
-      // El panel está arriba del cuadro y el enlace dentro del pliegue de abajo: se lo lleva a la vista.
-      const reducido = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      panel.raiz.scrollIntoView?.({ behavior: reducido ? "auto" : "smooth", block: "nearest" });
-    }
-  });
-  origenes.before(panel.raiz);
-  // El enlace va dentro del pliegue de las opciones: quien sortea sin equipos no lo ve en el camino común. Sin ese pliegue
-  // (otra pantalla), queda junto al del stand.
-  const pliegue = document.getElementById("mas-opciones");
-  if (pliegue) pliegue.append(entrada);
-  else pie.after(entrada);
-  // Si el registro sigue abierto (se recargó la pantalla), el panel se ve.
-  if (panel.raiz.querySelector("#eq-sala:not([hidden])")) {
+  lugar.before(panel.raiz);
+  const pedido = new URLSearchParams(location.search).has(ATAJO_EQUIPOS);
+  if (pedido || panel.raiz.querySelector("#eq-sala:not([hidden])")) {
     panel.raiz.hidden = false;
-    entrada.setAttribute("aria-expanded", "true");
-    // El enlace vive dentro del pliegue de las opciones: con el panel a la vista, el pliegue no puede quedar cerrado.
-    if (pliegue instanceof HTMLDetailsElement) pliegue.open = true;
-  }
-  onLangChange(() => {
-    texto();
     panel.pintar();
-  });
+  }
+  onLangChange(() => panel.pintar());
   // La sesión puede llegar después de armarse la herramienta: se vuelve a proponer la cuenta.
   document.addEventListener("tinkazo:sesion", () => panel.pintar());
   return panel;

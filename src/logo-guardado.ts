@@ -5,17 +5,19 @@ import { huellaLogo, validarLogo, type Logo, type LogoLeido } from "./logo";
  * Dónde queda el logo en este navegador, y cuál va en el próximo sorteo.
  *
  * `localStorage["tinkazo.logos"]` guarda `{ actual: huella, m: { [huella]: { t, b, w, h, u } } }`:
- * hasta ocho logos, y si entra uno más se descarta el de uso más viejo (`u`).
- * `actual` es el que se pone en el próximo sorteo; los demás quedan para que un
- * sorteo de septiembre vuelva a compartirse con el logo de septiembre y no con
- * el de octubre (`Frozen.logo` y `Entry.logo` guardan solo la huella).
+ * el archivo que viaja de hasta ocho logos, y si entra uno más se descarta el de
+ * uso más viejo (`u`) que ningún sorteo de Mis sorteos tenga anotado. `actual` es
+ * el que se pone en el próximo sorteo, y ninguna otra llave lo repite. Los demás
+ * quedan para que un sorteo de septiembre vuelva a compartirse con el logo de
+ * septiembre y no con el de octubre (`Frozen.logo` y `Entry.logo` guardan solo
+ * la huella). Lo que permite volver a editar (la imagen que se trajo y su
+ * arreglo) vive aparte, en `logo-recientes.ts`, y baja con la ventana.
  *
  * Si el almacenamiento no responde, el logo vale hasta recargar y la
  * interfaz lo dice (`guardarLogo` devuelve `false`). Nada de esto sale del
  * navegador salvo dentro del enlace corto, cifrado (`enlace-corto.ts`).
  *
- * No toca la página y no importa `i18n`: la vista previa y el botón viven en
- * `ui/logo-ui.ts`.
+ * No toca la página y no importa `i18n`: la ventana vive en `ui/logo-ventana.ts`.
  */
 
 const CLAVE = "tinkazo.logos";
@@ -94,33 +96,91 @@ export function alCambiarLogo(fn: () => void): void {
   oyentes.push(fn);
 }
 
-/** Pone este logo como el de los próximos sorteos. Devuelve su huella y si quedó guardado en este navegador. */
+/**
+ * Las huellas de logo que anotan los sorteos de Mis sorteos (`Entry.logo`), en todas las redes. Se leen del texto guardado:
+ * así este archivo no importa el historial. Lo que un sorteo usa no se descarta, para que vuelva a compartirse con su logo.
+ */
+export function huellasDeSorteos(): Set<string> {
+  const usadas = new Set<string>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith("tinkazo.history.")) continue;
+      for (const m of (localStorage.getItem(k) ?? "").matchAll(/"logo":"([A-Za-z0-9_-]{22})"/g)) if (m[1]) usadas.add(m[1]);
+    }
+  } catch {
+    /* sin almacenamiento: no hay sorteos que cuidar */
+  }
+  return usadas;
+}
+
+/**
+ * Pone este logo como el de los próximos sorteos. Devuelve su huella y si quedó guardado en este navegador. Si pasan de
+ * ocho, sale el de uso más viejo que no esté puesto ni lo use un sorteo, y si todos los usa uno, el más viejo igual.
+ */
 export function guardarLogo(l: LogoLeido): { huella: string; guardado: boolean } {
   const a = leer();
   const huella = huellaLogo(l.logo);
   const m = { ...a.m, [huella]: { ...l.logo, w: l.w, h: l.h, u: Date.now() } };
-  const sobran = Object.entries(m).sort((x, y) => x[1].u - y[1].u).slice(0, Math.max(0, Object.keys(m).length - MAX));
-  for (const [h] of sobran) if (h !== huella) delete m[h];
+  if (Object.keys(m).length > MAX) {
+    const usadas = huellasDeSorteos();
+    const viejos = Object.entries(m).filter(([h]) => h !== huella).sort((x, y) => x[1].u - y[1].u);
+    const libres = viejos.filter(([h]) => !usadas.has(h));
+    for (const [h] of [...libres, ...viejos.filter(([q]) => usadas.has(q))].slice(0, Object.keys(m).length - MAX)) delete m[h];
+  }
   const guardado = escribir({ actual: huella, m });
   if (!guardado) enMemoria.set(huella, l.logo);
   return { huella, guardado };
 }
 
-/** "Quitar": borra el logo actual y todos los guardados. */
+/**
+ * Quitar: el próximo sorteo va sin logo. El archivo queda, para Deshacer, para Tus logos y para los sorteos que ya lo
+ * llevan: borrar uno es otra cosa (`olvidarArchivo`).
+ */
 export function quitarLogo(): void {
-  respaldoManda = false;
+  const a = leer();
+  escribir({ m: a.m });
+}
+
+/** Vuelve a poner un logo que ya está guardado (Deshacer después de Quitar). Devuelve si estaba. */
+export function ponerGuardado(huella: string): boolean {
+  const a = leer();
+  if (!Object.prototype.hasOwnProperty.call(a.m, huella)) return false;
+  const g = a.m[huella];
+  if (!g) return false;
+  escribir({ actual: huella, m: { ...a.m, [huella]: { ...g, u: Date.now() } } });
+  return true;
+}
+
+/**
+ * Olvida el archivo de un logo que ya no está en Tus logos, o la versión vieja de uno que se editó. Se queda si está
+ * puesto o si un sorteo de Mis sorteos lo usa: ese sorteo se tiene que poder compartir con su logo.
+ */
+export function olvidarArchivo(huella: string): void {
+  const a = leer();
+  if (a.actual === huella || huellasDeSorteos().has(huella) || !Object.prototype.hasOwnProperty.call(a.m, huella)) return;
+  const m = { ...a.m };
+  delete m[huella];
+  escribir({ ...(a.actual ? { actual: a.actual } : {}), m });
+}
+
+/**
+ * Si el logo puesto para el próximo sorteo ya no está: lo guardado dice cuál era, pero su archivo falta o se rompió. La
+ * ficha lo dice con un reloj: un logo no se quita en silencio.
+ */
+export function puestoPerdido(): boolean {
+  if (respaldoManda) return false;
   try {
-    localStorage.removeItem(CLAVE);
+    const raw = JSON.parse(localStorage.getItem(CLAVE) ?? "null") as { actual?: unknown } | null;
+    return typeof raw?.actual === "string" && raw.actual !== "" && !logoActual();
   } catch {
-    /* sin almacenamiento, solo la memoria */
+    return false;
   }
-  enMemoria.clear();
-  escribir({ m: {} });
-  try {
-    localStorage.removeItem(CLAVE);
-  } catch {
-    /* igual */
-  }
+}
+
+/** Si este logo vale solo hasta cerrar el navegador: no se pudo guardar. La ficha y Tus logos lo dicen con un reloj. */
+export function soloEnMemoria(huella: string): boolean {
+  return respaldoManda && enMemoria.has(huella);
 }
 
 /** El logo que se pondría en el próximo sorteo, si hay. Con `?logo=prueba`, el de prueba. */
@@ -174,11 +234,14 @@ export function logoParaSellar(): string | undefined {
 
 /**
  * `?logo=prueba`: un PNG chico de 128 × 64, solo para auditores y capturas, y
- * también junto con `?demo=`. Nunca viene de un enlace ni de la interfaz.
+ * también junto con `?demo=`. Nunca viene de un enlace ni de la interfaz. Es
+ * una marca inventada (un club de remo con su escudo, apaisado de 2 a 1) que no
+ * se parece a Tinkazo: en una captura se ve qué es de la comunidad y qué es
+ * nuestro.
  */
 export const LOGO_DE_PRUEBA: Logo = {
   t: "image/png",
-  b: "iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAIAAABdtOgoAAAAx0lEQVR42u3ZvQ2AIBCAUVawYgOnckodwcG01MIQf4KgvC/X0d1rvBgWFS1YAQAAAgBAAAAIAAABACAAAAQAgAAAEIBkseuLDAAAWRumbQAAAAAAwH8A9ss9MwAAAMj+2drSIQYAAAAAAAAAKHqIvbJuAAAAAAAAAAAAAM8B4jzeHgAfBci3IAAAAAC4AZB7AAAAAABALYcYgIou4Y+vvs4AAAAAAAAAAAAAAGgcoEmD63/E0itLvB4+AQAAAAAAAAAAAGgSYAUHYmAQHysXIAAAAABJRU5ErkJggg==",
+  b: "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",
 };
 
 /** Si la dirección pide el logo de prueba. */

@@ -10,8 +10,7 @@ import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
  */
 
 const CLAVES = [
-  "logoHecho", "logoAlt", "logoPoner", "logoCambiar", "logoQuitar", "logoFondo", "logoVista", "logoNoAbre", "logoPesa",
-  "logoGrande", "logoListo", "logoQuitado", "logoSinGuardar", "logoComprobar", "tmLogoT", "tmLogoB", "prLogoNota",
+  "logoHecho", "logoHechoCon", "logoAlt", "logoPoner", "logoDeshacer", "logoPerdido", "logoComprobar", "tmLogoT", "tmLogoB", "prLogoNota",
 ] as const;
 
 describe("textos del logo", () => {
@@ -34,7 +33,7 @@ describe("textos del logo", () => {
   });
 
   it("el español usa voseo, no tuteo", () => {
-    for (const k of ["logoVista", "logoNoAbre", "logoPesa", "logoGrande", "logoSinGuardar", "logoComprobar", "tmLogoB"] as const) {
+    for (const k of ["logoPerdido", "logoComprobar", "tmLogoB"] as const) {
       expect(String(T.es[k]), k).not.toMatch(/\b(?:puedes|tienes|sube|usa|prueba|escríbenos|escribenos)\b/i);
     }
   });
@@ -58,11 +57,13 @@ describe("textos del logo", () => {
     }
   });
 
-  it("la vista previa dice que queda en este navegador y que el logo de un sponsor no va", () => {
-    expect(String(T.es.logoVista)).toMatch(/en este navegador/);
-    expect(String(T.es.logoVista)).toMatch(/sponsor no va/);
-    expect(String(T.en.logoVista)).toMatch(/stays in this browser/);
-    expect(String(T.en.logoVista)).toMatch(/sponsor's logo does not go/);
+  it("que el logo de un sponsor no va lo dicen los términos, no una línea en la ventana", () => {
+    expect(String(T.es.tmLogoB)).toMatch(/El de un sponsor o el de otra persona no va/);
+    expect(String(T.en.tmLogoB)).toMatch(/A sponsor's or someone else's doesn't belong here/);
+  });
+
+  it("Hecho con Tinkazo se parte en dos renglones sin cambiar lo que dice", () => {
+    for (const l of ["es", "en"] as const) expect(`${String(T[l].logoHechoCon)} Tinkazo`).toBe(T[l].logoHecho);
   });
 
   it("los términos dicen que el logo no es parte del sorteo, que Tinkazo no lo revisa y cómo se borra", () => {

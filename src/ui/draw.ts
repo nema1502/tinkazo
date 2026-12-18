@@ -252,7 +252,11 @@ async function sortear(adelantado = false): Promise<void> {
         const falta = enStand() ? 0 : msHasta(roundTime(sello.round), horaDeLaRonda() * 1000);
         if (falta > 0) await new Promise((r) => setTimeout(r, falta));
         beacon = await resolveBeacon(sello.round, (attempt, total) => {
-          if (attempt > 1) status.textContent = T[getLang()].drandTry(attempt, total);
+          if (attempt <= 1) return;
+          const tarda = T[getLang()].drandTry(attempt, total);
+          status.textContent = tarda;
+          // Con la espera en grande abierta, la sala también lo lee (`espera.ts`).
+          document.dispatchEvent(new CustomEvent("tinkazo:numero-tarda", { detail: tarda }));
         });
         llegada = performance.now();
         status.style.display = "none";
@@ -731,8 +735,8 @@ function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string, tras
   a.target = "_blank";
   a.rel = "noopener";
   a.dataset.sorteoGrabado = "1";
-  const texto = t("onChain");
-  a.textContent = (trasUnPunto ? texto.charAt(0).toUpperCase() + texto.slice(1) : texto) + " ↗";
+  // Junto a Guardado va corto: Ver registro.
+  a.textContent = trasUnPunto ? t("grabVer") : `${t("onChain")} ↗`;
   linea.appendChild(a);
 }
 
@@ -1707,9 +1711,11 @@ export function siguientePremio(): void {
 
 /**
  * Lo que sigue después del ganador, pegado al ganador: cuántos quedan sin
- * premio y qué se hace ahora. Hay una sola acción principal. Si queda con quién
- * sortear, "Siguiente premio" (con cuántas personas quedan); si no, "Compartir
- * el comprobante". Lo demás, secundario. Hasta el 19 de octubre de 2026 esto
+ * premio y qué se hace ahora. Hay una sola acción principal. Con lugares de este
+ * mismo sorteo por mostrar, "Siguiente premio". Si ya salieron todos, primero
+ * Compartir el resultado, y "Otro premio", que es otro sorteo, queda al lado
+ * (desde el 16 de diciembre de 2026: quien sorteó un premio terminó, y lo que
+ * quiere es contarlo). Hasta el 19 de octubre de 2026 esto
  * estaba debajo de la verificación, el QR y la historia, a más de una pantalla
  * de distancia, y "Sortear entre los que quedan" no decía "siguiente".
  *
@@ -1739,15 +1745,21 @@ function showAgain(): HTMLButtonElement {
   sin.style.display = amigo ? "none" : alcanza || pendiente ? "" : "none";
   comprobante.style.display = amigo ? "none" : "";
   // Con lugares por mostrar el botón no promete el cuadro de personas: sin contador, que todavía no se sella.
-  sin.textContent = amigo || !pendiente ? L.againSin(mostrar) : L.againLugarBoton;
-  comprobante.className = alcanza || pendiente || amigo ? "ghost" : "primary";
+  sin.textContent = amigo || !pendiente ? t("againSin") : L.againLugarBoton;
+  // Otro premio es otro sorteo, y lo dice la ayuda del botón. Con lugares por mostrar es el mismo, y no lleva ayuda.
+  if (pendiente) delete sin.dataset.iTitle;
+  else sin.dataset.iTitle = "againSinTip";
+  sin.title = pendiente ? "" : t("againSinTip");
+  // Las dos clases se ponen siempre, en los dos sentidos: la misma pestaña sigue con otro sorteo.
+  comprobante.className = pendiente || amigo ? "ghost" : "primary";
+  sin.className = pendiente ? "primary" : "ghost";
   const otra = $<HTMLButtonElement>("btn-again-nueva");
   otra.className = "ghost";
   // La principal va primero, también en el orden del teclado y del lector. Solo
   // si no lo está: sacarla y volverla a poner le quita el foco, y esto también
   // corre al cambiar de idioma. En un Amigo secreto «Usar otra lista» sale del pliegue de lo que se usa poco
   // (`plegable.ts`), que trae copiar el mensaje y el correo y acá no va. Con otro sorteo vuelve a su lugar en el pliegue.
-  const principal = amigo ? otra : alcanza || pendiente ? sin : comprobante;
+  const principal = amigo ? otra : pendiente ? sin : comprobante;
   const acciones = $("again-acciones");
   if (acciones.firstElementChild !== principal) acciones.prepend(principal);
   const pliegue = document.getElementById("mas-resultado");
@@ -1758,7 +1770,7 @@ function showAgain(): HTMLButtonElement {
   }
   const titulo = $("again-t");
   titulo.style.display = amigo ? "none" : "";
-  titulo.dataset.i = alcanza || pendiente ? "againTitle" : "againTitleFin";
+  titulo.dataset.i = pendiente ? "againTitle" : "againTitleFin";
   titulo.textContent = t(titulo.dataset.i);
   // En un orden de turnos no queda nadie por sortear, y no se habla de ganar ni de premios.
   const linea = $("again-left");
@@ -1772,15 +1784,13 @@ function showAgain(): HTMLButtonElement {
         : esDeTurnos()
           ? t("turnsAgainFew")
           : L.againFew(mostrar, selladaEsDeEquipos());
-  // Qué sigue, para la sala y para quien organiza: una línea, sin botón (los botones son los de arriba y el pliegue).
-  // En un Amigo secreto no se muestra en grande ni se comparte la foto: el resultado ya está a la vista, sin reparto.
+  // Con una lista que vino de Luma, dónde pegar el mensaje: una línea adentro de Más, junto a Copiar el mensaje
+  // (`plegable.ts`). Lo demás lo dicen los botones.
   const sigue = $("again-sigue");
-  if (amigo) {
-    sigue.hidden = true;
-  } else {
-    sigue.hidden = false;
-    sigue.dataset.i = listaVinoDeLuma() ? "againSigueLuma" : "againSigue";
-    sigue.textContent = t(sigue.dataset.i);
+  sigue.hidden = amigo || !listaVinoDeLuma();
+  if (!sigue.hidden) {
+    sigue.dataset.i = "againSigueLuma";
+    sigue.textContent = t("againSigueLuma");
   }
   $("again-row").style.display = "block";
   // En Prueba, terminado un sorteo que graba, se ofrece pasar a Oficial, como debajo de Sellar. No en el Ensayo, la demo

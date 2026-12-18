@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ESCENAS, LOGO_EN_FOTO, PRINCIPAL, marcado } from "./logo-escenas";
+import { DE_VISTA, LOGO_EN_TARJETA, LUGARES, PISO_EN_TARJETA } from "../logo-lugares";
+
+/**
+ * La muestra de la ventana Tu logo no promete nada que la pantalla no haga: cada escena se arma con las clases de su
+ * pantalla de verdad y pone el logo en el mismo lugar. Si una pantalla cambia de estructura, esta prueba lo dice.
+ */
+
+const dom = (cual: (typeof ESCENAS)[number]): HTMLElement => {
+  const d = document.createElement("div");
+  d.innerHTML = marcado(cual)[2];
+  return d;
+};
+const fuente = (f: string): string => readFileSync(f, "utf8");
+
+describe("las escenas de la muestra son las pantallas de verdad", () => {
+  it("son cuatro: la pantalla grande, quien gana, la foto y el celular de quien mira", () => {
+    expect(ESCENAS).toEqual(["pantalla", "gana", "foto", "celular"]);
+    for (const e of ESCENAS) expect(LUGARES[PRINCIPAL[e]]).toBeDefined();
+  });
+
+  it("ninguna escena enseña un lugar que todavía no sale: cada hueco es de su pestaña y de un lugar que ya sale", () => {
+    for (const e of ESCENAS) {
+      for (const lg of dom(e).querySelectorAll<HTMLElement>(".lg")) {
+        const l = lg.dataset.lugar as keyof typeof LUGARES;
+        expect(LUGARES[l].sale, `${e}: ${l}`).toBe(true);
+        // La pantalla grande junta la espera y el show, y la foto el chat y la historia.
+        expect([...DE_VISTA[e], "historia"], `${e}: ${l}`).toContain(l);
+      }
+    }
+  });
+
+  it("quien gana: la tarjeta amarilla de pantalla.ts con el logo adentro, arriba del nombre, y el QR aparte", () => {
+    const pantalla = fuente("src/ui/pantalla.ts");
+    for (const clase of ["pantalla-ganadores", "pantalla-ganador", "pantalla-nombre", "pantalla-premio", "pantalla-qr", "pantalla-marca"]) {
+      expect(pantalla, clase).toContain(clase);
+    }
+    // En la pantalla de verdad, el logo de un solo ganador entra a su tarjeta, y Hecho con Tinkazo queda solo arriba.
+    expect(pantalla).toContain('back.querySelector<HTMLElement>(".pantalla-ganador > div")');
+    expect(pantalla).toContain("tarjeta.prepend(marca)");
+    expect(pantalla).toContain("hechoConTinkazo()");
+    const d = dom("gana");
+    const tarjeta = d.querySelector(".pantalla-ganadores > .pantalla-ganador");
+    expect(tarjeta).not.toBeNull();
+    // El logo va primero en la columna del nombre, en su propio renglón arriba del nombre.
+    const col = tarjeta!.querySelector(":scope > div")!;
+    expect(col.firstElementChild?.classList.contains("pantalla-marca")).toBe(true);
+    expect(col.querySelector('.pantalla-marca .lg[data-lugar="gano"]')).not.toBeNull();
+    expect(col.querySelector(".pantalla-nombre")).not.toBeNull();
+    // Su tope es el 0,9 de la letra del nombre, con el piso de la pantalla, el mismo de pantalla.ts.
+    const letra = parseFloat(d.querySelector<HTMLElement>(".pantalla-ganadores")!.style.getPropertyValue("--letra"));
+    expect(Number(col.querySelector<HTMLElement>(".lg")!.dataset.tope)).toBe(Math.round(Math.max(PISO_EN_TARJETA, letra * LOGO_EN_TARJETA)));
+    expect(pantalla).toContain("PISO_EN_TARJETA");
+    // La firma sola lleva la llama, como hechoConTinkazo().
+    expect(d.querySelector(".arriba .firma.sola .llama svg")).not.toBeNull();
+    expect(fuente("src/ui/logo-sorteo.ts")).toContain('llama.className = "logo-llama"');
+    // El QR va aparte, nunca adentro de la tarjeta, y el logo nunca en el QR.
+    expect(d.querySelector(".pantalla-qr .qr")).not.toBeNull();
+    expect(d.querySelector(".pantalla-qr .lg")).toBeNull();
+    expect(d.querySelector(".pantalla-ganador .qr")).toBeNull();
+  });
+
+  it("la espera: las clases de espera.ts, el logo arriba a la izquierda solo con Hecho con, y sin QR", () => {
+    const espera = fuente("src/ui/espera.ts");
+    for (const clase of ["espera-premio", "espera-reloj", "espera-nombres", "espera-pie"]) expect(espera, clase).toContain(clase);
+    const d = dom("pantalla");
+    const arriba = d.querySelector(".espera .arriba")!;
+    expect([...arriba.children].map((e) => e.className)).toEqual(["lg", "firma"]);
+    for (const clase of ["espera-premio", "espera-reloj", "espera-nombres", "espera-pie"]) expect(d.querySelector(`.espera .${clase}`), clase).not.toBeNull();
+    expect(d.querySelector(".espera .qr")).toBeNull();
+  });
+
+  it("el show: el logo solo en la banda de arriba, y nada en la escena que no esté en la pantalla de verdad", () => {
+    const d = dom("pantalla");
+    expect(d.querySelectorAll('.esquina .lg[data-lugar="show"]')).toHaveLength(1);
+    expect(d.querySelector(".lupa")).toBeNull();
+  });
+
+  it("la foto: la de foto.ts, con el hueco del logo donde foto.ts lo dibuja", () => {
+    const foto = fuente("src/ui/foto.ts");
+    expect(foto).toContain("const LOGO_ALTO = 124;");
+    expect(foto).toContain("const LOGO_Y = 34;");
+    expect(foto).toContain("calcomania(c, M, y, w, h,");
+    expect(LOGO_EN_FOTO).toMatchObject({ x: 84, y: 34, h: 124, w: LUGARES.foto.ancho });
+    const d = dom("foto");
+    expect(d.querySelectorAll(".foto-c")).toHaveLength(2);
+    expect(d.querySelectorAll('.lg-foto .lg[data-lugar="foto"]')).toHaveLength(2);
+  });
+
+  it("el celular de quien mira: la página de comprobar con su franja, y nada que esa página todavía no muestre", () => {
+    const d = dom("celular");
+    expect(d.querySelectorAll(".tel")).toHaveLength(1);
+    expect(d.querySelector('.t-comp .logo-franja .lg[data-lugar="comprobar"]')).not.toBeNull();
+    expect(d.querySelectorAll(".lg")).toHaveLength(1);
+    // La franja de la página de comprobar es la de logo-franja.ts.
+    expect(fuente("src/ui/logo-franja.ts")).toContain('lugar: "comprobar"');
+  });
+
+  it("todo logo de una escena lleva su Hecho con Tinkazo al lado o en la pantalla", () => {
+    for (const e of ESCENAS) {
+      const d = dom(e);
+      if (e === "foto") continue;
+      expect(d.querySelectorAll(".firma").length, e).toBeGreaterThan(0);
+    }
+  });
+});

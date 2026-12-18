@@ -12,6 +12,7 @@ import { contar } from "../contar";
 import { contar as contarPersonas, cuentaParaMostrar, seCuentaPorPersona } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { etiquetaDe } from "../equipos/etiquetas";
+import { logoDeLaLista, piezaEnGrande } from "./logo-sorteo";
 import { LEGIBLE } from "../games/pixi/letra";
 
 /**
@@ -100,6 +101,9 @@ export async function mostrarLista(): Promise<void> {
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
   document.body.appendChild(back);
+  // El logo de la comunidad, arriba a la izquierda: la misma esquina que va a tener en el show.
+  const logo = piezaEnGrande("lista", () => undefined, { logo: logoDeLaLista() });
+  if (logo) back.querySelector(".sala-top")?.prepend(logo);
   const ol = back.querySelector<HTMLElement>(".sala-nombres");
   const ajustar = (): void => {
     if (ol) encajar(ol);

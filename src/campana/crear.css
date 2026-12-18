@@ -508,3 +508,5 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
 @media (prefers-reduced-motion: reduce) {
   .ccp * { transition: none !important; animation: none !important; }
 }
+/* Registrar equipos, en el primer paso: otro camino, secundario, del mismo aspecto que los demás botones. */
+.ccp a.ccp-equipos { display: inline-flex; align-items: center; justify-content: center; width: fit-content; min-height: 48px; text-decoration: none; }

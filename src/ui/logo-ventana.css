@@ -1,0 +1,373 @@
+/*
+  La ventana Tu logo (src/ui/logo-ventana.ts) y sus escenas (src/ui/logo-escenas.ts). Baja recién al abrirla.
+  Las mismas superficies de tono de la ficha: sin marcos de color, lo elegido se marca con tinta, los íconos toman el color de
+  la letra, y el único color es el magenta de la acción principal. El ámbar es solo de los avisos. Nada azul, violeta ni
+  subrayado es una acción.
+*/
+.lv-velo {
+  --lv-tono: var(--f-tono, #f4ead9); --lv-tono2: var(--f-tono2, #ebdfc9); --lv-linea: var(--f-linea, #e6dac4); --lv-borde: var(--t-borde, #8a8172);
+  --lv-canto: var(--t-canto, #9c1f63); --lv-velo: rgba(44, 32, 20, 0.56); --lv-ambar: #b86e00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lv-velo { --lv-velo: rgba(6, 3, 14, 0.74); --lv-ambar: #f5b540; }
+}
+:root[data-theme="dark"] .lv-velo { --lv-velo: rgba(6, 3, 14, 0.74); --lv-ambar: #f5b540; }
+html.lv-abierta { overflow: hidden; }
+.lv-velo[hidden] { display: none !important; }
+.lv-velo [hidden] { display: none !important; }
+.lv-velo { position: fixed; inset: 0; z-index: 90; background: var(--lv-velo); display: grid; place-items: center; animation: lv-prender 0.18s ease-out; }
+@keyframes lv-prender { from { opacity: 0; } }
+.lv-velo button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; margin: 0; box-shadow: none; text-transform: none; letter-spacing: normal; min-height: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.lv-velo svg, .lv-velo canvas, .lv-velo img { display: block; }
+.lv-velo :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.lv-velo .ic { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lv { position: relative; background: var(--card); color: var(--ink); display: grid; overflow: hidden; outline: none; font-size: 17px; line-height: 1.4; animation: lv-subir 0.26s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes lv-subir { from { transform: translateY(18px); } }
+
+/* ---------- Lo común ---------- */
+.lv .lv-tecla { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 8px 22px; border-radius: 14px; background: var(--magenta); color: #191919; box-shadow: 0 5px 0 var(--lv-canto); font-weight: 900; font-size: 20px; line-height: 1.15; letter-spacing: -0.01em; transition: transform 80ms, box-shadow 80ms; }
+.lv .lv-tecla:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--lv-canto); }
+.lv .lv-tecla:disabled { background: var(--lv-tono); color: var(--muted); box-shadow: 0 5px 0 var(--lv-linea); cursor: default; }
+.lv .lv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 8px 16px; border-radius: 12px; background: var(--lv-tono); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.lv .lv-btn:hover, .lv .lv-solo:hover { background: var(--lv-tono2); }
+.lv .lv-solo { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--lv-tono); }
+.lv .lv-solo:disabled { color: var(--muted); opacity: 0.5; cursor: default; background: var(--lv-tono); }
+
+.lv-cab { display: flex; align-items: center; gap: 8px; }
+.lv-cab h2 { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.2; white-space: nowrap; margin: 0 auto 0 0; }
+.lv-cab .lv-solo { background: none; }
+.lv-cab .lv-solo:hover { background: var(--lv-tono); }
+.lv-mira { min-width: 0; display: flex; flex-direction: column; }
+/* La escena entra entera en su caja: lo que sobra es este tono, nunca un nombre cortado. */
+.lv-grande { position: relative; overflow: hidden; width: 100%; border-radius: 14px; background: var(--lv-tono2); cursor: default; }
+/* La tira: las cuatro pantallas en chico, del mismo tamaño. La que se mira en grande lleva el borde de tinta. */
+.lv-vistas { display: flex; --base: var(--card); }
+.lv-vistas button { position: relative; display: block; flex: 1 1 0; min-width: 0; border-radius: 9px; min-height: 44px; }
+.lv-vistas [aria-selected="true"] { box-shadow: 0 0 0 2px var(--base), 0 0 0 5px var(--ink); }
+.lv-mini { display: block; position: relative; overflow: hidden; width: 100%; aspect-ratio: var(--asp); border-radius: 9px; background: var(--lv-tono2); }
+.lv-vistas button:hover:not([aria-selected="true"]) { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--lv-borde); }
+/* La pantalla donde sale borroso o la letra no se lee lleva el triángulo en la esquina de arriba a la derecha, la mitad afuera
+   del borde: ahí ninguna escena tiene un nombre. */
+.lv-ojo { position: absolute; right: -8px; top: -8px; z-index: 1; width: 20px; height: 20px; display: none; place-items: center; border-radius: 50%; background: var(--card); color: var(--lv-ambar); box-shadow: 0 0 0 1.5px var(--lv-ambar); font-style: normal; }
+.lv-ojo .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+.ojo-si .lv-ojo { display: grid; }
+
+.lv-mesa { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.lv-zona { position: relative; flex: 1 1 auto; min-height: 118px; border-radius: 14px; background: var(--lv-tono); overflow: hidden; }
+.lv-zona canvas.lv-marco { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.lv-zona.moviendo canvas.lv-marco { cursor: grabbing; }
+.lv-zona:has(canvas.lv-marco:focus-visible)::after { content: ""; position: absolute; inset: 0; border-radius: 14px; box-shadow: inset 0 0 0 3px var(--ink); pointer-events: none; }
+.lv-tira { position: absolute; top: 50%; transform: translateY(-50%); display: grid; gap: 8px; transition: opacity 0.15s; }
+.lv-tira.izq { left: 8px; }
+.lv-tira.der { right: 8px; gap: 14px; }
+.lv .lv-tira .lv-solo { background: var(--card); }
+.lv .lv-tira .lv-solo:hover:not(:disabled) { background: var(--lv-tono2); }
+.alta .lv-tira { top: auto; bottom: 10px; transform: none; grid-auto-flow: column; }
+.alta .lv-tira.izq { left: 10px; }
+.alta .lv-tira.der { right: 10px; }
+.moviendo .lv-tira { opacity: 0.25; }
+/* Las flechas aparecen al tocar el logo, y el costado entero se puede tocar. Con lugar, van afuera de la placa. */
+.lv-ch { position: absolute; left: 50%; top: var(--cy); width: 28px; height: 28px; margin: -14px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px rgba(20, 10, 30, 0.28); opacity: 0; transition: opacity 0.18s; pointer-events: none; font-style: normal; }
+.lv-ch .ic { width: 19px; height: 19px; stroke-width: 2.8; }
+.lv-ch.arr { top: var(--arr); }
+.lv-ch.aba { top: var(--aba); }
+.lv-ch.izq { left: var(--izq); }
+.lv-ch.der { left: var(--der); }
+.alta .lv-ch.arr { top: max(16px, calc(var(--arr) - 20px)); }
+.alta .lv-ch.aba { top: min(calc(100% - 16px), calc(var(--aba) + 20px)); }
+.alta .lv-ch.izq { left: max(16px, calc(var(--izq) - 20px)); }
+.alta .lv-ch.der { left: min(calc(100% - 16px), calc(var(--der) + 20px)); }
+/* Las flechas, solo con el teclado: con el dedo enseña la mano de la primera vez. */
+.lv-zona:has(canvas.lv-marco:focus-visible) .lv-ch { opacity: 0.94; }
+.lv-mano { position: absolute; left: 50%; top: 46%; z-index: 3; width: 58px; height: 58px; margin: -29px; display: none; color: var(--ink); pointer-events: none; font-style: normal; filter: drop-shadow(0 2px 5px rgba(20, 10, 30, 0.35)); }
+.lv-mano .ic { width: 58px; height: 58px; fill: var(--card); stroke-width: 1.5; }
+.lv-zona.mano .lv-mano { display: block; animation: lv-mano 1.3s ease-in-out 2 both; }
+@keyframes lv-mano { 0% { opacity: 0; transform: translate(-34px, 14px); } 18% { opacity: 1; } 72% { opacity: 1; transform: translate(34px, 14px); } 100% { opacity: 0; transform: translate(34px, 14px); } }
+/* Un aviso no es una tecla: sin relleno ni borde, más bajo que los botones, el triángulo en ámbar y dos palabras en tinta. */
+/* Tocarlo arregla lo que avisa: blanco de 44 px, sin relleno, y el borde de tinta solo al pasar o con el foco. */
+.lv .lv-aviso { display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; padding: 0 8px; border-radius: 10px; color: var(--ink); font-weight: 700; font-size: 15px; line-height: 1.2; white-space: nowrap; animation: lv-prender 0.16s; }
+.lv .lv-aviso:hover { background: var(--lv-tono); }
+.lv-aviso .ic { width: 20px; height: 20px; color: var(--lv-ambar); stroke-width: 2.2; }
+.lv .lv-suelta { position: absolute; inset: 0; width: 100%; display: none; place-items: center; border-radius: 14px; color: var(--ink2); }
+.lv-suelta::before { content: ""; position: absolute; inset: 12px; border-radius: 10px; border: 2px dashed var(--lv-borde); opacity: 0.75; transition: inset 0.15s, border-color 0.15s; }
+.lv-suelta .ic { width: 52px; height: 52px; stroke-width: 1.5; }
+.lv-suelta:hover::before, .soltando .lv-suelta::before { inset: 7px; border-color: var(--ink); opacity: 1; }
+.lv .lv-suelta:hover { color: var(--ink); }
+.soltando .lv-suelta::before { border-color: var(--magenta); border-style: solid; border-width: 3px; }
+[data-fase="vacia"] .lv-suelta, [data-fase="error"] .lv-suelta, .soltando .lv-suelta { display: grid; }
+.soltando .lv-suelta { background: var(--lv-tono); z-index: 2; }
+/* Sin logo, lo que pasó va en el medio del lugar del logo, grande: ahí no hay otra cosa que mirar. */
+[data-fase="error"] .lv-suelta .ic { opacity: 0; }
+.lv-zona > .lv-aviso { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); flex-direction: column; gap: 8px; font-size: 19px; font-weight: 800; animation: none; }
+.lv-zona > .lv-aviso .ic { width: 46px; height: 46px; stroke-width: 1.6; color: var(--ink); }
+.lv:not([data-fase="lista"]) :is(.lv-tira, .lv-formas, .lv-ch) { display: none; }
+/* Trabajando: la placa todavía vacía respira. Con una imagen común no llega a verse. */
+[data-fase="trabajando"] .lv-zona::before, .ocupada .lv-zona::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 50%; width: 46%; aspect-ratio: 1.74; transform: translate(-50%, -50%); border-radius: 12px; background: var(--card); animation: lv-respira 1s ease-in-out infinite alternate; }
+@keyframes lv-respira { from { opacity: 0.35; } to { opacity: 0.9; } }
+
+.lv-fila { display: grid; grid-auto-flow: column; }
+.lv-formas { grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.lv-formas button { height: 56px; min-width: 0; overflow: hidden; display: grid; place-items: center; border-radius: 12px; background: var(--lv-tono); position: relative; }
+.lv-formas button:hover:not(:disabled) { background: var(--lv-tono2); }
+.lv-formas [aria-checked="true"] { box-shadow: inset 0 0 0 3px var(--ink); }
+.lv-formas canvas { filter: drop-shadow(0 1px 2px rgba(20, 10, 30, 0.25)); }
+.lv-fondos { justify-content: start; gap: 8px; }
+.lv-fondos button { width: 44px; height: 44px; display: grid; place-items: center; position: relative; color: #191919; }
+.lv-fondos i { width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(90, 76, 60, 0.4); display: grid; place-items: center; color: #191919; }
+:root[data-theme="dark"] .lv-fondos i { box-shadow: inset 0 0 0 1.5px rgba(246, 239, 226, 0.42); }
+.lv-fondos .nada { background: conic-gradient(#cfc5b4 25%, #fff 0 50%, #cfc5b4 0 75%, #fff 0) 0 0 / 12px 12px; }
+.lv-fondos .vino .ic { width: 17px; height: 17px; stroke-width: 2; opacity: 0.8; }
+.lv-fondos .osc .vino { color: #fff; }
+.lv-fondos button > .ic { position: absolute; width: 20px; height: 20px; stroke-width: 3.2; opacity: 0; }
+.lv-fondos .osc { color: #fff; }
+.lv-fondos [aria-checked="true"] i { width: 34px; height: 34px; outline: 3px solid var(--ink); outline-offset: 2px; }
+.lv-fondos [aria-checked="true"] > .ic { opacity: 1; }
+.lv-fondos [aria-checked="true"] .vino .ic { opacity: 0; }
+.lv-fondos [aria-checked="true"]:is([data-c="vino"], [data-c="sin"]) > .ic { background: #171126; color: #fff; border-radius: 50%; padding: 3px; }
+
+/* Tus logos: cuadros del mismo tamaño, los que entran enteros; el resto detrás del más. La cruz, en la esquina de cada uno. */
+/* La fila se desplaza con el dedo, con la rueda y con el teclado, sin la barra del sistema: lo que sigue se asoma al borde. */
+.lv-ultimos { display: flex; gap: 14px; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 4px 2px 6px; }
+.lv-ultimos::-webkit-scrollbar { display: none; }
+.lv-ultimos.corre { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+/* Con las cruces, cada cuadro deja lugar al blanco de 44 de su cruz: nunca pisa al de al lado. */
+.lv-ultimos.con-cruz { gap: 28px; padding: 24px 28px 6px 2px; }
+.lv-ult { position: relative; display: flex; flex: none; }
+.lv .lv-ultimos .lv-t { width: 72px; height: 50px; padding: 5px 7px; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; border-radius: 12px; background: var(--lv-tono); position: relative; z-index: 2; }
+.lv .lv-ultimos .lv-t:hover { background: var(--lv-tono2); }
+/* La miniatura entera adentro de su cuadro, nunca recortada: un logo ancho se achica, no pierde una letra. */
+.lv-ultimos img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.lv-ultimos .mira { box-shadow: inset 0 0 0 3px var(--ink); }
+.lv-ultimos .vez { position: absolute; left: 3px; bottom: 3px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--lv-ambar); font-style: normal; }
+.lv-ultimos .vez .ic { width: 15px; height: 15px; }
+/* La cruz: el dibujo va en la esquina, y su blanco de 44 queda detrás de los cuadros. Adentro de un cuadro el toque es para
+   elegirlo; afuera, en la esquina, para borrarlo. */
+.lv .lv-fuera { position: absolute; right: -25px; top: -22px; z-index: 1; width: 44px; height: 44px; border-radius: 50%; }
+.lv-x-vis { position: absolute; right: -14px; top: -14px; z-index: 3; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 0 0 1.5px var(--lv-borde); pointer-events: none; font-style: normal; }
+.lv-x-vis .ic { width: 13px; height: 13px; stroke-width: 2.8; }
+.lv-ult:has(.lv-fuera:hover) .lv-x-vis { background: var(--lv-tono2); }
+.lv-ult:has(.lv-fuera:focus-visible) .lv-x-vis { outline: 3px solid var(--ink); outline-offset: 2px; }
+/* La salida de un aviso: el cuadro de elegir otra imagen (Sale borroso) o el Símbolo (Letra chica). */
+.lv .sugerida { outline: 2px dashed var(--ink2); outline-offset: 3px; }
+.lv .late { animation: lv-late 0.7s ease-in-out 2; }
+@keyframes lv-late { 50% { transform: scale(1.07); } }
+.lv .lv-ultimos .lv-vuelve { width: auto; display: flex; gap: 8px; padding: 5px 14px; font-weight: 700; }
+.lv-ultimos .lv-vuelve .ic { width: 20px; height: 20px; }
+.lv-pie { display: flex; gap: 10px; align-items: center; }
+.lv-pie .lv-tecla { flex: 1; }
+.lv .lv-pie .lv-btn { min-height: 56px; }
+
+/* Ver en grande: el botón va al final de la fila de pestañas, afuera de la escena. */
+.lv-g-caja { position: relative; }
+.lv-fila-v { display: flex; gap: 12px; align-items: center; }
+.lv-fila-v .lv-vistas { flex: 1 1 auto; min-width: 0; }
+.lv .lv-ampliar { display: none; flex: none; }
+.lv-amplia { position: fixed; inset: 0; z-index: 95; background: #0c0916; }
+.lv .lv-a-x { position: absolute; right: 8px; top: calc(8px + env(safe-area-inset-top)); z-index: 2; background: rgba(246, 239, 226, 0.16); color: #fff; border-radius: 50%; }
+.lv-pista { position: absolute; inset: 0; }
+.lv-a-caja { position: relative; height: 100%; }
+.lv-a-esc { position: absolute; inset: 4px; overflow: hidden; border-radius: 10px; }
+/* En un teléfono parado no se gira: las pantallas van una debajo de la otra, a todo el ancho, y se recorren con el dedo. */
+.lv-pista.parada { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: 16px; padding: calc(64px + env(safe-area-inset-top)) 6px calc(28px + env(safe-area-inset-bottom)); }
+.lv-pista.parada .lv-a-caja { position: relative; flex: none; height: auto; aspect-ratio: 16 / 9; }
+.lv-pista.parada .lv-a-caja > .lv-a-esc { inset: 0; }
+/* La banda de arriba del show, de cerca: el logo y Hecho con Tinkazo, sin un solo nombre. */
+.lv-a-zoom { position: relative; flex: none; aspect-ratio: 260 / 61; overflow: hidden; border-radius: 14px; box-shadow: 0 0 0 3px #f6efe2; margin-top: -4px; }
+.lv-a-zoom .lv-a-esc2 { inset: 0; border-radius: 0; }
+
+/* Compu y tablet acostada: la pantalla de verdad a la izquierda, las manos a la derecha. La ventana mide lo que su muestra. */
+@media (min-width: 900px) {
+  .lv-velo { -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+  .lv { width: min(1500px, 100vw - 48px); max-height: min(860px, 100dvh - 48px); border-radius: 22px; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(352px, 27vw, 420px); box-shadow: 0 30px 90px rgba(12, 6, 24, 0.42); }
+  .lv-mira { grid-area: 1 / 1 / 4 / 2; padding: 22px; background: var(--lv-tono); justify-content: flex-start; gap: 14px; }
+  .lv-g-caja, .lv-vistas { width: min(100%, (100dvh - 48px - 44px - 14px) * 1.4); margin: 0 auto; }
+  .lv-grande { aspect-ratio: 16 / 9; background: none; }
+  .lv-vistas { --asp: 16 / 9; gap: 14px; --base: var(--lv-tono); }
+  .lv-cab { grid-area: 1 / 2; padding: 14px 14px 6px 22px; }
+  .lv-mesa { grid-area: 2 / 2; padding: 6px 22px 0; gap: 14px; }
+  .lv-pie { grid-area: 3 / 2; padding: 16px 22px 22px; }
+  .lv-formas { flex: 1 1 72px; min-height: 64px; max-height: 120px; }
+  .lv-formas button { height: auto; }
+  .lv[data-fase="lista"] .lv-zona { min-height: 230px; }
+  .lv-mesa:has(.lv-ultimos.todos) .lv-zona { min-height: 150px; }
+  .lv-mesa:has(.lv-ultimos.todos) .lv-formas { flex-basis: 56px; min-height: 56px; }
+}
+@media (min-width: 900px) and (max-height: 700px) {
+  .lv-mesa { gap: 10px; }
+  .lv-formas { flex-basis: 48px; min-height: 48px; max-height: 72px; }
+  .lv-pie { padding: 12px 22px 20px; }
+  .lv[data-fase="lista"] .lv-zona { min-height: 150px; }
+}
+/* Tablet parada: la pantalla arriba, y abajo el logo con sus opciones al lado */
+@media (min-width: 640px) and (max-width: 899px) and (min-height: 600px) {
+  .lv { width: calc(100vw - 48px); max-height: calc(100dvh - 48px); border-radius: 22px; grid-template-rows: auto auto minmax(0, 1fr) auto; box-shadow: 0 30px 90px rgba(12, 6, 24, 0.42); }
+  .lv-cab { padding: 14px 14px 8px 24px; }
+  .lv-mira { padding: 0 24px; gap: 12px; }
+  .lv-grande { aspect-ratio: 16 / 9; }
+  .lv-vistas { --asp: 16 / 9; gap: 12px; }
+  /* El editor a la izquierda y, a la derecha, formas, fondos y Tus logos repartidos en su alto: sin hueco abajo. */
+  .lv-mesa { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; align-content: stretch; gap: 14px 18px; padding: 18px 24px 0; }
+  .lv-zona { grid-row: 1 / span 3; height: auto; min-height: 260px; }
+  .lv-formas { align-self: stretch; }
+  .lv-formas button { height: 100%; min-height: 64px; }
+  .lv:not([data-fase="lista"]) .lv-zona, .lv:not([data-fase="lista"]) .lv-ultimos { grid-column: 1 / -1; }
+  .lv-pie { padding: 20px 24px 26px; }
+}
+/* Celular parado: todo entra sin recorrer, y Listo queda siempre abajo */
+@media (max-width: 639px) {
+  .lv-velo { display: block; }
+  .lv { width: 100%; height: 100dvh; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .lv .lv-fila-v .lv-ampliar { display: grid; }
+  .lv-fila-v { padding: 0 16px; }
+  .lv-cab { height: 50px; padding: 0 6px 0 16px; }
+  .lv-mira { gap: 10px; position: relative; }
+  .lv-grande { border-radius: 0; height: clamp(118px, 25.5dvh, 243px); }
+  .lv-vistas { --asp: 16 / 9; gap: 12px; }
+  .lv-mini { max-height: 52px; min-height: 44px; }
+  .lv-mesa { gap: 10px; padding: 12px 16px 0; overflow-y: auto; }
+  .lv-zona { min-height: 128px; }
+  .lv-pie { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); }
+  .lv .lv-ultimos .lv-t { width: 64px; height: 48px; }
+  .lv-ultimos { gap: 12px; }
+  .lv-mesa:has(.lv-ultimos.todos) .lv-zona { min-height: 100px; flex: 1 1 100px; }
+}
+@media (max-width: 639px) and (max-height: 720px) {
+  .lv-mesa { gap: 8px; padding-top: 8px; }
+  .lv-formas button { height: 46px; }
+  .lv-cab { height: 46px; }
+  .lv-pie { padding: 8px 16px 12px; }
+  .lv .lv-pie .lv-tecla, .lv .lv-pie .lv-btn { min-height: 50px; }
+  .lv-zona { min-height: 112px; flex: 1 0 112px; }
+  .lv:not([data-fase="lista"]) .lv-zona { flex: 1 1 auto; }
+}
+@media (max-width: 639px) and (max-height: 600px) {
+  .lv-grande { height: 21dvh; min-height: 112px; }
+  .lv-mini { max-height: 44px; }
+  .lv-formas button { height: 44px; }
+}
+@media (max-width: 350px) {
+  .lv .lv-pie .lv-btn { padding: 8px 12px; }
+  .lv-fondos { gap: 4px; }
+  .lv-aviso { font-size: 14px; }
+}
+/* Celular acostado */
+@media (min-width: 640px) and (max-height: 599px) {
+  .lv .lv-fila-v .lv-ampliar { display: grid; }
+  .lv-fila-v { gap: 10px; }
+  .lv-velo { display: block; }
+  .lv { width: 100%; height: 100dvh; border-radius: 0; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 344px; box-shadow: none; }
+  .lv-mira { grid-area: 1 / 1 / 4 / 2; padding: 12px 14px; gap: 10px; background: var(--lv-tono); justify-content: center; }
+  .lv-g-caja, .lv-fila-v { width: min(100%, (100dvh - 34px) * 1.36); margin: 0 auto; }
+  .lv-grande { aspect-ratio: 16 / 9; }
+  .lv-vistas { --asp: 16 / 9; gap: 10px; }
+  .lv-cab { grid-area: 1 / 2; height: 44px; padding: 0 4px 0 14px; }
+  .lv-mesa { grid-area: 2 / 2; padding: 0 14px; gap: 8px; overflow-y: auto; }
+  .lv-pie { grid-area: 3 / 2; padding: 8px 14px 14px; }
+  .lv .lv-pie .lv-tecla, .lv .lv-pie .lv-btn { min-height: 46px; }
+  .lv-zona { flex: 1 0 118px; }
+  .lv-formas button { height: 44px; }
+  .lv .lv-ultimos .lv-t { width: 62px; height: 46px; }
+  .lv-ultimos { gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-velo *, .lv-velo *::before, .lv-velo *::after, .lv-velo { animation: none !important; transition: none !important; }
+}
+
+/* ---------- Las escenas: en puntos de la pantalla de verdad, achicadas enteras con una sola escala ---------- */
+/* Usan las clases de sus pantallas (espera.ts, pantalla.ts, logo-franja.ts) con la letra fijada en puntos de la escena:
+   las de la página crecen con la ventana del navegador, y acá la escena tiene su propio tamaño. */
+.tablero { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; color: var(--ink); background: var(--paper); text-align: left; line-height: 1.2; font-family: inherit; }
+.tablero > *, .tablero .fondo, .tablero .show > *, .tablero .tel > * { position: absolute; }
+.tablero :is(b, p) { margin: 0; }
+.tablero i { font-style: normal; }
+.tablero img { display: block; max-width: none; }
+.tablero .lg { display: block; position: relative; flex: none; }
+.tablero .lg canvas { position: absolute; display: block; max-width: none; }
+.tablero .lg.en-escena:not(.suelto) canvas { box-shadow: 0 3px 14px rgba(10, 5, 22, 0.38); }
+.tablero .lg.borde canvas { box-shadow: 0 0 0 2px #d9a92e; }
+.tablero .lg.hueco { display: grid; place-items: center; border: 3px dashed currentColor; color: var(--muted); }
+.tablero .lg.hueco svg { width: 46%; max-height: 62%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tablero .firma { display: block; white-space: nowrap; letter-spacing: -0.005em; line-height: 1.05; color: var(--ink2); }
+.tablero .firma small { display: block; font-size: 0.76em; font-weight: 700; line-height: 1.15; }
+.tablero .firma b { display: block; font-weight: 900; }
+.tablero .firma.sola { font-size: 28px; display: grid; grid-template-columns: auto auto; column-gap: 0.45em; align-items: center; }
+.tablero .firma.sola .llama { grid-row: 1 / span 2; display: block; width: 1.85em; }
+.tablero .firma.sola .llama svg { display: block; width: 100%; height: auto; fill: var(--magenta, #ff5cb3); transform: rotate(-3deg); }
+.tablero .arriba, .tablero .esquina { display: flex; align-items: center; gap: 14px; }
+.tablero .esquina { z-index: 5; }
+/* Sobre la escena oscura, Hecho con va claro, como en el show de verdad: lo decide lo que tiene detrás, no el tema. */
+.tablero .esquina .firma { color: #f6efe2; text-shadow: 0 0 2px #171126, 0 0 3px #171126, 0 0 5px #171126, 0 1px 8px rgba(23, 17, 38, 0.8); transition: opacity 0.3s; }
+.tablero .qr { display: block; background: #fff; border: 2px solid #191919; padding: 8px; }
+.tablero .qr img { width: 100%; height: 100%; image-rendering: pixelated; }
+.tablero .chapa { background: #fff6e9; color: #191919; border: 2px solid #191919; font-weight: 800; padding: 0.4em 0.9em; }
+
+/* 1. La pantalla grande: la espera y el show */
+.tablero .show { inset: 0; background: #10101c; }
+.tablero .relator { position: absolute; left: 50%; transform: translateX(-50%); background: #fff6e9; color: #191919; border: 3px solid #191919; font-weight: 900; padding: 0.35em 0.9em; white-space: nowrap; }
+.tablero .espera { inset: 0; background: var(--paper); opacity: 0; transition: opacity 0.55s; }
+.abriendo .tablero .espera { opacity: 1; transition: none; }
+.tablero .espera > * { position: absolute; }
+.tablero .espera .chapa.juego { background: var(--card); color: var(--ink); border-color: var(--ink); }
+.tablero .espera-premio, .tablero .espera-reloj, .tablero .espera-pie { left: 0; right: 0; max-width: none; text-align: center; white-space: nowrap; }
+.tablero .espera-premio { font-weight: 800; }
+.tablero .espera-premio b { background: var(--yellow); color: #191919; padding: 0 0.2em; }
+.tablero .espera-reloj { font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; }
+.tablero .espera-pie { color: var(--muted); font-weight: 700; }
+.tablero .espera-nombres { left: -40px; right: -40px; display: grid; gap: 12px; justify-items: center; overflow: hidden; }
+.tablero .espera-cinta { display: flex; gap: 10px; width: max-content; animation: none; }
+.tablero .espera-cinta span { display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 6px; border: 2px solid var(--ink); background: var(--card); font-size: 30px; font-weight: 800; white-space: nowrap; }
+.tablero .espera-cinta img { width: 40px; height: 40px; border: 2px solid #191919; }
+/* El viaje: abre en el lugar de la espera y viaja a su esquina cuando arranca el show. */
+.tablero > .esquina .lg { transform-origin: 0 0; z-index: 2; }
+.abriendo.viaja .tablero > .esquina .lg { transform: var(--viaje); }
+/* Mientras el viaje no está calculado, el logo de la espera queda a la vista y el del show espera en su esquina, oculto. */
+.abriendo:not(.viaja) .tablero > .esquina .lg { visibility: hidden; }
+.abriendo .tablero > .esquina .lg canvas { box-shadow: none; }
+.viajando .tablero > .esquina .lg { transition: transform 0.75s cubic-bezier(0.55, 0, 0.2, 1); }
+.abriendo .tablero > .esquina .firma { opacity: 0; transition: none; }
+.viajando .tablero > .esquina .firma { transition-delay: 0.55s; }
+.abriendo.viaja .tablero .espera .lg { visibility: hidden; }
+
+/* 2. Quien gana: el resultado en grande, con la tarjeta amarilla de pantalla.ts y el logo adentro */
+.tablero .sala-f { inset: 0; background: var(--paper); }
+.tablero .boton { background: var(--f-tono, #f4ead9); color: var(--ink); border: 2px solid var(--ink); padding: 12px 22px; font-size: 24px; font-weight: 800; }
+.tablero .pantalla-ganadores { font-size: var(--letra); display: flex; flex-direction: column; align-items: flex-start; }
+.tablero .pantalla-ganador { position: relative; display: flex; align-items: center; gap: 0.24em; background: var(--yellow, #ffd24d); color: #191919; border: 4px solid #191919; box-shadow: 8px 8px 0 #191919; padding: 0.16em 0.3em; transform: rotate(-1.5deg); }
+.tablero .pantalla-ganador img { width: 1.1em; height: auto; border: 3px solid #191919; background: #fff; flex: none; }
+.tablero .pantalla-nombre { font-size: 1em; font-weight: 900; line-height: 1.08; letter-spacing: -0.02em; }
+.tablero .pantalla-premio { font-size: 0.3em; font-weight: 800; margin-top: 0.12em; }
+/* El logo en su propio renglón, arriba del nombre y a su altura, como en pantalla.ts. La tarjeta, a todo el ancho. */
+.tablero .pantalla-marca { display: flex; justify-content: flex-start; align-items: flex-end; margin-bottom: 0.14em; }
+.tablero.gana .pantalla-ganador { align-self: stretch; }
+.tablero .pantalla-qr { display: grid; justify-items: center; gap: 14px; background: var(--card); border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); padding: 26px; text-align: center; }
+.tablero .pantalla-qr p { font-size: 38px; font-weight: 900; line-height: 1.15; }
+.tablero .pantalla-qr p.mono { font-family: ui-monospace, Consolas, monospace; font-size: 34px; font-weight: 700; }
+
+/* 3. La foto que se comparte: la de verdad, en un globo del chat y en una historia */
+.tablero.foto { background: #e9e2d4; }
+:root[data-theme="dark"] .tablero.foto { background: #0f1a1c; }
+.tablero .fondo-chat { inset: 0; background: inherit; }
+.tablero .chat { background: #d9fdd3; border-radius: 18px; padding: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15); color: #111b21; }
+:root[data-theme="dark"] .tablero .chat { background: #005c4b; color: #e9edef; }
+.tablero .chat p { position: static; display: flex; justify-content: space-between; gap: 14px; padding: 12px 6px 2px; font-size: 26px; }
+.tablero .chat small { opacity: 0.65; font-size: 20px; align-self: end; }
+.tablero .foto-caja { position: relative; }
+.tablero .historia .foto-caja { position: absolute; }
+.tablero .foto-c { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; }
+.tablero .lg-foto { position: absolute; z-index: 1; }
+.tablero .historia { background: #0c0916; border-radius: 40px; border: 10px solid #191919; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3); overflow: hidden; }
+
+/* 4. El celular de quien mira: la página de comprobar */
+.tablero.celular { background: var(--lv-tono2, #ebdfc9); }
+.tablero .tel { width: 390px; height: 844px; border-radius: 46px; border: 12px solid #191919; overflow: hidden; background: #171126; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3); }
+.tablero .tel .fondo { max-width: none; }
+.tablero .t-comp { background: #fff6e9; color: #191919; }
+.tablero .marca-tk { font-size: 30px; font-weight: 900; letter-spacing: 0.04em; }
+.tablero .marca-tk span { color: #c2187a; }
+.tablero .veredicto { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #16a394; color: #191919; border: 3px solid #191919; font-size: 30px; font-weight: 900; }
+.tablero .veredicto i { width: 38px; height: 38px; border-radius: 50%; background: #191919; color: #fff; display: grid; place-items: center; }
+.tablero .veredicto svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.tablero .t-comp .pantalla-ganador { transform: none; box-shadow: 5px 5px 0 #191919; border-width: 3px; padding: 14px 16px; }
+.tablero .t-comp .kicker { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+.tablero .logo-franja { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #fff; border: 3px solid #191919; box-shadow: 5px 5px 0 #191919; color: #191919; }
+.tablero .logo-franja .firma { color: #4a3f55; }

@@ -1,17 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  LOGO_MAX_BYTES,
-  aBase64,
-  deBase64,
-  elegirPlaca,
-  encajarLogo,
-  huellaLogo,
-  medidasDeCabecera,
-  recortarMargenes,
-  validarLogo,
-  type Logo,
-} from "./logo";
-import { LOGO_DE_PRUEBA, alCambiarLogo, guardarLogo, logoActual, logoParaSellar, logoPorHuella, quitarLogo } from "./logo-guardado";
+import { LOGO_MAX_BYTES, aBase64, deBase64, huellaLogo, medidasDeCabecera, validarLogo, type Logo } from "./logo";
+import { LOGO_DE_PRUEBA } from "./logo-guardado";
 
 /* ------------------------------------------------- imágenes armadas a mano (solo la cabecera) */
 
@@ -43,6 +32,7 @@ describe("validarLogo: lo que llega de un enlace no es de fiar", () => {
   it("acepta un PNG y un WebP de cada clase, con sus medidas", () => {
     expect(validarLogo(png(256, 128))).toMatchObject({ w: 256, h: 128 });
     expect(validarLogo(png(130, 256))).toMatchObject({ w: 130, h: 256 });
+    expect(validarLogo(png(512, 171))).toMatchObject({ w: 512, h: 171 });
     expect(validarLogo(webp("VP8 ", 200, 100))).toMatchObject({ w: 200, h: 100 });
     expect(validarLogo(webp("VP8L", 256, 256))).toMatchObject({ w: 256, h: 256 });
     expect(validarLogo(webp("VP8X", 40, 77))).toMatchObject({ w: 40, h: 77 });
@@ -92,20 +82,14 @@ describe("validarLogo: lo que llega de un enlace no es de fiar", () => {
     expect(validarLogo({ t: "image/png", b: aBase64(bytes) })).toBeNull();
   });
 
-  it("rechaza lo que mide más de 256 píxeles, cero o no se puede leer (la bomba de descompresión)", () => {
-    expect(validarLogo(png(257, 100))).toBeNull();
-    expect(validarLogo(png(100, 257))).toBeNull();
+  it("rechaza lo que mide más de 512 píxeles, cero o no se puede leer (la bomba de descompresión)", () => {
+    expect(validarLogo(png(512, 512))).not.toBeNull();
+    expect(validarLogo(png(513, 300))).toBeNull();
+    expect(validarLogo(png(300, 513))).toBeNull();
     expect(validarLogo(png(65535, 65535))).toBeNull();
-    // Una tira de 256 x 1, o más apaisada que 2:1, es un logo armado a mano: la placa va de 1:1 a 2:1.
-    expect(validarLogo(png(256, 1))).toBeNull();
-    expect(validarLogo(png(256, 100))).toBeNull();
-    expect(validarLogo(png(1, 256))).toBeNull();
-    expect(validarLogo(webp("VP8L", 256, 64))).toBeNull();
-    expect(validarLogo(png(256, 128))).not.toBeNull();
     expect(validarLogo(png(0, 10))).toBeNull();
-    expect(validarLogo(webp("VP8L", 257, 10))).toBeNull();
+    expect(validarLogo(webp("VP8L", 513, 300))).toBeNull();
     expect(validarLogo(webp("VP8X", 16384, 16384))).toBeNull();
-    expect(validarLogo(webp("VP8 ", 300, 10))).toBeNull();
     // Cabecera cortada o de un trozo que no conocemos.
     expect(validarLogo({ t: "image/png", b: aBase64(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) })).toBeNull();
     const raro = deBase64(webp("VP8X", 10, 10).b) as Uint8Array;
@@ -114,6 +98,25 @@ describe("validarLogo: lo que llega de un enlace no es de fiar", () => {
     const sinFirma = deBase64(webp("VP8L", 10, 10).b) as Uint8Array;
     sinFirma[20] = 0;
     expect(validarLogo({ t: "image/webp", b: aBase64(sinFirma) })).toBeNull();
+  });
+
+  it("acepta hasta 3 a 1 en los dos sentidos, con un píxel de redondeo, y nada más estirado", () => {
+    // La placa de la ventana va de 1 a 3 a 3 a 1. Una tira de 512 x 1 es un logo armado a mano: estira la foto y tapa la marca.
+    expect(validarLogo(png(512, 171))).not.toBeNull();
+    expect(validarLogo(png(171, 512))).not.toBeNull();
+    expect(validarLogo(png(301, 100))).not.toBeNull();
+    expect(validarLogo(png(512, 165))).toBeNull();
+    expect(validarLogo(png(165, 512))).toBeNull();
+    expect(validarLogo(png(302, 100))).toBeNull();
+    expect(validarLogo(png(512, 1))).toBeNull();
+    expect(validarLogo(webp("VP8L", 512, 128))).toBeNull();
+    expect(validarLogo(webp("VP8 ", 300, 10))).toBeNull();
+  });
+
+  it("los logos de antes (256 de lado y 2 a 1) siguen valiendo: los enlaces viejos abren con su logo", () => {
+    expect(validarLogo(png(256, 128))).not.toBeNull();
+    expect(validarLogo(webp("VP8L", 256, 256))).not.toBeNull();
+    expect(validarLogo(LOGO_DE_PRUEBA)).not.toBeNull();
   });
 
   it("las medidas salen de la cabecera", () => {
@@ -133,111 +136,6 @@ describe("huella del logo", () => {
   });
 });
 
-/* ------------------------------------------------- lo que se hace con los píxeles */
-
-/** Un cuadro de píxeles con una función que dice de qué color es cada uno. */
-function cuadro(w: number, h: number, f: (x: number, y: number) => [number, number, number, number]): Uint8ClampedArray {
-  const d = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.set(f(x, y), (y * w + x) * 4);
-  return d;
-}
-
-describe("recortarMargenes", () => {
-  it("saca el vacío transparente de alrededor, con un poco de aire", () => {
-    const d = cuadro(100, 100, (x, y) => (x >= 40 && x < 60 && y >= 30 && y < 70 ? [200, 0, 0, 255] : [0, 0, 0, 0]));
-    const c = recortarMargenes(d, 100, 100);
-    expect(c.x).toBeLessThanOrEqual(40);
-    expect(c.x).toBeGreaterThanOrEqual(36);
-    expect(c.y).toBeLessThanOrEqual(30);
-    expect(c.x + c.w).toBeGreaterThanOrEqual(60);
-    expect(c.y + c.h).toBeGreaterThanOrEqual(70);
-    expect(c.w).toBeLessThan(30);
-    expect(c.h).toBeLessThan(55);
-  });
-
-  it("en una imagen opaca, saca el fondo liso de las esquinas", () => {
-    const d = cuadro(100, 100, (x, y) => (x >= 20 && x < 80 && y >= 40 && y < 60 ? [10, 20, 30, 255] : [250, 250, 250, 255]));
-    const c = recortarMargenes(d, 100, 100);
-    expect(c.w).toBeLessThan(70);
-    expect(c.h).toBeLessThan(30);
-  });
-
-  it("una imagen toda vacía, o lisa, se queda entera", () => {
-    expect(recortarMargenes(cuadro(10, 10, () => [0, 0, 0, 0]), 10, 10)).toEqual({ x: 0, y: 0, w: 10, h: 10 });
-    expect(recortarMargenes(cuadro(10, 10, () => [255, 255, 255, 255]), 10, 10)).toEqual({ x: 0, y: 0, w: 10, h: 10 });
-    expect(recortarMargenes(new Uint8ClampedArray(0), 0, 0)).toEqual({ x: 0, y: 0, w: 0, h: 0 });
-  });
-});
-
-describe("elegirPlaca", () => {
-  it("un logo negro con fondo transparente va sobre la placa clara", () => {
-    const d = cuadro(20, 20, (x) => (x < 10 ? [0, 0, 0, 255] : [0, 0, 0, 0]));
-    expect(elegirPlaca(d, 20, 20)).toBe("clara");
-  });
-
-  it("un logo blanco con fondo transparente va sobre la oscura: no desaparece", () => {
-    const d = cuadro(20, 20, (x) => (x < 10 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
-    expect(elegirPlaca(d, 20, 20)).toBe("oscura");
-  });
-
-  it("el corte está en 0,8 de luminancia media", () => {
-    const con = (g: number): "clara" | "oscura" => elegirPlaca(cuadro(20, 20, (x) => (x < 10 ? [g, g, g, 255] : [0, 0, 0, 0])), 20, 20);
-    expect(con(190)).toBe("clara");
-    expect(con(215)).toBe("oscura");
-  });
-
-  it("un JPG opaco de borde claro va sobre la clara, y de borde oscuro sobre la oscura", () => {
-    expect(elegirPlaca(cuadro(20, 20, () => [250, 250, 250, 255]), 20, 20)).toBe("clara");
-    expect(elegirPlaca(cuadro(20, 20, () => [10, 10, 30, 255]), 20, 20)).toBe("oscura");
-  });
-
-  it("una imagen sin un solo píxel opaco va sobre la clara", () => {
-    expect(elegirPlaca(cuadro(8, 8, () => [255, 255, 255, 0]), 8, 8)).toBe("clara");
-  });
-});
-
-describe("encajarLogo", () => {
-  it("un logo cuadrado ocupa la placa de 256 x 256", () => {
-    const g = encajarLogo(500, 500);
-    expect([g.ancho, g.alto]).toEqual([256, 256]);
-    expect(g.dw).toBe(g.dh);
-    expect(g.dx).toBe(g.dy);
-  });
-
-  it("uno apaisado a 2:1 usa la placa de 256 x 128", () => {
-    const g = encajarLogo(400, 200);
-    expect([g.ancho, g.alto]).toEqual([256, 128]);
-    expect(g.dw / g.dh).toBeCloseTo(2, 1);
-  });
-
-  it("uno más apaisado que 2:1 lleva relleno arriba y abajo, sin pasar de la placa", () => {
-    const g = encajarLogo(1200, 200);
-    expect(g.alto).toBe(128);
-    expect(g.dh).toBeLessThan(128 / 2);
-    expect(g.dy).toBeGreaterThan(0);
-    expect(g.dx).toBeGreaterThanOrEqual(0);
-    expect(g.dx + g.dw).toBeLessThanOrEqual(256);
-  });
-
-  it("uno alto lleva relleno a los costados y la placa nunca pasa de 256 de alto", () => {
-    const g = encajarLogo(100, 400);
-    expect([g.ancho, g.alto]).toEqual([256, 256]);
-    expect(g.dx).toBeGreaterThan(0);
-    expect(g.dy + g.dh).toBeLessThanOrEqual(256);
-  });
-
-  it("la placa achicada (192, 128, 96) guarda las proporciones", () => {
-    expect(encajarLogo(400, 200, 96)).toMatchObject({ ancho: 96, alto: 48 });
-    expect(encajarLogo(300, 300, 128)).toMatchObject({ ancho: 128, alto: 128 });
-  });
-
-  it("nunca da medidas cero, ni con una imagen de un píxel", () => {
-    const g = encajarLogo(1, 1);
-    expect(g.dw).toBeGreaterThan(0);
-    expect(g.dh).toBeGreaterThan(0);
-  });
-});
-
 /* ------------------------------------------------- el guardado en este navegador */
 
 class Almacen {
@@ -253,14 +151,23 @@ class Almacen {
   removeItem(k: string): void {
     this.m.delete(k);
   }
+  get length(): number {
+    return this.m.size;
+  }
+  key(i: number): string | null {
+    return [...this.m.keys()][i] ?? null;
+  }
 }
 
 let alm: Almacen;
-beforeEach(() => {
+/** El módulo de cero en cada prueba: lo que quedó en memoria de la anterior no se cuela. */
+let G: typeof import("./logo-guardado");
+beforeEach(async () => {
   alm = new Almacen();
   vi.stubGlobal("localStorage", alm);
   vi.stubGlobal("location", { search: "", origin: "https://tinkazo.app" });
-  quitarLogo();
+  vi.resetModules();
+  G = await import("./logo-guardado");
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -270,28 +177,30 @@ afterEach(() => {
 const logoN = (n: number): Logo => png(10 + n, 20, 40 + n);
 
 describe("guardado del logo", () => {
+  const leido = (n: number) => validarLogo(logoN(n)) as NonNullable<ReturnType<typeof validarLogo>>;
+
   it("sin logo no hay nada: ni actual ni para sellar", () => {
-    expect(logoActual()).toBeNull();
-    expect(logoParaSellar()).toBeUndefined();
-    expect(logoPorHuella("inexistente")).toBeNull();
-    expect(logoPorHuella(undefined)).toBeNull();
+    expect(G.logoActual()).toBeNull();
+    expect(G.logoParaSellar()).toBeUndefined();
+    expect(G.logoPorHuella("inexistente")).toBeNull();
+    expect(G.logoPorHuella(undefined)).toBeNull();
   });
 
   it("guardar lo deja como actual, y se puede pedir por su huella", () => {
-    const l = validarLogo(logoN(1)) as NonNullable<ReturnType<typeof validarLogo>>;
-    const r = guardarLogo(l);
+    const l = leido(1);
+    const r = G.guardarLogo(l);
     expect(r.guardado).toBe(true);
-    expect(logoActual()?.huella).toBe(r.huella);
-    expect(logoParaSellar()).toBe(r.huella);
-    expect(logoPorHuella(r.huella)).toEqual(l.logo);
+    expect(G.logoActual()?.huella).toBe(r.huella);
+    expect(G.logoParaSellar()).toBe(r.huella);
+    expect(G.logoPorHuella(r.huella)).toEqual(l.logo);
     expect(alm.getItem("tinkazo.logos")).toContain(r.huella);
   });
 
   it("un logo nuevo pasa a ser el actual, pero el viejo se sigue encontrando por su huella", () => {
-    const a = guardarLogo(validarLogo(logoN(1)) as never);
-    const b = guardarLogo(validarLogo(logoN(2)) as never);
-    expect(logoActual()?.huella).toBe(b.huella);
-    expect(logoPorHuella(a.huella)).not.toBeNull();
+    const a = G.guardarLogo(leido(1));
+    const b = G.guardarLogo(leido(2));
+    expect(G.logoActual()?.huella).toBe(b.huella);
+    expect(G.logoPorHuella(a.huella)).not.toBeNull();
   });
 
   it("guarda hasta ocho y descarta el de uso más viejo, nunca el recién puesto", () => {
@@ -299,88 +208,129 @@ describe("guardado del logo", () => {
     const huellas: string[] = [];
     for (let n = 1; n <= 9; n++) {
       ahora.mockReturnValue(1000 + n);
-      huellas.push(guardarLogo(validarLogo(logoN(n)) as never).huella);
+      huellas.push(G.guardarLogo(leido(n)).huella);
     }
-    expect(logoPorHuella(huellas[0])).toBeNull();
-    for (const h of huellas.slice(1)) expect(logoPorHuella(h)).not.toBeNull();
-    expect(logoActual()?.huella).toBe(huellas[8]);
+    expect(G.logoPorHuella(huellas[0])).toBeNull();
+    for (const h of huellas.slice(1)) expect(G.logoPorHuella(h)).not.toBeNull();
+    expect(G.logoActual()?.huella).toBe(huellas[8]);
     ahora.mockRestore();
   });
 
-  it("quitar borra el actual y el mapa entero", () => {
-    const a = guardarLogo(validarLogo(logoN(1)) as never);
-    guardarLogo(validarLogo(logoN(2)) as never);
-    quitarLogo();
-    expect(logoActual()).toBeNull();
-    expect(logoPorHuella(a.huella)).toBeNull();
-    expect(alm.getItem("tinkazo.logos")).toBeNull();
+  it("lo que usa un sorteo de Mis sorteos no se descarta: sale el siguiente más viejo", () => {
+    const ahora = vi.spyOn(Date, "now");
+    const huellas: string[] = [];
+    for (let n = 1; n <= 8; n++) {
+      ahora.mockReturnValue(1000 + n);
+      huellas.push(G.guardarLogo(leido(n)).huella);
+    }
+    alm.setItem("tinkazo.history.testnet", JSON.stringify([{ hash: "x", logo: huellas[0] }]));
+    ahora.mockReturnValue(2000);
+    G.guardarLogo(leido(9));
+    expect(G.logoPorHuella(huellas[0])).not.toBeNull();
+    expect(G.logoPorHuella(huellas[1])).toBeNull();
+    ahora.mockRestore();
+  });
+
+  it("quitar saca solo el del próximo sorteo: el archivo queda y Deshacer lo vuelve a poner", () => {
+    const a = G.guardarLogo(leido(1));
+    G.quitarLogo();
+    expect(G.logoActual()).toBeNull();
+    expect(G.logoParaSellar()).toBeUndefined();
+    expect(G.logoPorHuella(a.huella)).not.toBeNull();
+    expect(G.ponerGuardado(a.huella)).toBe(true);
+    expect(G.logoActual()?.huella).toBe(a.huella);
+    expect(G.ponerGuardado("no-esta")).toBe(false);
+  });
+
+  it("olvidar un archivo lo borra, salvo que esté puesto o lo use un sorteo", () => {
+    const a = G.guardarLogo(leido(1));
+    const b = G.guardarLogo(leido(2));
+    const c = G.guardarLogo(leido(3));
+    G.olvidarArchivo(c.huella);
+    expect(G.logoPorHuella(c.huella)).not.toBeNull();
+    alm.setItem("tinkazo.history.mainnet", JSON.stringify([{ logo: a.huella }]));
+    G.olvidarArchivo(a.huella);
+    expect(G.logoPorHuella(a.huella)).not.toBeNull();
+    G.olvidarArchivo(b.huella);
+    expect(G.logoPorHuella(b.huella)).toBeNull();
+    expect(G.huellasDeSorteos()).toEqual(new Set([a.huella]));
   });
 
   it("sin almacenamiento, vale hasta recargar y lo dice", () => {
     alm.roto = true;
-    const r = guardarLogo(validarLogo(logoN(1)) as never);
+    const r = G.guardarLogo(leido(1));
     expect(r.guardado).toBe(false);
-    expect(logoPorHuella(r.huella)).not.toBeNull();
-    expect(logoActual()?.huella).toBe(r.huella);
+    expect(G.soloEnMemoria(r.huella)).toBe(true);
+    expect(G.logoPorHuella(r.huella)).not.toBeNull();
+    expect(G.logoActual()?.huella).toBe(r.huella);
   });
 
   it("con el almacenamiento lleno, el logo nuevo manda y no vuelve el viejo", () => {
-    const a = guardarLogo(validarLogo(logoN(1)) as never);
+    const a = G.guardarLogo(leido(1));
+    expect(G.soloEnMemoria(a.huella)).toBe(false);
     alm.roto = true;
-    const b = guardarLogo(validarLogo(logoN(2)) as never);
+    const b = G.guardarLogo(leido(2));
     expect(b.guardado).toBe(false);
-    expect(logoActual()?.huella).toBe(b.huella);
-    expect(logoParaSellar()).toBe(b.huella);
-    expect(logoPorHuella(a.huella)).not.toBeNull();
+    expect(G.logoActual()?.huella).toBe(b.huella);
+    expect(G.logoParaSellar()).toBe(b.huella);
+    expect(G.logoPorHuella(a.huella)).not.toBeNull();
     alm.roto = false;
-    quitarLogo();
-    expect(logoActual()).toBeNull();
+    G.quitarLogo();
+    expect(G.logoActual()).toBeNull();
   });
 
   it("una huella heredada del objeto (constructor, __proto__) no es un logo", () => {
-    expect(logoPorHuella("constructor")).toBeNull();
-    expect(logoPorHuella("__proto__")).toBeNull();
+    expect(G.logoPorHuella("constructor")).toBeNull();
+    expect(G.logoPorHuella("__proto__")).toBeNull();
     alm.setItem("tinkazo.logos", JSON.stringify({ actual: "constructor", m: {} }));
-    expect(logoActual()).toBeNull();
+    expect(G.logoActual()).toBeNull();
   });
 
   it("un almacén con datos rotos, o con una imagen cambiada, no da error ni logo", () => {
     alm.setItem("tinkazo.logos", "{no es json");
-    expect(logoActual()).toBeNull();
-    const l = validarLogo(logoN(1)) as NonNullable<ReturnType<typeof validarLogo>>;
+    expect(G.logoActual()).toBeNull();
+    const l = leido(1);
     const h = huellaLogo(l.logo);
     // Una entrada cuya huella no coincide con sus bytes se descarta.
     alm.setItem("tinkazo.logos", JSON.stringify({ actual: h, m: { [h]: { ...logoN(2), w: 1, h: 1, u: 1 } } }));
-    expect(logoActual()).toBeNull();
-    expect(logoPorHuella(h)).toBeNull();
+    expect(G.logoActual()).toBeNull();
+    expect(G.logoPorHuella(h)).toBeNull();
     // Y una entrada que no es un logo.
     alm.setItem("tinkazo.logos", JSON.stringify({ actual: "x", m: { x: { t: "image/svg+xml", b: "AAAA" } } }));
-    expect(logoActual()).toBeNull();
+    expect(G.logoActual()).toBeNull();
+  });
+
+  it("lo guardado antes de la ventana (256 de lado, 2 a 1) sigue puesto", () => {
+    const viejo = png(256, 128);
+    const h = huellaLogo(viejo);
+    alm.setItem("tinkazo.logos", JSON.stringify({ actual: h, m: { [h]: { ...viejo, w: 256, h: 128, u: 5 } } }));
+    expect(G.logoActual()?.huella).toBe(h);
+    expect(G.logoParaSellar()).toBe(h);
   });
 
   it("avisa cada vez que cambia", () => {
     const fn = vi.fn();
-    alCambiarLogo(fn);
-    guardarLogo(validarLogo(logoN(1)) as never);
-    quitarLogo();
+    G.alCambiarLogo(fn);
+    G.guardarLogo(leido(1));
+    G.quitarLogo();
     expect(fn.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it("la demo nunca lleva logo, aunque haya uno guardado; el ensayo sí", () => {
-    const r = guardarLogo(validarLogo(logoN(1)) as never);
+    const r = G.guardarLogo(leido(1));
     vi.stubGlobal("location", { search: "?demo=wheel", origin: "https://tinkazo.app" });
-    expect(logoParaSellar()).toBeUndefined();
+    expect(G.logoParaSellar()).toBeUndefined();
     vi.stubGlobal("location", { search: "", origin: "https://tinkazo.app" });
-    expect(logoParaSellar()).toBe(r.huella);
+    expect(G.logoParaSellar()).toBe(r.huella);
   });
 
   it("?logo=prueba pone el logo de prueba, también con la demo, y no toca lo guardado", () => {
     vi.stubGlobal("location", { search: "?demo=wheel&logo=prueba", origin: "https://tinkazo.app" });
-    const h = logoParaSellar();
+    const h = G.logoParaSellar();
     expect(h).toBe(huellaLogo(LOGO_DE_PRUEBA));
-    expect(logoPorHuella(h)).toEqual(LOGO_DE_PRUEBA);
+    expect(G.logoPorHuella(h)).toEqual(LOGO_DE_PRUEBA);
     expect(alm.getItem("tinkazo.logos")).toBeNull();
     vi.stubGlobal("location", { search: "?demo=wheel", origin: "https://tinkazo.app" });
-    expect(logoPorHuella(h)).toBeNull();
+    expect(G.logoPorHuella(h)).toBeNull();
   });
 });

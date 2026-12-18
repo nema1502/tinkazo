@@ -4,6 +4,7 @@
  * en un servidor: lo cargado vive en este navegador, y la activación es de Tinkazo.
  */
 
+import { equiposActivo } from "../../equipos/bandera";
 import type { Lang } from "../../idioma";
 import { network } from "../../stellar/config";
 import type { ValidacionDeCampana } from "../../sala/validar-campana";
@@ -821,6 +822,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     b.append(colores);
     if (f.nombre === "" && f.logo === null && f.monto === null && f.pasos.length === 0 && f.origen === null) {
       b.append(boton(tx("ccYaTenes"), "ccp-enlace ccp-ya-tengo", () => entradaDeArchivo.click(), "ccp-ya-tengo"));
+      // El registro de equipos con cupón no es una campaña: abre la herramienta con su panel a la vista (ui/equipos-sala.ts).
+      if (equiposActivo()) {
+        const equipos = el("a", "ccp-secundario ccp-equipos", tx("ccEquipos"));
+        equipos.id = "btn-equipos";
+        equipos.href = "/?equipos#sortear";
+        b.append(equipos);
+      }
       // Quien llega a otra compu: sus campañas ya activadas se piden desde el panel, con la misma cuenta.
       if (tusHay) b.append(enlaceDeTusCampanas("ccp-enlace ccp-tus", "ccp-tus"));
     }

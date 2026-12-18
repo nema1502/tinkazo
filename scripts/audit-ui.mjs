@@ -37,7 +37,6 @@
  *   CDP_PORT=<puerto> si otra auditoría tiene el Chrome por defecto.
  */
 
-import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch } from "./lib/browser.mjs";
@@ -46,7 +45,6 @@ import { emitirJson } from "./lib/resumen.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
 import { CUENTA_FALSA, freighterFalsa } from "./lib/freighter-falsa.mjs";
 import { UMBRALES, sondaTexto } from "./lib/texto-minimo.mjs";
-import { esLaLinea, frasesDeLaLinea } from "./lib/linea-sellar.mjs";
 import {
   ANCHOS_CABECERA,
   ANCHOS_CELULAR,
@@ -67,10 +65,6 @@ import {
   evaluarListaMas,
 } from "./lib/cabecera-fila.mjs";
 
-// La línea bajo Entrar para sellar tranquiliza a quien organiza. Se compara la frase COMPLETA, en español y en inglés, leída del
-// diccionario (src/i18n.ts): así el auditor sigue al texto cuando se retoca y no deja pasar otra frase que empiece igual.
-// src/auditor-interfaz.test.ts cuida esta lectura.
-const FRASES_LINEA_SELLAR = frasesDeLaLinea(readFileSync(new URL("../src/i18n.ts", import.meta.url), "utf8"));
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -684,22 +678,19 @@ async function resaltadoTapa(page) {
 /**
  * La lista sin cuenta (la puerta cerrada). Lo que se lee tiene que leerse: la
  * carga, los premios y las etiquetas no se apagan. El botón de sellar sigue con el
- * color de la casa y dice "Entrar para sellar" (lleva aria-disabled: abre la
- * entrada y no sella), y una línea visible dice que la gente no necesita cuenta.
+ * color de la casa y dice "Entrar y sellar 25" (lleva aria-disabled: abre la
+ * entrada y no sella), con cuántos nombres hay.
  */
 const SIN_CUENTA = `JSON.stringify((() => {
   const opacidad = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity) || 1; return o; };
   const apagados = ['#ta', '#prize', '#prize-etiqueta', '#btn-sample', '#btn-sala', '#nw-valor', '#nw-menos', '#nw-mas', 'label[for="nw"]', '#nw-atajos button', '#prize-chips button', 'label.chip.live']
     .map(s => document.querySelector(s)).filter(e => e && opacidad(e) < 1).map(e => e.id || e.className || e.tagName);
   const sellar = document.getElementById('btn-freeze');
-  const linea = document.getElementById('sellar-sin-cuenta');
   return {
     apagados,
     ariaSellar: sellar ? sellar.getAttribute('aria-disabled') : null,
     textoSellar: sellar ? sellar.textContent.trim() : '',
     principalSellar: !!sellar && sellar.classList.contains('primary'),
-    lineaVisible: !!linea && getComputedStyle(linea).display !== 'none',
-    lineaTexto: linea ? linea.textContent.trim() : '',
   };
 })())`;
 
@@ -942,9 +933,9 @@ async function run() {
             f.apagados.join(", "),
           );
           check(
-            `${etiqueta} ${tema}: sin cuenta, "Entrar para sellar" es la acción principal y su línea tranquiliza`,
-            f.ariaSellar === "true" && f.textoSellar === "Entrar para sellar" && f.principalSellar && f.lineaVisible && esLaLinea(FRASES_LINEA_SELLAR, f.lineaTexto, "es"),
-            `aria-disabled ${f.ariaSellar}, "${f.textoSellar}", principal ${f.principalSellar}, línea ${f.lineaVisible ? "visible" : "oculta"}: "${f.lineaTexto}"`,
+            `${etiqueta} ${tema}: sin cuenta, "Entrar y sellar N" es la acción principal`,
+            f.ariaSellar === "true" && /^Entrar y sellar \d+$/.test(f.textoSellar) && f.principalSellar,
+            `aria-disabled ${f.ariaSellar}, "${f.textoSellar}", principal ${f.principalSellar}`,
           );
           const sq = JSON.parse(await sinCuenta.eval(PROBE));
           check(

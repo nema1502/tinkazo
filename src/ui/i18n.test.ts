@@ -73,21 +73,16 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
     expect(T.en.sigLista).toBe("list of {n} people");
   });
 
-  it("el aviso de que ya entraste habla de la lista de personas, en los dos idiomas", () => {
-    expect(T.es.yaEntraste).toBe("Ya entraste. Sellá tu lista de {n} personas.");
-    expect(T.en.yaEntraste).toBe("You're in. Seal your list of {n} people.");
-  });
-
   it("el motivo para entrar habla de la lista de personas, en los dos idiomas", () => {
-    expect(T.es.loginParaSellar).toContain("Para sellar tu lista de {n} personas");
-    expect(T.en.loginParaSellar).toContain("To seal your list of {n} people");
+    expect(T.es.loginParaSellar).toBe("Entrá para sellar tus {n} nombres.");
+    expect(T.en.loginParaSellar).toBe("Sign in to seal your {n} names.");
   });
 
   it("la cuenta de junto al cuadro cuenta personas, en los dos idiomas", () => {
-    expect(T.es.listaCuenta).toBe("Lista de {n} personas");
-    expect(T.es.listaCuentaUna).toBe("Lista de 1 persona");
-    expect(T.en.listaCuenta).toBe("List of {n} people");
-    expect(T.en.listaCuentaUna).toBe("List of 1 person");
+    expect(T.es.listaCuenta).toBe("{n} nombres");
+    expect(T.es.listaCuentaUna).toBe("1 nombre");
+    expect(T.en.listaCuenta).toBe("{n} names");
+    expect(T.en.listaCuentaUna).toBe("1 name");
   });
 
   it("quienes ya ganaron se cuentan como personas cuando son más de tres, en los dos idiomas", () => {
@@ -144,26 +139,20 @@ describe("los textos de la lista cuando el cuadro tiene la lista de los equipos 
     expect(T.en.sigLista).toBe("list of {n} teams");
   });
 
-  it("el aviso de que ya entraste habla de la lista de equipos, en los dos idiomas", () => {
-    conEquipos();
-    expect(T.es.yaEntraste).toBe("Ya entraste. Sellá tu lista de {n} equipos.");
-    expect(T.en.yaEntraste).toBe("You're in. Seal your list of {n} teams.");
-  });
-
   it("el motivo para entrar habla de la lista de equipos, en los dos idiomas", () => {
     conEquipos();
-    expect(T.es.loginParaSellar).toContain("Para sellar tu lista de {n} equipos");
+    expect(T.es.loginParaSellar).toBe("Entrá para sellar tus {n} equipos.");
     expect(T.es.loginParaSellar).not.toContain("personas");
-    expect(T.en.loginParaSellar).toContain("To seal your list of {n} teams");
+    expect(T.en.loginParaSellar).toBe("Sign in to seal your {n} teams.");
     expect(T.en.loginParaSellar).not.toContain("people");
   });
 
   it("la cuenta de junto al cuadro cuenta equipos, en los dos idiomas", () => {
     conEquipos();
-    expect(T.es.listaCuenta).toBe("Lista de {n} equipos");
-    expect(T.es.listaCuentaUna).toBe("Lista de 1 equipo");
-    expect(T.en.listaCuenta).toBe("List of {n} teams");
-    expect(T.en.listaCuentaUna).toBe("List of 1 team");
+    expect(T.es.listaCuenta).toBe("{n} equipos");
+    expect(T.es.listaCuentaUna).toBe("1 equipo");
+    expect(T.en.listaCuenta).toBe("{n} teams");
+    expect(T.en.listaCuentaUna).toBe("1 team");
   });
 
   it("quienes ya ganaron se cuentan como equipos cuando son más de tres, y con uno a tres se dicen por su nombre", () => {
@@ -183,7 +172,6 @@ describe("la palabra sigue a la lista del cuadro y no a las etiquetas que quedar
     T[l].tellBody("Ana", "", 12, ENLACE, false),
     T[l].sellarResumen(12, 1, "Termo"),
     String(T[l].sigLista),
-    String(T[l].yaEntraste),
     String(T[l].loginParaSellar),
     String(T[l].listaCuenta),
     String(T[l].listaCuentaUna),
@@ -208,7 +196,7 @@ describe("la palabra sigue a la lista del cuadro y no a las etiquetas que quedar
     expect(T.es.sigLista).toBe("lista de {n} personas");
     cuadro();
     expect(cuadroEsDeEquipos()).toBe(false);
-    expect(T.en.yaEntraste).toBe("You're in. Seal your list of {n} people.");
+    expect(T.en.listaCuenta).toBe("{n} names");
   });
 
   it("una lista con un equipo y una persona no es de equipos", () => {
@@ -221,7 +209,7 @@ describe("la palabra sigue a la lista del cuadro y no a las etiquetas que quedar
   it("sin etiquetas, una lista que parece de cuentas sigue siendo de personas", () => {
     cuadro(CONDORES, VICUNAS);
     expect(cuadroEsDeEquipos()).toBe(false);
-    expect(T.es.listaCuenta).toBe("Lista de {n} personas");
+    expect(T.es.listaCuenta).toBe("{n} nombres");
   });
 
   it("el cuadro se lee al momento: al cambiar la lista cambia la palabra, sin repintar nada", () => {
@@ -248,7 +236,7 @@ describe("la palabra sigue a la lista del cuadro y no a las etiquetas que quedar
 });
 
 describe("las claves que miran la lista son de solo lectura", () => {
-  const CLAVES = ["listaCuenta", "listaCuentaUna", "loginParaSellar", "sigLista", "yaEntraste"];
+  const CLAVES = ["listaCuenta", "listaCuentaUna", "loginParaSellar", "sigLista"];
 
   it("son las mismas en los dos idiomas", () => {
     const de = (l: "es" | "en"): string[] =>

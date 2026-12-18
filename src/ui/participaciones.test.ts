@@ -72,14 +72,14 @@ describe("con la bandera apagada a propósito (VITE_MODOS=0), la herramienta es 
     // Como hoy: el nombre es lo que va antes de la coma, y la cuenta habla de personas.
     const p = await import("./participants");
     expect(p.parseNames()).toEqual(["Ana", "Beto"]);
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 2 personas");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("2 nombres");
   });
 
   it("nombres con forma de sufijo son tres personas: se puede sellar, como siempre", async () => {
     await montar();
     escribir("Grupo (1/2)\nGrupo (2/2)\nOtro");
     expect(aviso().style.display).toBe("none");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 3 personas");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("3 nombres");
     expect(sellar().disabled).toBe(false);
   });
 
@@ -88,7 +88,7 @@ describe("con la bandera apagada a propósito (VITE_MODOS=0), la herramienta es 
     // la cuenta dice lo mismo, «2 personas, 5 participaciones», y no «5 personas».
     await montar();
     escribir("Mesa 1 (1/3)\nMesa 1 (2/3)\nMesa 1 (3/3)\nMesa 2 (1/2)\nMesa 2 (2/2)");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 2 personas, 5 participaciones");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("2 personas, 5 participaciones");
     const { contar, seCuentaPorPersona } = await import("../participaciones");
     const lineas = ["Mesa 1 (1/3)", "Mesa 1 (2/3)", "Mesa 1 (3/3)", "Mesa 2 (1/2)", "Mesa 2 (2/2)"];
     // La misma cuenta que usa la cabecera del selector después de sellar (freeze.ts).
@@ -106,7 +106,7 @@ describe("el panel de contadores", () => {
     expect(boton().hidden).toBe(true);
     escribir("Ana Quispe\nBeto Rojas");
     expect(boton().hidden).toBe(false);
-    expect(boton().textContent).toBe("Alguien participa más de una vez");
+    expect(boton().textContent).toBe("Participar más veces");
     expect(panel().hidden).toBe(true);
   });
 
@@ -140,7 +140,7 @@ describe("el panel de contadores", () => {
     const cuenta = contar(p.parseNames());
     expect(cuenta).toEqual({ personas: 3, participaciones: 5 });
     expect(document.getElementById("varias-cuenta")?.textContent).toBe("3 personas, 5 participaciones");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 3 personas, 5 participaciones");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("3 personas, 5 participaciones");
     // Bajar hasta 1 deja el nombre a secas, y el cuadro queda como la lista común, letra por letra.
     tocar("Ana Quispe", "menos");
     expect(ta().value).toBe("Ana Quispe (1/2)\nAna Quispe (2/2)\nBeto Rojas\nCarla Suarez");
@@ -227,24 +227,22 @@ describe("el panel de contadores", () => {
   });
 });
 
-describe("«Alguien participa más de una vez» es un enlace chico, no un botón", () => {
-  it("en el markup es un enlace como «Tengo un stand», no un botón de los grandes, y nace escondido", () => {
+describe("Participar más veces es un cuadro de Más opciones, no un botón grande", () => {
+  it("en el markup es un cuadro de Más opciones, con su ícono, y nace escondido", () => {
     const html = new DOMParser().parseFromString(pagina, "text/html");
     const abrir = html.getElementById("btn-varias") as HTMLElement;
-    expect(abrir.classList.contains("enlace")).toBe(true);
-    expect(abrir.classList.contains("ghost")).toBe(false);
-    expect(abrir.classList.contains("part-abrir")).toBe(true);
+    expect(abrir.closest("#mas-opciones")).not.toBeNull();
+    expect(abrir.classList.contains("cuadro-op")).toBe(true);
+    expect(abrir.dataset.ico).toBe("veces");
+    expect(abrir.classList.contains("primary")).toBe(false);
     expect(abrir.hasAttribute("hidden")).toBe(true);
     expect(abrir.getAttribute("aria-controls")).toBe("varias-panel");
-    // Igual que el enlace del stand, que está al lado.
-    expect(html.getElementById("btn-stand")?.classList.contains("enlace")).toBe(true);
   });
 
   it("sigue abriendo el panel con un toque, y con la lista de dos nombres se ve", async () => {
     await montar("varias");
     escribir("Ana Quispe\nBeto Rojas");
     expect(boton().hidden).toBe(false);
-    expect(boton().classList.contains("enlace")).toBe(true);
     abrirPanel();
     expect(panel().hidden).toBe(false);
   });
@@ -260,9 +258,11 @@ describe("la pregunta por los números que ya trae una lista pegada", () => {
     expect(ta().value).toBe("Ana Quispe (1/3)\nAna Quispe (2/3)\nAna Quispe (3/3)\nBeto Rojas (1/2)\nBeto Rojas (2/2)");
     expect(aviso().style.display).toBe("none");
     expect(panel().hidden).toBe(false);
+    // El panel vive en Más opciones: con el sí, se abre.
+    expect((document.getElementById("mas-opciones") as HTMLDetailsElement).open).toBe(true);
     expect(sellar().disabled).toBe(false);
     expect(p.parseNames().length).toBe(5);
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 2 personas, 5 participaciones");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("2 personas, 5 participaciones");
     expect(document.getElementById("sellar-resumen")?.textContent).toContain("2 personas, 5 participaciones");
   });
 
@@ -348,20 +348,20 @@ describe("para sellar una lista repartida hacen falta dos personas distintas", (
     document.getElementById("btn-part-si")?.click();
     expect(ta().value).toBe("Ana Quispe (1/3)\nAna Quispe (2/3)\nAna Quispe (3/3)");
     expect(sellar().disabled).toBe(true);
-    expect(document.getElementById("freeze-hint")?.style.display).toBe("block");
-    // Hay tres renglones: la explicación habla de personas, no de nombres.
-    expect(document.getElementById("freeze-hint")?.textContent).toBe("Hacen falta al menos dos personas.");
-    // Con otra persona, vuelve a poder sellarse.
+    // Hay tres renglones: la explicación, en el propio botón, habla de personas y no de nombres.
+    expect(sellar().textContent).toBe("Falta otra persona");
+    // Con otra persona, vuelve a poder sellarse y a decir lo suyo.
     escribir(`${ta().value}\nBeto Rojas`);
     expect(sellar().disabled).toBe(false);
+    expect(sellar().textContent).toBe("Sellar 4 participaciones");
   });
 
   it("sufijos incompletos (una línea borrada a mano): sigue siendo una sola persona y no se puede sellar", async () => {
     await montar("varias");
     escribir("Ana (1/3)\nAna (3/3)");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 1 persona, 2 participaciones");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("1 persona, 2 participaciones");
     expect(sellar().disabled).toBe(true);
-    expect(document.getElementById("freeze-hint")?.style.display).toBe("block");
+    expect(sellar().textContent).toBe("Falta otra persona");
     // Con otra persona, vuelve a poder sellarse.
     escribir("Ana (1/3)\nAna (3/3)\nBeto");
     expect(sellar().disabled).toBe(false);
@@ -375,7 +375,7 @@ describe("con «Orden de turnos» elegido, el mismo panel habla de turnos", () =
     const { ponerModoTurnos } = await import("./turnos");
     ponerModoTurnos(true);
     expect(boton().hidden).toBe(false);
-    expect(boton().textContent).toBe("Alguien tiene más de un turno");
+    expect(boton().textContent).toBe("Más de un turno");
     abrirPanel();
     expect(document.getElementById("varias-titulo")?.textContent).toBe("Cuántos turnos tiene cada persona");
     expect(filaDe("Ana Quispe").querySelector(".varias-mas")?.getAttribute("aria-label")).toBe("Sumar un turno a Ana Quispe");
@@ -383,10 +383,10 @@ describe("con «Orden de turnos» elegido, el mismo panel habla de turnos", () =
     tocar("Carla Suarez", "mas");
     expect(ta().value).toBe("Ana Quispe (1/2)\nAna Quispe (2/2)\nBeto Rojas\nCarla Suarez (1/2)\nCarla Suarez (2/2)");
     expect(document.getElementById("varias-cuenta")?.textContent).toBe("3 personas, 5 turnos");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 3 personas, 5 turnos");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("3 personas, 5 turnos");
     // Apagado el modo, el panel vuelve a hablar de participaciones.
     ponerModoTurnos(false);
-    expect(boton().textContent).toBe("Alguien participa más de una vez");
+    expect(boton().textContent).toBe("Participar más veces");
     expect(document.getElementById("varias-cuenta")?.textContent).toBe("3 personas, 5 participaciones");
   });
 
@@ -395,7 +395,7 @@ describe("con «Orden de turnos» elegido, el mismo panel habla de turnos", () =
     const { ponerModoTurnos } = await import("./turnos");
     ponerModoTurnos(true);
     escribir("Ana (1/3)\nAna (2/3)\nAna (3/3)\nBeto");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 2 personas, 4 turnos");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("2 personas, 4 turnos");
     expect(document.getElementById("sellar-resumen")?.textContent).toBe(
       "2 personas, 4 turnos, turnos del 1 al 4. Quien tiene más de una participación recibe un turno por cada una. Al sellar, la lista queda cerrada.",
     );
@@ -418,7 +418,7 @@ describe("el borrador guarda el modo de varias participaciones", () => {
     sessionStorage.setItem("tinkazo.borrador", guardado);
     otra.reponerBorrador();
     expect(ta().value).toBe("Ana Quispe (1/3)\nAna Quispe (2/3)\nAna Quispe (3/3)\nBeto Rojas\nCarla Suarez");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 3 personas, 5 participaciones");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("3 personas, 5 participaciones");
     expect(boton().hidden).toBe(false);
     expect(sellar().disabled).toBe(false);
     const { modesVisible } = await import("../modos/bandera");
@@ -438,7 +438,7 @@ describe("el borrador guarda el modo de varias participaciones", () => {
     const otra = await montar();
     sessionStorage.setItem("tinkazo.borrador", guardado);
     otra.reponerBorrador();
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 1 persona, 3 participaciones");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("1 persona, 3 participaciones");
     expect(sellar().disabled).toBe(true);
   });
 });

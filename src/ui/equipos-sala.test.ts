@@ -788,7 +788,7 @@ describe("la lista que se sella sale de los cupones", () => {
     expect(resumen.style.display).toBe("");
     expect(resumen.textContent).toContain("2 equipos, 1 ganador");
     expect(resumen.textContent).not.toContain("personas");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 2 equipos");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("2 equipos");
   });
 
   it("con la lista sellada tampoco se tocan las etiquetas: los nombres de la lista sellada no cambian", async () => {
@@ -1043,17 +1043,12 @@ describe("la bandera", () => {
     document.body.innerHTML = '<div id="origenes"></div><button id="btn-stand"></button>';
   };
 
-  it("prendida (por defecto) agrega el enlace «Tengo equipos» y el panel, plegado", async () => {
+  it("prendida (por defecto) agrega el panel, sin abrirlo y sin ningún botón en la ficha", () => {
     armarPagina();
     const panel = initEquiposSala(mundo().deps);
     expect(panel).not.toBeNull();
-    const entrada = document.getElementById("btn-equipos") as HTMLButtonElement;
-    expect(entrada.textContent).toBe(t("eqEntrada"));
     expect(document.getElementById("equipos-panel")?.hidden).toBe(true);
-    entrada.click();
-    expect(document.getElementById("equipos-panel")?.hidden).toBe(false);
-    expect(entrada.getAttribute("aria-expanded")).toBe("true");
-    await espera();
+    expect(document.getElementById("btn-equipos")).toBeNull();
   });
 
   it("apagada a propósito (VITE_EQUIPOS=0) no agrega ni un elemento a la herramienta", () => {
@@ -1065,82 +1060,41 @@ describe("la bandera", () => {
   });
 });
 
-describe("«Tengo equipos» no está en el camino del sorteo común", () => {
-  /** La lista con su pliegue de opciones, como `index.html`: el panel va arriba del cuadro y el enlace dentro del pliegue. */
-  const armarConPliegue = (): void => {
-    document.body.innerHTML =
-      '<div id="origenes"></div><button id="btn-stand"></button>' +
-      '<details class="mas" id="mas-opciones"><summary>Opciones</summary><div class="field" id="otra-opcion"></div></details>';
+describe("el registro de equipos no está en la ficha: se entra desde Para empresas y Sorteo para eventos", () => {
+  const armar = (): void => {
+    document.body.innerHTML = '<div id="lista-cab"></div><textarea id="ta"></textarea><div id="origenes"></div>';
   };
 
-  it("el enlace va dentro del pliegue de opciones, y no junto al del stand", () => {
-    armarConPliegue();
-    vi.stubEnv("VITE_EQUIPOS", "1");
-    initEquiposSala(mundo().deps);
-    vi.unstubAllEnvs();
-    const entrada = document.getElementById("btn-equipos") as HTMLButtonElement;
-    expect(entrada.closest("#mas-opciones")).not.toBeNull();
-    expect(document.getElementById("btn-stand")?.nextElementSibling).not.toBe(entrada);
-    // El pliegue cerrado esconde el enlace: nadie lo ve en el camino común.
-    expect((document.getElementById("mas-opciones") as HTMLDetailsElement).open).toBe(false);
-  });
+  // La bandera viene prendida por defecto: se limpia la que otra prueba haya apagado a propósito.
+  beforeEach(() => void vi.unstubAllEnvs());
+  afterEach(() => history.replaceState(null, "", "/"));
 
-  it("al tocarlo se abre el panel y se lo lleva a la vista, porque está arriba del cuadro", async () => {
-    armarConPliegue();
-    const llevado = vi.fn();
-    Element.prototype.scrollIntoView = llevado;
-    vi.stubEnv("VITE_EQUIPOS", "1");
+  it("con ?equipos en la dirección el panel nace abierto, arriba de la lista", () => {
+    history.replaceState(null, "", "/?equipos#sortear");
+    armar();
     const panel = initEquiposSala(mundo().deps);
-    vi.unstubAllEnvs();
-    (document.getElementById("btn-equipos") as HTMLButtonElement).click();
     expect(panel?.raiz.hidden).toBe(false);
-    expect(llevado).toHaveBeenCalled();
-    await espera();
+    expect(panel?.raiz.nextElementSibling?.id).toBe("lista-cab");
   });
 
-  it("si se recarga con el registro abierto, el pliegue se abre: el enlace no queda escondido con el panel a la vista", async () => {
+  it("sin el parámetro, la ficha no lo nombra", () => {
+    armar();
+    expect(initEquiposSala(mundo().deps)?.raiz.hidden).toBe(true);
+  });
+
+  it("si se recarga con el registro abierto, el panel se ve aunque la dirección ya no lo pida", async () => {
     const m = mundo();
     await abrirRegistro(m, "sorteo");
-    armarConPliegue();
-    vi.stubEnv("VITE_EQUIPOS", "1");
-    const panel = initEquiposSala(m.deps);
-    vi.unstubAllEnvs();
-    expect(panel?.raiz.hidden).toBe(false);
-    const entrada = document.getElementById("btn-equipos") as HTMLButtonElement;
-    expect(entrada.getAttribute("aria-expanded")).toBe("true");
-    expect((document.getElementById("mas-opciones") as HTMLDetailsElement).open).toBe(true);
+    armar();
+    expect(initEquiposSala(m.deps)?.raiz.hidden).toBe(false);
   });
 
-  it("sin registro abierto, el pliegue sigue cerrado", () => {
-    armarConPliegue();
-    vi.stubEnv("VITE_EQUIPOS", "1");
-    initEquiposSala(mundo().deps);
-    vi.unstubAllEnvs();
-    expect((document.getElementById("mas-opciones") as HTMLDetailsElement).open).toBe(false);
-  });
-
-  it("el desplazamiento al abrir el panel respeta el movimiento reducido", async () => {
-    for (const [reducido, comportamiento] of [[true, "auto"], [false, "smooth"]] as const) {
-      armarConPliegue();
-      const llevado = vi.fn();
-      Element.prototype.scrollIntoView = llevado;
-      vi.stubGlobal("matchMedia", (q: string) => ({ matches: reducido && q.includes("reduce"), media: q }));
-      vi.stubEnv("VITE_EQUIPOS", "1");
-      initEquiposSala(mundo().deps);
-      vi.unstubAllEnvs();
-      (document.getElementById("btn-equipos") as HTMLButtonElement).click();
-      expect(llevado, String(reducido)).toHaveBeenCalledWith({ behavior: comportamiento, block: "nearest" });
-      vi.unstubAllGlobals();
-      await espera();
-    }
-  });
-
-  it("sin el pliegue en la página (otra pantalla), queda junto al enlace del stand como antes", () => {
-    document.body.innerHTML = '<div id="origenes"></div><button id="btn-stand"></button>';
-    vi.stubEnv("VITE_EQUIPOS", "1");
-    initEquiposSala(mundo().deps);
-    vi.unstubAllEnvs();
-    expect(document.getElementById("btn-stand")?.nextElementSibling?.id).toBe("btn-equipos");
+  it("las dos páginas tienen su botón con esa dirección, la herramienta abre directo con ella y la ficha no tiene ninguno", () => {
+    const leer = (f: string): string => readFileSync(join(process.cwd(), f), "utf8");
+    expect(leer("sorteo-para-eventos.html")).toContain('id="btn-equipos" href="/?equipos#sortear" data-i="eqEntrada"');
+    expect(leer("src/campana/crear/panel.ts")).toContain('equipos.href = "/?equipos#sortear";');
+    expect(leer("src/main.ts")).toMatch(/\["demo", "pose", "instant", "equipos"\]\.some/);
+    expect(leer("index.html")).not.toContain("btn-equipos");
   });
 });
 

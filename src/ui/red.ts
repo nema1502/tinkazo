@@ -15,6 +15,7 @@ import { type AccionRed, type ContextoDelPanel, NOMBRE_DE_ACCION, type Panel, TE
 import { verError } from "./siguiente";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { canAnchor, claveDeSellar, currentSession } from "./wallet-ui";
+import { diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 
 /**
  * La red, a la vista antes de sellar.
@@ -189,6 +190,8 @@ function detenerReloj(): void {
 function aplicarAlBoton(): void {
   if (sellando || app.frozen) return;
   const btn = botonDeSellar();
+  // Faltan nombres: lo dice el botón, apagado, y la red todavía no tiene nada que decir.
+  if (diceLoQueFalta(btn)) return;
   // Mientras se mira la red o se carga saldo el botón lo dice, y no se toca.
   if (vista.tipo === "ocupado") {
     alApretar = null;
@@ -211,7 +214,7 @@ function aplicarAlBoton(): void {
     alApretar = null;
     // La red nunca participa en una ronda de stand: al repintar, conserva su propia acción.
     btn.dataset.i = enStand() ? "standEmpezar" : claveDeSellar();
-    btn.textContent = t(btn.dataset.i);
+    btn.textContent = textoDeLaTecla(btn.dataset.i);
     // En el modo «Orden de turnos», con una lista que la red no admite, sellar sigue apagado (`turnos.ts`). Lo mismo en
     // un Amigo secreto con alguien dos veces: la línea de junto a Sellar dice por qué.
     btn.disabled = ordenNoCabe() || !!amigoRepetidoEnElCuadro();
@@ -679,7 +682,8 @@ const puedeMirar = (): boolean => canAnchor() && !sinGrabar() && !app.frozen && 
 
 function mostrarElBoton(): void {
   const fila = document.getElementById("red-fila");
-  // Con la lista ya sellada no hay nada que preguntarle a la red: el botón se va.
+  // Desde el 16 de diciembre de 2026 la red se mira sola al cambiar la lista y cada 60 s (`programar`, `vigilar`), y la caja
+  // sale solo si algo falla. Quien quiera preguntarle tiene el cuadro Revisar la red en Más opciones: con cuenta y sin sellar.
   if (fila) fila.style.display = canAnchor() && !sinGrabar() && !app.frozen ? "" : "none";
 }
 
@@ -696,6 +700,7 @@ function programar(): void {
     }
     void (async () => {
       const d = await chequeo.verificar();
+      vigilar();
       if (sellando || pidiendo || !puedeMirar() || tipoDeVista() === "confirmar" || tipoDeVista() === "ocupado") return;
       // No pisa "sellar": al fallar el sello, la lista se vuelve a dibujar y este chequeo corre solo; la persona
       // sigue queriendo sellar, y si la red vuelve se sigue (`volverAMirar`).
@@ -707,7 +712,7 @@ function programar(): void {
   }, 900);
 }
 
-/** La red vigilada: cada 60 s se vuelve a mirar, y si mejoró la caja se va sola. Arranca con el botón y con "Esperar a la red". */
+/** La red vigilada: cada 60 s se vuelve a mirar, y si mejoró la caja se va sola. Arranca con la primera mirada, con el botón y con "Esperar a la red". */
 function vigilar(): void {
   if (vigilando !== undefined) return;
   vigilando = setInterval(() => {

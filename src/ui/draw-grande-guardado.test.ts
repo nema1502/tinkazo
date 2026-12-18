@@ -70,7 +70,7 @@ vi.mock("./qr", () => ({
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
-vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaParaLaSala: () => null }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaEnGrande: () => null }));
 vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
@@ -140,9 +140,9 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     void draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
     h.fin?.();
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando el sorteo/));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando/));
     soltar({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Sorteo guardado/));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardado/));
   });
 
   it("si no se pudo, lo dice con el botón para volver a probar, y ese botón lo guarda", async () => {
@@ -156,7 +156,7 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     expect(otraVez?.textContent).toBe("Guardar el sorteo");
     otraVez?.click();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Sorteo guardado/));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardado/));
   });
 
   it("si lo que sigue no es guardar (el sorteo ya estaba grabado), no ofrece botón: dice que se sigue desde la página", async () => {

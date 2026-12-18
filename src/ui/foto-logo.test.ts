@@ -84,33 +84,34 @@ describe("foto con logo", () => {
     expect(await llamadas(foto({ hecho: "Hecho con Tinkazo" }))).toEqual(await llamadas(foto()));
   });
 
-  it("con logo solo se suma un bloque: todo lo demás, incluido el QR, queda igual y en el mismo orden", async () => {
+  it("con logo la cabecera es suya: sin franja ni marca, el logo y Hecho con Tinkazo, y todo lo demás igual", async () => {
     const base = await llamadas(foto());
     const con = await llamadas(foto({ logo: LOGO_DE_PRUEBA, hecho: "Hecho con Tinkazo" }));
-    expect(con.length).toBeGreaterThan(base.length);
-    // Lo de más es una inserción pura: el prefijo y el sufijo comunes cubren la foto de siempre entera.
-    let p = 0;
-    while (p < base.length && base[p] === con[p]) p++;
-    let s = 0;
-    while (s < base.length - p && base[base.length - 1 - s] === con[con.length - 1 - s]) s++;
-    expect(p + s).toBe(base.length);
-    const sumado = con.slice(p, con.length - s);
-    // El bloque dibuja la placa con el logo y el texto en dos renglones.
-    const textos = sumado.filter((x) => x.startsWith("fillText"));
+    // La franja de colores y la marca Tinkazo de la cabecera no van: el logo ocupa su lugar.
+    expect(base).toContain("set fillStyle=#ff8b3d");
+    expect(con).not.toContain("set fillStyle=#ff8b3d");
+    expect(base.some((x) => x.startsWith("fillText(Tinka,"))).toBe(true);
+    expect(con.some((x) => x.startsWith("fillText(Tinka,"))).toBe(false);
+    // Hecho con Tinkazo, en dos renglones, y la imagen del logo.
+    const textos = con.filter((x) => x.startsWith("fillText(Hecho con,") || x.startsWith("fillText(Tinkazo,"));
     expect(textos).toHaveLength(2);
-    expect(textos[0]).toContain("fillText(Hecho con,");
-    expect(textos[1]).toContain("fillText(Tinkazo,");
-    expect(sumado.some((x) => x.startsWith("drawImage"))).toBe(true);
+    expect(con.some((x) => x.startsWith("drawImage"))).toBe(true);
+    // Desde el rótulo, la foto es la misma llamada por llamada: el medio, el QR y el pie no se tocan.
+    const desde = (L: string[]): string[] => L.slice(L.findIndex((x) => x.startsWith("set font=700 25px ")));
+    expect(desde(base).length).toBeGreaterThan(30);
+    expect(desde(con)).toEqual(desde(base));
   });
 
-  it("la placa va arriba a la derecha, de y=34 a y=158, y el rótulo arranca más abajo", async () => {
+  it("el logo va arriba a la izquierda, en el lugar de la marca, con la ley de la proporción, y el rótulo más abajo", async () => {
     const con = await llamadas(foto({ logo: LOGO_DE_PRUEBA, hecho: "Hecho con Tinkazo" }));
-    // El logo de prueba mide 128 x 64: a 124 px de alto son 248 de ancho, pegado al margen derecho (996).
-    const dibujo = con.find((x) => x.startsWith("drawImage") && x.includes(",0,0,248,124"));
+    // El logo de prueba mide 128 x 64 (2 a 1): 124 por 2 a la -0,3 da 101 de alto y 202 de ancho, desde el margen (84).
+    const dibujo = con.find((x) => x.startsWith("drawImage") && x.includes(",0,0,202,101"));
     expect(dibujo).toBeDefined();
-    // La placa se gira desde su centro: (996 - 248) + 124 = 872 y 34 + 62 = 96.
-    expect(con).toContain("translate(872,96)");
-    expect(con).toContain("fillRect(8,8,248,124)");
+    // La placa se gira desde su centro: 84 + 101 = 185, y 34 + 12 + 50,5 = 96,5.
+    expect(con).toContain("translate(185,96.5)");
+    expect(con).toContain("fillRect(8,8,202,101)");
+    // Hecho con Tinkazo, a la derecha, contra el margen (1080 - 84).
+    expect(con.find((x) => x.startsWith("fillText(Tinkazo,"))).toContain(",996,");
   });
 
   it("un logo que el navegador no abre deja la foto de siempre, sin el texto suelto", async () => {

@@ -38,12 +38,6 @@ describe("la puerta con la cuenta en el otro modo", () => {
     expect(css).toContain(".gate .enlace { margin: 0 8px 0 0; }");
   });
 
-  it("con la puerta a la vista, la invitación de primera vez no aparece debajo", () => {
-    expect(css).toContain('.gate.otro-modo:not([style*="none"]) ~ #primera-vez { display: none !important; }');
-    // Y la puerta va antes que la invitación en la página, que es lo que pide el selector de hermanos.
-    const pagina = readFileSync("index.html", "utf8");
-    expect(pagina.indexOf('id="gate"')).toBeLessThan(pagina.indexOf('id="primera-vez"'));
-  });
 });
 
 describe("el aviso de que los premios no entran", () => {

@@ -578,9 +578,9 @@ describe("los textos no mienten: personas y participaciones", () => {
   });
 
   it("las cuentas de la lista y del sello dicen las dos cosas", () => {
-    expect(T.es.listaCuentaPart(2, 5)).toBe("Lista de 2 personas, 5 participaciones");
-    expect(T.es.listaCuentaPart(1, 3)).toBe("Lista de 1 persona, 3 participaciones");
-    expect(T.en.listaCuentaPart(2, 5)).toBe("List of 2 people, 5 entries");
+    expect(T.es.listaCuentaPart(2, 5)).toBe("2 personas, 5 participaciones");
+    expect(T.es.listaCuentaPart(1, 3)).toBe("1 persona, 3 participaciones");
+    expect(T.en.listaCuentaPart(2, 5)).toBe("2 people, 5 entries");
     expect(T.es.kEntriesDe(2)).toBe("participaciones de 2 personas");
     expect(T.en.kEntriesDe(1)).toBe("entries from 1 person");
   });
