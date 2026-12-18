@@ -354,6 +354,36 @@ describe("el botón de sellar con la llave, vuelta 2 de la revisión", () => {
     }
   });
 
+  it("con la cuenta de este aparato y su cuenta de siempre unida por la bolsa, se pregunta la bolsa: sin el aviso, el camino de siempre (#570)", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    h.redLlave = "mainnet";
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara("GAAA") }]));
+    localStorage.setItem("tinkazo.llave.mainnet.unir.GAAA", "unida");
+    try {
+      const m = await import("./llave-sello");
+      const pintar = (): void => void m.caminoDelBoton(boton(), pintar);
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      // El portero volvió atrás (o todavía no se sabe): se pregunta, y mientras tanto no baja la llave.
+      expect(h.preguntasDeLaBolsa).toBe(1);
+      expect(h.precargas).toEqual([]);
+      // Con el sí, la llave de este aparato.
+      h.bolsa = true;
+      await vi.advanceTimersByTimeAsync(9 * 60_000 + 1_000);
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.preguntasDeLaBolsa).toBe(2);
+      expect(h.precargas.length).toBeGreaterThan(0);
+      expect(h.precargas.every((c) => (c as { camino: string }).camino === "llave")).toBe(true);
+    } finally {
+      (network as { name: string }).name = antes;
+    }
+  });
+
   it("sin el módulo y con un sello de la llave guardado para esta lista, el toque nunca sigue por el camino de hoy", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000 });
     const huella = await huellaDeLaLista();

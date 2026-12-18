@@ -362,6 +362,30 @@ export function unionPendiente(red: string, persona: string | null, almacen: Sol
   }
 }
 
+/**
+ * Anota que la cuenta de siempre de `persona` quedó unida a la llave en `red` por la bolsa única (#570): reemplaza la marca de la
+ * unión pendiente. Con ella, si el portero deja de avisar la bolsa (volvió a su versión anterior), quien usa la cuenta del proveedor
+ * sella otra vez por el camino de siempre, donde el portero de antes ve sus sorteos (`caminoDeSello`). Sin persona, nada. Nunca lanza.
+ */
+export function anotarUnionHecha(red: string, persona: string | null, almacen: LeerYEscribir | null): void {
+  if (!persona) return;
+  try {
+    almacen?.setItem(claveDeLaUnionPendiente(red, persona), "unida");
+  } catch {
+    /* sin almacén: la llave sigue como antes */
+  }
+}
+
+/** Si la cuenta de siempre de `persona` quedó unida en `red` por la bolsa única, en este navegador. Sin el dato, no. Nunca lanza. */
+export function unidaPorLaBolsa(red: string, persona: string | null, almacen: SoloLeer | null): boolean {
+  if (!persona) return false;
+  try {
+    return almacen?.getItem(claveDeLaUnionPendiente(red, persona)) === "unida";
+  } catch {
+    return false;
+  }
+}
+
 /** Lo que contestó el portero de `red` hace menos de 10 minutos, o null. Nunca lanza. */
 export function loQueAtiendeRecordado(red: string, ahora: number, almacen: SoloLeer | null): { cupon: boolean; venta: boolean } | null {
   try {

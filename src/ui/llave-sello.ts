@@ -43,7 +43,7 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unionPendiente, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -520,6 +520,7 @@ function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cach
     ahoraNo: ahoraNoVigente(red, Date.now(), persona(), almacenDelNavegador()),
     bolsaUnica: datos.bolsaUnica === true,
     unionPendiente: !conLaUnionHecha && unionPendiente(red, persona(), almacenDelNavegador()),
+    unidaPorLaBolsa: unidaPorLaBolsa(red, persona(), almacenDelNavegador()),
   });
 }
 
@@ -661,8 +662,9 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     return false;
   }
   // Quien ya usa la cuenta del proveedor recibe la oferta si el portero tiene la bolsa única (#570): se pregunta sin el módulo, y el
-  // módulo baja solo con el aviso.
-  if (cache.aparato && network.name === "mainnet" && (datos.cuentaDelProveedorActiva || datos.yaSello) && caminoPreliminar({ ...datos, bolsaUnica: true }) === "pedir-aparato") preguntarLaBolsa(repintar);
+  // módulo baja solo con el aviso. Lo mismo quien ya se unió por la bolsa con la cuenta de este aparato: sin el aviso, el camino de siempre.
+  const conLaBolsa = cache.aparato && network.name === "mainnet" && (datos.cuentaDelProveedorActiva || datos.yaSello) ? caminoPreliminar({ ...datos, bolsaUnica: true }) : null;
+  if (conLaBolsa === "pedir-aparato" || (conLaBolsa === "llave" && unidaPorLaBolsa(datos.redDeLaPagina, persona(), almacenDelNavegador()))) preguntarLaBolsa(repintar);
   const lp = laLlave();
   if (!lp) {
     // El módulo se baja de fondo solo si va a hacer falta: con la cuenta de este aparato, o para ofrecer prepararlo.

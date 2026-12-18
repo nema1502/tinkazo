@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { APARATO_QUE_SIRVE, caminoDeSello, puedeOfrecerseElAparato, type DatosDelCamino } from "./camino";
 import type { RespuestaDelPortero } from "./portero-llave";
-import { anotarUnionPendiente, bolsaUnicaRecordada, claveDeLaBolsaUnica, recordarBolsaUnica, unionPendiente } from "./sin-resolver";
+import { anotarUnionHecha, anotarUnionPendiente, bolsaUnicaRecordada, claveDeLaBolsaUnica, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente } from "./sin-resolver";
 import { unionAlPreparar } from "./unir-al-preparar";
 
 const T = Date.UTC(2026, 11, 18, 12, 0, 0);
@@ -230,5 +230,45 @@ describe("quien ya usa su cuenta del proveedor sella con la llave solo con la un
     expect(caminoDeSello({ ...con, unionPendiente: true })).toBe("proveedor");
     expect(caminoDeSello({ ...con, unionPendiente: true, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } })).toBe("proveedor");
     expect(caminoDeSello({ ...con, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } })).toBe("salir-de-la-app");
+  });
+
+  it("la marca de la unión hecha es de la red y de quien está adentro, y deja de ser pendiente", () => {
+    const a = almacen();
+    anotarUnionPendiente("mainnet", ANA, true, a);
+    anotarUnionHecha("mainnet", ANA, a);
+    expect(unionPendiente("mainnet", ANA, a)).toBe(false);
+    expect(unidaPorLaBolsa("mainnet", ANA, a)).toBe(true);
+    expect(unidaPorLaBolsa("testnet", ANA, a)).toBe(false);
+    expect(unidaPorLaBolsa("mainnet", "GBETO", a)).toBe(false);
+    expect(unidaPorLaBolsa("mainnet", null, a)).toBe(false);
+    expect(unidaPorLaBolsa("mainnet", ANA, null)).toBe(false);
+    // Preparar otra vez la deja pendiente hasta que se una de nuevo.
+    anotarUnionPendiente("mainnet", ANA, true, a);
+    expect(unidaPorLaBolsa("mainnet", ANA, a)).toBe(false);
+    anotarUnionHecha("mainnet", null, a);
+    expect(unidaPorLaBolsa("mainnet", ANA, a)).toBe(false);
+  });
+
+  it("unida por la bolsa: si el portero deja de avisarla, quien usa la cuenta del proveedor vuelve al camino de siempre", () => {
+    const con: DatosDelCamino = {
+      redDeLaLlave: "mainnet",
+      seOfreceAca: true,
+      redDeLaPagina: "mainnet",
+      ingreso: "google",
+      cuentaEnEsteAparato: true,
+      aparato: APARATO_QUE_SIRVE,
+      cuentaDelProveedorActiva: true,
+      yaSello: false,
+      ahoraNo: false,
+      unidaPorLaBolsa: true,
+    };
+    expect(caminoDeSello({ ...con, bolsaUnica: true })).toBe("llave");
+    expect(caminoDeSello({ ...con, bolsaUnica: false })).toBe("proveedor");
+    expect(caminoDeSello(con)).toBe("proveedor");
+    expect(caminoDeSello({ ...con, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } })).toBe("proveedor");
+    expect(caminoDeSello({ ...con, cuentaDelProveedorActiva: false, yaSello: true })).toBe("proveedor");
+    // Sin usar la cuenta del proveedor, o sin la marca (quien preparó el aparato antes de la bolsa), la llave como siempre.
+    expect(caminoDeSello({ ...con, cuentaDelProveedorActiva: false })).toBe("llave");
+    expect(caminoDeSello({ ...con, unidaPorLaBolsa: false })).toBe("llave");
   });
 });

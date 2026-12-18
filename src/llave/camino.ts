@@ -13,7 +13,8 @@
  *   la cuenta del proveedor se usan también con la llave. Sin ese aviso (el portero de antes), solo a quien no usa la cuenta del
  *   proveedor (sin activarla y sin sorteos sellados con ella: los que selló con la llave en otro aparato no cuentan), y quien ya
  *   sella con ella sigue como hoy. Quien ya la usaba y preparó el aparato sella con la llave solo cuando su cuenta de siempre quedó
- *   unida (`unionPendiente`): mientras tanto, por el camino de siempre.
+ *   unida (`unionPendiente`): mientras tanto, por el camino de siempre. Y si después el portero deja de avisar la bolsa
+ *   (`unidaPorLaBolsa`), vuelve al camino de siempre.
  *
  * Que el aparato sirve lo decide `aparatoSirveParaLaLlave`, la misma función que mira la precarga (`carga.ts`): el camino
  * nunca queda en la llave en un aparato donde el módulo no se baja.
@@ -62,6 +63,12 @@ export interface DatosDelCamino {
    * `anotarUnionPendiente`): sella por el camino de siempre, donde están sus sorteos, hasta que la unión salga. Sin el dato, no.
    */
   unionPendiente?: boolean;
+  /**
+   * La cuenta de siempre de quien ya usaba la cuenta del proveedor quedó unida a la llave por la bolsa única (#570,
+   * `anotarUnionHecha`). Si el portero deja de avisar la bolsa (volvió a su versión anterior), sella otra vez por el camino de
+   * siempre, donde están sus sorteos. Sin el dato, no.
+   */
+  unidaPorLaBolsa?: boolean;
 }
 
 /**
@@ -78,6 +85,8 @@ export function caminoDeSello(d: DatosDelCamino): Camino {
   if (d.cuentaEnEsteAparato) {
     // Sin la unión hecha, sus sorteos de la cuenta de siempre no se ven con la llave: el camino de siempre, también dentro de una app.
     if (d.unionPendiente === true) return "proveedor";
+    // Unida por la bolsa y el portero ya no la avisa: el de antes no ve con la llave sus sorteos de la cuenta de siempre.
+    if (d.unidaPorLaBolsa === true && d.bolsaUnica !== true && (d.cuentaDelProveedorActiva || d.yaSello)) return "proveedor";
     // Dentro de una app gana su salida (F2a): la cuenta de este aparato vive en el navegador, no en la app.
     if (d.aparato?.enApp) return "salir-de-la-app";
     return aparatoSirveParaLaLlave(d.aparato) ? "llave" : "proveedor";

@@ -171,6 +171,8 @@ interface OpcionesDelMundo {
   usaLaCuentaDelProveedor?: boolean;
   /** Se llama cada vez que la llave pide el token del proveedor, antes de que vuelva (#570). */
   alPedirElToken?: () => void;
+  /** El token del proveedor nunca llega: el proveedor lento (#570). */
+  tokenColgado?: boolean;
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -352,6 +354,7 @@ function mundo(o: OpcionesDelMundo = {}) {
       ? {
           tokenDelProveedor: async () => {
             o.alPedirElToken?.();
+            if (o.tokenColgado) await new Promise(() => undefined);
             return o.tokenDelProveedor as string;
           },
         }
@@ -488,7 +491,7 @@ describe("al preparar el aparato se une la cuenta de siempre (#570)", () => {
   const unires = (m: Mundo) => m.pedidos.filter((p) => p.ruta === "unir");
 
   it("con la sesión del proveedor abierta, une las dos una sola vez, antes de leer los sorteos, sin mostrar nada", async () => {
-    const m = mundo({ tokenDelProveedor: TOKEN });
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true });
     await hastaP3(m);
     expect(unires(m).map((p) => JSON.parse(p.cuerpo))).toEqual([{ pollar: TOKEN }]);
     const rutas = m.pedidos.map((p) => p.ruta);
@@ -507,7 +510,8 @@ describe("al preparar el aparato se une la cuenta de siempre (#570)", () => {
     expect(unires(m)).toHaveLength(1);
   });
 
-  const DE_ANTES: DatosDeLaPagina = { ...DATOS_LLAVE, cuentaDelProveedorActiva: true, yaSello: true };
+  // Quien ya usa la cuenta del proveedor recibe la oferta solo con el aviso de la bolsa única.
+  const DE_ANTES: DatosDeLaPagina = { ...DATOS_LLAVE, cuentaDelProveedorActiva: true, yaSello: true, bolsaUnica: true };
 
   it("si es otra cuenta y nunca usó la cuenta del proveedor, P3 no avisa nada: sella con la llave y no hay nada que perder", async () => {
     const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: false, guion: { unir: ["otra-cuenta"] } });
@@ -551,6 +555,24 @@ describe("al preparar el aparato se une la cuenta de siempre (#570)", () => {
     expect(unires(m)).toHaveLength(2);
   });
 
+  it("quien ya usa su cuenta del proveedor y se unió: si el portero deja de avisar la bolsa, vuelve al camino de siempre", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true });
+    await hastaP3(m);
+    expect(m.lp.camino({ ...DE_ANTES, bolsaUnica: true })).toBe("llave");
+    // El portero volvió a su versión anterior: sus sorteos de la cuenta de siempre no se ven con la llave.
+    expect(m.lp.camino({ ...DE_ANTES, bolsaUnica: false })).toBe("proveedor");
+    // Si ya no usa la cuenta del proveedor (nada activado ni sellado con ella), la llave sigue.
+    expect(m.lp.camino({ ...DATOS_LLAVE, bolsaUnica: false })).toBe("llave");
+  });
+
+  it("quien nunca usó la cuenta del proveedor no espera la unión: P3 lee sus sorteos aunque el proveedor no conteste", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: false, tokenColgado: true });
+    await hastaP3(m);
+    await calma(100);
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Tenés 3 sorteos oficiales.");
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("llave");
+  });
+
   it("quien ya usa su cuenta del proveedor y es otra cuenta: sigue como siempre", async () => {
     const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true, guion: { unir: ["otra-cuenta"] } });
     await hastaP3(m);
@@ -561,6 +583,8 @@ describe("al preparar el aparato se une la cuenta de siempre (#570)", () => {
     const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: false, guion: { unir: ["pollar"] } });
     await hastaP3(m);
     expect(m.lp.camino(DATOS_LLAVE)).toBe("llave");
+    // La unión se pidió igual, de fondo.
+    expect(unires(m)).toHaveLength(1);
   });
 
   it("sin sesión del proveedor no se pide unir", async () => {

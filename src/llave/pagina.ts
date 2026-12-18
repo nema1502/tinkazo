@@ -41,7 +41,7 @@ import { avisoDelRegalo, pedirElRegalo, regaloParaPedir, type AvisoDelRegalo, ty
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
 import { leerUltimoLedger } from "./rpc-llave";
 import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
-import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas, anotarUnionPendiente, unionPendiente } from "./sin-resolver";
+import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, unidaPorLaBolsa, unionPendiente } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
@@ -376,6 +376,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       yaSello: d.yaSello,
       bolsaUnica: d.bolsaUnica === true,
       unionPendiente: unionPendiente(red, persona(), almacen()),
+      unidaPorLaBolsa: unidaPorLaBolsa(red, persona(), almacen()),
       ahoraNo: ahoraNoVigente(red, ahora(), persona(), almacen()),
     });
   }
@@ -388,7 +389,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       const s = sesionGuardada(red, ahora(), undefined, o.pestana, quien);
       if (!s) return false;
       if ((await union.unir(s.sesion, { deFondo: true })) !== "unida" || persona() !== quien) return false;
-      anotarUnionPendiente(red, quien, false, almacen());
+      anotarUnionHecha(red, quien, almacen());
       avisar();
       return true;
     } catch {
@@ -1194,13 +1195,18 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
      */
     async function listo(mm: PantallaMontada): Promise<void> {
       mm.pintar({ p: "P3", sorteos: null, revision: "revisando" });
-      // Antes de leer cuántos tiene: la cuenta de siempre de este navegador se une a la persona, y su bolsa ya los cuenta.
+      // Antes de leer cuántos tiene, la cuenta de siempre de este navegador se une a la persona, y su bolsa ya los cuenta. Solo quien
+      // ya usa su cuenta del proveedor (o no se sabe) espera la unión: a quien no la usa no le cambia la cifra, y se une de fondo.
       const quien = persona();
-      const unida = sesion ? await union.unir(sesion.sesion) : "nada";
+      const usa = o.usaLaCuentaDelProveedor?.() === true;
+      if (sesion && !usa) void union.unir(sesion.sesion);
+      const unida = sesion && usa ? await union.unir(sesion.sesion) : "nada";
       // Quien ya usa su cuenta del proveedor y no quedó unida sigue por el camino de siempre, donde están sus sorteos, hasta que la
-      // unión salga (`reintentarLaUnion`). Sin la unión, lo que dice la llave no es lo que tiene: ni la cifra ni F8.
-      const pendiente = unida !== "unida" && o.usaLaCuentaDelProveedor?.() === true;
-      anotarUnionPendiente(red, quien, pendiente, almacen());
+      // unión salga (`reintentarLaUnion`). Sin la unión, lo que dice la llave no es lo que tiene: ni la cifra ni F8. Unida, queda
+      // anotado: si el portero deja de avisar la bolsa, vuelve al camino de siempre (`unidaPorLaBolsa`).
+      const pendiente = usa && unida !== "unida";
+      if (usa && unida === "unida") anotarUnionHecha(red, quien, almacen());
+      else anotarUnionPendiente(red, quien, pendiente, almacen());
       let sorteos: number | null = null;
       const e = pendiente ? { quedan: null, regalo: null } : await leerEstado().catch(() => ({ quedan: null, regalo: null }));
       sorteos = e.quedan;
