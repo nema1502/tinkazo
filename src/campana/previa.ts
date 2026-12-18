@@ -124,9 +124,11 @@ export function pintarReglas(raiz: HTMLElement, deps: DepsDelCelular, correo = f
   resumen.textContent = deps.tx("cpReglas");
   detalles.append(resumen);
   parrafo(detalles, sustituir(deps.tx("cpOrganiza"), { empresa: deps.campana.empresa.nombre }));
-  // En una campaña de personas no hay cuenta de Tinkazo: el premio lo entrega quien organiza.
+  // En una campaña de personas no hay cuenta de Tinkazo: el premio lo entrega quien organiza. Si es en dólares, cómo cobrarlo se
+  // dice acá, al anotarse, y lo resuelve esta misma página después del anuncio (`ganaste-dolares.ts`).
   const persona = deps.persona !== undefined;
-  parrafo(detalles, sustituir(deps.tx(persona ? "cpSiGanasPersona" : "cpSiGanas"), { empresa: deps.campana.empresa.nombre }));
+  const siGanas = !persona ? "cpSiGanas" : deps.campana.premioEnMano ? "cpSiGanasPersona" : "cpSiGanasDolares";
+  parrafo(detalles, sustituir(deps.tx(siGanas), { empresa: deps.campana.empresa.nombre }));
   if (correo) parrafo(detalles, deps.tx("cpAvisoCorreo"));
   const costo = deps.costoDelRetiro();
   if (costo !== null) parrafo(detalles, sustituir(deps.tx("cpRetiro"), { costo }));

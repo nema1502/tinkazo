@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { premioDeQuienGano, premioRecordado } from "./adentro";
 import { asentar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
+import { campanaDeEjemplo } from "./ejemplo";
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
@@ -122,9 +123,25 @@ describe("una campaña de personas: la previa", () => {
     const { mundo } = await montarPersona();
     expect(texto(mundo, "#cmp-saber .cmp-apoyo")).toBe("Con Google confirmamos que sos vos. No te creamos ninguna cuenta.");
     const reglas = texto(mundo, "#cmp-saber .cmp-reglas") ?? "";
-    expect(reglas).toContain("te entrega el premio después del sorteo");
     expect(reglas).toContain("un código que no dice quién sos");
     expect(reglas).not.toContain("tu cuenta de Tinkazo");
+  });
+
+  it("con premio en dólares, las reglas dicen al anotarse que se cobra después, con lo que diga esta misma página", async () => {
+    const { mundo } = await montarPersona();
+    const reglas = texto(mundo, "#cmp-saber .cmp-reglas") ?? "";
+    expect(reglas).toContain(
+      "Si ganás, Alcancía Andina te manda los dólares digitales después del sorteo, a la dirección que le pases. Esta misma página te dice cómo. Recibirlos es gratis.",
+    );
+    expect(reglas).not.toContain("te entrega el premio después del sorteo");
+  });
+
+  it("con premio en mano, las reglas dicen que quien organiza lo entrega después del sorteo", async () => {
+    const enMano = { ...campanaDeEjemplo(AHORA), identidad: "persona" as const, premios: [0n], premioEnMano: { es: "Auriculares", en: "Headphones" } };
+    const { mundo } = await montarPersona({ campana: enMano });
+    const reglas = texto(mundo, "#cmp-saber .cmp-reglas") ?? "";
+    expect(reglas).toContain("Si ganás, Alcancía Andina te entrega el premio después del sorteo. Recibirlo es gratis.");
+    expect(reglas).not.toContain("a la dirección que le pases");
   });
 
   it("al entrar con Google muestra Hola con el nombre y no anota hasta que toca Acepto y me anoto", async () => {
