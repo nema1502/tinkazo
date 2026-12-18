@@ -5,7 +5,7 @@ import { enlaceDeRegistro } from "../equipos/enlace";
 import { LAB_FIRMAR, type Aprobacion, aprobarYEnviar } from "../equipos/envio";
 import { type Evidencia, accionSugerida, contarPorEstado, estadoEfectivo, listaDesdeCupones, paraDarCupon } from "../equipos/estado";
 import { type OpcionesDeHorizon, type Pago, cuentasActivas, cuponesEnviados, leerCuenta, pagosDeLaCuenta, quedaPorLeer } from "../equipos/horizon";
-import { type ConfigEquipos, type DatosDeEquipo, type Equipo, ES_CUENTA, EVENTO_POR_DEFECTO, cuentaCorta, esCuenta, esEstado, eventoValido, rango } from "../equipos/modelo";
+import { type ConfigEquipos, type DatosDeEquipo, type Equipo, ES_CUENTA, EVENTO_POR_DEFECTO, cuentaCorta, esCuenta, esCuentaPendiente, esEstado, eventoValido, rango } from "../equipos/modelo";
 import { horaValida, instanteDelSorteo } from "../equipos/pantalla-stand";
 import { type LecturaDeSorteos, cuentasQueYaSortearon } from "../equipos/sorteos";
 import { type PedidoDeCupones, type TransaccionDeCupones, armarCupones, tandas } from "../equipos/transacciones";
@@ -354,8 +354,12 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   }
 
   const notaDeCuentasMalas = (malas: readonly Equipo[]): string => (malas.length ? fmt("eqCuentasMalas", { quienes: nombresDe(malas) }) : "");
+  /** Los que se anotaron sin cuenta (issue 575): quien organiza sabe a quién le falta, por nombre. */
+  const notaSinCuenta = (sin: readonly Equipo[]): string => (sin.length ? fmt("eqSinCuentaNota", { quienes: nombresDe(sin) }) : "");
 
-  async function activasDe(cuentas: string[], marca = marcaDeSala): Promise<void> {
+  async function activasDe(todas: string[], marca = marcaDeSala): Promise<void> {
+    // Un equipo sin cuenta todavía no tiene nada que preguntarle a la red.
+    const cuentas = todas.filter((c) => !esCuentaPendiente(c));
     if (cuentas.length === 0) return;
     const m = await deps.activas(cuentas);
     if (marca !== marcaDeSala) return;
@@ -420,7 +424,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       if (ocupado === "") ocupado = "revisando";
       pintar();
       try {
-        const cuentas = lista().map((e) => e.cuenta);
+        const cuentas = lista()
+          .map((e) => e.cuenta)
+          .filter((c) => !esCuentaPendiente(c));
         const sinSaber = lista().filter((e) => e.activa !== true).map((e) => e.cuenta);
         // Los cupones primero, sin esperar a los sorteos: esa lectura es la lenta y el botón de la lista no depende
         // de ella. En cuanto están los pagos se pinta, así el botón aparece aunque los sorteos sigan leyéndose.
@@ -666,9 +672,10 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
         progreso = "";
         return sinPagosLeidos();
       }
-      const { listos, inactivos, malas } = paraDarCupon(c.modo, lista(), evidencias);
+      const { listos, inactivos, malas, sinCuenta } = paraDarCupon(c.modo, lista(), evidencias);
       // Una cuenta mal escrita nunca entra a la tanda: haría fallar el cupón de todos. Se deja afuera y se dice cuál es.
-      const notaMalas = notaDeCuentasMalas(malas);
+      // Lo mismo con los que todavía no pusieron su cuenta: se dice quiénes son, para que no queden afuera en silencio.
+      const notaMalas = [notaDeCuentasMalas(malas), notaSinCuenta(sinCuenta)].filter(Boolean).join(" ");
       if (listos.length === 0) {
         progreso = "";
         // Todos con el cupón ya en la red: no falta nadie, está todo repartido. Se dice así, no que no hay a quién darle.
@@ -796,13 +803,23 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       quienes.textContent = `${tx("eqIntegrantes")}: ${e.integrantes.join(", ")}`;
       li.append(quienes);
     }
-    const cuenta = document.createElement("a");
-    cuenta.className = "eq-cuenta mono";
-    cuenta.href = deps.verCuenta(e.cuenta);
-    cuenta.target = "_blank";
-    cuenta.rel = "noopener";
-    cuenta.textContent = cuentaCorta(e.cuenta);
-    li.append(cuenta);
+    // Sin cuenta todavía (issue 575) no hay cuenta que abrir: se dice qué le falta.
+    const sinCuenta = esCuentaPendiente(e.cuenta);
+    if (sinCuenta && ef !== "cupon") {
+      const w = document.createElement("p");
+      w.className = "eq-aviso";
+      w.dataset.sinCuenta = "1";
+      w.textContent = tx("eqSinCuentaFila");
+      li.append(w);
+    } else if (!sinCuenta) {
+      const cuenta = document.createElement("a");
+      cuenta.className = "eq-cuenta mono";
+      cuenta.href = deps.verCuenta(e.cuenta);
+      cuenta.target = "_blank";
+      cuenta.rel = "noopener";
+      cuenta.textContent = cuentaCorta(e.cuenta);
+      li.append(cuenta);
+    }
     if (ev?.cupon) {
       const v = document.createElement("a");
       v.className = "eq-cuenta";
@@ -818,7 +835,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       w.textContent = `${tx("eqInactiva")}. ${tx("eqInactivaAyuda")}`;
       li.append(w);
     }
-    if (!esCuenta(e.cuenta) && ef !== "cupon") {
+    if (!esCuenta(e.cuenta) && !sinCuenta && ef !== "cupon") {
       const w = document.createElement("p");
       w.className = "eq-aviso";
       w.dataset.cuentaMala = "1";
@@ -858,7 +875,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const aparte = abierta && config ? paraDarCupon(config.modo, lista(), evidencias) : null;
     const sinActivar = aparte?.inactivos.length ?? 0;
     // Las dos notas de lo que queda afuera de los cupones (cuenta mal copiada, cuenta sin activar) van juntas: una no tapa a la otra.
-    const queDaAfuera = [aparte ? notaDeCuentasMalas(aparte.malas) : "", sinActivar ? fmt("eqNoActivas", { n: sinActivar }) : ""].filter(Boolean).join(" ");
+    const queDaAfuera = [aparte ? notaDeCuentasMalas(aparte.malas) : "", sinActivar ? fmt("eqNoActivas", { n: sinActivar }) : "", aparte ? notaSinCuenta(aparte.sinCuenta) : ""].filter(Boolean).join(" ");
     const nota =
       progreso ||
       (ocupado === "revisando" && abierta ? tx(modo() === "sorteo" ? "eqLeyendoSorteos" : "eqRevisando") : "") ||

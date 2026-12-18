@@ -74,7 +74,7 @@ Ana recibe el enlace de comprobante. Abre la página de verificación, que lee e
 - **Contrato**, El contrato Soroban de Tinkazo en Stellar. Guarda Sellos y Registros y verifica la firma del Faro.
 - **Anclaje**, Un Sorteo cuyo Sello y Registro viven en el Contrato. Lo opuesto es **Modo libre**: el mismo Protocolo, sin Contrato, sellado en el navegador.
 - **Organizador**, Quien crea el Sorteo. En Anclaje, la cuenta de Stellar que firma el Sello.
-- **Participante**, Cada entrada de la Lista canónica. En el sorteo clásico nunca necesita cuenta ni wallet. La excepción es el registro de equipos de un evento con cupones: ahí la entrada es la cuenta de quien anota al equipo, que entra con Google, porque el cupón va a esa cuenta. En la campaña con premio de una empresa la entrada es la cuenta de Google de cada persona, verificada y una sola vez.
+- **Participante**, Cada entrada de la Lista canónica. En el sorteo clásico nunca necesita cuenta ni wallet. La excepción es el registro de equipos de un evento con cupones: ahí la entrada es la cuenta de quien anota al equipo, porque el cupón va a esa cuenta. Anotarse no la pide: el equipo queda anotado y la pone después, con su enlace propio. En la campaña con premio de una empresa la entrada es la cuenta de Google de cada persona, verificada y una sola vez.
 - **Verificador**, Cualquier persona o programa que recomputa el resultado. No necesita permiso.
 - **Comprobante**, El enlace o archivo que contiene lo necesario para verificar: `id` del Sorteo, dirección del Contrato, red y Lista canónica.
 - **Protocolo**, La especificación normativa en [protocolo.md](protocolo.md). Versión actual: v2.

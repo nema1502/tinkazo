@@ -223,6 +223,14 @@ export function esCuentaValida(x: unknown): x is string {
   return crc16(bytes.slice(0, 33)) === (bytes[34] as number) * 256 + (bytes[33] as number);
 }
 
+/**
+ * Un equipo anotado sin cuenta todavía (issue 575): `pendiente-` y de 16 a 32 bytes al azar en base64url, que inventa
+ * el celular que lo anota. La sala lo guarda donde iría la cuenta, con la llave de ese celular, y con la misma llave el
+ * equipo pone su cuenta después. No es una cuenta de Stellar: nunca recibe un cupón ni entra a una lista.
+ */
+export const ES_CUENTA_PENDIENTE = /^pendiente-[A-Za-z0-9_-]{22,43}$/;
+export const esCuentaPendiente = (x: unknown): x is string => typeof x === "string" && ES_CUENTA_PENDIENTE.test(x);
+
 /** Equipos por sala. Los cupones se mandan de a 100 por transacción; con 200 caben en dos. */
 export const MAX_EQUIPOS = 200;
 /** Lo que mide, como mucho, un equipo cifrado: el nombre del equipo y hasta cinco integrantes. */
