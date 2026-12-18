@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { APARATO_QUE_SIRVE, caminoDeSello, puedeOfrecerseElAparato, type DatosDelCamino } from "./camino";
 import type { RespuestaDelPortero } from "./portero-llave";
-import { bolsaUnicaRecordada, claveDeLaBolsaUnica, recordarBolsaUnica } from "./sin-resolver";
+import { anotarUnionPendiente, bolsaUnicaRecordada, claveDeLaBolsaUnica, recordarBolsaUnica, unionPendiente } from "./sin-resolver";
 import { unionAlPreparar } from "./unir-al-preparar";
 
 const T = Date.UTC(2026, 11, 18, 12, 0, 0);
@@ -84,7 +84,8 @@ describe("unir la cuenta de siempre al preparar el aparato", () => {
     const unir = vi.fn(async () => ok);
     const u = unionAlPreparar({ cliente: { unir }, tokenDelProveedor: async () => TOKEN });
     expect(await u.unir(SESION)).toBe("unida");
-    expect(await u.unir(SESION)).toBe("nada");
+    // Ya unida: lo dice otra vez sin volver a preguntar.
+    expect(await u.unir(SESION)).toBe("unida");
     expect(unir).toHaveBeenCalledTimes(1);
     expect(unir).toHaveBeenCalledWith(SESION, TOKEN);
     expect(u.descartada()).toBe(false);
@@ -119,12 +120,73 @@ describe("unir la cuenta de siempre al preparar el aparato", () => {
     expect(await unionAlPreparar({ cliente: { unir: roto }, tokenDelProveedor: async () => TOKEN }).unir(SESION)).toBe("nada");
   });
 
-  it("con la sesión del portero vencida o sin respuesta se puede probar de nuevo; ocupada o en pausa, no se insiste", async () => {
+  it("con la sesión del portero vencida o sin respuesta se puede probar de nuevo; ocupada, no se insiste", async () => {
     const respuestas = [error("sesion"), { tipo: "sin-respuesta", detalle: "x" } as RespuestaDelPortero<"unir">, error("union-ocupada")];
     const unir = vi.fn(async () => respuestas.shift() as RespuestaDelPortero<"unir">);
     const u = unionAlPreparar({ cliente: { unir }, tokenDelProveedor: async () => TOKEN });
     for (let i = 0; i < 4; i++) expect(await u.unir(SESION)).toBe("nada");
     expect(unir).toHaveBeenCalledTimes(3);
     expect(u.descartada()).toBe(false);
+  });
+
+  it("un fallo de paso (el proveedor caído, el freno, una pausa) no se da por contestado: la próxima vez se pregunta de nuevo", async () => {
+    const respuestas = [error("pollar"), error("freno"), error("apagado"), ok];
+    const unir = vi.fn(async () => respuestas.shift() as RespuestaDelPortero<"unir">);
+    const u = unionAlPreparar({ cliente: { unir }, tokenDelProveedor: async () => TOKEN });
+    for (let i = 0; i < 3; i++) expect(await u.unir(SESION)).toBe("nada");
+    expect(await u.unir(SESION)).toBe("unida");
+    expect(unir).toHaveBeenCalledTimes(4);
+  });
+
+  it("de fondo, después de un fallo de paso se espera dos minutos antes de preguntar otra vez", async () => {
+    let t = 1_000_000;
+    const respuestas = [error("pollar"), ok];
+    const unir = vi.fn(async () => respuestas.shift() as RespuestaDelPortero<"unir">);
+    const u = unionAlPreparar({ cliente: { unir }, tokenDelProveedor: async () => TOKEN, ahora: () => t });
+    expect(await u.unir(SESION)).toBe("nada");
+    t += 60_000;
+    expect(await u.unir(SESION, { deFondo: true })).toBe("nada");
+    expect(unir).toHaveBeenCalledTimes(1);
+    t += 61_000;
+    expect(await u.unir(SESION, { deFondo: true })).toBe("unida");
+    expect(unir).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("quien ya usa su cuenta del proveedor sella con la llave solo con la unión hecha", () => {
+  const ANA = "GANA";
+
+  it("la marca de la unión pendiente es de la red y de quien está adentro, y se borra", () => {
+    const a = almacen();
+    expect(unionPendiente("mainnet", ANA, a)).toBe(false);
+    anotarUnionPendiente("mainnet", ANA, true, a);
+    expect(unionPendiente("mainnet", ANA, a)).toBe(true);
+    expect(unionPendiente("testnet", ANA, a)).toBe(false);
+    expect(unionPendiente("mainnet", "GBETO", a)).toBe(false);
+    expect(unionPendiente("mainnet", null, a)).toBe(false);
+    anotarUnionPendiente("mainnet", ANA, false, a);
+    expect(unionPendiente("mainnet", ANA, a)).toBe(false);
+    expect(unionPendiente("mainnet", ANA, null)).toBe(false);
+    anotarUnionPendiente("mainnet", null, true, a);
+    expect(a.m.size).toBe(0);
+  });
+
+  it("con la cuenta en este aparato y la unión pendiente, el camino de siempre, también dentro de una app", () => {
+    const con: DatosDelCamino = {
+      redDeLaLlave: "mainnet",
+      seOfreceAca: true,
+      redDeLaPagina: "mainnet",
+      ingreso: "google",
+      cuentaEnEsteAparato: true,
+      aparato: APARATO_QUE_SIRVE,
+      cuentaDelProveedorActiva: true,
+      yaSello: true,
+      ahoraNo: false,
+      bolsaUnica: true,
+    };
+    expect(caminoDeSello(con)).toBe("llave");
+    expect(caminoDeSello({ ...con, unionPendiente: true })).toBe("proveedor");
+    expect(caminoDeSello({ ...con, unionPendiente: true, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } })).toBe("proveedor");
+    expect(caminoDeSello({ ...con, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } })).toBe("salir-de-la-app");
   });
 });

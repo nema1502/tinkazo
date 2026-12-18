@@ -239,7 +239,7 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
     case "P3": {
       const lineas = lineaDeSorteos(pantalla.sorteos);
       const principal: Boton = pantalla.revision === "listo" ? { accion: "sellar", texto: tx("llSellarLaLista") } : { accion: "sellar", texto: tx("llRevisando"), ocupado: true, apagado: true };
-      return { ...base, titulo: deAparato("p3Titulo"), lineas, principal, ...(pantalla.otraCuenta ? { estado: tx("llErrOtraPersona") } : {}) };
+      return { ...base, titulo: deAparato("p3Titulo"), lineas, principal, ...(pantalla.otraCuenta ? { estado: tx("llCuentaDeSiempreOtra") } : {}) };
     }
     case "recibido":
       return { ...base, titulo: tx("llRecibidoTitulo"), lineas: lineaDeSorteos(pantalla.sorteos), principal: { accion: "sellar", texto: tx("llSellarLaLista") } };

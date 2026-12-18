@@ -327,6 +327,34 @@ export function bolsaUnicaRecordada(red: string, ahora: number, almacen: SoloLee
   }
 }
 
+/**
+ * La marca de la unión pendiente (#570), en el almacén del navegador: quien ya usaba su cuenta del proveedor preparó este aparato y
+ * su cuenta de siempre todavía no quedó unida a la llave. Mientras esté, sella por el camino de siempre, donde están sus sorteos
+ * (`caminoDeSello`). Es de la red y de quien está adentro.
+ */
+const claveDeLaUnionPendiente = (red: string, persona: string): string => `tinkazo.llave.${red}.unir.${persona}`;
+
+/** Pone (`pendiente`) o borra la marca de la unión pendiente de `persona` en `red`. Sin persona, nada. Nunca lanza. */
+export function anotarUnionPendiente(red: string, persona: string | null, pendiente: boolean, almacen: (LeerYEscribir & { removeItem?(clave: string): void }) | null): void {
+  if (!persona) return;
+  try {
+    if (pendiente) almacen?.setItem(claveDeLaUnionPendiente(red, persona), "1");
+    else almacen?.removeItem?.(claveDeLaUnionPendiente(red, persona));
+  } catch {
+    /* sin almacén: la llave sigue como antes */
+  }
+}
+
+/** Si la unión de `persona` en `red` quedó pendiente en este navegador. Sin el dato, no. Nunca lanza. */
+export function unionPendiente(red: string, persona: string | null, almacen: SoloLeer | null): boolean {
+  if (!persona) return false;
+  try {
+    return almacen?.getItem(claveDeLaUnionPendiente(red, persona)) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** Lo que contestó el portero de `red` hace menos de 10 minutos, o null. Nunca lanza. */
 export function loQueAtiendeRecordado(red: string, ahora: number, almacen: SoloLeer | null): { cupon: boolean; venta: boolean } | null {
   try {

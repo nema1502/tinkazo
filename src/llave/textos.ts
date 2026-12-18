@@ -25,6 +25,8 @@ const ES = {
   llErrOtraVez: "Pasó mucho tiempo. Elegí tu cuenta de Google de nuevo.",
   llErrCuenta: "No pudimos confirmar esa cuenta de Google. Probá con otra o escribinos a hola@tinkazo.app.",
   llErrOtraPersona: "Esa no es la cuenta con la que entraste. Elegí la misma.",
+  // Listo para sellar (#570): la cuenta de siempre de este navegador es de otro correo y no se unió. Nada para elegir: lo dice.
+  llCuentaDeSiempreOtra: "Tu cuenta de siempre es de otro correo. Sus sorteos siguen en ella y sellás como siempre.",
   llErrBloqueada: "No podemos seguir con esta cuenta de Google. Escribinos a hola@tinkazo.app.",
   llErrEspera: "Hubo muchos intentos desde esta conexión. Esperá unos minutos y probá de nuevo.",
   llErrApagado: "Esta forma de sellar no está disponible ahora. Podés sellar como siempre.",
@@ -191,6 +193,7 @@ const EN: Record<keyof typeof ES, string> = {
   llErrOtraVez: "That took too long. Choose your Google account again.",
   llErrCuenta: "We couldn't confirm that Google account. Try another one or write to us at hola@tinkazo.app.",
   llErrOtraPersona: "That's not the account you signed in with. Choose the same one.",
+  llCuentaDeSiempreOtra: "Your usual account uses another email. Its draws stay there and you seal as usual.",
   llErrBloqueada: "We can't continue with this Google account. Write to us at hola@tinkazo.app.",
   llErrEspera: "There were too many tries from this connection. Wait a few minutes and try again.",
   llErrApagado: "This way of sealing isn't available right now. You can seal as usual.",

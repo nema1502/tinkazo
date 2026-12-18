@@ -27,6 +27,11 @@ const h = vi.hoisted(() => ({
   pedidosDeLoComprado: 0,
   loComprado: (async () => null) as () => Promise<unknown>,
   cupones: 0,
+  /** La red de la llave del armado, lo que la precarga pidió bajar y lo que contesta el portero de la bolsa única (#570). */
+  redLlave: "testnet",
+  precargas: [] as unknown[],
+  bolsa: false as boolean | "no-se-sabe",
+  preguntasDeLaBolsa: 0,
 }));
 vi.mock("./llave-comprado", () => ({
   adelantarLoComprado: () => void h.adelantos++,
@@ -47,13 +52,20 @@ const filaDelSello = (huella: string, desde = Date.now()): Record<string, unknow
 /** Una marca de firmando de otra pestaña para esta lista. */
 const marcaDe = (huella: string, pestana: string): Record<string, unknown> => ({ cuenta: C_DE_PRUEBA, huella, desde: Date.now(), pestana });
 
-vi.mock("../llave/bandera", () => ({ armadoDeLlave: () => "1", redDeLaLlave: () => "testnet" }));
-vi.mock("../llave/rp", () => ({ rpDeLaLlave: () => ({ rpId: "localhost", origenes: ["http://localhost:3000"], red: "testnet" }) }));
+vi.mock("../llave/bandera", () => ({ armadoDeLlave: () => "1", redDeLaLlave: () => h.redLlave }));
+vi.mock("../llave/rp", () => ({ rpDeLaLlave: () => ({ rpId: "localhost", origenes: ["http://localhost:3000"], red: h.redLlave }) }));
 vi.mock("../llave/carga", () => ({
   cargarLlave: () => h.cargar(),
   llaveCargada: () => (h.lp ? { laLlaveDeLaPagina: () => h.lp, contextoDelArmado: () => null } : null),
-  precargarLlave: () => undefined,
+  precargarLlave: (c: unknown) => void h.precargas.push(c),
 }));
+vi.mock("./bolsa-del-portero", () => ({
+  preguntarLaBolsaUnica: async () => {
+    h.preguntasDeLaBolsa++;
+    return h.bolsa;
+  },
+}));
+vi.mock("../stellar/patrocinio-config", async (original) => ({ ...(await original<typeof import("../stellar/patrocinio-config")>()), configDelPortero: () => ({ url: "https://portero.example.org" }) }));
 vi.mock("../llave/dispositivo", () => ({ revisarAparato: () => h.aparato() }));
 vi.mock("../campana/en-curso", () => ({ esListaDeCampana: () => false, listaCambiadaDeLaCampana: () => h.campanaCambiada }));
 vi.mock("./sello-seguro", () => ({ leerPendiente: () => (h.pendienteDeHoy ? { intento: { round: 1 }, premio: "" } : null) }));
@@ -153,6 +165,10 @@ beforeEach(() => {
   h.pedidosDeLoComprado = 0;
   h.loComprado = async () => null;
   h.cupones = 0;
+  h.redLlave = "testnet";
+  h.precargas = [];
+  h.bolsa = false;
+  h.preguntasDeLaBolsa = 0;
   document.body.innerHTML = `<button id="btn-freeze">Sellar la lista</button><div id="seal-status"></div>`;
   localStorage.clear();
   // Este aparato tiene una cuenta de sellar guardada: el camino preliminar es la llave.
@@ -294,6 +310,48 @@ describe("el botón de sellar con la llave, vuelta 2 de la revisión", () => {
     localStorage.removeItem("tinkazo.llave.testnet.bolsa");
     expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
     expect(abiertos).toBe(2);
+  });
+
+  it("quien ya usa la cuenta del proveedor no baja la llave sin el aviso de la bolsa: se pregunta sin ella, y vuelve a preguntar antes de que venza (#570)", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    h.redLlave = "mainnet";
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    try {
+      // El portero de antes: contesta sin el aviso. No baja nada y la oferta no cambia.
+      let pintadas = 0;
+      const m = await import("./llave-sello");
+      const pintar = (): void => {
+        pintadas++;
+        m.caminoDelBoton(boton(), pintar);
+      };
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.preguntasDeLaBolsa).toBe(1);
+      expect(h.precargas).toEqual([]);
+      // El portero nuevo: con el sí, el botón se vuelve a pintar y la precarga baja la llave para ofrecerla.
+      h.bolsa = true;
+      await vi.advanceTimersByTimeAsync(9 * 60_000 + 1_000);
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.preguntasDeLaBolsa).toBe(2);
+      expect(pintadas).toBeGreaterThan(0);
+      expect(h.precargas.length).toBeGreaterThan(0);
+      expect(h.precargas.every((c) => (c as { camino: string }).camino === "pedir-aparato")).toBe(true);
+      // Un minuto antes de que el aviso venza se pregunta otra vez, así la oferta no se apaga sola con la página abierta.
+      const preguntas = h.preguntasDeLaBolsa;
+      await vi.advanceTimersByTimeAsync(8 * 60_000);
+      m.caminoDelBoton(boton(), pintar);
+      expect(h.preguntasDeLaBolsa).toBe(preguntas);
+      await vi.advanceTimersByTimeAsync(61_000);
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.preguntasDeLaBolsa).toBe(preguntas + 1);
+    } finally {
+      (network as { name: string }).name = antes;
+    }
   });
 
   it("sin el módulo y con un sello de la llave guardado para esta lista, el toque nunca sigue por el camino de hoy", async () => {

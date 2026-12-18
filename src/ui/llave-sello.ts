@@ -15,7 +15,8 @@
 import { getLang, t } from "../i18n";
 import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
 import { cargarLlave, llaveCargada, precargarLlave } from "../llave/carga";
-import { APARATO_QUE_SIRVE, aparatoSirveParaLaLlave, caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
+import { APARATO_QUE_SIRVE, caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
+import { preguntarLaBolsaUnica } from "./bolsa-del-portero";
 import { activadaAntes, anotarActivada } from "../llave/activada";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import { lineaDeLaEspera } from "../llave/espera";
@@ -30,6 +31,7 @@ import { leerPendiente as pendienteDelCaminoDeHoy } from "./sello-seguro";
 import { pedirPantallaCompleta } from "./pantalla-completa";
 import { sinGrabar } from "../ensayo-modo";
 import { network } from "../stellar/config";
+import { configDelPortero } from "../stellar/patrocinio-config";
 import { ahoraEnLaRed, anotarLaHora, correccionDelReloj, seSabeLaHora } from "../stellar/hora-de-la-red";
 import { hideTxStatus, resolverSelloEnLaRed, showTxStatus, stepLabel, type AnchorStep } from "./anchor";
 import { viaDe } from "./cuenta-estado";
@@ -41,7 +43,7 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { VIDA_DEL_PENDIENTE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unionPendiente, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -154,37 +156,37 @@ function datosDeLaPagina(): DatosDeLaPagina | null {
   };
 }
 
-/** Desde cuándo se puede volver a preguntar si el portero tiene la bolsa única (`preguntarLaBolsa`): una vez por página, o a los 2 minutos si no se supo. */
+/** Desde cuándo se puede volver a preguntar si el portero tiene la bolsa única (`preguntarLaBolsa`). */
 let bolsaOtraVezDesde = 0;
+/** Si el portero no contestó: se prueba otra vez en una pintada de 2 minutos después. */
 const BOLSA_OTRA_VEZ_MS = 2 * 60_000;
+/** Con una respuesta, se vuelve a preguntar un minuto antes de que el aviso venza en el navegador: así la oferta no se apaga sola. */
+const BOLSA_ANTES_DE_VENCER_MS = VIDA_DE_LO_QUE_ATIENDE_MS - 60_000;
 
 /**
- * Pregunta de fondo, una vez por página, si el portero junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570): la
- * ruta de lo que atiende con la llave, sin sesión, con el cliente del módulo de la llave ya bajado (esta pregunta no lo baja: lo baja
- * la precarga, en `pintarElBoton`). La respuesta queda en el navegador (`recordarBolsaUnica`) y, solo si cambió lo que se sabía, el
- * botón se vuelve a pintar. Solo en la red principal, donde la cuenta del proveedor se activa. Si no se supo, se prueba en una
- * pintada de 2 minutos después. Nunca lanza.
+ * Pregunta de fondo si el portero junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570), sin bajar el módulo de
+ * la llave (`bolsa-del-portero.ts`): así, con el portero de antes, quien ya usa la cuenta del proveedor no baja nada. Solo en la red
+ * principal, donde la cuenta del proveedor se activa, y solo la llama `caminoDelBoton` para quien el aviso cambiaría la oferta. La
+ * respuesta queda en el navegador (`recordarBolsaUnica`) y, si cambió lo que se sabía, el botón se vuelve a pintar (con el aviso, la
+ * precarga baja el módulo). Se vuelve a preguntar antes de que el aviso venza, o a los 2 minutos si no se supo. Nunca lanza.
  */
 function preguntarLaBolsa(alCambiar: () => void): void {
   if (Date.now() < bolsaOtraVezDesde || network.name !== "mainnet") return;
   try {
-    const cliente = llaveCargada() ? laLlave()?.contexto?.cliente : undefined;
-    if (!cliente) return;
+    const base = configDelPortero({ red: "mainnet" }).url;
+    if (!base) return;
     bolsaOtraVezDesde = Number.POSITIVE_INFINITY;
-    const otraVez = (): void => void (bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_MS);
     const red = network.name;
     const antes = bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador());
-    void cliente
-      .conoceLoComprado()
-      .then((r) => {
-        if (r === "no-se-sabe") {
-          otraVez();
-          return;
-        }
-        recordarBolsaUnica(red, r.bolsa === true, Date.now(), almacenDelNavegador());
-        if (bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador()) !== antes) alCambiar();
-      })
-      .catch(otraVez);
+    void preguntarLaBolsaUnica(base).then((r) => {
+      if (r === "no-se-sabe") {
+        bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_MS;
+        return;
+      }
+      bolsaOtraVezDesde = Date.now() + BOLSA_ANTES_DE_VENCER_MS;
+      recordarBolsaUnica(red, r, Date.now(), almacenDelNavegador());
+      if (bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador()) !== antes) alCambiar();
+    });
   } catch {
     bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_MS;
   }
@@ -258,10 +260,7 @@ function leerDeFondo(alCambiar: () => void): void {
       // No bajó: se vuelve a probar en la próxima pintada. Mientras tanto no se ofrece a ciegas.
       .catch(() => void (bajandoHistoria = false));
   }
-  if (network.name === "mainnet" && ingresoDe(s.label) === "google") {
-    leerLaActivacion(s.address, alCambiar);
-    if (laLlaveEsParaQuienEntro() && aparatoSirveParaLaLlave(cache.aparato)) preguntarLaBolsa(alCambiar);
-  }
+  if (network.name === "mainnet" && ingresoDe(s.label) === "google") leerLaActivacion(s.address, alCambiar);
 }
 
 /** Lo más que se espera la lectura de la activación de la cuenta del proveedor: pasado eso no se sabe, y se vuelve a leer. */
@@ -361,7 +360,13 @@ const horaDeLaRed = {
  */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}) }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}) }) : null;
+}
+
+/** Si quien está adentro ya activó su cuenta del proveedor o ya selló con ella (#570): sin el dato, como que sí. */
+function usaLaCuentaDelProveedor(): boolean {
+  const d = datosDeLaPagina();
+  return d !== null && (d.cuentaDelProveedorActiva || d.yaSello);
 }
 
 /** Lo más que se espera el token de la sesión del proveedor al preparar el aparato: sin él, no se une nada y todo sigue. */
@@ -497,7 +502,7 @@ function pintarRevisando(btn: HTMLButtonElement, lp: LlaveDeLaPagina | null): vo
  * El camino con lo que la página sabe sin bajar el módulo (la puerta de la llave: bandera, anfitrión y aparato, y si este
  * aparato guarda una cuenta o eligió Ahora no). Sirve para saber si el módulo va a hacer falta: el de verdad lo decide él.
  */
-function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cache.aparato): Camino {
+function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cache.aparato, conLaUnionHecha = false): Camino {
   const red = datos.redDeLaPagina;
   return caminoDeSello({
     redDeLaLlave: redDeLaLlave(),
@@ -510,6 +515,7 @@ function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cach
     yaSello: datos.yaSello,
     ahoraNo: ahoraNoVigente(red, Date.now(), persona(), almacenDelNavegador()),
     bolsaUnica: datos.bolsaUnica === true,
+    unionPendiente: !conLaUnionHecha && unionPendiente(red, persona(), almacenDelNavegador()),
   });
 }
 
@@ -650,6 +656,9 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     delete btn.dataset.llaveCamino;
     return false;
   }
+  // Quien ya usa la cuenta del proveedor recibe la oferta si el portero tiene la bolsa única (#570): se pregunta sin el módulo, y el
+  // módulo baja solo con el aviso.
+  if (cache.aparato && network.name === "mainnet" && (datos.cuentaDelProveedorActiva || datos.yaSello) && caminoPreliminar({ ...datos, bolsaUnica: true }) === "pedir-aparato") preguntarLaBolsa(repintar);
   const lp = laLlave();
   if (!lp) {
     // El módulo se baja de fondo solo si va a hacer falta: con la cuenta de este aparato, o para ofrecer prepararlo.
@@ -657,10 +666,11 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     if (cache.aparato && (preliminar === "llave" || preliminar === "pedir-aparato")) {
       precargarLlave({ ingreso: datos.ingreso, camino: preliminar, aparato: cache.aparato });
       cuandoLlegueElModulo(repintar, false);
-    } else if (cache.aparato && network.name === "mainnet" && !datos.bolsaUnica && caminoPreliminar({ ...datos, bolsaUnica: true }) === "pedir-aparato") {
-      // Quien ya usa la cuenta del proveedor recibe la oferta si el portero tiene la bolsa única (#570): para preguntarlo hace falta
-      // el módulo, que baja con la misma precarga (respeta el ahorro de datos).
-      precargarLlave({ ingreso: datos.ingreso, camino: "pedir-aparato", aparato: cache.aparato });
+    } else if (cache.aparato && caminoPreliminar(datos, cache.aparato, true) === "llave") {
+      // La cuenta de este aparato con la unión de su cuenta de siempre pendiente (#570): sella como siempre, y el módulo baja con la
+      // página quieta para pedir la unión otra vez de fondo.
+      precargarLlave({ ingreso: datos.ingreso, camino: "llave", aparato: cache.aparato });
+      cuandoLlegueElModulo(repintar, false);
     }
     // Dentro de una app con la cuenta de este aparato: la pantalla que dice cómo salir (F2a) es del módulo. Se baja sin esperar
     // a la página quieta (la precarga no lo baja dentro de una app, donde la llave no anda).
@@ -669,6 +679,8 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     return false;
   }
   lp.vigilar(datosDeLaPagina, repintar);
+  // La unión de su cuenta de siempre quedó pendiente (#570): se pide otra vez de fondo, y si sale, el camino pasa a la llave.
+  if (unionPendiente(datos.redDeLaPagina, persona(), almacenDelNavegador())) void lp.reintentarLaUnion().then((unida) => void (unida && repintar()));
   // Para quien opera y para el auditor: el camino que tomaría el toque de ahora.
   btn.dataset.llaveCamino = lp.camino(datos);
   if (btn.dataset.llaveCamino === "llave") adelantarLoComprado();

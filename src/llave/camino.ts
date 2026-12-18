@@ -12,7 +12,8 @@
  *   eligió Ahora no en los últimos 30 días. Con el portero que avisa la bolsa única (`bolsaUnica`, #570), a todos: sus sorteos de
  *   la cuenta del proveedor se usan también con la llave. Sin ese aviso (el portero de antes), solo a quien no usa la cuenta del
  *   proveedor (sin activarla y sin sorteos sellados con ella: los que selló con la llave en otro aparato no cuentan), y quien ya
- *   sella con ella sigue como hoy.
+ *   sella con ella sigue como hoy. Quien ya la usaba y preparó el aparato sella con la llave solo cuando su cuenta de siempre quedó
+ *   unida (`unionPendiente`): mientras tanto, por el camino de siempre.
  *
  * Que el aparato sirve lo decide `aparatoSirveParaLaLlave`, la misma función que mira la precarga (`carga.ts`): el camino
  * nunca queda en la llave en un aparato donde el módulo no se baja.
@@ -56,6 +57,11 @@ export interface DatosDelCamino {
    * ofrece también a quien ya la activó o ya selló con ella, sin que pierda nada. Sin el aviso, como antes.
    */
   bolsaUnica?: boolean;
+  /**
+   * Quien ya usaba su cuenta del proveedor preparó este aparato y su cuenta de siempre todavía no quedó unida a la llave (#570,
+   * `anotarUnionPendiente`): sella por el camino de siempre, donde están sus sorteos, hasta que la unión salga. Sin el dato, no.
+   */
+  unionPendiente?: boolean;
 }
 
 /**
@@ -70,6 +76,8 @@ export function caminoDeSello(d: DatosDelCamino): Camino {
   if (d.redDeLaLlave === null || !d.seOfreceAca || d.redDeLaPagina !== d.redDeLaLlave) return "proveedor";
   if (d.ingreso !== "google") return "proveedor";
   if (d.cuentaEnEsteAparato) {
+    // Sin la unión hecha, sus sorteos de la cuenta de siempre no se ven con la llave: el camino de siempre, también dentro de una app.
+    if (d.unionPendiente === true) return "proveedor";
     // Dentro de una app gana su salida (F2a): la cuenta de este aparato vive en el navegador, no en la app.
     if (d.aparato?.enApp) return "salir-de-la-app";
     return aparatoSirveParaLaLlave(d.aparato) ? "llave" : "proveedor";
