@@ -1343,6 +1343,25 @@ ajuste llave_union 1
 
 **Si alguien pide que se borre lo suyo.** Las dos tablas salen en el exporte, como las demás de la llave. Para sacar sus uniones se usa `desunir` con cada usuario. Su huella en `huellas_del_libro` se borra a mano, como las demás filas de la llave, y el relleno la vuelve a sumar mientras su usuario siga en el libro: se le dice.
 
+### Una bolsa por persona (#570)
+
+Con la cuenta de antes unida, los sorteos oficiales de la persona son una sola bolsa, que se lee desde los dos caminos sin mover ninguna fila (`Cupos.dondeDeLaBolsa` en `workers/patrocinio/src/cupos.ts`):
+
+- **El sello con la llave** toma de los derechos del portero de la persona y de los del proveedor de sus cuentas de antes (por usuario y por cuenta G), los que vencen primero.
+- **El sello por el proveedor** de una cuenta G unida toma de lo de esa cuenta y de toda la bolsa de su persona, también los derechos del portero.
+- **`/v1/llave/estado` y `/v1/alta/estado`** dicen el mismo número para una persona unida. `/cupo` también. Quien no está unido ve exactamente lo de antes.
+- **El acceso.** Una cuenta de antes unida que no tenía alta la recibe en `/v1/alta/estado` o `/v1/alta/abrir` si la bolsa de su persona tiene sorteos: un alta a mano (`admin`) con la referencia `bolsa:<usuario>`. Así un aparato sin la llave puede activar su cuenta del proveedor y sellar con lo de la persona.
+- **Las devoluciones** vuelven a la fila de donde salieron. Si hace falta una fila nueva (la suya venció o está por vencer), nace con el mismo dueño, la misma cuenta y el mismo pagador que la de origen: un sorteo del proveedor que gastó la llave vuelve al usuario del proveedor con su cuenta, y uno del portero que gastó el proveedor vuelve a la persona, sin cuenta. Nunca nace una fila del portero que no sea de una persona `v1:` sin cuenta, ni una del proveedor de una persona `v1:`: si la fila de origen no lo cumpliera, la devolución no se escribe.
+- **El gratis es de la persona**, uno por mes entre los dos caminos. El regalo de bienvenida de una cuenta de antes unida cuenta como el primero de la persona, y la persona renueva con la llave. `/v1/alta/gratis` de una cuenta unida da la renovación de su persona (`mes:<AAAA-MM>:<persona>`, del portero y sin cuenta), o `ya` si este mes ya la recibió por cualquiera de los dos. Si la persona nunca recibió un primer regalo, el de la cuenta de antes sale como siempre y cuenta como el suyo.
+- **El cupón.** Un lote no se canjea dos veces por la misma persona entre los dos caminos (`llave/mismo-correo.ts`). Si para saberlo hace falta leer la ficha del proveedor y la ficha no se puede leer en ese momento, el canje por el proveedor contesta `502 pollar` sin gastar el cupón ni contar un intento fallido, y la persona prueba de nuevo.
+- **El tope de sellos del mes** sigue contándose como siempre: por persona con la llave y por cuenta G con el proveedor. Una persona unida tiene los dos topes, uno por camino.
+- **Lo que paga cada uno.** Un sorteo del portero que se usa por el proveedor lo firma el proveedor, y su comisión cuesta créditos del proveedor aunque el piso no lo haya apartado. Uno del proveedor que se usa con la llave lo paga la patrocinadora. Son pocos y se ven en el registro de cada sello.
+- **Deshacer una unión** (`POST /v1/admin/llave/desunir`) deja a cada camino con lo suyo. Lo que ya se gastó de la otra fila queda gastado.
+
+**El sitio.** `GET /v1/llave/comprado` suma `bolsa: true` cuando las tablas de las uniones están. Con ese aviso, el sitio ofrece preparar el aparato también a quien ya activó su cuenta del proveedor o ya selló con ella, con las demás condiciones de siempre (Oficial, la red principal, un aparato que puede, no dentro de una app, no Ahora no). Sin el aviso, el portero de antes, todo como antes. El aviso queda diez minutos en el navegador. Al preparar el aparato, si hay una sesión del proveedor abierta en ese navegador, el sitio llama una vez a `/v1/llave/unir` con las dos sesiones, antes de leer cuántos sorteos le quedan. Si contesta `otra-cuenta`, Listo para sellar lo dice con el aviso de siempre y esa sesión no se vuelve a usar para unir en esa página.
+
+**Volver atrás.** Con la versión anterior del portero cada camino vuelve a ver solo lo suyo. Nada se movió, así que nadie pierde lo que tenía: lo que la persona recibió con la llave sigue con la llave, y lo de la cuenta de antes, con ella. El sitio deja de ofrecer la llave a quien ya usa la cuenta del proveedor en cuanto el portero deja de decir `bolsa`.
+
 ## El vigilante
 
 El vigilante (`workers/vigilante`, en `vigilante.tinkazo.app`) es un Worker propio y aparte del portero: un error ahí no lo tumba. Cada diez minutos le pide `estado` al portero de mainnet y, si hay algo, avisa por correo, con las cifras (los créditos, el piso, el margen, el saldo de la cuenta que paga) y qué hacer. Usa la misma revisión que el flujo de GitHub (`scripts/lib/revision-portero.mjs`), que queda de respaldo. Todo el detalle de cómo funciona está en [workers/vigilante/README.md](../workers/vigilante/README.md).

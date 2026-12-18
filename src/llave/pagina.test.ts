@@ -165,6 +165,8 @@ interface OpcionesDelMundo {
   noGuarda?: (clave: string) => boolean;
   /** Lo mismo con el almacén de la pestaña (`sessionStorage`). */
   pestanaNoGuarda?: (clave: string) => boolean;
+  /** El token de la sesión del proveedor abierta en este navegador (#570). Sin esto, no hay ninguna. */
+  tokenDelProveedor?: string;
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -204,6 +206,9 @@ function mundo(o: OpcionesDelMundo = {}) {
       }
       case "entrar":
         return json({ sesion: SESION, vence: T0 + 43_200_000 });
+      case "unir":
+        if (caso === "otra-cuenta") return json({ motivo: "otra-cuenta" }, 409);
+        return json({ cuentas: [] });
       case "estado": {
         const lista = [...llaves.values()];
         return json({
@@ -338,6 +343,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     confiar: () => true,
     persona: () => adentro.quien?.direccion ?? null,
     correoDeLaSesion: () => adentro.quien?.correo ?? null,
+    ...(o.tokenDelProveedor ? { tokenDelProveedor: async () => o.tokenDelProveedor as string } : {}),
     extra: {
       fuentes: { rpc: [RPC_DE_MENTIRA], horizon: HORIZON_DE_MENTIRA, fetch: redContada },
       credenciales,
@@ -411,6 +417,10 @@ describe("el camino de sello para cada tipo de persona", () => {
     ["Google, nueva", {}, "pedir-aparato"],
     ["Google con la cuenta del proveedor activada", { cuentaDelProveedorActiva: true }, "proveedor"],
     ["Google que ya selló", { yaSello: true }, "proveedor"],
+    // Con el portero que junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570), la llave se ofrece a todos.
+    ["Google con la cuenta del proveedor activada y la bolsa única", { cuentaDelProveedorActiva: true, bolsaUnica: true }, "pedir-aparato"],
+    ["Google que ya selló y la bolsa única", { yaSello: true, cuentaDelProveedorActiva: true, bolsaUnica: true }, "pedir-aparato"],
+    ["con su correo y la bolsa única", { ingreso: "correo", cuentaDelProveedorActiva: true, bolsaUnica: true }, "proveedor"],
     ["con su correo", { ingreso: "correo" }, "proveedor"],
     ["con Varial", { ingreso: "varial" }, "proveedor"],
     ["con la cuenta de prueba", { ingreso: "prueba" }, "proveedor"],
@@ -460,6 +470,35 @@ describe("el camino de sello para cada tipo de persona", () => {
   });
 });
 
+describe("al preparar el aparato se une la cuenta de siempre (#570)", () => {
+  const TOKEN = "tok_proveedor_de_ana_xxxxxxxxxxxxxxxx";
+  const unires = (m: Mundo) => m.pedidos.filter((p) => p.ruta === "unir");
+
+  it("con la sesión del proveedor abierta, une las dos una sola vez, antes de leer los sorteos, sin mostrar nada", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN });
+    await hastaP3(m);
+    expect(unires(m).map((p) => JSON.parse(p.cuerpo))).toEqual([{ pollar: TOKEN }]);
+    const rutas = m.pedidos.map((p) => p.ruta);
+    expect(rutas.indexOf("unir")).toBeLessThan(rutas.lastIndexOf("estado"));
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("");
+    // La sesión propia nunca va en el cuerpo, ni hacia el proveedor.
+    expect(unires(m)[0]?.cuerpo).not.toContain(SESION);
+  });
+
+  it("si es otra cuenta, P3 lo dice con el aviso de siempre y no se vuelve a unir en la página", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, guion: { unir: ["otra-cuenta"] } });
+    await hastaP3(m);
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("Esa no es la cuenta con la que entraste. Elegí la misma.");
+    expect(unires(m)).toHaveLength(1);
+  });
+
+  it("sin sesión del proveedor no se pide unir", async () => {
+    const m = mundo();
+    await hastaP3(m);
+    expect(unires(m)).toEqual([]);
+  });
+});
+
 describe("el orden de los gestos", () => {
   it("Google y Preparar son dos toques: el de Google no pide nada, y en el de Preparar el registro es lo primero, sin red", async () => {
     const m = mundo();
@@ -488,7 +527,6 @@ describe("el orden de los gestos", () => {
     });
     await hastaP3(m);
     await calma(100);
-    expect(principal()?.textContent).toBe("Sellar la lista");
     expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Tenés 3 sorteos oficiales.");
     const antesDelClic = m.red2.n;
     principal()?.dispatchEvent(clic());

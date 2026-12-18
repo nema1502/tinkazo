@@ -8,10 +8,11 @@
  * - si este aparato ya tiene su cuenta sembrada: dentro del navegador de una app gana la salida de la app (F2a, copiar el
  *   enlace y abrirlo en el navegador, donde vive la llave); en un aparato que sirve, sella con la llave; si el aparato ya no
  *   puede sellar o todavía no se miró, el camino de hoy;
- * - si no, se pide preparar el aparato solo a quien no usa la cuenta del proveedor (sin activarla y sin sorteos sellados con
- *   ella: los que selló con la llave en otro aparato no cuentan), en un aparato que puede (no el navegador de una app, no sin
- *   bloqueo de pantalla) y que no eligió Ahora no en los últimos 30 días. Quien ya sella con la cuenta del proveedor sigue como
- *   hoy (en la primera entrega, solo un enlace en el panel).
+ * - si no, se pide preparar el aparato en un aparato que puede (no el navegador de una app, no sin bloqueo de pantalla) y que no
+ *   eligió Ahora no en los últimos 30 días. Con el portero que avisa la bolsa única (`bolsaUnica`, #570), a todos: sus sorteos de
+ *   la cuenta del proveedor se usan también con la llave. Sin ese aviso (el portero de antes), solo a quien no usa la cuenta del
+ *   proveedor (sin activarla y sin sorteos sellados con ella: los que selló con la llave en otro aparato no cuentan), y quien ya
+ *   sella con ella sigue como hoy.
  *
  * Que el aparato sirve lo decide `aparatoSirveParaLaLlave`, la misma función que mira la precarga (`carga.ts`): el camino
  * nunca queda en la llave en un aparato donde el módulo no se baja.
@@ -50,6 +51,11 @@ export interface DatosDelCamino {
   yaSello: boolean;
   /** Eligió Ahora no hace menos de 30 días en este aparato. */
   ahoraNo: boolean;
+  /**
+   * El portero avisó que junta en una bolsa los sorteos de la persona y los de su cuenta del proveedor (#570): entonces la llave se
+   * ofrece también a quien ya la activó o ya selló con ella, sin que pierda nada. Sin el aviso, como antes.
+   */
+  bolsaUnica?: boolean;
 }
 
 /**
@@ -69,7 +75,8 @@ export function caminoDeSello(d: DatosDelCamino): Camino {
     return aparatoSirveParaLaLlave(d.aparato) ? "llave" : "proveedor";
   }
   if (!aparatoSirveParaLaLlave(d.aparato)) return "proveedor";
-  if (d.cuentaDelProveedorActiva || d.yaSello || d.ahoraNo) return "proveedor";
+  if (d.ahoraNo) return "proveedor";
+  if ((d.cuentaDelProveedorActiva || d.yaSello) && d.bolsaUnica !== true) return "proveedor";
   return "pedir-aparato";
 }
 
@@ -90,6 +97,8 @@ export interface LoQueSeSabeSinElModulo {
   ahoraNo: boolean;
   /** Ya selló con la cuenta del proveedor, si Mis sorteos ya se leyó. Sin el dato, no. */
   yaSello?: boolean;
+  /** El portero avisó la bolsa única (`bolsaUnica` de `DatosDelCamino`), si se sabe. Sin el dato, no. */
+  bolsaUnica?: boolean;
 }
 
 /**
@@ -110,6 +119,7 @@ export function puedeOfrecerseElAparato(d: LoQueSeSabeSinElModulo): boolean {
       cuentaDelProveedorActiva: d.redDeLaPagina === "mainnet" && d.activadaSinRed,
       yaSello: d.yaSello === true,
       ahoraNo: d.ahoraNo,
+      bolsaUnica: d.bolsaUnica === true,
     }) === "pedir-aparato"
   );
 }

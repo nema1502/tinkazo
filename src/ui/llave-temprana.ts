@@ -13,7 +13,7 @@ import { rpDeLaLlave } from "../llave/rp";
 import { aparatoYaMirado, revisarAparato } from "../llave/dispositivo";
 import { puedeOfrecerseElAparato } from "../llave/camino";
 import { activadaAntes, anotarActivada } from "../llave/activada";
-import { ahoraNoVigente, filaDeLaLlave, selladoConLlave } from "../llave/sin-resolver";
+import { ahoraNoVigente, bolsaUnicaRecordada, filaDeLaLlave, selladoConLlave } from "../llave/sin-resolver";
 
 /** La billetera del proveedor, ya bajada (con Google es la de la sesión), para mirar sin red si la cuenta está activada. */
 let billetera: typeof import("../stellar/wallet-pollar") | null = null;
@@ -85,6 +85,7 @@ export function ofertaEnJuego(red: "mainnet" | "testnet", quien: string | null, 
       activadaSinRed: red === "mainnet" && activadaSinRed(quien, almacen),
       yaSello: yaSelloConElProveedor(red, quien, almacen),
       ahoraNo: ahoraNoVigente(red, Date.now(), quien, almacen),
+      bolsaUnica: bolsaUnicaRecordada(red, Date.now(), almacen),
     });
   } catch {
     return false;

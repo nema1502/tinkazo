@@ -43,6 +43,7 @@ import { leerUltimoLedger } from "./rpc-llave";
 import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
 import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import { unionAlPreparar } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
 import { roundTime } from "../protocol/quicknet";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
@@ -55,6 +56,8 @@ export interface DatosDeLaPagina {
   cuentaDelProveedorActiva: boolean;
   /** La persona ya selló algún sorteo con la cuenta del proveedor (los de la llave no cuentan). */
   yaSello: boolean;
+  /** El portero avisó la bolsa única (#570): la llave se ofrece también a quien ya usa la cuenta del proveedor. Sin el dato, no. */
+  bolsaUnica?: boolean;
 }
 
 /** Lo que la página hace por la llave, dentro del toque que lo pide. */
@@ -109,6 +112,11 @@ export interface HoraDeLaRed {
 }
 
 export interface OpcionesDeLaLlave {
+  /**
+   * El token de la sesión del proveedor abierta en este navegador, o null si no hay (#570): al preparar el aparato se une esa cuenta
+   * de siempre con la persona de la llave (`unir-al-preparar.ts`). Sin esto, no se une nada.
+   */
+  tokenDelProveedor?: () => Promise<string | null>;
   /**
    * Quién está adentro del sitio ahora (la dirección de su sesión), o null sin nadie. Sin esta función no hay ninguna cuenta de este
    * aparato que usar: falla cerrado.
@@ -255,6 +263,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   const graciaAlVolverMs = o.tiempos?.graciaAlVolverMs ?? GRACIA_AL_VOLVER_MS;
   const red = ctx.fila.nombre;
   const almacen = (): AlmacenLocal | null => almacenEnUso(o.almacen);
+  /** Unir la cuenta de siempre de este navegador con la persona, una vez por página, al preparar el aparato (#570). */
+  const union = unionAlPreparar({ cliente: ctx.cliente, ...(o.tokenDelProveedor ? { tokenDelProveedor: o.tokenDelProveedor } : {}) });
   const idioma = o.idioma ?? ((): "es" | "en" => (getLang() === "en" ? "en" : "es"));
   const tx = (c: ClaveDeLaLlave): string => textoDeLaLlave(c, idioma());
   const persona = (): string | null => o.persona?.() ?? null;
@@ -354,6 +364,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       aparato,
       cuentaDelProveedorActiva: d.cuentaDelProveedorActiva,
       yaSello: d.yaSello,
+      bolsaUnica: d.bolsaUnica === true,
       ahoraNo: ahoraNoVigente(red, ahora(), persona(), almacen()),
     });
   }
@@ -1152,6 +1163,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
      */
     async function listo(mm: PantallaMontada): Promise<void> {
       mm.pintar({ p: "P3", sorteos: null, revision: "revisando" });
+      // Antes de leer cuántos tiene: la cuenta de siempre de este navegador se une a la persona, y su bolsa ya los cuenta.
+      if (sesion) await union.unir(sesion.sesion);
       let sorteos: number | null = null;
       const e = await leerEstado().catch(() => ({ quedan: null, regalo: null }));
       sorteos = e.quedan;
@@ -1176,7 +1189,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         if (alterada !== null) mm.pintar(fallo("F5b"));
         else if (fallasDeRevision >= 2) mm.pintar(fallo("F3"));
         // Pasado el tope, Sellar la lista se enciende igual: su toque muestra F3 con su salida, nunca un botón apagado sin fin.
-        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando" });
+        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando", ...(union.descartada() ? { otraCuenta: true as const } : {}) });
       };
       const oyente = (): void => {
         if (!mm.abierta || mm.actual.p !== "P3") oyentes.delete(oyente);

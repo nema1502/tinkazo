@@ -296,6 +296,37 @@ export function recordarLoQueAtiende(red: string, valor: { cupon: boolean; venta
   }
 }
 
+/**
+ * La clave del aviso de la bolsa única del portero (#570), en el almacén del navegador (`localStorage`): así lo leen también el botón
+ * de sellar antes de que baje lo de la llave (`llave-temprana.ts`) y las otras pestañas. Es del portero: no lleva a nadie.
+ */
+export const claveDeLaBolsaUnica = (red: string): string => `tinkazo.llave.${red}.bolsa`;
+
+/**
+ * Anota lo que dijo el portero de `red` sobre la bolsa única: con `true`, la hora; con `false` (un portero de antes, o uno que volvió
+ * a su versión anterior), lo borra. Nunca lanza.
+ */
+export function recordarBolsaUnica(red: string, bolsa: boolean, ahora: number, almacen: (LeerYEscribir & { removeItem?(clave: string): void }) | null): void {
+  try {
+    if (bolsa) almacen?.setItem(claveDeLaBolsaUnica(red), JSON.stringify({ desde: Math.floor(ahora) }));
+    else almacen?.removeItem?.(claveDeLaBolsaUnica(red));
+  } catch {
+    /* sin almacén o lleno: se vuelve a preguntar */
+  }
+}
+
+/** Si el portero de `red` dijo hace menos de 10 minutos que tiene la bolsa única. Sin el dato, no. Nunca lanza. */
+export function bolsaUnicaRecordada(red: string, ahora: number, almacen: SoloLeer | null): boolean {
+  try {
+    const texto = almacen?.getItem(claveDeLaBolsaUnica(red));
+    if (!texto) return false;
+    const x: unknown = JSON.parse(texto);
+    return typeof x === "object" && x !== null && vivo((x as Record<string, unknown>).desde, ahora, VIDA_DE_LO_QUE_ATIENDE_MS);
+  } catch {
+    return false;
+  }
+}
+
 /** Lo que contestó el portero de `red` hace menos de 10 minutos, o null. Nunca lanza. */
 export function loQueAtiendeRecordado(red: string, ahora: number, almacen: SoloLeer | null): { cupon: boolean; venta: boolean } | null {
   try {

@@ -15,7 +15,7 @@
 import { getLang, t } from "../i18n";
 import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
 import { cargarLlave, llaveCargada, precargarLlave } from "../llave/carga";
-import { APARATO_QUE_SIRVE, caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
+import { APARATO_QUE_SIRVE, aparatoSirveParaLaLlave, caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
 import { activadaAntes, anotarActivada } from "../llave/activada";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import { lineaDeLaEspera } from "../llave/espera";
@@ -41,7 +41,7 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { VIDA_DEL_PENDIENTE_MS, ahoraNoVigente, anotarMisCuentas, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -148,7 +148,46 @@ function datosDeLaPagina(): DatosDeLaPagina | null {
     // En la red de prueba la cuenta del proveedor no se activa: nunca cuenta como activada.
     cuentaDelProveedorActiva: red === "mainnet" ? (cache.activa.get(s.address) ?? true) : false,
     yaSello: cache.yaSello.get(s.address) ?? true,
+    // Con el portero que junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570), la llave se ofrece también a
+    // quien ya la usa. Sin el aviso, todavía no se sabe o es el portero de antes: como antes.
+    bolsaUnica: bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador()),
   };
+}
+
+/** Desde cuándo se puede volver a preguntar si el portero tiene la bolsa única (`preguntarLaBolsa`): una vez por página, o a los 2 minutos si no se supo. */
+let bolsaOtraVezDesde = 0;
+const BOLSA_OTRA_VEZ_MS = 2 * 60_000;
+
+/**
+ * Pregunta de fondo, una vez por página, si el portero junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570): la
+ * ruta de lo que atiende con la llave, sin sesión, con el cliente del módulo de la llave ya bajado (esta pregunta no lo baja: lo baja
+ * la precarga, en `pintarElBoton`). La respuesta queda en el navegador (`recordarBolsaUnica`) y, solo si cambió lo que se sabía, el
+ * botón se vuelve a pintar. Solo en la red principal, donde la cuenta del proveedor se activa. Si no se supo, se prueba en una
+ * pintada de 2 minutos después. Nunca lanza.
+ */
+function preguntarLaBolsa(alCambiar: () => void): void {
+  if (Date.now() < bolsaOtraVezDesde || network.name !== "mainnet") return;
+  try {
+    const cliente = llaveCargada() ? laLlave()?.contexto?.cliente : undefined;
+    if (!cliente) return;
+    bolsaOtraVezDesde = Number.POSITIVE_INFINITY;
+    const otraVez = (): void => void (bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_MS);
+    const red = network.name;
+    const antes = bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador());
+    void cliente
+      .conoceLoComprado()
+      .then((r) => {
+        if (r === "no-se-sabe") {
+          otraVez();
+          return;
+        }
+        recordarBolsaUnica(red, r.bolsa === true, Date.now(), almacenDelNavegador());
+        if (bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador()) !== antes) alCambiar();
+      })
+      .catch(otraVez);
+  } catch {
+    bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_MS;
+  }
 }
 
 /** Mis sorteos, ya bajado: con él, si la persona ya selló con la cuenta del proveedor se mira en cada pintada (una lectura del almacén). */
@@ -219,7 +258,10 @@ function leerDeFondo(alCambiar: () => void): void {
       // No bajó: se vuelve a probar en la próxima pintada. Mientras tanto no se ofrece a ciegas.
       .catch(() => void (bajandoHistoria = false));
   }
-  if (network.name === "mainnet" && ingresoDe(s.label) === "google") leerLaActivacion(s.address, alCambiar);
+  if (network.name === "mainnet" && ingresoDe(s.label) === "google") {
+    leerLaActivacion(s.address, alCambiar);
+    if (laLlaveEsParaQuienEntro() && aparatoSirveParaLaLlave(cache.aparato)) preguntarLaBolsa(alCambiar);
+  }
 }
 
 /** Lo más que se espera la lectura de la activación de la cuenta del proveedor: pasado eso no se sabe, y se vuelve a leer. */
@@ -319,7 +361,23 @@ const horaDeLaRed = {
  */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, ...(cache.aparato ? { aparato: cache.aparato } : {}) }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}) }) : null;
+}
+
+/** Lo más que se espera el token de la sesión del proveedor al preparar el aparato: sin él, no se une nada y todo sigue. */
+const TOPE_DEL_TOKEN_DEL_PROVEEDOR_MS = 2_000;
+
+/**
+ * El token de la sesión del proveedor de quien entró con Google por el proveedor (como hoy), para unir su cuenta de siempre con la
+ * persona de la llave al preparar el aparato (#570, `unir-al-preparar.ts`). Solo va al portero, en el cuerpo. Sin esa sesión, null.
+ */
+async function tokenDelProveedor(): Promise<string | null> {
+  const s = currentSession();
+  if (!s || viaDe(s.label) !== "google") return null;
+  const w = await import("../stellar/wallet-pollar");
+  // Lo que dice la billetera es de la sesión de ahora: si mientras tanto entró otra persona, no se usa.
+  const token = await w.pollarWallet.tokenDeSesion(TOPE_DEL_TOKEN_DEL_PROVEEDOR_MS);
+  return currentSession()?.address === s.address ? token : null;
 }
 
 /** Las salidas de una pantalla de la llave y a dónde vuelve el foco. Sin una lista de por medio, sellar no hace nada. */
@@ -451,6 +509,7 @@ function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cach
     cuentaDelProveedorActiva: datos.cuentaDelProveedorActiva,
     yaSello: datos.yaSello,
     ahoraNo: ahoraNoVigente(red, Date.now(), persona(), almacenDelNavegador()),
+    bolsaUnica: datos.bolsaUnica === true,
   });
 }
 
@@ -598,6 +657,10 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     if (cache.aparato && (preliminar === "llave" || preliminar === "pedir-aparato")) {
       precargarLlave({ ingreso: datos.ingreso, camino: preliminar, aparato: cache.aparato });
       cuandoLlegueElModulo(repintar, false);
+    } else if (cache.aparato && network.name === "mainnet" && !datos.bolsaUnica && caminoPreliminar({ ...datos, bolsaUnica: true }) === "pedir-aparato") {
+      // Quien ya usa la cuenta del proveedor recibe la oferta si el portero tiene la bolsa única (#570): para preguntarlo hace falta
+      // el módulo, que baja con la misma precarga (respeta el ahorro de datos).
+      precargarLlave({ ingreso: datos.ingreso, camino: "pedir-aparato", aparato: cache.aparato });
     }
     // Dentro de una app con la cuenta de este aparato: la pantalla que dice cómo salir (F2a) es del módulo. Se baja sin esperar
     // a la página quieta (la precarga no lo baja dentro de una app, donde la llave no anda).

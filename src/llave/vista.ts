@@ -24,8 +24,11 @@ export type Pantalla =
   | { p: "P2"; fase: "corre" | "probar" | "casi-listo" | "otra-pestana" }
   /** P2b: este aparato ya tiene la llave de la persona. */
   | { p: "P2b"; corre?: boolean }
-  /** P3: listo. `sorteos`: la cifra que dio el portero, o null si no se sabe. `revision`: el sello todavía se revisa o ya está. */
-  | { p: "P3"; sorteos: number | null; revision: "revisando" | "listo" }
+  /**
+   * P3: listo. `sorteos`: la cifra que dio el portero, o null si no se sabe. `revision`: el sello todavía se revisa o ya está.
+   * `otraCuenta` (#570): la cuenta de siempre de este navegador es de otro correo, y no se unió.
+   */
+  | { p: "P3"; sorteos: number | null; revision: "revisando" | "listo"; otraCuenta?: true }
   /** Una llave que quedó en el aparato sin cuenta: hay que borrarla antes de preparar otra. */
   | { p: "huerfana"; aviso: AvisoDeHuerfana }
   /**
@@ -236,7 +239,7 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
     case "P3": {
       const lineas = lineaDeSorteos(pantalla.sorteos);
       const principal: Boton = pantalla.revision === "listo" ? { accion: "sellar", texto: tx("llSellarLaLista") } : { accion: "sellar", texto: tx("llRevisando"), ocupado: true, apagado: true };
-      return { ...base, titulo: deAparato("p3Titulo"), lineas, principal };
+      return { ...base, titulo: deAparato("p3Titulo"), lineas, principal, ...(pantalla.otraCuenta ? { estado: tx("llErrOtraPersona") } : {}) };
     }
     case "recibido":
       return { ...base, titulo: tx("llRecibidoTitulo"), lineas: lineaDeSorteos(pantalla.sorteos), principal: { accion: "sellar", texto: tx("llSellarLaLista") } };

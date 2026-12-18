@@ -114,7 +114,7 @@ function llaveFalsa(
   o: {
     estado?: () => "revisando" | "listo";
     tocar?: (lista: unknown, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void) => Promise<unknown> | null;
-    camino?: (d: { yaSello: boolean; cuentaDelProveedorActiva: boolean }) => string;
+    camino?: (d: { yaSello: boolean; cuentaDelProveedorActiva: boolean; bolsaUnica?: boolean }) => string;
     seguir?: () => Promise<unknown>;
     vigilar?: (datos: () => unknown) => void;
     abrir?: () => void;
@@ -276,6 +276,24 @@ describe("el botón de sellar con la llave, vuelta 2 de la revisión", () => {
     document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
     expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
     expect(abiertos).toBe(1);
+  });
+
+  it("con el portero que avisa la bolsa única, la oferta sigue también para quien ya selló con la cuenta del proveedor (#570)", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    localStorage.setItem("tinkazo.llave.testnet.bolsa", JSON.stringify({ desde: Date.now() }));
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: (d) => ((d.yaSello || d.cuentaDelProveedorActiva) && d.bolsaUnica !== true ? "proveedor" : "pedir-aparato"), abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(abiertos).toBe(2);
+    // Sin el aviso (el portero de antes, o uno que volvió atrás), como siempre: ya selló, sigue por el camino de hoy.
+    localStorage.removeItem("tinkazo.llave.testnet.bolsa");
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    expect(abiertos).toBe(2);
   });
 
   it("sin el módulo y con un sello de la llave guardado para esta lista, el toque nunca sigue por el camino de hoy", async () => {
