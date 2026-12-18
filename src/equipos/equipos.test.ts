@@ -6,13 +6,13 @@ import { type Dependencias, escucharSala, type Sala } from "../sala/cliente";
 import { anotarEquipoEnSala, leerEstadoDeEquipo } from "../sala/equipos";
 import { borradorDelPrimerSorteo, guardarEquipoLocal, leerEquipoLocal, prepararPrimerSorteo, sorteoPropioLocal } from "./celular";
 import { cifrarEquipo, descifrarEquipo, revisarEquipo } from "./datos";
-import { direccionDelSorteo, enlaceDeRegistro, leerEnlaceDeRegistro } from "./enlace";
+import { direccionDelSorteo, enlaceDeRegistro, hashDelEquipo, leerEnlaceDeRegistro, leerEquipoDelEnlace } from "./enlace";
 import { parseModeValue } from "../stellar/config";
 import { aprobarYEnviar } from "./envio";
 import { etiquetaConCuenta, etiquetaDe, hayEtiquetas, paraMostrar, ponerEtiquetas } from "./etiquetas";
 import { accionSugerida, conCupon, contarPorEstado, estadoEfectivo, etiquetasDeEquipos, leToca, listaDesdeCupones, paraDarCupon } from "./estado";
 import { comoPago, cuentasActivas, cuponesEnviados, enviarTransaccion, leerCuenta, type Pago, pagosDeLaCuenta } from "./horizon";
-import { CUPON_MONTO, ES_CUENTA, EVENTO_POR_DEFECTO, type Equipo, MAX_NOTA_BYTES, TOPE_OPERACIONES, bytesDe, cuentaCorta, esCuenta, eventoValido, limpiarEquipo, memoCupon } from "./modelo";
+import { CUPON_MONTO, ES_CUENTA, EVENTO_POR_DEFECTO, type Equipo, MAX_NOTA_BYTES, TOPE_OPERACIONES, bytesDe, cuentaCorta, esCuenta, esCuentaPendiente, eventoValido, limpiarEquipo, memoCupon } from "./modelo";
 import { cuentasQueYaSortearon } from "./sorteos";
 import { ErrorDeCupones, armarCupones, leerCupones, tandas } from "./transacciones";
 
@@ -21,6 +21,8 @@ const cuenta = (): string => Keypair.random().publicKey();
 const EVENTO = cuenta();
 /** La misma cuenta con la última letra cambiada: tiene la forma, pero el final de control ya no cuadra. */
 const malEscrita = (g: string): string => `${g.slice(0, 55)}${g[55] === "A" ? "B" : "A"}`;
+/** Una cuenta en lugar del nombre provisorio: el enlace propio no la acepta. */
+const G_FALSA = cuenta();
 
 
 const equipo = (o: Partial<Equipo> & { n: number }): Equipo => ({
@@ -362,6 +364,16 @@ describe("a quién le toca el cupón", () => {
     expect(inactivos).toEqual([]);
     expect(malas.map((e) => e.n)).toEqual([7]);
   });
+  it("un equipo que se anotó sin cuenta queda aparte: ni entra a la tanda ni se marca como cuenta mal copiada (issue 575)", () => {
+    const sin = equipo({ n: 8, cuenta: `pendiente-${"a".repeat(22)}`, activa: null });
+    const { listos, inactivos, malas, sinCuenta } = paraDarCupon("cupon", [e1, sin, e2], new Map());
+    expect(listos.map((e) => e.n)).toEqual([1, 2]);
+    expect(inactivos).toEqual([]);
+    expect(malas).toEqual([]);
+    expect(sinCuenta.map((e) => e.n)).toEqual([8]);
+    expect(esCuentaPendiente(sin.cuenta)).toBe(true);
+    expect(esCuentaPendiente(e1.cuenta)).toBe(false);
+  });
   it("con sorteo propio, solo a los aceptados que ya sortearon", () => {
     const ev = new Map([
       [e1.cuenta, { yaSorteo: sorteo }],
@@ -542,6 +554,21 @@ describe("el celular del equipo", () => {
     expect(direccionDelSorteo("testnet", true)).toBe("/?red=prueba#sortear");
     // Sin el modo Oficial, la dirección de siempre.
     expect(direccionDelSorteo("testnet", false)).toBe("/#sortear");
+  });
+  it("el enlace propio de un equipo sin cuenta lleva su nombre provisorio y su llave después del #, y sigue abriendo la sala", () => {
+    const s = { id: "AbCd1234", clave: generarClave(), servicio: "https://s.tinkazo.app" };
+    const e = { cuenta: `pendiente-${"a".repeat(22)}`, llave: "L".repeat(22) };
+    const u = new URL(`${enlaceDeRegistro(s, "https://tinkazo.app")}`);
+    u.hash = hashDelEquipo(s.clave, e);
+    expect(u.search).not.toContain(e.llave);
+    expect(leerEnlaceDeRegistro(u.search, u.hash, "tinkazo.app")).toEqual(s);
+    expect(leerEquipoDelEnlace(u.hash)).toEqual(e);
+    // Sin equipo, el # es solo la clave: el enlace del QR de siempre.
+    expect(hashDelEquipo(s.clave, null)).toBe(s.clave);
+    expect(leerEquipoDelEnlace(`#${s.clave}`)).toBeNull();
+    // Algo que no tiene la forma no se toma por un equipo.
+    expect(leerEquipoDelEnlace(`#${s.clave}&equipo=${G_FALSA}&llave=${e.llave}`)).toBeNull();
+    expect(leerEquipoDelEnlace(`#${s.clave}&equipo=${e.cuenta}&llave=corta`)).toBeNull();
   });
   it("un servicio de otro lado solo se acepta en localhost", () => {
     const s = { id: "AbCd1234", clave: generarClave(), servicio: "http://127.0.0.1:8792" };

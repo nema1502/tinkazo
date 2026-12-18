@@ -3,7 +3,7 @@ import { cargaOpcional } from "./version-nueva";
 import "./equipos/equipos.css";
 import { equiposActivo } from "./equipos/bandera";
 import { cifrarEquipo } from "./equipos/datos";
-import { direccionDelSorteo, leerEnlaceDeRegistro } from "./equipos/enlace";
+import { type EquipoDelEnlace, direccionDelSorteo, hashDelEquipo, leerEnlaceDeRegistro, leerEquipoDelEnlace } from "./equipos/enlace";
 import { montarRegistro } from "./equipos/registro";
 import { onLangChange, texto } from "./idioma";
 import { enNavegadorDeApp } from "./navegador";
@@ -35,10 +35,31 @@ const hayGoogle = hayPollar && !deApp;
 if (hayGoogle && equiposActivo()) void cargaOpcional(import("./stellar/wallet-pollar").then((m) => m.precargarSdk()));
 
 const raiz = document.querySelector<HTMLElement>(".eqp");
+const sala = leerEnlaceDeRegistro(location.search, location.hash, location.hostname);
+/** La dirección de esta página con el equipo sin cuenta después de la clave (su enlace propio), o la del QR. */
+const direccionCon = (e: EquipoDelEnlace | null): string => `${location.origin}${location.pathname}${location.search}#${hashDelEquipo(sala?.clave ?? "", e)}`;
 if (raiz) {
   const registro = montarRegistro(raiz, {
     tx: texto,
-    sala: leerEnlaceDeRegistro(location.search, location.hash, location.hostname),
+    sala,
+    // El enlace propio de un equipo anotado sin cuenta: abierto en otro navegador, trae al equipo para poner la cuenta.
+    enlacePropio: leerEquipoDelEnlace(location.hash),
+    // La dirección queda con el enlace propio: el menú Abrir en el navegador de una app lleva al equipo con ella.
+    fijarEnlace: (e) => {
+      try {
+        history.replaceState(history.state, "", direccionCon(e));
+      } catch {
+        /* sin historial que tocar: el equipo sigue en este navegador */
+      }
+    },
+    // Mandarse el enlace propio (por ejemplo a un chat propio) con el menú de compartir del teléfono, sin copiar nada.
+    ...(typeof navigator.share === "function"
+      ? {
+          compartir: (e: EquipoDelEnlace) => {
+            void navigator.share({ title: texto("eqpTitulo"), url: direccionCon(e) }).catch(() => undefined);
+          },
+        }
+      : {}),
     activo: equiposActivo(),
     red: network.name,
     hayGoogle,

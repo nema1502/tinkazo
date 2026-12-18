@@ -1,4 +1,4 @@
-import { type Equipo, type EstadoEquipo, type ModoEquipos, esCuenta, rango } from "./modelo";
+import { type Equipo, type EstadoEquipo, type ModoEquipos, esCuenta, esCuentaPendiente, rango } from "./modelo";
 
 /**
  * Qué se sabe de un equipo y qué le toca, sin red ni DOM.
@@ -43,20 +43,27 @@ export function leToca(modo: ModoEquipos, e: Equipo, ev: Evidencia | undefined):
 
 /**
  * Los equipos a los que hay que mandarles el cupón: los que les toca, y cuya cuenta ya existe en la red.
- * Aparte quedan los inactivos (su cuenta todavía no existe) y los de cuenta mal escrita: una sola cuenta mala
- * haría fallar la transacción de todos, así que nunca entra a la tanda.
+ * Aparte quedan los inactivos (su cuenta todavía no existe), los de cuenta mal escrita (una sola cuenta mala
+ * haría fallar la transacción de todos, así que nunca entra a la tanda) y los que se anotaron sin cuenta y todavía
+ * no la pusieron (issue 575): la ponen desde su celular, y recién ahí les toca.
  */
-export function paraDarCupon(modo: ModoEquipos, equipos: readonly Equipo[], evidencias: Evidencias): { listos: Equipo[]; inactivos: Equipo[]; malas: Equipo[] } {
+export function paraDarCupon(
+  modo: ModoEquipos,
+  equipos: readonly Equipo[],
+  evidencias: Evidencias,
+): { listos: Equipo[]; inactivos: Equipo[]; malas: Equipo[]; sinCuenta: Equipo[] } {
   const listos: Equipo[] = [];
   const inactivos: Equipo[] = [];
   const malas: Equipo[] = [];
+  const sinCuenta: Equipo[] = [];
   for (const e of equipos) {
     if (!leToca(modo, e, evidencias.get(e.cuenta))) continue;
-    if (!esCuenta(e.cuenta)) malas.push(e);
+    if (esCuentaPendiente(e.cuenta)) sinCuenta.push(e);
+    else if (!esCuenta(e.cuenta)) malas.push(e);
     else if (e.activa === false) inactivos.push(e);
     else listos.push(e);
   }
-  return { listos, inactivos, malas };
+  return { listos, inactivos, malas, sinCuenta };
 }
 
 /** Los equipos con cupón, en el orden en que lo recibieron. */

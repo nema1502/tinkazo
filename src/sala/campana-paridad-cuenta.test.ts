@@ -45,6 +45,10 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
  * El 16 de diciembre de 2026 (issue 530, nombres de hasta 60 letras) cambió a propósito el cuerpo de la página del celular
  * (`paginaCelular`): el tope, sus tres avisos nuevos, el tope de marcas por letra, la coma y el tope de 40 sin la marca `t=60` del QR. Se cambiaron en este archivo solo las dos entradas de la página del
  * celular, una por recorrido, poniendo el cuerpo nuevo donde estaba el viejo. Ninguna otra respuesta ni cabecera cambia.
+ *
+ * El 18 de diciembre de 2026 (issue 575, anotar un equipo no pide cuenta) cambió a propósito el aviso de esa misma página, en
+ * español y en inglés: ya no dice que anotar a un equipo pide una cuenta. Se cambió ese texto en las mismas dos entradas, y
+ * nada más.
  */
 const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const RONDA = 40_000_000;

@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { T, setLang, t } from "../i18n";
-import { guardarEquipoLocal } from "./celular";
+import { guardarEquipoLocal, leerEquipoLocal, llaveDelCelular } from "./celular";
 import { generarClave } from "../sala/cifra";
 import { descifrarEquipo } from "./datos";
 import type { SalaDeRegistro } from "./enlace";
 import { type DepsDelRegistro, PREGUNTAR_CADA_MS, montarRegistro } from "./registro";
 import type { ConfigEquipos, EstadoEquipo } from "./modelo";
+import { TEXTOS as TEXTOS_DE_LA_SALA } from "../../workers/sala/src/pagina";
 
 /**
  * La página del celular del encargado (`equipos.html`), con el markup de verdad y la sala simulada: la cuenta, el
@@ -36,9 +37,15 @@ interface Mundo {
   altas: Array<{ cuenta: string; d: string; llave?: string; correccion?: string }>;
   reloj: { f: () => void; parado: boolean };
   fuera: { destino: string };
+  /** Lo que la página dejó en la dirección: el enlace propio del equipo sin cuenta, o nada. */
+  enlaces: Array<{ cuenta: string; llave: string } | null>;
+  /** Lo que se mandó a compartir. */
+  compartidos: Array<{ cuenta: string; llave: string }>;
 }
 
-async function montar(o: Partial<DepsDelRegistro> & { modo?: ConfigEquipos["modo"]; estado?: EstadoEquipo | null | "red"; config?: ConfigEquipos | null } = {}): Promise<Mundo> {
+async function montar(
+  o: Partial<DepsDelRegistro> & { modo?: ConfigEquipos["modo"]; estado?: EstadoEquipo | null | "red"; config?: ConfigEquipos | null; sinCuenta?: boolean } = {},
+): Promise<Mundo> {
   document.body.innerHTML = main;
   const raiz = document.querySelector<HTMLElement>(".eqp") as HTMLElement;
   const m: Mundo = {
@@ -48,6 +55,8 @@ async function montar(o: Partial<DepsDelRegistro> & { modo?: ConfigEquipos["modo
     altas: [],
     reloj: { f: () => undefined, parado: false },
     fuera: { destino: "" },
+    enlaces: [],
+    compartidos: [],
   };
   const local = memoria();
   m.deps = {
@@ -58,7 +67,8 @@ async function montar(o: Partial<DepsDelRegistro> & { modo?: ConfigEquipos["modo
     hayGoogle: true,
     cuentaRecordada: async () => null,
     entrarConGoogle: async () => cuenta(),
-    leerPublico: async () => ({ ok: true, config: o.config === undefined ? CONFIG(o.modo ?? "sorteo") : o.config, equipos: 0 }),
+    leerPublico: async () => ({ ok: true, config: o.config === undefined ? CONFIG(o.modo ?? "sorteo") : o.config, equipos: 0, ...(o.sinCuenta ? { sinCuenta: true } : {}) }),
+    fijarEnlace: (e) => void m.enlaces.push(e),
     anotar: async (_s, _i, c, d, llave, _dep, correccion) => {
       m.altas.push({ cuenta: c, d, llave, ...(correccion ? { correccion } : {}) });
       m.sala.estado = (o.modo ?? "sorteo") === "sorteo" ? "solicitud" : "aceptado";
@@ -119,6 +129,17 @@ describe("el markup de la página", () => {
   });
 });
 
+describe("lo que se lee de los equipos sin cuenta (issue 575)", () => {
+  it("ni la nota de quien organiza ni el aviso de la página de la sala dicen que anotar un equipo pide una cuenta", () => {
+    expect(T.es.eqB).not.toMatch(/con su cuenta/);
+    expect(T.en.eqB).not.toMatch(/with their account/);
+    expect(TEXTOS_DE_LA_SALA.es.aviso).not.toMatch(/pide una cuenta|entra con Google/);
+    expect(TEXTOS_DE_LA_SALA.en.aviso).not.toMatch(/needs an account|signs in with Google/);
+    for (const v of [T.en.eqB, TEXTOS_DE_LA_SALA.en.aviso]) expect(v).toMatch(/^[\x20-\x7e]+$/);
+    for (const v of [T.es.eqB, T.en.eqB, TEXTOS_DE_LA_SALA.es.aviso, TEXTOS_DE_LA_SALA.en.aviso]) expect(v).not.toMatch(/;|«|»|·|—/);
+  });
+});
+
 describe("antes de pedir nada", () => {
   it("un enlace incompleto lo dice", async () => {
     const m = await montar({ sala: null });
@@ -139,7 +160,8 @@ describe("antes de pedir nada", () => {
     expect(b.textContent).toBe(t("eqpReintentar"));
     caida = false;
     b.click();
-    await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
+    // Sin sesión en el celular, lo primero es el equipo (issue 575).
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
     expect(q<HTMLButtonElement>(m, "eqp-reintentar").hidden).toBe(true);
   });
   it("«Probar de nuevo» no lanza dos cargas a la vez, y la respuesta que vale es la de esa carga", async () => {
@@ -161,7 +183,7 @@ describe("antes de pedir nada", () => {
     await vi.waitFor(() => expect(llamadas).toBe(2));
     expect(b.disabled).toBe(true);
     soltar();
-    await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
     expect(llamadas).toBe(2);
   });
   it("una sala cerrada, una sala sin armar y una sin red se dicen distinto", async () => {
@@ -189,20 +211,208 @@ describe("antes de pedir nada", () => {
   });
 });
 
-describe("tu cuenta", () => {
-  it("sin cuenta, lo primero es la cuenta: la que recibe el cupón y cobra el premio", async () => {
-    const m = await montar();
+/**
+ * Issue 575: quien anota un equipo suele estar en una fila, con el celular. Lo primero que ve es el equipo, no la cuenta.
+ * La sala guarda a cada equipo por su cuenta (es la que recibe el cupón), así que el alta sigue llevándola: se pide al
+ * tocar Anotar, en el mismo toque, y solo si en este celular no hay una sesión abierta.
+ */
+describe("primero el equipo", () => {
+  it("sin sesión, lo primero es el formulario del equipo, con una línea que dice para qué es la cuenta", async () => {
+    for (const l of ["es", "en"] as const) {
+      setLang(l);
+      const m = await montar({ modo: "cupon" });
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+      const porQue = q(m, "eqp-por-que");
+      expect(porQue.hidden).toBe(false);
+      expect(porQue.textContent).toBe(T[l].eqpPorQue);
+      // El botón dice lo que va a pasar: anotar entrando con Google.
+      expect(q(m, "eqp-enviar").textContent).toBe(T[l].eqpAnotarConGoogle);
+      // Sin cuenta todavía, no hay cuenta que mostrar, y la salida para quien ya tiene una de Stellar está a mano.
+      expect(q(m, "eqp-tu-cuenta").hidden).toBe(true);
+      expect(q(m, "eqp-otra-cuenta").hidden).toBe(true);
+      expect(q(m, "eqp-ya-tengo").hidden).toBe(false);
+      expect(q(m, "eqp-ya-tengo").textContent).toBe(T[l].eqpOtraCuenta);
+    }
+  });
+
+  it("con sorteo propio el botón dice Pedir participar con Google", async () => {
+    const m = await montar({ modo: "sorteo" });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q(m, "eqp-enviar").textContent).toBe(t("eqpPedirConGoogle"));
+  });
+
+  it("Anotar abre Google en el mismo toque y, al volver, el equipo queda anotado sin otro toque", async () => {
+    const g = cuenta();
+    let entradas = 0;
+    const m = await montar({
+      modo: "cupon",
+      entrarConGoogle: async () => {
+        entradas++;
+        return g;
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(entradas).toBe(1);
+    expect(m.altas).toHaveLength(1);
+    expect(m.altas[0]?.cuenta).toBe(g);
+    expect(await descifrarEquipo(SALA.clave, m.altas[0]?.d ?? "")).toEqual({ nombre: "Los Cóndores", integrantes: ["Ana", "Beto", "Carla"] });
+    expect(q(m, "eqp-estado-t").textContent).toBe(t("eqpListo"));
+  });
+
+  it("con los nombres mal, no abre Google: primero se arregla el equipo", async () => {
+    let entradas = 0;
+    const m = await montar({
+      entrarConGoogle: async () => {
+        entradas++;
+        return cuenta();
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m, "Equipo", ["Ana"]);
+    expect(mensaje(m)).toBe(t("eqpErrPocos"));
+    expect(entradas).toBe(0);
+    expect(m.altas).toEqual([]);
+  });
+
+  it("si Google no deja entrar, lo dice, los nombres quedan escritos y se puede volver a tocar", async () => {
+    let motivo: string | null = "popup-closed";
+    const g = cuenta();
+    const m = await montar({
+      modo: "cupon",
+      entrarConGoogle: async () => {
+        if (motivo) throw new Error(motivo);
+        return g;
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpErrCerroVentana")));
+    expect(vista(m)).toBe("eqp-datos");
+    expect(q<HTMLInputElement>(m, "eqp-nombre").value).toBe("Los Cóndores");
+    const b = q<HTMLButtonElement>(m, "eqp-enviar");
+    expect(b.disabled).toBe(false);
+    expect(b.textContent).toBe(t("eqpAnotarConGoogle"));
+    motivo = null;
+    q<HTMLFormElement>(m, "eqp-form").requestSubmit();
+    await vi.waitFor(() => expect(m.altas).toHaveLength(1));
+    expect(m.altas[0]?.cuenta).toBe(g);
+  });
+
+  it("mientras se entra con Google, otro toque no abre otra entrada ni anota dos veces", async () => {
+    let soltar: (c: string) => void = () => undefined;
+    let entradas = 0;
+    const m = await montar({
+      modo: "cupon",
+      entrarConGoogle: () => {
+        entradas++;
+        return new Promise<string>((r) => (soltar = r));
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(entradas).toBe(1));
+    expect(q<HTMLButtonElement>(m, "eqp-enviar").disabled).toBe(true);
+    q<HTMLFormElement>(m, "eqp-form").requestSubmit();
+    soltar(cuenta());
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(entradas).toBe(1);
+    expect(m.altas).toHaveLength(1);
+  });
+
+  it("sin Google (el navegador de una app), Anotar lleva a la cuenta y, con la cuenta pegada, anota lo que estaba escrito", async () => {
+    const g = cuenta();
+    const m = await montar({ modo: "cupon", hayGoogle: false, enApp: true });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q(m, "eqp-enviar").textContent).toBe(t("eqpAnotar"));
+    await llenar(m);
     await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
+    expect(q(m, "eqp-en-app").hidden).toBe(false);
+    q<HTMLButtonElement>(m, "eqp-otra").click();
+    escribir(m, "eqp-g", g);
+    q<HTMLFormElement>(m, "eqp-form-cuenta").requestSubmit();
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(m.altas).toHaveLength(1);
+    expect(m.altas[0]?.cuenta).toBe(g);
+    expect(await descifrarEquipo(SALA.clave, m.altas[0]?.d ?? "")).toEqual({ nombre: "Los Cóndores", integrantes: ["Ana", "Beto", "Carla"] });
+  });
+
+  it("Ya tengo una cuenta de Stellar abre la dirección para pegar y vuelve al equipo con los nombres escritos", async () => {
+    const g = cuenta();
+    const m = await montar({ modo: "cupon" });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    escribir(m, "eqp-nombre", "Las Wawas");
+    escribir(m, "eqp-i0", "Ana");
+    escribir(m, "eqp-i1", "Nora");
+    q<HTMLButtonElement>(m, "eqp-ya-tengo").click();
+    expect(vista(m)).toBe("eqp-cuenta");
+    expect(q(m, "eqp-form-cuenta").hidden).toBe(false);
+    escribir(m, "eqp-g", g);
+    q<HTMLFormElement>(m, "eqp-form-cuenta").requestSubmit();
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q<HTMLInputElement>(m, "eqp-nombre").value).toBe("Las Wawas");
+    expect(q(m, "eqp-tu-cuenta").hidden).toBe(false);
+    expect(q(m, "eqp-por-que").hidden).toBe(true);
+    expect(q(m, "eqp-ya-tengo").hidden).toBe(true);
+    expect(q(m, "eqp-otra-cuenta").hidden).toBe(false);
+    expect(q(m, "eqp-enviar").textContent).toBe(t("eqpAnotar"));
+    // Eligió la cuenta, pero no tocó Anotar: nada sale solo.
+    expect(m.altas).toEqual([]);
+  });
+
+  it("con la sesión abierta en este celular no hay ningún paso de más: Anotar manda el equipo", async () => {
+    const g = cuenta();
+    let entradas = 0;
+    const m = await montar({
+      modo: "cupon",
+      cuentaRecordada: async () => g,
+      entrarConGoogle: async () => {
+        entradas++;
+        return cuenta();
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q(m, "eqp-por-que").hidden).toBe(true);
+    expect(q(m, "eqp-enviar").textContent).toBe(t("eqpAnotar"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(entradas).toBe(0);
+    expect(m.altas[0]?.cuenta).toBe(g);
+  });
+
+  it("si la cuenta con que entra ya tiene su equipo en la sala, muestra ese equipo y no anota otro encima", async () => {
+    const g = cuenta();
+    const m = await montar({ modo: "cupon", estado: "aceptado", entrarConGoogle: async () => g });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(m.altas).toEqual([]);
+  });
+});
+
+describe("tu cuenta", () => {
+  /** A la pantalla de la cuenta se llega desde el equipo: con Ya tengo una cuenta de Stellar, o con Anotar sin Google. */
+  async function hastaLaCuenta(m: Mundo): Promise<void> {
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    q<HTMLButtonElement>(m, "eqp-ya-tengo").click();
+    expect(vista(m)).toBe("eqp-cuenta");
+  }
+
+  it("la pantalla de la cuenta dice para qué es: la que recibe el cupón y cobra el premio", async () => {
+    const m = await montar();
+    await hastaLaCuenta(m);
     expect(m.raiz.querySelector("#eqp-cuenta p")?.textContent).toBe(T.es.eqpCuentaB);
     expect(q<HTMLButtonElement>(m, "eqp-google").hidden).toBe(false);
   });
-  it("entrar con Google lleva al equipo", async () => {
+  it("entrar con Google desde la cuenta vuelve al equipo, sin anotarlo solo", async () => {
     const g = cuenta();
     const m = await montar({ entrarConGoogle: async () => g });
-    await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
+    await hastaLaCuenta(m);
     q<HTMLButtonElement>(m, "eqp-google").click();
     await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
     expect(q(m, "eqp-tu-cuenta").textContent).toContain(`${g.slice(0, 4)}…${g.slice(-4)}`);
+    expect(m.altas).toEqual([]);
   });
   it("la ventana bloqueada o cerrada se dice, y se puede volver a intentar", async () => {
     let motivo = "popup-blocked";
@@ -211,7 +421,7 @@ describe("tu cuenta", () => {
         throw new Error(motivo);
       },
     });
-    await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
+    await hastaLaCuenta(m);
     q<HTMLButtonElement>(m, "eqp-google").click();
     await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpErrVentana")));
     motivo = "popup-closed";
@@ -226,6 +436,8 @@ describe("tu cuenta", () => {
     for (const l of ["es", "en"] as const) {
       setLang(l);
       const m = await montar({ enApp: true, hayGoogle: false });
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+      await llenar(m);
       await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
       const aviso = q(m, "eqp-en-app");
       expect(aviso.hidden).toBe(false);
@@ -237,19 +449,21 @@ describe("tu cuenta", () => {
   });
   it("sin navegador de app, el aviso no aparece", async () => {
     const m = await montar({ enApp: false });
-    await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
+    await hastaLaCuenta(m);
     expect(q(m, "eqp-en-app").hidden).toBe(true);
   });
-  it("sin Google en este sitio, solo queda pegar la cuenta", async () => {
+  it("sin Google en este sitio, solo queda pegar la cuenta, y el equipo no promete Google", async () => {
     const m = await montar({ hayGoogle: false });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q(m, "eqp-por-que").hidden).toBe(true);
+    await llenar(m);
     await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
     expect(q<HTMLButtonElement>(m, "eqp-google").hidden).toBe(true);
   });
   it("una cuenta de Stellar pegada: la mala se rechaza y la buena sigue", async () => {
     const g = cuenta();
     const m = await montar();
-    await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
-    q<HTMLButtonElement>(m, "eqp-otra").click();
+    await hastaLaCuenta(m);
     expect(q(m, "eqp-form-cuenta").hidden).toBe(false);
     escribir(m, "eqp-g", "GMALA");
     q<HTMLFormElement>(m, "eqp-form-cuenta").requestSubmit();
@@ -266,6 +480,7 @@ describe("tu cuenta", () => {
   it("una cuenta que el navegador ya recuerda salta ese paso", async () => {
     const m = await montar({ cuentaRecordada: async () => cuenta() });
     await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q(m, "eqp-tu-cuenta").hidden).toBe(false);
   });
 });
 
@@ -575,5 +790,596 @@ describe("corregir la cuenta y anotar otro equipo", () => {
     await vi.waitFor(() => expect(m.altas).toHaveLength(2));
     expect(m.altas[1]?.cuenta).toBe(g2);
     expect(m.altas[1]?.correccion).toBeUndefined();
+  });
+});
+
+/**
+ * Issue 575, con una sala que acepta equipos sin cuenta: anotarse no pide cuenta, permisos ni Google. El equipo queda
+ * anotado con un nombre provisorio y pone su cuenta después, desde la pantalla de su equipo o con su enlace propio.
+ */
+describe("anotarse sin cuenta", () => {
+  const PEND = /^pendiente-[A-Za-z0-9_-]{22}$/;
+
+  it("Anotar no abre Google ni pide cuenta: el equipo queda anotado y la pantalla dice que falta la cuenta", async () => {
+    for (const l of ["es", "en"] as const) {
+      setLang(l);
+      let entradas = 0;
+      const m = await montar({
+        modo: "cupon",
+        sinCuenta: true,
+        entrarConGoogle: async () => {
+          entradas++;
+          return cuenta();
+        },
+      });
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+      expect(q(m, "eqp-enviar").textContent).toBe(T[l].eqpAnotar);
+      expect(q(m, "eqp-por-que").hidden).toBe(false);
+      expect(q(m, "eqp-por-que").textContent).toBe(T[l].eqpPorQueDespues);
+      await llenar(m);
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+      expect(entradas).toBe(0);
+      expect(m.altas).toHaveLength(1);
+      expect(m.altas[0]?.cuenta).toMatch(PEND);
+      expect(await descifrarEquipo(SALA.clave, m.altas[0]?.d ?? "")).toEqual({ nombre: "Los Cóndores", integrantes: ["Ana", "Beto", "Carla"] });
+      expect(q(m, "eqp-estado-t").textContent).toBe(T[l].eqpListo);
+      expect(q(m, "eqp-estado-b").textContent).toBe(T[l].eqpFaltaCuentaB);
+      const poner = q<HTMLButtonElement>(m, "eqp-poner");
+      expect(poner.hidden).toBe(false);
+      expect(poner.textContent).toBe(T[l].eqpPonerCuenta);
+      // La dirección de la página queda con el enlace propio del equipo: abrirla en otro navegador trae al equipo.
+      expect(m.enlaces.at(-1)).toEqual({ cuenta: m.altas[0]?.cuenta, llave: m.altas[0]?.llave });
+    }
+  });
+
+  it("con sorteo propio, pedir participar tampoco pide cuenta", async () => {
+    const m = await montar({ modo: "sorteo", sinCuenta: true });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q(m, "eqp-enviar").textContent).toBe(t("eqpPedir"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(m.altas[0]?.cuenta).toMatch(PEND);
+    expect(q(m, "eqp-estado-t").textContent).toBe(t("eqpSolicitud"));
+    expect(q<HTMLButtonElement>(m, "eqp-sorteo").hidden).toBe(true);
+  });
+
+  it("Poner mi cuenta entra con Google y se la pone al mismo equipo, sin mandar los nombres otra vez", async () => {
+    const g = cuenta();
+    const m = await montar({ modo: "cupon", sinCuenta: true, entrarConGoogle: async () => g });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    const p = m.altas[0]?.cuenta;
+    q<HTMLButtonElement>(m, "eqp-poner").click();
+    await vi.waitFor(() => expect(m.altas).toHaveLength(2));
+    expect(m.altas[1]).toEqual({ cuenta: g, d: "", llave: m.altas[0]?.llave, correccion: p });
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(m, "eqp-poner").hidden).toBe(true));
+    expect(vista(m)).toBe("eqp-estado");
+    expect(q(m, "eqp-estado-b").textContent).toBe(t("eqpListoB"));
+    // Con la cuenta puesta, la dirección vuelve a ser la del QR.
+    expect(m.enlaces.at(-1)).toBeNull();
+  });
+
+  it("en el navegador de una app el equipo se anota igual; Poner mi cuenta lleva a pegarla, con el aviso de abrir esta página en el navegador", async () => {
+    const g = cuenta();
+    const m = await montar({ modo: "cupon", sinCuenta: true, hayGoogle: false, enApp: true });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(m.altas[0]?.cuenta).toMatch(PEND);
+    expect(q(m, "eqp-poner-b").hidden).toBe(false);
+    expect(q(m, "eqp-poner-b").textContent).toBe(t("eqpEnAppEquipo"));
+    q<HTMLButtonElement>(m, "eqp-poner").click();
+    expect(vista(m)).toBe("eqp-cuenta");
+    expect(q(m, "eqp-form-cuenta").hidden).toBe(false);
+    expect(q(m, "eqp-volver-cuenta").hidden).toBe(false);
+    escribir(m, "eqp-g", g);
+    q<HTMLFormElement>(m, "eqp-form-cuenta").requestSubmit();
+    await vi.waitFor(() => expect(m.altas).toHaveLength(2));
+    expect(m.altas[1]).toMatchObject({ cuenta: g, d: "", correccion: m.altas[0]?.cuenta });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+  });
+
+  it("el enlace propio abre al equipo en otro navegador y le deja poner la cuenta con su llave", async () => {
+    const g = cuenta();
+    const propio = { cuenta: `pendiente-${"q".repeat(22)}`, llave: "L".repeat(22) };
+    const m = await montar({ modo: "cupon", sinCuenta: true, estado: "aceptado", enlacePropio: propio, entrarConGoogle: async () => g });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(q<HTMLButtonElement>(m, "eqp-poner").hidden).toBe(false);
+    q<HTMLButtonElement>(m, "eqp-poner").click();
+    await vi.waitFor(() => expect(m.altas).toHaveLength(1));
+    expect(m.altas[0]).toEqual({ cuenta: g, d: "", llave: propio.llave, correccion: propio.cuenta });
+  });
+
+  it("de vuelta en el mismo celular se ve al equipo sin cuenta aunque haya una sesión abierta, y Poner mi cuenta usa esa sesión sin abrir Google", async () => {
+    const g = cuenta();
+    let entradas = 0;
+    const primera = await montar({ modo: "cupon", sinCuenta: true });
+    await vi.waitFor(() => expect(vista(primera)).toBe("eqp-datos"));
+    await llenar(primera);
+    await vi.waitFor(() => expect(vista(primera)).toBe("eqp-estado"));
+    const m = await montar({
+      modo: "cupon",
+      sinCuenta: true,
+      estado: "aceptado",
+      local: primera.deps.local,
+      cuentaRecordada: async () => g,
+      entrarConGoogle: async () => {
+        entradas++;
+        return cuenta();
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(q<HTMLButtonElement>(m, "eqp-poner").hidden).toBe(false);
+    q<HTMLButtonElement>(m, "eqp-poner").click();
+    await vi.waitFor(() => expect(m.altas).toHaveLength(1));
+    expect(entradas).toBe(0);
+    expect(m.altas[0]).toEqual({ cuenta: g, d: "", llave: primera.altas[0]?.llave, correccion: primera.altas[0]?.cuenta });
+  });
+
+  it("si quien organiza lo quitó, Poner mi cuenta lo dice y deja anotarlo otra vez", async () => {
+    let n = 0;
+    const m = await montar({
+      modo: "cupon",
+      sinCuenta: true,
+      anotar: async (_s, _i, c) => (n++ === 0 ? { ok: true, n: 1, estado: "aceptado" } : c ? { ok: false, motivo: "quitado" } : { ok: false, motivo: "forma" }),
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    q<HTMLButtonElement>(m, "eqp-poner").click();
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpQuitado")));
+    expect(vista(m)).toBe("eqp-datos");
+  });
+
+  it("un reintento tras un corte usa el mismo nombre provisorio: no se anota dos veces el mismo equipo", async () => {
+    let n = 0;
+    const altas: string[] = [];
+    const m = await montar({
+      modo: "cupon",
+      sinCuenta: true,
+      anotar: async (_s, _i, c) => {
+        altas.push(c);
+        return n++ === 0 ? { ok: false, motivo: "red" } : { ok: true, n: 1, estado: "aceptado" };
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpRed")));
+    q<HTMLFormElement>(m, "eqp-form").requestSubmit();
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(altas).toHaveLength(2);
+    expect(altas[0]).toMatch(PEND);
+    expect(altas[1]).toBe(altas[0]);
+  });
+
+  it("con dónde compartirlo, el equipo sin cuenta puede mandarse su enlace propio", async () => {
+    const m = await montar({ modo: "cupon", sinCuenta: true, compartir: (e) => void m.compartidos.push(e) });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    const b = q<HTMLButtonElement>(m, "eqp-compartir");
+    expect(b.hidden).toBe(false);
+    expect(b.textContent).toBe(t("eqpCompartirEquipo"));
+    b.click();
+    expect(m.compartidos).toEqual([{ cuenta: m.altas[0]?.cuenta, llave: m.altas[0]?.llave }]);
+  });
+
+  it("Anotar otro equipo en una sala que acepta equipos sin cuenta vuelve al formulario vacío, y el siguiente es otro equipo", async () => {
+    const m = await montar({ modo: "cupon", sinCuenta: true });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    q<HTMLButtonElement>(m, "eqp-otro").click();
+    expect(vista(m)).toBe("eqp-datos");
+    expect(q<HTMLInputElement>(m, "eqp-nombre").value).toBe("");
+    await llenar(m, "Los Cuervos");
+    await vi.waitFor(() => expect(m.altas).toHaveLength(2));
+    expect(m.altas[1]?.cuenta).toMatch(PEND);
+    expect(m.altas[1]?.cuenta).not.toBe(m.altas[0]?.cuenta);
+    expect(m.altas[1]?.correccion).toBeUndefined();
+  });
+});
+
+/** Lo que encontró la revisión del cambio de orden: lo escrito no se pierde, y cada error dice lo que de verdad falló. */
+describe("lo escrito no se pierde", () => {
+  it("si la cuenta con que entra ya tenía un equipo, lo dice; y Cambiar los nombres trae lo que se había escrito", async () => {
+    const g = cuenta();
+    const m = await montar({ modo: "cupon", estado: "aceptado", entrarConGoogle: async () => g });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m, "Las Wawas", ["Ana", "Nora"]);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(m.altas).toEqual([]);
+    expect(mensaje(m)).toBe(t("eqpYaTieneEquipo"));
+    q<HTMLButtonElement>(m, "eqp-cambiar").click();
+    expect(vista(m)).toBe("eqp-datos");
+    expect(q<HTMLInputElement>(m, "eqp-nombre").value).toBe("Las Wawas");
+    expect(q<HTMLInputElement>(m, "eqp-i1").value).toBe("Nora");
+  });
+
+  it("Usar otra cuenta conserva los nombres escritos", async () => {
+    const g = cuenta();
+    const m = await montar({ modo: "cupon", cuentaRecordada: async () => g, leerEstado: async () => null });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    escribir(m, "eqp-nombre", "Las Wawas");
+    escribir(m, "eqp-i0", "Ana");
+    escribir(m, "eqp-i1", "Nora");
+    q<HTMLButtonElement>(m, "eqp-otra-cuenta").click();
+    expect(vista(m)).toBe("eqp-cuenta");
+    q<HTMLButtonElement>(m, "eqp-otra").click();
+    escribir(m, "eqp-g", cuenta());
+    q<HTMLFormElement>(m, "eqp-form-cuenta").requestSubmit();
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q<HTMLInputElement>(m, "eqp-nombre").value).toBe("Las Wawas");
+    expect(q<HTMLInputElement>(m, "eqp-i1").value).toBe("Nora");
+  });
+
+  it("si Google deja entrar pero el alta falla, no dice que falló Google", async () => {
+    const m = await montar({
+      modo: "cupon",
+      entrarConGoogle: async () => cuenta(),
+      cifrar: async () => {
+        throw new Error("sin cifrado en este navegador");
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpErrOtro")));
+    expect(q<HTMLInputElement>(m, "eqp-nombre").value).toBe("Los Cóndores");
+    expect(q<HTMLButtonElement>(m, "eqp-enviar").disabled).toBe(false);
+  });
+
+  it("mientras Google está abierto, Ya tengo una cuenta no lleva a otra parte", async () => {
+    let soltar: (c: string) => void = () => undefined;
+    const m = await montar({ modo: "cupon", entrarConGoogle: () => new Promise<string>((r) => (soltar = r)) });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    q<HTMLButtonElement>(m, "eqp-ya-tengo").click();
+    expect(vista(m)).toBe("eqp-datos");
+    soltar(cuenta());
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(m.altas).toHaveLength(1);
+  });
+
+  it("desde la pantalla de la cuenta se vuelve al equipo con lo escrito", async () => {
+    const m = await montar({ modo: "cupon", hayGoogle: false, enApp: true });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
+    const volver = q<HTMLButtonElement>(m, "eqp-volver-cuenta");
+    expect(volver.hidden).toBe(false);
+    expect(volver.textContent).toBe(t("eqpVolverAlEquipo"));
+    volver.click();
+    expect(vista(m)).toBe("eqp-datos");
+    expect(q<HTMLInputElement>(m, "eqp-nombre").value).toBe("Los Cóndores");
+    expect(m.altas).toEqual([]);
+  });
+
+  it("Volver después de Anotar otro equipo lleva al formulario vacío, no a un equipo que ya no está", async () => {
+    const m = await montar({ modo: "cupon", cuentaRecordada: async () => cuenta(), leerEstado: async () => null });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    q<HTMLButtonElement>(m, "eqp-otro").click();
+    expect(vista(m)).toBe("eqp-cuenta");
+    q<HTMLButtonElement>(m, "eqp-volver-cuenta").click();
+    expect(vista(m)).toBe("eqp-datos");
+  });
+
+  it("en una sala que todavía pide cuenta, el navegador de una app avisa desde el equipo, antes de escribir", async () => {
+    const m = await montar({ modo: "cupon", hayGoogle: false, enApp: true });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(q(m, "eqp-por-que").hidden).toBe(false);
+    expect(q(m, "eqp-por-que").textContent).toBe(t("eqpEnApp"));
+  });
+});
+
+/**
+ * La revisión de anotarse sin cuenta: el equipo pone su cuenta desde otro navegador, un mismo celular anota a varios
+ * equipos sin cuenta, y la cuenta de la sesión ya tiene otro equipo. Nada se pierde y nada se anota dos veces.
+ */
+describe("anotarse sin cuenta, con otro navegador y con varios equipos", () => {
+  /** Una sala que recuerda a qué cuenta se movió cada nombre provisorio, como la de verdad. Anota lo que recibe de todos los navegadores. */
+  function salaQueMueve(modo: ConfigEquipos["modo"] = "cupon") {
+    const altas: Mundo["altas"] = [];
+    const filas = new Map<string, EstadoEquipo>();
+    const movidos = new Map<string, string>();
+    const leer = (c: string): string => (filas.has(c) ? c : (movidos.get(c) ?? c));
+    return {
+      altas,
+      filas,
+      movidos,
+      anotar: (async (_s: string, _i: string, c: string, d: string, llave: string, _dep: unknown, correccion?: string) => {
+        altas.push({ cuenta: c, d, llave, ...(correccion ? { correccion } : {}) });
+        const quien = leer(c);
+        const desde = correccion ? leer(correccion) : undefined;
+        if (desde && desde !== quien && filas.has(desde)) {
+          if (filas.has(quien)) return { ok: false, motivo: "ocupada" };
+          filas.set(quien, filas.get(desde) as EstadoEquipo);
+          filas.delete(desde);
+          movidos.set(desde, quien);
+        } else if (!filas.has(quien)) {
+          if (!d) return { ok: false, motivo: "quitado" };
+          filas.set(quien, modo === "sorteo" ? "solicitud" : "aceptado");
+        }
+        return { ok: true, n: 1, estado: filas.get(quien) as EstadoEquipo, ...(quien !== c ? { cuenta: quien } : {}) };
+      }) as DepsDelRegistro["anotar"],
+      leerEstado: (async (_s: string, _i: string, c: string) => {
+        const quien = leer(c);
+        const e = filas.get(quien);
+        return e ? { n: 1, estado: e, ...(quien !== c ? { cuenta: quien } : {}) } : null;
+      }) as DepsDelRegistro["leerEstado"],
+    };
+  }
+
+  /** Anota un equipo sin cuenta en un celular y devuelve su nombre provisorio y su llave. */
+  async function anotadoSinCuenta(o: Partial<DepsDelRegistro> = {}, nombre = "Los Cóndores"): Promise<{ m: Mundo; sala: ReturnType<typeof salaQueMueve>; p: string; llave: string }> {
+    const sala = salaQueMueve();
+    const m = await montar({ modo: "cupon", sinCuenta: true, anotar: sala.anotar, leerEstado: sala.leerEstado, ...o });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m, nombre);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    const alta = sala.altas.at(-1);
+    return { m, sala, p: alta?.cuenta ?? "", llave: alta?.llave ?? "" };
+  }
+
+  it("si la cuenta se puso desde otro navegador, este celular la adopta: no dice que lo quitaron ni lo deja anotar otra vez", async () => {
+    const { m, sala, p, llave } = await anotadoSinCuenta();
+    // En el otro navegador, con el enlace propio, se pone la cuenta.
+    const g = cuenta();
+    const otro = await montar({ modo: "cupon", sinCuenta: true, anotar: sala.anotar, leerEstado: sala.leerEstado, enlacePropio: { cuenta: p, llave }, entrarConGoogle: async () => g });
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(otro, "eqp-poner").hidden).toBe(false));
+    q<HTMLButtonElement>(otro, "eqp-poner").click();
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(otro, "eqp-poner").hidden).toBe(true));
+    expect(sala.filas.has(g)).toBe(true);
+    // De vuelta en el celular donde se anotó, la próxima pregunta trae la cuenta.
+    m.reloj.f();
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(m, "eqp-poner").hidden).toBe(true));
+    expect(vista(m)).toBe("eqp-estado");
+    expect(mensaje(m)).not.toBe(t("eqpQuitado"));
+    expect(q(m, "eqp-estado-b").textContent).toBe(t("eqpListoB"));
+    expect(leerEquipoLocal(SALA.id, m.deps.local)).toMatchObject({ cuenta: g, nombre: "Los Cóndores" });
+    expect(m.enlaces.at(-1)).toBeNull();
+    // Cambiar los nombres manda la cuenta de verdad: no se anota otro equipo con el nombre provisorio.
+    q<HTMLButtonElement>(m, "eqp-cambiar").click();
+    await llenar(m, "Los Cóndores del Sur");
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(sala.altas.at(-1)?.cuenta).toBe(g);
+    expect([...sala.filas.keys()]).toEqual([g]);
+  });
+
+  it("al recargar el celular donde se anotó, con la cuenta ya puesta en otro lado, muestra al equipo con su cuenta", async () => {
+    const { m, sala, p } = await anotadoSinCuenta();
+    const g = cuenta();
+    sala.filas.set(g, sala.filas.get(p) as EstadoEquipo);
+    sala.filas.delete(p);
+    sala.movidos.set(p, g);
+    const otra = await montar({ modo: "cupon", sinCuenta: true, anotar: sala.anotar, leerEstado: sala.leerEstado, local: m.deps.local });
+    await vi.waitFor(() => expect(vista(otra)).toBe("eqp-estado"));
+    expect(mensaje(otra)).not.toBe(t("eqpQuitado"));
+    expect(q<HTMLButtonElement>(otra, "eqp-poner").hidden).toBe(true);
+    expect(leerEquipoLocal(SALA.id, otra.deps.local)?.cuenta).toBe(g);
+  });
+
+  it("Anotar otro equipo no pierde al primero: su pantalla queda a un toque, también al recargar", async () => {
+    const { m, sala, p } = await anotadoSinCuenta();
+    q<HTMLButtonElement>(m, "eqp-otro").click();
+    await llenar(m, "Los Cuervos");
+    await vi.waitFor(() => expect(sala.altas).toHaveLength(2));
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    const otros = (mm: Mundo): HTMLButtonElement[] => [...q(mm, "eqp-otros").querySelectorAll<HTMLButtonElement>("button")];
+    expect(q(m, "eqp-otros").hidden).toBe(false);
+    expect(otros(m).map((b) => b.textContent)).toEqual([t("eqpVerOtro").replace("{nombre}", "Los Cóndores")]);
+    // Al recargar sigue ahí.
+    const recarga = await montar({ modo: "cupon", sinCuenta: true, anotar: sala.anotar, leerEstado: sala.leerEstado, local: m.deps.local });
+    await vi.waitFor(() => expect(vista(recarga)).toBe("eqp-estado"));
+    expect(otros(recarga).map((b) => b.textContent)).toEqual([t("eqpVerOtro").replace("{nombre}", "Los Cóndores")]);
+    // Un toque lleva al primero, con su Poner mi cuenta y su enlace propio en la dirección.
+    otros(recarga)[0]?.click();
+    await vi.waitFor(() => expect(recarga.enlaces.at(-1)?.cuenta).toBe(p));
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(recarga, "eqp-poner").hidden).toBe(false));
+    expect(vista(recarga)).toBe("eqp-estado");
+    expect(otros(recarga).map((b) => b.textContent)).toEqual([t("eqpVerOtro").replace("{nombre}", "Los Cuervos")]);
+    // Con la cuenta puesta, ese equipo deja de estar entre los que esperan la suya.
+    q<HTMLButtonElement>(recarga, "eqp-poner").click();
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(recarga, "eqp-poner").hidden).toBe(true));
+    expect(sala.altas.at(-1)?.correccion).toBe(p);
+    expect(otros(recarga).map((b) => b.textContent)).toEqual([t("eqpVerOtro").replace("{nombre}", "Los Cuervos")]);
+  });
+
+  it("si la cuenta de la sesión ya tiene otro equipo, lo dice, no lo pisa y lleva a elegir otra cuenta", async () => {
+    const g = cuenta();
+    const h = cuenta();
+    let entradas = 0;
+    const { m, sala, p } = await anotadoSinCuenta();
+    sala.filas.set(g, "aceptado");
+    const otra = await montar({
+      modo: "cupon",
+      sinCuenta: true,
+      anotar: sala.anotar,
+      leerEstado: sala.leerEstado,
+      local: m.deps.local,
+      cuentaRecordada: async () => g,
+      entrarConGoogle: async () => {
+        entradas++;
+        return h;
+      },
+    });
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(otra, "eqp-poner").hidden).toBe(false));
+    q<HTMLButtonElement>(otra, "eqp-poner").click();
+    await vi.waitFor(() => expect(mensaje(otra)).toBe(t("eqpErrOcupada")));
+    expect(sala.filas.has(p)).toBe(true);
+    // La pantalla de la cuenta, con Google y con la salida de pegar otra: la que llegue se le pone a este equipo.
+    expect(vista(otra)).toBe("eqp-cuenta");
+    expect(q(otra, "eqp-google").hidden).toBe(false);
+    expect(q(otra, "eqp-otra").hidden).toBe(false);
+    q<HTMLButtonElement>(otra, "eqp-google").click();
+    await vi.waitFor(() => expect(entradas).toBe(1));
+    await vi.waitFor(() => expect(sala.filas.has(h)).toBe(true));
+    expect(sala.filas.has(g)).toBe(true);
+    await vi.waitFor(() => expect(vista(otra)).toBe("eqp-estado"));
+    expect(q<HTMLButtonElement>(otra, "eqp-poner").hidden).toBe(true);
+  });
+
+  it("con el enlace propio en otro navegador y la cuenta pegada, al recargar se ve al equipo y se puede corregir con la misma llave", async () => {
+    const { sala, p, llave } = await anotadoSinCuenta();
+    const g = cuenta();
+    const local = memoria();
+    // Este navegador ya tenía su propia llave para la sala: la del enlace no la reemplaza, y el equipo sigue con la suya.
+    const propia = llaveDelCelular(SALA.id, local);
+    const otro = await montar({ modo: "cupon", sinCuenta: true, hayGoogle: false, anotar: sala.anotar, leerEstado: sala.leerEstado, enlacePropio: { cuenta: p, llave }, local });
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(otro, "eqp-poner").hidden).toBe(false));
+    expect(llaveDelCelular(SALA.id, local)).toBe(propia);
+    q<HTMLButtonElement>(otro, "eqp-poner").click();
+    escribir(otro, "eqp-g", g);
+    q<HTMLFormElement>(otro, "eqp-form-cuenta").requestSubmit();
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(otro, "eqp-poner").hidden).toBe(true));
+    // La recarga ya no trae el enlace propio (la dirección volvió a ser la del QR) ni una sesión: lo recuerda este navegador.
+    const recarga = await montar({ modo: "cupon", sinCuenta: true, hayGoogle: false, anotar: sala.anotar, leerEstado: sala.leerEstado, local });
+    await vi.waitFor(() => expect(vista(recarga)).toBe("eqp-estado"));
+    q<HTMLButtonElement>(recarga, "eqp-cambiar").click();
+    await llenar(recarga, "Los Cóndores");
+    await vi.waitFor(() => expect(sala.altas).toHaveLength(3));
+    expect(sala.altas[2]).toMatchObject({ cuenta: g, llave });
+    await vi.waitFor(() => expect(vista(recarga)).toBe("eqp-estado"));
+    expect(mensaje(recarga)).not.toBe(t("eqpErrAjena"));
+  });
+
+  it("la llave de un enlace propio no queda como la de este navegador: el equipo que se anota después lleva la suya", async () => {
+    const { sala, p, llave } = await anotadoSinCuenta();
+    const local = memoria();
+    const otro = await montar({ modo: "cupon", sinCuenta: true, anotar: sala.anotar, leerEstado: sala.leerEstado, enlacePropio: { cuenta: p, llave }, local });
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(otro, "eqp-poner").hidden).toBe(false));
+    expect(local.getItem("tinkazo.equipo.llaves") ?? "").not.toContain(llave);
+    q<HTMLButtonElement>(otro, "eqp-otro").click();
+    await llenar(otro, "Los Cuervos");
+    await vi.waitFor(() => expect(sala.altas).toHaveLength(2));
+    expect(sala.altas[1]?.llave).not.toBe(llave);
+    expect(llaveDelCelular(SALA.id, local)).not.toBe(llave);
+  });
+
+  it("si el alta entró pero la respuesta no llegó, al recargar se ve al equipo y no se anota otro", async () => {
+    const sala = salaQueMueve();
+    let primera = true;
+    const anotar: DepsDelRegistro["anotar"] = async (...a) => {
+      const r = await sala.anotar(...a);
+      if (!primera) return r;
+      primera = false;
+      return { ok: false, motivo: "red" };
+    };
+    const m = await montar({ modo: "cupon", sinCuenta: true, anotar, leerEstado: sala.leerEstado });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpRed")));
+    const recarga = await montar({ modo: "cupon", sinCuenta: true, anotar, leerEstado: sala.leerEstado, local: m.deps.local });
+    await vi.waitFor(() => expect(vista(recarga)).toBe("eqp-estado"));
+    expect(q<HTMLButtonElement>(recarga, "eqp-poner").hidden).toBe(false);
+    expect(recarga.enlaces.at(-1)).toEqual({ cuenta: sala.altas[0]?.cuenta, llave: sala.altas[0]?.llave });
+    expect(leerEquipoLocal(SALA.id, recarga.deps.local)).toMatchObject({ cuenta: sala.altas[0]?.cuenta, nombre: "Los Cóndores" });
+    expect(sala.altas).toHaveLength(1);
+    expect(sala.filas.size).toBe(1);
+  });
+
+  it("si el alta no entró, al recargar lo escrito sigue y el reintento lleva el mismo nombre provisorio", async () => {
+    const sala = salaQueMueve();
+    const llamadas: string[] = [];
+    const anotar: DepsDelRegistro["anotar"] = async (...a) => {
+      llamadas.push(a[2]);
+      return llamadas.length === 1 ? { ok: false, motivo: "red" } : sala.anotar(...a);
+    };
+    const m = await montar({ modo: "cupon", sinCuenta: true, anotar, leerEstado: sala.leerEstado });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpRed")));
+    const recarga = await montar({ modo: "cupon", sinCuenta: true, anotar, leerEstado: sala.leerEstado, local: m.deps.local });
+    await vi.waitFor(() => expect(vista(recarga)).toBe("eqp-datos"));
+    expect(q<HTMLInputElement>(recarga, "eqp-nombre").value).toBe("Los Cóndores");
+    expect(q<HTMLInputElement>(recarga, "eqp-i1").value).toBe("Beto");
+    q<HTMLFormElement>(recarga, "eqp-form").requestSubmit();
+    await vi.waitFor(() => expect(vista(recarga)).toBe("eqp-estado"));
+    expect(llamadas[1]).toBe(llamadas[0]);
+    expect(sala.filas.size).toBe(1);
+    // Ya anotado, el siguiente equipo es otro.
+    q<HTMLButtonElement>(recarga, "eqp-otro").click();
+    await llenar(recarga, "Los Cuervos");
+    await vi.waitFor(() => expect(llamadas).toHaveLength(3));
+    expect(llamadas[2]).not.toBe(llamadas[0]);
+  });
+
+  it("con una sesión que tarda en volver, el formulario del equipo se ve enseguida y Anotar no la espera", async () => {
+    const m = await montar({ modo: "cupon", sinCuenta: true, hayCuentaGuardada: () => true, cuentaRecordada: () => new Promise<string | null>(() => undefined) });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    expect(mensaje(m)).toBe("");
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(m.altas[0]?.cuenta).toMatch(/^pendiente-/);
+  });
+
+  it("si la sesión vuelve antes de tocar Anotar, se anota con esa cuenta y lo escrito queda", async () => {
+    const g = cuenta();
+    let soltar: (c: string | null) => void = () => undefined;
+    const m = await montar({ modo: "cupon", sinCuenta: true, hayCuentaGuardada: () => true, cuentaRecordada: () => new Promise<string | null>((r) => (soltar = r)) });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    escribir(m, "eqp-nombre", "Los Cóndores");
+    soltar(g);
+    await vi.waitFor(() => expect(q(m, "eqp-tu-cuenta").hidden).toBe(false));
+    expect(vista(m)).toBe("eqp-datos");
+    expect(q<HTMLInputElement>(m, "eqp-nombre").value).toBe("Los Cóndores");
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(m.altas[0]?.cuenta).toBe(g);
+  });
+
+  it("un equipo sin cuenta se ve enseguida aunque la sesión tarde, y Poner mi cuenta la usa cuando llega", async () => {
+    const g = cuenta();
+    const primera = await montar({ modo: "cupon", sinCuenta: true });
+    await vi.waitFor(() => expect(vista(primera)).toBe("eqp-datos"));
+    await llenar(primera);
+    await vi.waitFor(() => expect(vista(primera)).toBe("eqp-estado"));
+    let soltar: (c: string | null) => void = () => undefined;
+    let entradas = 0;
+    const m = await montar({
+      modo: "cupon",
+      sinCuenta: true,
+      estado: "aceptado",
+      local: primera.deps.local,
+      hayCuentaGuardada: () => true,
+      cuentaRecordada: () => new Promise<string | null>((r) => (soltar = r)),
+      entrarConGoogle: async () => {
+        entradas++;
+        return cuenta();
+      },
+    });
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(m, "eqp-poner").hidden).toBe(false));
+    soltar(g);
+    await new Promise((r) => setTimeout(r, 0));
+    q<HTMLButtonElement>(m, "eqp-poner").click();
+    await vi.waitFor(() => expect(m.altas).toHaveLength(1));
+    expect(entradas).toBe(0);
+    expect(m.altas[0]).toMatchObject({ cuenta: g, correccion: primera.altas[0]?.cuenta });
+  });
+
+  it("con sorteo propio, si quien organiza lo acepta antes de que tenga cuenta, el celular lo dice", async () => {
+    const m = await montar({ modo: "sorteo", sinCuenta: true });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(q(m, "eqp-estado-t").textContent).toBe(t("eqpSolicitud")));
+    m.sala.estado = "aceptado";
+    m.reloj.f();
+    await vi.waitFor(() => expect(q(m, "eqp-estado-t").textContent).toBe(t("eqpAceptadoSinCuentaT")));
+    expect(q<HTMLButtonElement>(m, "eqp-sorteo").hidden).toBe(true);
+    expect(q<HTMLButtonElement>(m, "eqp-poner").hidden).toBe(false);
+  });
+
+  it("sin entrada con Google no promete que la cuenta se crea sola", async () => {
+    for (const l of ["es", "en"] as const) {
+      setLang(l);
+      const m = await montar({ modo: "cupon", sinCuenta: true, hayGoogle: false });
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+      await llenar(m);
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+      expect(q(m, "eqp-estado-b").textContent).toBe(T[l].eqpFaltaCuentaPegarB);
+      expect(T[l].eqpFaltaCuentaPegarB).not.toMatch(/sola|created for you/);
+    }
   });
 });

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Anotá a tu equipo, en Tinkazo</title>
 <meta name="robots" content="noindex" />
-<meta name="description" content="Anotá a tu equipo en el sorteo de un evento: entrás con tu cuenta, escribís el nombre del equipo y sus integrantes, y quien organiza te da el cupón." />
+<meta name="description" content="Anotá a tu equipo en el sorteo de un evento: escribís el nombre del equipo y sus integrantes, y la cuenta que recibe el cupón la ponés después." />
 <meta property="og:title" content="Anotá a tu equipo" />
 <meta property="og:description" content="Anotá a tu equipo en el sorteo del evento." />
 <meta property="og:type" content="website" />
@@ -51,7 +51,7 @@
       <h1 data-i="eqpTitulo">Anotá a tu equipo</h1>
       <p class="eqp-msg" id="eqp-msg" role="status" aria-live="polite"></p>
 
-      <!-- 1. Tu cuenta: la que recibe el cupón y cobra el premio. -->
+      <!-- La cuenta: la que recibe el cupón y cobra el premio. Se pide al tocar Anotar, si en este celular no hay sesión. -->
       <section id="eqp-cuenta" hidden aria-labelledby="eqp-cuenta-t">
         <h2 id="eqp-cuenta-t" data-i="eqpCuentaT">Tu cuenta</h2>
         <p data-i="eqpCuentaB">Tu cuenta recibe el cupón y cobra el premio si tu equipo gana. Si todavía no tenés una, se crea sola cuando entrás con Google.</p>
@@ -63,9 +63,10 @@
           <input id="eqp-g" type="text" class="mono" maxlength="56" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i-ph="eqpCuentaPh" placeholder="G…" />
           <button class="ghost" type="submit" data-i="eqpUsar">Usar esta cuenta</button>
         </form>
+        <button class="enlace eqp-suave" type="button" id="eqp-volver-cuenta" hidden data-i="eqpVolverAlEquipo">Volver</button>
       </section>
 
-      <!-- 2. El equipo: su nombre y hasta cinco integrantes. -->
+      <!-- El equipo: su nombre y hasta cinco integrantes. Es lo primero que se ve. -->
       <section id="eqp-datos" hidden>
         <p class="eqp-cuenta mono" id="eqp-tu-cuenta"></p>
         <button class="enlace eqp-suave" type="button" id="eqp-otra-cuenta" data-i="eqpCambiarCuenta">Usar otra cuenta</button>
@@ -78,19 +79,28 @@
           <input id="eqp-i2" type="text" maxlength="30" autocomplete="off" spellcheck="false" />
           <input id="eqp-i3" type="text" maxlength="30" autocomplete="off" spellcheck="false" />
           <input id="eqp-i4" type="text" maxlength="30" autocomplete="off" spellcheck="false" />
+          <!-- Sin cuenta todavía: para qué es, dicho justo antes de pedirla al tocar Anotar. -->
+          <small id="eqp-por-que" hidden></small>
           <button class="primary" type="submit" id="eqp-enviar">Anotar al equipo</button>
+          <button class="enlace eqp-suave" type="button" id="eqp-ya-tengo" hidden data-i="eqpOtraCuenta">Ya tengo una cuenta de Stellar</button>
         </form>
         <small data-i="eqpAviso">El nombre del equipo y los de sus integrantes se ven en la pantalla del evento y se borran a las 10 horas. En la red queda solo tu cuenta.</small>
         <small><a href="/terminos.html" data-i="eqpTerminos">Términos</a></small>
       </section>
 
-      <!-- 3. En qué punto está el equipo. -->
+      <!-- En qué punto está el equipo. -->
       <section id="eqp-estado" hidden aria-live="polite">
         <h2 id="eqp-estado-t"></h2>
         <p id="eqp-estado-b"></p>
+        <!-- Anotado sin cuenta: lo que falta para recibir el cupón, y cómo ponerla. -->
+        <button class="primary" type="button" id="eqp-poner" hidden></button>
+        <small id="eqp-poner-b" hidden></small>
+        <button class="ghost eqp-btn" type="button" id="eqp-compartir" hidden></button>
         <button class="primary" type="button" id="eqp-sorteo" hidden></button>
         <small id="eqp-sorteo-b" hidden></small>
         <a class="ghost eqp-btn" id="eqp-comprobante" href="/#mis-sorteos" hidden></a>
+        <!-- Los otros equipos que este celular anotó sin cuenta: cada uno a un toque, para ponerle la suya. -->
+        <div id="eqp-otros" hidden></div>
         <button class="enlace eqp-suave" type="button" id="eqp-cambiar" data-i="eqpCambiar">Cambiar los nombres del equipo</button>
         <button class="enlace eqp-suave" type="button" id="eqp-otro" data-i="eqpOtroEquipo">Anotar otro equipo</button>
       </section>

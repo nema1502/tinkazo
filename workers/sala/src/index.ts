@@ -27,9 +27,15 @@
  * Los equipos de un evento (el registro con cuenta de `equipos.html` en el sitio):
  *   PUT    /v1/sala/<id>/config            Authorization: Bearer <token>   JSON {modo, evento, cuenta} → 204
  *   GET    /v1/sala/<id>/publico           sin token: cómo es el registro y cuántos equipos van → 200 {config, equipos}
- *                                           (en una sala de campaña contesta {config: null, equipos: 0})
+ *                                           (en una sala de campaña contesta {config: null, equipos: 0}; con el registro
+ *                                           armado suma sinCuenta: true, que dice que esta sala acepta equipos sin cuenta)
  *   POST   /v1/sala/<id>/equipos           JSON {cuenta, d, llave, correccion?}, con d cifrado con la clave del QR (solo desde el sitio) → 201 {n, estado}; con correccion (la cuenta anterior que la página lleva) mueve la fila del mismo celular a la cuenta nueva, y 409 «cupon» si el cupón ya está entregado
  *                                           (una cuenta ya anotada solo se reescribe con la misma llave: si no, 409 {"error":"ajena"})
+ *                                           (sin cuenta todavía, cuenta es un nombre provisorio `pendiente-…`; para ponerle
+ *                                           la cuenta va la cuenta con correccion = ese nombre y sin d, y si el equipo ya no
+ *                                           está, 409 {"error":"quitado"}; si la cuenta ya tiene otro equipo de ese celular,
+ *                                           409 {"error":"ocupada"}. Un nombre provisorio que ya tiene su cuenta lleva a
+ *                                           ese equipo, y la respuesta suma {cuenta})
  *   GET    /v1/sala/<id>/equipos?desde=V   Authorization: Bearer <token>   → 200 [{n, cuenta, d, estado, v}]
  *   GET    /v1/sala/<id>/equipos/<cuenta>  sin token: en qué punto está ese equipo → 200 {n, estado}
  *                                           (en una sala de campaña contesta siempre 404, como si el equipo no estuviera)
@@ -135,6 +141,7 @@ import {
   VentanaPorMinuto,
   diaUtc,
   equipoCifradoValido,
+  esCuentaPendiente,
   esCuentaValida,
   esEstadoEquipo,
   grupoDeIp,
@@ -148,7 +155,7 @@ import {
 import type { EstadoDeLista, RondaDeSala } from "./logica";
 import type { AltasPorHora, ConfigEquipos, EstadoEquipo } from "./logica";
 import { paginaCelular } from "./pagina";
-import { ES_LLAVE, anotarEquipo as anotarEnRegistro, crearTablasDeEquipos, quitarEquipo as quitarDelRegistro, siguienteVersion } from "./registro";
+import { ES_LLAVE, anotarEquipo as anotarEnRegistro, crearTablasDeEquipos, equipoDeCuenta, quitarEquipo as quitarDelRegistro, siguienteVersion } from "./registro";
 import type { Ejecutar } from "./registro";
 import { FORMA_NOMBRES, anotarNombre, crearTablasDeNombres, leerNombres, type NombreDeSala } from "./nombres";
 import {
@@ -728,7 +735,9 @@ export type Resultado<T = object> =
         | "no-es-de-personas"
         | "sin-codigos"
         | "personas-apagadas"
-        | "cupon";
+        | "cupon"
+        | "quitado"
+        | "ocupada";
     }
   | { ok: false; motivo: "cupo-conexion" | "rechazos"; esperaS: number; por?: "persona" | "conexion" };
 
@@ -1562,19 +1571,24 @@ export class Sala extends DurableObject<Env> {
    * celular, se queda esa y la de la cuenta anterior se quita y se avisa como equipo quitado. Con otra llave (o sin ella) se rechaza y
    * lo que estaba queda igual.
    */
-  async anotarEquipo(cuenta: string, d: string, llave: string, ip: string, correccion?: string): Promise<Resultado<{ n: number; estado: EstadoEquipo }>> {
+  async anotarEquipo(cuenta: string, d: string | undefined, llave: string, ip: string, correccion?: string): Promise<Resultado<{ n: number; estado: EstadoEquipo; cuenta: string }>> {
     if (!this.dato("huella")) return { ok: false, motivo: "no-existe" };
     // En campaña solo se anota por el alta con sesión verificada: el token no abre otra puerta ni saca a nadie sin motivo.
     if (this.esCampana()) return { ok: false, motivo: "campana" };
     const config = this.config();
     if (!config) return { ok: false, motivo: "sin-registro" };
-    const r = await anotarEnRegistro(this.sql, { cuenta, d, llave, ip, ahora: Date.now(), modo: config.modo, ...(correccion ? { correccion } : {}) }, () => this.equiposPorMinuto.intentar(Date.now()));
+    const r = await anotarEnRegistro(
+      this.sql,
+      { cuenta, ...(d !== undefined ? { d } : {}), llave, ip, ahora: Date.now(), modo: config.modo, ...(correccion ? { correccion } : {}) },
+      () => this.equiposPorMinuto.intentar(Date.now()),
+    );
     if (!r.ok) return r;
     // Si la corrección cayó en una cuenta que ya tenía fila, la de la cuenta anterior se quitó: la pantalla la saca
     // igual que cuando quien organiza quita un equipo.
     if (r.quitado !== undefined) this.avisar({ t: "equipo-quitado", n: r.quitado });
-    this.avisar({ t: "equipo", v: r.v, n: r.n, cuenta, d, estado: r.estado });
-    return { ok: true, n: r.n, estado: r.estado };
+    // La cuenta con que quedó: la que vino, o la que ya había puesto el equipo si vino su nombre provisorio.
+    this.avisar({ t: "equipo", v: r.v, n: r.n, cuenta: r.cuenta, d: r.d, estado: r.estado });
+    return { ok: true, n: r.n, estado: r.estado, cuenta: r.cuenta };
   }
 
   /** Los equipos que cambiaron desde la versión `desde`, para quien tiene el token. */
@@ -1593,18 +1607,19 @@ export class Sala extends DurableObject<Env> {
   }
 
   /** En qué punto está el equipo de esta cuenta. Lo pregunta el celular de su encargado. */
-  async equipoDe(cuenta: string): Promise<Resultado<{ n: number; estado: string }>> {
+  async equipoDe(cuenta: string): Promise<Resultado<{ n: number; estado: string; cuenta: string }>> {
     if (!this.dato("huella")) return { ok: false, motivo: "no-existe" };
     // En una campaña las anotadas son personas: con solo el id de la sala no se dice nada de nadie, ni que está ni su número.
     // Contesta igual que una sala sin ese equipo. Cada celular consulta lo suyo por `campana/yo`, con su llave.
     if (this.esCampana()) return { ok: false, motivo: "no-existe" };
-    let fila: { n: number; estado: string } | undefined;
+    let fila: { n: number; estado: string; cuenta: string } | null = null;
     try {
-      fila = this.ctx.storage.sql.exec<{ n: number; estado: string }>("SELECT n, estado FROM equipos WHERE cuenta = ?", cuenta).toArray()[0];
+      // Por un nombre provisorio que ya tiene su cuenta contesta el equipo, con la cuenta que puso (issue 575).
+      fila = equipoDeCuenta(this.sql, cuenta);
     } catch {
       /* sala anterior a los equipos */
     }
-    return fila ? { ok: true, n: fila.n, estado: fila.estado } : { ok: false, motivo: "no-existe" };
+    return fila ? { ok: true, n: fila.n, estado: fila.estado, cuenta: fila.cuenta } : { ok: false, motivo: "no-existe" };
   }
 
   /** Quien organiza cambia el punto en que está un equipo: lo ve el celular de su encargado. */
@@ -1940,6 +1955,8 @@ const MOTIVOS: Record<string, number> = {
   "sin-registro": 409,
   ajena: 409,
   cupon: 409,
+  quitado: 409,
+  ocupada: 409,
   repetido: 409,
   correcciones: 429,
   "cupo-conexion": 429,
@@ -2417,7 +2434,9 @@ const rutas = {
       }
       if (partes[3] === "publico" && partes.length === 4 && req.method === "GET") {
         const r = await salaDe(id).publico();
-        return r.ok ? json({ config: r.config, equipos: r.equipos }, 200, h) : falla(r, h);
+        // sinCuenta: esta sala acepta equipos sin cuenta (issue 575). La página lo mira antes de anotar sin cuenta, así el
+        // sitio y la sala se pueden desplegar en cualquier orden.
+        return r.ok ? json({ config: r.config, equipos: r.equipos, ...(r.config ? { sinCuenta: true } : {}) }, 200, h) : falla(r, h);
       }
 
       // El archivo firmado es público. El pase nuevo y los cambios de fase piden el token de quien organiza.
@@ -2756,14 +2775,24 @@ const rutas = {
         if (partes.length === 4 && req.method === "POST") {
           if (!origenPermitido(origen)) return json({ error: "origen" }, 403, h);
           const cuerpo = (await leerJson(req, MAX_CUERPO_EQUIPO)) as { cuenta?: unknown; d?: unknown; llave?: unknown; correccion?: unknown } | null;
-          if (!cuerpo || typeof cuerpo.cuenta !== "string" || !esCuentaValida(cuerpo.cuenta) || !equipoCifradoValido(cuerpo.d)) return json({ error: "forma" }, 400, h);
+          // Una cuenta, o el nombre provisorio de un equipo que se anota sin cuenta (issue 575).
+          const esQuien = (x: unknown): x is string => esCuentaValida(x) || esCuentaPendiente(x);
+          if (!cuerpo || !esQuien(cuerpo.cuenta)) return json({ error: "forma" }, 400, h);
           // La llave del celular: sin ella no hay forma de probar después que es el mismo celular.
           if (typeof cuerpo.llave !== "string" || !ES_LLAVE.test(cuerpo.llave)) return json({ error: "forma" }, 400, h);
-          // La corrección (la cuenta anterior que la página lleva): si viene, tiene que ser una cuenta; mal formada, el pedido no entra.
+          // La corrección (la cuenta anterior que la página lleva): si viene, tiene que ser una cuenta o un nombre
+          // provisorio; mal formada, el pedido no entra. Un nombre provisorio no reemplaza a otro equipo: solo se corrige a sí mismo.
           const correccion = typeof cuerpo.correccion === "string" && cuerpo.correccion !== "" ? cuerpo.correccion : undefined;
-          if (correccion !== undefined && !esCuentaValida(correccion)) return json({ error: "forma" }, 400, h);
-          const r = await salaDe(id).anotarEquipo(cuerpo.cuenta, cuerpo.d, cuerpo.llave, req.headers.get("CF-Connecting-IP") ?? "sin-ip", correccion);
-          return r.ok ? json({ n: r.n, estado: r.estado }, 201, h) : falla(r, h);
+          if (correccion !== undefined && !esQuien(correccion)) return json({ error: "forma" }, 400, h);
+          if (correccion !== undefined && esCuentaPendiente(cuerpo.cuenta) && correccion !== cuerpo.cuenta) return json({ error: "forma" }, 400, h);
+          // Sin los datos, el pedido solo pone la cuenta a un equipo que ya está y todavía no la tenía: lleva su nombre
+          // provisorio como corrección y una cuenta de verdad. Mover a un equipo de una cuenta a otra lleva sus datos.
+          const soloCuenta = cuerpo.d === undefined && esCuentaPendiente(correccion) && esCuentaValida(cuerpo.cuenta);
+          if (!soloCuenta && !equipoCifradoValido(cuerpo.d)) return json({ error: "forma" }, 400, h);
+          const d = soloCuenta ? undefined : (cuerpo.d as string);
+          const r = await salaDe(id).anotarEquipo(cuerpo.cuenta, d, cuerpo.llave, req.headers.get("CF-Connecting-IP") ?? "sin-ip", correccion);
+          // Si vino el nombre provisorio de un equipo que ya puso su cuenta, se dice cuál es: el celular la adopta.
+          return r.ok ? json({ n: r.n, estado: r.estado, ...(r.cuenta !== cuerpo.cuenta ? { cuenta: r.cuenta } : {}) }, 201, h) : falla(r, h);
         }
         if (partes.length === 4 && req.method === "GET") {
           const desde = Math.max(0, Math.floor(Number(url.searchParams.get("desde") ?? "0")) || 0);
@@ -2771,9 +2800,10 @@ const rutas = {
           return r.ok ? json(r.equipos, 200, h) : falla(r, h);
         }
         const quien = partes[4] ?? "";
-        if (partes.length === 5 && req.method === "GET" && esCuentaValida(quien)) {
+        if (partes.length === 5 && req.method === "GET" && (esCuentaValida(quien) || esCuentaPendiente(quien))) {
           const r = await salaDe(id).equipoDe(quien);
-          return r.ok ? json({ n: r.n, estado: r.estado }, 200, h) : falla(r, h);
+          // Por el nombre provisorio de un equipo que ya puso su cuenta, también la cuenta: el celular donde se anotó la adopta.
+          return r.ok ? json({ n: r.n, estado: r.estado, ...(r.cuenta !== quien ? { cuenta: r.cuenta } : {}) }, 200, h) : falla(r, h);
         }
         if (partes.length === 5 && (req.method === "PUT" || req.method === "DELETE")) {
           const n = Number(quien);

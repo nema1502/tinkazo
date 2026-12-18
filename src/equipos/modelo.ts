@@ -95,6 +95,21 @@ export const ES_CUENTA = /^G[A-Z2-7]{55}$/;
  */
 export const esCuenta = (x: unknown): x is string => esDireccionG(x);
 
+/**
+ * Un equipo que se anotó sin cuenta todavía (issue 575): en lugar de la cuenta, la sala guarda este nombre provisorio,
+ * `pendiente-` y 16 bytes al azar que inventa el celular. No es una cuenta: nunca recibe un cupón ni entra a la lista.
+ * El equipo pone su cuenta después, desde su celular o con su enlace propio (`workers/sala/src/logica.ts`).
+ */
+export const ES_CUENTA_PENDIENTE = /^pendiente-[A-Za-z0-9_-]{22,43}$/;
+export const esCuentaPendiente = (x: unknown): x is string => typeof x === "string" && ES_CUENTA_PENDIENTE.test(x);
+
+/** Un nombre provisorio nuevo, al azar. */
+export function nuevaCuentaPendiente(): string {
+  let bin = "";
+  for (const b of crypto.getRandomValues(new Uint8Array(16))) bin += String.fromCharCode(b);
+  return `pendiente-${btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+
 /** Los bytes de un texto en UTF-8. */
 export const bytesDe = (s: string): number => new TextEncoder().encode(s).length;
 

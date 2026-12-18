@@ -496,6 +496,48 @@ describe("con sorteo propio: el cupón solo va a quien ya sorteó", () => {
     expect(error).toContain(t("eqNoActivas").replace("{n}", "1"));
   });
 
+  it("un equipo que se anotó sin cuenta se ve con lo que le falta, sin preguntar a la red por él, y al dar los cupones se dice quién espera su cuenta (issue 575)", async () => {
+    const m = mundo();
+    const preguntadas: string[] = [];
+    const activas = m.deps.activas;
+    m.deps.activas = async (cs) => {
+      preguntadas.push(...cs);
+      return activas(cs);
+    };
+    const p = await abrirRegistro(m, "cupon");
+    const buena = cuenta();
+    const sin = `pendiente-${"b".repeat(22)}`;
+    await equipoLlega(m, 1, buena, "Los Cóndores", "aceptado");
+    await equipoLlega(m, 2, sin, "Las Wawas", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(2));
+    const fila2 = filas(p).find((f) => f.dataset.n === "2") as HTMLElement;
+    expect(fila2.textContent).toContain(t("eqSinCuentaFila"));
+    expect(fila2.textContent).not.toContain(t("eqCuentaMala"));
+    expect(fila2.querySelector("a.eq-cuenta")).toBeNull();
+    await p.revisar(true);
+    expect(preguntadas).not.toContain(sin);
+    expect($q(p, "#eq-progreso").textContent ?? "").toContain("Las Wawas");
+    m.deps.aprobar = async () => {
+      m.pagos.push(pago(1, buena));
+      return { tipo: "enviado", hash: "TXHASH" };
+    };
+    await p.darCupones();
+    expect(m.armadas).toEqual([[buena]]);
+    const nota = $q(p, "#eq-progreso").textContent ?? "";
+    expect(nota).toContain(t("eqCuponesListos").replace("{n}", "1"));
+    expect(nota).toContain(t("eqSinCuentaNota").replace("{quienes}", "Las Wawas"));
+  });
+
+  it("si el único que queda espera su cuenta, no se arma nada y se dice que le falta la cuenta", async () => {
+    const m = mundo();
+    const p = await abrirRegistro(m, "cupon");
+    await equipoLlega(m, 1, `pendiente-${"c".repeat(22)}`, "Las Wawas", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    await p.darCupones();
+    expect(m.armadas).toEqual([]);
+    expect($q(p, "#eq-error").textContent).toBe(t("eqSinCuentaNota").replace("{quienes}", "Las Wawas"));
+  });
+
   it("un error que no es de conexión no se muestra como «No hay conexión»", async () => {
     const m = mundo();
     const p = await abrirRegistro(m, "cupon");
