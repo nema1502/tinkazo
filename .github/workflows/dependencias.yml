@@ -1,0 +1,34 @@
+# La revisión de dependencias de cada pedido: compara las dependencias del pedido con las de main
+# (las que lee el grafo de dependencias de GitHub en los manifiestos del repositorio y en los
+# flujos) y avisa si una nueva o una que sube trae un aviso de seguridad conocido. Solo avisa: el resultado va al resumen de la
+# corrida, no deja comentarios en el pedido y el trabajo termina en verde. Los pedidos se unen solo
+# con todas las comprobaciones en verde, así que un rojo acá frenaría también lo que no tiene
+# nada que ver.
+#
+# Corre con `pull_request` y nunca con `pull_request_target`, con permiso de solo lectura. La acción
+# va fijada por el SHA completo de su commit, con la versión en un comentario, como en ci.yml.
+name: Dependencias
+
+on:
+  pull_request:
+
+# Ningún permiso a nivel del flujo: el trabajo pide el suyo.
+permissions: {}
+
+jobs:
+  revision:
+    name: Revisión de dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # warn-only deja el trabajo en verde aunque encuentre un aviso. continue-on-error cubre lo
+      # que warn-only no cubre: que el servicio de GitHub que compara las dependencias no responda.
+      - name: Comparar las dependencias con las de main
+        continue-on-error: true
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          warn-only: true
+          comment-summary-in-pr: never
+          show-patched-versions: true

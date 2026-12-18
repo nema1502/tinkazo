@@ -1,0 +1,74 @@
+# Las etiquetas de zona que se ponen solas en cada pedido, según las carpetas que toca. Lo usa el
+# trabajo `zonas` de .github/workflows/pedido.yml. El reparto es el de la tabla de zonas de
+# CONTRIBUTING.md: lo que no figura ahí no recibe etiqueta, y la dirección la pone al revisar si
+# hace falta. Si cambia la tabla, cambia esto: scripts/flujos-del-pedido.test.mjs comprueba que
+# cada archivo y carpeta de la tabla reciba la etiqueta de su fila.
+#
+# Cada etiqueta lleva `any`: alcanza con que se cumpla uno de sus grupos. Un grupo
+# `all-globs-to-any-file` pide que un mismo archivo cumpla todos sus patrones: así la interfaz de
+# src/ui/ es del frente salvo lo que la tabla le da a la dirección.
+
+zona:frente:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'index.html'
+              - 'src/styles.css'
+              - 'juegos.html'
+              - 'precios.html'
+              - 'como-funciona.html'
+              - 'historia.html'
+              - 'seguridad.html'
+              - 'terminos.html'
+              - 'marca.html'
+              - 'sorteo-en-clase.html'
+              - 'sorteo-para-eventos.html'
+              - 'sorteo-para-meetup.html'
+              - 'sorteo-verificable.html'
+              - 'ruleta-de-nombres.html'
+              - 'src/games/**'
+              - 'crear-campana.html'
+              - 'src/campana/crear/**'
+              - 'public/juegos/**'
+              - 'src/sound.ts'
+              - 'src/music.ts'
+              - 'src/sonidos/**'
+      - changed-files:
+          - all-globs-to-any-file:
+              - 'src/ui/**'
+              - '!src/ui/freeze*.ts'
+              - '!src/ui/espera*.ts'
+              - '!src/ui/sello-seguro*.ts'
+              - '!src/ui/anchor*.ts'
+              - '!src/ui/wallet-ui*.ts'
+
+zona:servicios:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'workers/**'
+              - '.github/workflows/**'
+              - '.github/dependabot.yml'
+              - '.github/labeler.yml'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'scripts/metricas-cadena.mjs'
+              - 'docs/metricas/**'
+
+zona:dirección:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'contracts/**'
+              - 'src/protocol/**'
+              - 'docs/protocolo.md'
+              - 'docs/vectors.json'
+              - 'src/ui/freeze*.ts'
+              - 'src/ui/espera*.ts'
+              - 'src/ui/sello-seguro*.ts'
+              - 'src/ui/anchor*.ts'
+              - 'src/ui/wallet-ui*.ts'
+              - 'src/stellar/wallet-pollar*.ts'
+              - 'vercel.json'
+              - 'scripts/audit-flujo.mjs'
