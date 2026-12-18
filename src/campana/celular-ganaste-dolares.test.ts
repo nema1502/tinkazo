@@ -14,6 +14,7 @@ import { campanaDeEjemplo } from "./ejemplo";
 import { guardarMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
+import { DURA_EL_ANUNCIO_MS } from "./ganaste-dolares";
 
 const SALA = "evento-ejemplo";
 const CODIGO = "0421";
@@ -64,10 +65,17 @@ const bloque = (raiz: HTMLElement): HTMLElement => raiz.querySelector<HTMLElemen
 const linea = (raiz: HTMLElement): HTMLElement | null => raiz.querySelector<HTMLElement>("#cmp-estado [data-cmp-dolares]");
 const plegado = (raiz: HTMLElement): HTMLDetailsElement | null => raiz.querySelector("#cmp-estado details");
 
-/** La página de quien ganó, con lo de Ganaste ya bajado. */
-async function conGanaste(cambios: Partial<DepsDelCelular> = {}, propioDe: Partial<EstadoPropio> = { gano: true, codigo: CODIGO }) {
+/** La página de quien ganó, con lo de Ganaste ya bajado y el anuncio en vivo, con su festejo. */
+async function enElAnuncio(cambios: Partial<DepsDelCelular> = {}, propioDe: Partial<EstadoPropio> = { gano: true, codigo: CODIGO }) {
   const mundo = await prepararCelular({ ...sorteada(propioDe), memoria: memoriaDeAnotada(), ...cambios });
   await pasar(50);
+  return mundo;
+}
+
+/** La misma página, ya pasado el anuncio: es cuando Ganaste dice cómo cobrar. */
+async function conGanaste(cambios: Partial<DepsDelCelular> = {}, propioDe: Partial<EstadoPropio> = { gano: true, codigo: CODIGO }) {
+  const mundo = await enElAnuncio(cambios, propioDe);
+  await pasar(DURA_EL_ANUNCIO_MS);
   return mundo;
 }
 
@@ -200,8 +208,55 @@ describe("Ganaste en una campaña de personas con el premio en dólares", () => 
   });
 });
 
+describe("el anuncio en el celular de quien ganó", () => {
+  it("dice quién ganó y qué ganó, con el código, y nada de cómo cobrar mientras la sala festeja", async () => {
+    const mundo = await enElAnuncio();
+    const estado = mundo.raiz.querySelector("#cmp-estado") as HTMLElement;
+    expect(estado.querySelector("h1")?.textContent).toBe("Ganaste");
+    expect(estado.querySelector(".cmp-premio-resultado")?.textContent).toBe("40 dólares digitales de Alcancía Andina");
+    expect(estado.querySelector(".cmp-codigo-linea")?.textContent).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
+    expect(estado.querySelector(":scope > .cmp-festejo")).not.toBeNull();
+    expect(linea(mundo.raiz)).toBeNull();
+    expect(plegado(mundo.raiz)).toBeNull();
+    expect(estado.textContent).not.toMatch(/dirección|recibirlos|Abrir Tinkazo/u);
+    expect(estado.querySelector("button, .primary, input")).toBeNull();
+  });
+
+  it("en inglés tampoco", async () => {
+    const mundo = await enElAnuncio(EN);
+    expect(mundo.raiz.querySelector("#cmp-estado h1")?.textContent).toBe("You won");
+    expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).not.toMatch(/address|nowhere|Open Tinkazo/u);
+  });
+
+  it("terminado el anuncio, cómo cobrar llega solo en su lugar, sin pintar de nuevo la pantalla ni cortar el festejo", async () => {
+    const mundo = await enElAnuncio();
+    const pintado = bloque(mundo.raiz);
+    const festejo = mundo.raiz.querySelector("#cmp-estado > .cmp-festejo");
+    await pasar(DURA_EL_ANUNCIO_MS - 1_000);
+    expect(linea(mundo.raiz)).toBeNull();
+    await pasar(1_000);
+    expect(bloque(mundo.raiz)).toBe(pintado);
+    expect(festejo?.isConnected).toBe(true);
+    expect(linea(mundo.raiz)?.textContent).toBe(DIRECCION);
+    expect(plegado(mundo.raiz)?.querySelector("summary")?.textContent).toBe(SIN_DONDE);
+  });
+
+  it("si el código llega durante el anuncio, el repintado tampoco trae cómo cobrar antes de tiempo", async () => {
+    let respuesta: Partial<EstadoPropio> = { gano: true };
+    const mundo = await enElAnuncio({ yo: async () => ({ ...propio("sorteada"), ...respuesta }) });
+    respuesta = { gano: true, codigo: CODIGO };
+    await mundo.disparar(15_000);
+    await asentar();
+    expect(mundo.raiz.querySelector("#cmp-estado .cmp-codigo-linea")).not.toBeNull();
+    expect(linea(mundo.raiz)).toBeNull();
+    await pasar(DURA_EL_ANUNCIO_MS);
+    expect(linea(mundo.raiz)?.textContent).toBe(DIRECCION);
+    expect(mundo.raiz.querySelectorAll("#cmp-estado [data-cmp-dolares]")).toHaveLength(1);
+  });
+});
+
 describe("lo de Ganaste se baja durante la espera", () => {
-  it("al llegar a Ganaste la línea ya está, y la pantalla y su festejo no se pintan de nuevo", async () => {
+  it("al llegar a Ganaste ya está bajado: pasado el anuncio la línea llega sin pintar de nuevo la pantalla ni su festejo", async () => {
     let respuesta: EstadoPropio = propio("sellada");
     const mundo = await prepararCelular({
       ...sorteada({}),
@@ -219,9 +274,10 @@ describe("lo de Ganaste se baja durante la espera", () => {
     expect(mundo.raiz.querySelector("#cmp-estado h1")?.textContent).toBe("Ganaste");
     const pintado = bloque(mundo.raiz);
     const festejo = mundo.raiz.querySelector("#cmp-estado > .cmp-festejo");
-    expect(linea(mundo.raiz)?.textContent).toBe(DIRECCION);
+    expect(linea(mundo.raiz)).toBeNull();
     expect(festejo).not.toBeNull();
-    await pasar(300);
+    await pasar(DURA_EL_ANUNCIO_MS);
+    expect(linea(mundo.raiz)?.textContent).toBe(DIRECCION);
     expect(pintado.isConnected).toBe(true);
     expect(festejo?.isConnected).toBe(true);
     expect(bloque(mundo.raiz)).toBe(pintado);
