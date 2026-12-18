@@ -66,6 +66,7 @@ import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-te
 import { viaDe } from "./cuenta-estado";
 import { pintarVer3D } from "./ver3d";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
+import { marcarTocoSellar } from "./logo-a-tiempo";
 import type { PaginaDelSello } from "./llave-sello";
 import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
 import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
@@ -1138,6 +1139,7 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // después de la coma es parte del nombre. La pregunta queda a la vista, debajo del cuadro.
   if (faltaResponderLasComas()) return;
   sellandoYa = true;
+  marcarTocoSellar(true);
   // Empezar cualquier sello (por la cuenta, el acceso o el error): el aviso de que el paso carga o cargó ya no vale.
   quitarAvisosDeLaCuenta();
   try {
@@ -1191,6 +1193,7 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     // Terminó de sellar, bien o mal: el cambio de modo ya no lo espera (`modo-ui.ts`). Si quedó sellado, lo bloquea el sorteo.
     marcarMandandoElSello(false);
     sellandoYa = false;
+    marcarTocoSellar(false);
   }
 }
 
@@ -1480,7 +1483,8 @@ function paginaDelSello(): PaginaDelSello {
     // La lista quedó sellada en otra pestaña y sin sortear: como Mis sorteos, se retoma ese sorteo en vez de sellar otro.
     retomarSellada: (e) => resumeFrozen(e),
     alQuedarSellada: (d) => {
-      const logo = logoParaSellar();
+      // Una campaña lleva el logo de la empresa o ninguno, como en el otro camino del sello.
+      const logo = esListaDeCampana(d.hash) ? undefined : logoParaSellar();
       const anotar = (): void => {
         // Mis sorteos: a nombre de la sesión, como todo sello. Así el aviso de lo pendiente, Guardarlo ahora y el archivo lo tratan
         // como a los demás, y no depende de la cuenta de este aparato (Ya no uso este aparato no lo esconde). La cuenta que figura
@@ -2140,8 +2144,9 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   // Y lo que cuenta un error del sorteo, si el wifi se cae antes de sortear.
   if (raffleId !== undefined) precargarParaElSorteo();
 
-  // El logo de la comunidad que había al sellar: solo su huella. No es parte del sorteo (logo.ts).
-  const logo = logoParaSellar();
+  // El logo de la comunidad que había al sellar: solo su huella. No es parte del sorteo (logo.ts). Una campaña lleva el logo
+  // de la empresa o ninguno: nunca el de la comunidad que quedó guardado en este navegador.
+  const logo = esListaDeCampana(hash) ? undefined : logoParaSellar();
   app.frozen = {
     names,
     listHash: hash,

@@ -19,11 +19,11 @@ describe("el Amigo secreto deja a la vista solo lo que sirve", () => {
   it("con el modo elegido no se ven el stand, el logo, la fila de cuántos ni el sonido", () => {
     const regla = reglas.find((r) => r.selector.startsWith('html[data-modo-lista="amigo"]') && r.selector.includes("#btn-stand"));
     expect(regla?.cuerpo).toMatch(/display:\s*none/);
-    for (const id of ["btn-stand", "logo-fila", "ganadores-control", "mas-ajustes"]) {
+    for (const id of ["btn-stand", "logo-poner", "ganadores-control", "mas-ajustes"]) {
       expect(regla?.selector, id).toContain(`#${id}`);
     }
     // Los que vienen en la página existen: si no, la regla no esconde nada.
-    for (const id of ["btn-stand", "logo-fila", "ganadores-control", "mas-ajustes"]) expect(pagina, id).toContain(`id="${id}"`);
+    for (const id of ["btn-stand", "logo-poner", "ganadores-control", "mas-ajustes"]) expect(pagina, id).toContain(`id="${id}"`);
   });
 
   it("con el modo elegido, y también con la lista sellada, no se ofrecen los juegos interactivos", () => {

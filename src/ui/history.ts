@@ -8,7 +8,7 @@ import type { SorteoDelEvento } from "../protocol/evento";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { avisarError } from "../errores/aviso";
 import { filaDeLaLlave } from "../llave/sin-resolver";
-import { logoComun, logoPorHuella } from "../logo-guardado";
+import { barrerOcultos, logoComun, logoPorHuella } from "../logo-guardado";
 import { contratosOficiales } from "../stellar/oficiales";
 import type { ChainRaffle } from "../stellar/seals";
 import { cuentaDeLaEntrada, cuentasDe } from "./cuenta-entrada";
@@ -298,6 +298,8 @@ export function forget(organizer: string): void {
     network.name,
     leerEventos(network.name).filter((e) => e.organizer !== organizer),
   );
+  // Un logo borrado de Tus logos que quedaba oculto solo por estos sorteos se olvida ya, no al volver a abrir la página.
+  barrerOcultos();
 }
 
 /**

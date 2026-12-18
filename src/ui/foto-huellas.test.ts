@@ -189,6 +189,6 @@ describe("la foto del juego con un ganador: la que el diálogo ya da, sin cambio
 
   it("con logo", async () => {
     const { LOGO_DE_PRUEBA } = await import("../logo-guardado");
-    await fijar("con logo", juego({ personas: ["Ana Quispe"], logo: LOGO_DE_PRUEBA, hecho: "Hecho con Tinkazo", lineas: ["Se lleva: Polera", "Salió entre 30 personas"] }), { once: "5c4986f43f56969db4b8c52d49295dcc2da1373087de8aa06a5b1b8a8bb01996", letra: "292be63ae2febefc19b37ec1c9ae2d17494166630f1f251224457ea78698f196" });
+    await fijar("con logo", juego({ personas: ["Ana Quispe"], logo: LOGO_DE_PRUEBA, hecho: "Hecho con Tinkazo", lineas: ["Se lleva: Polera", "Salió entre 30 personas"] }), { once: "6d61bb6299245c659a66d9aba498367bd3722d3ca5c0c5f323656782c81cef83", letra: "52615b3af13e9ecd17b4282527cf7968da302f645d3a0af9f11ee35e7f09cfcb" });
   });
 });

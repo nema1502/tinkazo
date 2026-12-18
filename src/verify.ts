@@ -33,7 +33,6 @@ import { fechaLarga } from "./ui/agrupar";
 // Estático, no con import(): así las claves de compartir entran en los textos de esta página.
 import { abrirSorteo } from "./ui/compartir";
 import { tomarLogoEntrante } from "./enlace-corto";
-import { pintarFranja } from "./ui/logo-franja";
 import { montarConfianza } from "./ui/confianza";
 import { contarApertura, contarVeredicto, quitarMarca, refDe, viaDe } from "./contar";
 import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
@@ -152,7 +151,7 @@ function repintarDetalles(): void {
 function verdict(state: "ok" | "partial" | "bad" | "working", titleKey: string, detail: string): void {
   // El logo de quien armó el enlace corto, debajo del veredicto y solo en verde o amarillo: nunca decide nada.
   estadoDelVeredicto = state;
-  pintarFranja(logoDelEnlace, state);
+  franjaDelLogo();
   const box = $("verdict");
   box.className = `verdict ${state}`;
   $("verdict-kicker").textContent = t(
@@ -203,6 +202,15 @@ let enlaceVerificado = "";
 const logoDelEnlace = tomarLogoEntrante(location.pathname + location.hash);
 /** El último estado del veredicto: compartir lleva el logo solo en verde o amarillo, como la franja. */
 let estadoDelVeredicto: "ok" | "partial" | "bad" | "working" = "working";
+/**
+ * La franja del logo (src/ui/logo-franja.ts) baja aparte y solo si el enlace trajo un logo: esta es la página que abren todos
+ * con el QR a la vez, y un comprobante sin logo no carga su código. Pinta con el último veredicto, aunque el trozo llegue
+ * después de otro cambio. Si no baja, la franja queda escondida, como en el HTML: el veredicto no depende de ella.
+ */
+function franjaDelLogo(): void {
+  if (!logoDelEnlace) return;
+  void import("./ui/logo-franja").then((m) => m.pintarFranja(logoDelEnlace, estadoDelVeredicto)).catch(() => undefined);
+}
 /** Lo que se está mostrando, para volver a contarlo en otro idioma o cuando llegan los otros sellos. */
 let actual: { proof: Proof; r: Revision } | null = null;
 

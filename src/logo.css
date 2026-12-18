@@ -1,95 +1,151 @@
 /*
- * El logo de la comunidad (src/logo.ts, src/ui/logo-pieza.ts).
+ * El logo de la comunidad en cada pantalla (src/ui/logo-pieza.ts, docs/ux.md, "El logo de la comunidad").
  *
- * Es la misma pieza en todas partes: una placa con el logo y su borde, y al lado
- * "Hecho con Tinkazo". El logo ya viene aplanado sobre su placa (clara u oscura,
- * se decide al subirlo), así que nada acá mide contraste: sirve en los dos temas
- * y sobre cualquier escena de un juego. Va en un archivo aparte, después de
- * styles.css, para no pisarse con lo que se toca ahí.
+ * La pieza es la misma en todas partes: la placa del tamaño que le toca a ese lugar y, al lado, Hecho con Tinkazo en dos
+ * renglones, sin placa propia y con menos superficie que el logo. El tamaño, la esquina y el apoyo los pone la pieza en
+ * línea, mirando el archivo: acá va solo el lugar de cada pantalla. Va en un archivo aparte, después de styles.css.
  */
 
-.logo-pieza { --logo-alto: 44px; display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; max-width: 100%; }
-.logo-placa {
-  display: inline-flex; flex: none; line-height: 0; background: #fff;
-  border: 2px solid var(--ink); box-shadow: var(--sh-sm);
-}
+.logo-pieza { display: inline-flex; align-items: center; gap: var(--aire, 0.55em); vertical-align: middle; max-width: 100%; color: var(--ink); }
+.logo-placa { position: relative; display: block; flex: none; }
 /* Con `.logo-pieza` delante: el estadio le da a todo `canvas` (`.stadium canvas`) posición absoluta y pantalla entera. */
-.logo-pieza .logo-placa canvas { position: static; inset: auto; display: block; height: var(--logo-alto); width: auto; max-width: calc(var(--logo-alto) * 2); }
-.logo-hecho { font-size: 14px; font-weight: 800; line-height: 1.15; color: var(--ink); overflow-wrap: anywhere; }
+.logo-pieza .logo-placa canvas { position: absolute; inset: auto; display: block; max-width: none; }
+/* En el show, que cambia todo el tiempo, la placa lleva sombra. Un logo suelto no: su apoyo es la placa o el aro. */
+.logo-placa.en-escena:not(.suelto) canvas { box-shadow: 0 3px 14px rgba(10, 5, 22, 0.38); }
+/* En el amarillo de Ganó, una placa que se confunde con él (la blanca da 1,44 a 1) lleva el dorado de la sombra del cartel. */
+.logo-placa.borde canvas { box-shadow: 0 0 0 2px #d9a92e; }
+.logo-hecho { display: block; white-space: nowrap; letter-spacing: -0.005em; line-height: 1.05; }
+.logo-hecho small { display: block; font-size: 0.76em; font-weight: 700; line-height: 1.15; }
+.logo-hecho b { display: block; font-weight: 900; }
 
-/* ---------- La vista previa, arriba de "Sellar la lista" ---------- */
-.logo-fila { margin: 12px 0 4px; }
-.logo-fila [hidden] { display: none !important; }
-.logo-muestras { display: flex; flex-wrap: wrap; gap: 10px; }
-.logo-muestra { flex: 1 1 150px; max-width: 320px; padding: 8px 10px; border: 2px solid var(--ink); }
-.logo-muestra.claro { background: #f6efe2; color: #191919; }
-.logo-muestra.oscuro { background: #171126; color: #f6efe2; }
-.logo-muestra .logo-pieza { --logo-alto: 40px; }
-.logo-muestra .logo-hecho { color: inherit; font-size: 13px; }
-.logo-vista > .note { margin: 10px 0 0; }
-.logo-acciones { margin-top: 10px; gap: 8px; }
-.logo-error { margin-top: 8px; }
-/* Con la lista cerrada, el logo ya quedó sellado con el sorteo: el cambio es para el próximo. */
-.lista-cerrada .logo-fila { display: none; }
+/* ---------- La ficha: el cuadro Tu logo y el renglón de Más opciones (src/ui/logo-ficha.ts) ---------- */
+/* Con un logo puesto, el cuadro lo muestra en lugar del ícono, y el renglón de Más opciones también, aunque esté plegado. */
+#logo-poner { position: relative; }
+#logo-poner.con-logo::before { display: none; }
+#logo-poner .logo-mini { display: block; max-width: 104px; max-height: 44px; border-radius: 5px; box-shadow: 0 0 0 1px var(--f-linea, var(--line)); }
+details.mas > summary .logo-resumen { margin-left: auto; max-width: 72px; max-height: 32px; border-radius: 5px; box-shadow: 0 0 0 1px var(--f-linea, var(--line)); }
+details.mas > summary:has(.logo-resumen)::after { margin-left: 14px !important; }
+/* Sin logo, el ícono de imagen con un más, en tinta y sin caja. Con Más opciones abierto, el cuadro Tu logo ya se ve. */
+details.mas > summary .logo-resumen.ico { display: grid; place-items: center; width: 28px; height: 28px; max-width: none; max-height: none; box-shadow: none; border-radius: 0; color: var(--ink2); font-style: normal; }
+details.mas > summary .logo-resumen.ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+details.mas[open] > summary .logo-resumen.ico { display: none; }
+details.mas[open] > summary:has(.logo-resumen.ico)::after { margin-left: auto !important; }
+/* Después de Quitar, el mismo cuadro ofrece Deshacer: el ícono de volver y el borde de tinta. El aro lleva el nombre dos
+   veces para ganarle a la ficha, que a todos los cuadros de Opciones les saca la sombra (ficha.css). */
+#logo-poner#logo-poner.deshacer { box-shadow: inset 0 0 0 3px var(--ink); }
+#logo-poner.deshacer { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 14L4 9l5-5'/><path d='M4 9h10.5a5.5 5.5 0 0 1 0 11H11'/></svg>"); }
+/* La ventana no bajó (sin red, o una versión nueva del sitio): el cuadro dice Reintentar, con la flecha de volver a cargar. */
+#logo-poner#logo-poner.fallo { box-shadow: inset 0 0 0 3px var(--ink); --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M20 12a8 8 0 1 1-2.3-5.6'/><path d='M20 4v4.5h-4.5'/></svg>"); }
+/* Se tocó con el sorteo sin terminar: un reloj, el mismo del cuadro de un logo perdido, mientras dice Al terminar. */
+#logo-poner.despues { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='8.5'/><path d='M12 7.5V12l3 2'/></svg>"); }
+/* La ventana está bajando (wifi lento): el cuadro se marca ocupado desde el toque, con una raya que corre abajo. Sin texto. */
+#logo-poner.bajando { cursor: progress; }
+#logo-poner.bajando::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 7px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--magenta), transparent) 0 0 / 45% 100% no-repeat, var(--f-linea, var(--line)); animation: logo-bajando 0.9s linear infinite; }
+@keyframes logo-bajando { from { background-position: -45% 0, 0 0; } to { background-position: 145% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { #logo-poner.bajando::after { animation: none; background: var(--magenta); opacity: 0.6; } }
+/* Un logo puesto que el navegador borró: un reloj ámbar en la esquina, sin texto. Su nombre para el lector lo dice. */
+#logo-poner .logo-reloj { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: #b86e00; }
+:root[data-theme="dark"] #logo-poner .logo-reloj { color: #f5b540; }
+#logo-poner .logo-reloj svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+/* Una imagen arrastrada sobre la página, con la ventana cerrada: el cuadro Tu logo y el borde de la página, en magenta. Sin texto. */
+html.logo-soltando :is(#logo-poner#logo-poner, #mas-opciones#mas-opciones:not([open]) > summary) { box-shadow: inset 0 0 0 3px var(--magenta); }
+html.logo-soltando body::after { content: ""; position: fixed; inset: 8px; z-index: 80; border: 3px dashed var(--magenta); border-radius: 18px; pointer-events: none; }
 
-/* ---------- El estadio: a la derecha de la llama ---------- */
-.st-logo { display: inline-flex; margin-left: 10px; margin-right: auto; min-width: 0; }
-body[data-ensayo="1"] .st-logo { margin-right: 0; }
-.st-logo .logo-pieza { --logo-alto: 40px; background: var(--card); border: 2px solid var(--ink); box-shadow: var(--sh-sm); padding: 3px 10px 3px 3px; }
-.st-logo .logo-placa { border: 0; box-shadow: none; }
-.st-logo .logo-hecho { font-size: clamp(14px, 1.3vw, 20px); letter-spacing: 0.04em; }
-/* De 521 a 700 px: sigue en un solo renglón, con la placa de 28 px y los botones del estadio más compactos, para que todo quede en los 82 px que el juego reserva arriba. */
-@media (min-width: 521px) and (max-width: 700px) {
-  .st-logo .logo-pieza { --logo-alto: 28px; padding: 2px 8px 2px 2px; }
-  .st-logo .logo-hecho { font-size: 14px; letter-spacing: 0.02em; }
-  .st-top.con-logo .st-actions { gap: 8px; }
-  .st-top.con-logo .st-actions button { font-size: 16px; padding: 8px 12px; min-height: 44px; }
-}
-/* Hasta 520 px los botones (hasta 267 px de ancho) no dejan lugar en el primer renglón: la placa y "Hecho con Tinkazo" van juntas en un segundo
-   renglón, debajo de la llama y los botones. La placa baja a 28 px para que todo quede dentro de los 100 px que el juego reserva arriba. */
-@media (max-width: 520px) {
-  .st-top.con-logo { flex-wrap: wrap; row-gap: 6px; }
-  .st-logo { order: 3; flex: 0 0 100%; margin: 0; pointer-events: none; }
-  .st-logo .logo-pieza { --logo-alto: 28px; padding: 2px 8px 2px 2px; }
-  .st-logo .logo-hecho { font-size: 14px; letter-spacing: 0.02em; }
-}
-/* En el ensayo, hasta 700 px de ancho, no va: ahí manda "ENSAYO, no se graba". */
+/* ---------- El show: arriba a la izquierda, en la banda que el juego nunca pisa. La llama deja su lugar al logo. ---------- */
+.st-top.con-logo .st-brand { display: none; }
+.st-logo { display: inline-flex; margin-right: auto; min-width: 0; pointer-events: none; }
+.st-logo .logo-hecho { color: #f6efe2; text-shadow: 0 0 2px #171126, 0 0 3px #171126, 0 0 5px #171126, 0 1px 8px rgba(23, 17, 38, 0.8); }
+/* Sonido y Saltar no se aprietan por el logo: el logo se achica hasta entrar en lo que dejan, con su aire (logo-sorteo.ts). */
+.st-top.con-logo .st-actions { flex: none; margin-left: auto; }
+/* Hasta 700 px los botones van compactos, para que el logo tenga lugar en la banda que el juego reserva arriba. */
 @media (max-width: 700px) {
-  body[data-ensayo="1"] .st-logo { display: none; }
+  .st-top.con-logo .st-actions { gap: 8px; }
+  .st-top.con-logo .st-actions button { font-size: 16px; padding: 8px 12px; white-space: nowrap; }
+}
+/* En un celular la banda no entra a lo ancho: Hecho con Tinkazo va debajo del logo y el logo no pasa del ancho que dejan
+   los botones. Nada lo pisa. */
+@media (max-width: 520px) {
+  .st-logo { flex: 0 1 auto; margin-right: 12px; }
+  .st-logo .logo-pieza { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .st-logo .logo-hecho { font-size: 14px !important; line-height: 1.05; }
+  .st-logo .logo-hecho small { font-size: 1em; }
+  .st-top.con-logo .st-actions button { padding: 8px 10px; }
+}
+/* En 320 px, Hecho con Tinkazo y los dos botones entran solo con menos borde a los costados. */
+@media (max-width: 360px) {
+  .st-top.con-logo { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .st-logo { margin-right: 8px; }
+  .st-top.con-logo .st-actions { gap: 6px; }
+  .st-top.con-logo .st-actions button { padding: 8px 8px; }
+}
+/* Si ni en su piso entra con Hecho con Tinkazo (una letra del sistema más ancha), vuelve la llama: nada pisa los botones. */
+.st-top.con-logo.sin-lugar .st-logo { display: none; }
+.st-top.con-logo.sin-lugar .st-brand { display: inline-flex; }
+/* En el ensayo y en el stand, hasta 700 px de ancho, no va: ahí manda su rótulo (ENSAYO, o Ronda de ejemplo), que ocupa la
+   fila. La banda queda como sin logo: la llama, y en el stand de un celular los botones en su propia fila. */
+@media (max-width: 700px) {
+  body[data-ensayo="1"] .st-logo, body[data-stand="1"] .st-logo { display: none; }
+  body[data-ensayo="1"] .st-top.con-logo .st-brand, body[data-stand="1"] .st-top.con-logo .st-brand { display: inline-flex; }
+}
+@media (max-width: 520px) {
+  body[data-stand="1"] .st-top.con-logo .st-actions { flex: 1 0 100%; margin-left: 0; }
 }
 
-/* ---------- El resultado, en el renglón de "Lo que salió" ---------- */
+/* ---------- La lista en grande, la espera y quien gana: arriba a la izquierda, como en el show ---------- */
+/* El logo y Hecho con Tinkazo solos a la izquierda, con una zona libre de medio alto del logo. Lo demás, a la derecha. */
+.sala-top > .logo-sala, .espera-top > .logo-espera { flex: none; order: -1; }
+.espera-top > .logo-espera { margin-right: auto; padding-right: clamp(16px, 2vw, 40px); }
+.espera-top:has(> .logo-espera) { flex-wrap: wrap; justify-content: flex-end; row-gap: 10px; }
+/* Con el logo, el cartel de la espera se achica un poco: la barra entra en un renglón desde 1280 px. */
+.espera-top:has(> .logo-espera) .sticker { font-size: clamp(14px, 1.25vw, 26px); }
+/* La barra fija crece con el logo (120 puntos a 1920 x 1080): la capa le reserva su alto, que mide la pieza (`--alto-barra`,
+   logo-sorteo.ts), con los 16 de arriba y un aire. Sin eso la barra pisaba el primer renglón desde unos 560 de alto. */
+.espera:has(> .espera-top > .logo-espera) { padding-top: max(72px, calc(var(--alto-barra, 0px) + 24px)); }
+/* Pantalla baja: la barra arranca arriba de todo y ya trae su relleno. */
+@media (max-height: 560px) {
+  .espera:has(> .espera-top > .logo-espera) { padding-top: max(64px, calc(var(--alto-barra, 0px) + 8px)); }
+}
+/* Celular parado: la barra va en el flujo y empuja sola (styles.css). */
+@media (max-width: 599px) and (min-height: 561px) {
+  .espera:has(> .espera-top > .logo-espera) { padding-top: max(16px, env(safe-area-inset-top, 0px)); }
+}
+.logo-sala .logo-hecho, .logo-espera .logo-hecho { color: var(--ink2); }
+/* Quien gana, con un solo ganador: el logo adentro de la tarjeta amarilla, en su propio renglón arriba del nombre y a su
+   altura. Es lo primero de la columna del nombre: ningún rótulo ni botón entra en ese renglón. */
+.pantalla-marca { display: flex; justify-content: flex-start; align-items: flex-end; margin-bottom: max(10px, 0.2em); }
+.pantalla-marca .logo-pieza { color: #191919; }
+.sala-top > .logo-hecho.sola { order: -1; flex: none; margin-right: auto; color: var(--ink2); font-size: clamp(16px, 1.6vw, 30px); }
+/* La firma sola lleva la llama de Tinkazo a la izquierda, del alto de los dos renglones. */
+.logo-hecho.sola { display: grid; grid-template-columns: auto auto; column-gap: 0.45em; align-items: center; }
+.logo-hecho.sola .logo-llama { grid-row: 1 / span 2; display: block; width: 1.85em; font-style: normal; }
+.logo-hecho.sola .logo-llama svg { display: block; width: 100%; height: auto; fill: var(--magenta, #ff5cb3); transform: rotate(-3deg); }
+/* Sobre el papel, una placa clara se separa con un filo apenas marcado. */
+:is(.logo-sala, .logo-espera) .logo-placa:not(.suelto) canvas { box-shadow: 0 0 0 1px var(--line); }
+
+/* ---------- El resultado, en el renglón de Lo que salió ---------- */
 .winner-logo { position: absolute; top: 12px; right: 24px; display: block; }
 .winner-logo:empty { display: none; }
 .winner-box:has(.winner-logo .logo-pieza) > .kicker { min-height: 36px; }
-.logo-resultado { --logo-alto: 36px; }
-.logo-resultado .logo-hecho { font-size: 16px; }
 @media (max-width: 520px) {
-  /* El renglón de "Lo que salió" no da lugar a la placa y a "Hecho con Tinkazo" juntas: en un celular la pieza baja a su propio renglón. */
+  /* El renglón de Lo que salió no da lugar al logo: en un celular baja a su propio renglón. */
   .winner-logo { position: static; margin: 6px 0 10px; }
   .winner-box:has(.winner-logo .logo-pieza) > .kicker { min-height: 0; }
 }
 @media (max-width: 700px) {
   .winner-logo { right: 14px; }
-  .logo-resultado .logo-hecho { font-size: 14px; }
 }
+/* En la herramienta el renglón de Lo que salió no se ve (ficha.css) y en la compu el QR va arriba a la derecha: el logo va en
+   su propio renglón, arriba de quien ganó y a la izquierda. Así nunca tapa un nombre ni el QR, con uno o con diez. */
+body[data-vista="app"] #winner-box > .winner-logo { position: static; display: flex; margin: 0 0 12px; }
+body[data-vista="app"] #winner-box > .winner-logo:empty { display: none; }
 /* Una pantalla baja trae el ganador pegado arriba y sin la etiqueta: el logo se queda para el resultado en grande. */
 @media (max-height: 520px) {
-  .winner-logo { display: none; }
-}
-
-/* ---------- El resultado en grande ---------- */
-.logo-sala { --logo-alto: 48px; }
-.logo-sala .logo-hecho { font-size: clamp(14px, 1.6vw, 24px); }
-@media (max-height: 420px) {
-  .logo-sala { --logo-alto: 32px; }
+  .winner-logo, body[data-vista="app"] #winner-box > .winner-logo { display: none; }
 }
 
 /* ---------- La página de comprobar y la del evento ---------- */
 .logo-franja {
   margin: 16px 0 22px; padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
   background: var(--card); border: 2px solid var(--ink); box-shadow: var(--sh-sm); }
-.logo-franja .logo-pieza { --logo-alto: 48px; }
-.logo-franja .logo-hecho { font-size: 16px; }
 .logo-franja > .note { margin: 0; flex: 1 1 260px; }
 .logo-franja[hidden] { display: none; }

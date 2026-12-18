@@ -93,7 +93,7 @@
   body[data-vista="app"][data-tab="nuevo"] main details.mas > summary::after { color: var(--ink); }
   body[data-vista="app"][data-tab="nuevo"] main details.tecnico summary { font-family: inherit; font-size: 16px; text-transform: none; letter-spacing: 0; }
   /* Los que cambian algo ya elegido van en tinta. */
-  body[data-vista="app"][data-tab="nuevo"] main :is(#btn-cambiar, #logo-cambiar, #csv-edit) { color: var(--ink); }
+  body[data-vista="app"][data-tab="nuevo"] main :is(#btn-cambiar, #csv-edit) { color: var(--ink); }
 
   /* Lo elegido: borde de tinta y fondo de tono. Se distingue también sin color, por el borde y el tilde. */
   body[data-vista="app"][data-tab="nuevo"] main .modo-botones { background: var(--field); border-color: var(--line); border-radius: 14px; }

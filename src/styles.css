@@ -754,7 +754,6 @@
      el pliegue del sonido y la duración del show, ni el enlace de los juegos interactivos (acá no se juega nada). Cada
      regla esconde algo que existe: sin la marca, todo sigue igual. */
   html[data-modo-lista="amigo"] #btn-stand,
-  html[data-modo-lista="amigo"] #logo-fila,
   html[data-modo-lista="amigo"] #logo-poner,
   html[data-modo-lista="amigo"] #ganadores-control,
   html[data-modo-lista="amigo"] #mas-ajustes,
@@ -2341,7 +2340,7 @@
   /* Lo que en el stand sobra a la vista: pegar o traer una lista, el logo, la lista en grande, los equipos con cupón y
      la cuenta de junto al cuadro (la dice el resumen de junto a Empezar la ronda). En el stand no se suben archivos. */
   body[data-stand="1"] #origenes, body[data-stand="1"] #mas-formas, body[data-stand="1"] #lista-cab, body[data-stand="1"] #luma-ayuda,
-  body[data-stand="1"] #logo-fila, body[data-stand="1"] #btn-sala,
+  body[data-stand="1"] #logo-poner, body[data-stand="1"] #btn-sala,
   body[data-stand="1"] #equipos-panel, body[data-stand="1"] #lista-cuenta { display: none !important; }
   /* Poco texto y una sola acción por paso: sin el pliegue, la opinión, el título repetido ni la explicación del 3D. */
   body[data-stand="1"] #mas-opciones, body[data-stand="1"] #feedback-fin,

@@ -531,20 +531,36 @@ export function bindParticipants(): void {
   // Soltar el archivo sobre la sección, que es lo primero que se intenta.
   const zone = $("sec-participants");
   let depth = 0;
+  // Lo que trae solo imágenes no marca la lista: es para Tu logo (logo-soltar.ts), que la toma antes.
+  const soloImagenes = (dt: DataTransfer | null): boolean => {
+    const it = [...(dt?.items ?? [])].filter((i) => i.kind === "file");
+    return it.length > 0 && it.every((i) => /^image\//.test(i.type));
+  };
+  const apagar = (): void => {
+    depth = 0;
+    zone.classList.remove("drop-on");
+  };
   zone.addEventListener("dragenter", (e) => {
-    if (!e.dataTransfer?.types.includes("Files")) return;
+    if (!e.dataTransfer?.types.includes("Files") || soloImagenes(e.dataTransfer)) return;
     depth++;
     zone.classList.add("drop-on");
   });
-  zone.addEventListener("dragleave", () => {
+  zone.addEventListener("dragleave", (e) => {
+    if (soloImagenes(e.dataTransfer)) return;
     depth = Math.max(0, depth - 1);
     if (!depth) zone.classList.remove("drop-on");
   });
+  // Cualquier soltar en la página la apaga, lo atienda quien lo atienda: si Tu logo toma la imagen en la captura, el soltar
+  // de la zona no corre y su dragleave no llega, y la zona quedaba marcada para siempre.
+  addEventListener("drop", apagar, true);
+  addEventListener("dragend", apagar, true);
   zone.addEventListener("dragover", (e) => {
     if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
   });
   zone.addEventListener("drop", (e) => {
-    const file = e.dataTransfer?.files?.[0];
+    // Con una imagen y una lista juntas (elegir todo en una carpeta), la lista: la imagen no se lee como CSV.
+    const todos = [...(e.dataTransfer?.files ?? [])];
+    const file = todos.find((f) => !/^image\//.test(f.type)) ?? todos[0];
     if (!file) return;
     e.preventDefault();
     depth = 0;
