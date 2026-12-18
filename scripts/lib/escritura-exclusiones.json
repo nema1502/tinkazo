@@ -12,6 +12,11 @@
       "porque": "Es el programa de la placa de video (sombreador de vértices), código y no texto. El punto y coma es parte de la sintaxis."
     },
     {
+      "archivo": "src/games/llamas/carrera-navidad-3d.ts",
+      "contiene": "uTiempo",
+      "porque": "Es el programa de la placa de video que mueve la nieve de la carrera de Navidad, código y no texto. El punto y coma es parte de la sintaxis."
+    },
+    {
       "archivo": "src/sonidos/carrera.ts",
       "porque": "Son las notas con las que se describe y se elige cada sonido de la carrera: las leen las pruebas y la herramienta de elección, nunca la pantalla. El resto del archivo son parámetros de audio."
     },

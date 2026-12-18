@@ -5,6 +5,7 @@ La carrera y la ruleta se visten de Navidad **del 1 de diciembre al 6 de enero, 
 Qué se agrega:
 
 - **La carrera.** Las llamas llevan un gorro tejido con pompón, en los colores del aguayo. Una guirnalda con luces cruza el borde de arriba y, en 3D, otra adorna el frente de la tribuna de la meta.
+- **La carrera, en la llegada.** Un árbol con su estrella pasando la meta, donde no corre nadie: en 2D detrás de la pista y en 3D entre la pista y la tribuna. Luces cálidas (ámbar, oro y blanco tibio, nunca una tira de colores) cuelgan de los postes de la recta en 2D y del frente de la tribuna en 3D, y titilan lento, sin apagarse nunca. Nieve suave cae en el cielo, detrás de todo, sin pasar nunca delante de una llama ni de un nombre. Con movimiento reducido la nieve no cae y las luces quedan quietas. Está en `src/games/llamas/carrera-navidad.ts`, con el dibujo en `carrera-navidad-2d.ts` y `carrera-navidad-3d.ts`.
 - **La ruleta.** El aro se cubre con una corona de ramas y estrellas, con los foquitos en colores encima. Con quien gana se prenden en amarillo, de a uno sí y uno no, como siempre. La llama del centro lleva su gorro.
 
 Es solo dibujo: no cambia la lista, la ronda, el resultado, los tiempos ni la cámara. El motor clásico, que es el respaldo de los equipos sin WebGL, no lleva decoración.
