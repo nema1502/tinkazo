@@ -8,7 +8,7 @@
  *                             400 producto | forma   503 venta-pausada | fuera-del-piloto | bolsa | apagado {detalle}   401 sesion
  *  12. POST /v1/llave/pago    (sesión) {orden}                200 {pagada: true, sorteos} | {pagada: false, recibido, total, minimo}
  *                             404 orden   410 orden-cerrada   502 red {detalle}   400 forma   401 sesion   503 apagado {detalle}
- *  13. GET  /v1/llave/comprado (sin sesión)                  200 {cupon, venta}   503 apagado {detalle}
+ *  13. GET  /v1/llave/comprado (sin sesión)                  200 {cupon, venta, bolsa?}   503 apagado {detalle}
  *
  * Lo que dan es de la persona de la sesión (`v1:`), nunca de una cuenta: el derecho nace con la cuenta en NULL y el pagador
  * `portero`, sin ninguna alta del proveedor, como el regalo de la llave (la regla de los dos mundos de `Cupos.otorgar`). La
@@ -33,6 +33,7 @@
  * la sesión, el código ni la orden: solo resultados fijos.
  */
 import type { Respuesta } from "../servicio";
+import { unionesListas } from "./tablas-llave";
 import { ERRORES, type Motivo, type OrdenDeLaPersona, type PedidoCupon, type PedidoOrden, type PedidoPago, type SorteosDeLaPersona } from "../../../../src/llave/contrato-portero";
 import { huella, normalizar } from "../altas";
 import { AJUSTE_VENTA_PAUSADA, type Cobros, type FilaOrden, enlaceDePago, estaCerrada, memoIdDe, normalizarOrden, notaDe, productoPorUnidad, puedeHonrarse, usdcTexto } from "../cobros";
@@ -83,7 +84,7 @@ const FALLIDOS: ReadonlySet<Motivo> = new Set(["cupon-no-existe", "cupon-vencido
 
 /** Los sorteos oficiales de la persona (los del portero), como los ve el sitio después de un cupón o un pago. */
 function sorteosDe(cupos: Cupos, persona: string, ahora: number): SorteosDeLaPersona {
-  const q = cupos.quedan({ usuario: persona }, ahora, "portero");
+  const q = cupos.quedanDeLaBolsa(persona, ahora);
   return { quedan: q.quedan, proximoVence: q.proximoVence };
 }
 
@@ -275,7 +276,10 @@ const comprado: ManejadorLlave = (_p, c) => {
   const abierta =
     libre && !!d.cobros && !!d.destino && !!d.lector && d.ventaAbierta() && ajuste(AJUSTE_VENTA_PAUSADA) !== "1" && !d.fueraDelPiloto() && vendibleConLaLlave(c.cfg.precios).length > 0;
   const venta = abierta && c.cupos.gastoDeBolsa("sello", c.reloj()) < limitesDeTitular(c.cfg, ajuste).topeGeneral;
-  return { estado: 200, cuerpo: { cupon, venta } };
+  // `bolsa` (#570): este portero junta los sorteos de una persona y los de sus cuentas de antes unidas en una sola bolsa, que se
+  // usa desde los dos caminos. Solo con las tablas de las uniones: sin ellas cada camino ve lo suyo. Con eso el sitio ofrece la
+  // llave también a quien ya usaba su cuenta del proveedor, sin que pierda nada. Un portero de antes no lo dice.
+  return { estado: 200, cuerpo: { cupon, venta, ...(unionesListas(c.tablas) ? { bolsa: true } : {}) } };
 };
 
 /** Los manejadores de lo comprado con la llave, por ruta. */

@@ -148,7 +148,7 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
     pago: (sesion, orden) => pedir("pago", { sesion, cuerpo: { orden } }),
     async conoceLoComprado(tope = TOPE_DE_LA_PREGUNTA_MS) {
       const r = await pedir("comprado", { topeMs: tope });
-      if (r.tipo === "ok") return { cupon: r.cuerpo.cupon, venta: r.cuerpo.venta };
+      if (r.tipo === "ok") return { cupon: r.cuerpo.cupon, venta: r.cuerpo.venta, ...(r.cuerpo.bolsa === true ? { bolsa: true } : {}) };
       return r.tipo === "error" && r.motivo === "no-existe" ? { cupon: false, venta: false } : "no-se-sabe";
     },
   };

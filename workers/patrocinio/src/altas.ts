@@ -17,7 +17,7 @@ import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia }
 import { MAX_SORTEOS_POR_CUPON, normalizar } from "./cupon-codigo";
 import { type Cupos, type Sql, entre, texto } from "./cupos";
 import { CAMINO_SIN_CORREO, empezoConLaLlave, ponerAlDia } from "./llave/conciliacion";
-import { algunoCanjeoElLote, anotarCorreoDelCanje, delMismoCorreo } from "./llave/mismo-correo";
+import { REF_DEL_REGALO_DE_LA_LLAVE, algunoCanjeoElLote, anotarCorreoDelCanje, delMismoCorreo } from "./llave/mismo-correo";
 
 export { ALFABETO, LARGO_CUPON, MAX_SORTEOS_POR_CUPON, mostrar, normalizar } from "./cupon-codigo";
 
@@ -347,6 +347,11 @@ export class Altas {
       regalar: (c: { renovado: boolean }) => CausaRegalo | null;
       correo?: CorreoDelRegalo;
       conLlave?: boolean;
+      /**
+       * La persona de la llave a la que está unida esta cuenta de antes (#570), si lo está: el gratis es de la persona, uno por mes
+       * entre los dos caminos. Ver `darBienvenida`.
+       */
+      persona?: string | null;
     },
     ahora: number,
   ): Bienvenida {
@@ -362,15 +367,30 @@ export class Altas {
       const suya = this.cupos.altaDe(usuario);
       // Sin alta propia, la de su cuenta: la que le dio quien organizó un sorteo que ganó, o un alta a mano.
       const deSuCuenta = !suya && cuenta ? this.cupos.altaDe(`cuenta:${cuenta}`) : null;
-      const ya = mensual ? this.recibioEsteMes(usuario, ahora) : this.recibioBienvenida(usuario);
+      const persona = p.persona ?? null;
+      const ya = persona !== null ? this.laPersonaYaRecibio(persona, mensual, ahora) : mensual ? this.recibioEsteMes(usuario, ahora) : this.recibioBienvenida(usuario);
       if (ya) {
         if (suya && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") return { ok: false, motivo: "cuenta-de-otro" };
         return { ok: true, regalo: "ya", sorteosSumados: 0, altaNueva: false, causa: null, ...(mensual ? { renovado: false } : {}) };
       }
-      const renovado = mensual && this.recibioBienvenida(usuario);
+      const renovado = mensual && (persona !== null ? this.laPersonaRecibioAlguna(persona) : this.recibioBienvenida(usuario));
       const delMes = instanteDelGratisMes(ahora);
-      const ref = renovado ? refDelMes(usuario, mesBolivia(delMes)) : refAlta;
       if (p.pausada) return { ok: false, motivo: "altas-pausadas" };
+      // La renovación de una cuenta de antes unida es de su persona (#570): va a la persona, del portero y sin cuenta, como la que
+      // da la llave (`refDelMes` con la persona). No necesita un alta, no crea ninguna y no mira por qué camino empezó.
+      if (renovado && persona !== null) {
+        const causa = p.regalar({ renovado });
+        if (causa === null) {
+          this.cupos.otorgar(
+            { usuario: persona, cuenta: null, origen: "gratis", ref: refDelMes(persona, mesBolivia(delMes)), sorteos: p.sorteos, dias: p.dias, vence: inicioDelMesQueVieneBolivia(delMes) - 1, pagador: "portero" },
+            ahora,
+          );
+        }
+        if (suya && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") throw new Error("bienvenida-atar");
+        if (causa !== null) return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva: false, causa, renovado: true };
+        return { ok: true, regalo: "dado", sorteosSumados: p.sorteos, altaNueva: false, causa: null, renovado: true };
+      }
+      const ref = renovado ? refDelMes(usuario, mesBolivia(delMes)) : refAlta;
       // La renovación no crea un alta: sin la suya ni la de su cuenta, la que recibió su primer regalo, si es la de su cuenta de hoy.
       const delPrimero = renovado && !suya && !deSuCuenta ? this.altaParaRenovar(usuario, cuenta) : null;
       if (renovado && !suya && !deSuCuenta && !delPrimero) {
@@ -425,6 +445,27 @@ export class Altas {
   huellaDeOtro(huella: string, usuario: string): boolean {
     const f = this.filas("SELECT camino, quien FROM regalos_unicos WHERE huella = ?", huella)[0];
     return f !== undefined && !(f.camino === "proveedor" && f.quien === usuario);
+  }
+
+  /**
+   * Si la persona de la llave (#570) ya recibió lo que le toca, por cualquiera de los dos caminos: con el gratis por mes, lo de este
+   * mes (su renovación, su primer regalo de la llave dado este mes, o lo de este mes de alguna de sus cuentas de antes unidas); sin
+   * él, alguna vez. Solo lee.
+   */
+  laPersonaYaRecibio(persona: string, mensual: boolean, ahora: number): boolean {
+    const unidos = this.cupos.usuariosDeAntes(persona);
+    if (!mensual) return this.laPersonaRecibioAlguna(persona);
+    const mes = mesBolivia(instanteDelGratisMes(ahora));
+    if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDelMes(persona, mes)).length > 0) return true;
+    const primero = this.filas("SELECT creado FROM derechos WHERE ref = ?", `${REF_DEL_REGALO_DE_LA_LLAVE}${persona}`)[0];
+    if (primero !== undefined && mesBolivia(instanteDelGratisMes(Number(primero.creado))) === mes) return true;
+    return unidos.some((u) => this.recibioEsteMes(u, ahora));
+  }
+
+  /** Si la persona de la llave (#570) recibió alguna vez su primer regalo, por la llave o con alguna de sus cuentas de antes. Solo lee. */
+  laPersonaRecibioAlguna(persona: string): boolean {
+    if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", `${REF_DEL_REGALO_DE_LA_LLAVE}${persona}`).length > 0) return true;
+    return this.cupos.usuariosDeAntes(persona).some((u) => this.recibioBienvenida(u));
   }
 
   /** Si los gratis de cada mes de esta persona del proveedor salen solo por la llave: empezó con ella (`empezoConLaLlave`). Solo lee. */

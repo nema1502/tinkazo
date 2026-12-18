@@ -518,8 +518,39 @@ export class PuertaAltas {
   }
 
   private sorteos(usuario: string, cuenta: string | null, ahora: number): { quedan: number; proximoVence: Quedan["proximoVence"] } {
-    const q = this.d.cupos.quedan(cuenta && this.d.cupos.estaEnElLibro(cuenta) ? { cuenta } : { usuario }, ahora);
+    const enElLibro = cuenta && this.d.cupos.estaEnElLibro(cuenta) ? cuenta : null;
+    // Una cuenta de antes unida a una persona de la llave ve la bolsa de su persona: el mismo número que ve con la llave (#570).
+    const persona = this.personaDe(usuario, cuenta);
+    const q = persona !== null ? this.d.cupos.quedanDeLaBolsa(persona, ahora, enElLibro) : this.d.cupos.quedan(enElLibro ? { cuenta: enElLibro } : { usuario }, ahora);
     return { quedan: q.quedan, proximoVence: q.proximoVence };
+  }
+
+  /**
+   * La persona de la llave a la que está unida esta cuenta de antes (#570), por su usuario o por su cuenta G, o null. Con ella, los
+   * sorteos, el acceso y el gratis del mes son los de la bolsa de la persona.
+   */
+  private personaDe(usuario: string, cuenta: string | null): string | null {
+    return this.d.cupos.personaUnida({ usuario }) ?? (cuenta ? this.d.cupos.personaUnida({ cuenta }) : null);
+  }
+
+  /**
+   * El alta que le da acceso a una cuenta de antes unida que todavía no tenía ninguna, si la bolsa de su persona tiene sorteos
+   * (#570): así un aparato sin la llave puede activar su cuenta del proveedor y sellar con lo de la persona. Nace como un alta a
+   * mano (`admin`, que el sitio de antes ya conoce) con la referencia `bolsa:<usuario>`. Quien ya tiene la suya o la de su cuenta,
+   * o no está unido, o su persona no tiene sorteos, no cambia. Síncrono: se llama en la jugada que escribe.
+   */
+  private altaPorLaBolsa(usuario: string, cuenta: string | null, ahora: number): FilaAlta | null {
+    const ya = this.altaQueVale(usuario, cuenta);
+    if (ya) return ya;
+    if (!this.accesoPorLaBolsa(usuario, cuenta, ahora)) return null;
+    this.d.cupos.darAltaPorLaBolsa(usuario, ahora);
+    return this.d.cupos.altaDe(usuario);
+  }
+
+  /** Si una cuenta de antes unida tiene acceso por la bolsa de su persona: unida y con algún sorteo sin usar ni vencer. Solo lee. */
+  private accesoPorLaBolsa(usuario: string, cuenta: string | null, ahora: number): boolean {
+    const persona = this.personaDe(usuario, cuenta);
+    return persona !== null && this.d.cupos.quedanDeLaBolsa(persona, ahora, cuenta).quedan > 0;
   }
 
   /**
@@ -791,13 +822,14 @@ export class PuertaAltas {
     const c = await this.cuentaDe(ses.s, suya);
     if (!c.ok) return r(502, { motivo: "pollar" });
     const cuenta = c.cuenta;
-    if (!this.altaQueVale(usuario, cuenta)) return r(403, { motivo: "sin-acceso" });
+    // Una cuenta de antes unida sin alta propia tiene acceso por la bolsa de su persona (#570).
+    if (!this.altaQueVale(usuario, cuenta) && !this.accesoPorLaBolsa(usuario, cuenta, this.reloj())) return r(403, { motivo: "sin-acceso" });
     if (!cuenta) return r(409, { motivo: "sin-billetera" });
     const abierta = await this.abierta(cuenta, suya ?? this.d.cupos.altaDe(`cuenta:${cuenta}`));
 
     // Desde acá hasta llamar a Pollar, sin await: atar, mirar la espera y anotarla es una sola jugada.
     const ahora = this.reloj();
-    const alta = this.altaQueVale(usuario, cuenta);
+    const alta = this.altaPorLaBolsa(usuario, cuenta, ahora);
     if (!alta) return r(403, { motivo: "sin-acceso" });
     const atado = this.d.cupos.transaccion(() => {
       const a = alta.usuario === usuario && (alta.cuenta === null || !this.d.cupos.estaEnElLibro(cuenta)) ? this.d.cupos.atar(usuario, cuenta, ahora) : "ok";
@@ -853,8 +885,9 @@ export class PuertaAltas {
     const podriaRecibir = this.regaloAbierto() && !this.yaLoRecibio(usuario, ahora);
     const creditosRegalo = podriaRecibir && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
 
-    // Desde acá, sin await y con la misma hora de arriba: leer y escribir es una sola jugada.
-    const alta = this.altaQueVale(usuario, cuenta);
+    // Desde acá, sin await y con la misma hora de arriba: leer y escribir es una sola jugada. Una cuenta de antes unida sin alta
+    // propia la recibe si la bolsa de su persona tiene sorteos (#570).
+    const alta = this.altaPorLaBolsa(usuario, cuenta, ahora);
     if (alta && cuenta) {
       const atado = this.d.cupos.transaccion(() => {
         const a = alta.usuario === usuario && (alta.cuenta === null || !this.d.cupos.estaEnElLibro(cuenta)) ? this.d.cupos.atar(usuario, cuenta, ahora) : "ok";
@@ -895,13 +928,16 @@ export class PuertaAltas {
    * Si la persona ya recibió lo que le toca: con el gratis por mes (`GRATIS_MES=1`), el de este mes de Bolivia; si no, el regalo
    * de siempre, una vez por persona. Solo lee.
    */
-  private yaLoRecibio(usuario: string, ahora: number): boolean {
+  private yaLoRecibio(usuario: string, ahora: number, persona: string | null = null): boolean {
+    // De una cuenta de antes unida, lo de su persona, por cualquiera de los dos caminos (#570).
+    if (persona !== null) return this.d.altas.laPersonaYaRecibio(persona, this.d.cfg.gratisMes, ahora);
     return this.d.cfg.gratisMes ? this.d.altas.recibioEsteMes(usuario, ahora) : this.d.altas.recibioBienvenida(usuario);
   }
 
-  /** Si darle el gratis ahora sería renovarlo: con el gratis por mes, a quien ya lo recibió alguna vez. */
-  private esRenovacion(usuario: string): boolean {
-    return this.d.cfg.gratisMes && this.d.altas.recibioBienvenida(usuario);
+  /** Si darle el gratis ahora sería renovarlo: con el gratis por mes, a quien ya lo recibió alguna vez (de una unida, su persona). */
+  private esRenovacion(usuario: string, persona: string | null = null): boolean {
+    if (!this.d.cfg.gratisMes) return false;
+    return persona !== null ? this.d.altas.laPersonaRecibioAlguna(persona) : this.d.altas.recibioBienvenida(usuario);
   }
 
   /**
@@ -984,11 +1020,14 @@ export class PuertaAltas {
    * activa con `regalo: "lleno"`.
    */
   private bienvenidaDe(usuario: string, cuenta: string | null, grupo: string, creditos: Creditos, ahora: number): VistaBienvenida | null {
-    if (this.yaLoRecibio(usuario, ahora)) return null;
+    const persona = this.personaDe(usuario, cuenta);
+    if (this.yaLoRecibio(usuario, ahora, persona)) return null;
     const sorteos = this.d.cfg.bienvenidaSorteos;
-    const renovado = this.esRenovacion(usuario);
+    const renovado = this.esRenovacion(usuario, persona);
     const vista = (estado: "lista" | "llena"): VistaBienvenida => ({ estado, sorteos, ...(renovado ? { renovacion: true as const } : {}) });
     if (!this.regaloAbierto() || this.d.cupos.ajuste(AJUSTE_PAUSA) === "1") return vista("llena");
+    // La renovación de una cuenta de antes unida va a su persona (#570): no necesita un alta ni mira por qué camino empezó.
+    if (renovado && persona !== null) return vista(this.frenoDelRegalo(creditos, grupo, ahora, 0, true) === null ? "lista" : "llena");
     // Una renovación sin un alta donde ir (`/gratis` daría `lleno` con `sin-alta`): no se ofrece.
     if (renovado && this.d.altas.renovacionSinAlta(usuario, cuenta)) return vista("llena");
     // Con la llave prendida, los de cada mes de quien empezó con la llave salen solo por la llave: acá no se ofrecen.
@@ -1143,14 +1182,16 @@ export class PuertaAltas {
     // El saldo se lee antes (con su memoria de 60 s); si ya recibió el regalo, ni se mira.
     // Una sola hora para todo lo que decide el mes, tomada antes de la primera decisión (como en `/v1/alta/estado`).
     const ahora = this.reloj();
-    const yaLoTiene = this.yaLoRecibio(usuario, ahora);
+    // Una cuenta de antes unida: el gratis es de su persona, uno por mes entre los dos caminos (#570).
+    const persona = this.personaDe(usuario, cuenta);
+    const yaLoTiene = this.yaLoRecibio(usuario, ahora, persona);
     const creditos = yaLoTiene ? ({ ok: false } as const) : await (this.d.pollar as Pollar).creditos();
     const grupo = grupoDeIp(p.ip);
     // Con la llave prendida, lo que se sabe del correo de un primer regalo, también antes: así el regalo es uno por correo entre
     // los dos caminos. La ficha se pide solo si el regalo saldría ahora (los frenos baratos primero); si no, no hay ninguna
     // espera entre esta mirada y la jugada que escribe, que frena por lo mismo. Sin la ficha leída (sin lugar en el turno o una
     // ficha que no se pudo leer), el regalo sale igual, como sin la llave, y queda pendiente de conciliar.
-    const primero = !yaLoTiene && !this.esRenovacion(usuario) && this.d.huellaDeCorreo !== undefined;
+    const primero = !yaLoTiene && !this.esRenovacion(usuario, persona) && this.d.huellaDeCorreo !== undefined;
     const correo: CorreoDelRegalo | undefined = !primero ? undefined : this.regaloSaldria(grupo, creditos) ? await this.correoDelRegalo(usuario) : "pendiente";
 
     // Desde acá, sin await, con la misma hora de arriba: mirar los frenos y el piso, activar y regalar es una sola jugada.
@@ -1173,6 +1214,7 @@ export class PuertaAltas {
         regalar: ({ renovado }) => this.frenoDelRegalo(creditos, grupo, ahora, 0, renovado),
         ...(correo === undefined ? {} : { correo }),
         conLlave: this.d.huellaDeCorreo !== undefined,
+        persona,
       },
       ahora,
     );
@@ -1508,6 +1550,12 @@ export class PuertaAltas {
       leer ? this.correoDelRegalo(usuario) : Promise.resolve(undefined),
     ]);
     const correo = enLaMemoria ?? leido;
+    // Hacía falta su correo para saber si el lote ya se usó con la llave y la ficha no se pudo leer ahora: no se canjea a ciegas
+    // (#570). El cupón no se gasta ni cuenta como intento fallido, y la persona prueba de nuevo en un momento.
+    if (leer && leido === "pendiente") {
+      this.registrar("canje-sin-huella", { motivo: "reintentar" });
+      return r(502, { motivo: "pollar" });
+    }
 
     // Desde acá, sin await: el canje comprueba, mira el piso y gasta en una transacción.
     const ahora = this.reloj();

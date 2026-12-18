@@ -656,7 +656,7 @@ export class Cupos {
       const cuantos = sorteosDeUnSello(p.ganadores);
       const elegidos = titular !== null ? this.elegirDerechosDePersona(titular, cuantos, ahora) : this.elegirDerechos(p.cuenta, cuantos, ahora);
       if (!elegidos) {
-        const vencieron = titular !== null ? this.quedan({ usuario: titular }, ahora, "portero").vencieron : this.quedan({ cuenta: p.cuenta }, ahora).vencieron;
+        const vencieron = titular !== null ? this.quedanDeLaBolsa(titular, ahora).vencieron : this.quedanDeLaCuenta(p.cuenta, ahora).vencieron;
         return { ok: false, motivo: "sin-sorteos", vencieron };
       }
       tomar = elegidos;
@@ -835,17 +835,23 @@ export class Cupos {
   }
 
   /**
-   * El derecho nuevo de un sorteo devuelto que no puede volver al suyo (vencido o por vencer): del mismo dueño, el mismo origen
-   * y el mismo pagador, que vence `VIGENCIA_DEVUELTO_MS` después. Sin el derecho viejo, el dueño es el titular del pedido o,
-   * sin titular, la cuenta (`cuenta:G…`), como siempre. El de una persona de la llave no lleva cuenta: es de la persona.
+   * El derecho nuevo de un sorteo devuelto que no puede volver al suyo (vencido o por vencer): con el mismo dueño, la misma
+   * cuenta, el mismo origen y el mismo pagador que la fila de donde salió, y que vence `VIGENCIA_DEVUELTO_MS` después. Con la
+   * bolsa de una persona (#570) un sello con la llave puede gastar una fila del proveedor de su cuenta de antes, y uno por el
+   * proveedor una fila del portero de la persona: cada sorteo vuelve a su mundo, nunca al del pedido. Sin la fila de origen, el
+   * dueño es el titular del pedido (una fila del portero sin cuenta) o, sin titular, la cuenta (`cuenta:G…`, del proveedor), como
+   * siempre. Nunca nace una fila del portero que no sea de una persona `v1:` sin cuenta, ni una del proveedor de una persona
+   * `v1:` (la regla de los dos mundos de `otorgar`): si la fila de origen no la cumple, lanza y la devolución no se escribe.
    */
   private derechoDevuelto(f: FilaUso, c: Record<string, unknown>, hash: string, cuantos: number, ahora: number, origenPorDefecto: OrigenDerecho): void {
     const origen = ORIGENES.includes(String(c.origen) as OrigenDerecho) ? String(c.origen) : origenPorDefecto;
     const titular = f.titular ?? null;
-    const usuario = c.usuario === null || c.usuario === undefined ? (titular ?? `cuenta:${f.cuenta}`) : String(c.usuario);
-    const cuentaVieja = c.cuenta === null || c.cuenta === undefined ? null : String(c.cuenta);
-    const cuenta = titular !== null ? cuentaVieja : (cuentaVieja ?? f.cuenta);
-    const pagador = c.pagador === null || c.pagador === undefined ? (titular !== null ? "portero" : null) : String(c.pagador);
+    const conOrigen = c.usuario !== null && c.usuario !== undefined;
+    const usuario = conOrigen ? String(c.usuario) : (titular ?? `cuenta:${f.cuenta}`);
+    const cuenta = conOrigen ? (c.cuenta === null || c.cuenta === undefined ? null : String(c.cuenta)) : titular !== null ? null : f.cuenta;
+    const pagador = conOrigen ? (c.pagador === null || c.pagador === undefined ? null : String(c.pagador)) : titular !== null ? "portero" : null;
+    const delPortero = pagador === "portero";
+    if (delPortero ? !ES_PERSONA.test(usuario) || cuenta !== null : usuario.startsWith("v1:")) throw new Error("devuelto-dos-mundos");
     const ref = `devuelto:${hash}:${Number(c.derecho)}`;
     if (this.hayPagador && pagador !== null) {
       this.sql.exec(
@@ -1332,17 +1338,126 @@ export class Cupos {
   }
 
   /**
-   * De qué derechos salen `cuantos` sorteos de una cuenta: los sin vencer que vencen primero. null si no alcanzan. Solo los
-   * del proveedor: un derecho del portero es de una persona de la llave y no tiene cuenta, pero igual no se mira.
+   * De qué derechos salen `cuantos` sorteos de una cuenta: los sin vencer que vencen primero. null si no alcanzan. Los del
+   * proveedor de esa cuenta y, si la cuenta es de una cuenta de antes unida a una persona de la llave, también los de la bolsa
+   * de esa persona (`dondeDeLaBolsa`): una bolsa por persona, que se lee desde los dos lados sin mover ninguna fila.
    */
   private elegirDerechos(cuenta: string, cuantos: number, ahora: number): Array<{ id: number; cuantos: number }> | null {
+    const persona = this.personaUnida({ cuenta });
+    if (persona !== null) {
+      const [donde, enlaces] = this.dondeDeLaBolsa(persona, cuenta);
+      return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE ${donde} AND vence > ? AND usados < sorteos ORDER BY vence, id`, ...enlaces, ahora), cuantos);
+    }
     const delProveedor = this.hayPagador ? " AND COALESCE(pagador, 'proveedor') = 'proveedor'" : "";
     return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE cuenta = ? AND vence > ? AND usados < sorteos${delProveedor} ORDER BY vence, id`, cuenta, ahora), cuantos);
   }
 
-  /** Lo mismo para una persona de la llave: sus derechos del portero (`usuario` y `pagador`), los que vencen primero. */
+  /**
+   * Lo mismo para una persona de la llave: su bolsa (`dondeDeLaBolsa`), los que vencen primero. Sin cuentas de antes unidas, sus
+   * derechos del portero, como siempre.
+   */
   private elegirDerechosDePersona(persona: string, cuantos: number, ahora: number): Array<{ id: number; cuantos: number }> | null {
-    return this.tomarDe(this.filas("SELECT id, sorteos - usados AS libres FROM derechos WHERE usuario = ? AND pagador = 'portero' AND vence > ? AND usados < sorteos ORDER BY vence, id", persona, ahora), cuantos);
+    const [donde, enlaces] = this.dondeDeLaBolsa(persona, null);
+    return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE ${donde} AND vence > ? AND usados < sorteos ORDER BY vence, id`, ...enlaces, ahora), cuantos);
+  }
+
+  // ---------- la bolsa de una persona: lo de antes y lo de la llave, leído desde los dos lados (#570) ----------
+
+  /**
+   * Las filas de `uniones` (de `llave/uniones.ts`, una tabla opcional de la llave) que pide la consulta, o ninguna si la tabla
+   * falta o no se puede leer: sin ella no hay bolsa y cada camino ve lo suyo, como antes de las uniones. Nunca lanza.
+   */
+  private filasDeUniones(consulta: string, ...enlaces: unknown[]): Array<Record<string, unknown>> {
+    try {
+      return this.filas(consulta, ...enlaces);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * La persona de la llave (`v1:…`) a la que está unida una cuenta de antes: por su usuario del proveedor (o `cuenta:G`), o por su
+   * cuenta G (la que guarda la unión, la de `cuenta:G` o la del alta del usuario unido). null si no está unida, si la columna
+   * `derechos.pagador` falta (sin ella no hay derechos del portero que juntar) o si `uniones` no se puede leer.
+   */
+  personaUnida(clave: { usuario: string } | { cuenta: string }): string | null {
+    if (!this.hayPagador) return null;
+    const f =
+      "usuario" in clave
+        ? this.filasDeUniones("SELECT persona FROM uniones WHERE usuario = ? LIMIT 1", clave.usuario)[0]
+        : this.filasDeUniones(
+            "SELECT persona FROM uniones WHERE cuenta = ? OR usuario = ? OR usuario IN (SELECT usuario FROM altas WHERE cuenta = ?) ORDER BY creado, usuario LIMIT 1",
+            clave.cuenta,
+            `cuenta:${clave.cuenta}`,
+            clave.cuenta,
+          )[0];
+    const persona = f ? String(f.persona) : null;
+    return persona !== null && ES_PERSONA.test(persona) ? persona : null;
+  }
+
+  /**
+   * Las cuentas de antes de una persona: los usuarios del proveedor unidos a ella y sus cuentas G (la que guarda la unión, la de
+   * `cuenta:G` y la del alta de cada uno). Vacío si no tiene o si `uniones` no se puede leer.
+   */
+  private cuentasDeAntes(persona: string): { usuarios: string[]; cuentas: string[] } {
+    const unidas = this.filasDeUniones("SELECT usuario, cuenta FROM uniones WHERE persona = ? ORDER BY creado, usuario LIMIT 50", persona);
+    const usuarios = unidas.map((f) => String(f.usuario));
+    const cuentas = new Set<string>();
+    for (const f of unidas) {
+      if (typeof f.cuenta === "string") cuentas.add(f.cuenta);
+      const u = String(f.usuario);
+      if (u.startsWith("cuenta:")) cuentas.add(u.slice("cuenta:".length));
+      for (const a of this.filas("SELECT cuenta FROM altas WHERE usuario = ? AND cuenta IS NOT NULL", u)) cuentas.add(String(a.cuenta));
+    }
+    return { usuarios, cuentas: [...cuentas].filter((c) => StrKey.isValidEd25519PublicKey(c)) };
+  }
+
+  /** Los usuarios del proveedor (o `cuenta:G`) unidos a una persona: los que miran el gratis del mes y el lote de la persona. */
+  usuariosDeAntes(persona: string): string[] {
+    return this.cuentasDeAntes(persona).usuarios;
+  }
+
+  /**
+   * El filtro de `derechos` de la bolsa de una persona, con sus enlaces: sus derechos del portero (`usuario` la persona y `pagador`
+   * `portero`) y los del proveedor (`pagador` NULL o `proveedor`) de sus cuentas de antes, por usuario y por cuenta G. Con `cuenta`
+   * (el sello por el proveedor), además los del proveedor de esa cuenta, aunque la unión no la tenga anotada. Nada se mueve de fila:
+   * deshacer una unión deja a cada camino con lo suyo.
+   */
+  private dondeDeLaBolsa(persona: string, cuenta: string | null): [string, unknown[]] {
+    const { usuarios, cuentas } = this.cuentasDeAntes(persona);
+    if (cuenta !== null && !cuentas.includes(cuenta)) cuentas.push(cuenta);
+    const lista = (n: number) => Array.from({ length: n }, () => "?").join(", ");
+    const delProveedor: string[] = [];
+    if (usuarios.length) delProveedor.push(`usuario IN (${lista(usuarios.length)})`);
+    if (cuentas.length) delProveedor.push(`cuenta IN (${lista(cuentas.length)})`);
+    const portero = this.hayPagador ? "(usuario = ? AND pagador = 'portero')" : "0";
+    const enlaces: unknown[] = this.hayPagador ? [persona] : [];
+    if (!delProveedor.length) return [`(${portero})`, enlaces];
+    const proveedor = this.hayPagador ? "COALESCE(pagador, 'proveedor') = 'proveedor'" : "1";
+    return [`(${portero} OR (${proveedor} AND (${delProveedor.join(" OR ")})))`, [...enlaces, ...usuarios, ...cuentas]];
+  }
+
+  /**
+   * Lo que le queda a la bolsa de una persona: sus sorteos del portero y los de sus cuentas de antes unidas, sin vencer, con el
+   * próximo vencimiento y los que se vencieron sin usar. Con `cuenta` (lo que pregunta el camino del proveedor), también los de esa
+   * cuenta. Es el mismo número desde los dos caminos. Sin cuentas de antes, lo de siempre de la persona.
+   */
+  quedanDeLaBolsa(persona: string, ahora: number, cuenta: string | null = null): Quedan {
+    const [donde, enlaces] = this.dondeDeLaBolsa(persona, cuenta);
+    const vivos = `${donde} AND usados < sorteos`;
+    const quedan = this.numero(`SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE ${vivos} AND vence > ?`, ...enlaces, ahora);
+    const prox = this.filas(`SELECT vence, SUM(sorteos - usados) AS n FROM derechos WHERE ${vivos} AND vence > ? GROUP BY vence ORDER BY vence LIMIT 1`, ...enlaces, ahora)[0];
+    const vencieron = this.numero(`SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE ${vivos} AND vence <= ?`, ...enlaces, ahora);
+    return { quedan, proximoVence: prox ? { fecha: Number(prox.vence), cuantos: Number(prox.n) } : null, vencieron };
+  }
+
+  /**
+   * Lo que le queda a una cuenta del camino del proveedor: si es de una cuenta de antes unida, la bolsa de su persona
+   * (`quedanDeLaBolsa`); si no, lo de siempre (`quedan`).
+   */
+  quedanDeLaCuenta(cuenta: string, ahora: number): Quedan {
+    const persona = this.personaUnida({ cuenta });
+    return persona === null ? this.quedan({ cuenta }, ahora) : this.quedanDeLaBolsa(persona, ahora, cuenta);
   }
 
   private tomarDe(filas: Array<Record<string, unknown>>, cuantos: number): Array<{ id: number; cuantos: number }> | null {
@@ -1391,6 +1506,21 @@ export class Cupos {
     this.sql.exec("UPDATE derechos SET cuenta = ? WHERE usuario = ? AND cuenta IS NULL", cuenta, usuario);
     this.admitir(cuenta, String(alta.motivo) as MotivoAlta, ahora);
     return "ok";
+  }
+
+  /**
+   * El alta de una cuenta de antes unida que no tenía ninguna y cuya persona tiene sorteos en su bolsa (#570, `rutas-altas.ts`): un
+   * alta a mano (`admin`) con la referencia `bolsa:<usuario>`. Si ya tenía una, no la toca. Síncrono, para la jugada que escribe.
+   */
+  darAltaPorLaBolsa(usuario: string, ahora: number): void {
+    if (!texto(usuario, 200) || usuario.startsWith("v1:")) throw new Error("alta-bolsa-usuario");
+    this.sql.exec(
+      "INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) VALUES (?, 'admin', ?, NULL, NULL, 'autorizada', ?, ?) ON CONFLICT(usuario) DO NOTHING",
+      usuario,
+      `bolsa:${usuario}`,
+      ahora,
+      ahora,
+    );
   }
 
   /** El alta de una persona (o de `cuenta:G…`, si la admitió administración), o null. */
