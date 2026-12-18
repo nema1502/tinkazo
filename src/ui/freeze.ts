@@ -66,11 +66,9 @@ import { pintarVer3D } from "./ver3d";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import type { PaginaDelSello } from "./llave-sello";
 import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
-import { ahoraNoVigente, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
+import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
 import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
 import { rpDeLaLlave } from "../llave/rp";
-import { aparatoYaMirado, revisarAparato } from "../llave/dispositivo";
-import { puedeOfrecerseElAparato } from "../llave/camino";
 import { frenarSinElPaso, quitarAvisosDeLaCuenta } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
@@ -1143,9 +1141,9 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
         esperarLaLlaveDelSello(false, opciones);
         return;
       }
-      // Quien acaba de entrar con Google toca enseguida, mientras lo de la llave del botón todavía baja: este toque lo espera, con su
-      // tope, y sigue con él (la llave decide si le ofrece preparar el aparato). Sin esto se iba callado a la cuenta del proveedor, y
-      // después de ese sello ya no se le ofrecería nunca.
+      // Quien acaba de entrar con Google toca enseguida, antes de que baje lo de la llave del botón (o cuando su bajada falló): este
+      // toque lo baja y lo espera, con su tope, y sigue con él (la llave decide si le ofrece preparar el aparato). Sin esto se iba
+      // callado a la cuenta del proveedor, y después de ese sello ya no se le ofrecería nunca.
       if (!llaveDelSello && !llaveDelSelloNoLlego && seBajaParaGoogle()) {
         esperarLaLlaveDelSello(false, opciones, true);
         return;
@@ -1273,58 +1271,79 @@ function hayCuentaDeLaLlave(): boolean {
 }
 
 /**
- * Si lo de la llave del botón se está bajando para quien entró con Google, con la lista lista para sellar, en la página donde la llave
- * se ofrece y en su red (`bandera.ts` y `rp.ts`, puros y chicos): donde un toque apurado puede ser de alguien a quien se le ofrecería
- * preparar el aparato. Nunca lanza.
+ * Si a quien entró con Google, con la lista lista para sellar, todavía se le puede ofrecer preparar el aparato mientras lo de la llave
+ * del botón no bajó: donde un toque apurado tiene que esperarlo (con tope) en vez de sellar con la cuenta del proveedor. No importa si
+ * la bajada está en curso, si falló o si todavía no empezó: el toque la fuerza (`bajarLaLlaveDelSello(true)`). Si la llave se ofrece
+ * en esta página y en su red lo dicen acá `bandera.ts` y `rp.ts`, puros y chicos. Lo demás (el aparato, la cuenta del proveedor, Mis
+ * sorteos, Ahora no) lo decide `llave-temprana.ts`, un trozo chico que baja con la primera pintada del botón: hasta que llega no se
+ * sabe nada, y la oferta sigue en juego. Nunca lanza.
  */
 function seBajaParaGoogle(): boolean {
   // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
-  if (!bajandoLaLlaveDelSello || !puedeSellarConLaLlave() || !puedeSellar()) return false;
+  if (!puedeSellarConLaLlave() || !puedeSellar()) return false;
   try {
-    // Solo si la oferta sigue en juego con lo que ya se sabe sin el módulo: quien ya se sabe que no la recibe (un aparato que no
-    // sirve, Ahora no, la cuenta del proveedor activada) sella enseguida, como antes.
     const red = redDeLaPagina();
-    return puedeOfrecerseElAparato({
-      redDeLaLlave: redDeLaLlave(),
-      seOfreceAca: rpDeLaLlave({ armado: armadoDeLlave(), host: location.hostname, origen: location.origin, rpIdDelArmado: import.meta.env.VITE_LLAVE_RP_ID }) !== null,
-      redDeLaPagina: red,
-      aparato: aparatoYaMirado(),
-      activadaSinRed: red === "mainnet" && activadaSegunElKit(),
-      ahoraNo: ahoraNoVigente(red, Date.now(), currentSession()?.address ?? null, localStorage),
-    });
+    // Donde la llave no se ofrece, o es de la otra red, no hay oferta (como en `caminoDeSello`): sella enseguida, sin bajar nada.
+    if (redDeLaLlave() !== red) return false;
+    if (rpDeLaLlave({ armado: armadoDeLlave(), host: location.hostname, origen: location.origin, rpIdDelArmado: import.meta.env.VITE_LLAVE_RP_ID }) === null) return false;
+    if (!llaveTemprana) return true;
+    let almacen: Storage | null = null;
+    try {
+      almacen = localStorage;
+    } catch {
+      almacen = null;
+    }
+    // Quien ya se sabe que no la recibe (un aparato que no sirve, Ahora no, la cuenta del proveedor activada, ya selló con ella)
+    // sella enseguida, como antes.
+    return llaveTemprana.ofertaEnJuego(red, currentSession()?.address ?? null, almacen);
   } catch {
     return false;
   }
 }
 
-/** La billetera del proveedor, ya bajada (con Google es la de la sesión), para mirar sin red si la cuenta está activada. */
-let billeteraDelProveedor: typeof import("../stellar/wallet-pollar") | null = null;
-let pidiendoLaBilletera = false;
+/** Lo que se mira de la llave antes de que baje lo del botón (`llave-temprana.ts`), cuando ya bajó, y cuándo falló su bajada. */
+let llaveTemprana: typeof import("./llave-temprana") | null = null;
+let pidiendoLaTemprana = false;
+let fallaDeLaTemprana = 0;
 
 /**
- * Lo que `seBajaParaGoogle` necesita saber sin esperar: el aparato (la pregunta al navegador empieza acá, y la llave la reusa) y, en
- * Oficial, la billetera del proveedor. Nunca lanza.
+ * Lo que `seBajaParaGoogle` necesita saber sin esperar: baja `llave-temprana.ts`, que empieza a mirar el aparato, Mis sorteos y, en
+ * Oficial, la billetera del proveedor. Si la bajada falla, se vuelve a probar a los 30 s. Nunca lanza.
  */
 function mirarAntesDelModulo(): void {
-  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también el `import()`.
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
-  void revisarAparato();
-  if (network.name !== "mainnet" || billeteraDelProveedor || pidiendoLaBilletera) return;
-  pidiendoLaBilletera = true;
-  void import("../stellar/wallet-pollar").then(
-    (w) => void (billeteraDelProveedor = w),
-    () => void (pidiendoLaBilletera = false),
+  if (llaveTemprana) {
+    llaveTemprana.mirarAntes(redDeLaPagina());
+    return;
+  }
+  if (pidiendoLaTemprana || Date.now() - fallaDeLaTemprana < 30_000) return;
+  pidiendoLaTemprana = true;
+  void import("./llave-temprana").then(
+    (m) => {
+      llaveTemprana = m;
+      m.mirarAntes(redDeLaPagina());
+    },
+    () => {
+      pidiendoLaTemprana = false;
+      fallaDeLaTemprana = Date.now();
+    },
   );
 }
 
-/** Si el kit del proveedor ya sabe, sin red, que la cuenta de la sesión está activada. Nunca lanza. */
-function activadaSegunElKit(): boolean {
-  try {
-    return billeteraDelProveedor?.pollarWallet.estadoOficialLocal().activacion === "lista";
-  } catch {
-    return false;
-  }
+/** Lo que se oye mientras un toque espera lo de la llave del botón para saber si la persona hizo otra cosa. */
+const GESTOS_DE_OTRA_COSA = ["input", "change", "click"] as const;
+
+/**
+ * Si ese gesto cambia lo que se sella o lleva a otro lado: escribir en la lista o en el premio, o tocar otro botón. Un Tab, un lector
+ * de pantalla o el mismo botón de sellar (apagado mientras espera) no cuentan: con ellos el toque sigue solo.
+ */
+function hizoOtraCosa(ev: Event): boolean {
+  const destino = ev.target instanceof Element ? ev.target : null;
+  if (destino?.closest("#btn-freeze")) return false;
+  if (ev.type !== "click") return true;
+  return !!destino?.closest("button, a, select, [role='button']");
 }
 
 /**
@@ -1336,8 +1355,8 @@ function activadaSegunElKit(): boolean {
  *
  * El toque nunca queda mudo: sin nada por resolver, la línea dice que se está preparando el desbloqueo. Si llega, la llave sigue con
  * ese toque (`esperarElToque`: sola si el gesto todavía vale, o pidiendo otro), y si no, dice que el siguiente sella como siempre.
- * `seguirSolo` (Google sin cuenta de este aparato): si no llega, el mismo toque sella como siempre, salvo que la persona haya hecho
- * otra cosa mientras esperaba.
+ * `seguirSolo` (Google sin cuenta de este aparato): si llega, el mismo toque sigue con la llave, y si no, sella como siempre. Si la
+ * persona hizo otra cosa mientras esperaba (`hizoOtraCosa`), en ninguno de los dos casos sigue solo: la línea pide otro toque.
  */
 function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellado = {}, seguirSolo = false): void {
   const btn = $<HTMLButtonElement>("btn-freeze");
@@ -1348,19 +1367,21 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
   btn.disabled = true;
   btn.textContent = en ? "Checking..." : "Revisando…";
   const comprobando = en ? "Checking if the list was already sealed" : "Comprobando si la lista ya se selló";
-  if (!sinResolver) lineaDeLaEspera("preparando", en ? "en" : "es");
+  // `seguirSolo`: todavía no se sabe si a esta persona se le ofrece preparar el aparato, y la línea solo dice que se está revisando.
+  if (!sinResolver) lineaDeLaEspera(seguirSolo ? "revisando" : "preparando", en ? "en" : "es");
   else if (estado) {
     estado.style.display = "block";
     estado.className = "txstatus";
     estado.textContent = comprobando;
   }
   let hecho = false;
+  const desde = Date.now();
   // `seguirSolo`: si mientras espera la persona hace otra cosa (cambia el premio, edita la lista), ese toque ya no sigue solo.
   let movida = false;
-  const moverse = (): void => void (movida = true);
-  if (seguirSolo) for (const tipo of ["pointerdown", "keydown"]) document.addEventListener(tipo, moverse, true);
+  const moverse = (ev: Event): void => void (hizoOtraCosa(ev) && (movida = true));
+  if (seguirSolo) for (const tipo of GESTOS_DE_OTRA_COSA) document.addEventListener(tipo, moverse, true);
   const terminar = (m: typeof import("./llave-sello") | null): void => {
-    if (seguirSolo) for (const tipo of ["pointerdown", "keydown"]) document.removeEventListener(tipo, moverse, true);
+    if (seguirSolo) for (const tipo of GESTOS_DE_OTRA_COSA) document.removeEventListener(tipo, moverse, true);
     if (hecho) {
       // Llegó tarde: la línea de que se sella como siempre tampoco dice ya la verdad.
       if (m && diceLaEspera("comoSiempre")) lineaDeLaEspera(null, "es");
@@ -1376,10 +1397,18 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
     btn.textContent = t(btn.dataset.i);
     if (!m && !sinResolver) llaveDelSelloNoLlego = true;
     if (!sinResolver) {
+      // `seguirSolo` y mientras esperaba hizo otra cosa: ese toque no sigue solo, ni con la llave ni con la cuenta del proveedor (un
+      // sello no se deshace). Nada falló: la línea pide otro toque.
+      if (seguirSolo && movida) lineaDeLaEspera("otraVez", en ? "en" : "es");
       // `seguirSolo`: sin cuenta de este aparato, el mismo toque vuelve a pasar por la llave, que lo sigue con sus propias esperas.
-      if (m && seguirSolo) setTimeout(() => void freeze(opciones), 0);
+      else if (m && seguirSolo)
+        setTimeout(() => {
+          // Lo que ya esperó este toque cuenta para el tope de todo el toque (`TOPE_DEL_TOQUE_MS` en `llave-sello.ts`).
+          m.seguirElMismoToque(desde);
+          void freeze(opciones);
+        }, 0);
       else if (m) m.esperarElToque(() => void freeze(opciones));
-      else if (seguirSolo && !movida) {
+      else if (seguirSolo) {
         // Sin cuenta de este aparato no hay nada que la llave tenga que resolver: el mismo toque sella como siempre, sin error y
         // sin pedir otro (`llaveDelSelloNoLlego` lo manda por el camino de hoy).
         lineaDeLaEspera(null, "es");

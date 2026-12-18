@@ -88,11 +88,13 @@ export interface LoQueSeSabeSinElModulo {
   activadaSinRed: boolean;
   /** Eligió Ahora no en este aparato. */
   ahoraNo: boolean;
+  /** Ya selló con la cuenta del proveedor, si Mis sorteos ya se leyó. Sin el dato, no. */
+  yaSello?: boolean;
 }
 
 /**
- * Si a esa persona todavía se le puede ofrecer preparar el aparato, con lo que se sabe sin el módulo (lo mira `src/ui/freeze.ts`
- * antes de que baje nada). Lo que no se sabe cuenta a favor de la oferta (un aparato que sirve, la cuenta sin activar, sin sellos
+ * Si a esa persona todavía se le puede ofrecer preparar el aparato, con lo que se sabe sin el módulo (lo mira `src/ui/llave-temprana.ts`
+ * antes de que baje lo del botón de sellar). Lo que no se sabe cuenta a favor de la oferta (un aparato que sirve, la cuenta sin activar, sin sellos
  * con el proveedor): un toque apurado espera solo si la oferta sigue en juego, y quien ya se sabe que no la recibe sella enseguida.
  */
 export function puedeOfrecerseElAparato(d: LoQueSeSabeSinElModulo): boolean {
@@ -106,7 +108,7 @@ export function puedeOfrecerseElAparato(d: LoQueSeSabeSinElModulo): boolean {
       aparato: d.aparato ?? APARATO_QUE_SIRVE,
       // En la red de prueba la cuenta del proveedor no se activa: nunca cuenta como activada.
       cuentaDelProveedorActiva: d.redDeLaPagina === "mainnet" && d.activadaSinRed,
-      yaSello: false,
+      yaSello: d.yaSello === true,
       ahoraNo: d.ahoraNo,
     }) === "pedir-aparato"
   );

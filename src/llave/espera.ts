@@ -9,8 +9,12 @@
 
 const ID = "llave-espera";
 
-export function textosDeLaEspera(): Record<"preparando" | "otraVez" | "comoSiempre", { es: string; en: string }> {
+/** Las líneas: `revisando` mientras todavía no se sabe si a la persona se le ofrece algo, y `preparando` cuando sí. */
+export type LineaDeLaEspera = "revisando" | "preparando" | "otraVez" | "comoSiempre";
+
+export function textosDeLaEspera(): Record<LineaDeLaEspera, { es: string; en: string }> {
   return {
+    revisando: { es: "Revisando tu cuenta. Un momento…", en: "Checking your account. One moment..." },
     preparando: { es: "Preparando tu desbloqueo. Un momento…", en: "Getting your unlock ready. One moment..." },
     otraVez: { es: "Ya está. Tocá Sellar la lista otra vez.", en: "Ready. Tap Seal the list again." },
     comoSiempre: { es: "No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.", en: "We couldn't get your unlock ready. Tap Seal the list to seal as usual." },
@@ -18,7 +22,7 @@ export function textosDeLaEspera(): Record<"preparando" | "otraVez" | "comoSiemp
 }
 
 /** Escribe la línea debajo del botón de sellar, o la saca con null. */
-export function lineaDeLaEspera(cual: "preparando" | "otraVez" | "comoSiempre" | null, idioma: "es" | "en"): void {
+export function lineaDeLaEspera(cual: LineaDeLaEspera | null, idioma: "es" | "en"): void {
   let linea = document.getElementById(ID);
   if (cual === null) {
     linea?.remove();
@@ -38,7 +42,7 @@ export function lineaDeLaEspera(cual: "preparando" | "otraVez" | "comoSiempre" |
 }
 
 /** Si la línea que se ve es esa. */
-export const diceLaEspera = (cual: "preparando" | "otraVez" | "comoSiempre"): boolean => {
+export const diceLaEspera = (cual: LineaDeLaEspera): boolean => {
   const texto = document.getElementById(ID)?.textContent;
   const t = textosDeLaEspera()[cual];
   return !!texto && (texto === t.es || texto === t.en);

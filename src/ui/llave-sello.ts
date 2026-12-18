@@ -16,6 +16,7 @@ import { getLang, t } from "../i18n";
 import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
 import { cargarLlave, llaveCargada, precargarLlave } from "../llave/carga";
 import { APARATO_QUE_SIRVE, caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
+import { activadaAntes, anotarActivada } from "../llave/activada";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import { lineaDeLaEspera } from "../llave/espera";
 import { rpDeLaLlave } from "../llave/rp";
@@ -239,8 +240,21 @@ function activadaSinRed(w: typeof import("../stellar/wallet-pollar"), quien: str
   } catch {
     lista = false;
   }
-  if (lista) cache.activa.set(quien, true);
+  if (lista) anotarLaActivada(quien);
   return lista;
+}
+
+/** La cuenta del proveedor de `quien` está activada: queda en la página y en este navegador (`activada.ts`), que no la vuelve a esperar. */
+function anotarLaActivada(quien: string): void {
+  cache.activa.set(quien, true);
+  anotarActivada("mainnet", quien, almacenDelNavegador());
+}
+
+/** Si una lectura de antes, en este navegador, ya dijo que la cuenta del proveedor de `quien` está activada. Queda en la página. */
+function activadaDeAntes(quien: string): boolean {
+  if (!activadaAntes("mainnet", quien, almacenDelNavegador())) return false;
+  cache.activa.set(quien, true);
+  return true;
 }
 
 /**
@@ -250,13 +264,16 @@ function activadaSinRed(w: typeof import("../stellar/wallet-pollar"), quien: str
  */
 function leerLaActivacion(quien: string, alCambiar: () => void): void {
   if (cache.activa.has(quien) || cache.leyendo.has(quien)) return;
+  // La activación no se deshace: si una lectura de antes ya lo dijo en este navegador, no se vuelve a preguntar.
+  if (activadaDeAntes(quien)) return;
   if (billetera && activadaSinRed(billetera, quien)) return;
   if (Date.now() < (cache.proxima.get(quien) ?? 0)) return;
   cache.leyendo.add(quien);
   let hecho = false;
   const terminar = (e: { activacion: string } | null): void => {
     // Lo que se supo, aunque llegue después del tope, vale.
-    if (e && e.activacion !== "no-se-sabe") cache.activa.set(quien, e.activacion === "lista");
+    if (e && e.activacion === "lista") anotarLaActivada(quien);
+    else if (e && e.activacion !== "no-se-sabe") cache.activa.set(quien, false);
     if (hecho) {
       if (cache.activa.has(quien)) alCambiar();
       return;
@@ -444,7 +461,7 @@ let tocandoSinModulo: Array<() => void> | null = null;
 let moduloQueNoBajo = false;
 /** Lo más que un toque espera al módulo: después el botón vuelve y el toque siguiente sigue por el camino de hoy. */
 export const TOPE_DEL_MODULO_MS = 10_000;
-function cuandoLlegueElModulo(repintar: () => void, ya: boolean): void {
+function cuandoLlegueElModulo(repintar: () => void, ya: boolean, topeMs: number = TOPE_DEL_MODULO_MS): void {
   if (ya) {
     // Un toque lo necesita: se baja ya, con tope. Si no baja (sin conexión en ese momento) o se cuelga, el botón vuelve y el
     // toque siguiente sigue por el camino de hoy: nunca Revisando para siempre, haya o no una precarga en curso. Lo que llegue
@@ -465,7 +482,7 @@ function cuandoLlegueElModulo(repintar: () => void, ya: boolean): void {
       if (noBajo) moduloQueNoBajo = true;
       for (const f of esperan) f();
     };
-    const tope = setTimeout(() => una(true), TOPE_DEL_MODULO_MS);
+    const tope = setTimeout(() => una(true), topeMs);
     void cargarLlave().then(
       () => una(false),
       () => una(true),
@@ -665,8 +682,37 @@ function esperarAlAparato(p: PaginaDelSello, btn: HTMLButtonElement | null): Pro
   return Promise.resolve();
 }
 
-/** Lo más que un toque espera a las lecturas de fondo de quien todavía no se sabe si se le ofrece preparar el aparato. */
-export const TOPE_DE_LAS_LECTURAS_MS = 5_000;
+/**
+ * Lo más que un toque espera a las lecturas de fondo de quien todavía no se sabe si se le ofrece preparar el aparato. Quien ya se
+ * sabe que no la recibe no espera nada: esto es para quien de verdad no tiene historia con el proveedor en este navegador.
+ */
+export const TOPE_DE_LAS_LECTURAS_MS = 3_000;
+
+/**
+ * Lo más que espera, sumando todo, un mismo toque de Sellar la lista de quien todavía puede recibir la oferta: lo del botón de sellar
+ * (`freeze.ts`), las lecturas de fondo y el módulo de la llave. Cada espera se recorta con lo que queda. Al módulo le quedan siempre
+ * al menos `RESTO_DEL_MODULO_MS`: se empieza a bajar junto con las lecturas, y ese resto es para que termine.
+ */
+export const TOPE_DEL_TOQUE_MS = 15_000;
+const RESTO_DEL_MODULO_MS = 2_000;
+
+/** El toque que sigue después de una espera, y desde cuándo: así la espera siguiente del mismo toque descuenta lo que ya pasó. */
+let elToqueQueSigue: { desde: number; vale: number } | null = null;
+
+/** Lo llama quien hizo esperar al toque (`freeze.ts`) antes de seguir con él: el `sellarConLlave` de ese toque descuenta lo esperado. */
+export function seguirElMismoToque(desde: number): void {
+  elToqueQueSigue = { desde, vale: Date.now() + 1_000 };
+}
+
+/** Desde cuándo espera el toque de ahora: el mismo de antes si viene de una espera, o uno nuevo. */
+function desdeDelToque(): number {
+  const sigue = elToqueQueSigue;
+  elToqueQueSigue = null;
+  return sigue && Date.now() <= sigue.vale ? Math.min(sigue.desde, Date.now()) : Date.now();
+}
+
+/** Lo que le queda a ese toque, en ms, sin pasar de `tope`. */
+const leQueda = (desde: number, tope: number): number => Math.max(0, Math.min(tope, TOPE_DEL_TOQUE_MS - (Date.now() - desde)));
 /** Un toque espera a las lecturas: el botón es de esa espera. */
 let esperandoLecturas = false;
 /** Cómo mira esa espera si ya volvieron las lecturas. */
@@ -687,33 +733,37 @@ function faltanLecturas(datos: DatosDeLaPagina): boolean {
   const quien = persona();
   if (quien === null || esperaronElTope.has(quien)) return false;
   const oficial = datos.redDeLaPagina === "mainnet";
-  // Lo que el kit del proveedor ya sabe sin red, antes que esperar la lectura con red.
-  if (oficial && !cache.activa.has(quien) && billetera) activadaSinRed(billetera, quien);
+  // Lo que ya se sabe sin red, antes que esperar la lectura con red: una lectura de antes en este navegador, o el kit del proveedor.
+  if (oficial && !cache.activa.has(quien) && !activadaDeAntes(quien) && billetera) activadaSinRed(billetera, quien);
   // El aparato sin mirar cuenta como uno que sirve: si el navegador tarda en contestar, quien tiene uno que no sirve espera hasta el
-  // tope de esa pregunta (`TOPE_DEL_APARATO_MS`, que es el mismo de este toque) y después sella como siempre.
+  // tope de este toque (`TOPE_DE_LAS_LECTURAS_MS`) y después sella como siempre.
   if (cache.aparato !== null && cache.yaSello.has(quien) && (!oficial || cache.activa.has(quien))) return false;
   const aFavor: DatosDeLaPagina = { ...datos, yaSello: cache.yaSello.get(quien) ?? false, cuentaDelProveedorActiva: oficial ? (cache.activa.get(quien) ?? false) : false };
   return caminoPreliminar(aFavor, cache.aparato ?? APARATO_QUE_SIRVE) === "pedir-aparato";
 }
 
 /**
- * Un toque de quien acaba de entrar, antes de que vuelvan las lecturas de fondo: Revisando…, con la línea de que se está preparando,
- * y espera (con tope) en vez de irse callado a la cuenta del proveedor, desde donde ya no se le ofrecería preparar el aparato. Con
- * las lecturas, el mismo toque sigue por donde digan. Pasado el tope, sigue como siempre, y los toques siguientes de esa persona ya
- * no esperan. Si mientras tanto hizo otra cosa, pide otro toque.
+ * Un toque de quien acaba de entrar, antes de que vuelvan las lecturas de fondo: Revisando…, con la línea de que se está revisando
+ * (todavía no se sabe si se le ofrece algo), y espera (con tope) en vez de irse callado a la cuenta del proveedor, desde donde ya no
+ * se le ofrecería preparar el aparato. Mientras tanto el módulo de la llave ya baja, por si hace falta. Con las lecturas, el mismo
+ * toque sigue por donde digan. Pasado el tope (lo que le quede al toque, sin pasar de `TOPE_DE_LAS_LECTURAS_MS`), sigue como siempre,
+ * y los toques siguientes de esa persona ya no esperan. Si mientras tanto hizo otra cosa, pide otro toque.
  */
-function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null): Promise<void> {
+function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null, desdeElToque: number): Promise<void> {
   esperarElToque(() => p.sellar());
+  decirDeLaEspera("revisando");
   if (btn) pintarRevisando(btn, laLlave());
   if (esperandoLecturas) return Promise.resolve();
   esperandoLecturas = true;
+  if (!llaveCargada() && !moduloQueNoBajo) void cargarLlave().then(() => repintarElBoton?.(), () => undefined);
   const desde = Date.now();
+  const tope = leQueda(desdeElToque, TOPE_DE_LAS_LECTURAS_MS);
   let hecho = false;
   let pedidoHace = 0;
   const mirar = (): void => {
     if (hecho) return;
     const datos = datosDeLaPagina();
-    const vencida = Date.now() - desde >= TOPE_DE_LAS_LECTURAS_MS;
+    const vencida = Date.now() - desde >= tope;
     if (datos && !vencida && faltanLecturas(datos)) {
       // Lo que no se pudo leer (Mis sorteos que no bajó, la activación pasado su reintento) se vuelve a pedir, una vez por segundo.
       if (Date.now() - pedidoHace >= 1_000) {
@@ -733,7 +783,11 @@ function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null): P
     if (vencida && quien !== null) esperaronElTope.add(quien);
     // Si mientras esperaba hizo otra cosa, no sigue sola: la línea pide otro toque, como en `seguirElToque`.
     decirDeLaEspera(espera?.movida ? "otraVez" : null);
-    if (espera && !espera.movida && datos) setTimeout(() => p.sellar(), 0);
+    if (espera && !espera.movida && datos)
+      setTimeout(() => {
+        seguirElMismoToque(desdeElToque);
+        p.sellar();
+      }, 0);
     else repintarElBoton?.();
   };
   // Cada lectura que vuelve repinta el botón, y la pintada mira enseguida (`pintarElBoton`). El reloj, por el tope y lo que no volvió.
@@ -801,6 +855,8 @@ function esperarMisSorteos(intento: IntentoSinResolver, names: string[], p: Pagi
  * completa y antes de cualquier espera. Devuelve null si sigue el camino de hoy, o la promesa de lo que hizo la llave.
  */
 export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSello): Promise<void> | null {
+  // Desde cuándo espera este toque, si viene de otra espera (`seguirElMismoToque`): ninguna espera pasa del tope de todo el toque.
+  const desde = desdeDelToque();
   const datos = datosDeLaPagina();
   if (!datos || !p.puedeSellar()) return null;
   const names = p.nombres();
@@ -827,7 +883,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   if (opciones.sinLlave && !sinResolver) return null;
   // Quien entró con Google y todavía no se sabe si se le ofrece preparar el aparato (las lecturas de fondo no volvieron): el toque
   // espera, con tope. Si se fuera callado a la cuenta del proveedor, después de ese sello ya no se le ofrecería nunca.
-  if (!sinResolver && faltanLecturas(datos)) return esperarLasLecturas(p, document.getElementById("btn-freeze") as HTMLButtonElement | null);
+  if (!sinResolver && faltanLecturas(datos)) return esperarLasLecturas(p, document.getElementById("btn-freeze") as HTMLButtonElement | null, desde);
   const lp = laLlave();
   if (!lp && sinResolver) {
     esperarElModuloSinResolver();
@@ -854,7 +910,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
         avisarError("SITIO-04", "sellar", undefined, "#llave-espera");
       }
       repintarElBoton?.();
-    }, true);
+    }, true, Math.max(RESTO_DEL_MODULO_MS, leQueda(desde, TOPE_DEL_MODULO_MS)));
     return Promise.resolve();
   }
   // Con la cuenta de este aparato y el aparato todavía sin mirar (un toque apurado), el camino de ahora diría el de hoy: se espera.

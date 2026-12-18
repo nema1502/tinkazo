@@ -66,6 +66,8 @@ vi.mock("../stellar/wallet-pollar", () => ({
 }));
 
 const PREPARANDO = "Preparando tu desbloqueo. Un momento…";
+/** Mientras todavía no se sabe si se le ofrece algo, la línea no promete un desbloqueo. */
+const REVISANDO = "Revisando tu cuenta. Un momento…";
 const boton = (): HTMLButtonElement => document.getElementById("btn-freeze") as HTMLButtonElement;
 const linea = (): string => document.getElementById("llave-espera")?.textContent ?? "";
 const calma = async (): Promise<void> => {
@@ -236,7 +238,7 @@ describe("un toque antes de que vuelvan las lecturas, en Oficial", () => {
       await calma();
       expect(m.sellarConLlave({}, p)).not.toBeNull();
       expect(abiertas.n).toBe(0);
-      expect(linea()).toBe(PREPARANDO);
+      expect(linea()).toBe(REVISANDO);
       expect(boton().textContent).toBe("Revisando…");
       contestar({ activacion: "falta" });
       await calma();
@@ -258,7 +260,7 @@ describe("un toque antes de que vuelvan las lecturas, en Oficial", () => {
       pintar();
       await calma();
       expect(m.sellarConLlave({}, p)).not.toBeNull();
-      expect(linea()).toBe(PREPARANDO);
+      expect(linea()).toBe(REVISANDO);
       mirado(APARATO);
       await calma();
       expect(abiertas.n).toBe(1);
@@ -368,6 +370,124 @@ describe("un toque antes de que vuelvan las lecturas, en Oficial", () => {
   });
 });
 
+describe("quien ya activó su cuenta del proveedor, en Oficial", () => {
+  async function pagina(abiertas: { n: number }) {
+    h.modulo = { contextoDelArmado: () => null, laLlaveDeLaPagina: () => llaveQueDecide(abiertas) };
+    const m = await import("./llave-sello");
+    const pintar = (): void => {
+      m.caminoDelBoton(boton(), pintar);
+      m.pintarElBoton(boton());
+    };
+    return { m, pintar, p: paginaQueSella(m) };
+  }
+
+  it("con la activación anotada por una lectura de antes, el kit sin saber y la lectura con red tardando, sella enseguida y sin la línea", async () => {
+    await enOficial(async () => {
+      const { anotarActivada } = await import("../llave/activada");
+      anotarActivada("mainnet", "GAAA", localStorage);
+      // El kit todavía no sabe nada y la lectura con red tarda 3 s.
+      h.local = { activacion: "no-se-sabe" };
+      h.estadoOficial = () => new Promise((r) => setTimeout(() => r({ activacion: "lista" }), 3_000));
+      const abiertas = { n: 0 };
+      const { m, pintar, p } = await pagina(abiertas);
+      pintar();
+      await calma();
+      expect(m.sellarConLlave({}, p)).toBeNull();
+      expect(linea()).toBe("");
+      expect(boton().textContent).not.toBe("Revisando…");
+      expect(abiertas.n).toBe(0);
+      // Ni siquiera se pregunta: la activación no se deshace.
+      expect(h.lecturas).toBe(0);
+    });
+  });
+
+  it("lo que dijo la lectura queda anotado: en la página siguiente su primer toque ya no espera", async () => {
+    await enOficial(async () => {
+      h.estadoOficial = async () => ({ activacion: "lista" });
+      const abiertas = { n: 0 };
+      const primera = await pagina(abiertas);
+      primera.pintar();
+      await calma();
+      expect(h.lecturas).toBe(1);
+      // Otra página: la lectura con red ya no contesta, y el kit todavía no sabe.
+      vi.resetModules();
+      const { network } = await import("../stellar/config");
+      (network as { name: string }).name = "mainnet";
+      h.estadoOficial = () => new Promise(() => undefined);
+      h.local = { activacion: "no-se-sabe" };
+      const otra = await pagina(abiertas);
+      otra.pintar();
+      await calma();
+      expect(otra.m.sellarConLlave({}, otra.p)).toBeNull();
+      expect(linea()).toBe("");
+    });
+  });
+
+  it("la activación de otra persona de este navegador no cuenta", async () => {
+    await enOficial(async () => {
+      const { anotarActivada } = await import("../llave/activada");
+      anotarActivada("mainnet", "GBBB", localStorage);
+      h.estadoOficial = () => new Promise(() => undefined);
+      const abiertas = { n: 0 };
+      const { m, pintar, p } = await pagina(abiertas);
+      pintar();
+      await calma();
+      expect(m.sellarConLlave({}, p)).not.toBeNull();
+      expect(linea()).toBe(REVISANDO);
+    });
+  });
+});
+
+describe("el tope de todo el toque", () => {
+  it("la espera de las lecturas descuenta lo que el mismo toque ya esperó antes, y mientras tanto el módulo ya baja", async () => {
+    await enOficial(async () => {
+      h.estadoOficial = () => new Promise(() => undefined);
+      const m = await import("./llave-sello");
+      const pintar = (): void => {
+        m.caminoDelBoton(boton(), pintar);
+        m.pintarElBoton(boton());
+      };
+      const p = paginaQueSella(m);
+      pintar();
+      await calma();
+      vi.useFakeTimers();
+      // Este toque ya esperó 13,5 s a lo del botón de sellar (`freeze.ts`): le queda 1,5 s.
+      m.seguirElMismoToque(Date.now() - (m.TOPE_DEL_TOQUE_MS - 1_500));
+      expect(m.sellarConLlave({}, p)).not.toBeNull();
+      expect(linea()).toBe(REVISANDO);
+      // El módulo de la llave empieza a bajar junto con las lecturas, no después.
+      expect(h.cargas).toBe(1);
+      await vi.advanceTimersByTimeAsync(1_600);
+      // Pasado lo que le quedaba (y no los 3 s enteros), sigue como siempre.
+      expect(p.toques).toEqual(["proveedor"]);
+      expect(boton().textContent).not.toBe("Revisando…");
+    });
+  });
+
+  it("un toque nuevo no hereda lo que esperó otro de antes", async () => {
+    await enOficial(async () => {
+      h.estadoOficial = () => new Promise(() => undefined);
+      const m = await import("./llave-sello");
+      const pintar = (): void => {
+        m.caminoDelBoton(boton(), pintar);
+        m.pintarElBoton(boton());
+      };
+      const p = paginaQueSella(m);
+      pintar();
+      await calma();
+      vi.useFakeTimers();
+      m.seguirElMismoToque(Date.now() - (m.TOPE_DEL_TOQUE_MS - 1_500));
+      // Pasa más de un segundo antes del toque: es otro toque, con su espera entera.
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(m.sellarConLlave({}, p)).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(p.toques).toEqual([]);
+      await vi.advanceTimersByTimeAsync(m.TOPE_DE_LAS_LECTURAS_MS);
+      expect(p.toques).toEqual(["proveedor"]);
+    });
+  });
+});
+
 describe("la lectura de la activación", () => {
   async function pagina(abiertas: { n: number }) {
     h.modulo = { contextoDelArmado: () => null, laLlaveDeLaPagina: () => llaveQueDecide(abiertas) };
@@ -411,7 +531,7 @@ describe("la lectura de la activación", () => {
       h.sesion = { address: "GAAA", label: "google" };
       h.local = { activacion: "no-se-sabe" };
       expect(m.sellarConLlave({}, p)).not.toBeNull();
-      expect(linea()).toBe(PREPARANDO);
+      expect(linea()).toBe(REVISANDO);
     });
   });
 
