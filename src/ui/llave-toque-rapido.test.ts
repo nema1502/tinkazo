@@ -33,6 +33,8 @@ const h = vi.hoisted(() => ({
   local: { activacion: "no-se-sabe" } as { activacion: string },
   lecturas: 0,
   cargas: 0,
+  /** Quien está adentro. */
+  sesion: { address: "GAAA", label: "google" },
 }));
 
 vi.mock("../llave/bandera", () => ({ armadoDeLlave: () => "1", redDeLaLlave: () => h.redDeLaLlave }));
@@ -51,7 +53,7 @@ vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false }));
 vi.mock("./anchor", () => ({ hideTxStatus: () => undefined, resolverSelloEnLaRed: async () => ({ estado: "no-se-sabe", error: null }), showTxStatus: () => undefined, stepLabel: (paso: string) => paso }));
 vi.mock("./cuenta-estado", () => ({ viaDe: () => "google" }));
 vi.mock("./modo-ui", () => ({ pasarAModo: () => undefined, puedeCambiarDeModo: () => true, haceFaltaConfirmar: () => false, yaConfirmoPrimerOficial: () => true, marcarPrimerOficial: () => undefined }));
-vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => ({ address: "GAAA", label: "google" }) }));
+vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => h.sesion }));
 vi.mock("./participants", () => ({ listaBloqueada: () => false, parseNames: () => h.nombres }));
 vi.mock("./turnos", () => ({ amigoRepetido: () => null, ordenNoCabe: () => false }));
 vi.mock("../modos/bandera", () => ({ modesVisible: () => false }));
@@ -135,6 +137,7 @@ beforeEach(() => {
   h.local = { activacion: "no-se-sabe" };
   h.lecturas = 0;
   h.cargas = 0;
+  h.sesion = { address: "GAAA", label: "google" };
   document.body.innerHTML = `<button id="btn-freeze">Sellar la lista</button><div id="seal-status"></div>`;
   localStorage.clear();
   sessionStorage.clear();
@@ -312,6 +315,57 @@ describe("un toque antes de que vuelvan las lecturas, en Oficial", () => {
       expect(linea()).toBe("");
     });
   });
+
+  it("quien ya esperó el tope entero no vuelve a esperar en el toque siguiente", async () => {
+    await enOficial(async () => {
+      h.estadoOficial = () => new Promise(() => undefined);
+      const abiertas = { n: 0 };
+      const { m, pintar, p } = await pagina(abiertas);
+      pintar();
+      await calma();
+      vi.useFakeTimers();
+      expect(m.sellarConLlave({}, p)).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(m.TOPE_DE_LAS_LECTURAS_MS + 10);
+      expect(p.toques).toEqual(["proveedor"]);
+      // Otro sorteo, y la lectura sigue sin volver: va derecho como siempre.
+      expect(m.sellarConLlave({}, p)).toBeNull();
+      expect(linea()).toBe("");
+    });
+  });
+
+  it("si mientras espera la persona hace otra cosa, no sigue sola: pide otro toque", async () => {
+    await enOficial(async () => {
+      let contestar: (e: { activacion: string }) => void = () => undefined;
+      h.estadoOficial = () => new Promise((r) => (contestar = r));
+      const abiertas = { n: 0 };
+      const { m, pintar, p } = await pagina(abiertas);
+      pintar();
+      await calma();
+      expect(m.sellarConLlave({}, p)).not.toBeNull();
+      document.dispatchEvent(new Event("pointerdown"));
+      contestar({ activacion: "falta" });
+      await calma();
+      expect(p.toques).toEqual([]);
+      expect(abiertas.n).toBe(0);
+      expect(linea()).toBe("Ya está. Tocá Sellar la lista otra vez.");
+      expect(boton().textContent).not.toBe("Revisando…");
+    });
+  });
+
+  it("si el kit del proveedor se entera sin red de que la cuenta está activada, el toque no espera a la lectura con red", async () => {
+    await enOficial(async () => {
+      h.estadoOficial = () => new Promise(() => undefined);
+      const abiertas = { n: 0 };
+      const { m, pintar, p } = await pagina(abiertas);
+      pintar();
+      await calma();
+      // La lectura con red sigue colgada, y mientras tanto el kit ya sabe que la cuenta existe.
+      h.local = { activacion: "lista" };
+      expect(m.sellarConLlave({}, p)).toBeNull();
+      expect(linea()).toBe("");
+      expect(abiertas.n).toBe(0);
+    });
+  });
 });
 
 describe("la lectura de la activación", () => {
@@ -340,6 +394,24 @@ describe("la lectura de la activación", () => {
       vi.useRealTimers();
       expect(m.sellarConLlave({}, p)).not.toBeNull();
       expect(abiertas.n).toBe(1);
+    });
+  });
+
+  it("si mientras se leía entró otra persona, lo que sabe el kit de ella no queda anotado a nombre de la primera", async () => {
+    await enOficial(async () => {
+      h.estadoOficial = () => new Promise(() => undefined);
+      const abiertas = { n: 0 };
+      const { m, pintar, p } = await pagina(abiertas);
+      // Empieza la lectura de Ana, y antes de que vuelva entra Beto, que ya activó su cuenta.
+      pintar();
+      h.sesion = { address: "GBBB", label: "google" };
+      h.local = { activacion: "lista" };
+      await calma();
+      // Vuelve Ana, que no la activó: a ella todavía se le puede ofrecer preparar el aparato.
+      h.sesion = { address: "GAAA", label: "google" };
+      h.local = { activacion: "no-se-sabe" };
+      expect(m.sellarConLlave({}, p)).not.toBeNull();
+      expect(linea()).toBe(PREPARANDO);
     });
   });
 

@@ -15,7 +15,7 @@
 import { getLang, t } from "../i18n";
 import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
 import { cargarLlave, llaveCargada, precargarLlave } from "../llave/carga";
-import { caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
+import { APARATO_QUE_SIRVE, caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import { lineaDeLaEspera } from "../llave/espera";
 import { rpDeLaLlave } from "../llave/rp";
@@ -273,12 +273,15 @@ function leerLaActivacion(quien: string, alCambiar: () => void): void {
     alCambiar();
   };
   const tope = setTimeout(() => terminar(null), TOPE_DE_LA_ACTIVACION_MS);
+  // Lo que dice la billetera es de la sesión de ahora: si mientras tanto entró otra persona, no se anota a nombre de `quien`.
+  const sigue = (): boolean => persona() === quien;
   void import("../stellar/wallet-pollar")
     .then((w) => {
       billetera = w;
+      if (!sigue()) return null;
       return activadaSinRed(w, quien) ? { activacion: "lista" } : w.pollarWallet.estadoOficial(false);
     })
-    .then(terminar, () => terminar(null));
+    .then((e) => terminar(e && sigue() ? e : null), () => terminar(null));
 }
 
 /**
@@ -664,14 +667,15 @@ function esperarAlAparato(p: PaginaDelSello, btn: HTMLButtonElement | null): Pro
 
 /** Lo más que un toque espera a las lecturas de fondo de quien todavía no se sabe si se le ofrece preparar el aparato. */
 export const TOPE_DE_LAS_LECTURAS_MS = 5_000;
-/** Un aparato que sirve para la llave: lo que se supone del que todavía no se miró, para saber si la oferta está en juego. */
-const APARATO_QUE_SIRVE: Aparato = { enApp: false, puedeSellar: true, tipo: "celular" };
 /** Un toque espera a las lecturas: el botón es de esa espera. */
 let esperandoLecturas = false;
 /** Cómo mira esa espera si ya volvieron las lecturas. */
 let mirarLaEspera: (() => void) | null = null;
-/** La espera de ese toque se cumplió sin las lecturas: el toque que sigue solo va como siempre (uno nuevo vuelve a mirar). */
-let lecturasVencidas = false;
+/**
+ * Quienes ya esperaron el tope entero sin las lecturas: sus toques siguientes no vuelven a esperar (lo de fondo se sigue leyendo, y
+ * lo que vuelva se usa). Por persona, no por toque: un proveedor lento no hace esperar en cada sorteo.
+ */
+const esperaronElTope = new Set<string>();
 
 /**
  * Si al toque de ahora le falta alguna lectura de fondo (el aparato, Mis sorteos o, en Oficial, si la cuenta del proveedor está
@@ -681,8 +685,12 @@ let lecturasVencidas = false;
  */
 function faltanLecturas(datos: DatosDeLaPagina): boolean {
   const quien = persona();
-  if (quien === null) return false;
+  if (quien === null || esperaronElTope.has(quien)) return false;
   const oficial = datos.redDeLaPagina === "mainnet";
+  // Lo que el kit del proveedor ya sabe sin red, antes que esperar la lectura con red.
+  if (oficial && !cache.activa.has(quien) && billetera) activadaSinRed(billetera, quien);
+  // El aparato sin mirar cuenta como uno que sirve: si el navegador tarda en contestar, quien tiene uno que no sirve espera hasta el
+  // tope de esa pregunta (`TOPE_DEL_APARATO_MS`, que es el mismo de este toque) y después sella como siempre.
   if (cache.aparato !== null && cache.yaSello.has(quien) && (!oficial || cache.activa.has(quien))) return false;
   const aFavor: DatosDeLaPagina = { ...datos, yaSello: cache.yaSello.get(quien) ?? false, cuentaDelProveedorActiva: oficial ? (cache.activa.get(quien) ?? false) : false };
   return caminoPreliminar(aFavor, cache.aparato ?? APARATO_QUE_SIRVE) === "pedir-aparato";
@@ -691,7 +699,8 @@ function faltanLecturas(datos: DatosDeLaPagina): boolean {
 /**
  * Un toque de quien acaba de entrar, antes de que vuelvan las lecturas de fondo: Revisando…, con la línea de que se está preparando,
  * y espera (con tope) en vez de irse callado a la cuenta del proveedor, desde donde ya no se le ofrecería preparar el aparato. Con
- * las lecturas, el mismo toque sigue por donde digan. Pasado el tope, sigue como siempre, y un toque nuevo vuelve a mirar.
+ * las lecturas, el mismo toque sigue por donde digan. Pasado el tope, sigue como siempre, y los toques siguientes de esa persona ya
+ * no esperan. Si mientras tanto hizo otra cosa, pide otro toque.
  */
 function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null): Promise<void> {
   esperarElToque(() => p.sellar());
@@ -720,11 +729,12 @@ function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null): P
     if (btn) soltarRevisando(btn);
     const espera = toqueEnEspera;
     toqueEnEspera = null;
-    decirDeLaEspera(null);
-    if (espera && !espera.movida && datos) {
-      if (vencida) lecturasVencidas = true;
-      setTimeout(() => p.sellar(), 0);
-    } else repintarElBoton?.();
+    const quien = persona();
+    if (vencida && quien !== null) esperaronElTope.add(quien);
+    // Si mientras esperaba hizo otra cosa, no sigue sola: la línea pide otro toque, como en `seguirElToque`.
+    decirDeLaEspera(espera?.movida ? "otraVez" : null);
+    if (espera && !espera.movida && datos) setTimeout(() => p.sellar(), 0);
+    else repintarElBoton?.();
   };
   // Cada lectura que vuelve repinta el botón, y la pintada mira enseguida (`pintarElBoton`). El reloj, por el tope y lo que no volvió.
   mirarLaEspera = mirar;
@@ -817,9 +827,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   if (opciones.sinLlave && !sinResolver) return null;
   // Quien entró con Google y todavía no se sabe si se le ofrece preparar el aparato (las lecturas de fondo no volvieron): el toque
   // espera, con tope. Si se fuera callado a la cuenta del proveedor, después de ese sello ya no se le ofrecería nunca.
-  const vencidas = lecturasVencidas;
-  lecturasVencidas = false;
-  if (!sinResolver && !vencidas && faltanLecturas(datos)) return esperarLasLecturas(p, document.getElementById("btn-freeze") as HTMLButtonElement | null);
+  if (!sinResolver && faltanLecturas(datos)) return esperarLasLecturas(p, document.getElementById("btn-freeze") as HTMLButtonElement | null);
   const lp = laLlave();
   if (!lp && sinResolver) {
     esperarElModuloSinResolver();
