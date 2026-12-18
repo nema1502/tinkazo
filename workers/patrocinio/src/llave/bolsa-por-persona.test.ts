@@ -7,7 +7,8 @@
  */
 import { Keypair, StrKey } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
-import { montarAltas } from "../altas-prueba";
+import { Administracion } from "../admin";
+import { SECRETO_CUPON, montarAltas } from "../altas-prueba";
 import { DIA_MS } from "../config";
 import type { Limites } from "../cupos";
 import { Personas } from "./personas";
@@ -140,6 +141,31 @@ describe("una bolsa por persona, leída desde los dos lados", () => {
     expect(e.m.cupos.quedanDeLaBolsa(ana, e.m.hora()).quedan).toBe(0);
     expect(e.m.cupos.quedanDeLaCuenta(g, e.m.hora()).quedan).toBe(2);
     expect(e.conLlave(ana).r).toMatchObject({ ok: false, motivo: "sin-sorteos" });
+  });
+
+  it("una persona con muchas cuentas de antes: la bolsa las cuenta todas sin pasar de 100 valores por consulta", () => {
+    const e = montar();
+    const ana = persona(1);
+    const gs: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      const g = Keypair.random().publicKey();
+      gs.push(g);
+      e.deAntes(`usr_${i}`, g, 1);
+      e.unir(`usr_${i}`, ana, g);
+    }
+    // El SQLite de los objetos durables no acepta más de 100 valores en una consulta.
+    let mayor = 0;
+    const exec = e.m.sql.exec.bind(e.m.sql);
+    e.m.sql.exec = (consulta: string, ...enlaces: unknown[]) => {
+      mayor = Math.max(mayor, enlaces.length);
+      return exec(consulta, ...enlaces);
+    };
+    expect(e.m.cupos.quedanDeLaBolsa(ana, e.m.hora()).quedan).toBe(60);
+    expect(e.m.cupos.quedanDeLaCuenta(gs[59] as string, e.m.hora()).quedan).toBe(60);
+    expect(e.conLlave(ana).r).toMatchObject({ ok: true });
+    expect(e.porProveedor(gs[0] as string).r).toMatchObject({ ok: true });
+    expect(e.m.cupos.quedanDeLaBolsa(ana, e.m.hora()).quedan).toBe(58);
+    expect(mayor).toBeLessThanOrEqual(100);
   });
 
   it("un sello con la llave y uno por el proveedor de la misma persona a la vez: la bolsa nunca da de más", () => {
@@ -324,5 +350,22 @@ describe("el acceso de una cuenta de antes unida cuenta la bolsa de su persona",
     const beto = e.m.persona("usr_beto", Keypair.random().publicKey());
     e.deLaLlave(persona(2), 3);
     expect((await e.m.estado(beto.token)).cuerpo).toMatchObject({ acceso: "ninguno" });
+  });
+});
+
+describe("lo que ve quien opera cuenta la bolsa", () => {
+  it("dar o admitir a mano en una cuenta de antes unida dice lo que le queda a la bolsa de su persona", async () => {
+    const e = montar();
+    const ana = persona(1);
+    const g = Keypair.random().publicKey();
+    e.deLaLlave(ana, 2);
+    e.deAntes("usr_ana", g, 3);
+    e.unir("usr_ana", ana, g);
+    const admin = new Administracion({ cfg: e.m.cfg, cupos: e.m.cupos, altas: e.m.altas, cuponSecreto: SECRETO_CUPON, red: e.m.red, reloj: e.m.hora, registrar: () => undefined });
+    const dado = await admin.atender("derechos-dar", { cuenta: g, sorteos: 1, dias: 30, ref: "evento-de-prueba" });
+    expect(dado).toMatchObject({ estado: 200, cuerpo: { ok: true, sorteos: { quedan: 6 } } });
+    const admitido = await admin.atender("altas-admitir", { cuenta: g, sorteos: 1, dias: 30, ref: "otra-prueba" });
+    expect(admitido).toMatchObject({ estado: 200, cuerpo: { ok: true, sorteos: { quedan: 7 } } });
+    expect(e.m.cupos.quedanDeLaCuenta(g, e.m.hora()).quedan).toBe(7);
   });
 });

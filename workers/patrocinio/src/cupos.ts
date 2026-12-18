@@ -1396,25 +1396,11 @@ export class Cupos {
   }
 
   /**
-   * Las cuentas de antes de una persona: los usuarios del proveedor unidos a ella y sus cuentas G (la que guarda la unión, la de
-   * `cuenta:G` y la del alta de cada uno). Vacío si no tiene o si `uniones` no se puede leer.
+   * Los usuarios del proveedor (o `cuenta:G`) unidos a una persona: los que miran el gratis del mes y el lote de la persona. Vacío si
+   * no tiene o si `uniones` no se puede leer. La bolsa no usa esta lista: lee las uniones con subconsultas (`dondeDeLaBolsa`).
    */
-  private cuentasDeAntes(persona: string): { usuarios: string[]; cuentas: string[] } {
-    const unidas = this.filasDeUniones("SELECT usuario, cuenta FROM uniones WHERE persona = ? ORDER BY creado, usuario LIMIT 50", persona);
-    const usuarios = unidas.map((f) => String(f.usuario));
-    const cuentas = new Set<string>();
-    for (const f of unidas) {
-      if (typeof f.cuenta === "string") cuentas.add(f.cuenta);
-      const u = String(f.usuario);
-      if (u.startsWith("cuenta:")) cuentas.add(u.slice("cuenta:".length));
-      for (const a of this.filas("SELECT cuenta FROM altas WHERE usuario = ? AND cuenta IS NOT NULL", u)) cuentas.add(String(a.cuenta));
-    }
-    return { usuarios, cuentas: [...cuentas].filter((c) => StrKey.isValidEd25519PublicKey(c)) };
-  }
-
-  /** Los usuarios del proveedor (o `cuenta:G`) unidos a una persona: los que miran el gratis del mes y el lote de la persona. */
   usuariosDeAntes(persona: string): string[] {
-    return this.cuentasDeAntes(persona).usuarios;
+    return this.filasDeUniones("SELECT usuario FROM uniones WHERE persona = ? ORDER BY creado, usuario LIMIT 50", persona).map((f) => String(f.usuario));
   }
 
   /**
@@ -1422,19 +1408,34 @@ export class Cupos {
    * `portero`) y los del proveedor (`pagador` NULL o `proveedor`) de sus cuentas de antes, por usuario y por cuenta G. Con `cuenta`
    * (el sello por el proveedor), además los del proveedor de esa cuenta, aunque la unión no la tenga anotada. Nada se mueve de fila:
    * deshacer una unión deja a cada camino con lo suyo.
+   *
+   * Las cuentas de antes se leen con subconsultas sobre `uniones` y `altas`, no como una lista de valores: el SQLite de los objetos
+   * durables acepta como mucho 100 valores por consulta, y una persona puede tener muchas uniones. Esta consulta lleva siempre los
+   * mismos pocos. Si `uniones` no se puede leer o la persona no tiene ninguna, solo lo suyo del portero (y, con `cuenta`, lo de esa
+   * cuenta), como antes de las uniones.
    */
   private dondeDeLaBolsa(persona: string, cuenta: string | null): [string, unknown[]] {
-    const { usuarios, cuentas } = this.cuentasDeAntes(persona);
-    if (cuenta !== null && !cuentas.includes(cuenta)) cuentas.push(cuenta);
-    const lista = (n: number) => Array.from({ length: n }, () => "?").join(", ");
-    const delProveedor: string[] = [];
-    if (usuarios.length) delProveedor.push(`usuario IN (${lista(usuarios.length)})`);
-    if (cuentas.length) delProveedor.push(`cuenta IN (${lista(cuentas.length)})`);
     const portero = this.hayPagador ? "(usuario = ? AND pagador = 'portero')" : "0";
     const enlaces: unknown[] = this.hayPagador ? [persona] : [];
+    const delProveedor: string[] = [];
+    const conUniones = this.filasDeUniones("SELECT 1 AS n FROM uniones WHERE persona = ? LIMIT 1", persona).length > 0;
+    if (conUniones) {
+      const unidos = "SELECT usuario FROM uniones WHERE persona = ?";
+      delProveedor.push(
+        `usuario IN (${unidos})`,
+        "cuenta IN (SELECT cuenta FROM uniones WHERE persona = ? AND cuenta IS NOT NULL)",
+        "cuenta IN (SELECT substr(usuario, 8) FROM uniones WHERE persona = ? AND substr(usuario, 1, 7) = 'cuenta:')",
+        `cuenta IN (SELECT cuenta FROM altas WHERE cuenta IS NOT NULL AND usuario IN (${unidos}))`,
+      );
+    }
+    const deAntes: unknown[] = conUniones ? [persona, persona, persona, persona] : [];
+    if (cuenta !== null) {
+      delProveedor.push("cuenta = ?");
+      deAntes.push(cuenta);
+    }
     if (!delProveedor.length) return [`(${portero})`, enlaces];
     const proveedor = this.hayPagador ? "COALESCE(pagador, 'proveedor') = 'proveedor'" : "1";
-    return [`(${portero} OR (${proveedor} AND (${delProveedor.join(" OR ")})))`, [...enlaces, ...usuarios, ...cuentas]];
+    return [`(${portero} OR (${proveedor} AND (${delProveedor.join(" OR ")})))`, [...enlaces, ...deAntes]];
   }
 
   /**
