@@ -46,6 +46,8 @@ const ES_HUELLA = /^c1:[0-9a-f]{64}$/;
 /** El `ref` del regalo de una persona de la llave: otro prefijo que el de la bienvenida del proveedor (`gratis:`), así ninguna consulta de hoy lo ve. */
 export const REF_REGALO_LLAVE = "llave-gratis:";
 const HORA_MS = 3_600_000;
+/** Cuántas referencias se buscan por consulta, por debajo del tope de 100 valores del SQLite de los objetos durables. */
+const REFS_POR_CONSULTA = 90;
 /** El rango de `ref` de las renovaciones de un mes que son de personas de la llave (`mes:<AAAA-MM>:v1:…`), para leer solo esas. */
 const rangoDelMes = (mes: string): [string, string] => [refDelMes(PREFIJO_PERSONA, mes), refDelMes("v1;", mes)];
 /** El propósito de la fila de marca de una perdida hecha, en `desafios` (`Personas.anotarPerdidaHecha`). */
@@ -439,8 +441,14 @@ export class Personas {
    */
   private primerRegalo(persona: string): number | null {
     const refs = [`${REF_REGALO_LLAVE}${persona}`, ...this.cupos.usuariosDeAntes(persona).map(refDeBienvenida)];
-    const d = this.filas(`SELECT MIN(creado) AS creado FROM derechos WHERE ref IN (${refs.map(() => "?").join(", ")})`, ...refs)[0];
-    return d && d.creado !== null && d.creado !== undefined ? Number(d.creado) : null;
+    let primero: number | null = null;
+    // Por partes: el SQLite de los objetos durables acepta como mucho 100 valores por consulta, y las uniones no tienen tope.
+    for (let i = 0; i < refs.length; i += REFS_POR_CONSULTA) {
+      const parte = refs.slice(i, i + REFS_POR_CONSULTA);
+      const d = this.filas(`SELECT MIN(creado) AS creado FROM derechos WHERE ref IN (${parte.map(() => "?").join(", ")})`, ...parte)[0];
+      if (d && d.creado !== null && d.creado !== undefined) primero = primero === null ? Number(d.creado) : Math.min(primero, Number(d.creado));
+    }
+    return primero;
   }
 
   /** Si la persona ya recibió alguna vez su regalo de la llave: lo que le toca después es una renovación. Solo lee. */

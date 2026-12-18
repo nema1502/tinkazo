@@ -1559,6 +1559,12 @@ export class PuertaAltas {
 
     // Desde acá, sin await: el canje comprueba, mira el piso y gasta en una transacción.
     const ahora = this.reloj();
+    // Lo de arriba se decidió antes de esperar el saldo: si mientras tanto alguien de la llave canjeó ese lote, ahora sí haría falta
+    // su correo, y no se leyó. Se decide otra vez, ya sin esperas hasta el canje, y no se canjea a ciegas (#570).
+    if (conLaLlave && correo === undefined && this.d.altas.pideElCorreoParaCanjear(h, usuario, ahora)) {
+      this.registrar("canje-sin-huella", { motivo: "reintentar" });
+      return r(502, { motivo: "pollar" });
+    }
     const pausa: { motivo: MotivoPausa | null } = { motivo: null };
     const freno = (x: { sorteos: number; altaNueva: boolean }) => {
       pausa.motivo = this.pausa(creditos, this.d.cfg.creditosPorSorteo * x.sorteos + (x.altaNueva ? this.d.cfg.creditosPorAlta : 0), ahora);

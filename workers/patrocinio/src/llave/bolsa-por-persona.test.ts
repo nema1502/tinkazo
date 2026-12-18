@@ -311,6 +311,30 @@ describe("el gratis del mes es de la persona: uno por mes entre los dos caminos"
     expect((await e.m.gratis(google.token)).cuerpo).toMatchObject({ regalo: "ya" });
   });
 
+  it("con muchas cuentas de antes unidas, el gratis del mes las mira todas, sin pasar de 100 valores por consulta", async () => {
+    const e = montar();
+    const ana = persona(1);
+    const g = Keypair.random().publicKey();
+    // La última de 120 cuentas de antes (en el orden de las uniones) recibió su regalo de bienvenida este mes.
+    const ultima = "usr_119";
+    const google = e.m.persona(ultima, g);
+    expect((await e.m.gratis(google.token)).cuerpo).toMatchObject({ regalo: "dado" });
+    for (let i = 0; i < 120; i++) e.unir(`usr_${String(i).padStart(3, "0")}`, ana);
+    let mayor = 0;
+    const exec = e.m.sql.exec.bind(e.m.sql);
+    e.m.sql.exec = (consulta: string, ...enlaces: unknown[]) => {
+      mayor = Math.max(mayor, enlaces.length);
+      return exec(consulta, ...enlaces);
+    };
+    expect(e.m.cupos.usuariosDeAntes(ana)).toHaveLength(120);
+    expect(e.m.altas.laPersonaRecibioAlguna(ana)).toBe(true);
+    expect(e.m.altas.laPersonaYaRecibio(ana, true, e.m.hora())).toBe(true);
+    const personas = new Personas(e.m.sql, e.m.cupos);
+    personas.entrar({ persona: ana, huella: CORREO_ANA }, e.m.hora());
+    expect(personas.darRegalo({ persona: ana, huella: CORREO_ANA, ...reglas }, e.m.hora())).toEqual({ dado: false, motivo: "ya" });
+    expect(mayor).toBeLessThanOrEqual(100);
+  });
+
   it("quien no está unido recibe el gratis de siempre en cada camino", async () => {
     const e = montar();
     const ana = persona(1);

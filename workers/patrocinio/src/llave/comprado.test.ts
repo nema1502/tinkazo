@@ -428,6 +428,40 @@ describe("la misma persona por los dos caminos: un lote, un canje", () => {
     expect(usos(e)).toEqual(antes);
   });
 
+  it("si el canje con la llave llega mientras el de la cuenta de Google espera el saldo, se decide otra vez antes de canjear (#570)", async () => {
+    const e = montar();
+    await e.m.lote([codigo(1), codigo(2)], { usos: 5 });
+    const ana = await anaConLaLlave(e);
+    const google = e.m.persona("usr_ana");
+    e.m.pm.fichas.set("usr_ana", { email: "ana@example.org" });
+    const pollar = e.m.pollar as NonNullable<typeof e.m.pollar>;
+    const leerSaldo = pollar.creditos.bind(pollar);
+    let soltar = (): void => undefined;
+    const tarda = new Promise<void>((r) => {
+      soltar = r;
+    });
+    const saldo = vi.spyOn(pollar, "creditos").mockImplementationOnce(async () => {
+      await tarda;
+      return leerSaldo();
+    });
+    const fichas = vi.spyOn(pollar, "fichaDelRegalo");
+    // Al empezar, nadie de la llave canjeó el lote: no hace falta la ficha, y el canje espera el saldo.
+    const canje = puertaQueLeeLaFicha(e).cupon({ token: google.token, ip: IP, cuerpo: { cupon: codigo(2) } });
+    await vi.waitFor(() => expect(saldo).toHaveBeenCalled());
+    // Mientras tanto, Ana canjea el mismo lote con la llave.
+    expect((await e.cupon(ana, codigo(1))).estado).toBe(200);
+    const antes = usos(e);
+    soltar();
+    // Ahora sí haría falta saber si es Ana, y no se leyó: no se canjea a ciegas.
+    expect(await canje).toMatchObject({ estado: 502, cuerpo: { motivo: "pollar" } });
+    expect(fichas).not.toHaveBeenCalled();
+    expect(e.m.derechosDe("usr_ana")).toEqual([]);
+    expect(usos(e)).toEqual(antes);
+    // Otra vez: la ficha se lee, es Ana, y el lote ya lo usó con la llave.
+    expect(await puertaQueLeeLaFicha(e).cupon({ token: google.token, ip: IP, cuerpo: { cupon: codigo(2) } })).toMatchObject({ estado: 409, cuerpo: { motivo: "lote-usado" } });
+    expect(e.m.derechosDe("usr_ana")).toEqual([]);
+  });
+
   it("si la ficha no da un correo, el canje con la cuenta de Google sale como antes y queda anotado", async () => {
     const e = montar();
     await e.m.lote([codigo(1)], { usos: 5 });

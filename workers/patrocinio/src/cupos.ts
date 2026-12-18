@@ -148,6 +148,24 @@ export interface FilaUso {
 /** Una persona de la llave (`llave/personas.ts`): `v1:` y 64 letras hex. */
 const ES_PERSONA = /^v1:[0-9a-f]{64}$/;
 
+/**
+ * El filtro de las filas de `derechos` de las cuentas de antes unidas a una persona de la llave (#570): por su usuario del proveedor
+ * (o `cuenta:G`), por la cuenta G que guarda la unión, por la G de `cuenta:G` y por la del alta de cada usuario unido. `persona` es
+ * una expresión de SQL (`?`, que aparece cuatro veces, o una columna como `c.persona`) y `d` el prefijo de las columnas de `derechos`
+ * en la consulta (`""` o `"d."`). Lee `uniones` y `altas` con subconsultas, no como una lista de valores: el SQLite de los objetos
+ * durables acepta como mucho 100 valores por consulta, y una persona puede tener muchas uniones. No mira el pagador. Lo usan la bolsa
+ * (`dondeDeLaBolsa`) y la renta de las cuentas de sellar (`llave/renta.ts`): las dos leen las mismas filas.
+ */
+export function deLasCuentasDeAntes(persona: string, d = ""): string {
+  const unidos = `SELECT u.usuario FROM uniones u WHERE u.persona = ${persona}`;
+  return [
+    `${d}usuario IN (${unidos})`,
+    `${d}cuenta IN (SELECT u.cuenta FROM uniones u WHERE u.persona = ${persona} AND u.cuenta IS NOT NULL)`,
+    `${d}cuenta IN (SELECT substr(u.usuario, 8) FROM uniones u WHERE u.persona = ${persona} AND substr(u.usuario, 1, 7) = 'cuenta:')`,
+    `${d}cuenta IN (SELECT a.cuenta FROM altas a WHERE a.cuenta IS NOT NULL AND a.usuario IN (${unidos}))`,
+  ].join(" OR ");
+}
+
 export interface Limites {
   /** Sellos por mes de esta cuenta. */
   maxSellos: number;
@@ -1396,11 +1414,13 @@ export class Cupos {
   }
 
   /**
-   * Los usuarios del proveedor (o `cuenta:G`) unidos a una persona: los que miran el gratis del mes y el lote de la persona. Vacío si
-   * no tiene o si `uniones` no se puede leer. La bolsa no usa esta lista: lee las uniones con subconsultas (`dondeDeLaBolsa`).
+   * Los usuarios del proveedor (o `cuenta:G`) unidos a una persona: los que miran el gratis del mes y el lote de la persona. Todos,
+   * sin tope, como la bolsa: así el gratis y la bolsa leen las mismas uniones. Vacío si no tiene o si `uniones` no se puede leer.
+   * Quien la usa no la manda entera como valores de una consulta (el tope de 100 valores): la recorre, o la parte. La bolsa no usa
+   * esta lista: lee las uniones con subconsultas (`dondeDeLaBolsa`).
    */
   usuariosDeAntes(persona: string): string[] {
-    return this.filasDeUniones("SELECT usuario FROM uniones WHERE persona = ? ORDER BY creado, usuario LIMIT 50", persona).map((f) => String(f.usuario));
+    return this.filasDeUniones("SELECT usuario FROM uniones WHERE persona = ? ORDER BY creado, usuario", persona).map((f) => String(f.usuario));
   }
 
   /**
@@ -1419,15 +1439,7 @@ export class Cupos {
     const enlaces: unknown[] = this.hayPagador ? [persona] : [];
     const delProveedor: string[] = [];
     const conUniones = this.filasDeUniones("SELECT 1 AS n FROM uniones WHERE persona = ? LIMIT 1", persona).length > 0;
-    if (conUniones) {
-      const unidos = "SELECT usuario FROM uniones WHERE persona = ?";
-      delProveedor.push(
-        `usuario IN (${unidos})`,
-        "cuenta IN (SELECT cuenta FROM uniones WHERE persona = ? AND cuenta IS NOT NULL)",
-        "cuenta IN (SELECT substr(usuario, 8) FROM uniones WHERE persona = ? AND substr(usuario, 1, 7) = 'cuenta:')",
-        `cuenta IN (SELECT cuenta FROM altas WHERE cuenta IS NOT NULL AND usuario IN (${unidos}))`,
-      );
-    }
+    if (conUniones) delProveedor.push(deLasCuentasDeAntes("?"));
     const deAntes: unknown[] = conUniones ? [persona, persona, persona, persona] : [];
     if (cuenta !== null) {
       delProveedor.push("cuenta = ?");
