@@ -59,10 +59,10 @@ La misma sala sirve para que los equipos de un evento (Space Apps y parecidos) s
 | Pedido | Qué hace | Límite |
 | --- | --- | --- |
 | `PUT /v1/sala/<id>/config` | Quien organiza arma el registro: `{"modo","evento","cuenta"}`. `modo` es `cupon` (el equipo queda anotado y recibe el cupón gratis) o `sorteo` (pide participar, quien organiza lo acepta y tiene que haber hecho un sorteo con su cuenta). Con el token. `204` | 1.000 bytes |
-| `GET /v1/sala/<id>/publico` | Sin token: `{"config","equipos"}` (cuántos hay). Es lo que lee la página del celular antes de pedir nada | |
-| `POST /v1/sala/<id>/equipos` | `{"cuenta","d","llave"}`: la cuenta `G…` en claro (es pública), los datos del equipo cifrados con la clave del QR (de 30 a 1.100 bytes) y la llave del celular (ver abajo). Solo desde el sitio. `201 {"n","estado"}`; con la misma cuenta y la misma llave cambia los datos y conserva el número y el estado; con otra llave, `409 {"error":"ajena"}` y no cambia nada. Sin llave o con una mal formada, `400` | 200 por sala; 120 por minuto por sala, con una ventana propia e independiente de la de nombres; por conexión, 60 equipos nuevos y 300 envíos cada 10 minutos (`429 {"error":"cupo-conexion"}` con `Retry-After`) |
+| `GET /v1/sala/<id>/publico` | Sin token: `{"config","equipos"}` (cuántos hay), y `"sinCuenta": true` con el registro armado: esta sala acepta equipos sin cuenta. Es lo que lee la página del celular antes de pedir nada | |
+| `POST /v1/sala/<id>/equipos` | `{"cuenta","d","llave"}`: la cuenta `G…` en claro (es pública), los datos del equipo cifrados con la clave del QR (de 30 a 1.100 bytes) y la llave del celular (ver abajo). Solo desde el sitio. `201 {"n","estado"}`; con la misma cuenta y la misma llave cambia los datos y conserva el número y el estado; con otra llave, `409 {"error":"ajena"}` y no cambia nada. Sin llave o con una mal formada, `400`. Sin cuenta todavía, `cuenta` es un nombre provisorio que inventa el celular (`pendiente-` y de 16 a 32 bytes al azar en base64url): el equipo queda anotado igual, nunca recibe un cupón y pone su cuenta después con `{"cuenta","llave","correccion"}`, la cuenta `G…` con el nombre provisorio como corrección y sin `d`: la fila se mueve a la cuenta con sus nombres y su estado. Si quien organiza ya lo quitó, `409 {"error":"quitado"}`, y si esa cuenta ya tiene otro equipo del mismo celular, `409 {"error":"ocupada"}` sin tocar nada. Con el nombre provisorio de un equipo que ya puso su cuenta, el pedido va a ese equipo y la respuesta suma `"cuenta"` | 200 por sala; 120 por minuto por sala, con una ventana propia e independiente de la de nombres; por conexión, 60 equipos nuevos y 300 envíos cada 10 minutos (`429 {"error":"cupo-conexion"}` con `Retry-After`) |
 | `GET /v1/sala/<id>/equipos?desde=V` | Con el token: los equipos que cambiaron desde la versión `V` (`[{"n","cuenta","d","estado","v"}]`). `v` sube con cada alta o cambio de estado | |
-| `GET /v1/sala/<id>/equipos/<cuenta>` | Sin token: `{"n","estado"}` de ese equipo, o `404`. Lo pregunta el celular del encargado cada 15 s mientras la página está a la vista | |
+| `GET /v1/sala/<id>/equipos/<cuenta>` | Sin token: `{"n","estado"}` de ese equipo, o `404`. Lo pregunta el celular del encargado cada 15 s mientras la página está a la vista. Por el nombre provisorio de un equipo que ya puso su cuenta contesta ese equipo y suma `"cuenta"`, la que puso: el celular donde se anotó la adopta. Deja de contestar cuando quien organiza quita al equipo | |
 | `PUT /v1/sala/<id>/equipos/<n>` | Con el token: `{"estado"}`, uno de `solicitud`, `aceptado`, `sorteo`, `cupon`. `204` | |
 | `DELETE /v1/sala/<id>/equipos/<n>` | Con el token: saca un equipo. `204` | |
 
@@ -1042,6 +1042,10 @@ npx wrangler@4 deploy
 # 2. Probarlo contra producción (crea dos salas y las cierra o vencen solas):
 node probar.mjs https://s.tinkazo.app
 ```
+
+### Equipos sin cuenta: qué pasa en cada cruce
+
+Que una sala acepte equipos sin cuenta lo dice `sinCuenta` en `GET publico`, y el sitio lo pregunta antes de anotar (orden 1). Mientras el sitio nuevo convive con la sala de antes, anotar un equipo vuelve a pedir la cuenta en el mismo toque, como hasta hoy: nadie queda sin poder anotarse, pero desde el navegador de una app eso es pegar una dirección. Por eso esta sala se publica lo antes posible, y conviene publicarla primero: anda igual con el sitio que está publicado, que solo manda cuentas de verdad. Una sala ya armada no hace falta armarla otra vez: `sinCuenta` lo contesta la sala publicada, no la configuración. Volver atrás la sala con equipos sin cuenta anotados los deja sin poder poner su cuenta: si hace falta, primero se vuelve atrás el sitio y se espera a que se cierren las salas abiertas.
 
 ### Nombres de hasta 60 letras: qué pasa en cada cruce
 

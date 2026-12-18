@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_CARACTERES_EQUIPO, MAX_CUERPO_EQUIPO } from "../../workers/sala/src/logica";
-import { anotarEquipoEnSala } from "./equipos";
+import { Keypair } from "@stellar/stellar-sdk";
+import { anotarEquipoEnSala, leerEstadoDeEquipo, leerPublico } from "./equipos";
 
 /**
  * El pedido de anotar un equipo, visto desde el cliente (`src/sala/equipos.ts`): cuando la página sabe que corrige
@@ -57,5 +58,33 @@ describe("el motivo nuevo «cupon» y los que ya había", () => {
     expect(await anotarEquipoEnSala("s", "i", G1, "d", "L".repeat(22), con(409, { error: "ajena" }))).toEqual({ ok: false, motivo: "ajena" });
     expect(await anotarEquipoEnSala("s", "i", G1, "d", "L".repeat(22), con(409, { error: "sin-registro" }))).toEqual({ ok: false, motivo: "sin-registro" });
     expect(await anotarEquipoEnSala("s", "i", G1, "d", "L".repeat(22), con(429, { error: "llena" }))).toEqual({ ok: false, motivo: "llena" });
+  });
+});
+
+/** Issue 575: un equipo sin cuenta pone la suya después, sin mandar los nombres otra vez. */
+describe("poner la cuenta a un equipo anotado sin cuenta", () => {
+  const P = `pendiente-${"a".repeat(22)}`;
+  it("sin los nombres, el cuerpo lleva la cuenta, la llave y el nombre provisorio como corrección", async () => {
+    let cuerpo = "";
+    await anotarEquipoEnSala("https://s.test", "AbCd1234", G1, "", "L".repeat(22), con(201, { n: 1, estado: "aceptado" }, (x) => (cuerpo = x)), P);
+    expect(JSON.parse(cuerpo)).toEqual({ cuenta: G1, llave: "L".repeat(22), correccion: P });
+  });
+  it("409 con «quitado»: quien organiza ya lo quitó", async () => {
+    expect(await anotarEquipoEnSala("s", "i", G1, "", "L".repeat(22), con(409, { error: "quitado" }), P)).toEqual({ ok: false, motivo: "quitado" });
+  });
+  it("409 con «ocupada»: esa cuenta ya tiene otro equipo de este celular", async () => {
+    expect(await anotarEquipoEnSala("s", "i", G1, "", "L".repeat(22), con(409, { error: "ocupada" }), P)).toEqual({ ok: false, motivo: "ocupada" });
+  });
+  it("por un nombre provisorio que ya tiene su cuenta, la sala dice cuál es, y el cliente la pasa solo si es una cuenta", async () => {
+    const g = Keypair.random().publicKey();
+    expect(await leerEstadoDeEquipo("s", "i", P, con(200, { n: 1, estado: "aceptado", cuenta: g }))).toEqual({ n: 1, estado: "aceptado", cuenta: g });
+    expect(await leerEstadoDeEquipo("s", "i", P, con(200, { n: 1, estado: "aceptado", cuenta: "otra-cosa" }))).toEqual({ n: 1, estado: "aceptado" });
+    expect(await anotarEquipoEnSala("s", "i", P, "d", "L".repeat(22), con(201, { n: 1, estado: "aceptado", cuenta: g }))).toEqual({ ok: true, n: 1, estado: "aceptado", cuenta: g });
+    expect(await anotarEquipoEnSala("s", "i", P, "d", "L".repeat(22), con(201, { n: 1, estado: "aceptado" }))).toEqual({ ok: true, n: 1, estado: "aceptado" });
+  });
+  it("lo público dice si la sala acepta equipos sin cuenta, y una sala de antes no lo dice", async () => {
+    const config = { modo: "cupon", evento: "feria", cuenta: G1 };
+    expect(await leerPublico("s", "i", con(200, { config, equipos: 2, sinCuenta: true }))).toEqual({ ok: true, config, equipos: 2, sinCuenta: true });
+    expect(await leerPublico("s", "i", con(200, { config, equipos: 2 }))).toEqual({ ok: true, config, equipos: 2 });
   });
 });

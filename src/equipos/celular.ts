@@ -39,6 +39,53 @@ export function leerEquipoLocal(sala: string, almacen: Pick<Storage, "getItem"> 
   }
 }
 
+const CLAVE_SIN_CUENTA = "tinkazo.equipos.sin-cuenta";
+/** Cuántos equipos sin cuenta recuerda este celular, entre todas las salas. */
+const MAX_SIN_CUENTA = 20;
+
+function leerSinCuenta(almacen: Pick<Storage, "getItem">): EquipoLocal[] {
+  try {
+    const x = JSON.parse(almacen.getItem(CLAVE_SIN_CUENTA) ?? "[]") as unknown;
+    if (!Array.isArray(x)) return [];
+    return x.flatMap((e: Partial<EquipoLocal> | null) =>
+      e && typeof e.cuenta === "string" && typeof e.sala === "string" && typeof e.nombre === "string" && Array.isArray(e.integrantes)
+        ? [{ cuenta: e.cuenta, sala: e.sala, nombre: e.nombre, integrantes: e.integrantes.filter((s): s is string => typeof s === "string") }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+function escribirSinCuenta(lista: EquipoLocal[], almacen: Pick<Storage, "setItem">): void {
+  try {
+    almacen.setItem(CLAVE_SIN_CUENTA, JSON.stringify(lista.slice(-MAX_SIN_CUENTA)));
+  } catch {
+    /* sin almacenamiento: el equipo sigue con su enlace propio */
+  }
+}
+
+/**
+ * Los equipos que este celular anotó sin cuenta en una sala y todavía no la pusieron (issue 575). Un mismo celular puede
+ * anotar a varios: el último queda como el equipo de este celular (`guardarEquipoLocal`), y los otros se recuerdan acá
+ * para que ninguno se quede sin poder poner su cuenta.
+ */
+export function equiposSinCuentaLocal(sala: string, almacen: Pick<Storage, "getItem"> = localStorage): EquipoLocal[] {
+  return leerSinCuenta(almacen).filter((e) => e.sala === sala);
+}
+
+/** Recuerda un equipo anotado sin cuenta, o le actualiza los nombres. */
+export function recordarSinCuentaLocal(e: EquipoLocal, almacen: Pick<Storage, "getItem" | "setItem"> = localStorage): void {
+  escribirSinCuenta([...leerSinCuenta(almacen).filter((x) => !(x.sala === e.sala && x.cuenta === e.cuenta)), e], almacen);
+}
+
+/** Olvida un equipo sin cuenta: ya puso la suya, o quien organiza lo quitó. */
+export function olvidarSinCuentaLocal(sala: string, cuenta: string, almacen: Pick<Storage, "getItem" | "setItem"> = localStorage): void {
+  const lista = leerSinCuenta(almacen);
+  const resto = lista.filter((x) => !(x.sala === sala && x.cuenta === cuenta));
+  if (resto.length !== lista.length) escribirSinCuenta(resto, almacen);
+}
+
 const CLAVE_LLAVES = "tinkazo.equipo.llaves";
 /** Cuántas salas recuerda: una sala vive 10 horas, así que alcanza con las últimas. */
 const MAX_LLAVES = 8;
@@ -70,6 +117,69 @@ export function llaveDelCelular(sala: string, almacen: Pick<Storage, "getItem" |
     /* sin almacenamiento: vale mientras la página esté abierta */
   }
   return llave;
+}
+
+/** Lee una lista de pares guardada como JSON, o una vacía si no está o está rota. */
+function leerPares<T>(clave: string, almacen: Pick<Storage, "getItem">, es: (x: unknown) => x is T): T[] {
+  try {
+    const x = JSON.parse(almacen.getItem(clave) ?? "[]") as unknown;
+    return Array.isArray(x) ? x.filter(es) : [];
+  } catch {
+    return [];
+  }
+}
+
+function escribirPares(clave: string, lista: unknown[], almacen: Pick<Storage, "setItem">, max: number): void {
+  try {
+    almacen.setItem(clave, JSON.stringify(lista.slice(-max)));
+  } catch {
+    /* sin almacenamiento: vale mientras la página esté abierta */
+  }
+}
+
+const CLAVE_LLAVES_DE_EQUIPOS = "tinkazo.equipo.llaves-de-enlace";
+const esTrio = (e: unknown): e is [string, string, string] => Array.isArray(e) && e.length === 3 && e.every((v) => typeof v === "string");
+
+/**
+ * La llave de un equipo que este navegador abrió con su enlace propio y que ya puso su cuenta (issue 575): la del celular
+ * que lo anotó, no la de este navegador. Se guarda por equipo y nunca como la llave de la sala, así una llave que llegó en
+ * un enlace solo sirve para ese equipo y nunca para anotar a otro. Al recargar, cambiar los nombres de ese equipo la usa.
+ */
+export function llaveDelEquipo(sala: string, cuenta: string, almacen: Pick<Storage, "getItem"> = localStorage): string | null {
+  return leerPares(CLAVE_LLAVES_DE_EQUIPOS, almacen, esTrio).find(([s, c]) => s === sala && c === cuenta)?.[2] ?? null;
+}
+
+/** Recuerda la llave del equipo que ya tiene la cuenta `cuenta`. */
+export function guardarLlaveDelEquipo(sala: string, cuenta: string, llave: string, almacen: Pick<Storage, "getItem" | "setItem"> = localStorage): void {
+  const resto = leerPares(CLAVE_LLAVES_DE_EQUIPOS, almacen, esTrio).filter(([s, c]) => !(s === sala && c === cuenta));
+  escribirPares(CLAVE_LLAVES_DE_EQUIPOS, [...resto, [sala, cuenta, llave]], almacen, MAX_LLAVES);
+}
+
+const CLAVE_EN_VUELO = "tinkazo.equipos.en-vuelo";
+const esEnVuelo = (e: unknown): e is EquipoLocal => {
+  const x = e as Partial<EquipoLocal> | null;
+  return !!x && typeof x.sala === "string" && typeof x.cuenta === "string" && typeof x.nombre === "string" && Array.isArray(x.integrantes);
+};
+
+/**
+ * El equipo sin cuenta que este celular mandó a anotar y todavía no sabe si entró (issue 575): su nombre provisorio y lo
+ * escrito. Se guarda antes de mandar el alta, como la llave: si la respuesta se pierde y la página se recarga, el reintento
+ * lleva el mismo nombre y la sala no lo anota dos veces.
+ */
+export function equipoEnVuelo(sala: string, almacen: Pick<Storage, "getItem"> = localStorage): EquipoLocal | null {
+  const e = leerPares(CLAVE_EN_VUELO, almacen, esEnVuelo).find((x) => x.sala === sala);
+  return e ? { sala, cuenta: e.cuenta, nombre: e.nombre, integrantes: e.integrantes.filter((s): s is string => typeof s === "string") } : null;
+}
+
+export function guardarEnVuelo(e: EquipoLocal, almacen: Pick<Storage, "getItem" | "setItem"> = localStorage): void {
+  escribirPares(CLAVE_EN_VUELO, [...leerPares(CLAVE_EN_VUELO, almacen, esEnVuelo).filter((x) => x.sala !== e.sala), e], almacen, MAX_LLAVES);
+}
+
+/** El alta entró (o ya no hace falta): el próximo equipo nuevo de esta sala lleva otro nombre provisorio. */
+export function olvidarEnVuelo(sala: string, almacen: Pick<Storage, "getItem" | "setItem"> = localStorage): void {
+  const lista = leerPares(CLAVE_EN_VUELO, almacen, esEnVuelo);
+  const resto = lista.filter((x) => x.sala !== sala);
+  if (resto.length !== lista.length) escribirPares(CLAVE_EN_VUELO, resto, almacen, MAX_LLAVES);
 }
 
 /** Si este celular ya tiene su llave para la sala. A diferencia de `llaveDelCelular`, no crea ninguna. */

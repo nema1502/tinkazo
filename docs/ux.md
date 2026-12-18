@@ -465,6 +465,18 @@ Con la bandera `VITE_EQUIPOS` (el registro de equipos con cupón), el panel de q
 - **Celular parado:** una columna, el QR arriba a la izquierda del título y los equipos en dos columnas de 16 px.
 - **Los nombres de equipo van enteros** también en el show: «¡Vamos, Las Wawas!», nunca «Las W.» (`src/games/nombres-enteros.ts`).
 
+## El registro de un equipo, primero el equipo (18 de diciembre de 2026)
+
+Quien anota un equipo desde el QR suele estar en una fila, con el celular (`equipos.html`, `src/equipos/registro.ts`). Lo primero que ve es el formulario del equipo: el nombre y los integrantes. Hasta este día lo primero era Tu cuenta, con Entrar con Google o pegar una cuenta de Stellar.
+
+- **Anotarse no pide cuenta.** Arriba de Anotar, una línea dice para qué hace falta la cuenta y que se pone después. Anotar anota: sin Google, sin permisos, sin datos que solo hacen falta para cobrar. La sala guarda al equipo con un nombre provisorio que inventa el celular, con la llave de ese celular (`workers/sala/src/registro.ts`).
+- **La cuenta se pone después, desde la pantalla del equipo.** Dice que el equipo quedó anotado y que falta la cuenta, con una sola acción: Poner mi cuenta. Usa la sesión abierta en ese celular si la hay, si no entra con Google, y desde el navegador de una app lleva a pegar una cuenta de Stellar. El equipo pasa a la cuenta con sus nombres y su punto, sin escribir nada otra vez.
+- **El enlace propio del equipo.** Mientras falta la cuenta, la dirección de la página lleva al equipo después del `#`. Desde una app (donde Google no deja entrar), el menú Abrir en el navegador lo lleva al navegador del teléfono con el equipo, y ahí se pone la cuenta. Con el menú de compartir del teléfono, Enviar el enlace de mi equipo lo manda a donde la persona quiera, sin copiar nada.
+- **Quien organiza sabe a quién le falta.** En su lista, el equipo sin cuenta dice que la pone desde su celular, y al dar los cupones se dice por nombre quiénes no lo reciben todavía por eso. A un equipo sin cuenta nunca se le manda un cupón ni entra a la lista que se sella.
+- **El cupón sigue siendo de la cuenta.** El cupón es un pago a la cuenta y la lista que se sella son las cuentas con cupón, así que el equipo pone la suya antes de que se repartan. La sala borra todo a las 10 horas.
+- **Sala de antes.** Una sala que no acepta equipos sin cuenta no lo dice en `publico`, y ahí Anotar pide la cuenta en el mismo toque, como antes: así el sitio y la sala se pueden desplegar en cualquier orden.
+- **Lo escrito no se pierde.** Si la cuenta con que se entra ya tenía otro equipo, se dice, y Cambiar los nombres del equipo trae lo que se había escrito. Usar otra cuenta y Volver desde la pantalla de la cuenta conservan los nombres. Si Google deja entrar y lo que falla es el alta, se dice eso y no que falló Google.
+
 ## Cuando la red falla
 
 El 25 de octubre de 2026 el sello de testnet pasó de 0,7 a 69 XLM por el estado de la red (no por Tinkazo), el patrocinador de la comisión tiene un tope, y lo único que veía quien sorteaba era un error genérico, después de esperar. Desde ese día la app mira la red **antes** de que la sala espere (`src/stellar/chequeo-red.ts`, la pantalla en `src/ui/red.ts`) y, cuando algo anda mal, dice **una frase y ofrece una sola acción**. Nada de "RPC", "fee" ni "XLM" en lo que se lee.

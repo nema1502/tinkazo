@@ -169,7 +169,7 @@ describe("las rutas heredadas en una sala común quedan igual", () => {
     const anotar = await pedir("/equipos", { cuerpo: { cuenta, d: D_CIFRADO, llave: LLAVE_EQUIPO } });
     expect(anotar).toEqual({ estado: 201, cuerpo: { n: 1, estado: "aceptado" } });
     expect(await pedir(`/equipos/${cuenta}`)).toEqual({ estado: 200, cuerpo: { n: 1, estado: "aceptado" } });
-    expect(await pedir("/publico")).toEqual({ estado: 200, cuerpo: { config, equipos: 1 } });
+    expect(await pedir("/publico")).toEqual({ estado: 200, cuerpo: { config, equipos: 1, sinCuenta: true } });
     const lista = await pedir("/equipos?desde=0", { cabeceras: bearer(sala.token) });
     expect(lista.cuerpo).toMatchObject([{ n: 1, cuenta, estado: "aceptado" }]);
   });

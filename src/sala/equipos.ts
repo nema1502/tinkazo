@@ -1,5 +1,5 @@
 import type { ConfigEquipos, EstadoEquipo } from "../equipos/modelo";
-import { esEstado } from "../equipos/modelo";
+import { esCuenta, esEstado } from "../equipos/modelo";
 import type { Dependencias, Sala } from "./cliente";
 
 /**
@@ -48,7 +48,8 @@ export async function quitarEquipoEnSala(s: Sala, n: number, dep: Dependencias =
 
 /* ---------------------------------------------------------- el celular del equipo */
 
-export type PublicoDeSala = { ok: true; config: ConfigEquipos | null; equipos: number } | { ok: false; motivo: "cerrada" | "red" };
+/** `sinCuenta`: la sala acepta equipos sin cuenta (issue 575). Una sala de antes no lo dice, y ahí el alta lleva la cuenta. */
+export type PublicoDeSala = { ok: true; config: ConfigEquipos | null; equipos: number; sinCuenta?: boolean } | { ok: false; motivo: "cerrada" | "red" };
 
 /** Cómo es el registro de esta sala, para mostrar lo que corresponde antes de pedir nada. */
 export async function leerPublico(servicio: string, id: string, dep: Dependencias = {}): Promise<PublicoDeSala> {
@@ -56,8 +57,8 @@ export async function leerPublico(servicio: string, id: string, dep: Dependencia
     const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${id}/publico`);
     if (r.status === 404) return { ok: false, motivo: "cerrada" };
     if (!r.ok) return { ok: false, motivo: "red" };
-    const x = (await r.json()) as { config?: ConfigEquipos | null; equipos?: number };
-    return { ok: true, config: x.config ?? null, equipos: Number(x.equipos ?? 0) };
+    const x = (await r.json()) as { config?: ConfigEquipos | null; equipos?: number; sinCuenta?: unknown };
+    return { ok: true, config: x.config ?? null, equipos: Number(x.equipos ?? 0), ...(x.sinCuenta === true ? { sinCuenta: true } : {}) };
   } catch {
     return { ok: false, motivo: "red" };
   }
@@ -66,9 +67,14 @@ export async function leerPublico(servicio: string, id: string, dep: Dependencia
 /**
  * Por qué no se anotó. `ajena`: la cuenta ya está anotada desde otro celular (la sala pide la llave del que la anotó);
  * `cupon`: el cupón ya fue entregado a esta cuenta y no se puede cambiar (lo resuelve quien organiza);
- * `cupo-conexion`: desde esta red ya se anotaron muchos equipos en pocos minutos.
+ * `cupo-conexion`: desde esta red ya se anotaron muchos equipos en pocos minutos;
+ * `quitado`: se le quiso poner la cuenta a un equipo que quien organiza ya quitó;
+ * `ocupada`: la cuenta que se le quiso poner a un equipo sin cuenta ya tiene otro equipo de este celular.
  */
-export type MotivoDeAlta = "cerrada" | "sin-registro" | "llena" | "rapido" | "forma" | "origen" | "red" | "ajena" | "cupon" | "cupo-conexion";
+export type MotivoDeAlta = "cerrada" | "sin-registro" | "llena" | "rapido" | "forma" | "origen" | "red" | "ajena" | "cupon" | "cupo-conexion" | "quitado" | "ocupada";
+
+/** La cuenta con que quedó el equipo, cuando la sala la dice (se preguntó por el nombre provisorio de uno que ya la puso). */
+const conCuenta = (x: { cuenta?: unknown }): { cuenta?: string } => (esCuenta(x.cuenta) ? { cuenta: x.cuenta } : {});
 
 /**
  * El encargado anota su equipo. Con la misma cuenta otra vez y la misma `llave` (la que este celular guardó al
@@ -76,6 +82,9 @@ export type MotivoDeAlta = "cerrada" | "sin-registro" | "llena" | "rapido" | "fo
  * `correccion` es la cuenta que el equipo tenía anotada cuando la página sabe que está corrigiendo (issue #119): la
  * sala mueve la fila a la cuenta nueva en vez de sumar otra, siempre con la misma llave. Va al final (después de
  * `dep`) para no romper a quien ya mandaba solo las dependencias.
+ *
+ * Sin cuenta todavía (issue 575), `cuenta` es el nombre provisorio del equipo (`nuevaCuentaPendiente`). Para ponerle la
+ * cuenta después, va la cuenta, `cifrado` vacío (los nombres no viajan otra vez) y el nombre provisorio como corrección.
  */
 export async function anotarEquipoEnSala(
   servicio: string,
@@ -85,17 +94,17 @@ export async function anotarEquipoEnSala(
   llave: string,
   dep: Dependencias = {},
   correccion?: string,
-): Promise<{ ok: true; n: number; estado: EstadoEquipo } | { ok: false; motivo: MotivoDeAlta }> {
+): Promise<{ ok: true; n: number; estado: EstadoEquipo; cuenta?: string } | { ok: false; motivo: MotivoDeAlta }> {
   try {
-    const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${id}/equipos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: aJson({ cuenta, d: cifrado, llave, ...(correccion ? { correccion } : {}) }) });
+    const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${id}/equipos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: aJson({ cuenta, ...(cifrado ? { d: cifrado } : {}), llave, ...(correccion ? { correccion } : {}) }) });
     if (r.status === 201) {
-      const x = (await r.json()) as { n?: number; estado?: string };
-      if (typeof x.n === "number" && esEstado(x.estado)) return { ok: true, n: x.n, estado: x.estado };
+      const x = (await r.json()) as { n?: number; estado?: string; cuenta?: unknown };
+      if (typeof x.n === "number" && esEstado(x.estado)) return { ok: true, n: x.n, estado: x.estado, ...conCuenta(x) };
       return { ok: false, motivo: "forma" };
     }
     if (r.status === 404) return { ok: false, motivo: "cerrada" };
     const error = r.status === 409 || r.status === 429 ? ((await r.json().catch(() => ({}))) as { error?: string }).error : undefined;
-    if (r.status === 409) return { ok: false, motivo: error === "ajena" ? "ajena" : error === "cupon" ? "cupon" : "sin-registro" };
+    if (r.status === 409) return { ok: false, motivo: error === "ajena" ? "ajena" : error === "cupon" ? "cupon" : error === "quitado" ? "quitado" : error === "ocupada" ? "ocupada" : "sin-registro" };
     if (r.status === 403) return { ok: false, motivo: "origen" };
     if (r.status === 429) return { ok: false, motivo: error === "llena" ? "llena" : error === "cupo-conexion" ? "cupo-conexion" : "rapido" };
     return { ok: false, motivo: "forma" };
@@ -104,14 +113,17 @@ export async function anotarEquipoEnSala(
   }
 }
 
-/** En qué punto está el equipo de esta cuenta: `null` si la sala no lo conoce, `"red"` si no se pudo preguntar. */
-export async function leerEstadoDeEquipo(servicio: string, id: string, cuenta: string, dep: Dependencias = {}): Promise<{ n: number; estado: EstadoEquipo } | null | "red"> {
+/**
+ * En qué punto está el equipo de esta cuenta: `null` si la sala no lo conoce, `"red"` si no se pudo preguntar. Por el
+ * nombre provisorio de un equipo que ya puso su cuenta, también cuál es (`cuenta`).
+ */
+export async function leerEstadoDeEquipo(servicio: string, id: string, cuenta: string, dep: Dependencias = {}): Promise<{ n: number; estado: EstadoEquipo; cuenta?: string } | null | "red"> {
   try {
     const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${id}/equipos/${cuenta}`);
     if (r.status === 404) return null;
     if (!r.ok) return "red";
-    const x = (await r.json()) as { n?: number; estado?: string };
-    return typeof x.n === "number" && esEstado(x.estado) ? { n: x.n, estado: x.estado } : "red";
+    const x = (await r.json()) as { n?: number; estado?: string; cuenta?: unknown };
+    return typeof x.n === "number" && esEstado(x.estado) ? { n: x.n, estado: x.estado, ...conCuenta(x) } : "red";
   } catch {
     return "red";
   }
