@@ -62,6 +62,7 @@ export function devolverSelloAMano(d: DependenciasDeDevolver, datos: unknown): R
     default:
       return r(409, { motivo: res.que });
   }
-  const q = d.cupos.quedan({ usuario: String(fila.persona) }, ahora, "portero");
+  // Lo que le queda a la persona es su bolsa, con sus cuentas de antes unidas: lo mismo que ve ella (#570).
+  const q = d.cupos.quedanDeLaBolsa(String(fila.persona), ahora);
   return r(200, { ok: true, repetido: res.que === "repetido", devueltos: res.sorteos, sorteos: { quedan: q.quedan, proximoVence: q.proximoVence } });
 }

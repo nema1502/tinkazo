@@ -56,7 +56,7 @@
 import { Account, Address, Operation, SorobanDataBuilder, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import { deBase64url } from "../../../../src/llave/contrato-portero";
 import { DIA_MS, type NombreRed } from "../config";
-import type { Cupos, Sql } from "../cupos";
+import { type Cupos, type Sql, personasDeLasCuentasDeAntes } from "../cupos";
 import { ErrorDeRed } from "../red";
 import { controlEnVivo, type ResultadoDelControl } from "./control-vivo";
 import { claveDeInstancia, hashesDelSobre } from "./crear";
@@ -270,11 +270,35 @@ export function crearTablaDeRenta(sql: Sql, registrar?: (evento: string, datos: 
 // ---------- quién ----------
 
 /**
- * La cuenta que la renta mantiene: `activa`, y que selló en los últimos 90 días o cuya persona tiene sorteos oficiales del camino
- * de la llave sin usar y sin vencer. Pide dos enlaces: el corte del sello reciente y la hora.
+ * Si están las tablas que lee la bolsa de una persona además de las suyas (`uniones`, opcional, y `altas`). Sin ellas, la renta mira
+ * solo lo de la llave, como antes de las uniones. Nunca lanza.
  */
-const ELEGIBLE =
-  "c.estado = 'activa' AND (c.ultimo_sello > ? OR EXISTS (SELECT 1 FROM derechos d WHERE d.usuario = c.persona AND d.pagador = 'portero' AND d.usados < d.sorteos AND d.vence > ?))";
+function hayCuentasDeAntes(sql: Sql): boolean {
+  try {
+    return ["uniones", "altas"].every((t) => sql.exec(`PRAGMA table_info(${t})`).toArray().length > 0);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * La cuenta que la renta mantiene: `activa`, y que selló en los últimos 90 días o cuya persona tiene sorteos oficiales sin usar y
+ * sin vencer en su bolsa (#570): los suyos del portero y los del proveedor de sus cuentas de antes unidas, las mismas filas que
+ * cuenta al sellar (`deLasCuentasDeAntes` de `cupos.ts`, leída al revés con `personasDeLasCuentasDeAntes`). Pide dos enlaces: el
+ * corte del sello reciente y la hora.
+ *
+ * Las personas con bolsa viva salen de una subconsulta que no depende de la cuenta: se calcula una vez por consulta, partiendo de
+ * los derechos vivos, y no recorre `derechos` por cada cuenta (todo esto corre dentro del objeto del portero, que mientras tanto no
+ * atiende a nadie más).
+ */
+function elegible(sql: Sql): string {
+  const deAntes = hayCuentasDeAntes(sql) ? personasDeLasCuentasDeAntes("prov").map((x) => ` UNION ${x}`).join("") : "";
+  const conBolsa =
+    "WITH vivos AS (SELECT usuario, cuenta, pagador FROM derechos WHERE usados < sorteos AND vence > ?), " +
+    "prov AS (SELECT usuario, cuenta FROM vivos WHERE COALESCE(pagador, 'proveedor') = 'proveedor') " +
+    `SELECT usuario FROM vivos WHERE pagador = 'portero'${deAntes}`;
+  return `c.estado = 'activa' AND (c.ultimo_sello > ? OR c.persona IN (${conBolsa}))`;
+}
 const EN_EL_AIRE = "('extendiendo','restaurando')";
 
 export interface CuentaDeRenta {
@@ -315,7 +339,7 @@ const listaDeClaves = (x: unknown): string[] => {
 export function tandaDeRenta(sql: Sql, ahora: number, max = MAX_CUENTAS_POR_TANDA): CuentaDeRenta[] {
   const filas = sql
     .exec(
-      `SELECT c.cuenta AS cuenta, c.persona AS persona, c.credencial AS credencial, c.pub AS pub, c.claves AS claves, c.sobre AS sobre, r.mirada AS mirada, r.controlada AS controlada, CASE WHEN r.lote_hasta > ? THEN r.lote ELSE NULL END AS lote, r.ausentes AS ausentes FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${ELEGIBLE} AND (r.cuenta IS NULL OR (r.nota NOT IN ${EN_EL_AIRE} AND (r.mirada <= ? OR (r.fallas = 0 AND r.nota IN ${SANAS} AND r.mirada <= ?)))) ORDER BY COALESCE(r.mirada, 0), c.creada, c.cuenta LIMIT ?`,
+      `SELECT c.cuenta AS cuenta, c.persona AS persona, c.credencial AS credencial, c.pub AS pub, c.claves AS claves, c.sobre AS sobre, r.mirada AS mirada, r.controlada AS controlada, CASE WHEN r.lote_hasta > ? THEN r.lote ELSE NULL END AS lote, r.ausentes AS ausentes FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${elegible(sql)} AND (r.cuenta IS NULL OR (r.nota NOT IN ${EN_EL_AIRE} AND (r.mirada <= ? OR (r.fallas = 0 AND r.nota IN ${SANAS} AND r.mirada <= ?)))) ORDER BY COALESCE(r.mirada, 0), c.creada, c.cuenta LIMIT ?`,
       ahora,
       ahora - SELLO_RECIENTE_MS,
       ahora,
@@ -343,7 +367,7 @@ function hayQueMirar(sql: Sql, ahora: number): boolean {
   return (
     sql
       .exec(
-        `SELECT 1 AS n FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${ELEGIBLE} AND (r.cuenta IS NULL OR (r.nota NOT IN ${EN_EL_AIRE} AND r.mirada <= ?)) LIMIT 1`,
+        `SELECT 1 AS n FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${elegible(sql)} AND (r.cuenta IS NULL OR (r.nota NOT IN ${EN_EL_AIRE} AND r.mirada <= ?)) LIMIT 1`,
         ahora - SELLO_RECIENTE_MS,
         ahora,
         ahora - MIRAR_CADA_MS,
@@ -390,7 +414,7 @@ export function proximaRenta(sql: Sql, ahora: number): number | null {
     const aire = proximaEnElAire(sql, ahora);
     const f = sql
       .exec(
-        `SELECT COUNT(*) AS n, MIN(COALESCE(r.mirada, 0)) AS m FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${ELEGIBLE} AND (r.cuenta IS NULL OR r.nota NOT IN ${EN_EL_AIRE})`,
+        `SELECT COUNT(*) AS n, MIN(COALESCE(r.mirada, 0)) AS m FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${elegible(sql)} AND (r.cuenta IS NULL OR r.nota NOT IN ${EN_EL_AIRE})`,
         ahora - SELLO_RECIENTE_MS,
         ahora,
       )
@@ -1559,11 +1583,11 @@ export function resumenDeRenta(sql: Sql, cupos: Cupos, ahora: number): Record<st
   const n = (consulta: string, ...enlaces: unknown[]) => Number(sql.exec(consulta, ...enlaces).toArray()[0]?.n ?? 0);
   /** Cuántas de las cuentas que hoy se mantienen cumplen `condicion`: una que dejó de mantenerse ya no cuenta, aunque siga su fila. */
   const deLasMantenidas = (condicion: string, ...enlaces: unknown[]) =>
-    n(`SELECT COUNT(*) AS n FROM renta_llave r JOIN cuentas_llave c ON c.cuenta = r.cuenta WHERE ${condicion} AND ${ELEGIBLE}`, ...enlaces, ahora - SELLO_RECIENTE_MS, ahora);
+    n(`SELECT COUNT(*) AS n FROM renta_llave r JOIN cuentas_llave c ON c.cuenta = r.cuenta WHERE ${condicion} AND ${elegible(sql)}`, ...enlaces, ahora - SELLO_RECIENTE_MS, ahora);
   return {
     gasto24h: cupos.gastoDeBolsa("renta", ahora),
     bolsa: topeDeBolsa("renta", (k) => cupos.ajuste(k)),
-    mantenidas: n(`SELECT COUNT(*) AS n FROM cuentas_llave c WHERE ${ELEGIBLE}`, ahora - SELLO_RECIENTE_MS, ahora),
+    mantenidas: n(`SELECT COUNT(*) AS n FROM cuentas_llave c WHERE ${elegible(sql)}`, ahora - SELLO_RECIENTE_MS, ahora),
     miradas24h: deLasMantenidas(`r.nota IN ${MIRADAS_BIEN} AND r.actualizada > ?`, ahora - DIA_MS),
     extendidas24h: deLasMantenidas("r.extendida > ?", ahora - DIA_MS),
     restauradas24h: deLasMantenidas("r.restaurada > ?", ahora - DIA_MS),

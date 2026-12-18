@@ -18,6 +18,12 @@ async function abrirElPanel(): Promise<void> {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 }
 
+async function cerrarElPanel(): Promise<void> {
+  const { closeAccount } = await import("./account");
+  closeAccount();
+  expect(document.querySelector(".acct-body")).toBeNull();
+}
+
 beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("VITE_LLAVE", "1");
@@ -31,7 +37,10 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // El panel abierto de una prueba no se repinta durante la siguiente.
+  (await import("./account")).closeAccount(false);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
   vi.doUnmock("./llave-sello");
   vi.unstubAllEnvs();
 });
@@ -62,5 +71,36 @@ describe("la llave en el panel de la cuenta", () => {
     await abrirElPanel();
     await vi.waitFor(() => expect(h.enElPanel).toHaveBeenCalled());
     expect(bajadas).toBe(1);
+  });
+
+  it("sin una cuenta de sellar acá, con Google en Oficial y el aviso de la bolsa única, se baja para ofrecer prepararlo (#570)", async () => {
+    const [{ recordarBolsaUnica }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../stellar/config")]);
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    try {
+      await abrirElPanel();
+      expect(bajadas).toBe(0);
+      await cerrarElPanel();
+      recordarBolsaUnica("mainnet", true, Date.now(), localStorage);
+      await abrirElPanel();
+      await vi.waitFor(() => expect(h.enElPanel).toHaveBeenCalled());
+      expect(bajadas).toBe(1);
+      await cerrarElPanel();
+    } finally {
+      (network as { name: string }).name = antes;
+    }
+  });
+
+  it("con una suya guardada y la unión de su cuenta de siempre pendiente, tampoco: sella como siempre (#570)", async () => {
+    const [{ anotarUnionPendiente, anotarUnionSinVuelta }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../stellar/config")]);
+    for (const [cual, anotar] of [["pendiente", () => anotarUnionPendiente(network.name, "GAAA", true, localStorage)], ["sin vuelta", () => anotarUnionSinVuelta(network.name, "GAAA", Date.now(), localStorage)]] as const) {
+      localStorage.clear();
+      await guardarLaDe("GAAA");
+      anotar();
+      await abrirElPanel();
+      expect(document.querySelector(".acct-body")).not.toBeNull();
+      expect(bajadas, cual).toBe(0);
+      await cerrarElPanel();
+    }
   });
 });

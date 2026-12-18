@@ -27,6 +27,11 @@ const h = vi.hoisted(() => ({
   pedidosDeLoComprado: 0,
   loComprado: (async () => null) as () => Promise<unknown>,
   cupones: 0,
+  /** La red de la llave del armado, lo que la precarga pidió bajar y lo que contesta el portero de la bolsa única (#570). */
+  redLlave: "testnet",
+  precargas: [] as unknown[],
+  bolsa: false as boolean | "no-se-sabe",
+  preguntasDeLaBolsa: 0,
 }));
 vi.mock("./llave-comprado", () => ({
   adelantarLoComprado: () => void h.adelantos++,
@@ -47,13 +52,20 @@ const filaDelSello = (huella: string, desde = Date.now()): Record<string, unknow
 /** Una marca de firmando de otra pestaña para esta lista. */
 const marcaDe = (huella: string, pestana: string): Record<string, unknown> => ({ cuenta: C_DE_PRUEBA, huella, desde: Date.now(), pestana });
 
-vi.mock("../llave/bandera", () => ({ armadoDeLlave: () => "1", redDeLaLlave: () => "testnet" }));
-vi.mock("../llave/rp", () => ({ rpDeLaLlave: () => ({ rpId: "localhost", origenes: ["http://localhost:3000"], red: "testnet" }) }));
+vi.mock("../llave/bandera", () => ({ armadoDeLlave: () => "1", redDeLaLlave: () => h.redLlave }));
+vi.mock("../llave/rp", () => ({ rpDeLaLlave: () => ({ rpId: "localhost", origenes: ["http://localhost:3000"], red: h.redLlave }) }));
 vi.mock("../llave/carga", () => ({
   cargarLlave: () => h.cargar(),
   llaveCargada: () => (h.lp ? { laLlaveDeLaPagina: () => h.lp, contextoDelArmado: () => null } : null),
-  precargarLlave: () => undefined,
+  precargarLlave: (c: unknown) => void h.precargas.push(c),
 }));
+vi.mock("./bolsa-del-portero", () => ({
+  preguntarLaBolsaUnica: async () => {
+    h.preguntasDeLaBolsa++;
+    return h.bolsa;
+  },
+}));
+vi.mock("../stellar/patrocinio-config", async (original) => ({ ...(await original<typeof import("../stellar/patrocinio-config")>()), configDelPortero: () => ({ url: "https://portero.example.org" }) }));
 vi.mock("../llave/dispositivo", () => ({ revisarAparato: () => h.aparato() }));
 vi.mock("../campana/en-curso", () => ({ esListaDeCampana: () => false, listaCambiadaDeLaCampana: () => h.campanaCambiada }));
 vi.mock("./sello-seguro", () => ({ leerPendiente: () => (h.pendienteDeHoy ? { intento: { round: 1 }, premio: "" } : null) }));
@@ -114,10 +126,10 @@ function llaveFalsa(
   o: {
     estado?: () => "revisando" | "listo";
     tocar?: (lista: unknown, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void) => Promise<unknown> | null;
-    camino?: (d: { yaSello: boolean; cuentaDelProveedorActiva: boolean }) => string;
+    camino?: (d: { yaSello: boolean; cuentaDelProveedorActiva: boolean; bolsaUnica?: boolean }) => string;
     seguir?: () => Promise<unknown>;
     vigilar?: (datos: () => unknown) => void;
-    abrir?: () => void;
+    abrir?: (acciones?: { sinLista?: boolean }) => void;
     fallos?: Array<[string, unknown]>;
   } = {},
 ) {
@@ -153,6 +165,10 @@ beforeEach(() => {
   h.pedidosDeLoComprado = 0;
   h.loComprado = async () => null;
   h.cupones = 0;
+  h.redLlave = "testnet";
+  h.precargas = [];
+  h.bolsa = false;
+  h.preguntasDeLaBolsa = 0;
   document.body.innerHTML = `<button id="btn-freeze">Sellar la lista</button><div id="seal-status"></div>`;
   localStorage.clear();
   // Este aparato tiene una cuenta de sellar guardada: el camino preliminar es la llave.
@@ -276,6 +292,127 @@ describe("el botón de sellar con la llave, vuelta 2 de la revisión", () => {
     document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
     expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
     expect(abiertos).toBe(1);
+  });
+
+  it("con el portero que avisa la bolsa única, a quien ya selló con la cuenta del proveedor se le ofrece preparar el aparato en Tu cuenta, no en el toque (#570)", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    h.redLlave = "mainnet";
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    // Ya selló con la cuenta del proveedor.
+    h.historia = [{ organizer: "GAAA", listHash: "ab".repeat(32), id: "7", sealedAt: Math.floor(Date.now() / 1000), prize: "Una mochila", numWinners: 1, names: h.nombres, count: 2, round: 7 }];
+    const abiertos: Array<{ sinLista?: boolean } | undefined> = [];
+    h.lp = llaveFalsa({ camino: () => "proveedor", abrir: (a) => void abiertos.push(a) });
+    const panel = (): HTMLElement => {
+      const cuerpo = document.createElement("div");
+      cuerpo.innerHTML = `<section class="acct-sec"></section>`;
+      return cuerpo;
+    };
+    try {
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      // Sin el aviso (el portero de antes, o uno que volvió atrás), como siempre: nada en Tu cuenta.
+      const sin = panel();
+      m.llaveEnElPanel(sin);
+      expect(sin.querySelector(".ll-preparar")).toBeNull();
+      // Con el aviso: Preparar este celular, después de la sección de la red y el saldo. Abre la parte del aparato sin lista.
+      localStorage.setItem("tinkazo.llave.mainnet.bolsa", JSON.stringify({ desde: Date.now() }));
+      const con = panel();
+      m.llaveEnElPanel(con);
+      const b = con.querySelector<HTMLButtonElement>(".ll-preparar");
+      expect(b?.textContent).toBe("Preparar este celular");
+      expect(con.firstElementChild?.nextElementSibling?.contains(b as Node)).toBe(true);
+      b?.click();
+      expect(abiertos).toHaveLength(1);
+      expect(abiertos[0]?.sinLista).toBe(true);
+      // El toque de Sellar no abre nada: sigue por el camino de siempre.
+      expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+      expect(abiertos).toHaveLength(1);
+      // Con este aparato ya preparado, el botón se va sin abrir nada.
+      localStorage.setItem("tinkazo.llave.testnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara("GAAA") }]));
+      b?.click();
+      expect(abiertos).toHaveLength(1);
+      expect(con.querySelector(".ll-preparar")).toBeNull();
+    } finally {
+      (network as { name: string }).name = antes;
+    }
+  });
+
+  it("quien ya usa la cuenta del proveedor no baja la llave sin el aviso de la bolsa: se pregunta sin ella, y vuelve a preguntar antes de que venza (#570)", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    h.redLlave = "mainnet";
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    try {
+      // El portero de antes: contesta sin el aviso. No baja nada y la oferta no cambia.
+      let pintadas = 0;
+      const m = await import("./llave-sello");
+      const pintar = (): void => {
+        pintadas++;
+        m.caminoDelBoton(boton(), pintar);
+      };
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.preguntasDeLaBolsa).toBe(1);
+      expect(h.precargas).toEqual([]);
+      // El portero nuevo: con el sí, el botón se vuelve a pintar y la precarga baja la llave, con la página quieta, para ofrecerla en
+      // Tu cuenta. El botón sigue por el camino de siempre.
+      h.bolsa = true;
+      await vi.advanceTimersByTimeAsync(9 * 60_000 + 1_000);
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.preguntasDeLaBolsa).toBe(2);
+      expect(pintadas).toBeGreaterThan(0);
+      expect(h.precargas.length).toBeGreaterThan(0);
+      expect(h.precargas.every((c) => (c as { camino: string }).camino === "llave")).toBe(true);
+      expect(boton().dataset.llaveCamino).toBeUndefined();
+      // Un minuto antes de que el aviso venza se pregunta otra vez, así la oferta no se apaga sola con la página abierta.
+      const preguntas = h.preguntasDeLaBolsa;
+      await vi.advanceTimersByTimeAsync(8 * 60_000);
+      m.caminoDelBoton(boton(), pintar);
+      expect(h.preguntasDeLaBolsa).toBe(preguntas);
+      await vi.advanceTimersByTimeAsync(61_000);
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.preguntasDeLaBolsa).toBe(preguntas + 1);
+    } finally {
+      (network as { name: string }).name = antes;
+    }
+  });
+
+  it("con la cuenta de este aparato y su cuenta de siempre unida por la bolsa, se pregunta la bolsa: sin el aviso, el camino de siempre (#570)", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    h.redLlave = "mainnet";
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara("GAAA") }]));
+    localStorage.setItem("tinkazo.llave.mainnet.unir.GAAA", "unida");
+    try {
+      const m = await import("./llave-sello");
+      const pintar = (): void => void m.caminoDelBoton(boton(), pintar);
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      // El portero volvió atrás (o todavía no se sabe): se pregunta, y mientras tanto no baja la llave.
+      expect(h.preguntasDeLaBolsa).toBe(1);
+      expect(h.precargas).toEqual([]);
+      // Con el sí, la llave de este aparato.
+      h.bolsa = true;
+      await vi.advanceTimersByTimeAsync(9 * 60_000 + 1_000);
+      m.caminoDelBoton(boton(), pintar);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.preguntasDeLaBolsa).toBe(2);
+      expect(h.precargas.length).toBeGreaterThan(0);
+      expect(h.precargas.every((c) => (c as { camino: string }).camino === "llave")).toBe(true);
+    } finally {
+      (network as { name: string }).name = antes;
+    }
   });
 
   it("sin el módulo y con un sello de la llave guardado para esta lista, el toque nunca sigue por el camino de hoy", async () => {

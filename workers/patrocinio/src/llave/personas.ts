@@ -20,7 +20,7 @@
  *
  * Todo lo que escribe es síncrono y sin esperas: los HMAC se calculan antes y entran ya hechos.
  */
-import { Altas, refDelMes } from "../altas";
+import { Altas, refDeBienvenida, refDelMes } from "../altas";
 import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { CAMINO_DEL_CORREO, CAMINO_DE_LA_LLAVE, esDeLaLlave, ponerAlDia, repetidasDelCorreo } from "./conciliacion";
@@ -46,6 +46,8 @@ const ES_HUELLA = /^c1:[0-9a-f]{64}$/;
 /** El `ref` del regalo de una persona de la llave: otro prefijo que el de la bienvenida del proveedor (`gratis:`), así ninguna consulta de hoy lo ve. */
 export const REF_REGALO_LLAVE = "llave-gratis:";
 const HORA_MS = 3_600_000;
+/** Cuántas referencias se buscan por consulta, por debajo del tope de 100 valores del SQLite de los objetos durables. */
+const REFS_POR_CONSULTA = 90;
 /** El rango de `ref` de las renovaciones de un mes que son de personas de la llave (`mes:<AAAA-MM>:v1:…`), para leer solo esas. */
 const rangoDelMes = (mes: string): [string, string] => [refDelMes(PREFIJO_PERSONA, mes), refDelMes("v1;", mes)];
 /** El propósito de la fila de marca de una perdida hecha, en `desafios` (`Personas.anotarPerdidaHecha`). */
@@ -432,10 +434,23 @@ export class Personas {
     return null;
   }
 
-  /** Cuándo recibió la persona su primer regalo de la llave (ms), o null si todavía no. */
+  /**
+   * Cuándo recibió la persona su primer regalo (ms), o null si todavía no: el de la llave o, si tiene cuentas de antes unidas
+   * (#570), el regalo de bienvenida del proveedor de cualquiera de ellas (`gratis:<usuario>`), el más viejo. El gratis es de la
+   * persona: el regalo de su cuenta de antes cuenta como su primero, y desde ahí renueva con la llave.
+   */
   private primerRegalo(persona: string): number | null {
-    const d = this.filas("SELECT creado FROM derechos WHERE ref = ?", `${REF_REGALO_LLAVE}${persona}`)[0];
-    return d ? Number(d.creado) : null;
+    const refs = [`${REF_REGALO_LLAVE}${persona}`, ...this.cupos.usuariosDeAntes(persona).map(refDeBienvenida)];
+    let primero: number | null = null;
+    // Por partes: el SQLite de los objetos durables acepta como mucho 100 valores por consulta, y las uniones no tienen tope.
+    for (let i = 0; i < refs.length; i += REFS_POR_CONSULTA) {
+      const parte = refs.slice(i, i + REFS_POR_CONSULTA);
+      const d = this.filas(`SELECT MIN(creado) AS creado FROM derechos WHERE ref IN (${parte.map(() => "?").join(", ")})`, ...parte)[0];
+      if (d && d.creado !== null && d.creado !== undefined) primero = primero === null ? Number(d.creado) : Math.min(primero, Number(d.creado));
+    }
+    // Y los regalos del proveedor que caen en su bolsa por la cuenta G, aunque su usuario no figure en `uniones`.
+    for (const r of this.cupos.regalosDeAntes(persona)) primero = primero === null ? r.creado : Math.min(primero, r.creado);
+    return primero;
   }
 
   /** Si la persona ya recibió alguna vez su regalo de la llave: lo que le toca después es una renovación. Solo lee. */
@@ -443,11 +458,20 @@ export class Personas {
     return this.primerRegalo(persona) !== null;
   }
 
-  /** Lo que dice la huella de un correo: si ya tuvo su regalo por algún camino, y si fue el de esta persona. */
+  /**
+   * Lo que dice la huella de un correo: si ya tuvo su regalo por algún camino, y si fue el de esta persona. El regalo del proveedor
+   * de una cuenta de antes unida a ella (#570) también es suyo, con la misma regla que su bolsa: por el usuario unido o por la
+   * cuenta G.
+   */
   private huellaUsada(huella: string, persona: string): "suya" | "otra" | null {
-    const u = this.filas("SELECT camino, quien FROM regalos_unicos WHERE huella = ?", huella)[0];
+    const u = this.filas("SELECT camino, quien, ref FROM regalos_unicos WHERE huella = ?", huella)[0];
     if (!u) return null;
-    return esDeLaLlave(u.camino) && u.quien === persona ? "suya" : "otra";
+    if (esDeLaLlave(u.camino)) return u.quien === persona ? "suya" : "otra";
+    if (u.camino !== "proveedor") return "otra";
+    if (this.cupos.usuariosDeAntes(persona).includes(String(u.quien))) return "suya";
+    // El mismo conjunto que su primer regalo (`primerRegalo`): también el de quien llega a la persona solo por su cuenta G.
+    const refs = new Set([String(u.ref), refDeBienvenida(String(u.quien))]);
+    return this.cupos.regalosDeAntes(persona).some((r) => refs.has(r.ref)) ? "suya" : "otra";
   }
 
   /**
@@ -459,6 +483,9 @@ export class Personas {
     const mes = mesBolivia(instanteDelGratisMes(ahora));
     if (mesBolivia(instanteDelGratisMes(primero)) === mes) return true;
     if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDelMes(persona, mes)).length > 0) return true;
+    // Lo de este mes de sus cuentas de antes (#570), con la misma regla que el proveedor (`laPersonaYaRecibio`): las unidas y los
+    // regalos del proveedor que caen en su bolsa, también los de quien llega a la persona solo por su cuenta G.
+    if (this.altas.laPersonaYaRecibio(persona, true, ahora)) return true;
     const correos = new Set(this.filas("SELECT huella FROM regalos_unicos WHERE ref = ?", `${REF_REGALO_LLAVE}${persona}`).map((f) => String(f.huella)));
     if (huella !== null) correos.add(huella);
     return [...correos].some((h) => repetidasDelCorreo(this.sql, h).some((quien) => this.altas.recibioEsteMes(quien, ahora)));

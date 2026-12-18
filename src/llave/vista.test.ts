@@ -101,6 +101,9 @@ describe("la vista de cada pantalla", () => {
     expect(vistaDe({ p: "P3", sorteos: 3, revision: "listo" }, "es", "celular")).toMatchObject({ titulo: "Listo, este celular ya sella", lineas: ["Tenés 3 sorteos oficiales."], principal: { accion: "sellar", texto: "Sellar la lista" } });
     expect(vistaDe({ p: "P3", sorteos: 1, revision: "listo" }, "en", "compu")).toMatchObject({ titulo: "Done, this computer can seal now", lineas: ["You have 1 official draw."] });
     expect(vistaDe({ p: "P3", sorteos: null, revision: "listo" }, "es", "celular").lineas).toEqual([]);
+    // Desde Tu cuenta, sin lista (#570): Listo cierra, y no espera la revisión del sello.
+    expect(vistaDe({ p: "P3", sorteos: 3, revision: "revisando", sinLista: true }, "es", "celular").principal).toEqual({ accion: "sellar", texto: "Listo" });
+    expect(vistaDe({ p: "P3", sorteos: 3, revision: "listo", sinLista: true }, "en", "celular").principal).toEqual({ accion: "sellar", texto: "Done" });
     expect(vistaDe({ p: "P3", sorteos: 0, revision: "listo" }, "es", "celular").lineas).toEqual([]);
     expect(vistaDe({ p: "P3", sorteos: 3, revision: "revisando" }, "es", "celular").principal).toEqual({ accion: "sellar", texto: "Revisando…", ocupado: true, apagado: true });
   });

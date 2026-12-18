@@ -41,8 +41,9 @@ import { avisoDelRegalo, pedirElRegalo, regaloParaPedir, type AvisoDelRegalo, ty
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
 import { leerUltimoLedger } from "./rpc-llave";
 import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
-import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas } from "./sin-resolver";
+import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
 import { roundTime } from "../protocol/quicknet";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
@@ -55,6 +56,8 @@ export interface DatosDeLaPagina {
   cuentaDelProveedorActiva: boolean;
   /** La persona ya selló algún sorteo con la cuenta del proveedor (los de la llave no cuentan). */
   yaSello: boolean;
+  /** El portero avisó la bolsa única (#570): la llave se ofrece también a quien ya usa la cuenta del proveedor. Sin el dato, no. */
+  bolsaUnica?: boolean;
 }
 
 /** Lo que la página hace por la llave, dentro del toque que lo pide. */
@@ -69,6 +72,8 @@ export interface AccionesDeLaPagina {
   modo: "main" | "test";
   /** Copia el enlace de la página (F2a). Sin esto, `navigator.clipboard`. */
   copiarEnlace?: () => Promise<boolean>;
+  /** Sin una lista de por medio (preparar el aparato desde Tu cuenta, #570): P3 termina con Listo, que solo cierra. */
+  sinLista?: boolean;
 }
 
 /** Lo que dice el botón de sellar con el camino de la llave. */
@@ -110,6 +115,16 @@ export interface HoraDeLaRed {
 
 export interface OpcionesDeLaLlave {
   /**
+   * El token de la sesión del proveedor abierta en este navegador, o null si no hay (#570): al preparar el aparato se une esa cuenta
+   * de siempre con la persona de la llave (`unir-al-preparar.ts`). Sin esto, no se une nada.
+   */
+  tokenDelProveedor?: () => Promise<string | null>;
+  /**
+   * Si quien está adentro ya usa su cuenta del proveedor (la activó o ya selló con ella), #570: entonces sella con la llave solo
+   * cuando su cuenta de siempre quedó unida, y mientras tanto por el camino de siempre (`unionPendiente` de `camino.ts`). Sin esto, no.
+   */
+  usaLaCuentaDelProveedor?: () => boolean;
+  /**
    * Quién está adentro del sitio ahora (la dirección de su sesión), o null sin nadie. Sin esta función no hay ninguna cuenta de este
    * aparato que usar: falla cerrado.
    */
@@ -135,9 +150,10 @@ export interface OpcionesDeLaLlave {
   confiar?: (evento: Event) => boolean;
   /**
    * Para probar: cada cuánto se relee el ledger, cuánto se espera para volver a revisar, cuánto puede quedar el botón en
-   * Revisando y cuánto sigue encendido al volver a la pestaña con la lectura vieja (20 s, 5 s, 8 s y 2 s).
+   * Revisando, cuánto sigue encendido al volver a la pestaña con la lectura vieja y cuánto espera P3 la unión de la cuenta de
+   * siempre (20 s, 5 s, 8 s, 2 s y 5 s).
    */
-  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number };
+  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number };
 }
 
 export interface LlaveDeLaPagina {
@@ -191,6 +207,12 @@ export interface LlaveDeLaPagina {
    */
   sesionConGoogle(acciones: AccionesDeLaPagina): Promise<string | null>;
   /**
+   * Con la unión de la cuenta de siempre pendiente en este navegador (#570) y la sesión del portero en la pestaña, la pide otra vez
+   * de fondo (con su espera después de un fallo de paso). Devuelve si quedó unida ahora: entonces el camino pasa a la llave. Una que
+   * el portero contestó que no sale no se pide por un día (`unionSinVuelta`), tampoco al recargar. Nunca lanza.
+   */
+  reintentarLaUnion(): Promise<boolean>;
+  /**
    * La parte de la llave en el panel de la cuenta: Sellás con este celular, Tus sorteos oficiales, los premios en dólares,
    * Tus aparatos y Ya no uso este aparato (pide Google otra vez). Solo si este aparato sella con la llave.
    */
@@ -218,6 +240,12 @@ const TOPE_DE_REVISANDO_MS = 8_000;
  * Revisando y vuelve a revisar: nunca firma con ella.
  */
 const GRACIA_AL_VOLVER_MS = 2_000;
+/**
+ * Lo más que P3 espera la unión de la cuenta de siempre de quien ya la usa (#570), con Sellar la lista apagado: el token del
+ * proveedor y el pedido al portero, que verifica con el proveedor. Pasado, sigue por el camino de siempre y la unión, si sale
+ * después, queda anotada de fondo.
+ */
+const TOPE_DE_LA_UNION_MS = 5_000;
 /** Lo que el contrato pide de margen antes de la ronda (`MIN_LEAD_SECS`): pasada esa hora, un sello de esa ronda ya no entra. */
 const MARGEN_DEL_CONTRATO_S = 30;
 /** Un ledger de margen, para decir cuánto falta (la red cierra uno cada unos cinco segundos). */
@@ -253,8 +281,11 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   const revisarOtraVezMs = o.tiempos?.revisarOtraVezMs ?? REVISAR_OTRA_VEZ_MS;
   const topeDeRevisandoMs = o.tiempos?.topeDeRevisandoMs ?? TOPE_DE_REVISANDO_MS;
   const graciaAlVolverMs = o.tiempos?.graciaAlVolverMs ?? GRACIA_AL_VOLVER_MS;
+  const topeDeLaUnionMs = o.tiempos?.topeDeLaUnionMs ?? TOPE_DE_LA_UNION_MS;
   const red = ctx.fila.nombre;
   const almacen = (): AlmacenLocal | null => almacenEnUso(o.almacen);
+  /** Unir la cuenta de siempre de este navegador con la persona, una vez por sesión del portero, al preparar el aparato (#570). */
+  const union = unionAlPreparar({ cliente: ctx.cliente, ahora: () => ahora(), ...(o.tokenDelProveedor ? { tokenDelProveedor: o.tokenDelProveedor } : {}) });
   const idioma = o.idioma ?? ((): "es" | "en" => (getLang() === "en" ? "en" : "es"));
   const tx = (c: ClaveDeLaLlave): string => textoDeLaLlave(c, idioma());
   const persona = (): string | null => o.persona?.() ?? null;
@@ -354,8 +385,59 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       aparato,
       cuentaDelProveedorActiva: d.cuentaDelProveedorActiva,
       yaSello: d.yaSello,
+      bolsaUnica: d.bolsaUnica === true,
+      unionPendiente: unionPendiente(red, persona(), almacen()),
+      unidaPorLaBolsa: unidaPorLaBolsa(red, persona(), almacen()),
       ahoraNo: ahoraNoVigente(red, ahora(), persona(), almacen()),
     });
+  }
+
+  /**
+   * La unión que P3 espera, con su tope (`TOPE_DE_LA_UNION_MS`): pasado, cuenta como no unida y P3 sigue. La misma unión sigue de
+   * fondo, y si sale y la persona es la misma, queda hecha y la página se entera, sin otro pedido.
+   */
+  function unirConTope(sesionDelPortero: string, quien: string | null): Promise<ResultadoDeUnir> {
+    const promesa = union.unir(sesionDelPortero);
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    const vencida = new Promise<"vencida">((listo) => {
+      reloj = setTimeout(() => listo("vencida"), topeDeLaUnionMs);
+    });
+    return Promise.race([promesa, vencida]).then((r) => {
+      clearTimeout(reloj);
+      if (r !== "vencida") return r;
+      void promesa.then((tarde) => {
+        if (persona() !== quien || !unionPendiente(red, quien, almacen())) return;
+        if (tarde !== "unida") {
+          if (union.sinVuelta(sesionDelPortero)) anotarUnionSinVuelta(red, quien, ahora(), almacen());
+          return;
+        }
+        anotarUnionHecha(red, quien, almacen());
+        avisar();
+      });
+      return "nada";
+    });
+  }
+
+  /** Ver `reintentarLaUnion` de `LlaveDeLaPagina`. */
+  async function reintentarLaUnion(): Promise<boolean> {
+    try {
+      const quien = persona();
+      // La que el portero contestó que no sale no se pide en cada carga de la página: cada pedido le cuesta una verificación.
+      if (!unionPendiente(red, quien, almacen()) || unionSinVuelta(red, quien, ahora(), almacen())) return false;
+      const s = sesionGuardada(red, ahora(), undefined, o.pestana, quien);
+      if (!s) return false;
+      const r = await union.unir(s.sesion, { deFondo: true });
+      if (persona() !== quien) return false;
+      if (r !== "unida") {
+        if (union.sinVuelta(s.sesion)) anotarUnionSinVuelta(red, quien, ahora(), almacen());
+        return false;
+      }
+      anotarUnionHecha(red, quien, almacen());
+      avisar();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function mirarAparato(): void {
@@ -1064,6 +1146,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     function correr(mm: PantallaMontada, promesa: Promise<ResultadoDePreparar>, desde: DesdeCuando): void {
       if (corriendo) return;
       corriendo = true;
+      // Quien ya usa su cuenta del proveedor (#570): la unión queda pendiente desde antes de que exista la cuenta de este aparato, así
+      // una página que se corta en el medio no la deja sellando con la llave sin su cuenta de siempre. `listo` la borra si se unió.
+      // Sin cuenta en este aparato la marca no cambia nada (`caminoDeSello`).
+      if (o.usaLaCuentaDelProveedor?.() === true) anotarUnionPendiente(red, desde.persona, true, almacen());
       if (mm.actual.p !== "P2b") mm.pintar({ p: "P2", fase: "corre" });
       void promesa.then(
         (r) => {
@@ -1151,9 +1237,24 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
      * si no le quedan sorteos, en Te quedaste sin sorteos oficiales.
      */
     async function listo(mm: PantallaMontada): Promise<void> {
-      mm.pintar({ p: "P3", sorteos: null, revision: "revisando" });
+      mm.pintar({ p: "P3", sorteos: null, revision: "revisando", ...(acciones.sinLista ? { sinLista: true as const } : {}) });
+      // Antes de leer cuántos tiene, la cuenta de siempre de este navegador se une a la persona, y su bolsa ya los cuenta. Solo quien
+      // ya usa su cuenta del proveedor (o no se sabe) espera la unión, con su tope: a quien no la usa no le cambia la cifra, y se une
+      // de fondo.
+      const quien = persona();
+      const usa = o.usaLaCuentaDelProveedor?.() === true;
+      if (sesion && !usa) void union.unir(sesion.sesion);
+      const unida = sesion && usa ? await unirConTope(sesion.sesion, quien) : "nada";
+      // Quien ya usa su cuenta del proveedor y no quedó unida sigue por el camino de siempre, donde están sus sorteos, hasta que la
+      // unión salga (`reintentarLaUnion`). Sin la unión, lo que dice la llave no es lo que tiene: ni la cifra ni F8. Unida, queda
+      // anotado: si el portero deja de avisar la bolsa, vuelve al camino de siempre (`unidaPorLaBolsa`).
+      const pendiente = usa && unida !== "unida";
+      if (usa && unida === "unida") anotarUnionHecha(red, quien, almacen());
+      // La que no sale (otra cuenta, o ya unida a otra persona) sigue pendiente, sin pedirse otra vez en cada carga.
+      else if (pendiente && union.sinVuelta(sesion?.sesion ?? null)) anotarUnionSinVuelta(red, quien, ahora(), almacen());
+      else anotarUnionPendiente(red, quien, pendiente, almacen());
       let sorteos: number | null = null;
-      const e = await leerEstado().catch(() => ({ quedan: null, regalo: null }));
+      const e = pendiente ? { quedan: null, regalo: null } : await leerEstado().catch(() => ({ quedan: null, regalo: null }));
       sorteos = e.quedan;
       const g = e.regalo === "primero" ? await pedirRegalo() : null;
       if (g?.recibo === "dado") sorteos = (sorteos ?? 0) + g.sumados;
@@ -1176,7 +1277,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         if (alterada !== null) mm.pintar(fallo("F5b"));
         else if (fallasDeRevision >= 2) mm.pintar(fallo("F3"));
         // Pasado el tope, Sellar la lista se enciende igual: su toque muestra F3 con su salida, nunca un botón apagado sin fin.
-        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando" });
+        // El aviso de la otra cuenta, solo para quien la usa: sigue por el camino de siempre (`pendiente`). A quien no la usa no le
+        // falta nada, y sella con la llave.
+        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando", ...(pendiente && union.descartada(sesion?.sesion ?? null) ? { otraCuenta: true as const } : {}), ...(acciones.sinLista ? { sinLista: true as const } : {}) });
       };
       const oyente = (): void => {
         if (!mm.abierta || mm.actual.p !== "P3") oyentes.delete(oyente);
@@ -1357,6 +1460,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     buscarMisCuentas,
     sesionConGoogle,
     panel,
+    reintentarLaUnion,
   };
 }
 

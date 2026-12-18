@@ -35,6 +35,8 @@ const h = vi.hoisted(() => ({
   cargas: 0,
   /** Quien está adentro. */
   sesion: { address: "GAAA", label: "google" },
+  /** La prueba que corre: cuenta una por prueba (`deEstaPrueba`). */
+  prueba: 0,
 }));
 
 vi.mock("../llave/bandera", () => ({ armadoDeLlave: () => "1", redDeLaLlave: () => h.redDeLaLlave }));
@@ -83,6 +85,18 @@ async function precalentar(): Promise<void> {
   await import("./history");
 }
 
+/**
+ * Lo que una prueba le da a la página (pintar el botón, el Sellar de la página de mentira) vale solo mientras corre esa prueba. El
+ * `llave-sello` de una prueba anterior sigue vivo, y una promesa suya que vuelve tarde puede llamar a su pintada o a su Sellar en
+ * medio de la prueba siguiente: lo harían con el botón, la línea, el almacén y la llave de esa otra prueba (`h.modulo`).
+ */
+function deEstaPrueba<A extends unknown[]>(f: (...a: A) => void): (...a: A) => void {
+  const esta = h.prueba;
+  return (...a: A): void => {
+    if (h.prueba === esta) f(...a);
+  };
+}
+
 /** La página de mentira: su Sellar vuelve a tocar Sellar la lista (como `freeze`), y anota qué hizo cada toque. */
 function paginaQueSella(m: typeof import("./llave-sello")) {
   const p = {
@@ -96,10 +110,10 @@ function paginaQueSella(m: typeof import("./llave-sello")) {
     marcarMandando: () => undefined,
     soltarLoPedido: () => undefined,
     pedirLaGrande: () => false,
-    sellar: (): void => {
+    sellar: deEstaPrueba((): void => {
       // Lo que hace `freeze`: con null, sella por la cuenta del proveedor.
       p.toques.push(m.sellarConLlave({}, p) === null ? "proveedor" : "llave");
-    },
+    }),
     reponerCampos: () => undefined,
     alQuedarSellada: () => undefined,
     retomarSellada: () => undefined,
@@ -136,12 +150,37 @@ async function enOficial<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Los relojes que deja cada prueba. `vi.resetModules` le da a cada prueba un `llave-sello` nuevo, pero el de la prueba anterior
+ * sigue vivo con sus esperas (la de las lecturas, la del módulo, el toque que sigue solo), y los simulacros de arriba son uno solo
+ * para todo el archivo: cuando una de esas esperas terminaba en medio de la prueba siguiente, su toque llegaba a la llave de esta
+ * (`h.modulo`) y abría la pantalla de preparar el aparato una vez de más, borraba su línea o contaba una lectura que no era suya.
+ * Pasaba según el orden y el tiempo de cada corrida. Al terminar cada prueba se cortan los relojes que dejó.
+ */
+const relojesVivos = new Set<ReturnType<typeof setTimeout>>();
+const relojDeVerdad = globalThis.setTimeout;
+const intervaloDeVerdad = globalThis.setInterval;
+globalThis.setTimeout = ((f: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
+  const id = relojDeVerdad(() => {
+    relojesVivos.delete(id);
+    f(...a);
+  }, ms);
+  relojesVivos.add(id);
+  return id;
+}) as unknown as typeof setTimeout;
+globalThis.setInterval = ((f: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
+  const id = intervaloDeVerdad(f, ms, ...a);
+  relojesVivos.add(id);
+  return id;
+}) as unknown as typeof setInterval;
+
 beforeEach(async () => {
   // Lo que la prueba anterior dejó bajando (la billetera del proveedor de una lectura) termina antes de empezar: si no, su lectura
   // se cuenta en esta, con lo que esta prepara.
   await vi.dynamicImportSettled();
   await new Promise((r) => setTimeout(r, 0));
   vi.resetModules();
+  h.prueba += 1;
   h.nombres = ["Ana", "Beto"];
   h.cargar = () => new Promise(() => undefined);
   h.modulo = null;
@@ -160,6 +199,11 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  for (const id of relojesVivos) {
+    clearTimeout(id);
+    clearInterval(id);
+  }
+  relojesVivos.clear();
 });
 
 describe("un toque antes de que baje el módulo, con la llave de verdad", () => {
@@ -197,10 +241,10 @@ describe("un toque antes de que baje el módulo, con la llave de verdad", () => 
     h.cargar = () => new Promise<unknown>((r) => (llegar = () => r({})));
     const m = await import("./llave-sello");
     await precalentar();
-    const pintar = (): void => {
+    const pintar = deEstaPrueba((): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
-    };
+    });
     pintar();
     await calma();
     pintar();
@@ -236,10 +280,10 @@ describe("un toque antes de que vuelvan las lecturas, en Oficial", () => {
     h.modulo = { contextoDelArmado: () => null, laLlaveDeLaPagina: () => llaveQueDecide(abiertas) };
     const m = await import("./llave-sello");
     await precalentar();
-    const pintar = (): void => {
+    const pintar = deEstaPrueba((): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
-    };
+    });
     return { m, pintar, p: paginaQueSella(m) };
   }
 
@@ -390,10 +434,10 @@ describe("quien ya activó su cuenta del proveedor, en Oficial", () => {
     h.modulo = { contextoDelArmado: () => null, laLlaveDeLaPagina: () => llaveQueDecide(abiertas) };
     const m = await import("./llave-sello");
     await precalentar();
-    const pintar = (): void => {
+    const pintar = deEstaPrueba((): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
-    };
+    });
     return { m, pintar, p: paginaQueSella(m) };
   }
 
@@ -467,10 +511,10 @@ describe("el tope de todo el toque", () => {
       const m = await import("./llave-sello");
       await precalentar();
     await precalentar();
-      const pintar = (): void => {
+      const pintar = deEstaPrueba((): void => {
         m.caminoDelBoton(boton(), pintar);
         m.pintarElBoton(boton());
-      };
+      });
       const p = paginaQueSella(m);
       pintar();
       await calma();
@@ -494,10 +538,10 @@ describe("el tope de todo el toque", () => {
       const m = await import("./llave-sello");
       await precalentar();
     await precalentar();
-      const pintar = (): void => {
+      const pintar = deEstaPrueba((): void => {
         m.caminoDelBoton(boton(), pintar);
         m.pintarElBoton(boton());
-      };
+      });
       const p = paginaQueSella(m);
       pintar();
       await calma();
@@ -519,10 +563,10 @@ describe("la lectura de la activación", () => {
     h.modulo = { contextoDelArmado: () => null, laLlaveDeLaPagina: () => llaveQueDecide(abiertas) };
     const m = await import("./llave-sello");
     await precalentar();
-    const pintar = (): void => {
+    const pintar = deEstaPrueba((): void => {
       m.caminoDelBoton(boton(), pintar);
       m.pintarElBoton(boton());
-    };
+    });
     return { m, pintar, p: paginaQueSella(m) };
   }
 

@@ -11,7 +11,10 @@
  * - si no, se pide preparar el aparato solo a quien no usa la cuenta del proveedor (sin activarla y sin sorteos sellados con
  *   ella: los que selló con la llave en otro aparato no cuentan), en un aparato que puede (no el navegador de una app, no sin
  *   bloqueo de pantalla) y que no eligió Ahora no en los últimos 30 días. Quien ya sella con la cuenta del proveedor sigue como
- *   hoy (en la primera entrega, solo un enlace en el panel).
+ *   hoy en el toque de Sellar: con el portero que avisa la bolsa única (`bolsaUnica`, #570) se le ofrece preparar el aparato en Tu
+ *   cuenta (`seOfreceEnTuCuenta`), nunca entre el toque y el sorteo. Quien ya la usaba y preparó el aparato sella con la llave solo
+ *   cuando su cuenta de siempre quedó unida (`unionPendiente`): mientras tanto, por el camino de siempre. Y si después el portero
+ *   deja de avisar la bolsa (`unidaPorLaBolsa`), vuelve al camino de siempre.
  *
  * Que el aparato sirve lo decide `aparatoSirveParaLaLlave`, la misma función que mira la precarga (`carga.ts`): el camino
  * nunca queda en la llave en un aparato donde el módulo no se baja.
@@ -50,6 +53,23 @@ export interface DatosDelCamino {
   yaSello: boolean;
   /** Eligió Ahora no hace menos de 30 días en este aparato. */
   ahoraNo: boolean;
+  /**
+   * El portero avisó que junta en una bolsa los sorteos de la persona y los de su cuenta del proveedor (#570): entonces la llave se
+   * ofrece también a quien ya la activó o ya selló con ella, en Tu cuenta (`seOfreceEnTuCuenta`), sin que pierda nada. Sin el aviso,
+   * como antes.
+   */
+  bolsaUnica?: boolean;
+  /**
+   * Quien ya usaba su cuenta del proveedor preparó este aparato y su cuenta de siempre todavía no quedó unida a la llave (#570,
+   * `anotarUnionPendiente`): sella por el camino de siempre, donde están sus sorteos, hasta que la unión salga. Sin el dato, no.
+   */
+  unionPendiente?: boolean;
+  /**
+   * La cuenta de siempre de quien ya usaba la cuenta del proveedor quedó unida a la llave por la bolsa única (#570,
+   * `anotarUnionHecha`). Si el portero deja de avisar la bolsa (volvió a su versión anterior), sella otra vez por el camino de
+   * siempre, donde están sus sorteos. Sin el dato, no.
+   */
+  unidaPorLaBolsa?: boolean;
 }
 
 /**
@@ -64,13 +84,31 @@ export function caminoDeSello(d: DatosDelCamino): Camino {
   if (d.redDeLaLlave === null || !d.seOfreceAca || d.redDeLaPagina !== d.redDeLaLlave) return "proveedor";
   if (d.ingreso !== "google") return "proveedor";
   if (d.cuentaEnEsteAparato) {
+    // Sin la unión hecha, sus sorteos de la cuenta de siempre no se ven con la llave: el camino de siempre, también dentro de una app.
+    if (d.unionPendiente === true) return "proveedor";
+    // Unida por la bolsa y el portero ya no la avisa: el de antes no ve con la llave sus sorteos de la cuenta de siempre.
+    if (d.unidaPorLaBolsa === true && d.bolsaUnica !== true && (d.cuentaDelProveedorActiva || d.yaSello)) return "proveedor";
     // Dentro de una app gana su salida (F2a): la cuenta de este aparato vive en el navegador, no en la app.
     if (d.aparato?.enApp) return "salir-de-la-app";
     return aparatoSirveParaLaLlave(d.aparato) ? "llave" : "proveedor";
   }
   if (!aparatoSirveParaLaLlave(d.aparato)) return "proveedor";
+  // Quien ya sella con la cuenta del proveedor sigue como siempre en el toque, también con la bolsa única: su oferta va en Tu cuenta.
   if (d.cuentaDelProveedorActiva || d.yaSello || d.ahoraNo) return "proveedor";
   return "pedir-aparato";
+}
+
+/**
+ * Si a quien ya usa la cuenta del proveedor (la activó o ya selló con ella) se le ofrece preparar este aparato en Tu cuenta (#570):
+ * con el portero que avisa la bolsa única, entró con Google, la llave se ofrece en esta página y en su red, este aparato sirve y
+ * todavía no tiene una cuenta de la llave. Nunca en el toque de Sellar (`caminoDeSello` sigue por el camino de siempre): preparar el
+ * aparato es un paso de una sola vez, y entre el toque y el sorteo no aparece nada nuevo. Ahora no no la apaga: es un botón quieto,
+ * no una pantalla que se abre sola.
+ */
+export function seOfreceEnTuCuenta(d: DatosDelCamino): boolean {
+  if (d.redDeLaLlave === null || !d.seOfreceAca || d.redDeLaPagina !== d.redDeLaLlave) return false;
+  if (d.ingreso !== "google" || d.cuentaEnEsteAparato || !aparatoSirveParaLaLlave(d.aparato)) return false;
+  return (d.cuentaDelProveedorActiva || d.yaSello) && d.bolsaUnica === true;
 }
 
 /** Un aparato que sirve para la llave: lo que se supone del que todavía no se miró. */
