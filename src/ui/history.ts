@@ -13,7 +13,7 @@ import { contratosOficiales } from "../stellar/oficiales";
 import type { ChainRaffle } from "../stellar/seals";
 import { cuentaDeLaEntrada, cuentasDe } from "./cuenta-entrada";
 import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupar";
-import { copiarEnElGesto, enlacesDelReparto } from "./amigo-enlaces";
+import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
 import { alTerminarDeGrabar, seEstaGrabando } from "./grabacion-en-curso";
 import {
@@ -782,7 +782,7 @@ function enlazarRearmado(): void {
       if (fila && conEnlaces(fila)) void abrirEnlaces(fila);
       return;
     }
-    const copiar = el.closest<HTMLButtonElement>("[data-amigo-copiar]");
+    const copiar = el.closest<HTMLButtonElement>("[data-amigo-copiar], [data-amigo-mandar]");
     if (copiar) {
       copiarEnlaceDeMisSorteos(copiar);
       return;
@@ -1302,25 +1302,22 @@ const claveAmigo = (e: Entry): string => `${e.listHash}:${e.round}`;
 /**
  * Los Amigo secreto con los enlaces a la vista: sus enlaces ya armados, por posición en la lista sellada, o `null`
  * mientras se arman. Y a quiénes ya se les copió, para que sigan en Copiado si Mis sorteos se vuelve a pintar (la
- * respuesta de la cadena lo repinta). Duran lo que dura la página: nada de esto se guarda.
+ * respuesta de la cadena lo repinta). Duran lo que dura la página. A quiénes ya se les mandó sí se recuerda, en este
+ * navegador y por posición (`enviadosDe` en amigo-enlaces.ts): la misma marca del resultado, también después de recargar.
  */
 const enlacesAbiertos = new Map<string, Map<number, string> | null>();
 const enlacesCopiados = new Map<string, Set<number>>();
 
-/** La lista de personas en el orden pegado, cada una con Copiar enlace: la misma del resultado (`pintarAmigo`). */
+/** La lista de personas en el orden pegado, cada una con Mandar y Copiar enlace: la misma del resultado (`pintarAmigo`). */
 function listaDeEnlaces(e: Entry & { names: string[] }, clave: string): string {
   const listos = enlacesAbiertos.get(clave) ?? null;
   const copiados = enlacesCopiados.get(clave) ?? new Set<number>();
+  const enviados = enviadosDe(clave);
   // La identidad como «orden» no reordena nada: solo saca el sufijo de una línea sellada, como en el resultado.
   const visibles = turnOrderDisplayNames(e.names, e.names.map((_, k) => k));
-  const filas = visibles.map((nombre, k) => {
-    const rotulo = copiados.has(k) ? "copied" : "amigoCopiar";
-    const apagado = listos ? "" : " disabled";
-    return (
-      `<li class="winner-fila amigo-fila${copiados.has(k) ? " copiado" : ""}"><span class="winner-name">${esc(nombre)}</span>` +
-      `<button class="ghost mini" type="button" data-amigo-copiar="${k}" data-i="${rotulo}"${apagado}>${esc(t(rotulo))}</button></li>`
-    );
-  });
+  const filas = visibles.map((nombre, k) =>
+    filaDeAmigo(nombre, k, { copiar: "data-amigo-copiar", enviado: enviados.has(k), copiado: copiados.has(k), apagado: !listos }),
+  );
   return `<ul class="winner-lista amigo-lista" data-amigo-clave="${esc(clave)}">${filas.join("")}</ul>`;
 }
 
@@ -1342,19 +1339,25 @@ async function abrirEnlaces(e: Entry & { names: string[]; winnerIdx: number[] })
   if (!shown) return;
   paint(shown);
   // La clave es la huella en hexadecimal y la ronda: entra tal cual en el selector.
-  document.querySelector<HTMLButtonElement>(`[data-amigo-clave="${clave}"] [data-amigo-copiar]`)?.focus();
+  document.querySelector<HTMLButtonElement>(`[data-amigo-clave="${clave}"] [data-amigo-mandar]`)?.focus();
 }
 
-/** Un toque en Copiar enlace de Mis sorteos: copia en el mismo gesto, con la línea que dice qué es. */
+/** Un toque en Mandar o en Copiar enlace de Mis sorteos: manda o copia en el mismo gesto, con el mensaje que dice qué es. */
 function copiarEnlaceDeMisSorteos(b: HTMLButtonElement): void {
   const clave = b.closest<HTMLElement>("[data-amigo-clave]")?.dataset.amigoClave ?? "";
-  const k = Number(b.dataset.amigoCopiar);
+  const mandar = b.dataset.amigoMandar !== undefined;
+  const k = Number(mandar ? b.dataset.amigoMandar : b.dataset.amigoCopiar);
   const enlace = enlacesAbiertos.get(clave)?.get(k);
   if (!enlace || b.disabled) return;
   const fila = b.closest<HTMLElement>("li") ?? b;
   const nombre = fila.querySelector(".winner-name")?.textContent ?? "";
-  copiarEnElGesto(t("amigoEnlaceMsg").replace("{enlace}", enlace), b, fila, nombre, () => {
+  if (mandar) {
+    mandarEnElGesto(nombre, enlace, fila, () => marcarEnviado(clave, k));
+    return;
+  }
+  copiarEnElGesto(mensajeDeAmigo(nombre, enlace), b, fila, nombre, () => {
     enlacesCopiados.set(clave, new Set([...(enlacesCopiados.get(clave) ?? []), k]));
+    marcarEnviado(clave, k);
   });
 }
 

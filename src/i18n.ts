@@ -3730,10 +3730,16 @@ export const T: Record<Lang, Dict> = {
     amigoResultadoT: "Mandale a cada uno su enlace",
     amigoResultadoNota: "Por privado: cada enlace dice solo a quién le regala esa persona.",
     amigoCopiar: "Copiar enlace",
+    // Cada fila manda el enlace de su persona (amigo-enlaces.ts): el menú del teléfono en el celular, WhatsApp en la compu.
+    // El lector de pantalla oye a quién va. Lo ya enviado queda marcado en la fila, también después de recargar.
+    amigoMandar: "Mandar",
+    amigoMandarAria: "Mandar su enlace a {nombre}",
+    amigoCopiarAria: "Copiar enlace de {nombre}",
+    amigoEnviado: "Enviado",
     // Mis sorteos vuelve a armar los enlaces de cada persona (history.ts), si la pestaña se cerró mientras se mandaban.
     amigoHistEnlaces: "Ver los enlaces",
-    // Lo que queda en el portapapeles al tocar Copiar enlace: una línea que dice qué es, para que no parezca un enlace suelto.
-    amigoEnlaceMsg: "Tu amigo secreto: {enlace}",
+    // Lo que se manda (o se copia) a cada persona: a quién va, que el enlace es solo suyo, y el enlace. Nunca a quién le regala.
+    amigoEnlaceMsg: "{nombre}, este es tu enlace del Amigo secreto. Es solo para vos: abrilo y vas a ver a quién le regalás.\n{enlace}",
     // El comprobante completo, ofrecido aparte y chico: lleva el orden entero. Se copia, no se abre en la pantalla.
     amigoAvisoComprobante: "Con la lista y el número del sorteo se puede calcular el reparto. Compartí el comprobante después del intercambio.",
     amigoVerComprobante: "Copiar el comprobante",
@@ -6976,9 +6982,14 @@ export const T: Record<Lang, Dict> = {
     amigoResultadoT: "Send each person their link",
     amigoResultadoNota: "Privately: each link says only who that person gives to.",
     amigoCopiar: "Copy link",
+    // Each row sends its person their link (amigo-enlaces.ts). The screen reader hears who it goes to.
+    amigoMandar: "Send",
+    amigoMandarAria: "Send their link to {nombre}",
+    amigoCopiarAria: "Copy link for {nombre}",
+    amigoEnviado: "Sent",
     amigoHistEnlaces: "See the links",
-    // What lands on the clipboard on Copy link: a line that says what it is, so it doesn't look like a stray link.
-    amigoEnlaceMsg: "Your Secret Santa: {enlace}",
+    // What is sent (or copied) to each person: who it is for, that the link is only theirs, and the link. Never who they give to.
+    amigoEnlaceMsg: "{nombre}, this is your Secret Santa link. It is only for you: open it to see who you give a gift to.\n{enlace}",
     // The full proof, offered separately and small: it carries the whole order. It is copied, not opened on screen.
     amigoAvisoComprobante: "Anyone with the list and the draw number can work out the pairs. Share the proof after the exchange.",
     amigoVerComprobante: "Copy the proof",

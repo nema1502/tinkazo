@@ -8,8 +8,9 @@ import { decodeAmigo } from "../protocol/proof";
 /**
  * El resultado de un Amigo secreto (`pintarAmigo` y `reveal` en `draw.ts`). El orden sorteado es el reparto: quien
  * sale en el lugar j le regala a quien sale en el j + 1. Por eso la pantalla de quien organiza, que a veces está
- * proyectada, lista a las personas en el orden de la lista sellada y nunca en el sorteado, y cada botón copia el enlace
- * de su propia persona. El comprobante se copia, no se abre.
+ * proyectada, lista a las personas en el orden de la lista sellada y nunca en el sorteado. Cada fila manda el enlace de
+ * su propia persona (el menú del teléfono en el celular, WhatsApp Web en la compu) y lo puede copiar. Lo enviado queda
+ * marcado, también después de recargar. El comprobante se copia, no se abre.
  */
 
 const h = vi.hoisted(() => ({
@@ -17,6 +18,7 @@ const h = vi.hoisted(() => ({
   escribir: vi.fn(async (_: string) => undefined),
   acortar: vi.fn(async () => ""),
   anotado: [] as Array<Record<string, unknown>>,
+  abiertas: [] as string[],
 }));
 const ENLACE = "https://tinkazo.app/verificar.html#prueba";
 
@@ -126,6 +128,12 @@ beforeEach(() => {
   h.acortar.mockClear();
   h.escribir.mockImplementation(async () => undefined);
   sessionStorage.clear();
+  localStorage.clear();
+  h.abiertas.length = 0;
+  vi.stubGlobal("open", (url: string) => {
+    h.abiertas.push(url);
+    return { opener: null };
+  });
   history.replaceState(null, "", "/?modo=turnos&lang=es");
   Element.prototype.scrollIntoView = () => undefined;
   Object.defineProperty(navigator, "clipboard", { value: { writeText: (s: string) => h.escribir(s) }, configurable: true });
@@ -175,12 +183,14 @@ describe("el resultado de un Amigo secreto no muestra el reparto", () => {
     }
   });
 
-  it("lo copiado dice qué es, en una línea antes del enlace", async () => {
+  it("lo copiado es el mismo mensaje que se manda: a quién va y el enlace, sin a quién le regala", async () => {
     await resultado();
     botonDe("Ana").click();
     await vi.waitFor(() => expect(h.escribir).toHaveBeenCalled());
-    expect(copiado().startsWith("Tu amigo secreto: http")).toBe(true);
+    expect(copiado().startsWith("Ana, ")).toBe(true);
     expect(copiado()).toContain("/confirmar.html#");
+    // A Ana le toca Fabio: el mensaje no lo nombra.
+    expect(copiado().split("http")[0]).not.toContain("Fabio");
   });
 
   it("la fila copiada queda en Copiado, también al cambiar de idioma", async () => {
@@ -350,5 +360,113 @@ describe("el resultado de un Amigo secreto no ofrece el comprobante por QR", () 
     const { setLang } = await import("../i18n");
     setLang("en");
     expect(nota.textContent).toBe("No seal: this Secret Santa can't be checked.");
+  });
+});
+
+const mandarDe = (nombre: string): HTMLButtonElement => {
+  const fila = filas().find((li) => nombreDe(li) === nombre);
+  return fila?.querySelector<HTMLButtonElement>("[data-amigo-mandar]") as HTMLButtonElement;
+};
+const filaDe = (nombre: string): HTMLLIElement => filas().find((li) => nombreDe(li) === nombre) as HTMLLIElement;
+/** El mensaje que se abrió en WhatsApp Web. */
+const mandado = (): string => decodeURIComponent((h.abiertas.at(-1) ?? "").split("?text=")[1] ?? "");
+
+describe("cada persona del Amigo secreto recibe su enlace en un toque", () => {
+  it("cada fila tiene Mandar con el ícono de compartir y el nombre completo para el lector, y Copiar de segunda", async () => {
+    await resultado({ names: ["Ana Quispe", "Beto", "Carla"], winners: [2, 0, 1] });
+    const b = mandarDe("Ana Quispe");
+    expect(b.dataset.ico).toBe("compartir");
+    expect(b.textContent).toBe(T.es.amigoMandar);
+    expect(b.getAttribute("aria-label")).toBe("Mandar su enlace a Ana Quispe");
+    expect(b.classList.contains("primary")).toBe(false);
+    const copia = botonDe("Ana Quispe");
+    expect(copia.dataset.ico).toBe("copiar");
+    expect(copia.getAttribute("aria-label")).toBe("Copiar enlace de Ana Quispe");
+    // En inglés, el lector oye lo mismo en inglés.
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    expect(mandarDe("Ana Quispe").getAttribute("aria-label")).toBe("Send their link to Ana Quispe");
+    expect(mandarDe("Ana Quispe").textContent).toBe(T.en.amigoMandar);
+  });
+
+  it("en la compu abre WhatsApp Web con el mensaje escrito: a quién va, que es solo suyo y el enlace", async () => {
+    await resultado();
+    mandarDe("Ana").click();
+    await vi.waitFor(() => expect(h.abiertas).toHaveLength(1));
+    expect(h.abiertas[0]?.startsWith("https://web.whatsapp.com/send?text=")).toBe(true);
+    const texto = mandado();
+    expect(texto.startsWith("Ana, ")).toBe(true);
+    expect(texto).toContain("solo para vos");
+    // A Ana le toca Fabio: el mensaje nunca lo dice.
+    expect(texto.split("http")[0]).not.toContain("Fabio");
+    const parte = await decodeAmigo(texto.split("#")[1] ?? "");
+    expect(parte.from).toBe("Ana");
+    expect(parte.to).toBe("Fabio");
+    // Mandar no copia nada.
+    expect(h.escribir).not.toHaveBeenCalled();
+  });
+
+  it("el mensaje va en el idioma de la página", async () => {
+    history.replaceState(null, "", "/?modo=turnos&lang=en");
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    await resultado();
+    mandarDe("Beto").click();
+    await vi.waitFor(() => expect(h.abiertas).toHaveLength(1));
+    expect(mandado().startsWith("Beto, this is your Secret Santa link")).toBe(true);
+    setLang("es");
+  });
+
+  it("en el celular abre el menú de compartir del teléfono", async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes("coarse"), media: q })) as never;
+    const compartir = vi.fn(async (_: ShareData) => undefined);
+    Object.defineProperty(navigator, "share", { value: compartir, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    await resultado();
+    mandarDe("Carla").click();
+    await vi.waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+    expect(compartir.mock.calls[0]?.[0].text?.startsWith("Carla, ")).toBe(true);
+    expect(h.abiertas).toEqual([]);
+    await vi.waitFor(() => expect(filaDe("Carla").classList.contains("enviado")).toBe(true));
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+  });
+
+  it("lo enviado queda marcado en la fila, y la marca sobrevive a una recarga", async () => {
+    await resultado();
+    expect(filaDe("Beto").querySelector<HTMLElement>(".amigo-marca")?.hidden).toBe(true);
+    mandarDe("Beto").click();
+    await vi.waitFor(() => expect(filaDe("Beto").classList.contains("enviado")).toBe(true));
+    const marca = filaDe("Beto").querySelector<HTMLElement>(".amigo-marca");
+    expect(marca?.hidden).toBe(false);
+    expect(marca?.textContent).toBe(T.es.amigoEnviado);
+    expect(filaDe("Ana").classList.contains("enviado")).toBe(false);
+    // La recarga: los módulos de nuevo, la misma página y el mismo resultado.
+    vi.resetModules();
+    document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
+    await resultado();
+    expect(filaDe("Beto").classList.contains("enviado")).toBe(true);
+    expect(filaDe("Beto").querySelector<HTMLElement>(".amigo-marca")?.hidden).toBe(false);
+    expect(filaDe("Ana").classList.contains("enviado")).toBe(false);
+    // Lo guardado son posiciones de la lista pegada, nunca nombres ni el reparto.
+    expect(JSON.stringify(localStorage)).not.toContain("Beto");
+  });
+
+  it("si la persona cierra el menú del teléfono, la fila no queda marcada", async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes("coarse"), media: q })) as never;
+    Object.defineProperty(navigator, "share", { value: async () => Promise.reject(new DOMException("no", "AbortError")), configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    await resultado();
+    mandarDe("Eva").click();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(filaDe("Eva").classList.contains("enviado")).toBe(false);
+    expect(h.abiertas).toEqual([]);
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+  });
+
+  it("con lo grabado en duda, Mandar también queda apagado", async () => {
+    await resultado({ noCoincide: true });
+    await vi.waitFor(() => expect(mandarDe("Ana").disabled).toBe(true));
+    mandarDe("Ana").click();
+    expect(h.abiertas).toEqual([]);
   });
 });

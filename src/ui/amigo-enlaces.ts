@@ -1,10 +1,14 @@
-import { t } from "../i18n";
+import { esc } from "../dom";
+import { onLangChange, t } from "../i18n";
 import { reparto } from "../modos/amigo";
 import { amigoUrl } from "../protocol/proof";
+import { mandarTexto } from "./mandar";
 
 /**
- * Los enlaces personales de un Amigo secreto y cómo se copian. Los usan el resultado (`draw.ts`, `pintarAmigo`) y Mis
- * sorteos (`history.ts`), que los vuelve a armar si la pestaña se cerró o se recargó mientras se mandaban.
+ * Los enlaces personales de un Amigo secreto, cómo se mandan y cómo se copian. Los usan el resultado (`draw.ts`,
+ * `pintarAmigo`) y Mis sorteos (`history.ts`), que los vuelve a armar si la pestaña se cerró o se recargó mientras se
+ * mandaban. Cada fila manda el enlace de su persona en un toque (`mandar.ts`: el menú del teléfono en el celular,
+ * WhatsApp Web en la compu), y Copiar queda de segunda. Lo enviado queda marcado y se recuerda en este navegador.
  */
 
 /**
@@ -37,21 +41,134 @@ export function copiarEnElGesto(texto: string, boton: HTMLButtonElement, donde: 
     donde.classList.add("copiado");
     alCopiar?.();
   };
-  const aMano = (): void => {
-    let caja = donde.querySelector<HTMLTextAreaElement>("textarea.amigo-a-mano");
-    if (!caja) {
-      caja = document.createElement("textarea");
-      caja.className = "turnos-texto amigo-a-mano";
-      caja.readOnly = true;
-      donde.appendChild(caja);
-    }
-    caja.value = texto;
-    caja.setAttribute("aria-label", rotulo);
-    caja.select();
-  };
+  const aMano = (): void => dejarAMano(texto, donde, rotulo);
   try {
     void navigator.clipboard.writeText(texto).then(listo, aMano);
   } catch {
     aMano();
+  }
+}
+
+/** El texto en un cuadro debajo de `donde`, ya elegido, para copiarlo a mano: uno solo por lugar. */
+function dejarAMano(texto: string, donde: HTMLElement, rotulo: string): void {
+  let caja = donde.querySelector<HTMLTextAreaElement>("textarea.amigo-a-mano");
+  if (!caja) {
+    caja = document.createElement("textarea");
+    caja.className = "turnos-texto amigo-a-mano";
+    caja.readOnly = true;
+    donde.appendChild(caja);
+  }
+  caja.value = texto;
+  caja.setAttribute("aria-label", rotulo);
+  caja.select();
+}
+
+/* --------------------------------------------------------------- mandar y marcar */
+
+/**
+ * El mensaje para una persona, en el idioma de la página: a quién va, que el enlace es solo suyo, y el enlace al final.
+ * Nunca dice a quién le regala: eso lo dice el enlace, solo a esa persona.
+ */
+export const mensajeDeAmigo = (nombre: string, enlace: string): string =>
+  t("amigoEnlaceMsg").replace("{nombre}", () => nombre).replace("{enlace}", () => enlace);
+
+/** Los rótulos del lector de pantalla de una fila, con el nombre completo: «Mandar su enlace a Ana Quispe». */
+const rotuloMandar = (nombre: string): string => t("amigoMandarAria").replace("{nombre}", () => nombre);
+const rotuloCopiar = (nombre: string): string => t("amigoCopiarAria").replace("{nombre}", () => nombre);
+
+/**
+ * Una fila de la lista: el nombre y la marca de enviado arriba, y debajo, en su renglón, Mandar con el ícono de compartir
+ * y Copiar enlace de segunda.
+ * `copiar` es el atributo del botón de copiar, que cada pantalla escucha a su manera (`data-amigo-enlace` en el
+ * resultado, `data-amigo-copiar` en Mis sorteos). Va en `k`, la posición en la lista pegada: nunca el orden sorteado.
+ */
+export function filaDeAmigo(
+  nombre: string,
+  k: number,
+  op: { copiar: "data-amigo-enlace" | "data-amigo-copiar"; enviado?: boolean; copiado?: boolean; apagado?: boolean },
+): string {
+  const apagado = op.apagado ? " disabled" : "";
+  const rotulo = op.copiado ? "copied" : "amigoCopiar";
+  const clases = `winner-fila amigo-fila${op.enviado ? " enviado" : ""}${op.copiado ? " copiado" : ""}`;
+  return (
+    `<li class="${clases}"><span class="winner-name">${esc(nombre)}</span>` +
+    `<span class="amigo-marca" data-ico="listo" data-i="amigoEnviado"${op.enviado ? "" : " hidden"}>${esc(t("amigoEnviado"))}</span>` +
+    `<span class="amigo-botones"><button class="ghost mini amigo-mandar" type="button" data-amigo-mandar="${k}" data-ico="compartir" data-i="amigoMandar" aria-label="${esc(rotuloMandar(nombre))}"${apagado}>${esc(t("amigoMandar"))}</button>` +
+    `<button class="ghost mini amigo-copiar" type="button" ${op.copiar}="${k}" data-ico="copiar" data-i="${rotulo}" aria-label="${esc(rotuloCopiar(nombre))}"${apagado}>${esc(t(rotulo))}</button></span></li>`
+  );
+}
+
+/** Al cambiar de idioma, los rótulos del lector de cada fila a la vista (el texto de los botones lo sigue su `data-i`). */
+function rotularFilas(): void {
+  for (const fila of document.querySelectorAll<HTMLElement>(".amigo-fila")) {
+    const nombre = fila.querySelector(".winner-name")?.textContent ?? "";
+    fila.querySelector("[data-amigo-mandar]")?.setAttribute("aria-label", rotuloMandar(nombre));
+    fila.querySelector(":is([data-amigo-enlace], [data-amigo-copiar])")?.setAttribute("aria-label", rotuloCopiar(nombre));
+  }
+}
+onLangChange(rotularFilas);
+
+/** La fila queda marcada: se ve a quién le falta. */
+export function marcarFila(fila: HTMLElement): void {
+  fila.classList.add("enviado");
+  const marca = fila.querySelector<HTMLElement>(".amigo-marca");
+  if (marca) marca.hidden = false;
+}
+
+/**
+ * Manda el enlace a su persona, en el mismo gesto del toque (el teléfono solo abre su menú durante el gesto). Si salió,
+ * la fila queda marcada y `alMandar` lo recuerda. Si la persona cerró el menú, no pasa nada. Si no salió nada (ni
+ * WhatsApp ni el portapapeles), el mensaje queda a la vista, ya elegido, para copiarlo a mano.
+ */
+export function mandarEnElGesto(nombre: string, enlace: string, fila: HTMLElement, alMandar: () => void): void {
+  const texto = mensajeDeAmigo(nombre, enlace);
+  void mandarTexto(texto).then((r) => {
+    if (r === "cancelado") return;
+    if (r === null) {
+      dejarAMano(texto, fila, nombre);
+      return;
+    }
+    marcarFila(fila);
+    alMandar();
+  });
+}
+
+/**
+ * A quiénes ya se les mandó su enlace, por sorteo (`clave`: la huella de la lista y la ronda), guardado en este
+ * navegador para que la marca sobreviva a una recarga y se vea igual en el resultado y en Mis sorteos. Guarda solo
+ * posiciones de la lista pegada: ni nombres ni el reparto. Recuerda los últimos sorteos y olvida los más viejos.
+ */
+const ENVIADOS = "tinkazo.amigoEnviados";
+const ENVIADOS_TOPE = 30;
+
+function leerEnviados(): Record<string, number[]> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(ENVIADOS) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Las posiciones ya enviadas de un sorteo. */
+export function enviadosDe(clave: string): Set<number> {
+  const lista = leerEnviados()[clave];
+  return new Set(Array.isArray(lista) ? lista.filter((k) => Number.isInteger(k)) : []);
+}
+
+/** Anota que a la persona `k` de ese sorteo ya se le mandó su enlace. */
+export function marcarEnviado(clave: string, k: number): void {
+  if (!clave) return;
+  const todo = leerEnviados();
+  const antes = Array.isArray(todo[clave]) ? todo[clave] : [];
+  // Al final del objeto: el último sorteo tocado es el más nuevo, y el tope olvida desde el principio.
+  delete todo[clave];
+  todo[clave] = antes.includes(k) ? antes : [...antes, k];
+  const claves = Object.keys(todo);
+  for (const vieja of claves.slice(0, Math.max(0, claves.length - ENVIADOS_TOPE))) delete todo[vieja];
+  try {
+    localStorage.setItem(ENVIADOS, JSON.stringify(todo));
+  } catch {
+    /* sin lugar o sin permiso: la marca queda en la pantalla, sin recordarse */
   }
 }

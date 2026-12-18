@@ -740,9 +740,16 @@
   ) {
     display: none !important;
   }
-  /* La fila ya copiada queda marcada, para saber a quién ya se le mandó. El cuadro de copiar a mano baja a su renglón. */
+  /* Cada fila: el nombre y la marca de Enviado arriba, y en su propio renglón Mandar y Copiar enlace, que se reparten el
+     ancho (src/ui/amigo-enlaces.ts, filaDeAmigo). La fila ya enviada o copiada queda marcada, para saber a quién le falta.
+     El cuadro de copiar a mano baja a su renglón. */
   .amigo-fila { flex-wrap: wrap; }
-  .amigo-fila.copiado { background: var(--paper); color: var(--ink); }
+  .amigo-fila.copiado, .amigo-fila.enviado { background: var(--paper); color: var(--ink); }
+  .amigo-fila .winner-name { overflow-wrap: anywhere; }
+  .amigo-fila .amigo-marca { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 16px; --ico-lado: 20px; }
+  .amigo-fila .amigo-marca[hidden] { display: none; }
+  .amigo-botones { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+  .amigo-botones .mini { flex: 1 1 0; min-width: max-content; gap: 8px; --ico-lado: 20px; }
   .amigo-fila .amigo-a-mano { flex: 1 1 100%; min-height: 3em; margin-top: 4px; }
   .amigo-aviso { margin-top: 16px; }
   .amigo-aviso .enlace { margin: 0; }
@@ -766,12 +773,6 @@
   html[data-modo-lista="amigo"] #btn-draw[data-i="drawnDone"] { display: none !important; }
   /* En el resultado, Usar otra lista va solo, sin el marco grande que en los otros modos junta título, línea y botones. */
   #winner-box.es-amigo .again { padding: 0; background: none; border: 0; box-shadow: none; }
-  /* En el celular el nombre se lleva el renglón entero y Copiar enlace va debajo, a todo el ancho: al lado, el botón
-     dejaba tan poco lugar que a 360 px Ana Paz se partía en dos renglones. */
-  @media (max-width: 420px) {
-    .amigo-fila .winner-name { flex: 1 1 100%; }
-    .amigo-fila [data-amigo-enlace] { flex: 1 1 100%; }
-  }
   /* La página del enlace de cada persona (confirmar.html, src/confirmar.ts). Las dos secciones nacen con hidden y el
      .hero se arma con display:grid, que le ganaría al atributo: sin esta regla el regalo vacío quedaría encima del aviso
      del enlace roto. El nombre de a quién le regala va grande y, si es muy largo, se parte en vez de salirse. */

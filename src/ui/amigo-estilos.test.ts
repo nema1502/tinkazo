@@ -43,9 +43,10 @@ describe("el Amigo secreto deja a la vista solo lo que sirve", () => {
     expect(cuerpo).toMatch(/background:\s*none/);
   });
 
-  it("en el celular el nombre tiene el renglón entero y Copiar enlace va debajo", () => {
-    const bloque = /@media \(max-width: 420px\)\s*\{([^@]*?\.amigo-fila[^@]*?)\}\s*\}/.exec(estilos)?.[1] ?? "";
-    expect(bloque).toMatch(/\.amigo-fila \.winner-name\s*\{\s*flex:\s*1 1 100%/);
-    expect(bloque).toMatch(/\.amigo-fila \[data-amigo-enlace\]\s*\{\s*flex:\s*1 1 100%/);
+  it("Mandar y Copiar enlace van en su propio renglón, debajo del nombre, y no le quitan lugar", () => {
+    // Al lado del nombre, los botones dejaban tan poco lugar que a 360 px Ana Paz se partía en dos renglones.
+    expect(cuerpoDe(/^\.amigo-botones$/)).toMatch(/flex:\s*1 1 100%/);
+    expect(cuerpoDe(/^\.amigo-fila \.amigo-marca\[hidden\]$/)).toMatch(/display:\s*none/);
+    expect(cuerpoDe(/\.amigo-fila\.enviado/)).toMatch(/background/);
   });
 });
