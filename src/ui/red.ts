@@ -735,6 +735,8 @@ function programar(): void {
     void (async () => {
       const d = await chequeo.verificar();
       if (sellando || pidiendo || !puedeMirar() || tipoDeVista() === "confirmar" || tipoDeVista() === "ocupado") return;
+      // Mientras se miraba, el botón pasó a la llave (su módulo llegó): lo que dijo la red de hoy ya no es de ese botón.
+      if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) return;
       // No pisa "sellar": al fallar el sello, la lista se vuelve a dibujar y este chequeo corre solo; la persona
       // sigue queriendo sellar, y si la red vuelve se sigue (`volverAMirar`).
       if (origen !== "sellar") origen = "chequeo";

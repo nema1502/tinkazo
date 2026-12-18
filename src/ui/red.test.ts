@@ -860,3 +860,26 @@ describe("el reloj del aparato corrido (issue 529)", () => {
     expect(seSabeLaHora()).toBe(false);
   });
 });
+
+describe("con la llave de quien organiza", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it("si mientras se miraba la red el botón pasó a la llave, lo que dice la red después no le toma el botón", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    const aTiempo = falsa.fetch;
+    // La red tarda: lo que se pidió queda esperando hasta que la prueba lo suelta.
+    const enEspera: Array<() => void> = [];
+    vi.stubGlobal("fetch", ((...a: Parameters<typeof fetch>) => new Promise<Response>((ok, mal) => void enEspera.push(() => void aTiempo(...a).then(ok, mal)))) as typeof fetch);
+    await cargar();
+    hayLista();
+    await esperar(() => expect(enEspera.length).toBeGreaterThan(0));
+    // Mientras tanto llegó la llave y el botón es suyo (preparar el aparato).
+    boton().dataset.llaveCamino = "pedir-aparato";
+    vi.stubGlobal("fetch", aTiempo);
+    for (const f of enEspera.splice(0)) f();
+    await new Promise((x) => setTimeout(x, 300));
+    expect(visible()).toBe(false);
+    expect(boton().textContent).toBe("Sellar la lista");
+  });
+});
