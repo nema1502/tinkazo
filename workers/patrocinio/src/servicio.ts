@@ -284,7 +284,8 @@ export class Portero {
   private oficialDe(cuenta: string, ahora: number): { acceso: boolean; sorteos: { quedan: number; proximoVence: { fecha: number; cuantos: number } | null } | null } | null {
     if (this.cfg.red !== "mainnet" || !this.cfg.altas) return null;
     if (!this.cupos.estaEnElLibro(cuenta)) return { acceso: false, sorteos: null };
-    const q = this.cupos.quedan({ cuenta }, ahora);
+    // Una cuenta de antes unida a una persona de la llave ve la bolsa de su persona, la misma que gasta su sello (#570).
+    const q = this.cupos.quedanDeLaCuenta(cuenta, ahora);
     return { acceso: true, sorteos: { quedan: q.quedan, proximoVence: q.proximoVence } };
   }
 

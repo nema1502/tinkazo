@@ -399,7 +399,8 @@ export class Administracion {
     const res = this.d.altas.admitirAMano({ cuenta, sorteos, dias, ref, abierta, techoAltas: TECHO_ALTAS_DIA, techoSorteos: TECHO_SORTEOS_DIA }, ahora);
     if (!res.ok) return res.motivo === "ref-usado" ? r(409, { motivo: "ref-usado" }) : r(400, { motivo: "techo", que: res.motivo === "techo-altas" ? "altas" : "sorteos" });
     if (!res.repetido) this.registrar("admin-alta", { sorteos, dias, altaNueva: res.altaNueva ? 1 : 0 });
-    const q = this.d.cupos.quedan({ cuenta }, ahora);
+    // De una cuenta de antes unida, la bolsa de su persona: el mismo número que ve ella (#570).
+    const q = this.d.cupos.quedanDeLaCuenta(cuenta, ahora);
     return r(200, { ok: true, repetido: res.repetido, altaNueva: res.altaNueva, sorteos: { quedan: q.quedan, proximoVence: q.proximoVence } });
   }
 
@@ -415,7 +416,8 @@ export class Administracion {
     const res = this.d.altas.darAMano({ cuenta, sorteos, dias, ref, techoSorteos: TECHO_SORTEOS_DIA }, ahora);
     if (!res.ok) return res.motivo === "techo-sorteos" ? r(400, { motivo: "techo", que: "sorteos" }) : r(409, { motivo: res.motivo });
     if (!res.repetido) this.registrar("admin-derechos", { sorteos, dias });
-    const q = this.d.cupos.quedan({ cuenta }, ahora);
+    // De una cuenta de antes unida, la bolsa de su persona: el mismo número que ve ella (#570).
+    const q = this.d.cupos.quedanDeLaCuenta(cuenta, ahora);
     return r(200, { ok: true, repetido: res.repetido, sorteos: { quedan: q.quedan, proximoVence: q.proximoVence } });
   }
 

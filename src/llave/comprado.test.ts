@@ -126,6 +126,9 @@ describe("si el portero tiene el cupón y la compra con la llave", () => {
     expect(await crearClientePortero({ base: BASE, fetch: hoy.f }).conoceLoComprado()).toEqual({ cupon: true, venta: true });
     // Se pregunta sin sesión y sin cuerpo: no lee ni escribe nada de nadie.
     expect(hoy.pedidos).toEqual([{ ruta: "comprado", cuerpo: null, autorizacion: null }]);
+    // El portero que junta en una bolsa lo de la llave y lo de la cuenta del proveedor lo dice (#570); el de antes, no.
+    const conBolsa = fetchDelFalso({ comprado: ["bolsa"] });
+    expect(await crearClientePortero({ base: BASE, fetch: conBolsa.f }).conoceLoComprado()).toEqual({ cupon: true, venta: true, bolsa: true });
     const soloCupon = fetchDelFalso({ comprado: ["solo-cupon"] });
     expect(await crearClientePortero({ base: BASE, fetch: soloCupon.f }).conoceLoComprado()).toEqual({ cupon: true, venta: false });
     // Sin los cupones ni los pagos en el portero (fuera de la red principal, sin las altas): nada, aunque la ruta exista.

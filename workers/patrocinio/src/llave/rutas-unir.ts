@@ -41,6 +41,17 @@ export interface DependenciasDeUnir {
 
 const error = (motivo: Motivo, extra: Record<string, unknown> = {}): Respuesta => ({ estado: ERRORES[motivo].estado, cuerpo: { motivo, ...extra } });
 
+/**
+ * Por qué unir no puede salir hoy en este portero, o null si puede: faltan las tablas de las uniones, las uniones están en pausa o
+ * no hay proveedor con quien verificar. Lo mira también lo comprado (ruta 13) antes de avisar la bolsa única: así el sitio no ofrece
+ * preparar el aparato a quien después no se puede unir. Solo lee.
+ */
+export function porQueNoSeUne(c: Pick<Parameters<ManejadorLlave>[1], "tablas" | "cupos" | "unir">): "tablas-llave" | "pausa" | "pollar" | null {
+  if (!unionesListas(c.tablas)) return "tablas-llave";
+  if (unionEnPausa((k) => c.cupos.ajuste(k))) return "pausa";
+  return c.unir ? null : "pollar";
+}
+
 /** 10. Unir una cuenta de antes con la persona de la sesión (ver el comentario del archivo). */
 export const unir: ManejadorLlave = async (p, c) => {
   const anotar = (resultado: string): void => c.registrar?.("llave-union", { via: "dos-sesiones", resultado });
@@ -52,8 +63,8 @@ export const unir: ManejadorLlave = async (p, c) => {
   const fila = personas.leer(s.carga.p);
   const v = vigente(s.carga, fila, ahora);
   if (!v.ok || !fila) return error("sesion", { razon: v.ok ? "cortada" : v.razon });
-  if (!unionesListas(c.tablas)) return error("apagado", { detalle: "tablas-llave" });
-  if (unionEnPausa((k) => c.cupos.ajuste(k))) return error("apagado", { detalle: "pausa" });
+  const no = porQueNoSeUne(c);
+  if (no !== null) return error("apagado", { detalle: no });
   const d = c.unir;
   if (!d) return error("apagado", { detalle: "pollar" });
   const frenado = d.freno.toca({ persona: fila.persona, ip: p.ip }, { persona: UNIR_POR_PERSONA_HORA, grupo: UNIR_POR_GRUPO_HORA }, ahora);

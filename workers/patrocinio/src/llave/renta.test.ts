@@ -2,7 +2,7 @@
  * La renta de las cuentas de sellar (paquete G), sin red: quién se mantiene, qué se extiende y hasta dónde, la bolsa con su techo,
  * archivada contra alterada, la transacción que se firma, el tramo que reserva, el cerrojo y lo que queda en el aire.
  */
-import { Account, FeeBumpTransaction, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk/base";
+import { Account, FeeBumpTransaction, Keypair, Operation, SorobanDataBuilder, StrKey, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claveDeInstancia } from "./crear";
 import { estadoDeLaLlave } from "./estado-llave";
@@ -29,6 +29,7 @@ import {
   resumenDeRenta,
   revisarRenta,
 } from "./renta";
+import { sqlDePrueba } from "../sqlite-prueba";
 import { ANA, BETO, CARLA, DIA, HORA, PATROCINADORA, RENTA, T, VIDA_MINIMA, clavesDeDatos, montarRenta } from "./renta-prueba";
 
 const FILA = redDelPortero("testnet");
@@ -142,6 +143,64 @@ describe("quién se mantiene", () => {
     m.cupos.otorgar({ usuario: ANA, cuenta: null, origen: "paquete", ref: "orden:ABCD2345", sorteos: 1, dias: 365, pagador: "portero" }, m.ahora());
     await m.vuelta();
     expect(tocadas(m.red.enviados[0] as string).claves).toEqual(a.claves);
+  });
+
+  it("la mantienen también los sorteos de sus cuentas de antes unidas: la misma bolsa que cuenta al sellar (#570)", async () => {
+    const m = await montarRenta();
+    const poco = { hasta: m.red.ledger + LEDGERS_POR_DIA };
+    const a = m.cuentaDe(ANA, { ultimoSello: T - 200 * DIA, vida: poco });
+    const b = m.cuentaDe(BETO, { ultimoSello: T - 200 * DIA, vida: poco });
+    const c = m.cuentaDe(CARLA, { ultimoSello: T - 200 * DIA, vida: poco });
+    const g = (n: number) => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n));
+    const hasta = m.ahora() + 30 * DIA;
+    // Ana: unida a su usuario del proveedor, con sus sorteos de antes en ese usuario.
+    m.sql.exec("INSERT INTO uniones (usuario, persona, cuenta, via, creado) VALUES ('usr_ana', ?, NULL, 'correo', ?)", ANA, m.ahora());
+    m.sql.exec("INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence, pagador) VALUES ('usr_ana', ?, 'cupon', 'cupon:a', 2, 0, ?, ?, 'proveedor')", g(1), m.ahora(), hasta);
+    // Beto: unido por su cuenta G (una alta a mano, `cuenta:G`), con sorteos del proveedor de antes sin pagador anotado.
+    m.sql.exec("INSERT INTO uniones (usuario, persona, cuenta, via, creado) VALUES (?, ?, ?, 'a-mano', ?)", `cuenta:${g(2)}`, BETO, g(2), m.ahora());
+    m.sql.exec("INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence, pagador) VALUES ('usr_beto', ?, 'cupon', 'cupon:b', 1, 0, ?, ?, NULL)", g(2), m.ahora(), hasta);
+    // Carla: unida, pero lo de su cuenta de antes ya se usó todo.
+    m.sql.exec("INSERT INTO uniones (usuario, persona, cuenta, via, creado) VALUES ('usr_carla', ?, NULL, 'correo', ?)", CARLA, m.ahora());
+    m.sql.exec("INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence, pagador) VALUES ('usr_carla', ?, 'cupon', 'cupon:c', 1, 1, ?, ?, 'proveedor')", g(3), m.ahora(), hasta);
+    await m.vuelta();
+    const tocadasAhora = m.red.enviados.flatMap((x) => tocadas(x).claves);
+    for (const k of [...a.claves, ...b.claves]) expect(tocadasAhora).toContain(k);
+    for (const k of c.claves) expect(tocadasAhora).not.toContain(k);
+    expect(resumenDeRenta(m.sql, m.cupos, m.ahora()).mantenidas).toBe(2);
+  });
+
+  it("sin la tabla de las uniones, la renta sigue con lo de la llave", async () => {
+    const m = await montarRenta();
+    m.sql.exec("DROP TABLE uniones");
+    const a = m.cuentaDe(ANA, { ultimoSello: T - 200 * DIA, vida: { hasta: m.red.ledger + LEDGERS_POR_DIA } });
+    m.darSorteos(ANA, { sorteos: 1 });
+    await m.vuelta();
+    expect(tocadas(m.red.enviados[0] as string).claves).toEqual(a.claves);
+  });
+
+  it("las personas con bolsa se buscan una vez por consulta, no una vez por cada cuenta (#570)", async () => {
+    const sql = sqlDePrueba();
+    const m = await montarRenta({ sql });
+    const poco = { hasta: m.red.ledger + LEDGERS_POR_DIA };
+    for (const p of [ANA, BETO, CARLA]) m.cuentaDe(p, { ultimoSello: T - 200 * DIA, vida: poco });
+    m.sql.exec("INSERT INTO uniones (usuario, persona, cuenta, via, creado) VALUES ('usr_ana', ?, NULL, 'correo', ?)", ANA, m.ahora());
+    m.sql.exec("INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence, pagador) VALUES ('usr_ana', NULL, 'cupon', 'cupon:a', 2, 0, ?, ?, 'proveedor')", m.ahora(), m.ahora() + 30 * DIA);
+    m.darSorteos(BETO, { sorteos: 1 });
+    const consultas: Array<{ consulta: string; enlaces: unknown[] }> = [];
+    const exec = m.sql.exec.bind(m.sql);
+    m.sql.exec = (consulta: string, ...enlaces: unknown[]) => {
+      if (/FROM (cuentas_llave c|renta_llave r JOIN cuentas_llave c)/.test(consulta)) consultas.push({ consulta, enlaces });
+      return exec(consulta, ...enlaces);
+    };
+    expect(resumenDeRenta(m.sql, m.cupos, m.ahora()).mantenidas).toBe(2);
+    expect(proximaRenta(m.sql, m.ahora())).not.toBeNull();
+    await m.vuelta();
+    expect(consultas.length).toBeGreaterThan(3);
+    for (const { consulta, enlaces } of consultas) {
+      const plan = (sql.db.prepare(`EXPLAIN QUERY PLAN ${consulta}`).all(...(enlaces as never[])) as Array<{ detail: string }>).map((f) => f.detail);
+      // Una subconsulta que depende de la cuenta se corre otra vez por cada fila de `cuentas_llave`.
+      expect(plan.filter((d) => /CORRELATED/.test(d))).toEqual([]);
+    }
   });
 
   it("no la mantienen sorteos ya usados, vencidos, ni los del camino del proveedor", async () => {

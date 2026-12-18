@@ -408,6 +408,60 @@ describe("la misma persona por los dos caminos: un lote, un canje", () => {
     expect((await canje).estado).toBe(200);
   });
 
+  it("si hace falta su correo para saber si el lote ya se usó con la llave y la ficha no se lee ahora, no se canjea a ciegas (#570)", async () => {
+    const e = montar();
+    await e.m.lote([codigo(1), codigo(2)], { usos: 5 });
+    const ana = await anaConLaLlave(e);
+    expect((await e.cupon(ana, codigo(1))).estado).toBe(200);
+    const google = e.m.persona("usr_ana");
+    const pollar = e.m.pollar as NonNullable<typeof e.m.pollar>;
+    const fichas = vi.spyOn(pollar, "fichaDelRegalo").mockResolvedValue({ ok: false, falla: "pasajera" });
+    const antes = usos(e);
+    expect(await puertaQueLeeLaFicha(e).cupon({ token: google.token, ip: IP, cuerpo: { cupon: codigo(2) } })).toMatchObject({ estado: 502, cuerpo: { motivo: "pollar" } });
+    expect(fichas).toHaveBeenCalledTimes(1);
+    expect(usos(e)).toEqual(antes);
+    expect(e.m.derechosDe("usr_ana")).toEqual([]);
+    // Cuando la ficha se lee: es Ana, y el lote ya lo usó con la llave.
+    fichas.mockRestore();
+    e.m.pm.fichas.set("usr_ana", { email: "ana@example.org" });
+    expect(await puertaQueLeeLaFicha(e).cupon({ token: google.token, ip: IP, cuerpo: { cupon: codigo(2) } })).toMatchObject({ estado: 409, cuerpo: { motivo: "lote-usado" } });
+    expect(usos(e)).toEqual(antes);
+  });
+
+  it("si el canje con la llave llega mientras el de la cuenta de Google espera el saldo, se decide otra vez antes de canjear (#570)", async () => {
+    const e = montar();
+    await e.m.lote([codigo(1), codigo(2)], { usos: 5 });
+    const ana = await anaConLaLlave(e);
+    const google = e.m.persona("usr_ana");
+    e.m.pm.fichas.set("usr_ana", { email: "ana@example.org" });
+    const pollar = e.m.pollar as NonNullable<typeof e.m.pollar>;
+    const leerSaldo = pollar.creditos.bind(pollar);
+    let soltar = (): void => undefined;
+    const tarda = new Promise<void>((r) => {
+      soltar = r;
+    });
+    const saldo = vi.spyOn(pollar, "creditos").mockImplementationOnce(async () => {
+      await tarda;
+      return leerSaldo();
+    });
+    const fichas = vi.spyOn(pollar, "fichaDelRegalo");
+    // Al empezar, nadie de la llave canjeó el lote: no hace falta la ficha, y el canje espera el saldo.
+    const canje = puertaQueLeeLaFicha(e).cupon({ token: google.token, ip: IP, cuerpo: { cupon: codigo(2) } });
+    await vi.waitFor(() => expect(saldo).toHaveBeenCalled());
+    // Mientras tanto, Ana canjea el mismo lote con la llave.
+    expect((await e.cupon(ana, codigo(1))).estado).toBe(200);
+    const antes = usos(e);
+    soltar();
+    // Ahora sí haría falta saber si es Ana, y no se leyó: no se canjea a ciegas.
+    expect(await canje).toMatchObject({ estado: 502, cuerpo: { motivo: "pollar" } });
+    expect(fichas).not.toHaveBeenCalled();
+    expect(e.m.derechosDe("usr_ana")).toEqual([]);
+    expect(usos(e)).toEqual(antes);
+    // Otra vez: la ficha se lee, es Ana, y el lote ya lo usó con la llave.
+    expect(await puertaQueLeeLaFicha(e).cupon({ token: google.token, ip: IP, cuerpo: { cupon: codigo(2) } })).toMatchObject({ estado: 409, cuerpo: { motivo: "lote-usado" } });
+    expect(e.m.derechosDe("usr_ana")).toEqual([]);
+  });
+
   it("si la ficha no da un correo, el canje con la cuenta de Google sale como antes y queda anotado", async () => {
     const e = montar();
     await e.m.lote([codigo(1)], { usos: 5 });
@@ -722,13 +776,19 @@ describe("la orden y el pago con la llave", () => {
 });
 
 describe("lo que el portero atiende hoy con la llave", () => {
-  const atiende = async (e: ReturnType<typeof montar>) => (await e.llamar("comprado", "", null)).cuerpo;
+  /** Unir con el proveedor, como en el objeto (`c.unir`): sin eso no hay bolsa única que avisar. */
+  const conUnir = (e: ReturnType<typeof montar>): ReturnType<typeof montar> => {
+    const pollar = e.m.pollar as NonNullable<typeof e.m.pollar>;
+    e.contexto.unir ??= { verificar: (tk) => pollar.verificar(tk), ficha: (u) => pollar.fichaDelRegalo(u, "llave-unir"), turno: new TurnoDeFichas(e.m.hora), freno: new FrenoDeSellar() };
+    return e;
+  };
+  const atiende = async (e: ReturnType<typeof montar>) => (await conUnir(e).llamar("comprado", "", null)).cuerpo;
 
   it("el cupón y la venta, sin sesión y sin escribir nada", async () => {
     const e = montar();
     const antes = e.m.sql.exec("SELECT COUNT(*) AS n FROM derechos").toArray()[0]?.n;
-    const r = await atenderLlaveEnElObjeto({ ruta: "comprado", pedido: null, sesion: null, anfitrion: "pm.tinkazo.app", ip: IP } as PedidoLlave, e.contexto);
-    expect(r).toEqual({ estado: 200, cuerpo: { cupon: true, venta: true } });
+    const r = await atenderLlaveEnElObjeto({ ruta: "comprado", pedido: null, sesion: null, anfitrion: "pm.tinkazo.app", ip: IP } as PedidoLlave, conUnir(e).contexto);
+    expect(r).toEqual({ estado: 200, cuerpo: { cupon: true, venta: true, bolsa: true } });
     expect(e.m.sql.exec("SELECT COUNT(*) AS n FROM derechos").toArray()[0]?.n).toBe(antes);
     expect(e.m.pm.llamadas).toEqual([]);
   });
@@ -740,8 +800,41 @@ describe("lo que el portero atiende hoy con la llave", () => {
       expect(await atiende(e), clave).toEqual({ cupon: false, venta: false });
       e.m.cupos.fijarAjuste(clave, "0", e.m.hora());
     }
-    expect(await atiende(montar({}, { sinComprado: true }))).toEqual({ cupon: false, venta: false });
-    expect(await atiende(montar({ ALTAS: "0" }))).toEqual({ cupon: false, venta: false });
+    expect(await atiende(montar({}, { sinComprado: true }))).toEqual({ cupon: false, venta: false, bolsa: true });
+    expect(await atiende(montar({ ALTAS: "0" }))).toEqual({ cupon: false, venta: false, bolsa: true });
+  });
+
+  it("dice que tiene la bolsa única solo con las tablas de las cuentas de antes, y un sitio de antes lo entiende igual (#570)", async () => {
+    const e = montar();
+    expect(await atiende(e)).toEqual({ cupon: true, venta: true, bolsa: true });
+    const sin = montar();
+    sin.contexto.tablas = { ...sin.contexto.tablas, faltan: [...sin.contexto.tablas.faltan, "uniones"] };
+    expect(await atiende(sin)).toEqual({ cupon: true, venta: true });
+    // El contrato del sitio acepta las dos respuestas, y nada que no conozca.
+    expect(problemaDeRespuesta("comprado", 200, { cupon: true, venta: false })).toBeNull();
+    expect(problemaDeRespuesta("comprado", 200, { cupon: true, venta: false, bolsa: true })).toBeNull();
+    expect(problemaDeRespuesta("comprado", 200, { cupon: true, venta: false, bolsa: "si" })).not.toBeNull();
+  });
+
+  it("dice que tiene la bolsa única solo si unir puede salir: sin pausa de las uniones ni de la llave, con el proveedor y con el pagador (#570)", async () => {
+    const pausaDeUniones = conUnir(montar());
+    pausaDeUniones.m.cupos.fijarAjuste(AJUSTES_LLAVE.union, "1", pausaDeUniones.m.hora());
+    expect(await atiende(pausaDeUniones)).toEqual({ cupon: true, venta: true });
+    const sinProveedor = montar();
+    expect(await (await sinProveedor.llamar("comprado", "", null)).cuerpo).toEqual({ cupon: true, venta: true });
+    const sinPagador = conUnir(montar());
+    Object.defineProperty(sinPagador.m.cupos, "hayPagador", { get: () => false });
+    expect(await atiende(sinPagador)).toEqual({ cupon: true, venta: true });
+    for (const clave of [AJUSTES_LLAVE.pausa, AJUSTE_PAUSA]) {
+      const pausada = conUnir(montar());
+      pausada.m.cupos.fijarAjuste(clave, "1", pausada.m.hora());
+      expect(await atiende(pausada), clave).not.toHaveProperty("bolsa");
+    }
+    // Y unir contesta lo mismo: apagado por la misma razón.
+    const ana = await pausaDeUniones.entra("ana");
+    expect(await pausaDeUniones.llamar("unir", ana.sesion, { pollar: "pollar-token-de-prueba-1234567890" })).toEqual({ estado: 503, cuerpo: { motivo: "apagado", detalle: "pausa" } });
+    const beto = await sinProveedor.entra("beto");
+    expect(await sinProveedor.llamar("unir", beto.sesion, { pollar: "pollar-token-de-prueba-1234567890" })).toEqual({ estado: 503, cuerpo: { motivo: "apagado", detalle: "pollar" } });
   });
 
   it("si lo de lo comprado no se pudo armar por una falla del objeto, no se sabe: 503 apagado, no que no atiende nada", async () => {
@@ -752,19 +845,19 @@ describe("lo que el portero atiende hoy con la llave", () => {
 
   it("el cupón sin la venta si el portero no tiene nada que la llave pueda comprar: solo el primer paquete", async () => {
     const soloAlta = montar({ PRECIOS: "alta:2:3:365" });
-    expect(await atiende(soloAlta)).toEqual({ cupon: true, venta: false });
+    expect(await atiende(soloAlta)).toEqual({ cupon: true, venta: false, bolsa: true });
     const ana = await soloAlta.entra("ana");
     expect(await soloAlta.orden(ana, "alta")).toEqual({ estado: 400, cuerpo: { motivo: "producto" } });
-    expect(await atiende(montar({ PRECIOS: "alta:2:3:365,p10:5:10:365" }))).toEqual({ cupon: true, venta: true });
+    expect(await atiende(montar({ PRECIOS: "alta:2:3:365,p10:5:10:365" }))).toEqual({ cupon: true, venta: true, bolsa: true });
   });
 
   it("el cupón sin la venta cuando la orden de la llave se rechazaría: venta pausada, fuera del piloto o bolsa llena", async () => {
     const pausada = montar();
     pausada.m.cupos.fijarAjuste(AJUSTE_VENTA_PAUSADA, "1", pausada.m.hora());
-    expect(await atiende(pausada)).toEqual({ cupon: true, venta: false });
+    expect(await atiende(pausada)).toEqual({ cupon: true, venta: false, bolsa: true });
     // Con una lista del piloto puesta, la persona de la llave (sin cuenta G) queda afuera: el portero no le crearía la orden.
     const lista = montar({ ORDEN_USDC_PILOTO: StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 9)) });
-    expect(await atiende(lista)).toEqual({ cupon: true, venta: false });
+    expect(await atiende(lista)).toEqual({ cupon: true, venta: false, bolsa: true });
     const ana = await lista.entra("ana");
     expect(await lista.orden(ana, "p10")).toEqual({ estado: 503, cuerpo: { motivo: "fuera-del-piloto" } });
     const llena = montar();
@@ -774,7 +867,7 @@ describe("lo que el portero atiende hoy con la llave", () => {
     const c = StrKey.encodeContract(Buffer.alloc(32, 7));
     const lim = { maxSellos: 5, maxSorteos: 10, topeGeneral: 8 * XLM, reservaSorteo: 82_000, porSorteos: false };
     expect(llena.m.cupos.reservar({ hash: "a".repeat(64), cuenta: c, metodo: "seal", estimado: XLM, vence: Math.floor(llena.m.hora() / 1000) + 240, ganadores: 1, titular: beto.persona }, llena.m.hora(), lim)).toMatchObject({ ok: true });
-    expect(await atiende(llena)).toEqual({ cupon: true, venta: false });
+    expect(await atiende(llena)).toEqual({ cupon: true, venta: false, bolsa: true });
     expect(await llena.orden(beto, "p10")).toEqual({ estado: 503, cuerpo: { motivo: "bolsa" } });
   });
 });

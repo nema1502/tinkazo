@@ -160,11 +160,19 @@ interface OpcionesDelMundo {
   /** Lo que le toca es el de un mes siguiente al primero. */
   renovacion?: boolean;
   /** Cada cuánto se relee el ledger y cuánto se espera para revisar otra vez (para no esperar 20 s de verdad). */
-  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number };
+  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number };
   /** Claves que el almacén no deja guardar. */
   noGuarda?: (clave: string) => boolean;
   /** Lo mismo con el almacén de la pestaña (`sessionStorage`). */
   pestanaNoGuarda?: (clave: string) => boolean;
+  /** El token de la sesión del proveedor abierta en este navegador (#570). Sin esto, no hay ninguna. */
+  tokenDelProveedor?: string;
+  /** La persona ya activó su cuenta del proveedor o ya selló con ella (#570). */
+  usaLaCuentaDelProveedor?: boolean;
+  /** Se llama cada vez que la llave pide el token del proveedor, antes de que vuelva (#570). */
+  alPedirElToken?: () => void;
+  /** El token del proveedor nunca llega: el proveedor lento (#570). */
+  tokenColgado?: boolean;
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -181,6 +189,11 @@ function mundo(o: OpcionesDelMundo = {}) {
     return red.fetch(entrada, init);
   }) as typeof fetch;
   const pedidos: Array<{ ruta: string; cuerpo: string }> = [];
+  /** Las uniones que el portero no contestó todavía (`colgada`). */
+  const unionColgada: Array<() => void> = [];
+  const soltarUnion = (): void => {
+    for (const f of unionColgada.splice(0)) f();
+  };
   const desafios: string[] = [];
   const llaves = new Map<string, LlaveDeEstado>();
   const guion: Partial<Record<string, string[]>> = o.guion ?? {};
@@ -204,6 +217,13 @@ function mundo(o: OpcionesDelMundo = {}) {
       }
       case "entrar":
         return json({ sesion: SESION, vence: T0 + 43_200_000 });
+      case "unir":
+        if (caso === "otra-cuenta") return json({ motivo: "otra-cuenta" }, 409);
+        if (caso === "union-ocupada") return json({ motivo: "union-ocupada" }, 409);
+        if (caso === "pollar") return json({ motivo: "pollar", razon: "caido" }, 502);
+        // El portero no contesta la unión (verifica con el proveedor, que anda lento); `soltarUnion` la contesta, unida.
+        if (caso === "colgada") return new Promise<Response>((listo) => void unionColgada.push(() => listo(json({ cuentas: [] }))));
+        return json({ cuentas: [] });
       case "estado": {
         const lista = [...llaves.values()];
         return json({
@@ -338,6 +358,16 @@ function mundo(o: OpcionesDelMundo = {}) {
     confiar: () => true,
     persona: () => adentro.quien?.direccion ?? null,
     correoDeLaSesion: () => adentro.quien?.correo ?? null,
+    ...(o.tokenDelProveedor
+      ? {
+          tokenDelProveedor: async () => {
+            o.alPedirElToken?.();
+            if (o.tokenColgado) await new Promise(() => undefined);
+            return o.tokenDelProveedor as string;
+          },
+        }
+      : {}),
+    ...(o.usaLaCuentaDelProveedor !== undefined ? { usaLaCuentaDelProveedor: () => o.usaLaCuentaDelProveedor === true } : {}),
     extra: {
       fuentes: { rpc: [RPC_DE_MENTIRA], horizon: HORIZON_DE_MENTIRA, fetch: redContada },
       credenciales,
@@ -376,7 +406,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     marca.t = 2_000;
     inicios.at(-1)?.callback({ credential: jwtCon({ nonce: desafios.at(-1), sub, name: "Ana Pérez", email }) });
   };
-  return { libro, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
+  return { libro, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, soltarUnion, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
 }
 
 type Mundo = ReturnType<typeof mundo>;
@@ -411,6 +441,11 @@ describe("el camino de sello para cada tipo de persona", () => {
     ["Google, nueva", {}, "pedir-aparato"],
     ["Google con la cuenta del proveedor activada", { cuentaDelProveedorActiva: true }, "proveedor"],
     ["Google que ya selló", { yaSello: true }, "proveedor"],
+    // Con el portero que junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570), la llave se le ofrece en Tu cuenta,
+    // nunca en el toque de Sellar: el toque sigue por el camino de siempre.
+    ["Google con la cuenta del proveedor activada y la bolsa única", { cuentaDelProveedorActiva: true, bolsaUnica: true }, "proveedor"],
+    ["Google que ya selló y la bolsa única", { yaSello: true, cuentaDelProveedorActiva: true, bolsaUnica: true }, "proveedor"],
+    ["con su correo y la bolsa única", { ingreso: "correo", cuentaDelProveedorActiva: true, bolsaUnica: true }, "proveedor"],
     ["con su correo", { ingreso: "correo" }, "proveedor"],
     ["con Varial", { ingreso: "varial" }, "proveedor"],
     ["con la cuenta de prueba", { ingreso: "prueba" }, "proveedor"],
@@ -457,6 +492,171 @@ describe("el camino de sello para cada tipo de persona", () => {
     expect(enApp.camino(base)).toBe("salir-de-la-app");
     const noPuede = crearLlaveDeLaPagina(m.ctx, { persona: () => ANA.direccion, almacen: almacen(), aparato: { enApp: false, puedeSellar: false, tipo: "compu" } });
     expect(noPuede.camino(base)).toBe("proveedor");
+  });
+});
+
+describe("al preparar el aparato se une la cuenta de siempre (#570)", () => {
+  const TOKEN = "tok_proveedor_de_ana_xxxxxxxxxxxxxxxx";
+  const unires = (m: Mundo) => m.pedidos.filter((p) => p.ruta === "unir");
+
+  it("con la sesión del proveedor abierta, une las dos una sola vez, antes de leer los sorteos, sin mostrar nada", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true });
+    await hastaP3(m);
+    expect(unires(m).map((p) => JSON.parse(p.cuerpo))).toEqual([{ pollar: TOKEN }]);
+    const rutas = m.pedidos.map((p) => p.ruta);
+    expect(rutas.indexOf("unir")).toBeLessThan(rutas.lastIndexOf("estado"));
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("");
+    // La sesión propia nunca va en el cuerpo, ni hacia el proveedor.
+    expect(unires(m)[0]?.cuerpo).not.toContain(SESION);
+  });
+
+  it("si es otra cuenta, P3 lo dice sin pedir nada imposible y no se vuelve a unir en la página", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true, guion: { unir: ["otra-cuenta"] } });
+    await hastaP3(m);
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("Tu cuenta de siempre es de otro correo. Sus sorteos siguen en ella y sellás como siempre.");
+    expect(unires(m)).toHaveLength(1);
+    expect(await m.lp.reintentarLaUnion()).toBe(false);
+    expect(unires(m)).toHaveLength(1);
+  });
+
+  it("si la unión no sale (otra cuenta, o ya unida a otra persona), no se vuelve a pedir al recargar la página, por un día", async () => {
+    for (const caso of ["otra-cuenta", "union-ocupada"]) {
+      const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true, guion: { unir: [caso, caso] } });
+      await hastaP3(m);
+      expect(unires(m)).toHaveLength(1);
+      // Otra carga de la página: lo que contestó el portero ya no está en la memoria, pero sí en el navegador.
+      const otra = m.recargada();
+      m.reloj.t += 3 * 60_000;
+      expect(await otra.reintentarLaUnion()).toBe(false);
+      expect(unires(m)).toHaveLength(1);
+      // Sigue pendiente: sella por el camino de siempre, donde están sus sorteos.
+      expect(otra.camino({ ...DATOS_LLAVE, cuentaDelProveedorActiva: true, yaSello: true, bolsaUnica: true })).toBe("proveedor");
+      // Pasado un día se puede probar otra vez (con una sesión del portero que siga viva).
+      m.almacen.datos.forEach((v, k) => {
+        if (k.includes(".unir.")) m.almacen.datos.set(k, v.replace(/\d+$/, String(m.reloj.t - 25 * 3600_000)));
+      });
+      expect(await otra.reintentarLaUnion()).toBe(false);
+      expect(unires(m)).toHaveLength(2);
+    }
+  });
+
+  // Quien ya usa la cuenta del proveedor recibe la oferta (en Tu cuenta) solo con el aviso de la bolsa única.
+  const DE_ANTES: DatosDeLaPagina = { ...DATOS_LLAVE, cuentaDelProveedorActiva: true, yaSello: true, bolsaUnica: true };
+
+  it("si es otra cuenta y nunca usó la cuenta del proveedor, P3 no avisa nada: sella con la llave y no hay nada que perder", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: false, guion: { unir: ["otra-cuenta"] } });
+    await hastaP3(m);
+    await calma(100);
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("");
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("llave");
+  });
+
+  it("quien ya usa su cuenta del proveedor queda por el camino de siempre desde antes de que exista la cuenta de este aparato", async () => {
+    // Si la página se corta mientras se pide la unión, la cuenta de este aparato ya existe: la marca tiene que estar desde antes.
+    const vistos: Camino[] = [];
+    let m: Mundo | null = null;
+    m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true, alPedirElToken: () => void (m && m.lp.cuentaDeEsteAparato() && vistos.push(m.lp.camino(DE_ANTES))) });
+    await hastaP3(m);
+    expect(vistos).toEqual(["proveedor"]);
+    expect(m.lp.camino(DE_ANTES)).toBe("llave");
+  });
+
+  it("quien ya usa su cuenta del proveedor y se unió: sella con la llave", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true });
+    await hastaP3(m);
+    expect(m.lp.camino(DE_ANTES)).toBe("llave");
+  });
+
+  it("quien ya usa su cuenta del proveedor y la unión no salió: sigue como siempre, sin F8, y la unión se prueba de nuevo de fondo", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true, quedan: 0, guion: { unir: ["pollar"] } });
+    // Con la llave sola no le quedan sorteos, pero los de su cuenta de siempre siguen ahí: nunca F8.
+    await hastaP3(m);
+    // Mientras la unión no esté hecha, el camino de siempre, donde están sus sorteos.
+    expect(m.lp.camino(DE_ANTES)).toBe("proveedor");
+    // De fondo, la unión se pregunta otra vez pasados dos minutos, con la sesión de la pestaña.
+    expect(await m.lp.reintentarLaUnion()).toBe(false);
+    expect(unires(m)).toHaveLength(1);
+    m.reloj.t += 3 * 60_000;
+    expect(await m.lp.reintentarLaUnion()).toBe(true);
+    expect(unires(m)).toHaveLength(2);
+    expect(m.lp.camino(DE_ANTES)).toBe("llave");
+    // Ya unida, no se vuelve a preguntar.
+    expect(await m.lp.reintentarLaUnion()).toBe(false);
+    expect(unires(m)).toHaveLength(2);
+  });
+
+  it("quien ya usa su cuenta del proveedor y se unió: si el portero deja de avisar la bolsa, vuelve al camino de siempre", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true });
+    await hastaP3(m);
+    expect(m.lp.camino({ ...DE_ANTES, bolsaUnica: true })).toBe("llave");
+    // El portero volvió a su versión anterior: sus sorteos de la cuenta de siempre no se ven con la llave.
+    expect(m.lp.camino({ ...DE_ANTES, bolsaUnica: false })).toBe("proveedor");
+    // Si ya no usa la cuenta del proveedor (nada activado ni sellado con ella), la llave sigue.
+    expect(m.lp.camino({ ...DATOS_LLAVE, bolsaUnica: false })).toBe("llave");
+  });
+
+  it("quien nunca usó la cuenta del proveedor no espera la unión: P3 lee sus sorteos aunque el proveedor no conteste", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: false, tokenColgado: true });
+    await hastaP3(m);
+    await calma(100);
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Tenés 3 sorteos oficiales.");
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("llave");
+  });
+
+  it("quien ya usa su cuenta del proveedor y es otra cuenta: sigue como siempre", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true, guion: { unir: ["otra-cuenta"] } });
+    await hastaP3(m);
+    expect(m.lp.camino(DE_ANTES)).toBe("proveedor");
+  });
+
+  it("quien nunca usó la cuenta del proveedor sella con la llave aunque la unión no salga", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: false, guion: { unir: ["pollar"] } });
+    await hastaP3(m);
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("llave");
+    // La unión se pidió igual, de fondo.
+    expect(unires(m)).toHaveLength(1);
+  });
+
+  it("quien ya usa su cuenta del proveedor no se queda en Revisando si la unión no contesta: sigue como siempre, y se une de fondo", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true, guion: { unir: ["colgada"] }, tiempos: { topeDeLaUnionMs: 40 } });
+    await hastaP3(m);
+    // Pasado el tope de la unión, P3 sigue sin esperarla: lee la revisión y enciende Sellar la lista, por el camino de siempre.
+    await hasta(() => principal()?.disabled === false);
+    expect(principal()?.textContent).toBe("Sellar la lista");
+    expect(m.lp.camino(DE_ANTES)).toBe("proveedor");
+    expect(unires(m)).toHaveLength(1);
+    // La unión contesta tarde: queda hecha sin otro pedido, y la página se entera para repintar el botón.
+    const avisos: number[] = [];
+    m.lp.vigilar(() => DE_ANTES, () => void avisos.push(1));
+    const antes = avisos.length;
+    m.soltarUnion();
+    await hasta(() => m.lp.camino(DE_ANTES) === "llave");
+    expect(unires(m)).toHaveLength(1);
+    expect(avisos.length).toBeGreaterThan(antes);
+    m.lp.vigilar(() => null, () => undefined);
+  });
+
+  it("preparado desde Tu cuenta, sin lista: P3 termina con Listo, que solo cierra", async () => {
+    const m = mundo({ tokenDelProveedor: TOKEN, usaLaCuentaDelProveedor: true });
+    m.lp.abrirAparato({ ...m.acciones, sinLista: true });
+    await calma();
+    m.entregar();
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("P3");
+    expect(principal()?.textContent).toBe("Listo");
+    expect(principal()?.disabled).toBe(false);
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(armazon()).toBeNull();
+    expect(m.lp.camino(DE_ANTES)).toBe("llave");
+  });
+
+  it("sin sesión del proveedor no se pide unir", async () => {
+    const m = mundo();
+    await hastaP3(m);
+    expect(unires(m)).toEqual([]);
   });
 });
 

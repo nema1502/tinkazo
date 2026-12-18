@@ -109,7 +109,8 @@ const EXITOS = {
   orden: ["ok"],
   pago: ["ok", "pendiente"],
   // `ok`: el cupón y la venta; `solo-cupon`: la venta cerrada (en pausa o fuera del piloto); `nada`: sin los cupones ni los pagos.
-  comprado: ["ok", "solo-cupon", "nada"],
+  // `bolsa` (#570): el cupón y la venta, con la bolsa única de la persona y de su cuenta de antes.
+  comprado: ["ok", "solo-cupon", "nada", "bolsa"],
   // `sin-cuentas`: unida una cuenta de antes que todavía no tiene dirección.
   unir: ["ok", "sin-cuentas"],
 };
@@ -344,7 +345,7 @@ export function crearPorteroFalso({ ahora = () => Date.now(), apagado = false, s
         return { estado: 200, cuerpo: { orden: ordenFalsa(pedido, t) } };
       }
       case "comprado":
-        return { estado: 200, cuerpo: { cupon: caso !== "nada", venta: caso === "ok" } };
+        return { estado: 200, cuerpo: { cupon: caso !== "nada", venta: caso === "ok" || caso === "bolsa", ...(caso === "bolsa" ? { bolsa: true } : {}) } };
       case "pago":
         return caso === "pendiente"
           ? { estado: 200, cuerpo: { pagada: false, recibido: "0", total: "5", minimo: "4.75" } }

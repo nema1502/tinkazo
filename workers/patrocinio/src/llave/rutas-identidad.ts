@@ -195,7 +195,7 @@ const estado: ManejadorLlave = async (p, c) => {
   const persona = v.fila.persona;
   const ajuste = ajustesDe(c);
   const cupo = c.cupos.consultar(persona, ahora, limitesDeTitular(c.cfg, ajuste));
-  const q = c.cupos.quedan({ usuario: persona }, ahora, "portero");
+  const q = c.cupos.quedanDeLaBolsa(persona, ahora);
   const t = topesDeCrear(personas.filasParaTopes(persona), ahora);
   const regalo = personas.estadoDelRegalo({ persona, huella: v.fila.huella_correo, ...reglasDelRegalo(c, grupo) }, ahora);
   const renovacion = c.cfg.gratisMes && regalo !== "dado" && personas.tieneRegalo(persona);

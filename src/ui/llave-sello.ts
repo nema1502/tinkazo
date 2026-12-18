@@ -15,7 +15,8 @@
 import { getLang, t } from "../i18n";
 import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
 import { cargarLlave, llaveCargada, precargarLlave } from "../llave/carga";
-import { APARATO_QUE_SIRVE, caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
+import { APARATO_QUE_SIRVE, caminoDeSello, seOfreceEnTuCuenta, type Camino, type DatosDelCamino, type Ingreso } from "../llave/camino";
+import { preguntarLaBolsaUnica } from "./bolsa-del-portero";
 import { activadaAntes, anotarActivada } from "../llave/activada";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import { lineaDeLaEspera } from "../llave/espera";
@@ -30,6 +31,7 @@ import { leerPendiente as pendienteDelCaminoDeHoy } from "./sello-seguro";
 import { pedirPantallaCompleta } from "./pantalla-completa";
 import { sinGrabar } from "../ensayo-modo";
 import { network } from "../stellar/config";
+import { configDelPortero } from "../stellar/patrocinio-config";
 import { ahoraEnLaRed, anotarLaHora, correccionDelReloj, seSabeLaHora } from "../stellar/hora-de-la-red";
 import { hideTxStatus, resolverSelloEnLaRed, showTxStatus, stepLabel, type AnchorStep } from "./anchor";
 import { viaDe } from "./cuenta-estado";
@@ -42,7 +44,7 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { VIDA_DEL_PENDIENTE_MS, ahoraNoVigente, anotarMisCuentas, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -149,7 +151,50 @@ function datosDeLaPagina(): DatosDeLaPagina | null {
     // En la red de prueba la cuenta del proveedor no se activa: nunca cuenta como activada.
     cuentaDelProveedorActiva: red === "mainnet" ? (cache.activa.get(s.address) ?? true) : false,
     yaSello: cache.yaSello.get(s.address) ?? true,
+    // Con el portero que junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570), la llave se ofrece también a
+    // quien ya la usa. Sin el aviso, todavía no se sabe o es el portero de antes: como antes.
+    bolsaUnica: bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador()),
   };
+}
+
+/** Desde cuándo se puede volver a preguntar si el portero tiene la bolsa única (`preguntarLaBolsa`). */
+let bolsaOtraVezDesde = 0;
+/** Si el portero no contestó: se prueba otra vez en una pintada de 2 minutos después. */
+const BOLSA_OTRA_VEZ_MS = 2 * 60_000;
+/**
+ * Con una respuesta, cada cuánto se vuelve a preguntar. El aviso no se apaga mientras tanto (`bolsaUnicaRecordada`): solo con un no
+ * del portero, así la oferta no aparece y desaparece en una pestaña quieta o con el portero lento.
+ */
+const BOLSA_OTRA_VEZ_CON_RESPUESTA_MS = VIDA_DE_LO_QUE_ATIENDE_MS - 60_000;
+
+/**
+ * Pregunta de fondo si el portero junta en una bolsa lo de la llave y lo de la cuenta del proveedor (#570), sin bajar el módulo de
+ * la llave (`bolsa-del-portero.ts`): así, con el portero de antes, quien ya usa la cuenta del proveedor no baja nada. Solo en la red
+ * principal, donde la cuenta del proveedor se activa, y solo la llama `caminoDelBoton` para quien el aviso cambiaría la oferta. La
+ * respuesta queda en el navegador (`recordarBolsaUnica`) y, si cambió lo que se sabía, el botón se vuelve a pintar (con el aviso, la
+ * precarga baja el módulo). Se vuelve a preguntar a los 9 minutos, o a los 2 si no se supo: mientras no contesta, vale lo último que
+ * dijo. Nunca lanza.
+ */
+function preguntarLaBolsa(alCambiar: () => void): void {
+  if (Date.now() < bolsaOtraVezDesde || network.name !== "mainnet") return;
+  try {
+    const base = configDelPortero({ red: "mainnet" }).url;
+    if (!base) return;
+    bolsaOtraVezDesde = Number.POSITIVE_INFINITY;
+    const red = network.name;
+    const antes = bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador());
+    void preguntarLaBolsaUnica(base).then((r) => {
+      if (r === "no-se-sabe") {
+        bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_MS;
+        return;
+      }
+      bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_CON_RESPUESTA_MS;
+      recordarBolsaUnica(red, r, Date.now(), almacenDelNavegador());
+      if (bolsaUnicaRecordada(red, Date.now(), almacenDelNavegador()) !== antes) alCambiar();
+    });
+  } catch {
+    bolsaOtraVezDesde = Date.now() + BOLSA_OTRA_VEZ_MS;
+  }
 }
 
 /** Mis sorteos, ya bajado: con él, si la persona ya selló con la cuenta del proveedor se mira en cada pintada (una lectura del almacén). */
@@ -320,7 +365,29 @@ const horaDeLaRed = {
  */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, ...(cache.aparato ? { aparato: cache.aparato } : {}) }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}) }) : null;
+}
+
+/** Si quien está adentro ya activó su cuenta del proveedor o ya selló con ella (#570): sin el dato, como que sí. */
+function usaLaCuentaDelProveedor(): boolean {
+  const d = datosDeLaPagina();
+  return d !== null && (d.cuentaDelProveedorActiva || d.yaSello);
+}
+
+/** Lo más que se espera el token de la sesión del proveedor al preparar el aparato: sin él, no se une nada y todo sigue. */
+const TOPE_DEL_TOKEN_DEL_PROVEEDOR_MS = 2_000;
+
+/**
+ * El token de la sesión del proveedor de quien entró con Google por el proveedor (como hoy), para unir su cuenta de siempre con la
+ * persona de la llave al preparar el aparato (#570, `unir-al-preparar.ts`). Solo va al portero, en el cuerpo. Sin esa sesión, null.
+ */
+async function tokenDelProveedor(): Promise<string | null> {
+  const s = currentSession();
+  if (!s || viaDe(s.label) !== "google") return null;
+  const w = await import("../stellar/wallet-pollar");
+  // Lo que dice la billetera es de la sesión de ahora: si mientras tanto entró otra persona, no se usa.
+  const token = await w.pollarWallet.tokenDeSesion(TOPE_DEL_TOKEN_DEL_PROVEEDOR_MS);
+  return currentSession()?.address === s.address ? token : null;
 }
 
 /** Las salidas de una pantalla de la llave y a dónde vuelve el foco. Sin una lista de por medio, sellar no hace nada. */
@@ -440,9 +507,14 @@ function pintarRevisando(btn: HTMLButtonElement, lp: LlaveDeLaPagina | null): vo
  * El camino con lo que la página sabe sin bajar el módulo (la puerta de la llave: bandera, anfitrión y aparato, y si este
  * aparato guarda una cuenta o eligió Ahora no). Sirve para saber si el módulo va a hacer falta: el de verdad lo decide él.
  */
-function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cache.aparato): Camino {
+function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cache.aparato, conLaUnionHecha = false): Camino {
+  return caminoDeSello(datosDelCamino(datos, aparato, conLaUnionHecha));
+}
+
+/** Lo que mira el camino (`caminoDeSello` y `seOfreceEnTuCuenta`) con lo que la página sabe sin bajar el módulo. */
+function datosDelCamino(datos: DatosDeLaPagina, aparato: Aparato | null = cache.aparato, conLaUnionHecha = false): DatosDelCamino {
   const red = datos.redDeLaPagina;
-  return caminoDeSello({
+  return {
     redDeLaLlave: redDeLaLlave(),
     seOfreceAca: seOfreceAca(),
     redDeLaPagina: red,
@@ -452,7 +524,10 @@ function caminoPreliminar(datos: DatosDeLaPagina, aparato: Aparato | null = cach
     cuentaDelProveedorActiva: datos.cuentaDelProveedorActiva,
     yaSello: datos.yaSello,
     ahoraNo: ahoraNoVigente(red, Date.now(), persona(), almacenDelNavegador()),
-  });
+    bolsaUnica: datos.bolsaUnica === true,
+    unionPendiente: !conLaUnionHecha && unionPendiente(red, persona(), almacenDelNavegador()),
+    unidaPorLaBolsa: unidaPorLaBolsa(red, persona(), almacenDelNavegador()),
+  };
 }
 
 /*
@@ -592,12 +667,25 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     delete btn.dataset.llaveCamino;
     return false;
   }
+  // Quien ya usa la cuenta del proveedor recibe la oferta en Tu cuenta si el portero tiene la bolsa única (#570): se pregunta sin el
+  // módulo, y el módulo baja solo con el aviso. Lo mismo quien ya se unió por la bolsa con la cuenta de este aparato: sin el aviso, el
+  // camino de siempre.
+  const usaElProveedor = cache.aparato && network.name === "mainnet" && (datos.cuentaDelProveedorActiva || datos.yaSello);
+  if (usaElProveedor && (seOfreceEnTuCuenta(datosDelCamino({ ...datos, bolsaUnica: true })) || (caminoPreliminar({ ...datos, bolsaUnica: true }) === "llave" && unidaPorLaBolsa(datos.redDeLaPagina, persona(), almacenDelNavegador())))) preguntarLaBolsa(repintar);
   const lp = laLlave();
   if (!lp) {
     // El módulo se baja de fondo solo si va a hacer falta: con la cuenta de este aparato, o para ofrecer prepararlo.
     const preliminar = caminoPreliminar(datos);
     if (cache.aparato && (preliminar === "llave" || preliminar === "pedir-aparato")) {
       precargarLlave({ ingreso: datos.ingreso, camino: preliminar, aparato: cache.aparato });
+      cuandoLlegueElModulo(repintar, false);
+    } else if (cache.aparato && seOfreceEnTuCuenta(datosDelCamino(datos))) {
+      // La oferta de Tu cuenta (#570): el módulo baja con la página quieta, como con la cuenta de este aparato. El botón no cambia.
+      precargarLlave({ ingreso: datos.ingreso, camino: "llave", aparato: cache.aparato });
+    } else if (cache.aparato && caminoPreliminar(datos, cache.aparato, true) === "llave") {
+      // La cuenta de este aparato con la unión de su cuenta de siempre pendiente (#570): sella como siempre, y el módulo baja con la
+      // página quieta para pedir la unión otra vez de fondo.
+      precargarLlave({ ingreso: datos.ingreso, camino: "llave", aparato: cache.aparato });
       cuandoLlegueElModulo(repintar, false);
     }
     // Dentro de una app con la cuenta de este aparato: la pantalla que dice cómo salir (F2a) es del módulo. Se baja sin esperar
@@ -607,6 +695,8 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     return false;
   }
   lp.vigilar(datosDeLaPagina, repintar);
+  // La unión de su cuenta de siempre quedó pendiente (#570): se pide otra vez de fondo, y si sale, el camino pasa a la llave.
+  if (unionPendiente(datos.redDeLaPagina, persona(), almacenDelNavegador())) void lp.reintentarLaUnion().then((unida) => void (unida && repintar()));
   // Para quien opera y para el auditor: el camino que tomaría el toque de ahora.
   btn.dataset.llaveCamino = lp.camino(datos);
   if (btn.dataset.llaveCamino === "llave") adelantarLoComprado();
@@ -1330,17 +1420,50 @@ async function seguir(
 }
 
 /**
- * La parte de la llave en el panel de la cuenta (`account.ts`, detrás del literal de la bandera): solo si el módulo ya está y
- * este aparato sella con la llave. Va después de la sección de la red y el saldo.
+ * La parte de la llave en el panel de la cuenta (`account.ts`, detrás del literal de la bandera), solo si el módulo ya está. Si este
+ * aparato sella con la llave, su parte (`panel`). Si no tiene una cuenta de la llave y a quien está adentro se le ofrece prepararlo
+ * acá (`seOfreceEnTuCuenta`, #570), un botón que lo prepara, sin lista de por medio. Va después de la sección de la red y el saldo.
  */
 export function llaveEnElPanel(cuerpo: HTMLElement): void {
   const lp = laLlave();
-  if (!lp || !lp.cuentaDeEsteAparato()) return;
+  if (!lp) return;
+  if (!lp.cuentaDeEsteAparato()) {
+    const datos = datosDeLaPagina();
+    if (datos && cache.aparato && seOfreceEnTuCuenta(datosDelCamino(datos))) ofrecerEnElPanel(cuerpo, lp, cache.aparato);
+    return;
+  }
   const lugar = document.createElement("div");
   lugar.className = "ll-panel-lugar";
+  ponerEnElPanel(cuerpo, lugar);
+  const acciones = accionesSinLista(document.getElementById("btn-freeze"));
+  lp.panel(lugar, { ...acciones, salidas: { cerrarSesion: acciones.salidas.cerrarSesion } });
+}
+
+/** Pone `lugar` en el panel de la cuenta, después de la sección de la red y el saldo. */
+function ponerEnElPanel(cuerpo: HTMLElement, lugar: HTMLElement): void {
   const primera = cuerpo.querySelector(".acct-sec");
   if (primera) primera.after(lugar);
   else cuerpo.prepend(lugar);
-  const acciones = accionesSinLista(document.getElementById("btn-freeze"));
-  lp.panel(lugar, { ...acciones, salidas: { cerrarSesion: acciones.salidas.cerrarSesion } });
+}
+
+/**
+ * Preparar este celular, en Tu cuenta (#570): abre la parte del aparato sin lista de por medio, y su último paso dice Listo en vez de
+ * Sellar la lista. Si mientras tanto este aparato ya quedó preparado, el botón se va sin abrir nada.
+ */
+function ofrecerEnElPanel(cuerpo: HTMLElement, lp: LlaveDeLaPagina, aparato: Aparato): void {
+  const seccion = document.createElement("section");
+  seccion.className = "acct-sec ll-panel ll-panel-preparar";
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.className = "mini solid ll-preparar";
+  boton.textContent = lp.texto(aparato.tipo === "compu" ? "llP0BotonCompu" : "llP0BotonCelular");
+  boton.addEventListener("click", () => {
+    if (lp.cuentaDeEsteAparato()) {
+      seccion.remove();
+      return;
+    }
+    lp.abrirAparato({ ...accionesSinLista(boton), sinLista: true });
+  });
+  seccion.append(boton);
+  ponerEnElPanel(cuerpo, seccion);
 }
