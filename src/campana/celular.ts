@@ -456,8 +456,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   let previaAtrasada = false;
   /** Solo personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo esa, con el código que la página ya tenía. */
   let ganabaAlTerminar = false;
-  /** Solo personas: guarda si quien ganó dejó abierto el plegado de los dólares, para que el repintado de Ganaste no lo cierre. */
-  const plegadoDeDolares: MemoriaDelPlegado = { abierto: false };
+  /**
+   * Solo personas: guarda si quien ganó dejó abierto el plegado de los dólares, para que el repintado de Ganaste no lo cierre, y
+   * cuándo festejó Ganaste, que es cuando empieza el anuncio.
+   */
+  const plegadoDeDolares: MemoriaDelPlegado = {};
   /** La línea del límite del servicio de cuentas, bajada solo si hizo falta. */
   let limite: typeof import("./limite") | null = null;
   let cancelarIntervalo: (() => void) | null = null;
@@ -549,8 +552,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (premio !== null || cargandoElPremio || !quiere || !adentro) return;
     cargandoElPremio = true;
     import("./premio").then((modulo) => {
+      // Con el módulo en `premio`, los pedidos siguientes ya no salen: no hace falta soltar `cargandoElPremio`.
       premio = modulo;
-      cargandoElPremio = false;
       if (desmontado || estado.pantalla !== "gano") return;
       // En una campaña de personas lo bajado solo suma lo de los dólares a Ganaste: se completa en su lugar, sin repintar, y el
       // papel picado de quien llegó a Ganaste antes que la descarga no se corta.
@@ -1219,6 +1222,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       premio?.completarEnDolares(raiz, deps, plegadoDeDolares);
       if (!estado.festejoGrandeHecho) {
         estado.festejoGrandeHecho = true;
+        // El anuncio empieza acá: cómo cobrar lo cuenta desde este momento, aunque lo de los dólares baje después de un repintado.
+        plegadoDeDolares.festejo = deps.ahora();
         const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
         if (seccion) {
           festejar(seccion, {
