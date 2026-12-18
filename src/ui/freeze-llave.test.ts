@@ -348,6 +348,12 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
   };
 
+  /**
+   * El sello con la cuenta del proveedor sale y no termina: lo sigue el mismo toque desde un reloj, sin nadie que espere su promesa,
+   * y lo que haría al terminar (pintar la lista sellada) necesita la página entera, que esta prueba no arma.
+   */
+  const selloQueNoTermina = (): void => void h.sealOnChain.mockReturnValue(new Promise(() => undefined));
+
   /** Donde la llave se ofrece: el armado local de la llave, en localhost y en la red de prueba. */
   const dondeSeOfrece = (sirve = true): void => {
     vi.stubEnv("VITE_LLAVE", "prueba");
@@ -383,6 +389,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
 
   it("si lo de la llave del botón no llega a tiempo, el mismo toque sella como siempre, sin error y sin pedir otro toque", async () => {
     dondeSeOfrece();
+    selloQueNoTermina();
     vi.useFakeTimers();
     vi.doMock("./llave-sello", () => new Promise(() => undefined));
     const f = await import("./freeze");
@@ -443,6 +450,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
 
   it("un Tab, o tocar el mismo botón apagado mientras espera, no cuenta como hacer otra cosa: el toque sigue solo", async () => {
     dondeSeOfrece();
+    selloQueNoTermina();
     vi.useFakeTimers();
     vi.doMock("./llave-sello", () => new Promise(() => undefined));
     const f = await import("./freeze");
