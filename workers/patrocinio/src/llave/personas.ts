@@ -156,8 +156,8 @@ export interface FilaParaTopes {
 
 /** Hasta cuántas cuentas entre `creando` y `activa` tiene una persona. Una `alterada` no cuenta. */
 export const MAX_ACTIVAS = 4;
-/** Creaciones cobradas (o en curso) por persona: 1 cada 24 horas y 3 cada 30 días. */
-export const CREAR_POR_DIA = 1;
+/** Creaciones cobradas (o en curso) por persona: 2 cada 24 horas (el celular y la compu el mismo día, 18-dic) y 3 cada 30 días. */
+export const CREAR_POR_DIA = 2;
 export const CREAR_POR_30_DIAS = 3;
 /** Una creación dentro de las 72 horas de marcar una perdida no cuenta en el tope de 30 días, hasta 2 por ventana. */
 export const EXENCION_PERDIDA_MS = 72 * HORA_MS;
@@ -175,7 +175,7 @@ export interface TopesDeCrear {
 
 /**
  * Los topes de crear de una persona, con sus cuentas (decisión 7 del diseño). Cuentan las creaciones que cobraron y las que
- * están en curso (una `creando` puede cobrar). Una por cada 24 horas; tres cada 30 días, sin contar a lo sumo dos que se
+ * están en curso (una `creando` puede cobrar). Dos por cada 24 horas; tres cada 30 días, sin contar a lo sumo dos que se
  * hicieron dentro de las 72 horas de marcar una perdida (cada perdida que cobró libera una: una con `gastada` en 0 no); y hasta
  * 4 entre `creando` y `activa`. Puro.
  */

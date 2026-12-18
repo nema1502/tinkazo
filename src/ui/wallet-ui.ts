@@ -37,6 +37,7 @@ import { CLASE_NO_CARGO, avisarQueNoCargo, soltarElCicloDeLaCuenta } from "./avi
 import { animarEntradaIngreso, animarSalidaIngreso } from "../estilos-atencion";
 import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
 import { avisarError } from "../errores/aviso";
+import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -2085,6 +2086,8 @@ async function disconnect(): Promise<void> {
   cajaDeUltimoRecurso = false;
   // Cerrar sesión a propósito es lo único que olvida el tipo de sesión guardado.
   clearSessionKind(network.name);
+  // Y la sesión del portero de la llave en esta pestaña, si la hay: quien entre después no la hereda.
+  olvidarSesionesDeLaLlave();
   render();
   refreshFreezeLabel();
   // El panel se cerró sin devolver el foco y el chip de la cuenta ya no existe: el foco pasa al chip nuevo ("Entrar") y

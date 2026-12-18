@@ -34,6 +34,7 @@ import {
   PREFIJO_RUTAS,
   RAZONES_FIRMA,
   RAZONES_NO_PERMITIDA,
+  RAZONES_POLLAR,
   RAZONES_SESION,
   RAZONES_TOKEN,
   RUTAS,
@@ -103,6 +104,8 @@ const EXITOS = {
   sellar: ["ok", "repetido"],
   // `ajeno-con-sorteo`: el ajeno con el número del sorteo que la entrada dejó en el contrato, cuando el portero lo leyó.
   sello: ["ok", ...ESTADOS_SELLO.filter((e) => e !== "ok"), "ajeno-con-sorteo"],
+  // `sin-cuentas`: unida una cuenta de antes que todavía no tiene dirección.
+  unir: ["ok", "sin-cuentas"],
 };
 
 /** Las variantes de un motivo en una ruta, o null si no tiene. La primera es la que vale sin variante. */
@@ -114,6 +117,8 @@ function variantesDe(ruta, motivo) {
       return RAZONES_TOKEN;
     case "sesion":
       return RAZONES_SESION;
+    case "pollar":
+      return RAZONES_POLLAR;
     case "firma":
       return RAZONES_FIRMA;
     case "no-permitida":
@@ -169,6 +174,8 @@ const HASH_A = hex("falso:a");
 const HASH_B = hex("falso:b");
 const SOBRE_EJEMPLO = sha256("falso:sobre").toString("base64");
 const LEDGER_EJEMPLO = 1_000_000;
+/** Una cuenta de antes, del proveedor: una G de mentira. */
+const CUENTA_DE_ANTES = StrKey.encodeEd25519PublicKey(sha256("falso:cuenta-de-antes"));
 
 /** Una sesión con la forma del portero (`tk1.{carga}.{mac}`). El mac es de mentira: el falso no tiene secreto. */
 function sesionFalsa(ahora) {
@@ -203,6 +210,7 @@ function camposDeError(ruta, motivo, variante, ahora, pedido) {
     case "token":
     case "sesion":
     case "firma":
+    case "pollar":
     case "no-permitida":
       return { razon: variante };
     case "freno":
@@ -297,6 +305,8 @@ export function crearPorteroFalso({ ahora = () => Date.now(), apagado = false } 
         const hash = createHash("sha256").update(pedido.auth).digest("hex");
         return caso === "repetido" ? { estado: 200, cuerpo: { estado: "ok", hash, nonce: c.nonce, sorteo: "17" } } : { estado: 200, cuerpo: { estado: "enviado", hash, nonce: c.nonce } };
       }
+      case "unir":
+        return { estado: 200, cuerpo: { cuentas: caso === "sin-cuentas" ? [] : [CUENTA_DE_ANTES] } };
       case "sello":
         // Como el portero de verdad: sin fila no hay vencimiento, y el hash viaja solo con lo que tiene una transacción propia en
         // la red (reservado, enviado, ok y fallo), nunca con `devuelto` ni con `ajeno`.

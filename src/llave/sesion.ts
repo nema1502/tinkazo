@@ -1,5 +1,5 @@
 /**
- * La sesión propia del portero en este aparato (decisión 5 del diseño): `tk1.{carga}.{mac}`, de 12 horas, que dan entrar,
+ * La sesión propia del portero en este aparato (decisión 5 del diseño): `tk1.{carga}.{mac}`, de 30 días, que dan entrar,
  * crear y marcar perdida. Vive solo en el almacén de la pestaña (`sessionStorage`), nunca en `localStorage`: otra pestaña o el
  * navegador cerrado no la tienen, y para lo que la pide se vuelve a entrar con Google (F7). Una por red, con su vencimiento y
  * el resumen de la cuenta de Google que la abrió (`sujetoDelToken`, nunca el `sub` en claro). Lleva también de quién es

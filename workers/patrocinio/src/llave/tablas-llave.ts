@@ -14,6 +14,7 @@
  * registro de lo que falta.
  */
 import type { Sql } from "../cupos";
+import { NOMBRES_DE_UNIONES, TABLAS_DE_UNIONES } from "./uniones";
 
 /** Cada consulta con un nombre fijo, para saber cuál faltó. Son las del contrato, en su orden. */
 export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
@@ -63,10 +64,21 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
   ["sellos_llave_hash", "CREATE INDEX IF NOT EXISTS sellos_llave_hash ON sellos_llave (hash_interno)"],
   ["selladoras", "CREATE TABLE IF NOT EXISTS selladoras (cuenta TEXT PRIMARY KEY, hash_pendiente TEXT, max_time INTEGER, actualizada INTEGER NOT NULL)"],
   ["frenos_ip", "CREATE TABLE IF NOT EXISTS frenos_ip (grupo TEXT NOT NULL, dia TEXT NOT NULL, creaciones INTEGER NOT NULL DEFAULT 0, entradas INTEGER NOT NULL DEFAULT 0, regalos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (grupo, dia))"],
+  // 18-dic: las cuentas de antes (`uniones.ts`). Opcionales: sin ellas se apagan las uniones y lo demás de la llave sigue.
+  ...TABLAS_DE_UNIONES,
 ];
 
 /** Los estados de `sellos_llave` con la intención viva: los que el índice único no deja repetir. */
 export const ESTADOS_DE_INTENCION_VIVA = ["reservado", "enviado", "ok", "ajeno-por-ver", "ajeno"] as const;
+
+/**
+ * Las tablas y los índices de la llave sin los que lo demás sigue: los de las cuentas de antes (`uniones.ts`). Si falta alguno, las
+ * uniones se apagan (`unionesListas`) y ni las rutas ni la alarma se frenan.
+ */
+export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = NOMBRES_DE_UNIONES;
+
+/** Si las tablas de las cuentas de antes están: sin ellas, nada se une ni se lee de ellas. */
+export const unionesListas = (t: Pick<EstadoDeTablasLlave, "faltan">): boolean => !t.faltan.some((n) => TABLAS_OPCIONALES_DE_LLAVE.includes(n));
 
 export interface EstadoDeTablasLlave {
   /** Si falta alguna tabla o columna: las rutas de la llave contestan 503 `apagado` `tablas-llave`. */
@@ -85,7 +97,8 @@ export interface EstadoDeTablasLlave {
 
 /**
  * Las tablas de la llave que van al exporte semanal (las del contrato), con su consulta y en un orden fijo: las personas, sus
- * cuentas, los regalos únicos, los sellos y las selladoras. Los desafíos y los frenos por dirección son de paso y no van.
+ * cuentas, los regalos únicos, los sellos, las selladoras, el índice del libro y las uniones de las cuentas de antes. Los desafíos
+ * y los frenos por dirección son de paso y no van.
  */
 export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
   ["personas", "SELECT * FROM personas ORDER BY creada, persona"],
@@ -93,6 +106,8 @@ export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta:
   ["regalos_unicos", "SELECT * FROM regalos_unicos ORDER BY creado, huella"],
   ["sellos_llave", "SELECT * FROM sellos_llave ORDER BY creado, cuenta, nonce"],
   ["selladoras", "SELECT * FROM selladoras ORDER BY cuenta"],
+  ["huellas_del_libro", "SELECT * FROM huellas_del_libro ORDER BY creado, usuario, huella"],
+  ["uniones", "SELECT * FROM uniones ORDER BY creado, usuario"],
 ];
 
 /** Lo que la llave suma al exporte: las tablas que se pudieron leer y los nombres de las que no. */
@@ -239,8 +254,9 @@ export function crearTablasDeLlave(sql: Sql, o: OpcionesDeTablasLlave = {}): Est
   // En cada arranque, con la columna y el contrato de la configuración: no depende de haberla sumado recién, así una fila que quedó
   // vacía (un arranque sin contrato, o un relleno que falló) lo toma en el siguiente que lo trae.
   if (o.contrato && !faltan.includes("sellos_llave") && !faltan.includes("sellos_llave.contrato")) rellenarContrato(sql, o.contrato, o.registrar);
-  const opcionales = faltan.filter((n) => COLUMNAS_OPCIONALES_DE_LLAVE.includes(n));
+  const opcionales = faltan.filter((n) => COLUMNAS_OPCIONALES_DE_LLAVE.includes(n) || TABLAS_OPCIONALES_DE_LLAVE.includes(n));
   const deSellos = "sellos_llave.";
   opcionalesQueFaltan.set(sql, new Set(opcionales.filter((n) => n.startsWith(deSellos)).map((n) => n.slice(deSellos.length))));
-  return { sinLlaves: faltan.length > 0, sinCierre: faltan.length > opcionales.length, faltan, error };
+  const deUniones = faltan.filter((n) => TABLAS_OPCIONALES_DE_LLAVE.includes(n)).length;
+  return { sinLlaves: faltan.length > deUniones, sinCierre: faltan.length > opcionales.length, faltan, error };
 }

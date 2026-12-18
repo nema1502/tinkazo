@@ -15,6 +15,7 @@ import { armadoDeLlave } from "./bandera";
 import { aparatoSirveParaLaLlave, type Camino, type Ingreso } from "./camino";
 import type { Aparato } from "./dispositivo";
 import { rpDeLaLlave } from "./rp";
+import { alSalirConElModulo } from "../ui/salir-de-la-llave";
 
 type ModuloDeLaLlave = typeof import("./modulo-principal");
 
@@ -36,6 +37,8 @@ export function cargarLlave(): Promise<ModuloDeLaLlave> {
   cargando = pedido.then(
     (m) => {
       cargado = m;
+      // Con el módulo, cerrar la sesión del sitio olvida la del portero por él: sube su número de cierre.
+      alSalirConElModulo((pestana) => m.olvidarSesiones(pestana));
       return m;
     },
     (e: unknown) => {

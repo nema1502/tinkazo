@@ -3,7 +3,7 @@
  *
  *   1. POST /v1/llave/desafio          {proposito}   200 {desafio, vence}
  *   2. POST /v1/llave/entrar           {token}       200 {sesion, vence}   401 token {razon}   403 bloqueada   503 google
- *   3. GET  /v1/llave/estado           (sesión)      200 {llaves, sorteos, cupoMes, regalo, topes}   401 sesion {razon}
+ *   3. GET  /v1/llave/estado           (sesión)      200 {llaves, sorteos, cupoMes, regalo, topes, antes?}   401 sesion {razon}
  *   4. POST /v1/llave/regalo           (sesión) {}   200 {dado, …} (o {dado:false, motivo:"ya"|"otro-camino"|"cerrado"})   429 freno {que}   401 sesion
  *                                      Con GRATIS_MES=1, la misma ruta da los de cada mes a quien empezó con la llave
  *   6. POST /v1/llave/perdida          {token, cuenta}   200 {estado:"perdida", sesion, vence}   401 token   403 ajena | bloqueada   404 sin-llave
@@ -20,6 +20,10 @@
  * El desafío (ruta 1) lo contesta el Worker sin llegar al objeto (`desafio.ts`): no escribe nada. El manejador de acá hace lo
  * mismo, sin escribir, por si un pedido de desafío llegara al objeto.
  *
+ * Al entrar, y en el mismo tramo, la unión sola de las cuentas de antes (`uniones.ts`): solo con un correo de Gmail y contra el
+ * índice del libro. La sesión que sale lleva como emisión la del token de Google (su `iat`), nunca anterior al último corte de
+ * sesiones: la ventana para crear con ella se cuenta desde el último Google.
+ *
  * Nada de lo que se anota lleva la persona, el correo, el token, la sesión ni la cuenta: solo motivos fijos.
  */
 import { ERRORES, type Motivo, type PedidoDesafio, type PedidoEntrar, type PedidoPerdida, type Proposito, type RespuestaEstado } from "../../../../src/llave/contrato-portero";
@@ -31,8 +35,10 @@ import { frescura, verificarIdentidadDeGoogle } from "./identidad-google";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { type FilaPersona, Personas, huellaDeCorreo, personaDe, topesDeCrear } from "./personas";
 import { reglasDelRegalo } from "./regalo-del-mes";
-import { type CargaDeSesion, emitirSesion, leerSesion, vigente } from "./sesion";
-import { limitesDeTitular } from "./topes-llave";
+import { type CargaDeSesion, SESION_PARA_CREAR_MS, emitirSesion, leerSesion, vigente } from "./sesion";
+import { unionesListas } from "./tablas-llave";
+import { limitesDeTitular, unionEnPausa } from "./topes-llave";
+import { Uniones, esGmail } from "./uniones";
 
 const error = (motivo: Motivo, extra: Record<string, unknown> = {}): Respuesta => ({ estado: ERRORES[motivo].estado, cuerpo: { motivo, ...extra } });
 
@@ -43,9 +49,15 @@ type DesafioLeido = { desafio: string; proposito: Proposito; vence: number };
 
 /**
  * Quién es, según un token de Google bueno, fresco y con un desafío del portero por nonce. El desafío se gasta después. `correo`
- * es el del token, en memoria y solo para el aviso por correo (crear y perdida): nunca se guarda, se anota ni se devuelve.
+ * es el del token, en memoria y solo para el aviso por correo (crear y perdida) y para saber si es de Gmail (la unión sola):
+ * nunca se guarda, se anota ni se devuelve. `emitido` es la hora de emisión del token (ms), la de la sesión que salga de él.
+ *
+ * Crear acepta también la sesión recién hecha (`identidadDeSesion`): entonces no hay correo, `sesion` trae su carga (se vuelve a
+ * mirar en el tramo que escribe) y el desafío es el de la sesión, que se gasta igual: una sesión sirve para una sola creación.
  */
-export type Identidad = { ok: true; persona: string; huella: string | null; correo: string; desafio: DesafioLeido } | { ok: false; respuesta: Respuesta };
+export type Identidad =
+  | { ok: true; persona: string; huella: string | null; correo: string | null; emitido: number; desafio: DesafioLeido; sesion?: CargaDeSesion }
+  | { ok: false; respuesta: Respuesta };
 
 /**
  * El token de Google de quien pide: la firma y lo demás (`identidad-google.ts`), que sea de hace menos de 300 s (`viejo`) y que
@@ -71,7 +83,44 @@ export async function identidadDe(token: string, proposito: Proposito, c: Contex
     return { ok: false, respuesta: error("token", { razon: "nonce" }) };
   }
   const [persona, huella] = await Promise.all([personaDe(v.usuario, c.claves.persona), huellaDeCorreo(v.correo, c.claves.correo)]);
-  return { ok: true, persona, huella, correo: v.correo, desafio: { desafio: v.nonce, proposito, vence: d.vence } };
+  // `frescura` ya miró que `iat` esté: nunca después de ahora.
+  const emitido = Math.min(Math.floor((v.iat ?? 0) * 1000), c.reloj());
+  return { ok: true, persona, huella, correo: v.correo, emitido, desafio: { desafio: v.nonce, proposito, vence: d.vence } };
+}
+
+/** El prefijo del desafío de una sesión usada para crear: el mac de la sesión, que no choca con ningún desafío de verdad. */
+const DESAFIO_DE_SESION = "sesion:";
+
+/**
+ * Quién es, según la sesión propia de la cabecera, para crear en lugar del token de Google: su mac bueno, que no haya vencido, que
+ * se haya emitido hace menos de 180 s (`vieja`) y, con la fila de la persona de ahora, que siga vigente. El desafío es la sesión
+ * misma (su mac, con su vencimiento a los 180 s): se gasta en el tramo que escribe, así una sesión sirve para una sola creación.
+ * Sin correo: el aviso por correo no sale, y la unión sola ya la hizo la entrada que dio la sesión.
+ */
+export async function identidadDeSesion(sesion: string | null, c: ContextoLlave): Promise<Identidad> {
+  const s = await sesionDe(sesion, c);
+  if (!s.ok) return s;
+  const ahora = c.reloj();
+  if (s.carga.e > ahora && ahora - s.carga.i >= SESION_PARA_CREAR_MS) return { ok: false, respuesta: error("sesion", { razon: "vieja" }) };
+  const v = personaVigente(s.carga, new Personas(c.sql, c.cupos), ahora);
+  if (!v.ok) return v;
+  const mac = (sesion ?? "").slice((sesion ?? "").lastIndexOf(".") + 1);
+  return { ok: true, persona: s.carga.p, huella: null, correo: null, emitido: s.carga.i, desafio: { desafio: `${DESAFIO_DE_SESION}${mac}`, proposito: "crear", vence: s.carga.i + SESION_PARA_CREAR_MS }, sesion: s.carga };
+}
+
+/**
+ * La unión sola de las cuentas de antes al entrar o al crear con un token de Google (`Uniones.unirSola`): solo con un correo de
+ * Gmail, con las tablas de las uniones y sin la pausa `llave_union`. Síncrono, dentro del tramo que gasta el desafío y anota a la
+ * persona. Devuelve lo que se anota en el registro, o null si no hay nada que anotar (sin cuentas de antes con su correo).
+ */
+export function unirAlEntrar(c: ContextoLlave, p: { persona: string; huella: string | null; correo: string | null }, ahora: number): Record<string, string | number> | null {
+  if (p.huella === null || p.correo === null || !unionesListas(c.tablas)) return null;
+  const uniones = new Uniones(c.sql);
+  if (uniones.usuariosDeLaHuella(p.huella).length === 0) return null;
+  if (unionEnPausa(ajustesDe(c))) return { via: "correo", resultado: "pausa" };
+  if (!esGmail(p.correo)) return { via: "correo", resultado: "no-gmail" };
+  const r = uniones.unirSola(p.persona, p.huella, ahora);
+  return r.resultado === "unida" ? { via: "correo", resultado: "unida", cuantos: r.cuantos } : { via: "correo", resultado: r.resultado };
 }
 
 /** La carga de la sesión, con su mac bueno. Que siga vigente se mira después, con la fila de la persona, en el tramo que escribe. */
@@ -106,12 +155,25 @@ const entrar: ManejadorLlave = async (p, c) => {
   const personas = new Personas(c.sql, c.cupos);
   // La hora de después de todas las esperas: para gastar el desafío, anotar la entrada y emitir la sesión.
   const ahora = c.reloj();
-  // Un solo tramo sin esperas: el desafío se gasta en el mismo momento en que se acepta el token.
-  const r = c.sql.transaccion(() => (personas.gastarDesafio(id.desafio, ahora) ? personas.entrar({ persona: id.persona, huella: id.huella }, ahora) : "nonce"));
+  // Un solo tramo sin esperas: el desafío se gasta en el mismo momento en que se acepta el token, y ahí mismo la unión sola.
+  // Se escriben dentro del tramo: con la aserción, el tipo no se angosta a null.
+  let union = null as Record<string, string | number> | null;
+  let corte = 0;
+  const r = c.sql.transaccion(() => {
+    if (!personas.gastarDesafio(id.desafio, ahora)) return "nonce" as const;
+    const e = personas.entrar({ persona: id.persona, huella: id.huella }, ahora);
+    if (e === "ok") {
+      union = unirAlEntrar(c, id, ahora);
+      corte = personas.leer(id.persona)?.sesion_desde ?? 0;
+    }
+    return e;
+  });
   anotar(c, "llave-entrar", { resultado: r });
+  if (union) anotar(c, "llave-union", union);
   if (r === "nonce") return error("token", { razon: "nonce" });
   if (r === "bloqueada") return error("bloqueada");
-  return { estado: 200, cuerpo: { ...(await emitirSesion(id.persona, ahora, c.claves.sesion)) } };
+  // La emisión es la del token, nunca anterior al último corte de sesiones (la sesión saldría cortada).
+  return { estado: 200, cuerpo: { ...(await emitirSesion(id.persona, Math.max(id.emitido, corte), c.claves.sesion)) } };
 };
 
 /**
@@ -137,6 +199,8 @@ const estado: ManejadorLlave = async (p, c) => {
   const t = topesDeCrear(personas.filasParaTopes(persona), ahora);
   const regalo = personas.estadoDelRegalo({ persona, huella: v.fila.huella_correo, ...reglasDelRegalo(c, grupo) }, ahora);
   const renovacion = c.cfg.gratisMes && regalo !== "dado" && personas.tieneRegalo(persona);
+  // Las cuentas de antes, solo si hay algo que decir y sus tablas están.
+  const antes = unionesListas(c.tablas) ? new Uniones(c.sql).antesDe(persona, v.fila.huella_correo) : null;
   const cuerpo: RespuestaEstado = {
     llaves: personas.llavesDe(persona),
     sorteos: { quedan: q.quedan, venceProximo: q.proximoVence?.fecha ?? null },
@@ -144,6 +208,7 @@ const estado: ManejadorLlave = async (p, c) => {
     regalo: { estado: regalo, ...(renovacion ? { renovacion: true as const } : {}) },
     topes: { activas: t.activas, maxActivas: t.maxActivas, puedeCrear: t.puedeCrear, proximaEn: t.proximaEn },
     ...(c.cfg.gratisMes ? { gratisMes: mesDelGratis(ahora) } : {}),
+    ...(antes ? { antes } : {}),
   };
   return { estado: 200, cuerpo: { ...cuerpo } };
 };
@@ -213,7 +278,7 @@ const perdida: ManejadorLlave = async (p, c) => {
   // Todavía se está creando: su fila queda como está y no se corta ninguna sesión.
   if (r === "creando") return error("creando");
   // El aviso por correo, solo la primera vez (el mismo pedido repetido no vuelve a avisar). Nunca hace esperar ni fallar.
-  if (r === "ok") c.aviso?.(id.correo, "perdida");
+  if (r === "ok" && id.correo !== null) c.aviso?.(id.correo, "perdida");
   return { estado: 200, cuerpo: { estado: "perdida", ...(await emitirSesion(id.persona, desde, c.claves.sesion)) } };
 };
 

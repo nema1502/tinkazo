@@ -125,11 +125,12 @@ function montar(env: Record<string, unknown> = ENV) {
 }
 
 describe("entrar con Google", () => {
-  it("con un token bueno y su desafío: una sesión de 12 horas y la persona anotada, sin nada de Google guardado", async () => {
+  it("con un token bueno y su desafío: una sesión de 30 días desde la emisión del token y la persona anotada, sin nada de Google guardado", async () => {
     const m = montar();
     const d = await m.desafio("entrar");
     const r = await m.llamar("entrar", { cuerpo: { token: await token({ nonce: d }) } });
-    expect(r).toMatchObject({ estado: 200, cuerpo: { vence: T + SESION_MS } });
+    // La emisión es la del token (`iat`, 5 s antes): la ventana para crear con la sesión se cuenta desde el último Google.
+    expect(r).toMatchObject({ estado: 200, cuerpo: { vence: T - 5_000 + SESION_MS } });
     const filas = m.sql.exec("SELECT * FROM personas").toArray();
     expect(filas).toHaveLength(1);
     const guardado = JSON.stringify(filas);
@@ -276,10 +277,10 @@ describe("la hora se vuelve a leer después de esperar", () => {
     expect(e.sql.exec("SELECT COUNT(*) AS n FROM personas").toArray()).toEqual([{ n: 0 }]);
   });
 
-  it("la sesión que se emite y la persona que se anota llevan la hora de después de esperar", async () => {
+  it("la persona que se anota lleva la hora de después de esperar, y la sesión, la emisión del token", async () => {
     const e = conEspera(100_000);
     const r = await e.llamar("entrar", { token: await token({ nonce: await desafio("entrar") }) });
-    expect(r).toMatchObject({ estado: 200, cuerpo: { vence: T + 100_000 + SESION_MS } });
+    expect(r).toMatchObject({ estado: 200, cuerpo: { vence: T - 5_000 + SESION_MS } });
     expect(e.sql.exec("SELECT creada, ultimo FROM personas").toArray()).toEqual([{ creada: T + 100_000, ultimo: T + 100_000 }]);
   });
 
@@ -301,7 +302,7 @@ describe("la hora se vuelve a leer después de esperar", () => {
 });
 
 describe("la sesión en estado, regalo y cerrar sesiones", () => {
-  it("con la sesión, el estado de la persona; vencida a las 12 horas", async () => {
+  it("con la sesión, el estado de la persona; vencida a los 30 días", async () => {
     const m = montar();
     const sesion = await m.entrar();
     const r = await m.llamar("estado", { sesion });
@@ -551,7 +552,8 @@ describe("marcar una cuenta perdida", () => {
     nacer(m, m.persona(), C1);
     expect((await m.llamar("estado", { sesion: vieja })).cuerpo).toMatchObject({
       llaves: [{ cuenta: C1, estado: "activa", etiqueta: "celular", rpId: "localhost", nacimiento: { hash: "b".repeat(64), hashInterno: "a".repeat(64), ledger: 77, sobre: "AAAA" } }],
-      topes: { activas: 1, puedeCrear: false },
+      // Son dos por día: con una de hoy, todavía puede preparar otro aparato.
+      topes: { activas: 1, puedeCrear: true },
     });
     vi.setSystemTime(T + 1000);
     const r = await m.llamar("perdida", { cuerpo: { token: await token({ nonce: await m.desafio("perdida") }), cuenta: C1 } });

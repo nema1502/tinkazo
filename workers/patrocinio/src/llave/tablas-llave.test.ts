@@ -3,7 +3,7 @@ import { Cupos } from "../cupos";
 import { sqlDePrueba, sqlQueFallaEn } from "../sqlite-prueba";
 import { SIN_CONCILIAR } from "./personas";
 import { ultimaSecuenciaUsada } from "./sellar";
-import { ESTADOS_DE_INTENCION_VIVA, TABLAS_DE_LLAVE, crearTablasDeLlave, exportarTablasDeLlave } from "./tablas-llave";
+import { ESTADOS_DE_INTENCION_VIVA, TABLAS_DE_LLAVE, crearTablasDeLlave, exportarTablasDeLlave, unionesListas } from "./tablas-llave";
 
 /** Las tablas de la llave: nacen sin tumbar el objeto, con las claves del contrato y una sola intención viva por vez. */
 
@@ -13,10 +13,11 @@ const nombres = (sql: ReturnType<typeof sqlDePrueba>, tipo: "table" | "index") =
     .toArray()
     .map((f) => String(f.name));
 
-const TABLAS = ["conciliacion", "cuentas_llave", "desafios", "frenos_ip", "personas", "regalos_pendientes", "regalos_unicos", "selladoras", "sellos_llave"];
+const TABLAS = ["conciliacion", "cuentas_llave", "desafios", "frenos_ip", "huellas_del_libro", "personas", "regalos_pendientes", "regalos_unicos", "selladoras", "sellos_llave", "uniones"];
 const INDICES = [
   "cuentas_llave_persona",
   "desafios_vence",
+  "huellas_del_libro_usuario",
   "personas_huella",
   "regalos_pendientes_proximo",
   "regalos_unicos_camino_creado",
@@ -24,6 +25,7 @@ const INDICES = [
   "sellos_llave_hash",
   "sellos_llave_intencion",
   "sellos_llave_intencion_viva",
+  "uniones_persona",
 ];
 
 function cuenta(sql: ReturnType<typeof sqlDePrueba>, credencial: string, pub: string, cuenta: string): void {
@@ -80,6 +82,16 @@ describe("crearTablasDeLlave", () => {
     expect(nombres(sql, "table")).toEqual(TABLAS.filter((t) => t !== "personas"));
   });
 
+  it("sin las tablas de las cuentas de antes, se apagan solo las uniones: lo demás de la llave sigue", () => {
+    const sql = sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS uniones/);
+    const estado = crearTablasDeLlave(sql);
+    expect(estado.faltan).toEqual(["uniones", "uniones_persona"]);
+    expect(estado.sinLlaves).toBe(false);
+    expect(estado.sinCierre).toBe(false);
+    expect(unionesListas(estado)).toBe(false);
+    expect(unionesListas(crearTablasDeLlave(sqlDePrueba()))).toBe(true);
+  });
+
   it("junto a las tablas de hoy: Cupos sigue igual y su exporte no suma nada", () => {
     const sql = sqlDePrueba();
     const antes = new Cupos(sql).exportar(true);
@@ -91,7 +103,7 @@ describe("crearTablasDeLlave", () => {
 });
 
 describe("exportarTablasDeLlave: cada tabla con su try/catch", () => {
-  const NOMBRES = ["personas", "cuentas_llave", "regalos_unicos", "sellos_llave", "selladoras"];
+  const NOMBRES = ["personas", "cuentas_llave", "regalos_unicos", "sellos_llave", "selladoras", "huellas_del_libro", "uniones"];
 
   it("apagada, legibles y vacías no suman nada; prendida, van todas aunque estén vacías; con algo guardado, también", () => {
     const sql = sqlDePrueba();
@@ -126,7 +138,7 @@ describe("exportarTablasDeLlave: cada tabla con su try/catch", () => {
     // Con algo de la llave guardado, sí: salen las que existen y dice cuáles faltan.
     sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES ('c1:x', 'proveedor', 'usr_1', 'gratis:usr_1', 1)");
     const r = exportarTablasDeLlave(sql, false, (e, d) => void anotado.push([e, d]));
-    expect(Object.keys(r.tablas)).toEqual(["cuentas_llave", "regalos_unicos", "selladoras"]);
+    expect(Object.keys(r.tablas)).toEqual(["cuentas_llave", "regalos_unicos", "selladoras", "huellas_del_libro", "uniones"]);
     expect(r.incompleto).toEqual(["personas", "sellos_llave"]);
     expect(anotado).toHaveLength(2);
     // Y con la llave prendida, aunque esté todo vacío.
@@ -136,7 +148,7 @@ describe("exportarTablasDeLlave: cada tabla con su try/catch", () => {
   });
 
   it("con la llave apagada y las demás vacías, una tabla que existe y no se pudo leer va en incompleto y se anota", () => {
-    // Las huellas del relleno, guardadas antes de prender la llave, y justo esa lectura falla: las otras cuatro están vacías.
+    // Las huellas del relleno, guardadas antes de prender la llave, y justo esa lectura falla: las otras están vacías.
     const sql = sqlDePrueba();
     crearTablasDeLlave(sql);
     sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES ('c1:x', 'proveedor', 'usr_1', 'gratis:usr_1', 1)");

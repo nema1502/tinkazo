@@ -1,7 +1,7 @@
 /**
  * La creación de la cuenta de sellar de una passkey (contrato de las rutas, ruta 5; decisiones 4, 7 y 13 del diseño):
  *
- *   POST /v1/llave/crear  {token, credentialId, publicKey, clientDataJSON, authenticatorData, etiqueta}
+ *   POST /v1/llave/crear  {token?, credentialId, publicKey, clientDataJSON, authenticatorData, etiqueta}   (o la sesión de menos de 180 s)
  *     200 {estado:"activa", credentialId, cuenta, publicKey, nacimiento, sesion, vence}
  *     202 {estado:"creando", credentialId, cuenta, reintentarEn, sesion, vence}: el portero termina solo (la espera o la alarma)
  *     400 no-permitida {razon}   401 token {razon}   403 bloqueada   409 de-otra-persona
@@ -11,7 +11,9 @@
  * El orden, de lo más barato a lo más caro:
  *  1. El registro de la passkey (`revisarRegistro`): sin red y sin mirar quién es.
  *  2. El token de Google con su desafío de `crear` (`identidadDe`, de la identidad): firma, emisor, audiencia, iat de hasta 300 s
- *     y un nonce que es un desafío de crear emitido por el portero. El desafío todavía no se gasta.
+ *     y un nonce que es un desafío de crear emitido por el portero. El desafío todavía no se gasta. Sin el token (18-dic), la
+ *     sesión propia de la cabecera emitida hace menos de 180 s (`identidadDeSesion`): la ventana se cuenta desde el último Google,
+ *     y la sesión hace de desafío (sirve para una sola creación). Sin token ni sesión, 401 `sesion` `forma`.
  *  3. La mirada, sin esperas: si el par (`credentialId`, `publicKey`) ya tiene fila, de esta persona y `creando` o `activa`, se
  *     contesta su estado sin gastar desafío, cupo ni bolsa. Lo único que no se exige es que el desafío esté sin usar: su
  *     vencimiento se mira siempre. Lleva una sesión nueva solo si es el mismo pedido otra vez (el desafío de esa creación, con
@@ -66,8 +68,8 @@ import { Personas, topesDeCrear } from "./personas";
 import type { ConsultaLlave, EnvioLlave, RedLlave, SimulacionLlave } from "./red-llave";
 import type { Desplegador } from "./desplegador";
 import { redDelPortero } from "./redes";
-import { type Identidad, identidadDe } from "./rutas-identidad";
-import { emitirSesion } from "./sesion";
+import { type Identidad, identidadDe, identidadDeSesion, unirAlEntrar } from "./rutas-identidad";
+import { emitirSesion, vigente } from "./sesion";
 import { creacionesPorGrupoDia, creacionesPorHora, llaveEnPausa, topeDeBolsa } from "./topes-llave";
 
 const HORA_MS = 3_600_000;
@@ -446,9 +448,12 @@ function pedidoConSesion(c: ContextoLlave, personas: Personas, id: Extract<Ident
   return !!quien && quien.bloqueada === 0 && quien.sesion_desde === Number(marca.usado);
 }
 
-/** Una sesión nueva para la persona, nunca anterior a su último corte de sesiones. */
-async function sesionPara(c: ContextoLlave, personas: Personas, persona: string): Promise<{ sesion: string; vence: number }> {
-  const desde = Math.max(c.reloj(), personas.leer(persona)?.sesion_desde ?? 0);
+/**
+ * Una sesión nueva para la persona, con la emisión de lo que autorizó el pedido (el token de Google o la sesión), nunca la hora de
+ * crear: así no estira la ventana de 180 s para crear con ella. Nunca anterior a su último corte de sesiones.
+ */
+async function sesionPara(c: ContextoLlave, personas: Personas, persona: string, emitido: number): Promise<{ sesion: string; vence: number }> {
+  const desde = Math.max(emitido, personas.leer(persona)?.sesion_desde ?? 0);
   return emitirSesion(persona, desde, c.claves.sesion);
 }
 
@@ -458,8 +463,8 @@ async function sesionPara(c: ContextoLlave, personas: Personas, persona: string)
  * `alterada`, 400 `no-permitida` `llave`; cualquier otra cosa (una activa sin nacimiento), 500 `interno` y anotado. 200 y 202
  * llevan una sesión nueva solo con `conSesion`.
  */
-async function respuestaDeFila(c: ContextoLlave, personas: Personas, f: FilaDeCuenta, conSesion: boolean): Promise<Respuesta> {
-  const s = async () => (conSesion ? await sesionPara(c, personas, f.persona) : {});
+async function respuestaDeFila(c: ContextoLlave, personas: Personas, f: FilaDeCuenta, conSesion: boolean, emitido: number): Promise<Respuesta> {
+  const s = async () => (conSesion ? await sesionPara(c, personas, f.persona, emitido) : {});
   if (f.estado === "activa" && f.hash_externo && f.hash_interno && f.ledger_nacimiento !== null && f.sobre) {
     const nacimiento = { hash: f.hash_externo, hashInterno: f.hash_interno, ledger: f.ledger_nacimiento, sobre: f.sobre };
     return { estado: 200, cuerpo: { estado: "activa", credentialId: f.credencial, cuenta: f.cuenta, publicKey: f.pub, nacimiento, ...(await s()) } };
@@ -517,13 +522,13 @@ export const crear: ManejadorLlave = async (p, c) => {
   const fila = redDelPortero(c.cfg.red);
   const creacion: CreacionDeCuenta = { passphrase: c.cfg.passphrase, desplegador, codigoCuenta: fila.codigoCuenta, verificador: fila.verificador, credencial, llave };
   const cuenta = direccionDeLaCuenta(desplegador, salDeLaCuenta(credencial, llave), creacion.passphrase);
-  // 2. Quién es. El desafío se gasta recién en el tramo que escribe.
-  const id = await identidadDe(pedido.token, "crear", c);
+  // 2. Quién es: el token de Google o, sin él, la sesión recién hecha. El desafío se gasta recién en el tramo que escribe.
+  const id = pedido.token !== undefined ? await identidadDe(pedido.token, "crear", c) : await identidadDeSesion(p.sesion, c);
   if (!id.ok) return id.respuesta;
   // Lo único que no se exige en la mirada idempotente es que el desafío esté sin usar: su vencimiento, siempre.
   if (id.desafio.vence <= c.reloj()) {
     anotar(c, "llave-token", { razon: "nonce" });
-    return error("token", { razon: "nonce" });
+    return id.sesion ? error("sesion", { razon: "vieja" }) : error("token", { razon: "nonce" });
   }
   const grupo = await grupoDeFreno(p.ip, c.claves.sesion);
   const personas = new Personas(c.sql, c.cupos);
@@ -534,7 +539,7 @@ export const crear: ManejadorLlave = async (p, c) => {
   if (antes.tipo === "estado") {
     const conSesion = pedidoConSesion(c, personas, id, par, c.reloj());
     anotar(c, "llave-crear", { resultado: conSesion ? "repetida" : "repetida-sin-sesion" });
-    return respuestaDeFila(c, personas, antes.fila, conSesion);
+    return respuestaDeFila(c, personas, antes.fila, conSesion, id.emitido);
   }
   // 4. El cerrojo del desplegador.
   const trabajo = d.desplegador.tomar(c.reloj(), (retener) => crearConElCerrojo({ c, d, personas, id, creacion, cuenta, par, etiqueta: pedido.etiqueta, grupo, retener }));
@@ -542,7 +547,7 @@ export const crear: ManejadorLlave = async (p, c) => {
   // Ocupado. Un pedido igual pudo dejar su fila mientras tanto: entonces se contesta su estado.
   const despues = mirarYFrenar(c, personas, id.persona, par, grupo, c.reloj(), null);
   if (despues.tipo === "respuesta") return anotarRespuesta(c, despues.respuesta);
-  if (despues.tipo === "estado") return respuestaDeFila(c, personas, despues.fila, pedidoConSesion(c, personas, id, par, c.reloj()));
+  if (despues.tipo === "estado") return respuestaDeFila(c, personas, despues.fila, pedidoConSesion(c, personas, id, par, c.reloj()), id.emitido);
   anotar(c, "llave-crear", { resultado: "ocupado" });
   return error("ocupado", { reintentarEn: c.reloj() + REINTENTAR_EN_MS });
 };
@@ -636,13 +641,21 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
   let escrito: { tipo: "nueva" } | { tipo: "estado"; fila: FilaDeCuenta };
   /** El corte de sesiones de la persona cuando se escribió la fila: el mismo que guarda la marca de esta creación. */
   let corte = 0;
+  /** Lo que la unión sola deja para el registro (solo con un token de Google). */
+  let union = null as Record<string, string | number> | null;
   try {
     escrito = c.sql.transaccion(() => {
       const m = mirarYFrenar(c, x.personas, x.id.persona, x.par, x.grupo, ahora, revisada.total);
       if (m.tipo === "respuesta") throw new Rechazo(m.respuesta);
       if (m.tipo === "estado") return m;
+      // Con la sesión: que siga vigente ahora, con la fila de la persona de este tramo.
+      if (x.id.sesion) {
+        const v = vigente(x.id.sesion, x.personas.leer(x.id.persona), ahora);
+        if (!v.ok) throw new Rechazo(error("sesion", { razon: v.razon }));
+      }
       if (x.personas.entrar({ persona: x.id.persona, huella: x.id.huella }, ahora) === "bloqueada") throw new Rechazo(error("bloqueada"));
-      if (!x.personas.gastarDesafio(x.id.desafio, ahora)) throw new Rechazo(error("token", { razon: "nonce" }));
+      if (!x.personas.gastarDesafio(x.id.desafio, ahora)) throw new Rechazo(x.id.sesion ? error("sesion", { razon: "vieja" }) : error("token", { razon: "nonce" }));
+      union = unirAlEntrar(c, x.id, ahora);
       // La marca de esta creación, con el corte de sesiones de ahora: deja dar sesión al mismo pedido repetido (y a nada más).
       corte = x.personas.leer(x.id.persona)?.sesion_desde ?? 0;
       c.sql.exec("INSERT OR IGNORE INTO desafios (desafio, proposito, vence, usado) VALUES (?, ?, ?, ?)", marcaDeCreacion(x.id.desafio.desafio, x.par), MARCA_CREAR, x.id.desafio.vence, corte);
@@ -677,7 +690,8 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
     if (e instanceof Rechazo) return anotarRespuesta(c, e.respuesta);
     throw e;
   }
-  if (escrito.tipo === "estado") return respuestaDeFila(c, x.personas, escrito.fila, pedidoConSesion(c, x.personas, x.id, x.par, ahora));
+  if (union) anotar(c, "llave-union", union);
+  if (escrito.tipo === "estado") return respuestaDeFila(c, x.personas, escrito.fila, pedidoConSesion(c, x.personas, x.id, x.par, ahora), x.id.emitido);
   d.alQuedarEnElAire?.();
   anotar(c, "llave-crear", { resultado: "reservada" });
   // 7. Mandar.
@@ -688,7 +702,7 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
    */
   const porLaFila = (f: FilaDeCuenta): Promise<Respuesta> => {
     const quien = x.personas.leer(x.id.persona);
-    return respuestaDeFila(c, x.personas, f, !!quien && quien.bloqueada === 0 && quien.sesion_desde === corte);
+    return respuestaDeFila(c, x.personas, f, !!quien && quien.bloqueada === 0 && quien.sesion_desde === corte, x.id.emitido);
   };
   /**
    * No se sabe si llegó: la fila sigue `creando` con su sobre y el desafío gastado, el cerrojo queda retenido mientras la espera
@@ -769,7 +783,9 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
  * El aviso de crear de este pedido (desafío y par), una sola vez: si su marca `crear-avisado` ya está, no se manda. La marca vive
  * lo que el desafío y no la borra deshacer, así el mismo pedido repetido después de un rechazo limpio no avisa otra vez.
  */
-function avisarUnaVez(c: ContextoLlave, desafio: { desafio: string; vence: number }, par: { credentialId: string; publicKey: string }, correo: string): void {
+function avisarUnaVez(c: ContextoLlave, desafio: { desafio: string; vence: number }, par: { credentialId: string; publicKey: string }, correo: string | null): void {
+  // Con la sesión no hay correo (no se guarda): el aviso sale solo con el token de Google.
+  if (correo === null) return;
   // Su propia clave: la tabla tiene la clave en `desafio`, y la marca de la creación ya usa `desafío|par`.
   const marca = `${marcaDeCreacion(desafio.desafio, par)}|aviso`;
   if (c.sql.exec("SELECT 1 AS n FROM desafios WHERE desafio = ? AND proposito = ?", marca, MARCA_AVISO).toArray().length > 0) return;

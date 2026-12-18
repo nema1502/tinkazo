@@ -104,7 +104,10 @@ export type AccionAdmin =
   | "regalos-huellas"
   | "llave-devolver"
   | "llave-cuentas"
-  | "llave-perdida";
+  | "llave-perdida"
+  | "libro-huellas"
+  | "llave-unir"
+  | "llave-desunir";
 
 /** El id de una operación de Horizon: un entero más grande que uno seguro de JavaScript, siempre en texto. */
 const OPERACION = /^\d{1,30}$/;
@@ -558,6 +561,11 @@ const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Reco
   // Un aparato perdido que su dueña no puede marcar (`llave/perdida-a-mano.ts`). Las dos por POST: el correo no va en la dirección.
   "/v1/admin/llave/cuentas": { clave: "operar", metodos: { POST: "llave-cuentas" }, soloConLlave: true },
   "/v1/admin/llave/perdida": { clave: "operar", metodos: { POST: "llave-perdida" }, soloConLlave: true },
+  // Las cuentas de antes (18-dic): el relleno del libro, que se corre antes de unir (`llave/relleno-libro.ts`), y unir o deshacer
+  // a mano para quien escribe desde su correo (`llave/uniones-a-mano.ts`). Los atiende el objeto.
+  "/v1/admin/libro/huellas": { clave: "operar", metodos: { POST: "libro-huellas" } },
+  "/v1/admin/llave/unir": { clave: "operar", metodos: { POST: "llave-unir" }, soloConLlave: true },
+  "/v1/admin/llave/desunir": { clave: "operar", metodos: { POST: "llave-desunir" }, soloConLlave: true },
 };
 
 /**

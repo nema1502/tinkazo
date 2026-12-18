@@ -30,6 +30,7 @@ export const AJUSTES_LLAVE = {
   sellarGrupoHora: "llave_sellar_grupo_hora",
   regaloGrupoDia: "llave_regalo_grupo_dia",
   crearGrupoDia: "llave_crear_grupo_dia",
+  union: "llave_union",
 } as const;
 
 export type AjusteDeLlave = (typeof AJUSTES_LLAVE)[keyof typeof AJUSTES_LLAVE];
@@ -61,6 +62,8 @@ export const TOPES_LLAVE: Readonly<Record<AjusteDeLlave, { porDefecto: number; t
   llave_sellar_grupo_hora: { porDefecto: 3_000, techo: 30_000 },
   llave_regalo_grupo_dia: { porDefecto: 5, techo: 1_000 },
   llave_crear_grupo_dia: { porDefecto: 2, techo: 200 },
+  // 18-dic: 1 apaga la unión sola de las cuentas de antes y `/v1/llave/unir`, sin apagar la entrada. Vale 0 o 1, como la pausa.
+  llave_union: { porDefecto: 0, techo: 1 },
 });
 
 /** Si la clave es de un ajuste de la llave. */
@@ -87,6 +90,9 @@ function enCaliente(clave: AjusteDeLlave, ajuste: Leer, porDefecto: number = TOP
 
 /** Si la llave está en pausa: frena crear y sellar, nunca el sorteo de lo ya sellado ni la identidad. */
 export const llaveEnPausa = (ajuste: Leer): boolean => ajuste(AJUSTES_LLAVE.pausa) === "1";
+
+/** Si la unión de las cuentas de antes está en pausa (`llave_union` en 1): la sola y la de las dos sesiones. La entrada sigue. */
+export const unionEnPausa = (ajuste: Leer): boolean => ajuste(AJUSTES_LLAVE.union) === "1";
 
 /** El tope de 24 horas de una bolsa de la llave, en stroops. */
 export function topeDeBolsa(bolsa: Bolsa, ajuste: Leer): number {
