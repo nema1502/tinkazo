@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GUARDIA_EN_LA_PAGINA, renglones } from "../../scripts/lib/auditoria-momento.mjs";
+
+/**
+ * El auditor del momento del sorteo (`node scripts/audit-flujo.mjs --momento`, `scripts/lib/auditoria-momento.mjs`), sin Chrome:
+ * la guardia que mete en la página cuenta lo mismo que la de las pruebas (solo el show mismo queda exento, ofertas, preguntas,
+ * workers y cambios de página), un mismo hecho visto por varios lados va en un renglón, y su Chrome se cierra por su número.
+ */
+
+type Momento = { armar(): void; desarmar(): Array<{ que: string; detalle: string; ms: number }> };
+const momento = (): Momento => (window as unknown as { __momento: Momento }).__momento;
+/** Los avisos del observador llegan en una microtarea: se espera a que pasen. */
+const calma = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  delete (window as unknown as { __momento?: unknown }).__momento;
+  document.body.innerHTML = "";
+  // jsdom no mide: todo lo que está en la página y no está escondido ocupa lugar.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 10, height: 10, x: 0, y: 0, top: 0, left: 0, right: 10, bottom: 10, toJSON: () => ({}) } as DOMRect);
+  vi.stubGlobal("Worker", class {});
+  window.eval(GUARDIA_EN_LA_PAGINA);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  history.replaceState(null, "", "/");
+});
+
+describe("la guardia que el auditor mete en la página", () => {
+  it("solo el show mismo queda exento: una ventana metida adentro cuenta", async () => {
+    momento().armar();
+    document.body.insertAdjacentHTML("beforeend", `<div class="espera" role="dialog" aria-modal="true">Espera</div>`);
+    document.body.insertAdjacentHTML("beforeend", `<div class="pantalla" role="dialog"><div class="modal-back"><div role="dialog">Adentro</div></div></div>`);
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([["ventana-de-la-pagina", expect.stringContaining("modal-back")]]);
+  });
+
+  it("una oferta y una pregunta nuevas, y no lo que ya estaba", async () => {
+    document.body.innerHTML = `<button>Cerrar</button><p>¿Estás en la lista?</p>`;
+    momento().armar();
+    document.body.insertAdjacentHTML("beforeend", `<button>Conseguí más sorteos</button><p>¿Querés preparar este aparato?</p>`);
+    await calma();
+    expect(momento().desarmar().map((e) => e.que)).toEqual(["oferta", "pregunta"]);
+  });
+
+  it("un worker que arranca y una ruta nueva después del toque", () => {
+    momento().armar();
+    new (window as unknown as { Worker: new (u: string) => unknown }).Worker("/assets/bls.worker.js");
+    history.pushState(null, "", "/otra.html");
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["descarga-de-codigo", "Worker /assets/bls.worker.js"],
+      ["pagina", "history.pushState /otra.html"],
+    ]);
+  });
+
+  it("antes de armar no anota nada", async () => {
+    document.body.innerHTML = `<div role="dialog">Antes</div>`;
+    await calma();
+    momento().armar();
+    expect(momento().desarmar()).toEqual([]);
+  });
+});
+
+describe("lo que imprime el auditor", () => {
+  it("un mismo hecho en un renglón: el worker que ven la red, la página y DevTools, y la ventana que ven las dos guardias", () => {
+    const r = renglones([
+      { que: "descarga-de-codigo", detalle: "worker ", ms: 8700 },
+      { que: "descarga-de-codigo", detalle: "/assets/bls.worker-AbCdEf12.js", ms: 8710 },
+      { que: "descarga-de-codigo", detalle: "Worker /assets/bls.worker-AbCdEf12.js", ms: 8715 },
+      { que: "descarga-de-codigo", detalle: "worker /assets/bls.worker-AbCdEf12.js", ms: 8720 },
+      { que: "descarga-de-codigo", detalle: "/assets/sello-Zx9_8a7b.wasm", ms: 8740 },
+      { que: "ventana-nueva", detalle: "open", ms: 12_000 },
+      { que: "ventana-nueva", detalle: "open", ms: 12_100 },
+    ]);
+    expect(r).toEqual(["descarga-de-codigo a los 8.7 s del toque (2): bls.worker, sello", "ventana-nueva a los 12.0 s del toque: open"]);
+  });
+
+  it("cierra su propio Chrome por su número de proceso, con todo su árbol, y nunca por su nombre", () => {
+    const codigo = readFileSync(join(process.cwd(), "scripts/lib/auditoria-momento.mjs"), "utf8");
+    expect(codigo).toMatch(/spawnSync\("taskkill", \["\/PID", String\(browser\.pid\), "\/T", "\/F"\]/);
+    expect(codigo).not.toMatch(/\/IM\b|taskkill[^\n]*chrome\.exe/i);
+  });
+});

@@ -75,6 +75,10 @@
  *                                [--anchos 320,360,375,414 | none]
  *                                [--solo-anchos | --solo-fallos] [--casos "costo alto,sin saldo"]
  *                                [--sello-max 240] [--reintentos 2]
+ *   node scripts/audit-flujo.mjs --momento [--base http://localhost:4173] [--out DIR] [--sello-max 240]
+ *     El momento del sorteo: del toque de Sellar y del de Sortear al cierre del resultado en grande, con la red lenta, nada
+ *     nuevo (ventanas, cambios de página, llaves, descargas de código y workers, diálogos, ofertas y preguntas). Ver
+ *     `scripts/lib/auditoria-momento.mjs`.
  *   node scripts/audit-flujo.mjs --llave --base http://localhost:4183 [--vistas ...] [--temas dark,light]
  *                                [--casos oferta,F1,F2a,...] [--sin-variantes] [--servir <carpeta armada>]
  *     Las pantallas de la llave de quien organiza (P0a a P3 y los fallos F1 a F8), en el armado local de la llave y contra un
@@ -138,6 +142,14 @@ if (args.includes("--llave")) {
     cdpPort: Number(process.env.CDP_PORT || 9222),
     servir: opt("--servir", ""),
   });
+  process.exit(codigo);
+}
+
+// El momento del sorteo (docs/ux.md, principio 9): del toque de Sellar y del de Sortear al cierre del resultado en grande no
+// aparece nada nuevo. Su propio recorrido, con la red lenta: ver `scripts/lib/auditoria-momento.mjs`.
+if (args.includes("--momento")) {
+  const { auditarElMomento } = await import("./lib/auditoria-momento.mjs");
+  const codigo = await auditarElMomento({ base, out: opt("--out", "docs/capturas/flujo-momento"), lang, cdpPort: Number(process.env.CDP_PORT || 9222), selloMax });
   process.exit(codigo);
 }
 
