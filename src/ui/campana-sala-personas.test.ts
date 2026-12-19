@@ -60,6 +60,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("copia el enlace del QR sin renovar el pase, lo actualiza y lo retira al vencer", async () => {
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const m = mundo();
+  const p = await conArchivoDePersonas(m);
+  boton(p, "Abrir la inscripción").click();
+  await vi.waitFor(() => expect(m.qrs).toHaveLength(1));
+  const qr = p.raiz.querySelector("#cpo-qr")!;
+  const copiar = qr.querySelector("button");
+  expect(copiar?.textContent).toBe("Copiar");
+  expect(qr.querySelector("a")?.textContent).toBe(m.qrs[0]!.texto);
+  expect(qr.textContent).toContain("vence");
+  copiar!.click();
+  await suelta(2);
+  expect(writeText).toHaveBeenCalledWith(m.qrs[0]!.texto);
+  expect(copiar!.textContent).toContain("Copiado");
+  expect(m.pases).toBe(1);
+  await m.correr(120_000);
+  expect(m.pases).toBe(2);
+  expect(qr.querySelector("a")?.href).toBe(m.qrs[1]!.texto);
+  expect(copiar!.textContent).toBe("Copiar");
+  copiar!.click();
+  expect(writeText).toHaveBeenLastCalledWith(m.qrs[1]!.texto);
+  m.respuestasAlPase.push("rechazo");
+  await m.correr(12 * 60_000 + 1_000);
+  expect(qr.querySelector("a[href]")).toBeNull();
+  expect(copiar!.closest("[hidden]")).not.toBeNull();
+});
+
 describe("la sala contesta que las campañas de personas no están prendidas", () => {
   it("el panel lo dice con un título, una línea y un botón, y nunca como falta de conexión", async () => {
     const m = mundo();
