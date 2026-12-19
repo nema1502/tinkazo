@@ -1,3 +1,4 @@
+import { crearEnlaceDelQr } from "./campana-enlace-qr";
 import type { Lang } from "../idioma";
 import { type Campana } from "../campana/modelo";
 import { horaTexto, textoDelPremio } from "../campana/formato";
@@ -95,6 +96,10 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     "</div>";
   const $ = <T extends HTMLElement>(clase: string): T => capa.querySelector<T>(`.${clase}`) as T;
   const img = $<HTMLImageElement>("cg-img");
+  const enlaceQr = crearEnlaceDelQr(img, deps, () => {
+    const d = deps.datos();
+    return d?.qrVigente && !d.cerrada ? d.enlace : null;
+  });
   const sinQr = $("cg-sinqr");
   const cerro = $("cg-cerro");
   const apps = $("cg-apps");
@@ -140,6 +145,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     cartel.hidden = d.cerrada;
     apps.hidden = d.cerrada;
     img.hidden = d.cerrada || d.enlace === null || !d.qrVigente;
+    enlaceQr.pintar(!img.hidden && d.campana.identidad === "persona" ? d.enlace : null);
     sinQr.hidden = d.cerrada || d.qrVigente;
     sinQr.textContent = tx(d.rechazado ? "cpoPaseRechazado" : "cpoSinConexionQr");
     cierre.hidden = d.cerrada;
@@ -188,10 +194,12 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
 
   const tecla = (e: KeyboardEvent): void => {
     if (e.key === "Escape") cerrar();
-    // Hay un solo botón: el foco no sale de la capa.
+    // El foco recorre solo los controles visibles de la capa.
     else if (e.key === "Tab") {
       e.preventDefault();
-      volver.focus({ preventScroll: true });
+      const controles = enlaceQr.bloque.hidden ? [volver] : [enlaceQr.enlace, enlaceQr.copiar, volver];
+      const i = controles.findIndex((el) => el === document.activeElement);
+      controles[(i + (e.shiftKey ? -1 : 1) + controles.length) % controles.length]?.focus();
     }
   };
   const alCambiarTamano = (): void => {
@@ -229,6 +237,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     abierto = false;
     // Fuera del DOM y no escondida: `.sala` en la página frena el paso de la cuenta y el scroll.
     capa.remove();
+    enlaceQr.pintar(null);
     removeEventListener("keydown", tecla);
     removeEventListener("resize", alCambiarTamano);
     document.removeEventListener("fullscreenchange", alCambiarPantalla);

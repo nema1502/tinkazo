@@ -86,6 +86,7 @@ import { generarClave } from "../sala/cifra";
 import { type Escucha, type EquipoDeSala, escucharSala } from "../sala/cliente";
 import { network } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
+import { crearEnlaceDelQr } from "./campana-enlace-qr";
 import { type PantallaGrande, crearPantallaGrande, rellenar } from "./campana-grande";
 import { type AccionDeComision, type ControlDeComision, type DepsDeComision, crearControlDeComision } from "./campana-comision";
 import { cambiarDeCuentaReal, depsDeComisionReales, entrarConGoogleReal } from "./campana-comision-real";
@@ -664,6 +665,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   const premioEl = q("cpo-premio");
   const qrBloque = q("cpo-qr");
   const qrImg = q<HTMLImageElement>("cpo-qr-img");
+  const enlaceQr = crearEnlaceDelQr(qrImg, deps, enlaceDelQr);
   const numeroBloque = q("cpo-numero");
   const numeroEl = q("cpo-n");
   const etiquetaEl = q("cpo-n-etiqueta");
@@ -3867,6 +3869,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     qrBloque.hidden = !enAbierta;
     const enlace = enlaceDelQr();
     qrImg.hidden = enlace === null;
+    enlaceQr.pintar(enAbierta && campana?.identidad === "persona" ? enlace : null);
     qrImg.alt = tx("cpoQrAlt");
     // Solo con el recuadro a la vista: dibujado escondido no se puede medir, y el QR saldría de otro tamaño al mostrarse.
     if (enlace !== null && !qrBloque.hidden && enlace !== ultimoEnlace) {

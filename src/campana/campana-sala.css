@@ -195,6 +195,7 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 .cpo-panel > .cpo-acciones { grid-area: acc; }
 /* El lugar del QR queda reservado: un recuadro cuadrado de 300 px (o del ancho que haya) que no cambia si el QR se dibuja de nuevo. */
 .cpo-panel > .cpo-qr { grid-area: qr; justify-self: center; display: grid; place-items: center; width: min(300px, 100%); aspect-ratio: 1 / 1; text-align: center; max-width: 100%; }
+.cpo-panel > .cpo-qr:has(> .cpo-enlace-qr) { aspect-ratio: auto; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .cpo-panel > .cpo-lista { grid-area: lista; min-width: 0; }
 .cpo-numero { font-size: clamp(48px, 9vw, 96px); font-weight: 900; line-height: 1; margin: 0; }
 .cpo-n-etiqueta { font-size: clamp(18px, 2.4vw, 24px); font-weight: 800; }
@@ -211,6 +212,20 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 }
 /* Mientras el QR no se dibujó, el recuadro está y la imagen vacía no muestra borde. */
 .cpo-qr img:not([src]) { visibility: hidden; }
+.cpo-enlace-qr {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: left;
+}
+.cpo-enlace-qr a { grid-column: 1 / -1; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+.cpo-enlace-qr button { min-height: 44px; justify-self: start; }
+.cpo-enlace-qr span { color: var(--ink2); }
+
 @media (min-width: 900px) {
   .cpo-deposito.cpo-linea:not([hidden]) { min-height: 1.35em; }
   .cpo-panel[data-vista="abierta"] {
@@ -345,6 +360,8 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
     align-items: stretch;
   }
   .cg-qr { justify-content: center; }
+  .cg-qr .cpo-enlace-qr { grid-template-columns: auto minmax(0, 1fr); }
+  .cg-qr:has(.cpo-enlace-qr:not([hidden])) .cg-img { max-width: max(160px, calc(100dvh - 220px)); }
   .campana-grande .cg-img { width: var(--cg-lado) !important; }
   .cg-lado { justify-content: space-between; min-height: 0; gap: 2vh; }
   /* El número manda: se agranda con el alto y llena lo que sobraba entre el cartel y el botón. */
@@ -353,9 +370,9 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
   /* Sin el margen automático el espacio libre se reparte entre los renglones y no queda un bloque vacío encima del botón. */
   .campana-grande .cg-volver { margin-top: 0; }
 }
-/* Con alto de sobra, sin barras de desplazamiento sobre la imagen proyectada. En un celular acostado, con scroll. */
+/* Si el enlace ocupa más renglones, que se pueda llegar hasta el último. */
 @media (min-width: 900px) and (min-height: 560px) {
-  .campana-grande.sala { overflow: hidden; }
+  .campana-grande.sala:not(:has(.cpo-enlace-qr:not([hidden]))) { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
