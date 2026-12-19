@@ -41,10 +41,19 @@ async function textosDelArmado(f: string): Promise<string> {
   return json;
 }
 
-/** El cuerpo de una página como sale del armado: sin sus scripts de código y con su bloque de textos. */
-async function cuerpo(f: string): Promise<string> {
-  const delHtml = /<body[^>]*>([\s\S]*)<\/body>/.exec(readFileSync(join(process.cwd(), f), "utf8"))?.[1]?.replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
-  return `${delHtml}<script type="application/json" id="textos">${await textosDelArmado(f)}</script>`;
+/**
+ * Pone en la prueba el cuerpo de una página como sale del armado: sin sus scripts de código y con su bloque de textos. La
+ * página la lee el navegador (`DOMParser`), que reconoce todo `script` como lo escriba la página, y sus nodos pasan al
+ * documento de la prueba tal cual. El bloque de textos se arma como elemento, sin escribir HTML.
+ */
+async function montarPagina(f: string): Promise<void> {
+  const leida = new DOMParser().parseFromString(readFileSync(join(process.cwd(), f), "utf8"), "text/html");
+  for (const s of Array.from(leida.getElementsByTagName("script"))) s.remove();
+  const textos = document.createElement("script");
+  textos.type = "application/json";
+  textos.id = "textos";
+  textos.textContent = await textosDelArmado(f);
+  document.body.replaceChildren(...Array.from(leida.body.childNodes, (n) => document.importNode(n, true)), textos);
 }
 
 /** La página pinta con los textos del armado, no con las claves sueltas. */
@@ -78,7 +87,7 @@ afterEach(() => {
 describe("el celular de quien se anota en un evento", () => {
   it("abrir la lista y buscarse no pide nada", async () => {
     history.replaceState(null, "", "/lista.html#p=lista");
-    document.body.innerHTML = await cuerpo("lista.html");
+    await montarPagina("lista.html");
     guardia = abrirGuardia();
     await import("./lista");
     await conSusTextos();
@@ -95,7 +104,7 @@ describe("el celular de quien se anota en un evento", () => {
     const ganadores = (V.cases.find((c) => c.k === 1)?.winners ?? []).map((i) => V.list[i] as string);
     const hash = await encodeEvento("Meetup de diciembre", [{ v: 1, names: [...V.list], round: V.quicknet.round, signature: V.quicknet.signature, prize: "Una mochila", ganadores }]);
     history.replaceState(null, "", `/evento.html${hash.startsWith("#") ? hash : `#${hash}`}`);
-    document.body.innerHTML = await cuerpo("evento.html");
+    await montarPagina("evento.html");
     guardia = abrirGuardia();
     await import("./evento");
     await conSusTextos();
