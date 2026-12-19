@@ -1,20 +1,17 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * La guardia contra los métodos que los Safari viejos no traen en la herramienta de quien organiza (la portada, el
- * panel, la espera, el sello, el pago y la sala). Lee como texto los archivos de esos caminos, sin sus comentarios ni
+ * La guardia cubre la herramienta de quien organiza y el código compartido con `participar.html` en las
+ * carpetas vigiladas. Lee como texto los archivos de esos caminos, sin sus comentarios ni
  * sus cadenas, y falla si vuelve a aparecer `Object.hasOwn`, `.at(`, `replaceAll(` o `AbortSignal.timeout`.
  *
  * Límite aceptado: `.at(` también marca un método propio que se llame `at` (por ejemplo `crown.at(t)` en `src/games/`).
  * Si un archivo vigilado llega a tener uno, se renombra el método: no se agrega una excepción.
  *
- * El recorrido mira carpetas enteras, no un archivo por archivo: un archivo nuevo queda cubierto solo. La página del
- * celular de quien se anota queda afuera (`participar.html`): sus archivos se arreglan en otros pedidos y van como
- * excepciones con su razón escrita. Los archivos de `src/sala/` se vigilan todos: los dos que entran en esa página no usan
- * ninguno de los métodos.
+ * El recorrido mira carpetas enteras, no un archivo por archivo: un archivo nuevo queda cubierto solo.
  */
 
 const SRC = fileURLToPath(new URL(".", import.meta.url));
@@ -39,20 +36,6 @@ const PROHIBIDOS: readonly Prohibido[] = [
   { buscar: /\[\s*["'`]replaceAll["'`]\s*\]/, usar: "texto.split(buscado).join(nuevo)", conCadenas: true },
   { buscar: /\.at\s*(<[^>]*>)?\s*\(/, usar: "arr[arr.length - 1]" },
 ];
-
-/**
- * Los siete archivos de `src/stellar/` que entran en la página del celular de quien se anota: se arreglan en sus propios
- * pedidos (el de la activación de la cuenta) y no pueden recibir el módulo nuevo sin subir el peso de esa página.
- */
-const EXCEPCIONES_STELLAR: ReadonlySet<string> = new Set([
-  "stellar/alta-api.ts",
-  "stellar/alta-oferta.ts",
-  "stellar/cofirma-regla.ts",
-  "stellar/pago-portero.ts",
-  "stellar/patrocinador.ts",
-  "stellar/wallet-lite.ts",
-  "stellar/wallet-pollar.ts",
-]);
 
 /** Archivos sueltos que se miran además de las carpetas. */
 const SUELTOS: readonly string[] = ["logo-guardado.ts", "pedido-con-plazo.ts"];
@@ -279,30 +262,23 @@ function usosProhibidos(texto: string): string[] {
 
 /** Los archivos que mira la guardia, con rutas relativas a `src/`. */
 function archivosVigilados(): string[] {
-  const relativa = (ruta: string): string => relative(SRC, ruta).split(sep).join("/");
   return [
     ...archivosTs(join(SRC, "ui")),
-    ...archivosTs(join(SRC, "stellar")).filter((ruta) => !EXCEPCIONES_STELLAR.has(relativa(ruta))),
+    ...archivosTs(join(SRC, "stellar")),
     ...archivosTs(join(SRC, "sala")),
     ...archivosTs(join(SRC, "equipos")),
     ...SUELTOS.map((nombre) => join(SRC, nombre)),
   ].sort();
 }
 
-describe("los métodos que los Safari viejos no traen, en la herramienta de quien organiza", () => {
-  it("no aparecen en los archivos de la portada, el panel, la espera, el sello, el pago ni la sala", () => {
+describe("los métodos que los Safari viejos no traen", () => {
+  it("no aparecen en las carpetas vigiladas, incluido todo src/stellar/", () => {
     const encontrados: string[] = [];
     for (const ruta of archivosVigilados()) {
       const relativa = relative(SRC, ruta).split(sep).join("/");
       encontrados.push(...usosProhibidos(readFileSync(ruta, "utf8")).map((uso) => `${relativa}:${uso}`));
     }
     expect(encontrados, encontrados.join("\n")).toEqual([]);
-  });
-
-  it("las excepciones de src/stellar/ solo nombran archivos que existen", () => {
-    for (const excepcion of EXCEPCIONES_STELLAR) {
-      expect(existsSync(join(SRC, excepcion)), `la excepción ${excepcion} ya no existe`).toBe(true);
-    }
   });
 
   it("la guardia ignora los comentarios y las cadenas al buscar", () => {
@@ -397,8 +373,7 @@ describe("los métodos que los Safari viejos no traen, en la herramienta de quie
 
 /**
  * `docs/architecture.md` dice desde qué navegadores anda cada página. Lo que dice no se puede quedar viejo sin que nadie lo
- * note: si cambia el `target` del armado, o si una de las excepciones de `src/stellar/` deja de usar un método que los Safari
- * viejos no traen (o suma uno), el texto se vuelve a medir.
+ * note: si cambia el `target` del armado, el texto se vuelve a medir.
  */
 describe("docs/architecture.md: desde qué navegadores anda cada página", () => {
   const raiz = join(SRC, "..");
@@ -416,14 +391,6 @@ describe("docs/architecture.md: desde qué navegadores anda cada página", () =>
     const target = /build:\s*\{[^}]*?target:\s*"([^"]+)"/.exec(config)?.[1];
     expect(target, "el target de build en vite.config.ts").toBeDefined();
     expect(seccion()).toContain(`build.target: "${target}"`);
-  });
-
-  it("nombra cada archivo excepcionado de src/stellar/ que todavía usa un método que los Safari viejos no traen", () => {
-    const sinNombrar = [...EXCEPCIONES_STELLAR].filter((ruta) => {
-      const usos = usosProhibidos(readFileSync(join(SRC, ruta), "utf8")).filter((uso) => !uso.includes("replaceAll"));
-      return usos.length > 0 && !seccion().includes(`src/${ruta}`);
-    });
-    expect(sinNombrar).toEqual([]);
   });
 
   it("la tabla da una versión de Safari, de Chrome y de Firefox en cada fila", () => {
