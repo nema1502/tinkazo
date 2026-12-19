@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { type Guardia, type Pendiente, LO_QUE_HOY_NO_CUMPLE, SHOW_DEL_SORTEO, abrirGuardia, comprobarElMomento, problemasDeLaLista, recorrerElToque } from "./ayuda-de-pruebas-momento";
+
+/**
+ * La guardia del momento del sorteo (`ayuda-de-pruebas-momento.ts`) ve cada cosa que la regla no deja aparecer después del toque,
+ * deja pasar lo que vale (lo que ya se veía, el desbloqueo de una llave preparada, la billetera antes del show, el show mismo), y
+ * la lista de lo que hoy no cumple solo puede achicarse.
+ */
+
+let guardia: Guardia | null = null;
+const abrir = (o: Parameters<typeof abrirGuardia>[0] = {}): Guardia => (guardia = abrirGuardia(o));
+/** Los avisos del observador llegan en una microtarea: se espera a que pasen. */
+const calma = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+afterEach(() => {
+  guardia?.soltar();
+  guardia = null;
+  document.body.innerHTML = "";
+});
+
+describe("lo que la guardia ve", () => {
+  it("una ventana de la página que aparece, una sola vez aunque tenga fondo y tarjeta", async () => {
+    const g = abrir();
+    document.body.innerHTML = `<div class="modal-back"><div role="dialog" aria-modal="true">Hola</div></div>`;
+    await calma();
+    expect(g.soltar().map((a) => a.que)).toEqual(["dialogo"]);
+  });
+
+  it("una ventana que ya se veía antes del toque no es nueva, y una escondida que se muestra sí", async () => {
+    document.body.innerHTML = `<div role="dialog" id="vieja">Antes</div><div role="dialog" id="escondida" hidden>Después</div>`;
+    const g = abrir();
+    (document.getElementById("escondida") as HTMLElement).hidden = false;
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([expect.stringContaining("#escondida")]);
+  });
+
+  it("window.open, alert, confirm, prompt, compartir y los permisos", async () => {
+    const g = abrir();
+    window.open("https://example.org");
+    window.alert("hola");
+    window.confirm("¿seguro?");
+    window.prompt("¿nombre?");
+    await navigator.share({ url: "https://example.org" }).catch(() => undefined);
+    await (globalThis as unknown as { Notification: { requestPermission: () => Promise<string> } }).Notification.requestPermission();
+    expect(g.soltar().map((a) => a.que)).toEqual(["ventana", "alerta", "alerta", "alerta", "compartir", "permiso"]);
+  });
+
+  it("crear una llave siempre, y pedir una sin preparar; con la llave preparada, el desbloqueo vale", async () => {
+    const sin = abrir();
+    await navigator.credentials.create({}).catch(() => undefined);
+    await navigator.credentials.get({}).catch(() => undefined);
+    expect(sin.soltar().map((a) => a.que)).toEqual(["crear-llave", "llave-sin-preparar"]);
+    const con = abrir({ llavePreparada: true });
+    await navigator.credentials.get({}).catch(() => undefined);
+    expect(con.soltar()).toEqual([]);
+    expect(con.desbloqueos).toBe(1);
+  });
+
+  it("un cambio de página: una ruta nueva o un enlace a otra página", async () => {
+    const g = abrir();
+    history.pushState(null, "", "#sortear");
+    history.pushState(null, "", "/otra.html");
+    const a = document.createElement("a");
+    a.href = "/compra.html";
+    document.body.append(a);
+    a.click();
+    expect(g.soltar().map((x) => x.que)).toEqual(["pagina", "pagina"]);
+    history.replaceState(null, "", "/");
+  });
+
+  it("una oferta o un pago nuevo a la vista, y no un botón cualquiera", async () => {
+    const g = abrir();
+    document.body.innerHTML = `<button>Volver</button><button>Ver el comprobante</button><button>Comprá sorteos</button><a href="#">Usar un cupón</a><button>Pay the prize</button>`;
+    await calma();
+    expect(g.soltar().map((a) => a.que)).toEqual(["oferta", "oferta", "oferta"]);
+  });
+
+  it("cada forma de ofrecer más sorteos, un plan o un pago, en los dos idiomas", async () => {
+    const ofertas = [
+      "Sumá sorteos",
+      "Recargar",
+      "Ver los planes",
+      "Conseguí más sorteos",
+      "Elegí un paquete",
+      "Cargar saldo",
+      "Canjear código",
+      "Suscribite",
+      "Pasate a Premium",
+      "Top up",
+      "Get more draws",
+      "Subscribe",
+    ];
+    const g = abrir();
+    document.body.innerHTML = ["Volver", "Cerrar", "Ver el comprobante", "Otro premio", "Sortear de nuevo", ...ofertas].map((o) => `<button>${o}</button>`).join("");
+    await calma();
+    expect(g.soltar().map((a) => a.detalle.replace(/^button "(.*)"$/, "$1"))).toEqual(ofertas);
+  });
+
+  it("una pregunta que no viene en una ventana, y no una que ya estaba", async () => {
+    document.body.innerHTML = `<p id="vieja">¿Estás en la lista?</p><p id="cambia">Listo</p>`;
+    const g = abrir();
+    (document.getElementById("cambia") as HTMLElement).textContent = "¿Querés guardar tu cuenta para la próxima?";
+    const nueva = document.createElement("p");
+    nueva.textContent = "Save your account first?";
+    document.body.append(nueva);
+    const dicho = document.createElement("p");
+    dicho.textContent = "Se guarda solo.";
+    document.body.append(dicho);
+    await calma();
+    expect(g.soltar().map((a) => [a.que, a.detalle])).toEqual([
+      ["pregunta", expect.stringContaining("#cambia")],
+      ["pregunta", expect.stringContaining("Save your account")],
+    ]);
+  });
+
+  it("la ventana de una billetera propia: vale antes del show, no durante el anuncio", () => {
+    const antes = abrir({ billeteraPermitida: true });
+    antes.anotar({ que: "billetera", detalle: "aprobar el sello" });
+    expect(antes.soltar()).toEqual([]);
+    const durante = abrir();
+    durante.anotar({ que: "billetera", detalle: "aprobar la grabación" });
+    expect(durante.soltar().map((a) => a.que)).toEqual(["billetera"]);
+  });
+
+  it("solo el show mismo queda exento: una ventana, un fondo o un role=dialog metido adentro cuenta", async () => {
+    const g = abrir({ parteDelShow: SHOW_DEL_SORTEO });
+    document.body.innerHTML =
+      `<div class="pantalla" role="dialog" aria-modal="true"><div class="modal-back"><div role="dialog">Adentro de la grande</div></div></div>` +
+      `<div class="espera" role="dialog"><section role="dialog" id="en-la-espera">Adentro de la espera</section></div>` +
+      `<div class="cortina"><dialog open id="en-la-cortina">Adentro de la cortina</dialog></div>` +
+      `<div id="stadium"><div role="alertdialog" id="en-el-estadio">Adentro del estadio</div></div>`;
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([
+      expect.stringContaining("modal-back"),
+      expect.stringContaining("#en-la-espera"),
+      expect.stringContaining("#en-la-cortina"),
+      expect.stringContaining("#en-el-estadio"),
+    ]);
+  });
+
+  it("el show no es nuevo; en el resultado en grande, un aviso o un botón que no estaba sí lo es", async () => {
+    const g = abrir({ parteDelShow: ".pantalla, .espera", grande: ".pantalla" });
+    document.body.innerHTML = `<div class="espera" role="dialog">Espera</div><div class="pantalla" role="dialog"><button data-cerrar>Cerrar</button><p class="linea" hidden></p></div>`;
+    await calma();
+    expect(g.apariciones).toEqual([]);
+    const linea = document.querySelector(".linea") as HTMLElement;
+    linea.hidden = false;
+    linea.setAttribute("role", "alert");
+    linea.innerHTML = "No se pudo <button>Guardar el sorteo</button>";
+    await calma();
+    expect(g.soltar().map((a) => a.que)).toEqual(["aviso-en-grande", "aviso-en-grande"]);
+  });
+});
+
+describe("la lista de lo que hoy no cumple", () => {
+  const lista: Pendiente[] = [{ caso: "un caso", que: "dialogo", donde: /Hola/, issue: "#1", nota: "una ventana" }];
+
+  it("lo anotado que aparece pasa", () => {
+    expect(() => comprobarElMomento("un caso", [{ que: "dialogo", detalle: 'div "Hola"' }], lista)).not.toThrow();
+  });
+
+  it("lo nuevo falla y pide anotarlo con su issue", () => {
+    expect(() => comprobarElMomento("un caso", [{ que: "dialogo", detalle: 'div "Hola"' }, { que: "ventana", detalle: "window.open()" }], lista)).toThrow(/apareció ventana/);
+  });
+
+  it("lo anotado que dejó de aparecer falla y pide sacarlo: la lista solo se achica", () => {
+    expect(() => comprobarElMomento("un caso", [], lista)).toThrow(/Sacá esa entrada/);
+  });
+
+  it("cada entrada lleva el número de su issue, y no hay dos iguales", () => {
+    expect(problemasDeLaLista(LO_QUE_HOY_NO_CUMPLE)).toEqual([]);
+    for (const p of LO_QUE_HOY_NO_CUMPLE) expect(p.issue).toMatch(/^#[1-9]\d*$/);
+  });
+
+  it("una entrada sin el número de su issue no entra: la lista entera falla", () => {
+    const sinNumero = [...lista, { caso: "otro caso", que: "dialogo", donde: /Chau/, issue: "SIN ISSUE", nota: "algo sin issue" } as unknown as Pendiente];
+    expect(problemasDeLaLista(sinNumero)).toEqual([expect.stringContaining("sin el número de su issue")]);
+    expect(() => comprobarElMomento("un caso", [{ que: "dialogo", detalle: 'div "Hola"' }], sinNumero)).toThrow(/sin el número de su issue/);
+    const repetida = [...lista, { ...lista[0], nota: "otra vez" } as Pendiente];
+    expect(problemasDeLaLista(repetida)).toEqual([expect.stringContaining("dos veces")]);
+  });
+});
+
+describe("el tramo del toque, hasta un estado final", () => {
+  /** Una ventana como las del sitio, que se cierra con su cruz y avisa. */
+  const ventana = (titulo: string): Promise<void> =>
+    new Promise((r) => {
+      const back = document.createElement("div");
+      back.className = "modal-back";
+      back.innerHTML = `<div role="dialog" aria-modal="true"><h2>${titulo}</h2><button data-dlg="x">Cerrar</button></div>`;
+      back.querySelector("button")?.addEventListener("click", () => {
+        back.remove();
+        r();
+      });
+      document.body.append(back);
+    });
+
+  it("no corta en la primera ventana: la cierra como quien no quiere seguir y mira lo que viene", async () => {
+    const g = abrir();
+    const tramo = await recorrerElToque(async () => {
+      await ventana("Dejá tu cuenta lista");
+      await ventana("Este sorteo cuenta");
+    });
+    expect(tramo.cerradas).toEqual(["Dejá tu cuenta lista", "Este sorteo cuenta"]);
+    expect(g.soltar().map((a) => a.detalle)).toEqual([expect.stringContaining("Dejá tu cuenta lista"), expect.stringContaining("Este sorteo cuenta")]);
+  });
+
+  it("lo que aparece justo después de terminar también es del tramo", async () => {
+    const g = abrir();
+    await recorrerElToque(async () => {
+      setTimeout(() => document.body.append(Object.assign(document.createElement("button"), { textContent: "Comprá sorteos" })), 0);
+    });
+    expect(g.soltar().map((a) => a.que)).toEqual(["oferta"]);
+  });
+
+  it("si el toque se cuelga, lo dice con lo que quedó a la vista", async () => {
+    await expect(recorrerElToque(() => new Promise(() => undefined), { topeMs: 200, motivo: () => "Sellar dice Sellando" })).rejects.toThrow(/se colgó.*ninguna ventana.*Sellar dice Sellando/);
+  });
+
+  it("si una ventana no se deja cerrar, lo dice con su título", async () => {
+    const toque = (): Promise<void> =>
+      new Promise(() => {
+        document.body.insertAdjacentHTML("beforeend", `<div role="dialog"><h2>Sin salida</h2></div>`);
+      });
+    await expect(recorrerElToque(toque, { quietoMs: 10 })).rejects.toThrow(/Sin salida no se deja cerrar/);
+  });
+});
