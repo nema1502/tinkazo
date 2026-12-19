@@ -2,10 +2,11 @@ import "../equipos/equipos.css";
 import { equiposActivo } from "../equipos/bandera";
 import { descifrarEquipo, revisarEquipo } from "../equipos/datos";
 import { enlaceDeRegistro } from "../equipos/enlace";
-import { LAB_FIRMAR, type Aprobacion, aprobarYEnviar } from "../equipos/envio";
+import { type Aprobacion, aprobarYEnviar, cuponesConLaCuentaDeGoogle } from "../equipos/envio";
+import { nombreDelEvento, vistaDelEvento } from "../equipos/evento";
 import { type Evidencia, accionSugerida, contarPorEstado, estadoEfectivo, listaDesdeCupones, paraDarCupon } from "../equipos/estado";
 import { type OpcionesDeHorizon, type Pago, cuentasActivas, cuponesEnviados, leerCuenta, pagosDeLaCuenta, quedaPorLeer } from "../equipos/horizon";
-import { type ConfigEquipos, type DatosDeEquipo, type Equipo, ES_CUENTA, EVENTO_POR_DEFECTO, cuentaCorta, esCuenta, esCuentaPendiente, esEstado, eventoValido, rango } from "../equipos/modelo";
+import { type ConfigEquipos, type DatosDeEquipo, type Equipo, ES_CUENTA, cuentaCorta, esCuenta, esCuentaPendiente, esEstado, rango } from "../equipos/modelo";
 import { horaValida, instanteDelSorteo } from "../equipos/pantalla-stand";
 import { type LecturaDeSorteos, cuentasQueYaSortearon } from "../equipos/sorteos";
 import { type PedidoDeCupones, type TransaccionDeCupones, armarCupones, tandas } from "../equipos/transacciones";
@@ -19,6 +20,8 @@ import { type DatosDePantalla, type DepsDePantalla, type PantallaDelStand, crear
 import { pintarQr, precargarQr } from "./qr";
 import { listaBloqueada, setList } from "./participants";
 import { avisarError } from "../errores/aviso";
+import { type Mandado, mandarTexto } from "./mandar";
+import { puedeCambiarDeModo } from "./modo-ui";
 
 /**
  * Los equipos con cupón, en la pantalla de quien organiza (Space Apps y parecidos). Detrás de la bandera
@@ -51,6 +54,8 @@ const CLAVE = "tinkazo.equipos.sala";
 const LISTA_DE_EQUIPOS_PUESTA = "tinkazo:lista-de-equipos";
 const REVISAR_CADA_MS = 20_000;
 const PAUSA_TRAS_ENVIAR_MS = 4_000;
+/** Lo que se espera a una tanda que quedó en camino antes de dejar armar otra para los mismos equipos. */
+const EN_CAMINO_MS = 60_000;
 /** Si la lectura de los pagos quedó a medias por su tope, la próxima va a los pocos segundos, sin pasarse del límite de Horizon. */
 const SEGUIR_LEYENDO_MS = 5_000;
 
@@ -64,8 +69,25 @@ export interface DepsDelPanel {
   tx: (clave: string) => string;
   /** La cuenta con que se entró, para proponerla como cuenta del evento. */
   cuentaDeLaSesion: () => string | null;
-  /** Abre la ventana de entrar. Sin esto, se pide la cuenta en su campo. */
-  entrar?: () => void;
+  /**
+   * Abre la ventana de entrar. Sin esto, se pide la cuenta en su campo. `volverA`: el botón a la vista que recibe el foco al
+   * cerrarla. `billetera`: la ventana abre con las otras formas de entrar a la vista, para conectar una billetera.
+   */
+  entrar?: (volverA?: HTMLElement, billetera?: boolean) => void;
+  /**
+   * Pasa la pestaña a Prueba con el registro a la vista (`?equipos` sigue en la dirección). `false` si no se puede cambiar
+   * de modo ahora (se está sellando o hay un sorteo sellado esperando). Es la salida de la cuenta de Google en Oficial.
+   */
+  pasarAPrueba?: () => Promise<boolean>;
+  /** Si ahora se puede cambiar de modo. Sin esto, se puede: si no, `pasarAPrueba` lo dice al tocar. */
+  puedePasarAPrueba?: () => boolean;
+  /**
+   * Manda un mensaje a otra persona: el compartir del teléfono o WhatsApp con el mensaje escrito (`mandar.ts`). Dice cómo
+   * salió: `cancelado` si se cerró la hoja de compartir, `copy` o `null` si el navegador no dejó abrir WhatsApp.
+   */
+  mandar?: (texto: string) => Promise<Mandado>;
+  /** Si la sesión es de una cuenta de Google o de correo: en Oficial esa cuenta no da cupones (`envio.ts`). */
+  cuentaDeGoogle?: () => boolean;
   crearSala: () => Promise<Sala>;
   cerrarSala: (s: Sala) => Promise<boolean>;
   configurar: (s: Sala, c: ConfigEquipos) => Promise<boolean>;
@@ -106,7 +128,13 @@ export function depsReales(): DepsDelPanel {
   return {
     tx: t,
     cuentaDeLaSesion: () => activeWallet()?.address ?? null,
-    entrar: () => void import("./wallet-ui").then((m) => m.openPicker({ volverA: document.getElementById("eq-abrir") ?? undefined })),
+    cuentaDeGoogle: () => (activeWallet() as { submitsItself?: boolean } | null)?.submitsItself === true,
+    entrar: (volverA, billetera) =>
+      void import("./wallet-ui").then((m) => m.openPicker({ volverA: volverA ?? document.getElementById("eq-abrir") ?? undefined, ...(billetera ? { otras: true } : {}) })),
+    pasarAPrueba: () => import("./modo-ui").then((m) => m.pasarAModo("testnet")),
+    puedePasarAPrueba: puedeCambiarDeModo,
+    // En el mismo toque: el compartir del teléfono no espera a que baje otro archivo.
+    mandar: mandarTexto,
     crearSala: () => crearSala(),
     cerrarSala: (s) => cerrarSala(s),
     configurar: (s, c) => configurarRegistro(s, c),
@@ -120,7 +148,7 @@ export function depsReales(): DepsDelPanel {
     activas: (cs) => cuentasActivas(cs, horizon),
     leerCuenta: (c) => leerCuenta(c, horizon),
     armar: armarCupones,
-    aprobar: (xdr, origen) => aprobarYEnviar(xdr, origen, { billetera: activeWallet(), passphrase: network.networkPassphrase }),
+    aprobar: (xdr, origen) => aprobarYEnviar(xdr, origen, { billetera: activeWallet(), passphrase: network.networkPassphrase, red: network.name }),
     listaCerrada: () => listaBloqueada(),
     ponerLista: (texto) => {
       if (listaBloqueada()) return false;
@@ -177,6 +205,8 @@ interface Guardada {
   hora?: string;
   /** El instante del sorteo que salió de esa hora cuando se fijó, para que no cambie al pasar la medianoche. */
   instante?: number;
+  /** Se abrió con la cuenta de Google como cuenta del evento: en Oficial, ese registro no da cupones con ninguna otra cuenta. */
+  deGoogle?: boolean;
 }
 
 type Ocupado = "" | "revisando" | "cupones";
@@ -211,7 +241,6 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   let ocupado: Ocupado = "";
   let mensaje = "";
   let progreso = "";
-  let xdr: { texto: string; porque: "pollar" | "otra-cuenta" | "sin-billetera" } | null = null;
   let ultimaTransaccion = "";
   /** `pagos`: los cupones no se pudieron mirar enteros; `leyendo`: porque falta leer, no porque la red falló. */
   let avisos = { pagos: false, leyendo: false, sorteos: false, truncado: false };
@@ -219,6 +248,18 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   let pararReloj: (() => void) | null = null;
   let qrDe = "";
   let enlaceCopiado = false;
+  /**
+   * Si copiar o mandar el enlace no salió: queda a la vista para llevarlo a mano, con lo que pasó. `copiar`: no se pudo
+   * copiar. `cancelado`: se cerró la hoja de compartir. `bloqueado`: el navegador no dejó abrir WhatsApp. `copiado`: tampoco
+   * abrió, pero quedó copiado.
+   */
+  let enlaceSinCopiar: false | "copiar" | "cancelado" | "bloqueado" | "copiado" = false;
+  /** Lo último que se anunció de lo que la cuenta no puede hacer: se dice de nuevo solo si cambia (`#eq-cuenta-aviso`). */
+  let avisoDeCuenta = "";
+  /** El registro se abrió con la cuenta de Google como cuenta del evento (ver `registroSinCupones`). */
+  let deGoogle = false;
+  /** Una tanda que quedó en camino: hasta que llega o pasa `EN_CAMINO_MS`, otro toque no arma otra para los mismos. */
+  let enCamino: { cuentas: string[]; hasta: number } | null = null;
   /** Para no pisar un envío con la lectura periódica. */
   let revisandoYa: Promise<void> | null = null;
   /** La hora del sorteo que fijó quien organiza, para la pantalla del stand. */
@@ -250,14 +291,25 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     `</fieldset>` +
     // Lo que pide la opción elegida, recién al elegirla (ficha.css la muestra solo con Los que sortean marcada).
     `<p class="eq-modo-linea" data-ico="info" aria-hidden="true" data-eq="eqModoSorteoCorta"></p>` +
-    // Los dos vienen puestos: el evento y la cuenta con que se entró. Se abren solos si falta alguno (`abrir`).
+    // La cuenta con que se entró viene puesta, y el nombre del evento es opcional. Se abren solos si falta la cuenta (`abrir`).
     `<details class="mas eq-mas" id="eq-mas"><summary data-ico="ajustes" data-eq="masOpciones"></summary>` +
-    `<div class="field"><label for="eq-evento" data-eq="eqEvento"></label><input id="eq-evento" type="text" maxlength="19" autocomplete="off" spellcheck="false" /><small data-eq="eqEventoAyuda"></small></div>` +
+    `<div class="field"><label for="eq-evento" data-eq="eqEvento"></label><input id="eq-evento" type="text" maxlength="60" autocomplete="off" aria-describedby="eq-evento-vista" /><small id="eq-evento-vista"></small></div>` +
     `<div class="field"><label for="eq-cuenta" data-eq="eqCuentaEvento"></label><input id="eq-cuenta" type="text" maxlength="56" autocomplete="off" spellcheck="false" class="mono" /><small data-eq="eqCuentaEventoAyuda"></small></div>` +
     `</details>` +
     `<button class="primary" type="button" id="eq-abrir" data-eq="eqAbrir"></button>` +
     `</div>` +
+    // Lo que esta cuenta no puede hacer se dice antes de dar cupones, nunca a la mitad (issue 583): con el registro por
+    // abrir y con el registro abierto, con sus dos salidas. Abrir el registro sigue siendo lo principal.
+    `<div class="eq-google" id="eq-google-caja" hidden>` +
+    `<p class="note" id="eq-google" data-ico="info"></p>` +
+    `<div class="row">` +
+    `<button class="ghost" type="button" id="eq-billetera"></button>` +
+    `<button class="ghost" type="button" id="eq-prueba"></button>` +
+    `</div>` +
+    `</div>` +
     `<p class="ss-error" id="eq-error" role="status" hidden></p>` +
+    // Lo que la cuenta no puede hacer, para el lector de pantalla: siempre en la página, y escrito solo cuando cambia.
+    `<p class="sr-only" id="eq-cuenta-aviso" role="status" aria-live="polite"></p>` +
     `<div id="eq-sala" hidden>` +
     `<div class="ss-qr">` +
     `<img id="eq-qr" alt="" />` +
@@ -267,12 +319,19 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     `<p class="eq-resumen" id="eq-resumen"></p>` +
     `<div class="row">` +
     `<button class="ghost" type="button" id="eq-pantalla" aria-haspopup="dialog" data-eq="eqStAbrir"></button>` +
+    `<button class="ghost" type="button" id="eq-mandar" data-eq="eqMandarEnlace" hidden></button>` +
     `<button class="ghost" type="button" id="eq-copiar" data-eq="eqCopiarEnlace"></button>` +
     `<button class="ghost" type="button" id="eq-cerrar" data-eq="eqCerrar"></button>` +
     `</div>` +
     `</div>` +
     `</div>` +
+    `<div class="field eq-enlace-ver" id="eq-enlace-ver" hidden><label for="eq-enlace-campo" id="eq-enlace-por"></label><input id="eq-enlace-campo" type="text" readonly class="mono" /></div>` +
     `<div class="field eq-hora"><label for="eq-hora" data-eq="eqStHora"></label><input id="eq-hora" type="time" step="60" /><small data-eq="eqStHoraAyuda"></small></div>` +
+    // Si la cuenta abierta no es la del evento, se dice antes de tocar Dar cupones, con el botón para entrar con ella.
+    `<div class="eq-google" id="eq-entrar-caja" hidden>` +
+    `<p class="note" data-ico="info" data-eq="eqErrEntrarConLaCuenta"></p>` +
+    `<div class="row"><button class="ghost" type="button" id="eq-entrar" data-eq="eqEntrarConLaCuenta"></button></div>` +
+    `</div>` +
     `<div class="eq-acciones row">` +
     `<button class="ghost" type="button" id="eq-aceptar-todos" hidden></button>` +
     `<button class="ghost" type="button" id="eq-dar"></button>` +
@@ -280,15 +339,6 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     `<button class="mini" type="button" id="eq-revisar" data-eq="eqRevisar"></button>` +
     `</div>` +
     `<p class="note" id="eq-progreso" role="status" aria-live="polite" hidden></p>` +
-    `<div class="eq-xdr" id="eq-xdr" hidden>` +
-    `<p class="note" id="eq-xdr-porque"></p>` +
-    `<details class="eq-xdr-detalle"><summary data-eq="eqXdrDetalle"></summary><h4 data-eq="eqXdrT"></h4><p class="note" data-eq="eqXdrPasos"></p>` +
-    `<textarea id="eq-xdr-texto" readonly rows="4" spellcheck="false" class="mono"></textarea>` +
-    `<div class="row"><button class="ghost" type="button" id="eq-xdr-copiar" data-eq="eqXdrCopiar"></button>` +
-    `<a class="ghost btn-like" id="eq-xdr-lab" href="${LAB_FIRMAR}" target="_blank" rel="noopener" data-eq="eqXdrLab"></a></div>` +
-    `</details>` +
-    `<div class="row"><button class="ghost" type="button" id="eq-xdr-ya" data-eq="eqXdrYa"></button></div>` +
-    `</div>` +
     `<p class="note" data-eq="eqEtiquetaNota"></p>` +
     `<ul class="eq-equipos" id="eq-equipos"></ul>` +
     `<div class="ss-revisar" id="eq-para-revisar" hidden><h4 data-eq="eqParaRevisar"></h4><p class="note" data-eq="eqParaRevisarB"></p><ul class="eq-equipos" id="eq-para-revisar-lista"></ul></div>` +
@@ -300,7 +350,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
 
   function guardar(): void {
     try {
-      if (sala && config) deps.almacen.setItem(CLAVE, JSON.stringify({ sala, red: network.name, config, dejados: [...dejados], hora, ...(instante === null ? {} : { instante }) } satisfies Guardada));
+      if (sala && config)
+        deps.almacen.setItem(CLAVE, JSON.stringify({ sala, red: network.name, config, dejados: [...dejados], hora, ...(instante === null ? {} : { instante }), ...(deGoogle ? { deGoogle } : {}) } satisfies Guardada));
       else deps.almacen.removeItem(CLAVE);
     } catch {
       /* sin almacenamiento, el registro dura lo que la página */
@@ -325,6 +376,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
         dejados: Array.isArray(x.dejados) ? x.dejados.filter((n): n is number => typeof n === "number") : [],
         hora: typeof x.hora === "string" && horaValida(x.hora) ? x.hora : "",
         ...(typeof x.instante === "number" && Number.isFinite(x.instante) ? { instante: x.instante } : {}),
+        ...(x.deGoogle === true ? { deGoogle: true } : {}),
       };
     } catch {
       return null;
@@ -490,17 +542,53 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
 
   /* ------------------------------------------------------------- las acciones */
 
+  /** Con la cuenta de Google en Oficial no se pueden dar cupones (`envio.ts`): se dice antes de abrir el registro. */
+  const googleSinCupones = (): boolean => deps.cuentaDeGoogle?.() === true && !cuponesConLaCuentaDeGoogle(network.name);
+
+  /** Si la cuenta abierta ahora es la de Google y es la cuenta del evento. */
+  const sesionDeGoogleEs = (cuenta: string): boolean => deps.cuentaDeGoogle?.() === true && deps.cuentaDeLaSesion() === cuenta;
+
+  /**
+   * El registro abierto es de la cuenta de Google, y en este modo esa cuenta no da cupones. Entrar con otra cuenta no lo
+   * arregla: la cuenta del evento quedó fija al abrirlo. Queda armar otro. Se recuerda aunque después se entre con otra.
+   */
+  function registroSinCupones(): boolean {
+    if (!config || cuponesConLaCuentaDeGoogle(network.name)) return false;
+    if (!deGoogle && sesionDeGoogleEs(config.cuenta)) {
+      deGoogle = true;
+      guardar();
+    }
+    return deGoogle;
+  }
+
+  /** Bajo el nombre del evento, cómo va a salir: cortado, convertido, o la fecha si lo escrito no se puede usar. */
+  function pintarVistaDelEvento(): void {
+    const escrito = q<HTMLInputElement>("eq-evento").value;
+    const v = vistaDelEvento(escrito, new Date(deps.ahora()));
+    q("eq-evento-vista").textContent = v.tipo === "fecha" ? tx("eqEventoAyuda") : fmt(v.tipo === "descartado" ? "eqEventoDescartado" : "eqEventoVista", { nombre: v.nombre });
+  }
+
+  /** Pasa a Prueba, donde la cuenta de Google sí da cupones. Si ahora no se puede cambiar de modo, se dice por qué. */
+  async function armarEnPrueba(pasar: () => Promise<boolean>): Promise<void> {
+    const boton = q<HTMLButtonElement>("eq-prueba");
+    boton.disabled = true;
+    const paso = await pasar().catch(() => false);
+    boton.disabled = false;
+    if (!paso) aviso(tx("modeSwitchBlocked"));
+  }
+
   async function abrir(): Promise<void> {
-    const evento = q<HTMLInputElement>("eq-evento").value.trim();
+    // El nombre sale solo: lo escrito, convertido, o la fecha de hoy. Nunca se pide un formato.
+    const evento = nombreDelEvento(q<HTMLInputElement>("eq-evento").value, new Date(deps.ahora()));
     const cuenta = q<HTMLInputElement>("eq-cuenta").value.trim();
     const elegido = raiz.querySelector<HTMLInputElement>('input[name="eq-modo"]:checked')?.value;
     // Sin cuenta abierta no hay de dónde mandar los cupones: primero se entra, y al volver la cuenta ya está puesta.
-    if (!cuenta && !deps.cuentaDeLaSesion() && deps.entrar) return deps.entrar();
+    if (!cuenta && !deps.cuentaDeLaSesion() && deps.entrar) return deps.entrar(q("eq-abrir"));
     // Lo que falta está plegado: se abre para corregirlo.
-    if (!eventoValido(evento) || !esCuenta(cuenta)) q<HTMLDetailsElement>("eq-mas").open = true;
-    if (!eventoValido(evento)) return aviso(tx("eqErrEvento"));
+    if (!esCuenta(cuenta)) q<HTMLDetailsElement>("eq-mas").open = true;
     if (!esCuenta(cuenta)) return aviso(tx(ES_CUENTA.test(cuenta) ? "eqErrCuentaCopiada" : "eqErrCuenta"));
     const nuevo: ConfigEquipos = { modo: elegido === "cupon" ? "cupon" : "sorteo", evento, cuenta };
+    const conGoogle = sesionDeGoogleEs(cuenta);
     q<HTMLButtonElement>("eq-abrir").disabled = true;
     aviso(tx("eqAbriendo"));
     void deps.precargarQr();
@@ -524,6 +612,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     mensaje = "";
     sala = creada;
     config = nuevo;
+    deGoogle = conGoogle;
     guardar();
     escuchar(creada);
     pintar();
@@ -569,7 +658,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     entradasCubiertasPorLaUltimaLectura = 0;
     usandoLista = false;
     dejados.clear();
-    xdr = null;
+    enlaceSinCopiar = false;
+    deGoogle = false;
+    enCamino = null;
     progreso = "";
     ultimaTransaccion = "";
     hora = "";
@@ -637,6 +728,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     pintar();
   }
 
+  /** Lo que dice la etiqueta del enlace a la vista, según qué pasó. */
+  const POR_QUE_A_LA_VISTA = { copiar: "eqNoSeCopio", cancelado: "eqEnlaceNoSeMando", bloqueado: "eqEnlaceNoAbrio", copiado: "eqEnlaceYaCopiado" } as const;
+
   const MOTIVOS_DE_ENVIO: Record<string, string> = {
     "sin-destino": "eqErrSinDestino",
     "sin-saldo": "eqErrSinSaldo",
@@ -658,12 +752,16 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const s = sala;
     const c = config;
     if (!s || !c || ocupado === "cupones") return;
+    // Ninguna cuenta da cupones de este registro: se dice, y queda a la vista la salida (`eq-google-caja`).
+    if (registroSinCupones()) return aviso(tx("eqGoogleRegistro"));
     ocupado = "cupones";
-    xdr = null;
     mensaje = "";
     progreso = tx("eqDandoCupones");
     pintar();
     try {
+      // La cuenta del evento, antes que los cupones: si una tanda anterior entra entre las dos lecturas, o se ve su cupón,
+      // o la nueva lleva la secuencia de antes y la red no puede aceptar las dos. Al revés, saldría dos veces.
+      const cuenta = await deps.leerCuenta(c.cuenta);
       // Con lo último que dice la red: quién ya tiene el cupón, quién ya sorteó, qué cuentas existen.
       await revisar(true);
       if (sala !== s) return;
@@ -671,6 +769,14 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       if (avisos.pagos) {
         progreso = "";
         return sinPagosLeidos();
+      }
+      // Una tanda en camino que todavía no se ve: otro toque no arma otra para los mismos, hasta que llega o pasa el minuto.
+      if (enCamino) {
+        if (enCamino.cuentas.every((x) => evidencias.get(x)?.cupon) || deps.ahora() >= enCamino.hasta) enCamino = null;
+        else {
+          progreso = tx("eqCuponesEnCamino");
+          return;
+        }
       }
       const { listos, inactivos, malas, sinCuenta } = paraDarCupon(c.modo, lista(), evidencias);
       // Una cuenta mal escrita nunca entra a la tanda: haría fallar el cupón de todos. Se deja afuera y se dice cuál es.
@@ -684,7 +790,6 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
         return aviso([notaMalas, inactivos.length ? fmt("eqNoActivas", { n: inactivos.length }) : ""].filter(Boolean).join(" ") || tx("eqSinQuienDar"));
       }
       const tanda = tandas(listos)[0] ?? [];
-      const cuenta = await deps.leerCuenta(c.cuenta);
       if (cuenta === null) {
         progreso = "";
         return aviso(tx("eqErrRed"));
@@ -697,23 +802,44 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       progreso = tx("eqEnviandoCupones");
       pintar();
       const r = await deps.aprobar(hecha.xdr, c.cuenta);
-      if (r.tipo === "a-mano") {
-        xdr = { texto: r.xdr, porque: r.porque };
+      if (r.tipo === "fallo" && r.motivo === "con-google") {
+        // Ya entró con Google: otra ventana de entrar no la lleva a ningún lado. Se dice, y las dos salidas quedan a la
+        // vista (`eq-google-caja`): conectar una billetera o armar el registro en Prueba.
         progreso = "";
-        return pintar();
+        return aviso(tx("eqErrConGoogle"));
       }
-      if (r.tipo === "fallo") {
+      if (r.tipo === "fallo" && (r.motivo === "sin-billetera" || r.motivo === "otra-cuenta")) {
+        // Sin la cuenta que puede darlos, nada para pegar en otro lado: se dice y se abre la ventana de entrar.
         progreso = "";
-        const clave = MOTIVOS_DE_ENVIO[r.motivo] ?? "eqErrRechazada";
+        aviso(tx("eqErrEntrarConLaCuenta"));
+        // Al cerrar la ventana, el foco vuelve a Dar cupones, que está a la vista (Abrir el registro queda oculto).
+        deps.entrar?.(q("eq-dar"));
+        return;
+      }
+      // Un corte de conexión al mandar no dice si la red los recibió: la cuenta de Google pudo mandarlos antes del corte.
+      // Se mira la red antes de decir que no hay conexión, y si entraron, se dice que llegaron.
+      const sinSaber = r.tipo === "fallo" && r.motivo === "red";
+      const fallo = (motivo: string): void => {
+        progreso = "";
+        const clave = MOTIVOS_DE_ENVIO[motivo] ?? "eqErrRechazada";
         avisarError(clave, "pagar", r, "#eq-error");
-        return aviso(tx(clave));
-      }
-      ultimaTransaccion = r.hash;
+        aviso(tx(clave));
+      };
+      if (r.tipo === "fallo" && !sinSaber) return fallo(r.motivo);
+      // Quedó en camino: no se manda otra vez, se mira la red como después de mandar.
+      if (r.tipo === "enviado") ultimaTransaccion = r.hash;
       // Horizon tarda unos segundos en mostrar el pago: se mira hasta tres veces.
       for (let i = 0; i < 3; i++) {
         await deps.esperar(PAUSA_TRAS_ENVIAR_MS);
         await revisar(true);
         if (tanda.every((e) => evidencias.get(e.cuenta)?.cupon)) break;
+      }
+      if (sinSaber && !tanda.every((e) => evidencias.get(e.cuenta)?.cupon)) return fallo("red");
+      if (r.tipo === "en-camino" && !tanda.every((e) => evidencias.get(e.cuenta)?.cupon)) {
+        enCamino = { cuentas: tanda.map((e) => e.cuenta), hasta: deps.ahora() + EN_CAMINO_MS };
+        // Los que quedaron afuera se siguen nombrando: no se pierden detrás del aviso de que están saliendo.
+        progreso = notaMalas ? `${tx("eqCuponesEnCamino")} ${notaMalas}` : tx("eqCuponesEnCamino");
+        return;
       }
       const quedan = listos.length - tanda.length;
       const resultado = quedan > 0 ? fmt("eqCuponesTanda", { n: tanda.length, m: quedan }) : fmt("eqCuponesListos", { n: tanda.length });
@@ -883,6 +1009,32 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       (abierta && avisos.truncado ? tx("eqSorteosTruncado") : "");
     prog.textContent = nota;
     prog.hidden = !nota;
+    pintarVistaDelEvento();
+    // Un registro de la cuenta de Google en Oficial no da cupones con ninguna cuenta: entrar con Varial no se ofrece.
+    const deGoogleSinCupones = abierta && registroSinCupones();
+    const conGoogle = deGoogleSinCupones || googleSinCupones();
+    // El registro abierto es de otra cuenta, escrita a mano: se da conectando esa cuenta como billetera, y se dice antes.
+    const ajena = abierta && conGoogle && !deGoogleSinCupones;
+    // Si ahora no se puede cambiar de modo, el botón de Prueba queda apagado y se dice por qué, antes de tocarlo.
+    const bloqueado = !!deps.pasarAPrueba && deps.puedePasarAPrueba?.() === false;
+    const claveGoogle = deGoogleSinCupones ? "eqGoogleRegistro" : ajena ? "eqGoogleAjena" : "eqGoogleOficial";
+    q("eq-google-caja").hidden = !conGoogle;
+    q("eq-google").textContent = conGoogle ? [tx(claveGoogle), bloqueado ? tx("modeSwitchBlocked") : ""].filter(Boolean).join(" ") : "";
+    q("eq-billetera").hidden = !deps.entrar || deGoogleSinCupones;
+    q("eq-billetera").textContent = tx(ajena ? "eqConectarConVarial" : "eqEntrarConVarial");
+    q("eq-prueba").hidden = !deps.pasarAPrueba;
+    q<HTMLButtonElement>("eq-prueba").disabled = bloqueado;
+    // Con el registro abierto, Prueba arma otro: los equipos de este quedan en Oficial.
+    q("eq-prueba").textContent = tx(abierta ? "eqArmarOtroEnPrueba" : "eqArmarEnPrueba");
+    // La cuenta abierta no es la del evento (y no es lo de Google, que ya se dijo): se dice antes de Dar cupones.
+    const entrarConLaDelEvento = !!(abierta && config && !conGoogle && deps.entrar && deps.cuentaDeLaSesion() !== config.cuenta);
+    q("eq-entrar-caja").hidden = !entrarConLaDelEvento;
+    // Las notas se vuelven a escribir en cada pintada: lo que oye el lector de pantalla va aparte, y solo cuando cambia.
+    const loQueNoPuede = conGoogle ? q("eq-google").textContent ?? "" : entrarConLaDelEvento ? tx("eqErrEntrarConLaCuenta") : "";
+    if (loQueNoPuede !== avisoDeCuenta) {
+      avisoDeCuenta = loQueNoPuede;
+      q("eq-cuenta-aviso").textContent = loQueNoPuede;
+    }
     if (!abierta || !sala || !config) {
       qrDe = "";
       return;
@@ -917,7 +1069,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const dar = q<HTMLButtonElement>("eq-dar");
     dar.textContent = listos.length ? fmt("eqDarCupones", { n: listos.length }) : tx("eqDarCuponesCero");
     dar.dataset.sugerida = sugerida === "cupones" ? "1" : "";
-    dar.disabled = ocupado === "cupones" || avisos.pagos;
+    // Con la cuenta de Google en Oficial, Dar cupones espera a que se conecte la cuenta del evento: la nota de arriba lo dice.
+    dar.disabled = ocupado === "cupones" || avisos.pagos || deGoogleSinCupones || ajena;
     const usar = q<HTMLButtonElement>("eq-lista");
     // Tras recargar, la sala ya dice quién tiene su cupón aunque la red todavía se esté leyendo: el botón se ve
     // enseguida, donde va, en vez de aparecer de golpe al terminar. Tocarlo antes espera a la lectura en curso.
@@ -927,16 +1080,12 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     usar.textContent = tx(usandoLista ? "eqRevisando" : "eqUsarLista");
     q<HTMLButtonElement>("eq-revisar").disabled = ocupado !== "";
     q<HTMLButtonElement>("eq-copiar").textContent = tx(enlaceCopiado ? "eqCopiado" : "eqCopiarEnlace");
+    q("eq-mandar").hidden = !deps.mandar;
+    q("eq-enlace-ver").hidden = !enlaceSinCopiar;
+    q("eq-enlace-por").textContent = enlaceSinCopiar ? tx(POR_QUE_A_LA_VISTA[enlaceSinCopiar]) : "";
+    if (enlaceSinCopiar) q<HTMLInputElement>("eq-enlace-campo").value = enlace;
     const campoHora = q<HTMLInputElement>("eq-hora");
     if (campoHora.value !== hora && document.activeElement !== campoHora) campoHora.value = hora;
-
-    const cajaXdr = q("eq-xdr");
-    cajaXdr.hidden = xdr === null;
-    if (xdr) {
-      q("eq-xdr-porque").textContent = tx(xdr.porque === "pollar" ? "eqXdrPollar" : xdr.porque === "otra-cuenta" ? "eqXdrOtra" : "eqXdrSin");
-      q<HTMLTextAreaElement>("eq-xdr-texto").value = xdr.texto;
-      q("eq-xdr-texto").setAttribute("aria-label", tx("eqXdrAria"));
-    }
 
     const ul = q("eq-equipos");
     ul.setAttribute("aria-label", tx("eqListaAria"));
@@ -958,31 +1107,61 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
 
   /* ---------------------------------------------------------------- eventos */
 
+  function enfocarElEnlace(): void {
+    const campo = q<HTMLInputElement>("eq-enlace-campo");
+    campo.focus({ preventScroll: true });
+    campo.select();
+  }
+
   q("eq-abrir").addEventListener("click", () => void abrir());
   q("eq-cerrar").addEventListener("click", () => void cerrar());
   q("eq-aceptar-todos").addEventListener("click", () => void aceptar(lista().filter((e) => e.guardado === "solicitud" && !e.revisar).map((e) => e.n)));
   q("eq-dar").addEventListener("click", () => void darCupones());
   q("eq-lista").addEventListener("click", usarComoLista);
   q("eq-revisar").addEventListener("click", () => void revisar());
-  q("eq-xdr-ya").addEventListener("click", () => {
-    xdr = null;
-    void revisar();
+  // Con la ventana de entrar en las billeteras: lo que da los cupones en Oficial es la cuenta del evento como billetera.
+  q("eq-billetera").addEventListener("click", () => deps.entrar?.(q("eq-billetera"), true));
+  q("eq-entrar").addEventListener("click", () => deps.entrar?.(q("eq-entrar")));
+  q("eq-prueba").addEventListener("click", () => {
+    if (deps.pasarAPrueba) void armarEnPrueba(deps.pasarAPrueba);
   });
-  q("eq-xdr-copiar").addEventListener("click", () => {
-    const texto = q<HTMLTextAreaElement>("eq-xdr-texto").value;
-    void deps.portapapeles(texto).then((ok) => {
-      if (!ok) {
-        q<HTMLTextAreaElement>("eq-xdr-texto").select();
-        return;
-      }
-      q<HTMLButtonElement>("eq-xdr-copiar").textContent = tx("eqCopiado");
-    });
+  q("eq-evento").addEventListener("input", pintarVistaDelEvento);
+  /**
+   * Si la respuesta todavía es de este registro y con el panel a la vista. La hoja de compartir puede cerrarse después de
+   * cerrar el registro o el panel: el enlace de ese no se muestra en el siguiente ni se lleva el foco a un panel cerrado.
+   */
+  const sigueAca = (marca: number): boolean => marca === marcaDeSala && sala !== null && raiz.closest("[hidden]") === null;
+
+  // Lo que es para otra persona se manda: el enlace del registro, con el mensaje ya escrito. Copiar queda de respaldo.
+  q("eq-mandar").addEventListener("click", () => {
+    if (!sala || !deps.mandar) return;
+    const marca = marcaDeSala;
+    // Si no llegó a ningún lado, el enlace queda a la vista con lo que pasó: nunca un toque sin respuesta.
+    const texto = fmt("eqMandarMensaje", { enlace: enlaceDeRegistro(sala, deps.origen(), network.name, hayModoOficial) });
+    void deps
+      .mandar(texto)
+      .catch((): Mandado => null)
+      .then((r) => {
+        if (!sigueAca(marca)) return;
+        const salio = r === "native" || r === "whatsapp";
+        enlaceSinCopiar = salio ? false : r === "cancelado" ? "cancelado" : r === "copy" ? "copiado" : "bloqueado";
+        // La etiqueta con lo que pasó se escribe antes de mover el foco: es lo primero que se lee al llegar al enlace.
+        pintar();
+        // Igual que al no poder copiar: el foco va al enlace, que se lee con su etiqueta y queda elegido.
+        if (!salio) enfocarElEnlace();
+      });
   });
   q("eq-copiar").addEventListener("click", () => {
     if (!sala) return;
+    const marca = marcaDeSala;
     void deps.portapapeles(enlaceDeRegistro(sala, deps.origen(), network.name, hayModoOficial)).then((ok) => {
+      if (!sigueAca(marca)) return;
       enlaceCopiado = ok;
+      // Si no se pudo copiar, el enlace queda a la vista para llevarlo a mano. Se elige entero con un toque (equipos.css):
+      // el iPhone no deja elegirlo desde acá, ya fuera del toque. En la compu, queda elegido.
+      enlaceSinCopiar = ok ? false : "copiar";
       pintar();
+      if (!ok) enfocarElEnlace();
     });
   });
   q("eq-pantalla").addEventListener("click", () => {
@@ -996,9 +1175,10 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     guardar();
     if (pantalla?.abierta()) pantalla.pintar();
   });
-  // Cuenta y evento a la vista: el evento de Space Apps y la cuenta con que se entró.
-  q<HTMLInputElement>("eq-evento").value = EVENTO_POR_DEFECTO;
-  q<HTMLInputElement>("eq-cuenta").value = deps.cuentaDeLaSesion() ?? "";
+  // La cuenta con que se entró, a la vista. El nombre del evento no viene puesto: si queda vacío, sale de la fecha.
+  /** La cuenta que se propuso sola: si la sesión cambia (se conectó una billetera), se cambia con ella. */
+  let cuentaPropuesta = deps.cuentaDeLaSesion() ?? "";
+  q<HTMLInputElement>("eq-cuenta").value = cuentaPropuesta;
 
   // El registro sigue donde estaba si se recargó la pantalla.
   const g = leerGuardada();
@@ -1009,6 +1189,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     hora = g.hora ?? "";
     // Si lo guardado es de antes de que se guardara el instante, se calcula ahora, una vez.
     instante = hora ? (g.instante ?? instanteDelSorteo(hora, deps.ahora())) : null;
+    deGoogle = g.deGoogle === true;
     escuchar(sala);
   }
   pintar();
@@ -1016,9 +1197,13 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   return {
     raiz,
     pintar: () => {
-      // La cuenta de la sesión puede haber llegado después: se propone si el campo sigue vacío.
+      // La cuenta de la sesión puede haber llegado o cambiado después: se propone si el campo sigue vacío o con la que se
+      // había propuesto. Lo que se escribió a mano queda.
       const campo = q<HTMLInputElement>("eq-cuenta");
-      if (!campo.value) campo.value = deps.cuentaDeLaSesion() ?? "";
+      if (!campo.value || campo.value === cuentaPropuesta) {
+        cuentaPropuesta = deps.cuentaDeLaSesion() ?? "";
+        campo.value = cuentaPropuesta;
+      }
       pintar();
     },
     revisar,

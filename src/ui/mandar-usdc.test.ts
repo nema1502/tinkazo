@@ -715,7 +715,7 @@ describe("los textos del retiro", () => {
 });
 
 describe("quién manda sin preguntar", () => {
-  it("solo el patrocinador, el envío del sello y Mandar llaman a signAndSubmit", () => {
+  it("solo el patrocinador, el envío del sello, Mandar y los cupones de equipos en Prueba llaman a signAndSubmit", () => {
     const raiz = resolve(process.cwd(), "src");
     const llaman = (readdirSync(raiz, { recursive: true }) as string[])
       .map((f) => f.split("\\").join("/"))
@@ -723,7 +723,8 @@ describe("quién manda sin preguntar", () => {
       .filter((f) => f !== "stellar/wallet-pollar.ts" && f !== "stellar/pollar-falso.ts")
       .filter((f) => /\.signAndSubmit\(/.test(readFileSync(join(raiz, f), "utf8")));
     expect(llaman).toContain("ui/mandar-usdc.ts");
-    for (const f of llaman) expect(["stellar/patrocinador.ts", "ui/envio-sdk.ts", "ui/mandar-usdc.ts"], f).toContain(f);
+    // Los cupones de equipos la llaman solo en Prueba: en Oficial no se le pide nada (equipos/envio-cuenta.test.ts).
+    for (const f of llaman) expect(["stellar/patrocinador.ts", "ui/envio-sdk.ts", "ui/mandar-usdc.ts", "equipos/envio.ts"], f).toContain(f);
   });
 });
 
