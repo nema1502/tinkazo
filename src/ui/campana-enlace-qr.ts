@@ -16,7 +16,6 @@ export function crearEnlaceDelQr(
   copiar.setAttribute("aria-live", "polite");
   const aviso = document.createElement("span");
   bloque.append(enlace, copiar, aviso);
-  img.after(bloque);
 
   let actual: string | null = null;
   let quitarConfirmacion: (() => void) | null = null;
@@ -31,8 +30,13 @@ export function crearEnlaceDelQr(
       restablecer();
       bloque.hidden = !url;
       enlace.textContent = url;
-      if (url) enlace.href = url;
-      else enlace.removeAttribute("href");
+      if (url) {
+        enlace.href = url;
+        if (!bloque.parentNode) img.after(bloque);
+      } else {
+        enlace.removeAttribute("href");
+        bloque.remove();
+      }
     }
     if (!url) return;
     copiar.textContent = tx(quitarConfirmacion ? "acctCopied" : "acctCopy");

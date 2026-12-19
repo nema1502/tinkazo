@@ -194,7 +194,8 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 .cpo-panel > .cpo-numero { grid-area: num; }
 .cpo-panel > .cpo-acciones { grid-area: acc; }
 /* El lugar del QR queda reservado: un recuadro cuadrado de 300 px (o del ancho que haya) que no cambia si el QR se dibuja de nuevo. */
-.cpo-panel > .cpo-qr { grid-area: qr; justify-self: center; display: grid; place-items: center; width: min(300px, 100%); gap: 12px; grid-template-columns: minmax(0, 1fr); text-align: center; max-width: 100%; }
+.cpo-panel > .cpo-qr { grid-area: qr; justify-self: center; display: grid; place-items: center; width: min(300px, 100%); aspect-ratio: 1 / 1; text-align: center; max-width: 100%; }
+.cpo-panel > .cpo-qr:has(> .cpo-enlace-qr) { aspect-ratio: auto; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .cpo-panel > .cpo-lista { grid-area: lista; min-width: 0; }
 .cpo-numero { font-size: clamp(48px, 9vw, 96px); font-weight: 900; line-height: 1; margin: 0; }
 .cpo-n-etiqueta { font-size: clamp(18px, 2.4vw, 24px); font-weight: 800; }
