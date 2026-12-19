@@ -22,7 +22,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
     PERSONA,
     `alreadyDrawn noFunds userRejected recoveryRequired deviceNotEnrolled porteroAjenaPropia premioGuardado premioGuardadoSorteo porteroSinAlta porteroSinSorteos
      jiPErrRepetido altaErrForma altaErrNoExiste altaErrVencido altaErrAnulado altaErrUsado altaErrLote altaErrLoteLlave
-     cpErrVentana cpErrCerrada cpErrPase cpErrSesion cpErrSoloGoogle eqErrCuenta eqErrCuentaCopiada eqErrEvento eqErrCuentaEvento eqErrSinSaldo eqErrSinDestino eqErrOtraRed eqErrCancelada
+     cpErrVentana cpErrCerrada cpErrPase cpErrSesion cpErrSoloGoogle eqErrCuenta eqErrCuentaCopiada eqErrEntrarConLaCuenta eqErrConGoogle eqErrCuentaEvento eqErrSinSaldo eqErrSinDestino eqErrOtraRed eqErrCancelada
      eqpErrCuenta eqpErrCuentaCopiada eqpErrVentana eqpErrCerroVentana eqpErrNombre eqpErrPocos eqpErrLargo eqpErrEnlace eqpErrAjena eqpErrCupon eqpErrOcupada
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,
   ),
@@ -30,7 +30,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT`),
   ...con(ACOMPANA, `grabNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
-  ...con(APARATO, `llEnlaceNoCopiado espCompartirFallo maError crNoCopio canjeCamara cmpSinFoto maCopiado`),
+  ...con(APARATO, `llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado`),
   ...con(VERIFICACION, `vTechSelloFallo`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),

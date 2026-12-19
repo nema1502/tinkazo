@@ -33,6 +33,7 @@ import { cifrarEquipo, descifrarEquipo } from "../equipos/datos";
 import { type Pago } from "../equipos/horizon";
 import { CUPON_MONTO, EVENTO_POR_DEFECTO, memoCupon } from "../equipos/modelo";
 import type { Aprobacion } from "../equipos/envio";
+import type { Mandado } from "./mandar";
 import { type DepsDelPanel, crearPanelDeEquipos, initEquiposSala } from "./equipos-sala";
 import { crearPantallaDelStand } from "./pantalla-stand";
 import type { Escucha, EquipoDeSala, Sala } from "../sala/cliente";
@@ -163,6 +164,8 @@ async function abrirRegistro(m: Mundo, modo: "sorteo" | "cupon"): Promise<Return
   document.body.append(p.raiz);
   p.raiz.hidden = false;
   $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
+  // El nombre del evento ya no viene puesto: se escribe el de los pagos de prueba.
+  $q<HTMLInputElement>(p, "#eq-evento").value = EVENTO_POR_DEFECTO;
   $q<HTMLInputElement>(p, `input[name="eq-modo"][value="${modo}"]`).checked = true;
   $q<HTMLButtonElement>(p, "#eq-abrir").click();
   await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
@@ -179,7 +182,7 @@ beforeEach(() => {
 });
 
 describe("abrir el registro de equipos", () => {
-  it("pide una cuenta y un evento que sirvan antes de abrir nada", async () => {
+  it("pide una cuenta que sirva antes de abrir nada", async () => {
     const m = mundo();
     const crear = vi.spyOn(m.deps, "crearSala");
     const p = crearPanelDeEquipos(m.deps);
@@ -187,16 +190,12 @@ describe("abrir el registro de equipos", () => {
     $q<HTMLInputElement>(p, "#eq-cuenta").value = "GMALA";
     $q<HTMLButtonElement>(p, "#eq-abrir").click();
     expect($q(p, "#eq-error").textContent).toBe(t("eqErrCuenta"));
-    $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
-    $q<HTMLInputElement>(p, "#eq-evento").value = "Space Apps";
-    $q<HTMLButtonElement>(p, "#eq-abrir").click();
-    expect($q(p, "#eq-error").textContent).toBe(t("eqErrEvento"));
     expect(crear).not.toHaveBeenCalled();
   });
 
-  it("propone el evento de Space Apps y, por defecto, el modo con sorteo propio", () => {
+  it("el nombre del evento no viene puesto con un ejemplo y, por defecto, el modo es con sorteo propio", () => {
     const p = crearPanelDeEquipos(mundo().deps);
-    expect($q<HTMLInputElement>(p, "#eq-evento").value).toBe(EVENTO_POR_DEFECTO);
+    expect($q<HTMLInputElement>(p, "#eq-evento").value).toBe("");
     expect($q<HTMLInputElement>(p, 'input[name="eq-modo"][value="sorteo"]').checked).toBe(true);
   });
 
@@ -592,28 +591,17 @@ describe("el modo de reserva: cupón gratis", () => {
 });
 
 describe("aprobar los cupones", () => {
-  it("con la cuenta de Google no se firma: se muestra el código para Stellar Lab y la explicación", async () => {
+  it("nunca aparece un código para pegar en otra herramienta", async () => {
     const m = mundo();
     const p = await abrirRegistro(m, "cupon");
     await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
     await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
-    m.aprobacion.r = { tipo: "a-mano", xdr: "XDR-DE-PRUEBA", porque: "pollar" };
-    await p.darCupones();
-    const caja = $q(p, "#eq-xdr");
-    expect(caja.hidden).toBe(false);
-    // A la vista, solo la línea llana y el botón para seguir.
-    expect($q(p, "#eq-xdr-porque").textContent).toBe(t("eqXdrPollar"));
-    // Los pasos con el código van plegados, para quien quiera el detalle.
-    const detalle = caja.querySelector("details") as HTMLElement;
-    expect(detalle.querySelector("summary")?.textContent).toBe(t("eqXdrDetalle"));
-    // El renglón dice qué hay que hacer ahí adentro, no que es un detalle opcional: sin esos pasos no hay aprobación.
-    expect(detalle.querySelector("summary")?.textContent).toBe("Cómo aprobarlos");
-    expect(detalle.textContent).toContain(t("eqXdrPasos"));
-    expect($q<HTMLTextAreaElement>(p, "#eq-xdr-texto").value).toBe("XDR-DE-PRUEBA");
-    expect($q<HTMLAnchorElement>(p, "#eq-xdr-lab").href).toContain("lab.stellar.org");
-    // «Ya la envié» vuelve a mirar la red.
-    $q<HTMLButtonElement>(p, "#eq-xdr-ya").click();
-    expect($q(p, "#eq-xdr").hidden).toBe(true);
+    for (const motivo of ["sin-billetera", "otra-cuenta", "con-google"] as const) {
+      m.aprobacion.r = { tipo: "fallo", motivo };
+      await p.darCupones();
+      expect(p.raiz.querySelector("textarea, #eq-xdr, a[href*='lab.stellar.org']")).toBeNull();
+      expect(p.raiz.textContent).not.toMatch(/Stellar Lab|c[oó]digo|llave/i);
+    }
   });
 
   it("si la red no la acepta, dice por qué", async () => {
@@ -1289,5 +1277,623 @@ describe("la pantalla del stand", () => {
     $q<HTMLButtonElement>(p, "#eq-pantalla").click();
     $q<HTMLButtonElement>(p, "#eq-cerrar").click();
     await vi.waitFor(() => expect(pantalla().hidden).toBe(true));
+  });
+});
+
+describe("dar los cupones en un toque, con la cuenta con que se entró (issue 583)", () => {
+  for (const [motivo, clave] of [
+    ["sin-billetera", "eqErrEntrarConLaCuenta"],
+    ["otra-cuenta", "eqErrEntrarConLaCuenta"],
+  ] as const) {
+    it(`sin poder aprobar con la cuenta abierta (${motivo}), lo dice y abre la ventana de entrar`, async () => {
+      const m = mundo();
+      const entrar = vi.fn();
+      m.deps.entrar = entrar;
+      const p = await abrirRegistro(m, "cupon");
+      await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+      await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+      m.aprobacion.r = { tipo: "fallo", motivo };
+      await p.darCupones();
+      expect($q(p, "#eq-error").textContent).toBe(t(clave));
+      expect(entrar).toHaveBeenCalledTimes(1);
+      // Al cerrar la ventana de entrar, el foco vuelve a Dar cupones: está a la vista, no dentro de la configuración oculta.
+      const volverA = entrar.mock.calls[0]?.[0] as HTMLElement | undefined;
+      expect(volverA).toBe($q(p, "#eq-dar"));
+      expect(volverA?.closest("[hidden]")).toBeNull();
+    });
+  }
+
+  it("si la aprobación queda en camino, vuelve a mirar la red y, cuando llegan, dice que están dados", async () => {
+    const m = mundo();
+    const p = await abrirRegistro(m, "cupon");
+    const a = cuenta();
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    let veces = 0;
+    m.deps.aprobar = async () => {
+      veces++;
+      m.pagos.push(pago(1, a));
+      return { tipo: "en-camino" };
+    };
+    await p.darCupones();
+    expect(veces).toBe(1);
+    expect(filas(p)[0]?.dataset.estado).toBe("cupon");
+    expect($q(p, "#eq-progreso").textContent).toContain(t("eqCuponesListos").replace("{n}", "1"));
+  });
+
+  it("si la aprobación queda en camino y todavía no se ven, lo dice sin mandar otra vez", async () => {
+    const m = mundo();
+    const p = await abrirRegistro(m, "cupon");
+    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    let veces = 0;
+    m.deps.aprobar = async () => {
+      veces++;
+      return { tipo: "en-camino" };
+    };
+    await p.darCupones();
+    expect(veces).toBe(1);
+    expect($q(p, "#eq-progreso").textContent).toBe(t("eqCuponesEnCamino"));
+  });
+
+  it("si la aprobación queda en camino, también se dice quién espera su cuenta", async () => {
+    const m = mundo();
+    const p = await abrirRegistro(m, "cupon");
+    await equipoLlega(m, 1, cuenta(), "Los Cóndores", "aceptado");
+    await equipoLlega(m, 2, `pendiente-${"d".repeat(22)}`, "Las Wawas", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(2));
+    m.deps.aprobar = async () => ({ tipo: "en-camino" });
+    await p.darCupones();
+    const nota = $q(p, "#eq-progreso").textContent ?? "";
+    expect(nota).toContain(t("eqCuponesEnCamino"));
+    expect(nota).toContain(t("eqSinCuentaNota").replace("{quienes}", "Las Wawas"));
+  });
+
+  it("un corte al mandar no se dice sin conexión sin mirar antes la red: si los cupones entraron, se dice que llegaron", async () => {
+    const m = mundo();
+    const p = await abrirRegistro(m, "cupon");
+    const a = cuenta();
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    m.deps.aprobar = async () => {
+      // La cuenta de Google los mandó, y la respuesta se cortó en el camino.
+      m.pagos.push(pago(1, a));
+      return { tipo: "fallo", motivo: "red" };
+    };
+    await p.darCupones();
+    expect($q(p, "#eq-error").textContent).not.toBe(t("eqErrRed"));
+    expect(filas(p)[0]?.dataset.estado).toBe("cupon");
+    expect($q(p, "#eq-progreso").textContent).toContain(t("eqCuponesListos").replace("{n}", "1"));
+  });
+
+  it("un corte al mandar se dice sin conexión recién después de mirar la red y no ver los cupones", async () => {
+    const m = mundo();
+    const p = await abrirRegistro(m, "cupon");
+    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    let aprobado = false;
+    let miradasDespues = 0;
+    const pagos = m.deps.pagos;
+    m.deps.pagos = async (c) => {
+      if (aprobado) miradasDespues++;
+      return pagos(c);
+    };
+    m.deps.aprobar = async () => {
+      aprobado = true;
+      return { tipo: "fallo", motivo: "red" };
+    };
+    await p.darCupones();
+    expect(miradasDespues).toBeGreaterThan(0);
+    expect($q(p, "#eq-error").textContent).toBe(t("eqErrRed"));
+  });
+
+  /** El panel en Oficial con la cuenta de Google, con las dos salidas a mano. */
+  function conGoogleEnOficial(): { m: Mundo; entrar: ReturnType<typeof vi.fn>; pasarAPrueba: ReturnType<typeof vi.fn> } {
+    h.red = "mainnet";
+    const m = mundo();
+    const entrar = vi.fn();
+    const pasarAPrueba = vi.fn(async () => true);
+    m.deps.entrar = entrar;
+    m.deps.pasarAPrueba = pasarAPrueba;
+    m.deps.cuentaDeLaSesion = () => EVENTO;
+    m.deps.cuentaDeGoogle = () => true;
+    return { m, entrar, pasarAPrueba };
+  }
+  const aLaVista = (el: HTMLElement): boolean => el.closest("[hidden]") === null;
+  const GOOGLE = cuenta();
+
+  it("en Oficial, con el registro abierto con la cuenta de Google, entrar con Varial no se ofrece y Dar cupones queda apagado con el motivo a la vista", async () => {
+    const { m, entrar } = conGoogleEnOficial();
+    const aprobar = vi.spyOn(m.deps, "aprobar");
+    const p = await abrirRegistro(m, "cupon");
+    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    const revisarTodo = (panel: typeof p): void => {
+      expect(aLaVista($q(panel, "#eq-google")), "la nota").toBe(true);
+      expect($q(panel, "#eq-google").textContent).toBe(t("eqGoogleRegistro"));
+      expect(aLaVista($q(panel, "#eq-billetera")), "entrar con Varial").toBe(false);
+      expect(aLaVista($q(panel, "#eq-prueba")), "armar otro en Prueba").toBe(true);
+      expect($q<HTMLButtonElement>(panel, "#eq-dar").disabled, "Dar cupones").toBe(true);
+    };
+    revisarTodo(p);
+    // Aunque después entre con Varial, este registro sigue siendo de la cuenta de Google.
+    m.deps.cuentaDeGoogle = () => false;
+    m.deps.cuentaDeLaSesion = () => cuenta();
+    p.pintar();
+    revisarTodo(p);
+    await p.darCupones();
+    expect(aprobar).not.toHaveBeenCalled();
+    expect(entrar).not.toHaveBeenCalled();
+    expect($q(p, "#eq-error").textContent).toBe(t("eqGoogleRegistro"));
+    // Y si se recarga la pestaña, también.
+    p.detener();
+    document.body.innerHTML = "";
+    const otra = crearPanelDeEquipos(m.deps);
+    document.body.append(otra.raiz);
+    otra.raiz.hidden = false;
+    await vi.waitFor(() => expect($q(otra, "#eq-sala").hidden).toBe(false));
+    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(otra)).toHaveLength(1));
+    revisarTodo(otra);
+  });
+
+  it("si ahora no se puede cambiar de modo, Armar en Prueba queda apagado y se dice por qué antes de tocarlo", () => {
+    const { m, pasarAPrueba } = conGoogleEnOficial();
+    let puede = false;
+    m.deps.puedePasarAPrueba = () => puede;
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    expect($q<HTMLButtonElement>(p, "#eq-prueba").disabled).toBe(true);
+    expect($q(p, "#eq-google").textContent).toContain(t("modeSwitchBlocked"));
+    $q<HTMLButtonElement>(p, "#eq-prueba").click();
+    expect(pasarAPrueba).not.toHaveBeenCalled();
+    puede = true;
+    p.pintar();
+    expect($q<HTMLButtonElement>(p, "#eq-prueba").disabled).toBe(false);
+    expect($q(p, "#eq-google").textContent).not.toContain(t("modeSwitchBlocked"));
+  });
+
+  it("en Oficial, con la cuenta de Google, el registro se abre igual, y lo de los cupones se dice antes con sus dos salidas", async () => {
+    const { m, entrar, pasarAPrueba } = conGoogleEnOficial();
+    const crear = vi.spyOn(m.deps, "crearSala");
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    p.raiz.hidden = false;
+    const nota = $q(p, "#eq-google");
+    expect(aLaVista(nota)).toBe(true);
+    expect(nota.textContent).toBe(t("eqGoogleOficial"));
+    // El botón principal sigue siendo Abrir el registro: recibir anotaciones, el enlace y el QR no piden cupones.
+    expect($q(p, "#eq-abrir").textContent).toBe(t("eqAbrir"));
+    expect(aLaVista($q(p, "#eq-billetera"))).toBe(true);
+    expect($q(p, "#eq-billetera").textContent).toBe(t("eqEntrarConVarial"));
+    expect(aLaVista($q(p, "#eq-prueba"))).toBe(true);
+    expect($q(p, "#eq-prueba").textContent).toBe(t("eqArmarEnPrueba"));
+    for (const id of ["#eq-billetera", "#eq-prueba"]) expect($q(p, id).classList.contains("primary"), id).toBe(false);
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
+    expect(crear).toHaveBeenCalledTimes(1);
+    expect(pasarAPrueba).not.toHaveBeenCalled();
+    expect(entrar).not.toHaveBeenCalled();
+    // Con la sala abierta con la cuenta de Google, entrar con otra no arregla este registro: queda solo armar otro en Prueba.
+    expect(aLaVista(nota)).toBe(true);
+    expect(nota.textContent).toBe(t("eqGoogleRegistro"));
+    expect(aLaVista($q(p, "#eq-billetera"))).toBe(false);
+    expect(aLaVista($q(p, "#eq-prueba"))).toBe(true);
+    expect($q(p, "#eq-prueba").textContent).toBe(t("eqArmarOtroEnPrueba"));
+  });
+
+  it("en Oficial, con la cuenta de Google, Armar el registro en Prueba pasa a Prueba sin abrir nada acá", async () => {
+    const { m, entrar, pasarAPrueba } = conGoogleEnOficial();
+    const crear = vi.spyOn(m.deps, "crearSala");
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    $q<HTMLButtonElement>(p, "#eq-prueba").click();
+    await vi.waitFor(() => expect(pasarAPrueba).toHaveBeenCalledTimes(1));
+    expect(entrar).not.toHaveBeenCalled();
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it("en Oficial, con la cuenta de Google, Entrar con Varial abre la ventana de entrar en las billeteras y el foco vuelve a ese botón", () => {
+    const { m, entrar } = conGoogleEnOficial();
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    const otro = $q<HTMLButtonElement>(p, "#eq-billetera");
+    otro.click();
+    expect(entrar).toHaveBeenCalledWith(otro, true);
+  });
+
+  it("en Oficial, con la cuenta de Google y la cuenta del evento escrita a mano, se avisa antes de Dar cupones y el botón lleva a conectarla como billetera", async () => {
+    const { m, entrar } = conGoogleEnOficial();
+    m.deps.cuentaDeLaSesion = () => GOOGLE;
+    const aprobar = vi.spyOn(m.deps, "aprobar");
+    const p = await abrirRegistro(m, "cupon");
+    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    // Sin tocar Dar cupones, la nota ya dice qué hacer con este registro.
+    expect(aLaVista($q(p, "#eq-google"))).toBe(true);
+    expect($q(p, "#eq-google").textContent).toBe(t("eqGoogleAjena"));
+    const boton = $q<HTMLButtonElement>(p, "#eq-billetera");
+    expect(aLaVista(boton)).toBe(true);
+    expect(boton.textContent).toBe(t("eqConectarConVarial"));
+    // Dar cupones espera a que se conecte: no se ofrece algo que va a decir que no.
+    expect($q<HTMLButtonElement>(p, "#eq-dar").disabled).toBe(true);
+    boton.click();
+    expect(entrar).toHaveBeenCalledWith(boton, true);
+    expect(aprobar).not.toHaveBeenCalled();
+  });
+
+  it("lo que la cuenta no puede hacer se anuncia al lector de pantalla cuando cambia, y no a cada repintada", async () => {
+    h.red = "mainnet";
+    const m = mundo();
+    m.deps.entrar = vi.fn();
+    let sesion: string | null = EVENTO;
+    let google = false;
+    m.deps.cuentaDeLaSesion = () => sesion;
+    m.deps.cuentaDeGoogle = () => google;
+    const p = await abrirRegistro(m, "cupon");
+    const vivo = $q(p, "#eq-cuenta-aviso");
+    expect(vivo.getAttribute("role")).toBe("status");
+    // La región viva está siempre en la página, fuera de lo que se esconde.
+    expect(vivo.closest("[hidden]")).toBeNull();
+    expect(vivo.textContent).toBe("");
+    // Entra con otra cuenta: la nota de entrar con la del evento aparece y se anuncia.
+    sesion = cuenta();
+    p.pintar();
+    expect(vivo.textContent).toBe(t("eqErrEntrarConLaCuenta"));
+    const cambios: MutationRecord[] = [];
+    const obs = new MutationObserver((r) => cambios.push(...r));
+    obs.observe(vivo, { childList: true, characterData: true, subtree: true });
+    p.pintar();
+    p.pintar();
+    cambios.push(...obs.takeRecords());
+    expect(cambios, "repintar con lo mismo no lo vuelve a decir").toHaveLength(0);
+    // Con Google en Oficial y la cuenta del evento ajena, el aviso cambia y se anuncia.
+    google = true;
+    p.pintar();
+    cambios.push(...obs.takeRecords());
+    obs.disconnect();
+    expect(cambios.length).toBeGreaterThan(0);
+    expect(vivo.textContent).toBe(t("eqGoogleAjena"));
+    // Con la cuenta del evento abierta no hay nada que decir.
+    google = false;
+    sesion = EVENTO;
+    p.pintar();
+    expect(vivo.textContent).toBe("");
+  });
+
+  it("en Oficial, si no se puede pasar a Prueba (un sorteo esperando), lo dice y no abre nada", async () => {
+    const { m } = conGoogleEnOficial();
+    m.deps.pasarAPrueba = async () => false;
+    const crear = vi.spyOn(m.deps, "crearSala");
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    $q<HTMLButtonElement>(p, "#eq-prueba").click();
+    await vi.waitFor(() => expect($q(p, "#eq-error").textContent).toBe(t("modeSwitchBlocked")));
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it("en Oficial, con la cuenta de Google y el registro de otra cuenta, Dar cupones lo dice sin abrir la ventana de entrar, con las dos salidas a la vista", async () => {
+    const { m, entrar } = conGoogleEnOficial();
+    // La cuenta del evento se escribió a mano: no es la de Google con que se entró.
+    m.deps.cuentaDeLaSesion = () => GOOGLE;
+    const p = await abrirRegistro(m, "cupon");
+    // Antes de tocar Dar cupones ya se dice que esta cuenta se conecta como billetera.
+    expect($q(p, "#eq-google").textContent).toBe(t("eqGoogleAjena"));
+    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    m.aprobacion.r = { tipo: "fallo", motivo: "con-google" };
+    await p.darCupones();
+    expect($q(p, "#eq-error").textContent).toBe(t("eqErrConGoogle"));
+    // Esa persona ya entró con Google: otra ventana de entrar no la lleva a ningún lado.
+    expect(entrar).not.toHaveBeenCalled();
+    expect(aLaVista($q(p, "#eq-billetera"))).toBe(true);
+    expect(aLaVista($q(p, "#eq-prueba"))).toBe(true);
+  });
+
+  it("en Prueba, con la cuenta de Google, el registro se abre como siempre", async () => {
+    h.red = "testnet";
+    const m = mundo();
+    m.deps.cuentaDeLaSesion = () => EVENTO;
+    m.deps.cuentaDeGoogle = () => true;
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    expect($q(p, "#eq-google").closest("[hidden]")).not.toBeNull();
+    expect($q(p, "#eq-billetera").closest("[hidden]")).not.toBeNull();
+    expect($q(p, "#eq-prueba").closest("[hidden]")).not.toBeNull();
+    expect($q(p, "#eq-abrir").textContent).toBe(t("eqAbrir"));
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
+  });
+
+  it("sin escribir un nombre, el evento sale de la fecha de hoy", async () => {
+    const m = mundo();
+    const configurar = vi.spyOn(m.deps, "configurar");
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect(configurar).toHaveBeenCalled());
+    expect(configurar).toHaveBeenCalledWith(SALA, { modo: "sorteo", evento: "evento-2026-11-14", cuenta: EVENTO });
+  });
+
+  it("bajo el nombre del evento se ve cómo va a salir, y si lo escrito no se puede usar, se dice", () => {
+    const m = mundo();
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    const campo = $q<HTMLInputElement>(p, "#eq-evento");
+    const vista = $q(p, "#eq-evento-vista");
+    // La ayuda se lee junto con el campo.
+    expect(campo.getAttribute("aria-describedby")).toBe("eq-evento-vista");
+    expect(vista.textContent).toBe(t("eqEventoAyuda"));
+    const escribir = (v: string): void => {
+      campo.value = v;
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    escribir("Space Apps Santa Cruz de la Sierra 2026");
+    expect(vista.textContent).toBe(t("eqEventoVista").replace("{nombre}", "space-apps-santa-cr"));
+    escribir("日本語");
+    expect(vista.textContent).toBe(t("eqEventoDescartado").replace("{nombre}", "evento-2026-11-14"));
+    escribir("   ");
+    expect(vista.textContent).toBe(t("eqEventoAyuda"));
+    // Y no se pisa al pintar de nuevo.
+    escribir("Feria");
+    p.pintar();
+    expect(vista.textContent).toBe(t("eqEventoVista").replace("{nombre}", "feria"));
+  });
+
+  it("lo que se escribe se convierte solo, y la regla del formato no se muestra nunca", async () => {
+    const m = mundo();
+    const configurar = vi.spyOn(m.deps, "configurar");
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    const formato = /min[uú]sculas|guiones|lowercase|hyphens/i;
+    expect(p.raiz.textContent).not.toMatch(formato);
+    const { TEXTOS_EQUIPOS } = await import("../equipos/textos");
+    for (const l of ["es", "en"] as const) for (const k of ["eqEvento", "eqEventoAyuda"]) expect(TEXTOS_EQUIPOS[l][k], `${l} ${k}`).not.toMatch(formato);
+    $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
+    $q<HTMLInputElement>(p, "#eq-evento").value = "Space Apps Ñandú";
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect(configurar).toHaveBeenCalled());
+    expect(configurar).toHaveBeenCalledWith(SALA, { modo: "sorteo", evento: "space-apps-nandu", cuenta: EVENTO });
+  });
+
+  it("el enlace del registro se manda con un toque, con el mensaje ya escrito, antes que copiarlo", async () => {
+    const m = mundo();
+    const mandar = vi.fn(async (_texto: string): Promise<Mandado> => "whatsapp");
+    m.deps.mandar = mandar;
+    const p = await abrirRegistro(m, "sorteo");
+    const boton = $q<HTMLButtonElement>(p, "#eq-mandar");
+    expect(boton.hidden).toBe(false);
+    expect(boton.textContent).toBe(t("eqMandarEnlace"));
+    // Va antes que Copiar el enlace, que queda de respaldo.
+    expect(boton.compareDocumentPosition($q(p, "#eq-copiar")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    boton.click();
+    expect(mandar).toHaveBeenCalledTimes(1);
+    const texto = String(mandar.mock.calls[0]?.[0]);
+    const enlace = /https:\/\/tinkazo\.app\/\S+/.exec(texto)?.[0] ?? "";
+    expect(enlace).not.toBe("");
+    expect(texto).toBe(t("eqMandarMensaje").replace("{enlace}", enlace));
+  });
+
+  it("si mandar el enlace no llegó a ningún lado (se cerró la hoja de compartir), el enlace queda a la vista", async () => {
+    const m = mundo();
+    let resultado: Mandado = "cancelado";
+    m.deps.mandar = vi.fn(async () => resultado);
+    const p = await abrirRegistro(m, "sorteo");
+    $q<HTMLButtonElement>(p, "#eq-mandar").click();
+    await vi.waitFor(() => expect($q(p, "#eq-enlace-ver").hidden).toBe(false));
+    expect($q<HTMLInputElement>(p, "#eq-enlace-campo").value).toMatch(/^https:\/\/tinkazo\.app\//);
+    // No dice que falló copiar: nadie tocó Copiar.
+    expect($q(p, "#eq-enlace-ver").textContent).toContain(t("eqEnlaceNoSeMando"));
+    expect($q(p, "#eq-enlace-ver").textContent).not.toContain(t("eqNoSeCopio"));
+    // Si después sale, el respaldo se guarda.
+    resultado = "native";
+    $q<HTMLButtonElement>(p, "#eq-mandar").click();
+    await vi.waitFor(() => expect($q(p, "#eq-enlace-ver").hidden).toBe(true));
+  });
+
+  it("el campo del enlace a la vista no hace zoom en el iPhone y se elige entero con un toque", () => {
+    const css = readFileSync(join(process.cwd(), "src/equipos/equipos.css"), "utf8");
+    const regla = /\.eq-enlace-ver input\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const tam = Number(/font-size:\s*(\d+(?:\.\d+)?)px/.exec(regla)?.[1] ?? 0);
+    expect(tam).toBeGreaterThanOrEqual(16);
+    expect(regla).toMatch(/(?:^|[;\s])user-select:\s*all/);
+  });
+
+  it("sin dónde mandarlo, el botón de mandar no aparece y queda copiar", async () => {
+    const p = await abrirRegistro(mundo(), "sorteo");
+    expect($q(p, "#eq-mandar").hidden).toBe(true);
+    expect($q(p, "#eq-copiar").hidden).toBe(false);
+  });
+
+  it("si el enlace del registro no se puede copiar, queda a la vista para llevarlo a mano", async () => {
+    const m = mundo();
+    m.deps.portapapeles = async () => false;
+    const p = await abrirRegistro(m, "sorteo");
+    expect($q(p, "#eq-enlace-ver").hidden).toBe(true);
+    $q<HTMLButtonElement>(p, "#eq-copiar").click();
+    await vi.waitFor(() => expect($q(p, "#eq-enlace-ver").hidden).toBe(false));
+    expect($q<HTMLInputElement>(p, "#eq-enlace-campo").value).toMatch(/^https:\/\/tinkazo\.app\//);
+    expect($q(p, "#eq-enlace-ver").textContent).toContain(t("eqNoSeCopio"));
+    // Y si después se copia bien, el respaldo se guarda.
+    m.deps.portapapeles = async () => true;
+    $q<HTMLButtonElement>(p, "#eq-copiar").click();
+    await vi.waitFor(() => expect($q(p, "#eq-enlace-ver").hidden).toBe(true));
+    expect($q(p, "#eq-copiar").textContent).toBe(t("eqCopiado"));
+  });
+});
+
+describe("la cuenta del evento sigue a la sesión (issue 583)", () => {
+  it("al conectar otra cuenta, la que se propuso cambia sola; la que se escribió a mano queda", () => {
+    const m = mundo();
+    let sesion = cuenta();
+    m.deps.cuentaDeLaSesion = () => sesion;
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    expect($q<HTMLInputElement>(p, "#eq-cuenta").value).toBe(sesion);
+    sesion = cuenta();
+    p.pintar();
+    expect($q<HTMLInputElement>(p, "#eq-cuenta").value).toBe(sesion);
+    const aMano = cuenta();
+    $q<HTMLInputElement>(p, "#eq-cuenta").value = aMano;
+    sesion = cuenta();
+    p.pintar();
+    expect($q<HTMLInputElement>(p, "#eq-cuenta").value).toBe(aMano);
+  });
+});
+
+describe("dar cupones sin repetirlos (issue 583)", () => {
+  async function conUnEquipo(): Promise<{ m: Mundo; p: ReturnType<typeof crearPanelDeEquipos>; a: string; secuencias: string[] }> {
+    const m = mundo();
+    const secuencias: string[] = [];
+    m.deps.armar = async (x) => {
+      m.armadas.push([...x.destinos]);
+      secuencias.push(x.secuencia);
+      return { xdr: "XDR-DE-PRUEBA", destinos: [...x.destinos], memo: memoCupon(x.evento) };
+    };
+    const p = await abrirRegistro(m, "cupon");
+    const a = cuenta();
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    await p.revisar(true);
+    return { m, p, a, secuencias };
+  }
+
+  it("la cuenta del evento se lee antes que los cupones: una tanda que entra en el medio no sale dos veces", async () => {
+    const { m, p, a } = await conUnEquipo();
+    // Una tanda anterior entra justo después de la primera lectura de este toque: sube la secuencia y aparece el cupón.
+    let secuencia = 10;
+    let entro = false;
+    const entra = (): void => {
+      if (entro) return;
+      entro = true;
+      m.pagos.push(pago(1, a));
+      secuencia = 11;
+    };
+    m.deps.pagos = async () => {
+      const r = [...m.pagos];
+      entra();
+      return r;
+    };
+    m.deps.leerCuenta = async () => {
+      const r = { existe: true as const, secuencia: String(secuencia), xlm: 5 };
+      entra();
+      return r;
+    };
+    await p.darCupones();
+    // Con la secuencia vieja y el cupón ya a la vista, no se arma otra tanda para el mismo equipo.
+    expect(m.armadas).toEqual([]);
+    expect(filas(p)[0]?.dataset.estado).toBe("cupon");
+  });
+
+  it("con una tanda en camino, otro toque no arma otra hasta que llega o pasa un minuto", async () => {
+    const { m, p, a, secuencias } = await conUnEquipo();
+    let veces = 0;
+    m.deps.aprobar = async () => {
+      veces++;
+      return { tipo: "en-camino" };
+    };
+    await p.darCupones();
+    expect(veces).toBe(1);
+    // Un segundo toque enseguida: se mira la red, se dice que están saliendo y no se firma otra vez.
+    m.ahora += 20_000;
+    await p.darCupones();
+    expect(veces).toBe(1);
+    expect(m.armadas).toHaveLength(1);
+    expect($q(p, "#eq-progreso").textContent).toBe(t("eqCuponesEnCamino"));
+    // Pasado el minuto sin que lleguen, se puede volver a dar.
+    m.ahora += 41_000;
+    await p.darCupones();
+    expect(veces).toBe(2);
+    expect(secuencias).toHaveLength(2);
+    // Y si llegan, la tanda en camino se da por cumplida.
+    m.pagos.push(pago(1, a));
+    m.ahora += 1_000;
+    await p.darCupones();
+    expect(veces).toBe(2);
+    expect($q(p, "#eq-error").textContent).toBe(t("eqTodosConCupon"));
+  });
+
+  it("si la cuenta del evento no es la de la sesión, se dice antes de dar cupones, con el botón para entrar", async () => {
+    const m = mundo();
+    const entrar = vi.fn();
+    m.deps.entrar = entrar;
+    let sesion: string | null = null;
+    m.deps.cuentaDeLaSesion = () => sesion;
+    const p = await abrirRegistro(m, "cupon");
+    const caja = $q(p, "#eq-entrar-caja");
+    expect(caja.closest("[hidden]")).toBeNull();
+    expect(caja.textContent).toContain(t("eqErrEntrarConLaCuenta"));
+    const boton = $q<HTMLButtonElement>(p, "#eq-entrar");
+    expect(boton.textContent).toBe(t("eqEntrarConLaCuenta"));
+    expect(boton.classList.contains("primary")).toBe(false);
+    boton.click();
+    expect(entrar).toHaveBeenCalledWith(boton);
+    // Con la cuenta del evento abierta, no se dice nada.
+    sesion = EVENTO;
+    p.pintar();
+    expect(caja.closest("[hidden]")).not.toBeNull();
+  });
+
+  it("si mandar el enlace no salió, el campo con el enlace recibe el foco, como al no poder copiar", async () => {
+    const m = mundo();
+    m.deps.mandar = async () => null;
+    const p = await abrirRegistro(m, "sorteo");
+    $q<HTMLButtonElement>(p, "#eq-mandar").click();
+    const campo = $q<HTMLInputElement>(p, "#eq-enlace-campo");
+    await vi.waitFor(() => expect(document.activeElement).toBe(campo));
+    expect(campo.labels?.[0]?.textContent).toBe(t("eqEnlaceNoAbrio"));
+  });
+
+  // Lo que pasó se lee al llegar el foco: la etiqueta ya lo dice cuando el campo se enfoca, y es distinto según el caso.
+  for (const [r, clave] of [
+    ["cancelado", "eqEnlaceNoSeMando"],
+    [null, "eqEnlaceNoAbrio"],
+    ["copy", "eqEnlaceYaCopiado"],
+  ] as const) {
+    it(`si mandar el enlace sale ${String(r)}, el enlace a la vista dice qué pasó antes de enfocarse`, async () => {
+      const m = mundo();
+      m.deps.mandar = async () => r;
+      const p = await abrirRegistro(m, "sorteo");
+      const campo = $q<HTMLInputElement>(p, "#eq-enlace-campo");
+      let alEnfocarse = "";
+      campo.addEventListener("focus", () => (alEnfocarse = campo.labels?.[0]?.textContent ?? ""));
+      $q<HTMLButtonElement>(p, "#eq-mandar").click();
+      await vi.waitFor(() => expect(document.activeElement).toBe(campo));
+      expect(alEnfocarse).toBe(t(clave));
+      expect(campo.selectionStart).toBe(0);
+      expect(campo.selectionEnd).toBe(campo.value.length);
+    });
+  }
+
+  it("si el compartir se cancela después de cerrar el registro, el enlace no queda a la vista en el siguiente", async () => {
+    const m = mundo();
+    let soltar: (r: Mandado) => void = () => undefined;
+    m.deps.mandar = () => new Promise<Mandado>((r) => (soltar = r));
+    const p = await abrirRegistro(m, "sorteo");
+    $q<HTMLButtonElement>(p, "#eq-mandar").click();
+    $q<HTMLButtonElement>(p, "#eq-cerrar").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(true));
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
+    soltar("cancelado");
+    await espera(10);
+    expect($q(p, "#eq-enlace-ver").hidden).toBe(true);
+    expect(document.activeElement).not.toBe($q(p, "#eq-enlace-campo"));
+  });
+
+  it("si el compartir se cancela con el panel cerrado, al volver a abrirlo el enlace no está a la vista", async () => {
+    const m = mundo();
+    let soltar: (r: Mandado) => void = () => undefined;
+    m.deps.mandar = () => new Promise<Mandado>((r) => (soltar = r));
+    const p = await abrirRegistro(m, "sorteo");
+    $q<HTMLButtonElement>(p, "#eq-mandar").click();
+    p.raiz.hidden = true;
+    soltar("cancelado");
+    await espera(10);
+    p.raiz.hidden = false;
+    p.pintar();
+    expect($q(p, "#eq-enlace-ver").hidden).toBe(true);
+    expect(document.activeElement).not.toBe($q(p, "#eq-enlace-campo"));
   });
 });
