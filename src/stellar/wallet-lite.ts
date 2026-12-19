@@ -1,3 +1,4 @@
+import { senalConPlazo } from "../senal-con-plazo";
 import freighter from "@stellar/freighter-api";
 import { esDireccionG } from "./direccion-g";
 import { HORIZON_URLS, network } from "./config";
@@ -242,7 +243,7 @@ export async function xlmBalance(address: string): Promise<number> {
   const base = horizonBase();
   try {
     const res = await fetch(`${base}/accounts/${encodeURIComponent(address)}`, {
-      signal: AbortSignal.timeout(12_000),
+      signal: senalConPlazo(12_000),
     });
     // 404 es "la cuenta no existe todavía", que para esto es lo mismo que cero.
     if (res.status === 404) return 0;

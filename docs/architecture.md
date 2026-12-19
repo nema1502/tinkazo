@@ -258,15 +258,15 @@ Medido el 16 de diciembre de 2026 sobre el armado de `main` (se recorrieron los 
 | Página y camino | Safari e iOS | Chrome y Edge | Firefox | Qué lo fija |
 |---|---|---|---|---|
 | Celular de quien se anota (`participar.html`): abrir, anotarse y ver el resultado | 15.0 | 91 | 90 | El SDK de Stellar y el cliente de las cuentas de Google, que se bajan después, usan métodos privados y `#x in obj`. Lo que la página carga al abrir llega hasta Safari 14.1 |
-| El mismo celular, al pagar o retirar un premio | 16.0 | 103 | 100 | `AbortSignal.timeout` en `src/stellar/pago-portero.ts` y `src/stellar/patrocinador.ts`. También `.at(` en `src/stellar/cofirma-regla.ts` y `Object.hasOwn` en `pago-portero.ts`, que piden 15.4 |
+| El mismo celular, al pagar o retirar un premio | 15.0 | 91 | 90 | La misma sintaxis del SDK. Los plazos usan `AbortController` y `setTimeout` (`src/senal-con-plazo.ts`) |
 | Herramienta de quien organiza (`index.html`): portada, lista, panel y espera | 15.0 | 91 | 90 | La misma sintaxis del SDK y del cliente de cuentas. Esos caminos no usan `Object.hasOwn`, `.at(`, `replaceAll(` ni `AbortSignal.timeout` (los vigila `src/compat-navegadores.test.ts`) |
 | La misma herramienta, el show de los juegos | 15.4 | 92 | 90 | `.at(-1)` en `src/games/`, que la prueba no vigila. Además pide WebGL: sin él cae al motor anterior |
-| La misma herramienta, sellar con el servicio de comisiones y pagar premios | 16.0 | 103 | 100 | `AbortSignal.timeout` en `src/stellar/patrocinador.ts` (el envío del sello), en `src/stellar/pago-portero.ts` y en `src/stellar/wallet-lite.ts` (el saldo) |
+| La misma herramienta, sellar con el servicio de comisiones y pagar premios | 15.0 | 91 | 90 | La misma sintaxis del SDK y los mismos plazos que en el celular |
 
 Cómo leer la tabla:
 
-- **Las versiones de las pantallas.** Safari 15.0 es la sintaxis que ya trae el armado, así que es el piso de lo que se muestra. Los 15.4 y 16.0 son de caminos puntuales: el resto de la página anda, y el que pasa por ahí lanza un `TypeError`.
-- **Qué falta para bajar todo a 15.0.** Cambiar los usos de esos métodos que quedan, empezando por los de la página del celular, que tiene el peso casi en su tope (`node scripts/peso-participar.mjs`). Los siete archivos de `src/stellar/` que esa página usa quedan afuera de la prueba hasta entonces, y su lista está escrita en ella con la razón.
+- **Las versiones de las pantallas.** Safari 15.0 es el piso por la sintaxis del armado. El show de los juegos pide 15.4 por `.at(-1)`.
+- **La prueba de compatibilidad.** `src/compat-navegadores.test.ts` vigila todo el código de `src/stellar/`, incluidos los archivos que usa el celular de quien se anota.
 - **Las otras páginas.** La de comprobar un sorteo (`verificar.html`) trae los juegos y los mismos archivos de `src/stellar/`, así que pide lo mismo que la herramienta. Las de lectura (`juegos.html`, `precios.html` y las demás) no se midieron una por una.
 - **El CSS.** Usa `:has()`, `dvh` y `accent-color` (Safari 15.4) y `color-mix()` (Safari 16.2). En un navegador que no los trae esas reglas se ignoran y no rompen el JavaScript, pero no se miró cómo queda la pantalla.
 - **Si cambia el `target`**, esta sección se vuelve a medir: `src/compat-navegadores.test.ts` frena el cambio si no se toca este texto.
