@@ -360,7 +360,7 @@ async function pasoDeFondos(browser, p, tema) {
     });
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: freighterFalsa() });
     await sinSesionGuardada(page);
-    await page.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba` });
+    await page.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es` });
     await page.waitFor("document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded'", 15000);
     await page.waitFor(HAY_BOTON_ENTRAR_JS, 20000);
     await sleep(600);
@@ -836,7 +836,7 @@ async function chipsFueraYRetomando(browser, sinCuenta, p, tema) {
   try {
     await r.send("Emulation.setDeviceMetricsOverride", { width: p.w, height: p.h, deviceScaleFactor: 2, mobile: p.movil, screenWidth: p.w, screenHeight: p.h });
     await r.send("Page.addScriptToEvaluateOnNewDocument", { source: "(() => { try { localStorage.setItem('tinkazo.session.kind.testnet', 'freighter'); } catch {} })()" });
-    await r.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba#sortear` });
+    await r.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es#sortear` });
     const vi = await r.waitFor("document.querySelector('#wallet-box [data-estado=\"retomando\"]')", 6000);
     check(`${pre}: mientras la sesión guardada vuelve, el chip dice "Retomando…"`, vi.ok);
     if (vi.ok) {
@@ -864,7 +864,7 @@ async function chipsFueraYRetomando(browser, sinCuenta, p, tema) {
           ? `(() => { try { localStorage.setItem('tinkazo.session.kind.testnet', '${guardada}'); localStorage.setItem('tinkazo.pollar.intent', 'google'); } catch {} })()`
           : "(() => { try { for (const k of Object.keys(localStorage)) if (/^tinkazo\\.session\\.kind\\.|^tinkazo\\.pollar\\.intent$/.test(k)) localStorage.removeItem(k); } catch {} })()",
       });
-      await l.send("Page.navigate", { url: `${base}/juegos.html?theme=${tema}&red=prueba` });
+      await l.send("Page.navigate", { url: `${base}/juegos.html?theme=${tema}&red=prueba&lang=es` });
       await l.waitFor("document.readyState === 'complete' && !!document.querySelector('header .pg-auth')", 20000);
       await sleep(400);
       const c = JSON.parse(await l.eval(SONDA_CHIP));
@@ -902,12 +902,21 @@ async function run() {
       const etiqueta = p.etiqueta;
       for (const tema of ["dark", "light"]) {
         const page = await browser.open("about:blank");
+        if (tema === "dark" && !sinJuegos) {
+          // La carrera pide más de cuatro núcleos y cuatro GB para arrancar en 3D por defecto.
+          await page.send("Page.addScriptToEvaluateOnNewDocument", {
+            source: `Object.defineProperties(navigator, {
+              hardwareConcurrency: { get: () => 8 },
+              deviceMemory: { get: () => 8 },
+            })`,
+          });
+        }
         await page.send("Emulation.setDeviceMetricsOverride", {
           width: p.w, height: p.h, deviceScaleFactor: 2, mobile: p.movil,
           screenWidth: p.w, screenHeight: p.h,
         });
         await sinSesionGuardada(page);
-        await page.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba` });
+        await page.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es` });
         await page.waitFor("document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded'", 15000);
 
         const tapa = await resaltadoTapa(page);
@@ -924,7 +933,7 @@ async function run() {
             screenWidth: p.w, screenHeight: p.h,
           });
           await sinSesionGuardada(sinCuenta);
-          await sinCuenta.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba#sortear` });
+          await sinCuenta.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es#sortear` });
           await sinCuenta.waitFor("document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded'", 15000);
           await sinCuenta.waitFor(`${HAY_BOTON_ENTRAR_JS} && !!document.getElementById('btn-sample')`, 20000);
           await sinCuenta.eval(`document.getElementById('btn-sample').click(); true`);
@@ -1093,7 +1102,7 @@ async function run() {
         try {
           await e.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false, screenWidth: w, screenHeight: h });
           await sinSesionGuardada(e);
-          await e.send("Page.navigate", { url: `${base}/?demo=wheel&lead=6&theme=dark` });
+          await e.send("Page.navigate", { url: `${base}/?demo=wheel&lead=6&theme=dark&lang=es` });
           const abrio = await e.waitFor("document.getElementById('stadium') && document.getElementById('stadium').style.display === 'block' && document.getElementById('commentary').textContent.trim() !== ''", 60000);
           check(`proyector ${w}x${h}: el estadio arranca con subtítulo`, abrio.ok);
           if (abrio.ok) {
@@ -1160,18 +1169,24 @@ async function run() {
     // 150 % (los saltos de Android), en español y en inglés, y también por debajo de 412 px, donde Empresas vive dentro de Más. La
     // flecha de Más no puede quedar pegada al borde ni empujar la página de costado. Empresas puede achicarse con puntos suspensivos:
     // es lo que la fila hace cuando no hay lugar. Las mismas letras miden la fila del celular de la página de lectura, más abajo.
-    const preparaciones = [
+    const preparaciones = (ancho) => [
       { nombre: "letra ancha", preparar: FORZAR_LETRA_ANCHA, marca: "ancha" },
       ...ESCALAS_LETRA_SISTEMA.map((escala) => ({
         nombre: `letra del sistema al ${Math.round(escala * 100)} %`,
         preparar: agrandarLetra(escala),
         marca: `x${Math.round(escala * 100)}`,
       })),
+      // Con fuentes angostas, medir la letra ancha y el 150 % por separado no reproduce los 431 px.
+      ...([412, 414].includes(ancho) ? [{
+        nombre: "letra ancha al 150 %",
+        preparar: `${FORZAR_LETRA_ANCHA}; ${agrandarLetra(1.5)}`,
+        marca: "ancha-x150",
+      }] : []),
     ];
     if (!soloPantalla || soloPantalla === "cabecera") {
       for (const idioma of ["es", "en"]) {
         for (const ancho of ANCHOS_CELULAR) {
-          for (const { nombre, preparar, marca } of preparaciones) {
+          for (const { nombre, preparar, marca } of preparaciones(ancho)) {
             const c = await browser.open("about:blank");
             try {
               await c.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: 800, deviceScaleFactor: 2, mobile: true, screenWidth: ancho, screenHeight: 800 });
@@ -1234,7 +1249,7 @@ async function run() {
       }
       for (const idioma of ["es", "en"]) {
         for (const ancho of ANCHOS_CELULAR) {
-          for (const { nombre, preparar, marca } of preparaciones) {
+          for (const { nombre, preparar, marca } of preparaciones(ancho)) {
             const c = await abrir(`/${PAGINA_DE_LECTURA}?theme=dark&red=prueba&lang=${idioma}`, ancho, true, sinSesionGuardada);
             try {
               await c.waitFor(`${LISTO} && !!document.querySelector('header .topnav .mas-btn')`, 20000);
@@ -1276,7 +1291,7 @@ async function run() {
         try {
           await z.send("Emulation.setDeviceMetricsOverride", { width: 681, height: 316, deviceScaleFactor: 2, mobile: false, screenWidth: 681, screenHeight: 316 });
           await sinSesionGuardada(z);
-          await z.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba#sortear` });
+          await z.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es#sortear` });
           await z.waitFor("document.readyState === 'complete' && !!document.getElementById('btn-sample')", 20000);
           await z.eval("document.getElementById('btn-sample').click(); true");
           await sleep(900);
