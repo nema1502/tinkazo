@@ -78,6 +78,15 @@ describe("textos del logo", () => {
     expect(String(T.en.tmLogoB)).toMatch(/first one that no draw uses/);
   });
 
+  it("los términos dicen que los logos guardados sin mostrar también tienen tope, y qué pasa con su sorteo", () => {
+    // `guardarLogo` deja ocho de esos: con más, al guardar otro se van los de uso más viejo aunque un sorteo los use.
+    const es = String(T.es.tmLogoB), en = String(T.en.tmLogoB);
+    expect(es).toContain("Los que guarda sin mostrar también tienen un tope: si hay más de ocho, al guardar otro logo se van los más viejos hasta que quedan ocho.");
+    expect(es).toContain("Si se va uno que un sorteo lleva, ese sorteo se vuelve a compartir sin logo.");
+    expect(en).toContain("The ones it keeps without showing have a limit too: if there are more than eight, saving another logo makes the oldest ones go until eight are left.");
+    expect(en).toContain("If one that a draw uses goes, that draw is shared again without a logo.");
+  });
+
   it("los términos dicen que el logo queda solo en este navegador, no en una cuenta", () => {
     // La ventana Tu logo no lleva texto: lo dicen los términos, que la ficha enlaza al entrar.
     expect(String(T.es.tmLogoB)).toMatch(/lo guarda acá/);
