@@ -53,15 +53,34 @@ Lo mismo vale para el celular de quien se anota en un evento con la fila esperan
 
 **Por qué.** El 18 de diciembre de 2026 se vio que preparar el aparato se ofrecía al tocar Sellar, con la sala esperando, porque ahí le hacía falta la firma al código. Ninguna revisión lo vio. Al decidir dónde va un paso, la pregunta es dónde está la persona, no dónde lo necesita el código.
 
-**Lo que hoy no cumple, con su issue.** El paso de la cuenta, preparar el aparato, la pregunta Este sorteo cuenta y Se te acabaron los sorteos salen al tocar Sellar (#557). El toque espera descargas y lecturas (#576). La grabación habla durante el anuncio: el error con su alerta y Reintentar en grande y, con una billetera propia como Varial, la ventana para aprobarla en el mismo instante (#573). El anuncio de un premio en dólares muestra los pasos para cobrar (#574). El registro de equipos pide entrar antes de anotar (#575). La prueba que recorre el sello en cada estado y el recorrido con `scripts/audit-flujo.mjs` van en #577.
+**Lo que hoy no cumple, con su issue.**
 
-**Para revisar**, a mano hasta que lo mida la máquina:
+- El paso de la cuenta, preparar el aparato, la pregunta Este sorteo cuenta y Se te acabaron los sorteos salen al tocar Sellar, y también Protegé tu cuenta cuando el sello falla porque a la cuenta le falta un paso (#557).
+- El toque espera descargas y lecturas (#576).
+- La grabación habla durante el anuncio: el error con su alerta y Guardar el sorteo en grande, que si la cuenta pide un paso abre Protegé tu cuenta encima de quien ganó y, con una billetera propia como Varial, la ventana para aprobarla en el mismo instante (#573).
+- Con la llave, la cuenta de este aparato marcada perdida desde otro se descubre después del desbloqueo, en una pantalla encima que ofrece prepararlo otra vez (#608).
+- ~~El anuncio de un premio en dólares muestra los pasos para cobrar (#574)~~, arreglado.
+- ~~El registro de equipos pide entrar antes de anotar (#575)~~, arreglado.
 
-- [ ] Del toque de Sellar o Sortear al cierre del resultado en grande no se abre ninguna ventana, paso, oferta ni pregunta nueva. Se mira con cuenta nueva, cuenta de antes en un aparato nuevo, navegador sin almacenamiento, sin sorteos, sin acceso, tope del mes, llave sin preparar, llave perdida, grabación que falla y billetera propia. Solo se acepta el desbloqueo de una llave ya preparada o una línea de error con una acción.
+**Cómo se comprueba.** Dos guardias que cuentan lo mismo (`scripts/lib/momento-reglas.mjs`): ventanas de la página, ofertas, preguntas fuera de una ventana, avisos y botones nuevos sobre quien ganó, ventanas del navegador, cambios de página, llaves, permisos y compartir. Del show solo queda afuera el elemento que lo arma: una ventana metida adentro de la espera, la cortina, el estadio o el resultado en grande cuenta igual.
+
+- Las pruebas `src/ui/momento-*.test.ts` y `src/momento-celular.test.ts` (`src/ui/ayuda-de-pruebas-momento.ts`) siguen cada toque hasta un estado final, sellada y esperando o el error que frena: cada ventana que espera a la persona se cierra como lo haría quien no quiere seguir por ahí y se sigue mirando lo que viene, y si el toque se cuelga la prueba lo dice con lo que quedó a la vista. Corren de verdad el sello (`freeze.ts`, `llave-sello.ts` y el camino de la llave), sus compuertas (el paso de la cuenta, Protegé tu cuenta, el acceso, Se te acabaron y Este sorteo cuenta), el sorteo, su grabación y el resultado en grande, y las páginas del celular con sus textos de verdad. Van simulados el portero, la billetera, la red de Stellar, el número de la ronda, el juego, el dibujo del paso de la cuenta (una ventana con su título de verdad), si un error de la grabación es de la cuenta (el de verdad mira solo el modo Oficial) y el módulo de la llave, salvo su camino y sus textos: el simulacro avisa cuando le piden preparar el aparato o abrir Google, y abrir el ingreso del proveedor también cuenta. Lo que hoy no cumple está anotado ahí, cada cosa con el número de su issue, y esa lista solo se achica: si algo anotado deja de aparecer, la prueba pide sacarlo, y una entrada sin issue no entra.
+- `node scripts/audit-flujo.mjs --momento` hace el recorrido en Chrome, con la cuenta de prueba y la red lenta, y suma lo que las pruebas no pueden ver: las descargas de código después del toque (scripts, módulos, `.wasm` y workers), las navegaciones y recargas, y los diálogos del navegador. Dice qué fue y a cuántos segundos del toque, un mismo hecho en un renglón, y si un recorrido se corta, también lo que apareció hasta ahí. Lo que el auditor mete en la página y cómo junta lo que ve se prueba sin Chrome en `src/ui/momento-auditor.test.ts`. #576 lo mide solo el auditor, porque las pruebas no pueden contar descargas: hoy sale con error por las piezas del show y de la espera que se bajan después del toque.
+
+**Para revisar.** Lo que ya mide la máquina:
+
+- [x] Del toque de Sellar o Sortear al cierre del resultado en grande no se abre ninguna ventana, paso, oferta ni pregunta nueva, con cuenta nueva, cuenta de antes en un aparato nuevo, navegador sin almacenamiento, sin sorteos, sin acceso, tope del mes, el sello que pide proteger la cuenta, llave sin preparar, llave preparada, llave perdida, grabación que falla, grabación que pide proteger la cuenta y billetera propia (las pruebas).
+- [x] Durante el show y el resultado en grande no hay alertas, botones nuevos ni ventanas de la billetera (las pruebas), ni ventanas del navegador o recargas (el auditor).
+- [x] El toque no baja código después de tocar, con la red del evento lenta (el auditor).
+- [x] En el celular de quien se anota, abrir la lista o el evento no pide cuenta, permisos ni Google (las pruebas).
+
+Lo que sigue a mano:
+
 - [ ] Sin sorteos, sin acceso, sin la cuenta lista o con la red caída, el botón de sellar ya dice qué hacer antes del toque.
-- [ ] El toque de Sellar pasa a la espera sin esperar descargas ni lecturas, también con la red del evento lenta.
-- [ ] Durante el show y el resultado en grande no hay alertas, ni botones nuevos, ni ventanas del navegador o de la billetera.
-- [ ] En el celular de quien se anota, anotarse no pide cuenta ni permisos, y lo que hace falta para cobrar se dice al anotarse.
+- [ ] El toque pasa a la espera sin esperar lecturas de la red, también con la red lenta.
+- [ ] Con la llave de verdad en un aparato de verdad: preparar, el desbloqueo y la llave perdida (las pruebas usan un simulacro del módulo y el auditor entra con la cuenta de prueba, sin llave).
+- [ ] Con una billetera propia de verdad, la ventana para aprobar sale antes del show y no durante el anuncio.
+- [ ] En el celular de quien se anota, lo que hace falta para cobrar se dice al anotarse.
 
 ## La ficha del sorteo (16 de diciembre de 2026)
 
@@ -788,6 +807,7 @@ Recorre el flujo de verdad con la cuenta de prueba de testnet (la única que no 
 | `--sin-resto` | En qué pantallas mirar también el caso en que no queda nadie sin premio, donde la principal es "Compartir el resultado" (por defecto `laptop-100,celular-h`; `none` para saltearlo). |
 | `--fallos` | En qué pantallas se prueba el sellado que falla (por defecto todas; `none` para saltearlo). Cuatro casos: (1) corta las llamadas al servidor de Stellar, aprieta lo que se ve (la barra, si es lo que está) y comprueba que el motivo aparece en la pantalla y que queda una acción a la vista para reintentar; (2) corta solo el primer RPC y comprueba que se sella igual por el segundo, sin avisar nada; (3) **costo alto**: la simulación del sello devuelve los 69 XLM del 25 de octubre (`Fetch.fulfillRequest` con el fixture), y comprueba que antes de sellar la pantalla lo dice en una frase, que la acción del caso reemplaza a "Sellar la lista" y que "Seguir sin sello" pide confirmar y no dice "verificable"; (4) los dos RPC cortados. Se hace una vez por pantalla, en el primer tema. |
 | `--anchos` | Los anchos de celular que se miran al final, sin Stellar (por defecto `320,360,375,414`; `none` para saltearlos). Miran lo que el ancho rompe: scroll de costado, el indicador de pasos en una línea y con margen, que ningún botón corte su texto y que ninguna caja deje salir lo que lleva adentro. |
+| `--momento` | Solo el momento del sorteo (El momento del sorteo, más arriba): dos recorridos con la cuenta de prueba y la red lenta, uno con la espera en grande hasta cerrar el resultado en grande y otro con Lanzar el sorteo desde la página, los dos hasta que la grabación dice en qué quedó. Cuenta lo que aparece después del toque (ventanas, cambios de página, llaves, código que se baja, diálogos, ofertas y preguntas), un mismo hecho en un renglón, y sale con error si no es cero. Cierra su Chrome con todos sus procesos por su número. Unos cinco minutos. |
 | `--solo-anchos`, `--solo-fallos` | Corren solo los anchos de celular (un minuto por ancho, sin cuenta de prueba ni testnet) o solo el sellado que falla (menos de un minuto por pantalla). |
 | `--lang` | `es` o `en`. |
 | `--sello-max` | Segundos que espera al sellado en testnet (por defecto 240). |
