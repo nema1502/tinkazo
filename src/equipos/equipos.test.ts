@@ -294,15 +294,9 @@ describe("aprobar y mandar", () => {
     expect(r).toEqual({ tipo: "enviado", hash: "H" });
     expect(enviar).toHaveBeenCalledWith("firmada:XDR");
   });
-  it("con Pollar no firma nada: devuelve el código para Stellar Lab", async () => {
-    const firma = vi.fn(async () => ({ signedTxXdr: "x" }));
-    const r = await aprobarYEnviar("XDR", EVENTO, { billetera: billetera({ address: EVENTO, seEnviaSola: true, firma }), passphrase: PASS });
-    expect(r).toEqual({ tipo: "a-mano", xdr: "XDR", porque: "pollar" });
-    expect(firma).not.toHaveBeenCalled();
-  });
-  it("si la billetera es otra cuenta, o no hay billetera, tampoco firma", async () => {
-    expect(await aprobarYEnviar("XDR", EVENTO, { billetera: billetera({ address: cuenta() }), passphrase: PASS })).toEqual({ tipo: "a-mano", xdr: "XDR", porque: "otra-cuenta" });
-    expect(await aprobarYEnviar("XDR", EVENTO, { billetera: null, passphrase: PASS })).toEqual({ tipo: "a-mano", xdr: "XDR", porque: "sin-billetera" });
+  it("si la billetera es otra cuenta, o no hay billetera, no firma ni deja un código: pide entrar", async () => {
+    expect(await aprobarYEnviar("XDR", EVENTO, { billetera: billetera({ address: cuenta() }), passphrase: PASS })).toEqual({ tipo: "fallo", motivo: "otra-cuenta" });
+    expect(await aprobarYEnviar("XDR", EVENTO, { billetera: null, passphrase: PASS })).toEqual({ tipo: "fallo", motivo: "sin-billetera" });
   });
   it("una billetera en otra red no firma; si la persona cancela, se dice", async () => {
     expect(await aprobarYEnviar("XDR", EVENTO, { billetera: billetera({ address: EVENTO, pasa: "Public Global Stellar Network ; September 2015" }), passphrase: PASS })).toEqual({ tipo: "fallo", motivo: "otra-red" });
@@ -722,18 +716,21 @@ describe("los textos de los equipos no dicen lo que Tinkazo no puede decir", () 
     const { TEXTOS_EQUIPOS } = await import("./textos");
     expect(Object.keys(TEXTOS_EQUIPOS.es).sort()).toEqual(Object.keys(TEXTOS_EQUIPOS.en).sort());
   });
-  it("lo que se ve sin abrir el detalle no tiene tecnicismos: ni llave, ni código, ni Stellar Lab", async () => {
+  it("a quien entró con Google no se le habla de billeteras: se nombra Varial, que es lo que ve al entrar", async () => {
     const { TEXTOS_EQUIPOS } = await import("./textos");
-    // A la vista quedan solo la línea llana y el botón para seguir; el detalle plegado sí puede nombrarlos.
     for (const l of ["es", "en"] as const) {
-      for (const k of ["eqXdrPollar", "eqXdrOtra", "eqXdrSin", "eqXdrDetalle"]) {
-        expect(TEXTOS_EQUIPOS[l][k], `${l} ${k}`).not.toMatch(/llave|c[oó]digo|transacci|transaction|xdr|wallet|billetera|stellar lab|key|code/i);
+      for (const k of ["eqGoogleOficial", "eqGoogleRegistro", "eqEntrarConVarial", "eqErrConGoogle", "eqErrEntrarConLaCuenta", "eqEntrarConLaCuenta", "eqCuponesEnCamino"]) {
+        const v = TEXTOS_EQUIPOS[l][k];
+        expect(v, `${l} ${k}`).toBeTruthy();
+        expect(v, `${l} ${k}`).not.toMatch(/billetera|wallet/i);
       }
+      for (const k of ["eqGoogleOficial", "eqEntrarConVarial", "eqErrConGoogle"]) expect(TEXTOS_EQUIPOS[l][k], `${l} ${k}`).toContain("Varial");
     }
   });
-  it("el renglón del pliegue de aprobar cupones dice qué hay que hacer, en las dos lenguas", async () => {
+  it("ningún texto manda a otra herramienta ni pide una llave o un código", async () => {
     const { TEXTOS_EQUIPOS } = await import("./textos");
-    expect(TEXTOS_EQUIPOS.es.eqXdrDetalle).toBe("Cómo aprobarlos");
-    expect(TEXTOS_EQUIPOS.en.eqXdrDetalle).toBe("How to approve them");
+    for (const l of ["es", "en"] as const) {
+      for (const [k, v] of Object.entries(TEXTOS_EQUIPOS[l])) expect(v, `${l} ${k}`).not.toMatch(/stellar lab|llave|c[oó]digo de la transacci|key of|transaction code/i);
+    }
   });
 });

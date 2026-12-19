@@ -17,7 +17,7 @@ export interface PedidoDeCupones {
   destinos: readonly string[];
   evento: string;
   passphrase: string;
-  /** Cuánto dura la transacción para entrar a la red, en segundos (una hora: da tiempo de aprobarla desde Stellar Lab). */
+  /** Cuánto dura la transacción para entrar a la red, en segundos (una hora por defecto). */
   vigenciaS?: number;
 }
 

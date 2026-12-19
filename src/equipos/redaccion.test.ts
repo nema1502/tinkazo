@@ -21,14 +21,12 @@ describe("redacción de los textos de equipos y de pagos", () => {
   });
 
   it("en texto plano, el botón que hay que tocar va con su nombre de verdad y presentado como botón", () => {
-    // Sin comillas, Revisar de nuevo seguido de otra vez, o Ya la envié, se leen como parte de la frase.
+    // Sin comillas, Revisar de nuevo seguido de otra vez se lee como parte de la frase.
     const { es, en } = TEXTOS_EQUIPOS;
     for (const k of ["eqErrInesperado", "eqErrSinDestino", "eqErrRechazada", "eqSorteosNoLeidos", "eqPagosNoLeidos"]) {
       expect(es[k], k).toContain(`Tocá el botón ${es.eqRevisar}`);
       expect(en[k], k).toContain(`Tap the ${en.eqRevisar} button`);
     }
-    expect(es.eqXdrPasos).toMatch(new RegExp(`tocá el botón ${es.eqXdrYa}\\.$`));
-    expect(en.eqXdrPasos).toMatch(new RegExp(`tap the ${en.eqXdrYa} button\\.$`));
   });
 
   it("la nota del panel de pagos no anida «que» ni repite «quien ganó» al final", () => {

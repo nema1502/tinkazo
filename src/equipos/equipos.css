@@ -31,8 +31,13 @@
 /* Lo que conviene hacer ahora: un solo botón con el aro de la tinta, nunca el color de la casa (docs/ux.md). */
 .eq-acciones button[data-sugerida="1"] { outline: 4px solid var(--ink); outline-offset: 2px; font-weight: 900; }
 
-.eq-xdr { margin: 12px 0; padding: 12px; border: 2px dashed var(--ink); }
-.eq-xdr textarea { width: 100%; font-size: 14px; word-break: break-all; margin: 8px 0; }
+/* Lo que la cuenta de Google no puede en Oficial, con sus dos salidas: arriba de todo lo demás del registro. */
+.eq-google { margin: 12px 0 0; }
+
+/* El enlace del registro, a la vista cuando no se pudo copiar o mandar: se lleva a mano. Con 16 px el iPhone no hace
+   zoom al tocarlo, y un toque lo elige entero. */
+.eq-enlace-ver { margin: 12px 0 0; }
+.eq-enlace-ver input { font-size: 16px; -webkit-user-select: all; user-select: all; }
 
 .eq-equipos { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; max-height: 70vh; overflow: auto; }
 .eq-equipo { border: 2px solid var(--ink); background: var(--paper); padding: 10px 12px; display: grid; gap: 4px; }
