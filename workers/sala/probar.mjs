@@ -757,15 +757,29 @@ check("el tope es de 240 nombres por minuto por sala", ok >= 236 && ok <= 240 &&
   const altaJson = await alta.json();
   check("un equipo se anota (201) y con sorteo propio queda como solicitud", alta.status === 201 && altaJson.estado === "solicitud" && Number.isInteger(altaJson.n), JSON.stringify(altaJson));
   check("la pantalla recibe el equipo al instante, con la cuenta en claro y lo demás cifrado", await esperar(() => p3.msgs.slice(lleg).some((m) => m.t === "equipo" && m.cuenta === A && !JSON.stringify(m).includes("Cóndores"))));
-  const re = await (await altaEquipo(A, await equiposCifrados("Los Cóndores 2", ["Ana", "Beto"]))).json();
+  // Cada aviso se reconoce por sus datos cifrados, que son únicos: contra la sala publicada un aviso puede llegar por el
+  // socket después de la respuesta de su pedido, y contar cualquier aviso de equipo confunde uno tardío con otro.
+  const dCorregido = await equiposCifrados("Los Cóndores 2", ["Ana", "Beto"]);
+  const re = await (await altaEquipo(A, dCorregido)).json();
   check("la misma cuenta otra vez, con su llave, cambia los datos y conserva el número y el estado", re.n === altaJson.n && re.estado === "solicitud", JSON.stringify(re));
+  check("y la pantalla recibe los datos nuevos", await esperar(() => p3.msgs.some((m) => m.t === "equipo" && m.d === dCorregido), 15_000));
   const lPisar = p3.msgs.length;
-  const pisar = await altaEquipo(A, await equiposCifrados("Pisado", ["Intruso", "Otro"]), SITIO, nuevaLlave());
+  const dPisado = await equiposCifrados("Pisado", ["Intruso", "Otro"]);
+  const pisar = await altaEquipo(A, dPisado, SITIO, nuevaLlave());
   check("con otra llave no se pisa una cuenta anotada (409 ajena)", pisar.status === 409 && (await pisar.json()).error === "ajena");
-  await sleep(300);
-  check("y la pantalla no recibe nada de ese intento", !p3.msgs.slice(lPisar).some((m) => m.t === "equipo"));
-  const segundo = await (await altaEquipo(B, await equiposCifrados("Pumas", ["Dani", "Eva"]))).json();
+  const dPumas = await equiposCifrados("Pumas", ["Dani", "Eva"]);
+  const segundo = await (await altaEquipo(B, dPumas)).json();
   check("otra cuenta es otro equipo, con otro número", segundo.n !== altaJson.n);
+  // La sala avisa en orden por el mismo socket: cuando llega el aviso de la otra cuenta, uno del intento ya habría llegado.
+  // El aviso de los datos corregidos ya llegó antes de la marca, así que en este tramo nada es del equipo del intento: un
+  // aviso suyo es una fuga, traiga los datos del intento, los de antes o cualquier otro.
+  check("la pantalla recibe el equipo de la otra cuenta", await esperar(() => p3.msgs.slice(lPisar).some((m) => m.t === "equipo" && m.d === dPumas), 15_000));
+  const finPisar = p3.msgs.findIndex((m, i) => i >= lPisar && m.t === "equipo" && m.d === dPumas);
+  const tramo = p3.msgs.slice(lPisar, finPisar === -1 ? undefined : finPisar);
+  // Los datos del intento no llegan nunca, ni pasado el tramo.
+  const fuga = p3.msgs.slice(lPisar).filter((m, i) => m.d === dPisado || (i < tramo.length && (m.cuenta === A || (String(m.t).startsWith("equipo") && m.n === altaJson.n))));
+  const queLlego = (m) => ({ ...m, d: m.d === dPisado ? "(los del intento)" : m.d === dCorregido ? "(los de antes)" : m.d });
+  check("y no recibe nada de ese intento", fuga.length === 0, fuga.length ? `llegó ${JSON.stringify(fuga.map(queLlego))}` : "");
 
   check("sin token no se leen los equipos (403)", (await fetch(`${base}/v1/sala/${id}/equipos?desde=0`, { headers: SITIO })).status === 403);
   const todos = await (await fetch(`${base}/v1/sala/${id}/equipos?desde=0`, { headers: auth(token) })).json();
