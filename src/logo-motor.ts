@@ -986,9 +986,10 @@ const RARO_CSS = /data:|\\|image-set|src\(/i;
  * que sigue es prolijidad y memoria. Lo que pide algo de afuera no carga y dejaría un ícono roto, así que sale. Una imagen
  * incrustada se queda solo si su cabecera dice cuánto mide y entra en el `tope` de puntos: un PNG liso de decenas de miles
  * de puntos de lado pesa poco comprimido y se decodificaría entero antes de achicarse. Lo que no se puede medir (otro SVG
- * adentro, una imagen sin cabecera legible) sale, y también lo incrustado en un estilo.
+ * adentro, una imagen sin cabecera legible) sale, y también lo incrustado en un estilo. Si dibujaría más de `topeFiguras`
+ * figuras, es pesado: el sitio usa siempre TOPE_FIGURAS, y una prueba puede pasar uno chico para no armar miles de etiquetas.
  */
-export async function limpiarSvg(doc: Document, tope: number): Promise<void> {
+export async function limpiarSvg(doc: Document, tope: number, topeFiguras = TOPE_FIGURAS): Promise<void> {
   // El tope cuenta todas las imágenes juntas: el navegador las decodifica a todas para dibujar el SVG, y muchas chicas
   // pesan en memoria lo mismo que una enorme.
   let suma = 0;
@@ -1026,7 +1027,7 @@ export async function limpiarSvg(doc: Document, tope: number): Promise<void> {
       else if (v !== a.value) e.setAttribute(a.name, v);
     }
   }
-  if (figurasDe(doc) > TOPE_FIGURAS) throw new LogoError("pesada");
+  if (figurasDe(doc, topeFiguras) > topeFiguras) throw new LogoError("pesada");
 }
 
 /**
@@ -1034,9 +1035,9 @@ export async function limpiarSvg(doc: Document, tope: number): Promise<void> {
  * a unas miles. Uno chico que se copia a sí mismo (diez grupos de diez copias del de abajo) pide miles de millones, y
  * dibujarlo traba la pestaña antes de que ningún otro tope pueda cortarlo.
  */
-const TOPE_FIGURAS = 20000;
+export const TOPE_FIGURAS = 20000;
 /** Cuántas figuras dibujaría el SVG con sus copias. Se deja de contar pasado el tope. Una copia de sí misma no se dibuja. */
-function figurasDe(doc: Document): number {
+function figurasDe(doc: Document, tope: number): number {
   const porId = new Map<string, Element>(), hechas = new Map<Element, number>(), abiertas = new Set<Element>();
   for (const e of doc.querySelectorAll("[id]")) if (!porId.has(e.id)) porId.set(e.id, e);
   const contar = (e: Element): number => {
@@ -1051,7 +1052,7 @@ function figurasDe(doc: Document): number {
       if (a) n += contar(a);
     }
     for (const c of e.children) {
-      if (n > TOPE_FIGURAS) break;
+      if (n > tope) break;
       n += contar(c);
     }
     abiertas.delete(e);

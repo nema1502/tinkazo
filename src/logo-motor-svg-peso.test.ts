@@ -30,8 +30,23 @@ describe("un SVG que se repite a sí mismo", () => {
     await expect(M.limpiarSvg(svg(risas(10, 10, "xlink:href")), M.LIMITE.pixeles)).rejects.toMatchObject({ motivo: "pesada" });
   });
 
+  // Con el tope del sitio harían falta más de 20.000 etiquetas, y armarlas tarda casi un minuto: se prueba con un tope chico.
   it("muchísimas figuras sueltas, sin copias, también", async () => {
-    await expect(M.limpiarSvg(svg('<rect width="1" height="1"/>'.repeat(30000)), M.LIMITE.pixeles)).rejects.toMatchObject({ motivo: "pesada" });
+    const sueltas = (n: number): Document => svg('<rect width="1" height="1"/>'.repeat(n - 1));
+    await expect(M.limpiarSvg(sueltas(301), M.LIMITE.pixeles, 300)).rejects.toMatchObject({ motivo: "pesada" });
+    await M.limpiarSvg(sueltas(300), M.LIMITE.pixeles, 300);
+  });
+
+  it("el tope del sitio sigue siendo de 20.000 figuras", async () => {
+    expect(M.TOPE_FIGURAS).toBe(20000);
+    // Un grupo de cien figuras copiado muchas veces llega a la cuenta justa con pocas etiquetas.
+    const justas = (n: number): Document => {
+      const copias = Math.floor((n - 1) / 100) - 1;
+      const sueltas = n - 1 - (copias + 1) * 100;
+      return svg(`<defs><g id="c">${'<rect width="1" height="1"/>'.repeat(98)}</g></defs>${'<use href="#c"/>'.repeat(copias)}${'<rect width="1" height="1"/>'.repeat(sueltas)}`);
+    };
+    await expect(M.limpiarSvg(justas(20001), M.LIMITE.pixeles)).rejects.toMatchObject({ motivo: "pesada" });
+    await M.limpiarSvg(justas(20000), M.LIMITE.pixeles);
   });
 
   it("un logo con algunas copias pasa, y las copias se quedan", async () => {
