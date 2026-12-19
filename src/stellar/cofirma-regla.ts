@@ -741,7 +741,7 @@ function motivoContraLasOperaciones(tx: LineaLeida, cuenta: string, usdc: { code
   const ops = tx.operaciones;
   const tipos = `operaciones: ${ops.map((o) => o.tipo).join(",") || "ninguna"}`;
   const abre = ops[0];
-  const cierra = ops.at(-1);
+  const cierra = ops[ops.length - 1];
   if (!abre || !cierra) return tipos;
   if (abre.tipo !== "beginSponsoringFutureReserves") return "sin patrocinio";
   if (cierra.tipo !== "endSponsoringFutureReserves") return "sin cerrar el patrocinio";
