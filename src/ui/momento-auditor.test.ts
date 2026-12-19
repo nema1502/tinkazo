@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GUARDIA_EN_LA_PAGINA, renglones } from "../../scripts/lib/auditoria-momento.mjs";
+import { GUARDIA_EN_LA_PAGINA, REGLAS_DEL_MOMENTO, renglones } from "../../scripts/lib/auditoria-momento.mjs";
+import { VENTANAS } from "../../scripts/lib/momento-reglas.mjs";
 
 /**
  * El auditor del momento del sorteo (`node scripts/audit-flujo.mjs --momento`, `scripts/lib/auditoria-momento.mjs`), sin Chrome:
@@ -10,7 +11,7 @@ import { GUARDIA_EN_LA_PAGINA, renglones } from "../../scripts/lib/auditoria-mom
  * workers y cambios de página), un mismo hecho visto por varios lados va en un renglón, y su Chrome se cierra por su número.
  */
 
-type Momento = { armar(): void; desarmar(): Array<{ que: string; detalle: string; ms: number }> };
+type Momento = { armar(reglas?: unknown): void; desarmar(): Array<{ que: string; detalle: string; ms: number }> };
 const momento = (): Momento => (window as unknown as { __momento: Momento }).__momento;
 /** Los avisos del observador llegan en una microtarea: se espera a que pasen. */
 const calma = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
@@ -32,7 +33,7 @@ afterEach(() => {
 
 describe("la guardia que el auditor mete en la página", () => {
   it("solo el show mismo queda exento: una ventana metida adentro cuenta", async () => {
-    momento().armar();
+    momento().armar(REGLAS_DEL_MOMENTO);
     document.body.insertAdjacentHTML("beforeend", `<div class="espera" role="dialog" aria-modal="true">Espera</div>`);
     document.body.insertAdjacentHTML("beforeend", `<div class="pantalla" role="dialog"><div class="modal-back"><div role="dialog">Adentro</div></div></div>`);
     await calma();
@@ -41,14 +42,14 @@ describe("la guardia que el auditor mete en la página", () => {
 
   it("una oferta y una pregunta nuevas, y no lo que ya estaba", async () => {
     document.body.innerHTML = `<button>Cerrar</button><p>¿Estás en la lista?</p>`;
-    momento().armar();
+    momento().armar(REGLAS_DEL_MOMENTO);
     document.body.insertAdjacentHTML("beforeend", `<button>Conseguí más sorteos</button><p>¿Querés preparar este aparato?</p>`);
     await calma();
     expect(momento().desarmar().map((e) => e.que)).toEqual(["oferta", "pregunta"]);
   });
 
   it("un worker que arranca y una ruta nueva después del toque", () => {
-    momento().armar();
+    momento().armar(REGLAS_DEL_MOMENTO);
     new (window as unknown as { Worker: new (u: string) => unknown }).Worker("/assets/bls.worker.js");
     history.pushState(null, "", "/otra.html");
     expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
@@ -57,10 +58,15 @@ describe("la guardia que el auditor mete en la página", () => {
     ]);
   });
 
+  it("sin las reglas no se arma, y las reglas no van pegadas en su código", () => {
+    expect(() => momento().armar()).toThrow(/faltan las reglas/);
+    expect(GUARDIA_EN_LA_PAGINA).not.toContain(VENTANAS);
+  });
+
   it("antes de armar no anota nada", async () => {
     document.body.innerHTML = `<div role="dialog">Antes</div>`;
     await calma();
-    momento().armar();
+    momento().armar(REGLAS_DEL_MOMENTO);
     expect(momento().desarmar()).toEqual([]);
   });
 });
@@ -77,6 +83,13 @@ describe("lo que imprime el auditor", () => {
       { que: "ventana-nueva", detalle: "open", ms: 12_100 },
     ]);
     expect(r).toEqual(["descarga-de-codigo a los 8.7 s del toque (2): bls.worker, sello", "ventana-nueva a los 12.0 s del toque: open"]);
+  });
+
+  it("no arma código para la página pegando valores adentro: los pasa como argumentos", () => {
+    const codigo = readFileSync(join(process.cwd(), "scripts/lib/auditoria-momento.mjs"), "utf8");
+    expect(codigo).not.toMatch(/\$\{\s*JSON\.stringify/);
+    expect(codigo).not.toMatch(/page\.(eval|waitFor)\(/);
+    expect(codigo).toMatch(/Runtime\.callFunctionOn/);
   });
 
   it("cierra su propio Chrome por su número de proceso, con todo su árbol, y nunca por su nombre", () => {

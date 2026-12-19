@@ -32,25 +32,23 @@ import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./browser.mjs";
-import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, TOCAR_ENTRAR_JS } from "./entrar.mjs";
+import { SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR, SELECTOR_OTRAS_FORMAS_CERRADO } from "./entrar.mjs";
 import { OFERTA_BANDERAS, OFERTA_FUENTE, PARRAFO, PREGUNTA_FUENTE, SHOW, TOCABLE, VENTANAS } from "./momento-reglas.mjs";
 
 /** La red lenta de un evento: 400 ms de ida y vuelta, 750 kbit/s de bajada y 250 de subida. */
 export const RED_LENTA = { offline: false, latency: 400, downloadThroughput: Math.round((750 * 1024) / 8), uploadThroughput: Math.round((250 * 1024) / 8) };
 
+/** Lo que la guardia de la página mira, de `scripts/lib/momento-reglas.mjs`. Viaja como argumento de `__momento.armar`. */
+export const REGLAS_DEL_MOMENTO = { SHOW, VENTANAS, TOCABLE, PARRAFO, OFERTA_FUENTE, OFERTA_BANDERAS, PREGUNTA_FUENTE };
+
 /**
  * Lo que se instala en la página antes que sus scripts. Anota en `window.__momento.eventos` solo mientras está armado
- * (`__momento.armar()`): lo que ya estaba a la vista al armar no cuenta.
+ * (`__momento.armar(REGLAS_DEL_MOMENTO)`): lo que ya estaba a la vista al armar no cuenta. Es código fijo: las reglas no se
+ * pegan adentro, llegan como argumento al armar.
  */
 export const GUARDIA_EN_LA_PAGINA = `(() => {
   if (window.__momento) return;
-  const SHOW = ${JSON.stringify(SHOW)};
-  const VENTANAS = ${JSON.stringify(VENTANAS)};
-  const TOCABLE = ${JSON.stringify(TOCABLE)};
-  const PARRAFO = ${JSON.stringify(PARRAFO)};
-  const OFERTA = new RegExp(${JSON.stringify(OFERTA_FUENTE)}, ${JSON.stringify(OFERTA_BANDERAS)});
-  const PREGUNTA = new RegExp(${JSON.stringify(PREGUNTA_FUENTE)}, 'u');
-  const m = { armado: false, desde: 0, eventos: [], vistas: new WeakSet(), anotadas: new WeakSet(), botones: new WeakSet(), parrafos: new WeakMap(), grandes: new WeakSet(), traia: new WeakMap() };
+  const m = { armado: false, reglas: null, desde: 0, eventos: [], vistas: new WeakSet(), anotadas: new WeakSet(), botones: new WeakSet(), parrafos: new WeakMap(), grandes: new WeakSet(), traia: new WeakMap() };
   window.__momento = m;
   const ahora = () => Math.round(performance.now() - m.desde);
   const anotar = (que, detalle) => { if (m.armado) m.eventos.push({ que, detalle: String(detalle).slice(0, 160), ms: ahora() }); };
@@ -60,6 +58,7 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
   const adentroDeOtra = (el) => { for (let e = el.parentElement; e; e = e.parentElement) if (m.anotadas.has(e)) return true; return false; };
   const mirar = () => {
     if (!m.armado) return;
+    const { SHOW, VENTANAS, TOCABLE, PARRAFO, OFERTA, PREGUNTA } = m.reglas;
     for (const g of document.querySelectorAll('.pantalla')) {
       if (!seVe(g)) continue;
       if (!m.grandes.has(g)) { m.grandes.add(g); for (const el of g.querySelectorAll(TOCABLE)) m.traia.set(el, seVe(el)); }
@@ -89,7 +88,10 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
       anotar('pregunta', nombre(el));
     }
   };
-  m.armar = () => {
+  m.armar = (r) => {
+    if (!r || typeof r.VENTANAS !== 'string') throw new Error('__momento.armar: faltan las reglas');
+    m.reglas = { SHOW: r.SHOW, VENTANAS: r.VENTANAS, TOCABLE: r.TOCABLE, PARRAFO: r.PARRAFO, OFERTA: new RegExp(r.OFERTA_FUENTE, r.OFERTA_BANDERAS), PREGUNTA: new RegExp(r.PREGUNTA_FUENTE, 'u') };
+    const { VENTANAS, TOCABLE, PARRAFO } = m.reglas;
     m.eventos = [];
     m.vistas = new WeakSet([...document.querySelectorAll(VENTANAS)].filter(seVe));
     m.botones = new WeakSet([...document.querySelectorAll(TOCABLE)].filter(seVe));
@@ -127,23 +129,71 @@ const esCodigo = (r) => r.type === "Script" || /\.(m?js|wasm)(\?|#|$)/.test(r.ur
 /** Los destinos de DevTools que son código aparte de la página. */
 const WORKERS = new Set(["worker", "shared_worker", "service_worker"]);
 
+/**
+ * Corre `fn` en la página con `args` como argumentos (DevTools los pasa como valores, `Runtime.callFunctionOn` sobre `window`)
+ * y devuelve lo que devuelve. Ningún valor se pega adentro de un código: `fn` tiene que bastarse sola, sin nada de afuera.
+ */
+async function enLaPagina(page, fn, ...args) {
+  const objectGroup = "auditoria-momento";
+  try {
+    const { result: ventana } = await page.send("Runtime.evaluate", { expression: "window", objectGroup });
+    const r = await page.send("Runtime.callFunctionOn", { functionDeclaration: fn.toString(), objectId: ventana.objectId, arguments: args.map((value) => ({ value })), returnByValue: true, awaitPromise: true, objectGroup });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  } finally {
+    await page.send("Runtime.releaseObjectGroup", { objectGroup }).catch(() => undefined);
+  }
+}
+
 /** Un clic de verdad (el gesto que pide la pantalla completa) en el centro del elemento, después de traerlo a la vista. */
 async function clicReal(page, sel) {
-  const p = JSON.parse(
-    await page.eval(
-      `JSON.stringify((() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })())`,
-    ),
+  const p = await enLaPagina(
+    page,
+    (selector) => {
+      const e = document.querySelector(selector);
+      if (!e) return null;
+      e.scrollIntoView({ block: "center", behavior: "instant" });
+      const r = e.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    },
+    sel,
   );
   if (!p) throw new Error(`no está ${sel}`);
   for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 });
 }
 
-/** Espera la condición en tramos de 60 s, hasta `topeMs`, diciendo en qué paso va. Lanza con el paso si no llega. */
-async function esperar(page, paso, expr, topeMs = 60_000) {
+/** Toca el elemento con `click()`, si está. Devuelve si estaba. */
+const tocar = (page, sel) =>
+  enLaPagina(
+    page,
+    (selector) => {
+      const e = document.querySelector(selector);
+      if (!e) return false;
+      e.click();
+      return true;
+    },
+    sel,
+  );
+
+/** Espera hasta `topeMs` a que `cond(...args)` dé verdadero en la página. Devuelve si llegó. */
+async function aguardar(page, cond, topeMs, args = []) {
   const t0 = Date.now();
   while (Date.now() - t0 < topeMs) {
-    const r = await page.waitFor(expr, Math.min(60_000, topeMs - (Date.now() - t0)));
-    if (r.ok) return Date.now() - t0;
+    // La página puede estar navegando: eso es un todavía no.
+    if (await enLaPagina(page, cond, ...args).catch(() => false)) return true;
+    await sleep(400);
+  }
+  return false;
+}
+
+/**
+ * Espera a que `cond(...args)` dé verdadero en la página, en tramos de 60 s, hasta `topeMs`, diciendo en qué paso va. Lanza con
+ * el paso si no llega.
+ */
+async function esperar(page, paso, cond, topeMs = 60_000, args = []) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < topeMs) {
+    if (await aguardar(page, cond, Math.min(60_000, topeMs - (Date.now() - t0)), args)) return Date.now() - t0;
     console.log(`    (sigue esperando: ${paso}, ${Math.round((Date.now() - t0) / 1000)} s)`);
   }
   throw new Error(`no llegó en ${Math.round(topeMs / 1000)} s: ${paso}`);
@@ -151,19 +201,35 @@ async function esperar(page, paso, expr, topeMs = 60_000) {
 
 /** La cuenta de prueba: se conecta sola, o se retoma si este Chrome ya la tiene. */
 async function conectarCuentaDePrueba(page) {
-  if ((await page.eval("String(!!localStorage.getItem('tinkazo.guest.secret.testnet'))")) === "true") {
-    await esperar(page, "retomar la cuenta de prueba", "document.querySelector('#wallet-box .hello')");
+  if (await enLaPagina(page, () => !!localStorage.getItem("tinkazo.guest.secret.testnet"))) {
+    await esperar(page, "retomar la cuenta de prueba", () => !!document.querySelector("#wallet-box .hello"));
     return;
   }
-  await esperar(page, "el botón de entrar", HAY_BOTON_ENTRAR_JS);
-  await page.eval(TOCAR_ENTRAR_JS);
-  await esperar(page, "la ventana de ingreso", "document.querySelector('.login-opt')");
-  await page.eval(ABRIR_OTRAS_FORMAS_JS);
+  // El botón de entrar, como en `scripts/lib/entrar.mjs`: el del cuadro de la herramienta si se ve y, si no, el de la cabecera.
+  const hayBoton = (cuadro, chip) => {
+    const p = document.querySelector(cuadro);
+    return !!((p && p.getClientRects().length > 0 ? p : null) || document.querySelector(chip));
+  };
+  const tocarBoton = (cuadro, chip) => {
+    const p = document.querySelector(cuadro);
+    const b = (p && p.getClientRects().length > 0 ? p : null) || document.querySelector(chip);
+    if (!b) return false;
+    b.click();
+    return true;
+  };
+  await esperar(page, "el botón de entrar", hayBoton, 60_000, [SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR]);
+  await enLaPagina(page, tocarBoton, SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR);
+  await esperar(page, "la ventana de ingreso", () => !!document.querySelector(".login-opt"));
+  await tocar(page, SELECTOR_OTRAS_FORMAS_CERRADO);
   await sleep(300);
-  const i = await page.eval(`String([...document.querySelectorAll('.login-opt')].findIndex((e) => /prueba|Test account/.test(e.textContent)))`);
-  if (i === "-1") throw new Error("la ventana de ingreso no ofrece la cuenta de prueba");
-  await page.eval(`[...document.querySelectorAll('.login-opt')][${i}].click(); true`);
-  await esperar(page, "conectar la cuenta de prueba", "!document.querySelector('.modal-back') && document.querySelector('#wallet-box .hello')", 120_000);
+  const tocada = await enLaPagina(page, () => {
+    const e = [...document.querySelectorAll(".login-opt")].find((x) => /prueba|Test account/.test(x.textContent));
+    if (!e) return false;
+    e.click();
+    return true;
+  });
+  if (!tocada) throw new Error("la ventana de ingreso no ofrece la cuenta de prueba");
+  await esperar(page, "conectar la cuenta de prueba", () => !document.querySelector(".modal-back") && !!document.querySelector("#wallet-box .hello"), 120_000);
 }
 
 /**
@@ -225,14 +291,19 @@ async function abrirConLaLista(browser, base, lang, grande) {
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: GUARDIA_EN_LA_PAGINA });
   await page.send("Network.enable");
   await page.send("Page.navigate", { url: `${base}/?theme=dark&lang=${lang}&red=prueba&grande=${grande ? 1 : 0}#sortear` });
-  await esperar(page, "cargar la página", "document.readyState === 'complete' && !!window.__momento");
-  const modo = await page.eval("String(sessionStorage.getItem('tinkazo.red'))");
+  await esperar(page, "cargar la página", () => document.readyState === "complete" && !!window.__momento);
+  const modo = await enLaPagina(page, () => String(sessionStorage.getItem("tinkazo.red")));
   if (modo !== "prueba") throw new Error(`el sitio no abrió en modo de prueba (tinkazo.red=${modo})`);
   await conectarCuentaDePrueba(page);
   // La red del evento, lenta, desde antes de cargar la lista y tocar Sellar.
   await page.send("Network.emulateNetworkConditions", RED_LENTA);
-  await page.eval(`document.getElementById('nw').value = '1'; document.getElementById('nw').dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('btn-sample').click(); true`);
-  await esperar(page, "la lista de ejemplo y Sellar encendido", "!document.getElementById('btn-freeze').disabled && document.getElementById('names').childElementCount >= 2");
+  await enLaPagina(page, () => {
+    const nw = document.getElementById("nw");
+    nw.value = "1";
+    nw.dispatchEvent(new Event("change", { bubbles: true }));
+    document.getElementById("btn-sample").click();
+  });
+  await esperar(page, "la lista de ejemplo y Sellar encendido", () => !document.getElementById("btn-freeze").disabled && document.getElementById("names").childElementCount >= 2);
   // La página quieta: lo que baja sola, con la red lenta, ya bajó.
   await sleep(8000);
   return page;
@@ -240,7 +311,7 @@ async function abrirConLaLista(browser, base, lang, grande) {
 
 /** Arma las dos guardias (la de la página y la de DevTools) justo antes del toque. */
 async function armar(page, devtools) {
-  await page.eval("window.__momento.armar(); true");
+  await enLaPagina(page, (reglas) => window.__momento.armar(reglas), REGLAS_DEL_MOMENTO);
   await devtools.armar();
 }
 
@@ -252,7 +323,7 @@ async function desarmar(page, devtools) {
   const deDevtools = devtools.desarmar();
   let deLaPagina;
   try {
-    deLaPagina = JSON.parse(await page.eval("JSON.stringify(window.__momento && window.__momento.armado ? window.__momento.desarmar() : null)"));
+    deLaPagina = await enLaPagina(page, () => (window.__momento && window.__momento.armado ? window.__momento.desarmar() : null));
   } catch (e) {
     deLaPagina = [{ que: "pagina", detalle: `no se pudo leer la guardia de la página (${e.message})`, ms: deDevtools.at(-1)?.ms ?? 0 }];
   }
@@ -273,7 +344,13 @@ async function armadoHastaElFinal(page, devtools, recorrer) {
 }
 
 /** La grabación ya dijo en qué quedó: guardada, con error o por guardar. */
-const GRABACION_TERMINADA = "['guardado', 'error', 'pendiente'].includes(document.getElementById('grab-estado')?.dataset.grabacion)";
+const grabacionTerminada = () => ["guardado", "error", "pendiente"].includes(document.getElementById("grab-estado")?.dataset.grabacion);
+
+/** Salta lo que queda del show, si el botón está. */
+const saltarElShow = (page) => tocar(page, "#st-skip");
+
+/** El estadio del show a la vista. */
+const hayShow = () => document.getElementById("stadium").style.display === "block";
 
 /** Recorrido 1: Sellar con la espera en grande, hasta cerrar el resultado en grande. */
 async function conLaGrande(browser, o, foto) {
@@ -282,19 +359,19 @@ async function conLaGrande(browser, o, foto) {
   try {
     return await armadoHastaElFinal(page, devtools, async () => {
       await clicReal(page, "#btn-freeze");
-      await esperar(page, "el sello y la espera en grande", "document.querySelector('.espera') && getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", o.selloMax);
+      await esperar(page, "el sello y la espera en grande", () => !!document.querySelector(".espera") && getComputedStyle(document.getElementById("sec-frozen")).display !== "none", o.selloMax);
       await foto(page, "1-espera-en-grande");
-      await esperar(page, "el show, que arranca solo desde la espera", "document.getElementById('stadium').style.display === 'block'", 180_000);
+      await esperar(page, "el show, que arranca solo desde la espera", hayShow, 180_000);
       await sleep(2500);
       await foto(page, "1-show");
-      await page.eval("document.getElementById('st-skip')?.click(); true");
-      await esperar(page, "el resultado en grande", "document.querySelector('.pantalla')");
+      await saltarElShow(page);
+      await esperar(page, "el resultado en grande", () => !!document.querySelector(".pantalla"));
       // El anuncio: lo que la sala mira mientras se guarda.
       await sleep(6000);
       await foto(page, "1-resultado-en-grande");
-      await page.waitFor(GRABACION_TERMINADA, 60_000);
+      await aguardar(page, grabacionTerminada, 60_000);
       await clicReal(page, ".pantalla [data-cerrar]");
-      await esperar(page, "cerrar el resultado en grande", "!document.querySelector('.pantalla')");
+      await esperar(page, "cerrar el resultado en grande", () => !document.querySelector(".pantalla"));
     });
   } finally {
     devtools.desarmar();
@@ -309,18 +386,18 @@ async function desdeLaPagina(browser, o, foto) {
   try {
     return await armadoHastaElFinal(page, devtools, async () => {
       await clicReal(page, "#btn-freeze");
-      await esperar(page, "el sello", "getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", o.selloMax);
-      await esperar(page, "que nazca la ronda", "!document.getElementById('btn-draw').disabled", 180_000);
+      await esperar(page, "el sello", () => getComputedStyle(document.getElementById("sec-frozen")).display !== "none", o.selloMax);
+      await esperar(page, "que nazca la ronda", () => !document.getElementById("btn-draw").disabled, 180_000);
       await foto(page, "2-ronda-lista");
       await clicReal(page, "#btn-draw");
-      await esperar(page, "el show", "document.getElementById('stadium').style.display === 'block'");
+      await esperar(page, "el show", hayShow);
       await sleep(2500);
-      await page.eval("document.getElementById('st-skip')?.click(); true");
-      await esperar(page, "quien ganó", "getComputedStyle(document.getElementById('winner-box')).display !== 'none'");
+      await saltarElShow(page);
+      await esperar(page, "quien ganó", () => getComputedStyle(document.getElementById("winner-box")).display !== "none");
       await sleep(6000);
       await foto(page, "2-resultado");
       // Como en el recorrido 1: el anuncio dura hasta que la grabación dice en qué quedó.
-      await page.waitFor(GRABACION_TERMINADA, 60_000);
+      await aguardar(page, grabacionTerminada, 60_000);
     });
   } finally {
     devtools.desarmar();
