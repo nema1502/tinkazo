@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * El QR de quien mira desde el resultado en grande (`pantalla.ts`, el botón del espectador): con una campaña lleva la
  * marca de que la sala muestra todos los premios en un solo show (`c: 1`), como el de la espera, y el celular que lo
- * escanea encadena los giros de la ruleta igual que la sala (issue 424). Con el sorteo de a uno, sin la marca.
+ * escanea encadena los giros de la ruleta igual que la sala (issue 424). Con el sorteo de a uno, sin la marca. Sin guardar
+ * todavía, con la marca de que la sala ya mostró quién gana (`f: 1`, issue 573).
  */
 
 const h = vi.hoisted(() => ({
@@ -39,7 +40,7 @@ vi.mock("./espectador", () => ({
 const NOMBRES = ["Ana", "Beto", "Carla", "Dani", "Eva", "Fede"];
 
 /** Abre el resultado en grande de un sorteo sellado con tres premios y toca el QR de quien mira. */
-async function tocarElQr(): Promise<Record<string, unknown> | null> {
+async function tocarElQr(o: { guardado?: boolean } = {}): Promise<Record<string, unknown> | null> {
   vi.resetModules();
   document.body.innerHTML = "";
   h.datos = null;
@@ -47,7 +48,7 @@ async function tocarElQr(): Promise<Record<string, unknown> | null> {
   const { app } = await import("../state");
   app.game = "wheel";
   app.frozen = { names: [...NOMBRES], listHash: "ab".repeat(32), ts: 1, at: "", prize: "Termo", round: 7, raffleId: 42n } as never;
-  app.drawn = { beacon: { round: 7, randomness: "00".repeat(32), signature: "" }, winners: [1, 3, 5] } as never;
+  app.drawn = { beacon: { round: 7, randomness: "00".repeat(32), signature: "" }, winners: [1, 3, 5], ...(o.guardado ? { guardado: true } : {}) } as never;
   // Con todos los lugares a la vista, el QR para ver en vivo ya no está en la pantalla grande: va en Más, con la misma función.
   const { abrirQrDelEspectador } = await import("./pantalla");
   abrirQrDelEspectador();
@@ -72,5 +73,17 @@ describe("el QR de quien mira desde el resultado en grande", () => {
     const d = await tocarElQr();
     expect(d?.w).toBe(3);
     expect(d?.c).toBeUndefined();
+  });
+
+  it("sin guardar todavía, lleva la marca de que la sala ya mostró quién gana: el celular no espera el toque de Guardar el sorteo", async () => {
+    // Con la billetera propia, lo grabado espera ese toque, después del anuncio (issue 573). El QR sale del resultado: la
+    // sala ya coronó, y el celular que lo escanea suelta su final al ver el sello de esta lista, sin esperar sin tope.
+    const d = await tocarElQr();
+    expect(d?.f).toBe(1);
+  });
+
+  it("con el sorteo ya guardado, sin la marca: el celular lo ve grabado", async () => {
+    const d = await tocarElQr({ guardado: true });
+    expect(d?.f).toBeUndefined();
   });
 });

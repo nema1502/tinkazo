@@ -25,6 +25,7 @@ import {
 } from "./aviso-no-cargo";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { pideElPremioAqui } from "./premio-pide";
+import { TAPA_LA_SALA } from "./tapa-la-sala";
 
 /**
  * Cuándo se abre «Dejá tu cuenta lista» (`cuenta-lista.ts`), y las compuertas del sello y del sorteo.
@@ -129,11 +130,10 @@ export function faltaAlgo(e: EstadoOficial): boolean {
   return e.activacion === "falta" || e.activacion === "preparando" || e.activacion === "fallo" || e.proteccion === "falta" || e.proteccion === "aparato-nuevo" || e.proteccion === "sin-forma";
 }
 
-/** Lo que tapa la página para la sala, o un sorteo sellado sin sortear: el paso no se abre solo encima. */
-const SALA = ".espera, .game-card, .cortina, .sala, .stand-sala.grande";
+/** Lo que tapa la página para la sala (`tapa-la-sala.ts`), o un sorteo sellado sin sortear: el paso no se abre solo encima. */
 export function nadaSeAbreSolo(): boolean {
   if (app.frozen && !app.drawn) return true;
-  return typeof document !== "undefined" && document.querySelector(SALA) !== null;
+  return typeof document !== "undefined" && document.querySelector(TAPA_LA_SALA) !== null;
 }
 
 /** Quien participó en el sorteo de una empresa, en este navegador y en las últimas 48 horas. Sin las campañas, nunca. */

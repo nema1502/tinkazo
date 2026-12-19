@@ -487,7 +487,7 @@ describe("el primer intento con el portero callado", () => {
 
   it("con otra cuenta entrada y el sorteo ya grabado, lo lee en el momento: guardado, y no que lo hizo otra cuenta", async () => {
     h.readDraw.mockResolvedValue({ winners: [...ESPERADOS], randomness: V.quicknet.randomness });
-    // Con la billetera propia el primer intento va al terminar el show: la cuenta cambia mientras se juega.
+    // Con la billetera propia el primer intento lo pide Guardar el sorteo, después del anuncio: la cuenta cambia mientras se juega.
     h.sesion = { address: "GAAA", aMano: true };
     const { draw } = await sellar();
     const avisos: string[] = [];
@@ -497,6 +497,8 @@ describe("el primer intento con el portero callado", () => {
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), ESPERA);
     h.sesion = { address: "GBBB", aMano: true };
     h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("aprobar"), ESPERA);
+    void draw();
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"), ESPERA);
     mira.disconnect();
     expect(avisos).not.toContain("otra-cuenta");

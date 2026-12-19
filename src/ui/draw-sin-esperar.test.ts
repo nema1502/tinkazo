@@ -213,19 +213,23 @@ describe("el juego arranca cuando nace el número", () => {
     expect(grab().dataset.grabacion).toBe("guardado");
   });
 
-  it("con la billetera propia el juego no espera la aprobación: se pide después del show", async () => {
+  it("con la billetera propia el juego no espera la aprobación: después del show, la pide el toque de Guardar el sorteo", async () => {
     h.sesion = { address: "GAAA", aMano: true };
     h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
     await sellar();
     const { draw } = await import("./draw");
     await draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 20));
-    expect(h.drawOnChain).not.toHaveBeenCalled();
-    // Termina el show: recién ahí se pide la aprobación para grabarlo.
+    // Termina el show: la ventana para aprobar no se abre sola encima de quien ganó (issue 573). La página ofrece el toque.
     h.fin?.();
-    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    const btn = document.getElementById("btn-draw") as HTMLButtonElement;
+    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+    expect(btn.textContent).toBe("Guardar el sorteo");
+    expect(grab().dataset.grabacion).toBe("aprobar");
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+    await draw();
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    expect(grab().dataset.grabacion).toBe("guardado");
   });
 
   it("con la billetera propia, si la red no contesta no se vuelve a pedir la aprobación sola: la pide Guardar el sorteo", async () => {
@@ -239,6 +243,9 @@ describe("el juego arranca cuando nace el número", () => {
       await draw();
       await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
       h.fin?.();
+      await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("aprobar"), { timeout: 5000 });
+      // El toque de Guardar el sorteo pide la aprobación (issue 573).
+      await draw();
       await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1), { timeout: 5000 });
       await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("error"), { timeout: 5000 });
       const btn = document.getElementById("btn-draw") as HTMLButtonElement;

@@ -177,6 +177,13 @@ export function remember(entry: Entry): void {
   if (at >= 0) list[at] = sinLineasCrudas({ ...list[at], ...entry } as Entry);
   else list.push(sinLineasCrudas(entry));
   writeAll(list);
+  // Lo que en la página habla de un sorteo por guardar (el aviso del sorteo de antes, `draw.ts`) se entera.
+  if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
+}
+
+/** Mis sorteos todavía tiene por guardar el sorteo de esta lista y esta ronda (el aviso del sorteo de antes, `draw.ts`). */
+export function sigueSinGuardar(listHash: string, round: number): boolean {
+  return readAll().some((e) => e.listHash === listHash && e.round === round && e.porGrabar === true);
 }
 
 /**
@@ -1374,8 +1381,8 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && !hecho && seRetomaConSuLista(e)) acciones.push(`<button class="ghost mini" type="button" data-traer-lista="${i}">${esc(t("histResume"))}</button>`);
   // Ya se vio el resultado y falta guardarlo: lo primero es terminarlo.
   const falta = falteGrabar(e);
-  // Si ya se está grabando (el show, con la billetera propia, lo pide al terminar), apagado y diciéndolo: un toque más no
-  // manda otra grabación del mismo sorteo, con otra ventana para aprobar.
+  // Si ya se está grabando (lo pidió el sorteo de la pantalla, con la billetera propia su toque de Guardar el sorteo), apagado
+  // y diciéndolo: un toque más no manda otra grabación del mismo sorteo, con otra ventana para aprobar.
   const grabando = falta && seEstaGrabando(e.id ?? "");
   if (grabando) vigilarLaGrabacion(e.id ?? "");
   if (falta) acciones.push(`<button class="primary mini" type="button" data-grabar="${i}"${grabando ? " disabled" : ""}>${esc(t(grabando ? "grabGuardando" : "pendienteGrabarBtn"))}</button>`);

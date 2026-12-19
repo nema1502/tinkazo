@@ -11,6 +11,7 @@ import { ofrecerDeshacer } from "./logo-ficha";
 import { crearMarco } from "./logo-marco";
 import { DB, MEMORIA, enOrden, huellaDe, huerfanos, quienSale, type Reciente } from "./logo-recientes";
 import { ICO, tx, type ClaveVentana } from "./logo-ventana-textos";
+import { TAPA_LA_SALA } from "./tapa-la-sala";
 
 /**
  * La ventana Tu logo (docs/ux.md, "El logo de la comunidad").
@@ -994,8 +995,7 @@ function cerrar(sinFoco = false): void {
  * Tu logo no queda abierta encima de un sorteo en marcha. Si aparece la espera, la cortina del número, el show o la lista en
  * grande (el sello volvió solo, llegó la ronda), se cierra sin cambiar el logo puesto.
  */
-const TAPAS = ".espera, .cortina, .game-card, .sala, .stand-sala.grande";
-const tapada = (): boolean => $$(TAPAS).some((e) => !velo.contains(e)) || document.getElementById("stadium")?.style.display === "block";
+const tapada = (): boolean => $$(TAPA_LA_SALA).some((e) => !velo.contains(e)) || document.getElementById("stadium")?.style.display === "block";
 const vigia = new MutationObserver(() => {
   if (abierta && tapada()) cerrar(true);
 });
