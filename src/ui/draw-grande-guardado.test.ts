@@ -146,24 +146,31 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardado/));
   });
 
-  it("si no se pudo, lo dice con el botón para volver a probar, y ese botón lo guarda", async () => {
+  it("si no se pudo, lo dice con calma y sin botón: el motivo y Guardar el sorteo van en la página, al cerrarla", async () => {
+    // Issue 573: hasta el 18 de diciembre de 2026 la pantalla grande decía el motivo, como alerta, con su botón.
     h.drawOnChain.mockRejectedValueOnce(new Error("la red no contestó")).mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
     const { draw } = await sellarEnGrande();
     void draw();
-    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("error"));
+    // Con la espera en grande todavía abierta, la página no dice el motivo.
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("en-la-pagina"));
     h.fin?.();
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/la red no contestó/));
-    const otraVez = lineaGrande()?.querySelector("button");
-    expect(otraVez?.textContent).toBe("Guardar el sorteo");
-    // La pantalla le hace lugar al motivo, y lo deja al guardarse.
-    expect(document.querySelector(".pantalla.con-aviso")).not.toBeNull();
-    otraVez?.click();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabEnLaPagina));
+    expect(lineaGrande()?.querySelector("button")).toBeNull();
+    expect(lineaGrande()?.getAttribute("role")).toBe("status");
+    // La espera se fue con el show, y quien organiza cierra el resultado en grande.
+    document.querySelector(".espera")?.remove();
+    document.querySelector<HTMLButtonElement>(".pantalla [data-cerrar]")?.click();
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("error"));
+    expect(document.getElementById("grab-estado")?.textContent).toMatch(/la red no contestó/);
+    const otraVez = document.getElementById("btn-draw") as HTMLButtonElement;
+    expect(otraVez.textContent).toBe("Guardar el sorteo");
+    otraVez.click();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardado/));
-    expect(document.querySelector(".pantalla.con-aviso")).toBeNull();
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("guardado"));
   });
 
-  it("si lo hizo otra cuenta, lo dice sin Guardar el sorteo: con la que está entrada ese botón no haría nada", async () => {
+  it("si lo hizo otra cuenta, lo dice con calma y sin Guardar el sorteo: con la que está entrada ese botón no haría nada", async () => {
+    // Issue 573: el motivo (que hay que entrar con la cuenta que lo hizo) va en la página, como el de un error.
     const { draw } = await sellarEnGrande();
     h.drawOnChain.mockReturnValue(new Promise(() => undefined));
     void draw();
@@ -173,8 +180,9 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     const grab = document.getElementById("grab-estado") as HTMLElement;
     grab.dataset.grabacion = "otra-cuenta";
     grab.textContent = String(T.es.grabOtraCuenta);
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabOtraCuenta));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabEnLaPagina));
     expect(lineaGrande()?.querySelector("button")).toBeNull();
+    expect(lineaGrande()?.getAttribute("role")).toBe("status");
   });
 
   it("si el sorteo ya estaba grabado y todavía no se deja leer, la línea calma y sin botón: el proyector no se va a otra página", async () => {

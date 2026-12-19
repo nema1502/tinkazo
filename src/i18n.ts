@@ -1373,8 +1373,17 @@ export const T: Record<Lang, Dict> = {
     grabFaltaGuardar: "El ganador ya salió y no cambia. Falta guardar el sorteo.",
     grabReintentar: "Guardar el sorteo",
     grabNoCoincide: "Algo falló en Tinkazo: lo que quedó guardado no coincide con el resultado de la pantalla. No compartas este resultado todavía y escribinos a hola@tinkazo.app.",
-    // La pantalla grande no ofrece lo que se lleva el proyector a otra página: lo dice y se sigue desde la página.
-    grabSigueEnLaPagina: "Lo que sigue se hace desde la página: tocá Cerrar.",
+    // El momento del sorteo no se interrumpe (issue 573): con la sala mirando, la pantalla grande no dice el motivo ni ofrece
+    // Guardar el sorteo. Lo dice con calma, y el motivo y el botón van a la página al cerrarla (`pantalla.ts`, `draw.ts`).
+    grabEnLaPagina: "El ganador ya salió y no cambia. Lo que falta se hace en la página, al cerrar.",
+    // Con una billetera propia, la ventana para aprobar la grabación la abre este toque, después del anuncio (`draw.ts`).
+    grabAprobar: "El ganador ya salió y no cambia. Para guardarlo, tocá Guardar el sorteo y aprobalo en tu billetera.",
+    // Lo mismo, cuando hay celulares mirando que todavía no se enteraron (`corona-de-la-sala.ts`): lo muestran cuando se guarde.
+    grabAprobarCelulares: "El ganador ya salió y no cambia. Tocá Guardar el sorteo y aprobalo en tu billetera, así lo ven también los celulares.",
+    // Lo que esperaba al cierre del anuncio es de un sorteo que ya no está en pantalla (se pasó a otro premio): un aviso
+    // arriba de la lista, con el botón a Mis sorteos, que lo tiene por guardar (`draw.ts`, issue 573).
+    grabAnterior: "El sorteo de antes quedó sin guardar. Su ganador no cambia.",
+    grabAnteriorIr: "Guardarlo en Mis sorteos",
     // Suelto, "No está" se leía en el proyector como que la persona no estaba (evaluación crítica de experiencia, hallazgo 8).
     ausenteBtn: "¿No está?",
     ausenteBtnCorto: "No está",
@@ -4697,7 +4706,11 @@ export const T: Record<Lang, Dict> = {
     grabFaltaGuardar: "The winner is out and won't change. The draw still needs to be saved.",
     grabReintentar: "Save the draw",
     grabNoCoincide: "Something went wrong in Tinkazo: what was saved doesn't match the result on screen. Please don't share this result yet, and write to us at hola@tinkazo.app.",
-    grabSigueEnLaPagina: "The next step is on the page: tap Close.",
+    grabEnLaPagina: "The winner is out and won't change. What's left is done on the page, once you close this.",
+    grabAprobar: "The winner is out and won't change. To save it, tap Save the draw and approve it in your wallet.",
+    grabAprobarCelulares: "The winner is out and won't change. Tap Save the draw and approve it in your wallet so the phones show it too.",
+    grabAnterior: "The previous draw wasn't saved yet. Its winner won't change.",
+    grabAnteriorIr: "Save it in My draws",
     ausenteBtn: "Not here?",
     ausenteBtnCorto: "Not here",
     winnersOtros: "The other {n} winners, in order", winnersCadaUno: "Each one takes home:",

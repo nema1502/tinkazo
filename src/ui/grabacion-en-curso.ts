@@ -6,9 +6,11 @@ import { network } from "../stellar/config";
  * grabando, otro pedido del mismo sorteo espera ese y recibe cómo terminó, en vez de mandar otro.
  *
  * Hasta el 16 de noviembre de 2026 la guarda vivía en `draw.ts` y era por sello, así que Mis sorteos no la veía. Con la
- * billetera propia, el show pide la grabación al terminar, y en ese momento Mis sorteos ofrecía Guardarlo ahora para el
- * mismo sorteo: eran dos ventanas para aprobar y, aprobadas las dos, la segunda fallaba en la cadena y su comisión se
- * pagaba igual. El ganador no cambiaba (el contrato acepta un solo sorteo por sello).
+ * billetera propia, el show pedía la grabación al terminar (desde el 18 de diciembre de 2026 la pide el toque de Guardar
+ * el sorteo, después del anuncio), y en ese momento Mis sorteos ofrecía Guardarlo ahora para el mismo sorteo: eran dos
+ * ventanas para aprobar y, aprobadas las dos, la segunda fallaba en la cadena y su comisión se pagaba igual. El ganador no
+ * cambiaba (el contrato acepta un solo sorteo por sello). Sigue igual con el toque: dos pedidos del mismo sorteo, una
+ * sola grabación.
  *
  * Vive aparte para que Mis sorteos pregunte si un sorteo se está grabando sin bajar lo que graba.
  */

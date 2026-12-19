@@ -325,13 +325,6 @@ export const LO_QUE_HOY_NO_CUMPLE: readonly Pendiente[] = [
   // #608: con la llave, la cuenta de este aparato marcada perdida desde otro se descubre después del desbloqueo, en una pantalla
   // encima que ofrece prepararlo otra vez, algo que se podía saber antes del toque.
   { caso: "sellar con la llave perdida", que: "dialogo", donde: /ya no puede sellar/, issue: "#608", nota: "la cuenta de este aparato marcada perdida se descubre después del desbloqueo, en una pantalla encima que ofrece prepararlo otra vez" },
-  // #573: la grabación habla durante el anuncio.
-  { caso: "la grabación falla durante el anuncio", que: "aviso-en-grande", donde: /pantalla-grab|Guardar el sorteo|Save the draw/, issue: "#573", nota: "el error de la grabación con su alerta y Guardar el sorteo en grande, encima de quien ganó" },
-  { caso: "sortear con una billetera propia", que: "billetera", donde: /aprobar/, issue: "#573", nota: "la ventana para aprobar la grabación sale en el mismo instante del anuncio" },
-  // Con la grabación fallada por la cuenta, Reintentar en la pantalla grande es un toque a pedido: abre el paso de la cuenta
-  // (Protegé tu cuenta) encima de quien ganó, con la sala mirando.
-  { caso: "la grabación pide proteger la cuenta durante el anuncio", que: "aviso-en-grande", donde: /pantalla-grab|Guardar el sorteo/, issue: "#573", nota: "el error de la grabación con su alerta y Guardar el sorteo en grande" },
-  { caso: "la grabación pide proteger la cuenta durante el anuncio", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#573", nota: "Reintentar en grande abre el paso de la cuenta encima de quien ganó" },
 ];
 
 /**

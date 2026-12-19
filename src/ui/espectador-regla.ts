@@ -23,7 +23,7 @@ import { CUENTA_DE_LA_SALA_S, LECTURA_DE_LA_TARJETA_S, MARGEN_DE_LA_CADENA_S as 
  *   ronda, calcula el resultado en el navegador y juega (`draw.ts`, `arranque-del-show.ts`). El sorteo se graba aparte,
  *   y solo después de que la sala tiene el resultado: la grabación arranca con el resultado ya fijado, y la cadena
  *   no la acepta antes de `MARGEN_DE_LA_CADENA_S` después de la ronda (`grabar-sorteo.ts`). Con la billetera propia,
- *   recién al terminar el show. El celular no sabe cuándo lanzó la sala: lo único que ve es la cadena. Por eso
+ *   recién con el toque de Guardar el sorteo, después del anuncio. El celular no sabe cuándo lanzó la sala: lo único que ve es la cadena. Por eso
  *   sigue esperando a ver el sorteo grabado, que siempre llega después de que la sala tiene el resultado, y después
  *   espera lo que dice `esperaTrasLoGrabadoMs`. Cuánto queda detrás depende de cuándo lanzó la sala:
  *   - Con la espera en grande, o con el botón tocado apenas nace el número, la sala tiene su resultado varios segundos
@@ -46,8 +46,10 @@ import { CUENTA_DE_LA_SALA_S, LECTURA_DE_LA_TARJETA_S, MARGEN_DE_LA_CADENA_S as 
  *   cadena la empieza a mirar recién cuando acepta el sorteo grabado (`miraLaCadenaDesdeS`): antes no hay nada que
  *   ver, y cada lectura de más de cada celular de la sala es carga para el RPC.
  * - Si la cadena contesta que el sorteo está sellado y sin resultado, la sala todavía no lo lanzó o todavía no lo
- *   guardó (lo lanzó y se está guardando, con la billetera propia se guarda al final del show, o no se pudo guardar):
- *   el celular sigue esperando, sin tope, y lo dice. Jugar ahí podría ser coronar antes que la sala.
+ *   guardó (lo lanzó y se está guardando, con la billetera propia espera el toque de Guardar el sorteo, o no se pudo
+ *   guardar): el celular sigue esperando, sin tope, y lo dice. Jugar ahí podría ser coronar antes que la sala. El celular
+ *   a la par tiene además una salida: con la billetera propia la sala marca su enlace cuando ya mostró quién gana
+ *   (`corona-de-la-sala.ts`), y con eso y el sello visto suelta su final sin esperar el toque.
  * - Si el celular no llega a leer la cadena, no se queda colgado: pasado `largaIgualTrasMs` sin ninguna respuesta
  *   juega igual, con los ganadores que calculó él mismo con el protocolo, que son los mismos que va a grabar el
  *   contrato. Si la cadena contesta pero el sello nunca aparece, pasado ese mismo tope el enlace no es de un sorteo

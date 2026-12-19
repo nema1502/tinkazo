@@ -1,0 +1,124 @@
+import { actualizarCorto, releerCorto } from "../enlace-corto";
+import { anotarVersion, delSello } from "./espectadores-de-la-sala";
+import { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
+
+/**
+ * La sala ya mostró quién gana y el sorteo todavía no quedó guardado: se lo dice a los celulares que miran (issue 573).
+ *
+ * El celular de quien mira retiene el final de su juego hasta ver el sorteo grabado (`espectador.ts`), porque lo grabado
+ * quiere decir que la sala ya va delante o ya coronó (`puerta-de-la-grabacion.ts`). Con la billetera propia, desde el 18 de
+ * diciembre de 2026, la grabación la pide el toque de Guardar el sorteo, después del anuncio (`draw.ts`): sin esto, los
+ * celulares quedaban esperando sin tope a que quien organiza cerrara la pantalla grande y tocara.
+ *
+ * La salida más segura es seguir a la sala: ella misma marca su enlace (`f: 1` en `espectador-enlace.ts`) recién cuando ya
+ * mostró quién gana, y el celular, que lo relee mientras retiene, suelta su final con eso. Nunca va delante de la sala,
+ * porque la marca sale de ella después de su corona. Un plazo fijo, en cambio, no sabe si la sala lanzó tarde (el toque de
+ * Lanzar el sorteo, un Reintentar, la pestaña dormida). Y el resultado es el de siempre: el celular lo suelta solo después
+ * de ver en la cadena el sello de esta lista y esta ronda (`esperarElGrabado`), y con eso los ganadores que calculó con el
+ * protocolo son los que se van a grabar.
+ *
+ * Se reescriben solo los enlaces que el servicio dejó cambiar (`cambia`), con su permiso y su versión: se lee lo que dicen
+ * ahora (el juego pudo cambiar con el QR a la vista) y se les suma la marca. Si uno no se deja, sus celulares siguen como
+ * antes, esperando lo grabado. Nunca lanza.
+ *
+ * Una sola tanda no alcanza: con la red lenta, un límite del servicio o otra pestaña que lo cambió en el medio, un enlace
+ * queda sin marcar y sus celulares, esperando el toque. Por eso la sala vuelve a probar con pausas que crecen
+ * (`seguirMarcando`), mientras el sorteo siga sin guardar y hasta `MARCAR_HASTA_MS`. Lo que no se pudo marcar lo sabe la
+ * sala (`todos`): su línea de Guardar el sorteo dice que los celulares lo esperan (`draw.ts`), y queda anotado en la consola.
+ */
+
+/** Las veces que se prueba cada enlace: si otra pestaña lo cambió en el medio, se vuelve a leer y se prueba otra vez. */
+const VECES = 2;
+
+export interface OpcionesDeLaCorona {
+  releer?: typeof releerCorto;
+  actualizar?: typeof actualizarCorto;
+  /** Los ids que ya quedaron marcados en una tanda anterior: no se vuelven a leer. Se suman los que se marquen ahora. */
+  marcados?: Set<string>;
+  /** Los ids que el servicio dijo que no se dejan cambiar: no se vuelven a probar. Se suman los que lo digan ahora. */
+  noSeDejan?: Set<string>;
+}
+
+/** Marca los enlaces de espectador de este sello: la sala ya coronó. Devuelve cuántos quedaron marcados. */
+export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesDeLaCorona = {}): Promise<number> {
+  const releer = op.releer ?? releerCorto;
+  const actualizar = op.actualizar ?? actualizarCorto;
+  const marcados = op.marcados ?? new Set<string>();
+  const noSeDejan = op.noSeDejan ?? new Set<string>();
+  for (const e of delSello(sello)?.enlaces ?? []) {
+    if (!e.cambia || marcados.has(e.id) || noSeDejan.has(e.id)) continue;
+    for (let vez = 0; vez < VECES; vez++) {
+      const leido = await releer(e.id, e.clave).catch(() => null);
+      if (!leido) continue;
+      const datos: DatosEspectador | null = datosDelEnlace(leido.ruta.slice(1));
+      if (!datos) {
+        noSeDejan.add(e.id);
+        break;
+      }
+      if (datos.f === 1) {
+        marcados.add(e.id);
+        break;
+      }
+      const r = await actualizar(
+        { id: e.id, borrar: e.permiso, clave: e.clave, version: leido.version, largo: e.largo, n: Math.max(e.n, leido.n) },
+        enlaceEspectador({ ...datos, f: 1 }),
+      ).catch(() => null);
+      if (r?.ok) {
+        anotarVersion(sello, e.id, r.version, r.n);
+        marcados.add(e.id);
+        break;
+      }
+      if (r && r.motivo === "no-cambia") {
+        noSeDejan.add(e.id);
+        break;
+      }
+    }
+  }
+  return marcados.size;
+}
+
+/** Las pausas entre una tanda y la siguiente: crecen, y la última se repite. */
+export const PAUSAS_DE_LA_CORONA_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
+/** Hasta cuándo, desde la primera tanda, se vuelve a probar. Menos que lo que el celular relee su enlace (`espectador.ts`). */
+export const MARCAR_HASTA_MS = 10 * 60_000;
+
+export interface Seguimiento {
+  /** Todos los enlaces que la sala mostró quedaron marcados: ningún celular espera el toque de Guardar el sorteo. */
+  todos: () => boolean;
+  /** Termina cuando ya no hay nada que probar (todos marcados, los que quedan no se dejan, o se pasó el tope). */
+  listo: Promise<void>;
+}
+
+export interface OpcionesDelSeguimiento extends OpcionesDeLaCorona {
+  /** Si se sigue probando: el sorteo sigue sin guardar. Con lo guardado, los celulares lo ven en la cadena. */
+  seguir: () => boolean;
+  dormir?: (ms: number) => Promise<void>;
+  ahora?: () => number;
+}
+
+/**
+ * Marca los enlaces de este sello y vuelve a probar los que no salieron, con pausas que crecen (`PAUSAS_DE_LA_CORONA_MS`),
+ * mientras `seguir` lo deje y hasta `MARCAR_HASTA_MS`. Lo que quedó sin marcar lo anota en la consola. Nunca lanza.
+ */
+export function seguirMarcando(sello: { raffleId?: bigint }, op: OpcionesDelSeguimiento): Seguimiento {
+  const dormir = op.dormir ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const ahora = op.ahora ?? (() => Date.now());
+  const marcados = new Set<string>();
+  const noSeDejan = new Set<string>();
+  const enlaces = (): { id: string; cambia: boolean }[] => delSello(sello)?.enlaces ?? [];
+  const faltan = (): boolean => enlaces().some((e) => e.cambia && !marcados.has(e.id) && !noSeDejan.has(e.id));
+  const todos = (): boolean => enlaces().length > 0 && enlaces().every((e) => marcados.has(e.id));
+  const listo = (async () => {
+    const desde = ahora();
+    for (let vuelta = 0; ; vuelta++) {
+      await marcarLaCorona(sello, { ...op, marcados, noSeDejan }).catch(() => undefined);
+      if (!faltan() || !op.seguir()) break;
+      const pausa = PAUSAS_DE_LA_CORONA_MS[Math.min(vuelta, PAUSAS_DE_LA_CORONA_MS.length - 1)] ?? 60_000;
+      if (ahora() - desde + pausa > MARCAR_HASTA_MS) break;
+      await dormir(pausa);
+      if (!op.seguir()) break;
+    }
+    if (op.seguir() && !todos()) console.warn(`[tinkazo] la sala marcó ${marcados.size} de ${enlaces().length} enlaces de espectador`);
+  })();
+  return { todos, listo };
+}

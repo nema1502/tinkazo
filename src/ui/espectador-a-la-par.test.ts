@@ -365,3 +365,147 @@ describe("una sala con el sitio de antes (el enlace sin h)", () => {
     expect(h.showDelEspectador).toHaveBeenCalled();
   });
 });
+
+describe("la sala que guarda con el toque de quien organiza, después del anuncio (issue 573)", () => {
+  // Con la billetera propia, la sala graba recién cuando quien organiza cierra el resultado en grande y toca Guardar el
+  // sorteo. Al coronar, marca su enlace (`corona-de-la-sala.ts`): el celular que retiene su final lo suelta con eso.
+  const ref = { id: "AbCd1234", clave: "k".repeat(22), n: 1 };
+  const ruta = (d: DatosEspectador): string => new URL(enlaceEspectador(d, "https://tinkazo.app")).pathname + new URL(enlaceEspectador(d, "https://tinkazo.app")).hash;
+  const CORONA = NACE + 60_000;
+  /** El enlace de la sala: con la marca desde que coronó. */
+  const releerSala = () =>
+    vi.fn(async () => {
+      const corono = Date.now() >= CORONA;
+      return { ruta: ruta(datos(corono ? { f: 1 } : {})), n: corono ? 2 : 1, version: corono ? '"2"' : '"1"', cambia: true };
+    });
+
+  it("retiene su final hasta que la sala marca su enlace, ahí lo suelta sin esperar lo grabado, y Compartir sale al verlo grabado", async () => {
+    let grabado = false;
+    abrir(datos(), { ref, releer: releerSala(), leer: async () => registro({ grabado }) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    await vi.advanceTimersByTimeAsync(CORONA - Date.now() - 500);
+    expect(h.soltar).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(h.soltar).toHaveBeenCalledTimes(1);
+    alTerminar?.(true);
+    expect(capa().querySelector(".espectador-ganadores")?.textContent).toContain(NOMBRES[ganadores()[0] ?? 0]);
+    // Al público no se le dice que falta guardarlo, y Compartir, que lleva el comprobante, espera a verlo grabado.
+    expect(capa().querySelector("[data-falta-guardar]")).toBeNull();
+    expect(capa().textContent).not.toMatch(/guarde|save it/);
+    expect(capa().querySelector("[data-compartir]")).toBeNull();
+    expect(capa().querySelector("[data-otra-vez]")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(capa().querySelector("[data-compartir]")).toBeNull();
+    grabado = true;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(capa().querySelector("[data-compartir]")).not.toBeNull();
+    expect(capa().querySelectorAll("[data-compartir]")).toHaveLength(1);
+  });
+
+  it("soltado con la marca, sigue mirando la cadena quince minutos como mucho y después deja de leerla", async () => {
+    // Si quien organiza nunca toca Guardar el sorteo, cada celular de la sala no puede seguir leyendo la cadena sin tope.
+    const leer = vi.fn(async () => registro());
+    abrir(datos(), { ref, releer: releerSala(), leer });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    await vi.advanceTimersByTimeAsync(CORONA - Date.now() + 8_000);
+    expect(h.soltar).toHaveBeenCalledTimes(1);
+    const alSoltar = leer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(leer.mock.calls.length).toBeGreaterThan(alSoltar);
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    const alTope = leer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(leer.mock.calls.length).toBe(alTope);
+    // Lo que salió sigue a la vista, sin Compartir: nunca lo vio grabado.
+    alTerminar?.(true);
+    expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
+    expect(capa().querySelector("[data-compartir]")).toBeNull();
+  });
+
+  it("si lo grabado después no es lo que calculó, lo que salió no queda a la vista", async () => {
+    let grabado = false;
+    const otros = [(ganadores()[0] ?? 0) === 0 ? 1 : 0];
+    abrir(datos(), { ref, releer: releerSala(), leer: async () => registro(grabado ? { grabado, winners: otros } : {}) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    await vi.advanceTimersByTimeAsync(CORONA - Date.now() + 7_500);
+    expect(h.soltar).toHaveBeenCalledTimes(1);
+    alTerminar?.(true);
+    expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
+    grabado = true;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(capa().querySelector(".espectador-ganadores")).toBeNull();
+    expect(capa().textContent).toContain(t("espNoCoincide"));
+  });
+
+  it("relee su enlace cada 4 a 6 s los primeros dos minutos, después más espaciado, y a los quince minutos deja de leerlo", async () => {
+    const releer = vi.fn(async () => ({ ruta: ruta(datos()), n: 1, version: '"1"', cambia: true }));
+    abrir(datos(), { ref, releer, leer: async () => registro() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    const antes = releer.mock.calls.length;
+    jugado?.avisos.alRetener?.();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    const rapido = releer.mock.calls.length - antes;
+    expect(rapido).toBeGreaterThanOrEqual(20);
+    expect(rapido).toBeLessThanOrEqual(30);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    // Los dos minutos que siguen, con la pausa que crece hasta un minuto: unas pocas lecturas.
+    expect(releer.mock.calls.length - antes - rapido).toBeLessThanOrEqual(5);
+    await vi.advanceTimersByTimeAsync(14 * 60_000);
+    const alTope = releer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(releer.mock.calls.length).toBe(alTope);
+    expect(alTope - antes).toBeLessThanOrEqual(50);
+    expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("la marca sola no alcanza: sin ver en la cadena el sello de esta lista, no suelta nada", async () => {
+    let contesta = false;
+    abrir(datos(), {
+      ref,
+      releer: vi.fn(async () => ({ ruta: ruta(datos({ f: 1 })), n: 2, version: '"2"', cambia: true })),
+      leer: async () => {
+        if (!contesta) throw new Error("rpc caído");
+        return registro();
+      },
+    });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.soltar).not.toHaveBeenCalled();
+    contesta = true;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.soltar).toHaveBeenCalledTimes(1);
+  });
+
+  it("una marca de otro sorteo (otra lista) no suelta nada", async () => {
+    abrir(datos(), { ref, releer: vi.fn(async () => ({ ruta: ruta(datos({ f: 1, n: [...NOMBRES, "Gaby"] })), n: 2, version: '"2"', cambia: true })), leer: async () => registro() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("sin show en el celular, Lo que salió también sale con la marca, después del final de su juego", async () => {
+    abrir(datos(), { ref, releer: releerSala(), leer: async () => registro() });
+    await vi.advanceTimersByTimeAsync(NACE + 1_000 - Date.now());
+    alTerminar?.(false);
+    await vi.advanceTimersByTimeAsync(CORONA - Date.now() - 500);
+    expect(capa().querySelector(".espectador-ganadores")).toBeNull();
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
+    expect(capa().querySelector("[data-compartir]")).toBeNull();
+  });
+
+  it("si lo ve grabado antes que la marca, Lo que salió ofrece Compartir enseguida", async () => {
+    abrir(datos(), { ref, releer: releerSala(), leer: cadena(NACE + 25_000) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.soltar).toHaveBeenCalledTimes(1);
+    alTerminar?.(true);
+    expect(capa().querySelector("[data-compartir]")).not.toBeNull();
+  });
+});

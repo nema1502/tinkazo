@@ -311,7 +311,8 @@ export function ladoDelQr(ganadores: number, ancho: number, alto: number): numbe
 
 /**
  * El QR del espectador, con la ronda ya nacida: quien llegó tarde escanea y ve el mismo show. Solo con un sorteo sellado en un
- * contrato oficial (`datosDeLaEspera`): sin eso no hay enlace. Lo abren la pantalla grande, mientras faltan lugares, y Más.
+ * contrato oficial (`datosDeLaEspera`): sin eso no hay enlace. Lo abren la pantalla grande, mientras faltan lugares, y Más,
+ * siempre con el resultado ya a la vista.
  */
 export function abrirQrDelEspectador(): void {
   const f = app.frozen;
@@ -327,20 +328,37 @@ export function abrirQrDelEspectador(): void {
     unShow: sorteoDeCampana(f.raffleId, f.listHash),
   });
   if (!datos) return;
+  // Este QR sale del resultado: la sala ya mostró quién gana. Si el sorteo todavía no quedó guardado (con la billetera propia
+  // espera el toque de Guardar el sorteo), lleva la marca de la sala (`corona-de-la-sala.ts`): el celular que lo escanea
+  // suelta su final al ver el sello de esta lista, sin esperar ese toque sin tope (issue 573).
+  if (d.guardado !== true) datos.f = 1;
   void import("./espectador").then((m) => m.abrirPanelQrEspectador(m.enlaceEspectador(datos)));
 }
+
+/**
+ * Los estados de la grabación cuyo motivo y botón van en la página y no en grande (`seguirLaGrabacion`): no se pudo
+ * guardar (`error`), lo que sigue no es guardar (`recuperar`), el motivo espera a que se cierre (`en-la-pagina`, `draw.ts`),
+ * falta aprobarlo en la billetera propia (`aprobar`) o ahora está entrada otra cuenta que la que sorteó (`otra-cuenta`).
+ */
+const ESPERAN_A_LA_PAGINA: ReadonlySet<string> = new Set(["error", "recuperar", "en-la-pagina", "aprobar", "otra-cuenta"]);
 
 /** El QR de la pantalla grande que está abierta escucha los comprobantes nuevos (`mostrarResultado`). */
 let alComprobante: (e: Event) => void = () => undefined;
 
 /**
  * El sorteo se graba aparte del show (`draw.ts`), y la línea que dice cómo va (`#grab-estado`) queda tapada por la
- * pantalla grande. Esta la repite abajo, discreta: guardando, guardado, por guardar (`pendiente`: el servicio o la red no
- * contestaron y la página vuelve a probar sola, así que va calma y sin botón), o que no se pudo con el botón para volver a
- * probar (el mismo de la página). Si lo que sigue no es guardar (el sorteo ya estaba grabado, o hay que volver a
- * preparar la lista) o ahora está entrada otra cuenta (`otra-cuenta`), lo dice sin botón: eso se hace desde la página. Si
- * lo guardado no coincide con lo que se ve, lo dice como alerta y el QR se va: ese resultado no se comparte hasta
- * revisarlo. Sin sorteo grabado (sin sello, la demo) no se ve nada.
+ * pantalla grande. Esta la repite abajo, discreta: guardando, guardado o por guardar (`pendiente`: el servicio o la red no
+ * contestaron y la página vuelve a probar sola). Mientras se guarda, el motivo de cada reintento (la red no contestó, intento
+ * i de n) queda en la página: acá sigue diciendo solo que se está guardando.
+ *
+ * El momento del sorteo no se interrumpe (docs/ux.md, principio 9, issue 573): si no se pudo guardar, si lo que sigue no es
+ * guardar (el sorteo ya estaba grabado, o hay que volver a preparar la lista), si falta aprobarlo en la billetera propia o
+ * si ahora está entrada otra cuenta que la que sorteó, la línea dice con calma que el ganador no cambia y que lo que falta
+ * se hace en la página, al cerrar. Sin alerta, sin el motivo y sin Guardar el sorteo encima de quien ganó: eso va en la
+ * página. Hasta el 18 de diciembre de 2026 salían acá, con alerta y con el botón.
+ *
+ * Lo único que sigue como alerta es que lo guardado no coincida con lo que se ve, y el QR se va: ese resultado no se
+ * comparte hasta revisarlo. Sin sorteo grabado (sin sello, la demo) no se ve nada.
  */
 function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: () => void; enDuda: () => boolean } {
   const grab = document.getElementById("grab-estado");
@@ -351,51 +369,37 @@ function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: ()
     const estado = grab.dataset.grabacion;
     const visible = !!estado && grab.style.display !== "none";
     linea.hidden = !visible;
-    // Con el motivo y su botón, la línea ocupa más alto: la pantalla le hace lugar (`styles.css`).
-    back.classList.toggle("con-aviso", visible && estado === "error");
     if (!visible || !estado) {
       linea.replaceChildren();
       return;
     }
-    linea.dataset.grabacion = estado;
-    const grave = estado === "error" || estado === "no-coincide" || estado === "recuperar";
-    linea.setAttribute("role", grave ? "alert" : "status");
+    // Lo que falta se hace en la página, al cerrar: la línea lo dice con calma y sin el motivo.
+    const enLaPagina = ESPERAN_A_LA_PAGINA.has(estado);
+    linea.dataset.grabacion = enLaPagina ? "en-la-pagina" : estado;
+    linea.setAttribute("role", estado === "no-coincide" ? "alert" : "status");
     // El texto de la línea, sin el enlace al registro ni los botones de la página: eso se usa desde la página.
-    const texto = [...grab.childNodes]
-      .filter((n) => n.nodeType === Node.TEXT_NODE)
-      .map((n) => n.textContent ?? "")
-      .join("")
-      .replace(/\s+/g, " ")
-      .trim();
-    const parrafo = document.createElement("span");
-    parrafo.textContent = texto;
-    linea.replaceChildren(parrafo);
-    if (estado === "error") {
-      const otraVez = document.createElement("button");
-      otraVez.type = "button";
-      otraVez.className = "ghost mini";
-      otraVez.textContent = t("grabReintentar");
-      // El botón de la página vuelve a probar la grabación, sin otro show. Solo si eso es lo que hace: Guardar el sorteo
-      // solo guarda, nunca se lleva el proyector a otra página ni suelta el sello.
-      otraVez.addEventListener("click", () => {
-        const btn = document.getElementById("btn-draw");
-        if (btn?.dataset.i === "grabReintentar") btn.click();
-      });
-      linea.append(otraVez);
-    }
-    // Lo que sigue no es guardar (ver el sorteo que ya estaba grabado, o volver a preparar la lista): se dice y se hace
-    // desde la página, que tiene el botón para eso.
-    if (estado === "recuperar") {
-      const sigue = document.createElement("span");
-      sigue.textContent = ` ${t("grabSigueEnLaPagina")}`;
-      linea.append(sigue);
+    const texto = enLaPagina
+      ? t("grabEnLaPagina")
+      : estado === "guardando" && grab.dataset.reintento === "1"
+        ? t("grabGuardando")
+        : [...grab.childNodes]
+            .filter((n) => n.nodeType === Node.TEXT_NODE)
+            .map((n) => n.textContent ?? "")
+            .join("")
+            .replace(/\s+/g, " ")
+            .trim();
+    // Lo mismo que ya dice no se vuelve a escribir: un lector de pantalla lo leería otra vez en cada reintento.
+    if (linea.textContent !== texto) {
+      const parrafo = document.createElement("span");
+      parrafo.textContent = texto;
+      linea.replaceChildren(parrafo);
     }
     if (estado === "no-coincide") back.querySelector(".pantalla-qr")?.remove();
     ajustar();
   };
   pintar();
   const mira = new MutationObserver(pintar);
-  mira.observe(grab, { attributes: true, attributeFilter: ["data-grabacion", "style"], childList: true, characterData: true, subtree: true });
+  mira.observe(grab, { attributes: true, attributeFilter: ["data-grabacion", "data-reintento", "style"], childList: true, characterData: true, subtree: true });
   return { soltar: () => mira.disconnect(), enDuda };
 }
 

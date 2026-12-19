@@ -140,6 +140,8 @@ export interface Opciones {
    * hasta verlo grabado. Lo usa el celular a la par, que no suelta su final sin ver lo grabado (`espectador.ts`).
    */
   alNoContestar?: () => void;
+  /** Se llama una vez, la primera vez que la cadena muestra el sello de este sorteo con lo que trae el enlace. */
+  alVerElSello?: () => void;
 }
 
 const leerDeVerdad: Leer = async (contrato, id) => {
@@ -223,7 +225,10 @@ export async function esperarElGrabado(s: SorteoDelEnlace, calculado: LoCalculad
     const lleva = t - desde;
     // Un 429 también es una respuesta: el RPC está vivo y frena a esta dirección.
     if (hay || limite) contesto = t;
-    if (hay === "sellado") selloVisto = true;
+    if (hay === "sellado" && !selloVisto) {
+      selloVisto = true;
+      op.alVerElSello?.();
+    }
     if (hay === "nada" && !selloVisto && lleva >= regla.largaIgualTrasMs) throw new NoCoincide("sello");
     if (!hay && t - contesto >= regla.largaIgualTrasMs) {
       if (!op.alNoContestar) return "sin-confirmar";

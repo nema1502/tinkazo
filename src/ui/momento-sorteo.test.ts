@@ -163,6 +163,8 @@ async function tocarSortear(enGrande: boolean): Promise<Guardia> {
   h.aprobar = (que) => guardia.anotar({ que: "billetera", detalle: que });
   void draw();
   await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+  // La espera en grande se va cuando el show la tapa (`espera.ts`): si no, la sala seguiría mirando al cerrar el resultado.
+  document.querySelector(".espera")?.remove();
   // El juego termina: quien gana, en el cartel y después en el resultado.
   h.fin?.();
   await vi.waitFor(() => expect(document.getElementById("winner-box")?.style.display).toBe("block"));
@@ -220,46 +222,58 @@ describe("el toque de Sortear, el show y el anuncio", () => {
   });
 
   it("la grabación falla durante el anuncio", async () => {
+    // Con la sala mirando, una línea calma en grande y nada más. El motivo y Guardar el sorteo, en la página al cerrarla.
     const grabar = grabacionEnEspera();
     const guardia = await tocarSortear(true);
     await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando/));
     grabar.mal(new Error("la red dijo que no"));
-    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("error"));
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("en-la-pagina"));
     await vi.waitFor(() => expect(lineaGrande()?.hidden).toBe(false));
     await cerrarLaGrande();
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("error"));
     comprobarElMomento("la grabación falla durante el anuncio", guardia.soltar());
   });
 
-  it("la grabación falla porque a la cuenta le falta un paso, y se toca Reintentar en grande", async () => {
-    // El primer intento corre durante el show: no abre nada (`alNoGuardar` lo abre solo a pedido). El toque de Reintentar en la
-    // pantalla grande sí es a pedido, y con la sala mirando abre el paso de la cuenta encima de quien ganó.
+  it("la grabación falla porque a la cuenta le falta un paso: nada en grande, y el paso se abre con Guardar el sorteo, al cerrar", async () => {
+    // El primer intento corre durante el show: no abre nada (`alNoGuardar` lo abre solo a pedido), y la pantalla grande no
+    // trae un botón que lo pida con la sala mirando. Lo pide Guardar el sorteo en la página, después del anuncio.
     const grabar = grabacionEnEspera();
     const guardia = await tocarSortear(true);
     await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando/));
     grabar.mal(new Error("SDK_WALLET_RECOVERY_REQUIRED"));
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("en-la-pagina"));
+    await vi.waitFor(() => expect(lineaGrande()?.hidden).toBe(false));
+    expect(document.querySelector(".pantalla .pantalla-grab button")).toBeNull();
+    await cerrarLaGrande();
     await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("error"));
+    comprobarElMomento("la grabación pide proteger la cuenta durante el anuncio", guardia.soltar());
+    // Pasado el anuncio, el toque de Guardar el sorteo abre el paso de la cuenta, como siempre.
     h.drawOnChain.mockRejectedValue(new Error("SDK_WALLET_RECOVERY_REQUIRED"));
-    const reintentar = await vi.waitFor(() => {
-      const b = document.querySelector<HTMLButtonElement>(".pantalla .pantalla-grab button");
-      expect(b).not.toBeNull();
-      return b as HTMLButtonElement;
-    });
-    reintentar.click();
+    document.getElementById("btn-draw")?.click();
     await vi.waitFor(() => expect(document.querySelector(".modal-back")).not.toBeNull());
     document.querySelector<HTMLButtonElement>('.modal-back [data-dlg="x"]')?.click();
     await vi.waitFor(() => expect(document.querySelector(".modal-back")).toBeNull());
-    await cerrarLaGrande();
-    comprobarElMomento("la grabación pide proteger la cuenta durante el anuncio", guardia.soltar());
   });
 
   it("con una billetera propia", async () => {
+    // La ventana para aprobar no se abre en el show ni en el anuncio: la abre Guardar el sorteo, en la página, al cerrarlo.
     h.sesion = { address: "GPROPIA", aMano: true };
     const grabar = grabacionEnEspera();
     const guardia = await tocarSortear(true);
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("aprobar"));
+    await cerrarLaGrande();
+    const guardar = await vi.waitFor(() => {
+      const b = document.getElementById("btn-draw") as HTMLButtonElement | null;
+      expect(b?.disabled).toBe(false);
+      return b as HTMLButtonElement;
+    });
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+    // Cerrado el anuncio, aprobar en la billetera vale.
+    guardia.cambiar({ billeteraPermitida: true });
+    guardar.click();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
     grabar.bien();
     await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("guardado"));
-    await cerrarLaGrande();
     comprobarElMomento("sortear con una billetera propia", guardia.soltar());
   });
 });

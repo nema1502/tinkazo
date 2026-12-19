@@ -13,6 +13,8 @@ import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type A
 import { cambioConQr, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
 import { esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo, loQueYaQuedo } from "./grabar-sorteo";
+import { alCerrarElAnuncio, enElAnuncio } from "./al-cerrar-el-anuncio";
+import { capaEnCamino } from "./tapa-la-sala";
 import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
@@ -399,9 +401,9 @@ async function sortear(adelantado = false): Promise<void> {
     const deAUno = winners.length > 1 && deAUnoPorElSello;
     const cuenta = currentSession()?.address;
     app.drawn = { beacon, winners, ...(deAUno ? { revelados: 1 } : {}), ...(cuenta ? { cuenta } : {}) };
-    // Con sello, el sorteo se graba aparte y el show no lo espera. Con la billetera propia, recién después del show:
-    // su ventana para aprobar no puede tapar el juego. Con las demás cuentas, ya: la grabación espera sola el margen
-    // de la cadena mientras se juega.
+    // Con sello, el sorteo se graba aparte y el show no lo espera. Con la billetera propia, recién después del anuncio y
+    // con su propio toque en la página (`esperarElToqueParaAprobar`): su ventana para aprobar no puede tapar el juego ni a
+    // quien ganó. Con las demás cuentas, ya: la grabación espera sola el margen de la cadena mientras se juega.
     const graba: PorGrabar | null = raffleId !== undefined ? { sello, beacon, winners, pagarConMiCuenta, ...(cuenta ? { cuenta } : {}) } : null;
     fijado = { beacon, winners, graba };
     // Mis sorteos lo sabe ya, antes del show: con sus ganadores y por guardar. Si la pestaña se cierra o se recarga
@@ -450,9 +452,11 @@ async function sortear(adelantado = false): Promise<void> {
     granFinal = !amigo && enGrande() ? { pantalla: !!document.fullscreenElement } : null;
     seguirEnPantallaCompleta(granFinal?.pantalla === true);
     const finish = (): void => {
+      // Con la billetera propia, la grabación queda esperando su toque antes de que se abra el resultado en grande: la
+      // pantalla grande nace con su línea calma y nada cambia mientras la sala mira.
+      if (graba && despuesDelShow) esperarElToqueParaAprobar(graba);
       reveal(names, winners, beacon, listHash);
       coronar();
-      if (graba && despuesDelShow) void grabarAparte(graba);
     };
     // La marca del cartel final se pone antes de jugar: los juegos coronan con `cWin` durante la
     // animación, y si la marca recién llega en `reveal` leen la del sorteo anterior.
@@ -482,8 +486,8 @@ async function sortear(adelantado = false): Promise<void> {
     console.warn("[tinkazo] el sorteo se cortó", e);
     // El resultado ya estaba fijado: lo que falló fue el show, no el sorteo. Se ve sin show, como cuando el juego no se
     // alcanza a bajar, y se graba: la grabación dice cómo terminó y su botón la vuelve a probar. Con la billetera propia
-    // la grabación se iba a pedir al terminar el show, así que se pide ahora. Hasta el 16 de noviembre de 2026 ese
-    // sorteo quedaba sin grabar, sin resultado a la vista y con un botón que no hacía nada.
+    // la pide su toque de Guardar el sorteo, como después del show (`esperarElToqueParaAprobar`). Hasta el 16 de
+    // noviembre de 2026 ese sorteo quedaba sin grabar, sin resultado a la vista y con un botón que no hacía nada.
     if (fijado && app.frozen === sello && app.drawn?.beacon === fijado.beacon) {
       avisarError("SITIO-03", "show", e);
       try {
@@ -492,9 +496,13 @@ async function sortear(adelantado = false): Promise<void> {
         console.warn("[tinkazo] el resultado no se pudo mostrar", r);
         avisarError("SITIO-06", "resultado", r);
       }
-      // El resultado ya está a la vista: si la grabación esperaba eso, ya puede salir.
+      // El resultado ya está a la vista: si la grabación esperaba eso, ya puede salir. Con la billetera propia, la pide
+      // su toque en la página, como al terminar el show.
       coronar();
-      if (fijado.graba && !grabando) grabando = grabarAparte(fijado.graba);
+      if (fijado.graba && !grabando) {
+        if (currentSession()?.aMano === true) esperarElToqueParaAprobar(fijado.graba);
+        else grabando = grabarAparte(fijado.graba);
+      }
       await grabando;
       return;
     }
@@ -610,8 +618,9 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
   // reintento solo de un sorteo que ya no está en pantalla no toca el botón del que sí está.
   if (sigueEnPantalla(g)) porGrabar = g;
   const caja = cajaDeLaGrabacion();
+  // El motivo de cada reintento es para la página: la pantalla grande sigue diciendo solo que se está guardando.
   const escribir = (texto: string): void => {
-    if (sigueEnPantalla(g)) escribirQueSeGuarda(caja, texto);
+    if (sigueEnPantalla(g)) escribirQueSeGuarda(caja, texto, true);
   };
   // El reintento solo deja la línea calma y el botón como están: se ve el cambio recién cuando queda guardado. Apagar el
   // botón dejaba Guardar el sorteo muerto mientras el portero tardaba, y un toque justo ahí no hacía nada.
@@ -674,13 +683,48 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
   }
 }
 
-/** La línea de que se está guardando, o de en qué va: sin alarma. */
-function escribirQueSeGuarda(caja: HTMLElement, texto: string): void {
+/**
+ * La línea de que se está guardando, o de en qué va: sin alarma. `reintento`: el texto es el motivo de un reintento (la red
+ * no contestó, o estaba ocupada, intento i de n). Va en la página. La pantalla grande, con la sala mirando, dice solo que
+ * se está guardando (`pantalla.ts`, issue 573).
+ */
+function escribirQueSeGuarda(caja: HTMLElement, texto: string, reintento = false): void {
   limpiarDetalle(caja.id);
   caja.style.display = "block";
   caja.className = "txstatus";
+  callarMientrasMira(caja);
+  if (reintento) caja.dataset.reintento = "1";
+  else delete caja.dataset.reintento;
   caja.dataset.grabacion = "guardando";
   caja.textContent = texto;
+}
+
+/**
+ * La línea de la grabación es una región viva (`#grab-estado`): un lector de pantalla dice cada cambio. Mientras la sala
+ * mira el show o el resultado en grande, nada de lo que escribe la grabación (guardando, el motivo de un reintento, por
+ * guardar, guardado, o que lo que falta se hace al cerrar) se dice encima de quien ganó: la región se calla hasta que quien
+ * organiza cierra el anuncio (issue 573). Al cerrar vuelve a hablar y dice lo que quedó escrito.
+ */
+function callarMientrasMira(caja: HTMLElement): void {
+  if (!enElAnuncio() || caja.dataset.callada !== undefined) return;
+  caja.dataset.callada = caja.getAttribute("aria-live") ?? "";
+  caja.setAttribute("aria-live", "off");
+  alCerrarElAnuncio(() => devolverLaVoz(caja, true));
+}
+
+/**
+ * La región viva de la grabación vuelve a hablar como antes (`callarMientrasMira`). `repetir`: lo que se escribió con la
+ * región callada se vuelve a poner, para que el lector lo diga (un Guardado que llegó con la sala mirando no se oía nunca).
+ * No hace falta si lo que sigue escribe la línea de nuevo: el motivo de no haberlo guardado, o que falta aprobarlo.
+ */
+function devolverLaVoz(caja: HTMLElement, repetir = false): void {
+  const antes = caja.dataset.callada;
+  if (antes === undefined) return;
+  delete caja.dataset.callada;
+  if (antes) caja.setAttribute("aria-live", antes);
+  else caja.removeAttribute("aria-live");
+  if (!repetir || caja.dataset.grabacion === "en-la-pagina" || caja.dataset.grabacion === "aprobar") return;
+  for (const n of [...caja.childNodes]) if (n.nodeType === Node.TEXT_NODE && n.textContent) n.replaceWith(document.createTextNode(n.textContent));
 }
 
 /** El sorteo de la pantalla se está guardando: la línea lo dice y el botón se apaga hasta que se sepa cómo terminó. */
@@ -822,10 +866,12 @@ function alQuedarPorGuardar(g: PorGrabar, solo = false): void {
   }
   const caja = cajaDeLaGrabacion();
   limpiarDetalle(caja.id);
+  callarMientrasMira(caja);
   caja.style.display = "block";
   caja.className = "txstatus";
   caja.dataset.grabacion = "pendiente";
-  caja.textContent = t("grabPendiente");
+  // El mismo texto no se vuelve a escribir en cada reintento: el lector de pantalla lo diría otra vez.
+  if (caja.textContent !== t("grabPendiente")) caja.textContent = t("grabPendiente");
   const btn = $<HTMLButtonElement>("btn-draw");
   btn.disabled = false;
   btn.classList.remove("lista");
@@ -833,8 +879,151 @@ function alQuedarPorGuardar(g: PorGrabar, solo = false): void {
   btn.textContent = t("grabReintentar");
 }
 
+/**
+ * Con la billetera propia, cada grabación abre su ventana para aprobar, y esa ventana necesita el toque de la persona. No
+ * se abre sola encima del show ni del anuncio de quien ganó (docs/ux.md, principio 9, issue 573): la pantalla grande dice
+ * su línea calma, sin botón (`pantalla.ts`), y cuando quien organiza la cierra, la página dice qué falta y Guardar el
+ * sorteo queda para pedirla. Ese toque es el de siempre (`draw`), que no graba dos veces. Mis sorteos ya lo tiene por
+ * guardar desde el show, por si la pestaña se cierra antes.
+ *
+ * Mientras la sala mira, la línea de la página (una región viva) no cambia de texto: un lector de pantalla no anuncia nada
+ * encima de quien ganó. Al cerrar, la línea lo dice y el foco va a Guardar el sorteo, si la persona no está en otra cosa.
+ *
+ * Los celulares que miran retienen su final hasta ver lo grabado, y eso ahora espera el toque. Como la sala ya mostró
+ * quién gana, se lo dice a ellos en su enlace (`corona-de-la-sala.ts`), y vuelve a probar mientras no quede guardado. Si
+ * al cerrar todavía hay un celular que no se enteró (un enlace que no se deja cambiar, o la red que no dejó), la línea de
+ * la página lo dice: los celulares lo muestran cuando se guarde.
+ */
+function esperarElToqueParaAprobar(g: PorGrabar): void {
+  if (!sigueEnPantalla(g)) return;
+  // Ya espera el toque de este sorteo (el resultado falló al mostrarse y el sorteo lo vuelve a pedir): no es otra espera ni
+  // otro seguimiento de los celulares.
+  if (esperandoElToque.has(g)) return;
+  esperandoElToque.add(g);
+  porGrabar = g;
+  const caja = cajaDeLaGrabacion();
+  limpiarDetalle(caja.id);
+  caja.style.display = "block";
+  caja.className = "txstatus";
+  caja.dataset.grabacion = "aprobar";
+  caja.textContent = "";
+  let seguimiento: { todos: () => boolean } | null = null;
+  if (hayEspectadores(g.sello)) {
+    void import("./corona-de-la-sala")
+      .then((m) => {
+        seguimiento = m.seguirMarcando(g.sello, { seguir: () => !yaGuardados.has(g.sello) });
+      })
+      .catch(() => undefined);
+  }
+  alCerrarElAnuncio(() => {
+    if (!sigueEnPantalla(g)) {
+      avisarElAnteriorSinGuardar(g);
+      return;
+    }
+    if (porGrabar !== g || caja.dataset.grabacion !== "aprobar") return;
+    devolverLaVoz(caja);
+    const celularesEsperan = hayEspectadores(g.sello) && !(seguimiento?.todos() ?? false);
+    caja.textContent = t(celularesEsperan ? "grabAprobarCelulares" : "grabAprobar");
+    ofrecerGuardar();
+    enfocarSiEstaLibre($<HTMLButtonElement>("btn-draw"));
+  });
+}
+
+/** Los sorteos que ya esperan el toque de Guardar el sorteo (`esperarElToqueParaAprobar`). */
+const esperandoElToque = new WeakSet<PorGrabar>();
+
+/**
+ * Lleva el foco a `boton` si la persona no está en otra cosa: el foco quedó en la página, o en el resultado, adonde lo deja
+ * cerrar la pantalla grande (`pantalla.ts`). Si está escribiendo o navegando en otra parte, no se lo saca.
+ */
+function enfocarSiEstaLibre(boton: HTMLButtonElement): void {
+  const foco = document.activeElement;
+  const libre = !foco || foco === document.body || foco === document.documentElement || !!foco.closest("#sec-draw");
+  if (libre && !boton.disabled) boton.focus();
+}
+
+/** Los sellos que esta página ya guardó: el aviso del sorteo de antes no habla de uno que ya quedó. */
+const yaGuardados = new WeakSet<object>();
+/** El sello del que habla el aviso del sorteo de antes, si está a la vista. */
+let selloDelAviso: PorGrabar["sello"] | null = null;
+/** El aviso ya escucha a Mis sorteos (`mirarElAvisoDelAnterior`). */
+let escuchaMisSorteos = false;
+
+/**
+ * Lo que esperaba a que se cerrara el anuncio es de un sorteo que ya no está en pantalla (se pasó a otro premio): no se
+ * calla. Un aviso arriba de la lista, como el de un sello sin sortear (`#pendiente`), con el botón que lleva a Mis
+ * sorteos, que ya lo tiene por guardar con Guardarlo ahora. No se escribe en la línea del sorteo nuevo.
+ */
+function avisarElAnteriorSinGuardar(g: PorGrabar): void {
+  const vale = (): boolean => !(yaGuardados.has(g.sello) || grabandoAhora.has(g.sello) || g.sello.sinCuenta || sinGrabar());
+  if (!vale()) return;
+  // Antes de ponerlo, Mis sorteos tiene que tenerlo todavía por guardar: otra pestaña, o Guardarlo ahora, pudo guardarlo
+  // mientras tanto, y el aviso hablaría de algo que ya no falta. Si Mis sorteos no baja, el aviso sale igual.
+  void import("./history")
+    .then((h) => h.sigueSinGuardar(g.sello.listHash, g.sello.round))
+    .catch(() => true)
+    .then((falta) => {
+      if (falta && vale()) ponerElAvisoDelAnterior(g);
+    });
+}
+
+/** El aviso del sorteo de antes, arriba de la lista (`avisarElAnteriorSinGuardar`). */
+function ponerElAvisoDelAnterior(g: PorGrabar): void {
+  const ancla = document.getElementById("pendiente");
+  if (!ancla) return;
+  let aviso = document.getElementById("grab-anterior");
+  if (!aviso) {
+    aviso = document.createElement("aside");
+    aviso.id = "grab-anterior";
+    aviso.className = "again-note pendiente";
+    aviso.setAttribute("role", "status");
+    ancla.after(aviso);
+  }
+  selloDelAviso = g.sello;
+  // Si se guarda por otro camino (Guardarlo ahora en Mis sorteos, u otra pestaña), el aviso se va.
+  if (!escuchaMisSorteos) {
+    escuchaMisSorteos = true;
+    document.addEventListener("tinkazo:mis-sorteos", mirarElAvisoDelAnterior);
+    window.addEventListener("storage", mirarElAvisoDelAnterior);
+  }
+  // Con `data-i`, cambiar el idioma lo repinta como al resto de la página.
+  const texto = document.createElement("span");
+  texto.dataset.i = "grabAnterior";
+  texto.textContent = t("grabAnterior");
+  const ir = document.createElement("button");
+  ir.type = "button";
+  ir.className = "mini";
+  ir.dataset.i = "grabAnteriorIr";
+  ir.textContent = t("grabAnteriorIr");
+  ir.addEventListener("click", () => {
+    quitarElAvisoDelAnterior();
+    if (location.hash !== "#mis-sorteos") location.hash = "#mis-sorteos";
+  });
+  aviso.replaceChildren(texto, ir);
+}
+
+/** Mis sorteos cambió (en esta pestaña o en otra): si ya no tiene por guardar el sorteo del aviso, el aviso se va. */
+function mirarElAvisoDelAnterior(): void {
+  const sello = selloDelAviso;
+  if (!sello) return;
+  void import("./history")
+    .then((h) => {
+      if (selloDelAviso === sello && !h.sigueSinGuardar(sello.listHash, sello.round)) quitarElAvisoDelAnterior(sello);
+    })
+    .catch(() => undefined);
+}
+
+/** Saca el aviso del sorteo de antes. Con `sello`, solo si habla de ese (quedó guardado). */
+function quitarElAvisoDelAnterior(sello?: object): void {
+  if (sello && sello !== selloDelAviso) return;
+  document.getElementById("grab-anterior")?.remove();
+  selloDelAviso = null;
+}
+
 /** Quedó grabado: el resultado lo dice, y el comprobante y Mis sorteos se completan con el enlace del sorteo grabado. */
 function alGuardar(g: PorGrabar, txHash: string | undefined): void {
+  yaGuardados.add(g.sello);
+  quitarElAvisoDelAnterior(g.sello);
   contar("draw_confirmed", { network: network.name });
   // El primer sorteo de la cuenta suma monedas (detrás de VITE_MONEDAS; el demo y el ensayo no cuentan: no graban).
   const cuenta = sinGrabar() ? undefined : currentSession()?.address;
@@ -850,6 +1039,7 @@ function alGuardar(g: PorGrabar, txHash: string | undefined): void {
   if (txHash) app.drawn.drawTx = txHash;
   const caja = cajaDeLaGrabacion();
   limpiarDetalle(caja.id);
+  callarMientrasMira(caja);
   caja.style.display = "block";
   caja.className = "txstatus ok";
   caja.dataset.grabacion = "guardado";
@@ -915,10 +1105,36 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
  * probando solo. Ya está anotado por guardar en Mis sorteos de la cuenta que lo hizo. Si sigue en pantalla, la línea lo dice
  * sin Guardar el sorteo, que con esta cuenta no puede hacer nada (la pantalla grande tampoco lo pone), y el botón vuelve
  * cuando entra la que sorteó. No se guarda solo en ese momento: sería una firma que nadie pidió.
+ *
+ * Con la sala mirando el show o el resultado en grande, igual que un error de la grabación (`alNoGuardar`): una línea
+ * calma y nada más. El motivo va a la página cuando quien organiza cierra el resultado en grande (issue 573).
  */
 function alSerDeOtraCuenta(g: PorGrabar): void {
   if (!sigueEnPantalla(g)) return;
   const caja = cajaDeLaGrabacion();
+  if (enElAnuncio()) {
+    decirQueFaltaEnLaPagina(caja);
+    alCerrarElAnuncio(() => {
+      if (!sigueEnPantalla(g)) {
+        avisarElAnteriorSinGuardar(g);
+        return;
+      }
+      if (caja.dataset.grabacion !== "en-la-pagina" || grabandoAhora.has(g.sello)) return;
+      devolverLaVoz(caja);
+      // Mientras la sala miraba volvió a entrar la cuenta que sorteó: lo que falta es guardarlo, con su botón, y el foco va
+      // ahí si la persona no está en otra cosa. Con otra cuenta no hay botón que ofrecer.
+      if (currentSession()?.address === g.cuenta) {
+        decirQueFaltaGuardarlo(caja);
+        enfocarSiEstaLibre($<HTMLButtonElement>("btn-draw"));
+      } else decirQueEsDeOtraCuenta(g, caja);
+    });
+    return;
+  }
+  decirQueEsDeOtraCuenta(g, caja);
+}
+
+/** La línea de la página de un sorteo que no se puede guardar con la cuenta entrada, y la espera de la que lo hizo. */
+function decirQueEsDeOtraCuenta(g: PorGrabar, caja: HTMLElement): void {
   limpiarDetalle(caja.id);
   caja.style.display = "block";
   caja.className = "txstatus bad";
@@ -936,10 +1152,7 @@ function alSerDeOtraCuenta(g: PorGrabar): void {
     if (!sigueEnPantalla(g) || caja.dataset.grabacion !== "otra-cuenta") soltarLaVuelta();
     else if (currentSession()?.address === g.cuenta) {
       soltarLaVuelta();
-      caja.dataset.grabacion = "error";
-      caja.textContent = t("grabFaltaGuardar");
-      ofrecerGuardar();
-      verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() });
+      decirQueFaltaGuardarlo(caja);
     }
   };
   document.addEventListener("tinkazo:sesion", alEntrar);
@@ -951,6 +1164,17 @@ function alSerDeOtraCuenta(g: PorGrabar): void {
 
 /** Deja de esperar que vuelva a entrar la cuenta que sorteó (`alSerDeOtraCuenta`). */
 let soltarLaVuelta: () => void = () => undefined;
+
+/** Entró la cuenta que sorteó: la línea dice que falta guardarlo, con Guardar el sorteo. */
+function decirQueFaltaGuardarlo(caja: HTMLElement): void {
+  limpiarDetalle(caja.id);
+  caja.style.display = "block";
+  caja.className = "txstatus bad";
+  caja.dataset.grabacion = "error";
+  caja.textContent = t("grabFaltaGuardar");
+  ofrecerGuardar();
+  verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() });
+}
 
 /** El botón de sortear vuelve a ofrecer Guardar el sorteo, con el pulso de lo que hay que hacer ahora. */
 function ofrecerGuardar(): void {
@@ -1033,6 +1257,51 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
     anotarEnMisSorteos(g, { porGrabar: true });
     return;
   }
+  // El momento del sorteo no se interrumpe (docs/ux.md, principio 9, issue 573): con la sala mirando el show o el resultado
+  // en grande, una línea calma y nada más. El motivo y Guardar el sorteo van a la página cuando quien organiza cierra el
+  // resultado en grande. Hasta el 18 de diciembre de 2026 salían en ese momento, con alerta y con el botón en grande.
+  if (enElAnuncio()) {
+    decirQueFaltaEnLaPagina(caja);
+    alCerrarElAnuncio(() => {
+      // Se pasó a otro premio mientras la sala miraba: el motivo no se escribe en el sorteo nuevo, pero no se calla.
+      if (!sigueEnPantalla(g)) {
+        avisarElAnteriorSinGuardar(g);
+        return;
+      }
+      if (caja.dataset.grabacion !== "en-la-pagina" || grabandoAhora.has(g.sello)) return;
+      // El motivo, y el foco al botón que sigue (Guardar el sorteo, o la salida que corresponda) si la persona no está en otra cosa.
+      decirPorQueNoSeGuardo(g, caja, error, conSegunda)
+        .then(() => {
+          if (sigueEnPantalla(g)) enfocarSiEstaLibre($<HTMLButtonElement>("btn-draw"));
+        })
+        .catch((e: unknown) => {
+          console.warn("[tinkazo] no se pudo decir cómo terminó la grabación", e);
+          avisarError("SITIO-07", "resultado", e);
+        });
+    });
+    return;
+  }
+  await decirPorQueNoSeGuardo(g, caja, error, conSegunda);
+}
+
+/** Mientras la sala mira el show o el resultado en grande, la línea de la grabación que no se pudo guardar: calma y sin botón. */
+function decirQueFaltaEnLaPagina(caja: HTMLElement): void {
+  limpiarDetalle(caja.id);
+  callarMientrasMira(caja);
+  caja.style.display = "block";
+  caja.className = "txstatus";
+  caja.dataset.grabacion = "en-la-pagina";
+  caja.textContent = t("grabEnLaPagina");
+}
+
+/**
+ * El motivo de que no se pudo guardar, en la página, con Guardar el sorteo o la salida que corresponda. `conSegunda`: si ya
+ * se sabe que la cuenta puede pagar la suya (`sePuedeSortearPagando`), o `null` si todavía no se preguntó.
+ */
+async function decirPorQueNoSeGuardo(g: PorGrabar, caja: HTMLElement, error: unknown, conSegunda: boolean | null): Promise<void> {
+  devolverLaVoz(caja);
+  const { errorKey } = await import("../stellar/errores");
+  const clave = errorKey(error);
   // Un sorteo que ya estaba grabado llega acá recién cuando se acabaron las lecturas solas (`LECTURAS_DE_LO_GRABADO`). Hasta
   // el 13 de diciembre de 2026 salía como error de entrada y se llevaba a la persona a otra página.
   const recupera = clave === "notFound" || clave === "alreadyDrawn" ? clave : null;
@@ -1885,8 +2154,26 @@ function resultadoEnGrande(enlace: Promise<string>, volverA: HTMLButtonElement):
   // ese día iba con el largo. Nunca en la demo; si el corto no llega, va el largo (pantalla.ts).
   const abrir = (m: typeof import("./pantalla")): void => void m.mostrarResultado(enlace, { corto: !sinGrabar(), volverA });
   contarCompartido("qr_big");
-  if (pantallaLista) abrir(pantallaLista);
-  else void import("./pantalla").then(abrir, () => enfocarDespues(volverA));
+  if (pantallaLista) {
+    abrir(pantallaLista);
+    return;
+  }
+  // Con wifi lento el módulo tarda: hasta que la pantalla grande se abre, la página cuenta como tapada para la sala
+  // (`tapa-la-sala.ts`), y lo que espera al cierre del anuncio no sale en ese hueco. Se abre en el mismo paso.
+  const llega = capaEnCamino();
+  void import("./pantalla").then(
+    (m) => {
+      try {
+        abrir(m);
+      } finally {
+        llega();
+      }
+    },
+    () => {
+      llega();
+      enfocarDespues(volverA);
+    },
+  );
 }
 
 /**
@@ -2398,6 +2685,10 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
   // equivocado frente a la sala no puede costar la lista de Luma filtrada. Sin
   // quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
   anterior = conLista ? quedan : sinGanadores();
+  // Se deja un sorteo que espera Guardar el sorteo (con la billetera propia, su toque después del anuncio, o el que no se
+  // pudo guardar): no se va callado. Al pasar, el aviso arriba de la lista dice que quedó sin guardar y lleva a Mis sorteos.
+  const grabacion = document.getElementById("grab-estado")?.dataset.grabacion;
+  const sinGuardar = porGrabar && sigueEnPantalla(porGrabar) && (grabacion === "aprobar" || grabacion === "error") ? porGrabar : null;
   app.drawn = null;
   // Con "Siguiente premio", el próximo sello sugiere otro juego: seguir sorteando es seguir jugando.
   if (modo === "sinGanadores") rotarJuego();
@@ -2460,6 +2751,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
     grab.textContent = "";
     delete grab.dataset.grabacion;
   }
+  if (sinGuardar) avisarElAnteriorSinGuardar(sinGuardar);
   ponerVerRegistro(null);
   $("winner-cards").innerHTML = "";
   // El panel de ganadores y pagos del sorteo anterior (pagos-resultado.ts) no se queda para el siguiente.

@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Con la billetera propia la grabación se pide al terminar el show (`draw.ts`). Si el show falla después de fijar el
- * resultado, el sorteo igual se graba: el resultado se ve sin show, la billetera pide la aprobación y, si no se pudo,
- * el botón la vuelve a probar sin otro show. Antes quedaba sin grabar y el botón no hacía nada.
+ * Con la billetera propia la grabación la pide el toque de Guardar el sorteo, después del anuncio (`draw.ts`, issue 573).
+ * Si el show falla después de fijar el resultado, el sorteo igual se puede grabar: el resultado se ve sin show, el botón
+ * pide la aprobación y, si no se pudo, la vuelve a probar sin otro show. Antes quedaba sin grabar y el botón no hacía nada.
  */
 
 const V = JSON.parse(readFileSync(join(process.cwd(), "docs/vectors.json"), "utf8")) as {
@@ -118,6 +118,12 @@ describe("con la billetera propia, el show falla después de fijar el resultado"
     const { draw } = await import("./draw");
     await draw();
     expect(h.juego).not.toHaveBeenCalled();
+    // La aprobación no se abre sola: la pide Guardar el sorteo, que aparece con la página quieta (issue 573).
+    expect(grab().dataset.grabacion).toBe("aprobar");
+    await vi.waitFor(() => expect(boton().disabled).toBe(false));
+    expect(boton().textContent).toBe("Guardar el sorteo");
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+    await draw();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
     expect(app.drawn?.drawTx).toBe(TX);
@@ -128,6 +134,7 @@ describe("con la billetera propia, el show falla después de fijar el resultado"
     h.drawOnChain.mockRejectedValueOnce(new Error("la billetera no lo aprobó")).mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
     const { app } = await sellar();
     const { draw } = await import("./draw");
+    await draw();
     await draw();
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("error"));
     expect(boton().disabled).toBe(false);
@@ -143,6 +150,8 @@ describe("con la billetera propia, el show falla después de fijar el resultado"
     h.drawOnChain.mockReturnValue(new Promise(() => undefined));
     const state = await sellar();
     const { draw } = await import("./draw");
+    await draw();
+    // Guardar el sorteo pide la aprobación, que queda abierta.
     void draw();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
     // Siguiente premio: otro sello, y esta vez el show sale bien.

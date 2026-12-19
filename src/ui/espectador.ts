@@ -96,6 +96,20 @@ export { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espect
 /** Lo que se espera a saber si el reloj del teléfono está corrido antes de dejar que la cuenta llegue a cero. */
 const ESPERA_DEL_RELOJ_MS = 4_000;
 
+/**
+ * Cada cuánto relee su enlace el celular que retiene su final, por si la sala ya marcó que mostró quién gana
+ * (`corona-de-la-sala.ts`): 4 s y hasta 2 s más al azar, para que los celulares de la sala no pregunten juntos. Todos los
+ * celulares leen el mismo enlace: pasado `MIRAR_LA_SALA_RAPIDO_MS` la pausa se duplica hasta `MIRAR_LA_SALA_MAX_MS`, y
+ * pasado `MIRAR_LA_SALA_HASTA_MS` deja de leerlo (sigue mirando la cadena, que lo suelta al verlo grabado). Soltado el
+ * final con esa marca, la cadena se sigue mirando para ofrecer Compartir al verlo guardado, con el mismo tope: si quien
+ * organiza no lo guarda, cada celular de la sala no lee la cadena para siempre.
+ */
+export const MIRAR_LA_SALA_MS = 4_000;
+export const MIRAR_LA_SALA_AZAR_MS = 2_000;
+export const MIRAR_LA_SALA_RAPIDO_MS = 2 * 60_000;
+export const MIRAR_LA_SALA_MAX_MS = 60_000;
+export const MIRAR_LA_SALA_HASTA_MS = 15 * 60_000;
+
 /** Para las pruebas: el reloj, la cadena, el enlace y el número sin red, el azar de sus pausas y a dónde se va al salir. */
 export interface OpcionesDeLaVista {
   desfase?: () => Promise<number>;
@@ -326,6 +340,13 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   let ultimoTic = -1;
   let intento = 0;
   const pendientes: number[] = [];
+  /**
+   * Se soltó el final porque la sala ya mostró quién gana, sin verlo grabado todavía (`corona-de-la-sala.ts`). Mientras
+   * tanto no se ofrece Compartir, que lleva el comprobante: se ofrece al verlo grabado.
+   */
+  let faltaGuardarlo = false;
+  /** Deja de mirar la cadena del intento anterior, que siguió mirando después de soltar con la marca de la sala. */
+  let cortarLaCadena: () => void = () => undefined;
 
   /** Lo que se ve en el lugar de la cuenta. */
   const pasar = (html: string): void => {
@@ -365,6 +386,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
 
   /** Sale de la vista a la herramienta limpia: sin la lista ni el resultado de este sorteo en la memoria de la página. */
   const salir = (): void => {
+    cortarLaCadena();
     window.clearInterval(timer);
     for (const p of pendientes) window.clearTimeout(p);
     destapar();
@@ -419,8 +441,17 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     otraVez?.addEventListener("click", () => {
       void import("./draw").then((m) => m.verDeNuevo());
     });
-    // Compartir lo que ya pasó: el mismo diálogo de Compartir el sorteo que la sala, reusado tal cual. La vista en vivo
-    // sigue abierta mientras tanto y amanece igual al cerrarlo.
+    if (!faltaGuardarlo) ponerCompartir();
+    otraVez?.focus({ preventScroll: true });
+  };
+
+  /**
+   * Compartir lo que ya pasó: el mismo diálogo de Compartir el sorteo que la sala, reusado tal cual. La vista en vivo
+   * sigue abierta mientras tanto y amanece igual al cerrarlo. Lleva el comprobante: con el final soltado por la marca de
+   * la sala, sale recién cuando la cadena lo muestra grabado.
+   */
+  const ponerCompartir = (): void => {
+    if (!sigue || sigue.querySelector("[data-compartir]")) return;
     const compartir = document.createElement("button");
     compartir.type = "button";
     compartir.className = "ghost";
@@ -444,8 +475,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           compartir.removeAttribute("aria-busy");
         });
     });
-    sigue?.querySelector<HTMLElement>(".espectador-acc")?.insertBefore(compartir, sigue.querySelector(".espectador-propio"));
-    otraVez?.focus({ preventScroll: true });
+    sigue.querySelector<HTMLElement>(".espectador-acc")?.insertBefore(compartir, sigue.querySelector(".espectador-propio"));
   };
 
   /**
@@ -596,6 +626,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
    */
   const alaPar = async (): Promise<void> => {
     const este = ++intento;
+    cortarLaCadena();
+    faltaGuardarlo = false;
     fase = "numero";
     linea(t("cortinaNumero"));
     let darHora: (h: { terminaEn: number } | undefined) => void = () => undefined;
@@ -656,6 +688,44 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       let salaTarda = false;
       let sinConfirmar = false;
       const lineaDeEspera = (): string => t(sinConfirmar ? "espSinConfirmar" : salaTarda ? "espTarda" : "espEsperaLaSala");
+      /**
+       * La sala ya mostró quién gana y su sorteo espera que quien organiza lo guarde (con la billetera propia, su toque después
+       * del anuncio): lo marca en su enlace (`corona-de-la-sala.ts`). Mientras retiene, el celular relee su enlace, y con la
+       * marca y el sello de esta lista visto en la cadena suelta su final, sin esperar lo grabado. Nunca antes que la sala:
+       * la marca sale de ella después de su corona. Un enlace que no puede cambiar no la trae, y se espera lo grabado.
+       */
+      const corte = new AbortController();
+      const cadena = new AbortController();
+      cortarLaCadena = () => cadena.abort();
+      let selloVisto = false;
+      let coronada = datos.f === 1;
+      let porLaSala: () => void = () => undefined;
+      const coronoLaSala = new Promise<"corona">((r) => (porLaSala = () => r("corona")));
+      const probarLaCorona = (): void => {
+        if (selloVisto && coronada) porLaSala();
+      };
+      let mirandoLaSala = false;
+      const mirarLaSala = async (): Promise<void> => {
+        if (!ref || mirandoLaSala || coronada) return;
+        mirandoLaSala = true;
+        const azar = op.azar ?? Math.random;
+        let esperado = 0;
+        let pausa = MIRAR_LA_SALA_MS;
+        while (!corte.signal.aborted && este === intento && esperado < MIRAR_LA_SALA_HASTA_MS) {
+          if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LA_SALA_MAX_MS);
+          const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
+          esperado += ms;
+          await new Promise<void>((r) => pendientes.push(window.setTimeout(r, ms)));
+          if (corte.signal.aborted || este !== intento) return;
+          const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
+          const nuevos = r ? datosDelEnlace(r.ruta.slice(1)) : null;
+          if (nuevos?.f === 1 && mismoSorteo(datos, nuevos)) {
+            coronada = true;
+            probarLaCorona();
+            return;
+          }
+        }
+      };
       show.jugar(
         {
           horario: { inicio, retener: true, alcanzar: true },
@@ -663,6 +733,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
             alRetener: () => {
               retenido = true;
               if (este === intento && fase === "show") tapar(lineaDeEspera());
+              void mirarLaSala();
             },
             alSoltar: () => {
               retenido = false;
@@ -688,16 +759,22 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           correr();
           linea(t(orden ? "espMiraLaSalaOrden" : "espMiraLaSala"));
           loQueSalio();
+          void mirarLaSala();
         },
       );
       // La cadena, desde que acepta el sorteo grabado (en el reloj de la ronda): verlo grabado con los mismos ganadores
       // suelta el final, y nada más. Si no contesta, sigue mirando: soltarlo sin verlo podía mostrar quién gana con una
       // sala que todavía no lanzó. Hasta el 16 de noviembre de 2026 se soltaba igual a los dos minutos.
-      const visto = await esperarElGrabado(sorteo, calculado, {
+      const grabado = esperarElGrabado(sorteo, calculado, {
         ...(op.leer ? { leer: op.leer } : {}),
         ...(op.azar ? { azar: op.azar } : {}),
+        signal: cadena.signal,
         ahora: () => hora() * 1000,
         noAntesDe: horaDeMirarLaCadena(datos.r) * 1000,
+        alVerElSello: () => {
+          selloVisto = true;
+          probarLaCorona();
+        },
         alTardar: () => {
           // La sala no guardó el sorteo en mucho rato: si el celular ya espera en su momento decisivo, lo dice. Si todavía
           // juega, no tapa nada: lo va a decir cuando llegue ahí.
@@ -710,10 +787,33 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           if (este === intento && fase === "show" && retenido) tapar(lineaDeEspera());
         },
       });
-      if (este !== intento || visto !== "grabado") return;
+      const visto = await Promise.race([grabado, coronoLaSala]).finally(() => corte.abort());
+      if (visto !== "corona" || este !== intento) cadena.abort();
+      if (este !== intento || (visto !== "grabado" && visto !== "corona")) return;
       grabadoEn = performance.now();
+      faltaGuardarlo = visto === "corona";
       soltarElFinal();
       if (terminoSinShow) loQueSalio();
+      // Soltado con la marca de la sala: se sigue mirando la cadena hasta verlo grabado, y ahí se ofrece Compartir. Si lo
+      // grabado no es lo que calculó, no queda a la vista. Como mucho `MIRAR_LA_SALA_HASTA_MS`: después deja de leerla, y
+      // Lo que salió queda sin Compartir.
+      if (visto === "corona") {
+        pendientes.push(window.setTimeout(() => cadena.abort(), MIRAR_LA_SALA_HASTA_MS));
+        grabado
+          .then((v) => {
+            if (v !== "grabado" || este !== intento) return;
+            faltaGuardarlo = false;
+            if (fase === "fin") ponerCompartir();
+          })
+          .catch((e: unknown) => {
+            if (este !== intento || !(e instanceof NoCoincide)) return;
+            intento++;
+            show?.cancelar();
+            jugando = false;
+            fallar("espNoCoincide", false);
+          })
+          .finally(() => cadena.abort());
+      }
     } catch (e) {
       if (este !== intento) return;
       // Lo que calculó no es lo grabado (o no llegó el número): el show se cierra sin soltar su final, así que nunca
@@ -737,6 +837,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
    */
   const pasarAAmigo = (): void => {
     intento++;
+    cortarLaCadena();
     fase = "fallo";
     window.clearInterval(timer);
     for (const p of pendientes) window.clearTimeout(p);

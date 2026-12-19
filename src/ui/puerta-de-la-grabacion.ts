@@ -14,7 +14,7 @@ import type { EstadoDelShow } from "../games/en-hora";
  * - **Si no**: después de mostrar quién gana (el cartel del juego, o el resultado sin show).
  *
  * Así una sala que lanzó tarde (el botón tocado después, un Reintentar, una compuerta del modo Oficial que tardó, la
- * pestaña dormida, la billetera propia que graba al final) no suelta el final de los celulares antes que el suyo. Otro sí
+ * pestaña dormida, la billetera propia que graba con el toque de Guardar el sorteo) no suelta el final de los celulares antes que el suyo. Otro sí
  * puede: `draw` no pide permiso y cualquiera puede grabar el sorteo apenas la cadena lo acepta (`docs/amenazas.md`).
  */
 

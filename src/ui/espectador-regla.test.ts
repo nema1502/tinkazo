@@ -35,18 +35,21 @@ describe("cuándo arranca el show del espectador", () => {
 
   it("con el sorteo sellado, el celular espera lo grabado, que la sala manda recién con su resultado a la vista", () => {
     // En la sala, la tarjeta espera el resultado y no lo grabado. La grabación arranca después del resultado: ya, o con
-    // la billetera propia al terminar el show. Lo grabado nunca existe antes de que la sala tenga su resultado.
+    // la billetera propia con el toque de Guardar el sorteo, después del anuncio (issue 573). Lo grabado nunca existe antes
+    // de que la sala tenga su resultado.
     expect(draw).toContain(
       "const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, " +
         "undefined, deAUnoPorElSello ? 1 : undefined);",
     );
     expect(draw).toMatch(/hayResultado\(terminaEn !== null \? \{ terminaEn \} : undefined\);[\s\S]*?if \(graba && !despuesDelShow\) grabando = grabarAparte\(graba, puerta\);[\s\S]*?playGame\(names, winners\.slice\(0, visibles\), beacon, finish, orden, tarjeta, /);
-    expect(draw).toMatch(/const finish = \(\): void => \{\s*reveal\(names, winners, beacon, listHash\);\s*coronar\(\);\s*if \(graba && despuesDelShow\) void grabarAparte\(graba\);/);
-    // Ningún otro lugar de la sala graba el sorteo. Las siete: la declaración, el reintento del botón con el sorteo ya
-    // jugado, las dos de arriba, la del show que falla con el resultado fijado, la de después de proteger la cuenta y la
-    // que vuelve a probar sola cada minuto lo que quedó por guardar (issue 482), que sale recién después de un intento de
-    // las otras que no pudo.
-    expect(draw.match(/grabarAparte\(/g)?.length).toBe(7);
+    // Con la billetera propia, la grabación queda esperando su toque antes de que se abra el resultado en grande: la
+    // pantalla grande nace con su línea calma.
+    expect(draw).toMatch(/const finish = \(\): void => \{(?:\s*\/\/[^\n]*)*\s*if \(graba && despuesDelShow\) esperarElToqueParaAprobar\(graba\);\s*reveal\(names, winners, beacon, listHash\);\s*coronar\(\);/);
+    // Ningún otro lugar de la sala graba el sorteo. Las seis: la declaración, el reintento del botón con el sorteo ya
+    // jugado (que es también el toque de la billetera propia), la de arriba, la del show que falla con el resultado fijado,
+    // la de después de proteger la cuenta y la que vuelve a probar sola cada minuto lo que quedó por guardar (issue 482),
+    // que sale recién después de un intento de las otras que no pudo.
+    expect(draw.match(/grabarAparte\(/g)?.length).toBe(6);
     expect(draw).toMatch(/reintentosSolos\.delete\(g\.sello\);\s*void grabarAparte\(g, null, \{ solo: true \}\);/);
     expect(draw.match(/programarElReintento\(g\)/g)?.length).toBe(1);
     expect(draw).not.toContain("drawOnChain(");

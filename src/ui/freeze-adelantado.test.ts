@@ -236,8 +236,13 @@ describe("el sorteo adelantado en el modo Oficial: las preguntas van con la grab
     h.acceso.mockResolvedValue({ que: "sin-acceso" });
     const { t } = await montar();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 12000, interval: 50 });
-    await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("error"), { timeout: 4000 });
+    // Con la sala mirando, una línea calma y nada más (issue 573): el motivo y el botón esperan a que termine.
+    await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("en-la-pagina"), { timeout: 4000 });
+    expect(boton().textContent).not.toBe(t("grabReintentar"));
     expect(h.acceso).toHaveBeenCalledWith(expect.objectContaining({ conPaso: false }));
+    // El show tapó la espera y terminó: la página dice el motivo, con Guardar el sorteo.
+    document.querySelector(".espera")?.remove();
+    await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("error"), { timeout: 4000 });
     // La grabación falló apenas nació el número, y el último tic de la cuenta regresiva llega hasta 250 ms después: el
     // botón es de la grabación y no se lo apaga.
     await dormir(600);
@@ -250,6 +255,9 @@ describe("el sorteo adelantado en el modo Oficial: las preguntas van con la grab
     h.falta = true;
     await montar();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 12000, interval: 50 });
+    await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("en-la-pagina"), { timeout: 4000 });
+    // El show tapó la espera y terminó: recién ahí la página dice el motivo.
+    document.querySelector(".espera")?.remove();
     await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("error"), { timeout: 4000 });
     expect(h.gate).not.toHaveBeenCalled();
     expect(h.drawOnChain).not.toHaveBeenCalled();

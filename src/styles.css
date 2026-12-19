@@ -2555,18 +2555,12 @@
   /* El resultado en grande (pantalla.ts): el nombre es lo más grande, y el QR lo segundo, para leerlo desde el fondo. */
   .grande-row { margin-top: 14px; }
   .pantalla-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(20px, 4vw, 56px); align-items: center; }
-  /* El guardado del sorteo en la pantalla grande (pantalla.ts): una línea discreta abajo, con el botón si no se pudo. */
+  /* El guardado del sorteo en la pantalla grande (pantalla.ts): una línea discreta abajo, sin botón. Si no se pudo, lo dice
+     con calma: el motivo y Guardar el sorteo van en la página, al cerrarla (issue 573). */
   .pantalla-grab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; font-size: clamp(14px, 1.3vw, 18px); font-weight: 700; color: var(--ink2); border-left: 4px solid var(--purple); padding-left: 10px; }
   .pantalla-grab[hidden] { display: none; }
   .pantalla-grab[data-grabacion="guardado"] { border-left-color: var(--teal); }
-  .pantalla-grab[data-grabacion="error"], .pantalla-grab[data-grabacion="recuperar"], .pantalla-grab[data-grabacion="no-coincide"] { border-left-color: var(--orange); color: var(--ink); }
-  /* El motivo de no haber podido guardar es una línea larga. En horizontal va al lado de su botón y no arriba, y la dirección
-     de debajo del QR se va mientras tanto: sin esto, en 1280 x 720 pisaba el QR y achicaba el nombre de quien ganó. */
-  @media (min-width: 701px) {
-    .pantalla-grab[data-grabacion="error"] > span { flex: 1 1 0; min-width: 0; }
-    .pantalla-grab[data-grabacion="error"] > button { flex: none; }
-    .pantalla.con-aviso .pantalla-qr .mono { display: none; }
-  }
+  .pantalla-grab[data-grabacion="no-coincide"] { border-left-color: var(--orange); color: var(--ink); }
   /* La letra la ajusta pantalla.ts (--letra) para que entren todos sin partir
      palabras; la cara, el relleno y el premio van en em y crecen con ella. */
   .pantalla-ganadores { font-size: var(--letra, 64px); display: flex; flex-direction: column; gap: max(10px, 0.24em); align-items: flex-start; min-width: 0; }
