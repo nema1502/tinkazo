@@ -1781,6 +1781,12 @@
     html[data-campanas="1"] header .topnav > a, html[data-campanas="true"] header .topnav > a,
     html[data-campanas="1"] header .topnav .mas-btn, html[data-campanas="true"] header .topnav .mas-btn { padding-inline: 5px; }
     html[data-campanas="1"] header .topnav > a.nav-app, html[data-campanas="true"] header .topnav > a.nav-app { margin-right: 4px; }
+    /* Con letra grande, Mis sorteos puede ocupar dos renglones dentro de su botón. Se reserva al menos
+       la palabra más larga y queda lugar para los 44 px de Empresas y la flecha de Más. */
+    html[data-campanas="1"] header .topnav > a[data-i="navMis"], html[data-campanas="true"] header .topnav > a[data-i="navMis"] {
+      display: inline-flex; justify-content: center; text-align: center; white-space: normal; line-height: 1.15;
+      min-width: min-content; max-width: 32%;
+    }
   }
   /* En la fila quedan cinco: Sortear, Mis sorteos, Juegos, Cómo funciona y Para empresas (la quinta se sumó el 25 de noviembre
      de 2026; Seguridad y Precios bajaron al pie el 8 de noviembre). Con siete, entre 1101 y 1279 px y con la cuenta abierta,

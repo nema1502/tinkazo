@@ -196,7 +196,8 @@ export const SONDA_FILA_CELULAR = `JSON.stringify((() => {
     mas: caja(document.querySelector('header .topnav .mas-btn')),
     empresas: caja(empresas),
     empresasCortada: empresas ? empresas.scrollWidth > empresas.clientWidth : null,
-    misCortada: mis ? mis.scrollWidth > mis.clientWidth : null,
+    misCortada: mis ? mis.scrollWidth > mis.clientWidth || mis.scrollHeight > mis.clientHeight : null,
+    toqueChico: visibles.some((el) => el.offsetWidth < 44 || el.offsetHeight < 44),
     entradas: visibles.length,
   };
 })())`;
@@ -227,6 +228,8 @@ export function evaluarFilaCelular(m, aire = AIRE_BORDE_CELULAR_PX) {
       detalle: `Más termina a ${aSobra} px del borde con ${m.ancho} px de ancho (el mínimo es de ${aire} px): la flecha queda pegada o fuera de la pantalla`,
     };
   }
+  if (empresasEnLaFila && m.misCortada) return { ok: false, detalle: "Mis sorteos queda cortado junto a Empresas" };
+  if (m.toqueChico) return { ok: false, detalle: "hay un blanco de toque menor de 44 × 44 px" };
   const estado = !empresasEnLaFila
     ? "Empresas dentro de Más"
     : m.empresasCortada
