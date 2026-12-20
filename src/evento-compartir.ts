@@ -16,7 +16,9 @@ const cad = (lang: Lang, clave: string): string => {
 /** El mensaje: los sorteos del evento, con su nombre si lo tiene, y el enlace. */
 export function mensajeDelEvento(titulo: string, enlace: string, lang: Lang = getLang()): string {
   const t = titulo.trim();
-  return (t ? cad(lang, "evCompartirMsg").replace("{titulo}", () => t) : cad(lang, "evCompartirMsgSin")).replace("{enlace}", () => enlace);
+  const base = t ? cad(lang, "evCompartirMsg") : cad(lang, "evCompartirMsgSin");
+  // Las dos marcas en una sola pasada: un título que diga {enlace} no vuelve a reemplazarse.
+  return base.replace(/\{(titulo|enlace)\}/g, (_marca, clave: string) => (clave === "titulo" ? t : enlace));
 }
 
 /** Engancha el botón: al tocarlo manda el enlace de la página, en el mismo gesto. */

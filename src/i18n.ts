@@ -3118,7 +3118,6 @@ export const T: Record<Lang, Dict> = {
     cmpPegaLaFoto: "Copiamos la foto: pegala en el chat de WhatsApp.",
     cmpAdjuntaLaFoto: "La foto se descargó: adjuntala en el chat de WhatsApp.",
     cmpAdjuntaLasFotos: "Las fotos se descargaron: adjuntalas en el chat de WhatsApp.",
-    cmpNoAparece: "¿No estaba WhatsApp? Descargá la foto y copiá el mensaje para pegarlos en el chat.",
     cmpFotoAlt: "La foto con el resultado y el QR para comprobarlo",
     // --- La foto con el fondo del juego, junto a la de siempre (5 de noviembre de 2026).
     cmpFotoJuego: "Foto con el juego", cmpFotoClasica: "Foto clásica",
@@ -6585,7 +6584,6 @@ export const T: Record<Lang, Dict> = {
     cmpPegaLaFoto: "We copied the photo: paste it into the WhatsApp chat.",
     cmpAdjuntaLaFoto: "The photo was downloaded: attach it in the WhatsApp chat.",
     cmpAdjuntaLasFotos: "The photos were downloaded: attach them in the WhatsApp chat.",
-    cmpNoAparece: "Don't see WhatsApp? Download the photo and copy the message to paste them in the chat.",
     cmpFotoAlt: "The photo with the result and the QR code to check it",
     cmpFotoJuego: "Photo with the game", cmpFotoClasica: "Classic photo",
     cmpSinFoto: "The photo couldn't be made: the message still has the link.",
