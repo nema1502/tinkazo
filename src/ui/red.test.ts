@@ -1340,3 +1340,115 @@ describe("con el ingreso propio, quien entró con Google y tiene el aparato para
     expect(falsa.pedidos.length).toBeGreaterThan(0);
   });
 });
+
+/**
+ * Lo que el toque usa de la red sigue al día sin pisar lo que la persona lee (#576): volver a la pestaña o a la conexión mide
+ * enseguida, pero no borra el motivo de un sello que no entró; esa medida forzada no se pierde si en ese momento la lista se
+ * vuelve a dibujar; el corte de la conexión deja lo medido sin valor para el toque; una recarga en camino se espera; y la
+ * vigilancia en verde descansa si la página no cambia.
+ */
+describe("lo que el toque usa de la red sigue al día sin pisar lo que se lee", () => {
+  let oyentesWin: Record<string, Array<(e: unknown) => void>>;
+  /** Una ventana de mentira, para los avisos de la conexión. Va antes de `cargar`, que es cuando la pantalla se suscribe. */
+  const conVentana = (): void => {
+    oyentesWin = {};
+    vi.stubGlobal("window", { addEventListener: (tipo: string, f: (e: unknown) => void) => void (oyentesWin[tipo] ??= []).push(f) });
+  };
+  const avisar = (tipo: "online" | "offline"): void => {
+    for (const f of oyentesWin[tipo] ?? []) f({});
+  };
+  const volverALaPestana = (): void => {
+    (document as unknown as { visibilityState: string }).visibilityState = "visible";
+    for (const f of oyentesDoc["visibilitychange"] ?? []) f({});
+  };
+  const cortada = (): Record<string, RpcDeMentira> => ({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+
+  it.each(["pestaña", "online", "offline"] as const)("volver (%s) mide, pero no borra el motivo de un sello que no entró aunque la red esté en verde", async (como) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    conVentana();
+    red(bien());
+    const { r } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    await r.mostrarCostoAlto(69.2, false);
+    const motivo = frase();
+    const accion = boton().textContent;
+    expect(visible()).toBe(true);
+    const n = falsa.pedidos.length;
+    if (como === "pestaña") volverALaPestana();
+    else avisar(como);
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(n));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(visible(), como).toBe(true);
+    expect(frase(), como).toBe(motivo);
+    expect(boton().textContent, como).toBe(accion);
+  });
+
+  it("volver a la pestaña mide aunque en ese momento la lista se vuelva a dibujar, y el corte se dice antes del toque", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red(bien());
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(visible()).toBe(false);
+    red(cortada());
+    volverALaPestana();
+    // La lista se vuelve a dibujar enseguida: otra mirada, sin forzar, que no se come la de volver a la pestaña.
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(visible()).toBe(true));
+    expect(boton().textContent).toBe("Probar ahora");
+  });
+
+  it("al cortarse la conexión, el toque que llega antes de la mirada nueva mide y no usa el verde de antes", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "performance"] });
+    conVentana();
+    red(bien());
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    red(cortada());
+    avisar("offline");
+    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(false);
+    expect(boton().textContent).toBe("Probar ahora");
+  });
+
+  it("con una recarga de saldo en camino, el toque no usa lo medido antes de cargar: la espera un rato corto y conocido", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.xlmBalance.mockResolvedValue(0);
+    h.existe.mockResolvedValue(true);
+    // El grifo no contesta: la carga queda en camino.
+    h.fund.mockImplementation(() => new Promise<void>(() => undefined));
+    red(bien());
+    const { r } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(h.fund).toHaveBeenCalled());
+    let listo: boolean | null = null;
+    void r.chequearAntesDeSellar({ conLoSabido: true }).then((x) => (listo = x));
+    await vi.advanceTimersByTimeAsync(r.ESPERA_DE_LA_RECARGA_EN_EL_TOQUE_MS - 100);
+    expect(listo).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    await vi.waitFor(() => expect(listo).toBe(true));
+  });
+
+  it("en verde y sin que la página cambie, la vigilancia descansa después de unas vueltas, y la lista que cambia la vuelve a armar", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red(bien());
+    const { r } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync((r.VERDES_ANTES_DE_DESCANSAR + 1) * 61_000);
+    const n = falsa.pedidos.length;
+    await vi.advanceTimersByTimeAsync(10 * 61_000);
+    expect(falsa.pedidos).toHaveLength(n);
+    // La persona vuelve a la lista: la vigilancia vuelve y mide en la vuelta siguiente.
+    hayLista(3);
+    await vi.advanceTimersByTimeAsync(900 + 61_000);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(n));
+  });
+});
