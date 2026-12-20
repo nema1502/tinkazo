@@ -35,11 +35,14 @@ const h = vi.hoisted(() => ({
   chequeoCon: [] as unknown[][],
   /** Las veces que se pidió la hora de la red para un sorteo sin sello (`conocerLaHora`). */
   hora: vi.fn(),
+  /** Si la hora pedida contestó y sigue al día (`laHoraEstaAlDia`). */
+  horaAlDia: true,
 }));
 
 vi.mock("../stellar/hora-de-la-red", async (orig) => ({
   ...(await orig<typeof import("../stellar/hora-de-la-red")>()),
   conocerLaHora: () => h.hora(),
+  laHoraEstaAlDia: () => h.horaAlDia,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -190,6 +193,7 @@ beforeEach(() => {
   h.adelantar.mockReset();
   h.hora.mockReset();
   h.hora.mockResolvedValue(undefined);
+  h.horaAlDia = true;
   h.chequeoCon = [];
   h.gate.mockReset();
   h.gate.mockImplementation(async () => {
@@ -365,5 +369,15 @@ describe("lo que el toque necesita, con la página quieta", () => {
     pintar(f);
     await f.freeze().catch(() => undefined);
     expect(h.hora).toHaveBeenCalledTimes(1);
+  });
+
+  it("en la demo o sin cuenta, si la hora pedida con la página quieta no contestó, el toque la vuelve a pedir", async () => {
+    const f = await import("./freeze");
+    h.canAnchor = false;
+    h.horaAlDia = false;
+    pintar(f);
+    await vi.waitFor(() => expect(h.hora).toHaveBeenCalledTimes(1));
+    await f.freeze().catch(() => undefined);
+    expect(h.hora).toHaveBeenCalledTimes(2);
   });
 });

@@ -22,7 +22,7 @@ import { ponerPaso } from "../campana/puente";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
 import { avisarCambioConQr } from "./espectadores-de-la-sala";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, horaDeLaRonda, medirElReloj, partirDelDesfase } from "../reloj-de-la-ronda";
-import { ahoraEnLaRed, anotarLaHoraDeLaRonda, conocerLaHora, correccionDelReloj, desfaseConocido } from "../stellar/hora-de-la-red";
+import { ahoraEnLaRed, anotarLaHoraDeLaRonda, conocerLaHora, correccionDelReloj, desfaseConocido, laHoraEstaAlDia } from "../stellar/hora-de-la-red";
 import { QUICKNET, bytesToHex, fetchRound, roundAt, roundTime, targetRound } from "../protocol/quicknet";
 import { arranqueDelShow, msHasta } from "../arranque-del-show";
 import { sorteoEnMarcha } from "./sorteo-en-marcha";
@@ -1079,22 +1079,28 @@ function adelantarLoDelToque(): void {
 
 /** Lo que vale para el toque la hora de la red pedida con la página quieta: pasado esto, el toque la pide como siempre. */
 const VIDA_DE_LA_HORA_PEDIDA_MS = 60_000;
-/** La hora de la red pedida con la página quieta para un sorteo sin sello (`conocerLaHora`), y cuándo. */
-let horaPedida: { p: Promise<void>; desde: number } | null = null;
+/** La hora de la red pedida con la página quieta para un sorteo sin sello (`conocerLaHora`), cuándo, y si ya terminó. */
+let horaPedida: { p: Promise<void>; desde: number; lista: boolean } | null = null;
 
 /** Pide la hora de la red con la página quieta, una vez por `VIDA_DE_LA_HORA_PEDIDA_MS` aunque la tecla se pinte muchas veces. */
 function adelantarLaHora(): void {
   if (horaPedida && Date.now() - horaPedida.desde < VIDA_DE_LA_HORA_PEDIDA_MS) return;
-  horaPedida = { p: conocerLaHora().catch(() => undefined), desde: Date.now() };
+  const pedida: { p: Promise<void>; desde: number; lista: boolean } = { p: Promise.resolve(), desde: Date.now(), lista: false };
+  pedida.p = conocerLaHora()
+    .catch(() => undefined)
+    .finally(() => {
+      pedida.lista = true;
+    });
+  horaPedida = pedida;
 }
 
 /**
- * La hora de la red en el toque de un sorteo sin sello (#576): si se pidió hace poco con la página quieta, se usa lo que dio (si
- * todavía está en camino, solo lo que le falta, dentro de su plazo), aunque no haya contestado: sigue la hora del aparato. Si no,
- * se pide como siempre.
+ * La hora de la red en el toque de un sorteo sin sello (#576): si se pidió hace poco con la página quieta y todavía está en
+ * camino, se espera solo lo que le falta, dentro de su plazo. Si ya volvió y la hora quedó al día, el toque no espera nada. Si
+ * no contestó, o el reloj del aparato saltó después, se pide como siempre.
  */
 function laHoraDelToque(): Promise<void> {
-  if (horaPedida && Date.now() - horaPedida.desde < VIDA_DE_LA_HORA_PEDIDA_MS) return horaPedida.p;
+  if (horaPedida && Date.now() - horaPedida.desde < VIDA_DE_LA_HORA_PEDIDA_MS && (!horaPedida.lista || laHoraEstaAlDia())) return horaPedida.p;
   return conocerLaHora();
 }
 
@@ -1374,6 +1380,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     soltarLoPedido();
     // Terminó de sellar, bien o mal: el cambio de modo ya no lo espera (`modo-ui.ts`). Si quedó sellado, lo bloquea el sorteo.
     marcarMandandoElSello(false);
+    // Un sorteo sellado puede terminar con un premio guardado en la cuenta: la puerta leída antes no vale para el siguiente.
+    if (app.frozen) olvidarLaPuerta();
     sellandoYa = false;
     marcarTocoSellar(false);
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarSelloEnCurso(false);
@@ -1887,6 +1895,46 @@ const OTRA_LECTURA_DE_LA_PUERTA_MS = 20_000;
 let puertaLibre: { cuenta: string; desde: number } | null = null;
 /** La última lectura de la puerta pedida con la página quieta: una por vez, y no en cada pintada. */
 let puertaPedida: { cuenta: string; desde: number } | null = null;
+/** Sube cada vez que lo leído de la puerta deja de valer (`olvidarLaPuerta`): una lectura que estaba en camino no se guarda. */
+let generacionDeLaPuerta = 0;
+/** Cada cuánto el reloj de la puerta mira si toca volver a leerla: así lo leído no llega a vencer con la página quieta. */
+const CADA_RELECTURA_DE_LA_PUERTA_MS = 20_000;
+/** El reloj que vuelve a leer la puerta con la lista armada, sin depender de que se pinte la tecla. */
+let relojDeLaPuerta: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * Lo leído de la puerta ya no vale: terminó un sorteo y el premio pudo quedar guardado en la cuenta. El toque siguiente la lee,
+ * salvo que la página quieta la vuelva a leer antes.
+ */
+function olvidarLaPuerta(): void {
+  puertaLibre = null;
+  puertaPedida = null;
+  generacionDeLaPuerta++;
+}
+
+/** Hay una lista para sellar en el cuadro (dos renglones o más, como mira la red en `red.ts`). */
+const hayListaParaLaPuerta = (): boolean => (document.getElementById("names")?.childElementCount ?? 0) >= 2;
+
+/**
+ * Con la lista armada, la puerta se vuelve a leer sola con la pestaña a la vista, aunque no se pinte la tecla. Sin lista, en el
+ * momento del sorteo o fuera de los casos que cuida, el reloj se apaga, y lo vuelve a armar la pintada siguiente.
+ */
+function mantenerLaPuertaAlDia(): void {
+  if (relojDeLaPuerta !== undefined || !hayListaParaLaPuerta()) return;
+  relojDeLaPuerta = setInterval(() => {
+    try {
+      if (typeof document === "undefined" || document.visibilityState === "hidden" || sellandoYa) return;
+      if (app.frozen || !laPuertaCuida() || !hayListaParaLaPuerta()) {
+        clearInterval(relojDeLaPuerta);
+        relojDeLaPuerta = undefined;
+        return;
+      }
+      adelantarLaPuerta();
+    } catch {
+      /* el reloj nunca rompe la página: el toque la lee como siempre */
+    }
+  }, CADA_RELECTURA_DE_LA_PUERTA_MS);
+}
 
 /**
  * La puerta del premio, leída con la página quieta (#576, `docs/ux.md`, principio 9): en los mismos casos que mira el toque
@@ -1897,15 +1945,17 @@ function adelantarLaPuerta(): void {
   if (!laPuertaCuida()) return;
   const cuenta = currentSession()?.address;
   if (!cuenta) return;
+  mantenerLaPuertaAlDia();
   const ahora = Date.now();
   if (puertaLibre?.cuenta === cuenta && ahora - puertaLibre.desde < VIDA_DE_LA_PUERTA_MS / 2) return;
   if (puertaPedida?.cuenta === cuenta && ahora - puertaPedida.desde < OTRA_LECTURA_DE_LA_PUERTA_MS) return;
   puertaPedida = { cuenta, desde: ahora };
+  const generacion = generacionDeLaPuerta;
   void import("../stellar/wallet-pollar")
     .then(({ pollarWallet }) => pollarWallet.revisarPuertaDelPremio())
     .then(
       (puerta) => {
-        if (currentSession()?.address !== cuenta) return;
+        if (generacion !== generacionDeLaPuerta || currentSession()?.address !== cuenta) return;
         if (puerta === "libre" || puerta === "no-existe") puertaLibre = { cuenta, desde: Date.now() };
         else if (puertaLibre?.cuenta === cuenta) puertaLibre = null;
       },

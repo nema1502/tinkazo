@@ -127,8 +127,7 @@ export function anotarLaHoraDeLaRonda(r: RelojesDelAparato = {}): void {
  * pregunta al número público más nuevo. Quien llama toma la hora del aparato antes, así que un reloj sano no espera de más.
  */
 export async function conocerLaHora(r: RelojesDelAparato = {}): Promise<void> {
-  if (desfaseConocido(r) !== null) return;
-  if (sanoPorElNumero && !saltoDesde(sanoPorElNumero, r)) return;
+  if (laHoraEstaAlDia(r)) return;
   // Un cero por no contestar a tiempo no es lo mismo que un cero del número: solo el segundo deja de preguntar.
   let contesto = false;
   const pregunta = (r.numero ?? numeroDeVerdad)().then((d) => {
@@ -139,6 +138,14 @@ export async function conocerLaHora(r: RelojesDelAparato = {}): Promise<void> {
   const ahora = { pared: (r.pared ?? paredDeVerdad)(), monotono: (r.monotono ?? monotonoDeVerdad)() };
   if (corrido(desfase)) medida = { desfase, ...ahora };
   else if (contesto) sanoPorElNumero = ahora;
+}
+
+/**
+ * Si no hace falta volver a preguntar la hora: se midió, o el número dijo que el reloj está bien, y el reloj no saltó después. Una
+ * pregunta que no contestó a tiempo no la deja al día (#576).
+ */
+export function laHoraEstaAlDia(r: RelojesDelAparato = {}): boolean {
+  return desfaseConocido(r) !== null || (sanoPorElNumero !== null && !saltoDesde(sanoPorElNumero, r));
 }
 
 /** Si el reloj de pared se movió distinto del monótono desde esa marca: el reloj saltó. */

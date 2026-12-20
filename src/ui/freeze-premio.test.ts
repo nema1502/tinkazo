@@ -449,6 +449,37 @@ describe("la puerta del premio, con la página quieta", () => {
     expect(estado().textContent).toContain(T.es["errAnchor.premioGuardado"] as string);
   });
 
+  it("después de un sorteo, lo leído no vale para el siguiente: el toque la vuelve a leer, por si quedó un premio guardado", async () => {
+    await pintar();
+    await sellar();
+    expect(h.revisar).toHaveBeenCalledTimes(1);
+    // El premio del primer sorteo quedó guardado en la cuenta.
+    h.revisar.mockResolvedValue("puede-guardar");
+    await sellar();
+    expect(h.revisar).toHaveBeenCalledTimes(2);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("con la lista armada y la página quieta, se vuelve a leer sola antes de vencer: pasados dos minutos sin pintar la tecla, el toque no la lee", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      const names = document.createElement("div");
+      names.id = "names";
+      names.append(document.createElement("div"), document.createElement("div"));
+      document.body.append(names);
+      await pintar();
+      await vi.advanceTimersByTimeAsync(120_000);
+      await vi.dynamicImportSettled();
+      const leidas = h.revisar.mock.calls.length;
+      expect(leidas).toBeGreaterThan(1);
+      await sellar();
+      expect(h.revisar).toHaveBeenCalledTimes(leidas);
+      expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("fuera de los modos que cuida, pintar la tecla no lee nada", async () => {
     vi.stubEnv("VITE_RAMPA", "pollar");
     const f = await import("./freeze");

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { roundAt, roundTime } from "../protocol/quicknet";
 import { margenDelPrimerIntento, rondasDesde, sellarSinDuplicar } from "../ui/sello-seguro";
-import { ahoraEnLaRed, anotarLaHora, conocerLaHora, correccionDelReloj, desfaseConocido, desfaseDelNumero, olvidarLaHora, seSabeLaHora, simularConLaHora } from "./hora-de-la-red";
+import { ahoraEnLaRed, anotarLaHora, conocerLaHora, correccionDelReloj, desfaseConocido, desfaseDelNumero, laHoraEstaAlDia, olvidarLaHora, seSabeLaHora, simularConLaHora } from "./hora-de-la-red";
 
 /**
  * La hora de la red con el reloj del aparato corrido, en los dos sentidos. La hora de verdad es fija y el aparato dice
@@ -167,6 +167,19 @@ describe("cuándo vale la medida", () => {
     await conocerLaHora({ numero: colgado });
     await conocerLaHora({ numero: colgado });
     expect(colgado).toHaveBeenCalledTimes(2);
+  });
+
+  it("la hora está al día solo si el número contestó y el reloj no saltó después: así el toque sabe si le hace falta preguntar", async () => {
+    expect(laHoraEstaAlDia()).toBe(false);
+    const fin = conocerLaHora({ numero: () => new Promise<number>(() => undefined) });
+    await vi.advanceTimersByTimeAsync(4_000);
+    await fin;
+    // No contestó a tiempo: sigue la hora del aparato, pero no está al día.
+    expect(laHoraEstaAlDia()).toBe(false);
+    await conocerLaHora({ numero });
+    expect(laHoraEstaAlDia()).toBe(true);
+    elAparatoVa(3 * HORA);
+    expect(laHoraEstaAlDia()).toBe(false);
   });
 
   it("sin cuenta, si el reloj salta después de que el número lo dio por sano, se pregunta de nuevo", async () => {
