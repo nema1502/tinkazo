@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { marcarEnsayo } from "../../ensayo-modo";
-import { ESPERA_DE_MOMENTOS, esperaElegida, esperaPedida, esperaRecordada, VERSIONES_DE_ESPERA } from "./eleccion";
+import { ESPERA_DE_MOMENTOS, esperaElegida, esperaPedida, esperaRecordada, fijarVersionDelEnlace, VERSIONES_DE_ESPERA } from "./eleccion";
 
 /**
  * Qué animación acompaña la espera antes del juego (#626). Ninguna si nadie la pide; una de las tres con `?espera=`; la
@@ -17,6 +17,7 @@ beforeEach(() => {
 
 afterEach(() => {
   marcarEnsayo(false);
+  fijarVersionDelEnlace(null);
   delete document.body.dataset.demo;
 });
 
@@ -102,5 +103,38 @@ describe("la versión de la espera", () => {
     expect(esperaElegida("?espera=senal", sinMomentos)).toBe("senal");
     expect(esperaElegida("?demo=race&espera=llama", sinMomentos)).toBe("llama");
     expect(esperaRecordada()).toBe("senal");
+  });
+});
+
+describe("la versión que trae el enlace del celular", () => {
+  it("el viaje es la cuarta versión", () => {
+    expect(VERSIONES_DE_ESPERA).toContain("viaje");
+    expect(esperaElegida("?espera=viaje", sinMomentos)).toBe("viaje");
+  });
+
+  it("vale después de la dirección y antes de lo recordado y de la herramienta por momentos", () => {
+    fijarVersionDelEnlace("viaje");
+    expect(esperaElegida("", sinMomentos)).toBe("viaje");
+    expect(esperaElegida("", conMomentos)).toBe("viaje");
+    // La dirección manda, para las pruebas.
+    expect(esperaElegida("?espera=senal", sinMomentos)).toBe("senal");
+    sessionStorage.clear();
+    sessionStorage.setItem("tinkazo.espera", "llama");
+    expect(esperaElegida("", sinMomentos)).toBe("viaje");
+  });
+
+  it("no queda recordada en la pestaña, y al soltarla vuelve lo de siempre", () => {
+    fijarVersionDelEnlace("viaje");
+    expect(esperaElegida("", sinMomentos)).toBe("viaje");
+    expect(esperaRecordada()).toBeNull();
+    fijarVersionDelEnlace(null);
+    expect(esperaElegida("", sinMomentos)).toBeNull();
+  });
+
+  it("un valor que no es una versión no cambia nada", () => {
+    fijarVersionDelEnlace("otra");
+    expect(esperaElegida("", sinMomentos)).toBeNull();
+    fijarVersionDelEnlace(undefined);
+    expect(esperaElegida("", conMomentos)).toBe(ESPERA_DE_MOMENTOS);
   });
 });

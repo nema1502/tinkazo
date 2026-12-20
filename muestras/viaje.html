@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Hoja de contactos del viaje al juego</title>
+  </head>
+  <body>
+    <!--
+      Solo en la computadora de quien desarrolla: con pnpm dev, en /muestras/viaje.html. El build del sitio no la incluye
+      (vite.config.ts no la nombra), así que nunca se publica. Muestra cada escena del viaje al juego (#626) en todos sus
+      lugares, congelada en un segundo. Parámetros: escena, fase=paso|llegada, lugar=grande|celular|boton|cortina|linea|todos,
+      t=segundos, tira=0,0.25,... (varios cuadros uno debajo del otro), theme, lang, quieta=1, vivo=1 y dato=1.
+    -->
+    <main id="muestra" class="muestra-viaje"></main>
+    <script type="module" src="/src/muestra-viaje.ts"></script>
+  </body>
+</html>

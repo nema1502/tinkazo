@@ -2,7 +2,7 @@ import { $, esc } from "../dom";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
 import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -266,7 +266,7 @@ async function sortear(adelantado = false): Promise<void> {
   // Sin tarjeta, la cortina mientras llega el número. Desde la espera en grande, ella misma hace de cortina hasta que
   // el show la tapa (espera.ts), y si algo falla se queda, con la pantalla completa. En un Amigo secreto, ninguna de
   // las dos: no hay juego que anunciar, y la sala no tiene que leer nada que hable del orden.
-  const cortina = amigo || card || skipMotion() || enGrande() ? null : abrirCortina(sello.prize, orden);
+  const cortina = amigo || card || skipMotion() || enGrande() ? null : abrirCortina(sello.prize, orden, juego);
   const sinShow = (): void => {
     tarjeta?.card.hide();
     cortina?.cerrar();
@@ -1680,7 +1680,7 @@ function ponerHecho(el: HTMLElement | null): void {
  * espera dura más que un instante, para no parpadear cuando el juego sale
  * enseguida.
  */
-function abrirCortina(premio: string, orden: boolean): { cerrar: () => void } {
+function abrirCortina(premio: string, orden: boolean, juego: Game): { cerrar: () => void } {
   let el: HTMLElement | null = null;
   const reloj = setTimeout(() => {
     el = document.createElement("div");
@@ -1693,7 +1693,7 @@ function abrirCortina(premio: string, orden: boolean): { cerrar: () => void } {
           : `<p class="kicker">${esc(t("cortinaSe"))}</p><h2>${esc(premio)}</h2>`
         : `<h2>${esc(t("cortinaSin"))}</h2>`) +
       `<p class="cortina-t">${esc(t("cortinaNumero"))}</p>` +
-      puntosDeEspera();
+      puntosDeEspera(juego);
     document.body.appendChild(el);
   }, 350);
   return {
@@ -1712,9 +1712,7 @@ interface Previa {
 
 /** El juego que de verdad se juega para esta cantidad: el del motor nuevo, o el del de respaldo. */
 function juegoDe(people: number, prizes: number, names?: string[], winners?: number[]): Game {
-  return usePixi()
-    ? playableGame(app.game, people, names, winners ?? Array.from({ length: prizes }, () => 0))
-    : classicPlayable(app.game, people);
+  return usePixi() && winners ? playableGame(app.game, people, names, winners) : juegoQueSeJuega(app.game, people, prizes, usePixi());
 }
 
 /** El sello de esta pantalla es un Amigo secreto: salen todos y el nombre empieza con Amigo secreto o Secret Santa. A diferencia de `esDeAmigo`, también vale antes de que el resultado esté fijado (`sortear`). */
@@ -1915,13 +1913,6 @@ function quienesYaGanaron(names: readonly string[], anteriores: readonly number[
   const yaGanaron = todos.slice(-2);
   const mas = todos.length - yaGanaron.length;
   return mas > 0 ? { yaGanaron, masYaGanaron: mas } : { yaGanaron };
-}
-
-/** Lo que de verdad juega el motor de respaldo: el resto lo cuenta como la carrera. */
-function classicPlayable(game: Game, n: number): Game {
-  if (game === "wheel") return n <= WHEEL_MAX ? "wheel" : "tombola";
-  if (game === "stellar" || game === "ledger" || game === "pasanaku" || game === "teleferico" || game === "tombola" || game === "rockets") return game;
-  return "race";
 }
 
 type Clasico = (names: string[], winners: number[], beacon: Beacon, finish: () => void) => void;

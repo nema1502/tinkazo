@@ -1,0 +1,36 @@
+/* El toborochi antes de florecer (#626). Los pimpollos respiran en tres grupos que se turnan (tres capas y no treinta y
+   cinco), el árbol respira un 1 % desde la base y una brisa mece la copa. En la llegada se entreabren. Nada se suelta. */
+
+.v-t-sol { position: absolute; right: 9%; top: calc(11.4 * var(--f)); width: calc(7 * var(--f)); height: calc(3.6 * var(--f)); border-radius: 999px 999px 0 0; background: #706a71; }
+
+.v-postal[data-rol="paso"][data-escena="toborochi"] .v-t-pimpollos { animation: v-t-respira 2.4s ease-in-out infinite; }
+.v-postal[data-rol="paso"][data-escena="toborochi"] .v-t-g1 { animation-delay: -0.8s; }
+.v-postal[data-rol="paso"][data-escena="toborochi"] .v-t-g2 { animation-delay: -1.6s; }
+.v-postal[data-rol="paso"][data-escena="toborochi"] .v-t-arbol { animation: v-t-late 3s ease-in-out infinite; }
+.v-postal[data-rol="paso"][data-escena="toborochi"] .v-chispa { animation: v-chispa 4s ease-in-out infinite; }
+.v-postal[data-escena="toborochi"] .v-t-ch1 { animation-delay: -1s !important; }
+.v-postal[data-escena="toborochi"] .v-t-ch2 { animation-delay: -2s !important; }
+.v-postal[data-escena="toborochi"] .v-t-ch3 { animation-delay: -3s !important; }
+/* El suceso: una brisa mece la copa entera 3 grados y vuelve. */
+.v-postal[data-rol="paso"][data-escena="toborochi"]:not([data-sin-suceso]) .v-t-copa { animation: v-t-brisa 0.9s ease-in-out calc(4s + var(--t0, 0s)) 1; }
+
+@keyframes v-t-respira { 0%, 100% { scale: 0.88; } 50% { scale: 1.05; } }
+@keyframes v-t-late { 0%, 100% { scale: 1; } 50% { scale: 1.01; } }
+@keyframes v-t-brisa { 0%, 100% { rotate: 0deg; } 35% { rotate: 3deg; } 70% { rotate: -1.5deg; } }
+
+/* La llegada: los pimpollos se achican, se hinchan y se entreabren todos a la vez, con rebote. Después respiran. */
+.v-franja:not([data-fase="casi"]) .v-postal[data-escena="toborochi"] :is(.v-t-aro, .v-t-flores) { display: none; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="toborochi"] .v-t-copa { opacity: 0; animation: v-t-cierra 0.8s ease-in calc(0s + var(--ya, 0s)) both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="toborochi"] .v-t-flores { animation: v-t-abre 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.25s + var(--ya, 0s)) both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="toborochi"] .v-t-flores-dentro { animation: v-t-flor-respira 2s ease-in-out calc(0.8s + var(--ya, 0s)) infinite; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="toborochi"] .v-t-aro { animation: v-aro 1s ease-in-out calc(0.8s + var(--ya, 0s)) infinite both; }
+@keyframes v-t-cierra { 0% { scale: 1; opacity: 1; } 30% { scale: 0.8; opacity: 1; } 60% { opacity: 1; } 100% { scale: 0.8; opacity: 0; } }
+@keyframes v-t-abre { 0% { scale: 0.6; opacity: 0; } 70% { scale: 1.15; opacity: 1; } 100% { scale: 1; opacity: 1; } }
+@keyframes v-t-flor-respira { 0%, 100% { scale: 1; } 50% { scale: 1.02; } }
+
+/* El ícono del botón. */
+.v-ico-pimpollo .v-ico-abierto { opacity: 0; }
+.v-ico-pimpollo { animation: v-ico-respira 1.6s ease-in-out infinite; }
+.espera-viva[data-fase="casi"] .v-ico-pimpollo .v-ico-cerrado { opacity: 0; }
+.espera-viva[data-fase="casi"] .v-ico-pimpollo .v-ico-abierto { opacity: 1; }
+@keyframes v-ico-respira { 0%, 100% { scale: 0.9; } 50% { scale: 1; } }
