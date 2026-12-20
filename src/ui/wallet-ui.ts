@@ -44,6 +44,7 @@ import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
+import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn } from "../ingreso/tecla";
 import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
@@ -1637,7 +1638,8 @@ function seguirSinCuenta(cerrarVentana?: () => void): void {
     history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
     dispatchEvent(new HashChangeEvent("hashchange"));
   }
-  document.getElementById("btn-freeze")?.focus({ preventScroll: true });
+  // Con la herramienta por momentos la tecla puede estar escondida: el foco va a lo que sigue (`momentos/foco.ts`).
+  enfocarLaTecla();
 }
 
 function botonDeSalida(salida: Salida): HTMLButtonElement {

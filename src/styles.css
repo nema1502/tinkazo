@@ -3077,27 +3077,27 @@
   /* Evento: el premio con opciones */
   /* Los premios que más se sortean y los últimos que usó esta persona, sobre el cuadro de
      texto. Tocar uno lo escribe; el cuadro sigue ahí para escribir el que sea. */
-  .premio-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
-  .premio-chips:empty { display: none; }
-  .premio-chips button {
+  :is(.premio-chips, .momento-sugeridos) { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+  :is(.premio-chips, .momento-sugeridos):empty { display: none; }
+  :is(.premio-chips, .momento-sugeridos) button {
     min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px;
     border: 2px solid var(--ink); background: var(--paper); color: var(--ink2);
     font: inherit; font-weight: 800; font-size: 16px; cursor: pointer;
   }
-  .premio-chips button:hover:not(:disabled) { background: var(--card); color: var(--ink); }
-  .premio-chips button[aria-pressed="true"] { background: var(--yellow); color: var(--on-accent); box-shadow: var(--sh-sm); transform: rotate(-1deg); }
+  :is(.premio-chips, .momento-sugeridos) button:hover:not(:disabled) { background: var(--card); color: var(--ink); }
+  :is(.premio-chips, .momento-sugeridos) button[aria-pressed="true"] { background: var(--yellow); color: var(--on-accent); box-shadow: var(--sh-sm); transform: rotate(-1deg); }
   /* El elegido sigue amarillo con el mouse encima: sin esto, apenas se lo tocaba el amarillo se iba y parecía no elegido. */
-  .premio-chips button[aria-pressed="true"]:hover:not(:disabled) { background: var(--yellow); color: var(--on-accent); }
+  :is(.premio-chips, .momento-sugeridos) button[aria-pressed="true"]:hover:not(:disabled) { background: var(--yellow); color: var(--on-accent); }
   /* Ya salió en esta sentada: sigue disponible (puede haber dos libros), pero se nota. */
-  .premio-chips button.salio:not([aria-pressed="true"]) { border-style: dashed; color: var(--muted); }
-  .premio-chips button:disabled { cursor: default; color: var(--muted); }
-  .premio-chips button[aria-pressed="true"]:disabled { color: var(--on-accent); }
-  .premio-chips button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px var(--yellow); }
-  @media (prefers-reduced-motion: reduce) { .premio-chips button[aria-pressed="true"] { transform: none; } }
+  :is(.premio-chips, .momento-sugeridos) button.salio:not([aria-pressed="true"]) { border-style: dashed; color: var(--muted); }
+  :is(.premio-chips, .momento-sugeridos) button:disabled { cursor: default; color: var(--muted); }
+  :is(.premio-chips, .momento-sugeridos) button[aria-pressed="true"]:disabled { color: var(--on-accent); }
+  :is(.premio-chips, .momento-sugeridos) button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px var(--yellow); }
+  @media (prefers-reduced-motion: reduce) { :is(.premio-chips, .momento-sugeridos) button[aria-pressed="true"] { transform: none; } }
   /* En el celular entran cuatro por renglón en vez de tres: menos alto antes del cuadro. */
   @media (max-width: 460px) {
-    .premio-chips { gap: 6px; }
-    .premio-chips button { padding: 0 10px; font-size: 16px; }
+    :is(.premio-chips, .momento-sugeridos) { gap: 6px; }
+    :is(.premio-chips, .momento-sugeridos) button { padding: 0 10px; font-size: 16px; }
   }
   /* Un campo por lugar cuando ganan varios (premios.ts): cada uno con su lugar a la izquierda, a la vista aunque se
      escriba, y con aire entre uno y otro. Sin esto eran cuadros pegados con los bordes dobles y sin decir de qué lugar. */
@@ -3224,7 +3224,7 @@
   /* Para el pulgar: 48 px en las pantallas táctiles. */
   @media (pointer: coarse), (max-width: 760px) {
     button.mini, a.mini, button.ghost, a.ghost, button.primary, a.primary.cta, select, label.chip.live, button.chip.live,
-    .premio-chips button, .enlace, .gate button, .langs button, .nw-paso, button.netbadge, button.acct-badge { min-height: 48px; }
+    :is(.premio-chips, .momento-sugeridos) button, .enlace, .gate button, .langs button, .nw-paso, button.netbadge, button.acct-badge { min-height: 48px; }
   }
 
   /* ---------------------------------------------------------------- el proyector

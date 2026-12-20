@@ -179,7 +179,7 @@ export { lugaresDeMeta };
 
 const CLAVE = "tinkazo.premios";
 
-function leerRecientes(): string[] {
+export function leerRecientes(): string[] {
   try {
     const crudo = localStorage.getItem(CLAVE);
     const lista = crudo ? (JSON.parse(crudo) as unknown) : [];
@@ -426,11 +426,16 @@ export function mostrarQueNoEntran(): void {
   const campo = fuera === 1 ? document.getElementById("prize") : cajaLugares()?.querySelector(`input[data-lugar="${fuera}"]`);
   if (campo instanceof HTMLInputElement) campo.focus({ preventScroll: true });
   linea?.scrollIntoView?.({ block: "center" });
+  // Con la herramienta por momentos estos campos están escondidos: el momento de los premios lleva al renglón que no entra.
+  document.dispatchEvent(new CustomEvent("tinkazo:premios-no-entran", { detail: { lugar: fuera } }));
 }
 
 /** Los premios que ya salieron en esta sentada: se marcan para no repetir sin querer. */
 let salieron: string[] = [];
 let montado = false;
+
+/** Los premios que ya salieron en esta sentada, para que los renglones de la herramienta por momentos los marquen igual. */
+export const premiosQueSalieron = (): readonly string[] => salieron;
 
 /** Dónde está el cuadro y los botones, o null si la página no los tiene (no es la herramienta). */
 function partes(): { campo: HTMLInputElement; caja: HTMLElement } | null {
@@ -439,7 +444,7 @@ function partes(): { campo: HTMLInputElement; caja: HTMLElement } | null {
   return campo instanceof HTMLInputElement && caja ? { campo, caja } : null;
 }
 
-const sugeridos = (): string[] => {
+export const sugeridos = (): string[] => {
   const v = T[getLang()].prizeSugeridos;
   return Array.isArray(v) ? v : [];
 };

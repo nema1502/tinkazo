@@ -7,6 +7,8 @@ import { MARCA_INGRESAR, currentSession, refrescarPuerta } from "./wallet-ui";
 import { actualizarPaso } from "./siguiente";
 import { elegirOtroJuegoParaVer } from "./draw";
 import { campanaNoSePisa } from "./campana-no-pisa";
+import { llevarATodoListo } from "./momentos/momentos";
+import { esDireccionDeMomento } from "./momentos/direccion";
 
 /**
  * El ensayo, en la página: probar Tinkazo con una lista de ejemplo, haciendo y
@@ -112,7 +114,8 @@ export function entrarAlEnsayo(): void {
   // Arriba de la herramienta: la banda, los pasos, la línea que guía y la lista. El foco en lo que toca.
   scrollTo(0, 0);
   medirCabecera();
-  $("btn-freeze").focus({ preventScroll: true });
+  // Con la herramienta por momentos, el ejemplo ya trae su lista y su premio: se va a todo listo, donde está la tecla.
+  if (llevarATodoListo({ confirmar: true })) $("btn-freeze").focus({ preventScroll: true });
 }
 
 /**
@@ -159,6 +162,8 @@ export function initEnsayo(): void {
   // Al cargar: si se recargó en la herramienta durante el ensayo, sigue; si no
   // (se volvió a la portada, a Mis sorteos o llegó la demo), se termina.
   if (!enEnsayo()) return;
-  if (location.hash === "#sortear" && !params.has("demo") && !app.frozen) montar();
+  // Con la herramienta por momentos, la dirección dice el momento (`#listo`, `#premios`): también es la herramienta.
+  const enLaHerramienta = location.hash === "#sortear" || esDireccionDeMomento(location.hash);
+  if (enLaHerramienta && !params.has("demo") && !app.frozen) montar();
   else marcarEnsayo(false);
 }

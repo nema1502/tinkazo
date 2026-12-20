@@ -15,6 +15,8 @@ import { canonicalList } from "../protocol/canonical";
 import { topeDeGanadores } from "../stellar/config";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { premioDelResumen, premiosEscritos } from "./premios-escritos";
+import { botonDelMomento, momentoActual } from "./momentos/momentos";
+import { numeroDe, TITULO_DE } from "./momentos/regla";
 import { lugarRecienVisto } from "./orden-de-premios";
 
 /**
@@ -167,8 +169,13 @@ function botonDe(paso: Paso): HTMLButtonElement | null {
     }
     case 3:
       return $<HTMLButtonElement>("btn-draw");
-    case 2:
+    case 2: {
+      // Con la herramienta por momentos, en la lista y en los premios lo que sigue es Seguir: la tecla de sellar todavía
+      // no está a la vista (`momentos/momentos.ts`). En todo listo, y sin la bandera, la tecla de siempre.
+      const delMomento = botonDelMomento();
+      if (delMomento !== undefined) return delMomento;
       return $<HTMLButtonElement>("btn-freeze");
+    }
     default: {
       // Con el registro de equipos a la vista, lo que sigue está en ese panel: no se ofrece pegar una lista.
       if (document.getElementById("equipos-panel")?.hidden === false) return null;
@@ -321,8 +328,20 @@ function pintarPasos(paso: Paso): void {
   }
 }
 
-/** La línea de la barra: "Paso 3 de 4: la lista ya está cerrada". */
-const linea = (s: Toca, detalle = s.detalle): string => enStand() ? detalle.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : lineaDelPaso(t("sigPaso").replace("{n}", String(s.paso)), detalle);
+/** El detalle solo, como frase: con mayúscula al principio. */
+const conMayuscula = (detalle: string): string => detalle.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+
+/**
+ * La línea de la barra: "Paso 3 de 4: la lista ya está cerrada". Con la herramienta por momentos hay una sola cuenta de pasos,
+ * la de los momentos (#626, parte 5): antes de sellar dice el momento con sus palabras ("Paso 2 de 3: ¿Qué se sortea?"), y
+ * después, el detalle sin número de paso, como en el stand.
+ */
+const linea = (s: Toca, detalle = s.detalle): string => {
+  if (enStand()) return conMayuscula(detalle);
+  const m = momentoActual();
+  if (m === null) return lineaDelPaso(t("sigPaso").replace("{n}", String(s.paso)), detalle);
+  return s.paso <= 2 ? lineaDelPaso(t("momPaso").replace("{n}", String(numeroDe(m))), t(TITULO_DE[m])) : conMayuscula(detalle);
+};
 
 /** Sin medidas (una prueba sin pantalla, o la barra sin ancho) el premio se corta en las letras que entran en un celular de 320 px. */
 const PREMIO_SIN_MEDIDAS = 18;
@@ -368,6 +387,14 @@ function anunciar(s: Toca): void {
   ultimaClave = clave;
   // Lo primero que se calcula al abrir la página no es un cambio: nadie lo anuncia.
   if (primera) return;
+  // Con la herramienta por momentos, antes de sellar cada momento anuncia el suyo al llegar (`momentos/momentos.ts`): la barra
+  // no dice otro paso ni vacía ese anuncio. Después, dice lo que pasa sin número de paso.
+  const momento = momentoActual();
+  if (momento !== null && s.paso <= 2) return;
+  if (momento !== null && s.clave) {
+    $("sig-aviso").textContent = s.clave === "sigRonda" ? t("sigAvisoRonda") : `${conMayuscula(s.detalle)}.`;
+    return;
+  }
   // Sin texto (el paso 1) se vacía el aviso: volver al mismo paso con las mismas palabras tiene que ser un cambio
   // de nuevo, o el lector de pantalla no lo repite.
   if (!s.clave) {
@@ -579,6 +606,8 @@ export function initSiguiente(opciones: { segundos: () => number }): void {
   // El sello se apaga y se prende sin cambiar de botón; la puerta, al conectar la cuenta.
   general.observe($("sec-participants"), { attributes: true, subtree: true, attributeFilter: ["class"] });
   onLangChange(render);
+  // Con la herramienta por momentos, cambiar de momento cambia el botón que sigue.
+  document.addEventListener("tinkazo:momento", render);
   let cuadro = 0;
   addEventListener("resize", () => {
     cancelAnimationFrame(cuadro);

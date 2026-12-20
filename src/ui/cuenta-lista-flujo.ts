@@ -26,6 +26,7 @@ import {
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { pideElPremioAqui } from "./premio-pide";
 import { TAPA_LA_SALA } from "./tapa-la-sala";
+import { esDireccionDeMomento } from "./momentos/direccion";
 
 /**
  * Cuándo se abre «Dejá tu cuenta lista» (`cuenta-lista.ts`), y las compuertas del sello y del sorteo.
@@ -85,7 +86,8 @@ function billetera(): BilleteraOficial | null {
 export function recargarElPaso(recargar: () => void = () => location.reload()): void {
   try {
     const b = document.body;
-    if (b.dataset.vista === "app" && !/^#(sortear|mis-sorteos|ta)$/.test(location.hash)) {
+    // Con la herramienta por momentos, `#lista`, `#premios` y `#listo` también la abren, en el momento en que se estaba.
+    if (b.dataset.vista === "app" && !/^#(sortear|mis-sorteos|ta)$/.test(location.hash) && !esDireccionDeMomento(location.hash)) {
       history.replaceState(null, "", `${location.pathname}${location.search}#${b.dataset.tab === "historial" ? "mis-sorteos" : "sortear"}`);
     }
   } catch {

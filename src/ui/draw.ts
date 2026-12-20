@@ -86,6 +86,7 @@ import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
 import { avisarError } from "../errores/aviso";
 import { seSelloConLaLlave } from "../llave/sin-resolver";
+import { enfocarLaTecla } from "./momentos/foco";
 
 /**
  * Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). `pedidos`: cuántas veces se le pide a los
@@ -1611,7 +1612,8 @@ async function ofrecerRecuperacion(status: HTMLElement, causa: "notFound" | "alr
       status.style.display = "none";
       $<HTMLButtonElement>("btn-draw").dataset.i = "draw";
       $("sec-participants").scrollIntoView({ block: "start" });
-      $("btn-freeze").focus({ preventScroll: true });
+      // Con la herramienta por momentos la tecla puede estar escondida: el foco va a lo que sigue (`momentos/foco.ts`).
+      enfocarLaTecla();
       actualizarPaso();
     },
   };
@@ -3269,7 +3271,7 @@ export function recuperarLista(): void {
   if (!anterior.length) return;
   setList(anterior.join("\n"));
   $("btn-recuperar").style.display = "none";
-  $("btn-freeze").focus({ preventScroll: true });
+  enfocarLaTecla();
 }
 
 let proofLink = "";
