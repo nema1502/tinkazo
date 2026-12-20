@@ -165,6 +165,28 @@ describe("el selector de juegos", () => {
     expect(marcados()).toEqual(["g-trompo"]);
   });
 
+  it("elegir desde la vitrina (#626) elige como el selector antes del resultado, y con el resultado o el show no hace nada", async () => {
+    const { app } = await import("../state");
+    app.drawn = null;
+    app.game = "race";
+    const { elegirJuegoSinMas, marcarShow, alElegirDespuesDelResultado } = await import("./freeze");
+    const alVer = vi.fn();
+    alElegirDespuesDelResultado(alVer);
+    elegirJuegoSinMas("sapo");
+    expect(app.game).toBe("sapo");
+    expect(marcados()).toEqual(["g-sapo"]);
+    // Con el resultado puesto, pasar en la vitrina no lo vuelve a mostrar con otro juego.
+    app.drawn = RESULTADO;
+    elegirJuegoSinMas("trompo");
+    expect(alVer).not.toHaveBeenCalled();
+    expect(app.game).toBe("sapo");
+    marcarShow(true);
+    elegirJuegoSinMas("wheel");
+    expect(app.game).toBe("sapo");
+    marcarShow(false);
+    expect(alVer).not.toHaveBeenCalled();
+  });
+
   it("los botones de otro juego dejan el foco en el juego elegido, que lleva su tilde: un solo juego marcado", async () => {
     const { app } = await import("../state");
     app.drawn = null;

@@ -116,6 +116,17 @@ function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boole
 }
 
 /**
+ * La regla de un juego para el sorteo que se está armando, elegida como la elige la tarjeta del show (`caja`): en un orden de
+ * turnos, quién recibe el turno 1; con varios premios, la de varios si el juego la tiene; si no, la de siempre. La usa la
+ * vitrina de juegos (#626) antes de sellar, para no prometer en la ficha otra cosa que la tarjeta.
+ */
+export function claveReglaDelSorteo(game: Game, people: number, prizes: number, orden: boolean): string {
+  if (orden) return REGLA_ORDEN[game] ?? "gcOrdenGeneral";
+  const varios = prizes > 1 ? (reglaDeLaRueda(game, people, prizes, false, false, true, true) ?? claveVarios(game)) : undefined;
+  return varios ?? claveRegla(game);
+}
+
+/**
  * El show de un solo lugar de un sorteo con varios (issue #630): su número de lugar, de cuántos premios es el sorteo y
  * quiénes ganaron los premios que ya se vieron. La tarjeta dice Premio 2 de 3 con el premio, y los nombra en chico.
  */

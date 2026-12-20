@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import type { Game } from "../state";
+import { juegoPorDefecto } from "./recomendar";
 
 /**
  * La ficha del sorteo (16 de diciembre de 2026): el modo, la lista, el premio, cuántos ganan y la tecla, y nada explicado antes
@@ -22,7 +24,7 @@ const escribir = (texto: string): void => {
   $("ta").dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-async function montar(): Promise<typeof import("../i18n")> {
+async function montar(vitrina?: import("./ficha").ElegirDeLaVitrina): Promise<typeof import("../i18n")> {
   vi.resetModules();
   sessionStorage.clear();
   localStorage.clear();
@@ -35,7 +37,9 @@ async function montar(): Promise<typeof import("../i18n")> {
   (await import("./ganadores")).montarGanadores();
   (await import("./turnos")).montarTurnos();
   (await import("./luma-ayuda")).initLumaAyuda();
-  (await import("./ficha")).iniciarFicha();
+  const ficha = await import("./ficha");
+  if (vitrina) ficha.conectarVitrina(vitrina);
+  ficha.iniciarFicha();
   p.renderNames();
   return i18n;
 }
@@ -383,5 +387,234 @@ describe("la hoja de la ficha", () => {
     expect(bloques).toHaveLength(3);
     expect(bloques[1]).toBe(bloques[2]);
     for (const b of bloques) for (const n of ["--f-tono:", "--f-tono2:", "--f-linea:"]) expect(b).toContain(n);
+  });
+});
+
+describe("la vitrina de juegos en la escena (#626)", () => {
+  type App = typeof import("../state").app;
+  /**
+   * Lo que pasa main.ts: elegir a mano, poner el del código y lo que haría el sello. Acá escriben el juego en el estado y
+   * anotan quién eligió. El sello, como `queHariaElSello` de freeze.ts (probada en vitrina-sello.test.ts): después de elegir a
+   * mano no cambia nada, y si no, pone el de siempre para la lista, o el que diga `sello.juego` (el de Siguiente premio).
+   */
+  const montarConVitrina = async (sello: { juego?: Game; turnos?: boolean; avisa?: boolean } = {}): Promise<{ app: App; elegidos: string[]; puestos: string[] }> => {
+    const elegidos: string[] = [];
+    const puestos: string[] = [];
+    const estado: { app?: App } = {};
+    let aMano = false;
+    await montar({
+      elegir: (g) => {
+        aMano = true;
+        elegidos.push(g);
+        const cambia = estado.app?.game !== g;
+        if (estado.app) estado.app.game = g;
+        // Como el de verdad (`marcarJuego` de freeze.ts): avisa el cambio en el momento, antes de volver.
+        if (sello.avisa && cambia) document.dispatchEvent(new CustomEvent("tinkazo:juego", { detail: { juego: g } }));
+      },
+      poner: (g) => {
+        puestos.push(g);
+        if (estado.app) estado.app.game = g;
+      },
+      alSellar: (n) => {
+        const turnos = sello.turnos ?? false;
+        return { turnos, juego: aMano ? null : (sello.juego ?? juegoPorDefecto(n, 1, turnos)) };
+      },
+    });
+    estado.app = (await import("../state")).app;
+    return { app: estado.app, elegidos, puestos };
+  };
+  const escena = (): HTMLElement => $("ficha-escena");
+  const conVitrina = async (): Promise<void> => vi.waitFor(() => expect(escena().classList.contains("vitrina")).toBe(true));
+  /** La escena como la armaba la ficha antes de la vitrina, para el juego que elige el código. */
+  const escenaDeAntes = (juego: string): string => {
+    const caja = document.createElement("div");
+    caja.className = "ficha-escena";
+    caja.id = "ficha-escena";
+    caja.setAttribute("aria-hidden", "true");
+    caja.dataset.juego = juego;
+    caja.replaceChildren(
+      ...["", "-light"].map((tema) => {
+        const img = document.createElement("img");
+        img.className = tema ? "sel-cla" : "sel-osc";
+        img.src = `/juegos/portada/${juego}${tema}.webp`;
+        img.width = 640;
+        img.height = 360;
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        return img;
+      }),
+    );
+    return caja.outerHTML;
+  };
+
+  it.each(["/", "/?vitrina=no"])("sin la bandera (%s), la escena es la imagen fija de siempre y nadie elige nada", async (ruta) => {
+    history.replaceState(null, "", ruta);
+    const { elegidos, puestos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await Promise.resolve();
+    expect(escena().outerHTML).toBe(escenaDeAntes("race"));
+    expect(elegidos).toEqual([]);
+    expect(puestos).toEqual([]);
+  });
+
+  it("con ?vitrina=1 arranca en el juego elegido, que de entrada es la carrera de llamas", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, elegidos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    expect(app.game).toBe("race");
+    expect(escena().dataset.juego).toBe("race");
+    expect(escena().getAttribute("role")).toBe("group");
+    expect(escena().hasAttribute("aria-hidden")).toBe(false);
+    expect(escena().querySelector(".vit-actual .vit-nombre")?.textContent).toBe(String(T.es.jgRaceN));
+    expect(elegidos).toEqual([]);
+  });
+
+  it("pasar en la vitrina elige por el camino de elegir, y saltea los juegos que no entran para la lista", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, elegidos } = await montarConVitrina();
+    // Veinte personas: el trompo llega hasta catorce y se saltea.
+    escribir(Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`).join("\n"));
+    await conVitrina();
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(elegidos).toEqual(["sapo"]);
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(elegidos).toEqual(["sapo", "pinata"]);
+    expect(app.game).toBe("pinata");
+    expect(escena().dataset.juego).toBe("pinata");
+  });
+
+  it("si el elegido deja de entrar porque cambió la lista, pasa solo al que elige el código", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, puestos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    const trompo = escena().querySelector<HTMLButtonElement>('.vit-punto[data-juego="trompo"]');
+    trompo?.click();
+    expect(app.game).toBe("trompo");
+    escribir(Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`).join("\n"));
+    await vi.waitFor(() => expect(app.game).toBe("race"));
+    expect(puestos).toEqual(["race"]);
+    expect(escena().dataset.juego).toBe("race");
+  });
+
+  it("en Amigo secreto la escena sigue siendo las dos personas con el regalo", async () => {
+    vi.stubEnv("VITE_MODOS", "1");
+    history.replaceState(null, "", "/?vitrina=1");
+    await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    $("btn-amigo").click();
+    await vi.waitFor(() => expect(escena().dataset.juego).toBe("amigo"));
+    expect([...escena().children].map((e) => (e as HTMLElement).dataset.ico)).toEqual(["persona", "regalo", "persona"]);
+    expect(escena().classList.contains("vitrina")).toBe(false);
+    expect(escena().getAttribute("aria-hidden")).toBe("true");
+  });
+
+  const personas = (n: number): string => Array.from({ length: n }, (_, i) => `Persona ${i + 1}`).join("\n");
+
+  it("si nadie eligió a mano, con 40 personas la vitrina pone el juego que va a poner el sello, aunque la carrera entre", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, elegidos } = await montarConVitrina();
+    const delSello = juegoPorDefecto(40);
+    // Con más de 30 la carrera entra por tandas, pero el sello pone otro: acá la vitrina mostraba la carrera.
+    expect(delSello).not.toBe("race");
+    escribir(personas(40));
+    await conVitrina();
+    await vi.waitFor(() => expect(escena().dataset.juego).toBe(delSello));
+    expect(app.game).toBe(delSello);
+    expect(escena().querySelector(".vit-actual")?.getAttribute("data-juego")).toBe(delSello);
+    expect(elegidos).toEqual([]);
+  });
+
+  it("en un orden de turnos de cinco, la vitrina muestra la ruleta, como el sello, y dice la regla del turno 1", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app } = await montarConVitrina({ turnos: true });
+    escribir(personas(5));
+    await conVitrina();
+    await vi.waitFor(() => expect(escena().dataset.juego).toBe("wheel"));
+    expect(app.game).toBe("wheel");
+    expect(escena().querySelector(".vit-actual .vit-frase")?.textContent).toBe(String(T.es.gcWheelOrden));
+  });
+
+  it("después de Siguiente premio, la vitrina muestra el juego que sigue en la rotación, el mismo que pondrá el sello", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app } = await montarConVitrina({ juego: "pinata" });
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    await vi.waitFor(() => expect(escena().dataset.juego).toBe("pinata"));
+    expect(app.game).toBe("pinata");
+  });
+
+  it("lo elegido a mano en la vitrina se queda aunque cambie la lista, mientras siga entrando", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, puestos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(app.game).toBe("sapo");
+    escribir(personas(6));
+    await vi.waitFor(() => expect($("names").childElementCount).toBe(6));
+    await Promise.resolve();
+    expect(app.game).toBe("sapo");
+    expect(puestos).not.toContain("race");
+    expect(escena().dataset.juego).toBe("sapo");
+  });
+
+  it("con la lista sellada la vitrina queda quieta: no elige nada y sigue el juego que cambia el sello o la espera", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, elegidos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    app.frozen = { names: ["Ana", "Beto", "Carla"], listHash: "ab", ts: 1, at: "", prize: "", round: 1 } as never;
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    escena().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(elegidos).toEqual([]);
+    expect(app.game).toBe("race");
+    expect(escena().querySelector(".vit-sig")?.getAttribute("aria-disabled")).toBe("true");
+    // La espera (o la demo, o el sello) cambia el juego sin pasar por el selector: la vitrina se entera por tinkazo:juego.
+    app.game = "trompo";
+    document.dispatchEvent(new CustomEvent("tinkazo:juego", { detail: { juego: "trompo" } }));
+    expect(escena().dataset.juego).toBe("trompo");
+    expect(app.game).toBe("trompo");
+    app.frozen = null;
+  });
+
+  it("con el elegir de verdad, que avisa el cambio en el momento, el lector oye el juego nuevo y su número", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app } = await montarConVitrina({ avisa: true });
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(app.game).toBe("sapo");
+    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgSapoN), 2, 7));
+    escena().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(app.game).toBe("race");
+    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgRaceN), 1, 7));
+  });
+
+  it("al dar la vuelta, del primero al último, la carta entra del lado de la flecha que se tocó", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app } = await montarConVitrina({ avisa: true });
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    escena().querySelector<HTMLButtonElement>(".vit-ant")?.click();
+    expect(app.game).not.toBe("race");
+    expect(escena().querySelector<HTMLElement>(".vit-actual")?.dataset.juego).toBe(app.game);
+    expect(escena().querySelector<HTMLElement>(".vit-actual")?.dataset.dir).toBe("ant");
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(app.game).toBe("race");
+    expect(escena().querySelector<HTMLElement>(".vit-actual")?.dataset.dir).toBe("sig");
+  });
+
+  it("mientras baja la pieza de la vitrina, la escena ya muestra la portada del juego que va", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    await montarConVitrina();
+    // Sin esperar a la pieza: la columna no queda vacía y el resumen de todo listo ya puede leer el juego.
+    expect(escena().dataset.juego).toBe("race");
+    expect(escena().querySelector("img")).not.toBeNull();
+    await conVitrina();
+    expect(escena().dataset.juego).toBe("race");
   });
 });

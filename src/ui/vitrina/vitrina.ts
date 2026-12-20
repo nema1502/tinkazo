@@ -1,0 +1,541 @@
+import "./vitrina.css";
+import { T, getLang, onLangChange, t } from "../../i18n";
+import type { Game } from "../../state";
+import { claveNombre, claveRegla, claveReglaDelSorteo } from "../gamecard";
+
+/**
+ * La vitrina de juegos (#626): el juego elegido con su portada, su nombre grande y su frase de cómo se juega, y a los costados
+ * las flechas para pasar al anterior o al siguiente. También se pasa deslizando con el dedo o el mouse, con las flechas del
+ * teclado y tocando los puntitos de abajo. Moverse es elegir: cada paso llama a `elegir`, y lo que se ve es siempre lo que
+ * dice `elegido`, así la vitrina nunca muestra un juego que no quedó elegido.
+ *
+ * Es una pieza aparte: recibe el contenedor, los juegos y cómo elegir. La usa la ficha (`../ficha.ts`) y la puede usar la
+ * herramienta por momentos.
+ *
+ * El movimiento: la carta que se va sale hacia el costado achicándose y girando apenas, la nueva entra desde el otro lado con
+ * un rebote corto y un brillo la recorre, el nombre cae un instante después y la frase aparece detrás. Todo el cambio dura
+ * menos de medio segundo y el toque siguiente lo corta sin saltos: la carta que venía entrando sale desde donde iba, y la que
+ * ya se iba termina con un fundido muy corto. Quieta, la portada respira y unas pocas chispas suben despacio. Solo
+ * se anima `transform` y `opacity` (vitrina.css). Con movimiento reducido, un fundido corto y nada más. Nada sale al azar:
+ * las chispas toman su lugar de su número.
+ */
+
+export interface OpcionesDeLaVitrina {
+  /** Los juegos, en el orden en que se pasan. */
+  juegos: readonly Game[];
+  /** El juego elegido ahora: lo que la vitrina muestra. */
+  elegido: () => Game;
+  /** Elige un juego. Si no lo deja (por ejemplo, con el resultado puesto), la vitrina se queda donde está. */
+  elegir: (g: Game) => void;
+  /** Si el juego entra para esta lista. Los que no entran se saltean al pasar. Sin decirlo, entran todos. */
+  entra?: (g: Game) => boolean;
+  /** Si se pide menos movimiento. Sin decirlo, lo que dice el aparato. */
+  reducido?: () => boolean;
+  /**
+   * Si el juego ya no se cambia desde acá (la lista se está sellando, ya está sellada o el sorteo está en marcha): la vitrina
+   * queda quieta mostrando el elegido, y sus flechas y puntitos no hacen nada. Sin decirlo, nunca.
+   */
+  bloqueada?: () => boolean;
+  /**
+   * El sorteo que se está armando, para que la frase sea la de la tarjeta del show: en un orden de turnos, la del turno 1, y con
+   * varios premios, la de varios. Sin decirlo, la regla de un solo ganador.
+   */
+  sorteo?: () => { personas: number; premios: number; turnos: boolean };
+}
+
+export interface Vitrina {
+  /** Pasa al juego siguiente (1) o al anterior (-1) que entra. */
+  pasar: (paso: 1 | -1) => void;
+  /** Va a un juego, si entra. */
+  ir: (g: Game) => void;
+  /** Vuelve a mirar el elegido y qué juegos entran: si el elegido cambió desde afuera, lo muestra. */
+  refrescar: () => void;
+  /** Deja el contenedor como estaba antes de montarla. */
+  desmontar: () => void;
+}
+
+/** Tope para sacar la carta que se va: su animación dura menos. */
+const SALIDA_MS = 450;
+/** El fundido con que termina la carta que se iba cuando otro toque la apura (vit-apura en vitrina.css dura menos). */
+const APURA_MS = 120;
+/** Lo que hay que deslizar para pasar de juego, en píxeles. */
+const UMBRAL_PX = 40;
+/** Las chispas de la portada quieta: pocas, y cada una con su lugar fijo. */
+const CHISPAS = 6;
+const COLORES = ["--yellow", "--magenta", "--teal", "--orange"] as const;
+
+const movimientoReducido = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** La portada del juego, oscura o clara. Son las mismas de la escena fija de la ficha. */
+const portada = (g: Game, claro: boolean): string => `/juegos/portada/${g}${claro ? "-light" : ""}.webp`;
+
+/** El tema que se ve: el elegido en la página, o el del aparato. */
+function temaClaro(): boolean {
+  const tema = document.documentElement.dataset.theme;
+  if (tema === "light") return true;
+  if (tema === "dark") return false;
+  return !(typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
+}
+
+/** Las portadas ya pedidas por adelantado, para no pedirlas dos veces. */
+const adelantadas = new Set<string>();
+
+function adelantar(url: string): void {
+  if (adelantadas.has(url) || typeof Image === "undefined") return;
+  adelantadas.add(url);
+  const img = new Image();
+  img.decoding = "async";
+  img.src = url;
+}
+
+/**
+ * Si el contenedor se ve. En el celular la escena de la ficha está escondida (`display: none` en ficha.css), y también en una
+ * ventana baja o con Más opciones abierto: ahí no se piden portadas que nadie va a ver.
+ */
+function seVe(el: HTMLElement): boolean {
+  if (!el.isConnected || typeof getComputedStyle !== "function") return false;
+  for (let n: Element | null = el; n; n = n.parentElement) if (getComputedStyle(n).display === "none") return false;
+  return true;
+}
+
+/**
+ * Una sola escucha del cambio de idioma para todas las vitrinas: el idioma no deja soltar una escucha, y la ficha monta y
+ * desmonta la vitrina cada vez que se pasa por Amigo secreto. Cada vitrina viva se anota acá y se borra al desmontarse.
+ */
+const alCambiarElIdioma = new Set<() => void>();
+let escuchaDelIdioma = false;
+function seguirElIdioma(f: () => void): () => void {
+  if (!escuchaDelIdioma) {
+    escuchaDelIdioma = true;
+    onLangChange(() => {
+      for (const g of [...alCambiarElIdioma]) g();
+    });
+  }
+  alCambiarElIdioma.add(f);
+  return () => {
+    alCambiarElIdioma.delete(f);
+  };
+}
+
+/** Cuántas vitrinas se montaron, para que la pista de cada una tenga su propio id. */
+let montajes = 0;
+
+/** Corre `f` cuando la página ya cargó y está quieta, nunca durante la primera carga. Devuelve cómo cancelarlo. */
+function cuandoEsteQuieta(f: () => void): () => void {
+  let cancelado = false;
+  let reloj = 0;
+  const correr = (): void => {
+    if (!cancelado) f();
+  };
+  const esperar = (): void => {
+    if (cancelado) return;
+    if (typeof requestIdleCallback === "function") requestIdleCallback(correr, { timeout: 2000 });
+    else reloj = window.setTimeout(correr, 1200);
+  };
+  if (document.readyState === "complete") esperar();
+  else addEventListener("load", esperar, { once: true });
+  return () => {
+    cancelado = true;
+    clearTimeout(reloj);
+  };
+}
+
+function nuevo<K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase: string): HTMLElementTagNameMap[K] {
+  const el = document.createElement(etiqueta);
+  el.className = clase;
+  return el;
+}
+
+/** Monta la vitrina en `caja`, mostrando el juego elegido. */
+export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitrina {
+  const juegos = op.juegos;
+  const entra = (g: Game): boolean => op.entra?.(g) ?? true;
+  const reducido = op.reducido ?? movimientoReducido;
+  const bloqueada = (): boolean => op.bloqueada?.() ?? false;
+  const nombre = (g: Game): string => t(claveNombre(g));
+  const frase = (g: Game): string => {
+    const s = op.sorteo?.();
+    return t(s ? claveReglaDelSorteo(g, s.personas, s.premios, s.turnos) : claveRegla(g));
+  };
+  const posicion = (g: Game): string => T[getLang()].vitrinaPosicion(nombre(g), juegos.indexOf(g) + 1, juegos.length);
+
+  let vivo = true;
+  /** Mientras se elige desde la vitrina: el aviso del cambio vuelve a pintarla en el medio, y ese repintado no manda. */
+  let eligiendo = false;
+  let actual: Game | null = null;
+  let saliendo: HTMLElement | null = null;
+  let relojSalida = 0;
+  let apurada: HTMLElement | null = null;
+  let relojApura = 0;
+  let cancelarAdelanto = (): void => undefined;
+  const fuera = new AbortController();
+  const en = { signal: fuera.signal };
+
+  // El contenedor pasa a ser un grupo con nombre, que se puede enfocar para pasar con las flechas del teclado.
+  caja.classList.add("vitrina");
+  caja.removeAttribute("aria-hidden");
+  caja.setAttribute("role", "group");
+  caja.dataset.iAria = "vitrinaGrupo";
+  caja.setAttribute("aria-label", t("vitrinaGrupo"));
+  caja.tabIndex = 0;
+  // Al llegar con Tab, el lector oye en qué juego está y cómo se pasa, sin tener que probar.
+  const pista = nuevo("p", "sr-only vit-pista");
+  pista.id = `vit-pista-${++montajes}`;
+  caja.setAttribute("aria-describedby", pista.id);
+
+  const escenario = nuevo("div", "vit-escenario");
+  const flecha = (clave: string, clase: string): HTMLButtonElement => {
+    const b = nuevo("button", `vit-flecha ${clase}`);
+    b.type = "button";
+    b.dataset.ico = "atras";
+    b.dataset.iAria = clave;
+    b.dataset.iTitle = clave;
+    b.setAttribute("aria-label", t(clave));
+    b.title = t(clave);
+    return b;
+  };
+  const anterior = flecha("vitrinaAnterior", "vit-ant");
+  const siguiente = flecha("vitrinaSiguiente", "vit-sig");
+  const puntos = nuevo("div", "vit-puntos");
+  const botonesPunto = juegos.map((g) => {
+    const b = nuevo("button", "vit-punto");
+    b.type = "button";
+    b.dataset.juego = g;
+    // Fuera del orden de Tab: con la vitrina enfocada las flechas del teclado hacen lo mismo, y siete paradas más alejaban la
+    // tecla de sellar. Se siguen tocando y el lector los sigue nombrando.
+    b.tabIndex = -1;
+    b.addEventListener("click", () => ir(g), en);
+    return b;
+  });
+  puntos.append(...botonesPunto);
+  // Lo que oye el lector al cambiar, una vez: Ruleta, 5 de 7.
+  const anuncio = nuevo("p", "sr-only vit-anuncio");
+  anuncio.setAttribute("aria-live", "polite");
+  anuncio.setAttribute("aria-atomic", "true");
+  caja.replaceChildren(escenario, anterior, siguiente, puntos, anuncio, pista);
+
+  const cartaActual = (): HTMLElement | null => escenario.querySelector<HTMLElement>(".vit-actual");
+
+  function carta(g: Game): HTMLElement {
+    const fig = nuevo("figure", "vit-carta");
+    fig.dataset.juego = g;
+    const marco = nuevo("div", "vit-marco");
+    for (const claro of [false, true]) {
+      const img = nuevo("img", claro ? "sel-cla" : "sel-osc");
+      img.src = portada(g, claro);
+      img.width = 640;
+      img.height = 360;
+      img.alt = "";
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.draggable = false;
+      marco.append(img);
+    }
+    const brillo = nuevo("span", "vit-brillo");
+    brillo.setAttribute("aria-hidden", "true");
+    fig.append(marco, brillo);
+    if (!reducido()) {
+      const chispas = nuevo("span", "vit-chispas");
+      chispas.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < CHISPAS; i++) {
+        const c = nuevo("i", "");
+        c.style.setProperty("--x", `${(i * 37 + 9) % 92}%`);
+        c.style.setProperty("--y", `${18 + ((i * 29 + 7) % 50)}%`);
+        c.style.setProperty("--d", `${(i * 0.9).toFixed(1)}s`);
+        c.style.setProperty("--c", `var(${COLORES[i % COLORES.length]})`);
+        chispas.append(c);
+      }
+      fig.append(chispas);
+    }
+    const pie = nuevo("figcaption", "vit-pie");
+    const nom = nuevo("strong", "vit-nombre");
+    nom.textContent = nombre(g);
+    const fra = nuevo("span", "vit-frase");
+    fra.textContent = frase(g);
+    pie.append(nom, fra);
+    fig.append(pie);
+    return fig;
+  }
+
+  /** Saca la carta que se estaba yendo, cuando su salida ya terminó. */
+  function cortarSalida(): void {
+    clearTimeout(relojSalida);
+    saliendo?.remove();
+    saliendo = null;
+  }
+
+  /** Saca ya la carta que se estaba apurando. */
+  function cortarApurada(): void {
+    clearTimeout(relojApura);
+    apurada?.remove();
+    apurada = null;
+  }
+
+  /**
+   * Fija en la carta dónde está ahora (su posición y su opacidad), para que la animación que sigue arranque desde ahí y no
+   * desde el centro: así una carta que venía entrando sale sin saltar (los `from` de vitrina.css usan estas variables).
+   */
+  function congelar(el: HTMLElement): void {
+    const cs = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
+    const trans = cs?.transform;
+    el.style.setProperty("--vit-desde-t", trans && trans !== "none" ? trans : "none");
+    el.style.setProperty("--vit-desde-o", cs?.opacity || "1");
+  }
+
+  /**
+   * El nombre, la frase y el brillo de una carta que se va mientras todavía entraba: quedan donde iban y se van con ella. Sin
+   * esto, al sacarle la entrada, el nombre que todavía caía aparecía de golpe en su lugar y el brillo se cortaba en seco. Lo que
+   * ya terminó de entrar no se toca: el nombre ya está en su lugar y el brillo, apagado.
+   */
+  function congelarPartes(c: HTMLElement): void {
+    if (typeof getComputedStyle !== "function") return;
+    for (const el of c.querySelectorAll<HTMLElement>(".vit-nombre, .vit-frase, .vit-brillo")) {
+      if (!el.getAnimations?.().some((a) => a.playState === "running")) continue;
+      const cs = getComputedStyle(el);
+      el.style.opacity = cs.opacity || "1";
+      el.style.transform = cs.transform && cs.transform !== "none" ? cs.transform : "none";
+      el.style.animation = "none";
+    }
+  }
+
+  /**
+   * Otro toque antes de que la carta que se iba termine: no desaparece en seco, termina con un fundido muy corto desde donde
+   * estaba, y el toque siguiente no espera a ninguna animación.
+   */
+  function apurarSalida(): void {
+    cortarApurada();
+    const s = saliendo;
+    clearTimeout(relojSalida);
+    saliendo = null;
+    if (!s) return;
+    congelar(s);
+    s.classList.remove("vit-sale", "vit-funde");
+    s.classList.add("vit-apura");
+    apurada = s;
+    relojApura = window.setTimeout(cortarApurada, APURA_MS);
+  }
+
+  /** El que sigue en una dirección, entre los que entran. `null` si no hay otro. */
+  function vecino(desde: Game | null, paso: 1 | -1): Game | null {
+    const n = juegos.length;
+    const i = desde === null ? -1 : juegos.indexOf(desde);
+    for (let k = 1; k <= n; k++) {
+      const g = juegos[(((i + paso * k) % n) + n) % n];
+      if (g !== undefined && g !== desde && entra(g)) return g;
+    }
+    return null;
+  }
+
+  function pintarPuntos(): void {
+    const quieta = bloqueada();
+    caja.classList.toggle("vit-quieta", quieta);
+    for (const b of botonesPunto) {
+      const g = b.dataset.juego as Game;
+      b.setAttribute("aria-label", posicion(g));
+      b.classList.toggle("on", g === actual);
+      if (g === actual) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+      // Apagado sin `disabled`: el foco que estaba en un puntito no se pierde si su juego deja de entrar.
+      const apagado = !entra(g) || (quieta && g !== actual);
+      b.classList.toggle("apagado", apagado);
+      if (apagado) b.setAttribute("aria-disabled", "true");
+      else b.removeAttribute("aria-disabled");
+    }
+    const solo = quieta || vecino(actual, 1) === null;
+    for (const b of [anterior, siguiente]) {
+      if (solo) b.setAttribute("aria-disabled", "true");
+      else b.removeAttribute("aria-disabled");
+    }
+    const aca = actual ? posicion(actual) : "";
+    const texto = quieta || !aca ? aca : `${aca}. ${t("vitrinaPista")}`;
+    if (pista.textContent !== texto) pista.textContent = texto;
+  }
+
+  /** El nombre y la frase de la carta que se ve, con el idioma y el sorteo de ahora. */
+  function pintarTextos(): void {
+    const c = cartaActual();
+    const g = c?.dataset.juego as Game | undefined;
+    if (!c || !g) return;
+    const nom = c.querySelector(".vit-nombre");
+    const fra = c.querySelector(".vit-frase");
+    if (nom && nom.textContent !== nombre(g)) nom.textContent = nombre(g);
+    if (fra && fra.textContent !== frase(g)) fra.textContent = frase(g);
+  }
+
+  /** Pide por adelantado, con la página quieta, la portada del anterior y la del siguiente. */
+  function programarAdelanto(): void {
+    cancelarAdelanto();
+    cancelarAdelanto = cuandoEsteQuieta(() => {
+      if (!vivo || !seVe(caja)) return;
+      const claro = temaClaro();
+      for (const g of [vecino(actual, 1), vecino(actual, -1)]) if (g) adelantar(portada(g, claro));
+    });
+  }
+
+  function mostrar(g: Game, dir: 1 | -1, anunciar: boolean): void {
+    if (g === actual) return;
+    apurarSalida();
+    const vieja = cartaActual();
+    const nueva = carta(g);
+    const suave = reducido();
+    const lado = dir < 0 ? "ant" : "sig";
+    if (vieja) {
+      // Si venía entrando (o siguiendo al dedo), sale desde donde está y no vuelve primero al centro.
+      congelar(vieja);
+      congelarPartes(vieja);
+      vieja.classList.remove("vit-actual", "vit-entra", "vit-funde");
+      vieja.classList.add("vit-quitando", suave ? "vit-funde" : "vit-sale");
+      vieja.dataset.dir = lado;
+      vieja.setAttribute("aria-hidden", "true");
+      saliendo = vieja;
+      relojSalida = window.setTimeout(cortarSalida, SALIDA_MS);
+      nueva.classList.add(suave ? "vit-funde" : "vit-entra");
+      nueva.dataset.dir = lado;
+    }
+    nueva.classList.add("vit-actual");
+    escenario.append(nueva);
+    actual = g;
+    caja.dataset.juego = g;
+    pintarPuntos();
+    if (anunciar) anuncio.textContent = posicion(g);
+    programarAdelanto();
+  }
+
+  /**
+   * Elige y muestra lo que quedó elegido, del lado de la flecha y anunciándolo. En la ficha, elegir avisa el cambio en el momento
+   * y la ficha refresca la vitrina antes de que elegir vuelva: ese refresco no sabe hacia dónde se pasó ni anuncia, así que
+   * mientras dura no hace nada y manda lo de acá.
+   */
+  function elegirY(g: Game, dir: 1 | -1): void {
+    eligiendo = true;
+    try {
+      op.elegir(g);
+    } finally {
+      eligiendo = false;
+    }
+    mostrar(op.elegido(), dir, true);
+    pintarPuntos();
+    pintarTextos();
+  }
+
+  /** Si se puede elegir desde la vitrina ahora. Si no, de paso pone las flechas y los puntitos como apagados. */
+  function sePuedeElegir(): boolean {
+    if (!vivo) return false;
+    if (!bloqueada()) return true;
+    pintarPuntos();
+    return false;
+  }
+
+  function pasar(paso: 1 | -1): void {
+    if (!sePuedeElegir()) return;
+    // Desde el juego elegido de verdad: si cambió desde afuera y la vitrina todavía no se enteró, cuenta desde ese.
+    const g = vecino(op.elegido(), paso);
+    if (g) elegirY(g, paso);
+  }
+
+  function ir(g: Game): void {
+    if (!sePuedeElegir() || g === actual || !entra(g)) return;
+    elegirY(g, juegos.indexOf(g) < juegos.indexOf(actual ?? g) ? -1 : 1);
+  }
+
+  function refrescar(): void {
+    if (!vivo || eligiendo) return;
+    const g = op.elegido();
+    if (g !== actual) mostrar(g, juegos.indexOf(g) < juegos.indexOf(actual ?? g) ? -1 : 1, false);
+    else pintarPuntos();
+    pintarTextos();
+  }
+
+  /** El botón responde con peso: se hunde y vuelve, también si el paso vino del teclado. */
+  function golpe(b: HTMLElement): void {
+    b.classList.remove("vit-golpe");
+    void b.offsetWidth;
+    b.classList.add("vit-golpe");
+  }
+  for (const b of [anterior, siguiente]) b.addEventListener("animationend", () => b.classList.remove("vit-golpe"), en);
+  anterior.addEventListener("click", () => {
+    if (!sePuedeElegir()) return;
+    golpe(anterior);
+    pasar(-1);
+  }, en);
+  siguiente.addEventListener("click", () => {
+    if (!sePuedeElegir()) return;
+    golpe(siguiente);
+    pasar(1);
+  }, en);
+  // Al llegar a la vitrina, las flechas ya dicen si se puede pasar: el sellado pudo empezar sin que la ficha la repinte.
+  caja.addEventListener("focusin", () => {
+    if (vivo) pintarPuntos();
+  }, en);
+  caja.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    // Con Alt, Ctrl, Shift o Cmd la tecla es del navegador o del sistema (Alt con la flecha vuelve atrás): no se toca.
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    // La tecla apretada repite sola: un paso por cada vez que se aprieta, no una ráfaga de juegos y de anuncios.
+    if (e.repeat || !sePuedeElegir()) return;
+    const paso = e.key === "ArrowRight" ? 1 : -1;
+    golpe(paso === 1 ? siguiente : anterior);
+    pasar(paso);
+  }, en);
+
+  // Deslizar: con el dedo o el mouse. Lo vertical y ampliar con dos dedos quedan para la página (`touch-action` en
+  // vitrina.css). Con la vitrina quieta no se arrastra.
+  let toque: { id: number; x: number; y: number } | null = null;
+  const soltar = (e: PointerEvent, vale: boolean): void => {
+    if (!toque || e.pointerId !== toque.id) return;
+    const dx = e.clientX - toque.x;
+    const dy = e.clientY - toque.y;
+    toque = null;
+    caja.classList.remove("vit-arrastrando");
+    cartaActual()?.style.removeProperty("--vit-arrastre");
+    if (vale && Math.abs(dx) >= UMBRAL_PX && Math.abs(dx) > Math.abs(dy)) pasar(dx < 0 ? 1 : -1);
+  };
+  escenario.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || bloqueada()) return;
+    toque = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    try {
+      escenario.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* sin captura, el arrastre vale igual mientras siga encima */
+    }
+  }, en);
+  escenario.addEventListener("pointermove", (e) => {
+    if (!toque || e.pointerId !== toque.id || reducido()) return;
+    const dx = e.clientX - toque.x;
+    if (Math.abs(dx) < Math.abs(e.clientY - toque.y)) return;
+    caja.classList.add("vit-arrastrando");
+    cartaActual()?.style.setProperty("--vit-arrastre", `${Math.round(dx * 0.35)}px`);
+  }, en);
+  escenario.addEventListener("pointerup", (e) => soltar(e, true), en);
+  escenario.addEventListener("pointercancel", (e) => soltar(e, false), en);
+
+  const soltarElIdioma = seguirElIdioma(() => {
+    if (!vivo) return;
+    pintarTextos();
+    pintarPuntos();
+  });
+
+  mostrar(op.elegido(), 1, false);
+
+  function desmontar(): void {
+    if (!vivo) return;
+    vivo = false;
+    fuera.abort();
+    soltarElIdioma();
+    cortarSalida();
+    cortarApurada();
+    cancelarAdelanto();
+    caja.replaceChildren();
+    caja.classList.remove("vitrina", "vit-arrastrando", "vit-quieta");
+    caja.removeAttribute("role");
+    caja.removeAttribute("aria-label");
+    caja.removeAttribute("aria-describedby");
+    caja.removeAttribute("tabindex");
+    delete caja.dataset.iAria;
+    delete caja.dataset.juego;
+    caja.setAttribute("aria-hidden", "true");
+  }
+
+  return { pasar, ir, refrescar, desmontar };
+}
