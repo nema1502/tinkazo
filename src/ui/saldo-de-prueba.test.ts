@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Diagnostico } from "../stellar/chequeo-red";
 import {
   COSTO_SUPUESTO_XLM,
-  ENTRE_RECARGAS_MS,
+  PAUSA_SIN_SABER_MS,
   PAUSA_TRAS_FALLO_MS,
   RESERVA_BASE_XLM,
   TOPE_DE_LA_RECARGA_MS,
   asegurarSaldo,
   crearRecargador,
+  quedoCargada,
   saldoParaSellarYGrabar,
   sinSaldoParaGrabar,
 } from "./saldo-de-prueba";
@@ -127,15 +128,86 @@ describe("crearRecargador", () => {
     expect(r.recargar).toHaveBeenCalledTimes(2);
   });
 
-  it("después de una que anduvo, no vuelve a mirar por un rato", async () => {
-    let ahora = 0;
-    const r = recarga();
+  it("después de una que anduvo, o de ver que alcanzaba, la próxima mirada vuelve a leer el saldo enseguida (el sexto premio)", async () => {
+    const ahora = 0;
     const rec = crearRecargador({ ahora: () => ahora });
-    expect(await rec.pedir(CUENTA, 2, r, 0)).toBe("recargada");
-    ahora = ENTRE_RECARGAS_MS - 1;
+    expect(await rec.pedir(CUENTA, 2, recarga(), 0)).toBe("recargada");
+    // El sello gastó: la mirada siguiente lee el saldo y vuelve a cargar, sin esperar diez minutos.
+    const gastada = recarga({ saldo: 0.5 });
+    expect(await rec.pedir(CUENTA, 2, gastada)).toBe("recargada");
+    expect(gastada.saldo).toHaveBeenCalledTimes(1);
+    expect(gastada.recargar).toHaveBeenCalledTimes(1);
+    // Con saldo de sobra, la mirada solo lee: el grifo no se toca.
+    const sobra = recarga({ saldo: 50 });
+    expect(await rec.pedir(CUENTA, 2, sobra)).toBe("alcanza");
+    expect(await rec.pedir(CUENTA, 2, sobra)).toBe("alcanza");
+    expect(sobra.saldo).toHaveBeenCalledTimes(2);
+    expect(sobra.recargar).not.toHaveBeenCalled();
+  });
+
+  it("no saber (la cuenta de Google todavía no está en la red, o la red no contestó) espera unos segundos, no dos minutos", async () => {
+    let ahora = 0;
+    const rec = crearRecargador({ ahora: () => ahora });
+    const r = { ...recarga(), existe: vi.fn(async () => false as boolean | null) };
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("no-se-sabe");
+    expect(rec.saldo(CUENTA)).toBe(0);
+    ahora = PAUSA_SIN_SABER_MS - 1;
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
+    ahora = PAUSA_SIN_SABER_MS;
+    r.existe.mockResolvedValue(true);
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("recargada");
+    expect(PAUSA_SIN_SABER_MS).toBeLessThanOrEqual(15_000);
+  });
+
+  it("el saldo leído queda anotado; si no se sabe, null", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    await rec.pedir("A", 2, recarga({ saldo: 1.5, recargar: async () => Promise.reject(new Error("x")) }));
+    expect(rec.saldo("A")).toBe(1.5);
+    await rec.pedir("B", 2, recarga({ saldo: -1 }));
+    expect(rec.saldo("B")).toBeNull();
+    expect(rec.ultimo("B")).toBe("no-se-sabe");
+  });
+
+  it("olvidar (después de cada sello) borra la pausa y lo leído: el saldo se vuelve a mirar", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const r = recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) });
+    expect(await rec.pedir(CUENTA, 2, r, 0)).toBe("no-se-pudo");
     expect(rec.pedir(CUENTA, 2, r, 0)).toBeNull();
-    ahora = ENTRE_RECARGAS_MS;
+    rec.olvidar(CUENTA);
+    expect(rec.ultimo(CUENTA)).toBeNull();
+    expect(rec.saldo(CUENTA)).toBeNull();
     expect(rec.pedir(CUENTA, 2, r, 0)).not.toBeNull();
+  });
+
+  it("la carga que pide la persona no espera la pausa, y un segundo toque se engancha a la que está en camino", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const falla = recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) });
+    expect(await rec.pedir(CUENTA, 2, falla, 0)).toBe("no-se-pudo");
+    let soltar: () => void = () => undefined;
+    const r = recarga({
+      recargar: () =>
+        new Promise<void>((ok) => {
+          soltar = () => ok();
+        }),
+    });
+    const una = rec.cargar(CUENTA, 2, r, 0);
+    const otra = rec.cargar(CUENTA, 2, r, 0);
+    expect(otra).toBe(una);
+    await vi.waitFor(() => expect(r.recargar).toHaveBeenCalledTimes(1));
+    soltar();
+    expect(await otra).toBe("recargada");
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("no da por cargada una cuenta cuyo saldo no llegó", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const r = recarga({ llega: false });
+    const resultado = await rec.cargar(CUENTA, 2, r, 0);
+    expect(resultado).toBe("no-se-pudo");
+    expect(quedoCargada(resultado)).toBe(false);
+    expect(quedoCargada("recargada")).toBe(true);
+    expect(quedoCargada("alcanza")).toBe(true);
+    expect(quedoCargada("no-se-sabe")).toBe(false);
   });
 
   it("un grifo que no contesta no la deja colgada: al tope, no se pudo, y se puede volver a pedir después de la pausa", async () => {
@@ -171,5 +243,16 @@ describe("sinSaldoParaGrabar", () => {
   it("lo que ya frenaba sigue mandando", () => {
     const d = sinSaldoParaGrabar(diag({ nivel: "rojo", caso: "protocolo", casos: [{ caso: "protocolo", nivel: "rojo" }], pagador: "patrocinado" }), 0);
     expect(d).toMatchObject({ nivel: "rojo", caso: "protocolo" });
+  });
+  it("con la red lenta o el sello caro en amarillo, el aviso del saldo para guardar no se pierde: manda, y el otro queda en los casos", () => {
+    for (const otro of ["costo-alto", "rpc-caido", "saturada"] as const) {
+      const d = sinSaldoParaGrabar(diag({ nivel: "amarillo", caso: otro, casos: [{ caso: otro, nivel: "amarillo" }], pagador: "patrocinado", saldoXlm: null }), 0);
+      expect(d, otro).toMatchObject({ nivel: "amarillo", caso: "sin-saldo" });
+      expect(d.casos.map((c) => c.caso), otro).toEqual([otro, "sin-saldo"]);
+    }
+  });
+  it("sin el saldo leído (la red no contestó) igual avisa", () => {
+    const d = sinSaldoParaGrabar(diag({ nivel: "verde", caso: null, casos: [], pagador: "patrocinado", saldoXlm: null }), null);
+    expect(d).toMatchObject({ nivel: "amarillo", caso: "sin-saldo", saldoXlm: null });
   });
 });

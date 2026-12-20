@@ -1,4 +1,5 @@
 import { Account, Asset, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { senalConPlazo } from "../senal-con-plazo";
 
 /**
  * Cargar saldo de prueba a una cuenta que ya existe en la red de prueba.
@@ -20,6 +21,9 @@ export const MONTO_DE_RECARGA_XLM = "5000";
 /** La comisión que ofrece el pago de la puente, en stroops: cien veces la base, para que entre aunque la red esté llena. */
 const COMISION_DEL_PAGO = "10000";
 
+/** Cuánto vale el pago de la puente, contado desde la hora de la red en que el grifo la creó. */
+export const VIDA_DEL_PAGO_S = 300;
+
 export interface OpcionesDeRecarga {
   friendbotUrl: string;
   horizonUrl: string;
@@ -33,7 +37,15 @@ export interface OpcionesDeRecarga {
 }
 
 const dormirDeVerdad = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const conTope = (ms: number): { signal?: AbortSignal } => (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(ms) } : {});
+/** Con tope y con el respaldo para los Safari viejos (`senal-con-plazo.ts`). */
+const conTope = (ms: number): { signal: AbortSignal } => ({ signal: senalConPlazo(ms) });
+
+/** Una hora ISO de Horizon, en segundos; `null` si no es una hora. */
+function segundosDe(iso: unknown): number | null {
+  if (typeof iso !== "string") return null;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : null;
+}
 
 /** Carga `MONTO_DE_RECARGA_XLM` a `destino` desde una cuenta puente que crea el grifo. Lanza si algo no salió. */
 export async function recargarCuentaExistente(destino: string, o: OpcionesDeRecarga): Promise<void> {
@@ -48,14 +60,20 @@ export async function recargarCuentaExistente(destino: string, o: OpcionesDeReca
   if (!grifo.ok) throw new Error(`recarga: el grifo contestó ${grifo.status}`);
 
   // 2. La secuencia de la puente, que Horizon puede tardar un instante en mostrar.
+  // De paso, la hora de la red en que se creó la puente (`last_modified_time`): con ella vence el pago, no con el reloj
+  // del aparato, que puede estar corrido.
   let secuencia: string | null = null;
+  let horaDeLaRed: number | null = null;
   for (let i = 0; i < intentos && secuencia === null; i++) {
     if (i > 0) await dormir(700);
     try {
       const r = await fetchFn(`${o.horizonUrl}/accounts/${encodeURIComponent(puente)}`, conTope(10_000));
       if (r.ok) {
-        const cuerpo = (await r.json()) as { sequence?: unknown };
-        if (typeof cuerpo.sequence === "string" && /^\d+$/.test(cuerpo.sequence)) secuencia = cuerpo.sequence;
+        const cuerpo = (await r.json()) as { sequence?: unknown; last_modified_time?: unknown };
+        if (typeof cuerpo.sequence === "string" && /^\d+$/.test(cuerpo.sequence)) {
+          secuencia = cuerpo.sequence;
+          horaDeLaRed = segundosDe(cuerpo.last_modified_time);
+        }
       }
     } catch {
       /* se vuelve a preguntar */
@@ -66,9 +84,11 @@ export async function recargarCuentaExistente(destino: string, o: OpcionesDeReca
   // 3. El pago de la puente a la cuenta, firmado con la llave de la puente. Horizon contesta cuando ya entró. Con un 504,
   // o sin respuesta a tiempo, el pago no entró todavía pero sigue en camino: no se lo da por perdido, y quien llama
   // espera a ver el saldo (`esperarSaldo` en `saldo-de-prueba.ts`, la espera de `conFondos` en `anchor.ts`).
+  // El vencimiento sale de la hora de la red. Si no se supo, el pago no vence: es un pago de la red de prueba con una llave
+  // de un solo uso, y un reloj del aparato atrasado lo haría nacer vencido.
   const tx = new TransactionBuilder(new Account(puente, secuencia), { fee: COMISION_DEL_PAGO, networkPassphrase: o.passphrase })
     .addOperation(Operation.payment({ destination: destino, asset: Asset.native(), amount: MONTO_DE_RECARGA_XLM }))
-    .setTimeout(120)
+    .setTimebounds(0, horaDeLaRed === null ? 0 : horaDeLaRed + VIDA_DEL_PAGO_S)
     .build();
   tx.sign(par);
   const envio = await fetchFn(`${o.horizonUrl}/transactions`, {

@@ -1,6 +1,6 @@
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
-import { describe, expect, it, vi } from "vitest";
-import { MONTO_DE_RECARGA_XLM, type OpcionesDeRecarga, recargarCuentaExistente } from "./recarga-de-prueba";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MONTO_DE_RECARGA_XLM, type OpcionesDeRecarga, VIDA_DEL_PAGO_S, recargarCuentaExistente } from "./recarga-de-prueba";
 
 /**
  * La recarga de una cuenta que ya existe (#625): el grifo solo crea cuentas, así que crea una puente y la puente le paga a
@@ -17,7 +17,7 @@ interface Pedido {
   init?: { method?: string; body?: string };
 }
 
-function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSinRespuesta?: boolean } = {}) {
+function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSinRespuesta?: boolean; horaDeLaRed?: string } = {}) {
   const pedidos: Pedido[] = [];
   let preguntas = 0;
   const fetchFn = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
@@ -26,7 +26,7 @@ function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSi
     if (url.startsWith(`${HZ}/accounts/`)) {
       preguntas++;
       if (preguntas <= (o.cuentaTras ?? 0)) return { ok: false, status: 404, json: async () => ({}) };
-      return { ok: true, status: 200, json: async () => ({ sequence: "4242" }) };
+      return { ok: true, status: 200, json: async () => ({ sequence: "4242", ...(o.horaDeLaRed ? { last_modified_time: o.horaDeLaRed } : {}) }) };
     }
     if (url === `${HZ}/transactions` && init?.method === "POST" && o.envioSinRespuesta) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (url === `${HZ}/transactions` && init?.method === "POST") return { ok: (o.envio ?? 200) < 300, status: o.envio ?? 200, json: async () => ({}) };
@@ -37,7 +37,48 @@ function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSi
 
 const opciones = (fetchFn: typeof fetch, extra: Partial<OpcionesDeRecarga> = {}): OpcionesDeRecarga => ({ friendbotUrl: FB, horizonUrl: HZ, passphrase: PASS, fetchFn, dormir: async () => undefined, ...extra });
 
+/** El pago que se mandó a Horizon, leído de vuelta. */
+function pagoMandado(m: { pedidos: Pedido[] }) {
+  const envio = m.pedidos.find((p) => p.url === `${HZ}/transactions`);
+  return TransactionBuilder.fromXDR(new URLSearchParams(envio?.init?.body ?? "").get("tx") ?? "", PASS);
+}
+
 describe("recargarCuentaExistente", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("el pago vence con la hora de la red, no con el reloj del aparato: con el reloj dos horas atrasado igual entra", async () => {
+    // La red dice que la puente se creó a esta hora; el aparato cree que son dos horas antes.
+    const horaDeLaRed = "2026-12-20T15:00:00Z";
+    const enLaRed = Date.parse(horaDeLaRed) / 1000;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime((enLaRed - 2 * 3600) * 1000);
+    const m = mundo({ horaDeLaRed });
+    await recargarCuentaExistente(DESTINO, opciones(m.fetchFn));
+    const tx = pagoMandado(m);
+    expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
+  });
+
+  it("si no se sabe la hora de la red, el pago no vence (un reloj atrasado no lo hace nacer vencido)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2020, 0, 1));
+    const m = mundo();
+    await recargarCuentaExistente(DESTINO, opciones(m.fetchFn));
+    const tx = pagoMandado(m);
+    expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe("0");
+  });
+
+  it("cada pedido lleva su tope, aunque el navegador no traiga AbortSignal.timeout (Safari anterior al 16)", async () => {
+    const original = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true, writable: true });
+    try {
+      const m = mundo();
+      await recargarCuentaExistente(DESTINO, opciones(m.fetchFn));
+      expect(m.pedidos.length).toBeGreaterThanOrEqual(3);
+      for (const p of m.pedidos) expect((p.init as unknown as { signal?: unknown } | undefined)?.signal, p.url).toBeInstanceOf(AbortSignal);
+    } finally {
+      if (original) Object.defineProperty(AbortSignal, "timeout", original);
+    }
+  });
   it("el grifo crea la puente (no la cuenta), y la puente le paga a la cuenta lo que se carga, firmado por ella", async () => {
     const par = Keypair.random();
     const m = mundo();

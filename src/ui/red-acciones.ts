@@ -1,4 +1,4 @@
-import { type CasoRed, type DetalleDelPatrocinio, type Diagnostico, type Nivel, umbralesDe } from "../stellar/chequeo-red";
+import { type CasoRed, type DetalleDelPatrocinio, type Diagnostico, type Nivel, nivelYCaso, umbralesDe } from "../stellar/chequeo-red";
 import type { NetworkName } from "../stellar/config";
 import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
 
@@ -179,9 +179,12 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
   if (d.nivel === "amarillo") {
     // Una cuenta de Google o de correo en Prueba a la que no se le pudo cargar saldo (#625): el sello lo cubre Pollar, la
     // grabación quizá no. Se dice antes del toque, con cargar saldo de prueba como única acción de la caja. No frena.
-    if (d.caso === "sin-saldo" && d.pagador === "patrocinado") {
+    // Si además hay otro aviso amarillo (la red lenta, el sello caro), van juntos en la misma caja: primero el del saldo,
+    // que es el que deja un sorteo sin guardar.
+    if (d.casos.some((x) => x.caso === "sin-saldo" && x.nivel === "amarillo") && d.pagador === "patrocinado") {
       const conGrifo = c.red === "testnet" && c.grifo && c.sinPagoPropio !== true;
-      return { ...sinPanel(), nivel: "amarillo", caso: d.caso, frase: "redSinSaldoGrabar", secundarias: conGrifo ? ["cargar-saldo"] : [] };
+      const otro = nivelYCaso(d.casos.filter((x) => x.nivel === "amarillo" && x.caso !== "sin-saldo")).caso;
+      return { ...sinPanel(), nivel: "amarillo", caso: "sin-saldo", frase: "redSinSaldoGrabar", ...(otro ? { aparte: FRASE_AMARILLA[otro] } : {}), secundarias: conGrifo ? ["cargar-saldo"] : [] };
     }
     return {
       ...sinPanel(),

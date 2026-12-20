@@ -175,7 +175,7 @@ export async function fundWithFriendbot(address: string): Promise<void> {
   if (!grifo || grifoApagado) return;
   try {
     // Con tope: un grifo que no contesta no puede dejar colgado a quien espera la carga.
-    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`, { signal: AbortSignal.timeout(TOPE_DEL_GRIFO_MS) });
+    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`, conTope(TOPE_DEL_GRIFO_MS));
     if (res.status === 400) {
       // "La cuenta ya existe": el grifo no le puso nada, y se la carga por la puente.
       const { recargarCuentaExistente } = await import("./recarga-de-prueba");
@@ -192,12 +192,24 @@ export async function fundWithFriendbot(address: string): Promise<void> {
 export const TOPE_DEL_GRIFO_MS = 20_000;
 
 /**
+ * Un tope para un pedido que también anda en los Safari anteriores al 16, que no traen `AbortSignal.timeout`: ahí se arma
+ * con un `AbortController`. Es lo mismo que `senal-con-plazo.ts`, escrito acá para no sumarle un módulo a la página del
+ * celular de quien participa, que también trae este archivo.
+ */
+function conTope(ms: number): { signal: AbortSignal } {
+  if (typeof AbortSignal.timeout === "function") return { signal: AbortSignal.timeout(ms) };
+  const control = new AbortController();
+  setTimeout(() => control.abort(new DOMException("The operation timed out.", "TimeoutError")), ms);
+  return { signal: control.signal };
+}
+
+/**
  * Si la cuenta ya existe en la red: `false` con el 404 de Horizon, `null` si no se sabe. Sirve para no pedirle al grifo
  * que cree una cuenta de Google o de correo que Pollar todavía está creando.
  */
 export async function cuentaExiste(address: string): Promise<boolean | null> {
   try {
-    const res = await fetch(`${horizonBase()}/accounts/${encodeURIComponent(address)}`, { signal: AbortSignal.timeout(12_000) });
+    const res = await fetch(`${horizonBase()}/accounts/${encodeURIComponent(address)}`, conTope(12_000));
     if (res.status === 404) return false;
     return res.ok ? true : null;
   } catch {

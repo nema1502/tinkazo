@@ -50,6 +50,22 @@ describe("fundWithFriendbot", () => {
     expect(w.TOPE_DEL_GRIFO_MS).toBeLessThanOrEqual(20_000);
   });
 
+  it("en un navegador sin AbortSignal.timeout (Safari anterior al 16) el grifo igual se pide, con su tope", async () => {
+    const original = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true, writable: true });
+    try {
+      const w = await cargar("");
+      await expect(w.fundWithFriendbot(DIR)).resolves.toBeUndefined();
+      expect(fetchFalso).toHaveBeenCalledTimes(1);
+      const init = fetchFalso.mock.calls[0]?.[1] as { signal?: unknown } | undefined;
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      fetchFalso.mockResolvedValueOnce({ ok: false, status: 404 });
+      expect(await w.cuentaExiste(DIR)).toBe(false);
+    } finally {
+      if (original) Object.defineProperty(AbortSignal, "timeout", original);
+    }
+  });
+
   it("?grifo=0: no hace nada y no llama a la red", async () => {
     const w = await cargar("?grifo=0");
     await expect(w.fundWithFriendbot(DIR)).resolves.toBeUndefined();
