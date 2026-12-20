@@ -1,0 +1,48 @@
+/* El carretón (#626). El paso: ruedas que giran a la par del piso, la yunta y el carretero a paso vivo. La llegada: otro
+   carretón en espejo y los saós en alto. Solo transform y opacity. */
+
+.v-postal[data-escena="carreton"] .v-c-otro { scale: -1 1; transform-origin: calc(29.7 * var(--f)) 0; }
+
+/* El paso. Una vuelta de rueda cada 4,71 s: una circunferencia de 28 filas a 6 filas por segundo. */
+.v-postal[data-rol="paso"][data-escena="carreton"] .v-c-rueda { animation: v-gira 4.71s linear infinite; }
+.v-postal[data-rol="paso"][data-escena="carreton"] .v-c-buey .v-cuadros,
+.v-postal[data-rol="paso"][data-escena="carreton"] .v-c-carretero .v-cuadros { animation: v-cuadros 1s steps(2) infinite; }
+.v-postal[data-rol="paso"][data-escena="carreton"] .v-c-buey { animation: v-c-cabecea 1s ease-in-out infinite; }
+.v-postal[data-rol="paso"][data-escena="carreton"] .v-c-buey-2 { animation-delay: -0.5s; }
+.v-postal[data-rol="paso"][data-escena="carreton"] .v-c-buey-2 .v-cuadros { animation-delay: -0.5s; }
+.v-postal[data-rol="paso"][data-escena="carreton"] .v-c-sao { animation: v-c-mece 1s ease-in-out infinite; }
+.v-postal[data-rol="paso"][data-escena="carreton"] .v-polvo-rueda i { animation: v-c-polvo 2.1s ease-out infinite; }
+/* El suceso: los dos bueyes sacuden la cabeza a la vez y el yugo se mece. */
+.v-postal[data-rol="paso"][data-escena="carreton"]:not([data-sin-suceso]) .v-c-buey { animation: v-c-cabecea 1s ease-in-out infinite, v-c-sacude 0.7s ease-in-out calc(4s + var(--t0, 0s)) 1; }
+.v-postal[data-rol="paso"][data-escena="carreton"]:not([data-sin-suceso]) .v-c-yugo { animation: v-c-sacude 0.7s ease-in-out calc(4s + var(--t0, 0s)) 1; }
+
+.v-polvo-rueda i {
+  position: absolute; left: calc(7.4 * var(--f)); top: calc(19 * var(--f)); width: calc(0.9 * var(--f)); height: calc(0.9 * var(--f));
+  border-radius: 50%; background: var(--v-luz); opacity: 0;
+}
+.v-polvo-rueda i:nth-child(2) { animation-delay: 0.7s !important; }
+.v-polvo-rueda i:nth-child(3) { animation-delay: 1.4s !important; }
+
+@keyframes v-c-cabecea { 0%, 100% { rotate: -1.5deg; } 50% { rotate: 1.5deg; } }
+@keyframes v-c-mece { 0%, 100% { rotate: -2deg; } 50% { rotate: 2deg; } }
+@keyframes v-c-sacude { 0%, 100% { rotate: 0deg; } 20% { rotate: 7deg; } 45% { rotate: -6deg; } 70% { rotate: 4deg; } }
+@keyframes v-c-polvo { 0% { transform: translate(0, 0) scale(0.4); opacity: 0.9; } 100% { transform: translate(calc(-3 * var(--f)), calc(-2.2 * var(--f))) scale(1.4); opacity: 0; } }
+
+/* La llegada. El carretón se para con un rebote, entra el otro y frena a 6 filas, y los carreteros levantan el saó. */
+.v-franja:not([data-fase="casi"]) .v-postal[data-escena="carreton"] :is(.v-c-otro, .v-c-aro) { display: none; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="carreton"] .v-c-grupo:not(.v-c-otro) { animation: v-rebote 0.3s ease-out calc(0s + var(--ya, 0s)) both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="carreton"] .v-c-otro { animation: v-c-entra 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) calc(0s + var(--ya, 0s)) both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="carreton"] .v-c-sao {
+  translate: 0 calc(-2 * var(--f)); rotate: -15deg;
+  animation: v-c-saluda 0.4s ease-out calc(0.8s + var(--ya, 0s)) both, v-c-arriba 2s ease-in-out calc(1.2s + var(--ya, 0s)) infinite;
+}
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="carreton"] .v-c-aro { animation: v-aro 1s ease-in-out calc(0.8s + var(--ya, 0s)) infinite both; }
+@keyframes v-c-entra { from { translate: calc(40 * var(--f)) 0; } to { translate: 0 0; } }
+@keyframes v-c-saluda { from { translate: 0 0; rotate: 0deg; } to { translate: 0 calc(-2 * var(--f)); rotate: -15deg; } }
+@keyframes v-c-arriba { 0%, 100% { translate: 0 calc(-2 * var(--f)); rotate: -15deg; } 50% { translate: 0 calc(-0.9 * var(--f)); rotate: -7deg; } }
+
+/* El ícono del botón: el saó que se mece al paso y, en Ya casi, sube y gira como quien saluda. */
+.v-ico-sao { animation: v-ico-mece 1.2s ease-in-out infinite; }
+.espera-viva[data-fase="casi"] .v-ico-sao { animation: v-ico-saluda 1.5s ease-in-out infinite; }
+@keyframes v-ico-mece { 0%, 100% { rotate: -6deg; } 50% { rotate: 6deg; } }
+@keyframes v-ico-saluda { 0%, 100% { translate: 0 0; rotate: 0deg; } 40%, 60% { translate: 0 -18%; rotate: -15deg; } }

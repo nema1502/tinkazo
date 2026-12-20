@@ -221,7 +221,7 @@ export function showGameCard(
   el.innerHTML =
     `<div class="gc-fondo" aria-hidden="true"></div>` +
     (espera
-      ? `<p class="gc-graba" role="status"><span>${esc(t(textoDeEspera))}</span>${puntosDeEspera()}</p>`
+      ? `<p class="gc-graba" role="status"><span>${esc(t(textoDeEspera))}</span>${puntosDeEspera(game)}</p>`
       : "") +
     `<div class="gc-caja">${caja(game, people, prizes, premio, orden, stand, motor, encadena, placa)}</div>` +
     // En la vista de espectador no hay Saltar: saltada mientras se graba, largaba sin la cuenta y antes que la sala.

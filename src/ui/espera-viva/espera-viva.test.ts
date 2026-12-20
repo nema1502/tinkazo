@@ -70,7 +70,25 @@ describe("sin una versión elegida, la espera de siempre", () => {
   });
 });
 
-describe.each(VERSIONES_DE_ESPERA)("la versión %s", (version) => {
+/** Las versiones de la primera tanda. El viaje al juego tiene sus propias pruebas (`viaje/viaje.test.ts`). */
+const DE_LA_PRIMERA_TANDA = VERSIONES_DE_ESPERA.filter((v) => v !== "viaje");
+
+describe("el viaje al juego", () => {
+  it("nunca lleva el aguayo ni el brillo de la primera tanda", async () => {
+    const m = await conDireccion("?espera=viaje");
+    await m.cargarEsperaViva();
+    const boton = document.createElement("button");
+    const reloj = document.createElement("div");
+    document.body.append(boton, reloj);
+    m.pintarEspera(boton, "Falta un momento", "espMomento", "boton", { s: 30, ronda: 25_000_000, juego: "race" });
+    m.pintarEspera(reloj, "Falta un momento", "espMomento", "reloj", { s: 30, ronda: 25_000_000, juego: "race" });
+    document.body.insertAdjacentHTML("beforeend", m.puntosDeEspera("race"));
+    expect(document.querySelectorAll(".espera-viva[data-version='viaje']").length).toBe(3);
+    expect(document.querySelector(".ea-tejido, .ea-brillo")).toBeNull();
+  });
+});
+
+describe.each(DE_LA_PRIMERA_TANDA)("la versión %s", (version) => {
   it("en el botón: la frase sigue entera y la animación va antes, escondida para el lector y sin texto", async () => {
     const m = await conDireccion(`?espera=${version}`);
     await m.cargarEsperaViva();

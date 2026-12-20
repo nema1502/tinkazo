@@ -1,0 +1,29 @@
+/* La fiesta de la piñata (#626). La piñata se mece como un péndulo desde el nudo, 7 grados, y nunca gira sobre sí misma.
+   De noche titilan cuatro estrellitas. En la llegada la soga se tensa, sube 2 filas y baja con rebote. */
+
+.v-soga { fill: none; stroke: var(--ink); stroke-width: var(--t); vector-effect: non-scaling-stroke; }
+.v-f-estrella { position: absolute; width: calc(1.4 * var(--f)); height: calc(1.4 * var(--f)); display: var(--v-noche, none); }
+.v-f-estrella > svg { display: block; width: 100%; height: 100%; }
+.v-f-luz { position: absolute; left: 0; top: calc(0.8 * var(--f)); width: calc(3 * var(--f)); height: calc(4 * var(--f)); z-index: 3; background: var(--v-luz); opacity: 0; }
+
+.v-postal[data-rol="paso"][data-escena="fiesta"] .v-f-pendulo { animation: v-f-mece 2.4s ease-in-out infinite; }
+.v-postal[data-escena="fiesta"] .v-f-estrella { animation: v-f-titila 2.4s ease-in-out var(--k, 0s) infinite; }
+/* El suceso: una ráfaga hace ondear la guirnalda entera de una vez. */
+.v-postal[data-rol="paso"][data-escena="fiesta"]:not([data-sin-suceso]) .v-f-guirnalda { animation: v-f-ondea 0.8s ease-in-out calc(4s + var(--t0, 0s)) 1; }
+@keyframes v-f-mece { 0%, 100% { rotate: -7deg; } 50% { rotate: 7deg; } }
+@keyframes v-f-titila { 0%, 100% { opacity: 0.35; scale: 0.8; } 50% { opacity: 1; scale: 1; } }
+@keyframes v-f-ondea { 0%, 100% { translate: 0 0; } 30% { translate: 0 calc(0.6 * var(--f)); } 65% { translate: 0 calc(-0.4 * var(--f)); } }
+
+.v-franja:not([data-fase="casi"]) .v-postal[data-escena="fiesta"] :is(.v-f-aro, .v-f-luz) { display: none; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="fiesta"] .v-f-cuerpo { animation: v-f-tensa 0.8s cubic-bezier(0.3, 0.7, 0.4, 1) calc(0s + var(--ya, 0s)) both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="fiesta"] .v-f-guirnalda { animation: v-f-ondea 1s ease-in-out calc(0s + var(--ya, 0s)) 1; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="fiesta"] .v-f-luz { animation: v-f-cruza 1s ease-in-out calc(0s + var(--ya, 0s)) 1 both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="fiesta"] .v-f-aro { animation: v-aro 1s ease-in-out calc(0.8s + var(--ya, 0s)) infinite both; }
+@keyframes v-f-tensa { 0% { translate: 0 0; } 37% { translate: 0 calc(-2 * var(--f)); } 75% { translate: 0 calc(0.4 * var(--f)); } 100% { translate: 0 0; } }
+@keyframes v-f-cruza { 0% { transform: translateX(0); opacity: 0.3; } 100% { transform: translateX(110cqw); opacity: 0.3; } }
+
+/* El ícono del botón. */
+.v-ico-pinata { transform-origin: 50% 0; animation: v-ico-pendulo 1.4s ease-in-out infinite; }
+.espera-viva[data-fase="casi"] .v-ico-pinata { animation: v-ico-baja 1.4s cubic-bezier(0.3, 0.7, 0.4, 1) infinite; }
+@keyframes v-ico-pendulo { 0%, 100% { rotate: -8deg; } 50% { rotate: 8deg; } }
+@keyframes v-ico-baja { 0% { translate: 0 -14%; } 45% { translate: 0 4%; } 65%, 100% { translate: 0 0; } }

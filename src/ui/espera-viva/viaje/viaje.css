@@ -1,0 +1,233 @@
+/*
+ * El viaje al juego (#626): la franja, sus capas, la viajera, las parabas, el rótulo, el cambio de postal y la llegada.
+ *
+ * Todo se mide en filas: la franja tiene 24 de alto (`--f`, desde el alto del contenedor `.ea-escena`), y lo de los
+ * costados va en porcentaje del ancho. Solo se mueven transform y opacity, sobre cajas HTML con su SVG quieto adentro.
+ * Sin desenfoque, degradados suaves ni mezclas del navegador: los colores salen ya calculados de `colores.ts`. El estilo
+ * de base de cada pieza es su cuadro quieto, y las animaciones lo ponen en marcha.
+ */
+
+.espera-viva[data-version="viaje"] i { display: block; }
+.espera-viva[data-version="viaje"] .ea-escena { overflow: hidden; contain: layout paint; }
+.espera-viva[data-version="viaje"] svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* ------------------------------------------------------------------ los lugares */
+
+.espera-reloj > .espera-viva[data-version="viaje"] { height: max(1.1em, 76px); }
+.espera-sigue > .espera-viva[data-lugar="linea"][data-version="viaje"] { height: clamp(76px, 12vh, 150px); }
+.cortina > .espera-viva[data-lugar="linea"][data-version="viaje"] { height: clamp(72px, 10vh, 120px); }
+/* En el celular de quien mira la franja va a lo ancho. Acostado, sin lugar, se esconde. */
+.espectador .espera-reloj > .espera-viva[data-version="viaje"] { width: min(calc(100vw - 32px), 100%); height: clamp(76px, 16svh, 150px); }
+@media (max-height: 479px) {
+  .espectador .espera-reloj > .espera-viva[data-version="viaje"] { display: none; }
+}
+/* En el botón, el ícono del juego que viene, sin el fondo que brilla. */
+.espera-viva[data-version="viaje"][data-lugar="boton"] { width: 40px; }
+/* El botón se pausa mientras lo tapa la espera en grande. */
+body:has(> .espera) .espera-viva[data-version="viaje"][data-lugar="boton"] * { animation-play-state: paused !important; }
+/* Con colores forzados la escena se desarma: no se dibuja. El texto queda igual. */
+@media (forced-colors: active) {
+  .espera-viva[data-version="viaje"] { display: none !important; }
+}
+
+/* Los íconos: se ve solo el del juego que viene. Solo tinta y magenta. */
+.v-icono { display: none; position: absolute; inset: 0; }
+.espera-viva[data-icono="carreton"] .v-icono[data-de="carreton"],
+.espera-viva[data-icono="toborochi"] .v-icono[data-de="toborochi"],
+.espera-viva[data-icono="comparsa"] .v-icono[data-de="comparsa"],
+.espera-viva[data-icono="cordillera"] .v-icono[data-de="cordillera"],
+.espera-viva[data-icono="patio"] .v-icono[data-de="patio"],
+.espera-viva[data-icono="fiesta"] .v-icono[data-de="fiesta"] { display: block; }
+.v-ico { display: block; position: absolute; inset: 0; }
+.v-ico .v-borde { stroke-width: 2px; }
+/* La línea de la tarjeta del juego, sobre la foto oscura: solo el ícono, en crema y magenta. En los demás, solo la franja. */
+.gc-graba .espera-viva[data-version="viaje"] .v-franja { display: none; }
+.espera-viva[data-version="viaje"][data-lugar="linea"]:not(.gc-graba *) .v-icono { display: none !important; }
+
+/* ------------------------------------------------------------------ la franja */
+
+.v-franja {
+  --f: calc(100cqh / 24);
+  --t: max(2px, calc(100cqh / 48));
+  --viajera: 28%;
+  position: absolute; inset: 0 calc(0.6 * var(--f)) calc(0.6 * var(--f)) 0;
+  background: var(--paper);
+  box-shadow: calc(0.6 * var(--f)) calc(0.6 * var(--f)) 0 var(--ink);
+  overflow: hidden;
+}
+/* El marco de tinta, encima de todo. */
+.v-franja::after { content: ""; position: absolute; inset: 0; z-index: 9; border: max(2px, calc(0.5 * var(--f))) solid var(--ink); pointer-events: none; }
+/* La franja angosta del celular: el protagonista al 68 % y la viajera al 22 %. */
+@container (max-aspect-ratio: 34 / 10) {
+  .v-franja { --viajera: 22%; }
+  .v-prota { --ancla: 68 !important; }
+}
+.v-piso-liso { position: absolute; left: 0; right: 0; top: calc(21 * var(--f)); bottom: 0; background: var(--v-arena); border-top: var(--t) solid var(--ink); }
+.v-postales { position: absolute; inset: 0; }
+
+/* ------------------------------------------------------------------ las postales */
+
+.v-postal { position: absolute; inset: 0; overflow: hidden; background: var(--v-cielo, var(--paper)); }
+.v-postal[data-estado="prepara"] { visibility: hidden; }
+.v-postal[data-estado="prepara"], .v-postal[data-estado="prepara"] * { animation-play-state: paused !important; }
+.v-postal[data-estado="ve"] { animation: v-entra 0.6s ease-out both; }
+.v-postal[data-estado="ve"][data-entrada="rapida"] { animation-duration: 0.3s; }
+.v-postal[data-estado="ve"][data-entrada="no"] { animation: none; }
+.v-postal[data-estado="sale"] { animation: v-sale 0.6s ease-in both; pointer-events: none; }
+@keyframes v-entra { from { opacity: 0; } to { opacity: 1; } }
+@keyframes v-sale { from { opacity: 1; } to { opacity: 0; } }
+
+/* Las capas que corren: cada una es una tira del ancho de la franja más una baldosa, y corre una baldosa exacta por
+   vuelta. Va en dos cajas: la de adentro corre en bucle y en Ya casi se pausa donde estaba, y la de afuera frena una
+   sola vez, con una curva que arranca a la misma velocidad que traía. */
+.v-capa { position: absolute; inset: 0; pointer-events: none; }
+.v-fondo { z-index: 1; }
+.v-medio { z-index: 2; }
+.v-piso { z-index: 3; }
+.v-frena, .v-corre { position: absolute; top: 0; left: 0; height: 100%; }
+.v-corre > svg { height: 100%; width: calc(var(--largo) * var(--f)); }
+.v-corre { will-change: transform; animation: v-corre calc(var(--b) / var(--vel) * 1s) linear infinite; }
+@keyframes v-corre { to { transform: translateX(calc(var(--b) * var(--f) * -1)); } }
+.v-franja[data-fase="casi"] .v-corre { animation-play-state: paused; }
+.v-franja[data-fase="casi"]:not([data-hecha]) .v-frena { animation: v-frena 0.3s cubic-bezier(0.33, 1, 0.68, 1) both; }
+@keyframes v-frena { to { transform: translateX(calc(var(--vel) * var(--f) * -0.1)); } }
+.v-franja[data-hecha] .v-corre { animation: none; }
+
+/* El protagonista: 30 filas de ancho y 20 de alto, con la base en la fila 21, anclado en un porcentaje del ancho. */
+.v-prota { position: absolute; z-index: 4; left: calc(var(--ancla, 64) * 1% - 15 * var(--f)); top: var(--f); width: calc(30 * var(--f)); height: calc(20 * var(--f)); }
+.v-prota-a { position: absolute; inset: 0; }
+.v-p {
+  position: absolute; display: block;
+  left: calc(var(--x) * var(--f)); top: calc(var(--y) * var(--f)); width: calc(var(--w) * var(--f)); height: calc(var(--h) * var(--f));
+  transform-origin: calc(var(--ox) * var(--f)) calc(var(--oy) * var(--f));
+}
+/* Las figuras de varios cuadros: una tira en una ventana recortada que salta con steps(). */
+.v-tira { overflow: hidden; }
+.v-cuadros { display: block; position: absolute; top: 0; left: 0; height: 100%; width: calc(var(--n, 2) * 100%); }
+@keyframes v-cuadros { to { transform: translateX(-100%); } }
+@keyframes v-gira { to { rotate: 360deg; } }
+@keyframes v-rebote { 0%, 100% { translate: 0 0; } 45% { translate: 0 calc(0.5 * var(--f)); } }
+
+/* ------------------------------------------------------------------ los colores de las figuras */
+
+.f-monte { fill: var(--v-monte); } .f-monte-2 { fill: var(--v-monte-2); } .f-tierra { fill: var(--v-tierra); } .f-madera { fill: var(--v-madera); }
+.f-arena { fill: var(--v-arena); } .f-adobe { fill: var(--v-adobe); } .f-paja { fill: var(--v-paja); } .f-roca { fill: var(--v-roca); }
+.f-roca-2 { fill: var(--v-roca-2); } .f-agua { fill: var(--v-agua); } .f-nieve { fill: var(--v-nieve); } .f-luz { fill: var(--v-luz); }
+.f-tronco { fill: var(--v-tronco); } .f-pimpollo { fill: var(--v-pimpollo); } .f-bractea { fill: var(--v-bractea); } .f-gris { fill: var(--v-gris); }
+.f-fachada-a { fill: var(--v-fachada-a); } .f-fachada-b { fill: var(--v-fachada-b); } .f-fachada-c { fill: var(--v-fachada-c); } .f-fachada-d { fill: var(--v-fachada-d); }
+.f-magenta { fill: var(--magenta); } .f-orange { fill: var(--orange); } .f-teal { fill: var(--teal); } .f-yellow { fill: var(--yellow); } .f-purple { fill: var(--purple); }
+.f-ink { fill: var(--ink); } .f-paper { fill: var(--paper); } .f-condor { fill: #191919; }
+.f-sombra { fill: var(--ink); opacity: 0.15; }
+.v-huella { opacity: 0.3; }
+.v-de-dia { display: var(--v-dia, inline); }
+.v-de-noche { display: var(--v-noche, none); }
+
+/* El trazo: tinta en los dos temas (crema en el oscuro), de media fila y nunca menos de 2 px. El borde se dibuja debajo
+   de los rellenos con el doble de ancho, así se ve solo su mitad de afuera. El halo de papel y la sombra dura van
+   detrás, como en una calcomanía. */
+.v-borde { fill: none; stroke: var(--ink); stroke-width: calc(var(--t) * 2); stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.v-halo { fill: none; stroke: var(--paper); stroke-width: calc(var(--t) * 3.5); stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.v-sombra { fill: var(--ink); stroke: var(--ink); stroke-width: calc(var(--t) * 3.5); stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.v-linea { fill: none; stroke: var(--ink); stroke-width: var(--t); vector-effect: non-scaling-stroke; }
+.v-junta-trazo { fill: none; stroke: var(--ink); stroke-width: 1px; opacity: 0.45; vector-effect: non-scaling-stroke; }
+.v-junta { opacity: 0.4; }
+/* Lo que mide menos de una fila no se ve desde el fondo: donde la franja es chica, se esconde. */
+@container (max-height: 110px) {
+  .v-fino { display: none; }
+}
+
+/* ------------------------------------------------------------------ el brillo plano */
+
+/* Aros planos: tres anillos del mismo color al 30, 18 y 8 %, separados 1,5 filas. */
+.v-aro { fill: none; stroke: var(--magenta); stroke-width: max(2px, calc(var(--f) * 0.6)); vector-effect: non-scaling-stroke; }
+.v-aro:nth-child(1) { opacity: 0.3; } .v-aro:nth-child(2) { opacity: 0.18; } .v-aro:nth-child(3) { opacity: 0.08; }
+@keyframes v-aro { 0%, 100% { scale: 0.92; opacity: 0.7; } 50% { scale: 1.08; opacity: 1; } }
+/* Chispas de cuatro puntas: magenta en claro y crema en oscuro. Aparecen y se apagan. */
+.f-chispa { fill: var(--magenta); }
+:root[data-theme="dark"] .f-chispa { fill: var(--ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .f-chispa { fill: var(--ink); } }
+.v-chispa { opacity: 0; }
+@keyframes v-chispa { 0%, 70%, 100% { opacity: 0; scale: 0.3; } 80% { opacity: 1; scale: 1; } 90% { opacity: 0; scale: 0.6; } }
+.espera-viva[data-liviana] :is(.v-chispa, .v-polvo-rueda, .v-polvo) { display: none; }
+
+/* ------------------------------------------------------------------ la viajera */
+
+.v-viajera { position: absolute; z-index: 5; left: var(--viajera); top: calc(21.5 * var(--f)); width: 0; height: 0; }
+.v-v-cuerpo { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.v-v-sombra { position: absolute; left: calc(-5 * var(--f)); top: calc(-0.6 * var(--f)); width: calc(10 * var(--f)); height: calc(1.2 * var(--f)); border-radius: 50%; background: var(--ink); opacity: 0.22; }
+.v-polvo i { position: absolute; left: calc(-6.5 * var(--f)); top: calc(-1.4 * var(--f)); width: calc(1.1 * var(--f)); height: calc(1.1 * var(--f)); border-radius: 50%; background: var(--v-luz); opacity: 0; }
+.v-saluda, .v-parada { opacity: 0; }
+/* El trote: dos cuadros cada 0,18 s, con un rebote de media fila, la sombra que se achica y el polvo que queda atrás. */
+.v-franja:not([data-fase="casi"]) .v-trote .v-cuadros { animation: v-cuadros 0.36s steps(2) infinite; }
+.v-franja:not([data-fase="casi"]) .v-v-cuerpo { animation: v-trote 0.36s ease-in-out infinite; }
+.v-franja:not([data-fase="casi"]) .v-v-sombra { animation: v-v-sombra 0.36s ease-in-out infinite; }
+.v-franja:not([data-fase="casi"]) .v-polvo i { animation: v-v-polvo 0.72s ease-out infinite; }
+.v-franja:not([data-fase="casi"]) .v-polvo i:nth-child(2) { animation-delay: 0.24s; }
+.v-franja:not([data-fase="casi"]) .v-polvo i:nth-child(3) { animation-delay: 0.48s; }
+@keyframes v-trote { 0%, 50%, 100% { translate: 0 0; } 25%, 75% { translate: 0 calc(-0.5 * var(--f)); } }
+@keyframes v-v-sombra { 0%, 50%, 100% { scale: 1; } 25%, 75% { scale: 0.82 1; } }
+@keyframes v-v-polvo { 0% { transform: translate(0, 0) scale(0.4); opacity: 0.8; } 100% { transform: translate(calc(-3 * var(--f)), calc(-1.4 * var(--f))) scale(1.3); opacity: 0; } }
+/* En la llegada se planta (se inclina 4 grados hacia atrás y vuelve) y saluda en dos cuadros de 0,5 s. Nunca festeja. */
+.v-franja[data-fase="casi"] .v-trote { opacity: 0; }
+.v-franja[data-fase="casi"] .v-saluda { opacity: 1; }
+.v-franja[data-fase="casi"] .v-saluda .v-cuadros { animation: v-cuadros 1s steps(2) infinite; }
+.v-franja[data-fase="casi"]:not([data-hecha]) .v-v-cuerpo { animation: v-planta 0.4s ease-out both; }
+@keyframes v-planta { 0%, 100% { rotate: 0deg; } 40% { rotate: -4deg; } }
+/* Quieta: parada, y en Ya casi con la pata arriba. */
+.espera-viva[data-quieta] .v-trote { opacity: 0; }
+.espera-viva[data-quieta] .v-franja:not([data-fase="casi"]) .v-parada { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .v-franja:not([data-fase="casi"]) .v-trote { opacity: 0; }
+  .v-franja:not([data-fase="casi"]) .v-parada { opacity: 1; }
+  .v-parabas { display: none; }
+}
+
+/* ------------------------------------------------------------------ las parabas */
+
+/* Cruzan de izquierda a derecha en 0,9 s por las filas 2 a 8, haciendo un arco de dos filas en cinco pasos. Salen de
+   detrás de la viajera y se van adelante. La segunda va 0,15 s detrás y una fila más abajo. Nunca se posan. */
+.v-parabas { position: absolute; z-index: 7; left: 0; top: calc(2 * var(--f)); width: 100%; height: calc(8 * var(--f)); pointer-events: none; }
+.v-vuelo { position: absolute; left: calc(var(--viajera) - 6 * var(--f)); top: 0; width: 100%; height: 100%; opacity: 0; }
+.v-paraba .v-cuadros { animation: v-cuadros 0.24s steps(2) infinite; }
+.v-parabas[data-vuelo="a"] .v-vuelo { animation: v-vuela-a 0.9s linear both; }
+.v-parabas[data-vuelo="b"] .v-vuelo { animation: v-vuela-b 0.9s linear both; }
+.v-parabas[data-vuelo] .v-vuelo-2 { animation-delay: 0.15s; }
+@keyframes v-vuela-a {
+  0% { transform: translate(0, calc(1 * var(--f))); opacity: 1; }
+  25% { transform: translate(25%, 0); }
+  50% { transform: translate(50%, calc(-1 * var(--f))); }
+  75% { transform: translate(75%, 0); }
+  99% { transform: translate(100%, calc(1 * var(--f))); opacity: 1; }
+  100% { transform: translate(100%, calc(1 * var(--f))); opacity: 0; }
+}
+@keyframes v-vuela-b {
+  0% { transform: translate(0, calc(1 * var(--f))); opacity: 1; }
+  25% { transform: translate(25%, 0); }
+  50% { transform: translate(50%, calc(-1 * var(--f))); }
+  75% { transform: translate(75%, 0); }
+  99% { transform: translate(100%, calc(1 * var(--f))); opacity: 1; }
+  100% { transform: translate(100%, calc(1 * var(--f))); opacity: 0; }
+}
+
+/* ------------------------------------------------------------------ el rótulo */
+
+/* El nombre del lugar, como el título de un nivel: una calcomanía arriba a la izquierda, en mayúsculas, girada 2 grados.
+   Es contenido de la hoja de estilos: no está en el texto de la caja y el lector no lo lee. */
+.v-rotulo { position: absolute; z-index: 6; left: calc(1.4 * var(--f)); top: calc(1.2 * var(--f)); rotate: -2deg; transform-origin: 0 0; }
+.v-rotulo::before {
+  content: attr(data-rotulo); display: block; white-space: nowrap;
+  font-size: max(12px, min(13.5cqh, 3.4cqw)); font-weight: 900; line-height: 1.05; letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--ink); background: var(--card); border: var(--t) solid var(--ink); box-shadow: calc(0.4 * var(--f)) calc(0.4 * var(--f)) 0 var(--ink);
+  padding: 0.12em 0.4em 0.1em;
+}
+.v-postal[data-estado="ve"]:not([data-entrada="no"]) .v-rotulo { animation: v-rotulo 0.3s cubic-bezier(0.3, 1.4, 0.6, 1) both; }
+@keyframes v-rotulo { from { scale: 0.85; opacity: 0; } to { scale: 1; opacity: 1; } }
+/* En Ya casi solo se lee Ya casi: la llegada no lleva rótulo. */
+.v-franja[data-fase="casi"] .v-rotulo, .v-franja[data-hecha] .v-rotulo { display: none; }
+@container (max-height: 88px) {
+  .v-rotulo { display: none; }
+}
+
+/* ------------------------------------------------------------------ quieta */
+
+.espera-viva[data-version="viaje"][data-quieta] .v-parabas { display: none; }
