@@ -16,6 +16,7 @@ import { type EquipoDeSala, type EstadoDeConexion, type Sala, cerrarSala, crearS
 import { cambiarEstadoEnSala, configurarRegistro, quitarEquipoEnSala } from "../sala/equipos";
 import { type NetworkName, accountUrl, hayModoOficial, network, txUrl } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
+import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { type DatosDePantalla, type DepsDePantalla, type PantallaDelStand, crearPantallaDelStand } from "./pantalla-stand";
 import { pintarQr, precargarQr } from "./qr";
 import { listaBloqueada, setList } from "./participants";
@@ -128,7 +129,10 @@ export function depsReales(): DepsDelPanel {
   return {
     tx: t,
     cuentaDeLaSesion: () => activeWallet()?.address ?? null,
-    cuentaDeGoogle: () => (activeWallet() as { submitsItself?: boolean } | null)?.submitsItself === true,
+    // La sesión propia (el Google de Tinkazo) no es una billetera y tampoco da cupones en Oficial: cuenta como cuenta de Google.
+    cuentaDeGoogle: () =>
+      (activeWallet() as { submitsItself?: boolean } | null)?.submitsItself === true ||
+      ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()),
     entrar: (volverA, billetera) =>
       void import("./wallet-ui").then((m) => m.openPicker({ volverA: volverA ?? document.getElementById("eq-abrir") ?? undefined, ...(billetera ? { otras: true } : {}) })),
     pasarAPrueba: () => import("./modo-ui").then((m) => m.pasarAModo("testnet")),
@@ -303,8 +307,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     `<div class="eq-google" id="eq-google-caja" hidden>` +
     `<p class="note" id="eq-google" data-ico="info"></p>` +
     `<div class="row">` +
-    `<button class="ghost" type="button" id="eq-billetera"></button>` +
-    `<button class="ghost" type="button" id="eq-prueba"></button>` +
+    `<button class="ghost" type="button" id="eq-billetera" data-ico="persona"></button>` +
+    `<button class="ghost" type="button" id="eq-prueba" data-ico="registro"></button>` +
     `</div>` +
     `</div>` +
     `<p class="ss-error" id="eq-error" role="status" hidden></p>` +
@@ -583,7 +587,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const cuenta = q<HTMLInputElement>("eq-cuenta").value.trim();
     const elegido = raiz.querySelector<HTMLInputElement>('input[name="eq-modo"]:checked')?.value;
     // Sin cuenta abierta no hay de dónde mandar los cupones: primero se entra, y al volver la cuenta ya está puesta.
-    if (!cuenta && !deps.cuentaDeLaSesion() && deps.entrar) return deps.entrar(q("eq-abrir"));
+    // Las billeteras (la lista con Varial), nunca otra ventana de Google del proveedor (issue 675).
+    if (!cuenta && !deps.cuentaDeLaSesion() && deps.entrar) return deps.entrar(q("eq-abrir"), true);
     // Lo que falta está plegado: se abre para corregirlo.
     if (!esCuenta(cuenta)) q<HTMLDetailsElement>("eq-mas").open = true;
     if (!esCuenta(cuenta)) return aviso(tx(ES_CUENTA.test(cuenta) ? "eqErrCuentaCopiada" : "eqErrCuenta"));
@@ -813,7 +818,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
         progreso = "";
         aviso(tx("eqErrEntrarConLaCuenta"));
         // Al cerrar la ventana, el foco vuelve a Dar cupones, que está a la vista (Abrir el registro queda oculto).
-        deps.entrar?.(q("eq-dar"));
+        // Y la ventana abre en las billeteras: es lo que puede firmar el envío de los cupones.
+        deps.entrar?.(q("eq-dar"), true);
         return;
       }
       // Un corte de conexión al mandar no dice si la red los recibió: la cuenta de Google pudo mandarlos antes del corte.
@@ -1022,10 +1028,13 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     q("eq-google").textContent = conGoogle ? [tx(claveGoogle), bloqueado ? tx("modeSwitchBlocked") : ""].filter(Boolean).join(" ") : "";
     q("eq-billetera").hidden = !deps.entrar || deGoogleSinCupones;
     q("eq-billetera").textContent = tx(ajena ? "eqConectarConVarial" : "eqEntrarConVarial");
+    // El nombre para el lector de pantalla va aparte del dibujo: el icono es decorativo (iconos.css).
+    q("eq-billetera").setAttribute("aria-label", q("eq-billetera").textContent);
     q("eq-prueba").hidden = !deps.pasarAPrueba;
     q<HTMLButtonElement>("eq-prueba").disabled = bloqueado;
     // Con el registro abierto, Prueba arma otro: los equipos de este quedan en Oficial.
     q("eq-prueba").textContent = tx(abierta ? "eqArmarOtroEnPrueba" : "eqArmarEnPrueba");
+    q("eq-prueba").setAttribute("aria-label", q("eq-prueba").textContent);
     // La cuenta abierta no es la del evento (y no es lo de Google, que ya se dijo): se dice antes de Dar cupones.
     const entrarConLaDelEvento = !!(abierta && config && !conGoogle && deps.entrar && deps.cuentaDeLaSesion() !== config.cuenta);
     q("eq-entrar-caja").hidden = !entrarConLaDelEvento;
@@ -1121,7 +1130,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   q("eq-revisar").addEventListener("click", () => void revisar());
   // Con la ventana de entrar en las billeteras: lo que da los cupones en Oficial es la cuenta del evento como billetera.
   q("eq-billetera").addEventListener("click", () => deps.entrar?.(q("eq-billetera"), true));
-  q("eq-entrar").addEventListener("click", () => deps.entrar?.(q("eq-entrar")));
+  // Entrar con la cuenta del evento abre las billeteras (la lista con Varial), nunca otra ventana de Google.
+  q("eq-entrar").addEventListener("click", () => deps.entrar?.(q("eq-entrar"), true));
   q("eq-prueba").addEventListener("click", () => {
     if (deps.pasarAPrueba) void armarEnPrueba(deps.pasarAPrueba);
   });
