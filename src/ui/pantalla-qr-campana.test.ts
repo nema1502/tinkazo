@@ -160,6 +160,20 @@ describe("el QR de quien llega tarde, con lugares por mostrar (issue 627)", () =
     ]);
   });
 
+  it("con el sorteo ya guardado, el enlace nuevo se anota sin la marca: la línea no lo cuenta como ya visto en el celular", async () => {
+    // La marca (`f: 1`) solo va cuando el enlace nació con ella. Si se anotara siempre, la línea de la página diría que los
+    // celulares ya ven el final sin esperar el toque, aunque ese enlace no lo diga.
+    const r = await import("./espectadores-de-la-sala");
+    r.olvidarEspectadores();
+    h.nuevo = { corto: "https://tinkazo.app/c/Ee33Rr44#" + "y".repeat(22), id: "Ee33Rr44", borrar: "perm", clave: "y".repeat(22), cambia: true, version: '"1"', largo: 512, n: 1 };
+    await tocarElQr({ guardado: true, revelados: 1 });
+    expect(await cortoDelPanel()).toMatchObject({ id: "Ee33Rr44" });
+    const enlaces = r.delSello({ raffleId: 42n })?.enlaces ?? [];
+    expect(enlaces).toHaveLength(1);
+    expect(enlaces[0]?.id).toBe("Ee33Rr44");
+    expect(enlaces[0]?.f).toBeUndefined();
+  });
+
   it("un enlace anotado sin escrituras que le queden no se usa", async () => {
     const r = await import("./espectadores-de-la-sala");
     r.olvidarEspectadores();
