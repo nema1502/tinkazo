@@ -43,6 +43,7 @@ import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
 import * as premiosModulo from "./premios";
 import { premioDeLugarEn, premiosDeLosLugares } from "./lugares-de-meta";
 import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
+import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 import { showSinGanadores } from "./show-sin-ganadores";
 import { contarLugaresPorVer } from "./lugares-por-ver";
 import { tomarSiguienteEnGrande } from "./siguiente-en-grande";
@@ -256,8 +257,9 @@ async function sortear(adelantado = false): Promise<void> {
   // Los lugares de a uno (issue #102, ver `deAUno` más abajo): el show es del primer lugar, así que la tarjeta habla de un
   // premio. Con varios prometía que el cartel del final mostraba a los demás, y ese cartel muestra uno solo.
   const deCampana = sorteoDeCampana(raffleId, listHash);
-  // Un Amigo secreto tampoco: no hay show ni lugares que mostrar, el resultado es la lista entera con su enlace.
-  const deAUnoPorElSello = nWinners > 1 && !orden && !amigo && !enEnsayo() && !enStand() && !deCampana;
+  // Un Amigo secreto tampoco: no hay show ni lugares que mostrar, el resultado es la lista entera con su enlace. La regla es
+  // la misma que mira la vitrina de juegos antes de sellar (`premios-de-a-uno.ts`).
+  const deAUnoPorElSello = losPremiosVanDeAUno({ personas: names.length, premios: nWinners, premio: sello.prize, turnos: orden, deCampana });
   // El lugar del primer show: con premios distintos, el último (issue #630, `orden-de-premios.ts`). Si no, el 1.
   const primerLugar = deAUnoPorElSello ? (ordenDeMuestra(nWinners, sello.prize)[0] ?? 0) + 1 : undefined;
   const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, undefined, primerLugar, primerLugar !== undefined ? { total: nWinners, yaGanaron: [] } : undefined);

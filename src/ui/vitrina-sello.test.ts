@@ -79,9 +79,9 @@ describe("lo que haría el sello, para la vitrina de juegos", () => {
   it("si nadie eligió a mano, el de siempre para la lista: con 3 personas la carrera, con 40 el que se recomienda primero", async () => {
     const { queHariaElSello } = await import("./freeze");
     const { juegoPorDefecto } = await import("./recomendar");
-    expect(queHariaElSello(3)).toEqual({ turnos: false, juego: "race" });
+    expect(queHariaElSello(3)).toEqual({ turnos: false, juego: "race", premio: "" });
     const con40 = queHariaElSello(40);
-    expect(con40).toEqual({ turnos: false, juego: juegoPorDefecto(40, 1, false) });
+    expect(con40).toEqual({ turnos: false, juego: juegoPorDefecto(40, 1, false), premio: "" });
     // Con 40 la carrera entra por tandas, pero el sello pone otro: la vitrina tiene que mostrar ese.
     expect(con40.juego).not.toBe("race");
   });
@@ -89,13 +89,13 @@ describe("lo que haría el sello, para la vitrina de juegos", () => {
   it("en un orden de turnos de cinco (Turnos, ganan los cinco), la ruleta", async () => {
     armarPagina("Turnos", 5);
     const { queHariaElSello } = await import("./freeze");
-    expect(queHariaElSello(5)).toEqual({ turnos: true, juego: "wheel" });
+    expect(queHariaElSello(5)).toEqual({ turnos: true, juego: "wheel", premio: "Turnos" });
   });
 
   it("después de elegir a mano, el sello no cambia el juego: no hay nada que la vitrina tenga que poner", async () => {
     const { queHariaElSello, elegirJuego } = await import("./freeze");
     elegirJuego("sapo");
-    expect(queHariaElSello(3)).toEqual({ turnos: false, juego: null });
+    expect(queHariaElSello(3)).toEqual({ turnos: false, juego: null, premio: "" });
   });
 
   it("después de Siguiente premio, el que sigue en la rotación, como al sellar", async () => {
@@ -104,7 +104,7 @@ describe("lo que haría el sello, para la vitrina de juegos", () => {
     const { app } = await import("../state");
     app.game = "race";
     rotarJuego();
-    expect(queHariaElSello(6)).toEqual({ turnos: false, juego: juegoSiguiente(6, "race", 1) });
+    expect(queHariaElSello(6)).toEqual({ turnos: false, juego: juegoSiguiente(6, "race", 1), premio: "" });
   });
 
   it("cada cambio de juego avisa con tinkazo:juego, una vez, para que la vitrina lo siga", async () => {

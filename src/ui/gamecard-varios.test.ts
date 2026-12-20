@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
-import { T, setLang } from "../i18n";
+import { T, setLang, t } from "../i18n";
 import type { Game } from "../state";
 import { NOMBRE, REGLA, claveReglaDelSorteo, showGameCard } from "./gamecard";
 import { SELECTOR } from "./recomendar";
@@ -123,33 +123,36 @@ describe("la regla de varios premios", () => {
     }
   });
 
-  it("con los premios de a uno, la tarjeta del show de un lugar dice la regla de un ganador y su rótulo Premio N de M", () => {
-    setLang("es");
-    const abrir = (juego: Game, lugar: number, total: number, motorNuevo = true): Leido & { premio: string } => {
-      const placa = { lugar, total, yaGanaron: ["Ana Rojas"] };
-      const t = showGameCard(juego, 18, 1, 0, undefined, "Parlante", undefined, false, undefined, false, motorNuevo, true, placa);
-      try {
-        const texto = (css: string): string => document.querySelector(css)?.textContent ?? "";
-        const extras = [...document.querySelectorAll(".gc-extra")].map((e) => e.textContent ?? "");
-        return { nombre: texto(".gc-nombre"), regla: texto(".gc-regla"), extras, premio: texto(".gc-premio") };
-      } finally {
-        t.hide();
-        document.querySelectorAll(".game-card").forEach((e) => e.remove());
+  // El show de un lugar con los premios de a uno (Premio 2 de 3) se prueba por el camino de verdad, con lo que le pasa
+  // draw.ts a la tarjeta: draw-tarjeta-de-un-lugar.test.ts.
+
+  it("en el stand, la regla de la vitrina es la misma que dice la tarjeta de la ronda, para cada juego, con uno, dos y cinco", () => {
+    for (const lang of ["es", "en"] as const) {
+      setLang(lang);
+      const distintas: string[] = [];
+      for (const juego of TODOS) {
+        for (const quienes of [1, 2, 5]) {
+          const tarjeta = showGameCard(juego, 18, quienes, 0, undefined, "", undefined, false, undefined, true);
+          try {
+            const regla = document.querySelector(".gc-regla")?.textContent ?? "";
+            const vitrina = t(claveReglaDelSorteo(juego, 18, quienes, false, true));
+            if (vitrina !== regla) distintas.push(`${lang} ${juego} ${quienes}: vitrina "${vitrina}", tarjeta "${regla}"`);
+          } finally {
+            tarjeta.hide();
+            document.querySelectorAll(".game-card").forEach((e) => e.remove());
+          }
+        }
       }
-    };
-    // La carrera con el lugar 2 y el 3: la regla de un ganador, no la de todos los premios juntos.
-    for (const lugar of [2, 3]) {
-      const v = abrir("race", lugar, 3);
-      expect(v.regla, `lugar ${lugar}`).toBe(T.es.gcRace);
-      expect(v.premio, `lugar ${lugar}`).toBe(`Premio ${lugar} de 3 Parlante`);
-      expect(v.extras, `lugar ${lugar}`).toEqual([]);
+      expect(distintas).toEqual([]);
     }
-    // El sapo y la ruleta tampoco prometen los premios de todo el sorteo en un show de un lugar.
-    expect(abrir("sapo", 2, 3).regla).toBe(T.es.gcSapo);
-    expect(abrir("wheel", 2, 3).regla).toBe(T.es.gcWheel);
-    expect(abrir("wheel", 2, 5).regla).toBe(T.es.gcWheel);
-    // Un juego sin texto propio de varios premios sigue con su regla de siempre.
-    expect(abrir("trompo", 3, 3)).toMatchObject({ regla: T.es.gcTrompo, extras: [] });
+    // Lo que dice en concreto: el sapo cuenta a cada uno que sale, el trompo dice el de la ronda y un juego sin texto del stand,
+    // la línea general. Un orden de turnos en el stand sigue siendo un orden, como en la tarjeta.
+    expect(claveReglaDelSorteo("sapo", 18, 3, false, true)).toBe("gcStandSapoMany");
+    expect(claveReglaDelSorteo("sapo", 18, 1, false, true)).toBe("gcStandSapo");
+    expect(claveReglaDelSorteo("trompo", 18, 3, false, true)).toBe("gcStandTrompo");
+    expect(claveReglaDelSorteo("wheel", 18, 3, false, true)).toBe("gcStandWheel");
+    expect(claveReglaDelSorteo("luz", 18, 1, false, true)).toBe("gcStandGeneral");
+    expect(claveReglaDelSorteo("wheel", 5, 5, true, true)).toBe("gcWheelOrden");
   });
 
   it("la regla de la ruleta de la vitrina mira el motor: WebGL y ?motor=clasico, como la herramienta", () => {

@@ -301,17 +301,18 @@ function juegoDelSello(n: number, prize: string): Game {
 /**
  * Lo que haría el sello con lo escrito ahora, para que la vitrina de juegos (#626) muestre lo que se va a jugar: si la lista
  * es un orden de turnos (la misma regla de `pintarRecomendacion`) y qué juego pondría. `juego` es `null` si ya se eligió a
- * mano o en la demo, que juega el de su enlace: ahí el sello no cambia el juego.
+ * mano o en la demo, que juega el de su enlace: ahí el sello no cambia el juego. `premio` es el que sellaría: con él la
+ * vitrina reconoce un Amigo secreto, que no va de a uno (`premios-de-a-uno.ts`).
  */
-export function queHariaElSello(n: number): { turnos: boolean; juego: Game | null } {
+export function queHariaElSello(n: number): { turnos: boolean; juego: Game | null; premio: string } {
   const premio = premioLeido();
   const premios = premiosElegidos(n);
   const turnos = isTurnOrder(n, premios, premio);
-  if (juegoAMano || params.has("demo")) return { turnos, juego: null };
+  if (juegoAMano || params.has("demo")) return { turnos, juego: null, premio };
   const g = juegoDelSello(n, premio);
   // Lo que después corrige `dejarUnJuegoQueSirva`: un orden de turnos no se queda en un juego que habla de premios.
   const apagado = turnos && recomendar(n, premios, true).games.find((r) => r.game === g)?.apagado === true;
-  return { turnos, juego: apagado ? juegoPorDefecto(n, premios, true) : g };
+  return { turnos, juego: apagado ? juegoPorDefecto(n, premios, true) : g, premio };
 }
 
 /**

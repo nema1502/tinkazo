@@ -120,10 +120,12 @@ function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boole
  * La regla de un juego para el sorteo que se está armando, la que promete la vitrina de juegos (#626) antes de sellar: en un
  * orden de turnos, quién recibe el turno 1; con varios premios, la de varios si el juego la tiene; si no, la de siempre. Cuando
  * los premios van de a uno, la vitrina la llama con un premio (un lugar por show) y sale la regla de ese lugar, la misma que la
- * tarjeta del show.
+ * tarjeta del show. En el stand (`stand`), la de quién sale, la misma que la tarjeta de la ronda (`caja`).
  */
-export function claveReglaDelSorteo(game: Game, people: number, prizes: number, orden: boolean): string {
+export function claveReglaDelSorteo(game: Game, people: number, prizes: number, orden: boolean, stand = false): string {
   if (orden) return REGLA_ORDEN[game] ?? "gcOrdenGeneral";
+  // En el stand nadie gana: con varios que salen, la de varios si el juego la tiene; si no, la de la ronda o la general.
+  if (stand) return (prizes > 1 ? VARIOS_STAND[game] : undefined) ?? REGLA_STAND[game] ?? "gcStandGeneral";
   const reglaRueda = game === "wheel" && prizes > 1
     ? reglaDeLaRueda(game, people, prizes, false, false, motorNuevoDeLaHerramienta(), true)
     : undefined;

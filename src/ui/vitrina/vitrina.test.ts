@@ -62,6 +62,41 @@ function puntero(en: Element, tipo: string, x: number, y = 0): void {
 
 const tecla = (en: Element, key: string): void => void en.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
+/**
+ * Los bloques de primer nivel de una hoja: la cabeza (los selectores, o la regla @ con su nombre) y lo de adentro. Cuenta llaves,
+ * así que una regla @ trae entero lo que tiene adentro, y una regla común, solo sus declaraciones.
+ */
+function bloques(css: string): Array<{ cabeza: string; cuerpo: string }> {
+  const fuera: Array<{ cabeza: string; cuerpo: string }> = [];
+  let hondo = 0;
+  let desde = 0;
+  let cabeza = "";
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === "{") {
+      if (hondo === 0) {
+        cabeza = css.slice(desde, i).trim();
+        desde = i + 1;
+      }
+      hondo++;
+    } else if (css[i] === "}") {
+      hondo--;
+      if (hondo === 0) {
+        fuera.push({ cabeza, cuerpo: css.slice(desde, i).trim() });
+        desde = i + 1;
+      }
+    }
+  }
+  return fuera;
+}
+
+/** Las declaraciones de una regla: cada propiedad con su valor. */
+const declaraciones = (cuerpo: string): Array<[string, string]> =>
+  cuerpo
+    .split(";")
+    .map((d) => d.trim())
+    .filter((d) => d.includes(":"))
+    .map((d): [string, string] => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]);
+
 describe("la vitrina de juegos", () => {
   it("arranca en el elegido, con su nombre grande y la frase de su tarjeta, y es un grupo con nombre", () => {
     const { caja, de, actual, anuncio, elegir } = montar({}, "wheel");
@@ -245,6 +280,24 @@ describe("la vitrina de juegos", () => {
     expect(actual()).toBe("trompo");
   });
 
+  it("en el stand la frase es la de quién sale en la ronda, con uno y con varios, como la tarjeta del stand", () => {
+    let sorteo: { personas: number; premios: number; turnos: boolean; stand?: boolean } = { personas: 8, premios: 3, turnos: false, stand: true };
+    const { de, v, poner } = montar({ sorteo: () => sorteo }, "sapo");
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcStandSapoMany));
+    sorteo = { personas: 8, premios: 1, turnos: false, stand: true };
+    v.refrescar();
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcStandSapo));
+    // Un juego que no cuenta a cada uno que sale dice la de su ronda.
+    sorteo = { personas: 8, premios: 3, turnos: false, stand: true };
+    poner("trompo");
+    v.refrescar();
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcStandTrompo));
+    // Fuera del stand, la de siempre.
+    sorteo = { personas: 8, premios: 1, turnos: false };
+    v.refrescar();
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcTrompo));
+  });
+
   it("la frase sigue al sorteo: el turno 1, varios premios juntos y un lugar si van de a uno", () => {
     let sorteo: { personas: number; premios: number; turnos: boolean; deAUno?: boolean } = { personas: 5, premios: 5, turnos: true };
     const { de, v, poner } = montar({ sorteo: () => sorteo }, "wheel");
@@ -291,11 +344,13 @@ describe("la vitrina de juegos", () => {
     vi.useFakeTimers();
     const { de, caja } = montar();
     de(".vit-sig").click();
+    expect(caja.querySelectorAll(".vit-carta")).toHaveLength(2);
     expect(caja.querySelectorAll(".vit-carta.vit-sale.vit-quitando")).toHaveLength(1);
     expect(de(".vit-actual").classList.contains("vit-entra")).toBe(true);
     expect(de(".vit-actual").dataset.dir).toBe("sig");
     expect(de(".vit-actual .vit-chispas")).not.toBeNull();
     de(".vit-sig").click();
+    expect(caja.querySelectorAll(".vit-carta")).toHaveLength(3);
     de(".vit-sig").click();
     // La que se iba termina su fundido y la nueva sale: quedan cuatro un instante, sin sacar ninguna en seco.
     expect(caja.querySelectorAll(".vit-carta")).toHaveLength(4);
@@ -319,6 +374,31 @@ describe("la vitrina de juegos", () => {
     expect(apurandose?.isConnected).toBe(true);
     vi.advanceTimersByTime(1);
     expect(apurandose?.isConnected).toBe(false);
+  });
+
+  it("en una ráfaga de toques, cada toque deja a lo sumo la actual, la que sale y las que se apuran dentro de su fundido", () => {
+    vi.useFakeTimers();
+    // Un toque por cuadro, uno cada 40 ms y uno por décima de segundo: más rápido que cualquier dedo, y uno más calmo.
+    for (const paso of [16, 40, 100]) {
+      const { de, caja, v } = montar();
+      /** Cuándo empezó a apurarse cada carta: desde el segundo toque, cada toque apura a la que se estaba yendo. */
+      const apuradas: number[] = [];
+      for (let i = 0; i < 15; i++) {
+        if (i > 0) vi.advanceTimersByTime(paso);
+        const ahora = i * paso;
+        de(".vit-sig").click();
+        if (i > 0) apuradas.push(ahora);
+        const enSuFundido = apuradas.filter((desde) => ahora - desde < pieza.APURA_MS).length;
+        const donde = `cada ${paso} ms, toque ${i + 1}`;
+        expect(caja.querySelectorAll(".vit-actual"), donde).toHaveLength(1);
+        expect(caja.querySelectorAll(".vit-quitando:not(.vit-apura)").length, donde).toBeLessThanOrEqual(1);
+        expect(caja.querySelectorAll(".vit-apura").length, donde).toBeLessThanOrEqual(enSuFundido);
+        expect(caja.querySelectorAll(".vit-carta").length, donde).toBeLessThanOrEqual(2 + enSuFundido);
+        // Por rápido que se toque, nunca más que las que entran en lo que dura un fundido.
+        expect(caja.querySelectorAll(".vit-carta").length, donde).toBeLessThanOrEqual(2 + Math.ceil(pieza.APURA_MS / paso));
+      }
+      v.desmontar();
+    }
   });
 
   it("una ráfaga larga de toques deja solo la carta actual al pasar el tiempo, y al desmontar no queda ninguna ni relojes", () => {
@@ -479,35 +559,61 @@ describe("la vitrina de juegos", () => {
 
   it("la hoja detiene la respiración y las chispas con la vitrina quieta, la página escondida, fuera de la vista y el show", () => {
     const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    const selectores = [
-      ".vitrina.vit-quieta .vit-marco img",
-      ".vitrina.vit-quieta .vit-chispas i",
-      ".vitrina.vit-pausa .vit-marco img",
-      ".vitrina.vit-pausa .vit-chispas i",
-      "body[data-show] .vitrina .vit-marco img",
-      "body[data-show] .vitrina .vit-chispas i",
-    ];
-    const reglas = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-      selectores: (m[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-      cuerpo: (m[2] ?? "").trim(),
-    }));
-    const pausa = reglas.filter((r) => r.cuerpo.includes("animation-play-state"));
-    expect(pausa).toHaveLength(1);
-    expect(pausa[0]?.selectores).toEqual(selectores);
-    expect(pausa[0]?.cuerpo).toBe("animation-play-state: paused;");
+    const hoja = bloques(css);
+    const reglas = hoja.filter((b) => !b.cabeza.startsWith("@"));
+    // Los selectores que pausan, todos juntos: no importa el orden ni si van en una regla o en varias.
+    const pausan = new Set(
+      reglas
+        .filter((r) => declaraciones(r.cuerpo).some(([p, v]) => p === "animation-play-state" && v === "paused"))
+        .flatMap((r) => r.cabeza.split(",").map((s) => s.trim().replace(/\s+/g, " "))),
+    );
+    expect([...pausan].sort()).toEqual(
+      [
+        ".vitrina.vit-quieta .vit-marco img",
+        ".vitrina.vit-quieta .vit-chispas i",
+        ".vitrina.vit-pausa .vit-marco img",
+        ".vitrina.vit-pausa .vit-chispas i",
+        "body[data-show] .vitrina .vit-marco img",
+        "body[data-show] .vitrina .vit-chispas i",
+      ].sort(),
+    );
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.vitrina \.vit-marco img[^}]*animation:\s*none/);
-    // La regla del show alcanza a la portada cuando el cuerpo lleva la marca.
+    // La regla dura: la respiración de la portada y las chispas solo animan transform y opacity. Sus nombres salen de las
+    // reglas de la portada y de las chispas, así que la prueba no queda mirando otra animación si se renombran.
+    const keyframes = new Map(hoja.filter((b) => b.cabeza.startsWith("@keyframes")).map((b) => [b.cabeza.split(/\s+/)[1] ?? "", b.cuerpo]));
+    const animacionDe = (selector: string): string => {
+      const valor = reglas
+        .filter((r) => r.cabeza.split(",").map((s) => s.trim()).includes(selector))
+        .flatMap((r) => declaraciones(r.cuerpo))
+        .find(([p]) => p === "animation")?.[1] ?? "";
+      return valor.split(/\s+/).find((palabra) => keyframes.has(palabra)) ?? "";
+    };
+    for (const selector of [".vitrina .vit-marco img", ".vitrina .vit-chispas i"]) {
+      const nombre = animacionDe(selector);
+      expect(nombre, selector).not.toBe("");
+      const propiedades = new Set(bloques(keyframes.get(nombre) ?? "").flatMap((paso) => declaraciones(paso.cuerpo).map(([p]) => p)));
+      expect(propiedades.size, nombre).toBeGreaterThan(0);
+      expect([...propiedades].filter((p) => p !== "transform" && p !== "opacity"), nombre).toEqual([]);
+    }
+    // Cada estado alcanza de verdad a la portada y a las chispas, y sin ninguno nada queda en pausa.
     const vit = document.createElement("div");
     vit.className = "vitrina";
-    const marco = document.createElement("div");
-    marco.className = "vit-marco";
-    const img = document.createElement("img");
-    marco.append(img);
-    vit.append(marco);
+    vit.innerHTML = '<figure class="vit-carta"><div class="vit-marco"><img alt=""></div><span class="vit-chispas"><i></i></span></figure>';
     document.body.append(vit);
-    document.body.dataset.show = "1";
-    expect(img.matches("body[data-show] .vitrina .vit-marco img")).toBe(true);
-    delete document.body.dataset.show;
+    const partes = [vit.querySelector(".vit-marco img"), vit.querySelector(".vit-chispas i")].filter((e): e is Element => e !== null);
+    const enPausa = (): boolean[] => partes.map((el) => [...pausan].some((s) => el.matches(s)));
+    expect(enPausa()).toEqual([false, false]);
+    const estados: Array<[string, () => void]> = [
+      ["quieta", () => vit.classList.add("vit-quieta")],
+      ["en pausa", () => vit.classList.add("vit-pausa")],
+      ["en el show", () => void (document.body.dataset.show = "1")],
+    ];
+    for (const [estado, poner] of estados) {
+      poner();
+      expect(enPausa(), estado).toEqual([true, true]);
+      vit.classList.remove("vit-quieta", "vit-pausa");
+      delete document.body.dataset.show;
+    }
     document.body.innerHTML = "";
   });
 

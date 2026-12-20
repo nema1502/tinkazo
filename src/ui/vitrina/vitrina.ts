@@ -39,9 +39,10 @@ export interface OpcionesDeLaVitrina {
   /**
    * El sorteo que se está armando, para que la frase sea la de la tarjeta del show: en un orden de turnos, la del turno 1, y con
    * varios premios, la de varios. Con `deAUno` los premios se juegan de a uno, un lugar por show, y la frase es la de ese lugar
-   * (un ganador), la misma que dirá la tarjeta. Sin decirlo, la regla de un solo ganador.
+   * (un ganador), la misma que dirá la tarjeta. Con `stand`, la de quién sale en la ronda del stand, como su tarjeta. Sin
+   * decirlo, la regla de un solo ganador.
    */
-  sorteo?: () => { personas: number; premios: number; turnos: boolean; deAUno?: boolean };
+  sorteo?: () => { personas: number; premios: number; turnos: boolean; deAUno?: boolean; stand?: boolean };
 }
 
 export interface Vitrina {
@@ -162,7 +163,7 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
   const frase = (g: Game): string => {
     const s = op.sorteo?.();
     // Con los premios de a uno el show juega un lugar por vez: la frase es la de un ganador, no la de todos juntos.
-    return t(s ? claveReglaDelSorteo(g, s.personas, s.deAUno ? 1 : s.premios, s.turnos) : claveRegla(g));
+    return t(s ? claveReglaDelSorteo(g, s.personas, s.deAUno ? 1 : s.premios, s.turnos, s.stand === true) : claveRegla(g));
   };
   const posicion = (g: Game): string => T[getLang()].vitrinaPosicion(nombre(g), juegos.indexOf(g) + 1, juegos.length);
 
