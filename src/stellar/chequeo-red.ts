@@ -229,6 +229,15 @@ async function sondear(f: FuentesDelChequeo, url: string, u: Umbrales, ahora: ()
   };
 }
 
+/** El nivel de un diagnóstico (el más grave de sus casos) y el caso que manda dentro de ese nivel. */
+export function nivelYCaso(casos: readonly { caso: CasoRed; nivel: Nivel }[]): { nivel: Nivel; caso: CasoRed | null } {
+  let nivel: Nivel = "verde";
+  for (const c of casos) if (RANGO[c.nivel] > RANGO[nivel]) nivel = c.nivel;
+  const deNivel = casos.filter((c) => c.nivel === nivel);
+  const caso = PRIORIDAD.find((p) => deNivel.some((c) => c.caso === p)) ?? deNivel[0]?.caso ?? null;
+  return { nivel, caso };
+}
+
 /** Mira la red y dice cómo está. Nunca lanza. */
 export async function chequearRed(f: FuentesDelChequeo): Promise<Diagnostico> {
   const ahora = f.ahora ?? Date.now;
@@ -316,10 +325,7 @@ export async function chequearRed(f: FuentesDelChequeo): Promise<Diagnostico> {
     // Caso 3: la red está llena.
     if (p90 > u.comun.inclusionP90Stroops || f.saturacionReciente?.()) casos.push({ caso: "saturada", nivel: "amarillo" });
 
-    let nivel: Nivel = "verde";
-    for (const c of casos) if (RANGO[c.nivel] > RANGO[nivel]) nivel = c.nivel;
-    const deNivel = casos.filter((c) => c.nivel === nivel);
-    const caso = PRIORIDAD.find((p) => deNivel.some((c) => c.caso === p)) ?? null;
+    const { nivel, caso } = nivelYCaso(casos);
 
     return {
       ...base,

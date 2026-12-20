@@ -1109,6 +1109,9 @@ async function refreshFunds(forzar = false): Promise<void> {
 /** La caja de fondos ya salió como último recurso (ver `mostrarSinFondos`). */
 let cajaDeUltimoRecurso = false;
 
+/** Las cuentas con una carga pedida desde la caja de fondos que todavía no terminó: un segundo toque no carga dos veces. */
+const cargandoDesdeLaCaja = new Set<string>();
+
 /**
  * Sellar o sortear pidió ayuda con los fondos y no la hubo: la caja de fondos
  * aparece pegada al botón, con la dirección para copiar. Solo si la cuenta de
@@ -1164,21 +1167,33 @@ function renderFundBox(box: HTMLElement, address: string): void {
   actions.className = "row";
   if (conGrifo) {
     const get = button(t("fundGet"), "solid", () => {
+      if (cargandoDesdeLaCaja.has(address)) return;
+      cargandoDesdeLaCaja.add(address);
       get.disabled = true;
       get.textContent = t("fundWorking");
       void (async () => {
+        // El mismo registro que la carga de antes de sellar (`saldo-de-prueba.ts`): si ya hay una en camino se espera esa, y
+        // solo se dice que cargó cuando el saldo ya se ve en la cuenta.
+        let cargada = false;
         try {
-          const { fundWithFriendbot } = await lite();
-          await fundWithFriendbot(address);
-          // El grifo tarda un par de segundos en que el saldo se vea.
-          setTimeout(() => void refreshFunds(), 2500);
-          get.textContent = t("fundDone");
+          const { recargasDePrueba, recargaDeLaCuenta, quedoCargada } = await import("./saldo-de-prueba");
+          cargada = quedoCargada(await recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false)));
         } catch {
-          get.disabled = false;
-          get.textContent = t("fundFailed");
+          cargada = false;
         }
+        cargandoDesdeLaCaja.delete(address);
+        get.disabled = cargada;
+        get.textContent = t(cargada ? "fundDone" : "fundFailed");
+        if (cargada) setTimeout(() => void refreshFunds(), 2500);
+        // Si la caja se volvió a pintar mientras tanto, este botón ya no está: se pinta de nuevo con lo de ahora.
+        else if (!get.isConnected) void refreshFunds();
       })();
     });
+    // La caja se volvió a pintar con una carga en camino: el botón sigue apagado y diciendo que carga.
+    if (cargandoDesdeLaCaja.has(address)) {
+      get.disabled = true;
+      get.textContent = t("fundWorking");
+    }
     actions.appendChild(get);
   }
 

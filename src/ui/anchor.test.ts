@@ -1448,7 +1448,26 @@ describe("selloSinGrabar: cuándo se reintenta el sello con otra ronda", () => {
 describe("un grifo que no contesta", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("no traba el sellado: a los 20 segundos se sigue con el último recurso", async () => {
+  it("una carga por la cuenta puente que tarda 30 segundos entra: se reintenta y no sale la caja de fondos", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const enviar = vi.fn().mockRejectedValueOnce(sinSaldo()).mockResolvedValueOnce("deadbeef");
+    h.wallet = pollar(enviar);
+    // El grifo con la cuenta puente: dos pedidos, Horizon y el pago. Llega a los 30 s.
+    h.fundWithFriendbot.mockImplementation(() => new Promise<void>((ok) => setTimeout(ok, 30_000)));
+    let listo = false;
+    const corrida = sellar().then((r) => {
+      listo = true;
+      return r;
+    });
+    await correrElReloj(() => listo, 60_000, 1000);
+    const { r, error } = await corrida;
+    expect(error).toBeUndefined();
+    expect(r?.txHash).toBe("deadbeef");
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(eventos).toEqual([]);
+  });
+
+  it("no traba el sellado: pasado el tope de la carga se sigue con el último recurso", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     h.wallet = pollar(vi.fn().mockRejectedValue(sinSaldo()));
     // El grifo se cuelga: la promesa nunca se resuelve.
