@@ -54,6 +54,26 @@ describe("verde y amarillo: se puede sellar", () => {
     expect(p).toMatchObject({ nivel: "amarillo", caso: "saturada", frase: "redSaturada", principal: "sellar", secundarias: [], bloquea: false });
   });
 
+  it("una cuenta de Google en Prueba sin saldo para guardar el sorteo: amarillo, deja sellar y la única acción de la caja es cargar saldo (#625)", () => {
+    const p = panelDe(diag("sin-saldo", "amarillo"), ctx());
+    expect(p).toMatchObject({ nivel: "amarillo", caso: "sin-saldo", frase: "redSinSaldoGrabar", principal: "sellar", secundarias: ["cargar-saldo"], bloquea: false });
+    // Sin grifo no hay qué ofrecer: solo el aviso.
+    expect(panelDe(diag("sin-saldo", "amarillo"), ctx({ grifo: false })).secundarias).toEqual([]);
+    for (const l of ["es", "en"] as const) expect(typeof T[l]["redSinSaldoGrabar"], l).toBe("string");
+  });
+
+  it("el aviso del saldo para guardar el sorteo siempre se ve: con la red lenta o el sello caro van juntos, primero el del saldo (#625)", () => {
+    for (const [otro, fraseDelOtro] of [
+      ["costo-alto", "redCostoMedio"],
+      ["rpc-caido", "redAmarilla"],
+    ] as const) {
+      // Aunque el caso que vino al frente sea el otro.
+      const d = diag(otro, "amarillo", { casos: [{ caso: otro, nivel: "amarillo" }, { caso: "sin-saldo", nivel: "amarillo" }] });
+      const p = panelDe(d, ctx());
+      expect(p, otro).toMatchObject({ nivel: "amarillo", caso: "sin-saldo", frase: "redSinSaldoGrabar", aparte: fraseDelOtro, principal: "sellar", secundarias: ["cargar-saldo"], bloquea: false });
+    }
+  });
+
   it("caso 5, protocolo cambiado y la simulación anduvo: amarillo, se puede sellar igual", () => {
     const p = panelDe(diag("protocolo", "amarillo", { protocolo: 31 }), ctx());
     expect(p).toMatchObject({ nivel: "amarillo", frase: "redProtocolo", aparte: "redProtocoloSigue", principal: "sellar", bloquea: false });

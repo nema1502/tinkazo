@@ -482,6 +482,11 @@ export async function quienFirma(): Promise<{ mandaSola: boolean }> {
 /** Cuándo se le pidió fondos al grifo a cada cuenta, para no insistir. */
 const grifoPedido = new Map<string, number>();
 const ENTRE_PEDIDOS_MS = 90_000;
+/**
+ * Lo que se espera la carga del grifo antes de seguir con el último recurso. Con una cuenta que ya existe la carga va por
+ * una cuenta puente (el grifo dos veces, Horizon y el pago): 20 s no alcanzaban.
+ */
+export const TOPE_DE_LA_CARGA_MS = 45_000;
 
 /**
  * Sellar y sortear con una cuenta de Pollar no debe trabar a nadie.
@@ -544,7 +549,9 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
         grifoPedido.set(address, Date.now());
         // Con tope: el grifo a veces no contesta, y el sellado no puede quedarse
         // esperándolo para siempre. Si no llega, se sigue con el último recurso.
-        await conTope(w.fundWithFriendbot(address), 20_000, "friendbot-timeout");
+        // Alcanza para la carga de una cuenta que ya existe, que pasa por una
+        // cuenta puente (`recarga-de-prueba.ts`): dos pedidos al grifo y un pago.
+        await conTope(w.fundWithFriendbot(address), TOPE_DE_LA_CARGA_MS, "friendbot-timeout");
       },
       esperar: async () => {
         // El grifo ya contestó, pero el saldo tarda un instante en verse. Y un
