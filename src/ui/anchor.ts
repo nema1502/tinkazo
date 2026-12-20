@@ -567,9 +567,10 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
         // antes del toque y la del botón (`saldo-de-prueba.ts`): una sola carga
         // por cuenta, sin arrancar otra encima. Si una sigue de fondo, esta la
         // espera en vez de darla por perdida.
-        const { recargasDePrueba, recargaDeLaCuenta, quedoCargada } = await import("./saldo-de-prueba");
-        // Sin saldo conocido: el registro lee el saldo real antes de volver a pedirle al grifo.
-        const carga = recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false));
+        const { recargasDePrueba, recargaDeLaCuenta, quedoCargada, saldoParaSellarYGrabar } = await import("./saldo-de-prueba");
+        // La vara real del sello y la grabación: el contrato ya dijo que no alcanza, y "alcanza" con 1 XLM sería una
+        // respuesta equivocada. Sin saldo conocido, el registro lee el saldo real antes de volver a pedirle al grifo.
+        const carga = recargasDePrueba.cargar(address, saldoParaSellarYGrabar(null), recargaDeLaCuenta(address, false));
         try {
           const resultado = await conTope(carga, TOPE_DE_LA_CARGA_MS, "friendbot-timeout");
           if (!quedoCargada(resultado)) {

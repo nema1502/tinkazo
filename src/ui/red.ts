@@ -694,7 +694,7 @@ function hacer(a: AccionRed): void {
           // Si el sello no se completa, o se suelta el sello y se vuelve a sellar, la elección no queda puesta.
           if (propio && (!completo || !app.frozen)) propio.tomarLaEleccion();
         }
-      })();
+      })().catch(() => undefined);
       return;
     case "seguir-sin-sello":
       // Pide confirmar: sin sello, ese sorteo no se podrá comprobar. Nunca de un solo toque.

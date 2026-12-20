@@ -71,26 +71,28 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("la guardia del momento recorre la revisión de la red de verdad", () => {
   it("con el aviso de saldo ya a la vista, el toque no pinta nada nuevo ni carga saldo", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     const i18n = await import("../i18n");
     i18n.setLang("es");
     const r = await import("./red");
     const sellar = vi.fn(async () => undefined);
     r.iniciarRed({ sellar });
     document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: DIR }));
-    await vi.waitFor(
-      () => {
-        const caja = document.getElementById("red-estado");
-        const botones = [...(caja?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-        expect(botones).toContain("Cargar saldo de prueba");
-      },
-      { timeout: 8000, interval: 20 },
-    );
+    await vi.advanceTimersByTimeAsync(900);
+    const caja = document.getElementById("red-estado");
+    await vi.waitFor(() => {
+      const botones = [...(caja?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+      expect(botones).toContain("Cargar saldo de prueba");
+    });
+    const boton = [...(caja?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Cargar saldo de prueba");
+    expect(boton).toBeDefined();
     expect(h.fund).not.toHaveBeenCalled();
     const guardia = abrirGuardia();
     const { marcarTocoSellar } = await import("./logo-a-tiempo");
@@ -102,6 +104,35 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
     }
     const apariciones = guardia.soltar();
     expect(apariciones.filter((a) => a.que === "dialogo" || a.que === "oferta")).toEqual([]);
+    expect(h.fund).not.toHaveBeenCalled();
+    // El panel y su botón son los mismos nodos: no se volvió a pintar.
+    expect(boton?.isConnected).toBe(true);
+    expect([...(caja?.querySelectorAll("button") ?? [])]).toContain(boton);
+  });
+
+  it("con la caja vacía antes del toque, un aviso de saldo que no se veía no se pinta y deja seguir", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const i18n = await import("../i18n");
+    i18n.setLang("es");
+    const r = await import("./red");
+    r.iniciarRed({ sellar: vi.fn(async () => undefined) });
+    // La revisión de antes del toque ya no supo el saldo, pero la caja todavía no se pintó.
+    const { recargasDePrueba, recargaDeLaCuenta } = await import("./saldo-de-prueba");
+    await recargasDePrueba.pedir(DIR, 3, recargaDeLaCuenta(DIR, false), -1);
+    const caja = document.getElementById("red-estado");
+    expect(caja?.style.display).toBe("none");
+    const guardia = abrirGuardia();
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    marcarTocoSellar(true);
+    try {
+      expect(await r.chequearAntesDeSellar()).toBe(true);
+    } finally {
+      marcarTocoSellar(false);
+    }
+    const apariciones = guardia.soltar();
+    expect(apariciones.filter((a) => a.que === "dialogo" || a.que === "oferta")).toEqual([]);
+    expect(caja?.style.display).toBe("none");
+    expect(caja?.querySelectorAll("button").length).toBe(0);
     expect(h.fund).not.toHaveBeenCalled();
   });
 });

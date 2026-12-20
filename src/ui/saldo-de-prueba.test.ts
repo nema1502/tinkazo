@@ -209,6 +209,29 @@ describe("crearRecargador", () => {
     expect(r2.recargar).toHaveBeenCalledTimes(1);
   });
 
+  it("si la carga en vuelo no era forzada y no supo, la forzada espera a que termine y arranca después", async () => {
+    let soltar: (v: number) => void = () => undefined;
+    const lenta = recarga({ saldo: -1 });
+    lenta.saldo.mockImplementation(
+      () =>
+        new Promise<number>((ok) => {
+          soltar = ok;
+        }),
+    );
+    const rec = crearRecargador({ ahora: () => 0 });
+    const sola = rec.pedir(CUENTA, 2, lenta, undefined);
+    expect(sola).not.toBeNull();
+    const forzada = recarga({ saldo: -1 });
+    const toque = rec.cargar(CUENTA, 2, forzada);
+    // Todavía corre la de la revisión: no se arranca otra encima.
+    expect(forzada.recargar).not.toHaveBeenCalled();
+    soltar(-1);
+    expect(await sola).toBe("no-se-sabe");
+    expect(await toque).toBe("recargada");
+    expect(forzada.recargar).toHaveBeenCalledTimes(1);
+    expect(lenta.recargar).not.toHaveBeenCalled();
+  });
+
   it("no da por cargada una cuenta cuyo saldo no llegó", async () => {
     const rec = crearRecargador({ ahora: () => 0 });
     const r = recarga({ llega: false });

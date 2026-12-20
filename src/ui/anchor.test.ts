@@ -1503,6 +1503,14 @@ describe("un grifo que no contesta", () => {
     expect(h.fundWithFriendbot).not.toHaveBeenCalled();
     expect(eventos).toEqual(["tinkazo:sin-fondos"]);
   });
+
+  it("el rescate carga con 1,5 XLM aunque sea más de 1: el sello ya probó que no alcanza", async () => {
+    h.wallet = pollar(vi.fn().mockRejectedValue(sinSaldo()));
+    h.xlmBalance.mockReset().mockResolvedValue(1.5);
+    const { error } = await sellar();
+    expect((error as Error).message).toContain("txInsufficientBalance");
+    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("escribirError: sin conexión, igual dice algo", () => {

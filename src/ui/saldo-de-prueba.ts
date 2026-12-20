@@ -115,6 +115,8 @@ interface EstadoDeLaCuenta {
   enVuelo: Promise<ResultadoDeRecarga> | null;
   /** La carga que sigue de fondo después del tope: no se arranca otra hasta que termine. */
   corriendo: Promise<ResultadoDeRecarga> | null;
+  /** Si la carga en curso la pidió la persona o el rescate (forzada), y no la revisión de antes del toque. */
+  forzada: boolean;
   ultimo: ResultadoDeRecarga | null;
   terminoEn: number;
   saldo: number | null;
@@ -125,7 +127,7 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
   const topeMs = o.topeMs ?? TOPE_DE_LA_RECARGA_MS;
   const cuentas = new Map<string, EstadoDeLaCuenta>();
   const de = (cuenta: string): EstadoDeLaCuenta => {
-    const c = cuentas.get(cuenta) ?? { enVuelo: null, corriendo: null, ultimo: null, terminoEn: 0, saldo: null };
+    const c = cuentas.get(cuenta) ?? { enVuelo: null, corriendo: null, forzada: false, ultimo: null, terminoEn: 0, saldo: null };
     cuentas.set(cuenta, c);
     return c;
   };
@@ -160,8 +162,12 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     const trabajo = asegurarSaldo(necesario, leyendo, saldoConocido, forzar);
     // El tope corta la espera, no la carga: mientras siga de fondo no se arranca otra para la misma cuenta.
     c.corriendo = trabajo;
+    c.forzada = forzar;
     const soltar = (resultado: ResultadoDeRecarga): void => {
-      if (c.corriendo === trabajo) c.corriendo = null;
+      if (c.corriendo === trabajo) {
+        c.corriendo = null;
+        c.forzada = false;
+      }
       // Si la espera ya había contestado que no se pudo por el tope y la carga termina bien, se corrige el registro.
       if (resultado === "recargada" || resultado === "alcanza") {
         c.ultimo = resultado;
@@ -182,9 +188,19 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     },
     cargar(cuenta, necesario, r, saldoConocido) {
       const c = de(cuenta);
-      if (c.enVuelo) return c.enVuelo;
+      // Si la que corre no era forzada y termina sin cargar, la forzada se arranca después, una sola a la vez.
+      const trasLaQueCorre = (previa: Promise<ResultadoDeRecarga>): Promise<ResultadoDeRecarga> =>
+        previa.then((res) => {
+          if (quedoCargada(res) || c.corriendo) return res;
+          if (c.enVuelo) return c.enVuelo;
+          return arrancar(c, necesario, r, saldoConocido, true);
+        });
+      if (c.enVuelo) return c.forzada ? c.enVuelo : trasLaQueCorre(c.enVuelo);
       // Sigue de fondo la anterior: no se carga dos veces; esta espera a que termine.
-      if (c.corriendo) return enganchar(c, c.corriendo, necesario);
+      if (c.corriendo) {
+        const previa = enganchar(c, c.corriendo, necesario);
+        return c.forzada ? previa : trasLaQueCorre(previa);
+      }
       return arrancar(c, necesario, r, saldoConocido, true);
     },
     sigueCargando: (cuenta) => {

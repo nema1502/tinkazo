@@ -708,6 +708,23 @@ describe("caso 4: sin saldo", () => {
     expect(sellar).not.toHaveBeenCalled();
   });
 
+  it("la tecla de 'Cargando saldo de prueba…' vuelve y se puede apretar al pasar el tope de la recarga", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.wallet = { kind: "guest", address: DIR };
+    h.xlmBalance.mockResolvedValue(0);
+    h.fund.mockImplementation(() => new Promise<void>(() => undefined));
+    red(bien());
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(boton().textContent).toBe("Cargando saldo de prueba…"));
+    expect(boton().disabled).toBe(true);
+    const { TOPE_DE_LA_RECARGA_MS } = await import("./saldo-de-prueba");
+    await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS + 1);
+    await vi.waitFor(() => expect(boton().textContent).toBe("Cargar saldo de prueba"));
+    expect(boton().disabled).toBe(false);
+  });
+
   it("cuenta que paga sola y sin saldo, y el grifo no pudo: antes del toque queda 'Cargar saldo de prueba'; al tocarla, carga y queda 'Sellar la lista'", async () => {
     h.wallet = { kind: "guest", address: DIR };
     h.xlmBalance.mockResolvedValue(0);
@@ -968,6 +985,23 @@ describe("sin sorteos del mes: nunca un sello que no se graba (#625)", () => {
     h.fund.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
     red(bien());
     const { r, sellar } = await cargar();
+    await r.mostrarSinPatrocinio({ motivo: "cupo-cuenta", que: "sorteos", liberaEn: LIBERA });
+    r.alApretarSellar();
+    await esperar(() => expect(sellar).toHaveBeenCalled());
+    await new Promise((x) => setTimeout(x, 50));
+    const { tomarLaEleccion } = await import("./sortear-propio");
+    expect(tomarLaEleccion()).toBe(false);
+  });
+
+  it("si el sello se suelta y después rechaza, la elección se apaga igual", async () => {
+    h.xlmBalance.mockResolvedValue(0);
+    h.fund.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
+    red(bien());
+    const { r, app, sellar } = await cargar();
+    sellar.mockImplementation(async () => {
+      app.frozen = {} as NonNullable<typeof app.frozen>;
+      throw new Error("se soltó");
+    });
     await r.mostrarSinPatrocinio({ motivo: "cupo-cuenta", que: "sorteos", liberaEn: LIBERA });
     r.alApretarSellar();
     await esperar(() => expect(sellar).toHaveBeenCalled());
