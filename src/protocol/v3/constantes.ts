@@ -1,0 +1,73 @@
+/**
+ * Constantes y errores del protocolo v3 (docs/protocolo-v3.md §2 y §12).
+ *
+ * Los errores 1 a 9 son los de la v2, con su número. Los nuevos van del 10 en adelante. Cuando el contrato v3 se despliegue,
+ * estos números pasan a ser parte de su interfaz y no se renumeran nunca.
+ */
+
+/** Margen mínimo entre la hora de cierre del bloque del sello y el nacimiento del número, en segundos. */
+export const MIN_MARGIN = 30;
+/** Margen máximo que se puede pedir para una ronda a pedido. */
+export const MAX_MARGIN = 600;
+/** Margen de una ronda escrita de antemano: el de la v2. */
+export const EXPLICIT_MARGIN = 30;
+/** Lo más lejos que puede estar una ronda escrita, y el plazo de un evento: 30 días. */
+export const MAX_LEAD = 30 * 86_400;
+/** Premios más suplentes de una tanda: el mismo tope de la v2. */
+export const MAX_PLACES = 300;
+/** Cuántas líneas pueden quedar afuera en un evento, contando los lugares de la tanda que se sella. */
+export const MAX_OUT = 1_024;
+/** Tandas por evento. */
+export const MAX_BATCHES = 64;
+/** Cuentas de aparatos que se anotan además de la organizadora. */
+export const MAX_DEVICES = 5;
+/** Largo del texto corto, en bytes de UTF-8. */
+export const MAX_META_BYTES = 160;
+/** Días que el evento vive en la red después de su última ronda: de 1 a 30. */
+export const MIN_TAIL_DAYS = 1;
+export const MAX_TAIL_DAYS = 30;
+
+/** Banderas del evento. */
+export const FLAG_FIXED_LIST = 1;
+export const FLAG_DURABLE_KEY = 2;
+export const KNOWN_FLAGS = FLAG_FIXED_LIST | FLAG_DURABLE_KEY;
+
+/** Etiquetas que separan cada cuenta de las demás. Se hashean en UTF-8, sin largo delante. */
+export const TAG_EVENT = "tinkazo-v3/evento";
+export const TAG_ADD = "tinkazo-v3/suma";
+
+export const ERRORS = {
+  NotFound: 1,
+  AlreadyDrawn: 2,
+  TooFewEntries: 3,
+  BadWinnerCount: 4,
+  RoundTooSoon: 5,
+  RoundTooFar: 6,
+  RoundNotReady: 7,
+  InvalidSignature: 8,
+  MetaTooLong: 9,
+  EventExists: 10,
+  NotOperator: 11,
+  EventClosed: 12,
+  WrongBatch: 13,
+  PreviousRoundPending: 14,
+  PreviousNotDrawn: 15,
+  RequestExpired: 16,
+  OutsideWindow: 17,
+  ListMismatch: 18,
+  BadDeclaration: 19,
+  NotEnoughEligible: 20,
+  BadArguments: 21,
+  LimitExceeded: 22,
+} as const;
+
+export type ErrorName = keyof typeof ERRORS;
+
+/** Lo que devuelve una llamada rechazada: el nombre y el número del error, como los daría el contrato. */
+export interface Rejection {
+  readonly ok: false;
+  readonly error: ErrorName;
+  readonly code: number;
+}
+
+export const reject = (error: ErrorName): Rejection => ({ ok: false, error, code: ERRORS[error] });

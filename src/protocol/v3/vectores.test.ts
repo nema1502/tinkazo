@@ -1,0 +1,353 @@
+import { describe, expect, it } from "vitest";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { roundTime } from "../quicknet-hora";
+import { canonicalList, listHash } from "../canonical";
+import vectorsRaw from "../../../docs/vectors-v3.json";
+import {
+  ERRORS,
+  EventV3,
+  MAX_OUT,
+  MAX_PLACES,
+  addressScValXdr,
+  checkSignature,
+  closeTimeOfMs,
+  commitmentsOf,
+  eventId,
+  fullOrder,
+  groupOf,
+  metaBytes,
+  metaFits,
+  onDemandRound,
+  participationProblems,
+  programHash,
+  resolveAbsences,
+  selectEligible,
+  type CloseArgs,
+  type OpenArgs,
+  type SealArgs,
+} from "./index";
+
+/**
+ * docs/vectors-v3.json contra la referencia. Los casos se armaron aparte, con otra implementación (SHA-256 de Node y la
+ * curva de la librería), y son los mismos que tiene que pasar el contrato v3.
+ */
+
+interface ListRule {
+  v2?: boolean;
+  prefix?: string;
+  from?: number;
+  to?: number;
+  extra?: string[];
+}
+interface RawOpen {
+  organizer: string;
+  key: string;
+  devices: string[];
+  flags: number;
+  max_batches: number;
+  not_before: number;
+  ends_at: number;
+  tail_days: number;
+  time: number;
+  valid_until: number;
+  meta: string;
+  terms: string;
+  list_lock: { hash: string; count: number } | null;
+}
+interface RawSeal {
+  batch: number;
+  by: string;
+  time: number;
+  valid_until: number;
+  add_count: number;
+  add_hash: string;
+  retire: number[];
+  absent: number[];
+  prizes: number;
+  alternates: number;
+  pool: "remaining" | "everyone";
+  when: { now: number } | { at: number };
+  program: string;
+  meta: string;
+}
+interface RawClose {
+  by: string;
+  time: number;
+  batches: number;
+  absent: number[];
+}
+interface Expect {
+  ok?: true;
+  error?: keyof typeof ERRORS;
+  code?: number;
+  round?: number;
+  count?: number;
+  commitment?: string;
+  out?: number[];
+  eligible?: number;
+  positions?: number[];
+  selected?: number[];
+}
+interface RawStep {
+  open?: RawOpen;
+  seal?: RawSeal;
+  close?: RawClose;
+  randomness?: string;
+  signature?: string;
+  signature_uncompressed?: string;
+  expect: Expect;
+}
+interface RawEvent {
+  name: string;
+  description: string;
+  list_rule: ListRule;
+  steps: RawStep[];
+  final?: { batches: { batch: number; owners: (number | null)[]; used: number[]; vacant: number[] }[]; won: number[]; retired: number[]; closed: boolean };
+  participation_problems?: unknown[];
+}
+interface Vectors {
+  protocol: string;
+  constants: Record<string, number | string>;
+  errors: { code: number; name: string }[];
+  beacons: { round: number; signature: string; signature_uncompressed: string; randomness: string }[];
+  bad_signatures: { name: string; round: number; signature_uncompressed: string; expect: "error-8" | "rejected" }[];
+  on_demand_round: { close_time_ms: number; close_time: number; margin: number; round: number; born_after: number }[];
+  event_id: { organizer: string; key: string; address_xdr: string; event_id: string }[];
+  commitment: { batches: { added: number; add_hash: string; count: number; commitment: string }[]; final_list: string[] }[];
+  eligible_select: { randomness: string; commitment: string; count: number; out: number[]; places: number; eligible: number; positions: number[]; selected: number[] }[];
+  full_order: { list_rule: ListRule; randomness: string; commitment: string; count: number; digest: string; first: number[]; last: number[]; order?: number[] }[];
+  absences: { prizes: number; alternates: number; absent: number[]; owners?: (number | null)[]; consumed?: number; vacant?: number[]; error?: string }[];
+  participation_groups: { line: string; group: string | null }[];
+  meta_bytes: { meta: string; bytes: number; ok: boolean }[];
+  program: { labels: string[]; hash: string }[];
+  canonical: { text: string; list: string[] }[];
+  events: RawEvent[];
+}
+
+const vectors = vectorsRaw as unknown as Vectors;
+
+const V2_LIST = [
+  "María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Diego Rojas", "Elena Condori", "Pablo Gutiérrez", "Sofía Aguilar",
+  "Rodrigo Peña", "Valeria Torrez", "Miguel Arce", "Camila Suárez", "Andrés Villca", "Paola Mendoza", "Franco Ibáñez", "Daniela Cruz", "Óscar Limachi",
+];
+
+function listOf(rule: ListRule): string[] {
+  let list: string[] = rule.v2 ? [...V2_LIST] : [];
+  if (rule.prefix !== undefined && rule.from !== undefined && rule.to !== undefined) {
+    for (let i = rule.from; i <= rule.to; i++) list.push(`${rule.prefix}${i}`);
+  }
+  if (rule.extra) list = list.concat(rule.extra);
+  return list;
+}
+
+const toOpen = (o: RawOpen): OpenArgs => ({
+  organizer: o.organizer,
+  key: o.key,
+  devices: o.devices,
+  flags: o.flags,
+  maxBatches: o.max_batches,
+  notBefore: o.not_before,
+  endsAt: o.ends_at,
+  tailDays: o.tail_days,
+  time: o.time,
+  validUntil: o.valid_until,
+  meta: o.meta,
+  terms: o.terms,
+  listLock: o.list_lock,
+});
+const toSeal = (s: RawSeal): SealArgs => ({
+  batch: s.batch,
+  by: s.by,
+  time: s.time,
+  validUntil: s.valid_until,
+  addCount: s.add_count,
+  addHash: s.add_hash,
+  retire: s.retire,
+  absent: s.absent,
+  prizes: s.prizes,
+  alternates: s.alternates,
+  pool: s.pool,
+  when: s.when,
+  program: s.program,
+  meta: s.meta,
+});
+const toClose = (c: RawClose): CloseArgs => ({ by: c.by, time: c.time, batches: c.batches, absent: c.absent });
+
+/** Rehace un evento de los casos con la referencia y compara cada paso con lo esperado. */
+function replay(e: RawEvent): EventV3 {
+  const event = new EventV3();
+  e.steps.forEach((step, i) => {
+    const where = `${e.name}, paso ${i}`;
+    let got: { ok: boolean; error?: string; code?: number } & Record<string, unknown>;
+    if (step.open) got = event.open(toOpen(step.open)) as typeof got;
+    else if (step.seal) got = event.seal(toSeal(step.seal)) as typeof got;
+    else if (step.close) got = event.close(toClose(step.close)) as typeof got;
+    else throw new Error(`${where}: paso sin llamada`);
+    if (step.expect.error) {
+      expect({ error: got.error, code: got.code }, where).toEqual({ error: step.expect.error, code: step.expect.code });
+      return;
+    }
+    expect(got.ok, `${where}: ${String(got.error)}`).toBe(true);
+    if (step.seal) {
+      const { round, count, commitment, out, eligible } = step.expect;
+      expect({ round: got.round, count: got.count, commitment: got.commitment, out: got.out, eligible: got.eligible }, where).toEqual({
+        round,
+        count,
+        commitment,
+        out,
+        eligible,
+      });
+      if (step.randomness) {
+        const drawn = event.draw(step.seal.batch, hexToBytes(step.randomness));
+        expect(drawn.ok, where).toBe(true);
+        if (drawn.ok) expect({ positions: drawn.positions, selected: drawn.selected }, where).toEqual({ positions: step.expect.positions, selected: step.expect.selected });
+      }
+    }
+  });
+  return event;
+}
+
+describe("protocolo v3: los casos de docs/vectors-v3.json", () => {
+  it("las constantes y los errores son los del documento", () => {
+    expect(vectors.protocol).toBe("tinkazo-v3");
+    expect(vectors.constants.max_places).toBe(MAX_PLACES);
+    expect(vectors.constants.max_out).toBe(MAX_OUT);
+    expect(vectors.errors).toEqual(Object.entries(ERRORS).map(([name, code]) => ({ code, name })));
+    // Los nueve errores de la v2 conservan su número.
+    expect(vectors.errors.slice(0, 9).map((e) => e.name)).toEqual([
+      "NotFound", "AlreadyDrawn", "TooFewEntries", "BadWinnerCount", "RoundTooSoon", "RoundTooFar", "RoundNotReady", "InvalidSignature", "MetaTooLong",
+    ]);
+  });
+
+  it("la ronda a pedido: la hora se trunca al segundo y nace entre el margen y el margen más 2 segundos", () => {
+    expect(vectors.on_demand_round.length).toBeGreaterThan(5);
+    for (const c of vectors.on_demand_round) {
+      expect(closeTimeOfMs(c.close_time_ms)).toBe(c.close_time);
+      expect(onDemandRound(c.close_time, c.margin), JSON.stringify(c)).toBe(c.round);
+      expect(roundTime(c.round) - c.close_time).toBe(c.born_after);
+    }
+    // Los tres restos de la cuenta, con margen 30: uno de cada tres segundos cambia la ronda.
+    expect(new Set(vectors.on_demand_round.filter((c) => c.margin === 30).map((c) => c.born_after))).toEqual(new Set([30, 31, 32]));
+    expect(() => onDemandRound(vectors.on_demand_round[0]?.close_time ?? 0, 29)).toThrow(RangeError);
+    expect(() => onDemandRound(vectors.on_demand_round[0]?.close_time ?? 0, 601)).toThrow(RangeError);
+  });
+
+  it("el número del evento sale de la cuenta y la clave", () => {
+    for (const c of vectors.event_id) {
+      expect(bytesToHex(addressScValXdr(c.organizer)), c.organizer).toBe(c.address_xdr);
+      expect(eventId(c.organizer, c.key)).toBe(c.event_id);
+    }
+    expect(new Set(vectors.event_id.map((c) => c.event_id)).size).toBe(vectors.event_id.length);
+  });
+
+  it("la huella encadenada: la primera es la de la v2 y sin nombres nuevos no cambia", () => {
+    for (const c of vectors.commitment) {
+      const got = commitmentsOf(c.final_list, c.batches.map((b) => b.count)).map(bytesToHex);
+      expect(got).toEqual(c.batches.map((b) => b.commitment));
+      expect(c.batches[0]?.commitment).toBe(bytesToHex(listHash(c.final_list.slice(0, c.batches[0]?.count))));
+    }
+  });
+
+  it("la cuenta con gente afuera numera de nuevo a quienes pueden salir", () => {
+    for (const c of vectors.eligible_select) {
+      const s = selectEligible(hexToBytes(c.randomness), hexToBytes(c.commitment), c.count, c.out, c.places);
+      expect({ eligible: s.eligible, positions: s.positions, selected: s.selected }).toEqual({ eligible: c.eligible, positions: c.positions, selected: c.selected });
+      for (const x of s.selected) expect(c.out.includes(x)).toBe(false);
+    }
+  });
+
+  it("el orden completo de listas de más de 300", () => {
+    for (const c of vectors.full_order) {
+      const list = listOf(c.list_rule);
+      expect(bytesToHex(listHash(list))).toBe(c.commitment);
+      const order = fullOrder(hexToBytes(c.randomness), hexToBytes(c.commitment), c.count);
+      const bytes = new Uint8Array(4 * order.length);
+      order.forEach((x, i) => new DataView(bytes.buffer).setUint32(4 * i, x));
+      expect(bytesToHex(sha256(bytes))).toBe(c.digest);
+      expect(order.slice(0, 10)).toEqual(c.first);
+      expect(order.slice(-10)).toEqual(c.last);
+      if (c.order) expect(order).toEqual(c.order);
+      expect([...order].sort((a, b) => a - b)).toEqual(Array.from({ length: c.count }, (_, i) => i));
+    }
+  });
+
+  it("las ausencias van en el orden del toque", () => {
+    for (const c of vectors.absences) {
+      const r = resolveAbsences(c.prizes, c.alternates, c.absent);
+      if (c.error) expect(r, JSON.stringify(c)).toBeNull();
+      else expect(r, JSON.stringify(c)).toEqual({ owners: c.owners, consumed: c.consumed, vacant: c.vacant });
+    }
+  });
+
+  it("el sufijo de las participaciones", () => {
+    for (const c of vectors.participation_groups) expect(groupOf(c.line), c.line).toBe(c.group);
+  });
+
+  it("el texto corto se cuenta en bytes", () => {
+    for (const c of vectors.meta_bytes) {
+      expect(metaBytes(c.meta)).toBe(c.bytes);
+      expect(metaFits(c.meta)).toBe(c.ok);
+    }
+  });
+
+  it("la huella del programa", () => {
+    for (const c of vectors.program) expect(bytesToHex(programHash(c.labels))).toBe(c.hash);
+  });
+
+  it("la lista canónica no cambia: la longitud mínima se cuenta como siempre", () => {
+    for (const c of vectors.canonical) expect(canonicalList(c.text)).toEqual(c.list);
+  });
+
+  it("cada evento da lo mismo paso por paso, y lo que tiene que fallar falla con su error", () => {
+    expect(vectors.events.length).toBeGreaterThan(40);
+    for (const e of vectors.events) {
+      const event = replay(e);
+      if (!e.final) continue;
+      expect(event.results(), e.name).toEqual(e.final.batches);
+      expect(event.summary(), e.name).toEqual({ won: e.final.won, retired: e.final.retired });
+      expect(event.isClosed, e.name).toBe(e.final.closed);
+      expect(participationProblems(listOf(e.list_rule), event), e.name).toEqual(e.participation_problems);
+    }
+  });
+
+  it("cada huella de tanda es la del comienzo de la lista final", () => {
+    for (const e of vectors.events.filter((x) => x.final)) {
+      const list = listOf(e.list_rule);
+      const seals = e.steps.filter((s) => s.seal && s.expect.ok);
+      const counts = seals.map((s) => s.expect.count as number);
+      expect(commitmentsOf(list, counts).map(bytesToHex), e.name).toEqual(seals.map((s) => s.expect.commitment));
+      expect(canonicalList(list.join("\n")), e.name).toEqual(list);
+    }
+  });
+});
+
+describe("protocolo v3: las firmas", () => {
+  it("las firmas de verdad dan la semilla de drand", () => {
+    for (const b of vectors.beacons) {
+      const r = checkSignature(b.round, hexToBytes(b.signature_uncompressed));
+      expect(r.status, String(b.round)).toBe("valid");
+      if (r.status === "valid") {
+        expect(bytesToHex(r.signature48)).toBe(b.signature);
+        expect(bytesToHex(r.randomness)).toBe(b.randomness);
+      }
+    }
+  });
+
+  it("las firmas malas fallan todas, y las que el contrato puede decir con su error, con el error 8", () => {
+    expect(vectors.bad_signatures.length).toBeGreaterThanOrEqual(12);
+    for (const b of vectors.bad_signatures) expect(checkSignature(b.round, hexToBytes(b.signature_uncompressed)).status, b.name).toBe(b.expect);
+  });
+
+  it("cada semilla de los eventos es la de una firma de verdad de esa ronda", () => {
+    const byRound = new Map(vectors.beacons.map((b) => [b.round, b]));
+    for (const e of vectors.events) {
+      for (const s of e.steps) {
+        if (!s.randomness) continue;
+        const b = byRound.get(s.expect.round as number);
+        expect(b, `${e.name}: ronda ${String(s.expect.round)}`).toBeDefined();
+        expect({ signature: s.signature, randomness: s.randomness }).toEqual({ signature: b?.signature, randomness: b?.randomness });
+      }
+    }
+  });
+});
