@@ -20,7 +20,7 @@ import { isTurnOrder } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { modesVisible, modoVigente, recordarModo } from "../modos/bandera";
 import { TOPE_POR_PERSONA, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
-import { bloquearGanadores, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
+import { CAMPANA_FIJA, bloquearGanadores, fijoPorCampana, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
 import { AVISO_ALCANZAN, anotarLaCuenta, claveDeLoQueFalta, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoTurnos, seguirLaLista } from "./turnos";
 import { contarUnaVez } from "../contar";
@@ -28,6 +28,8 @@ import { cuadroEsDeEquipos, etiquetaDe } from "../equipos/etiquetas";
 import { alTocarColumnas, pintarColumnas } from "./columnas";
 import { tamanoDe } from "../../workers/enlaces/src/conteo";
 import { avisarError } from "../errores/aviso";
+import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
+import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 
 /** Lista canónica a partir del textarea (protocolo §1). */
 export function parseNames(): string[] {
@@ -95,6 +97,11 @@ export function cerrarLista(si: boolean): void {
   // Más formas también: mientras se guarda el sello no abre nada que cambie la lista.
   for (const id of ["csv", "csv-luma", "btn-pegar", "btn-mas-formas"]) $<HTMLInputElement>(id).disabled = si;
   $<HTMLButtonElement>("btn-recuperar").disabled = si;
+  // Devolver a la lista, Empezar con otra lista y Recuperar la anterior (issue 624) tampoco cambian nada mientras se sella.
+  for (const id of ["btn-devolver", "btn-otra-lista", "btn-recuperar-anterior"]) {
+    const boton = document.getElementById(id);
+    if (boton instanceof HTMLButtonElement) boton.disabled = si;
+  }
   $<HTMLButtonElement>("btn-varias").disabled = si;
   // Los orígenes se ven apagados: ya no cargan nada (styles.css).
   $("sec-participants").classList.toggle("lista-cerrada", si);
@@ -193,9 +200,40 @@ export function renderNames(): void {
   // Dos nombres escritos exactamente igual, que la lista canónica ya juntó: en un Amigo secreto tampoco se sella.
   if (amigoRepetidoEnElCuadro()) $<HTMLButtonElement>("btn-freeze").disabled = true;
   pintarCuidado();
+  // Issue 624: quien ya ganó en un sorteo anterior y está en la lista, junto al cuadro y antes del toque. Mientras se teclea
+  // solo se va: aparece al dejar de teclear (`mirarAlDejarDeTeclear`).
+  pintarLineaDeGanadores(names, alTeclear);
   // Si el premio nombra a alguien de la lista, depende de las dos cosas.
   mirarPremioPronto();
 }
+
+/**
+ * La línea de quienes ya ganaron (`ya-ganaron.ts`). No se dice con la lista cerrada, en una ronda de stand (la gente vuelve
+ * a pasar), en un orden de turnos o un Amigo secreto (tienen que estar todos) ni con la cantidad fijada por una campaña (la
+ * lista es la de la sala: sacar a alguien cambia su huella).
+ */
+const lineaCallada = (): boolean => listaCerrada() || enStand() || modoAmigoActivo() || modoTurnosActivo() || fijoPorCampana();
+
+function pintarLineaDeGanadores(names: readonly string[] = parseNames(), soloQuitar = false): void {
+  pintarYaGanaron(names, lineaCallada(), soloQuitar);
+}
+
+/**
+ * Al tocar Sellar (main.ts): si la línea de quienes ya ganaron tenía algo que decir y todavía no se veía (se tocó antes de
+ * dejar de teclear), se dice ahora y ese toque no sella. Así se ve antes del sello, nunca después. Con la línea ya a la
+ * vista el toque sella: volver a meter a alguien puede ser a propósito. Devuelve si la dijo.
+ */
+export function faltaDecirQuienesYaGanaron(): boolean {
+  if (typeof document === "undefined") return false;
+  const caja = document.getElementById("ya-ganaron");
+  if (!caja) return false;
+  const seVeia = caja.style.display !== "none";
+  pintarLineaDeGanadores();
+  return !seVeia && caja.style.display !== "none";
+}
+
+/** El cambio del cuadro que se está pintando es una tecla (no un pegado ni algo que puso el código). */
+let alTeclear = false;
 
 /**
  * Lo que cambia en la pantalla cuando la lista del cuadro es de equipos con cupón (cada línea, la cuenta de un equipo):
@@ -324,14 +362,22 @@ export function bindParticipants(): void {
       return;
     }
     tecleando = true;
+    const tipo = (e as InputEvent).inputType;
+    const pegado = tipo === "insertFromPaste";
     // Si edita a mano, manda lo que escribió: el resumen del archivo ya no aplica.
     hideSummary();
-    quitarAvisos();
-    renderNames();
+    // Con Cambiar lista, escribir o pegar suma o saca nombres: la nota de quiénes salieron y sus botones se quedan.
+    quitarAvisos(true);
+    // Una tecla (el navegador dice qué tipo de cambio fue): la línea de quienes ya ganaron espera a que se deje de teclear.
+    alTeclear = typeof tipo === "string" && !pegado && tipo !== "insertFromDrop";
+    try {
+      renderNames();
+    } finally {
+      alTeclear = false;
+    }
     guardarPronto();
     mirarAlDejarDeTeclear();
     // Lo que se pegó tal cual (sin nada que limpiar): si trajo repetidos, se dice.
-    const pegado = (e as InputEvent).inputType === "insertFromPaste";
     if (pegado) avisarCarga([]);
     // Para el contador, solo lo que hizo la persona: una lista puesta por el código (el ejemplo, el borrador, la demo) no cuenta.
     if (e.isTrusted) anotarOrigen(pegado ? "paste" : "typed", pegado);
@@ -358,6 +404,39 @@ export function bindParticipants(): void {
     $("lista-cuidado").focus({ preventScroll: true });
     $("lista-cuidado").scrollIntoView?.({ behavior: quieto ? "auto" : "smooth", block: "center" });
   });
+  // Issue 624: junto al cuadro, saca de la lista a quienes ya ganaron. Con una lista de campaña no: es la de la sala. Un
+  // toque equivocado se deshace con el Deshacer de debajo del cuadro, que en el celular es la única vuelta atrás. El foco
+  // va a Sellar si se puede sellar. Si no, al cuadro, y el lector de pantalla oye a quiénes se sacó y por qué no se puede
+  // sellar: la tecla apagada lo dice, pero no recibe el foco.
+  document.getElementById("ya-ganaron-sacar")?.addEventListener("click", () => {
+    if (lineaCallada()) return;
+    const antes = ta.value;
+    const salen = ganaronYEstan(parseNames());
+    // Como sacarlos a mano: la nota de Cambiar lista con Devolver a la lista, o Se usó la lista nueva, siguen.
+    setList(sinQuienesGanaron(antes), false, true);
+    if (ta.value !== antes) {
+      deshacer = antes;
+      pintarCuidado("nuevo");
+    }
+    const tecla = $<HTMLButtonElement>("btn-freeze");
+    if (!tecla.disabled) {
+      anunciarQueSalieron(salen);
+      tecla.focus({ preventScroll: true });
+      return;
+    }
+    const porQue = document.getElementById("sellar-resumen");
+    const lineaALaVista = !!porQue?.textContent && porQue.style.display !== "none" && !porQue.classList.contains("sr-only");
+    anunciarQueSalieron(salen, (lineaALaVista ? porQue?.textContent : tecla.textContent) ?? "");
+    if (porQue && lineaALaVista) {
+      porQue.tabIndex = -1;
+      porQue.focus({ preventScroll: true });
+    } else ta.focus({ preventScroll: true });
+  });
+  // Una lista de campaña fija la cantidad sin repintar la lista (`fijarPorCampana`, ganadores.ts): la línea se calla en el acto.
+  $("nw").addEventListener(CAMPANA_FIJA, () => renderNames());
+  // Lo anotado es de una cuenta (`ya-ganaron.ts`): después de recargar, la cuenta vuelve un rato después que la lista. Cuando
+  // termina de volver, o cambia, la línea de quienes ya ganaron se pinta de nuevo con lo anotado para ella.
+  for (const evento of ["tinkazo:sesion", "tinkazo:cuenta"]) document.addEventListener(evento, () => pintarLineaDeGanadores());
   // Otro nombre, debajo del cuadro: un renglón nuevo y el cursor listo para escribir (`otroNombre`).
   document.getElementById("btn-otro-nombre")?.addEventListener("click", () => otroNombre(ta));
   // Una lista escrita a mano se cuenta cuando se deja de escribir; si la página se va antes (el viaje a Google), en ese momento.
@@ -437,6 +516,10 @@ export function bindParticipants(): void {
   ta.addEventListener("paste", (e) => {
     const text = e.clipboardData?.getData("text/plain") ?? "";
     if (listaCerrada() || !text.trim()) return;
+    if (pegarComoOtraLista(ta, text)) {
+      e.preventDefault();
+      return;
+    }
     if (pegarTabla(ta, text)) {
       e.preventDefault();
       return;
@@ -445,6 +528,8 @@ export function bindParticipants(): void {
     if (pegar === text) return;
     e.preventDefault();
     insertar(ta, pegar);
+    // Lo pegado no es una tecla: la línea de quienes ya ganaron se dice ya.
+    pintarLineaDeGanadores();
     avisarCarga(avisos);
     anotarOrigen("paste", true);
   });
@@ -465,9 +550,10 @@ export function bindParticipants(): void {
   $("btn-pegar").addEventListener("click", () => {
     if (listaCerrada() || enEnsayo()) return;
     const reducido = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const donde = (): void => ta.setSelectionRange(ta.value.length, ta.value.length);
     const aMano = (): void => {
       ta.focus({ preventScroll: true });
-      ta.setSelectionRange(ta.value.length, ta.value.length);
+      donde();
       ta.scrollIntoView({ behavior: reducido ? "auto" : "smooth", block: "center" });
     };
     // En escritorio el foco no abre ningún teclado: va enseguida, como siempre, y Ctrl+V anda mientras se pide el permiso.
@@ -480,10 +566,12 @@ export function bindParticipants(): void {
         if (tactil()) aMano();
         return;
       }
-      ta.setSelectionRange(ta.value.length, ta.value.length);
+      donde();
+      if (pegarComoOtraLista(ta, text)) return;
       if (pegarTabla(ta, text)) return;
       const { pegar, avisos } = limpiarPegado(ta, text);
       insertar(ta, pegar, !tactil());
+      pintarLineaDeGanadores();
       avisarCarga(avisos);
       anotarOrigen("paste", true);
       // En el celular, lo que sigue a la vista: cuántas personas, el premio y "Sellar la lista".
@@ -773,7 +861,9 @@ let urge = false;
 function mirarAlDejarDeTeclear(): void {
   window.clearTimeout(mirarLuego);
   mirarLuego = window.setTimeout(() => {
-    if (typeof document !== "undefined" && document.getElementById("ta")) pintarCuidado("nuevo");
+    if (typeof document === "undefined" || !document.getElementById("ta")) return;
+    pintarCuidado("nuevo");
+    pintarLineaDeGanadores();
   }, DEJO_DE_TECLEAR_MS);
 }
 
@@ -781,7 +871,9 @@ function mirarAlDejarDeTeclear(): void {
 function alSalirDelCuadro(): void {
   if (typeof document === "undefined") return;
   const ta = document.getElementById("ta");
-  if (ta && document.activeElement !== ta) pintarCuidado("nuevo");
+  if (!ta || document.activeElement === ta) return;
+  pintarCuidado("nuevo");
+  pintarLineaDeGanadores();
 }
 
 /**
@@ -881,6 +973,18 @@ function loDemas(texto: string, L: Dict): string {
 function pideImportar(text: string): boolean {
   const parsed = parseTable(text);
   return (parsed !== null && parsed.columns.length > 1) || dropListHeader(text).header !== null;
+}
+
+/**
+ * Issue 624: después de Cambiar lista, con el cuadro como lo dejó y dos nombres o más, lo pegado es otra lista. Se carga como
+ * un archivo (`loadFile`, con la ventana de importar si es una tabla), y `setListGuardando` la pone en lugar de la de quienes
+ * quedaban, con la vuelta atrás a la vista (`lista-nueva.ts`). Devuelve si la tomó.
+ */
+function pegarComoOtraLista(ta: HTMLTextAreaElement, text: string): boolean {
+  if (!reemplazaLaLista(ta.value, text)) return false;
+  origenArchivo = "paste";
+  loadFile(text, "");
+  return true;
 }
 
 /**
@@ -1192,8 +1296,31 @@ let pisada: string | null = null;
  * la vista Recuperar la lista anterior. El texto lo pone el código: Ctrl+Z no lo devolvía, y en el celular no hay.
  */
 function setListGuardando(text: string, clearSummary = true, mismaAnterior = false): void {
-  const antes = mismaAnterior ? pisada : $<HTMLTextAreaElement>("ta").value;
-  setList(text, clearSummary);
+  const ta = $<HTMLTextAreaElement>("ta");
+  // Issue 624: con el cuadro como lo dejó Cambiar lista, una lista de dos nombres o más (pegada o subida) reemplaza a la de
+  // quienes quedaban, y la línea de junto al cuadro lo dice con Recuperar la anterior. Un solo nombre se suma al final, como
+  // si se lo pegara, y la nota de Cambiar lista sigue.
+  if (!mismaAnterior && !listaCerrada() && sigueComoLoDejoCambiar(ta.value)) {
+    if (reemplazaLaLista(ta.value, text)) {
+      apartarLaDeCambiar();
+      // Lo apartado se queda para Recuperar la anterior.
+      sinSoltarElCambio(() => setList(text, clearSummary));
+      mostrarListaNueva(true);
+    } else if (!ta.value.trim()) {
+      // Ganaron todos y el cuadro quedó vacío: la lista entra como cualquier otra, y la nota con Devolver a la lista sigue.
+      setList(text, clearSummary, true);
+    } else {
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      insertar(ta, ta.value && !ta.value.endsWith("\n") ? `\n${text}` : text, false);
+    }
+    return;
+  }
+  // Editar la selección del mismo archivo sigue siendo la lista nueva: la vuelta atrás queda a la vista.
+  const seguiaLaNueva = mismaAnterior && listaNuevaALaVista();
+  const antes = mismaAnterior ? pisada : ta.value;
+  if (seguiaLaNueva) sinSoltarElCambio(() => setList(text, clearSummary));
+  else setList(text, clearSummary);
+  if (seguiaLaNueva) mostrarListaNueva(true);
   if (listaCerrada() || !antes?.trim() || antes === $<HTMLTextAreaElement>("ta").value) return;
   pisada = antes;
   const boton = $("btn-recuperar");
@@ -1277,21 +1404,37 @@ onLangChange(() => {
  * "Recuperar la lista anterior") y el aviso del último archivo valen hasta
  * que la lista cambia.
  */
-function quitarAvisos(): void {
+function quitarAvisos(alEscribir = false): void {
   callarAviso();
   pisada = null;
   deshacer = null;
-  for (const id of ["again-note", "btn-recuperar"]) {
+  // Issue 624: lo que dejó Cambiar lista (`newDraw`), la nota de quiénes salieron con Devolver a la lista y Empezar con
+  // otra lista, sigue mientras se escribe o se pega en el cuadro: sumar o sacar nombres no cambia quiénes salieron, y
+  // Devolver a la lista los vuelve a poner igual. Se va cuando el código pone otra lista (un archivo, Sacar de la lista).
+  const devolver = document.getElementById("btn-devolver");
+  const sigueElCambio = alEscribir && !!devolver && devolver.style.display !== "none";
+  for (const id of sigueElCambio ? ["btn-recuperar"] : ["again-note", "btn-recuperar", "btn-devolver", "btn-otra-lista"]) {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
   }
+  // Se usó la lista nueva (`lista-nueva.ts`) sigue mientras se escribe en ella: la vuelta atrás no se va sin aviso. Se va
+  // cuando el código pone otra lista, y con ella lo que Cambiar lista guardaba para volver atrás: nada queda escondido.
+  if (!alEscribir) {
+    mostrarListaNueva(false);
+    soltarElCambio();
+  }
+  // La nota atada al cuadro para el lector de pantalla, mientras se ve.
+  const cuadro = document.getElementById("ta");
+  if (cuadro && !sigueElCambio && cuadro.getAttribute("aria-describedby") === "again-note") cuadro.removeAttribute("aria-describedby");
 }
 
 /** Pone una lista en el cuadro. Con la lista cerrada no hace nada: lo que se ve tiene que ser lo que se selló. */
-export function setList(text: string, clearSummary = true): void {
+export function setList(text: string, clearSummary = true, comoAMano = false): void {
   if (listaCerrada()) return;
   if (clearSummary) hideSummary();
-  quitarAvisos();
+  // `comoAMano`: el cambio lo pidió la persona sobre esta misma lista (Sacar de la lista, issue 624), y lo de Cambiar lista
+  // sigue como si lo hubiera escrito.
+  quitarAvisos(comoAMano);
   tecleando = false;
   $<HTMLTextAreaElement>("ta").value = text;
   renderNames();

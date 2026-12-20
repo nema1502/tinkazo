@@ -6,7 +6,7 @@ import { $ } from "./dom";
 import { chooseLang, initialLang, onLangChange, setLang, t } from "./i18n";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
-import { bindParticipants, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
+import { bindParticipants, faltaDecirQuienesYaGanaron, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
 import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, freeze, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
@@ -24,7 +24,7 @@ import { abrirConElModoPedido, montarTurnos } from "./ui/turnos";
 import { MAX_WINNERS } from "./protocol/select";
 import { network } from "./stellar/config";
 import { limpiarPasoDelCupon } from "./stellar/cupon-paso-guardado";
-import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, draw, elegirOtroJuegoParaVer, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
+import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { usePixi } from "./games/engine";
@@ -92,6 +92,8 @@ $("btn-sample").addEventListener("click", loadSample);
 $("btn-freeze").addEventListener("click", () => {
   // Antes que la ventana para entrar: cuánta gente hay depende de esta respuesta (src/ui/pregunta-comas.ts).
   if (faltaResponderLasComas()) return;
+  // Quien ya ganó y volvió a la lista se dice antes del sello: si la línea no se veía todavía, este toque la muestra (issue 624).
+  if (faltaDecirQuienesYaGanaron()) return;
   if ($("btn-freeze").getAttribute("aria-disabled") === "true") {
     // La ventana dice para qué: sellar esta lista, que la espera acá. Al entrar, el foco vuelve a "Sellar la lista".
     const motivo = t("loginParaSellar").replace("{n}", String(parseNames().length));
@@ -175,6 +177,9 @@ $("btn-recuperar").addEventListener("click", () => {
   // Primero la lista que pisó un archivo, y si no hay, la del sorteo anterior.
   if (!recuperarLaPisada()) recuperarLista();
 });
+// Después de Cambiar lista, quienes ganaron vuelven a la lista solo con este toque, y otra lista empieza con el otro (issue 624).
+$("btn-devolver").addEventListener("click", devolverALaLista);
+$("btn-otra-lista").addEventListener("click", empezarConOtraLista);
 $("btn-grande").addEventListener("click", mostrarGrande);
 // Al apoyar el dedo o el mouse en compartir o en grande, el enlace corto ya sale: para el clic suele estar listo.
 $("btn-grande").addEventListener("pointerdown", adelantarCorto);

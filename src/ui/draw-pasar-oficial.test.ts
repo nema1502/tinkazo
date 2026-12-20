@@ -161,7 +161,12 @@ describe("el botón de pasar a Oficial en el resultado", () => {
   it("un sorteo de Prueba terminado lo lleva, secundario, y no ofrece repetir en Oficial", async () => {
     await terminar();
     expect(boton().style.display).toBe("");
-    expect(boton().textContent).toBe(T.es.switchToLive);
+    // Una palabra en Más (el resultado con Más abierto no pasa de 25, docs/ux.md), y entero en la ayuda.
+    expect(boton().textContent).toBe(T.es.switchToLiveCorto);
+    expect(boton().textContent).toBe("Oficial");
+    expect(boton().title).toBe(T.es.switchToLive);
+    // El lector de pantalla oye la frase entera, como en el botón hermano de la ficha.
+    expect(boton().getAttribute("aria-label")).toBe(T.es.switchToLive);
     expect(boton().className).toBe("ghost");
     // Salió el único lugar: la principal es compartirlo, y Otro premio va al lado.
     const acciones = document.getElementById("again-acciones") as HTMLElement;
@@ -307,7 +312,9 @@ describe("el botón de pasar a Oficial en el resultado", () => {
     await terminar();
     const { setLang } = await import("../i18n");
     setLang("en");
-    expect(boton().textContent).toBe(T.en.switchToLive);
+    expect(boton().textContent).toBe(T.en.switchToLiveCorto);
+    expect(boton().title).toBe(T.en.switchToLive);
+    expect(boton().getAttribute("aria-label")).toBe(T.en.switchToLive);
     boton().click();
     expect(confirma().querySelector("p")?.textContent).toBe(T.en.switchToLiveConfirma);
     expect(quedar().textContent).toBe(T.en.switchToLiveQuedar);
