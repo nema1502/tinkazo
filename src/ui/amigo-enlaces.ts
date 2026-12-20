@@ -81,7 +81,8 @@ function dejarAMano(texto: string, donde: HTMLElement, rotulo: string): void {
  * Nunca dice a quién le regala: eso lo dice el enlace, solo a esa persona.
  */
 export const mensajeDeAmigo = (nombre: string, enlace: string): string =>
-  t("amigoEnlaceMsg").replace("{nombre}", () => nombre).replace("{enlace}", () => enlace);
+  // Las dos marcas en una sola pasada: un nombre que diga {enlace} no vuelve a reemplazarse.
+  t("amigoEnlaceMsg").replace(/\{(nombre|enlace)\}/g, (_marca, clave: string) => (clave === "nombre" ? nombre : enlace));
 
 /** Los rótulos del lector de pantalla de una fila, con el nombre completo: «Mandar su enlace a Ana Quispe». */
 const rotuloMandar = (nombre: string): string => t("amigoMandarAria").replace("{nombre}", () => nombre);

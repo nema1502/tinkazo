@@ -36,6 +36,17 @@ describe("compartir el evento", () => {
     expect(mensajeDelEvento("", "u", "es")).not.toContain("{titulo}");
   });
 
+  it("un título con la marca del enlace no la reemplaza: el mensaje lleva el enlace verdadero", async () => {
+    const { mensajeDelEvento } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const enlace = "https://tinkazo.app/evento.html#x";
+    const texto = mensajeDelEvento("{enlace}", enlace, "es");
+    expect(texto).toContain("{enlace}");
+    expect(texto).toContain(enlace);
+    expect(texto.endsWith(enlace)).toBe(true);
+  });
+
   it("al tocarlo, en la compu abre WhatsApp Web con el mensaje y el enlace de la página", async () => {
     const { enlazarCompartir } = await import("./evento-compartir");
     const { usarTextos } = await import("./idioma");
