@@ -170,9 +170,12 @@ export function elegirJuegoSinMas(g: Game): void {
 
 /** Pone el juego en el selector y en el rótulo de junto al botón, sin mirar si ya hay resultado. */
 function marcarJuego(g: Game): void {
+  const cambia = app.game !== g;
   app.game = g;
   for (const [id, key] of GAME_BUTTONS) $(id).classList.toggle("on", g === key);
   pintarJuego();
+  // La vitrina de juegos (#626) sigue al juego elegido venga de donde venga: el selector, la espera, la demo o el sello.
+  if (cambia) document.dispatchEvent(new CustomEvent("tinkazo:juego", { detail: { juego: g } }));
 }
 
 export function setGame(g: Game): void {
@@ -284,6 +287,31 @@ function frase(clave: string, args: readonly number[] = []): string {
  * pedidos salen tres, y el selector tiene que decidir con esos tres.
  */
 const premiosElegidos = (n: number): number => Math.min(ganadoresPedidos(), Math.max(1, n));
+
+/**
+ * El juego que pone el sello para una lista de `n` personas si nadie eligió uno a mano: después de Siguiente premio, el que
+ * sigue en la rotación (`juegoSiguiente`); la primera vez, el de siempre para esa lista (`juegoPorDefecto`, D02).
+ */
+function juegoDelSello(n: number, prize: string): Game {
+  const premios = premiosElegidos(n);
+  return juegoAnterior ? juegoSiguiente(n, juegoAnterior, premios) : juegoPorDefecto(n, premios, isTurnOrder(n, premios, prize));
+}
+
+/**
+ * Lo que haría el sello con lo escrito ahora, para que la vitrina de juegos (#626) muestre lo que se va a jugar: si la lista
+ * es un orden de turnos (la misma regla de `pintarRecomendacion`) y qué juego pondría. `juego` es `null` si ya se eligió a
+ * mano o en la demo, que juega el de su enlace: ahí el sello no cambia el juego.
+ */
+export function queHariaElSello(n: number): { turnos: boolean; juego: Game | null } {
+  const premio = premioLeido();
+  const premios = premiosElegidos(n);
+  const turnos = isTurnOrder(n, premios, premio);
+  if (juegoAMano || params.has("demo")) return { turnos, juego: null };
+  const g = juegoDelSello(n, premio);
+  // Lo que después corrige `dejarUnJuegoQueSirva`: un orden de turnos no se queda en un juego que habla de premios.
+  const apagado = turnos && recomendar(n, premios, true).games.find((r) => r.game === g)?.apagado === true;
+  return { turnos, juego: apagado ? juegoPorDefecto(n, premios, true) : g };
+}
 
 /**
  * La clave de la línea bajo la cuenta. Sin sello manda: dice que no se puede comprobar. Con sello, un orden de turnos o un
@@ -2764,8 +2792,8 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
   if (!juegoAMano && !params.has("demo")) {
     // Después de un premio, otro juego; la primera vez, el de siempre (D02).
     // Un orden de turnos queda con la ruleta si la lista entra (`juegoPorDefecto`); con más de lo que admite, el de siempre.
-    const turnos = isTurnOrder(names.length, premiosElegidos(names.length), f.prize);
-    const g = juegoAnterior ? juegoSiguiente(names.length, juegoAnterior, premiosElegidos(names.length)) : juegoPorDefecto(names.length, premiosElegidos(names.length), turnos);
+    // La misma cuenta que mira la vitrina de juegos antes de sellar (`queHariaElSello`).
+    const g = juegoDelSello(names.length, f.prize);
     juegoAnterior = null;
     if (g !== app.game) setGame(g);
   }

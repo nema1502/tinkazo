@@ -2,9 +2,17 @@
    puntitos abajo. Solo se anima transform y opacity. El cambio entero dura menos de medio segundo. Los colores son los de la
    marca y los del tema: el texto va sobre una sombra oscura de la portada, así se lee igual en los dos temas. */
 .vitrina { position: relative; isolation: isolate; user-select: none; -webkit-user-select: none; }
-.vitrina:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
-.vitrina .vit-escenario { position: absolute; inset: 0; overflow: hidden; touch-action: pan-y; cursor: grab; perspective: 900px; }
+/* El foco va por fuera de la carta, sobre la hoja, como el de los campos de la ficha: encima de la portada se perdía en la sombra
+   de abajo (tema claro) o en las portadas claras de arriba (tema oscuro). */
+.vitrina:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* Lo vertical y el gesto de ampliar con dos dedos quedan para la página. Deslizar de costado llega como eventos de puntero. */
+.vitrina .vit-escenario { position: absolute; inset: 0; overflow: hidden; touch-action: pan-y pinch-zoom; cursor: grab; perspective: 900px; }
 .vitrina.vit-arrastrando .vit-escenario { cursor: grabbing; }
+/* Con la lista sellada o el sorteo en marcha la vitrina queda quieta: muestra el juego que va y no se arrastra. */
+.vitrina.vit-quieta .vit-escenario { cursor: default; }
+/* En una ventana de compu baja la escena se achicaba hasta cortar el nombre por arriba: no baja de un alto en que el nombre, la
+   frase, las flechas y los puntitos entran sin pisarse (el pie ocupa como mucho unos 150 px). */
+body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .ficha-escena.vitrina { min-height: 180px; }
 
 /* La carta. Al deslizar, sigue un poco al dedo (--vit-arrastre) y al soltar vuelve a su lugar. */
 .vitrina .vit-carta { position: absolute; inset: 0; margin: 0; transform: translateX(var(--vit-arrastre, 0px)); transform-origin: 50% 60%; }
@@ -24,7 +32,8 @@ html[data-theme="dark"] .vitrina .sel-cla { display: none; }
 /* El nombre grande y la frase de cómo se juega, entre las flechas y arriba de los puntitos. */
 .vitrina .vit-pie { position: absolute; left: 66px; right: 66px; bottom: 46px; z-index: 2; color: #fff; text-align: center; }
 .vitrina .vit-nombre { display: block; font-size: 26px; font-weight: 900; line-height: 1.1; letter-spacing: -0.01em; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55); }
-.vitrina .vit-frase { display: block; margin-top: 4px; font-size: 16px; font-weight: 600; line-height: 1.25; }
+/* La frase, en dos renglones como mucho: una regla larga no sube por encima de la carta ni empuja el nombre fuera de la sombra. */
+.vitrina .vit-frase { display: -webkit-box; margin-top: 4px; font-size: 16px; font-weight: 600; line-height: 1.25; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 
 /* El brillo que recorre la carta nueva de lado a lado. */
 .vitrina .vit-brillo { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transform: translateX(-120%); background: linear-gradient(105deg, rgba(255, 255, 255, 0) 35%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0) 65%); }
@@ -45,6 +54,8 @@ html[data-theme="dark"] .vitrina .sel-cla { display: none; }
 /* Con movimiento reducido: un fundido corto entre cartas, y nada más. */
 .vitrina .vit-funde { animation: vit-aparece-suave 160ms ease-out both; }
 .vitrina .vit-funde.vit-quitando { animation: vit-se-va-suave 160ms ease-out both; }
+/* Otro toque antes de que termine de irse: se apaga muy rápido desde donde estaba, sin desaparecer en seco. */
+.vitrina .vit-apura { animation: vit-apura 100ms linear both; }
 
 /* Las flechas: grandes, con el borde y la sombra de la marca. Al tocarlas se hunden y vuelven. */
 .vitrina .vit-flecha { position: absolute; top: 50%; z-index: 3; display: flex; align-items: center; justify-content: center; width: 50px; min-width: 50px; height: 50px; min-height: 50px; margin-top: -40px; padding: 0; border: 3px solid var(--ink); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: var(--sh-sm); cursor: pointer; --ico-lado: 26px; }
@@ -72,14 +83,17 @@ html[data-theme="dark"] .vitrina .sel-cla { display: none; }
   40% { opacity: 0.85; transform: translateY(-14px) scale(1); }
   70% { opacity: 0; transform: translateY(-26px) scale(0.8); }
 }
-@keyframes vit-sale-izq { to { opacity: 0; transform: translateX(-70%) scale(0.82) rotateY(18deg) rotate(-3deg); } }
-@keyframes vit-sale-der { to { opacity: 0; transform: translateX(70%) scale(0.82) rotateY(-18deg) rotate(3deg); } }
+/* La salida arranca desde donde estaba la carta (--vit-desde-t y --vit-desde-o, que fija vitrina.ts): si venía entrando, no
+   vuelve primero al centro. */
+@keyframes vit-sale-izq { from { opacity: var(--vit-desde-o, 1); transform: var(--vit-desde-t, none); } to { opacity: 0; transform: translateX(-70%) scale(0.82) rotateY(18deg) rotate(-3deg); } }
+@keyframes vit-sale-der { from { opacity: var(--vit-desde-o, 1); transform: var(--vit-desde-t, none); } to { opacity: 0; transform: translateX(70%) scale(0.82) rotateY(-18deg) rotate(3deg); } }
+@keyframes vit-apura { from { opacity: var(--vit-desde-o, 1); transform: var(--vit-desde-t, none); } to { opacity: 0; transform: var(--vit-desde-t, none); } }
 @keyframes vit-entra-der { from { opacity: 0; transform: translateX(80%) scale(0.9) rotate(2deg); } 60% { opacity: 1; } to { opacity: 1; transform: translateX(0); } }
 @keyframes vit-entra-izq { from { opacity: 0; transform: translateX(-80%) scale(0.9) rotate(-2deg); } 60% { opacity: 1; } to { opacity: 1; transform: translateX(0); } }
 @keyframes vit-cae { from { opacity: 0; transform: translateY(-18px) scale(1.06); } to { opacity: 1; transform: none; } }
 @keyframes vit-aparece { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes vit-aparece-suave { from { opacity: 0; } to { opacity: 1; } }
-@keyframes vit-se-va-suave { from { opacity: 1; } to { opacity: 0; } }
+@keyframes vit-se-va-suave { from { opacity: var(--vit-desde-o, 1); } to { opacity: 0; } }
 @keyframes vit-golpe { 40% { transform: translate(2px, 2px) scale(0.88); } to { transform: none; } }
 
 /* El aparato pide menos movimiento: sin acercamiento, sin chispas y con fundidos en vez de cartas que vuelan. */

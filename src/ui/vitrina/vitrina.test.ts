@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Game } from "../../state";
 import type { OpcionesDeLaVitrina } from "./vitrina";
@@ -152,6 +154,75 @@ describe("la vitrina de juegos", () => {
     expect(ahora()).toBe("sapo");
   });
 
+  it("con Alt, Ctrl, Shift o Cmd la flecha es del navegador, y la tecla que se queda apretada no pasa juegos en ráfaga", () => {
+    const { caja, ahora, elegir } = montar();
+    for (const mod of ["altKey", "ctrlKey", "shiftKey", "metaKey"] as const) {
+      const init: KeyboardEventInit = { key: "ArrowLeft", bubbles: true, cancelable: true };
+      init[mod] = true;
+      const e = new KeyboardEvent("keydown", init);
+      caja.dispatchEvent(e);
+      // Alt con la flecha vuelve atrás en el navegador: no se cancela.
+      expect(e.defaultPrevented, mod).toBe(false);
+    }
+    expect(elegir).not.toHaveBeenCalled();
+    tecla(caja, "ArrowRight");
+    expect(ahora()).toBe("sapo");
+    for (let i = 0; i < 5; i++) caja.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, repeat: true }));
+    expect(ahora()).toBe("sapo");
+    expect(elegir).toHaveBeenCalledTimes(1);
+  });
+
+  it("al enfocarla, el lector oye en qué juego está y que se pasa con las flechas", () => {
+    const { caja, de } = montar({}, "wheel");
+    const id = caja.getAttribute("aria-describedby") ?? "";
+    expect(id).not.toBe("");
+    const pista = document.getElementById(id);
+    expect(pista?.classList.contains("sr-only")).toBe(true);
+    expect(pista?.textContent).toBe(`Ruleta, 5 de 7. ${String(i18n.T.es.vitrinaPista)}`);
+    de(".vit-sig").click();
+    expect(pista?.textContent).toBe(`${de(".vit-actual .vit-nombre").textContent}, 6 de 7. ${String(i18n.T.es.vitrinaPista)}`);
+    i18n.setLang("en");
+    expect(pista?.textContent).toContain(String(i18n.T.en.vitrinaPista));
+    i18n.setLang("es");
+  });
+
+  it("quieta (lista sellada o sorteo en marcha): no elige nada, las flechas y los puntitos se ven apagados, y sigue al elegido", () => {
+    let quieta = false;
+    const { caja, de, elegir, actual, poner, v } = montar({ bloqueada: () => quieta });
+    quieta = true;
+    de(".vit-sig").click();
+    de(".vit-ant").click();
+    tecla(caja, "ArrowRight");
+    caja.querySelector<HTMLButtonElement>('.vit-punto[data-juego="wheel"]')?.click();
+    const escenario = de(".vit-escenario");
+    puntero(escenario, "pointerdown", 300);
+    puntero(escenario, "pointerup", 100);
+    expect(elegir).not.toHaveBeenCalled();
+    expect(actual()).toBe("race");
+    for (const b of [de(".vit-ant"), de(".vit-sig")]) expect(b.getAttribute("aria-disabled")).toBe("true");
+    expect(caja.querySelector('.vit-punto[data-juego="wheel"]')?.getAttribute("aria-disabled")).toBe("true");
+    // Sin la pista de las flechas: ahí no se pasa.
+    expect(document.getElementById(caja.getAttribute("aria-describedby") ?? "")?.textContent).toBe(`${de(".vit-actual .vit-nombre").textContent}, 1 de 7`);
+    // El juego cambia desde afuera (el sello, la espera): la vitrina lo muestra igual.
+    poner("trompo");
+    v.refrescar();
+    expect(actual()).toBe("trompo");
+  });
+
+  it("la frase es la del sorteo que se arma: en un orden de turnos la del turno 1, con varios premios la de varios", () => {
+    let sorteo = { personas: 5, premios: 5, turnos: true };
+    const { de, v, poner } = montar({ sorteo: () => sorteo }, "wheel");
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcWheelOrden));
+    sorteo = { personas: 8, premios: 3, turnos: false };
+    poner("sapo");
+    v.refrescar();
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcSapoMany));
+    // Cambia el sorteo y no el juego: la frase se repinta igual.
+    sorteo = { personas: 8, premios: 1, turnos: false };
+    v.refrescar();
+    expect(de(".vit-actual .vit-frase").textContent).toBe(String(i18n.T.es.gcSapo));
+  });
+
   it("deslizar a la izquierda pasa al siguiente y a la derecha al anterior; lo vertical o corto no cambia nada", () => {
     const { de, ahora } = montar();
     const escenario = de(".vit-escenario");
@@ -182,10 +253,46 @@ describe("la vitrina de juegos", () => {
     expect(de(".vit-actual .vit-chispas")).not.toBeNull();
     de(".vit-sig").click();
     de(".vit-sig").click();
-    // Nunca más de dos cartas: la que está y la que se va.
-    expect(caja.querySelectorAll(".vit-carta")).toHaveLength(2);
+    // Nunca más de tres cartas: la que está, la que se va y la que se iba, que termina con un fundido muy corto.
+    expect(caja.querySelectorAll(".vit-carta")).toHaveLength(3);
+    expect(caja.querySelectorAll(".vit-carta.vit-apura")).toHaveLength(1);
     de(".vit-ant").click();
     expect(de(".vit-actual").dataset.dir).toBe("ant");
+  });
+
+  it("un toque a mitad del cambio no da saltos: la que entraba sale desde donde iba y la que se iba se apaga, no desaparece en seco", () => {
+    vi.useFakeTimers();
+    const { de, caja } = montar();
+    de(".vit-sig").click();
+    const seIba = caja.querySelector<HTMLElement>(".vit-sale") as HTMLElement;
+    const entraba = de(".vit-actual");
+    de(".vit-sig").click();
+    // La que venía entrando sale desde su lugar de ahora: lo dicen las variables que usan los `from` de vitrina.css.
+    expect(entraba.classList.contains("vit-sale")).toBe(true);
+    expect(entraba.style.getPropertyValue("--vit-desde-t")).not.toBe("");
+    expect(entraba.style.getPropertyValue("--vit-desde-o")).not.toBe("");
+    // La que ya se iba sigue un instante, apagándose desde donde estaba, y después sale del todo.
+    expect(seIba.isConnected).toBe(true);
+    expect(seIba.classList.contains("vit-apura")).toBe(true);
+    expect(seIba.style.getPropertyValue("--vit-desde-o")).not.toBe("");
+    vi.advanceTimersByTime(150);
+    expect(seIba.isConnected).toBe(false);
+  });
+
+  it("la hoja anima la salida desde donde estaba la carta, y la que se apura con un fundido corto", () => {
+    const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8");
+    for (const nombre of ["vit-sale-izq", "vit-sale-der", "vit-apura"]) {
+      expect(css, nombre).toContain(`@keyframes ${nombre} { from { opacity: var(--vit-desde-o, 1); transform: var(--vit-desde-t, none); }`);
+    }
+    expect(css).toMatch(/\.vitrina \.vit-apura \{ animation: vit-apura \d+ms/);
+  });
+
+  it("la hoja deja ampliar con dos dedos, no achica la escena hasta cortar el nombre, tope de dos renglones y foco por fuera", () => {
+    const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/\.vitrina \.vit-escenario \{[^}]*touch-action: pan-y pinch-zoom;/);
+    expect(css).toMatch(/#sec-participants \.ficha-escena\.vitrina \{ min-height: 180px; \}/);
+    expect(css).toMatch(/\.vitrina \.vit-frase \{[^}]*-webkit-line-clamp: 2;/);
+    expect(css).toMatch(/\.vitrina:focus-visible \{ outline: 3px solid var\(--ink\); outline-offset: 3px; \}/);
   });
 
   it("la carta que se fue sale del todo al rato, y nadie espera para seguir", () => {
@@ -266,12 +373,75 @@ describe("la vitrina de juegos", () => {
     expect(pedidas.sort()).toEqual(["/juegos/portada/guajojo-light.webp", "/juegos/portada/pinata-light.webp"]);
   });
 
+  it("con la página todavía cargando, las portadas esperan a que termine la carga", () => {
+    vi.useFakeTimers();
+    const pedidas: string[] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        decoding = "";
+        set src(url: string) {
+          pedidas.push(url);
+        }
+      },
+    );
+    Object.defineProperty(document, "readyState", { value: "loading", configurable: true });
+    try {
+      montar({}, "wheel");
+      vi.advanceTimersByTime(10_000);
+      expect(pedidas).toEqual([]);
+      window.dispatchEvent(new Event("load"));
+      vi.advanceTimersByTime(3000);
+      expect(pedidas).toHaveLength(2);
+    } finally {
+      delete (document as { readyState?: unknown }).readyState;
+    }
+  });
+
+  it("si la escena no se ve (en el celular está escondida), no pide portadas que nadie va a ver", () => {
+    vi.useFakeTimers();
+    const pedidas: string[] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        decoding = "";
+        set src(url: string) {
+          pedidas.push(url);
+        }
+      },
+    );
+    const { caja, de } = montar({}, "sapo");
+    caja.style.display = "none";
+    window.dispatchEvent(new Event("load"));
+    vi.advanceTimersByTime(3000);
+    de(".vit-sig").click();
+    vi.advanceTimersByTime(3000);
+    expect(pedidas).toEqual([]);
+  });
+
+  it("montarla y desmontarla muchas veces deja una sola escucha del cambio de idioma", async () => {
+    vi.resetModules();
+    const escuchas: Array<() => void> = [];
+    vi.doMock("../../i18n", async (orig) => ({ ...(await orig<typeof import("../../i18n")>()), onLangChange: (f: () => void) => void escuchas.push(f) }));
+    try {
+      const otra = await import("./vitrina");
+      for (let i = 0; i < 5; i++) {
+        const caja = document.createElement("div");
+        document.body.append(caja);
+        otra.montarVitrina(caja, { juegos: JUEGOS, elegido: () => "race", elegir: () => undefined }).desmontar();
+      }
+      expect(escuchas).toHaveLength(1);
+    } finally {
+      vi.doUnmock("../../i18n");
+    }
+  });
+
   it("al desmontarla, el contenedor queda como estaba", () => {
     const { v, caja } = montar();
     v.desmontar();
     expect(caja.childElementCount).toBe(0);
     expect(caja.getAttribute("aria-hidden")).toBe("true");
-    for (const a of ["role", "aria-label", "tabindex", "data-i-aria", "data-juego"]) expect(caja.hasAttribute(a), a).toBe(false);
+    for (const a of ["role", "aria-label", "aria-describedby", "tabindex", "data-i-aria", "data-juego"]) expect(caja.hasAttribute(a), a).toBe(false);
     expect(caja.classList.contains("vitrina")).toBe(false);
   });
 
