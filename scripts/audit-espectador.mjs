@@ -269,9 +269,12 @@ async function deVerdad(browser, escenario, n) {
   const ritmo = escenario === "rapido" ? "rapido" : "normal";
   const sala = await pestana(browser, { ancho: 1362, alto: 800, tema: "dark" });
   // El 2D en las dos pestañas: este Chrome dibuja sin placa de video, y el 3D de las dos a la vez lo frena.
-  await sala.send("Page.navigate", { url: `${base}/?theme=dark&lang=es&pace=${ritmo}&red=prueba&auditar=espectador` });
+  // Ya no hay interruptor (pedido 629). La sala lo pide en la dirección. El celular abre el enlace corto, que no lleva
+  // `?motor=`: para él se anota en el navegador (el mismo Chrome y el mismo origen) que el 3D no alcanza, lo mismo que
+  // anota el sitio cuando un show tiene que bajar al 2D (`tinkazo.sin3d`, `src/games/tres/salida-2d.ts`).
+  await sala.send("Page.navigate", { url: `${base}/?theme=dark&lang=es&pace=${ritmo}&red=prueba&auditar=espectador&motor=2d` });
   await sala.waitFor("document.readyState === 'complete'", 20000);
-  await sala.eval("localStorage.setItem('tinkazo.ver3d', '0'); true");
+  await sala.eval("localStorage.setItem('tinkazo.sin3d', String(Date.now())); true");
   const modo = await sala.eval("String(sessionStorage.getItem('tinkazo.red'))");
   if (!check(`${nombre}: la sala está en Prueba`, modo === "prueba", modo)) return null;
   await conectarCuentaDePrueba(sala);

@@ -3,9 +3,10 @@
  * Cuadros por segundo de cada juego con el 3D por defecto, en un celular mediano: la CPU frenada cuatro veces
  * (`Emulation.setCPUThrottlingRate`), la pantalla de un celular o la de una notebook, la escena fija con N personas y el
  * reloj de verdad. Mide los cuadros de la página entera (`requestAnimationFrame`, los dos lienzos) durante `--seg`
- * segundos, a partir de `--desde` segundos de que aparece el estadio. Es la compuerta del 3D por defecto: un juego que
- * baja de 30 cuadros por segundo, o cuyo 95 % más lento pasa de 70 ms, arranca en 3D solo en equipos más grandes
- * (`UMBRAL_POR_JUEGO` en `src/games/permite3d.ts`).
+ * segundos, a partir de `--desde` segundos de que aparece el estadio. Desde el pedido 629 ya no decide quién arranca en
+ * 3D (todos los equipos que `src/games/permite3d.ts` deja abren el 3D, los medianos más liviano): dice si el nivel bajo
+ * de `src/games/tres/calidad.ts` alcanza en un celular mediano. Un juego que baja de 30 cuadros por segundo, o cuyo 95 %
+ * más lento pasa de 70 ms, pide recortar más su nivel bajo.
  *
  *   CDP_PORT=9811 node scripts/medir-3d.mjs --base http://localhost:4811 [--juegos race,trompo] [--n 18,60]
  *     [--vistas celular,escritorio] [--cpu 4] [--motor ""|3d|pixi] [--seg 10] [--desde 6] [--intentos 4]

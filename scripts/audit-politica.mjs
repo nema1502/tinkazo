@@ -327,6 +327,7 @@ async function principal() {
 
     if (solo.has("juegos")) {
       for (const juego of JUEGOS) await recorrer(browser, `demostración ${juego}`, `${base}/?demo=${juego}&lead=3`, { pasos: hastaElGanador });
+      // La ruleta no lleva pasada en 2D aparte: no está en `JUEGOS_CON_3D` (entra con el pedido 631) y su pasada normal ya es el 2D.
       for (const juego of JUEGOS.filter((j) => j !== "wheel")) await recorrer(browser, `demostración ${juego} en 2D`, `${base}/?demo=${juego}&lead=3&motor=pixi`, { pasos: hastaElGanador });
       await recorrer(browser, "demostración race con el motor anterior", `${base}/?demo=race&lead=3&motor=clasico`, { pasos: hastaElGanador });
       await recorrer(browser, "el QR del resultado y Mostrar en grande", `${base}/?demo=wheel&lead=3`, {

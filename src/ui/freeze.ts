@@ -65,7 +65,6 @@ import { type OpcionesDeSellado, cajaDeLaRevisionPrevia, chequearAntesDeSellar, 
 import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { viaDe } from "./cuenta-estado";
-import { pintarVer3D } from "./ver3d";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import { marcarTocoSellar } from "./logo-a-tiempo";
 import type { PaginaDelSello } from "./llave-sello";
@@ -233,7 +232,6 @@ export function pintarJuego(): void {
   if (el.textContent !== nombre) el.textContent = nombre;
   pintarNotaElegida();
   pintarNotaDelJuego();
-  pintarVer3D();
 }
 
 /**

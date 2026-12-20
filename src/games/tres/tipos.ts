@@ -1,5 +1,6 @@
 import type { Beacon } from "../../state";
 import type { Motor3D } from "./motor";
+import type { MotivoSalida } from "./salida-2d";
 
 /**
  * Los tipos del contrato entre un juego en 2D (el que decide todo) y su vista en 3D (que solo dibuja).
@@ -65,6 +66,8 @@ export interface OpcionesVista {
   tema: "claro" | "oscuro";
   /** `?auditar=3d`: anotar cuadros por segundo y posiciones en `window.__tres`. */
   auditar: boolean;
+  /** El 3D no alcanza en este equipo (`salida-2d.ts`), y por qué: lo pasa `enchufar3D` cuando el juego sabe volver al 2D. */
+  alNoAlcanzar?: (motivo?: MotivoSalida) => void;
 }
 
 /** Cómo se arma la vista de un juego. Es lo que usa cada `<juego>-3d.ts`. */

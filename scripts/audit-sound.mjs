@@ -300,7 +300,7 @@ function medir(notas) {
 const unicos = (a, n = 3) => [...new Set(a)].slice(0, n).join(", ");
 
 async function run() {
-  const browser = await launch({ width: 1280, height: 720 });
+  const browser = await launch({ width: 1280, height: 720, sinRecuerdo3D: true });
   let malas = 0;
   try {
     console.log(`\nEscuchando ${base}\n`);

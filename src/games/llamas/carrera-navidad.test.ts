@@ -155,6 +155,8 @@ describe("la Navidad de la carrera es solo dibujo", () => {
 
   it("con el 3D, lo del 2D se apaga", () => {
     expect(leer("carrera.ts")).toMatch(/cielo\.visible = false;\s+fiesta\?\.apagar\(\);/);
+    // Y al volver al 2D en medio del show (`volverA2D`), se prende y se arma con la misma medida que al armar la carrera.
+    expect(leer("carrera.ts")).toMatch(/cielo\.visible = true;\s+fiesta\?\.prender\(\);\s+armarFiesta\(\);/);
     expect(leer("carrera.ts")).toContain("if (!tres) fiesta?.cuadro(t, cam.x, vz);");
   });
 
@@ -288,6 +290,19 @@ describe("el 2D de verdad, sin pantalla", () => {
     f.fiesta.armar({ w: 800, h: 600, u: 1, metaX: 900, pie: 300, postes: { primero: 10, paso: 100, desde: 0, hasta: 900 } });
     f.fiesta.cuadro(3, 0);
     expect(f.nieve.children.length + f.luces.children.length).toBe(0);
+  });
+
+  it("si el 3D no alcanza y la carrera vuelve al 2D, se prende y se arma otra vez como antes", async () => {
+    const f = await armar(false);
+    const antes = { copos: f.nieve.children.length, luces: f.luces.children.length, cuadro: f.cuadro(2) };
+    f.fiesta.apagar();
+    f.fiesta.prender();
+    f.fiesta.armar({ w: 1440, h: 900, u: f.u, metaX: 3000, pie: f.pie, postes: { primero: 144, paso: 288, desde: 1200, hasta: 2960 } });
+    expect(f.fondo.visible).toBe(true);
+    expect(f.nieve.visible).toBe(true);
+    expect(f.nieve.children.length).toBe(antes.copos);
+    expect(f.luces.children.length).toBe(antes.luces);
+    expect(f.cuadro(2)).toEqual(antes.cuadro);
   });
 
   it("en una carrera larga solo se pintan los foquitos cerca de la cámara", async () => {

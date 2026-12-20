@@ -297,7 +297,7 @@ describe("el 3D no decide nada ni delata a nadie", () => {
       expect(l).not.toMatch(/\/(motor|escena|figuras|pinata-3d)"/);
       expect(l).toMatch(/\/(enchufe|tipos|pinata-3d-tipos)"/);
     }
-    expect(pinataPixi).toContain("enchufar3D(S, tres)");
+    expect(pinataPixi).toContain("enchufar3D(S, tres, volverA2D)");
     expect(pinataPixi).toContain("{ transparente: !!tres }");
   });
 

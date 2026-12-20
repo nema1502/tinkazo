@@ -5,6 +5,8 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { guirnalda } from "../navidad";
+import { Gobernador3D, ajustes3D, arranqueCarrera3D, entornoDelEquipo3D } from "../tres/calidad";
+import { medirCuadros, vigilarContexto, type MotivoSalida } from "../tres/salida-2d";
 import { crearNavidad3D } from "./carrera-navidad-3d";
 import { LLAMA_ALTO } from "./carrera-forma";
 import {
@@ -355,15 +357,38 @@ interface Colocada {
 export const crearVista3D: Fabrica3D = (o: OpcionesFabrica3D): Vista3D => sinAzarDeTres(() => armarVista3D(o));
 
 function armarVista3D(o: OpcionesFabrica3D): Vista3D {
-  const renderer = new WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: !!o.auditar });
+  // La calidad del equipo, la misma regla que los demás juegos (`tres/calidad.ts`, `arranqueCarrera3D`): un equipo mediano
+  // abre la misma carrera con menos resolución y sin suavizado de bordes, en vez de caer al 2D; un celular fuerte, en alta.
+  // La escena y el resultado no cambian.
+  const equipo = entornoDelEquipo3D();
+  const arranque = arranqueCarrera3D(equipo);
+  const renderer = new WebGLRenderer({ antialias: arranque.ajustes.antialias, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: !!o.auditar });
   const canvas = renderer.domElement;
   document.getElementById("tres-canvas")?.remove();
   canvas.id = "tres-canvas";
+  canvas.dataset.calidad = arranque.nivel;
   // Justo debajo del lienzo de PixiJS, que va transparente encima.
   o.lienzoPixi.before(canvas);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(dpr);
+  renderer.setPixelRatio(arranque.ajustes.pixelRatio);
   let W = 0, H = 0;
+  // El mismo gobernador que los demás juegos: baja la resolución si los cuadros tardan y, si en el nivel bajo sigue lento
+  // o se pierde el contexto de WebGL y no vuelve, avisa que el 3D no alcanza (`tres/salida-2d.ts`): la carrera sigue en 2D.
+  let noAlcanza = false;
+  let avisado = false;
+  const avisar = (motivo: MotivoSalida): void => {
+    if (avisado || !o.alNoAlcanzar) return;
+    avisado = true;
+    o.alNoAlcanzar(motivo);
+  };
+  const soltarVigia = o.alNoAlcanzar ? vigilarContexto(canvas, () => avisar("contexto")) : (): void => {};
+  const gobernador = new Gobernador3D(arranque.nivel, (n) => {
+    const a = ajustes3D(n, equipo);
+    canvas.dataset.calidad = n;
+    renderer.setPixelRatio(a.pixelRatio);
+    if (W && H) renderer.setSize(W, H, false);
+  }, arranque.fijo, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
+  // Un tic por cuadro dibujado (la carrera salta los pasos de en medio), solo con la pestaña a la vista.
+  const medidor = medirCuadros(gobernador);
 
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);
@@ -817,7 +842,9 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   }
 
   function cuadro(e: Entrada3D): void {
-    const t0 = auditoria ? performance.now() : 0;
+    const reloj = performance.now();
+    medidor.tic(reloj);
+    const t0 = auditoria ? reloj : 0;
     if (e.w !== W || e.h !== H) {
       W = e.w;
       H = e.h;
@@ -948,6 +975,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
 
     fiesta?.cuadro(e.t, camara);
     renderer.render(escena, camara);
+    if (noAlcanza) avisar("lento");
 
     if (auditoria) {
       const ahora = performance.now();
@@ -1041,6 +1069,10 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
       sinAzarDeTres(() => armarMundo(g));
     },
     destruir() {
+      // Antes de soltar el contexto a propósito, que también avisa la pérdida.
+      soltarVigia();
+      medidor.soltar();
+      avisado = true;
       for (const l of llamas.values()) {
         l.rig.pelaje.dispose();
         l.rig.pelajeLejos.dispose();

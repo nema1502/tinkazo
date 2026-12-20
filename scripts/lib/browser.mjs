@@ -192,11 +192,21 @@ async function puertoOcupado(port) {
 }
 
 /**
+ * Lo que el sitio recuerda cuando un show tuvo que bajar del 3D al 2D (`src/games/tres/salida-2d.ts`). Se borra al abrir
+ * cada página de un auditor que mide el show: un juego que cayó al 2D no deja en 2D, sin avisar, a los que siguen en el
+ * mismo Chrome.
+ */
+export const SIN_RECUERDO_3D = "try { localStorage.removeItem('tinkazo.sin3d'); localStorage.removeItem('tinkazo.sin3d.contexto'); } catch (e) {}";
+
+/**
+ * `sinRecuerdo3D`: cada página que abre este Chrome empieza sin el recuerdo del 3D (`SIN_RECUERDO_3D`). Lo piden los
+ * auditores que miran el show como lo ve la sala, sin `?motor=`.
+ *
  * `extra`: argumentos de más para Chrome. El recorrido de la política de contenido apunta un nombre a esta compu, y el auditor de
  * la llave (`--llave` de audit-flujo.mjs) lo abre sin la política del mismo origen, para contestar él los pedidos a otros
  * servidores sin que el navegador pregunte antes.
  */
-export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900, extra = [] } = {}) {
+export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900, extra = [], sinRecuerdo3D = false } = {}) {
   limpiarViejos();
   // Con el puerto ya tomado (otra auditoría, o un Chrome que quedó suelto), la
   // espera de abajo se enganchaba a ese Chrome, que no es nuestro: cualquier
@@ -314,6 +324,7 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
       const cdp = new CDP(ws);
       await cdp.send("Runtime.enable");
       await cdp.send("Page.enable");
+      if (sinRecuerdo3D) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: SIN_RECUERDO_3D });
       await cdp.send("Page.navigate", { url });
       return cdp;
     },

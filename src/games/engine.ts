@@ -1,6 +1,7 @@
 import { precargarPista } from "../sonidos/pistas-enganche";
-import { paraCompartir, params, playableGame, ver3DGuardado, type Game } from "../state";
-import { aptoPorDefecto3D, permite3D, quiere3D, type Entorno3D } from "./permite3d";
+import { paraCompartir, params, playableGame, type Game } from "../state";
+import { dibujaPorSoftware } from "./pixi/calidad";
+import { CLAVE_SIN_3D, permite3D, quiere3D, sin3DVigente, type Entorno3D } from "./permite3d";
 import { ofrece3D } from "./tres/ofrecidos";
 import { hasWebGL } from "./webgl";
 
@@ -20,22 +21,26 @@ export function usePixi(): boolean {
 }
 
 /**
- * `true` si hay que dibujar este juego en 3D en este equipo. Desde el 4 de noviembre de 2026 es lo que la sala ve por
- * defecto en los juegos que ganaron la comparación a ciegas (`JUEGOS_CON_3D`): se apaga con el interruptor del selector
- * (queda guardado en este navegador), con `?motor=clasico` (o `2d`, o `pixi`), y no corre donde `permite3D` no lo deja.
- * `?motor=3d` lo pide en cualquier juego que tenga versión, esté o no en la lista. La regla vive en `quiere3D`
- * (`permite3d.ts`), que se prueba sola.
+ * `true` si hay que dibujar este juego en 3D en este equipo. Los juegos de la lista (`JUEGOS_CON_3D`) se ven siempre en
+ * 3D, en Prueba y en Oficial, sin interruptor (pedido 629): el 2D queda solo de respaldo donde `permite3D` no lo deja.
+ * En los equipos medianos el 3D abre más liviano (`tres/calidad.ts`), no en 2D. `?motor=clasico` (o `2d`, o `pixi`) lo
+ * apaga y `?motor=3d` lo pide en cualquier juego con versión: solo para probar y para los auditores. La regla vive en
+ * `quiere3D` (`permite3d.ts`), que se prueba sola. Con `?motor=3d` no cuentan el dibujo sin placa ni el recuerdo de
+ * que no alcanzó: quien prueba o el auditor lo pidió a propósito.
  */
 export function usa3D(juego: Game): boolean {
   const motor = params.get("motor");
-  if (motor === "3d") return puede3D();
-  if (!ofrece3D(juego)) return false;
-  return quiere3D({ motor, guardado: ver3DGuardado(), apto: aptoPorDefecto3D(entorno3D(), juego) }) && puede3D();
+  if (!quiere3D({ motor, ofrecido: ofrece3D(juego) })) return false;
+  const e = entorno3D();
+  return permite3D(motor === "3d" ? { ...e, software: false, sin3D: false } : e);
 }
 
-/** `true` si este equipo y esta conexión aguantan el 3D: lo que decide si el selector ofrece el interruptor. */
-export function puede3D(): boolean {
-  return permite3D(entorno3D());
+function leerSin3D(): string | null {
+  try {
+    return localStorage.getItem(CLAVE_SIN_3D);
+  } catch {
+    return null;
+  }
 }
 
 function entorno3D(): Entorno3D {
@@ -53,6 +58,8 @@ function entorno3D(): Entorno3D {
     compartir: paraCompartir(),
     memoriaGB: nav.deviceMemory ?? null,
     nucleos: nav.hardwareConcurrency ?? null,
+    software: dibujaPorSoftware(),
+    sin3D: sin3DVigente(leerSin3D(), Date.now()),
   };
 }
 

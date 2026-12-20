@@ -55,7 +55,6 @@ vi.mock("./qr", () => ({ precargarQr: async () => undefined }));
 vi.mock("./vista-grande", () => ({ entornoDeAhora: () => ({}), grandeAlSellar: () => false }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
 vi.mock("../games/engine", () => ({ preloadGame: () => undefined, puede3D: () => false, usa3D: () => false }));
-vi.mock("./ver3d", () => ({ pintarVer3D: () => undefined }));
 vi.mock("../protocol/firma", () => ({ prepararFirma: () => undefined }));
 vi.mock("./gamecard", () => ({ claveNombre: (g: string) => `game.${g}` }));
 vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
