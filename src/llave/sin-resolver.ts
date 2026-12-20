@@ -14,7 +14,7 @@
  *   (`anotarSelladoConLlave`) y los que Mis sorteos sabe que son de una cuenta de sellar. El sorteo de una lista sellada así no pasa
  *   por las compuertas de la cuenta del proveedor (`src/ui/draw.ts`) y lo graba solo el servicio (`src/ui/grabar-sorteo.ts`).
  * - Si este aparato guarda una cuenta de sellar de quien está adentro (`hayCuentaGuardada`), para no bajar lo de la llave cuando no
- *   hace falta.
+ *   hace falta, y sacar las que el servicio dice que están marcadas perdidas (`olvidarLasPerdidas`, #608).
  * - Las cuentas de sellar que se sabe que son de cada persona (`anotarMisCuentas` y `misCuentas`), también las de sus otros
  *   aparatos: con ellas Mis sorteos le pregunta a la cadena (`src/ui/llave-historia.ts`).
  * - Quién eligió Ahora no en la oferta de preparar el aparato (`anotarAhoraNo` y `ahoraNoVigente`): vale para esa persona, y a las
@@ -178,6 +178,59 @@ export function hayAlgoSinResolver(red: string, huella: string, ahora: number, a
  */
 export function hayCuentaGuardada(red: string, almacen: SoloLeer | null, persona: string | null): boolean {
   return filas(almacen, claveDeLasCuentas(red)).some((x) => esDe(x.dueno, persona));
+}
+
+/**
+ * Saca de este aparato las cuentas de sellar de `persona` que el servicio, al leer su estado, dice que están marcadas perdidas (desde
+ * otro aparato o por quien opera): con ellas el servicio no deja sellar más (#608). Es lo mismo que hace la llave cuando el servicio
+ * rechaza un sello por eso (`olvidarCuenta` de `estado.ts`), pero con la página quieta, antes del toque. Una cuenta que el estado
+ * también trae en otro estado no se toca: ante la duda, queda. Las de otras personas quedan como estaban. Devuelve si sacó alguna.
+ * Nunca lanza.
+ */
+export function olvidarLasPerdidas(red: string, persona: string | null, llaves: ReadonlyArray<{ cuenta?: unknown; estado?: unknown }>, almacen: (LeerYEscribir & { removeItem?(clave: string): void }) | null): boolean {
+  if (!persona || !almacen) return false;
+  const perdidas = new Set(llaves.filter((l) => l.estado === "perdida" && typeof l.cuenta === "string").map((l) => l.cuenta as string));
+  for (const l of llaves) if (l.estado !== "perdida" && typeof l.cuenta === "string") perdidas.delete(l.cuenta);
+  if (perdidas.size === 0) return false;
+  const todas = filas(almacen, claveDeLasCuentas(red));
+  const quedan = todas.filter((x) => !(typeof x.cuenta === "string" && perdidas.has(x.cuenta) && esDe(x.dueno, persona)));
+  if (quedan.length === todas.length) return false;
+  try {
+    if (quedan.length > 0) almacen.setItem(claveDeLasCuentas(red), JSON.stringify(quedan));
+    else if (almacen.removeItem) almacen.removeItem(claveDeLasCuentas(red));
+    else almacen.setItem(claveDeLasCuentas(red), "[]");
+  } catch {
+    /* sin almacén o bloqueado: la cuenta queda, y el sello la rechaza como antes */
+    return false;
+  }
+  anotarLaPerdida(red, persona, Date.now(), almacen);
+  return true;
+}
+
+/** Cuánto se recuerda que este aparato perdió la cuenta de una persona por estar marcada perdida. */
+export const VIDA_DE_LA_PERDIDA_MS = 30 * 24 * 3600_000;
+/** La marca de que este aparato olvidó la cuenta de una persona porque el servicio la dijo perdida (#608). */
+export const claveDeLaPerdida = (red: string): string => `tinkazo.llave.${red}.perdida-aca`;
+
+/** Anota que este aparato olvidó por perdida la cuenta de `persona`. Las marcas de otras personas quedan. Nunca lanza. */
+function anotarLaPerdida(red: string, persona: string, ahora: number, almacen: LeerYEscribir): void {
+  const dueno = marcaPara(persona);
+  if (!dueno) return;
+  const otras = filas(almacen, claveDeLaPerdida(red)).filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona) && vivo(x.desde, ahora, VIDA_DE_LA_PERDIDA_MS));
+  try {
+    almacen.setItem(claveDeLaPerdida(red), JSON.stringify([...otras, { dueno, desde: Math.floor(ahora) }].slice(-MAX_PERSONAS)));
+  } catch {
+    /* sin almacén o lleno: la línea sale solo en la lectura que la olvidó */
+  }
+}
+
+/**
+ * Si este aparato olvidó por perdida la cuenta de `persona` (en esta lectura, en otra pestaña o antes de recargar) y todavía no tiene
+ * otra suya: con esto la línea junto a la tecla dice por qué ya no sella, aunque la cuenta ya no esté para olvidarla. Nunca lanza.
+ */
+export function llavePerdidaEnEsteAparato(red: string, persona: string | null, ahora: number, almacen: SoloLeer | null): boolean {
+  if (!persona || hayCuentaGuardada(red, almacen, persona)) return false;
+  return filas(almacen, claveDeLaPerdida(red)).some((x) => esDe(x.dueno, persona) && vivo(x.desde, ahora, VIDA_DE_LA_PERDIDA_MS));
 }
 
 /* ------------------------------------------------ las cuentas de sellar de cada persona */

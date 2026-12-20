@@ -18,6 +18,9 @@ import {
   anotarSelladoConLlave,
   claveDeAhoraNo,
   claveDeLaMarca,
+  claveDeLaPerdida,
+  llavePerdidaEnEsteAparato,
+  VIDA_DE_LA_PERDIDA_MS,
   claveDeLosSellados,
   claveDeLasCuentas,
   claveDeMisSorteos,
@@ -30,6 +33,7 @@ import {
   claveDeLoQueAtiende,
   loQueAtiendeRecordado,
   misCuentas,
+  olvidarLasPerdidas,
   recordarLoQueAtiende,
   seSelloConLaLlave,
   selladoConLlave,
@@ -79,6 +83,58 @@ describe("las cuentas de sellar de este aparato, sin el módulo", () => {
     expect(hayCuentaGuardada("testnet", a, null)).toBe(false);
     a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C }]));
     expect(hayCuentaGuardada("testnet", a, ANA)).toBe(false);
+  });
+});
+
+describe("la cuenta de este aparato marcada perdida, al leer el estado (#608)", () => {
+  it("saca solo la de quien está adentro que el estado dice perdida, y deja la de otra persona", () => {
+    const a = almacen();
+    // Cada marca lleva su propia sal: se guardan una vez y se comparan esas mismas.
+    const deAna = marcaPara(ANA);
+    const otraDeAna = marcaPara(ANA);
+    const deBeto = marcaPara(BETO);
+    a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C, dueno: deAna }, { cuenta: C2, dueno: otraDeAna }, { cuenta: C, dueno: deBeto }]));
+    expect(olvidarLasPerdidas("testnet", ANA, [{ cuenta: C, estado: "perdida" }, { cuenta: C2, estado: "activa" }], a)).toBe(true);
+    expect(JSON.parse(a.datos.get(claveDe("testnet", "cuentas")) ?? "[]")).toEqual([{ cuenta: C2, dueno: otraDeAna }, { cuenta: C, dueno: deBeto }]);
+    expect(hayCuentaGuardada("testnet", a, BETO)).toBe(true);
+  });
+
+  it("con la única cuenta perdida, este aparato queda sin cuenta, y la tecla ya no la cuenta", () => {
+    const a = almacen();
+    a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C, dueno: marcaPara(ANA) }]));
+    expect(olvidarLasPerdidas("testnet", ANA, [{ cuenta: C, estado: "perdida" }], a)).toBe(true);
+    expect(a.datos.has(claveDe("testnet", "cuentas"))).toBe(false);
+    expect(hayCuentaGuardada("testnet", a, ANA)).toBe(false);
+  });
+
+  it("sin ninguna perdida, con una que el estado también da por activa, sin persona o sin almacén, no toca nada", () => {
+    const a = almacen();
+    const guardadas = JSON.stringify([{ cuenta: C, dueno: marcaPara(ANA) }]);
+    a.datos.set(claveDe("testnet", "cuentas"), guardadas);
+    expect(olvidarLasPerdidas("testnet", ANA, [{ cuenta: C, estado: "activa" }, { cuenta: OTRA_C, estado: "perdida" }], a)).toBe(false);
+    expect(olvidarLasPerdidas("testnet", ANA, [{ cuenta: C, estado: "perdida" }, { cuenta: C, estado: "activa" }], a)).toBe(false);
+    expect(olvidarLasPerdidas("testnet", null, [{ cuenta: C, estado: "perdida" }], a)).toBe(false);
+    expect(olvidarLasPerdidas("testnet", ANA, [{ cuenta: C, estado: "perdida" }], null)).toBe(false);
+    expect(a.datos.get(claveDe("testnet", "cuentas"))).toBe(guardadas);
+    expect(llavePerdidaEnEsteAparato("testnet", ANA, Date.now(), a)).toBe(false);
+  });
+
+  it("después de olvidarla se sigue sabiendo por qué este aparato no sella, solo para esa persona, hasta que tenga otra cuenta", () => {
+    const a = almacen();
+    a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C, dueno: marcaPara(ANA) }]));
+    expect(llavePerdidaEnEsteAparato("testnet", ANA, Date.now(), a)).toBe(false);
+    expect(olvidarLasPerdidas("testnet", ANA, [{ cuenta: C, estado: "perdida" }], a)).toBe(true);
+    // Otra lectura ya no tiene nada que olvidar, pero la marca dice que se perdió.
+    expect(olvidarLasPerdidas("testnet", ANA, [{ cuenta: C, estado: "perdida" }], a)).toBe(false);
+    expect(llavePerdidaEnEsteAparato("testnet", ANA, Date.now(), a)).toBe(true);
+    expect(llavePerdidaEnEsteAparato("testnet", BETO, Date.now(), a)).toBe(false);
+    expect(llavePerdidaEnEsteAparato("mainnet", ANA, Date.now(), a)).toBe(false);
+    expect(llavePerdidaEnEsteAparato("testnet", ANA, Date.now() + VIDA_DE_LA_PERDIDA_MS + 1, a)).toBe(false);
+    // Con el aparato preparado otra vez, ya no.
+    a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C2, dueno: marcaPara(ANA) }]));
+    expect(llavePerdidaEnEsteAparato("testnet", ANA, Date.now(), a)).toBe(false);
+    // Lo guardado no lleva la dirección de nadie.
+    expect(a.datos.get(claveDeLaPerdida("testnet"))).not.toContain(ANA);
   });
 });
 

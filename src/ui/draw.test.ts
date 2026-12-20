@@ -46,6 +46,10 @@ const h = vi.hoisted(() => ({
   /** La sala mostró el QR de quien mira (`hayEspectadores`), y a quién le escribe los lugares (`seguirLosLugares`). */
   espectadores: false,
   seguir: vi.fn(),
+  /** Si el navegador dibuja con la placa (`games/webgl.ts`): con ella la ruleta puede encadenar giros. */
+  webgl: false,
+  /** Lo que promete cada show al arrancar (`paceSeconds`, en Normal). */
+  promesas: [] as number[],
 }));
 
 vi.mock("./anchor", () => ({
@@ -121,12 +125,14 @@ vi.mock("./corona-de-la-sala", () => ({
 vi.mock("./campana-resultado-real", () => ({ alRevelarReal: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
 vi.mock("../games/engine", () => ({ usePixi: () => true }));
+vi.mock("../games/webgl", () => ({ hasWebGL: () => h.webgl }));
 vi.mock("../games/pixi", () => ({
   playPixi: async (g: unknown, nombres: string[], winners: number[], _b: unknown, fin: () => void) => {
     h.fin = fin;
     // Lo que el juego ve al arrancar: el estado de esta carga de módulos (las pruebas los recargan en cada caso).
-    const { app, lugarDelShow } = await import("../state");
+    const { app, lugarDelShow, paceSeconds } = await import("../state");
     h.lugares.push(lugarDelShow());
+    h.promesas.push(paceSeconds("normal"));
     h.listas.push([...nombres]);
     h.juegos.push(g);
     // Los ganadores, traducidos al puesto de la lista sellada: el show de un premio puede ir sin quienes ya ganaron
@@ -180,6 +186,8 @@ beforeEach(() => {
   h.pagosMostrados.mockReset();
   h.espectadores = false;
   h.seguir.mockReset();
+  h.webgl = false;
+  h.promesas = [];
   h.qr.mockReset();
   h.tarjeta.mockReset().mockReturnValue(null);
   h.fetchRound.mockReset().mockResolvedValue({ round: V.quicknet.round, signature: V.quicknet.signature });
@@ -360,6 +368,9 @@ describe("un sello con tres lugares", () => {
     expect(h.seguir).not.toHaveBeenCalled();
     // Con el QR mostrado: mientras juega el tercero, todavía nada. Con el show terminado y el lugar a la vista, sí.
     h.espectadores = true;
+    // Lo que la sala tiene a la vista en el momento en que se les escribe a los celulares.
+    const alEscribir: string[] = [];
+    h.seguir.mockImplementation(() => void alEscribir.push(cards()));
     siguientePremio();
     await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P3]));
     await new Promise((r) => setTimeout(r, 0));
@@ -367,6 +378,8 @@ describe("un sello con tres lugares", () => {
     h.fin?.();
     await vi.waitFor(() => expect(h.seguir).toHaveBeenCalledTimes(1));
     expect(h.seguir).toHaveBeenCalledWith(app.frozen, 3);
+    // Primero el lugar a la vista en la sala, después los celulares.
+    expect(alEscribir[0]).toContain(N3);
     expect(cards()).toContain(N3);
   });
 
@@ -1141,6 +1154,121 @@ describe("nada adelanta a los que faltan (issue #630)", () => {
     h.fin?.();
     await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
     await vi.waitFor(() => expect(h.pagosMostrados).toHaveBeenCalledTimes(1));
+  });
+
+  it("con lo guardado en duda y lugares por mostrar, el panel de los premios pagados no sale (issue #641)", async () => {
+    h.pagos = true;
+    // El contrato grabó otros ganadores: el resultado queda en duda y los lugares que faltan no se muestran.
+    h.drawOnChain.mockResolvedValue({ winners: [4, 3, 11], randomness: V.quicknet.randomness, txHash: TX });
+    const consola = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await sellarCon(3, TRES);
+      const m = await import("./draw");
+      void m.draw();
+      await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("no-coincide"));
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+      h.fin?.();
+      await vi.waitFor(() => expect(cards()).toContain(N3));
+      // El panel se pide al cargar `pagos-resultado`: se espera esa misma carga y después se deja correr lo que la sigue,
+      // así la afirmación de abajo no depende de cuánto tarda la importación.
+      await import("./pagos-resultado");
+      await new Promise((r) => setTimeout(r, 0));
+      expect(h.pagosMostrados).not.toHaveBeenCalled();
+    } finally {
+      consola.mockRestore();
+    }
+  });
+
+  it("Ver registro no está mientras faltan lugares, y vuelve con el último (issue #641)", async () => {
+    await sellarCon(3, TRES);
+    const registro = (): HTMLAnchorElement => document.getElementById("btn-registro") as HTMLAnchorElement;
+    const { m, app } = await verShows(1);
+    // El sorteo ya quedó guardado: su registro nombra también a quien ganó el premio mayor.
+    await vi.waitFor(() => expect(app.drawn?.drawTx).toBe(TX));
+    expect(registro().hidden).toBe(true);
+    expect(registro().getAttribute("href")).toBeNull();
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    expect(registro().hidden).toBe(true);
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    await vi.waitFor(() => expect(registro().hidden).toBe(false));
+    expect(registro().getAttribute("href")).toContain(TX);
+  });
+
+  it("Mis sorteos sabe que el sorteo en pantalla tiene lugares por mostrar, y deja de saberlo con el último (issue #641)", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1);
+    // La fila de Mis sorteos y el panel de la cuenta preguntan esto antes de nombrar a alguien (`lugares-por-ver.ts`).
+    const { faltanLugaresDe } = await import("./lugares-por-ver");
+    const fila = { listHash: V.list_hash, round: V.quicknet.round };
+    expect(faltanLugaresDe(fila)).toBe(true);
+    // Otro sorteo no es el de la pantalla.
+    expect(faltanLugaresDe({ ...fila, round: fila.round + 1 })).toBe(false);
+    for (const s of [2, 3]) {
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(s));
+      h.fin?.();
+      await vi.waitFor(() => expect(app.drawn?.revelados).toBe(s));
+      expect(faltanLugaresDe(fila)).toBe(s < 3);
+    }
+  });
+
+  it("con un premio solo, Mis sorteos lo nombra, y el panel de los premios pagados y Ver registro salen como siempre (issue #641)", async () => {
+    h.pagos = true;
+    h.drawOnChain.mockResolvedValue({ winners: [P1], randomness: V.quicknet.randomness, txHash: TX });
+    const { app } = await sellarCon(1);
+    const { draw } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    await vi.waitFor(() => expect(app.drawn?.drawTx).toBe(TX));
+    const registro = document.getElementById("btn-registro") as HTMLAnchorElement;
+    await vi.waitFor(() => expect(registro.hidden).toBe(false));
+    expect(registro.getAttribute("href")).toContain(TX);
+    await vi.waitFor(() => expect(h.pagosMostrados).toHaveBeenCalledTimes(1));
+    const { faltanLugaresDe } = await import("./lugares-por-ver");
+    expect(faltanLugaresDe({ listHash: V.list_hash, round: V.quicknet.round })).toBe(false);
+  });
+
+  it("Ver de nuevo con premios distintos promete en cada show lo de un premio, como Siguiente premio (issue #641)", async () => {
+    // Con la placa, la ruleta con varios premios en un show encadena giros y promete lo que suman.
+    h.webgl = true;
+    const state = await sellarCon(3, TRES);
+    state.app.game = "wheel";
+    const { m } = await verShows(3);
+    // Cada show de Siguiente premio es de un lugar: esa es la promesa de un premio.
+    const deUnPremio = h.promesas[2] ?? 0;
+    expect(h.promesas[1]).toBe(deUnPremio);
+    // Control: el escenario llega de verdad a la cadena de giros. Con la repetición de los tres lugares vistos, la promesa
+    // es la de la cadena, más larga que la de un premio. Sin esto, la prueba pasaría aunque nada encadenara.
+    state.setRepeticion(true);
+    expect(state.paceSeconds("normal")).toBeGreaterThan(deUnPremio);
+    state.setRepeticion(false);
+    m.verDeNuevo();
+    for (const n of [4, 5, 6]) {
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(n));
+      expect(h.promesas.at(-1)).toBe(deUnPremio);
+      h.fin?.();
+    }
+  });
+
+  it("Ver de nuevo con premios iguales sigue prometiendo la cadena de giros de los lugares vistos (issue #641)", async () => {
+    h.webgl = true;
+    const state = await sellarCon(3, IGUALES);
+    state.app.game = "wheel";
+    const { m } = await verShows(3);
+    const deUnPremio = h.promesas[2] ?? 0;
+    // Con premios iguales, Ver de nuevo es un solo show con los tres lugares vistos: la ruleta gira por cada uno.
+    m.verDeNuevo();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(4));
+    expect(h.promesas.at(-1)).toBeGreaterThan(deUnPremio);
+    h.fin?.();
   });
 });
 

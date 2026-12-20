@@ -44,6 +44,7 @@ import * as premiosModulo from "./premios";
 import { premioDeLugarEn, premiosDeLosLugares } from "./lugares-de-meta";
 import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
 import { showSinGanadores } from "./show-sin-ganadores";
+import { contarLugaresPorVer } from "./lugares-por-ver";
 import { tomarSiguienteEnGrande } from "./siguiente-en-grande";
 import { ganadoresPedidos, ponerGanadores } from "./ganadores";
 import { turnMessage, turnNotice, amigoMessage } from "../modos/mensajes";
@@ -1497,8 +1498,11 @@ function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string): voi
 function ponerVerRegistro(txHash: string | null): void {
   const a = document.getElementById("btn-registro");
   if (!(a instanceof HTMLAnchorElement)) return;
-  a.hidden = !txHash;
-  if (txHash) a.href = txUrl(txHash);
+  // Mientras quedan lugares que la sala no vio, tampoco (issue #641): el registro nombra a todos los ganadores, también al
+  // del premio mayor. Vuelve con el último lugar, que pinta el resultado otra vez.
+  const ver = txHash && !faltanLugaresPorVer() ? txHash : null;
+  a.hidden = !ver;
+  if (ver) a.href = txUrl(ver);
   else a.removeAttribute("href");
 }
 
@@ -2194,7 +2198,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   confetti(beacon.round);
   // Premios pagados (detrás de la bandera): el panel de ganadores con el estado de cada pago y "Pagar premio".
   // Con lugares por mostrar todavía no: el panel nombra a todos los ganadores (issue #630). Sale con el último.
-  if (pagosActivos() && !amigo) void import("./pagos-resultado").then((m) => (quedanSinMostrar() ? undefined : m.mostrarPagosDelResultado())).catch(() => undefined);
+  if (pagosActivos() && !amigo) void import("./pagos-resultado").then((m) => (faltanLugaresPorVer() ? undefined : m.mostrarPagosDelResultado())).catch(() => undefined);
   // El juego pidió bajar a "El sorteo" cuando el resultado todavía estaba
   // escondido: quedaba el selector de juegos arriba y el panel fuera de la
   // pantalla. Con el resultado ya puesto, se encuadra la sección entera.
@@ -2324,6 +2328,9 @@ export function verDeNuevo(juego?: Game): void {
  * ya se vieron. Si la pantalla pasa a otra cosa en el medio, la repetición termina ahí.
  */
 function repetirEnElOrdenVisto(frozen: Frozen, drawn: Drawn, terminar: () => void): void {
+  // Cada show es de un solo lugar: lo que se promete es lo de un premio, no la cadena de giros de todos los vistos
+  // (issue #641, `paceSeconds`). `terminar` lo deja apagado igual.
+  setRepeticion(false);
   const orden = lugaresEnElOrdenVisto(drawn.winners.length, drawn.revelados, frozen.prize);
   const show = (j: number): void => {
     const k = orden[j];
@@ -2564,6 +2571,19 @@ export function lugaresSinMostrar(winners: readonly unknown[], revelados: number
 function quedanSinMostrar(): boolean {
   return !!app.drawn && !enDuda() && lugaresSinMostrar(app.drawn.winners, app.drawn.revelados) > 0;
 }
+
+/**
+ * Issue #641: quedan lugares del sello que la sala no vio, también con el resultado en duda. Lo que nombra a todos los
+ * ganadores (Ver registro, el panel de los premios pagados) espera al último lugar: en duda ese lugar no se muestra, y
+ * entonces no sale nunca. Distinto de `quedanSinMostrar`, que en duda deja abierta la salida.
+ */
+function faltanLugaresPorVer(): boolean {
+  return !!app.drawn && lugaresSinMostrar(app.drawn.winners, app.drawn.revelados) > 0;
+}
+
+// Mis sorteos y el panel de la cuenta no nombran a los ganadores del sorteo en pantalla mientras falten lugares (issue
+// #641): la fila se completa con el último, que vuelve a armar el comprobante y a pintar Mis sorteos (`buildProof`).
+contarLugaresPorVer((listHash, round) => !!app.frozen && !!app.drawn && app.frozen.listHash === listHash && app.drawn.beacon.round === round && faltanLugaresPorVer());
 
 /** El lugar que sigue, si hay: su índice en `winners` (base 0) y su número para la sala (base 1). */
 export interface LugarQueSigue {

@@ -21,6 +21,7 @@ import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupa
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
 import { alTerminarDeGrabar, seEstaGrabando } from "./grabacion-en-curso";
+import { faltanLugaresDe } from "./lugares-por-ver";
 import {
   type EventoGuardado,
   type SorteoGuardado,
@@ -323,6 +324,22 @@ let chain: { who: string; raffles: ChainRaffle[]; truncated: boolean; antes?: st
 let asking: string | null = null;
 /** La cuenta cuyo historial está en pantalla. */
 let shown: string | null = null;
+
+/**
+ * La fila como se muestra. La del sorteo en pantalla con lugares que la sala todavía no vio va sin ganadores, sin el
+ * comprobante y sin el registro (`lugares-por-ver.ts`, issue #641): todos nombran también a quien gana el premio mayor,
+ * que la sala ve al final. Lo guardado no cambia: si la pestaña se cierra, la fila sigue sabiendo qué falta guardar.
+ */
+function aLaVista(e: Entry): Entry {
+  if (!faltanLugaresDe(e)) return e;
+  const v: Entry = { ...e };
+  delete v.winners;
+  delete v.winnerIdx;
+  delete v.winnerSpots;
+  delete v.proof;
+  delete v.drawTx;
+  return v;
+}
 
 /** Los sorteos de una cuenta, del más nuevo al más viejo, de los dos lados. */
 export function historyOf(organizer: string): Entry[] {
@@ -643,7 +660,8 @@ const compartible = (e: Entry): e is Entry & { proof: string; winners: string[] 
  */
 function elegirPrincipal(list: Entry[], grupos: Entry[][]): string {
   for (const [i, e] of list.entries()) {
-    const hecho = !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
+    // El sorteo en pantalla con lugares por mostrar ya se sorteó: no se retoma (`aLaVista`).
+    const hecho = faltanLugaresDe(e) || !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
     if (!hecho && e.names?.length) return `retomar:${i}`;
     if (!compartible(e)) continue;
     const suEvento = eventoDelEnlace.get(e.proof);
@@ -1400,7 +1418,7 @@ function paint(organizer: string | null): void {
     box.style.display = "none";
     return;
   }
-  const list = historyOf(organizer);
+  const list = historyOf(organizer).map(aLaVista);
   // Con el ingreso propio (#557), también los eventos que este equipo guardó a nombre de sus cuentas de antes.
   // Con la cuenta del proveedor a la que se siguió desde la sesión propia, también los de esa sesión.
   guardados = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? eventosConLosDeAntes(organizer) : eventosDe(leerEventos(network.name), organizer);
@@ -1544,7 +1562,9 @@ function copiarEnlaceDeMisSorteos(b: HTMLButtonElement): void {
 
 /** Una tarjeta: el estado, el premio, cuántos y quién ganó, y una acción principal. */
 function tarjetaDeSorteo(e: Entry, i: number): string {
-  const hecho = !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
+  // El sorteo en pantalla con lugares por mostrar: sorteado, sin nombres ni nada que los muestre (`aLaVista`).
+  const enCurso = faltanLugaresDe(e);
+  const hecho = enCurso || !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
   const titulo = e.prize || (e.id ? `${t("histDraw")} #${e.id}` : t("histDraw"));
   const id = e.id ? `#${esc(e.id)}` : t("histLocal");
   const origen = e.fromChain ? `, ${esc(t("histFromChain"))}` : "";
@@ -1572,7 +1592,7 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
   // Sin comprobante pero con id: la lista no está acá, pero el sorteo sí
   // está en la cadena. Con la lista a mano se rearma.
   if (e.proof && !ordenGuardadoSinSello(e)) acciones.push(`<a class="ghost mini" href="${esc(e.proof)}" target="_blank" rel="noopener">${esc(t("histSeeProof"))}</a>`);
-  else if (hecho && e.id) acciones.push(`<button class="ghost mini" data-rearmar="${i}">${esc(t("histRebuild"))}</button>`);
+  else if (hecho && e.id && !enCurso) acciones.push(`<button class="ghost mini" data-rearmar="${i}">${esc(t("histRebuild"))}</button>`);
   if (enCadena) acciones.push(`<a class="hc-link" href="${esc(txUrl(enCadena))}" target="_blank" rel="noopener">${esc(t("histOnChain"))} ↗</a>`);
   if (!hecho && !e.names?.length) acciones.push(`<span class="note">${esc(t("histOtherDevice"))}</span>`);
   // Ya en un evento con nombre: lo dice, en vez de ofrecer sumarlo a otro.
@@ -1586,7 +1606,7 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
   }
   return (
     `<article class="hist-card${hecho ? " hecho" : ""}">` +
-    `<div class="hc-top"><span class="hc-estado">${esc(t(falta ? "histStateSinGuardar" : hecho ? "histStateDone" : "histStatePending"))}</span>` +
+    `<div class="hc-top"><span class="hc-estado">${esc(t(falta ? "histStateSinGuardar" : enCurso ? "histStateEnCurso" : hecho ? "histStateDone" : "histStatePending"))}</span>` +
     `<span class="hc-fecha">${esc(fmtDate(e.sealedAt))}</span></div>` +
     `<h3>${esc(titulo)}</h3>` +
     (suEvento ? `<p class="hc-en">${esc(t("evnEn").replace("{e}", suEvento.nombre))}</p>` : "") +
@@ -1594,7 +1614,7 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
     (e.noCoincide ? `<p class="hc-en hc-sin-sello" role="alert">${esc(t("grabNoCoincide"))}</p>` : "") +
     // El título ya dice Turnos o Amigo secreto: el detalle cuenta a las personas, no muestra los nombres, ni los lugares
     // (en un Amigo secreto son el reparto), ni dice que ganaron.
-    `<p class="hc-meta">${esc(id)}, ${detalleDeLaTarjeta(e, hecho)}${origen}</p>` +
+    `<p class="hc-meta">${esc(id)}, ${detalleDeLaTarjeta(e, hecho && !enCurso)}${origen}</p>` +
     `<div class="hc-acciones">${acciones.join("")}</div>` +
     (amigo && enlacesAbiertos.has(amigo) && conEnlaces(e) ? listaDeEnlaces(e, amigo) : "") +
     `</article>`
@@ -1640,7 +1660,7 @@ export function toCsv(organizer: string): string {
     const s = String(v ?? "");
     return `"${(conLineas && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
   };
-  const rows = historyOf(organizer).map((e) => {
+  const rows = historyOf(organizer).map(aLaVista).map((e) => {
     const conLineas = (e.names ?? []).some((n) => esLineaDePersona(n));
     const q = (v: string | number | undefined): string => qBase(v, false);
     return [

@@ -44,10 +44,10 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { ETIQUETA_PROPIA, anotarToqueQueEspera, enElMomento, ingresoPropioEn, seEstaArmandoLaLista } from "../ingreso/tecla";
+import { ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
-import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -241,10 +241,62 @@ function oirSellos(alCambiar: () => void): void {
     alCambiar();
   });
   window.addEventListener("storage", (e) => {
+    // Otra pestaña cambió las cuentas de sellar de este aparato (olvidó una perdida, o preparó otra): la tecla de esta se vuelve a
+    // pintar, así nunca dice Sellar con un toque que haría otra cosa.
+    if (e.key === claveDeLasCuentas(network.name === "mainnet" ? "mainnet" : "testnet")) {
+      seFueLaCuentaEnOtraPestana(e.oldValue, alCambiar);
+      return;
+    }
     if (e.key !== claveDeMisSorteos(network.name)) return;
     mirarMisSorteos();
     alCambiar();
   });
+}
+
+/**
+ * Las cuentas de sellar cambiaron en otra pestaña. La tecla se vuelve a pintar y, con el ingreso propio y la página quieta, si la de
+ * quien está adentro ya no está, la línea junto a ella dice por qué, con lo que la tecla ofrece ahora.
+ */
+function seFueLaCuentaEnOtraPestana(antes: string | null, alCambiar: () => void): void {
+  const red = network.name === "mainnet" ? "mainnet" : "testnet";
+  const quien = persona();
+  const tenia = hayCuentaGuardada(red, { getItem: () => antes }, quien);
+  alCambiar();
+  if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
+  if (!tenia || hayCuentaGuardada(red, almacenDelNavegador(), quien) || selloEnCurso || enElMomento()) return;
+  const btn = document.getElementById("btn-freeze");
+  if (!btn || btn.dataset.momento === undefined) return;
+  decirJuntoALaTecla(lineaDeLaPerdida(btn), getLang() === "en" ? "en" : "es");
+}
+
+/**
+ * Para cada persona, desde cuándo se puede volver a leer su estado en esta página para saber si la cuenta de este aparato quedó
+ * perdida (#608): nunca más si la lectura salió, o pasado un rato si falló (la red floja, o la sesión de la pestaña que no estaba).
+ */
+const estadoLeido = new Map<string, number>();
+/** Cuánto se espera para volver a leer el estado si la lectura anterior falló. */
+export const REINTENTO_DEL_ESTADO_MS = 60_000;
+
+/**
+ * Con la página quieta, una vez por página y por persona (otra vez, pasado el freno, si la lectura falló): si este aparato tiene la
+ * cuenta de quien está adentro, se lee su estado con la sesión de la pestaña (`refrescarMisCuentas`, sin pedir nada). Si dice que esa
+ * cuenta quedó marcada perdida desde otro aparato, la llave la olvida y el botón se vuelve a pintar antes del toque (#608). A la sesión
+ * propia se lo lee el ingreso al abrir la herramienta.
+ */
+function leerElEstadoDeLaLlave(lp: LlaveDeLaPagina): void {
+  const quien = persona();
+  // Un toque que espera para seguir solo tampoco es la página quieta: lo que lea no le cambia el camino a ese toque.
+  if (quien === null || (estadoLeido.get(quien) ?? 0) > Date.now() || selloEnCurso || toqueEnEspera !== null || app.frozen || !lp.cuentaDeEsteAparato()) return;
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA) return;
+  // Mientras se lee no se pide otra. Si no salió, la página quieta la vuelve a pedir pasado el freno.
+  estadoLeido.set(quien, Number.POSITIVE_INFINITY);
+  const fallo = (): void => void estadoLeido.set(quien, Date.now() + REINTENTO_DEL_ESTADO_MS);
+  try {
+    void Promise.resolve(lp.refrescarMisCuentas?.()).then((salio) => void (salio === false && fallo()), fallo);
+  } catch {
+    /* la lectura no arrancó: el sello la rechaza como antes, y la línea lo dice */
+    fallo();
+  }
 }
 
 /** Lee de fondo lo que el camino necesita y no se sabe todavía. Nunca lanza. */
@@ -686,6 +738,9 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
   };
   repintarElBoton = repintar;
   if (selloEnCurso) return tomaElBoton();
+  // La línea de la llave perdida se va cuando este aparato vuelve a tener su cuenta, se haya preparado por donde sea (la línea, la
+  // tecla, Tu cuenta u otra pestaña), o cuando otro sello ya la reemplazó.
+  if (lineaDePerdida !== null && (hayCuentaGuardada(network.name === "mainnet" ? "mainnet" : "testnet", almacenDelNavegador(), persona()) || document.getElementById("seal-status")?.firstChild?.textContent !== lineaDePerdida)) soltarLineaDePerdida();
   leerDeFondo(repintar);
   const datos = datosDeLaPagina();
   if (!datos || datos.ingreso !== "google") {
@@ -720,6 +775,7 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     return false;
   }
   lp.vigilar(datosDeLaPagina, repintar);
+  leerElEstadoDeLaLlave(lp);
   // La unión de su cuenta de siempre quedó pendiente (#570): se pide otra vez de fondo, y si sale, el camino pasa a la llave.
   if (unionPendiente(datos.redDeLaPagina, persona(), almacenDelNavegador())) void lp.reintentarLaUnion().then((unida) => void (unida && repintar()));
   // Para quien opera y para el auditor: el camino que tomaría el toque de ahora.
@@ -1521,7 +1577,127 @@ async function seguir(
     estadoSinResolver = null;
     p.cerrarLista(false);
   }
+  // La cuenta de este aparato se marcó perdida desde otro entre la última lectura y el toque (#608): el motivo va en una línea arriba
+  // de la tecla, con su acción, y nunca en una pantalla encima de la sala que espera.
+  if (fin.fallo === "F5b-perdida") {
+    decirLlavePerdida(lp, acciones, btn, quien);
+    return;
+  }
   lp.mostrarFallo(fin.fallo, acciones, { ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}), ...(fin.regalo ? { regalo: fin.regalo } : {}) });
+}
+
+/**
+ * El sello que el servicio rechazó porque la cuenta de este aparato estaba marcada perdida (#608): la llave ya la olvidó
+ * (`seguirSello`), y la línea de arriba de la tecla dice que la lista no se selló y que este aparato ya no puede sellar, con
+ * Preparar este celular (o esta compu), que abre la misma parte del aparato que la pantalla de antes, y Sellar de otra forma. Si la
+ * tecla ya ofrece preparar (con el ingreso propio dice Preparar antes del toque), la línea no repite ese botón. Preparar el aparato
+ * tampoco se abre solo después: la línea ya lo ofrece. Como la pantalla de antes, la línea se anuncia a quien usa lector de pantalla,
+ * describe la tecla mientras está a la vista, se lleva a la vista si quedó afuera y recibe el foco que el sello dejó suelto.
+ */
+function decirLlavePerdida(lp: LlaveDeLaPagina, acciones: AccionesDeLaPagina, btn: HTMLButtonElement, quien: string | null): void {
+  if (quien !== null) (ofrecidoConCalma ??= new Set()).add(quien);
+  repintarElBoton?.();
+  const estado = document.getElementById("seal-status");
+  if (!estado) return;
+  const compu = cache.aparato?.tipo === "compu";
+  // Empieza por lo que pasó con la lista, como decía la pantalla de antes, y sigue con el motivo.
+  const motivo = `${lp.texto("llNoSeSello")} ${lp.texto(compu ? "llF5bTituloCompu" : "llF5bTituloCelular")}.`;
+  estado.style.display = "block";
+  estado.className = "txstatus";
+  // El motivo en su propio elemento: es lo que describe la tecla, sin el texto de los botones de la línea.
+  const texto = document.createElement("span");
+  texto.id = "seal-status-motivo";
+  texto.textContent = motivo;
+  estado.replaceChildren(texto);
+  lineaDePerdida = motivo;
+  // Con el foco en la tecla, el lector de pantalla lee el motivo con ella mientras esté a la vista.
+  describirLaTeclaConLaLinea(btn, true);
+  let foco: HTMLElement = btn;
+  // Si la tecla ya ofrece preparar el aparato (con el ingreso propio dice Preparar antes del toque), la línea no repite el botón.
+  if (btn.dataset.momento !== "preparar") {
+    const preparar = botonDeLaLinea(lp.texto(compu ? "llP0BotonCompu" : "llP0BotonCelular"));
+    preparar.addEventListener("click", () => {
+      soltarLineaDePerdida();
+      lp.abrirAparato(acciones);
+    });
+    estado.append(" ", preparar);
+    foco = preparar;
+  }
+  // La salida rápida que daba la pantalla de antes, con la sala esperando: sellar con la cuenta de siempre. Con la sesión propia, la
+  // abre el ingreso (la sesión propia no tiene otra cuenta con qué firmar).
+  const otraForma = botonDeLaLinea(lp.texto("llOtraForma"));
+  otraForma.addEventListener("click", () => {
+    soltarLineaDePerdida();
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA) hacerDeLaTecla("abrir-proveedor");
+    else acciones.otraForma();
+  });
+  estado.append(" ", otraForma);
+  // Quien usó la barra de lo que sigue tiene la línea fuera de la pantalla: se lleva a la vista, como los demás errores del sello.
+  void import("./siguiente")
+    .then((s) => {
+      if (lineaDePerdida === motivo) s.verError(estado);
+    })
+    .catch(() => undefined);
+  // Y se anuncia una vez, con la región viva de la página: la línea no lo es.
+  anunciarEnLaPagina(motivo);
+  // Durante el sello la tecla estuvo apagada y el foco se cayó: va a la acción de la línea, o a la tecla si ella ya la ofrece. Si la
+  // persona ya lo puso en otro lado, queda ahí.
+  const activo = document.activeElement;
+  if (!activo || activo === document.body || activo === btn) foco.focus({ preventScroll: true });
+}
+
+/** El motivo de la línea de la llave perdida que está a la vista arriba de la tecla (#608), o null sin ella. */
+let lineaDePerdida: string | null = null;
+
+/**
+ * Saca la línea de la llave perdida: de lo que describe la tecla y, si todavía dice eso (otro sello no la reemplazó), de la vista. La
+ * llama la pintada del botón cuando este aparato vuelve a tener su cuenta, se haya preparado por donde sea, y cada botón de la línea.
+ */
+function soltarLineaDePerdida(): void {
+  const motivo = lineaDePerdida;
+  lineaDePerdida = null;
+  const btn = document.getElementById("btn-freeze");
+  if (btn) describirLaTeclaConLaLinea(btn, false);
+  const estado = document.getElementById("seal-status");
+  if (!estado || motivo === null || estado.firstChild?.textContent !== motivo) return;
+  estado.textContent = "";
+  estado.style.display = "none";
+  hideTxStatus("seal-status");
+}
+
+/** Un botón secundario de la línea de arriba de la tecla. */
+function botonDeLaLinea(texto: string): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "mini ghost";
+  b.textContent = texto;
+  return b;
+}
+
+/** Suma (o saca) el motivo de la línea de arriba de la tecla a lo que la describe, sin tocar lo demás que ya la describe. */
+function describirLaTeclaConLaLinea(btn: HTMLElement, si: boolean): void {
+  const ids = (btn.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((x) => x && x !== "seal-status-motivo");
+  if (si) ids.push("seal-status-motivo");
+  if (ids.length) btn.setAttribute("aria-describedby", ids.join(" "));
+  else btn.removeAttribute("aria-describedby");
+}
+
+/** Lo que se tarda en escribir el anuncio: una región viva que cambia junto con otro cambio de la página se pierde. */
+const PAUSA_DEL_ANUNCIO_MS = 150;
+let relojDelAnuncio: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Lo anuncia a un lector de pantalla en la región viva que la página ya tiene (`#cuenta-aviso`, en index.html), como `tecla.ts`: se
+ * vacía y se escribe un instante después, que es lo que los lectores oyen.
+ */
+function anunciarEnLaPagina(texto: string): void {
+  const vivo = document.getElementById("cuenta-aviso");
+  if (!vivo) return;
+  vivo.textContent = "";
+  clearTimeout(relojDelAnuncio);
+  relojDelAnuncio = setTimeout(() => {
+    vivo.textContent = texto;
+  }, PAUSA_DEL_ANUNCIO_MS);
 }
 
 /**

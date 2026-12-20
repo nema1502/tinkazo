@@ -231,7 +231,9 @@ async function siguientesPremios(sala, cel, nombre) {
     const t0 = Date.now();
     while (Date.now() - t0 < 3 * 60_000) {
       const [s, c] = await Promise.all([sala.eval(EN_SALA).then(JSON.parse), cel.eval(EN_CEL).then(JSON.parse)]);
-      if (c.length > s.length) adelantado++;
+      // Por nombre y no solo por cantidad: con premios distintos, un celular con los lugares {3, 1} cuando la sala mostró el
+      // 3 y el 2 tiene los mismos que la sala, pero adelanta el premio mayor (issue #641).
+      if (c.length > s.length || !c.every((n) => s.includes(n))) adelantado++;
       if (s.length >= k) {
         salaEn = Date.now();
         break;
@@ -248,6 +250,11 @@ async function siguientesPremios(sala, cel, nombre) {
       await sleep(250);
     }
     check(`${nombre}: el celular muestra el lugar ${k} poco después que la sala`, celEn > 0, celEn ? `${((celEn - salaEn) / 1000).toFixed(1)} s después` : "nunca");
+    if (celEn) {
+      // Y son los mismos lugares que mostró la sala, no solo la misma cantidad.
+      const [s2, c2] = await Promise.all([sala.eval(EN_SALA).then(JSON.parse), cel.eval(EN_CEL).then(JSON.parse)]);
+      check(`${nombre}: tras el lugar ${k}, el celular tiene los mismos nombres que la sala`, c2.length === s2.length && c2.every((n) => s2.includes(n)), `sala ${s2.join(", ")} / celular ${c2.join(", ")}`);
+    }
   }
   check(`${nombre}: el celular nunca mostró un lugar antes que la sala`, adelantado === 0, `${adelantado} lecturas adelantadas`);
   const [s, c] = await Promise.all([sala.eval(EN_SALA).then(JSON.parse), cel.eval(EN_CEL).then(JSON.parse)]);
