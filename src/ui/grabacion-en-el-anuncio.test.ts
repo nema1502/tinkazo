@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import { QUIETA_MS } from "./al-cerrar-el-anuncio";
 
 /**
  * El momento del sorteo no se interrumpe (docs/ux.md, principio 9, issue 573). El sorteo se graba aparte mientras la sala
@@ -146,6 +147,11 @@ vi.mock("../enlace-corto", () => ({
   ponerLogoDeRuta: () => undefined,
   rutaDe: () => "",
 }));
+
+/** Deja correr lo que está pendiente (promesas y una vuelta de la cola) sin esperar un tiempo fijo. */
+async function dejarCorrer(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 0));
+}
 
 const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
 const TX = "cd".repeat(32);
@@ -394,9 +400,15 @@ describe("lo que tampoco habla en grande (issue 573, vuelta 2)", () => {
     expect(ir.textContent).toBe(T.es.grabAnteriorIr);
     // El botón guarda de verdad el sorteo desde el sello en memoria, sin pasar por Mis sorteos.
     h.drawOnChain.mockClear();
+    h.drawOnChain.mockReturnValue(new Promise(() => undefined));
     ir.click();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
-    expect(document.getElementById("grab-anterior")).toBeNull();
+    // Mientras guarda, el aviso sigue a la vista y el botón apagado dice que trabaja.
+    const guardando = document.getElementById("grab-anterior") as HTMLElement;
+    expect(guardando.textContent).toContain(T.es.grabAnteriorGuardando);
+    const apagado = guardando.querySelector("button") as HTMLButtonElement;
+    expect(apagado.disabled).toBe(true);
+    expect(apagado.textContent).toBe(T.es.grabGuardando);
   });
 
   it("con la billetera propia, lo mismo: si al cerrar ya se pasó a otro sorteo, el aviso lleva a Mis sorteos", async () => {
@@ -726,7 +738,7 @@ describe("la línea de la billetera con celulares mirando (issue 621)", () => {
     estadio.style.display = "block";
     h.todosMarcados = true;
     resolver();
-    await new Promise((r) => setTimeout(r, 50));
+    await dejarCorrer();
     expect(grab().textContent).toBe(T.es.grabAprobarCelulares);
     expect(grab().getAttribute("aria-live")).toBe("off");
     // Al cerrar el show, la línea dice lo que pasa ahora y la región vuelve a hablar.
@@ -799,7 +811,7 @@ describe("el aviso del sorteo anterior sigue mientras falte guardarlo (issue 621
     await conElAviso();
     h.entradas = [];
     document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
-    await new Promise((r) => setTimeout(r, 20));
+    await dejarCorrer();
     expect(document.getElementById("grab-anterior")).not.toBeNull();
   });
 
@@ -807,7 +819,7 @@ describe("el aviso del sorteo anterior sigue mientras falte guardarlo (issue 621
     const sello = await conElAviso();
     h.entradas = [{ listHash: sello.listHash, round: sello.round, porGrabar: true }];
     document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
-    await new Promise((r) => setTimeout(r, 20));
+    await dejarCorrer();
     expect(document.getElementById("grab-anterior")).not.toBeNull();
   });
 });
@@ -824,10 +836,36 @@ describe("el aviso del sorteo anterior espera a que la sala cierre (issue 621)",
     const estadio = document.getElementById("stadium") as HTMLElement;
     d.newDraw("otraLista");
     estadio.style.display = "block";
-    await new Promise((r) => setTimeout(r, 50));
+    await dejarCorrer();
     expect(document.getElementById("grab-anterior")).toBeNull();
     estadio.style.display = "none";
     await vi.waitFor(() => expect(document.getElementById("grab-anterior")).not.toBeNull());
+  });
+
+  it("si mientras la sala mira el show el sorteo se guarda por otra vía, al cerrar el aviso no sale", async () => {
+    h.drawOnChain.mockRejectedValue(new Error("la red no contestó"));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    const state = await import("../state");
+    const antes = state.app.frozen as unknown as { listHash: string; round: number };
+    await vi.waitFor(() => expect(h.entradas.some((x) => x.listHash === antes.listHash && x.porGrabar === true)).toBe(true));
+    // Se pasa a otro premio y el show del siguiente arranca: el aviso espera a que la sala cierre.
+    state.app.frozen = { ...(state.app.frozen as object), raffleId: 8n } as never;
+    state.app.drawn = null;
+    const estadio = document.getElementById("stadium") as HTMLElement;
+    estadio.style.display = "block";
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(document.querySelector(".pantalla")).toBeNull());
+    await dejarCorrer();
+    // Mientras la sala miraba, otra pestaña lo guardó: al cerrar se vuelve a comprobar y el aviso no sale.
+    const { remember } = await import("./history");
+    remember({ listHash: antes.listHash, round: antes.round, porGrabar: false } as never);
+    estadio.style.display = "none";
+    await new Promise((r) => setTimeout(r, QUIETA_MS + 100));
+    expect(document.getElementById("grab-anterior")).toBeNull();
   });
 });
 
@@ -835,5 +873,124 @@ describe("textos del aviso del sorteo anterior (issue 621)", () => {
   it("el botón del aviso y el de Mis sorteos dicen lo mismo en español y en inglés", () => {
     expect(T.es.grabAnteriorIr).toBe(T.es.pendienteGrabarBtn);
     expect(T.en.grabAnteriorIr).toBe(T.en.pendienteGrabarBtn);
+  });
+});
+
+describe("el aviso del sorteo anterior guarda desde acá (issue 621, cuarta vuelta)", () => {
+  /** Deja el aviso a la vista con la causa `error`: el sorteo falla, se pasa a otro premio y la sala cierra el anuncio. */
+  async function conElAviso(): Promise<{ listHash: string; round: number }> {
+    h.drawOnChain.mockRejectedValue(new Error("la red no contestó"));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    const state = await import("../state");
+    const antes = state.app.frozen as unknown as { listHash: string; round: number };
+    await vi.waitFor(() => expect(h.entradas.some((x) => x.listHash === antes.listHash && x.porGrabar === true)).toBe(true));
+    state.app.frozen = { ...(state.app.frozen as object), raffleId: 8n } as never;
+    state.app.drawn = null;
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(document.getElementById("grab-anterior")).not.toBeNull());
+    return { listHash: antes.listHash, round: antes.round };
+  }
+
+  it("con la causa recuperar y sin fila en Mis sorteos, el aviso guarda desde acá y no manda a la lista", async () => {
+    h.existencia = "ausente";
+    h.drawOnChain.mockRejectedValue(new Error("HostError: Error(Contract, #1)"));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    const state = await import("../state");
+    await vi.waitFor(() => expect(h.entradas.length).toBeGreaterThan(0));
+    h.entradas = [];
+    await dejarCorrer();
+    h.entradas = [];
+    state.app.frozen = { ...(state.app.frozen as object), raffleId: 8n } as never;
+    state.app.drawn = null;
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(document.getElementById("grab-anterior")).not.toBeNull());
+    const aviso = document.getElementById("grab-anterior") as HTMLElement;
+    expect(aviso.textContent).toContain(T.es.grabAnteriorSinFila);
+    expect(aviso.textContent).not.toContain(T.es.grabAnteriorRecuperar);
+    const ir = aviso.querySelector("button") as HTMLButtonElement;
+    expect(ir.textContent).toBe(T.es.grabAnteriorIr);
+    h.drawOnChain.mockClear();
+    h.drawOnChain.mockReturnValue(new Promise(() => undefined));
+    ir.click();
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
+    expect(location.hash).not.toBe("#mis-sorteos");
+  });
+
+  it("Guardarlo ahora dice que está guardando, con el botón apagado, y al guardar el aviso se va", async () => {
+    await conElAviso();
+    let soltar: (v: unknown) => void = () => undefined;
+    h.drawOnChain.mockReturnValue(new Promise((r) => (soltar = r)));
+    const ir = document.querySelector<HTMLButtonElement>("#grab-anterior button") as HTMLButtonElement;
+    ir.click();
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
+    const aviso = document.getElementById("grab-anterior") as HTMLElement;
+    expect(aviso.textContent).toContain(T.es.grabAnteriorGuardando);
+    const boton = aviso.querySelector("button") as HTMLButtonElement;
+    expect(boton.disabled).toBe(true);
+    expect(boton.textContent).toBe(T.es.grabGuardando);
+    soltar({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    await vi.waitFor(() => expect(document.getElementById("grab-anterior")).toBeNull());
+  });
+
+  it("si Guardarlo ahora falla, el aviso vuelve con el motivo y la acción para guardar", async () => {
+    await conElAviso();
+    const ir = document.querySelector<HTMLButtonElement>("#grab-anterior button") as HTMLButtonElement;
+    ir.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>("#grab-anterior button")?.disabled).toBe(true));
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>("#grab-anterior button")?.disabled).toBe(false));
+    const aviso = document.getElementById("grab-anterior") as HTMLElement;
+    expect(aviso.textContent).toContain(T.es.grabAnterior);
+    expect(aviso.textContent).not.toContain(T.es.grabAnteriorGuardando);
+    const boton = aviso.querySelector("button") as HTMLButtonElement;
+    expect(boton.textContent).toBe(T.es.grabAnteriorIr);
+  });
+
+  it("si Guardarlo ahora lo tiene otra cuenta, el aviso pide cambiarla en vez de irse en silencio", async () => {
+    await conElAviso();
+    h.sesion = { address: "GBBB" };
+    const ir = document.querySelector<HTMLButtonElement>("#grab-anterior button") as HTMLButtonElement;
+    ir.click();
+    await vi.waitFor(() => expect(document.getElementById("grab-anterior")?.textContent).toContain(T.es.grabOtraCuenta));
+    const boton = document.querySelector<HTMLButtonElement>("#grab-anterior button") as HTMLButtonElement;
+    expect(boton.textContent).toBe(T.es.grabAnteriorCuenta);
+  });
+
+  it("con otra cuenta el botón abre el panel y el aviso queda, y sin chip no manda a la lista vacía", async () => {
+    h.espectadores = true;
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.sesion = { address: "GBBB" };
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("otra-cuenta"));
+    d.newDraw("otraLista");
+    await vi.waitFor(() => expect(document.getElementById("grab-anterior")?.textContent).toContain(T.es.grabOtraCuenta));
+    const caja = document.getElementById("wallet-box") as HTMLElement;
+    const chip = document.createElement("button");
+    chip.className = "cuenta-chip";
+    const clic = vi.fn();
+    chip.addEventListener("click", clic);
+    caja.appendChild(chip);
+    const ir = document.querySelector<HTMLButtonElement>("#grab-anterior button") as HTMLButtonElement;
+    expect(ir.textContent).toBe(T.es.grabAnteriorCuenta);
+    ir.click();
+    expect(clic).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("grab-anterior")).not.toBeNull();
+    // Sin chip en la cabecera, el aviso no se va ni manda a Mis sorteos, que no tiene el sorteo.
+    chip.remove();
+    ir.click();
+    expect(clic).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("grab-anterior")).not.toBeNull();
+    expect(location.hash).not.toBe("#mis-sorteos");
   });
 });

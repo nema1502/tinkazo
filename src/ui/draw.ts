@@ -1007,6 +1007,9 @@ let escuchaMisSorteos = false;
 /** De dónde salió la grabación que quedó pendiente, para el aviso del sorteo anterior (`avisarElAnteriorSinGuardar`). */
 type CausaDelAviso = "aprobar" | "error" | "otra-cuenta" | "recuperar";
 
+/** Con qué dejar de esperar el aviso diferido al cierre del anuncio, si hay uno esperando. */
+let cancelarElAvisoDiferido: (() => void) | null = null;
+
 /**
  * Lo que esperaba a que se cerrara el anuncio es de un sorteo que ya no está en pantalla (se pasó a otro premio): no se
  * calla. Un aviso arriba de la lista, como el de un sello sin sortear (`#pendiente`), con una acción que sirva según el
@@ -1016,6 +1019,17 @@ type CausaDelAviso = "aprobar" | "error" | "otra-cuenta" | "recuperar";
 function avisarElAnteriorSinGuardar(g: PorGrabar, causa: CausaDelAviso = "error"): void {
   const vale = (): boolean => !(yaGuardados.has(g.sello) || grabandoAhora.has(g.sello) || g.sello.sinCuenta || sinGrabar());
   if (!vale()) return;
+  // Con la sala mirando el show o el resultado en grande, el aviso espera a que la página quede quieta (principio 9): no
+  // se anuncia entre el toque de Sortear y el resultado en grande. Al cerrar se vuelve a entrar por acá, que repite la
+  // comprobación y la lectura de Mis sorteos: mientras tanto pudo quedar guardado (issue 621).
+  if (enElAnuncio()) {
+    cancelarElAvisoDiferido?.();
+    cancelarElAvisoDiferido = alCerrarElAnuncio(() => {
+      cancelarElAvisoDiferido = null;
+      avisarElAnteriorSinGuardar(g, causa);
+    });
+    return;
+  }
   // Antes de ponerlo, Mis sorteos tiene que tenerlo todavía por guardar, o no tener la fila (almacenamiento lleno o
   // bloqueado): otra pestaña, o Guardarlo ahora, pudo guardarlo mientras tanto, y el aviso hablaría de algo que ya no
   // falta. Si Mis sorteos no baja, el aviso sale igual, con la acción de guardar desde acá.
@@ -1033,14 +1047,13 @@ function ponerElAvisoDelAnterior(
   estado: "falta" | "sin-fila" | "desconocido",
   causa: CausaDelAviso,
 ): void {
-  const ancla = document.getElementById("pendiente");
-  if (!ancla) return;
-  // Con la sala mirando el show o el resultado en grande, el aviso espera a que la página quede quieta (principio 9):
-  // no se anuncia entre el toque de Sortear y el resultado en grande.
+  // Con la sala mirando, se difiere entero por `avisarElAnteriorSinGuardar`, que vuelve a comprobar todo al despertar.
   if (enElAnuncio()) {
-    alCerrarElAnuncio(() => ponerElAvisoDelAnterior(g, estado, causa));
+    avisarElAnteriorSinGuardar(g, causa);
     return;
   }
+  const ancla = document.getElementById("pendiente");
+  if (!ancla) return;
   let aviso = document.getElementById("grab-anterior");
   if (!aviso) {
     aviso = document.createElement("aside");
@@ -1056,42 +1069,59 @@ function ponerElAvisoDelAnterior(
     document.addEventListener("tinkazo:mis-sorteos", mirarElAvisoDelAnterior);
     window.addEventListener("storage", mirarElAvisoDelAnterior);
   }
+  // Con `data-i`, cambiar el idioma lo repinta como al resto de la página.
+  const texto = document.createElement("span");
+  const ir = document.createElement("button");
+  ir.type = "button";
+  ir.className = "mini";
+  // El aviso no se va al tocar: queda a la vista con lo que pasa mientras guarda, y al terminar se reemplaza por el
+  // resultado o por el caso que toque (otra cuenta, o sigue sin guardar). Así nunca se pierde de vista (principio 10).
   const guardarAhora = (): void => {
-    quitarElAvisoDelAnterior();
-    void grabarAparte(g, null, { aPedido: true });
+    texto.removeAttribute("data-i");
+    texto.textContent = t("grabAnteriorGuardando");
+    ir.disabled = true;
+    ir.removeAttribute("data-i");
+    ir.textContent = t("grabGuardando");
+    ir.setAttribute("aria-busy", "true");
+    void grabarAparte(g, null, { aPedido: true }).then(() => {
+      if (yaGuardados.has(g.sello)) {
+        quitarElAvisoDelAnterior(g.sello);
+        return;
+      }
+      // Si ya se estaba guardando por otro intento, `grabarAparte` volvió sin esperar: el aviso sigue diciendo que
+      // guarda. Si no, se vuelve a mirar Mis sorteos y se repite el caso que corresponda.
+      if (grabandoAhora.has(g.sello)) return;
+      avisarElAnteriorSinGuardar(g, esDeOtraCuenta(g) ? "otra-cuenta" : "error");
+    });
   };
   const irAMisSorteos = (): void => {
     quitarElAvisoDelAnterior();
     if (location.hash !== "#mis-sorteos") location.hash = "#mis-sorteos";
   };
   // Según el caso, el texto y la acción son los que de verdad sirven: no se promete guardar y se lleva a otro lado.
+  // Sin fila en Mis sorteos (almacenamiento lleno o bloqueado), sea cual sea la causa, se guarda desde acá: mandar a la
+  // lista sería un callejón donde el sorteo no está.
   let textoClave: "grabAnterior" | "grabAnteriorSinFila" | "grabAnteriorRecuperar" | "grabOtraCuenta" = "grabAnterior";
   let botonClave: "grabAnteriorIr" | "grabAnteriorVer" | "grabAnteriorCuenta" = "grabAnteriorIr";
   let accion = guardarAhora;
-  if (causa === "otra-cuenta") {
+  if (estado === "sin-fila") {
+    textoClave = "grabAnteriorSinFila";
+  } else if (causa === "otra-cuenta") {
     textoClave = "grabOtraCuenta";
     botonClave = "grabAnteriorCuenta";
     accion = () => {
-      quitarElAvisoDelAnterior();
-      // El panel de la cuenta se abre desde el chip de la cabecera, donde se cambia de cuenta.
-      const chip = document.querySelector<HTMLElement>("#wallet-box .cuenta-chip");
-      if (chip) chip.click();
-      else if (location.hash !== "#mis-sorteos") location.hash = "#mis-sorteos";
+      // El panel de la cuenta se abre desde el chip de la cabecera, donde se cambia de cuenta. El aviso queda: si la
+      // persona no cambia de cuenta, se le sigue recordando, y lo quita `mirarElAvisoDelAnterior` al verlo guardado.
+      const chip = document.querySelector<HTMLElement>("#wallet-box .cuenta-chip, #wallet-box .hello");
+      chip?.click();
     };
   } else if (causa === "recuperar") {
     textoClave = "grabAnteriorRecuperar";
     botonClave = "grabAnteriorVer";
     accion = irAMisSorteos;
-  } else if (estado === "sin-fila") {
-    textoClave = "grabAnteriorSinFila";
   }
-  // Con `data-i`, cambiar el idioma lo repinta como al resto de la página.
-  const texto = document.createElement("span");
   texto.dataset.i = textoClave;
   texto.textContent = t(textoClave);
-  const ir = document.createElement("button");
-  ir.type = "button";
-  ir.className = "mini";
   ir.dataset.i = botonClave;
   ir.textContent = t(botonClave);
   ir.addEventListener("click", accion);
