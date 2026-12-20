@@ -88,6 +88,8 @@ import { avisarError } from "../errores/aviso";
 import { seSelloConLaLlave } from "../llave/sin-resolver";
 import { enfocarLaTecla } from "./momentos/foco";
 import { puntosDeEspera } from "./espera-viva/index";
+import { desplazamiento } from "./desplazamiento";
+import { papelPicado } from "./papel-picado";
 
 /**
  * Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). `pedidos`: cuántas veces se le pide a los
@@ -2188,7 +2190,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
         : siguiente);
   // El final del ensayo: su línea se va, y el contador cuenta que llegó al ganador (main.ts, `contarPractica`).
   if (enEnsayo()) document.dispatchEvent(new CustomEvent("tinkazo:ensayo-fin"));
-  confetti();
+  confetti(beacon.round);
   // Premios pagados (detrás de la bandera): el panel de ganadores con el estado de cada pago y "Pagar premio".
   // Con lugares por mostrar todavía no: el panel nombra a todos los ganadores (issue #630). Sale con el último.
   if (pagosActivos() && !amigo) void import("./pagos-resultado").then((m) => (quedanSinMostrar() ? undefined : m.mostrarPagosDelResultado())).catch(() => undefined);
@@ -2200,7 +2202,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   const recien = !amigo && vistos !== null && vistos.length > 1 && recienVisto !== null
     ? ($("winner-cards").querySelector(`#wn-${recienVisto}`)?.closest<HTMLElement>(".winner-card, .winner-fila") ?? null)
     : null;
-  requestAnimationFrame(() => (recien ?? $("sec-draw")).scrollIntoView({ behavior: "smooth", block: recien ? "center" : "start" }));
+  requestAnimationFrame(() => (recien ?? $("sec-draw")).scrollIntoView({ behavior: desplazamiento(), block: recien ? "center" : "start" }));
   // El comprobante se arma aparte: comprimir la lista es asíncrono y no vale
   // la pena hacer esperar al confeti por eso.
   const enlace = buildProof(names, winners, url);
@@ -3056,7 +3058,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
     if (b instanceof HTMLButtonElement) b.disabled = false;
   }
   for (const id of ["btn-whatsapp", "btn-email"]) document.getElementById(id)?.removeAttribute("aria-disabled");
-  $("sec-participants").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("sec-participants").scrollIntoView({ behavior: desplazamiento(), block: "start" });
   // El foco va a la acción principal del paso que sigue, como en cada paso (docs/ux.md): con la lista lista
   // (sin los que ya ganaron, o con "No está"), sellar; con otra lista, cargarla. Hasta el 26 de octubre de 2026,
   // con un mouse caía en el premio, para nombrar el próximo, pero el premio quedó dentro del pliegue "Premio y
@@ -3668,19 +3670,7 @@ export function contarCompartido(canal: "copy" | "qr_big" | "whatsapp" | "email"
   contar("share", { channel: canal }, refDelSorteo());
 }
 
-export function confetti(): void {
-  const box = document.createElement("div");
-  box.className = "confetti";
-  const colors = LCOLORS.map((c) => `var(${c})`);
-  for (let i = 0; i < 90; i++) {
-    const p = document.createElement("i");
-    p.style.left = Math.random() * 100 + "vw";
-    p.style.background = colors[i % colors.length] ?? "";
-    p.style.animationDuration = 1.6 + Math.random() * 1.8 + "s";
-    p.style.animationDelay = Math.random() * 0.6 + "s";
-    p.style.transform = `rotate(${Math.random() * 360}deg)`;
-    box.appendChild(p);
-  }
-  document.body.appendChild(box);
-  setTimeout(() => box.remove(), 4200);
+/** El papel picado del resultado, sembrado con la ronda del número y apagado con menos movimiento (`papel-picado.ts`). */
+export function confetti(semilla: number): void {
+  papelPicado(semilla, LCOLORS.map((c) => `var(${c})`));
 }

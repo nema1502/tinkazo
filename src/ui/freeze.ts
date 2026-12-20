@@ -81,6 +81,7 @@ import { PUERTA_DEL_PREMIO_EN, modoDeRampa } from "../stellar/cuenta-config";
 import { avisoTrasFallarEnLaCadena, entroYFalloEnLaCadena } from "./sello-tarde-aviso";
 import { avisarError } from "../errores/aviso";
 import { ponerVerSello } from "./ver-sello";
+import { desplazamiento } from "./desplazamiento";
 
 /**
  * Los botones del selector, en el orden en que se muestran. Hasta el 29 de
@@ -972,7 +973,7 @@ function startCountdown(): void {
       } else if (!app.drawn && espera?.esperaAbierta()) espera.nacioElNumero();
       else if (!app.drawn) {
         const r = btn.getBoundingClientRect();
-        if (!barraActiva() && (r.top < 0 || r.bottom > innerHeight)) btn.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (!barraActiva() && (r.top < 0 || r.bottom > innerHeight)) btn.scrollIntoView({ behavior: desplazamiento(), block: "center" });
         btn.focus({ preventScroll: true });
       }
     }
@@ -2769,7 +2770,7 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
   // un salto a mitad de pantalla. Si quedó lejos, se acerca lo justo para verla.
   const cerrada = $("sec-frozen");
   const cerca = cerrada.getBoundingClientRect().top + scrollY < innerHeight * 0.6;
-  (cerca ? document.body : cerrada).scrollIntoView({ behavior: "smooth", block: cerca ? "start" : "nearest" });
+  (cerca ? document.body : cerrada).scrollIntoView({ behavior: desplazamiento(), block: cerca ? "start" : "nearest" });
 }
 
 /**

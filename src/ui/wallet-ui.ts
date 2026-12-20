@@ -49,6 +49,7 @@ import { AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn } from "../
 import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio } from "../campana/invitada";
+import { desplazamiento } from "./desplazamiento";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -1300,7 +1301,7 @@ async function showAccount(): Promise<void> {
     onFund: () => {
       const box = $("fund-box");
       renderFundBox(box, session?.address ?? "");
-      box.scrollIntoView({ behavior: "smooth", block: "center" });
+      box.scrollIntoView({ behavior: desplazamiento(), block: "center" });
     },
   });
   const w = await lite();
@@ -1489,7 +1490,7 @@ async function mostrarSinFondos(): Promise<void> {
   cajaDeUltimoRecurso = true;
   await refreshFunds(true);
   const box = $("fund-box");
-  if (box.style.display !== "none") box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (box.style.display !== "none") box.scrollIntoView({ behavior: desplazamiento(), block: "nearest" });
 }
 
 function renderFundBox(box: HTMLElement, address: string): void {
