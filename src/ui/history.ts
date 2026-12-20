@@ -223,18 +223,6 @@ export function sigueSinGuardar(listHash: string, round: number): boolean {
 }
 
 /**
- * Lo que Mis sorteos sabe de este sorteo: `guardado` si tiene la fila y ya no falta guardarla, `falta` si la tiene por
- * guardar, y `sin-fila` si no está (almacenamiento lleno o bloqueado, o se borró). El aviso del sorteo de antes necesita
- * distinguir el guardado de la fila que falta: con almacenamiento lleno o bloqueado no hay fila y igual tiene que avisar
- * (issue 621).
- */
-export function estadoEnMisSorteos(listHash: string, round: number): "guardado" | "falta" | "sin-fila" {
-  const fila = readAll().find((e) => e.listHash === listHash && e.round === round);
-  if (!fila) return "sin-fila";
-  return fila.porGrabar === true ? "falta" : "guardado";
-}
-
-/**
  * En una campaña de personas la lista sellada son líneas, y quienes ganaron llegan como líneas. Una línea no se guarda
  * ni se muestra nunca: la fila lleva el nombre de esa persona si esta pestaña lo tiene, y si no guarda su lugar en la
  * lista, que se arma al mostrar en el idioma de quien mira. Así la tarjeta, el evento, el archivo que se baja y lo que se

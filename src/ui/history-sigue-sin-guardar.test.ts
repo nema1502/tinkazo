@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type Entry, estadoEnMisSorteos, remember, sigueSinGuardar } from "./history";
+import { type Entry, remember, sigueSinGuardar } from "./history";
 
 /**
  * El aviso del sorteo de antes que quedó sin guardar (`draw.ts`, issue 573) se va cuando Mis sorteos lo guarda por otro
@@ -32,19 +32,6 @@ describe("Mis sorteos y el aviso del sorteo de antes", () => {
     expect(sigueSinGuardar("bb", 100)).toBe(false);
     remember(entrada({ porGrabar: false, drawTx: "cd".repeat(32) }));
     expect(sigueSinGuardar("aa", 100)).toBe(false);
-  });
-
-  it("distingue guardado, falta y sin fila, también con el almacenamiento bloqueado (issue 621)", () => {
-    expect(estadoEnMisSorteos("aa", 100)).toBe("sin-fila");
-    remember(entrada({ porGrabar: true }));
-    expect(estadoEnMisSorteos("aa", 100)).toBe("falta");
-    remember(entrada({ porGrabar: false }));
-    expect(estadoEnMisSorteos("aa", 100)).toBe("guardado");
-    const leer = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("bloqueado");
-    });
-    expect(estadoEnMisSorteos("aa", 100)).toBe("sin-fila");
-    leer.mockRestore();
   });
 
   it("avisa en la página cada vez que anota", () => {
