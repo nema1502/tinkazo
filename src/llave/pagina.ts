@@ -30,7 +30,7 @@ import { falloDePreparar, falloDelToque, type Fallo } from "./fallos";
 import { avisarError } from "../errores/aviso";
 import { getLang } from "../i18n";
 import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
-import { tokenParaElToque, tokenParaMandar, type IngresoListo, type TokenDeGoogle } from "./ingreso";
+import { tokenParaElToque, tokenParaMandar, vigenciaDelToken, type IngresoListo, type TokenDeGoogle } from "./ingreso";
 import type { ContextoDeLaLlave } from "./modulo";
 import { nombreVisible } from "./nombre-visible";
 import { montarP0a, type OpcionesDeP0a } from "./p0a";
@@ -45,6 +45,7 @@ import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas, anotarUnionHecha, anot
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
+import type { NombreDeRed } from "./red-base";
 import { roundTime } from "../protocol/quicknet";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
 
@@ -160,6 +161,11 @@ export interface OpcionesDeLaLlave {
    * siempre (20 s, 5 s, 8 s, 2 s y 5 s).
    */
   tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number };
+  /**
+   * Con el ingreso propio (#656): la sesión que devolvió crear la llave con el Google de crear, con el resumen de esa cuenta de Google
+   * (`sujeto`) y cuándo llegó ese Google. La página la guarda como la propia si es la misma persona. Sin esto, no se guarda.
+   */
+  alSesionDeCrear?: (red: NombreDeRed, s: { sesion: string; vence: number; sujeto: string; google: number }) => void;
 }
 
 export interface LlaveDeLaPagina {
@@ -1159,7 +1165,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       if (!m.abierta) return;
       if (r.tipo === "token" && r.token.proposito === "crear") {
         token = r.token;
-        m.pintar({ p: "P0" });
+        m.pintar({ p: "P0", confirmado: true });
+        vigilarElReloj();
         return;
       }
       if (r.tipo === "sesion") {
@@ -1170,6 +1177,38 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         else m.pintar({ p: "P0" });
       }
     };
+
+    // Guardar la llave no es un sello: ningún fallo de esta pantalla habla de una lista (#656).
+    const pintarLaPantalla = m.pintar;
+    m.pintar = (p) => pintarLaPantalla(p.p === "fallo" ? { ...p, sinLista: true } : p);
+
+    /**
+     * El reloj de lo que deja crear sin otro Google (#656): el token de crear, o la sesión recién hecha. Cuando deja de servir con
+     * Preparar a la vista, la misma pantalla pide Google antes del toque, y su línea de estado lo dice. Mientras guarda la llave, o en
+     * otra pantalla, no cambia nada: el toque de Preparar lo vuelve a mirar.
+     */
+    let relojDeGoogle: ReturnType<typeof setTimeout> | undefined;
+    function vigilarElReloj(): void {
+      clearTimeout(relojDeGoogle);
+      relojDeGoogle = undefined;
+      const queda = token ? vigenciaDelToken(token, ahora()) : (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion?.sirveHasta !== undefined ? conSesion.sirveHasta - ahora() : null;
+      if (queda === null || !m.abierta) return;
+      if (queda > 0) {
+        relojDeGoogle = setTimeout(vigilarElReloj, queda);
+        return;
+      }
+      if (m.actual.p !== "P0" || corriendo) return;
+      token = null;
+      if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) conSesion = null;
+      m.pintar({ p: "P0a", proposito: "crear", antes: true });
+    }
+    const cerrarLaPantalla = m.cerrar;
+    m.cerrar = () => {
+      clearTimeout(relojDeGoogle);
+      relojDeGoogle = undefined;
+      cerrarLaPantalla();
+    };
+    vigilarElReloj();
 
     // Con una sesión guardada en la pestaña, las llaves de la persona se leen mientras mira P0a: así el registro excluye las
     // que ya tiene y el regalo está listo para P3.
@@ -1202,6 +1241,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       if ("sesion" in r && r.sesion) {
         sesion = r.sesion;
         recordarSesion(red, r.sesion, token?.sujeto ?? ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? conSesion.sujeto : null), desde.cierre, o.pestana, desde.persona);
+        // La que dio el Google de crear queda como la propia, si sigue adentro la misma persona y ese Google es el suyo (#656).
+        if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && token?.sujeto && r.sesion.vence !== null && persona() === desde.persona) o.alSesionDeCrear?.(red, { sesion: r.sesion.sesion, vence: r.sesion.vence, sujeto: token.sujeto, google: token.recibido });
       }
       // El token rechazado por la firma, seguido. Pedir entrar o un token nuevo en el medio (sin un rechazo) no corta la cuenta;
       // otro rechazo del token, o cualquier otro resultado, sí.

@@ -1064,6 +1064,14 @@ function laListaEsDeUnaCampana(): boolean {
 }
 
 /**
+ * Si este toque, con la sesión propia, llega a `sellar` sin que la llave lo tomara: ahí no sella por otro camino (`sinCaminoPropio`).
+ * La misma condición que mira `sellar`. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function laPropiaNoSellaPorAca(opciones: OpcionesDeSellado): boolean {
+  return canAnchor() && !sinGrabar() && !opciones.sinSello && esSesionPropia(currentSession());
+}
+
+/**
  * La sesión propia llegó a sellar sin que la llave tomara el toque (`sellar`). Nunca un toque mudo:
  * - Sellar de otra forma o el cupón de siempre, desde una pantalla de la llave: lo eligió la persona, y es la cuenta del proveedor.
  * - Lo de la llave no bajó: la línea dice que pruebe de nuevo, y se vuelve a bajar ya.
@@ -1269,8 +1277,12 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     // esté. En el ensayo no (4 de noviembre de 2026): ahí se prueba, y la página hace falta para elegir y cambiar de
     // juego mientras llega el número; "Mostrar la espera en grande" queda a mano. Sin gesto (la red volvió sola, la demo), solo la vista.
     if (puedeSellar() && !enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) {
-      pedirPantallaCompleta();
-      grandePendiente = true;
+      // Con el ingreso propio, la llave no tomó el toque: la sesión propia no sella por otro camino, y saltar a grande para mostrar la
+      // pantalla de su salida no sirve (#656).
+      if (!((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && laPropiaNoSellaPorAca(opciones))) {
+        pedirPantallaCompleta();
+        grandePendiente = true;
+      }
     }
     await sellar(opciones);
   } finally {

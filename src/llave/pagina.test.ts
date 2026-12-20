@@ -11,6 +11,7 @@ import { marcaPara } from "./dueno";
 import { sembrarCuenta, type AlmacenLocal } from "./estado";
 import type { ContextoDeLaLlave } from "./modulo";
 import { crearLlaveDeLaPagina, type AccionesDeLaPagina, type DatosDeLaPagina, type LlaveDeLaPagina } from "./pagina";
+import { pantallaAbierta } from "./pantalla";
 import { guardarPendiente, pendienteDe, pendienteDeLaLista } from "./pendiente";
 import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
@@ -173,6 +174,8 @@ interface OpcionesDelMundo {
   alPedirElToken?: () => void;
   /** El token del proveedor nunca llega: el proveedor lento (#570). */
   tokenColgado?: boolean;
+  /** Lo que recibe la página con la sesión que devolvió crear con el Google de crear (#656). */
+  alSesionDeCrear?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["alSesionDeCrear"];
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -368,6 +371,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         }
       : {}),
     ...(o.usaLaCuentaDelProveedor !== undefined ? { usaLaCuentaDelProveedor: () => o.usaLaCuentaDelProveedor === true } : {}),
+    ...(o.alSesionDeCrear ? { alSesionDeCrear: o.alSesionDeCrear } : {}),
     extra: {
       fuentes: { rpc: [RPC_DE_MENTIRA], horizon: HORIZON_DE_MENTIRA, fetch: redContada },
       credenciales,
@@ -850,11 +854,11 @@ describe("los fallos al preparar el aparato", () => {
     return m;
   }
 
-  it("cancelar el registro es F1: la lista no se selló, y Probar de nuevo vuelve a registrar en su toque", async () => {
+  it("cancelar el registro es F1: sin hablar de una lista (es guardar la llave), y Probar de nuevo vuelve a registrar en su toque", async () => {
     const m = await prepararCon({ autenticador: { falla: { create: "NotAllowedError" } } });
     expect(pantalla()).toBe("F1");
-    expect(armazon()?.dataset.sello).toBe("no-sellada");
-    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("La lista no se selló. Probá de nuevo.");
+    expect(armazon()?.dataset.sello).toBeUndefined();
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Probá de nuevo.");
     const antesDelClic = m.red2.n;
     principal()?.dispatchEvent(clic());
     expect(m.enElPedido.at(-1)).toEqual({ que: "create", red: antesDelClic });
@@ -2103,21 +2107,28 @@ describe("preparar al entrar con el ingreso propio (#557)", () => {
     }
   });
 
-  it("si Preparar se toca cuando la sesión recién hecha ya no sirve para crear, pide Google otra vez y dice por qué, sin registrar nada", async () => {
+  it("si Preparar se toca cuando la sesión recién hecha ya no sirve para crear, la misma pantalla pide Google con la línea de por qué, sin registrar nada", async () => {
     vi.stubEnv("VITE_INGRESO_PROPIO", "1");
     try {
       const m = mundo();
       m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: SUJETO, nombre: "Ana", sirveHasta: m.reloj.t + 60_000 });
       await calma();
       expect(pantalla()).toBe("P0");
+      const titulo = armazon()?.querySelector(".cl-titulo")?.textContent;
       // La persona deja la pantalla abierta más de lo que el servicio acepta.
       m.reloj.t += 61_000;
       principal()?.dispatchEvent(clic());
       await calma(200);
       expect(pantalla()).toBe("F7");
-      expect(armazon()?.textContent).toContain("Pasó mucho tiempo.");
+      // La misma pantalla, con su título: no hay otro título ni se habla de una lista.
+      expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe(titulo);
+      expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("Por seguridad, confirmá con Google otra vez.");
+      expect(armazon()?.textContent).not.toContain("La lista no se selló");
+      expect(armazon()?.textContent).not.toContain("Pasó mucho tiempo");
+      expect(armazon()?.dataset.sello).toBeUndefined();
       expect(m.pedidos.filter((p) => p.ruta === "crear")).toEqual([]);
       expect(m.enElPedido.filter((p) => p.que === "create")).toEqual([]);
+      pantallaAbierta()?.cerrar();
     } finally {
       vi.unstubAllEnvs();
     }
@@ -2135,4 +2146,112 @@ describe("preparar al entrar con el ingreso propio (#557)", () => {
       vi.unstubAllEnvs();
     }
   });
+});
+
+describe("la pantalla de la llave sin sorpresas (#656)", () => {
+  const SUJETO = "c".repeat(64);
+  /** Con los relojes de mentira, lo que tarda en pasar todo lo que no espera a nadie: promesas y relojes de 0 ms. */
+  const calmaFalsa = async (vueltas = 60): Promise<void> => {
+    for (let i = 0; i < vueltas; i++) await vi.advanceTimersByTimeAsync(0);
+  };
+  const estado = (): string | null | undefined => armazon()?.querySelector(".cl-estado")?.textContent;
+
+  afterEach(() => {
+    pantallaAbierta()?.cerrar();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("pasada la ventana con la pantalla abierta, la misma pantalla pide Google sin que se toque nada, y después Preparar crea con el Google de crear", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const deCrear = vi.fn();
+    const m = mundo({ alSesionDeCrear: deCrear });
+    m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: SUJETO, nombre: "Ana", sirveHasta: m.reloj.t + 60_000 });
+    await calmaFalsa();
+    expect(pantalla()).toBe("P0");
+    const titulo = armazon()?.querySelector(".cl-titulo")?.textContent;
+    // Antes de la hora, nada cambia.
+    m.reloj.t += 59_000;
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(pantalla()).toBe("P0");
+    // A la hora, sin ningún toque: el botón de Google en lugar de Preparar, con la línea de estado que lo dice.
+    m.reloj.t += 1_000;
+    await vi.advanceTimersByTimeAsync(1_000);
+    await calmaFalsa();
+    expect(pantalla()).toBe("P0a");
+    expect(armazon()?.dataset.principal).toBe("google");
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe(titulo);
+    expect(estado()).toBe("Primero confirmá con Google que sos vos.");
+    expect(armazon()?.textContent).not.toContain("La lista no se selló");
+    expect(m.pedidos.filter((p) => p.ruta === "crear")).toEqual([]);
+    // Google entrega el token de crear: vuelve Preparar, con la línea de que ya confirmó.
+    m.entregar();
+    await calmaFalsa();
+    expect(pantalla()).toBe("P0");
+    expect(estado()).toBe("Listo, confirmamos que sos vos.");
+    principal()?.dispatchEvent(clic());
+    await calmaFalsa(200);
+    expect(pantalla()).toBe("P3");
+    // Creó con el token de crear, sin pedir otro Google.
+    const crear = m.pedidos.filter((p) => p.ruta === "crear");
+    expect(crear).toHaveLength(1);
+    expect(JSON.parse(crear[0]?.cuerpo ?? "{}")).toHaveProperty("token");
+    expect(m.pedidos.filter((p) => p.ruta === "desafio")).toHaveLength(1);
+    // La sesión que devolvió crear queda como la propia, con el sujeto de ese Google para comprobar que es la misma persona.
+    expect(deCrear).toHaveBeenCalledTimes(1);
+    expect(deCrear.mock.calls[0]?.[0]).toBe("testnet");
+    expect(deCrear.mock.calls[0]?.[1]).toMatchObject({ sesion: SESION, sujeto: expect.stringMatching(/^[0-9a-f]{64}$/u) });
+  });
+
+  it("el token de crear también vence con la pantalla abierta: vuelve Google, en la misma pantalla", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const m = mundo();
+    m.lp.abrirAparato(m.acciones);
+    await calmaFalsa();
+    expect(pantalla()).toBe("P0a");
+    m.entregar();
+    await calmaFalsa();
+    expect(pantalla()).toBe("P0");
+    // El token sirve para crear hasta 90 s antes de que lo deje de aceptar el servicio (300 s desde el desafío).
+    m.reloj.t += 300_000;
+    await vi.advanceTimersByTimeAsync(300_000);
+    await calmaFalsa();
+    expect(pantalla()).toBe("P0a");
+    expect(estado()).toBe("Primero confirmá con Google que sos vos.");
+    expect(m.pedidos.filter((p) => p.ruta === "crear")).toEqual([]);
+  });
+
+  it("con la llave ya guardada, el reloj no vuelve a pedir Google", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const m = mundo();
+    m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: SUJETO, nombre: "Ana", sirveHasta: m.reloj.t + 60_000 });
+    await calmaFalsa();
+    principal()?.dispatchEvent(clic());
+    await calmaFalsa(200);
+    expect(pantalla()).toBe("P3");
+    m.reloj.t += 61_000;
+    await vi.advanceTimersByTimeAsync(61_000);
+    await calmaFalsa();
+    expect(pantalla()).not.toMatch(/^(P0a|F7)$/u);
+    expect(m.pedidos.filter((p) => p.ruta === "desafio")).toEqual([]);
+  });
+
+  it("ninguna pantalla de guardar la llave dice La lista no se selló", async () => {
+    for (const caso of ["tope-dia", "tope-activas", "token-firma"]) {
+      const m = mundo({ guion: { crear: [caso, caso] } });
+      m.lp.abrirAparato(m.acciones);
+      await calma();
+      m.entregar();
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla(), caso).toMatch(/^(F4a|F4c|F7|P0a)$/u);
+      expect(armazon()?.textContent, caso).not.toContain("La lista no se selló");
+      expect(armazon()?.dataset.sello, caso).toBeUndefined();
+      pantallaAbierta()?.cerrar();
+    }
+  });
+
 });

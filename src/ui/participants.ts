@@ -152,7 +152,8 @@ export function renderNames(): void {
     document.dispatchEvent(new CustomEvent(AVISO_ALCANZAN));
   } else if (boton.dataset.i === "freeze" || boton.dataset.i === "sigEntrarSellar") {
     // La tecla dice cuántos: sigue a la lista. Con otra cosa escrita (un paso del sello, la acción de la red) no se toca.
-    boton.textContent = textoDeLaTecla(boton.dataset.i);
+    // Con el ingreso propio, tampoco cuando dice lo que hará su toque (Preparar esta compu, Sumar sorteos): la escribe `tecla.ts` (#656).
+    if (!((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && boton.dataset.momento)) boton.textContent = textoDeLaTecla(boton.dataset.i);
   }
   // Las bases de antes de sellar: con lista y sin sellar. Después las reemplazan las de siempre.
   $("rules-pre-row").style.display = personas >= 2 && !listaCerrada() ? "" : "none";

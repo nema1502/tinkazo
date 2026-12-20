@@ -46,6 +46,7 @@ import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
 import { ETIQUETA_PROPIA, anotarToqueQueEspera, enElMomento, ingresoPropioEn, seEstaArmandoLaLista } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
+import { clavePersona, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
 import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
@@ -371,7 +372,19 @@ const horaDeLaRed = {
  */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}) }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}), ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { alSesionDeCrear } : {}) }) : null;
+}
+
+/**
+ * Con el ingreso propio (#656): la sesión que devolvió crear la llave con el Google de crear queda como la propia, si quien está adentro
+ * es la sesión propia de esa misma cuenta de Google (`tomarLaSesionDeCrear` lo comprueba con el sujeto). Nunca lanza.
+ */
+function alSesionDeCrear(red: "mainnet" | "testnet", s: { sesion: string; vence: number; sujeto: string; google: number }): void {
+  try {
+    if (persona() === clavePersona(s)) tomarLaSesionDeCrear(red, s, Date.now());
+  } catch {
+    /* sin almacén: la sesión de la pestaña sigue sirviendo */
+  }
 }
 
 /** Si quien está adentro ya activó su cuenta del proveedor o ya selló con ella (#570): sin el dato, como que sí. */
