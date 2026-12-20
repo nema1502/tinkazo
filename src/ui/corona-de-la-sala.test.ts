@@ -114,6 +114,36 @@ describe("con los premios de a uno, la sala escribe cuántos lugares ya mostró 
     expect(datosDelEnlace(new URL(enlace).hash)?.l).toBe(3);
   });
 
+  // Una sala con la página de antes armó el enlace en la versión 1 y se recargó con la de hoy en medio del sorteo: los
+  // celulares con la página de antes que ya lo abrieron solo leen esa versión, y tienen que seguir recibiendo los lugares
+  // y la marca (issue #641).
+  it("un enlace que nació en la versión 1 se reescribe en la 1, también con premios distintos", async () => {
+    const DISTINTOS: DatosEspectador = { ...TRES, z: "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro" };
+    const aB64url = (s: string): string =>
+      btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const version = (enlace: string): unknown => {
+      const b64 = (new URL(enlace).hash.split("=")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/");
+      const bin = atob(b64);
+      return (JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))) as { v?: unknown }).v;
+    };
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    const deAntes = vi.fn(async () => ({ ruta: `/#espectador=${aB64url(JSON.stringify({ v: 1, ...DISTINTOS, l: 1 }))}`, n: 2, version: '"2"', cambia: true }));
+    const actualizar = vi.fn(async () => ({ ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    expect(await marcarLaCorona(SELLO, { releer: deAntes, actualizar, lugares: 2 })).toBe(1);
+    const [, enlace] = actualizar.mock.calls[0] as unknown as [unknown, string];
+    expect(version(enlace)).toBe(1);
+    expect(datosDelEnlace(new URL(enlace).hash)).toMatchObject({ f: 1, l: 2, w: 3 });
+    // Uno que nació en la versión 2 sigue en la 2 mientras falten lugares.
+    localStorage.clear();
+    olvidarEspectadores();
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    const deHoy = vi.fn(async () => ({ ruta: ruta({ ...DISTINTOS, l: 1 }), n: 2, version: '"2"', cambia: true }));
+    const otra = vi.fn(async () => ({ ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    expect(await marcarLaCorona(SELLO, { releer: deHoy, actualizar: otra, lugares: 2 })).toBe(1);
+    const [, nuevo] = otra.mock.calls[0] as unknown as [unknown, string];
+    expect(version(nuevo)).toBe(2);
+  });
+
   it("el seguimiento de un lugar deja de probar cuando la sala ya mandó escribir el siguiente", async () => {
     anotarQrMostrado(SELLO, "race", "normal", ENLACE);
     const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);

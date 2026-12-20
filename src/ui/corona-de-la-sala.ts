@@ -1,6 +1,6 @@
 import { actualizarCorto, releerCorto } from "../enlace-corto";
 import { anotarVersion, delSello, escriturasQueQuedan } from "./espectadores-de-la-sala";
-import { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
+import { datosDelEnlace, enlaceEspectador, versionDelEnlace, type DatosEspectador } from "./espectador-enlace";
 
 /**
  * La sala ya mostró quién gana y el sorteo todavía no quedó guardado: se lo dice a los celulares que miran (issue 573).
@@ -74,9 +74,11 @@ export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesD
       }
       // Los lugares nunca bajan: si el enlace ya dice más (otra pestaña), queda lo que dice.
       const conLugares = lugares === undefined ? {} : { l: Math.min(datos.w, Math.max(lugares, datos.l ?? 1)) };
+      // Con la versión con la que nació: un celular con la página de antes que ya abrió un enlace de la versión 1 la sigue
+      // leyendo, con los lugares y la marca (`enlaceEspectador`, issue #641).
       const r = await actualizar(
         { id: e.id, borrar: e.permiso, clave: e.clave, version: leido.version, largo: e.largo, n: Math.max(e.n, leido.n) },
-        enlaceEspectador({ ...datos, f: 1, ...conLugares }),
+        enlaceEspectador({ ...datos, f: 1, ...conLugares }, location.origin, versionDelEnlace(leido.ruta.slice(1))),
       ).catch(() => null);
       if (r?.ok) {
         anotarVersion(sello, e.id, r.version, r.n);

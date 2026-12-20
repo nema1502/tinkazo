@@ -37,6 +37,13 @@ export interface EnlaceMostrado {
   /** La huella del contenido que lleva ahora: volver a abrir la espera con lo mismo muestra este mismo QR. */
   huella?: string;
   /**
+   * La versión con la que nació el enlace largo, la que usa la espera para reescribirlo (`armarQrDeEspectador`, issue
+   * #641). Sin esto lo anotó la página de antes, que solo escribía la versión 1, y la espera lo reescribe en la 1: los
+   * celulares con esa página solo leen esa. Tampoco la lleva el QR del resultado (`pantalla.ts`), que nace después del
+   * primer show y la espera no reescribe: lo reescribe la sala con cada lugar, que relee su versión (`corona-de-la-sala.ts`).
+   */
+  v?: number;
+  /**
    * Cuándo se creó (ms), si lo armó el QR del resultado para quien llega tarde (`enlaceQueSigueALaSala` en `pantalla.ts`):
    * el servicio deja reescribirlo solo hasta `REESCRIBIR_HASTA_MS` desde ahí.
    */

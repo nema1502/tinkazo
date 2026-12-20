@@ -24,8 +24,10 @@ vi.mock("../enlace-corto", async (orig) => ({
 }));
 vi.mock("./qr", () => ({ pintarQr: (...a: unknown[]) => h.pintar(...a) }));
 
-import { armarQrDeEspectador, datosDeLaEspera, datosDelEnlace, enlaceEspectador, figuraDelQrHtml, refDelEnlace, type DatosEspectador } from "./espectador-enlace";
-import { cambioConQr, delSello, olvidarEspectadores, publicado } from "./espectadores-de-la-sala";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { rutaDe } from "../enlace-corto";
+import { armarQrDeEspectador, datosDeLaEspera, datosDelEnlace, enlaceEspectador, figuraDelQrHtml, refDelEnlace, versionDelEnlace, type DatosEspectador } from "./espectador-enlace";
+import { anotarQrMostrado, cambioConQr, delSello, olvidarEspectadores, publicado } from "./espectadores-de-la-sala";
 import { t } from "../i18n";
 
 const NOMBRES = ["Ana", "Beto", "Cami", "Dani"];
@@ -179,6 +181,49 @@ describe("cambiar el juego con el QR a la vista", () => {
     expect(anterior().hidden).toBe(false);
     // Lo que cambió no se borra aunque vuelva: anotarlo es cosa del selector (`espectadores-de-la-sala.ts`).
     expect(cambioConQr(SELLO)).toBe(false);
+  });
+});
+
+describe("un enlace que nació en la versión 1 sigue en la 1 en la espera (issue #641)", () => {
+  const TRES = "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro";
+  /** Tres premios distintos de a uno, con lugares por mostrar: la página de hoy los arma en la versión 2. */
+  const deTres = (g = "race"): DatosEspectador => ({ ...datos(g), w: 3, z: TRES, l: 1 });
+  /** La huella que anotaba la página de antes: la de la ruta del enlace en la versión 1. */
+  const huellaV1 = (d: DatosEspectador): string =>
+    Array.from(sha256(new TextEncoder().encode(rutaDe(enlaceEspectador(d, location.origin, 1)) ?? "")).slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
+  /** Un enlace que anotó la página de antes: sin la versión, que entonces era siempre la 1. */
+  const deAntes = (id: string, huella: string) => ({ id, clave: "k".repeat(22), permiso: `permiso-${id}`, cambia: true, version: '"1"', largo: 512, n: 1, huella });
+  const versionEscrita = (id: string): number | null => {
+    const llamada = h.actualizar.mock.calls.find((c) => (c[0] as { id: string }).id === id);
+    return llamada ? versionDelEnlace(new URL(String(llamada[1])).hash) : null;
+  };
+
+  it("al cambiar el juego con el QR de hoy a la vista, el de antes se reescribe en la 1 y el de hoy en la 2", async () => {
+    // La sala mostró un QR con la página de antes y se recargó con la de hoy: ese enlace tiene otros datos y sale uno nuevo.
+    anotarQrMostrado(SELLO, "race", "normal", deAntes("Viejo123", "0".repeat(24)));
+    h.acortar.mockResolvedValue(corto("Hoy12345", true));
+    expect(await armarQrDeEspectador(capa, deTres("race"), SELLO)).toBe(corto("Hoy12345").corto);
+    expect(versionDelEnlace(new URL(String(h.acortar.mock.calls[0]?.[0])).hash)).toBe(2);
+    h.actualizar.mockResolvedValue({ ok: true, version: '"2"', n: 2, largo: 512 });
+    expect(await armarQrDeEspectador(capa, deTres("sapo"), SELLO)).toBe(corto("Hoy12345").corto);
+    expect(h.actualizar).toHaveBeenCalledTimes(2);
+    expect(versionEscrita("Viejo123")).toBe(1);
+    expect(versionEscrita("Hoy12345")).toBe(2);
+    // Los dos con el juego nuevo, y el de antes queda anotado en la 1 para las próximas escrituras.
+    for (const c of h.actualizar.mock.calls) expect(datosDelEnlace(new URL(String(c[1])).hash)?.g).toBe("sapo");
+    expect(delSello(SELLO)?.enlaces.find((e) => e.id === "Viejo123")?.v).toBe(1);
+    expect(anterior().hidden).toBe(true);
+  });
+
+  it("un QR de la página de antes con lo mismo se reconoce al recargar: el mismo QR, sin aviso, y un cambio de juego lo deja en la 1", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", deAntes("Viejo123", huellaV1(deTres("race"))));
+    expect(await armarQrDeEspectador(capa, deTres("race"), SELLO)).toBe(corto("Viejo123").corto);
+    expect(h.acortar).not.toHaveBeenCalled();
+    expect(anterior().hidden).toBe(true);
+    h.actualizar.mockResolvedValue({ ok: true, version: '"2"', n: 2, largo: 512 });
+    expect(await armarQrDeEspectador(capa, deTres("sapo"), SELLO)).toBe(corto("Viejo123").corto);
+    expect(versionEscrita("Viejo123")).toBe(1);
+    expect(h.acortar).not.toHaveBeenCalled();
   });
 });
 

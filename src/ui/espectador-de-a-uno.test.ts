@@ -441,14 +441,8 @@ describe("el enlace y la sala", () => {
     expect(datosDelEnlace(ruta(datos({ l: 1.5 })).slice(1))).toBeNull();
   });
 
-  it("la sala escribe cada lugar en los enlaces recién al terminar su show, y el show del celular juega uno solo", () => {
-    const draw = readFileSync(join(process.cwd(), "src/ui/draw.ts"), "utf8");
-    const siguiente = draw.slice(draw.indexOf("export function siguientePremio(): void {"));
-    const cuerpo = siguiente.slice(0, siguiente.indexOf("\n}\n"));
-    // Primero el lugar a la vista en la sala, después los celulares.
-    expect(cuerpo).toMatch(/drawn\.revelados = revelados;\s*reveal\([^)]*\);[\s\S]*?m\.seguirLosLugares\(frozen, revelados\)/);
-    expect(draw).toContain("const lugares = primero !== null ? [drawn.winners[primero] as number] : drawn.winners;");
-  });
+  // Que la sala escribe cada lugar en los enlaces recién con su show terminado y el lugar a la vista lo comprueba
+  // `draw.test.ts` (con celulares mirando), y que el show del celular juega un solo lugar, `draw-a-la-par.test.ts`.
 
   it("el tope de escrituras por enlace y el plazo para reescribirlo son los mismos que los del servicio", () => {
     // La sala reserva la última escritura para el último lugar: con otro tope en el servicio, llegaría a su límite antes.

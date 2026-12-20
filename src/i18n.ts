@@ -1934,6 +1934,8 @@ export const T: Record<Lang, Dict> = {
     histOnChain: "Ver el registro",
     histStateDone: "Sorteado",
     histStatePending: "Sellado, sin sortear",
+    // El sorteo en pantalla mientras faltan premios por mostrar: la tarjeta no nombra a nadie (issue #641).
+    histStateEnCurso: "En pantalla, faltan premios por mostrar",
     // Un sorteo que quedó sin sortear en este navegador, arriba de la lista (21 de octubre de 2026).
     pendienteT: "Tenés un sorteo sellado sin sortear: {que}.",
     pendienteBtn: "Retomarlo",
@@ -5411,6 +5413,8 @@ export const T: Record<Lang, Dict> = {
     histOnChain: "See the record",
     histStateDone: "Drawn",
     histStatePending: "Sealed, not drawn yet",
+    // The draw on screen while prizes are still to be shown: the card names nobody (issue #641).
+    histStateEnCurso: "On screen, prizes still to show",
     // A draw left undrawn on this device, above the list (Oct 21, 2026).
     pendienteT: "You have a sealed draw that hasn't been drawn: {que}.",
     pendienteBtn: "Resume it",
