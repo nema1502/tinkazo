@@ -34,7 +34,7 @@ import { type Pago } from "../equipos/horizon";
 import { CUPON_MONTO, EVENTO_POR_DEFECTO, memoCupon } from "../equipos/modelo";
 import type { Aprobacion } from "../equipos/envio";
 import type { Mandado } from "./mandar";
-import { type DepsDelPanel, crearPanelDeEquipos, initEquiposSala } from "./equipos-sala";
+import { type DepsDelPanel, crearPanelDeEquipos, depsReales, initEquiposSala } from "./equipos-sala";
 import { crearPantallaDelStand } from "./pantalla-stand";
 import type { Escucha, EquipoDeSala, Sala } from "../sala/cliente";
 
@@ -1299,6 +1299,8 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
       // Al cerrar la ventana de entrar, el foco vuelve a Dar cupones: está a la vista, no dentro de la configuración oculta.
       const volverA = entrar.mock.calls[0]?.[0] as HTMLElement | undefined;
       expect(volverA).toBe($q(p, "#eq-dar"));
+      // Y la ventana abre en las billeteras, que es lo que firma el envío (issue 675).
+      expect(entrar.mock.calls[0]?.[1]).toBe(true);
       expect(volverA?.closest("[hidden]")).toBeNull();
     });
   }
@@ -1590,6 +1592,94 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     expect(aLaVista($q(p, "#eq-prueba"))).toBe(true);
   });
 
+  it("con la sesión propia (el Google de Tinkazo) en Oficial, las dos salidas están a la vista antes de abrir el registro", () => {
+    h.red = "mainnet";
+    const m = mundo();
+    m.deps.entrar = vi.fn();
+    m.deps.pasarAPrueba = async () => true;
+    m.deps.cuentaDeLaSesion = () => `tk:${"a".repeat(64)}`;
+    m.deps.cuentaDeGoogle = () => true;
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    p.raiz.hidden = false;
+    const nota = $q(p, "#eq-google");
+    expect(aLaVista(nota)).toBe(true);
+    expect(nota.textContent).toBe(t("eqGoogleOficial"));
+    const billetera = $q<HTMLButtonElement>(p, "#eq-billetera");
+    const prueba = $q<HTMLButtonElement>(p, "#eq-prueba");
+    expect(aLaVista(billetera)).toBe(true);
+    expect(aLaVista(prueba)).toBe(true);
+    expect(billetera.textContent).toBe(t("eqEntrarConVarial"));
+    expect(prueba.textContent).toBe(t("eqArmarEnPrueba"));
+    // Cada salida lleva su icono y su nombre para el lector de pantalla.
+    expect(billetera.dataset.ico).toBe("persona");
+    expect(prueba.dataset.ico).toBe("registro");
+    expect(billetera.getAttribute("aria-label")).toBe(t("eqEntrarConVarial"));
+    expect(prueba.getAttribute("aria-label")).toBe(t("eqArmarEnPrueba"));
+    // Nada de ventanas de Google del proveedor antes de abrir nada.
+    expect(m.deps.entrar).not.toHaveBeenCalled();
+  });
+
+  it("con la sesión propia en Oficial, Abrir sin cuenta lleva directo a las billeteras", () => {
+    h.red = "mainnet";
+    const m = mundo();
+    const entrar = vi.fn();
+    m.deps.entrar = entrar;
+    m.deps.cuentaDeLaSesion = () => null;
+    m.deps.cuentaDeGoogle = () => true;
+    const crear = vi.spyOn(m.deps, "crearSala");
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    const abrir = $q<HTMLButtonElement>(p, "#eq-abrir");
+    abrir.click();
+    expect(entrar).toHaveBeenCalledWith(abrir, true);
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it("con la sesión propia en Oficial, Dar cupones espera y dice antes qué hacer, con sus dos salidas a la vista", async () => {
+    h.red = "mainnet";
+    const m = mundo();
+    const entrar = vi.fn();
+    m.deps.entrar = entrar;
+    m.deps.pasarAPrueba = async () => true;
+    m.deps.cuentaDeLaSesion = () => `tk:${"a".repeat(64)}`;
+    m.deps.cuentaDeGoogle = () => true;
+    const aprobar = vi.spyOn(m.deps, "aprobar");
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    p.raiz.hidden = false;
+    $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
+    $q<HTMLInputElement>(p, "#eq-evento").value = EVENTO_POR_DEFECTO;
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
+    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+    expect($q<HTMLButtonElement>(p, "#eq-dar").disabled).toBe(true);
+    expect(aLaVista($q(p, "#eq-billetera"))).toBe(true);
+    expect(aLaVista($q(p, "#eq-prueba"))).toBe(true);
+    await p.darCupones();
+    expect(aprobar).not.toHaveBeenCalled();
+    expect(entrar).not.toHaveBeenCalled();
+  });
+
+  it("la sesión propia cuenta como cuenta de Google en depsReales: no es una billetera y en Oficial no da cupones", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const { mirarLaSesionCon } = await import("./sesion-sin-billetera");
+    const propia = { label: "Tinkazo", address: `tk:${"a".repeat(64)}` };
+    try {
+      mirarLaSesionCon(() => propia, () => null);
+      expect(depsReales().cuentaDeGoogle?.()).toBe(true);
+      // Con una billetera que firma (Varial), no: nada cambia.
+      mirarLaSesionCon(() => ({ label: "Varial", address: EVENTO }), () => ({ address: EVENTO }));
+      expect(depsReales().cuentaDeGoogle?.()).toBe(false);
+      mirarLaSesionCon(() => null, () => null);
+      expect(depsReales().cuentaDeGoogle?.()).toBe(false);
+    } finally {
+      mirarLaSesionCon(() => null, () => null);
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("en Prueba, con la cuenta de Google, el registro se abre como siempre", async () => {
     h.red = "testnet";
     const m = mundo();
@@ -1828,7 +1918,8 @@ describe("dar cupones sin repetirlos (issue 583)", () => {
     expect(boton.textContent).toBe(t("eqEntrarConLaCuenta"));
     expect(boton.classList.contains("primary")).toBe(false);
     boton.click();
-    expect(entrar).toHaveBeenCalledWith(boton);
+    // Lleva directo a las billeteras (la lista con Varial), nunca a otra ventana de Google del proveedor (issue 675).
+    expect(entrar).toHaveBeenCalledWith(boton, true);
     // Con la cuenta del evento abierta, no se dice nada.
     sesion = EVENTO;
     p.pintar();
