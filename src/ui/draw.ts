@@ -87,7 +87,7 @@ import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
 import { avisarError } from "../errores/aviso";
 import { seSelloConLaLlave } from "../llave/sin-resolver";
 import { enfocarLaTecla } from "./momentos/foco";
-import { desplazamiento } from "./movimiento";
+import { desplazamiento } from "./desplazamiento";
 import { papelPicado } from "./papel-picado";
 
 /**
