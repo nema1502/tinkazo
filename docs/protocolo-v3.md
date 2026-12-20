@@ -27,7 +27,7 @@ Este documento es normativo. Cualquier implementación (el contrato v3 en Rust, 
 | **El número** | La ronda de drand quicknet que decide la tanda. Nadie la conoce hasta que nace |
 | **Huella** | El SHA-256 que compromete la lista. Los nombres nunca van a la red |
 | **Lugar** | Cada elegido de una tanda, por posición: primero los premios, después los suplentes |
-| **Ausencia** | Un lugar de la tanda anterior cuya persona no estaba, declarado en el sello siguiente o en el cierre |
+| **Ausencia** | Un lugar de la tanda anterior cuya persona no estaba, declarado en el sello siguiente o en el cierre. Es la palabra de quien organiza, no una prueba (§8.2) |
 | **Retiro** | Una línea que deja de participar: alguien que se fue, o el renglón viejo de un nombre corregido |
 | **Otra vuelta con todos** | Una tanda en la que quienes ganaron vuelven a entrar |
 | **Aparato** | Otra cuenta de quien organiza, anotada al abrir, que también puede sellar y cerrar |
@@ -77,17 +77,17 @@ Con un margen `m` entre 30 y 600 segundos, la ronda es la primera que nace `m` s
 ronda = ⌈(T + m − genesis_time) / 3⌉ + 1  =  ⌊(T + m − genesis_time + 2) / 3⌋ + 1
 ```
 
-Nace entre `m` y `m + 2` segundos después de `T`. Un margen fuera de 30 a 600 es `BadArguments`. Un evento en vivo usa 30, y una institución o un premio caro puede usar 60.
+Nace entre `m` y `m + 2` segundos después de `T`. Un margen fuera de 30 a 600 es `BadArguments`. Si `T` es anterior a `genesis_time`, tampoco hay ronda a pedido y es `BadArguments`: solo pasa en una red de pruebas con el reloj en cero, y así la cuenta nunca resta por debajo de cero. Un evento en vivo usa 30, y una institución o un premio caro puede usar 60.
 
 ### 4.2 Escrita de antemano
 
-Para lo que se anuncia con fecha, y para seguir un sorteo que empezó sin sello (§8 de la v2), la tanda trae su ronda `R`, como en la v2: `round_time(R) ≥ T + 30` (si no, `RoundTooSoon`) y `round_time(R) ≤ T + 30 días` (si no, `RoundTooFar`).
+Para lo que se anuncia con fecha, y para seguir un sorteo que empezó sin sello (§8 de la v2), la tanda trae su ronda `R`, como en la v2: `round_time(R) ≥ T + 30` (si no, `RoundTooSoon`) y `round_time(R) ≤ T + 30 días` (si no, `RoundTooFar`). Una ronda menor que 1 es `RoundTooSoon` sin calcular su hora: la ronda 0 no existe, y su hora daría una resta por debajo de cero.
 
 ### 4.3 Una tanda por vez
 
 Desde la tanda 2, el sello exige `T ≥ round_time(ronda de la tanda anterior)`: el número anterior ya nació. Si no, `PreviousRoundPending`. Así nunca hay dos números pendientes en un evento, y como cada ronda nace al menos 30 segundos después de su sello, las rondas de un evento siempre crecen. No hace falta otra regla de tiempo: ni horario, ni hueco mínimo entre tandas.
 
-La tanda anterior tiene que estar grabada antes de sellar la siguiente (`PreviousNotDrawn`), porque quienes ganaron en ella salen de la siguiente. Para que el toque nunca dependa de que alguien haya grabado, el sello puede traer la firma del número anterior, y entonces el contrato la verifica y graba esa tanda en la misma llamada, con la misma verificación de §10. Si la firma no vale, `InvalidSignature`.
+La tanda anterior tiene que estar grabada antes de sellar la siguiente (`PreviousNotDrawn`), porque quienes ganaron en ella salen de la siguiente. Para que el toque nunca dependa de que alguien haya grabado, el sello puede traer la firma del número anterior (`prev_signature`), y entonces el contrato la verifica y graba esa tanda en la misma llamada, con la misma verificación de §10. Si la firma no vale, `InvalidSignature`. Si la anterior ya está grabada, esa firma no se mira. Si el sello falla por cualquier otra comprobación, tampoco queda grabada la anterior: una llamada que falla no cambia nada.
 
 ### 4.4 Si el número no llega
 
@@ -124,7 +124,26 @@ id = SHA-256( UTF-8("tinkazo-v3/evento") ‖ XDR(organizadora) ‖ clave )
 | 8 | `meta` de 160 bytes o menos | `MetaTooLong` (9) |
 | 9 | Con lista anunciada, al menos 2 líneas | `TooFewEntries` (3) |
 
-El evento guarda la organizadora, los aparatos, las banderas, el tope de tandas, la ventana (`not_before`, `ends_at`), la lista anunciada si la hay, la huella de las bases (`terms`) y el texto corto. Si viene `first`, la tanda 1 se sella en la misma llamada con las reglas de §9, y si falla, no se abre nada.
+El evento guarda la organizadora, los aparatos, las banderas, el tope de tandas, la ventana (`not_before`, `ends_at`), la lista anunciada si la hay, la huella de las bases (`terms`) y el texto corto.
+
+Si viene `first`, la tanda 1 se sella en la misma llamada con las reglas de §9, como un sello de la organizadora con la hora y la hora límite de la apertura, sin `batch` ni firma anterior. Si cualquiera de sus comprobaciones falla, la apertura da ese error y no se abre nada: la misma clave se puede abrir después.
+
+Los argumentos (en los casos de prueba, con estos nombres):
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `organizer` | dirección | La cuenta que abre, con su autorización |
+| `key` | 32 bytes | La clave del evento (§5.1) |
+| `devices` | hasta 5 direcciones | Los aparatos (§5.3) |
+| `flags` | entero sin signo de 32 bits | `FIXED_LIST = 1`, `DURABLE_KEY = 2` |
+| `max_batches` | entero de 0 a 64 | El tope de tandas. 0 quiere decir 64 |
+| `not_before`, `ends_at` | segundos, entero sin signo de 64 bits | La ventana del evento (§5.4) |
+| `tail_days` | entero de 1 a 30 | Días de vida después de la última ronda |
+| `list_lock` | huella de 32 bytes y cantidad de 32 bits, o nada | La lista anunciada (§5.4) |
+| `terms` | 32 bytes | La huella de las bases, o ceros |
+| `meta` | texto | El texto corto del evento (§11) |
+| `first` | los campos de un sello (§9) sin `by`, `batch`, `valid_until` ni `prev_signature`, o nada | La tanda 1 en la misma llamada |
+| `valid_until` | segundos, entero sin signo de 64 bits | La hora límite del pedido |
 
 ### 5.3 Los aparatos
 
@@ -134,7 +153,8 @@ Hasta 5 cuentas más de quien organiza, por ejemplo la de la compu y la del celu
 
 - **Plazo:** después de `ends_at` no se sella más (`OutsideWindow`). La aplicación pone 12 horas en un evento.
 - **Ventana:** antes de `not_before` tampoco (`OutsideWindow`). Sirve para lo que una institución anuncia.
-- **Lista cerrada (`FIXED_LIST`):** con lista anunciada, la tanda 1 tiene que usar esa huella y esa cantidad, y ninguna tanda suma nombres (`ListMismatch`).
+- **Lista anunciada (`list_lock`):** si el evento la trae, la tanda 1 tiene que usar esa huella y esa cantidad (`ListMismatch`), con la bandera de lista cerrada o sin ella. Sin la bandera, las tandas siguientes pueden sumar nombres.
+- **Lista cerrada (`FIXED_LIST`):** ninguna tanda después de la 1 suma nombres (`ListMismatch`). Con lista anunciada, queda fija desde antes de la tanda 1. Sin lista anunciada, queda fija la que trae la tanda 1.
 - **Clave durable (`DURABLE_KEY`):** el contrato deja una marca persistente para que esa cuenta no pueda volver a usar esa clave nunca, ni después de que el evento venza.
 - **Vida:** el evento vive en la red hasta su última ronda más `tail_days`. Los plazos que importan van dentro del dato (la hora límite, `ends_at` y la ronda anterior), nunca en la vida de la entrada, que cualquiera puede estirar.
 
@@ -145,14 +165,14 @@ Hasta 5 cuentas más de quien organiza, por ejemplo la de la compu y la del celu
 | Paso | Comprobación | Error |
 |---|---|---|
 | 1 | El evento no está cerrado | `EventClosed` (12) |
-| 2 | Antes de `ends_at`, `by` es la organizadora o un aparato, con su autorización. Después del plazo cierra cualquiera | `NotOperator` (11) |
+| 2 | Hasta `ends_at` inclusive (`T ≤ ends_at`), `by` es la organizadora o un aparato, con su autorización. Desde `ends_at + 1` cierra cualquiera | `NotOperator` (11) |
 | 3 | `batches` es la cantidad de tandas selladas | `WrongBatch` (13) |
-| 4 | Si trae ausencias: las declara la organizadora o un aparato | `BadDeclaration` (19) |
+| 4 | Si trae ausencias: las declara la organizadora o un aparato, y el evento tiene al menos una tanda | `BadDeclaration` (19) |
 | 5 | Si trae ausencias: ya nació el número de la última tanda | `PreviousRoundPending` (14) |
 | 6 | Si trae ausencias: la última tanda está grabada | `PreviousNotDrawn` (15) |
 | 7 | Las ausencias de la última tanda siguen la regla de §8.2 | `BadDeclaration` |
 
-Como `batches` queda en los argumentos, **cuántas tandas hubo se comprueba por historial.** Después del cierre no se sella más. Cerrar sin ninguna tanda cancela a la vista un evento anunciado.
+Como `batches` queda en los argumentos, **cuántas tandas hubo se comprueba por historial.** Después del cierre no se sella más. Cerrar sin ninguna tanda cancela a la vista un evento anunciado. Cerrar no impide grabar: si el número de la última tanda llega después del cierre, cualquiera la graba (§9), y queda con sus ganadores tal como salieron, sin ausencias.
 
 ## 6. La lista que solo crece
 
@@ -221,7 +241,8 @@ Cuando queda una sola posición sin elegir, se puede poner última sin seguir co
 ### 7.4 El techo de costo
 
 - `K ≤ 300`, como en la v2. Los reintentos de la cuenta solo pasan por repetidos de la misma tanda, como en la v2, sin importar cuántos hay afuera.
-- `|W ∪ Re| + K ≤ 1.024` al sellar cada tanda (si no, `LimitExceeded`). Así la tanda siguiente nunca queda trabada por quienes ganaron en esta, y `línea(p)` cuesta como mucho `300 × 1.024` pasos.
+- `|W ∪ Re| + K ≤ 1.024` al sellar cada tanda (si no, `LimitExceeded`), con todo `W` y todo `Re`, también en otra vuelta con todos. Así lo que se sella siempre se puede grabar: `afuera_i` tiene como mucho 1.024 líneas y `línea(p)` cuesta como mucho `300 × 1.024` pasos.
+- El tope es del evento entero, no de cada tanda. `W` crece con cada tanda grabada, y cuando quienes ganaron y quienes se retiraron llegan a 1.024, la tanda siguiente ya no entra, ni de un lugar: lo que queda es cerrar. Un evento reparte como mucho unos mil lugares entre todas sus tandas. Es un límite del producto, que se confirma al medir (§15.8).
 - El contrato lee `afuera_i` una sola vez, empaquetado, a su memoria. Recorrerlo con una consulta a la red por dato costaría cientos de veces más.
 - El peor caso se mide con el contrato compilado antes de subirlo.
 
@@ -233,7 +254,7 @@ Los `K` elegidos de una tanda son, por posición: de `0` a `premios − 1`, los 
 
 ### 8.2 Las ausencias, en el orden del toque
 
-Si alguien no está, su premio pasa al siguiente suplente libre. Las ausencias de la tanda `i − 1` se declaran **en el sello de la tanda `i`**, o en el cierre si es la última, como una lista de posiciones en el orden en que se tocó No está. Así lo que dice la red es lo que vio la sala. Todo lo que decide una tanda queda fijo antes de su número: las ausencias de la anterior ya se conocían.
+Si alguien no está, su premio pasa al siguiente suplente libre. Las ausencias de la tanda `i − 1` se declaran **en el sello de la tanda `i`**, o en el cierre si es la última, como una lista de posiciones en el orden en que se tocó No está. Así lo que dice la red es lo que vio la sala, y lo que se declara en un sello no puede mirar el número de la tanda que se sella, que todavía no nació.
 
 ```
 dueño[p] = p para cada premio p
@@ -247,6 +268,8 @@ tomar(): si siguiente < K, devuelve siguiente y le suma 1
 ```
 
 No vale declarar ausente a un suplente que todavía no se llamó, ni un lugar dos veces, ni un lugar que no existe. Con dos ausencias, quien organiza decide en qué orden las toca, y eso decide qué suplente recibe qué premio, entre suplentes que ya salieron. Es el precio de que la red diga lo mismo que vio la sala, y la sala ve el orden.
+
+**Una ausencia es la palabra de quien organiza, no una prueba.** Se declara cuando el número de su tanda ya es público, y el contrato no puede saber si alguien estaba. Con `A` suplentes, quien organiza podría elegir quién se lleva un premio entre las `A + 1` personas que salieron, o dejarlo sin dueño. Declararla antes del número no sirve: en la sala nadie sabe quién falta hasta que se lo llama. Lo que la frena es que queda a la vista: la sala la ve en el momento, la página de comprobación muestra en amarillo cada ausencia declarada, con su lugar, la línea y quién recibió el premio (`absenceNotices` en la referencia), y las bases del sorteo tienen que decir cómo se decide que alguien no está, por ejemplo cuánto se espera al llamarlo.
 
 ### 8.3 Qué queda afuera después
 
@@ -263,11 +286,11 @@ Una línea es una participación si termina exactamente en ` (k/m)`: un espacio,
 El contrato no ve nombres, así que estas dos reglas las revisa quien verifica, y si no se cumplen, rojo:
 
 1. **Un premio por grupo en cada tanda.** Si dos premios de una tanda terminan en líneas del mismo grupo, se incumple. Quien organiza lo evita declarando ausente uno de esos lugares, que pasa al suplente.
-2. **Si una línea gana, las otras de su grupo salen en la tanda siguiente.** En cada tanda, ninguna línea de un grupo puede estar entre quienes pueden salir si otra línea de ese grupo ya está en `W`. Quien organiza las declara como retiros.
+2. **Si una línea gana, las otras de su grupo salen en la tanda siguiente.** En cada tanda, ninguna línea de un grupo puede estar entre quienes pueden salir si otra línea de ese grupo ya está en `W`. Quien organiza las declara como retiros. Una línea que ya está en `W` no cuenta como hermana: en otra vuelta con todos vuelven a entrar todas las líneas que ganaron, también dos del mismo grupo, y la regla 1 sigue impidiendo que se lleven dos premios en la misma tanda.
 
 ### 8.6 Un premio sin dueño
 
-Si se acaban los suplentes, el premio queda sin dueño y se sortea de nuevo en otra tanda, con su propio número. Nadie conocía antes al reemplazo.
+Si se acaban los suplentes, el premio queda sin dueño y se sortea de nuevo en otra tanda, con su propio número. Nadie conocía antes al reemplazo. El contrato no comprueba que un premio que se sortea de nuevo haya quedado sin dueño, porque no sabe qué premio va en cada tanda (§13.3).
 
 ## 9. Sellar y grabar una tanda
 
@@ -283,19 +306,35 @@ Si se acaban los suplentes, el premio queda sin dueño y se sortea de nuevo en o
 | 6 | `valid_until ≠ 0` y `T ≤ valid_until` | `RequestExpired` (16) |
 | 7 | `not_before ≤ T ≤ ends_at` | `OutsideWindow` (17) |
 | 8 | Desde la tanda 2: `T ≥ round_time(ronda anterior)` | `PreviousRoundPending` (14) |
-| 9 | Desde la tanda 2: la anterior está grabada, o el sello trae su firma y vale | `PreviousNotDrawn` (15) o `InvalidSignature` (8) |
+| 9 | Desde la tanda 2: la anterior está grabada, o el sello trae su firma (`prev_signature`) y vale (§10). Si la anterior ya está grabada, esa firma no se mira | `PreviousNotDrawn` (15) o `InvalidSignature` (8) |
 | 10 | `meta` de 160 bytes o menos | `MetaTooLong` (9) |
-| 11 | La lista (§6). Tanda 1: `add_count ≥ 2`, y con lista cerrada, la anunciada | `TooFewEntries` (3) o `ListMismatch` (18) |
-| 12 | La lista (§6). Después: sin nombres nuevos, `add_hash` en ceros, y con lista cerrada, sin nombres nuevos | `ListMismatch` |
+| 11 | La lista (§6). Tanda 1: `add_count ≥ 2`, y con lista anunciada, esa huella y esa cantidad, con `FIXED_LIST` o sin ella | `TooFewEntries` (3) o `ListMismatch` (18) |
+| 12 | La lista (§6). Después: sin nombres nuevos, `add_hash` en ceros, y con `FIXED_LIST`, sin nombres nuevos | `ListMismatch` |
 | 13 | Tanda 1: sin ausencias ni retiros. Después: las ausencias de la anterior siguen §8.2, y los retiros son líneas menores que `n_i`, sin repetir y que no se habían retirado | `BadDeclaration` (19) |
 | 14 | `premios ≥ 1` y `premios + suplentes ≤ 300` | `BadWinnerCount` (4) |
 | 15 | `|W ∪ Re| + K ≤ 1.024`, con las ausencias y los retiros de este sello ya sumados | `LimitExceeded` |
 | 16 | `m ≥ máx(2, K)` | `NotEnoughEligible` (20) |
-| 17 | La ronda (§4): a pedido con margen de 30 a 600, o escrita | `BadArguments` (21), `RoundTooSoon` (5) o `RoundTooFar` (6) |
+| 17 | La ronda (§4): a pedido con margen de 30 a 600 y `T ≥ genesis_time`, o escrita y desde la ronda 1 | `BadArguments` (21), `RoundTooSoon` (5) o `RoundTooFar` (6) |
 
-Si pasa todo, guarda la tanda (su ronda, `n_i`, `C_i`, premios, suplentes y si es otra vuelta), actualiza `W`, `Re` y la huella del evento, emite el aviso del sello y devuelve la ronda. Las ausencias, los retiros, el programa, el texto y la hora límite no se guardan: quedan en los argumentos y en el aviso.
+Si pasa todo, guarda la tanda (su ronda, `n_i`, `C_i`, premios, suplentes y si es otra vuelta), y si trajo la firma de la anterior, lo que eligió la anterior. Actualiza `W`, `Re` y la huella del evento, emite el aviso del sello y devuelve la ronda. Las ausencias, los retiros, el programa, el texto y la hora límite no se guardan: quedan en los argumentos y en el aviso. Si falla cualquier comprobación, no se guarda nada, tampoco la tanda anterior.
 
-`draw(id, batch, firma_96)` no pide permiso, como en la v2:
+Los argumentos de `args` (en los casos de prueba, con estos nombres):
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `valid_until` | segundos, entero sin signo de 64 bits | La hora límite del pedido |
+| `add_count` | entero sin signo de 32 bits | Tanda 1: cuántas líneas tiene la lista. Después: cuántas se suman (§6) |
+| `add_hash` | 32 bytes | Tanda 1: la huella de la lista. Después: la de lo sumado, o ceros (§6) |
+| `retire` | lista de líneas | Los retiros de este sello (§7.1) |
+| `absent` | lista de lugares | Las ausencias de la tanda anterior, en el orden del toque (§8.2) |
+| `prizes`, `alternates` | enteros | Premios y suplentes de la tanda. `K = prizes + alternates` |
+| `pool` | `remaining` o `everyone` | Una tanda normal, u otra vuelta con todos (§7.1). Se guarda con la tanda. Vale en cualquier tanda, y en la tanda 1 da lo mismo, porque nadie ganó ni se retiró |
+| `when` | `now` con el margen en segundos, o `at` con la ronda | La ronda a pedido o escrita (§4) |
+| `program` | 32 bytes | La huella del programa, o ceros (§8.4) |
+| `meta` | texto | El texto corto de la tanda (§11) |
+| `prev_signature` | 96 bytes, o nada | La firma del número de la tanda anterior (§4.3) |
+
+`draw(id, batch, firma_96)` no pide permiso, como en la v2, y vale también después del cierre:
 
 | Paso | Comprobación | Error |
 |---|---|---|
@@ -304,19 +343,20 @@ Si pasa todo, guarda la tanda (su ronda, `n_i`, `C_i`, premios, suplentes y si e
 | 3 | `T ≥ round_time(ronda)` | `RoundNotReady` (7) |
 | 4 | La firma es la de esa ronda (§10) | `InvalidSignature` (8) |
 
-Calcula la semilla y la cuenta de §7.2 con `afuera_i` (que solo cambia al sellar, así que al grabar la última tanda siempre es el de esa tanda), guarda los `K` elegidos y emite el aviso. Solo la última tanda puede estar sin grabar.
+Una tanda menor que 1 o mayor que las selladas es `NotFound`. Calcula la semilla y la cuenta de §7.2 con `afuera_i` (que solo cambia al sellar, así que al grabar la última tanda siempre es el de esa tanda), guarda los `K` elegidos y emite el aviso. Solo la última tanda puede estar sin grabar.
 
 ## 10. La firma (corrección)
 
 La v2 dice que una firma que no vale da `InvalidSignature` (8). No siempre: un punto mal formado corta la llamada en la red antes de que el contrato pueda contestar. En la v3 la regla es esta:
 
 - **Una firma se acepta o se rechaza, y nunca hay dos semillas válidas para una ronda.** Rechazar es dar el error 8 o cortar la llamada: en los dos casos no se graba nada.
-- **Antes de usarla, el contrato revisa la forma**, que es barato y no depende de la red: 96 bytes, las tres banderas del primer byte apagadas (compresión, infinito y signo), y `x < p` e `y < p`. Si algo falla, error 8, sin cortar la llamada.
+- **El largo lo fija el tipo del argumento**, `BytesN<96>`, como en la v2: una firma de otro largo no llega al contrato, porque la red corta la llamada antes.
+- **Antes de usarla, el contrato revisa la forma**, que es barato y no depende de la red: las tres banderas del primer byte apagadas (compresión, infinito y signo), y `x < p` e `y < p`. Si algo falla, error 8, sin cortar la llamada.
 - Un punto que no está en la curva o en el subgrupo se rechaza. Puede dar el error 8 o cortar la llamada.
 - Un punto válido que no es la firma de esa ronda (otra ronda, el generador, la firma negada) da el error 8.
 - La compresión y la semilla salen solo de un punto aceptado, con §6 de la v2. El mismo código revisa la firma en `draw` y cuando un sello graba la tanda anterior.
 
-Los casos de [vectors-v3.json](vectors-v3.json) (`bad_signatures`) traen `x + p`, `y + p`, la bandera de signo y la de compresión en un punto sin comprimir, la bandera de infinito, todo en cero, un punto fuera de la curva, uno fuera del subgrupo, la firma negada, el generador, la firma de otra ronda y una firma corta. Todos tienen que fallar: los marcados `error-8`, con el error 8.
+Los casos de [vectors-v3.json](vectors-v3.json) (`bad_signatures`) traen `x + p`, `y + p`, la bandera de signo y la de compresión en un punto sin comprimir, la bandera de infinito, todo en cero, un punto fuera de la curva, uno fuera del subgrupo, la firma negada, el generador, la firma de otra ronda y una firma corta. Todos tienen que fallar: los marcados `error-8`, con el error 8, y los marcados `rejected` (todo en cero, fuera de la curva, fuera del subgrupo y la corta), con el error 8 o con la llamada cortada.
 
 ## 11. El texto corto (corrección)
 
@@ -342,13 +382,13 @@ Los nueve de la v2 conservan su número. Los nuevos empiezan en 10. Cuando el co
 | 12 | `EventClosed` | El evento ya está cerrado |
 | 13 | `WrongBatch` | No es la tanda que sigue, o el cierre no dice cuántas hubo |
 | 14 | `PreviousRoundPending` | Todavía no nació el número de la tanda anterior |
-| 15 | `PreviousNotDrawn` | La tanda anterior no está grabada y no vino su firma |
+| 15 | `PreviousNotDrawn` | La tanda anterior no está grabada y el sello no trae su firma, o un cierre con ausencias cuando la última no está grabada |
 | 16 | `RequestExpired` | Sin hora límite, o llegó después |
 | 17 | `OutsideWindow` | Antes de la ventana o después del plazo |
 | 18 | `ListMismatch` | La lista no es la anunciada, o se suma a una lista cerrada, o la huella de lo sumado no cuadra |
 | 19 | `BadDeclaration` | Ausencias o retiros que no siguen las reglas |
 | 20 | `NotEnoughEligible` | Quedan menos que los lugares, o menos de 2 |
-| 21 | `BadArguments` | Aparatos, banderas, plazos, vida o margen inválidos |
+| 21 | `BadArguments` | Aparatos, banderas, plazos, vida o margen inválidos, o una ronda a pedido con la hora anterior al génesis |
 | 22 | `LimitExceeded` | Más tandas que el tope, o más de 1.024 afuera |
 
 ## 13. El recibo y la comprobación por un tercero
@@ -381,18 +421,20 @@ Los sobres atan los argumentos con el hash de cada transacción, que se recalcul
 8. Si el estado o los avisos todavía están, se cruzan con todo lo anterior. Si no cuentan lo mismo, rojo.
 9. De cada línea al nombre: quién ganó, quién no estaba, qué suplente se llevó qué premio y qué premio quedó sin dueño.
 
-La página además avisa en amarillo, sin dar rojo, si un premio se sortea de nuevo sin que haya quedado sin dueño, o si un mismo premio se sortea de nuevo más de dos veces.
+La página además avisa en amarillo, sin dar rojo, cada ausencia declarada (§8.2), si un premio se sortea de nuevo sin que haya quedado sin dueño, y si un mismo premio se sortea de nuevo más de dos veces. El primer aviso está en la referencia (`absenceNotices`). Los otros dos necesitan saber qué premio es cuál, y eso todavía no está definido (§15.7).
 
 ### 13.3 Qué prueba y qué no
 
-- **Prueba** que cada tanda comprometió su lista antes de que existiera su número, que la lista solo creció, que nadie volvió a salir después de ganar, que cada ausencia se declaró en su orden antes del número siguiente, y que las cuentas dan.
+- **Prueba** que cada tanda comprometió su lista antes de que existiera su número, que la lista solo creció, que nadie volvió a salir después de ganar, que las ausencias de cada tanda se declararon en el orden del toque antes de que naciera el número de la tanda siguiente, y que las cuentas dan.
+- **No prueba que quien se declaró ausente no estaba.** La ausencia se declara con el número de su tanda ya a la vista: es la palabra de quien organiza. Por eso cada una queda en amarillo, y las bases dicen cómo se decide (§8.2).
+- **No impide sortear de nuevo un premio que ya tenía dueño.** Cada tanda tiene su número, y el contrato no sabe qué premio va en cada una: quien organiza podría repetir un premio hasta que salga alguien que le convenga, dentro del tope de tandas. Lo frena que todas las tandas quedan en la red y en el comprobante, con su programa, y que la sala las ve. Que la página lo marque depende de cómo se nombra cada premio (§15.7).
 - **No prueba que un nombre sea de una persona real** ni que alguien que entró dos veces con otro nombre sea la misma persona: eso lo ve la sala, como en la v2.
 - **No ve otros eventos** con la misma gente en otro orden desde otra cuenta. Lo cubren el número de sala en las fotos y un registro por huella fuera de la red, que se pide antes de llevar la v3 a la red principal.
 - **Dura lo que el historial se guarde.** El estado vive poco (la última ronda más `tail_days`), y después todo sale del historial, como en §7.1 y §7.2 de la v2, con los mismos límites.
 
 ## 14. Los casos de prueba y la referencia
 
-[vectors-v3.json](vectors-v3.json) lo comparten la referencia y el contrato. Los nombres de los campos van en inglés. Se armaron aparte de la referencia, con otra implementación, y las firmas son de drand, de verdad: cinco rondas de quicknet, y la primera es la de [vectors.json](vectors.json).
+[vectors-v3.json](vectors-v3.json) lo comparten la referencia y el contrato. Los nombres de los campos van en inglés. Las firmas son de drand, de verdad: cinco rondas de quicknet, y la primera es la de [vectors.json](vectors.json). Los eventos sin nadie afuera dan lo mismo que [vectors.json](vectors.json), y lo comprueba `src/protocol/v3/compat-v2.test.ts`. Lo que tiene que dar cada paso de un evento (que pase, o con qué error) sale de este documento. Los elegidos los rehace cualquiera con la cuenta de §7, que con nadie afuera es la de la v2.
 
 | Sección | Qué prueba |
 |---|---|
@@ -405,9 +447,9 @@ La página además avisa en amarillo, sin dar rojo, si un premio se sortea de nu
 | `participation_groups` | El sufijo de las participaciones |
 | `meta_bytes`, `program`, `canonical` | El texto en bytes, la huella del programa y la precisión de la lista canónica |
 | `beacons`, `bad_signatures` | Las firmas de verdad y las malas que tienen que fallar |
-| `events` | Eventos enteros, paso por paso: iguales a la v2 sin nadie afuera, dos tandas con ausencias y nombres nuevos, suplentes que se acaban, otra vuelta con todos, una lista de 1.100 con 600 afuera, participaciones, y un caso por cada error |
+| `events` | Eventos enteros, paso por paso: iguales a la v2 sin nadie afuera, dos tandas con ausencias y nombres nuevos, suplentes que se acaban, otra vuelta con todos, una lista de 1.100 con 600 afuera, participaciones, grabar, el sello que trae la firma de la anterior, abrir con la tanda 1, los bordes del plazo, de la ronda y de las cantidades (300 lugares justos, 1.024 afuera justos, tantos que pueden salir como lugares, todos retirados), y cada error de §12 al menos una vez |
 
-En los eventos, cada paso es una llamada (`open`, `seal` o `close`) con lo que tiene que dar, o con el error que tiene que dar. Un sello que se graba trae la firma de su ronda. Las listas largas van como regla (`prefix`, `from`, `to`) y la de la v2 como `v2: true`.
+En los eventos, cada paso es una llamada (`open`, `seal`, `draw` o `close`) con lo que tiene que dar en `expect`: `ok` y sus valores, `error` con su nombre y número, o `rejected`, que es el error 8 o la llamada cortada. Un paso que falla no cambia nada, y el evento sigue con el paso siguiente. Un sello que trae al lado la firma de su ronda (`signature_uncompressed`) se graba enseguida, a la hora en que nace su número, y `expect` trae lo que elige. Un `draw` trae la tanda, la hora y la firma sin comprimir. Un sello puede traer `prev_signature`, y una apertura `first`, con lo que da su tanda 1 en `expect.first`. Las listas largas van como regla (`prefix`, `from`, `to`) y la de la v2 como `v2: true`.
 
 ```bash
 pnpm exec vitest run src/protocol/v3
@@ -422,9 +464,10 @@ Puntos que no quedan cerrados. La referencia toma la opción que se dice entre p
 3. **El largo del número del evento.** (Los 32 bytes enteros.) Podría bastar con 16.
 4. **Un tope para la hora límite.** El contrato exige que exista y que no haya pasado, pero no le pone techo. La aplicación usa 4 minutos y el servicio que firma acepta hasta 5. (Sin techo en el contrato.)
 5. **Qué línea se queda con el premio** si alguien sale dos veces en una tanda. La regla solo exige un premio por grupo. (La aplicación decide cuál declara ausente.)
-6. **Los retiros por participaciones son para siempre.** En otra vuelta con todos vuelve a entrar la línea que ganó, pero no sus hermanas, que se retiraron. (Así.)
-7. **El formato del programa y el aviso amarillo.** Con un nombre por lugar, dos premios iguales en tandas distintas (tres stickers ahora y dos después) parecen el mismo premio sorteado de nuevo. Todavía no está definido cómo se distinguen antes de que la página pinte de amarillo. (La referencia solo calcula la huella. El aviso amarillo todavía no está en la referencia.)
+6. **Los retiros por participaciones son para siempre.** En otra vuelta con todos vuelve a entrar la línea que ganó, pero no sus hermanas, que se retiraron. Si dos líneas del mismo grupo ganaron, vuelven a entrar las dos (§8.5). (Así.)
+7. **El formato del programa y el aviso amarillo.** Con un nombre por lugar, dos premios iguales en tandas distintas (tres stickers ahora y dos después) parecen el mismo premio sorteado de nuevo. Todavía no está definido cómo se distinguen antes de que la página pinte de amarillo. (La referencia solo calcula la huella. El aviso amarillo de los premios repetidos todavía no está en la referencia. El de las ausencias sí, `absenceNotices`.)
 8. **Los topes.** 1.024 afuera y 64 tandas son estimados: se confirman midiendo el peor caso con el contrato compilado.
 9. **Retirar una línea recién sumada** en la misma tanda en que se suma. (Se permite.)
 10. **Cómo se leen los argumentos de los sobres.** Depende de los tipos exactos del contrato v3, que se definen con él. La referencia rehace el evento con los argumentos ya leídos.
 11. **Cerrar con ausencias en el resultado.** Si la última tanda usó suplentes, la aplicación ofrece cerrar para que esas ausencias queden en la red. Sin cierre, la última tanda queda con sus ganadores tal como salieron. (Así.)
+12. **Declarar la ausencia antes del número.** La volvería una prueba, con una ventana para anotarse antes de que nazca la ronda, pero en la sala nadie sabe quién falta hasta que se lo llama. (Se declara después, y queda a la vista: §8.2 y §13.3.)

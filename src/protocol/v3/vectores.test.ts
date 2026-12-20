@@ -9,6 +9,7 @@ import {
   EventV3,
   MAX_OUT,
   MAX_PLACES,
+  absenceNotices,
   addressScValXdr,
   checkSignature,
   closeTimeOfMs,
@@ -24,13 +25,14 @@ import {
   resolveAbsences,
   selectEligible,
   type CloseArgs,
+  type FirstSeal,
   type OpenArgs,
   type SealArgs,
 } from "./index";
 
 /**
- * docs/vectors-v3.json contra la referencia. Los casos se armaron aparte, con otra implementación (SHA-256 de Node y la
- * curva de la librería), y son los mismos que tiene que pasar el contrato v3.
+ * docs/vectors-v3.json contra la referencia: son los mismos casos que tiene que pasar el contrato v3. Las firmas son de
+ * drand, de verdad, y los eventos sin nadie afuera dan lo mismo que docs/vectors.json (compat-v2.test.ts).
  */
 
 interface ListRule {
@@ -54,12 +56,9 @@ interface RawOpen {
   meta: string;
   terms: string;
   list_lock: { hash: string; count: number } | null;
+  first?: RawFirst;
 }
-interface RawSeal {
-  batch: number;
-  by: string;
-  time: number;
-  valid_until: number;
+interface RawFirst {
   add_count: number;
   add_hash: string;
   retire: number[];
@@ -71,14 +70,36 @@ interface RawSeal {
   program: string;
   meta: string;
 }
+interface RawSeal extends RawFirst {
+  batch: number;
+  by: string;
+  time: number;
+  valid_until: number;
+  prev_signature?: string;
+}
+interface RawDraw {
+  batch: number;
+  time: number;
+  signature_uncompressed: string;
+}
 interface RawClose {
   by: string;
   time: number;
   batches: number;
   absent: number[];
 }
+interface SealExpect {
+  round?: number;
+  count?: number;
+  commitment?: string;
+  out?: number[];
+  eligible?: number;
+}
 interface Expect {
   ok?: true;
+  /** Rechazada: con el error 8, o con la llamada cortada. */
+  rejected?: true;
+  first?: SealExpect;
   error?: keyof typeof ERRORS;
   code?: number;
   round?: number;
@@ -93,6 +114,7 @@ interface RawStep {
   open?: RawOpen;
   seal?: RawSeal;
   close?: RawClose;
+  draw?: RawDraw;
   randomness?: string;
   signature?: string;
   signature_uncompressed?: string;
@@ -141,6 +163,18 @@ function listOf(rule: ListRule): string[] {
   return list;
 }
 
+const toFirst = (f: RawFirst): FirstSeal => ({
+  addCount: f.add_count,
+  addHash: f.add_hash,
+  retire: f.retire,
+  absent: f.absent,
+  prizes: f.prizes,
+  alternates: f.alternates,
+  pool: f.pool,
+  when: f.when,
+  program: f.program,
+  meta: f.meta,
+});
 const toOpen = (o: RawOpen): OpenArgs => ({
   organizer: o.organizer,
   key: o.key,
@@ -155,26 +189,30 @@ const toOpen = (o: RawOpen): OpenArgs => ({
   meta: o.meta,
   terms: o.terms,
   listLock: o.list_lock,
+  first: o.first ? toFirst(o.first) : null,
 });
 const toSeal = (s: RawSeal): SealArgs => ({
+  ...toFirst(s),
   batch: s.batch,
   by: s.by,
   time: s.time,
   validUntil: s.valid_until,
-  addCount: s.add_count,
-  addHash: s.add_hash,
-  retire: s.retire,
-  absent: s.absent,
-  prizes: s.prizes,
-  alternates: s.alternates,
-  pool: s.pool,
-  when: s.when,
-  program: s.program,
-  meta: s.meta,
+  prevSignature: s.prev_signature ? hexToBytes(s.prev_signature) : null,
 });
 const toClose = (c: RawClose): CloseArgs => ({ by: c.by, time: c.time, batches: c.batches, absent: c.absent });
 
-/** Rehace un evento de los casos con la referencia y compara cada paso con lo esperado. */
+const sealFields = (got: Record<string, unknown> | undefined): SealExpect => ({
+  round: got?.round as number,
+  count: got?.count as number,
+  commitment: got?.commitment as string,
+  out: got?.out as number[],
+  eligible: got?.eligible as number,
+});
+
+/**
+ * Rehace un evento de los casos con la referencia y compara cada paso con lo esperado. Un sello que trae la firma de su
+ * ronda se graba enseguida, con la hora en que nace su número.
+ */
 function replay(e: RawEvent): EventV3 {
   const event = new EventV3();
   e.steps.forEach((step, i) => {
@@ -183,23 +221,31 @@ function replay(e: RawEvent): EventV3 {
     if (step.open) got = event.open(toOpen(step.open)) as typeof got;
     else if (step.seal) got = event.seal(toSeal(step.seal)) as typeof got;
     else if (step.close) got = event.close(toClose(step.close)) as typeof got;
-    else throw new Error(`${where}: paso sin llamada`);
+    else if (step.draw) {
+      const d = step.draw;
+      got = event.draw({ batch: d.batch, time: d.time, signature: hexToBytes(d.signature_uncompressed) }) as typeof got;
+    } else throw new Error(`${where}: paso sin llamada`);
+    if (step.expect.rejected) {
+      expect(got.ok, where).toBe(false);
+      expect(got.code, where).toBe(ERRORS.InvalidSignature);
+      return;
+    }
     if (step.expect.error) {
       expect({ error: got.error, code: got.code }, where).toEqual({ error: step.expect.error, code: step.expect.code });
       return;
     }
     expect(got.ok, `${where}: ${String(got.error)}`).toBe(true);
+    if (step.open && step.expect.first) {
+      expect(sealFields(got.first as Record<string, unknown>), where).toEqual(step.expect.first);
+    }
+    if (step.draw) {
+      expect({ positions: got.positions, selected: got.selected }, where).toEqual({ positions: step.expect.positions, selected: step.expect.selected });
+    }
     if (step.seal) {
       const { round, count, commitment, out, eligible } = step.expect;
-      expect({ round: got.round, count: got.count, commitment: got.commitment, out: got.out, eligible: got.eligible }, where).toEqual({
-        round,
-        count,
-        commitment,
-        out,
-        eligible,
-      });
-      if (step.randomness) {
-        const drawn = event.draw(step.seal.batch, hexToBytes(step.randomness));
+      expect(sealFields(got), where).toEqual({ round, count, commitment, out, eligible });
+      if (step.signature_uncompressed) {
+        const drawn = event.draw({ batch: step.seal.batch, time: roundTime(round as number), signature: hexToBytes(step.signature_uncompressed) });
         expect(drawn.ok, where).toBe(true);
         if (drawn.ok) expect({ positions: drawn.positions, selected: drawn.selected }, where).toEqual({ positions: step.expect.positions, selected: step.expect.selected });
       }
@@ -299,24 +345,31 @@ describe("protocolo v3: los casos de docs/vectors-v3.json", () => {
     for (const c of vectors.canonical) expect(canonicalList(c.text)).toEqual(c.list);
   });
 
-  it("cada evento da lo mismo paso por paso, y lo que tiene que fallar falla con su error", () => {
+  it("hay eventos para cada error de la tabla, también al grabar", () => {
     expect(vectors.events.length).toBeGreaterThan(40);
-    for (const e of vectors.events) {
-      const event = replay(e);
-      if (!e.final) continue;
-      expect(event.results(), e.name).toEqual(e.final.batches);
-      expect(event.summary(), e.name).toEqual({ won: e.final.won, retired: e.final.retired });
-      expect(event.isClosed, e.name).toBe(e.final.closed);
-      expect(participationProblems(listOf(e.list_rule), event), e.name).toEqual(e.participation_problems);
-    }
+    const errors = new Set(vectors.events.flatMap((e) => e.steps.map((s) => s.expect.error).filter((x) => x !== undefined)));
+    expect([...errors].sort()).toEqual(Object.keys(ERRORS).sort());
+    expect(vectors.events.some((e) => e.steps.some((s) => s.draw))).toBe(true);
+    expect(vectors.events.some((e) => e.steps.some((s) => s.seal?.prev_signature))).toBe(true);
+    expect(vectors.events.some((e) => e.steps.some((s) => s.open?.first))).toBe(true);
+    expect(vectors.events.some((e) => e.steps.some((s) => s.expect.rejected))).toBe(true);
+  });
+
+  it.each(vectors.events.map((e) => [e.name, e] as const))("el evento %s da lo mismo paso por paso", (_name, e) => {
+    const event = replay(e);
+    if (!e.final) return;
+    expect(event.results(), e.name).toEqual(e.final.batches);
+    expect(event.summary(), e.name).toEqual({ won: e.final.won, retired: e.final.retired });
+    expect(event.isClosed, e.name).toBe(e.final.closed);
+    expect(participationProblems(listOf(e.list_rule), event), e.name).toEqual(e.participation_problems);
   });
 
   it("cada huella de tanda es la del comienzo de la lista final", () => {
     for (const e of vectors.events.filter((x) => x.final)) {
       const list = listOf(e.list_rule);
-      const seals = e.steps.filter((s) => s.seal && s.expect.ok);
-      const counts = seals.map((s) => s.expect.count as number);
-      expect(commitmentsOf(list, counts).map(bytesToHex), e.name).toEqual(seals.map((s) => s.expect.commitment));
+      const seals = e.steps.flatMap((s) => (s.seal && s.expect.ok ? [s.expect] : s.open?.first && s.expect.first ? [s.expect.first] : []));
+      const counts = seals.map((s) => s.count as number);
+      expect(commitmentsOf(list, counts).map(bytesToHex), e.name).toEqual(seals.map((s) => s.commitment));
       expect(canonicalList(list.join("\n")), e.name).toEqual(list);
     }
   });
@@ -349,5 +402,36 @@ describe("protocolo v3: las firmas", () => {
         expect({ signature: s.signature, randomness: s.randomness }).toEqual({ signature: b?.signature, randomness: b?.randomness });
       }
     }
+  });
+});
+
+describe("protocolo v3: las ausencias quedan a la vista", () => {
+  it("cada ausencia declarada sale con su lugar, su línea y quién recibió el premio", () => {
+    const e = vectors.events.find((x) => x.name === "two-batches-absent-in-tap-order");
+    expect(e).toBeDefined();
+    if (!e) return;
+    expect(absenceNotices(replay(e))).toEqual([
+      { batch: 1, place: 1, line: 11, prize: 1, to: 17 },
+      { batch: 1, place: 0, line: 4, prize: 0, to: 0 },
+      { batch: 2, place: 0, line: 13, prize: 0, to: 9 },
+    ]);
+  });
+
+  it("en cada evento, las ausencias en orden llevan cada premio a su dueño final, también al que queda sin dueño", () => {
+    let vacantSeen = false;
+    for (const e of vectors.events.filter((x) => x.final)) {
+      const event = replay(e);
+      const notices = absenceNotices(event);
+      for (const r of event.results()) {
+        const owners: (number | null)[] = r.owners.map((_, p) => event.batches[r.batch - 1]?.selected?.[p] ?? null);
+        for (const n of notices.filter((x) => x.batch === r.batch)) {
+          expect(owners[n.prize], `${e.name}, tanda ${r.batch}`).toBe(n.line);
+          owners[n.prize] = n.to;
+          if (n.to === null) vacantSeen = true;
+        }
+        expect(owners, `${e.name}, tanda ${r.batch}`).toEqual(r.owners);
+      }
+    }
+    expect(vacantSeen).toBe(true);
   });
 });

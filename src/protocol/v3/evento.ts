@@ -1,5 +1,5 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { roundTime } from "../quicknet-hora";
+import { GENESIS_TIME, roundTime } from "../quicknet-hora";
 import { resolveAbsences } from "./ausencias";
 import {
   KNOWN_FLAGS,
@@ -14,9 +14,10 @@ import {
   reject,
   type Rejection,
 } from "./constantes";
+import { checkSignature } from "./firma";
 import { chainCommitment, metaFits } from "./lista";
 import { explicitRoundProblem, marginOk, onDemandRound } from "./ronda";
-import { selectEligible } from "./seleccion";
+import { selectEligible, type Selection } from "./seleccion";
 
 /**
  * El evento y sus tandas encadenadas (docs/protocolo-v3.md §5 a §9), como una máquina de estados sin red: recibe las
@@ -24,7 +25,10 @@ import { selectEligible } from "./seleccion";
  * errores, que el contrato. Quien verifica la usa para rehacer un evento entero con los argumentos de sus transacciones.
  *
  * Lo que no hace: la autorización (se le dice quién llama), la vida de las entradas y el número de sala, que son estado
- * del contrato y no cambian ninguna cuenta. La semilla de cada tanda llega ya verificada (firma.ts).
+ * del contrato y no cambian ninguna cuenta. Grabar recibe la firma de drand y la verifica como el contrato (firma.ts).
+ *
+ * Una llamada rechazada no cambia nada, como una transacción que falla: ni la apertura con su primera tanda, ni el sello
+ * que trae la firma de la tanda anterior.
  */
 
 export interface OpenArgs {
@@ -43,6 +47,8 @@ export interface OpenArgs {
   readonly meta: string;
   readonly terms: string;
   readonly listLock: { readonly hash: string; readonly count: number } | null;
+  /** La tanda 1, sellada en la misma llamada por la organizadora, con la hora y la hora límite de la apertura. */
+  readonly first?: FirstSeal | null;
 }
 
 export type When = { readonly now: number } | { readonly at: number };
@@ -65,6 +71,22 @@ export interface SealArgs {
   readonly when: When;
   readonly program: string;
   readonly meta: string;
+  /**
+   * La firma sin comprimir (96 bytes) del número de la tanda anterior. Si la anterior no está grabada, el sello la verifica
+   * y la graba en la misma llamada (§4.3). Si ya está grabada, no se mira.
+   */
+  readonly prevSignature?: Uint8Array | null;
+}
+
+/** La tanda 1 de una apertura: la sella la organizadora, con la hora y la hora límite de la apertura. */
+export type FirstSeal = Omit<SealArgs, "batch" | "by" | "time" | "validUntil" | "prevSignature">;
+
+export interface DrawArgs {
+  readonly batch: number;
+  /** Hora de cierre del bloque, en segundos enteros. */
+  readonly time: number;
+  /** La firma de drand sin comprimir: 96 bytes. */
+  readonly signature: Uint8Array;
 }
 
 export interface CloseArgs {
@@ -92,6 +114,12 @@ export interface DrawOk {
 
 export interface Done {
   readonly ok: true;
+}
+
+export interface OpenOk {
+  readonly ok: true;
+  /** Lo que dio la tanda 1, si vino en la apertura. */
+  readonly first?: SealOk;
 }
 
 export interface BatchState {
@@ -124,6 +152,17 @@ export interface BatchResult {
 }
 
 const ZERO_HASH = "00".repeat(32);
+
+/**
+ * La firma del número de una tanda y lo que elige (§10 y §7.2). La misma revisión para grabar y para el sello que graba la
+ * anterior. Un punto fuera de la curva o del subgrupo también da el error 8 acá: el contrato puede además cortar la llamada.
+ */
+function selectionOf(b: BatchState, signature: Uint8Array): { readonly ok: true; readonly selection: Selection } | Rejection {
+  const check = checkSignature(b.round, signature);
+  if (check.status !== "valid") return reject("InvalidSignature");
+  return { ok: true, selection: selectEligible(check.randomness, b.commitment, b.count, b.out, b.prizes + b.alternates) };
+}
+
 const isHash = (h: string): boolean => /^[0-9a-f]{64}$/.test(h);
 
 export class EventV3 {
@@ -156,7 +195,7 @@ export class EventV3 {
     return who === this.organizer || this.devices.includes(who);
   }
 
-  open(a: OpenArgs): Done | Rejection {
+  open(a: OpenArgs): OpenOk | Rejection {
     if (this.opened) return reject("EventExists");
     const T = a.time;
     if (!(a.validUntil > 0) || T > a.validUntil) return reject("RequestExpired");
@@ -175,7 +214,25 @@ export class EventV3 {
     this.notBefore = a.notBefore;
     this.endsAt = a.endsAt;
     this.listLock = a.listLock;
-    return { ok: true };
+    if (!a.first) return { ok: true };
+    const first = this.seal({ ...a.first, batch: 1, by: a.organizer, time: T, validUntil: a.validUntil, prevSignature: null });
+    if (!first.ok) {
+      // Si la tanda 1 falla, no se abre nada.
+      this.forgetOpen();
+      return first;
+    }
+    return { ok: true, first };
+  }
+
+  private forgetOpen(): void {
+    this.opened = false;
+    this.organizer = "";
+    this.devices = [];
+    this.flags = 0;
+    this.maxBatches = MAX_BATCHES;
+    this.notBefore = 0;
+    this.endsAt = 0;
+    this.listLock = null;
   }
 
   seal(a: SealArgs): SealOk | Rejection {
@@ -191,7 +248,14 @@ export class EventV3 {
     if (T < this.notBefore || T > this.endsAt) return reject("OutsideWindow");
     const prev = this.list[this.list.length - 1] ?? null;
     if (prev && T < roundTime(prev.round)) return reject("PreviousRoundPending");
-    if (prev && prev.selected === null) return reject("PreviousNotDrawn");
+    // La anterior grabada, o grabada acá con su firma. Se guarda solo si pasa todo el sello.
+    let prevDraw: Selection | null = null;
+    if (prev && prev.selected === null) {
+      if (!a.prevSignature) return reject("PreviousNotDrawn");
+      const drawn = selectionOf(prev, a.prevSignature);
+      if (!drawn.ok) return drawn;
+      prevDraw = drawn.selection;
+    }
     if (!metaFits(a.meta)) return reject("MetaTooLong");
     // 3. La lista.
     if (!isHash(a.addHash) || !Number.isInteger(a.addCount) || a.addCount < 0) return reject("ListMismatch");
@@ -220,7 +284,7 @@ export class EventV3 {
     } else {
       resolved = resolveAbsences(prev.prizes, prev.alternates, a.absent);
       if (resolved === null) return reject("BadDeclaration");
-      const selected = prev.selected ?? [];
+      const selected = prev.selected ?? prevDraw?.selected ?? [];
       for (let p = 0; p < prev.prizes + resolved.consumed; p++) used.push(selected[p] as number);
     }
     const seen = new Set<number>();
@@ -244,7 +308,8 @@ export class EventV3 {
     // 7. La ronda.
     let round: number;
     if ("now" in a.when) {
-      if (!marginOk(a.when.now)) return reject("BadArguments");
+      // Antes del génesis de quicknet no hay ronda a pedido.
+      if (!marginOk(a.when.now) || T < GENESIS_TIME) return reject("BadArguments");
       round = onDemandRound(T, a.when.now);
     } else {
       const problem = explicitRoundProblem(T, a.when.at);
@@ -252,6 +317,10 @@ export class EventV3 {
       round = a.when.at;
     }
     // Pasa todo: se guarda.
+    if (prev && prevDraw) {
+      prev.positions = prevDraw.positions;
+      prev.selected = prevDraw.selected;
+    }
     if (prev && resolved) {
       prev.absent = [...a.absent];
       prev.owners = resolved.owners;
@@ -283,15 +352,18 @@ export class EventV3 {
     return { ok: true, round, count, commitment: bytesToHex(commitment), out, eligible };
   }
 
-  /** Graba la tanda `batch` con su semilla ya verificada. Solo la última puede estar sin grabar. */
-  draw(batch: number, randomness: Uint8Array): DrawOk | Rejection {
-    const b = this.list[batch - 1];
+  /** Graba la tanda `batch` con la firma de su número (§9). No pide permiso, y vale también después del cierre. */
+  draw(a: DrawArgs): DrawOk | Rejection {
+    if (!this.opened) return reject("NotFound");
+    const b = Number.isInteger(a.batch) && a.batch >= 1 ? this.list[a.batch - 1] : undefined;
     if (!b) return reject("NotFound");
     if (b.selected !== null) return reject("AlreadyDrawn");
-    const s = selectEligible(randomness, b.commitment, b.count, b.out, b.prizes + b.alternates);
-    b.positions = s.positions;
-    b.selected = s.selected;
-    return { ok: true, positions: s.positions, selected: s.selected };
+    if (a.time < roundTime(b.round)) return reject("RoundNotReady");
+    const drawn = selectionOf(b, a.signature);
+    if (!drawn.ok) return drawn;
+    b.positions = drawn.selection.positions;
+    b.selected = drawn.selection.selected;
+    return { ok: true, positions: b.positions, selected: b.selected };
   }
 
   close(a: CloseArgs): Done | Rejection {

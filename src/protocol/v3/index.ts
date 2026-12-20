@@ -11,3 +11,4 @@ export * from "./ausencias";
 export * from "./evento";
 export * from "./participaciones";
 export * from "./firma";
+export * from "./avisos";
