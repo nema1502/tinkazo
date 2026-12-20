@@ -699,25 +699,28 @@
   /* Los avisos de la lista y del premio (participants.ts, premio-publico.ts y premios.ts): nacen cuando pasa lo que avisan, al
      lado de lo que lo causó, en una línea con su ícono sobre el tono de la ficha, y se van cuando se resuelve. Nunca en amarillo
      ni con una raya de color: el amarillo es solo de quien gana. Los botones de la respuesta, en la misma fila si entran. */
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #csv-aviso, #again-note, .aviso-premio:not(:empty)) {
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #ya-ganaron, #lista-nueva, #csv-aviso, #again-note, .aviso-premio:not(:empty)) {
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; padding: 10px 12px; background: var(--f-tono); color: var(--ink);
     border: 0; border-radius: 12px; box-shadow: none; transform: none; font-size: 16px; font-weight: 700; line-height: 1.35; --ico-lado: 20px;
   }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) > p { flex: 1 1 220px; display: flex; align-items: flex-start; gap: 10px; margin: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #ya-ganaron, #lista-nueva) > p { flex: 1 1 220px; display: flex; align-items: flex-start; gap: 10px; margin: 0; }
   /* Una línea pareja, sin una palabra sola abajo. En el celular la respuesta va debajo, a todo el ancho de la línea. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) > p { text-wrap: balance; }
   @media (max-width: 480px) { body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) > p { flex-basis: 100%; } }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#csv-aviso, #again-note, .aviso-premio) { align-items: flex-start; flex-wrap: nowrap; gap: 10px; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #csv-aviso, #again-note, .aviso-premio) [data-ico]::before,
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #ya-ganaron, #lista-nueva, #csv-aviso, #again-note, .aviso-premio) [data-ico]::before,
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#csv-aviso, #again-note, .aviso-premio)[data-ico]::before { margin-top: 1px; color: var(--ink2); background-color: var(--ink2); }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado-texto, #part-pregunta-texto):empty { display: none; }
+  /* Issue 624: los nombres de la lista son texto libre (un correo largo, sin espacios): se cortan donde haga falta y no empujan
+     el ancho, a 320 px y a 200 %. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#ya-ganaron-texto, #again-note) { min-width: 0; overflow-wrap: anywhere; }
   /* La línea del premio vacía sigue en la página, para el lector de pantalla (styles.css): solo sin su ícono. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .aviso-premio:empty::before { content: none; }
   /* Sin nada que decir, solo Deshacer: el botón, sin recuadro. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants #lista-cuidado:has(> p:empty) { padding: 0; background: none; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .part-pregunta-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) .part-pregunta-btns .mini { min-height: 44px; padding: 6px 14px; background: var(--card); font-size: 16px; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) .part-pregunta-btns .mini:hover:not(:disabled) { background: var(--f-tono2); }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #ya-ganaron, #lista-nueva) .part-pregunta-btns .mini { min-height: 44px; padding: 6px 14px; background: var(--card); font-size: 16px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #ya-ganaron, #lista-nueva) .part-pregunta-btns .mini:hover:not(:disabled) { background: var(--f-tono2); }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants #lista-cuidado:has(> p:empty) .part-pregunta-btns .mini { background: var(--f-tono); }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .premio-lugares > .aviso-premio { margin: 0 0 8px; }
 

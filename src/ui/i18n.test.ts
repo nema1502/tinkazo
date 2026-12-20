@@ -54,8 +54,45 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
   });
 
   it("againFew habla de una sola persona, en los dos idiomas", () => {
-    expect(T.es.againFew(1)).toBe("Queda una sola persona sin premio: para otro sorteo, usá otra lista.");
-    expect(T.en.againFew(1)).toBe("Only one person is left without a prize: for another draw, use another list.");
+    // Nombra el botón como se ve (issue 624): ya no hay uno que se llame Otra lista.
+    expect(T.es.againFew(1)).toBe("Queda una sola persona sin premio: para otro sorteo, tocá Cambiar lista en Más.");
+    expect(T.en.againFew(1)).toBe("Only one person is left without a prize: for another draw, tap Change list under More.");
+    expect(T.es.againFew(1)).toContain(T.es.againNueva as string);
+    expect(T.en.againFew(1)).toContain(T.en.againNueva as string);
+    expect(T.es.turnsAgainFew).toContain(T.es.againNueva as string);
+    expect(T.en.turnsAgainFew).toContain(T.en.againNueva as string);
+  });
+
+  it("donde Más no se ve (la demo, el ensayo, el stand), la pista no lo nombra: dice solo la acción", () => {
+    expect(T.es.againFew(1, false, true)).toBe("Queda una sola persona sin premio: para otro sorteo, cambiá la lista.");
+    expect(T.en.againFew(1, false, true)).toBe("Only one person is left without a prize: for another draw, change the list.");
+    expect(T.es.againFew(0, false, true)).toBe("Ya ganaron todos los de la lista: para otro premio, cambiá la lista.");
+    expect(T.en.againFew(0, false, true)).toBe("Everyone on the list has already won: for another prize, change the list.");
+    for (const l of ["es", "en"] as const) {
+      for (const texto of [T[l].againFew(1, false, true), T[l].againFew(0, true, true), String(T[l].turnsAgainFewSinMas)]) {
+        expect(texto).not.toMatch(/Más|More/);
+        expect(texto).not.toContain(T[l].againNueva as string);
+      }
+    }
+    expect(T.es.turnsAgainFewSinMas).toBe("Ya están todos en el orden. Para otro orden, cambiá la lista.");
+    expect(T.en.turnsAgainFewSinMas).toBe("Everyone is in the order. For another order, change the list.");
+  });
+
+  it("lo que se ve debajo de Cambiar lista explica qué pasa, con el mismo sentido en los dos idiomas", () => {
+    expect(T.es.againNuevaDice).toBe("Volvés a la lista sin quienes ya ganaron");
+    expect(T.en.againNuevaDice).toBe("Back to the list without those who already won");
+    expect(T.es.againNuevaDiceVacia).toBe("Empezás con la lista vacía");
+    expect(T.en.againNuevaDiceVacia).toBe("You start with an empty list");
+    // La ayuda del botón no promete sumar: pegar una lista de dos nombres sobre la que dejó Cambiar lista la reemplaza.
+    expect(T.es.againNuevaTip).toBe("Volvés a la lista sin quienes ya ganaron");
+    expect(T.en.againNuevaTip).toBe("Back to the list without those who already won");
+  });
+
+  it("pegar una lista nueva después de Cambiar lista lo dice, con la vuelta atrás", () => {
+    expect(T.es.listaNuevaUsada).toBe("Se usó la lista nueva");
+    expect(T.en.listaNuevaUsada).toBe("Using the new list");
+    expect(T.es.recuperarAnterior).toBe("Recuperar la anterior");
+    expect(T.en.recuperarAnterior).toBe("Bring back the previous one");
   });
 
   it("el mensaje para quien salió dice entre cuántas personas, en los dos idiomas", () => {
@@ -83,6 +120,23 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
     expect(T.es.listaCuentaUna).toBe("1 nombre");
     expect(T.en.listaCuenta).toBe("{n} names");
     expect(T.en.listaCuentaUna).toBe("1 name");
+  });
+
+  it("Devolver a la lista y Sacar de la lista empiezan con lo que dice el botón, y con más de tres nombran a tres y cuántos más", () => {
+    expect(T.es.devolverA(["Beto", "Mesa 5"])).toBe("Devolver a la lista: Beto y Mesa 5");
+    expect(T.en.devolverA(["Beto", "Mesa 5"])).toBe("Put back on the list: Beto and Mesa 5");
+    expect(T.es.sacarA(["Ana", "Beto", "Carla", "Dora", "Eva"])).toBe("Sacar de la lista: Ana, Beto, Carla y 2 más");
+    expect(T.en.sacarA(["Ana", "Beto", "Carla", "Dora"])).toBe("Take off the list: Ana, Beto, Carla, and 1 more");
+    expect(T.es.devolverA(["Ana"]).startsWith(T.es.devolverALaLista as string)).toBe(true);
+    expect(T.en.sacarA(["Ana"]).startsWith(T.en.sacarDeLaLista as string)).toBe(true);
+    expect(T.es.yaGanaronEnLista(["Ana", "Beto", "Carla", "Dora", "Eva"])).toBe("Ana, Beto, Carla y 2 más ganaron en un sorteo anterior y están en la lista.");
+  });
+
+  it("quien ya ganó no entra en el siguiente sorteo, dicho con el sustantivo y parejo en inglés", () => {
+    expect(T.es.againAfuera(["Ana"])).toBe("Ana ya ganó: no entra en el siguiente sorteo.");
+    expect(T.es.againAfuera(["Ana", "Beto"])).toBe("Ana y Beto ya ganaron: no entran en el siguiente sorteo.");
+    expect(T.en.againAfuera(["Ana"])).toBe("Ana already won and is not in the next draw.");
+    expect(T.en.againAfuera(["Ana", "Beto"])).toBe("Ana and Beto already won and are not in the next draw.");
   });
 
   it("quienes ya ganaron se cuentan como personas cuando son más de tres, en los dos idiomas", () => {
@@ -113,8 +167,8 @@ describe("los textos de la lista cuando el cuadro tiene la lista de los equipos 
 
   it("againFew habla de un solo equipo, en los dos idiomas", () => {
     conEquipos();
-    expect(T.es.againFew(1)).toBe("Queda un solo equipo sin premio: para otro sorteo, usá otra lista.");
-    expect(T.en.againFew(1)).toBe("Only one team is left without a prize: for another draw, use another list.");
+    expect(T.es.againFew(1)).toBe("Queda un solo equipo sin premio: para otro sorteo, tocá Cambiar lista en Más.");
+    expect(T.en.againFew(1)).toBe("Only one team is left without a prize: for another draw, tap Change list under More.");
   });
 
   it("el mensaje para quien salió dice entre cuántos equipos, en los dos idiomas", () => {

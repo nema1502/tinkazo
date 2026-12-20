@@ -408,6 +408,21 @@
         <button class="mini" type="button" id="csv-edit" data-i="impEdit">Editar selección</button>
       </div>
       <p class="again-note" id="again-note" style="display:none" aria-live="polite"></p>
+      <!-- Issue 624: después de Cambiar lista, quienes ganaron salieron de la lista. Devolver a la lista los devuelve, y Empezar con
+           otra lista vacía el cuadro, con Recuperar la lista anterior para deshacerlo (draw.ts, devolverALaLista y empezarConOtraLista). -->
+      <button class="mini" type="button" id="btn-devolver" data-ico="volver" data-i="devolverALaLista" style="display:none">Devolver a la lista</button>
+      <button class="mini" type="button" id="btn-otra-lista" data-ico="pegar" data-i="empezarOtraLista" style="display:none">Empezar con otra lista</button>
+      <!-- Issue 624: después de Cambiar lista, una lista de dos nombres o más pegada o subida sin tocar el cuadro reemplaza a la de
+           quienes quedaban. Esta línea lo dice, con la vuelta atrás (src/ui/lista-nueva.ts). La región está siempre, para que el
+           lector de pantalla diga lo que aparece en ella. -->
+      <div id="lista-nueva-voz" role="status">
+        <div class="part-pregunta" id="lista-nueva" style="display:none">
+          <p id="lista-nueva-texto" data-ico="info" data-i="listaNuevaUsada">Se usó la lista nueva</p>
+          <div class="part-pregunta-btns">
+            <button class="mini" type="button" id="btn-recuperar-anterior" data-ico="volver" data-i="recuperarAnterior">Recuperar la anterior</button>
+          </div>
+        </div>
+      </div>
       <div class="cuadro">
         <!-- El teclado del celular: mayúscula en cada palabra, sin corregir apellidos y con la tecla de bajar de renglón. -->
         <textarea id="ta" spellcheck="false" autocapitalize="words" autocorrect="off" enterkeyhint="enter" aria-label="La lista" data-i-aria="laLista" placeholder="Un nombre"></textarea>
@@ -434,6 +449,19 @@
             <button class="mini" type="button" id="lista-cuidado-deshacer" data-ico="volver" data-i="standDeshacer" hidden>Deshacer</button>
           </div>
         </div>
+      </div>
+      <!-- Issue 624: si la lista tiene a alguien que ya ganó en un sorteo anterior de esta pestaña, lo dice junto al cuadro y
+           antes del toque, con la acción para sacarlo (src/ui/ya-ganaron.ts). Con la lista cerrada no se ve. La región está
+           siempre, para que el lector de pantalla diga lo que aparece en ella y a quién se sacó. Fuera de la tecla, que en el
+           celular va pegada abajo y no lleva líneas. -->
+      <div id="ya-ganaron-voz" role="status">
+        <div class="part-pregunta" id="ya-ganaron" style="display:none">
+          <p id="ya-ganaron-texto" data-ico="info"></p>
+          <div class="part-pregunta-btns">
+            <button class="mini" type="button" id="ya-ganaron-sacar" data-i="sacarDeLaLista">Sacar de la lista</button>
+          </div>
+        </div>
+        <p class="sr-only" id="ya-ganaron-dicho"></p>
       </div>
       <div class="part-pregunta" id="participaciones-aviso" style="display:none" role="status">
         <p id="part-pregunta-texto" data-ico="info"></p>
@@ -719,10 +747,16 @@
         <section class="again" id="again-row" style="display:none" aria-labelledby="again-t">
           <h3 id="again-t" class="sr-only" data-i="againTitle">¿Pasamos al siguiente premio?</h3>
           <p class="again-left sr-only" id="again-left"></p>
+          <!-- Issue 624: quién ya ganó y no entra en el siguiente sorteo, atado a Otro premio (draw.ts, showAgain). Para el
+               lector de pantalla: a la vista ya lo dice la nota de arriba del cuadro al tocar Otro premio, y el resultado no pasa del tope de palabras (docs/ux.md). -->
+          <p class="note again-afuera sr-only" id="again-afuera" style="display:none"></p>
           <div class="row" id="again-acciones">
             <button class="primary" id="btn-again-sin" data-ico="regalo" data-i-title="againSinTip" title="Es otro sorteo, sin quienes ya ganaron">Siguiente premio</button>
             <button class="ghost" id="btn-proof" data-ico="compartir" data-i="shareProof">Compartir</button>
-            <button class="ghost" id="btn-again-nueva" data-ico="turnos" data-i="againNueva">Otra lista</button>
+            <button class="ghost" id="btn-again-nueva" data-ico="turnos" data-i="againNueva" data-i-title="againNuevaTip" title="Volvés a la lista sin quienes ya ganaron" aria-describedby="again-nueva-dice">Cambiar lista</button>
+            <!-- Issue 624: qué hace Cambiar lista, atado al botón y para el lector de pantalla (draw.ts, showAgain, la lleva junto a
+                 él). A la vista no: el resultado con Más abierto no pasa del tope de palabras (docs/ux.md). -->
+            <p class="note again-nueva-dice sr-only" id="again-nueva-dice" data-i="againNuevaDice">Volvés a la lista sin quienes ya ganaron</p>
             <!-- Pasar a Oficial al terminar un sorteo de Prueba (src/ui/draw.ts). Nace escondido. -->
             <button class="ghost" id="btn-pasar-oficial" type="button" data-ico="oficial" style="display:none">Pasar a Oficial</button>
           </div>

@@ -23,6 +23,13 @@ import { TEXTOS_AL_SORTEO } from "./alta-textos-al-sorteo";
 import { TEXTOS_COMPRA } from "./compra-textos";
 import { cuadroEsDeEquipos } from "./equipos/etiquetas";
 
+/** Hasta tres nombres juntos. Con más, los tres primeros y cuántos más (issue 624): quien lee sabe a quiénes se refiere. */
+function hastaTres(lang: "es" | "en", nombres: string[]): string {
+  const resto = nombres.length - 3;
+  const lista = resto > 0 ? [...nombres.slice(0, 3), lang === "es" ? `${resto} más` : `${resto} more`] : nombres;
+  return new Intl.ListFormat(lang, { type: "conjunction" }).format(lista);
+}
+
 // Elegir, recordar y pintar el idioma vive en `idioma.ts`, sin el diccionario:
 // las páginas de lectura y verificar lo usan con sus pocos textos.
 export { chooseLang, getLang, initialLang, onLangChange, setLang, type Lang } from "./idioma";
@@ -106,10 +113,25 @@ export interface Dict {
   summaryEvento: (fecha: string, n: number, enlace: string, lineas?: string[]) => string;
   /** Debajo del resultado: cuántos quedan en la lista sin los ganadores. Con equipos (`equipos`), dice cuántos equipos quedan; sin el parámetro, la palabra la pone la lista del cuadro. */
   againLeft: (n: number, equipos?: boolean) => string;
-  /** Por qué no hay otro sorteo con esta lista, cuando quedan menos de dos. Con equipos (`equipos`), dice un solo equipo. */
-  againFew: (n: number, equipos?: boolean) => string;
+  /**
+   * Por qué no hay otro sorteo con esta lista, cuando quedan menos de dos. Con equipos (`equipos`), dice un solo equipo. Con
+   * `sinMas` (la demo, el ensayo y el stand, donde Más no se ve), dice solo la acción, sin mandar a buscarla en Más.
+   */
+  againFew: (n: number, equipos?: boolean, sinMas?: boolean) => string;
   /** Arriba del cuadro, después de "sin los ganadores": quién salió y cuántos quedan. */
   againQuitados: (nombres: string[], n: number, equipos?: boolean) => string;
+  /** Issue 624: junto a Otro premio, quiénes ya ganaron y no entran en el siguiente sorteo. */
+  againAfuera: (nombres: string[], equipos?: boolean) => string;
+  /** Issue 624: arriba del cuadro, después de Cambiar la lista, quiénes ya ganaron y salieron de la lista. */
+  cambiarSalieron: (nombres: string[], equipos?: boolean) => string;
+  /** Issue 624: junto al cuadro, antes del toque, quiénes de la lista ya ganaron en un sorteo anterior de esta pestaña. */
+  yaGanaronEnLista: (nombres: string[], equipos?: boolean) => string;
+  /** Issue 624: para el lector de pantalla, a quiénes sacó de la lista el botón Sacar de la lista. */
+  yaGanaronSalieron: (nombres: string[], equipos?: boolean) => string;
+  /** Issue 624: el nombre que oye el lector de pantalla en Devolver a la lista: empieza con lo que dice el botón y nombra a quiénes devuelve. */
+  devolverA: (nombres: string[]) => string;
+  /** Issue 624: el nombre de Sacar de la lista, como el de Devolver a la lista: lo que dice el botón y a quiénes saca. */
+  sacarA: (nombres: string[]) => string;
   /** Issue #102: el lugar que la sala acaba de ver, cuando el sello trajo varios ("Lugar 2 de 5"). */
   lugarDe: (n: number, total: number) => string;
   /** Issue #102: la verdad a la sala en el resultado: los lugares no se eligen después del número. */
@@ -1364,8 +1386,31 @@ export const T: Record<Lang, Dict> = {
     // Seguir con la misma lista, sin quienes ya ganaron: es otro sorteo, y la ayuda del botón lo dice.
     againSinTip: "Es otro sorteo, sin quienes ya ganaron",
     againSin: "Otro premio",
-    againNueva: "Otra lista",
-    againFew: (n, eq = cuadroEsDeEquipos()) => (n === 1 ? `Queda ${eq ? "un solo equipo" : "una sola persona"} sin premio: para otro sorteo, usá otra lista.` : "Ya ganaron todos los de la lista: para otro premio, usá otra lista."),
+    // Issue 624: Cambiar lista vuelve a la lista sin quienes ya ganaron, y la línea de debajo del botón (y su ayuda) dice
+    // qué hace. En un orden de turnos o un Amigo secreto nadie ganó y el cuadro queda vacío: la línea dice eso.
+    againNueva: "Cambiar lista",
+    againNuevaTip: "Volvés a la lista sin quienes ya ganaron",
+    againNuevaTipVacia: "Empezás con la lista vacía",
+    againNuevaDice: "Volvés a la lista sin quienes ya ganaron",
+    againNuevaDiceVacia: "Empezás con la lista vacía",
+    // Issue 624: después de Cambiar lista, una lista de dos nombres o más pegada o subida sin tocar nada reemplaza a la de
+    // quienes quedaban. Lo dice una línea junto al cuadro, con la vuelta atrás.
+    listaNuevaUsada: "Se usó la lista nueva",
+    recuperarAnterior: "Recuperar la anterior",
+    empezarOtraLista: "Empezar con otra lista",
+    switchToLiveCorto: "Oficial",
+    yaGanaronSalieron: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} salieron de la lista.` : nombres.length === 1 ? `${nombres[0]} salió de la lista.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} salieron de la lista.`),
+    devolverA: (nombres) => `Devolver a la lista: ${hastaTres("es", nombres)}`,
+    sacarA: (nombres) => `Sacar de la lista: ${hastaTres("es", nombres)}`,
+    againAfuera: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron: no entran en el siguiente sorteo.` : nombres.length === 1 ? `${nombres[0]} ya ganó: no entra en el siguiente sorteo.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron: no entran en el siguiente sorteo.`),
+    cambiarSalieron: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron y salieron de la lista.` : nombres.length === 1 ? `${nombres[0]} ya ganó y salió de la lista.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron y salieron de la lista.`),
+    devolverALaLista: "Devolver a la lista",
+    yaGanaronEnLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} ganó en un sorteo anterior y está en la lista.` : `${hastaTres("es", nombres)} ganaron en un sorteo anterior y están en la lista.`),
+    sacarDeLaLista: "Sacar de la lista",
+    againFew: (n, eq = cuadroEsDeEquipos(), sinMas = false) => {
+      const accion = sinMas ? "cambiá la lista" : "tocá Cambiar lista en Más";
+      return n === 1 ? `Queda ${eq ? "un solo equipo" : "una sola persona"} sin premio: para otro sorteo, ${accion}.` : `Ya ganaron todos los de la lista: para otro premio, ${accion}.`;
+    },
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron y no están en esta lista. Quedan ${n}.` : nombres.length === 1 ? `${nombres[0]} ya ganó y no está en esta lista. Quedan ${n}.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron y no están en esta lista. Quedan ${n}.`),
     lugarDe: (n, total) => `Lugar ${n} de ${total}`,
     lugaresFijos: "Todos los lugares ya están decididos.",
@@ -3671,7 +3716,8 @@ export const T: Record<Lang, Dict> = {
     turnsResultTitle: "El orden de los turnos",
     turnsCopy: "Copiar el orden",
     turnsPie: "Nadie eligió este orden: la lista se cerró antes de que existiera el número que lo decidió.",
-    turnsAgainFew: "Ya están todos en el orden. Para otro orden, usá otra lista.",
+    turnsAgainFew: "Ya están todos en el orden. Para otro orden, tocá Cambiar lista en Más.",
+    turnsAgainFewSinMas: "Ya están todos en el orden. Para otro orden, cambiá la lista.",
     turnsHist: "{n} personas",
     turnsHistPart: "{n} personas, {k} turnos",
     // Lo de antes de sellar y las bases de un orden de turnos: nada de ganar ni de premio.
@@ -4705,8 +4751,27 @@ export const T: Record<Lang, Dict> = {
     againLeft: (n, eq = cuadroEsDeEquipos()) => `${n === 1 ? `1 ${eq ? "team" : "person"} is` : `${n} ${eq ? "teams" : "people"} are`} left without a prize.`,
     againSinTip: "A new draw, without those who already won",
     againSin: "Another prize",
-    againNueva: "Another list",
-    againFew: (n, eq = cuadroEsDeEquipos()) => (n === 1 ? `Only one ${eq ? "team" : "person"} is left without a prize: for another draw, use another list.` : "Everyone on the list has already won: for another prize, use another list."),
+    againNueva: "Change list",
+    againNuevaTip: "Back to the list without those who already won",
+    againNuevaTipVacia: "You start with an empty list",
+    againNuevaDice: "Back to the list without those who already won",
+    againNuevaDiceVacia: "You start with an empty list",
+    listaNuevaUsada: "Using the new list",
+    recuperarAnterior: "Bring back the previous one",
+    empezarOtraLista: "Start with another list",
+    switchToLiveCorto: "Live",
+    yaGanaronSalieron: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} are off the list.` : nombres.length === 1 ? `${nombres[0]} is off the list.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} are off the list.`),
+    devolverA: (nombres) => `Put back on the list: ${hastaTres("en", nombres)}`,
+    sacarA: (nombres) => `Take off the list: ${hastaTres("en", nombres)}`,
+    againAfuera: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are not in the next draw.` : nombres.length === 1 ? `${nombres[0]} already won and is not in the next draw.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are not in the next draw.`),
+    cambiarSalieron: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are off the list.` : nombres.length === 1 ? `${nombres[0]} already won and is off the list.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are off the list.`),
+    devolverALaLista: "Put back on the list",
+    yaGanaronEnLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} won an earlier draw and is on the list.` : `${hastaTres("en", nombres)} won an earlier draw and are on the list.`),
+    sacarDeLaLista: "Take off the list",
+    againFew: (n, eq = cuadroEsDeEquipos(), sinMas = false) => {
+      const accion = sinMas ? "change the list" : "tap Change list under More";
+      return n === 1 ? `Only one ${eq ? "team" : "person"} is left without a prize: for another draw, ${accion}.` : `Everyone on the list has already won: for another prize, ${accion}.`;
+    },
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are off this list. ${n} left.` : nombres.length === 1 ? `${nombres[0]} already won and is off this list. ${n} left.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are off this list. ${n} left.`),
     lugarDe: (n, total) => `Place ${n} of ${total}`,
     lugaresFijos: "Every place is already decided.",
@@ -6957,7 +7022,8 @@ export const T: Record<Lang, Dict> = {
     turnsResultTitle: "The turn order",
     turnsCopy: "Copy the order",
     turnsPie: "Nobody chose this order: the list was closed before the number that decided it existed.",
-    turnsAgainFew: "Everyone is in the order. For another order, use another list.",
+    turnsAgainFew: "Everyone is in the order. For another order, tap Change list under More.",
+    turnsAgainFewSinMas: "Everyone is in the order. For another order, change the list.",
     turnsHist: "{n} people",
     turnsHistPart: "{n} people, {k} turns",
     // What shows before sealing and the rules of a turn order: nothing about winning or prizes.

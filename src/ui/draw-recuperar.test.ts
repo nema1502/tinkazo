@@ -2,9 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Recuperar la lista anterior después de Usar otra lista (`draw.ts`). Traía la lista sellada entera, con quienes ya
- * ganaron y sin nota: un toque equivocado frente a la sala y quien ganó podía volver a ganar. Ahora trae la lista sin
- * las personas que ya salieron, la misma que habría dejado Siguiente premio.
+ * Recuperar la lista anterior (`draw.ts`). Traía la lista sellada entera, con quienes ya ganaron y sin nota: un toque
+ * equivocado frente a la sala y quien ganó podía volver a ganar. Ahora trae la lista sin las personas que ya salieron, la
+ * misma que habría dejado Siguiente premio.
+ *
+ * Desde el issue 624, Cambiar la lista deja esa lista en el cuadro y el botón no hace falta. Queda cuando el cuadro se
+ * vacía: con el resultado en duda (lo grabado no coincide), que es el camino que se prueba acá.
  */
 
 const h = vi.hoisted(() => ({ setList: vi.fn() }));
@@ -79,9 +82,12 @@ beforeEach(async () => {
 });
 
 describe("Recuperar la lista anterior", () => {
-  it("después de Usar otra lista, trae la lista sin quienes ya ganaron", async () => {
+  it("con el resultado en duda, Cambiar la lista vacía el cuadro, ofrece recuperarla y trae la lista sin quienes ya ganaron", async () => {
+    const { app } = await import("../state");
+    if (app.drawn) app.drawn.noCoincide = true;
     const { newDraw, recuperarLista } = await import("./draw");
     newDraw("otraLista");
+    expect(document.getElementById("btn-recuperar")?.style.display).toBe("");
     recuperarLista();
     expect(h.setList).toHaveBeenCalledTimes(1);
     const traida = String(h.setList.mock.calls[0]?.[0]).split("\n");
