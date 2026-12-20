@@ -8,7 +8,7 @@ import { esNoQueBloquea } from "../stellar/errores";
 import { ahoraEnLaRed, anotarLaHora, elRelojSalto, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana, ultimoEstado } from "../stellar/patrocinador";
-import { type RecargaDePrueba, asegurarSaldo, conSaldoRepuesto, saldoParaSellarYGrabar } from "./saldo-de-prueba";
+import { type RecargaDePrueba, crearRecargador, saldoParaSellarYGrabar, sinSaldoParaGrabar } from "./saldo-de-prueba";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { anotar, anotarChequeo, registroParaCopiar, saturacionReciente } from "../stellar/registro-red";
 import { limpiarDetalle } from "./anchor";
@@ -134,48 +134,114 @@ async function conElPatrocinio(d: Diagnostico): Promise<Diagnostico> {
   return { ...d, nivel: "rojo", caso: "sin-patrocinio", casos: [...d.casos, { caso: "sin-patrocinio", nivel: "rojo" }], patrocinio, motivo: `el patrocinio no cubre: ${patrocinio.motivo}` };
 }
 
-/** Cuándo se cargó sola, de fondo, cada cuenta de Google o de correo: una vez cada tanto alcanza. */
-const recargaDeFondo = new Map<string, number>();
-const ENTRE_RECARGAS_DE_FONDO_MS = 10 * 60_000;
-
 /**
  * La cuenta de Prueba, con con qué sellar y grabar el sorteo antes del toque (#625, `saldo-de-prueba.ts`). Solo en la red
  * de prueba con el grifo prendido (con `?grifo=0` quien prueba quiere ver la cuenta vacía tal cual).
  *
- * - La cuenta paga por sí misma (Varial, la de prueba): si no alcanza, se carga acá, antes de que la revisión diga nada.
- *   Si se cargó, ya no la frena el saldo. Si no se pudo, queda lo que dijo la revisión: sin saldo, la línea junto a la
- *   tecla con la acción de cargar saldo de prueba (`cargar-saldo`).
+ * La recarga nunca corre dentro de la revisión: la revisión también se espera después del toque de Sellar
+ * (`chequearAntesDeSellar`), y el grifo puede tardar o no contestar. La arrancan solo las miradas de antes del toque
+ * (`programar` y `vigilar`, con `recargarAntes`), va aparte, una a la vez por cuenta, con tope y con una pausa entre
+ * intentos (`crearRecargador`), y al terminar se vuelve a mirar.
+ *
+ * - La cuenta paga por sí misma (Varial, la de prueba) y no le alcanza para sellar: mientras se carga, la tecla lo dice
+ *   ("Cargando saldo de prueba…"). Si no se pudo, queda la línea de siempre con la acción de cargar saldo de prueba
+ *   (`cargar-saldo`), antes del toque.
  * - Paga Pollar: la cuenta no debería pagar nada, pero si Pollar no cubre una grabación, la paga la cuenta. Se carga de
- *   fondo, sin decir nada ni frenar: así esa grabación no tiene que pedirle al grifo en el medio del sorteo. Con el
- *   portero no: lo que él no cubre no lo paga la cuenta, y su cupo lo mira `conElPatrocinio`.
+ *   fondo, sin decir nada ni frenar, y solo si la cuenta ya existe (la crea Pollar). Si no se pudo y el saldo no alcanza,
+ *   la revisión lo dice en amarillo con la acción de cargar (`conSaldoDePrueba`). Con el portero no: lo que él no cubre
+ *   no lo paga la cuenta, y su cupo lo mira `conElPatrocinio`.
+ */
+const recargador = crearRecargador();
+
+/** Lo que la tecla espera, después del toque, a una recarga que ya estaba en camino. Pasado esto, se sigue sin ella. */
+export const ESPERA_DE_LA_RECARGA_EN_EL_TOQUE_MS = 8_000;
+
+/** La cuenta a la que se le está cargando saldo con la tecla tomada ("Cargando saldo de prueba…"). */
+let cargandoSola: string | null = null;
+
+const enPruebaConGrifo = (d: Diagnostico): boolean => network.name === "testnet" && grifoDisponible() && !d.sinInternet && !d.sinChequeo;
+
+/** Paga Pollar (no el portero): lo que Pollar no cubre lo paga la cuenta. */
+function rigePollar(direccion: string): boolean {
+  const estado = ultimoEstado(direccion);
+  return !estado || estado.rige === "pollar";
+}
+
+function recargaDe(lite: typeof import("../stellar/wallet-lite"), direccion: string, mirarSiExiste: boolean): RecargaDePrueba {
+  return {
+    saldo: () => lite.xlmBalance(direccion),
+    recargar: () => lite.fundWithFriendbot(direccion),
+    esperarSaldo: async (n) => (await import("./reintento")).esperarHasta(async () => (await lite.xlmBalance(direccion)) >= n, { cadaMs: 700, hastaMs: 10_000 }),
+    ...(mirarSiExiste ? { existe: () => lite.cuentaExiste(direccion) } : {}),
+  };
+}
+
+/**
+ * Lo que se sabe de la recarga, en el diagnóstico. No carga nada. Con Pollar, si la última recarga no anduvo y el saldo
+ * sigue sin alcanzar para el sello y la grabación, el aviso amarillo de `sinSaldoParaGrabar`.
  */
 async function conSaldoDePrueba(d: Diagnostico): Promise<Diagnostico> {
-  if (network.name !== "testnet" || !grifoDisponible() || d.sinInternet || d.sinChequeo) return d;
+  if (!enPruebaConGrifo(d) || d.pagador !== "patrocinado" || d.nivel === "rojo") return d;
   const s = currentSession();
-  if (!s) return d;
+  if (!s || recargador.ultimo(s.address) !== "no-se-pudo" || !rigePollar(s.address)) return d;
+  const saldo = await (await import("../stellar/wallet-lite")).xlmBalance(s.address);
+  if (saldo < 0 || saldo >= saldoParaSellarYGrabar(d.costoXlm)) return d;
+  return sinSaldoParaGrabar(d, saldo);
+}
+
+/**
+ * Antes del toque: si a la cuenta no le alcanza, arranca la recarga aparte (`conSaldoDePrueba` cuenta el resto). Devuelve
+ * si tomó la tecla para decir que está cargando: la cuenta paga por sí misma y el saldo no le alcanzaba para sellar.
+ */
+async function recargarAntes(d: Diagnostico): Promise<boolean> {
+  // Desde el toque de Sellar no arranca nada nuevo.
+  if (sellando || app.frozen || !enPruebaConGrifo(d)) return false;
+  const s = currentSession();
+  if (!s) return false;
+  const direccion = s.address;
   const necesario = saldoParaSellarYGrabar(d.costoXlm);
+  const propio = d.pagador === "propio";
+  if (propio ? d.saldoXlm === null || d.saldoXlm >= necesario : d.nivel === "rojo" || !rigePollar(direccion)) return false;
   const lite = await import("../stellar/wallet-lite");
-  const recarga: RecargaDePrueba = {
-    saldo: () => lite.xlmBalance(s.address),
-    recargar: () => lite.fundWithFriendbot(s.address),
-    esperarSaldo: async (n) => (await import("./reintento")).esperarHasta(async () => (await lite.xlmBalance(s.address)) >= n, { cadaMs: 700, hastaMs: 10_000 }),
-  };
-  if (d.pagador === "propio") {
-    if (d.saldoXlm === null || d.saldoXlm >= necesario) return d;
-    const r = await asegurarSaldo(necesario, recarga, d.saldoXlm);
-    anotar({ red: network.name, paso: "cargar-saldo", accion: "recarga-sola", final: r });
-    return r === "recargada" ? conSaldoRepuesto(d, null) : d;
+  if (sellando || app.frozen) return false;
+  const enVuelo = recargador.pedir(direccion, necesario, recargaDe(lite, direccion, !propio), propio ? d.saldoXlm : undefined);
+  if (!enVuelo) return false;
+  const tomaLaTecla = propio && d.nivel === "rojo" && d.caso === "sin-saldo" && vista.tipo !== "confirmar";
+  if (tomaLaTecla) {
+    cargandoSola = direccion;
+    ver({ tipo: "ocupado", texto: t("redCargando"), p: null });
   }
-  if (d.nivel === "rojo") return d;
-  const estado = ultimoEstado(s.address);
-  if (estado && estado.rige !== "pollar") return d;
-  if (Date.now() - (recargaDeFondo.get(s.address) ?? -Infinity) < ENTRE_RECARGAS_DE_FONDO_MS) return d;
-  recargaDeFondo.set(s.address, Date.now());
-  void asegurarSaldo(necesario, recarga).then(
-    (r) => void anotar({ red: network.name, paso: "cargar-saldo", accion: "recarga-de-fondo", final: r }),
-    () => undefined,
-  );
-  return d;
+  void enVuelo.then((r) => {
+    anotar({ red: network.name, paso: "cargar-saldo", accion: propio ? "recarga-sola" : "recarga-de-fondo", final: r });
+    if (cargandoSola === direccion) {
+      cargandoSola = null;
+      // Se cargó: la tecla vuelve a ser la de sellar mientras se mira de nuevo. Si no, la línea de siempre, con su acción.
+      if (vista.tipo === "ocupado" && !sellando) {
+        if (r === "recargada") ver({ tipo: "nada" });
+        else void mostrar(d, "panel");
+      }
+    }
+    // Lo medido ya no dice lo de ahora: se vuelve a mirar, antes del toque.
+    if (r === "recargada" || r === "no-se-pudo") {
+      chequeo.olvidar();
+      programar();
+    }
+  });
+  return tomaLaTecla;
+}
+
+/**
+ * Después del toque: si había una recarga en camino, se la espera un rato corto y conocido. Devuelve si la cuenta quedó
+ * cargada (lo medido antes ya no vale). Nunca carga nada.
+ */
+async function esperarLaRecargaEnCamino(): Promise<boolean> {
+  const s = currentSession();
+  const enVuelo = s ? recargador.enVuelo(s.address) : null;
+  if (!enVuelo) return false;
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const r = await Promise.race([enVuelo, new Promise<null>((listo) => (reloj = setTimeout(() => listo(null), ESPERA_DE_LA_RECARGA_EN_EL_TOQUE_MS)))]);
+  clearTimeout(reloj);
+  return r === "recargada";
 }
 
 async function medirDeVerdad(): Promise<Diagnostico> {
@@ -417,7 +483,10 @@ function pintar(): void {
 
 /** Lo que se ve es el motivo de un sello que no entró, que la red no explica: sin quien pague, sin saldo o costo alto. */
 const esMotivoDelSello = (): boolean =>
-  (vista.tipo === "panel" || vista.tipo === "respuesta") && (vista.p.caso === "sin-patrocinio" || vista.p.caso === "sin-saldo" || vista.p.caso === "costo-alto");
+  (vista.tipo === "panel" || vista.tipo === "respuesta") &&
+  (vista.p.caso === "sin-patrocinio" || vista.p.caso === "sin-saldo" || vista.p.caso === "costo-alto") &&
+  // El aviso amarillo de la cuenta sin saldo para guardar el sorteo es de la revisión: se vuelve a mirar y se va solo.
+  !(vista.p.nivel === "amarillo" && vista.p.frase === "redSinSaldoGrabar");
 
 /** Qué se está viendo ahora (después de un `await`, otra parte pudo haberlo cambiado). */
 const tipoDeVista = (): Vista["tipo"] => vista.tipo;
@@ -569,6 +638,9 @@ function hacer(a: AccionRed): void {
     case "sellar-con-mi-cuenta":
       void (async () => {
         if (actual?.p.cargaPrevia && !(await cargarSaldoDePrueba())) return volver(t("friendbotFailed"));
+        // Sin sorteos del mes, el portero no grabaría el sorteo de este sello: la grabación también la paga la cuenta, o
+        // quedaría un sello que no se graba (`sortear-propio.ts`, que `draw.ts` lee al sortear).
+        if (actual?.d.patrocinio?.que === "sorteos") (await import("./sortear-propio")).elegirPagarConMiCuenta();
         anotar({ red: network.name, paso: "pagar-propio", accion: NOMBRE_DE_ACCION[a] });
         ver({ tipo: "nada" });
         await sellarFn?.({ saltarChequeo: true, pagarConMiCuenta: true });
@@ -634,11 +706,17 @@ export async function chequearAntesDeSellar(): Promise<boolean> {
   queriaSellar();
   let d: Diagnostico;
   try {
+    // Después del toque no se carga nada: a lo sumo se espera un rato corto la recarga que ya estaba en camino.
+    const recargada = await esperarLaRecargaEnCamino();
     // Lo medido hace menos de un minuto alcanza, salvo que el reloj del aparato haya cambiado en el medio.
-    d = await chequeo.verificar({ forzar: elRelojSalto() });
+    d = await chequeo.verificar({ forzar: elRelojSalto() || recargada });
   } catch {
     return true;
   }
+  // Un aviso de saldo que no se vio antes del toque no aparece ahora: no frena, y desde el toque no aparece nada nuevo
+  // (docs/ux.md, principio 9).
+  const yaSeVeia = (vista.tipo === "panel" || vista.tipo === "respuesta") && vista.p.frase === "redSinSaldoGrabar";
+  if (d.nivel === "amarillo" && d.caso === "sin-saldo" && d.pagador === "patrocinado" && !yaSeVeia) return true;
   const p = await mostrar(d, "panel");
   if (p.nivel === "rojo") {
     sellando = false;
@@ -803,6 +881,8 @@ function programar(): void {
       // No pisa "sellar": al fallar el sello, la lista se vuelve a dibujar y este chequeo corre solo; la persona
       // sigue queriendo sellar, y si la red vuelve se sigue (`volverAMirar`).
       if (origen !== "sellar") origen = "chequeo";
+      // Antes del toque, la cuenta de Prueba se carga si no le alcanza. Si la tecla dice que está cargando, no se pisa.
+      if (await recargarAntes(d)) return;
       // Solo se muestra si no es verde; el "está bien" es del botón.
       if (d.nivel === "verde" && tipoDeVista() === "respuesta") return;
       await mostrar(d, "panel");
@@ -823,7 +903,8 @@ function vigilar(porPedido = true): void {
     // El motivo de un sello que no entró (sin quien pague, sin saldo, costo alto) y su acción se quedan: no son de la red.
     if (esMotivoDelSello()) return;
     if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) return;
-    void chequeo.verificar({ forzar: true }).then((nuevo) => {
+    void chequeo.verificar({ forzar: true }).then(async (nuevo) => {
+      if (await recargarAntes(nuevo)) return;
       if (nuevo.nivel !== "verde") void mostrar(nuevo, "panel");
       else {
         if (vista.tipo === "panel") ver({ tipo: "nada" });

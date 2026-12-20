@@ -17,7 +17,7 @@ interface Pedido {
   init?: { method?: string; body?: string };
 }
 
-function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number } = {}) {
+function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSinRespuesta?: boolean } = {}) {
   const pedidos: Pedido[] = [];
   let preguntas = 0;
   const fetchFn = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
@@ -28,6 +28,7 @@ function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number } = {}) 
       if (preguntas <= (o.cuentaTras ?? 0)) return { ok: false, status: 404, json: async () => ({}) };
       return { ok: true, status: 200, json: async () => ({ sequence: "4242" }) };
     }
+    if (url === `${HZ}/transactions` && init?.method === "POST" && o.envioSinRespuesta) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (url === `${HZ}/transactions` && init?.method === "POST") return { ok: (o.envio ?? 200) < 300, status: o.envio ?? 200, json: async () => ({}) };
     return { ok: false, status: 404, json: async () => ({}) };
   });
@@ -85,5 +86,12 @@ describe("recargarCuentaExistente", () => {
   it("si el pago no entra, lanza", async () => {
     const m = mundo({ envio: 400 });
     await expect(recargarCuentaExistente(DESTINO, opciones(m.fetchFn))).rejects.toThrow(/pago/);
+  });
+
+  it("un 504 del pago, o un pago sin respuesta a tiempo, no es un no: el pago sigue en camino y se espera el saldo", async () => {
+    await expect(recargarCuentaExistente(DESTINO, opciones(mundo({ envio: 504 }).fetchFn))).resolves.toBeUndefined();
+    const m = mundo({ envioSinRespuesta: true });
+    await expect(recargarCuentaExistente(DESTINO, opciones(m.fetchFn))).resolves.toBeUndefined();
+    expect(m.pedidos.some((p) => p.url === `${HZ}/transactions`)).toBe(true);
   });
 });

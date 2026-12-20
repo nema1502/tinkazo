@@ -177,6 +177,12 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
   if (d.nivel === "verde" || !d.caso || d.sinInternet || d.sinChequeo) return sinPanel();
 
   if (d.nivel === "amarillo") {
+    // Una cuenta de Google o de correo en Prueba a la que no se le pudo cargar saldo (#625): el sello lo cubre Pollar, la
+    // grabación quizá no. Se dice antes del toque, con cargar saldo de prueba como única acción de la caja. No frena.
+    if (d.caso === "sin-saldo" && d.pagador === "patrocinado") {
+      const conGrifo = c.red === "testnet" && c.grifo && c.sinPagoPropio !== true;
+      return { ...sinPanel(), nivel: "amarillo", caso: d.caso, frase: "redSinSaldoGrabar", secundarias: conGrifo ? ["cargar-saldo"] : [] };
+    }
     return {
       ...sinPanel(),
       nivel: "amarillo",

@@ -174,7 +174,8 @@ export async function fundWithFriendbot(address: string): Promise<void> {
   const grifo = network.friendbotUrl;
   if (!grifo || grifoApagado) return;
   try {
-    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`);
+    // Con tope: un grifo que no contesta no puede dejar colgado a quien espera la carga.
+    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`, { signal: AbortSignal.timeout(TOPE_DEL_GRIFO_MS) });
     if (res.status === 400) {
       // "La cuenta ya existe": el grifo no le puso nada, y se la carga por la puente.
       const { recargarCuentaExistente } = await import("./recarga-de-prueba");
@@ -184,6 +185,23 @@ export async function fundWithFriendbot(address: string): Promise<void> {
     if (!res.ok) throw new Error(`friendbot ${res.status}`);
   } catch (e) {
     throw new Error(WALLET_ERRORS.friendbot, { cause: e });
+  }
+}
+
+/** Cuánto se espera la primera respuesta del grifo. */
+export const TOPE_DEL_GRIFO_MS = 20_000;
+
+/**
+ * Si la cuenta ya existe en la red: `false` con el 404 de Horizon, `null` si no se sabe. Sirve para no pedirle al grifo
+ * que cree una cuenta de Google o de correo que Pollar todavía está creando.
+ */
+export async function cuentaExiste(address: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(`${horizonBase()}/accounts/${encodeURIComponent(address)}`, { signal: AbortSignal.timeout(12_000) });
+    if (res.status === 404) return false;
+    return res.ok ? true : null;
+  } catch {
+    return null;
   }
 }
 

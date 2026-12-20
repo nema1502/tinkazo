@@ -39,7 +39,15 @@ describe("fundWithFriendbot", () => {
     const w = await cargar("");
     await w.fundWithFriendbot(DIR);
     expect(fetchFalso).toHaveBeenCalledTimes(1);
-    expect(fetchFalso).toHaveBeenCalledWith(`${FB}/?addr=${DIR}`);
+    expect(fetchFalso).toHaveBeenCalledWith(`${FB}/?addr=${DIR}`, expect.anything());
+  });
+
+  it("el primer pedido al grifo lleva tope: un grifo que no contesta no deja a nadie esperando para siempre", async () => {
+    const w = await cargar("");
+    await w.fundWithFriendbot(DIR);
+    const init = fetchFalso.mock.calls[0]?.[1] as { signal?: unknown } | undefined;
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    expect(w.TOPE_DEL_GRIFO_MS).toBeLessThanOrEqual(20_000);
   });
 
   it("?grifo=0: no hace nada y no llama a la red", async () => {
@@ -94,11 +102,31 @@ describe("fundWithFriendbot", () => {
     expect(fetchFalso.mock.calls.some((c) => String(c[0]).endsWith("/transactions"))).toBe(false);
   });
 
+  it("un grifo que se pasa del tope es un error, no una espera sin fin", async () => {
+    fetchFalso.mockRejectedValueOnce(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    const w = await cargar("");
+    await expect(w.fundWithFriendbot(DIR)).rejects.toThrow("friendbot-failed");
+  });
+
   it("un 500 o un corte de red sí lo son", async () => {
     const w = await cargar("");
     fetchFalso.mockResolvedValueOnce({ ok: false, status: 500 });
     await expect(w.fundWithFriendbot(DIR)).rejects.toThrow("friendbot-failed");
     fetchFalso.mockRejectedValueOnce(new Error("Failed to fetch"));
     await expect(w.fundWithFriendbot(DIR)).rejects.toThrow("friendbot-failed");
+  });
+});
+
+describe("cuentaExiste", () => {
+  it("el 404 de Horizon es que todavía no existe, el 200 que sí, y lo demás no se sabe", async () => {
+    const w = await cargar("");
+    fetchFalso.mockResolvedValueOnce({ ok: false, status: 404 });
+    expect(await w.cuentaExiste(DIR)).toBe(false);
+    fetchFalso.mockResolvedValueOnce({ ok: true, status: 200 });
+    expect(await w.cuentaExiste(DIR)).toBe(true);
+    fetchFalso.mockResolvedValueOnce({ ok: false, status: 503 });
+    expect(await w.cuentaExiste(DIR)).toBeNull();
+    fetchFalso.mockRejectedValueOnce(new Error("Failed to fetch"));
+    expect(await w.cuentaExiste(DIR)).toBeNull();
   });
 });

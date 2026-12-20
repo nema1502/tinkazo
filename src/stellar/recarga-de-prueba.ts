@@ -63,7 +63,9 @@ export async function recargarCuentaExistente(destino: string, o: OpcionesDeReca
   }
   if (secuencia === null) throw new Error("recarga: la cuenta puente no aparece");
 
-  // 3. El pago de la puente a la cuenta, firmado con la llave de la puente. Horizon contesta cuando ya entró.
+  // 3. El pago de la puente a la cuenta, firmado con la llave de la puente. Horizon contesta cuando ya entró. Con un 504,
+  // o sin respuesta a tiempo, el pago no entró todavía pero sigue en camino: no se lo da por perdido, y quien llama
+  // espera a ver el saldo (`esperarSaldo` en `saldo-de-prueba.ts`, la espera de `conFondos` en `anchor.ts`).
   const tx = new TransactionBuilder(new Account(puente, secuencia), { fee: COMISION_DEL_PAGO, networkPassphrase: o.passphrase })
     .addOperation(Operation.payment({ destination: destino, asset: Asset.native(), amount: MONTO_DE_RECARGA_XLM }))
     .setTimeout(120)
@@ -74,6 +76,7 @@ export async function recargarCuentaExistente(destino: string, o: OpcionesDeReca
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ tx: tx.toXDR() }).toString(),
     ...conTope(30_000),
-  });
-  if (!envio.ok) throw new Error(`recarga: el pago no entró (${envio.status})`);
+  }).catch(() => null);
+  if (envio === null) return;
+  if (!envio.ok && envio.status !== 504) throw new Error(`recarga: el pago no entró (${envio.status})`);
 }
