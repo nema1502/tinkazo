@@ -80,10 +80,13 @@ const fragmento = (datos) => `#espectador=${Buffer.from(JSON.stringify({ v: 1, .
 const SIN_SCROLL_X = "document.documentElement.scrollWidth <= innerWidth + 1";
 
 async function pestana(browser, { ancho, alto, dpr = 1, celular = false, tema = "dark" }) {
-  const page = await browser.open("about:blank");
+  // Cada una en su propia ventana (issue 650): dos pestañas de la misma ventana no se dibujan a la vez, y la sala, atrás, recibía
+  // cerca de un cuadro por segundo. El primer show va con horario y no lo notaba, pero el de Siguiente premio avanza por cuadros
+  // y corría a un quinto de su velocidad.
+  const page = await browser.open("about:blank", { ventana: true });
   await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: dpr, mobile: celular, screenWidth: ancho, screenHeight: alto });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }] });
-  // Las dos pestañas corren a la vez: ninguna se toma por escondida (los juegos se dibujan con cada cuadro).
+  // Además, ninguna se toma por escondida ni pierde el foco cuando la otra lo toma.
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => undefined);
   return page;
 }

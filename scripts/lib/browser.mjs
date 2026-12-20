@@ -308,11 +308,31 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
   }
 
   const sockets = [];
+  /** Una pestaña en una ventana nueva: se la pide al navegador entero (Target.createTarget) y se busca su dirección de DevTools. */
+  async function pestanaEnVentanaPropia() {
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    const nav = new WebSocket(version.webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      nav.addEventListener("open", res);
+      nav.addEventListener("error", rej);
+    });
+    sockets.push(nav);
+    const { targetId } = await new CDP(nav).send("Target.createTarget", { url: "about:blank", newWindow: true });
+    const lista = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    const target = lista.find((t) => t.id === targetId);
+    if (!target) throw new Error("Chrome no mostró la ventana nueva");
+    return target;
+  }
   return {
     /** El proceso de este Chrome: para cerrarlo con todos sus hijos por su número, nunca por su nombre. */
     pid: proc.pid,
-    async open(url) {
-      const target = await (
+    /**
+     * Abre una pestaña nueva. Con `{ ventana: true }` va en su propia ventana: dos pestañas de la misma ventana del Chrome sin
+     * ventana no se dibujan a la vez, y la de atrás recibe cerca de un cuadro por segundo aunque diga que está a la vista
+     * (issue 650). Un auditor que mira dos páginas a la vez (la sala y el celular) las abre así.
+     */
+    async open(url, { ventana = false } = {}) {
+      const target = ventana ? await pestanaEnVentanaPropia() : await (
         await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })
       ).json();
       const ws = new WebSocket(target.webSocketDebuggerUrl);
