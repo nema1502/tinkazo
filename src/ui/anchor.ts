@@ -202,13 +202,18 @@ export async function margenParaAprobar(): Promise<number> {
  * La comisión de este sello la va a pagar el portero del patrocinio (`workers/patrocinio`): la cuenta
  * manda sola (Pollar), la persona no eligió pagar con su cuenta y el portero dice que rige él. Es lo
  * mismo que decide `submitElsewhere` al mandar (`elegirPatrocinador`), preguntado antes de elegir la
- * ronda: ese camino tarda más y la ronda nace con más margen (`MARGEN_CON_PORTERO_S`). Lo que se
- * supo de `/cupo` vale 15 s y el chequeo de antes de sellar acaba de preguntarlo, así que casi
- * siempre no hay otra consulta. Ante la duda (sin respuesta, un error) no: queda el margen de siempre.
+ * ronda: ese camino tarda más y la ronda nace con más margen (`MARGEN_CON_PORTERO_S`). Se decide
+ * con lo último que se supo de `/cupo` para esta cuenta, que el chequeo de la red pregunta con la
+ * página quieta: el toque no le vuelve a preguntar (#576). Solo sin nada sabido se le pregunta. Quien
+ * paga de verdad lo vuelve a decidir `elegirPatrocinador` al mandar: esto mueve solo el margen. Ante
+ * la duda (sin respuesta, un error) no: queda el margen de siempre.
  */
 export async function pagaElPortero(
   opciones: OpcionesDeSello = {},
-  consultar: (g: string) => Promise<{ rige: string }> = async (g) => (await import("../stellar/patrocinador")).estadoDelPatrocinio(g),
+  consultar: (g: string) => Promise<{ rige: string }> = async (g) => {
+    const p = await import("../stellar/patrocinador");
+    return p.ultimoEstado(g) ?? p.estadoDelPatrocinio(g);
+  },
 ): Promise<boolean> {
   if (opciones.pagarConMiCuenta) return false;
   try {
