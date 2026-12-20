@@ -4,6 +4,10 @@ import { listaBloqueada } from "./participants";
 import { actualizarPaso } from "./siguiente";
 import { vitrinaActiva } from "./vitrina/bandera";
 import type { Vitrina } from "./vitrina/vitrina";
+import { enStand } from "../ensayo-modo";
+import { sorteoDeCampana } from "./sorteo-de-campana";
+import { fijoPorCampana } from "./ganadores";
+import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 
 /**
  * La ficha del sorteo: lo que se abre y se cierra (16 de diciembre de 2026).
@@ -154,10 +158,11 @@ export interface ElegirDeLaVitrina {
   /** Pone el juego que elige el código, sin marcarlo como elegido a mano (`setGame` de freeze.ts). */
   poner: (g: Game) => void;
   /**
-   * Lo que haría el sello con `n` personas y lo escrito ahora (`queHariaElSello` de freeze.ts): si es un orden de turnos y qué
-   * juego pondría, o `null` si ya se eligió uno a mano y el sello no lo cambia.
+   * Lo que haría el sello con `n` personas y lo escrito ahora (`queHariaElSello` de freeze.ts): si es un orden de turnos, qué
+   * juego pondría, o `null` si ya se eligió uno a mano y el sello no lo cambia, y el premio que sellaría (con él se reconoce
+   * un Amigo secreto, que no va de a uno).
    */
-  alSellar: (n: number) => { turnos: boolean; juego: Game | null };
+  alSellar: (n: number) => { turnos: boolean; juego: Game | null; premio: string };
 }
 
 /** Cómo elige la vitrina, si está prendida. Lo pasa main.ts con `conectarVitrina`, antes de `iniciarFicha`. */
@@ -168,7 +173,7 @@ let cargandoLaVitrina = false;
 /** Si el juego entra para la lista de ahora: la vitrina lo pregunta cada vez, y la lista cambia. */
 let entraAhora: (g: Game) => boolean = () => true;
 /** El sorteo que se está armando, para la frase de la carta: la misma regla que dirá la tarjeta del show. */
-let sorteoAhora = { personas: 2, premios: 1, turnos: false };
+let sorteoAhora = { personas: 2, premios: 1, turnos: false, deAUno: false, stand: false };
 /** Poner el juego del sello vuelve a pintar la escena (`tinkazo:juego`): esa segunda vuelta no hace falta. */
 let pintandoLaVitrina = false;
 
@@ -199,10 +204,15 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
   const premios = Math.min(ganan, Math.max(n, 1));
   const sello = acciones.alSellar(personas);
   const turnos = sello.turnos;
+  // Los premios de a uno: como el sello y el show, cada lugar se juega en su propio show, con la misma regla del sorteo
+  // (`premios-de-a-uno.ts`). En una campaña, un Amigo secreto, el ensayo o el stand van todos juntos.
+  const deCampana = fijoPorCampana() || sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? "");
+  const deAUno = losPremiosVanDeAUno({ personas, premios, premio: sello.premio, turnos, deCampana });
   const juegos = recomendar(personas, premios, turnos).games;
   const entra = (g: Game): boolean => juegos.some((r) => r.game === g && r.fits !== false && !r.apagado);
   entraAhora = entra;
-  sorteoAhora = { personas, premios, turnos };
+  // En el stand la frase es la de quién sale, como la tarjeta de la ronda.
+  sorteoAhora = { personas, premios, turnos, deAUno, stand: enStand() };
   if (!listaBloqueada() && !app.drawn) {
     const g = sello.juego ?? (entra(app.game) ? app.game : juegoPorDefecto(personas, premios, turnos));
     if (g !== app.game) acciones.poner(g);

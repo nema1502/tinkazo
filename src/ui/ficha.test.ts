@@ -397,7 +397,9 @@ describe("la vitrina de juegos en la escena (#626)", () => {
    * anotan quién eligió. El sello, como `queHariaElSello` de freeze.ts (probada en vitrina-sello.test.ts): después de elegir a
    * mano no cambia nada, y si no, pone el de siempre para la lista, o el que diga `sello.juego` (el de Siguiente premio).
    */
-  const montarConVitrina = async (sello: { juego?: Game; turnos?: boolean; avisa?: boolean } = {}): Promise<{ app: App; elegidos: string[]; puestos: string[] }> => {
+  const montarConVitrina = async (
+    sello: { juego?: Game; turnos?: boolean; avisa?: boolean; premio?: string } = {},
+  ): Promise<{ app: App; elegidos: string[]; puestos: string[] }> => {
     const elegidos: string[] = [];
     const puestos: string[] = [];
     const estado: { app?: App } = {};
@@ -417,7 +419,7 @@ describe("la vitrina de juegos en la escena (#626)", () => {
       },
       alSellar: (n) => {
         const turnos = sello.turnos ?? false;
-        return { turnos, juego: aMano ? null : (sello.juego ?? juegoPorDefecto(n, 1, turnos)) };
+        return { turnos, juego: aMano ? null : (sello.juego ?? juegoPorDefecto(n, 1, turnos)), premio: sello.premio ?? "" };
       },
     });
     estado.app = (await import("../state")).app;
@@ -536,6 +538,45 @@ describe("la vitrina de juegos en la escena (#626)", () => {
     await vi.waitFor(() => expect(escena().dataset.juego).toBe("wheel"));
     expect(app.game).toBe("wheel");
     expect(escena().querySelector(".vit-actual .vit-frase")?.textContent).toBe(String(T.es.gcWheelOrden));
+  });
+
+  it("con tres premios de a uno, la vitrina dice la regla de un lugar y no la de todos juntos", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    await montarConVitrina({ juego: "sapo" });
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    await vi.waitFor(() => expect(escena().dataset.juego).toBe("sapo"));
+    $("nw-mas").click();
+    $("nw-mas").click();
+    await vi.waitFor(() => expect(escena().querySelector(".vit-actual .vit-frase")?.textContent).toBe(String(T.es.gcSapo)));
+  });
+
+  it("con un Amigo secreto escrito y ganan todos, la vitrina no promete premios de a uno, como el sorteo", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    await montarConVitrina({ juego: "sapo", premio: "Amigo secreto" });
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    await vi.waitFor(() => expect(escena().dataset.juego).toBe("sapo"));
+    $("nw-mas").click();
+    $("nw-mas").click();
+    // La misma regla del sorteo (`premios-de-a-uno.ts`): un Amigo secreto no va de a uno, y la frase no es la de un lugar.
+    await vi.waitFor(() => expect(escena().querySelector(".vit-actual .vit-frase")?.textContent).toBe(String(T.es.gcSapoMany)));
+  });
+
+  it("en el stand la vitrina dice quién sale, la regla de la tarjeta de la ronda, con uno y con varios", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    await montarConVitrina({ juego: "sapo" });
+    sessionStorage.setItem("tinkazo.stand", "1");
+    try {
+      escribir("Ana\nBeto\nCarla");
+      await conVitrina();
+      await vi.waitFor(() => expect(escena().querySelector(".vit-actual .vit-frase")?.textContent).toBe(String(T.es.gcStandSapo)));
+      $("nw-mas").click();
+      $("nw-mas").click();
+      await vi.waitFor(() => expect(escena().querySelector(".vit-actual .vit-frase")?.textContent).toBe(String(T.es.gcStandSapoMany)));
+    } finally {
+      sessionStorage.removeItem("tinkazo.stand");
+    }
   });
 
   it("después de Siguiente premio, la vitrina muestra el juego que sigue en la rotación, el mismo que pondrá el sello", async () => {

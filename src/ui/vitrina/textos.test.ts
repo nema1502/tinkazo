@@ -42,11 +42,13 @@ describe("los textos de la vitrina de juegos", () => {
     }
   });
 
-  it("la frase de cada juego también existe en un orden de turnos y con varios premios, en los dos idiomas", () => {
+  it("la frase de cada juego también existe en un orden de turnos, con varios premios y en el stand, en los dos idiomas", () => {
     for (const g of SELECTOR) {
-      for (const [personas, premios, turnos] of [[5, 5, true], [8, 3, false], [40, 5, false]] as const) {
-        const clave = claveReglaDelSorteo(g, personas, premios, turnos);
-        for (const l of IDIOMAS) expect(typeof T[l][clave], `${l} ${g} ${clave}`).toBe("string");
+      for (const [personas, premios, turnos] of [[5, 5, true], [8, 3, false], [40, 5, false], [8, 1, false]] as const) {
+        for (const stand of [false, true]) {
+          const clave = claveReglaDelSorteo(g, personas, premios, turnos, stand);
+          for (const l of IDIOMAS) expect(typeof T[l][clave], `${l} ${g} ${clave}`).toBe("string");
+        }
       }
     }
   });

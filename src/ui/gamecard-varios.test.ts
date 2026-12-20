@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
-import { T, setLang } from "../i18n";
+import { T, setLang, t } from "../i18n";
 import type { Game } from "../state";
-import { NOMBRE, REGLA, showGameCard } from "./gamecard";
+import { NOMBRE, REGLA, claveReglaDelSorteo, showGameCard } from "./gamecard";
 import { SELECTOR } from "./recomendar";
+
+const motor = vi.hoisted(() => ({ webgl: true }));
+vi.mock("../games/webgl", () => ({ hasWebGL: () => motor.webgl }));
 
 /**
  * La tarjeta de cómo se juega con uno, dos y cinco premios, en los dos idiomas y para cada juego: lo que la sala lee
@@ -40,7 +43,10 @@ function leer(juego: Game, premios: number): Leido {
 
 afterEach(() => {
   setLang("es");
+  motor.webgl = true;
+  history.replaceState(null, "", "/");
   document.body.style.overflow = "";
+  document.querySelectorAll(".game-card").forEach((e) => e.remove());
 });
 
 describe("la tarjeta de cómo se juega no muestra una clave cruda", () => {
@@ -115,6 +121,54 @@ describe("la regla de varios premios", () => {
       expect(v.regla, juego).toBe(T.es[REGLA[juego] as string]);
       expect(v.extras, juego).toEqual([T.es.gcPrizesNote(5)]);
     }
+  });
+
+  // El show de un lugar con los premios de a uno (Premio 2 de 3) se prueba por el camino de verdad, con lo que le pasa
+  // draw.ts a la tarjeta: draw-tarjeta-de-un-lugar.test.ts.
+
+  it("en el stand, la regla de la vitrina es la misma que dice la tarjeta de la ronda, para cada juego, con uno, dos y cinco", () => {
+    for (const lang of ["es", "en"] as const) {
+      setLang(lang);
+      const distintas: string[] = [];
+      for (const juego of TODOS) {
+        for (const quienes of [1, 2, 5]) {
+          const tarjeta = showGameCard(juego, 18, quienes, 0, undefined, "", undefined, false, undefined, true);
+          try {
+            const regla = document.querySelector(".gc-regla")?.textContent ?? "";
+            const vitrina = t(claveReglaDelSorteo(juego, 18, quienes, false, true));
+            if (vitrina !== regla) distintas.push(`${lang} ${juego} ${quienes}: vitrina "${vitrina}", tarjeta "${regla}"`);
+          } finally {
+            tarjeta.hide();
+            document.querySelectorAll(".game-card").forEach((e) => e.remove());
+          }
+        }
+      }
+      expect(distintas).toEqual([]);
+    }
+    // Lo que dice en concreto: el sapo cuenta a cada uno que sale, el trompo dice el de la ronda y un juego sin texto del stand,
+    // la línea general. Un orden de turnos en el stand sigue siendo un orden, como en la tarjeta.
+    expect(claveReglaDelSorteo("sapo", 18, 3, false, true)).toBe("gcStandSapoMany");
+    expect(claveReglaDelSorteo("sapo", 18, 1, false, true)).toBe("gcStandSapo");
+    expect(claveReglaDelSorteo("trompo", 18, 3, false, true)).toBe("gcStandTrompo");
+    expect(claveReglaDelSorteo("wheel", 18, 3, false, true)).toBe("gcStandWheel");
+    expect(claveReglaDelSorteo("luz", 18, 1, false, true)).toBe("gcStandGeneral");
+    expect(claveReglaDelSorteo("wheel", 5, 5, true, true)).toBe("gcWheelOrden");
+  });
+
+  it("la regla de la ruleta de la vitrina mira el motor: WebGL y ?motor=clasico, como la herramienta", () => {
+    motor.webgl = true;
+    history.replaceState(null, "", "/");
+    expect(claveReglaDelSorteo("wheel", 18, 3, false)).toBe("gcWheelMany");
+    expect(claveReglaDelSorteo("wheel", 18, 5, false)).toBe("gcWheelPodio");
+    history.replaceState(null, "", "/?motor=clasico");
+    expect(claveReglaDelSorteo("wheel", 18, 3, false)).toBe("gcWheel");
+    expect(claveReglaDelSorteo("wheel", 18, 5, false)).toBe("gcWheel");
+    history.replaceState(null, "", "/");
+    motor.webgl = false;
+    expect(claveReglaDelSorteo("wheel", 18, 3, false)).toBe("gcWheel");
+    motor.webgl = true;
+    // Un orden de turnos no mira el motor.
+    expect(claveReglaDelSorteo("wheel", 5, 5, true)).toBe("gcWheelOrden");
   });
 });
 

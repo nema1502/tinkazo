@@ -48,6 +48,13 @@ html[data-theme="dark"] .vitrina .sel-cla { display: none; }
 /* Las chispas de la carta quieta: pocas, suaves y con los colores de la marca. */
 .vitrina .vit-chispas { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .vitrina .vit-chispas i { position: absolute; left: var(--x); top: var(--y); width: 7px; height: 7px; border-radius: 50%; background: var(--c); opacity: 0; animation: vit-chispa 5.4s ease-in-out var(--d) infinite; }
+/* Con la vitrina quieta, la página escondida, la vitrina fuera de la vista y durante el sorteo, la portada no respira ni suben chispas. */
+.vitrina.vit-quieta .vit-marco img,
+.vitrina.vit-quieta .vit-chispas i,
+.vitrina.vit-pausa .vit-marco img,
+.vitrina.vit-pausa .vit-chispas i,
+body[data-show] .vitrina .vit-marco img,
+body[data-show] .vitrina .vit-chispas i { animation-play-state: paused; }
 
 /* El cambio: la que se va sale hacia el costado como una carta, la nueva entra desde el otro lado con un rebote corto. */
 .vitrina .vit-quitando { z-index: 0; pointer-events: none; }

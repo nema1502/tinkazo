@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { T } from "../i18n";
+import type { Game } from "../state";
+
+/**
+ * La tarjeta del show de un lugar por el camino de verdad (issue #630): Siguiente premio (`siguientePremio` en draw.ts) con
+ * tres premios iguales que van de a uno, después de mostrar el primero. El show es el del lugar 2 de 3, y la tarjeta recibe
+ * lo que le pasa `abrirTarjeta` desde `playGame`: su regla tiene que ser la de un ganador, la de ese show, y no la de todos
+ * los premios del sorteo. Lo demás que importa draw.ts se reemplaza como en cortina-turnos.test.ts.
+ */
+
+const h = vi.hoisted(() => ({ pixi: true }));
+
+vi.mock("../protocol/quicknet", async (orig) => ({ ...(await orig<typeof import("../protocol/quicknet")>()), fetchRound: async () => null }));
+vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => true }));
+vi.mock("./anchor", () => ({
+  cuentaPatrocinada: async () => true,
+  drawOnChain: async () => ({ winners: [0], randomness: "00" }),
+  escribirError: async () => undefined,
+  existenciaDelSorteo: async () => null,
+  limpiarDetalle: () => undefined,
+  readDraw: async () => null,
+  showTxStatus: () => undefined,
+  stepLabel: (paso: string) => paso,
+}));
+vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => false }));
+vi.mock("./freeze", () => ({
+  alElegirDespuesDelResultado: () => undefined,
+  irAlSelectorParaOtro: () => undefined,
+  juegoParaVerDeNuevo: () => undefined,
+  marcarShow: () => undefined,
+  pintarNotaDelJuego: () => undefined,
+  rotarJuego: () => undefined,
+  secondsToRound: () => 0,
+  unfreeze: () => undefined,
+}));
+vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => null }));
+vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => undefined }));
+vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
+vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
+vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
+// El motor nuevo o el de respaldo, según el caso. El juego nunca termina: la prueba solo lee la tarjeta.
+vi.mock("../games/engine", () => ({ usePixi: () => h.pixi }));
+vi.mock("../games/pixi", () => ({ playPixi: async () => true }));
+vi.mock("../games/race", () => ({ stadiumRace: () => undefined }));
+vi.mock("../games/lore", () => ({ loreFor: () => null }));
+vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
+vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
+vi.mock("../sound", () => ({ beep: () => undefined, note: () => 0, sonidoDelJuego: () => "" }));
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, verError: () => undefined }));
+vi.mock("../contar", () => ({ contar: () => false, contarPractica: () => undefined, errorContable: (c: string) => c, refDe: () => ({}) }));
+vi.mock("../enlace-corto", () => ({
+  acortar: async () => "",
+  alAcortar: () => undefined,
+  cortoGuardado: () => null,
+  ponerLogoDeRuta: () => undefined,
+  rutaDe: () => "",
+}));
+
+const NOMBRES = ["Ana", "Beto", "Carla", "Dani", "Eva"];
+const BEACON = { round: 777, randomness: "ab".repeat(32), signature: "cd".repeat(48) };
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  sessionStorage.clear();
+  history.replaceState(null, "", "/");
+  document.body.innerHTML =
+    '<button id="btn-draw"></button><div id="draw-status"></div><div id="sec-draw"></div><input id="nw" type="number" value="3">';
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  document.body.innerHTML = "";
+  document.body.style.overflow = "";
+});
+
+/**
+ * El sorteo de tres premios iguales ya mostró el primero, que ganó Carla: Siguiente premio juega el lugar 2, que ganó Ana. Lee
+ * la tarjeta que abre ese show.
+ */
+async function tarjetaDelLugar2(juego: Game, pixi: boolean): Promise<{ regla: string; premio: string; extras: string[]; ya: string }> {
+  h.pixi = pixi;
+  const { app } = await import("../state");
+  app.game = juego;
+  app.frozen = { names: NOMBRES, listHash: "00".repeat(32), ts: 1, at: "", prize: "Parlante", round: 777, numWinners: 3 } as never;
+  app.drawn = { beacon: BEACON, winners: [2, 0, 4], revelados: 1 } as never;
+  const { siguientePremio } = await import("./draw");
+  siguientePremio();
+  const tarjeta = document.querySelector<HTMLElement>(".game-card");
+  expect(tarjeta).not.toBeNull();
+  const texto = (css: string): string => tarjeta?.querySelector(css)?.textContent ?? "";
+  return {
+    regla: texto(".gc-regla"),
+    premio: texto(".gc-premio"),
+    extras: [...(tarjeta?.querySelectorAll(".gc-extra") ?? [])].map((e) => e.textContent ?? ""),
+    ya: texto(".gc-ya"),
+  };
+}
+
+describe("la tarjeta del show de un lugar, por Siguiente premio", () => {
+  it.each([
+    ["la carrera con el motor nuevo", "race", true, "gcRace"],
+    ["el sapo, que tiene regla de varios premios", "sapo", true, "gcSapo"],
+    ["la ruleta con el motor nuevo, que con varios premios gira por cada uno", "wheel", true, "gcWheel"],
+    ["la carrera con el motor de respaldo", "race", false, "gcRace"],
+  ] as const)("%s: la regla de un ganador, Premio 2 de 3 con el premio y quién ya ganó", async (_caso, juego, pixi, clave) => {
+    const v = await tarjetaDelLugar2(juego, pixi);
+    expect(v.regla).toBe(T.es[clave]);
+    expect(v.premio).toBe(`${T.es.premioDeTotal(2, 3)} Parlante`);
+    // Sin la nota de que el cartel del final muestra a todos: este show tiene un solo ganador.
+    expect(v.extras).toEqual([]);
+    expect(v.ya).toBe(T.es.yaGanaron(["Carla"], 0));
+  });
+});
