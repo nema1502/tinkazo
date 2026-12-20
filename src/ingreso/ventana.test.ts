@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+// @vitest-environment-options { "url": "https://tinkazo.app/?red=oficial" }
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpcionesDelIngreso } from "../llave/ingreso";
 import { abrirVentanaDeEntrar, type Entrada, type LlaveParaLaVentana } from "./ventana";
 import { conOido, perfilDelToken } from "./perfil";
+import type { EntornoDeAbrir } from "../ui/abrir-afuera";
 
 /** Los avisos con código de soporte que pidió la ventana: la clave y el lugar. */
 const avisos = vi.hoisted(() => [] as [string, string][]);
@@ -30,6 +32,18 @@ function llaveFalsa(): { llave: LlaveParaLaVentana; opciones: () => OpcionesDelI
       red: "mainnet",
     },
     opciones: () => guardadas as OpcionesDelIngreso,
+  };
+}
+
+/** Un navegador de una app de Android de mentira para Abrir en el navegador: anota a dónde fue y contesta lo que se le pide. */
+function entornoDeAbrir(o: { salio?: boolean; copia?: boolean } = {}): EntornoDeAbrir & { idas: string[] } {
+  const idas: string[] = [];
+  return {
+    idas,
+    ua: "Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.0.0 Mobile Safari/537.36 Instagram 330.0.0.40.92 Android",
+    ir: (enlace) => void idas.push(enlace),
+    copiar: () => Promise.resolve(o.copia !== false),
+    seFue: () => Promise.resolve(o.salio !== false),
   };
 }
 
@@ -101,36 +115,56 @@ describe("la ventana de entrar", () => {
     expect(f.opciones()).toBeNull();
   });
 
-  it("en el navegador de una app, Copiar el enlace y Más formas, sin el botón de Google", () => {
+  it("en el navegador de una app, Abrir en el navegador es la principal, con su icono, y Más formas, sin el botón de Google", () => {
     const f = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined });
+    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, entornoParaAbrir: entornoDeAbrir() });
     expect(document.querySelector(".dlg-h")?.textContent).toBe("Abrí Tinkazo en tu navegador");
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Copiar el enlace", "Más formas de entrar"]);
+    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Abrir en el navegador", "Más formas de entrar"]);
+    const principal = document.querySelector<HTMLButtonElement>(".dlg-pie .dlg-main");
+    expect(principal?.textContent).toBe("Abrir en el navegador");
+    expect(principal?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelector(".in-linea")?.textContent).not.toMatch(/cop/iu);
     expect(() => f.opciones()).not.toThrow();
     expect(f.opciones()).toBeNull();
   });
 
-  it("en el navegador de una app, si no se puede copiar, el enlace queda en un campo con su nombre, elegido para copiarlo", async () => {
-    const nav = globalThis.navigator as unknown as Record<string, unknown>;
-    Object.defineProperty(nav, "clipboard", { value: { writeText: async () => Promise.reject(new Error("no")) }, configurable: true });
-    const exec = (document as unknown as { execCommand?: unknown }).execCommand;
-    (document as unknown as { execCommand: () => boolean }).execCommand = () => false;
-    try {
-      const f = llaveFalsa();
-      abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined });
-      document.querySelector<HTMLButtonElement>(".dlg-pie button")?.click();
-      await vi.waitFor(() => expect(document.querySelector(".in-enlace input")).not.toBeNull());
-      expect(document.querySelector(".in-estado")?.textContent).toBe("No se pudo copiar. Mantené apretado el enlace de abajo para copiarlo.");
-      expect(document.querySelector(".in-estado")?.textContent).not.toContain("http");
-      const campo = document.querySelector<HTMLInputElement>(".in-enlace input");
-      expect(campo?.readOnly).toBe(true);
-      expect(campo?.value).toBe(location.href);
-      expect(campo?.closest("label")?.textContent).toBe("El enlace de esta página");
-      expect(document.activeElement).toBe(campo);
-    } finally {
-      delete nav.clipboard;
-      (document as unknown as { execCommand?: unknown }).execCommand = exec;
-    }
+  it("en el navegador de una app con correo, el correo va enseguida de Abrir en el navegador y lleva a las otras formas", () => {
+    const f = llaveFalsa();
+    const otras = vi.fn();
+    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: otras, conCorreo: true, entornoParaAbrir: entornoDeAbrir() });
+    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Abrir en el navegador", "Con mi correo"]);
+    expect(document.querySelector(".in-linea")?.textContent).toContain("correo");
+    [...document.querySelectorAll<HTMLButtonElement>(".dlg-pie button")][1]?.click();
+    expect(otras).toHaveBeenCalledOnce();
+    expect(document.querySelector(".in-ventana")).toBeNull();
+  });
+
+  it("en el navegador de una app, tocar Abrir en el navegador va al otro navegador con la dirección de la página", async () => {
+    const f = llaveFalsa();
+    const e = entornoDeAbrir();
+    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, entornoParaAbrir: e });
+    document.querySelector<HTMLButtonElement>(".dlg-pie .dlg-main")?.click();
+    expect(e.idas).toHaveLength(1);
+    expect(new URL(e.idas[0] ?? "").protocol).toBe("intent:");
+    expect(new URL(e.idas[0] ?? "").host).toBe(location.host);
+  });
+
+  it("en el navegador de una app, si no se abrió y no se puede copiar, el enlace queda en un campo con su nombre, elegido para copiarlo", async () => {
+    const f = llaveFalsa();
+    const e = entornoDeAbrir({ salio: false, copia: false });
+    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, entornoParaAbrir: e });
+    const principal = document.querySelector<HTMLButtonElement>(".dlg-pie .dlg-main");
+    principal?.click();
+    await vi.waitFor(() => expect(principal?.textContent).toBe("Copiar el enlace"));
+    principal?.click();
+    await vi.waitFor(() => expect(document.querySelector(".in-ventana input[data-abrir-enlace]")).not.toBeNull());
+    expect(document.querySelector(".in-estado")?.textContent).toBe("No se pudo copiar. Mantené apretado el enlace de abajo para copiarlo.");
+    expect(document.querySelector(".in-estado")?.textContent).not.toContain("http");
+    const campo = document.querySelector<HTMLInputElement>(".in-ventana input[data-abrir-enlace]");
+    expect(campo?.readOnly).toBe(true);
+    expect(campo?.value).toBe(location.href);
+    expect(campo?.getAttribute("aria-label")).toBe("El enlace de esta página");
+    expect(document.activeElement).toBe(campo);
   });
 
   it("la cuenta del proveedor al entrar: un título, una línea, su botón con su propio toque y Ahora no, sin Google ni términos", () => {

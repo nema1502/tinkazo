@@ -3,7 +3,8 @@
  * línea de los términos y Más formas de entrar. Es la única línea legal, y aceptar es seguir: no hay otra pregunta después, ni al
  * sellar.
  *
- * - En el navegador de una app, donde Google no deja entrar, la misma ventana dice cómo salir: Copiar el enlace. Más formas sigue.
+ * - En el navegador de una app, donde Google no deja entrar, la misma ventana dice cómo salir: Abrir en el navegador, en un toque
+ *   (`src/ui/abrir-afuera.ts`). Enseguida va el correo, que dentro de una app sí anda, o Más formas si no hay correo.
  * - Para renovar la sesión que vence pronto, al abrir la herramienta: Confirmá que sos vos, con Google y Ahora no.
  * - Al entrar, en un aparato que no guarda la llave o después de Ahora no: la cuenta para sellar de otra forma, con su propio botón y
  *   Ahora no. Así su ventana de Google sale de un toque al entrar, nunca del toque de Sellar.
@@ -14,7 +15,8 @@
 import "./ingreso.css";
 import { getLang } from "../i18n";
 import { abrirDialogo, botonPrincipal } from "../ui/dialogo";
-import { copiarTexto } from "../ui/copiar-texto";
+import { montarAbrirAfuera, type ClaveDeAbrir, type EntornoDeAbrir } from "../ui/abrir-afuera";
+import { textoDeAbrir } from "../ui/abrir-afuera-textos";
 import { conOido, perfilDelToken, type PerfilDeGoogle } from "./perfil";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
@@ -62,6 +64,10 @@ export interface OpcionesDeLaVentana {
   correoDeLaSesion?: () => string | null;
   sujetoDeLaSesion?: string;
   oscuro?: () => boolean;
+  /** En la de la app: si hay entrada con el correo. Con correo, el segundo botón es Con mi correo, y lleva a las otras formas. */
+  conCorreo?: boolean;
+  /** En la de la app: el navegador para Abrir en el navegador. Solo las pruebas lo cambian. */
+  entornoParaAbrir?: EntornoDeAbrir;
 }
 
 const tx = (clave: ClaveDelIngreso): string => textoDelIngreso(clave, getLang() === "en" ? "en" : "es");
@@ -102,26 +108,20 @@ function lineaDeTerminos(): HTMLParagraphElement {
 }
 
 /**
- * Si el copiado no anduvo, el enlace en un campo de solo lectura, con su nombre y ya elegido: se copia manteniéndolo apretado, un
- * lector de pantalla lo nombra en vez de leerlo letra por letra y no se sale de la ventana con el zoom grande.
+ * Los textos de Abrir en el navegador en la ventana de la app: los de copiar son los de esta ventana, y abrir y su línea, los del
+ * ayudante.
  */
-function mostrarElEnlace(cuerpo: HTMLElement): void {
-  let campo = cuerpo.querySelector<HTMLInputElement>(".in-enlace input");
-  if (!campo) {
-    const etiqueta = document.createElement("label");
-    etiqueta.className = "in-enlace";
-    etiqueta.append(tx("inAppEnlace"));
-    campo = document.createElement("input");
-    campo.type = "url";
-    campo.readOnly = true;
-    campo.value = location.href;
-    campo.addEventListener("focus", () => campo?.select());
-    etiqueta.append(campo);
-    cuerpo.append(etiqueta);
-  }
-  campo.focus();
-  campo.select();
-}
+const DE_LA_VENTANA: Partial<Record<ClaveDeAbrir, ClaveDelIngreso>> = {
+  copiar: "inAppCopiar",
+  copiado: "inAppCopiado",
+  noCopio: "inAppNoCopio",
+  enlace: "inAppEnlace",
+};
+
+const txDeAbrir = (c: ClaveDeAbrir): string => {
+  const propia = DE_LA_VENTANA[c];
+  return propia ? tx(propia) : textoDeAbrir(c, getLang() === "en" ? "en" : "es");
+};
 
 /** Abre la ventana. Devuelve cómo cerrarla. */
 export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => void } {
@@ -144,7 +144,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
 
   const linea = document.createElement("p");
   linea.className = "in-linea";
-  linea.textContent = tx(o.modo === "app" ? "inAppLinea" : o.modo === "renovar" ? "inRenovarLinea" : o.modo === "proveedor" ? "inProveedorLinea" : "inLinea");
+  linea.textContent = tx(o.modo === "app" ? (o.conCorreo ? "inAppLineaCorreo" : "inAppLinea") : o.modo === "renovar" ? "inRenovarLinea" : o.modo === "proveedor" ? "inProveedorLinea" : "inLinea");
   dlg.cuerpo.append(linea);
 
   const masFormas = document.createElement("button");
@@ -172,18 +172,21 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
   }
 
   if (o.modo === "app") {
-    const copiar = botonPrincipal(tx("inAppCopiar"));
+    const abrir = botonPrincipal("");
     const estado = document.createElement("p");
     estado.className = "in-estado";
     estado.setAttribute("role", "status");
-    copiar.addEventListener("click", () => {
-      void copiarTexto(location.href).then((si) => {
-        estado.textContent = tx(si ? "inAppCopiado" : "inAppNoCopio");
-        if (!si) mostrarElEnlace(dlg.cuerpo);
-      });
-    });
     dlg.cuerpo.append(estado);
-    dlg.pie.append(copiar, masFormas);
+    montarAbrirAfuera({
+      boton: abrir,
+      estado,
+      lugar: dlg.cuerpo,
+      tx: txDeAbrir,
+      ...(o.entornoParaAbrir ? { entorno: o.entornoParaAbrir } : {}),
+    });
+    // Dentro de una app el correo sí anda: va enseguida, a la vista, y no detrás de Más formas.
+    if (o.conCorreo) masFormas.textContent = tx("inAppConCorreo");
+    dlg.pie.append(abrir, masFormas);
     return { cerrar: dlg.cerrar };
   }
 

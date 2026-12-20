@@ -134,9 +134,27 @@ describe("la vista de cada pantalla", () => {
     expect(vistaDe({ p: "huerfana", aviso: { nombreVisible: "Your draws", motivo: "registro", id: "x" } }, "en", "celular").lineas).toHaveLength(1);
   });
 
-  it("F2a copia el enlace y lo dice, con Sellar de otra forma de texto", () => {
-    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false }, "es", "celular")).toMatchObject({ principal: { accion: "copiar-enlace" }, secundario: { accion: "otra-forma" }, estado: null });
-    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiado: true }, "es", "celular").estado).toBe("Copiado. Pegalo en Chrome o Safari.");
+  it("F2a abre la página en el navegador, con Sellar de otra forma de texto", () => {
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false }, "es", "celular")).toMatchObject({
+      principal: { accion: "abrir-afuera", texto: "Abrir en el navegador" },
+      secundario: { accion: "otra-forma" },
+      estado: null,
+    });
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false }, "en", "celular").principal).toMatchObject({ accion: "abrir-afuera", texto: "Open in browser" });
+  });
+
+  it("F2a pasa a copiar el enlace solo si no hay otro camino o si el navegador no se abrió, y lo dice", () => {
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiar: "solo" }, "es", "celular")).toMatchObject({ principal: { accion: "copiar-enlace", texto: "Copiar el enlace" }, estado: null });
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiar: "no-abrio" }, "es", "celular")).toMatchObject({
+      principal: { accion: "copiar-enlace" },
+      estado: "Si no se abrió, copiá el enlace y pegalo en Chrome o Safari.",
+    });
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiar: "no-abrio", copiado: true }, "es", "celular")).toMatchObject({
+      principal: { accion: "copiar-enlace" },
+      estado: "Copiado. Pegalo en Chrome o Safari.",
+    });
+    // Otro fallo no cambia por esto.
+    expect(vistaDe({ p: "fallo", fallo: "F1", repetido: false, copiar: "no-abrio" }, "es", "celular").principal).toMatchObject({ accion: "probar-de-nuevo" });
   });
 });
 
@@ -269,8 +287,8 @@ describe("lo que dicen F2b, F2c, F4c y F5b-perdida", () => {
   });
 
   it("F2a: copiado lo dice, y si no se pudo copiar muestra el enlace para copiarlo a mano", () => {
-    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiado: true }, "es", "celular").estado).toBe("Copiado. Pegalo en Chrome o Safari.");
-    const no = vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiado: false, enlace: "https://tinkazo.vercel.app/#sortear" }, "en", "celular");
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiar: "solo", copiado: true }, "es", "celular").estado).toBe("Copiado. Pegalo en Chrome o Safari.");
+    const no = vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiar: "solo", copiado: false, enlace: "https://tinkazo.vercel.app/#sortear" }, "en", "celular");
     expect(no.estado).toContain("https://tinkazo.vercel.app/#sortear");
     expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false }, "es", "celular").estado).toBeNull();
   });

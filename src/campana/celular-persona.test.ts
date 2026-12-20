@@ -14,6 +14,22 @@ import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
+/**
+ * Abrir en el navegador. Con `ua`, un navegador de una app de Android de mentira que anota a dónde fue. Sin `ua`, el de verdad de
+ * la prueba, que no tiene otro camino que copiar.
+ */
+const afuera = vi.hoisted(() => ({ ua: "", idas: [] as string[] }));
+vi.mock("../ui/abrir-afuera", async (orig) => {
+  const o = await orig<typeof import("../ui/abrir-afuera")>();
+  return {
+    ...o,
+    entornoDelNavegador: () => ({
+      ...o.entornoDelNavegador(),
+      ...(afuera.ua ? { ua: afuera.ua, ir: (enlace: string) => void afuera.idas.push(enlace), seFue: async () => true } : {}),
+    }),
+  };
+});
+
 const AHORA = Date.UTC(2026, 10, 21, 18);
 const SALA = "evento-ejemplo";
 const LINEA = "p1:aaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -281,6 +297,30 @@ describe("una campaña de personas: la previa", () => {
     expect(mundo.raiz.querySelector("#cmp-saber .cmp-google button.primary")).toBeNull();
   });
 
+  it("si el botón de Google falla dentro de una app que no se reconoció, además de probar de nuevo ofrece Abrir en el navegador", async () => {
+    afuera.ua = "Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.0.0 Mobile Safari/537.36";
+    afuera.idas.length = 0;
+    try {
+      const { mundo, g } = await montarPersona();
+      g.fallar("google");
+      await asentar();
+      const botones = [...mundo.raiz.querySelectorAll<HTMLButtonElement>("#cmp-saber .cmp-google button")];
+      expect(botones.map((b) => b.textContent)).toEqual(["Probar de nuevo", "Abrir en el navegador"]);
+      expect(botones.filter((b) => b.classList.contains("primary"))).toHaveLength(1);
+      expect(botones[1]?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      // La línea que dice qué pasó al tocar se anuncia sola, como en las otras entradas.
+      const aviso = mundo.raiz.querySelector("#cmp-saber .cmp-google .cmp-en-app");
+      expect(aviso?.getAttribute("role")).toBe("status");
+      expect(aviso?.getAttribute("aria-live")).toBe("polite");
+      botones[1]?.click();
+      expect(afuera.idas).toEqual([
+        `intent://tinkazo.app/participar.html?demo=campana#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent("https://tinkazo.app/participar.html?demo=campana")};end`,
+      ]);
+    } finally {
+      afuera.ua = "";
+    }
+  });
+
   it("si el botón de Google falla, además de probar de nuevo ofrece copiar el enlace y dice que se abra en el navegador", async () => {
     const copiado: string[] = [];
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => void copiado.push(t) }, configurable: true });
@@ -294,7 +334,7 @@ describe("una campaña de personas: la previa", () => {
     botones[1]?.click();
     await asentar();
     expect(copiado).toEqual(["https://tinkazo.app/participar.html?demo=campana"]);
-    expect(texto(mundo, "#cmp-saber .cmp-google .cmp-en-app")).toBe("Enlace copiado");
+    expect(texto(mundo, "#cmp-saber .cmp-google .cmp-en-app")).toBe("Listo, copiado. Pegalo en Chrome o Safari.");
     // Probar de nuevo deja el botón de Google y saca los dos.
     botones[0]?.click();
     await asentar();

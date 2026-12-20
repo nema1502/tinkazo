@@ -67,6 +67,8 @@ export interface PuenteDelSitio {
   anotarTerminos(): void;
   /** El navegador de una app. */
   enApp(): boolean;
+  /** Si hay entrada con el correo (en la de la app va enseguida de Abrir en el navegador). */
+  hayCorreo?(): boolean;
   oscuro(): boolean;
 }
 
@@ -779,6 +781,8 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
         p.otrasFormas(real === "entrar");
       },
       oscuro: () => p.oscuro(),
+      // Dentro de una app el correo sí anda: va a la vista, enseguida de Abrir en el navegador.
+      ...(real === "app" && p.hayCorreo?.() === true ? { conCorreo: true } : {}),
       // Ahora no a renovar no se vuelve a ofrecer por esa misma sesión hasta mañana.
       ...(real === "renovar" ? { alSaltear: () => void (s && anotarRenovarSaltado(s)) } : {}),
       // La cuenta para sellar de otra forma, con el gesto de su botón.

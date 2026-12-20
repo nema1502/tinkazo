@@ -709,7 +709,7 @@ describe("cargarConUnReintento", () => {
     expect(llamadas).toHaveLength(2);
     expect(llamadas[0]?.url).toBe(`${SERVICIO}/v1/sala/${SALA}/campana`);
     // La segunda respuesta llegó, aunque no sea una campaña válida: ya no es un problema de red.
-    expect(r).toEqual({ ok: false, estado: "mal" });
+    expect(r).toEqual({ ok: false, estado: "mal", fijo: true });
   });
 
   it("si la sala dice que no hay campaña, no repite", async () => {

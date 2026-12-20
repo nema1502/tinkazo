@@ -43,6 +43,8 @@ const ANA = { direccion: "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDS
 const BETO = { direccion: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7", correo: "beto@example.org", sub: "115500000000000000002" };
 const HASH = "ab".repeat(32);
 const APARATO: Aparato = { enApp: false, puedeSellar: true, tipo: "celular" };
+const ANDROID_INSTAGRAM =
+  "Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.0.0 Mobile Safari/537.36 Instagram 330.0.0.40.92 Android";
 
 interface VentanaDePrueba {
   document: Document;
@@ -1181,6 +1183,121 @@ describe("la revisión que falla no se repite sin pausa", () => {
 });
 
 describe("las salidas que antes no hacían nada", () => {
+  it("F2a dentro de una app de Android: Abrir en el navegador va a Chrome con la dirección de la página, en el mismo toque", async () => {
+    const nav = globalThis.navigator as unknown as Record<string, unknown>;
+    const ua = navigator.userAgent;
+    Object.defineProperty(nav, "userAgent", { value: ANDROID_INSTAGRAM, configurable: true });
+    try {
+      const m = mundo();
+      const idas: string[] = [];
+      m.lp.mostrarFallo("F2a", {
+        ...m.acciones,
+        abrirAfuera: async (url) => {
+          idas.push(url);
+          return "salio";
+        },
+      });
+      expect(principal()?.textContent).toBe("Abrir en el navegador");
+      principal()?.dispatchEvent(clic());
+      // En el mismo toque, con la dirección de la página: el ayudante arma el enlace de Chrome con ella.
+      expect(idas).toEqual(["http://localhost:4173/"]);
+      await calma();
+      expect(pantalla()).toBe("F2a");
+      expect(principal()?.textContent).toBe("Abrir en el navegador");
+    } finally {
+      delete nav.userAgent;
+      if (navigator.userAgent !== ua) Object.defineProperty(nav, "userAgent", { value: ua, configurable: true });
+    }
+  });
+
+  it("F2a: si Chrome no se abrió, el botón pasa a Copiar el enlace y lo dice", async () => {
+    const nav = globalThis.navigator as unknown as Record<string, unknown>;
+    const ua = navigator.userAgent;
+    Object.defineProperty(nav, "userAgent", { value: ANDROID_INSTAGRAM, configurable: true });
+    try {
+      const m = mundo();
+      const copias: number[] = [];
+      m.lp.mostrarFallo("F2a", {
+        ...m.acciones,
+        copiarEnlace: async () => {
+          copias.push(1);
+          return true;
+        },
+        abrirAfuera: async () => "no-salio",
+      });
+      principal()?.dispatchEvent(clic());
+      await hasta(() => principal()?.textContent === "Copiar el enlace", 4000);
+      expect(armazon()?.textContent).toContain("Si no se abrió");
+      principal()?.dispatchEvent(clic());
+      await hasta(() => (armazon()?.textContent ?? "").includes("Copiado"), 4000);
+      expect(copias).toHaveLength(1);
+    } finally {
+      delete nav.userAgent;
+      if (navigator.userAgent !== ua) Object.defineProperty(nav, "userAgent", { value: ua, configurable: true });
+    }
+  });
+
+  it("F2a: dos toques mientras espera salen una sola vez, y Abrir en el navegador lleva su icono", async () => {
+    const nav = globalThis.navigator as unknown as Record<string, unknown>;
+    const ua = navigator.userAgent;
+    Object.defineProperty(nav, "userAgent", { value: ANDROID_INSTAGRAM, configurable: true });
+    try {
+      const m = mundo();
+      let soltar: (r: "no-salio") => void = () => undefined;
+      let salidas = 0;
+      m.lp.mostrarFallo("F2a", {
+        ...m.acciones,
+        abrirAfuera: () => {
+          salidas += 1;
+          return new Promise((r) => (soltar = r));
+        },
+      });
+      expect(principal()?.querySelector("svg.abrir-afuera-icono")?.getAttribute("aria-hidden")).toBe("true");
+      expect(principal()?.textContent).toBe("Abrir en el navegador");
+      principal()?.dispatchEvent(clic());
+      principal()?.dispatchEvent(clic(10_500));
+      expect(salidas).toBe(1);
+      soltar("no-salio");
+      await hasta(() => principal()?.textContent === "Copiar el enlace", 4000);
+      // Copiar el enlace no lleva el icono de abrir afuera.
+      expect(principal()?.querySelector("svg")).toBeNull();
+    } finally {
+      delete nav.userAgent;
+      if (navigator.userAgent !== ua) Object.defineProperty(nav, "userAgent", { value: ua, configurable: true });
+    }
+  });
+
+  it("F2a: si la página volvió a cargar después de intentar salir, empieza en Copiar el enlace y dice que no se abrió", async () => {
+    const nav = globalThis.navigator as unknown as Record<string, unknown>;
+    const ua = navigator.userAgent;
+    Object.defineProperty(nav, "userAgent", { value: ANDROID_INSTAGRAM, configurable: true });
+    const ventana = dom.window as unknown as { location: Location; sessionStorage: Storage };
+    Object.defineProperty(globalThis, "location", { value: ventana.location, configurable: true, writable: true });
+    Object.defineProperty(globalThis, "sessionStorage", { value: ventana.sessionStorage, configurable: true, writable: true });
+    try {
+      const { recuerdoDeLaPestana } = await import("../ui/abrir-afuera");
+      recuerdoDeLaPestana().anotar("http://localhost:4173/");
+      const m = mundo();
+      let salidas = 0;
+      m.lp.mostrarFallo("F2a", {
+        ...m.acciones,
+        abrirAfuera: async () => {
+          salidas += 1;
+          return "salio";
+        },
+      });
+      expect(principal()?.textContent).toBe("Copiar el enlace");
+      expect(armazon()?.textContent).toContain("Si no se abrió");
+      expect(salidas).toBe(0);
+    } finally {
+      ventana.sessionStorage.clear();
+      delete global.location;
+      delete global.sessionStorage;
+      delete nav.userAgent;
+      if (navigator.userAgent !== ua) Object.defineProperty(nav, "userAgent", { value: ua, configurable: true });
+    }
+  });
+
   it("F2a: sin portapapeles (el navegador de una app), Copiar el enlace muestra el enlace para copiarlo a mano", async () => {
     const m = mundo();
     m.lp.mostrarFallo("F2a", m.acciones);

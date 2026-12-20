@@ -18,6 +18,18 @@ import { campanaDeEjemplo } from "./ejemplo";
 import { claveDeMemoria, guardarMemoria } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
 
+/** Abrir en el navegador, con un navegador de una app de Android de mentira que anota a dónde fue. */
+const afuera = vi.hoisted(() => ({ idas: [] as string[] }));
+vi.mock("../ui/abrir-afuera", async (orig) => ({
+  ...(await orig<typeof import("../ui/abrir-afuera")>()),
+  entornoDelNavegador: () => ({
+    ua: "Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.0.0 Mobile Safari/537.36 Instagram 330.0.0.40.92 Android",
+    ir: (enlace: string) => void afuera.idas.push(enlace),
+    copiar: async () => true,
+    seFue: async () => true,
+  }),
+}));
+
 const html = readFileSync("participar.html", "utf8");
 const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
 const AHORA = Date.UTC(2026, 10, 21, 18);
@@ -157,11 +169,35 @@ describe("las pantallas públicas y la entrada", () => {
     expect(principalesVisibles(mundo.raiz)[0]?.textContent).toBe("Entrar con Google");
   });
 
-  it("en una app P1 ofrece copiar y no muestra la entrada con Google", async () => {
-    const mundo = await preparar({ enApp: true });
+  it("en una app P1 ofrece Abrir en el navegador y no muestra la entrada con Google", async () => {
+    const mundo = await preparar({ enApp: true, enlace: () => "https://tinkazo.app/participar.html?c=feria-23&s=AbCd1234#clave_de_22_letras_ab" });
     expect(mundo.raiz.querySelector(".cmp-en-app")?.textContent).toContain("Para entrar con Google");
-    expect(principalesVisibles(mundo.raiz)[0]?.textContent).toBe("Copiar el enlace");
+    expect(principalesVisibles(mundo.raiz)).toHaveLength(1);
+    expect(principalesVisibles(mundo.raiz)[0]?.textContent).toBe("Abrir en el navegador");
     expect(mundo.raiz.textContent).not.toContain("cpEntrar");
+    await vi.waitFor(() => expect(principalesVisibles(mundo.raiz)[0]?.querySelector("svg")).not.toBeNull());
+    (principalesVisibles(mundo.raiz)[0] as HTMLButtonElement | undefined)?.click();
+    expect(afuera.idas).toHaveLength(1);
+    const enlace = "https://tinkazo.app/participar.html?c=feria-23&s=AbCd1234#clave_de_22_letras_ab";
+    expect(afuera.idas[0]).toBe(
+      `intent://tinkazo.app/participar.html?c=feria-23&s=AbCd1234#clave_de_22_letras_ab#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(enlace)};end`,
+    );
+  });
+
+  it("la misma dirección abierta en el navegador con el pase ya vencido pide sola escanear el QR otra vez, sin ningún botón", async () => {
+    // Lo que pasa después de Abrir en el navegador si el pase venció en el camino: la página nueva no tiene memoria ni sesión, consulta
+    // la sala con el pase del enlace y, como ya cambió, lo pide de nuevo.
+    const publicos: number[] = [];
+    const mundo = await preparar({
+      publico: async () => {
+        publicos.push(1);
+        return { ...publico(), pase: "vencido" };
+      },
+    });
+    expect(publicos.length).toBeGreaterThan(0);
+    expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).toBe(TEXTOS_CAMPANA.es.cpPaseVencido);
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+    expect(mundo.raiz.textContent).not.toContain("Abrir en el navegador");
   });
 
   it.each([

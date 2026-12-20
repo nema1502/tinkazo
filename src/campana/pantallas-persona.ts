@@ -9,7 +9,8 @@
 import { boton, parrafo, type OlvidoDeLaPersona } from "./adentro";
 import type { BotonDeGoogle, DepsDelCelular, SesionDelCelular } from "./celular";
 import { caja } from "./piezas";
-import { CLAVES_DE_ENTRADA, copiarEnlace } from "./previa";
+import { ponerAbrirAfuera } from "./abrir-en-app";
+import { CLAVES_DE_ENTRADA } from "./previa";
 
 /**
  * La entrada de una campaña de personas en la barra de acción de la vista previa: el botón de Google del sitio en lugar de
@@ -21,7 +22,7 @@ export function pintarLaEntradaDePersona(
   deps: DepsDelCelular,
   google: BotonDeGoogle,
   alEntrar: (sesion: SesionDelCelular) => void,
-  programar: (f: () => void, ms: number) => number,
+  _programar: (f: () => void, ms: number) => number,
 ): () => void {
   parrafo(accion, deps.tx("cpEntrarNotaPersona"), "cmp-apoyo");
   const falla = parrafo(accion, "", "cmp-error");
@@ -39,10 +40,12 @@ export function pintarLaEntradaDePersona(
         sitio.replaceChildren();
         armar();
       });
-      // Quien abrió el enlace desde una aplicación que Google no deja entrar puede copiarlo y abrirlo en el navegador, aunque
-      // esta página no haya reconocido esa aplicación.
+      // Quien abrió el enlace desde una aplicación que Google no deja entrar puede abrirlo en el navegador en un toque, aunque esta
+      // página no haya reconocido esa aplicación. Sin otro camino, el mismo botón copia el enlace.
       const aviso = parrafo(sitio, deps.tx("cpEnApp"), "cmp-en-app");
-      boton(sitio, deps.tx("cpCopiar"), "cmp-de-texto", () => copiarEnlace(deps, aviso, sitio, programar));
+      aviso.setAttribute("role", "status");
+      aviso.setAttribute("aria-live", "polite");
+      ponerAbrirAfuera(boton(sitio, deps.tx("cpAbrirNavegador"), "cmp-de-texto", () => undefined), aviso, sitio, deps);
     }, deps.tx("cpCargando"));
   };
   armar();
