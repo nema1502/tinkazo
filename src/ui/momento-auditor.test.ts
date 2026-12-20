@@ -48,6 +48,58 @@ describe("la guardia que el auditor mete en la página", () => {
     expect(momento().desarmar().map((e) => e.que)).toEqual(["oferta", "pregunta"]);
   });
 
+  it("una pregunta en un div o un título y en cualquier oración, sin contar sus botones", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="bloque">Listo. ¿Querés guardar tu cuenta?</div>` +
+        `<span id="sueltas">Se guarda solo. Save it for next time?</span>` +
+        `<div id="con-boton">Sin pregunta <button>¿Seguir?</button></div>`,
+    );
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["pregunta", expect.stringContaining("#bloque")],
+      ["pregunta", expect.stringContaining("#sueltas")],
+    ]);
+  });
+
+  it("una pregunta que ya estaba escondida y se muestra después no cuenta, y una nueva sí", async () => {
+    document.body.innerHTML = `<div id="oculto" style="display:none"><p id="ya">¿Estás en la lista?</p></div>`;
+    momento().armar(REGLAS_DEL_MOMENTO);
+    (document.getElementById("oculto") as HTMLElement).style.display = "block";
+    document.body.insertAdjacentHTML("beforeend", `<p>¿Querés preparar este aparato?</p>`);
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["pregunta", expect.stringContaining("¿Querés preparar este aparato?")],
+    ]);
+  });
+
+  it("un marco nuevo (iframe) o una carga nueva en uno que ya estaba se anota, y el que ya estaba quieto no", async () => {
+    document.body.innerHTML = `<iframe id="viejo"></iframe>`;
+    momento().armar(REGLAS_DEL_MOMENTO);
+    (document.getElementById("viejo") as HTMLIFrameElement).src = "/aviso-viejo";
+    document.body.insertAdjacentHTML("beforeend", `<iframe id="aviso-ingreso" src="/aviso"></iframe>`);
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["marco", expect.stringContaining("#viejo")],
+      ["marco", expect.stringContaining("#aviso-ingreso")],
+    ]);
+  });
+
+  it("un marco que se crea vacío y después carga su dirección se anota dos veces: al aparecer y al cargar", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    const marco = document.createElement("iframe");
+    marco.id = "tarde";
+    document.body.append(marco);
+    await calma();
+    marco.src = "/aviso-tarde";
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["marco", expect.stringContaining("#tarde")],
+      ["marco", expect.stringContaining("/aviso-tarde")],
+    ]);
+  });
+
   it("un worker que arranca y una ruta nueva después del toque", () => {
     momento().armar(REGLAS_DEL_MOMENTO);
     new (window as unknown as { Worker: new (u: string) => unknown }).Worker("/assets/bls.worker.js");

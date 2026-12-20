@@ -6,4 +6,4 @@ export declare const SHOW: string;
 export declare const OFERTA_FUENTE: string;
 export declare const OFERTA_BANDERAS: string;
 export declare const PREGUNTA_FUENTE: string;
-export declare const PARRAFO: string;
+export declare const TEXTO: string;
