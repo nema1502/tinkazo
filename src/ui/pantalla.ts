@@ -5,13 +5,14 @@ import { modesVisible } from "../modos/bandera";
 import { isTurnOrder, turnOrder } from "../modos/turnos";
 import { nombreDePersona, seCuentaPorPersona } from "../participaciones";
 import { etiquetaDe } from "../equipos/etiquetas";
-import { app, avatar, currentPace } from "../state";
+import { app, avatar, currentPace, type Frozen } from "../state";
 import { sinGrabar } from "../ensayo-modo";
-import { acortar, enlaceParaElQr } from "../enlace-corto";
+import { acortar, acortarEspectador, enlaceParaElQr, type Corto } from "../enlace-corto";
+import { anotarQrMostrado, delSello, escriturasQueQuedan } from "./espectadores-de-la-sala";
 import { pintarQrDelComprobante } from "./qr";
 import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 // El enlace del espectador exige un sorteo sellado en un contrato oficial (espectador-enlace.ts): se arma con datosDeLaEspera.
-import { datosDeLaEspera } from "./espectador-enlace";
+import { datosDeLaEspera, type DatosEspectador } from "./espectador-enlace";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { network } from "../stellar/config";
 import { hechoConTinkazo, piezaEnGrande } from "./logo-sorteo";
@@ -333,8 +334,33 @@ export function abrirQrDelEspectador(): void {
   // suelta su final al ver el sello de esta lista, sin esperar ese toque sin tope (issue 573).
   if (d.guardado !== true) datos.f = 1;
   // Con los premios de a uno, los lugares que la sala ya mostró: el celular no muestra ninguno más (issue 627).
+  // Sin la progresión de a uno, la sala ya mostró todos: sin la marca, el celular también los muestra.
   if (d.revelados !== undefined) datos.l = Math.min(Math.max(1, d.revelados), datos.w);
-  void import("./espectador").then((m) => m.abrirPanelQrEspectador(m.enlaceEspectador(datos)));
+  else delete datos.l;
+  // Mientras falten lugares, el QR lleva un enlace que la sala reescribe con cada lugar (`seguirLosLugares`): así quien
+  // llega tarde también ve los que siguen. Con todos a la vista, el corto de siempre.
+  const faltan = d.revelados !== undefined && d.revelados < d.winners.length;
+  void import("./espectador").then((m) => {
+    const enlace = m.enlaceEspectador(datos);
+    m.abrirPanelQrEspectador(enlace, faltan ? enlaceQueSigueALaSala(f, datos, enlace) : undefined);
+  });
+}
+
+/**
+ * El enlace corto que la sala reescribe con cada lugar, para el QR de quien llega tarde con lugares por mostrar. Si este
+ * sello ya tiene uno anotado que se puede reescribir y le quedan escrituras, ese: su contenido ya lleva los lugares que la
+ * sala escribió, y si le falta el último, el celular lo lee cuando llegue. Si no, uno nuevo que pueda cambiar, anotado con
+ * los demás (`anotarQrMostrado`), así `seguirLosLugares` también lo reescribe. Si el servicio no lo deja cambiar, el
+ * celular que lo escanea se queda con los lugares de ahora y ofrece verlos todos (`espectador.ts`). Nunca lanza.
+ */
+export async function enlaceQueSigueALaSala(f: Frozen, datos: DatosEspectador, largo: string): Promise<Corto | null> {
+  const ya = [...(delSello(f)?.enlaces ?? [])].reverse().find((e) => e.cambia && escriturasQueQuedan(e) > 0);
+  if (ya) return { corto: `${location.origin}/c/${ya.id}#${ya.clave}`, id: ya.id, borrar: ya.permiso };
+  const nuevo = await acortarEspectador(largo).catch(() => null);
+  if (nuevo?.cambia) {
+    anotarQrMostrado(f, datos.g, datos.p, { id: nuevo.id, clave: nuevo.clave, permiso: nuevo.borrar, cambia: true, version: nuevo.version, largo: nuevo.largo, n: nuevo.n });
+  }
+  return nuevo;
 }
 
 /**

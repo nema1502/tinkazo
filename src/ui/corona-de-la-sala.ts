@@ -1,5 +1,5 @@
 import { actualizarCorto, releerCorto } from "../enlace-corto";
-import { anotarVersion, delSello } from "./espectadores-de-la-sala";
+import { anotarVersion, delSello, escriturasQueQuedan } from "./espectadores-de-la-sala";
 import { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
 
 /**
@@ -65,6 +65,13 @@ export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesD
         marcados.add(e.id);
         break;
       }
+      // El servicio deja reescribir cada enlace un número limitado de veces (`ESCRITURAS_POR_ENLACE`). Con muchos premios
+      // de a uno no alcanzan para todos: la última queda guardada para el último lugar, y con ella el celular muestra todos.
+      // Los lugares del medio que no entran no se escriben, y el celular, sin novedades, dice que se ven en la sala.
+      if (lugares !== undefined && lugares < datos.w && escriturasQueQuedan({ n: Math.max(e.n, leido.n) }) <= 1) {
+        noSeDejan.add(e.id);
+        break;
+      }
       // Los lugares nunca bajan: si el enlace ya dice más (otra pestaña), queda lo que dice.
       const conLugares = lugares === undefined ? {} : { l: Math.min(datos.w, Math.max(lugares, datos.l ?? 1)) };
       const r = await actualizar(
@@ -76,7 +83,8 @@ export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesD
         marcados.add(e.id);
         break;
       }
-      if (r && r.motivo === "no-cambia") {
+      // Vencido o sin más cambios por ahora: volver a probar solo gasta pedidos.
+      if (r && (r.motivo === "no-cambia" || r.motivo === "tope")) {
         noSeDejan.add(e.id);
         break;
       }

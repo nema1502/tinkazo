@@ -483,7 +483,11 @@ export async function acortarEspectador(enlaceLargo: string, op: Opciones = {}):
   }
 }
 
-export type Reescritura = { ok: true; version: string | null; n: number; largo: number } | { ok: false; motivo: "version" | "no-cambia" | "red" };
+/**
+ * Lo que dio reescribir. `tope`: el servicio dice que ya no deja más cambios por ahora (429: el tope de cambios del enlace o
+ * el de pedidos por hora). Volver a probar enseguida solo gasta pedidos.
+ */
+export type Reescritura = { ok: true; version: string | null; n: number; largo: number } | { ok: false; motivo: "version" | "no-cambia" | "tope" | "red" };
 
 /**
  * Reescribe el enlace del QR de espectadores con otro contenido (el juego nuevo), con la misma clave y su permiso. Pide
@@ -511,6 +515,7 @@ export async function actualizarCorto(c: Pick<CortoQueCambia, "id" | "borrar" | 
     if (r.status === 204) return { ok: true, version: r.headers.get("ETag"), n, largo };
     if (r.status === 412) return { ok: false, motivo: "version" };
     if (r.status === 409) return { ok: false, motivo: "no-cambia" };
+    if (r.status === 429) return { ok: false, motivo: "tope" };
     return { ok: false, motivo: "red" };
   } catch {
     return { ok: false, motivo: "red" };

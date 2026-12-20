@@ -49,13 +49,18 @@ import { select } from "../protocol/select";
 import { app } from "../state";
 import { t } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
-import { abrirEspectador, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
+import { PROMETER_LOS_LUGARES_MS, abrirEspectador, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 
 const NOMBRES = ["Ana", "Beto", "Cami", "Dani", "Eva", "Fito"];
 const CONTRATO_PRUEBA = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
 const R = 1_000_000;
 const NACE = roundTime(R) * 1000;
-const datos = (extra: Partial<DatosEspectador> = {}): DatosEspectador => ({ r: R, g: "race", p: "normal", w: 3, z: "Una polera", n: [...NOMBRES], net: "testnet", k: CONTRATO_PRUEBA, i: "42", h: 1, ...extra });
+/** El enlace de la espera de una sala de hoy: con varios premios de a uno, la marca de que escribe los lugares (`l: 1`). */
+const datos = (extra: Partial<DatosEspectador> = {}): DatosEspectador => ({ r: R, g: "race", p: "normal", w: 3, z: "Una polera", n: [...NOMBRES], net: "testnet", k: CONTRATO_PRUEBA, i: "42", h: 1, l: 1, ...extra });
+/** Los textos de la línea, tal cual se leen: si el hueco de un idioma cambia de nombre, la prueba lo ve. */
+const FALTAN_2 = "Faltan 2 premios. Los vas a ver acá cuando la sala los muestre.";
+const FALTA_1 = "Falta un premio. Lo vas a ver acá cuando la sala lo muestre.";
+const EN_LA_SALA = "Los demás premios se ven en la pantalla de la sala.";
 const semilla = (): string => bytesToHex(randomnessOf(h.firma));
 const ganadores = (w: number): number[] => select(hexToBytes(semilla()), listHash(NOMBRES), NOMBRES.length, w);
 const nombre = (w: number, i: number): string => NOMBRES[ganadores(w)[i] ?? 0] ?? "";
@@ -85,8 +90,10 @@ const ruta = (d: DatosEspectador): string => {
 
 /** El enlace de la sala: dice los lugares que ya mostró (`l`) desde el segundo, con la marca de que coronó. */
 let mostrados = 1;
+/** Si el servicio todavía deja cambiar el enlace. */
+let cambia = true;
 const releerSala = (d: Partial<DatosEspectador> = {}) =>
-  vi.fn(async () => ({ ruta: ruta(datos(mostrados > 1 ? { l: mostrados, f: 1, ...d } : d)), n: mostrados, version: `"${mostrados}"`, cambia: true }));
+  vi.fn(async () => ({ ruta: ruta(datos(mostrados > 1 ? { l: mostrados, f: 1, ...d } : d)), n: mostrados, version: `"${mostrados}"`, cambia }));
 
 let alTerminar: ((conShow: boolean) => void) | null = null;
 
@@ -100,6 +107,7 @@ beforeEach(() => {
   h.verifyRoundAsync.mockReset().mockResolvedValue(true);
   h.fetchRound.mockResolvedValue({ round: R, signature: h.firma });
   mostrados = 1;
+  cambia = true;
   alTerminar = null;
   h.showALaPar.mockImplementation(() => ({
     actualizar: () => undefined,
@@ -122,6 +130,7 @@ afterEach(() => {
 const capa = (): HTMLElement => document.querySelector(".espectador") as HTMLElement;
 const lugares = (): string[] => [...capa().querySelectorAll(".espectador-ganadores li")].map((li) => li.textContent ?? "");
 const linea = (): string => capa().querySelector(".espectador-sigue")?.textContent ?? "";
+const verTodos = (): HTMLButtonElement | null => capa().querySelector<HTMLButtonElement>("[data-ver-todos]");
 /** Lo que salió, a la vista: los lugares, la línea de debajo y las acciones. */
 const resultado = (): string => capa().querySelector(".espera-sigue")?.textContent ?? "";
 
@@ -140,9 +149,10 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
     expect(lugares()).toEqual([nombre(3, 0)]);
-    expect(linea()).toBe(t("espFinFaltan").replace("{n}", "2"));
-    // Compartir lleva el comprobante, con todos los lugares: todavía no.
+    expect(linea()).toBe(FALTAN_2);
+    // Compartir lleva el comprobante, con todos los lugares: todavía no. Y mientras promete, nada para verlos antes.
     expect(capa().querySelector("[data-compartir]")).toBeNull();
+    expect(verTodos()).toBeNull();
     // La sala sigue en el primer lugar: pase lo que pase, el celular no muestra otro.
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(lugares()).toEqual([nombre(3, 0)]);
@@ -154,7 +164,7 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     await vi.advanceTimersByTimeAsync(65_000);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
     expect(resultado()).not.toContain(nombre(3, 2));
-    expect(linea()).toBe(t("espFinFaltaUno"));
+    expect(linea()).toBe(FALTA_1);
     expect(app.drawn?.revelados).toBe(2);
     // Con cada lugar nuevo vuelve a leer seguido: el tercero llega enseguida.
     mostrados = 3;
@@ -177,13 +187,73 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(lugares()).toEqual([nombre(3, 0)]);
   });
 
-  it("sin enlace que pueda cambiar se queda con el primero y dice que los demás se ven en la sala", async () => {
+  it("sin enlace que pueda cambiar se queda con el primero, dice que los demás se ven en la sala y deja verlos todos", async () => {
     abrir(datos(), { ref: null });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
     expect(lugares()).toEqual([nombre(3, 0)]);
-    expect(linea()).toBe(t("espFinFaltanSala"));
+    expect(linea()).toBe(EN_LA_SALA);
     expect(capa().querySelector("[data-compartir]")).toBeNull();
+    // El camino no termina acá: quien mira decide ver todos, y con todos a la vista puede compartir.
+    const b = verTodos();
+    expect(b?.textContent).toBe(t("espVerTodos"));
+    b?.click();
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
+    expect(linea()).toBe(t("espFinSiguiente"));
+    expect(verTodos()).toBeNull();
+    const compartir = capa().querySelector<HTMLElement>("[data-compartir]");
+    expect(compartir).not.toBeNull();
+    expect(document.activeElement).toBe(compartir);
+  });
+
+  it("sin novedades en un rato deja de prometer que lo va a ver acá, sigue leyendo y vuelve a prometer con un lugar nuevo", async () => {
+    const releer = releerSala();
+    abrir(datos(), { ref, releer });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(PROMETER_LOS_LUGARES_MS - 60_000);
+    expect(linea()).toBe(FALTAN_2);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(linea()).toBe(EN_LA_SALA);
+    expect(verTodos()).not.toBeNull();
+    const leidas = releer.mock.calls.length;
+    mostrados = 2;
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(releer.mock.calls.length).toBeGreaterThan(leidas);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
+    expect(linea()).toBe(FALTA_1);
+    expect(verTodos()).toBeNull();
+  });
+
+  it("si el servicio dice que el enlace ya no cambia, deja de prometer y de leerlo", async () => {
+    const releer = releerSala();
+    abrir(datos(), { ref, releer });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    cambia = false;
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(linea()).toBe(EN_LA_SALA);
+    expect(verTodos()).not.toBeNull();
+    const leidas = releer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(releer.mock.calls.length).toBe(leidas);
+  });
+
+  it("con el lector de pantalla, cada lugar nuevo se suma a la lista sin rehacerla, y la línea de cuántos faltan se anuncia", async () => {
+    abrir(datos(), { ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    const lista = capa().querySelector<HTMLElement>(".espectador-ganadores");
+    expect(lista?.getAttribute("aria-live")).toBe("polite");
+    expect(lista?.getAttribute("aria-relevant")).toBe("additions");
+    expect(capa().querySelector(".espectador-sigue")?.getAttribute("role")).toBe("status");
+    // La letra es la de varios premios desde el primero: el ganador no se achica cuando llega el segundo.
+    expect(lista?.classList.contains("varios")).toBe(true);
+    const primero = lista?.children[0];
+    mostrados = 2;
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(lista?.children).toHaveLength(2);
+    expect(lista?.children[0]).toBe(primero);
   });
 
   it("pasado el tope sin novedades deja de leer el enlace y dice que los demás se ven en la sala", async () => {
@@ -192,11 +262,18 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
     await vi.advanceTimersByTimeAsync(62 * 60_000);
-    expect(linea()).toBe(t("espFinFaltanSala"));
+    expect(linea()).toBe(EN_LA_SALA);
     const leidas = releer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     expect(releer.mock.calls.length).toBe(leidas);
     expect(lugares()).toEqual([nombre(3, 0)]);
+    // Un evento que reparte los premios a lo largo de la noche: al volver a la página, el celular vuelve a mirar.
+    mostrados = 3;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(releer.mock.calls.length).toBeGreaterThan(leidas);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
+    expect(capa().querySelector("[data-compartir]")).not.toBeNull();
   });
 
   it("quien escanea el QR del resultado con dos lugares ya mostrados ve esos dos, no el tercero", async () => {
@@ -204,6 +281,17 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
+  });
+
+  it("un enlace de una sala con el sitio de antes (sin la marca l) muestra todos al final, como antes", async () => {
+    const { l: _sinMarca, ...deAntes } = datos();
+    abrir(deAntes, { ref: null });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    expect(h.showALaPar).toHaveBeenCalledWith(expect.objectContaining({ deAUno: false }));
+    expect(app.drawn?.revelados).toBeUndefined();
+    alTerminar?.(true);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
+    expect(capa().querySelector("[data-compartir]")).not.toBeNull();
   });
 });
 
@@ -237,7 +325,7 @@ describe("el enlace y la sala", () => {
   it("el enlace lee los lugares mostrados solo si son de 1 a la cantidad de premios", async () => {
     const { datosDelEnlace } = await import("./espectador-enlace");
     expect(datosDelEnlace(ruta(datos({ l: 2 })).slice(1))?.l).toBe(2);
-    expect(datosDelEnlace(ruta(datos()).slice(1))?.l).toBeUndefined();
+    expect(datosDelEnlace(ruta(datos({ l: undefined })).slice(1))?.l).toBeUndefined();
     expect(datosDelEnlace(ruta(datos({ l: 4 })).slice(1))).toBeNull();
     expect(datosDelEnlace(ruta(datos({ l: 0 })).slice(1))).toBeNull();
     expect(datosDelEnlace(ruta(datos({ l: 1.5 })).slice(1))).toBeNull();

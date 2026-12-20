@@ -1190,6 +1190,8 @@ export const T: Record<Lang, Dict> = {
     espFinFaltaUno: "Falta un premio. Lo vas a ver acá cuando la sala lo muestre.",
     espFinFaltan: "Faltan {n} premios. Los vas a ver acá cuando la sala los muestre.",
     espFinFaltanSala: "Los demás premios se ven en la pantalla de la sala.",
+    // Cuando el celular ya no se entera solo de los lugares que faltan: la persona decide verlos.
+    espVerTodos: "Ver todos los premios",
     espVerDeNuevo: "Ver de nuevo",
     espHacerElTuyo: "Hacé tu propio sorteo",
     espMiraLaSala: "El show sigue en la pantalla de la sala. Cuando termine, acá vas a ver quién salió.",
@@ -4541,6 +4543,7 @@ export const T: Record<Lang, Dict> = {
     espFinFaltaUno: "One more prize to go. You'll see it here when the room shows it.",
     espFinFaltan: "{n} more prizes to go. You'll see them here when the room shows them.",
     espFinFaltanSala: "The other prizes are shown on the screen in the room.",
+    espVerTodos: "See all the prizes",
     espVerDeNuevo: "Watch again",
     espHacerElTuyo: "Run your own draw",
     espMiraLaSala: "The show is still on the screen in the room. When it ends, you'll see who won here.",

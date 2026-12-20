@@ -25,7 +25,8 @@
  * Uso:
  *   CDP_PORT=<puerto> node scripts/audit-espectador.mjs --base http://localhost:4173 [--out DIR] [--sin-red]
  *     [--escenarios normal,rapido,tarde,cambio] [--servicio-nuevo] [--solo-de-verdad] [--json ARCHIVO]
- *     [--nw 3 --juego wheel]   el sorteo normal con tres premios y la ruleta: el celular gira una vez, a la par de la sala
+ *     [--nw 3 --juego wheel]   el sorteo normal con tres premios y la ruleta: el celular gira una vez, a la par de la sala,
+ *                              y cada Siguiente premio llega al celular después de que la sala lo muestra
  *
  * `--sin-red` corre solo lo de antes (un par de minutos, sin sellar nada). Cada sorteo de verdad tarda unos tres
  * minutos: el sello, la ronda y el show en las dos pestañas. Sale con código 1 si algo falla.
@@ -51,7 +52,10 @@ const archivoJson = opt("--json", "");
 /**
  * `--nw 3`: el sorteo normal con tres premios. La sala ve el primero en su show (y los demás con Siguiente premio); el
  * celular, sin la marca `c` del enlace (solo una campaña la lleva), juega un solo show: con la ruleta gira una vez, como
- * la sala (issue 424), corona a la par de ella y muestra los tres en Lo que salió. `--juego wheel` lo juega con la ruleta.
+ * la sala (issue 424), y corona a la par de ella. En Lo que salió muestra exactamente lo que mostró la sala, dice cuántos
+ * faltan y no ofrece Compartir (issue 627). Después la sala toca Siguiente premio hasta el último: el celular nunca
+ * muestra un lugar antes que la sala, lo muestra poco después, y al final los tiene todos y ofrece Compartir.
+ * `--juego wheel` lo juega con la ruleta.
  */
 const premios = Math.max(1, Math.floor(Number(opt("--nw", "1")) || 1));
 const juegoPedido = opt("--juego", "");
@@ -201,6 +205,53 @@ const ESTADO = `JSON.stringify((() => {
 
 /** Los datos del enlace del celular, del fragmento (sin la referencia al enlace corto, si la trae). */
 const DATOS_DEL_CELULAR = "JSON.stringify(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(location.hash.slice(12).split('.')[0].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))))";
+
+const EN_SALA = "JSON.stringify((() => { const g = [...document.querySelectorAll('.sala.pantalla .pantalla-nombre')]; return (g.length ? g : [...document.querySelectorAll('#winner-cards .winner-name')]).map((e) => e.textContent.trim()); })())";
+const EN_CEL = "JSON.stringify([...document.querySelectorAll('.espectador-ganadores li')].map((e) => e.textContent.trim()))";
+/**
+ * Lo que tarda como mucho el celular en leer un lugar nuevo: la pausa más larga de su relectura (60 s, que se alcanza
+ * pasados dos minutos sin novedad), su azar (2 s) y lo que tarda la sala en escribirlo.
+ */
+const LLEGA_EN_MS = 75_000;
+
+/**
+ * Los premios de a uno (issue 627): la sala toca Siguiente premio hasta el último. Con cada uno, el celular no muestra el
+ * lugar antes de que la sala lo corone y lo muestra poco después (la sala lo escribe en su enlace, `seguirLosLugares`, y el
+ * celular lo relee). Al final, los dos con todos los nombres y el celular con Compartir.
+ */
+async function siguientesPremios(sala, cel, nombre) {
+  let adelantado = 0;
+  for (let k = 2; k <= premios; k++) {
+    const tocado = await sala.eval("(() => { const b = document.querySelector('.sala.pantalla [data-siguiente]') || document.getElementById('btn-again-sin'); if (!b || b.offsetParent === null) return false; b.click(); return true; })()");
+    if (!check(`${nombre}: la sala toca Siguiente premio para el lugar ${k}`, tocado === true)) return;
+    let salaEn = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 3 * 60_000) {
+      const [s, c] = await Promise.all([sala.eval(EN_SALA).then(JSON.parse), cel.eval(EN_CEL).then(JSON.parse)]);
+      if (c.length > s.length) adelantado++;
+      if (s.length >= k) {
+        salaEn = Date.now();
+        break;
+      }
+      await sleep(250);
+    }
+    if (!check(`${nombre}: la sala muestra el lugar ${k}`, salaEn > 0)) return;
+    let celEn = 0;
+    while (Date.now() - salaEn < LLEGA_EN_MS) {
+      if (JSON.parse(await cel.eval(EN_CEL)).length >= k) {
+        celEn = Date.now();
+        break;
+      }
+      await sleep(250);
+    }
+    check(`${nombre}: el celular muestra el lugar ${k} poco después que la sala`, celEn > 0, celEn ? `${((celEn - salaEn) / 1000).toFixed(1)} s después` : "nunca");
+  }
+  check(`${nombre}: el celular nunca mostró un lugar antes que la sala`, adelantado === 0, `${adelantado} lecturas adelantadas`);
+  const [s, c] = await Promise.all([sala.eval(EN_SALA).then(JSON.parse), cel.eval(EN_CEL).then(JSON.parse)]);
+  check(`${nombre}: al final, la sala y el celular con los ${premios} nombres`, s.length === premios && JSON.stringify(s) === JSON.stringify(c), `sala ${s.join(", ")} / celular ${c.join(", ")}`);
+  check(`${nombre}: con todos a la vista, el celular ofrece Compartir`, (await cel.waitFor("document.querySelector('.espectador [data-compartir]')", 60000)).ok);
+  await cel.screenshot(join(outDir, `${nombre}-cel-6-todos-390.png`));
+}
 
 /**
  * Un sorteo de verdad en Prueba, mirado desde el QR. `escenario`:
@@ -380,11 +431,15 @@ async function deVerdad(browser, escenario, n) {
   if (escenario !== "tarde") await sala.waitFor("document.querySelector('.sala.pantalla')", 30000);
   const enSala = JSON.parse(await sala.eval("JSON.stringify((() => { const g = [...document.querySelectorAll('.sala.pantalla .pantalla-nombre')]; return (g.length ? g : [...document.querySelectorAll('#winner-cards .winner-name')]).map((e) => e.textContent.trim()); })())"));
   const enCel = JSON.parse(await cel.eval("JSON.stringify([...document.querySelectorAll('.espectador-ganadores li')].map((e) => e.textContent.trim()))"));
-  // Con varios premios la sala muestra los que ya vio (el primero) y el celular todos: los de la sala, primeros y en orden.
-  const coinciden = premios > 1
-    ? enSala.length > 0 && enCel.length === premios && enSala.every((x, i) => x === enCel[i])
-    : enSala.length > 0 && JSON.stringify(enSala) === JSON.stringify(enCel);
-  check(`${nombre}: los ganadores del celular son los de la sala`, coinciden, `sala ${enSala.join(", ")} · celular ${enCel.join(", ")}`);
+  // Con varios premios la sala muestra los que ya vio (el primero) y el celular exactamente esos (issue 627).
+  const coinciden = enSala.length > 0 && JSON.stringify(enSala) === JSON.stringify(enCel);
+  check(`${nombre}: los ganadores del celular son los de la sala`, coinciden, `sala ${enSala.join(", ")} / celular ${enCel.join(", ")}`);
+  if (premios > 1) {
+    const sigue = await cel.eval("((document.querySelector('.espectador-sigue') || {}).textContent || '').trim()");
+    check(`${nombre}: el celular dice que faltan premios`, /Falta|premios/.test(sigue) && !/Otro premio/.test(sigue), sigue);
+    check(`${nombre}: con lugares por mostrar, el celular todavía no ofrece Compartir`, !(await cel.eval("!!document.querySelector('.espectador [data-compartir]')")));
+    await siguientesPremios(sala, cel, nombre);
+  }
   check(`${nombre}: sin errores en la consola de las dos pestañas`, sala.exceptions.length === 0 && cel.exceptions.length === 0, [...sala.exceptions, ...cel.exceptions].join(" | ").slice(0, 200));
   await cel.screenshot(join(outDir, `${nombre}-cel-5-lo-que-salio-390.png`));
   check(`${nombre}: al terminar, en el celular una sola acción principal`, (await cel.eval("document.querySelectorAll('.espectador button.primary').length")) <= 1);

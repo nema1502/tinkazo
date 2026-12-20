@@ -120,6 +120,14 @@ describe("el enlace del QR de espectadores, que puede cambiar", () => {
     expect(await actualizarCorto({ id: "Zz000000", borrar: "permiso-Zz000000", clave: c.clave, version: '"1"', largo: c.largo, n: 1 }, LARGO("sapo"), { fetch: nuevo.f })).toEqual({ ok: false, motivo: "no-cambia" });
   });
 
+  it("si el servicio ya no deja más cambios (429), lo dice como tope y no como un corte de la red", async () => {
+    const s = servicio(true);
+    const c = await acortarEspectador(LARGO("race"), { fetch: s.f, origen: ORIGEN });
+    if (!c) throw new Error("sin enlace");
+    const tope = (async () => new Response("{}", { status: 429 })) as unknown as typeof fetch;
+    expect(await actualizarCorto(c, LARGO("sapo"), { fetch: tope })).toEqual({ ok: false, motivo: "tope" });
+  });
+
   it("abrir un enlace que cambia dice que cambia; uno que cambia y lleva a un comprobante no se abre", async () => {
     const s = servicio(true);
     const c = await acortarEspectador(LARGO("race"), { fetch: s.f, origen: ORIGEN });

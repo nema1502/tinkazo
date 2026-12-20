@@ -49,6 +49,15 @@ export interface DelSello {
   t: number;
 }
 
+/**
+ * Cuántas veces, como mucho, deja el servicio reescribir un enlace (`REESCRITURAS_MAX` en `workers/enlaces/src/reescribir.ts`).
+ * Cada reescritura sube el contador del contenido en uno y el enlace nace con 1: las que ya se usaron son `n - 1`.
+ */
+export const ESCRITURAS_POR_ENLACE = 50;
+
+/** Cuántas reescrituras le quedan a un enlace, según su contador. */
+export const escriturasQueQuedan = (e: Pick<EnlaceMostrado, "n">): number => Math.max(0, ESCRITURAS_POR_ENLACE - Math.max(0, e.n - 1));
+
 const GUARDADOS = "tinkazo.espectadores";
 /** Lo que vive lo anotado. */
 export const VIVE_MS = 24 * 60 * 60 * 1000;

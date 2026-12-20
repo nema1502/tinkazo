@@ -74,7 +74,8 @@ export interface DatosEspectador {
   /**
    * Cuántos lugares ya mostró la sala, con los premios de a uno (Siguiente premio, issue 627). Lo escribe la sala al
    * terminar el show de cada lugar (`corona-de-la-sala.ts`, `seguirLosLugares`): el celular muestra hasta ese lugar y
-   * nunca uno que la sala no mostró. Sin esto, el celular muestra solo el primero.
+   * nunca uno que la sala no mostró. La sala lo pone en 1 desde la espera (`datosDeLaEspera`): es la marca de que los va
+   * a escribir. Sin esto (una sala con el sitio de antes), el celular muestra todos al final, como antes.
    */
   l?: number;
 }
@@ -223,6 +224,9 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
     // Con todos los premios en un solo show, el celular también los encadena (la ruleta gira una vez por premio).
     ...(d.unShow && d.premios > 1 ? { c: 1 as const } : {}),
   };
+  // Con varios premios de a uno, la marca de que esta sala escribe los lugares que va mostrando (`l`, issue 627): el
+  // celular va de a uno solo con ella. Sin la marca (una sala con el sitio de antes), muestra todos al final.
+  if (datos.w > 1 && datos.c !== 1) datos.l = 1;
   const equipos = d.equipo ? f.names.flatMap((c): [string, string][] => {
     const nombre = d.equipo?.(c);
     return nombre ? [[c, nombre]] : [];
