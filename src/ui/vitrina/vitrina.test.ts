@@ -281,6 +281,7 @@ describe("la vitrina de juegos", () => {
   });
 
   it("al pasar, la carta que se va sale y la nueva entra; el toque siguiente corta la animación", () => {
+    vi.useFakeTimers();
     const { de, caja } = montar();
     de(".vit-sig").click();
     expect(caja.querySelectorAll(".vit-carta.vit-sale.vit-quitando")).toHaveLength(1);
@@ -289,11 +290,28 @@ describe("la vitrina de juegos", () => {
     expect(de(".vit-actual .vit-chispas")).not.toBeNull();
     de(".vit-sig").click();
     de(".vit-sig").click();
-    // Nunca más de tres cartas: la que está, la que se va y la que se iba, que termina con un fundido muy corto.
-    expect(caja.querySelectorAll(".vit-carta")).toHaveLength(3);
-    expect(caja.querySelectorAll(".vit-carta.vit-apura")).toHaveLength(1);
+    // La que se iba termina su fundido y la nueva sale: quedan cuatro un instante, sin sacar ninguna en seco.
+    expect(caja.querySelectorAll(".vit-carta")).toHaveLength(4);
+    expect(caja.querySelectorAll(".vit-carta.vit-apura")).toHaveLength(2);
     de(".vit-ant").click();
     expect(de(".vit-actual").dataset.dir).toBe("ant");
+  });
+
+  it("con tres toques seguidos, la carta que se apagaba termina su fundido y no desaparece en seco", () => {
+    vi.useFakeTimers();
+    const { de, caja } = montar();
+    de(".vit-sig").click();
+    de(".vit-sig").click();
+    const apurandose = caja.querySelector<HTMLElement>('.vit-carta[data-juego="race"].vit-apura');
+    expect(apurandose).not.toBeNull();
+    de(".vit-sig").click();
+    // Sigue en la escena, con su fundido, hasta que pasa su tiempo.
+    expect(apurandose?.isConnected).toBe(true);
+    expect(caja.querySelectorAll(".vit-apura")).toHaveLength(2);
+    vi.advanceTimersByTime(119);
+    expect(apurandose?.isConnected).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(apurandose?.isConnected).toBe(false);
   });
 
   it("un toque a mitad del cambio no da saltos: la que entraba sale desde donde iba y la que se iba se apaga, no desaparece en seco", () => {
@@ -392,6 +410,49 @@ describe("la vitrina de juegos", () => {
     de(".vit-sig").click();
     vi.advanceTimersByTime(500);
     expect(caja.querySelectorAll(".vit-carta")).toHaveLength(1);
+  });
+
+  it("con la vitrina quieta, sin foco o fuera de la vista, la portada se detiene y el show también", () => {
+    let conFoco = true;
+    let oculta = false;
+    Object.defineProperty(document, "hasFocus", { configurable: true, value: () => conFoco });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (oculta ? "hidden" : "visible") });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => oculta });
+    try {
+      const { caja, v } = montar();
+      expect(caja.classList.contains("vit-pausa")).toBe(false);
+      conFoco = false;
+      window.dispatchEvent(new Event("blur"));
+      expect(caja.classList.contains("vit-pausa")).toBe(true);
+      conFoco = true;
+      window.dispatchEvent(new Event("focus"));
+      expect(caja.classList.contains("vit-pausa")).toBe(false);
+      oculta = true;
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(caja.classList.contains("vit-pausa")).toBe(true);
+      v.desmontar();
+      expect(caja.classList.contains("vit-pausa")).toBe(false);
+    } finally {
+      delete (document as { hasFocus?: unknown }).hasFocus;
+      delete (document as { visibilityState?: unknown }).visibilityState;
+      delete (document as { hidden?: unknown }).hidden;
+    }
+  });
+
+  it("la hoja detiene la respiración y las chispas con la vitrina quieta, la página sin foco o escondida y el show", () => {
+    const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const sel of [
+      ".vitrina.vit-quieta .vit-marco img",
+      ".vitrina.vit-quieta .vit-chispas i",
+      ".vitrina.vit-pausa .vit-marco img",
+      ".vitrina.vit-pausa .vit-chispas i",
+      "body[data-show] .vitrina .vit-marco img",
+      "body[data-show] .vitrina .vit-chispas i",
+    ]) {
+      expect(css, sel).toContain(sel);
+    }
+    expect(css).toMatch(/animation-play-state:\s*paused/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.vitrina \.vit-marco img[^}]*animation:\s*none/);
   });
 
   it("con movimiento reducido los puntitos solo cambian de luz, sin crecer ni achicarse con una transición", () => {
@@ -514,6 +575,44 @@ describe("la vitrina de juegos", () => {
     de(".vit-sig").click();
     vi.advanceTimersByTime(3000);
     expect(pedidas).toEqual([]);
+  });
+
+  it("mientras la página carga, al desmontar se saca la escucha de load", () => {
+    Object.defineProperty(document, "readyState", { value: "loading", configurable: true });
+    const poner = vi.spyOn(window, "addEventListener");
+    const quitar = vi.spyOn(window, "removeEventListener");
+    try {
+      const { v } = montar();
+      const puesto = poner.mock.calls.find(([tipo]) => tipo === "load");
+      expect(puesto).toBeDefined();
+      v.desmontar();
+      expect(quitar.mock.calls.some(([tipo, oyente]) => tipo === "load" && oyente === puesto?.[1])).toBe(true);
+    } finally {
+      delete (document as { readyState?: unknown }).readyState;
+      poner.mockRestore();
+      quitar.mockRestore();
+    }
+  });
+
+  it("al repetir el adelanto o desmontar se cancela la espera de inactividad", () => {
+    Object.defineProperty(document, "readyState", { value: "complete", configurable: true });
+    let siguiente = 0;
+    const programar = vi.fn(() => ++siguiente);
+    const cancelar = vi.fn();
+    vi.stubGlobal("requestIdleCallback", programar);
+    vi.stubGlobal("cancelIdleCallback", cancelar);
+    try {
+      const { de, v } = montar({}, "wheel");
+      expect(programar).toHaveBeenCalledTimes(1);
+      const primero = programar.mock.results[0]?.value;
+      de(".vit-sig").click();
+      expect(cancelar).toHaveBeenCalledWith(primero);
+      const segundo = programar.mock.results[1]?.value;
+      v.desmontar();
+      expect(cancelar).toHaveBeenCalledWith(segundo);
+    } finally {
+      delete (document as { readyState?: unknown }).readyState;
+    }
   });
 
   it("montarla y desmontarla muchas veces deja una sola escucha del cambio de idioma", async () => {

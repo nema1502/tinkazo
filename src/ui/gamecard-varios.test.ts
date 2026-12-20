@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
 import { T, setLang } from "../i18n";
 import type { Game } from "../state";
-import { NOMBRE, REGLA, showGameCard } from "./gamecard";
+import { NOMBRE, REGLA, claveReglaDelSorteo, showGameCard } from "./gamecard";
 import { SELECTOR } from "./recomendar";
+
+const motor = vi.hoisted(() => ({ webgl: true }));
+vi.mock("../games/webgl", () => ({ hasWebGL: () => motor.webgl }));
 
 /**
  * La tarjeta de cómo se juega con uno, dos y cinco premios, en los dos idiomas y para cada juego: lo que la sala lee
@@ -40,7 +43,10 @@ function leer(juego: Game, premios: number): Leido {
 
 afterEach(() => {
   setLang("es");
+  motor.webgl = true;
+  history.replaceState(null, "", "/");
   document.body.style.overflow = "";
+  document.querySelectorAll(".game-card").forEach((e) => e.remove());
 });
 
 describe("la tarjeta de cómo se juega no muestra una clave cruda", () => {
@@ -115,6 +121,47 @@ describe("la regla de varios premios", () => {
       expect(v.regla, juego).toBe(T.es[REGLA[juego] as string]);
       expect(v.extras, juego).toEqual([T.es.gcPrizesNote(5)]);
     }
+  });
+
+  it("con los premios de a uno, la tarjeta dice la regla de varios premios del sorteo, como la vitrina", () => {
+    setLang("es");
+    const abrir = (juego: Game, total: number, motorNuevo = true): Leido => {
+      const placa = { lugar: 1, total, yaGanaron: [] };
+      const t = showGameCard(juego, 18, 1, 0, undefined, "Parlante", undefined, false, undefined, false, motorNuevo, true, placa);
+      try {
+        const texto = (css: string): string => document.querySelector(css)?.textContent ?? "";
+        const extras = [...document.querySelectorAll(".gc-extra")].map((e) => e.textContent ?? "");
+        return { nombre: texto(".gc-nombre"), regla: texto(".gc-regla"), extras };
+      } finally {
+        t.hide();
+        document.querySelectorAll(".game-card").forEach((e) => e.remove());
+      }
+    };
+    expect(abrir("sapo", 3).regla).toBe(T.es.gcSapoMany);
+    expect(abrir("wheel", 3).regla).toBe(T.es.gcWheelMany);
+    expect(abrir("wheel", 5).regla).toBe(T.es.gcWheelPodio);
+    expect(abrir("sapo", 3).regla).toBe(T.es[claveReglaDelSorteo("sapo", 18, 3, false)]);
+    // Con un solo premio, la de siempre; con el motor anterior la ruleta gira una vez.
+    expect(abrir("sapo", 1).regla).toBe(T.es.gcSapo);
+    expect(abrir("wheel", 3, false).regla).toBe(T.es.gcWheel);
+    // Un juego sin texto propio de varios premios no inventa la nota del cartel final.
+    expect(abrir("trompo", 3)).toMatchObject({ regla: T.es.gcTrompo, extras: [] });
+  });
+
+  it("la regla de la ruleta de la vitrina mira el motor: WebGL y ?motor=clasico, como la herramienta", () => {
+    motor.webgl = true;
+    history.replaceState(null, "", "/");
+    expect(claveReglaDelSorteo("wheel", 18, 3, false)).toBe("gcWheelMany");
+    expect(claveReglaDelSorteo("wheel", 18, 5, false)).toBe("gcWheelPodio");
+    history.replaceState(null, "", "/?motor=clasico");
+    expect(claveReglaDelSorteo("wheel", 18, 3, false)).toBe("gcWheel");
+    expect(claveReglaDelSorteo("wheel", 18, 5, false)).toBe("gcWheel");
+    history.replaceState(null, "", "/");
+    motor.webgl = false;
+    expect(claveReglaDelSorteo("wheel", 18, 3, false)).toBe("gcWheel");
+    motor.webgl = true;
+    // Un orden de turnos no mira el motor.
+    expect(claveReglaDelSorteo("wheel", 5, 5, true)).toBe("gcWheelOrden");
   });
 });
 

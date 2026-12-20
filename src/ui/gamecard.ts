@@ -1,5 +1,6 @@
 import { entradaDe, clavesDe } from "../games/pixi/kit/catalogo";
 import { girosDeLaRuleta } from "../games/pixi/ruleta-giros";
+import { hasWebGL } from "../games/webgl";
 import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
 import { esSoloMirar } from "../solo-mirar";
@@ -122,8 +123,20 @@ function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boole
  */
 export function claveReglaDelSorteo(game: Game, people: number, prizes: number, orden: boolean): string {
   if (orden) return REGLA_ORDEN[game] ?? "gcOrdenGeneral";
-  const varios = prizes > 1 ? (reglaDeLaRueda(game, people, prizes, false, false, true, true) ?? claveVarios(game)) : undefined;
+  const reglaRueda = game === "wheel" && prizes > 1
+    ? reglaDeLaRueda(game, people, prizes, false, false, motorNuevoDeLaHerramienta(), true)
+    : undefined;
+  const varios = prizes > 1 ? (reglaRueda ?? claveVarios(game)) : undefined;
   return varios ?? claveRegla(game);
+}
+
+/**
+ * Si la ruleta se juega con el motor nuevo: la misma regla que el resto de la herramienta (`state.ts` y `games/engine.ts`),
+ * WebGL y `?motor=clasico`. Sin dirección (pruebas de Node) manda solo WebGL.
+ */
+function motorNuevoDeLaHerramienta(): boolean {
+  const motor = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("motor");
+  return motor !== "clasico" && hasWebGL();
 }
 
 /**
@@ -144,7 +157,16 @@ function caja(game: Game, people: number, prizes: number, premio = "", orden = f
   const L = T[getLang()];
   // En el stand nadie gana ni hay premios: la regla dice quién sale (un orden de turnos no existe ahí).
   const enElStand = stand && !orden;
-  const varios = !orden && prizes > 1 ? (enElStand ? VARIOS_STAND[game] : (reglaDeLaRueda(game, people, prizes, orden, stand, motorNuevo, encadena) ?? claveVarios(game))) : undefined;
+  // El lugar del show, con su número (el del comprobante) y el premio. Nunca en un orden ni en el stand.
+  const deLugar = placa && placa.total > 1 && !orden && !enElStand ? placa : null;
+  // Con los premios de a uno la tarjeta habla de un lugar, pero la regla es la de todo el sorteo: la misma que promete la
+  // vitrina. Sin lugar, los premios que se pasaron.
+  const premiosDeLaRegla = deLugar ? deLugar.total : prizes;
+  const varios = !orden && premiosDeLaRegla > 1
+    ? enElStand
+      ? VARIOS_STAND[game]
+      : reglaDeLaRueda(game, people, premiosDeLaRegla, orden, stand, motorNuevo, encadena) ?? claveVarios(game)
+    : undefined;
   // Lo único que la tarjeta suma a la regla: con varios premios, en un juego que cuenta solo el primero, que el
   // cartel del final los muestra a todos. El pelotón, las tandas, la clasificatoria y cuántas personas y premios son
   // se fueron (regla de letra, 26 de octubre de 2026): la sala los ve en el juego, y la tarjeta se lee en tres segundos.
@@ -153,8 +175,6 @@ function caja(game: Game, people: number, prizes: number, premio = "", orden = f
   const regla = orden ? REGLA_ORDEN[game] ?? "gcOrdenGeneral" : varios ?? (enElStand ? REGLA_STAND[game] ?? "gcStandGeneral" : claveRegla(game));
   // La línea de abajo no se ve (styles.css) pero la lee el lector de pantalla: en el stand no hay número público.
   const honesta = orden ? "gcHonestOrden" : enElStand ? "standBanda" : "gcHonest";
-  // El lugar del show, con su número (el del comprobante) y el premio. Nunca en un orden ni en el stand.
-  const deLugar = placa && placa.total > 1 && !orden && !enElStand ? placa : null;
   const rotuloPremio = deLugar ? L.premioDeTotal(deLugar.lugar, deLugar.total) : t("cortinaSe");
   const ya = deLugar && deLugar.yaGanaron.length ? `<p class="gc-ya">${esc(L.yaGanaron(deLugar.yaGanaron, deLugar.masYaGanaron ?? 0))}</p>` : "";
   return (

@@ -124,19 +124,24 @@ let montajes = 0;
 function cuandoEsteQuieta(f: () => void): () => void {
   let cancelado = false;
   let reloj = 0;
+  let inactivo: number | null = null;
   const correr = (): void => {
+    inactivo = null;
     if (!cancelado) f();
   };
   const esperar = (): void => {
     if (cancelado) return;
-    if (typeof requestIdleCallback === "function") requestIdleCallback(correr, { timeout: 2000 });
+    if (typeof requestIdleCallback === "function") inactivo = requestIdleCallback(correr, { timeout: 2000 });
     else reloj = window.setTimeout(correr, 1200);
   };
   if (document.readyState === "complete") esperar();
   else addEventListener("load", esperar, { once: true });
   return () => {
     cancelado = true;
+    removeEventListener("load", esperar);
     clearTimeout(reloj);
+    if (inactivo !== null && typeof cancelIdleCallback === "function") cancelIdleCallback(inactivo);
+    inactivo = null;
   };
 }
 
@@ -165,11 +170,13 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
   let actual: Game | null = null;
   let saliendo: HTMLElement | null = null;
   let relojSalida = 0;
-  let apurada: HTMLElement | null = null;
-  let relojApura = 0;
+  /** Las cartas que terminan con un fundido muy corto, cada una con su reloj de salida. */
+  const apurando = new Map<number, HTMLElement>();
   let cancelarAdelanto = (): void => undefined;
   const fuera = new AbortController();
   const en = { signal: fuera.signal };
+  /** Si la vitrina se ve en pantalla: se actualiza con el observador cuando existe. */
+  let aLaVista = true;
 
   // El contenedor pasa a ser un grupo con nombre, que se puede enfocar para pasar con las flechas del teclado.
   caja.classList.add("vitrina");
@@ -178,6 +185,23 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
   caja.dataset.iAria = "vitrinaGrupo";
   caja.setAttribute("aria-label", t("vitrinaGrupo"));
   caja.tabIndex = 0;
+  // Si la pestaña se esconde, la ventana pierde el foco o la vitrina queda fuera de la pantalla, la portada se detiene.
+  const pintarPausa = (): void => {
+    const sinFoco = typeof document.hasFocus === "function" && !document.hasFocus();
+    const oculta = document.hidden === true || document.visibilityState === "hidden";
+    caja.classList.toggle("vit-pausa", oculta || sinFoco || !aLaVista || !seVe(caja));
+  };
+  const ojo = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((entradas) => {
+        const ultima = entradas[entradas.length - 1];
+        if (ultima) aLaVista = ultima.isIntersecting;
+        pintarPausa();
+      })
+    : null;
+  ojo?.observe(caja);
+  addEventListener("focus", pintarPausa, en);
+  addEventListener("blur", pintarPausa, en);
+  document.addEventListener("visibilitychange", pintarPausa, en);
   // Al llegar con Tab, el lector oye en qué juego está y cómo se pasa, sin tener que probar.
   const pista = nuevo("p", "sr-only vit-pista");
   pista.id = `vit-pista-${++montajes}`;
@@ -264,11 +288,13 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
     saliendo = null;
   }
 
-  /** Saca ya la carta que se estaba apurando. */
-  function cortarApurada(): void {
-    clearTimeout(relojApura);
-    apurada?.remove();
-    apurada = null;
+  /** Saca ya las cartas que se estaban apurando, y apaga sus relojes. */
+  function cortarApurando(): void {
+    for (const [id, el] of apurando) {
+      clearTimeout(id);
+      el.remove();
+    }
+    apurando.clear();
   }
 
   /**
@@ -300,10 +326,9 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
 
   /**
    * Otro toque antes de que la carta que se iba termine: no desaparece en seco, termina con un fundido muy corto desde donde
-   * estaba, y el toque siguiente no espera a ninguna animación.
+   * estaba, y el toque siguiente no espera a ninguna animación. Una carta que ya se estaba apurando termina su fundido.
    */
   function apurarSalida(): void {
-    cortarApurada();
     const s = saliendo;
     clearTimeout(relojSalida);
     saliendo = null;
@@ -311,8 +336,11 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
     congelar(s);
     s.classList.remove("vit-sale", "vit-funde");
     s.classList.add("vit-apura");
-    apurada = s;
-    relojApura = window.setTimeout(cortarApurada, APURA_MS);
+    const id = window.setTimeout(() => {
+      apurando.delete(id);
+      s.remove();
+    }, APURA_MS);
+    apurando.set(id, s);
   }
 
   /** El que sigue en una dirección, entre los que entran. `null` si no hay otro. */
@@ -349,6 +377,7 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
     const aca = actual ? posicion(actual) : "";
     const texto = quieta || !aca ? aca : `${aca}. ${t("vitrinaPista")}`;
     if (pista.textContent !== texto) pista.textContent = texto;
+    pintarPausa();
   }
 
   /** El nombre y la frase de la carta que se ve, con el idioma y el sorteo de ahora. */
@@ -516,18 +545,20 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
     pintarPuntos();
   });
 
+  pintarPausa();
   mostrar(op.elegido(), 1, false);
 
   function desmontar(): void {
     if (!vivo) return;
     vivo = false;
     fuera.abort();
+    ojo?.disconnect();
     soltarElIdioma();
     cortarSalida();
-    cortarApurada();
+    cortarApurando();
     cancelarAdelanto();
     caja.replaceChildren();
-    caja.classList.remove("vitrina", "vit-arrastrando", "vit-quieta");
+    caja.classList.remove("vitrina", "vit-arrastrando", "vit-quieta", "vit-pausa");
     caja.removeAttribute("role");
     caja.removeAttribute("aria-label");
     caja.removeAttribute("aria-describedby");
