@@ -10,6 +10,7 @@ import { avisarError } from "../errores/aviso";
 import { filaDeLaLlave } from "../llave/sin-resolver";
 import { loDeAntes } from "../ingreso/las-de-antes";
 import { anotarBorrado, borradoHasta, eventoBorrado } from "../ingreso/borrado";
+import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
 import { laCuentaDelProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, sesionPropia } from "../ingreso/sesion-propia";
 import { barrerOcultos, logoComun, logoPorHuella } from "../logo-guardado";
@@ -389,7 +390,8 @@ export function forget(organizer: string): void {
     leerEventos(network.name).filter((e) => e.organizer !== organizer),
   );
   // Con el ingreso propio (#557), lo de sus cuentas de antes deja de verse acá, sin borrarlo: queda a su nombre, para la vuelta atrás.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarBorrado(network.name, organizer, Math.floor(Date.now() / 1000), leerEventos(network.name).map((e) => e.id));
+  // La hora del borrado es la corregida, la misma con que se anota cada sello (`sealedAt`), y no el reloj del aparato (#647).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarBorrado(network.name, organizer, Math.floor(ahoraEnLaRed()), leerEventos(network.name).map((e) => e.id));
   // Un logo borrado de Tus logos que quedaba oculto solo por estos sorteos se olvida ya, no al volver a abrir la página.
   barrerOcultos();
 }

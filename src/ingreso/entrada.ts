@@ -560,8 +560,11 @@ function avisarSiTarda(p: PuenteDelSitio, persona: string): () => void {
   return () => clearTimeout(reloj);
 }
 
-/** Lo que sigue a una sesión nueva o retomada: la llave, el aparato, lo que queda y lo que se ofrece. */
-async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boolean, lista = ""): Promise<void> {
+/**
+ * Lo que sigue a una sesión nueva o retomada: la llave, el aparato, lo que queda y lo que se ofrece. Con `sinOfrecer`, lo que se ofrece
+ * al abrir la herramienta no se ofrece: es la vuelta a la sesión propia después de pagar un premio, no una apertura.
+ */
+async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boolean, lista = "", sinOfrecer = false): Promise<void> {
   const red = p.red();
   ponerLasAcciones(p);
   vigilar(p);
@@ -618,6 +621,7 @@ async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boole
     }
     return;
   }
+  if (sinOfrecer) return;
   await ofrecerAlAbrir(p, persona);
 }
 
@@ -759,8 +763,11 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
     });
 }
 
-/** Retoma la sesión guardada, sin esperar a nadie. Devuelve si había una. */
-export function retomar(p: PuenteDelSitio): boolean {
+/**
+ * Retoma la sesión guardada, sin esperar a nadie. Devuelve si había una. `sinOfrecer`: la página vuelve a la sesión propia después de
+ * pagar un premio (#647), y lo que se ofrece al abrir la herramienta (renovar, preparar el aparato, el cupón) no se repite entre premios.
+ */
+export function retomar(p: PuenteDelSitio, opciones: { sinOfrecer?: boolean } = {}): boolean {
   const s = sesionPropia(p.red(), Date.now());
   if (!s) return false;
   // Con la ventana de entrar abierta (otra pestaña entró, o la retoma llegó tarde): ya hay alguien adentro, y la ventana se cierra.
@@ -768,7 +775,7 @@ export function retomar(p: PuenteDelSitio): boolean {
   // Lo de antes que este navegador ya sabía de la persona, antes de que la página la tome: su llave se ve desde la primera pintada.
   recordarLoDeAntes(p.red(), clavePersona(s), almacen());
   p.ponerSesion(s);
-  void despuesDeEntrar(p, s, false);
+  void despuesDeEntrar(p, s, false, "", opciones.sinOfrecer === true);
   return true;
 }
 

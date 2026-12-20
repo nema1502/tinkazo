@@ -21,8 +21,12 @@ const h = vi.hoisted(() => ({
   activa: null as unknown,
   ventanas: [] as string[],
   retomas: 0,
+  /** Lo que pidió la última retoma de la sesión propia. */
+  retomaCon: undefined as undefined | { sinOfrecer?: boolean },
   salidas: 0,
   puente: null as null | import("../ingreso/entrada").PuenteDelSitio,
+  /** El perfil de la cuenta del proveedor: null mientras no llegó. */
+  perfil: { name: "Ana Flores", avatar: "", mail: "ana@example.org" } as null | { name: string; avatar: string; mail: string },
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -53,7 +57,7 @@ vi.mock("../stellar/wallet-pollar", async (orig) => {
     label: "Google",
     submitsItself: true,
     networkPassphrase: async () => MAIN,
-    profile: () => ({ name: "Ana Flores", avatar: "", mail: "ana@example.org" }),
+    profile: () => h.perfil,
     hayMarca: () => h.guardada,
     connect: async () => {
       localStorage.setItem("tinkazo.pollar.intent.mainnet", "google");
@@ -86,8 +90,9 @@ vi.mock("../ingreso/entrada", () => ({
     h.ventanas.push(modo);
     h.puente = p;
   },
-  retomar: (p: NonNullable<typeof h.puente>) => {
+  retomar: (p: NonNullable<typeof h.puente>, opciones?: { sinOfrecer?: boolean }) => {
     h.retomas++;
+    h.retomaCon = opciones;
     h.puente = p;
     const texto = localStorage.getItem(CLAVE_PROPIA);
     if (!texto) return false;
@@ -126,8 +131,10 @@ beforeEach(() => {
   h.activa = null;
   h.ventanas = [];
   h.retomas = 0;
+  h.retomaCon = undefined;
   h.salidas = 0;
   h.puente = null;
+  h.perfil = { name: "Ana Flores", avatar: "", mail: "ana@example.org" };
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
@@ -290,10 +297,164 @@ describe("pagar un premio con la cuenta del proveedor guardada en el navegador",
     // Ninguna ventana: ni la de entrar de Tinkazo ni la del proveedor.
     expect(h.ventanas).toEqual([]);
     expect(document.querySelector(".modal-card.login")).toBeNull();
-    // Al recargar se retoma esa cuenta, y la sesión propia no se pierde.
-    expect(localStorage.getItem(MARCA)).toBe("1");
+    // Es solo para pagar: no queda anotado que se siguió por el proveedor, y la sesión propia no se pierde.
+    expect(localStorage.getItem(MARCA)).toBeNull();
     expect(localStorage.getItem(CLAVE_PROPIA)).not.toBeNull();
     expect(h.salidas).toBe(0);
+  });
+
+  it("si la página se recarga con el pago abierto, entra la sesión propia y no la cuenta del proveedor (#647)", async () => {
+    await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    expect(await paga.retomarLaQuePaga((g) => g === G)).toBe(G);
+    // Recargar: los módulos de nuevo, con lo que quedó en el navegador.
+    vi.resetModules();
+    const otra = await cargar();
+    await vi.waitFor(() => expect(otra.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+    expect(localStorage.getItem(CLAVE_PROPIA)).not.toBeNull();
+  });
+
+  it("la cuenta que llega cuando ya ninguna fila la espera no se pone en la página (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    expect(await paga.retomarLaQuePaga((g) => g === G, { sigue: () => false, esElResultado: () => true })).toBeNull();
+    expect(ui.currentSession()?.label).toBe("Tinkazo");
+    expect(h.activa).toBeNull();
+  });
+
+  it("con otro sorteo en marcha, la cuenta que paga no se pone en la página (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    const tecla = await import("../ingreso/tecla");
+    tecla.anotarSelloEnCurso(true);
+    try {
+      expect(await paga.retomarLaQuePaga((g) => g === G, { sigue: () => true, esElResultado: () => false })).toBeNull();
+      expect(ui.currentSession()?.label).toBe("Tinkazo");
+      expect(h.activa).toBeNull();
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+    }
+  });
+
+  it("con un sello en curso, la vuelta espera a que la página quede quieta (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    const tecla = await import("../ingreso/tecla");
+    // El sorteo del panel que pagó ya no está en la página.
+    expect(await paga.retomarLaQuePaga((g) => g === G, { sigue: () => true, esElResultado: () => false })).toBe(G);
+    tecla.anotarSelloEnCurso(true);
+    paga.volverALaPropia();
+    await calma();
+    // Durante el sello la cuenta no cambia.
+    expect(ui.currentSession()?.address).toBe(G);
+    expect(h.activa).not.toBeNull();
+    // Con la página quieta, vuelve.
+    tecla.anotarSelloEnCurso(false);
+    await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+    expect(h.activa).toBeNull();
+  });
+
+  it("si un sello empieza mientras baja la entrada, la vuelta no cambia la cuenta y espera a la página quieta (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    const tecla = await import("../ingreso/tecla");
+    expect(await paga.retomarLaQuePaga((g) => g === G, { sigue: () => true, esElResultado: () => false })).toBe(G);
+    const retomas = h.retomas;
+    // La vuelta mira con la página quieta y baja la entrada. En ese hueco la persona sella otra lista.
+    paga.volverALaPropia();
+    tecla.anotarSelloEnCurso(true);
+    try {
+      await calma();
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(h.activa).not.toBeNull();
+      expect(h.retomas).toBe(retomas);
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+    }
+    // Con la página quieta, vuelve igual.
+    await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+    expect(h.activa).toBeNull();
+  });
+
+  it("si un sello empieza mientras baja la entrada, la cuenta de quien pagó no sale de la página (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    const tecla = await import("../ingreso/tecla");
+    expect(await paga.retomarLaQuePaga((g) => g === G, { sigue: () => true, esElResultado: () => false })).toBe(G);
+    paga.volverALaPropia();
+    // Ya bajando: en otra pestaña entró otra persona, y acá empezó un sello.
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify({ ...SESION, sujeto: "b".repeat(64), nombre: "Bea", correo: "bea@example.org" }));
+    tecla.anotarSelloEnCurso(true);
+    try {
+      await calma();
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(h.activa).not.toBeNull();
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+    }
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull(), { timeout: 5_000 });
+    expect(h.activa).toBeNull();
+  });
+
+  it("la vuelta no pone la sesión propia de otra persona: queda la entrada (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    expect(await paga.retomarLaQuePaga((g) => g === G)).toBe(G);
+    const retomas = h.retomas;
+    // En otra pestaña salió quien pagó y entró otra persona.
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify({ ...SESION, sujeto: "b".repeat(64), nombre: "Bea", correo: "bea@example.org" }));
+    paga.volverALaPropia();
+    await calma();
+    expect(ui.currentSession()).toBeNull();
+    expect(h.activa).toBeNull();
+    expect(h.retomas).toBe(retomas);
+    // La sesión de la otra persona queda guardada, sin tocar.
+    expect(localStorage.getItem(CLAVE_PROPIA)).toContain("b".repeat(64));
+  });
+
+  it("si a la sesión propia de quien pagó ya no le queda tiempo, la página sigue con la cuenta que paga y no queda sin nadie (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    expect(await paga.retomarLaQuePaga((g) => g === G)).toBe(G);
+    // Mientras pagaba, a su sesión propia le quedó menos del margen para usarla.
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify({ ...SESION, vence: Date.now() + 30_000 }));
+    const retomas = h.retomas;
+    paga.volverALaPropia();
+    await calma();
+    expect(ui.currentSession()?.address).toBe(G);
+    expect(h.activa).not.toBeNull();
+    expect(h.retomas).toBe(retomas);
+    // Ya no vuelve sola: quedó como la cuenta de la página, igual que antes del cambio.
+    paga.volverALaPropia();
+    await calma();
+    expect(ui.currentSession()?.address).toBe(G);
+  });
+
+  it("el perfil de la cuenta del proveedor que llega tarde no se le pone a la sesión propia (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      h.perfil = null;
+      const paga = await import("./cuenta-que-paga");
+      expect(await paga.retomarLaQuePaga((g) => g === G)).toBe(G);
+      paga.volverALaPropia();
+      await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"));
+      h.perfil = { name: "Cuenta de Google", avatar: "", mail: "otra@example.org" };
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(ui.currentSession()?.name).toBe("Ana Flores");
+      expect(ui.currentSession()?.mail).toBe("ana@example.org");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Salir con la cuenta retomada para pagar sale también de la sesión propia guardada (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    expect(await paga.retomarLaQuePaga((g) => g === G)).toBe(G);
+    await ui.cerrarSesion();
+    expect(ui.currentSession()).toBeNull();
+    expect(localStorage.getItem(CLAVE_PROPIA)).toBeNull();
   });
 
   it("si la cuenta guardada no es de quien está adentro (una compu compartida), nada cambia", async () => {
@@ -303,6 +464,60 @@ describe("pagar un premio con la cuenta del proveedor guardada en el navegador",
     expect(ui.currentSession()?.label).toBe("Tinkazo");
     expect(h.activa).toBeNull();
     expect(localStorage.getItem(MARCA)).toBeNull();
+  });
+
+  it("terminado el pago, vuelve sola a la sesión propia, sin ventana: la cuenta del proveedor queda guardada y al recargar entra la propia (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    expect(await paga.retomarLaQuePaga((g) => g === G)).toBe(G);
+    // El panel de pagos sabe que es la retomada para pagar, y no una que eligió la persona.
+    expect(paga.esLaRetomadaParaPagar(G)).toBe(true);
+    const sesiones: (string | null)[] = [];
+    const oir = (e: Event): void => void sesiones.push((e as CustomEvent<string | null>).detail);
+    document.addEventListener("tinkazo:sesion", oir);
+    paga.volverALaPropia();
+    await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+    document.removeEventListener("tinkazo:sesion", oir);
+    // De una cuenta a la otra sin quedar vacía: la pantalla no cambia.
+    expect(sesiones).not.toContain(null);
+    expect(h.activa).toBeNull();
+    expect(localStorage.getItem(MARCA)).toBeNull();
+    expect(localStorage.getItem(CLAVE_PROPIA)).not.toBeNull();
+    expect(h.salidas).toBe(0);
+    expect(h.guardada).toBe(true);
+    expect(h.ventanas).toEqual([]);
+    // Lo que se ofrece al abrir la herramienta no se repite entre un premio y otro.
+    expect(h.retomaCon).toEqual({ sinOfrecer: true });
+    // Y el próximo pago la vuelve a retomar.
+    expect(paga.hayLaQuePaga()).toBe(true);
+    expect(paga.esLaRetomadaParaPagar(G)).toBe(false);
+  });
+
+  it("una cuenta del proveedor que eligió la persona no vuelve sola a la sesión propia (#647)", async () => {
+    despuesDelProveedor();
+    const ui = await cargar();
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    expect((await import("./cuenta-que-paga")).esLaRetomadaParaPagar(G)).toBe(false);
+    (await import("./cuenta-que-paga")).volverALaPropia();
+    await calma();
+    expect(ui.currentSession()?.address).toBe(G);
+    expect(localStorage.getItem(MARCA)).toBe("1");
+  });
+
+  it("con la cuenta retomada para pagar en la página, abrir la cuenta del proveedor no le quita la vuelta a la sesión propia (#647)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const paga = await import("./cuenta-que-paga");
+    expect(await paga.retomarLaQuePaga((g) => g === G)).toBe(G);
+    // Elegir mi cuenta de Google, con esa cuenta ya en la página: no hay nada que abrir, y no se abre ninguna ventana.
+    h.puente?.entrarConElProveedor();
+    await calma();
+    expect(ui.currentSession()?.address).toBe(G);
+    expect(h.ventanas).toEqual([]);
+    expect(localStorage.getItem(MARCA)).toBeNull();
+    // Terminado el pago, la página vuelve igual a la sesión propia: el sorteo siguiente no se sella con la cuenta que paga.
+    paga.volverALaPropia();
+    await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+    expect(h.activa).toBeNull();
   });
 
   it("sin la cuenta del proveedor guardada no hay nada que retomar", async () => {

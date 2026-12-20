@@ -78,6 +78,8 @@ const ES = {
   inPorUnir: "Algunos de tus sorteos de antes están en tu cuenta de siempre.",
   // El resultado: pagar un premio.
   inPagarConTuCuenta: "El premio se paga desde tu cuenta de Google.",
+  // El resultado: la cuenta que paga tarda en volver, con Probar de nuevo y el botón que la elige.
+  inPagarTarda: "Tu cuenta de Google tarda en abrir. Podés probar de nuevo o elegirla.",
   // Quien ganó un premio y está adentro con el ingreso propio.
   inPremioConTuCuenta: "Tu premio llega a tu cuenta de Google.",
 } as const;
@@ -140,6 +142,7 @@ const EN: Readonly<Record<ClaveDelIngreso, string>> = {
   inAbrirLaDeAntes: "Choose my usual account",
   inPorUnir: "Some of your earlier draws are in your usual account.",
   inPagarConTuCuenta: "The prize is paid from your Google account.",
+  inPagarTarda: "Your Google account is taking a while to open. You can try again or choose it.",
   inPremioConTuCuenta: "Your prize goes to your Google account.",
 };
 

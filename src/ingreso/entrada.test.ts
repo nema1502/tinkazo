@@ -634,6 +634,16 @@ describe("renovar la sesión", () => {
     await calma();
     expect(h.ventanas).toEqual(["renovar"]);
   });
+
+  it("la vuelta a la sesión propia después de pagar un premio no la ofrece: es de cuando se abre la herramienta (#647)", async () => {
+    const pronto = { ...SESION, vence: Date.now() + 86_400_000 };
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(pronto));
+    const p = puente();
+    expect(e.retomar(p, { sinOfrecer: true })).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual([]);
+    expect(p.persona()).not.toBeNull();
+  });
 });
 
 describe("la sesión de 30 días no se pierde por un almacén de la pestaña", () => {
