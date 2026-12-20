@@ -95,10 +95,16 @@ export interface Recargador {
    */
   pedir(cuenta: string, necesario: number, r: RecargaDePrueba, saldoConocido?: number | null): Promise<ResultadoDeRecarga> | null;
   /**
-   * La carga que pide la persona con un toque: no espera la pausa. Si ya hay una en vuelo para esa cuenta, se engancha a
-   * esa y no arranca otra (un segundo toque no carga dos veces).
+   * La carga que pide la persona con un toque: no espera la pausa. Si ya hay una en curso para esa cuenta, se engancha a
+   * esa y no arranca otra (un segundo toque no carga dos veces). Si la que corre no era forzada y no cargó, la misma
+   * cadena sigue con la forzada antes de resolverse.
    */
   cargar(cuenta: string, necesario: number, r: RecargaDePrueba, saldoConocido?: number | null): Promise<ResultadoDeRecarga>;
+  /**
+   * La recarga del rescate dentro del sellado: no lee el saldo para decidir y siempre llama al grifo. Se engancha a la
+   * cadena de la cuenta como `cargar`; si la que corre termina sin cargar, la misma cadena sigue con esta recarga.
+   */
+  recargar(cuenta: string, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga>;
   /** La recarga en vuelo de esa cuenta, si hay. */
   enVuelo(cuenta: string): Promise<ResultadoDeRecarga> | null;
   /** Si la carga de esa cuenta sigue en camino, aunque el tope ya haya cortado la espera. */
@@ -111,15 +117,38 @@ export interface Recargador {
   olvidar(cuenta: string): void;
 }
 
+type ModoDeCarga = "normal" | "forzar" | "recargar";
+
+/** Lo que pidió la cadena mientras corría y todavía no se hizo. */
+interface PedidoPendiente {
+  modo: "forzar" | "recargar";
+  necesario: number;
+  r: RecargaDePrueba;
+  saldoConocido?: number | null;
+}
+
 interface EstadoDeLaCuenta {
+  /** La promesa pública de la cadena en curso, con tope. Todos los que llegan se enganchan a esta. */
   enVuelo: Promise<ResultadoDeRecarga> | null;
-  /** La carga que sigue de fondo después del tope: no se arranca otra hasta que termine. */
-  corriendo: Promise<ResultadoDeRecarga> | null;
-  /** Si la carga en curso la pidió la persona o el rescate (forzada), y no la revisión de antes del toque. */
-  forzada: boolean;
+  /** La cadena de verdad: sigue hasta que termina la carga, aunque el tope corte la espera. */
+  trabajo: Promise<ResultadoDeRecarga> | null;
+  /** El modo de la parte que está corriendo. */
+  modo: ModoDeCarga;
+  /** Lo que pidió la cadena mientras corría y se hace al terminar la parte actual, si no cargó. */
+  pendiente: PedidoPendiente | null;
   ultimo: ResultadoDeRecarga | null;
   terminoEn: number;
   saldo: number | null;
+}
+
+/** Pide el grifo sin leer el saldo para decidir: lo usa el rescate dentro del sellado. */
+async function recargarSinComparar(necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga> {
+  try {
+    await r.recargar();
+  } catch {
+    return "no-se-pudo";
+  }
+  return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "no-se-pudo";
 }
 
 export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {}): Recargador {
@@ -127,30 +156,19 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
   const topeMs = o.topeMs ?? TOPE_DE_LA_RECARGA_MS;
   const cuentas = new Map<string, EstadoDeLaCuenta>();
   const de = (cuenta: string): EstadoDeLaCuenta => {
-    const c = cuentas.get(cuenta) ?? { enVuelo: null, corriendo: null, forzada: false, ultimo: null, terminoEn: 0, saldo: null };
+    const c = cuentas.get(cuenta) ?? { enVuelo: null, trabajo: null, modo: "normal", pendiente: null, ultimo: null, terminoEn: 0, saldo: null };
     cuentas.set(cuenta, c);
     return c;
   };
-  /** Espera `trabajo` con el tope del registro y deja anotado lo que dio. */
-  const enganchar = (c: EstadoDeLaCuenta, trabajo: Promise<ResultadoDeRecarga>, necesario: number): Promise<ResultadoDeRecarga> => {
-    let reloj: ReturnType<typeof setTimeout> | undefined;
-    const tope = new Promise<ResultadoDeRecarga>((listo) => {
-      reloj = setTimeout(() => listo("no-se-pudo"), topeMs);
-    });
-    const este = Promise.race([trabajo, tope]).then((resultado) => {
-      clearTimeout(reloj);
-      c.ultimo = resultado;
-      c.terminoEn = ahora();
-      c.enVuelo = null;
-      if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
-      return resultado;
-    });
-    c.enVuelo = este;
-    return este;
-  };
-  const arrancar = (c: EstadoDeLaCuenta, necesario: number, r: RecargaDePrueba, saldoConocido: number | null | undefined, forzar: boolean): Promise<ResultadoDeRecarga> => {
+  /** Ejecuta una parte de la cadena con el saldo que lea anotado en el registro. */
+  const ejecutar = (
+    c: EstadoDeLaCuenta,
+    modo: ModoDeCarga,
+    necesario: number,
+    r: RecargaDePrueba,
+    saldoConocido?: number | null,
+  ): Promise<ResultadoDeRecarga> => {
     if (saldoConocido !== undefined && saldoConocido !== null) c.saldo = saldoConocido;
-    // El saldo que lea la recarga queda anotado: el aviso de antes del toque lo usa sin volver a preguntar.
     const leyendo: RecargaDePrueba = {
       ...r,
       saldo: async () => {
@@ -159,53 +177,109 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
         return s;
       },
     };
-    const trabajo = asegurarSaldo(necesario, leyendo, saldoConocido, forzar);
+    if (modo === "recargar") return recargarSinComparar(necesario, leyendo);
+    return asegurarSaldo(necesario, leyendo, saldoConocido, modo === "forzar");
+  };
+  /** Espera `trabajo` con el tope del registro y deja anotado lo que dio. */
+  const enganchar = (
+    c: EstadoDeLaCuenta,
+    trabajo: Promise<ResultadoDeRecarga>,
+    necesario: number,
+  ): Promise<ResultadoDeRecarga> => {
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    const tope = new Promise<ResultadoDeRecarga>((listo) => {
+      reloj = setTimeout(() => listo("no-se-pudo"), topeMs);
+    });
+    const este = Promise.race([trabajo, tope]).then((resultado) => {
+      clearTimeout(reloj);
+      c.ultimo = resultado;
+      c.terminoEn = ahora();
+      if (c.enVuelo === este) c.enVuelo = null;
+      if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
+      return resultado;
+    });
+    c.enVuelo = este;
+    return este;
+  };
+  const arrancar = (
+    c: EstadoDeLaCuenta,
+    necesario: number,
+    r: RecargaDePrueba,
+    saldoConocido: number | null | undefined,
+    modo: ModoDeCarga,
+  ): Promise<ResultadoDeRecarga> => {
+    c.modo = modo;
+    c.pendiente = null;
+    let ultimoNecesario = necesario;
+    const cadena = (async () => {
+      let resultado = await ejecutar(c, modo, necesario, r, saldoConocido);
+      // Si mientras corría llegó un pedido que quiere forzar o recargar sin comparar, la misma cadena sigue con eso
+      // antes de resolverse: todos los que esperan reciben el mismo resultado final y nunca hay dos cargas a la vez.
+      while (c.pendiente) {
+        const siguiente = c.pendiente;
+        const yaEstaba = siguiente.modo === "recargar" ? resultado === "recargada" : quedoCargada(resultado);
+        if (yaEstaba) {
+          c.pendiente = null;
+          break;
+        }
+        c.pendiente = null;
+        c.modo = siguiente.modo;
+        ultimoNecesario = siguiente.necesario;
+        resultado = await ejecutar(c, siguiente.modo, siguiente.necesario, siguiente.r, siguiente.saldoConocido);
+      }
+      return resultado;
+    })();
     // El tope corta la espera, no la carga: mientras siga de fondo no se arranca otra para la misma cuenta.
-    c.corriendo = trabajo;
-    c.forzada = forzar;
-    const soltar = (resultado: ResultadoDeRecarga): void => {
-      if (c.corriendo === trabajo) {
-        c.corriendo = null;
-        c.forzada = false;
-      }
-      // Si la espera ya había contestado que no se pudo por el tope y la carga termina bien, se corrige el registro.
-      if (resultado === "recargada" || resultado === "alcanza") {
-        c.ultimo = resultado;
-        c.terminoEn = ahora();
-        if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
-      }
-    };
-    void trabajo.then(soltar, () => soltar("no-se-pudo"));
-    return enganchar(c, trabajo, necesario);
+    c.trabajo = cadena;
+    void cadena.then(
+      (resultado) => {
+        if (c.trabajo === cadena) {
+          c.trabajo = null;
+          c.pendiente = null;
+        }
+        // Si la espera ya había contestado que no se pudo por el tope y la carga termina bien, se corrige el registro.
+        if (resultado === "recargada" || resultado === "alcanza") {
+          c.ultimo = resultado;
+          c.terminoEn = ahora();
+          if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, ultimoNecesario);
+        }
+      },
+      () => {
+        if (c.trabajo === cadena) {
+          c.trabajo = null;
+          c.pendiente = null;
+        }
+      },
+    );
+    return enganchar(c, cadena, necesario);
   };
   return {
     pedir(cuenta, necesario, r, saldoConocido) {
       const c = de(cuenta);
-      if (c.enVuelo || c.corriendo) return null;
+      if (c.enVuelo || c.trabajo) return null;
       const pausa = c.ultimo === "no-se-pudo" ? PAUSA_TRAS_FALLO_MS : c.ultimo === "no-se-sabe" ? PAUSA_SIN_SABER_MS : 0;
       if (pausa > 0 && ahora() - c.terminoEn < pausa) return null;
-      return arrancar(c, necesario, r, saldoConocido, false);
+      return arrancar(c, necesario, r, saldoConocido, "normal");
     },
     cargar(cuenta, necesario, r, saldoConocido) {
       const c = de(cuenta);
-      // Si la que corre no era forzada y termina sin cargar, la forzada se arranca después, una sola a la vez.
-      const trasLaQueCorre = (previa: Promise<ResultadoDeRecarga>): Promise<ResultadoDeRecarga> =>
-        previa.then((res) => {
-          if (quedoCargada(res) || c.corriendo) return res;
-          if (c.enVuelo) return c.enVuelo;
-          return arrancar(c, necesario, r, saldoConocido, true);
-        });
-      if (c.enVuelo) return c.forzada ? c.enVuelo : trasLaQueCorre(c.enVuelo);
-      // Sigue de fondo la anterior: no se carga dos veces; esta espera a que termine.
-      if (c.corriendo) {
-        const previa = enganchar(c, c.corriendo, necesario);
-        return c.forzada ? previa : trasLaQueCorre(previa);
+      if (c.trabajo) {
+        if (c.modo === "normal" && c.pendiente?.modo !== "recargar") c.pendiente = { modo: "forzar", necesario, r, saldoConocido };
+        return c.enVuelo ?? enganchar(c, c.trabajo, necesario);
       }
-      return arrancar(c, necesario, r, saldoConocido, true);
+      return arrancar(c, necesario, r, saldoConocido, "forzar");
+    },
+    recargar(cuenta, necesario, r) {
+      const c = de(cuenta);
+      if (c.trabajo) {
+        if (c.modo !== "recargar" && c.pendiente?.modo !== "recargar") c.pendiente = { modo: "recargar", necesario, r };
+        return c.enVuelo ?? enganchar(c, c.trabajo, necesario);
+      }
+      return arrancar(c, necesario, r, undefined, "recargar");
     },
     sigueCargando: (cuenta) => {
       const c = cuentas.get(cuenta);
-      return !!c && (!!c.enVuelo || !!c.corriendo);
+      return !!c && (!!c.enVuelo || !!c.trabajo);
     },
     enVuelo: (cuenta) => cuentas.get(cuenta)?.enVuelo ?? null,
     ultimo: (cuenta) => cuentas.get(cuenta)?.ultimo ?? null,

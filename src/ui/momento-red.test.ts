@@ -94,6 +94,7 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
     const boton = [...(caja?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Cargar saldo de prueba");
     expect(boton).toBeDefined();
     expect(h.fund).not.toHaveBeenCalled();
+    const textoDeLaCaja = caja?.textContent;
     const guardia = abrirGuardia();
     const { marcarTocoSellar } = await import("./logo-a-tiempo");
     marcarTocoSellar(true);
@@ -103,14 +104,15 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
       marcarTocoSellar(false);
     }
     const apariciones = guardia.soltar();
-    expect(apariciones.filter((a) => a.que === "dialogo" || a.que === "oferta")).toEqual([]);
+    expect(apariciones.filter((a) => a.que === "dialogo" || a.que === "oferta" || a.que === "pregunta")).toEqual([]);
     expect(h.fund).not.toHaveBeenCalled();
+    expect(caja?.textContent).toBe(textoDeLaCaja);
     // El panel y su botón son los mismos nodos: no se volvió a pintar.
     expect(boton?.isConnected).toBe(true);
     expect([...(caja?.querySelectorAll("button") ?? [])]).toContain(boton);
   });
 
-  it("con la caja vacía antes del toque, un aviso de saldo que no se veía no se pinta y deja seguir", async () => {
+  it("con la caja vacía antes del toque, un aviso de saldo que no se veía no se pinta y deja seguir (no regresión)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     const i18n = await import("../i18n");
     i18n.setLang("es");

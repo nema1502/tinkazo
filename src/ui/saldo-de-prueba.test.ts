@@ -209,7 +209,7 @@ describe("crearRecargador", () => {
     expect(r2.recargar).toHaveBeenCalledTimes(1);
   });
 
-  it("si la carga en vuelo no era forzada y no supo, la forzada espera a que termine y arranca después", async () => {
+  it("si la carga en vuelo no era forzada y no supo, la misma cadena sigue con la forzada y todos reciben su resultado", async () => {
     let soltar: (v: number) => void = () => undefined;
     const lenta = recarga({ saldo: -1 });
     lenta.saldo.mockImplementation(
@@ -226,10 +226,126 @@ describe("crearRecargador", () => {
     // Todavía corre la de la revisión: no se arranca otra encima.
     expect(forzada.recargar).not.toHaveBeenCalled();
     soltar(-1);
-    expect(await sola).toBe("no-se-sabe");
+    expect(await sola).toBe("recargada");
     expect(await toque).toBe("recargada");
     expect(forzada.recargar).toHaveBeenCalledTimes(1);
     expect(lenta.recargar).not.toHaveBeenCalled();
+  });
+
+  it("dos pedidos forzados mientras corre una sin forzar reciben el resultado de la forzada y el grifo se llama una sola vez", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let soltar: (v: number) => void = () => undefined;
+    const lenta = recarga({ saldo: -1 });
+    lenta.saldo.mockImplementation(
+      () =>
+        new Promise<number>((ok) => {
+          soltar = ok;
+        }),
+    );
+    const rec = crearRecargador({ ahora: () => 0 });
+    const sola = rec.pedir(CUENTA, 2, lenta, undefined);
+    expect(sola).not.toBeNull();
+    const forzada = recarga({ saldo: -1 });
+    const uno = rec.cargar(CUENTA, 2, forzada);
+    const dos = rec.cargar(CUENTA, 2, forzada);
+    expect(dos).toBe(uno);
+    expect(forzada.recargar).not.toHaveBeenCalled();
+    soltar(-1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await uno).toBe("recargada");
+    expect(await dos).toBe("recargada");
+    expect(await sola).toBe("recargada");
+    expect(forzada.recargar).toHaveBeenCalledTimes(1);
+    expect(lenta.recargar).not.toHaveBeenCalled();
+  });
+
+  it("un pedido sin forzar que llega mientras corre una forzada se engancha y no arranca nada", async () => {
+    let soltar: () => void = () => undefined;
+    const forzada = recarga({
+      recargar: () =>
+        new Promise<void>((ok) => {
+          soltar = () => ok();
+        }),
+    });
+    const rec = crearRecargador({ ahora: () => 0 });
+    const una = rec.cargar(CUENTA, 2, forzada, 0);
+    await vi.waitFor(() => expect(forzada.recargar).toHaveBeenCalledTimes(1));
+    expect(rec.pedir(CUENTA, 2, recarga(), 0)).toBeNull();
+    expect(rec.enVuelo(CUENTA)).toBe(una);
+    soltar();
+    expect(await una).toBe("recargada");
+    expect(forzada.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("recargar siempre llama al grifo aunque el saldo leído alcance", async () => {
+    const r = recarga({ saldo: 5 });
+    const rec = crearRecargador({ ahora: () => 0 });
+    expect(await rec.recargar(CUENTA, 3, r)).toBe("recargada");
+    expect(r.saldo).not.toHaveBeenCalled();
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("recargar se engancha a una carga sin forzar en curso y no arranca otra en paralelo", async () => {
+    let soltar: (v: number) => void = () => undefined;
+    const normal = recarga({ saldo: -1 });
+    normal.saldo.mockImplementation(
+      () =>
+        new Promise<number>((ok) => {
+          soltar = ok;
+        }),
+    );
+    const delRescate = recarga();
+    const rec = crearRecargador({ ahora: () => 0 });
+    const sola = rec.pedir(CUENTA, 2, normal);
+    const rescate = rec.recargar(CUENTA, 3, delRescate);
+    expect(normal.recargar).not.toHaveBeenCalled();
+    expect(delRescate.recargar).not.toHaveBeenCalled();
+    soltar(-1);
+    // La normal no supo: la misma cadena sigue con la recarga del rescate.
+    expect(await rescate).toBe("recargada");
+    expect(await sola).toBe("recargada");
+    expect(normal.recargar).not.toHaveBeenCalled();
+    expect(delRescate.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("recargar enganchado a una carga que contesta alcanza igual llama al grifo", async () => {
+    let soltar: (v: number) => void = () => undefined;
+    const normal = recarga({ saldo: 5 });
+    normal.saldo.mockImplementation(
+      () =>
+        new Promise<number>((ok) => {
+          soltar = ok;
+        }),
+    );
+    const delRescate = recarga();
+    const rec = crearRecargador({ ahora: () => 0 });
+    const sola = rec.pedir(CUENTA, 2, normal);
+    const rescate = rec.recargar(CUENTA, 3, delRescate);
+    soltar(5);
+    expect(await rescate).toBe("recargada");
+    expect(await sola).toBe("recargada");
+    expect(delRescate.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("recargar espera la carga en curso y si esa cargó no vuelve a pedirle al grifo", async () => {
+    let soltar: () => void = () => undefined;
+    const normal = recarga({
+      recargar: () =>
+        new Promise<void>((ok) => {
+          soltar = () => ok();
+        }),
+    });
+    const delRescate = recarga();
+    const rec = crearRecargador({ ahora: () => 0 });
+    const sola = rec.pedir(CUENTA, 2, normal, 0);
+    const rescate = rec.recargar(CUENTA, 3, delRescate);
+    await vi.waitFor(() => expect(normal.recargar).toHaveBeenCalledTimes(1));
+    expect(delRescate.recargar).not.toHaveBeenCalled();
+    soltar();
+    expect(await rescate).toBe("recargada");
+    expect(await sola).toBe("recargada");
+    expect(normal.recargar).toHaveBeenCalledTimes(1);
+    expect(delRescate.recargar).not.toHaveBeenCalled();
   });
 
   it("no da por cargada una cuenta cuyo saldo no llegó", async () => {

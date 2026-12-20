@@ -686,13 +686,11 @@ function hacer(a: AccionRed): void {
         propio?.elegirPagarConMiCuenta();
         anotar({ red: network.name, paso: "pagar-propio", accion: NOMBRE_DE_ACCION[a] });
         ver({ tipo: "nada" });
-        let completo = false;
         try {
           await sellarFn?.({ saltarChequeo: true, pagarConMiCuenta: true });
-          completo = true;
         } finally {
-          // Si el sello no se completa, o se suelta el sello y se vuelve a sellar, la elección no queda puesta.
-          if (propio && (!completo || !app.frozen)) propio.tomarLaEleccion();
+          // Solo se apaga si el sello no llegó a entrar: si ya selló, la grabación de ese sorteo la paga la cuenta.
+          if (propio && !app.frozen) propio.tomarLaEleccion();
         }
       })().catch(() => undefined);
       return;

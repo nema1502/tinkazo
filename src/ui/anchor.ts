@@ -5,7 +5,7 @@ import type { IntentoDeSello, Resolucion } from "../stellar/envio";
 import { ahoraEnLaRed, correccionDelReloj, seSabeLaHora } from "../stellar/hora-de-la-red";
 import type { TxArmada } from "./envio-sdk";
 import { grifoApagado, grifoDisponible, hayAyudaDeFondos } from "../stellar/grifo";
-import { conAyudaDeFondos, conCuentaLista, conTope, dormirCancelable, esperarCuenta, esperarHasta } from "./reintento";
+import { conAyudaDeFondos, conCuentaLista, dormirCancelable, esperarCuenta, esperarHasta } from "./reintento";
 import { sinGrabar } from "../ensayo-modo";
 import { avisarError } from "../errores/aviso";
 
@@ -568,11 +568,11 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
         // por cuenta, sin arrancar otra encima. Si una sigue de fondo, esta la
         // espera en vez de darla por perdida.
         const { recargasDePrueba, recargaDeLaCuenta, quedoCargada, saldoParaSellarYGrabar } = await import("./saldo-de-prueba");
-        // La vara real del sello y la grabación: el contrato ya dijo que no alcanza, y "alcanza" con 1 XLM sería una
-        // respuesta equivocada. Sin saldo conocido, el registro lee el saldo real antes de volver a pedirle al grifo.
-        const carga = recargasDePrueba.cargar(address, saldoParaSellarYGrabar(null), recargaDeLaCuenta(address, false));
+        // El contrato ya dijo que el saldo no alcanza: se recarga siempre, sin comparar con la vara, y por la cadena
+        // de la cuenta. El tope del registro se cuenta una sola vez y ya viene puesto en la promesa.
+        const carga = recargasDePrueba.recargar(address, saldoParaSellarYGrabar(null), recargaDeLaCuenta(address, false));
         try {
-          const resultado = await conTope(carga, TOPE_DE_LA_CARGA_MS, "friendbot-timeout");
+          const resultado = await carga;
           if (!quedoCargada(resultado)) {
             cargaSigue = recargasDePrueba.sigueCargando(address);
             throw new Error("friendbot-failed");

@@ -1495,13 +1495,41 @@ describe("un grifo que no contesta", () => {
     expect(eventos).toEqual([]);
   });
 
-  it("el rescate lee el saldo real antes de cargar: si ya alcanza, no le vuelve a pedir al grifo", async () => {
+  it("el rescate pide la recarga aunque el saldo leído alcance: el sello ya probó que no alcanza", async () => {
     h.wallet = pollar(vi.fn().mockRejectedValue(sinSaldo()));
-    h.xlmBalance.mockReset().mockResolvedValue(10_000);
+    h.xlmBalance.mockReset().mockResolvedValue(5);
     const { error } = await sellar();
     expect((error as Error).message).toContain("txInsufficientBalance");
-    expect(h.fundWithFriendbot).not.toHaveBeenCalled();
+    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
     expect(eventos).toEqual(["tinkazo:sin-fondos"]);
+  });
+
+  it("con una carga sin forzar en curso, el rescate no arranca otra en paralelo", async () => {
+    const enviar = vi.fn().mockRejectedValue(sinSaldo());
+    h.wallet = pollar(enviar);
+    h.xlmBalance.mockReset().mockResolvedValue(10_000);
+    let soltar: () => void = () => undefined;
+    let llamadas = 0;
+    h.fundWithFriendbot.mockImplementation(() => {
+      llamadas++;
+      if (llamadas > 1) return Promise.resolve();
+      return new Promise<void>((ok) => {
+        soltar = () => ok();
+      });
+    });
+    const { recargasDePrueba, recargaDeLaCuenta, saldoParaSellarYGrabar } = await import("./saldo-de-prueba");
+    const previa = recargasDePrueba.pedir(DIR, saldoParaSellarYGrabar(null), recargaDeLaCuenta(DIR, false), 0);
+    expect(previa).not.toBeNull();
+    const corrida = sellar();
+    await vi.waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+    await vi.dynamicImportSettled();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
+    soltar();
+    expect(await previa).toBe("recargada");
+    const { error } = await corrida;
+    expect((error as Error).message).toContain("txInsufficientBalance");
+    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
   });
 
   it("el rescate carga con 1,5 XLM aunque sea más de 1: el sello ya probó que no alcanza", async () => {

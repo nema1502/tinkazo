@@ -993,7 +993,7 @@ describe("sin sorteos del mes: nunca un sello que no se graba (#625)", () => {
     expect(tomarLaEleccion()).toBe(false);
   });
 
-  it("si el sello se suelta y después rechaza, la elección se apaga igual", async () => {
+  it("si el sello ya entró y después lanza, la elección sigue puesta", async () => {
     h.xlmBalance.mockResolvedValue(0);
     h.fund.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
     red(bien());
@@ -1007,7 +1007,7 @@ describe("sin sorteos del mes: nunca un sello que no se graba (#625)", () => {
     await esperar(() => expect(sellar).toHaveBeenCalled());
     await new Promise((x) => setTimeout(x, 50));
     const { tomarLaEleccion } = await import("./sortear-propio");
-    expect(tomarLaEleccion()).toBe(false);
+    expect(tomarLaEleccion()).toBe(true);
   });
 
   it("con el tope de sellos, el sorteo sigue yendo por el portero como siempre", async () => {

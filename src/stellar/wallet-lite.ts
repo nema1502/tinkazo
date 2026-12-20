@@ -1,5 +1,5 @@
 import freighter from "@stellar/freighter-api";
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { esCuentaDeContrato } from "../llave/sin-resolver";
 import { HORIZON_URLS, network } from "./config";
 import { grifoApagado } from "./grifo";
 
@@ -180,7 +180,7 @@ export async function fundWithFriendbot(address: string): Promise<void> {
     if (res.status === 400) {
       // Solo el 400 de "la cuenta ya existe" se carga por la puente. Otro motivo del grifo es un error, y una cuenta de
       // contrato no se puede cargar con un pago de la red de prueba.
-      if (StrKey.isValidContract(address) || !(await elGrifoDiceQueYaExiste(res))) throw new Error("friendbot 400");
+      if (esCuentaDeContrato(address) || !(await elGrifoDiceQueYaExiste(res))) throw new Error("friendbot 400");
       const { recargarCuentaExistente } = await import("./recarga-de-prueba");
       await recargarCuentaExistente(address, { friendbotUrl: grifo, horizonUrl: horizonBase(), passphrase: network.networkPassphrase });
       return;
