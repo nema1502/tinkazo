@@ -323,12 +323,18 @@ function oirLaCuenta(w: BilleteraOficial): void {
   }
 }
 
-/** Mientras haga falta, lo leído se renueva solo con la pestaña a la vista, sin depender de que se pinte la tecla. */
+/** Hay una lista para sellar en el cuadro (dos renglones o más, como mira la red en `red.ts`). */
+const hayListaParaSellar = (): boolean => typeof document !== "undefined" && (document.getElementById("names")?.childElementCount ?? 0) >= 2;
+
+/**
+ * Mientras haga falta, lo leído se renueva solo con la pestaña a la vista, sin depender de que se pinte la tecla. Solo con una
+ * lista para sellar: sin ella el reloj se apaga, y lo vuelve a armar la pintada de la tecla cuando la lista alcanza otra vez.
+ */
 function mantenerAlDia(): void {
-  if (relectura !== undefined) return;
+  if (relectura !== undefined || !hayListaParaSellar()) return;
   relectura = setInterval(() => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-    if (!aplica()) {
+    if (!aplica() || !hayListaParaSellar()) {
       clearInterval(relectura);
       relectura = undefined;
       return;

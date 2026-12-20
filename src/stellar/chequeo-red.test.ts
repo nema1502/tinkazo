@@ -365,6 +365,38 @@ describe("la caché de 60 segundos", () => {
     expect(c.medidas()).toBe(3);
   });
 
+  it("olvidar descarta la medición en vuelo: al volver no queda como lo último medido y el pedido siguiente mide de nuevo", async () => {
+    const base = await chequearRed(armar(dos(bien)).f);
+    let soltar: (d: Diagnostico) => void = () => undefined;
+    let medidas = 0;
+    const chequeo = crearChequeo(() => {
+      medidas++;
+      return medidas === 1 ? new Promise<Diagnostico>((r) => (soltar = r)) : Promise.resolve({ ...base, nivel: "verde" as const });
+    });
+    const enVuelo = chequeo.verificar();
+    // La sesión cambió mientras se medía: lo de la cuenta de antes ya no vale.
+    chequeo.olvidar();
+    const otra = chequeo.verificar();
+    expect(otra).not.toBe(enVuelo);
+    expect((await otra).nivel).toBe("verde");
+    soltar({ ...base, nivel: "rojo" });
+    // Quien esperaba la de antes la recibe, pero no queda guardada.
+    expect((await enVuelo).nivel).toBe("rojo");
+    expect(chequeo.ultimo()?.nivel).toBe("verde");
+    expect(medidas).toBe(2);
+    // Sin otro pedido en el medio, tampoco: lo olvidado sigue olvidado.
+    let soltar2: (d: Diagnostico) => void = () => undefined;
+    const solo = crearChequeo(() => new Promise<Diagnostico>((r) => (soltar2 = r)));
+    let llamada = false;
+    const p = solo.verificar().finally(() => void (llamada = true));
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(llamada).toBe(false);
+    solo.olvidar();
+    soltar2({ ...base });
+    await p;
+    expect(solo.ultimo()).toBeNull();
+  });
+
   it("varios pedidos a la vez comparten la misma medición", async () => {
     const c = conReloj();
     const [a, b, d] = await Promise.all([c.chequeo.verificar(), c.chequeo.verificar({ forzar: true }), c.chequeo.verificar()]);

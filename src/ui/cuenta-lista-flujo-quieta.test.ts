@@ -108,6 +108,16 @@ async function conLaPaginaQuieta(f: Awaited<ReturnType<typeof flujo>>): Promise<
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
+/** La lista del cuadro, con `n` renglones (como `#names` en la página). */
+function conLista(n: number): void {
+  const viejo = document.getElementById("names");
+  viejo?.remove();
+  const ul = document.createElement("ul");
+  ul.id = "names";
+  for (let i = 0; i < n; i++) ul.appendChild(document.createElement("li"));
+  document.body.appendChild(ul);
+}
+
 /** Lo que se pidió después de `desde` y no se había pedido antes: lo que el navegador bajaría en ese tramo. */
 const nuevasDesde = (desde: number): string[] => {
   const antes = new Set(h.pedidas.slice(0, desde));
@@ -241,6 +251,7 @@ describe("con la página quieta se baja y se lee lo que el toque necesita", () =
 
   it("con la página quieta lo leído se renueva solo: seis minutos después el toque no pregunta a la red ni dice Revisando", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(2);
     const f = await flujo();
     await conLaPaginaQuieta(f);
     await vi.advanceTimersByTimeAsync(6 * 60_000);
@@ -250,6 +261,36 @@ describe("con la página quieta se baja y se lee lo que el toque necesita", () =
     expect(await f.cuentaListaParaGrabar("sello", { alRevisar })).toBe(true);
     expect(h.estado).toHaveBeenCalledTimes(n);
     expect(alRevisar).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("sin una lista para sellar no se vuelve a leer: lo de al abrir la herramienta es una sola lectura", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(1);
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(h.estado).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("si la lista deja de alcanzar, se deja de leer, y vuelve a leerse cuando la tecla se pinta con la lista otra vez", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(2);
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(h.estado.mock.calls.length).toBeGreaterThan(1);
+    conLista(0);
+    // La vuelta que ya estaba agendada se entera de que no hay lista y se apaga.
+    await vi.advanceTimersByTimeAsync(30_000);
+    const n = h.estado.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(h.estado).toHaveBeenCalledTimes(n);
+    conLista(3);
+    f.adelantarLoDelSello();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(h.estado.mock.calls.length).toBeGreaterThan(n);
     vi.useRealTimers();
   });
 
