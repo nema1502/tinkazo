@@ -330,6 +330,9 @@
   /* Ancho completo, como las demás filas: un botón no se estira solo y fuera de `.login-opts` quedaba de 218 px, pegado a la izquierda. */
   .login-opt.login-google { width: 100%; box-sizing: border-box; min-height: 56px; font-size: 17px; font-weight: 800; background: var(--card); border: 2px solid var(--ink); box-shadow: var(--sh-sm); }
   .login-opt.login-google svg { width: 22px; height: 22px; }
+  /* El botón de Google es un cuadro de su servicio, dibujado en claro. Con la página en oscuro, el navegador le pinta un fondo
+     opaco a un cuadro de otro esquema de color, y el botón salía dentro de un rectángulo blanco (#653). En claro no cambia nada. */
+  iframe[src*="accounts.google.com/gsi"] { color-scheme: light; }
   /* La billetera y la cuenta de prueba, plegadas: casi nadie las necesita. */
   .login-mas { margin-top: 18px; }
   /* Como Otras formas de entrar: un renglón que se abre, con su flecha. Lo único subrayado del producto es la palabra términos. */
