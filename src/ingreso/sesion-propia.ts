@@ -145,3 +145,15 @@ export const porVencer = (s: Pick<SesionPropia, "vence">, ahora: number): boolea
 
 /** Hasta cuándo preparar el aparato puede crear con esta sesión, sin otra ventana de Google: lo mira el toque de Preparar. */
 export const hastaCuandoCreaConLaSesion = (s: Pick<SesionPropia, "google">): number => s.google + VENTANA_PARA_CREAR_MS - MARGEN_PARA_CREAR_CON_LA_SESION_MS;
+
+/**
+ * La sesión que devuelve crear la llave con el Google de crear, en la pantalla de la llave (#656): queda como la propia de `red`, con
+ * la hora de ese Google, solo si es de la misma persona (el mismo `sujeto`) que tiene la sesión guardada y vigente, y si vence después
+ * que esa. Nunca crea una sesión donde no había, y lo demás (el nombre, la foto, el correo, cuándo aceptó) queda como estaba. Dice si
+ * quedó guardada.
+ */
+export function tomarLaSesionDeCrear(red: RedDelIngreso, nueva: { sesion: string; vence: number; sujeto: string; google: number }, ahora: number, almacen?: AlmacenDelIngreso | null): boolean {
+  const s = sesionPropia(red, ahora, almacen, false);
+  if (!s || s.sujeto !== nueva.sujeto || !esSesion(nueva.sesion) || !esInstante(nueva.vence) || nueva.vence <= s.vence) return false;
+  return guardarSesionPropia(red, { ...s, sesion: nueva.sesion, vence: nueva.vence, google: esInstante(nueva.google) ? Math.max(s.google, nueva.google) : s.google }, almacen);
+}

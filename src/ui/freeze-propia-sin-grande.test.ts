@@ -1,0 +1,253 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * La pantalla completa con el ingreso propio, en `freeze.ts` de verdad (#656): si la llave no toma el toque de Sellar, la sesión propia
+ * no sella por otro camino, así que el toque no pide la pantalla completa (antes la pedía y la soltaba enseguida, y el proyector
+ * saltaba a grande con la pantalla de un fallo). Con la cuenta del proveedor, como siempre. Junto a la tecla no aparece ninguna forma de
+ * sellar sin la llave. La misma página de mentira que `freeze-momento.test.ts`.
+ */
+
+const h = vi.hoisted(() => {
+  const conLlave = vi.fn();
+  const h = {
+    sinGrabar: false,
+    /** Quién pidió el sello, si ya no es quien está adentro. */
+    quien: undefined as string | undefined,
+    sesion: { address: "GSESION", label: "Google" } as { address: string; label: string } | null,
+    remember: vi.fn(),
+    /** Mis sorteos de quien está adentro. */
+    historia: [] as Array<Record<string, unknown>>,
+    recordarPremio: vi.fn(),
+    sealOnChain: vi.fn(),
+    esperar: vi.fn(),
+    /** La caja de la red: la que puso sola la revisión previa, y la que salió después de un toque (un sello que no entró). */
+    cajaPrevia: false,
+    cajaDelToque: false,
+    limpiarRed: vi.fn(),
+    /** El camino del botón es el de la llave. */
+    tomaElBoton: false,
+    conLlave,
+    /** La llave toma el toque (sella) o lo deja al camino de hoy. */
+    porLaLlave: true,
+    confirmar: vi.fn(async () => true),
+    /** La cuenta del proveedor, para quien eligió Sellar de otra forma. */
+    proveedor: vi.fn(),
+    /** Los pedidos de pantalla completa. */
+    pedirGrande: vi.fn(),
+    /** Las pantallas de fallo de la llave que se abrieron. */
+    fallos: [] as string[],
+    /** El módulo de la llave ya bajó (`laLlave`). */
+    conModulo: true,
+    /** Hay una sala de campaña de empresa viva en este navegador, y la lista es la que pasó su panel. */
+    salaDeCampana: false,
+    listaDeCampana: false,
+    /** La llave del botón: el toque sella enseguida, con la cuenta de este aparato (una C) como organizadora en el contrato. */
+    moduloDeLaLlave: () => ({
+      laLlave: () => (h.conModulo ? { mostrarFallo: (f: string) => void h.fallos.push(f) } : null),
+      accionesSinLista: (volverA: unknown) => ({ sellar: () => undefined, otraForma: () => undefined, volverA, modo: "test", salidas: {} }),
+      caminoDelBoton: (): boolean => h.tomaElBoton,
+      pintarElBoton: () => undefined,
+      esperarElToque: (seguir: () => void) => h.esperar(seguir),
+      seguirElMismoToque: () => undefined,
+      sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
+        conLlave();
+        if (!h.porLaLlave) return null;
+        p.alQuedarSellada({ ...(h.quien ? { quien: h.quien } : {}), names: ["Ana", "Beto"], hash: "07".repeat(32), prize: "Una mochila", numWinners: 1, round: 123, ts: 1_800_000_000, raffleId: 42n, sealTx: "ab".repeat(32), cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" });
+        return Promise.resolve();
+      },
+    }),
+  };
+  return h;
+});
+
+vi.mock("../stellar/config", async (orig) => {
+  const o = await orig<typeof import("../stellar/config")>();
+  return { ...o, network: { ...o.network, name: "testnet", contractId: "CREAL" } };
+});
+vi.mock("./anchor", () => ({
+  clienteListo: async () => undefined,
+  cuentaPatrocinada: async () => true,
+  escribirError: async () => undefined,
+  hideTxStatus: () => undefined,
+  margenParaAprobar: async () => 0,
+  pagaElPortero: async () => false,
+  precargarParaElSorteo: () => undefined,
+  resolverSelloEnLaRed: async () => null,
+  sealOnChain: (...a: unknown[]) => h.sealOnChain(...a),
+  selloSinGrabar: () => false,
+  showTxStatus: () => undefined,
+  stepLabel: (paso: string) => paso,
+}));
+vi.mock("../campana/en-curso", async (orig) => ({
+  ...(await orig<typeof import("../campana/en-curso")>()),
+  hayCampanaActiva: () => h.salaDeCampana,
+  esListaDeCampana: () => h.listaDeCampana,
+  campanaDeLaLista: () => null,
+  listaCambiadaDeLaCampana: () => false,
+}));
+vi.mock("../contar", () => ({ contar: () => undefined, errorContable: (c: string) => c, origenActual: () => "" }));
+vi.mock("./sello-seguro", async (orig) => ({
+  ...(await orig<typeof import("./sello-seguro")>()),
+  leerPendiente: () => null,
+  guardarPendiente: () => undefined,
+  sellarSinDuplicar: async (inicial: { round: number; ts: number }, o: { sellar: (r: number) => Promise<unknown> }) => {
+    await o.sellar(inicial.round);
+    return { raffleId: 1n, txHash: "H", round: inicial.round, ts: inicial.ts };
+  },
+}));
+vi.mock("../ensayo-modo", () => ({ ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => false, enStand: () => false, sinGrabar: () => h.sinGrabar }));
+vi.mock("./wallet-ui", () => ({
+  apruebaAMano: () => false,
+  canAnchor: () => true,
+  claveDeSellar: () => "freeze",
+  currentSession: () => h.sesion,
+  estadoDeLaCuenta: () => ({ estado: h.sesion ? "dentro" : "fuera" }),
+  billeteraEnOtraRed: () => false,
+  frenarPorOtraRed: async () => false,
+  cerrarSesion: () => undefined,
+  openPicker: () => undefined,
+}));
+vi.mock("./modo-ui", () => ({ confirmarPrimerSelloOficial: () => h.confirmar(), marcarSellandoAhora: () => undefined, pasarAModo: () => true, puedeCambiarDeModo: () => true }));
+vi.mock("./participants", () => ({ cerrarLista: () => undefined, olvidarBorrador: () => undefined, parseNames: () => ["Ana", "Beto"], setList: () => undefined }));
+vi.mock("./red", () => ({
+  cajaDeLaRevisionPrevia: () => h.cajaPrevia,
+  chequearAntesDeSellar: async () => true,
+  hayAccionDeRed: () => h.cajaPrevia || h.cajaDelToque,
+  limpiarRed: () => h.limpiarRed(),
+  marcarSellado: () => undefined,
+  mostrarCostoAlto: async () => undefined,
+  mostrarSinPatrocinio: async () => undefined,
+  mostrarSinSaldo: async () => undefined,
+  patrocinioDelError: () => null,
+  verLaRedTrasFallar: async () => false,
+  verSinSello: async () => undefined,
+}));
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, barraActiva: () => false, verError: () => undefined }));
+vi.mock("./qr", () => ({ precargarQr: async () => undefined }));
+vi.mock("./vista-grande", () => ({ entornoDeAhora: () => ({}), grandeAlSellar: () => true }));
+vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: (...a: unknown[]) => h.pedirGrande(...a), soltarPantallaCompleta: () => undefined }));
+vi.mock("../games/engine", () => ({ preloadGame: () => undefined }));
+vi.mock("../games/pixi/kit/catalogo", () => ({ JUEGOS: [] }));
+vi.mock("./premios", () => ({ ponerPremio: () => undefined, recordarPremio: (...a: unknown[]) => h.recordarPremio(...a) }));
+vi.mock("./recomendar", () => ({ juegoPorDefecto: () => "race", juegoSiguiente: () => "race", rangoParaLeer: () => [0, 0], rangoVisible: () => [0, 0], recomendar: () => ({ games: [] }) }));
+vi.mock("./gamecard", () => ({ claveNombre: () => "" }));
+vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
+vi.mock("../logo-guardado", () => ({ logoParaSellar: () => null }));
+vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined, historyOf: () => h.historia }));
+vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
+// La llave del botón: el toque sella enseguida. Lo que tiene que bajar tarde o nunca lo cambia cada prueba con `vi.doMock` (el
+// resultado de esta fábrica queda guardado aunque se reinicien los módulos).
+vi.mock("./llave-sello", () => h.moduloDeLaLlave());
+
+function armarPagina(): void {
+  document.body.innerHTML = `<button id="btn-freeze"></button><p id="sellar-modo" style="display:none"></p><input id="prize" value="Una mochila"><input id="nw" type="number" value="1"><div id="seal-status"></div>${["freeze-hint", "free-rule", "sec-frozen", "k-n", "k-digest", "k-status", "frozen-ts", "wheel-cap", "wait-box", "wait-round", "wait-left"].map((id) => `<div id="${id}"></div>`).join("")}<button id="btn-draw"></button><button id="g-wheel"></button>`;
+  Element.prototype.scrollIntoView = () => undefined;
+}
+
+const PROPIA = { address: `tk:${"a".repeat(64)}`, label: "Tinkazo" };
+const calma = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  vi.resetModules();
+  h.sinGrabar = false;
+  h.quien = undefined;
+  h.sesion = PROPIA;
+  h.remember.mockReset();
+  h.historia = [];
+  h.sealOnChain.mockReset();
+  h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
+  h.conLlave.mockReset();
+  h.confirmar.mockReset();
+  h.confirmar.mockResolvedValue(true);
+  h.porLaLlave = true;
+  h.proveedor.mockReset();
+  h.pedirGrande.mockReset();
+  h.fallos = [];
+  h.conModulo = true;
+  h.salaDeCampana = false;
+  h.listaDeCampana = false;
+  localStorage.clear();
+  armarPagina();
+  // La llave de la red de prueba, que es la red de la página en estas pruebas.
+  vi.stubEnv("VITE_LLAVE", "prueba");
+  vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** La tecla y el ingreso, con lo que se leyó con la página quieta. */
+async function preparar(lecturas: Parameters<typeof import("../ingreso/tecla").anotarDelMomento>[0] = {}) {
+  const f = await import("./freeze");
+  const tecla = await import("../ingreso/tecla");
+  const hechas: string[] = [];
+  tecla.ponerAcciones({
+    "abrir-preparar": () => void hechas.push("preparar"),
+    "abrir-proveedor": () => {
+      hechas.push("proveedor");
+      h.proveedor();
+    },
+    "recibir-del-mes": () => void hechas.push("recibir"),
+    "abrir-sumar": () => void hechas.push("sumar"),
+    "abrir-navegador": () => void hechas.push("navegador"),
+  });
+  tecla.anotarDelMomento({ aparato: "sirve", quedan: null, delMes: false, ahoraNo: false, redCaida: false, leida: true, de: h.sesion?.address ?? null, ...lecturas });
+  f.refreshFreezeLabel();
+  await calma();
+  return { f, hechas };
+}
+
+/** Este aparato tiene la llave de quien está adentro. */
+async function conLaLlaveEnElAparato(): Promise<void> {
+  const { marcaPara } = await import("../llave/dueno");
+  localStorage.setItem("tinkazo.llave.testnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara(PROPIA.address) }]));
+}
+
+const tecla = (): string => document.getElementById("btn-freeze")?.textContent ?? "";
+
+describe("la pantalla completa con el ingreso propio", () => {
+  it("si la llave no toma el toque, la sesión propia no pide la pantalla completa", async () => {
+    await conLaLlaveEnElAparato();
+    h.porLaLlave = false;
+    const { f } = await preparar({ quedan: 4 });
+    await f.freeze();
+    expect(h.conLlave).toHaveBeenCalledTimes(1);
+    expect(h.pedirGrande).not.toHaveBeenCalled();
+    // El toque no queda mudo: la pantalla de fallo de la llave.
+    expect(h.fallos).toEqual(["F3"]);
+  });
+
+  it("con Sellar de otra forma tampoco: lo que abre es la cuenta del proveedor, no la espera en grande", async () => {
+    await conLaLlaveEnElAparato();
+    h.porLaLlave = false;
+    const { f } = await preparar({ quedan: 4 });
+    await f.freeze({ sinLlave: true } as Parameters<typeof f.freeze>[0]);
+    expect(h.proveedor).toHaveBeenCalledTimes(1);
+    expect(h.pedirGrande).not.toHaveBeenCalled();
+  });
+
+  it("con la cuenta del proveedor, el toque pide la pantalla completa como siempre", async () => {
+    h.sesion = { address: "GSESION", label: "Google" };
+    h.porLaLlave = false;
+    const { f } = await preparar();
+    await f.freeze().catch(() => undefined);
+    expect(h.pedirGrande).toHaveBeenCalledTimes(1);
+  });
+
+  it("con la bandera apagada, como hoy: la pide", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    h.porLaLlave = false;
+    const { f } = await preparar();
+    await f.freeze().catch(() => undefined);
+    expect(h.pedirGrande).toHaveBeenCalledTimes(1);
+  });
+
+  it("junto a la tecla no aparece ninguna forma de sellar sin la llave", async () => {
+    await preparar({ tipo: "compu" });
+    expect(tecla()).toBe("Preparar esta compu");
+    const textos = [...document.querySelectorAll<HTMLElement>("button, a")].map((b) => b.textContent ?? "");
+    expect(textos.filter((x) => /sin llave|otra forma|without a passkey|another way/iu.test(x))).toEqual([]);
+  });
+});

@@ -118,12 +118,13 @@ describe("la vista de cada pantalla", () => {
     expect(vistaDe({ p: "P2b" }, "es", "compu")).toMatchObject({ titulo: "Esta compu ya tiene tu llave", principal: { accion: "usar-llave", texto: "Usar esta llave" } });
   });
 
-  it("P0a lleva su título en la cabeza del armazón, ofrece Ahora no solo en la oferta, y F7 dice por qué", () => {
+  it("P0a lleva su título en la cabeza del armazón, ofrece Ahora no solo en la oferta, y F7 dice por qué sin hablar de una lista", () => {
     expect(vistaDe({ p: "P0a", proposito: "crear" }, "es", "celular")).toMatchObject({ pantalla: "P0a", titulo: "Confirmá que sos vos", lineas: ["Elegí tu cuenta de Google."], google: "crear", principal: null, secundario: { accion: "ahora-no" } });
     expect(vistaDe({ p: "P0a", proposito: "perdida" }, "es", "celular").secundario).toBeNull();
     const f7 = vistaDe({ p: "P0a", proposito: "entrar", otraVez: true }, "es", "celular");
-    expect(f7).toMatchObject({ pantalla: "F7", titulo: "Confirmá que sos vos", google: "entrar", lista: "no-sellada", principal: null });
-    expect(f7.lineas).toEqual(["La lista no se selló. Pasó mucho tiempo. Elegí tu cuenta de Google de nuevo."]);
+    // Pedir Google otra vez es de guardar la llave: la misma pantalla, con su título, y nunca La lista no se selló.
+    expect(f7).toMatchObject({ pantalla: "F7", titulo: "Prepará este celular para sellar", google: "entrar", lista: null, principal: null, estado: "Por seguridad, confirmá con Google otra vez." });
+    expect(f7.lineas).toEqual([]);
   });
 
   it("la llave que sobra se nombra con su hora y el final de su credencial, sin nada más", () => {
@@ -299,6 +300,62 @@ describe("lo que dice la página cuando el servicio no contesta (vuelta 4 de la 
       expect(v.lista).toBe("no-se-sabe");
       expect([v.principal?.accion, v.secundario?.accion]).toEqual(["preguntar", undefined]);
     }
+  });
+});
+
+describe("guardar la llave, sin sorpresas (#656)", () => {
+  it("ningún fallo de guardar la llave dice La lista no se selló, ni lleva la marca de la lista", () => {
+    const deGuardar = (p: Extract<Pantalla, { p: "fallo" }>): Pantalla => ({ ...p, sinLista: true });
+    const casos: Pantalla[] = [
+      ...TODOS.flatMap((fallo) => [deGuardar({ p: "fallo", fallo, repetido: false }), deGuardar({ p: "fallo", fallo, repetido: true })]),
+      deGuardar({ p: "fallo", fallo: "F4a", repetido: false, tope: "dia", faltaMs: 3600_000 }),
+      deGuardar({ p: "fallo", fallo: "F8", repetido: false, regalo: "listo" }),
+      deGuardar({ p: "fallo", fallo: "F8", repetido: false, regalo: "error" }),
+      { p: "P0a", proposito: "crear", otraVez: true },
+      { p: "P0a", proposito: "crear", antes: true },
+    ];
+    for (const p of casos)
+      for (const l of IDIOMAS)
+        for (const a of APARATOS) {
+          const v = vistaDe(p, l, a);
+          const todo = [v.titulo, ...v.lineas, v.estado].join(" ");
+          expect(todo, `${JSON.stringify(p)} ${l}`).not.toContain(TEXTOS_LLAVE[l].llNoSeSello);
+          expect(v.lista, JSON.stringify(p)).toBeNull();
+          expect(principales(v), JSON.stringify(p)).toBe(1);
+          if (v.secundario) expect(v.secundario.accion).not.toBe(v.principal?.accion);
+        }
+  });
+
+  it("sin la marca, un fallo del sello sigue diciendo si la lista se selló", () => {
+    expect(vistaDe({ p: "fallo", fallo: "F3", repetido: false }, "es", "celular").lineas[0]).toBe("La lista no se selló. Probá de nuevo en un momento.");
+    expect(vistaDe({ p: "fallo", fallo: "F3", repetido: false, sinLista: true }, "es", "celular").lineas).toEqual(["Probá de nuevo en un momento."]);
+    expect(vistaDe({ p: "fallo", fallo: "F4a", repetido: false, tope: "ip", sinLista: true }, "es", "celular").lineas).toEqual(["Probá mañana, o con otra conexión a internet. Mientras tanto podés sellar de otra forma."]);
+  });
+
+  it("pasada la ventana, la misma pantalla pide Google antes del toque: su título, la línea de estado y Ahora no", () => {
+    for (const a of APARATOS) {
+      const titulo = vistaDe({ p: "P0" }, "es", a).titulo;
+      expect(vistaDe({ p: "P0a", proposito: "crear", antes: true }, "es", a)).toMatchObject({ pantalla: "P0a", titulo, lineas: [], google: "crear", principal: null, secundario: { accion: "ahora-no", texto: "Ahora no" }, estado: "Primero confirmá con Google que sos vos." });
+      expect(vistaDe({ p: "P0a", proposito: "crear", otraVez: true }, "es", a)).toMatchObject({ pantalla: "F7", titulo, google: "crear", secundario: { accion: "ahora-no" }, estado: "Por seguridad, confirmá con Google otra vez." });
+    }
+    expect(vistaDe({ p: "P0a", proposito: "crear", antes: true }, "en", "compu")).toMatchObject({ titulo: "Set up this computer to seal", estado: "First, confirm it's you with Google." });
+    expect(vistaDe({ p: "P0a", proposito: "crear", otraVez: true }, "en", "celular").estado).toBe("For your safety, confirm with Google again.");
+  });
+
+  it("después de Google, Preparar con la línea de que ya confirmó", () => {
+    expect(vistaDe({ p: "P0", confirmado: true }, "es", "celular")).toMatchObject({ titulo: "Prepará este celular para sellar", principal: { accion: "preparar" }, estado: "Listo, confirmamos que sos vos." });
+    expect(vistaDe({ p: "P0", confirmado: true }, "en", "compu").estado).toBe("Done, we confirmed it's you.");
+    expect(vistaDe({ p: "P0" }, "es", "celular").estado).toBeNull();
+  });
+
+  it("los textos nuevos, en las dos lenguas: el inglés solo ASCII, y sin punto y coma, comillas angulares ni rayas", () => {
+    for (const l of IDIOMAS)
+      for (const clave of ["llP0aPrimero", "llP0aPorSeguridad"] as const) {
+        const texto = TEXTOS_LLAVE[l][clave];
+        expect(texto.trim().length, `${l} ${clave}`).toBeGreaterThan(0);
+        expect(texto, `${l} ${clave}`).not.toMatch(/[;\u00ab\u00bb\u00b7\u2014\u2192]/u);
+        if (l === "en") expect(texto, clave).toMatch(/^[\x20-\x7e]+$/);
+      }
   });
 });
 

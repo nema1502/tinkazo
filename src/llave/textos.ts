@@ -18,6 +18,10 @@ const ES = {
   llP0aEspera: "Un momento…",
   llP0aConfirmando: "Confirmando que sos vos…",
   llP0aConfirmado: "Listo, confirmamos que sos vos.",
+  // La sesión o el token para crear ya no sirven y la pantalla de la llave sigue abierta: la misma pantalla pide Google, con su
+  // título (#656). Antes del toque, porque pasó la hora, o al tocar, si venció justo ahí.
+  llP0aPrimero: "Primero confirmá con Google que sos vos.",
+  llP0aPorSeguridad: "Por seguridad, confirmá con Google otra vez.",
   llProbarDeNuevo: "Probar de nuevo",
   // Lo que pasó cuando no se pudo, con su salida.
   llErrGoogle: "No pudimos abrir Google. Probá de nuevo en un momento.",
@@ -188,6 +192,8 @@ const EN: Record<keyof typeof ES, string> = {
   llP0aEspera: "One moment...",
   llP0aConfirmando: "Confirming it's you...",
   llP0aConfirmado: "Done, we confirmed it's you.",
+  llP0aPrimero: "First, confirm it's you with Google.",
+  llP0aPorSeguridad: "For your safety, confirm with Google again.",
   llProbarDeNuevo: "Try again",
   llErrGoogle: "We couldn't open Google. Try again in a moment.",
   llErrServicio: "We couldn't confirm it's you right now. Try again in a moment.",
