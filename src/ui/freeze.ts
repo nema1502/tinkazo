@@ -81,7 +81,7 @@ import { PUERTA_DEL_PREMIO_EN, modoDeRampa } from "../stellar/cuenta-config";
 import { avisoTrasFallarEnLaCadena, entroYFalloEnLaCadena } from "./sello-tarde-aviso";
 import { avisarError } from "../errores/aviso";
 import { ponerVerSello } from "./ver-sello";
-import { desplazamiento } from "./movimiento";
+import { desplazamiento } from "./desplazamiento";
 
 /**
  * Los botones del selector, en el orden en que se muestran. Hasta el 29 de

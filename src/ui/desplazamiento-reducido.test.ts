@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { desplazamiento } from "./movimiento";
+import { desplazamiento } from "./desplazamiento";
 
 /**
  * Los desplazamientos de la página respetan el movimiento reducido (issue #657). Hasta el 20 de diciembre

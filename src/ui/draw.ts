@@ -88,7 +88,7 @@ import { avisarError } from "../errores/aviso";
 import { seSelloConLaLlave } from "../llave/sin-resolver";
 import { enfocarLaTecla } from "./momentos/foco";
 import { puntosDeEspera } from "./espera-viva/index";
-import { desplazamiento } from "./movimiento";
+import { desplazamiento } from "./desplazamiento";
 import { papelPicado } from "./papel-picado";
 
 /**
