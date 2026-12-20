@@ -133,6 +133,22 @@ describe("fundWithFriendbot", () => {
     expect(fetchFalso).toHaveBeenCalledTimes(1);
   });
 
+  it("un 400 que dice 'already' sin 'exist' (o trae op_already_exists) también carga por la puente", async () => {
+    for (const cuerpo of [{ detail: "account already funded" }, { extras: { result_codes: { operations: ["op_already_exists"] } } }]) {
+      fetchFalso.mockReset();
+      fetchFalso.mockImplementation(async (url: string, init?: { method?: string }) => {
+        if (url === `${FB}/?addr=${DIR}`) return { ok: false, status: 400, json: async () => cuerpo };
+        if (url.startsWith(`${FB}/?addr=`)) return { ok: true, status: 200 };
+        if (url.includes("/accounts/")) return { ok: true, status: 200, json: async () => ({ sequence: "100" }) };
+        if (url.endsWith("/transactions") && init?.method === "POST") return { ok: true, status: 200, json: async () => ({}) };
+        return { ok: false, status: 404 };
+      });
+      const w = await cargar("");
+      await expect(w.fundWithFriendbot(DIR), JSON.stringify(cuerpo)).resolves.toBeUndefined();
+      expect(fetchFalso.mock.calls.some((c) => String(c[0]).endsWith("/transactions"))).toBe(true);
+    }
+  });
+
   it("una cuenta de contrato no se intenta cargar por la puente, aunque el grifo diga que ya existe", async () => {
     fetchFalso.mockImplementation(async () => yaExiste);
     const w = await cargar("");

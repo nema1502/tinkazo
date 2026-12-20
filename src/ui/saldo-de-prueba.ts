@@ -68,8 +68,12 @@ export async function asegurarSaldo(necesario: number, r: RecargaDePrueba, saldo
   return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "no-se-pudo";
 }
 
-/** Lo que puede tardar una recarga entera (grifo, cuenta puente, pago y saldo a la vista): pasado esto, no se pudo. */
-export const TOPE_DE_LA_RECARGA_MS = 15_000;
+/**
+ * Lo que puede tardar una recarga entera (grifo, cuenta puente, pago y saldo a la vista): pasado esto, la espera
+ * contesta que no se pudo, pero la carga sigue de fondo y el registro lo corrige cuando termina. Con una cuenta que ya
+ * existe la carga va por la cuenta puente (el grifo dos veces, Horizon y el pago): 15 s no alcanzaban.
+ */
+export const TOPE_DE_LA_RECARGA_MS = 45_000;
 /** Después de una recarga que no anduvo, cuánto se espera para volver a pedirle al grifo sin que nadie lo pida. */
 export const PAUSA_TRAS_FALLO_MS = 2 * 60_000;
 /**
@@ -97,6 +101,8 @@ export interface Recargador {
   cargar(cuenta: string, necesario: number, r: RecargaDePrueba, saldoConocido?: number | null): Promise<ResultadoDeRecarga>;
   /** La recarga en vuelo de esa cuenta, si hay. */
   enVuelo(cuenta: string): Promise<ResultadoDeRecarga> | null;
+  /** Si la carga de esa cuenta sigue en camino, aunque el tope ya haya cortado la espera. */
+  sigueCargando(cuenta: string): boolean;
   /** Lo que dio la última recarga terminada de esa cuenta. */
   ultimo(cuenta: string): ResultadoDeRecarga | null;
   /** El último saldo que se supo de esa cuenta, o `null` si no se sabe. */
@@ -123,6 +129,23 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     cuentas.set(cuenta, c);
     return c;
   };
+  /** Espera `trabajo` con el tope del registro y deja anotado lo que dio. */
+  const enganchar = (c: EstadoDeLaCuenta, trabajo: Promise<ResultadoDeRecarga>, necesario: number): Promise<ResultadoDeRecarga> => {
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    const tope = new Promise<ResultadoDeRecarga>((listo) => {
+      reloj = setTimeout(() => listo("no-se-pudo"), topeMs);
+    });
+    const este = Promise.race([trabajo, tope]).then((resultado) => {
+      clearTimeout(reloj);
+      c.ultimo = resultado;
+      c.terminoEn = ahora();
+      c.enVuelo = null;
+      if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
+      return resultado;
+    });
+    c.enVuelo = este;
+    return este;
+  };
   const arrancar = (c: EstadoDeLaCuenta, necesario: number, r: RecargaDePrueba, saldoConocido: number | null | undefined, forzar: boolean): Promise<ResultadoDeRecarga> => {
     if (saldoConocido !== undefined && saldoConocido !== null) c.saldo = saldoConocido;
     // El saldo que lea la recarga queda anotado: el aviso de antes del toque lo usa sin volver a preguntar.
@@ -134,27 +157,20 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
         return s;
       },
     };
-    let reloj: ReturnType<typeof setTimeout> | undefined;
-    const tope = new Promise<ResultadoDeRecarga>((listo) => {
-      reloj = setTimeout(() => listo("no-se-pudo"), topeMs);
-    });
     const trabajo = asegurarSaldo(necesario, leyendo, saldoConocido, forzar);
     // El tope corta la espera, no la carga: mientras siga de fondo no se arranca otra para la misma cuenta.
     c.corriendo = trabajo;
-    const soltar = (): void => {
+    const soltar = (resultado: ResultadoDeRecarga): void => {
       if (c.corriendo === trabajo) c.corriendo = null;
+      // Si la espera ya había contestado que no se pudo por el tope y la carga termina bien, se corrige el registro.
+      if (resultado === "recargada" || resultado === "alcanza") {
+        c.ultimo = resultado;
+        c.terminoEn = ahora();
+        if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
+      }
     };
-    void trabajo.then(soltar, soltar);
-    const este = Promise.race([trabajo, tope]).then((resultado) => {
-      clearTimeout(reloj);
-      c.ultimo = resultado;
-      c.terminoEn = ahora();
-      c.enVuelo = null;
-      if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
-      return resultado;
-    });
-    c.enVuelo = este;
-    return este;
+    void trabajo.then(soltar, () => soltar("no-se-pudo"));
+    return enganchar(c, trabajo, necesario);
   };
   return {
     pedir(cuenta, necesario, r, saldoConocido) {
@@ -167,9 +183,13 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     cargar(cuenta, necesario, r, saldoConocido) {
       const c = de(cuenta);
       if (c.enVuelo) return c.enVuelo;
-      // Sigue de fondo la anterior: no se carga dos veces; se le dice que no a esta.
-      if (c.corriendo) return Promise.resolve("no-se-pudo");
+      // Sigue de fondo la anterior: no se carga dos veces; esta espera a que termine.
+      if (c.corriendo) return enganchar(c, c.corriendo, necesario);
       return arrancar(c, necesario, r, saldoConocido, true);
+    },
+    sigueCargando: (cuenta) => {
+      const c = cuentas.get(cuenta);
+      return !!c && (!!c.enVuelo || !!c.corriendo);
     },
     enVuelo: (cuenta) => cuentas.get(cuenta)?.enVuelo ?? null,
     ultimo: (cuenta) => cuentas.get(cuenta)?.ultimo ?? null,

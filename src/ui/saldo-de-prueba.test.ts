@@ -246,7 +246,7 @@ describe("crearRecargador", () => {
     expect(rec.pedir(CUENTA, 2, r, 0)).not.toBeNull();
   });
 
-  it("pasado el tope, la carga que sigue de fondo no deja empezar otra hasta que termine", async () => {
+  it("pasado el tope, la carga que sigue de fondo no deja empezar otra y la siguiente la espera hasta que termina", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let ahora = 0;
     let soltar: () => void = () => undefined;
@@ -265,11 +265,38 @@ describe("crearRecargador", () => {
     // La carga sigue de fondo (el grifo todavía no contestó): no se arranca otra, ni sola ni con un toque.
     ahora = PAUSA_TRAS_FALLO_MS;
     expect(rec.pedir(CUENTA, 2, r, 0)).toBeNull();
-    expect(await rec.cargar(CUENTA, 2, r, 0)).toBe("no-se-pudo");
+    expect(rec.sigueCargando(CUENTA)).toBe(true);
+    const siguiente = rec.cargar(CUENTA, 2, recarga(), 0);
     expect(r.recargar).toHaveBeenCalledTimes(1);
     soltar();
     await vi.advanceTimersByTimeAsync(0);
-    expect(await rec.cargar(CUENTA, 2, recarga(), 0)).toBe("recargada");
+    expect(await siguiente).toBe("recargada");
+    expect(rec.ultimo(CUENTA)).toBe("recargada");
+    expect(rec.saldo(CUENTA)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("si la carga de fondo termina bien después del tope, se corrige el registro y no queda la pausa", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let ahora = 0;
+    let soltar: () => void = () => undefined;
+    const r = recarga({
+      recargar: () =>
+        new Promise<void>((ok) => {
+          soltar = () => ok();
+        }),
+    });
+    const rec = crearRecargador({ ahora: () => ahora });
+    const una = rec.pedir(CUENTA, 2, r, 0);
+    await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS + 1);
+    expect(await una).toBe("no-se-pudo");
+    expect(rec.ultimo(CUENTA)).toBe("no-se-pudo");
+    soltar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rec.ultimo(CUENTA)).toBe("recargada");
+    expect(rec.saldo(CUENTA)).toBeGreaterThanOrEqual(2);
+    expect(rec.sigueCargando(CUENTA)).toBe(false);
+    ahora = 1;
+    expect(rec.pedir(CUENTA, 2, recarga(), 0)).not.toBeNull();
   });
 
   it("las cuentas no se pisan", async () => {

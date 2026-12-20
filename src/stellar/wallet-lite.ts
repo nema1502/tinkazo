@@ -191,12 +191,11 @@ export async function fundWithFriendbot(address: string): Promise<void> {
   }
 }
 
-/** Lee el motivo de un 400 del grifo: solo es "la cuenta ya existe" si el cuerpo lo dice. */
+/** Lee el motivo de un 400 del grifo: es "la cuenta ya existe" si el cuerpo lo dice ("already" o `op_already_exists`). */
 async function elGrifoDiceQueYaExiste(res: Response): Promise<boolean> {
   try {
     const cuerpo = (await res.json()) as Record<string, unknown>;
-    const texto = JSON.stringify(cuerpo).toLowerCase();
-    return texto.includes("already") && texto.includes("exist");
+    return JSON.stringify(cuerpo).toLowerCase().includes("already");
   } catch {
     return false;
   }
