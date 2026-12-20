@@ -6,9 +6,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T, setLang } from "../i18n";
 import { passphraseDe } from "../stellar/oficiales";
 import { txUrl } from "../stellar/config";
-import type { LecturaDePago } from "../stellar/pagos";
+import { type LecturaDePago, montoDePago, stroopsDe } from "../stellar/pagos";
 import type { Envio, Preparacion } from "../stellar/pagos-envio";
-import { type Billetera, type ContextoDePago, type Dependencias, type PedidoDePago, type Resultado, mensajeDe, montoPropuestoDelPremio, pagarPremioEn, pagarUnPremio } from "./pagar-premio";
+import {
+  type Billetera,
+  type ContextoDePago,
+  type Dependencias,
+  type PedidoDePago,
+  type Resultado,
+  mensajeDe,
+  montoFijoDelPremio,
+  montoPropuestoDelPremio,
+  pagarPremioEn,
+  pagarUnPremio,
+} from "./pagar-premio";
+import { parecePremioEnPlata } from "./premio-plata";
 
 const [ORG, GANA, OTRA, PAGA] = [Keypair.random().publicKey(), Keypair.random().publicKey(), Keypair.random().publicKey(), Keypair.random().publicKey()] as [string, string, string, string];
 const EMISOR = Keypair.random().publicKey();
@@ -75,11 +87,20 @@ describe("los pasos de un pago de premio", () => {
     }
   });
 
-  it("un monto escrito como 1.000 no se paga como un dólar", async () => {
-    for (const monto of ["1.000", "2,500", "1.000,50"]) {
+  it("un monto escrito como 1.000 no se paga como un dólar: la persona lo aclara", async () => {
+    for (const monto of ["1.000", "2,500", "12.345", "999,999", "1.000,50", "1,000.50", "1.000.000", "1 000", "1'000"]) {
       const a = armar();
       expect(await pagarUnPremio(a.deps, { ...PEDIDO, monto }), monto).toEqual({ tipo: "monto-ambiguo" });
       expect(a.preparar).not.toHaveBeenCalled();
+    }
+  });
+
+  it("un decimal que no puede ser un millar se paga tal cual: 0.125 es 0.125", async () => {
+    const casos = [["0.125", "0.1250000"], ["0,500", "0.5000000"], ["1000.500", "1000.5000000"], ["1.0000", "1.0000000"]] as const;
+    for (const [monto, exacto] of casos) {
+      const a = armar();
+      expect(await pagarUnPremio(a.deps, { ...PEDIDO, monto }), monto).toMatchObject({ tipo: "listo" });
+      expect(a.preparar.mock.calls[0]?.[0].monto, monto).toBe(exacto);
     }
   });
 
@@ -266,22 +287,70 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(botonCon(caja, "Cerrar")).toBeDefined();
   });
 
-  it("el monto propuesto entiende el punto de miles y deja vacío lo ambiguo", () => {
-    expect(montoPropuestoDelPremio("Beca de 1000 USDC")).toBe("1000");
-    expect(montoPropuestoDelPremio("Beca de 10.5 USDC")).toBe("10.5");
-    expect(montoPropuestoDelPremio("Beca de 0,5 dólares")).toBe("0,5");
-    // Un grupo de tres cifras puede ser un millar o un decimal: no se propone un número que podría pagar de menos.
-    for (const premio of ["Beca de 1.000 USDC", "$1,000", "1.000,50 USD", "2.500 dólares", "1.000.000 USD", "Una polera"]) {
-      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+  it("el monto propuesto sale de un único número pegado a la moneda, entero o con uno o dos decimales", () => {
+    const buenos: [string, string][] = [
+      ["1000 USD", "1000"],
+      ["USD 50", "50"],
+      ["10.5 USD", "10.5"],
+      ["0,5 USD", "0,5"],
+      ["$25", "25"],
+      ["100 dólares", "100"],
+      ["Beca de 50 USDC", "50"],
+      ["USDC 15", "15"],
+      ["30$", "30"],
+      ["US$ 20", "20"],
+      ["12,50 Dólares", "12,50"],
+      ["Premio (USD 50) en efectivo", "50"],
+      ["Premio - 50 USD", "50"],
+      ["Premio - $50", "50"],
+      ["USD50", "50"],
+      ["50USD", "50"],
+      ["USD 999999999", "999999999"],
+    ];
+    for (const [premio, esperado] of buenos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBe(esperado);
+      // El camino de Google sale de la misma función: los dos proponen lo mismo.
+      expect(montoFijoDelPremio(premio), premio).toBe(stroopsDe(montoDePago(esperado) ?? "0"));
     }
   });
 
-  it("con miles de espacio, apóstrofo o sufijo, el monto propuesto queda vacío y nunca se paga otro número", () => {
-    const casos = [
-      "2 500 USD", "USD 1 000", "1\u00a0000 USD", "1'500 USD", "1’500 USD", "1 500 USD", "USD 1.5k",
-      "USD 50k", "$1k", "$50 mil", "USD 2 mil", "US$ 2 mil", "USD 2 M", "USD 1 millón", "$10000000000",
+  it("ante la duda el campo queda vacío: listas, fechas, rangos, miles, tres decimales, escalas y números largos", () => {
+    const dudosos = [
+      // Dos números o más en el texto.
+      "30,20,10 USD", "30, 20 y 10 USD", "100,200,300 USD", "1.er premio 50 USD", "Top 3: 50 USD", "50 USD el 12/12",
+      "Sorteo del 05.12.2026: 50 USD", "50-100 USD", "USD 50 a 100", "Entre 50 y 100 dólares", "50 USD o 1.000 Bs", "50 USD o 10 Bs",
+      // Separadores de miles de cualquier tipo.
+      "1.000 USD", "1,000 USD", "$1,000", "USD 1.000.000", "1.000,50 USD", "1,000.50 USD", "2 500 USD", "USD 1 000",
+      "1\u00a0000 USD", "1\u202f000 USD", "1\u2009000 USD", "1\u2007000 USD", "1'500 USD", "1\u2019500 USD",
+      // Tres decimales o más.
+      "0.125 USDC", "12.345 dólares", "1,2345 USD",
+      // Escalas pegadas o separadas.
+      "$1k", "USD 1.5k", "USD 50 K", "$50 mil", "US$ 2 mil", "USD 2 M", "$1.5M", "USD 1 millón", "USD 2 millones",
+      "1 millón de dólares", "50 mil dólares", "50k USD", "USD 5 thousand", "$2 million", "USD 50 mm",
+      // Más de nueve cifras.
+      "$1234567890", "10000000000 USD", "USD 1234567890,5",
+      // Un signo o un separador pegado adelante, o un porcentaje: no es ese número.
+      ".5 USD", ",50 USD", "USD .50", "-$50", "Premio -50 USD", "+50 USD", "USD 50%", "50 % USD",
+      // Una letra pegada al número que no es la moneda: es parte de otra cosa, o un error al escribir.
+      "AB50 USD", "Código X50 USD", "USD 5O", "USD 50x",
+      // Sin un monto claro en dólares.
+      "Una polera", "", "0 USDC", "Entrada 2026", "050 USD", "R$ 50", "MX$ 50", "50 Bs", "50 USDT", "USD \uff15\uff10",
     ];
-    for (const premio of casos) expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+    for (const premio of dudosos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+      expect(montoFijoDelPremio(premio), premio).toBeNull();
+    }
+  });
+
+  it("lo que no se propone por dudoso, el aviso de premio en plata lo sigue viendo", () => {
+    const dudosos = [
+      "2 500 USD", "1'500 USD", "USD 1.000", "USD 50k", "$1k", "USD 1 mil", "USD 2 millones", "30,20,10 USD", "50 USD o 1.000 Bs",
+      "0.125 USDC", "Top 3: 50 USD",
+    ];
+    for (const premio of dudosos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+      expect(parecePremioEnPlata(premio), premio).toBe(true);
+    }
   });
 
   it("sin un monto claro en el premio, el campo queda vacío para escribirlo", () => {
@@ -332,15 +401,26 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(dep.preparar).not.toHaveBeenCalled();
   });
 
-  it("si se escribe 1.000 en el campo, pide el monto sin separadores y no paga un dólar", async () => {
+  it("si se escribe 1.000 en el campo, pide aclararlo sin separador de miles y no paga un dólar", async () => {
     const dep = armar();
     const { caja, form } = abrir(dep);
     const { monto, mensaje } = campos(caja);
     monto.value = "1.000";
     enviar(form);
-    await vi.waitFor(() => expect(mensaje.textContent).toBe("Escribí el monto sin separadores de miles, por ejemplo 1000."));
+    await vi.waitFor(() =>
+      expect(mensaje.textContent).toBe("Escribí el monto sin separador de miles, por ejemplo 1000 para mil o 1,5 para uno y medio."),
+    );
     expect(mensaje.classList.contains("bad")).toBe(true);
     expect(dep.preparar).not.toHaveBeenCalled();
+  });
+
+  it("en el campo, 0.125 se paga tal cual: con un cero adelante no hay millar posible", async () => {
+    const dep = armar();
+    const { caja, form } = abrir(dep);
+    campos(caja).monto.value = "0.125";
+    enviar(form);
+    await vi.waitFor(() => expect(dep.preparar).toHaveBeenCalledTimes(1));
+    expect(dep.preparar.mock.calls[0]?.[0].monto).toBe("0.1250000");
   });
 
   it("paga con la billetera: dice en qué paso va y al terminar muestra el enlace al pago y avisa", async () => {
@@ -410,6 +490,42 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(enviado).not.toMatch(/Stellar|Circle|USDC/);
     expect(enviado).not.toMatch(/\{\w+\}/);
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it("el mensaje de Avisarle sirve con una cuenta de Tinkazo y con la de otra app: desde acá no se sabe cuál es", async () => {
+    const compartir = vi.fn(async (_d: ShareData) => undefined);
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: coarse"), media: q }));
+    Object.defineProperty(navigator, "share", { value: compartir, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    const casos = [
+      [
+        "es",
+        "Avisarle",
+        "Si es de Tinkazo, entrá a https://tinkazo.app, tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.",
+        "Si es de otra app, preparala ahí para recibir dólares digitales.",
+      ],
+      [
+        "en",
+        "Let them know",
+        "If it is a Tinkazo account, go to https://tinkazo.app, tap your account, open Your digital dollars and tap Get my account ready.",
+        "If it is from another app, get it ready there to receive digital dollars.",
+      ],
+    ] as const;
+    for (const [idioma, boton, tinkazo, otra] of casos) {
+      setLang(idioma);
+      compartir.mockClear();
+      const { caja, form } = abrir(armar({ prep: { ok: false, motivo: "destino-sin-cuenta" } }));
+      enviar(form);
+      await vi.waitFor(() => expect((botonCon(caja, boton) as HTMLButtonElement).hidden).toBe(false));
+      (botonCon(caja, boton) as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+      const enviado = (compartir.mock.calls[0]?.[0] as ShareData).text as string;
+      expect(enviado, idioma).toContain(tinkazo);
+      expect(enviado, idioma).toContain(otra);
+      expect(enviado, idioma).toContain(`${GANA.slice(0, 4)}...${GANA.slice(-4)}`);
+      // Sin billetera de Stellar ni USDC de Circle a la vista, y con las reglas de lo que se escribe.
+      expect(enviado, idioma).not.toMatch(/Stellar|Circle|USDC|[;«»·—→]/);
+    }
   });
 
   it("en la compu, 'Avisarle' abre WhatsApp con el mensaje escrito y sin copiar", async () => {

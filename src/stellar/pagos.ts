@@ -106,30 +106,13 @@ export function leerNotaDelPremio(nota: unknown): { raffleId: string; puesto: nu
 /** Lo más que admite Stellar en un pago, en unidades mínimas (stroops): el máximo de un entero de 64 bits. */
 const MONTO_MAX_STROOPS = 9_223_372_036_854_775_807n;
 
-/** Un número con un grupo de tres cifras tras punto o coma ("1.000", "2,500"): puede ser un millar y no un decimal. */
-const GRUPO_DE_MIL = /\d[.,]\d{3}(?!\d)/;
-
-/**
- * Si lo escrito es un número con un grupo de tres cifras tras punto o coma ("1.000", "2,500", "1.000,50"): se puede
- * estar escribiendo miles y no un decimal. Ante la duda no se paga ni se propone: la persona lo escribe sin separadores.
- */
-export function montoConSeparadorDeMiles(texto: unknown): boolean {
-  if (typeof texto !== "string") return false;
-  const t = texto.trim();
-  return /^\d[\d.,]*$/.test(t) && GRUPO_DE_MIL.test(t);
-}
-
 /**
  * El monto que escribió la persona, como lo pide Stellar: siete decimales ("50" es "50.0000000"). Acepta coma o punto
- * como decimal. Devuelve `null` si no es un número, si es cero o negativo, si tiene más de siete decimales, si un grupo
- * de tres cifras tras punto o coma puede ser un millar, o si no entra.
+ * como decimal. Devuelve `null` si no es un número, si es cero o negativo, si tiene más de siete decimales o si no entra.
  */
 export function montoDePago(texto: unknown): string | null {
   if (typeof texto !== "string") return null;
-  const t = texto.trim();
-  // "1.000" puede ser mil y no uno: leerlo como decimal pagaría mil veces menos.
-  if (GRUPO_DE_MIL.test(t)) return null;
-  const m = /^(\d{1,13})(?:[.,](\d{1,7}))?$/.exec(t);
+  const m = /^(\d{1,13})(?:[.,](\d{1,7}))?$/.exec(texto.trim());
   if (!m) return null;
   const decimales = (m[2] ?? "").padEnd(7, "0");
   const stroops = BigInt(m[1] as string) * 10_000_000n + BigInt(decimales);
@@ -150,28 +133,17 @@ export function montoLegible(monto: string): string {
   return dec ? `${e}.${dec}` : e;
 }
 
-/** Miles con espacio, espacio duro, espacio fino o apóstrofo entre grupos ("2 500", "1 000", "1'500"): son ambiguos. */
-const MILLAR_CON_ESPACIO = /\d[ \u00a0\u202f'’]\d{3}(?!\d)/;
-/** Un número con un sufijo de escala detrás ("1k", "50 mil", "2 millones"): no se lee el número suelto. */
-const CON_SUFIJO_DE_ESCALA = /\d\s*(?:mill[oó]n(?:es)?|mil|k|m)\b/i;
-/** Diez dígitos seguidos o más: no es un monto de premio, y cortarlo propondría otro número. */
-const NUMERO_DE_DIEZ_O_MAS = /\d{10,}/;
-
 /**
- * El monto que dice el texto del premio, para proponerlo en el campo: "50 USDC", "USDC 50", "$50", "12,5 dólares".
- * Si no hay uno claro, `null`: se escribe a mano. Ante la duda nunca se propone un número distinto del que dice el premio:
- * miles con espacio o apóstrofo, sufijos de escala ("k", "mil", "M") y números de diez cifras o más quedan en `null`.
+ * Si el texto del premio dice un monto en dólares ("50 USDC", "USDC 50", "$50", "12,5 dólares"), el número que lo dice, y
+ * si no, `null`. Es la lectura amplia, para saber si un premio habla de plata (el aviso de `premio-plata.ts`): ve plata
+ * aunque el número sea dudoso. No sirve para proponer ni para pagar un monto: eso sigue la regla estricta de
+ * `montoPropuestoDelPremio` (`pagar-premio.ts`).
  */
 export function montoDelPremio(premio: string): string | null {
-  if (MILLAR_CON_ESPACIO.test(premio) || CON_SUFIJO_DE_ESCALA.test(premio) || NUMERO_DE_DIEZ_O_MAS.test(premio)) return null;
-  const num = "(\\d{1,9}(?:[.,]\\d{1,7})?)(?!\\d)";
+  const num = "(\\d{1,9}(?:[.,]\\d{1,7})?)";
   const unidad = "(?:usdc|usd|us\\$|\\$|d[oó]lar(?:es)?)";
-  const detras = new RegExp(`${num}\\s*${unidad}(?![a-z])`, "i").exec(premio)?.[1];
-  const delante = new RegExp(`(?:usdc|usd|us\\$|\\$)\\s*${num}`, "i").exec(premio)?.[1];
-  const crudo = detras ?? delante;
-  // No se usa montoDePago acá: "USD 1.250,00" o "100,200,300 USD" son plata aunque el número casado sea dudoso,
-  // y el filtro de lo que se propone y se paga (montoPropuestoDelPremio y montoDePago) decide después.
-  return crudo && /[1-9]/.test(crudo) ? crudo : null;
+  const crudo = new RegExp(`${num}\\s*${unidad}(?![a-z])`, "i").exec(premio)?.[1] ?? new RegExp(`(?:usdc|usd|us\\$|\\$)\\s*${num}`, "i").exec(premio)?.[1];
+  return crudo && montoDePago(crudo) ? crudo : null;
 }
 
 /* ------------------------------------------------------------------- estado */

@@ -1,18 +1,9 @@
 import { getLang } from "../idioma";
 import { passphraseDe } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
-import { network, txUrl } from "../stellar/config";
+import { network, shortAddress, txUrl } from "../stellar/config";
 import { pagarConGoogle } from "../stellar/cuenta-config";
-import {
-  type ActivoDePago,
-  type LecturaDePago,
-  esDireccionG,
-  montoConSeparadorDeMiles,
-  montoDelPremio,
-  montoDePago,
-  notaDelPremio,
-  stroopsDe,
-} from "../stellar/pagos";
+import { type ActivoDePago, type LecturaDePago, esDireccionG, montoDePago, notaDelPremio, stroopsDe } from "../stellar/pagos";
 import { type DatosDelPago, type Envio, type MotivoDeRechazo, type MotivoSinPago, mandarPago, prepararPago } from "../stellar/pagos-envio";
 import { type BusquedaDePago, buscarPago } from "../stellar/pagos-red";
 import type { CostoDelRetiro } from "../stellar/pagos-regla";
@@ -190,18 +181,44 @@ const UN_DOLAR = 10_000_000n;
 /** Sin saber el saldo, el contador no pasa de un millón de dólares: un tope para que no se vaya al infinito. */
 const TOPE_SIN_SALDO = 1_000_000n * UN_DOLAR;
 
-/** Un número con un grupo de tres cifras tras un punto o una coma ("1.000", "2,500"): puede ser un millar y no un decimal. */
-const PARECE_UN_MILLAR = /\d[.,]\d{3}(?!\d)/;
+/** Cifras que no son de 0 a 9 (anchas, superíndices, fracciones, números romanos): también son números, y no se leen. */
+const OTRA_CIFRA = /[^\P{N}0-9]/u;
+/** El texto con un solo número: lo de antes, el número (cifras, o cifras con una coma o un punto en medio) y lo de después. */
+const UN_SOLO_NUMERO = /^(\D*)(\d+(?:[.,]\d+)?)(\D*)$/;
+/** Un entero de hasta nueve cifras, sin ceros de más adelante, o con una coma o un punto y una o dos cifras después. */
+const NUMERO_CLARO = /^(?:0|[1-9]\d{0,8})(?:[.,]\d{1,2})?$/;
+/** La moneda pegada detrás del número, las que ya lee `montoDelPremio`: "50 USD", "50 USDC", "50$", "50 dólares". */
+const MONEDA_DETRAS = /^\s*(?:usdc|usd|us\$|\$|d[oó]lar(?:es)?)(?![\p{L}\p{N}])/iu;
+/** La moneda pegada delante y sin letras antes: "USD 50" o "$50", pero no "R$ 50" ni "MX$ 50", que no son dólares. */
+const MONEDA_DELANTE = /(?<![\p{L}\p{N}])(?:usdc|usd|us\$|\$)\s*$/iu;
+/** Un signo o un separador pegado antes del número, con la moneda en medio o no (".5 USD", ",50 USD", "-$50"): no es ese número. */
+const SIGNO_ANTES = /[-−+±.,](?:usdc|usd|us\$|\$)?$/iu;
+/**
+ * Una escala o un porcentaje detrás del número, pegados o separados ("1k", "50 mil", "2 M", "1 millón", "5 thousand", "50%"): el
+ * número solo no es el monto.
+ */
+const ESCALA = /^\s*(?:[%‰]|(?:k|m|mm|mn|b|bn|mil|miles|mill|mill[oó]n(?:es)?|thousands?|millions?|billions?|grand)(?![\p{L}\p{N}]))/iu;
 
 /**
- * El monto que dice el texto del premio, tal como se propone en el campo, o `null` si no hay uno claro. Si el texto
- * escribe un número como "1.000" o "1,000" no se sabe si es mil o uno: leerlo como uno pagaría mil veces menos y el
- * premio quedaría pagado. Igual que el camino de Google, con un monto dudoso el campo queda vacío para escribirlo.
+ * El monto que dice el texto del premio, tal como se propone en el campo, o `null`. Es plata: nunca se propone un monto
+ * distinto del que dice el premio, y ante la duda el campo queda vacío para escribirlo. Por eso la regla es corta y
+ * cerrada: en todo el texto hay un solo número, pegado a una moneda (antes o después), y es un entero sin separadores o
+ * lleva una coma o un punto con una o dos cifras. Dos números o más (listas, fechas, rangos, "50 USD o 1.000 Bs"), miles
+ * con cualquier separador, tres decimales o más, una escala ("k", "mil", "M", "millones"), un signo o un separador pegado
+ * adelante (".5 USD"), una letra pegada que no es la moneda ("AB50 USD") o más de nueve cifras dejan el campo vacío. El
+ * camino de Google (`montoFijoDelPremio`) sale de acá, así los dos proponen lo mismo. El aviso de premio en plata usa la
+ * lectura amplia (`montoDelPremio`), que sigue viendo plata donde acá no se propone nada.
  */
 export function montoPropuestoDelPremio(premio: string): string | null {
-  if (PARECE_UN_MILLAR.test(premio)) return null;
-  const crudo = montoDelPremio(premio);
-  return crudo !== null && montoDePago(crudo) !== null ? crudo : null;
+  const partes = OTRA_CIFRA.test(premio) ? null : UN_SOLO_NUMERO.exec(premio);
+  if (!partes) return null;
+  const [, antes = "", numero = "", despues = ""] = partes;
+  if (!NUMERO_CLARO.test(numero) || SIGNO_ANTES.test(antes) || ESCALA.test(despues)) return null;
+  const delante = MONEDA_DELANTE.test(antes);
+  const detras = MONEDA_DETRAS.test(despues);
+  // Pegado a una moneda, y sin otra letra pegada al número ("AB50 USD", "USD 5O"), que lo haría parte de otra cosa.
+  if (!(delante || detras) || (!delante && /\p{L}$/u.test(antes)) || (!detras && /^\p{L}/u.test(despues))) return null;
+  return montoDePago(numero) === null ? null : numero;
 }
 
 /**
@@ -265,13 +282,29 @@ function montoParaLeer(monto: string): string {
 /* ------------------------------------------------------------------ los pasos */
 
 /**
+ * Si lo que escribió la persona en el campo puede llevar miles. "1.000" o "2,500" se leen como decimal (uno, dos y medio),
+ * pero también son mil y dos mil quinientos con un separador de miles: leerlos como decimal pagaría mil veces menos, así
+ * que no se paga hasta que la persona lo escriba sin separador. Con un cero adelante ("0.125") no hay millar posible y se
+ * paga tal cual. También cuenta lo que no es un monto pero se escribió con miles ("1.000.000", "1.000,50", "1 000"), para
+ * decirle por qué no se paga. Solo puede pasar con lo escrito a mano: el monto de los botones lleva siete decimales.
+ * `montoDePago` no lo mira porque lo comparten las órdenes del servidor, donde "0.125" o "4.000" son decimales.
+ */
+function montoEscritoConMiles(texto: string): boolean {
+  const t = texto.trim();
+  if (/^(?!0[.,])\d{1,3}[.,]\d{3}$/.test(t)) return true;
+  return /^\d[\d.,'’\s]*$/.test(t) && /\d[.,'’\s]\d{3}(?!\d)/.test(t) && montoDePago(t) === null;
+}
+
+/**
  * Los pasos de un pago, sin pantalla: valida el monto, busca en la red si el premio ya está pagado, mira las cuentas,
  * arma el pago y, si hay billetera que firme acá, lo firma y lo manda. Nunca lanza. No manda nada si algo de antes falla.
  * Con la cuenta que paga sola, el premio es de 1 dólar digital o más y el pago lleva su costo (`PagoSolo.costo`).
  */
 export async function pagarUnPremio(deps: Dependencias, p: PedidoDePago): Promise<Resultado> {
+  // "1.000" escrito a mano puede ser mil y no uno: no se paga hasta que la persona lo aclare.
+  if (montoEscritoConMiles(p.monto)) return { tipo: "monto-ambiguo" };
   const monto = montoDePago(p.monto);
-  if (!monto) return { tipo: montoConSeparadorDeMiles(p.monto) ? "monto-ambiguo" : "monto-malo" };
+  if (!monto) return { tipo: "monto-malo" };
   const b = deps.billetera;
   // «Pagar desde otra billetera»: el pago se arma para aprobarlo afuera, aunque la cuenta activa pueda pagar sola.
   const solo = p.afuera === true ? undefined : b?.mandaSola;
@@ -1037,8 +1070,9 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       // Un segundo toque mientras el menú del teléfono está abierto no abre otra cosa encima.
       if (mandando) return;
       mandando = true;
-      // La cuenta en forma corta, con tres puntos ASCII: quien ganó sabe cuál preparar sin ver la dirección entera.
-      const cuentaCorta = fila.cuenta.length > 8 ? `${fila.cuenta.slice(0, 4)}...${fila.cuenta.slice(-4)}` : fila.cuenta;
+      // La cuenta en forma corta, como se ve en el resto del sitio, con tres puntos ASCII (el mensaje en inglés va sin
+      // otros signos): quien ganó sabe cuál preparar sin ver la dirección entera.
+      const cuentaCorta = shortAddress(fila.cuenta).replace("…", "...");
       const texto = tx("pgAviso", { monto: montoAviso, cuenta: cuentaCorta });
       // Mandar directo: el menú del teléfono o WhatsApp en la compu, y copiar de respaldo. Se llama dentro del toque.
       void mandarTexto(texto)

@@ -146,10 +146,12 @@ describe("el monto del pago", () => {
     expect(montoDePago("0,25")).toBe("0.2500000");
   });
 
-  it("un grupo de tres cifras tras punto o coma no se paga: puede ser mil y no uno", () => {
-    for (const miles of ["1.000", "2,500", "12.345", "1.000,50", "1,000.50"]) {
-      expect(montoDePago(miles), miles).toBeNull();
-    }
+  it("un grupo de tres cifras es un decimal, como siempre: así llegan las órdenes del servidor", () => {
+    // El filtro de miles va solo en el campo de Pagar premio (`pagarUnPremio`): acá pasan también los montos del servidor.
+    expect(montoDePago("0.125")).toBe("0.1250000");
+    expect(montoDePago("0,500")).toBe("0.5000000");
+    expect(montoDePago("4.000")).toBe("4.0000000");
+    expect(montoDePago("12.345")).toBe("12.3450000");
   });
 
   it("no acepta cero, negativos, más de siete decimales, letras, miles ni vacío", () => {
@@ -192,32 +194,11 @@ describe("el monto del pago", () => {
     expect(montoDelPremio("")).toBeNull();
   });
 
-  it("ante miles dudosos, sufijos de escala o números muy largos no propone un monto", () => {
-    const casos: [string, string | null][] = [
-      ["2 500 USD", null],
-      ["USD 1 000", null],
-      ["1\u00a0000 USD", null],
-      ["1'500 USD", null],
-      ["1’500 USD", null],
-      ["1 500 USD", null],
-      // El número dudoso se lee, pero lo que se propone y se paga lo filtra montoPropuestoDelPremio y montoDePago.
-      ["1.000 USD", "1.000"],
-      ["USD 1.5k", null],
-      ["USD 50k", null],
-      ["$1k", null],
-      ["$50 mil", null],
-      ["USD 2 mil", null],
-      ["US$ 2 mil", null],
-      ["USD 2 M", null],
-      ["USD 1 millón", null],
-      ["1.5k USD", null],
-      ["$10000000000", null],
-      ["10000000000 USD", null],
-      ["Beca de 1000 USD", "1000"],
-      ["USDC 15", "15"],
-      ["12,5 dólares", "12,5"],
-    ];
-    for (const [premio, esperado] of casos) expect(montoDelPremio(premio), premio).toBe(esperado);
+  it("la lectura amplia ve plata aunque el número sea dudoso: sirve para el aviso, no para proponer", () => {
+    // Lo que se propone en el campo sigue la regla estricta de `montoPropuestoDelPremio` (pagar-premio.test.ts).
+    for (const premio of ["2 500 USD", "1'500 USD", "USD 1.000", "USD 50k", "$1k", "USD 1 mil", "30,20,10 USD", "1.250,00 USD"]) {
+      expect(montoDelPremio(premio), premio).not.toBeNull();
+    }
   });
 });
 

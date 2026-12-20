@@ -40,7 +40,7 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgFirmar: "Firmar y pagar",
     pgArmar: "Armar el pago",
     pgMontoMal: "Escribí un monto mayor que cero, con hasta 7 decimales.",
-    pgMontoMiles: "Escribí el monto sin separadores de miles, por ejemplo 1000.",
+    pgMontoMiles: "Escribí el monto sin separador de miles, por ejemplo 1000 para mil o 1,5 para uno y medio.",
     pgCuentaMala: "La cuenta que paga no es una dirección válida.",
     pgMirando: "Mirando la red…",
     pgFirmando: "Confirmá el pago en tu billetera…",
@@ -65,8 +65,11 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgAvisoChat: "Se abrió el chat con el mensaje listo.",
     pgAvisoCopiado: "Mensaje copiado. Pegalo donde hables con esa persona.",
     pgAvisoManual: "Copiá este mensaje y mandáselo:",
+    // Desde acá no se sabe si la cuenta de quien ganó es de Tinkazo o de otra app: el mensaje sirve para las dos.
     pgAviso:
-      "Hola, ganaste en el sorteo. Para recibir {monto} en dólares digitales, entrá a https://tinkazo.app con tu cuenta {cuenta}, abrí Tus dólares digitales y tocá Preparar mi cuenta. Después avisame.",
+      "Hola, ganaste en el sorteo. Para recibir {monto} en dólares digitales, tu cuenta {cuenta} tiene que estar lista. " +
+      "Si es de Tinkazo, entrá a https://tinkazo.app, tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta. " +
+      "Si es de otra app, preparala ahí para recibir dólares digitales. Después avisame.",
     pgAfuera:
       "Esta cuenta entró con Google y desde acá no firma pagos. Copiá el pago listo y firmalo en una billetera como Varial, con la cuenta que va a pagar. Después apretá Actualizar.",
     pgXdrResumen: "El pago listo para firmar",
@@ -137,7 +140,7 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgFirmar: "Sign and pay",
     pgArmar: "Prepare the payment",
     pgMontoMal: "Enter an amount above zero, with up to 7 decimals.",
-    pgMontoMiles: "Enter the amount without thousands separators, for example 1000.",
+    pgMontoMiles: "Enter the amount without a thousands separator, for example 1000 for one thousand or 1.5 for one and a half.",
     pgCuentaMala: "The paying account is not a valid address.",
     pgMirando: "Checking the network…",
     pgFirmando: "Confirm the payment in your wallet…",
@@ -163,7 +166,9 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgAvisoCopiado: "Message copied. Paste it wherever you talk to that person.",
     pgAvisoManual: "Copy this message and send it:",
     pgAviso:
-      "Hi, you won in the draw. To receive {monto} in digital dollars, open https://tinkazo.app with your account {cuenta}, open Your digital dollars and tap Get my account ready. Then let me know.",
+      "Hi, you won in the draw. To receive {monto} in digital dollars, your account {cuenta} needs to be ready. " +
+      "If it is a Tinkazo account, go to https://tinkazo.app, tap your account, open Your digital dollars and tap Get my account ready. " +
+      "If it is from another app, get it ready there to receive digital dollars. Then let me know.",
     pgAfuera:
       "This account signed in with Google and can't sign payments from here. Copy the ready payment and sign it in a wallet like Varial, with the account that will pay. Then press Refresh.",
     pgXdrResumen: "The payment, ready to sign",
