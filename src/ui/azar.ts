@@ -41,8 +41,8 @@ export interface Azar {
   recorrido: PasoAzar[];
 }
 
-/** El generador sembrado, el mismo de todos los juegos (`games/pixi/stage.ts`). */
-function sembrado(semilla: number): () => number {
+/** El generador sembrado, el mismo de todos los juegos (`games/pixi/stage.ts`). También lo usa el papel picado (`papel-picado.ts`). */
+export function sembrado(semilla: number): () => number {
   let s = semilla | 0;
   return (): number => {
     s = (s + 0x6d2b79f5) | 0;
