@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import { ESPERA_DE_MOMENTOS, esperaElegida, esperaPedida, esperaRecordada, VERSIONES_DE_ESPERA } from "./eleccion";
+
+/**
+ * Qué animación acompaña la espera antes del juego (#626). Ninguna si nadie la pide; una de las tres con `?espera=`; la
+ * del aguayo con la herramienta por momentos; ninguna con `?espera=no`. Lo que pide la dirección queda en la pestaña.
+ */
+
+const sinMomentos = (): boolean => false;
+const conMomentos = (): boolean => true;
+
+beforeEach(() => {
+  sessionStorage.clear();
+});
+
+describe("la versión de la espera", () => {
+  it("sin el parámetro y sin la herramienta por momentos no hay ninguna: la espera de siempre", () => {
+    expect(esperaElegida("", sinMomentos)).toBeNull();
+    expect(esperaElegida("?lang=es&demo=race", sinMomentos)).toBeNull();
+    expect(esperaRecordada()).toBeNull();
+  });
+
+  it("cada una de las tres se pide por su nombre, con mayúsculas o espacios de más", () => {
+    for (const v of VERSIONES_DE_ESPERA) {
+      sessionStorage.clear();
+      expect(esperaElegida(`?espera=${v}`, sinMomentos)).toBe(v);
+    }
+    sessionStorage.clear();
+    expect(esperaElegida("?espera=%20Llama%20", sinMomentos)).toBe("llama");
+  });
+
+  it("lo pedido queda en la pestaña: al volver sin el parámetro sigue la misma", () => {
+    expect(esperaElegida("?espera=senal", sinMomentos)).toBe("senal");
+    expect(esperaElegida("", sinMomentos)).toBe("senal");
+    expect(esperaElegida("?lang=en", sinMomentos)).toBe("senal");
+  });
+
+  it("con la herramienta por momentos y sin parámetro va el aguayo", () => {
+    expect(ESPERA_DE_MOMENTOS).toBe("tejido");
+    expect(esperaElegida("", conMomentos)).toBe("tejido");
+    // Lo pedido manda sobre la herramienta por momentos.
+    expect(esperaElegida("?espera=llama", conMomentos)).toBe("llama");
+  });
+
+  it("con ?espera=no se apaga, también con la herramienta por momentos, y se recuerda", () => {
+    expect(esperaElegida("?espera=tejido", conMomentos)).toBe("tejido");
+    expect(esperaElegida("?espera=no", conMomentos)).toBeNull();
+    expect(esperaElegida("", conMomentos)).toBeNull();
+    expect(esperaRecordada()).toBe("no");
+  });
+
+  it("un valor que no es ninguno no cambia nada", () => {
+    expect(esperaPedida("?espera=ruleta")).toBeNull();
+    expect(esperaElegida("?espera=ruleta", sinMomentos)).toBeNull();
+    expect(esperaRecordada()).toBeNull();
+    expect(esperaElegida("?espera=llama", sinMomentos)).toBe("llama");
+    expect(esperaElegida("?espera=constructor", sinMomentos)).toBe("llama");
+  });
+
+  it("sin almacenamiento en la pestaña vale mientras la dirección lo trae", () => {
+    const antes = Object.getOwnPropertyDescriptor(window, "sessionStorage");
+    Object.defineProperty(window, "sessionStorage", {
+      configurable: true,
+      get: () => {
+        throw new Error("bloqueado");
+      },
+    });
+    try {
+      expect(esperaElegida("?espera=llama", sinMomentos)).toBe("llama");
+      expect(esperaElegida("", sinMomentos)).toBeNull();
+    } finally {
+      if (antes) Object.defineProperty(window, "sessionStorage", antes);
+    }
+  });
+});

@@ -10,6 +10,7 @@ import { select } from "../protocol/select";
 import { listHash } from "../protocol/canonical";
 import { cintas } from "./espera";
 import { claveDeLaEspera } from "./pasos";
+import { pintarEspera, puntosDeEspera } from "./espera-viva/index";
 // La vista del participante (juegos interactivos) y el panel del QR en la pantalla del resultado: solo lectura.
 import { acortar, enlaceParaElQr, type Corto } from "../enlace-corto";
 import { pintarQr } from "./qr";
@@ -150,8 +151,6 @@ export interface OpcionesDeLaVista {
   /** El archivo del diálogo de compartir (`compartir.ts`): en las pruebas, uno que falla o que se hace esperar. */
   cargarCompartir?: () => Promise<typeof import("./compartir")>;
 }
-
-const PUNTOS = `<span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span>`;
 
 /** Obtiene la ronda, verifica su firma y arma el beacon: el mismo camino de la sala (`resolveBeacon` en `draw.ts`). */
 async function traerBeacon(round: number, onAttempt: (attempt: number, total: number) => void): Promise<Beacon> {
@@ -405,7 +404,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     sigue.innerHTML = html;
     sigue.hidden = false;
   };
-  const linea = (texto: string): void => pasar(`<p class="cortina-t" role="status">${esc(texto)}</p>${PUNTOS}`);
+  const linea = (texto: string): void => pasar(`<p class="cortina-t" role="status">${esc(texto)}</p>${puntosDeEspera()}`);
 
   // La capa va encima de la página, pero el estadio va debajo de ella (la espera de la sala se cierra cuando el show la
   // tapa, `espera.ts`). Mientras el estadio está arriba, la capa se corre; al terminar, vuelve con lo que salió.
@@ -427,7 +426,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       telon.className = "cortina espectador-telon";
       document.body.appendChild(telon);
     }
-    telon.innerHTML = `<p class="cortina-t" role="status">${esc(texto)}</p>${PUNTOS}`;
+    telon.innerHTML = `<p class="cortina-t" role="status">${esc(texto)}</p>${puntosDeEspera()}`;
   };
   const destapar = (): void => {
     telon?.remove();
@@ -1133,8 +1132,10 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     const s = Math.max(0, objetivo - Math.floor(ahora));
     // Lo mismo que la espera de la sala. Los segundos quedan en la capa, sin verse: los leen las pruebas y el auditor.
     if (reloj) {
-      const texto = t(claveDeLaEspera(s));
-      if (reloj.textContent !== texto) reloj.textContent = texto;
+      const clave = claveDeLaEspera(s);
+      const texto = t(clave);
+      // Con una versión de la espera elegida (`espera-viva`), la animación va debajo de la frase.
+      if (!pintarEspera(reloj, texto, clave, "reloj") && reloj.textContent !== texto) reloj.textContent = texto;
       reloj.dataset.faltan = String(s);
     }
     // Los mismos tonos de la espera de la sala: la cuenta se oye igual.

@@ -4,6 +4,7 @@ import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
 import { esSoloMirar } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
+import { puntosDeEspera } from "./espera-viva/index";
 
 /**
  * La tarjeta de "cómo se juega", antes de que arranque el juego.
@@ -220,7 +221,7 @@ export function showGameCard(
   el.innerHTML =
     `<div class="gc-fondo" aria-hidden="true"></div>` +
     (espera
-      ? `<p class="gc-graba" role="status"><span>${esc(t(textoDeEspera))}</span><span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span></p>`
+      ? `<p class="gc-graba" role="status"><span>${esc(t(textoDeEspera))}</span>${puntosDeEspera()}</p>`
       : "") +
     `<div class="gc-caja">${caja(game, people, prizes, premio, orden, stand, motor, encadena, placa)}</div>` +
     // En la vista de espectador no hay Saltar: saltada mientras se graba, largaba sin la cuenta y antes que la sala.

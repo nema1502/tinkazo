@@ -10,6 +10,7 @@ import { QUEDA_MS, elegirAlAzar, enRueda, posiblesDe, type JuegoAzar } from "./a
 import { enEnsayo, sinGrabar } from "../ensayo-modo";
 import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos";
 import { claveDeLaEspera } from "./pasos";
+import { alLlegarLaEspera, pintarEspera, puntosDeEspera } from "./espera-viva/index";
 import { rechazarGrande } from "./vista-grande";
 import { soltarPantallaCompleta } from "./pantalla-completa";
 import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
@@ -1061,7 +1062,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
 
   /** La línea de mientras llega el número, con sus puntos. Sin texto, la de la cortina del sorteo. */
   const mientrasLlega = (texto = t("cortinaNumero")): string =>
-    `<p class="cortina-t" role="status">${esc(texto)}</p>` + `<span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span>`;
+    `<p class="cortina-t" role="status">${esc(texto)}</p>` + puntosDeEspera();
 
   /** Lo que se ve mientras llega el número: lo mismo que la cortina del sorteo. La grabación va aparte y no se espera. */
   const sortear = (): void => {
@@ -1151,8 +1152,10 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     }
     if (fase !== "cuenta" || !reloj) return;
     const s = Math.max(0, segundos());
-    const texto = t(claveDeLaEspera(s));
-    if (reloj.textContent !== texto) reloj.textContent = texto;
+    const clave = claveDeLaEspera(s);
+    const texto = t(clave);
+    // Con una versión de la espera elegida (`espera-viva`), la animación va debajo de la frase.
+    if (!pintarEspera(reloj, texto, clave, "reloj") && reloj.textContent !== texto) reloj.textContent = texto;
     // Los segundos no se ven: los lee el auditor para comparar la sala con los celulares.
     reloj.dataset.faltan = String(s);
     // Los últimos cinco segundos suben de tono, uno por uno: el pre-show sube hasta el show.
@@ -1162,6 +1165,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     }
   };
   tick();
+  // La animación de la espera llega aparte y ocupa lugar debajo de la frase: cuando llega, se vuelve a medir.
+  alLlegarLaEspera(() => void (back.isConnected && ajusta()));
   timer = window.setInterval(tick, 250);
   // Si la abrió el sello, el foco queda en la capa: un Enter de más, justo después de sellar, no la cierra.
   if (sorteo.alSellar) back.focus({ preventScroll: true });
