@@ -1,0 +1,47 @@
+/* Los Andes y la salida (#626). El cóndor cruza en 8 s, alto y lejos, y se inclina al subir y al bajar. En la llegada
+   pasa la ráfaga, se teje el aguayo de borde a borde y la viajera se planta encima. */
+
+.v-a-vuela { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.v-a-condor { position: absolute; left: 100%; top: calc(2 * var(--f)); width: calc(10.2 * var(--f)); height: calc(3.6 * var(--f)); }
+.v-a-onda { display: block; width: 100%; height: 100%; }
+.v-a-onda > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* Quieto, el cóndor queda arriba a un costado. */
+.v-postal[data-escena="cordillera"] .v-a-vuela { transform: translateX(-30%); }
+.v-postal[data-rol="paso"][data-escena="cordillera"] .v-a-vuela,
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="cordillera"] .v-a-vuela { animation: v-a-cruza 8s linear infinite; }
+.v-postal[data-rol="paso"][data-escena="cordillera"] .v-a-onda,
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="cordillera"] .v-a-onda { animation: v-a-onda 4s ease-in-out infinite; }
+@keyframes v-a-cruza { from { transform: translateX(0); } to { transform: translateX(calc(-100% - 12 * var(--f))); } }
+@keyframes v-a-onda { 0%, 100% { translate: 0 0; rotate: 0deg; } 25% { translate: 0 calc(-0.5 * var(--f)); rotate: 4deg; } 75% { translate: 0 calc(0.5 * var(--f)); rotate: -4deg; } }
+
+/* La ráfaga: tres rayas de viento crema de 6 a 10 filas. Es la llegada y, en el paseo, el suceso. */
+.v-a-rafaga { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.v-a-rafaga i { position: absolute; left: 0; height: calc(0.5 * var(--f)); border-radius: 999px; background: var(--v-luz); opacity: 0; }
+.v-a-rafaga i:nth-child(1) { top: calc(7 * var(--f)); width: calc(10 * var(--f)); }
+.v-a-rafaga i:nth-child(2) { top: calc(11 * var(--f)); width: calc(7 * var(--f)); --k: 0.08s; }
+.v-a-rafaga i:nth-child(3) { top: calc(15 * var(--f)); width: calc(8.5 * var(--f)); --k: 0.16s; }
+.v-postal[data-rol="paso"][data-escena="cordillera"]:not([data-sin-suceso]) .v-a-rafaga i { animation: v-a-sopla 0.6s ease-out calc(4s + var(--t0, 0s) + var(--k, 0s)) 1 both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="cordillera"] .v-a-rafaga i { animation: v-a-sopla 0.5s ease-out calc(0.2s + var(--ya, 0s) + var(--k, 0s)) 1 both; }
+@keyframes v-a-sopla { 0% { transform: translateX(-20%); opacity: 0; } 20% { opacity: 0.9; } 100% { transform: translateX(calc(110cqw)); opacity: 0; } }
+
+/* El aguayo, a la altura del piso, delante de la viajera. Se teje de borde a borde y una luz plana lo recorre. */
+.v-a-aguayo { position: absolute; left: 0; right: 0; top: calc(20.3 * var(--f)); height: calc(3.2 * var(--f)); z-index: 3; overflow: hidden; }
+.v-a-telar { display: block; position: absolute; inset: 0; transform-origin: 0 50%; }
+.v-a-telar > svg { display: block; height: 100%; width: calc(132 / 4.2 * 3.2 * var(--f)); overflow: visible; }
+.v-a-luz { position: absolute; top: 0; bottom: 0; left: 0; width: calc(2 * var(--f)); background: var(--v-luz); opacity: 0; }
+.v-a-aro { position: absolute; left: calc(var(--viajera, 28%) - 6 * var(--f)); top: calc(9 * var(--f)); width: calc(12 * var(--f)); height: calc(12 * var(--f)); z-index: 3; }
+.v-a-aro > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.v-franja:not([data-fase="casi"]) .v-postal[data-escena="cordillera"] :is(.v-a-aguayo, .v-a-aro) { display: none; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="cordillera"] .v-a-telar { animation: v-a-teje 0.5s steps(16, end) calc(0.4s + var(--ya, 0s)) both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="cordillera"] .v-a-luz { animation: v-a-luz 2s ease-in-out calc(1s + var(--ya, 0s)) infinite; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="cordillera"] .v-a-aro { animation: v-aro 1s ease-in-out calc(0.9s + var(--ya, 0s)) infinite both; }
+@keyframes v-a-teje { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes v-a-luz { 0% { transform: translateX(0); opacity: 0.3; } 80%, 100% { transform: translateX(110cqw); opacity: 0.3; } }
+
+/* El ícono del botón: la llama al trote y, en Ya casi, plantada con la cabeza en alto. */
+.v-ico-trote, .v-ico-planta { position: absolute; inset: 0; overflow: hidden; }
+.v-ico-planta { opacity: 0; transform-origin: 50% 90%; }
+.v-ico-trote .v-cuadros { animation: v-cuadros 0.36s steps(2) infinite; }
+.espera-viva[data-fase="casi"] .v-ico-trote { opacity: 0; }
+.espera-viva[data-fase="casi"] .v-ico-planta { opacity: 1; animation: v-ico-levanta 1.2s ease-in-out infinite; }
+@keyframes v-ico-levanta { 0%, 100% { rotate: 0deg; } 50% { rotate: -6deg; } }

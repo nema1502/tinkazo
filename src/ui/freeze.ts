@@ -11,6 +11,7 @@ import {
   app,
   conCuenta,
   currentPace,
+  juegoQueSeJuega,
   paceSeconds,
   params,
   setPremiosEnShow,
@@ -322,6 +323,14 @@ function claveDeLaLinea(): string {
   const ganadores = f ? (f.numWinners ?? premiosElegidos(f.names.length)) : 0;
   const sinGanador = !!f && (isTurnOrder(f.names.length, ganadores, f.prize) || isSecretSanta(f.names.length, ganadores, f.prize));
   return sinGanador && !sinSelloAhora(f) ? "espNadieSinGanador" : claveDelSello("lineaDeLaEspera", sinSelloAhora(app.frozen));
+}
+
+/** Lo que el viaje al juego (`espera-viva`) necesita para el ícono del botón: el juego que de verdad se juega en este aparato. */
+function datosDelViaje(s: number): { s: number; ronda: number; juego: string } {
+  const f = app.frozen;
+  const personas = f?.names.length ?? 0;
+  const ganadores = f ? (f.numWinners ?? premiosElegidos(personas)) : 1;
+  return { s, ronda: f?.round ?? 0, juego: juegoQueSeJuega(app.game, personas, ganadores) };
 }
 
 /** El título de la caja de la espera, el mismo de la espera en grande: nadie sabe quién gana, el orden o a quién le toca. */
@@ -958,7 +967,7 @@ function startCountdown(): void {
         // barra de lo que sigue se vuelve a pintar con cada cambio de este texto.
         const texto = enStand() ? t("standArranca").replace("{s}", String(s)) : t(falta);
         // Con una versión de la espera elegida (`espera-viva`), la misma frase con su animación al lado. Sin ella, como siempre.
-        if (enStand() || !pintarEspera(btn, texto, falta, "boton")) {
+        if (enStand() || !pintarEspera(btn, texto, falta, "boton", datosDelViaje(s))) {
           if (btn.textContent !== texto) btn.textContent = texto;
         }
       }

@@ -1,10 +1,11 @@
 /**
  * Qué animación acompaña la espera antes del juego (#626): Falta un momento y Ya casi, entre el sello y el show.
  *
- * Hay tres versiones para elegir, y ninguna se ve si nadie la pide: sin el parámetro y sin la herramienta por momentos,
+ * Hay cuatro versiones para elegir, y ninguna se ve si nadie la pide: sin el parámetro y sin la herramienta por momentos,
  * la espera queda exactamente como siempre.
  *
- * - `?espera=tejido`, `?espera=llama` o `?espera=senal` elige una, en la herramienta, la pantalla grande, la cortina
+ * - `?espera=tejido`, `?espera=llama`, `?espera=senal` o `?espera=viaje` elige una, en la herramienta, la pantalla
+ *   grande, la cortina
  *   del show y el celular de quien mira.
  * - Con la herramienta por momentos prendida (`momentos/bandera.ts`) y sin parámetro, va `tejido`.
  * - `?espera=no` la apaga, también con la herramienta por momentos.
@@ -20,8 +21,8 @@
 import { fichaMomentosActiva } from "../momentos/bandera";
 import { enEnsayo } from "../../ensayo-modo";
 
-/** Las tres versiones, en el orden en que se ofrecen. */
-export const VERSIONES_DE_ESPERA = ["tejido", "llama", "senal"] as const;
+/** Las versiones, en el orden en que se ofrecen. La cuarta, `viaje`, es el viaje al juego (`viaje/index.ts`). */
+export const VERSIONES_DE_ESPERA = ["tejido", "llama", "senal", "viaje"] as const;
 export type VersionDeEspera = (typeof VERSIONES_DE_ESPERA)[number];
 
 /** La que va con la herramienta por momentos cuando nadie pidió otra. */
@@ -72,14 +73,25 @@ function seEstaProbando(search: string): boolean {
   return enEnsayo();
 }
 
+/** La versión que trae el enlace del celular de quien mira (`a`), mientras esa vista está abierta. No se recuerda. */
+let delEnlace: VersionDeEspera | null = null;
+
+/**
+ * Fija la versión que trae el enlace del celular, así el celular ve la misma que la sala. La llama la vista del celular
+ * antes de bajar los dibujos y la suelta al salir (con `null`). Un valor que no es una versión no cambia nada.
+ */
+export function fijarVersionDelEnlace(a: string | null | undefined): void {
+  delEnlace = esVersion(a) ? a : null;
+}
+
 /**
  * La versión que se ve, o `null` para la espera de siempre. Primero la dirección (y se recuerda, salvo en la demo o el
- * ensayo), después lo recordado en la pestaña, y al final la herramienta por momentos.
+ * ensayo), después la del enlace del celular, después lo recordado en la pestaña, y al final la herramienta por momentos.
  */
 export function esperaElegida(search: string = currentSearch(), momentos: () => boolean = () => fichaMomentosActiva(undefined, search)): VersionDeEspera | null {
   const pedida = esperaPedida(search);
   if (pedida !== null && !seEstaProbando(search)) recordar(pedida);
-  const vale = pedida ?? esperaRecordada();
+  const vale = pedida ?? delEnlace ?? esperaRecordada();
   if (vale === ESPERA_APAGADA) return null;
   if (vale !== null) return vale;
   return momentos() ? ESPERA_DE_MOMENTOS : null;

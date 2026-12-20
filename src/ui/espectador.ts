@@ -1,6 +1,6 @@
 import { esc } from "../dom";
 import { getLang, setLang, t, T, type Lang } from "../i18n";
-import { app, avatar, conCuenta, forzarRitmo, paceSeconds, setCadenaEnElShow, type Beacon } from "../state";
+import { app, avatar, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, type Beacon } from "../state";
 import { setSoloMirar } from "../solo-mirar";
 import { beep, note } from "../sound";
 import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -10,7 +10,7 @@ import { select } from "../protocol/select";
 import { listHash } from "../protocol/canonical";
 import { cintas } from "./espera";
 import { claveDeLaEspera } from "./pasos";
-import { pintarEspera, precargarEsperaViva, puntosDeEspera } from "./espera-viva/index";
+import { fijarVersionDelEnlace, pintarEspera, precargarEsperaViva, puntosDeEspera } from "./espera-viva/index";
 // La vista del participante (juegos interactivos) y el panel del QR en la pantalla del resultado: solo lectura.
 import { acortar, enlaceParaElQr, type Corto } from "../enlace-corto";
 import { pintarQr } from "./qr";
@@ -322,6 +322,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     return false;
   }
   setLang(lang);
+  // La espera animada que ve la sala viaja en el enlace (`a`): se fija antes de bajar los dibujos, así baja la que va.
+  fijarVersionDelEnlace(datos.a);
   // Los dibujos de la espera elegida, antes de que empiece la espera del celular.
   void precargarEsperaViva();
   const aLaPar = datos.h === 1;
@@ -406,7 +408,9 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     sigue.innerHTML = html;
     sigue.hidden = false;
   };
-  const linea = (texto: string): void => pasar(`<p class="cortina-t" role="status">${esc(texto)}</p>${puntosDeEspera()}`);
+  /** El juego que de verdad se juega en este celular, con su propio motor: lo anuncia la llegada del viaje al juego. */
+  const juegoDelViaje = (): string => juegoQueSeJuega(datos.g, datos.n.length, datos.w);
+  const linea = (texto: string): void => pasar(`<p class="cortina-t" role="status">${esc(texto)}</p>${puntosDeEspera(juegoDelViaje())}`);
 
   // La capa va encima de la página, pero el estadio va debajo de ella (la espera de la sala se cierra cuando el show la
   // tapa, `espera.ts`). Mientras el estadio está arriba, la capa se corre; al terminar, vuelve con lo que salió.
@@ -428,7 +432,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       telon.className = "cortina espectador-telon";
       document.body.appendChild(telon);
     }
-    telon.innerHTML = `<p class="cortina-t" role="status">${esc(texto)}</p>${puntosDeEspera()}`;
+    telon.innerHTML = `<p class="cortina-t" role="status">${esc(texto)}</p>${puntosDeEspera(juegoDelViaje())}`;
   };
   const destapar = (): void => {
     telon?.remove();
@@ -437,6 +441,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
 
   /** Sale de la vista a la herramienta limpia: sin la lista ni el resultado de este sorteo en la memoria de la página. */
   const salir = (): void => {
+    fijarVersionDelEnlace(null);
     cortarLaCadena();
     window.clearInterval(timer);
     for (const p of pendientes) window.clearTimeout(p);
@@ -1137,7 +1142,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       const clave = claveDeLaEspera(s);
       const texto = t(clave);
       // Con una versión de la espera elegida (`espera-viva`), la animación va debajo de la frase.
-      if (!pintarEspera(reloj, texto, clave, "reloj") && reloj.textContent !== texto) reloj.textContent = texto;
+      if (!pintarEspera(reloj, texto, clave, "reloj", { s, ronda: datos.r, juego: juegoDelViaje() }) && reloj.textContent !== texto) reloj.textContent = texto;
       reloj.dataset.faltan = String(s);
     }
     // Los mismos tonos de la espera de la sala: la cuenta se oye igual.

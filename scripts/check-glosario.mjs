@@ -45,6 +45,14 @@ if (existsSync(i18n)) {
   const enAt = src.indexOf("  en: {");
   fuentes.push({ archivo: "src/i18n.ts", textos: literalesDe(enAt > 0 ? src.slice(0, enAt) : src) });
 }
+// Los rótulos y los datos del viaje al juego (#626): lo anterior a su parte en inglés.
+for (const archivo of ["src/ui/espera-viva/viaje/textos.ts", "src/ui/espera-viva/viaje/datos.ts"]) {
+  const ruta = join(raiz, ...archivo.split("/"));
+  if (!existsSync(ruta)) continue;
+  const src = readFileSync(ruta, "utf8");
+  const enAt = src.indexOf("  en: {");
+  fuentes.push({ archivo, textos: literalesDe(enAt > 0 ? src.slice(0, enAt) : src) });
+}
 for (const nombre of readdirSync(raiz).filter((f) => f.endsWith(".html")).sort()) {
   if (exentas.has(nombre)) continue;
   fuentes.push({ archivo: nombre, textos: textosDeHtml(readFileSync(join(raiz, nombre), "utf8")) });
