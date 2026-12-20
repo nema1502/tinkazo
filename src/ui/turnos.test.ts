@@ -726,7 +726,7 @@ describe("la marca del Amigo secreto en la página (data-modo-lista)", () => {
   it("la hoja esconde los juegos y el volumen del paso 2, y la verificación del resultado", () => {
     const css = readFileSync(join(process.cwd(), "src", "styles.css"), "utf8");
     const paso2 = /html\[data-modo-lista="amigo"\] :is\(([^)]*)\)\s*\{\s*display: none !important;/.exec(css)?.[1] ?? "";
-    for (const sel of ["#gamepick", "#pick-label", "#lanzar .juego-actual", "#ver3d-row"]) expect(paso2).toContain(sel);
+    for (const sel of ["#gamepick", "#pick-label", "#lanzar .juego-actual"]) expect(paso2).toContain(sel);
     const resultado = /#winner-box\.es-amigo :is\(([^)]*)\)\s*\{\s*display: none !important;/.exec(css)?.[1] ?? "";
     for (const sel of [".verify", "#lore-box", ".grande-row", "#motion-note"]) expect(resultado).toContain(sel);
   });

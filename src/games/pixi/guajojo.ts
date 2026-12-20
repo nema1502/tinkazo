@@ -148,6 +148,18 @@ function arbol(g: Graphics, x: number, base: number, alto: number, color: number
   g.ellipse(x + alto * 0.24, base - alto * 0.64, alto * 0.2, alto * 0.11).fill(color);
 }
 
+/** El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): la escena se vuelve a armar en 2D, en el mismo show y sin mover la cámara. */
+function volverA2D(k: Kit): void {
+  const e = k.escena as Escena | undefined;
+  if (e) {
+    e.v3 = null;
+    e.entrada3 = null;
+    e.raiz.visible = true;
+  }
+  k.S.bg.visible = true;
+  k.S.rearmar?.();
+}
+
 /** La definición del juego. Con `tres` (el 3D) el lienzo queda transparente y el sendero lo dibuja three.js; el 2D sigue decidiendo todo. */
 const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> => ({
   id: "guajojo",
@@ -231,7 +243,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     S.hud.addChild(capaChips);
     k.cam.cut(p.w / 2, (p.top + p.bottom) / 2, 1);
     // El 3D (si está prendido y arrancó): el fondo y el sendero del 2D se apagan, y la cámara y los nombres siguen siendo los de siempre.
-    const v3 = previa ? previa.v3 : enchufar3D(S, tres);
+    const v3 = previa ? previa.v3 : enchufar3D(S, tres, () => volverA2D(k));
     v3?.reconstruir?.();
     if (v3) {
       raiz.visible = false;

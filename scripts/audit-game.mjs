@@ -84,7 +84,7 @@ const READ_STATE = `JSON.stringify({
 
 async function run() {
   await mkdir(outDir, { recursive: true });
-  const browser = await launch({ width: 1280, height: 720 });
+  const browser = await launch({ width: 1280, height: 720, sinRecuerdo3D: true });
   try {
     // ---------------------------------------------------------- 1. el sorteo
     console.log(`\nAuditando "${game}" contra ${base}\n`);

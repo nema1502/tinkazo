@@ -22,8 +22,10 @@ export interface Navidad2D {
    * larga el cable lleva cientos.
    */
   cuadro(t: number, camX: number, zoom?: number): void;
-  /** El 3D dibuja el estadio: lo del 2D se desarma y no se vuelve a armar. */
+  /** El 3D dibuja el estadio: lo del 2D se desarma y no se vuelve a armar, salvo con `prender`. */
   apagar(): void;
+  /** El 3D no alcanzó y la carrera volvió al 2D en medio del show (`tres/salida-2d.ts`): se puede armar otra vez. */
+  prender(): void;
 }
 
 const INK = 0x191919;
@@ -170,6 +172,11 @@ export function crearNavidad2D(capas: { cielo: Container; mundo: Container; suel
       for (const c of [...nieve.removeChildren(), ...luces.removeChildren()]) c.destroy();
       fondo.visible = false;
       nieve.visible = false;
+    },
+    prender() {
+      apagado = false;
+      fondo.visible = true;
+      nieve.visible = true;
     },
   };
 }

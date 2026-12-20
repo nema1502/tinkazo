@@ -120,7 +120,6 @@ vi.mock("../games/pixi", () => ({
     return true;
   },
 }));
-vi.mock("./ver3d", () => ({ pintarVer3D: () => undefined }));
 vi.mock("../protocol/firma", () => ({ prepararFirma: () => undefined, verifyRoundAsync: async () => true }));
 vi.mock("../protocol/drand", () => ({ decompressG1: (s: string) => s }));
 vi.mock("../protocol/quicknet", async (orig) => ({

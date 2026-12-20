@@ -4,7 +4,7 @@ import { nombresDelJuego } from "../nombres";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { EntradaBolillas } from "../tres/bolillas-3d";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
-import { INK, crearJuego, type DefJuego, type Lanzador } from "./kit";
+import { INK, crearJuego, type DefJuego, type Kit, type Lanzador } from "./kit";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { mountPixi } from "./stage";
 import {
@@ -138,6 +138,18 @@ const TRAZOS = new Set(
 /** Si el grupo se dibuja en este arranque: `?trazos=<grupo>` lo apaga, y nada más cambia. */
 const traza = (grupo: string): boolean => !TRAZOS.has("todo") && !TRAZOS.has(grupo);
 
+/** El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): la escena se vuelve a armar en 2D, en el mismo show y sin mover la cámara. */
+function volverA2D(k: Kit): void {
+  const e = k.escena as Escena | undefined;
+  if (e) {
+    e.v3 = null;
+    e.entrada3 = null;
+    e.fondo.visible = true;
+  }
+  k.S.bg.visible = true;
+  k.S.rearmar?.();
+}
+
 const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> => ({
   id: "bolillas",
   textos: TEXTOS,
@@ -205,7 +217,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     k.cam.cut(m.cx, m.cy, 1);
     // El 3D (si está prendido y arrancó): el fondo y la tierra del 2D se apagan, las canicas las dibuja
     // three.js y los nombres siguen siendo chips de PixiJS proyectados sobre el mismo círculo.
-    const v3 = previa ? previa.v3 : enchufar3D(S, tres);
+    const v3 = previa ? previa.v3 : enchufar3D(S, tres, () => volverA2D(k));
     v3?.reconstruir?.();
     if (v3) {
       fondo.visible = false;

@@ -204,6 +204,8 @@ export interface PixiStage {
    * (`FocoVista`). Solo lo pide la carrera, y solo cuando su 3D arrancó. Hay que pedirlo antes de armar la corona.
    */
   focoSobreTres(): void;
+  /** El 3D cayó al 2D en medio del show (`tres/salida-2d.ts`): la corona que todavía no se armó vuelve al foco del 2D. */
+  focoDel2D(): void;
   face(name: string): Texture;
   text(s: string, style: TextStyleOptions): Text;
   /**
@@ -290,6 +292,11 @@ export interface PixiStage {
    */
   decisivoEn(reloj: () => number, desde: number): void;
   onResize(fn: () => void): void;
+  /**
+   * Vuelve a armar la escena como al cambiar el tamaño, sin mover la cámara: lo usa el juego que pasa del 3D al 2D en
+   * medio del show (`tres/salida-2d.ts`).
+   */
+  rearmar?(): void;
   /** Algo que hay que soltar al cerrar: una línea de tiempo, un sonido. */
   onCleanup(fn: () => void): void;
   cleanup(): void;
@@ -1599,8 +1606,12 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     focoSobreTres() {
       focoTres = true;
     },
+    focoDel2D() {
+      focoTres = false;
+    },
     face, text, chip, tags, batch, breath, mark, crown,
     onResize: (fn) => resizers.push(fn),
+    rearmar: () => repaint(true),
     onCleanup: (fn) => cleaners.push(fn),
     decisivoEn(reloj, desde) {
       decisivo = { reloj, desde };

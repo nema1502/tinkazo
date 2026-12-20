@@ -3383,10 +3383,6 @@ export const T: Record<Lang, Dict> = {
     // Bloque pantalla
     vibOn: "Vibración: sí",
     vibOff: "Vibración: no",
-    ver3dOn: "En 3D",
-    ver3dOff: "En 2D",
-    ver3dEtiqueta: "Ver en 3D",
-    ver3dNota: "Si se traba, tocá para verlo en 2D.",
     compartirOn: "Para compartir: sí",
     compartirOff: "Para compartir: no",
     compartirTip: "Más contraste, nombres más grandes y menos partículas, para que se lea en Zoom o en una pantalla compartida. Vale para esta pestaña.",
@@ -6680,10 +6676,6 @@ export const T: Record<Lang, Dict> = {
     // Bloque pantalla
     vibOn: "Vibration: on",
     vibOff: "Vibration: off",
-    ver3dOn: "In 3D",
-    ver3dOff: "In 2D",
-    ver3dEtiqueta: "View in 3D",
-    ver3dNota: "If it stutters, tap to see it in 2D.",
     compartirOn: "For sharing: on",
     compartirOff: "For sharing: off",
     compartirTip: "More contrast, bigger names and fewer particles, so it reads on Zoom or a shared screen. Lasts for this tab.",

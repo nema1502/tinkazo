@@ -467,6 +467,21 @@ function chipDe(k: Kit, e: Escena, i: number): Container {
   return c;
 }
 
+/**
+ * El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): la escena se vuelve a armar en 2D, con las caras en las flores,
+ * en el mismo show y sin mover la cámara.
+ */
+function volverA2D(k: Kit): void {
+  const e = k.escena as Escena | undefined;
+  if (e) {
+    e.v3 = null;
+    e.entrada3 = null;
+    e.raiz.visible = true;
+  }
+  k.S.bg.visible = true;
+  k.S.rearmar?.();
+}
+
 /** La definición del juego. Con `tres` (el 3D) el lienzo queda transparente y el árbol lo dibuja three.js; el 2D sigue decidiendo todo. */
 const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena> => ({
   id: "toborochi",
@@ -510,7 +525,7 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     raiz.addChild(ramas, florRaiz, aire, colibri, remolino);
 
     // El 3D (si está prendido y arrancó): el fondo y el árbol del 2D se apagan; las caras pasan a una capa propia que sigue a cada flor.
-    const v3 = previa ? previa.v3 : enchufar3D(S, tres);
+    const v3 = previa ? previa.v3 : enchufar3D(S, tres, () => volverA2D(k));
     v3?.reconstruir?.();
     if (v3) {
       raiz.visible = false;

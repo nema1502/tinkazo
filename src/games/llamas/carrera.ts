@@ -3,6 +3,9 @@ import { guirnaldas } from "../navidad-pixi";
 import { crearNavidad2D } from "./carrera-navidad-2d";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { auditaCon, paceFactor, params } from "../../state";
+import { conSalidaA2D } from "../permite3d";
+import { pasoIntermedio } from "../en-hora";
+import { anotarSalida, type MotivoSalida } from "../tres/salida-2d";
 import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
 import { colorDeNombre } from "../pixi/foco-vista";
 import { crearJuego, minimoPx, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type Nivel, type Zona } from "../pixi/kit";
@@ -1546,7 +1549,8 @@ const MARGEN_LETRERO_Y = 0.5;
     });
     const dirigida = director3D.cuadro({ t, puestos, puestosEn, base, ganadora: d.campeona, golpeEn, bajoCartel: S.placaBajo(k.ganadores.length) + 4 * P.u });
     const pose = dirigida.plano === "base" ? null : dirigida.pose;
-    tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: { x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t) });
+    // Con el show a horario, el 3D se dibuja una vez por cuadro, en el último paso (`en-hora.ts`), como en el enchufe de los demás juegos.
+    if (!pasoIntermedio()) tres.frame({ t, w: P.w, h: P.h, u: P.u, cam: { x: cam.x, y: cam.y, zoom: vz, rot: cam.rot }, pose, gente, borla: borla3, campeona: d.campeona, corona, horas: HORAS_Q.map((q) => d.tDeQ(q)), efectos: efectosEn(t), marcaMin: minimoPx("nombre", P.w, P.h), piedrita: piedritaMovil(t) });
     // Los letreros SALIDA y META, mientras se ven, cuentan como cajas ya puestas (como SALIDA en el 2D): las fichas los tapaban.
     const letreros = tres.letreros();
     if (auditarMarcha) letreros3Cuadro = letreros.map((c) => [c.x0, c.y0, c.x1, c.y1]);
@@ -1859,8 +1863,7 @@ const MARGEN_LETRERO_Y = 0.5;
     for (const c of enUso.values()) olvidarEtiqueta(c.etiqueta);
     pintarCielo();
     pintarMarcas();
-    // Los postes, como los pinta `pintarSuelo`: uno cada 0,2 anchos, hasta antes de la meta. El cable va solo en la recta.
-    fiesta?.armar({ w: P.w, h: P.h, u: P.u, metaX, pie: forma.y0 - 4 * P.u, postes: { primero: F0 + 0.1 * P.w, paso: 0.2 * P.w, desde: Xs, hasta: metaX - 40 * P.u } });
+    armarFiesta();
     pintarCinta();
     cartelClave = "";
     director3D = null;
@@ -1898,6 +1901,7 @@ const MARGEN_LETRERO_Y = 0.5;
         colores: (persona) => ({ pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) }),
         auditar: auditaCon("3d"),
         tema: luz.tema,
+        alNoAlcanzar: conSalidaA2D(params.get("motor")) ? volverA2D : undefined,
       });
       // El foco de la corona, el del 3D: solo acá, con el 3D ya arrancado. Si no arrancó, queda el del 2D.
       S.focoSobreTres();
@@ -1921,11 +1925,56 @@ const MARGEN_LETRERO_Y = 0.5;
       S.onCleanup(() => {
         etiquetas.parent?.removeChild(etiquetas);
         tres?.destruir();
+        // Con el show cerrado ya no hay a qué volver (`volverA2D`).
+        tres = null;
       });
     } catch (err) {
       console.warn('[3d] no arrancó, sigue el 2D', err);
       tres = null;
     }
+  }
+
+  /** La fiesta de fin de año del 2D. Los postes, como los pinta `pintarSuelo`: uno cada 0,2 anchos, hasta antes de la meta. El cable va solo en la recta. */
+  function armarFiesta(): void {
+    fiesta?.armar({ w: P.w, h: P.h, u: P.u, metaX, pie: forma.y0 - 4 * P.u, postes: { primero: F0 + 0.1 * P.w, paso: 0.2 * P.w, desde: Xs, hasta: metaX - 40 * P.u } });
+  }
+
+  /**
+   * El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): se anota en el navegador según el motivo, se suelta la vista
+   * y la carrera sigue en 2D en el mismo show, con la misma hora y la misma ganadora. El 2D corría debajo: se vuelven a
+   * prender sus capas y las fichas vuelven al mundo, la fiesta de fin de año del 2D se prende y se arma otra vez, y la
+   * corona que todavía no salió se arma con el foco del 2D.
+   * Llega dentro del cuadro del 3D: se espera a que termine para no soltar la vista que el cuadro todavía usa.
+   */
+  let cayendo = false;
+  function volverA2D(motivo?: MotivoSalida): void {
+    if (cayendo) return;
+    cayendo = true;
+    anotarSalida(motivo);
+    queueMicrotask(() => {
+      const v = tres;
+      if (!v) return;
+      tres = null;
+      try {
+        v.destruir();
+      } catch (err) {
+        console.warn("[3d] no se soltó bien", err);
+      }
+      S.app.renderer.background.alpha = 1;
+      S.focoDel2D();
+      cielo.visible = true;
+      fiesta?.prender();
+      armarFiesta();
+      suelo.visible = true;
+      marcas.visible = true;
+      porton.visible = true;
+      corredoras.visible = true;
+      borlaCapa.visible = true;
+      obstaculosG.visible = true;
+      estelas.visible = true;
+      raya.visible = true;
+      mundo.addChild(etiquetas);
+    });
   }
 
   // Para el auditor de emoción: dónde queda quien gana en la pantalla. Sin su nombre: desde el golpe la ficha se va (el cartel ya dice

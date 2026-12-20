@@ -122,7 +122,7 @@ const check = (name, ok, detail = "") => {
 };
 const resumen = [];
 
-const browser = await launch({ port: Number(process.env.CDP_PORT || 9471), width: VISTA[0], height: VISTA[1] });
+const browser = await launch({ port: Number(process.env.CDP_PORT || 9471), width: VISTA[0], height: VISTA[1], sinRecuerdo3D: true });
 try {
   for (const juego of juegos) for (const premios of PREMIOS) {
     const tope = PROMETE[juego] ?? 200;

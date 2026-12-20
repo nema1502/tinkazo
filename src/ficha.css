@@ -423,7 +423,7 @@
   body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .juego-actual { flex-wrap: nowrap; justify-content: space-between; gap: 12px; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-frozen .juego-actual b { font-size: 18px; font-weight: 800; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-frozen details.mas { margin: 10px 0 0; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen:not(.ver-juegos) :is(#pick-label, #rec-leyenda, #rec-head, #juego-nota, #gamepick, #wheel-cap, #ver3d-row) { display: none !important; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-frozen:not(.ver-juegos) :is(#pick-label, #rec-leyenda, #rec-head, #juego-nota, #gamepick, #wheel-cap) { display: none !important; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-frozen :is(#pick-label, #rec-sel-nota, #rec-head) { display: none; }
   /* Un juego elegido que no encaja con la lista (no cuenta tantos premios, o no anda con tanta gente) dice por qué, con los
      juegos abiertos o plegados: la tarjeta sigue tocable y sin esta línea nada lo avisaba. El que encaja no dice nada. */

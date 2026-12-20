@@ -836,8 +836,14 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   build();
   const crownUI = S.crown(names, winners);
   S.onResize(build);
-  v3 = enchufar3D(S, tres) as VistaPinata3D | null;
+  v3 = enchufar3D(S, tres, volverA2D) as VistaPinata3D | null;
   apagar2D();
+  /** El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): el patio, la piñata, el chico y los caramelos del 2D vuelven en el mismo show. */
+  function volverA2D(): void {
+    v3 = null;
+    S.bg.visible = true;
+    for (const x of [wall, garland, rope, pin, pieces, candyG, winnerCandy, pile, glow, kid]) x.renderable = true;
+  }
   /**
    * La toma de la colgada: la piñata que sube y el chico al que le dan
    * vueltas, los dos en cuadro; al final se arrima a la piñata, que es donde
