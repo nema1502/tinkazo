@@ -184,13 +184,18 @@ async function run() {
         return 'tocado';
       })()`)) === "tocado";
     for (let i = 0; i < 1800 && !segundo; i++) {
-      const linea = await dos.eval(
-        `(document.querySelector('.commentary') || {}).textContent || ''`,
-      );
+      // Lo que dice el relator y lo que oye el lector de pantalla (`#commentary-sr`): la carrera nueva deja la caja del
+      // relator vacía desde la meta y anuncia a quien gana en el cartel y en esa región (issue 650). Si no, la comprobación
+      // dependía de que el relator la hubiera nombrado antes por casualidad.
+      const lineas = JSON.parse(await dos.eval(
+        `JSON.stringify([(document.querySelector('.commentary') || {}).textContent || '', (document.getElementById('commentary-sr') || {}).textContent || ''])`,
+      ));
       // Entre un show y el otro queda a la vista la última línea del primero:
       // el relato del segundo se junta recién cuando ese show arrancó.
-      if (linea && !primero) dichosPrimero.add(linea.trim());
-      else if (linea && arranco) dichosSegundo.add(linea.trim());
+      for (const linea of lineas) {
+        if (linea && !primero) dichosPrimero.add(linea.trim());
+        else if (linea && arranco) dichosSegundo.add(linea.trim());
+      }
       // El cartel es la BANDA amarilla ancha, no cualquier amarillo: el
       // confeti también es amarillo y cae contra los dos bordes, así que
       // contando píxeles sueltos la comprobación fallaba sola una de cada dos
