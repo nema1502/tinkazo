@@ -76,6 +76,11 @@ export interface OpcionesDeGanadores {
  */
 export type ManejadorDePagar = ((fila: FilaPagable, caja: HTMLElement, alTerminar: (yaEstaba?: boolean) => void, alCambiar?: () => void) => void) & {
   sinConfirmar?: (fila: FilaPagable) => Promise<boolean>;
+  /**
+   * Si el pago de una fila todavía necesita la cuenta que paga: se está mandando, o quedó en duda y puede volver Pagar. Lo mira el
+   * panel de la sesión propia antes de volver a ella (`pagos-resultado.ts`). Solo mira, al instante.
+   */
+  enUso?: (fila: FilaPagable) => boolean;
 };
 
 export interface PanelDeGanadores {

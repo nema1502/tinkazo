@@ -11,14 +11,32 @@
  * (`pagos-resultado.ts`). Sin la bandera nadie lo usa y el armado no lo lleva. Sin imports.
  */
 
+/**
+ * Lo que la retoma pregunta al panel que la pidió, antes de tocar la cuenta de la página y al volver (#647).
+ */
+export interface ParaLaQuePaga {
+  /** Todavía hay una fila que espera la cuenta, con el mismo sorteo en la página. Si no, la cuenta que llega no se pone. */
+  sigue(): boolean;
+  /** El sorteo de la página sigue siendo el del panel (su resultado). Con otro sorteo en marcha la cuenta no cambia. */
+  esElResultado(): boolean;
+}
+
 export interface LaQuePaga {
   /** En este navegador quedó guardada una cuenta de Google del proveedor y quien está adentro es la sesión propia. */
   hay(): boolean;
   /**
    * Retoma esa cuenta sin ventana y la pone como la de la página, si es de quien está adentro (`esSuya`). Devuelve su dirección, o
-   * null si no se pudo o si no es suya: entonces nada cambia.
+   * null si no se pudo, si no es suya o si ya nadie la espera (`para`): entonces nada cambia.
    */
-  retomar(esSuya: (cuenta: string) => boolean): Promise<string | null>;
+  retomar(esSuya: (cuenta: string) => boolean, para?: ParaLaQuePaga): Promise<string | null>;
+  /**
+   * Terminado el pago, o cerrado sin pagar: la página vuelve sola a la sesión propia, sin ventana y sin cambiar de pantalla (#647). Solo
+   * si la cuenta de la página sigue siendo la que se retomó para pagar: una que la persona eligió no se toca. Con otro sorteo en
+   * marcha espera a que la página quede quieta, y solo pone la sesión propia guardada si es de la misma persona que pagó.
+   */
+  volver?(): void;
+  /** La cuenta de la página es esta, retomada para pagar y no elegida por la persona. */
+  esLaRetomada?(cuenta: string): boolean;
 }
 
 let laQuePaga: LaQuePaga = { hay: () => false, retomar: async () => null };
@@ -37,10 +55,28 @@ export function hayLaQuePaga(): boolean {
   }
 }
 
-/** Retoma la cuenta que paga, si es de quien está adentro. Nunca rechaza: si algo falla, null. */
-export async function retomarLaQuePaga(esSuya: (cuenta: string) => boolean): Promise<string | null> {
+/** Vuelve a la sesión propia después de pagar con la cuenta retomada. Nunca lanza. */
+export function volverALaPropia(): void {
   try {
-    return await laQuePaga.retomar(esSuya);
+    laQuePaga.volver?.();
+  } catch {
+    /* queda la cuenta que paga, como antes */
+  }
+}
+
+/** La cuenta de la página es la que se retomó para pagar (`retomar`), y no una que eligió la persona. Nunca lanza. */
+export function esLaRetomadaParaPagar(cuenta: string): boolean {
+  try {
+    return laQuePaga.esLaRetomada?.(cuenta) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Retoma la cuenta que paga, si es de quien está adentro. Nunca rechaza: si algo falla, null. */
+export async function retomarLaQuePaga(esSuya: (cuenta: string) => boolean, para?: ParaLaQuePaga): Promise<string | null> {
+  try {
+    return await laQuePaga.retomar(esSuya, para);
   } catch {
     return null;
   }

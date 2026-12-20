@@ -23,7 +23,11 @@ export function portadaSinPrometerGoogle(doc: Document, t: (clave: string) => st
   for (const p of doc.querySelectorAll<HTMLElement>(".hero-terminos")) p.hidden = true;
 }
 
-/** A dónde pasa la dirección al entrar desde la portada: la herramienta, si la dirección no dice otra cosa. */
-export function direccionAlEntrar(hash: string): "#sortear" | null {
+/**
+ * A dónde pasa la dirección al entrar desde la portada: la herramienta, si la dirección no dice otra cosa. Solo donde vale el ingreso
+ * propio (`propio`, con `ingresoPropioEn` de la red de la página): en Prueba se entra por el proveedor, y la dirección no cambia (#647).
+ */
+export function direccionAlEntrar(hash: string, propio: boolean): "#sortear" | null {
+  if (!propio) return null;
   return hash === "" || hash === "#" ? "#sortear" : null;
 }

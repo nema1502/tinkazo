@@ -494,7 +494,7 @@ function initVistas(): void {
     // Con el ingreso propio, entrar desde la portada no espera a Google en el botón (abre la ventana): la dirección pasa a la
     // herramienta acá, al entrar, y recargar no devuelve a la portada.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && a && pidio) {
-      const destino = direccionAlEntrar(location.hash);
+      const destino = direccionAlEntrar(location.hash, ingresoPropioEn(network.name));
       if (destino) history.replaceState(null, "", `${location.pathname}${location.search}${destino}`);
     }
     if (a && pidio) {
