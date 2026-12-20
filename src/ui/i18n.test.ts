@@ -109,6 +109,11 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
     expect(T.en.sumadosALaQueQuedo(2)).toContain(T.en.empezarOtraLista as string);
     expect(T.es.otraListaVacia).toContain(T.es.recuperarLista as string);
     expect(T.en.otraListaVacia).toContain(T.en.recuperarLista as string);
+    // Con un cuadro de equipos, dice equipos, como la nota de quiénes salieron.
+    expect(T.es.sumadosALaQueQuedo(3, false)).toMatch(/^Se sumaron 3 nombres a quienes quedaban\./);
+    expect(T.es.sumadosALaQueQuedo(3, true)).toMatch(/^Se sumaron 3 equipos a los que quedaban\./);
+    expect(T.en.sumadosALaQueQuedo(3, false)).toMatch(/^Added 3 names to the people left\./);
+    expect(T.en.sumadosALaQueQuedo(3, true)).toMatch(/^Added 3 teams to the teams left\./);
   });
 
   it("el mensaje para quien salió dice entre cuántas personas, en los dos idiomas", () => {

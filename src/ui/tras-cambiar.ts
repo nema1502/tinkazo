@@ -12,6 +12,7 @@
  */
 
 import { onLangChange } from "../idioma";
+import { enfocarLaTecla, momentoALaVista, seVe } from "./momentos/foco";
 
 /** Una pantalla táctil: el foco en un cuadro de texto abre el teclado. */
 const tactil = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -22,12 +23,26 @@ const NOTA = "again-note";
 /** Los botones que reciben el foco en la pantalla táctil, en lugar del cuadro. */
 const EN_LUGAR_DEL_CUADRO = ["btn-freeze", "btn-pegar"];
 
+/**
+ * Los que llevan la nota atada fuera de los de siempre: con la herramienta por momentos el foco puede ir a la acción del momento
+ * (`momentos/foco.ts`), y al irse la nota la tiene que soltar también.
+ */
+const atadas = new Set<Element>();
+
 /** Pone o quita la nota en la descripción del botón, sin tocar lo demás que lo describa. */
 function atarLaNota(el: Element, con: boolean): void {
   const ids = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id && id !== NOTA);
   if (con) ids.push(NOTA);
   if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
   else el.removeAttribute("aria-describedby");
+  if (con) atadas.add(el);
+  else atadas.delete(el);
+}
+
+/** La nota de quiénes salieron, si está a la vista y dice algo. */
+function notaALaVista(): boolean {
+  const nota = document.getElementById(NOTA);
+  return !!nota && nota.style.display !== "none" && !!nota.textContent;
 }
 
 /**
@@ -39,6 +54,7 @@ export function soltarLaNota(): void {
     const el = document.getElementById(id);
     if (el) atarLaNota(el, false);
   }
+  for (const el of [...atadas]) atarLaNota(el, false);
 }
 
 /**
@@ -62,24 +78,38 @@ export function enfocarTrasCambiar(cuadro: HTMLTextAreaElement): void {
 }
 
 /**
- * Recuperar la lista anterior vuelve a poner la nota y deja el foco en un botón (Sellar): ese botón lleva atada la nota mientras
- * se vea, así el lector de pantalla vuelve a oír quiénes salieron.
+ * Devolver a la lista y Recuperar la lista anterior dejan el foco en Sellar. Con la herramienta por momentos Sellar vive en Todo
+ * listo, escondido mientras se arma la lista: el foco va a lo que sigue en el momento (`enfocarLaTecla`). El que de verdad
+ * recibe el foco lleva atada la nota mientras se vea, así el lector de pantalla vuelve a oír quiénes salieron.
  */
-export function enfocarConLaNota(el: HTMLElement): void {
+export function enfocarConLaNota(): void {
   soltarLaNota();
-  const nota = document.getElementById(NOTA);
-  if (nota && nota.style.display !== "none" && nota.textContent) atarLaNota(el, true);
-  el.focus({ preventScroll: true });
+  enfocarLaTecla((destino) => {
+    if (notaALaVista()) atarLaNota(destino, true);
+  });
 }
 
 /**
  * El foco después de Empezar con otra lista. Con teclado, el cuadro vacío, listo para escribir. En una pantalla táctil el foco en
  * el cuadro abre el teclado, que tapa Recuperar la lista anterior: va a Pegar lista, la acción de color con el cuadro vacío.
+ *
+ * Con la herramienta por momentos Pegar lista estaba escondido con la lista armada, y vuelve a verse cuando el momento se pinta
+ * con el cuadro vacío, después de que se vació: el foco espera a esa pintura. Si Pegar lista sigue sin verse, va al título del
+ * momento, nunca a un botón escondido (el foco caería al principio de la página) ni al cuadro.
  */
 export function enfocarTrasEmpezar(cuadro: HTMLTextAreaElement): void {
-  const pegar = tactil() ? document.getElementById("btn-pegar") : null;
-  if (pegar) pegar.focus({ preventScroll: true });
-  else cuadro.focus({ preventScroll: true });
+  if (!tactil()) {
+    cuadro.focus({ preventScroll: true });
+    return;
+  }
+  const ir = (): void => {
+    const pegar = document.getElementById("btn-pegar");
+    const momento = momentoALaVista();
+    const destino = !momento ? (pegar ?? cuadro) : seVe(pegar) ? pegar : momento.querySelector<HTMLElement>(".momento-titulo");
+    destino?.focus({ preventScroll: true });
+  };
+  if (momentoALaVista()) queueMicrotask(ir);
+  else ir();
 }
 
 /** El texto que espera para escribirse en la región (`decirElCambio`). */

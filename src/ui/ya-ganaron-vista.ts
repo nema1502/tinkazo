@@ -7,6 +7,9 @@
  * en la lista y decidió dejar a esa persona sella al primer toque, y la que apareció en el mismo gesto que salió de la lista
  * (al salir del cuadro con el toque de Seguir) no cuenta.
  *
+ * A la vista quiere decir dentro de la pantalla: en el celular, con una lista larga o la tecla pegada abajo, la línea puede
+ * estar pintada y quedar fuera. Lo dice el navegador (`IntersectionObserver`). Sin él, cuenta lo pintado.
+ *
  * Lo visto se olvida cuando la línea se va (sacaron a la persona, la lista se selló o se cerró): si vuelve, se tiene que volver
  * a ver.
  */
@@ -19,6 +22,32 @@ let vista = "";
 /** La línea a la vista ahora y desde cuándo, o null si no se ve. */
 let desde: { texto: string; t: number } | null = null;
 
+/** La mitad de la línea dentro de la pantalla: menos, no se llega a leer. */
+const EN_PANTALLA = 0.5;
+/** Si la línea cae dentro de la pantalla, según el navegador. Sin `IntersectionObserver`, siempre. */
+let enPantalla = true;
+/** La línea que mira el observador, y el observador. */
+let mirada: Element | null = null;
+let observador: IntersectionObserver | null = null;
+
+/** Empieza a mirar si la línea cae dentro de la pantalla. Hasta que el navegador lo diga, no cuenta como a la vista. */
+function observar(c: HTMLElement): void {
+  if (mirada === c || typeof IntersectionObserver !== "function") return;
+  observador?.disconnect();
+  mirada = c;
+  enPantalla = false;
+  observador = new IntersectionObserver(
+    (entradas) => {
+      const ultima = entradas[entradas.length - 1];
+      if (!ultima) return;
+      enPantalla = ultima.isIntersecting && ultima.intersectionRatio >= EN_PANTALLA;
+      mirarLaLinea();
+    },
+    { threshold: [0, EN_PANTALLA] },
+  );
+  observador.observe(c);
+}
+
 function caja(): HTMLElement | null {
   return typeof document === "undefined" ? null : document.getElementById("ya-ganaron");
 }
@@ -26,16 +55,17 @@ function caja(): HTMLElement | null {
 const texto = (): string => document.getElementById("ya-ganaron-texto")?.textContent ?? "";
 const pintada = (c: HTMLElement): boolean => c.style.display !== "none" && texto() !== "";
 
-/** El texto de la línea si se ve ahora: pintada y sin una parte escondida alrededor. Vacío si no. */
+/** El texto de la línea si se ve ahora: pintada, sin una parte escondida alrededor y dentro de la pantalla. Vacío si no. */
 function aLaVista(): string {
   const c = caja();
-  return c && pintada(c) && c.closest("[hidden]") === null ? texto() : "";
+  return c && pintada(c) && c.closest("[hidden]") === null && enPantalla ? texto() : "";
 }
 
 /** Mira cómo está la línea. Va cada vez que se pinta y cada vez que cambia el momento a la vista. */
 export function mirarLaLinea(): void {
   const c = caja();
   if (!c) return;
+  observar(c);
   const ahora = aLaVista();
   if (desde && desde.texto === ahora) return;
   if (desde && Date.now() - desde.t >= VISTA_MS) vista = desde.texto;

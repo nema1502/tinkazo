@@ -128,4 +128,76 @@ describe("la línea de quienes ya ganaron, con la herramienta por momentos (#644
     expect(p.faltaDecirQuienesYaGanaron()).toBe(true);
     expect(momentos?.momentoActual()).toBe("lista");
   });
+
+  it("el toque de Sellar que vuelve a la lista lleva la línea a la vista: con una lista larga podía quedar fuera de la pantalla", async () => {
+    const p = await montar();
+    const llevadas: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      llevadas.push(this);
+    };
+    momentos?.llevarATodoListo({ confirmar: true });
+    expect(p.faltaDecirQuienesYaGanaron()).toBe(true);
+    expect(llevadas).toContain($("ya-ganaron"));
+  });
+
+  it("el borde de lo que tiene que estar a la vista: un instante menos no cuenta, justo lo pedido sí", async () => {
+    const { VISTA_MS } = await import("../ya-ganaron-vista");
+    for (const [ms, falta] of [
+      [VISTA_MS - 1, true],
+      [VISTA_MS, false],
+    ] as const) {
+      const p = await montar();
+      momentos?.irAlMomento("lista");
+      p.renderNames();
+      vi.advanceTimersByTime(ms);
+      expect(momentos?.llevarATodoListo({ confirmar: true })).toBe(true);
+      expect(p.faltaDecirQuienesYaGanaron()).toBe(falta);
+      momentos?.desmontarMomentos();
+    }
+  });
+
+  it("pintada en la lista pero fuera de la pantalla no cuenta como vista, aunque pase el tiempo: el toque de Sellar vuelve a la lista", async () => {
+    const vigiladas: { cb: IntersectionObserverCallback; el: Element[] }[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        el: Element[] = [];
+        constructor(cb: IntersectionObserverCallback) {
+          vigiladas.push({ cb, el: this.el });
+        }
+        observe(el: Element): void {
+          this.el.push(el);
+        }
+        disconnect(): void {
+          this.el.length = 0;
+        }
+        unobserve(): void {}
+        takeRecords(): IntersectionObserverEntry[] {
+          return [];
+        }
+      },
+    );
+    /** Lo que diría el navegador: la línea dentro o fuera de la pantalla. */
+    const enPantalla = (si: boolean): void => {
+      for (const v of vigiladas)
+        for (const el of v.el) v.cb([{ target: el, isIntersecting: si, intersectionRatio: si ? 1 : 0 } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+    };
+    try {
+      for (const si of [false, true]) {
+        vigiladas.length = 0;
+        const p = await montar();
+        momentos?.irAlMomento("lista");
+        p.renderNames();
+        enPantalla(si);
+        vi.advanceTimersByTime(3000);
+        expect(momentos?.llevarATodoListo({ confirmar: true })).toBe(true);
+        // Fuera de la pantalla, el toque de Sellar vuelve a la lista. Dentro, quien la leyó sella al primer toque.
+        expect(p.faltaDecirQuienesYaGanaron()).toBe(!si);
+        expect(momentos?.momentoActual()).toBe(si ? "listo" : "lista");
+        momentos?.desmontarMomentos();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -3211,8 +3211,9 @@ export function devolverALaLista(): void {
   $("again-note").style.display = "none";
   soltarLaNota();
   mostrarLosBotonesDelCambio(false);
-  $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
-  // Issue 644: el foco saltó a Sellar, y el lector de pantalla oye a quiénes volvieron.
+  // Issue 644: el foco va a Sellar, o con la herramienta por momentos a lo que sigue en la lista, y el lector de pantalla oye a
+  // quiénes volvieron.
+  enfocarConLaNota();
   decirElCambio(T[getLang()].devueltosALaLista(d.dichos));
 }
 
@@ -3276,8 +3277,9 @@ export function recuperarLista(): void {
       mostrarLosBotonesDelCambio(true);
       registrarElCambio(d);
     }
-    // Issue 644: Sellar lleva atada la nota que volvió, así el lector la oye con el foco ahí.
-    enfocarConLaNota($<HTMLButtonElement>("btn-freeze"));
+    // Issue 644: lo que recibe el foco (Sellar, o con la herramienta por momentos lo que sigue en la lista) lleva atada la nota
+    // que volvió, así el lector la oye con el foco ahí.
+    enfocarConLaNota();
     return;
   }
   if (!anterior.length) return;

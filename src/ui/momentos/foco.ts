@@ -10,28 +10,35 @@
  * bandera es lo de siempre, en el acto.
  */
 
-const seVe = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && el.isConnected && el.closest("[hidden]") === null;
+export const seVe = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && el.isConnected && el.closest("[hidden]") === null;
 
 /** El momento a la vista, si la herramienta por momentos está armada. */
-const momentoALaVista = (): HTMLElement | null => document.querySelector<HTMLElement>("#sec-participants section.momento:not([hidden])");
+export const momentoALaVista = (): HTMLElement | null => document.querySelector<HTMLElement>("#sec-participants section.momento:not([hidden])");
 
-function enfocarAhora(): void {
+/** Adónde va el foco: la tecla, o con la tecla escondida la acción del momento a la vista o su título. */
+function destinoDeLaTecla(): HTMLElement | null {
   const tecla = document.getElementById("btn-freeze");
   const momento = momentoALaVista();
-  if (!momento || seVe(tecla)) {
-    tecla?.focus({ preventScroll: true });
-    return;
-  }
+  if (!momento || seVe(tecla)) return tecla;
   const accion = momento.querySelector<HTMLButtonElement>(".momento-accion > .primary");
-  const destino = accion && !accion.disabled && seVe(accion) ? accion : momento.querySelector<HTMLElement>(".momento-titulo");
-  destino?.focus({ preventScroll: true });
+  return accion && !accion.disabled && seVe(accion) ? accion : momento.querySelector<HTMLElement>(".momento-titulo");
 }
 
-/** Lleva el foco a la tecla de sellar o, con la herramienta por momentos y la tecla escondida, a lo que sigue en el momento. */
-export function enfocarLaTecla(): void {
+function enfocarAhora(antes?: (destino: HTMLElement) => void): void {
+  const destino = destinoDeLaTecla();
+  if (!destino) return;
+  antes?.(destino);
+  destino.focus({ preventScroll: true });
+}
+
+/**
+ * Lleva el foco a la tecla de sellar o, con la herramienta por momentos y la tecla escondida, a lo que sigue en el momento.
+ * `antes` recibe el elemento que de verdad va a tener el foco, justo antes: para atarle una nota que el lector de pantalla diga.
+ */
+export function enfocarLaTecla(antes?: (destino: HTMLElement) => void): void {
   if (!momentoALaVista()) {
-    enfocarAhora();
+    enfocarAhora(antes);
     return;
   }
-  queueMicrotask(enfocarAhora);
+  queueMicrotask(() => enfocarAhora(antes));
 }
