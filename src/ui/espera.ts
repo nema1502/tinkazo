@@ -1165,8 +1165,12 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     }
   };
   tick();
-  // La animación de la espera llega aparte y ocupa lugar debajo de la frase: cuando llega, se vuelve a medir.
-  alLlegarLaEspera(() => void (back.isConnected && ajusta()));
+  // La animación de la espera llega aparte y ocupa lugar debajo de la frase: cuando llega, se pinta y se vuelve a medir.
+  alLlegarLaEspera(() => {
+    if (!back.isConnected) return;
+    tick();
+    ajusta();
+  });
   timer = window.setInterval(tick, 250);
   // Si la abrió el sello, el foco queda en la capa: un Enter de más, justo después de sellar, no la cierra.
   if (sorteo.alSellar) back.focus({ preventScroll: true });

@@ -85,9 +85,10 @@ afterEach(() => {
 
 /**
  * Frena el número hasta que la cortina esté visible; después deja que el sorteo llegue a la tarjeta. `sinTarjeta`: la
- * tarjeta no sale (como si no hubiera dónde mostrarla), y entonces sí la cortina.
+ * tarjeta no sale (como si no hubiera dónde mostrarla), y entonces sí la cortina. `precargada`: los dibujos de la espera
+ * ya llegaron antes de tocar Sortear, como pasa al abrir la herramienta o al sellar (`precargarEsperaViva`).
  */
-async function presentacion(orden: boolean, sinTarjeta = false, search = ""): Promise<{ cortina: string; cortinaHtml: string; graba: string; antes: HTMLElement | null; tarjeta: HTMLElement | null }> {
+async function presentacion(orden: boolean, sinTarjeta = false, search = "", precargada = true): Promise<{ cortina: string; cortinaHtml: string; graba: string; antes: HTMLElement | null; tarjeta: HTMLElement | null }> {
   history.replaceState(null, "", `/${search}`);
   if (sinTarjeta) vi.doMock("./gamecard", async (orig) => ({ ...(await orig<typeof import("./gamecard")>()), showGameCard: () => null }));
   const { app } = await import("../state");
@@ -104,11 +105,12 @@ async function presentacion(orden: boolean, sinTarjeta = false, search = ""): Pr
   (document.getElementById("nw") as HTMLInputElement).value = orden ? "3" : "1";
   let publicar: (firma: { signature: string }) => void = () => undefined;
   h.fetchRound.mockReturnValue(new Promise<{ signature: string }>((resolve) => (publicar = resolve)));
+  if (precargada) await (await import("./espera-viva/index")).precargarEsperaViva();
   const { draw } = await import("./draw");
   const sorteando = draw();
   await vi.advanceTimersByTimeAsync(350);
   const cortina = document.querySelector<HTMLElement>(".cortina")?.textContent ?? "";
-  // Lo de abajo de Ya casi en la cortina y en la tarjeta, con los dibujos de la espera ya llegados.
+  // Lo de abajo de Ya casi en la cortina y en la tarjeta. Si los dibujos llegan con la cortina abierta, no la cambian.
   await (await import("./espera-viva/index")).cargarEsperaViva();
   const cortinaHtml = document.querySelector<HTMLElement>(".cortina")?.innerHTML ?? "";
   const graba = document.querySelector<HTMLElement>(".gc-graba")?.innerHTML ?? "";
@@ -152,5 +154,10 @@ describe("la cortina y la tarjeta mientras llega el número", () => {
     expect(caja.textContent).toBe(T.es.cortinaNumero);
     expect(caja.querySelector<HTMLElement>(".espera-viva")?.dataset.version).toBe("llama");
     expect(caja.querySelector(".cortina-puntos")).toBeNull();
+  });
+
+  it("si los dibujos todavía no llegaron al tocar Sortear, la cortina lleva los tres puntos de siempre, sin hueco ni salto", async () => {
+    const { cortinaHtml } = await presentacion(false, true, "?lang=es&espera=senal", false);
+    expect(cortinaHtml).toBe(`<p class="kicker">${T.es.cortinaSe}</p><h2>Termo</h2><p class="cortina-t">${T.es.cortinaNumero}</p>${LOS_TRES_PUNTOS}`);
   });
 });

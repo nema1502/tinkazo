@@ -49,7 +49,7 @@ import { preloadGame } from "../games/engine";
 import { claveNombre } from "./gamecard";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
 import { claveDeLaEspera } from "./pasos";
-import { pintarEspera } from "./espera-viva/index";
+import { pintarEspera, precargarEsperaViva } from "./espera-viva/index";
 import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { actualizarPaso, barraActiva, verError } from "./siguiente";
 import { ponerPremio, recordarPremio } from "./premios";
@@ -867,6 +867,8 @@ function startCountdown(): void {
   // Anclado, también la curva en la página: el contrato pide la firma
   // descomprimida.
   if (app.frozen) preloadGame(app.game, app.frozen.names.length);
+  // Los dibujos de la espera elegida, por si no llegaron al abrir la herramienta.
+  void precargarEsperaViva();
   // El modo stand no pide ni verifica ningún número: nada que preparar ni conexión que abrir.
   if (!enStand()) prepararFirma();
   // La hora de la ronda, medida con una ronda que nace (`reloj-de-la-ronda.ts`): la cuenta y el lanzamiento desde la

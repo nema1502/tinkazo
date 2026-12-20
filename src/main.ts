@@ -45,6 +45,7 @@ import { abreLaHerramienta } from "./modos/bandera";
 import { reponerEtiquetas } from "./equipos/etiquetas";
 import { fijarElTema } from "./tema-forzado";
 import { precargarLlave } from "./llave/carga";
+import { precargarEsperaViva } from "./ui/espera-viva/index";
 import { abrirTutorial, initTutorial } from "./ui/tutorial";
 import { cerrarSalidaDelStand, enEnsayo, enPractica, enStand } from "./ensayo-modo";
 import { musicOn, toggleMusic } from "./music";
@@ -705,6 +706,8 @@ if (location.hash.startsWith("#participante=")) {
 // sello, así que esta llamada no baja nada: la pantalla de la cuenta vuelve a llamar con lo que sabe. Apagada, el armado
 // borra la llamada y el módulo no viaja (`src/llave/carga.ts`).
 precargarLlave();
+// Los dibujos de la espera antes del juego, si hay una versión elegida: se adelantan para que la espera no los espere.
+void precargarEsperaViva();
 // Las campañas de empresas (detrás de VITE_CAMPANAS): la entrada de quien ganó y la pestaña que deja la ventana de Google.
 if (campanasActivo()) {
   // Los enlaces a armar la campaña de una empresa los muestra o esconde el atributo data-campanas de html (index.html y styles.css) desde

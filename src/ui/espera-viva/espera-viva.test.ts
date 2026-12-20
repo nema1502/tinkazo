@@ -161,16 +161,111 @@ describe.each(VERSIONES_DE_ESPERA)("la versión %s", (version) => {
 });
 
 describe("los dibujos se bajan aparte", () => {
-  it("lo que se pintó antes de que lleguen queda vacío y se llena al llegar", async () => {
+  it("en lugar de los tres puntos, mientras no llegaron quedan los puntos de siempre, y no cambian al llegar", async () => {
     const m = await conDireccion("?espera=llama");
-    const antes = nodo(m.puntosDeEspera());
-    expect(antes.hasAttribute("data-vacia")).toBe(true);
-    expect(antes.getAttribute("aria-hidden")).toBe("true");
-    document.body.append(antes);
+    expect(m.puntosDeEspera()).toBe(LOS_TRES_PUNTOS);
+    document.body.innerHTML = `<div class="cortina"><p class="cortina-t">Ya casi</p>${m.puntosDeEspera()}</div>`;
+    const puntos = document.querySelector(".cortina-puntos");
     await m.cargarEsperaViva();
-    expect(antes.hasAttribute("data-vacia")).toBe(false);
-    expect(antes.querySelector(".ea-llama")).not.toBeNull();
-    expect(antes.textContent).toBe("");
+    // La cortina abierta no salta: lo que ya estaba a la vista queda igual.
+    expect(document.querySelector(".cortina-puntos")).toBe(puntos);
+    expect(document.querySelector(".espera-viva")).toBeNull();
+    // La espera siguiente ya va con la animación.
+    expect(nodo(m.puntosDeEspera()).querySelector(".ea-llama")).not.toBeNull();
+  });
+
+  it("si los dibujos no bajan, quedan los tres puntos de siempre, y se vuelve a probar", async () => {
+    vi.resetModules();
+    vi.doMock("./dibujos", () => {
+      throw new Error("sin red");
+    });
+    try {
+      history.replaceState(null, "", "/?espera=senal");
+      const m = await import("./index");
+      await m.cargarEsperaViva();
+      expect(m.esperaVivaLista()).toBe(false);
+      expect(m.puntosDeEspera()).toBe(LOS_TRES_PUNTOS);
+      // En el botón y en la frase grande, la frase sola, como siempre.
+      const boton = document.createElement("button");
+      boton.textContent = "Falta un momento";
+      expect(m.pintarEspera(boton, "Falta un momento", "espMomento", "boton")).toBe(false);
+      expect(boton.innerHTML).toBe("Falta un momento");
+      vi.doUnmock("./dibujos");
+      await m.cargarEsperaViva();
+      expect(m.esperaVivaLista()).toBe(true);
+    } finally {
+      vi.doUnmock("./dibujos");
+    }
+  });
+
+  it("sin red no se pide sin fin: después de unos intentos queda la espera de siempre", async () => {
+    vi.resetModules();
+    let pedidos = 0;
+    vi.doMock("./dibujos", () => {
+      pedidos += 1;
+      throw new Error("sin red");
+    });
+    try {
+      history.replaceState(null, "", "/?espera=llama");
+      const m = await import("./index");
+      for (let i = 0; i < m.INTENTOS_DE_LA_ESPERA + 5; i++) {
+        expect(m.puntosDeEspera()).toBe(LOS_TRES_PUNTOS);
+        await m.cargarEsperaViva();
+      }
+      expect(pedidos).toBe(m.INTENTOS_DE_LA_ESPERA);
+      expect(m.esperaVivaLista()).toBe(false);
+    } finally {
+      vi.doUnmock("./dibujos");
+    }
+  });
+
+  it("en el botón y en la frase grande, antes de que lleguen, la frase sola, y la animación entra al llegar", async () => {
+    const m = await conDireccion("?espera=senal");
+    const boton = document.createElement("button");
+    boton.textContent = "Falta un momento";
+    document.body.append(boton);
+    expect(m.pintarEspera(boton, "Falta un momento", "espMomento", "boton")).toBe(false);
+    expect(boton.innerHTML).toBe("Falta un momento");
+    await m.cargarEsperaViva();
+    expect(m.pintarEspera(boton, "Falta un momento", "espMomento", "boton")).toBe(true);
+    expect(boton.querySelector(".espera-viva .ea-estrella")).not.toBeNull();
+    expect(boton.textContent).toBe("Falta un momento");
+  });
+
+  it("se adelantan al abrir la herramienta: con una versión elegida, la espera ya los encuentra", async () => {
+    const m = await conDireccion("?espera=tejido");
+    expect(m.esperaVivaLista()).toBe(false);
+    await m.precargarEsperaViva();
+    expect(m.esperaVivaLista()).toBe(true);
+    expect(nodo(m.puntosDeEspera()).querySelector(".ea-tejido")).not.toBeNull();
+  });
+
+  it("sin versión elegida no se adelantan", async () => {
+    const m = await conDireccion("?lang=es");
+    await m.precargarEsperaViva();
+    expect(m.esperaVivaLista()).toBe(false);
+  });
+
+  it("un navegador que no la sabe dibujar se queda con la espera de siempre y no baja nada", async () => {
+    const antes = Object.getOwnPropertyDescriptor(window, "CSS");
+    Object.defineProperty(window, "CSS", { configurable: true, value: { supports: (q: string) => !q.includes(":has") } });
+    try {
+      const m = await conDireccion("?espera=llama");
+      await m.precargarEsperaViva();
+      await m.cargarEsperaViva();
+      expect(m.puntosDeEspera()).toBe(LOS_TRES_PUNTOS);
+      const boton = document.createElement("button");
+      boton.textContent = "Ya casi";
+      expect(m.pintarEspera(boton, "Ya casi", "cortinaNumero", "boton")).toBe(false);
+      expect(boton.innerHTML).toBe("Ya casi");
+      const hacer = vi.fn();
+      m.alLlegarLaEspera(hacer);
+      await Promise.resolve();
+      expect(hacer).not.toHaveBeenCalled();
+    } finally {
+      if (antes) Object.defineProperty(window, "CSS", antes);
+      else delete (window as { CSS?: unknown }).CSS;
+    }
   });
 
   it("sin versión no se bajan ni se espera nada", async () => {
@@ -210,6 +305,16 @@ describe("la hoja de estilos y los dibujos", () => {
     expect(reducido).toContain(".espera-viva *");
     expect(reducido).toContain("animation: none !important");
     expect(css).toMatch(/\.espera-viva\[data-quieta\] \*[^{]*\{ animation: none !important/);
+  });
+
+  it("en el botón de sellar, que ya separa con su hueco, la animación no suma otro margen, y el aguayo no ocupa lugar", () => {
+    // ficha.css arma el botón con display flex y gap: el margen de la animación se suma al hueco.
+    const ficha = readFileSync(join(process.cwd(), "src/ficha.css"), "utf8");
+    const BOTON = 'body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze';
+    expect(ficha).toContain(`${BOTON} { width: 100%; min-height: 60px; margin: 0; padding: 8px 14px; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }`);
+    expect(css).toContain(`${BOTON} > .espera-viva[data-lugar="boton"] { margin-inline-end: 0; }`);
+    // El aguayo va de fondo: fuera de la fila, así el hueco no corre la frase.
+    expect(css).toMatch(/\.espera-viva\[data-lugar="boton"\]\[data-version="tejido"\] \{[^}]*position: absolute; inset: 0;[^}]*\}/);
   });
 
   it("nada al azar", () => {

@@ -24,7 +24,10 @@ button > .espera-viva-texto { position: relative; z-index: 1; }
 .espera-viva[data-lugar="boton"] { position: static; width: 52px; height: 40px; margin: -12px 10px -12px 0; border-radius: inherit; }
 .espera-viva[data-lugar="boton"] .ea-escena { z-index: 1; }
 .espera-viva[data-lugar="boton"][data-version="senal"] { width: 40px; }
-.espera-viva[data-lugar="boton"][data-version="tejido"] { width: 0; height: 0; margin: 0; }
+/* El aguayo va de fondo: fuera de la fila, así el hueco de un botón flex no corre la frase. */
+.espera-viva[data-lugar="boton"][data-version="tejido"] { position: absolute; inset: 0; width: auto; height: auto; margin: 0; }
+/* El botón de sellar de la herramienta ya separa con su hueco (ficha.css): el margen se sumaría a él. */
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze > .espera-viva[data-lugar="boton"] { margin-inline-end: 0; }
 .ea-fondo { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; }
 .ea-brillo {
   position: absolute; top: 0; bottom: 0; left: 0; width: 60%;

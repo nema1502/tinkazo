@@ -10,7 +10,7 @@ import { select } from "../protocol/select";
 import { listHash } from "../protocol/canonical";
 import { cintas } from "./espera";
 import { claveDeLaEspera } from "./pasos";
-import { pintarEspera, puntosDeEspera } from "./espera-viva/index";
+import { pintarEspera, precargarEsperaViva, puntosDeEspera } from "./espera-viva/index";
 // La vista del participante (juegos interactivos) y el panel del QR en la pantalla del resultado: solo lectura.
 import { acortar, enlaceParaElQr, type Corto } from "../enlace-corto";
 import { pintarQr } from "./qr";
@@ -322,6 +322,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     return false;
   }
   setLang(lang);
+  // Los dibujos de la espera elegida, antes de que empiece la espera del celular.
+  void precargarEsperaViva();
   const aLaPar = datos.h === 1;
   // Un orden de turnos no tiene premio ni quien gane: el celular lo dice como la sala (`espera.ts`), con lo que está sellado.
   const orden = isTurnOrder(datos.n.length, datos.w, datos.z ?? "");

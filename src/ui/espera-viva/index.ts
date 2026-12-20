@@ -6,9 +6,14 @@
  * por letra, y `pintarEspera` no toca la caja. Con una versión, el texto sigue ahí (es lo que lee el lector de pantalla)
  * y la animación va al lado, con `aria-hidden` y sin una letra adentro: el texto de la caja es el mismo de siempre.
  *
- * Los dibujos y su hoja de estilos viven en `dibujos.ts`, que se baja aparte y solo cuando hay una versión elegida.
- * Hasta que llega, la animación es un lugar vacío que se llena al llegar. Todo se mueve con CSS: nada de intervalos ni
- * `requestAnimationFrame`, así que cuando la espera se cierra y sus nodos se van, no queda nada corriendo.
+ * Los dibujos y su hoja de estilos viven en `dibujos.ts`, que se baja aparte y solo cuando hay una versión elegida. Se
+ * adelanta al abrir la herramienta, al sellar y al abrir la vista del celular (`precargarEsperaViva`), así ya está cuando
+ * empieza la espera. Si todavía no llegó, o no baja, la espera es la de siempre: los tres puntos donde iban y la frase sola
+ * en el botón y en la pantalla grande. Lo que ya está a la vista no cambia de forma cuando llegan: en la cortina abierta
+ * siguen los puntos, y la animación entra en la espera siguiente (en el botón y la frase grande, que se repintan solos, en
+ * el cuarto de segundo siguiente). Un navegador que no sabe dibujarla (sin `:has` ni medidas de contenedor) se queda
+ * siempre con la de siempre y no baja nada. Todo se mueve con CSS: nada de intervalos ni `requestAnimationFrame`, así
+ * que cuando la espera se cierra y sus nodos se van, no queda nada corriendo.
  */
 
 import { esperaElegida, type VersionDeEspera } from "./eleccion";
@@ -28,27 +33,57 @@ type Dibujos = typeof import("./dibujos");
 
 let dibujos: Dibujos | null = null;
 let cargando: Promise<void> | null = null;
+/** Cuántas bajadas fallaron. La espera se repinta cada cuarto de segundo: sin tope, sin red, pediría cuatro por segundo. */
+let fallidas = 0;
+/** Hasta cuántas veces se prueba por página. Después, la espera de siempre hasta que se vuelva a abrir la página. */
+export const INTENTOS_DE_LA_ESPERA = 3;
 
-/** Baja los dibujos y su hoja de estilos (una vez) y llena los lugares que quedaron vacíos mientras tanto. */
+/** Si el navegador sabe dibujarla: la hoja de estilos mide con `:has` y con medidas de contenedor. */
+function sabeDibujarla(): boolean {
+  const css = (globalThis as { CSS?: { supports?: (condicion: string) => boolean } }).CSS;
+  if (typeof css?.supports !== "function") return true;
+  return css.supports("selector(:has(*))") && css.supports("container-type: size");
+}
+
+/** La versión que de verdad se dibuja: la elegida, si el navegador la sabe dibujar. */
+const versionQueSeVe = (): VersionDeEspera | null => {
+  const version = esperaElegida();
+  return version && sabeDibujarla() ? version : null;
+};
+
+/** Si los dibujos ya llegaron. */
+export const esperaVivaLista = (): boolean => dibujos !== null;
+
+/**
+ * Baja los dibujos y su hoja de estilos, una vez. Si la bajada falla, la llamada siguiente vuelve a probar, hasta
+ * `INTENTOS_DE_LA_ESPERA` veces por página.
+ */
 export function cargarEsperaViva(): Promise<void> {
   if (dibujos) return Promise.resolve();
+  if (!cargando && fallidas >= INTENTOS_DE_LA_ESPERA) return Promise.resolve();
   cargando ??= import("./dibujos")
     .then((m) => {
       dibujos = m;
-      if (typeof document !== "undefined") {
-        for (const el of document.querySelectorAll<HTMLElement>(".espera-viva[data-vacia]")) llenar(el);
-      }
     })
     .catch(() => {
-      // Sin los dibujos queda el texto, que es lo que importa. Se puede volver a probar.
+      // Sin los dibujos queda la espera de siempre. Se puede volver a probar.
+      fallidas += 1;
       cargando = null;
     });
   return cargando;
 }
 
-/** Corre `hacer` cuando los dibujos ya están (enseguida si ya llegaron). Sin una versión elegida, nunca. */
+/**
+ * Adelanta los dibujos cuando hay una versión que se va a ver: al abrir la herramienta, al sellar y al abrir la vista del
+ * celular. Así, cuando llega la espera, ya están, y el momento del sorteo no espera ninguna bajada. Sin versión, nada.
+ */
+export function precargarEsperaViva(): Promise<void> {
+  return versionQueSeVe() ? cargarEsperaViva() : Promise.resolve();
+}
+
+/** Corre `hacer` cuando los dibujos ya están (enseguida si ya llegaron). Sin una versión que se vea, nunca. */
 export function alLlegarLaEspera(hacer: () => void): void {
-  if (!esperaElegida()) return;
+  if (!versionQueSeVe()) return;
   if (dibujos) {
     hacer();
     return;
@@ -61,54 +96,51 @@ export function alLlegarLaEspera(hacer: () => void): void {
 /** Con el movimiento reducido, la animación es un cuadro quieto. */
 const quieta = (): boolean => typeof matchMedia === "function" && !!matchMedia("(prefers-reduced-motion: reduce)")?.matches;
 
-function llenar(el: HTMLElement): void {
-  if (!dibujos) return;
-  const version = el.dataset.version as VersionDeEspera;
-  el.innerHTML = dibujos.dibujo(version, (el.dataset.lugar as LugarDeEspera) ?? "linea");
-  delete el.dataset.vacia;
-}
-
 /** Los atributos de la animación: versión, momento, lugar y si va quieta. */
 const atributos = (version: VersionDeEspera, fase: FaseDeEspera, lugar: LugarDeEspera): string =>
   `class="espera-viva" data-version="${version}" data-fase="${fase}" data-lugar="${lugar}"${quieta() ? " data-quieta" : ""} aria-hidden="true"`;
 
-/** La animación como texto de HTML, para los lugares que se arman así (la cortina, la tarjeta del juego, el celular). */
-function animacionHtml(version: VersionDeEspera, fase: FaseDeEspera, lugar: LugarDeEspera): string {
-  if (!dibujos) {
-    void cargarEsperaViva();
-    return `<span ${atributos(version, fase, lugar)} data-vacia></span>`;
-  }
-  return `<span ${atributos(version, fase, lugar)}>${dibujos.dibujo(version, lugar)}</span>`;
-}
+/** La animación como texto de HTML, ya con sus dibujos. */
+const animacionHtml = (d: Dibujos, version: VersionDeEspera, fase: FaseDeEspera, lugar: LugarDeEspera): string =>
+  `<span ${atributos(version, fase, lugar)}>${d.dibujo(version, lugar)}</span>`;
 
 /**
- * Lo que va debajo de Ya casi mientras llega el número: los tres puntos de siempre o, con una versión elegida, su
- * animación en el remate. La usan la cortina del show, la tarjeta del juego, la pantalla grande y el celular.
+ * Lo que va debajo de Ya casi mientras llega el número: los tres puntos de siempre o, con una versión elegida y sus
+ * dibujos ya bajados, su animación en el remate. La usan la cortina del show, la tarjeta del juego, la pantalla grande y
+ * el celular. Mientras los dibujos no llegaron (o si no bajan), los tres puntos, y se piden para la próxima.
  */
 export function puntosDeEspera(): string {
-  const version = esperaElegida();
-  return version ? animacionHtml(version, "casi", "linea") : PUNTOS_DE_SIEMPRE;
+  const version = versionQueSeVe();
+  if (!version) return PUNTOS_DE_SIEMPRE;
+  if (!dibujos) {
+    void cargarEsperaViva();
+    return PUNTOS_DE_SIEMPRE;
+  }
+  return animacionHtml(dibujos, version, "casi", "linea");
 }
 
 /** Arma el nodo de la animación. */
-function crearAnimacion(version: VersionDeEspera, fase: FaseDeEspera, lugar: LugarDeEspera): HTMLElement {
+function crearAnimacion(d: Dibujos, version: VersionDeEspera, fase: FaseDeEspera, lugar: LugarDeEspera): HTMLElement {
   const molde = document.createElement("template");
-  molde.innerHTML = animacionHtml(version, fase, lugar);
+  molde.innerHTML = animacionHtml(d, version, fase, lugar);
   return molde.content.firstElementChild as HTMLElement;
 }
 
 /**
  * Escribe la frase de la espera en `caja` (el botón o la frase grande) con la animación al lado. Devuelve `false` sin
- * una versión elegida y sin animación puesta: entonces no tocó nada y la caja se escribe como siempre.
+ * una versión elegida o sin sus dibujos todavía, y sin animación puesta: entonces no tocó nada y la caja se escribe como
+ * siempre (y los dibujos se piden, para el cuarto de segundo siguiente).
  *
  * La caja queda con dos hijos: la animación (sin texto) y la frase en un `span`. Así su `textContent` es la frase,
  * como antes. Cuando pasa de Falta un momento a Ya casi, cambia la frase y el momento de la misma animación, que no
  * vuelve a empezar. Si alguien escribió la caja por su cuenta (otro texto, otro idioma), se rearma.
  */
 export function pintarEspera(caja: HTMLElement, texto: string, clave: "espMomento" | "cortinaNumero", lugar: "boton" | "reloj"): boolean {
-  const version = esperaElegida();
+  const elegida = versionQueSeVe();
+  if (elegida && !dibujos) void cargarEsperaViva();
+  const version = dibujos ? elegida : null;
   const puesta = caja.querySelector<HTMLElement>(":scope > .espera-viva");
-  if (!version) {
+  if (!version || !dibujos) {
     // Se apagó con la espera a la vista: vuelve a ser solo la frase.
     if (!puesta) return false;
     caja.textContent = texto;
@@ -121,7 +153,7 @@ export function pintarEspera(caja: HTMLElement, texto: string, clave: "espMoment
     if (puesta.dataset.fase !== fase) puesta.dataset.fase = fase;
     return true;
   }
-  const anim = crearAnimacion(version, fase, lugar);
+  const anim = crearAnimacion(dibujos, version, fase, lugar);
   const span = document.createElement("span");
   span.className = "espera-viva-texto";
   span.textContent = texto;
