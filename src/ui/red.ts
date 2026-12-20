@@ -7,7 +7,8 @@ import { network } from "../stellar/config";
 import { esNoQueBloquea } from "../stellar/errores";
 import { ahoraEnLaRed, anotarLaHora, elRelojSalto, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
-import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana } from "../stellar/patrocinador";
+import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana, ultimoEstado } from "../stellar/patrocinador";
+import { type RecargaDePrueba, asegurarSaldo, conSaldoRepuesto, saldoParaSellarYGrabar } from "./saldo-de-prueba";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { anotar, anotarChequeo, registroParaCopiar, saturacionReciente } from "../stellar/registro-red";
 import { limpiarDetalle } from "./anchor";
@@ -133,9 +134,53 @@ async function conElPatrocinio(d: Diagnostico): Promise<Diagnostico> {
   return { ...d, nivel: "rojo", caso: "sin-patrocinio", casos: [...d.casos, { caso: "sin-patrocinio", nivel: "rojo" }], patrocinio, motivo: `el patrocinio no cubre: ${patrocinio.motivo}` };
 }
 
+/** Cuándo se cargó sola, de fondo, cada cuenta de Google o de correo: una vez cada tanto alcanza. */
+const recargaDeFondo = new Map<string, number>();
+const ENTRE_RECARGAS_DE_FONDO_MS = 10 * 60_000;
+
+/**
+ * La cuenta de Prueba, con con qué sellar y grabar el sorteo antes del toque (#625, `saldo-de-prueba.ts`). Solo en la red
+ * de prueba con el grifo prendido (con `?grifo=0` quien prueba quiere ver la cuenta vacía tal cual).
+ *
+ * - La cuenta paga por sí misma (Varial, la de prueba): si no alcanza, se carga acá, antes de que la revisión diga nada.
+ *   Si se cargó, ya no la frena el saldo. Si no se pudo, queda lo que dijo la revisión: sin saldo, la línea junto a la
+ *   tecla con la acción de cargar saldo de prueba (`cargar-saldo`).
+ * - Paga Pollar: la cuenta no debería pagar nada, pero si Pollar no cubre una grabación, la paga la cuenta. Se carga de
+ *   fondo, sin decir nada ni frenar: así esa grabación no tiene que pedirle al grifo en el medio del sorteo. Con el
+ *   portero no: lo que él no cubre no lo paga la cuenta, y su cupo lo mira `conElPatrocinio`.
+ */
+async function conSaldoDePrueba(d: Diagnostico): Promise<Diagnostico> {
+  if (network.name !== "testnet" || !grifoDisponible() || d.sinInternet || d.sinChequeo) return d;
+  const s = currentSession();
+  if (!s) return d;
+  const necesario = saldoParaSellarYGrabar(d.costoXlm);
+  const lite = await import("../stellar/wallet-lite");
+  const recarga: RecargaDePrueba = {
+    saldo: () => lite.xlmBalance(s.address),
+    recargar: () => lite.fundWithFriendbot(s.address),
+    esperarSaldo: async (n) => (await import("./reintento")).esperarHasta(async () => (await lite.xlmBalance(s.address)) >= n, { cadaMs: 700, hastaMs: 10_000 }),
+  };
+  if (d.pagador === "propio") {
+    if (d.saldoXlm === null || d.saldoXlm >= necesario) return d;
+    const r = await asegurarSaldo(necesario, recarga, d.saldoXlm);
+    anotar({ red: network.name, paso: "cargar-saldo", accion: "recarga-sola", final: r });
+    return r === "recargada" ? conSaldoRepuesto(d, null) : d;
+  }
+  if (d.nivel === "rojo") return d;
+  const estado = ultimoEstado(s.address);
+  if (estado && estado.rige !== "pollar") return d;
+  if (Date.now() - (recargaDeFondo.get(s.address) ?? -Infinity) < ENTRE_RECARGAS_DE_FONDO_MS) return d;
+  recargaDeFondo.set(s.address, Date.now());
+  void asegurarSaldo(necesario, recarga).then(
+    (r) => void anotar({ red: network.name, paso: "cargar-saldo", accion: "recarga-de-fondo", final: r }),
+    () => undefined,
+  );
+  return d;
+}
+
 async function medirDeVerdad(): Promise<Diagnostico> {
   try {
-    const d = await conElPatrocinio(await chequearRed(await fuentes()));
+    const d = await conSaldoDePrueba(await conElPatrocinio(await chequearRed(await fuentes())));
     anotarChequeo("chequeo", d);
     return d;
   } catch (e) {
@@ -692,6 +737,8 @@ export async function mostrarSinPatrocinio(patrocinio: DetalleDelPatrocinio): Pr
 /** Se selló (o se empezó otro sorteo): la caja de la red se va. */
 export function limpiarRed(): void {
   detenerReloj();
+  // Lo medido antes de este sello ya no vale para el próximo premio: el sello gastó cupo o saldo (#625).
+  chequeo.olvidar();
   intentos = 0;
   origen = "chequeo";
   if (vista.tipo !== "sin-sello") ver({ tipo: "nada" });

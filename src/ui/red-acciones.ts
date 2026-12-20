@@ -140,11 +140,18 @@ export function fraseDelPatrocinio(p: DetalleDelPatrocinio | undefined, puedePag
  *   (`sin-sorteos.ts`), con la caja del cupón o «Se te acabaron».
  * - Con el cobro por uso apagado esa compuerta no corre, así que cero frena siempre, como antes: si no, una cuenta de
  *   Google sin acceso firmaría un sello que el portero rechaza, y esa firma cuesta igual. Ante la duda, frena.
+ * - Con sellos y sin sorteos del mes, también frena (#625): el sello entraría y el portero no grabaría su sorteo. Nunca
+ *   un sello que no se puede grabar. Solo si el portero dijo cuántos sorteos da (`max` mayor que cero): un cupo de
+ *   sorteos que no vino no es un cupo de cero.
  */
 export function patrocinioQueFrena(estado: EstadoDelPatrocinio, conCobroPorUso = false): DetalleDelPatrocinio | null {
   if (estado.rige === "pollar") return null;
   if (estado.rige === "cerrado") return { motivo: "cerrado" };
-  if (estado.cupo.sellos.quedan > 0) return null;
+  if (estado.cupo.sellos.quedan > 0) {
+    const sorteos = estado.cupo.sorteos;
+    if (sorteos.max > 0 && sorteos.quedan <= 0) return { motivo: "cupo-cuenta", que: "sorteos", liberaEn: estado.cupo.liberaEn };
+    return null;
+  }
   const oficial = estado.oficial;
   if (conCobroPorUso && oficial && !(oficial.acceso && (oficial.sorteos?.quedan ?? 0) > 0)) return null;
   return { motivo: "cupo-cuenta", que: "sellos", liberaEn: estado.cupo.liberaEn };

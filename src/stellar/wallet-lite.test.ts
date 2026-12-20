@@ -68,10 +68,30 @@ describe("fundWithFriendbot", () => {
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 
-  it("un 400 es 'la cuenta ya existe': no es un error", async () => {
-    fetchFalso.mockResolvedValue({ ok: false, status: 400 });
+  it("un 400 es 'la cuenta ya existe': el grifo no le puso nada, y se la carga por una cuenta puente (#625)", async () => {
+    // El grifo contesta 400 por la cuenta que existe y 200 por la puente; Horizon da la puente y toma el pago.
+    fetchFalso.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (url === `${FB}/?addr=${DIR}`) return { ok: false, status: 400 };
+      if (url.startsWith(`${FB}/?addr=`)) return { ok: true, status: 200 };
+      if (url.includes("/accounts/")) return { ok: true, status: 200, json: async () => ({ sequence: "100" }) };
+      if (url.endsWith("/transactions") && init?.method === "POST") return { ok: true, status: 200, json: async () => ({}) };
+      return { ok: false, status: 404 };
+    });
     const w = await cargar("");
     await expect(w.fundWithFriendbot(DIR)).resolves.toBeUndefined();
+    const urls = fetchFalso.mock.calls.map((c) => String(c[0]));
+    expect(urls[0]).toBe(`${FB}/?addr=${DIR}`);
+    // La puente es otra cuenta, y el pago sale a Horizon.
+    expect(urls[1]).toMatch(new RegExp(`^${FB}/\\?addr=G`));
+    expect(urls[1]).not.toContain(DIR);
+    expect(urls.some((u) => u.endsWith("/transactions"))).toBe(true);
+  });
+
+  it("un 400 y la puente que no se puede crear: es un error, la cuenta no quedó cargada", async () => {
+    fetchFalso.mockImplementation(async (url: string) => (url === `${FB}/?addr=${DIR}` ? { ok: false, status: 400 } : { ok: false, status: 429 }));
+    const w = await cargar("");
+    await expect(w.fundWithFriendbot(DIR)).rejects.toThrow("friendbot-failed");
+    expect(fetchFalso.mock.calls.some((c) => String(c[0]).endsWith("/transactions"))).toBe(false);
   });
 
   it("un 500 o un corte de red sí lo son", async () => {

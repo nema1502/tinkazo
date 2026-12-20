@@ -1,0 +1,89 @@
+import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
+import { describe, expect, it, vi } from "vitest";
+import { MONTO_DE_RECARGA_XLM, type OpcionesDeRecarga, recargarCuentaExistente } from "./recarga-de-prueba";
+
+/**
+ * La recarga de una cuenta que ya existe (#625): el grifo solo crea cuentas, así que crea una puente y la puente le paga a
+ * la cuenta. Sin red: un `fetch` de mentira que contesta como el grifo y Horizon.
+ */
+
+const FB = "https://friendbot.stellar.org";
+const HZ = "https://horizon-testnet.stellar.org";
+const PASS = "Test SDF Network ; September 2015";
+const DESTINO = Keypair.random().publicKey();
+
+interface Pedido {
+  url: string;
+  init?: { method?: string; body?: string };
+}
+
+function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number } = {}) {
+  const pedidos: Pedido[] = [];
+  let preguntas = 0;
+  const fetchFn = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+    pedidos.push({ url, ...(init ? { init } : {}) });
+    if (url.startsWith(`${FB}/?addr=`)) return { ok: (o.grifo ?? 200) < 300, status: o.grifo ?? 200 };
+    if (url.startsWith(`${HZ}/accounts/`)) {
+      preguntas++;
+      if (preguntas <= (o.cuentaTras ?? 0)) return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ sequence: "4242" }) };
+    }
+    if (url === `${HZ}/transactions` && init?.method === "POST") return { ok: (o.envio ?? 200) < 300, status: o.envio ?? 200, json: async () => ({}) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  });
+  return { pedidos, fetchFn: fetchFn as unknown as typeof fetch };
+}
+
+const opciones = (fetchFn: typeof fetch, extra: Partial<OpcionesDeRecarga> = {}): OpcionesDeRecarga => ({ friendbotUrl: FB, horizonUrl: HZ, passphrase: PASS, fetchFn, dormir: async () => undefined, ...extra });
+
+describe("recargarCuentaExistente", () => {
+  it("el grifo crea la puente (no la cuenta), y la puente le paga a la cuenta lo que se carga, firmado por ella", async () => {
+    const par = Keypair.random();
+    const m = mundo();
+    await recargarCuentaExistente(DESTINO, opciones(m.fetchFn, { par }));
+    expect(m.pedidos[0]?.url).toBe(`${FB}/?addr=${par.publicKey()}`);
+    expect(m.pedidos.some((p) => p.url.includes(DESTINO) && p.url.startsWith(FB))).toBe(false);
+    const envio = m.pedidos.find((p) => p.url === `${HZ}/transactions`);
+    expect(envio?.init?.method).toBe("POST");
+    const xdr = new URLSearchParams(envio?.init?.body ?? "").get("tx") ?? "";
+    const tx = TransactionBuilder.fromXDR(xdr, PASS);
+    expect("source" in tx ? tx.source : "").toBe(par.publicKey());
+    expect("sequence" in tx ? tx.sequence : "").toBe("4243");
+    expect(tx.operations).toHaveLength(1);
+    expect(tx.operations[0]).toMatchObject({ type: "payment", destination: DESTINO, amount: `${MONTO_DE_RECARGA_XLM}.0000000` });
+    expect(tx.signatures).toHaveLength(1);
+    // La firma de ed25519 es determinista: la llave de la puente, firmando el mismo hash, da los mismos 64 bytes, y esos
+    // bytes tienen que estar en el sobre que se mandó. Sin depender de cómo el SDK expone cada firma.
+    const firma = par.sign(tx.hash());
+    expect(firma).toHaveLength(64);
+    expect(Buffer.from(xdr, "base64").includes(firma)).toBe(true);
+    // Y otra llave no: la firma es de la puente.
+    expect(Buffer.from(xdr, "base64").includes(Keypair.random().sign(tx.hash()))).toBe(false);
+  });
+
+  it("espera a que Horizon muestre la puente", async () => {
+    const m = mundo({ cuentaTras: 2 });
+    await recargarCuentaExistente(DESTINO, opciones(m.fetchFn));
+    expect(m.pedidos.filter((p) => p.url.startsWith(`${HZ}/accounts/`))).toHaveLength(3);
+    expect(m.pedidos.some((p) => p.url === `${HZ}/transactions`)).toBe(true);
+  });
+
+  it("si el grifo no crea la puente, lanza y no manda nada", async () => {
+    for (const grifo of [400, 429, 500]) {
+      const m = mundo({ grifo });
+      await expect(recargarCuentaExistente(DESTINO, opciones(m.fetchFn)), String(grifo)).rejects.toThrow(/grifo/);
+      expect(m.pedidos.some((p) => p.url === `${HZ}/transactions`)).toBe(false);
+    }
+  });
+
+  it("si la puente nunca aparece, lanza sin mandar el pago", async () => {
+    const m = mundo({ cuentaTras: 99 });
+    await expect(recargarCuentaExistente(DESTINO, opciones(m.fetchFn, { intentos: 3 }))).rejects.toThrow(/puente/);
+    expect(m.pedidos.some((p) => p.url === `${HZ}/transactions`)).toBe(false);
+  });
+
+  it("si el pago no entra, lanza", async () => {
+    const m = mundo({ envio: 400 });
+    await expect(recargarCuentaExistente(DESTINO, opciones(m.fetchFn))).rejects.toThrow(/pago/);
+  });
+});

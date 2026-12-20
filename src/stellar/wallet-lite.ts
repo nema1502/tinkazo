@@ -155,21 +155,33 @@ export const guestAvailable = (): boolean => network.name === "testnet";
 /* --------------------------------------------------------------- fondos */
 
 /**
- * Crea la cuenta en la red con XLM de prueba. Idempotente: si ya existe, no falla.
+ * Le pone XLM de prueba a la cuenta: la crea si no existe y, si ya existe, la carga.
  *
  * Sirve para cualquier cuenta, no solo la de prueba que genera el navegador:
  * una cuenta de Google recién creada tampoco tiene con qué pagar la comisión,
  * y este es el grifo oficial de testnet.
  *
+ * El grifo solo crea cuentas. A una que ya existe le contesta 400 y no le pone
+ * nada: una cuenta de Google existe desde que se entra, con 0 XLM. Hasta el
+ * 19 de diciembre de 2026 ese 400 se tomaba como hecho y la cuenta seguía en
+ * cero (#625). Ahora, con el 400, la carga una cuenta puente que crea el grifo
+ * (`recarga-de-prueba.ts`).
+ *
  * Con `?grifo=0` no hace nada ni llama a la red (ver `grifo.ts`): el grifo se
  * apagó a propósito para probar con una cuenta vacía.
  */
 export async function fundWithFriendbot(address: string): Promise<void> {
-  if (!network.friendbotUrl || grifoApagado) return;
+  const grifo = network.friendbotUrl;
+  if (!grifo || grifoApagado) return;
   try {
-    const res = await fetch(`${network.friendbotUrl}/?addr=${encodeURIComponent(address)}`);
-    // Un 400 suele ser "la cuenta ya existe": eso no es un error para nosotros.
-    if (!res.ok && res.status !== 400) throw new Error(`friendbot ${res.status}`);
+    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`);
+    if (res.status === 400) {
+      // "La cuenta ya existe": el grifo no le puso nada, y se la carga por la puente.
+      const { recargarCuentaExistente } = await import("./recarga-de-prueba");
+      await recargarCuentaExistente(address, { friendbotUrl: grifo, horizonUrl: horizonBase(), passphrase: network.networkPassphrase });
+      return;
+    }
+    if (!res.ok) throw new Error(`friendbot ${res.status}`);
   } catch (e) {
     throw new Error(WALLET_ERRORS.friendbot, { cause: e });
   }

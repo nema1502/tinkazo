@@ -164,6 +164,34 @@ describe("lo que el portero dice antes de apretar, con el cobro por uso del modo
   });
 });
 
+describe("nunca un sello que no se puede grabar: sin sorteos del mes, frena antes de apretar (#625)", () => {
+  const porSorteos = (sellos: number, sorteos: { max: number; quedan: number }) => ({
+    rige: "portero" as const,
+    cupo: { sellos: { usados: 20 - sellos, max: 20, quedan: sellos }, sorteos: { usados: sorteos.max - sorteos.quedan, max: sorteos.max, quedan: sorteos.quedan }, liberaEn: LIBERA },
+  });
+
+  it("con sellos y sin sorteos frena, en Prueba y en Oficial, con o sin el cobro por uso", async () => {
+    const { patrocinioQueFrena } = await import("./red-acciones");
+    const tope = { motivo: "cupo-cuenta", que: "sorteos", liberaEn: LIBERA };
+    expect(patrocinioQueFrena(porSorteos(3, { max: 40, quedan: 0 }))).toEqual(tope);
+    expect(patrocinioQueFrena(porSorteos(3, { max: 40, quedan: 0 }), true)).toEqual(tope);
+    const conOficial = { ...porSorteos(3, { max: 20, quedan: 0 }), oficial: { acceso: true, sorteos: { quedan: 3, proximoVence: null } } };
+    expect(patrocinioQueFrena(conOficial, true)).toEqual(tope);
+  });
+  it("con sorteos que alcanzan no frena", async () => {
+    const { patrocinioQueFrena } = await import("./red-acciones");
+    expect(patrocinioQueFrena(porSorteos(3, { max: 40, quedan: 1 }))).toBeNull();
+  });
+  it("un cupo de sorteos que el portero no mandó (max en cero) no es un cupo de cero", async () => {
+    const { patrocinioQueFrena } = await import("./red-acciones");
+    expect(patrocinioQueFrena(porSorteos(3, { max: 0, quedan: 0 }))).toBeNull();
+  });
+  it("la caja dice que se usaron los sorteos del mes, con el día en que vuelven, y no ofrece sellar igual", () => {
+    const p = panelDe(diag({ motivo: "cupo-cuenta", que: "sorteos", liberaEn: LIBERA }), ctx());
+    expect(p).toMatchObject({ nivel: "rojo", frase: "errAnchor.porteroCupoSellos", principal: "seguir-sin-sello", bloquea: true, liberaEn: LIBERA });
+  });
+});
+
 describe("la línea del cupo", () => {
   const portero = (quedan: number) => ({ rige: "portero" as const, cupo: { sellos: { usados: 20 - quedan, max: 20, quedan }, sorteos: { usados: 0, max: 40, quedan: 40 }, liberaEn: LIBERA } });
   const decir = (l: "es" | "en") => (k: string): string => String(T[l][k]);

@@ -653,12 +653,29 @@ describe("caso 3: la red está saturada", () => {
 });
 
 describe("caso 4: sin saldo", () => {
-  it("cuenta que paga sola y sin saldo: 'Cargar saldo de prueba' reemplaza el botón; al cargar, vuelve a mirar y queda 'Sellar la lista'", async () => {
+  it("cuenta que paga sola y sin saldo: antes del toque se carga sola y se puede sellar, sin caja (#625)", async () => {
     h.wallet = { kind: "guest", address: DIR };
     h.xlmBalance.mockResolvedValue(0);
+    // El grifo contesta y el saldo aparece.
+    h.fund.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
+    red(bien());
+    const { r, sellar } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    expect(h.fund).toHaveBeenCalledWith(DIR);
+    expect(visible()).toBe(false);
+    expect(boton().textContent).toBe("Sellar la lista");
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("cuenta que paga sola y sin saldo, y el grifo no pudo: 'Cargar saldo de prueba' reemplaza el botón; al cargar, vuelve a mirar y queda 'Sellar la lista'", async () => {
+    h.wallet = { kind: "guest", address: DIR };
+    h.xlmBalance.mockResolvedValue(0);
+    h.fund.mockRejectedValueOnce(new Error("friendbot-failed"));
     red(bien());
     const { r, sellar } = await cargar();
     expect(await r.chequearAntesDeSellar()).toBe(false);
+    // La carga sola se intentó antes de decir nada.
+    expect(h.fund).toHaveBeenCalledTimes(1);
     expect(frase()).toBe("Tu cuenta no tiene saldo para sellar.");
     expect(boton().textContent).toBe("Cargar saldo de prueba");
     expect(caja().botones().map((b) => b.textContent)).toEqual(["Seguir sin sello"]);
@@ -669,6 +686,26 @@ describe("caso 4: sin saldo", () => {
     await esperar(() => expect(boton().textContent).toBe("Sellar la lista"));
     expect(visible()).toBe(false);
     expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("con una cuenta de Google en Prueba (paga Pollar), la cuenta en cero se carga de fondo, sin caja ni freno (#625)", async () => {
+    h.xlmBalance.mockResolvedValue(0);
+    h.fund.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
+    red(bien());
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    await esperar(() => expect(h.fund).toHaveBeenCalledWith(DIR));
+    expect(visible()).toBe(false);
+    expect(boton().textContent).toBe("Sellar la lista");
+  });
+
+  it("con una cuenta de Google en Prueba y saldo de sobra, no se carga nada", async () => {
+    h.xlmBalance.mockResolvedValue(10_000);
+    red(bien());
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    await new Promise((x) => setTimeout(x, 50));
+    expect(h.fund).not.toHaveBeenCalled();
   });
 
   it("el patrocinador sin saldo en testnet (el sello de verdad lo dijo): la salida es cargar saldo de prueba", async () => {
