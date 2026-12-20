@@ -42,10 +42,15 @@ describe("la portada con el ingreso propio", () => {
   });
 
   it("al entrar desde la portada la dirección pasa a la herramienta, y desde otra pestaña de la herramienta no se toca", () => {
-    expect(direccionAlEntrar("")).toBe("#sortear");
-    expect(direccionAlEntrar("#")).toBe("#sortear");
-    expect(direccionAlEntrar("#sortear")).toBeNull();
-    expect(direccionAlEntrar("#mis-sorteos")).toBeNull();
+    expect(direccionAlEntrar("", true)).toBe("#sortear");
+    expect(direccionAlEntrar("#", true)).toBe("#sortear");
+    expect(direccionAlEntrar("#sortear", true)).toBeNull();
+    expect(direccionAlEntrar("#mis-sorteos", true)).toBeNull();
+  });
+
+  it("en Prueba, donde se entra por el proveedor, la dirección no cambia aunque la bandera esté prendida (#647)", () => {
+    expect(direccionAlEntrar("", false)).toBeNull();
+    expect(direccionAlEntrar("#", false)).toBeNull();
   });
 });
 
@@ -57,6 +62,8 @@ describe("dónde se usa, detrás de la bandera", () => {
     const main = leer("src/main.ts");
     expect(main.match(new RegExp(String.raw`if \(${BANDERA} && ingresoPropioEn\(network\.name\)\) portadaSinPrometerGoogle\(document, t\);`, "g"))?.length).toBe(2);
     expect(main).toMatch(new RegExp(String.raw`if \(${BANDERA} && a && pidio\) \{`));
+    // La dirección cambia solo en la red donde vale el ingreso propio: en Prueba, no.
+    expect(main).toContain("const destino = direccionAlEntrar(location.hash, ingresoPropioEn(network.name));");
   });
 
   it("la franja del cupón tampoco promete Google ni repite los términos", () => {

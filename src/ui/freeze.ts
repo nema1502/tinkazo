@@ -40,7 +40,7 @@ import { entornoDeAhora, grandeAlSellar } from "./vista-grande";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
 import type { OpcionDeJuego } from "./espera";
 import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, estadoDeLaCuenta, frenarPorOtraRed, openPicker } from "./wallet-ui";
-import { ETIQUETA_PROPIA, anotarSelloEnCurso, anotarToqueQueEspera, decirJuntoALaTecla, esSesionPropia, hacerDeLaTecla, ingresoPropioEn, pintarLaTecla, teclaDe, tocarLaTecla, type DatosDeLaTecla } from "../ingreso/tecla";
+import { ETIQUETA_PROPIA, ajustarLaLineaDePerdida, anotarSelloEnCurso, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, esSesionPropia, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, pintarLaTecla, teclaDe, tocarLaTecla, type DatosDeLaTecla } from "../ingreso/tecla";
 import type { AccionError } from "./error-accion";
 import { cerrarLista, guardarBorrador, olvidarBorrador, parseNames, setList } from "./participants";
 import { contar as contarPersonas, cuentaParaMostrar, renumerarSufijos, seCuentaPorPersona } from "../participaciones";
@@ -1052,7 +1052,15 @@ export function refreshFreezeLabel(): void {
   btn.textContent = textoDeLaTecla(btn.dataset.i);
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") llaveDelSello?.pintarElBoton(btn as HTMLButtonElement);
   // Con el ingreso propio, la tecla dice antes del toque lo que va a pasar (`src/ingreso/tecla.ts`).
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) pintarLaTecla(btn, teclaDe(datosDeLaTecla()), getLang() === "en" ? "en" : "es");
+  // Un sello de esta lista que quedó en duda manda: la tecla pregunta por él (la ruta 9) antes que cualquier otra cosa, también si este
+  // aparato ya no tiene su llave.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) {
+    const datos = datosDeLaTecla();
+    const tecla = teclaDe(datos);
+    pintarLaTecla(btn, tecla !== null && currentSession() !== null && algoDeLaListaSinResolver() ? null : tecla, getLang() === "en" ? "en" : "es");
+    // La línea de la llave perdida sigue a la tecla recién pintada, y se va cuando el aparato vuelve a estar listo (#608).
+    ajustarLaLineaDePerdida(datos.llave, getLang() === "en" ? "en" : "es");
+  }
 }
 document.addEventListener(AVISO_ALCANZAN, refreshFreezeLabel);
 
@@ -1135,6 +1143,31 @@ function hayLaLlaveDeQuienEsta(): boolean {
   }
 }
 
+/** Si este aparato guarda una cuenta de sellar de quien está adentro, se pueda sellar con ella ahora o no. Nunca lanza. */
+function quedaLaCuentaDeQuienEsta(): boolean {
+  try {
+    return hayCuentaGuardada(redDeLaPagina(), localStorage, currentSession()?.address ?? null);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Con el ingreso propio: la tecla dijo Sellar con la llave de este aparato y, antes del toque, esa llave se fue (otra pestaña la olvidó
+ * porque el servicio la dijo perdida, #608). El toque no hace otra cosa que la que la tecla mostraba: no abre preparar el aparato, ni
+ * la cuenta del proveedor, ni el aviso del navegador. La tecla se vuelve a pintar y la línea junto a ella dice por qué. Un toque que
+ * espera para seguir solo no entra acá: ese es de Sellar. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function laTeclaPerdioLaLlave(): boolean {
+  const btn = document.getElementById("btn-freeze");
+  if (!btn || btn.dataset.momento !== undefined || btn.dataset.llaveCamino !== "llave" || enElMomento()) return false;
+  const datos = datosDeLaTecla();
+  if (datos.llave || teclaDe(datos) === null) return false;
+  refreshFreezeLabel();
+  decirJuntoALaTecla(lineaDeLaPerdida(btn), getLang() === "en" ? "en" : "es");
+  return true;
+}
+
 /** Con el ingreso propio: la lista de campaña que el sello reconoció aunque la tecla no la viera (la sala en otra pestaña). */
 let listaDeCampanaVista: string | null = null;
 
@@ -1178,6 +1211,12 @@ function sinCaminoPropio(opciones: OpcionesDeSellado): void {
     // Con su código, como cuando el toque esperó lo de la llave y no llegó (`esperarLaLlaveDelSello`).
     avisarError("SITIO-04", "sellar", undefined, "#llave-espera");
     void bajarLaLlaveDelSello(true);
+    return;
+  }
+  // Este aparato ya no tiene la cuenta de quien está adentro: un toque que esperaba para seguir solo y, mientras tanto, otra pestaña la
+  // olvidó por perdida (#608). No es que el servicio no conteste: la línea junto a la tecla dice por qué, y ninguna pantalla se abre.
+  if (!quedaLaCuentaDeQuienEsta()) {
+    decirJuntoALaTecla(lineaDeLaPerdida(document.getElementById("btn-freeze")), en ? "en" : "es");
     return;
   }
   lp.mostrarFallo("F3", { ...llaveDelSello.accionesSinLista($("btn-freeze")), sellar: () => void freeze(), otraForma: () => void freeze({ sinLlave: true } as OpcionesDeSellado) });
@@ -1316,7 +1355,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   if (faltaResponderLasComas()) return;
   // Con el ingreso propio, si la tecla dice otra cosa que Sellar (Dejá tu cuenta lista, los sorteos del mes, Sumar sorteos), su
   // toque hace eso, que es lo que la persona leyó antes de tocar. Nada nuevo aparece al sellar.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && tocarLaTecla(datosDeLaTecla(), getLang() === "en" ? "en" : "es")) return;
+  // Con un sello de esta lista en duda, el toque pregunta por él primero (la ruta 9): la tecla tampoco dice otra cosa.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !(currentSession() !== null && laListaQuedoSinResolver()) && (laTeclaPerdioLaLlave() || tocarLaTecla(datosDeLaTecla(), getLang() === "en" ? "en" : "es"))) return;
   sellandoYa = true;
   marcarTocoSellar(true);
   // Con el ingreso propio, el ingreso sabe que empezó el momento del sorteo: no ofrece ni cambia nada hasta la lista siguiente.
@@ -1456,6 +1496,19 @@ function laListaQuedoSinResolver(): boolean {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   try {
     renumerarLaLista();
+  } catch {
+    return false;
+  }
+  return algoDeLaListaSinResolver();
+}
+
+/**
+ * Lo mismo que `laListaQuedoSinResolver`, sin volver a numerar la lista: lo usa la pintada de la tecla, que corre mientras la persona
+ * escribe y no puede mover el cursor. Nunca lanza.
+ */
+function algoDeLaListaSinResolver(): boolean {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  try {
     let mia: string | null = null;
     try {
       mia = pestanaGuardada(sessionStorage);

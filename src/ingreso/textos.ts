@@ -56,6 +56,12 @@ const ES = {
   inNoAbrio: "No pudimos abrir esto. Revisá tu conexión y probá de nuevo.",
   inSesionTermino: "Tu sesión terminó. Entrá de nuevo para sellar.",
   inRetomandoTarda: "Tu cuenta tarda en volver. Podés probar de nuevo o armar la lista mientras tanto.",
+  // La llave de este aparato quedó marcada perdida desde otro aparato: se dice al abrir la herramienta, antes del toque (#608).
+  inPerdidaCelular: "Este celular ya no puede sellar. Podés prepararlo otra vez.",
+  inPerdidaCompu: "Esta compu ya no puede sellar. Podés prepararla otra vez.",
+  // Lo mismo cuando la tecla ofrece otra cosa que preparar el aparato (Ahora no, o un aparato sin bloqueo de pantalla).
+  inPerdidaCelularSola: "Este celular ya no puede sellar.",
+  inPerdidaCompuSola: "Esta compu ya no puede sellar.",
   // Recibir mis sorteos del mes, junto a la tecla.
   inRecibiendo: "Pidiendo tus sorteos del mes…",
   inRegaloListo: "Listo. Ya tenés tus sorteos del mes.",
@@ -80,6 +86,8 @@ const ES = {
   inPorUnir: "Algunos de tus sorteos de antes están en tu cuenta de siempre.",
   // El resultado: pagar un premio.
   inPagarConTuCuenta: "El premio se paga desde tu cuenta de Google.",
+  // El resultado: la cuenta que paga tarda en volver, con Probar de nuevo y el botón que la elige.
+  inPagarTarda: "Tu cuenta de Google tarda en abrir. Podés probar de nuevo o elegirla.",
   // Quien ganó un premio y está adentro con el ingreso propio.
   inPremioConTuCuenta: "Tu premio llega a tu cuenta de Google.",
 } as const;
@@ -128,6 +136,10 @@ const EN: Readonly<Record<ClaveDelIngreso, string>> = {
   inNoAbrio: "We could not open this. Check your connection and try again.",
   inSesionTermino: "Your session ended. Sign in again to seal.",
   inRetomandoTarda: "Your account is taking a while to come back. You can try again or build the list meanwhile.",
+  inPerdidaCelular: "This phone can no longer seal. You can set it up again.",
+  inPerdidaCompu: "This computer can no longer seal. You can set it up again.",
+  inPerdidaCelularSola: "This phone can no longer seal.",
+  inPerdidaCompuSola: "This computer can no longer seal.",
   inRecibiendo: "Getting your draws for this month...",
   inRegaloListo: "Done. You have your draws for this month.",
   inRegaloYa: "You already got this month's draws.",
@@ -144,6 +156,7 @@ const EN: Readonly<Record<ClaveDelIngreso, string>> = {
   inAbrirLaDeAntes: "Choose my usual account",
   inPorUnir: "Some of your earlier draws are in your usual account.",
   inPagarConTuCuenta: "The prize is paid from your Google account.",
+  inPagarTarda: "Your Google account is taking a while to open. You can try again or choose it.",
   inPremioConTuCuenta: "Your prize goes to your Google account.",
 };
 

@@ -1557,3 +1557,61 @@ describe("con el ingreso propio, un toque que espera para seguir solo", () => {
     }
   });
 });
+
+describe("la lectura del estado de la llave con la cuenta del proveedor (#608)", () => {
+  it("si la lectura falla, se vuelve a intentar con la página quieta pasado un rato, y la que salió no se repite", async () => {
+    let lecturas = 0;
+    let sale = false;
+    h.lp = { ...llaveFalsa(), refrescarMisCuentas: async () => (lecturas++, sale) };
+    let ahora = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => ahora);
+    try {
+      const m = await import("./llave-sello");
+      const mirar = async (): Promise<void> => {
+        m.caminoDelBoton(boton(), () => undefined);
+        await new Promise((r) => setTimeout(r, 0));
+      };
+      await mirar();
+      await mirar();
+      expect(lecturas).toBe(1);
+      // Falló: enseguida no se vuelve a pedir, pero pasado el freno sí.
+      await mirar();
+      expect(lecturas).toBe(1);
+      ahora += m.REINTENTO_DEL_ESTADO_MS + 1;
+      sale = true;
+      await mirar();
+      expect(lecturas).toBe(2);
+      // Salió: no se vuelve a leer en esta página.
+      ahora += m.REINTENTO_DEL_ESTADO_MS + 1;
+      await mirar();
+      expect(lecturas).toBe(2);
+    } finally {
+      vi.mocked(Date.now).mockRestore();
+    }
+  });
+});
+
+describe("otra pestaña olvida la cuenta de este aparato (#608)", () => {
+  it("la tecla de esta pestaña se vuelve a pintar enseguida y, si pasó a Preparar, la línea junto a ella dice por qué", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = await import("./llave-sello");
+      let pintadas = 0;
+      // La página de verdad repinta la tecla con lo que dice el aparato: sin la cuenta, Preparar.
+      const repintar = deEstaPrueba(() => {
+        pintadas++;
+        if (!localStorage.getItem("tinkazo.llave.testnet.cuentas")) boton().dataset.momento = "preparar";
+      });
+      m.caminoDelBoton(boton(), repintar);
+      const antes = localStorage.getItem("tinkazo.llave.testnet.cuentas");
+      const pintadasAntes = pintadas;
+      localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+      window.dispatchEvent(new StorageEvent("storage", { key: "tinkazo.llave.testnet.cuentas", oldValue: antes, newValue: null }));
+      expect(pintadas).toBeGreaterThan(pintadasAntes);
+      expect(boton().dataset.momento).toBe("preparar");
+      expect(document.getElementById("llave-espera")?.textContent).toMatch(/ya no puede sellar\. Podés preparar(lo|la) otra vez\.$/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

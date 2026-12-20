@@ -570,6 +570,10 @@ interface FormularioGuardado {
   retener: () => boolean;
   /** Si el pago de ese premio quedó en duda (no se sabe si salió). */
   enDuda: () => boolean;
+  /** Si el pago de ese premio todavía necesita la cuenta que paga: se está mandando o quedó en duda. Pagado, ya no. */
+  enUso: () => boolean;
+  /** La billetera con que se armó este formulario, si ya se sabe: con ella se mira un pago en camino aunque la página tenga otra. */
+  billetera: () => Billetera | null;
   reabrir: () => void;
 }
 
@@ -977,6 +981,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       form,
       retener: () => ocupado || enDuda !== null || hecho,
       enDuda: () => enDuda !== null,
+      enUso: () => !hecho && (ocupado || enDuda !== null),
+      billetera: () => depsDeLaCuenta?.billetera ?? enDuda?.deps.billetera ?? null,
       reabrir: () => {
         alCambiarDeIdioma(pintar, form);
         pintar();
@@ -1127,6 +1133,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
         ocupado = false;
         pintarSola();
         pintarAcciones();
+        // El formulario se cerró mientras se pagaba: el panel se entera de que el pago terminó, aunque no haya salido.
+        if (caja.firstElementChild !== form) alCambiar?.();
       }
     };
     form.addEventListener("submit", (e) => {
@@ -1146,12 +1154,14 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
    * todavía puede entrar (de otra pestaña o de antes de recargar). Solo mira: no arma, no firma ni manda nada.
    */
   manejador.sinConfirmar = async (fila) => {
-    if (guardados.get(fila.puesto)?.enDuda()) return true;
+    const guardado = guardados.get(fila.puesto);
+    if (guardado?.enDuda()) return true;
     // Sin pagar con Google en la red principal no hay marca que mirar: no se carga la billetera para saberlo.
     if (!ctx.dependencias && (ctx.red !== "mainnet" || !pagarConGoogle())) return false;
     let billetera: Billetera | null;
     try {
-      billetera = ctx.dependencias ? (await ctx.dependencias()).billetera : await billeteraActiva();
+      // La billetera con que se armó el pago de esa fila, si la hay: la página pudo volver a otra cuenta mientras tanto.
+      billetera = guardado?.billetera() ?? (ctx.dependencias ? (await ctx.dependencias()).billetera : await billeteraActiva());
     } catch {
       return false;
     }
@@ -1164,6 +1174,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       return true;
     }
   };
+  manejador.enUso = (fila) => guardados.get(fila.puesto)?.enUso() ?? false;
   return manejador;
 }
 

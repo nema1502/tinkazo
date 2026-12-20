@@ -9,6 +9,7 @@ import { isMuted, toggleSound } from "../sound";
 import { LAST_DRAWS, drawRow, feeCovered, fmtBalance, initialOf, kindText, moneyLine, shortAddr } from "./account-model";
 import { CLAVES_DE_VIA, ocultarCorreo, viaDe } from "./cuenta-estado";
 import type { Entry } from "./history";
+import { faltanLugaresDe } from "./lugares-por-ver";
 import { contextoHorizon, revisarCarga } from "../stellar/carga";
 import { leerCuenta } from "../stellar/cuenta-api";
 import { modoDeRampa, planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
@@ -684,7 +685,8 @@ function drawsHtml(list: Entry[]): string {
   if (list.length === 0) return `${head}<p class="acct-empty">${esc(t("acctEmpty"))}</p></section>`;
   const rows = list
     .slice(0, LAST_DRAWS)
-    .map(drawRow)
+    // El sorteo en pantalla con lugares por mostrar no ofrece su comprobante, que nombra a todos (issue #641).
+    .map((e) => (faltanLugaresDe(e) ? { ...drawRow(e), proof: null } : drawRow(e)))
     .map((r) => {
       const proof = r.proof
         ? `<a class="acct-proof" href="${esc(r.proof)}" target="_blank" rel="noopener" aria-label="${esc(t("acctProofOf").replace("{sorteo}", r.title))}">${esc(t("histProof"))} ↗</a>`

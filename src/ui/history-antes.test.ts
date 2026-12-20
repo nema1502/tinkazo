@@ -229,6 +229,26 @@ describe("la vuelta de la revisión de Mis sorteos", () => {
     expect(hist.historyOf(TK).map((e) => e.id)).toEqual(["11"]);
   });
 
+  it("Borrar anota la hora corregida, la misma de cada sello: con el reloj del aparato atrasado, lo sellado antes de Borrar no reaparece (#647)", async () => {
+    // El reloj del aparato va diez minutos atrasado: la hora corregida le suma eso, y con ella se anota cada sello.
+    const atraso = 600;
+    vi.doMock("../stellar/hora-de-la-red", async (orig) => ({ ...(await orig<typeof import("../stellar/hora-de-la-red")>()), ahoraEnLaRed: () => Date.now() / 1000 + atraso }));
+    try {
+      const hist = await conFilas();
+      (await import("../ingreso/las-de-antes")).ponerLoDeAntes(TK, { cuentas: [G], marcas: [] });
+      // Sellado con su cuenta de antes cinco minutos antes de Borrar, en la hora corregida: el reloj del aparato todavía no llegó ahí.
+      hist.remember({ listHash: "ff", count: 2, numWinners: 1, round: 103, prize: "", names: ["Ana", "Beto"], winners: ["Ana"], organizer: G, sealedAt: Math.floor(Date.now() / 1000) + atraso - 300, id: "14" });
+      expect(hist.historyOf(TK).map((e) => e.id)).toContain("14");
+      hist.forget(TK);
+      expect(hist.historyOf(TK)).toEqual([]);
+      // Lo que su cuenta de antes selle después de Borrar, en esa misma hora, sí se ve.
+      hist.remember({ listHash: "gg", count: 2, numWinners: 1, round: 104, prize: "", names: ["Ana", "Beto"], winners: ["Ana"], organizer: G, sealedAt: Math.floor(Date.now() / 1000) + atraso + 5, id: "15" });
+      expect(hist.historyOf(TK).map((e) => e.id)).toEqual(["15"]);
+    } finally {
+      vi.doUnmock("../stellar/hora-de-la-red");
+    }
+  });
+
   it("Borrar con la cuenta del proveedor a la que se siguió desde el ingreso propio borra también lo de la sesión propia, y nada de otra cuenta", async () => {
     const hist = await conFilas();
     const { network } = await import("../stellar/config");

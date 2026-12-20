@@ -29,7 +29,7 @@ import { crearChip } from "./cuenta-chip";
 import { MARCA_INGRESAR, MARCA_PRACTICAR, type EstadoCuenta, claveDelAviso, estadoCuenta } from "./cuenta-estado";
 import { errorDeCodigo } from "./ingreso-errores";
 import { mirarLaSesionCon } from "./sesion-sin-billetera";
-import { retomarLaQuePagaCon } from "./cuenta-que-paga";
+import { type ParaLaQuePaga, retomarLaQuePagaCon } from "./cuenta-que-paga";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
 import { type PasoDelIngreso, type TituloDelAviso, ofrecerPractica, ofrecerSalida, tituloDelAviso } from "./ingreso-plan-b";
 import { montarAbrirAfuera } from "./abrir-afuera";
@@ -147,7 +147,7 @@ export const currentSession = (): Session | null => session;
 // Con el ingreso propio (#557), quien decide si graba el sorteo el servicio sabe leer la sesión sin bajar esta página.
 if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) mirarLaSesionCon(currentSession, () => liteMod?.activeWallet() ?? null);
 // Y el panel de pagos del resultado sabe retomar, sin ventana, la cuenta del proveedor que paga (`cuenta-que-paga.ts`).
-if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomarLaQuePagaCon({ hay: () => sesionPropiaAdentro() && !conectando && hasPollarKey(network.name) && quedoElGoogleDelProveedor(), retomar: retomarLaQuePagaSinVentana });
+if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomarLaQuePagaCon({ hay: () => sesionPropiaAdentro() && !conectando && hasPollarKey(network.name) && quedoElGoogleDelProveedor(), retomar: retomarLaQuePagaSinVentana, volver: volverALaPropiaTrasPagar, esLaRetomada: (cuenta) => retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta });
 
 /**
  * El ingreso propio (`VITE_INGRESO_PROPIO`, #557), detrás del literal de la bandera: apagada, el armado borra todo esto y el sitio
@@ -202,35 +202,136 @@ function alPremioPorElProveedor(): boolean {
  * antes de quien está adentro (`esSuya`): en una compu compartida puede ser de otra persona, y entonces nada cambia. Con ella, la página
  * queda con la cuenta del proveedor, como cuando se sigue por ella (`seguirPorElProveedor`), y la sesión propia queda guardada. Devuelve
  * la dirección, o null. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ *
+ * La cuenta de la página nunca cambia con un sorteo en marcha (docs/ux.md, principio 9): solo con el resultado del panel que la pidió a
+ * la vista, o con la página quieta, y solo si alguna fila todavía la espera (`para`). Una cuenta que llega tarde, cuando ya nadie la
+ * espera, no se pone. Tampoco se anota que se siguió por el proveedor: es solo para pagar, y al recargar entra la sesión propia.
  */
-async function retomarLaQuePagaSinVentana(esSuya: (cuenta: string) => boolean): Promise<string | null> {
+async function retomarLaQuePagaSinVentana(esSuya: (cuenta: string) => boolean, para?: ParaLaQuePaga): Promise<string | null> {
   if (!sesionPropiaAdentro() || conectando || !hasPollarKey(network.name) || !quedoElGoogleDelProveedor()) return null;
   const persona = session?.address ?? null;
-  const sigueIgual = (): boolean => sesionPropiaAdentro() && !conectando && session?.address === persona;
+  if (persona === null) return null;
+  const sigueIgual = (): boolean => sesionPropiaAdentro() && !conectando && session?.address === persona && (para === undefined || (para.sigue() && sinSorteoEnMarcha(para)));
+  if (!sigueIgual()) return null;
   const red = network.name === "mainnet" ? "mainnet" : "testnet";
   try {
     const { pollarConfigured, pollarWallet } = await import("../stellar/wallet-pollar");
     if (!pollarConfigured()) return null;
     const address = await pollarWallet.restore();
-    // Mientras se retomaba pudo salir, entrar otra persona o abrirse otra cuenta: entonces no se toca nada.
+    // Mientras se retomaba pudo salir, entrar otra persona, abrirse otra cuenta, empezar otro sorteo o dejar de esperarla: entonces no
+    // se toca nada.
     if (!address || !esSuya(address) || !sigueIgual()) return null;
     const { setActiveWallet } = await lite();
     if (!sigueIgual()) return null;
     setActiveWallet(pollarWallet);
-    anotarPorElProveedor(red);
     anotarLaCuentaDelProveedor(red, address);
     saveSessionKind("google", network.name);
     const prof = pollarWallet.profile();
     session = { kind: "external", label: pollarWallet.label, address, ...(prof ? { name: prof.name, avatar: prof.avatar, mail: prof.mail } : {}), aMano: false };
+    retomadaParaPagar = { cuenta: address, persona, ...(para ? { esElResultado: () => para.esElResultado() } : {}) };
     render();
     refreshFreezeLabel();
     precargarSello();
     revisarLaCuentaOficial("retomar");
-    if (!prof) esperarPerfil(pollarWallet);
+    // El perfil que llega tarde es de esta cuenta: si la página ya volvió a la sesión propia, no se le pone a ella.
+    if (!prof) esperarPerfil(pollarWallet, 0, address);
     return address;
   } catch {
     return null;
   }
+}
+
+/**
+ * Sin un sorteo en marcha que no sea el del panel: ni un sello ni un toque de Sellar que espera, ni otra lista sellada. El resultado del
+ * panel que pagó (`esElResultado`) no cuenta: es donde se paga.
+ */
+const sinSorteoEnMarcha = (para: Pick<ParaLaQuePaga, "esElResultado"> | undefined): boolean => !enElMomento() || (para !== undefined && para.esElResultado());
+
+/**
+ * La cuenta del proveedor que se retomó sin ventana para pagar un premio (`retomarLaQuePagaSinVentana`), mientras sigue en la página:
+ * cuál es, de qué persona de la sesión propia (su clave) y cómo saber si el sorteo de la página sigue siendo el del panel que pagó.
+ */
+let retomadaParaPagar: { cuenta: string; persona: string; esElResultado?: () => boolean } | null = null;
+
+/** La vuelta espera a que la página quede quieta (`volverALaPropiaTrasPagar`). */
+let volverAlQuedarQuieta = false;
+const alQuedarQuietaParaVolver = (): void => {
+  document.removeEventListener("tinkazo:paso", alQuedarQuietaParaVolver);
+  document.removeEventListener(AVISO_QUIETA, alQuedarQuietaParaVolver);
+  volverAlQuedarQuieta = false;
+  volverALaPropiaTrasPagar();
+};
+
+/**
+ * Terminado el pago con la cuenta retomada, o cerrado sin pagar (`cuenta-que-paga.ts`): la página vuelve sola a la sesión propia (#647).
+ * Pasa de una cuenta a la otra sin quedar vacía, así la pantalla no cambia: el resultado sigue a la vista. La cuenta del proveedor
+ * queda guardada en el navegador, sin salir de ella, para el próximo pago. Solo si la cuenta de la página sigue siendo la que se
+ * retomó para pagar.
+ *
+ * - Con un sorteo en marcha que no es el del panel (un sello, un toque de Sellar que espera u otra lista sellada) no cambia nada:
+ *   espera a que la página quede quieta (`tinkazo:paso` o `AVISO_QUIETA`), como la salida de otra pestaña, y entonces mira otra vez.
+ * - Solo pone la sesión propia guardada si es de la misma persona que pagó. Si salió, o en otra pestaña entró otra persona, la cuenta
+ *   del proveedor sale de la página y queda la entrada: en una compu compartida nadie sigue con la cuenta de otra persona.
+ * - Si a la sesión propia de quien pagó ya no le queda tiempo, la página sigue con la cuenta que paga, como antes: nadie queda afuera
+ *   en medio del evento.
+ * - La vuelta no repite lo que se ofrece al abrir la herramienta (`sinOfrecer`).
+ *
+ * Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function volverALaPropiaTrasPagar(): void {
+  // Con el literal acá, el armado sin la bandera borra también el `import()` de la entrada aunque la función quedara.
+  if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
+  const r = retomadaParaPagar;
+  const red = network.name === "mainnet" ? "mainnet" : "testnet";
+  if (!r || conectando || sesionPropiaAdentro() || session?.address !== r.cuenta) return;
+  const sinSorteo = (): boolean => sinSorteoEnMarcha(r.esElResultado ? { esElResultado: r.esElResultado } : undefined);
+  /** Con un sorteo en marcha, la cuenta que paga sigue en la página hasta que quede quieta, y entonces se mira otra vez. */
+  const esperarLaPaginaQuieta = (): void => {
+    retomadaParaPagar = r;
+    if (volverAlQuedarQuieta) return;
+    volverAlQuedarQuieta = true;
+    document.addEventListener("tinkazo:paso", alQuedarQuietaParaVolver);
+    document.addEventListener(AVISO_QUIETA, alQuedarQuietaParaVolver);
+  };
+  if (!sinSorteo()) return esperarLaPaginaQuieta();
+  const esLaMisma = (): boolean => {
+    const guardada = sesionPropia(red, Date.now());
+    return guardada !== null && clavePersona(guardada) === r.persona;
+  };
+  /**
+   * La guardada es de quien pagó, pero ya no le queda tiempo para usarla: la página sigue con la cuenta que paga, como antes del cambio,
+   * y no queda sin nadie en medio del evento. Ya no vuelve sola.
+   */
+  const yaNoLeSirve = (): boolean => {
+    const cruda = sesionPropia(red, 0, undefined, false);
+    return cruda !== null && clavePersona(cruda) === r.persona && sesionPropia(red, Date.now(), undefined, false) === null;
+  };
+  /** La sesión propia guardada ya no es de quien pagó: la cuenta del proveedor sale de la página, sin cerrarla, y queda la entrada. */
+  const dejarLaEntrada = (): void => {
+    liteMod?.setActiveWallet(null);
+    session = null;
+    render();
+    refreshFreezeLabel();
+  };
+  retomadaParaPagar = null;
+  olvidarPorElProveedor(red);
+  if (yaNoLeSirve()) return;
+  if (!esLaMisma()) return dejarLaEntrada();
+  void (ingresoPropio ? Promise.resolve(ingresoPropio) : import("../ingreso/entrada")).then(
+    (m) => {
+      ingresoPropio = m;
+      // Mientras bajaba: salió, entró otra cuenta o se está entrando. Entonces no se toca nada.
+      if (conectando || session?.address !== r.cuenta) return;
+      // Mientras bajaba pudo empezar un sello o un toque de Sellar: tampoco cambia nada, ni sale la cuenta, hasta la página quieta.
+      if (!sinSorteo()) return esperarLaPaginaQuieta();
+      if (yaNoLeSirve()) return;
+      if (!esLaMisma()) return dejarLaEntrada();
+      liteMod?.setActiveWallet(null);
+      // Es la vuelta después de un pago, no una apertura de la herramienta: lo que se ofrece al abrirla no se repite entre premios.
+      m.retomar(puenteDelIngreso(), { sinOfrecer: true });
+    },
+    () => undefined,
+  );
 }
 
 /** El puente que usa el ingreso propio para tocar la página. */
@@ -282,6 +383,9 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
  */
 function seguirPorElProveedor(soloGoogle = false): void {
   const propia = sesionPropiaAdentro();
+  // La cuenta que se elige acá es de la persona: no vuelve sola a la sesión propia como la retomada para pagar. Con la retomada en la
+  // página no hay nada que elegir (`entrar` no abre nada con alguien adentro): la vuelta queda, y el pago de la fila lo abre el panel.
+  if (propia) retomadaParaPagar = null;
   const red = network.name === "mainnet" ? "mainnet" : "testnet";
   if (!entraConGoogle()) {
     void openPicker({ otras: true });
@@ -1143,18 +1247,21 @@ async function restorePollar(alTardar: () => void): Promise<void> {
   }
 }
 
-/** Mira cada tanto si llegó el perfil de la cuenta retomada: hasta ~15 s, y sin tocar nada más que la cabecera. */
-function esperarPerfil(wallet: { profile: () => { name: string; avatar: string; mail: string } | null }, intento = 0): void {
+/**
+ * Mira cada tanto si llegó el perfil de la cuenta retomada: hasta ~15 s, y sin tocar nada más que la cabecera. Con `para`, solo
+ * mientras la cuenta de la página siga siendo esa: el perfil de una cuenta no se le pone a otra sesión.
+ */
+function esperarPerfil(wallet: { profile: () => { name: string; avatar: string; mail: string } | null }, intento = 0, para?: string): void {
   setTimeout(
     () => {
-      if (!session) return;
+      if (!session || (para !== undefined && session.address !== para)) return;
       const llego = wallet.profile();
       if (llego) {
         session = { ...session, name: llego.name, avatar: llego.avatar, mail: llego.mail };
         pintarCuenta();
         return;
       }
-      if (intento < 20) esperarPerfil(wallet, intento + 1);
+      if (intento < 20) esperarPerfil(wallet, intento + 1, para);
     },
     intento === 0 ? 1000 : 700,
   );
@@ -2484,13 +2591,14 @@ async function disconnect(): Promise<void> {
     if (ingresoPropio) ingresoPropio.salir();
     else await import("../ingreso/entrada").then((m) => m.salir()).catch(() => undefined);
   }
-  // Salir desde la cuenta del proveedor a la que se siguió desde el ingreso propio: sale también de la sesión propia guardada. Si no,
-  // al recargar volvería a estar adentro.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !eraPropia && session && ingresoPropioAca() && porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet")) {
+  // Salir desde la cuenta del proveedor a la que se siguió desde el ingreso propio, o que se retomó para pagar un premio: sale también
+  // de la sesión propia guardada. Si no, al recargar volvería a estar adentro.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !eraPropia && session && ingresoPropioAca() && (porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet") || retomadaParaPagar?.cuenta === session.address)) {
     olvidarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
     if (ingresoPropio) ingresoPropio.salir();
     else await import("../ingreso/entrada").then((m) => m.salir()).catch(() => undefined);
   }
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomadaParaPagar = null;
   const w = await lite();
   const wallet = w.activeWallet();
   if (wallet) await wallet.disconnect();

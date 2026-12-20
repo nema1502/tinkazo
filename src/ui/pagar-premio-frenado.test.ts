@@ -359,4 +359,69 @@ describe("la fila de esa persona en el panel", () => {
     });
     expect(await manejador.sinConfirmar?.(FILA)).toBe(false);
   });
+
+  it("si la página vuelve a otra cuenta, la fila mira el pago en camino con la cuenta del formulario: sigue Sin confirmar (#647)", async () => {
+    const dep = armar({ enCamino: () => true });
+    let deps: Dependencias = dep.deps;
+    const manejador = pagarPremioEn(contexto(dep, { dependencias: async () => deps }));
+    const caja = document.createElement("div");
+    document.body.append(caja);
+    manejador(FILA, caja, () => undefined, () => undefined);
+    await vi.waitFor(() => expect(q(caja, ".gan-explica").textContent).toBe(EN_CAMINO));
+    // La página volvió a la sesión propia: ya no hay billetera activa.
+    deps = { ...dep.deps, billetera: null };
+    expect(await manejador.sinConfirmar?.(FILA)).toBe(true);
+  });
+});
+
+/* ------------------------------------------- lo que el panel sabe para soltar la cuenta */
+
+describe("si el pago todavía necesita la cuenta que paga (#647)", () => {
+  it("un pago sin respuesta sigue en uso cuando avisa, y deja de estarlo cuando la red dice que no está", async () => {
+    const dep = armar({ pago: { estado: "incierto" } });
+    const caja = document.createElement("div");
+    document.body.append(caja);
+    const manejador = pagarPremioEn(contexto(dep));
+    const alTerminar: boolean[] = [];
+    manejador(FILA, caja, () => void alTerminar.push(manejador.enUso?.(FILA) ?? false), () => undefined);
+    expect(manejador.enUso?.(FILA)).toBe(false);
+    await vi.waitFor(() => expect(visible(botonCon(caja, "Pagar"))).toBe(true));
+    enviar(q<HTMLFormElement>(caja, "form"));
+    await vi.waitFor(() => expect(mensaje(caja)).toBe(DUDA));
+    expect(alTerminar).toEqual([true]);
+    expect(manejador.enUso?.(FILA)).toBe(true);
+    botonCon(caja, "Volver a mirar")?.click();
+    await vi.waitFor(() => expect(mensaje(caja)).toBe(NO_SALIO));
+    expect(manejador.enUso?.(FILA)).toBe(false);
+  });
+
+  it("un pago que salió ya no está en uso cuando avisa", async () => {
+    const dep = armar({ pago: { estado: "salio", hash: HASH } });
+    const caja = document.createElement("div");
+    document.body.append(caja);
+    const manejador = pagarPremioEn(contexto(dep));
+    expect(manejador.enUso).toBeTypeOf("function");
+    const alTerminar: boolean[] = [];
+    manejador(FILA, caja, () => void alTerminar.push(manejador.enUso?.(FILA) ?? true), () => undefined);
+    await vi.waitFor(() => expect(visible(botonCon(caja, "Pagar"))).toBe(true));
+    enviar(q<HTMLFormElement>(caja, "form"));
+    await vi.waitFor(() => expect(alTerminar).toHaveLength(1));
+    expect(alTerminar).toEqual([false]);
+  });
+
+  it("con el formulario cerrado mientras se paga, avisa al panel cuando el pago termina aunque no haya salido", async () => {
+    const dep = armar({ pago: { estado: "no-salio", motivo: "cancelado" } });
+    const caja = document.createElement("div");
+    document.body.append(caja);
+    const manejador = pagarPremioEn(contexto(dep));
+    const cambios: boolean[] = [];
+    manejador(FILA, caja, () => undefined, () => void cambios.push(manejador.enUso?.(FILA) ?? true));
+    await vi.waitFor(() => expect(visible(botonCon(caja, "Pagar"))).toBe(true));
+    enviar(q<HTMLFormElement>(caja, "form"));
+    // Cancelar mientras se manda.
+    caja.replaceChildren();
+    await vi.waitFor(() => expect(cambios).toHaveLength(1));
+    expect(cambios).toEqual([false]);
+    expect(dep.pagar).toHaveBeenCalledTimes(1);
+  });
 });

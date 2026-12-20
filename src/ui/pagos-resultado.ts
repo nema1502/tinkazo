@@ -1,7 +1,7 @@
 import { roundTime } from "../protocol/quicknet";
 import { app } from "../state";
 import { sinGrabar } from "../ensayo-modo";
-import { getLang, textos } from "../idioma";
+import { getLang, onLangChange, textos } from "../idioma";
 import { network } from "../stellar/config";
 import {
   activoDePagos,
@@ -17,7 +17,7 @@ import { currentSession } from "./wallet-ui";
 import { esSesionPropia, hacerDeLaTecla } from "../ingreso/tecla";
 import { textoDelIngreso } from "../ingreso/textos";
 import { loDeAntes } from "../ingreso/las-de-antes";
-import { hayLaQuePaga, retomarLaQuePaga } from "./cuenta-que-paga";
+import { esLaRetomadaParaPagar, hayLaQuePaga, retomarLaQuePaga, volverALaPropia } from "./cuenta-que-paga";
 
 /**
  * El panel de ganadores en la pantalla del resultado, para quien organiza.
@@ -45,6 +45,8 @@ export function destinoDeLaLista(raffleId: string, puesto: number): string | nul
 }
 
 export function mostrarPagosDelResultado(): void {
+  // El panel de la sesión propia de antes no sigue debajo del nuevo: suelta sus filas y la cuenta que paga.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) soltarElPanelPropio?.();
   const caja = document.getElementById("pagos-box");
   const { frozen, drawn } = app;
   if (!caja || !pagosActivos() || sinGrabar() || !frozen || !drawn || frozen.raffleId === undefined) return;
@@ -93,8 +95,23 @@ export function mostrarPagosDelResultado(): void {
   caja.style.display = "block";
 }
 
+/**
+ * Lo más que una fila espera a que vuelva la cuenta que paga (#647). Pasado esto dice qué pasó, con Probar de nuevo y el botón que
+ * abre la cuenta: nunca se queda en Un momento sin salida. Si la cuenta vuelve después y la fila sigue con ese aviso, abre su pago
+ * igual, sin otro toque. Si ya nadie la espera (la fila se cerró o se eligió otra cuenta), no se pone. Probar de nuevo la vuelve a
+ * esperar (la misma retoma si sigue en curso, o una nueva).
+ */
+export const TOPE_DE_LA_QUE_PAGA_MS = 8_000;
+
 /** Lo que espera a que entre la cuenta que paga, del panel de la sesión propia pintado por última vez. */
 let alEntrarLaQuePaga: (() => void) | null = null;
+
+/** Suelta el panel de la sesión propia pintado por última vez: sus filas, lo que oye y la cuenta que paga. */
+let soltarElPanelPropio: (() => void) | null = null;
+
+/** Vuelve a escribir, en el idioma nuevo, las líneas que el panel de la sesión propia escribió en sus filas. */
+let reescribirElPanelPropio: (() => void) | null = null;
+let oyendoElIdioma = false;
 
 /**
  * El panel con la sesión del ingreso propio (#557): esa sesión no tiene una cuenta que pague. Muestra el estado de cada ganador y
@@ -105,6 +122,16 @@ let alEntrarLaQuePaga: (() => void) | null = null;
  *   cuentas de antes, y abre el pago ahí mismo. Si no se puede, la fila dice cómo seguir, con el botón que abre la cuenta.
  * - Si no, debajo dice cómo seguir, con un botón que abre la cuenta para pagar (la misma puerta que la tecla). Cuando esa cuenta entra,
  *   con el mismo sorteo en la página, el panel se vuelve a pintar con Pagar premio, sin recargar.
+ * - La retoma es una sola para todas las filas: un toque en otra fila mientras tanto dice Un momento y espera su turno. Si tarda más
+ *   que `TOPE_DE_LA_QUE_PAGA_MS`, la fila lo dice, con Probar de nuevo y el botón que abre la cuenta. Si la cuenta llega igual con
+ *   ese aviso a la vista, la fila abre su pago.
+ * - Pagado el premio, o cerrado el pago sin pagar, y sin otra fila pagando, la página vuelve sola a la sesión propia (`volverALaPropia`),
+ *   con el resultado a la vista (#647). Un pago que se está mandando o que quedó en duda sigue con la cuenta que paga, aunque se cierre
+ *   su formulario: puede volver Pagar, y la fila no dice Pendiente por no poder mirarlo.
+ * - Cuando el panel sale de la página (el premio siguiente vacía la caja, o se pinta otro), suelta todas sus filas y la página vuelve
+ *   a la sesión propia: el sorteo siguiente nunca se sella con la cuenta que se retomó para pagar.
+ * - Si en la página entra la sesión propia de otra persona, el panel se vuelve a pintar para ella: sus cuentas de antes no son las de
+ *   quien estaba.
  *
  * Es el resultado: el momento del sorteo ya terminó. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
  */
@@ -114,75 +141,291 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
   if (!frozen || !drawn || frozen.raffleId === undefined || !sesion) return;
   if (alEntrarLaQuePaga) document.removeEventListener("tinkazo:sesion", alEntrarLaQuePaga);
   const raffleId = frozen.raffleId;
+  const persona = sesion.address;
+  /**
+   * Las filas que pasaron el tope y siguen con su aviso de que la cuenta tarda: si la retoma vuelve igual con la cuenta, abren su pago
+   * (`abrir`). Una fila que se cerró, o en la que se tocó otra cosa, ya no está.
+   */
+  const tardando = new Map<HTMLElement, { aviso: HTMLElement; abrir: (cuenta: string) => void }>();
+  const lasQueTardan = (): { aviso: HTMLElement; abrir: (cuenta: string) => void }[] => {
+    for (const [c, t] of tardando) if (c.firstElementChild !== t.aviso) tardando.delete(c);
+    return [...tardando.values()];
+  };
   const alEntrar = (): void => {
     const ahora = currentSession();
     const mismo = app.frozen?.raffleId === raffleId && app.drawn === drawn;
     if (mismo && (!ahora || esSesionPropia(ahora))) return;
+    // La cuenta retomada que llega tarde para las filas que tardaron: la abren ellas, sin volver a pintar el panel.
+    if (mismo && ahora && esLaRetomadaParaPagar(ahora.address) && lasQueTardan().length > 0) return;
     document.removeEventListener("tinkazo:sesion", alEntrar);
     if (alEntrarLaQuePaga === alEntrar) alEntrarLaQuePaga = null;
     if (mismo) mostrarPagosDelResultado();
   };
   alEntrarLaQuePaga = alEntrar;
   document.addEventListener("tinkazo:sesion", alEntrar);
-  const deAntes = loDeAntes(sesion.address).cuentas;
+  const deAntes = loDeAntes(persona).cuentas;
   const pagadoras = new Set<string>(cuentasQuePagan());
   for (const g of deAntes) pagadoras.add(g);
   const sorteoEn = roundTime(drawn.beacon.round);
   const activo = activoDePagos(network.name);
   const desde = sorteoEn - 600;
   const conLaGuardada = deAntes.length > 0 && hayLaQuePaga();
-  const idioma = getLang() === "en" ? "en" : "es";
-  /** La línea que dice cómo seguir, con el botón que abre la cuenta para pagar. */
-  const comoSeguir = (): HTMLParagraphElement => {
+  const idioma = (): "es" | "en" => (getLang() === "en" ? "en" : "es");
+  /** Lo que el panel escribió fuera de lo que pinta el panel de ganadores: al cambiar de idioma se vuelve a escribir, si sigue a la vista. */
+  const escritas = new Map<HTMLElement, () => void>();
+  const escribir = <T extends HTMLElement>(el: T, f: () => void): T => {
+    f();
+    escritas.set(el, f);
+    return el;
+  };
+  const reescribir = (): void => {
+    for (const [el, f] of escritas) {
+      if (el.isConnected) f();
+      else escritas.delete(el);
+    }
+  };
+  reescribirElPanelPropio = reescribir;
+  if (!oyendoElIdioma) {
+    oyendoElIdioma = true;
+    onLangChange(() => reescribirElPanelPropio?.());
+  }
+  /**
+   * La línea que dice cómo seguir, con el botón que abre la cuenta para pagar. En una fila, `alTocar` abre su pago si la cuenta que paga
+   * ya está en la página.
+   */
+  const comoSeguir = (alTocar: () => void = () => hacerDeLaTecla("abrir-proveedor")): HTMLParagraphElement => {
     const aviso = document.createElement("p");
     aviso.dataset.pagos = "sesion-propia";
-    aviso.textContent = textoDelIngreso("inPagarConTuCuenta", idioma);
+    const texto = document.createTextNode("");
     const seguir = document.createElement("button");
     seguir.type = "button";
     seguir.className = "ghost mini";
-    seguir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma);
-    seguir.addEventListener("click", () => hacerDeLaTecla("abrir-proveedor"));
-    aviso.append(" ", seguir);
-    return aviso;
+    seguir.addEventListener("click", alTocar);
+    aviso.append(texto, " ", seguir);
+    return escribir(aviso, () => {
+      texto.data = textoDelIngreso("inPagarConTuCuenta", idioma());
+      seguir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma());
+    });
   };
 
-  /** El pago de verdad, una vez retomada la cuenta que paga. */
+  /** El pago de verdad, una vez retomada la cuenta que paga. Queda para los toques siguientes, con lo que ya sabe de cada fila. */
   let real: ManejadorDePagar | null = null;
-  let retomando = false;
-  const pagar: ManejadorDePagar = Object.assign(
-    (fila: FilaPagable, cajaDeLaFila: HTMLElement, alTerminar: (yaEstaba?: boolean) => void, alCambiar?: () => void): void => {
-      if (real) return real(fila, cajaDeLaFila, alTerminar, alCambiar);
-      if (retomando) return;
-      if (cajaDeLaFila.firstElementChild) {
+  /** La retoma en curso, una sola para todas las filas. */
+  let enCurso: Promise<string | null> | null = null;
+  /** Las filas que esperan la retoma, cada una con su Un momento. */
+  const esperando = new Set<HTMLElement>();
+  /** Las filas con el pago abierto con la cuenta que paga. Sin ninguna (ni esperando), la página vuelve a la sesión propia. */
+  const pagando = new Map<HTMLElement, FilaPagable>();
+  const vigiladas = new WeakSet<HTMLElement>();
+  const esElMismo = (): boolean => app.frozen?.raffleId === raffleId && app.drawn === drawn;
+  /** El panel ya salió de la página (`soltarTodo`): lo que llegue tarde no toca nada. */
+  let suelto = false;
+  /**
+   * El panel vuelve a oír la cuenta que entra, también después de haber abierto un pago: con Elegir mi cuenta de Google se pinta con
+   * Pagar premio. Un panel que ya salió de la página no.
+   */
+  const volverAOir = (): void => {
+    if (suelto) return;
+    alEntrarLaQuePaga = alEntrar;
+    document.addEventListener("tinkazo:sesion", alEntrar);
+  };
+  /** La página ya está con una cuenta que paga (la retomada), y no con la sesión propia. */
+  const conLaQuePaga = (): boolean => {
+    const s = currentSession();
+    return s !== null && !esSesionPropia(s);
+  };
+  /**
+   * La fila deja de usar la cuenta que paga: si era la última, la página vuelve a la sesión propia. Con el pago mandándose o en duda
+   * no la suelta: ese formulario todavía puede pagar con ella, y lo que se lee de la fila (Sin confirmar) también la usa.
+   */
+  const soltar = (cajaDeLaFila: HTMLElement): void => {
+    const fila = pagando.get(cajaDeLaFila);
+    if (fila === undefined || real?.enUso?.(fila) === true) return;
+    pagando.delete(cajaDeLaFila);
+    if (pagando.size > 0 || esperando.size > 0) return;
+    volverALaPropia();
+  };
+  /** La sesión propia de otra persona entró en la página: este panel no es para ella, y se vuelve a pintar con lo suyo. */
+  const alCambiarDePersona = (): void => {
+    const ahora = currentSession();
+    if (!ahora || !esSesionPropia(ahora) || ahora.address === persona) return;
+    soltarTodo();
+    if (esElMismo()) mostrarPagosDelResultado();
+  };
+  document.addEventListener("tinkazo:sesion", alCambiarDePersona);
+  /** Lo primero del panel en la caja: cuando ya no está ahí, el panel salió de la página y se suelta todo (`soltarTodo`). */
+  let delPanel: Element | null = null;
+  const vigia = new MutationObserver(() => {
+    if (!delPanel || delPanel.parentElement !== caja) soltarTodo();
+  });
+  /**
+   * El panel sale de la página: suelta todas sus filas, deja de oír y la página vuelve a la sesión propia, aunque un pago siga en
+   * duda (lo que se mira de un pago en duda ya tiene su cuenta). Así el sorteo siguiente nunca se sella con la cuenta que se retomó.
+   */
+  const soltarTodo = (): void => {
+    if (suelto) return;
+    suelto = true;
+    vigia.disconnect();
+    document.removeEventListener("tinkazo:sesion", alEntrar);
+    document.removeEventListener("tinkazo:sesion", alCambiarDePersona);
+    if (alEntrarLaQuePaga === alEntrar) alEntrarLaQuePaga = null;
+    if (soltarElPanelPropio === soltarTodo) soltarElPanelPropio = null;
+    if (reescribirElPanelPropio === reescribir) reescribirElPanelPropio = null;
+    esperando.clear();
+    tardando.clear();
+    pagando.clear();
+    volverALaPropia();
+  };
+  soltarElPanelPropio = soltarTodo;
+  /** Cerrar el pago de una fila sin pagar (Cancelar, Escape u otro toque en Pagar premio) también la suelta. */
+  const vigilar = (cajaDeLaFila: HTMLElement): void => {
+    if (vigiladas.has(cajaDeLaFila)) return;
+    vigiladas.add(cajaDeLaFila);
+    new MutationObserver(() => {
+      if (!cajaDeLaFila.firstElementChild) soltar(cajaDeLaFila);
+    }).observe(cajaDeLaFila, { childList: true });
+  };
+  /** La línea de la fila mientras espera, o cuando la cuenta tarda. */
+  const linea = (clave: "inEspera" | "inPagarTarda"): HTMLParagraphElement => {
+    const p = document.createElement("p");
+    p.className = "note";
+    p.setAttribute("role", "status");
+    const texto = document.createTextNode("");
+    p.append(texto);
+    return escribir(p, () => (texto.data = textoDelIngreso(clave, idioma())));
+  };
+  /** La retoma en curso, o lo que llega primero: la cuenta (o null) o el tope. */
+  const conTope = (p: Promise<string | null>): Promise<string | null | "tope"> =>
+    new Promise((listo) => {
+      const reloj = setTimeout(() => listo("tope"), TOPE_DE_LA_QUE_PAGA_MS);
+      void p.then((cuenta) => {
+        clearTimeout(reloj);
+        listo(cuenta);
+      });
+    });
+  /**
+   * La retoma volvió cuando ninguna fila la esperaba (pasó el tope). Ya no pone la cuenta (`sigue`): si igual quedó puesta, nadie paga
+   * con ella y la página vuelve a la sesión propia.
+   */
+  const llegoSinNadie = (cuenta: string | null): void => {
+    if (suelto) return;
+    if (!cuenta) {
+      volverAOir();
+      return;
+    }
+    if (pagando.size === 0) volverALaPropia();
+  };
+
+  const pagarLaFila = (fila: FilaPagable, cajaDeLaFila: HTMLElement, alTerminar: (yaEstaba?: boolean) => void, alCambiar?: () => void): void => {
+    if (suelto) return;
+    /** Pagado: la fila suelta la cuenta que paga. Un pago en duda la sigue usando (`soltar`), hasta saber si salió. */
+    const terminar = (yaEstaba?: boolean): void => {
+      alTerminar(yaEstaba);
+      soltar(cajaDeLaFila);
+    };
+    /** El pago dejó de estar en duda, o terminó con el formulario cerrado: si ya no está abierto, la fila suelta la cuenta. */
+    const cambio = (): void => {
+      alCambiar?.();
+      if (!cajaDeLaFila.firstElementChild) soltar(cajaDeLaFila);
+    };
+    const abrirElPago = (pago: ManejadorDePagar): void => {
+      pagando.set(cajaDeLaFila, fila);
+      pago(fila, cajaDeLaFila, terminar, cambio);
+      vigilar(cajaDeLaFila);
+      // El toque cerró el pago que estaba abierto: esta fila ya no paga.
+      if (!cajaDeLaFila.firstElementChild) soltar(cajaDeLaFila);
+    };
+    /**
+     * El botón que abre la cuenta, en esta fila. Si la cuenta que paga ya está en la página (la trajo otra fila), no hay nada que elegir:
+     * abre el pago de esta fila, y la página sigue volviendo sola a la sesión propia.
+     */
+    const abrirLaCuenta = (): void => {
+      // La persona elige: la retoma que llegue tarde ya no abre esta fila.
+      tardando.delete(cajaDeLaFila);
+      if (!suelto && real && conLaQuePaga() && esElMismo()) {
         cajaDeLaFila.replaceChildren();
+        abrirElPago(real);
         return;
       }
-      retomando = true;
-      const espera = document.createElement("p");
-      espera.className = "note";
-      espera.setAttribute("role", "status");
-      espera.textContent = textoDelIngreso("inEspera", idioma);
-      cajaDeLaFila.replaceChildren(espera);
-      // El panel queda como está mientras se retoma y se abre el pago: no se vuelve a pintar encima.
-      document.removeEventListener("tinkazo:sesion", alEntrar);
-      void retomarLaQuePaga((g) => deAntes.includes(g)).then((cuenta) => {
-        retomando = false;
-        const mismo = app.frozen?.raffleId === raffleId && app.drawn === drawn;
-        if (!cuenta || !mismo) {
-          if (alEntrarLaQuePaga === alEntrar) document.addEventListener("tinkazo:sesion", alEntrar);
-          cajaDeLaFila.replaceChildren(comoSeguir());
-          return;
-        }
-        if (alEntrarLaQuePaga === alEntrar) alEntrarLaQuePaga = null;
-        pagadoras.add(cuenta);
-        const destinoDe = (puesto: number): string | null => destinoDeLaLista(String(raffleId), puesto);
-        real = pagarPremioEn({ red: network.name, raffleId: String(raffleId), premio: frozen.prize, activo, pagadoras, desde, destinoDe });
-        cajaDeLaFila.replaceChildren();
-        real(fila, cajaDeLaFila, alTerminar, alCambiar);
-      });
-    },
-    { sinConfirmar: async (fila: FilaPagable): Promise<boolean> => (real?.sinConfirmar ? real.sinConfirmar(fila) : false) },
-  );
+      hacerDeLaTecla("abrir-proveedor");
+    };
+    if (real && conLaQuePaga()) return abrirElPago(real);
+    if (esperando.has(cajaDeLaFila)) return;
+    if (cajaDeLaFila.firstElementChild) {
+      cajaDeLaFila.replaceChildren();
+      return;
+    }
+    // Solo para quien está adentro ahora, que es para quien se pintó el panel: con otra persona o sin nadie, nada se retoma.
+    const ahora = currentSession();
+    if (!ahora || !esSesionPropia(ahora) || ahora.address !== persona) {
+      cajaDeLaFila.replaceChildren(comoSeguir(abrirLaCuenta));
+      return;
+    }
+    esperando.add(cajaDeLaFila);
+    cajaDeLaFila.replaceChildren(linea("inEspera"));
+    // El panel queda como está mientras se retoma y se abre el pago: no se vuelve a pintar encima.
+    document.removeEventListener("tinkazo:sesion", alEntrar);
+    // Otra fila que toca mientras tanto espera esta misma retoma, y después abre su pago. La cuenta se pone solo si alguna fila
+    // todavía la espera, con este mismo sorteo en la página.
+    const para = { sigue: (): boolean => !suelto && (esperando.size > 0 || lasQueTardan().length > 0) && esElMismo(), esElResultado: esElMismo };
+    const retoma = (enCurso ??= retomarLaQuePaga((g) => deAntes.includes(g), para).then((cuenta) => {
+      enCurso = null;
+      const tardas = suelto ? [] : lasQueTardan();
+      tardando.clear();
+      if (cuenta && tardas.length > 0 && esElMismo() && conLaQuePaga()) {
+        // Llegó tarde, con filas que todavía dicen que tarda: abren su pago, y el panel queda como está.
+        document.removeEventListener("tinkazo:sesion", alEntrar);
+        for (const t of tardas) t.abrir(cuenta);
+      } else if (esperando.size === 0) llegoSinNadie(cuenta);
+      return cuenta;
+    }));
+    /** Con la cuenta que paga en la página: abre el pago de esta fila. */
+    const abrirConLaCuenta = (cuenta: string): void => {
+      if (alEntrarLaQuePaga === alEntrar) alEntrarLaQuePaga = null;
+      pagadoras.add(cuenta);
+      const destinoDe = (puesto: number): string | null => destinoDeLaLista(String(raffleId), puesto);
+      real ??= pagarPremioEn({ red: network.name, raffleId: String(raffleId), premio: frozen.prize, activo, pagadoras, desde, destinoDe });
+      cajaDeLaFila.replaceChildren();
+      abrirElPago(real);
+    };
+    void conTope(retoma).then((cuenta) => {
+      if (!esperando.delete(cajaDeLaFila)) return;
+      if (cuenta === "tope") {
+        // Sin ninguna fila esperando, el panel vuelve a oír la cuenta que entra: con Elegir mi cuenta de Google se pinta con Pagar premio.
+        if (esperando.size === 0) volverAOir();
+        const aviso = linea("inPagarTarda");
+        aviso.dataset.pagos = "tarda";
+        const probar = document.createElement("button");
+        probar.type = "button";
+        probar.className = "mini";
+        escribir(probar, () => (probar.textContent = textoDelIngreso("inProbar", idioma())));
+        probar.addEventListener("click", () => {
+          tardando.delete(cajaDeLaFila);
+          cajaDeLaFila.replaceChildren();
+          pagarLaFila(fila, cajaDeLaFila, alTerminar, alCambiar);
+        });
+        const elegir = document.createElement("button");
+        elegir.type = "button";
+        elegir.className = "ghost mini";
+        escribir(elegir, () => (elegir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma())));
+        elegir.addEventListener("click", abrirLaCuenta);
+        aviso.append(" ", probar, " ", elegir);
+        cajaDeLaFila.replaceChildren(aviso);
+        tardando.set(cajaDeLaFila, { aviso, abrir: abrirConLaCuenta });
+        return;
+      }
+      if (!cuenta || !esElMismo()) {
+        volverAOir();
+        cajaDeLaFila.replaceChildren(comoSeguir(abrirLaCuenta));
+        if (cuenta && pagando.size === 0 && esperando.size === 0) volverALaPropia();
+        return;
+      }
+      abrirConLaCuenta(cuenta);
+    });
+  };
+  const pagar: ManejadorDePagar = Object.assign(pagarLaFila, {
+    sinConfirmar: async (fila: FilaPagable): Promise<boolean> => (real?.sinConfirmar ? real.sinConfirmar(fila) : false),
+  });
 
   montarGanadores(caja, {
     red: network.name,
@@ -198,4 +441,6 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
   });
   if (!conLaGuardada) caja.append(comoSeguir());
   caja.style.display = "block";
+  delPanel = caja.firstElementChild;
+  vigia.observe(caja, { childList: true });
 }

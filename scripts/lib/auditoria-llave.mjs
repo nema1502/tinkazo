@@ -640,7 +640,18 @@ export async function auditarLaLlave(o) {
       F4c: async (ctx) => creacionQueFalla(ctx, "F4c", { guion: { crear: ["tope-activas"] } }),
       F5: async (ctx) => creacionQueFalla(ctx, "F5", { guion: { crear: ["nacimiento-falso"] } }),
       F5b: async (ctx) => selloQueFalla(ctx, "F5b", { sembrada: "alterada" }),
-      "F5b-perdida": async (ctx) => selloQueFalla(ctx, "F5b-perdida", { sembrada: true, guion: { sellar: ["llave-perdida"] } }),
+      // La cuenta marcada perdida entre la lectura y el toque (#608): ninguna pantalla encima. El motivo va en la línea de arriba de la
+      // tecla, con Preparar este celular (o esta compu).
+      "F5b-perdida": async (ctx) => {
+        const { page, camino } = await abrir(ctx.vista, ctx.tema, { sembrada: true, guion: { sellar: ["llave-perdida"] } });
+        check(`${ctx.quien}: con la cuenta sembrada el camino es la llave`, camino === "llave", camino);
+        await tocar(page, "#btn-freeze");
+        const linea = await page.waitFor("!!document.querySelector('#seal-status button')", 30000);
+        const b = JSON.parse(await page.eval("JSON.stringify({ pantalla: !!document.querySelector('.ll-aparato'), linea: document.getElementById('seal-status')?.textContent ?? '' })"));
+        check(`${ctx.quien} F5b-perdida: sin pantalla encima, la línea dice por qué y ofrece prepararlo`, linea.ok && !b.pantalla && /ya no puede sellar|can no longer seal/.test(b.linea), JSON.stringify(b));
+        await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-F5b-perdida.png`));
+        return page;
+      },
       F6: async (ctx) => selloQueFalla(ctx, "F6", { sembrada: true, guion: { sellar: ["ronda-cerca"] } }),
       F7: async (ctx) => creacionQueFalla(ctx, "F7", { guion: { crear: ["token-viejo"] } }),
       F8: async (ctx) => selloQueFalla(ctx, "F8", { sembrada: true, guion: { sellar: ["sin-sorteos"] } }),

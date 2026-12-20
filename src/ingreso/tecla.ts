@@ -314,6 +314,33 @@ export function decirJuntoALaTecla(clave: ClaveDelIngreso | null, idioma: "es" |
   if (!laDiceElla) anunciar(linea.textContent);
 }
 
+/** Las líneas de la llave perdida (#608): la que ofrece prepararlo otra vez y la que solo dice que este aparato ya no sella. */
+const LINEAS_DE_LA_PERDIDA: readonly ClaveDelIngreso[] = ["inPerdidaCelular", "inPerdidaCompu", "inPerdidaCelularSola", "inPerdidaCompuSola"];
+
+/**
+ * La línea de la llave perdida que va con la tecla tal como está pintada (#608): ofrece prepararlo otra vez solo si la tecla dice
+ * Preparar. Si ofrece otra cosa (Ahora no, un aparato sin bloqueo, un sello en duda que pregunta primero), solo que ya no sella.
+ */
+export function lineaDeLaPerdida(btn: HTMLElement | null): ClaveDelIngreso {
+  const compu = tipoDelAparato() === "compu";
+  if (btn?.dataset.momento === "preparar") return compu ? "inPerdidaCompu" : "inPerdidaCelular";
+  return compu ? "inPerdidaCompuSola" : "inPerdidaCelularSola";
+}
+
+/**
+ * Con la línea de la llave perdida a la vista, la deja de acuerdo con la tecla recién pintada (#608): si este aparato volvió a tener la
+ * llave de quien está adentro (preparado acá, en otra pestaña o desde Tu cuenta), la saca. Si la tecla dejó de ofrecer preparar, o
+ * volvió a ofrecerlo, cambia el texto sin anunciarlo otra vez. Nunca una línea que ofrece algo que la tecla no hace. Otra línea no la toca.
+ */
+export function ajustarLaLineaDePerdida(llave: boolean, idioma: "es" | "en"): void {
+  const linea = typeof document === "undefined" ? null : document.getElementById("llave-espera");
+  const texto = linea?.textContent ?? "";
+  if (!linea || !LINEAS_DE_LA_PERDIDA.some((k) => texto === textoDelIngreso(k, "es") || texto === textoDelIngreso(k, "en"))) return;
+  if (llave) return decirJuntoALaTecla(null, idioma);
+  const debe = textoDelIngreso(lineaDeLaPerdida(document.getElementById("btn-freeze")), idioma);
+  if (texto !== debe) linea.textContent = debe;
+}
+
 /**
  * El toque de la tecla, antes de sellar: si la tecla dice otra cosa, hace eso y devuelve true (no se sella). Con Sellar, o fuera del
  * ingreso propio, false: sigue el sello.
