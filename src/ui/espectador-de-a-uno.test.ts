@@ -176,11 +176,17 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(linea()).toBe(FALTA_1);
     expect(app.drawn?.revelados).toBe(2);
     // Con cada lugar nuevo vuelve a leer seguido: el tercero llega enseguida.
+    const fila = (): Element[] => [...(capa().querySelector(".espectador-acc")?.children ?? [])];
+    const antes = fila();
     mostrados = 3;
     await vi.advanceTimersByTimeAsync(7_000);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
     expect(linea()).toBe(t("espFinSiguiente"));
     expect(capa().querySelector("[data-compartir]")).not.toBeNull();
+    // Compartir aparece al final de la fila: los botones que ya estaban no se corren de lugar.
+    const despues = fila();
+    expect(despues.slice(0, antes.length)).toEqual(antes);
+    expect(despues.at(-1)?.hasAttribute("data-compartir")).toBe(true);
     // Con todos a la vista, deja de leer el enlace.
     const leidas = releer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(10 * 60_000);

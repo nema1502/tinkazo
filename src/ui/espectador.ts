@@ -595,7 +595,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           compartir.removeAttribute("aria-busy");
         });
     });
-    sigue.querySelector<HTMLElement>(".espectador-acc")?.insertBefore(compartir, sigue.querySelector(".espectador-propio"));
+    // Al final de la fila, como Ver todos: aparecer no corre los botones que ya estaban, donde quien mira pudo ir a tocar.
+    sigue.querySelector<HTMLElement>(".espectador-acc")?.append(compartir);
   };
 
   /**
