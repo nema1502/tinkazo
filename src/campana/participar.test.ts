@@ -176,7 +176,9 @@ beforeEach(() => {
   ponerSala({ campana: [envuelta()], estado: [estadoDeSala()], yo: [yoDeSala(false)], resultado: [noEsta] });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Lo que la página baja con import() y termina tarde corre acá, con la página y el reloj falso todavía puestos.
+  await vi.dynamicImportSettled();
   if (memoriaOriginal) Object.defineProperty(window, "localStorage", memoriaOriginal);
   vi.restoreAllMocks();
   vi.clearAllTimers();
