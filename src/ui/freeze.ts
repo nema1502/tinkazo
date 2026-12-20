@@ -1066,12 +1066,35 @@ function adelantarLoDelToque(): void {
   try {
     if (sellandoYa || app.frozen) return;
     if (!enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) void import("./espera").catch(() => undefined);
+    // Sin sello (la demo, el ensayo, sin cuenta) no hay chequeo de la red que lea la hora: se pide ahora y el toque no la espera.
+    if (!enStand() && (sinGrabar() || !canAnchor())) adelantarLaHora();
     if (network.name !== "mainnet" || sinGrabar() || !canAnchor()) return;
     void import("./cuenta-lista-flujo").then((m) => m.adelantarLoDelSello()).catch(() => undefined);
     if (cobroPorUso()) void import("./sin-sorteos").catch(() => undefined);
   } catch {
     /* sin lo que hace falta para saberlo: el toque lo baja como siempre */
   }
+}
+
+/** Lo que vale para el toque la hora de la red pedida con la página quieta: pasado esto, el toque la pide como siempre. */
+const VIDA_DE_LA_HORA_PEDIDA_MS = 60_000;
+/** La hora de la red pedida con la página quieta para un sorteo sin sello (`conocerLaHora`), y cuándo. */
+let horaPedida: { p: Promise<void>; desde: number } | null = null;
+
+/** Pide la hora de la red con la página quieta, una vez por `VIDA_DE_LA_HORA_PEDIDA_MS` aunque la tecla se pinte muchas veces. */
+function adelantarLaHora(): void {
+  if (horaPedida && Date.now() - horaPedida.desde < VIDA_DE_LA_HORA_PEDIDA_MS) return;
+  horaPedida = { p: conocerLaHora().catch(() => undefined), desde: Date.now() };
+}
+
+/**
+ * La hora de la red en el toque de un sorteo sin sello (#576): si se pidió hace poco con la página quieta, se usa lo que dio (si
+ * todavía está en camino, solo lo que le falta, dentro de su plazo), aunque no haya contestado: sigue la hora del aparato. Si no,
+ * se pide como siempre.
+ */
+function laHoraDelToque(): Promise<void> {
+  if (horaPedida && Date.now() - horaPedida.desde < VIDA_DE_LA_HORA_PEDIDA_MS) return horaPedida.p;
+  return conocerLaHora();
 }
 
 /**
@@ -2053,7 +2076,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   // La hora de la red (`hora-de-la-red.ts`). Sin sello no hubo chequeo que la lea, y se averigua acá: la hora del aparato se
   // toma antes, así que con el reloj bien la espera termina cuando siempre. El stand no espera ningún número.
   const enElAparato = Date.now() / 1000;
-  if (!anchoring && !enStand()) await conocerLaHora();
+  if (!anchoring && !enStand()) await laHoraDelToque();
   let ts = Math.floor(enStand() ? enElAparato : enElAparato + correccionDelReloj());
   // Anclando, el margen no baja de 45 s (65 si la comisión la paga el portero, más abajo) aunque la URL pida menos: por debajo
   // de 30 el contrato rechaza el sello. En el ensayo, 15 s: lo bastante para

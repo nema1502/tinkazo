@@ -33,6 +33,13 @@ const h = vi.hoisted(() => ({
   adelantar: vi.fn(),
   /** Con qué se pidió el chequeo de la red en cada toque. */
   chequeoCon: [] as unknown[][],
+  /** Las veces que se pidió la hora de la red para un sorteo sin sello (`conocerLaHora`). */
+  hora: vi.fn(),
+}));
+
+vi.mock("../stellar/hora-de-la-red", async (orig) => ({
+  ...(await orig<typeof import("../stellar/hora-de-la-red")>()),
+  conocerLaHora: () => h.hora(),
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -181,6 +188,8 @@ beforeEach(() => {
   h.billetera = { submitsItself: true };
   h.flujoRoto = false;
   h.adelantar.mockReset();
+  h.hora.mockReset();
+  h.hora.mockResolvedValue(undefined);
   h.chequeoCon = [];
   h.gate.mockReset();
   h.gate.mockImplementation(async () => {
@@ -291,13 +300,9 @@ describe("la compuerta del sello en modo Oficial", () => {
 
 /** Lo que el toque necesita de la cuenta se baja y se lee con la página quieta, al pintar la tecla (#576). */
 describe("lo que el toque necesita, con la página quieta", () => {
-  /** Pinta la tecla. La página de la prueba no tiene todo lo que pinta: lo de la cuenta ya se pidió antes. */
+  /** Pinta la tecla, como al abrir la herramienta o al cambiar la lista. Si lanza, la prueba lo dice. */
   const pintar = (f: typeof import("./freeze")): void => {
-    try {
-      f.refreshFreezeLabel();
-    } catch {
-      /* lo que falta de la página no es de esta prueba */
-    }
+    f.refreshFreezeLabel();
   };
 
   it("al pintar la tecla, el flujo de la cuenta baja y adelanta lo que el sello va a leer", async () => {
@@ -326,5 +331,39 @@ describe("lo que el toque necesita, con la página quieta", () => {
     await f.freeze().catch(() => undefined);
     await vi.dynamicImportSettled();
     expect(h.adelantar).not.toHaveBeenCalled();
+  });
+
+  it("si lo adelantado lanza, el toque sigue y sella como siempre", async () => {
+    const f = await import("./freeze");
+    h.adelantar.mockImplementation(() => {
+      throw new Error("se rompió");
+    });
+    pintar(f);
+    await vi.waitFor(() => expect(h.adelantar).toHaveBeenCalled());
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la descarga de lo adelantado falla con la página quieta, el toque sigue y sella como siempre", async () => {
+    const f = await import("./freeze");
+    romperFlujo();
+    pintar(f);
+    await vi.dynamicImportSettled();
+    expect(h.adelantar).not.toHaveBeenCalled();
+    // La red volvió para el toque.
+    h.flujoRoto = false;
+    await f.freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("en la demo o sin cuenta, la hora se pide al pintar la tecla y el toque no la vuelve a esperar", async () => {
+    const f = await import("./freeze");
+    h.canAnchor = false;
+    pintar(f);
+    await vi.waitFor(() => expect(h.hora).toHaveBeenCalledTimes(1));
+    // Otra pintada enseguida no la vuelve a pedir.
+    pintar(f);
+    await f.freeze().catch(() => undefined);
+    expect(h.hora).toHaveBeenCalledTimes(1);
   });
 });
