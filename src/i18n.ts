@@ -1397,9 +1397,8 @@ export const T: Record<Lang, Dict> = {
     againNueva: "Cambiar lista",
     againNuevaTip: "Volvés a la lista sin quienes ya ganaron",
     againNuevaTipVacia: "Empezás con la lista vacía",
-    // Issue 644: la línea se ve debajo del botón, corta para que el resultado con Más abierto no pase del tope de palabras.
-    againNuevaDice: "Sin quienes ya ganaron",
-    againNuevaDiceVacia: "Con la lista vacía",
+    againNuevaDice: "Volvés a la lista sin quienes ya ganaron",
+    againNuevaDiceVacia: "Empezás con la lista vacía",
     // Issue 624: después de Cambiar lista, una lista de dos nombres o más pegada o subida sin tocar nada reemplaza a la de
     // quienes quedaban. Lo dice una línea junto al cuadro, con la vuelta atrás. Issue 644: dice también qué pasó con la anterior.
     listaNuevaUsada: "Se usó la lista nueva en lugar de la anterior",
@@ -4897,8 +4896,8 @@ export const T: Record<Lang, Dict> = {
     againNueva: "Change list",
     againNuevaTip: "Back to the list without those who already won",
     againNuevaTipVacia: "You start with an empty list",
-    againNuevaDice: "Without the winners",
-    againNuevaDiceVacia: "With an empty list",
+    againNuevaDice: "Back to the list without those who already won",
+    againNuevaDiceVacia: "You start with an empty list",
     listaNuevaUsada: "Using the new list instead of the previous one",
     recuperarAnterior: "Bring back the previous one",
     empezarOtraLista: "Start with another list",

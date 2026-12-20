@@ -590,7 +590,7 @@ describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda par
 describe("Otro premio dice quién queda afuera (issue 624)", () => {
   const afuera = (): HTMLElement => document.getElementById("again-afuera") as HTMLElement;
 
-  it("con un lugar, la línea nombra a quien ganó para el lector, atada a Otro premio, y Cambiar lista dice qué hace a la vista (#644)", async () => {
+  it("con un lugar, la línea nombra a quien ganó para el lector (el resultado no pasa del tope de palabras), y Cambiar lista dice qué hace", async () => {
     await sellarCon(1);
     const { draw } = await import("./draw");
     await draw();
@@ -606,12 +606,12 @@ describe("Otro premio dice quién queda afuera (issue 624)", () => {
     // La ayuda no promete sumar: una lista de dos nombres pegada sobre la que dejó Cambiar lista la reemplaza.
     expect(cambiar.title).toBe("Volvés a la lista sin quienes ya ganaron");
     expect(cambiar.title).not.toMatch(/sello|sumar/);
-    // Qué hace, atado al botón y a la vista, en pocas palabras: el resultado con Más abierto tiene tope de palabras
-    // (docs/ux.md, El presupuesto de texto).
+    // Qué hace, para el lector de pantalla y atado al botón. A la vista no: el resultado con Más abierto no pasa del tope de
+    // palabras (docs/ux.md, El presupuesto de texto).
     const dice = document.getElementById("again-nueva-dice") as HTMLElement;
-    expect(dice.textContent).toBe("Sin quienes ya ganaron");
+    expect(dice.textContent).toBe("Volvés a la lista sin quienes ya ganaron");
     expect(dice.style.display).not.toBe("none");
-    expect(dice.classList.contains("sr-only")).toBe(false);
+    expect(dice.classList.contains("sr-only")).toBe(true);
     expect(cambiar.nextElementSibling).toBe(dice);
     expect(cambiar.getAttribute("aria-describedby")).toBe("again-nueva-dice");
     // Otro premio lleva atada la línea de quién queda afuera: el lector la oye con el foco en el botón.
@@ -619,7 +619,7 @@ describe("Otro premio dice quién queda afuera (issue 624)", () => {
     expect((otro.getAttribute("aria-describedby") ?? "").split(/\s+/)).toContain("again-afuera");
   });
 
-  it("fuera de los botones, lo que sigue al ganador suma pocas palabras a la vista: el resultado con Más abierto tiene tope (#644)", async () => {
+  it("fuera de los botones, lo que sigue al ganador no suma palabras a la vista: el resultado con Más abierto tiene tope (#644)", async () => {
     await sellarCon(1);
     const { draw } = await import("./draw");
     await draw();
@@ -634,9 +634,8 @@ describe("Otro premio dice quién queda afuera (issue 624)", () => {
     };
     const lineas = [...document.querySelectorAll("#again-row p")].filter((p) => !escondida(p));
     const palabras = lineas.map((p) => p.textContent ?? "").join(" ").split(/\s+/).filter(Boolean);
-    // Solo la de Cambiar lista: Sin quienes ya ganaron.
-    expect(lineas).toContain(document.getElementById("again-nueva-dice"));
-    expect(palabras.length).toBeLessThanOrEqual(4);
+    // Ni quién queda afuera ni lo que hace Cambiar lista: con cuenta en Prueba, el resultado con Más abierto ya da 23 de 25.
+    expect(palabras).toEqual([]);
   });
 
   it("quien ganó queda anotado al cerrarse el resultado, sin tocar Otro premio ni Cambiar lista: una recarga no lo pierde", async () => {

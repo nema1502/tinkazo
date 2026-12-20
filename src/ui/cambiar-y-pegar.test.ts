@@ -543,6 +543,19 @@ describe("el lector de pantalla oye lo que hicieron Devolver a la lista y Empeza
     await vi.waitFor(() => expect($("cambio-dicho").textContent).toBe(VACIA));
   });
 
+  it("al cambiar de idioma la región se vacía: no queda una frase en el idioma de antes (#644)", async () => {
+    const { empezarConOtraLista } = await cambiada();
+    empezarConOtraLista();
+    await vi.waitFor(() => expect($("cambio-dicho").textContent).toBe(VACIA));
+    const { setLang } = await import("../i18n");
+    try {
+      setLang("en");
+      expect($("cambio-dicho").textContent).toBe("");
+    } finally {
+      setLang("es");
+    }
+  });
+
   it("lo mismo dicho dos veces se vuelve a decir: la región se vacía antes de escribirlo", async () => {
     const { empezarConOtraLista, recuperarLista } = await cambiada();
     empezarConOtraLista();

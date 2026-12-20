@@ -33,6 +33,7 @@ import { enfocarLaTecla } from "./momentos/foco";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
 import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 import { callarElCambio, soltarLaNota } from "./tras-cambiar";
+import { darPorVista, mirarLaLinea, seVioLaLinea } from "./ya-ganaron-vista";
 
 /** Lista canónica a partir del textarea (protocolo §1). */
 export function parseNames(): string[] {
@@ -220,6 +221,8 @@ const lineaCallada = (): boolean => listaCerrada() || enStand() || modoAmigoActi
 
 function pintarLineaDeGanadores(names: readonly string[] = parseNames(), soloQuitar = false): void {
   pintarYaGanaron(names, lineaCallada(), soloQuitar);
+  // Issue 644: desde cuándo se ve, para saber si se vio antes de que la herramienta por momentos escondiera la lista.
+  mirarLaLinea();
 }
 
 /**
@@ -235,22 +238,20 @@ export function faltaDecirQuienesYaGanaron(): boolean {
   // Con la herramienta por momentos la línea vive en la lista, que se esconde en Todo listo: pintada no es vista.
   const escondida = (): boolean => caja.closest("[hidden]") !== null;
   const texto = (): string => document.getElementById("ya-ganaron-texto")?.textContent ?? "";
-  const seVeia = pintada() && (!escondida() || texto() === mostradaEnLaLista);
+  // Escondida, cuenta como vista si se vio en la lista antes de seguir (`ya-ganaron-vista.ts`).
+  const seVeia = pintada() && (!escondida() || seVioLaLinea(texto()));
   pintarLineaDeGanadores();
   const dijo = !seVeia && pintada();
   if (!dijo) return false;
   if (escondida()) {
-    // Issue 644: la herramienta por momentos lleva a la lista (`momentos.ts`). Lo que se mostró así ya se vio: el toque de
-    // Sellar que sigue, con la misma línea, sella.
-    mostradaEnLaLista = texto();
-    document.dispatchEvent(new CustomEvent("tinkazo:ya-ganaron-escondida"));
+    // Issue 644: la herramienta por momentos lleva a la lista (`momentos.ts`), y el lector de pantalla oye la línea al llegar.
+    // Lo que se mostró así ya se vio: el toque de Sellar que sigue, con la misma línea, sella.
+    darPorVista(texto());
+    document.dispatchEvent(new CustomEvent("tinkazo:ya-ganaron-escondida", { detail: { texto: texto() } }));
   }
   llevarALaVista(caja);
   return true;
 }
-
-/** La línea de quienes ya ganaron que el toque de Sellar llevó a la vista desde una parte escondida (`faltaDecirQuienesYaGanaron`). */
-let mostradaEnLaLista = "";
 
 /**
  * Issue 644: la línea que dijo el toque de Sellar va a la vista. Con la tecla pegada abajo en el celular, o una lista larga,

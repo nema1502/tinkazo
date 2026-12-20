@@ -379,6 +379,22 @@ describe("Cambiar la lista", () => {
     }
   });
 
+  it("Recuperar la lista anterior deja el foco en Sellar con la nota atada: el lector oye otra vez quiénes salieron (#644)", async () => {
+    const tecla = document.getElementById("btn-freeze") as HTMLButtonElement;
+    const { newDraw, empezarConOtraLista, recuperarLista } = await import("./draw");
+    newDraw("otraLista");
+    empezarConOtraLista();
+    expect(tecla.hasAttribute("aria-describedby")).toBe(false);
+    recuperarLista();
+    expect(nota().style.display).toBe("block");
+    expect(document.activeElement).toBe(tecla);
+    expect(tecla.getAttribute("aria-describedby")).toBe("again-note");
+    // Con la nota escondida otra vez, la suelta.
+    const { devolverALaLista } = await import("./draw");
+    devolverALaLista();
+    expect(tecla.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("con teclado, el botón de Sellar no lleva la nota: la lleva el cuadro, que tiene el foco", async () => {
     const { newDraw } = await import("./draw");
     newDraw("otraLista");

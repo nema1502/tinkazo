@@ -1023,9 +1023,16 @@ export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): bool
   document.addEventListener("tinkazo:premios-no-entran", alNoEntrar);
   quitar.push(() => document.removeEventListener("tinkazo:premios-no-entran", alNoEntrar));
   // Issue 644: si al tocar Sellar la línea de quienes ya ganaron está en la lista, que no se ve en todo listo
-  // (`../participants.ts`, `faltaDecirQuienesYaGanaron`), se va a la lista: se ve antes del sello, nunca después.
-  const alYaGanaron = (): void => {
-    if (armado) irAlMomento("lista");
+  // (`../participants.ts`, `faltaDecirQuienesYaGanaron`), se va a la lista: se ve antes del sello, nunca después. El anuncio
+  // de llegada suma la línea: el lector de pantalla oye por qué volvió y no solo dónde está.
+  const alYaGanaron = (e: Event): void => {
+    if (!armado) return;
+    const antes = actual;
+    irAlMomento("lista");
+    const dice = (e as CustomEvent<{ texto?: string } | null>).detail?.texto ?? "";
+    const aviso = document.getElementById("sig-aviso");
+    // Solo si llegó recién (`llegar` acaba de escribir el anuncio): si no, se sumaría a un anuncio viejo.
+    if (dice && aviso && antes !== "lista" && actual === "lista") aviso.textContent = `${aviso.textContent ?? ""} ${dice}`.trim();
   };
   document.addEventListener("tinkazo:ya-ganaron-escondida", alYaGanaron);
   quitar.push(() => document.removeEventListener("tinkazo:ya-ganaron-escondida", alYaGanaron));

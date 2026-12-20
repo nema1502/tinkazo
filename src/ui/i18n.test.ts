@@ -79,11 +79,10 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
   });
 
   it("lo que se ve debajo de Cambiar lista explica qué pasa, con el mismo sentido en los dos idiomas", () => {
-    // A la vista desde el #644: corto, para que el resultado con Más abierto no pase del tope de palabras.
-    expect(T.es.againNuevaDice).toBe("Sin quienes ya ganaron");
-    expect(T.en.againNuevaDice).toBe("Without the winners");
-    expect(T.es.againNuevaDiceVacia).toBe("Con la lista vacía");
-    expect(T.en.againNuevaDiceVacia).toBe("With an empty list");
+    expect(T.es.againNuevaDice).toBe("Volvés a la lista sin quienes ya ganaron");
+    expect(T.en.againNuevaDice).toBe("Back to the list without those who already won");
+    expect(T.es.againNuevaDiceVacia).toBe("Empezás con la lista vacía");
+    expect(T.en.againNuevaDiceVacia).toBe("You start with an empty list");
     // La ayuda del botón no promete sumar: pegar una lista de dos nombres sobre la que dejó Cambiar lista la reemplaza.
     expect(T.es.againNuevaTip).toBe("Volvés a la lista sin quienes ya ganaron");
     expect(T.en.againNuevaTip).toBe("Back to the list without those who already won");

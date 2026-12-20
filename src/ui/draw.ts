@@ -36,7 +36,7 @@ import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo,
 import { listaVinoDeLuma, setList } from "./participants";
 import { anotarQuienesGanaron, cuentaParaYaGanaron, olvidarQuienesGanaron } from "./ya-ganaron";
 import { alSoltarElCambio, mostrarListaNueva, quedoDeCambiarLaLista, sinSoltarElCambio } from "./lista-nueva";
-import { decirElCambio, enfocarTrasCambiar, enfocarTrasEmpezar, soltarLaNota } from "./tras-cambiar";
+import { decirElCambio, enfocarConLaNota, enfocarTrasCambiar, enfocarTrasEmpezar, soltarLaNota } from "./tras-cambiar";
 import { CARD_SECONDS, type GameCard, showGameCard } from "./gamecard";
 import { actualizarPaso, verError } from "./siguiente";
 import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
@@ -3276,7 +3276,8 @@ export function recuperarLista(): void {
       mostrarLosBotonesDelCambio(true);
       registrarElCambio(d);
     }
-    $("btn-freeze").focus({ preventScroll: true });
+    // Issue 644: Sellar lleva atada la nota que volvió, así el lector la oye con el foco ahí.
+    enfocarConLaNota($<HTMLButtonElement>("btn-freeze"));
     return;
   }
   if (!anterior.length) return;

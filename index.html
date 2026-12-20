@@ -757,9 +757,9 @@
             <button class="primary" id="btn-again-sin" data-ico="regalo" data-i-title="againSinTip" title="Es otro sorteo, sin quienes ya ganaron">Siguiente premio</button>
             <button class="ghost" id="btn-proof" data-ico="compartir" data-i="shareProof">Compartir</button>
             <button class="ghost" id="btn-again-nueva" data-ico="turnos" data-i="againNueva" data-i-title="againNuevaTip" title="Volvés a la lista sin quienes ya ganaron" aria-describedby="again-nueva-dice">Cambiar lista</button>
-            <!-- Issue 624: qué hace Cambiar lista, atado al botón (draw.ts, showAgain, la lleva junto a él). Issue 644: a la vista,
-                 antes del toque, en pocas palabras para que el resultado con Más abierto no pase del tope (docs/ux.md). -->
-            <p class="note again-nueva-dice" id="again-nueva-dice" data-i="againNuevaDice">Sin quienes ya ganaron</p>
+            <!-- Issue 624: qué hace Cambiar lista, atado al botón y para el lector de pantalla (draw.ts, showAgain, la lleva junto a
+                 él). A la vista no: el resultado con Más abierto no pasa del tope de palabras (docs/ux.md). -->
+            <p class="note again-nueva-dice sr-only" id="again-nueva-dice" data-i="againNuevaDice">Volvés a la lista sin quienes ya ganaron</p>
             <!-- Pasar a Oficial al terminar un sorteo de Prueba (src/ui/draw.ts). Nace escondido. -->
             <button class="ghost" id="btn-pasar-oficial" type="button" data-ico="oficial" style="display:none">Pasar a Oficial</button>
           </div>

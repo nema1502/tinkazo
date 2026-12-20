@@ -37,25 +37,17 @@ describe("el pliegue del resultado", () => {
     expect(faltan).toEqual([]);
   });
 
-  it("la línea de debajo de Cambiar lista se ve antes del toque, y en pocas palabras (#644)", () => {
-    // El resultado con Más abierto tiene tope de palabras (docs/ux.md): la línea se ve, pero corta.
+  it("la línea de debajo de Cambiar lista es para el lector de pantalla: no suma palabras a la vista (issue 624)", () => {
+    // El resultado con Más abierto tiene tope de palabras (docs/ux.md): la línea se lee con el botón, no en la pantalla.
+    // Issue 644: corta y a la vista, con cuenta en Prueba daba 27, por encima del tope de 25.
     const linea = new DOMParser().parseFromString(html, "text/html").getElementById("again-nueva-dice");
-    expect(linea?.classList.contains("sr-only")).toBe(false);
-    for (const l of ["es", "en"] as const) {
-      expect(String(T[l].againNuevaDice).split(/\s+/).length, l).toBeLessThanOrEqual(4);
-      expect(String(T[l].againNuevaDiceVacia).split(/\s+/).length, l).toBeLessThanOrEqual(4);
-    }
-    // Quién queda afuera con Otro premio es para el lector: a la vista pasaba el tope de palabras del resultado.
+    expect(linea?.classList.contains("sr-only")).toBe(true);
+    // Ni una regla de la ficha que le devuelva tamaño o lugar a la vista.
+    const css = readFileSync(join(process.cwd(), "src/ficha.css"), "utf8");
+    expect(css).not.toContain("#again-nueva-dice");
+    // Quién queda afuera con Otro premio también es para el lector: a la vista pasaba el tope de palabras del resultado.
     const afuera = new DOMParser().parseFromString(html, "text/html").getElementById("again-afuera");
     expect(afuera?.classList.contains("sr-only")).toBe(true);
-  });
-
-  it("la línea de Cambiar lista ocupa la fila entera, pegada debajo del botón: no es un cuadro más de la grilla de Más (#644)", () => {
-    const css = readFileSync(join(process.cwd(), "src", "ficha.css"), "utf8");
-    const reglas = css.split("}").filter((r) => r.includes("#again-nueva-dice"));
-    expect(reglas.some((r) => r.includes("details.mas .row") && r.includes("grid-column: 1 / -1"))).toBe(true);
-    // Con dos columnas, Cambiar lista toma su fila: la línea queda debajo de él, y los demás siguen de a pares.
-    expect(css.split("}").some((r) => r.includes("details.mas .row > #btn-again-nueva") && r.includes("grid-column: 1 / -1"))).toBe(true);
   });
 
   it("el título del pliegue está en español y en inglés", () => {
@@ -77,11 +69,11 @@ describe("el pliegue del resultado", () => {
       expect(el.classList.contains("ghost"), id).toBe(true);
       expect(el.dataset.ico, id).toBeTruthy();
     }
-    // Debajo de Cambiar lista, la línea que dice qué hace (issue 624), a la vista (#644).
+    // Debajo de Cambiar lista, la línea que dice qué hace (issue 624), para el lector de pantalla.
     const dice = document.getElementById("again-nueva-dice") as HTMLElement;
     expect(document.getElementById("btn-again-nueva")?.nextElementSibling).toBe(dice);
     expect(dice.textContent).toBe(T.es.againNuevaDice);
-    expect(dice.classList.contains("sr-only")).toBe(false);
+    expect(dice.classList.contains("sr-only")).toBe(true);
     // La historia del nombre no va en el resultado de la herramienta: tiene su página.
     for (const id of ["lore-box", "leyenda-box"]) expect(mas.contains(document.getElementById(id)), id).toBe(false);
     // La acción principal y lo de todos los días no se pliegan: Compartir, Otro premio, En grande, Otro juego y WhatsApp.

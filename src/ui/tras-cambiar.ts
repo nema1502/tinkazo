@@ -11,6 +11,8 @@
  * pasó se escribe en una región que está siempre en la página (`#cambio-dicho`), así el lector lo dice.
  */
 
+import { onLangChange } from "../idioma";
+
 /** Una pantalla táctil: el foco en un cuadro de texto abre el teclado. */
 const tactil = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
@@ -60,6 +62,17 @@ export function enfocarTrasCambiar(cuadro: HTMLTextAreaElement): void {
 }
 
 /**
+ * Recuperar la lista anterior vuelve a poner la nota y deja el foco en un botón (Sellar): ese botón lleva atada la nota mientras
+ * se vea, así el lector de pantalla vuelve a oír quiénes salieron.
+ */
+export function enfocarConLaNota(el: HTMLElement): void {
+  soltarLaNota();
+  const nota = document.getElementById(NOTA);
+  if (nota && nota.style.display !== "none" && nota.textContent) atarLaNota(el, true);
+  el.focus({ preventScroll: true });
+}
+
+/**
  * El foco después de Empezar con otra lista. Con teclado, el cuadro vacío, listo para escribir. En una pantalla táctil el foco en
  * el cuadro abre el teclado, que tapa Recuperar la lista anterior: va a Pegar lista, la acción de color con el cuadro vacío.
  */
@@ -96,3 +109,6 @@ export function callarElCambio(): void {
   const region = document.getElementById("cambio-dicho");
   if (region && region.textContent) region.textContent = "";
 }
+
+// Lo dicho está en el idioma de antes: con la página en otro idioma, el lector de pantalla no lo tiene que encontrar.
+onLangChange(() => callarElCambio());

@@ -19,6 +19,8 @@ let momentos: typeof import("./momentos") | null = null;
 /** La herramienta con la bandera de los momentos, como `main.ts`, con Ana Rojas anotada como ganadora y en la lista. */
 async function montar(): Promise<typeof import("../participants")> {
   vi.resetModules();
+  // El reloj quieto: cuánto estuvo la línea a la vista lo decide la prueba (`../ya-ganaron-vista.ts`).
+  vi.useFakeTimers({ toFake: ["Date"] });
   sessionStorage.clear();
   history.replaceState(null, "", "/#sortear");
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
@@ -41,6 +43,7 @@ async function montar(): Promise<typeof import("../participants")> {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   momentos?.desmontarMomentos();
   momentos = null;
   delete document.body.dataset.ficha;
@@ -75,6 +78,53 @@ describe("la línea de quienes ya ganaron, con la herramienta por momentos (#644
     yg.anotarQuienesGanaron([["Nora Gil", "Nora Gil"]]);
     p.renderNames();
     expect(momentos?.llevarATodoListo()).toBe(true);
+    expect(p.faltaDecirQuienesYaGanaron()).toBe(true);
+    expect(momentos?.momentoActual()).toBe("lista");
+  });
+
+  it("el lector de pantalla oye por qué volvió a la lista: el anuncio de llegada dice la línea", async () => {
+    const p = await montar();
+    momentos?.llevarATodoListo({ confirmar: true });
+    expect(p.faltaDecirQuienesYaGanaron()).toBe(true);
+    expect($("sig-aviso").textContent).toContain("Ana Rojas ganó en un sorteo anterior y está en la lista.");
+  });
+
+  it("vista en la lista antes de seguir, el primer toque de Sellar en todo listo sella, sin volver atrás", async () => {
+    const p = await montar();
+    momentos?.irAlMomento("lista");
+    p.renderNames();
+    expect(seVe("ya-ganaron")).toBe(true);
+    // Quien organiza la lee y sigue: decidió dejarla.
+    vi.advanceTimersByTime(3000);
+    expect(momentos?.llevarATodoListo({ confirmar: true })).toBe(true);
+    expect(p.faltaDecirQuienesYaGanaron()).toBe(false);
+    expect(momentos?.momentoActual()).toBe("listo");
+  });
+
+  it("pintada en el mismo gesto que sale de la lista (al salir del cuadro con Seguir), no cuenta como vista", async () => {
+    const p = await montar();
+    momentos?.irAlMomento("lista");
+    p.renderNames();
+    // Sin tiempo para leerla: se fue con el toque de Seguir.
+    expect(momentos?.llevarATodoListo({ confirmar: true })).toBe(true);
+    expect(p.faltaDecirQuienesYaGanaron()).toBe(true);
+    expect(momentos?.momentoActual()).toBe("lista");
+  });
+
+  it("lo visto se olvida cuando la línea se va: si la misma vuelve con la lista escondida, el toque vuelve a llevar a la lista", async () => {
+    const p = await montar();
+    momentos?.llevarATodoListo({ confirmar: true });
+    expect(p.faltaDecirQuienesYaGanaron()).toBe(true);
+    vi.advanceTimersByTime(3000);
+    expect(momentos?.llevarATodoListo()).toBe(true);
+    // Sale Ana Rojas, y la línea se va. Después vuelve, sin que la lista se vea.
+    const ta = $("ta") as HTMLTextAreaElement;
+    ta.value = "Beto Paz\nNora Gil";
+    p.renderNames();
+    expect($("ya-ganaron").style.display).toBe("none");
+    ta.value = "Ana Rojas\nBeto Paz\nNora Gil";
+    p.renderNames();
+    expect(seVe("ya-ganaron")).toBe(false);
     expect(p.faltaDecirQuienesYaGanaron()).toBe(true);
     expect(momentos?.momentoActual()).toBe("lista");
   });
