@@ -87,6 +87,7 @@ import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
 import { avisarError } from "../errores/aviso";
 import { seSelloConLaLlave } from "../llave/sin-resolver";
 import { enfocarLaTecla } from "./momentos/foco";
+import { puntosDeEspera } from "./espera-viva/index";
 
 /**
  * Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). `pedidos`: cuántas veces se le pide a los
@@ -1685,7 +1686,7 @@ function abrirCortina(premio: string, orden: boolean): { cerrar: () => void } {
           : `<p class="kicker">${esc(t("cortinaSe"))}</p><h2>${esc(premio)}</h2>`
         : `<h2>${esc(t("cortinaSin"))}</h2>`) +
       `<p class="cortina-t">${esc(t("cortinaNumero"))}</p>` +
-      `<span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span>`;
+      puntosDeEspera();
     document.body.appendChild(el);
   }, 350);
   return {

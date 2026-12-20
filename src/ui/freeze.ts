@@ -49,6 +49,7 @@ import { preloadGame } from "../games/engine";
 import { claveNombre } from "./gamecard";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
 import { claveDeLaEspera } from "./pasos";
+import { pintarEspera, precargarEsperaViva } from "./espera-viva/index";
 import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { actualizarPaso, barraActiva, verError } from "./siguiente";
 import { ponerPremio, recordarPremio } from "./premios";
@@ -866,6 +867,8 @@ function startCountdown(): void {
   // Anclado, también la curva en la página: el contrato pide la firma
   // descomprimida.
   if (app.frozen) preloadGame(app.game, app.frozen.names.length);
+  // Los dibujos de la espera elegida, por si no llegaron al abrir la herramienta.
+  void precargarEsperaViva();
   // El modo stand no pide ni verifica ningún número: nada que preparar ni conexión que abrir.
   if (!enStand()) prepararFirma();
   // La hora de la ronda, medida con una ronda que nace (`reloj-de-la-ronda.ts`): la cuenta y el lanzamiento desde la
@@ -915,7 +918,10 @@ function startCountdown(): void {
         // El modo stand no espera ningún número: «Arranca en 3», la cuenta corta del juego. Solo se escribe si cambió: la
         // barra de lo que sigue se vuelve a pintar con cada cambio de este texto.
         const texto = enStand() ? t("standArranca").replace("{s}", String(s)) : t(falta);
-        if (btn.textContent !== texto) btn.textContent = texto;
+        // Con una versión de la espera elegida (`espera-viva`), la misma frase con su animación al lado. Sin ella, como siempre.
+        if (enStand() || !pintarEspera(btn, texto, falta, "boton")) {
+          if (btn.textContent !== texto) btn.textContent = texto;
+        }
       }
       // Sin `block` en línea: el CSS decide cómo se ve la caja de la espera.
       if (box) box.style.display = "";
