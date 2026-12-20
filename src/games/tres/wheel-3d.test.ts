@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
-import { PerspectiveCamera, Vector3 } from "three";
+import { Group, PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { aplicarPose } from "./camara";
-import { T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND } from "../pixi/wheel-beats";
+import { COMPLETO, TIEMPOS_LUGAR, T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND } from "../pixi/wheel-beats";
 import { planWheelMotion } from "../pixi/wheel-motion";
+import { letraMinima } from "../pixi/letra";
 import type { EntradaBase } from "./tipos";
 import { escala3D } from "./camara";
-import { anguloCamara, aMundoRueda, corona, gajoBajoLaFlecha3D, luzDelMundo, poseRueda, rotacionDisco } from "./wheel-3d";
+import {
+  AUMENTO_LETRA, Z_MEDALLA, Z_MEDALLA_ENCIMA, anguloCamara, aMundoRueda, brilloDeGajo, corona, dibujoDeMarcas, gajoBajoLaFlecha3D, luzDelMundo,
+  medirNombres, poseRueda, rotacionDisco, type NombreParaMedir,
+} from "./wheel-3d";
 
 /**
  * La ruleta en 3D no decide nada: dibuja lo que `pixi/wheel.ts` ya decidió. Estas pruebas cuidan que la cuenta que lleva
@@ -176,5 +180,217 @@ describe("la luz y la corona", () => {
     expect(luzDelMundo(T_CROWN + 3)).toBeCloseTo(0.6, 12);
     expect(corona(T_SETTLE)).toBe(0);
     expect(corona(T_CROWN + 0.5)).toBe(1);
+  });
+
+  it("con la cadena, la luz baja recién con el cartel de todos, no en la marca del primer premio", () => {
+    const tc = 40;
+    expect(luzDelMundo(T_CROWN + 1, tc)).toBe(1);
+    expect(corona(T_CROWN + 1, tc)).toBe(0);
+    expect(luzDelMundo(tc + 0.25, tc)).toBeCloseTo(0.35, 12);
+    expect(corona(tc + 0.5, tc)).toBe(1);
+    // Antes de saber cuándo sale el cartel (el primer cuadro de la cadena), nada se apaga.
+    expect(luzDelMundo(T_CROWN + 1, Infinity)).toBe(1);
+    expect(corona(T_CROWN + 1, Infinity)).toBe(0);
+  });
+});
+
+describe("con la cadena, la cámara sigue el reloj de cada giro", () => {
+  const GRADO = Math.PI / 180;
+  it("el giro que sigue arranca de frente, como quedó el anterior en su marca, y sube mientras carga", () => {
+    const finDelPrimero = anguloCamara(30, { hora: T_CROWN + 3, tramos: COMPLETO, sigue: false }).el;
+    const arranque = anguloCamara(30, { hora: 0, tramos: TIEMPOS_LUGAR, sigue: true }).el;
+    expect(finDelPrimero).toBeCloseTo(4 * GRADO, 9);
+    expect(arranque).toBeCloseTo(finDelPrimero, 9);
+    expect(anguloCamara(30, { hora: TIEMPOS_LUGAR.wind, tramos: TIEMPOS_LUGAR, sigue: true }).el).toBeCloseTo(6 * GRADO, 9);
+    expect(anguloCamara(30, { hora: TIEMPOS_LUGAR.hold, tramos: TIEMPOS_LUGAR, sigue: true }).el).toBeCloseTo(12 * GRADO, 9);
+    expect(anguloCamara(30, { hora: TIEMPOS_LUGAR.marca + 1, tramos: TIEMPOS_LUGAR, sigue: true }).el).toBeCloseTo(4 * GRADO, 9);
+  });
+
+  it("sin giro es el primero en la hora del show, como siempre", () => {
+    for (const t of [0, 0.6, T_WIND, 6, T_BRAKE, T_HOLD, T_CROWN, T_CROWN + 1]) {
+      expect(anguloCamara(t)).toEqual(anguloCamara(t, { hora: t, tramos: COMPLETO, sigue: false }));
+    }
+  });
+});
+
+/**
+ * Un proyector como el de la vista: el mundo agrandado a la escala de la pantalla, la rueda inclinada la mitad de lo que
+ * sube la cámara y girada, y la cámara de `poseRueda`. Lleva un punto del disco (radios, sin girar) a la pantalla.
+ */
+function proyector(e: EntradaBase, R: number, az: number, el: number, rotZ = 0, deEspaldas = false): (x: number, y: number, z: number) => { x: number; y: number } | null {
+  const s = escala3D(e.u);
+  const cam = new PerspectiveCamera();
+  aplicarPose(cam, poseRueda(e, s, az, el), e.w / e.h);
+  cam.updateMatrixWorld();
+  const mundo = new Group(), inclina = new Group(), rueda = new Group();
+  mundo.add(inclina);
+  inclina.add(rueda);
+  mundo.scale.setScalar(s * R);
+  inclina.rotation.x = -0.5 * el;
+  rueda.rotation.z = rotZ;
+  if (deEspaldas) rueda.rotation.y = Math.PI;
+  mundo.updateMatrixWorld(true);
+  const v = new Vector3();
+  return (x, y, z) => {
+    v.set(x, y, z).applyMatrix4(rueda.matrixWorld).project(cam);
+    if (!(v.z >= -1 && v.z <= 1)) return null;
+    return { x: ((v.x + 1) / 2) * e.w, y: ((1 - v.y) / 2) * e.h };
+  };
+}
+
+describe("los nombres del disco que se leen salen de la proyección de cada gajo", () => {
+  const w = 1280, h = 720, u = 1, R = 260;
+  const letra = letraMinima(u) * AUMENTO_LETRA;
+  const nombres = (n: number, extra: (j: number) => Partial<NombreParaMedir> = () => ({})): NombreParaMedir[] =>
+    Array.from({ length: n }, (_, j) => ({ texto: `Persona ${j}`, ancho: 90, alfa: 1, dx: 0, dy: 0, dz: 0, ...extra(j) }));
+  const medir = (cam: Partial<EntradaBase["cam"]>, az: number, el: number, lista: NombreParaMedir[], extra: { rotZ?: number; deEspaldas?: boolean; tapas?: { x: number; y: number; w: number; h: number }[] } = {}) =>
+    medirNombres({ nombres: lista, R, letra, aPantalla: proyector(entrada(w, h, cam), R, az, el, extra.rotZ ?? 0, extra.deEspaldas ?? false), w, h, ...(extra.tapas ? { tapas: extra.tapas } : {}) });
+
+  it("de frente y con la cámara de reposo, los dieciocho se leen, enteros y con la letra que se pintó", () => {
+    const leidos = medir({ x: 0, y: 0, zoom: 1 }, 0, 0, nombres(18));
+    expect(leidos.map((d) => d.texto)).toEqual(nombres(18).map((n) => n.texto));
+    for (const d of leidos) {
+      expect(d.letraPx).toBeGreaterThan(letra * 0.99);
+      expect(d.letraPx).toBeLessThan(letra * 1.01);
+      expect(d.x).toBeGreaterThanOrEqual(0);
+      expect(d.x + d.w).toBeLessThanOrEqual(w);
+    }
+  });
+
+  it("con la rueda alzada mientras frena y girando, los dieciocho siguen llegando a la regla de la letra", () => {
+    for (const t of [6, T_BRAKE + 2, T_HOLD, T_LOCK]) {
+      const { az, el } = anguloCamara(t);
+      for (const rotZ of [0, 0.4, 2.1]) {
+        const leidos = medir({ x: 0, y: 0, zoom: 1 }, az, el, nombres(18), { rotZ });
+        expect(leidos.length, `t=${t} giro=${rotZ}`).toBe(18);
+        for (const d of leidos) expect(d.letraPx).toBeGreaterThanOrEqual(letraMinima(u) - 0.5);
+      }
+    }
+  });
+
+  it("un gajo chico no cuenta: con la cámara lejos la letra no llega a la regla", () => {
+    expect(medir({ x: 0, y: 0, zoom: 0.5 }, 0, 0, nombres(18))).toEqual([]);
+  });
+
+  it("un gajo tapado no cuenta: lo que tapa la placa de arriba queda afuera, lo de abajo cuenta", () => {
+    const tapa = { x: 0, y: 0, w, h: h / 2 };
+    const leidos = medir({ x: 0, y: 0, zoom: 1 }, 0, 0, nombres(18), { tapas: [tapa] });
+    expect(leidos.length).toBeGreaterThan(0);
+    expect(leidos.length).toBeLessThan(18);
+    for (const d of leidos) expect(d.y).toBeGreaterThanOrEqual(h / 2);
+  });
+
+  it("visto de atrás no cuenta ninguno, aunque la letra sea grande", () => {
+    expect(medir({ x: 0, y: 0, zoom: 1.5 }, 0, 0, nombres(18), { deEspaldas: true })).toEqual([]);
+  });
+
+  it("un gajo apagado (quien ya ganó, opacidad 0,45) no cuenta y los demás sí", () => {
+    const leidos = medir({ x: 0, y: 0, zoom: 1 }, 0, 0, nombres(18, (j) => (j === 4 ? { alfa: 0.45 } : {})));
+    expect(leidos.map((d) => d.texto)).not.toContain("Persona 4");
+    expect(leidos.length).toBe(17);
+  });
+
+  it("con la cámara encima de un costado, cuentan solo los que quedan enteros en la pantalla", () => {
+    const leidos = medir({ x: 180, y: -120, zoom: 2.2 }, 0, 0, nombres(18));
+    expect(leidos.length).toBeGreaterThan(0);
+    expect(leidos.length).toBeLessThan(18);
+    for (const d of leidos) {
+      expect(d.x).toBeGreaterThanOrEqual(0);
+      expect(d.y).toBeGreaterThanOrEqual(0);
+      expect(d.x + d.w).toBeLessThanOrEqual(w);
+      expect(d.y + d.h).toBeLessThanOrEqual(h);
+    }
+  });
+
+  it("un gajo sin nombre (con más de veinticuatro) no da nada", () => {
+    expect(medir({ x: 0, y: 0, zoom: 1 }, 0, 0, nombres(24, () => ({ texto: "" })))).toEqual([]);
+  });
+});
+
+describe("con marcas, el 3D dibuja lo que dejó el 2D", () => {
+  const R = 260, u = 1.2;
+  const marcas = {
+    gajos: Array.from({ length: 18 }, (_, j) => ({ afuera: j === 5 ? 1 : 0, alfa: j === 3 ? 0.45 : 1 })),
+    medallas: [
+      { x: 100, y: -200, rot: 0.3, r: 18, numero: 2, escala: 1, encima: false },
+      { x: -50, y: 240, rot: -1.2, r: 18, numero: 1, escala: 0.5, encima: true },
+    ],
+  };
+
+  it("sin marcas no dibuja nada aparte: el disco va entero", () => {
+    expect(dibujoDeMarcas({ R, u, angulo: 0.7 })).toBeNull();
+    expect(dibujoDeMarcas({ R, u, angulo: 0.7, marcas: null })).toBeNull();
+  });
+
+  it("el gajo de quien ya ganó queda apagado y los demás con su color", () => {
+    const d = dibujoDeMarcas({ R, u, angulo: 0.7, marcas });
+    expect(d).not.toBeNull();
+    expect(d!.gajos[3]!.brillo).toBeCloseTo(0.4, 9);
+    expect(d!.gajos[0]!.brillo).toBe(1);
+    expect(brilloDeGajo(1 - 0.55)).toBeCloseTo(0.4, 9);
+    expect(brilloDeGajo(1)).toBe(1);
+  });
+
+  it("el gajo de la marca sale hacia afuera lo mismo que en el 2D (16 px) y un poco hacia la cámara", () => {
+    const d = dibujoDeMarcas({ R, u, angulo: 0.7, marcas })!;
+    const A = (Math.PI * 2) / 18;
+    const mid = 5 * A - Math.PI / 2 + A / 2;
+    const g = d.gajos[5]!;
+    expect(Math.hypot(g.dx, g.dy) * R).toBeCloseTo(16 * u, 9);
+    // En la dirección del medio del gajo, con la y hacia arriba.
+    expect(g.dx).toBeCloseTo((Math.cos(mid) * 16 * u) / R, 9);
+    expect(g.dy).toBeCloseTo((-Math.sin(mid) * 16 * u) / R, 9);
+    expect(g.dz).toBeGreaterThan(0);
+    const quieto = d.gajos[0]!;
+    expect(quieto.brillo).toBe(1);
+    expect(Math.hypot(quieto.dx, quieto.dy, quieto.dz)).toBeCloseTo(0, 12);
+  });
+
+  it("cada medalla va donde la puso el 2D, de su tamaño, con el número derecho en la pantalla", () => {
+    const angulo = 0.7;
+    const d = dibujoDeMarcas({ R, u, angulo, marcas })!;
+    expect(d.medallas).toHaveLength(2);
+    const [a, b] = d.medallas as [(typeof d.medallas)[number], (typeof d.medallas)[number]];
+    expect(a.x).toBeCloseTo(100 / R, 12);
+    expect(a.y).toBeCloseTo(200 / R, 12);
+    expect(a.z).toBe(Z_MEDALLA);
+    expect(a.escala).toBeCloseTo(18 / R, 12);
+    expect(a.numero).toBe(2);
+    // El giro de la rueda, el de la medalla y el del número suman cero: el número se lee derecho.
+    expect(rotacionDisco(angulo) + a.giro + a.giroNumero).toBeCloseTo(0, 12);
+    expect(rotacionDisco(angulo) + b.giro + b.giroNumero).toBeCloseTo(0, 12);
+    // La del premio que acaba de salir, encima de la flecha (la flecha llega hasta 0,18 sobre el disco), con su rebote.
+    expect(b.z).toBe(Z_MEDALLA_ENCIMA);
+    expect(b.z).toBeGreaterThan(0.18);
+    expect(b.escala).toBeCloseTo((18 / R) * 0.5, 12);
+  });
+
+  it("una medalla en el gajo `j` del 2D cae en el mismo gajo del disco del 3D", () => {
+    const A = (Math.PI * 2) / 18;
+    for (const j of [0, 4, 11, 17]) {
+      const mid = j * A - Math.PI / 2 + A / 2;
+      const md = { x: Math.cos(mid) * R * 0.94, y: Math.sin(mid) * R * 0.94, rot: mid + Math.PI / 2, r: 18, numero: 1, escala: 1, encima: false };
+      const m = dibujoDeMarcas({ R, u, angulo: 0, marcas: { gajos: marcas.gajos, medallas: [md] } })!.medallas[0]!;
+      // El gajo del 3D que tiene ese punto, sin girar la rueda: el mismo `j`.
+      const a2D = Math.atan2(-m.y, m.x);
+      const k = Math.floor((((a2D + Math.PI / 2) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / A);
+      expect(k).toBe(j);
+    }
+  });
+});
+
+describe("el 2D y el 3D con marcas", () => {
+  it("el 2D queda transparente también con marcas, pero solo si hay 3D; si el 3D no arranca, vuelve a ser opaco", () => {
+    expect(dosD).toContain("{ transparente: !!tres }");
+    expect(dosD).not.toMatch(/transparente:[^\n]*conMarcas/);
+    // El 3D se enchufa también con marcas, y si no arranca el lienzo vuelve a ser opaco (`enchufar3D`).
+    expect(dosD).toContain("enchufar3D(S, tres)");
+    const enchufe = readFileSync(new URL("./enchufe.ts", import.meta.url), "utf8");
+    expect(enchufe).toContain("S.app.renderer.background.alpha = 1");
+  });
+
+  it("el 2D le pasa al 3D los gajos y las medallas como los dejó, y la vista le da al estadio los nombres que mide", () => {
+    expect(dosD).toContain("marcas: conMarcas ? { gajos: gajosMarcados, medallas: medallasVisibles() } : null");
+    expect(dosD).toContain("S.nombresDibujados(() => vista.nombresLegibles())");
   });
 });

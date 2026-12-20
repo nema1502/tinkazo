@@ -21,7 +21,7 @@ import { enStand } from "../../ensayo-modo";
 import { esResultadoDeTurnos } from "../../modos/turnos";
 import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel } from "./stage-cartel";
 import { rotuloDelPanel } from "./rotulo";
-import { CHIP_SCALE, LEGIBLE, escalaChipLegible, letraMinima, seLee } from "./letra";
+import { CHIP_SCALE, LEGIBLE, dibujadoSeLee, escalaChipLegible, letraMinima, seLee, type NombreDibujado } from "./letra";
 import { ajusteGanador, ENTRADA_RELATOR, nombreDeLaFicha, sobrepasoRelator } from "./ganador-altura";
 import { acomodarGanador, ajustarEnRenglones, nombresDelJuego, planNombres } from "../nombres";
 import { separarEtiquetas, type Rect as RectNombre } from "./kit/nombres";
@@ -276,6 +276,12 @@ export interface PixiStage {
   ganadorEn(fn: () => { x: number; y: number; w: number; h: number } | null,
     cuerpo?: () => { x: number; y: number; w: number; h: number } | null,
     estado?: () => { activa: boolean; tiempo: number; fase: string }): void;
+  /**
+   * Los nombres que el juego dibuja fuera de PixiJS (la ruleta en 3D los pinta en la textura del disco), medidos en la
+   * pantalla después de la cámara: así `?auditar=identidad` los cuenta como cuenta los textos de la escena. Solo se
+   * llama con `?auditar=identidad`. En el sorteo de verdad no hace nada.
+   */
+  nombresDibujados(fn: () => readonly NombreDibujado[]): void;
   run(fn: (dt: number, now: number) => void): void;
   /**
    * El momento decisivo del juego: desde ahí se empieza a ver quién gana (o, con varios premios, quién gana alguno). El
@@ -357,8 +363,11 @@ interface Identidad {
  * una letra que llegue a la regla de la sala (`seLee` en `letra.ts`: 28 px de letra en 1080 y 17 en un celular parado: la misma
  * vara de `audit-legible`, no el alto de la caja del texto). Las formas cortas ("María Gutiérrez", "María G.")
  * cuentan solo si no se confunden con otro nombre.
+ *
+ * `dibujados` son los nombres que el juego dibuja fuera de PixiJS (la ruleta en 3D los pinta en el disco), ya medidos
+ * en la pantalla después de la cámara (`nombresDibujados`): cuentan con la misma vara (`dibujadoSeLee`).
  */
-function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Container[], ahora: number, sw: number, sh: number) => void } {
+function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Container[], ahora: number, sw: number, sh: number, dibujados?: readonly NombreDibujado[]) => void } {
   const norm = (s: string): string => s.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
   const nombres = names.map(norm);
   const exactos = new Map<string, number[]>();
@@ -406,9 +415,21 @@ function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Cont
     return hit;
   };
   const estado: Identidad = { n: names.length, vistos: names.map(() => -1), completos: names.map(() => -1), revelado: null, muestras: 0 };
-  const mirar = (raices: Container[], ahora: number, sw: number, sh: number): void => {
+  /** El nombre `texto`, de la persona `i`, se leyó ahora: la primera vez, y con su apellido si es la forma entera. */
+  const anotar = (i: number, texto: string, ahora: number): void => {
+    if ((estado.vistos[i] as number) < 0) estado.vistos[i] = ahora;
+    // Con su apellido: la forma del juego o el nombre entero (el salto de línea de un nombre partido en dos cuenta como espacio).
+    const unico = enteros.get(sinEspacios(texto));
+    if (unico?.length === 1 && unico[0] === i && (estado.completos[i] as number) < 0) estado.completos[i] = ahora;
+  };
+  const mirar = (raices: Container[], ahora: number, sw: number, sh: number, dibujados: readonly NombreDibujado[] = []): void => {
     if (estado.revelado !== null) return;
     estado.muestras++;
+    for (const d of dibujados) {
+      if (!dibujadoSeLee(d, sw, sh)) continue;
+      const i = quien(d.texto);
+      if (i >= 0) anotar(i, d.texto, ahora);
+    }
     const visitar = (c: Container, alfa: number): void => {
       if (!c.visible || !c.renderable) return;
       const a = alfa * c.alpha;
@@ -420,12 +441,7 @@ function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Cont
           // La letra, como en `audit-legible` (tamaño de fuente por la escala con que se dibuja), y no el alto de la caja.
           const escala = Math.hypot(c.worldTransform.a, c.worldTransform.b);
           const letraPx = (parseFloat(String(c.style.fontSize)) || 0) * (Number.isFinite(escala) ? escala : 1);
-          if (seLee(letraPx, sw, sh) && b.x >= 0 && b.y >= 0 && b.x + b.width <= sw && b.y + b.height <= sh) {
-            if ((estado.vistos[i] as number) < 0) estado.vistos[i] = ahora;
-            // Con su apellido: la forma del juego o el nombre entero (el salto de línea de un nombre partido en dos cuenta como espacio).
-            const unico = enteros.get(sinEspacios(c.text));
-            if (unico?.length === 1 && unico[0] === i && (estado.completos[i] as number) < 0) estado.completos[i] = ahora;
-          }
+          if (seLee(letraPx, sw, sh) && b.x >= 0 && b.y >= 0 && b.x + b.width <= sw && b.y + b.height <= sh) anotar(i, c.text, ahora);
         }
         return;
       }
@@ -624,6 +640,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   // compare lo que suena antes y después del ganador.
   const mezclaPedida = auditaCon("mezcla");
   let ident: ReturnType<typeof identidadDe> | null = null;
+  /** Los nombres que el juego dibuja fuera de PixiJS (`nombresDibujados`), para la misma medida. */
+  let dibujados: (() => readonly NombreDibujado[]) | null = null;
   let relojId = 0;
   let cuadros = 0;
   let picoAnotado = -1;
@@ -1559,6 +1577,9 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         T.estadoGanador = estado ?? null;
       }
     },
+    nombresDibujados(fn) {
+      if (identPedida) dibujados = fn;
+    },
     color: (k) => P[((k % P.length) + P.length) % P.length] ?? 0xe93d9c,
     say(msg, heat = 0, grito = false) {
       // Fixture explícito de auditoría: nunca se instala en un sorteo normal.
@@ -1646,7 +1667,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         codigo = performance.now() - c0;
         if (ident) {
           relojId = (now - start) / 1000;
-          if (cuadros++ % 5 === 0) ident.mirar([scene, hud, tagLayer], relojId, sw(), sh());
+          if (cuadros++ % 5 === 0) ident.mirar([scene, hud, tagLayer], relojId, sw(), sh(), dibujados?.() ?? []);
         }
       };
       // Un cuadro que lanza no deja el estadio tapando la pantalla: se cierra y sale el resultado (`cuadro-seguro.ts`).

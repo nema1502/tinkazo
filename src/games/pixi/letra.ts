@@ -62,6 +62,29 @@ export function seLee(letraPx: number, sw: number, sh: number): boolean {
 }
 
 /**
+ * Un nombre que el juego dibuja fuera de PixiJS (la ruleta en 3D lo pinta en la textura del disco), medido en la
+ * pantalla después de la cámara: la caja que ocupa, el alto de su letra y su opacidad, todo en píxeles de pantalla.
+ */
+export interface NombreDibujado {
+  texto: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  letraPx: number;
+  alfa: number;
+}
+
+/**
+ * Si un nombre dibujado cuenta como leído: entero en la pantalla, con opacidad de 0,6 o más y la letra de la regla
+ * (`seLee`). Es lo mismo que `identidadDe` (stage.ts) le pide a un texto de PixiJS.
+ */
+export function dibujadoSeLee(n: NombreDibujado, sw: number, sh: number): boolean {
+  if (!n.texto || !(n.alfa >= 0.6) || !seLee(n.letraPx, sw, sh)) return false;
+  return n.x >= 0 && n.y >= 0 && n.x + n.w <= sw && n.y + n.h <= sh;
+}
+
+/**
  * El tamaño de un texto en unidades `k` que no baja de la regla: `diseño` es el
  * que el juego quiere (en `k`); `k` la unidad del juego en este momento.
  */
