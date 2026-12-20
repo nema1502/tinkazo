@@ -392,8 +392,10 @@ describe("lo que tampoco habla en grande (issue 573, vuelta 2)", () => {
     expect(avisosDeLaGrabacion()).toHaveLength(0);
     const ir = aviso.querySelector("button") as HTMLButtonElement;
     expect(ir.textContent).toBe(T.es.grabAnteriorIr);
+    // El botón guarda de verdad el sorteo desde el sello en memoria, sin pasar por Mis sorteos.
+    h.drawOnChain.mockClear();
     ir.click();
-    expect(location.hash).toBe("#mis-sorteos");
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
     expect(document.getElementById("grab-anterior")).toBeNull();
   });
 
@@ -627,17 +629,26 @@ describe("los huecos que quedaban (issue 573, vuelta 3)", () => {
     h.drawOnChain.mockRejectedValue(new Error("la red no contestó"));
     const d = await sellarEnGrande();
     await arrancarElShow(d);
+    // El almacenamiento no guardó la fila: Mis sorteos no lo tiene ni por guardar ni guardado.
+    h.entradas = [];
     h.fin?.();
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
     await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
-    const state = await import("../state");
-    // El almacenamiento no guardó la fila: Mis sorteos no lo tiene ni por guardar ni guardado.
+    // El resultado vuelve a anotar la fila: se espera a que lo haga y se borra, para que no quede ninguna.
+    await vi.waitFor(() => expect(h.entradas.length).toBeGreaterThan(0));
     h.entradas = [];
+    const state = await import("../state");
     state.app.frozen = { ...(state.app.frozen as object), raffleId: 8n } as never;
     state.app.drawn = null;
     cerrarLaGrande();
     await vi.waitFor(() => expect(document.getElementById("grab-anterior")).not.toBeNull());
-    expect(document.getElementById("grab-anterior")?.textContent).toContain(T.es.grabAnterior);
+    const aviso = document.getElementById("grab-anterior") as HTMLElement;
+    expect(aviso.textContent).toContain(T.es.grabAnteriorSinFila);
+    const ir = aviso.querySelector("button") as HTMLButtonElement;
+    expect(ir.textContent).toBe(T.es.grabAnteriorIr);
+    h.drawOnChain.mockClear();
+    ir.click();
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -756,10 +767,11 @@ describe("pasar a otro sorteo con la grabación en otra cuenta o en recuperar (i
       ["Otro sorteo", (d: typeof import("./draw")) => d.newDraw("otraLista")],
       ["Siguiente premio", (d: typeof import("./draw")) => d.siguientePremio()],
     ] as const) {
-      it(`${nombre} con la grabación en ${estado} avisa que el sorteo anterior quedó sin guardar`, async () => {
+      it(`${nombre} con la grabación en ${estado} avisa lo que corresponde`, async () => {
         const d = await enEstado(estado);
         pasar(d);
-        await vi.waitFor(() => expect(document.getElementById("grab-anterior")?.textContent).toContain(T.es.grabAnterior));
+        const texto = estado === "otra-cuenta" ? T.es.grabOtraCuenta : T.es.grabAnteriorRecuperar;
+        await vi.waitFor(() => expect(document.getElementById("grab-anterior")?.textContent).toContain(texto));
       });
     }
   }
@@ -797,6 +809,25 @@ describe("el aviso del sorteo anterior sigue mientras falte guardarlo (issue 621
     document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
     await new Promise((r) => setTimeout(r, 20));
     expect(document.getElementById("grab-anterior")).not.toBeNull();
+  });
+});
+
+describe("el aviso del sorteo anterior espera a que la sala cierre (issue 621)", () => {
+  it("si el show del siguiente premio ya arrancó, el aviso no aparece ni se anuncia hasta que cierre", async () => {
+    h.sesion = { address: "GAAA", aMano: true };
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabEnLaPagina));
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobar));
+    const estadio = document.getElementById("stadium") as HTMLElement;
+    d.newDraw("otraLista");
+    estadio.style.display = "block";
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.getElementById("grab-anterior")).toBeNull();
+    estadio.style.display = "none";
+    await vi.waitFor(() => expect(document.getElementById("grab-anterior")).not.toBeNull());
   });
 });
 

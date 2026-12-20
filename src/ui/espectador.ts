@@ -102,9 +102,10 @@ const ESPERA_DEL_RELOJ_MS = 4_000;
  * Cada cuánto relee su enlace el celular que retiene su final, por si la sala ya marcó que mostró quién gana
  * (`corona-de-la-sala.ts`): 4 s y hasta 2 s más al azar, para que los celulares de la sala no pregunten juntos. Todos los
  * celulares leen el mismo enlace: pasado `MIRAR_LA_SALA_RAPIDO_MS` la pausa se duplica hasta `MIRAR_LA_SALA_MAX_MS`, y
- * pasado `MIRAR_LA_SALA_HASTA_MS` desde la última vez que el enlace contestó con este sorteo deja de leerlo (así una sala
- * que retiene mucho antes del show, mientras sigue viva, no se le escapa; si deja de contestar, se corta; y sigue
- * mirando la cadena, que lo suelta al verlo grabado). Soltado el final con esa marca, la cadena se sigue mirando para
+ * pasado `MIRAR_LA_SALA_HASTA_MS` desde la última señal de vida de la sala deja de leerlo (issue 621: que el enlace
+ * conteste no prueba que la sala siga, así que la señal es que lo reescriba, con más lugares o un contador mayor; y
+ * además hay un tope absoluto largo, `MIRAR_LA_SALA_TOTAL_MS`, pase lo que pase; sigue mirando la cadena, que lo suelta
+ * al verlo grabado). Soltado el final con esa marca, la cadena se sigue mirando para
  * ofrecer Compartir al verlo guardado, con el mismo tope: si quien organiza no lo guarda, cada celular de la sala no lee
  * la cadena para siempre.
  */
@@ -113,6 +114,8 @@ export const MIRAR_LA_SALA_AZAR_MS = 2_000;
 export const MIRAR_LA_SALA_RAPIDO_MS = 2 * 60_000;
 export const MIRAR_LA_SALA_MAX_MS = 60_000;
 export const MIRAR_LA_SALA_HASTA_MS = 15 * 60_000;
+/** Tope absoluto de la espera de la corona, aunque la sala reescriba su enlace: dos horas. */
+export const MIRAR_LA_SALA_TOTAL_MS = 2 * 60 * 60_000;
 
 /**
  * Con los premios de a uno (issue 627), cuánto sigue releyendo su enlace el celular que ya mostró lo que la sala mostró,
@@ -944,16 +947,21 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         if (!ref || mirandoLaSala || coronada) return;
         mirandoLaSala = true;
         const azar = op.azar ?? Math.random;
-        // El ritmo se espacia desde que retiene; el plazo para dejar de leer cuenta desde la última vez que la sala
-        // contestó su enlace con este sorteo (issue 621): retener mucho antes del show no deja al celular sin la marca.
+        // El ritmo se espacia desde que retiene. El plazo relativo solo se reinicia con una señal real de sala viva: que
+        // la sala reescriba su enlace con más lugares o con un contador mayor (issue 621). Que conteste lo mismo no lo
+        // prueba, porque el enlace sigue en el servicio aunque la sala no esté. Además hay un tope absoluto largo.
         let esperado = 0;
         let sinVerLaSala = 0;
+        let total = 0;
+        let ultimoN = ref.n;
+        let ultimoL = datos.l ?? 1;
         let pausa = MIRAR_LA_SALA_MS;
-        while (!corte.signal.aborted && este === intento && sinVerLaSala < MIRAR_LA_SALA_HASTA_MS) {
+        while (!corte.signal.aborted && este === intento && sinVerLaSala < MIRAR_LA_SALA_HASTA_MS && total < MIRAR_LA_SALA_TOTAL_MS) {
           if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LA_SALA_MAX_MS);
           const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
           esperado += ms;
           sinVerLaSala += ms;
+          total += ms;
           await new Promise<void>((r) => pendientes.push(window.setTimeout(r, ms)));
           if (corte.signal.aborted || este !== intento) return;
           const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
@@ -963,7 +971,13 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
             probarLaCorona();
             return;
           }
-          if (nuevos && mismoSorteo(datos, nuevos)) sinVerLaSala = 0;
+          if (nuevos && mismoSorteo(datos, nuevos)) {
+            const nuevoL = nuevos.l ?? 1;
+            const salaViva = nuevoL > ultimoL || (!!r && r.n > ultimoN);
+            ultimoL = Math.max(ultimoL, nuevoL);
+            if (r) ultimoN = Math.max(ultimoN, r.n);
+            if (salaViva) sinVerLaSala = 0;
+          }
         }
       };
       show.jugar(

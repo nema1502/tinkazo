@@ -54,7 +54,7 @@ import { app, hayCadenaEnElShow, paceSeconds } from "../state";
 import { t } from "../i18n";
 import { ponerEtiquetas } from "../equipos/etiquetas";
 import type { Registro } from "../protocol/verificacion";
-import { abrirEspectador, enlaceEspectador, MIRAR_LA_SALA_HASTA_MS, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
+import { abrirEspectador, enlaceEspectador, MIRAR_LA_SALA_HASTA_MS, MIRAR_LA_SALA_TOTAL_MS, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 import { LARGA_IGUAL_TRAS_MS, horaDeLaTarjeta, juegoDelCelular, segundosDelJuego } from "./espectador-regla";
 import { juegoTrasLaLlegada } from "../arranque-del-show";
 
@@ -440,9 +440,9 @@ describe("la sala que guarda con el toque de quien organiza, después del anunci
     expect(capa().textContent).toContain(t("espNoCoincide"));
   });
 
-  it("deja de leer su enlace quince minutos después de la última vez que la sala contestó", async () => {
-    let viva = true;
-    const releer = vi.fn(async () => (viva ? { ruta: ruta(datos()), n: 1, version: '"1"', cambia: true } : null));
+  it("una sala que solo contesta lo mismo no cuenta como viva: deja de leer a los quince minutos", async () => {
+    // El enlace sigue en el servicio aunque la sala no esté: que conteste con lo mismo no prueba que siga viva.
+    const releer = vi.fn(async () => ({ ruta: ruta(datos()), n: 1, version: '"1"', cambia: true }));
     abrir(datos(), { ref, releer, leer: async () => registro() });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     const antes = releer.mock.calls.length;
@@ -454,13 +454,28 @@ describe("la sala que guarda con el toque de quien organiza, después del anunci
     await vi.advanceTimersByTimeAsync(2 * 60_000);
     // Los dos minutos que siguen, con la pausa que crece hasta un minuto: unas pocas lecturas.
     expect(releer.mock.calls.length - antes - rapido).toBeLessThanOrEqual(5);
-    // Mientras la sala sigue contestando, sigue leyendo pasado el tope de quince minutos.
-    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS);
-    const vivas = releer.mock.calls.length;
-    expect(vivas).toBeGreaterThan(antes + rapido + 10);
-    // La sala deja de contestar: a los quince minutos de la última lectura deja de leerlo.
-    viva = false;
+    // A los quince minutos sin señal de vida de la sala, deja de leerlo aunque el enlace siga contestando.
     await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS + 2 * 60_000);
+    const alTope = releer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(releer.mock.calls.length).toBe(alTope);
+    expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("con la sala viva, que reescribe su enlace, sigue leyendo pasado el tope relativo y corta en el tope absoluto", async () => {
+    let contador = 1;
+    const releer = vi.fn(async () => ({ ruta: ruta(datos()), n: contador++, version: `"${contador}"`, cambia: true }));
+    abrir(datos(), { ref, releer, leer: async () => registro() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    // Pasado el tope relativo de quince minutos, la sala sigue reescribiendo: sigue leyendo.
+    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS + 5 * 60_000);
+    const vivas = releer.mock.calls.length;
+    expect(vivas).toBeGreaterThan(10);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(releer.mock.calls.length).toBeGreaterThan(vivas);
+    // En el tope absoluto de dos horas corta igual, aunque la sala siga reescribiendo.
+    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_TOTAL_MS);
     const alTope = releer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     expect(releer.mock.calls.length).toBe(alTope);
@@ -469,14 +484,16 @@ describe("la sala que guarda con el toque de quien organiza, después del anunci
 
   it("si la sala marca después de mucho rato, el celular que retiene sigue leyendo su enlace y suelta el final (issue 621)", async () => {
     const MARCA = NACE + 22 * 60_000;
+    let contador = 1;
     const releer = vi.fn(async () => {
       const marco = Date.now() >= MARCA;
-      return { ruta: ruta(datos(marco ? { f: 1 } : {})), n: marco ? 2 : 1, version: marco ? '"2"' : '"1"', cambia: true };
+      // Mientras espera, la sala sigue viva: reescribe su enlace y el contador sube.
+      return { ruta: ruta(datos(marco ? { f: 1 } : {})), n: contador++, version: marco ? '"9"' : `"${contador}"`, cambia: true };
     });
     abrir(datos(), { ref, releer, leer: async () => registro() });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     jugado?.avisos.alRetener?.();
-    // Más de quince minutos reteniendo y la sala todavía no marcó: sigue leyendo porque su enlace contesta.
+    // Más de quince minutos reteniendo y la sala todavía no marcó: sigue leyendo porque da señal de vida.
     await vi.advanceTimersByTimeAsync(16 * 60_000);
     const lecturas = releer.mock.calls.length;
     expect(lecturas).toBeGreaterThan(0);

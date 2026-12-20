@@ -1460,6 +1460,12 @@ export const T: Record<Lang, Dict> = {
     // arriba de la lista, con el botón a Mis sorteos, que lo tiene por guardar (`draw.ts`, issue 573).
     grabAnterior: "El sorteo de antes quedó sin guardar. Su ganador no cambia.",
     grabAnteriorIr: "Guardarlo ahora",
+    // Con almacenamiento lleno o bloqueado, Mis sorteos no tiene la fila: el aviso lo dice y ofrece guardarlo desde acá.
+    grabAnteriorSinFila: "El sorteo de antes quedó sin guardar y este aparato no pudo anotarlo. Podés guardarlo ahora.",
+    // Cuando lo que falta es recuperar el sorteo que ya estaba grabado.
+    grabAnteriorRecuperar: "El sorteo de antes quedó sin terminar de guardar. Se puede recuperar desde Mis sorteos.",
+    grabAnteriorVer: "Verlo en Mis sorteos",
+    grabAnteriorCuenta: "Cambiar de cuenta",
     // Suelto, "No está" se leía en el proyector como que la persona no estaba (evaluación crítica de experiencia, hallazgo 8).
     ausenteBtn: "¿No está?",
     ausenteBtnCorto: "No está",
@@ -4958,6 +4964,10 @@ export const T: Record<Lang, Dict> = {
     grabAprobarCelulares: "The winner is out and won't change. Tap Save the draw and approve it in your wallet so the phones show it too.",
     grabAnterior: "The previous draw wasn't saved yet. Its winner won't change.",
     grabAnteriorIr: "Save it now",
+    grabAnteriorSinFila: "The previous draw wasn't saved and this device couldn't record it. You can save it now.",
+    grabAnteriorRecuperar: "The previous draw didn't finish saving. You can recover it in My draws.",
+    grabAnteriorVer: "See it in My draws",
+    grabAnteriorCuenta: "Switch account",
     ausenteBtn: "Not here?",
     ausenteBtnCorto: "Not here",
     winnersOtros: "The other {n} winners, in order", winnersCadaUno: "Each one takes home:",
