@@ -32,10 +32,19 @@ async function montarYa(): Promise<typeof import("./momentos")> {
   return m;
 }
 
+/** Con diez nombres, en el celular, la mesa ya es lo que se ve: se pide igual, como al llegar desde la hoja. */
 const aTodoListo = (): void => {
-  $("momento-lista-seguir").click();
-  $("momento-premios-seguir").click();
+  modulo?.irAlMomento("mesa");
 };
+
+/** Arranca en la hoja con la lista ya escrita a mano: con un nombre se monta, y el segundo llega escrito. */
+async function enLaHoja(): Promise<typeof import("./momentos")> {
+  estado = { ...estado, nombres: 1 };
+  const m = await montarYa();
+  estado = { ...estado, nombres: 10 };
+  m.refrescarMomentos();
+  return m;
+}
 
 beforeEach(() => {
   estado = { nombres: 10, premios: 3, sellada: false, revelado: false };
@@ -54,7 +63,7 @@ describe("el foco vuelve a algo que se ve", () => {
   it("Jugar en celulares desde Traer más nombres: al cerrar su panel, el foco vuelve a Traer más nombres", async () => {
     await preparar();
     (await import("../../sala/organizador")).initOrganizadorInteractivo({ qr: async () => true });
-    modulo = await montarYa();
+    modulo = await enLaHoja();
     $("momento-agregar").click();
     $("momento-agregar-celulares").click();
     const cerrar = document.querySelector<HTMLButtonElement>(".ji-panel-cerrar");
@@ -163,8 +172,8 @@ describe("el ensayo no ofrece lo que esconde", () => {
     $("momento-agregar-cerrar").click();
     aTodoListo();
     expect($("momento-opciones").hidden).toBe(true);
-    // Mostrar sí: es la lista de ejemplo.
-    expect($("momento-resumen-mostrar").hidden).toBe(false);
+    // Mostrar sí, junto al título de la hoja: es la lista de ejemplo.
+    expect($("momento-mostrar").hidden).toBe(false);
   });
 });
 
@@ -188,22 +197,23 @@ describe("el idioma de Más", () => {
 describe("el atrás del navegador y Mis sorteos", () => {
   it("volver de Mis sorteos con el enlace Sortear deja el momento donde estaba", async () => {
     await preparar();
-    modulo = await montarYa();
+    modulo = await enLaHoja();
+    expect(modulo.momentoActual()).toBe("lista");
     $("momento-lista-seguir").click();
-    expect(modulo.momentoActual()).toBe("premios");
+    expect(modulo.momentoActual()).toBe("mesa");
     // El enlace a Mis sorteos y, desde ahí, el enlace Sortear: dos entradas nuevas, sin momento guardado.
     history.pushState(null, "", "#mis-sorteos");
     dispatchEvent(new PopStateEvent("popstate", { state: null }));
     history.pushState(null, "", "#sortear");
     dispatchEvent(new PopStateEvent("popstate", { state: null }));
-    expect(modulo.momentoActual()).toBe("premios");
+    expect(modulo.momentoActual()).toBe("mesa");
   });
 
-  it("el atrás desde los premios sigue llevando a la lista, la entrada de antes del primer Seguir", async () => {
+  it("el atrás desde la mesa sigue llevando a la hoja, la entrada de antes del primer Seguir", async () => {
     await preparar();
-    modulo = await montarYa();
+    modulo = await enLaHoja();
     $("momento-lista-seguir").click();
-    expect(modulo.momentoActual()).toBe("premios");
+    expect(modulo.momentoActual()).toBe("mesa");
     history.back();
     await vi.waitFor(() => expect(location.hash).toBe("#sortear"));
     await vi.waitFor(() => expect(modulo?.momentoActual()).toBe("lista"));

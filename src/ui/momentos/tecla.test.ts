@@ -5,16 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../../i18n";
 
 /**
- * Lo que dice la tecla de sellar con la herramienta por momentos (#626, parte 6): los nombres y los premios que se sellan, con
- * el singular cuando es uno. Sin cuenta, lo que destraba: Entrar para sellar, as\u00ed la ventana de entrar no es una sorpresa
- * despu\u00e9s de tocar Sellar (docs/ux.md, principio 9). Sin todo listo en la p\u00e1gina, lo de siempre.
+ * Lo que dice la tecla de sellar con la mesa por momentos (#626): cuántos nombres sella, sin los premios, que están al lado en
+ * sus renglones. Sin cuenta, lo que destraba: Entrar para sellar, así la ventana de entrar no es una sorpresa después de tocar
+ * Sellar (docs/ux.md, principio 9). Sin la mesa en la página, lo de siempre.
  */
 
 let tecla: typeof import("../boton-de-sellar");
 
-/** Todo listo armado (la secci\u00f3n que pone `momentos.ts`) y el campo de cu\u00e1ntos ganan con `premios`. */
+/** La mesa armada (la sección que pone `momentos.ts`) y el campo de cuántos ganan con `premios`. */
 function conTodoListo(premios: number): void {
-  document.body.innerHTML = `<section id="momento-listo"></section><input id="nw" type="hidden" value="${premios}" />`;
+  document.body.innerHTML = `<section id="momento-mesa"></section><input id="nw" type="hidden" value="${premios}" />`;
 }
 
 beforeEach(async () => {
@@ -28,33 +28,13 @@ afterEach(() => {
 });
 
 describe("la tecla de sellar, por momentos", () => {
-  it("dice los nombres y los premios que se sellan, con el singular cuando es uno", async () => {
+  it("dice cuántos nombres sella, sin los premios, que están al lado en sus renglones", async () => {
     conTodoListo(3);
-    expect(tecla.textoDeLaTecla("freeze")).toBe("Sellar 10 nombres y 3 premios");
+    expect(tecla.textoDeLaTecla("freeze")).toBe("Sellar 10 nombres");
     conTodoListo(1);
-    expect(tecla.textoDeLaTecla("freeze")).toBe("Sellar 10 nombres y 1 premio");
+    expect(tecla.textoDeLaTecla("freeze")).toBe("Sellar 10 nombres");
     (await import("../../i18n")).setLang("en");
-    expect(tecla.textoDeLaTecla("freeze")).toBe("Seal 10 names and 1 prize");
-    conTodoListo(3);
-    expect(tecla.textoDeLaTecla("freeze")).toBe("Seal 10 names and 3 prizes");
-  });
-
-  it("dice los premios de los renglones, que son los que se sellan, aunque el campo escondido pida más", () => {
-    // Los renglones se acotan a las personas al llegar a los premios. El campo de siempre puede seguir pidiendo 8.
-    conTodoListo(8);
-    const filas = document.createElement("ol");
-    filas.id = "momento-premios-filas";
-    for (let i = 1; i <= 3; i++) {
-      const input = document.createElement("input");
-      input.dataset.fila = String(i - 1);
-      filas.append(input);
-    }
-    document.body.append(filas);
-    expect(tecla.textoDeLaTecla("freeze")).toBe("Sellar 10 nombres y 3 premios");
-    // Sin renglones, el campo, pero nunca más premios que nombres.
-    filas.remove();
-    conTodoListo(12);
-    expect(tecla.textoDeLaTecla("freeze")).toBe("Sellar 10 nombres y 10 premios");
+    expect(tecla.textoDeLaTecla("freeze")).toBe("Seal 10 names");
   });
 
   it("sin cuenta dice lo que destraba, Entrar para sellar, y no la tecla de sellar", async () => {
@@ -84,7 +64,7 @@ describe("la tecla de sellar, por momentos", () => {
 
   it("los textos nuevos est\u00e1n en los dos idiomas y siguen la forma de escribir de la casa", () => {
     for (const l of ["es", "en"] as const) {
-      for (const clave of ["momTecla", "momTeclaUno"]) {
+      for (const clave of ["momTeclaNombres"]) {
         const texto = T[l][clave];
         expect(typeof texto, `${l}.${clave}`).toBe("string");
         expect(texto as string, `${l}.${clave}`).not.toMatch(/[;\u00ab\u00bb\u00b7\u2014\u2013]/);
@@ -95,6 +75,6 @@ describe("la tecla de sellar, por momentos", () => {
 
   it("docs/ux.md dice que con la bandera, sin cuenta, la tecla dice Entrar para sellar", () => {
     const ux = readFileSync(join(process.cwd(), "docs/ux.md"), "utf8");
-    expect(ux).toContain("Con la herramienta por momentos (`?ficha=momentos`), sin cuenta la acci\u00f3n de Todo listo dice **\"Entrar para sellar\"**");
+    expect(ux).toContain("Con la mesa por momentos (`?ficha=momentos`), sin cuenta la tecla de la mesa dice **\"Entrar para sellar\"**");
   });
 });

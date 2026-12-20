@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LecturaDeMomentos } from "./momentos";
 
 /**
- * El foco que iba a la tecla de sellar (#626, parte 7). Con la herramienta por momentos la tecla vive en todo listo, que está
- * escondido mientras se arma la lista o los premios: `focus()` sobre ella no hacía nada y el foco caía al principio de la
+ * El foco que iba a la tecla de sellar (#626, parte 7). Con la herramienta por momentos la tecla vive en la mesa, que en el
+ * celular está escondida mientras se arma la hoja: `focus()` sobre ella no hacía nada y el foco caía al principio de la
  * página. Recuperar la lista anterior, deshacer un archivo, destrabar el sello y seguir sin cuenta lo llevan ahora a la acción
  * del momento a la vista, o a su título. Sin la bandera, a la tecla, como siempre.
  */
@@ -45,9 +45,10 @@ describe("llevar el foco a la tecla de sellar", () => {
     expect(document.activeElement).toBe($("btn-freeze"));
   });
 
-  it("con la bandera, en la lista, a Pasar a los premios si se puede seguir", async () => {
+  it("con la bandera, en la hoja del celular, a Seguir con 10 personas si se puede seguir", async () => {
     estado = { nombres: 10, premios: 1, sellada: false, revelado: false };
     const f = await montar(true);
+    momentos?.irAlMomento("lista");
     $("btn-recuperar").focus();
     f.enfocarLaTecla();
     await vi.waitFor(() => expect(document.activeElement).toBe($("momento-lista-seguir")));
@@ -60,12 +61,12 @@ describe("llevar el foco a la tecla de sellar", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe($("momento-lista-t")));
   });
 
-  it("en todo listo, a la tecla", async () => {
+  it("en la mesa, a la tecla", async () => {
     estado = { nombres: 10, premios: 1, sellada: false, revelado: false };
     const f = await montar(true);
+    momentos?.irAlMomento("lista");
     $("momento-lista-seguir").click();
-    $("momento-premios-seguir").click();
-    expect(momentos?.momentoActual()).toBe("listo");
+    expect(momentos?.momentoActual()).toBe("mesa");
     f.enfocarLaTecla();
     await vi.waitFor(() => expect(document.activeElement).toBe($("btn-freeze")));
   });

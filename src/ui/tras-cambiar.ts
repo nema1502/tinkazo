@@ -12,7 +12,7 @@
  */
 
 import { onLangChange } from "../idioma";
-import { enfocarLaTecla, momentoALaVista, seVe } from "./momentos/foco";
+import { accionDelMomento, enfocarLaTecla, momentoALaVista, seVe, trasLaPintura } from "./momentos/foco";
 
 /** Una pantalla táctil: el foco en un cuadro de texto abre el teclado. */
 const tactil = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -76,7 +76,7 @@ export function enfocarTrasCambiar(cuadro: HTMLTextAreaElement): void {
     destino?.focus({ preventScroll: true });
   };
   // Con la herramienta por momentos, el momento se pinta con la lista que dejó Cambiar lista: el foco espera a esa pintura.
-  if (momentoALaVista()) queueMicrotask(ir);
+  if (momentoALaVista()) trasLaPintura(ir);
   else ir();
 }
 
@@ -94,8 +94,7 @@ function destinoTrasCambiar(): HTMLElement | null {
   if (!momento) return sePuede ? sellar : pegar;
   if (sePuede && seVe(sellar)) return sellar;
   if (seVe(pegar)) return pegar;
-  const accion = momento.querySelector<HTMLButtonElement>(".momento-accion > .primary");
-  return accion && !accion.disabled && seVe(accion) ? accion : momento.querySelector<HTMLElement>(".momento-titulo");
+  return accionDelMomento(momento);
 }
 
 /**
@@ -129,7 +128,7 @@ export function enfocarTrasEmpezar(cuadro: HTMLTextAreaElement): void {
     const destino = !momento ? (pegar ?? cuadro) : seVe(pegar) ? pegar : momento.querySelector<HTMLElement>(".momento-titulo");
     destino?.focus({ preventScroll: true });
   };
-  if (momentoALaVista()) queueMicrotask(ir);
+  if (momentoALaVista()) trasLaPintura(ir);
   else ir();
 }
 

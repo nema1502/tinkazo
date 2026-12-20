@@ -1,0 +1,89 @@
+/* Las fichas de movimiento de la herramienta (#626). Las importa src/herramienta-estilos.ts, junto a herramienta.css y
+   ficha.css: no van en styles.css, que también baja la página del celular de quien se anota.
+
+   El estado cambia en el cuadro del toque y el movimiento es una capa encima que cuenta qué pasó: nada espera a una animación.
+   Mientras la mesa por momentos esté detrás de su bandera, todo lo que se mueve cuelga de body[data-ficha="momentos"]. Los
+   valores de acá son los mismos de `MOV` (src/ui/movimiento.ts): una prueba los compara. Lo que corre algo de lugar anima solo
+   `transform`. Fuera de eso se anima el canto (`box-shadow`), que acompaña a la cara al hundirse para que no quede un hueco
+   debajo, y la marca, que es color. El brillo y el fondo cambian en el acto. */
+:root {
+  --mov-hundir: 40ms; --mov-soltar: 160ms; --mov-cifra: 140ms; --mov-canto: 120ms; --mov-local: 180ms;
+  --mov-ventana: 220ms; --mov-hoja: 240ms; --mov-sale: 140ms; --mov-paso: 260ms; --mov-viaje: 300ms;
+  --mov-escena: 420ms; --mov-escribe: 120ms; --mov-escalon: 16ms; --mov-pausa: 70ms; --mov-tramo: 400ms;
+  --mov-mira: 160ms; --mov-brillo: 500ms; --mov-marca: 700ms; --mov-presenta: 4000ms; --mov-quieto: 100ms;
+  --mov-c-llega: cubic-bezier(.2, .8, .2, 1); --mov-c-sale: cubic-bezier(.3, 0, .8, .15);
+  --mov-c-mueve: cubic-bezier(.2, 0, 0, 1); --mov-c-peso: cubic-bezier(.3, 1.35, .5, 1);
+  --mov-c-show: cubic-bezier(.34, 1.56, .64, 1); --mov-c-canto-ida: cubic-bezier(.7, 0, .8, .3);
+  --mov-c-canto-vuelta: cubic-bezier(.2, .8, .3, 1); --mov-c-suave: cubic-bezier(.333, 0, .667, 1);
+  --mov-d-paso: 24px; --mov-reflejo: rgb(255 255 255 / .38);
+  /* El canto corto de las pestañas, las tarjetas y los renglones que se tocan: un tono más oscuro que el tono fuerte. */
+  --t-canto-tono: #d6c6a8;
+}
+/* El corrimiento del paso es el relleno de la caja menos 2 px: 16 de relleno entre 481 y 899 px, 14 en el celular y con poca
+   altura (el celular acostado y el 200 %). */
+@media (max-width: 899px) { :root { --mov-d-paso: 14px; } }
+@media (max-width: 480px), (min-width: 640px) and (max-height: 480px) { :root { --mov-d-paso: 12px; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --mov-reflejo: rgb(255 255 255 / .30); --t-canto-tono: #241c31; } }
+:root[data-theme="dark"] { --mov-reflejo: rgb(255 255 255 / .30); --t-canto-tono: #241c31; }
+
+/* ---------------------------------------------------------------- hundir: el toque (src/ui/movimiento.ts pone data-toca) */
+
+/* La tecla y las acciones principales: magenta con su canto de 5 px. Al pasar el mouse sube 1 px. Al tocarla se hunde 4 px en
+   línea recta y vuelve con peso al soltar. Lo que baja es la cara: un borde transparente de 4 px arriba, compensado con el
+   margen, hace que la caja siga cubriendo de dónde salió y ningún toque se pierde en el borde de arriba. */
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#btn-freeze, #btn-pegar, .momento-accion > button).primary:not(:disabled) {
+  border-top: 4px solid transparent; background-clip: padding-box; margin-top: -4px;
+  transition: transform var(--mov-soltar) var(--mov-c-peso), box-shadow var(--mov-soltar) var(--mov-c-peso);
+}
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#btn-freeze, #btn-pegar, .momento-accion > button).primary:not(:disabled):hover:not([data-toca]) {
+  transform: translateY(-1px); box-shadow: 0 6px 0 var(--t-canto);
+}
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#btn-freeze, #btn-pegar, .momento-accion > button).primary:not(:disabled)[data-toca] {
+  transform: translateY(4px); box-shadow: 0 1px 0 var(--t-canto);
+  transition-duration: var(--mov-hundir); transition-timing-function: linear;
+}
+/* Lo secundario no se achica ni se corre: toma el tono fuerte mientras se aprieta. */
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.ghost, .mini, .cuadro-op, .nw-paso, .momento-fila-paso, .momento-sugeridos button):not(.primary):not(:disabled):not([aria-disabled="true"])[data-toca] {
+  background: var(--f-tono2);
+}
+/* El ícono hace su gesto: el más crece un 15 % y vuelve (no gira: a 45 grados se leería cerrar). */
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants [data-ico="mas"]:not(:disabled)::before { transition: transform var(--mov-soltar) var(--mov-c-peso); }
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants [data-ico="mas"]:not(:disabled)[data-toca]::before { transform: scale(1.15); transition-duration: var(--mov-hundir); transition-timing-function: linear; }
+
+/* Las pestañas del modo y los renglones de los menús llevan un canto corto de 3 px y se hunden 2 px. Lo elegido queda hundido:
+   sin canto y con el borde de tinta por dentro. */
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.modo-op, .momento-op):not(:disabled):not([aria-pressed="true"]) {
+  box-shadow: 0 3px 0 var(--t-canto-tono);
+  transition: transform var(--mov-soltar) var(--mov-c-peso), box-shadow var(--mov-soltar) var(--mov-c-peso);
+}
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.modo-op, .momento-op):not(:disabled):not([aria-pressed="true"])[data-toca] {
+  transform: translateY(2px); box-shadow: 0 1px 0 var(--t-canto-tono); background: var(--f-tono2);
+  transition-duration: var(--mov-hundir); transition-timing-function: linear;
+}
+
+/* ---------------------------------------------------------------- escribir: la tapa de los renglones nuevos */
+
+/* Un renglón nuevo se escribe: una tapa del color de la hoja corre de izquierda a derecha y descubre el número, el dibujo, el
+   nombre y la raya. 120 ms por renglón y 16 ms entre uno y otro, solo los diez primeros a la vista (src/ui/movimiento.ts). */
+body[data-ficha="momentos"] :is(.cuadro-columnas, .mesa-plegada-nombres) li.mov-escribe { position: relative; }
+body[data-ficha="momentos"] :is(.cuadro-columnas, .mesa-plegada-nombres) li.mov-escribe::after {
+  content: ""; position: absolute; inset: 0 0 -1px; background: var(--card); pointer-events: none;
+  transform-origin: 100% 50%;
+  animation: mov-tapa var(--mov-escribe) var(--mov-c-llega) calc(var(--i, 0) * var(--mov-escalon)) both;
+}
+@keyframes mov-tapa { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* ---------------------------------------------------------------- los modos */
+
+/* Con movimiento reducido nada se corre ni cambia de escala: el hundido queda en el tono, sin traslado. */
+@media (prefers-reduced-motion: reduce) {
+  body[data-ficha="momentos"] main #sec-participants [data-toca] { transform: none !important; }
+  body[data-ficha="momentos"] main #sec-participants :is(button, .momento-op, .modo-op) { transition-property: background-color, box-shadow, filter !important; }
+  body[data-ficha="momentos"] main #sec-participants [data-ico="mas"]::before { transform: none !important; }
+  body[data-ficha="momentos"] :is(.cuadro-columnas, .mesa-plegada-nombres) li.mov-escribe::after { animation: none; content: none; }
+}
+/* Apagado (`?instant=1` o `?movimiento=0`): nada se mueve, tampoco la marca. Es para los auditores que sacan fotos quietas. */
+html[data-mov="apagado"] body[data-ficha="momentos"] main #sec-participants *,
+html[data-mov="apagado"] body[data-ficha="momentos"] main #sec-participants *::before,
+html[data-mov="apagado"] body[data-ficha="momentos"] main #sec-participants *::after { transition: none !important; animation: none !important; }
+html[data-mov="apagado"] body[data-ficha="momentos"] main #sec-participants [data-toca] { transform: none !important; }

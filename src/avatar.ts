@@ -44,6 +44,13 @@ interface Emblem {
 }
 
 const emblems = new Map<string, Emblem>();
+/**
+ * Cuántos dibujos se guardan como mucho. La hoja de la herramienta pide uno por cada nombre a medio escribir, y sin tope la
+ * memoria crecería con cada letra. Al llenarse se vacía: volver a dibujar uno es una cuenta corta.
+ */
+export const TOPE_DE_DIBUJOS = 4096;
+/** Cuántos dibujos hay guardados ahora. Para las pruebas. */
+export const dibujosGuardados = (): number => emblems.size;
 
 /** El color de la cara de una persona: para que lo que es suyo en un juego tenga el mismo. */
 export function avatarColor(name: string): string {
@@ -72,6 +79,7 @@ function emblem(name: string): Emblem {
     }
   }
   const e = { color, cells };
+  if (emblems.size >= TOPE_DE_DIBUJOS) emblems.clear();
   emblems.set(name, e);
   return e;
 }
@@ -126,4 +134,35 @@ export function avatar(name: string, size: number): string {
   const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   cache.set(key, url);
   return url;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * El dibujo de cada persona en la herramienta (#626, la hoja por momentos): el mismo emblema, en tinta (`currentColor`) sobre
+ * el tono, sin el color del acento. En la herramienta el amarillo es solo de quien gana, y el magenta, el turquesa y el naranja
+ * también dicen otra cosa ahí. Lo que mira la sala (la espera, el resultado, la lista en grande) sigue con `avatar` y su color.
+ *
+ * Se arma con nodos, nunca con texto: el nombre no entra en el marcado. Es adorno para el lector de pantalla, que ya lee el
+ * nombre al lado.
+ */
+export function avatarTinta(name: string, doc: Document = document): SVGSVGElement {
+  const { cells } = emblem(name);
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 7 7");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.setAttribute("shape-rendering", "crispEdges");
+  svg.setAttribute("class", "avatar-tinta");
+  for (const [cx, cy] of cells) {
+    const r = doc.createElementNS(SVG_NS, "rect");
+    r.setAttribute("class", "avatar-celda");
+    r.setAttribute("x", String(cx));
+    r.setAttribute("y", String(cy));
+    r.setAttribute("width", "1");
+    r.setAttribute("height", "1");
+    r.setAttribute("fill", "currentColor");
+    svg.append(r);
+  }
+  return svg;
 }

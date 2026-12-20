@@ -4,12 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Lo que la herramienta por momentos tiene que recordar al recargar (#626, vuelta 4):
+ * Lo que la mesa por momentos tiene que recordar al recargar (#626):
  *
- * - Recargar en el ensayo sigue en el ensayo aunque la dirección diga un momento (`#listo`, `#premios`).
+ * - Recargar en el ensayo sigue en el ensayo aunque la dirección diga un momento (`#mesa`, `#lista`).
  * - Volver a cargar desde el paso de la cuenta no saca a la persona del momento en que estaba.
- * - Los premios confirmados valen para la lista y los premios que se confirmaron: si cambian, se vuelven a pedir.
- * - La barra pegada de Seguir publica su alto, así lo que recibe el foco no queda debajo de ella.
+ * - La barra pegada de la hoja publica su alto, así lo que recibe el foco no queda debajo de ella.
  *
  * Con la página de verdad (`index.html`), la lista, el premio y el contador de siempre. La cuenta, el sello y el show van
  * de mentira, y no hay red.
@@ -95,27 +94,36 @@ afterEach(() => {
 });
 
 describe("recargar en el ensayo", () => {
-  it("con la bandera, la dirección pasa a todo listo y recargar sigue en el ensayo, en todo listo", async () => {
+  it("con la bandera, la dirección pasa a la mesa y recargar sigue en el ensayo, en la mesa", async () => {
     const primera = await cargar();
     primera.ensayo.entrarAlEnsayo();
     expect(primera.modo.enEnsayo()).toBe(true);
-    expect(aLaVista()).toEqual(["listo"]);
-    expect(location.hash).toBe("#listo");
+    expect(aLaVista()).toEqual(["mesa"]);
+    expect(location.hash).toBe("#mesa");
     const segunda = await cargar();
     expect(segunda.modo.enEnsayo()).toBe(true);
     expect(document.body.dataset.ensayo).toBe("1");
     expect($<HTMLTextAreaElement>("ta").value).toBe(segunda.modo.LISTA_ENSAYO.join("\n"));
-    expect(aLaVista()).toEqual(["listo"]);
+    expect(aLaVista()).toEqual(["mesa"]);
   });
 
-  it("también desde los premios, si se volvió a ellos en el ensayo", async () => {
+  it("también desde la hoja, si se volvió a ella en el ensayo", async () => {
     const primera = await cargar();
     primera.ensayo.entrarAlEnsayo();
-    primera.momentos.irAlMomento("premios");
-    expect(location.hash).toBe("#premios");
+    primera.momentos.irAlMomento("lista");
+    expect(location.hash).toBe("#lista");
     const segunda = await cargar();
     expect(segunda.modo.enEnsayo()).toBe(true);
-    expect(aLaVista()).toEqual(["premios"]);
+    expect(aLaVista()).toEqual(["lista"]);
+  });
+
+  it("una dirección de antes (#listo) es la mesa, y sigue en el ensayo", async () => {
+    const primera = await cargar();
+    primera.ensayo.entrarAlEnsayo();
+    history.replaceState(null, "", "/#listo");
+    const segunda = await cargar();
+    expect(segunda.modo.enEnsayo()).toBe(true);
+    expect(aLaVista()).toEqual(["mesa"]);
   });
 
   it("otra dirección (la portada, Mis sorteos) termina el ensayo, como siempre", async () => {
@@ -137,7 +145,7 @@ describe("volver a cargar desde el paso de la cuenta", () => {
   it("con la bandera, la dirección de un momento queda como estaba", async () => {
     const { recargarElPaso } = await import("../cuenta-lista-flujo");
     document.body.dataset.ficha = "momentos";
-    for (const hash of ["#lista", "#premios", "#listo"]) {
+    for (const hash of ["#lista", "#mesa", "#premios", "#listo"]) {
       dejar(hash);
       const recargar = vi.fn();
       recargarElPaso(recargar);
@@ -149,62 +157,35 @@ describe("volver a cargar desde el paso de la cuenta", () => {
   it("sin la bandera, esas direcciones no son de la herramienta y pasan a #sortear, como antes", async () => {
     const { recargarElPaso } = await import("../cuenta-lista-flujo");
     delete document.body.dataset.ficha;
-    dejar("#premios");
+    dejar("#mesa");
     recargarElPaso(() => undefined);
     expect(location.hash).toBe("#sortear");
   });
 
-  it("al volver, el momento sigue siendo el de antes, con los premios ya confirmados", async () => {
+  it("al volver, el momento sigue siendo el de antes: la hoja o la mesa", async () => {
     const primera = await cargar({ nombres: DIEZ });
-    primera.momentos.irAlMomento("premios");
-    $("momento-premios-seguir").click();
-    expect(aLaVista()).toEqual(["listo"]);
-    await cargar({ nombres: DIEZ });
-    expect(aLaVista()).toEqual(["listo"]);
-  });
-});
-
-describe("los premios confirmados valen para lo que se confirmó", () => {
-  it("si la lista cambia después de confirmar, llevar a todo listo vuelve a pedir los premios", async () => {
-    const primera = await cargar({ nombres: DIEZ });
-    primera.momentos.irAlMomento("premios");
-    $("momento-premios-seguir").click();
-    expect(aLaVista()).toEqual(["listo"]);
     primera.momentos.irAlMomento("lista");
-    escribirLista([...DIEZ, "Karen Lima"]);
-    expect(primera.momentos.llevarATodoListo()).toBe(false);
-    expect(aLaVista()).toEqual(["premios"]);
-    // Confirmados otra vez, valen.
-    $("momento-premios-seguir").click();
+    expect(aLaVista()).toEqual(["lista"]);
+    await cargar({ nombres: DIEZ });
+    expect(aLaVista()).toEqual(["lista"]);
+    momentos?.irAlMomento("mesa");
+    await cargar({ nombres: DIEZ });
+    expect(aLaVista()).toEqual(["mesa"]);
+  });
+
+  it("llevar a la mesa (al volver de entrar) llega con dos nombres o más, y sin ellos se queda en la hoja", async () => {
+    const primera = await cargar({ nombres: DIEZ });
     primera.momentos.irAlMomento("lista");
     expect(primera.momentos.llevarATodoListo()).toBe(true);
-  });
-
-  it("si los premios cambian, también", async () => {
-    const primera = await cargar({ nombres: DIEZ });
-    primera.momentos.irAlMomento("premios");
-    $("momento-premios-seguir").click();
-    primera.momentos.irAlMomento("premios");
-    const fila = document.querySelector<HTMLInputElement>("#momento-premios-filas input");
-    if (!fila) throw new Error("sin renglón");
-    fila.value = "Termo";
-    fila.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(aLaVista()).toEqual(["mesa"]);
+    escribirLista(["Ana Rojas"]);
     expect(primera.momentos.llevarATodoListo()).toBe(false);
-    expect(aLaVista()).toEqual(["premios"]);
-  });
-
-  it("al recargar con otra lista (después de un sorteo salen quienes ganaron), no salta a todo listo", async () => {
-    const primera = await cargar({ nombres: DIEZ });
-    primera.momentos.irAlMomento("premios");
-    $("momento-premios-seguir").click();
-    expect(location.hash).toBe("#listo");
-    await cargar({ nombres: DIEZ.slice(1) });
-    expect(aLaVista()).toEqual(["premios"]);
+    expect(aLaVista()).toEqual(["lista"]);
   });
 });
 
-describe("la barra pegada de Seguir no tapa lo que recibe el foco", () => {
-  it("publica su alto de verdad, con el motivo que frena incluido, y el margen de abajo lo usa", async () => {
+describe("la barra pegada de la hoja no tapa lo que recibe el foco", () => {
+  it("publica su alto de verdad, y el margen de abajo lo usa", async () => {
     const vistos: Array<() => void> = [];
     vi.stubGlobal(
       "ResizeObserver",
@@ -218,8 +199,8 @@ describe("la barra pegada de Seguir no tapa lo que recibe el foco", () => {
       },
     );
     const primera = await cargar({ nombres: DIEZ });
-    primera.momentos.irAlMomento("premios");
-    const accion = $("momento-premios-seguir").parentElement as HTMLElement;
+    primera.momentos.irAlMomento("lista");
+    const accion = $("momento-lista-seguir").parentElement as HTMLElement;
     vi.spyOn(accion, "getBoundingClientRect").mockReturnValue({ height: 150.4 } as DOMRect);
     for (const cb of vistos) cb();
     expect(document.documentElement.style.getPropertyValue("--accion-alto")).toBe("151px");

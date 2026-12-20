@@ -119,6 +119,11 @@ Lo único nuevo en la paleta son unos tonos, con su contraste medido:
 | Fondo de tono de los botones y de lo elegido, con tinta encima | `#f4ead9`: 14,75 | `#322843`: 12,08 |
 | Canto de la tecla, decorativo | `#9c1f63` | `#a52f6e` |
 
+**Con la mesa por momentos** (`?ficha=momentos`, #626), dos cosas más, solo detrás de su bandera:
+
+- **El canto corto.** Las pestañas del modo y los renglones de los menús llevan un canto de 3 px en un tono más oscuro (`--t-canto-tono`: `#d6c6a8` en claro y `#241c31` en oscuro, decorativo, como el de la tecla) y se hunden 2 px al tocarlos. La tecla sigue siendo la única magenta y la única con el canto alto de 5 px. Lo elegido queda hundido: sin canto y con el borde de tinta por dentro.
+- **El dibujo de cada persona va en tinta en la herramienta.** Es el mismo emblema de siempre (`src/avatar.ts`, `avatarTinta`), en tinta sobre el tono y de 22 px, sin su color: los cinco acentos del emblema incluyen el amarillo, que en la herramienta es solo de quien gana, y el magenta, el turquesa y el naranja también dicen otra cosa ahí. Lo que mira la sala (la lista en grande, la espera, el resultado) sigue con el color. No es una cara: es el dibujo de cada persona hasta que llegue su personaje (#542).
+
 ## Las ventanas
 
 El panel de la cuenta, el ingreso, el paso de fondos, el importador de listas y el rearmado de un comprobante son ventanas, y todas cumplen una regla: **una ventana siempre entra en la pantalla o se recorre. Nunca queda cortada, y nada de lo que se toca queda fuera de alcance.**
