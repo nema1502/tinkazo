@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { roundAt, roundTime } from "../protocol/quicknet";
 import { margenDelPrimerIntento, rondasDesde, sellarSinDuplicar } from "../ui/sello-seguro";
-import { ahoraEnLaRed, anotarLaHora, conocerLaHora, correccionDelReloj, desfaseConocido, desfaseDelNumero, olvidarLaHora, seSabeLaHora, simularConLaHora } from "./hora-de-la-red";
+import { ahoraEnLaRed, anotarLaHora, conocerLaHora, correccionDelReloj, desfaseConocido, desfaseDelNumero, laHoraEstaAlDia, olvidarLaHora, seSabeLaHora, simularConLaHora } from "./hora-de-la-red";
 
 /**
  * La hora de la red con el reloj del aparato corrido, en los dos sentidos. La hora de verdad es fija y el aparato dice
@@ -151,6 +151,44 @@ describe("cuándo vale la medida", () => {
     await vi.advanceTimersByTimeAsync(4_000);
     await fin;
     expect(correccionDelReloj()).toBe(0);
+  });
+
+  it("sin cuenta y con el reloj sano, el número se pregunta una sola vez: el toque siguiente no lo espera (#576)", async () => {
+    const preguntado = vi.fn(numero);
+    await conocerLaHora({ numero: preguntado });
+    await conocerLaHora({ numero: preguntado });
+    expect(preguntado).toHaveBeenCalledTimes(1);
+    // Lo sano no cuenta como hora medida: el sello de muestra sigue sin culpar a la red por un reloj que nadie midió.
+    expect(seSabeLaHora()).toBe(false);
+  });
+
+  it("sin cuenta, si el número no contestó, se le vuelve a preguntar", async () => {
+    const colgado = vi.fn((): Promise<number> => Promise.reject(new Error("sin red")));
+    await conocerLaHora({ numero: colgado });
+    await conocerLaHora({ numero: colgado });
+    expect(colgado).toHaveBeenCalledTimes(2);
+  });
+
+  it("la hora está al día solo si el número contestó y el reloj no saltó después: así el toque sabe si le hace falta preguntar", async () => {
+    expect(laHoraEstaAlDia()).toBe(false);
+    const fin = conocerLaHora({ numero: () => new Promise<number>(() => undefined) });
+    await vi.advanceTimersByTimeAsync(4_000);
+    await fin;
+    // No contestó a tiempo: sigue la hora del aparato, pero no está al día.
+    expect(laHoraEstaAlDia()).toBe(false);
+    await conocerLaHora({ numero });
+    expect(laHoraEstaAlDia()).toBe(true);
+    elAparatoVa(3 * HORA);
+    expect(laHoraEstaAlDia()).toBe(false);
+  });
+
+  it("sin cuenta, si el reloj salta después de que el número lo dio por sano, se pregunta de nuevo", async () => {
+    const preguntado = vi.fn(numero);
+    await conocerLaHora({ numero: preguntado });
+    elAparatoVa(3 * HORA);
+    await conocerLaHora({ numero: preguntado });
+    expect(preguntado).toHaveBeenCalledTimes(2);
+    expect(Math.abs(ahoraEnLaRed() - VERDAD)).toBeLessThan(3);
   });
 
   it("sin cuenta, la hora sale del número; con el reloj sano no anota nada", async () => {

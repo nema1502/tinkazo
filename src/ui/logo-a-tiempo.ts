@@ -10,6 +10,8 @@ let tocoSellar = false;
 export function marcarTocoSellar(v: boolean): void {
   tocoSellar = v;
 }
+/** Si hay un toque de Sellar en curso, también antes de que el sello se marque (`red.ts` no pinta ni mide en ese rato). */
+export const seTocoSellar = (): boolean => tocoSellar;
 
 /**
  * Si el sorteo ya está en marcha: se tocó Sellar y todavía no salió quien gana. Ahí Tu logo no se abre (el cuadro de la

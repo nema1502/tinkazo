@@ -811,11 +811,15 @@ export function pintarElBoton(btn: HTMLButtonElement): void {
 
 /**
  * Si el botón de sellar va por la llave (su camino es la llave o preparar el aparato): la caja de la red de hoy no lo toma
- * (`refreshFreezeLabel` la suelta y `red.ts` no vuelve a mirar mientras tanto).
+ * (`refreshFreezeLabel` la suelta y `red.ts` no vuelve a mirar mientras tanto). Con el ingreso propio, preparar el aparato no
+ * se ofrece en el toque (`sellarConLlave`): ese toque sella por el camino de hoy, y la caja de la red es suya (#576). La misma
+ * condición que el toque (`seguirSinElModulo`): la sesión propia sella solo con la llave, y para ella el botón sigue siendo de la llave.
  */
 export function tomaElBoton(): boolean {
   const camino = document.getElementById("btn-freeze")?.dataset.llaveCamino;
-  return camino === "llave" || camino === "pedir-aparato";
+  if (camino === "llave") return true;
+  if (camino !== "pedir-aparato") return false;
+  return !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name) && currentSession()?.label !== ETIQUETA_PROPIA);
 }
 
 /**
@@ -923,6 +927,16 @@ function esperarAlAparato(p: PaginaDelSello, btn: HTMLButtonElement | null): Pro
     () => undefined,
   );
   return Promise.resolve();
+}
+
+/**
+ * Con el ingreso propio en la red de la página, si el camino de ahora sin el módulo es pedir el aparato y la persona no entró con la
+ * sesión propia: el módulo solo haría falta para ofrecer preparar el aparato, que nunca se ofrece en el toque. El toque sigue sin
+ * esperarlo. Sin la bandera, como antes. La sesión propia sella solo con la llave y sí lo necesita.
+ */
+function seguirSinElModulo(preliminar: Camino): boolean {
+  if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return false;
+  return preliminar === "pedir-aparato" && cache.aparato !== null && ingresoPropioEn(network.name) && currentSession()?.label !== ETIQUETA_PROPIA;
 }
 
 /**
@@ -1146,6 +1160,9 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
       decirDeLaEspera(null);
       return null;
     }
+    // Con el ingreso propio, preparar el aparato no se ofrece en el toque (`src/ingreso/momento.ts`): si el módulo haría falta solo
+    // para eso, el toque no lo espera ni lo baja, y sella enseguida por el camino que ya tiene (#576).
+    if (seguirSinElModulo(preliminar)) return null;
     if (!cache.aparato && hayCuentaGuardada(datos.redDeLaPagina, almacenDelNavegador(), persona())) return esperarAlAparato(p, btn);
     if (!cache.aparato || (preliminar !== "llave" && preliminar !== "pedir-aparato" && preliminar !== "salir-de-la-app")) return null;
     esperarElToque(() => p.sellar());

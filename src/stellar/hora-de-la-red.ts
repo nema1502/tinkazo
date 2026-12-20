@@ -54,6 +54,11 @@ interface Medida {
 }
 
 let medida: Medida | null = null;
+/**
+ * El número público dijo que el reloj del aparato está bien (`conocerLaHora`): no se le vuelve a preguntar en cada toque mientras
+ * el reloj no salte. No cuenta como hora medida (`seSabeLaHora` sigue en falso): solo evita la espera de la pregunta (#576).
+ */
+let sanoPorElNumero: { pared: number; monotono: number } | null = null;
 
 const paredDeVerdad = (): number => Date.now() / 1000;
 const monotonoDeVerdad = (): number => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
@@ -122,17 +127,38 @@ export function anotarLaHoraDeLaRonda(r: RelojesDelAparato = {}): void {
  * pregunta al número público más nuevo. Quien llama toma la hora del aparato antes, así que un reloj sano no espera de más.
  */
 export async function conocerLaHora(r: RelojesDelAparato = {}): Promise<void> {
-  if (desfaseConocido(r) !== null) return;
-  const desfase = await conPlazo((r.numero ?? numeroDeVerdad)(), PLAZO_SIN_LEDGER_MS);
-  if (corrido(desfase)) medida = { desfase, pared: (r.pared ?? paredDeVerdad)(), monotono: (r.monotono ?? monotonoDeVerdad)() };
+  if (laHoraEstaAlDia(r)) return;
+  // Un cero por no contestar a tiempo no es lo mismo que un cero del número: solo el segundo deja de preguntar.
+  let contesto = false;
+  const pregunta = (r.numero ?? numeroDeVerdad)().then((d) => {
+    contesto = Number.isFinite(d);
+    return d;
+  });
+  const desfase = await conPlazo(pregunta, PLAZO_SIN_LEDGER_MS);
+  const ahora = { pared: (r.pared ?? paredDeVerdad)(), monotono: (r.monotono ?? monotonoDeVerdad)() };
+  if (corrido(desfase)) medida = { desfase, ...ahora };
+  else if (contesto) sanoPorElNumero = ahora;
+}
+
+/**
+ * Si no hace falta volver a preguntar la hora: se midió, o el número dijo que el reloj está bien, y el reloj no saltó después. Una
+ * pregunta que no contestó a tiempo no la deja al día (#576).
+ */
+export function laHoraEstaAlDia(r: RelojesDelAparato = {}): boolean {
+  return desfaseConocido(r) !== null || (sanoPorElNumero !== null && !saltoDesde(sanoPorElNumero, r));
+}
+
+/** Si el reloj de pared se movió distinto del monótono desde esa marca: el reloj saltó. */
+function saltoDesde(m: { pared: number; monotono: number }, r: RelojesDelAparato = {}): boolean {
+  const pasoEnPared = (r.pared ?? paredDeVerdad)() - m.pared;
+  const pasoDeVerdad = ((r.monotono ?? monotonoDeVerdad)() - m.monotono) / 1000;
+  return Math.abs(pasoEnPared - pasoDeVerdad) > SALTO_S;
 }
 
 /** La diferencia medida con la red (cero si el reloj está bien), o `null` si no se midió o el reloj saltó después. */
 export function desfaseConocido(r: RelojesDelAparato = {}): number | null {
   if (!medida) return null;
-  const pasoEnPared = (r.pared ?? paredDeVerdad)() - medida.pared;
-  const pasoDeVerdad = ((r.monotono ?? monotonoDeVerdad)() - medida.monotono) / 1000;
-  return Math.abs(pasoEnPared - pasoDeVerdad) > SALTO_S ? null : medida.desfase;
+  return saltoDesde(medida, r) ? null : medida.desfase;
 }
 
 /** El reloj del aparato saltó desde que se midió: hay que medir de nuevo antes de elegir una ronda. */
@@ -150,6 +176,7 @@ export const ahoraEnLaRed = (): number => paredDeVerdad() + correccionDelReloj()
 /** Para las pruebas: la hora sin medir. */
 export function olvidarLaHora(): void {
   medida = null;
+  sanoPorElNumero = null;
 }
 
 /** El contrato rechazó la ronda del sello de muestra por su hora: muy cercana (#5) o a más de treinta días (#6). */

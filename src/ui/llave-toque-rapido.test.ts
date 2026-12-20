@@ -624,3 +624,71 @@ describe("la lectura de la activación", () => {
     });
   });
 });
+
+/**
+ * Con el ingreso propio, preparar el aparato no se ofrece en el toque (#557). Entonces el toque no espera ni baja el módulo de la
+ * llave si solo haría falta para eso (#576): quien entró con la cuenta del proveedor sella enseguida por su camino. Sin la bandera,
+ * como antes.
+ */
+describe("con el ingreso propio, el toque no espera el módulo para algo que no va a ofrecer", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  /** La página con el botón ya pintado y lo de fondo leído (el aparato y Mis sorteos), sin el módulo. */
+  async function pintada() {
+    const m = await import("./llave-sello");
+    await precalentar();
+    const pintar = deEstaPrueba((): void => {
+      m.caminoDelBoton(boton(), pintar);
+      m.pintarElBoton(boton());
+    });
+    pintar();
+    await calma();
+    pintar();
+    return { m, p: paginaQueSella(m) };
+  }
+
+  it("a quien entró con la cuenta del proveedor, el toque sigue enseguida por su camino: no baja el módulo ni dice que espera", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const { m, p } = await pintada();
+    expect(boton().dataset.llaveCamino).toBeUndefined();
+    expect(m.sellarConLlave({}, p)).toBeNull();
+    expect(h.cargas).toBe(0);
+    expect(linea()).toBe("");
+    expect(boton().dataset.llave).toBeUndefined();
+  });
+
+  it("sin la bandera, como antes: el toque baja el módulo y lo espera", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    const { m, p } = await pintada();
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(h.cargas).toBe(1);
+    expect(linea()).toBe(PREPARANDO);
+  });
+
+  it("con el camino de preparar el aparato el botón no es de la llave: la caja de la red de hoy no se suelta (#576)", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = await import("./llave-sello");
+    boton().dataset.llaveCamino = "pedir-aparato";
+    expect(m.tomaElBoton()).toBe(false);
+    boton().dataset.llaveCamino = "llave";
+    expect(m.tomaElBoton()).toBe(true);
+  });
+
+  it("con la sesión propia, preparar el aparato sí toma el botón: esa sesión sella solo con la llave, igual que en el toque", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = await import("./llave-sello");
+    h.sesion = { address: "tk:ana", label: "Tinkazo" };
+    boton().dataset.llaveCamino = "pedir-aparato";
+    expect(m.tomaElBoton()).toBe(true);
+  });
+
+  it("sin la bandera, preparar el aparato toma el botón como antes", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    const m = await import("./llave-sello");
+    boton().dataset.llaveCamino = "pedir-aparato";
+    expect(m.tomaElBoton()).toBe(true);
+  });
+});

@@ -98,6 +98,18 @@ describe("estadoDelPatrocinio", () => {
     f.mockImplementation(async () => responder(200, cupo()));
     expect((await estadoDelPatrocinio(CUENTA, o)).rige).toBe("portero");
   });
+  it("lo último que se supo, con una edad máxima: pasada esa edad no se da por sabido (#576)", async () => {
+    let ahora = 1_000_000;
+    const f = async () => responder(200, cupo());
+    await estadoDelPatrocinio(CUENTA, { url: URL, fetch: f as unknown as typeof fetch, ahora: () => ahora });
+    expect(ultimoEstado(CUENTA, { maxEdadMs: 90_000, ahora: () => ahora })?.rige).toBe("portero");
+    ahora += 89_000;
+    expect(ultimoEstado(CUENTA, { maxEdadMs: 90_000, ahora: () => ahora })?.rige).toBe("portero");
+    ahora += 2_000;
+    expect(ultimoEstado(CUENTA, { maxEdadMs: 90_000, ahora: () => ahora })).toBeNull();
+    // Sin edad máxima, lo de siempre: lo último que se supo, para la línea de lo que queda.
+    expect(ultimoEstado(CUENTA)?.rige).toBe("portero");
+  });
   it("si contesta algo que no es JSON, cerrado", async () => {
     const f = async () => new Response("<html>1102</html>", { status: 503 });
     expect(await estadoDelPatrocinio(CUENTA, { url: URL, fetch: f as unknown as typeof fetch })).toEqual({ rige: "cerrado", motivo: "sin-respuesta" });

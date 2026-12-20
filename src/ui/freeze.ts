@@ -22,7 +22,7 @@ import { ponerPaso } from "../campana/puente";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
 import { avisarCambioConQr } from "./espectadores-de-la-sala";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, horaDeLaRonda, medirElReloj, partirDelDesfase } from "../reloj-de-la-ronda";
-import { ahoraEnLaRed, anotarLaHoraDeLaRonda, conocerLaHora, correccionDelReloj, desfaseConocido } from "../stellar/hora-de-la-red";
+import { ahoraEnLaRed, anotarLaHoraDeLaRonda, conocerLaHora, correccionDelReloj, desfaseConocido, laHoraEstaAlDia } from "../stellar/hora-de-la-red";
 import { QUICKNET, bytesToHex, fetchRound, roundAt, roundTime, targetRound } from "../protocol/quicknet";
 import { arranqueDelShow, msHasta } from "../arranque-del-show";
 import { sorteoEnMarcha } from "./sorteo-en-marcha";
@@ -1030,6 +1030,8 @@ function startCountdown(): void {
 export function refreshFreezeLabel(): void {
   pintarLineaDelModo();
   if (app.frozen) return;
+  // Lo que el toque va a necesitar de la cuenta se baja y se lee ahora, con la página quieta (#576).
+  adelantarLoDelToque();
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): su camino y lo de fondo. Con su camino, la
   // caja que puso sola la revisión de la red no toma el botón (la de un sello que no entró se queda: la persona la está leyendo), y
   // mientras corre la revisión previa al sello el botón dice Revisando….
@@ -1053,6 +1055,54 @@ export function refreshFreezeLabel(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) pintarLaTecla(btn, teclaDe(datosDeLaTecla()), getLang() === "en" ? "en" : "es");
 }
 document.addEventListener(AVISO_ALCANZAN, refreshFreezeLabel);
+
+/**
+ * Lo que el toque de Sellar va a necesitar, bajado y leído con la página quieta (#576, `docs/ux.md`, principio 9): la espera en
+ * grande, que se abre al quedar sellada, y en Oficial el flujo de la cuenta, que baja sus piezas y lee el estado de la cuenta
+ * (`adelantarLoDelSello`), y con el cobro por uso la ventana de los sorteos que quedan. Lo llama cada pintada de la tecla (al abrir
+ * la herramienta, al entrar y mientras se arma la lista), nunca desde el toque. Nunca lanza.
+ */
+function adelantarLoDelToque(): void {
+  try {
+    if (sellandoYa || app.frozen) return;
+    if (!enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) void import("./espera").catch(() => undefined);
+    // Sin sello (la demo, el ensayo, sin cuenta) no hay chequeo de la red que lea la hora: se pide ahora y el toque no la espera.
+    if (!enStand() && (sinGrabar() || !canAnchor())) adelantarLaHora();
+    if (network.name !== "mainnet" || sinGrabar() || !canAnchor()) return;
+    void import("./cuenta-lista-flujo").then((m) => m.adelantarLoDelSello()).catch(() => undefined);
+    adelantarLaPuerta();
+    if (cobroPorUso()) void import("./sin-sorteos").catch(() => undefined);
+  } catch {
+    /* sin lo que hace falta para saberlo: el toque lo baja como siempre */
+  }
+}
+
+/** Lo que vale para el toque la hora de la red pedida con la página quieta: pasado esto, el toque la pide como siempre. */
+const VIDA_DE_LA_HORA_PEDIDA_MS = 60_000;
+/** La hora de la red pedida con la página quieta para un sorteo sin sello (`conocerLaHora`), cuándo, y si ya terminó. */
+let horaPedida: { p: Promise<void>; desde: number; lista: boolean } | null = null;
+
+/** Pide la hora de la red con la página quieta, una vez por `VIDA_DE_LA_HORA_PEDIDA_MS` aunque la tecla se pinte muchas veces. */
+function adelantarLaHora(): void {
+  if (horaPedida && Date.now() - horaPedida.desde < VIDA_DE_LA_HORA_PEDIDA_MS) return;
+  const pedida: { p: Promise<void>; desde: number; lista: boolean } = { p: Promise.resolve(), desde: Date.now(), lista: false };
+  pedida.p = conocerLaHora()
+    .catch(() => undefined)
+    .finally(() => {
+      pedida.lista = true;
+    });
+  horaPedida = pedida;
+}
+
+/**
+ * La hora de la red en el toque de un sorteo sin sello (#576): si se pidió hace poco con la página quieta y todavía está en
+ * camino, se espera solo lo que le falta, dentro de su plazo. Si ya volvió y la hora quedó al día, el toque no espera nada. Si
+ * no contestó, o el reloj del aparato saltó después, se pide como siempre.
+ */
+function laHoraDelToque(): Promise<void> {
+  if (horaPedida && Date.now() - horaPedida.desde < VIDA_DE_LA_HORA_PEDIDA_MS && (!horaPedida.lista || laHoraEstaAlDia())) return horaPedida.p;
+  return conocerLaHora();
+}
 
 /**
  * Lo que la tecla del ingreso propio necesita de la página (`src/ingreso/tecla.ts`): quién está adentro, si este aparato tiene su
@@ -1330,6 +1380,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     soltarLoPedido();
     // Terminó de sellar, bien o mal: el cambio de modo ya no lo espera (`modo-ui.ts`). Si quedó sellado, lo bloquea el sorteo.
     marcarMandandoElSello(false);
+    // Un sorteo sellado puede terminar con un premio guardado en la cuenta: la puerta leída antes no vale para el siguiente.
+    if (app.frozen) olvidarLaPuerta();
     sellandoYa = false;
     marcarTocoSellar(false);
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarSelloEnCurso(false);
@@ -1808,7 +1860,9 @@ async function accesoOficialParaSellar(btn: HTMLButtonElement, ganadores: number
  */
 async function frenarPorElPremio(names: string[], btn: HTMLButtonElement): Promise<boolean> {
   // Lo primero: fuera de los modos que cuida la puerta no se baja ni se lee nada (ni el sello pendiente ni la billetera).
-  if (!PUERTA_DEL_PREMIO_EN.includes(modoDeRampa()) || network.name !== "mainnet" || !redPrincipalConPollar()) return false;
+  if (!laPuertaCuida()) return false;
+  // Leída con la página quieta y libre: el toque sigue sin leer ni esperar nada (#576).
+  if (laPuertaLibreSabida()) return false;
   let puerta: "libre" | "puede-guardar" | "no-se-sabe" | "no-existe";
   btn.disabled = true;
   btn.textContent = t("clRevisando");
@@ -1828,6 +1882,91 @@ async function frenarPorElPremio(names: string[], btn: HTMLButtonElement): Promi
   const { PremioGuardado } = await import("../stellar/usdc-cuenta");
   await avisarDelPremio(new PremioGuardado(puerta), Math.min(ganadoresPedidos(), names.length));
   return true;
+}
+
+/** Los modos que cuida la puerta del premio, con una cuenta de Google o de correo en la red principal. */
+const laPuertaCuida = (): boolean => PUERTA_DEL_PREMIO_EN.includes(modoDeRampa()) && network.name === "mainnet" && redPrincipalConPollar();
+
+/** Lo que vale para el toque la puerta del premio leída con la página quieta. Se vuelve a leer pasada la mitad. */
+const VIDA_DE_LA_PUERTA_MS = 60_000;
+/** Una lectura de la puerta con la página quieta que no dio libre se vuelve a probar recién pasado esto. */
+const OTRA_LECTURA_DE_LA_PUERTA_MS = 20_000;
+/** La puerta del premio que se leyó libre con la página quieta, de una cuenta y con su hora. Solo se guarda lo que deja seguir. */
+let puertaLibre: { cuenta: string; desde: number } | null = null;
+/** La última lectura de la puerta pedida con la página quieta: una por vez, y no en cada pintada. */
+let puertaPedida: { cuenta: string; desde: number } | null = null;
+/** Sube cada vez que lo leído de la puerta deja de valer (`olvidarLaPuerta`): una lectura que estaba en camino no se guarda. */
+let generacionDeLaPuerta = 0;
+/** Cada cuánto el reloj de la puerta mira si toca volver a leerla: así lo leído no llega a vencer con la página quieta. */
+const CADA_RELECTURA_DE_LA_PUERTA_MS = 20_000;
+/** El reloj que vuelve a leer la puerta con la lista armada, sin depender de que se pinte la tecla. */
+let relojDeLaPuerta: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * Lo leído de la puerta ya no vale: terminó un sorteo y el premio pudo quedar guardado en la cuenta. El toque siguiente la lee,
+ * salvo que la página quieta la vuelva a leer antes.
+ */
+function olvidarLaPuerta(): void {
+  puertaLibre = null;
+  puertaPedida = null;
+  generacionDeLaPuerta++;
+}
+
+/** Hay una lista para sellar en el cuadro (dos renglones o más, como mira la red en `red.ts`). */
+const hayListaParaLaPuerta = (): boolean => (document.getElementById("names")?.childElementCount ?? 0) >= 2;
+
+/**
+ * Con la lista armada, la puerta se vuelve a leer sola con la pestaña a la vista, aunque no se pinte la tecla. Sin lista, en el
+ * momento del sorteo o fuera de los casos que cuida, el reloj se apaga, y lo vuelve a armar la pintada siguiente.
+ */
+function mantenerLaPuertaAlDia(): void {
+  if (relojDeLaPuerta !== undefined || !hayListaParaLaPuerta()) return;
+  relojDeLaPuerta = setInterval(() => {
+    try {
+      if (typeof document === "undefined" || document.visibilityState === "hidden" || sellandoYa) return;
+      if (app.frozen || !laPuertaCuida() || !hayListaParaLaPuerta()) {
+        clearInterval(relojDeLaPuerta);
+        relojDeLaPuerta = undefined;
+        return;
+      }
+      adelantarLaPuerta();
+    } catch {
+      /* el reloj nunca rompe la página: el toque la lee como siempre */
+    }
+  }, CADA_RELECTURA_DE_LA_PUERTA_MS);
+}
+
+/**
+ * La puerta del premio, leída con la página quieta (#576, `docs/ux.md`, principio 9): en los mismos casos que mira el toque
+ * (`frenarPorElPremio`), al pintar la tecla. Solo se guarda una puerta libre o una cuenta que la red todavía no conoce, que dejan
+ * seguir. Lo que frena o no se supo lo vuelve a leer el toque, como siempre. La puerta de la firma mira igual al firmar.
+ */
+function adelantarLaPuerta(): void {
+  if (!laPuertaCuida()) return;
+  const cuenta = currentSession()?.address;
+  if (!cuenta) return;
+  mantenerLaPuertaAlDia();
+  const ahora = Date.now();
+  if (puertaLibre?.cuenta === cuenta && ahora - puertaLibre.desde < VIDA_DE_LA_PUERTA_MS / 2) return;
+  if (puertaPedida?.cuenta === cuenta && ahora - puertaPedida.desde < OTRA_LECTURA_DE_LA_PUERTA_MS) return;
+  puertaPedida = { cuenta, desde: ahora };
+  const generacion = generacionDeLaPuerta;
+  void import("../stellar/wallet-pollar")
+    .then(({ pollarWallet }) => pollarWallet.revisarPuertaDelPremio())
+    .then(
+      (puerta) => {
+        if (generacion !== generacionDeLaPuerta || currentSession()?.address !== cuenta) return;
+        if (puerta === "libre" || puerta === "no-existe") puertaLibre = { cuenta, desde: Date.now() };
+        else if (puertaLibre?.cuenta === cuenta) puertaLibre = null;
+      },
+      () => undefined,
+    );
+}
+
+/** Si la puerta del premio de la cuenta de ahora se leyó libre con la página quieta y todavía vale. */
+function laPuertaLibreSabida(): boolean {
+  const cuenta = currentSession()?.address;
+  return !!cuenta && puertaLibre?.cuenta === cuenta && Date.now() - puertaLibre.desde < VIDA_DE_LA_PUERTA_MS;
 }
 
 /**
@@ -2033,7 +2172,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   // La hora de la red (`hora-de-la-red.ts`). Sin sello no hubo chequeo que la lea, y se averigua acá: la hora del aparato se
   // toma antes, así que con el reloj bien la espera termina cuando siempre. El stand no espera ningún número.
   const enElAparato = Date.now() / 1000;
-  if (!anchoring && !enStand()) await conocerLaHora();
+  if (!anchoring && !enStand()) await laHoraDelToque();
   let ts = Math.floor(enStand() ? enElAparato : enElAparato + correccionDelReloj());
   // Anclando, el margen no baja de 45 s (65 si la comisión la paga el portero, más abajo) aunque la URL pida menos: por debajo
   // de 30 el contrato rechaza el sello. En el ensayo, 15 s: lo bastante para
@@ -2098,7 +2237,8 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
     try {
       // La red, antes de armar nada: si no deja sellar, se dice acá y la acción del caso
       // reemplaza a este botón. Si anda lenta, se avisa y se sigue. Un chequeo que se rompe no frena.
-      if (!opciones.saltarChequeo && !(await chequearAntesDeSellar())) {
+      // Con lo que se midió con la página quieta (#576): el toque no vuelve a mirar la red, que se vigila mientras se arma la lista.
+      if (!opciones.saltarChequeo && !(await chequearAntesDeSellar({ conLoSabido: true }))) {
         btn.disabled = false;
         // Sin nada mandado, la lista se reabre. Pero si hay un sello de esta lista que se mandó y no se sabe si entró,
         // sigue cerrada: reabrirla dejaría sumar a alguien, la huella cambiaría, el intento guardado no aparecería y

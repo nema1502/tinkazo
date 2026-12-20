@@ -414,6 +414,81 @@ describe("la consulta adelantada, antes del cupón y de cerrar la lista", () => 
   });
 });
 
+/** La puerta del premio se lee con la página quieta, al pintar la tecla, y el toque usa lo que dejó seguir (#576). */
+describe("la puerta del premio, con la página quieta", () => {
+  const pintar = async (): Promise<void> => {
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await vi.waitFor(() => expect(h.revisar).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+
+  it.each(["libre", "no-existe"])("leída %s al pintar la tecla, el toque no la vuelve a leer y sella", async (puerta) => {
+    h.revisar.mockResolvedValue(puerta);
+    await pintar();
+    await sellar();
+    expect(h.revisar).toHaveBeenCalledTimes(1);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("varias pintadas seguidas la leen una sola vez", async () => {
+    await pintar();
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    f.refreshFreezeLabel();
+    await vi.dynamicImportSettled();
+    expect(h.revisar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si con la página quieta dijo que puede guardar dinero, no se guarda: el toque la vuelve a leer y frena", async () => {
+    h.revisar.mockResolvedValue("puede-guardar");
+    await pintar();
+    await sellar();
+    expect(h.revisar).toHaveBeenCalledTimes(2);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(estado().textContent).toContain(T.es["errAnchor.premioGuardado"] as string);
+  });
+
+  it("después de un sorteo, lo leído no vale para el siguiente: el toque la vuelve a leer, por si quedó un premio guardado", async () => {
+    await pintar();
+    await sellar();
+    expect(h.revisar).toHaveBeenCalledTimes(1);
+    // El premio del primer sorteo quedó guardado en la cuenta.
+    h.revisar.mockResolvedValue("puede-guardar");
+    await sellar();
+    expect(h.revisar).toHaveBeenCalledTimes(2);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("con la lista armada y la página quieta, se vuelve a leer sola antes de vencer: pasados dos minutos sin pintar la tecla, el toque no la lee", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      const names = document.createElement("div");
+      names.id = "names";
+      names.append(document.createElement("div"), document.createElement("div"));
+      document.body.append(names);
+      await pintar();
+      await vi.advanceTimersByTimeAsync(120_000);
+      await vi.dynamicImportSettled();
+      const leidas = h.revisar.mock.calls.length;
+      expect(leidas).toBeGreaterThan(1);
+      await sellar();
+      expect(h.revisar).toHaveBeenCalledTimes(leidas);
+      expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fuera de los modos que cuida, pintar la tecla no lee nada", async () => {
+    vi.stubEnv("VITE_RAMPA", "pollar");
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await vi.dynamicImportSettled();
+    expect(h.revisar).not.toHaveBeenCalled();
+  });
+});
+
 describe("un error que no es de la puerta del premio no cambia", () => {
   it("otro error del sello sigue su camino de siempre y no muestra las salidas del premio", async () => {
     h.sealOnChain.mockRejectedValue(new Error("boom"));

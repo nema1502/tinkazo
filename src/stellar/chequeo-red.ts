@@ -368,14 +368,17 @@ export function crearChequeo(medir: () => Promise<Diagnostico>, opciones: { ahor
   const cacheMs = opciones.cacheMs ?? umbralesJson.comun.cacheS * 1000;
   let ultimo: Diagnostico | null = null;
   let enCurso: Promise<Diagnostico> | null = null;
+  /** Sube con cada `olvidar`: una medición que empezó antes vuelve a quien la esperaba, pero no queda como lo último medido. */
+  let generacion = 0;
   return {
     verificar({ maxEdadMs = cacheMs, forzar = false } = {}) {
       if (!forzar && ultimo && ahora() - ultimo.hora < maxEdadMs) return Promise.resolve(ultimo);
       if (enCurso) return enCurso;
+      const desde = generacion;
       const este = Promise.resolve()
         .then(medir)
         .then((d) => {
-          ultimo = d;
+          if (desde === generacion) ultimo = d;
           return d;
         })
         .finally(() => {
@@ -387,6 +390,9 @@ export function crearChequeo(medir: () => Promise<Diagnostico>, opciones: { ahor
     ultimo: () => ultimo,
     olvidar() {
       ultimo = null;
+      // La medición en vuelo es de antes (otra cuenta, otro cupo): el pedido siguiente no la comparte, mide de nuevo.
+      generacion++;
+      enCurso = null;
     },
   };
 }

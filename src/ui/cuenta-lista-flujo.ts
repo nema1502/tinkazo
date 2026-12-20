@@ -70,6 +70,8 @@ interface BilleteraOficial {
   label: string;
   estadoOficialLocal(): { activacion: "lista" | "falta" | "no-se-sabe"; proteccion: "lista" | "no-se-sabe" };
   estadoOficial(fresco?: boolean): Promise<EstadoOficial>;
+  /** Avisa cuando la cuenta pudo cambiar (otra pestaña, el kit, volver a la pestaña). Devuelve con qué soltar. */
+  alCambiarLaCuenta?(cb: (origen: "canal" | "kit" | "vista") => void, o?: { armar?: boolean }): () => void;
 }
 
 function billetera(): BilleteraOficial | null {
@@ -227,6 +229,8 @@ const alSorteo = (): boolean => cuentaAlSorteo(network.name);
  * misma cuenta sin recargar la tiene que volver a mirar, porque pudo quedar sin protección en este navegador.
  */
 let listaEnEstaCarga: string | null = null;
+/** La cuenta del último aviso `tinkazo:sesion`: el aviso se repite con la misma cuenta, y eso no cambia nada de lo leído. */
+let cuentaDeLaSesion: string | null | undefined;
 
 // La sesión cambió o se cerró: el recuerdo deja de valer. Volver a entrar con la misma cuenta sin recargar la página
 // la tiene que volver a mirar, porque pudo quedar sin protección en este navegador.
@@ -234,8 +238,201 @@ if (typeof document !== "undefined") {
   document.addEventListener("tinkazo:sesion", (e) => {
     const cuenta = (e as CustomEvent<string | null>).detail ?? null;
     if (listaEnEstaCarga !== null && cuenta !== listaEnEstaCarga) listaEnEstaCarga = null;
+    // Lo que se leyó con la página quieta es de la cuenta de antes: no vale para la de ahora. Una lectura de otra cuenta que
+    // sigue en vuelo tampoco frena ni demora la de esta (`adelantarLoDelSello` la descarta al volver).
+    if (leidaConCalma !== null && cuenta !== leidaConCalma.cuenta) leidaConCalma = null;
+    if (cuenta !== cuentaDeLaSesion) {
+      cuentaDeLaSesion = cuenta;
+      if (cuenta !== leyendoConCalma) generacion++;
+      otraLecturaDesde = 0;
+      lecturasSinServir = 0;
+    }
   });
+  // Volver a la pestaña o a la conexión: lo que decía que faltaba algo pudo cambiar afuera (otra pestaña, otro aparato). Se
+  // borra y se vuelve a leer con la página quieta. Lo que decía lista sigue valiendo hasta que venza.
+  const alVolver = (): void => {
+    if (document.visibilityState === "hidden") return;
+    // Si la página quieta ya leyó para el toque o tiene su reloj armado (`mantenerAlDia`). Lo leído sin lista para sellar, sin
+    // reloj, también se mira: si no, lo que decía que faltaba un paso seguiría valiendo hasta vencer.
+    if (relectura === undefined && leidaConCalma === null) return;
+    if (leidaConCalma !== null && !estaLista(leidaConCalma.estado)) olvidarLoLeido();
+    adelantarLoDelSello();
+  };
+  document.addEventListener("visibilitychange", alVolver);
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("online", alVolver);
 }
+
+/**
+ * Lo que el toque de Sellar necesita de la cuenta, bajado y leído con la página quieta (#576, `docs/ux.md`, principio 9): las
+ * piezas del paso y el estado de la cuenta. Así el toque no espera ninguna descarga ni ninguna lectura de la red para decidir qué
+ * mostrar. `leidaConCalma` es la última lectura que le sirve al toque, de una cuenta y con su hora, y vale `VIDA_DE_LO_LEIDO_MS`:
+ * - solo se guarda lo que no cambia solo del lado del proveedor: la cuenta lista, o un paso que le falta a la persona (proteger la
+ *   cuenta o confirmar este navegador) con la cuenta ya activada. La activación que falta, que se está preparando o que falló la
+ *   termina el proveedor por su cuenta: esa lectura no se guarda, y el toque lee como siempre;
+ * - mientras la cuenta no esté lista en la memoria y la pestaña esté a la vista, se vuelve a leer sola antes de vencer
+ *   (`CADA_RELECTURA_MS`), y al volver a la pestaña o a la conexión;
+ * - la borran al instante el cambio de cuenta y el aviso de otra pestaña de que la cuenta cambió (`alCambiarLaCuenta`). Una lectura
+ *   que estaba en vuelo cuando llegó uno de esos avisos, o cuando el toque abrió el paso con lo leído, no se guarda (`generacion`).
+ */
+let leidaConCalma: { cuenta: string; estado: EstadoOficial; desde: number } | null = null;
+/** La cuenta cuya lectura con la página quieta está en vuelo, para no pedir dos a la vez. La de otra cuenta no frena a la de ahora. */
+let leyendoConCalma: string | null = null;
+/** Sube con cada aviso que deja vieja una lectura en vuelo: al volver, esa lectura no se guarda. */
+let generacion = 0;
+/** La `generacion` que dejó el toque al usar lo leído: una lectura que el toque dejó vieja no lanza otra al volver. */
+let generacionDelToque = -1;
+/** Las piezas del paso ya se pidieron con la página quieta (si la descarga falla, se vuelve a pedir en la llamada siguiente). */
+let piezasPedidas = false;
+/** Lo que vale una lectura hecha con la página quieta para el toque de Sellar. */
+export const VIDA_DE_LO_LEIDO_MS = 60_000;
+/** Cada cuánto se mira, con la pestaña a la vista, si hay que volver a leer: se vuelve a leer pasada la mitad de la vida. */
+export const CADA_RELECTURA_MS = 20_000;
+/**
+ * Una lectura que no supo nada que le sirva al toque se vuelve a probar recién pasado esto: no se pregunta en cada pintada. Cada
+ * lectura seguida que no sirve dobla la pausa, hasta `OTRA_LECTURA_TOPE_MS`: una cuenta que tarda en prepararse no le pregunta al
+ * proveedor cada 20 segundos mientras la página sigue abierta.
+ */
+const OTRA_LECTURA_MS = 20_000;
+export const OTRA_LECTURA_TOPE_MS = 5 * 60_000;
+let otraLecturaDesde = 0;
+/** Lecturas seguidas que no le sirvieron al toque. Vuelve a cero con una que sirve, con un cambio de cuenta o con un aviso. */
+let lecturasSinServir = 0;
+const pausaTrasNoServir = (): number => {
+  lecturasSinServir++;
+  return Math.min(OTRA_LECTURA_MS * 2 ** (lecturasSinServir - 1), OTRA_LECTURA_TOPE_MS);
+};
+/** El reloj que mantiene al día lo leído con la página quieta. */
+let relectura: ReturnType<typeof setInterval> | undefined;
+/** La billetera cuyos avisos de cambio de la cuenta ya se escuchan. */
+let avisosDe: BilleteraOficial | null = null;
+
+const estaLista = (e: EstadoOficial): boolean => e.activacion === "lista" && e.proteccion === "lista";
+
+/** Si la lectura le sirve al toque: la cuenta lista, o activada y con un paso que le toca a la persona. */
+const leSirveAlToque = (e: EstadoOficial): boolean =>
+  estaLista(e) || (e.activacion === "lista" && (e.proteccion === "falta" || e.proteccion === "aparato-nuevo" || e.proteccion === "sin-forma"));
+
+/** Lo leído ya no vale: se borra, una lectura en vuelo no se guarda y la próxima se puede pedir enseguida. */
+function olvidarLoLeido(): void {
+  leidaConCalma = null;
+  generacion++;
+  otraLecturaDesde = 0;
+  lecturasSinServir = 0;
+}
+
+/** Escucha, una vez por billetera, el aviso de otra pestaña de que la cuenta cambió: lo leído se borra y se vuelve a leer. */
+function oirLaCuenta(w: BilleteraOficial): void {
+  if (avisosDe === w || typeof w.alCambiarLaCuenta !== "function") return;
+  avisosDe = w;
+  try {
+    // Sin armar el cliente del proveedor: solo se oye. Volver a la pestaña y a la conexión se miran aparte (`alVolver`), y los
+    // avisos del kit no se usan: lo que el kit cambia solo (la activación) no se guarda para el toque.
+    w.alCambiarLaCuenta(
+      (origen) => {
+        if (origen !== "canal") return;
+        olvidarLoLeido();
+        adelantarLoDelSello();
+      },
+      { armar: false },
+    );
+  } catch {
+    avisosDe = null;
+  }
+}
+
+/** Hay una lista para sellar en el cuadro (dos renglones o más, como mira la red en `red.ts`). */
+const hayListaParaSellar = (): boolean => typeof document !== "undefined" && (document.getElementById("names")?.childElementCount ?? 0) >= 2;
+
+/**
+ * Mientras haga falta, lo leído se renueva solo con la pestaña a la vista, sin depender de que se pinte la tecla. Solo con una
+ * lista para sellar: sin ella el reloj se apaga, y lo vuelve a armar la pintada de la tecla cuando la lista alcanza otra vez.
+ */
+function mantenerAlDia(): void {
+  if (relectura !== undefined || !hayListaParaSellar()) return;
+  relectura = setInterval(() => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    if (!aplica() || !hayListaParaSellar()) {
+      clearInterval(relectura);
+      relectura = undefined;
+      return;
+    }
+    adelantarLoDelSello();
+  }, CADA_RELECTURA_MS);
+}
+
+/**
+ * Con la página quieta (al abrir la herramienta y mientras se arma la lista, lo llama `freeze.ts`, y después su propio reloj): si a
+ * la cuenta de Google o de correo la memoria no la da por lista, baja las piezas del paso de la cuenta y lee su estado, con tope. Lo
+ * que se supo lo usa el toque de Sellar sin volver a preguntar (`cuentaListaParaGrabar`). Fuera de Oficial, con Freighter, en la
+ * demo o con la cuenta lista en la memoria no baja ni lee nada. No abre nada y nunca lanza.
+ */
+export function adelantarLoDelSello(): void {
+  try {
+    if (!aplica() || (app.frozen && !app.drawn)) return;
+    const w = billetera();
+    const cuenta = w?.address ?? null;
+    if (!w || !cuenta) return;
+    const local = w.estadoOficialLocal();
+    if (local.activacion === "lista" && local.proteccion === "lista") return;
+    oirLaCuenta(w);
+    mantenerAlDia();
+    if (!piezasPedidas) {
+      piezasPedidas = true;
+      void Promise.all([import("./cuenta-lista"), import("../stellar/wallet-pollar"), import("./wallet-ui"), import("./modo-ui"), import("./cuenta-lista-acceso")]).catch(() => {
+        piezasPedidas = false;
+      });
+    }
+    // Se vuelve a leer pasada la mitad de la vida: así lo leído no llega a vencer mientras la página sigue quieta.
+    const reciente = leidaConCalma !== null && leidaConCalma.cuenta === cuenta && Date.now() - leidaConCalma.desde < VIDA_DE_LO_LEIDO_MS / 2;
+    if (reciente || leyendoConCalma === cuenta || Date.now() < otraLecturaDesde) return;
+    leyendoConCalma = cuenta;
+    const desdeGeneracion = generacion;
+    let descartada = false;
+    void conTope(w.estadoOficial(true), TOPE_AL_ENTRAR_MS)
+      .then(
+        (e) => {
+          // Si mientras se leía entró otra cuenta o llegó un aviso de cambio, lo leído ya no vale: se vuelve a leer.
+          if (desdeGeneracion !== generacion || billetera()?.address !== cuenta) {
+            // La dejó vieja el toque, que ya usó lo leído: desde acá la cuenta es del toque y no se vuelve a leer por debajo.
+            descartada = generacion !== generacionDelToque;
+            return;
+          }
+          if (leSirveAlToque(e)) {
+            leidaConCalma = { cuenta, estado: e, desde: Date.now() };
+            lecturasSinServir = 0;
+          } else {
+            // Lo de antes ya no dice lo de ahora: el toque lee como siempre.
+            if (leidaConCalma?.cuenta === cuenta) leidaConCalma = null;
+            otraLecturaDesde = Date.now() + pausaTrasNoServir();
+          }
+        },
+        () => {
+          if (desdeGeneracion === generacion) otraLecturaDesde = Date.now() + pausaTrasNoServir();
+        },
+      )
+      .finally(() => {
+        if (leyendoConCalma === cuenta) leyendoConCalma = null;
+        if (descartada) adelantarLoDelSello();
+      });
+  } catch {
+    leyendoConCalma = null;
+  }
+}
+
+/**
+ * Lo que se leyó con la página quieta de esta cuenta, si vale todavía. La cuenta lista sigue valiendo para el toque siguiente. Lo
+ * que dice que falta un paso abre el paso, y ahí la cuenta cambia: se usa una sola vez, y una lectura en vuelo de antes no se guarda.
+ */
+function tomarLoLeidoConCalma(w: BilleteraOficial): EstadoOficial | null {
+  const l = leidaConCalma;
+  if (!l || !w.address || l.cuenta !== w.address || Date.now() - l.desde >= VIDA_DE_LO_LEIDO_MS) return null;
+  if (!estaLista(l.estado)) {
+    olvidarLoLeido();
+    generacionDelToque = generacion;
+  }
+  return l.estado;
+}
+
 
 function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
   let reloj: ReturnType<typeof setTimeout> | undefined;
@@ -485,7 +682,13 @@ export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o
     return abrirPaso("sorteo", { ...o, inicial: { activacion: "falta" }, ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
   }
   if (local.activacion === "lista" && local.proteccion === "lista") return true;
-  if (para === "sello" && alSorteo()) return selloConLaCuentaAlSorteo(w, o);
+  // Lo que se leyó con la página quieta (`adelantarLoDelSello`): el toque de Sellar no vuelve a preguntar a la red (#576).
+  const sabido = para === "sello" ? tomarLoLeidoConCalma(w) : null;
+  if (para === "sello" && alSorteo()) return selloConLaCuentaAlSorteo(w, o, sabido);
+  if (sabido) {
+    if (sabido.activacion === "lista" && sabido.proteccion === "lista") return true;
+    return abrirPaso(para, { ...o, inicial: sabido });
+  }
   o.alRevisar?.(true);
   let e: EstadoOficial | null = null;
   try {
@@ -507,10 +710,10 @@ export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o
  *   cuenta hasta que el paso está abierto, no se pudo bajar o se supo que no hace falta;
  * - se abre con `aPedido: "sorteo"` y se cuenta la etapa «se abrió» del embudo.
  */
-function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
+function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar, sabido: EstadoOficial | null = null): Promise<boolean> {
   // Un solo sello con la cuenta en vuelo: un segundo toque (o un segundo paso) no abre otro paso ni sella dos veces.
   if (selloEnVuelo) return Promise.resolve(false);
-  const p = selloDeLaCuentaAlSorteo(w, o).finally(() => {
+  const p = selloDeLaCuentaAlSorteo(w, o, sabido).finally(() => {
     if (selloEnVuelo === p) selloEnVuelo = null;
   });
   selloEnVuelo = p;
@@ -519,11 +722,13 @@ function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<b
 
 let selloEnVuelo: Promise<boolean> | null = null;
 
-async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
+async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar, sabido: EstadoOficial | null = null): Promise<boolean> {
   // Un toque nuevo suelta los avisos del flujo antes de cualquier salida: ya no dicen nada cierto.
   quitarAvisosDeLaCuenta();
   const intento = nuevoIntento();
   if (w.address && listaEnEstaCarga === w.address) return true;
+  // Lo que se leyó con la página quieta: con la cuenta lista sigue sin esperar nada, y si falta algo el paso se abre con eso.
+  if (sabido && sabido.activacion === "lista" && sabido.proteccion === "lista") return true;
   o.alRevisar?.(true);
   let vigente = true;
   // La descarga empieza con la lectura. El paso la espera antes de pedir sus piezas: una sola descarga en vuelo.
@@ -537,11 +742,13 @@ async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Prom
     reloj = setTimeout(() => r(null), TOPE_DE_LA_DESCARGA_MS);
   });
   const cargar = async (): Promise<Apertura | true> => {
-    let e: EstadoOficial | null = null;
-    try {
-      e = await conTope(w.estadoOficial(true), TOPE_AL_SELLAR_MS);
-    } catch {
-      e = null;
+    let e: EstadoOficial | null = sabido;
+    if (!e) {
+      try {
+        e = await conTope(w.estadoOficial(true), TOPE_AL_SELLAR_MS);
+      } catch {
+        e = null;
+      }
     }
     if (e && e.activacion === "lista" && e.proteccion === "lista") return true;
     await bajada;
