@@ -522,6 +522,28 @@ describe("volver a editar la selección de un archivo que sumó un nombre (#644)
     devolverALaLista();
     expect(ta().value.split("\n")).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4", "Luis Mamani", "Beto Paz", "Mesa 5"]);
   });
+
+  it("quien ya ganó y se sacó con Sacar de la lista no vuelve a entrar al editar la selección otra vez", async () => {
+    await cambiada();
+    const p = await import("./participants");
+    const yg = await import("./ya-ganaron");
+    // Luis Mamani ganó un sorteo de antes, y el archivo lo trae.
+    yg.anotarQuienesGanaron([["Luis Mamani", "Luis Mamani"]], "antes");
+    h.elegir = null;
+    p.loadFile("nombre,correo\nRosa Quispe,rosa@example.org\nLuis Mamani,luis@example.org", "invitados.csv");
+    elegirEnLaVentana(["Luis Mamani"]);
+    expect(ta().value).toBe(`${QUEDAN}Luis Mamani`);
+    expect(seVe("ya-ganaron")).toBe(true);
+    $("ya-ganaron-sacar").click();
+    expect(ta().value.split("\n").filter(Boolean)).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4"]);
+    // Editar selección, sin destildarlo, y sumando a otra persona: entra solo la nueva.
+    h.elegir = null;
+    $("csv-edit").click();
+    elegirEnLaVentana(["Luis Mamani", "Rosa Quispe"]);
+    expect(ta().value.split("\n").filter(Boolean)).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4", "Rosa Quispe"]);
+    expect(seVe("again-note")).toBe(true);
+    expect($("again-note").textContent).toBe(NOTA);
+  });
 });
 
 describe("el lector de pantalla oye lo que hicieron Devolver a la lista y Empezar con otra lista (#644)", () => {

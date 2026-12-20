@@ -59,7 +59,8 @@ export function soltarLaNota(): void {
 
 /**
  * El foco después de Cambiar la lista. Con teclado, el cuadro con el cursor al final y nada marcado. En una pantalla táctil, la
- * acción que sigue sin abrir el teclado: Sellar si se puede, o Pegar lista, con la nota atada mientras se vea.
+ * acción que sigue sin abrir el teclado: Sellar si se puede, o Pegar lista, con la nota atada mientras se vea. Con la herramienta
+ * por momentos, la que se vea (`destinoTrasCambiar`).
  */
 export function enfocarTrasCambiar(cuadro: HTMLTextAreaElement): void {
   soltarLaNota();
@@ -69,12 +70,32 @@ export function enfocarTrasCambiar(cuadro: HTMLTextAreaElement): void {
     cuadro.setSelectionRange(fin, fin);
     return;
   }
+  const ir = (): void => {
+    const destino = destinoTrasCambiar();
+    if (destino && notaALaVista()) atarLaNota(destino, true);
+    destino?.focus({ preventScroll: true });
+  };
+  // Con la herramienta por momentos, el momento se pinta con la lista que dejó Cambiar lista: el foco espera a esa pintura.
+  if (momentoALaVista()) queueMicrotask(ir);
+  else ir();
+}
+
+/**
+ * Adónde va el foco en la pantalla táctil después de Cambiar la lista: Sellar si se puede, o Pegar lista. Con la herramienta por
+ * momentos los dos pueden estar escondidos (Sellar vive en Todo listo, y Pegar lista se esconde con la lista armada) y `focus()`
+ * sobre algo escondido no hace nada: el foco caería al principio de la página. Ahí va al que se vea, y si ninguno se ve, a la
+ * acción del momento o a su título (como `momentos/foco.ts`), nunca al cuadro, que abriría el teclado.
+ */
+function destinoTrasCambiar(): HTMLElement | null {
   const sellar = document.getElementById("btn-freeze");
+  const pegar = document.getElementById("btn-pegar");
   const sePuede = sellar instanceof HTMLButtonElement && !sellar.disabled && sellar.getAttribute("aria-disabled") !== "true";
-  const destino = sePuede ? sellar : document.getElementById("btn-pegar");
-  const nota = document.getElementById(NOTA);
-  if (destino && nota && nota.style.display !== "none" && nota.textContent) atarLaNota(destino, true);
-  destino?.focus({ preventScroll: true });
+  const momento = momentoALaVista();
+  if (!momento) return sePuede ? sellar : pegar;
+  if (sePuede && seVe(sellar)) return sellar;
+  if (seVe(pegar)) return pegar;
+  const accion = momento.querySelector<HTMLButtonElement>(".momento-accion > .primary");
+  return accion && !accion.disabled && seVe(accion) ? accion : momento.querySelector<HTMLElement>(".momento-titulo");
 }
 
 /**

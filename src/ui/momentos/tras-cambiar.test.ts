@@ -104,4 +104,31 @@ describe("el foco tras cambiar la lista, con la herramienta por momentos (#644)"
     tc.soltarLaNota();
     expect(seguir.getAttribute("aria-describedby") ?? "").not.toContain("again-note");
   });
+
+  it("en el celular, Cambiar la lista con Sellar y Pegar lista escondidos deja el foco en lo que sigue del momento, con la nota atada, y no en el principio de la página", async () => {
+    const { tc } = await montar();
+    await conTodoEscondido();
+    tactil();
+    const nota = $("again-note");
+    nota.textContent = "Beto Paz ya ganó y salió de la lista.";
+    nota.style.display = "block";
+    tc.enfocarTrasCambiar($("ta") as HTMLTextAreaElement);
+    const seguir = $("momento-lista-seguir");
+    await vi.waitFor(() => expect(document.activeElement).toBe(seguir));
+    expect((seguir.getAttribute("aria-describedby") ?? "").split(/\s+/)).toContain("again-note");
+    // La nota no queda atada a un botón que nadie ve.
+    expect($("btn-freeze").getAttribute("aria-describedby") ?? "").not.toContain("again-note");
+    expect($("btn-pegar").getAttribute("aria-describedby") ?? "").not.toContain("again-note");
+  });
+
+  it("en el celular, si Cambiar la lista dejó el cuadro vacío, el foco va a Pegar lista, que vuelve a verse, y no al cuadro", async () => {
+    const { p, tc } = await montar();
+    await conTodoEscondido();
+    tactil();
+    // Ganaron todos: Cambiar lista vacía el cuadro y el momento se pinta con Pegar lista a la vista.
+    p.setList("");
+    tc.enfocarTrasCambiar($("ta") as HTMLTextAreaElement);
+    await vi.waitFor(() => expect(document.activeElement).toBe($("btn-pegar")));
+    expect($("btn-pegar").closest("[hidden]")).toBeNull();
+  });
 });

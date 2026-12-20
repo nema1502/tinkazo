@@ -4903,7 +4903,7 @@ export const T: Record<Lang, Dict> = {
     empezarOtraLista: "Start with another list",
     devueltosALaLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} is back on the list.` : `${hastaTres("en", nombres)} are back on the list.`),
     otraListaVacia: "The list is empty to start another one. To go back, tap Bring back the previous list.",
-    sumadosALaQueQuedo: (n, eq = cuadroEsDeEquipos()) => `Added ${n} ${eq ? "teams to the teams" : "names to the people"} left. To use only the new list, tap Start with another list and paste it again.`,
+    sumadosALaQueQuedo: (n, eq = cuadroEsDeEquipos()) => `Added ${n} ${eq ? "teams" : "names"} to those still on the list. To use only the new list, tap Start with another list and paste it again.`,
     switchToLiveCorto: "Live",
     yaGanaronSalieron: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} are off the list.` : nombres.length === 1 ? `${nombres[0]} is off the list.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} are off the list.`),
     devolverA: (nombres) => `Put back on the list: ${hastaTres("en", nombres)}`,

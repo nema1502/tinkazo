@@ -1459,7 +1459,8 @@ let sumoALaQueQuedo = false;
  * sola en el cuadro: borraba a quienes quedaban y la nota con Devolver a la lista, sin Recuperar. Ahora sale solo quien trajo esa
  * carga y ya no está elegido, entra la selección nueva al final, y lo demás queda: quienes quedaban, lo escrito a mano y la nota.
  */
-function cambiarLoQueSumo(ta: HTMLTextAreaElement, text: string, clearSummary: boolean): void {
+function cambiarLoQueSumo(ta: HTMLTextAreaElement, textoElegido: string, clearSummary: boolean): void {
+  const text = sinLosQueSacaron(ta.value, textoElegido);
   const previos = traidos;
   const elegidos = new Set(canonicalList(text));
   const sacada = quitarDeLaLista(ta.value, new Set([...previos].filter((n) => !elegidos.has(n))));
@@ -1470,6 +1471,24 @@ function cambiarLoQueSumo(ta: HTMLTextAreaElement, text: string, clearSummary: b
   sacados = sacada.quitados > 0 ? sacada.quitados : null;
   // Como escribirlo a mano: la nota de Cambiar lista con Devolver a la lista sigue.
   setList(sacada.texto.trim() ? sumarALaLista(sacada.texto, text).texto : text, clearSummary, true);
+}
+
+/**
+ * Issue 644: la selección sin quien ya ganó, lo trajo esta carga y ya no está en el cuadro: se sacó con Sacar de la lista (o a
+ * mano). Volver a confirmar la selección no lo vuelve a meter sin aviso. Quien ganó y la carga no había traído entra como siempre,
+ * y la línea de quienes ya ganaron lo dice con Sacar de la lista.
+ */
+function sinLosQueSacaron(cuadro: string, seleccion: string): string {
+  const estan = new Set(canonicalList(cuadro));
+  const fuera = new Set([...traidos].filter((n) => !estan.has(n) && ganaronYEstan([n]).length > 0));
+  if (!fuera.size) return seleccion;
+  return seleccion
+    .split(/\r?\n/)
+    .filter((renglon) => {
+      const [nombre] = canonicalList(renglon);
+      return nombre === undefined || !fuera.has(nombre);
+    })
+    .join("\n");
 }
 
 /** Vuelve a la lista que pisó un archivo. Devuelve si había una: si no, el botón es el de la lista del sorteo anterior (`draw.ts`). */
