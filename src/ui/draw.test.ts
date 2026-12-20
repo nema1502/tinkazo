@@ -31,6 +31,9 @@ const h = vi.hoisted(() => ({
   tarjeta: vi.fn(),
   /** El sello es el de una campaña (`en-curso.ts`). */
   campana: false,
+  /** La sala mostró el QR de quien mira (`hayEspectadores`), y a quién le escribe los lugares (`seguirLosLugares`). */
+  espectadores: false,
+  seguir: vi.fn(),
 }));
 
 vi.mock("./anchor", () => ({
@@ -84,6 +87,18 @@ vi.mock("../campana/en-curso", async (orig) => ({
   ...(await orig<typeof import("../campana/en-curso")>()),
   esSorteoDeCampana: (raffleId: bigint | undefined) => h.campana && raffleId === 7n,
 }));
+vi.mock("./espectadores-de-la-sala", async (orig) => {
+  const real = await orig<typeof import("./espectadores-de-la-sala")>();
+  return { ...real, hayEspectadores: (...a: Parameters<typeof real.hayEspectadores>) => h.espectadores || real.hayEspectadores(...a) };
+});
+vi.mock("./corona-de-la-sala", () => ({
+  marcarLaCorona: async () => 0,
+  seguirMarcando: () => ({ todos: () => true, listo: Promise.resolve() }),
+  seguirLosLugares: (...a: unknown[]) => {
+    h.seguir(...a);
+    return { todos: () => true, listo: Promise.resolve() };
+  },
+}));
 vi.mock("./campana-resultado-real", () => ({ alRevelarReal: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
 vi.mock("../games/engine", () => ({ usePixi: () => true }));
@@ -133,6 +148,8 @@ beforeEach(() => {
   h.unfreeze.mockReset();
   h.fin = null;
   h.campana = false;
+  h.espectadores = false;
+  h.seguir.mockReset();
   h.tarjeta.mockReset().mockReturnValue(null);
   h.fetchRound.mockReset().mockResolvedValue({ round: V.quicknet.round, signature: V.quicknet.signature });
   Element.prototype.scrollIntoView = () => undefined;
@@ -289,6 +306,32 @@ describe("un sello con tres lugares", () => {
     expect(h.unfreeze).toHaveBeenCalledTimes(1);
     expect(app.drawn).toBeNull();
     expect((document.getElementById("btn-draw") as HTMLButtonElement).dataset.i).toBe("draw");
+  });
+
+  it("con celulares mirando, cada lugar se les escribe recién con su show terminado, y sin celulares no (issue 627)", async () => {
+    const { app } = await sellarCon(3);
+    const { draw, siguientePremio } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    // Sin QR mostrado, nadie a quien escribirle.
+    siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P2]));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.seguir).not.toHaveBeenCalled();
+    // Con el QR mostrado: mientras juega el tercero, todavía nada. Con el show terminado y el lugar a la vista, sí.
+    h.espectadores = true;
+    siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P3]));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.seguir).not.toHaveBeenCalled();
+    h.fin?.();
+    await vi.waitFor(() => expect(h.seguir).toHaveBeenCalledTimes(1));
+    expect(h.seguir).toHaveBeenCalledWith(app.frozen, 3);
+    expect(cards()).toContain(N3);
   });
 
   it("la tarjeta del primer show habla de un premio: el cartel del final corona a uno solo", async () => {

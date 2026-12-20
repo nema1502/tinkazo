@@ -711,6 +711,17 @@ describe("el panel del QR del espectador", () => {
     expect(document.querySelector(".espectador-qr")).toBeFalsy();
   });
 
+  it("si el enlace que sigue a la sala no sale, el QR cae al corto de siempre y no queda el largo", async () => {
+    const largo = "https://tinkazo.app/#espectador=abc";
+    const corto = { corto: "https://tinkazo.app/c/AbCd1234#clave", id: "AbCd1234", borrar: "permiso" };
+    h.acortar.mockResolvedValue(corto);
+    abrirPanelQrEspectador(largo, Promise.resolve(null));
+    await vi.advanceTimersByTimeAsync(0);
+    const pedido = h.enlaceParaElQr.mock.calls.at(-1)?.[1] as Promise<unknown>;
+    await expect(pedido).resolves.toEqual(corto);
+    expect(h.acortar).toHaveBeenCalledWith(largo);
+  });
+
   it("si el enlace no entra en un QR, el panel se va en vez de mostrar uno roto", async () => {
     h.pintarQr.mockResolvedValue(false);
     abrirPanelQrEspectador("https://tinkazo.app/#espectador=abc");

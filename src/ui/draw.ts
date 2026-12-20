@@ -395,7 +395,8 @@ async function sortear(adelantado = false): Promise<void> {
     // Issue #102: con más de un lugar sellado (y sin ser un orden de turnos), la sala ve un lugar
     // por show y «Siguiente premio» muestra el que sigue del mismo resultado, con su show y sin
     // sellar de nuevo. El ensayo y el stand terminan a su manera: ahí el resultado sale completo,
-    // como siempre, igual que en la vista de espectador. (Mis sorteos solo retoma sellos sin sortear.)
+    // como siempre. (Mis sorteos solo retoma sellos sin sortear.) El celular de quien mira con el QR
+    // también va de a uno, al ritmo de la sala (`espectador.ts`, issue 627).
     // El sorteo de una campaña tampoco (`deCampana`, arriba): su panel esconde «Siguiente premio» y avisa a los celulares
     // con los lugares todos al revelar, así que la sala ve sus premios en un solo show. Es la misma pregunta que hace `reveal`.
     const deAUno = winners.length > 1 && deAUnoPorElSello;
@@ -2250,11 +2251,17 @@ export interface ShowALaPar {
  * el mismo juego que la sala, con el horario del estadio: retiene su final hasta que se suelte y, si quedó atrás, se pone
  * al día. Sin sortear, grabar, tocar el historial ni el comprobante, y sin contar nada. `conTarjeta`: false para quien
  * entra con el show ya empezado, que se pone al día sin tarjeta.
+ *
+ * `deAUno`: la sala muestra los premios de a uno (Siguiente premio). El celular juega lo mismo que el primer show de la
+ * sala: la tarjeta del primer premio y el juego con el primer lugar solo (issue 627). Los demás los muestra cuando la
+ * sala los muestra (`espectador.ts`). Sin esto, todos los lugares en un show, como una campaña.
  */
-export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean }): ShowALaPar {
+export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean }): ShowALaPar {
   setResultadoDeTurnos(o.orden);
+  const deAUno = o.deAUno === true && o.premios > 1;
   const juego = juegoDe(o.personas, o.premios);
-  const card = o.conTarjeta === false ? null : abrirTarjeta(juego, o.personas, o.premios, o.orden, o.resultado, "cortinaNumero");
+  // Como la tarjeta de la sala (`sortear`): habla de un premio, el del primer lugar.
+  const card = o.conTarjeta === false ? null : abrirTarjeta(juego, o.personas, deAUno ? 1 : o.premios, o.orden, o.resultado, "cortinaNumero", deAUno ? 1 : undefined);
   let tarjeta: Previa | null = card ? { card, game: juego } : null;
   let jugado = false;
   return {
@@ -2271,7 +2278,9 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
       if (jugado || !frozen || !drawn) return;
       jugado = true;
       // Con show solo si se vio el cartel: el estadio avisa que terminó en cualquier cierre (`cuadro-seguro.ts`).
-      playGame(frozen.names, drawn.winners, drawn.beacon, () => alTerminar(estadoDelShow()?.coronado === true), o.orden, tarjeta, { conHora, espectador: true });
+      // De a uno, el primer lugar solo, como el primer show de la sala: los demás no se juegan ni se coronan acá.
+      const lugares = deAUno ? drawn.winners.slice(0, 1) : drawn.winners;
+      playGame(frozen.names, lugares, drawn.beacon, () => alTerminar(estadoDelShow()?.coronado === true), o.orden, tarjeta, { conHora, espectador: true });
     },
     cancelar: () => {
       tarjeta?.card.hide();
@@ -2384,8 +2393,8 @@ function sinGanadores(): string[] {
 
 /**
  * Cuántos lugares sellados todavía no vio la sala. Cero cuando la progresión no está en marcha:
- * la vista de espectador, el ensayo, el stand, una campaña, un solo lugar o un orden de turnos
- * muestran todo de una vez, como siempre.
+ * el ensayo, el stand, una campaña, un solo lugar o un orden de turnos muestran todo de una vez,
+ * como siempre.
  */
 export function lugaresSinMostrar(winners: readonly unknown[], revelados: number | undefined): number {
   if (revelados === undefined) return 0;
@@ -2470,6 +2479,13 @@ export function siguientePremio(): void {
     if (app.frozen !== frozen || app.drawn !== drawn) return;
     drawn.revelados = revelados;
     reveal(frozen.names, drawn.winners, drawn.beacon, frozen.listHash);
+    // Los celulares que miran con el QR van de a uno, como la sala (issue 627): este lugar se les escribe recién ahora,
+    // con el show terminado y el lugar a la vista en el resultado. Nunca antes que la sala.
+    if (hayEspectadores(frozen)) {
+      void import("./corona-de-la-sala")
+        .then((m) => m.seguirLosLugares(frozen, revelados))
+        .catch(() => undefined);
+    }
   }, false, null, { lugar: sigue.lugar, anteriores: drawn.winners.slice(0, sigue.indice) });
 }
 

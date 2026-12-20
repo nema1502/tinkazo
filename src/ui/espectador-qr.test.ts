@@ -243,6 +243,18 @@ describe("el tamaño del enlace", () => {
     expect(datosDelEnlace(new URL(enlaceEspectador({ ...datos(), c: 2 } as unknown as DatosEspectador, "https://tinkazo.app")).hash)).toBeNull();
   });
 
+  it("con varios premios de a uno, el enlace de la espera lleva la marca de que la sala escribe los lugares (issue 627)", () => {
+    const f = { names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: "", round: 10, raffleId: 7n };
+    const base = { juego: "race" as const, ritmo: "normal" as const, red: "testnet" as const, contrato: CONTRATO_PRUEBA };
+    const deAUno = datosDeLaEspera(f, { ...base, premios: 3 });
+    expect(deAUno?.l).toBe(1);
+    // La marca hace el viaje entero por el fragmento: sin ella, el celular mostraría todos antes que la sala.
+    expect(datosDelEnlace(new URL(enlaceEspectador(deAUno as DatosEspectador, "https://tinkazo.app")).hash)?.l).toBe(1);
+    // Una campaña muestra todos en un solo show, y con un premio no hay lugares que seguir.
+    expect(datosDeLaEspera(f, { ...base, premios: 3, unShow: true })?.l).toBeUndefined();
+    expect(datosDeLaEspera(f, { ...base, premios: 1 })?.l).toBeUndefined();
+  });
+
   it("un enlace de una sala anterior, con etiquetas y sin marca, se lee sin marca: no se sabe de qué son", () => {
     const cuentas = ["G" + "A".repeat(55), "G" + "B".repeat(55)];
     const viejo = { ...datos(), n: cuentas, e: [[cuentas[0], "Ana R."]] } as unknown as DatosEspectador;

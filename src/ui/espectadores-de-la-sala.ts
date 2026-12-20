@@ -36,6 +36,11 @@ export interface EnlaceMostrado {
   n: number;
   /** La huella del contenido que lleva ahora: volver a abrir la espera con lo mismo muestra este mismo QR. */
   huella?: string;
+  /**
+   * Cuándo se creó (ms), si lo armó el QR del resultado para quien llega tarde (`enlaceQueSigueALaSala` en `pantalla.ts`):
+   * el servicio deja reescribirlo solo hasta `REESCRIBIR_HASTA_MS` desde ahí.
+   */
+  desde?: number;
 }
 
 export interface DelSello {
@@ -48,6 +53,18 @@ export interface DelSello {
   /** Cuándo se tocó por última vez (ms). */
   t: number;
 }
+
+/**
+ * Cuántas veces, como mucho, deja el servicio reescribir un enlace (`REESCRITURAS_MAX` en `workers/enlaces/src/reescribir.ts`).
+ * Cada reescritura sube el contador del contenido en uno y el enlace nace con 1: las que ya se usaron son `n - 1`.
+ */
+export const ESCRITURAS_POR_ENLACE = 50;
+
+/** Hasta cuándo, desde que se creó, deja el servicio reescribir un enlace (`REESCRIBIR_HORAS` en `workers/enlaces/src/reescribir.ts`). */
+export const REESCRIBIR_HASTA_MS = 6 * 3_600_000;
+
+/** Cuántas reescrituras le quedan a un enlace, según su contador. */
+export const escriturasQueQuedan = (e: Pick<EnlaceMostrado, "n">): number => Math.max(0, ESCRITURAS_POR_ENLACE - Math.max(0, e.n - 1));
 
 const GUARDADOS = "tinkazo.espectadores";
 /** Lo que vive lo anotado. */

@@ -1,5 +1,5 @@
 import { actualizarCorto, releerCorto } from "../enlace-corto";
-import { anotarVersion, delSello } from "./espectadores-de-la-sala";
+import { anotarVersion, delSello, escriturasQueQuedan } from "./espectadores-de-la-sala";
 import { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
 
 /**
@@ -37,6 +37,11 @@ export interface OpcionesDeLaCorona {
   marcados?: Set<string>;
   /** Los ids que el servicio dijo que no se dejan cambiar: no se vuelven a probar. Se suman los que lo digan ahora. */
   noSeDejan?: Set<string>;
+  /**
+   * Con los premios de a uno, cuántos lugares ya mostró la sala (`l` en `espectador-enlace.ts`): se escribe junto con la
+   * marca, y un enlace cuenta como marcado si ya dice esos lugares o más. Sin esto, solo la marca, como siempre.
+   */
+  lugares?: number;
 }
 
 /** Marca los enlaces de espectador de este sello: la sala ya coronó. Devuelve cuántos quedaron marcados. */
@@ -45,6 +50,7 @@ export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesD
   const actualizar = op.actualizar ?? actualizarCorto;
   const marcados = op.marcados ?? new Set<string>();
   const noSeDejan = op.noSeDejan ?? new Set<string>();
+  const lugares = op.lugares;
   for (const e of delSello(sello)?.enlaces ?? []) {
     if (!e.cambia || marcados.has(e.id) || noSeDejan.has(e.id)) continue;
     for (let vez = 0; vez < VECES; vez++) {
@@ -55,20 +61,30 @@ export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesD
         noSeDejan.add(e.id);
         break;
       }
-      if (datos.f === 1) {
+      if (datos.f === 1 && (lugares === undefined || (datos.l ?? 1) >= lugares)) {
         marcados.add(e.id);
         break;
       }
+      // El servicio deja reescribir cada enlace un número limitado de veces (`ESCRITURAS_POR_ENLACE`). Con muchos premios
+      // de a uno no alcanzan para todos: la última queda guardada para el último lugar, y con ella el celular muestra todos.
+      // Los lugares del medio que no entran no se escriben, y el celular, sin novedades, dice que se ven en la sala.
+      if (lugares !== undefined && lugares < datos.w && escriturasQueQuedan({ n: Math.max(e.n, leido.n) }) <= 1) {
+        noSeDejan.add(e.id);
+        break;
+      }
+      // Los lugares nunca bajan: si el enlace ya dice más (otra pestaña), queda lo que dice.
+      const conLugares = lugares === undefined ? {} : { l: Math.min(datos.w, Math.max(lugares, datos.l ?? 1)) };
       const r = await actualizar(
         { id: e.id, borrar: e.permiso, clave: e.clave, version: leido.version, largo: e.largo, n: Math.max(e.n, leido.n) },
-        enlaceEspectador({ ...datos, f: 1 }),
+        enlaceEspectador({ ...datos, f: 1, ...conLugares }),
       ).catch(() => null);
       if (r?.ok) {
         anotarVersion(sello, e.id, r.version, r.n);
         marcados.add(e.id);
         break;
       }
-      if (r && r.motivo === "no-cambia") {
+      // Vencido o sin más cambios por ahora: volver a probar solo gasta pedidos.
+      if (r && (r.motivo === "no-cambia" || r.motivo === "tope")) {
         noSeDejan.add(e.id);
         break;
       }
@@ -121,4 +137,18 @@ export function seguirMarcando(sello: { raffleId?: bigint }, op: OpcionesDelSegu
     if (op.seguir() && !todos()) console.warn(`[tinkazo] la sala marcó ${marcados.size} de ${enlaces().length} enlaces de espectador`);
   })();
   return { todos, listo };
+}
+
+/** El último lugar que la sala mandó a escribir, por sello: el seguimiento de uno anterior deja de probar. */
+const ultimoLugar = new WeakMap<object, number>();
+
+/**
+ * Los premios de a uno (issue 627): la sala terminó el show del lugar `lugares` (Siguiente premio) y ya lo puso en su
+ * resultado. Lo escribe en sus enlaces de espectador, con la marca de que ya coronó (`l` y `f` en `espectador-enlace.ts`),
+ * y los celulares que miran lo muestran recién ahí. Como la corona, vuelve a probar con pausas que crecen; deja de
+ * probar cuando la sala ya mandó escribir un lugar más nuevo, que lo incluye. Nunca lanza.
+ */
+export function seguirLosLugares(sello: { raffleId?: bigint }, lugares: number, op: Omit<OpcionesDelSeguimiento, "seguir" | "lugares"> = {}): Seguimiento {
+  ultimoLugar.set(sello, lugares);
+  return seguirMarcando(sello, { ...op, lugares, seguir: () => ultimoLugar.get(sello) === lugares });
 }

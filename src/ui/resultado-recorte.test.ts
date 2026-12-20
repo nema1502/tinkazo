@@ -108,6 +108,8 @@ describe("las cadenas del resultado, más cortas", () => {
 
   it("ninguna cadena nueva lleva signos de exclamación, punto y coma ni raya larga", () => {
     const nuevas = [T.es.gcPrizesNote(3), T.en.gcPrizesNote(3), T.es.espFinSiguiente, T.en.espFinSiguiente, T.es.ensFinT, T.en.ensFinT, T.es.ensFinB, T.en.ensFinB];
+    // Los del celular de quien mira con los premios de a uno (issue 627).
+    for (const k of ["espFinFaltaUno", "espFinFaltan", "espFinFaltanSala", "espVerTodos"] as const) nuevas.push(T.es[k] as string, T.en[k] as string);
     for (const texto of nuevas) expect(texto).not.toMatch(/[!;—·]/);
   });
 });

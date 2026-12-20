@@ -1186,6 +1186,13 @@ export const T: Record<Lang, Dict> = {
     espEnlaceRoto: "Este enlace para ver el sorteo en vivo llegó incompleto. Escaneá de nuevo el QR de la pantalla.",
     espIrALaPagina: "Ir a Tinkazo",
     espFinSiguiente: "¿Otro premio? Escaneá el QR nuevo.",
+    // Los premios de a uno (issue 627): el celular muestra solo los lugares que la sala ya mostró. No promete que llegan
+    // acá: si la sala se recargó, el lugar se ve igual en su pantalla.
+    espFinFaltaUno: "Falta un premio. Cuando la sala lo muestre, lo vas a ver acá o en su pantalla.",
+    espFinFaltan: "Faltan {n} premios. Cuando la sala los muestre, los vas a ver acá o en su pantalla.",
+    espFinFaltanSala: "Los demás premios se ven en la pantalla de la sala.",
+    // Cuando el celular ya no se entera solo de los lugares que faltan: la persona decide verlos.
+    espVerTodos: "Ver todos los premios",
     espVerDeNuevo: "Ver de nuevo",
     espHacerElTuyo: "Hacé tu propio sorteo",
     espMiraLaSala: "El show sigue en la pantalla de la sala. Cuando termine, acá vas a ver quién salió.",
@@ -4535,6 +4542,10 @@ export const T: Record<Lang, Dict> = {
     espEnlaceRoto: "This link to watch the draw live arrived incomplete. Scan the QR on the screen again.",
     espIrALaPagina: "Go to Tinkazo",
     espFinSiguiente: "Another prize? Scan the new QR.",
+    espFinFaltaUno: "One more prize to go. When the room shows it, you'll see it here or on its screen.",
+    espFinFaltan: "{n} more prizes to go. When the room shows them, you'll see them here or on its screen.",
+    espFinFaltanSala: "The other prizes are shown on the screen in the room.",
+    espVerTodos: "See all the prizes",
     espVerDeNuevo: "Watch again",
     espHacerElTuyo: "Run your own draw",
     espMiraLaSala: "The show is still on the screen in the room. When it ends, you'll see who won here.",

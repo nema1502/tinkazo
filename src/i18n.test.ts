@@ -367,7 +367,19 @@ describe("el modo espectador", () => {
     "espQrT", "espQrBoton", "espQrSub", "espVistaEspectador", "espLectura", "espProbar", "espSinNumero", "espTarda",
     "espNoCoincide", "espQrPreparando", "espQrFallo", "espEnlaceRoto", "espIrALaPagina", "espFinSiguiente",
     "espVerDeNuevo", "espHacerElTuyo", "espMiraLaSala",
+    // Los premios de a uno (issue 627).
+    "espFinFaltaUno", "espFinFaltan", "espFinFaltanSala", "espVerTodos",
   ];
+
+  it("cuántos premios faltan lleva su hueco en los dos idiomas, y con el número puesto no queda ninguno", () => {
+    for (const lang of ["es", "en"] as const) {
+      const texto = T[lang].espFinFaltan as string;
+      expect(texto, lang).toContain("{n}");
+      expect(texto.replace("{n}", "2"), lang).not.toMatch(/[{}]/);
+    }
+    // El inglés, solo ASCII.
+    for (const k of ["espFinFaltaUno", "espFinFaltan", "espFinFaltanSala", "espVerTodos"]) expect(T.en[k] as string, k).toMatch(/^[\x20-\x7e]+$/);
+  });
 
   it("sus textos existen en los dos idiomas", () => {
     for (const k of CLAVES) {
