@@ -12,7 +12,7 @@
 .in-cuenta .in-quien div { display: flex; flex-direction: column; min-width: 0; }
 .in-cuenta .in-quien span { color: var(--muted); overflow-wrap: anywhere; }
 .in-cuenta .in-llave:not(:empty) { margin-top: 12px; }
-.in-ventana .in-enlace { display: grid; gap: 4px; margin: 8px 0 0; font-size: 0.9rem; }
-.in-ventana .in-enlace input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; font: inherit; }
+/* El enlace a la vista, si Abrir en el navegador no abrió y copiar tampoco anduvo. */
+.in-ventana input[data-abrir-enlace] { display: block; width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; margin: 8px 0 0; font: inherit; font-size: 0.9rem; }
 /* La tecla de sellar mientras retoma la cuenta: espera, y se nota también en la flecha del mouse. */
 #btn-freeze[aria-busy="true"] { cursor: progress; }

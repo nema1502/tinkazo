@@ -1,6 +1,8 @@
 import "./cupon-franja.css";
-import { onLangChange, t } from "../i18n";
+import { getLang, onLangChange, t } from "../i18n";
 import { contarUnaVez } from "../contar";
+import { abrirAfuera, entornoDelNavegador, ponerIconoDeAbrir, viaParaAbrir, type EntornoDeAbrir } from "./abrir-afuera";
+import { textoDeAbrir } from "./abrir-afuera-textos";
 import { type AlmacenDeCupon, cuponDelFragmento, cuponGuardado, direccionSinCupon, enlaceConCupon, guardarCupon, olvidarCupon } from "../stellar/cupon-guardado";
 
 /**
@@ -13,7 +15,8 @@ import { type AlmacenDeCupon, cuponDelFragmento, cuponGuardado, direccionSinCupo
  *   `app` dentro del navegador de una app y `oficial` en cualquier otro. Las dos pasan en Oficial, porque fuera de Oficial
  *   esto no corre. Cuenta la forma del código, no si el cupón sirve, y nunca manda el código ni la dirección.
  * - En el navegador de una app (Instagram, Facebook y parecidos) la dirección no se toca y se pide abrir el enlace
- *   afuera, con un botón que lo copia: ahí Google no deja entrar.
+ *   afuera, con Abrir en el navegador (`abrir-afuera.ts`), que lo abre con el código: ahí Google no deja entrar. Si el otro
+ *   navegador no se abrió, o no hay otro camino, el botón copia el enlace.
  * - En cualquier otro, el código sale de la dirección (`replaceState`) recién cuando hay sesión, para que no quede en el
  *   historial ni en lo que se comparta. Si el cupón no se pudo guardar, la dirección se queda como está.
  * - Sin sesión, una franja arriba invita a entrar. Con una billetera propia, otra dice que no hace falta cupón.
@@ -41,6 +44,8 @@ export interface EntornoDelCupon {
   claveDeEntrar(): string;
   copiar(texto: string): Promise<boolean>;
   insertar(el: HTMLElement): void;
+  /** El navegador para Abrir en el navegador. Sin esto, el de verdad, con `copiar`. */
+  abrir?: EntornoDeAbrir;
 }
 
 type Modo = "entrar" | "afuera" | "propia";
@@ -73,6 +78,16 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
   let vioSesion = false;
   let copiado = false;
   let cerrada = false;
+  const abrir = env.abrir ?? entornoDelNavegador((texto) => env.copiar(texto));
+  /** Copiar en vez de abrir: sin otro camino, o porque el otro navegador no se abrió. */
+  let soloCopiar = viaParaAbrir(abrir.ua, typeof abrir.compartir === "function") === "copiar";
+  let abriendo = false;
+  /** El otro navegador no se abrió: la franja lo dice con la línea de siempre (`noSalio`) mientras queda Copiar el enlace. */
+  let noSalio = false;
+  /** Nada copió (ni el compartir del teléfono): el enlace queda a la vista para copiarlo a mano. */
+  let sinCopia = false;
+  /** El campo del enlace recibe el foco una sola vez, cuando aparece: pintar de nuevo no se lo vuelve a llevar. */
+  let enfocarElEnlace = false;
   let reloj: ReturnType<typeof setTimeout> | undefined;
   let detenido = false;
 
@@ -81,6 +96,16 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
     if (typeof document === "undefined") return;
     if (modo) document.body.dataset.cuponFranja = modo;
     else delete document.body.dataset.cuponFranja;
+  };
+
+  /**
+   * Pinta de nuevo después de un toque en la franja sin perder el foco: el botón que lo tenía se reemplaza, así que el foco pasa
+   * al botón nuevo, salvo que ya lo haya tomado el campo del enlace.
+   */
+  const repintarConFoco = (): void => {
+    const conFoco = typeof document !== "undefined" && franja?.contains(document.activeElement) === true;
+    pintar();
+    if (conFoco && !franja?.contains(document.activeElement)) franja?.querySelector("button")?.focus();
   };
 
   const sacar = (): void => {
@@ -125,20 +150,59 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
         franja.appendChild(terminos);
       }
     } else if (modo === "afuera") {
-      const copiar = boton("cupon-franja-b", t(copiado ? "errCopiado" : "altaCopiarEnlace"), () => {
+      const enlace = (): string => {
         const d = env.direccion();
-        void env.copiar(enlaceConCupon(d.origen, d.ruta, d.busqueda, cupon)).then((ok) => {
-          if (!ok) return;
-          copiado = true;
-          clearTimeout(reloj);
-          reloj = setTimeout(() => {
-            copiado = false;
-            pintar();
-          }, AVISO_DE_COPIA_MS);
-          pintar();
+        return enlaceConCupon(d.origen, d.ruta, d.busqueda, cupon);
+      };
+      const alCopiar = (ok: boolean): void => {
+        if (!ok) {
+          sinCopia = true;
+          enfocarElEnlace = true;
+          repintarConFoco();
+          return;
+        }
+        sinCopia = false;
+        copiado = true;
+        clearTimeout(reloj);
+        reloj = setTimeout(() => {
+          copiado = false;
+          repintarConFoco();
+        }, AVISO_DE_COPIA_MS);
+        repintarConFoco();
+      };
+      // La página volvió a cargar después de intentar salir: el navegador de la app no abrió el otro.
+      if (!soloCopiar && abrir.intento?.volvio(enlace())) {
+        soloCopiar = true;
+        noSalio = true;
+      }
+      if (soloCopiar) {
+        franja.appendChild(boton("cupon-franja-b", t(copiado ? "errCopiado" : "altaCopiarEnlace"), () => void env.copiar(enlace()).then(alCopiar)));
+      } else {
+        const b = boton("cupon-franja-b", textoDeAbrir("abrir", getLang() === "en" ? "en" : "es"), () => {
+          if (abriendo) return;
+          abriendo = true;
+          void abrirAfuera(enlace(), abrir).then((r) => {
+            abriendo = false;
+            // Si no se abrió, o ya hubo que copiar (el compartir falló), el botón queda en Copiar el enlace.
+            if (r !== "no-salio" && r !== "copiado" && r !== "no-copio") return;
+            soloCopiar = true;
+            if (r === "copiado" || r === "no-copio") alCopiar(r === "copiado");
+            else {
+              noSalio = true;
+              repintarConFoco();
+            }
+          });
         });
-      });
-      franja.appendChild(copiar);
+        ponerIconoDeAbrir(b);
+        franja.appendChild(b);
+      }
+      if (noSalio && !sinCopia) {
+        const linea = document.createElement("p");
+        linea.className = "cupon-franja-t";
+        linea.textContent = textoDeAbrir("noSalio", getLang() === "en" ? "en" : "es");
+        franja.appendChild(linea);
+      }
+      if (sinCopia) mostrarElEnlaceDelCupon(franja, enlace());
     } else {
       const cerrar = boton("cupon-franja-b cupon-franja-x", t("acctClose"), () => {
         cerrada = true;
@@ -146,6 +210,26 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
       });
       franja.appendChild(cerrar);
     }
+  };
+
+  /** No se pudo copiar: lo dice y deja el enlace con el código en un campo de solo lectura, ya elegido para copiarlo a mano. */
+  const mostrarElEnlaceDelCupon = (donde: HTMLElement, enlace: string): void => {
+    const idioma = getLang() === "en" ? "en" : "es";
+    const aviso = document.createElement("p");
+    aviso.className = "cupon-franja-t";
+    aviso.textContent = textoDeAbrir("noCopio", idioma);
+    const campo = document.createElement("input");
+    campo.className = "cupon-franja-enlace";
+    campo.type = "url";
+    campo.readOnly = true;
+    campo.value = enlace;
+    campo.setAttribute("aria-label", textoDeAbrir("enlace", idioma));
+    campo.addEventListener("focus", () => campo.select());
+    donde.append(aviso, campo);
+    if (!enfocarElEnlace) return;
+    enfocarElEnlace = false;
+    campo.focus();
+    campo.select();
   };
 
   function pintar(): void {

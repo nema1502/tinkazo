@@ -270,6 +270,18 @@
   text-align: center;
 }
 
+/* La línea de estado dentro de una app: si no se pudo copiar, lleva debajo el enlace entero en su renglón, que se parte para
+   que quepa y se elige todo junto, sin la frase de arriba, para copiarlo a mano. */
+.cmp-en-app {
+  overflow-wrap: anywhere;
+}
+
+.cmp-en-app p {
+  margin: 4px 0 0;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
 /* La nota de los pedidos va pegada a su título, a la izquierda como él. */
 .cmp-apoyo.cmp-apoyo-izq {
   text-align: left;

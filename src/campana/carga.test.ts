@@ -97,12 +97,17 @@ describe("cargarCampana", () => {
 
   it("traduce una configuración inválida a mal", async () => {
     const pedido = pedir(async () => respuesta(200, async () => envuelto({ v: 2 })));
-    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal" });
+    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal", fijo: true });
   });
 
   it("rechaza una campaña válida de otro evento", async () => {
     const pedido = pedir(async () => respuesta(200, async () => envuelto({ ...cuerpo(), evento: "otro" })));
-    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal" });
+    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal", fijo: true });
+  });
+
+  it("una campaña de la otra red es un mal fijo: probar de nuevo traería lo mismo", async () => {
+    const pedido = pedir(async () => respuesta(200, async () => envuelto({ ...cuerpo(), red: "mainnet" })));
+    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal", fijo: true });
   });
 
   it("traduce un cuerpo que no es JSON a mal", async () => {
@@ -134,7 +139,7 @@ describe("cargarCampana", () => {
 
   it("un texto que no es una campaña da mal aunque sea JSON", async () => {
     const pedido = pedir(async () => respuesta(200, async () => ({ texto: "[1,2]", firma: "f" })));
-    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal" });
+    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal", fijo: true });
   });
 
   it("traduce un TypeError durante la lectura del cuerpo a sin-red", async () => {

@@ -48,6 +48,7 @@ import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type 
 import type { NombreDeRed } from "./red-base";
 import { roundTime } from "../protocol/quicknet";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
+import { abrirAfuera, entornoDelNavegador, recuerdoDeLaPestana, viaParaAbrir, type ResultadoDeAbrir } from "../ui/abrir-afuera";
 
 /** Lo que sabe la página de quien está adentro, sin bajar nada. */
 export interface DatosDeLaPagina {
@@ -73,6 +74,8 @@ export interface AccionesDeLaPagina {
   modo: "main" | "test";
   /** Copia el enlace de la página (F2a). Sin esto, `navigator.clipboard`. */
   copiarEnlace?: () => Promise<boolean>;
+  /** Abre la dirección en el navegador del teléfono (F2a). Sin esto, `abrirAfuera` de `src/ui/abrir-afuera.ts`. */
+  abrirAfuera?: (url: string) => Promise<ResultadoDeAbrir>;
   /**
    * Con el ingreso propio (`VITE_INGRESO_PROPIO`, #557): la parte del aparato se abrió al entrar o al abrir la herramienta, sin un
    * toque de sellar de por medio. Con el aparato listo la pantalla se cierra sola, en vez de ofrecer Sellar la lista sin una lista
@@ -371,6 +374,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     for (const f of [...oyentes]) f();
   };
   let ultimoFallo: Fallo | null = null;
+  /** Abrir en el navegador está esperando ver si la página se fue: otro toque no sale de nuevo. */
+  let abriendoAfuera = false;
 
   const tipo = (): TipoDeAparato => aparato?.tipo ?? "celular";
 
@@ -880,6 +885,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     const repetido = ultimoFallo === f;
     ultimoFallo = f;
     if (f === "F4a" && tope) return { p: "fallo", fallo: f, repetido, tope: tope.que, ...(tope.liberaEn !== undefined ? { faltaMs: tope.liberaEn - enLaRed() } : {}) };
+    // F2a: Abrir en el navegador, salvo que este aparato no tenga otro camino que copiar el enlace.
+    if (f === "F2a" && soloCopiarAca()) return { p: "fallo", fallo: f, repetido, copiar: "solo" };
+    // La página volvió a cargar después de intentar salir (el navegador de la app no abrió el otro): Copiar el enlace, y se dice.
+    if (f === "F2a" && volvioSinSalir()) return { p: "fallo", fallo: f, repetido, copiar: "no-abrio" };
     return { p: "fallo", fallo: f, repetido, ...(f === "F3-incierto" && hasta !== undefined ? { faltaMs: hasta - enLaRed() } : {}) };
   }
 
@@ -906,6 +915,30 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       case "recibir":
         recibirEnLaPantalla(m);
         return true;
+      case "abrir-afuera": {
+        // En el mismo toque: algunos navegadores solo dejan ir al otro con el gesto de la persona. Si la página siguió a la vista, el
+        // botón pasa a Copiar el enlace, y si el ayudante ya tuvo que copiar, se dice cómo le fue.
+        if (abriendoAfuera) return true;
+        abriendoAfuera = true;
+        const enlace = typeof document === "undefined" ? "" : (document.location?.href ?? "");
+        const copiar = acciones.copiarEnlace ?? (() => copiarEnlaceDeLaPagina(enlace));
+        const abrir = acciones.abrirAfuera ?? ((url: string) => abrirAfuera(url, entornoDelNavegador(() => copiar())));
+        let espera: Promise<ResultadoDeAbrir>;
+        try {
+          espera = abrir(enlace);
+        } catch {
+          espera = Promise.resolve("no-salio");
+        }
+        void espera
+          .catch((): ResultadoDeAbrir => "no-salio")
+          .then((r) => {
+            abriendoAfuera = false;
+            if (!m.abierta || m.actual.p !== "fallo" || m.actual.fallo !== "F2a") return;
+            if (r === "no-salio") m.pintar({ ...m.actual, copiar: "no-abrio" });
+            else if (r === "copiado" || r === "no-copio") m.pintar({ ...m.actual, copiar: "solo", copiado: r === "copiado", ...(r === "copiado" ? {} : { enlace }) });
+          });
+        return true;
+      }
       case "copiar-enlace": {
         // Dentro de una app el portapapeles suele faltar o estar negado: se prueba el de siempre, después el respaldo, y si nada
         // copia, la pantalla muestra el enlace para copiarlo a mano. Nunca un toque sin respuesta.
@@ -1556,6 +1589,17 @@ function temaOscuro(): boolean {
   if (forzado === "dark") return true;
   if (forzado === "light") return false;
   return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+/** Si un intento de abrir esta página en el navegador terminó con la página cargada de nuevo acá. */
+function volvioSinSalir(): boolean {
+  return typeof location !== "undefined" && recuerdoDeLaPestana().volvio(location.href);
+}
+
+/** Si en este aparato no hay otro camino que copiar el enlace para salir de la app: ni Chrome, ni Safari, ni el compartir. */
+function soloCopiarAca(): boolean {
+  if (typeof navigator === "undefined") return true;
+  return viaParaAbrir(navigator.userAgent ?? "", typeof navigator.share === "function") === "copiar";
 }
 
 /** Lo más que se espera al portapapeles del navegador antes de probar el respaldo. */
