@@ -8,6 +8,10 @@ import type { SorteoDelEvento } from "../protocol/evento";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { avisarError } from "../errores/aviso";
 import { filaDeLaLlave } from "../llave/sin-resolver";
+import { loDeAntes } from "../ingreso/las-de-antes";
+import { anotarBorrado, borradoHasta, eventoBorrado } from "../ingreso/borrado";
+import { laCuentaDelProveedor } from "../ingreso/por-el-proveedor";
+import { clavePersona, sesionPropia } from "../ingreso/sesion-propia";
 import { barrerOcultos, logoComun, logoPorHuella } from "../logo-guardado";
 import { contratosOficiales } from "../stellar/oficiales";
 import type { ChainRaffle } from "../stellar/seals";
@@ -174,11 +178,41 @@ export function remember(entry: Entry): void {
   const same = (e: Entry): boolean =>
     e.organizer === entry.organizer && e.listHash === entry.listHash && e.round === entry.round;
   const at = list.findIndex(same);
-  if (at >= 0) list[at] = sinLineasCrudas({ ...list[at], ...entry } as Entry);
+  // Con el ingreso propio (#557), un sorteo de una cuenta de antes que se retomó y se sorteó con la sesión propia completa esa fila.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && at < 0 && completarLaDeAntes(list, entry)) {
+    // Completada, a nombre de su cuenta de antes.
+  } else if (at >= 0) list[at] = sinLineasCrudas({ ...list[at], ...entry } as Entry);
   else list.push(sinLineasCrudas(entry));
   writeAll(list);
   // Lo que en la página habla de un sorteo por guardar (el aviso del sorteo de antes, `draw.ts`) se entera.
   if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
+}
+
+/**
+ * Con el ingreso propio (#557): si `entry` (de la sesión propia, `tk:`) es el mismo sorteo que una fila guardada a nombre de una cuenta
+ * de antes de la persona, la completa y devuelve true. Mis sorteos le muestra esa fila, Retomar la pone en pantalla, y lo que se anota
+ * al sortearla va a nombre de la sesión: sin esto quedaban dos filas, la vieja todavía para retomar. La fila sigue a nombre de su cuenta
+ * de antes, completa, también para la vuelta atrás. Con otro número de sorteo (o de otro contrato) no es el mismo.
+ */
+function completarLaDeAntes(list: Entry[], entry: Entry): boolean {
+  if (!entry.organizer.startsWith("tk:")) return false;
+  const suyas = loDeAntes(entry.organizer).cuentas;
+  if (!suyas.length) return false;
+  const i = list.findIndex(
+    (e) =>
+      suyas.includes(e.organizer) &&
+      e.listHash === entry.listHash &&
+      e.round === entry.round &&
+      (e.id === undefined || entry.id === undefined || e.id === entry.id) &&
+      (e.contract === undefined || entry.contract === undefined || e.contract === entry.contract),
+  );
+  const fila = list[i];
+  if (!fila) return false;
+  // Una fila que Borrar dejó oculta (`borrado.ts`) no se completa: quedaría oculta con el sorteo recién hecho. Ese sorteo va a nombre de
+  // la sesión, y la fila de antes queda como estaba.
+  if (fila.sealedAt <= borradoHasta(network.name, entry.organizer)) return false;
+  list[i] = sinLineasCrudas({ ...fila, ...entry, organizer: fila.organizer });
+  return true;
 }
 
 /** Mis sorteos todavía tiene por guardar el sorteo de esta lista y esta ronda (el aviso del sorteo de antes, `draw.ts`). */
@@ -283,7 +317,7 @@ export function mergeWithChain(local: Entry[], raffles: ChainRaffle[]): Entry[] 
  * Lo último que se trajo de la cadena. Dura lo que dura la página. `truncated`:
  * algún contrato tiene más sorteos de los que se leen, y los más viejos no están.
  */
-let chain: { who: string; raffles: ChainRaffle[]; truncated: boolean } | null = null;
+let chain: { who: string; raffles: ChainRaffle[]; truncated: boolean; antes?: string } | null = null;
 /** La cuenta por la que se está preguntando, para no preguntar dos veces. */
 let asking: string | null = null;
 /** La cuenta cuyo historial está en pantalla. */
@@ -292,7 +326,54 @@ let shown: string | null = null;
 /** Los sorteos de una cuenta, del más nuevo al más viejo, de los dos lados. */
 export function historyOf(organizer: string): Entry[] {
   const local = readAll().filter((e) => e.organizer === organizer);
+  // Con el ingreso propio (#557), también los de sus cuentas de antes y, con la cuenta del proveedor, los de su sesión propia.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) local.push(...loDeAntesEnEsteEquipo(organizer));
   return mergeWithChain(local, chain?.who === organizer ? chain.raffles : []);
+}
+
+/**
+ * Con el ingreso propio (#557): lo que este equipo guardó a nombre de otras cuentas de la misma persona, para Mis sorteos.
+ * - Con la sesión propia (`tk:`), lo de sus cuentas de antes (`las-de-antes.ts`), menos lo anterior a su último Borrar de este navegador
+ *   (`borrado.ts`): eso queda a nombre de la cuenta de antes, sin tocarlo, y no se vuelve a ver.
+ * - Con la cuenta del proveedor que se abrió desde la sesión propia (`por-el-proveedor.ts`), lo de esa sesión: es la misma persona, que
+ *   siguió por la otra cuenta para sellar. Con cualquier otra cuenta, nada.
+ */
+function loDeAntesEnEsteEquipo(organizer: string): Entry[] {
+  if (organizer.startsWith("tk:")) {
+    // Los dos en segundos, como `sealedAt`.
+    const desde = borradoHasta(network.name, organizer);
+    return readAll().filter((e) => loDeAntes(organizer).cuentas.includes(e.organizer) && e.sealedAt > desde);
+  }
+  const propia = laPropiaDe(organizer);
+  return propia ? readAll().filter((e) => e.organizer === propia) : [];
+}
+
+/** Con el ingreso propio (#557): los eventos con nombre de Mis sorteos, con los de las otras cuentas de la misma persona. */
+function eventosConLosDeAntes(organizer: string): ReturnType<typeof leerEventos> {
+  const propia = laPropiaDe(organizer);
+  return leerEventos(network.name).filter((e) => e.organizer === organizer || e.organizer === propia || (loDeAntes(organizer).cuentas.includes(e.organizer) && !eventoBorrado(network.name, organizer, e.id)));
+}
+
+/**
+ * Con el ingreso propio (#557): la clave de la sesión propia de la persona, si `organizer` es la cuenta del proveedor a la que siguió
+ * desde ella (`por-el-proveedor.ts`), o null. Lo de esa sesión es de la misma persona: Mis sorteos lo muestra y Borrar lo borra.
+ */
+function laPropiaDe(organizer: string): string | null {
+  if (organizer.startsWith("tk:")) return null;
+  const red = network.name === "mainnet" ? "mainnet" : "testnet";
+  const propia = laCuentaDelProveedor(red) === organizer ? sesionPropia(red, Date.now(), undefined, false) : null;
+  return propia ? clavePersona(propia) : null;
+}
+
+/**
+ * Con el ingreso propio (#557): Borrar desde la cuenta del proveedor a la que se siguió desde la sesión propia borra también lo que esa
+ * sesión guardó en este navegador, que Mis sorteos mostraba con lo de la cuenta. Con cualquier otra cuenta, nada.
+ */
+function borrarLoDeLaPropia(organizer: string): void {
+  const propia = laPropiaDe(organizer);
+  if (!propia) return;
+  writeAll(readAll().filter((e) => e.organizer !== propia));
+  guardarEventos(network.name, leerEventos(network.name).filter((e) => e.organizer !== propia));
 }
 
 /**
@@ -300,11 +381,15 @@ export function historyOf(organizer: string): Entry[] {
  * Sus eventos con nombre se van también: sus sorteos están en esta lista.
  */
 export function forget(organizer: string): void {
+  // Con el ingreso propio (#557), también lo de la sesión propia que se veía con esta cuenta.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) borrarLoDeLaPropia(organizer);
   writeAll(readAll().filter((e) => e.organizer !== organizer));
   guardarEventos(
     network.name,
     leerEventos(network.name).filter((e) => e.organizer !== organizer),
   );
+  // Con el ingreso propio (#557), lo de sus cuentas de antes deja de verse acá, sin borrarlo: queda a su nombre, para la vuelta atrás.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarBorrado(network.name, organizer, Math.floor(Date.now() / 1000), leerEventos(network.name).map((e) => e.id));
   // Un logo borrado de Tus logos que quedaba oculto solo por estos sorteos se olvida ya, no al volver a abrir la página.
   barrerOcultos();
 }
@@ -327,6 +412,8 @@ export function chainTruncated(organizer: string): boolean {
 export async function askChain(organizer: string): Promise<void> {
   // Sin contrato vigente en esta red no hay anclaje, y por lo tanto nada que traer.
   const contratos = network.contractId ? contratosOficiales(network.name) : [];
+  // Con el ingreso propio (#557), con sus cuentas de antes (`preguntarConLasDeAntes`).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return preguntarConLasDeAntes(organizer, contratos);
   if (!contratos.length || chain?.who === organizer || asking === organizer) return;
   asking = organizer;
   const { sealsOfAccount } = await import("../stellar/seals");
@@ -343,6 +430,28 @@ export async function askChain(organizer: string): Promise<void> {
 }
 
 /**
+ * `askChain` con el ingreso propio (#557). Se pregunta también por las cuentas de antes de la persona, y otra vez si se supieron
+ * después de preguntar. Lo que la cadena ya había traído queda a la vista mientras se pregunta otra vez, y si la pregunta nueva no
+ * contesta, sigue: Mis sorteos no pierde lo que mostraba. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+async function preguntarConLasDeAntes(organizer: string, contratos: ReturnType<typeof contratosOficiales>): Promise<void> {
+  const antes = loDeAntes(organizer).cuentas.join();
+  if (!contratos.length || (chain?.who === organizer && (chain.antes ?? "") === antes) || asking === organizer) return;
+  asking = organizer;
+  const alPreguntar = chain;
+  const { sealsOfAccount } = await import("../stellar/seals");
+  const got = import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba" ? await sellosTambienDeLaLlave(organizer, contratos) : await sealsOfAccount(organizer, contratos);
+  if (asking === organizer) asking = null;
+  if (!got) return;
+  // Mientras se preguntaba, la persona buscó los de sus otros aparatos y esa respuesta, más completa, ya está.
+  if (chain !== alPreguntar && chain?.who === organizer) return;
+  chain = { who: organizer, raffles: got.raffles, truncated: got.truncated, antes };
+  if (shown === organizer) paint(organizer);
+  // Las cuentas de antes llegaron mientras se preguntaba: otra vez, con ellas.
+  if (antes !== loDeAntes(organizer).cuentas.join()) void preguntarConLasDeAntes(organizer, contratos);
+}
+
+/**
  * Los sorteos de la cuenta y los de las cuentas de sellar que se sabe que son de la misma persona (`llave-historia.ts`): quien organiza
  * en el contrato es la cuenta del aparato con que se selló, y preguntar solo por la de la sesión los dejaba afuera. Si lo de la llave no
  * baja, los de siempre.
@@ -355,13 +464,19 @@ async function sellosTambienDeLaLlave(organizer: string, contratos: ReturnType<t
   try {
     llave = await import("./llave-historia");
   } catch {
+    // Con el ingreso propio, quien organiza es la clave de la sesión propia, que no es una cuenta: sin lo de la llave no hay a quién
+    // preguntarle, y una lista vacía se tomaría por la respuesta. Sin respuesta, se vuelve a intentar al dibujar otra vez.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && organizer.startsWith("tk:")) return null;
     return sealsOfAccount(organizer, contratos);
   }
-  return llave.sellosDeLaPersona(organizer, contratos, cuentasDeLasFilas(organizer));
+  // Con el ingreso propio, también las cuentas de sellar de las filas de sus cuentas de antes.
+  return llave.sellosDeLaPersona(organizer, contratos, (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? cuentasConLasDeAntes(organizer) : cuentasDeLasFilas(organizer));
 }
 
 /** Las cuentas de sellar que dicen las filas de este equipo. */
 const cuentasDeLasFilas = (organizer: string): string[] => readAll().flatMap((e) => (e.organizer === organizer && e.llave ? [e.llave] : []));
+/** Con el ingreso propio (#557): las de las filas de la persona y las de las filas de sus cuentas de antes (`las-de-antes.ts`). */
+const cuentasConLasDeAntes = (organizer: string): string[] => [...cuentasDeLasFilas(organizer), ...loDeAntes(organizer).cuentas.flatMap((g) => cuentasDeLasFilas(g))];
 
 /**
  * La línea de Mis sorteos que ofrece buscar los que se sellaron con otro aparato (`llave-historia.ts`), solo para quien puede sellar
@@ -370,6 +485,8 @@ const cuentasDeLasFilas = (organizer: string): string[] => readAll().flatMap((e)
 function ofrecerLosDeOtroAparato(organizer: string, vacia: boolean): void {
   // Sin la bandera no hay llave: con el literal acá, el armado borra también el `import()`.
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  // Con el ingreso propio: las cuentas de antes de cuando se tocó Buscarlo.
+  let antesAlPreguntar = "";
   void import("./llave-historia")
     .then((m) =>
       m.pintarLaOferta({
@@ -377,13 +494,36 @@ function ofrecerLosDeOtroAparato(organizer: string, vacia: boolean): void {
         antesDe: document.getElementById(vacia ? "hist-vacio-otro-modo" : "hist-otro-modo"),
         sigue: () => shown === organizer,
         cuantos: () => historyOf(organizer).length,
-        preguntar: () => sellosTambienDeLaLlave(organizer, contratosOficiales(network.name)),
+        // Con el ingreso propio, las cuentas de antes con que se pregunta quedan anotadas en ese momento: la respuesta las incluye a ellas.
+        preguntar: (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")
+          ? () => {
+              antesAlPreguntar = loDeAntes(organizer).cuentas.join();
+              return sellosTambienDeLaLlave(organizer, contratosOficiales(network.name));
+            }
+          : () => sellosTambienDeLaLlave(organizer, contratosOficiales(network.name)),
         poner: (got) => {
           chain = { who: organizer, raffles: got.raffles, truncated: got.truncated };
+          // Con el ingreso propio, con las cuentas de antes que ya incluye: así no se vuelve a preguntar y no se pierde esta respuesta. Si
+          // se supieron otras mientras se preguntaba, la pintada siguiente pregunta otra vez con ellas.
+          if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) chain.antes = antesAlPreguntar;
           if (shown === organizer) paint(organizer);
         },
       }),
     )
+    .catch(() => undefined);
+}
+
+/**
+ * Con el ingreso propio (#557): si la persona tiene otra cuenta de antes sin unir, Mis sorteos lo dice en una línea, con el botón que
+ * abre esa cuenta (`src/ingreso/por-unir.ts`). Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function avisarLoPorUnir(organizer: string, vacia: boolean): void {
+  if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
+  void import("../ingreso/por-unir")
+    .then((m) => {
+      if (shown !== organizer) return;
+      m.pintarPorUnir({ red: network.name, persona: organizer, idioma: getLang() === "en" ? "en" : "es", antesDe: document.getElementById(vacia ? "hist-vacio-otro-modo" : "hist-otro-modo") });
+    })
     .catch(() => undefined);
 }
 
@@ -676,7 +816,15 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   boton.parentElement?.querySelectorAll(".hc-grab-nota, [data-grabar-propio]").forEach((n) => n.remove());
   const { currentSession } = await import("./wallet-ui");
   const sesion = currentSession();
-  if (sesion?.address && sesion.address !== fila.organizer) {
+  // Con el ingreso propio (#557), un sorteo de una cuenta de antes de quien está adentro que se selló con la llave lo termina de guardar
+  // el servicio de la llave, que la reconoce como suya. El que se selló con la cuenta del proveedor necesita esa cuenta, como hoy.
+  if (sesion?.address && sesion.address !== fila.organizer && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !!fila.llave && loDeAntes(sesion.address).cuentas.includes(fila.organizer))) {
+    // Con el ingreso propio, el sorteo de una cuenta de antes de quien está adentro que se selló con esa cuenta es suyo: no es otra
+    // cuenta. Lo termina de guardar esa cuenta, que se abre con un botón.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && loDeAntes(sesion.address).cuentas.includes(fila.organizer)) {
+      void ofrecerLaCuentaDeAntes(boton);
+      return;
+    }
     notaDeGrabar(boton, t("grabOtraCuenta"));
     return;
   }
@@ -695,7 +843,7 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   }
   if (fin.estado === "guardado") {
     remember({ ...fila, porGrabar: false, ...(fin.txHash ? { drawTx: fin.txHash } : {}) });
-    renderHistory(fila.organizer);
+    renderHistory((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesion?.address ? sesion.address : fila.organizer);
     return;
   }
   if (fin.estado === "no-coincide") {
@@ -704,7 +852,7 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
     // otra vez ni compartir. Hasta el 16 de noviembre de 2026 solo lo decía una nota, y al volver a pintarse la fila
     // decía otra vez que faltaba guardarlo y ofrecía Guardarlo ahora y Compartir.
     remember({ ...fila, porGrabar: false, noCoincide: true });
-    renderHistory(fila.organizer);
+    renderHistory((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesion?.address ? sesion.address : fila.organizer);
     return;
   }
   boton.disabled = false;
@@ -737,6 +885,25 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   propio.textContent = t("grabarPropio");
   propio.addEventListener("click", () => void grabarLoQueFalta(fila, boton, true));
   nota.insertAdjacentElement("afterend", propio);
+}
+
+/**
+ * Con el ingreso propio (#557): un sorteo de una cuenta de antes de quien está adentro, sellado con esa cuenta, se termina de guardar
+ * con ella. La nota lo dice, con un botón que la abre (la cuenta del proveedor, la misma puerta que la tecla). Al volver con esa cuenta,
+ * Guardarlo ahora lo guarda. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+async function ofrecerLaCuentaDeAntes(boton: HTMLButtonElement): Promise<void> {
+  const [{ textoDelIngreso }, { hacerDeLaTecla }] = await Promise.all([import("../ingreso/textos"), import("../ingreso/tecla")]);
+  const idioma = getLang() === "en" ? "en" : "es";
+  const nota = notaDeGrabar(boton, textoDelIngreso("inGuardarConLaDeAntes", idioma), false);
+  const abrir = document.createElement("button");
+  abrir.type = "button";
+  abrir.className = "ghost mini";
+  abrir.dataset.grabarCuentaDeAntes = "1";
+  abrir.textContent = textoDelIngreso("inAbrirLaDeAntes", idioma);
+  // Esa cuenta pudo ser de Google o de correo: la ventana de siempre, con todas sus formas.
+  abrir.addEventListener("click", () => hacerDeLaTecla("abrir-de-siempre"));
+  nota.insertAdjacentElement("afterend", abrir);
 }
 
 /**
@@ -1232,7 +1399,9 @@ function paint(organizer: string | null): void {
     return;
   }
   const list = historyOf(organizer);
-  guardados = eventosDe(leerEventos(network.name), organizer);
+  // Con el ingreso propio (#557), también los eventos que este equipo guardó a nombre de sus cuentas de antes.
+  // Con la cuenta del proveedor a la que se siguió desde la sesión propia, también los de esa sesión.
+  guardados = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? eventosConLosDeAntes(organizer) : eventosDe(leerEventos(network.name), organizer);
   // Con la lista vacía pero cortada por el tope, la sección se queda para decirlo:
   // "todavía no hay sorteos" sería mentira si los hay, más atrás de lo que se lee.
   if (list.length === 0 && guardados.length === 0 && !chainTruncated(organizer)) {
@@ -1240,6 +1409,7 @@ function paint(organizer: string | null): void {
     // En Oficial la cuenta empieza vacía: quien venía de Prueba tiene que ver dónde quedaron sus sorteos.
     pintarOtroModo(document.getElementById("hist-vacio-otro-modo"));
     if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") ofrecerLosDeOtroAparato(organizer, true);
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) avisarLoPorUnir(organizer, true);
     return;
   }
 
@@ -1286,6 +1456,7 @@ function paint(organizer: string | null): void {
   const sinLista = document.getElementById("hist-vacio-otro-modo");
   if (sinLista) sinLista.style.display = "none";
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") ofrecerLosDeOtroAparato(organizer, false);
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) avisarLoPorUnir(organizer, false);
   box.style.display = "block";
 }
 

@@ -5,6 +5,7 @@ import { esNoQueBloquea } from "../stellar/errores";
 import { grifoDisponible } from "../stellar/grifo";
 import type { AccionError } from "./error-accion";
 import { currentSession } from "./wallet-ui";
+import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 
 /**
  * Con la lista ya sellada, el sorteo no puede quedarse sin salida porque el servicio que cubre la comisión no contesta,
@@ -42,6 +43,8 @@ export async function sePuedeSortearPagando(e: unknown): Promise<boolean> {
   // En la red principal con una cuenta de Google o de correo no existe, con o sin banderas: cada firma de esa cuenta le
   // cuesta a Tinkazo, y sin el portero no hay quien la cuente (`cobro-oficial.ts`).
   if (redPrincipalConPollar()) return false;
+  // Con el ingreso propio (#557), la sesión propia no tiene billetera ni saldo: su clave no es una cuenta, y no se le pregunta a nadie.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()) return false;
   if (!esNoQueBloquea(e)) return false;
   const s = currentSession();
   if (!s) return false;

@@ -21,13 +21,16 @@ import { enNavegadorDeApp as esDeApp } from "../navegador";
 import { clearSessionKind, loadSessionKind, pickRestore, saveSessionKind } from "../stellar/session-store";
 import { hayCuentaGuardada } from "../stellar/cuenta-guardada";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
-import { cuponGuardado } from "../stellar/cupon-guardado";
+import { cuponGuardado, guardarCupon } from "../stellar/cupon-guardado";
 import { hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "./contadores";
 import { crearChip } from "./cuenta-chip";
 import { MARCA_INGRESAR, MARCA_PRACTICAR, type EstadoCuenta, claveDelAviso, estadoCuenta } from "./cuenta-estado";
 import { errorDeCodigo } from "./ingreso-errores";
+import { mirarLaSesionCon } from "./sesion-sin-billetera";
+import { retomarLaQuePagaCon } from "./cuenta-que-paga";
+import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
 import { type PasoDelIngreso, type TituloDelAviso, ofrecerPractica, ofrecerSalida, tituloDelAviso } from "./ingreso-plan-b";
 import { copiarTexto } from "./copiar-texto";
 import { AVISO_SIN_CUENTA, elegirSinCuenta, salirDeSinCuenta, sinCuentaElegido } from "./sin-cuenta";
@@ -41,6 +44,10 @@ import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
+import { AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn } from "../ingreso/tecla";
+import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
+import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
+import { leerPremio } from "../campana/invitada";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -116,6 +123,8 @@ let precargadoPara: string | null = null;
  * nada, no se le pide nada a la red de Stellar.
  */
 function precargarSello(): void {
+  // La sesión propia sella con la llave: el sello del proveedor no se precalienta.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro()) return;
   const para = session?.address ?? null;
   if (!anchoringAvailable || !para || precargadoPara === para) return;
   precargadoPara = para;
@@ -132,6 +141,298 @@ function precargarSello(): void {
 }
 
 export const currentSession = (): Session | null => session;
+// Con el ingreso propio (#557), quien decide si graba el sorteo el servicio sabe leer la sesión sin bajar esta página.
+if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) mirarLaSesionCon(currentSession, () => liteMod?.activeWallet() ?? null);
+// Y el panel de pagos del resultado sabe retomar, sin ventana, la cuenta del proveedor que paga (`cuenta-que-paga.ts`).
+if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomarLaQuePagaCon({ hay: () => sesionPropiaAdentro() && !conectando && hasPollarKey(network.name) && quedoElGoogleDelProveedor(), retomar: retomarLaQuePagaSinVentana });
+
+/**
+ * El ingreso propio (`VITE_INGRESO_PROPIO`, #557), detrás del literal de la bandera: apagada, el armado borra todo esto y el sitio
+ * queda igual. En la red de la llave, entrar es con el Google de Tinkazo y una sesión sin billetera (`src/ingreso/`), y el proveedor
+ * de cuentas queda para Más formas y para lo que el paso siguiente abre con su puerta.
+ */
+const ingresoPropioAca = (): boolean => (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name);
+/** La sesión de la página es la del ingreso propio. */
+const sesionPropiaAdentro = (): boolean => (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && session?.label === ETIQUETA_PROPIA;
+/** El ingreso propio, ya bajado. */
+let ingresoPropio: typeof import("../ingreso/entrada") | null = null;
+/** La próxima entrada va por el proveedor, como hoy: la pide el ingreso propio para un aparato que no guarda la llave. */
+let entrarPorElProveedor = false;
+/**
+ * Hay una sesión del ingreso propio que sirve guardada para esta red: mientras baja su módulo, la cabecera dice que la retoma. Una
+ * vencida o rota no cuenta, y la retoma sigue como siempre.
+ */
+function hayPropiaGuardada(): boolean {
+  return sesionPropia(network.name === "mainnet" ? "mainnet" : "testnet", Date.now()) !== null;
+}
+/**
+ * En este navegador quedó la sesión del proveedor de alguien que entró con Google. Con el ingreso propio no se usa para entrar: se
+ * entra con el Google de Tinkazo. Queda guardada, sin borrarla, para lo que la necesite después (la plata). La del correo (Más formas)
+ * sí se retoma, como hoy: esa persona no entra con Google. La marca vieja, sin correo, era siempre Google.
+ */
+function quedoElGoogleDelProveedor(): boolean {
+  try {
+    const marca = leerMarcaPollar(localStorage, network.name);
+    return marca !== null && marca !== "email";
+  } catch {
+    return false;
+  }
+}
+/**
+ * Esta pestaña espera a quien ganó un premio (`?premio=1`, la marca de `campana/invitada.ts`, que dura 30 minutos): su premio llega a
+ * la cuenta del proveedor, que es la que tiene dirección, y no a la sesión propia. Mientras tanto se entra por el proveedor, como hoy,
+ * y queda anotado (`por-el-proveedor.ts`): al recargar se retoma esa cuenta. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function alPremioPorElProveedor(): boolean {
+  let espera = false;
+  try {
+    espera = leerPremio(sessionStorage, Date.now()) !== null;
+  } catch {
+    espera = false;
+  }
+  if (espera) anotarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+  return espera;
+}
+/**
+ * La cuenta de Google del proveedor que quedó guardada en este navegador, retomada sin ninguna ventana para pagar un premio desde el
+ * resultado (`cuenta-que-paga.ts`): antes de la bandera esa cuenta ya estaba adentro y pagaba con un toque. Solo si es una cuenta de
+ * antes de quien está adentro (`esSuya`): en una compu compartida puede ser de otra persona, y entonces nada cambia. Con ella, la página
+ * queda con la cuenta del proveedor, como cuando se sigue por ella (`seguirPorElProveedor`), y la sesión propia queda guardada. Devuelve
+ * la dirección, o null. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+async function retomarLaQuePagaSinVentana(esSuya: (cuenta: string) => boolean): Promise<string | null> {
+  if (!sesionPropiaAdentro() || conectando || !hasPollarKey(network.name) || !quedoElGoogleDelProveedor()) return null;
+  const persona = session?.address ?? null;
+  const sigueIgual = (): boolean => sesionPropiaAdentro() && !conectando && session?.address === persona;
+  const red = network.name === "mainnet" ? "mainnet" : "testnet";
+  try {
+    const { pollarConfigured, pollarWallet } = await import("../stellar/wallet-pollar");
+    if (!pollarConfigured()) return null;
+    const address = await pollarWallet.restore();
+    // Mientras se retomaba pudo salir, entrar otra persona o abrirse otra cuenta: entonces no se toca nada.
+    if (!address || !esSuya(address) || !sigueIgual()) return null;
+    const { setActiveWallet } = await lite();
+    if (!sigueIgual()) return null;
+    setActiveWallet(pollarWallet);
+    anotarPorElProveedor(red);
+    anotarLaCuentaDelProveedor(red, address);
+    saveSessionKind("google", network.name);
+    const prof = pollarWallet.profile();
+    session = { kind: "external", label: pollarWallet.label, address, ...(prof ? { name: prof.name, avatar: prof.avatar, mail: prof.mail } : {}), aMano: false };
+    render();
+    refreshFreezeLabel();
+    precargarSello();
+    revisarLaCuentaOficial("retomar");
+    if (!prof) esperarPerfil(pollarWallet);
+    return address;
+  } catch {
+    return null;
+  }
+}
+
+/** El puente que usa el ingreso propio para tocar la página. */
+function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
+  return {
+    red: () => (network.name === "mainnet" ? "mainnet" : "testnet"),
+    ponerSesion: (s: SesionPropia | null, recien = false) => {
+      if (s) {
+        session = { kind: "external", label: ETIQUETA_PROPIA, address: clavePersona(s), ...(s.nombre ? { name: s.nombre } : {}), ...(s.foto ? { avatar: s.foto } : {}), ...(s.correo ? { mail: s.correo } : {}), aMano: false };
+        pidiendoEntrar = false;
+        // Una cuenta que se acaba de abrir se nota, un rato. Retomar una sesión guardada no es entrar.
+        if (recien) {
+          recienEntro = true;
+          setTimeout(() => {
+            recienEntro = false;
+          }, 1800);
+        }
+        // Los términos se aceptaron en la ventana de entrar (`acepto`): la línea junto a la tecla no vuelve.
+        if (network.name === "mainnet") anotarTerminos();
+      } else if (sesionPropiaAdentro()) session = null;
+      render();
+      refreshFreezeLabel();
+    },
+    persona: () => session?.address ?? null,
+    // Durante el sorteo la tecla no se toca: la lista siguiente la vuelve a pintar.
+    repintar: () => {
+      if (!enElMomento()) refreshFreezeLabel();
+    },
+    entrarConElProveedor: () => seguirPorElProveedor(),
+    otrasFormas: (desdeLaVentana = false) => void openPicker(desdeLaVentana ? { otras: true, desdeLaVentana: true } : { otras: true }),
+    anotarTerminos: () => anotarTerminos(),
+    enApp: () => enNavegadorDeApp(),
+    oscuro: () => document.documentElement.dataset.theme === "dark" || (document.documentElement.dataset.theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches),
+  };
+}
+/**
+ * La cuenta del proveedor, como hoy, para quien entró con el ingreso propio: un aparato que no guarda la llave, Ahora no, o Sellar de
+ * otra forma. La sesión propia sale de la página mientras se entra, y nunca se olvida: queda guardada, sin usarse en esta página
+ * mientras está la del proveedor. La elección se anota antes de abrir nada (`por-el-proveedor.ts`): al recargar, también si el
+ * ingreso del proveedor volvió con la página recargada, se retoma su cuenta, como hoy, y si no llegó, la propia. Si la persona cierra
+ * su ventana o falla, vuelve la sesión propia, con todo lo suyo, y la elección se olvida. Sin el Google del proveedor (sin su llave en
+ * este armado, o en el navegador de una app) abre sus otras formas, con la sesión propia a la vista mientras se elige: la elección se
+ * anota recién si entra una cuenta (`activate`). Solo detrás del
+ * literal de `VITE_INGRESO_PROPIO`. No se exporta: este archivo también se baja con `import()`, y todo lo que exporta viaja aunque no
+ * se use. La pide el sello por la tecla (`hacerDeLaTecla` en `src/ingreso/tecla.ts`), y con la sesión propia adentro también la
+ * ventana de siempre (`openPicker`, sin Más formas) y entrar con Google del panel de una campaña (`soloGoogle`, que va a su aviso).
+ */
+function seguirPorElProveedor(soloGoogle = false): void {
+  const propia = sesionPropiaAdentro();
+  const red = network.name === "mainnet" ? "mainnet" : "testnet";
+  if (!entraConGoogle()) {
+    void openPicker({ otras: true });
+    return;
+  }
+  if (propia) anotarPorElProveedor(red);
+  entrarPorElProveedor = true;
+  // El cupón que llegó en el enlace sigue a la persona: se canjea por los caminos de la cuenta del proveedor. Que la sesión propia salga
+  // de la página mientras se entra no es salir (`cupon-enlace.ts` olvida el cupón cuando una sesión se cierra): se vuelve a poner.
+  const cupon = cuponGuardado();
+  const conservarElCupon = (): void => {
+    if (cupon !== null && cuponGuardado() === null) guardarCupon(cupon);
+  };
+  if (propia) {
+    session = null;
+    render();
+    conservarElCupon();
+  }
+  void entrar(soloGoogle ? { conTerminos: true, soloGoogle: true } : { conTerminos: true }).finally(() => {
+    // Si `entrar` no llegó a arrancar (otra entrada en curso, o alguien ya adentro), el pedido no queda para la próxima entrada.
+    entrarPorElProveedor = false;
+    conservarElCupon();
+    if (!propia) return;
+    // Entró el proveedor: la sesión propia queda guardada, y la página es la del proveedor hasta Salir.
+    if (session && !sesionPropiaAdentro()) return;
+    olvidarPorElProveedor(red);
+    if (!session && ingresoPropio) ingresoPropio.retomar(puenteDelIngreso());
+    conservarElCupon();
+  });
+}
+
+/**
+ * Al cargar, con la marca de que siguió por el proveedor: la retoma de siempre, y si no trae ninguna cuenta, vuelve la sesión propia
+ * guardada y la marca se olvida. La cabecera dice que retoma hasta el final. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function retomarElProveedor(fin: () => void): void {
+  void Promise.allSettled([restorePollar(fin), restoreSession()]).then(() => {
+    if (session || conectando) return fin();
+    olvidarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+    if (!hayPropiaGuardada()) return fin();
+    void import("../ingreso/entrada")
+      .then(
+        (m) => {
+          ingresoPropio = m;
+          if (!session && !conectando) m.retomar(puenteDelIngreso());
+        },
+        () => undefined,
+      )
+      .finally(fin);
+  });
+}
+
+/**
+ * La sesión propia de otra pestaña: si sale, esta sale también, y si entra, esta la retoma. Se oye el almacén del navegador, que es
+ * donde vive (`sesion-propia.ts`). Lo del sello en curso no se toca: durante el sorteo, la salida espera a que se arme la lista
+ * siguiente (o a que termine un sello que no salió), y entonces se mira otra vez. Lo que se mira es si la guardada sigue siendo la de
+ * quien está en esta pestaña: si mientras tanto entró otra persona, esta sale y retoma a la que entró. Solo detrás del literal de
+ * `VITE_INGRESO_PROPIO`.
+ */
+function oirLaSesionDeOtraPestana(): void {
+  const red = network.name === "mainnet" ? "mainnet" : "testnet";
+  const clave = claveDeLaSesionPropia(red);
+  let esperando = false;
+  const alQuedarQuieta = (): void => {
+    document.removeEventListener("tinkazo:paso", alQuedarQuieta);
+    document.removeEventListener(AVISO_QUIETA, alQuedarQuieta);
+    salirSiSalio();
+  };
+  /** La entrada de otra pestaña, con esta sin nadie adentro. Durante el sorteo espera a que la página quede quieta, como la salida. */
+  let esperandoParaEntrar = false;
+  const alQuedarQuietaParaEntrar = (): void => {
+    document.removeEventListener("tinkazo:paso", alQuedarQuietaParaEntrar);
+    document.removeEventListener(AVISO_QUIETA, alQuedarQuietaParaEntrar);
+    esperandoParaEntrar = false;
+    entrarSiEntro();
+  };
+  const entrarSiEntro = (): void => {
+    if (session || conectando || sesionPropia(red, Date.now(), undefined, false) === null) return;
+    if (enElMomento()) {
+      if (esperandoParaEntrar) return;
+      esperandoParaEntrar = true;
+      document.addEventListener("tinkazo:paso", alQuedarQuietaParaEntrar);
+      document.addEventListener(AVISO_QUIETA, alQuedarQuietaParaEntrar);
+      return;
+    }
+    void import("../ingreso/entrada").then(
+      (m) => {
+        ingresoPropio = m;
+        if (!session && !conectando) m.retomar(puenteDelIngreso());
+      },
+      () => undefined,
+    );
+  };
+  const salirSiSalio = (): void => {
+    esperando = false;
+    if (!sesionPropiaAdentro()) return;
+    // Solo mira: una guardada vencida se borra recién en la rama que sale, con la página quieta (`m.salir`).
+    const guardada = sesionPropia(red, Date.now(), undefined, false);
+    if (guardada && clavePersona(guardada) === session?.address) return;
+    if (enElMomento()) {
+      esperando = true;
+      document.addEventListener("tinkazo:paso", alQuedarQuieta);
+      document.addEventListener(AVISO_QUIETA, alQuedarQuieta);
+      return;
+    }
+    session = null;
+    olvidarSesionesDeLaLlave();
+    void import("../ingreso/entrada")
+      .then((m) => {
+        // La guardada es de otra persona: no se borra, y esta pestaña la retoma.
+        m.salir(guardada !== null);
+        if (guardada === null || session || conectando) return;
+        ingresoPropio = m;
+        m.retomar(puenteDelIngreso());
+      })
+      .catch(() => undefined);
+    render();
+    refreshFreezeLabel();
+  };
+  addEventListener("storage", (ev) => {
+    if (ev.key !== clave && ev.key !== null) return;
+    if (ev.newValue === null || ev.key === null) {
+      if (!esperando) salirSiSalio();
+      return;
+    }
+    // Con la sesión propia de otra persona adentro de esta pestaña: sale, y retoma la que entró.
+    if (sesionPropiaAdentro()) {
+      if (!esperando) salirSiSalio();
+      return;
+    }
+    if (session || conectando) return;
+    entrarSiEntro();
+  });
+}
+
+/** Abre la ventana de entrar del ingreso propio. */
+function abrirLaVentanaPropia(): void {
+  marcarQueVaASortear();
+  guardarBorrador();
+  void import("../ingreso/entrada").then(
+    (m) => {
+      ingresoPropio = m;
+      m.abrirLaVentana(puenteDelIngreso());
+    },
+    (e: unknown) => {
+      // Lo mismo que la ventana de siempre cuando no baja: el aviso, a la vista, con la vuelta que guarda la lista y recarga. El
+      // navegador conserva el import fallido durante esta carga: otro toque en Entrar no lo recupera.
+      notice(t("loginAbrirFallo"), true, () => {
+        guardarBorrador();
+        try { sessionStorage.setItem(MARCA_INGRESAR, "1"); } catch { /* sin almacenamiento, el chip sigue ofreciendo entrar */ }
+        location.reload();
+      });
+      avisarError("loginAbrirFallo", "entrar", e, ".wallet-notice.bad p");
+    },
+  );
+}
 
 /**
  * La marca que deja un botón que lleva a entrar desde otra página (el final de
@@ -284,6 +585,8 @@ function haySesionGuardada(): boolean {
  */
 function modoConCuentaGuardada(): NetworkName | null {
   if (network.name === "mainnet" || !hayModoOficial) return null;
+  // Con el ingreso propio (#557), la sesión propia guardada en Oficial también es una cuenta que espera allá.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEnLaPagina("mainnet") && hayIngresoPropioGuardado("mainnet")) return "mainnet";
   return hayCuentaGuardada("mainnet") ? "mainnet" : null;
 }
 
@@ -319,7 +622,18 @@ function marcarQueVaASortear(): void {
  * hubiera abierto nunca: "Entrar con Google a veces lleva al sorteo sin pasar por Pollar".
  */
 export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boolean } = {}): Promise<void> {
+  // Con la sesión propia adentro, entrar con Google (el panel de una campaña) es entrar con la cuenta del proveedor, que es la que
+  // tiene dirección: se sigue por ella con la sesión propia guardada, y no queda un botón que no hace nada.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && opciones.soloGoogle === true && !conectando) return seguirPorElProveedor(true);
   if (session || conectando) return;
+  // Con el ingreso propio, la ventana de entrar de Tinkazo. Por el proveedor solo si lo pidió el ingreso propio.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !entrarPorElProveedor && opciones.soloGoogle !== true && !alPremioPorElProveedor()) {
+    // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
+    await esperarLaRetoma();
+    if (!session && !conectando) abrirLaVentanaPropia();
+    return;
+  }
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) entrarPorElProveedor = false;
   // Va directo a Google aunque quede una cuenta guardada en el otro modo (18 de diciembre de 2026): ir a ella es un botón
   // secundario de la ventana de entrar, fuera de este camino.
   // Quien entra va a sortear: al terminar, la página abre la herramienta (main.ts).
@@ -372,6 +686,11 @@ export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boo
  */
 export function pedirEntrar(): void {
   if (session) return;
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !alPremioPorElProveedor()) {
+    // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
+    void esperarLaRetoma().then(() => (session ? undefined : abrirLaVentanaPropia()));
+    return;
+  }
   if (!entraConGoogle()) {
     void openPicker();
     return;
@@ -412,6 +731,16 @@ export function initWalletUI(): void {
   // ofrece entrar. Con Google eso tarda hasta 8 s, y antes se veía la caja de
   // conectar, como si hubiera que entrar otra vez (diseño del onboarding).
   retomando = anchoringAvailable && haySesionGuardada() && !ventanaDeGoogle;
+  // Con el ingreso propio, quien siguió por la cuenta del proveedor (`seguirPorElProveedor`) retoma esa, como hoy, si quedó guardada.
+  const conElProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !ventanaDeGoogle && porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet") && haySesionGuardada();
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !ventanaDeGoogle && !conElProveedor) olvidarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+  // Con el ingreso propio y su sesión guardada, se retoma esa, sin esperar al proveedor.
+  const conPropia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !ventanaDeGoogle && hayPropiaGuardada() && !conElProveedor;
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) retomando = true;
+  // Sin la sesión propia, la del proveedor con Google que quedó en el navegador no se retoma: la cabecera no dice que retoma.
+  const sinElGoogleDelProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !conPropia && !conElProveedor && quedoElGoogleDelProveedor();
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sinElGoogleDelProveedor) retomando = anchoringAvailable && !ventanaDeGoogle && (loadSessionKind(network.name) === "guest" || loadSessionKind(network.name) === "freighter");
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca()) oirLaSesionDeOtraPestana();
   let terminarDeRetomar: () => void = () => undefined;
   retomaTerminada = retomando ? new Promise<void>((resolver) => (terminarDeRetomar = resolver)) : Promise.resolve();
   render();
@@ -420,7 +749,7 @@ export function initWalletUI(): void {
   document.addEventListener(AVISO_SIN_CUENTA, () => {
     applyGate();
     refreshFreezeLabel();
-    pintarFranja(() => void openPicker({ otras: true }));
+    pintarFranja(() => void openPicker((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() ? {} : { otras: true }));
   });
   const fin = (): void => {
     if (!retomando) return;
@@ -430,7 +759,23 @@ export function initWalletUI(): void {
   };
   // La retoma de Google suelta la cabecera sola cuando su primera mirada vence (8 s): sigue por detrás, con paciencia, y si
   // la cuenta llega abre la sesión sin que nadie toque nada (`restorePollar`).
-  void Promise.allSettled(ventanaDeGoogle ? [] : [restorePollar(fin), restoreSession()]).then(fin);
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) {
+    // Si la sesión propia no se retoma (no sirve, o su módulo no baja), sigue la retoma de siempre de las otras cuentas.
+    const deSiempre = (): void => void Promise.allSettled([restorePollar(fin), restoreSession()]).then(fin);
+    void import("../ingreso/entrada").then(
+      (m) => {
+        ingresoPropio = m;
+        if (m.retomar(puenteDelIngreso())) fin();
+        else deSiempre();
+      },
+      deSiempre,
+    );
+  } else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conElProveedor) {
+    retomarElProveedor(fin);
+  } else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sinElGoogleDelProveedor) {
+    // Se entra con el Google de Tinkazo: la sesión del proveedor queda guardada y sin tocar. Las otras cuentas, como siempre.
+    void Promise.allSettled(ventanaDeGoogle ? [] : [restoreSession()]).then(fin);
+  } else void Promise.allSettled(ventanaDeGoogle ? [] : [restorePollar(fin), restoreSession()]).then(fin);
   // Por si algo queda colgado antes de la primera mirada: nunca más de 12 s diciendo que se retoma, como siempre.
   setTimeout(fin, FUSIBLE_DE_RETOMA_MS);
   // Llegó de Practicar en Prueba (modo-ui.ts): la marca se consume ahora, una sola vez, y al terminar de retomar entra con
@@ -589,6 +934,13 @@ async function activate(
     aMano: wallet.kind === "external" && (wallet as { submitsItself?: unknown }).submitsItself !== true,
   };
   pidiendoEntrar = false;
+  // Con el ingreso propio, una cuenta que se abre con la sesión propia guardada es la que la persona eligió en este navegador: al
+  // recargar se retoma esa, y la propia queda guardada (`por-el-proveedor.ts`).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !restoring && ingresoPropioAca() && hayPropiaGuardada()) anotarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+  // Y cuál es esa cuenta: con ella, Mis sorteos muestra también lo sellado con la sesión propia (`history.ts`).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !restoring && ingresoPropioAca() && hayPropiaGuardada()) anotarLaCuentaDelProveedor(network.name === "mainnet" ? "mainnet" : "testnet", address);
+  // Con alguien adentro, la ventana de entrar del ingreso propio que haya quedado abierta ya no tiene nada que hacer.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropio) ingresoPropio.cerrarLaVentanaDeEntrar();
   // Otra cuenta, otra entrada: lo que esperaba la anterior (su reloj, su anuncio callado) ya no vale.
   soltarLaEntrada();
   // Una cuenta que se acaba de abrir se nota: la cabecera aparece con un pulso y una línea lo dice. Retomar una
@@ -813,7 +1165,9 @@ function render(): void {
     quitarSalidasViejas();
   }
   applyGate();
-  pintarFranja(() => void openPicker({ otras: true }));
+  // Con el ingreso propio, la ventana de entrar de Tinkazo, como todo lo que lleva a entrar: Google en un toque, y las otras formas en
+  // Más formas, dentro de esa misma ventana.
+  pintarFranja(() => void openPicker((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() ? {} : { otras: true }));
   // La página decide con esto si muestra la portada o la herramienta.
   document.dispatchEvent(new CustomEvent<string | null>("tinkazo:sesion", { detail: session?.address ?? null }));
   // Mis sorteos, recién con una cuenta. Sin ella no hay nada que mostrar: la
@@ -836,6 +1190,8 @@ function render(): void {
     if (hayModoOficial) avisarOtraRed();
     else notice(t("wrongNetwork").replace("{red}", network.name), true, undefined, false);
   }
+  // La sesión propia no tiene billetera: no hay saldo que leer.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro()) return;
   void refreshFunds();
 }
 
@@ -843,7 +1199,8 @@ function render(): void {
 const vistaDeLaSesion = (): Parameters<typeof estadoCuenta>[0]["sesion"] =>
   session
     ? {
-        label: session.label,
+        // La cabecera muestra la sesión propia como la de Google: entró con su cuenta de Google.
+        label: (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && session.label === ETIQUETA_PROPIA ? "Google" : session.label,
         address: session.address,
         ...(session.name ? { name: session.name } : {}),
         ...(session.avatar ? { avatar: session.avatar } : {}),
@@ -904,7 +1261,7 @@ function pintarCuenta(): void {
   const chip = crearChip(e, { tx: t, recien: recienEntro });
   if (e.estado === "dentro" && session) {
     // Tocar la cuenta abre el panel, con todo lo tuyo junto. El `title` termina en la dirección: lo leen los auditores.
-    chip.title = `${session.label}: ${session.address}`;
+    chip.title = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() ? (session.name ?? "Google") : `${session.label}: ${session.address}`;
     chip.addEventListener("click", () => void showAccount());
   } else if (e.estado === "fuera") {
     // La ventana de ingreso de siempre (Google primero), con el foco de vuelta en el chip al cerrarla. También con la
@@ -919,6 +1276,12 @@ function pintarCuenta(): void {
 /** Abre el panel con todo lo de la cuenta: quién sos, red, saldo, sorteos. */
 async function showAccount(): Promise<void> {
   if (!session) return;
+  // La cuenta del ingreso propio: su nombre, su foto, la llave de este aparato y Salir (`src/ingreso/cuenta.ts`).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro()) {
+    const s = session;
+    void import("../ingreso/cuenta").then((m) => m.abrirTuCuenta({ nombre: s.name ?? "", foto: s.avatar ?? "", correo: s.mail ?? "", salir: () => void disconnect(), persona: s.address, red: network.name }));
+    return;
+  }
   const { openAccount, actualizarSaldo } = await import("./account");
   if (!session) return;
   const direccion = session.address;
@@ -1419,14 +1782,30 @@ export interface Pedido {
    * antes falló, o lo que sigue es entrar con el correo o con una billetera propia.
    */
   otras?: boolean;
+  /**
+   * Con el ingreso propio (#557): Más formas desde la ventana de entrar de Tinkazo, que ya mostró su botón de Google y la línea de los
+   * términos. La ventana de siempre trae solo el correo y la billetera, sin otro Google (el del proveedor) ni otra línea legal.
+   */
+  desdeLaVentana?: boolean;
 }
 
 /** Ofrece las formas de entrar que tienen sentido en esta red y en este navegador. */
 /** Abre el selector de cuentas. Lo usa también el botón grande de la portada. */
 let abriendo = false;
 export async function openPicker(pedido: Pedido = {}): Promise<void> {
+  // Con el ingreso propio, la ventana de entrar de Tinkazo. Más formas (`otras`) sigue abriendo la de siempre.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && pedido.otras !== true && !session && !alPremioPorElProveedor()) {
+    // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
+    await esperarLaRetoma();
+    // Con una entrada por el proveedor en curso (su ventana abierta), nada encima, como en `entrar`.
+    if (!session && !conectando) abrirLaVentanaPropia();
+    return;
+  }
   // La ventana tarda unos segundos en armarse la primera vez: un segundo toque
   // en ese rato abría otra encima (revisión del 16 de octubre de 2026).
+  // Con la sesión propia adentro, lo que pide la ventana de siempre (la sala de equipos, que necesita una cuenta con dirección) es la
+  // cuenta del proveedor: se sigue por ella con la sesión propia guardada, sin abrir el selector a quien ya está adentro.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && pedido.otras !== true) return seguirPorElProveedor();
   if (abriendo || document.querySelector(".modal-card.login")) return;
   abriendo = true;
   try {
@@ -1461,7 +1840,7 @@ async function abrirPicker(pedido: Pedido): Promise<void> {
   // persona no tiene instalada es mandarla a una tienda antes de dejarla
   // probar el producto.
   const pollar = pollarConfigured();
-  if (pollar) {
+  if (pollar && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && pedido.desdeLaVentana === true)) {
     options.push({ label: t("loginGoogle"), hint: t("googleHint"), icon: "google", pick: "google" });
   }
   // Freighter contesta en milisegundos si está; si no está, su librería espera
@@ -1626,7 +2005,7 @@ function showModal(
     if (conGoogle && !enNavegadorDeApp()) googlePrimero(conGoogle, otras, mail, otrasAbiertas);
     else comoAntes(conGoogle, otras, mail);
     // Los términos se aceptan una sola vez, acá: debajo del botón de Google o, sin él, al final. En Prueba no hay nada que aceptar.
-    if (network.name === "mainnet") {
+    if (network.name === "mainnet" && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && pedido.desdeLaVentana === true)) {
       const terminos = document.createElement("p");
       terminos.className = "login-terminos";
       terminos.innerHTML = t("entrarTerminos");
@@ -2095,6 +2474,20 @@ async function afterConnect(
 export const cerrarSesion = (): Promise<void> => disconnect();
 
 async function disconnect(): Promise<void> {
+  // Salir de la sesión propia: se olvida en este navegador (las dos redes). La llave queda en el aparato, y la marca de una sesión del
+  // proveedor que haya quedado en este navegador también: no es la que se cierra.
+  const eraPropia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro();
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && eraPropia) {
+    if (ingresoPropio) ingresoPropio.salir();
+    else await import("../ingreso/entrada").then((m) => m.salir()).catch(() => undefined);
+  }
+  // Salir desde la cuenta del proveedor a la que se siguió desde el ingreso propio: sale también de la sesión propia guardada. Si no,
+  // al recargar volvería a estar adentro.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !eraPropia && session && ingresoPropioAca() && porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet")) {
+    olvidarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+    if (ingresoPropio) ingresoPropio.salir();
+    else await import("../ingreso/entrada").then((m) => m.salir()).catch(() => undefined);
+  }
   const w = await lite();
   const wallet = w.activeWallet();
   if (wallet) await wallet.disconnect();
@@ -2107,7 +2500,7 @@ async function disconnect(): Promise<void> {
   fraseDeLaBilletera = null;
   cajaDeUltimoRecurso = false;
   // Cerrar sesión a propósito es lo único que olvida el tipo de sesión guardado.
-  clearSessionKind(network.name);
+  if (!((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && eraPropia)) clearSessionKind(network.name);
   // Y la sesión del portero de la llave en esta pestaña, si la hay: quien entre después no la hereda.
   olvidarSesionesDeLaLlave();
   render();

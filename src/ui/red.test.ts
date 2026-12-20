@@ -92,9 +92,11 @@ const h = vi.hoisted(() => ({
   fund: vi.fn(),
   existe: vi.fn(),
   puede: true,
+  /** La sesión de la página, si no es la de siempre (la del ingreso propio). */
+  sesion: null as null | { label: string; address: string },
 }));
 
-vi.mock("./wallet-ui", () => ({ canAnchor: () => h.puede, claveDeSellar: () => "freeze", currentSession: () => (h.puede ? { address: DIR } : null) }));
+vi.mock("./wallet-ui", () => ({ canAnchor: () => h.puede, claveDeSellar: () => "freeze", currentSession: () => (h.puede ? (h.sesion ?? { address: DIR }) : null) }));
 vi.mock("./anchor", () => ({ limpiarDetalle: () => undefined }));
 vi.mock("./detalle-error", () => ({ ponerDetalle: () => undefined }));
 vi.mock("./siguiente", () => ({ verError: () => undefined }));
@@ -203,6 +205,7 @@ beforeEach(() => {
   h.red.name = "testnet";
   h.wallet = pollar();
   h.puede = true;
+  h.sesion = null;
   h.xlmBalance.mockReset().mockResolvedValue(0);
   // El grifo anda: la cuenta de Google ya está en la red y, al cargarla, el saldo aparece. Así la carga de fondo de antes
   // del toque no deja ningún aviso en las pruebas que no la miran; las que sí, lo cambian.
@@ -1156,6 +1159,26 @@ describe("el reloj del aparato corrido (issue 529)", () => {
 
 describe("con la llave de quien organiza", () => {
   afterEach(() => void vi.unstubAllEnvs());
+
+  it("con la sesión del ingreso propio la caja de la red no sale antes de que baje lo de la llave: sella la llave, que paga el servicio", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    h.sesion = { label: "Tinkazo", address: `tk:${"a".repeat(64)}` };
+    h.wallet = null;
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    await cargar();
+    hayLista();
+    await new Promise((x) => setTimeout(x, 1_500));
+    expect(visible()).toBe(false);
+  });
+
+  it("sin la bandera, la de siempre: la caja sale", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    await cargar();
+    hayLista();
+    await esperar(() => expect(visible()).toBe(true));
+  });
 
   it("si mientras se miraba la red el botón pasó a la llave, lo que dice la red después no le toma el botón", async () => {
     vi.stubEnv("VITE_LLAVE", "prueba");

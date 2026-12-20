@@ -1,0 +1,81 @@
+/**
+ * Tu cuenta con el ingreso propio (#557): el nombre, la foto y el correo de la cuenta de Google, lo de la llave de este aparato
+ * (Sellás con este celular, Tus sorteos oficiales, Tus aparatos, que arma la llave) y Salir abajo. Sin dirección ni saldo: la
+ * sesión propia no tiene billetera. Los dólares y las campañas se manejan desde la cuenta de Google del proveedor: una línea lo
+ * dice, con el botón que la abre, así Tu cuenta no es un callejón. Si la persona tiene otra cuenta de antes sin unir, lo dice en una
+ * línea con el botón que la abre (`por-unir.ts`).
+ */
+import "./ingreso.css";
+import { getLang } from "../i18n";
+import { abrirDialogo } from "../ui/dialogo";
+import { pintarPorUnir } from "./por-unir";
+import { hacerDeLaTecla } from "./tecla";
+import { textoDelIngreso } from "./textos";
+
+export interface DatosDeTuCuenta {
+  nombre: string;
+  foto: string;
+  correo: string;
+  salir: () => void;
+  /** Quién está adentro (la clave de su sesión) y en qué red: para decir si tiene otra cuenta de antes sin unir (`por-unir.ts`). */
+  persona?: string;
+  red?: string;
+}
+
+export function abrirTuCuenta(d: DatosDeTuCuenta): void {
+  const idioma = getLang() === "en" ? "en" : "es";
+  const dlg = abrirDialogo({ titulo: textoDelIngreso("inCuentaTitulo", idioma) });
+  dlg.cuerpo.classList.add("in-cuenta");
+  const quien = document.createElement("div");
+  quien.className = "in-quien";
+  if (d.foto) {
+    const img = document.createElement("img");
+    img.src = d.foto;
+    img.alt = "";
+    img.width = 48;
+    img.height = 48;
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => img.remove());
+    quien.append(img);
+  }
+  const textos = document.createElement("div");
+  const nombre = document.createElement("strong");
+  nombre.textContent = d.nombre;
+  const correo = document.createElement("span");
+  correo.textContent = d.correo;
+  textos.append(nombre, correo);
+  quien.append(textos);
+  dlg.cuerpo.append(quien);
+  const lugar = document.createElement("div");
+  lugar.className = "in-llave";
+  dlg.cuerpo.append(lugar);
+  // Los dólares y las campañas: una línea con el botón que abre la cuenta del proveedor. Tu cuenta se cierra antes de abrirla.
+  const dolares = document.createElement("p");
+  dolares.id = "in-dolares";
+  dolares.className = "note";
+  dolares.append(`${textoDelIngreso("inDolaresEnTuCuenta", idioma)} `);
+  const seguir = document.createElement("button");
+  seguir.type = "button";
+  seguir.className = "mini ghost";
+  seguir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma);
+  seguir.addEventListener("click", () => {
+    dlg.cerrar();
+    hacerDeLaTecla("abrir-proveedor");
+  });
+  dolares.append(seguir);
+  dlg.cuerpo.append(dolares);
+  // Otra cuenta de antes sin unir: una línea con el botón que la abre. Tu cuenta se cierra antes de abrirla.
+  if (d.persona && d.red) pintarPorUnir({ red: d.red, persona: d.persona, idioma, dentroDe: dlg.cuerpo, alAbrir: () => dlg.cerrar() });
+  void import("../ui/llave-sello")
+    .then((ls) => ls.laLlave()?.panel(lugar, ls.accionesSinLista(null)))
+    .catch(() => undefined);
+  const salir = document.createElement("button");
+  salir.type = "button";
+  salir.className = "login-modo";
+  salir.textContent = textoDelIngreso("inSalir", idioma);
+  salir.addEventListener("click", () => {
+    dlg.cerrar();
+    d.salir();
+  });
+  dlg.pie.append(salir);
+}

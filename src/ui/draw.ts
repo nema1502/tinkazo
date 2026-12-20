@@ -29,6 +29,7 @@ import type { AccionError } from "./error-accion";
 import { loreFor } from "../games/lore";
 import { pintarLeyenda } from "./leyenda";
 import { currentSession } from "./wallet-ui";
+import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { pintarQrDelComprobante } from "./qr";
 import { usePixi } from "../games/engine";
 import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo, marcarShow, pintarNotaDelJuego, rotarJuego, secondsToRound, unfreeze } from "./freeze";
@@ -1494,7 +1495,8 @@ async function loGrabaElServicio(g: PorGrabar, caja: HTMLElement): Promise<boole
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") || g.sello.raffleId === undefined) return false;
   if (!selladaConLlave(g.sello)) {
     // El sellado en esta página por el camino de siempre se sabe. Con otra cuenta (la billetera propia) la firma sirve igual.
-    if (!g.sello.retomada || !redPrincipalConPollar()) return false;
+    // Con el ingreso propio (#557), la sesión propia tampoco tiene con qué firmar: el sorteo retomado se le pregunta a la cadena.
+    if (!g.sello.retomada || !(redPrincipalConPollar() || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()))) return false;
     if (!(await esDeLaLlaveSegunLaRed(g.sello.raffleId))) return false;
     g.sello.selladaConLlave = true;
   }

@@ -30,9 +30,13 @@ describe("VITE_CUENTA_AL_SORTEO", () => {
     expect(cuentaAlSorteo("mainnet")).toBe(false);
   });
 
-  it("el archivo no importa nada", () => {
-    const fuente = readFileSync(new URL("./cuenta-al-sorteo.ts", import.meta.url), "utf8");
-    expect(fuente).not.toMatch(/^\s*import\s/m);
+  it("el archivo no importa nada más que la bandera del ingreso propio, y la usa solo detrás de su literal", () => {
+    const fuente = readFileSync(new URL("./cuenta-al-sorteo.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    expect([...fuente.matchAll(/^\s*import\s.*$/gm)].map((m) => m[0])).toEqual(['import { ingresoPropioALaVista } from "../ingreso/bandera";']);
+    // Con la bandera apagada el armado borra la única línea que la usa, y el archivo vuelve a no depender de nada (#557).
+    const usos = fuente.split("\n").filter((l) => l.includes("ingresoPropioALaVista()"));
+    expect(usos).toHaveLength(1);
+    expect(usos[0]).toMatch(/^\s*if \(\(import\.meta\.env\.VITE_INGRESO_PROPIO === "1" \|\| import\.meta\.env\.VITE_INGRESO_PROPIO === "piloto"\) && /);
   });
 
   it("la tabla de banderas de docs/operacion.md dice que nace apagada y que producción la trae prendida", () => {

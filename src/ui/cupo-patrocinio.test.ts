@@ -760,3 +760,21 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
     expect(document.getElementById("cupo-recibir")).toBeNull();
   });
 });
+
+describe("con el ingreso propio (#557)", () => {
+  it("la sesión propia no es una cuenta del proveedor: no se le pregunta al portero y la línea no sale", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      h.sesion = { kind: "external", address: `tk:${"a".repeat(64)}`, label: "Tinkazo", aMano: false } as unknown as typeof h.sesion;
+      h.estados = [portero(0)];
+      iniciarCupo();
+      await esperar();
+      sesionEvento();
+      await esperar();
+      expect(h.consultas).toBe(0);
+      expect(texto("cupo-linea")).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

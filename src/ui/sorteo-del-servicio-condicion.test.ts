@@ -8,7 +8,7 @@ import { DISYUNTOR_CORTO_MS, DISYUNTOR_MS, type Fuentes, type FinDelServicio, fu
  * diez minutos después de una falla suya.
  */
 
-const h = vi.hoisted(() => ({ pedir: vi.fn(), red: "mainnet", propia: false, ensayo: false, bandera: true, url: "https://pm.example" as string | null }));
+const h = vi.hoisted(() => ({ pedir: vi.fn(), red: "mainnet", propia: false, ensayo: false, bandera: true, url: "https://pm.example" as string | null, sinBilletera: false }));
 vi.mock("./anchor", () => ({ readDraw: async () => null, SIN_GRABAR: "ensayo-sin-grabar" }));
 vi.mock("../stellar/alta-config", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-config")>()), sorteoPorServidor: () => h.bandera }));
 vi.mock("../stellar/config", async (orig) => {
@@ -16,7 +16,7 @@ vi.mock("../stellar/config", async (orig) => {
   return { ...real, network: new Proxy(real.network, { get: (t, k) => (k === "name" ? h.red : Reflect.get(t, k)) }) };
 });
 vi.mock("../ensayo-modo", async (orig) => ({ ...(await orig<typeof import("../ensayo-modo")>()), sinGrabar: () => h.ensayo }));
-vi.mock("../stellar/wallet-lite", async (orig) => ({ ...(await orig<typeof import("../stellar/wallet-lite")>()), activeWallet: () => ({ submitsItself: !h.propia }) }));
+vi.mock("../stellar/wallet-lite", async (orig) => ({ ...(await orig<typeof import("../stellar/wallet-lite")>()), activeWallet: () => (h.sinBilletera ? null : { submitsItself: !h.propia }) }));
 vi.mock("../stellar/patrocinio-config", async (orig) => ({ ...(await orig<typeof import("../stellar/patrocinio-config")>()), configDelPortero: () => ({ url: h.url, porDefecto: false }) }));
 vi.mock("../stellar/sorteo-servidor-api", async (orig) => ({ ...(await orig<typeof import("../stellar/sorteo-servidor-api")>()), pedirElSorteo: (...a: unknown[]) => h.pedir(...a) }));
 
@@ -24,7 +24,7 @@ const FIRMA = new Uint8Array(96).fill(5);
 
 beforeEach(() => {
   reiniciarElServicio();
-  Object.assign(h, { red: "mainnet", propia: false, ensayo: false, bandera: true, url: "https://pm.example" });
+  Object.assign(h, { red: "mainnet", propia: false, ensayo: false, bandera: true, url: "https://pm.example", sinBilletera: false });
   h.pedir.mockReset();
 });
 
@@ -52,6 +52,29 @@ describe("loTomaElServicio", () => {
     h.url = "https://pm.example";
     expect(loTomaElServicio(7n, true)).toBe(false);
     expect(loTomaElServicio(7n, false)).toBe(true);
+  });
+});
+
+describe("loTomaElServicio con el ingreso propio (#557)", () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    (await import("./sesion-sin-billetera")).mirarLaSesionCon(() => null);
+  });
+  it("la sesión propia no tiene billetera con qué mandarlo: lo manda el servicio, como con la cuenta del proveedor", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    h.sinBilletera = true;
+    (await import("./sesion-sin-billetera")).mirarLaSesionCon(() => ({ label: "Tinkazo", address: `tk:${"a".repeat(64)}` }));
+    expect(loTomaElServicio(7n, false)).toBe(true);
+    // Las demás reglas siguen: la red de prueba, la demo o el servicio que no está, no.
+    h.red = "testnet";
+    expect(loTomaElServicio(7n, false)).toBe(false);
+    h.red = "mainnet";
+    h.url = null;
+    expect(loTomaElServicio(7n, false)).toBe(false);
+    h.url = "https://pm.example";
+    // Sin la bandera, como hoy: sin billetera no hay cuenta del proveedor.
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    expect(loTomaElServicio(7n, false)).toBe(false);
   });
 });
 

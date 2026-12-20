@@ -2062,3 +2062,77 @@ describe("los sorteos gratis, los primeros y los de cada mes", () => {
     });
   });
 });
+
+describe("preparar al entrar con el ingreso propio (#557)", () => {
+  const SUJETO = "c".repeat(64);
+
+  it("con la bandera empieza en Preparar, sin Google, y crea con la sesión recién hecha", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = mundo();
+      expect(m.lp.prepararConSesion).toBeTypeOf("function");
+      m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+      await calma();
+      expect(pantalla()).toBe("P0");
+      expect(m.pedidos.filter((p) => p.ruta === "desafio")).toEqual([]);
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla()).toBe("P3");
+      const crear = m.pedidos.find((p) => p.ruta === "crear");
+      expect(JSON.parse(crear?.cuerpo ?? "{}")).not.toHaveProperty("token");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("preparado al entrar, sin lista de por medio: la pantalla se cierra sola en vez de ofrecer Sellar la lista", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = mundo();
+      const listo = vi.fn();
+      const sellar = vi.fn();
+      m.lp.prepararConSesion?.({ ...m.acciones, sellar, alQuedarListo: listo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(listo).toHaveBeenCalledTimes(1);
+      expect(pantalla()).not.toBe("P3");
+      expect(sellar).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("si Preparar se toca cuando la sesión recién hecha ya no sirve para crear, pide Google otra vez y dice por qué, sin registrar nada", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = mundo();
+      m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: SUJETO, nombre: "Ana", sirveHasta: m.reloj.t + 60_000 });
+      await calma();
+      expect(pantalla()).toBe("P0");
+      // La persona deja la pantalla abierta más de lo que el servicio acepta.
+      m.reloj.t += 61_000;
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla()).toBe("F7");
+      expect(armazon()?.textContent).toContain("Pasó mucho tiempo.");
+      expect(m.pedidos.filter((p) => p.ruta === "crear")).toEqual([]);
+      expect(m.enElPedido.filter((p) => p.que === "create")).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("sin la bandera no existe, y la parte del aparato empieza en Confirmá que sos vos", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    try {
+      const m = mundo();
+      expect(m.lp.prepararConSesion).toBeUndefined();
+      m.lp.abrirAparato(m.acciones);
+      await calma();
+      expect(pantalla()).toBe("P0a");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

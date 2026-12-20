@@ -5,6 +5,8 @@ import { hayCuentaGuardada } from "../stellar/cuenta-guardada";
 import { cuponDelFragmento } from "../stellar/cupon-guardado";
 import { limpiarPasoDelCupon } from "../stellar/cupon-paso-guardado";
 import { activeWallet } from "../stellar/wallet-lite";
+import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
+import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { MARCA_INGRESAR, MARCA_PRACTICAR } from "./cuenta-estado";
 import { pedirPasoDelCupon } from "./cupon-paso";
@@ -50,6 +52,8 @@ function pedirIngresar(): void {
 type CuentaParaElModo = "sitio" | "propia" | "prueba" | null;
 
 function cuentaParaElModo(): CuentaParaElModo {
+  // Con el ingreso propio (#557), la sesión propia es una cuenta del sitio, como la del proveedor: cada modo retoma la suya.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()) return "sitio";
   const w = activeWallet();
   if (!w?.address) return null;
   if (w.kind === "guest") return "prueba";
@@ -77,7 +81,9 @@ export function pasarAModo(target: NetworkName, o: { cupon?: boolean } = {}): bo
       conservarCupon = false;
     }
   }
-  const cuentaEnDestino = hayCuentaGuardada(target);
+  let cuentaEnDestino = hayCuentaGuardada(target);
+  // Con el ingreso propio (#557), la sesión propia guardada en el destino también es una cuenta que espera allá.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !cuentaEnDestino && ingresoPropioEnLaPagina(target) && hayIngresoPropioGuardado(target)) cuentaEnDestino = true;
   const destino = conservarCupon ? undefined : conCupon || !cuentaEnDestino ? "sortear" : undefined;
   const cambia = changeMode(target, destino);
   if (!cambia) return false;

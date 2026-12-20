@@ -32,6 +32,7 @@ import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLas
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
 import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
+import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 
 type Dict = Record<string, unknown>;
@@ -635,6 +636,55 @@ function llaveDelSitio(): Plugin {
 }
 
 /**
+ * El ingreso propio de quien organiza (`src/ingreso/`, #557) viaja solo con `VITE_INGRESO_PROPIO` (`piloto` o `1`):
+ *
+ * - Una bandera mal puesta, o prendida sin la llave o sin el cliente de Google, frena el armado (`problemasDelIngreso`).
+ * - Apagada, ningún trozo trae un módulo de `src/ingreso/`: los lugares del sitio que lo usan leen el literal de la bandera y
+ *   el armado los borra. El sitio queda igual byte por byte.
+ * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/ingreso/`.
+ */
+function ingresoDelSitio(): Plugin {
+  let prendido = false;
+  const herramienta = rutaNormal(resolve(__dirname, "index.html")).toLowerCase();
+  const esLaHerramienta = (id: string | null | undefined): boolean => !!id && rutaNormal(id).toLowerCase() === herramienta;
+  return {
+    name: "tinkazo:ingreso-del-sitio",
+    apply: "build",
+    config(_config, { mode }) {
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
+      const problemas = problemasDelIngreso(env);
+      if (problemas.length) throw new Error(`El ingreso propio está mal puesto:\n- ${problemas.join("\n- ")}`);
+      prendido = ingresoEnElArmado(env);
+    },
+    generateBundle(_salida, bundle) {
+      const trozos = Object.values(bundle).filter((t) => t.type === "chunk");
+      const porNombre = new Map(trozos.map((t) => [t.fileName, t]));
+      const delIngreso = (t: (typeof trozos)[number]): string[] => (t.type === "chunk" ? Object.keys(t.modules).filter(esModuloDelIngreso) : []);
+      if (!prendido) {
+        const sueltos = trozos.flatMap(delIngreso);
+        if (sueltos.length) this.error(`El ingreso propio viajó en un armado sin VITE_INGRESO_PROPIO: ${sueltos.slice(0, 3).map((m) => rutaNormal(m).split("/src/")[1] ?? m).join(", ")}`);
+        return;
+      }
+      for (const entrada of trozos) {
+        if (entrada.type !== "chunk" || !entrada.isEntry || esLaHerramienta(entrada.facadeModuleId)) continue;
+        const vistos = new Set<string>();
+        const pendientes = [entrada.fileName];
+        while (pendientes.length) {
+          const nombre = pendientes.pop() as string;
+          if (vistos.has(nombre)) continue;
+          vistos.add(nombre);
+          const t = porNombre.get(nombre);
+          if (!t || t.type !== "chunk") continue;
+          const suyos = delIngreso(t);
+          if (suyos.length) this.error(`La entrada ${entrada.fileName} alcanza el ingreso propio (${rutaNormal(suyos[0] ?? "").split("/src/")[1] ?? ""}): solo la herramienta puede.`);
+          pendientes.push(...t.imports, ...t.dynamicImports);
+        }
+      }
+    },
+  };
+}
+
+/**
  * Las páginas de lectura se adelantan: cuando el mouse se posa 200 ms sobre un
  * enlace a otra (o al tocarlo, en el celular), Chrome la prerenderiza y al
  * hacer clic se muestra al instante. Solo esas once
@@ -803,6 +853,7 @@ export default defineConfig({
   plugins: [
     pruebaDeLlave(),
     llaveDelSitio(),
+    ingresoDelSitio(),
     validarBanderasDeAlta(),
     validarModoPremios(),
     validarCostoDelRetiro(),

@@ -24,6 +24,7 @@ import { cargarLlave } from "../llave/carga";
 import { seSelloConLaLlave } from "../llave/sin-resolver";
 import { app } from "../state";
 import { redPrincipalConPollar } from "../stellar/cobro-oficial";
+import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { network } from "../stellar/config";
 import type { ErrorPortero } from "../stellar/patrocinador";
 import type { FinDeLaGrabacion, PedidoDeGrabacion } from "./grabar-sorteo";
@@ -84,8 +85,12 @@ const almacenDelNavegador = (): Storage | null => {
   }
 };
 
-/** Si lo graba solo el servicio: una lista sellada con la llave, cuando grabaría la cuenta del proveedor (la red principal). */
+/**
+ * Si lo graba solo el servicio: una lista sellada con la llave, cuando grabaría la cuenta del proveedor (la red principal). Con el
+ * ingreso propio (#557), también cuando quien está adentro es la sesión propia, que no tiene billetera con qué grabar.
+ */
 export function loGrabaSoloElServicio(raffleId: bigint): boolean {
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()) return selladoConLaLlave(raffleId);
   return selladoConLaLlave(raffleId) && redPrincipalConPollar();
 }
 
@@ -141,7 +146,9 @@ const TOPE_DE_LA_MIRADA_MS = 5_000;
  * servicio (sigue lo de siempre). Nunca lanza.
  */
 export async function grabarConLlave(p: PedidoDeGrabacion, d: DeLaGrabacion): Promise<FinDeLaGrabacion | null> {
-  if (!(d.deLaLlave ? redPrincipalConPollar() : loGrabaSoloElServicio(p.raffleId))) return null;
+  // Con el ingreso propio (#557), la sesión propia no tiene billetera con qué grabar: una lista de la llave la graba solo el servicio.
+  const deLaPropia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera() && (d.deLaLlave === true || selladoConLaLlave(p.raffleId));
+  if (!deLaPropia && !(d.deLaLlave ? redPrincipalConPollar() : loGrabaSoloElServicio(p.raffleId))) return null;
   let modulos: [typeof import("./sorteo-del-servicio"), typeof import("../stellar/sorteo-servidor-api"), typeof import("../stellar/patrocinio-config"), typeof import("../stellar/patrocinador")];
   try {
     modulos = await Promise.all([import("./sorteo-del-servicio"), import("../stellar/sorteo-servidor-api"), import("../stellar/patrocinio-config"), import("../stellar/patrocinador")]);

@@ -1363,3 +1363,98 @@ describe("usar la passkey que el aparato ya tiene (P2b)", () => {
     expect(autenticador.pedidos).toEqual([]);
   });
 });
+
+describe("preparar con la sesión recién hecha (ingreso propio, #557)", () => {
+  /** El portero de crear, con lo que llega en la cabecera de cada pedido. */
+  function conCabeceras(portero: ReturnType<typeof porteroDeCreacion>, sesionVieja = false) {
+    const cabeceras: Array<Record<string, string>> = [];
+    const f = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
+      cabeceras.push({ ...((init?.headers as Record<string, string> | undefined) ?? {}) });
+      if (sesionVieja && String(entrada).endsWith("/crear")) return new Response(JSON.stringify({ motivo: "sesion", razon: "vieja" }), { status: 401 });
+      return portero.f(entrada, init);
+    }) as typeof fetch;
+    return { f, cabeceras };
+  }
+  const CON_SESION = { token: "", sesion: SESION, sujeto: SUJETO_ANA, nombreVisible: "Sorteos de Ana", etiqueta: "celular" as const, excluir: [] };
+
+  it("con la bandera, crear va sin token y con la sesión en la cabecera, y la cuenta queda sembrada", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const autenticador = autenticadorDePrograma({ semilla: "ana-sesion", rpId: RP.rpId, origen: RP.origenes[0] as string });
+      const red = redDeMentira();
+      const portero = porteroDeCreacion(red, ["ok"]);
+      const espia = conCabeceras(portero);
+      const a = almacen();
+      const c = { ...contexto(red, portero, a, autenticador), cliente: crearClientePortero({ base: BASE, fetch: espia.f }) };
+      const r = await prepararAparato(c, CON_SESION);
+      expect(r.tipo).toBe("lista");
+      const crear = portero.pedidos.find((p) => p.ruta === "crear");
+      expect(JSON.parse(crear?.cuerpo ?? "{}")).not.toHaveProperty("token");
+      expect(espia.cabeceras[0]?.Authorization).toBe(`Bearer ${SESION}`);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("sin la bandera, un pedido sin token no crea nada, como siempre", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    try {
+      const autenticador = autenticadorDePrograma({ semilla: "ana-sin", rpId: RP.rpId, origen: RP.origenes[0] as string });
+      const red = redDeMentira();
+      const portero = porteroDeCreacion(red, ["ok"]);
+      const r = await prepararAparato(contexto(red, portero, almacen(), autenticador), CON_SESION);
+      expect(r).toMatchObject({ tipo: "rechazada", motivo: "token" });
+      expect(portero.pedidos).toEqual([]);
+      expect(autenticador.pedidos).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("al volver a la página con una creación a medias hecha con la sesión, se sigue con la sesión", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const autenticador = autenticadorDePrograma({ semilla: "ana-recarga", rpId: RP.rpId, origen: RP.origenes[0] as string });
+      const red = redDeMentira();
+      const portero = porteroDeCreacion(red, ["interno", "ok"]);
+      const espia = conCabeceras(portero);
+      const a = almacen();
+      const c = { ...contexto(red, portero, a, autenticador), cliente: crearClientePortero({ base: BASE, fetch: espia.f }), persona: () => `tk:${SUJETO_ANA}` };
+      // El primer crear con la sesión no llegó bien: la creación queda guardada, sin token.
+      expect((await prepararAparato(c, CON_SESION)).tipo).toBe("incierta");
+      const guardada = creacionGuardada("testnet", a, T0);
+      expect(guardada).not.toBeNull();
+      // Al volver (Probar de nuevo, o la página recargada), se sigue con la sesión de 30 días: el servicio decide si la acepta.
+      const creacion = creacionDeLaGuardada(guardada as NonNullable<typeof guardada>);
+      expect(creacion).not.toBeNull();
+      const r = await seguirCreacion(c, creacion as NonNullable<typeof creacion>, SESION);
+      expect(r.tipo).toBe("lista");
+      const crear = portero.pedidos.filter((p) => p.ruta === "crear");
+      expect(crear).toHaveLength(2);
+      expect(JSON.parse(crear[1]?.cuerpo ?? "{}")).not.toHaveProperty("token");
+      expect(espia.cabeceras.filter((x) => x.Authorization === `Bearer ${SESION}`).length).toBeGreaterThanOrEqual(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("si la sesión ya no sirve para crear, el mismo par queda guardado y pide confirmar con Google", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "piloto");
+    try {
+      const autenticador = autenticadorDePrograma({ semilla: "ana-vieja", rpId: RP.rpId, origen: RP.origenes[0] as string });
+      const red = redDeMentira();
+      const portero = porteroDeCreacion(red, ["ok"]);
+      const espia = conCabeceras(portero, true);
+      const a = almacen();
+      const c = { ...contexto(red, portero, a, autenticador), cliente: crearClientePortero({ base: BASE, fetch: espia.f }) };
+      const r = await prepararAparato(c, CON_SESION);
+      expect(r).toMatchObject({ tipo: "incierta", salida: "entrar", falta: "token" });
+      if (r.tipo !== "incierta") return;
+      expect(r.creacion.token).toBeNull();
+      expect(r.creacion.guardada.sujeto).toBe(SUJETO_ANA);
+      expect(creacionGuardada("testnet", a, T0)?.credentialId).toBe(r.creacion.guardada.credentialId);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

@@ -14,6 +14,8 @@ const VERIFICACION = "Es lo que encontró la comprobación, no una falla del sit
 const EXPLICA = "Es una explicación de una página de lectura, no un mensaje de error.";
 const PRUEBA_INTERNA = "Es de la página de prueba interna, que no se publica.";
 const OTRO_SERVICIO = "Todavía no avisa: la pantalla es de poco uso y su servicio tiene su propio registro.";
+const CON_SU_CAUSA = "Avisa con el código de su causa, que se pasa aparte: el mismo texto sale por causas distintas.";
+const RELECTURA = "La tecla pasa a Probar de nuevo, que vuelve a leer: la lectura se repite al volver a la pestaña y avisar cada vez sería ruido.";
 
 const con = (motivo: string, claves: string): Record<string, string> => Object.fromEntries(claves.trim().split(/\s+/).map((k) => [k, motivo]));
 
@@ -27,12 +29,14 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,
   ),
   ...con(NEGOCIO, `porteroCupoSellos porteroCupoSorteos cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido llErrBloqueada llErrEspera llRegaloLleno llRegaloYa llRegaloYaUno llRegaloOtro llRegaloOtroMes`),
-  ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT`),
+  ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea`),
   ...con(ACOMPANA, `grabNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
-  ...con(APARATO, `llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado`),
+  ...con(APARATO, `llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio`),
   ...con(VERIFICACION, `vTechSelloFallo`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
   ...con(OTRO_SERVICIO, `modeSwitchFail espQrFallo jiErrRonda jiPNoSePudo jiPErrOtro standLlevarError monNoLeer canjeError eqSorteosNoLeidos eqPagosNoLeidos eqpErrGoogle cpoCmNoSalio`),
+  ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio`),
+  ...con(RELECTURA, `inNoLeimos`),
 };

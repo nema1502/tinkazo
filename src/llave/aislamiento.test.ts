@@ -168,10 +168,16 @@ describe("la puerta es chica: sin el SDK, sin el código de la cuenta y sin ning
       expect(existsSync(f), rel(f)).toBe(true);
       for (const i of estaticos(leer(f))) {
         // `../ui/salir-de-la-llave`: el olvido de la sesión al cerrar la del sitio, chico y sin importar nada (18-dic).
-        const permitido = (i.startsWith("./") && PUERTA_DE_LA_LLAVE.includes(`${i.slice(2)}.ts`)) || i === "../navegador" || i === "../ui/salir-de-la-llave";
+        // `../ingreso/las-de-antes`: lo de antes de cada persona del ingreso propio, que `esDe` pregunta detrás de su bandera, chico y
+        // sin importar nada (#557).
+        const permitido = (i.startsWith("./") && PUERTA_DE_LA_LLAVE.includes(`${i.slice(2)}.ts`)) || i === "../navegador" || i === "../ui/salir-de-la-llave" || i === "../ingreso/las-de-antes";
         expect(permitido, `${rel(f)}: ${i}`).toBe(true);
       }
     }
+  });
+
+  it("lo de antes del ingreso propio, que la puerta admite, no importa nada: si importara algo, eso entraría por la puerta", () => {
+    expect(importsDe(leer(join(raiz, "src", "ingreso", "las-de-antes.ts")))).toEqual([]);
   });
 
   it("no trae el código de la cuenta ni ningún verificador", () => {

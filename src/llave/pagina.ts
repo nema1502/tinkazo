@@ -72,6 +72,12 @@ export interface AccionesDeLaPagina {
   modo: "main" | "test";
   /** Copia el enlace de la página (F2a). Sin esto, `navigator.clipboard`. */
   copiarEnlace?: () => Promise<boolean>;
+  /**
+   * Con el ingreso propio (`VITE_INGRESO_PROPIO`, #557): la parte del aparato se abrió al entrar o al abrir la herramienta, sin un
+   * toque de sellar de por medio. Con el aparato listo la pantalla se cierra sola, en vez de ofrecer Sellar la lista sin una lista
+   * que sellar, y la página lo dice junto a la tecla. Recibe los sorteos que le quedan, si se saben. Sin la bandera no se mira.
+   */
+  alQuedarListo?: (sorteos: number | null) => void;
   /** Sin una lista de por medio (preparar el aparato desde Tu cuenta, #570): P3 termina con Listo, que solo cierra. */
   sinLista?: boolean;
 }
@@ -176,6 +182,13 @@ export interface LlaveDeLaPagina {
   seguirSello(r: ResultadoDelToque, lista: ListaParaSellar & { huellaHex: string }, resolver: ResolverDelSello): Promise<DesenlaceDelSello>;
   /** Abre la parte del aparato: P0a y lo que sigue. */
   abrirAparato(acciones: AccionesDeLaPagina): void;
+  /**
+   * Con el ingreso propio (`VITE_INGRESO_PROPIO`, #557), recién entrado con Google en la ventana de entrar: la parte del aparato
+   * empieza en P0 (Preparar este aparato y Ahora no), sin otra ventana de Google, y Preparar crea con esa sesión. `sirveHasta`: hasta
+   * cuándo el servicio la acepta para crear. Si Preparar se toca después, o el servicio ya no la acepta, pide Google otra vez con la
+   * línea de por qué, antes de registrar nada. Sin la bandera no existe.
+   */
+  prepararConSesion?(acciones: AccionesDeLaPagina, s: { sesion: string; sujeto: string; nombre: string | null; sirveHasta?: number }): void;
   /**
    * Abre la pantalla de un fallo del sello, con su salida. `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía
    * puede entrar, para decir cuánto falta para poder saberlo. `regalo` (F8): los sorteos gratis están para pedir, y la pantalla
@@ -1028,9 +1041,20 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     });
   }
 
+  /** La sesión recién hecha con que se abre la parte del aparato (`prepararConSesion`), solo con el ingreso propio. */
+  let sesionRecienHecha: { sesion: string; sujeto: string; nombre: string | null; sirveHasta?: number } | null = null;
+
+  function prepararConSesion(acciones: AccionesDeLaPagina, s: { sesion: string; sujeto: string; nombre: string | null; sirveHasta?: number }): void {
+    sesionRecienHecha = s;
+    abrirAparato(acciones);
+  }
+
   function abrirAparato(acciones: AccionesDeLaPagina): void {
     let token: TokenDeGoogle | null = null;
-    let sesion: SesionDelPortero | null = guardadaDeAhora();
+    // Con el ingreso propio, la sesión recién hecha de la ventana de entrar (una sola vez: la próxima apertura empieza en P0a).
+    let conSesion = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? sesionRecienHecha : null;
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) sesionRecienHecha = null;
+    let sesion: SesionDelPortero | null = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? { sesion: conSesion.sesion, vence: null } : guardadaDeAhora();
     // Solo las de quien está adentro: con la de otra persona excluida, el aparato diría que ya tiene una llave y no dejaría preparar.
     let excluir: string[] = cuentasDe(red, persona(), almacen()).map((c) => c.credentialId);
     let llaves: LlaveDeEstado[] = [];
@@ -1062,7 +1086,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       return { quedan: r.estado.sorteos.quedan, regalo: regaloParaPedir(r.estado) ? (r.estado.regalo.renovacion === true ? "mes" : "primero") : null };
     }
 
-    const m = abrir({ p: "P0a", proposito: "crear" }, acciones, (a, ev, mm) => {
+    const m = abrir((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? { p: "P0" } : { p: "P0a", proposito: "crear" }, acciones, (a, ev, mm) => {
       // Sellar de otra forma desde un fallo de preparar: no se vuelve a ofrecer preparar el aparato en el premio siguiente.
       if (a === "otra-forma" || a === "cupon") anotarAhoraNo(red, ahora(), persona(), almacen());
       if (accionDeFallo(a, mm, acciones)) return;
@@ -1082,8 +1106,17 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           }
           // Preparar (y lo que vuelve a prepararlo): el token adentro del clic, y `prepararAparato` en el mismo turno.
           if (mm.actual.p === "fallo" && mm.actual.fallo !== "F1" && mm.actual.fallo !== "F3" && mm.actual.fallo !== "no-se-pudo") return;
-          const jwt = tokenParaElToque(token, ev, { ahora, ...(o.confiar ? { confiar: o.confiar } : {}) });
-          if (!jwt) {
+          // La sesión recién hecha ya no sirve para crear (la pantalla quedó abierta un rato): Google otra vez, con la línea de por
+          // qué, antes de registrar nada en el aparato.
+          if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion !== null && token === null && conSesion.sirveHasta !== undefined && ahora() >= conSesion.sirveHasta) {
+            conSesion = null;
+            mm.pintar({ p: "P0a", proposito: "crear", otraVez: true });
+            return;
+          }
+          // Con la sesión recién hecha y sin token, el pedido va con la sesión (`prepararAparato`, token vacío).
+          const conLaSesion = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion !== null && token === null;
+          const jwt = conLaSesion ? "" : tokenParaElToque(token, ev, { ahora, ...(o.confiar ? { confiar: o.confiar } : {}) });
+          if (!jwt && !conLaSesion) {
             // Sin un token que sirva (venció, o el toque no es de la persona): Google otra vez.
             mm.pintar({ p: "P0a", proposito: "crear", otraVez: token !== null });
             return;
@@ -1091,12 +1124,14 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           const aviso = mm.actual.p === "huerfana" ? mm.actual.aviso.id : undefined;
           const desde = { cierre: cierreDeAhora(), persona: persona() };
           const promesa = prepararAparato(contextoDelAparato, {
-            token: jwt,
+            // Sin token solo con la sesión recién hecha (arriba): ahí va vacío.
+            token: jwt as string,
             ...(sesion ? { sesion: sesion.sesion } : {}),
-            nombreVisible: nombreVisible(idioma(), token?.nombre ?? null),
+            nombreVisible: nombreVisible(idioma(), token?.nombre ?? ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? conSesion.nombre : null)),
             etiqueta: tipo(),
             excluir,
             ...(aviso !== undefined ? { idHuerfanaAvisada: aviso } : {}),
+            ...(conLaSesion && conSesion ? { sujeto: conSesion.sujeto } : {}),
           });
           correr(mm, promesa, desde);
           return;
@@ -1166,7 +1201,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     async function despues(mm: PantallaMontada, r: ResultadoDePreparar, desde: DesdeCuando): Promise<void> {
       if ("sesion" in r && r.sesion) {
         sesion = r.sesion;
-        recordarSesion(red, r.sesion, token?.sujeto ?? null, desde.cierre, o.pestana, desde.persona);
+        recordarSesion(red, r.sesion, token?.sujeto ?? ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? conSesion.sujeto : null), desde.cierre, o.pestana, desde.persona);
       }
       // El token rechazado por la firma, seguido. Pedir entrar o un token nuevo en el medio (sin un rechazo) no corta la cuenta;
       // otro rechazo del token, o cualquier otro resultado, sí.
@@ -1194,6 +1229,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
             }
             // F7: Google otra vez. Con la sesión que falta se sigue la creación; con el token, otro toque de Preparar.
             if (r.falta === "token") token = null;
+            // La sesión recién hecha ya no sirve para crear: desde acá, Google como siempre.
+            if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) conSesion = null;
             mm.pintar({ p: "P0a", proposito: r.falta === "token" ? "crear" : "entrar", otraVez: true });
             return;
           }
@@ -1267,6 +1304,12 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         const f8 = fallo("F8");
         const regalo = g?.recibo === "error" ? "error" : e.regalo === "mes" ? "listo" : null;
         mm.pintar(f8.p === "fallo" && regalo ? { ...f8, regalo } : f8);
+        return;
+      }
+      // Con el ingreso propio, preparado al entrar: no hay lista que sellar acá. La pantalla se cierra y la tecla dice lo que sigue.
+      if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && acciones.alQuedarListo) {
+        mm.cerrar();
+        acciones.alQuedarListo(sorteos);
         return;
       }
       preparado = null;
@@ -1450,6 +1493,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     tocarSellar,
     seguirSello,
     abrirAparato,
+    ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { prepararConSesion } : {}),
     mostrarFallo,
     recibirRegalo,
     lineaSinResolver,

@@ -343,3 +343,28 @@ describe("el sorteo de una lista sellada con la llave", () => {
     expect(document.getElementById("draw-status")?.textContent).toBe("otro no");
   });
 });
+
+describe("con el ingreso propio, la sesión propia, que no tiene billetera (#557)", () => {
+  it("retomado sin nada que lo diga en este navegador: se lo pregunta a la cadena y lo graba el servicio, sin el camino de siempre", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    h.billetera = null;
+    const f = porteroSinAcceso();
+    const leer = vi.fn(async () => ({ result: { id: 1n, organizer: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" } }));
+    vi.doMock("../stellar/contract", () => ({ getClient: async () => ({ get_raffle: leer }) }));
+    try {
+      (await import("./sesion-sin-billetera")).mirarLaSesionCon(() => ({ label: "Tinkazo", address: `tk:${"a".repeat(64)}` }));
+      await sellada();
+      const { app } = await import("../state");
+      if (app.frozen) app.frozen.retomada = true;
+      const { draw } = await import("./draw");
+      await draw();
+      expect(leer).toHaveBeenCalled();
+      expect(h.cuentaLista).not.toHaveBeenCalled();
+      expect(f).not.toHaveBeenCalled();
+      expect(h.servicio).toHaveBeenCalledTimes(1);
+      expect(h.sortear).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("../stellar/contract");
+    }
+  });
+});

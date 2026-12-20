@@ -9,6 +9,7 @@ import { configDelPortero } from "../stellar/patrocinio-config";
 import { rpcRed } from "../stellar/rpc-red";
 import { pedirElSorteo, type RespuestaDelSorteo } from "../stellar/sorteo-servidor-api";
 import { activeWallet } from "../stellar/wallet-lite";
+import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
 import { claveDe, estaMarcado, MARCA_GUARDADA_MS, marcarEnLaPestana, marcarPorElCaminoDeSiempre, olvidarLasMarcas } from "./marca-del-camino";
 import type { AnchorStep } from "./anchor";
@@ -226,6 +227,20 @@ export { marcarPorElCaminoDeSiempre, MARCA_GUARDADA_MS };
 export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ahora: () => number = Date.now): boolean {
   const url = configDelPortero().url;
   const clave = claveDe(raffleId);
+  // Con el ingreso propio (#557), la sesión propia no tiene billetera con qué mandarlo: como con la cuenta del proveedor, lo manda el
+  // servicio. Detrás del literal: el armado sin la bandera borra este bloque.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()) {
+    return usaElSorteoDelServicio({
+      bandera: sorteoPorServidor(),
+      red: network.name,
+      ensayo: sinGrabar(),
+      cuentaDelProveedor: true,
+      pagarConMiCuenta,
+      url: url !== null && formaDePortero(url) !== null ? url : null,
+      apagadoPorAhora: ahora() < disyuntorHasta,
+      noParaEsteSorteo: estaMarcado(clave, ahora()),
+    });
+  }
   return usaElSorteoDelServicio({
     bandera: sorteoPorServidor(),
     red: network.name,

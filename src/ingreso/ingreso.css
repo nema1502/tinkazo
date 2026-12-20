@@ -1,0 +1,18 @@
+/* La ventana de entrar del ingreso propio (#557) y Tu cuenta. Viaja solo con la bandera, en el trozo de la ventana. */
+.in-ventana .in-linea { margin: 0 0 4px; }
+/* El botón de Google, centrado y con su alto reservado mientras baja: el de Google, sin pintar encima. */
+.in-ventana .in-google { display: flex; justify-content: center; align-items: center; min-height: 44px; margin: 12px 0 4px; }
+.in-ventana .in-estado { margin: 4px 0 0; text-align: center; }
+/* Vacío queda en la página sin ocupar lugar: una región que se anuncia y sale de oculta pierde su primer mensaje. */
+.in-ventana .in-estado:empty { margin: 0; }
+.in-ventana .login-terminos { margin: 8px 0 0; text-align: center; }
+.dlg-card:has(.in-ventana) .dlg-pie .login-modo, .dlg-card:has(.in-cuenta) .dlg-pie .login-modo { min-height: 44px; }
+.in-cuenta .in-quien { display: flex; align-items: center; gap: 12px; }
+.in-cuenta .in-quien img { border-radius: 50%; flex: none; }
+.in-cuenta .in-quien div { display: flex; flex-direction: column; min-width: 0; }
+.in-cuenta .in-quien span { color: var(--muted); overflow-wrap: anywhere; }
+.in-cuenta .in-llave:not(:empty) { margin-top: 12px; }
+.in-ventana .in-enlace { display: grid; gap: 4px; margin: 8px 0 0; font-size: 0.9rem; }
+.in-ventana .in-enlace input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; font: inherit; }
+/* La tecla de sellar mientras retoma la cuenta: espera, y se nota también en la flecha del mouse. */
+#btn-freeze[aria-busy="true"] { cursor: progress; }

@@ -431,3 +431,33 @@ describe("una lista sellada con la llave que este navegador no recuerda", () => 
     }
   });
 });
+
+describe("con el ingreso propio, la sesión propia, que no tiene billetera (#557)", () => {
+  beforeEach(async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    h.billetera = null;
+    (await import("./sesion-sin-billetera")).mirarLaSesionCon(() => ({ label: "Tinkazo", address: `tk:${"a".repeat(64)}` }));
+  });
+
+  it("una lista sellada con la llave la graba solo el servicio, nunca el camino de siempre", async () => {
+    await selladoConLaLlave();
+    expect(await grabar()).toMatchObject({ estado: "guardado" });
+    expect(h.servicio).toHaveBeenCalledTimes(1);
+    expect(h.caminoDeHoy).not.toHaveBeenCalled();
+  });
+
+  it("un sorteo retomado sin nada en el navegador se lo pregunta a la cadena y, si es de la llave, lo graba el servicio", async () => {
+    h.leerSorteo.mockResolvedValue({ result: { id: 7n, organizer: DE_SELLAR } });
+    expect(await grabar()).toMatchObject({ estado: "guardado" });
+    expect(h.leerSorteo).toHaveBeenCalled();
+    expect(h.servicio).toHaveBeenCalledTimes(1);
+    expect(h.caminoDeHoy).not.toHaveBeenCalled();
+  });
+
+  it("sin la bandera, como hoy: sin billetera, no lo toma el servicio", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    await selladoConLaLlave();
+    await grabar();
+    expect(h.servicio).not.toHaveBeenCalled();
+  });
+});

@@ -25,7 +25,7 @@
  * `freeze.ts`, `draw.ts`, `grabar-sorteo.ts` y `account.ts` lo importan fijo y lo usan solo detrás del literal de la bandera: viaja
  * con ellos, así que no hay nada que esperar a que baje, y apagada, como acá nada corre al cargar, el armado no lo lleva.
  */
-import { esDe, esDeOtra, esMarca, marcaPara } from "./dueno";
+import { esDe, esDeOtra, esMarca, esMarcaDe, marcaPara } from "./dueno";
 
 /**
  * Cuánto vive un sello guardado que pudo haber salido: más que las 24 horas en que el portero decide un sello ajeno sin número
@@ -195,6 +195,8 @@ export interface MisCuentas {
 /** Las cuentas de sellar que este navegador sabe que son de `persona`: las de este aparato y las que dijo el servicio. Nunca lanza. */
 export function misCuentas(red: string, persona: string | null, almacen: SoloLeer | null): MisCuentas {
   const deEsteAparato = filas(almacen, claveDeLasCuentas(red)).filter((x) => esDe(x.dueno, persona)).map((x) => x.cuenta);
+  // Con el ingreso propio (#557), las de quien entró con él (`tk:`) suman las de cada una de sus cuentas de antes, que son filas aparte.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esDelIngresoPropio(persona)) return misCuentasConLasDeAntes(red, persona, almacen, deEsteAparato);
   const fila = filas(almacen, claveDeMisCuentas(red)).find((x) => esDe(x.dueno, persona));
   const anotadas: unknown[] = Array.isArray(fila?.cuentas) ? fila.cuentas : [];
   return {
@@ -209,11 +211,67 @@ export function misCuentas(red: string, persona: string | null, almacen: SoloLee
  */
 export function anotarMisCuentas(red: string, persona: string | null, cuentas: readonly string[], almacen: LeerYEscribir | null, confirmadas?: number): void {
   if (!persona || !almacen) return;
+  // Con el ingreso propio (#557), la fila de quien entró con él (`tk:`) se reescribe sin tocar las de sus cuentas de antes. Una cuenta
+  // del proveedor (una G, también en Prueba) sigue como siempre.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esDelIngresoPropio(persona)) return anotarEnLaFilaPropia(red, persona, cuentas, almacen, confirmadas);
   const suyas = misCuentas(red, persona, almacen);
   const todas = [...new Set([...suyas.cuentas, ...cuentas.filter(esCuentaDeContrato)])].slice(-MAX_MIS_CUENTAS);
   const otras = filas(almacen, claveDeMisCuentas(red)).filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona));
   try {
     almacen.setItem(claveDeMisCuentas(red), JSON.stringify([...otras, { dueno: marcaPara(persona), cuentas: todas, confirmadas: confirmadas ?? suyas.confirmadas }].slice(-MAX_PERSONAS)));
+  } catch {
+    /* sin almacén o lleno: Mis sorteos sigue con lo que hay en este navegador */
+  }
+}
+
+/**
+ * Con el ingreso propio (#557): reescribe Ahora no con el de `persona`. Las filas de sus cuentas de antes quedan como estaban y no cuentan
+ * para el tope: el tope recorta solo filas de otras personas, las más viejas. Nunca lanza.
+ */
+function anotarAhoraNoConLasDeAntes(red: string, ahora: number, persona: string | null, dueno: string, ajenas: Array<Record<string, unknown>>, almacen: LeerYEscribir): void {
+  const deAntes = filas(almacen, claveDeAhoraNo(red)).filter((x) => esMarca(x.dueno) && esDe(x.dueno, persona) && !esMarcaDe(x.dueno, persona) && vivo(x.desde, ahora, AHORA_NO_MS));
+  try {
+    almacen.setItem(claveDeAhoraNo(red), JSON.stringify([...deAntes, ...ajenas.slice(-(MAX_PERSONAS - 1)), { dueno, desde: Math.floor(ahora) }]));
+  } catch {
+    /* sin almacén o lleno: vale lo que ya estaba */
+  }
+}
+
+/** La clave de quien entró con el ingreso propio (`tk:`, `esClavePropia` de `src/ingreso/sesion-propia.ts`), copiada para no importar nada. */
+const esDelIngresoPropio = (persona: string | null): persona is string => persona !== null && /^tk:[0-9a-f]{64}$/.test(persona);
+
+/**
+ * Con el ingreso propio (#557): las cuentas de sellar de `persona` son las de su fila y las de las filas de cada una de sus cuentas de
+ * antes (`esDe` las reconoce), que pueden ser varias. Cuándo terminó de buscar las suyas es lo de su propia fila: lo de una cuenta de
+ * antes no dice que se buscaron las de la persona.
+ */
+function misCuentasConLasDeAntes(red: string, persona: string, almacen: SoloLeer | null, deEsteAparato: unknown[]): MisCuentas {
+  const todas = filas(almacen, claveDeMisCuentas(red));
+  const anotadas = todas.filter((x) => esDe(x.dueno, persona)).flatMap((x): unknown[] => (Array.isArray(x.cuentas) ? x.cuentas : []));
+  const propia = todas.find((x) => esMarcaDe(x.dueno, persona));
+  return {
+    cuentas: [...new Set([...anotadas, ...deEsteAparato].filter(esCuentaDeContrato))],
+    confirmadas: typeof propia?.confirmadas === "number" && Number.isFinite(propia.confirmadas) ? propia.confirmadas : null,
+  };
+}
+
+/**
+ * Con el ingreso propio (#557): suma cuentas a la fila de `persona` misma, con las de sellar de este aparato hechas a su nombre, como
+ * siempre. Las filas de sus cuentas de antes (y sus cuentas de este aparato) quedan como estaban, para la vuelta atrás, y se siguen
+ * leyendo con las suyas (`misCuentasConLasDeAntes`). Nunca lanza.
+ */
+function anotarEnLaFilaPropia(red: string, persona: string, cuentas: readonly string[], almacen: LeerYEscribir, confirmadas?: number): void {
+  const todas = filas(almacen, claveDeMisCuentas(red));
+  const propia = todas.find((x) => esMarcaDe(x.dueno, persona));
+  const suyas: unknown[] = Array.isArray(propia?.cuentas) ? propia.cuentas : [];
+  const deEsteAparato = filas(almacen, claveDeLasCuentas(red)).filter((x) => esMarcaDe(x.dueno, persona)).map((x) => x.cuenta);
+  const nuevas = [...new Set([...suyas, ...deEsteAparato, ...cuentas].filter(esCuentaDeContrato))].slice(-MAX_MIS_CUENTAS);
+  const antes = typeof propia?.confirmadas === "number" && Number.isFinite(propia.confirmadas) ? propia.confirmadas : null;
+  // Las filas de sus cuentas de antes quedan y no cuentan para el tope: el tope recorta solo filas de otras personas, las más viejas.
+  const deAntes = todas.filter((x) => esMarca(x.dueno) && esDe(x.dueno, persona) && !esMarcaDe(x.dueno, persona));
+  const ajenas = todas.filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona));
+  try {
+    almacen.setItem(claveDeMisCuentas(red), JSON.stringify([...deAntes, ...ajenas.slice(-(MAX_PERSONAS - 1)), { dueno: marcaPara(persona), cuentas: nuevas, confirmadas: confirmadas ?? antes }]));
   } catch {
     /* sin almacén o lleno: Mis sorteos sigue con lo que hay en este navegador */
   }
@@ -236,6 +294,9 @@ export function anotarAhoraNo(red: string, ahora: number, persona: string | null
   const dueno = marcaPara(persona);
   if (!dueno || !almacen) return;
   const otras = filas(almacen, claveDeAhoraNo(red)).filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona) && vivo(x.desde, ahora, AHORA_NO_MS));
+  // Con el ingreso propio (#557), el Ahora no de cada cuenta de antes de la persona queda como estaba: se reemplaza solo el suyo, y esas
+  // filas no le quitan el lugar a las de otras personas de este navegador (el tope).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return anotarAhoraNoConLasDeAntes(red, ahora, persona, dueno, otras, almacen);
   try {
     almacen.setItem(claveDeAhoraNo(red), JSON.stringify([...otras, { dueno, desde: Math.floor(ahora) }].slice(-MAX_PERSONAS)));
   } catch {

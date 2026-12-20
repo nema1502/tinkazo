@@ -15,6 +15,7 @@ import {
   practicarEnPrueba,
   puedeCambiarDeModo,
 } from "./modo-ui";
+import { mirarLaSesionCon } from "./sesion-sin-billetera";
 
 const h = vi.hoisted(() => ({
   red: "testnet" as "mainnet" | "testnet",
@@ -335,5 +336,42 @@ describe("Practicar en Prueba, de un toque", () => {
     h.cambia = false;
     expect(practicarEnPrueba()).toBe(false);
     expect(sessionStorage.getItem(MARCA_PRACTICAR)).toBeNull();
+  });
+});
+
+describe("con el ingreso propio (#557)", () => {
+  it("la sesión propia, sin billetera, es una cuenta del sitio: la hoja avisa que cada modo retoma la suya", () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      mirarLaSesionCon(() => ({ label: "Tinkazo", address: `tk:${"a".repeat(64)}` }));
+      h.tipo = "sin";
+      h.red = "mainnet";
+      setLang("es");
+      abrirHojaDeModo();
+      expect(document.querySelector(".modo-cuenta")?.textContent).toBe("En Prueba entrás de nuevo. Tu cuenta de Oficial te espera.");
+    } finally {
+      vi.unstubAllEnvs();
+      mirarLaSesionCon(() => null);
+    }
+  });
+
+  it("con solo la sesión propia guardada en Oficial, pasar a Oficial no pide entrar de nuevo ni cambia el destino", () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    vi.stubEnv("VITE_LLAVE", "1");
+    try {
+      localStorage.clear();
+      sessionStorage.clear();
+      Object.assign(h, { red: "testnet", tipo: "sin", cambios: [], destinos: [], cambia: true });
+      app.frozen = null;
+      app.drawn = null;
+      const sesion = { sesion: "tk1.Y2FyZ2E.bWFj", vence: Date.now() + 20 * 86_400_000, sujeto: "a".repeat(64), google: Date.now(), acepto: Date.now(), nombre: "Ana", foto: "", correo: "ana@example.org" };
+      localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(sesion));
+      expect(pasarAModo("mainnet")).toBe(true);
+      expect(h.destinos).toEqual([undefined]);
+      expect(sessionStorage.getItem(MARCA_INGRESAR)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+      localStorage.clear();
+    }
   });
 });
