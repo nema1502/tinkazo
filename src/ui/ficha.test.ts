@@ -397,7 +397,7 @@ describe("la vitrina de juegos en la escena (#626)", () => {
    * anotan quién eligió. El sello, como `queHariaElSello` de freeze.ts (probada en vitrina-sello.test.ts): después de elegir a
    * mano no cambia nada, y si no, pone el de siempre para la lista, o el que diga `sello.juego` (el de Siguiente premio).
    */
-  const montarConVitrina = async (sello: { juego?: Game; turnos?: boolean } = {}): Promise<{ app: App; elegidos: string[]; puestos: string[] }> => {
+  const montarConVitrina = async (sello: { juego?: Game; turnos?: boolean; avisa?: boolean } = {}): Promise<{ app: App; elegidos: string[]; puestos: string[] }> => {
     const elegidos: string[] = [];
     const puestos: string[] = [];
     const estado: { app?: App } = {};
@@ -406,7 +406,10 @@ describe("la vitrina de juegos en la escena (#626)", () => {
       elegir: (g) => {
         aMano = true;
         elegidos.push(g);
+        const cambia = estado.app?.game !== g;
         if (estado.app) estado.app.game = g;
+        // Como el de verdad (`marcarJuego` de freeze.ts): avisa el cambio en el momento, antes de volver.
+        if (sello.avisa && cambia) document.dispatchEvent(new CustomEvent("tinkazo:juego", { detail: { juego: g } }));
       },
       poner: (g) => {
         puestos.push(g);
@@ -576,6 +579,33 @@ describe("la vitrina de juegos en la escena (#626)", () => {
     expect(escena().dataset.juego).toBe("trompo");
     expect(app.game).toBe("trompo");
     app.frozen = null;
+  });
+
+  it("con el elegir de verdad, que avisa el cambio en el momento, el lector oye el juego nuevo y su número", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app } = await montarConVitrina({ avisa: true });
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(app.game).toBe("sapo");
+    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgSapoN), 2, 7));
+    escena().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(app.game).toBe("race");
+    expect(escena().querySelector(".vit-anuncio")?.textContent).toBe(T.es.vitrinaPosicion(String(T.es.jgRaceN), 1, 7));
+  });
+
+  it("al dar la vuelta, del primero al último, la carta entra del lado de la flecha que se tocó", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app } = await montarConVitrina({ avisa: true });
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    escena().querySelector<HTMLButtonElement>(".vit-ant")?.click();
+    expect(app.game).not.toBe("race");
+    expect(escena().querySelector<HTMLElement>(".vit-actual")?.dataset.juego).toBe(app.game);
+    expect(escena().querySelector<HTMLElement>(".vit-actual")?.dataset.dir).toBe("ant");
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(app.game).toBe("race");
+    expect(escena().querySelector<HTMLElement>(".vit-actual")?.dataset.dir).toBe("sig");
   });
 
   it("mientras baja la pieza de la vitrina, la escena ya muestra la portada del juego que va", async () => {

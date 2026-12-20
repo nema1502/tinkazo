@@ -140,6 +140,42 @@ describe("la vitrina de juegos", () => {
     expect(anuncio()).toBe("");
   });
 
+  it("si elegir avisa el cambio y la vitrina se refresca en el medio, igual anuncia el juego y entra del lado de la flecha", () => {
+    // En la ficha, elegir avisa el cambio en el momento y la ficha llama a refrescar antes de que elegir vuelva.
+    let elegido: Game = "race";
+    const vit: { v?: import("./vitrina").Vitrina } = {};
+    const { caja, v, anuncio } = montar({
+      elegido: () => elegido,
+      elegir: (g) => {
+        elegido = g;
+        vit.v?.refrescar();
+      },
+    });
+    vit.v = v;
+    const actual = (): HTMLElement => caja.querySelector(".vit-actual") as HTMLElement;
+    (caja.querySelector(".vit-sig") as HTMLButtonElement).click();
+    expect(actual().dataset.juego).toBe("sapo");
+    expect(anuncio()).toBe("Sapo, 2 de 7");
+    (caja.querySelector(".vit-ant") as HTMLButtonElement).click();
+    (caja.querySelector(".vit-ant") as HTMLButtonElement).click();
+    // Del primero al último: la carta nueva entra del lado de la flecha de anterior, no del otro.
+    expect(actual().dataset.juego).toBe("toborochi");
+    expect(actual().dataset.dir).toBe("ant");
+    expect(anuncio()).toBe("El Toborochi, 7 de 7");
+    (caja.querySelector(".vit-sig") as HTMLButtonElement).click();
+    expect(actual().dataset.juego).toBe("race");
+    expect(actual().dataset.dir).toBe("sig");
+  });
+
+  it("los puntitos no suman paradas de Tab: con Tab se llega a la vitrina y a sus dos flechas", () => {
+    const { caja } = montar();
+    const puntos = [...caja.querySelectorAll<HTMLButtonElement>(".vit-punto")];
+    expect(puntos).toHaveLength(JUEGOS.length);
+    for (const b of puntos) expect(b.tabIndex, b.dataset.juego).toBe(-1);
+    const conTab = [caja, ...caja.querySelectorAll<HTMLElement>("button, [tabindex]")].filter((el) => el.tabIndex >= 0);
+    expect(conTab).toEqual([caja, caja.querySelector(".vit-ant"), caja.querySelector(".vit-sig")]);
+  });
+
   it("las flechas del teclado pasan de juego con la vitrina enfocada", () => {
     const { caja, ahora } = montar();
     caja.focus();
@@ -279,6 +315,30 @@ describe("la vitrina de juegos", () => {
     expect(seIba.isConnected).toBe(false);
   });
 
+  it("un toque mientras el nombre todavía cae: el nombre, la frase y el brillo se van con la carta desde donde iban", () => {
+    const { de } = montar();
+    de(".vit-sig").click();
+    const entraba = de(".vit-actual");
+    // jsdom no anima: se finge que el nombre, la frase y el brillo siguen en su animación de entrada.
+    const partes = [".vit-nombre", ".vit-frase", ".vit-brillo"].map((sel) => entraba.querySelector(sel) as HTMLElement);
+    for (const el of partes) Object.assign(el, { getAnimations: () => [{ playState: "running" }] });
+    de(".vit-sig").click();
+    for (const el of partes) {
+      expect(el.style.animation, el.className).toBe("none");
+      expect(el.style.opacity, el.className).not.toBe("");
+    }
+  });
+
+  it("una carta que ya terminó de entrar no congela nada al irse: el nombre queda como estaba y el brillo apagado", () => {
+    const { de } = montar();
+    de(".vit-sig").click();
+    const quieta = de(".vit-actual");
+    const partes = [".vit-nombre", ".vit-frase", ".vit-brillo"].map((sel) => quieta.querySelector(sel) as HTMLElement);
+    for (const el of partes) Object.assign(el, { getAnimations: () => [{ playState: "finished" }] });
+    de(".vit-sig").click();
+    for (const el of partes) expect(el.style.animation, el.className).toBe("");
+  });
+
   it("la hoja anima la salida desde donde estaba la carta, y la que se apura con un fundido corto", () => {
     const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8");
     for (const nombre of ["vit-sale-izq", "vit-sale-der", "vit-apura"]) {
@@ -287,12 +347,43 @@ describe("la vitrina de juegos", () => {
     expect(css).toMatch(/\.vitrina \.vit-apura \{ animation: vit-apura \d+ms/);
   });
 
-  it("la hoja deja ampliar con dos dedos, no achica la escena hasta cortar el nombre, tope de dos renglones y foco por fuera", () => {
+  it("la hoja deja ampliar con dos dedos, no achica la escena hasta cortar el nombre, con tope de renglones y foco por fuera", () => {
     const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/\.vitrina \.vit-escenario \{[^}]*touch-action: pan-y pinch-zoom;/);
     expect(css).toMatch(/#sec-participants \.ficha-escena\.vitrina \{ min-height: 180px; \}/);
-    expect(css).toMatch(/\.vitrina \.vit-frase \{[^}]*-webkit-line-clamp: 2;/);
+    expect(css).toMatch(/\.vitrina \.vit-frase \{[^}]*-webkit-line-clamp: 4;/);
     expect(css).toMatch(/\.vitrina:focus-visible \{ outline: 3px solid var\(--ink\); outline-offset: 3px; \}/);
+  });
+
+  it("la frase entera se lee: el pie va de lado a lado debajo de las flechas y solo se acorta en una escena baja", () => {
+    const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    // Todo el contenido de la vitrina va encima, así que medirla por su caja no cambia su tamaño.
+    expect(css).toMatch(/\.vitrina \{[^}]*container-type: size;/);
+    expect(css).toMatch(/\.vitrina \.vit-pie \{[^}]*left: 14px; right: 14px;/);
+    // Según el alto, los renglones de la frase y el piso de las flechas (100% menos tantos px), con los de la hoja.
+    const base = /\.vitrina \.vit-flecha \{[^}]*top: min\(50% - 40px, 100% - (\d+)px\);/.exec(css);
+    const tramos = [{ max: Infinity, renglones: 4, piso: Number(base?.[1]) }];
+    for (const m of css.matchAll(/@container \(max-height: (\d+)px\) \{\s*\.vitrina \.vit-frase \{[^}]*-webkit-line-clamp: (\d+);[^}]*\}\s*\.vitrina \.vit-flecha \{ top: min\(50% - 40px, 100% - (\d+)px\); \}/g)) {
+      tramos.push({ max: Number(m[1]), renglones: Number(m[2]), piso: Number(m[3]) });
+    }
+    expect(tramos.length).toBe(4);
+    // Los tramos van después de la regla de las flechas: con la misma fuerza, gana la que viene después.
+    expect(css.indexOf("@container")).toBeGreaterThan(css.search(/\.vitrina \.vit-flecha \{ position/));
+    const tramo = (alto: number) => tramos.filter((t) => alto <= t.max).sort((a, b) => a.max - b.max)[0];
+    // La escena va de 180 px (su mínimo) a 440 (en Turnos).
+    for (const alto of [180, 195, 209, 210, 230, 249, 250, 270, 295, 329, 330, 440]) {
+      const t = tramo(alto);
+      if (!t) throw new Error(`sin tramo para ${alto}`);
+      const arribaDeLaFlecha = Math.min(alto / 2 - 40, alto - t.piso);
+      // El pie: 46 px de los puntitos, el nombre (26 por 1,1 y 4 de margen) y cada renglón de la frase (15 px por 1,25).
+      const arribaDelPie = alto - 46 - 33 - t.renglones * 18.75;
+      expect(arribaDeLaFlecha + 50, `alto ${alto}`).toBeLessThanOrEqual(arribaDelPie);
+      // Y la flecha no se sale por arriba.
+      expect(arribaDeLaFlecha, `alto ${alto}`).toBeGreaterThanOrEqual(8);
+      // Siempre al menos dos renglones desde una escena de 210 px, y tres en la de una compu común.
+      if (alto >= 210) expect(t.renglones, `alto ${alto}`).toBeGreaterThanOrEqual(2);
+      if (alto >= 250) expect(t.renglones, `alto ${alto}`).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("la carta que se fue sale del todo al rato, y nadie espera para seguir", () => {
@@ -301,6 +392,12 @@ describe("la vitrina de juegos", () => {
     de(".vit-sig").click();
     vi.advanceTimersByTime(500);
     expect(caja.querySelectorAll(".vit-carta")).toHaveLength(1);
+  });
+
+  it("con movimiento reducido los puntitos solo cambian de luz, sin crecer ni achicarse con una transición", () => {
+    const css = readFileSync(join(process.cwd(), "src/ui/vitrina/vitrina.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const reducido = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reducido).toMatch(/\.vitrina \.vit-punto::after \{ transition: opacity 160ms ease-out; \}/);
   });
 
   it("con movimiento reducido no hay cartas que vuelan: un fundido corto, sin chispas ni seguimiento del dedo", () => {

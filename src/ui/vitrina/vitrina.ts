@@ -160,6 +160,8 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
   const posicion = (g: Game): string => T[getLang()].vitrinaPosicion(nombre(g), juegos.indexOf(g) + 1, juegos.length);
 
   let vivo = true;
+  /** Mientras se elige desde la vitrina: el aviso del cambio vuelve a pintarla en el medio, y ese repintado no manda. */
+  let eligiendo = false;
   let actual: Game | null = null;
   let saliendo: HTMLElement | null = null;
   let relojSalida = 0;
@@ -199,6 +201,9 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
     const b = nuevo("button", "vit-punto");
     b.type = "button";
     b.dataset.juego = g;
+    // Fuera del orden de Tab: con la vitrina enfocada las flechas del teclado hacen lo mismo, y siete paradas más alejaban la
+    // tecla de sellar. Se siguen tocando y el lector los sigue nombrando.
+    b.tabIndex = -1;
     b.addEventListener("click", () => ir(g), en);
     return b;
   });
@@ -275,6 +280,22 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
     const trans = cs?.transform;
     el.style.setProperty("--vit-desde-t", trans && trans !== "none" ? trans : "none");
     el.style.setProperty("--vit-desde-o", cs?.opacity || "1");
+  }
+
+  /**
+   * El nombre, la frase y el brillo de una carta que se va mientras todavía entraba: quedan donde iban y se van con ella. Sin
+   * esto, al sacarle la entrada, el nombre que todavía caía aparecía de golpe en su lugar y el brillo se cortaba en seco. Lo que
+   * ya terminó de entrar no se toca: el nombre ya está en su lugar y el brillo, apagado.
+   */
+  function congelarPartes(c: HTMLElement): void {
+    if (typeof getComputedStyle !== "function") return;
+    for (const el of c.querySelectorAll<HTMLElement>(".vit-nombre, .vit-frase, .vit-brillo")) {
+      if (!el.getAnimations?.().some((a) => a.playState === "running")) continue;
+      const cs = getComputedStyle(el);
+      el.style.opacity = cs.opacity || "1";
+      el.style.transform = cs.transform && cs.transform !== "none" ? cs.transform : "none";
+      el.style.animation = "none";
+    }
   }
 
   /**
@@ -361,6 +382,7 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
     if (vieja) {
       // Si venía entrando (o siguiendo al dedo), sale desde donde está y no vuelve primero al centro.
       congelar(vieja);
+      congelarPartes(vieja);
       vieja.classList.remove("vit-actual", "vit-entra", "vit-funde");
       vieja.classList.add("vit-quitando", suave ? "vit-funde" : "vit-sale");
       vieja.dataset.dir = lado;
@@ -379,9 +401,21 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
     programarAdelanto();
   }
 
+  /**
+   * Elige y muestra lo que quedó elegido, del lado de la flecha y anunciándolo. En la ficha, elegir avisa el cambio en el momento
+   * y la ficha refresca la vitrina antes de que elegir vuelva: ese refresco no sabe hacia dónde se pasó ni anuncia, así que
+   * mientras dura no hace nada y manda lo de acá.
+   */
   function elegirY(g: Game, dir: 1 | -1): void {
-    op.elegir(g);
+    eligiendo = true;
+    try {
+      op.elegir(g);
+    } finally {
+      eligiendo = false;
+    }
     mostrar(op.elegido(), dir, true);
+    pintarPuntos();
+    pintarTextos();
   }
 
   /** Si se puede elegir desde la vitrina ahora. Si no, de paso pone las flechas y los puntitos como apagados. */
@@ -405,7 +439,7 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
   }
 
   function refrescar(): void {
-    if (!vivo) return;
+    if (!vivo || eligiendo) return;
     const g = op.elegido();
     if (g !== actual) mostrar(g, juegos.indexOf(g) < juegos.indexOf(actual ?? g) ? -1 : 1, false);
     else pintarPuntos();

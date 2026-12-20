@@ -1,7 +1,9 @@
 /* La vitrina de juegos (#626, src/ui/vitrina/vitrina.ts): el juego elegido en una carta, con flechas a los costados y
    puntitos abajo. Solo se anima transform y opacity. El cambio entero dura menos de medio segundo. Los colores son los de la
    marca y los del tema: el texto va sobre una sombra oscura de la portada, así se lee igual en los dos temas. */
-.vitrina { position: relative; isolation: isolate; user-select: none; -webkit-user-select: none; }
+/* Se mide por su caja (container-type) para dar a la frase los renglones que entran según el alto. Todo lo de adentro va encima
+   (position: absolute), así que medirla así no le cambia el tamaño. */
+.vitrina { position: relative; isolation: isolate; user-select: none; -webkit-user-select: none; container-type: size; }
 /* El foco va por fuera de la carta, sobre la hoja, como el de los campos de la ficha: encima de la portada se perdía en la sombra
    de abajo (tema claro) o en las portadas claras de arriba (tema oscuro). */
 .vitrina:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
@@ -27,13 +29,17 @@ body[data-vista="app"]:not([data-stand="1"]) main #sec-participants .ficha-escen
 html[data-theme="dark"] .vitrina .sel-osc { display: block; }
 html[data-theme="dark"] .vitrina .sel-cla { display: none; }
 /* La sombra de abajo, para que el nombre y la frase se lean sobre cualquier portada. */
-.vitrina .vit-carta::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to top, rgba(12, 8, 20, 0.9) 0%, rgba(12, 8, 20, 0.6) 40%, rgba(12, 8, 20, 0) 68%); }
+.vitrina .vit-carta::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to top, rgba(12, 8, 20, 0.92) 0%, rgba(12, 8, 20, 0.72) 42%, rgba(12, 8, 20, 0) 78%); }
 
-/* El nombre grande y la frase de cómo se juega, entre las flechas y arriba de los puntitos. */
-.vitrina .vit-pie { position: absolute; left: 66px; right: 66px; bottom: 46px; z-index: 2; color: #fff; text-align: center; }
-.vitrina .vit-nombre { display: block; font-size: 26px; font-weight: 900; line-height: 1.1; letter-spacing: -0.01em; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55); }
-/* La frase, en dos renglones como mucho: una regla larga no sube por encima de la carta ni empuja el nombre fuera de la sombra. */
-.vitrina .vit-frase { display: -webkit-box; margin-top: 4px; font-size: 16px; font-weight: 600; line-height: 1.25; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* El nombre grande y la frase de cómo se juega, de lado a lado, debajo de las flechas y arriba de los puntitos. Un halo oscuro
+   detrás de las letras las separa de una portada clara aunque la sombra de abajo no llegue. */
+.vitrina .vit-pie { position: absolute; left: 14px; right: 14px; bottom: 46px; z-index: 2; color: #fff; text-align: center; }
+.vitrina .vit-nombre { display: block; font-size: 26px; font-weight: 900; line-height: 1.1; letter-spacing: -0.01em; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 14px rgba(12, 8, 20, 0.85); }
+/* La frase es la regla entera de la tarjeta del show, y dice quién gana: se lee completa. Según el alto de la escena, la
+   frase tiene un tope de renglones y las flechas suben lo justo para quedar arriba del pie, nunca encima (vitrina.test.ts hace
+   la cuenta). El pie ocupa 46 px de los puntitos, 33 del nombre y 18,75 por renglón, y la flecha 50 más 4 de aire: con L
+   renglones, la flecha no baja de 100% menos 133 px y L renglones. */
+.vitrina .vit-frase { display: -webkit-box; margin-top: 4px; font-size: 15px; font-weight: 600; line-height: 1.25; text-shadow: 0 1px 8px rgba(12, 8, 20, 0.9); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
 
 /* El brillo que recorre la carta nueva de lado a lado. */
 .vitrina .vit-brillo { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transform: translateX(-120%); background: linear-gradient(105deg, rgba(255, 255, 255, 0) 35%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0) 65%); }
@@ -58,7 +64,7 @@ html[data-theme="dark"] .vitrina .sel-cla { display: none; }
 .vitrina .vit-apura { animation: vit-apura 100ms linear both; }
 
 /* Las flechas: grandes, con el borde y la sombra de la marca. Al tocarlas se hunden y vuelven. */
-.vitrina .vit-flecha { position: absolute; top: 50%; z-index: 3; display: flex; align-items: center; justify-content: center; width: 50px; min-width: 50px; height: 50px; min-height: 50px; margin-top: -40px; padding: 0; border: 3px solid var(--ink); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: var(--sh-sm); cursor: pointer; --ico-lado: 26px; }
+.vitrina .vit-flecha { position: absolute; top: min(50% - 40px, 100% - 208px); z-index: 3; display: flex; align-items: center; justify-content: center; width: 50px; min-width: 50px; height: 50px; min-height: 50px; padding: 0; border: 3px solid var(--ink); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: var(--sh-sm); cursor: pointer; --ico-lado: 26px; }
 .vitrina .vit-ant { left: 10px; }
 .vitrina .vit-sig { right: 10px; }
 .vitrina .vit-sig::before { transform: scaleX(-1); }
@@ -66,6 +72,19 @@ html[data-theme="dark"] .vitrina .sel-cla { display: none; }
 .vitrina .vit-flecha.vit-golpe { animation: vit-golpe 200ms ease-out; }
 .vitrina .vit-flecha[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .vitrina .vit-flecha:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+/* Los tramos de alto de la frase y las flechas (ver el pie): van después de la regla de las flechas para ganarle. */
+@container (max-height: 329px) {
+  .vitrina .vit-frase { -webkit-line-clamp: 3; line-clamp: 3; }
+  .vitrina .vit-flecha { top: min(50% - 40px, 100% - 190px); }
+}
+@container (max-height: 249px) {
+  .vitrina .vit-frase { -webkit-line-clamp: 2; line-clamp: 2; }
+  .vitrina .vit-flecha { top: min(50% - 40px, 100% - 171px); }
+}
+@container (max-height: 209px) {
+  .vitrina .vit-frase { -webkit-line-clamp: 1; line-clamp: 1; }
+  .vitrina .vit-flecha { top: min(50% - 40px, 100% - 152px); }
+}
 
 /* Los puntitos: dicen en cuál se está y se pueden tocar. Cada uno es un blanco de 44 px. */
 .vitrina .vit-puntos { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; }
@@ -104,4 +123,5 @@ html[data-theme="dark"] .vitrina .sel-cla { display: none; }
   .vitrina .vit-entra[data-dir] { animation: vit-aparece-suave 160ms ease-out both; }
   .vitrina .vit-sale[data-dir] { animation: vit-se-va-suave 160ms ease-out both; }
   .vitrina .vit-flecha:active { transform: none; }
+  .vitrina .vit-punto::after { transition: opacity 160ms ease-out; }
 }
