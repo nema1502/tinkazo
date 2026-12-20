@@ -18,6 +18,7 @@ import { premioDelResumen, premiosEscritos } from "./premios-escritos";
 import { botonDelMomento, momentoActual } from "./momentos/momentos";
 import { numeroDe, TITULO_DE } from "./momentos/regla";
 import { lugarRecienVisto } from "./orden-de-premios";
+import { SALA_EN_CAMINO, TAPA_LA_SALA } from "./tapa-la-sala";
 
 /**
  * Lo que sigue: que en cada paso se vea cuál es la acción principal.
@@ -59,8 +60,8 @@ interface Toca {
   premio: { texto: string; detalleCon: (premio: string) => string } | null;
 }
 
-/** Los textos que tapan toda la página: con uno abierto la barra se va. */
-const SUPERPUESTOS = ".modal-back, .cuenta-lista, .game-card, .cortina, .espera, .sala, .stand-sala.grande";
+/** Lo que tapa toda la página: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla grande en camino) y lo suyo. */
+const SUPERPUESTOS = `${TAPA_LA_SALA}, .modal-back, .cuenta-lista`;
 
 let segundos: () => number = () => 0;
 let listo = false;
@@ -593,7 +594,7 @@ export function initSiguiente(opciones: { segundos: () => number }): void {
   });
   descubreLista.observe(document.body, { childList: true, subtree: true });
   // Ventanas, tarjeta y cortina se agregan al cuerpo; el estadio es fijo y cambia de estilo.
-  general.observe(document.body, { childList: true, attributes: true, attributeFilter: ["data-vista", "data-tab", "data-sesion", "data-ensayo", "data-stand"] });
+  general.observe(document.body, { childList: true, attributes: true, attributeFilter: ["data-vista", "data-tab", "data-sesion", "data-ensayo", "data-stand", SALA_EN_CAMINO] });
   general.observe($("stadium"), { attributes: true, attributeFilter: ["style"] });
   // La lista cambia sin que nadie toque el sello: pasar de 1 a 2 nombres es pasar de paso.
   general.observe($("names"), { childList: true });

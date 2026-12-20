@@ -44,6 +44,11 @@ export interface EnlaceMostrado {
    */
   v?: number;
   /**
+   * 1 si el enlace nació con la marca de que la sala ya mostró quién gana (el QR del resultado en grande, `pantalla.ts`):
+   * sus celulares no esperan el toque de Guardar el sorteo, y `seguirMarcando` lo cuenta como marcado sin releerlo.
+   */
+  f?: 1;
+  /**
    * Cuándo se creó (ms), si lo armó el QR del resultado para quien llega tarde (`enlaceQueSigueALaSala` en `pantalla.ts`):
    * el servicio deja reescribirlo solo hasta `REESCRIBIR_HASTA_MS` desde ahí.
    */

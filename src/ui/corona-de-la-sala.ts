@@ -121,9 +121,12 @@ export interface OpcionesDelSeguimiento extends OpcionesDeLaCorona {
 export function seguirMarcando(sello: { raffleId?: bigint }, op: OpcionesDelSeguimiento): Seguimiento {
   const dormir = op.dormir ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const ahora = op.ahora ?? (() => Date.now());
-  const marcados = new Set<string>();
-  const noSeDejan = new Set<string>();
-  const enlaces = (): { id: string; cambia: boolean }[] => delSello(sello)?.enlaces ?? [];
+  const marcados = op.marcados ?? new Set<string>();
+  const noSeDejan = op.noSeDejan ?? new Set<string>();
+  const enlaces = (): { id: string; cambia: boolean; f?: 1 }[] => delSello(sello)?.enlaces ?? [];
+  // Un enlace que nació con la marca de la sala ya coronó: no hace falta releerlo para contar la corona. Con lugares por
+  // mostrar sí se relee, porque la marca no dice los lugares nuevos (issue 621).
+  if (op.lugares === undefined) for (const e of enlaces()) if (e.f === 1) marcados.add(e.id);
   const faltan = (): boolean => enlaces().some((e) => e.cambia && !marcados.has(e.id) && !noSeDejan.has(e.id));
   const todos = (): boolean => enlaces().length > 0 && enlaces().every((e) => marcados.has(e.id));
   const listo = (async () => {

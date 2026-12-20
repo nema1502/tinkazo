@@ -104,6 +104,57 @@ describe("el paso que la barra deja a la vista de la hoja de estilos", () => {
   });
 });
 
+describe("con la pantalla grande en camino", () => {
+  it("la barra no sale, y vuelve cuando se cierra el hueco", async () => {
+    // `performance.now` también es de mentira: la demora de la barra lo mide con él.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
+    try {
+      let alVer: (entradas: Array<{ isIntersecting: boolean; intersectionRatio: number }>) => void = () => undefined;
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          constructor(cb: typeof alVer) {
+            alVer = cb;
+          }
+          observe(): void {}
+          unobserve(): void {}
+          disconnect(): void {}
+        },
+      );
+      document.body.dataset.vista = "app";
+      document.body.dataset.tab = "nuevo";
+      delete document.body.dataset.demo;
+      document.body.innerHTML =
+        `<div id="stadium" style="display:none"></div><div id="winner-box" style="display:none"></div>` +
+        `<ol id="pasos">${[1, 2, 3, 4].map((n) => `<li data-paso="${n}"><span class="p-n"></span><span class="p-e"></span></li>`).join("")}</ol>` +
+        `<div id="names"></div><button id="btn-pegar" type="button">Pegar lista</button><button id="btn-freeze" type="button"></button><button id="btn-draw" type="button"></button>` +
+        `<div id="again-row" style="display:none"><button id="btn-again-sin" type="button"></button></div><button id="btn-proof" type="button"></button>` +
+        `<input id="prize" /><div id="prize-chips"></div><section id="sec-participants"></section>` +
+        `<div id="siguiente"><p id="sig-paso"></p><button id="sig-btn" type="button"></button></div><div id="sig-aviso"></div>`;
+      initSiguiente({ segundos: () => 0 });
+      const barra = document.getElementById("siguiente") as HTMLElement;
+      // Control positivo: sin la marca, la barra sale pasada la demora.
+      alVer([{ isIntersecting: false, intersectionRatio: 0 }]);
+      // El reloj de mentira arranca en cero y la demora se mide desde ahí: se avanza de sobra para que venza.
+      await vi.advanceTimersByTimeAsync(800);
+      expect(barra.classList.contains("on")).toBe(true);
+      // Con la marca, la barra se va y no vuelve a salir aunque pase el tiempo.
+      document.body.setAttribute("data-sala-en-camino", "");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(barra.classList.contains("on")).toBe(false);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(barra.classList.contains("on")).toBe(false);
+      // Se cierra el hueco: vuelve a salir.
+      document.body.removeAttribute("data-sala-en-camino");
+      await vi.advanceTimersByTimeAsync(400);
+      expect(barra.classList.contains("on")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("con el paso «Dejá tu cuenta lista» abierto", () => {
   it("la barra de lo que sigue no se ve: el paso tapa todo y tiene su propia acción", async () => {
     let alVer: (entradas: Array<{ isIntersecting: boolean; intersectionRatio: number }>) => void = () => undefined;

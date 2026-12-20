@@ -294,6 +294,17 @@ describe("no tapa nada y se puede cerrar", () => {
     await vi.waitFor(() => expect(cinta()).not.toBeNull());
   });
 
+  it("con la pantalla grande en camino espera, y aparece cuando se cierra el hueco", async () => {
+    document.body.innerHTML = `<main></main>`;
+    document.body.setAttribute("data-sala-en-camino", "");
+    hayOtra();
+    fallaVite();
+    await asentar();
+    expect(cinta()).toBeNull();
+    document.body.removeAttribute("data-sala-en-camino");
+    await vi.waitFor(() => expect(cinta()).not.toBeNull());
+  });
+
   it("tiene un botón para cerrarla, de al menos 44 px, en los dos idiomas", async () => {
     hayOtra();
     fallaVite();

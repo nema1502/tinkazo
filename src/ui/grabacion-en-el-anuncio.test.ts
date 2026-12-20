@@ -34,6 +34,7 @@ const h = vi.hoisted(() => ({
   espectadores: false,
   corona: vi.fn(),
   todosMarcados: false,
+  coronaListo: Promise.resolve() as Promise<void>,
   /** El resultado de la página falla una vez al mostrarse. */
   logoFalla: false,
   entradas: [] as { listHash: string; round: number; porGrabar?: boolean }[],
@@ -108,7 +109,7 @@ vi.mock("./espectadores-de-la-sala", async (orig) => {
 vi.mock("./corona-de-la-sala", () => ({
   seguirMarcando: (...a: unknown[]) => {
     h.corona(...a);
-    return { todos: () => h.todosMarcados, listo: Promise.resolve() };
+    return { todos: () => h.todosMarcados, listo: h.coronaListo };
   },
 }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
@@ -139,6 +140,11 @@ vi.mock("../enlace-corto", () => ({
   ponerLogoDeRuta: () => undefined,
   rutaDe: () => "",
 }));
+
+/** Deja correr lo que está pendiente (promesas y una vuelta de la cola) sin esperar un tiempo fijo. */
+async function dejarCorrer(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 0));
+}
 
 const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
 const TX = "cd".repeat(32);
@@ -192,6 +198,7 @@ beforeEach(() => {
   h.espectadores = false;
   h.corona.mockReset();
   h.todosMarcados = false;
+  h.coronaListo = Promise.resolve();
   h.logoFalla = false;
   h.entradas = [];
   location.hash = "";
@@ -652,5 +659,57 @@ describe("con la billetera propia, pasar a otro sorteo sin guardarlo", () => {
     d.newDraw("otraLista");
     await new Promise((r) => setTimeout(r, 300));
     expect(document.getElementById("grab-anterior")).toBeNull();
+  });
+});
+
+describe("la línea de la billetera con celulares mirando (issue 621)", () => {
+  it("se repinta cuando terminan de marcarse los enlaces: deja de decir que los celulares esperan", async () => {
+    let resolver: () => void = () => undefined;
+    h.coronaListo = new Promise<void>((r) => (resolver = r));
+    h.sesion = { address: "GAAA", aMano: true };
+    h.espectadores = true;
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabEnLaPagina));
+    await vi.waitFor(() => expect(h.corona).toHaveBeenCalledTimes(1));
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobarCelulares));
+    h.todosMarcados = true;
+    resolver();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobar));
+  });
+
+  it("con el show de Siguiente premio en marcha, la línea no cambia ni se anuncia, y al cerrar se repinta", async () => {
+    let resolver: () => void = () => undefined;
+    h.coronaListo = new Promise<void>((r) => (resolver = r));
+    h.sesion = { address: "GAAA", aMano: true };
+    h.espectadores = true;
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabEnLaPagina));
+    await vi.waitFor(() => expect(h.corona).toHaveBeenCalledTimes(1));
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobarCelulares));
+    // La sala vuelve a mirar un show (el del premio que sigue): la línea no se repinta ni se anuncia.
+    const estadio = document.getElementById("stadium") as HTMLElement;
+    estadio.style.display = "block";
+    h.todosMarcados = true;
+    resolver();
+    await dejarCorrer();
+    expect(grab().textContent).toBe(T.es.grabAprobarCelulares);
+    expect(grab().getAttribute("aria-live")).toBe("off");
+    // Al cerrar el show, la línea dice lo que pasa ahora y la región vuelve a hablar.
+    estadio.style.display = "none";
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobar));
+    expect(grab().getAttribute("aria-live")).toBe("polite");
+  });
+});
+
+describe("textos del aviso del sorteo anterior (issue 621)", () => {
+  it("el botón del aviso y el de Mis sorteos dicen lo mismo en español y en inglés", () => {
+    expect(T.es.grabAnteriorIr).toBe(T.es.pendienteGrabarBtn);
+    expect(T.en.grabAnteriorIr).toBe(T.en.pendienteGrabarBtn);
   });
 });

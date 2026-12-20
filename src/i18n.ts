@@ -1457,9 +1457,10 @@ export const T: Record<Lang, Dict> = {
     // Lo mismo, cuando hay celulares mirando que todavía no se enteraron (`corona-de-la-sala.ts`): lo muestran cuando se guarde.
     grabAprobarCelulares: "El ganador ya salió y no cambia. Tocá Guardar el sorteo y aprobalo en tu billetera, así lo ven también los celulares.",
     // Lo que esperaba al cierre del anuncio es de un sorteo que ya no está en pantalla (se pasó a otro premio): un aviso
-    // arriba de la lista, con el botón a Mis sorteos, que lo tiene por guardar (`draw.ts`, issue 573).
+    // arriba de la lista, con el botón a Mis sorteos, que lo tiene por guardar (`draw.ts`, issue 573). El botón se llama
+    // igual que el de Mis sorteos (`pendienteGrabarBtn`), adonde lleva (issue 621).
     grabAnterior: "El sorteo de antes quedó sin guardar. Su ganador no cambia.",
-    grabAnteriorIr: "Guardarlo en Mis sorteos",
+    grabAnteriorIr: "Guardarlo ahora",
     // Suelto, "No está" se leía en el proyector como que la persona no estaba (evaluación crítica de experiencia, hallazgo 8).
     ausenteBtn: "¿No está?",
     ausenteBtnCorto: "No está",
@@ -4957,7 +4958,7 @@ export const T: Record<Lang, Dict> = {
     grabAprobar: "The winner is out and won't change. To save it, tap Save the draw and approve it in your wallet.",
     grabAprobarCelulares: "The winner is out and won't change. Tap Save the draw and approve it in your wallet so the phones show it too.",
     grabAnterior: "The previous draw wasn't saved yet. Its winner won't change.",
-    grabAnteriorIr: "Save it in My draws",
+    grabAnteriorIr: "Save it now",
     ausenteBtn: "Not here?",
     ausenteBtnCorto: "Not here",
     winnersOtros: "The other {n} winners, in order", winnersCadaUno: "Each one takes home:",

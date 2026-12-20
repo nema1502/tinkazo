@@ -54,7 +54,7 @@ import { app, hayCadenaEnElShow, paceSeconds } from "../state";
 import { t } from "../i18n";
 import { ponerEtiquetas } from "../equipos/etiquetas";
 import type { Registro } from "../protocol/verificacion";
-import { abrirEspectador, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
+import { abrirEspectador, enlaceEspectador, MIRAR_LA_SALA_HASTA_MS, MIRAR_LA_SALA_TOTAL_MS, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 import { LARGA_IGUAL_TRAS_MS, horaDeLaTarjeta, juegoDelCelular, segundosDelJuego } from "./espectador-regla";
 import { juegoTrasLaLlegada } from "../arranque-del-show";
 
@@ -66,11 +66,11 @@ const datos = (extra: Partial<DatosEspectador> = {}): DatosEspectador => ({ r: R
 const semilla = (): string => bytesToHex(randomnessOf(h.firma));
 const ganadores = (): number[] => select(hexToBytes(semilla()), listHash(NOMBRES), NOMBRES.length, 1);
 
-function registro(o: { grabado?: boolean; winners?: number[] } = {}): Registro {
+function registro(o: { grabado?: boolean; winners?: number[]; numWinners?: number } = {}): Registro {
   return {
     wasm: "w",
     siguiente: 100,
-    sello: { id: "42", organizer: "GAAA", listHash: bytesToHex(listHash(NOMBRES)), count: NOMBRES.length, numWinners: 1, round: R, sealedAt: 1, meta: "Una polera", drawn: !!o.grabado },
+    sello: { id: "42", organizer: "GAAA", listHash: bytesToHex(listHash(NOMBRES)), count: NOMBRES.length, numWinners: o.numWinners ?? 1, round: R, sealedAt: 1, meta: "Una polera", drawn: !!o.grabado },
     resultado: o.grabado ? { raffleId: "42", round: R, signature: h.firma, randomness: semilla(), winners: o.winners ?? ganadores(), drawnAt: 2 } : null,
   };
 }
@@ -440,7 +440,8 @@ describe("la sala que guarda con el toque de quien organiza, después del anunci
     expect(capa().textContent).toContain(t("espNoCoincide"));
   });
 
-  it("relee su enlace cada 4 a 6 s los primeros dos minutos, después más espaciado, y a los quince minutos deja de leerlo", async () => {
+  it("una sala que solo contesta lo mismo no cuenta como viva: deja de leer a los quince minutos", async () => {
+    // El enlace sigue en el servicio aunque la sala no esté: que conteste con lo mismo no prueba que siga viva.
     const releer = vi.fn(async () => ({ ruta: ruta(datos()), n: 1, version: '"1"', cambia: true }));
     abrir(datos(), { ref, releer, leer: async () => registro() });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
@@ -453,12 +454,92 @@ describe("la sala que guarda con el toque de quien organiza, después del anunci
     await vi.advanceTimersByTimeAsync(2 * 60_000);
     // Los dos minutos que siguen, con la pausa que crece hasta un minuto: unas pocas lecturas.
     expect(releer.mock.calls.length - antes - rapido).toBeLessThanOrEqual(5);
-    await vi.advanceTimersByTimeAsync(14 * 60_000);
+    // A los quince minutos sin señal de vida de la sala, deja de leerlo aunque el enlace siga contestando.
+    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS + 2 * 60_000);
     const alTope = releer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     expect(releer.mock.calls.length).toBe(alTope);
-    expect(alTope - antes).toBeLessThanOrEqual(50);
     expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("con la sala viva, que reescribe su enlace, sigue leyendo pasado el tope relativo y corta en el tope absoluto", async () => {
+    let contador = 1;
+    const releer = vi.fn(async () => ({ ruta: ruta(datos()), n: contador++, version: `"${contador}"`, cambia: true }));
+    abrir(datos(), { ref, releer, leer: async () => registro() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    // Pasado el tope relativo de quince minutos, la sala sigue reescribiendo: sigue leyendo.
+    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS + 5 * 60_000);
+    const vivas = releer.mock.calls.length;
+    expect(vivas).toBeGreaterThan(10);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(releer.mock.calls.length).toBeGreaterThan(vivas);
+    // En el tope absoluto de dos horas corta igual, aunque la sala siga reescribiendo.
+    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_TOTAL_MS);
+    const alTope = releer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(releer.mock.calls.length).toBe(alTope);
+    expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("una sala que suma lugares en su enlace cuenta como viva aunque su contador no suba", async () => {
+    const inicio = Date.now();
+    // El contador del enlace queda fijo en 1: lo único que cambia son los lugares, uno cada tres minutos.
+    const lugares = (): number => Math.min(6, 1 + Math.floor((Date.now() - inicio) / 180_000));
+    // `c: 1` mantiene la espera de la corona (no la de los premios de a uno) para mirar esta señal.
+    // El sello de la cadena tiene los mismos premios que el enlace, o la vista los daría por distintos.
+    const reg6 = (): Registro => registro({ numWinners: 6 });
+    const releer = vi.fn(async () => ({ ruta: ruta(datos({ w: 6, c: 1, l: lugares() })), n: 1, version: `"${lugares()}"`, cambia: true }));
+    abrir(datos({ w: 6, c: 1 }), { ref, releer, leer: async () => reg6() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    // Pasados los quince minutos sin señal habría dejado de leer; con lugares nuevos sigue leyendo.
+    await vi.advanceTimersByTimeAsync(14 * 60_000);
+    const antes = releer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(releer.mock.calls.length).toBeGreaterThan(antes);
+    expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("un enlace de otro sorteo no reinicia el plazo de la sala viva", async () => {
+    let contador = 1;
+    const releer = vi.fn(async () => ({
+      ruta: ruta(datos({ n: [...NOMBRES, "Gaby"] })),
+      n: contador++,
+      version: `"${contador}"`,
+      cambia: true,
+    }));
+    abrir(datos(), { ref, releer, leer: async () => registro() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    // Aunque el contador del enlace suba, el enlace es de otro sorteo: a los quince minutos deja de leer.
+    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS + 2 * 60_000);
+    const alTope = releer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(releer.mock.calls.length).toBe(alTope);
+    expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("si la sala marca después de mucho rato, el celular que retiene sigue leyendo su enlace y suelta el final (issue 621)", async () => {
+    const MARCA = NACE + 22 * 60_000;
+    let contador = 1;
+    const releer = vi.fn(async () => {
+      const marco = Date.now() >= MARCA;
+      // Mientras espera, la sala sigue viva: reescribe su enlace y el contador sube.
+      return { ruta: ruta(datos(marco ? { f: 1 } : {})), n: contador++, version: marco ? '"9"' : `"${contador}"`, cambia: true };
+    });
+    abrir(datos(), { ref, releer, leer: async () => registro() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    // Más de quince minutos reteniendo y la sala todavía no marcó: sigue leyendo porque da señal de vida.
+    await vi.advanceTimersByTimeAsync(16 * 60_000);
+    const lecturas = releer.mock.calls.length;
+    expect(lecturas).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(releer.mock.calls.length).toBeGreaterThan(lecturas);
+    // La sala marca a los 22 minutos; el celular lo lee y suelta su final.
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(h.soltar).toHaveBeenCalledTimes(1);
   });
 
   it("la marca sola no alcanza: sin ver en la cadena el sello de esta lista, no suelta nada", async () => {

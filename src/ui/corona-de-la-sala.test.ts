@@ -231,6 +231,38 @@ describe("si una tanda no alcanza, la sala vuelve a probar mientras no se guarde
     aviso.mockRestore();
   });
 
+  it("un enlace que nació con la marca de la sala ya cuenta como marcado sin volver a leerlo (issue 621)", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", { ...ENLACE, f: 1 });
+    const releer = vi.fn(async () => null);
+    const s = seguirMarcando(SELLO, { releer, seguir: () => true, ahora: () => 0, dormir: async () => undefined });
+    expect(s.todos()).toBe(true);
+    await s.listo;
+    expect(releer).not.toHaveBeenCalled();
+  });
+
+  it("con lugares por mostrar, un enlace con la marca igual se relee y no cuenta hasta tener esos lugares", async () => {
+    const TRES: DatosEspectador = { ...DATOS, w: 3 };
+    anotarQrMostrado(SELLO, "race", "normal", { ...ENLACE, f: 1 });
+    let resolver: (v: { ruta: string; n: number; version: string; cambia: boolean }) => void = () => undefined;
+    const releer = vi.fn(() => new Promise<{ ruta: string; n: number; version: string; cambia: boolean }>((r) => (resolver = r)));
+    const actualizar = vi.fn(async () => ({ ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    const s = seguirMarcando(SELLO, {
+      releer,
+      actualizar: actualizar as never,
+      seguir: () => true,
+      lugares: 2,
+      ahora: () => 0,
+      dormir: async () => undefined,
+    });
+    expect(s.todos()).toBe(false);
+    await Promise.resolve();
+    expect(releer).toHaveBeenCalledTimes(1);
+    resolver({ ruta: ruta({ ...TRES, f: 1, l: 2 }), n: 2, version: '"2"', cambia: true });
+    expect(s.todos()).toBe(false);
+    await s.listo;
+    expect(s.todos()).toBe(true);
+  });
+
   it("un enlace que no se deja cambiar no se vuelve a probar, y la sala sabe que no todos se enteraron", async () => {
     anotarQrMostrado(SELLO, "race", "normal", ENLACE);
     anotarQrMostrado(SELLO, "race", "normal", { ...ENLACE, id: "Zz99Yy88", cambia: false });
