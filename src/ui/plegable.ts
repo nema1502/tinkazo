@@ -34,7 +34,9 @@ function plegarElResultado(): void {
   resumen.textContent = t("masResultado");
   const botones = document.createElement("div");
   botones.className = "row";
-  botones.append(otra, copiar, correo);
+  // Debajo de Cambiar lista, la línea que dice qué hace (issue 624).
+  const dice = document.getElementById("again-nueva-dice");
+  botones.append(otra, ...(dice ? [dice] : []), copiar, correo);
   // Ver el registro, el sello, el QR para ver en vivo, pasar a Oficial y opinar, cada uno con su lógica de cuándo se ve. En la demostración
   // no hay Más: la opinión y la historia se quedan a la vista, en su lugar.
   const demo = new URLSearchParams(location.search).has("demo");

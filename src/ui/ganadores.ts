@@ -185,7 +185,12 @@ export function fijarGanadores(si: boolean): void {
 export function fijarPorCampana(si: boolean): void {
   deCampana = si;
   aplicarBloqueo();
+  // La lista se vuelve a pintar (participants.ts): con la cantidad fijada, lo que se dice de ella cambia (issue 624).
+  campo()?.dispatchEvent(new CustomEvent(CAMPANA_FIJA));
 }
+
+/** El aviso de que una campaña fijó o soltó la cantidad, en el campo de cuántos ganan. */
+export const CAMPANA_FIJA = "tinkazo:campana-fija";
 
 /** Si la cantidad está fija por una campaña. */
 export const fijoPorCampana = (): boolean => deCampana;

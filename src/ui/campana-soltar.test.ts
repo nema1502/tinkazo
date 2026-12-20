@@ -38,12 +38,12 @@ describe("soltar para sellar de nuevo", () => {
     expect(h.newDraw).not.toHaveBeenCalled();
   });
 
-  it("con el sorteo ya hecho en pantalla, usa el camino de Usar otra lista", async () => {
+  it("con el sorteo ya hecho en pantalla, usa el camino del sello rechazado: no anota a nadie como ganador (issue 624)", async () => {
     const { app, soltarParaSellarDeNuevo } = await modulos();
     app.frozen = SELLO as never;
     app.drawn = { beacon: {}, winners: [0] } as never;
     await soltarParaSellarDeNuevo();
-    expect(h.newDraw).toHaveBeenCalledWith("otraLista");
+    expect(h.newDraw).toHaveBeenCalledWith("rechazado");
     expect(h.unfreeze).not.toHaveBeenCalled();
   });
 

@@ -34,6 +34,8 @@ import { pintarQrDelComprobante } from "./qr";
 import { usePixi } from "../games/engine";
 import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo, marcarShow, pintarNotaDelJuego, rotarJuego, secondsToRound, unfreeze } from "./freeze";
 import { listaVinoDeLuma, setList } from "./participants";
+import { anotarQuienesGanaron, cuentaParaYaGanaron, olvidarQuienesGanaron } from "./ya-ganaron";
+import { alSoltarElCambio, mostrarListaNueva, quedoDeCambiarLaLista, sinSoltarElCambio } from "./lista-nueva";
 import { CARD_SECONDS, type GameCard, showGameCard } from "./gamecard";
 import { actualizarPaso, verError } from "./siguiente";
 import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
@@ -69,6 +71,15 @@ import { esListaDeEquipos, etiquetaConCuenta, etiquetaDe, hayEtiquetas, nombresD
  * no hay lista sellada, y entonces las frases miran el cuadro.
  */
 const selladaEsDeEquipos = (): boolean | undefined => (app.frozen ? esListaDeEquipos(app.frozen.names) : undefined);
+
+// Quienes ganaron se recuerdan por red y por cuenta (issue 624, `ya-ganaron.ts`): la cuenta es la de la sesión de ahora.
+cuentaParaYaGanaron(() => {
+  try {
+    return currentSession()?.address ?? null;
+  } catch {
+    return null;
+  }
+});
 import { ponerNombresEnteros } from "../games/nombres-enteros";
 import { pagosActivos } from "../stellar/pagos-bandera";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
@@ -1092,6 +1103,8 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   anotarEnMisSorteos(g, { porGrabar: false, noCoincide: true });
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
+  // Issue 624: si el resultado ya se había cerrado, sus ganadores quedaron anotados (`showAgain`). En duda no ganó nadie.
+  olvidarQuienesGanaron(quienesSalieron().map(([nombre]) => nombre), selloDeAhora());
   apagarCompartir();
   // Con lugares sin mostrar, «Usar otra lista» estaba guardada: ahora es la salida (`quedanSinMostrar`).
   if ($("again-row").style.display !== "none") showAgain();
@@ -2481,6 +2494,39 @@ function sinGanadores(): string[] {
 }
 
 /**
+ * Quiénes salieron en el resultado a la vista, por persona y sin repetidos, cada uno con su nombre en la lista y como lo dice
+ * la pantalla: con equipos, el nombre del equipo, y una línea de persona sin nombre, su lugar en la lista sellada. Sin la
+ * bandera de los modos ni `?modo=`, quien salió es la línea que salió.
+ */
+function quienesSalieron(): [nombre: string, dicho: string][] {
+  const { frozen, drawn } = app;
+  if (!frozen || !drawn) return [];
+  const porPersona = modesVisible();
+  const elNombre = (n: string): string => (porPersona ? nombreDePersona(n) : n);
+  const salieron = [...new Set(drawn.winners.map((i) => frozen.names[i] ?? "").filter(Boolean).map(elNombre))];
+  const dichas = paraMostrar(frozen.names);
+  const lugares = new Map(frozen.names.flatMap((n, i): [string, string][] => (esLineaDePersona(n) ? [[n, dichas[i] ?? n]] : [])));
+  return salieron.map((n): [string, string] => [n, lugares.get(n) ?? etiquetaDe(n)]);
+}
+
+/**
+ * Qué sorteo es el resultado a la vista, para lo anotado de quienes ganaron (`ya-ganaron.ts`): la huella de la lista sellada y
+ * la ronda. Devolver a quienes salieron en este sello olvida solo lo que ganaron en él.
+ */
+const selloDeAhora = (): string => (app.frozen && app.drawn ? `${app.frozen.listHash}:${app.drawn.beacon.round}` : "");
+
+/** Lo mismo, solo como lo dice la pantalla: la línea de junto a Otro premio (issue 624). */
+const quienesSalieronDichos = (): string[] => quienesSalieron().map(([, dicho]) => dicho);
+
+/** Pone o quita la línea de quién queda afuera en la descripción de Otro premio, sin tocar lo demás que lo describa. */
+function atarAOtroPremio(boton: HTMLElement, con: boolean): void {
+  const ids = (boton.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id && id !== "again-afuera");
+  if (con) ids.push("again-afuera");
+  if (ids.length) boton.setAttribute("aria-describedby", ids.join(" "));
+  else boton.removeAttribute("aria-describedby");
+}
+
+/**
  * Issue #102: «Siguiente premio» de a un lugar.
  *
  * Un sello con varios ganadores fija todos los lugares de una vez (protocolo §5: el orden de
@@ -2671,6 +2717,9 @@ function showAgain(): HTMLButtonElement {
   sin.className = pendiente ? "primary" : "ghost";
   const otra = $<HTMLButtonElement>("btn-again-nueva");
   otra.className = "ghost";
+  // Issue 624: la ayuda dice qué pasa. En un Amigo secreto o un orden de turnos nadie ganó y el cuadro queda vacío.
+  otra.dataset.iTitle = amigo || esDeTurnos() ? "againNuevaTipVacia" : "againNuevaTip";
+  otra.title = t(otra.dataset.iTitle);
   const faltanLugares = quedanSinMostrar();
   otra.style.display = faltanLugares ? "none" : "";
   const fijos = document.getElementById("lugares-fijos");
@@ -2696,6 +2745,15 @@ function showAgain(): HTMLButtonElement {
       resumen.textContent = t(resumen.dataset.i);
     }
   }
+  // Issue 624: qué hace Cambiar lista, a la vista y debajo del botón, adonde vaya: sin quienes ganaron, o con la lista vacía.
+  const dice = document.getElementById("again-nueva-dice");
+  if (dice) {
+    dice.dataset.i = amigo || esDeTurnos() ? "againNuevaDiceVacia" : "againNuevaDice";
+    dice.textContent = t(dice.dataset.i);
+    dice.style.display = otra.style.display;
+    if (otra.nextElementSibling !== dice) otra.after(dice);
+    otra.setAttribute("aria-describedby", dice.id);
+  }
   const titulo = $("again-t");
   titulo.style.display = amigo ? "none" : "";
   titulo.dataset.i = pendiente ? "againTitle" : "againTitleFin";
@@ -2710,13 +2768,26 @@ function showAgain(): HTMLButtonElement {
       : alcanza
         ? L.againLeft(mostrar, selladaEsDeEquipos())
         : esDeTurnos()
-          ? t("turnsAgainFew")
-          : L.againFew(mostrar, selladaEsDeEquipos());
+          ? t(sinMas() ? "turnsAgainFewSinMas" : "turnsAgainFew")
+          : L.againFew(mostrar, selladaEsDeEquipos(), sinMas());
   // Cuando explica por qué no hay Otro premio, se ve, con su ícono. Cuántos quedan, si hay para otro, queda para el lector.
   const explica = !amigo && !pendiente && !alcanza;
   linea.classList.toggle("sr-only", !explica);
   if (explica) linea.dataset.ico = "info";
   else delete linea.dataset.ico;
+  // Issue 624: Otro premio dice quién queda afuera, a la vista. Solo cuando hay otro premio y ya se vieron todos los lugares.
+  // Issue 624: con el resultado cerrado (se vieron todos los lugares), quienes ganaron quedan anotados para la línea de junto
+  // al cuadro: una recarga o volver a pegar la lista después de ir a Mis sorteos ya no los trae sin aviso. No en un reparto
+  // entero (nadie gana), con el resultado en duda ni en el stand, y nunca en la demo o el ensayo (`anotarQuienesGanaron`).
+  if (!amigo && !pendiente && !esDeTurnos() && !enDuda() && !enStand()) anotarQuienesGanaron(quienesSalieron(), selloDeAhora());
+  const afuera = document.getElementById("again-afuera");
+  if (afuera) {
+    const ganaron = !amigo && !pendiente && alcanza ? quienesSalieronDichos() : [];
+    afuera.textContent = ganaron.length ? L.againAfuera(ganaron, selladaEsDeEquipos()) : "";
+    afuera.style.display = ganaron.length ? "" : "none";
+    // Atada a Otro premio: el lector la oye con el foco en el botón, antes del toque, y no solo al recorrer el texto.
+    atarAOtroPremio(sin, ganaron.length > 0);
+  }
   // Con una lista que vino de Luma, dónde pegar el mensaje: una línea adentro de Más, junto a Copiar el mensaje
   // (`plegable.ts`). Lo demás lo dicen los botones.
   const sigue = $("again-sigue");
@@ -2815,12 +2886,20 @@ onLangChange(() => {
  * de 2026 no había cómo: después del primero, sellar y sortear quedaban
  * apagados y la pestaña "Nuevo sorteo" solo cambiaba de vista.
  */
-export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1): void {
+export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechazado", k = -1): void {
   const { frozen, drawn } = app;
   if (!frozen || !drawn || replaying) return;
   if (quedanSinMostrar()) return;
-  const conLista = modo !== "otraLista";
-  const quedan = conLista ? sinGanadores() : [];
+  const conLista = modo === "sinGanadores" || modo === "ausente";
+  // En un orden de turnos o un Amigo secreto salen todos y nadie gana: con Cambiar la lista el cuadro queda vacío, como siempre.
+  const repartoEntero = esDeAmigo() || esDeTurnos();
+  // Sin lista y sin anotar a nadie, como antes del issue 624: un sorteo que la sala de la campaña no aceptó (`rechazado`,
+  // campana-resultado-real.ts), un resultado en duda (lo grabado no coincide: nadie ganó nada confirmado), un reparto entero
+  // o una ronda de stand, que pone su propia lista después (`stand.ts`) y donde la gente vuelve a pasar.
+  const vacio = !conLista && (modo === "rechazado" || enDuda() || repartoEntero || enStand());
+  // Issue 624: también Cambiar la lista vuelve a la lista sin quienes ya ganaron. Antes vaciaba el cuadro, y en un evento
+  // de prueba se volvió a pegar la lista entera y quien ya había ganado entró al sorteo siguiente.
+  const quedan = vacio ? [] : sinGanadores();
   // Para seguir hace falta dos personas distintas: una lista repartida puede dejar muchas líneas de una sola.
   const personas = contarPersonas(quedan, modesVisible()).personas;
   if (conLista && personas < 2) return;
@@ -2849,9 +2928,38 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
   const dicha = (n: string): string => lugares.get(n) ?? etiquetaDe(n);
   const salieronDichos = salieron.map(dicha);
   const ausenteDicho = ausente ? dicha(ausente) : "";
-  // La lista sellada se guarda: "Usar otra lista" vacía el cuadro, y un clic
-  // equivocado frente a la sala no puede costar la lista de Luma filtrada. Sin
-  // quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
+  // Con Cambiar lista, lo que hace falta para devolver a quienes salieron en este sello con un toque (`devolverALaLista`):
+  // la lista sellada, sus renglones, y Cuántos ganan como estaba antes de bajarlo para los que quedan.
+  const salieronSet = new Set(salieron);
+  const sello = selloDeAhora();
+  devolver =
+    !conLista && !vacio && salieron.length
+      ? {
+          lista: [...frozen.names],
+          renglones: frozen.names.filter((n) => salieronSet.has(elNombre(n))),
+          salieron: [...salieron],
+          dichos: salieronDichos,
+          equipos: selladaEsDeEquipos(),
+          ganadores: ganadoresPedidos(),
+          bajadoA: ganadoresPedidos(),
+          cuadro: quedan.join("\n"),
+          sello,
+        }
+      : null;
+  antesDeOtra = null;
+  // Lo de una lista nueva pegada después de un Cambiar lista anterior ya no vale (`lista-nueva.ts`). Se registra de nuevo abajo.
+  quedoDeCambiarLaLista(null);
+  mostrarListaNueva(false);
+  // Quiénes ganaron, sumados a los de los sorteos anteriores, para que la línea de junto al cuadro lo diga si vuelven a la
+  // lista sin querer (`ya-ganaron.ts`). Ya los anotó el resultado al cerrarse (`showAgain`): acá se asegura. Con No está,
+  // quien no estaba se olvida: se quedó sin el premio. Un sello que la sala de la campaña no aceptó no vale: se olvida a
+  // quienes salieron. Un reparto entero, un resultado en duda o el stand no tocan la memoria.
+  if (modo === "rechazado") olvidarQuienesGanaron(salieron, sello);
+  else if (!vacio) {
+    anotarQuienesGanaron(salieron.filter((n) => n !== ausente).map((n): [string, string] => [n, dicha(n)]), sello);
+    if (ausente) olvidarQuienesGanaron([ausente], sello);
+  }
+  // La lista sellada se guarda sin quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
   anterior = conLista ? quedan : sinGanadores();
   // Se deja un sorteo que espera Guardar el sorteo (con la billetera propia, su toque después del anuncio, o el que no se
   // pudo guardar): no se va callado. Al pasar, el aviso arriba de la lista dice que quedó sin guardar y lleva a Mis sorteos.
@@ -2860,11 +2968,13 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
   app.drawn = null;
   // Con "Siguiente premio", el próximo sello sugiere otro juego: seguir sorteando es seguir jugando.
   if (modo === "sinGanadores") rotarJuego();
-  unfreeze(quedan.join("\n"));
+  // Lo de Cambiar lista que se acaba de armar no se suelta al poner la lista nueva en el cuadro (`lista-nueva.ts`).
+  sinSoltarElCambio(() => unfreeze(quedan.join("\n")));
   // Con otra lista empieza otra sentada: los premios ya no figuran como "ya salió".
-  if (modo === "otraLista") olvidarSalieron();
+  if (!conLista) olvidarSalieron();
   // "Premios" no puede quedar en más que los que quedan: con 2 personas y 3
-  // premios, el próximo sorteo los premiaba a todos sin avisar.
+  // premios, el próximo sorteo los premiaba a todos sin avisar. También con
+  // Cambiar la lista, que deja en el cuadro a quienes quedan (issue 624).
   if (modo === "ausente") {
     // Se reponen los premios de quien no estaba: uno, o todos los suyos si salió más de una vez. Los
     // reemplazos se llevan lo mismo: con un premio por lugar, el de los lugares de quien no está. Los
@@ -2882,6 +2992,8 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
       /* el módulo reemplazado no lo trae: no hay campos por lugar */
     }
   }
+  // Lo que quedó en Cuántos ganan para los que quedan: si quien organiza no lo toca, volver atrás lo repone.
+  if (devolver) devolver.bajadoA = ganadoresPedidos();
   // Arriba del cuadro, qué cambió: quién salió de la lista, o cómo volver.
   const L = T[getLang()];
   const nota = $("again-note");
@@ -2891,9 +3003,15 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
       ? L.againQuitados(salieronDichos, mostrar, selladaEsDeEquipos())
       : modo === "ausente"
         ? L.ausenteNota(ausenteDicho, mostrar, salieron.length > 1, premiosDelAusente, selladaEsDeEquipos())
-        : "";
-  nota.style.display = conLista ? "block" : "none";
-  $("btn-recuperar").style.display = modo === "otraLista" ? "" : "none";
+        : devolver
+          ? L.cambiarSalieron(salieronDichos, devolver.equipos)
+          : "";
+  nota.style.display = conLista || devolver ? "block" : "none";
+  // Con Cambiar lista, junto a la nota, Devolver a la lista (con a quiénes, para el lector de pantalla) y Empezar con otra
+  // lista. La lista ya está en el cuadro: no hay otra que recuperar. Con el cuadro vacío de un resultado en duda, sí, como
+  // antes. Ni con un sello que la sala no aceptó: la campaña vuelve a pasar su lista.
+  $("btn-recuperar").style.display = vacio && !repartoEntero && modo !== "rechazado" && !enStand() && anterior.length ? "" : "none";
+  mostrarLosBotonesDelCambio(!!devolver);
   const btn = $<HTMLButtonElement>("btn-draw");
   btn.disabled = false;
   btn.dataset.i = "draw";
@@ -2942,10 +3060,81 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
   // subir CSV", que está cerrado: `focus()` sobre algo escondido no hace nada, y el foco se
   // perdía junto con el botón "Siguiente premio" que acababa de desaparecer. El premio se escribe igual, un Tab
   // más arriba, y el resumen de arriba del botón dice qué se va a sellar ("sin premio" o el que quedó).
-  if (modo === "otraLista") $<HTMLTextAreaElement>("ta").focus({ preventScroll: true });
-  else $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
+  //
+  // Issue 624: con Cambiar lista y gente en el cuadro, el cursor queda al final y nada marcado: escribir, Pegar lista y Subir
+  // archivo suman como siempre, y ninguna tecla borra la lista. Para usar otra está Empezar con otra lista, que se deshace.
+  // La nota de quiénes salieron queda atada al cuadro, así el lector de pantalla la dice junto con la lista.
+  if (!conLista) {
+    const cuadro = $<HTMLTextAreaElement>("ta");
+    if (devolver) {
+      cuadro.setAttribute("aria-describedby", "again-note");
+      // Un renglón nuevo al final: lo que se escriba o se pegue es otro nombre, y no la cola del último.
+      if (cuadro.value && !cuadro.value.endsWith("\n")) cuadro.value += "\n";
+      devolver.cuadro = cuadro.value;
+      registrarElCambio(devolver);
+    }
+    cuadro.focus({ preventScroll: true });
+    const fin = cuadro.value.length;
+    cuadro.setSelectionRange(fin, fin);
+  } else $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
   actualizarPaso();
 }
+
+/**
+ * Mientras el cuadro siga como lo dejó Cambiar lista, una lista de dos nombres o más pegada o subida reemplaza a la de quienes
+ * quedan (`lista-nueva.ts`, issue 624): lo de Cambiar lista se aparta y Recuperar la anterior lo vuelve a poner.
+ */
+function registrarElCambio(d: Devolver): void {
+  quedoDeCambiarLaLista({ cuadro: d.cuadro, apartar: apartarLoDeCambiar, recuperar: recuperarLista });
+}
+
+/** Donde Más no se ve (la demo, el ensayo, el stand: ficha.css), las frases no mandan a buscar Cambiar lista en Más. */
+const sinMas = (): boolean => ["demo", "ensayo", "stand"].some((k) => document.body.dataset[k] === "1");
+
+/** Lo que deja Cambiar lista para volver atrás (`newDraw`). */
+interface Devolver {
+  /** La lista sellada, en su orden. */
+  lista: string[];
+  /** Los renglones de quienes salieron en ese sello, con todas sus participaciones. */
+  renglones: string[];
+  /** Quiénes salieron, como se los busca en la lista. Solo a ellos se olvida al devolverlos. */
+  salieron: string[];
+  /** Cómo se los dice, para la nota y el nombre de Devolver a la lista. */
+  dichos: string[];
+  /** Si la lista sellada era de equipos. */
+  equipos: boolean | undefined;
+  /** Cuántos ganan antes de bajarlo para los que quedan. */
+  ganadores: number;
+  /** Cuántos ganan después de bajarlo: si sigue así, quien organiza no lo tocó y volver atrás repone `ganadores`. */
+  bajadoA: number;
+  /** El cuadro como lo dejó Cambiar lista: si sigue igual, vuelve la lista sellada tal cual. */
+  cuadro: string;
+  /** Qué sorteo fue (`selloDeAhora`): devolver olvida solo lo que se ganó en él. */
+  sello: string;
+}
+
+/** Muestra o esconde la nota de Cambiar lista con sus dos botones, y nombra a Devolver a la lista. */
+function mostrarLosBotonesDelCambio(si: boolean): void {
+  for (const id of ["btn-devolver", "btn-otra-lista"]) {
+    const boton = document.getElementById(id);
+    if (boton) boton.style.display = si ? "" : "none";
+  }
+  const botonDevolver = document.getElementById("btn-devolver");
+  if (botonDevolver) nombrarDevolver(botonDevolver);
+}
+
+/** Lo que oye el lector de pantalla en Devolver a la lista: empieza con lo que dice el botón, y a quiénes devuelve. Sigue al idioma. */
+function nombrarDevolver(boton: HTMLElement): void {
+  if (devolver?.dichos.length) boton.setAttribute("aria-label", T[getLang()].devolverA(devolver.dichos));
+  else boton.removeAttribute("aria-label");
+}
+onLangChange(() => {
+  const boton = document.getElementById("btn-devolver");
+  if (boton && devolver) nombrarDevolver(boton);
+  // La nota de quiénes salieron, en el idioma nuevo, mientras se ve con Devolver a la lista.
+  const nota = document.getElementById("again-note");
+  if (nota && devolver && nota.style.display !== "none") nota.textContent = T[getLang()].cambiarSalieron(devolver.dichos, devolver.equipos);
+});
 
 /**
  * "No está": quien ganó ya se fue, cosa que pasa en casi todo evento. Su
@@ -2963,9 +3152,121 @@ export function alTocarGanadores(e: Event): void {
 /** La lista del sorteo anterior, para "Recuperar la lista anterior". */
 let anterior: string[] = [];
 
-/** Vuelve a poner en el cuadro la lista del sorteo anterior, sin quienes ya ganaron (`newDraw`). */
+/** Con Cambiar lista, lo que hace falta para devolver a quienes salieron en ese sello (`devolverALaLista`). */
+let devolver: Devolver | null = null;
+
+/**
+ * Con Empezar con otra lista, o con una lista nueva pegada sobre la que dejó Cambiar lista, lo que había en el cuadro, la
+ * salida de Devolver a la lista y Cuántos ganan, para deshacerlo.
+ */
+let antesDeOtra: { texto: string; devolver: Devolver | null; ganadores: number; puesto: number } | null = null;
+
+// Cuando el código pone otra lista en el cuadro (un archivo, un sello que vuelve a abrir la lista), la nota de Cambiar lista
+// y sus botones se esconden (`quitarAvisos`, participants.ts). Lo que guardaban para volver atrás se suelta con ellos: no
+// queda un Devolver a la lista escondido que un toque de otro botón despierte (`lista-nueva.ts`).
+alSoltarElCambio(() => {
+  devolver = null;
+  antesDeOtra = null;
+});
+
+/** Cuántos ganan, con los campos por lugar al día: `ponerGanadores` no avisa con un evento. */
+function ponerCuantosGanan(n: number): void {
+  ponerGanadores(n);
+  try {
+    premiosModulo.actualizarLugares?.();
+  } catch {
+    /* el módulo reemplazado no lo trae: no hay campos por lugar */
+  }
+}
+
+/**
+ * "Devolver a la lista" (btn-devolver, en main.ts), issue 624. Cambiar lista deja en el cuadro la lista sin quienes ya
+ * ganaron, con una línea que dice quiénes salieron. Este toque devuelve solo a quienes salieron en ese sello: con el cuadro
+ * como lo dejó Cambiar lista, la lista vuelve a ser la sellada, en su orden. Si ya se sumaron o sacaron nombres, sus
+ * renglones van al final de lo que hay. Cuántos ganan vuelve a lo que era antes de bajarlo. Es a propósito, así que la línea
+ * de junto al cuadro no los vuelve a señalar, y solo a ellos: quien ganó un sorteo de antes sigue anotado aunque estuviera
+ * en la lista sellada.
+ */
+export function devolverALaLista(): void {
+  if (!devolver || app.frozen) return;
+  const d = devolver;
+  devolver = null;
+  antesDeOtra = null;
+  quedoDeCambiarLaLista(null);
+  olvidarQuienesGanaron(d.salieron, d.sello);
+  const cuadro = $<HTMLTextAreaElement>("ta").value;
+  const hay = new Set(cuadro.split(/\r?\n/).map((r) => r.trim()));
+  const lista =
+    cuadro === d.cuadro ? d.lista : [cuadro.replace(/\s+$/, ""), ...d.renglones.filter((r) => !hay.has(r.trim()))].filter(Boolean);
+  // Si quien organiza cambió Cuántos ganan después de Cambiar lista, manda lo que eligió.
+  const sinTocar = ganadoresPedidos() === d.bajadoA;
+  setList(lista.join("\n"));
+  if (sinTocar) ponerCuantosGanan(d.ganadores);
+  $("again-note").style.display = "none";
+  mostrarLosBotonesDelCambio(false);
+  $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
+}
+
+/**
+ * "Empezar con otra lista" (btn-otra-lista, en main.ts), issue 624: deja el cuadro vacío para otra lista, y a la vista
+ * Recuperar la lista anterior, que lo deshace con un toque y vuelve a traer la nota con Devolver a la lista.
+ */
+export function empezarConOtraLista(): void {
+  if (app.frozen) return;
+  apartarLoDeCambiar();
+  // Lo apartado se queda para Recuperar la lista anterior.
+  sinSoltarElCambio(() => setList(""));
+  $("btn-recuperar").style.display = "";
+  $<HTMLTextAreaElement>("ta").focus({ preventScroll: true });
+}
+
+/**
+ * Aparta lo que dejó Cambiar lista para empezar con otra: guarda el cuadro, la salida de Devolver a la lista y Cuántos ganan
+ * (`recuperarLista` los vuelve a poner), y esconde la nota con sus botones. Si Cambiar lista bajó Cuántos ganan para los que
+ * quedaban, vuelve a lo que era: la lista nueva no es la de ellos.
+ */
+function apartarLoDeCambiar(): void {
+  const cuadro = $<HTMLTextAreaElement>("ta");
+  const d = devolver;
+  const ganadores = ganadoresPedidos();
+  devolver = null;
+  quedoDeCambiarLaLista(null);
+  $("again-note").style.display = "none";
+  mostrarLosBotonesDelCambio(false);
+  if (cuadro.getAttribute("aria-describedby") === "again-note") cuadro.removeAttribute("aria-describedby");
+  // Solo si quien organiza no lo cambió después de Cambiar lista.
+  if (d && ganadores === d.bajadoA) ponerCuantosGanan(d.ganadores);
+  antesDeOtra = { texto: cuadro.value, devolver: d, ganadores, puesto: ganadoresPedidos() };
+}
+
+/**
+ * Vuelve a poner en el cuadro la lista de antes. Después de Empezar con otra lista, la que había, con la nota de quiénes
+ * salieron y Devolver a la lista. Si no, la del sorteo anterior, sin quienes ya ganaron (`newDraw`).
+ */
 export function recuperarLista(): void {
-  if (!anterior.length || app.frozen) return;
+  if (app.frozen) return;
+  if (antesDeOtra) {
+    const { texto, devolver: d, ganadores, puesto } = antesDeOtra;
+    antesDeOtra = null;
+    // Cuántos ganan vuelve a lo que tenía con la lista de antes, salvo que quien organiza lo haya cambiado después.
+    const sinTocar = ganadoresPedidos() === puesto;
+    setList(texto);
+    $("btn-recuperar").style.display = "none";
+    mostrarListaNueva(false);
+    if (sinTocar) ponerCuantosGanan(ganadores);
+    devolver = d;
+    if (d) {
+      const nota = $("again-note");
+      nota.textContent = T[getLang()].cambiarSalieron(d.dichos, d.equipos);
+      nota.style.display = "block";
+      $("ta").setAttribute("aria-describedby", "again-note");
+      mostrarLosBotonesDelCambio(true);
+      registrarElCambio(d);
+    }
+    $("btn-freeze").focus({ preventScroll: true });
+    return;
+  }
+  if (!anterior.length) return;
   setList(anterior.join("\n"));
   $("btn-recuperar").style.display = "none";
   $("btn-freeze").focus({ preventScroll: true });

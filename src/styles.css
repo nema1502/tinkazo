@@ -772,7 +772,7 @@
   /* Ya sorteado, la tarjeta de la lista sellada decía Ya se sorteó dos veces: la caja del número y el botón apagado. Queda
      la caja. */
   html[data-modo-lista="amigo"] #btn-draw[data-i="drawnDone"] { display: none !important; }
-  /* En el resultado, Usar otra lista va solo, sin el marco grande que en los otros modos junta título, línea y botones. */
+  /* En el resultado, Cambiar lista va solo, sin el marco grande que en los otros modos junta título, línea y botones. */
   #winner-box.es-amigo .again { padding: 0; background: none; border: 0; box-shadow: none; }
   /* La página del enlace de cada persona (confirmar.html, src/confirmar.ts). Las dos secciones nacen con hidden y el
      .hero se arma con display:grid, que le ganaría al atributo: sin esta regla el regalo vacío quedaría encima del aviso

@@ -124,14 +124,15 @@ function altasGuardadas(): Record<string, EstadoDeAltaPremio> {
 
 /**
  * Deja el cuadro listo para sellar de nuevo cuando la sala no aceptó el sello, también si el show ya pasó (la sala se pregunta
- * recién pasada la ronda): con un sorteo hecho en pantalla, es el mismo camino de Usar otra lista. Un juego en marcha o la
+ * recién pasada la ronda): con un sorteo hecho en pantalla, es el camino de Cambiar la lista para un sello rechazado, que deja
+ * el cuadro vacío y no anota a nadie como ganador (issue 624): ese sorteo no le sirvió a la campaña. Un juego en marcha o la
  * pantalla grande abierta no se cortan: ahí no hace nada, y el paso vuelve a decir que la lista está sellada.
  */
 export async function soltarParaSellarDeNuevo(): Promise<void> {
   if (app.frozen === null) return void (await import("./freeze")).unfreeze("");
   if (sorteoEnMarcha(app.frozen) || document.fullscreenElement) return;
   if (app.drawn === null) return void (await import("./freeze")).unfreeze("");
-  (await import("./draw")).newDraw("otraLista");
+  (await import("./draw")).newDraw("rechazado");
 }
 
 let depsUnicas: DepsDelResultado | null = null;

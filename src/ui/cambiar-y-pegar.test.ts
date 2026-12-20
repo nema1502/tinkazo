@@ -1,0 +1,395 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Pegar otra lista después de Cambiar lista (issue 624), con el cuadro de verdad (`participants.ts`) y el resultado de
+ * verdad (`draw.ts`). Cambiar lista deja en el cuadro a quienes quedan. Si la persona pega o sube una lista de dos nombres o
+ * más sin haber tocado nada, quería empezar con otra: la lista se reemplaza, no se mezcla con la vieja, y una línea lo dice
+ * con Recuperar la anterior, que vuelve a poner exactamente lo que había. Un solo nombre, o pegar después de escribir, suma.
+ */
+
+const h = vi.hoisted(() => ({
+  app: null as null | { frozen: unknown },
+  p: null as null | typeof import("./participants"),
+}));
+
+vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
+vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
+vi.mock("./anchor", () => ({
+  cuentaPatrocinada: async () => true,
+  drawOnChain: async () => ({ winners: [0], randomness: "00" }),
+  escribirError: async () => undefined,
+  existenciaDelSorteo: async () => null,
+  limpiarDetalle: () => undefined,
+  readDraw: async () => null,
+  showTxStatus: () => undefined,
+  stepLabel: (paso: string) => paso,
+}));
+vi.mock("./sorteo-seguro", () => ({ sortearConReintentos: async () => ({ ok: false }), sorteoReintentable: () => false, avisoDelReintento: () => "drawTry" }));
+vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => false }));
+vi.mock("../contar", () => ({ contar: () => false, contarPractica: () => undefined, contarUnaVez: () => undefined, errorContable: (c: string) => c, refDe: () => ({}), recordarOrigen: () => undefined }));
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, verError: () => undefined }));
+vi.mock("../protocol/drand", () => ({ decompressG1: (s: string) => s }));
+vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => true }));
+vi.mock("./freeze", () => ({
+  alElegirDespuesDelResultado: () => undefined,
+  irAlSelectorParaOtro: () => undefined,
+  juegoParaVerDeNuevo: () => undefined,
+  marcarShow: () => undefined,
+  pintarNotaDelJuego: () => undefined,
+  rotarJuego: () => undefined,
+  secondsToRound: () => 0,
+  // Como el de verdad: el sorteo deja de estar sellado, la lista se abre y el cuadro queda con la lista que recibe.
+  unfreeze: (lista: string) => {
+    if (h.app) h.app.frozen = null;
+    h.p?.cerrarLista(false);
+    h.p?.setList(lista);
+  },
+}));
+vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
+vi.mock("./gamecard", () => ({ CARD_SECONDS: 5, showGameCard: () => null }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
+vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => undefined }));
+vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
+vi.mock("../games/engine", () => ({ usePixi: () => false }));
+vi.mock("../games/lore", () => ({ loreFor: () => null }));
+vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
+vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
+vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
+vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, ponerLogoDeRuta: () => undefined, rutaDe: () => "" }));
+
+const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
+
+const LISTA = ["Ana Rojas", "Beto Paz", "Nora Gil", "Mesa 4", "Mesa 5"];
+/** El cuadro como lo deja Cambiar lista: sin Beto Paz ni Mesa 5, que salieron, y en un renglón nuevo. */
+const QUEDAN = "Ana Rojas\nNora Gil\nMesa 4\n";
+const NOTA = "Beto Paz y Mesa 5 ya ganaron y salieron de la lista.";
+
+const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
+const ta = (): HTMLTextAreaElement => $("ta") as HTMLTextAreaElement;
+const nw = (): string => ($("nw") as HTMLInputElement).value;
+const seVe = (id: string): boolean => $(id).style.display !== "none";
+/** Lo que dice la línea de la lista nueva, o vacío si no se ve. */
+const lineaNueva = (): string => (seVe("lista-nueva") ? ($("lista-nueva-texto").textContent ?? "") : "");
+
+/** Deja correr las promesas pendientes (leer el portapapeles, leer el archivo), sin el reloj. */
+const pendientes = async (): Promise<void> => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+const portapapeles = (texto: string): void => {
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => texto } });
+};
+
+/** Pegar lista: lee el portapapeles y lo pega. */
+async function pegarLista(texto: string): Promise<void> {
+  portapapeles(texto);
+  $("btn-pegar").click();
+  await pendientes();
+}
+
+/** Pegar con Ctrl+V: si nadie lo toma, lo escribe el navegador donde está la selección. */
+function pegarAMano(texto: string): void {
+  ta().focus();
+  const e = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(e, "clipboardData", { value: { getData: () => texto } });
+  ta().dispatchEvent(e);
+  if (!e.defaultPrevented) {
+    ta().setRangeText(texto, ta().selectionStart, ta().selectionEnd, "end");
+    ta().dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
+  }
+}
+
+/** Subir archivo: el selector de archivos trae uno, que se lee por sus bytes. */
+async function subirArchivo(texto: string): Promise<void> {
+  const archivo = new File([texto], "lista.txt", { type: "text/plain" });
+  Object.defineProperty(archivo, "arrayBuffer", { value: async () => new TextEncoder().encode(texto).buffer });
+  const input = $("csv") as HTMLInputElement;
+  Object.defineProperty(input, "files", { configurable: true, value: [archivo] });
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await vi.waitFor(() => expect(ta().value).not.toBe(QUEDAN));
+}
+
+/** Escribir a mano al final del cuadro, como una tecla. */
+function escribir(texto: string): void {
+  ta().focus();
+  ta().setRangeText(texto, ta().value.length, ta().value.length, "end");
+  ta().dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+}
+
+/** El resultado de un sorteo de tres ganadores en una lista de cinco, con Beto Paz y Mesa 5, y después Cambiar lista. */
+async function cambiada(): Promise<typeof import("./draw")> {
+  const p = await import("./participants");
+  const g = await import("./ganadores");
+  const turnos = await import("./turnos");
+  h.p = p;
+  p.bindParticipants();
+  g.montarGanadores();
+  turnos.montarTurnos();
+  g.ponerGanadores(3);
+  const { app } = await import("../state");
+  h.app = app;
+  app.drawn = { winners: [1, 4], beacon: { round: 1, randomness: "00", signature: "00" } };
+  app.frozen = { names: LISTA, listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n } as never;
+  const draw = await import("./draw");
+  draw.newDraw("otraLista");
+  expect(ta().value).toBe(QUEDAN);
+  expect($("again-note").textContent).toBe(NOTA);
+  // Quedan tres: Cambiar lista bajó Cuántos ganan a dos.
+  expect(nw()).toBe("2");
+  return draw;
+}
+
+/** Lo que dejó Cambiar lista está de vuelta: el cuadro, la nota con Devolver a la lista y Cuántos ganan. */
+function volvioLoDeCambiar(): void {
+  expect(ta().value).toBe(QUEDAN);
+  expect(seVe("again-note")).toBe(true);
+  expect($("again-note").textContent).toBe(NOTA);
+  expect(seVe("btn-devolver")).toBe(true);
+  expect(seVe("btn-otra-lista")).toBe(true);
+  expect(lineaNueva()).toBe("");
+  expect(nw()).toBe("2");
+}
+
+/** Se usó la lista nueva: no queda nada de la vieja, ni su nota, y la línea lo dice con la vuelta atrás. */
+function seUsoLaNueva(lista: string): void {
+  expect(ta().value).toBe(lista);
+  expect(seVe("again-note")).toBe(false);
+  expect(seVe("btn-devolver")).toBe(false);
+  expect(seVe("btn-otra-lista")).toBe(false);
+  expect(lineaNueva()).toBe("Se usó la lista nueva");
+  expect($("btn-recuperar-anterior").textContent).toBe("Recuperar la anterior");
+  // Cuántos ganan vuelve a como estaba antes de que Cambiar lista lo bajara para los que quedaban.
+  expect(nw()).toBe("3");
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  sessionStorage.clear();
+  history.replaceState(null, "", "/");
+  document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
+  // jsdom no lo trae: sin él, lo pegado se escribe a mano en el cuadro.
+  document.execCommand = () => false;
+  Element.prototype.scrollIntoView = () => undefined;
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("pegar otra lista después de Cambiar lista", () => {
+  it("Pegar lista con dos nombres reemplaza la lista, y Recuperar la anterior devuelve todo", async () => {
+    const { devolverALaLista } = await cambiada();
+    await pegarLista("Luis Mamani\nCarla Flores");
+    seUsoLaNueva("Luis Mamani\nCarla Flores");
+    $("btn-recuperar-anterior").click();
+    volvioLoDeCambiar();
+    // Y Devolver a la lista sigue andando como antes.
+    devolverALaLista();
+    expect(ta().value).toBe(LISTA.join("\n"));
+    expect(nw()).toBe("3");
+  });
+
+  it("la línea de la lista nueva va al lado del cuadro, en una región que el lector de pantalla oye, y el foco no se pierde", async () => {
+    await cambiada();
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect($("lista-nueva").compareDocumentPosition(ta()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect($("lista-nueva").closest("[role=status]")).not.toBeNull();
+    $("btn-recuperar-anterior").click();
+    expect(document.activeElement).toBe($("btn-freeze"));
+  });
+
+  it("pegar a mano dos nombres también reemplaza, y Recuperar la anterior devuelve todo", async () => {
+    await cambiada();
+    pegarAMano("Luis Mamani\nCarla Flores\nRosa Quispe");
+    seUsoLaNueva("Luis Mamani\nCarla Flores\nRosa Quispe");
+    $("btn-recuperar-anterior").click();
+    volvioLoDeCambiar();
+  });
+
+  it("con un solo nombre, suma: es sumar a alguien, no cambiar de lista", async () => {
+    await cambiada();
+    await pegarLista("Rosa Quispe");
+    expect(ta().value).toBe(`${QUEDAN}Rosa Quispe`);
+    expect(seVe("again-note")).toBe(true);
+    expect(seVe("btn-devolver")).toBe(true);
+    expect(lineaNueva()).toBe("");
+    expect(nw()).toBe("2");
+  });
+
+  it("si ya escribió algo, pegar suma: la lista dejó de ser la que dejó Cambiar lista", async () => {
+    await cambiada();
+    escribir("Carla Flores\n");
+    await pegarLista("Luis Mamani\nRosa Quispe");
+    expect(ta().value).toBe(`${QUEDAN}Carla Flores\nLuis Mamani\nRosa Quispe`);
+    expect(seVe("again-note")).toBe(true);
+    expect(lineaNueva()).toBe("");
+  });
+
+  it("subir un archivo hace lo mismo que pegar: con dos nombres reemplaza, y Recuperar la anterior devuelve todo", async () => {
+    await cambiada();
+    await subirArchivo("Luis Mamani\nCarla Flores\n");
+    seUsoLaNueva("Luis Mamani\nCarla Flores\n");
+    // Lo que se recupera es la lista de Cambiar lista, con su nota: no el Recuperar la lista anterior de un archivo.
+    expect(seVe("btn-recuperar")).toBe(false);
+    $("btn-recuperar-anterior").click();
+    volvioLoDeCambiar();
+  });
+
+  it("subir un archivo con un solo nombre suma, como pegarlo", async () => {
+    await cambiada();
+    await subirArchivo("Rosa Quispe\n");
+    expect(ta().value.split("\n").filter(Boolean)).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4", "Rosa Quispe"]);
+    expect(seVe("again-note")).toBe(true);
+    expect(seVe("btn-devolver")).toBe(true);
+    expect(lineaNueva()).toBe("");
+  });
+
+  it("escribir después de usar la lista nueva edita normal, y la vuelta atrás sigue a la vista", async () => {
+    await cambiada();
+    await pegarLista("Luis Mamani\nCarla Flores");
+    escribir("\nRosa Quispe");
+    expect(ta().value).toBe("Luis Mamani\nCarla Flores\nRosa Quispe");
+    expect(lineaNueva()).toBe("Se usó la lista nueva");
+    // Pegar otra encima ya suma: la lista de ahora no es la que dejó Cambiar lista.
+    await pegarLista("Pedro Arce\nSara Luna");
+    expect(ta().value).toBe("Luis Mamani\nCarla Flores\nRosa Quispe\nPedro Arce\nSara Luna");
+  });
+
+  it("después de Devolver a la lista, pegar suma como siempre", async () => {
+    const { devolverALaLista } = await cambiada();
+    devolverALaLista();
+    ta().setSelectionRange(ta().value.length, ta().value.length);
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect(ta().value).toBe(`${LISTA.join("\n")}\nLuis Mamani\nCarla Flores`);
+    expect(lineaNueva()).toBe("");
+  });
+
+  it("con Otro premio, pegar suma como siempre: no hay lista vieja que reemplazar", async () => {
+    await import("./participants").then((p) => {
+      h.p = p;
+      p.bindParticipants();
+    });
+    const { app } = await import("../state");
+    h.app = app;
+    app.drawn = { winners: [1, 4], beacon: { round: 1, randomness: "00", signature: "00" } };
+    app.frozen = { names: LISTA, listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n } as never;
+    const { newDraw } = await import("./draw");
+    newDraw("sinGanadores");
+    ta().setSelectionRange(ta().value.length, ta().value.length);
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect(ta().value).toBe("Ana Rojas\nNora Gil\nMesa 4\nLuis Mamani\nCarla Flores");
+    expect(lineaNueva()).toBe("");
+  });
+
+  it("si el código pone otra lista, lo de Cambiar lista se suelta del todo: no queda un Devolver escondido ni una lista que reemplazar", async () => {
+    const draw = await cambiada();
+    const p = await import("./participants");
+    // Por ejemplo, un sello que no se pudo guardar vuelve a abrir la lista con lo que había.
+    p.setList(QUEDAN);
+    expect(seVe("again-note")).toBe(false);
+    expect(seVe("btn-devolver")).toBe(false);
+    draw.devolverALaLista();
+    expect(ta().value).toBe(QUEDAN);
+    ta().setSelectionRange(ta().value.length, ta().value.length);
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect(ta().value).toBe(`${QUEDAN}Luis Mamani\nCarla Flores`);
+    expect(lineaNueva()).toBe("");
+  });
+
+  it("la nota de quiénes salieron cambia de idioma con la página, como Devolver a la lista", async () => {
+    await cambiada();
+    const { setLang } = await import("../i18n");
+    try {
+      setLang("en");
+      expect($("again-note").textContent).toBe("Beto Paz and Mesa 5 already won and are off the list.");
+    } finally {
+      setLang("es");
+    }
+    expect($("again-note").textContent).toBe(NOTA);
+  });
+});
+
+describe("sacar de la lista a quien ganó antes, después de Cambiar lista", () => {
+  it("no se lleva la nota de Cambiar lista ni Devolver a la lista", async () => {
+    const { devolverALaLista } = await cambiada();
+    const yg = await import("./ya-ganaron");
+    const p = await import("./participants");
+    // Ana Rojas ganó un sorteo de antes y sigue en el cuadro.
+    yg.anotarQuienesGanaron([["Ana Rojas", "Ana Rojas"]], "antes");
+    p.renderNames();
+    expect(seVe("ya-ganaron")).toBe(true);
+    $("ya-ganaron-sacar").click();
+    expect(ta().value).toBe("Nora Gil\nMesa 4\n");
+    expect(seVe("again-note")).toBe(true);
+    expect($("again-note").textContent).toBe(NOTA);
+    expect(seVe("btn-devolver")).toBe(true);
+    expect(seVe("btn-otra-lista")).toBe(true);
+    devolverALaLista();
+    expect(ta().value.split("\n")).toEqual(["Nora Gil", "Mesa 4", "Beto Paz", "Mesa 5"]);
+  });
+
+  it("con la lista nueva, Se usó la lista nueva y Recuperar la anterior siguen", async () => {
+    await cambiada();
+    const yg = await import("./ya-ganaron");
+    yg.anotarQuienesGanaron([["Luis Mamani", "Luis Mamani"]], "antes");
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect(lineaNueva()).toBe("Se usó la lista nueva");
+    expect(seVe("ya-ganaron")).toBe(true);
+    $("ya-ganaron-sacar").click();
+    expect(ta().value).toBe("Carla Flores");
+    expect(lineaNueva()).toBe("Se usó la lista nueva");
+    $("btn-recuperar-anterior").click();
+    volvioLoDeCambiar();
+  });
+});
+
+describe("si ganaron todos y Cambiar lista dejó el cuadro vacío", () => {
+  /** Dos personas y dos premios: salen las dos, y el cuadro queda vacío con la nota y Devolver a la lista. */
+  async function vacia(): Promise<typeof import("./draw")> {
+    const p = await import("./participants");
+    const g = await import("./ganadores");
+    const turnos = await import("./turnos");
+    h.p = p;
+    p.bindParticipants();
+    g.montarGanadores();
+    turnos.montarTurnos();
+    g.ponerGanadores(2);
+    const { app } = await import("../state");
+    h.app = app;
+    app.drawn = { winners: [0, 1], beacon: { round: 1, randomness: "00", signature: "00" } };
+    app.frozen = { names: ["Ana Rojas", "Beto Paz"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n } as never;
+    const draw = await import("./draw");
+    draw.newDraw("otraLista");
+    expect(ta().value).toBe("");
+    expect(seVe("btn-devolver")).toBe(true);
+    return draw;
+  }
+  const NOTA_VACIA = "Ana Rojas y Beto Paz ya ganaron y salieron de la lista.";
+
+  it("pegar una lista es solo pegarla: no hay nada que reemplazar, y la nota y Devolver a la lista siguen", async () => {
+    await vacia();
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect(ta().value).toBe("Luis Mamani\nCarla Flores");
+    expect(lineaNueva()).toBe("");
+    expect(seVe("again-note")).toBe(true);
+    expect($("again-note").textContent).toBe(NOTA_VACIA);
+    expect(seVe("btn-devolver")).toBe(true);
+  });
+
+  it("subir un archivo también: la lista entra, y la nota y Devolver a la lista siguen", async () => {
+    await vacia();
+    const archivo = new File(["Luis Mamani\nCarla Flores\n"], "lista.txt", { type: "text/plain" });
+    Object.defineProperty(archivo, "arrayBuffer", { value: async () => new TextEncoder().encode("Luis Mamani\nCarla Flores\n").buffer });
+    const input = $("csv") as HTMLInputElement;
+    Object.defineProperty(input, "files", { configurable: true, value: [archivo] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(ta().value).not.toBe(""));
+    expect(ta().value.split("\n").filter(Boolean)).toEqual(["Luis Mamani", "Carla Flores"]);
+    expect(lineaNueva()).toBe("");
+    expect(seVe("again-note")).toBe(true);
+    expect(seVe("btn-devolver")).toBe(true);
+  });
+});

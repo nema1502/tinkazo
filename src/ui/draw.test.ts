@@ -549,9 +549,28 @@ describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda par
     h.fin?.();
     await vi.waitFor(() => expect(cards()).toContain("Ana Quispe"));
     const linea = document.getElementById("again-left") as HTMLElement;
-    await vi.waitFor(() => expect(linea.textContent).toBe("Queda una sola persona sin premio: para otro sorteo, usá otra lista."));
+    await vi.waitFor(() => expect(linea.textContent).toBe("Queda una sola persona sin premio: para otro sorteo, tocá Cambiar lista en Más."));
     expect(linea.classList.contains("sr-only")).toBe(false);
     expect(linea.dataset.ico).toBe("info");
+  });
+
+  it("donde Más no se ve (la demo, el ensayo, el stand), la línea no manda a buscar Cambiar lista en Más", async () => {
+    const state = await import("../state");
+    state.app.drawn = null;
+    state.app.frozen = { names: ["Ana Quispe", "Beto Mamani"], listHash: V.list_hash, ts: 1, at: "", prize: "Una pizza", round: V.quicknet.round, numWinners: 1, raffleId: 7n } as never;
+    h.drawOnChain.mockResolvedValue({ winners: [0], randomness: V.quicknet.randomness, txHash: TX });
+    document.body.dataset.demo = "1";
+    try {
+      const { draw } = await import("./draw");
+      await draw();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([0]));
+      h.fin?.();
+      await vi.waitFor(() => expect(cards()).toContain("Ana Quispe"));
+      const linea = document.getElementById("again-left") as HTMLElement;
+      await vi.waitFor(() => expect(linea.textContent).toBe("Queda una sola persona sin premio: para otro sorteo, cambiá la lista."));
+    } finally {
+      delete document.body.dataset.demo;
+    }
   });
 
   it("con gente para otro premio, cuántos quedan es para el lector de pantalla", async () => {
@@ -565,6 +584,101 @@ describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda par
     await vi.waitFor(() => expect(linea.textContent).toMatch(/[Qq]uedan/));
     expect(linea.classList.contains("sr-only")).toBe(true);
     expect(linea.dataset.ico).toBeUndefined();
+  });
+});
+
+describe("Otro premio dice quién queda afuera (issue 624)", () => {
+  const afuera = (): HTMLElement => document.getElementById("again-afuera") as HTMLElement;
+
+  it("con un lugar, la línea nombra a quien ganó para el lector (el resultado no pasa del tope de palabras), y Cambiar lista dice qué hace", async () => {
+    await sellarCon(1);
+    const { draw } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    await vi.waitFor(() => expect(afuera().textContent).toBe(`${N1} ya ganó: no entra en el siguiente sorteo.`));
+    expect(afuera().style.display).not.toBe("none");
+    expect(afuera().classList.contains("sr-only")).toBe(true);
+    const cambiar = document.getElementById("btn-again-nueva") as HTMLButtonElement;
+    expect(cambiar.textContent).toBe("Cambiar lista");
+    // La ayuda no promete sumar: una lista de dos nombres pegada sobre la que dejó Cambiar lista la reemplaza.
+    expect(cambiar.title).toBe("Volvés a la lista sin quienes ya ganaron");
+    expect(cambiar.title).not.toMatch(/sello|sumar/);
+    // Qué hace, para el lector de pantalla y atado al botón. A la vista no: el resultado con Más abierto no pasa del tope de
+    // palabras (docs/ux.md, El presupuesto de texto).
+    const dice = document.getElementById("again-nueva-dice") as HTMLElement;
+    expect(dice.textContent).toBe("Volvés a la lista sin quienes ya ganaron");
+    expect(dice.style.display).not.toBe("none");
+    expect(dice.classList.contains("sr-only")).toBe(true);
+    expect(cambiar.nextElementSibling).toBe(dice);
+    expect(cambiar.getAttribute("aria-describedby")).toBe("again-nueva-dice");
+    // Otro premio lleva atada la línea de quién queda afuera: el lector la oye con el foco en el botón.
+    const otro = document.getElementById("btn-again-sin") as HTMLButtonElement;
+    expect((otro.getAttribute("aria-describedby") ?? "").split(/\s+/)).toContain("again-afuera");
+  });
+
+  it("quien ganó queda anotado al cerrarse el resultado, sin tocar Otro premio ni Cambiar lista: una recarga no lo pierde", async () => {
+    // Sin lo que anotaron los sorteos de las pruebas de antes en esta pestaña.
+    sessionStorage.clear();
+    // Lo grabado coincide con lo que vio la sala: un solo lugar. Si no, el resultado queda en duda y no anota a nadie.
+    h.drawOnChain.mockResolvedValue({ winners: [P1], randomness: V.quicknet.randomness, txHash: TX });
+    await sellarCon(1);
+    const { draw } = await import("./draw");
+    const { ganaronYEstan } = await import("./ya-ganaron");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    await vi.waitFor(() => expect(ganaronYEstan([...V.list])).toEqual([N1]));
+    expect(document.getElementById("again-row")?.style.display).toBe("block");
+  });
+
+  it("si lo grabado no coincide con lo que vio la sala, quien salió no queda anotado: no ganó nada confirmado", async () => {
+    sessionStorage.clear();
+    await sellarCon(1);
+    const { app } = await import("../state");
+    const { draw } = await import("./draw");
+    const { ganaronYEstan } = await import("./ya-ganaron");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    // Lo grabado trae tres lugares y la sala vio uno: el resultado queda en duda.
+    await vi.waitFor(() => expect(app.drawn?.noCoincide).toBe(true));
+    expect(ganaronYEstan([...V.list])).toEqual([]);
+  });
+
+  it("con lugares por mostrar todavía no anota a nadie: el resultado no se cerró", async () => {
+    sessionStorage.clear();
+    await sellarCon(3);
+    const { draw } = await import("./draw");
+    const { ganaronYEstan } = await import("./ya-ganaron");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    expect(ganaronYEstan([...V.list])).toEqual([]);
+  });
+
+  it("con lugares por mostrar no dice nada, y al terminar nombra a los tres", async () => {
+    const { app } = await sellarCon(3);
+    const { draw, siguientePremio } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    expect(afuera().style.display).toBe("none");
+    // Mientras no dice nada, Siguiente premio no la lleva atada.
+    expect(document.getElementById("btn-again-sin")?.getAttribute("aria-describedby") ?? "").not.toContain("again-afuera");
+    for (let lugar = 2; lugar <= 3; lugar++) {
+      siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(lugar));
+      h.fin?.();
+      await vi.waitFor(() => expect(app.drawn?.revelados).toBe(lugar));
+    }
+    await vi.waitFor(() => expect(afuera().textContent).toBe(`${N1}, ${N2} y ${N3} ya ganaron: no entran en el siguiente sorteo.`));
+    expect(afuera().style.display).not.toBe("none");
   });
 });
 
