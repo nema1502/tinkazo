@@ -4,7 +4,7 @@ Este documento es normativo. Cualquier implementación (el contrato v3 en Rust, 
 
 **La v2 sigue valiendo.** Todo lo que se selló con la v2 ([protocolo.md](protocolo.md)) se comprueba con la v2, con sus contratos y con [vectors.json](vectors.json), sin cambios. La v3 es otro contrato y otro protocolo, que conviven con la v2. Ningún comprobante de la v2 se lee con estas reglas.
 
-**Estado.** Esta versión es la especificación, los casos de prueba ([vectors-v3.json](vectors-v3.json)) y la referencia en TypeScript (`src/protocol/v3/`). El contrato v3 todavía no existe: va a tener que pasar los mismos casos. Lo que este documento no deja cerrado está al final, en «Lo que falta decidir».
+**Estado.** Esta versión es la especificación, los casos de prueba ([vectors-v3.json](vectors-v3.json)) y la referencia en TypeScript (`src/protocol/v3/`). El contrato v3 todavía no existe: va a tener que pasar los mismos casos. Lo que este documento no deja cerrado está al final, en la sección 15.
 
 ## 0. Qué cambia, en una pantalla
 
@@ -106,7 +106,7 @@ id = SHA-256( UTF-8("tinkazo-v3/evento") ‖ XDR(organizadora) ‖ clave )
 - Una cuenta no puede abrir dos eventos con la misma clave mientras el primero viva: `EventExists`. Un reintento que ya entró recibe ese error y lee el evento.
 - El número del evento se conoce antes de abrirlo y sale de los argumentos, así que se comprueba por historial sin depender del estado.
 
-**El número de sala** («Sorteo #171») es otra cosa: un contador que solo usan los eventos, que el contrato devuelve al abrir. No entra en ninguna cuenta. Lo que lo prueba por historial es el resultado de la transacción de apertura, no sus argumentos (ver «Lo que falta decidir»).
+**El número de sala** («Sorteo #171») es otra cosa: un contador que solo usan los eventos, que el contrato devuelve al abrir. No entra en ninguna cuenta. Lo que lo prueba por historial es el resultado de la transacción de apertura, no sus argumentos (ver la sección 15).
 
 ### 5.2 Abrir
 
@@ -423,7 +423,7 @@ Puntos que no quedan cerrados. La referencia toma la opción que se dice entre p
 4. **Un tope para la hora límite.** El contrato exige que exista y que no haya pasado, pero no le pone techo. La aplicación usa 4 minutos y el servicio que firma acepta hasta 5. (Sin techo en el contrato.)
 5. **Qué línea se queda con el premio** si alguien sale dos veces en una tanda. La regla solo exige un premio por grupo. (La aplicación decide cuál declara ausente.)
 6. **Los retiros por participaciones son para siempre.** En otra vuelta con todos vuelve a entrar la línea que ganó, pero no sus hermanas, que se retiraron. (Así.)
-7. **El formato del programa y el aviso amarillo.** Con un nombre por lugar, dos premios iguales en tandas distintas (tres stickers ahora y dos después) parecen el mismo premio sorteado de nuevo. Falta decidir cómo se distinguen antes de que la página pinte de amarillo. (La referencia solo calcula la huella. El aviso amarillo todavía no está en la referencia.)
+7. **El formato del programa y el aviso amarillo.** Con un nombre por lugar, dos premios iguales en tandas distintas (tres stickers ahora y dos después) parecen el mismo premio sorteado de nuevo. Todavía no está definido cómo se distinguen antes de que la página pinte de amarillo. (La referencia solo calcula la huella. El aviso amarillo todavía no está en la referencia.)
 8. **Los topes.** 1.024 afuera y 64 tandas son estimados: se confirman midiendo el peor caso con el contrato compilado.
 9. **Retirar una línea recién sumada** en la misma tanda en que se suma. (Se permite.)
 10. **Cómo se leen los argumentos de los sobres.** Depende de los tipos exactos del contrato v3, que se definen con él. La referencia rehace el evento con los argumentos ya leídos.
