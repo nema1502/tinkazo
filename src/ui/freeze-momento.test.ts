@@ -362,6 +362,22 @@ describe("una lista de campaña de empresa con la sesión propia", () => {
   });
 });
 
+describe("un sello de esta lista que quedó en duda (#608)", () => {
+  it("aunque este aparato ya no tenga la llave, la tecla no dice Preparar y su toque no lo abre: pregunta por el sello primero", async () => {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    const huella = bytesToHex(listHash(["Ana", "Beto"]));
+    // El sello guardado de un toque anterior que no se sabe si entró, y la cuenta de este aparato ya olvidada por perdida.
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", huella, cantidad: 2, ganadores: 1, meta: "Una mochila", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde: Date.now() }]));
+    const { f, hechas } = await preparar({ tipo: "celular" });
+    expect(tecla()).not.toBe("Preparar este celular");
+    expect(document.getElementById("btn-freeze")?.dataset.momento).toBeUndefined();
+    await f.freeze().catch(() => undefined);
+    await calma();
+    expect(hechas).toEqual([]);
+  });
+});
+
 describe("la tecla de quien ya tiene la llave", () => {
   it("justo después de Siguiente premio no dice Preparar: la guarda del doble toque no es la llave", async () => {
     await conLaLlaveEnElAparato();

@@ -16,7 +16,10 @@ import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
  * nuevo igual que una ventana. Pedir una llave al navegador pasa por `navigator.credentials`, que la guardia mira de verdad.
  *
  * Tres estados: la llave sin preparar (quien entró con Google por primera vez en este aparato), la llave preparada (el desbloqueo
- * vale) y la llave perdida (la cuenta de este aparato se marcó perdida desde otro: el portero la rechaza después del desbloqueo).
+ * vale) y la llave perdida (la cuenta de este aparato se marcó perdida desde otro entre la última lectura y el toque: el portero la
+ * rechaza después del desbloqueo, y el motivo va en una línea arriba de la tecla, con su acción, nunca en una pantalla encima, #608).
+ * La llave perdida se mira también con el ingreso propio prendido y la sesión propia, como en producción: el simulacro olvida la
+ * cuenta como la llave de verdad, y otro caso la saca del almacén justo antes del toque (otra pestaña la olvidó).
  */
 
 const h = vi.hoisted(() => ({
@@ -31,6 +34,10 @@ const h = vi.hoisted(() => ({
   pantallas: [] as string[],
   /** La guardia de turno: el simulacro de la llave y el ingreso del proveedor le avisan. */
   guardia: null as null | { anotar: Guardia["anotar"] },
+  /** Quién está adentro: la cuenta del proveedor con Google, o la sesión del ingreso propio. */
+  sesion: { address: "GAAA", label: "Google", mail: "ana@example.org" } as { address: string; label: string; mail?: string },
+  /** Lo que se llevó a la vista después de un error del sello (`verError`). */
+  vistos: [] as string[],
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -83,7 +90,8 @@ vi.mock("./wallet-ui", () => ({
   apruebaAMano: () => false,
   canAnchor: () => true,
   claveDeSellar: () => "freeze",
-  currentSession: () => ({ address: "GAAA", label: "Google", mail: "ana@example.org" }),
+  currentSession: () => h.sesion,
+  estadoDeLaCuenta: () => ({ estado: "dentro" }),
   billeteraEnOtraRed: () => false,
   frenarPorOtraRed: async () => false,
   cerrarSesion: async () => undefined,
@@ -105,7 +113,7 @@ vi.mock("./red", () => ({
   verLaRedTrasFallar: async () => false,
   verSinSello: async () => undefined,
 }));
-vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, barraActiva: () => false, verError: () => undefined }));
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, barraActiva: () => false, verError: (m: HTMLElement) => void h.vistos.push(m.id) }));
 vi.mock("./qr", () => ({ precargarQr: async () => undefined }));
 vi.mock("./vista-grande", () => ({ entornoDeAhora: () => ({}), grandeAlSellar: () => false }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
@@ -164,7 +172,11 @@ async function moduloDeLaLlave(): Promise<unknown> {
         alPedirDesbloqueo?.();
         return pedido.then(() => ({ tipo: "enviado" }));
       },
-      seguirSello: async () => h.desenlace,
+      // Como la llave de verdad: con la cuenta rechazada por perdida, este aparato la olvida.
+      seguirSello: async () => {
+        if (h.desenlace.fallo === "F5b-perdida") localStorage.removeItem("tinkazo.llave.mainnet.cuentas");
+        return h.desenlace;
+      },
       // Preparar el aparato sigue con Google (P0a) y con crear una llave: el simulacro lo anota antes de dibujar su primera pantalla.
       abrirAparato: () => {
         h.guardia?.anotar({ que: "preparar-aparato", detalle: "abrirAparato" });
@@ -201,7 +213,7 @@ function armarPagina(): void {
 /** Este aparato guarda la cuenta de sellar de quien está adentro: la llave está preparada. */
 async function conLaCuentaDeEsteAparato(): Promise<void> {
   const { marcaPara } = await import("../llave/dueno");
-  localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ dueno: marcaPara("GAAA"), cuenta: "CCUENTADEESTEAPARATO", credentialId: "x" }]));
+  localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ dueno: marcaPara(h.sesion.address), cuenta: "CCUENTADEESTEAPARATO", credentialId: "x" }]));
 }
 
 /**
@@ -256,6 +268,8 @@ beforeEach(async () => {
   h.sealOnChain.mockReset();
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
   h.pantallas = [];
+  h.vistos = [];
+  h.sesion = { address: "GAAA", label: "Google", mail: "ana@example.org" };
   h.cargado = null;
   h.modulo = await moduloDeLaLlave();
   armarPagina();
@@ -301,5 +315,147 @@ describe("el toque de Sellar la lista con la llave de quien organiza", () => {
     comprobarElMomento("sellar con la llave perdida", guardiaDeLaPrueba.apariciones);
     expect(guardiaDeLaPrueba.sellada).toBe(false);
     expect(h.sealOnChain).not.toHaveBeenCalled();
+    // Ninguna pantalla encima: el motivo va en la línea de arriba de la tecla, con Preparar esta compu.
+    expect(h.pantallas).toEqual([]);
+    expect(document.querySelector(".modal-back")).toBeNull();
+    const linea = $("seal-status");
+    expect(linea.style.display).toBe("block");
+    // Dice en qué quedó la lista, como la pantalla de antes, y por qué.
+    expect(linea.textContent?.startsWith("La lista no se selló. Esta compu ya no puede sellar.")).toBe(true);
+    const botones = [...linea.querySelectorAll("button")].map((b) => b.textContent);
+    expect(botones).toEqual(["Preparar esta compu", "Sellar de otra forma"]);
+    const preparar = linea.querySelector("button");
+    // Quien usa lector de pantalla lo oye: la línea describe la tecla, se anuncia en la región viva y el foco va a su acción.
+    expect($("btn-freeze").getAttribute("aria-describedby")?.split(" ")).toContain("seal-status-motivo");
+    // Lo que describe la tecla es solo el motivo, sin el texto de los botones de la línea.
+    expect($("seal-status-motivo").textContent).toBe("La lista no se selló. Esta compu ya no puede sellar.");
+    expect($("btn-freeze").getAttribute("aria-describedby")?.split(" ")).not.toContain("seal-status");
+    expect(document.activeElement).toBe(preparar);
+    await vi.waitFor(() => expect($("cuenta-aviso").textContent).toBe("La lista no se selló. Esta compu ya no puede sellar."));
+    // Y quien selló desde la barra de lo que sigue la ve: se lleva a la vista como los demás errores del sello.
+    await vi.waitFor(() => expect(h.vistos).toContain("seal-status"));
+    // Su toque abre la misma parte del aparato que ofrecía la pantalla de antes, ya con la sala sin esperar.
+    preparar?.click();
+    expect(h.pantallas).toEqual(["Confirmá que sos vos"]);
+    expect($("btn-freeze").getAttribute("aria-describedby")?.split(" ")).not.toContain("seal-status-motivo");
+  });
+});
+
+describe("con el ingreso propio y la sesión propia, como en producción", () => {
+  const PROPIA = { address: `tk:${"a".repeat(64)}`, label: "Tinkazo" };
+
+  /** Lo que el ingreso leyó con la página quieta, y las acciones de la tecla: si una se abre después del toque, la guardia la ve. */
+  async function conElIngreso(): Promise<void> {
+    const tecla = await import("../ingreso/tecla");
+    tecla.anotarDelMomento({ aparato: "sirve", tipo: "compu", quedan: 4, delMes: false, ahoraNo: false, redCaida: false, leida: true, de: PROPIA.address });
+    tecla.ponerAcciones({
+      "abrir-preparar": () => h.guardia?.anotar({ que: "preparar-aparato", detalle: "abrir-preparar" }),
+      "abrir-proveedor": () => h.guardia?.anotar({ que: "proveedor", detalle: "abrir-proveedor" }),
+    });
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    h.sesion = { ...PROPIA };
+  });
+
+  it("con la llave perdida: nada aparece después del toque, la tecla queda en Preparar y la línea dice por qué hasta que el aparato vuelve a estar listo", async () => {
+    await conLaCuentaDeEsteAparato();
+    h.desenlace = { tipo: "fallo", fallo: "F5b-perdida" };
+    await conElIngreso();
+    await paginaQuieta("llave");
+    const r = await tocarSellar({ llavePreparada: true });
+    comprobarElMomento("sellar con la llave perdida y la sesión propia", r.apariciones);
+    expect(r.sellada).toBe(false);
+    expect(h.pantallas).toEqual([]);
+    const btn = $("btn-freeze");
+    expect(btn.dataset.momento).toBe("preparar");
+    expect(btn.textContent).toBe("Preparar esta compu");
+    const linea = $("seal-status");
+    expect(linea.textContent?.startsWith("La lista no se selló. Esta compu ya no puede sellar.")).toBe(true);
+    // La tecla ya ofrece preparar: la línea no repite ese botón, y ofrece la salida rápida de la pantalla de antes.
+    expect([...linea.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Sellar de otra forma"]);
+    expect(document.activeElement).toBe(btn);
+    expect(btn.getAttribute("aria-describedby")?.split(" ")).toContain("seal-status-motivo");
+    await vi.waitFor(() => expect($("cuenta-aviso").textContent).toBe("La lista no se selló. Esta compu ya no puede sellar."));
+    // Se prepara el aparato por la tecla (o por cualquier camino): la línea vieja se va y la tecla vuelve a sellar.
+    await conLaCuentaDeEsteAparato();
+    const { refreshFreezeLabel } = await import("./freeze");
+    refreshFreezeLabel();
+    expect(linea.style.display).toBe("none");
+    expect(btn.getAttribute("aria-describedby")?.split(" ")).not.toContain("seal-status-motivo");
+    expect(btn.dataset.momento).toBeUndefined();
+  });
+
+  it("la tecla decía Sellar y la llave se olvidó en otra pestaña justo antes del toque: el toque no abre preparar, la tecla cambia y dice por qué", async () => {
+    await conLaCuentaDeEsteAparato();
+    await conElIngreso();
+    await paginaQuieta("llave");
+    expect($("btn-freeze").dataset.momento).toBeUndefined();
+    // Otra pestaña leyó el estado y la olvidó: esta todavía no se enteró.
+    localStorage.removeItem("tinkazo.llave.mainnet.cuentas");
+    const r = await tocarSellar({ llavePreparada: false });
+    comprobarElMomento("sellar con la llave olvidada en otra pestaña", r.apariciones);
+    expect(r.sellada).toBe(false);
+    expect(h.pantallas).toEqual([]);
+    expect($("btn-freeze").textContent).toBe("Preparar esta compu");
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Esta compu ya no puede sellar. Podés prepararla otra vez.");
+  });
+
+  it("la línea sigue a la tecla: con Ahora no deja de ofrecer preparar, y cuando el aparato vuelve a estar listo se va", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    const { refreshFreezeLabel } = await import("./freeze");
+    await conLaCuentaDeEsteAparato();
+    await conElIngreso();
+    await paginaQuieta("llave");
+    localStorage.removeItem("tinkazo.llave.mainnet.cuentas");
+    await tocarSellar({ llavePreparada: false });
+    const btn = $("btn-freeze");
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Esta compu ya no puede sellar. Podés prepararla otra vez.");
+    // Eligió Ahora no en la pantalla de preparar: la tecla ofrece otra cosa, y la línea ya no ofrece prepararla.
+    anotarAhoraNo("mainnet", Date.now(), h.sesion.address, localStorage);
+    refreshFreezeLabel();
+    expect(btn.dataset.momento).not.toBe("preparar");
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Esta compu ya no puede sellar.");
+    // El aparato quedó listo otra vez (en otra pestaña, o desde Tu cuenta): la línea se va y la tecla vuelve a sellar.
+    await conLaCuentaDeEsteAparato();
+    refreshFreezeLabel();
+    expect(btn.dataset.momento).toBeUndefined();
+    expect(document.getElementById("llave-espera")).toBeNull();
+    expect(btn.getAttribute("aria-describedby")?.split(" ") ?? []).not.toContain("llave-espera");
+  });
+
+  it("la tecla decía Sellar, la llave se fue y la tecla de verdad es otra que preparar: el toque tampoco abre nada", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    await conLaCuentaDeEsteAparato();
+    await conElIngreso();
+    await paginaQuieta("llave");
+    expect($("btn-freeze").dataset.momento).toBeUndefined();
+    // Otra pestaña la olvidó, y esta persona había elegido Ahora no: sin la llave, la tecla de verdad es la del proveedor.
+    localStorage.removeItem("tinkazo.llave.mainnet.cuentas");
+    anotarAhoraNo("mainnet", Date.now(), h.sesion.address, localStorage);
+    const r = await tocarSellar({ llavePreparada: false });
+    comprobarElMomento("sellar con la llave olvidada y Ahora no", r.apariciones);
+    expect(r.sellada).toBe(false);
+    expect(h.pantallas).toEqual([]);
+    expect($("btn-freeze").dataset.momento).toBe("proveedor");
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Esta compu ya no puede sellar.");
+  });
+
+  it("un toque que espera para seguir solo y pierde la llave mientras tanto: ninguna pantalla después, la línea dice por qué", async () => {
+    const tecla = await import("../ingreso/tecla");
+    await conLaCuentaDeEsteAparato();
+    await conElIngreso();
+    await paginaQuieta("llave");
+    // El toque de Sellar esperaba (al aparato, a la revisión) y otra pestaña olvidó la cuenta por perdida mientras tanto.
+    tecla.anotarToqueQueEspera(Date.now() + 5_000);
+    localStorage.removeItem("tinkazo.llave.mainnet.cuentas");
+    const r = await tocarSellar({ llavePreparada: false });
+    comprobarElMomento("un toque que esperaba y perdió la llave", r.apariciones);
+    expect(r.sellada).toBe(false);
+    expect(h.pantallas).toEqual([]);
+    expect(document.querySelector(".modal-back")).toBeNull();
+    expect($("btn-freeze").textContent).toBe("Preparar esta compu");
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Esta compu ya no puede sellar. Podés prepararla otra vez.");
   });
 });

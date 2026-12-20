@@ -15,7 +15,7 @@ const TK = `tk:${SUJETO}`;
 type Acciones = import("../llave/pagina").AccionesDeLaPagina;
 
 const h = vi.hoisted(() => ({
-  estado: { quedan: 3, antes: undefined as undefined | { cuentas: string[]; porUnir: boolean }, llaves: [] as string[] },
+  estado: { quedan: 3, antes: undefined as undefined | { cuentas: string[]; porUnir: boolean }, llaves: [] as string[], perdidas: [] as string[] },
   lecturas: 0,
   aparato: { enApp: false, puedeSellar: true, tipo: "celular" },
   ventanas: [] as string[],
@@ -79,7 +79,7 @@ vi.mock("../llave/carga", () => ({
       return {
         tipo: "estado",
         estado: {
-          llaves: h.estado.llaves.map((cuenta) => ({ cuenta })),
+          llaves: [...h.estado.llaves.map((cuenta) => ({ cuenta })), ...h.estado.perdidas.map((cuenta) => ({ cuenta, estado: "perdida" }))],
           sorteos: { quedan: h.estado.quedan, venceProximo: null },
           regalo: { estado: "no" },
           ...(h.estado.antes ? { antes: h.estado.antes } : {}),
@@ -185,7 +185,7 @@ beforeEach(async () => {
   document.body.innerHTML = '<div class="sellar-acciones"><button id="btn-freeze" aria-describedby="sellar-resumen">Sellar</button></div><span id="cuenta-aviso" role="status"></span>';
   // La herramienta a la vista, como al abrirla: la portada la ponen las pruebas que la miran.
   document.body.dataset.vista = "app";
-  h.estado = { quedan: 3, antes: undefined, llaves: [] };
+  h.estado = { quedan: 3, antes: undefined, llaves: [], perdidas: [] };
   h.lecturas = 0;
   h.aparato = { enApp: false, puedeSellar: true, tipo: "celular" };
   h.ventanas = [];
@@ -1005,6 +1005,139 @@ describe("al abrir la herramienta, nada tapa la lista que se está armando", () 
     e.retomar(puente());
     await calma();
     expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("la llave de este aparato marcada perdida se dice al abrir la herramienta, antes del toque (#608)", () => {
+  /** La cuenta de sellar de quien entra, guardada en este aparato. */
+  async function suCuentaEnElAparato(): Promise<void> {
+    const { marcaPara } = await import("../llave/dueno");
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: C, dueno: marcaPara(TK) }]));
+  }
+
+  it("se olvida, la línea junto a la tecla lo dice, la tecla dice Preparar este celular, y la pantalla no se abre sola encima del motivo", async () => {
+    const { hayCuentaGuardada } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [C];
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puente());
+    await calma();
+    expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(false);
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Este celular ya no puede sellar. Podés prepararlo otra vez.");
+    expect(teclaDe(false)).toBe("preparar");
+    const btn = document.getElementById("btn-freeze") as HTMLButtonElement;
+    tecla.pintarLaTecla(btn, teclaDe(false), "es");
+    expect(btn.textContent).toBe("Preparar este celular");
+    // La tecla ofrece prepararlo: la pantalla de preparar no tapa la línea que dice por qué, y el lector oye el motivo.
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(document.getElementById("cuenta-aviso")?.textContent).toBe("Este celular ya no puede sellar. Podés prepararlo otra vez.");
+    expect(btn.getAttribute("aria-describedby")?.split(" ")).toContain("llave-espera");
+  });
+
+  it("con Ahora no vigente la tecla ofrece otra cosa, y la línea no ofrece preparar", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    h.estado.perdidas = [C];
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puente());
+    await calma();
+    expect(teclaDe(false)).not.toBe("preparar");
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Este celular ya no puede sellar.");
+  });
+
+  it("si la cuenta ya se había olvidado (otra pestaña, o antes de recargar), la línea lo dice igual, una vez", async () => {
+    const { olvidarLasPerdidas } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    // Otra pestaña ya leyó el estado y la olvidó.
+    expect(olvidarLasPerdidas("mainnet", TK, [{ cuenta: C, estado: "perdida" }], localStorage)).toBe(true);
+    h.estado.perdidas = [C];
+    const p = puente();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Este celular ya no puede sellar. Podés prepararlo otra vez.");
+    // Una lectura siguiente no la vuelve a decir: la línea que sacó el toque de la tecla no vuelve sola.
+    tecla.decirJuntoALaTecla(null, "es");
+    await e.releer(p, true);
+    expect(document.getElementById("llave-espera")).toBeNull();
+  });
+
+  it("en una compu, la línea dice compu, y en inglés también", async () => {
+    h.aparato = { enApp: false, puedeSellar: true, tipo: "compu" };
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [C];
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puente());
+    await calma();
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Esta compu ya no puede sellar. Podés prepararla otra vez.");
+    tecla.decirJuntoALaTecla("inPerdidaCompu", "en");
+    expect(document.getElementById("llave-espera")?.textContent).toBe("This computer can no longer seal. You can set it up again.");
+  });
+
+  it("con la llave que sigue valiendo no se olvida nada ni se dice nada: la tecla sella", async () => {
+    const { hayCuentaGuardada } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    h.estado.llaves = [C];
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puente());
+    await calma();
+    expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(true);
+    expect(document.getElementById("llave-espera")).toBeNull();
+    expect(teclaDe(true)).toBeNull();
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+  });
+
+  it("si a este aparato le queda otra cuenta suya que sella, no dice que no puede sellar", async () => {
+    const { marcaPara } = await import("../llave/dueno");
+    const { hayCuentaGuardada } = await import("../llave/sin-resolver");
+    const otra = "CCZNUD7NMEAHHI7HV6KYSCLOB5GBP2TRTLXSP2W7QZUQY4TPXAF5WF64";
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: C, dueno: marcaPara(TK) }, { cuenta: otra, dueno: marcaPara(TK) }]));
+    h.estado.perdidas = [C];
+    h.estado.llaves = [otra];
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puente());
+    await calma();
+    expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(true);
+    expect(document.getElementById("llave-espera")).toBeNull();
+  });
+
+  it("con la portada a la vista no se dice ni se anuncia: se dice una vez, al abrir la herramienta", async () => {
+    document.body.dataset.vista = "portada";
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [C];
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puente());
+    await calma();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(document.getElementById("llave-espera")).toBeNull();
+    expect(document.getElementById("cuenta-aviso")?.textContent).toBe("");
+    document.body.dataset.vista = "app";
+    await calma();
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Este celular ya no puede sellar. Podés prepararlo otra vez.");
+    await vi.waitFor(() => expect(document.getElementById("cuenta-aviso")?.textContent).toBe("Este celular ya no puede sellar. Podés prepararlo otra vez."));
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+  });
+
+  it("si la marcan perdida durante un sorteo, nada cambia hasta que la página queda quieta", async () => {
+    const { hayCuentaGuardada } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    h.estado.llaves = [C];
+    const p = puente();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    h.estado.llaves = [];
+    h.estado.perdidas = [C];
+    tecla.anotarSelloEnCurso(true);
+    await e.releer(p, true);
+    expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(true);
+    expect(document.getElementById("llave-espera")).toBeNull();
+    tecla.anotarSelloEnCurso(false);
+    await e.releer(p, true);
+    expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(false);
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Este celular ya no puede sellar. Podés prepararlo otra vez.");
   });
 });
 

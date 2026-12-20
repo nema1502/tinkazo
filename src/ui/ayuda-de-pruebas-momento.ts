@@ -322,9 +322,6 @@ export const LO_QUE_HOY_NO_CUMPLE: readonly Pendiente[] = [
   // El sello que falla porque a la cuenta le falta un paso (recuperarla, este navegador, activarla) abre Protegé tu cuenta, que es
   // el paso de la cuenta, encima de la sala que espera.
   { caso: "sellar y el sello pide proteger la cuenta", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", nota: "el sello que falla por la cuenta abre el paso de la cuenta después del toque" },
-  // #608: con la llave, la cuenta de este aparato marcada perdida desde otro se descubre después del desbloqueo, en una pantalla
-  // encima que ofrece prepararlo otra vez, algo que se podía saber antes del toque.
-  { caso: "sellar con la llave perdida", que: "dialogo", donde: /ya no puede sellar/, issue: "#608", nota: "la cuenta de este aparato marcada perdida se descubre después del desbloqueo, en una pantalla encima que ofrece prepararlo otra vez" },
 ];
 
 /**
