@@ -28,24 +28,17 @@ const TEXTOS: Readonly<Record<ClaseDeLista, string>> = {
 };
 
 /**
- * Con la herramienta por momentos armada (`momentos/momentos.ts`, que pone la sección de todo listo), la tecla dice lo que se
- * sella: los nombres y los premios (Sellar 10 nombres y 3 premios). Cuántos premios son lo dicen los renglones de los premios,
- * lo mismo que lee el resumen de todo listo: al llegar a los premios se acotan a las personas, y el campo de siempre (`#nw`)
- * puede seguir pidiendo más. Sin renglones, el campo, y nunca más premios que nombres. Sin cuenta, la tecla dice lo que destraba, Entrar para sellar: el toque abre la
- * ventana de entrar, y eso no puede ser una sorpresa después de tocar Sellar (docs/ux.md, principio 9).
+ * Con la mesa por momentos armada (`momentos/momentos.ts`, que pone la sección de la mesa), la tecla dice cuántos nombres sella
+ * (Sellar 12 nombres): los premios están al lado, en sus renglones. Sin cuenta, la tecla dice lo que destraba, Entrar para
+ * sellar: el toque abre la ventana de entrar, y eso no puede ser una sorpresa después de tocar Sellar (docs/ux.md, principio 9).
  */
-const conMomentos = (): boolean => typeof document !== "undefined" && document.getElementById("momento-listo") !== null;
+const conMomentos = (): boolean => typeof document !== "undefined" && document.getElementById("momento-mesa") !== null;
 
 function teclaDeMomentos(clave: string): string | null {
   if (!conMomentos()) return null;
   if (clave === "sigEntrarSellar") return t(clave);
   if (clave !== "freeze" || cuenta.clase !== "nombres") return null;
-  const renglones = document.querySelectorAll("#momento-premios-filas input[data-fila]").length;
-  const nw = document.getElementById("nw");
-  const pedidos = renglones > 0 ? renglones : Math.floor(Number(nw instanceof HTMLInputElement ? nw.value : 1) || 1);
-  const premios = Math.max(1, Math.min(pedidos, cuenta.lineas));
-  const texto = premios === 1 ? t("momTeclaUno") : t("momTecla").replace("{p}", String(premios));
-  return texto.replace("{n}", String(cuenta.lineas));
+  return t("momTeclaNombres").replace("{n}", String(cuenta.lineas));
 }
 
 /** El texto de la tecla para una clave: con la lista lista, dice cuántos. Cualquier otra clave va como está en el diccionario. */

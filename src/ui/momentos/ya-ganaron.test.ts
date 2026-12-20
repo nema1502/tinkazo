@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
  * Con la herramienta por momentos, la línea de quienes ya ganaron (issue 624) vive en la lista, y Sellar en todo listo, que
  * esconde la lista. El toque de Sellar no puede sellar sin que la línea se haya visto (issue 644, docs/ux.md, principio 9):
  * lleva a la lista con la línea a la vista, y el toque siguiente, con la misma línea, sella. Con la página de verdad
- * (`index.html`), la lista de verdad y sin red.
+ * (`index.html`), la lista de verdad y sin red. Con la hoja y la mesa (#626), Sellar vive en la mesa: ese es el momento.
  */
 const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
@@ -98,7 +98,7 @@ describe("la línea de quienes ya ganaron, con la herramienta por momentos (#644
     vi.advanceTimersByTime(3000);
     expect(momentos?.llevarATodoListo({ confirmar: true })).toBe(true);
     expect(p.faltaDecirQuienesYaGanaron()).toBe(false);
-    expect(momentos?.momentoActual()).toBe("listo");
+    expect(momentos?.momentoActual()).toBe("mesa");
   });
 
   it("pintada en el mismo gesto que sale de la lista (al salir del cuadro con Seguir), no cuenta como vista", async () => {
@@ -193,7 +193,7 @@ describe("la línea de quienes ya ganaron, con la herramienta por momentos (#644
         expect(momentos?.llevarATodoListo({ confirmar: true })).toBe(true);
         // Fuera de la pantalla, el toque de Sellar vuelve a la lista. Dentro, quien la leyó sella al primer toque.
         expect(p.faltaDecirQuienesYaGanaron()).toBe(!si);
-        expect(momentos?.momentoActual()).toBe(si ? "listo" : "lista");
+        expect(momentos?.momentoActual()).toBe(si ? "mesa" : "lista");
         momentos?.desmontarMomentos();
       }
     } finally {

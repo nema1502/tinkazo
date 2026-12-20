@@ -29,7 +29,7 @@ import { alTocarColumnas, pintarColumnas } from "./columnas";
 import { tamanoDe } from "../../workers/enlaces/src/conteo";
 import { avisarError } from "../errores/aviso";
 import { cargaQueSuma, nuevosPara, quitarDeLaLista, sumarALaLista } from "./momentos/sumar-lista";
-import { enfocarLaTecla } from "./momentos/foco";
+import { enfocarLaTecla, pegarSigueConUno } from "./momentos/foco";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
 import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 import { callarElCambio, soltarLaNota } from "./tras-cambiar";
@@ -175,6 +175,8 @@ export function renderNames(): void {
   // la lista ya cargada vuelve a ser un origen más y lo de color es "Sellar",
   // que mientras falten nombres queda apagado y sin color (diseño del onboarding).
   $("btn-pegar").classList.toggle("primary", vacia && !enEnsayo());
+  // En la mesa por momentos (#626) Pegar lista sigue siendo la principal con un solo nombre: la mesa todavía no está.
+  if (pegarSigueConUno(personas, listaCerrada() || enEnsayo())) $("btn-pegar").classList.add("primary");
   const sellar = $("btn-freeze");
   const alcanza = personas >= 2 || listaCerrada();
   sellar.classList.toggle("primary", alcanza);

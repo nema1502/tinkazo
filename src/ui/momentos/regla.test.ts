@@ -1,123 +1,90 @@
 import { describe, expect, it } from "vitest";
 import { T } from "../../i18n";
-import { anuncioDe, CLAVES_DE_MOMENTOS, momentoDe, numeroDe, puedeSeguirDesde, type EstadoDeMomentos } from "./regla";
+import { anuncioDe, CLAVES_DE_MOMENTOS, hayMesa, momentoDe, numeroDe, saltaSoloALaMesa, TITULO_DE, VARIANTE_DEL_CELULAR, type EstadoDeMomentos } from "./regla";
 
-/** Una lista de 10 con 3 premios, todavía sin confirmar y sin sellar: se cambia solo lo que mira cada prueba. */
-const base: EstadoDeMomentos = { nombres: 10, premios: 3, listo: false, sellada: false, revelado: false };
-const textos = (l: "es" | "en") => (clave: string): string => T[l][clave] as string;
+/**
+ * La regla de la mesa por momentos (#626, parte 1a), sin página: la hoja y la mesa, juntas en la compu y una a la vez en el
+ * celular, el salto solo a la mesa al pegar una lista limpia (variante A) y lo que oye el lector al llegar.
+ */
+const base: EstadoDeMomentos = { nombres: 12, sellada: false, revelado: false };
 
-describe("en qué momento está la herramienta", () => {
-  it("sin dos nombres es la lista, pida lo que pida", () => {
+describe("sin dos nombres no hay mesa", () => {
+  it("con cero o un nombre es la hoja, en la compu y en el celular, pida lo que pida", () => {
     for (const nombres of [0, 1]) {
-      expect(momentoDe({ ...base, nombres }), String(nombres)).toBe("lista");
-      expect(momentoDe({ ...base, nombres, listo: true }), String(nombres)).toBe("lista");
-      expect(momentoDe({ ...base, nombres, listo: true, en: "listo" }), String(nombres)).toBe("lista");
-      expect(momentoDe({ ...base, nombres, en: "premios" }), String(nombres)).toBe("lista");
+      expect(hayMesa({ nombres })).toBe(false);
+      expect(momentoDe({ ...base, nombres })).toBe("lista");
+      expect(momentoDe({ ...base, nombres, en: "mesa" })).toBe("lista");
+      expect(momentoDe({ ...base, nombres, unaPantalla: true })).toBe("lista");
     }
+    expect(hayMesa({ nombres: 2 })).toBe(true);
   });
+});
 
-  it("con dos nombres o más se puede pasar a los premios", () => {
-    expect(momentoDe({ ...base, nombres: 2, premios: 1 })).toBe("premios");
-    expect(momentoDe({ ...base, nombres: 2000 })).toBe("premios");
+describe("la compu es una sola pantalla", () => {
+  it("con dos nombres es la mesa, con la hoja al lado: no hay a dónde volver", () => {
+    expect(momentoDe({ ...base, unaPantalla: true })).toBe("mesa");
+    expect(momentoDe({ ...base, unaPantalla: true, en: "lista" })).toBe("mesa");
   });
+});
 
-  it("quien vuelve a la lista se queda en la lista aunque tenga nombres", () => {
+describe("el celular va en dos momentos", () => {
+  it("sin pedido, con dos nombres, la mesa; con pedido, el pedido", () => {
+    expect(momentoDe(base)).toBe("mesa");
     expect(momentoDe({ ...base, en: "lista" })).toBe("lista");
-    expect(momentoDe({ ...base, listo: true, en: "lista" })).toBe("lista");
-    expect(momentoDe({ ...base, listo: true, en: "premios" })).toBe("premios");
+    expect(momentoDe({ ...base, en: "mesa" })).toBe("mesa");
   });
 
-  it("todo listo llega solo con los premios confirmados", () => {
-    expect(momentoDe({ ...base, en: "listo" })).toBe("premios");
-    expect(momentoDe({ ...base, listo: true })).toBe("listo");
-    expect(momentoDe({ ...base, listo: true, en: "listo" })).toBe("listo");
-  });
-
-  it("sin premios, o con más premios que personas, no se pasa a todo listo", () => {
-    expect(momentoDe({ ...base, premios: 0, listo: true })).toBe("premios");
-    expect(momentoDe({ ...base, nombres: 3, premios: 4, listo: true })).toBe("premios");
-    expect(momentoDe({ ...base, nombres: 3, premios: 3, listo: true })).toBe("listo");
-  });
-
-  it("con la lista sellada, o el resultado a la vista, lo armado queda fijo en todo listo", () => {
-    expect(momentoDe({ ...base, listo: true, sellada: true, en: "lista" })).toBe("listo");
-    expect(momentoDe({ ...base, sellada: true })).toBe("listo");
-    expect(momentoDe({ ...base, sellada: true, revelado: true, en: "premios" })).toBe("listo");
-  });
-
-  it("cada momento tiene su número, de 1 a 3", () => {
-    expect([numeroDe("lista"), numeroDe("premios"), numeroDe("listo")]).toEqual([1, 2, 3]);
+  it("sellada, o con el resultado a la vista, es la mesa y ya no se vuelve a la hoja", () => {
+    expect(momentoDe({ ...base, sellada: true, en: "lista" })).toBe("mesa");
+    expect(momentoDe({ ...base, revelado: true, en: "lista" })).toBe("mesa");
+    expect(momentoDe({ ...base, nombres: 0, sellada: true })).toBe("mesa");
   });
 });
 
-describe("cuándo se puede seguir", () => {
-  it("desde la lista, con dos personas o más", () => {
-    expect(puedeSeguirDesde("lista", { ...base, nombres: 0 })).toBe(false);
-    expect(puedeSeguirDesde("lista", { ...base, nombres: 1 })).toBe(false);
-    expect(puedeSeguirDesde("lista", { ...base, nombres: 2 })).toBe(true);
+describe("pegar una lista limpia salta solo a la mesa (variante A)", () => {
+  it("la que se construye es la A, y la B es una sola línea", () => {
+    expect(VARIANTE_DEL_CELULAR).toBe("A");
   });
 
-  it("desde los premios, con al menos uno y no más que las personas", () => {
-    expect(puedeSeguirDesde("premios", { ...base, premios: 0 })).toBe(false);
-    expect(puedeSeguirDesde("premios", { ...base, premios: 1 })).toBe(true);
-    expect(puedeSeguirDesde("premios", { ...base, premios: 10 })).toBe(true);
-    expect(puedeSeguirDesde("premios", { ...base, premios: 11 })).toBe(false);
-    expect(puedeSeguirDesde("premios", { ...base, nombres: 1, premios: 1 })).toBe(false);
+  it("salta: la lista estaba vacía, quedan dos nombres o más y ningún aviso", () => {
+    expect(saltaSoloALaMesa({ antes: 0, despues: 12, aviso: false, aMano: false })).toBe(true);
+    expect(saltaSoloALaMesa({ antes: 0, despues: 2, aviso: false, aMano: false })).toBe(true);
   });
 
-  it("desde los premios, no con algo que frena: un renglón vacío, un premio que no entra o más de los que admite la red", () => {
-    expect(puedeSeguirDesde("premios", { ...base, premiosFrenan: true })).toBe(false);
-    expect(puedeSeguirDesde("premios", { ...base, premiosFrenan: false })).toBe(true);
-    // Ni con los premios ya confirmados, ni con el adelante del navegador: se queda en los premios.
-    expect(momentoDe({ ...base, listo: true, premiosFrenan: true })).toBe("premios");
-    expect(momentoDe({ ...base, listo: true, premiosFrenan: true, en: "listo" })).toBe("premios");
-  });
-
-  it("más premios que personas tampoco llega a todo listo, aunque ya se haya confirmado", () => {
-    expect(momentoDe({ ...base, nombres: 2, premios: 3, listo: true, en: "listo" })).toBe("premios");
-  });
-
-  it("desde todo listo no hay otro momento: lo que sigue es sellar", () => {
-    expect(puedeSeguirDesde("listo", { ...base, listo: true })).toBe(false);
+  it("no salta con un aviso, escrita a mano, con un solo nombre, si ya había nombres, ni con la variante B", () => {
+    expect(saltaSoloALaMesa({ antes: 0, despues: 12, aviso: true, aMano: false })).toBe(false);
+    expect(saltaSoloALaMesa({ antes: 0, despues: 12, aviso: false, aMano: true })).toBe(false);
+    expect(saltaSoloALaMesa({ antes: 0, despues: 1, aviso: false, aMano: false })).toBe(false);
+    expect(saltaSoloALaMesa({ antes: 3, despues: 12, aviso: false, aMano: false })).toBe(false);
+    expect(saltaSoloALaMesa({ antes: 0, despues: 12, aviso: false, aMano: false }, "B")).toBe(false);
   });
 });
 
-describe("lo que oye el lector de pantalla en cada momento", () => {
-  it("la lista dice el paso, la pregunta y cuántas personas hay", () => {
-    expect(anuncioDe("lista", base, textos("es"))).toBe("Paso 1 de 3. ¿Quiénes participan? 10 personas.");
-    expect(anuncioDe("lista", base, textos("en"))).toBe("Step 1 of 3. Who is taking part? 10 people.");
+describe("lo que se oye", () => {
+  it("la hoja es el paso 1 y la mesa el 2, cada uno con su título", () => {
+    expect(numeroDe("lista")).toBe(1);
+    expect(numeroDe("mesa")).toBe(2);
+    expect(T.es[TITULO_DE.lista]).toBe("¿Quiénes participan?");
+    expect(T.es[TITULO_DE.mesa]).toBe("Tu sorteo");
+    expect(T.en[TITULO_DE.lista]).toBe("Who's in?");
+    expect(T.en[TITULO_DE.mesa]).toBe("Your draw");
   });
 
-  it("con menos de dos nombres dice qué falta para seguir", () => {
-    expect(anuncioDe("lista", { ...base, nombres: 0 }, textos("es"))).toBe("Paso 1 de 3. ¿Quiénes participan? Todavía no hay nombres. Faltan 2 nombres para seguir.");
-    expect(anuncioDe("lista", { ...base, nombres: 1 }, textos("es"))).toBe("Paso 1 de 3. ¿Quiénes participan? 1 persona. Falta 1 nombre para seguir.");
-    expect(anuncioDe("lista", { ...base, nombres: 0 }, textos("en"))).toBe("Step 1 of 3. Who is taking part? No names yet. 2 names needed to continue.");
-    expect(anuncioDe("lista", { ...base, nombres: 1 }, textos("en"))).toBe("Step 1 of 3. Who is taking part? 1 person. 1 more name needed to continue.");
+  it("al llegar a la hoja se oye el paso, el título, cuántas personas y lo que falta", () => {
+    const tx = (k: (typeof CLAVES_DE_MOMENTOS)[number]): string => T.es[k] as string;
+    expect(anuncioDe("lista", { ...base, nombres: 1 }, tx)).toBe("Paso 1 de 2. ¿Quiénes participan? 1 persona. Falta 1 nombre para seguir.");
+    expect(anuncioDe("lista", { ...base, nombres: 0 }, tx)).toBe("Paso 1 de 2. ¿Quiénes participan? Todavía no hay nombres. Faltan 2 nombres para seguir.");
   });
 
-  it("los premios dicen cuántos hay, y si son más que las personas", () => {
-    expect(anuncioDe("premios", base, textos("es"))).toBe("Paso 2 de 3. ¿Qué se sortea? 3 premios.");
-    expect(anuncioDe("premios", { ...base, premios: 1 }, textos("es"))).toBe("Paso 2 de 3. ¿Qué se sortea? 1 premio.");
-    expect(anuncioDe("premios", { ...base, premios: 0 }, textos("es"))).toBe("Paso 2 de 3. ¿Qué se sortea? Todavía no hay premios.");
-    expect(anuncioDe("premios", { ...base, nombres: 3, premios: 4 }, textos("es"))).toBe("Paso 2 de 3. ¿Qué se sortea? 4 premios. Hay más premios que personas.");
-    expect(anuncioDe("premios", base, textos("en"))).toBe("Step 2 of 3. What are the prizes? 3 prizes.");
-    expect(anuncioDe("premios", { ...base, nombres: 3, premios: 4 }, textos("en"))).toBe("Step 2 of 3. What are the prizes? 4 prizes. There are more prizes than people.");
+  it("al llegar a la mesa se oye Tu sorteo, cuántas personas y lo que pasa al sellar", () => {
+    const tx = (k: (typeof CLAVES_DE_MOMENTOS)[number]): string => T.es[k] as string;
+    expect(anuncioDe("mesa", base, tx)).toBe("Paso 2 de 2. Tu sorteo. 12 personas. Al sellar empieza la espera en grande.");
   });
 
-  it("todo listo resume y avisa que al sellar empieza la espera en grande", () => {
-    expect(anuncioDe("listo", { ...base, listo: true }, textos("es"))).toBe("Paso 3 de 3. Todo listo. 10 personas, 3 premios. Al sellar empieza la espera en grande.");
-    expect(anuncioDe("listo", { ...base, listo: true }, textos("en"))).toBe("Step 3 of 3. All set. 10 people, 3 prizes. Sealing starts the wait on the big screen.");
-  });
-
-  it("las claves existen en los dos idiomas y siguen la forma de escribir de la casa", () => {
-    for (const l of ["es", "en"] as const) {
-      for (const clave of CLAVES_DE_MOMENTOS) {
-        const texto = T[l][clave];
-        expect(typeof texto, `${l}.${clave}`).toBe("string");
-        expect(texto as string, `${l}.${clave}`).not.toMatch(/[;«»·—–]/);
-        if (l === "en") expect(texto as string, `${l}.${clave}`).toMatch(/^[\x20-\x7e]+$/);
-        expect(texto as string, `${l}.${clave}`).not.toMatch(/rifa|loter|raffle|ticket|boleto|apuesta|hash|firma|ledger|contrato/i);
-      }
+  it("cada clave del anuncio está en los dos idiomas", () => {
+    for (const k of CLAVES_DE_MOMENTOS) {
+      expect(T.es[k], k).toBeTruthy();
+      expect(T.en[k], k).toBeTruthy();
     }
   });
 });

@@ -757,84 +757,56 @@ body[data-vista="app"] footer .pies a { letter-spacing: 0; }
   body[data-vista="app"] { --f-arriba: 132px; }
 }
 
-/* ---------------------------------------------------------------- la herramienta por momentos (#626) */
+/* ---------------------------------------------------------------- la mesa por momentos (#626) */
 
-/* Con la bandera (`?ficha=momentos`), src/ui/momentos/momentos.ts pasa las piezas de la ficha a tres secciones, la lista, los
-   premios y todo listo, y marca la hoja con `data-momento`. Se ve una a la vez. Sin la bandera la hoja no lleva la marca y nada
-   de esto aplica. La columna de la derecha queda sin piezas (solo la escena del juego), y se va. */
+/* Con la bandera (`?ficha=momentos`), src/ui/momentos/momentos.ts pasa las piezas de la ficha a dos secciones, la hoja (tu gente)
+   y la mesa (Tu sorteo), y marca la hoja con `data-momento` y `data-pantalla`. En la compu (`una`) son una sola pantalla, la hoja
+   a la izquierda y la mesa a la derecha, que aparece con dos nombres. En el celular (`dos`) se ve una a la vez, con la acción
+   pegada abajo en el mismo lugar. Sin la bandera la hoja no lleva la marca y nada de esto aplica. La columna de siempre de la
+   derecha queda solo con la escena del juego, y se va: la vitrina de la mesa la reemplaza en la parte 1b. */
 body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .ficha-lado { display: none; }
-body[data-vista="app"] main #sec-participants .momento-titulo { margin: 0 0 12px; font-size: 24px; font-weight: 900; letter-spacing: -0.01em; line-height: 1.2; }
+body[data-vista="app"] main #sec-participants .momento-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin: 0 0 10px; }
+body[data-vista="app"] main #sec-participants .momento-titulo { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -0.01em; line-height: 1.2; }
 body[data-vista="app"] main #sec-participants .momento-titulo:focus:not(:focus-visible) { outline: none; }
-/* Volver dice adónde lleva y es liviano: sin caja de fondo, en su propia fila arriba del título, con el chevrón de atrás. Así el
-   título es lo primero que se destaca (#626, parte 6). */
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-volver {
-  display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 4px; padding: 0 6px 0 0;
-  background: none; border: 0; box-shadow: none; color: var(--ink); font: inherit; font-size: 17px; font-weight: 700; text-decoration: none; cursor: pointer; --ico-lado: 20px;
-}
-body[data-vista="app"] main #sec-participants #momento-premios .premio-campo { margin-top: 0; padding-top: 0; border-top: 0; }
-/* Seguir, como la tecla de sellar: pegado abajo en el celular, salvo con menos de 481 px de alto. Ahí lo ofrece la barra de lo
-   que sigue (siguiente.ts), como a la tecla. */
+body[data-vista="app"] main #sec-participants .momento-cuenta-n { display: inline-block; font-variant-numeric: tabular-nums; }
+/* El título de la mesa es para el lector y para el foco: lo que se ve ya lo dice (la hoja plegada, los premios, la tecla). */
+body[data-vista="app"] main #sec-participants .momento-titulo-lector { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-mostrar { flex: none; min-height: 44px; }
+/* Las pestañas Premios, Turnos y Amigo secreto quedan arriba de la hoja desde la lista vacía. Lo que hace cada una lo dice su
+   ayuda al pasar el mouse y, con el dedo o el teclado, el botón Qué hace. En la mesa del celular el modo es el título de los
+   premios, y las pestañas no están. */
+body[data-vista="app"] main #sec-participants:has(.ficha-hoja[data-momento="mesa"][data-pantalla="dos"]) #turnos-opcion { display: none !important; }
+body[data-vista="app"] main #sec-participants .mesa-modo { display: none; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-pantalla="dos"] .mesa-modo { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 18px; font-weight: 900; line-height: 1.2; }
+/* La acción de la hoja, como la tecla de sellar: pegada abajo en el celular, salvo con menos de 481 px de alto. Ahí la ofrece la
+   barra de lo que sigue (siguiente.ts). Pegar lista y Seguir con 12 personas se turnan ahí, del mismo ancho que Sellar. */
 body[data-vista="app"] main #sec-participants .momento-accion {
   margin: 14px -16px -16px; padding: 12px 16px calc(10px + env(safe-area-inset-bottom, 0px));
   background: var(--card); border-top: 1px solid var(--f-linea); border-radius: 0 0 18px 18px;
 }
 @media (min-height: 481px) { body[data-vista="app"] main #sec-participants .momento-accion { position: sticky; bottom: 0; z-index: 6; } }
-/* Con el motivo que frena, la barra pegada crece: lo que recibe el foco queda arriba de su alto de verdad (--accion-alto, que
-   mide alto-de-la-accion.ts), nunca debajo de ella. */
 @media (max-width: 899px) and (min-height: 481px) { html:has(body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"]) { scroll-padding-bottom: max(104px, calc(var(--accion-alto, 0px) + 12px)); } }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > .primary { width: 100%; min-height: 60px; margin: 0 0 5px; padding: 8px 14px; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > .primary:disabled { margin-bottom: 0; background: var(--f-tono); border: 1px solid var(--f-linea); color: var(--ink2); box-shadow: none; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > :is(button, .chip) { width: 100%; min-height: 60px; margin: 0 0 5px; padding: 8px 14px; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > #btn-pegar.primary { min-height: 60px; }
 @media (max-width: 480px) { body[data-vista="app"] main #sec-participants .momento-accion { margin: 12px -14px -14px; padding-inline: 14px; } }
-/* Desde 900 px, y en un celular acostado o a 200 %, la hoja no tiene alto fijo ni se recorre por dentro (#626, parte 6): la acción
-   va justo debajo de lo último, no pegada al fondo, y si no entra en la pantalla la ofrece la barra de lo que sigue. La acción
-   principal va en el mismo lugar y del mismo ancho en los tres momentos: abajo a la derecha de la columna del momento. */
-@media (min-width: 900px), (min-width: 640px) and (max-height: 480px) {
-  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] { display: flex; flex-direction: column; height: auto; min-height: 0; max-height: none; }
-  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .momento { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; padding: 24px 26px; overflow: visible; }
-  body[data-vista="app"] main #sec-participants .momento > .ficha-lista { flex: none; padding: 0; overflow: visible; }
-  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .cuadro { flex: none; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] :is(#ta, #ta:placeholder-shown) { height: 146px; }
-  body[data-vista="app"] main #sec-participants .momento-accion { position: static; margin: 16px 0 0; padding: 0; background: none; border: 0; border-radius: 0; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > .primary { width: auto; min-width: 280px; margin-left: auto; }
-  body[data-vista="app"] main #sec-participants:not(.lista-cerrada.sellada) .ficha-hoja[data-momento] .tecla { position: static; margin: 16px 0 0; padding: 0; background: none; border: 0; border-radius: 0; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] #btn-freeze { width: auto; min-width: 280px; margin-left: auto; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .origenes > #btn-pegar.primary { min-width: 280px; }
-}
-/* En la compu con alto, el cuadro de nombres tiene su propio alto: unos ocho renglones de 36 px. */
-@media (min-width: 900px) and (min-height: 481px) {
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] :is(#ta, #ta:placeholder-shown) { height: 288px; }
-}
-@media (min-width: 640px) and (max-height: 480px) {
-  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .momento { padding: 12px 14px; }
-  body[data-vista="app"] main #sec-participants .momento-titulo { margin-bottom: 8px; font-size: 20px; }
-  body[data-vista="app"] main #sec-participants .momento-accion { margin-top: 12px; }
-  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > .primary { min-height: 52px; }
-}
-/* En el celular parado, el momento ocupa el alto de la pantalla menos la cabecera y la acción va al pie: Pasar a los premios,
-   Seguir y Sellar caen bajo el mismo dedo en los tres momentos. */
-@media (max-width: 899px) and (min-height: 481px) {
-  body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]) main #sec-participants .ficha-hoja[data-momento] > .momento:not([hidden]) {
-    display: flex; flex-direction: column; min-height: calc(100svh - var(--f-arriba, 152px) - 32px);
-  }
-  body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]) main #sec-participants .ficha-hoja[data-momento] :is(.momento-accion, .tecla) { margin-top: auto; }
-}
-/* La lista, ¿Quiénes participan? (#626, tarea 4). Acá no está el modo: se elige con los premios. Ver la lista en grande sí, para
-   que la sala compruebe que está antes del sello. Sin las pestañas encima, la hoja redondea su esquina. */
-body[data-vista="app"] main #sec-participants:has(.ficha-hoja[data-momento]) :is(#turnos-opcion, #modo-ayuda-fila, #amigo-privacidad-fila) { display: none !important; }
-/* Un solo título por momento, el del momento: el de la herramienta (Tu sorteo) y el de la ficha (Participantes) no se repiten
-   arriba de él, tampoco para el lector de pantalla (#626, parte 6). */
-body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]):has(#sec-participants .ficha-hoja[data-momento]) :is(.appbar-t > h2.tab-nuevo, #sec-participants > .head) { display: none !important; }
-/* Sin nombres no hay nada en la cabecera de la lista: no deja una franja vacía arriba del cuadro. */
-body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .lista-cab:not(:has(> :not([hidden]):not([style*="none"]))) { min-height: 0; margin: 0; }
-/* Una sola cuenta de pasos, la de los momentos (#626, parte 5): antes de sellar el indicador de cuatro tramos no está. Con la
-   lista sellada (la espera, el sorteo y compartir) vuelve, así siempre algo dice en qué paso se va (#626, parte 7). */
-body[data-vista="app"]:not([data-paso="3"]):not([data-paso="4"]):has(#sec-participants .ficha-hoja[data-momento]) #pasos { display: none !important; }
-/* Con Veces por persona abierto, su Listo es la acción: Seguir no compite con él. */
+/* Con Veces por persona abierto, su Listo es la acción: la de la hoja no compite con él. */
 body[data-vista="app"] main #sec-participants.viendo-veces #momento-lista > .momento-accion { display: none; }
-body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento="lista"] { border-top-left-radius: 18px; }
-/* Sin la pestaña de Pegar lista de color, Agregar más ocupa la fila si no hay Veces por persona al lado. */
-body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .origenes:not(:has(#btn-varias:not([hidden]))) #momento-agregar { grid-column: 1 / -1; }
-/* Agregar un nombre: un renglón con texto al final de la lista, pegado al cuadro y fuera de él. No flota ni tapa ningún nombre. */
+
+/* Una sola cuenta de pasos, la de los momentos: antes de sellar el indicador de cuatro tramos no está, ni los títulos de siempre
+   (Tu sorteo de la herramienta y Participantes de la ficha). Con la lista sellada vuelven. */
+body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]):has(#sec-participants .ficha-hoja[data-momento]) :is(.appbar-t > h2.tab-nuevo, #sec-participants > .head) { display: none !important; }
+body[data-vista="app"]:not([data-paso="3"]):not([data-paso="4"]):has(#sec-participants .ficha-hoja[data-momento]) #pasos { display: none !important; }
+
+/* La hoja: los renglones numerados de siempre (src/ui/columnas.ts), con el dibujo de cada persona en tinta sobre el tono, de 22
+   px, entre el número y el nombre. El nombre va entero. Otro nombre es un renglón con texto al final de la hoja. */
+body[data-ficha="momentos"] .cuadro-columnas li { align-items: flex-start; }
+body[data-ficha="momentos"] .cuadro-columnas .columna-dibujo,
+body[data-ficha="momentos"] .mesa-plegada-nombres .columna-dibujo {
+  flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 2px; margin-top: 0;
+  background: var(--f-tono); color: var(--ink); border-radius: 5px;
+}
+body[data-ficha="momentos"] :is(.cuadro-columnas, .mesa-plegada-nombres) .avatar-tinta { display: block; width: 18px; height: 18px; }
+body[data-ficha="momentos"] :is(.cuadro-columnas, .mesa-plegada-nombres) .columna-nombre { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] #ta { padding-right: 14px; }
 body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .cuadro > .cuadro-columnas:not([hidden]) { padding-bottom: 0; }
 body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .cuadro-columnas.por-filas li { padding-right: 0; }
@@ -843,8 +815,137 @@ body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data
   background: var(--card); border: 1px solid var(--t-borde); border-top-color: var(--f-linea); border-radius: 0 0 12px 12px; font-size: 17px; font-weight: 700;
 }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .cuadro:has(+ #btn-otro-nombre:not([hidden])) :is(#ta, .cuadro-columnas) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-/* El menú de Agregar más: uno solo, centrado. En la compu un panel en el medio, en el celular una hoja desde abajo. Cada forma es
-   un renglón con su palabra, nunca una grilla de íconos. */
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .origenes:not(:has(#btn-varias:not([hidden]))) #momento-agregar { grid-column: 1 / -1; }
+/* En la mesa, la hoja va en dos columnas como mucho: la mesa ocupa el resto del ancho. */
+@media (min-width: 1200px) {
+  body[data-ficha="momentos"] .ficha-hoja[data-momento] .cuadro-columnas ol { columns: var(--c2, 1); }
+  body[data-ficha="momentos"] .ficha-hoja[data-momento] .cuadro-columnas.por-filas ol { grid-template-columns: repeat(var(--c2, 1), minmax(0, 1fr)); }
+}
+
+/* La hoja plegada, arriba de la mesa del celular: 12 personas con Cambiar y Mostrar, y los tres primeros renglones de verdad.
+   Tocar un renglón vuelve a la hoja con el cursor en ese nombre. En la compu la hoja de verdad está al lado: no va. */
+body[data-vista="app"] main #sec-participants .mesa-plegada { display: none; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-pantalla="dos"] .mesa-plegada { display: block; margin: 0 0 4px; }
+body[data-vista="app"] main #sec-participants .mesa-plegada-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; }
+body[data-vista="app"] main #sec-participants .mesa-plegada-t { flex: 1 0 auto; margin: 0; font-size: 18px; font-weight: 900; line-height: 1.2; white-space: nowrap; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #mesa-plegada .mesa-plegada-cab > button.ghost { flex: none; min-height: 44px; padding: 6px 8px; gap: 4px; font-size: 16px; --ico-lado: 18px; }
+body[data-vista="app"] main #sec-participants .mesa-plegada-nombres { list-style: none; margin: 6px 0 0; padding: 0; counter-reset: plegada; border: 1px solid var(--t-borde); border-radius: 12px; overflow: hidden; }
+body[data-vista="app"] main #sec-participants .mesa-plegada-nombres li {
+  counter-increment: plegada; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-bottom: 1px solid var(--f-linea);
+  font-size: 17px; font-weight: 500; line-height: 22px; cursor: pointer; background: var(--card);
+}
+body[data-vista="app"] main #sec-participants .mesa-plegada-nombres li:last-child { border-bottom: 0; }
+body[data-vista="app"] main #sec-participants .mesa-plegada-nombres li::before { content: counter(plegada); flex: none; min-width: 2ch; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+body[data-vista="app"] main #sec-participants .mesa-plegada-nombres .columna-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Cada renglón de la hoja plegada es un botón (vuelve a la hoja con el cursor en ese nombre): se ve como el renglón. */
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-plegada-nombres button.mesa-plegada-renglon {
+  display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: 32px; margin: 0; padding: 0;
+  background: none; border: 0; border-radius: 6px; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .mesa-plegada-nombres button.mesa-plegada-renglon:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* El juego y el modo, junto a la tecla (src/ui/momentos/juego-y-modo.ts), hasta que llegue la vitrina. */
+body[data-vista="app"] main #sec-participants .mesa-juego-modo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 12px 0 0; font-size: 16px; color: var(--ink); --ico-lado: 18px; }
+body[data-vista="app"] main #sec-participants .mesa-juego-modo > span { display: inline-flex; align-items: center; gap: 6px; }
+body[data-vista="app"] main #sec-participants :is(.mesa-juego-modo, .mesa-juego-modo > span)[hidden] { display: none; }
+
+/* El lugar de la vitrina (parte 1b) y el de las fichas Oficial, Logo y Bases. Por ahora las fichas son Opciones, con todo lo de
+   siempre. */
+body[data-vista="app"] main #sec-participants .mesa-vitrina[hidden] { display: none !important; }
+body[data-vista="app"] main #sec-participants .mesa-fichas { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-opciones { align-self: flex-start; margin: 0; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-logo-estado { align-self: flex-start; min-height: 44px; margin: 0; }
+body[data-ensayo="1"] #momento-opciones { display: none !important; }
+
+/* Los premios: un renglón por premio, cada uno con su contador. El premio con su regalo, y al lado el menos (o el tacho), Gana N y
+   el más. Los atajos 3, 5 y 10 salen debajo al tocar el más. Con Ordenar, Subir y Bajar con su palabra. */
+body[data-vista="app"] main #sec-participants #momento-mesa [hidden] { display: none !important; }
+body[data-vista="app"] main #sec-participants #momento-mesa .premio-campo { margin-top: 0; padding-top: 0; border-top: 0; }
+body[data-vista="app"] main #sec-participants .momento-filas-cab { display: flex; justify-content: flex-end; margin: 0 0 6px; }
+body[data-vista="app"] main #sec-participants .momento-filas-cab:not(:has(> button:not([hidden]))) { display: none; }
+body[data-vista="app"] main #sec-participants .momento-filas { display: flex; flex-direction: column; gap: 10px; margin: 0 0 10px; padding: 0; list-style: none; }
+body[data-vista="app"] main #sec-participants .momento-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+body[data-vista="app"] main #sec-participants .momento-fila-premio { position: relative; display: flex; align-items: center; flex: 1 1 120px; min-width: 0; --ico-lado: 20px; }
+body[data-vista="app"] main #sec-participants .momento-fila-premio::before { position: absolute; left: 12px; color: var(--ink2); pointer-events: none; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 50px; padding-left: 40px; font-size: 17px; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input[aria-invalid="true"] { box-shadow: 0 0 0 3px var(--orange); }
+body[data-vista="app"] main #sec-participants .momento-contador { display: flex; flex: none; align-items: center; gap: 4px; padding: 0; background: var(--f-tono); border-radius: 12px; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.solo-ico { width: 50px; min-width: 50px; height: 50px; min-height: 50px; }
+/* El tacho dice Sacar debajo del dibujo, en el mismo ancho del menos. Recién llegado a 1 el menos se ve apagado una pausa corta
+   (`aria-disabled`, que le deja el foco) antes de volverse el tacho. */
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos[data-ico="borrar"] { flex-direction: column; gap: 2px; padding: 0 1px; font-size: 11px; font-weight: 800; line-height: 1; --ico-lado: 18px; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos[aria-disabled="true"] { background: var(--f-tono); color: var(--muted); cursor: default; }
+body[data-vista="app"] main #sec-participants .momento-contador-n { display: inline-block; min-width: 4.2em; padding: 0 2px; text-align: center; font-size: 17px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+body[data-vista="app"] main #sec-participants .momento-atajos { flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-atajos > button.ghost { min-height: 48px; padding: 6px 14px; font-size: 16px; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-atajos > button[aria-pressed="true"] { background: var(--f-tono2); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+body[data-vista="app"] main #sec-participants .momento-fila-mueve { display: flex; flex: 1 0 100%; justify-content: flex-end; gap: 8px; }
+body[data-vista="app"] main #sec-participants .momento-fila-mueve:not(:has(> button:not([hidden]))) { display: none; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-fila-mueve > button.ghost { min-height: 44px; padding: 6px 12px; font-size: 16px; }
+body[data-vista="app"] main #sec-participants .momento-fila > .momento-fila-publico { flex: 1 0 100%; margin: 0; }
+body[data-vista="app"] main #sec-participants .note.momento-fila-publico:empty { position: absolute; margin: 0; padding: 0; border: 0; }
+body[data-vista="app"] main #sec-participants #momento-mesa .premio-publico { display: none !important; }
+body[data-vista="app"] main #sec-participants .momento-fila > .momento-sugeridos { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+body[data-vista="app"] main #sec-participants .momento-filas-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; }
+body[data-vista="app"] main #sec-participants .momento-filas-ops > .note { margin: 0; }
+body[data-vista="app"] main #sec-participants .momento-sacado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; color: var(--ink); font-size: 16px; font-weight: 700; }
+body[data-vista="app"] main #sec-participants .momento-sacado:has(> span:empty) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+/* Lo que frena en los premios, junto a la tecla y antes del toque: la tecla queda apagada y la línea dice qué hacer. Sin nada que
+   frene, la región sigue en la página, vacía y sin alto, para que el lector anuncie cuando vuelve a decir algo. */
+body[data-vista="app"] main #sec-participants .momento-freno { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; color: var(--ink); font-size: 16px; font-weight: 700; --ico-lado: 20px; }
+body[data-vista="app"] main #sec-participants .momento-freno:empty { position: absolute; margin: 0; padding: 0; border: 0; }
+body[data-vista="app"] main #sec-participants .momento-freno:empty::before { content: none; }
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #btn-freeze[data-freno-mesa="1"] {
+  background: var(--f-tono); border: 1px solid var(--f-linea); color: var(--ink2); box-shadow: none; transform: none; cursor: default; margin-top: 0;
+}
+/* En Turnos y Amigo secreto no hay premios: el renglón del premio pasa a ser el nombre de ese sorteo, en el mismo lugar. */
+body[data-vista="app"] main #sec-participants #momento-mesa:not([data-modo="sorteo"]) :is(.momento-filas-cab, .momento-filas, .momento-filas-ops, .momento-sacado) { display: none !important; }
+body[data-vista="app"] main #sec-participants #momento-mesa:not([data-modo="sorteo"]) #premio-campo[hidden] { display: block !important; }
+body[data-vista="app"] main #sec-participants #momento-mesa:not([data-modo="sorteo"]) .premio-fila[hidden] { display: flex !important; }
+body[data-vista="app"] main #sec-participants #momento-mesa .amigo-privacidad-fila { margin: 0 0 10px; }
+
+/* Desde 900 px, y en un celular acostado o a 200 %: una sola pantalla. La hoja a la izquierda, siempre a la vista, y con dos
+   nombres la mesa a la derecha. Sin nombres la hoja ocupa todo el ancho, hasta que llegue la vitrina. La hoja no se recorre por
+   dentro: la acción va justo debajo de lo último, y si no entra la ofrece la barra de lo que sigue. */
+@media (min-width: 900px), (min-width: 640px) and (max-height: 480px) {
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; height: auto; min-height: 0; max-height: none; }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento]:has(> #momento-mesa:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .momento { display: flex; flex-direction: column; min-width: 0; padding: 22px 26px; overflow: visible; }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > #momento-mesa { border-left: 1px solid var(--f-linea); }
+  body[data-vista="app"] main #sec-participants .momento > .ficha-lista { flex: none; padding: 0; overflow: visible; }
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] .cuadro { flex: none; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] :is(#ta, #ta:placeholder-shown) { height: 146px; }
+  body[data-vista="app"] main #sec-participants .momento-accion { position: static; margin: 16px 0 0; padding: 0; background: none; border: 0; border-radius: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > :is(button, .chip) { width: auto; min-width: 280px; margin-right: auto; }
+  body[data-vista="app"] main #sec-participants:not(.lista-cerrada.sellada) .ficha-hoja[data-momento] .tecla { position: static; margin: 16px 0 0; padding: 0; background: none; border: 0; border-radius: 0; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] #btn-freeze { width: 100%; }
+}
+@media (min-width: 900px) and (min-height: 481px) {
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] :is(#ta, #ta:placeholder-shown) { height: 288px; }
+}
+@media (min-width: 640px) and (max-height: 480px) {
+  body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] > .momento { padding: 12px 14px; }
+  body[data-vista="app"] main #sec-participants .momento-titulo { font-size: 20px; }
+  body[data-vista="app"] main #sec-participants .momento-accion { margin-top: 12px; }
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-accion > :is(button, .chip) { min-height: 52px; }
+}
+/* En el celular parado, el momento ocupa el alto de la pantalla menos la cabecera y la acción va al pie: Pegar lista, Seguir y
+   Sellar caen bajo el mismo dedo. */
+@media (max-width: 899px) and (min-height: 481px) {
+  body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]) main #sec-participants .ficha-hoja[data-momento] > .momento:not([hidden]) {
+    display: flex; flex-direction: column; min-height: calc(100svh - var(--f-arriba, 152px) - 32px);
+  }
+  body[data-vista="app"][data-tab="nuevo"]:not([data-paso="3"]):not([data-paso="4"]) main #sec-participants .ficha-hoja[data-momento] :is(.momento-accion, .tecla) { margin-top: auto; }
+}
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento] { border-top-left-radius: 0; }
+body[data-vista="app"] main #sec-participants .ficha-hoja[data-momento="mesa"][data-pantalla="dos"] { border-top-left-radius: 18px; }
+
+/* Cerrada la lista, como sin la bandera: de la mesa queda solo lo que falló en la tecla, si falló algo. */
+body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants .momento > :not(.tecla) { display: none !important; }
+body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants .momento { display: block; min-height: 0; margin: 0; padding: 0; overflow: visible; border: 0; }
+body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants .ficha-hoja[data-momento] { display: block; }
+
+/* El menú para traer nombres: uno solo, centrado. En la compu un panel en el medio, en el celular una hoja desde abajo. Cada forma
+   es un renglón con su ícono y su palabra, nunca una grilla de íconos. */
 body[data-vista="app"] main #sec-participants .momento-menu {
   width: min(440px, calc(100% - 32px)); max-width: none; max-height: calc(100% - 32px); margin: auto; padding: 18px; overflow-y: auto;
   background: var(--card); color: var(--ink); border: 1px solid var(--f-linea); border-radius: 18px; box-shadow: 0 18px 44px rgb(0 0 0 / 0.3);
@@ -857,41 +958,12 @@ body[data-vista="app"] main #sec-participants .momento-menu-cab { display: flex;
 body[data-vista="app"] main #sec-participants .momento-menu-cab h2 { margin: 0; font-size: 22px; font-weight: 900; line-height: 1.2; }
 body[data-vista="app"] main #sec-participants .momento-menu-ops { display: flex; flex-direction: column; gap: 8px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-menu-ops > :is(button, #luma-q) { width: 100%; height: auto; min-height: 52px; flex-direction: row; justify-content: flex-start; padding: 8px 16px; text-align: left; }
-/* Los premios, ¿Qué se sortea? (#626, tarea 5): un renglón por premio, en orden. El número del lugar es el tirador (con las
-   flechas mueve el renglón), después el premio y Sacar con su palabra. Lo que los renglones reemplazan queda escondido. */
-body[data-vista="app"] main #sec-participants #momento-premios [hidden] { display: none !important; }
-body[data-vista="app"] main #sec-participants .momento-filas { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
-/* Cada renglón: el número del lugar y el premio en una línea, y debajo Subir, Bajar y Sacar con su palabra (con el dedo, el mouse
-   o el teclado, nada de arrastrar). Desde 600 px entran en la misma línea. */
-body[data-vista="app"] main #sec-participants .momento-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
-body[data-vista="app"] main #sec-participants .momento-fila-n { flex: none; min-width: 28px; font-size: 18px; font-weight: 900; text-align: center; }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila > input { flex: 1 1 200px; min-width: 0; min-height: 50px; font-size: 17px; }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila > input[aria-invalid="true"] { box-shadow: 0 0 0 3px var(--orange); }
-body[data-vista="app"] main #sec-participants .momento-fila-acciones { display: flex; flex: 1 0 100%; justify-content: flex-end; gap: 8px; }
-@media (min-width: 600px) { body[data-vista="app"] main #sec-participants .momento-fila-acciones { flex: none; } }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-acciones > button { flex: none; min-width: 44px; min-height: 44px; }
-body[data-vista="app"] main #sec-participants .momento-fila > .momento-fila-publico { flex: 1 0 100%; margin: 0; }
-body[data-vista="app"] main #sec-participants .note.momento-fila-publico:empty { position: absolute; margin: 0; padding: 0; border: 0; }
-/* La línea de siempre de que el premio lo ven todos queda escondida: cada renglón lleva la suya. */
-body[data-vista="app"] main #sec-participants #momento-premios .premio-publico { display: none !important; }
-/* Lo que frena, debajo de Seguir y a la vista antes del toque. */
-body[data-vista="app"] main #sec-participants .momento-accion > .momento-freno { margin: 6px 0 0; color: var(--ink); font-weight: 700; }
-/* Sin nada que frene, la región sigue en la página, vacía y sin alto: así el lector anuncia cuando vuelve a decir algo. */
-body[data-vista="app"] main #sec-participants .momento-accion > .momento-freno:empty { position: absolute; margin: 0; padding: 0; border: 0; }
-body[data-vista="app"] main #sec-participants .momento-filas-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; }
-body[data-vista="app"] main #sec-participants .momento-filas-ops > .note { margin: 0; }
 
-/* Cerrada la lista, como sin la bandera: de todo listo queda solo lo que falló en la tecla, si falló algo. */
-body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants .momento > :not(.tecla) { display: none !important; }
-body[data-vista="app"][data-tab="nuevo"]:is([data-paso="3"], [data-paso="4"]):not([data-stand="1"]):not(:has(#cpo-panel)) #sec-participants .momento { display: block; min-height: 0; margin: 0; padding: 0; overflow: visible; }
-
-/* ---------------------------------------------------------------- parte 6: un menú centrado en vez de tantos botones (#626) */
-
-/* Los renglones con palabras de todo lo que se elige, al estilo de la ventana de importar: el título en negrita, una línea chica
-   que dice qué hace y un dato a la derecha. Los usan el menú para traer nombres, Opciones y cómo se sortea. */
+/* Los renglones con palabras de todo lo que se elige, al estilo de la ventana de importar: el ícono, el título en negrita, una
+   línea chica que dice qué hace y un dato a la derecha. */
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-op {
   display: flex; align-items: center; gap: 12px; width: 100%; height: auto; min-height: 56px; margin: 0; padding: 10px 16px; text-align: left; cursor: pointer;
-  background: var(--card); color: var(--ink); border: 1px solid var(--f-linea); border-radius: 12px; box-shadow: none; transform: none; font: inherit; line-height: 1.25;
+  background: var(--card); color: var(--ink); border: 1px solid var(--f-linea); border-radius: 12px; font: inherit; line-height: 1.25;
 }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-op:hover:not(:disabled) { background: var(--f-tono); }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-op[aria-pressed="true"] { background: var(--f-tono2); box-shadow: inset 0 0 0 2px var(--ink); }
@@ -900,36 +972,6 @@ body[data-vista="app"] main #sec-participants .momento-op-textos { display: flex
 body[data-vista="app"] main #sec-participants .momento-op b { font-size: 17px; font-weight: 800; }
 body[data-vista="app"] main #sec-participants .momento-op small { font-size: 16px; font-weight: 500; color: var(--ink2); }
 body[data-vista="app"] main #sec-participants .momento-op-dato { flex: none; font-style: normal; font-size: 16px; font-weight: 800; color: var(--ink); }
-/* Cómo se sortea, arriba de los renglones de los premios. */
-body[data-vista="app"] main #sec-participants .momento-modo { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; }
-/* Las sugerencias del renglón vacío con el foco, y lo que se sacó con su Deshacer. */
-body[data-vista="app"] main #sec-participants .momento-fila > .momento-sugeridos { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
-/* En las pantallas angostas van cinco como mucho: las corta src/ui/momentos/premios-filas.ts, así el teclado y el lector de
-   pantalla alcanzan las mismas que se ven. */
-body[data-vista="app"] main #sec-participants .momento-sacado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; color: var(--ink); font-size: 16px; font-weight: 700; }
-body[data-vista="app"] main #sec-participants .momento-sacado:has(> span:empty) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
-/* Todo listo: el resumen con palabras, cada dato en su renglón. Mostrar es lo único que se toca ahí. */
-body[data-vista="app"] main #sec-participants .momento-resumen { display: flex; flex-direction: column; margin: 0 0 12px; padding: 0; list-style: none; }
-body[data-vista="app"] main #sec-participants .momento-resumen > li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--f-linea); font-size: 17px; font-weight: 700; }
-body[data-vista="app"] main #sec-participants .momento-resumen-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-resumen-mostrar { flex: none; min-height: 44px; }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-opciones { align-self: flex-start; margin: 0 0 10px; }
-/* Lo que el logo ofrece un rato después de usarlo (Deshacer, Reintentar), junto a Opciones (src/ui/momentos/todo-listo.ts). */
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-logo-estado { align-self: flex-start; min-height: 44px; margin: 0 0 10px; }
-/* El ensayo no graba nada: no tiene el cuadro de Opciones de siempre, y tampoco su menú. */
-body[data-ensayo="1"] #momento-opciones { display: none !important; }
-/* La lista al lado, en la compu, mientras se ven los premios o todo listo: dos columnas, como los bocetos de M2 y M3. En los
-   premios queda uno solo entre Volver a la lista y Cambiar: Cambiar. En el celular y a 200 % no está: ahí está Volver. */
-body[data-vista="app"] main #sec-participants .momento-al-lado-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-body[data-vista="app"] main #sec-participants .momento-al-lado-cab h3 { margin: 0; font-size: 20px; font-weight: 900; }
-body[data-vista="app"] main #sec-participants .momento-al-lado-n { font-weight: 400; color: var(--ink2); }
-body[data-vista="app"] main #sec-participants .momento-al-lado-nombres { margin: 0; padding: 0 0 0 1.6em; font-size: 16px; line-height: 1.6; color: var(--ink); }
-@media (max-width: 899px), (max-height: 480px) { body[data-vista="app"] main #sec-participants .momento-al-lado { display: none !important; } }
-@media (min-width: 900px) and (min-height: 481px) {
-  body[data-vista="app"] main #sec-participants .ficha-hoja:is([data-momento="premios"], [data-momento="listo"]):has(> .momento-al-lado:not([hidden])) { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); align-items: start; }
-  body[data-vista="app"] main #sec-participants .momento-al-lado { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; padding: 24px 22px; overflow-y: auto; border-right: 1px solid var(--f-linea); }
-  body[data-vista="app"] main #sec-participants .ficha-hoja:has(> .momento-al-lado:not([hidden])) #momento-premios-volver { display: none !important; }
-}
 
 /* La cabecera de la herramienta, con la bandera: una sola fila en todos los anchos. La llama, Mis sorteos, Más y la cara de la
    cuenta. Sortear no está (ya se está sorteando) y el idioma, Cómo se usa y Juegos van dentro de Más, con palabras
@@ -976,8 +1018,8 @@ body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .auth > b
 /* Cómo se usa, con la bandera: tres tarjetas, como los momentos. La cuarta no está (src/ui/tutorial.ts). */
 /* El mapa sobre los controles (src/styles.css, data-mapa) sigue a las tres tarjetas: 1 la lista (Pegar lista), 2 los premios (su
    Seguir), 3 sellar y sortear (la tecla de sellar y la de sortear). Sin cuarta tarjeta, sin 4. */
-body[data-ficha="momentos"][data-mapa="1"] #momento-premios-seguir { position: relative; }
-body[data-ficha="momentos"][data-mapa="1"] #momento-premios-seguir::before {
+body[data-ficha="momentos"][data-mapa="1"] #momento-premios-filas > li:first-child { position: relative; }
+body[data-ficha="momentos"][data-mapa="1"] #momento-premios-filas > li:first-child::before {
   position: absolute; top: -12px; left: -12px; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px;
   border-radius: 50%; background: var(--yellow); color: #191919; border: 2px solid var(--ink);
   font: 900 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; pointer-events: none;
