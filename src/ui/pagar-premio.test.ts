@@ -75,6 +75,14 @@ describe("los pasos de un pago de premio", () => {
     }
   });
 
+  it("un monto escrito como 1.000 no se paga como un dólar", async () => {
+    for (const monto of ["1.000", "2,500", "1.000,50"]) {
+      const a = armar();
+      expect(await pagarUnPremio(a.deps, { ...PEDIDO, monto }), monto).toEqual({ tipo: "monto-ambiguo" });
+      expect(a.preparar).not.toHaveBeenCalled();
+    }
+  });
+
   it("si la cuenta ganadora no puede recibir, lo dice y no pide firmar ni manda nada", async () => {
     for (const motivo of ["destino-sin-linea", "destino-sin-cuenta", "destino-lleno", "origen-sin-saldo", "origen-sin-linea", "origen-sin-cuenta", "sin-red", "datos-invalidos"] as const) {
       const a = armar({ prep: { ok: false, motivo, ...(motivo === "origen-sin-saldo" ? { saldo: "10.0000000" } : {}) } });
@@ -143,6 +151,7 @@ describe("los pasos de un pago de premio", () => {
 describe("lo que se le dice a la persona", () => {
   const todos: Resultado[] = [
     { tipo: "monto-malo" },
+    { tipo: "monto-ambiguo" },
     { tipo: "cuenta-mala" },
     ...(["destino-sin-cuenta", "destino-sin-linea", "destino-lleno", "origen-sin-cuenta", "origen-sin-linea", "origen-sin-saldo", "sin-red", "datos-invalidos"] as const).map((motivo): Resultado => ({ tipo: "no-se-puede", motivo, saldo: "3.5000000" })),
     { tipo: "afuera", xdr: "x", nota: "n", origen: ORG },
@@ -240,6 +249,9 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  // El menú de compartir del teléfono no lo quita unstubAllGlobals: se restaura a mano para no dejarlo en las demás pruebas.
+  Reflect.deleteProperty(navigator, "share");
+  Reflect.deleteProperty(navigator, "canShare");
 });
 
 describe("el formulario de 'Pagar premio'", () => {
@@ -262,6 +274,14 @@ describe("el formulario de 'Pagar premio'", () => {
     for (const premio of ["Beca de 1.000 USDC", "$1,000", "1.000,50 USD", "2.500 dólares", "1.000.000 USD", "Una polera"]) {
       expect(montoPropuestoDelPremio(premio), premio).toBeNull();
     }
+  });
+
+  it("con miles de espacio, apóstrofo o sufijo, el monto propuesto queda vacío y nunca se paga otro número", () => {
+    const casos = [
+      "2 500 USD", "USD 1 000", "1\u00a0000 USD", "1'500 USD", "1’500 USD", "1 500 USD", "USD 1.5k",
+      "USD 50k", "$1k", "$50 mil", "USD 2 mil", "US$ 2 mil", "USD 2 M", "USD 1 millón", "$10000000000",
+    ];
+    for (const premio of casos) expect(montoPropuestoDelPremio(premio), premio).toBeNull();
   });
 
   it("sin un monto claro en el premio, el campo queda vacío para escribirlo", () => {
@@ -308,6 +328,17 @@ describe("el formulario de 'Pagar premio'", () => {
     monto.value = "abc";
     enviar(form);
     await vi.waitFor(() => expect(mensaje.textContent).toBe("Escribí un monto mayor que cero, con hasta 7 decimales."));
+    expect(mensaje.classList.contains("bad")).toBe(true);
+    expect(dep.preparar).not.toHaveBeenCalled();
+  });
+
+  it("si se escribe 1.000 en el campo, pide el monto sin separadores y no paga un dólar", async () => {
+    const dep = armar();
+    const { caja, form } = abrir(dep);
+    const { monto, mensaje } = campos(caja);
+    monto.value = "1.000";
+    enviar(form);
+    await vi.waitFor(() => expect(mensaje.textContent).toBe("Escribí el monto sin separadores de miles, por ejemplo 1000."));
     expect(mensaje.classList.contains("bad")).toBe(true);
     expect(dep.preparar).not.toHaveBeenCalled();
   });
@@ -369,10 +400,12 @@ describe("el formulario de 'Pagar premio'", () => {
     const avisar = botonCon(caja, "Avisarle") as HTMLButtonElement;
     expect(avisar.hidden).toBe(false);
     avisar.click();
-    await vi.waitFor(() => expect(mensaje.textContent).toBe("Se abrió el chat con el mensaje listo."));
+    await vi.waitFor(() => expect(mensaje.textContent).toBe("Mensaje enviado."));
     expect(compartir).toHaveBeenCalledTimes(1);
     const enviado = (compartir.mock.calls[0]?.[0] as ShareData).text as string;
-    expect(enviado).toContain("50,00 dólares digitales");
+    expect(enviado).toContain("50,00 en dólares digitales");
+    expect(enviado).toContain("https://tinkazo.app");
+    expect(enviado).toContain(`${GANA.slice(0, 4)}...${GANA.slice(-4)}`);
     expect(enviado).not.toContain(GANA);
     expect(enviado).not.toMatch(/Stellar|Circle|USDC/);
     expect(enviado).not.toMatch(/\{\w+\}/);
@@ -394,8 +427,76 @@ describe("el formulario de 'Pagar premio'", () => {
     await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe("Se abrió el chat con el mensaje listo."));
     expect(abiertas).toHaveLength(1);
     expect(abiertas[0]?.startsWith("https://web.whatsapp.com/send?text=")).toBe(true);
-    expect(decodeURIComponent(abiertas[0] ?? "")).toContain("50,00 dólares digitales");
+    expect(decodeURIComponent(abiertas[0] ?? "")).toContain("50,00 en dólares digitales");
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it("en inglés, el mensaje de Avisarle va sin tildes ni eñes y dice el monto de uno", async () => {
+    const compartir = vi.fn(async (_d: ShareData) => undefined);
+    setLang("en");
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: coarse"), media: q }));
+    Object.defineProperty(navigator, "share", { value: compartir, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    const dep = armar({ prep: { ok: false, motivo: "destino-sin-linea" } });
+    const { caja, form } = abrir(dep, { premio: "1 USD" });
+    enviar(form);
+    await vi.waitFor(() => expect((botonCon(caja, "Let them know") as HTMLButtonElement).hidden).toBe(false));
+    (botonCon(caja, "Let them know") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe("Message sent."));
+    const enviado = (compartir.mock.calls[0]?.[0] as ShareData).text as string;
+    expect(enviado).toContain("1.00 in digital dollars");
+    expect(enviado).toContain("https://tinkazo.app");
+    expect(enviado).not.toMatch(/[^\x00-\x7F]/);
+    expect(enviado).not.toMatch(/\{\w+\}/);
+  });
+
+  it("si la persona cierra el menú del teléfono, no abre WhatsApp ni copia nada", async () => {
+    const abiertas: string[] = [];
+    const compartir = vi.fn(async () => {
+      throw new DOMException("cerrado", "AbortError");
+    });
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: coarse"), media: q }));
+    vi.stubGlobal("open", (url: string) => {
+      abiertas.push(url);
+      return { opener: "la página" };
+    });
+    Object.defineProperty(navigator, "share", { value: compartir, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    const dep = armar({ prep: { ok: false, motivo: "destino-sin-linea" } });
+    const { caja, form } = abrir(dep);
+    enviar(form);
+    await vi.waitFor(() => expect((botonCon(caja, "Avisarle") as HTMLButtonElement).hidden).toBe(false));
+    (botonCon(caja, "Avisarle") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+    // Se deja correr la cadena de promesas hasta que el menú cerrado se atiende.
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(abiertas).toHaveLength(0);
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+    expect(campos(caja).mensaje.textContent).toBe("La cuenta de Equipo Cohete todavía no puede recibir USDC: no lo activó en su billetera.");
+  });
+
+  it("un segundo toque en Avisarle mientras el menú del teléfono está abierto no abre WhatsApp", async () => {
+    const abiertas: string[] = [];
+    let cerrar: () => void = () => undefined;
+    const compartir = vi.fn(() => new Promise<void>((r) => (cerrar = r)));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: coarse"), media: q }));
+    vi.stubGlobal("open", (url: string) => {
+      abiertas.push(url);
+      return { opener: "la página" };
+    });
+    Object.defineProperty(navigator, "share", { value: compartir, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    const dep = armar({ prep: { ok: false, motivo: "destino-sin-linea" } });
+    const { caja, form } = abrir(dep);
+    enviar(form);
+    await vi.waitFor(() => expect((botonCon(caja, "Avisarle") as HTMLButtonElement).hidden).toBe(false));
+    const avisar = botonCon(caja, "Avisarle") as HTMLButtonElement;
+    avisar.click();
+    avisar.click();
+    expect(compartir).toHaveBeenCalledTimes(1);
+    cerrar();
+    await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe("Mensaje enviado."));
+    expect(abiertas).toHaveLength(0);
   });
 
   it("sin portapapeles ni ventana para mandar, muestra el mensaje para copiarlo a mano", async () => {
@@ -410,7 +511,7 @@ describe("el formulario de 'Pagar premio'", () => {
     await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe("Copiá este mensaje y mandáselo:"));
     const manual = caja.querySelector("textarea.gan-copia:not(.mono)") as HTMLTextAreaElement;
     expect(manual.hidden).toBe(false);
-    expect(manual.value).toContain("50,00 dólares digitales");
+    expect(manual.value).toContain("50,00 en dólares digitales");
     expect(manual.value).not.toContain(GANA);
   });
 

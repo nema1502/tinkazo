@@ -7,6 +7,7 @@ import {
   type ActivoDePago,
   type LecturaDePago,
   esDireccionG,
+  montoConSeparadorDeMiles,
   montoDelPremio,
   montoDePago,
   notaDelPremio,
@@ -151,6 +152,8 @@ export interface PedidoDePago {
 
 export type Resultado =
   | { tipo: "monto-malo" }
+  /** Un monto escrito con un grupo de tres cifras tras punto o coma ("1.000"): puede ser mil y no uno, no se paga. */
+  | { tipo: "monto-ambiguo" }
   /** Con la cuenta que paga sola, un premio de menos de 1 dólar digital: no se arma nada. Se paga desde otra billetera. */
   | { tipo: "premio-chico" }
   | { tipo: "cuenta-mala" }
@@ -268,7 +271,7 @@ function montoParaLeer(monto: string): string {
  */
 export async function pagarUnPremio(deps: Dependencias, p: PedidoDePago): Promise<Resultado> {
   const monto = montoDePago(p.monto);
-  if (!monto) return { tipo: "monto-malo" };
+  if (!monto) return { tipo: montoConSeparadorDeMiles(p.monto) ? "monto-ambiguo" : "monto-malo" };
   const b = deps.billetera;
   // «Pagar desde otra billetera»: el pago se arma para aprobarlo afuera, aunque la cuenta activa pueda pagar sola.
   const solo = p.afuera === true ? undefined : b?.mandaSola;
@@ -460,6 +463,8 @@ function mensajeBase(r: Resultado, c: ContextoDelMensaje): Omit<Mensaje, "cargar
   switch (r.tipo) {
     case "monto-malo":
       return { clave: "pgMontoMal", vars: v, avisar: false, error: true };
+    case "monto-ambiguo":
+      return { clave: "pgMontoMiles", vars: v, avisar: false, error: true };
     case "premio-chico":
       return { clave: "pgGooglePremioChico", vars: v, avisar: false, error: true };
     case "cuenta-mala":
@@ -1027,25 +1032,38 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       });
     });
 
+    let mandando = false;
     avisar.addEventListener("click", () => {
-      const texto = tx("pgAviso", { monto: montoAviso });
+      // Un segundo toque mientras el menú del teléfono está abierto no abre otra cosa encima.
+      if (mandando) return;
+      mandando = true;
+      // La cuenta en forma corta, con tres puntos ASCII: quien ganó sabe cuál preparar sin ver la dirección entera.
+      const cuentaCorta = fila.cuenta.length > 8 ? `${fila.cuenta.slice(0, 4)}...${fila.cuenta.slice(-4)}` : fila.cuenta;
+      const texto = tx("pgAviso", { monto: montoAviso, cuenta: cuentaCorta });
       // Mandar directo: el menú del teléfono o WhatsApp en la compu, y copiar de respaldo. Se llama dentro del toque.
-      void mandarTexto(texto).then((mandado) => {
-        if (mandado === "native" || mandado === "whatsapp") {
-          decir("pgAvisoEnviado");
-          manual.hidden = true;
-        } else if (mandado === "cancelado") {
-          // La persona cerró el menú del teléfono: no se abre otra cosa encima.
-        } else if (mandado === "copy") {
-          decir("pgAvisoCopiado");
-          manual.hidden = true;
-        } else {
-          decir("pgAvisoManual");
-          manual.value = texto;
-          manual.hidden = false;
-          manual.select();
-        }
-      });
+      void mandarTexto(texto)
+        .then((mandado) => {
+          if (mandado === "native") {
+            decir("pgAvisoEnviado");
+            manual.hidden = true;
+          } else if (mandado === "whatsapp") {
+            decir("pgAvisoChat");
+            manual.hidden = true;
+          } else if (mandado === "cancelado") {
+            // La persona cerró el menú del teléfono: no se abre otra cosa encima.
+          } else if (mandado === "copy") {
+            decir("pgAvisoCopiado");
+            manual.hidden = true;
+          } else {
+            decir("pgAvisoManual");
+            manual.value = texto;
+            manual.hidden = false;
+            manual.select();
+          }
+        })
+        .finally(() => {
+          mandando = false;
+        });
     });
     copiarXdr.addEventListener("click", async () => {
       if (await copiar(xdr.value)) copiarXdr.textContent = tx("pgCopiado");

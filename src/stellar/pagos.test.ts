@@ -146,6 +146,12 @@ describe("el monto del pago", () => {
     expect(montoDePago("0,25")).toBe("0.2500000");
   });
 
+  it("un grupo de tres cifras tras punto o coma no se paga: puede ser mil y no uno", () => {
+    for (const miles of ["1.000", "2,500", "12.345", "1.000,50", "1,000.50"]) {
+      expect(montoDePago(miles), miles).toBeNull();
+    }
+  });
+
   it("no acepta cero, negativos, más de siete decimales, letras, miles ni vacío", () => {
     for (const malo of ["0", "0.0", "0.0000000", "-5", "0.00000001", "50 USDC", "1e3", "1,000.50", "1.2.3", "", "   ", ".5", "5.", "abc", "+5"]) {
       expect(montoDePago(malo), malo).toBeNull();
@@ -184,6 +190,34 @@ describe("el monto del pago", () => {
     expect(montoDelPremio("Entrada 2026")).toBeNull();
     expect(montoDelPremio("Un USDCoin")).toBeNull();
     expect(montoDelPremio("")).toBeNull();
+  });
+
+  it("ante miles dudosos, sufijos de escala o números muy largos no propone un monto", () => {
+    const casos: [string, string | null][] = [
+      ["2 500 USD", null],
+      ["USD 1 000", null],
+      ["1\u00a0000 USD", null],
+      ["1'500 USD", null],
+      ["1’500 USD", null],
+      ["1 500 USD", null],
+      // El número dudoso se lee, pero lo que se propone y se paga lo filtra montoPropuestoDelPremio y montoDePago.
+      ["1.000 USD", "1.000"],
+      ["USD 1.5k", null],
+      ["USD 50k", null],
+      ["$1k", null],
+      ["$50 mil", null],
+      ["USD 2 mil", null],
+      ["US$ 2 mil", null],
+      ["USD 2 M", null],
+      ["USD 1 millón", null],
+      ["1.5k USD", null],
+      ["$10000000000", null],
+      ["10000000000 USD", null],
+      ["Beca de 1000 USD", "1000"],
+      ["USDC 15", "15"],
+      ["12,5 dólares", "12,5"],
+    ];
+    for (const [premio, esperado] of casos) expect(montoDelPremio(premio), premio).toBe(esperado);
   });
 });
 
