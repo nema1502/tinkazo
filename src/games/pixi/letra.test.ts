@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHIP_SCALE, LEGIBLE, escalaChipLegible, letraMinima, letraSala, seLee, unidadDePantalla } from "./letra";
+import { CHIP_SCALE, LEGIBLE, dibujadoSeLee, escalaChipLegible, letraMinima, letraSala, seLee, unidadDePantalla } from "./letra";
 
 describe("cuándo un nombre «se lee» (la vara de audit-identidad, la misma de audit-legible)", () => {
   it("la unidad es la de stage.ts: sh/720 en horizontal y lo que entre en un celular parado", () => {
@@ -31,6 +31,16 @@ describe("cuándo un nombre «se lee» (la vara de audit-identidad, la misma de 
   it("un tamaño que no es un número no se lee", () => {
     expect(seLee(Number.NaN, 1920, 1080)).toBe(false);
     expect(seLee(Number.POSITIVE_INFINITY, 1920, 1080)).toBe(false);
+  });
+
+  it("un nombre dibujado fuera de PixiJS cuenta con la misma vara: entero en pantalla, opacidad 0,6 y la letra de la regla", () => {
+    const bien = { texto: "Ana R.", x: 100, y: 100, w: 120, h: 30, letraPx: 28, alfa: 1 };
+    expect(dibujadoSeLee(bien, 1920, 1080)).toBe(true);
+    expect(dibujadoSeLee({ ...bien, letraPx: 23 }, 1920, 1080)).toBe(false);
+    expect(dibujadoSeLee({ ...bien, alfa: 0.45 }, 1920, 1080)).toBe(false);
+    expect(dibujadoSeLee({ ...bien, x: 1850 }, 1920, 1080)).toBe(false);
+    expect(dibujadoSeLee({ ...bien, y: -2 }, 1920, 1080)).toBe(false);
+    expect(dibujadoSeLee({ ...bien, texto: "" }, 1920, 1080)).toBe(false);
   });
 });
 

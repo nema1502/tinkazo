@@ -25,8 +25,7 @@ import type { Zona } from "./encuadre";
 import { zoomDeEmocion, type Golpe } from "./zoom-emocion";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
-import type { Montaje3D, Vista3D } from "../tres/tipos";
-import type { EntradaRueda, GajoEntrada } from "../tres/wheel-3d"; // solo el tipo: no trae three.js
+import type { GajoEntrada, GajoMarcado, MedallaEntrada, MontajeRueda3D, VistaRueda3D } from "../tres/wheel-3d"; // solo el tipo: no trae three.js
 
 /**
  * La ruleta, en PixiJS, con el director de cámara.
@@ -122,9 +121,11 @@ interface Vuelta {
 /**
  * `tres`: la vista en 3D (`?motor=3d`, src/games/tres/README.md). Si está, el lienzo queda transparente y debajo se
  * dibuja la rueda; el relator, el cartel, el foco y las placas de nombres siguen siendo de PixiJS. Sin `tres`, la
- * ruleta es la de siempre. Con varios giros, o con medallas de quienes ya ganaron, la rueda va en 2D.
+ * ruleta es la de siempre. Con varios giros, o con medallas de quienes ya ganaron, el 3D dibuja los gajos como los deja
+ * el 2D (apagados, o afuera en una marca) y las medallas (`marcas`). Si el 3D no arranca, el lienzo vuelve a ser opaco
+ * (`enchufar3D`) y todo va en 2D como siempre.
  */
-export async function wheelPixi(names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tres?: Montaje3D<EntradaRueda>): Promise<void> {
+export async function wheelPixi(names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tres?: MontajeRueda3D): Promise<void> {
   const winnerIdx = winners[0] ?? 0;
   const n = names.length;
   /** Cómo se llama cada uno en la rueda y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
@@ -141,7 +142,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   /** Hay marcas, medallas o gajos apagados: la cadena, o un Siguiente premio con quienes ya ganaron. */
   const conMarcas = giros > 1 || anteriores.length > 0;
   let skipFn = (): void => {};
-  const st = await mountPixi(beacon, done, () => skipFn(), { transparente: !!tres && !conMarcas });
+  // Transparente siempre que haya 3D, también con marcas: el 3D las dibuja. Sin 3D, opaco como siempre.
+  const st = await mountPixi(beacon, done, () => skipFn(), { transparente: !!tres });
   if (!st) {
     done();
     return;
@@ -282,7 +284,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
    * Las medallas de la rueda (issue 424): una por premio que gira, en el gajo donde paró la flecha, y una por cada
    * persona que ganó antes de este show. Se arman en `build`, antes de que la sala mire, y se prenden desde el estado.
    */
-  let medallas: { cont: Container; num: Text; persona: number; vuelta: Vuelta | null; encima: boolean }[] = [];
+  let medallas: { cont: Container; num: Text; persona: number; vuelta: Vuelta | null; encima: boolean; numero: number; r: number }[] = [];
   /**
    * La medalla del premio que acaba de salir va encima de la flecha hasta que arranca el giro que sigue (y en la corona,
    * la del último): debajo, la punta le tapaba el número justo en su marca. Gira con la rueda.
@@ -652,7 +654,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         m.rotation = mid + Math.PI / 2;
         m.visible = false;
         capa.addChild(m);
-        medallas.push({ cont: m, num, persona, vuelta, encima: capa === capaMarca });
+        medallas.push({ cont: m, num, persona, vuelta, encima: capa === capaMarca, numero, r: radio });
       };
       // Quien ganó antes de este show, en el primero de sus gajos (o en el de su grupo), y el premio de cada giro.
       const lista: [number, number, number, Vuelta | null][] = anteriores.map((p) => [grupos ? gajoDe(grupos, p) : p, numeroDe.get(p) ?? 1, p, null]);
@@ -823,10 +825,17 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     gajos3D = Array.from({ length: segs }, (_, j) => ({ color: S.color(personOf(j)), nombre: segNombre(j) }));
     version3D++;
   }
-  let v3: Vista3D<EntradaRueda> | null = null;
+  /** Con marcas y el 3D: cómo dejó `pintarGajos` cada gajo en este cuadro, lo que el 3D pinta. */
+  const gajosMarcados: GajoMarcado[] = Array.from({ length: segs }, () => ({ afuera: 0, alfa: 1 }));
+  let v3: VistaRueda3D | null = null;
   build();
-  v3 = enchufar3D(S, conMarcas ? undefined : tres);
-  if (v3) apagar2D();
+  v3 = enchufar3D(S, tres) as VistaRueda3D | null;
+  if (v3) {
+    apagar2D();
+    // Los nombres del 3D van pintados en el disco: la vista los mide y el estadio los cuenta (`?auditar=identidad`).
+    const vista = v3;
+    S.nombresDibujados(() => vista.nombresLegibles());
+  }
   const crown = S.crown(names, winners);
   S.onResize(build);
 
@@ -1379,6 +1388,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const mid = j * A - Math.PI / 2 + A / 2;
       g.position.set(Math.cos(mid) * 16 * u * afuera, Math.sin(mid) * 16 * u * afuera);
       g.alpha = alfa;
+      const marcado = gajosMarcados[j];
+      if (marcado) {
+        marcado.afuera = afuera;
+        marcado.alfa = alfa;
+      }
       // Las copias que hacen la estela al girar rápido se apagan igual: si no, el gajo apagado mostraba su color de
       // antes por detrás, a medio apagar.
       for (const copia of ghosts) {
@@ -1511,11 +1525,26 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         navidad, R, version: version3D, gajos: gajos3D, letra: gajos3D.length ? letraMinima(u) : 0,
         angulo: rot, velocidad: w, paleta: flapA, golpePaleta: 1 + (flash + bump) * 2.5, cubo: hub.rotation,
         foquitos: shown, encendidos: lit as 0 | 1 | 2, ganan: tAll >= T_CROWN ? gananJ : null,
+        // Con marcas: los gajos como los dejó `pintarGajos` y las medallas que se ven, sin nombrar a nadie.
+        marcas: conMarcas ? { gajos: gajosMarcados, medallas: medallasVisibles() } : null,
+        // El giro en curso en su reloj, y cuándo sale el cartel: con la cadena, las marcas no son la corona.
+        giro: { hora: hl, tramos: ti, sigue: V.k > 0 },
+        tCorona,
+        tapas: bigPlate.visible ? [plateBox] : [],
       });
     }
     if (tAll >= tCorona) crown.at(tAll - tCorona);
   }
   let gananJ: number[] | null = null;
+  /** Las medallas que se ven en este cuadro, en el disco del 2D: lo que el 3D dibuja. */
+  function medallasVisibles(): MedallaEntrada[] {
+    const out: MedallaEntrada[] = [];
+    for (const m of medallas) {
+      if (!m.cont.visible) continue;
+      out.push({ x: m.cont.x, y: m.cont.y, rot: m.cont.rotation, r: m.r, numero: m.numero, escala: m.cont.scale.x, encima: m.encima });
+    }
+    return out;
+  }
 
   /**
    * La insignia de la placa grande: en la marca de un premio, su número («Premio 2 de 3»); cuando pasa bajo la flecha
