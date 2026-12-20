@@ -1,16 +1,17 @@
 import {
   BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide,
   ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
-  PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, type Material,
+  PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Material,
 } from "three";
 import { BAJA_CON_GORRO, GORRO_DEL_CUBO, colorDeLuz, coronaDeRamas, foquitoTapado } from "../navidad";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { perfil, type Pose3D } from "./camara";
 import { crearAmbiente, esparcirPorHash, Rafagas, type Ambiente } from "./escena";
 import { hash } from "./ids";
-import { definir3D } from "./motor";
-import type { EntradaBase, Fabrica3D, Lanzador } from "./tipos";
-import { T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_WIND } from "../pixi/wheel-beats";
+import { definir3D, type Motor3D } from "./motor";
+import type { EntradaBase, Lanzador, OpcionesVista, Vista3D } from "./tipos";
+import { COMPLETO, T_BRAKE, T_CROWN, T_HOLD, T_WIND, type TiemposGiro } from "../pixi/wheel-beats";
+import { dibujadoSeLee, type NombreDibujado } from "../pixi/letra";
 
 /**
  * La ruleta en 3D (`?motor=3d`). Dibuja lo que `pixi/wheel.ts` ya decidió: el ángulo de la rueda, cómo se dobla la
@@ -25,6 +26,13 @@ import { T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_WIND } from "../pixi/wheel
  * solo de la hora del juego y nunca de quién gana: entra girada diez grados y los deshace en 1,2 s, y sube hasta doce
  * grados sobre la flecha mientras la rueda frena, para ver los pernos pasar contra la paleta. En el golpe vuelve a mirar
  * de frente.
+ *
+ * Con quienes ya ganaron en la rueda (un Siguiente premio) o con varios premios en un solo show (la cadena de giros), el
+ * 2D le pasa cómo dejó cada gajo (apagado, o afuera en la marca de su premio) y qué medallas se ven (`marcas`): el 3D
+ * pinta los gajos uno por uno con ese brillo y esa salida, y pone las medallas con su número, sin nombrar a nadie.
+ *
+ * Los nombres van pintados en el disco: el estadio no los ve. Por eso la vista los mide con la proyección de verdad de
+ * cada gajo (`medirNombres`) y se los da al estadio (`nombresLegibles`), que los cuenta como a los textos del 2D.
  */
 
 /* ===================================================================== lo que el 2D le pasa */
@@ -58,7 +66,71 @@ export interface EntradaRueda extends EntradaBase {
   encendidos: 0 | 1 | 2;
   /** Los gajos que ganaron, solo desde el golpe: antes de eso, `null` (el 3D no sabe quién gana). */
   ganan: readonly number[] | null;
+  /**
+   * Con quienes ya ganaron en la rueda o con la cadena de giros: cómo dejó el 2D cada gajo y qué medallas se ven en
+   * este cuadro. Sin marcas, `null` o ausente, y el disco va entero como siempre.
+   */
+  marcas?: MarcasEntrada | null;
+  /** El giro en curso, en su propio reloj (la cadena tiene varios). Sin esto, el primero y la hora del show. */
+  giro?: GiroEntrada;
+  /** Cuándo sale el cartel, en la hora del show. Sin esto, `T_CROWN`. Con la cadena, al final del último giro. */
+  tCorona?: number;
+  /** Lo del 2D que tapa la rueda en la pantalla en este cuadro (la placa del nombre), en píxeles de pantalla. */
+  tapas?: readonly Caja[];
 }
+
+/** Una caja en la pantalla, en píxeles. */
+export interface Caja {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Cómo dejó el 2D un gajo: cuánto salió de la rueda (de 0 a 1) y su opacidad (0,45 si ya ganó quien lo tiene). */
+export interface GajoMarcado {
+  afuera: number;
+  alfa: number;
+}
+
+/** Una medalla que se ve, como la puso el 2D: en píxeles del disco del 2D, sin girar con la rueda. */
+export interface MedallaEntrada {
+  x: number;
+  y: number;
+  /** El giro de la medalla en el disco del 2D (las cintas apuntan al centro). */
+  rot: number;
+  /** Su radio, en píxeles del 2D. */
+  r: number;
+  numero: number;
+  /** El rebote con que sale (1, quieta). */
+  escala: number;
+  /** La del premio que acaba de salir va encima de la flecha. */
+  encima: boolean;
+}
+
+export interface MarcasEntrada {
+  gajos: readonly GajoMarcado[];
+  medallas: readonly MedallaEntrada[];
+}
+
+/** Los tramos de un giro que miran la cámara y las astillas (los de `wheel-beats.ts`). */
+export type TramosGiro = Pick<TiemposGiro, "wind" | "brake" | "creep" | "hold" | "lock" | "marca">;
+
+/** El giro en curso: su hora, sus tramos y si es uno de los que siguen en la cadena (arranca desde la marca del anterior). */
+export interface GiroEntrada {
+  hora: number;
+  tramos: TramosGiro;
+  sigue: boolean;
+}
+
+/** La vista de la ruleta en 3D, con la medida de los nombres que el estadio no ve. */
+export interface VistaRueda3D extends Vista3D<EntradaRueda> {
+  /** Los nombres del disco que se leen en el último cuadro dibujado, medidos con la proyección de cada gajo. */
+  nombresLegibles(): NombreDibujado[];
+}
+
+/** El montaje de la ruleta en 3D: como `Montaje3D`, con la vista de arriba. */
+export type MontajeRueda3D = (lienzoPixi: HTMLCanvasElement, o: OpcionesVista) => VistaRueda3D | null;
 
 /* ===================================================================== las cuentas (puras, se prueban en Node) */
 
@@ -79,13 +151,19 @@ const liso = (p: number): number => {
  *
  * - `az`: entra girada diez grados hacia la izquierda y los deshace en 1,2 s (se ve el canto de la rueda).
  * - `el`: seis grados de altura (el horizonte cae en el tercio de arriba); mientras frena sube hasta doce, y en el golpe
- *   vuelve a mirar de frente.
+ *   (o en la marca de un premio de la cadena) vuelve a mirar de frente.
+ *
+ * `giro`: con la cadena, la hora y los tramos del giro en curso. Un giro que sigue arranca mirando de frente, como quedó
+ * el anterior en su marca, y sube a los seis grados mientras carga: la cámara no salta entre giros. Sin `giro`, el
+ * primero, en la hora del show.
  */
-export function anguloCamara(t: number): { az: number; el: number } {
+export function anguloCamara(t: number, giro: GiroEntrada = { hora: t, tramos: COMPLETO, sigue: false }): { az: number; el: number } {
   const az = -10 * GRAD * (1 - liso(t / T_WIND));
-  const tension = liso((t - T_BRAKE) / (T_HOLD - T_BRAKE));
+  const ti = giro.tramos;
+  const h = giro.hora;
+  const tension = liso((h - ti.brake) / (ti.hold - ti.brake));
   const suba = (6 + 6 * tension) * GRAD;
-  const baja = liso((t - T_CROWN) / 0.6);
+  const baja = Math.max(liso((h - ti.marca) / 0.6), giro.sigue ? 1 - liso(h / ti.wind) : 0);
   const el = suba + (4 * GRAD - suba) * baja;
   return { az, el };
 }
@@ -130,16 +208,19 @@ export function gajoBajoLaFlecha3D(rotZ: number, segs: number): number {
   return ((k % segs) + segs) % segs;
 }
 
-/** La luz del mundo: baja al 35 % en 0,25 s cuando se corona y vuelve al 60 % mientras se sostiene el cartel. */
-export function luzDelMundo(t: number): number {
-  if (t < T_CROWN) return 1;
-  const d = t - T_CROWN;
+/**
+ * La luz del mundo: baja al 35 % en 0,25 s cuando se corona y vuelve al 60 % mientras se sostiene el cartel. `tc` es
+ * cuándo sale el cartel (con la cadena, al final del último giro: las marcas de cada premio no apagan el mundo).
+ */
+export function luzDelMundo(t: number, tc: number = T_CROWN): number {
+  if (!(t >= tc)) return 1;
+  const d = t - tc;
   if (d < 0.25) return 1 - 0.65 * (d / 0.25);
   return 0.35 + 0.25 * liso((d - 0.25) / 1.1);
 }
 
 /** Cuánto sale la escena de golpe de la corona, de 0 a 1 (los gajos se adelantan y los demás se apagan). */
-export const corona = (t: number): number => Math.max(0, Math.min(1, (t - T_CROWN) * 2));
+export const corona = (t: number, tc: number = T_CROWN): number => Math.max(0, Math.min(1, (t - tc) * 2));
 
 /* ===================================================================== lo que se dibuja */
 
@@ -154,7 +235,164 @@ const en3D = (a: number, r: number): [number, number] => [Math.cos(a) * r, -Math
 
 const mezcla = (a: number, b: number, k: number): number => new Color(a).lerp(new Color(b), k).getHex();
 
-const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
+/* ===================================================================== los nombres y las marcas (puras, se prueban en Node) */
+
+/**
+ * Cuánto más grande pinta el 3D la letra de los nombres que el 2D (`letraMinima`). El 2D los escribe justo en la regla
+ * de la letra; en el 3D, con la rueda alzada mientras frena, la perspectiva achica hasta un 3 % la mitad que queda lejos
+ * y esos nombres quedaban por debajo de la regla. Con un 6 % más llegan con la cámara de reposo y con la alzada.
+ */
+export const AUMENTO_LETRA = 1.06;
+/**
+ * Dónde termina cada nombre, hacia afuera, como parte del radio de los gajos (el 2D lo termina en 0,9). Un poco más
+ * afuera, para que el nombre más grande no se acerque al cubo ni al vecino; las cintas de las medallas empiezan después.
+ */
+export const BORDE_NOMBRE = 0.93;
+/** La altura de las medallas sobre el disco: encima de los pernos, y la del premio que acaba de salir, encima de la flecha. */
+export const Z_MEDALLA = 0.125;
+export const Z_MEDALLA_ENCIMA = 0.2;
+/** Los pasos del arco de cada gajo en las mallas de gajos sueltos (los que ganan y los de las marcas). */
+const PASOS_SECTOR = 6;
+/** Cuántos vértices lleva cada gajo suelto: el centro y los puntos del arco. */
+const VERTICES_SECTOR = PASOS_SECTOR + 2;
+
+/** Un nombre del disco para medir: el texto pintado, su ancho, su opacidad y lo que su gajo salió de la rueda. */
+export interface NombreParaMedir {
+  texto: string;
+  /** El ancho del nombre pintado, en píxeles del mundo 2D. */
+  ancho: number;
+  /** La opacidad del gajo (apagado, si ya ganó quien lo tiene). */
+  alfa: number;
+  /** Lo que el gajo salió de la rueda, en radios (la marca de un premio). */
+  dx: number;
+  dy: number;
+  dz: number;
+}
+
+const cruzan = (a: Caja, b: Caja): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/**
+ * Los nombres del disco que se leen, medidos con la proyección de verdad de cada gajo. `aPantalla` lleva un punto del
+ * disco (en radios de la rueda, sin girar: el disco de `rueda`) a la pantalla con la cámara de este cuadro, o da null
+ * si cae detrás de la cámara.
+ *
+ * Cada nombre está escrito hacia afuera, a lo largo del radio del medio de su gajo, y termina en `BORDE_NOMBRE`. Cuenta
+ * si: su gajo no está apagado (opacidad de 0,6 o más); el disco lo muestra de frente (las cuatro esquinas de su caja
+ * proyectadas giran como de frente: visto de atrás, el orden se invierte); se ve entero en la pantalla; su letra,
+ * medida en la punta más chica después de la perspectiva, llega a la regla de la letra (`dibujadoSeLee`, la misma vara
+ * que el estadio usa con los textos del 2D); y no lo tapa nada de `tapas`.
+ */
+export function medirNombres(p: {
+  nombres: readonly NombreParaMedir[];
+  /** El radio de la rueda en píxeles del 2D. */
+  R: number;
+  /** La letra pintada en el disco, en píxeles del 2D. */
+  letra: number;
+  aPantalla: (x: number, y: number, z: number) => { x: number; y: number } | null;
+  w: number;
+  h: number;
+  tapas?: readonly Caja[];
+}): NombreDibujado[] {
+  const segs = p.nombres.length;
+  const salida: NombreDibujado[] = [];
+  if (!segs || !(p.R > 0) || !(p.letra > 0)) return salida;
+  const A = TAU / segs;
+  const r1 = BORDE_NOMBRE * RADIO_GAJOS;
+  const media = p.letra / (2 * p.R);
+  // La caja del renglón, como la de un texto de PixiJS: un poco más alta que la letra.
+  const caja = (0.6 * p.letra) / p.R;
+  for (let j = 0; j < segs; j++) {
+    const n = p.nombres[j];
+    if (!n || !n.texto || !(n.alfa >= 0.6) || !(n.ancho > 0)) continue;
+    const r0 = Math.max(0, r1 - n.ancho / p.R);
+    const [rx, ry] = en3D(j * A - Math.PI / 2 + A / 2, 1);
+    // A lo largo del gajo (hacia afuera) y de costado (hacia donde miran las letras).
+    const tx = -ry, ty = rx;
+    const punto = (r: number, d: number): { x: number; y: number } | null => p.aPantalla(n.dx + rx * r + tx * d, n.dy + ry * r + ty * d, n.dz);
+    const esquinas = [punto(r0, -caja), punto(r1, -caja), punto(r1, caja), punto(r0, caja)];
+    let area = 0;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    let detras = false;
+    for (let k = 0; k < 4; k++) {
+      const a = esquinas[k], b = esquinas[(k + 1) % 4];
+      if (!a || !b) {
+        detras = true;
+        break;
+      }
+      area += a.x * b.y - b.x * a.y;
+      x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); y0 = Math.min(y0, a.y); y1 = Math.max(y1, a.y);
+    }
+    // De frente, en la pantalla (y hacia abajo) las esquinas van al revés de las agujas del reloj del 3D: área negativa.
+    if (detras || !(area < 0)) continue;
+    const alto = (r: number): number => {
+      const a = punto(r, -media), b = punto(r, media);
+      return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
+    };
+    const d: NombreDibujado = { texto: n.texto, x: x0, y: y0, w: x1 - x0, h: y1 - y0, letraPx: Math.min(alto(r0), alto(r1)), alfa: n.alfa };
+    if (!dibujadoSeLee(d, p.w, p.h)) continue;
+    if (p.tapas?.some((t) => cruzan(t, d))) continue;
+    salida.push(d);
+  }
+  return salida;
+}
+
+/**
+ * El brillo con que el 3D pinta un gajo que el 2D dejó con opacidad `alfa`. El disco del 3D no se transparenta: se
+ * oscurece, como en la corona sin marcas (1 − 0,6 cuando el 2D baja a 1 − 0,55). Un gajo apagado (0,45) queda en 0,4.
+ */
+export function brilloDeGajo(alfa: number): number {
+  const a = Math.max(0, Math.min(1, alfa));
+  return Math.max(0, 1 - (1 - a) * (0.6 / 0.55));
+}
+
+/** Cómo dibuja el 3D un gajo con marcas: su brillo y lo que sale de la rueda (en radios). */
+export interface GajoDibujado {
+  brillo: number;
+  dx: number;
+  dy: number;
+  dz: number;
+}
+
+/** Cómo dibuja el 3D una medalla: en el disco (radios, y hacia arriba), su giro, su tamaño y el giro del número. */
+export interface MedallaDibujada {
+  x: number;
+  y: number;
+  z: number;
+  giro: number;
+  escala: number;
+  numero: number;
+  /** El número se endereza: sumado al giro de la rueda y al de la medalla, da cero (se lee derecho en la pantalla). */
+  giroNumero: number;
+}
+
+/**
+ * Lo que el 3D dibuja con marcas, sacado de lo que el 2D ya puso (`wheel.ts`, `pintarGajos`): cada gajo con su brillo
+ * y su salida (16 px del 2D hacia afuera, como el 2D, y un poco hacia la cámara), y cada medalla en su lugar del disco,
+ * con su número derecho. No decide nada: sin marcas, null, y el disco va entero.
+ */
+export function dibujoDeMarcas(e: Pick<EntradaRueda, "marcas" | "R" | "u" | "angulo">): { gajos: GajoDibujado[]; medallas: MedallaDibujada[] } | null {
+  const m = e.marcas;
+  if (!m || !m.gajos.length || !(e.R > 0)) return null;
+  const segs = m.gajos.length;
+  const A = TAU / segs;
+  const sale = (16 * e.u) / e.R;
+  const gajos = m.gajos.map((g, j): GajoDibujado => {
+    const [dx, dy] = en3D(j * A - Math.PI / 2 + A / 2, sale * g.afuera);
+    return { brillo: brilloDeGajo(g.alfa), dx, dy, dz: 0.05 * g.afuera };
+  });
+  const medallas = m.medallas.map((md): MedallaDibujada => ({
+    x: md.x / e.R,
+    y: -md.y / e.R,
+    z: md.encima ? Z_MEDALLA_ENCIMA : Z_MEDALLA,
+    giro: -md.rot,
+    escala: (md.r / e.R) * md.escala,
+    numero: md.numero,
+    giroNumero: e.angulo + md.rot,
+  }));
+  return { gajos, medallas };
+}
+
+const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
   const B = motor.basura;
   const oscuro = o.tema === "oscuro";
   const amb: Ambiente = crearAmbiente(motor, oscuro ? { solDesde: [-80, 32, 60] } : { solDesde: [-50, 88, 46] });
@@ -330,6 +568,10 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
   let tamTextura = 0;
   const caraMat = B.add(new MeshBasicMaterial({ color: 0xffffff }));
   const ganaMat = B.add(new MeshBasicMaterial({ color: 0xffffff }));
+  /** Los gajos uno por uno, con marcas: la textura del disco por el brillo de cada gajo (en los vértices). */
+  const marcasMat = B.add(new MeshBasicMaterial({ color: 0xffffff, vertexColors: true }));
+  /** El ancho de cada nombre pintado, en píxeles del 2D: lo que mide `medirNombres`. */
+  const anchos: number[] = [];
   const cara = new Mesh(B.add(new CircleGeometry(RADIO_GAJOS, 96)), caraMat);
   cara.position.z = 0.002;
   rueda.add(cara);
@@ -438,7 +680,7 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
   let ganaPara = "";
   const sectores = (js: readonly number[], segs: number): BufferGeometry => {
     const A = TAU / segs;
-    const pasos = 6;
+    const pasos = PASOS_SECTOR;
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (const j of js) {
       const base = pos.length / 3;
@@ -457,6 +699,135 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
     g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     return g;
+  };
+
+  /* ------------------------------------------------------------ con marcas: los gajos uno por uno y las medallas */
+  // Con quienes ya ganaron o con la cadena, el disco entero se cambia por esta malla: un gajo suelto por cada uno, con
+  // el brillo en los vértices y corrido lo que el 2D lo sacó. Se arma una vez por cantidad de gajos; en cada cuadro
+  // solo se tocan los gajos que cambiaron.
+  let marcasMalla: Mesh | null = null;
+  let marcasPara = -1;
+  let marcasBase = new Float32Array(0);
+  /** Lo último que se puso en cada gajo: dx, dy, dz y brillo. */
+  let marcasPuesto = new Float64Array(0);
+  const armarMarcas = (segs: number): Mesh => {
+    if (marcasMalla) {
+      rueda.remove(marcasMalla);
+      marcasMalla.geometry.dispose();
+    }
+    const geo = sectores(Array.from({ length: segs }, (_, j) => j), segs);
+    const n = geo.getAttribute("position").count;
+    geo.setAttribute("color", new Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    marcasBase = Float32Array.from((geo.getAttribute("position") as BufferAttribute).array);
+    marcasPuesto = new Float64Array(segs * 4).fill(Number.NaN);
+    const malla = new Mesh(geo, marcasMat);
+    malla.position.z = 0.004;
+    malla.frustumCulled = false;
+    rueda.add(malla);
+    marcasMalla = malla;
+    marcasPara = segs;
+    return malla;
+  };
+  const ponerMarcas = (gajos: readonly GajoDibujado[], segs: number): void => {
+    const malla = marcasPara === segs && marcasMalla ? marcasMalla : armarMarcas(segs);
+    malla.visible = true;
+    const pos = malla.geometry.getAttribute("position") as BufferAttribute;
+    const col = malla.geometry.getAttribute("color") as BufferAttribute;
+    let movio = false, pinto = false;
+    for (let j = 0; j < segs; j++) {
+      const s = gajos[j];
+      if (!s) continue;
+      const k = j * 4;
+      const v0 = j * VERTICES_SECTOR;
+      if (marcasPuesto[k] !== s.dx || marcasPuesto[k + 1] !== s.dy || marcasPuesto[k + 2] !== s.dz) {
+        marcasPuesto[k] = s.dx;
+        marcasPuesto[k + 1] = s.dy;
+        marcasPuesto[k + 2] = s.dz;
+        for (let v = v0; v < v0 + VERTICES_SECTOR; v++) {
+          pos.setXYZ(v, (marcasBase[v * 3] as number) + s.dx, (marcasBase[v * 3 + 1] as number) + s.dy, (marcasBase[v * 3 + 2] as number) + s.dz);
+        }
+        movio = true;
+      }
+      if (marcasPuesto[k + 3] !== s.brillo) {
+        marcasPuesto[k + 3] = s.brillo;
+        for (let v = v0; v < v0 + VERTICES_SECTOR; v++) col.setXYZ(v, s.brillo, s.brillo, s.brillo);
+        pinto = true;
+      }
+    }
+    if (movio) pos.needsUpdate = true;
+    if (pinto) col.needsUpdate = true;
+  };
+
+  // La medalla: el disco amarillo con su borde de tinta, las dos cintas en V hacia el centro y el número en tinta. Se
+  // arma de radio 1 y se agranda al radio que le da el 2D. Las mallas se reusan de un cuadro al otro.
+  const medallaDisco = B.add(new CylinderGeometry(1, 1, 0.25, 24));
+  medallaDisco.rotateX(Math.PI / 2);
+  const medallaBorde = B.add(new CylinderGeometry(1.14, 1.14, 0.2, 24));
+  medallaBorde.rotateX(Math.PI / 2);
+  const cinta = (s: number): ExtrudeGeometry => {
+    // Los puntos de la cinta del 2D, con la y hacia arriba.
+    const f = new Shape();
+    f.moveTo(s * 0.1, 0).lineTo(s * 0.75, 0).lineTo(s * 0.95, -1.75).lineTo(s * 0.5, -1.5).lineTo(s * 0.15, -1.75).closePath();
+    return B.add(new ExtrudeGeometry(f, { depth: 0.1, bevelEnabled: false }));
+  };
+  const cintaIzq = cinta(-1);
+  const cintaDer = cinta(1);
+  const numeroGeo = B.add(new PlaneGeometry(2, 2));
+  const medallaAmarilla = basico(YELLOW);
+  const cintaRoja = basico(0xd52b1e);
+  const cintaVerde = basico(0x007a33);
+  const texturasNumero = new Map<number, CanvasTexture>();
+  const texturaNumero = (numero: number): CanvasTexture | null => {
+    const hecha = texturasNumero.get(numero);
+    if (hecha) return hecha;
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 128;
+    const c = cv.getContext("2d");
+    if (!c) return null;
+    c.font = `900 84px ${FUENTE}`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = css(INK);
+    c.fillText(String(numero), 64, 68);
+    const tx = B.add(new CanvasTexture(cv));
+    tx.colorSpace = SRGBColorSpace;
+    texturasNumero.set(numero, tx);
+    return tx;
+  };
+  interface MedallaMalla { grupo: Group; numero: Mesh; mat: MeshBasicMaterial; puesto: number }
+  const medallasMallas: MedallaMalla[] = [];
+  const nuevaMedalla = (): MedallaMalla => {
+    const grupo = new Group();
+    const izq = new Mesh(cintaIzq, cintaRoja);
+    const der = new Mesh(cintaDer, cintaVerde);
+    izq.position.z = der.position.z = -0.12;
+    const borde = new Mesh(medallaBorde, negro);
+    const disco = new Mesh(medallaDisco, medallaAmarilla);
+    disco.position.z = 0.03;
+    const mat = B.add(new MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    const numero = new Mesh(numeroGeo, mat);
+    numero.position.z = 0.17;
+    grupo.add(izq, der, borde, disco, numero);
+    grupo.visible = false;
+    rueda.add(grupo);
+    return { grupo, numero, mat, puesto: -1 };
+  };
+  const ponerMedallas = (ms: readonly MedallaDibujada[]): void => {
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i] as MedallaDibujada;
+      const mm = medallasMallas[i] ?? (medallasMallas[i] = nuevaMedalla());
+      mm.grupo.visible = m.escala > 1e-4;
+      mm.grupo.position.set(m.x, m.y, m.z);
+      mm.grupo.rotation.z = m.giro;
+      mm.grupo.scale.setScalar(Math.max(1e-4, m.escala));
+      mm.numero.rotation.z = m.giroNumero;
+      if (mm.puesto !== m.numero) {
+        mm.mat.map = texturaNumero(m.numero);
+        mm.mat.needsUpdate = true;
+        mm.puesto = m.numero;
+      }
+    }
+    for (let i = ms.length; i < medallasMallas.length; i++) (medallasMallas[i] as MedallaMalla).grupo.visible = false;
   };
 
   /* ------------------------------------------------------------ las astillas de la flecha */
@@ -498,20 +869,24 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
       c.fillStyle = "rgba(0,0,0,0.03)";
       c.fill();
     }
-    c.font = `900 ${e.letra}px ${FUENTE}`;
+    // Un poco más grande que en el 2D y un poco más afuera: ver `AUMENTO_LETRA` y `BORDE_NOMBRE`.
+    const letra = e.letra * AUMENTO_LETRA;
+    c.font = `900 ${letra}px ${FUENTE}`;
     c.textAlign = "right";
     c.textBaseline = "middle";
     c.strokeStyle = css(INK);
     c.fillStyle = css(CREAM);
-    c.lineWidth = Math.max(3, e.letra / 4);
+    c.lineWidth = Math.max(3, letra / 4);
+    anchos.length = segs;
     for (let j = 0; j < segs; j++) {
       const nombre = e.gajos[j]!.nombre;
+      anchos[j] = nombre ? c.measureText(nombre).width : 0;
       if (!nombre) continue;
       const mid = j * A - Math.PI / 2 + A / 2;
       c.save();
       c.rotate(mid);
-      c.strokeText(nombre, Rd * 0.9, 0);
-      c.fillText(nombre, Rd * 0.9, 0);
+      c.strokeText(nombre, Rd * BORDE_NOMBRE, 0);
+      c.fillText(nombre, Rd * BORDE_NOMBRE, 0);
       c.restore();
     }
     if (!textura || tamTextura !== TS) {
@@ -522,8 +897,10 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
       tamTextura = TS;
       caraMat.map = textura;
       ganaMat.map = textura;
+      marcasMat.map = textura;
       caraMat.needsUpdate = true;
       ganaMat.needsUpdate = true;
+      marcasMat.needsUpdate = true;
     } else textura.needsUpdate = true;
     version = e.version;
   };
@@ -576,10 +953,27 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
 
   const baseFondoFog = horizonte.clone();
 
+  /* ------------------------------------------------------------ lo que se mide de los nombres */
+  /** La entrada del último cuadro dibujado, cómo quedó cada gajo con marcas y cuánto se apagó el disco en la corona. */
+  let ultima: EntradaRueda | null = null;
+  let ultimoDibujo: ReturnType<typeof dibujoDeMarcas> = null;
+  let ultimaApaga = 1;
+  const vp = new Vector3();
+  /** Un punto del disco (radios, sin girar) a la pantalla del último cuadro: la misma matriz y la misma cámara que dibujaron. */
+  const aPantalla = (x: number, y: number, z: number): { x: number; y: number } | null => {
+    if (!ultima) return null;
+    vp.set(x, y, z).applyMatrix4(rueda.matrixWorld).project(motor.camara);
+    if (!(vp.z >= -1 && vp.z <= 1)) return null;
+    return { x: ((vp.x + 1) / 2) * ultima.w, y: ((1 - vp.y) / 2) * ultima.h };
+  };
+
   return {
     frame(e) {
+      ultima = e;
       motor.cuadro(e, perfil({ fov: FOV_RUEDA }), (mapa, pose) => {
         const t = e.t;
+        const tc = e.tCorona ?? T_CROWN;
+        const giro = e.giro ?? { hora: t, tramos: COMPLETO, sigue: false };
         const segs = e.gajos.length;
         const k = mapa.s * e.R;
         mundo.scale.setScalar(k);
@@ -588,7 +982,7 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
         if (pernosPara !== segs) armarPernos(segs);
 
         // La cámara: la del director, mirando a la rueda en su plano.
-        const { az, el } = anguloCamara(t);
+        const { az, el } = anguloCamara(t, giro);
         const p = poseRueda(e, mapa.s, az, el);
         pose.pos = p.pos;
         pose.mira = p.mira;
@@ -598,8 +992,8 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
 
         // La rueda: solo gira.
         rueda.rotation.z = rotacionDisco(e.angulo);
-        const g = corona(t);
-        const luz = luzDelMundo(t);
+        const g = corona(t, tc);
+        const luz = luzDelMundo(t, tc);
         const estira = e.velocidad > 12 ? Math.min(2.4, (e.velocidad - 12) / 9) : 0;
         ponerFoquitos(e.foquitos, e.encendidos, Math.round(estira * 20) / 20);
 
@@ -610,8 +1004,21 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
         abanico.rotation.z = t * 0.04;
         abanicoMat.opacity = (oscuro ? 0.07 : 0.2) * (1 + (oscuro ? 1.2 : 0.4) * g);
 
-        // Los gajos que ganan: aparte, solo desde el golpe, y se adelantan; los demás se apagan.
-        if (e.ganan && e.ganan.length) {
+        // Con marcas, los gajos uno por uno y las medallas, como los dejó el 2D (que ya incluye la corona).
+        const dibujo = dibujoDeMarcas(e);
+        ultimoDibujo = dibujo;
+        cara.visible = !dibujo;
+        if (dibujo) {
+          ponerMarcas(dibujo.gajos, segs);
+          ponerMedallas(dibujo.medallas);
+          if (ganaMalla) ganaMalla.visible = false;
+        } else {
+          if (marcasMalla) marcasMalla.visible = false;
+          ponerMedallas([]);
+        }
+        // Los gajos que ganan: aparte, solo desde el golpe, y se adelantan; los demás se apagan. Con marcas ya están en
+        // la malla de los gajos sueltos.
+        if (!dibujo && e.ganan && e.ganan.length) {
           const clave = e.ganan.join(",") + "|" + segs;
           if (clave !== ganaPara) {
             ganaPara = clave;
@@ -626,6 +1033,7 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
           }
         } else if (ganaMalla) ganaMalla.visible = false;
         const apaga = 1 - 0.6 * g;
+        ultimaApaga = apaga;
         caraMat.color.setScalar(apaga);
         hubMat.color.setScalar(1 - 0.5 * g);
 
@@ -643,14 +1051,16 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
         const A = TAU / segs;
         const s = Math.floor((((-e.angulo / A) % segs) + segs) % segs);
         const punta: [number, number, number] = [0, 0.93 * k, 0.12 * k];
-        if (t >= T_CREEP && t < T_LOCK && s !== ultimoGajo && ultimoGajo >= 0) astillas.emitir(t, punta[0], punta[1], punta[2], 0.45);
+        // En el reloj del giro en curso: con la cadena, cada giro tiene su último tramo y su traba.
+        const hg = giro.hora, ti = giro.tramos;
+        if (hg >= ti.creep && hg < ti.lock && s !== ultimoGajo && ultimoGajo >= 0) astillas.emitir(t, punta[0], punta[1], punta[2], 0.45);
         ultimoGajo = s;
-        if (t >= T_LOCK && !trabado) {
+        if (hg >= ti.lock && !trabado) {
           trabado = true;
           astillas.emitir(t, punta[0], punta[1], punta[2], 1);
           astillas.emitir(t + 0.02, punta[0], punta[1], punta[2], 0.8);
         }
-        if (t < T_LOCK) trabado = false;
+        if (hg < ti.lock) trabado = false;
         astillas.actualizar(t);
 
         amb.seguir({ ...p, mira: [p.mira[0], 0, p.mira[2]] });
@@ -665,14 +1075,35 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
       });
     },
     pantallaDe: () => null,
+    nombresLegibles() {
+      const e = ultima;
+      if (!e || version !== e.version || !e.gajos.length || !e.letra) return [];
+      // Las matrices del último cuadro: si el contexto se perdió y no hubo render, igual quedan al día.
+      rueda.updateWorldMatrix(true, false);
+      motor.camara.updateMatrixWorld();
+      const nombres: NombreParaMedir[] = e.gajos.map((gj, j) => {
+        const s = ultimoDibujo?.gajos[j];
+        const alfa = ultimoDibujo ? (e.marcas?.gajos[j]?.alfa ?? 1) : e.ganan?.includes(j) ? 1 : ultimaApaga;
+        return { texto: gj.nombre, ancho: anchos[j] ?? 0, alfa, dx: s?.dx ?? 0, dy: s?.dy ?? 0, dz: s?.dz ?? 0 };
+      });
+      return medirNombres({ nombres, R: e.R, letra: e.letra * AUMENTO_LETRA, aPantalla, w: e.w, h: e.h, ...(e.tapas ? { tapas: e.tapas } : {}) });
+    },
     destruir() {
       textura?.dispose();
       if (ganaMalla) ganaMalla.geometry.dispose();
+      if (marcasMalla) marcasMalla.geometry.dispose();
     },
   };
 };
 
-export const montaje = definir3D(fabrica);
+/** `definir3D` arma el motor y la vista; acá se le suma la medida de los nombres, que es de la ruleta. */
+export const montaje: MontajeRueda3D = (lienzoPixi, o) => {
+  const hecha: { vista?: VistaRueda3D } = {};
+  const base = definir3D<EntradaRueda>((motor, op) => (hecha.vista = fabrica(motor, op)))(lienzoPixi, o);
+  const propia = hecha.vista;
+  if (!base || !propia) return null;
+  return { ...base, nombresLegibles: () => propia.nombresLegibles() };
+};
 
 /** Lo que `registro.ts` busca: la ruleta en 3D aparece sin editar ningún otro archivo. */
 export const lanzador3D = async (): Promise<Lanzador> => {
