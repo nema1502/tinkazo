@@ -676,6 +676,15 @@ describe("con el ingreso propio, el toque no espera el módulo para algo que no 
     expect(m.tomaElBoton()).toBe(true);
   });
 
+  it("con la sesión propia, preparar el aparato sí toma el botón: esa sesión sella solo con la llave, igual que en el toque", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = await import("./llave-sello");
+    h.sesion = { address: "tk:ana", label: "Tinkazo" };
+    boton().dataset.llaveCamino = "pedir-aparato";
+    expect(m.tomaElBoton()).toBe(true);
+  });
+
   it("sin la bandera, preparar el aparato toma el botón como antes", async () => {
     vi.stubEnv("VITE_LLAVE", "prueba");
     const m = await import("./llave-sello");
