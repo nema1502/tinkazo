@@ -294,8 +294,8 @@ describe("la red está bien", () => {
   });
 });
 
-describe("la red se vigila sola solo cuando algo anda mal", () => {
-  it("con la red verde en la primera mirada no se vuelve a preguntar cada minuto", async () => {
+describe("la red se vigila sola mientras hay lista para sellar", () => {
+  it("con la red verde se vuelve a mirar cada minuto, y un corte de después se dice en la tecla antes del toque (#576)", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     red(bien());
     await cargar();
@@ -303,9 +303,31 @@ describe("la red se vigila sola solo cuando algo anda mal", () => {
     await vi.advanceTimersByTimeAsync(900);
     await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
     await vi.advanceTimersByTimeAsync(1_000);
+    expect(visible()).toBe(false);
+    // El wifi del evento se cayó después de armar la lista, sin que nadie la tocara.
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(visible()).toBe(true));
+    expect(boton().textContent).toBe("Probar ahora");
+  });
+
+  it("con la pestaña escondida no pregunta nada, y al volver mide enseguida", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red(bien());
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync(1_000);
+    const doc = document as unknown as { visibilityState: string };
+    doc.visibilityState = "hidden";
     const n = falsa.pedidos.length;
     await vi.advanceTimersByTimeAsync(180_000);
     expect(falsa.pedidos).toHaveLength(n);
+    doc.visibilityState = "visible";
+    for (const f of oyentesDoc["visibilitychange"] ?? []) f({});
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(n));
   });
 
   it("con la caja a la vista por un problema, se vuelve a mirar y se va sola cuando la red mejora", async () => {
@@ -1230,7 +1252,7 @@ describe("con la llave de quien organiza", () => {
  * así lo medido queda viejo sin que el reloj parezca haber saltado.
  */
 describe("el toque de Sellar usa lo que se midió con la página quieta", () => {
-  it("no vuelve a mirar la red aunque lo medido tenga más de un minuto", async () => {
+  it("con lo medido al día no vuelve a mirar la red, aunque tenga más de un minuto", async () => {
     vi.useFakeTimers({ toFake: ["Date", "performance"] });
     red(bien());
     const { r } = await cargar();
@@ -1238,30 +1260,83 @@ describe("el toque de Sellar usa lo que se midió con la página quieta", () => 
     expect(await r.chequearAntesDeSellar()).toBe(true);
     const n = falsa.pedidos.length;
     expect(n).toBeGreaterThan(0);
-    vi.advanceTimersByTime(5 * 60_000);
+    vi.advanceTimersByTime(r.VIDA_DE_LO_MEDIDO_MS - 5_000);
     expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(true);
     expect(falsa.pedidos).toHaveLength(n);
   });
 
-  it("sin nada medido, sigue sin mirar la red: el error de verdad, si lo hay, frena después", async () => {
-    red(bien({ simulacion: "caro" }));
+  it("con lo medido vencido vuelve a mirar en el toque: la red que se cayó después frena antes de mandar el sello", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "performance"] });
+    red(bien());
     const { r } = await cargar();
-    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(true);
-    expect(falsa.pedidos).toHaveLength(0);
-    expect(visible()).toBe(false);
-    expect(boton().textContent).toBe("Sellar la lista");
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    vi.advanceTimersByTime(r.VIDA_DE_LO_MEDIDO_MS + 1_000);
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(false);
+    expect(falsa.pedidos.length).toBeGreaterThan(0);
+    expect(boton().textContent).toBe("Probar ahora");
   });
 
-  it("si lo medido no deja sellar, frena con la acción del caso y sin mirar otra vez", async () => {
+  it("sin nada medido mira la red como siempre, y frena antes de mandar con la acción del caso", async () => {
+    red(bien({ simulacion: "caro" }));
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(false);
+    expect(falsa.pedidos.length).toBeGreaterThan(0);
+    expect(frase()).toBe("Hoy sellar cuesta más de lo que Tinkazo puede pagar.");
+    expect(boton().textContent).toBe("Sellar con saldo de prueba");
+  });
+
+  it("si lo medido no deja sellar y la tecla lo decía, frena con la acción del caso y sin mirar otra vez", async () => {
     vi.useFakeTimers({ toFake: ["Date", "performance"] });
     red(bien({ simulacion: "caro" }));
     const { r } = await cargar();
     expect(await r.chequearAntesDeSellar()).toBe(false);
     const n = falsa.pedidos.length;
-    vi.advanceTimersByTime(5 * 60_000);
+    vi.advanceTimersByTime(30_000);
     expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(false);
     expect(falsa.pedidos).toHaveLength(n);
     expect(frase()).toBe("Hoy sellar cuesta más de lo que Tinkazo puede pagar.");
     expect(boton().textContent).toBe("Sellar con saldo de prueba");
+  });
+
+  it("un rojo que la tecla ya no decía no frena el toque: se vuelve a mirar", async () => {
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    const { r } = await cargar();
+    hayLista();
+    await esperar(() => expect(visible()).toBe(true));
+    // Se borró un nombre: la caja se va, y lo medido (rojo) queda guardado.
+    hayLista(1);
+    await esperar(() => expect(visible()).toBe(false));
+    // La red volvió y la lista otra vez tiene dos nombres: el toque llega antes de la mirada de fondo.
+    red(bien());
+    (els["names"] as El).hijos = [new El(), new El()];
+    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(true);
+    expect(falsa.pedidos.length).toBeGreaterThan(0);
+    expect(visible()).toBe(false);
+  });
+});
+
+describe("con el ingreso propio, quien entró con Google y tiene el aparato para ofrecer sella por el camino de hoy", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it("la red se mira antes del toque y la tecla dice el corte", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    await cargar();
+    boton().dataset.llaveCamino = "pedir-aparato";
+    hayLista();
+    await esperar(() => expect(visible()).toBe(true));
+    expect(boton().textContent).toBe("Probar ahora");
+  });
+
+  it("sin nada medido, el toque mide como siempre y no sella a ciegas", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    const { r } = await cargar();
+    boton().dataset.llaveCamino = "pedir-aparato";
+    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(false);
+    expect(falsa.pedidos.length).toBeGreaterThan(0);
   });
 });

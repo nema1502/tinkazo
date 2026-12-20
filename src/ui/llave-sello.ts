@@ -811,11 +811,14 @@ export function pintarElBoton(btn: HTMLButtonElement): void {
 
 /**
  * Si el botón de sellar va por la llave (su camino es la llave o preparar el aparato): la caja de la red de hoy no lo toma
- * (`refreshFreezeLabel` la suelta y `red.ts` no vuelve a mirar mientras tanto).
+ * (`refreshFreezeLabel` la suelta y `red.ts` no vuelve a mirar mientras tanto). Con el ingreso propio, preparar el aparato no
+ * se ofrece en el toque (`sellarConLlave`): ese toque sella por el camino de hoy, y la caja de la red es suya (#576).
  */
 export function tomaElBoton(): boolean {
   const camino = document.getElementById("btn-freeze")?.dataset.llaveCamino;
-  return camino === "llave" || camino === "pedir-aparato";
+  if (camino === "llave") return true;
+  if (camino !== "pedir-aparato") return false;
+  return !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name));
 }
 
 /**

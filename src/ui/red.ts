@@ -5,7 +5,7 @@ import { app } from "../state";
 import { type DetalleDelPatrocinio, type Diagnostico, type FuentesDelChequeo, chequearRed, crearChequeo, llamarRpc, simularConRpc, umbralesDe } from "../stellar/chequeo-red";
 import { network } from "../stellar/config";
 import { esNoQueBloquea } from "../stellar/errores";
-import { ahoraEnLaRed, anotarLaHora, elRelojSalto, simularConLaHora } from "../stellar/hora-de-la-red";
+import { ahoraEnLaRed, anotarLaHora, elRelojSalto, seSabeLaHora, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana, ultimoEstado } from "../stellar/patrocinador";
 import { PAUSA_SIN_SABER_MS, quedoCargada, recargaDeLaCuenta, recargasDePrueba, saldoParaSellarYGrabar, sinSaldoParaGrabar } from "./saldo-de-prueba";
@@ -18,14 +18,16 @@ import { verError } from "./siguiente";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { canAnchor, claveDeSellar, currentSession } from "./wallet-ui";
 import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
+import { ingresoPropioEn } from "../ingreso/tecla";
 import { avisarError } from "../errores/aviso";
 
 /**
  * La red, a la vista antes de sellar.
  *
  * Esta es la pantalla de `chequeo-red.ts`: mira la red cuando hay cuenta y dos nombres
- * o más, otra vez al apretar "Sellar la lista" si pasaron 60 s, y cuando se toca
- * "¿La red está bien?". Si todo está bien no dice nada. Si anda lenta, avisa en una
+ * o más, después cada 60 s con la pestaña a la vista, al volver a ella y al cortarse o
+ * volver la conexión, otra vez al apretar "Sellar la lista" si lo medido ya no está al
+ * día, y cuando se toca "¿La red está bien?". Si todo está bien no dice nada. Si anda lenta, avisa en una
  * frase y deja sellar. Si no se puede sellar, la acción del caso **reemplaza** a
  * "Sellar la lista" (una sola acción principal, docs/ux.md), con lo demás en chiquito
  * y el detalle técnico plegado debajo.
@@ -275,6 +277,13 @@ async function medirDeVerdad(): Promise<Diagnostico> {
 
 const chequeo = crearChequeo(medirDeVerdad);
 
+/**
+ * Hasta cuándo vale para el toque de Sellar lo que se midió con la página quieta (#576). La red se vuelve a medir sola cada
+ * minuto mientras hay lista para sellar y la pestaña está a la vista (`vigilar`): con un minuto y medio, una vuelta que se demora
+ * no deja al toque sin medida, y una medida de antes de esconder la pestaña no llega al toque.
+ */
+export const VIDA_DE_LO_MEDIDO_MS = 90_000;
+
 /* ------------------------------------------------------------- lo que se ve */
 
 type Vista =
@@ -314,8 +323,6 @@ let reloj: ReturnType<typeof setInterval> | undefined;
 let restan = 0;
 let ocultar: ReturnType<typeof setTimeout> | undefined;
 let vigilando: ReturnType<typeof setInterval> | undefined;
-/** La vigilancia la pidió la persona (el botón de la red, Esperar a la red): sigue aunque la red ande bien. */
-let vigilaPorPedido = false;
 let pidiendo = false;
 
 const botonDeSellar = (): HTMLButtonElement => $<HTMLButtonElement>("btn-freeze");
@@ -724,24 +731,28 @@ export function marcarSellado(v: boolean): void {
  * dice en pantalla), `false` si la red no deja: ya se mostró el motivo y la acción.
  * Un chequeo que se rompe nunca frena.
  *
- * Con `conLoSabido` (el toque de Sellar, #576) no se mira la red ni se espera ninguna recarga: vale lo que se midió con la
- * página quieta, que se vigila mientras se arma la lista, aunque tenga más de un minuto. Sin nada medido, se sigue: el error de
- * verdad, si lo hay, frena después. Solo si el reloj del aparato saltó se mide otra vez, como siempre: la ronda del sello sale
- * de la hora de la red.
+ * Con `conLoSabido` (el toque de Sellar, #576) no se mira la red ni se espera ninguna recarga si lo que se midió con la página
+ * quieta está al día: tiene menos de `VIDA_DE_LO_MEDIDO_MS`, se conoce la hora de la red y, si es un rojo, la tecla lo estaba
+ * mostrando. Con la lista lista para sellar y la pestaña a la vista, la red se vuelve a medir sola cada minuto (`vigilar`), al
+ * volver a la pestaña y al cortarse o volver la conexión, así que en el uso normal lo medido está al día al tocar. Si no lo está
+ * (nada medido, medido hace mucho, la hora de la red sin medir o el reloj del aparato que saltó, o un rojo que no se veía), se
+ * mide en el toque como siempre: el toque nunca decide con algo viejo.
  */
 export async function chequearAntesDeSellar(o: { conLoSabido?: boolean } = {}): Promise<boolean> {
   queriaSellar();
   let d: Diagnostico;
-  if (o.conLoSabido && !elRelojSalto()) {
-    const sabido = chequeo.ultimo();
-    if (!sabido) return true;
+  const sabido = o.conLoSabido ? chequeo.ultimo() : null;
+  // Un rojo que la tecla no decía (la caja se había ido) no es lo que la persona vio: se vuelve a medir.
+  const rojoQueNoSeVeia = sabido !== null && sabido.nivel === "rojo" && vista.tipo === "nada";
+  if (sabido && !rojoQueNoSeVeia && Date.now() - sabido.hora < VIDA_DE_LO_MEDIDO_MS && seSabeLaHora()) {
     d = sabido;
   } else {
     try {
       // Después del toque no se carga nada: a lo sumo se espera un rato corto la recarga que ya estaba en camino.
       const recargada = await esperarLaRecargaEnCamino();
-      // Lo medido hace menos de un minuto alcanza, salvo que el reloj del aparato haya cambiado en el medio.
-      d = await chequeo.verificar({ forzar: elRelojSalto() || recargada });
+      // Lo medido hace menos de un minuto alcanza, salvo que el reloj del aparato haya cambiado en el medio o que sea un rojo
+      // que ya no se veía. Una medición en curso se comparte: no se pregunta dos veces.
+      d = await chequeo.verificar({ forzar: elRelojSalto() || recargada || rojoQueNoSeVeia });
     } catch {
       return true;
     }
@@ -884,20 +895,31 @@ function mostrarElBoton(): void {
  * Con la llave de quien organiza (detrás de VITE_LLAVE): el botón de sellar va por la llave (`llave-sello.ts` lo marca con su
  * camino). Lo que mira esta caja es el camino de hoy (el patrocinio, el saldo de la cuenta): con la llave no aplica, y la caja no
  * toma el botón. La revisión de la llave mira lo suyo.
+ *
+ * Con el ingreso propio, preparar el aparato no se ofrece en el toque (`sellarConLlave` en `llave-sello.ts` devuelve null): ese
+ * toque sella por el camino de hoy, y la red se mira como siempre.
  */
 const sellaConLaLlave = (): boolean => {
   const camino = document.getElementById("btn-freeze")?.dataset.llaveCamino;
-  return camino === "llave" || camino === "pedir-aparato";
+  if (camino === "llave") return true;
+  if (camino !== "pedir-aparato") return false;
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) return false;
+  return true;
 };
 
 let pendiente: ReturnType<typeof setTimeout> | undefined;
-/** Con la cuenta y la lista a la vista, se mira la red un momento después (cuando la pantalla se quedó quieta). */
-function programar(): void {
+/**
+ * Con la cuenta y la lista a la vista, se mira la red un momento después (cuando la pantalla se quedó quieta). Con `forzar`
+ * (volvió la pestaña, se cortó o volvió la conexión) se mide aunque lo medido tenga menos de un minuto.
+ */
+function programar(forzar = false): void {
   mostrarElBoton();
   if (pendiente !== undefined) clearTimeout(pendiente);
   pendiente = setTimeout(() => {
     if (sellando || pidiendo || vista.tipo === "confirmar" || vista.tipo === "ocupado" || vista.tipo === "sin-sello") return;
     if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) {
+      // Lo medido es del camino de hoy: si el toque vuelve a él (una lista de campaña, por ejemplo), no frena con algo viejo.
+      chequeo.olvidar();
       if (vista.tipo !== "nada") ver({ tipo: "nada" });
       return;
     }
@@ -912,9 +934,9 @@ function programar(): void {
       return;
     }
     void (async () => {
-      const d = await chequeo.verificar();
-      // Con la red bien no hay nada que vigilar: solo si la caja va a salir, para que se vaya sola cuando la red mejore.
-      if (d.nivel !== "verde") vigilar(false);
+      const d = await chequeo.verificar(forzar ? { forzar: true } : undefined);
+      // Desde acá la red queda vigilada, también en verde: así el toque de Sellar encuentra una medida reciente (#576).
+      vigilar();
       if (sellando || pidiendo || !puedeMirar() || tipoDeVista() === "confirmar" || tipoDeVista() === "ocupado") return;
       // Mientras se miraba, el botón pasó a la llave (su módulo llegó): lo que dijo la red de hoy ya no es de ese botón, y la caja
       // que había dejado una mirada de antes tampoco. La de un sello que no entró se queda: la persona está leyendo por qué.
@@ -939,17 +961,23 @@ function programar(): void {
 
 /**
  * La red vigilada: cada 60 s se vuelve a mirar, y si mejoró la caja se va sola. La piden el botón y "Esperar a la red", y
- * sigue mientras la página esté abierta. La arranca también la primera mirada que no dio verde (`porPedido` en falso): esa
- * se apaga sola cuando la red vuelve a andar bien, así una pestaña con la red sana no pregunta cada minuto.
+ * sigue mientras la página esté abierta. La arranca también la primera mirada con la lista lista para sellar,
+ * aunque la red esté en verde: así el toque de Sellar tiene siempre una medida de hace menos de `VIDA_DE_LO_MEDIDO_MS`
+ * y una red que se cae después de armar la lista se dice en la tecla antes del toque (#576). Con la pestaña escondida, sin lista
+ * o sin cuenta no pregunta nada.
  */
-function vigilar(porPedido = true): void {
-  if (porPedido) vigilaPorPedido = true;
+function vigilar(): void {
   if (vigilando !== undefined) return;
   vigilando = setInterval(() => {
-    if (document.visibilityState === "hidden" || !puedeMirar() || sellando || vista.tipo === "ocupado" || vista.tipo === "confirmar") return;
+    if (document.visibilityState === "hidden" || !puedeMirar() || sellando || vista.tipo === "ocupado" || vista.tipo === "confirmar" || vista.tipo === "sin-sello") return;
+    // La sesión propia sella con la llave: la red de hoy no es de ella (como en `programar`).
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === "Tinkazo" && currentSession()?.address.startsWith("tk:")) return;
     // El motivo de un sello que no entró (sin quien pague, sin saldo, costo alto) y su acción se quedan: no son de la red.
     if (esMotivoDelSello()) return;
-    if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) return;
+    if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) {
+      chequeo.olvidar();
+      return;
+    }
     void chequeo.verificar({ forzar: true }).then(async (medido) => {
       // Medir tarda: si mientras tanto se tocó Sellar, no se arranca ni se pinta nada nuevo (docs/ux.md, principio 9).
       if (enElMomento()) return;
@@ -957,13 +985,7 @@ function vigilar(porPedido = true): void {
       if (enElMomento()) return;
       const nuevo = conAvisoDeSaldo(medido);
       if (nuevo.nivel !== "verde") void mostrar(nuevo, "panel");
-      else {
-        if (vista.tipo === "panel") ver({ tipo: "nada" });
-        if (!vigilaPorPedido && vigilando !== undefined) {
-          clearInterval(vigilando);
-          vigilando = undefined;
-        }
-      }
+      else if (vista.tipo === "panel") ver({ tipo: "nada" });
     });
   }, umbralesDe(network.name).comun.repetirCadaS * 1000);
 }
@@ -1027,7 +1049,15 @@ export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>
     }
   });
   const names = document.getElementById("names");
-  if (names) new MutationObserver(programar).observe(names, { childList: true });
+  if (names) new MutationObserver(() => programar()).observe(names, { childList: true });
+  // Volver a la pestaña, o que la conexión se corte o vuelva: se mide enseguida, así la tecla lo dice antes del toque (#576).
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") programar(true);
+  });
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("online", () => programar(true));
+    window.addEventListener("offline", () => programar(true));
+  }
   // Faltaron nombres y la tecla lo dijo (`participants.ts`), sin tocar lo de la red. Al volver los nombres, si la tecla seguía
   // siendo de la red, vuelve a decir su acción: su toque es de ella (`alApretarSellar`), y una tecla que dice Sellar y hace otra
   // cosa engaña. Si la red ya no tiene nada que decir, la tecla vuelve a ser la de sellar.

@@ -665,4 +665,21 @@ describe("con el ingreso propio, el toque no espera el módulo para algo que no 
     expect(h.cargas).toBe(1);
     expect(linea()).toBe(PREPARANDO);
   });
+
+  it("con el camino de preparar el aparato el botón no es de la llave: la caja de la red de hoy no se suelta (#576)", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = await import("./llave-sello");
+    boton().dataset.llaveCamino = "pedir-aparato";
+    expect(m.tomaElBoton()).toBe(false);
+    boton().dataset.llaveCamino = "llave";
+    expect(m.tomaElBoton()).toBe(true);
+  });
+
+  it("sin la bandera, preparar el aparato toma el botón como antes", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    const m = await import("./llave-sello");
+    boton().dataset.llaveCamino = "pedir-aparato";
+    expect(m.tomaElBoton()).toBe(true);
+  });
 });

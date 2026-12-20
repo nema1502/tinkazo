@@ -117,6 +117,8 @@ const nuevasDesde = (desde: number): string[] => {
 beforeEach(() => {
   vi.resetModules();
   vi.useRealTimers();
+  // El reloj que renueva lo leído (`mantenerAlDia`) es de mentira: el de una prueba no lee en medio de la siguiente.
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   vi.unstubAllEnvs();
   h.red = "mainnet";
   h.sinGrabar = false;
@@ -135,6 +137,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -198,14 +201,91 @@ describe("con la página quieta se baja y se lee lo que el toque necesita", () =
     expect(op.aPedido).toBe("sorteo");
   });
 
-  it("lo leído vale para un solo toque: el siguiente, si no se volvió a leer, revisa como siempre", async () => {
+  it("la cuenta lista vale también para el toque siguiente: un toque frenado por otra cosa no deja al otro sin lectura", async () => {
     const f = await flujo();
     await conLaPaginaQuieta(f);
     h.estado.mockClear();
     expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
     expect(h.estado).not.toHaveBeenCalled();
+  });
+
+  it("lo que dice que falta un paso vale para un solo toque: después del paso, el siguiente revisa como siempre", async () => {
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    h.estado.mockClear();
+    h.abrir.mockResolvedValue(false);
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(false);
+    expect(h.estado).not.toHaveBeenCalled();
+    h.estado.mockResolvedValue({ ...TODO });
     expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
     expect(h.estado).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["la activación que se está preparando", { activacion: "preparando" }],
+    ["la activación que falta", { activacion: "falta", proteccion: "falta" }],
+    ["la activación que falló", { activacion: "fallo" }],
+  ])("%s cambia sola del lado del proveedor: no se guarda, y el toque lee como siempre", async (_, e) => {
+    h.estado.mockResolvedValue({ ...TODO, ...e });
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    h.estado.mockClear();
+    // Mientras tanto la cuenta quedó lista (en otra pestaña, o el proveedor terminó de crearla).
+    h.estado.mockResolvedValue({ ...TODO });
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(1);
+    expect(h.abrir).not.toHaveBeenCalled();
+  });
+
+  it("con la página quieta lo leído se renueva solo: seis minutos después el toque no pregunta a la red ni dice Revisando", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    const n = h.estado.mock.calls.length;
+    expect(n).toBeGreaterThan(1);
+    const alRevisar = vi.fn();
+    expect(await f.cuentaListaParaGrabar("sello", { alRevisar })).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(n);
+    expect(alRevisar).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("el aviso de otra pestaña de que la cuenta cambió borra lo leído y se vuelve a leer: el toque no abre el paso con algo viejo", async () => {
+    let avisar: (origen: "canal" | "kit" | "vista") => void = () => undefined;
+    h.billetera = { ...pollar(CREADA), alCambiarLaCuenta: (cb: typeof avisar) => ((avisar = cb), () => undefined) };
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    // En otra pestaña protegió la cuenta.
+    h.estado.mockResolvedValue({ ...TODO });
+    avisar("canal");
+    await vi.waitFor(() => expect(h.estado).toHaveBeenCalledTimes(2));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    expect(h.abrir).not.toHaveBeenCalled();
+  });
+
+  it("si entra otra cuenta con una lectura en vuelo, la nueva se lee enseguida y la vieja no se guarda ni la frena", async () => {
+    let soltarA: (v: unknown) => void = () => undefined;
+    h.estado.mockImplementationOnce(() => new Promise((r) => (soltarA = r)));
+    const f = await flujo();
+    f.adelantarLoDelSello();
+    await vi.waitFor(() => expect(h.estado).toHaveBeenCalledTimes(1));
+    h.billetera = pollar(CREADA, "GBBB");
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: "GBBB" }));
+    f.adelantarLoDelSello();
+    await vi.waitFor(() => expect(h.estado).toHaveBeenCalledTimes(2));
+    // La de la cuenta de antes vuelve tarde, y dice que le falta algo.
+    soltarA({ ...TODO, proteccion: "falta" });
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    h.estado.mockClear();
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).not.toHaveBeenCalled();
+    expect(h.abrir).not.toHaveBeenCalled();
   });
 
   it("lo leído de otra cuenta no vale: si entró otra persona, el toque revisa la suya", async () => {
