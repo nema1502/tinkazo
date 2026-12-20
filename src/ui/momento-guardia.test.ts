@@ -1,6 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { type Guardia, type Pendiente, LO_QUE_HOY_NO_CUMPLE, SHOW_DEL_SORTEO, abrirGuardia, comprobarElMomento, problemasDeLaLista, recorrerElToque } from "./ayuda-de-pruebas-momento";
+import { T } from "../i18n";
+import {
+  type Aparicion,
+  type Guardia,
+  type Pendiente,
+  LO_QUE_HOY_NO_CUMPLE,
+  SHOW_DEL_SORTEO,
+  abrirGuardia,
+  comprobarElMomento,
+  problemasDeLaLista,
+  recorrerElToque,
+} from "./ayuda-de-pruebas-momento";
 
 /**
  * La guardia del momento del sorteo (`ayuda-de-pruebas-momento.ts`) ve cada cosa que la regla no deja aparecer después del toque,
@@ -57,6 +68,14 @@ describe("lo que la guardia ve", () => {
     expect(con.desbloqueos).toBe(1);
   });
 
+  it("con la llave preparada vale un solo desbloqueo: el segundo se anota", async () => {
+    const g = abrir({ llavePreparada: true });
+    await navigator.credentials.get({}).catch(() => undefined);
+    await navigator.credentials.get({}).catch(() => undefined);
+    expect(g.soltar().map((a) => a.que)).toEqual(["desbloqueo-de-mas"]);
+    expect(g.desbloqueos).toBe(1);
+  });
+
   it("un cambio de página: una ruta nueva o un enlace a otra página", async () => {
     const g = abrir();
     history.pushState(null, "", "#sortear");
@@ -76,23 +95,72 @@ describe("lo que la guardia ve", () => {
     expect(g.soltar().map((a) => a.que)).toEqual(["oferta", "oferta", "oferta"]);
   });
 
-  it("cada forma de ofrecer más sorteos, un plan o un pago, en los dos idiomas", async () => {
-    const ofertas = [
-      "Sumá sorteos",
-      "Recargar",
-      "Ver los planes",
-      "Conseguí más sorteos",
-      "Elegí un paquete",
-      "Cargar saldo",
-      "Canjear código",
-      "Suscribite",
-      "Pasate a Premium",
-      "Top up",
-      "Get more draws",
-      "Subscribe",
-    ];
+  it("un marco nuevo o una carga nueva en uno que ya estaba se anota, y el que ya estaba quieto no", async () => {
+    document.body.innerHTML = `<iframe id="viejo"></iframe><iframe id="quieto" src="/ya-estaba"></iframe>`;
     const g = abrir();
-    document.body.innerHTML = ["Volver", "Cerrar", "Ver el comprobante", "Otro premio", "Sortear de nuevo", ...ofertas].map((o) => `<button>${o}</button>`).join("");
+    (document.getElementById("viejo") as HTMLIFrameElement).src = "/aviso-viejo";
+    document.body.insertAdjacentHTML("beforeend", `<iframe id="aviso-ingreso" src="/aviso"></iframe>`);
+    await calma();
+    expect(g.soltar().map((a) => [a.que, a.detalle])).toEqual([
+      ["marco", expect.stringContaining("#viejo")],
+      ["marco", expect.stringContaining("#aviso-ingreso")],
+    ]);
+  });
+
+  it("un marco que se crea vacío y después carga su dirección se anota dos veces: al aparecer y al cargar", async () => {
+    const g = abrir();
+    const marco = document.createElement("iframe");
+    marco.id = "tarde";
+    document.body.append(marco);
+    await calma();
+    marco.src = "/aviso-tarde";
+    await calma();
+    expect(g.soltar().map((a) => [a.que, a.detalle])).toEqual([
+      ["marco", expect.stringContaining("#tarde")],
+      ["marco", expect.stringContaining("/aviso-tarde")],
+    ]);
+  });
+
+  it("cada forma de ofrecer más sorteos, un plan o un pago, con los textos del sitio en los dos idiomas", async () => {
+    const claves = [
+      "cupoOfSumar",
+      "evnSumarT",
+      "evnCreadoSumar",
+      "planTitle",
+      "planBtn",
+      "planRenovar",
+      "planPaga",
+      "cupoOfCeroSumar",
+      "altaYaActivada",
+      "cupoOfSumarPaquete",
+      "altaPrimerPaquete",
+    ];
+    // Los datos que lleva cada texto, armados como en el sitio: los sorteos del paquete y su precio.
+    const conDatos = (texto: string, l: "es" | "en"): string =>
+      texto
+        .replace(/\{sorteos\}/g, l === "es" ? "3 sorteos oficiales" : "3 Live draws")
+        .replace(/\{precio\}/g, l === "es" ? "3 dólares" : "US$3")
+        .replace(/\{[^}]+\}/g, "5");
+    const ofertas = (["es", "en"] as const).flatMap((l) => claves.map((k) => conDatos(String(T[l][k]), l)));
+    const g = abrir();
+    for (const o of ofertas) {
+      const b = document.createElement("button");
+      b.textContent = o;
+      document.body.append(b);
+    }
+    await calma();
+    expect(g.soltar().map((a) => a.detalle.replace(/^button "(.*)"$/, "$1"))).toEqual(ofertas.map((o) => o.slice(0, 70)));
+  });
+
+  it("las otras formas de ofrecer, y no un botón cualquiera", async () => {
+    const ofertas = ["Sumá 5 sorteos", "Add more draws", "Upgrade", "Ver precios"];
+    const comunes = ["Volver", "Cerrar", "Ver el comprobante", "Otro premio", "Sortear de nuevo", "Sumar uno", "Sumar a un evento"];
+    const g = abrir();
+    for (const o of [...comunes, ...ofertas]) {
+      const b = document.createElement("button");
+      b.textContent = o;
+      document.body.append(b);
+    }
     await calma();
     expect(g.soltar().map((a) => a.detalle.replace(/^button "(.*)"$/, "$1"))).toEqual(ofertas);
   });
@@ -111,6 +179,56 @@ describe("lo que la guardia ve", () => {
     expect(g.soltar().map((a) => [a.que, a.detalle])).toEqual([
       ["pregunta", expect.stringContaining("#cambia")],
       ["pregunta", expect.stringContaining("Save your account")],
+    ]);
+  });
+
+  it("una pregunta en cualquier texto a la vista y en cualquier oración, sin contar sus botones", async () => {
+    const g = abrir();
+    document.body.innerHTML =
+      `<div id="bloque">Listo. ¿Querés guardar tu cuenta?</div>` +
+      `<span id="sueltas">Se guarda solo. Save it for next time?</span>` +
+      `<h3 id="titulo">¿Otra vuelta?</h3>` +
+      `<label id="rotulo">¿Nombre?</label>` +
+      `<div id="con-boton">Sin pregunta <button>¿Seguir?</button></div>`;
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([
+      expect.stringContaining("#bloque"),
+      expect.stringContaining("#sueltas"),
+      expect.stringContaining("#titulo"),
+      expect.stringContaining("#rotulo"),
+    ]);
+  });
+
+  it("una pregunta que ya estaba escondida y se muestra o se traduce después no cuenta, y una nueva sí", async () => {
+    document.body.innerHTML =
+      `<div id="oculto" style="display:none"><p id="ya">¿Estás en la lista?</p><p id="tradu">¿Estás en la lista?</p></div>`;
+    const g = abrir();
+    (document.getElementById("oculto") as HTMLElement).style.display = "block";
+    (document.getElementById("tradu") as HTMLElement).textContent = "Are you on the list?";
+    const nueva = document.createElement("p");
+    nueva.textContent = "¿Querés preparar este aparato?";
+    document.body.append(nueva);
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([expect.stringContaining("¿Querés preparar este aparato?")]);
+  });
+
+  it("una pregunta directa dentro de una section, un article, un fieldset, un figure, un summary o un option", async () => {
+    const g = abrir();
+    document.body.innerHTML =
+      `<section id="en-section">¿Seguimos?</section>` +
+      `<article id="en-article">¿Otra vuelta?</article>` +
+      `<fieldset id="en-fieldset">¿Cuántos ganan?</fieldset>` +
+      `<figure id="en-figure">¿Es esta la lista?</figure>` +
+      `<details><summary id="en-summary">¿De dónde viene?</summary>Texto</details>` +
+      `<select><option id="en-option">¿Cuál?</option></select>`;
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([
+      expect.stringContaining("#en-section"),
+      expect.stringContaining("#en-article"),
+      expect.stringContaining("#en-fieldset"),
+      expect.stringContaining("#en-figure"),
+      expect.stringContaining("#en-summary"),
+      expect.stringContaining("#en-option"),
     ]);
   });
 
@@ -154,7 +272,7 @@ describe("lo que la guardia ve", () => {
 });
 
 describe("la lista de lo que hoy no cumple", () => {
-  const lista: Pendiente[] = [{ caso: "un caso", que: "dialogo", donde: /Hola/, issue: "#1", nota: "una ventana" }];
+  const lista: Pendiente[] = [{ caso: "un caso", que: "dialogo", donde: /Hola/, issue: "#1", veces: 1, nota: "una ventana" }];
 
   it("lo anotado que aparece pasa", () => {
     expect(() => comprobarElMomento("un caso", [{ que: "dialogo", detalle: 'div "Hola"' }], lista)).not.toThrow();
@@ -168,13 +286,34 @@ describe("la lista de lo que hoy no cumple", () => {
     expect(() => comprobarElMomento("un caso", [], lista)).toThrow(/Sacá esa entrada/);
   });
 
-  it("cada entrada lleva el número de su issue, y no hay dos iguales", () => {
+  it("una entrada dice cuántas veces puede aparecer: si aparece más, falla", () => {
+    const dos: Aparicion[] = [
+      { que: "dialogo", detalle: 'div "Hola"' },
+      { que: "dialogo", detalle: 'div "Hola otra vez"' },
+    ];
+    expect(() => comprobarElMomento("un caso", dos, lista)).toThrow(/2 veces.*1/);
+    expect(() => comprobarElMomento("un caso", dos, [{ ...lista[0], veces: 2 } as Pendiente])).not.toThrow();
+  });
+
+  it("una entrada sin cuántas veces puede aparecer no entra", () => {
+    const sinVeces = [{ ...lista[0], veces: undefined } as unknown as Pendiente];
+    expect(problemasDeLaLista(sinVeces)).toEqual([expect.stringContaining("cuántas veces")]);
+  });
+
+  it("cada entrada lleva el número de su issue y cuántas veces puede aparecer, y no hay dos iguales", () => {
     expect(problemasDeLaLista(LO_QUE_HOY_NO_CUMPLE)).toEqual([]);
-    for (const p of LO_QUE_HOY_NO_CUMPLE) expect(p.issue).toMatch(/^#[1-9]\d*$/);
+    for (const p of LO_QUE_HOY_NO_CUMPLE) {
+      expect(p.issue).toMatch(/^#[1-9]\d*$/);
+      expect(Number.isInteger(p.veces)).toBe(true);
+      expect(p.veces).toBeGreaterThan(0);
+    }
   });
 
   it("una entrada sin el número de su issue no entra: la lista entera falla", () => {
-    const sinNumero = [...lista, { caso: "otro caso", que: "dialogo", donde: /Chau/, issue: "SIN ISSUE", nota: "algo sin issue" } as unknown as Pendiente];
+    const sinNumero = [
+      ...lista,
+      { caso: "otro caso", que: "dialogo", donde: /Chau/, issue: "SIN ISSUE", veces: 1, nota: "algo sin issue" } as unknown as Pendiente,
+    ];
     expect(problemasDeLaLista(sinNumero)).toEqual([expect.stringContaining("sin el número de su issue")]);
     expect(() => comprobarElMomento("un caso", [{ que: "dialogo", detalle: 'div "Hola"' }], sinNumero)).toThrow(/sin el número de su issue/);
     const repetida = [...lista, { ...lista[0], nota: "otra vez" } as Pendiente];

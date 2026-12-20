@@ -20,7 +20,8 @@
  *  - permisos (notificaciones, ubicación, cámara) y compartir;
  *  - ventanas de la página (`role=dialog`, `aria-modal`, `dialog` abierto, `.modal-back`) que no son el show mismo (solo el
  *    elemento que lo arma: una ventana metida adentro de la espera, la cortina, el estadio o el resultado en grande cuenta),
- *    ofertas y preguntas nuevas, y en el resultado en grande un aviso (`role=alert`) o un botón que no estaba.
+ *    ofertas y preguntas nuevas, marcos nuevos (`iframe`) y, en el resultado en grande, un aviso (`role=alert`) o un botón
+ *    que no estaba.
  * Lo que cuenta es lo mismo que en las pruebas (`scripts/lib/momento-reglas.mjs`). Un mismo hecho visto por las dos guardias va
  * en un solo renglón. Todo tiene que dar cero. Si no, sale con 1 y dice qué fue y cuándo; si un recorrido se corta, dice también
  * lo que apareció hasta ahí. Deja capturas en `--out`.
@@ -33,13 +34,13 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./browser.mjs";
 import { SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR, SELECTOR_OTRAS_FORMAS_CERRADO } from "./entrar.mjs";
-import { OFERTA_BANDERAS, OFERTA_FUENTE, PARRAFO, PREGUNTA_FUENTE, SHOW, TOCABLE, VENTANAS } from "./momento-reglas.mjs";
+import { OFERTA_BANDERAS, OFERTA_FUENTE, PREGUNTA_FUENTE, SHOW, TEXTO, TOCABLE, VENTANAS } from "./momento-reglas.mjs";
 
 /** La red lenta de un evento: 400 ms de ida y vuelta, 750 kbit/s de bajada y 250 de subida. */
 export const RED_LENTA = { offline: false, latency: 400, downloadThroughput: Math.round((750 * 1024) / 8), uploadThroughput: Math.round((250 * 1024) / 8) };
 
 /** Lo que la guardia de la página mira, de `scripts/lib/momento-reglas.mjs`. Viaja como argumento de `__momento.armar`. */
-export const REGLAS_DEL_MOMENTO = { SHOW, VENTANAS, TOCABLE, PARRAFO, OFERTA_FUENTE, OFERTA_BANDERAS, PREGUNTA_FUENTE };
+export const REGLAS_DEL_MOMENTO = { SHOW, VENTANAS, TOCABLE, TEXTO, OFERTA_FUENTE, OFERTA_BANDERAS, PREGUNTA_FUENTE };
 
 /**
  * Lo que se instala en la página antes que sus scripts. Anota en `window.__momento.eventos` solo mientras está armado
@@ -48,17 +49,26 @@ export const REGLAS_DEL_MOMENTO = { SHOW, VENTANAS, TOCABLE, PARRAFO, OFERTA_FUE
  */
 export const GUARDIA_EN_LA_PAGINA = `(() => {
   if (window.__momento) return;
-  const m = { armado: false, reglas: null, desde: 0, eventos: [], vistas: new WeakSet(), anotadas: new WeakSet(), botones: new WeakSet(), parrafos: new WeakMap(), grandes: new WeakSet(), traia: new WeakMap() };
+  const m = {
+    armado: false, reglas: null, desde: 0, eventos: [], vistas: new WeakSet(), anotadas: new WeakSet(),
+    botones: new WeakSet(), textos: new WeakMap(), marcos: new WeakSet(), fuentes: new WeakMap(), preguntaban: new WeakSet(),
+    grandes: new WeakSet(), traia: new WeakMap()
+  };
   window.__momento = m;
   const ahora = () => Math.round(performance.now() - m.desde);
   const anotar = (que, detalle) => { if (m.armado) m.eventos.push({ que, detalle: String(detalle).slice(0, 160), ms: ahora() }); };
   const seVe = (el) => { if (!el.isConnected) return false; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || e.hidden) return false; } return true; };
   const texto = (el) => (el.textContent || '').replace(/\\s+/g, ' ').trim();
+  const textoPropio = (el) => {
+    let s = '';
+    for (const n of el.childNodes) if (n.nodeType === 3) s += n.textContent || '';
+    return s.replace(/\\s+/g, ' ').trim();
+  };
   const nombre = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).join('.') : '') + ' "' + texto(el).slice(0, 70) + '"';
   const adentroDeOtra = (el) => { for (let e = el.parentElement; e; e = e.parentElement) if (m.anotadas.has(e)) return true; return false; };
   const mirar = () => {
     if (!m.armado) return;
-    const { SHOW, VENTANAS, TOCABLE, PARRAFO, OFERTA, PREGUNTA } = m.reglas;
+    const { SHOW, VENTANAS, TOCABLE, TEXTO, OFERTA, PREGUNTA } = m.reglas;
     for (const g of document.querySelectorAll('.pantalla')) {
       if (!seVe(g)) continue;
       if (!m.grandes.has(g)) { m.grandes.add(g); for (const el of g.querySelectorAll(TOCABLE)) m.traia.set(el, seVe(el)); }
@@ -75,32 +85,52 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
       m.anotadas.add(el);
       anotar('ventana-de-la-pagina', nombre(el));
     }
+    // Un marco nuevo, como el aviso de ingreso de otro sitio, es algo que se carga solo después del toque.
+    for (const el of document.querySelectorAll('iframe, frame')) {
+      const src = el.getAttribute('src') || '';
+      if (!m.marcos.has(el)) {
+        m.marcos.add(el);
+        // Su fuente queda anotada: si después se le carga otra dirección, ese cambio también se ve.
+        m.fuentes.set(el, src);
+        anotar('marco', nombre(el) + (src ? ' ' + src : ''));
+      } else if (m.fuentes.has(el) && m.fuentes.get(el) !== src) {
+        m.fuentes.set(el, src);
+        anotar('marco', nombre(el) + (src ? ' ' + src : ''));
+      }
+    }
     for (const el of document.querySelectorAll(TOCABLE)) {
       if (m.botones.has(el) || m.anotadas.has(el) || !seVe(el) || adentroDeOtra(el) || !OFERTA.test(el.textContent || '')) continue;
       m.anotadas.add(el);
       anotar('oferta', nombre(el));
     }
-    for (const el of document.querySelectorAll(PARRAFO)) {
-      if (m.anotadas.has(el) || !seVe(el) || adentroDeOtra(el)) continue;
-      const t = texto(el);
-      if (!PREGUNTA.test(t) || m.parrafos.get(el) === t) continue;
+    for (const el of document.querySelectorAll(TEXTO)) {
+      if (m.anotadas.has(el) || m.preguntaban.has(el) || !seVe(el) || adentroDeOtra(el) || el.closest(TOCABLE)) continue;
+      const t = textoPropio(el);
+      if (!t || !PREGUNTA.test(t) || m.textos.get(el) === t) continue;
       m.anotadas.add(el);
       anotar('pregunta', nombre(el));
     }
   };
   m.armar = (r) => {
-    if (!r || typeof r.VENTANAS !== 'string') throw new Error('__momento.armar: faltan las reglas');
-    m.reglas = { SHOW: r.SHOW, VENTANAS: r.VENTANAS, TOCABLE: r.TOCABLE, PARRAFO: r.PARRAFO, OFERTA: new RegExp(r.OFERTA_FUENTE, r.OFERTA_BANDERAS), PREGUNTA: new RegExp(r.PREGUNTA_FUENTE, 'u') };
-    const { VENTANAS, TOCABLE, PARRAFO } = m.reglas;
+    if (!r || typeof r.VENTANAS !== 'string' || typeof r.TEXTO !== 'string') throw new Error('__momento.armar: faltan las reglas');
+    m.reglas = {
+      SHOW: r.SHOW, VENTANAS: r.VENTANAS, TOCABLE: r.TOCABLE, TEXTO: r.TEXTO,
+      OFERTA: new RegExp(r.OFERTA_FUENTE, r.OFERTA_BANDERAS), PREGUNTA: new RegExp(r.PREGUNTA_FUENTE, 'u')
+    };
+    const { VENTANAS, TOCABLE, TEXTO } = m.reglas;
     m.eventos = [];
     m.vistas = new WeakSet([...document.querySelectorAll(VENTANAS)].filter(seVe));
     m.botones = new WeakSet([...document.querySelectorAll(TOCABLE)].filter(seVe));
-    m.parrafos = new WeakMap([...document.querySelectorAll(PARRAFO)].filter(seVe).map((p) => [p, texto(p)]));
+    m.textos = new WeakMap([...document.querySelectorAll(TEXTO)].filter(seVe).map((p) => [p, textoPropio(p)]));
+    // Lo que ya tenía una pregunta antes del toque no es nuevo porque se muestre o se traduzca después.
+    m.preguntaban = new WeakSet([...document.querySelectorAll(TEXTO)].filter((p) => m.reglas.PREGUNTA.test(textoPropio(p))));
+    m.marcos = new WeakSet([...document.querySelectorAll('iframe, frame')]);
+    m.fuentes = new WeakMap([...document.querySelectorAll('iframe, frame')].map((el) => [el, el.getAttribute('src') || '']));
     m.desde = performance.now();
     m.armado = true;
   };
   m.desarmar = () => { mirar(); m.armado = false; return m.eventos; };
-  new MutationObserver(mirar).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'style', 'class', 'open', 'role', 'aria-modal'] });
+  new MutationObserver(mirar).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'style', 'class', 'open', 'role', 'aria-modal', 'src'] });
   const envolver = (obj, clave, que) => {
     if (!obj || typeof obj[clave] !== 'function') return;
     const deVerdad = obj[clave].bind(obj);

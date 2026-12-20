@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { OFERTA_BANDERAS, OFERTA_FUENTE, PARRAFO, PREGUNTA_FUENTE, SHOW, TOCABLE, VENTANAS } from "../../scripts/lib/momento-reglas.mjs";
+import { OFERTA_BANDERAS, OFERTA_FUENTE, PREGUNTA_FUENTE, SHOW, TEXTO, TOCABLE, VENTANAS } from "../../scripts/lib/momento-reglas.mjs";
 
 /**
  * La guardia del momento del sorteo (`docs/ux.md`, principio 9 y la sección El momento del sorteo), para las pruebas que recorren
@@ -14,18 +14,22 @@ import { OFERTA_BANDERAS, OFERTA_FUENTE, PARRAFO, PREGUNTA_FUENTE, SHOW, TOCABLE
  * - `pagina`: un cambio de página (una navegación, o un `history.pushState` a otra ruta);
  * - `crear-llave`: `navigator.credentials.create`, siempre;
  * - `llave-sin-preparar`: `navigator.credentials.get` sin una llave ya preparada (con ella, es el desbloqueo y vale);
+ * - `desbloqueo-de-mas`: un segundo `navigator.credentials.get` con la llave ya preparada: solo vale un desbloqueo;
  * - `permiso`: `Notification.requestPermission`, la ubicación, la cámara o el micrófono;
  * - `compartir`: `navigator.share`;
  * - `alerta`: `alert`, `confirm` o `prompt`;
+ * - `marco`: un marco (iframe) nuevo, como el aviso de ingreso de otro sitio, o una carga nueva en uno que ya estaba;
  * - `oferta`: un botón o enlace nuevo a la vista que ofrece comprar, pagar, un cupón, un plan o más sorteos;
- * - `pregunta`: un párrafo nuevo que le pregunta algo a la persona sin ser una ventana (empieza con ¿, o en inglés termina con ?);
+ * - `pregunta`: cualquier texto nuevo a la vista (div, span, títulos, etiquetas) que tenga una pregunta en cualquier oración
+ *   sin ser una ventana, sin contar el texto de sus botones. Una pregunta que ya estaba en la página antes del toque no cuenta
+ *   aunque se muestre o se traduzca después;
  * - `preparar-aparato` y `proveedor`: lo anotan los simulacros (`anotar`) cuando les piden preparar el aparato para la llave, o
  *   abrir Google o el ingreso del proveedor de cuentas;
  * - `billetera`: la ventana de una billetera propia para aprobar (la anota el simulacro de la billetera con `anotar`), que vale
  *   antes del show y nunca durante el anuncio (`billeteraPermitida`);
  * - `aviso-en-grande`: con el resultado en grande a la vista, un aviso (`role=alert`) o un botón nuevo encima de quien ganó.
  *
- * Lo que cuenta como ventana, oferta, pregunta y show es lo mismo que mira el auditor en Chrome (`scripts/lib/momento-reglas.mjs`).
+ * Lo que cuenta como ventana, oferta, pregunta, marco y show es lo mismo que mira el auditor en Chrome (`scripts/lib/momento-reglas.mjs`).
  */
 
 export type QueAparecio =
@@ -34,9 +38,11 @@ export type QueAparecio =
   | "pagina"
   | "crear-llave"
   | "llave-sin-preparar"
+  | "desbloqueo-de-mas"
   | "permiso"
   | "compartir"
   | "alerta"
+  | "marco"
   | "oferta"
   | "pregunta"
   | "preparar-aparato"
@@ -65,7 +71,7 @@ export interface OpcionesDeLaGuardia {
 
 export interface Guardia {
   readonly apariciones: Aparicion[];
-  /** Cuántas veces se pidió el desbloqueo de una llave ya preparada (lo que vale). */
+  /** Cuántos desbloqueos valen de una llave ya preparada (solo el primero). */
   readonly desbloqueos: number;
   /** Lo que avisa un simulacro (la ventana de una billetera propia). */
   anotar(a: Aparicion): void;
@@ -130,9 +136,26 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
   // Lo que ya se veía antes del toque no es nuevo.
   const vistas = new Set<Element>([...document.querySelectorAll(VENTANAS)].filter(seVe));
   const botonesDeAntes = new Set<Element>([...document.querySelectorAll(TOCABLE)].filter(seVe));
-  /** De cada párrafo a la vista, lo que decía antes del toque: una pregunta que ya estaba no es nueva. */
-  const textoDe = (el: Element): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
-  const parrafosDeAntes = new Map<Element, string>([...document.querySelectorAll(PARRAFO)].filter(seVe).map((p) => [p, textoDe(p)]));
+  /** Lo que dice el elemento con sus propios nodos de texto, sin contar el texto de sus botones ni de sus hijos. */
+  const textoPropio = (el: Element): string =>
+    [...el.childNodes]
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent ?? "")
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
+  /** De cada texto a la vista, lo que decía antes del toque: una pregunta que ya estaba no es nueva. */
+  const textosDeAntes = new Map<Element, string>([...document.querySelectorAll(TEXTO)].filter(seVe).map((p) => [p, textoPropio(p)]));
+  /**
+   * Los textos que ya tenían una pregunta antes del toque, aunque estuvieran escondidos: una pregunta que ya estaba en la página
+   * no es nueva porque se muestre o se traduzca después del toque.
+   */
+  const yaPreguntaban = new WeakSet<Element>([...document.querySelectorAll(TEXTO)].filter((p) => PREGUNTA.test(textoPropio(p))));
+  /** De cada marco, la dirección que cargaba antes del toque: una carga nueva en uno que ya estaba es nueva. */
+  const marcosDeAntes = new WeakSet<Element>([...document.querySelectorAll("iframe, frame")]);
+  const fuentesDeMarcos = new WeakMap<Element, string>(
+    [...document.querySelectorAll("iframe, frame")].map((el) => [el, el.getAttribute("src") ?? ""]),
+  );
   const anotadas = new Set<Element>();
   let suelta = false;
   /** De cada resultado en grande, lo que traía cuando apareció (su Cerrar, lo que sigue) y si ya se veía. */
@@ -169,6 +192,17 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       anotadas.add(el);
       anotar({ que: "dialogo", detalle: nombreDe(el) });
     }
+    for (const el of document.querySelectorAll("iframe, frame")) {
+      const src = el.getAttribute("src") ?? "";
+      if (!marcosDeAntes.has(el)) {
+        marcosDeAntes.add(el);
+        fuentesDeMarcos.set(el, src);
+        anotar({ que: "marco", detalle: nombreDe(el) + (src ? ` ${src}` : "") });
+      } else if (fuentesDeMarcos.get(el) !== src) {
+        fuentesDeMarcos.set(el, src);
+        anotar({ que: "marco", detalle: nombreDe(el) + (src ? ` ${src}` : "") });
+      }
+    }
     for (const el of document.querySelectorAll(TOCABLE)) {
       if (botonesDeAntes.has(el) || anotadas.has(el) || !seVe(el)) continue;
       if ([...anotadas].some((x) => x.contains(el))) continue;
@@ -176,17 +210,17 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       anotadas.add(el);
       anotar({ que: "oferta", detalle: nombreDe(el) });
     }
-    for (const el of document.querySelectorAll(PARRAFO)) {
-      if (anotadas.has(el) || !seVe(el)) continue;
-      const texto = textoDe(el);
-      if (!PREGUNTA.test(texto) || parrafosDeAntes.get(el) === texto) continue;
+    for (const el of document.querySelectorAll(TEXTO)) {
+      if (anotadas.has(el) || !seVe(el) || el.closest(TOCABLE) || yaPreguntaban.has(el)) continue;
+      const texto = textoPropio(el);
+      if (!texto || !PREGUNTA.test(texto) || textosDeAntes.get(el) === texto) continue;
       if ([...anotadas].some((x) => x.contains(el))) continue;
       anotadas.add(el);
       anotar({ que: "pregunta", detalle: nombreDe(el) });
     }
   };
   const observador = new MutationObserver(mirar);
-  observador.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "style", "class", "open", "role", "aria-modal", "aria-hidden"] });
+  observador.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "style", "class", "open", "role", "aria-modal", "aria-hidden", "src"] });
 
   const volver: Array<() => void> = [];
   const pila = (): string => (new Error().stack ?? "").split("\n").slice(3, 5).join(" ").trim();
@@ -212,7 +246,8 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
     },
     get: (op?: CredentialRequestOptions) => {
       if (!opciones.llavePreparada) anotar({ que: "llave-sin-preparar", detalle: `navigator.credentials.get ${pila()}` });
-      else desbloqueos++;
+      else if (desbloqueos === 0) desbloqueos++;
+      else anotar({ que: "desbloqueo-de-mas", detalle: `navigator.credentials.get ${pila()}` });
       return getDeVerdad ? getDeVerdad(op) : Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" }));
     },
     store: credenciales?.store?.bind(credenciales),
@@ -293,16 +328,19 @@ export interface Pendiente {
   /** Lo que aparece hoy, para encontrarlo en el detalle: una parte del texto o del nombre. */
   donde: RegExp;
   issue: `#${number}`;
+  /** Cuántas veces puede aparecer como mucho en su caso; si aparece más, la prueba falla. */
+  veces: number;
   /** Qué es, en palabras. */
   nota: string;
 }
 
-/** Lo que está mal en una lista de lo que hoy no cumple: una entrada sin el número de su issue, o dos para lo mismo. */
+/** Lo que está mal en una lista de lo que hoy no cumple: una entrada sin issue, sin cuántas veces o dos para lo mismo. */
 export function problemasDeLaLista(lista: readonly Pendiente[]): string[] {
   const problemas: string[] = [];
   const vistas = new Set<string>();
   for (const p of lista) {
     if (!/^#[1-9]\d*$/.test(String(p.issue))) problemas.push(`${p.caso}: ${p.que} va sin el número de su issue (${String(p.issue)}). Abrí el issue y anotalo.`);
+    if (!Number.isInteger(p.veces) || p.veces < 1) problemas.push(`${p.caso}: ${p.que} no dice cuántas veces puede aparecer (${String(p.veces)}).`);
     const clave = `${p.caso}|${p.que}`;
     if (vistas.has(clave)) problemas.push(`${p.caso}: ${p.que} está dos veces.`);
     vistas.add(clave);
@@ -312,30 +350,57 @@ export function problemasDeLaLista(lista: readonly Pendiente[]): string[] {
 
 export const LO_QUE_HOY_NO_CUMPLE: readonly Pendiente[] = [
   // #557: el paso de la cuenta, preparar el aparato, Este sorteo cuenta y Se te acabaron salen al tocar Sellar. Van con el ingreso propio.
-  { caso: "sellar con una cuenta nueva", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", nota: "el paso de la cuenta se abre al tocar Sellar" },
-  { caso: "sellar con la cuenta de antes en un aparato nuevo", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", nota: "confirmar este navegador, en el paso de la cuenta, se abre al tocar Sellar" },
-  { caso: "sellar en un navegador sin almacenamiento", que: "dialogo", donde: /Este sorteo cuenta|This draw counts/, issue: "#557", nota: "sin poder recordarla, la pregunta Este sorteo cuenta sale en cada toque de Sellar" },
-  { caso: "sellar sin sorteos", que: "dialogo", donde: /sin-sorteos|Se te acabaron|You ran out/, issue: "#557", nota: "Se te acabaron los sorteos sale al tocar Sellar" },
-  { caso: "sellar sin acceso", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", nota: "el paso de la cuenta se abre al tocar Sellar para conseguir el acceso" },
-  { caso: "sellar con la llave sin preparar", que: "dialogo", donde: /Confirmá que sos vos/, issue: "#557", nota: "preparar el aparato (Confirmá que sos vos, con Google) se ofrece al tocar Sellar" },
-  { caso: "sellar con la llave sin preparar", que: "preparar-aparato", donde: /abrirAparato/, issue: "#557", nota: "al tocar Sellar se le pide al módulo de la llave preparar el aparato" },
+  {
+    caso: "sellar con una cuenta nueva", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", veces: 1,
+    nota: "el paso de la cuenta se abre al tocar Sellar",
+  },
+  {
+    caso: "sellar con la cuenta de antes en un aparato nuevo", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", veces: 1,
+    nota: "confirmar este navegador, en el paso de la cuenta, se abre al tocar Sellar",
+  },
+  {
+    caso: "sellar en un navegador sin almacenamiento", que: "dialogo", donde: /Este sorteo cuenta|This draw counts/, issue: "#557", veces: 1,
+    nota: "sin poder recordarla, la pregunta Este sorteo cuenta sale en cada toque de Sellar",
+  },
+  {
+    caso: "sellar sin sorteos", que: "dialogo", donde: /sin-sorteos|Se te acabaron|You ran out/, issue: "#557", veces: 1,
+    nota: "Se te acabaron los sorteos sale al tocar Sellar",
+  },
+  {
+    caso: "sellar sin acceso", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", veces: 1,
+    nota: "el paso de la cuenta se abre al tocar Sellar para conseguir el acceso",
+  },
+  {
+    caso: "sellar con la llave sin preparar", que: "dialogo", donde: /Confirmá que sos vos/, issue: "#557", veces: 1,
+    nota: "preparar el aparato (Confirmá que sos vos, con Google) se ofrece al tocar Sellar",
+  },
+  {
+    caso: "sellar con la llave sin preparar", que: "preparar-aparato", donde: /abrirAparato/, issue: "#557", veces: 1,
+    nota: "al tocar Sellar se le pide al módulo de la llave preparar el aparato",
+  },
   // El sello que falla porque a la cuenta le falta un paso (recuperarla, este navegador, activarla) abre Protegé tu cuenta, que es
   // el paso de la cuenta, encima de la sala que espera.
-  { caso: "sellar y el sello pide proteger la cuenta", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", nota: "el sello que falla por la cuenta abre el paso de la cuenta después del toque" },
+  {
+    caso: "sellar y el sello pide proteger la cuenta", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", veces: 1,
+    nota: "el sello que falla por la cuenta abre el paso de la cuenta después del toque",
+  },
 ];
 
 /**
- * Compara lo que apareció en un caso con lo que hoy no cumple: falla con lo nuevo y con lo anotado que ya no aparece.
- * `lista` es para las pruebas de la propia guardia.
+ * Compara lo que apareció en un caso con lo que hoy no cumple: falla con lo nuevo, con lo que aparece más veces de las que la
+ * entrada dice y con lo anotado que ya no aparece. `lista` es para las pruebas de la propia guardia.
  */
 export function comprobarElMomento(caso: string, apariciones: readonly Aparicion[], lista: readonly Pendiente[] = LO_QUE_HOY_NO_CUMPLE): void {
   const malEscrita = problemasDeLaLista(lista);
   const delCaso = lista.filter((p) => p.caso === caso);
   const nuevas = apariciones.filter((a) => !delCaso.some((p) => p.que === a.que && p.donde.test(a.detalle)));
-  const yaCumple = delCaso.filter((p) => !apariciones.some((a) => a.que === p.que && p.donde.test(a.detalle)));
+  const cuentaDeCadaUna = delCaso.map((p) => ({ p, cuantas: apariciones.filter((a) => a.que === p.que && p.donde.test(a.detalle)).length }));
+  const deMas = cuentaDeCadaUna.filter((x) => x.cuantas > x.p.veces);
+  const yaCumple = cuentaDeCadaUna.filter((x) => x.cuantas === 0).map((x) => x.p);
   const mensaje = [
     ...malEscrita,
     ...nuevas.map((a) => `${caso}: apareció ${a.que} después del toque (${a.detalle}). Si es nuevo y no se arregla en este cambio, va en LO_QUE_HOY_NO_CUMPLE con su issue.`),
+    ...deMas.map((x) => `${caso}: apareció ${x.p.que} ${x.cuantas} veces y la lista solo permite ${x.p.veces} (${x.p.nota}, ${x.p.issue}).`),
     ...yaCumple.map((p) => `${caso}: ya no aparece ${p.que} (${p.nota}, ${p.issue}). Sacá esa entrada de LO_QUE_HOY_NO_CUMPLE: la lista solo se achica.`),
   ];
   expect(mensaje, mensaje.join("\n")).toEqual([]);
