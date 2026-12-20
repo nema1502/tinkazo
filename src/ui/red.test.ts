@@ -889,6 +889,43 @@ describe("desde el toque de Sellar no aparece nada nuevo (docs/ux.md, principio 
     expect(visible()).toBe(false);
     expect(frase()).toBe("");
   });
+
+  it("entre el toque y el sello (la cuenta, el acceso, la confirmación), una medición que vuelve en rojo no se pinta y no arranca otra", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    // Con saldo de sobra: antes del toque no hay carga de fondo ni aviso de saldo, solo la red.
+    h.xlmBalance.mockResolvedValue(10_000);
+    red(bien());
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(visible()).toBe(false);
+    // La red se cae y la medición de la vigilancia de cada minuto tarda en volver.
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    const aTiempo = falsa.fetch;
+    const enEspera: Array<() => void> = [];
+    vi.stubGlobal("fetch", ((...a: Parameters<typeof fetch>) => new Promise<Response>((ok, mal) => void enEspera.push(() => void aTiempo(...a).then(ok, mal)))) as typeof fetch);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(enEspera.length).toBeGreaterThan(0));
+    // Se tocó Sellar: el toque todavía revisa la cuenta y el acceso, y el sello no se marcó.
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    marcarTocoSellar(true);
+    try {
+      vi.stubGlobal("fetch", aTiempo);
+      for (const f of enEspera.splice(0)) f();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(visible()).toBe(false);
+      expect(boton().textContent).toBe("Sellar la lista");
+      // Mientras el toque sigue, la vigilancia no mide otra vez.
+      const n = falsa.pedidos.length;
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(falsa.pedidos).toHaveLength(n);
+      expect(visible()).toBe(false);
+    } finally {
+      marcarTocoSellar(false);
+    }
+  });
 });
 
 describe("sin sorteos del mes: nunca un sello que no se graba (#625)", () => {
@@ -1450,5 +1487,32 @@ describe("lo que el toque usa de la red sigue al día sin pisar lo que se lee", 
     hayLista(3);
     await vi.advanceTimersByTimeAsync(900 + 61_000);
     await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(n));
+  });
+
+  it("las mediciones en verde seguidas se anotan una vez: no empujan afuera del registro lo que pasó antes", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.xlmBalance.mockResolvedValue(10_000);
+    red(bien());
+    await cargar();
+    const { leerRegistro } = await import("../stellar/registro-red");
+    const chequeos = (): string[] => leerRegistro().filter((e) => e.paso === "chequeo").map((e) => e.nivel ?? "");
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync(5 * 61_000);
+    expect(chequeos()).toEqual(["verde"]);
+    // Un corte sí se anota, y el verde de cuando vuelve también.
+    red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(chequeos()[0]).toBe("rojo"));
+    red(bien());
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(chequeos()[0]).toBe("verde"));
+    await vi.advanceTimersByTimeAsync(3 * 61_000);
+    // De la más nueva a la más vieja: un verde, el corte (una o más vueltas) y el verde del principio.
+    expect(chequeos()[0]).toBe("verde");
+    expect(chequeos().at(-1)).toBe("verde");
+    expect(chequeos().slice(1, -1).every((n) => n === "rojo")).toBe(true);
+    expect(chequeos().length).toBeGreaterThanOrEqual(3);
   });
 });

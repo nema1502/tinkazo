@@ -10,7 +10,7 @@ import { grifoDisponible } from "../stellar/grifo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana, ultimoEstado } from "../stellar/patrocinador";
 import { PAUSA_SIN_SABER_MS, quedoCargada, recargaDeLaCuenta, recargasDePrueba, saldoParaSellarYGrabar, sinSaldoParaGrabar } from "./saldo-de-prueba";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
-import { anotar, anotarChequeo, registroParaCopiar, saturacionReciente } from "../stellar/registro-red";
+import { anotar, anotarChequeo, leerRegistro, registroParaCopiar, saturacionReciente } from "../stellar/registro-red";
 import { limpiarDetalle } from "./anchor";
 import { ponerDetalle } from "./detalle-error";
 import { type AccionRed, type ContextoDelPanel, NOMBRE_DE_ACCION, type Panel, TEXTO_DE_ACCION, panelDe, patrocinioQueFrena, respuestaDelBoton } from "./red-acciones";
@@ -19,6 +19,7 @@ import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { canAnchor, claveDeSellar, currentSession } from "./wallet-ui";
 import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { ingresoPropioEn } from "../ingreso/tecla";
+import { seTocoSellar } from "./logo-a-tiempo";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -192,8 +193,11 @@ function conAvisoDeSaldo(d: Diagnostico): Diagnostico {
   return sinSaldoParaGrabar(d, saldo);
 }
 
-/** Desde el toque de Sellar hasta que termina no se pinta nada nuevo (docs/ux.md, principio 9). */
-const enElMomento = (): boolean => sellando || !!app.frozen;
+/**
+ * Desde el toque de Sellar hasta que termina no se pinta nada nuevo (docs/ux.md, principio 9). Desde el toque mismo, no desde
+ * `marcarSellado`: antes de marcarlo el toque todavía revisa la cuenta, el acceso y la confirmación del primer sello.
+ */
+const enElMomento = (): boolean => sellando || !!app.frozen || seTocoSellar();
 
 /** Sin saber si la cuenta tiene saldo: se vuelve a mirar en unos segundos, antes del toque, con un tope de intentos. */
 function volverAProbarPronto(): void {
@@ -210,7 +214,7 @@ function volverAProbarPronto(): void {
  */
 async function recargarAntes(d: Diagnostico): Promise<boolean> {
   // Desde el toque de Sellar no arranca nada nuevo.
-  if (sellando || app.frozen || !enPruebaConGrifo(d)) return false;
+  if (enElMomento() || !enPruebaConGrifo(d)) return false;
   const s = currentSession();
   if (!s) return false;
   const direccion = s.address;
@@ -262,10 +266,20 @@ async function esperarLaRecargaEnCamino(): Promise<boolean> {
   return r === "recargada";
 }
 
+/**
+ * Un verde igual al último chequeo anotado no se vuelve a anotar: la vigilancia mide cada minuto, y el registro (50 entradas, el que
+ * se copia para contar qué pasó) se llenaba de verdes que empujaban afuera los pasos de un fallo de antes.
+ */
+function repiteElVerde(d: Diagnostico): boolean {
+  if (d.nivel !== "verde") return false;
+  const ultimo = leerRegistro().find((e) => e.paso === "chequeo");
+  return !!ultimo && ultimo.nivel === "verde" && ultimo.red === d.red && (ultimo.caso ?? "ninguno") === (d.caso ?? "ninguno") && !ultimo.final;
+}
+
 async function medirDeVerdad(): Promise<Diagnostico> {
   try {
     const d = await conElPatrocinio(await chequearRed(await fuentes()));
-    anotarChequeo("chequeo", d);
+    if (!repiteElVerde(d)) anotarChequeo("chequeo", d);
     return d;
   } catch (e) {
     // Si el chequeo no puede ni armarse (el SDK no bajó, por ejemplo), no frena nada.
@@ -930,7 +944,8 @@ function programar(forzar = false): void {
   pendiente = setTimeout(() => {
     const forzarAhora = forzarPendiente;
     forzarPendiente = false;
-    if (sellando || pidiendo || vista.tipo === "confirmar" || vista.tipo === "ocupado" || vista.tipo === "sin-sello") return;
+    // Con un toque de Sellar en curso no se mide ni se pinta: el toque mira la red con lo suyo.
+    if (sellando || seTocoSellar() || pidiendo || vista.tipo === "confirmar" || vista.tipo === "ocupado" || vista.tipo === "sin-sello") return;
     if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) {
       // Lo medido es del camino de hoy: si el toque vuelve a él (una lista de campaña, por ejemplo), no frena con algo viejo.
       chequeo.olvidar();
@@ -951,7 +966,7 @@ function programar(forzar = false): void {
       const d = await chequeo.verificar(forzarAhora ? { forzar: true } : undefined);
       // Desde acá la red queda vigilada, también en verde: así el toque de Sellar encuentra una medida reciente (#576).
       vigilar(false);
-      if (sellando || pidiendo || !puedeMirar() || tipoDeVista() === "confirmar" || tipoDeVista() === "ocupado") return;
+      if (sellando || seTocoSellar() || pidiendo || !puedeMirar() || tipoDeVista() === "confirmar" || tipoDeVista() === "ocupado") return;
       // Volver a la pestaña o a la conexión no borra el motivo de un sello que no entró ni su acción: la persona lo está leyendo,
       // como en `vigilar`. Lo medido queda para el toque.
       if (forzarAhora && esMotivoDelSello()) return;
@@ -992,7 +1007,7 @@ function vigilar(porPedido = true): void {
   if (porPedido) vigilaPorPedido = true;
   if (vigilando !== undefined) return;
   vigilando = setInterval(() => {
-    if (document.visibilityState === "hidden" || !puedeMirar() || sellando || vista.tipo === "ocupado" || vista.tipo === "confirmar" || vista.tipo === "sin-sello") return;
+    if (document.visibilityState === "hidden" || !puedeMirar() || enElMomento() || vista.tipo === "ocupado" || vista.tipo === "confirmar" || vista.tipo === "sin-sello") return;
     // La sesión propia sella con la llave: la red de hoy no es de ella (como en `programar`).
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === "Tinkazo" && currentSession()?.address.startsWith("tk:")) return;
     // El motivo de un sello que no entró (sin quien pague, sin saldo, costo alto) y su acción se quedan: no son de la red.
