@@ -277,77 +277,6 @@ describe("crearRecargador", () => {
     expect(forzada.recargar).toHaveBeenCalledTimes(1);
   });
 
-  it("recargar siempre llama al grifo aunque el saldo leído alcance", async () => {
-    const r = recarga({ saldo: 5 });
-    const rec = crearRecargador({ ahora: () => 0 });
-    expect(await rec.recargar(CUENTA, 3, r)).toBe("recargada");
-    expect(r.saldo).not.toHaveBeenCalled();
-    expect(r.recargar).toHaveBeenCalledTimes(1);
-  });
-
-  it("recargar se engancha a una carga sin forzar en curso y no arranca otra en paralelo", async () => {
-    let soltar: (v: number) => void = () => undefined;
-    const normal = recarga({ saldo: -1 });
-    normal.saldo.mockImplementation(
-      () =>
-        new Promise<number>((ok) => {
-          soltar = ok;
-        }),
-    );
-    const delRescate = recarga();
-    const rec = crearRecargador({ ahora: () => 0 });
-    const sola = rec.pedir(CUENTA, 2, normal);
-    const rescate = rec.recargar(CUENTA, 3, delRescate);
-    expect(normal.recargar).not.toHaveBeenCalled();
-    expect(delRescate.recargar).not.toHaveBeenCalled();
-    soltar(-1);
-    // La normal no supo: la misma cadena sigue con la recarga del rescate.
-    expect(await rescate).toBe("recargada");
-    expect(await sola).toBe("recargada");
-    expect(normal.recargar).not.toHaveBeenCalled();
-    expect(delRescate.recargar).toHaveBeenCalledTimes(1);
-  });
-
-  it("recargar enganchado a una carga que contesta alcanza igual llama al grifo", async () => {
-    let soltar: (v: number) => void = () => undefined;
-    const normal = recarga({ saldo: 5 });
-    normal.saldo.mockImplementation(
-      () =>
-        new Promise<number>((ok) => {
-          soltar = ok;
-        }),
-    );
-    const delRescate = recarga();
-    const rec = crearRecargador({ ahora: () => 0 });
-    const sola = rec.pedir(CUENTA, 2, normal);
-    const rescate = rec.recargar(CUENTA, 3, delRescate);
-    soltar(5);
-    expect(await rescate).toBe("recargada");
-    expect(await sola).toBe("recargada");
-    expect(delRescate.recargar).toHaveBeenCalledTimes(1);
-  });
-
-  it("recargar espera la carga en curso y si esa cargó no vuelve a pedirle al grifo", async () => {
-    let soltar: () => void = () => undefined;
-    const normal = recarga({
-      recargar: () =>
-        new Promise<void>((ok) => {
-          soltar = () => ok();
-        }),
-    });
-    const delRescate = recarga();
-    const rec = crearRecargador({ ahora: () => 0 });
-    const sola = rec.pedir(CUENTA, 2, normal, 0);
-    const rescate = rec.recargar(CUENTA, 3, delRescate);
-    await vi.waitFor(() => expect(normal.recargar).toHaveBeenCalledTimes(1));
-    expect(delRescate.recargar).not.toHaveBeenCalled();
-    soltar();
-    expect(await rescate).toBe("recargada");
-    expect(await sola).toBe("recargada");
-    expect(normal.recargar).toHaveBeenCalledTimes(1);
-    expect(delRescate.recargar).not.toHaveBeenCalled();
-  });
-
   it("no da por cargada una cuenta cuyo saldo no llegó", async () => {
     const rec = crearRecargador({ ahora: () => 0 });
     const r = recarga({ llega: false });
@@ -404,7 +333,6 @@ describe("crearRecargador", () => {
     // La carga sigue de fondo (el grifo todavía no contestó): no se arranca otra, ni sola ni con un toque.
     ahora = PAUSA_TRAS_FALLO_MS;
     expect(rec.pedir(CUENTA, 2, r, 0)).toBeNull();
-    expect(rec.sigueCargando(CUENTA)).toBe(true);
     const siguiente = rec.cargar(CUENTA, 2, recarga(), 0);
     expect(r.recargar).toHaveBeenCalledTimes(1);
     soltar();
@@ -433,7 +361,6 @@ describe("crearRecargador", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(rec.ultimo(CUENTA)).toBe("recargada");
     expect(rec.saldo(CUENTA)).toBeGreaterThanOrEqual(2);
-    expect(rec.sigueCargando(CUENTA)).toBe(false);
     ahora = 1;
     expect(rec.pedir(CUENTA, 2, recarga(), 0)).not.toBeNull();
   });

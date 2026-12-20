@@ -100,15 +100,8 @@ export interface Recargador {
    * cadena sigue con la forzada antes de resolverse.
    */
   cargar(cuenta: string, necesario: number, r: RecargaDePrueba, saldoConocido?: number | null): Promise<ResultadoDeRecarga>;
-  /**
-   * La recarga del rescate dentro del sellado: no lee el saldo para decidir y siempre llama al grifo. Se engancha a la
-   * cadena de la cuenta como `cargar`; si la que corre termina sin cargar, la misma cadena sigue con esta recarga.
-   */
-  recargar(cuenta: string, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga>;
   /** La recarga en vuelo de esa cuenta, si hay. */
   enVuelo(cuenta: string): Promise<ResultadoDeRecarga> | null;
-  /** Si la carga de esa cuenta sigue en camino, aunque el tope ya haya cortado la espera. */
-  sigueCargando(cuenta: string): boolean;
   /** Lo que dio la última recarga terminada de esa cuenta. */
   ultimo(cuenta: string): ResultadoDeRecarga | null;
   /** El último saldo que se supo de esa cuenta, o `null` si no se sabe. */
@@ -117,11 +110,10 @@ export interface Recargador {
   olvidar(cuenta: string): void;
 }
 
-type ModoDeCarga = "normal" | "forzar" | "recargar";
+type ModoDeCarga = "normal" | "forzar";
 
-/** Lo que pidió la cadena mientras corría y todavía no se hizo. */
+/** El toque de Cargar saldo de prueba que llegó mientras corría una carga sin forzar, y todavía no se hizo. */
 interface PedidoPendiente {
-  modo: "forzar" | "recargar";
   necesario: number;
   r: RecargaDePrueba;
   saldoConocido?: number | null;
@@ -134,21 +126,11 @@ interface EstadoDeLaCuenta {
   trabajo: Promise<ResultadoDeRecarga> | null;
   /** El modo de la parte que está corriendo. */
   modo: ModoDeCarga;
-  /** Lo que pidió la cadena mientras corría y se hace al terminar la parte actual, si no cargó. */
+  /** El toque que llegó mientras corría la carga sin forzar: se hace al terminar esa, si no cargó. */
   pendiente: PedidoPendiente | null;
   ultimo: ResultadoDeRecarga | null;
   terminoEn: number;
   saldo: number | null;
-}
-
-/** Pide el grifo sin leer el saldo para decidir: lo usa el rescate dentro del sellado. */
-async function recargarSinComparar(necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga> {
-  try {
-    await r.recargar();
-  } catch {
-    return "no-se-pudo";
-  }
-  return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "no-se-pudo";
 }
 
 export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {}): Recargador {
@@ -177,7 +159,6 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
         return s;
       },
     };
-    if (modo === "recargar") return recargarSinComparar(necesario, leyendo);
     return asegurarSaldo(necesario, leyendo, saldoConocido, modo === "forzar");
   };
   /** Espera `trabajo` con el tope del registro y deja anotado lo que dio. */
@@ -212,22 +193,15 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     c.pendiente = null;
     let ultimoNecesario = necesario;
     const cadena = (async () => {
-      let resultado = await ejecutar(c, modo, necesario, r, saldoConocido);
-      // Si mientras corría llegó un pedido que quiere forzar o recargar sin comparar, la misma cadena sigue con eso
+      const resultado = await ejecutar(c, modo, necesario, r, saldoConocido);
+      // Si mientras corría llegó un toque de Cargar saldo de prueba y esta no cargó, la misma cadena sigue con la forzada
       // antes de resolverse: todos los que esperan reciben el mismo resultado final y nunca hay dos cargas a la vez.
-      while (c.pendiente) {
-        const siguiente = c.pendiente;
-        const yaEstaba = siguiente.modo === "recargar" ? resultado === "recargada" : quedoCargada(resultado);
-        if (yaEstaba) {
-          c.pendiente = null;
-          break;
-        }
-        c.pendiente = null;
-        c.modo = siguiente.modo;
-        ultimoNecesario = siguiente.necesario;
-        resultado = await ejecutar(c, siguiente.modo, siguiente.necesario, siguiente.r, siguiente.saldoConocido);
-      }
-      return resultado;
+      const siguiente = c.pendiente;
+      c.pendiente = null;
+      if (!siguiente || quedoCargada(resultado)) return resultado;
+      c.modo = "forzar";
+      ultimoNecesario = siguiente.necesario;
+      return ejecutar(c, "forzar", siguiente.necesario, siguiente.r, siguiente.saldoConocido);
     })();
     // El tope corta la espera, no la carga: mientras siga de fondo no se arranca otra para la misma cuenta.
     c.trabajo = cadena;
@@ -264,22 +238,10 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     cargar(cuenta, necesario, r, saldoConocido) {
       const c = de(cuenta);
       if (c.trabajo) {
-        if (c.modo === "normal" && c.pendiente?.modo !== "recargar") c.pendiente = { modo: "forzar", necesario, r, saldoConocido };
+        if (c.modo === "normal") c.pendiente = { necesario, r, saldoConocido };
         return c.enVuelo ?? enganchar(c, c.trabajo, necesario);
       }
       return arrancar(c, necesario, r, saldoConocido, "forzar");
-    },
-    recargar(cuenta, necesario, r) {
-      const c = de(cuenta);
-      if (c.trabajo) {
-        if (c.modo !== "recargar" && c.pendiente?.modo !== "recargar") c.pendiente = { modo: "recargar", necesario, r };
-        return c.enVuelo ?? enganchar(c, c.trabajo, necesario);
-      }
-      return arrancar(c, necesario, r, undefined, "recargar");
-    },
-    sigueCargando: (cuenta) => {
-      const c = cuentas.get(cuenta);
-      return !!c && (!!c.enVuelo || !!c.trabajo);
     },
     enVuelo: (cuenta) => cuentas.get(cuenta)?.enVuelo ?? null,
     ultimo: (cuenta) => cuentas.get(cuenta)?.ultimo ?? null,

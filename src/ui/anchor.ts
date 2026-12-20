@@ -5,7 +5,7 @@ import type { IntentoDeSello, Resolucion } from "../stellar/envio";
 import { ahoraEnLaRed, correccionDelReloj, seSabeLaHora } from "../stellar/hora-de-la-red";
 import type { TxArmada } from "./envio-sdk";
 import { grifoApagado, grifoDisponible, hayAyudaDeFondos } from "../stellar/grifo";
-import { conAyudaDeFondos, conCuentaLista, dormirCancelable, esperarCuenta, esperarHasta } from "./reintento";
+import { conAyudaDeFondos, conCuentaLista, conTope, dormirCancelable, esperarCuenta, esperarHasta } from "./reintento";
 import { sinGrabar } from "../ensayo-modo";
 import { avisarError } from "../errores/aviso";
 
@@ -496,8 +496,7 @@ const grifoPedido = new Map<string, number>();
 const ENTRE_PEDIDOS_MS = 90_000;
 /**
  * Lo que se espera la carga del grifo antes de seguir con el último recurso. Con una cuenta que ya existe la carga va por
- * una cuenta puente (el grifo dos veces, Horizon y el pago): 20 s no alcanzaban. No se acorta: el rescate dentro del
- * sellado es tan paciente como antes, y si la carga sigue de fondo no se abre la caja de fondos.
+ * una cuenta puente (el grifo dos veces, Horizon y el pago): 20 s no alcanzaban.
  */
 export const TOPE_DE_LA_CARGA_MS = 45_000;
 
@@ -548,8 +547,6 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
       noExiste: contrato.esCuentaInexistente,
       respirar: (ms) => dormirCancelable(ms, sesion?.signal),
     });
-  // Si la carga de fondo sigue en camino cuando el tope corta la espera, no se abre la caja de fondos.
-  let cargaSigue = false;
   try {
     return await conAyudaDeFondos(cuentaLista, {
       esPollar,
@@ -563,24 +560,10 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
       cargar: async () => {
         grifoPedido.set(address, Date.now());
         // Con tope: el grifo a veces no contesta, y el sellado no puede quedarse
-        // esperándolo para siempre. Pasa por el mismo registro que la carga de
-        // antes del toque y la del botón (`saldo-de-prueba.ts`): una sola carga
-        // por cuenta, sin arrancar otra encima. Si una sigue de fondo, esta la
-        // espera en vez de darla por perdida.
-        const { recargasDePrueba, recargaDeLaCuenta, quedoCargada, saldoParaSellarYGrabar } = await import("./saldo-de-prueba");
-        // El contrato ya dijo que el saldo no alcanza: se recarga siempre, sin comparar con la vara, y por la cadena
-        // de la cuenta. El tope del registro se cuenta una sola vez y ya viene puesto en la promesa.
-        const carga = recargasDePrueba.recargar(address, saldoParaSellarYGrabar(null), recargaDeLaCuenta(address, false));
-        try {
-          const resultado = await carga;
-          if (!quedoCargada(resultado)) {
-            cargaSigue = recargasDePrueba.sigueCargando(address);
-            throw new Error("friendbot-failed");
-          }
-        } catch (e) {
-          cargaSigue = recargasDePrueba.sigueCargando(address);
-          throw e;
-        }
+        // esperándolo para siempre. Si no llega, se sigue con el último recurso.
+        // Alcanza para la carga de una cuenta que ya existe, que pasa por una
+        // cuenta puente (`recarga-de-prueba.ts`): dos pedidos al grifo y un pago.
+        await conTope(w.fundWithFriendbot(address), TOPE_DE_LA_CARGA_MS, "friendbot-timeout");
       },
       esperar: async () => {
         // El grifo ya contestó, pero el saldo tarda un instante en verse. Y un
@@ -590,8 +573,6 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
         if (visto) await new Promise((r) => setTimeout(r, 800));
       },
       sinRecurso: () => {
-        // Si la carga sigue de fondo no se abre la caja: el saldo puede estar por llegar.
-        if (cargaSigue) return;
         // La caja de fondos de último recurso es la del grifo: en mainnet no existe
         // (quien entra con Google o con un correo nunca ve una caja que le pide
         // XLM), y con `?grifo=0` quien prueba quiere ver el error y nada más.

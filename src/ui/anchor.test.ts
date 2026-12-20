@@ -205,8 +205,7 @@ beforeEach(() => {
   h.send.mockReset().mockImplementation(async () => ({ status: "PENDING", hash: HASH_FIRMADA, latestLedgerCloseTime: cierre() }));
   h.accountOnRpc.mockReset().mockResolvedValue(true);
   h.fundWithFriendbot.mockReset().mockResolvedValue(undefined);
-  // Al empezar la cuenta no tiene saldo; después de la carga sí: es lo que ve el registro antes de pedirle al grifo.
-  h.xlmBalance.mockReset().mockResolvedValueOnce(0).mockResolvedValue(10_000);
+  h.xlmBalance.mockReset().mockResolvedValue(10_000);
   eventos = [];
   vi.stubGlobal("document", { dispatchEvent: (e: Event) => void eventos.push(e.type) });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -1449,19 +1448,18 @@ describe("selloSinGrabar: cuándo se reintenta el sello con otra ronda", () => {
 describe("un grifo que no contesta", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("una carga por la cuenta puente que tarda casi el tope entra: se reintenta y no sale la caja de fondos", async () => {
+  it("una carga por la cuenta puente que tarda 30 segundos entra: se reintenta y no sale la caja de fondos", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const { TOPE_DE_LA_CARGA_MS } = await import("./anchor");
     const enviar = vi.fn().mockRejectedValueOnce(sinSaldo()).mockResolvedValueOnce("deadbeef");
     h.wallet = pollar(enviar);
-    // El grifo con la cuenta puente: dos pedidos, Horizon y el pago. Llega justo antes del tope.
-    h.fundWithFriendbot.mockImplementation(() => new Promise<void>((ok) => setTimeout(ok, TOPE_DE_LA_CARGA_MS - 1_000)));
+    // El grifo con la cuenta puente: dos pedidos, Horizon y el pago. Llega a los 30 s.
+    h.fundWithFriendbot.mockImplementation(() => new Promise<void>((ok) => setTimeout(ok, 30_000)));
     let listo = false;
     const corrida = sellar().then((r) => {
       listo = true;
       return r;
     });
-    await correrElReloj(() => listo, TOPE_DE_LA_CARGA_MS + 15_000, 1000);
+    await correrElReloj(() => listo, 60_000, 1000);
     const { r, error } = await corrida;
     expect(error).toBeUndefined();
     expect(r?.txHash).toBe("deadbeef");
@@ -1469,75 +1467,22 @@ describe("un grifo que no contesta", () => {
     expect(eventos).toEqual([]);
   });
 
-  it("el rescate dentro del sellado no se acorta: su tope es al menos el de la recarga", async () => {
-    const [{ TOPE_DE_LA_CARGA_MS }, { TOPE_DE_LA_RECARGA_MS }] = await Promise.all([import("./anchor"), import("./saldo-de-prueba")]);
-    expect(TOPE_DE_LA_CARGA_MS).toBeGreaterThanOrEqual(TOPE_DE_LA_RECARGA_MS);
-    expect(TOPE_DE_LA_CARGA_MS).toBeGreaterThanOrEqual(45_000);
-  });
-
-  it("no traba el sellado: pasado el tope de la carga, si sigue de fondo no abre la caja de fondos y sigue con el error", async () => {
+  it("no traba el sellado: pasado el tope de la carga se sigue con el último recurso", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const { TOPE_DE_LA_CARGA_MS } = await import("./anchor");
     h.wallet = pollar(vi.fn().mockRejectedValue(sinSaldo()));
-    // El grifo se cuelga: la promesa nunca se resuelve, la carga sigue de fondo.
+    // El grifo se cuelga: la promesa nunca se resuelve.
     h.fundWithFriendbot.mockImplementation(() => new Promise<void>(() => undefined));
     let listo = false;
     const corrida = sellar().then((r) => {
       listo = true;
       return r;
     });
-    await correrElReloj(() => listo, TOPE_DE_LA_CARGA_MS + 2_000, 1000);
+    await correrElReloj(() => listo, 60_000, 1000);
     const { error } = await corrida;
     expect(listo).toBe(true);
     expect((error as Error).message).toContain("txInsufficientBalance");
     expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
-    // La carga sigue en camino: la caja de fondos no aparece entre el toque y el resultado.
-    expect(eventos).toEqual([]);
-  });
-
-  it("el rescate pide la recarga aunque el saldo leído alcance: el sello ya probó que no alcanza", async () => {
-    h.wallet = pollar(vi.fn().mockRejectedValue(sinSaldo()));
-    h.xlmBalance.mockReset().mockResolvedValue(5);
-    const { error } = await sellar();
-    expect((error as Error).message).toContain("txInsufficientBalance");
-    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
     expect(eventos).toEqual(["tinkazo:sin-fondos"]);
-  });
-
-  it("con una carga sin forzar en curso, el rescate no arranca otra en paralelo", async () => {
-    const enviar = vi.fn().mockRejectedValue(sinSaldo());
-    h.wallet = pollar(enviar);
-    h.xlmBalance.mockReset().mockResolvedValue(10_000);
-    let soltar: () => void = () => undefined;
-    let llamadas = 0;
-    h.fundWithFriendbot.mockImplementation(() => {
-      llamadas++;
-      if (llamadas > 1) return Promise.resolve();
-      return new Promise<void>((ok) => {
-        soltar = () => ok();
-      });
-    });
-    const { recargasDePrueba, recargaDeLaCuenta, saldoParaSellarYGrabar } = await import("./saldo-de-prueba");
-    const previa = recargasDePrueba.pedir(DIR, saldoParaSellarYGrabar(null), recargaDeLaCuenta(DIR, false), 0);
-    expect(previa).not.toBeNull();
-    const corrida = sellar();
-    await vi.waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
-    await vi.dynamicImportSettled();
-    for (let i = 0; i < 10; i++) await Promise.resolve();
-    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
-    soltar();
-    expect(await previa).toBe("recargada");
-    const { error } = await corrida;
-    expect((error as Error).message).toContain("txInsufficientBalance");
-    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
-  });
-
-  it("el rescate carga con 1,5 XLM aunque sea más de 1: el sello ya probó que no alcanza", async () => {
-    h.wallet = pollar(vi.fn().mockRejectedValue(sinSaldo()));
-    h.xlmBalance.mockReset().mockResolvedValue(1.5);
-    const { error } = await sellar();
-    expect((error as Error).message).toContain("txInsufficientBalance");
-    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
   });
 });
 
