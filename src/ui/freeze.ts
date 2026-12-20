@@ -1030,6 +1030,8 @@ function startCountdown(): void {
 export function refreshFreezeLabel(): void {
   pintarLineaDelModo();
   if (app.frozen) return;
+  // Lo que el toque va a necesitar de la cuenta se baja y se lee ahora, con la página quieta (#576).
+  adelantarLoDelToque();
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): su camino y lo de fondo. Con su camino, la
   // caja que puso sola la revisión de la red no toma el botón (la de un sello que no entró se queda: la persona la está leyendo), y
   // mientras corre la revisión previa al sello el botón dice Revisando….
@@ -1053,6 +1055,24 @@ export function refreshFreezeLabel(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) pintarLaTecla(btn, teclaDe(datosDeLaTecla()), getLang() === "en" ? "en" : "es");
 }
 document.addEventListener(AVISO_ALCANZAN, refreshFreezeLabel);
+
+/**
+ * Lo que el toque de Sellar va a necesitar, bajado y leído con la página quieta (#576, `docs/ux.md`, principio 9): la espera en
+ * grande, que se abre al quedar sellada, y en Oficial el flujo de la cuenta, que baja sus piezas y lee el estado de la cuenta
+ * (`adelantarLoDelSello`), y con el cobro por uso la ventana de los sorteos que quedan. Lo llama cada pintada de la tecla (al abrir
+ * la herramienta, al entrar y mientras se arma la lista), nunca desde el toque. Nunca lanza.
+ */
+function adelantarLoDelToque(): void {
+  try {
+    if (sellandoYa || app.frozen) return;
+    if (!enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) void import("./espera").catch(() => undefined);
+    if (network.name !== "mainnet" || sinGrabar() || !canAnchor()) return;
+    void import("./cuenta-lista-flujo").then((m) => m.adelantarLoDelSello()).catch(() => undefined);
+    if (cobroPorUso()) void import("./sin-sorteos").catch(() => undefined);
+  } catch {
+    /* sin lo que hace falta para saberlo: el toque lo baja como siempre */
+  }
+}
 
 /**
  * Lo que la tecla del ingreso propio necesita de la página (`src/ingreso/tecla.ts`): quién está adentro, si este aparato tiene su
@@ -2098,7 +2118,8 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
     try {
       // La red, antes de armar nada: si no deja sellar, se dice acá y la acción del caso
       // reemplaza a este botón. Si anda lenta, se avisa y se sigue. Un chequeo que se rompe no frena.
-      if (!opciones.saltarChequeo && !(await chequearAntesDeSellar())) {
+      // Con lo que se midió con la página quieta (#576): el toque no vuelve a mirar la red, que se vigila mientras se arma la lista.
+      if (!opciones.saltarChequeo && !(await chequearAntesDeSellar({ conLoSabido: true }))) {
         btn.disabled = false;
         // Sin nada mandado, la lista se reabre. Pero si hay un sello de esta lista que se mandó y no se sabe si entró,
         // sigue cerrada: reabrirla dejaría sumar a alguien, la huella cambiaría, el intento guardado no aparecería y

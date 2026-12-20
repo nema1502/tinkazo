@@ -1223,3 +1223,45 @@ describe("con la llave de quien organiza", () => {
     vi.useRealTimers();
   });
 });
+
+/**
+ * El toque de Sellar (#576): la red se mira con la página quieta, mientras se arma la lista, y el toque usa lo que se midió, sin
+ * volver a preguntarle a la red ni esperar una recarga. La hora es de mentira (la del aparato y la del reloj que no salta, juntas):
+ * así lo medido queda viejo sin que el reloj parezca haber saltado.
+ */
+describe("el toque de Sellar usa lo que se midió con la página quieta", () => {
+  it("no vuelve a mirar la red aunque lo medido tenga más de un minuto", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "performance"] });
+    red(bien());
+    const { r } = await cargar();
+    // La mirada de antes del toque.
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    const n = falsa.pedidos.length;
+    expect(n).toBeGreaterThan(0);
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(true);
+    expect(falsa.pedidos).toHaveLength(n);
+  });
+
+  it("sin nada medido, sigue sin mirar la red: el error de verdad, si lo hay, frena después", async () => {
+    red(bien({ simulacion: "caro" }));
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(true);
+    expect(falsa.pedidos).toHaveLength(0);
+    expect(visible()).toBe(false);
+    expect(boton().textContent).toBe("Sellar la lista");
+  });
+
+  it("si lo medido no deja sellar, frena con la acción del caso y sin mirar otra vez", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "performance"] });
+    red(bien({ simulacion: "caro" }));
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(false);
+    const n = falsa.pedidos.length;
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(await r.chequearAntesDeSellar({ conLoSabido: true })).toBe(false);
+    expect(falsa.pedidos).toHaveLength(n);
+    expect(frase()).toBe("Hoy sellar cuesta más de lo que Tinkazo puede pagar.");
+    expect(boton().textContent).toBe("Sellar con saldo de prueba");
+  });
+});

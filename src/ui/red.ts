@@ -723,17 +723,28 @@ export function marcarSellado(v: boolean): void {
  * Antes de armar el sello. `true` si se puede seguir (verde o amarillo, que además se
  * dice en pantalla), `false` si la red no deja: ya se mostró el motivo y la acción.
  * Un chequeo que se rompe nunca frena.
+ *
+ * Con `conLoSabido` (el toque de Sellar, #576) no se mira la red ni se espera ninguna recarga: vale lo que se midió con la
+ * página quieta, que se vigila mientras se arma la lista, aunque tenga más de un minuto. Sin nada medido, se sigue: el error de
+ * verdad, si lo hay, frena después. Solo si el reloj del aparato saltó se mide otra vez, como siempre: la ronda del sello sale
+ * de la hora de la red.
  */
-export async function chequearAntesDeSellar(): Promise<boolean> {
+export async function chequearAntesDeSellar(o: { conLoSabido?: boolean } = {}): Promise<boolean> {
   queriaSellar();
   let d: Diagnostico;
-  try {
-    // Después del toque no se carga nada: a lo sumo se espera un rato corto la recarga que ya estaba en camino.
-    const recargada = await esperarLaRecargaEnCamino();
-    // Lo medido hace menos de un minuto alcanza, salvo que el reloj del aparato haya cambiado en el medio.
-    d = await chequeo.verificar({ forzar: elRelojSalto() || recargada });
-  } catch {
-    return true;
+  if (o.conLoSabido && !elRelojSalto()) {
+    const sabido = chequeo.ultimo();
+    if (!sabido) return true;
+    d = sabido;
+  } else {
+    try {
+      // Después del toque no se carga nada: a lo sumo se espera un rato corto la recarga que ya estaba en camino.
+      const recargada = await esperarLaRecargaEnCamino();
+      // Lo medido hace menos de un minuto alcanza, salvo que el reloj del aparato haya cambiado en el medio.
+      d = await chequeo.verificar({ forzar: elRelojSalto() || recargada });
+    } catch {
+      return true;
+    }
   }
   // Un aviso de saldo que no se vio antes del toque no aparece ahora: no frena, y desde el toque no aparece nada nuevo
   // (docs/ux.md, principio 9). El que ya se veía se queda, con lo que lo acompañaba.

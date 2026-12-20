@@ -29,6 +29,10 @@ const h = vi.hoisted(() => ({
   billetera: { submitsItself: true } as unknown,
   /** El flujo del paso no baja (`romperFlujo`). */
   flujoRoto: false,
+  /** Lo que el flujo adelanta con la página quieta (`adelantarLoDelSello`). */
+  adelantar: vi.fn(),
+  /** Con qué se pidió el chequeo de la red en cada toque. */
+  chequeoCon: [] as unknown[][],
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -81,6 +85,7 @@ vi.mock("./cuenta-lista-flujo", () => ({
     return undefined;
   },
   cuentaListaParaGrabar: (...a: unknown[]) => h.gate(...a),
+  adelantarLoDelSello: () => h.adelantar(),
 }));
 /** La descarga del flujo del paso falla, como en el wifi de un evento. Cada caso empieza con el flujo sano (`beforeEach`). */
 const romperFlujo = (): void => {
@@ -118,8 +123,9 @@ vi.mock("./participants", () => ({
   setList: () => undefined,
 }));
 vi.mock("./red", () => ({
-  chequearAntesDeSellar: async () => {
+  chequearAntesDeSellar: async (...a: unknown[]) => {
     h.orden.push("chequear");
+    h.chequeoCon.push(a);
     return true;
   },
   hayAccionDeRed: () => false,
@@ -174,6 +180,8 @@ beforeEach(() => {
   h.otraRed = false;
   h.billetera = { submitsItself: true };
   h.flujoRoto = false;
+  h.adelantar.mockReset();
+  h.chequeoCon = [];
   h.gate.mockReset();
   h.gate.mockImplementation(async () => {
     h.orden.push("compuerta");
@@ -265,6 +273,12 @@ describe("la compuerta del sello en modo Oficial", () => {
     expect((document.getElementById("btn-freeze") as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("el toque mira la red con lo que se midió con la página quieta, sin volver a preguntarle (#576)", async () => {
+    const { freeze } = await import("./freeze");
+    await freeze().catch(() => undefined);
+    expect(h.chequeoCon).toEqual([[{ conLoSabido: true }]]);
+  });
+
   it("si el paso no se pudo bajar, con billetera propia sella como siempre y no avisa nada", async () => {
     romperFlujo();
     h.billetera = { submitsItself: false };
@@ -272,5 +286,45 @@ describe("la compuerta del sello en modo Oficial", () => {
     await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
     expect(document.querySelector(".cl-no-cargo")).toBeNull();
+  });
+});
+
+/** Lo que el toque necesita de la cuenta se baja y se lee con la página quieta, al pintar la tecla (#576). */
+describe("lo que el toque necesita, con la página quieta", () => {
+  /** Pinta la tecla. La página de la prueba no tiene todo lo que pinta: lo de la cuenta ya se pidió antes. */
+  const pintar = (f: typeof import("./freeze")): void => {
+    try {
+      f.refreshFreezeLabel();
+    } catch {
+      /* lo que falta de la página no es de esta prueba */
+    }
+  };
+
+  it("al pintar la tecla, el flujo de la cuenta baja y adelanta lo que el sello va a leer", async () => {
+    const f = await import("./freeze");
+    pintar(f);
+    await vi.waitFor(() => expect(h.adelantar).toHaveBeenCalled());
+  });
+
+  it("en la demo o sin una cuenta que selle no se adelanta nada", async () => {
+    const f = await import("./freeze");
+    h.sinGrabar = true;
+    pintar(f);
+    h.sinGrabar = false;
+    h.canAnchor = false;
+    pintar(f);
+    await vi.dynamicImportSettled();
+    expect(h.adelantar).not.toHaveBeenCalled();
+  });
+
+  it("desde el toque no se adelanta nada: el sello en curso es del toque", async () => {
+    const f = await import("./freeze");
+    h.gate.mockImplementation(async () => {
+      pintar(f);
+      return true;
+    });
+    await f.freeze().catch(() => undefined);
+    await vi.dynamicImportSettled();
+    expect(h.adelantar).not.toHaveBeenCalled();
   });
 });
