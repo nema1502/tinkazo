@@ -31,7 +31,8 @@ import { avisarError } from "../errores/aviso";
 import { cargaQueSuma, nuevosPara, quitarDeLaLista, sumarALaLista } from "./momentos/sumar-lista";
 import { enfocarLaTecla } from "./momentos/foco";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
-import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
+import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
+import { callarElCambio, soltarLaNota } from "./tras-cambiar";
 
 /** Lista canónica a partir del textarea (protocolo §1). */
 export function parseNames(): string[] {
@@ -230,12 +231,26 @@ export function faltaDecirQuienesYaGanaron(): boolean {
   if (typeof document === "undefined") return false;
   const caja = document.getElementById("ya-ganaron");
   if (!caja) return false;
-  const seVeia = caja.style.display !== "none";
+  const pintada = (): boolean => caja.style.display !== "none";
+  // Con la herramienta por momentos la línea vive en la lista, que se esconde en Todo listo: pintada no es vista.
+  const escondida = (): boolean => caja.closest("[hidden]") !== null;
+  const texto = (): string => document.getElementById("ya-ganaron-texto")?.textContent ?? "";
+  const seVeia = pintada() && (!escondida() || texto() === mostradaEnLaLista);
   pintarLineaDeGanadores();
-  const dijo = !seVeia && caja.style.display !== "none";
-  if (dijo) llevarALaVista(caja);
-  return dijo;
+  const dijo = !seVeia && pintada();
+  if (!dijo) return false;
+  if (escondida()) {
+    // Issue 644: la herramienta por momentos lleva a la lista (`momentos.ts`). Lo que se mostró así ya se vio: el toque de
+    // Sellar que sigue, con la misma línea, sella.
+    mostradaEnLaLista = texto();
+    document.dispatchEvent(new CustomEvent("tinkazo:ya-ganaron-escondida"));
+  }
+  llevarALaVista(caja);
+  return true;
 }
+
+/** La línea de quienes ya ganaron que el toque de Sellar llevó a la vista desde una parte escondida (`faltaDecirQuienesYaGanaron`). */
+let mostradaEnLaLista = "";
 
 /**
  * Issue 644: la línea que dijo el toque de Sellar va a la vista. Con la tecla pegada abajo en el celular, o una lista larga,
@@ -1008,13 +1023,14 @@ function pegarComoOtraLista(ta: HTMLTextAreaElement, text: string): boolean {
  * Issue 644: después de Cambiar lista, con el cuadro ya tocado (una letra, un nombre suelto), una lista de dos nombres o más
  * se suma a la de quienes quedaban. Puede ser a propósito y no se cambia, pero no pasa callado: el aviso de arriba del cuadro
  * lo dice, con cómo usar solo la lista nueva. Se mira antes de pegar. Devuelve ese aviso, o null si no hace falta: sin la nota
- * de Cambiar lista, con el cuadro vacío, con todo marcado (lo pegado reemplaza) o con un solo nombre.
+ * de Cambiar lista, sin nadie de los que quedaban en el cuadro, con algo marcado (lo pegado reemplaza lo marcado) o con menos
+ * de dos nombres que de verdad entran: quien ya estaba en el cuadro no se suma, y eso lo dice el aviso de repetidos.
  */
 function avisoSiSumaALaQueQuedo(ta: HTMLTextAreaElement, pegar: string): ((L: Dict) => string) | null {
   const devolver = document.getElementById("btn-devolver");
-  if (!devolver || devolver.style.display === "none" || !canonicalList(ta.value).length) return null;
-  if (ta.selectionStart === 0 && ta.selectionEnd === ta.value.length) return null;
-  const n = canonicalList(pegar).length;
+  if (!devolver || devolver.style.display === "none" || !quedaAlguienDeCambiar(ta.value)) return null;
+  if (ta.selectionStart !== ta.selectionEnd) return null;
+  const n = nuevosPara(ta.value, pegar).size;
   return n >= 2 ? (L: Dict) => L.sumadosALaQueQuedo(n) : null;
 }
 
@@ -1503,6 +1519,7 @@ function avisarPegado(avisos: Array<(L: Dict) => string>, suma: ((L: Dict) => st
 /** Lo que se quiso cargar no entró, y la lista es la de antes: lo de debajo del cuadro calla para que se lea esto. */
 function avisarFalla(texto: (L: Dict) => string): void {
   aviso = texto;
+  avisoFirme = false;
   falla = true;
   urge = false;
   pintarCuidado("palabras");
@@ -1564,6 +1581,10 @@ function quitarAvisos(alEscribir = false): void {
   // La nota atada al cuadro para el lector de pantalla, mientras se ve.
   const cuadro = document.getElementById("ta");
   if (cuadro && !sigueElCambio && cuadro.getAttribute("aria-describedby") === "again-note") cuadro.removeAttribute("aria-describedby");
+  // Issue 644: con la nota escondida, los botones que la llevaban atada en el celular la sueltan.
+  if (!sigueElCambio) soltarLaNota();
+  // Lo que se le dijo al lector de pantalla sobre la lista de antes ya no vale (`tras-cambiar.ts`).
+  callarElCambio();
 }
 
 /** Pone una lista en el cuadro. Con la lista cerrada no hace nada: lo que se ve tiene que ser lo que se selló. */

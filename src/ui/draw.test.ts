@@ -590,7 +590,7 @@ describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda par
 describe("Otro premio dice quién queda afuera (issue 624)", () => {
   const afuera = (): HTMLElement => document.getElementById("again-afuera") as HTMLElement;
 
-  it("con un lugar, la línea nombra a quien ganó a la vista, antes del toque, y Cambiar lista dice qué hace (#644)", async () => {
+  it("con un lugar, la línea nombra a quien ganó para el lector, atada a Otro premio, y Cambiar lista dice qué hace a la vista (#644)", async () => {
     await sellarCon(1);
     const { draw } = await import("./draw");
     await draw();
@@ -599,8 +599,8 @@ describe("Otro premio dice quién queda afuera (issue 624)", () => {
     await vi.waitFor(() => expect(cards()).toContain(N1));
     await vi.waitFor(() => expect(afuera().textContent).toBe(`${N1} ya ganó: no entra en el siguiente sorteo.`));
     expect(afuera().style.display).not.toBe("none");
-    // A la vista, no solo para el lector de pantalla.
-    expect(afuera().classList.contains("sr-only")).toBe(false);
+    // Para el lector de pantalla: a la vista, el resultado pasaba el tope de palabras (docs/ux.md, El presupuesto de texto).
+    expect(afuera().classList.contains("sr-only")).toBe(true);
     const cambiar = document.getElementById("btn-again-nueva") as HTMLButtonElement;
     expect(cambiar.textContent).toBe("Cambiar lista");
     // La ayuda no promete sumar: una lista de dos nombres pegada sobre la que dejó Cambiar lista la reemplaza.
@@ -617,6 +617,26 @@ describe("Otro premio dice quién queda afuera (issue 624)", () => {
     // Otro premio lleva atada la línea de quién queda afuera: el lector la oye con el foco en el botón.
     const otro = document.getElementById("btn-again-sin") as HTMLButtonElement;
     expect((otro.getAttribute("aria-describedby") ?? "").split(/\s+/)).toContain("again-afuera");
+  });
+
+  it("fuera de los botones, lo que sigue al ganador suma pocas palabras a la vista: el resultado con Más abierto tiene tope (#644)", async () => {
+    await sellarCon(1);
+    const { draw } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(afuera().textContent).not.toBe(""));
+    // Las líneas de la fila de lo que sigue que se ven: sin las del lector de pantalla, lo escondido ni los botones.
+    const escondida = (el: Element): boolean => {
+      if (el.closest(".sr-only, [hidden]")) return true;
+      for (let a: HTMLElement | null = el as HTMLElement; a && a.id !== "again-row"; a = a.parentElement) if (a.style.display === "none") return true;
+      return false;
+    };
+    const lineas = [...document.querySelectorAll("#again-row p")].filter((p) => !escondida(p));
+    const palabras = lineas.map((p) => p.textContent ?? "").join(" ").split(/\s+/).filter(Boolean);
+    // Solo la de Cambiar lista: Sin quienes ya ganaron.
+    expect(lineas).toContain(document.getElementById("again-nueva-dice"));
+    expect(palabras.length).toBeLessThanOrEqual(4);
   });
 
   it("quien ganó queda anotado al cerrarse el resultado, sin tocar Otro premio ni Cambiar lista: una recarga no lo pierde", async () => {

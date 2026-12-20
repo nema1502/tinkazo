@@ -750,9 +750,9 @@
         <section class="again" id="again-row" style="display:none" aria-labelledby="again-t">
           <h3 id="again-t" class="sr-only" data-i="againTitle">¿Pasamos al siguiente premio?</h3>
           <p class="again-left sr-only" id="again-left"></p>
-          <!-- Issue 624: quién ya ganó y no entra en el siguiente sorteo, atado a Otro premio (draw.ts, showAgain). Issue 644: a la
-               vista, antes del toque, y no solo para el lector de pantalla. -->
-          <p class="note again-afuera" id="again-afuera" style="display:none"></p>
+          <!-- Issue 624: quién ya ganó y no entra en el siguiente sorteo, atado a Otro premio (draw.ts, showAgain). Es para el lector
+               de pantalla: a la vista, el resultado pasaba el tope de palabras (docs/ux.md, El presupuesto de texto). -->
+          <p class="sr-only again-afuera" id="again-afuera" style="display:none"></p>
           <div class="row" id="again-acciones">
             <button class="primary" id="btn-again-sin" data-ico="regalo" data-i-title="againSinTip" title="Es otro sorteo, sin quienes ya ganaron">Siguiente premio</button>
             <button class="ghost" id="btn-proof" data-ico="compartir" data-i="shareProof">Compartir</button>

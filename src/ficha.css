@@ -475,6 +475,8 @@
   /* El mismo aire entre el pliegue y su primera fila que entre las filas, y Opinar es un cuadro más de la grilla. */
   body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas .row { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 8px 0 0; }
   body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas .row > * { margin: 0; width: auto; }
+  /* Issue 644: lo que hace Cambiar lista va pegado debajo del botón y ocupa la fila entera: no es un cuadro más de la grilla. */
+  body[data-vista="app"][data-tab="nuevo"] main #winner-box :is(details.mas .row, #again-acciones) > #again-nueva-dice { grid-column: 1 / -1; margin: -4px 0 0; font-size: 16px; color: var(--ink2); text-align: center; }
   body[data-vista="app"][data-tab="nuevo"] main #winner-box .verify { display: block; margin: 16px 0 0; padding: 0; background: none; border: 0; text-align: center; }
   body[data-vista="app"][data-tab="nuevo"] main #winner-box .verify .qr p { max-width: none; font-size: 16px; color: var(--ink2); }
   body[data-vista="app"][data-tab="nuevo"] main #grab-estado { border: 0; padding: 0; margin: 12px 0 0; font-size: 16px; color: var(--ink2); }
@@ -485,6 +487,8 @@
     body[data-vista="app"][data-tab="nuevo"][data-paso="4"]:not([data-ensayo="1"]):not([data-demo="1"]) main #winner-box .verify { position: absolute; top: 24px; right: 8px; margin: 0; }
     body[data-vista="app"][data-tab="nuevo"] main #again-acciones { grid-template-columns: 1.4fr 1fr; }
     body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas .row { grid-template-columns: repeat(2, 1fr); }
+    /* Con dos columnas, Cambiar lista ocupa su fila con su línea debajo, y Copiar, Correo y los demás siguen de a pares. */
+    body[data-vista="app"][data-tab="nuevo"] main #winner-box details.mas .row > #btn-again-nueva { grid-column: 1 / -1; }
   }
 
   /* El pie queda debajo de la primera pantalla, en todos los pasos: en la herramienta no compite con lo que se está haciendo. */

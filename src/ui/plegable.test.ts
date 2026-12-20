@@ -45,6 +45,17 @@ describe("el pliegue del resultado", () => {
       expect(String(T[l].againNuevaDice).split(/\s+/).length, l).toBeLessThanOrEqual(4);
       expect(String(T[l].againNuevaDiceVacia).split(/\s+/).length, l).toBeLessThanOrEqual(4);
     }
+    // Quién queda afuera con Otro premio es para el lector: a la vista pasaba el tope de palabras del resultado.
+    const afuera = new DOMParser().parseFromString(html, "text/html").getElementById("again-afuera");
+    expect(afuera?.classList.contains("sr-only")).toBe(true);
+  });
+
+  it("la línea de Cambiar lista ocupa la fila entera, pegada debajo del botón: no es un cuadro más de la grilla de Más (#644)", () => {
+    const css = readFileSync(join(process.cwd(), "src", "ficha.css"), "utf8");
+    const reglas = css.split("}").filter((r) => r.includes("#again-nueva-dice"));
+    expect(reglas.some((r) => r.includes("details.mas .row") && r.includes("grid-column: 1 / -1"))).toBe(true);
+    // Con dos columnas, Cambiar lista toma su fila: la línea queda debajo de él, y los demás siguen de a pares.
+    expect(css.split("}").some((r) => r.includes("details.mas .row > #btn-again-nueva") && r.includes("grid-column: 1 / -1"))).toBe(true);
   });
 
   it("el título del pliegue está en español y en inglés", () => {

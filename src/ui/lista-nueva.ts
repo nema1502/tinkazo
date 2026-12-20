@@ -76,6 +76,16 @@ export function reemplazaLaLista(cuadroAhora: string, llega: string): boolean {
 /** Si el cuadro sigue como lo dejó Cambiar lista: lo que llega con un solo nombre se suma al final. */
 export const sigueComoLoDejoCambiar = (cuadroAhora: string): boolean => !!cambio && cuadroAhora === cambio.cuadro;
 
+/**
+ * Si en el cuadro queda alguien de la lista que dejó Cambiar lista (issue 644): sin nadie (ganaron todos, o se borraron a
+ * mano), lo pegado no se suma a quienes quedaban, porque no queda nadie.
+ */
+export function quedaAlguienDeCambiar(cuadroAhora: string): boolean {
+  if (!cambio) return false;
+  const ahora = new Set(canonicalList(cuadroAhora));
+  return canonicalList(cambio.cuadro).some((n) => ahora.has(n));
+}
+
 /** Aparta lo de Cambiar lista (la nota, Devolver a la lista) para poner la lista nueva. Después va `mostrarListaNueva`. */
 export function apartarLaDeCambiar(): void {
   const c = cambio;

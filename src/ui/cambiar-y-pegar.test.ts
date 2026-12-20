@@ -27,6 +27,8 @@ vi.mock("./importer", async (orig) => ({
 }));
 
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
+// Un archivo que no se puede leer se avisa al servidor: en las pruebas, no.
+vi.mock("../errores/aviso", () => ({ avisarError: () => undefined }));
 vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
 vi.mock("./anchor", () => ({
   cuentaPatrocinada: async () => true,
@@ -432,6 +434,54 @@ describe("pegar una lista después de tocar el cuadro suma, y ya no callado (#64
     expect(avisoArriba()).toContain(SUMADOS);
   });
 
+  it("cuenta solo a quienes entran: lo pegado que ya estaba en el cuadro no se suma ni se cuenta", async () => {
+    await cambiada();
+    escribir("Luis Mamani\n");
+    await pegarLista("Ana Rojas\nNora Gil\nCarla Flores");
+    // Entra solo Carla Flores: no hay dos nombres sumados que avisar.
+    expect(avisoArriba()).not.toContain("quienes quedaban");
+    await pegarLista("Ana Rojas\nRosa Quispe\nPedro Arce");
+    expect(avisoArriba()).toContain(SUMADOS);
+  });
+
+  it("si ya no queda nadie de los que quedaban, no habla de quienes quedaban", async () => {
+    await cambiada();
+    // Se borró a mano toda la lista que dejó Cambiar lista y se escribió otro nombre.
+    ta().value = "Luis Mamani";
+    ta().dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+    await pegarLista("Carla Flores\nRosa Quispe");
+    expect(ta().value).toBe("Luis Mamani\nCarla Flores\nRosa Quispe");
+    expect(avisoArriba()).not.toContain("quienes quedaban");
+  });
+
+  it("con una parte del cuadro marcada, lo pegado la reemplaza: no dice que se sumó", async () => {
+    await cambiada();
+    escribir("C");
+    // Se marca la C y se pega encima con el teclado.
+    ta().setSelectionRange(ta().value.length - 1, ta().value.length);
+    pegarAMano("Luis Mamani\nCarla Flores");
+    expect(avisoArriba()).not.toContain("quienes quedaban");
+  });
+
+  it("si después un archivo no se puede leer, ese aviso espera a lo urgente de debajo del cuadro, como siempre", async () => {
+    await cambiada();
+    escribir("C");
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect(avisoArriba()).toContain(SUMADOS);
+    // Un PDF soltado en Subir archivo: no es texto.
+    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+    const archivo = new File([bytes], "lista.pdf", { type: "application/pdf" });
+    Object.defineProperty(archivo, "arrayBuffer", { value: async () => bytes.buffer });
+    const input = $("csv") as HTMLInputElement;
+    Object.defineProperty(input, "files", { configurable: true, value: [archivo] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(avisoArriba()).toContain("lista.pdf"));
+    // Al salir del cuadro, la C que no entra vuelve a urgir: el aviso del archivo espera, como sin la suma de antes.
+    ta().focus();
+    ta().blur();
+    await vi.waitFor(() => expect(seVe("csv-aviso")).toBe(false));
+  });
+
   it("sin la nota de Cambiar lista, pegar suma como siempre y no habla de quienes quedaban", async () => {
     const { devolverALaLista } = await cambiada();
     devolverALaLista();
@@ -475,12 +525,14 @@ describe("volver a editar la selección de un archivo que sumó un nombre (#644)
 });
 
 describe("el lector de pantalla oye lo que hicieron Devolver a la lista y Empezar con otra lista (#644)", () => {
+  const VACIA = "La lista quedó vacía para empezar otra. Para volver a la de antes, tocá Recuperar la lista anterior.";
+
   it("Devolver a la lista dice a quiénes volvió a poner, en una región que está siempre", async () => {
     expect($("cambio-dicho").getAttribute("role")).toBe("status");
     expect($("cambio-dicho").classList.contains("sr-only")).toBe(true);
     const { devolverALaLista } = await cambiada();
     devolverALaLista();
-    expect($("cambio-dicho").textContent).toBe("Beto Paz y Mesa 5 volvieron a la lista.");
+    await vi.waitFor(() => expect($("cambio-dicho").textContent).toBe("Beto Paz y Mesa 5 volvieron a la lista."));
   });
 
   it("Empezar con otra lista dice que la lista quedó vacía y cómo volver a la de antes", async () => {
@@ -488,6 +540,34 @@ describe("el lector de pantalla oye lo que hicieron Devolver a la lista y Empeza
     empezarConOtraLista();
     expect(ta().value).toBe("");
     expect(seVe("btn-recuperar")).toBe(true);
-    expect($("cambio-dicho").textContent).toBe("La lista quedó vacía para empezar otra. Para volver a la de antes, tocá Recuperar la lista anterior.");
+    await vi.waitFor(() => expect($("cambio-dicho").textContent).toBe(VACIA));
+  });
+
+  it("lo mismo dicho dos veces se vuelve a decir: la región se vacía antes de escribirlo", async () => {
+    const { empezarConOtraLista, recuperarLista } = await cambiada();
+    empezarConOtraLista();
+    await vi.waitFor(() => expect($("cambio-dicho").textContent).toBe(VACIA));
+    recuperarLista();
+    // Otra lista en el cuadro: lo dicho de la de antes ya no vale.
+    expect($("cambio-dicho").textContent).toBe("");
+    const cambios: string[] = [];
+    const mira = new MutationObserver(() => cambios.push($("cambio-dicho").textContent ?? ""));
+    mira.observe($("cambio-dicho"), { childList: true, characterData: true, subtree: true });
+    try {
+      empezarConOtraLista();
+      await vi.waitFor(() => expect($("cambio-dicho").textContent).toBe(VACIA));
+      // El lector oye un cambio en la región aunque el texto sea el mismo de antes.
+      expect(cambios).toContain(VACIA);
+    } finally {
+      mira.disconnect();
+    }
+  });
+
+  it("escribir en la lista calla lo dicho: ya no es cierto", async () => {
+    const { empezarConOtraLista } = await cambiada();
+    empezarConOtraLista();
+    await vi.waitFor(() => expect($("cambio-dicho").textContent).toBe(VACIA));
+    escribir("Luis Mamani");
+    expect($("cambio-dicho").textContent).toBe("");
   });
 });
