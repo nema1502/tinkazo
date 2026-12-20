@@ -48,8 +48,8 @@ const almacenFalso = (): Storage => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k), clear: () => m.clear(), key: () => null, length: 0 } as Storage;
 };
 
-function pago(id: number, a: string, de = EVENTO): Pago {
-  return { orden: BigInt(id), hash: `hash${id}`, creado: "", de, a, monto: CUPON_MONTO, nativo: true, memo: memoCupon(EVENTO_POR_DEFECTO) };
+function pago(id: number, a: string, de = EVENTO, evento = EVENTO_POR_DEFECTO): Pago {
+  return { orden: BigInt(id), hash: `hash${id}`, creado: "", de, a, monto: CUPON_MONTO, nativo: true, memo: memoCupon(evento) };
 }
 
 interface Mundo {
@@ -1703,7 +1703,7 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
     $q<HTMLButtonElement>(p, "#eq-abrir").click();
     await vi.waitFor(() => expect(configurar).toHaveBeenCalled());
-    expect(configurar).toHaveBeenCalledWith(SALA, { modo: "sorteo", evento: "evento-2026-11-14", cuenta: EVENTO });
+    expect(configurar).toHaveBeenCalledWith(SALA, { modo: "sorteo", evento: "2026-11-14-abcd1234", cuenta: EVENTO });
   });
 
   it("bajo el nombre del evento se ve cómo va a salir, y si lo escrito no se puede usar, se dice", () => {
@@ -1722,7 +1722,7 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     escribir("Space Apps Santa Cruz de la Sierra 2026");
     expect(vista.textContent).toBe(t("eqEventoVista").replace("{nombre}", "space-apps-santa-cr"));
     escribir("日本語");
-    expect(vista.textContent).toBe(t("eqEventoDescartado").replace("{nombre}", "evento-2026-11-14"));
+    expect(vista.textContent).toBe(t("eqEventoDescartado").replace("{nombre}", "2026-11-14"));
     escribir("   ");
     expect(vista.textContent).toBe(t("eqEventoAyuda"));
     // Y no se pisa al pintar de nuevo.
@@ -1986,5 +1986,146 @@ describe("dar cupones sin repetirlos (issue 583)", () => {
     p.pintar();
     expect($q(p, "#eq-enlace-ver").hidden).toBe(true);
     expect(document.activeElement).not.toBe($q(p, "#eq-enlace-campo"));
+  });
+});
+
+describe("dos registros con el mismo nombre no comparten los cupones (issue 616)", () => {
+  /** Abre un registro en modo cupón con el nombre de evento escrito (vacío es la fecha del día) y espera la primera lectura. */
+  async function abrirCupon(m: Mundo, nombre: string): Promise<ReturnType<typeof crearPanelDeEquipos>> {
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
+    $q<HTMLInputElement>(p, "#eq-evento").value = nombre;
+    $q<HTMLInputElement>(p, 'input[name="eq-modo"][value="cupon"]').checked = true;
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
+    await p.revisar(true);
+    return p;
+  }
+
+  /** Cierra el registro abierto, suelta la pantalla y deja la lista de tandas vacía para el registro siguiente. */
+  async function cerrarRegistro(p: ReturnType<typeof crearPanelDeEquipos>, m: Mundo): Promise<void> {
+    $q<HTMLButtonElement>(p, "#eq-cerrar").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(true));
+    p.detener();
+    document.body.innerHTML = "";
+    m.armadas = [];
+  }
+
+  /** La nota con la que se mandó la última tanda armada: el nombre del evento del registro. */
+  const nombreDelRegistroAbierto = (m: Mundo): string => {
+    const guardada = JSON.parse(m.deps.almacen.getItem("tinkazo.equipos.sala") ?? "{}") as { config?: { evento?: string } };
+    return guardada.config?.evento ?? "";
+  };
+
+  it("dos registros del mismo día sin nombre y un equipo en los dos: el segundo le da su cupón", async () => {
+    const m = mundo();
+    const a = cuenta();
+    // Cada registro tiene su propia sala: sus nombres no se pisan.
+    let salas = 0;
+    m.deps.crearSala = async () => ({ ...SALA, id: `Sala${++salas}Abcd` });
+    const primero = await abrirCupon(m, "");
+    const notaPrimero = nombreDelRegistroAbierto(m);
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(primero)).toHaveLength(1));
+    m.deps.aprobar = async () => {
+      m.pagos.push(pago(1, a, EVENTO, notaPrimero));
+      return { tipo: "enviado", hash: "TX1" };
+    };
+    await primero.darCupones();
+    expect(m.armadas).toEqual([[a]]);
+    expect(filas(primero)[0]?.dataset.estado).toBe("cupon");
+    await cerrarRegistro(primero, m);
+    const segundo = await abrirCupon(m, "");
+    const notaSegundo = nombreDelRegistroAbierto(m);
+    // La nota del segundo registro es otra: el cupón del primero no cuenta como propio.
+    expect(notaSegundo).not.toBe(notaPrimero);
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(segundo)).toHaveLength(1));
+    m.deps.aprobar = async () => {
+      m.pagos.push(pago(2, a, EVENTO, notaSegundo));
+      return { tipo: "enviado", hash: "TX2" };
+    };
+    await segundo.darCupones();
+    expect(m.armadas).toEqual([[a]]);
+    expect(filas(segundo)[0]?.dataset.estado).toBe("cupon");
+  });
+
+  it("cerrar y volver a abrir el mismo evento con nombre no da un segundo cupón al mismo equipo", async () => {
+    const m = mundo();
+    const a = cuenta();
+    const primero = await abrirCupon(m, "Feria del libro");
+    expect(nombreDelRegistroAbierto(m)).toBe("feria-del-libro");
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(primero)).toHaveLength(1));
+    m.deps.aprobar = async () => {
+      m.pagos.push(pago(1, a, EVENTO, "feria-del-libro"));
+      return { tipo: "enviado", hash: "TX1" };
+    };
+    await primero.darCupones();
+    expect(m.armadas).toEqual([[a]]);
+    await cerrarRegistro(primero, m);
+    const segundo = await abrirCupon(m, "Feria del libro");
+    // Al abrir se dice que ya hay cupones con ese nombre, con su acción para seguir.
+    expect($q(segundo, "#eq-antes").textContent).toBe(t("eqCuponesDeAntes"));
+    expect($q(segundo, "#eq-antes-caja").hidden).toBe(false);
+    $q<HTMLButtonElement>(segundo, "#eq-antes-ok").click();
+    expect($q(segundo, "#eq-antes-caja").hidden).toBe(true);
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(segundo)).toHaveLength(1));
+    await segundo.darCupones();
+    // Ya tiene su cupón de este nombre: no se manda otro.
+    expect(m.armadas).toEqual([]);
+    expect(filas(segundo)[0]?.dataset.estado).toBe("cupon");
+  });
+
+  it("dos nombres distintos que se cortan al mismo texto avisan al abrir y no mandan un segundo cupón al mismo equipo", async () => {
+    const m = mundo();
+    const a = cuenta();
+    const NOTA = "space-apps-santa-cr";
+    const primero = await abrirCupon(m, "Space Apps Santa Cruz A");
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(primero)).toHaveLength(1));
+    m.deps.aprobar = async () => {
+      m.pagos.push(pago(1, a, EVENTO, NOTA));
+      return { tipo: "enviado", hash: "TX1" };
+    };
+    await primero.darCupones();
+    expect(m.armadas).toEqual([[a]]);
+    await cerrarRegistro(primero, m);
+    const segundo = await abrirCupon(m, "Space Apps Santa Cruz B");
+    expect($q(segundo, "#eq-antes-caja").hidden).toBe(false);
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(segundo)).toHaveLength(1));
+    await segundo.darCupones();
+    // Ya tiene un cupón con esa nota: no se le manda otro.
+    expect(m.armadas).toEqual([]);
+    expect(filas(segundo)[0]?.dataset.estado).toBe("cupon");
+  });
+
+  it("dos pestañas sobre el mismo registro nunca dan dos cupones", async () => {
+    const m = mundo();
+    const a = cuenta();
+    const p1 = await abrirCupon(m, "Feria");
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p1)).toHaveLength(1));
+    // La segunda pestaña abre el mismo registro guardado (misma sala y mismo nombre).
+    const p2 = crearPanelDeEquipos(m.deps);
+    document.body.append(p2.raiz);
+    await p2.revisar(true);
+    await equipoLlega(m, 1, a, "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p2)).toHaveLength(1));
+    let enviados = 0;
+    m.deps.aprobar = async () => {
+      enviados++;
+      m.pagos.push(pago(enviados, a, EVENTO, "feria"));
+      return { tipo: "enviado", hash: `TX${enviados}` };
+    };
+    await p1.darCupones();
+    expect(m.armadas).toEqual([[a]]);
+    // La segunda pestaña lee la red de nuevo y ve el cupón: no manda otro.
+    await p2.darCupones();
+    expect(enviados).toBe(1);
+    expect(m.armadas).toEqual([[a]]);
   });
 });

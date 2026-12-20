@@ -3,7 +3,7 @@ import { equiposActivo } from "../equipos/bandera";
 import { descifrarEquipo, revisarEquipo } from "../equipos/datos";
 import { enlaceDeRegistro } from "../equipos/enlace";
 import { type Aprobacion, aprobarYEnviar, cuponesConLaCuentaDeGoogle } from "../equipos/envio";
-import { nombreDelEvento, vistaDelEvento } from "../equipos/evento";
+import { nombreDelRegistro, vistaDelEvento } from "../equipos/evento";
 import { type Evidencia, accionSugerida, contarPorEstado, estadoEfectivo, listaDesdeCupones, paraDarCupon } from "../equipos/estado";
 import { type OpcionesDeHorizon, type Pago, cuentasActivas, cuponesEnviados, leerCuenta, pagosDeLaCuenta, quedaPorLeer } from "../equipos/horizon";
 import { type ConfigEquipos, type DatosDeEquipo, type Equipo, ES_CUENTA, cuentaCorta, esCuenta, esCuentaPendiente, esEstado, rango } from "../equipos/modelo";
@@ -279,6 +279,10 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   let usandoLista = false;
   /** Cambia cada vez que la sala vigente cambia o se deja: una lectura de cuentas de la sala anterior no escribe en la nueva. */
   let marcaDeSala = 0;
+  /** Si la primera lectura de este registro encontró cupones con su misma nota (de otro registro con ese nombre). */
+  let avisoCuponesPrevios = false;
+  /** Si ya se miró la cuenta de este registro una vez: el aviso de cupones previos es solo de esa primera lectura. */
+  let primeraLecturaHecha = false;
 
   const fmt = (clave: string, vars: Record<string, string | number>): string =>
     Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), tx(clave));
@@ -310,6 +314,11 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     `<button class="ghost" type="button" id="eq-billetera" data-ico="persona"></button>` +
     `<button class="ghost" type="button" id="eq-prueba" data-ico="registro"></button>` +
     `</div>` +
+    `</div>` +
+    // Cupones de otro registro con este mismo nombre: una línea clara y la acción para seguir con este registro.
+    `<div class="eq-google" id="eq-antes-caja" hidden>` +
+    `<p class="note" id="eq-antes" data-ico="info"></p>` +
+    `<div class="row"><button class="ghost" type="button" id="eq-antes-ok"></button></div>` +
     `</div>` +
     `<p class="ss-error" id="eq-error" role="status" hidden></p>` +
     // Lo que la cuenta no puede hacer, para el lector de pantalla: siempre en la página, y escrito solo cuando cambia.
@@ -354,9 +363,18 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
 
   function guardar(): void {
     try {
-      if (sala && config)
-        deps.almacen.setItem(CLAVE, JSON.stringify({ sala, red: network.name, config, dejados: [...dejados], hora, ...(instante === null ? {} : { instante }), ...(deGoogle ? { deGoogle } : {}) } satisfies Guardada));
-      else deps.almacen.removeItem(CLAVE);
+      if (sala && config) {
+        const guardada: Guardada = {
+          sala,
+          red: network.name,
+          config,
+          dejados: [...dejados],
+          hora,
+          ...(instante === null ? {} : { instante }),
+          ...(deGoogle ? { deGoogle } : {}),
+        };
+        deps.almacen.setItem(CLAVE, JSON.stringify(guardada));
+      } else deps.almacen.removeItem(CLAVE);
     } catch {
       /* sin almacenamiento, el registro dura lo que la página */
     }
@@ -501,7 +519,13 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
           truncado: false,
         };
         if (pagos) {
+          // La nota del cupón es la del registro: si ya hay pagos con esa nota (otro registro con el mismo nombre escrito,
+          // o este mismo reabierto), se cuentan como de este y no se manda un segundo a quien ya tiene uno. Se dice al abrir.
           const cupones = cuponesEnviados(pagos, c.cuenta, c.evento);
+          if (!primeraLecturaHecha) {
+            primeraLecturaHecha = true;
+            if (cupones.size > 0) avisoCuponesPrevios = true;
+          }
           // La evidencia es para los equipos que están en el panel cuando llega la respuesta, no solo para los de la foto inicial.
           for (const e of lista()) {
             const cupon = cupones.get(e.cuenta);
@@ -568,7 +592,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   /** Bajo el nombre del evento, cómo va a salir: cortado, convertido, o la fecha si lo escrito no se puede usar. */
   function pintarVistaDelEvento(): void {
     const escrito = q<HTMLInputElement>("eq-evento").value;
-    const v = vistaDelEvento(escrito, new Date(deps.ahora()));
+    const v = vistaDelEvento(escrito, new Date(deps.ahora()), sala?.id ?? "");
     q("eq-evento-vista").textContent = v.tipo === "fecha" ? tx("eqEventoAyuda") : fmt(v.tipo === "descartado" ? "eqEventoDescartado" : "eqEventoVista", { nombre: v.nombre });
   }
 
@@ -583,7 +607,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
 
   async function abrir(): Promise<void> {
     // El nombre sale solo: lo escrito, convertido, o la fecha de hoy. Nunca se pide un formato.
-    const evento = nombreDelEvento(q<HTMLInputElement>("eq-evento").value, new Date(deps.ahora()));
+    const escrito = q<HTMLInputElement>("eq-evento").value;
     const cuenta = q<HTMLInputElement>("eq-cuenta").value.trim();
     const elegido = raiz.querySelector<HTMLInputElement>('input[name="eq-modo"]:checked')?.value;
     // Sin cuenta abierta no hay de dónde mandar los cupones: primero se entra, y al volver la cuenta ya está puesta.
@@ -592,14 +616,16 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     // Lo que falta está plegado: se abre para corregirlo.
     if (!esCuenta(cuenta)) q<HTMLDetailsElement>("eq-mas").open = true;
     if (!esCuenta(cuenta)) return aviso(tx(ES_CUENTA.test(cuenta) ? "eqErrCuentaCopiada" : "eqErrCuenta"));
-    const nuevo: ConfigEquipos = { modo: elegido === "cupon" ? "cupon" : "sorteo", evento, cuenta };
     const conGoogle = sesionDeGoogleEs(cuenta);
     q<HTMLButtonElement>("eq-abrir").disabled = true;
     aviso(tx("eqAbriendo"));
     void deps.precargarQr();
     let creada: Sala | null = null;
+    let nuevo: ConfigEquipos | null = null;
     try {
       creada = await deps.crearSala();
+      // El nombre del registro lleva unas letras de la sala cuando sale de la fecha: la nota del cupón es única por registro.
+      nuevo = { modo: elegido === "cupon" ? "cupon" : "sorteo", evento: nombreDelRegistro(escrito, new Date(deps.ahora()), creada.id), cuenta };
       if (!(await deps.configurar(creada, nuevo))) {
         void deps.cerrarSala(creada);
         mensaje = tx("eqErrConfigurar");
@@ -613,11 +639,13 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       avisarError(clave, "sala", e, "#eq-error");
     }
     q<HTMLButtonElement>("eq-abrir").disabled = false;
-    if (!creada) return pintar();
+    if (!creada || !nuevo) return pintar();
     mensaje = "";
     sala = creada;
     config = nuevo;
     deGoogle = conGoogle;
+    avisoCuponesPrevios = false;
+    primeraLecturaHecha = false;
     guardar();
     escuchar(creada);
     pintar();
@@ -670,6 +698,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     ultimaTransaccion = "";
     hora = "";
     instante = null;
+    avisoCuponesPrevios = false;
+    primeraLecturaHecha = false;
     avisos = { pagos: false, leyendo: false, sorteos: false, truncado: false };
     pantalla?.cerrar();
     guardar();
@@ -1000,7 +1030,10 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     q("eq-config").hidden = abierta;
     q("eq-sala").hidden = !abierta;
     const error = q("eq-error");
-    const texto = mensaje || (abierta && avisos.pagos ? tx(textoDePagos()) : "") || (abierta && avisos.sorteos ? tx("eqSorteosNoLeidos") : "");
+    const texto =
+      mensaje ||
+      (abierta && avisos.pagos ? tx(textoDePagos()) : "") ||
+      (abierta && avisos.sorteos ? tx("eqSorteosNoLeidos") : "");
     error.textContent = texto;
     error.hidden = !texto;
     const prog = q("eq-progreso");
@@ -1025,6 +1058,11 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const bloqueado = !!deps.pasarAPrueba && deps.puedePasarAPrueba?.() === false;
     const claveGoogle = deGoogleSinCupones ? "eqGoogleRegistro" : ajena ? "eqGoogleAjena" : "eqGoogleOficial";
     q("eq-google-caja").hidden = !conGoogle;
+    // Si hay cupones de otro registro con este mismo nombre, se dice con una línea y una acción: seguir con este registro.
+    const conCuponesPrevios = abierta && avisoCuponesPrevios;
+    q("eq-antes-caja").hidden = !conCuponesPrevios;
+    q("eq-antes").textContent = conCuponesPrevios ? tx("eqCuponesDeAntes") : "";
+    q("eq-antes-ok").textContent = tx("eqCuponesDeAntesOk");
     q("eq-google").textContent = conGoogle ? [tx(claveGoogle), bloqueado ? tx("modeSwitchBlocked") : ""].filter(Boolean).join(" ") : "";
     q("eq-billetera").hidden = !deps.entrar || deGoogleSinCupones;
     q("eq-billetera").textContent = tx(ajena ? "eqConectarConVarial" : "eqEntrarConVarial");
@@ -1132,6 +1170,11 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   q("eq-billetera").addEventListener("click", () => deps.entrar?.(q("eq-billetera"), true));
   // Entrar con la cuenta del evento abre las billeteras (la lista con Varial), nunca otra ventana de Google.
   q("eq-entrar").addEventListener("click", () => deps.entrar?.(q("eq-entrar"), true));
+  // Confirmado que este registro es otro: se apaga la línea y Dar cupones sigue disponible.
+  q("eq-antes-ok").addEventListener("click", () => {
+    avisoCuponesPrevios = false;
+    pintar();
+  });
   q("eq-prueba").addEventListener("click", () => {
     if (deps.pasarAPrueba) void armarEnPrueba(deps.pasarAPrueba);
   });
@@ -1200,6 +1243,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     // Si lo guardado es de antes de que se guardara el instante, se calcula ahora, una vez.
     instante = hora ? (g.instante ?? instanteDelSorteo(hora, deps.ahora())) : null;
     deGoogle = g.deGoogle === true;
+    // Un registro retomado ya es el mismo: sus cupones cuentan y no se avisa que sean de otro.
+    primeraLecturaHecha = true;
     escuchar(sala);
   }
   pintar();
