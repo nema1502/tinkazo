@@ -142,8 +142,9 @@ describe("la tarjeta de cómo se juega en el stand", () => {
 
   it("el sorteo le avisa a la tarjeta cuando la ronda es del stand", () => {
     const draw = readFileSync(join(process.cwd(), "src/ui/draw.ts"), "utf8");
-    // (Y si juega el motor nuevo y si el show encadena: con el de antes o sin la cadena la ruleta gira una vez, issue 424.)
-    expect(draw).toMatch(/return showGameCard\([^\n]*textoDeEspera, enStand\(\), usePixi\(\), hayCadenaEnElShow\(\)\);/);
+    // (Y si juega el motor nuevo y si el show encadena: con el de antes o sin la cadena la ruleta gira una vez, issue 424.
+    // Al final puede ir el lugar del show, issue #630: la tarjeta no lo muestra en el stand.)
+    expect(draw).toMatch(/return showGameCard\([^\n]*textoDeEspera, enStand\(\), usePixi\(\), hayCadenaEnElShow\(\)(?:, deLugar)?\);/);
     expect(readFileSync(join(process.cwd(), "src/ui/gamecard.ts"), "utf8")).not.toMatch(/ensayo-modo/);
   });
 });

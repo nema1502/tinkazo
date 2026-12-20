@@ -37,11 +37,12 @@ describe("cuándo arranca el show del espectador", () => {
     // En la sala, la tarjeta espera el resultado y no lo grabado. La grabación arranca después del resultado: ya, o con
     // la billetera propia con el toque de Guardar el sorteo, después del anuncio (issue 573). Lo grabado nunca existe antes
     // de que la sala tenga su resultado.
+    // Con los lugares de a uno, la tarjeta es la del lugar del primer show (issue #630, del último al primero).
     expect(draw).toContain(
       "const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, " +
-        "undefined, deAUnoPorElSello ? 1 : undefined);",
+        "undefined, primerLugar, primerLugar !== undefined ? { total: nWinners, yaGanaron: [] } : undefined);",
     );
-    expect(draw).toMatch(/hayResultado\(terminaEn !== null \? \{ terminaEn \} : undefined\);[\s\S]*?if \(graba && !despuesDelShow\) grabando = grabarAparte\(graba, puerta\);[\s\S]*?playGame\(names, winners\.slice\(0, visibles\), beacon, finish, orden, tarjeta, /);
+    expect(draw).toMatch(/hayResultado\(terminaEn !== null \? \{ terminaEn \} : undefined\);[\s\S]*?if \(graba && !despuesDelShow\) grabando = grabarAparte\(graba, puerta\);[\s\S]*?playGame\(names, delShow, beacon, finish, orden, tarjeta, /);
     // Con la billetera propia, la grabación queda esperando su toque antes de que se abra el resultado en grande: la
     // pantalla grande nace con su línea calma.
     // El cuerpo de finish se lee sin sus renglones de comentario: así la expresión no tiene que saltarlos y corre en un

@@ -24,6 +24,9 @@ const h = vi.hoisted(() => ({
   juego: vi.fn(),
   /** El lugar del show que el juego ve al arrancar (`lugarDelShow`, issue 424). */
   lugares: [] as unknown[],
+  /** La lista con la que juega cada show, y el juego (issue #630: sin quienes ya ganaron, salvo la ruleta). */
+  listas: [] as string[][],
+  juegos: [] as unknown[],
   fin: null as null | (() => void),
   unfreeze: vi.fn(),
   fetchRound: vi.fn(),
@@ -31,6 +34,15 @@ const h = vi.hoisted(() => ({
   tarjeta: vi.fn(),
   /** El sello es el de una campaña (`en-curso.ts`). */
   campana: false,
+  /** El resultado en grande (`pantalla.ts`), cada vez que se abre. */
+  grande: vi.fn(),
+  /** Cada vez que se suelta la pantalla completa (`pantalla-completa.ts`). */
+  soltar: vi.fn(),
+  /** La bandera de los premios pagados, y cada vez que se pinta su panel (`pagos-resultado.ts`). */
+  pagos: false,
+  pagosMostrados: vi.fn(),
+  /** Cada vez que se dibuja el QR del comprobante en la página (`qr.ts`). */
+  qr: vi.fn(),
   /** La sala mostró el QR de quien mira (`hayEspectadores`), y a quién le escribe los lugares (`seguirLosLugares`). */
   espectadores: false,
   seguir: vi.fn(),
@@ -72,17 +84,24 @@ vi.mock("./freeze", () => ({
   marcarShow: () => undefined,
   pintarNotaDelJuego: () => undefined,
 }));
-vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
+vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => h.soltar() }));
+vi.mock("../stellar/pagos-bandera", () => ({ pagosActivos: () => h.pagos }));
+vi.mock("./pagos-resultado", () => ({ mostrarPagosDelResultado: () => h.pagosMostrados() }));
 vi.mock("./gamecard", () => ({ CARD_SECONDS: 3.5, showGameCard: (...a: unknown[]) => h.tarjeta(...a) }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
-vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => true }));
+vi.mock("./qr", () => ({
+  pintarQrDelComprobante: async (...a: unknown[]) => {
+    h.qr(...a);
+    return true;
+  },
+}));
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
 vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
 vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
-vi.mock("./pantalla", () => ({ mostrarResultado: () => undefined }));
+vi.mock("./pantalla", () => ({ mostrarResultado: (...a: unknown[]) => h.grande(...a) }));
 vi.mock("../campana/en-curso", async (orig) => ({
   ...(await orig<typeof import("../campana/en-curso")>()),
   esSorteoDeCampana: (raffleId: bigint | undefined) => h.campana && raffleId === 7n,
@@ -103,12 +122,17 @@ vi.mock("./campana-resultado-real", () => ({ alRevelarReal: () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
 vi.mock("../games/engine", () => ({ usePixi: () => true }));
 vi.mock("../games/pixi", () => ({
-  playPixi: async (_g: unknown, _n: unknown, winners: number[], _b: unknown, fin: () => void) => {
+  playPixi: async (g: unknown, nombres: string[], winners: number[], _b: unknown, fin: () => void) => {
     h.fin = fin;
     // Lo que el juego ve al arrancar: el estado de esta carga de módulos (las pruebas los recargan en cada caso).
-    const { lugarDelShow } = await import("../state");
+    const { app, lugarDelShow } = await import("../state");
     h.lugares.push(lugarDelShow());
-    h.juego([...winners]);
+    h.listas.push([...nombres]);
+    h.juegos.push(g);
+    // Los ganadores, traducidos al puesto de la lista sellada: el show de un premio puede ir sin quienes ya ganaron
+    // (issue #630), y su lista es otra. Los nombres de los vectores no se repiten.
+    const sellada = app.frozen?.names ?? [];
+    h.juego(winners.map((w) => sellada.indexOf(nombres[w] ?? "")));
     return true;
   },
 }));
@@ -145,11 +169,18 @@ beforeEach(() => {
   h.drawOnChain.mockReset().mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
   h.juego.mockReset();
   h.lugares = [];
+  h.listas = [];
+  h.juegos = [];
   h.unfreeze.mockReset();
   h.fin = null;
   h.campana = false;
+  h.grande.mockReset();
+  h.soltar.mockReset();
+  h.pagos = false;
+  h.pagosMostrados.mockReset();
   h.espectadores = false;
   h.seguir.mockReset();
+  h.qr.mockReset();
   h.tarjeta.mockReset().mockReturnValue(null);
   h.fetchRound.mockReset().mockResolvedValue({ round: V.quicknet.round, signature: V.quicknet.signature });
   Element.prototype.scrollIntoView = () => undefined;
@@ -205,23 +236,26 @@ describe("la lógica pura de la progresión de lugares", () => {
 });
 
 describe("un sello con tres lugares y un premio por lugar", () => {
-  it("la línea del lugar y la tarjeta dicen el premio del lugar que la sala está viendo", async () => {
+  it("la línea del lugar y la tarjeta dicen el premio del lugar que la sala está viendo, del último al primero (issue #630)", async () => {
     await sellarCon(3, "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro");
     const { draw, siguientePremio } = await import("./draw");
     await draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    // Con premios distintos el primer show es el del lugar 3, con quien lo ganó en el comprobante.
+    expect(h.juego).toHaveBeenCalledWith([P3]);
     h.fin?.();
-    await vi.waitFor(() => expect(cards()).toContain(N1));
-    expect(document.getElementById("lugar-actual")?.textContent).toBe("Lugar 1 de 3: Bici");
-    expect(cards()).toContain("Se lleva: Bici");
+    await vi.waitFor(() => expect(cards()).toContain(N3));
+    expect(document.getElementById("lugar-actual")?.textContent).toBe("Lugar 3 de 3: Libro");
+    expect(cards()).toContain("Se lleva: Libro");
     expect(cards()).not.toContain("Termo");
+    expect(cards()).not.toContain(N1);
     siguientePremio();
     await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P2]));
     h.fin?.();
     await vi.waitFor(() => expect(document.getElementById("lugar-actual")?.textContent).toBe("Lugar 2 de 3: Termo"));
     expect(cards()).toContain("2.º premio: Termo");
-    expect(cards()).not.toContain("#2");
-    expect(cards()).not.toContain("Libro");
+    expect(cards()).toContain("3.er premio: Libro");
+    expect(cards()).not.toContain("Bici");
   });
 
   it("la tarjeta de cómo se juega dice el premio del lugar que se juega, no el de los tres", async () => {
@@ -229,13 +263,15 @@ describe("un sello con tres lugares y un premio por lugar", () => {
     const { draw, siguientePremio } = await import("./draw");
     await draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    // El premio es el sexto argumento de `showGameCard`.
-    expect(h.tarjeta.mock.calls[0]?.[5]).toBe("Bici");
+    // El premio es el sexto argumento de `showGameCard`, y el lugar con su total el último.
+    expect(h.tarjeta.mock.calls[0]?.[5]).toBe("Libro");
+    expect(h.tarjeta.mock.calls[0]?.[12]).toEqual({ lugar: 3, total: 3, yaGanaron: [] });
     h.fin?.();
-    await vi.waitFor(() => expect(cards()).toContain(N1));
+    await vi.waitFor(() => expect(cards()).toContain(N3));
     siguientePremio();
     await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P2]));
     expect(h.tarjeta.mock.calls.at(-1)?.[5]).toBe("Termo");
+    expect(h.tarjeta.mock.calls.at(-1)?.[12]).toEqual({ lugar: 2, total: 3, yaGanaron: [N3] });
   });
 
   it("con un solo premio para todos, la tarjeta dice ese premio entero, como siempre", async () => {
@@ -394,22 +430,22 @@ describe("cada Siguiente premio le dice al juego su lugar (issue 424)", () => {
     const state = await import("../state");
     await draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
-    // El primer show es el de siempre: sin lugar.
-    expect(h.lugares[0]).toBeNull();
+    // El primer show también dice su lugar (issue #630), sin nadie que haya ganado antes.
+    expect(h.lugares[0]).toEqual({ lugar: 1, anteriores: [], total: 3 });
     h.fin?.();
     await vi.waitFor(() => expect(cards()).toContain(N1));
     expect(state.lugarDelShow()).toBeNull();
 
     siguientePremio();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
-    expect(h.lugares[1]).toEqual({ lugar: 2, anteriores: [P1], total: 3 });
+    expect(h.lugares[1]).toEqual({ lugar: 2, anteriores: [P1], total: 3, lugares: [1] });
     h.fin?.();
     await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
     expect(state.lugarDelShow()).toBeNull();
 
     siguientePremio();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
-    expect(h.lugares[2]).toEqual({ lugar: 3, anteriores: [P1, P2], total: 3 });
+    expect(h.lugares[2]).toEqual({ lugar: 3, anteriores: [P1, P2], total: 3, lugares: [1, 2] });
     h.fin?.();
     await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
     expect(state.lugarDelShow()).toBeNull();
@@ -646,5 +682,391 @@ describe("con lugares sin mostrar no se pierde a nadie que ya ganó (issue 529)"
     expect(otraLista()).not.toBe("none");
     newDraw("otraLista");
     expect(h.unfreeze).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Issue #630: con dos o más premios distintos, la sala ve del último lugar al primero, y el lugar 1 (el premio mayor) al
+ * final. El comprobante no cambia: cada tarjeta, la línea del lugar, Ver de nuevo y No está tienen que coincidir con él.
+ */
+const TRES = "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro";
+const DOS = "1.er premio: Bici, 2.º premio: Termo";
+const IGUALES = "1.er premio: Polera, 2.º premio: Polera, 3.er premio: Polera";
+
+/** Sortea lo sellado y muestra `vistos` shows de a uno, cerrando cada uno. */
+async function verShows(vistos: number): Promise<{ m: typeof import("./draw"); app: (typeof import("../state"))["app"] }> {
+  const m = await import("./draw");
+  const { app } = await import("../state");
+  await m.draw();
+  await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+  h.fin?.();
+  await vi.waitFor(() => expect(cards()).not.toBe(""));
+  for (let s = 2; s <= vistos; s++) {
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(s));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(s));
+  }
+  return { m, app };
+}
+
+/** Las tarjetas a la vista: el lugar (desde cero, el de `wn-<k>`), el nombre y lo que dice que se lleva. */
+function tarjetasALaVista(): { k: number; nombre: string; premio: string }[] {
+  return [...document.querySelectorAll<HTMLElement>("#winner-cards .winner-card")].map((c) => {
+    const n = c.querySelector<HTMLElement>(".winner-name");
+    return { k: Number(n?.id.slice(3)), nombre: n?.textContent ?? "", premio: c.querySelector(".winner-prize")?.textContent?.replace(/\s+/g, " ").trim() ?? "" };
+  });
+}
+
+/** Cada tarjeta lleva a quien ganó ese lugar en el comprobante. */
+function coincidenConElComprobante(esperados: readonly number[]): void {
+  for (const t of tarjetasALaVista()) expect(t.nombre, `lugar ${t.k + 1}`).toBe(V.list[esperados[t.k] as number]);
+}
+
+const lineaDelLugar = (): string => document.getElementById("lugar-actual")?.textContent ?? "";
+const botonSiguiente = (): string => (document.getElementById("btn-again-sin") as HTMLButtonElement).textContent ?? "";
+
+describe("del último al primero con premios distintos (issue #630)", () => {
+  it("con tres premios se ven el 3, el 2 y el 1, cada tarjeta con su lugar y su premio, y al final los tres en su lugar", async () => {
+    const { app } = await sellarCon(3, TRES);
+    const m = await import("./draw");
+    await m.draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    expect(h.juego).toHaveBeenLastCalledWith([P3]);
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N3));
+    expect(lineaDelLugar()).toBe("Lugar 3 de 3: Libro");
+    expect(tarjetasALaVista()).toEqual([{ k: 2, nombre: N3, premio: "Se lleva: Libro" }]);
+    expect(botonSiguiente()).toBe("Siguiente: Termo");
+    expect(document.getElementById("again-left")?.textContent).toMatch(/2 de 3/);
+
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P2]));
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaDelLugar()).toBe("Lugar 2 de 3: Termo"));
+    expect(tarjetasALaVista().map((t) => [t.k, t.premio])).toEqual([[1, "2.º premio: Termo"], [2, "3.er premio: Libro"]]);
+    coincidenConElComprobante(ESPERADOS);
+    expect(cards()).not.toContain(N1);
+    expect(botonSiguiente()).toBe("Siguiente: Bici");
+
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    expect(tarjetasALaVista().map((t) => [t.k, t.premio])).toEqual([[0, "1.er premio: Bici"], [1, "2.º premio: Termo"], [2, "3.er premio: Libro"]]);
+    coincidenConElComprobante(ESPERADOS);
+    expect(document.getElementById("lugar-actual")?.style.display).toBe("none");
+    // El comprobante y lo grabado no cambian: el orden de la selección.
+    expect(app.drawn?.winners).toEqual(ESPERADOS);
+    expect(document.getElementById("proof")?.textContent).toContain(`winners=[${ESPERADOS.join(",")}]`);
+  });
+
+  it("con dos premios se ve primero el 2 y al final el 1", async () => {
+    const dos = ESPERADOS.slice(0, 2);
+    h.drawOnChain.mockResolvedValue({ winners: dos, randomness: V.quicknet.randomness, txHash: TX });
+    await sellarCon(2, DOS);
+    const { m, app } = await verShows(1);
+    expect(h.juego).toHaveBeenLastCalledWith([P2]);
+    expect(lineaDelLugar()).toBe("Lugar 2 de 2: Termo");
+    expect(tarjetasALaVista()).toEqual([{ k: 1, nombre: N2, premio: "Se lleva: Termo" }]);
+    expect(botonSiguiente()).toBe("Siguiente: Bici");
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    expect(tarjetasALaVista().map((t) => [t.k, t.premio])).toEqual([[0, "1.er premio: Bici"], [1, "2.º premio: Termo"]]);
+    coincidenConElComprobante(dos);
+  });
+
+  it("con premios iguales, del 1 al 3, como siempre", async () => {
+    await sellarCon(3, IGUALES);
+    const { m } = await verShows(1);
+    expect(h.juego).toHaveBeenLastCalledWith([P1]);
+    expect(lineaDelLugar()).toBe("Lugar 1 de 3: Polera");
+    expect(tarjetasALaVista().map((t) => t.k)).toEqual([0]);
+    expect(botonSiguiente()).toBe("Siguiente: Polera");
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P2]));
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaDelLugar()).toBe("Lugar 2 de 3: Polera"));
+    expect(tarjetasALaVista().map((t) => t.k)).toEqual([0, 1]);
+    coincidenConElComprobante(ESPERADOS);
+  });
+
+  it("con un solo premio para todos, del 1 al 3 y el botón de siempre", async () => {
+    await sellarCon(3, "Una pizza");
+    await verShows(2);
+    expect(h.juego).toHaveBeenLastCalledWith([P2]);
+    expect(tarjetasALaVista().map((t) => t.k)).toEqual([0, 1]);
+    coincidenConElComprobante(ESPERADOS);
+    expect(botonSiguiente()).toBe("Siguiente premio");
+  });
+
+  it("con un solo lugar no hay orden que cambiar", async () => {
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS.slice(0, 1), randomness: V.quicknet.randomness, txHash: TX });
+    await sellarCon(1, "Bici");
+    await verShows(1);
+    expect(h.juego).toHaveBeenLastCalledWith([P1]);
+    expect(tarjetasALaVista()).toEqual([{ k: 0, nombre: N1, premio: "Se lleva: Bici" }]);
+  });
+
+  it("el botón nombra el premio que sigue también en inglés", async () => {
+    await sellarCon(3, TRES);
+    await verShows(1);
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    expect(botonSiguiente()).toBe("Next: Termo");
+    expect(lineaDelLugar()).toBe("Place 3 of 3: Libro");
+    setLang("es");
+  });
+
+  it("Ver de nuevo repite en el orden en que la sala los vio, un show por lugar con su lugar y su premio", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(2);
+    m.verDeNuevo();
+    // Primero el lugar 3, que la sala vio primero, con su premio y sin nadie antes.
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+    expect(h.juego).toHaveBeenLastCalledWith([P3]);
+    expect(h.lugares.at(-1)).toEqual({ lugar: 3, anteriores: [], total: 3 });
+    expect(h.tarjeta.mock.calls.at(-1)?.[5]).toBe("Libro");
+    expect(h.tarjeta.mock.calls.at(-1)?.[12]).toEqual({ lugar: 3, total: 3, yaGanaron: [] });
+    h.fin?.();
+    // Después el lugar 2, sin quien ganó el 3, que la tarjeta nombra en chico.
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(4));
+    expect(h.juego).toHaveBeenLastCalledWith([P2]);
+    expect(h.lugares.at(-1)).toEqual({ lugar: 2, anteriores: [P3], total: 3, lugares: [3] });
+    expect(h.listas.at(-1)).not.toContain(N3);
+    expect(h.tarjeta.mock.calls.at(-1)?.[5]).toBe("Termo");
+    expect(h.tarjeta.mock.calls.at(-1)?.[12]).toEqual({ lugar: 2, total: 3, yaGanaron: [N3] });
+    h.fin?.();
+    // Y nunca el lugar 1, que todavía espera su show. La repetición no revela nada.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.juego).toHaveBeenCalledTimes(4);
+    expect(app.drawn?.revelados).toBe(2);
+    expect(cards()).not.toContain(N1);
+    // Terminada la repetición, Siguiente premio sigue con el lugar 1.
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(5));
+    expect(h.juego).toHaveBeenLastCalledWith([P1]);
+  });
+
+  it("Ver de nuevo con todos vistos repite los tres, del 3 al 1, y la ruleta lleva la medalla de cada lugar", async () => {
+    const { app } = await sellarCon(3, TRES);
+    app.game = "wheel";
+    const { m } = await verShows(3);
+    m.verDeNuevo();
+    for (const [n, ganador, lugar] of [[4, P3, 3], [5, P2, 2], [6, P1, 1]] as const) {
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(n));
+      expect(h.juego).toHaveBeenLastCalledWith([ganador]);
+      expect((h.lugares.at(-1) as { lugar: number }).lugar).toBe(lugar);
+      h.fin?.();
+    }
+    expect(h.lugares.at(-1)).toEqual({ lugar: 1, anteriores: [P3, P2], total: 3, lugares: [3, 2] });
+  });
+
+  it("No está va con el lugar de cada tarjeta, el mismo del comprobante", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(3);
+    const cajas = [...document.querySelectorAll<HTMLElement>("#winner-cards .ausente[data-k]")];
+    expect(cajas).toHaveLength(3);
+    for (const caja of cajas) {
+      const k = Number(caja.dataset.k);
+      const nombre = caja.closest(".winner-card")?.querySelector(".winner-name");
+      expect(nombre?.id).toBe(`wn-${k}`);
+      expect(nombre?.textContent).toBe(V.list[ESPERADOS[k] as number]);
+    }
+    // No está en el lugar 3: sale quien ganó el 3 en el comprobante, con todos los que ganaron fuera de la lista nueva.
+    m.newDraw("ausente", 2);
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+    expect(app.drawn).toBeNull();
+    const quedan = String(h.unfreeze.mock.calls[0]?.[0]).split("\n");
+    for (const n of [N1, N2, N3]) expect(quedan).not.toContain(n);
+  });
+
+  it("mientras faltan lugares no se ofrece No está, aunque se haya visto el 3 antes que el 1", async () => {
+    await sellarCon(3, TRES);
+    await verShows(2);
+    expect(document.querySelectorAll("#winner-cards [data-ausente]")).toHaveLength(0);
+  });
+});
+
+describe("quien ya ganó sale del show siguiente, en todos los juegos (issue #630)", () => {
+  const JUEGOS = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"] as const;
+  for (const juego of JUEGOS) {
+    it(`${juego}: el show del segundo premio que se ve ${juego === "wheel" ? "deja en la rueda, apagado, a quien ya ganó" : "va sin quien ya ganó"}, y gana quien eligió el protocolo`, async () => {
+      const { app } = await sellarCon(3, TRES);
+      app.game = juego;
+      const { m } = await verShows(1);
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+      expect(h.juegos[1]).toBe(juego);
+      // Gana el del protocolo: el lugar 2 del comprobante.
+      expect(h.juego).toHaveBeenLastCalledWith([P2]);
+      const lista = h.listas[1] ?? [];
+      if (juego === "wheel") {
+        // La ruleta lo deja en la rueda, apagado y con la medalla de su lugar: el 3.
+        expect(lista).toEqual(V.list);
+        expect(h.lugares[1]).toEqual({ lugar: 2, anteriores: [P3], total: 3, lugares: [3] });
+      } else {
+        expect(lista).not.toContain(N3);
+        expect(lista).toEqual(V.list.filter((_, i) => i !== P3));
+      }
+      // La tarjeta lo nombra en chico.
+      expect(h.tarjeta.mock.calls.at(-1)?.[12]).toEqual({ lugar: 2, total: 3, yaGanaron: [N3] });
+      // Y en el tercero, sin los dos que ya ganaron.
+      h.fin?.();
+      await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+      expect(h.juego).toHaveBeenLastCalledWith([P1]);
+      if (juego === "wheel") expect(h.lugares[2]).toEqual({ lugar: 1, anteriores: [P3, P2], total: 3, lugares: [3, 2] });
+      else expect(h.listas[2]).toEqual(V.list.filter((_, i) => i !== P2 && i !== P3));
+    });
+  }
+});
+
+describe("cada premio termina en grande (issue #630)", () => {
+  it("Siguiente premio tocado desde el resultado en grande termina otra vez en grande", async () => {
+    await sellarCon(3, TRES);
+    const { m } = await verShows(1);
+    expect(h.grande).not.toHaveBeenCalled();
+    const { marcarSiguienteEnGrande } = await import("./siguiente-en-grande");
+    marcarSiguienteEnGrande();
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(h.grande).toHaveBeenCalledTimes(1));
+  });
+
+  it("tocado desde la página, el resultado queda en la página, como siempre", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1);
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.grande).not.toHaveBeenCalled();
+  });
+});
+
+describe("nada adelanta a los que faltan (issue #630)", () => {
+  const COMPARTIR = ["btn-proof", "btn-copy", "btn-whatsapp", "btn-email"];
+  const aLaVista = (): string[] => COMPARTIR.filter((id) => document.getElementById(id)?.style.display !== "none");
+
+  it("mientras faltan lugares, Compartir, Copiar, WhatsApp y Correo no están, y vuelven cuando se vieron todos", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1);
+    expect(aLaVista()).toEqual([]);
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    expect(aLaVista()).toEqual([]);
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    expect(aLaVista()).toEqual(COMPARTIR);
+    expect(document.getElementById("btn-proof")?.className).toBe("primary");
+  });
+
+  it("el QR del comprobante de la página no está mientras faltan lugares, y vuelve con el último", async () => {
+    await sellarCon(3, TRES);
+    const qr = (): string | undefined => document.getElementById("qr-box")?.style.display;
+    // El comprobante lista a todos los ganadores: con el QR a la vista, quien lo escanea ve antes el premio mayor.
+    const dibujado = async (): Promise<void> => {
+      await vi.waitFor(() => expect(h.qr).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    const { m, app } = await verShows(1);
+    await dibujado();
+    expect(qr()).toBe("none");
+    h.qr.mockClear();
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    await dibujado();
+    expect(qr()).toBe("none");
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    await vi.waitFor(() => expect(qr()).toBe("block"));
+  });
+
+  it("el panel de los premios pagados sale recién con todos vistos", async () => {
+    h.pagos = true;
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(2);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.pagosMostrados).not.toHaveBeenCalled();
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    await vi.waitFor(() => expect(h.pagosMostrados).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("la línea de quienes ya ganaron tiene tope (issue #630)", () => {
+  it("con cinco premios, el último show nombra a los dos últimos que ganaron y cuántos más", async () => {
+    const cinco = V.cases.find((c) => c.k === 5)?.winners ?? [];
+    h.drawOnChain.mockResolvedValue({ winners: cinco, randomness: V.quicknet.randomness, txHash: TX });
+    await sellarCon(5, "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro, 4.º premio: Taza, 5.º premio: Gorra");
+    const { m } = await verShows(4);
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(5));
+    expect(h.juego).toHaveBeenLastCalledWith([cinco[0]]);
+    // La sala vio los lugares 5, 4, 3 y 2: los dos últimos son el 3 y el 2.
+    expect(h.tarjeta.mock.calls.at(-1)?.[12]).toEqual({
+      lugar: 1,
+      total: 5,
+      yaGanaron: [V.list[cinco[2] as number], V.list[cinco[1] as number]],
+      masYaGanaron: 2,
+    });
+  });
+});
+
+describe("Siguiente premio desde la pantalla grande que no puede seguir (issue #630)", () => {
+  it("con el resultado en duda, suelta la pantalla completa", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1);
+    (app.drawn as { noCoincide?: boolean }).noCoincide = true;
+    h.soltar.mockReset();
+    const { marcarSiguienteEnGrande } = await import("./siguiente-en-grande");
+    marcarSiguienteEnGrande();
+    m.siguientePremio();
+    expect(h.soltar).toHaveBeenCalled();
+    expect(h.juego).toHaveBeenCalledTimes(1);
+  });
+
+  it("con otro show en marcha, también", async () => {
+    await sellarCon(3, TRES);
+    const { m } = await verShows(1);
+    m.verDeNuevo();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.soltar.mockReset();
+    const { marcarSiguienteEnGrande } = await import("./siguiente-en-grande");
+    marcarSiguienteEnGrande();
+    m.siguientePremio();
+    expect(h.soltar).toHaveBeenCalled();
+    h.fin?.();
+  });
+});
+
+describe("con una sola persona en juego, gana sola (issue #630)", () => {
+  it("el último premio de tres personas y tres premios no arma un show con quienes ya ganaron", async () => {
+    const state = await sellarCon(3, TRES);
+    const { app } = state;
+    app.frozen = { ...(app.frozen as object), names: ["Ana Rojas", "Beto Mamani", "Carla Quispe"] } as never;
+    app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [2, 0, 1], revelados: 2 } as never;
+    const m = await import("./draw");
+    m.siguientePremio();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    // Sin juego ni tarjeta: no hay con quién competir, y quien ya ganó no vuelve.
+    expect(h.juego).not.toHaveBeenCalled();
+    expect(h.tarjeta).not.toHaveBeenCalled();
   });
 });

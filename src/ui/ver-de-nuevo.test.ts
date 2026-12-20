@@ -155,6 +155,45 @@ describe("ver de nuevo con otro juego", () => {
     }
   });
 
+  it("con premios distintos repite en el orden en que la sala los vio, un show por lugar y sin quienes ya ganaron (issue #630)", async () => {
+    const { app } = await import("../state");
+    const { verDeNuevo } = await import("./draw");
+    const nombres = ["Ana", "Beto", "Carla", "Dani", "Eva"];
+    app.frozen = { names: nombres, listHash: "00".repeat(32), ts: 1, at: "", prize: "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro", round: 777, raffleId: 5n } as never;
+    app.game = "race";
+    // El lugar 3 lo ganó Eva, el 2 Ana y el 1 Carla. La sala los ve del 3 al 1.
+    const shows = {
+      1: [[nombres, [4]]],
+      2: [[nombres, [4]], [["Ana", "Beto", "Carla", "Dani"], [0]]],
+      3: [[nombres, [4]], [["Ana", "Beto", "Carla", "Dani"], [0]], [["Beto", "Carla", "Dani"], [1]]],
+    } as const;
+    for (const revelados of [1, 2, 3] as const) {
+      app.drawn = { beacon: BEACON, winners: [2, 0, 4], revelados } as never;
+      h.juego.mockReset();
+      verDeNuevo();
+      const esperados = shows[revelados];
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(esperados.length));
+      esperados.forEach(([lista, ganador], j) => expect(h.juego.mock.calls[j], `revelados ${revelados}, show ${j + 1}`).toEqual([[...lista], [...ganador], 777]));
+      // La repetición terminó: se puede volver a ver.
+      await vi.waitFor(() => expect((document.getElementById("btn-replay") as HTMLButtonElement).disabled).toBe(false));
+    }
+  });
+
+  it("con una sola persona en juego, ese premio gana sola: sin show con quienes ya ganaron (issue #630)", async () => {
+    const { app } = await import("../state");
+    const { verDeNuevo } = await import("./draw");
+    app.frozen = { names: ["Ana", "Beto", "Carla"], listHash: "00".repeat(32), ts: 1, at: "", prize: "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro", round: 777, raffleId: 5n } as never;
+    app.drawn = { beacon: BEACON, winners: [2, 0, 1], revelados: 3 } as never;
+    app.game = "race";
+    verDeNuevo();
+    await vi.waitFor(() => expect((document.getElementById("btn-replay") as HTMLButtonElement).disabled).toBe(false));
+    // El lugar 3 (Beto) con los tres y el 2 (Ana) sin Beto. El 1 (Carla) queda sola: no hay juego.
+    expect(h.juego.mock.calls).toEqual([
+      [["Ana", "Beto", "Carla"], [1], 777],
+      [["Ana", "Carla"], [0], 777],
+    ]);
+  });
+
   it("un show a la vez: mientras uno corre, otro toque no monta un segundo", async () => {
     await prepararEstado();
     // El primer juego no termina hasta que se lo diga la prueba.

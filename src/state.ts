@@ -126,6 +126,11 @@ export interface LugarDelShow {
   anteriores: readonly number[];
   /** De cuántos lugares es el sorteo, para la placa («Premio 1 de 3»). */
   total?: number;
+  /**
+   * El lugar (desde 1) de cada uno de `anteriores`, en el mismo orden: la medalla de la ruleta lleva ese número. Con el
+   * orden del último al primero (issue #630) quien ya ganó tiene un lugar mayor que el del show. Sin esto, 1, 2 y así.
+   */
+  lugares?: readonly number[];
 }
 let lugarEnShow: LugarDelShow | null = null;
 export function setLugarDelShow(v: LugarDelShow | null): void {

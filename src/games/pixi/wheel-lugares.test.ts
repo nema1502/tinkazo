@@ -183,6 +183,27 @@ describe("el plan de cada giro", () => {
     expect(rondas).toBe(720);
   });
 
+  it("del último al primero (issue #630): quienes ganaron los lugares de después quedan tomados y la rueda nunca se traba en su gajo", () => {
+    // Con premios distintos la sala ve el lugar 3, después el 2 y al final el 1: en el show del lugar k quedan tomados los
+    // ganadores de los lugares mayores que k, que ya se vieron.
+    const gen = sembrar(630);
+    for (const n of [4, 5, 18, 60]) {
+      const rueda = ruedaDe(n);
+      for (let i = 0; i < 80; i++) {
+        const ronda = hex(gen);
+        const w = ganadores(ronda, n, 3);
+        for (const lugar of [2, 1]) {
+          const tomados = new Set(w.slice(lugar));
+          const g = planGiro({ rng: azarDelLugar(ronda, lugar), rueda, ganador: w[lugar - 1] as number, tomados });
+          const caso = `n ${n} lugar ${lugar} ronda ${ronda.slice(0, 8)}`;
+          expect(gajoTomado(rueda, Math.floor(flecha(g, g.tiempos.hold)), tomados), caso).toBe(false);
+          expect(personasDe(rueda, unidadDe(rueda, Math.floor(flecha(g, g.tiempos.lock))))).toContain(w[lugar - 1]);
+          expect(g.ganador).toBe(w[lugar - 1]);
+        }
+      }
+    }
+  });
+
   it("la misma ronda da los mismos giros, y cada premio tiene su azar", () => {
     const ronda = "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829";
     const a = show(ronda, 18, 3);

@@ -136,7 +136,9 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   // Un Siguiente premio del sorteo normal: un show de un premio que gira con el azar de su lugar y muestra con su
   // medalla a quienes ya ganaron, que no se nombran.
   const lugarShow = lugarDelShow();
-  const siguiente = giros === 1 && lugarShow && lugarShow.lugar >= 2 ? lugarShow : null;
+  // Desde el segundo show de un sorteo de a un premio: con el orden del último al primero (issue #630) el primer show es de
+  // un lugar mayor que 1 y no tiene a nadie que ya ganó, así que gira con el azar del estadio, como siempre.
+  const siguiente = giros === 1 && lugarShow && lugarShow.anteriores.length > 0 ? lugarShow : null;
   const anteriores = siguiente ? siguiente.anteriores.filter((i, j, a) => i !== winnerIdx && i >= 0 && i < n && a.indexOf(i) === j) : [];
   /** Hay marcas, medallas o gajos apagados: la cadena, o un Siguiente premio con quienes ya ganaron. */
   const conMarcas = giros > 1 || anteriores.length > 0;
@@ -198,7 +200,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   const anterioresSet = new Set(anteriores);
   /** El número de premio de quien ya ganó o gana en este show: el de su medalla. */
   const numeroDe = new Map<number, number>();
-  anteriores.forEach((p, j) => numeroDe.set(p, j + 1));
+  // La medalla lleva el lugar de quien ganó (`lugares`), que con el orden del último al primero no es su turno de show.
+  anteriores.forEach((p, j) => {
+    const k = siguiente ? siguiente.anteriores.indexOf(p) : -1;
+    numeroDe.set(p, (k >= 0 ? siguiente?.lugares?.[k] : undefined) ?? j + 1);
+  });
   if (giros > 1) vueltas.forEach((W) => numeroDe.set(W.plan.ganador, W.k + 1));
   /** Si la persona `p` ya ganó a esta altura del show: antes de este show, o en un giro con su marca. */
   const ganoYa = (p: number): boolean => anterioresSet.has(p) || vueltas.some((W) => W.didMarca && W.plan.ganador === p);

@@ -7,7 +7,7 @@ import { gsap } from "gsap";
 import { avatarColor } from "../../avatar";
 import { $ } from "../../dom";
 import { T, getLang, setPickSeed, t } from "../../i18n";
-import { LCOLORS, anotarGolpe, auditaCon, drawAvatar, largoNominal, paceFactor, paraCompartir, params, skipMotion, takeShowGate, type Beacon } from "../../state";
+import { LCOLORS, anotarGolpe, app as estado, auditaCon, drawAvatar, largoNominal, lugarDelShow, paceFactor, paraCompartir, params, skipMotion, takeShowGate, type Beacon } from "../../state";
 import { musicBreath, musicCue, startMusic, stopMusic, type MusicStyle } from "../../music";
 import { beep, callarEfectos, note } from "../../sound";
 import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
@@ -19,7 +19,7 @@ import { guardiaNombre, meter } from "./encuadre";
 import { GOLPE_GANADOR, vibrar } from "../../vibrar";
 import { enStand } from "../../ensayo-modo";
 import { esResultadoDeTurnos } from "../../modos/turnos";
-import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel } from "./stage-cartel";
+import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel, premioDelCartel, premioEnRenglones } from "./stage-cartel";
 import { rotuloDelPanel } from "./rotulo";
 import { CHIP_SCALE, LEGIBLE, escalaChipLegible, letraMinima, seLee } from "./letra";
 import { ajusteGanador, ENTRADA_RELATOR, nombreDeLaFicha, sobrepasoRelator } from "./ganador-altura";
@@ -1006,6 +1006,9 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     if (vista) cleaners.push(() => vista.soltar());
     const all = winnerNames(names, winners);
     textoGanador = nombreDeLaFicha(all);
+    // El show de un solo lugar con un premio por lugar (issue #630): el cartel dice quién gana y qué se lleva. En los
+    // demás, nada, y el cartel queda como siempre.
+    const premioDelShow = premioDelCartel(estado.frozen?.prize ?? "", lugarDelShow()?.lugar);
     /** El modo del sorteo, fijo para toda la corona: el tope de nombres del cartel depende de él. */
     const deTurnos = esResultadoDeTurnos();
     /** Cuándo entra cada premio después del primero, en segundos de la corona. */
@@ -1044,6 +1047,13 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       const nameTexts = lines.map((n, i) =>
         text(conCara(i) ? `${i + 1}. ${n}` : n, { fontSize: talla(i), fontWeight: "900", fill: INK }),
       );
+      // Debajo del nombre, en más chico: Se lleva: Parlante. Solo con un ganador, fuera del stand y de un orden. Nunca más
+      // chico que la letra que se lee en el cartel (`letraMinima`, la regla del celular parado).
+      const tallaPremio = Math.max(30 * k * (compartir ? 1.2 : 1), letraMinima(k, true));
+      const premioTx = premioDelShow && big && !deTurnos && !enStand()
+        ? text(`${t("winsPrize")} ${premioDelShow}`, { fontSize: tallaPremio, fontWeight: "800", fill: INK })
+        : null;
+      const altoPremio = (): number => (premioTx ? premioTx.height + 8 * k : 0);
       const cara = (i: number): number => (conCara(i) ? talla(i) * 1.1 : 0);
       const hueco = (i: number): number => (conCara(i) ? cara(i) + 12 * k : 0);
       const altos = filasCorona(lines.length, k);
@@ -1051,7 +1061,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // tiene que entrar en la pantalla: en un celular de 390 rebotaba a 414 y se cortaba contra los dos costados. Su ancho
       // máximo sale de ahí (y no del 86 % de la pantalla de antes), descontando su sombra y lo que da el giro.
       const REBOTE = 1.2;
-      const phAprox = 12 * k + title.height + 6 * k + altos.reduce((a, h) => a + h, 0) + 20 * k;
+      const phAprox = 12 * k + title.height + 6 * k + altos.reduce((a, h) => a + h, 0) + altoPremio() + 20 * k;
       const pwMaxDe = (ph: number): number => Math.min(sw() * 0.86, (sw() - 4 - 12 * k) / REBOTE - 0.12 * ph);
       let pwMax = pwMaxDe(phAprox);
       // Con una cara al costado el nombre tiene ~175 px en un celular de 390 y ~160 en uno de 360: una palabra de diez
@@ -1119,18 +1129,32 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // escala puesta: multiplicarlos otra vez por `scale` dejaba el cartel angosto y bajo para el nombre achicado, y el
       // nombre se salía por el costado y por abajo.
       if (big && nameTexts[0]) altos[0] = Math.max(altos[0] ?? 0, nameTexts[0].height + 6 * k);
-      const innerW = Math.max(title.width, ...nameTexts.map((x, i) => x.width + hueco(i)));
+      // El premio entra en el ancho del nombre: si es largo va en dos renglones, sin bajar de la letra que se lee, y si ni así
+      // entra se corta con puntos suspensivos (`premioEnRenglones`). Nunca agranda el cartel más allá de la pantalla.
+      if (premioTx) {
+        const maxP = pwMax - (caraArriba ? 56 : 132) * k;
+        const medirP = (s: string): number => {
+          premioTx.text = s;
+          return premioTx.width;
+        };
+        const a = premioEnRenglones(premioTx.text, maxP, medirP, Math.min(1, letraMinima(k, true) / tallaPremio));
+        premioTx.text = a.lineas.join("\n");
+        premioTx.style.lineHeight = tallaPremio * 1.08;
+        premioTx.scale.set(a.escala);
+        letraDelCartel = Math.min(letraDelCartel, tallaPremio * a.escala);
+      }
+      const innerW = Math.max(title.width, ...nameTexts.map((x, i) => x.width + hueco(i)), premioTx?.width ?? 0);
       const lado0 = CARA_ARRIBA * k;
       // Con la cara arriba, «GANA» va a su lado y el cartel es tan ancho como lo más ancho de las dos filas.
       const pw = (caraArriba ? Math.max(innerW, lado0 + 14 * k + title.width) : innerW) + (big && !caraArriba ? 132 : 56) * k;
       const lineH = altos[0] ?? 60 * k;
       // «GANA» es lo principal de la sala (48 px en 1080): los nombres arrancan debajo de él, no encima.
       const arriba = 12 * k + (caraArriba ? Math.max(title.height, lado0) : title.height) + 6 * k;
-      const ph = arriba + altos.reduce((a, h) => a + h, 0) + 20 * k;
+      const ph = arriba + altos.reduce((a, h) => a + h, 0) + altoPremio() + 20 * k;
       // En un celular parado el relator ocupa hasta tres renglones: el cartel le deja ese lugar.
       if (nombres > 1 && 12 * k + ph > sh() - bottom() - (portrait() ? 110 : 8) * k) {
         tope = nombres - 1;
-        for (const tx of [title, ...nameTexts]) tx.destroy();
+        for (const tx of [title, ...nameTexts, ...(premioTx ? [premioTx] : [])]) tx.destroy();
         build();
         return;
       }
@@ -1181,6 +1205,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         plate.addChild(fila);
         renglones.push(fila);
       });
+      if (premioTx) {
+        premioTx.position.set(x0, y + 4 * k);
+        plate.addChild(premioTx);
+      }
       plate.position.set(sw() / 2, centroCartel(ph, k, sh(), portrait()));
       tl.clear();
       tl.fromTo(flash, { alpha: 0.9 }, { alpha: 0, duration: 0.5, ease: "power2.out" }, 0)
@@ -1193,7 +1221,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         const b = bgp.getBounds();
         return b.width > 0 && b.height > 0 ? { x: b.x, y: b.y, w: b.width, h: b.height } : null;
       };
-      nombreListo = () => !!fondoGanador() && nameTexts.every((tx) => {
+      nombreListo = () => !!fondoGanador() && [...nameTexts, ...(premioTx ? [premioTx] : [])].every((tx) => {
         const m = tx.getGlobalTransform();
         return tx.getGlobalAlpha() > 0 && Number(tx.style.fontSize) * Math.hypot(m.c, m.d) >= letraDelCartel - 0.5;
       });
