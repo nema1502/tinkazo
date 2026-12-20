@@ -170,8 +170,8 @@ function botonDe(paso: Paso): HTMLButtonElement | null {
     case 3:
       return $<HTMLButtonElement>("btn-draw");
     case 2: {
-      // Con la herramienta por momentos, en la lista y en los premios lo que sigue es Seguir: la tecla de sellar todavía
-      // no está a la vista (`momentos/momentos.ts`). En todo listo, y sin la bandera, la tecla de siempre.
+      // Con la herramienta por momentos, en la hoja del celular lo que sigue es Seguir: la tecla de sellar todavía no está a
+      // la vista (`momentos/momentos.ts`). En la mesa, y sin la bandera, la tecla de siempre.
       const delMomento = botonDelMomento();
       if (delMomento !== undefined) return delMomento;
       return $<HTMLButtonElement>("btn-freeze");
@@ -333,7 +333,7 @@ const conMayuscula = (detalle: string): string => detalle.replace(/^\p{Ll}/u, (c
 
 /**
  * La línea de la barra: "Paso 3 de 4: la lista ya está cerrada". Con la herramienta por momentos hay una sola cuenta de pasos,
- * la de los momentos (#626, parte 5): antes de sellar dice el momento con sus palabras ("Paso 2 de 3: ¿Qué se sortea?"), y
+ * la de los momentos (#626, parte 5): antes de sellar dice el momento con sus palabras ("Paso 2 de 2: Tu sorteo"), y
  * después, el detalle sin número de paso, como en el stand.
  */
 const linea = (s: Toca, detalle = s.detalle): string => {

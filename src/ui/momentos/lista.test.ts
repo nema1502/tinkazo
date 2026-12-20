@@ -50,6 +50,7 @@ afterEach(() => {
   delete document.body.dataset.ficha;
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const DIEZ = ["Ana Quispe", "Beto Rojas", "Carla Suarez", "Diego Flores", "Elena Condori", "Franco Ibanez", "Gina Vargas", "Hugo Apaza", "Ines Tapia", "Juan Choque"];
@@ -89,13 +90,14 @@ describe("la lista por momentos, con la lista de verdad", () => {
     expect($("varias-panel").hidden).toBe(false);
   });
 
-  it("Agregar un nombre se ve desde el primer nombre y baja de renglón como siempre", async () => {
+  it("Escribir otro se ve desde el primer nombre y baja de renglón como siempre", async () => {
     await montar();
     expect(seVe("btn-otro-nombre")).toBe(false);
     escribir("Ana Quispe");
     const otro = $<HTMLButtonElement>("btn-otro-nombre");
     expect(seVe("btn-otro-nombre")).toBe(true);
-    expect(otro.textContent).toBe("Agregar un nombre");
+    expect(otro.textContent).toBe("Escribir otro");
+    expect(otro.getAttribute("aria-label")).toBe("Escribir otro nombre");
     otro.click();
     expect(ta().value).toBe("Ana Quispe\n");
     expect(document.activeElement).toBe(ta());
@@ -135,27 +137,77 @@ describe("la lista por momentos, con la lista de verdad", () => {
     $("btn-varias").click();
     expect($("varias-panel").hidden).toBe(false);
     expect(momentos?.botonDelMomento()).toBeNull();
-    momentos?.irAlMomento("premios");
-    expect(momentos?.momentoActual()).toBe("premios");
+    momentos?.irAlMomento("mesa");
+    expect(momentos?.momentoActual()).toBe("mesa");
     expect($("varias-panel").hidden).toBe(true);
     expect($("btn-varias").getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("en el celular, al pegar con Pegar lista el foco pasa a Pasar a los premios y se dice una sola vez cuántos entraron", async () => {
+  it("en el celular, pegar una lista limpia con Pegar lista salta solo a la mesa: el foco va a su título y se dice una vez", async () => {
     comoUnCelular(DIEZ.join("\n"));
     await montar();
     const pegar = $("btn-pegar");
     pegar.focus();
     pegar.click();
-    await vi.waitFor(() => expect(document.activeElement).toBe($("momento-lista-seguir")));
-    expect(seVe("btn-pegar")).toBe(false);
-    // El botón de seguir sigue apagado con `disabled` cuando falta algo: acá alcanza y se puede tocar.
-    expect($<HTMLButtonElement>("momento-lista-seguir").disabled).toBe(false);
+    await vi.waitFor(() => expect(momentos?.momentoActual()).toBe("mesa"));
+    expect(document.activeElement).toBe($("momento-mesa-t"));
+    expect(location.hash).toBe("#mesa");
     const aviso = $("sig-aviso");
-    expect(aviso.textContent).toBe("Entraron 10 nombres");
+    expect(aviso.textContent).toBe("Entraron 10 nombres. Tu sorteo");
     aviso.textContent = "";
     momentos?.refrescarMomentos();
     expect(aviso.textContent).toBe("");
+  });
+
+  it("en el celular, después del salto solo Sellar no responde un momento: el segundo toque sobre el mismo lugar no sella", async () => {
+    let ahora = 1_000;
+    vi.spyOn(performance, "now").mockImplementation(() => ahora);
+    comoUnCelular(DIEZ.join("\n"));
+    await montar();
+    $("btn-pegar").click();
+    await vi.waitFor(() => expect(momentos?.momentoActual()).toBe("mesa"));
+    const tecla = $("btn-freeze");
+    const sellos = vi.fn();
+    tecla.addEventListener("click", sellos);
+    // El dedo que tocó Pegar lista vuelve a tocar: cae en Sellar, en el mismo lugar. Con Enter llega igual, como un click.
+    ahora += 300;
+    tecla.click();
+    tecla.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+    expect(sellos).not.toHaveBeenCalled();
+    ahora += 400;
+    tecla.click();
+    expect(sellos).toHaveBeenCalledTimes(1);
+  });
+
+  it("con Seguir la persona eligió ir a la mesa: Sellar responde enseguida", async () => {
+    vi.spyOn(performance, "now").mockImplementation(() => 1_000);
+    await montar();
+    escribir("Ana Quispe\nBeto Rojas");
+    $("momento-lista-seguir").click();
+    expect(momentos?.momentoActual()).toBe("mesa");
+    const sellos = vi.fn();
+    $("btn-freeze").addEventListener("click", sellos);
+    $("btn-freeze").click();
+    expect(sellos).toHaveBeenCalledTimes(1);
+  });
+
+  it("en el celular, una lista escrita a mano se queda en la hoja, con Seguir con 2 personas", async () => {
+    await montar();
+    escribir("Ana Quispe\nBeto Rojas");
+    expect(momentos?.momentoActual()).toBe("lista");
+    expect($("momento-lista-seguir").textContent).toBe("Seguir con 2 personas");
+    expect(seVe("momento-lista-seguir")).toBe(true);
+    $("momento-lista-seguir").click();
+    expect(momentos?.momentoActual()).toBe("mesa");
+  });
+
+  it("con un solo nombre, Pegar lista sigue siendo la de color: la mesa todavía no está", async () => {
+    await montar();
+    escribir("Ana Quispe");
+    expect(seVe("btn-pegar")).toBe(true);
+    expect($("btn-pegar").classList.contains("primary")).toBe(true);
+    expect(seVe("momento-lista-seguir")).toBe(false);
+    expect($("momento-lista-t").textContent).toBe("1 persona");
   });
 
   it("si el foco quedó en Desde Luma o un archivo (la ventana de importar lo devuelve ahí), con la lista cargada pasa a Seguir", async () => {

@@ -63,6 +63,7 @@ import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar
 import { campanasActivo } from "./campana/bandera";
 import { aplicarFichaMomentos } from "./ui/momentos/bandera";
 import { llevarATodoListo, momentoDelHash, montarMomentos } from "./ui/momentos/momentos";
+import { iniciarMovimiento } from "./ui/movimiento";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
 
@@ -76,7 +77,9 @@ if (params.get("lavado") === "1") document.documentElement.dataset.lavado = "1";
 
 // La herramienta por momentos (#626): con `?ficha=momentos`, recordado en la pestaña, o con `VITE_FICHA_MOMENTOS=1`
 // al construir, la página lleva `data-ficha="momentos"`. Apagada por defecto: sin el parámetro no toca nada.
-aplicarFichaMomentos();
+// El movimiento de la herramienta (#626): las escuchas del toque y del corte, solo con la bandera, así sin ella la página no
+// suma ninguna escucha. Con `?instant=1` o `?movimiento=0`, nada se mueve.
+if (aplicarFichaMomentos()) iniciarMovimiento();
 
 // De qué enlace se llegó (`?o=aula`, `?o=video`…), para el contador del embudo (src/contar.ts).
 recordarOrigen();

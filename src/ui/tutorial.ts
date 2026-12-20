@@ -85,10 +85,11 @@ export function ponerPasosDelTutorial(): void {
   if (cuarta) cuarta.hidden = tres;
 }
 
-/** El paso en que está la persona: con los momentos, el del momento a la vista (la lista, los premios o todo listo). */
+/** El paso en que está la persona: con los momentos, el del momento a la vista (la hoja o la mesa). */
 function pasoDelTutorial(): number {
   const momento = document.querySelector<HTMLElement>("#sec-participants .ficha-hoja[data-momento]")?.dataset.momento;
-  const paso = momento === "lista" ? 1 : momento === "premios" ? 2 : momento === "listo" ? 3 : pasoActual();
+  // La mesa (Tu sorteo) es el paso 2, Armá tu sorteo. Sellar y sortear es el 3, que cuenta la barra de siempre.
+  const paso = momento === "lista" ? 1 : momento === "mesa" && pasoActual() <= 2 ? 2 : momento === "premios" ? 2 : momento === "listo" ? 3 : pasoActual();
   return Math.min(paso, totalDeTarjetas());
 }
 

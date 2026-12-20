@@ -103,8 +103,9 @@ describe("C\u00f3mo se usa por momentos", () => {
       return css.slice(i, css.indexOf("}", i));
     };
     const m = 'body[data-ficha="momentos"][data-mapa="1"]';
-    // 1 la lista (Pegar lista, como siempre), 2 los premios (su Seguir), 3 sellar y sortear: la tecla de sellar y la de sortear.
-    expect(regla(`${m} #momento-premios-seguir::before`)).toContain('content: "2"');
+    // 1 la hoja (Pegar lista, como siempre), 2 la mesa (el primer renglón de los premios), 3 sellar y sortear: la tecla de sellar
+    // y la de sortear.
+    expect(regla(`${m} #momento-premios-filas > li:first-child::before`)).toContain('content: "2"');
     expect(regla(`${m} #btn-freeze::before`)).toContain('content: "3"');
     expect(regla(`${m} #btn-draw::before`)).toContain('content: "3"');
     // No hay cuarta tarjeta: el 4 de siempre no está.

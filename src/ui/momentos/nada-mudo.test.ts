@@ -8,9 +8,9 @@ import type { LecturaDeMomentos } from "./momentos";
  * La herramienta por momentos no se queda muda (#626, parte 8): lo que se toca siempre dice algo o lleva a algún lado.
  *
  * - Pasar a Oficial desde Opciones, cuando no se puede, dice por qué a la vista, no en el cuadro de siempre escondido.
- * - La vuelta al registro de equipos también está en el menú para traer nombres de la lista, no solo en todo listo.
+ * - La vuelta al registro de equipos también está en el menú para traer nombres de la lista, no solo en la mesa.
  * - El atrás del navegador con la lista ya sellada dice que lo armado no se cambia.
- * - Al llegar a los premios con algo que frena, el anuncio dice qué frena: Seguir apagado no se alcanza con Tab.
+ * - Con algo que frena en los premios, la línea junto a la tecla lo dice antes del toque, y la tecla no sella.
  * - Mover el primer premio para arriba, o el último para abajo, dice que ya está en el borde.
  *
  * Con la página de verdad (`index.html`). Lo que la página sabe del sorteo se le pasa armado, como en `momentos.test.ts`.
@@ -39,9 +39,9 @@ async function montar(): Promise<typeof import("./momentos")> {
   return m;
 }
 
-const aTodoListo = (): void => {
-  $("momento-lista-seguir").click();
-  $("momento-premios-seguir").click();
+/** Con diez nombres, en el celular, la mesa ya es lo que se ve: se pide igual, como al llegar desde la hoja. */
+const aLaMesa = (): void => {
+  modulo?.irAlMomento("mesa");
 };
 
 beforeEach(() => {
@@ -72,14 +72,14 @@ describe("Pasar a Oficial desde Opciones", () => {
       boton.after(aviso);
     });
     modulo = await montar();
-    aTodoListo();
+    aLaMesa();
     $("momento-opciones").click();
     expect(seVe("momento-op-oficial")).toBe(true);
     $("momento-op-oficial").click();
     expect($("momento-opciones-menu").hasAttribute("open")).toBe(false);
     const aviso = $("sellar-oficial-aviso");
     expect(aviso.closest("#mas-opciones")).toBeNull();
-    expect($("momento-listo").contains(aviso)).toBe(true);
+    expect($("momento-mesa").contains(aviso)).toBe(true);
     expect(aviso.closest("[hidden]")).toBeNull();
     // Al desmontar, vuelve a su lugar de siempre, pegado al botón.
     modulo.desmontarMomentos();
@@ -122,21 +122,22 @@ describe("la vuelta al registro de equipos desde la lista", () => {
 });
 
 describe("el atrás del navegador con la lista sellada", () => {
-  it("no queda mudo: dice que lo armado ya no se cambia, y se queda en todo listo", async () => {
+  it("no queda mudo: dice que lo armado ya no se cambia, y se queda en la mesa", async () => {
     await preparar();
     modulo = await montar();
-    aTodoListo();
+    aLaMesa();
     estado = { ...estado, sellada: true };
     modulo.refrescarMomentos();
     $("sig-aviso").textContent = "";
-    history.replaceState({ momento: "premios", desde: "lista" }, "", "#premios");
-    dispatchEvent(new PopStateEvent("popstate", { state: { momento: "premios", desde: "lista" } }));
-    expect(modulo.momentoActual()).toBe("listo");
+    history.replaceState({ momento: "lista", desde: null }, "", "#lista");
+    dispatchEvent(new PopStateEvent("popstate", { state: { momento: "lista", desde: null } }));
+    expect(modulo.momentoActual()).toBe("mesa");
     expect($("sig-aviso").textContent).toBe("La lista ya está sellada y no se puede cambiar.");
     // Con el resultado a la vista, lo mismo.
     estado = { ...estado, sellada: false, revelado: true };
     modulo.refrescarMomentos();
     $("sig-aviso").textContent = "";
+    history.replaceState(null, "", "#ta");
     dispatchEvent(new PopStateEvent("popstate", { state: null }));
     expect($("sig-aviso").textContent).toBe("La lista ya está sellada y no se puede cambiar.");
   });
@@ -144,19 +145,21 @@ describe("el atrás del navegador con la lista sellada", () => {
   it("sin sello, el atrás sigue llevando al momento de esa entrada, sin ese aviso", async () => {
     await preparar();
     modulo = await montar();
-    aTodoListo();
-    history.replaceState({ momento: "premios", desde: "lista" }, "", "#premios");
-    dispatchEvent(new PopStateEvent("popstate", { state: { momento: "premios", desde: "lista" } }));
-    expect(modulo.momentoActual()).toBe("premios");
+    aLaMesa();
+    history.replaceState({ momento: "lista", desde: null }, "", "#lista");
+    dispatchEvent(new PopStateEvent("popstate", { state: { momento: "lista", desde: null } }));
+    expect(modulo.momentoActual()).toBe("lista");
     expect($("sig-aviso").textContent).not.toContain("sellada");
   });
 });
 
-describe("al llegar a los premios con algo que frena", () => {
-  it("el anuncio dice dónde está y qué frena, porque Seguir apagado no se alcanza con Tab", async () => {
+describe("con algo que frena en los premios", () => {
+  it("la línea junto a la tecla lo dice antes del toque, la tecla queda apagada y un toque lleva al renglón que frena", async () => {
     await preparar();
+    const sellar = vi.fn();
+    $("btn-freeze").addEventListener("click", sellar);
     modulo = await montar();
-    $("momento-lista-seguir").click();
+    aLaMesa();
     const filas = (): HTMLInputElement[] => [...document.querySelectorAll<HTMLInputElement>("#momento-premios-filas input")];
     const escribir = (i: number, v: string): void => {
       const f = filas()[i] as HTMLInputElement;
@@ -166,15 +169,17 @@ describe("al llegar a los premios con algo que frena", () => {
     escribir(0, "Bici");
     $("momento-otro-premio").click();
     escribir(1, "");
-    expect($<HTMLButtonElement>("momento-premios-seguir").disabled).toBe(true);
-    $("momento-premios-volver").click();
-    expect(modulo.momentoActual()).toBe("lista");
-    // Volver deshace la entrada de Seguir con el atrás del navegador, que llega un rato después: se espera a que llegue.
-    await vi.waitFor(() => expect(location.hash).toBe("#sortear"));
-    $("sig-aviso").textContent = "";
-    $("momento-lista-seguir").click();
-    expect(modulo.momentoActual()).toBe("premios");
-    expect($("sig-aviso").textContent).toContain("Falta escribir el premio 2");
+    expect($("momento-premios-freno").textContent).toBe("Falta escribir el premio 2.");
+    expect($("btn-freeze").getAttribute("aria-disabled")).toBe("true");
+    expect($("btn-freeze").getAttribute("aria-describedby")).toContain("momento-premios-freno");
+    $("btn-freeze").click();
+    expect(sellar).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe($("momento-premio-2"));
+    escribir(1, "Gorra");
+    expect($("momento-premios-freno").textContent).toBe("");
+    expect($("btn-freeze").hasAttribute("aria-disabled")).toBe(false);
+    $("btn-freeze").click();
+    expect(sellar).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -182,7 +187,7 @@ describe("mover un premio contra el borde", () => {
   it("con las flechas, el primero para arriba y el último para abajo dicen que ya están en el borde", async () => {
     await preparar();
     modulo = await montar();
-    $("momento-lista-seguir").click();
+    aLaMesa();
     const filas = (): HTMLInputElement[] => [...document.querySelectorAll<HTMLInputElement>("#momento-premios-filas input")];
     const escribir = (i: number, v: string): void => {
       const f = filas()[i] as HTMLInputElement;
@@ -196,10 +201,10 @@ describe("mover un premio contra el borde", () => {
       el.dispatchEvent(new KeyboardEvent("keydown", { key, altKey: true, bubbles: true, cancelable: true }));
     };
     $("sig-aviso").textContent = "";
-    tecla($("momento-premio-1-cambiar"), "ArrowUp");
+    tecla($("momento-premio-1"), "ArrowUp");
     expect(filas().map((f) => f.value)).toEqual(["Termo", "Gorra"]);
     expect($("sig-aviso").textContent).toBe("Termo ya es el premio 1");
-    tecla($("momento-premio-2-cambiar"), "ArrowDown");
+    tecla($("momento-premio-2"), "ArrowDown");
     expect(filas().map((f) => f.value)).toEqual(["Termo", "Gorra"]);
     expect($("sig-aviso").textContent).toBe("Gorra ya es el último premio");
   });
