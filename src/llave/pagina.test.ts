@@ -840,6 +840,47 @@ describe("el sello con la llave y sus finales", () => {
     await calma();
     expect(pantalla()).toBe("P0a");
   });
+
+  it("la cuenta se olvidó con la página quieta y se preparó otra: lo revisado de la anterior no deja la tecla en Sellar (#608)", async () => {
+    const m = mundo();
+    await hastaP3(m);
+    await calma(100);
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    expect(m.lp.estadoDelBoton()).toBe("listo");
+    const vieja = m.lp.cuentaDeEsteAparato()?.cuenta;
+    // Lo que hace `olvidarLasPerdidas` al leer el estado: la cuenta sale del almacén sin pasar por la llave de la página.
+    m.almacen.datos.delete("tinkazo.llave.testnet.cuentas");
+    const otra = autenticadorDePrograma({ semilla: "otra-del-mismo-aparato", rpId: RP.rpId, origen: RP.origenes[0] as string });
+    const nacida = cuentaNacida(fila, otra.llave, otra.credencial);
+    sembrarCuenta("testnet", { credentialId: aBase64url(otra.credencial), publicKey: aBase64url(otra.llave), cuenta: nacida.cuenta, rpId: RP.rpId, etiqueta: "celular", nacimiento: { hash: nacida.hash, ledger: nacida.ledger, confianza: "plena" }, sembrada: m.reloj.t, dueno: marcaPara(ANA.direccion) as string }, m.almacen);
+    expect(m.lp.cuentaDeEsteAparato()?.cuenta).toBe(nacida.cuenta);
+    expect(nacida.cuenta).not.toBe(vieja);
+    // La tecla no dice Sellar con lo revisado de la cuenta vieja: espera la revisión de la nueva, y el toque vuelve a revisar sin pedir el desbloqueo.
+    expect(m.lp.estadoDelBoton()).toBe("revisando");
+    expect(m.lp.tocarSellar(LISTA, () => undefined)).toBeNull();
+    expect(m.enElPedido.filter((p) => p.que === "get")).toHaveLength(0);
+  });
+
+  it("el estado leído con la página quieta dice que la cuenta de este aparato está perdida: se olvida antes del toque, con cualquier sesión (#608)", async () => {
+    const m = mundo();
+    await hastaP3(m);
+    await calma(100);
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    expect(m.lp.cuentaDeEsteAparato()).not.toBeNull();
+    let avisos = 0;
+    m.lp.vigilar(() => DATOS_LLAVE, () => void avisos++);
+    // Desde otro aparato la marcaron perdida.
+    for (const [id, l] of m.llaves) m.llaves.set(id, { ...l, estado: "perdida" });
+    const antes = avisos;
+    expect(await m.lp.refrescarMisCuentas()).toBe(true);
+    expect(m.lp.cuentaDeEsteAparato()).toBeNull();
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("pedir-aparato");
+    expect(avisos).toBeGreaterThan(antes);
+    // Nada se firmó ni se mandó: se supo antes del toque.
+    expect(m.enElPedido.filter((p) => p.que === "get")).toHaveLength(0);
+    expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(0);
+    m.lp.vigilar(() => null, () => undefined);
+  });
 });
 
 describe("los fallos al preparar el aparato", () => {

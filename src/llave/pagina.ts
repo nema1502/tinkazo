@@ -41,7 +41,7 @@ import { avisoDelRegalo, pedirElRegalo, regaloParaPedir, type AvisoDelRegalo, ty
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
 import { leerUltimoLedger } from "./rpc-llave";
 import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
-import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
+import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, olvidarLasPerdidas, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
@@ -392,6 +392,14 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     return cuentasDe(red, persona(), almacen()).find((c) => c.rpId === ctx.rp.rpId) ?? null;
   }
 
+  /**
+   * El sello preparado es de una cuenta que este aparato ya no guarda: se olvidó por perdida con la página quieta (#608), en otra
+   * pestaña, o se preparó otra. No vale: sin esto el botón decía Sellar y el primer toque solo volvía a revisar.
+   */
+  function soltarPreparadoAjeno(): void {
+    if (preparado && preparado.cuenta.cuenta !== cuentaDeEsteAparato()?.cuenta) preparado = null;
+  }
+
   function camino(d: DatosDeLaPagina): Camino {
     const conCuenta = cuentaDeEsteAparato() !== null;
     return caminoDeSello({
@@ -549,6 +557,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       return;
     }
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    soltarPreparadoAjeno();
     const p = preparado;
     if (!p) return revisar();
     void refrescarLectura(p, ctx.rpc, ahora, alLeerElCierre).then(
@@ -598,6 +607,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     mirarLaVisibilidad();
     const d = datos();
     if (!d || camino(d) !== "llave") return;
+    soltarPreparadoAjeno();
     // Una revisión que falló avisa, el botón se pinta y pintarlo vuelve a pasar por acá: si ya hay un reintento en espera, lo lanza su
     // reloj. Sin esto, cada falla pedía otra revisión en el acto, sin pausa, mientras la red no contestara.
     if (!preparado && !revisando && alterada === null && !relojDelReintento) revisar();
@@ -606,6 +616,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
   function estadoDelBoton(): EstadoDelBoton {
     mirarLaPersona();
+    soltarPreparadoAjeno();
     if (preparado && sigueListo(preparado, ahora())) return "listo";
     // Sin una revisión vigente (ninguna todavía, o la lectura vieja): cuenta el tope desde ahí.
     faltaRevision();
@@ -990,6 +1001,12 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (r.tipo === "estado" && quien !== null) {
       const suyas = r.estado.llaves.filter((l) => l.estado !== "creando" && l.estado !== "rechazada").map((l) => l.cuenta);
       anotarMisCuentas(red, quien, suyas, almacen());
+      // La cuenta de este aparato quedó marcada perdida desde otro (#608): se olvida ya, con lo que se leyó, también con la sesión del
+      // proveedor. Lo revisado con ella no vale más, y el botón se vuelve a pintar antes del toque.
+      if (persona() === quien && olvidarLasPerdidas(red, quien, r.estado.llaves, almacen())) {
+        soltarPreparadoAjeno();
+        avisar();
+      }
     }
     return r;
   }
@@ -1347,15 +1364,16 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         mm.pintar(f8.p === "fallo" && regalo ? { ...f8, regalo } : f8);
         return;
       }
+      // La cuenta es nueva: lo revisado de la anterior (una que se olvidó por perdida, por ejemplo) no vale para ella.
+      preparado = null;
+      alterada = null;
+      fallasDeRevision = 0;
       // Con el ingreso propio, preparado al entrar: no hay lista que sellar acá. La pantalla se cierra y la tecla dice lo que sigue.
       if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && acciones.alQuedarListo) {
         mm.cerrar();
         acciones.alQuedarListo(sorteos);
         return;
       }
-      preparado = null;
-      alterada = null;
-      fallasDeRevision = 0;
       const pintarP3 = (): void => {
         if (!mm.abierta || mm.actual.p !== "P3") return;
         if (alterada !== null) mm.pintar(fallo("F5b"));

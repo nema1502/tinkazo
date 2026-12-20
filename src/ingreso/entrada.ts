@@ -19,14 +19,16 @@
  *   no se ofrece preparar. La sesión de 30 días solo se pierde cuando el servicio dice que venció.
  * - Con la página quieta se leen el aparato, los sorteos que quedan y los del mes, y se vuelven a leer al volver a la pestaña, al
  *   volver a la tecla (también al cerrar una pantalla de la llave), al armar la lista siguiente y después de cada salida de esas
- *   pantallas: la tecla dice Recibir mis sorteos del mes o Sumar sorteos antes del toque, nunca después de la huella. Si el navegador
+ *   pantallas: la tecla dice Recibir mis sorteos del mes o Sumar sorteos antes del toque, nunca después de la huella. Si el estado
+ *   dice que la llave de este aparato quedó marcada perdida, se olvida, la línea junto a la tecla lo dice una vez por página (también
+ *   si ya se había olvidado en otra pestaña) y la tecla ofrece prepararlo otra vez, sin abrir la pantalla sola encima (#608). Si el navegador
  *   dice que no hay red, una línea junto a la tecla lo avisa, pero la tecla sigue igual y el toque intenta: ese aviso a veces falla.
  */
 import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import type { AccionesDeLaPagina } from "../llave/pagina";
-import { ahoraNoVigente, claveDeLasCuentas, hayCuentaGuardada } from "../llave/sin-resolver";
+import { ahoraNoVigente, claveDeLasCuentas, hayCuentaGuardada, llavePerdidaEnEsteAparato, olvidarLasPerdidas } from "../llave/sin-resolver";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
 import { marcarPrimerOficial } from "../ui/modo-ui";
@@ -197,6 +199,10 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   const adopto = adoptarLoDeAntes(red, persona, { cuentas: r.estado.antes?.cuentas ?? [], llaves: r.estado.llaves.map((x) => x.cuenta) }, almacen());
   // Y si hay otra cuenta de antes de su correo sin unir: Mis sorteos y Tu cuenta lo dicen, con un botón que la abre (`por-unir.ts`).
   const cambio = anotarPorUnir(red, persona, r.estado.antes?.porUnir === true, almacen()) || adopto;
+  // La llave de este aparato quedó marcada perdida desde otro (#608): se olvida ya, con la página quieta, como hace la llave cuando el
+  // servicio rechaza un sello por eso. Así la tecla dice Preparar antes del toque, y al abrir la herramienta se ofrece prepararlo otra
+  // vez, como a quien no tiene llave. Nunca después de la huella, con la sala esperando.
+  const perdida = olvidarLasPerdidas(red, persona, r.estado.llaves, almacen());
   // Y desde ahora se sabe qué es suyo: la tecla puede ofrecer preparar, y lo de otras personas deja de contar como suyo.
   anotarLeida(persona);
   anotarDelMomento({ quedan: r.estado.sorteos.quedan, delMes: regalo.estado === "disponible", leida: true, de: persona, fallo: null });
@@ -208,6 +214,37 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   // Las cuentas de sellar de sus otros aparatos, para Mis sorteos.
   void llaveDelSello().then((ls) => ls.laLlave()?.refrescarMisCuentas()).catch(() => undefined);
   p.repintar();
+  // Y la línea junto a la tecla dice por qué: este aparato ya no puede sellar. También si la cuenta ya se había olvidado en otra
+  // pestaña o antes de recargar: lo dice la marca que deja olvidarla, hasta que el aparato quede preparado otra vez.
+  if (perdida || (!perdidaDicha.has(persona) && llavePerdidaEnEsteAparato(red, persona, Date.now(), almacen()))) void decirLaPerdidaAlAbrir(p, red, persona);
+}
+
+/** A quiénes ya se les dijo en esta página que este aparato perdió su llave: se dice una vez, y no en cada lectura. */
+const perdidaDicha = new Set<string>();
+
+/**
+ * La línea de la llave perdida, al abrir la herramienta: con la portada a la vista no se escribe ni se anuncia, porque ahí no hay tecla
+ * de la que hablar. Si mientras tanto el aparato volvió a estar listo, empezó un sorteo o entró otra persona, no se dice.
+ */
+async function decirLaPerdidaAlAbrir(p: PuenteDelSitio, red: RedDelIngreso, persona: string): Promise<void> {
+  await cuandoSeAbraLaHerramienta();
+  if (p.persona() !== persona || enElMomento() || perdidaDicha.has(persona)) return;
+  if (decirLaPerdida(red, persona)) p.repintar();
+}
+
+/**
+ * La línea junto a la tecla de la llave perdida (#608), según lo que la tecla ofrece: si dice Preparar, que se puede preparar otra vez.
+ * Si ofrece otra cosa (Ahora no vigente, o un aparato sin bloqueo de pantalla), solo que este aparato ya no sella, y la tecla dice lo
+ * que sí se puede hacer. Nunca una línea que ofrece algo que la tecla no hace: la pintada de la tecla que sigue la ajusta (`tecla.ts`).
+ * Si a este aparato le queda otra cuenta suya, sella con ella y no hay nada que decir. Devuelve si la dijo.
+ */
+function decirLaPerdida(red: RedDelIngreso, persona: string): boolean {
+  if (hayCuentaGuardada(red, almacen(), persona)) return false;
+  perdidaDicha.add(persona);
+  const compu = tipoDelAparato() === "compu";
+  const preparar = teclaDe({ red, sesion: { label: "Tinkazo", address: persona }, retomando: false, llave: false, ganadores: 1 }) === "preparar";
+  decirJuntoALaTecla(preparar ? (compu ? "inPerdidaCompu" : "inPerdidaCelular") : compu ? "inPerdidaCompuSola" : "inPerdidaCelularSola", idioma());
+  return true;
 }
 
 /** La lectura en curso, y cuándo empezó la última. */
@@ -645,6 +682,9 @@ async function ofrecerAlAbrir(p: PuenteDelSitio, persona: string): Promise<void>
   }
   const llave = hayCuentaGuardada(red, almacen(), persona);
   const oferta = ofertaAlAbrir(estadoDe({ red, sesion: { label: "Tinkazo", address: persona }, retomando: false, llave, ganadores: 1 }));
+  // Este aparato perdió su llave: la línea junto a la tecla ya dice por qué y la tecla ofrece prepararlo. La pantalla no se abre sola
+  // encima de esa línea, donde no diría el motivo.
+  if (oferta === "preparar" && (perdidaDicha.has(persona) || llavePerdidaEnEsteAparato(red, persona, ahora, almacen()))) return;
   if (oferta === "preparar") {
     const ls = await llaveDelSello().catch(() => null);
     if (p.persona() === persona && !enElMomento() && !seEstaArmandoLaLista() && !hayOtraVentana()) ls?.laLlave()?.abrirAparato(accionesDeLaTecla(ls, p));
