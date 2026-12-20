@@ -22,7 +22,7 @@ const escribir = (texto: string): void => {
   $("ta").dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-async function montar(): Promise<typeof import("../i18n")> {
+async function montar(vitrina?: import("./ficha").ElegirDeLaVitrina): Promise<typeof import("../i18n")> {
   vi.resetModules();
   sessionStorage.clear();
   localStorage.clear();
@@ -35,7 +35,9 @@ async function montar(): Promise<typeof import("../i18n")> {
   (await import("./ganadores")).montarGanadores();
   (await import("./turnos")).montarTurnos();
   (await import("./luma-ayuda")).initLumaAyuda();
-  (await import("./ficha")).iniciarFicha();
+  const ficha = await import("./ficha");
+  if (vitrina) ficha.conectarVitrina(vitrina);
+  ficha.iniciarFicha();
   p.renderNames();
   return i18n;
 }
@@ -383,5 +385,115 @@ describe("la hoja de la ficha", () => {
     expect(bloques).toHaveLength(3);
     expect(bloques[1]).toBe(bloques[2]);
     for (const b of bloques) for (const n of ["--f-tono:", "--f-tono2:", "--f-linea:"]) expect(b).toContain(n);
+  });
+});
+
+describe("la vitrina de juegos en la escena (#626)", () => {
+  type App = typeof import("../state").app;
+  /** Lo que pasa main.ts: elegir a mano y poner el del código. Acá escriben el juego en el estado, y anotan quién eligió. */
+  const montarConVitrina = async (): Promise<{ app: App; elegidos: string[]; puestos: string[] }> => {
+    const elegidos: string[] = [];
+    const puestos: string[] = [];
+    const estado: { app?: App } = {};
+    await montar({
+      elegir: (g) => {
+        elegidos.push(g);
+        if (estado.app) estado.app.game = g;
+      },
+      poner: (g) => {
+        puestos.push(g);
+        if (estado.app) estado.app.game = g;
+      },
+    });
+    estado.app = (await import("../state")).app;
+    return { app: estado.app, elegidos, puestos };
+  };
+  const escena = (): HTMLElement => $("ficha-escena");
+  const conVitrina = async (): Promise<void> => vi.waitFor(() => expect(escena().classList.contains("vitrina")).toBe(true));
+  /** La escena como la armaba la ficha antes de la vitrina, para el juego que elige el código. */
+  const escenaDeAntes = (juego: string): string => {
+    const caja = document.createElement("div");
+    caja.className = "ficha-escena";
+    caja.id = "ficha-escena";
+    caja.setAttribute("aria-hidden", "true");
+    caja.dataset.juego = juego;
+    caja.replaceChildren(
+      ...["", "-light"].map((tema) => {
+        const img = document.createElement("img");
+        img.className = tema ? "sel-cla" : "sel-osc";
+        img.src = `/juegos/portada/${juego}${tema}.webp`;
+        img.width = 640;
+        img.height = 360;
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        return img;
+      }),
+    );
+    return caja.outerHTML;
+  };
+
+  it.each(["/", "/?vitrina=no"])("sin la bandera (%s), la escena es la imagen fija de siempre y nadie elige nada", async (ruta) => {
+    history.replaceState(null, "", ruta);
+    const { elegidos, puestos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await Promise.resolve();
+    expect(escena().outerHTML).toBe(escenaDeAntes("race"));
+    expect(elegidos).toEqual([]);
+    expect(puestos).toEqual([]);
+  });
+
+  it("con ?vitrina=1 arranca en el juego elegido, que de entrada es la carrera de llamas", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, elegidos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    expect(app.game).toBe("race");
+    expect(escena().dataset.juego).toBe("race");
+    expect(escena().getAttribute("role")).toBe("group");
+    expect(escena().hasAttribute("aria-hidden")).toBe(false);
+    expect(escena().querySelector(".vit-actual .vit-nombre")?.textContent).toBe(String(T.es.jgRaceN));
+    expect(elegidos).toEqual([]);
+  });
+
+  it("pasar en la vitrina elige por el camino de elegir, y saltea los juegos que no entran para la lista", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, elegidos } = await montarConVitrina();
+    // Veinte personas: el trompo llega hasta catorce y se saltea.
+    escribir(Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`).join("\n"));
+    await conVitrina();
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(elegidos).toEqual(["sapo"]);
+    escena().querySelector<HTMLButtonElement>(".vit-sig")?.click();
+    expect(elegidos).toEqual(["sapo", "pinata"]);
+    expect(app.game).toBe("pinata");
+    expect(escena().dataset.juego).toBe("pinata");
+  });
+
+  it("si el elegido deja de entrar porque cambió la lista, pasa solo al que elige el código", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app, puestos } = await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    const trompo = escena().querySelector<HTMLButtonElement>('.vit-punto[data-juego="trompo"]');
+    trompo?.click();
+    expect(app.game).toBe("trompo");
+    escribir(Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`).join("\n"));
+    await vi.waitFor(() => expect(app.game).toBe("race"));
+    expect(puestos).toEqual(["race"]);
+    expect(escena().dataset.juego).toBe("race");
+  });
+
+  it("en Amigo secreto la escena sigue siendo las dos personas con el regalo", async () => {
+    vi.stubEnv("VITE_MODOS", "1");
+    history.replaceState(null, "", "/?vitrina=1");
+    await montarConVitrina();
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    $("btn-amigo").click();
+    await vi.waitFor(() => expect(escena().dataset.juego).toBe("amigo"));
+    expect([...escena().children].map((e) => (e as HTMLElement).dataset.ico)).toEqual(["persona", "regalo", "persona"]);
+    expect(escena().classList.contains("vitrina")).toBe(false);
+    expect(escena().getAttribute("aria-hidden")).toBe("true");
   });
 });

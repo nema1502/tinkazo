@@ -148,6 +148,8 @@ export interface Dict {
   againSiguienteDe: (premio: string) => string;
   /** Issue #630: la tarjeta del show de un lugar, con el número de su lugar (Premio 2 de 3). */
   premioDeTotal: (n: number, total: number) => string;
+  /** Issue #626: la vitrina de juegos dice al lector en cuál está (Ruleta, 5 de 7), y lo mismo nombra a cada puntito. */
+  vitrinaPosicion: (nombre: string, i: number, total: number) => string;
   /**
    * Issue #630: en chico en la tarjeta del show, quienes ganaron los premios que ya se vieron y no juegan este. Con tope:
    * los últimos y, en `mas`, cuántos más (Ya ganaron: Ana, Beto y 3 más). Con uno solo, en singular.
@@ -1552,6 +1554,10 @@ export const T: Record<Lang, Dict> = {
     ensOtroJuego: "Probar otro juego",
     otroJuegoBtn: "Otro juego",
     juegoEnShow: "Mientras corre el sorteo no se cambia de juego.",
+    vitrinaGrupo: "Elegí el juego",
+    vitrinaAnterior: "Juego anterior",
+    vitrinaSiguiente: "Juego siguiente",
+    vitrinaPosicion: (nombre, i, total) => `${nombre}, ${i} de ${total}`,
     juegoVerDeNuevo: "Tocá un juego y ves este mismo resultado de nuevo con él.",
     feedbackFin: "Opinar",
     ensEstadio: "EJEMPLO: no se graba",
@@ -5022,6 +5028,10 @@ export const T: Record<Lang, Dict> = {
     ensOtroJuego: "Try another game",
     otroJuegoBtn: "Other game",
     juegoEnShow: "The game can't be changed while the draw is running.",
+    vitrinaGrupo: "Choose the game",
+    vitrinaAnterior: "Previous game",
+    vitrinaSiguiente: "Next game",
+    vitrinaPosicion: (nombre, i, total) => `${nombre}, ${i} of ${total}`,
     juegoVerDeNuevo: "Tap a game to watch this same result again with it.",
     feedbackFin: "Give feedback",
     ensEstadio: "SAMPLE: not recorded",

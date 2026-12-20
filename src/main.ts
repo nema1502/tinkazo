@@ -7,7 +7,7 @@ import { chooseLang, initialLang, onLangChange, setLang, t } from "./i18n";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
 import { bindParticipants, faltaDecirQuienesYaGanaron, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
-import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, freeze, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
+import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
@@ -33,7 +33,7 @@ import { usePixi } from "./games/engine";
 import { MARCA_INGRESAR, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
-import { iniciarFicha } from "./ui/ficha";
+import { conectarVitrina, iniciarFicha } from "./ui/ficha";
 import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
@@ -303,6 +303,8 @@ refreshFreezeLabel();
 initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
+// La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
+conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame });
 iniciarFicha();
 // La herramienta por momentos (#626): con la bandera, la ficha pasa a ser la lista, los premios y todo listo, moviendo
 // las piezas de siempre. Sin la bandera no hace nada.

@@ -1,0 +1,93 @@
+/* La vitrina de juegos (#626, src/ui/vitrina/vitrina.ts): el juego elegido en una carta, con flechas a los costados y
+   puntitos abajo. Solo se anima transform y opacity. El cambio entero dura menos de medio segundo. Los colores son los de la
+   marca y los del tema: el texto va sobre una sombra oscura de la portada, así se lee igual en los dos temas. */
+.vitrina { position: relative; isolation: isolate; user-select: none; -webkit-user-select: none; }
+.vitrina:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.vitrina .vit-escenario { position: absolute; inset: 0; overflow: hidden; touch-action: pan-y; cursor: grab; perspective: 900px; }
+.vitrina.vit-arrastrando .vit-escenario { cursor: grabbing; }
+
+/* La carta. Al deslizar, sigue un poco al dedo (--vit-arrastre) y al soltar vuelve a su lugar. */
+.vitrina .vit-carta { position: absolute; inset: 0; margin: 0; transform: translateX(var(--vit-arrastre, 0px)); transform-origin: 50% 60%; }
+.vitrina:not(.vit-arrastrando) .vit-carta { transition: transform 160ms ease-out; }
+.vitrina .vit-marco { position: absolute; inset: 0; overflow: hidden; }
+.vitrina .vit-marco img { width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 55%; animation: vit-respira 6s ease-in-out infinite alternate; }
+.vitrina .sel-osc { display: none; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .vitrina .sel-osc { display: block; }
+  html:not([data-theme="light"]) .vitrina .sel-cla { display: none; }
+}
+html[data-theme="dark"] .vitrina .sel-osc { display: block; }
+html[data-theme="dark"] .vitrina .sel-cla { display: none; }
+/* La sombra de abajo, para que el nombre y la frase se lean sobre cualquier portada. */
+.vitrina .vit-carta::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to top, rgba(12, 8, 20, 0.9) 0%, rgba(12, 8, 20, 0.6) 40%, rgba(12, 8, 20, 0) 68%); }
+
+/* El nombre grande y la frase de cómo se juega, entre las flechas y arriba de los puntitos. */
+.vitrina .vit-pie { position: absolute; left: 66px; right: 66px; bottom: 46px; z-index: 2; color: #fff; text-align: center; }
+.vitrina .vit-nombre { display: block; font-size: 26px; font-weight: 900; line-height: 1.1; letter-spacing: -0.01em; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55); }
+.vitrina .vit-frase { display: block; margin-top: 4px; font-size: 16px; font-weight: 600; line-height: 1.25; }
+
+/* El brillo que recorre la carta nueva de lado a lado. */
+.vitrina .vit-brillo { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transform: translateX(-120%); background: linear-gradient(105deg, rgba(255, 255, 255, 0) 35%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0) 65%); }
+.vitrina .vit-entra .vit-brillo { animation: vit-brillo 340ms ease-out 80ms both; }
+
+/* Las chispas de la carta quieta: pocas, suaves y con los colores de la marca. */
+.vitrina .vit-chispas { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.vitrina .vit-chispas i { position: absolute; left: var(--x); top: var(--y); width: 7px; height: 7px; border-radius: 50%; background: var(--c); opacity: 0; animation: vit-chispa 5.4s ease-in-out var(--d) infinite; }
+
+/* El cambio: la que se va sale hacia el costado como una carta, la nueva entra desde el otro lado con un rebote corto. */
+.vitrina .vit-quitando { z-index: 0; pointer-events: none; }
+.vitrina .vit-sale[data-dir="sig"] { animation: vit-sale-izq 260ms cubic-bezier(0.4, 0, 1, 1) both; }
+.vitrina .vit-sale[data-dir="ant"] { animation: vit-sale-der 260ms cubic-bezier(0.4, 0, 1, 1) both; }
+.vitrina .vit-entra[data-dir="sig"] { animation: vit-entra-der 380ms cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
+.vitrina .vit-entra[data-dir="ant"] { animation: vit-entra-izq 380ms cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards; }
+.vitrina .vit-entra .vit-nombre { animation: vit-cae 300ms cubic-bezier(0.25, 1.5, 0.5, 1) 110ms both; }
+.vitrina .vit-entra .vit-frase { animation: vit-aparece 260ms ease-out 180ms both; }
+/* Con movimiento reducido: un fundido corto entre cartas, y nada más. */
+.vitrina .vit-funde { animation: vit-aparece-suave 160ms ease-out both; }
+.vitrina .vit-funde.vit-quitando { animation: vit-se-va-suave 160ms ease-out both; }
+
+/* Las flechas: grandes, con el borde y la sombra de la marca. Al tocarlas se hunden y vuelven. */
+.vitrina .vit-flecha { position: absolute; top: 50%; z-index: 3; display: flex; align-items: center; justify-content: center; width: 50px; min-width: 50px; height: 50px; min-height: 50px; margin-top: -40px; padding: 0; border: 3px solid var(--ink); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: var(--sh-sm); cursor: pointer; --ico-lado: 26px; }
+.vitrina .vit-ant { left: 10px; }
+.vitrina .vit-sig { right: 10px; }
+.vitrina .vit-sig::before { transform: scaleX(-1); }
+.vitrina .vit-flecha:active { transform: translate(2px, 2px) scale(0.9); }
+.vitrina .vit-flecha.vit-golpe { animation: vit-golpe 200ms ease-out; }
+.vitrina .vit-flecha[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.vitrina .vit-flecha:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+
+/* Los puntitos: dicen en cuál se está y se pueden tocar. Cada uno es un blanco de 44 px. */
+.vitrina .vit-puntos { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; }
+.vitrina .vit-punto { position: relative; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+.vitrina .vit-punto::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; opacity: 0.55; transition: transform 160ms ease-out, opacity 160ms ease-out; }
+.vitrina .vit-punto.on::after { opacity: 1; transform: scale(1.5); }
+.vitrina .vit-punto.apagado::after { opacity: 0.2; transform: scale(0.7); }
+.vitrina .vit-punto.apagado { cursor: default; }
+.vitrina .vit-punto:focus-visible { outline: 3px solid var(--yellow); outline-offset: -6px; }
+
+@keyframes vit-respira { from { transform: scale(1); } to { transform: scale(1.06); } }
+@keyframes vit-brillo { from { opacity: 1; transform: translateX(-120%); } to { opacity: 1; transform: translateX(120%); } }
+@keyframes vit-chispa {
+  0%, 100% { opacity: 0; transform: translateY(0) scale(0.6); }
+  40% { opacity: 0.85; transform: translateY(-14px) scale(1); }
+  70% { opacity: 0; transform: translateY(-26px) scale(0.8); }
+}
+@keyframes vit-sale-izq { to { opacity: 0; transform: translateX(-70%) scale(0.82) rotateY(18deg) rotate(-3deg); } }
+@keyframes vit-sale-der { to { opacity: 0; transform: translateX(70%) scale(0.82) rotateY(-18deg) rotate(3deg); } }
+@keyframes vit-entra-der { from { opacity: 0; transform: translateX(80%) scale(0.9) rotate(2deg); } 60% { opacity: 1; } to { opacity: 1; transform: translateX(0); } }
+@keyframes vit-entra-izq { from { opacity: 0; transform: translateX(-80%) scale(0.9) rotate(-2deg); } 60% { opacity: 1; } to { opacity: 1; transform: translateX(0); } }
+@keyframes vit-cae { from { opacity: 0; transform: translateY(-18px) scale(1.06); } to { opacity: 1; transform: none; } }
+@keyframes vit-aparece { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes vit-aparece-suave { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vit-se-va-suave { from { opacity: 1; } to { opacity: 0; } }
+@keyframes vit-golpe { 40% { transform: translate(2px, 2px) scale(0.88); } to { transform: none; } }
+
+/* El aparato pide menos movimiento: sin acercamiento, sin chispas y con fundidos en vez de cartas que vuelan. */
+@media (prefers-reduced-motion: reduce) {
+  .vitrina .vit-marco img, .vitrina .vit-brillo, .vitrina .vit-flecha.vit-golpe, .vitrina .vit-entra .vit-nombre, .vitrina .vit-entra .vit-frase { animation: none; }
+  .vitrina .vit-chispas { display: none; }
+  .vitrina .vit-carta, .vitrina:not(.vit-arrastrando) .vit-carta { transition: none; }
+  .vitrina .vit-entra[data-dir] { animation: vit-aparece-suave 160ms ease-out both; }
+  .vitrina .vit-sale[data-dir] { animation: vit-se-va-suave 160ms ease-out both; }
+  .vitrina .vit-flecha:active { transform: none; }
+}

@@ -158,6 +158,16 @@ export function elegirJuego(g: Game): void {
   setGame(g);
 }
 
+/**
+ * Elegir desde la vitrina de juegos de la ficha (#626): lo mismo que un toque en el selector antes del resultado, y nada
+ * más. Con el resultado puesto o con el show corriendo no hace nada: pasar de juego en la vitrina nunca vuelve a mostrar un
+ * resultado ni abre otra cosa.
+ */
+export function elegirJuegoSinMas(g: Game): void {
+  if (app.drawn || enShow) return;
+  elegirJuego(g);
+}
+
 /** Pone el juego en el selector y en el rótulo de junto al botón, sin mirar si ya hay resultado. */
 function marcarJuego(g: Game): void {
   app.game = g;
