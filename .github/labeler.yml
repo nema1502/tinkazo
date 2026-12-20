@@ -64,6 +64,8 @@ zona:dirección:
               - 'src/protocol/**'
               - 'docs/protocolo.md'
               - 'docs/vectors.json'
+              - 'docs/protocolo-v3.md'
+              - 'docs/vectors-v3.json'
               - 'src/ui/freeze*.ts'
               - 'src/ui/espera*.ts'
               - 'src/ui/sello-seguro*.ts'
