@@ -1,0 +1,71 @@
+import { canonicalList } from "../../protocol/canonical";
+
+/**
+ * Agregar más suma, nunca pisa (#626, parte 5). Con la herramienta por momentos, un archivo o la lista de Luma que llegan con
+ * nombres ya cargados se agregan al final de los que hay, sin repetir a nadie, como Pegar lista. Para empezar de cero está
+ * Borrar la lista. Sin la bandera, un archivo reemplaza la lista como siempre (y deja Recuperar la lista anterior).
+ *
+ * La regla de cuándo se suma la pone `momentos.ts` al montarse, y la lee `participants.ts` al cargar un archivo: así ninguno de
+ * los dos importa al otro. Lo que se suma vive aparte, sin página, para probarlo.
+ */
+
+let regla: () => boolean = () => false;
+
+/** Desde ahora, una carga de archivo suma a la lista si `f` dice que sí. */
+export function ponerCargaQueSuma(f: () => boolean): void {
+  regla = f;
+}
+
+/** ¿La carga de un archivo se suma a la lista que ya hay? */
+export const cargaQueSuma = (): boolean => regla();
+
+/**
+ * La lista `antes` con los renglones de `nueva` que traen a alguien que todavía no está, al final y en su orden. Se compara como
+ * compara la lista que se sella (`canonicalList`): el mismo nombre escrito igual es la misma persona. Devuelve también cuántos
+ * se sumaron. Sin nada nuevo, la lista queda tal cual.
+ */
+export function sumarALaLista(antes: string, nueva: string): { texto: string; sumados: number } {
+  const ya = new Set(canonicalList(antes));
+  const nuevas: string[] = [];
+  for (const renglon of nueva.split(/\r?\n/)) {
+    const [nombre] = canonicalList(renglon);
+    if (!nombre || ya.has(nombre)) continue;
+    ya.add(nombre);
+    nuevas.push(renglon.trim());
+  }
+  if (nuevas.length === 0) return { texto: antes, sumados: 0 };
+  const base = antes.trimEnd();
+  return { texto: base ? `${base}\n${nuevas.join("\n")}` : nuevas.join("\n"), sumados: nuevas.length };
+}
+
+/**
+ * A quiénes sumaría `nueva` sobre la lista `antes`: las personas (como las compara la lista que se sella) que todavía no están.
+ * Es lo que una carga trae de verdad, para poder cambiarlo si se vuelve a editar su selección.
+ */
+export function nuevosPara(antes: string, nueva: string): Set<string> {
+  const ya = new Set(canonicalList(antes));
+  return new Set(canonicalList(nueva).filter((n) => !ya.has(n)));
+}
+
+/**
+ * La lista sin las personas de `nombres`, una vez cada una. Si alguien está dos veces se saca la última, que es la que sumó el
+ * archivo (lo que se suma va al final). Devuelve también cuántas se sacaron. Sin nadie para sacar, la lista queda tal cual.
+ */
+export function quitarDeLaLista(texto: string, nombres: ReadonlySet<string>): { texto: string; quitados: number } {
+  const falta = new Set(nombres);
+  const renglones = texto.split(/\r?\n/);
+  const quedan: string[] = [];
+  let quitados = 0;
+  for (let i = renglones.length - 1; i >= 0; i--) {
+    const renglon = renglones[i] ?? "";
+    const [nombre] = canonicalList(renglon);
+    if (nombre !== undefined && falta.has(nombre)) {
+      falta.delete(nombre);
+      quitados++;
+      continue;
+    }
+    quedan.push(renglon);
+  }
+  if (quitados === 0) return { texto, quitados: 0 };
+  return { texto: quedan.reverse().join("\n"), quitados };
+}

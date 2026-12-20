@@ -60,6 +60,8 @@ import { iniciarSoltar } from "./logo-soltar";
 import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
 import { campanasActivo } from "./campana/bandera";
+import { aplicarFichaMomentos } from "./ui/momentos/bandera";
+import { llevarATodoListo, momentoDelHash, montarMomentos } from "./ui/momentos/momentos";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
 
@@ -70,6 +72,10 @@ fijarElTema(themeParam);
 // `?lavado=1`: solo para auditar. El estadio se ve como en un proyector pobre, con luz en la sala (menos contraste, negros grises y más brillo).
 // Lo mide `scripts/audit-lavado.mjs`; ninguna persona lo ve si no lo pide en la dirección.
 if (params.get("lavado") === "1") document.documentElement.dataset.lavado = "1";
+
+// La herramienta por momentos (#626): con `?ficha=momentos`, recordado en la pestaña, o con `VITE_FICHA_MOMENTOS=1`
+// al construir, la página lleva `data-ficha="momentos"`. Apagada por defecto: sin el parámetro no toca nada.
+aplicarFichaMomentos();
 
 // De qué enlace se llegó (`?o=aula`, `?o=video`…), para el contador del embudo (src/contar.ts).
 recordarOrigen();
@@ -297,6 +303,9 @@ initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
 iniciarFicha();
+// La herramienta por momentos (#626): con la bandera, la ficha pasa a ser la lista, los premios y todo listo, moviendo
+// las piezas de siempre. Sin la bandera no hace nada.
+montarMomentos();
 // Los términos junto a la tecla, solo para quien no los aceptó al entrar (una sesión de antes), hasta su primer sello en Oficial.
 iniciarTerminosAlSellar(() => !!currentSession());
 initLumaAyuda();
@@ -344,6 +353,8 @@ function initVistas(): void {
   const porHash = (): boolean => {
     const h = location.hash;
     if (h === "#sortear" || h === "#ta") setVista("app", "nuevo");
+    // Los momentos de la herramienta (`#lista`, `#premios` y `#listo`), solo con su bandera: también son la herramienta.
+    else if (body.dataset.ficha === "momentos" && momentoDelHash(h) !== null) setVista("app", "nuevo");
     else if (h === "#mis-sorteos") setVista("app", "historial");
     else if (h === "#portada") setVista("portada");
     else if (h === "#como-se-usa" || h === "#como-se-usa-fin") {
@@ -486,7 +497,7 @@ function initVistas(): void {
     if (a && pidio) {
       setVista("app");
       avisarQueYaEntro();
-    } else if (!a && !deApp && !/^#(sortear|mis-sorteos|ta)$/.test(location.hash)) setVista("portada");
+    } else if (!a && !deApp && !/^#(sortear|mis-sorteos|ta)$/.test(location.hash) && !(body.dataset.ficha === "momentos" && momentoDelHash(location.hash) !== null)) setVista("portada");
   });
 }
 
@@ -518,6 +529,9 @@ function avisarQueYaEntro(): void {
   linea.dataset.n = String(n);
   linea.textContent = t("yaEntraste").replace("{n}", String(n));
   linea.style.display = "";
+  // Con la herramienta por momentos la tecla vive en todo listo: se va ahí si los premios ya estaban confirmados. Si falta algo,
+  // el momento que lo pide ya tiene el foco en su título, y no se lo saca.
+  if (!llevarATodoListo()) return;
   const sellar = $<HTMLButtonElement>("btn-freeze");
   // Con la ventana todavía abierta se espera a que cierre: si se abrió desde la
   // línea de la cuenta, el foco volvía a un botón que ya no está.

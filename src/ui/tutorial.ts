@@ -46,6 +46,52 @@ let viendo = 1;
 const panel = (): HTMLElement => $("como-panel");
 const boton = (): HTMLElement => $("btn-como");
 
+/**
+ * Con la herramienta por momentos (#626, parte 6) el tutorial cuenta tres pasos, como los momentos: la lista, los premios y
+ * sellar y sortear. No nombra Otro premio: los varios premios salen uno tras otro con un solo sello. Las tarjetas son las de
+ * siempre: se les cambia la clave (`data-i`), así el cambio de idioma las sigue traduciendo, y la cuarta no se ve. Sin la
+ * bandera quedan las cuatro de siempre.
+ */
+const conMomentos = (): boolean => document.body.dataset.ficha === "momentos";
+
+/** [lo que se busca en el panel, la clave de siempre, la de los momentos]. */
+const TEXTOS_DE_TRES: ReadonlyArray<readonly [selector: string, siempre: string, momentos: string]> = [
+  ["#como-titulo", "comoT", "momComoT"],
+  ['.como-tarjeta[data-paso="2"] h4', "como2T", "momComo2T"],
+  ['.como-tarjeta[data-paso="2"] p:not(.como-aca):not(.como-nota)', "como2B", "momComo2B"],
+  ['.como-tarjeta[data-paso="2"] .como-nota', "como2N", "momComo2N"],
+  ['.como-tarjeta[data-paso="2"] .como-boton', "freeze", "momOtroPremio"],
+  ['.como-tarjeta[data-paso="3"] h4', "como3T", "momComo3T"],
+  ['.como-tarjeta[data-paso="3"] p:not(.como-aca):not(.como-nota)', "como3B", "momComo3B"],
+  // El consejo corto del paso de sellar, el de la pantalla grande: no la nota larga de las cuentas del paso 2 de siempre.
+  ['.como-tarjeta[data-paso="3"] .como-nota', "como3N", "momComo3N"],
+  ['.como-tarjeta[data-paso="3"] .como-boton', "draw", "freeze"],
+];
+
+/** Cuántas tarjetas hay: tres con los momentos, cuatro sin ellos. */
+const totalDeTarjetas = (): number => (conMomentos() ? 3 : 4);
+
+/** Pone las tarjetas de tres pasos (con la bandera) o las de cuatro (sin ella). Se exporta para probarla. */
+export function ponerPasosDelTutorial(): void {
+  const tres = conMomentos();
+  for (const [selector, siempre, momentos] of TEXTOS_DE_TRES) {
+    const el = panel().querySelector<HTMLElement>(selector);
+    const clave = tres ? momentos : siempre;
+    if (!el || el.dataset.i === clave) continue;
+    el.dataset.i = clave;
+    el.textContent = t(clave);
+  }
+  const cuarta = panel().querySelector<HTMLElement>('.como-tarjeta[data-paso="4"]');
+  if (cuarta) cuarta.hidden = tres;
+}
+
+/** El paso en que está la persona: con los momentos, el del momento a la vista (la lista, los premios o todo listo). */
+function pasoDelTutorial(): number {
+  const momento = document.querySelector<HTMLElement>("#sec-participants .ficha-hoja[data-momento]")?.dataset.momento;
+  const paso = momento === "lista" ? 1 : momento === "premios" ? 2 : momento === "listo" ? 3 : pasoActual();
+  return Math.min(paso, totalDeTarjetas());
+}
+
 /** Los números en los controles de verdad: solo con el tutorial abierto, y nunca en el ensayo ni en la demo. */
 function pintarMapa(): void {
   const on = !params.has("demo") && !enPractica() && abierto;
@@ -58,11 +104,11 @@ function pintarTarjetas(): void {
   const una = deAUna();
   for (const li of panel().querySelectorAll<HTMLElement>(".como-tarjeta")) {
     const n = Number(li.dataset.paso);
-    li.classList.toggle("ver", !una || n === viendo);
+    li.classList.toggle("ver", n <= totalDeTarjetas() && (!una || n === viendo));
   }
-  $("como-de").textContent = t("comoDe").replace("{i}", String(viendo));
+  $("como-de").textContent = t(conMomentos() ? "momComoDe" : "comoDe").replace("{i}", String(viendo));
   $<HTMLButtonElement>("como-ant").disabled = viendo <= 1;
-  $<HTMLButtonElement>("como-sig").disabled = viendo >= 4;
+  $<HTMLButtonElement>("como-sig").disabled = viendo >= totalDeTarjetas();
 }
 
 /** "Estás acá" en la tarjeta del paso en que está la persona. */
@@ -82,7 +128,8 @@ function marcarAca(paso: number): void {
  */
 export function abrirTutorial(desde: "offer" | "button" | "menu" | "end" = "button"): void {
   if (params.has("demo") || enPractica()) return;
-  const paso = pasoActual();
+  ponerPasosDelTutorial();
+  const paso = pasoDelTutorial();
   quienLoAbrio = document.activeElement;
   marcarAca(paso);
   viendo = paso;
@@ -132,7 +179,7 @@ export function initTutorial(): void {
     pintarTarjetas();
   });
   $("como-sig").addEventListener("click", () => {
-    viendo = Math.min(4, viendo + 1);
+    viendo = Math.min(totalDeTarjetas(), viendo + 1);
     pintarTarjetas();
   });
   panel().addEventListener("keydown", (e) => {
@@ -143,7 +190,7 @@ export function initTutorial(): void {
     }
     // Con las tarjetas de a una, las flechas pasan de tarjeta (no dentro de un campo: no hay ninguno).
     if (!deAUna() || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-    viendo = Math.min(4, Math.max(1, viendo + (e.key === "ArrowRight" ? 1 : -1)));
+    viendo = Math.min(totalDeTarjetas(), Math.max(1, viendo + (e.key === "ArrowRight" ? 1 : -1)));
     pintarTarjetas();
   });
   // Escape con el foco en el botón también lo cierra.
@@ -152,10 +199,15 @@ export function initTutorial(): void {
   });
   matchMedia("(max-width: 760px)").addEventListener("change", () => abierto && pintarTarjetas());
   onLangChange(() => abierto && pintarTarjetas());
-  // Al pasar de paso con el tutorial abierto, "Estás acá" sigue a la persona.
+  // Al pasar de paso con el tutorial abierto, "Estás acá" sigue a la persona. Con los momentos, al momento a la vista.
   document.addEventListener("tinkazo:paso", (e) => {
-    if (abierto) marcarAca((e as CustomEvent<{ paso: number }>).detail.paso);
+    if (abierto) marcarAca(conMomentos() ? pasoDelTutorial() : (e as CustomEvent<{ paso: number }>).detail.paso);
   });
+  document.addEventListener("tinkazo:momento", () => {
+    if (abierto && conMomentos()) marcarAca(pasoDelTutorial());
+  });
+  // Las tarjetas ya dicen sus pasos desde que se arma la herramienta, no recién al abrir el tutorial.
+  ponerPasosDelTutorial();
   // El ensayo entra sin recargar: el tutorial se cierra (no va en el ensayo) y los números se van con él.
   new MutationObserver(() => {
     if (document.body.dataset.ensayo === "1" && abierto) {

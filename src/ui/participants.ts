@@ -28,6 +28,8 @@ import { cuadroEsDeEquipos, etiquetaDe } from "../equipos/etiquetas";
 import { alTocarColumnas, pintarColumnas } from "./columnas";
 import { tamanoDe } from "../../workers/enlaces/src/conteo";
 import { avisarError } from "../errores/aviso";
+import { cargaQueSuma, nuevosPara, quitarDeLaLista, sumarALaLista } from "./momentos/sumar-lista";
+import { enfocarLaTecla } from "./momentos/foco";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
 import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 
@@ -784,7 +786,7 @@ function avisosDeNumeracion(num: ReturnType<typeof quitarNumeracion>): Array<(L:
  * frena el sello: avisa.
  */
 function avisarCarga(partes: Array<(L: Dict) => string>): void {
-  const todo = [...partes, ...avisosDeRepetidos($<HTMLTextAreaElement>("ta").value)];
+  const todo = [...avisoDeSumados(), ...partes, ...avisosDeRepetidos($<HTMLTextAreaElement>("ta").value)];
   tecleando = false;
   if (todo.length) avisar((L) => juntar(todo, L));
   pintarCuidado("nuevo");
@@ -1113,14 +1115,16 @@ function pintarVarias(): void {
   const puede = variasALaVista() && !listaCerrada() && parseNames().length >= 2 && !modoAmigoActivo();
   const turnos = modoTurnosActivo();
   boton.hidden = !puede;
-  boton.textContent = t(turnos ? "partAbrirTurnos" : "partAbrir");
+  // En la lista por momentos (`momentos/momentos.ts`) el botón vive junto a Agregar más y dice lo que hace: Veces por persona.
+  boton.textContent = t(turnos ? "partAbrirTurnos" : boton.closest("#momento-lista") ? "momVeces" : "partAbrir");
   boton.setAttribute("aria-expanded", String(puede && panelAbierto));
   panel.hidden = !(puede && panelAbierto);
   // Mientras está abierto ocupa el lugar de la lista (ficha.css).
   document.getElementById("sec-participants")?.classList.toggle("viendo-veces", puede && panelAbierto);
   if (!puede || !panelAbierto) return;
   const titulo = document.getElementById("varias-titulo");
-  if (titulo) titulo.textContent = t(turnos ? "partTituloTurnos" : "partTitulo");
+  // En la lista por momentos el panel se titula como su botón, Veces por persona.
+  if (titulo) titulo.textContent = t(turnos ? "partTituloTurnos" : boton.closest("#momento-lista") ? "momVeces" : "partTitulo");
   const personas = personasDelCuadro($<HTMLTextAreaElement>("ta").value);
   const cuenta = contar(parseNames());
   const elCuenta = document.getElementById("varias-cuenta");
@@ -1284,8 +1288,30 @@ function apply(r: ImportResult, otraVez = false): void {
   // Un archivo de Luma se reconoce aunque se haya subido o pegado por otro lado.
   anotarOrigen(r.source === "luma" ? "luma" : origenArchivo, true);
   showSummary();
-  // `setList` calla los avisos: el de los invisibles va después.
-  if (r.invisibles) avisar((L) => L.impInvisibles(r.invisibles));
+  // `setList` calla los avisos: cuántos se sumaron y el de los invisibles van después.
+  const partes = [...avisoDeSumados(), ...(r.invisibles ? [(L: Dict) => L.impInvisibles(r.invisibles)] : [])];
+  if (partes.length) avisar((L) => juntar(partes, L));
+}
+
+/**
+ * Cuántos nombres sumó el último archivo a la lista que había (`sumarALaLista`), o `null` si la reemplazó. Lo dice el aviso de
+ * arriba del cuadro una sola vez: "Se sumaron 12 nombres".
+ */
+let sumados: number | null = null;
+/** Cuántos nombres sacó de la lista editar la selección del mismo archivo (los que se destildaron), o `null`. */
+let sacados: number | null = null;
+/** A quiénes sumó a la lista la última carga de un archivo con la herramienta por momentos: es lo que cambia al editar su selección. */
+let traidos: Set<string> = new Set();
+
+function avisoDeSumados(): Array<(L: Dict) => string> {
+  const n = sumados;
+  const s = sacados;
+  sumados = null;
+  sacados = null;
+  const partes: Array<(L: Dict) => string> = [];
+  if (n !== null) partes.push((L) => (n === 0 ? String(L.momSumadosNinguno) : n === 1 ? String(L.momSumadoUno) : String(L.momSumados).replace("{n}", String(n))));
+  if (s !== null && s > 0) partes.push((L) => (s === 1 ? String(L.momSacadoUno) : String(L.momSacados).replace("{n}", String(s))));
+  return partes;
 }
 
 /** La lista que había en el cuadro antes de que un archivo la reemplazara, o null si no hay ninguna que devolver. */
@@ -1297,10 +1323,14 @@ let pisada: string | null = null;
  */
 function setListGuardando(text: string, clearSummary = true, mismaAnterior = false): void {
   const ta = $<HTMLTextAreaElement>("ta");
+  // Una carga nueva (no la edición de la anterior) empieza su cuenta de a quiénes trajo: es lo que editar su selección saca.
+  if (!mismaAnterior) traidos = new Set();
   // Issue 624: con el cuadro como lo dejó Cambiar lista, una lista de dos nombres o más (pegada o subida) reemplaza a la de
   // quienes quedaban, y la línea de junto al cuadro lo dice con Recuperar la anterior. Un solo nombre se suma al final, como
-  // si se lo pegara, y la nota de Cambiar lista sigue.
+  // si se lo pegara, y la nota de Cambiar lista sigue. Va antes que la suma de los momentos: es el caso de una lista nueva.
   if (!mismaAnterior && !listaCerrada() && sigueComoLoDejoCambiar(ta.value)) {
+    // Con la herramienta por momentos, lo que trajo esta carga: así editar su selección después saca a quien se destilda.
+    if (cargaQueSuma() && origenArchivo !== "paste") traidos = new Set(canonicalList(text));
     if (reemplazaLaLista(ta.value, text)) {
       apartarLaDeCambiar();
       // Lo apartado se queda para Recuperar la anterior.
@@ -1317,12 +1347,43 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
   }
   // Editar la selección del mismo archivo sigue siendo la lista nueva: la vuelta atrás queda a la vista.
   const seguiaLaNueva = mismaAnterior && listaNuevaALaVista();
-  const antes = mismaAnterior ? pisada : ta.value;
-  if (seguiaLaNueva) sinSoltarElCambio(() => setList(text, clearSummary));
-  else setList(text, clearSummary);
+  // Con la herramienta por momentos, Agregar más suma y nunca pisa: el archivo se agrega a los nombres que ya había, sin
+  // repetir a nadie (`momentos/sumar-lista.ts`). Recuperar la lista anterior sigue sirviendo para deshacerlo. Una tabla pegada
+  // sobre toda la lista marcada no es un archivo: quien la pegó eligió reemplazar. Sin la bandera, `suma` es siempre falso.
+  const suma = cargaQueSuma() && origenArchivo !== "paste";
+  // Volver a editar la selección del mismo archivo trabaja sobre lo que hay ahora en el cuadro: sale lo que esa carga había
+  // sumado y entra la selección nueva. Así destildar a alguien lo saca, y nunca se borra a quien estaba antes del archivo ni lo
+  // que se escribió a mano después (#626, partes 7 y 8).
+  const antes = mismaAnterior && !suma ? pisada : ta.value;
+  // La lista que se puede recuperar es la de antes del archivo: editar la selección no la cambia. `setList` la olvida.
+  const deAntesDelArchivo = mismaAnterior && suma ? pisada : null;
+  sumados = null;
+  sacados = null;
+  let poner = text;
+  if (suma) {
+    // Sale solo quien trajo esa carga y ya no está elegido: quien sigue elegido queda en su lugar.
+    const previos = mismaAnterior ? traidos : new Set<string>();
+    const elegidos = new Set(canonicalList(text));
+    const sacada = quitarDeLaLista(antes ?? "", new Set([...previos].filter((n) => !elegidos.has(n))));
+    const base = sacada.texto;
+    const nuevos = nuevosPara(base, text);
+    traidos = new Set([...[...previos].filter((n) => elegidos.has(n)), ...nuevos]);
+    if (base.trim()) poner = sumarALaLista(base, text).texto;
+    if (antes?.trim()) {
+      // Lo que cambió de verdad: quien entra y no estaba, y quien se destildó.
+      sumados = [...nuevos].filter((n) => !previos.has(n)).length;
+      if (sacada.quitados > 0) sacados = sacada.quitados;
+      if (sacados !== null && sumados === 0) sumados = null;
+    }
+  }
+  if (seguiaLaNueva) sinSoltarElCambio(() => setList(poner, clearSummary));
+  else setList(poner, clearSummary);
   if (seguiaLaNueva) mostrarListaNueva(true);
-  if (listaCerrada() || !antes?.trim() || antes === $<HTMLTextAreaElement>("ta").value) return;
-  pisada = antes;
+  if (listaCerrada() || !antes?.trim()) return;
+  // Editar la selección de un archivo que entró en un cuadro vacío: antes del archivo no había ninguna lista que recuperar.
+  if (mismaAnterior && suma && deAntesDelArchivo === null) return;
+  if (antes === ta.value && deAntesDelArchivo === null) return;
+  pisada = deAntesDelArchivo ?? antes;
   const boton = $("btn-recuperar");
   boton.style.display = "";
   // Subir CSV está más abajo que el cuadro: sin acercarlo, ni el botón ni la lista nueva quedaban a la vista. Después de
@@ -1337,7 +1398,7 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
 export function recuperarLaPisada(): boolean {
   if (pisada === null || listaCerrada()) return false;
   setList(pisada);
-  $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
+  enfocarLaTecla();
   return true;
 }
 

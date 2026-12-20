@@ -131,7 +131,12 @@ describe("la marca del modo en la cabecera", () => {
     const escondidos = reglasDelIdioma
       .filter((r) => ocultan(r.cuerpo))
       .flatMap((r) => r.selector.split(",").map(normal).filter(delIdioma).map((sel) => normal(`${r.archivo}: ${r.medias.join(" ")} ${sel}`)));
-    expect(escondidos.sort()).toEqual([`campana/vista-previa.css: body.cmp-vista .langs`, `styles.css: ${MEDIA_CELULAR} header .langs button.on`]);
+    // La tercera es la herramienta por momentos (detrás de su bandera, #626): ahí el idioma pasa al menú Más, en un renglón.
+    expect(escondidos.sort()).toEqual([
+      `campana/vista-previa.css: body.cmp-vista .langs`,
+      `ficha.css: body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] header .langs`,
+      `styles.css: ${MEDIA_CELULAR} header .langs button.on`,
+    ]);
     // Ninguna regla del idioma depende del botón del modo: la cabecera se ve igual en todas las páginas.
     const selectoresDelIdioma = reglasDelIdioma.flatMap((r) => r.selector.split(",").map(normal).filter(delIdioma));
     expect(selectoresDelIdioma.filter((sel) => sel.includes("netbadge"))).toEqual([]);
