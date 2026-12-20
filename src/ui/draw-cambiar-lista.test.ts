@@ -328,6 +328,35 @@ describe("Cambiar la lista", () => {
     expect(devolver().style.display).toBe("none");
   });
 
+  it("en el celular no abre el teclado: el foco va a Sellar y no al cuadro (#644)", async () => {
+    const { newDraw } = await import("./draw");
+    // Una pantalla táctil: el foco en el cuadro abriría el teclado, que tapa la nota y Sellar.
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      newDraw("otraLista");
+      expect(document.activeElement).not.toBe(cuadro());
+      expect(document.activeElement).toBe(document.getElementById("btn-freeze"));
+      // La lista y la nota quedan como siempre: solo cambia dónde va el foco.
+      expect(cuadro().value).toBe("Ana\nNora\nMesa 4\n");
+      expect(nota().style.display).toBe("block");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("en el celular, si todavía no se puede sellar, el foco va a Pegar lista (#644)", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<button id="btn-pegar"></button>');
+    (document.getElementById("btn-freeze") as HTMLButtonElement).disabled = true;
+    const { newDraw } = await import("./draw");
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      newDraw("otraLista");
+      expect(document.activeElement).toBe(document.getElementById("btn-pegar"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("con Otro premio no se ofrece devolver a nadie", async () => {
     const { newDraw } = await import("./draw");
     newDraw("sinGanadores");

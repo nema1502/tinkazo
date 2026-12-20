@@ -36,6 +36,7 @@ import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo,
 import { listaVinoDeLuma, setList } from "./participants";
 import { anotarQuienesGanaron, cuentaParaYaGanaron, olvidarQuienesGanaron } from "./ya-ganaron";
 import { alSoltarElCambio, mostrarListaNueva, quedoDeCambiarLaLista, sinSoltarElCambio } from "./lista-nueva";
+import { decirElCambio, enfocarTrasCambiar } from "./tras-cambiar";
 import { CARD_SECONDS, type GameCard, showGameCard } from "./gamecard";
 import { actualizarPaso, verError } from "./siguiente";
 import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
@@ -3078,9 +3079,8 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
       devolver.cuadro = cuadro.value;
       registrarElCambio(devolver);
     }
-    cuadro.focus({ preventScroll: true });
-    const fin = cuadro.value.length;
-    cuadro.setSelectionRange(fin, fin);
+    // Issue 644: en el celular el foco no va al cuadro, que abre el teclado y tapa la nota y Sellar.
+    enfocarTrasCambiar(cuadro);
   } else $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
   actualizarPaso();
 }
@@ -3210,6 +3210,8 @@ export function devolverALaLista(): void {
   $("again-note").style.display = "none";
   mostrarLosBotonesDelCambio(false);
   $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
+  // Issue 644: el foco saltó a Sellar, y el lector de pantalla oye a quiénes volvieron.
+  decirElCambio(T[getLang()].devueltosALaLista(d.dichos));
 }
 
 /**
@@ -3223,6 +3225,8 @@ export function empezarConOtraLista(): void {
   sinSoltarElCambio(() => setList(""));
   $("btn-recuperar").style.display = "";
   $<HTMLTextAreaElement>("ta").focus({ preventScroll: true });
+  // Issue 644: el lector de pantalla oye que la lista quedó vacía y cómo volver a la de antes.
+  decirElCambio(t("otraListaVacia"));
 }
 
 /**

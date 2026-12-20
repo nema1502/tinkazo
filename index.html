@@ -417,12 +417,15 @@
            lector de pantalla diga lo que aparece en ella. -->
       <div id="lista-nueva-voz" role="status">
         <div class="part-pregunta" id="lista-nueva" style="display:none">
-          <p id="lista-nueva-texto" data-ico="info" data-i="listaNuevaUsada">Se usó la lista nueva</p>
+          <p id="lista-nueva-texto" data-ico="info" data-i="listaNuevaUsada">Se usó la lista nueva en lugar de la anterior</p>
           <div class="part-pregunta-btns">
             <button class="mini" type="button" id="btn-recuperar-anterior" data-ico="volver" data-i="recuperarAnterior">Recuperar la anterior</button>
           </div>
         </div>
       </div>
+      <!-- Issue 644: lo que pasó al tocar Devolver a la lista o Empezar con otra lista, para el lector de pantalla, que no lo oía
+           porque el foco salta a otro lado (src/ui/tras-cambiar.ts). La región está siempre. -->
+      <p class="sr-only" id="cambio-dicho" role="status"></p>
       <div class="cuadro">
         <!-- El teclado del celular: mayúscula en cada palabra, sin corregir apellidos y con la tecla de bajar de renglón. -->
         <textarea id="ta" spellcheck="false" autocapitalize="words" autocorrect="off" enterkeyhint="enter" aria-label="La lista" data-i-aria="laLista" placeholder="Un nombre"></textarea>
@@ -747,16 +750,16 @@
         <section class="again" id="again-row" style="display:none" aria-labelledby="again-t">
           <h3 id="again-t" class="sr-only" data-i="againTitle">¿Pasamos al siguiente premio?</h3>
           <p class="again-left sr-only" id="again-left"></p>
-          <!-- Issue 624: quién ya ganó y no entra en el siguiente sorteo, atado a Otro premio (draw.ts, showAgain). Para el
-               lector de pantalla: a la vista ya lo dice la nota de arriba del cuadro al tocar Otro premio, y el resultado no pasa del tope de palabras (docs/ux.md). -->
-          <p class="note again-afuera sr-only" id="again-afuera" style="display:none"></p>
+          <!-- Issue 624: quién ya ganó y no entra en el siguiente sorteo, atado a Otro premio (draw.ts, showAgain). Issue 644: a la
+               vista, antes del toque, y no solo para el lector de pantalla. -->
+          <p class="note again-afuera" id="again-afuera" style="display:none"></p>
           <div class="row" id="again-acciones">
             <button class="primary" id="btn-again-sin" data-ico="regalo" data-i-title="againSinTip" title="Es otro sorteo, sin quienes ya ganaron">Siguiente premio</button>
             <button class="ghost" id="btn-proof" data-ico="compartir" data-i="shareProof">Compartir</button>
             <button class="ghost" id="btn-again-nueva" data-ico="turnos" data-i="againNueva" data-i-title="againNuevaTip" title="Volvés a la lista sin quienes ya ganaron" aria-describedby="again-nueva-dice">Cambiar lista</button>
-            <!-- Issue 624: qué hace Cambiar lista, atado al botón y para el lector de pantalla (draw.ts, showAgain, la lleva junto a
-                 él). A la vista no: el resultado con Más abierto no pasa del tope de palabras (docs/ux.md). -->
-            <p class="note again-nueva-dice sr-only" id="again-nueva-dice" data-i="againNuevaDice">Volvés a la lista sin quienes ya ganaron</p>
+            <!-- Issue 624: qué hace Cambiar lista, atado al botón (draw.ts, showAgain, la lleva junto a él). Issue 644: a la vista,
+                 antes del toque, en pocas palabras para que el resultado con Más abierto no pase del tope (docs/ux.md). -->
+            <p class="note again-nueva-dice" id="again-nueva-dice" data-i="againNuevaDice">Sin quienes ya ganaron</p>
             <!-- Pasar a Oficial al terminar un sorteo de Prueba (src/ui/draw.ts). Nace escondido. -->
             <button class="ghost" id="btn-pasar-oficial" type="button" data-ico="oficial" style="display:none">Pasar a Oficial</button>
           </div>

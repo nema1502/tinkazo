@@ -590,7 +590,7 @@ describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda par
 describe("Otro premio dice quién queda afuera (issue 624)", () => {
   const afuera = (): HTMLElement => document.getElementById("again-afuera") as HTMLElement;
 
-  it("con un lugar, la línea nombra a quien ganó para el lector (el resultado no pasa del tope de palabras), y Cambiar lista dice qué hace", async () => {
+  it("con un lugar, la línea nombra a quien ganó a la vista, antes del toque, y Cambiar lista dice qué hace (#644)", async () => {
     await sellarCon(1);
     const { draw } = await import("./draw");
     await draw();
@@ -599,18 +599,19 @@ describe("Otro premio dice quién queda afuera (issue 624)", () => {
     await vi.waitFor(() => expect(cards()).toContain(N1));
     await vi.waitFor(() => expect(afuera().textContent).toBe(`${N1} ya ganó: no entra en el siguiente sorteo.`));
     expect(afuera().style.display).not.toBe("none");
-    expect(afuera().classList.contains("sr-only")).toBe(true);
+    // A la vista, no solo para el lector de pantalla.
+    expect(afuera().classList.contains("sr-only")).toBe(false);
     const cambiar = document.getElementById("btn-again-nueva") as HTMLButtonElement;
     expect(cambiar.textContent).toBe("Cambiar lista");
     // La ayuda no promete sumar: una lista de dos nombres pegada sobre la que dejó Cambiar lista la reemplaza.
     expect(cambiar.title).toBe("Volvés a la lista sin quienes ya ganaron");
     expect(cambiar.title).not.toMatch(/sello|sumar/);
-    // Qué hace, para el lector de pantalla y atado al botón. A la vista no: el resultado con Más abierto no pasa del tope de
-    // palabras (docs/ux.md, El presupuesto de texto).
+    // Qué hace, atado al botón y a la vista, en pocas palabras: el resultado con Más abierto tiene tope de palabras
+    // (docs/ux.md, El presupuesto de texto).
     const dice = document.getElementById("again-nueva-dice") as HTMLElement;
-    expect(dice.textContent).toBe("Volvés a la lista sin quienes ya ganaron");
+    expect(dice.textContent).toBe("Sin quienes ya ganaron");
     expect(dice.style.display).not.toBe("none");
-    expect(dice.classList.contains("sr-only")).toBe(true);
+    expect(dice.classList.contains("sr-only")).toBe(false);
     expect(cambiar.nextElementSibling).toBe(dice);
     expect(cambiar.getAttribute("aria-describedby")).toBe("again-nueva-dice");
     // Otro premio lleva atada la línea de quién queda afuera: el lector la oye con el foco en el botón.

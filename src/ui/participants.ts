@@ -232,7 +232,18 @@ export function faltaDecirQuienesYaGanaron(): boolean {
   if (!caja) return false;
   const seVeia = caja.style.display !== "none";
   pintarLineaDeGanadores();
-  return !seVeia && caja.style.display !== "none";
+  const dijo = !seVeia && caja.style.display !== "none";
+  if (dijo) llevarALaVista(caja);
+  return dijo;
+}
+
+/**
+ * Issue 644: la línea que dijo el toque de Sellar va a la vista. Con la tecla pegada abajo en el celular, o una lista larga,
+ * podía quedar fuera de la pantalla y el toque parecía no hacer nada.
+ */
+function llevarALaVista(el: HTMLElement): void {
+  const quieto = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView?.({ behavior: quieto ? "auto" : "smooth", block: "center" });
 }
 
 /** El cambio del cuadro que se está pintando es una tecla (no un pegado ni algo que puso el código). */
@@ -528,12 +539,14 @@ export function bindParticipants(): void {
       return;
     }
     const { pegar, avisos } = limpiarPegado(ta, text);
-    if (pegar === text) return;
+    // Issue 644: si se suma a la lista que dejó Cambiar lista, se pega por acá para poder decirlo.
+    const suma = avisoSiSumaALaQueQuedo(ta, pegar);
+    if (pegar === text && !suma) return;
     e.preventDefault();
     insertar(ta, pegar);
     // Lo pegado no es una tecla: la línea de quienes ya ganaron se dice ya.
     pintarLineaDeGanadores();
-    avisarCarga(avisos);
+    avisarPegado(avisos, suma);
     anotarOrigen("paste", true);
   });
   // "Pegar lista" pega. Hasta el 21 de octubre de 2026 solo llevaba al cuadro
@@ -573,9 +586,10 @@ export function bindParticipants(): void {
       if (pegarComoOtraLista(ta, text)) return;
       if (pegarTabla(ta, text)) return;
       const { pegar, avisos } = limpiarPegado(ta, text);
+      const suma = avisoSiSumaALaQueQuedo(ta, pegar);
       insertar(ta, pegar, !tactil());
       pintarLineaDeGanadores();
-      avisarCarga(avisos);
+      avisarPegado(avisos, suma);
       anotarOrigen("paste", true);
       // En el celular, lo que sigue a la vista: cuántas personas, el premio y "Sellar la lista".
       if (tactil()) document.getElementById("lista-cuenta")?.scrollIntoView({ behavior: reducido ? "auto" : "smooth", block: "start" });
@@ -991,6 +1005,20 @@ function pegarComoOtraLista(ta: HTMLTextAreaElement, text: string): boolean {
 }
 
 /**
+ * Issue 644: después de Cambiar lista, con el cuadro ya tocado (una letra, un nombre suelto), una lista de dos nombres o más
+ * se suma a la de quienes quedaban. Puede ser a propósito y no se cambia, pero no pasa callado: el aviso de arriba del cuadro
+ * lo dice, con cómo usar solo la lista nueva. Se mira antes de pegar. Devuelve ese aviso, o null si no hace falta: sin la nota
+ * de Cambiar lista, con el cuadro vacío, con todo marcado (lo pegado reemplaza) o con un solo nombre.
+ */
+function avisoSiSumaALaQueQuedo(ta: HTMLTextAreaElement, pegar: string): ((L: Dict) => string) | null {
+  const devolver = document.getElementById("btn-devolver");
+  if (!devolver || devolver.style.display === "none" || !canonicalList(ta.value).length) return null;
+  if (ta.selectionStart === 0 && ta.selectionEnd === ta.value.length) return null;
+  const n = canonicalList(pegar).length;
+  return n >= 2 ? (L: Dict) => L.sumadosALaQueQuedo(n) : null;
+}
+
+/**
  * Pegar una tabla entera es lo mismo que subirla: abre la ventana de importar.
  * Solo cuando lo pegado es toda la lista (el cuadro vacío, o todo marcado).
  * Devuelve si la tomó.
@@ -1326,6 +1354,12 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
   const ta = $<HTMLTextAreaElement>("ta");
   // Una carga nueva (no la edición de la anterior) empieza su cuenta de a quiénes trajo: es lo que editar su selección saca.
   if (!mismaAnterior) traidos = new Set();
+  if (!mismaAnterior) sumoALaQueQuedo = false;
+  // Issue 644: la carga anterior se sumó a la lista que dejó Cambiar lista. Editar su selección cambia solo lo que trajo.
+  if (mismaAnterior && sumoALaQueQuedo && !listaCerrada()) {
+    cambiarLoQueSumo(ta, text, clearSummary);
+    return;
+  }
   // Issue 624: con el cuadro como lo dejó Cambiar lista, una lista de dos nombres o más (pegada o subida) reemplaza a la de
   // quienes quedaban, y la línea de junto al cuadro lo dice con Recuperar la anterior. Un solo nombre se suma al final, como
   // si se lo pegara, y la nota de Cambiar lista sigue. Va antes que la suma de los momentos: es el caso de una lista nueva.
@@ -1339,8 +1373,13 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
       mostrarListaNueva(true);
     } else if (!ta.value.trim()) {
       // Ganaron todos y el cuadro quedó vacío: la lista entra como cualquier otra, y la nota con Devolver a la lista sigue.
+      traidos = new Set(canonicalList(text));
+      sumoALaQueQuedo = true;
       setList(text, clearSummary, true);
     } else {
+      // Lo que trae esta carga, antes de sumarlo: editar su selección cambia eso y nada más (`cambiarLoQueSumo`).
+      traidos = nuevosPara(ta.value, text);
+      sumoALaQueQuedo = true;
       ta.setSelectionRange(ta.value.length, ta.value.length);
       insertar(ta, ta.value && !ta.value.endsWith("\n") ? `\n${text}` : text, false);
     }
@@ -1395,6 +1434,27 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
   });
 }
 
+/** Issue 644: la última carga se sumó a la lista que dejó Cambiar lista (`setListGuardando`), con lo que trajo en `traidos`. */
+let sumoALaQueQuedo = false;
+
+/**
+ * Issue 644: volver a editar la selección de una carga que se sumó a la lista que dejó Cambiar lista. Antes ponía la selección
+ * sola en el cuadro: borraba a quienes quedaban y la nota con Devolver a la lista, sin Recuperar. Ahora sale solo quien trajo esa
+ * carga y ya no está elegido, entra la selección nueva al final, y lo demás queda: quienes quedaban, lo escrito a mano y la nota.
+ */
+function cambiarLoQueSumo(ta: HTMLTextAreaElement, text: string, clearSummary: boolean): void {
+  const previos = traidos;
+  const elegidos = new Set(canonicalList(text));
+  const sacada = quitarDeLaLista(ta.value, new Set([...previos].filter((n) => !elegidos.has(n))));
+  const nuevos = nuevosPara(sacada.texto, text);
+  traidos = new Set([...[...previos].filter((n) => elegidos.has(n)), ...nuevos]);
+  const entran = [...nuevos].filter((n) => !previos.has(n)).length;
+  sumados = entran > 0 ? entran : null;
+  sacados = sacada.quitados > 0 ? sacada.quitados : null;
+  // Como escribirlo a mano: la nota de Cambiar lista con Devolver a la lista sigue.
+  setList(sacada.texto.trim() ? sumarALaLista(sacada.texto, text).texto : text, clearSummary, true);
+}
+
 /** Vuelve a la lista que pisó un archivo. Devuelve si había una: si no, el botón es el de la lista del sorteo anterior (`draw.ts`). */
 export function recuperarLaPisada(): boolean {
   if (pisada === null || listaCerrada()) return false;
@@ -1422,6 +1482,21 @@ let aviso: ((L: Dict) => string) | null = null;
 
 function avisar(texto: (L: Dict) => string): void {
   aviso = texto;
+  avisoFirme = false;
+  ponerAviso();
+}
+
+/**
+ * Issue 644: el aviso de que lo pegado se sumó a la lista que dejó Cambiar lista sale aunque lo de debajo del cuadro urja (una
+ * letra suelta que no entra): si no, la suma volvía a pasar callada. Vale hasta el próximo aviso o hasta que se calle.
+ */
+let avisoFirme = false;
+
+/** Lo pegado, con el aviso de la suma si la hubo (`avisoSiSumaALaQueQuedo`). */
+function avisarPegado(avisos: Array<(L: Dict) => string>, suma: ((L: Dict) => string) | null): void {
+  avisarCarga(suma ? [...avisos, suma] : avisos);
+  if (!suma) return;
+  avisoFirme = true;
   ponerAviso();
 }
 
@@ -1440,11 +1515,12 @@ function ponerAviso(): void {
   if (!el || !aviso) return;
   const dice = aviso(T[getLang()]);
   if (el.textContent !== dice) el.textContent = dice;
-  el.style.display = dice && !urge ? "" : "none";
+  el.style.display = dice && (!urge || avisoFirme) ? "" : "none";
 }
 
 function callarAviso(): void {
   aviso = null;
+  avisoFirme = false;
   const el = document.getElementById("csv-aviso");
   if (el) el.style.display = "none";
 }

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ImportResult } from "./importer";
 
 /**
  * Pegar otra lista después de Cambiar lista (issue 624), con el cuadro de verdad (`participants.ts`) y el resultado de
@@ -13,6 +14,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   app: null as null | { frozen: unknown },
   p: null as null | typeof import("./participants"),
+  /** Lo que la ventana de importar hace al elegir: la prueba elige qué nombres trae. */
+  elegir: null as null | ((r: ImportResult) => void),
+}));
+
+// La ventana de importar, de mentira: guarda qué hacer al elegir. Lo demás del importador es el de verdad.
+vi.mock("./importer", async (orig) => ({
+  ...(await orig<typeof import("./importer")>()),
+  openImporter: (_s: unknown, alElegir: (r: ImportResult) => void) => {
+    h.elegir = alElegir;
+  },
 }));
 
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
@@ -67,6 +78,8 @@ const LISTA = ["Ana Rojas", "Beto Paz", "Nora Gil", "Mesa 4", "Mesa 5"];
 /** El cuadro como lo deja Cambiar lista: sin Beto Paz ni Mesa 5, que salieron, y en un renglón nuevo. */
 const QUEDAN = "Ana Rojas\nNora Gil\nMesa 4\n";
 const NOTA = "Beto Paz y Mesa 5 ya ganaron y salieron de la lista.";
+/** La línea de la lista nueva: dice también qué pasó con la de antes (#644). */
+const LINEA_NUEVA = "Se usó la lista nueva en lugar de la anterior";
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 const ta = (): HTMLTextAreaElement => $("ta") as HTMLTextAreaElement;
@@ -160,7 +173,7 @@ function seUsoLaNueva(lista: string): void {
   expect(seVe("again-note")).toBe(false);
   expect(seVe("btn-devolver")).toBe(false);
   expect(seVe("btn-otra-lista")).toBe(false);
-  expect(lineaNueva()).toBe("Se usó la lista nueva");
+  expect(lineaNueva()).toBe(LINEA_NUEVA);
   expect($("btn-recuperar-anterior").textContent).toBe("Recuperar la anterior");
   // Cuántos ganan vuelve a como estaba antes de que Cambiar lista lo bajara para los que quedaban.
   expect(nw()).toBe("3");
@@ -252,7 +265,7 @@ describe("pegar otra lista después de Cambiar lista", () => {
     await pegarLista("Luis Mamani\nCarla Flores");
     escribir("\nRosa Quispe");
     expect(ta().value).toBe("Luis Mamani\nCarla Flores\nRosa Quispe");
-    expect(lineaNueva()).toBe("Se usó la lista nueva");
+    expect(lineaNueva()).toBe(LINEA_NUEVA);
     // Pegar otra encima ya suma: la lista de ahora no es la que dejó Cambiar lista.
     await pegarLista("Pedro Arce\nSara Luna");
     expect(ta().value).toBe("Luis Mamani\nCarla Flores\nRosa Quispe\nPedro Arce\nSara Luna");
@@ -336,11 +349,11 @@ describe("sacar de la lista a quien ganó antes, después de Cambiar lista", () 
     const yg = await import("./ya-ganaron");
     yg.anotarQuienesGanaron([["Luis Mamani", "Luis Mamani"]], "antes");
     await pegarLista("Luis Mamani\nCarla Flores");
-    expect(lineaNueva()).toBe("Se usó la lista nueva");
+    expect(lineaNueva()).toBe(LINEA_NUEVA);
     expect(seVe("ya-ganaron")).toBe(true);
     $("ya-ganaron-sacar").click();
     expect(ta().value).toBe("Carla Flores");
-    expect(lineaNueva()).toBe("Se usó la lista nueva");
+    expect(lineaNueva()).toBe(LINEA_NUEVA);
     $("btn-recuperar-anterior").click();
     volvioLoDeCambiar();
   });
@@ -391,5 +404,90 @@ describe("si ganaron todos y Cambiar lista dejó el cuadro vacío", () => {
     expect(lineaNueva()).toBe("");
     expect(seVe("again-note")).toBe(true);
     expect(seVe("btn-devolver")).toBe(true);
+  });
+});
+
+/** Lo que dice el aviso de arriba del cuadro, o vacío si no se ve. */
+const avisoArriba = (): string => (seVe("csv-aviso") ? ($("csv-aviso").textContent ?? "") : "");
+const SUMADOS = "Se sumaron 2 nombres a quienes quedaban. Para usar solo la lista nueva, tocá Empezar con otra lista y volvé a pegarla.";
+
+describe("pegar una lista después de tocar el cuadro suma, y ya no callado (#644)", () => {
+  it("después de escribir una letra, Pegar lista suma y el aviso lo dice, aunque la letra sola no entre", async () => {
+    await cambiada();
+    escribir("C");
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect(ta().value).toBe(`${QUEDAN}C\nLuis Mamani\nCarla Flores`);
+    expect(avisoArriba()).toContain(SUMADOS);
+    // El botón que nombra el aviso está a la vista, junto a la nota.
+    expect(seVe("btn-otra-lista")).toBe(true);
+    expect(seVe("again-note")).toBe(true);
+  });
+
+  it("después de pegar un nombre suelto, pegar una lista a mano también suma y lo dice", async () => {
+    await cambiada();
+    await pegarLista("Rosa Quispe");
+    expect(avisoArriba()).not.toContain("quienes quedaban");
+    pegarAMano("Luis Mamani\nCarla Flores");
+    expect(ta().value).toBe(`${QUEDAN}Rosa Quispe\nLuis Mamani\nCarla Flores`);
+    expect(avisoArriba()).toContain(SUMADOS);
+  });
+
+  it("sin la nota de Cambiar lista, pegar suma como siempre y no habla de quienes quedaban", async () => {
+    const { devolverALaLista } = await cambiada();
+    devolverALaLista();
+    ta().setSelectionRange(ta().value.length, ta().value.length);
+    await pegarLista("Luis Mamani\nCarla Flores");
+    expect(ta().value).toBe(`${LISTA.join("\n")}\nLuis Mamani\nCarla Flores`);
+    expect(avisoArriba()).not.toContain("quienes quedaban");
+  });
+});
+
+describe("volver a editar la selección de un archivo que sumó un nombre (#644)", () => {
+  /** Lo que devuelve la ventana de importar con esos nombres elegidos. */
+  const seleccion = (names: string[]): ImportResult => ({ names, picked: names.length, total: 2, mode: "other", hand: 0, source: null, skipped: 0, invisibles: 0 });
+  /** La ventana de importar de mentira devuelve esos nombres, como si se hubieran elegido y aplicado. */
+  function elegirEnLaVentana(names: string[]): void {
+    const alElegir = h.elegir;
+    expect(alElegir).not.toBeNull();
+    alElegir?.(seleccion(names));
+  }
+
+  it("cambia solo lo que trajo el archivo: la lista que quedó, la nota y Devolver a la lista siguen", async () => {
+    const { devolverALaLista } = await cambiada();
+    const p = await import("./participants");
+    h.elegir = null;
+    p.loadFile("nombre,correo\nRosa Quispe,rosa@example.org\nLuis Mamani,luis@example.org", "invitados.csv");
+    elegirEnLaVentana(["Rosa Quispe"]);
+    expect(ta().value).toBe(`${QUEDAN}Rosa Quispe`);
+    // Editar selección vuelve a abrir la ventana con el mismo archivo, y se elige a otra persona.
+    h.elegir = null;
+    $("csv-edit").click();
+    elegirEnLaVentana(["Luis Mamani"]);
+    expect(ta().value.split("\n")).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4", "Luis Mamani"]);
+    expect(seVe("again-note")).toBe(true);
+    expect($("again-note").textContent).toBe(NOTA);
+    expect(seVe("btn-devolver")).toBe(true);
+    expect(seVe("btn-otra-lista")).toBe(true);
+    // Y Devolver a la lista sigue andando: quienes salieron vuelven al final.
+    devolverALaLista();
+    expect(ta().value.split("\n")).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4", "Luis Mamani", "Beto Paz", "Mesa 5"]);
+  });
+});
+
+describe("el lector de pantalla oye lo que hicieron Devolver a la lista y Empezar con otra lista (#644)", () => {
+  it("Devolver a la lista dice a quiénes volvió a poner, en una región que está siempre", async () => {
+    expect($("cambio-dicho").getAttribute("role")).toBe("status");
+    expect($("cambio-dicho").classList.contains("sr-only")).toBe(true);
+    const { devolverALaLista } = await cambiada();
+    devolverALaLista();
+    expect($("cambio-dicho").textContent).toBe("Beto Paz y Mesa 5 volvieron a la lista.");
+  });
+
+  it("Empezar con otra lista dice que la lista quedó vacía y cómo volver a la de antes", async () => {
+    const { empezarConOtraLista } = await cambiada();
+    empezarConOtraLista();
+    expect(ta().value).toBe("");
+    expect(seVe("btn-recuperar")).toBe(true);
+    expect($("cambio-dicho").textContent).toBe("La lista quedó vacía para empezar otra. Para volver a la de antes, tocá Recuperar la lista anterior.");
   });
 });
