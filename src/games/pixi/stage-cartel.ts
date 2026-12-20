@@ -10,6 +10,53 @@
  * `overlay.ts`), así que cartel y relato cuentan lo mismo.
  */
 
+import { premioDeLugarEn } from "../../ui/lugares-de-meta";
+import { ajustarEnRenglones, type Ajuste } from "../nombres";
+
+/**
+ * Lo que se lleva quien gana el show de un solo lugar (issue #630): el premio de ese lugar en el texto sellado, para
+ * que el cartel diga quién gana y qué se lleva. Sin lugar (un show con todos los premios, Ver de nuevo, el celular de
+ * quien mira) o sin un premio por lugar, nada: el cartel queda como siempre.
+ */
+export function premioDelCartel(meta: string, lugar: number | null | undefined): string {
+  if (lugar === null || lugar === undefined) return "";
+  return premioDeLugarEn(meta, lugar) ?? "";
+}
+
+/** Lo que cierra un premio que no entra en el cartel: los puntos suspensivos. */
+export const PUNTOS = "\u2026";
+
+/**
+ * Cómo se escribe en el cartel lo que se lleva quien gana (`Se lleva: Parlante`, issue #630): en uno o dos renglones, a
+ * la letra más grande que se pueda y nunca bajo `piso` (la escala de la letra que se lee, `letraMinima / talla`, la regla
+ * de docs/marca.md para el celular parado). Si ni en dos renglones al piso entra, se corta con puntos suspensivos al final:
+ * nunca más chico. `medir(s)` es el ancho del texto a la letra normal (escala 1), como en `ajustarEnRenglones`.
+ */
+export function premioEnRenglones(texto: string, ancho: number, medir: (s: string) => number, piso: number): { lineas: string[]; escala: number; cortado: boolean } {
+  const limpio = texto.normalize("NFC").replace(/\s+/gu, " ").trim();
+  const enDos = (s: string): Ajuste | null => {
+    const a = ajustarEnRenglones(s, ancho, medir, piso, 2);
+    return a.lineas.length <= 2 ? a : null;
+  };
+  const entero = enDos(limpio);
+  if (entero) return { lineas: entero.lineas, escala: entero.escala, cortado: false };
+  // El texto más largo que entra con los puntos al final, buscado a la mitad cada vez: medir es caro (cada medida dibuja el
+  // texto) y un premio puede tener 160 letras.
+  const letras = [...limpio];
+  let lo = 0;
+  let hi = letras.length - 1;
+  let mejor: Ajuste | null = null;
+  while (lo <= hi) {
+    const medio = (lo + hi) >> 1;
+    const a = enDos(letras.slice(0, medio).join("").trimEnd() + PUNTOS);
+    if (a) {
+      mejor = a;
+      lo = medio + 1;
+    } else hi = medio - 1;
+  }
+  return mejor ? { lineas: mejor.lineas, escala: mejor.escala, cortado: true } : { lineas: [PUNTOS], escala: Math.min(1, Math.max(0.05, piso)), cortado: true };
+}
+
 /**
  * Cuántos nombres reales lista el cartel: hasta tres en un sorteo de premios,
  * como siempre; hasta ocho en un orden de turnos, y seis en un celular

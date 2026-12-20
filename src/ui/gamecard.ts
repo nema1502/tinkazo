@@ -114,8 +114,21 @@ function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boole
   return prizes <= 3 ? "gcWheelMany" : "gcWheelPodio";
 }
 
+/**
+ * El show de un solo lugar de un sorteo con varios (issue #630): su número de lugar, de cuántos premios es el sorteo y
+ * quiénes ganaron los premios que ya se vieron. La tarjeta dice Premio 2 de 3 con el premio, y los nombra en chico.
+ */
+export interface PlacaDelLugar {
+  lugar: number;
+  total: number;
+  /** Los últimos que ganaron, los que la tarjeta nombra (dos como mucho). */
+  yaGanaron: readonly string[];
+  /** Cuántos más ganaron antes de esos, que la tarjeta cuenta sin nombrar (y 3 más). */
+  masYaGanaron?: number;
+}
+
 /** El contenido de la tarjeta para un juego. */
-function caja(game: Game, people: number, prizes: number, premio = "", orden = false, stand = false, motorNuevo = true, encadena = true): string {
+function caja(game: Game, people: number, prizes: number, premio = "", orden = false, stand = false, motorNuevo = true, encadena = true, placa?: PlacaDelLugar): string {
   const L = T[getLang()];
   // En el stand nadie gana ni hay premios: la regla dice quién sale (un orden de turnos no existe ahí).
   const enElStand = stand && !orden;
@@ -128,6 +141,10 @@ function caja(game: Game, people: number, prizes: number, premio = "", orden = f
   const regla = orden ? REGLA_ORDEN[game] ?? "gcOrdenGeneral" : varios ?? (enElStand ? REGLA_STAND[game] ?? "gcStandGeneral" : claveRegla(game));
   // La línea de abajo no se ve (styles.css) pero la lee el lector de pantalla: en el stand no hay número público.
   const honesta = orden ? "gcHonestOrden" : enElStand ? "standBanda" : "gcHonest";
+  // El lugar del show, con su número (el del comprobante) y el premio. Nunca en un orden ni en el stand.
+  const deLugar = placa && placa.total > 1 && !orden && !enElStand ? placa : null;
+  const rotuloPremio = deLugar ? L.premioDeTotal(deLugar.lugar, deLugar.total) : t("cortinaSe");
+  const ya = deLugar && deLugar.yaGanaron.length ? `<p class="gc-ya">${esc(L.yaGanaron(deLugar.yaGanaron, deLugar.masYaGanaron ?? 0))}</p>` : "";
   return (
     `<p class="gc-kicker">${esc(t("gcKicker"))}</p>` +
     `<h2 class="gc-nombre" id="gc-nombre"><span>${esc(t(claveNombre(game)))}</span></h2>` +
@@ -135,11 +152,12 @@ function caja(game: Game, people: number, prizes: number, premio = "", orden = f
     extras.map((x) => `<p class="gc-extra">${esc(x)}</p>`).join("") +
     // Qué se sortea, con el nombre que le puso quien organiza: la tarjeta decía
     // "1 premio" sin decir cuál (revisión del experto en sorteos).
-    (premio
+    (premio || deLugar
       ? orden
         ? `<p class="gc-premio"><span>${esc(t("cortinaSeOrden"))}</span></p>`
-        : `<p class="gc-premio"><span>${esc(t("cortinaSe"))}</span> ${esc(premio)}</p>`
+        : `<p class="gc-premio"><span>${esc(rotuloPremio)}</span>${premio ? ` ${esc(premio)}` : ""}</p>`
       : "") +
+    ya +
     `<p class="gc-honesta" id="gc-honesta">${esc(t(honesta))}</p>`
   );
 }
@@ -180,6 +198,8 @@ export function showGameCard(
   motorNuevo = true,
   /** Si el show encadena los giros de la ruleta (`hayCadenaEnElShow`): el celular de quien mira en el sorteo normal, no. */
   encadena = true,
+  /** El show de un solo lugar de un sorteo con varios (issue #630): Premio 2 de 3 y quienes ya ganaron. */
+  placa?: PlacaDelLugar,
 ): GameCard {
   let motor = motorNuevo;
   const el = document.createElement("div");
@@ -202,7 +222,7 @@ export function showGameCard(
     (espera
       ? `<p class="gc-graba" role="status"><span>${esc(t(textoDeEspera))}</span><span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span></p>`
       : "") +
-    `<div class="gc-caja">${caja(game, people, prizes, premio, orden, stand, motor, encadena)}</div>` +
+    `<div class="gc-caja">${caja(game, people, prizes, premio, orden, stand, motor, encadena, placa)}</div>` +
     // En la vista de espectador no hay Saltar: saltada mientras se graba, largaba sin la cuenta y antes que la sala.
     (esSoloMirar() ? "" : `<button class="gc-saltar" type="button">${esc(t("skip"))}</button>`) +
     `<div class="gc-barra" aria-hidden="true"><i></i></div>`;
@@ -368,7 +388,7 @@ export function showGameCard(
   const update = (g: Game, motorNuevo = motor): void => {
     motor = motorNuevo;
     const c = el.querySelector(".gc-caja");
-    if (c) c.innerHTML = caja(g, people, prizes, premio, orden, stand, motor, encadena);
+    if (c) c.innerHTML = caja(g, people, prizes, premio, orden, stand, motor, encadena, placa);
     fondo(g);
   };
   return { ready, hide, update };

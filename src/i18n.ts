@@ -122,6 +122,15 @@ export interface Dict {
   againLugarBoton: string;
   /** Issue #102: qué sigue mientras quedan lugares por mostrar: el lugar que viene, sin otra espera. */
   againLugar: (n: number, total: number) => string;
+  /** Issue #630: el botón Siguiente premio nombra el premio que sigue, cuando el lugar tiene el suyo (Siguiente: Parlante). */
+  againSiguienteDe: (premio: string) => string;
+  /** Issue #630: la tarjeta del show de un lugar, con el número de su lugar (Premio 2 de 3). */
+  premioDeTotal: (n: number, total: number) => string;
+  /**
+   * Issue #630: en chico en la tarjeta del show, quienes ganaron los premios que ya se vieron y no juegan este. Con tope:
+   * los últimos y, en `mas`, cuántos más (Ya ganaron: Ana, Beto y 3 más). Con uno solo, en singular.
+   */
+  yaGanaron: (nombres: readonly string[], mas?: number) => string;
   /** "No está": quién no estaba, entre cuántos vuelve a salir su premio y si también salen los otros ganadores. */
   /** `premios`: cuántos premios se llevaba quien no está (con varias participaciones pudo salir más de una vez). */
   ausenteNota: (nombre: string, n: number, otros: boolean, premios?: number, equipos?: boolean) => string;
@@ -1364,6 +1373,10 @@ export const T: Record<Lang, Dict> = {
     fijosAlNacer: "El número elige todos los lugares de una vez: cuando nazca quedan fijos, y desde ese momento cualquiera los puede calcular.",
     againLugarBoton: "Siguiente premio",
     againLugar: (n, total) => `Sigue el lugar ${n} de ${total}.`,
+    againSiguienteDe: (premio) => `Siguiente: ${premio}`,
+    premioDeTotal: (n, total) => `Premio ${n} de ${total}`,
+    yaGanaron: (nombres, mas = 0) =>
+      `${nombres.length === 1 && mas <= 0 ? "Ya ganó" : "Ya ganaron"}: ${new Intl.ListFormat("es", { type: "conjunction" }).format(mas > 0 ? [...nombres, `${mas} más`] : nombres)}`,
     recuperarLista: "Recuperar la lista anterior",
     cortinaSe: "Se sortea",
     cortinaSeOrden: "Se sortea el orden de los turnos",
@@ -4701,6 +4714,9 @@ export const T: Record<Lang, Dict> = {
     fijosAlNacer: "The number picks every place at once: they're fixed the moment it is born, and anyone can compute them from then on.",
     againLugarBoton: "Next prize",
     againLugar: (n, total) => `Place ${n} of ${total} is next.`,
+    againSiguienteDe: (premio) => `Next: ${premio}`,
+    premioDeTotal: (n, total) => `Prize ${n} of ${total}`,
+    yaGanaron: (nombres, mas = 0) => `Already won: ${new Intl.ListFormat("en", { type: "conjunction" }).format(mas > 0 ? [...nombres, `${mas} more`] : nombres)}`,
     recuperarLista: "Bring back the previous list",
     cortinaSe: "Now drawing",
     cortinaSeOrden: "Drawing the turn order",

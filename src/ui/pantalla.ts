@@ -18,6 +18,8 @@ import { network } from "../stellar/config";
 import { hechoConTinkazo, piezaEnGrande } from "./logo-sorteo";
 import { LOGO_EN_TARJETA, PISO_EN_TARJETA } from "../logo-lugares";
 import { premioDeLugarEn } from "./lugares-de-meta";
+import { lugaresVistos } from "./orden-de-premios";
+import { marcarSiguienteEnGrande } from "./siguiente-en-grande";
 
 /**
  * Lo que el QR espera al enlace corto antes de salir con el largo. Si el corto
@@ -62,8 +64,12 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   // Con lugares no hay un premio para todos: «Se llevan» de arriba anunciaba los de los lugares que todavía no se jugaron.
   const porLugar = premioDeLugarEn(premio, 1) !== null;
   // Con los lugares de a uno (`revelados`, draw.ts), solo los que la sala ya vio en su show: los que siguen tienen el
-  // suyo con «Siguiente premio», y mostrarlos acá contaba el final antes de jugarlo. Sin progresión, todos.
-  const ganadores = drawn.winners.slice(0, drawn.revelados ?? drawn.winners.length);
+  // suyo con Siguiente premio, y mostrarlos acá contaba el final antes de jugarlo. Sin progresión, todos. Con premios
+  // distintos se ven del último al primero (issue #630): `lugares` dice el lugar de verdad de cada uno.
+  const lugares = lugaresVistos(drawn.winners.length, drawn.revelados, premio);
+  const ganadores = lugares.map((k) => drawn.winners[k] as number);
+  /** El lugar (desde cero) del renglón o la tarjeta `j` de esta pantalla. */
+  const lugarDe = (j: number): number => lugares[j] ?? j;
   const n = ganadores.length;
   const faltan = n < drawn.winners.length;
   const varios = n > 1;
@@ -124,7 +130,8 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
         : "") +
     (lista
       ? `<ol class="pantalla-lista">${orden
-          .map((nombre, k) => {
+          .map((nombre, j) => {
+            const k = lugarDe(j);
             const num = turnos ? `<span data-i="turnsWord">${esc(t("turnsWord"))}</span> ${k + 1}` : `#${k + 1}`;
             // Con un premio por lugar, el de cada renglón va al lado del nombre, en su propio elemento.
             const suyo = porLugar && !turnos ? premioDe(k) : "";
@@ -136,7 +143,8 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
           })
           .join("")}</ol>`
       : ganadores
-          .map((i, k) => {
+          .map((i, j) => {
+            const k = lugarDe(j);
             // Con equipos con cupón, la sala lee el nombre del equipo y no 56 letras de una cuenta.
             const nombre = mostrar(etiquetaDe(frozen.names[i] ?? ""));
             const suyo = premioDe(k);
@@ -220,7 +228,8 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
 
   let cerrada = false;
   const grabacion = seguirLaGrabacion(back, ajustar);
-  const cerrar = (): void => {
+  /** `soltar`: sale de la pantalla completa. Siguiente premio la deja puesta para el show que sigue. */
+  const cerrar = (soltar = true): void => {
     if (cerrada) return;
     cerrada = true;
     back.remove();
@@ -229,7 +238,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
     document.removeEventListener("fullscreenchange", pantalla);
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    if (soltar && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     // A lo que sigue, a la vista si hacía falta; sin eso, al botón que la abrió.
     if (op.volverA && op.volverA.offsetParent !== null) op.volverA.focus();
     else document.getElementById("btn-grande")?.focus({ preventScroll: true });
@@ -244,10 +253,14 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   };
   addEventListener("keydown", tecla);
   document.addEventListener("fullscreenchange", pantalla);
-  back.querySelector<HTMLButtonElement>("[data-cerrar]")?.addEventListener("click", cerrar);
+  back.querySelector<HTMLButtonElement>("[data-cerrar]")?.addEventListener("click", () => cerrar());
   for (const [marca, real] of [["[data-siguiente]", sig], ["[data-compartir]", compartir]] as const) {
     back.querySelector<HTMLButtonElement>(marca)?.addEventListener("click", () => {
-      cerrar();
+      // Siguiente premio con lugares por mostrar: el show que sigue termina otra vez en grande y la pantalla completa no se
+      // suelta entre uno y otro (issue #630).
+      const otroEnGrande = marca === "[data-siguiente]" && faltan && !!real;
+      if (otroEnGrande) marcarSiguienteEnGrande();
+      cerrar(!otroEnGrande);
       real?.click();
     });
   }

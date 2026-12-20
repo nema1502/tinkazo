@@ -331,6 +331,27 @@ describe("el show del celular a la par (showALaPar)", () => {
     expect(h.juego).toHaveBeenCalledTimes(1);
   });
 
+  it("con premios distintos, el celular juega el último lugar con su placa, como el primer show de la sala (issue #630)", async () => {
+    const state = await sellar();
+    const premios = "1.er premio: Bici, 2.º premio: Parlante, 3.er premio: Polera";
+    state.app.frozen = { ...(state.app.frozen as object), prize: premios } as never;
+    state.app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [...ESPERADOS], revelados: 1 };
+    const { showALaPar } = await import("./draw");
+    const s = showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno: true, premio: premios });
+    // La tarjeta habla de un premio, el del lugar 3 de 3, como la de la sala (`sortear`).
+    expect(h.tarjetas[0]?.[2]).toBe(1);
+    expect(h.tarjetas[0]?.[12]).toEqual({ lugar: 3, total: 3, yaGanaron: [] });
+    let lugar: unknown = undefined;
+    h.juego.mockImplementation(async () => {
+      lugar = (await import("../state")).lugarDelShow();
+    });
+    s.jugar({ horario: { inicio: 0, retener: true, alcanzar: true }, avisos: {} }, () => undefined);
+    // Corona al del último lugar, nunca al del premio mayor, y el juego sabe de qué lugar es el show.
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([ESPERADOS[2]]));
+    expect(h.juego).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(lugar).toEqual({ lugar: 3, anteriores: [], total: 3 }));
+  });
+
   it("sin los premios de a uno (una campaña), la tarjeta y el juego llevan los tres lugares, como siempre", async () => {
     const state = await sellar();
     state.app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [...ESPERADOS] };

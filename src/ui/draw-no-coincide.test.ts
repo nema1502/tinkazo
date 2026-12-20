@@ -168,10 +168,17 @@ describe("lo grabado no coincide con lo que se vio", () => {
     let soltar: (v: unknown) => void = () => undefined;
     h.drawOnChain.mockReturnValue(new Promise((r) => (soltar = r)));
     await sellar(7n);
-    const { draw, shareProof } = await import("./draw");
+    const { draw, shareProof, siguientePremio } = await import("./draw");
     const sorteo = draw();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
     h.fin?.();
+    // El QR del comprobante sale con todos los lugares a la vista (issue #630): la sala ve los otros dos premios.
+    for (const shows of [2, 3]) {
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(shows - 1));
+      siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(shows));
+      h.fin?.();
+    }
     await vi.waitFor(() => expect(qr().style.display).toBe("block"));
     expect(wa().getAttribute("href") ?? "").toMatch(/wa\.me/);
     soltar({ winners: OTROS, randomness: V.quicknet.randomness, txHash: TX });
