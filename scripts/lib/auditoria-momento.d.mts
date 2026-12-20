@@ -13,7 +13,7 @@ export declare const REGLAS_DEL_MOMENTO: {
   SHOW: string;
   VENTANAS: string;
   TOCABLE: string;
-  PARRAFO: string;
+  TEXTO: string;
   OFERTA_FUENTE: string;
   OFERTA_BANDERAS: string;
   PREGUNTA_FUENTE: string;
