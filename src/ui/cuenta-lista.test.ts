@@ -805,6 +805,8 @@ describe("la sucesión de una cuenta nueva", () => {
     principal().click();
     await pasa(10);
     expect(salidas.cerrarSesion).toHaveBeenCalledTimes(1);
+    // Es para entrar con otra cuenta, no Salir.
+    expect(salidas.cerrarSesion).toHaveBeenCalledWith({ paraCambiar: true });
     expect(salidas.entrarDeNuevo).toHaveBeenCalledTimes(1);
     await expect(promesa).resolves.toBe(false);
   });
@@ -1185,6 +1187,8 @@ describe("las salidas", () => {
     salir.click();
     await pasa(10);
     expect(salidas.cerrarSesion).toHaveBeenCalledTimes(1);
+    // Cerrar sesión es Salir, con todo.
+    expect((salidas.cerrarSesion.mock.calls[0] as unknown[] | undefined)?.[0]).toBeUndefined();
     await expect(promesa).resolves.toBe(false);
     expect(raiz()).toBeNull();
   });

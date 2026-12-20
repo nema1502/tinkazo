@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   preparado: { ok: true, xdr: "" } as { ok: true; xdr: string } | { ok: false; motivo: string },
   enviado: "listo" as string,
   llamadas: [] as string[],
+  /** Por cada cierre de sesión, si se pidió para cambiar de cuenta. */
+  paraCambiar: [] as boolean[],
   datos: null as unknown,
   marca: null as number | null,
   /** La marca que deja la billetera al firmar: aparece recién cuando el pago sale. */
@@ -51,8 +53,9 @@ vi.mock("../stellar/wallet-pollar", () => ({
 }));
 vi.mock("../stellar/wallet-lite", () => ({ activeWallet: () => h.billetera }));
 vi.mock("./wallet-ui", () => ({
-  cerrarSesion: async () => {
+  cerrarSesion: async (opciones?: { paraCambiar?: boolean }) => {
     h.llamadas.push("cerrar");
+    h.paraCambiar.push(opciones?.paraCambiar === true);
     // Cerrar la sesión deja sin billetera, como la de verdad.
     h.billetera = null;
   },
@@ -111,6 +114,7 @@ beforeEach(() => {
   h.preparado = { ok: true, xdr: xdrArmado() };
   h.enviado = "listo";
   h.llamadas = [];
+  h.paraCambiar = [];
   h.conGoogle = true;
   h.datos = null;
   h.marca = null;
@@ -321,6 +325,8 @@ describe("el respaldo y la configuración", () => {
     h.billetera = { address: ORIGEN, label: "Google", submitsItself: true, votaPorContenido: () => true };
     await cambiarDeCuentaReal(async () => void h.llamadas.push("abrir"));
     expect(h.llamadas).toEqual(["cerrar", "abrir"]);
+    // Es para entrar con otra cuenta, no Salir: lo demás que el proveedor guardó en el navegador queda.
+    expect(h.paraCambiar).toEqual([true]);
   });
 
   it("con las demás billeteras solo abre la ventana, como antes", async () => {

@@ -72,7 +72,7 @@ export async function cambiarDeCuentaReal(abrir: () => Promise<void>): Promise<v
   const w = activeWallet();
   if (w !== null && submitsItself(w)) {
     const { cerrarSesion } = await import("./wallet-ui");
-    await cerrarSesion().catch(() => undefined);
+    await cerrarSesion({ paraCambiar: true }).catch(() => undefined);
   }
   await abrir();
 }

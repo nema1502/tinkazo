@@ -505,9 +505,9 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
       wp.pollarWallet,
       {
         // Quien cierra la sesión se lleva el permiso del premio: el de la cuenta siguiente es otro.
-        cerrarSesion: () => {
+        cerrarSesion: (opciones) => {
           permitirPasoDelPremio(null);
-          return ui.cerrarSesion();
+          return ui.cerrarSesion(opciones);
         },
         pasarAPrueba: () => modo.pasarAModo("testnet"),
         practicarEnPrueba: () => modo.practicarEnPrueba(),

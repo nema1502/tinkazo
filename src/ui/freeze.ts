@@ -2039,7 +2039,7 @@ async function avisarDelPremio(e: unknown, numWinners: number): Promise<void> {
     return;
   }
   const salir = (motivo: string) => (): void => {
-    void cerrarSesion()
+    void cerrarSesion({ paraCambiar: true })
       .catch(() => undefined)
       // Otra cuenta de correo o una billetera propia: la ventana abre con Otras formas de entrar desplegadas.
       .then(() => openPicker({ motivo: t(motivo), volverA: $("btn-freeze"), otras: true }));
