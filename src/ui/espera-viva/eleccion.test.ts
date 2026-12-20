@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { marcarEnsayo } from "../../ensayo-modo";
 import { ESPERA_DE_MOMENTOS, esperaElegida, esperaPedida, esperaRecordada, VERSIONES_DE_ESPERA } from "./eleccion";
 
 /**
@@ -12,6 +13,11 @@ const conMomentos = (): boolean => true;
 
 beforeEach(() => {
   sessionStorage.clear();
+});
+
+afterEach(() => {
+  marcarEnsayo(false);
+  delete document.body.dataset.demo;
 });
 
 describe("la versión de la espera", () => {
@@ -72,5 +78,29 @@ describe("la versión de la espera", () => {
     } finally {
       if (antes) Object.defineProperty(window, "sessionStorage", antes);
     }
+  });
+
+  it("desde la demo vale, pero no se recuerda: el sorteo de verdad que sigue queda como lo pide su dirección", () => {
+    expect(esperaElegida("?demo=wheel&espera=llama", sinMomentos)).toBe("llama");
+    expect(esperaRecordada()).toBeNull();
+    expect(esperaElegida("", sinMomentos)).toBeNull();
+    // La demo ya armada (la marca de la página), aunque la dirección haya perdido el parámetro.
+    document.body.dataset.demo = "1";
+    expect(esperaElegida("?espera=senal", sinMomentos)).toBe("senal");
+    expect(esperaRecordada()).toBeNull();
+  });
+
+  it("desde el ensayo vale, pero no se recuerda", () => {
+    marcarEnsayo(true);
+    expect(esperaElegida("?espera=tejido", sinMomentos)).toBe("tejido");
+    expect(esperaRecordada()).toBeNull();
+    marcarEnsayo(false);
+    expect(esperaElegida("", sinMomentos)).toBeNull();
+  });
+
+  it("lo recordado de antes no pisa lo que pide la dirección, tampoco en la demo", () => {
+    expect(esperaElegida("?espera=senal", sinMomentos)).toBe("senal");
+    expect(esperaElegida("?demo=race&espera=llama", sinMomentos)).toBe("llama");
+    expect(esperaRecordada()).toBe("senal");
   });
 });

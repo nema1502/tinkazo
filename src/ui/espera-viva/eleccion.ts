@@ -10,13 +10,15 @@
  * - `?espera=no` la apaga, también con la herramienta por momentos.
  *
  * Lo que pide la dirección se recuerda en la pestaña (`sessionStorage`), igual que la bandera: entrar con la cuenta o
- * pasar a la pantalla grande es irse a otra dirección y volver sin el parámetro. Un valor que no es ninguno de estos no
- * cambia nada.
+ * pasar a la pantalla grande es irse a otra dirección y volver sin el parámetro. Desde la demo o el ensayo vale mientras
+ * la dirección lo trae, pero no se recuerda: el sorteo de verdad que viene después se ve como lo pide su propia dirección.
+ * Lo recordado nunca pisa lo que pide la dirección. Un valor que no es ninguno de estos no cambia nada.
  *
  * No importa `state.ts`: ese módulo lee la dirección al cargar, y esto tiene que poder probarse solo.
  */
 
 import { fichaMomentosActiva } from "../momentos/bandera";
+import { enEnsayo } from "../../ensayo-modo";
 
 /** Las tres versiones, en el orden en que se ofrecen. */
 export const VERSIONES_DE_ESPERA = ["tejido", "llama", "senal"] as const;
@@ -63,13 +65,20 @@ function recordar(valor: VersionDeEspera | typeof ESPERA_APAGADA): void {
   }
 }
 
+/** Si se está probando (la demo o el ensayo): lo que pide la dirección vale, pero no queda para después. */
+function seEstaProbando(search: string): boolean {
+  if (new URLSearchParams(search).has("demo")) return true;
+  if (typeof document !== "undefined" && document.body?.dataset.demo === "1") return true;
+  return enEnsayo();
+}
+
 /**
- * La versión que se ve, o `null` para la espera de siempre. Primero la dirección (y se recuerda), después lo recordado en
- * la pestaña, y al final la herramienta por momentos.
+ * La versión que se ve, o `null` para la espera de siempre. Primero la dirección (y se recuerda, salvo en la demo o el
+ * ensayo), después lo recordado en la pestaña, y al final la herramienta por momentos.
  */
 export function esperaElegida(search: string = currentSearch(), momentos: () => boolean = () => fichaMomentosActiva(undefined, search)): VersionDeEspera | null {
   const pedida = esperaPedida(search);
-  if (pedida !== null) recordar(pedida);
+  if (pedida !== null && !seEstaProbando(search)) recordar(pedida);
   const vale = pedida ?? esperaRecordada();
   if (vale === ESPERA_APAGADA) return null;
   if (vale !== null) return vale;
