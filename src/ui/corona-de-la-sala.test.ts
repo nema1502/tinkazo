@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { network } from "../stellar/config";
 import { rutaDe } from "../enlace-corto";
-import { MARCAR_HASTA_MS, PAUSAS_DE_LA_CORONA_MS, marcarLaCorona, seguirMarcando } from "./corona-de-la-sala";
+import { MARCAR_HASTA_MS, PAUSAS_DE_LA_CORONA_MS, marcarLaCorona, seguirLosLugares, seguirMarcando } from "./corona-de-la-sala";
 import { anotarQrMostrado, delSello, olvidarEspectadores } from "./espectadores-de-la-sala";
 import { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
 
@@ -76,6 +76,48 @@ describe("la sala marca sus enlaces cuando ya mostró quién gana", () => {
       throw new Error("sin red");
     });
     expect(await marcarLaCorona(SELLO, { releer: caido })).toBe(0);
+  });
+});
+
+describe("con los premios de a uno, la sala escribe cuántos lugares ya mostró (issue 627)", () => {
+  const TRES: DatosEspectador = { ...DATOS, w: 3 };
+
+  it("escribe los lugares con la marca, y un enlace que ya dice esos lugares o más no se reescribe", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    // Ya tenía la marca de la corona del primer lugar: igual falta el segundo.
+    const releer = vi.fn(async () => ({ ruta: ruta({ ...TRES, f: 1 }), n: 2, version: '"2"', cambia: true }));
+    const actualizar = vi.fn(async () => ({ ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    expect(await marcarLaCorona(SELLO, { releer, actualizar, lugares: 2 })).toBe(1);
+    const [, enlace] = actualizar.mock.calls[0] as unknown as [unknown, string];
+    expect(datosDelEnlace(new URL(enlace).hash)).toMatchObject({ f: 1, l: 2, w: 3 });
+    const yaDice = vi.fn(async () => ({ ruta: ruta({ ...TRES, f: 1, l: 3 }), n: 3, version: '"3"', cambia: true }));
+    const nunca = vi.fn();
+    expect(await marcarLaCorona(SELLO, { releer: yaDice, actualizar: nunca as never, lugares: 2 })).toBe(1);
+    expect(nunca).not.toHaveBeenCalled();
+  });
+
+  it("el seguimiento de un lugar deja de probar cuando la sala ya mandó escribir el siguiente", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const delSegundo = vi.fn(async () => null);
+    const delTercero = vi.fn(async () => null);
+    let t = 0;
+    const otros: Promise<void>[] = [];
+    const segundo = seguirLosLugares(SELLO, 2, {
+      releer: delSegundo,
+      ahora: () => t,
+      dormir: async (ms) => {
+        t += ms;
+        // Mientras el segundo lugar espera su pausa, la sala ya mostró el tercero.
+        if (!otros.length) otros.push(seguirLosLugares(SELLO, 3, { releer: delTercero, ahora: () => t, dormir: async (m) => void (t += m) }).listo);
+      },
+    });
+    await segundo.listo;
+    await Promise.all(otros);
+    // El del segundo lugar probó una tanda (dos lecturas del enlace) y no siguió: el del tercero lo incluye.
+    expect(delSegundo).toHaveBeenCalledTimes(2);
+    expect(delTercero.mock.calls.length).toBeGreaterThan(2);
+    aviso.mockRestore();
   });
 });
 

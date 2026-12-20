@@ -110,6 +110,13 @@ export const MIRAR_LA_SALA_RAPIDO_MS = 2 * 60_000;
 export const MIRAR_LA_SALA_MAX_MS = 60_000;
 export const MIRAR_LA_SALA_HASTA_MS = 15 * 60_000;
 
+/**
+ * Con los premios de a uno (issue 627), cuánto sigue releyendo su enlace el celular que ya mostró lo que la sala mostró,
+ * desde el último lugar nuevo: con el mismo ritmo de `MIRAR_LA_SALA_MS`, que se espacia hasta `MIRAR_LA_SALA_MAX_MS` y
+ * vuelve a empezar con cada lugar. Pasado esto, dice que los demás premios se ven en la pantalla de la sala.
+ */
+export const MIRAR_LOS_LUGARES_HASTA_MS = 60 * 60_000;
+
 /** Para las pruebas: el reloj, la cadena, el enlace y el número sin red, el azar de sus pausas y a dónde se va al salir. */
 export interface OpcionesDeLaVista {
   desfase?: () => Promise<number>;
@@ -282,6 +289,10 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   const aLaPar = datos.h === 1;
   // Un orden de turnos no tiene premio ni quien gane: el celular lo dice como la sala (`espera.ts`), con lo que está sellado.
   const orden = isTurnOrder(datos.n.length, datos.w, datos.z ?? "");
+  // Varios premios que la sala muestra de a uno, con Siguiente premio (issue 627): el celular va al mismo ritmo. Juega el
+  // primer lugar, como el primer show de la sala, y muestra los demás cuando la sala los marca en su enlace (`l`). Una
+  // campaña (`c`) y un orden de turnos los muestran todos juntos, en la sala y acá.
+  const deAUno = aLaPar && datos.w > 1 && !orden && datos.c !== 1;
   // El show sale con el mismo ritmo y el mismo juego que el de la sala, sin cambiar el ritmo guardado de este navegador.
   forzarRitmo(datos.p);
   app.game = datos.g;
@@ -422,14 +433,12 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     if (sticker) sticker.textContent = t("drawnDone");
     capa.setAttribute("aria-label", t("pantallaT"));
     for (const el of capa.querySelectorAll<HTMLElement>(".espera-premio, .espera-nombres, .espera-lectura")) el.hidden = true;
-    const nombres = nombresDeGanadores(datos, d.winners);
     pasar(
       `<p class="espectador-fin-t">${esc(t("pantallaT"))}</p>` +
-        `<ol class="espectador-ganadores${nombres.length > 1 ? " varios" : ""}">` +
-        nombres.map((n) => `<li><img src="${avatar(n, 56)}" alt="" />${esc(n)}</li>`).join("") +
-        `</ol>` +
+        // De a uno, los lugares que llegan después se dicen solos al lector de pantalla.
+        `<ol class="espectador-ganadores"${deAUno ? ` aria-live="polite"` : ""}></ol>` +
         // Un orden no tiene otro premio: no se pregunta por uno.
-        (orden ? "" : `<p class="espectador-sigue">${esc(t("espFinSiguiente"))}</p>`) +
+        (orden ? "" : `<p class="espectador-sigue"></p>`) +
         `<div class="espectador-acc">` +
         `<button class="ghost" type="button" data-otra-vez>${esc(t("espVerDeNuevo"))}</button>` +
         `<a class="espectador-propio" href="/">${esc(t("espHacerElTuyo"))}</a>` +
@@ -441,8 +450,52 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     otraVez?.addEventListener("click", () => {
       void import("./draw").then((m) => m.verDeNuevo());
     });
-    if (!faltaGuardarlo) ponerCompartir();
+    pintarLugares();
     otraVez?.focus({ preventScroll: true });
+    void mirarLosLugares();
+  };
+
+  /** Con los premios de a uno, cuántos lugares la sala todavía no mostró. Cero sin la progresión de a uno. */
+  const faltanLugares = (): number => {
+    const d = app.drawn;
+    return d && d.revelados !== undefined ? Math.max(0, d.winners.length - d.revelados) : 0;
+  };
+  /** El celular ya no se va a enterar de los lugares que faltan: no puede releer su enlace, o se pasó el tope. */
+  let sinMirarLosLugares = false;
+
+  /**
+   * Lo que salió: los lugares que la sala ya mostró, y debajo cuántos faltan o la pregunta por otro premio. Compartir
+   * lleva el comprobante, que tiene todos los lugares: sale recién con todos a la vista (y visto lo grabado).
+   */
+  const pintarLugares = (): void => {
+    const d = app.drawn;
+    const lista = sigue?.querySelector<HTMLElement>(".espectador-ganadores");
+    if (!d || !lista) return;
+    const nombres = nombresDeGanadores(datos, d.winners.slice(0, d.revelados ?? d.winners.length));
+    lista.classList.toggle("varios", nombres.length > 1);
+    lista.replaceChildren(
+      ...nombres.map((n) => {
+        const li = document.createElement("li");
+        const img = document.createElement("img");
+        img.src = avatar(n, 56);
+        img.alt = "";
+        li.append(img, n);
+        return li;
+      }),
+    );
+    const faltan = faltanLugares();
+    const linea = sigue?.querySelector<HTMLElement>(".espectador-sigue");
+    if (linea) {
+      linea.textContent =
+        faltan === 0
+          ? t("espFinSiguiente")
+          : !ref || sinMirarLosLugares
+            ? t("espFinFaltanSala")
+            : faltan === 1
+              ? t("espFinFaltaUno")
+              : t("espFinFaltan").replace("{n}", String(faltan));
+    }
+    if (faltan === 0 && !faltaGuardarlo) ponerCompartir();
   };
 
   /**
@@ -517,7 +570,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     const hash = bytesToHex(listHash(datos.n));
     const winners = select(hexToBytes(beacon.randomness), hexToBytes(hash), datos.n.length, datos.w);
     app.frozen = { names: datos.n, listHash: hash, ts: roundTime(datos.r), at: "-", prize: datos.z ?? "", round: datos.r };
-    app.drawn = { beacon, winners };
+    // De a uno, los lugares que la sala ya mostró: el primero, o los que dice el enlace (el QR del resultado los lleva).
+    app.drawn = { beacon, winners, ...(deAUno ? { revelados: Math.min(winners.length, Math.max(1, datos.l ?? 1)) } : {}) };
     return winners;
   };
 
@@ -596,6 +650,47 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
    */
   const ref = op.ref !== undefined ? op.ref : refDelEnlace(location.hash);
   let contador = ref?.n ?? 0;
+
+  /**
+   * Con los premios de a uno (issue 627), Lo que salió relee el enlace mientras falten lugares: la sala escribe cuántos
+   * mostró (`l`) recién con el show de cada lugar terminado (`corona-de-la-sala.ts`), así que el celular nunca muestra
+   * uno antes que ella. Lo de otro sorteo no cuenta, y los lugares nunca bajan. Con cada lugar nuevo, el ritmo vuelve a
+   * empezar. Sin enlace que pueda cambiar, o pasado el tope sin novedad, deja de leerlo y lo dice.
+   */
+  let mirandoLosLugares = false;
+  const mirarLosLugares = async (): Promise<void> => {
+    if (mirandoLosLugares || faltanLugares() === 0 || !ref) return;
+    mirandoLosLugares = true;
+    const este = intento;
+    const azar = op.azar ?? Math.random;
+    let esperado = 0;
+    let pausa = MIRAR_LA_SALA_MS;
+    try {
+      while (este === intento && fase === "fin" && faltanLugares() > 0 && esperado < MIRAR_LOS_LUGARES_HASTA_MS) {
+        if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LA_SALA_MAX_MS);
+        const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
+        esperado += ms;
+        await new Promise<void>((r) => pendientes.push(window.setTimeout(r, ms)));
+        if (este !== intento || fase !== "fin") return;
+        const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
+        const nuevos = r ? datosDelEnlace(r.ruta.slice(1)) : null;
+        const d = app.drawn;
+        if (este !== intento || fase !== "fin" || !d || d.revelados === undefined) return;
+        if (nuevos?.l !== undefined && mismoSorteo(datos, nuevos) && nuevos.l > d.revelados) {
+          d.revelados = Math.min(nuevos.l, d.winners.length);
+          esperado = 0;
+          pausa = MIRAR_LA_SALA_MS;
+          pintarLugares();
+        }
+      }
+      if (este === intento && fase === "fin" && faltanLugares() > 0) {
+        sinMirarLosLugares = true;
+        pintarLugares();
+      }
+    } finally {
+      mirandoLosLugares = false;
+    }
+  };
   let jugando = false;
   const releer = async (): Promise<void> => {
     if (!ref || jugando) return;
@@ -637,7 +732,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       const { showALaPar } = await import("./draw");
       const tarde = hora() >= roundTime(datos.r);
       // Con el número ya nacido no hay tarjeta: se decide cuando se sepa cuánto falta para el juego.
-      if (!tarde) show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado });
+      if (!tarde) show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, deAUno });
       showActual = show;
       // El número: con el pedido que espera su nacimiento. Si no, como siempre, apenas nace.
       const ancla = await pedirAncla().catch(() => null);
@@ -664,7 +759,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       let grabadoEn: number | null = null;
       // Quien llega con el número ya nacido: con lugar para la cuenta, la tarjeta; si no, se pone al día sin ella.
       if (!show) {
-        show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, conTarjeta: conTarjeta(inicio - performance.now(), cuenta()) });
+        show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, conTarjeta: conTarjeta(inicio - performance.now(), cuenta()), deAUno });
         showActual = show;
       }
       darHora({ terminaEn: inicio });
@@ -803,7 +898,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           .then((v) => {
             if (v !== "grabado" || este !== intento) return;
             faltaGuardarlo = false;
-            if (fase === "fin") ponerCompartir();
+            // Con lugares que la sala todavía no mostró, Compartir espera a que estén todos (`pintarLugares`).
+            if (fase === "fin" && faltanLugares() === 0) ponerCompartir();
           })
           .catch((e: unknown) => {
             if (este !== intento || !(e instanceof NoCoincide)) return;

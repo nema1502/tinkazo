@@ -71,6 +71,12 @@ export interface DatosEspectador {
    * retiene su final esperando lo grabado lo suelta con esto, y no se queda esperando sin tope a ese toque.
    */
   f?: 1;
+  /**
+   * Cuántos lugares ya mostró la sala, con los premios de a uno (Siguiente premio, issue 627). Lo escribe la sala al
+   * terminar el show de cada lugar (`corona-de-la-sala.ts`, `seguirLosLugares`): el celular muestra hasta ese lugar y
+   * nunca uno que la sala no mostró. Sin esto, el celular muestra solo el primero.
+   */
+  l?: number;
 }
 
 const VERSION = 1;
@@ -132,7 +138,7 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
   try {
     const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown };
     if (j.v !== VERSION) return null;
-    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f } = j;
+    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l } = j;
     if (!Number.isSafeInteger(r) || (r as number) < 1) return null;
     if (typeof g !== "string" || !ES_JUEGO.test(g)) return null;
     // Sin `Object.hasOwn`: hay navegadores en uso que no lo traen.
@@ -145,11 +151,13 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
     if (q !== undefined && q !== 0 && q !== 1) return null;
     if (c !== undefined && c !== 1) return null;
     if (f !== undefined && f !== 1) return null;
+    if (l !== undefined && (!Number.isInteger(l) || (l as number) < 1 || (l as number) > (w as number))) return null;
     const datos: DatosEspectador = { r: r as number, g: g as Game, p: p as Pace, w: w as number, n, net: net as NetworkName, k: k as string, i };
     if (z) datos.z = z;
     if (h === 1) datos.h = 1;
     if (c === 1) datos.c = 1;
     if (f === 1) datos.f = 1;
+    if (l !== undefined) datos.l = l;
     if (e !== undefined) {
       if (!Array.isArray(e)) return null;
       const deLaLista = new Set(n);

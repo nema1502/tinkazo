@@ -319,4 +319,25 @@ describe("el show del celular a la par (showALaPar)", () => {
       expect(encadena).toBe(cadena);
     });
   }
+
+  it("con los premios de a uno, la tarjeta habla del primer premio y el juego corona solo el primer lugar, como la sala (issue 627)", async () => {
+    const state = await sellar();
+    state.app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [...ESPERADOS], revelados: 1 };
+    const { showALaPar } = await import("./draw");
+    const s = showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno: true });
+    expect(h.tarjetas[0]?.[2]).toBe(1);
+    s.jugar({ horario: { inicio: 0, retener: true, alcanzar: true }, avisos: {} }, () => undefined);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([ESPERADOS[0]]));
+    expect(h.juego).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin los premios de a uno (una campaña), la tarjeta y el juego llevan los tres lugares, como siempre", async () => {
+    const state = await sellar();
+    state.app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [...ESPERADOS] };
+    const { showALaPar } = await import("./draw");
+    const s = showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined) });
+    expect(h.tarjetas[0]?.[2]).toBe(3);
+    s.jugar({ horario: { inicio: 0, retener: true, alcanzar: true }, avisos: {} }, () => undefined);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([...ESPERADOS]));
+  });
 });

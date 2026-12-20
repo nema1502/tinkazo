@@ -332,6 +332,8 @@ export function abrirQrDelEspectador(): void {
   // espera el toque de Guardar el sorteo), lleva la marca de la sala (`corona-de-la-sala.ts`): el celular que lo escanea
   // suelta su final al ver el sello de esta lista, sin esperar ese toque sin tope (issue 573).
   if (d.guardado !== true) datos.f = 1;
+  // Con los premios de a uno, los lugares que la sala ya mostró: el celular no muestra ninguno más (issue 627).
+  if (d.revelados !== undefined) datos.l = Math.min(Math.max(1, d.revelados), datos.w);
   void import("./espectador").then((m) => m.abrirPanelQrEspectador(m.enlaceEspectador(datos)));
 }
 
