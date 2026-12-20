@@ -32,6 +32,8 @@ import {
   nuevaCuentaPendiente,
 } from "./modelo";
 import { avisarError } from "../errores/aviso";
+import type { EntornoDeAbrir } from "../ui/abrir-afuera";
+import { montarAbrirEnEquipos } from "./abrir-afuera";
 
 /**
  * La página de registro del celular (`equipos.html`): el encargado de un equipo lo anota con su cuenta.
@@ -94,6 +96,8 @@ export interface DepsDelRegistro {
   fijarEnlace?: (e: EquipoDelEnlace | null) => void;
   /** Abre el menú de compartir del teléfono con el enlace propio del equipo. Sin menú de compartir, no está. */
   compartir?: (e: EquipoDelEnlace) => void;
+  /** El navegador para Abrir en el navegador desde una app. Sin esto, el de verdad. */
+  abrir?: EntornoDeAbrir;
 }
 
 /** Cada cuánto el celular pregunta en qué punto está su equipo. Una sala de cien equipos son unos seis pedidos por minuto cada uno. */
@@ -203,6 +207,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     const avisoApp = q("eqp-en-app");
     avisoApp.hidden = !deps.enApp;
     if (deps.enApp) avisoApp.textContent = tx("eqpEnApp");
+    abrirAfuera?.repintar();
     if (vista === "estado") pintarEstado();
     // El título acompaña el punto del equipo: anotado, aceptado o con cupón. Sin estado a la vista, el de siempre.
     const h1 = raiz.querySelector("h1");
@@ -651,6 +656,8 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
   reintentar.hidden = true;
   reintentar.addEventListener("click", () => void cargar());
   raiz.querySelector(".eqp-tarjeta")?.append(reintentar);
+  // Desde el navegador de una app, Google no deja entrar: debajo del aviso, Abrir en el navegador en un toque.
+  const abrirAfuera = deps.enApp ? montarAbrirEnEquipos(q("eqp-en-app"), deps.abrir) : null;
 
   q("eqp-google").addEventListener("click", () => void google());
   // Quien ya tiene una cuenta de Stellar la pega, y vuelve al equipo con lo que había escrito. Con Google abierto, no:

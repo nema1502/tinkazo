@@ -368,6 +368,11 @@
   .login-link:disabled { opacity: 0.5; cursor: default; }
   /* Copiar el enlace, pegado al aviso del navegador de una app, y Practicar sin cuenta, debajo de las formas de entrar. */
   .login-copiar { display: flex; justify-content: center; margin: -8px 0 6px; }
+  /* Abrir en el navegador, la acción principal desde una app: del ancho de la ventana, con su icono, y su línea debajo. */
+  div.login-copiar { flex-direction: column; align-items: stretch; gap: 6px; margin: 0 0 12px; }
+  div.login-copiar .login-go { display: flex; align-items: center; justify-content: center; padding: 0 16px; }
+  .login-copiar-estado { margin: 0; font-size: 15px; text-align: center; color: var(--ink); }
+  .login-copiar input[data-abrir-enlace] { min-height: 44px; padding: 0 10px; font: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
   /* Ir al otro modo (Sortear en Prueba) es la salida de quien no entra acá: un botón de tono, del ancho de los de arriba. */
   .login-practicar { display: flex; justify-content: center; margin-top: 20px; }
   .login-modo {

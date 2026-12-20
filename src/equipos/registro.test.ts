@@ -447,6 +447,42 @@ describe("tu cuenta", () => {
       expect(q<HTMLButtonElement>(m, "eqp-otra").hidden).toBe(false);
     }
   });
+  it("en el navegador de una app, debajo del aviso va Abrir en el navegador, con su icono, que abre esta página afuera en un toque", async () => {
+    const idas: string[] = [];
+    const copias: string[] = [];
+    const abrir = {
+      ua: "Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.0.0 Mobile Safari/537.36 Instagram 330.0.0.40.92 Android",
+      ir: (enlace: string) => void idas.push(enlace),
+      copiar: async (texto: string) => {
+        copias.push(texto);
+        return true;
+      },
+      seFue: async () => false,
+    };
+    const m = await montar({ enApp: true, hayGoogle: false, abrir });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    // El idioma cambia antes de llegar a la cuenta: el botón se escribe de nuevo con el resto de la página.
+    setLang("en");
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-cuenta"));
+    const b = q<HTMLButtonElement>(m, "eqp-abrir-afuera");
+    expect(q(m, "eqp-en-app").nextElementSibling).toBe(b);
+    expect(b.textContent).toBe("Open in browser");
+    expect(b.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    // Lleva la dirección de esta página, que trae al equipo. La de la prueba no es https: el ayudante no la abre afuera y la copia
+    // (abrirla en Chrome, con su intent, lo prueban `src/ui/abrir-afuera.test.ts` y las entradas de la campaña).
+    b.click();
+    await vi.waitFor(() => expect(copias).toEqual([location.href]));
+    expect(idas).toEqual([]);
+    const estado = q(m, "eqp-abrir-estado");
+    expect(estado.getAttribute("role")).toBe("status");
+    await vi.waitFor(() => expect(estado.textContent).toBe("Done, copied. Paste it in Chrome or Safari."));
+  });
+  it("sin navegador de app, no hay Abrir en el navegador", async () => {
+    const m = await montar({ enApp: false });
+    await hastaLaCuenta(m);
+    expect(q(m, "eqp-abrir-afuera")).toBeNull();
+  });
   it("sin navegador de app, el aviso no aparece", async () => {
     const m = await montar({ enApp: false });
     await hastaLaCuenta(m);

@@ -1,5 +1,5 @@
 import { $, esc } from "../dom";
-import { onLangChange, t } from "../i18n";
+import { getLang, onLangChange, t } from "../i18n";
 import {
   anchoringAvailable,
   accountUrl,
@@ -32,7 +32,8 @@ import { mirarLaSesionCon } from "./sesion-sin-billetera";
 import { type ParaLaQuePaga, retomarLaQuePagaCon } from "./cuenta-que-paga";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
 import { type PasoDelIngreso, type TituloDelAviso, ofrecerPractica, ofrecerSalida, tituloDelAviso } from "./ingreso-plan-b";
-import { copiarTexto } from "./copiar-texto";
+import { montarAbrirAfuera } from "./abrir-afuera";
+import { textoDeAbrir } from "./abrir-afuera-textos";
 import { AVISO_SIN_CUENTA, elegirSinCuenta, salirDeSinCuenta, sinCuentaElegido } from "./sin-cuenta";
 import { anunciarFranja, pintarFranja } from "./sin-cuenta-franja";
 import { esDeRed } from "../stellar/errores";
@@ -363,6 +364,8 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
     otrasFormas: (desdeLaVentana = false) => void openPicker(desdeLaVentana ? { otras: true, desdeLaVentana: true } : { otras: true }),
     anotarTerminos: () => anotarTerminos(),
     enApp: () => enNavegadorDeApp(),
+    // El correo es del proveedor: va donde está su llave, como en la ventana de siempre.
+    hayCorreo: () => hasPollarKey(network.name),
     oscuro: () => document.documentElement.dataset.theme === "dark" || (document.documentElement.dataset.theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches),
   };
 }
@@ -2181,7 +2184,7 @@ function showModal(
       aviso.className = "login-app";
       aviso.textContent = t("loginEnApp");
       body.appendChild(aviso);
-      body.appendChild(copiarElEnlace());
+      body.appendChild(abrirEnElNavegador());
     }
     if (emailOn) correo(mail);
     if (conGoogle) {
@@ -2202,28 +2205,25 @@ function showModal(
   }
 
   /**
-   * Desde el navegador de una app, junto al aviso: copia la dirección de esta página, con su modo, para pegarla en el
-   * navegador. Dice Copiado un momento y vuelve a su texto.
+   * Desde el navegador de una app, junto al aviso: Abrir en el navegador, la acción principal, abre esta página con su modo en el
+   * navegador del teléfono (`abrir-afuera.ts`). Si no se abrió, el mismo botón copia la dirección, y la línea de abajo lo dice.
    */
-  function copiarElEnlace(): HTMLElement {
-    const fila = document.createElement("p");
+  function abrirEnElNavegador(): HTMLElement {
+    const fila = document.createElement("div");
     fila.className = "login-copiar";
     const b = document.createElement("button");
-    b.type = "button";
-    b.className = "login-link";
-    b.textContent = t("loginCopiarEnlace");
-    let reloj: ReturnType<typeof setTimeout> | undefined;
-    b.addEventListener("click", () => {
-      void copiarTexto(urlForMode(location.href, network.name)).then((ok) => {
-        if (!ok) return;
-        b.textContent = t("errCopiado");
-        clearTimeout(reloj);
-        reloj = setTimeout(() => {
-          b.textContent = t("loginCopiarEnlace");
-        }, 2_500);
-      });
+    b.className = "login-go";
+    const estado = document.createElement("p");
+    estado.className = "login-copiar-estado";
+    estado.setAttribute("role", "status");
+    fila.append(b, estado);
+    montarAbrirAfuera({
+      boton: b,
+      estado,
+      lugar: fila,
+      enlace: () => urlForMode(location.href, network.name),
+      tx: (c) => (c === "copiar" ? t("loginCopiarEnlace") : textoDeAbrir(c, getLang() === "en" ? "en" : "es")),
     });
-    fila.appendChild(b);
     return fila;
   }
 

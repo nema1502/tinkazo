@@ -12,6 +12,7 @@
  * que se dice de la lista en un fallo). Nada de eso se lee en pantalla.
  */
 import { avisarError } from "../errores/aviso";
+import { ponerIconoDeAbrir } from "../ui/abrir-afuera";
 import { chooseLang, getLang, onLangChange, t } from "../i18n";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
@@ -166,6 +167,8 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     }
     b.dataset.accion = datos.accion;
     b.textContent = datos.texto;
+    // Abrir en el navegador lleva su icono, como en todos los lugares donde aparece.
+    if (datos.accion === "abrir-afuera") ponerIconoDeAbrir(b);
     b.disabled = datos.apagado === true;
     if (datos.ocupado) b.setAttribute("aria-busy", "true");
     else b.removeAttribute("aria-busy");

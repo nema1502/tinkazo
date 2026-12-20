@@ -14,6 +14,22 @@ import { TEXTOS_CAMPANA } from "./textos";
 import { TEXTOS_DEL_PERFIL, terminosDelPerfil } from "./textos-perfil";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
+/** Abrir en el navegador, con un navegador de una app de Android de mentira: anota a dónde fue y contesta lo que se le pide. */
+const afuera = vi.hoisted(() => ({ idas: [] as string[], copias: [] as string[], salio: true, copia: true }));
+vi.mock("../ui/abrir-afuera", async (orig) => ({
+  ...(await orig<typeof import("../ui/abrir-afuera")>()),
+  entornoDelNavegador: () => ({
+    ua: "Mozilla/5.0 (Linux; Android 14; SM-A546E; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.0.0 Mobile Safari/537.36 Instagram 330.0.0.40.92 Android",
+    ir: (enlace: string) => void afuera.idas.push(enlace),
+    copiar: async (texto: string) => {
+      afuera.copias.push(texto);
+      return afuera.copia;
+    },
+    seFue: async () => afuera.salio,
+  }),
+}));
+const ENLACE = "https://tinkazo.app/participar.html?c=feria-23&s=AbCd1234&p=pase_123-abc#clave_de_22_letras_ab";
+
 const html = readFileSync("participar.html", "utf8");
 const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
 const AHORA = Date.UTC(2026, 10, 15, 18, 0);
@@ -56,6 +72,10 @@ function preparar(cambios: Partial<DepsDelCelular> = {}): {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(AHORA);
+  afuera.idas.length = 0;
+  afuera.copias.length = 0;
+  afuera.salio = true;
+  afuera.copia = true;
 });
 
 afterEach(() => {
@@ -156,30 +176,67 @@ describe("la campaña abierta", () => {
     expect(raiz.querySelector(".cmp-contador")?.classList.contains("sube")).toBe(false);
   });
 
-  it("en una app cambia la entrada por copiar el enlace", () => {
-    const { raiz, deps, publico } = preparar({ enApp: true });
+  it("en una app la acción principal es Abrir en el navegador, con su icono, en vez de la entrada", async () => {
+    const { raiz, deps, publico } = preparar({ enApp: true, enlace: () => ENLACE });
     pintarLaCampana(raiz, deps, publico, () => undefined);
     expect(raiz.querySelector(".cmp-en-app")?.textContent).toContain("abrí este enlace");
-    expect(raiz.querySelector(".primary")?.textContent).toBe("Copiar el enlace");
+    expect(raiz.querySelectorAll(".primary")).toHaveLength(1);
+    expect(raiz.querySelector(".primary")?.textContent).toBe("Abrir en el navegador");
     expect(raiz.querySelector("#cmp-saber")?.textContent).not.toContain("Entrar con Google");
+    // El ayudante baja aparte: cuando llega, el botón lleva su icono y sigue diciendo lo mismo.
+    await vi.waitFor(() => expect(raiz.querySelector(".primary svg")?.getAttribute("aria-hidden")).toBe("true"));
+    expect(raiz.querySelector(".primary")?.textContent).toBe("Abrir en el navegador");
+    raiz.querySelector<HTMLButtonElement>(".primary")?.click();
+    expect(afuera.idas).toEqual([`intent://tinkazo.app/participar.html?c=feria-23&s=AbCd1234&p=pase_123-abc#clave_de_22_letras_ab#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(ENLACE)};end`]);
+    expect(afuera.copias).toEqual([]);
   });
 
-  it("mantiene el respaldo de copia en un solo campo de solo lectura", async () => {
-    const writeText = vi.fn(() => Promise.reject(new Error("permiso")));
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const { raiz, deps, publico } = preparar({ enApp: true });
+  it("si el navegador no se abrió, el botón copia el enlace, y si no copia lo deja en un solo campo de solo lectura", async () => {
+    afuera.salio = false;
+    afuera.copia = false;
+    const { raiz, deps, publico } = preparar({ enApp: true, enlace: () => ENLACE });
     pintarLaCampana(raiz, deps, publico, () => undefined);
+    await vi.waitFor(() => expect(raiz.querySelector(".primary svg")).not.toBeNull());
     const boton = raiz.querySelector<HTMLButtonElement>(".primary");
     boton?.click();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(boton?.textContent).toBe("Copiar el enlace"));
+    expect(raiz.querySelector(".cmp-en-app")?.textContent).toBe(TEXTOS_CAMPANA.es.cpNoSeAbrio);
     boton?.click();
-    await Promise.resolve();
-    await Promise.resolve();
-    const campos = raiz.querySelectorAll<HTMLInputElement>("input[data-cmp-copiar]");
+    await asentar();
+    boton?.click();
+    await asentar();
+    expect(afuera.copias).toEqual([ENLACE, ENLACE]);
+    expect(raiz.querySelector(".cmp-en-app")?.textContent).toBe(TEXTOS_CAMPANA.es.cpNoSeCopio);
+    const campos = raiz.querySelectorAll<HTMLInputElement>("input[data-abrir-enlace]");
     expect(campos).toHaveLength(1);
     expect(campos[0]?.readOnly).toBe(true);
-    expect(campos[0]?.value).toContain("demo=campana");
+    expect(campos[0]?.value).toBe(ENLACE);
+    // El campo se llama por lo que es, no por una acción.
+    expect(campos[0]?.getAttribute("aria-label")).toBe(TEXTOS_CAMPANA.es.cpEnlace);
+    expect(afuera.idas).toHaveLength(1);
+  });
+
+  it("si el navegador no se abrió y el enlace se copió, la línea dice dónde pegarlo", async () => {
+    afuera.salio = false;
+    const { raiz, deps, publico } = preparar({ enApp: true, enlace: () => ENLACE });
+    pintarLaCampana(raiz, deps, publico, () => undefined);
+    await vi.waitFor(() => expect(raiz.querySelector(".primary svg")).not.toBeNull());
+    const boton = raiz.querySelector<HTMLButtonElement>(".primary");
+    boton?.click();
+    await vi.waitFor(() => expect(boton?.textContent).toBe("Copiar el enlace"));
+    boton?.click();
+    await asentar();
+    expect(afuera.copias).toEqual([ENLACE]);
+    expect(raiz.querySelector(".cmp-en-app")?.textContent).toBe(TEXTOS_CAMPANA.es.cpCopiadoAfuera);
+    expect(TEXTOS_CAMPANA.es.cpCopiadoAfuera).toContain("Chrome o Safari");
+    expect(TEXTOS_CAMPANA.en.cpCopiadoAfuera).toContain("Chrome or Safari");
+  });
+
+  it("fuera de una app no baja ni muestra Abrir en el navegador", () => {
+    const { raiz, deps, publico } = preparar({ enlace: () => ENLACE });
+    pintarLaCampana(raiz, deps, publico, () => undefined);
+    expect(raiz.textContent).not.toContain("Abrir en el navegador");
+    expect(raiz.querySelector(".cmp-en-app")).toBeNull();
   });
 
   it("avisa a los seis segundos si Google sigue abierto y entrega la sesión", async () => {
@@ -574,12 +631,21 @@ describe("las reglas y los estados de carga", () => {
     pintarEstadoDeCarga(seccion, texto, estado, reintentar);
     expect(seccion.textContent).toContain(TEXTOS_CAMPANA.es[clave]);
     const boton = seccion.querySelector<HTMLButtonElement>("button");
-    if (estado === "sin-red") {
+    // Sin conexión y cuando la campaña no se pudo leer, Probar de nuevo. Lo demás no se arregla probando otra vez.
+    if (estado === "sin-red" || estado === "mal") {
       expect(boton?.textContent).toBe("Probar de nuevo");
       boton?.click();
       expect(reintentar).toHaveBeenCalledOnce();
     } else {
       expect(boton).toBeNull();
     }
+  });
+
+  it("un mal sin nada que reintentar no pinta un Probar de nuevo que no hace nada", () => {
+    const { raiz } = preparar();
+    const seccion = raiz.querySelector<HTMLElement>("#cmp-estado") as HTMLElement;
+    pintarEstadoDeCarga(seccion, texto, "mal");
+    expect(seccion.textContent).toContain(TEXTOS_CAMPANA.es.cpMal);
+    expect(seccion.querySelector("button")).toBeNull();
   });
 });

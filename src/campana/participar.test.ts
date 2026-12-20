@@ -245,18 +245,30 @@ describe("participar.html: antes de la sala", () => {
     expect(texto("#cmp-estado")).toBe("This isn't the booth QR, or the campaign is over.");
   });
 
-  it("una campaña de la red principal con la página en la de prueba muestra cpMal", async () => {
+  it("una campaña de la red principal con la página en la de prueba muestra cpMal, sin un Probar de nuevo que traería lo mismo", async () => {
     ponerSala({ campana: [envuelta(campanaCruda({ red: "mainnet" }))] });
     await abrir();
-    expect(texto("#cmp-estado")).toBe("No pudimos mostrar esta campaña. Avisale a quien atiende el stand.");
+    expect(texto("#cmp-estado")).toContain("No pudimos mostrar esta campaña. Avisale a quien atiende el stand.");
     expect(document.querySelector("#cmp-estado button")).toBeNull();
   });
 
-  it("una configuración inválida muestra su mensaje sin reintento", async () => {
+  it("una configuración inválida muestra su mensaje, sin Probar de nuevo: la sala la guarda así", async () => {
     ponerSala({ campana: [envuelta({ v: 2 })] });
     await abrir();
-    expect(texto("#cmp-estado")).toBe("No pudimos mostrar esta campaña. Avisale a quien atiende el stand.");
+    expect(texto("#cmp-estado")).toContain("No pudimos mostrar esta campaña. Avisale a quien atiende el stand.");
     expect(document.querySelector("#cmp-estado button")).toBeNull();
+  });
+
+  it("una respuesta rota de la sala muestra su mensaje y Probar de nuevo, que vuelve a pedirla", async () => {
+    ponerSala({ campana: [{ estado: 200, cuerpo: { texto: "no es json", firma: "f" } }] });
+    await abrir();
+    expect(texto("#cmp-estado")).toContain("No pudimos mostrar esta campaña. Avisale a quien atiende el stand.");
+    const boton = document.querySelector<HTMLButtonElement>("#cmp-estado button");
+    expect(boton?.textContent).toBe("Probar de nuevo");
+    const antes = llamadas.length;
+    boton?.click();
+    await asentar(3_100);
+    expect(llamadas.length).toBeGreaterThan(antes);
   });
 
   it("mientras carga muestra el indicador y lo traduce", async () => {

@@ -43,7 +43,22 @@ export type Pantalla =
    * se están pidiendo (`corre`) o no llegaron: no se supo y se prueba de nuevo (`error`), ahora no hay (`lleno`), ya los
    * recibió (`ya` los de este mes, `ya-uno` sin el gratis por mes) o los recibió con otra cuenta (`otro`).
    */
-  | { p: "fallo"; fallo: Fallo; repetido: boolean; copiado?: boolean; enlace?: string; faltaMs?: number; tope?: TopeDePreparar["que"]; regalo?: "listo" | "corre" | AvisoDelRegalo; sinLista?: true }
+  | {
+      p: "fallo";
+      fallo: Fallo;
+      repetido: boolean;
+      copiado?: boolean;
+      enlace?: string;
+      faltaMs?: number;
+      tope?: TopeDePreparar["que"];
+      regalo?: "listo" | "corre" | AvisoDelRegalo;
+      /**
+       * F2a: Copiar el enlace en vez de Abrir en el navegador. `solo`: este aparato no tiene otro camino. `no-abrio`: se tocó Abrir en
+       * el navegador y la página siguió a la vista, y se dice.
+       */
+      copiar?: "solo" | "no-abrio";
+      sinLista?: true;
+    }
   /** Llegaron los sorteos gratis: sellar es otro toque. `sorteos`: cuántos le quedan, o null si no se sabe. */
   | { p: "recibido"; sorteos: number | null }
   /**
@@ -145,6 +160,7 @@ const TEXTO_DE_LA_ACCION: Readonly<Record<Exclude<AccionDelFallo, "google">, Cla
   preguntar: "llProbarDeNuevo",
   "otra-forma": "llOtraForma",
   cupon: "llUsarCupon",
+  "abrir-afuera": "llAbrirNavegador",
   "copiar-enlace": "llCopiarEnlace",
   // Con el texto de cada aparato (Preparar este celular o esta compu): `vistaDelFallo` lo cambia.
   "preparar-aparato": "llP0BotonCelular",
@@ -260,6 +276,12 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       // F7 al guardar la llave: Google otra vez, en la misma pantalla.
       if (sinLista && pantalla.fallo === "F7") return googleOtraVez("F7", "crear", "llP0aPorSeguridad", tx, deAparato);
       const v = vistaDelFallo(pantalla.fallo, pantalla.repetido, pantalla.copiado, pantalla.enlace, tx, deAparato, sinLista);
+      // F2a sin otro camino que copiar, o con el navegador que no se abrió: Copiar el enlace es el botón. Lo que pasó al copiar, si se
+      // probó, va antes que la línea de que no se abrió.
+      if (pantalla.fallo === "F2a" && pantalla.copiar) {
+        const estado = v.estado ?? (pantalla.copiar === "no-abrio" ? tx("llNoSeAbrio") : null);
+        return { ...v, principal: { accion: "copiar-enlace", texto: tx("llCopiarEnlace") }, estado };
+      }
       // F4a con su causa y, si se sabe, cuánto falta.
       if (pantalla.fallo === "F4a") {
         const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);

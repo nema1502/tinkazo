@@ -77,7 +77,7 @@ export type LaLista = "no-sellada" | "no-se-sabe" | "pudo-quedar";
  * de nuevo con el mismo par), `preguntar` solo pregunta (nunca firma), `otra-forma` cierra y sigue por el camino de hoy,
  * `cupon` lo mismo con la caja del cupón, `google` es el botón de Google (F7).
  */
-export type AccionDelFallo = "probar-de-nuevo" | "preguntar" | "otra-forma" | "cupon" | "copiar-enlace" | "volver-a-la-lista" | "google" | "preparar-aparato";
+export type AccionDelFallo = "probar-de-nuevo" | "preguntar" | "otra-forma" | "cupon" | "abrir-afuera" | "copiar-enlace" | "volver-a-la-lista" | "google" | "preparar-aparato";
 
 export interface DefinicionDeFallo {
   lista: LaLista;
@@ -88,7 +88,8 @@ export interface DefinicionDeFallo {
 
 export const FALLOS: Readonly<Record<Fallo, DefinicionDeFallo>> = {
   F1: { lista: "no-sellada", principal: "probar-de-nuevo", alSegundoOtraForma: true },
-  F2a: { lista: "no-sellada", principal: "copiar-enlace", alSegundoOtraForma: false },
+  // Abrir en el navegador, en un toque. Copiar el enlace queda de respaldo (`vista.ts`).
+  F2a: { lista: "no-sellada", principal: "abrir-afuera", alSegundoOtraForma: false },
   F2b: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
   F2c: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
   F3: { lista: "no-sellada", principal: "probar-de-nuevo", alSegundoOtraForma: true },

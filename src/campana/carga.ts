@@ -6,7 +6,11 @@ import type { EstadoDeCarga } from "./previa";
 /** Resultado de una carga, sin tocar el DOM. */
 export type ResultadoDeCarga =
   | { ok: true; campana: Campana }
-  | { ok: false; estado: Exclude<EstadoDeCarga, "cerrada"> };
+  /**
+   * `fijo`: la sala contestó bien y lo que guarda no sirve para esta página (otra red, otro evento o una campaña que no se lee).
+   * Probar de nuevo traería lo mismo, así que no se ofrece. Sin `fijo`, un mal es una respuesta rota, que puede cambiar.
+   */
+  | { ok: false; estado: Exclude<EstadoDeCarga, "cerrada">; fijo?: true };
 
 /** Reloj mínimo que necesita el cargador para poder cancelar la espera. */
 export interface RelojDeCarga {
@@ -45,22 +49,17 @@ export async function cargarCampana(
     );
     if (respuesta.status === 404) return { ok: false, estado: "no-esta" };
     if (!respuesta.ok) return { ok: false, estado: "sin-red" };
-    let cuerpo: unknown;
+    // Un cuerpo que no es JSON, sin texto o con un texto que no es JSON es una respuesta rota: `mal`, y probar de nuevo puede
+    // traer otra. Todos llegan como SyntaxError (sin texto, `JSON.parse` recibe undefined). Lo que no es SyntaxError es la red.
+    // Va en una sola lectura porque esto vive en la entrada de la página del celular, que está al borde de su tope de peso.
+    let campana: unknown;
     try {
-      cuerpo = await respuesta.json();
+      campana = JSON.parse(((await respuesta.json()) as { texto?: string } | null)?.texto as string);
     } catch (error) {
       return { ok: false, estado: error instanceof SyntaxError ? "mal" : "sin-red" };
     }
-    const texto = (cuerpo as { texto?: unknown } | null)?.texto;
-    if (typeof cuerpo !== "object" || cuerpo === null || typeof texto !== "string") return { ok: false, estado: "mal" };
-    let campana: unknown;
-    try {
-      campana = JSON.parse(texto);
-    } catch {
-      return { ok: false, estado: "mal" };
-    }
     const lectura = leerCampana(campana);
-    if (!lectura.ok || lectura.campana.evento !== evento) return { ok: false, estado: "mal" };
+    if (!lectura.ok || lectura.campana.evento !== evento) return { ok: false, estado: "mal", fijo: true };
     return lectura;
   } catch {
     return { ok: false, estado: "sin-red" };

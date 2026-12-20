@@ -82,7 +82,7 @@ function pintarUltimoAviso(): void {
   repintarAviso();
 }
 
-/** `reintentar` es lo que hace Probar de nuevo: solo lo lleva sin-red. */
+/** `reintentar` es lo que hace Probar de nuevo: lo llevan sin-red y mal. */
 function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void, error?: unknown): void {
   repintarAviso = () => {
     if (!estado) return;
@@ -259,13 +259,11 @@ async function cargar(): Promise<void> {
   if (!resultado.ok) {
     if (resultado.estado === "no-esta"
       && mostrarSalaTerminada(sala, () => location.assign(destinoDeRecibir(network.name)))) return;
-    mostrarCarga(resultado.estado, () => void cargar());
+    // Lo que la sala guarda y no sirve acá (otra red, otro evento) no cambia probando de nuevo: va sin el botón.
+    mostrarCarga(resultado.estado, resultado.fijo ? undefined : () => void cargar());
     return;
   }
-  if (resultado.campana.red !== network.name) {
-    mostrarCarga("mal");
-    return;
-  }
+  // Una campaña de la otra red no llega acá: la lectura de la campaña ya la rechaza como mal (`leerCampana`).
   montarVista(resultado.campana, false, { sala, clave, pase });
 }
 

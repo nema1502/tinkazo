@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * - Sin la marca no pasa nada.
  * - La ventana de entrar ofrece Practicar sin cuenta solo en Oficial, fuera de la demo y con el cambio de modo abierto.
  * - En Oficial, un ingreso que falla por el proveedor ofrece Practicar en Prueba. Uno que falla por la persona, no.
- * - Desde el navegador de una app, junto al aviso, un botón copia el enlace de la página.
+ * - Desde el navegador de una app, junto al aviso, Abrir en el navegador abre la página afuera, y copia solo si no hay otro camino.
  */
 
 const TEST = "Test SDF Network ; September 2015";
@@ -353,10 +353,29 @@ describe("en Prueba, un ingreso que falla por el proveedor", () => {
 
 describe("desde el navegador de una app", () => {
   beforeEach(() => {
-    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone) Instagram 300.0", configurable: true });
+    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 300.0", configurable: true });
   });
 
-  it("junto al aviso, un botón copia el enlace de la página con su modo", async () => {
+  it("junto al aviso, Abrir en el navegador es la acción principal y abre la página con su modo afuera", async () => {
+    const compartido: string[] = [];
+    Object.defineProperty(navigator, "share", { value: async (d: { url: string }): Promise<void> => void compartido.push(d.url), configurable: true });
+    try {
+      const { ui } = await cargar();
+      await ui.openPicker();
+      const fila = document.querySelector(".login-app")?.nextElementSibling;
+      const b = fila?.querySelector<HTMLButtonElement>("button");
+      expect(b?.textContent, volcado()).toBe("Abrir en el navegador");
+      expect(b?.className).toBe("login-go");
+      expect(b?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      b?.click();
+      await vi.waitFor(() => expect(compartido).toHaveLength(1), esperar);
+      expect(new URL(compartido[0] as string).searchParams.get("red")).toBe("prueba");
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).share;
+    }
+  });
+
+  it("sin otro camino que copiar, el mismo botón copia el enlace de la página con su modo", async () => {
     const copiado: string[] = [];
     const portapapeles = { writeText: async (s: string): Promise<void> => void copiado.push(s) };
     Object.defineProperty(navigator, "clipboard", { value: portapapeles, configurable: true });
@@ -368,7 +387,7 @@ describe("desde el navegador de una app", () => {
     b?.click();
     await vi.waitFor(() => expect(copiado).toHaveLength(1), esperar);
     expect(new URL(copiado[0] as string).searchParams.get("red")).toBe("prueba");
-    await vi.waitFor(() => expect(b?.textContent).toBe(t("errCopiado")), esperar);
+    await vi.waitFor(() => expect(document.querySelector(".login-copiar [role=status]")?.textContent).toBe("Listo, copiado. Pegalo en Chrome o Safari."), esperar);
   });
 
   it("fuera de una app, el botón no está", async () => {

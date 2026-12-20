@@ -75,40 +75,25 @@ function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphEle
   return p;
 }
 
-function mostrarRespaldoDeCopia(deps: DepsDelCelular, raiz: HTMLElement, enlace: string): void {
-  let campo = raiz.querySelector<HTMLInputElement>("input[data-cmp-copiar]");
-  if (!campo) {
-    campo = document.createElement("input");
-    campo.type = "text";
-    campo.readOnly = true;
-    campo.dataset.cmpCopiar = "";
-    campo.setAttribute("aria-label", deps.tx("cpCopiar"));
-    raiz.append(campo);
-  }
-  campo.value = enlace;
-  campo.focus();
-  campo.select();
-}
-
-export function copiarEnlace(
-  deps: DepsDelCelular,
-  aviso: HTMLElement,
-  raiz: HTMLElement,
-  programar: (f: () => void, ms: number) => number,
-): void {
+/**
+ * Copiar el enlace sin Abrir en el navegador, cuando no bajó. Corre en el mismo toque, porque el portapapeles solo deja con el
+ * gesto de la persona. Si no copia, la línea de estado lo dice con palabras y deja debajo el enlace en su propio renglón, que se
+ * elige entero para copiarlo a mano (`.cmp-en-app p` en `campana.css`). Un lector de pantalla lee primero qué pasó y después el
+ * enlace, nunca una dirección suelta. Escribir la línea de nuevo saca el renglón anterior: nunca hay dos. Es un renglón y no un
+ * campo porque la entrada de la página del celular está al borde de su tope de peso.
+ */
+function copiarSinAyudante(deps: DepsDelCelular, aviso: HTMLElement): void {
   const enlace = deps.enlace();
-  const respaldo = (): void => mostrarRespaldoDeCopia(deps, raiz, enlace);
-  const portapapeles = navigator.clipboard;
-  if (!portapapeles) {
-    respaldo();
-    return;
-  }
-  void portapapeles.writeText(enlace).then(() => {
-    aviso.textContent = deps.tx("cpCopiado");
-    programar(() => {
-      aviso.textContent = deps.tx("cpEnApp");
-    }, 3000);
-  }).catch(respaldo);
+  // Sin portapapeles es como si no copiara. El rechazo no lleva motivo: nadie lo lee y la página del celular no tiene bytes de más.
+  void (navigator.clipboard?.writeText(enlace) ?? Promise.reject()).then(
+    () => {
+      aviso.textContent = deps.tx("cpCopiadoAfuera");
+    },
+    () => {
+      aviso.textContent = deps.tx("cpNoSeCopio");
+      parrafo(aviso, enlace);
+    },
+  );
 }
 
 /**
@@ -251,7 +236,19 @@ export function pintarLaCampana(
     const aviso = parrafo(accion, deps.tx("cpEnApp"), "cmp-en-app");
     aviso.setAttribute("role", "status");
     aviso.setAttribute("aria-live", "polite");
-    boton(accion, deps.tx("cpCopiar"), "primary", () => copiarEnlace(deps, aviso, accion, programar));
+    // Abrir en el navegador baja aparte, pedido apenas se pinta. Un toque antes de que llegue espera y lo usa (el gesto de la
+    // persona sigue valiendo unos segundos). Si no baja, el mismo botón copia el enlace: nunca queda un botón que no hace nada.
+    let llego = false;
+    const b = boton(accion, deps.tx("cpAbrirNavegador"), "primary", () => {
+      if (!llego) void carga.then(() => b.click(), () => copiarSinAyudante(deps, aviso));
+    });
+    const carga = import("./abrir-en-app").then((m) => {
+      llego = true;
+      m.ponerAbrirAfuera(b, aviso, accion, deps);
+    });
+    carga.catch(() => {
+      b.textContent = deps.tx("cpCopiar");
+    });
     return limpiarTemporizadores;
   }
   if (deps.persona) {
@@ -351,14 +348,17 @@ function escribirElContador(contador: HTMLElement, deps: DepsDelCelular, total: 
   contador.dataset.total = String(total);
 }
 
-/** Pinta un estado de carga antes de que exista una sesión o una respuesta de la sala. `reintentar` es el botón de sin-red. */
+/**
+ * Pinta un estado de carga antes de que exista una sesión o una respuesta de la sala. `reintentar` es el botón de sin-red y de mal.
+ * Un mal sin `reintentar` no lleva botón: un Probar de nuevo que no hace nada sería peor que ninguno.
+ */
 export function pintarEstadoDeCarga(
   raiz: HTMLElement,
   tx: (clave: string) => string,
   estado: EstadoDeCarga,
   reintentar?: () => void,
 ): void {
-  const accion = estado === "sin-red" ? { texto: tx("cpProbarDeNuevo"), alHacer: reintentar } : null;
+  const accion = estado === "sin-red" || (estado === "mal" && reintentar) ? { texto: tx("cpProbarDeNuevo"), alHacer: reintentar } : null;
   const problema = estado !== "cerrada";
   pintarAviso(raiz, tx(CLAVES_DE_CARGA[estado]), accion, problema);
 }
