@@ -1070,6 +1070,7 @@ function adelantarLoDelToque(): void {
     if (!enStand() && (sinGrabar() || !canAnchor())) adelantarLaHora();
     if (network.name !== "mainnet" || sinGrabar() || !canAnchor()) return;
     void import("./cuenta-lista-flujo").then((m) => m.adelantarLoDelSello()).catch(() => undefined);
+    adelantarLaPuerta();
     if (cobroPorUso()) void import("./sin-sorteos").catch(() => undefined);
   } catch {
     /* sin lo que hace falta para saberlo: el toque lo baja como siempre */
@@ -1851,7 +1852,9 @@ async function accesoOficialParaSellar(btn: HTMLButtonElement, ganadores: number
  */
 async function frenarPorElPremio(names: string[], btn: HTMLButtonElement): Promise<boolean> {
   // Lo primero: fuera de los modos que cuida la puerta no se baja ni se lee nada (ni el sello pendiente ni la billetera).
-  if (!PUERTA_DEL_PREMIO_EN.includes(modoDeRampa()) || network.name !== "mainnet" || !redPrincipalConPollar()) return false;
+  if (!laPuertaCuida()) return false;
+  // Leída con la página quieta y libre: el toque sigue sin leer ni esperar nada (#576).
+  if (laPuertaLibreSabida()) return false;
   let puerta: "libre" | "puede-guardar" | "no-se-sabe" | "no-existe";
   btn.disabled = true;
   btn.textContent = t("clRevisando");
@@ -1871,6 +1874,49 @@ async function frenarPorElPremio(names: string[], btn: HTMLButtonElement): Promi
   const { PremioGuardado } = await import("../stellar/usdc-cuenta");
   await avisarDelPremio(new PremioGuardado(puerta), Math.min(ganadoresPedidos(), names.length));
   return true;
+}
+
+/** Los modos que cuida la puerta del premio, con una cuenta de Google o de correo en la red principal. */
+const laPuertaCuida = (): boolean => PUERTA_DEL_PREMIO_EN.includes(modoDeRampa()) && network.name === "mainnet" && redPrincipalConPollar();
+
+/** Lo que vale para el toque la puerta del premio leída con la página quieta. Se vuelve a leer pasada la mitad. */
+const VIDA_DE_LA_PUERTA_MS = 60_000;
+/** Una lectura de la puerta con la página quieta que no dio libre se vuelve a probar recién pasado esto. */
+const OTRA_LECTURA_DE_LA_PUERTA_MS = 20_000;
+/** La puerta del premio que se leyó libre con la página quieta, de una cuenta y con su hora. Solo se guarda lo que deja seguir. */
+let puertaLibre: { cuenta: string; desde: number } | null = null;
+/** La última lectura de la puerta pedida con la página quieta: una por vez, y no en cada pintada. */
+let puertaPedida: { cuenta: string; desde: number } | null = null;
+
+/**
+ * La puerta del premio, leída con la página quieta (#576, `docs/ux.md`, principio 9): en los mismos casos que mira el toque
+ * (`frenarPorElPremio`), al pintar la tecla. Solo se guarda una puerta libre o una cuenta que la red todavía no conoce, que dejan
+ * seguir. Lo que frena o no se supo lo vuelve a leer el toque, como siempre. La puerta de la firma mira igual al firmar.
+ */
+function adelantarLaPuerta(): void {
+  if (!laPuertaCuida()) return;
+  const cuenta = currentSession()?.address;
+  if (!cuenta) return;
+  const ahora = Date.now();
+  if (puertaLibre?.cuenta === cuenta && ahora - puertaLibre.desde < VIDA_DE_LA_PUERTA_MS / 2) return;
+  if (puertaPedida?.cuenta === cuenta && ahora - puertaPedida.desde < OTRA_LECTURA_DE_LA_PUERTA_MS) return;
+  puertaPedida = { cuenta, desde: ahora };
+  void import("../stellar/wallet-pollar")
+    .then(({ pollarWallet }) => pollarWallet.revisarPuertaDelPremio())
+    .then(
+      (puerta) => {
+        if (currentSession()?.address !== cuenta) return;
+        if (puerta === "libre" || puerta === "no-existe") puertaLibre = { cuenta, desde: Date.now() };
+        else if (puertaLibre?.cuenta === cuenta) puertaLibre = null;
+      },
+      () => undefined,
+    );
+}
+
+/** Si la puerta del premio de la cuenta de ahora se leyó libre con la página quieta y todavía vale. */
+function laPuertaLibreSabida(): boolean {
+  const cuenta = currentSession()?.address;
+  return !!cuenta && puertaLibre?.cuenta === cuenta && Date.now() - puertaLibre.desde < VIDA_DE_LA_PUERTA_MS;
 }
 
 /**
