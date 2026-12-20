@@ -112,10 +112,17 @@ export const MIRAR_LA_SALA_HASTA_MS = 15 * 60_000;
 
 /**
  * Con los premios de a uno (issue 627), cuánto sigue releyendo su enlace el celular que ya mostró lo que la sala mostró,
- * desde el último lugar nuevo: con el mismo ritmo de `MIRAR_LA_SALA_MS`, que se espacia hasta `MIRAR_LA_SALA_MAX_MS` y
+ * desde el último lugar nuevo: con el mismo ritmo de `MIRAR_LA_SALA_MS`, que se espacia hasta `MIRAR_LOS_LUGARES_MAX_MS` y
  * vuelve a empezar con cada lugar. Pasado esto, dice que los demás premios se ven en la pantalla de la sala.
  */
 export const MIRAR_LOS_LUGARES_HASTA_MS = 60 * 60_000;
+
+/**
+ * La pausa más larga entre lecturas de los lugares: más corta que la de la corona (`MIRAR_LA_SALA_MAX_MS`), porque entre
+ * premio y premio suele haber minutos de palabras, y quien ganó el segundo lugar no tiene que esperar casi un minuto con
+ * su nombre ya en la pantalla de la sala. Con la pestaña escondida no se lee nada, así que el celular guardado no gasta.
+ */
+export const MIRAR_LOS_LUGARES_MAX_MS = 20_000;
 
 /**
  * Cuánto promete el celular que los lugares que faltan los va a ver acá, desde el último lugar nuevo: lo mismo que la sala
@@ -518,10 +525,19 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       if (linea.textContent !== texto) linea.textContent = texto;
     }
     const verTodos = sigue?.querySelector<HTMLButtonElement>("[data-ver-todos]");
+    const conFoco = !!verTodos && verTodos === document.activeElement;
     if (faltan > 0 && !promete) {
       if (!verTodos) ponerVerTodos();
     } else verTodos?.remove();
     if (faltan === 0 && !faltaGuardarlo) ponerCompartir();
+    // Ver todos se fue con el foco en él (lo quitó un lugar nuevo, o quien mira lo tocó): el foco pasa a lo que sigue y
+    // no cae detrás del diálogo, donde el lector de pantalla o el teclado tendrían que recorrer todo otra vez.
+    if (conFoco && verTodos && !verTodos.isConnected) seguirConElFoco();
+  };
+
+  /** El foco, en lo que sigue de Lo que salió: Compartir si ya está, y si no Ver de nuevo. */
+  const seguirConElFoco = (): void => {
+    (sigue?.querySelector<HTMLElement>("[data-compartir]") ?? sigue?.querySelector<HTMLElement>("[data-otra-vez]"))?.focus({ preventScroll: true });
   };
 
   /**
@@ -542,10 +558,11 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       if (!d || d.revelados === undefined || fase !== "fin") return;
       d.revelados = d.winners.length;
       pintarLugares();
-      // El botón se fue: el foco no se pierde, pasa a lo que sigue.
-      (sigue?.querySelector<HTMLElement>("[data-compartir]") ?? sigue?.querySelector<HTMLElement>("[data-otra-vez]"))?.focus({ preventScroll: true });
+      // El botón se fue: el foco no se pierde, pasa a lo que sigue (también donde tocar un botón no le da el foco).
+      seguirConElFoco();
     });
-    acc.prepend(b);
+    // Al final de la fila: aparecer o irse solo no corre los botones que ya estaban, donde quien mira pudo ir a tocar.
+    acc.append(b);
   };
 
   /**
@@ -710,7 +727,19 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
    * la página (`alVolver`): un evento que reparte los premios a lo largo de la noche.
    */
   let mirandoLosLugares = false;
-  const mirarLosLugares = async (): Promise<void> => {
+  /** Corta la espera de `mirarLosLugares` para que lea ya: la persona volvió a la página. Null si no está esperando. */
+  let despertar: (() => void) | null = null;
+  /** Espera `ms`, o con null hasta que la persona vuelva a la página. `despertar` la corta antes. */
+  const esperarLosLugares = (ms: number | null): Promise<void> =>
+    new Promise<void>((r) => {
+      const listo = (): void => {
+        if (despertar === listo) despertar = null;
+        r();
+      };
+      despertar = listo;
+      if (ms !== null) pendientes.push(window.setTimeout(listo, ms));
+    });
+  const mirarLosLugares = async (deInmediato = false): Promise<void> => {
     // Una vista que ya no está en la página no lee nada: los lugares del sorteo son de la que está a la vista.
     if (mirandoLosLugares || faltanLugares() === 0 || !ref || !capa.isConnected) return;
     mirandoLosLugares = true;
@@ -718,6 +747,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     const azar = op.azar ?? Math.random;
     let esperado = 0;
     let pausa = MIRAR_LA_SALA_MS;
+    let leerYa = deInmediato;
     const dejarDePrometer = (): void => {
       if (!prometiendo) return;
       prometiendo = false;
@@ -725,11 +755,20 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     };
     try {
       while (este === intento && fase === "fin" && faltanLugares() > 0 && esperado < MIRAR_LOS_LUGARES_HASTA_MS) {
-        if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LA_SALA_MAX_MS);
-        const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
-        esperado += ms;
-        await new Promise<void>((r) => pendientes.push(window.setTimeout(r, ms)));
-        if (este !== intento || fase !== "fin") return;
+        if (!leerYa) {
+          if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LOS_LUGARES_MAX_MS);
+          const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
+          esperado += ms;
+          await esperarLosLugares(ms);
+          if (este !== intento || fase !== "fin") return;
+        }
+        leerYa = false;
+        // Con la pestaña escondida nadie mira: no se lee el enlace (ni batería ni datos) hasta que la persona vuelve, y
+        // entonces se lee en el acto. Ese rato no cuenta para los topes.
+        if (document.visibilityState === "hidden") {
+          await esperarLosLugares(null);
+          if (este !== intento || fase !== "fin") return;
+        }
         const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
         const nuevos = r ? datosDelEnlace(r.ruta.slice(1)) : null;
         const d = app.drawn;
@@ -759,7 +798,9 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       return;
     }
     if (document.visibilityState === "hidden") return;
-    if (fase === "fin" && faltanLugares() > 0) void mirarLosLugares();
+    // Si el celular ya estaba mirando, deja de esperar y lee ahora: lo que la sala mostró mientras tanto llega enseguida.
+    if (despertar) despertar();
+    else if (fase === "fin" && faltanLugares() > 0) void mirarLosLugares(true);
   };
   document.addEventListener("visibilitychange", alVolver);
   addEventListener("focus", alVolver);
@@ -1172,7 +1213,9 @@ export function abrirPanelQrEspectador(enlace: string, pedido?: Promise<Corto | 
   capa.querySelector<HTMLButtonElement>("[data-cerrar]")?.focus({ preventScroll: true });
   const img = capa.querySelector("img");
   void (async () => {
-    const { ahora, despues } = await enlaceParaElQr(enlace, pedido ?? acortar(enlace), ESPERA_CORTO_MS);
+    // Si el enlace que pidió quien llama no sale, el corto de siempre: el largo se lee peor desde las sillas.
+    const pedidoCorto = pedido ? pedido.catch(() => null).then((c) => c ?? acortar(enlace)) : acortar(enlace);
+    const { ahora, despues } = await enlaceParaElQr(enlace, pedidoCorto, ESPERA_CORTO_MS);
     if (!capa.isConnected || !(img instanceof HTMLImageElement)) return;
     // No entra (una lista enorme sin corto): el panel se va en vez de mostrar un QR roto.
     if (!(await pintarQr(img, ahora))) {

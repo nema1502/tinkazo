@@ -118,14 +118,35 @@ describe("el QR de quien llega tarde, con lugares por mostrar (issue 627)", () =
     return pedido ? await pedido : undefined;
   };
 
-  it("con un enlace del sello que la sala reescribe, el QR lleva ese: el celular sigue los lugares que faltan", async () => {
-    // Lo que la sala anotó de la espera queda en el almacenamiento: `tocarElQr` recarga los módulos.
+  it("con un enlace que este QR ya armó y que la sala reescribe, el QR lleva ese: el celular sigue los lugares que faltan", async () => {
+    // Lo que la sala anotó queda en el almacenamiento: `tocarElQr` recarga los módulos.
     const r = await import("./espectadores-de-la-sala");
     r.olvidarEspectadores();
-    r.anotarQrMostrado({ raffleId: 42n }, "wheel", "normal", ENLACE);
+    r.anotarQrMostrado({ raffleId: 42n }, "wheel", "normal", { ...ENLACE, desde: Date.now() - 60_000 });
     await tocarElQr({ revelados: 1 });
     expect(await cortoDelPanel()).toMatchObject({ corto: `${location.origin}/c/${ENLACE.id}#${ENLACE.clave}`, id: ENLACE.id });
     expect(h.pedidos).toEqual([]);
+  });
+
+  it("un enlace de la espera no se usa: no se sabe si la sala pudo marcarlo, y el nuevo nace con la marca", async () => {
+    const r = await import("./espectadores-de-la-sala");
+    r.olvidarEspectadores();
+    r.anotarQrMostrado({ raffleId: 42n }, "wheel", "normal", ENLACE);
+    h.nuevo = { corto: "https://tinkazo.app/c/Qq11Ww22#" + "z".repeat(22), id: "Qq11Ww22", borrar: "perm", clave: "z".repeat(22), cambia: true, version: '"1"', largo: 512, n: 1 };
+    const d = await tocarElQr({ revelados: 1 });
+    expect(await cortoDelPanel()).toMatchObject({ id: "Qq11Ww22" });
+    expect(h.pedidos).toHaveLength(1);
+    // Sin guardar todavía: el enlace nuevo se arma con los datos de ahora, que llevan la marca y el lugar.
+    expect(d).toMatchObject({ f: 1, l: 1 });
+  });
+
+  it("uno que armó hace casi seis horas no se usa: el servicio ya no dejaría escribir los lugares que faltan", async () => {
+    const r = await import("./espectadores-de-la-sala");
+    r.olvidarEspectadores();
+    r.anotarQrMostrado({ raffleId: 42n }, "wheel", "normal", { ...ENLACE, desde: Date.now() - r.REESCRIBIR_HASTA_MS + 30 * 60_000 });
+    await tocarElQr({ revelados: 1 });
+    expect(await cortoDelPanel()).toBeNull();
+    expect(h.pedidos).toHaveLength(1);
   });
 
   it("sin uno, pide uno que pueda cambiar y lo anota con el sello, así la sala también lo reescribe", async () => {
@@ -134,13 +155,13 @@ describe("el QR de quien llega tarde, con lugares por mostrar (issue 627)", () =
     expect(await cortoDelPanel()).toMatchObject({ id: "Qq11Ww22" });
     expect(h.pedidos).toHaveLength(1);
     const r = await import("./espectadores-de-la-sala");
-    expect(r.delSello({ raffleId: 42n })?.enlaces).toEqual([expect.objectContaining({ id: "Qq11Ww22", cambia: true, permiso: "perm" })]);
+    expect(r.delSello({ raffleId: 42n })?.enlaces).toEqual([expect.objectContaining({ id: "Qq11Ww22", cambia: true, permiso: "perm", desde: expect.any(Number) })]);
   });
 
   it("un enlace anotado sin escrituras que le queden no se usa", async () => {
     const r = await import("./espectadores-de-la-sala");
     r.olvidarEspectadores();
-    r.anotarQrMostrado({ raffleId: 42n }, "wheel", "normal", { ...ENLACE, n: r.ESCRITURAS_POR_ENLACE + 1 });
+    r.anotarQrMostrado({ raffleId: 42n }, "wheel", "normal", { ...ENLACE, n: r.ESCRITURAS_POR_ENLACE + 1, desde: Date.now() });
     await tocarElQr({ revelados: 1 });
     expect(await cortoDelPanel()).toBeNull();
     expect(h.pedidos).toHaveLength(1);

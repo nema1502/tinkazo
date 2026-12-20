@@ -8,7 +8,7 @@ import { etiquetaDe } from "../equipos/etiquetas";
 import { app, avatar, currentPace, type Frozen } from "../state";
 import { sinGrabar } from "../ensayo-modo";
 import { acortar, acortarEspectador, enlaceParaElQr, type Corto } from "../enlace-corto";
-import { anotarQrMostrado, delSello, escriturasQueQuedan } from "./espectadores-de-la-sala";
+import { REESCRIBIR_HASTA_MS, anotarQrMostrado, delSello, escriturasQueQuedan, type EnlaceMostrado } from "./espectadores-de-la-sala";
 import { pintarQrDelComprobante } from "./qr";
 import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 // El enlace del espectador exige un sorteo sellado en un contrato oficial (espectador-enlace.ts): se arma con datosDeLaEspera.
@@ -346,19 +346,29 @@ export function abrirQrDelEspectador(): void {
   });
 }
 
+/** Lo que le tiene que quedar de vida a un enlace del QR tardío para volver a usarlo: rato para escribir los lugares que faltan. */
+const VIDA_QUE_QUEDA_MS = 60 * 60_000;
+
+/** Un enlace que armó este QR y que la sala todavía puede reescribir con los lugares que faltan. */
+const sigueVigente = (e: EnlaceMostrado, ahora: number): boolean =>
+  e.cambia && escriturasQueQuedan(e) > 0 && e.desde !== undefined && ahora - e.desde < REESCRIBIR_HASTA_MS - VIDA_QUE_QUEDA_MS;
+
 /**
  * El enlace corto que la sala reescribe con cada lugar, para el QR de quien llega tarde con lugares por mostrar. Si este
- * sello ya tiene uno anotado que se puede reescribir y le quedan escrituras, ese: su contenido ya lleva los lugares que la
- * sala escribió, y si le falta el último, el celular lo lee cuando llegue. Si no, uno nuevo que pueda cambiar, anotado con
- * los demás (`anotarQrMostrado`), así `seguirLosLugares` también lo reescribe. Si el servicio no lo deja cambiar, el
- * celular que lo escanea se queda con los lugares de ahora y ofrece verlos todos (`espectador.ts`). Nunca lanza.
+ * QR ya armó uno para este sello, que se puede reescribir, al que le quedan escrituras y que el servicio todavía deja
+ * cambiar un buen rato, ese: nació con la marca de que la sala ya mostró quién gana si hacía falta, y lleva los lugares
+ * que la sala escribió después. Los de la espera no se usan: no se sabe cuándo nacieron ni si la sala pudo marcarlos. Si
+ * no, uno nuevo que pueda cambiar, con los datos de ahora, anotado con los demás (`anotarQrMostrado`), así
+ * `seguirLosLugares` también lo reescribe. Si el servicio no lo deja cambiar, el celular que lo escanea se queda con los
+ * lugares de ahora y ofrece verlos todos (`espectador.ts`). Nunca lanza.
  */
 export async function enlaceQueSigueALaSala(f: Frozen, datos: DatosEspectador, largo: string): Promise<Corto | null> {
-  const ya = [...(delSello(f)?.enlaces ?? [])].reverse().find((e) => e.cambia && escriturasQueQuedan(e) > 0);
+  const ahora = Date.now();
+  const ya = [...(delSello(f)?.enlaces ?? [])].reverse().find((e) => sigueVigente(e, ahora));
   if (ya) return { corto: `${location.origin}/c/${ya.id}#${ya.clave}`, id: ya.id, borrar: ya.permiso };
   const nuevo = await acortarEspectador(largo).catch(() => null);
   if (nuevo?.cambia) {
-    anotarQrMostrado(f, datos.g, datos.p, { id: nuevo.id, clave: nuevo.clave, permiso: nuevo.borrar, cambia: true, version: nuevo.version, largo: nuevo.largo, n: nuevo.n });
+    anotarQrMostrado(f, datos.g, datos.p, { id: nuevo.id, clave: nuevo.clave, permiso: nuevo.borrar, cambia: true, version: nuevo.version, largo: nuevo.largo, n: nuevo.n, desde: ahora });
   }
   return nuevo;
 }

@@ -49,6 +49,7 @@ import { select } from "../protocol/select";
 import { app } from "../state";
 import { t } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
+import { ESCRITURAS_POR_ENLACE, REESCRIBIR_HASTA_MS } from "./espectadores-de-la-sala";
 import { PROMETER_LOS_LUGARES_MS, abrirEspectador, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 
 const NOMBRES = ["Ana", "Beto", "Cami", "Dani", "Eva", "Fito"];
@@ -58,8 +59,8 @@ const NACE = roundTime(R) * 1000;
 /** El enlace de la espera de una sala de hoy: con varios premios de a uno, la marca de que escribe los lugares (`l: 1`). */
 const datos = (extra: Partial<DatosEspectador> = {}): DatosEspectador => ({ r: R, g: "race", p: "normal", w: 3, z: "Una polera", n: [...NOMBRES], net: "testnet", k: CONTRATO_PRUEBA, i: "42", h: 1, l: 1, ...extra });
 /** Los textos de la línea, tal cual se leen: si el hueco de un idioma cambia de nombre, la prueba lo ve. */
-const FALTAN_2 = "Faltan 2 premios. Los vas a ver acá cuando la sala los muestre.";
-const FALTA_1 = "Falta un premio. Lo vas a ver acá cuando la sala lo muestre.";
+const FALTAN_2 = "Faltan 2 premios. Cuando la sala los muestre, los vas a ver acá o en su pantalla.";
+const FALTA_1 = "Falta un premio. Cuando la sala lo muestre, lo vas a ver acá o en su pantalla.";
 const EN_LA_SALA = "Los demás premios se ven en la pantalla de la sala.";
 const semilla = (): string => bytesToHex(randomnessOf(h.firma));
 const ganadores = (w: number): number[] => select(hexToBytes(semilla()), listHash(NOMBRES), NOMBRES.length, w);
@@ -125,7 +126,15 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   document.body.innerHTML = "";
+  // La pestaña vuelve a ser la del entorno: la que una prueba escondió no queda escondida para la siguiente.
+  Reflect.deleteProperty(document, "visibilityState");
 });
+
+/** La pestaña escondida o a la vista, como la ve la página, y el aviso que da el navegador al cambiar. */
+const pestana = (estado: "hidden" | "visible"): void => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => estado });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
 
 const capa = (): HTMLElement => document.querySelector(".espectador") as HTMLElement;
 const lugares = (): string[] => [...capa().querySelectorAll(".espectador-ganadores li")].map((li) => li.textContent ?? "");
@@ -223,6 +232,58 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
     expect(linea()).toBe(FALTA_1);
     expect(verTodos()).toBeNull();
+  });
+
+  it("Ver todos va al final de la fila, y si se va solo con el foco en él, el foco pasa a Ver de nuevo", async () => {
+    abrir(datos(), { ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(PROMETER_LOS_LUGARES_MS + 60_000);
+    const b = verTodos();
+    expect(b).not.toBeNull();
+    // Al aparecer no corre los botones que ya estaban: queda último en la fila.
+    expect(capa().querySelector(".espectador-acc")?.lastElementChild).toBe(b);
+    // Quien navega con el teclado o el lector de pantalla está parado en él cuando la sala muestra el segundo lugar.
+    b?.focus();
+    expect(document.activeElement).toBe(b);
+    mostrados = 2;
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
+    expect(verTodos()).toBeNull();
+    expect(document.activeElement).toBe(capa().querySelector("[data-otra-vez]"));
+  });
+
+  it("con la pestaña escondida no lee el enlace, y al volver lee en el acto", async () => {
+    const releer = releerSala();
+    abrir(datos(), { ref, releer });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    const leidas = releer.mock.calls.length;
+    pestana("hidden");
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(releer.mock.calls.length).toBe(leidas);
+    // La sala mostró el segundo y el tercero mientras el celular estaba guardado: al volver, están enseguida.
+    mostrados = 3;
+    pestana("visible");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(releer.mock.calls.length).toBe(leidas + 1);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
+  });
+
+  it("un lugar nuevo llega en menos de medio minuto aunque haga rato que no hay novedades, y enseguida al volver a la página", async () => {
+    abrir(datos(), { ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(8 * 60_000);
+    mostrados = 2;
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
+    // Otro rato largo: la persona vuelve a la página y el lugar que la sala ya mostró está sin esperar la pausa.
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    mostrados = 3;
+    dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
   });
 
   it("si el servicio dice que el enlace ya no cambia, deja de prometer y de leerlo", async () => {
@@ -338,5 +399,17 @@ describe("el enlace y la sala", () => {
     // Primero el lugar a la vista en la sala, después los celulares.
     expect(cuerpo).toMatch(/drawn\.revelados = revelados;\s*reveal\([^)]*\);[\s\S]*?m\.seguirLosLugares\(frozen, revelados\)/);
     expect(draw).toContain("const lugares = deAUno ? drawn.winners.slice(0, 1) : drawn.winners;");
+  });
+
+  it("el tope de escrituras por enlace y el plazo para reescribirlo son los mismos que los del servicio", () => {
+    // La sala reserva la última escritura para el último lugar: con otro tope en el servicio, llegaría a su límite antes.
+    const servicio = readFileSync(join(process.cwd(), "workers/enlaces/src/reescribir.ts"), "utf8");
+    const tope = /export const REESCRITURAS_MAX = (\d+);/.exec(servicio)?.[1];
+    expect(tope).toBeDefined();
+    expect(Number(tope)).toBe(ESCRITURAS_POR_ENLACE);
+    // El QR de quien llega tarde no vuelve a usar un enlace que el servicio ya no deja reescribir.
+    const horas = /export const REESCRIBIR_HORAS = (\d+);/.exec(servicio)?.[1];
+    expect(horas).toBeDefined();
+    expect(Number(horas) * 3_600_000).toBe(REESCRIBIR_HASTA_MS);
   });
 });
