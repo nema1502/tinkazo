@@ -20,7 +20,8 @@ Por eso el 3D hereda la justicia, el ritmo y los auditores sin tocarlos: si en e
 | `enchufe.ts` | `enchufar3D(S, montaje)` y `entradaBase(S, t)`: lo único que el archivo del juego en 2D llama. | Sí, no pesa nada |
 | `etiquetas.ts`, `etiquetas-pixi.ts` | Reparto de las fichas de nombre sobre las figuras (que no se pisen ni tapen una cara) y `Etiquetas3D`, que las pone con `S.chip`. | `etiquetas-pixi` sí |
 | `camara.ts` | De la cámara del director del 2D a una cámara con perspectiva, y `crearMapa`: puntos 2D a 3D y de vuelta. Perfiles de cámara. | Sí, puro |
-| `calidad.ts` | Niveles `alta`, `media`, `baja` por equipo y el gobernador que baja si los cuadros tardan. | No lo necesitás |
+| `calidad.ts` | Niveles `alta`, `media`, `baja` por equipo y el gobernador que baja si los cuadros tardan (y avisa si en el nivel bajo sigue lento). | No lo necesitás |
+| `salida-2d.ts` | La salida al 2D en medio del show: el recuerdo de un día en el navegador, la vigilancia del contexto de WebGL y la medida de los cuadros, las dos solo con la pestaña a la vista. | No (lo usa el enchufe) |
 | `registro.ts` | Registra solo cada `<juego>-3d.ts` (por `import.meta.glob`). **No se edita.** | Lo usa `pixi/index.ts` |
 | `ids.ts` | `sinAzarDeTres`, `hash`, `hashTexto`. | No |
 | `motor.ts` | Carga three.js (con `import`, solo desde el módulo `-3d`), crea el renderer debajo del lienzo de PixiJS, sigue el tamaño, la calidad, `destruir()`. `definir3D(fabrica)`. | **Nunca** (trae three.js) |
@@ -101,6 +102,20 @@ if (v3) {
 ```
 
 `enchufar3D` crea el motor y la vista, registra el cierre (`S.onCleanup`) y, si el 3D no arranca, vuelve el lienzo a opaco. **Nunca apagues el 2D antes de saber si hay 3D.**
+
+Un juego de la lista tiene que saber volver al 2D en medio del show (`salida-2d.ts`): si el 3D no alcanza en ese equipo, el enchufe suelta la vista, vuelve el lienzo a opaco y llama a lo que le pases como tercer argumento. Ahí dejás de usar la vista y volvés a prender lo que apagaste:
+
+```ts
+let v3: Vista3D<EntradaTrompo> | null = null;
+v3 = enchufar3D(S, tres, volverA2D);
+function volverA2D(): void {
+  v3 = null;                      // el próximo cuadro ya es 2D
+  S.bg.visible = true;
+  ruedo.visible = trompos.visible = true;
+}
+```
+
+En un juego del kit, la escena se vuelve a armar como al cambiar de tamaño: poné `v3` en null en `k.escena` y llamá a `k.S.rearmar?.()`. Sin el tercer argumento el 3D sigue como antes, aunque no alcance.
 
 Lo que queda en 2D (no lo apagues): el relator, el cartel y la corona del ganador, el foco, el contador, las fichas de nombre, el papel picado del cartel.
 
@@ -221,4 +236,4 @@ Y una prueba de que tu vista usa el mapa de la casa (que `mapa.a3D` es lo que se
 
 ## Cómo se prueba a mano
 
-`pnpm dev` y `http://localhost:5173/?demo=trompo&motor=3d` (o `?pose=trompo&motor=3d&auditar=3d` para la escena fija). Sin `motor=3d`, un juego se ve en 3D solo si está en la lista de `ofrecidos.ts` (los que ganaron la comparación a ciegas: ahí es el de siempre, y quien organiza vuelve al 2D con el interruptor «En 3D / En 2D» o con `?motor=clasico`); los demás, el 2D. Para que tu juego entre a la lista, hace falta que gane la comparación a ciegas y que pase la medida de rendimiento (`scripts/medir-3d.mjs`). El 3D se ignora, sin aviso, si no hay WebGL, con ahorro de datos, con conexión de 3G o menos, en el modo para compartir y en los equipos más justos (`permite3d.ts`).
+`pnpm dev` y `http://localhost:5173/?demo=trompo&motor=3d` (o `?pose=trompo&motor=3d&auditar=3d` para la escena fija). Sin `motor=3d`, un juego se ve en 3D solo si está en la lista de `ofrecidos.ts` (los aprobados: ahí es lo que se ve siempre, sin interruptor, y solo `?motor=clasico` o `?motor=2d` lo apagan, para probar); los demás, el 2D. Los equipos medianos no caen al 2D: abren el 3D con la calidad más liviana de `calidad.ts`. Para que tu juego entre a la lista, hace falta que gane la comparación a ciegas y que pase la medida de rendimiento (`scripts/medir-3d.mjs`). El 3D se ignora, sin aviso, si no hay WebGL, sin placa de video, con ahorro de datos, con conexión de 3G o menos, en el modo para compartir, en los equipos más justos y en el navegador donde el 3D ya no alcanzó en el último día (`permite3d.ts`). La ruleta tiene módulo pero no está en la lista: entra con el pedido 631.

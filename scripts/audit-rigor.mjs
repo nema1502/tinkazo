@@ -757,7 +757,7 @@ async function pestana(browser, juego) {
 }
 
 const informe = {};
-const browser = await launch({ port: Number(process.env.CDP_PORT || 9361), width: 1280, height: 720 });
+const browser = await launch({ port: Number(process.env.CDP_PORT || 9361), width: 1280, height: 720, sinRecuerdo3D: true });
 try {
   // `--gente N`: una sola corrida con N personas, para afinar un caso sin
   // correr las once. Muestra el ritmo y deja la corrida escrita.

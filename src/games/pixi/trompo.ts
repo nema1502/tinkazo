@@ -14,7 +14,7 @@ import { FORMA_TROMPO, respuestasTrompo, type PlanDelTrompo } from "./trompo-nin
 import { medidasContador, CREAM, INK, MONO, YELLOW, contorno, hash, mountPixi, type PixiStage } from "./stage";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
-import type { Montaje3D } from "../tres/tipos";
+import type { Montaje3D, Vista3D } from "../tres/tipos";
 import type { EntradaTrompo, ImpactoEntrada, PolvoEntrada, TrompoEntrada } from "../tres/trompo-3d";
 
 /**
@@ -148,7 +148,14 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
   const S: PixiStage = st;
   const { rng, cam } = S;
   // El 3D, si hay y arranca: apaga el fondo, el suelo y los trompos del 2D (en `build`) y dibuja debajo.
-  const v3 = enchufar3D(S, tres);
+  let v3: Vista3D<EntradaTrompo> | null = null;
+  v3 = enchufar3D(S, tres, volverA2D);
+  /** El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): el patio, la tiza y los trompos del 2D vuelven en el mismo show. */
+  function volverA2D(): void {
+    v3 = null;
+    S.bg.visible = true;
+    build();
+  }
   const n = names.length;
   /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
   const cortos = nombresDelJuego(names);

@@ -22,7 +22,7 @@ import { pintarMarcas } from "./kit/marcador-vista";
 import { reservaDeMarcas } from "./kit/marcador";
 import { FORMA_SAPO, respuestasSapo } from "./sapo-nino";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
-import type { Camara2D, Montaje3D, SenalMano } from "../tres/tipos";
+import type { Camara2D, Montaje3D, SenalMano, Vista3D } from "../tres/tipos";
 import type { AgujeroSapo, ArgollaSapo, EntradaSapo, EstadoArgolla, Puente } from "../tres/sapo-3d";
 import { HOLGURA_3D } from "./ganador-altura";
 
@@ -365,11 +365,18 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   // transparente. Este archivo sigue decidiendo todo y le pasa lo que ya puso, cuadro a cuadro. Los nombres, las medallas
   // y el foco siguen siendo de acá y se anclan a donde la cámara 3D ve cada punto de la mesa (aPant).
   const puente: Puente = {};
-  const v3 = enchufar3D(S, tres);
+  let v3: Vista3D<EntradaSapo> | null = null;
+  v3 = enchufar3D(S, tres, volverA2D);
   const fxS = new Graphics();
   if (v3) {
     floor.visible = boxG.visible = frogG.visible = tokG.visible = handG.visible = false;
     S.hud.addChildAt(fxS, 0);
+  }
+  /** El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): el cajón, la rana, la mano y las argollas del 2D vuelven en el mismo show. */
+  function volverA2D(): void {
+    v3 = null;
+    fxS.clear();
+    floor.visible = boxG.visible = frogG.visible = tokG.visible = handG.visible = true;
   }
   /** Dónde cae en la pantalla un punto de la mesa (en unidades de la mesa, con su altura): por la cámara 3D, o la del 2D. */
   const aPant = (p: Point, alto = 0): Point => {

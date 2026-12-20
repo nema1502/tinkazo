@@ -545,7 +545,7 @@ describe("el cableado: registrado en el 3D, apagado en el selector (D3)", () => 
     expect(tiene3D("bolillas")).toBe(true);
   });
 
-  it("Bolillas entra a JUEGOS_CON_3D: prende por defecto en equipos aptos y el interruptor aparece (D3 actualizada)", () => {
+  it("Bolillas entra a JUEGOS_CON_3D: se ve en 3D en todo equipo que lo permite, sin interruptor (D3 actualizada)", () => {
     expect(JUEGOS_CON_3D).toContain("bolillas");
     expect(ofrece3D("bolillas")).toBe(true);
   });

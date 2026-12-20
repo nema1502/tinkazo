@@ -8,8 +8,13 @@
  * - `baja`: sin sombras, un cuarto de las partículas, `pixelRatio` 1 y sin suavizado de bordes.
  *
  * Nunca decide qué se ve ni qué pasa en el juego: solo cuánto se gasta dibujando. Un equipo lento nunca dibuja
- * más que antes; el `Gobernador3D` baja de nivel si los cuadros tardan, y no vuelve a subir en el mismo show.
+ * más que antes; el `Gobernador3D` baja de nivel si los cuadros tardan, y no vuelve a subir en el mismo show. Si ya
+ * está en el nivel bajo y sigue lento de verdad, o el show se traba, avisa que el 3D no alcanza: el juego pasa al 2D
+ * (`salida-2d.ts`).
  */
+import { dibujaPorSoftware } from "../pixi/calidad";
+import { CLAVE_SIN_3D, yaNoAlcanzo } from "../permite3d";
+
 export type Nivel3D = "alta" | "media" | "baja";
 
 export interface Entorno3DCalidad {
@@ -27,6 +32,11 @@ export interface Entorno3DCalidad {
   pedido?: string | null;
   /** El modo para compartir pantalla (se transmite comprimida): menos partículas. */
   compartir?: boolean;
+  /**
+   * En este navegador un show bajó solo al 2D en la última semana (`yaNoAlcanzo`, `permite3d.ts`). Pasado el día en que
+   * no hay 3D, se vuelve a probar desde el nivel bajo. Pasada la semana, desde el nivel de siempre de este equipo.
+   */
+  yaNoAlcanzo?: boolean;
 }
 
 export interface Ajustes3D {
@@ -44,13 +54,64 @@ export interface Ajustes3D {
 const NIVELES: readonly Nivel3D[] = ["alta", "media", "baja"];
 const esNivel = (s: string | null | undefined): s is Nivel3D => !!s && (NIVELES as readonly string[]).includes(s);
 
-/** Con qué nivel arranca un show en este equipo. */
-export function nivelInicial3D(e: Entorno3DCalidad): { nivel: Nivel3D; fijo: boolean } {
+/**
+ * Con qué nivel arranca un show en este equipo. `altaEnCelular`: el celular que no es justo abre en `alta` y no en
+ * `media` (la carrera, como antes del pedido 629); el gobernador baja si hace falta.
+ */
+export function nivelInicial3D(e: Entorno3DCalidad, o: { altaEnCelular?: boolean } = {}): { nivel: Nivel3D; fijo: boolean } {
   if (esNivel(e.pedido)) return { nivel: e.pedido, fijo: true };
-  if (e.software) return { nivel: "baja", fijo: false };
+  if (e.software || e.yaNoAlcanzo) return { nivel: "baja", fijo: false };
   const justo = (e.memoriaGB ?? 99) <= 4 || (e.nucleos ?? 99) <= 4;
-  if (e.celular) return { nivel: justo ? "baja" : "media", fijo: false };
+  if (e.celular) return { nivel: justo ? "baja" : o.altaEnCelular ? "alta" : "media", fijo: false };
   return { nivel: justo ? "media" : "alta", fijo: false };
+}
+
+/**
+ * Con qué arranca la carrera (`llamas/carrera-3d.ts`): el nivel, si es fijo y lo que dibuja (resolución y suavizado del
+ * lienzo). La misma regla que los demás juegos, salvo que el celular fuerte abre en `alta`.
+ */
+export function arranqueCarrera3D(e: Entorno3DCalidad): { nivel: Nivel3D; fijo: boolean; ajustes: Ajustes3D } {
+  const a = nivelInicial3D(e, { altaEnCelular: true });
+  return { ...a, ajustes: ajustes3D(a.nivel, e) };
+}
+
+/**
+ * Lo que dice este equipo, para `nivelInicial3D` y `ajustes3D`. Lo usan el motor del kit (`motor.ts`) y la carrera
+ * (`llamas/carrera-3d.ts`), así los equipos medianos abren el 3D más liviano en todos los juegos y no caen al 2D.
+ */
+export function entornoDelEquipo3D(software: () => boolean = dibujaPorSoftware): Entorno3DCalidad {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  let celular = false;
+  let compartir = false;
+  let pedido: string | null = null;
+  let antes = false;
+  try {
+    antes = yaNoAlcanzo(localStorage.getItem(CLAVE_SIN_3D), Date.now());
+  } catch {
+    antes = false;
+  }
+  try {
+    celular = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) <= 520;
+  } catch {
+    celular = false;
+  }
+  try {
+    const q = new URLSearchParams(location.search);
+    compartir = q.get("compartir") === "1";
+    pedido = q.get("calidad");
+  } catch {
+    compartir = false;
+  }
+  return {
+    celular,
+    dpr: window.devicePixelRatio || 1,
+    memoriaGB: nav.deviceMemory ?? null,
+    nucleos: nav.hardwareConcurrency ?? null,
+    software: software(),
+    pedido,
+    compartir,
+    yaNoAlcanzo: antes,
+  };
 }
 
 /** Lo que dibuja cada nivel en este equipo. */
@@ -67,38 +128,83 @@ export function ajustes3D(nivel: Nivel3D, e: Pick<Entorno3DCalidad, "celular" | 
   };
 }
 
-/** Un cuadro que tarda más que esto en una pantalla de 60 Hz se perdió. */
+/** Un cuadro que tarda más que esto en una pantalla de 60 Hz se perdió: con la mediana arriba, se baja de nivel. */
 const LENTO = 24;
+/**
+ * En el nivel bajo, lento de verdad: menos de 22 cuadros por segundo. Un aparato parejo a 30 (ahorro de batería,
+ * pantallas de 30 Hz) da 33 ms y no sale del 3D: se ve fluido aunque no llegue a 60.
+ */
+const LENTO_PARA_SALIR = 45;
 /** Los primeros cuadros no cuentan: el arranque paga sombreadores y texturas. */
 const ARRANQUE = 30;
 const VENTANA = 48;
-/** Un hueco así es la pestaña escondida o el depurador, no el dibujo. */
-const HUECO = 250;
+/** Cuántas ventanas lentas seguidas en el nivel bajo hacen falta para decir que no alcanza: unos cien cuadros. */
+const LENTAS_EN_BAJA = 2;
+/** Un cuadro así, con la pestaña a la vista, es un show que se ve a los saltos. */
+const TRABADO = 250;
+/** Cuántos cuadros trabados seguidos hacen falta para decir que no alcanza, en cualquier nivel. */
+const TRABADOS_SEGUIDOS = 5;
 
 /**
  * Mira cuánto tarda cada cuadro y baja de nivel si la mediana de 48 pasa de 24 ms. Nunca sube. Como el del 2D, usa el
- * intervalo entre cuadros (el reloj real), no la hora del juego.
+ * intervalo entre cuadros (el reloj real), no la hora del juego. Cuenta todos los cuadros que le pasan: la pestaña
+ * escondida la cuida quien lo llama (`medirCuadros`, `salida-2d.ts`), que no le pasa esos cuadros y le avisa con
+ * `pausa`.
+ *
+ * Con `noAlcanza`, avisa una sola vez que el 3D no alcanza (el juego pasa al 2D) en dos casos: en el nivel bajo, la
+ * mediana sigue arriba de 45 ms dos ventanas seguidas, o hay cinco cuadros seguidos de más de 250 ms en cualquier nivel
+ * (el show trabado no espera a bajar de a un nivel). Un nivel fijo (`?calidad=`) no baja ni avisa. El contexto de WebGL
+ * perdido no pasa por acá (`vigilarContexto`, `salida-2d.ts`): sin contexto no hay 3D que dibujar, así que esa salida
+ * corre también con el nivel fijo.
  */
 export class Gobernador3D {
   private vistos = 0;
   private readonly ventana: number[] = [];
+  private lentasEnBaja = 0;
+  private trabados = 0;
+  private avisado = false;
 
   constructor(
     public nivel: Nivel3D,
     private readonly bajar: (n: Nivel3D) => void,
     private readonly fijo = false,
+    private readonly noAlcanza?: () => void,
   ) {}
 
   cuadro(ms: number): void {
     this.vistos++;
-    if (this.fijo || this.nivel === "baja" || this.vistos <= ARRANQUE || ms > HUECO) return;
+    if (this.fijo || this.avisado || this.vistos <= ARRANQUE) return;
+    if (this.nivel === "baja" && !this.noAlcanza) return;
+    this.trabados = ms > TRABADO ? this.trabados + 1 : 0;
+    if (this.noAlcanza && this.trabados >= TRABADOS_SEGUIDOS) {
+      this.avisar();
+      return;
+    }
     this.ventana.push(ms);
     if (this.ventana.length < VENTANA) return;
     const orden = [...this.ventana].sort((a, b) => a - b);
     this.ventana.length = 0;
-    if ((orden[orden.length >> 1] ?? 0) > LENTO) {
-      this.nivel = this.nivel === "alta" ? "media" : "baja";
-      this.bajar(this.nivel);
+    const mediana = orden[orden.length >> 1] ?? 0;
+    if (this.nivel !== "baja") {
+      if (mediana > LENTO) {
+        this.nivel = this.nivel === "alta" ? "media" : "baja";
+        this.bajar(this.nivel);
+      }
+      return;
     }
+    this.lentasEnBaja = mediana > LENTO_PARA_SALIR ? this.lentasEnBaja + 1 : 0;
+    if (this.lentasEnBaja >= LENTAS_EN_BAJA) this.avisar();
+  }
+
+  /** La pestaña se escondió o volvió a verse: lo que se venía contando no sigue del otro lado. */
+  pausa(): void {
+    this.ventana.length = 0;
+    this.lentasEnBaja = 0;
+    this.trabados = 0;
+  }
+
+  private avisar(): void {
+    this.avisado = true;
+    this.noAlcanza?.();
   }
 }

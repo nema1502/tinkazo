@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { JUEGOS_CON_3D, ofrece3D } from "./ofrecidos";
 import { tiene3D } from "./registro";
 
-describe("ofrece3D: cuándo el selector muestra Ver en 3D", () => {
+describe("ofrece3D: qué juegos se ven en 3D", () => {
   it("la carrera lo ofrece aunque su 3D no esté en el registro del kit", () => {
     expect(tiene3D("race")).toBe(false);
     expect(ofrece3D("race")).toBe(true);
@@ -40,6 +40,12 @@ describe("ofrece3D: cuándo el selector muestra Ver en 3D", () => {
     expect(tiene3D("guajojo")).toBe(true);
     expect(ofrece3D("guajojo")).toBe(true);
     expect(ofrece3D("guajojo", tiene3D, ["race", "trompo", "pinata", "toborochi", "sapo"])).toBe(false);
+  });
+
+  it("la ruleta no está en la lista hasta el pedido 631: tiene módulo, pero se ve en 2D", () => {
+    expect(tiene3D("wheel")).toBe(true);
+    expect(JUEGOS_CON_3D).not.toContain("wheel");
+    expect(ofrece3D("wheel")).toBe(false);
   });
 
   it("con módulo pero fuera de la lista: no (queda detrás de ?motor=3d)", () => {

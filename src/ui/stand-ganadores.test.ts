@@ -232,12 +232,11 @@ describe("lo que el stand esconde y lo que deja", () => {
     expect(pagina).not.toContain('data-i="standSalaB"');
   });
 
-  it("esconde el pliegue, la opinión, el título repetido y la nota del 3D", () => {
+  it("esconde el pliegue, la opinión y el título repetido", () => {
     for (const selector of [
       'body[data-stand="1"] #mas-opciones',
       'body[data-stand="1"] #feedback-fin',
       'body[data-stand="1"] #sec-draw > .head',
-      'body[data-stand="1"] #ver3d-row > .note',
     ]) {
       const reglas = cuerpos(selector);
       expect(reglas, selector).toHaveLength(1);
@@ -275,7 +274,7 @@ describe("la espera y los avisos del stand", () => {
   });
 
   it("mientras arranca otra ronda esconde participantes, el selector y sus notas", () => {
-    const partes = ["#sec-participants", "#gamepick", "#pick-label", "#rec-head", "#rec-sel-nota", "#juego-nota", "#ver3d-row"];
+    const partes = ["#sec-participants", "#gamepick", "#pick-label", "#rec-head", "#rec-sel-nota", "#juego-nota"];
     for (const parte of partes) {
       const reglas = cuerpos(`body[data-stand-arrancando="1"] ${parte}`);
       expect(reglas, parte).toHaveLength(1);

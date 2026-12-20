@@ -21,6 +21,7 @@ import { LLAMA_ALTO } from "./carrera-forma";
 import type { Roca } from "./carrera-rocas";
 import type { TemaCarrera } from "./carrera-luz";
 import type { Momento } from "./llama";
+import type { MotivoSalida } from "../tres/salida-2d";
 
 /** Cuánto se ensancha la profundidad respecto de las filas de la pantalla. */
 export const ZC = 1.2;
@@ -272,6 +273,12 @@ export interface OpcionesFabrica3D {
   auditar: boolean;
   /** El tema de la página: el día en el claro, el atardecer en el oscuro (`carrera-luz.ts`). */
   tema: TemaCarrera;
+  /**
+   * El 3D no alcanza en este equipo (`tres/salida-2d.ts`): el gobernador ya está en el nivel bajo y sigue lento, o se
+   * perdió el contexto de WebGL y no volvió (el motivo lo dice). Se llama una sola vez, al terminar el cuadro o fuera de
+   * él. Sin esto, la vista sigue como antes.
+   */
+  alNoAlcanzar?: (motivo?: MotivoSalida) => void;
 }
 
 export type Fabrica3D = (o: OpcionesFabrica3D) => Vista3D;

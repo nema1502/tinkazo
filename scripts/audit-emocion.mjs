@@ -162,7 +162,7 @@ const cuenta = (xs) => xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Ma
 // Lo que `--json` deja además de las comprobaciones: el zoom del golpe y los arcos, por juego.
 const datos = { zoom: {}, arcos: {}, ritmo: {} };
 
-const browser = await launch({ port: Number(process.env.CDP_PORT || 9401), width: 1280, height: 720 });
+const browser = await launch({ port: Number(process.env.CDP_PORT || 9401), width: 1280, height: 720, sinRecuerdo3D: true });
 try {
   for (const juego of juegos) {
     console.log(`\n${juego}`);

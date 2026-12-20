@@ -21,10 +21,20 @@ describe("el foco del 3D, solo en la carrera", () => {
     expect(stage).not.toMatch(/new FocoVista\([^)]*transparente/);
     expect(stage).toMatch(/new FocoVista\(focoTres\)/);
     expect(stage).toMatch(/let focoTres = false;/);
-    // Lo único que lo prende es el pedido.
+    // Lo único que lo prende es el pedido, y lo único que lo apaga, la vuelta al 2D.
     const asignaciones = stage.match(/focoTres = [^;]+;/g) ?? [];
-    expect(asignaciones).toEqual(["focoTres = false;", "focoTres = true;"]);
+    expect(asignaciones).toEqual(["focoTres = false;", "focoTres = true;", "focoTres = false;"]);
     expect(stage).toMatch(/focoSobreTres\(\) \{\s*focoTres = true;\s*\}/);
+    expect(stage).toMatch(/focoDel2D\(\) \{\s*focoTres = false;\s*\}/);
+  });
+
+  it("si el 3D de la carrera cae al 2D en medio del show, la corona que falta se arma con el foco del 2D", () => {
+    const empieza = carrera.indexOf("function volverA2D(");
+    expect(empieza).toBeGreaterThan(0);
+    const cuerpo = carrera.slice(empieza, carrera.indexOf("\n  }\n", empieza));
+    expect(cuerpo).toMatch(/S\.focoDel2D\(\)/);
+    // Solo la vuelta lo pide.
+    expect(carrera.match(/S\.focoDel2D\(\)/g)?.length).toBe(1);
   });
 
   it("ningún juego lo pide, salvo la carrera", () => {

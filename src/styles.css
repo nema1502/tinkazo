@@ -554,9 +554,6 @@
   .rules-text { white-space: pre-wrap; margin: 0 0 14px; }
   .pick-label { margin-top: 18px; margin-bottom: 8px; }
   .gamepick { display: flex; gap: 10px; flex-wrap: wrap; }
-  .ver3d { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; margin: 12px 0 0; }
-  .ver3d[hidden] { display: none; }
-  .ver3d .note { margin: 0; flex: 1 1 220px; }
   .gamepick button {
     border: 2px solid var(--ink); background: var(--paper); color: var(--ink2); padding: 9px 16px;
     font-weight: 800; font-size: 16px; cursor: pointer; font-family: inherit;
@@ -736,7 +733,7 @@
   /* Con el Amigo secreto elegido o sellado (data-modo-lista en <html>, src/ui/turnos.ts), el paso 2 no ofrece juegos: en
      este modo no se juega nada. Quedan la caja del número, Lanzar el sorteo y Mostrar la espera en grande. */
   html[data-modo-lista="amigo"] :is(
-    #pick-label, #rec-leyenda, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual
+    #pick-label, #rec-leyenda, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #lanzar .juego-actual
   ) {
     display: none !important;
   }
@@ -2351,16 +2348,15 @@
   body[data-stand="1"] #origenes, body[data-stand="1"] #mas-formas, body[data-stand="1"] #lista-cab, body[data-stand="1"] #luma-ayuda,
   body[data-stand="1"] #logo-poner, body[data-stand="1"] #btn-sala,
   body[data-stand="1"] #equipos-panel, body[data-stand="1"] #lista-cuenta { display: none !important; }
-  /* Poco texto y una sola acción por paso: sin el pliegue, la opinión, el título repetido ni la explicación del 3D. */
+  /* Poco texto y una sola acción por paso: sin el pliegue, la opinión ni el título repetido. */
   body[data-stand="1"] #mas-opciones, body[data-stand="1"] #feedback-fin,
-  body[data-stand="1"] #sec-draw > .head, body[data-stand="1"] #ver3d-row > .note { display: none !important; }
+  body[data-stand="1"] #sec-draw > .head { display: none !important; }
   /* Con el QR abierto los nombres ya están en su tarjeta: no se repiten como fichas debajo del cuadro. */
   body[data-stand="1"]:has(#sala-abierta:not([hidden])) #names { display: none !important; }
   /* Entre Otra ronda y el estadio no asoman la lista ni el selector, y la página conserva foco y posición. */
   body[data-stand-arrancando="1"] #sec-participants, body[data-stand-arrancando="1"] #gamepick,
   body[data-stand-arrancando="1"] #pick-label, body[data-stand-arrancando="1"] #rec-leyenda, body[data-stand-arrancando="1"] #rec-head,
-  body[data-stand-arrancando="1"] #rec-sel-nota, body[data-stand-arrancando="1"] #juego-nota,
-  body[data-stand-arrancando="1"] #ver3d-row { display: none !important; }
+  body[data-stand-arrancando="1"] #rec-sel-nota, body[data-stand-arrancando="1"] #juego-nota { display: none !important; }
   @media (min-width: 900px) {
     /* Hasta 1200 px de contenido: el resultado y la lista armada aprovechan la laptop sin cambiar su orden. */
     body[data-stand="1"] main { max-width: 1240px; }

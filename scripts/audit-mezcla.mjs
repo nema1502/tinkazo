@@ -541,7 +541,7 @@ async function medir(browser, juego) {
 
 async function run() {
   process.env.TINKAZO_GPU = "1";
-  const browser = await launch({ port: Number(process.env.CDP_PORT || 9671), width: 1280, height: 720 });
+  const browser = await launch({ port: Number(process.env.CDP_PORT || 9671), width: 1280, height: 720, sinRecuerdo3D: true });
   const res = [];
   try {
     console.log(`\nMidiendo la mezcla en ${base}${sinMusica ? " (sin música)" : ""}\n`);

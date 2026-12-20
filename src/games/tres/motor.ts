@@ -1,7 +1,8 @@
 import { PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
-import { Gobernador3D, ajustes3D, nivelInicial3D, type Ajustes3D, type Nivel3D } from "./calidad";
+import { Gobernador3D, ajustes3D, entornoDelEquipo3D, nivelInicial3D, type Ajustes3D, type Nivel3D } from "./calidad";
 import { aplicarPose, crearMapa, poseCamara, type Mapa, type PerfilMapa } from "./camara";
 import { sinAzarDeTres } from "./ids";
+import { medirCuadros, vigilarContexto, type MotivoSalida } from "./salida-2d";
 import type { EntradaBase, Fabrica3D, Montaje3D, Pantalla3D } from "./tipos";
 
 /**
@@ -83,30 +84,12 @@ export interface OpcionesMotor {
   lienzoPixi: HTMLCanvasElement;
   tema: "claro" | "oscuro";
   auditar: boolean;
-}
-
-function entornoDelEquipo(): Parameters<typeof nivelInicial3D>[0] {
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  let celular = false;
-  let compartir = false;
-  try {
-    celular = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) <= 520;
-  } catch {
-    celular = false;
-  }
-  try {
-    compartir = new URLSearchParams(location.search).get("compartir") === "1";
-  } catch {
-    compartir = false;
-  }
-  return {
-    celular,
-    dpr: window.devicePixelRatio || 1,
-    memoriaGB: nav.deviceMemory ?? null,
-    nucleos: nav.hardwareConcurrency ?? null,
-    pedido: new URLSearchParams(location.search).get("calidad"),
-    compartir,
-  };
+  /**
+   * El 3D no alcanza en este equipo: el gobernador ya está en el nivel bajo y sigue lento, o se perdió el contexto de
+   * WebGL y no volvió (el motivo lo dice). Se llama una sola vez, al terminar el cuadro (o fuera de él). Sin esto, el
+   * motor sigue como antes.
+   */
+  alNoAlcanzar?: (motivo?: MotivoSalida) => void;
 }
 
 /**
@@ -123,7 +106,7 @@ export function crearMotor(o: OpcionesMotor): Motor3D | null {
 }
 
 function armarMotor(o: OpcionesMotor): Motor3D {
-  const entorno = entornoDelEquipo();
+  const entorno = entornoDelEquipo3D();
   const arranque = nivelInicial3D(entorno);
   let ajustes = ajustes3D(arranque.nivel, entorno);
   const renderer = new WebGLRenderer({
@@ -150,6 +133,15 @@ function armarMotor(o: OpcionesMotor): Motor3D {
   canvas.addEventListener("webglcontextrestored", () => {
     perdido = false;
   });
+  // La salida al 2D: se avisa una sola vez, por el gobernador o por el contexto perdido.
+  let noAlcanza = false;
+  let avisado = false;
+  const avisar = (motivo: MotivoSalida): void => {
+    if (avisado || !o.alNoAlcanzar) return;
+    avisado = true;
+    o.alNoAlcanzar(motivo);
+  };
+  const soltarVigia = o.alNoAlcanzar ? vigilarContexto(canvas, () => avisar("contexto")) : (): void => {};
 
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);
@@ -163,7 +155,9 @@ function armarMotor(o: OpcionesMotor): Motor3D {
     renderer.setSize(W, H, false);
     for (const fn of oyentes) fn(ajustes);
   };
-  const gobernador = new Gobernador3D(arranque.nivel, bajar, arranque.fijo);
+  const gobernador = new Gobernador3D(arranque.nivel, bajar, arranque.fijo, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
+  // Un tic por cuadro dibujado (el enchufe ya salta los pasos de en medio), solo con la pestaña a la vista.
+  const medidor = medirCuadros(gobernador);
   // El objeto `ajustes` se reemplaza al bajar: se expone con un getter para que quien lo guardó vea siempre el de ahora.
   const auditoria: Auditoria3D | null = o.auditar ? { cuadros: 0, intervalos: [], cpu: [], ultima: 0, t: 0, horas: [], puestos: [] } : null;
   if (auditoria) (window as unknown as { __tres: Auditoria3D }).__tres = auditoria;
@@ -181,8 +175,6 @@ function armarMotor(o: OpcionesMotor): Motor3D {
     }
     return m;
   };
-  let ultimoReloj = 0;
-
   return {
     renderer,
     escena,
@@ -199,8 +191,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
     tamano: () => ({ w: W, h: H }),
     cuadro(e, perfil, dibujar) {
       const t0 = performance.now();
-      if (ultimoReloj) gobernador.cuadro(t0 - ultimoReloj);
-      ultimoReloj = t0;
+      medidor.tic(t0);
       if (e.w !== W || e.h !== H) {
         W = e.w;
         H = e.h;
@@ -212,6 +203,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
         aplicarPose(camara, pose, W / Math.max(1, H));
         if (!perdido) renderer.render(escena, camara);
       });
+      if (noAlcanza) avisar("lento");
       if (auditoria) {
         const ahora = performance.now();
         if (auditoria.ultima) auditoria.intervalos.push(ahora - auditoria.ultima);
@@ -236,6 +228,10 @@ function armarMotor(o: OpcionesMotor): Motor3D {
       return { x, y, alto: Math.abs(yPie - y) };
     },
     destruir() {
+      // Antes de soltar el contexto a propósito: también avisa la pérdida, y no es que el 3D no alcance.
+      soltarVigia();
+      medidor.soltar();
+      avisado = true;
       basura.vaciar();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -251,7 +247,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
  */
 export function definir3D<E extends EntradaBase>(fabrica: Fabrica3D<E>): Montaje3D<E> {
   return (lienzoPixi, o) => {
-    const motor = crearMotor({ lienzoPixi, tema: o.tema, auditar: o.auditar });
+    const motor = crearMotor({ lienzoPixi, tema: o.tema, auditar: o.auditar, alNoAlcanzar: o.alNoAlcanzar });
     if (!motor) return null;
     try {
       const vista = sinAzarDeTres(() => fabrica(motor, o));
