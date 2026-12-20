@@ -84,7 +84,7 @@ describe("recargarCuentaExistente", () => {
     const m = mundo();
     await recargarCuentaExistente(DESTINO, opciones(m.fetchFn, { par }));
     expect(m.pedidos[0]?.url).toBe(`${FB}/?addr=${par.publicKey()}`);
-    expect(m.pedidos.some((p) => p.url.includes(DESTINO) && p.url.startsWith(FB))).toBe(false);
+    expect(m.pedidos.some((p) => p.url.includes(DESTINO) && new URL(p.url).origin === FB)).toBe(false);
     const envio = m.pedidos.find((p) => p.url === `${HZ}/transactions`);
     expect(envio?.init?.method).toBe("POST");
     const xdr = new URLSearchParams(envio?.init?.body ?? "").get("tx") ?? "";

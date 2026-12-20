@@ -106,7 +106,10 @@ describe("fundWithFriendbot", () => {
     const urls = fetchFalso.mock.calls.map((c) => String(c[0]));
     expect(urls[0]).toBe(`${FB}/?addr=${DIR}`);
     // La puente es otra cuenta, y el pago sale a Horizon.
-    expect(urls[1]).toMatch(new RegExp(`^${FB}/\\?addr=G`));
+    // La segunda dirección es la del grifo para una cuenta puente nueva: se mira armada, sin usarla como expresión regular.
+    const puente = new URL(urls[1] ?? "");
+    expect(puente.origin).toBe(FB);
+    expect(puente.searchParams.get("addr")).toMatch(/^G[A-Z2-7]{55}$/);
     expect(urls[1]).not.toContain(DIR);
     expect(urls.some((u) => u.endsWith("/transactions"))).toBe(true);
   });
