@@ -22,6 +22,7 @@ import { montoConCentavos } from "../campana/formato";
 import { crearFilaViva } from "./fila-viva";
 import { type ManejadorDePagar, alCambiarDeIdioma, el, textoDePagos as tx } from "./panel-ganadores";
 import { premioDeLugarEn } from "./lugares-de-meta";
+import { mandarTexto } from "./mandar";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -48,7 +49,7 @@ import { avisarError } from "../errores/aviso";
  * un campo de la pantalla ni de lo que quedó pintado. Si ya no se puede asegurar que sea la misma, no se paga nada.
  *
  * Antes de pedir la firma se mira la red: si la cuenta de quien ganó no existe o no tiene USDC activado, se dice en
- * palabras simples y se ofrece "Avisarle" (copiar un mensaje), en vez de hacer firmar algo que va a fallar.
+ * palabras simples y se ofrece "Avisarle" (mandar un mensaje, con copiar de respaldo), en vez de hacer firmar algo que va a fallar.
  *
  * Un premio se paga una sola vez. Antes de armar el pago se busca en la red uno ya hecho con la nota de ese premio: si
  * está, no se arma nada; si la red no deja saberlo, tampoco (no se paga a ciegas). Y si al mandar un pago la red no
@@ -190,13 +191,23 @@ const TOPE_SIN_SALDO = 1_000_000n * UN_DOLAR;
 const PARECE_UN_MILLAR = /\d[.,]\d{3}(?!\d)/;
 
 /**
+ * El monto que dice el texto del premio, tal como se propone en el campo, o `null` si no hay uno claro. Si el texto
+ * escribe un número como "1.000" o "1,000" no se sabe si es mil o uno: leerlo como uno pagaría mil veces menos y el
+ * premio quedaría pagado. Igual que el camino de Google, con un monto dudoso el campo queda vacío para escribirlo.
+ */
+export function montoPropuestoDelPremio(premio: string): string | null {
+  if (PARECE_UN_MILLAR.test(premio)) return null;
+  const crudo = montoDelPremio(premio);
+  return crudo !== null && montoDePago(crudo) !== null ? crudo : null;
+}
+
+/**
  * El monto que dice el texto del premio, en stroops, o `null` si no hay uno claro. Si el texto escribe un número como
  * "1.000" no se sabe si es mil o uno: leerlo como uno pagaría mil veces menos y el premio quedaría pagado. Sin monto
  * claro se elige con el contador y la persona ve lo que va a pagar.
  */
 export function montoFijoDelPremio(premio: string): bigint | null {
-  if (PARECE_UN_MILLAR.test(premio)) return null;
-  const crudo = montoDelPremio(premio);
+  const crudo = montoPropuestoDelPremio(premio);
   const normal = crudo === null ? null : montoDePago(crudo);
   return normal === null ? null : stroopsDe(normal);
 }
@@ -614,7 +625,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     monto.type = "text";
     monto.inputMode = "decimal";
     monto.autocomplete = "off";
-    monto.value = montoDelPremio(premioDeLaFila) ?? "";
+    monto.value = montoPropuestoDelPremio(premioDeLaFila) ?? "";
     const ayuda = el("span", "note gan-ayuda");
     montoL.append(montoT, monto, ayuda);
 
@@ -1016,17 +1027,25 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       });
     });
 
-    avisar.addEventListener("click", async () => {
-      const texto = tx("pgAviso", { monto: montoAviso, cuenta: fila.cuenta });
-      if (await copiar(texto)) {
-        decir("pgAvisoCopiado");
-        manual.hidden = true;
-      } else {
-        decir("pgAvisoManual");
-        manual.value = texto;
-        manual.hidden = false;
-        manual.select();
-      }
+    avisar.addEventListener("click", () => {
+      const texto = tx("pgAviso", { monto: montoAviso });
+      // Mandar directo: el menú del teléfono o WhatsApp en la compu, y copiar de respaldo. Se llama dentro del toque.
+      void mandarTexto(texto).then((mandado) => {
+        if (mandado === "native" || mandado === "whatsapp") {
+          decir("pgAvisoEnviado");
+          manual.hidden = true;
+        } else if (mandado === "cancelado") {
+          // La persona cerró el menú del teléfono: no se abre otra cosa encima.
+        } else if (mandado === "copy") {
+          decir("pgAvisoCopiado");
+          manual.hidden = true;
+        } else {
+          decir("pgAvisoManual");
+          manual.value = texto;
+          manual.hidden = false;
+          manual.select();
+        }
+      });
     });
     copiarXdr.addEventListener("click", async () => {
       if (await copiar(xdr.value)) copiarXdr.textContent = tx("pgCopiado");

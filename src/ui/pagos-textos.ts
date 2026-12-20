@@ -60,10 +60,11 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgRechazoFirma: "La billetera firmó con otra cuenta. Elegí la cuenta que paga.",
     pgRechazoOtro: "La red no aceptó el pago. Revisá los saldos y probá otra vez.",
     pgAvisar: "Avisarle",
+    pgAvisoEnviado: "Se abrió el chat con el mensaje listo.",
     pgAvisoCopiado: "Mensaje copiado. Pegalo donde hables con esa persona.",
     pgAvisoManual: "Copiá este mensaje y mandáselo:",
     pgAviso:
-      "Hola, ganaste en el sorteo. Para recibir tus {monto} USDC, abrí tu billetera de Stellar, activá USDC (el de Circle) y avisame. Tu cuenta: {cuenta}",
+      "Hola, ganaste en el sorteo. Para recibir tus {monto} dólares digitales, entrá a Tinkazo y dejá tu cuenta lista. Después avisame.",
     pgAfuera:
       "Esta cuenta entró con Google y desde acá no firma pagos. Copiá el pago listo y firmalo en una billetera como Varial, con la cuenta que va a pagar. Después apretá Actualizar.",
     pgXdrResumen: "El pago listo para firmar",
@@ -154,10 +155,11 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgRechazoFirma: "The wallet signed with another account. Pick the paying account.",
     pgRechazoOtro: "The network didn't accept the payment. Check the balances and try again.",
     pgAvisar: "Let them know",
+    pgAvisoEnviado: "Chat opened with the message ready.",
     pgAvisoCopiado: "Message copied. Paste it wherever you talk to that person.",
     pgAvisoManual: "Copy this message and send it:",
     pgAviso:
-      "Hi, you won in the draw. To receive your {monto} USDC, open your Stellar wallet, turn on USDC (the Circle one) and let me know. Your account: {cuenta}",
+      "Hi, you won in the draw. To receive your {monto} digital dollars, open Tinkazo and get your account ready. Then let me know.",
     pgAfuera:
       "This account signed in with Google and can't sign payments from here. Copy the ready payment and sign it in a wallet like Varial, with the account that will pay. Then press Refresh.",
     pgXdrResumen: "The payment, ready to sign",

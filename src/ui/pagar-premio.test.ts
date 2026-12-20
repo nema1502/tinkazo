@@ -8,7 +8,7 @@ import { passphraseDe } from "../stellar/oficiales";
 import { txUrl } from "../stellar/config";
 import type { LecturaDePago } from "../stellar/pagos";
 import type { Envio, Preparacion } from "../stellar/pagos-envio";
-import { type Billetera, type ContextoDePago, type Dependencias, type PedidoDePago, type Resultado, mensajeDe, pagarPremioEn, pagarUnPremio } from "./pagar-premio";
+import { type Billetera, type ContextoDePago, type Dependencias, type PedidoDePago, type Resultado, mensajeDe, montoPropuestoDelPremio, pagarPremioEn, pagarUnPremio } from "./pagar-premio";
 
 const [ORG, GANA, OTRA, PAGA] = [Keypair.random().publicKey(), Keypair.random().publicKey(), Keypair.random().publicKey(), Keypair.random().publicKey()] as [string, string, string, string];
 const EMISOR = Keypair.random().publicKey();
@@ -237,7 +237,10 @@ beforeEach(() => {
   setLang("es");
   Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("el formulario de 'Pagar premio'", () => {
   it("se abre debajo de la fila con el monto que dice el premio y la nota del pago", () => {
@@ -251,9 +254,24 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(botonCon(caja, "Cerrar")).toBeDefined();
   });
 
+  it("el monto propuesto entiende el punto de miles y deja vacío lo ambiguo", () => {
+    expect(montoPropuestoDelPremio("Beca de 1000 USDC")).toBe("1000");
+    expect(montoPropuestoDelPremio("Beca de 10.5 USDC")).toBe("10.5");
+    expect(montoPropuestoDelPremio("Beca de 0,5 dólares")).toBe("0,5");
+    // Un grupo de tres cifras puede ser un millar o un decimal: no se propone un número que podría pagar de menos.
+    for (const premio of ["Beca de 1.000 USDC", "$1,000", "1.000,50 USD", "2.500 dólares", "1.000.000 USD", "Una polera"]) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+    }
+  });
+
   it("sin un monto claro en el premio, el campo queda vacío para escribirlo", () => {
     const { caja } = abrir(armar(), { premio: "Una polera" });
     expect(campos(caja).monto.value).toBe("");
+  });
+
+  it("con un premio de 1.000 USD el campo no propone uno, y con 1000 USD propone mil", () => {
+    expect(campos(abrir(armar(), { premio: "Beca de 1.000 USD" }).caja).monto.value).toBe("");
+    expect(campos(abrir(armar(), { premio: "Beca de 1000 USD" }).caja).monto.value).toBe("1000");
   });
 
   it("con un premio por lugar, el campo trae el monto del lugar de la fila y no el del primero", () => {
@@ -335,7 +353,11 @@ describe("el formulario de 'Pagar premio'", () => {
     await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe("Listo, el pago salió."));
   });
 
-  it("si la cuenta ganadora no tiene USDC activado, lo dice sin firmar y ofrece 'Avisarle', que copia un mensaje", async () => {
+  it("si la cuenta ganadora no tiene USDC activado, lo dice sin firmar y ofrece 'Avisarle', que abre el chat con el mensaje", async () => {
+    const compartir = vi.fn(async (_d: ShareData) => undefined);
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: coarse"), media: q }));
+    Object.defineProperty(navigator, "share", { value: compartir, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
     const dep = armar({ prep: { ok: false, motivo: "destino-sin-linea" } });
     const { caja, form, terminados } = abrir(dep);
     const { mensaje } = campos(caja);
@@ -347,14 +369,38 @@ describe("el formulario de 'Pagar premio'", () => {
     const avisar = botonCon(caja, "Avisarle") as HTMLButtonElement;
     expect(avisar.hidden).toBe(false);
     avisar.click();
-    await vi.waitFor(() => expect(mensaje.textContent).toBe("Mensaje copiado. Pegalo donde hables con esa persona."));
-    const copiado = (navigator.clipboard.writeText as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(copiado).toContain("50,00 USDC");
-    expect(copiado).toContain(GANA);
-    expect(copiado).not.toMatch(/\{\w+\}/);
+    await vi.waitFor(() => expect(mensaje.textContent).toBe("Se abrió el chat con el mensaje listo."));
+    expect(compartir).toHaveBeenCalledTimes(1);
+    const enviado = (compartir.mock.calls[0]?.[0] as ShareData).text as string;
+    expect(enviado).toContain("50,00 dólares digitales");
+    expect(enviado).not.toContain(GANA);
+    expect(enviado).not.toMatch(/Stellar|Circle|USDC/);
+    expect(enviado).not.toMatch(/\{\w+\}/);
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
   });
 
-  it("sin portapapeles, muestra el mensaje para copiarlo a mano", async () => {
+  it("en la compu, 'Avisarle' abre WhatsApp con el mensaje escrito y sin copiar", async () => {
+    const abiertas: string[] = [];
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    vi.stubGlobal("open", (url: string) => {
+      abiertas.push(url);
+      return { opener: "la página" };
+    });
+    const dep = armar({ prep: { ok: false, motivo: "destino-sin-linea" } });
+    const { caja, form } = abrir(dep);
+    enviar(form);
+    await vi.waitFor(() => expect((botonCon(caja, "Avisarle") as HTMLButtonElement).hidden).toBe(false));
+    (botonCon(caja, "Avisarle") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe("Se abrió el chat con el mensaje listo."));
+    expect(abiertas).toHaveLength(1);
+    expect(abiertas[0]?.startsWith("https://web.whatsapp.com/send?text=")).toBe(true);
+    expect(decodeURIComponent(abiertas[0] ?? "")).toContain("50,00 dólares digitales");
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it("sin portapapeles ni ventana para mandar, muestra el mensaje para copiarlo a mano", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q }));
+    vi.stubGlobal("open", () => null);
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     const dep = armar({ prep: { ok: false, motivo: "destino-sin-cuenta" } });
     const { caja, form } = abrir(dep);
@@ -364,7 +410,8 @@ describe("el formulario de 'Pagar premio'", () => {
     await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe("Copiá este mensaje y mandáselo:"));
     const manual = caja.querySelector("textarea.gan-copia:not(.mono)") as HTMLTextAreaElement;
     expect(manual.hidden).toBe(false);
-    expect(manual.value).toContain(GANA);
+    expect(manual.value).toContain("50,00 dólares digitales");
+    expect(manual.value).not.toContain(GANA);
   });
 
   it("'Avisarle' no se ofrece cuando el problema es de quien paga", async () => {
