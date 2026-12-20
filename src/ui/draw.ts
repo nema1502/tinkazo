@@ -938,10 +938,25 @@ function esperarElToqueParaAprobar(g: PorGrabar): void {
   caja.textContent = "";
   let seguimiento: { todos: () => boolean; listo: Promise<void> } | null = null;
   let cerrado = false;
+  /** Ya se pidió repintar la línea cuando cierre el anuncio: no se encadena otro observador en cada repintado. */
+  let pintaAlCerrar = false;
   // La línea dice si los celulares todavía esperan el toque. Se repinta cuando terminan de marcarse los enlaces, o al
   // cargar el seguimiento: un enlace que nació con la marca de la sala ya cuenta como marcado sin releerlo (issue 621).
+  // Con el show de Siguiente premio en marcha la sala volvió a mirar: la región viva se calla y la línea espera al cierre
+  // (docs/ux.md, principio 9, issue 621).
   const pintarLaLinea = (): void => {
     if (!cerrado || !sigueEnPantalla(g) || porGrabar !== g || caja.dataset.grabacion !== "aprobar") return;
+    if (enElAnuncio()) {
+      callarMientrasMira(caja);
+      if (!pintaAlCerrar) {
+        pintaAlCerrar = true;
+        alCerrarElAnuncio(() => {
+          pintaAlCerrar = false;
+          pintarLaLinea();
+        });
+      }
+      return;
+    }
     const celularesEsperan = hayEspectadores(g.sello) && !(seguimiento?.todos() ?? false);
     const texto = t(celularesEsperan ? "grabAprobarCelulares" : "grabAprobar");
     if (caja.textContent !== texto) caja.textContent = texto;

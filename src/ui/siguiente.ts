@@ -18,7 +18,7 @@ import { premioDelResumen, premiosEscritos } from "./premios-escritos";
 import { botonDelMomento, momentoActual } from "./momentos/momentos";
 import { numeroDe, TITULO_DE } from "./momentos/regla";
 import { lugarRecienVisto } from "./orden-de-premios";
-import { TAPA_LA_SALA } from "./tapa-la-sala";
+import { SALA_EN_CAMINO, TAPA_LA_SALA } from "./tapa-la-sala";
 
 /**
  * Lo que sigue: que en cada paso se vea cuál es la acción principal.
@@ -594,7 +594,7 @@ export function initSiguiente(opciones: { segundos: () => number }): void {
   });
   descubreLista.observe(document.body, { childList: true, subtree: true });
   // Ventanas, tarjeta y cortina se agregan al cuerpo; el estadio es fijo y cambia de estilo.
-  general.observe(document.body, { childList: true, attributes: true, attributeFilter: ["data-vista", "data-tab", "data-sesion", "data-ensayo", "data-stand"] });
+  general.observe(document.body, { childList: true, attributes: true, attributeFilter: ["data-vista", "data-tab", "data-sesion", "data-ensayo", "data-stand", SALA_EN_CAMINO] });
   general.observe($("stadium"), { attributes: true, attributeFilter: ["style"] });
   // La lista cambia sin que nadie toque el sello: pasar de 1 a 2 nombres es pasar de paso.
   general.observe($("names"), { childList: true });

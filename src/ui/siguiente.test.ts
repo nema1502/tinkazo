@@ -135,7 +135,6 @@ describe("con la pantalla grande en camino", () => {
     await new Promise((r) => setTimeout(r, 350));
     expect(barra.classList.contains("on")).toBe(false);
     document.body.removeAttribute("data-sala-en-camino");
-    actualizarPaso();
     await vi.waitFor(() => expect(barra.classList.contains("on")).toBe(true), { timeout: 2_000 });
     await new Promise((r) => setTimeout(r, 10));
     vi.unstubAllGlobals();

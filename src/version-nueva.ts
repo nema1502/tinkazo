@@ -1,7 +1,7 @@
 import { esDeCargaOpcional } from "./carga-opcional";
 import { onLangChange, texto } from "./idioma";
 import { avisarError } from "./errores/aviso";
-import { TAPA_LA_SALA } from "./ui/tapa-la-sala";
+import { SALA_EN_CAMINO, TAPA_LA_SALA } from "./ui/tapa-la-sala";
 
 export { cargaOpcional } from "./carga-opcional";
 
@@ -65,7 +65,7 @@ function avisar(): void {
     esperando = null;
     if (!cerrada) showVersionNotice();
   });
-  esperando.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "open"] });
+  esperando.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "open", SALA_EN_CAMINO] });
 }
 
 /**

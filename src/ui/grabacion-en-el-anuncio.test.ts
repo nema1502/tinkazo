@@ -697,6 +697,32 @@ describe("la línea de la billetera con celulares mirando (issue 621)", () => {
     resolver();
     await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobar));
   });
+
+  it("con el show de Siguiente premio en marcha, la línea no cambia ni se anuncia, y al cerrar se repinta", async () => {
+    let resolver: () => void = () => undefined;
+    h.coronaListo = new Promise<void>((r) => (resolver = r));
+    h.sesion = { address: "GAAA", aMano: true };
+    h.espectadores = true;
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabEnLaPagina));
+    await vi.waitFor(() => expect(h.corona).toHaveBeenCalledTimes(1));
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobarCelulares));
+    // La sala vuelve a mirar un show (el del premio que sigue): la línea no se repinta ni se anuncia.
+    const estadio = document.getElementById("stadium") as HTMLElement;
+    estadio.style.display = "block";
+    h.todosMarcados = true;
+    resolver();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(grab().textContent).toBe(T.es.grabAprobarCelulares);
+    expect(grab().getAttribute("aria-live")).toBe("off");
+    // Al cerrar el show, la línea dice lo que pasa ahora y la región vuelve a hablar.
+    estadio.style.display = "none";
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobar));
+    expect(grab().getAttribute("aria-live")).toBe("polite");
+  });
 });
 
 describe("pasar a otro sorteo con la grabación en otra cuenta o en recuperar (issue 621)", () => {
@@ -737,6 +763,41 @@ describe("pasar a otro sorteo con la grabación en otra cuenta o en recuperar (i
       });
     }
   }
+});
+
+describe("el aviso del sorteo anterior sigue mientras falte guardarlo (issue 621)", () => {
+  /** Deja el aviso a la vista: el sorteo falla, se pasa a otro premio y la sala cierra el anuncio. */
+  async function conElAviso(): Promise<{ listHash: string; round: number }> {
+    h.drawOnChain.mockRejectedValue(new Error("la red no contestó"));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    const state = await import("../state");
+    const antes = state.app.frozen as unknown as { listHash: string; round: number };
+    state.app.frozen = { ...(state.app.frozen as object), raffleId: 8n } as never;
+    state.app.drawn = null;
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(document.getElementById("grab-anterior")).not.toBeNull());
+    return { listHash: antes.listHash, round: antes.round };
+  }
+
+  it("si Mis sorteos no tiene la fila, un cambio de Mis sorteos no borra el aviso", async () => {
+    await conElAviso();
+    h.entradas = [];
+    document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.getElementById("grab-anterior")).not.toBeNull();
+  });
+
+  it("si Mis sorteos todavía lo tiene por guardar, un cambio de Mis sorteos no borra el aviso", async () => {
+    const sello = await conElAviso();
+    h.entradas = [{ listHash: sello.listHash, round: sello.round, porGrabar: true }];
+    document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.getElementById("grab-anterior")).not.toBeNull();
+  });
 });
 
 describe("textos del aviso del sorteo anterior (issue 621)", () => {

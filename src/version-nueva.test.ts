@@ -302,7 +302,6 @@ describe("no tapa nada y se puede cerrar", () => {
     await asentar();
     expect(cinta()).toBeNull();
     document.body.removeAttribute("data-sala-en-camino");
-    document.body.innerHTML = `<main></main>`;
     await vi.waitFor(() => expect(cinta()).not.toBeNull());
   });
 
