@@ -890,6 +890,12 @@ function programar(): void {
       if (vista.tipo !== "nada") ver({ tipo: "nada" });
       return;
     }
+    // Con el ingreso propio (#557), la sesión propia sella solo con la llave, que paga el servicio: la caja de la red de hoy (pagar con
+    // la cuenta, cargar saldo) no es de ella, tampoco antes de que baje lo de la llave. Lo que falta lo dice la tecla.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === "Tinkazo" && currentSession()?.address.startsWith("tk:")) {
+      if (vista.tipo !== "nada") ver({ tipo: "nada" });
+      return;
+    }
     if (!puedeMirar()) {
       if (vista.tipo !== "nada") ver({ tipo: "nada" });
       return;

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type DepsDelPremio, arrancarPremio } from "./premio-entrada";
 
 /**
@@ -112,5 +112,32 @@ describe("la entrada del premio", () => {
     m.llega("GAAA");
     m.llega("GBBB");
     expect(m.deps.abrir).not.toHaveBeenCalled();
+  });
+});
+
+describe("la entrada del premio con el ingreso propio (#557)", () => {
+  const TK = `tk:${"a".repeat(64)}`;
+  beforeEach(() => vi.stubEnv("VITE_INGRESO_PROPIO", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("la sesión propia no es una cuenta: no abre Tus dólares ni deja el permiso a su nombre, y espera a la cuenta del proveedor", () => {
+    const m = mundo({ sesion: TK });
+    arrancarPremio(m.deps);
+    expect(m.deps.abrir).not.toHaveBeenCalled();
+    expect(m.deps.permitir).not.toHaveBeenCalled();
+    expect(m.deps.esperarla).toHaveBeenCalledTimes(1);
+    m.llega(TK);
+    expect(m.deps.abrir).not.toHaveBeenCalled();
+    m.llega("GAAA");
+    expect(m.deps.permitir).toHaveBeenCalledWith("GAAA");
+    expect(m.deps.abrir).toHaveBeenCalledWith("GAAA");
+  });
+
+  it("después de abrir con la cuenta del proveedor, volver a la sesión propia apaga el permiso", () => {
+    const m = mundo({ sesion: "GAAA" });
+    arrancarPremio(m.deps);
+    m.llega(TK);
+    expect(m.deps.permitir).toHaveBeenLastCalledWith(null);
+    expect(m.deps.abrir).toHaveBeenCalledTimes(1);
   });
 });

@@ -11,9 +11,13 @@ import {
   pagosActivos,
 } from "../stellar/pagos";
 import { crearLectorDePagos } from "../stellar/pagos-red";
-import { hayCuentas, montarGanadores } from "./panel-ganadores";
+import { hayCuentas, montarGanadores, type FilaPagable, type ManejadorDePagar } from "./panel-ganadores";
 import { pagarPremioEn } from "./pagar-premio";
 import { currentSession } from "./wallet-ui";
+import { esSesionPropia, hacerDeLaTecla } from "../ingreso/tecla";
+import { textoDelIngreso } from "../ingreso/textos";
+import { loDeAntes } from "../ingreso/las-de-antes";
+import { hayLaQuePaga, retomarLaQuePaga } from "./cuenta-que-paga";
 
 /**
  * El panel de ganadores en la pantalla del resultado, para quien organiza.
@@ -47,6 +51,11 @@ export function mostrarPagosDelResultado(): void {
   const entradas = drawn.winners.map((i) => frozen.names[i] ?? "");
   if (!hayCuentas(entradas)) return;
 
+  // Con el ingreso propio, una sesión sin cuenta que pague: su panel, sin Pagar premio.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esSesionPropia(currentSession())) {
+    pagosConLaSesionPropia(caja);
+    return;
+  }
   const raffleId = String(frozen.raffleId);
   const sesion = currentSession();
   // Valen los pagos de la cuenta con que se selló (la que está abierta) y de las cuentas de evento configuradas.
@@ -81,5 +90,112 @@ export function mostrarPagosDelResultado(): void {
     aviso.textContent = typeof texto === "string" ? texto : "";
     caja.append(aviso);
   }
+  caja.style.display = "block";
+}
+
+/** Lo que espera a que entre la cuenta que paga, del panel de la sesión propia pintado por última vez. */
+let alEntrarLaQuePaga: (() => void) | null = null;
+
+/**
+ * El panel con la sesión del ingreso propio (#557): esa sesión no tiene una cuenta que pague. Muestra el estado de cada ganador y
+ * reconoce como suyos los pagos de sus cuentas de antes.
+ *
+ * - Si en este navegador quedó guardada la cuenta de Google del proveedor y la persona tiene cuentas de antes, cada fila trae Pagar
+ *   premio, como antes de la bandera: el toque retoma esa cuenta sin ninguna ventana (`cuenta-que-paga.ts`), solo si es una de sus
+ *   cuentas de antes, y abre el pago ahí mismo. Si no se puede, la fila dice cómo seguir, con el botón que abre la cuenta.
+ * - Si no, debajo dice cómo seguir, con un botón que abre la cuenta para pagar (la misma puerta que la tecla). Cuando esa cuenta entra,
+ *   con el mismo sorteo en la página, el panel se vuelve a pintar con Pagar premio, sin recargar.
+ *
+ * Es el resultado: el momento del sorteo ya terminó. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function pagosConLaSesionPropia(caja: HTMLElement): void {
+  const { frozen, drawn } = app;
+  const sesion = currentSession();
+  if (!frozen || !drawn || frozen.raffleId === undefined || !sesion) return;
+  if (alEntrarLaQuePaga) document.removeEventListener("tinkazo:sesion", alEntrarLaQuePaga);
+  const raffleId = frozen.raffleId;
+  const alEntrar = (): void => {
+    const ahora = currentSession();
+    const mismo = app.frozen?.raffleId === raffleId && app.drawn === drawn;
+    if (mismo && (!ahora || esSesionPropia(ahora))) return;
+    document.removeEventListener("tinkazo:sesion", alEntrar);
+    if (alEntrarLaQuePaga === alEntrar) alEntrarLaQuePaga = null;
+    if (mismo) mostrarPagosDelResultado();
+  };
+  alEntrarLaQuePaga = alEntrar;
+  document.addEventListener("tinkazo:sesion", alEntrar);
+  const deAntes = loDeAntes(sesion.address).cuentas;
+  const pagadoras = new Set<string>(cuentasQuePagan());
+  for (const g of deAntes) pagadoras.add(g);
+  const sorteoEn = roundTime(drawn.beacon.round);
+  const activo = activoDePagos(network.name);
+  const desde = sorteoEn - 600;
+  const conLaGuardada = deAntes.length > 0 && hayLaQuePaga();
+  const idioma = getLang() === "en" ? "en" : "es";
+  /** La línea que dice cómo seguir, con el botón que abre la cuenta para pagar. */
+  const comoSeguir = (): HTMLParagraphElement => {
+    const aviso = document.createElement("p");
+    aviso.dataset.pagos = "sesion-propia";
+    aviso.textContent = textoDelIngreso("inPagarConTuCuenta", idioma);
+    const seguir = document.createElement("button");
+    seguir.type = "button";
+    seguir.className = "ghost mini";
+    seguir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma);
+    seguir.addEventListener("click", () => hacerDeLaTecla("abrir-proveedor"));
+    aviso.append(" ", seguir);
+    return aviso;
+  };
+
+  /** El pago de verdad, una vez retomada la cuenta que paga. */
+  let real: ManejadorDePagar | null = null;
+  let retomando = false;
+  const pagar: ManejadorDePagar = Object.assign(
+    (fila: FilaPagable, cajaDeLaFila: HTMLElement, alTerminar: (yaEstaba?: boolean) => void, alCambiar?: () => void): void => {
+      if (real) return real(fila, cajaDeLaFila, alTerminar, alCambiar);
+      if (retomando) return;
+      if (cajaDeLaFila.firstElementChild) {
+        cajaDeLaFila.replaceChildren();
+        return;
+      }
+      retomando = true;
+      const espera = document.createElement("p");
+      espera.className = "note";
+      espera.setAttribute("role", "status");
+      espera.textContent = textoDelIngreso("inEspera", idioma);
+      cajaDeLaFila.replaceChildren(espera);
+      // El panel queda como está mientras se retoma y se abre el pago: no se vuelve a pintar encima.
+      document.removeEventListener("tinkazo:sesion", alEntrar);
+      void retomarLaQuePaga((g) => deAntes.includes(g)).then((cuenta) => {
+        retomando = false;
+        const mismo = app.frozen?.raffleId === raffleId && app.drawn === drawn;
+        if (!cuenta || !mismo) {
+          if (alEntrarLaQuePaga === alEntrar) document.addEventListener("tinkazo:sesion", alEntrar);
+          cajaDeLaFila.replaceChildren(comoSeguir());
+          return;
+        }
+        if (alEntrarLaQuePaga === alEntrar) alEntrarLaQuePaga = null;
+        pagadoras.add(cuenta);
+        const destinoDe = (puesto: number): string | null => destinoDeLaLista(String(raffleId), puesto);
+        real = pagarPremioEn({ red: network.name, raffleId: String(raffleId), premio: frozen.prize, activo, pagadoras, desde, destinoDe });
+        cajaDeLaFila.replaceChildren();
+        real(fila, cajaDeLaFila, alTerminar, alCambiar);
+      });
+    },
+    { sinConfirmar: async (fila: FilaPagable): Promise<boolean> => (real?.sinConfirmar ? real.sinConfirmar(fila) : false) },
+  );
+
+  montarGanadores(caja, {
+    red: network.name,
+    raffleId: String(frozen.raffleId),
+    premio: frozen.prize,
+    activo,
+    ganadores: drawn.winners.map((i, puesto) => ({ puesto, entrada: frozen.names[i] ?? "" })),
+    sorteoEn,
+    desde,
+    pagadoras,
+    lector,
+    ...(conLaGuardada ? { pagar } : {}),
+  });
+  if (!conLaGuardada) caja.append(comoSeguir());
   caja.style.display = "block";
 }

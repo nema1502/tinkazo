@@ -19,6 +19,7 @@ import { cargaElCobro } from "./cobro-en-la-pagina";
 import { fijarElTema } from "./tema-forzado";
 import { iniciarDestelloPie, iniciarHoverVivo } from "./estilos-atencion";
 import { esconderLaEntradaDeEquipos } from "./equipos/entrada-en-pagina";
+import { claveSinPrometerGoogle, hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
 
 /**
  * Las páginas de lectura: precios, juegos, historia y seguridad.
@@ -43,12 +44,16 @@ fijarElTema(tema);
 
 /** La vía de la sesión guardada en esta red, o null sin ella: sin cargar ninguna billetera. */
 function viaGuardada(): ReturnType<typeof viaDeLaSesionGuardada> {
+  // Con el ingreso propio (#557), su sesión guardada también es estar adentro: entró con su cuenta de Google.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && hayIngresoPropioGuardado(network.name)) return "google";
   let marcaPollar: string | null = null;
   try {
     marcaPollar = leerMarcaPollar(localStorage, network.name);
   } catch {
     /* sin almacenamiento no hay marca */
   }
+  // Con el ingreso propio, la sesión de Google del proveedor que quedó en el navegador no es estar adentro: la herramienta no entra con ella.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEnLaPagina(network.name) && viaDeLaSesionGuardada(loadSessionKind(network.name), marcaPollar) === "google") return null;
   return viaDeLaSesionGuardada(loadSessionKind(network.name), marcaPollar);
 }
 
@@ -116,6 +121,8 @@ pintarLaCtaDeLaPagina(
   claveDeLaCta({ conSesion: viaGuardada() !== null, conGoogle: hasPollarKey(network.name) && !enNavegadorDeApp(navigator.userAgent) }),
   texto,
 );
+// Con el ingreso propio (#557), el botón abre la ventana de entrar de Tinkazo, como el de la portada: no promete Google ni lleva la G.
+if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) pintarLaCtaDeLaPagina(document, claveSinPrometerGoogle(network.name, claveDeLaCta({ conSesion: viaGuardada() !== null, conGoogle: hasPollarKey(network.name) && !enNavegadorDeApp(navigator.userAgent) })), texto);
 // El enlace al contrato sigue el modo de la pestaña (`?red=` o lo guardado): en Prueba es el de siempre, el que trae el
 // HTML. Nunca se fija a mano al de la red principal: los sorteos de Prueba siguen comprobándose ahí hasta que esa red se
 // borre.

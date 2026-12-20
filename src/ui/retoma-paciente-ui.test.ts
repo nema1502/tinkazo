@@ -263,6 +263,10 @@ describe("Entrar espera la primera mirada de la retoma, como siempre", () => {
     const ui = readFileSync("src/ui/wallet-ui.ts", "utf8").replace(/\r\n/g, "\n");
     expect(ui).not.toMatch(/ESPERA_DE_ENTRAR_MS/);
     expect(ui.match(/await retomaTerminada/g) ?? []).toHaveLength(1);
-    expect(ui.match(/await esperarLaRetoma\(\)/g) ?? []).toHaveLength(2);
+    // Las dos de siempre (Entrar y el pedido de entrar), y con el ingreso propio (#557) las dos de su ventana de entrar, cada una
+    // detrás del literal de su bandera: apagada, el armado las borra.
+    const delIngreso = /ingresoPropioAca\(\)[^\n]*\) \{\n\s*\/\/ Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma\.\n\s*await esperarLaRetoma\(\)/g;
+    expect(ui.match(delIngreso) ?? []).toHaveLength(2);
+    expect(ui.match(/await esperarLaRetoma\(\)/g) ?? []).toHaveLength(4);
   });
 });

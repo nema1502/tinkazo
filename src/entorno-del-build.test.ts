@@ -398,6 +398,10 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   // `vite.config.ts` y nombra las tres en sus mensajes. La carga del módulo lee el literal (`carga.ts`).
   "llave/bandera.ts": ["VITE_LLAVE"],
   "llave/en-el-build.ts": ["VITE_LLAVE", "VITE_LLAVE_RP_ID", "VITE_LLAVE_DESPLEGADOR"],
+  // El ingreso propio: la bandera con su entorno inyectable (pide la llave), y el control del armado, que nombra las tres en sus
+  // mensajes.
+  "ingreso/bandera.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE"],
+  "ingreso/en-el-build.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE", "VITE_GOOGLE_CLIENT_ID"],
 };
 
 describe("cada nombre de variable que un archivo trae fuera de una lectura directa está en la lista de ese archivo", () => {

@@ -16,6 +16,7 @@
 import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
 import { anotarMisCuentas, misCuentas } from "../llave/sin-resolver";
+import { loDeAntes } from "../ingreso/las-de-antes";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/quicknet";
 import { app } from "../state";
@@ -80,6 +81,10 @@ export interface SellosDeLaCadena {
  */
 export async function sellosDeLaPersona(persona: string, contratos: readonly ContratoALeer[], deLasFilas: readonly string[]): Promise<SellosDeLaCadena | null> {
   const suyas = new Set([...misCuentas(redDeLaPagina(), persona, almacen()).cuentas, ...deLasFilas]);
+  // Con el ingreso propio (#557), quien organiza en el contrato también pudo ser una de sus cuentas de antes (`las-de-antes.ts`).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) for (const g of loDeAntes(persona).cuentas) suyas.add(g);
+  // La clave de la sesión propia (`tk:`) nunca es quien organiza un sello: sin ninguna cuenta suya, no hay nada que recorrer.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && suyas.size === 0 && persona.startsWith("tk:")) return { raffles: [], truncated: false };
   if (suyas.size === 0) return sealsOfAccount(persona, contratos);
   if (contratos.length === 0) return null;
   suyas.add(persona);

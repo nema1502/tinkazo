@@ -1,5 +1,6 @@
 import { altaActiva } from "../stellar/alta-config";
 import { network } from "../stellar/config";
+import { ingresoPropioEn } from "../ingreso/tecla";
 import { copiarTexto } from "./copiar-texto";
 import { type EntornoDelCupon, iniciarCuponDelEnlace } from "./cupon-enlace";
 import { currentSession, enNavegadorDeApp, entraConGoogle, entrar, estadoDeLaCuenta } from "./wallet-ui";
@@ -47,5 +48,11 @@ export function entornoDelCupon(): EntornoDelCupon {
 
 /** Arranca el cupón del enlace en la página. Sin el acceso por cupón a la vista no hace nada. */
 export function iniciarCupon(): void {
+  // Con el ingreso propio, Entrar abre la ventana de entrar de Tinkazo, con su línea de los términos junto al botón de Google: la franja
+  // no promete Google ni repite la línea.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) {
+    iniciarCuponDelEnlace({ ...entornoDelCupon(), conTerminos: () => false, claveDeEntrar: () => "ctaHero" });
+    return;
+  }
   iniciarCuponDelEnlace(entornoDelCupon());
 }

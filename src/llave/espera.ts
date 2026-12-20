@@ -38,6 +38,8 @@ export function lineaDeLaEspera(cual: LineaDeLaEspera | null, idioma: "es" | "en
     linea.style.display = "block";
     (boton.closest(".sellar-acciones") ?? boton).after(linea);
   }
+  // Con el ingreso propio (#557), también si la línea la había puesto su tecla (`src/ingreso/tecla.ts`), que no la hace región viva.
+  if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") linea.setAttribute("role", "status");
   linea.textContent = textosDeLaEspera()[cual][idioma];
 }
 

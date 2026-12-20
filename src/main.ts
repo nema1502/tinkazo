@@ -23,6 +23,8 @@ import { montarGanadores, ponerGanadores } from "./ui/ganadores";
 import { abrirConElModoPedido, montarTurnos } from "./ui/turnos";
 import { MAX_WINNERS } from "./protocol/select";
 import { network } from "./stellar/config";
+import { ingresoPropioEn } from "./ingreso/tecla";
+import { direccionAlEntrar, portadaSinPrometerGoogle } from "./ingreso/portada";
 import { limpiarPasoDelCupon } from "./stellar/cupon-paso-guardado";
 import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
 import { contarPractica, recordarOrigen } from "./contar";
@@ -420,6 +422,8 @@ function initVistas(): void {
   }
   // La G de Google en el botón grande, solo cuando va de verdad a Google (styles.css).
   body.dataset.google = entraConGoogle() ? "1" : "0";
+  // Con el ingreso propio el botón grande abre la ventana de entrar de Tinkazo: no promete Google ni lleva la línea de los términos.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) portadaSinPrometerGoogle(document, t);
   /**
    * El botón grande dice lo que va a pasar: con la cuenta abierta, "Ir a sortear"; sin ella, adónde va ("Entrar con
    * Google y sortear", o el de siempre sin Pollar); y mientras Google abre su ventana o la sesión guardada vuelve,
@@ -456,6 +460,7 @@ function initVistas(): void {
     }
     // Terminando de entrar, debajo del botón grande va Cancelar: la puerta con el suyo está en la herramienta y acá no se ve.
     pintarCancelarEnPortada(document, { terminando: cuenta.estado === "conectando" && cuenta.terminando === true, cancelar: cancelarLaEntrada, tx: t });
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) portadaSinPrometerGoogle(document, t);
     // El estado está pintado: el texto del botón grande puede verse (contra el FOUC de la recarga, estilos-atencion.ts).
     destrabarCtas();
   };
@@ -471,6 +476,12 @@ function initVistas(): void {
       if (a && pidio) sessionStorage.removeItem("tinkazo.abrir");
     } catch {
       /* sin almacenamiento, la portada */
+    }
+    // Con el ingreso propio, entrar desde la portada no espera a Google en el botón (abre la ventana): la dirección pasa a la
+    // herramienta acá, al entrar, y recargar no devuelve a la portada.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && a && pidio) {
+      const destino = direccionAlEntrar(location.hash);
+      if (destino) history.replaceState(null, "", `${location.pathname}${location.search}${destino}`);
     }
     if (a && pidio) {
       setVista("app");

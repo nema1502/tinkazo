@@ -4,6 +4,9 @@ import { horaDeLaRonda } from "../reloj-de-la-ronda";
 import { drawOnChain, existenciaDelSorteo, readDraw, type AnchorStep } from "./anchor";
 import { unaGrabacionALaVez } from "./grabacion-en-curso";
 import { fichaDelIntento, type FichaDelIntento } from "./marca-del-camino";
+// Estático, como en los demás que lo leen: detrás del literal de la bandera el armado lo borra. Bajado con `import()`, quedaba como un
+// trozo propio también sin la bandera, y la herramienta lo precargaba.
+import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 
 /**
  * Grabar el sorteo en la cadena, aparte del show.
@@ -142,6 +145,8 @@ async function faltaSaberQuienSello(raffleId: bigint): Promise<boolean> {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   try {
     const [{ app }, { redPrincipalConPollar }] = await Promise.all([import("../state"), import("../stellar/cobro-oficial")]);
+    // Con el ingreso propio (#557), la sesión propia tampoco puede firmar: si no se sabe quién selló, se le pregunta a la cadena.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()) return !(app.frozen?.raffleId === raffleId && !app.frozen.retomada);
     return redPrincipalConPollar() && !(app.frozen?.raffleId === raffleId && !app.frozen.retomada);
   } catch {
     return true;

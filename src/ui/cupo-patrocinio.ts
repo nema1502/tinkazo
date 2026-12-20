@@ -344,6 +344,8 @@ export function iniciarCupo(): void {
 
   const esDePollar = (): boolean => {
     const s = currentSession();
+    // La sesión del ingreso propio (#557) no es una cuenta del proveedor: lo que le queda lo dice la tecla (`src/ingreso/tecla.ts`).
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && s?.label === "Tinkazo") return false;
     return !!s && s.kind === "external" && !s.aMano;
   };
 

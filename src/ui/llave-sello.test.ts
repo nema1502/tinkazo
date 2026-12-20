@@ -28,7 +28,9 @@ const h = vi.hoisted(() => ({
   loComprado: (async () => null) as () => Promise<unknown>,
   cupones: 0,
   /** La red de la llave del armado, lo que la precarga pidió bajar y lo que contesta el portero de la bolsa única (#570). */
-  redLlave: "testnet",
+  redLlave: "testnet" as "testnet" | "mainnet",
+  /** La etiqueta de la sesión de la página. */
+  etiqueta: "google",
   precargas: [] as unknown[],
   bolsa: false as boolean | "no-se-sabe",
   preguntasDeLaBolsa: 0,
@@ -86,7 +88,7 @@ vi.mock("./modo-ui", () => ({
   yaConfirmoPrimerOficial: () => localStorage.getItem("tinkazo.oficial.confirmado") !== null,
   marcarPrimerOficial: () => localStorage.setItem("tinkazo.oficial.confirmado", "1"),
 }));
-vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => ({ address: h.quien, label: "google" }) }));
+vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => ({ address: h.quien, label: h.etiqueta }) }));
 vi.mock("./participants", () => ({ listaBloqueada: () => false, parseNames: () => h.nombres }));
 vi.mock("./turnos", () => ({ amigoRepetido: () => null, ordenNoCabe: () => false }));
 vi.mock("../modos/bandera", () => ({ modesVisible: () => false }));
@@ -205,6 +207,7 @@ beforeEach(() => {
   h.loComprado = async () => null;
   h.cupones = 0;
   h.redLlave = "testnet";
+  h.etiqueta = "google";
   h.precargas = [];
   h.bolsa = false;
   h.preguntasDeLaBolsa = 0;
@@ -1373,5 +1376,184 @@ describe("el cupón y la compra con la llave (#552)", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.cupones).toBe(0);
     expect(p.sellos).toEqual([{ sinLlave: true, cupon: true }]);
+  });
+});
+
+describe("con el ingreso propio, el toque de Sellar no abre nada nuevo (#557)", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    // La herramienta a la vista, como al abrirla: la portada la ponen las pruebas que la miran.
+    document.body.dataset.vista = "app";
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    delete document.body.dataset.vista;
+  });
+
+  it("con la cuenta del proveedor y la portada a la vista, preparar el aparato no se ofrece: espera a que se abra la herramienta", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    document.body.dataset.vista = "home";
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(0);
+    // Al abrir la herramienta, la tecla se vuelve a pintar y ahí sí se ofrece, una vez.
+    document.body.dataset.vista = "app";
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(1);
+  });
+
+  it("preparar el aparato no se ofrece en el toque: sella por el camino que ya tiene", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    // Lo que se ofreció con la página quieta no cuenta: el toque no abre nada.
+    const antes = abiertos;
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    expect(abiertos).toBe(antes);
+  });
+
+  it("con la cuenta del proveedor, preparar el aparato se ofrece con la página quieta, una sola vez", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(1);
+  });
+
+  it("a quien siguió por la cuenta del proveedor desde el ingreso propio no se le ofrece preparar otra llave", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    localStorage.setItem("tinkazo.ingreso.por-el-proveedor.testnet", "1");
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(0);
+  });
+
+  it("con la cuenta del proveedor, la oferta no cae durante un sorteo ni con la lista a medio armar", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const tecla = await import("../ingreso/tecla");
+    const m = await import("./llave-sello");
+    tecla.anotarSelloEnCurso(true);
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    tecla.anotarSelloEnCurso(false);
+    expect(abiertos).toBe(0);
+    document.body.insertAdjacentHTML("beforeend", '<textarea id="ta">Ana</textarea>');
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(0);
+    (document.getElementById("ta") as HTMLTextAreaElement).value = "";
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(1);
+  });
+
+  it("sin la bandera, como hoy, se ofrece en el toque", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(abiertos).toBe(1);
+  });
+
+  it("con la cuenta del proveedor, la primera vez en Oficial pregunta Este sorteo cuenta como siempre: no lo aceptó en la ventana propia", async () => {
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    h.redLlave = "mainnet";
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara("GAAA") }]));
+    try {
+      let toques = 0;
+      h.lp = llaveFalsa({ tocar: () => (toques++, new Promise(() => undefined)) });
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+      expect(document.querySelector(".dlg-main")).not.toBeNull();
+      expect(toques).toBe(0);
+    } finally {
+      (network as { name: string }).name = antes;
+    }
+  });
+
+  it("la primera vez en Oficial no pregunta Este sorteo cuenta: se aceptó al entrar, y el toque pide solo el desbloqueo", async () => {
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    h.redLlave = "mainnet";
+    h.etiqueta = "Tinkazo";
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara("GAAA") }]));
+    try {
+      let toques = 0;
+      h.lp = llaveFalsa({ tocar: () => (toques++, new Promise(() => undefined)) });
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+      expect(document.querySelector(".dlg-main")).toBeNull();
+      expect(toques).toBe(1);
+    } finally {
+      (network as { name: string }).name = antes;
+    }
+  });
+
+  it("en Oficial, la sesión propia no espera ni lee la cuenta del proveedor: el camino la toma como nueva", async () => {
+    const { network } = await import("../stellar/config");
+    const antes = network.name;
+    (network as { name: string }).name = "mainnet";
+    h.redLlave = "mainnet";
+    h.etiqueta = "Tinkazo";
+    try {
+      const vistos: Array<{ yaSello: boolean; cuentaDelProveedorActiva: boolean }> = [];
+      h.lp = llaveFalsa({ camino: (d) => (vistos.push(d), "proveedor") });
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+      expect(vistos.at(-1)).toMatchObject({ yaSello: false, cuentaDelProveedorActiva: false });
+    } finally {
+      (network as { name: string }).name = antes;
+    }
+  });
+});
+
+describe("con el ingreso propio, un toque que espera para seguir solo", () => {
+  it("sigue siendo el momento del sorteo mientras espera, y cuando ya no sigue la página queda quieta", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = await import("./llave-sello");
+      const tecla = await import("../ingreso/tecla");
+      m.esperarElToque(() => undefined);
+      expect(tecla.enElMomento()).toBe(true);
+      // Sin la bandera, la llave no anota nada: como hoy.
+      tecla.anotarToqueQueEspera(null);
+      vi.stubEnv("VITE_INGRESO_PROPIO", "");
+      m.esperarElToque(() => undefined);
+      expect(tecla.enElMomento()).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

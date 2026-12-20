@@ -320,3 +320,13 @@ describe("los textos, con las reglas de los demás de la llave", () => {
     }
   });
 });
+
+describe("la sesión del ingreso propio sin ninguna cuenta", () => {
+  it("sin cuentas de antes ni cuentas de sellar no recorre la cadena: su clave nunca selló nada", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const { sellosDeLaPersona } = await import("./llave-historia");
+    const got = await sellosDeLaPersona(`tk:${"b".repeat(64)}`, [{ contractId: "CREAL", rpcUrl: "https://rpc.example.org" }], []);
+    expect(got).toEqual({ raffles: [], truncated: false });
+    expect(h.leidas).toBe(0);
+  });
+});

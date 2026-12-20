@@ -227,6 +227,26 @@ describe("«Sortear pagando con mi cuenta»", () => {
   });
 });
 
+describe("Sortear pagando con mi cuenta con el ingreso propio (#557)", () => {
+  it("la sesión propia no tiene billetera ni saldo: no se ofrece, y no se le pregunta el saldo a nadie con su clave", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const { sePuedeSortearPagando } = await import("./sortear-propio");
+      const { mirarLaSesionCon } = await import("./sesion-sin-billetera");
+      mirarLaSesionCon(() => ({ label: "Tinkazo", address: `tk:${"a".repeat(64)}` }));
+      h.billetera = null;
+      h.sesion = { address: `tk:${"a".repeat(64)}` };
+      // Con el grifo de la red de prueba también: sin billetera no hay con qué pagar.
+      h.red = "testnet";
+      h.grifo = true;
+      expect(await sePuedeSortearPagando(new ErrorPortero("cupo-cuenta", 429, { que: "sorteos" }))).toBe(false);
+      mirarLaSesionCon(() => null);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 /* -------------------------------------------------------------- el candado */
 
 const tx = { toXDR: () => "XDR_SIN_FIRMAR", simulationData: {}, built: { hash: () => Buffer.from(HASH, "hex") }, sign: async () => undefined };

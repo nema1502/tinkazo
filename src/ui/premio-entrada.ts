@@ -22,13 +22,42 @@ export interface DepsDelPremio {
   quitarDeLaDireccion: () => void;
 }
 
+/**
+ * Con el ingreso propio (#557), la sesión de quien entró con el Google de Tinkazo se nombra con su clave (`tk:`), que no es una cuenta:
+ * el premio no se abre ni se permite para ella. Se espera a la cuenta del proveedor, que es por donde entra quien ganó, y mientras
+ * tanto una línea lo dice, con el botón que la abre.
+ */
+const esClavePropia = (cuenta: string | null): boolean => cuenta !== null && cuenta.startsWith("tk:");
+
+/** Con el ingreso propio: pone (o saca) la línea que dice dónde llega el premio (`src/ingreso/premio.ts`). Nunca lanza. */
+function lineaDelPremio(si: boolean): void {
+  void import("../ingreso/premio")
+    .then((m) => (si ? m.decirDondeLlegaElPremio() : m.sacarLaLineaDelPremio()))
+    .catch(() => undefined);
+}
+
 export function arrancarPremio(d: DepsDelPremio): void {
   if (!d.pideElPremio()) return;
   // Una recarga no vuelve a abrir la ventana sola: `premio` sale de la dirección y queda `red`. Todo va en el mismo turno
   // y sin esperar nada, así que el flujo de la cuenta no ve un hueco entre la dirección limpia y el permiso.
   d.quitarDeLaDireccion();
   let abierta: string | null = null;
+  /** Con el ingreso propio: el permiso se apagó porque entró la sesión propia, no otra cuenta ni una salida. */
+  let apagadoPorLaPropia = false;
   const alCambiar = (cuenta: string | null): void => {
+    // Con la sesión propia adentro, una línea dice dónde llega el premio, con el botón que abre esa cuenta. Con otra cuenta, se va.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) lineaDelPremio(abierta === null && esClavePropia(cuenta));
+    // Ya abierto con la cuenta que ganó, la sesión propia apaga el permiso, y si vuelve esa misma cuenta, lo recupera: es la misma
+    // persona, que pasó un rato por su sesión propia. Antes quedaba apagado hasta recargar.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && abierta !== null) {
+      if (esClavePropia(cuenta)) apagadoPorLaPropia = true;
+      else if (apagadoPorLaPropia && cuenta === abierta) {
+        apagadoPorLaPropia = false;
+        d.permitir(cuenta);
+        return;
+      } else apagadoPorLaPropia = false;
+    }
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esClavePropia(cuenta)) cuenta = null;
     if (abierta !== null) {
       // Otra cuenta, o ninguna, después de abrir: el permiso era de la cuenta que ganó.
       if (cuenta !== abierta) d.permitir(null);
@@ -41,7 +70,8 @@ export function arrancarPremio(d: DepsDelPremio): void {
     d.permitir(cuenta);
     if (!d.nadaSeAbreSolo()) d.abrir(cuenta);
   };
-  const ya = d.cuentaDeLaSesion();
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esClavePropia(d.cuentaDeLaSesion())) lineaDelPremio(true);
+  const ya = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esClavePropia(d.cuentaDeLaSesion()) ? null : d.cuentaDeLaSesion();
   if (ya) alCambiar(ya);
   else d.esperarla();
   d.alEntrar(alCambiar);

@@ -172,3 +172,72 @@ describe("Guardarlo ahora, en Mis sorteos", () => {
     }
   });
 });
+
+describe("Guardarlo ahora con el ingreso propio (#557)", () => {
+  const TK = `tk:${"a".repeat(64)}`;
+  const C = "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW";
+
+  beforeEach(async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    h.sesion = { address: TK };
+    (await import("../ingreso/las-de-antes")).ponerLoDeAntes(TK, { cuentas: [WHO], marcas: [] });
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    (await import("../ingreso/las-de-antes")).olvidarLoDeAntes();
+  });
+
+  /** Mis sorteos de la persona, con un sorteo de su cuenta de antes que falta guardar. */
+  async function pintarLaDeAntes(extra: Record<string, unknown> = {}): Promise<void> {
+    const { network } = await import("../stellar/config");
+    const hist = await import("./history");
+    hist.remember({ organizer: WHO, listHash: "aa", count: 2, numWinners: 1, round: 100, sealedAt: 1_000, prize: "", names: ["Ana", "Beto"], winners: ["Ana"], id: "7", contract: network.contractId ?? "", porGrabar: true, ...extra });
+    hist.renderHistory(TK);
+  }
+
+  it("un sorteo de su cuenta de antes sellado con la llave lo guarda la misma persona", async () => {
+    h.terminar.mockReturnValue(new Promise(() => undefined));
+    await pintarLaDeAntes({ llave: C });
+    guardar()?.click();
+    await vi.waitFor(() => expect(h.terminar).toHaveBeenCalledTimes(1));
+    expect(tarjeta()).not.toContain(T.es.grabOtraCuenta);
+  });
+
+  it("un sorteo de su cuenta de antes sellado con esa cuenta no dice otra cuenta: ofrece abrir su cuenta de siempre para guardarlo", async () => {
+    const tecla = await import("../ingreso/tecla");
+    const abrir = vi.fn();
+    // La cuenta de siempre puede ser de Google o de correo: el botón abre la ventana con todas las formas, no solo Google.
+    tecla.ponerAcciones({ "abrir-proveedor": () => undefined });
+    tecla.ponerAcciones({ "abrir-de-siempre": abrir });
+    await pintarLaDeAntes();
+    guardar()?.click();
+    const seguir = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("[data-grabar-cuenta-de-antes]");
+    await vi.waitFor(() => expect(seguir()).not.toBeNull());
+    expect(tarjeta()).not.toContain(T.es.grabOtraCuenta);
+    expect(tarjeta()).toContain("Este sorteo se termina de guardar con tu cuenta de siempre.");
+    expect(seguir()?.textContent).toBe("Elegir mi cuenta de siempre");
+    expect(h.terminar).not.toHaveBeenCalled();
+    seguir()?.click();
+    expect(abrir).toHaveBeenCalledTimes(1);
+  });
+
+  it("un sorteo de otra cuenta que no es suya sigue diciendo otra cuenta", async () => {
+    const { network } = await import("../stellar/config");
+    const hist = await import("./history");
+    hist.remember({ organizer: OTRA, listHash: "aa", count: 2, numWinners: 1, round: 100, sealedAt: 1_000, prize: "", names: ["Ana", "Beto"], winners: ["Ana"], id: "7", contract: network.contractId ?? "", porGrabar: true });
+    hist.renderHistory(OTRA);
+    guardar()?.click();
+    await vi.waitFor(() => expect(tarjeta()).toContain(T.es.grabOtraCuenta));
+    expect(document.querySelector("[data-grabar-cuenta-de-antes]")).toBeNull();
+  });
+
+  it("Borrar historial borra también los de sus cuentas de antes, y nunca los de otra persona", async () => {
+    const hist = await import("./history");
+    hist.remember({ organizer: WHO, listHash: "aa", count: 2, numWinners: 1, round: 100, sealedAt: 1_000, prize: "", names: ["Ana", "Beto"], winners: ["Ana"], id: "7" });
+    hist.remember({ organizer: OTRA, listHash: "bb", count: 2, numWinners: 1, round: 100, sealedAt: 2_000, prize: "", names: ["Ana", "Beto"], winners: ["Ana"], id: "8" });
+    hist.forget(TK);
+    expect(hist.historyOf(TK)).toEqual([]);
+    expect(hist.historyOf(OTRA).map((e) => e.id)).toEqual(["8"]);
+  });
+});

@@ -16,7 +16,7 @@ import {
   setPremiosEnShow,
   type Game,
 } from "../state";
-import { campanaDeLaLista, esListaDeCampana, listaCambiadaDeLaCampana } from "../campana/en-curso";
+import { campanaDeLaLista, esListaDeCampana, hayCampanaActiva, listaCambiadaDeLaCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { ponerPaso } from "../campana/puente";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
@@ -39,7 +39,8 @@ import { juegoPorDefecto, juegoSiguiente, limiteVisible, rangoParaLeer, rangoVis
 import { entornoDeAhora, grandeAlSellar } from "./vista-grande";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
 import type { OpcionDeJuego } from "./espera";
-import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, frenarPorOtraRed, openPicker } from "./wallet-ui";
+import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, estadoDeLaCuenta, frenarPorOtraRed, openPicker } from "./wallet-ui";
+import { ETIQUETA_PROPIA, anotarSelloEnCurso, anotarToqueQueEspera, decirJuntoALaTecla, esSesionPropia, hacerDeLaTecla, ingresoPropioEn, pintarLaTecla, teclaDe, tocarLaTecla, type DatosDeLaTecla } from "../ingreso/tecla";
 import type { AccionError } from "./error-accion";
 import { cerrarLista, guardarBorrador, olvidarBorrador, parseNames, setList } from "./participants";
 import { contar as contarPersonas, cuentaParaMostrar, renumerarSufijos, seCuentaPorPersona } from "../participaciones";
@@ -1003,8 +1004,81 @@ export function refreshFreezeLabel(): void {
   btn.dataset.i = enStand() ? "standEmpezar" : claveDeSellar();
   btn.textContent = textoDeLaTecla(btn.dataset.i);
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") llaveDelSello?.pintarElBoton(btn as HTMLButtonElement);
+  // Con el ingreso propio, la tecla dice antes del toque lo que va a pasar (`src/ingreso/tecla.ts`).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) pintarLaTecla(btn, teclaDe(datosDeLaTecla()), getLang() === "en" ? "en" : "es");
 }
 document.addEventListener(AVISO_ALCANZAN, refreshFreezeLabel);
+
+/**
+ * Lo que la tecla del ingreso propio necesita de la página (`src/ingreso/tecla.ts`): quién está adentro, si este aparato tiene su
+ * llave, cuántos ganadores se van a sortear y si es la demo, el ensayo o el stand, que no graban nada y llevan la tecla de siempre.
+ * Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function datosDeLaTecla(): DatosDeLaTecla {
+  return {
+    red: network.name,
+    sesion: currentSession(),
+    retomando: estadoDeLaCuenta().estado === "retomando",
+    llave: hayLaLlaveDeQuienEsta(),
+    ganadores: Math.min(ganadoresPedidos(), Math.max(1, parseNames().length)),
+    sinGrabar: sinGrabar(),
+    campana: laListaEsDeUnaCampana(),
+  };
+}
+
+/**
+ * Si este aparato tiene la llave de quien está adentro, sin mirar si la lista se puede sellar en este instante (la guarda de
+ * Siguiente premio, los premios largos): la tecla dice lo de la llave, y el toque frena por lo de la lista como frena siempre.
+ * Solo detrás del literal de `VITE_INGRESO_PROPIO`. Nunca lanza.
+ */
+function hayLaLlaveDeQuienEsta(): boolean {
+  if (!puedeSellarConLaLlave()) return false;
+  try {
+    return hayCuentaGuardada(redDeLaPagina(), localStorage, currentSession()?.address ?? null);
+  } catch {
+    return false;
+  }
+}
+
+/** Con el ingreso propio: la lista de campaña que el sello reconoció aunque la tecla no la viera (la sala en otra pestaña). */
+let listaDeCampanaVista: string | null = null;
+
+/**
+ * Si la lista de ahora es la de una campaña de empresa, que la llave no sella (`llave-sello.ts`): la tecla lo dice antes del toque.
+ * Sin una sala de campaña viva no calcula nada. Solo detrás del literal de `VITE_INGRESO_PROPIO`. Nunca lanza.
+ */
+function laListaEsDeUnaCampana(): boolean {
+  try {
+    if (listaDeCampanaVista !== null && bytesToHex(listHash(parseNames())) === listaDeCampanaVista) return true;
+    return hayCampanaActiva() && esListaDeCampana(bytesToHex(listHash(parseNames())));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * La sesión propia llegó a sellar sin que la llave tomara el toque (`sellar`). Nunca un toque mudo:
+ * - Sellar de otra forma o el cupón de siempre, desde una pantalla de la llave: lo eligió la persona, y es la cuenta del proveedor.
+ * - Lo de la llave no bajó: la línea dice que pruebe de nuevo, y se vuelve a bajar ya.
+ * - La llave no puede sellar esta lista con este aparato: su pantalla de fallo, con Probar de nuevo y Sellar de otra forma.
+ * Solo detrás del literal de `VITE_INGRESO_PROPIO`.
+ */
+function sinCaminoPropio(opciones: OpcionesDeSellado): void {
+  const en = getLang() === "en";
+  if ((opciones as { sinLlave?: boolean }).sinLlave) {
+    hacerDeLaTecla("abrir-proveedor");
+    return;
+  }
+  const lp = llaveDelSello?.laLlave();
+  if (!llaveDelSello || !lp) {
+    decirJuntoALaTecla("inNoBajo", en ? "en" : "es");
+    // Con su código, como cuando el toque esperó lo de la llave y no llegó (`esperarLaLlaveDelSello`).
+    avisarError("SITIO-04", "sellar", undefined, "#llave-espera");
+    void bajarLaLlaveDelSello(true);
+    return;
+  }
+  lp.mostrarFallo("F3", { ...llaveDelSello.accionesSinLista($("btn-freeze")), sellar: () => void freeze(), otraForma: () => void freeze({ sinLlave: true } as OpcionesDeSellado) });
+}
 
 /**
  * El modo, junto a la tecla, solo cuando existe el modo Oficial. En Prueba la tecla lleva una etiqueta con su nombre y nada
@@ -1137,8 +1211,13 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // «Mamani, Juan» y «Mamani, Rosa» entran como una sola persona: antes de sellar, que no se deshace, se responde si lo de
   // después de la coma es parte del nombre. La pregunta queda a la vista, debajo del cuadro.
   if (faltaResponderLasComas()) return;
+  // Con el ingreso propio, si la tecla dice otra cosa que Sellar (Dejá tu cuenta lista, los sorteos del mes, Sumar sorteos), su
+  // toque hace eso, que es lo que la persona leyó antes de tocar. Nada nuevo aparece al sellar.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && tocarLaTecla(datosDeLaTecla(), getLang() === "en" ? "en" : "es")) return;
   sellandoYa = true;
   marcarTocoSellar(true);
+  // Con el ingreso propio, el ingreso sabe que empezó el momento del sorteo: no ofrece ni cambia nada hasta la lista siguiente.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarSelloEnCurso(true);
   // Empezar cualquier sello (por la cuenta, el acceso o el error): el aviso de que el paso carga o cargó ya no vale.
   quitarAvisosDeLaCuenta();
   try {
@@ -1152,6 +1231,9 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
         esperarLaLlaveDelSello(true);
         return;
       }
+      // La sesión propia sella solo con la llave: si su bajada falló en un toque anterior, este la vuelve a bajar y a esperar, con su
+      // tope. Nunca sigue por el camino del proveedor, que no tiene con qué firmar.
+      if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esSesionPropia(currentSession())) llaveDelSelloNoLlego = false;
       // Con una cuenta de sellar de la llave en este aparato y lo de la llave del botón todavía sin bajar (un toque apurado, o la
       // conexión lenta): este toque espera, con Revisando… y su tope, en vez de sellar con la cuenta del proveedor. Si no baja a
       // tiempo, el toque siguiente sigue por el camino de hoy, como la llave misma cuando su módulo no baja.
@@ -1162,7 +1244,7 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
       // Quien acaba de entrar con Google toca enseguida, antes de que baje lo de la llave del botón (o cuando su bajada falló): este
       // toque lo baja y lo espera, con su tope, y sigue con él (la llave decide si le ofrece preparar el aparato). Sin esto se iba
       // callado a la cuenta del proveedor, y después de ese sello ya no se le ofrecería nunca.
-      if (!llaveDelSello && !llaveDelSelloNoLlego && seBajaParaGoogle()) {
+      if (!llaveDelSello && !llaveDelSelloNoLlego && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) && seBajaParaGoogle()) {
         esperarLaLlaveDelSello(false, opciones, true);
         return;
       }
@@ -1193,6 +1275,7 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     marcarMandandoElSello(false);
     sellandoYa = false;
     marcarTocoSellar(false);
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarSelloEnCurso(false);
   }
 }
 
@@ -1245,6 +1328,8 @@ function puedeSellarConLaLlave(): boolean {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   const s = currentSession();
   if (!s || sinGrabar()) return false;
+  // La sesión del ingreso propio entró con el Google de Tinkazo.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && s.label === ETIQUETA_PROPIA) return true;
   // El armado local del auditor usa la cuenta de prueba como si fuera de Google (`ingresoDe` en `llave-sello.ts`).
   return import.meta.env.VITE_LLAVE === "prueba" || viaDe(s.label) === "google";
 }
@@ -1395,6 +1480,8 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
   }
   let hecho = false;
   const desde = Date.now();
+  // Con el ingreso propio, mientras este toque espera sigue siendo el momento del sorteo: el ingreso no ofrece ni cambia nada.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(desde + 11_000);
   // `seguirSolo`: si mientras espera la persona hace otra cosa (cambia el premio, edita la lista), ese toque ya no sigue solo.
   let movida = false;
   const moverse = (ev: Event): void => void (hizoOtraCosa(ev) && (movida = true));
@@ -1434,12 +1521,16 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
         setTimeout(() => void freeze(opciones), 0);
       } else {
         lineaDeLaEspera("comoSiempre", en ? "en" : "es");
+        // Con la sesión propia no hay un como siempre: la línea dice que pruebe de nuevo.
+        if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esSesionPropia(currentSession())) decirJuntoALaTecla("inNoBajo", en ? "en" : "es");
         avisarError("SITIO-04", "sellar", undefined, "#llave-espera");
       }
     } else if (estado) {
       if (m) estado.style.display = "none";
       else estado.textContent = todaviaNo;
     }
+    // Con el ingreso propio, el toque que no sigue solo ya no espera: la página quedó quieta. El que sigue lo suelta su sello.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !(!sinResolver && !(seguirSolo && movida) && (m || seguirSolo))) anotarToqueQueEspera(null);
     // Con lo de la llave ya bajado, el botón lo pinta ella (su Revisando, si su revisión sigue corriendo).
     if (m) refreshFreezeLabel();
   };
@@ -1804,6 +1895,20 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   // libre, con la ronda a 90 s para seguir intentando sellar esa misma ronda (`sin-sello.ts`).
   const sinSello = conCuenta && !!opciones.sinSello;
   const anchoring = conCuenta && !sinSello;
+  // La sesión propia sella solo con la llave de este aparato (`sellarConLlave`): sin ella, la tecla ya decía qué falta. Nunca sigue
+  // por el camino del proveedor, que no tiene con qué firmar.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && anchoring && esSesionPropia(currentSession())) {
+    soltarLoPedido();
+    // Una lista de campaña se sella con la cuenta del proveedor: la línea dice por qué, y la tecla pasa a Elegir tu cuenta para sellar
+    // esta lista, también si la sala de la campaña se abrió en otra pestaña y esta no la vio.
+    if (esListaDeCampana(hash) && !(opciones as { sinLlave?: boolean }).sinLlave) {
+      listaDeCampanaVista = hash;
+      decirJuntoALaTecla("inCampanaCuenta", getLang() === "en" ? "en" : "es");
+    }
+    else sinCaminoPropio(opciones);
+    refreshFreezeLabel();
+    return;
+  }
   // La lista que pasó el panel de una campaña de empresa (detrás de VITE_CAMPANAS) solo se sortea sellada y con cuenta: sin
   // sello o sin cuenta (otra red, o seguir sin cuenta) no hay aviso a la sala, los celulares quedarían esperando y el show
   // tendría un ganador que nadie puede verificar. Cuenta también con un sello dudoso en curso. Fuera de una campaña, nada.

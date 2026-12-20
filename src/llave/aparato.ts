@@ -249,7 +249,16 @@ export interface PedidoDePreparar {
    * olvida nada y se avisa la nueva. Si le queda otra, se avisa esa.
    */
   idHuerfanaAvisada?: string;
+  /**
+   * Con el ingreso propio (`VITE_INGRESO_PROPIO`, #557): el resumen de la cuenta de Google de la sesión recién hecha. Va con
+   * `token` vacío y `sesion`: crear lleva la sesión en la cabecera en lugar del token (el servicio la acepta si se emitió hace
+   * menos de 180 s), así preparar el aparato al entrar no pide Google otra vez. Sin la bandera no se mira.
+   */
+  sujeto?: string;
 }
+
+/** Con el ingreso propio (#557): la clave de quien entró con él (`tk:`), copiada de `src/ingreso/sesion-propia.ts` para no importar nada. */
+const esDelIngresoPropio = (persona: string | null | undefined): boolean => typeof persona === "string" && /^tk:[0-9a-f]{64}$/.test(persona);
 
 /** Cuánto se pregunta por una creación en curso antes de devolverle la pantalla a la persona (P2, Probar de nuevo). */
 export const ESPERA_DE_CREACION_MS = 45_000;
@@ -520,7 +529,7 @@ function prepararUnaVez(c: ContextoDelAparato, p: PedidoDePreparar): Promise<Res
   // Sin almacén no hay dónde guardar la creación: una passkey registrada no se podría retomar. No se registra nada.
   if (almacenEnUso(c.almacen) === null) return Promise.resolve({ tipo: "otro-camino", motivo: "sin-almacen" });
   // La creación se guarda con el resumen de quién la empieza: un token sin `sub` no sirve para crear (F7, volver a entrar).
-  const sujeto = sujetoDelToken(p.token);
+  const sujeto = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && p.token === "" && p.sesion ? (p.sujeto ?? null) : sujetoDelToken(p.token);
   if (sujeto === null) return Promise.resolve({ tipo: "rechazada", motivo: "token", salida: ERRORES.token.salida });
   // Solo las passkeys sin cuenta de esta misma persona, de a una y la más vieja primero: las de otra persona en este navegador
   // ni se muestran ni se olvidan. Con el aviso dado se olvida solo la que se avisó, si sigue siendo la de ahora (la misma
@@ -605,8 +614,14 @@ async function despuesDelRegistro(registro: Promise<RegistroDeLlave>, c: Context
   }
   const creacion: CreacionPedida = { guardada, credencial: r.credencial, llave: r.llave, token: p.token };
   const previa = p.sesion ? { sesion: p.sesion, vence: null } : undefined;
-  const pedido = pedidoDe(creacion) as PedidoCrear;
-  const d = await despuesDeCrear(await c.cliente.crear(pedido), creacion, c, previa);
+  // Con el ingreso propio y la sesión recién hecha, el pedido va sin token y con la sesión en la cabecera.
+  const conLaSesion = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && creacion.token === "" && p.sesion !== undefined;
+  const pedido = (
+    conLaSesion
+      ? { credentialId: guardada.credentialId, publicKey: guardada.publicKey, clientDataJSON: guardada.clientDataJSON, authenticatorData: guardada.authenticatorData, etiqueta: guardada.etiqueta }
+      : pedidoDe(creacion)
+  ) as PedidoCrear;
+  const d = await despuesDeCrear(await (conLaSesion ? c.cliente.crear(pedido, p.sesion) : c.cliente.crear(pedido)), creacion, c, previa);
   // El portero la termina solo: se pregunta el estado un rato antes de mostrar Probar de nuevo. El 202 ya confirmó que la
   // está creando.
   return d.tipo === "creando" ? seguirCreacion(c, d.creacion, d.sesion ?? previa, ESPERA_DE_CREACION_MS, true) : d;
@@ -636,6 +651,11 @@ async function despuesDeCrear(r: RespuestaDelPortero<"crear">, creacion: Creacio
       return terminar(c, parDe(creacion), cuerpo.cuenta, cuerpo.nacimiento, sesion, creacion.guardada.dueno);
     }
     return { tipo: "creando", creacion, ...(sesion ? { sesion } : {}) };
+  }
+  // Con el ingreso propio, la sesión ya no servía para crear (vieja, vencida o cortada): el par no se rechazó, hace falta
+  // confirmar con Google (P0a) y el mismo par sigue con el token.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && creacion.token === "" && r.tipo === "error" && r.motivo === "sesion") {
+    return { tipo: "incierta", creacion: { ...creacion, token: null }, ...(previa ? { sesion: previa } : {}), salida: "entrar", falta: "token" };
   }
   if (r.tipo === "error" && r.motivo === "token") {
     // Un token rechazado por algo que no es de la cuenta de la persona (la audiencia, el emisor o la forma: un cliente de
@@ -708,6 +728,21 @@ export async function seguirCreacion(
         // Una sola vez antes de repetir: si el pedido anterior seguía en camino, ahora el portero ya tiene el par.
         yaEspero = true;
         await dormir(ESPERA_ANTES_DE_REPETIR_MS);
+        continue;
+      }
+      // Con el ingreso propio, una creación hecha con la sesión (sin token) se repite con la misma sesión: el servicio la acepta si se
+      // emitió hace poco, y si no, contesta `sesion` y recién ahí se pide confirmar con Google.
+      if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !actual.token && esDelIngresoPropio(c.persona?.())) {
+        const g = actual.guardada;
+        const conSesion = { ...actual, token: "" };
+        const d = await despuesDeCrear(await c.cliente.crear({ credentialId: g.credentialId, publicKey: g.publicKey, clientDataJSON: g.clientDataJSON, authenticatorData: g.authenticatorData, etiqueta: g.etiqueta } as PedidoCrear, vigente.sesion), conSesion, c, vigente);
+        if (d.tipo !== "creando" && (d.tipo !== "incierta" || d.salida !== undefined)) return d;
+        actual = d.creacion;
+        if (d.sesion) vigente = d.sesion;
+        if (d.tipo === "creando") confirmada = true;
+        if (d.tipo === "incierta") yaEspero = false;
+        if (ahora() >= limite) return confirmada ? { tipo: "creando", creacion: actual, sesion: vigente } : { tipo: "incierta", creacion: actual, sesion: vigente };
+        await dormir(CADA_PREGUNTA_MS);
         continue;
       }
       const pedido = pedidoDe(actual);
