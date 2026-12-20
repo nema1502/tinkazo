@@ -80,6 +80,36 @@ describe("lo que sigue, desde la pantalla grande", () => {
     expect(tocados).toEqual(["btn-proof"]);
   });
 
+  it("Siguiente premio con lugares por mostrar deja marcado que el show que sigue termina en grande (issue #630)", async () => {
+    vi.resetModules();
+    document.body.innerHTML = '<button id="btn-again-sin">Siguiente: Termo</button><button id="btn-proof">Compartir el resultado</button>';
+    const tocados: string[] = [];
+    for (const id of ["btn-again-sin", "btn-proof"]) {
+      const b = document.getElementById(id) as HTMLElement;
+      Object.defineProperty(b, "offsetParent", { value: document.body });
+      b.addEventListener("click", () => tocados.push(id));
+    }
+    const { app } = await import("../state");
+    app.frozen = { names: [...NOMBRES], listHash: "00".repeat(32), ts: 1, at: "", prize: TRES, round: 1 } as never;
+    app.drawn = { beacon: { round: 1, randomness: "00".repeat(32), signature: "" }, winners: [1, 3, 5], revelados: 1 } as never;
+    const { tomarSiguienteEnGrande } = await import("./siguiente-en-grande");
+    const { mostrarResultado } = await import("./pantalla");
+    await mostrarResultado("https://tinkazo.app/v#x", { volverA: document.getElementById("btn-again-sin") as HTMLElement });
+    expect(document.querySelector(".pantalla [data-siguiente]")?.textContent).toBe("Siguiente: Termo");
+    (document.querySelector(".pantalla [data-siguiente]") as HTMLElement).click();
+    expect(tocados).toEqual(["btn-again-sin"]);
+    expect(tomarSiguienteEnGrande()).toBe(true);
+    // Se lee una sola vez.
+    expect(tomarSiguienteEnGrande()).toBe(false);
+  });
+
+  it("Compartir no deja ninguna marca", async () => {
+    await abrirCon("btn-proof");
+    (document.querySelector(".pantalla [data-compartir]") as HTMLElement).click();
+    const { tomarSiguienteEnGrande } = await import("./siguiente-en-grande");
+    expect(tomarSiguienteEnGrande()).toBe(false);
+  });
+
   it("si quedan lugares, el grande es el del lugar que sigue, y solo ese", async () => {
     const { tocados } = await abrirCon("btn-again-sin");
     expect(principales()).toHaveLength(1);
@@ -95,10 +125,11 @@ const pies = (): string[] => [...document.querySelectorAll(".pantalla .pantalla-
 const TRES = "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro";
 
 describe("la pantalla grande con un premio por lugar", () => {
-  it("después del show del primer lugar, el primero se lleva solo el suyo y no los tres", async () => {
-    await abrir(1, TRES);
-    expect(pies()).toEqual(["Se lleva: Bici"]);
+  it("con premios distintos, después del primer show se ve el lugar 3 con el suyo, y no los otros (issue #630)", async () => {
+    expect(await abrir(1, TRES)).toEqual(["Fede"]);
+    expect(pies()).toEqual(["Se lleva: Libro"]);
     expect(document.querySelector(".pantalla")?.textContent).not.toContain("Termo");
+    expect(document.querySelector(".pantalla")?.textContent).not.toContain("Bici");
   });
 
   it("con un solo premio para todos, el único ganador lo lleva entero, como siempre", async () => {
@@ -106,11 +137,16 @@ describe("la pantalla grande con un premio por lugar", () => {
     expect(pies()).toEqual(["Se lleva: Termo"]);
   });
 
-  it("con dos lugares jugados, cada tarjeta dice el suyo y arriba no se anuncian los tres", async () => {
-    await abrir(2, TRES);
-    expect(pies()).toEqual(["1.er premio: Bici", "2.º premio: Termo"]);
+  it("con dos lugares jugados, cada tarjeta dice el suyo, en su lugar, y arriba no se anuncian los tres", async () => {
+    expect(await abrir(2, TRES)).toEqual(["Dani", "Fede"]);
+    expect(pies()).toEqual(["2.º premio: Termo", "3.er premio: Libro"]);
     expect(document.querySelector(".pantalla-llevan")).toBeNull();
-    expect(document.querySelector(".pantalla")?.textContent).not.toContain("Libro");
+    expect(document.querySelector(".pantalla")?.textContent).not.toContain("Bici");
+  });
+
+  it("con los tres jugados, cada uno en su lugar, del 1 al 3", async () => {
+    expect(await abrir(3, TRES)).toEqual(["Beto", "Dani", "Fede"]);
+    expect(pies()).toEqual(["1.er premio: Bici", "2.º premio: Termo", "3.er premio: Libro"]);
   });
 
   it("el pie del lugar va con la letra de texto y el número solo con la de máquina", async () => {

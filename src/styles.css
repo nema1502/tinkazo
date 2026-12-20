@@ -832,6 +832,8 @@
   .gc-extra { font-family: ui-monospace, Consolas, monospace; font-weight: 800; letter-spacing: 0.04em; font-size: clamp(18px, 2.6vh, 30px); color: #ffc629; max-width: 34em; text-wrap: balance; }
   .gc-premio { font-size: clamp(22px, min(3.4vw, 4.6vh), 52px); font-weight: 900; line-height: 1.15; max-width: 24em; text-wrap: balance; overflow-wrap: anywhere; }
   .gc-premio span { font-family: ui-monospace, Consolas, monospace; font-size: max(16px, 0.55em); letter-spacing: 0.14em; text-transform: uppercase; color: #ffc629; margin-right: 0.4em; }
+  /* Quienes ya ganaron los premios que se vieron (issue #630): en chico, debajo del premio. */
+  .gc-ya { font-size: clamp(16px, 2.2vh, 24px); font-weight: 700; line-height: 1.25; max-width: 34em; text-wrap: balance; overflow-wrap: anywhere; }
   .gc-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
   .gc-chips span {
     font-family: ui-monospace, Consolas, monospace; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;

@@ -15,6 +15,7 @@ import { canonicalList } from "../protocol/canonical";
 import { topeDeGanadores } from "../stellar/config";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { premioDelResumen, premiosEscritos } from "./premios-escritos";
+import { lugarRecienVisto } from "./orden-de-premios";
 
 /**
  * Lo que sigue: que en cada paso se vea cuál es la acción principal.
@@ -246,7 +247,7 @@ function calcular(): Toca {
     ? t(delTexto)
         .replace("{n}", String(n))
         .replace("{tope}", String(topeDeGanadores()))
-        .replace("{lugar}", String(vistos ?? 1))
+        .replace("{lugar}", String((lugarRecienVisto(total, vistos ?? 1, app.frozen?.prize ?? "") ?? 0) + 1))
         .replace("{total}", String(total))
     : "";
   // La frase del tope es larga: en el celular vale hasta dos renglones, como la de las dos cuentas.

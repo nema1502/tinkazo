@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
+
+/**
+ * El orden en que la sala ve los lugares (issue #630): con dos o más premios distintos, del último al primero, y el
+ * lugar 1 al final. Con premios iguales o uno solo, como siempre. El resultado no cambia: solo el orden de los shows.
+ */
+
+const TRES = "1.er premio: Bici, 2.º premio: Parlante, 3.er premio: Polera";
+const DOS = "1.er premio: Bici, 2.º premio: Parlante";
+const IGUALES = "1.er premio: Polera, 2.º premio: polera, 3.er premio: Polera";
+
+describe("cuándo hay premios distintos", () => {
+  it("con dos o tres premios distintos sí", () => {
+    expect(premiosDistintos(TRES)).toBe(true);
+    expect(premiosDistintos(DOS)).toBe(true);
+  });
+
+  it("con premios iguales, con uno solo para todos o sin premio, no", () => {
+    expect(premiosDistintos(IGUALES)).toBe(false);
+    expect(premiosDistintos("Una pizza")).toBe(false);
+    expect(premiosDistintos("")).toBe(false);
+  });
+});
+
+describe("el orden de los shows", () => {
+  it("con tres premios distintos, del 3 al 1", () => {
+    expect(ordenDeMuestra(3, TRES)).toEqual([2, 1, 0]);
+  });
+
+  it("con dos premios distintos, del 2 al 1", () => {
+    expect(ordenDeMuestra(2, DOS)).toEqual([1, 0]);
+  });
+
+  it("con premios iguales o un solo premio, del 1 al último, como siempre", () => {
+    expect(ordenDeMuestra(3, IGUALES)).toEqual([0, 1, 2]);
+    expect(ordenDeMuestra(3, "Una pizza")).toEqual([0, 1, 2]);
+    expect(ordenDeMuestra(1, TRES)).toEqual([0]);
+  });
+});
+
+describe("qué lugares ya vio la sala", () => {
+  it("con tres premios distintos, primero el 3, después el 2 y el 3, y al final los tres en su lugar", () => {
+    expect(lugaresVistos(3, 1, TRES)).toEqual([2]);
+    expect(lugaresVistos(3, 2, TRES)).toEqual([1, 2]);
+    expect(lugaresVistos(3, 3, TRES)).toEqual([0, 1, 2]);
+  });
+
+  it("con premios iguales, desde el 1", () => {
+    expect(lugaresVistos(3, 1, "Una pizza")).toEqual([0]);
+    expect(lugaresVistos(3, 2, IGUALES)).toEqual([0, 1]);
+  });
+
+  it("sin la progresión de a uno, todos", () => {
+    expect(lugaresVistos(3, undefined, TRES)).toEqual([0, 1, 2]);
+  });
+
+  it("nunca más de los que hay", () => {
+    expect(lugaresVistos(3, 9, TRES)).toEqual([0, 1, 2]);
+    expect(lugaresVistos(3, 0, TRES)).toEqual([]);
+  });
+});
+
+describe("el show que acaba de terminar y el que sigue", () => {
+  it("con tres premios distintos van 3, 2 y 1", () => {
+    expect([1, 2, 3].map((r) => lugarRecienVisto(3, r, TRES))).toEqual([2, 1, 0]);
+    expect([0, 1, 2, 3].map((r) => lugarDelProximoShow(3, r, TRES))).toEqual([2, 1, 0, null]);
+  });
+
+  it("con premios iguales van 1, 2 y 3", () => {
+    expect([1, 2, 3].map((r) => lugarRecienVisto(3, r, "Una pizza"))).toEqual([0, 1, 2]);
+    expect([1, 2, 3].map((r) => lugarDelProximoShow(3, r, "Una pizza"))).toEqual([1, 2, null]);
+  });
+
+  it("sin progresión o con un solo lugar no hay show que siga", () => {
+    expect(lugarDelProximoShow(3, undefined, TRES)).toBeNull();
+    expect(lugarDelProximoShow(1, 0, TRES)).toBeNull();
+    expect(lugarRecienVisto(3, undefined, TRES)).toBeNull();
+  });
+});
+
+describe("lo que repite Ver de nuevo, en el orden en que la sala lo vio", () => {
+  it("con premios distintos, del último al primero y solo los que ya se vieron", () => {
+    expect(lugaresEnElOrdenVisto(3, 1, TRES)).toEqual([2]);
+    expect(lugaresEnElOrdenVisto(3, 2, TRES)).toEqual([2, 1]);
+    expect(lugaresEnElOrdenVisto(3, 3, TRES)).toEqual([2, 1, 0]);
+  });
+
+  it("con premios iguales, del primero al último", () => {
+    expect(lugaresEnElOrdenVisto(3, 2, IGUALES)).toEqual([0, 1]);
+  });
+
+  it("sin la progresión de a uno, todos en el orden de muestra, y nunca más de los que hay", () => {
+    expect(lugaresEnElOrdenVisto(3, undefined, TRES)).toEqual([2, 1, 0]);
+    expect(lugaresEnElOrdenVisto(3, 9, TRES)).toEqual([2, 1, 0]);
+    expect(lugaresEnElOrdenVisto(3, 0, TRES)).toEqual([]);
+  });
+});

@@ -53,6 +53,7 @@ import {
 } from "./espectador-regla";
 import { contratoDelEnlace, datosDelEnlace, refDelEnlace, type DatosEspectador } from "./espectador-enlace";
 import type { ShowALaPar, ShowDelEspectador } from "./draw";
+import { lugaresVistos } from "./orden-de-premios";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, medirElReloj, type Ancla } from "../reloj-de-la-ronda";
 import { soltarElFinal } from "../games/en-hora";
 import { releerCorto } from "../enlace-corto";
@@ -157,6 +158,27 @@ async function traerBeacon(round: number, onAttempt: (attempt: number, total: nu
   const { signature } = await fetchRound(round, { onAttempt, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
   if (!(await verifyRoundAsync(round, signature))) throw new Error("bad-signature");
   return { round, randomness: bytesToHex(randomnessOf(signature)), signature };
+}
+
+/**
+ * Suma a la lista de Lo que salió los lugares de `vistos` (posiciones de `winners`, desde cero) que todavía no tiene, cada
+ * uno en su puesto: arriba de los de lugar más bajo. Los que ya estaban no se tocan, así el lector de pantalla anuncia
+ * solo los que llegan (issue #630).
+ */
+function ponerLugaresNuevos(lista: HTMLElement, vistos: readonly number[], nombre: (k: number) => string): void {
+  const yaEstan = new Set([...lista.children].map((li) => Number((li as HTMLElement).dataset.lugar)));
+  for (const k of vistos) {
+    if (yaEstan.has(k)) continue;
+    const n = nombre(k);
+    const li = document.createElement("li");
+    li.dataset.lugar = String(k);
+    const img = document.createElement("img");
+    img.src = avatar(n, 56);
+    img.alt = "";
+    li.append(img, n);
+    const despues = [...lista.children].find((x) => Number((x as HTMLElement).dataset.lugar) > k);
+    lista.insertBefore(li, despues ?? null);
+  }
 }
 
 /**
@@ -305,7 +327,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   // Un orden de turnos no tiene premio ni quien gane: el celular lo dice como la sala (`espera.ts`), con lo que está sellado.
   const orden = isTurnOrder(datos.n.length, datos.w, datos.z ?? "");
   // Varios premios que la sala muestra de a uno, con Siguiente premio (issue 627): el celular va al mismo ritmo. Juega el
-  // primer lugar, como el primer show de la sala, y muestra los demás cuando la sala los marca en su enlace (`l`). Una
+  // lugar del primer show de la sala (con premios distintos, el último: issue #630), y muestra los demás cuando la sala los marca en su enlace (`l`). Una
   // campaña (`c`) y un orden de turnos los muestran todos juntos, en la sala y acá.
   // Solo con la marca de que la sala escribe los lugares (`l`, que pone desde la espera): un enlace de una sala con el sitio
   // de antes no la trae, y ahí el celular muestra todos al final, como antes.
@@ -497,18 +519,10 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     // De a uno, la letra se decide por los premios y no por los lugares a la vista: cuando llega el que sigue, el ganador no
     // cambia de tamaño y los botones no se corren de golpe.
     lista.classList.toggle("varios", (deAUno ? d.winners.length : vistos) > 1);
-    // Solo los lugares nuevos: los que ya estaban quedan, y el lector de pantalla anuncia nada más que el que llegó.
-    const nuevos = nombresDeGanadores(datos, d.winners.slice(lista.children.length, vistos));
-    lista.append(
-      ...nuevos.map((n) => {
-        const li = document.createElement("li");
-        const img = document.createElement("img");
-        img.src = avatar(n, 56);
-        img.alt = "";
-        li.append(img, n);
-        return li;
-      }),
-    );
+    // Solo los lugares nuevos: los que ya estaban quedan, y el lector de pantalla anuncia nada más que el que llegó. Cada
+    // uno en su puesto, del 1 para abajo: con premios distintos la sala los muestra del último al primero (issue #630), y
+    // el que llega va arriba de los que ya estaban.
+    ponerLugaresNuevos(lista, lugaresVistos(d.winners.length, vistos, datos.z ?? ""), (k) => nombresDeGanadores(datos, [d.winners[k] as number])[0] ?? "");
     const faltan = faltanLugares();
     const promete = !!ref && prometiendo;
     const linea = sigue?.querySelector<HTMLElement>(".espectador-sigue");
@@ -850,7 +864,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       const { showALaPar } = await import("./draw");
       const tarde = hora() >= roundTime(datos.r);
       // Con el número ya nacido no hay tarjeta: se decide cuando se sepa cuánto falta para el juego.
-      if (!tarde) show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, deAUno });
+      if (!tarde) show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, deAUno, premio: datos.z ?? "" });
       showActual = show;
       // El número: con el pedido que espera su nacimiento. Si no, como siempre, apenas nace.
       const ancla = await pedirAncla().catch(() => null);
@@ -877,7 +891,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       let grabadoEn: number | null = null;
       // Quien llega con el número ya nacido: con lugar para la cuenta, la tarjeta; si no, se pone al día sin ella.
       if (!show) {
-        show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, conTarjeta: conTarjeta(inicio - performance.now(), cuenta()), deAUno });
+        show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, conTarjeta: conTarjeta(inicio - performance.now(), cuenta()), deAUno, premio: datos.z ?? "" });
         showActual = show;
       }
       darHora({ terminaEn: inicio });

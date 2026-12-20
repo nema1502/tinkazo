@@ -37,6 +37,12 @@ export interface DatosDeGanadores {
   porPersona?: boolean;
   /** Una ronda del stand: nadie gana, salen personas. Solo cambia el título de la lista de más de seis. */
   stand?: boolean;
+  /**
+   * Con los lugares de a uno, los lugares (desde cero) que la sala ya vio (`lugaresVistos`, issue #630). Con premios
+   * distintos se ven del último al primero, así que no son siempre los primeros: cada uno va con su número de lugar, y
+   * No está con el suyo. Sin esto, todos.
+   */
+  visibles?: readonly number[];
 }
 
 /**
@@ -89,9 +95,9 @@ function nombreParaMostrar(d: DatosDeGanadores, k: number): string {
  */
 const premioDe = (d: DatosDeGanadores, k: number): string => premioDeLugarEn(d.prize, k + 1) ?? d.prize;
 
-function tarjeta(d: DatosDeGanadores, k: number): string {
+/** `varios`: hay más de un ganador a la vista. */
+function tarjeta(d: DatosDeGanadores, k: number, varios: boolean): string {
   const name = nombreParaMostrar(d, k);
-  const varios = d.winners.length > 1;
   const premio = premioDe(d, k);
   // Con varios y un premio por lugar, el lugar va delante con su rótulo («2.º premio: Termo»). Con un premio para todos, el
   // premio va una sola vez, arriba de las tarjetas (`htmlDeGanadores`), y cada una lleva su número delante del nombre:
@@ -136,23 +142,33 @@ function fila(d: DatosDeGanadores, k: number): string {
  * sin tarjeta grande, sin «Se lleva» y sin «No está».
  */
 export function htmlDeGanadores(d: DatosDeGanadores): string {
-  const n = d.winners.length;
   // Con más de ocho turnos, «Copiar el orden» va también arriba de la lista: el de abajo queda.
-  if (isTurnOrder(d.names.length, n, d.prize))
-    return htmlDeTurnos(d.names, d.winners, { avisar: true, sinSufijos: d.porPersona ?? true, copiarArriba: n > 8 });
-  // Quien tiene varias participaciones puede salir más de una vez: abajo de los ganadores, con cuáles premios.
+  if (isTurnOrder(d.names.length, d.winners.length, d.prize))
+    return htmlDeTurnos(d.names, d.winners, { avisar: true, sinSufijos: d.porPersona ?? true, copiarArriba: d.winners.length > 8 });
+  // Los lugares a la vista, de menor a mayor: cada uno con su número de lugar de verdad.
+  const ks = d.visibles
+    ? [...new Set(d.visibles)].filter((k) => k >= 0 && k < d.winners.length).sort((a, b) => a - b)
+    : d.winners.map((_, k) => k);
+  const n = ks.length;
+  const aLaVista = new Set(ks);
+  // Quien tiene varias participaciones puede salir más de una vez: abajo de los ganadores, con cuáles premios. Solo con
+  // los lugares que ya se vieron: los que faltan no se adelantan.
   const varias = salieronVariasVeces(d.names, d.winners, d.porPersona ?? true)
-    .map((v) => `<p class="again-note veces">${esc(T[getLang()].salioVarias(v.nombre, v.veces, v.puestos))}</p>`)
+    .map((v) => ({ ...v, puestos: v.puestos.filter((p) => aLaVista.has(p)) }))
+    .filter((v) => v.puestos.length > 1)
+    .map((v) => `<p class="again-note veces">${esc(T[getLang()].salioVarias(v.nombre, v.puestos.length, v.puestos))}</p>`)
     .join("");
   // «Cada quien se lleva» solo con un premio para todos: con premios por lugar, cada tarjeta o cada renglón dice el suyo.
   const porLugar = premioDeLugarEn(d.prize, 1) !== null;
   const premio =
     d.prize && !porLugar ? `<p class="winner-prize winner-lista-premio"><span>${esc(t("winnersCadaUno"))}</span> ${esc(d.prize)}</p>` : "";
-  if (!enLista(n)) return (n > 1 ? premio : "") + d.winners.map((_, k) => tarjeta(d, k)).join(" ") + varias;
+  const varios = n > 1;
+  if (!enLista(n)) return (varios ? premio : "") + ks.map((k) => tarjeta(d, k, varios)).join(" ") + varias;
+  const [primero = 0, ...resto] = ks;
   return (
-    tarjeta(d, 0) +
+    tarjeta(d, primero, varios) +
     `<h3 class="winner-lista-t" id="winner-lista-t">${esc(t(d.stand ? "standOtros" : "winnersOtros").replace("{n}", String(n - 1)))}</h3>${premio}` +
-    `<ol class="winner-lista" aria-labelledby="winner-lista-t" start="2">${d.winners.map((_, k) => (k === 0 ? "" : fila(d, k))).join("")}</ol>` +
+    `<ol class="winner-lista" aria-labelledby="winner-lista-t" start="${(resto[0] ?? 1) + 1}">${resto.map((k) => fila(d, k)).join("")}</ol>` +
     varias
   );
 }

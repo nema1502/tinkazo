@@ -362,6 +362,49 @@ describe("el celular de quien mira, con los premios de a uno", () => {
   });
 });
 
+describe("con premios distintos, del último al primero como la sala (issue #630)", () => {
+  const PREMIOS = "1.er premio: Bici, 2.º premio: Parlante, 3.er premio: Polera";
+  /** La cadena de mentira con el premio de este enlace: el celular compara lo sellado con lo que trae el enlace. */
+  const conPremios = (w: number) => async (): Promise<Registro> => {
+    const r = await cadena(w)();
+    return r.sello ? { ...r, sello: { ...r.sello, meta: PREMIOS } } : r;
+  };
+
+  it("juega el último lugar, muestra cada lugar en su puesto y el premio mayor recién al final", async () => {
+    abrir(datos({ z: PREMIOS }), { ref, releer: releerSala({ z: PREMIOS }), leer: conPremios(3) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    // El show del celular sabe el premio sellado, para jugar el mismo lugar que la sala.
+    expect(h.showALaPar).toHaveBeenCalledWith(expect.objectContaining({ premios: 3, deAUno: true, premio: PREMIOS }));
+    alTerminar?.(true);
+    // El primero que se ve es el del lugar 3, como en la sala. Nunca el del premio mayor.
+    expect(lugares()).toEqual([nombre(3, 2)]);
+    expect(resultado()).not.toContain(nombre(3, 0));
+    expect(linea()).toBe(FALTAN_2);
+    // La sala mostró el segundo show, el del lugar 2: queda arriba del 3, cada uno en su puesto.
+    mostrados = 2;
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(lugares()).toEqual([nombre(3, 1), nombre(3, 2)]);
+    expect(resultado()).not.toContain(nombre(3, 0));
+    expect(linea()).toBe(FALTA_1);
+    // Y el lugar 1 al final, arriba de todos.
+    mostrados = 3;
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
+    expect(capa().querySelector("[data-compartir]")).not.toBeNull();
+  });
+
+  it("quien escanea con dos lugares ya mostrados ve el 3 y el 2, no el 1", async () => {
+    abrir(datos({ z: PREMIOS, l: 2, f: 1 }), { ref: null, leer: conPremios(3) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    expect(lugares()).toEqual([nombre(3, 1), nombre(3, 2)]);
+    expect(resultado()).not.toContain(nombre(3, 0));
+    // Ver todos los premios los pone a todos, cada uno en su puesto.
+    verTodos()?.click();
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
+  });
+});
+
 describe("lo que sigue igual que antes", () => {
   it("con un solo ganador, todo sigue igual: el lugar, la pregunta por otro premio y Compartir, sin releer el enlace", async () => {
     const releer = releerSala();
@@ -404,7 +447,7 @@ describe("el enlace y la sala", () => {
     const cuerpo = siguiente.slice(0, siguiente.indexOf("\n}\n"));
     // Primero el lugar a la vista en la sala, después los celulares.
     expect(cuerpo).toMatch(/drawn\.revelados = revelados;\s*reveal\([^)]*\);[\s\S]*?m\.seguirLosLugares\(frozen, revelados\)/);
-    expect(draw).toContain("const lugares = deAUno ? drawn.winners.slice(0, 1) : drawn.winners;");
+    expect(draw).toContain("const lugares = primero !== null ? [drawn.winners[primero] as number] : drawn.winners;");
   });
 
   it("el tope de escrituras por enlace y el plazo para reescribirlo son los mismos que los del servicio", () => {
