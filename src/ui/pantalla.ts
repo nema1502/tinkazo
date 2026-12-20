@@ -161,7 +161,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
           })
           .join("")) +
     `</div>` +
-    `<aside class="pantalla-qr"><img alt="" /><p>${esc(t(claveDelSello("qrEnGrande", sinSello)))}</p><p class="mono">tinkazo.app</p></aside>` +
+    qrDeComprobar(faltan, sinSello) +
     `</div>` +
     `<p class="sala-pie${sinSello ? " sin-sello" : ""}">${esc(t(sinSello ? "redSinSelloEtiqueta" : turnos ? "turnsPie" : varios ? "imgPieVarios" : "pantallaPie"))}</p>` +
     `<p class="pantalla-grab" hidden></p>`;
@@ -303,10 +303,26 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   alComprobante = (e: Event): void => {
     const nuevo = (e as CustomEvent<string>).detail;
     if (nuevo && img?.isConnected && !cerrada) void pintarQr(nuevo, false);
+    // Sin el lugar del QR, el corto del comprobante nuevo se prepara igual: el último lugar lo encuentra listo.
+    else if (nuevo && !img && faltan && op.corto && !cerrada && back.isConnected) void acortar(nuevo);
   };
   document.addEventListener("tinkazo:comprobante", alComprobante);
   const link = await Promise.resolve(enlace).catch(() => "");
-  if (vuelta === 0) await pintarQr(link, true);
+  // Sin el lugar del QR (quedan lugares por mostrar) no hay nada que pintar, pero el corto se pide igual: el comprobante
+  // es el mismo en todos los lugares, y la pantalla del último lo encuentra ya hecho (`enlaceParaElQr`). Sin pedirlo acá,
+  // con el wifi lento el QR del premio mayor salía tarde y con el enlace largo, que no se lee desde las sillas (issue #641).
+  if (vuelta === 0 && img) await pintarQr(link, true);
+  else if (!img && faltan && link && op.corto && !cerrada) void acortar(link);
+}
+
+/**
+ * El lugar del QR de comprobar en la pantalla grande. El comprobante nombra a todos los ganadores: mientras quedan lugares
+ * que la sala no vio (`faltan`), no va (issue #641), como el QR de la página y Compartir (`draw.ts`). Vuelve con el último
+ * lugar, que abre la pantalla grande otra vez.
+ */
+function qrDeComprobar(faltan: boolean, sinSello: boolean): string {
+  if (faltan) return "";
+  return `<aside class="pantalla-qr"><img alt="" /><p>${esc(t(claveDelSello("qrEnGrande", sinSello)))}</p><p class="mono">tinkazo.app</p></aside>`;
 }
 
 /**

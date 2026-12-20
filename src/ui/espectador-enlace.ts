@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { pintarQr } from "./qr";
 import { contratoOficial, type ContratoOficial } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
+import { premiosDistintos } from "./orden-de-premios";
 
 /**
  * El enlace de la vista de espectador (`espectador.ts`) y su QR en la espera en grande (`espera.ts`).
@@ -81,6 +82,27 @@ export interface DatosEspectador {
 }
 
 const VERSION = 1;
+/**
+ * La versión de los enlaces que el celular tiene que mostrar del último lugar al primero, como la sala (issue #630): varios
+ * premios de a uno (`l`) y por lo menos dos distintos (`orden-de-premios.ts`). Un celular con la página de antes guardada
+ * los mostraría del primero al último, con el premio mayor antes que la sala (issue #641): esa página solo abre la versión
+ * 1, y con esta dice que el enlace llegó incompleto y pide escanear de nuevo, que trae la página de hoy.
+ *
+ * El celular no mira la versión para elegir el orden: va del último al primero con premios distintos, sea la 1 o la 2. La
+ * versión 1 la escriben también salas que ya van del último al primero (una recargada en medio del sorteo conserva la de
+ * sus enlaces), así que no dice el orden. El caso que queda afuera es el espejo: una sala abierta desde antes de que el
+ * orden del último al primero llegara al sitio (issue #630) va del primero al último, y un celular con la página de hoy le
+ * muestra primero el último lugar. Ya pasaba antes de este cambio y se termina con recargar la sala.
+ */
+const VERSION_DEL_ULTIMO_AL_PRIMERO = 2;
+
+/**
+ * La versión con la que viaja un enlace: la de siempre, salvo que el celular tenga que ir del último lugar al primero y
+ * todavía queden lugares por mostrar (`l < w`). Con todos los lugares a la vista, mostrarlos en cualquier orden no
+ * adelanta nada, y la página de antes lo abre (el QR que se pide desde Más después del último premio).
+ */
+const versionDe = (datos: DatosEspectador): number =>
+  datos.l !== undefined && datos.l < datos.w && datos.w > 1 && !!datos.z && premiosDistintos(datos.z) ? VERSION_DEL_ULTIMO_AL_PRIMERO : VERSION;
 /** Un juego que se puede nombrar en el enlace: letras, números y guiones, nada que se pueda colar en una dirección. */
 const ES_JUEGO = /^[a-z0-9-]{2,32}$/;
 const ES_ID = /^[0-9]{1,20}$/;
@@ -103,9 +125,21 @@ const deB64url = (s: string): string => {
 
 /* ------------------------------------------------------------------ el enlace */
 
-/** El enlace del espectador: esta misma página, con los datos en el fragmento. */
-export function enlaceEspectador(datos: DatosEspectador, origen = location.origin): string {
-  return `${origen}/#espectador=${aB64url(JSON.stringify({ v: VERSION, ...datos }))}`;
+/**
+ * El enlace del espectador: esta misma página, con los datos en el fragmento.
+ *
+ * `nacio` es la versión con la que nació el enlace que se reescribe: la que trae el enlace (`versionDelEnlace`, al marcar la
+ * corona y los lugares) o la anotada al mostrarlo (`EnlaceMostrado.v`, en la espera). Uno que nació en la versión 1
+ * sigue en la 1: lo armó una sala con la página de antes, que después se recargó con la de hoy en medio del sorteo, y
+ * los celulares con la página de antes que ya lo abrieron solo leen esa versión. Pasado a la 2 dejaban de recibir los
+ * lugares nuevos y la marca de que la sala ya coronó (`f`), y se quedaban esperando lo grabado. El límite que queda: esos
+ * celulares muestran los lugares del primero al último, así que con premios distintos el premio mayor les sale antes que
+ * en la sala. No hay cómo evitarlo desde la sala: recargar la página en medio de un sorteo con premios distintos, el día
+ * que cambia la versión, adelanta el premio mayor en esos celulares.
+ */
+export function enlaceEspectador(datos: DatosEspectador, origen = location.origin, nacio: number | null = null): string {
+  const v = nacio === VERSION ? VERSION : versionDe(datos);
+  return `${origen}/#espectador=${aB64url(JSON.stringify({ v, ...datos }))}`;
 }
 
 /** Los nombres de una lista sellada: los de la herramienta (`canonicalList`), sin repetidos ni saltos de línea. */
@@ -133,12 +167,24 @@ export function refDelEnlace(hash: string = location.hash): { id: string; clave:
   return m?.[2] && m[3] && m[4] ? { id: m[2], clave: m[3], n: Number(m[4]) } : null;
 }
 
+/** La versión del enlace del fragmento (1 o 2), o null si no es un enlace de espectador que esta página abre. */
+export function versionDelEnlace(hash: string): number | null {
+  const m = FRAGMENTO.exec(hash);
+  if (!m?.[1]) return null;
+  try {
+    const v = (JSON.parse(deB64url(m[1])) as { v?: unknown }).v;
+    return typeof v === "number" && (v === VERSION || v === VERSION_DEL_ULTIMO_AL_PRIMERO) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 export function datosDelEnlace(hash: string = location.hash): DatosEspectador | null {
   const m = FRAGMENTO.exec(hash);
   if (!m?.[1]) return null;
   try {
     const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown };
-    if (j.v !== VERSION) return null;
+    if (j.v !== VERSION && j.v !== VERSION_DEL_ULTIMO_AL_PRIMERO) return null;
     const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l } = j;
     if (!Number.isSafeInteger(r) || (r as number) < 1) return null;
     if (typeof g !== "string" || !ES_JUEGO.test(g)) return null;
@@ -329,27 +375,33 @@ export async function armarQrDeEspectador(capa: HTMLElement, datos: DatosEspecta
   const huella = huellaDe(ruta);
   const vistos = delSello(sello)?.enlaces ?? [];
   const sigue = (): boolean => capa.isConnected && figura.dataset.pedido === enlace;
+  // Cada enlace ya mostrado se arma con lo de ahora en la versión con la que nació (issue #641): uno de la versión 1 sigue
+  // en la 1, para los celulares con la página de antes que ya lo abrieron. Su huella también: así un QR de la página de
+  // antes con lo mismo se reconoce después de recargar, y no se arma otro ni se avisa de un juego anterior que no hubo.
+  const suyo = (e: EnlaceMostrado): string => enlaceEspectador(datos, location.origin, e.v ?? VERSION);
+  const huellaDeSuyo = (e: EnlaceMostrado): string => huellaDe(rutaDe(suyo(e)) ?? "");
 
   // Lo mismo que uno ya mostrado: ese QR.
-  const igual = vistos.find((e) => e.huella === huella);
+  const igual = vistos.find((e) => e.huella === huellaDeSuyo(e));
   // Uno a la vista que se puede reescribir: se reescriben todos los que se puedan, y el QR queda.
   const aLaVista = vistos.find((e) => e.cambia && figura.dataset.enlace === cortoDe(e));
   let corto: string | null = null;
   let quedanViejos = false;
   if (igual) {
     corto = cortoDe(igual);
-    quedanViejos = vistos.some((e) => e.huella !== huella);
+    quedanViejos = vistos.some((e) => e.huella !== huellaDeSuyo(e));
   } else if (aLaVista) {
     let todos = true;
     for (const e of vistos) {
-      const r = e.cambia ? await intentar(() => actualizarCorto({ ...e, borrar: e.permiso }, enlace)) : null;
+      const texto = suyo(e);
+      const r = e.cambia ? await intentar(() => actualizarCorto({ ...e, borrar: e.permiso }, texto)) : null;
       if (r?.ok) {
         anotarVersion(sello ?? {}, e.id, r.version, r.n);
-        if (sello) anotarQrMostrado(sello, datos.g, datos.p, { ...e, version: r.version, n: r.n, largo: r.largo, huella });
+        if (sello) anotarQrMostrado(sello, datos.g, datos.p, { ...e, version: r.version, n: r.n, largo: r.largo, huella: huellaDe(rutaDe(texto) ?? ""), v: e.v ?? VERSION });
       } else todos = false;
     }
     if (!sigue()) return null;
-    const reescrito = delSello(sello)?.enlaces.find((e) => e.id === aLaVista.id && e.huella === huella);
+    const reescrito = delSello(sello)?.enlaces.find((e) => e.id === aLaVista.id && e.huella === huellaDeSuyo(e));
     if (reescrito) {
       corto = cortoDe(reescrito);
       quedanViejos = !todos;
@@ -367,7 +419,7 @@ export async function armarQrDeEspectador(capa: HTMLElement, datos: DatosEspecta
     if (!sigue()) return null;
     corto = nuevo.corto;
     quedanViejos = vistos.length > 0;
-    if (sello) anotarQrMostrado(sello, datos.g, datos.p, { id: nuevo.id, clave: nuevo.clave, permiso: nuevo.borrar, cambia: nuevo.cambia, version: nuevo.version, largo: nuevo.largo, n: nuevo.n, huella });
+    if (sello) anotarQrMostrado(sello, datos.g, datos.p, { id: nuevo.id, clave: nuevo.clave, permiso: nuevo.borrar, cambia: nuevo.cambia, version: nuevo.version, largo: nuevo.largo, n: nuevo.n, huella, v: versionDe(datos) });
   } else if (figura.dataset.enlace !== corto) {
     if (!(await pintarQr(img, corto, ladoDelQr(innerWidth, innerHeight)))) {
       if (sigue()) ponerEstado(figura, "fallo");
