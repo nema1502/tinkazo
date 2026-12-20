@@ -231,6 +231,15 @@ describe("si una tanda no alcanza, la sala vuelve a probar mientras no se guarde
     aviso.mockRestore();
   });
 
+  it("un enlace que nació con la marca de la sala ya cuenta como marcado sin volver a leerlo (issue 621)", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", { ...ENLACE, f: 1 });
+    const releer = vi.fn(async () => null);
+    const s = seguirMarcando(SELLO, { releer, seguir: () => true, ahora: () => 0, dormir: async () => undefined });
+    expect(s.todos()).toBe(true);
+    await s.listo;
+    expect(releer).not.toHaveBeenCalled();
+  });
+
   it("un enlace que no se deja cambiar no se vuelve a probar, y la sala sabe que no todos se enteraron", async () => {
     anotarQrMostrado(SELLO, "race", "normal", ENLACE);
     anotarQrMostrado(SELLO, "race", "normal", { ...ENLACE, id: "Zz99Yy88", cambia: false });

@@ -34,6 +34,8 @@ const h = vi.hoisted(() => ({
   espectadores: false,
   corona: vi.fn(),
   todosMarcados: false,
+  coronaListo: Promise.resolve() as Promise<void>,
+  existencia: "existe" as "existe" | "ausente",
   /** El resultado de la página falla una vez al mostrarse. */
   logoFalla: false,
   entradas: [] as { listHash: string; round: number; porGrabar?: boolean }[],
@@ -45,7 +47,7 @@ vi.mock("./anchor", () => ({
   escribirError: async (status: HTMLElement, e: unknown) => {
     status.textContent = (e as Error).message;
   },
-  existenciaDelSorteo: async () => "existe",
+  existenciaDelSorteo: async () => h.existencia,
   limpiarDetalle: () => undefined,
   readDraw: async () => null,
   showTxStatus: () => undefined,
@@ -100,6 +102,11 @@ vi.mock("./history", () => ({
   },
   renderHistory: () => undefined,
   sigueSinGuardar: (listHash: string, round: number) => h.entradas.some((x) => x.listHash === listHash && x.round === round && x.porGrabar === true),
+  estadoEnMisSorteos: (listHash: string, round: number): "guardado" | "falta" | "sin-fila" => {
+    const fila = h.entradas.find((x) => x.listHash === listHash && x.round === round);
+    if (!fila) return "sin-fila";
+    return fila.porGrabar === true ? "falta" : "guardado";
+  },
 }));
 vi.mock("./espectadores-de-la-sala", async (orig) => {
   const real = await orig<typeof import("./espectadores-de-la-sala")>();
@@ -108,7 +115,7 @@ vi.mock("./espectadores-de-la-sala", async (orig) => {
 vi.mock("./corona-de-la-sala", () => ({
   seguirMarcando: (...a: unknown[]) => {
     h.corona(...a);
-    return { todos: () => h.todosMarcados, listo: Promise.resolve() };
+    return { todos: () => h.todosMarcados, listo: h.coronaListo };
   },
 }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
@@ -192,6 +199,8 @@ beforeEach(() => {
   h.espectadores = false;
   h.corona.mockReset();
   h.todosMarcados = false;
+  h.coronaListo = Promise.resolve();
+  h.existencia = "existe";
   h.logoFalla = false;
   h.entradas = [];
   location.hash = "";
@@ -614,6 +623,22 @@ describe("los huecos que quedaban (issue 573, vuelta 3)", () => {
     await new Promise((r) => setTimeout(r, 700));
     expect(document.getElementById("grab-anterior")).toBeNull();
   });
+  it("si Mis sorteos no tiene la fila (almacenamiento lleno o bloqueado), el aviso del sorteo anterior sale igual", async () => {
+    h.drawOnChain.mockRejectedValue(new Error("la red no contestó"));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    const state = await import("../state");
+    // El almacenamiento no guardó la fila: Mis sorteos no lo tiene ni por guardar ni guardado.
+    h.entradas = [];
+    state.app.frozen = { ...(state.app.frozen as object), raffleId: 8n } as never;
+    state.app.drawn = null;
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(document.getElementById("grab-anterior")).not.toBeNull());
+    expect(document.getElementById("grab-anterior")?.textContent).toContain(T.es.grabAnterior);
+  });
 });
 
 describe("con la billetera propia, pasar a otro sorteo sin guardarlo", () => {
@@ -652,5 +677,71 @@ describe("con la billetera propia, pasar a otro sorteo sin guardarlo", () => {
     d.newDraw("otraLista");
     await new Promise((r) => setTimeout(r, 300));
     expect(document.getElementById("grab-anterior")).toBeNull();
+  });
+});
+
+describe("la línea de la billetera con celulares mirando (issue 621)", () => {
+  it("se repinta cuando terminan de marcarse los enlaces: deja de decir que los celulares esperan", async () => {
+    let resolver: () => void = () => undefined;
+    h.coronaListo = new Promise<void>((r) => (resolver = r));
+    h.sesion = { address: "GAAA", aMano: true };
+    h.espectadores = true;
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabEnLaPagina));
+    await vi.waitFor(() => expect(h.corona).toHaveBeenCalledTimes(1));
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobarCelulares));
+    h.todosMarcados = true;
+    resolver();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabAprobar));
+  });
+});
+
+describe("pasar a otro sorteo con la grabación en otra cuenta o en recuperar (issue 621)", () => {
+  async function enEstado(estado: "otra-cuenta" | "recuperar"): Promise<typeof import("./draw")> {
+    if (estado === "otra-cuenta") {
+      h.espectadores = true;
+      const d = await sellarEnGrande();
+      await arrancarElShow(d);
+      h.sesion = { address: "GBBB" };
+      h.fin?.();
+      await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
+      await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+      cerrarLaGrande();
+      await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("otra-cuenta"));
+      return d;
+    }
+    h.existencia = "ausente";
+    h.drawOnChain.mockRejectedValue(new Error("HostError: Error(Contract, #1)"));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("recuperar"));
+    return d;
+  }
+
+  for (const estado of ["otra-cuenta", "recuperar"] as const) {
+    for (const [nombre, pasar] of [
+      ["Otro sorteo", (d: typeof import("./draw")) => d.newDraw("otraLista")],
+      ["Siguiente premio", (d: typeof import("./draw")) => d.siguientePremio()],
+    ] as const) {
+      it(`${nombre} con la grabación en ${estado} avisa que el sorteo anterior quedó sin guardar`, async () => {
+        const d = await enEstado(estado);
+        pasar(d);
+        await vi.waitFor(() => expect(document.getElementById("grab-anterior")?.textContent).toContain(T.es.grabAnterior));
+      });
+    }
+  }
+});
+
+describe("textos del aviso del sorteo anterior (issue 621)", () => {
+  it("el botón del aviso y el de Mis sorteos dicen lo mismo en español y en inglés", () => {
+    expect(T.es.grabAnteriorIr).toBe(T.es.pendienteGrabarBtn);
+    expect(T.en.grabAnteriorIr).toBe(T.en.pendienteGrabarBtn);
   });
 });

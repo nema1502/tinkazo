@@ -397,7 +397,17 @@ export async function enlaceQueSigueALaSala(f: Frozen, datos: DatosEspectador, l
   if (ya) return { corto: `${location.origin}/c/${ya.id}#${ya.clave}`, id: ya.id, borrar: ya.permiso };
   const nuevo = await acortarEspectador(largo).catch(() => null);
   if (nuevo?.cambia) {
-    anotarQrMostrado(f, datos.g, datos.p, { id: nuevo.id, clave: nuevo.clave, permiso: nuevo.borrar, cambia: true, version: nuevo.version, largo: nuevo.largo, n: nuevo.n, desde: ahora });
+    anotarQrMostrado(f, datos.g, datos.p, {
+      id: nuevo.id,
+      clave: nuevo.clave,
+      permiso: nuevo.borrar,
+      cambia: true,
+      version: nuevo.version,
+      largo: nuevo.largo,
+      n: nuevo.n,
+      desde: ahora,
+      ...(datos.f === 1 ? { f: 1 as const } : {}),
+    });
   }
   return nuevo;
 }

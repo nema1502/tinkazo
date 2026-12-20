@@ -92,6 +92,16 @@ describe("soltar en la página del sorteo", () => {
     document.body.dispatchEvent(evento("drop", [csv()]));
     expect(traerImagen).not.toHaveBeenCalled();
   });
+
+  it("con la pantalla grande en camino no abre Tu logo, y vuelve a abrirlo cuando el hueco se cierra", () => {
+    const a = png();
+    document.body.setAttribute("data-sala-en-camino", "");
+    document.body.dispatchEvent(evento("drop", [a]));
+    expect(traerImagen).not.toHaveBeenCalled();
+    document.body.removeAttribute("data-sala-en-camino");
+    document.body.dispatchEvent(evento("drop", [a]));
+    expect(traerImagen).toHaveBeenCalledWith(a);
+  });
 });
 
 describe("lo que no se sabe si es imagen no marca la página", () => {

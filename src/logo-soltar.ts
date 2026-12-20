@@ -1,5 +1,6 @@
 import { sorteoSinTerminar } from "./ui/logo-a-tiempo";
 import { pedirVentana, traerImagen } from "./ui/logo-ficha";
+import { TAPA_LA_SALA } from "./ui/tapa-la-sala";
 
 /**
  * Soltar o pegar una imagen en cualquier parte de la página del sorteo abre la ventana Tu logo con esa imagen. Un texto o
@@ -18,8 +19,8 @@ const esImagen = (f: File): boolean => /^image\//.test(f.type) || /\.(svg|heic|h
 /** La ventana marca la página mientras está abierta: así se sabe sin bajarla. */
 const abierta = (): boolean => html.classList.contains("lv-abierta");
 
-/** Lo que tapa la ficha: la espera, la lista en grande, el show, la cortina del número y cualquier ventana. */
-const TAPAS = ".modal-back, .game-card, .cortina, .espera, .sala, .stand-sala.grande, dialog[open]";
+/** Lo que tapa la ficha: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla grande en camino) y las ventanas. */
+const TAPAS = `${TAPA_LA_SALA}, .modal-back, dialog[open]`;
 /**
  * Si ahora se puede poner un logo: el cuadro Tu logo está en la página, nada lo tapa y el sorteo no está en marcha (se tocó
  * Sellar y todavía no salió quien gana: la espera y el show nacerían debajo de la ventana).

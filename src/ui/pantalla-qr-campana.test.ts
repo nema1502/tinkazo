@@ -155,7 +155,9 @@ describe("el QR de quien llega tarde, con lugares por mostrar (issue 627)", () =
     expect(await cortoDelPanel()).toMatchObject({ id: "Qq11Ww22" });
     expect(h.pedidos).toHaveLength(1);
     const r = await import("./espectadores-de-la-sala");
-    expect(r.delSello({ raffleId: 42n })?.enlaces).toEqual([expect.objectContaining({ id: "Qq11Ww22", cambia: true, permiso: "perm", desde: expect.any(Number) })]);
+    expect(r.delSello({ raffleId: 42n })?.enlaces).toEqual([
+      expect.objectContaining({ id: "Qq11Ww22", cambia: true, permiso: "perm", desde: expect.any(Number), f: 1 }),
+    ]);
   });
 
   it("un enlace anotado sin escrituras que le queden no se usa", async () => {

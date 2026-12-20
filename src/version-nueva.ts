@@ -1,6 +1,7 @@
 import { esDeCargaOpcional } from "./carga-opcional";
 import { onLangChange, texto } from "./idioma";
 import { avisarError } from "./errores/aviso";
+import { TAPA_LA_SALA } from "./ui/tapa-la-sala";
 
 export { cargaOpcional } from "./carga-opcional";
 
@@ -41,12 +42,10 @@ let cerrada = false;
 let esperando: MutationObserver | null = null;
 
 /**
- * Lo que va a pantalla completa por encima de la página: el estadio, la tarjeta
- * del juego, la cortina, la espera en grande, la sala y la pantalla de
- * ganadores, la sala del stand en grande y las ventanas. Con alguna a la vista
- * la cinta espera: no se mete en el show ni en lo que mira la sala.
+ * Lo que va a pantalla completa por encima de la página: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla
+ * grande en camino) y las ventanas. Con alguna a la vista la cinta espera: no se mete en el show ni en lo que mira la sala.
  */
-const CAPAS = ".modal-back, .game-card, .cortina, .espera, .sala, .stand-sala.grande, dialog[open]";
+const CAPAS = `${TAPA_LA_SALA}, .modal-back, dialog[open]`;
 
 function hayCapa(): boolean {
   return document.getElementById("stadium")?.style.display === "block" || document.querySelector(CAPAS) !== null;

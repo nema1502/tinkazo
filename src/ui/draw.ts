@@ -936,11 +936,22 @@ function esperarElToqueParaAprobar(g: PorGrabar): void {
   caja.className = "txstatus";
   caja.dataset.grabacion = "aprobar";
   caja.textContent = "";
-  let seguimiento: { todos: () => boolean } | null = null;
+  let seguimiento: { todos: () => boolean; listo: Promise<void> } | null = null;
+  let cerrado = false;
+  // La línea dice si los celulares todavía esperan el toque. Se repinta cuando terminan de marcarse los enlaces, o al
+  // cargar el seguimiento: un enlace que nació con la marca de la sala ya cuenta como marcado sin releerlo (issue 621).
+  const pintarLaLinea = (): void => {
+    if (!cerrado || !sigueEnPantalla(g) || porGrabar !== g || caja.dataset.grabacion !== "aprobar") return;
+    const celularesEsperan = hayEspectadores(g.sello) && !(seguimiento?.todos() ?? false);
+    const texto = t(celularesEsperan ? "grabAprobarCelulares" : "grabAprobar");
+    if (caja.textContent !== texto) caja.textContent = texto;
+  };
   if (hayEspectadores(g.sello)) {
     void import("./corona-de-la-sala")
       .then((m) => {
         seguimiento = m.seguirMarcando(g.sello, { seguir: () => !yaGuardados.has(g.sello) });
+        pintarLaLinea();
+        void seguimiento.listo.then(pintarLaLinea, () => undefined);
       })
       .catch(() => undefined);
   }
@@ -950,9 +961,9 @@ function esperarElToqueParaAprobar(g: PorGrabar): void {
       return;
     }
     if (porGrabar !== g || caja.dataset.grabacion !== "aprobar") return;
+    cerrado = true;
     devolverLaVoz(caja);
-    const celularesEsperan = hayEspectadores(g.sello) && !(seguimiento?.todos() ?? false);
-    caja.textContent = t(celularesEsperan ? "grabAprobarCelulares" : "grabAprobar");
+    pintarLaLinea();
     ofrecerGuardar();
     enfocarSiEstaLibre($<HTMLButtonElement>("btn-draw"));
   });
@@ -986,13 +997,14 @@ let escuchaMisSorteos = false;
 function avisarElAnteriorSinGuardar(g: PorGrabar): void {
   const vale = (): boolean => !(yaGuardados.has(g.sello) || grabandoAhora.has(g.sello) || g.sello.sinCuenta || sinGrabar());
   if (!vale()) return;
-  // Antes de ponerlo, Mis sorteos tiene que tenerlo todavía por guardar: otra pestaña, o Guardarlo ahora, pudo guardarlo
-  // mientras tanto, y el aviso hablaría de algo que ya no falta. Si Mis sorteos no baja, el aviso sale igual.
+  // Antes de ponerlo, Mis sorteos tiene que tenerlo todavía por guardar, o no tener la fila (almacenamiento lleno o
+  // bloqueado): otra pestaña, o Guardarlo ahora, pudo guardarlo mientras tanto, y el aviso hablaría de algo que ya no
+  // falta. Si Mis sorteos no baja, el aviso sale igual.
   void import("./history")
-    .then((h) => h.sigueSinGuardar(g.sello.listHash, g.sello.round))
-    .catch(() => true)
-    .then((falta) => {
-      if (falta && vale()) ponerElAvisoDelAnterior(g);
+    .then((h) => h.estadoEnMisSorteos(g.sello.listHash, g.sello.round))
+    .catch(() => "sin-fila" as const)
+    .then((estado) => {
+      if (estado !== "guardado" && vale()) ponerElAvisoDelAnterior(g);
     });
 }
 
@@ -1031,13 +1043,14 @@ function ponerElAvisoDelAnterior(g: PorGrabar): void {
   aviso.replaceChildren(texto, ir);
 }
 
-/** Mis sorteos cambió (en esta pestaña o en otra): si ya no tiene por guardar el sorteo del aviso, el aviso se va. */
+/** Mis sorteos cambió (en esta pestaña o en otra): si ya tiene guardado el sorteo del aviso, el aviso se va. */
 function mirarElAvisoDelAnterior(): void {
   const sello = selloDelAviso;
   if (!sello) return;
   void import("./history")
     .then((h) => {
-      if (selloDelAviso === sello && !h.sigueSinGuardar(sello.listHash, sello.round)) quitarElAvisoDelAnterior(sello);
+      if (selloDelAviso !== sello) return;
+      if (h.estadoEnMisSorteos(sello.listHash, sello.round) === "guardado") quitarElAvisoDelAnterior(sello);
     })
     .catch(() => undefined);
 }
@@ -2979,10 +2992,13 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   }
   // La lista sellada se guarda sin quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
   anterior = conLista ? quedan : sinGanadores();
-  // Se deja un sorteo que espera Guardar el sorteo (con la billetera propia, su toque después del anuncio, o el que no se
-  // pudo guardar): no se va callado. Al pasar, el aviso arriba de la lista dice que quedó sin guardar y lleva a Mis sorteos.
+  // Se deja un sorteo que espera Guardar el sorteo (con la billetera propia, su toque después del anuncio), o el que no se
+  // pudo guardar, ni el que quedó en otra cuenta o en recuperar (issue 621): no se va callado. Al pasar, el aviso arriba
+  // de la lista dice que quedó sin guardar y lleva a Mis sorteos.
   const grabacion = document.getElementById("grab-estado")?.dataset.grabacion;
-  const sinGuardar = porGrabar && sigueEnPantalla(porGrabar) && (grabacion === "aprobar" || grabacion === "error") ? porGrabar : null;
+  const debeAvisar =
+    grabacion === "aprobar" || grabacion === "error" || grabacion === "otra-cuenta" || grabacion === "recuperar";
+  const sinGuardar = porGrabar && sigueEnPantalla(porGrabar) && debeAvisar ? porGrabar : null;
   app.drawn = null;
   // Con "Siguiente premio", el próximo sello sugiere otro juego: seguir sorteando es seguir jugando.
   if (modo === "sinGanadores") rotarJuego();

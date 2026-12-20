@@ -102,9 +102,11 @@ const ESPERA_DEL_RELOJ_MS = 4_000;
  * Cada cuánto relee su enlace el celular que retiene su final, por si la sala ya marcó que mostró quién gana
  * (`corona-de-la-sala.ts`): 4 s y hasta 2 s más al azar, para que los celulares de la sala no pregunten juntos. Todos los
  * celulares leen el mismo enlace: pasado `MIRAR_LA_SALA_RAPIDO_MS` la pausa se duplica hasta `MIRAR_LA_SALA_MAX_MS`, y
- * pasado `MIRAR_LA_SALA_HASTA_MS` deja de leerlo (sigue mirando la cadena, que lo suelta al verlo grabado). Soltado el
- * final con esa marca, la cadena se sigue mirando para ofrecer Compartir al verlo guardado, con el mismo tope: si quien
- * organiza no lo guarda, cada celular de la sala no lee la cadena para siempre.
+ * pasado `MIRAR_LA_SALA_HASTA_MS` desde la última vez que el enlace contestó con este sorteo deja de leerlo (así una sala
+ * que retiene mucho antes del show, mientras sigue viva, no se le escapa; si deja de contestar, se corta; y sigue
+ * mirando la cadena, que lo suelta al verlo grabado). Soltado el final con esa marca, la cadena se sigue mirando para
+ * ofrecer Compartir al verlo guardado, con el mismo tope: si quien organiza no lo guarda, cada celular de la sala no lee
+ * la cadena para siempre.
  */
 export const MIRAR_LA_SALA_MS = 4_000;
 export const MIRAR_LA_SALA_AZAR_MS = 2_000;
@@ -942,12 +944,16 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         if (!ref || mirandoLaSala || coronada) return;
         mirandoLaSala = true;
         const azar = op.azar ?? Math.random;
+        // El ritmo se espacia desde que retiene; el plazo para dejar de leer cuenta desde la última vez que la sala
+        // contestó su enlace con este sorteo (issue 621): retener mucho antes del show no deja al celular sin la marca.
         let esperado = 0;
+        let sinVerLaSala = 0;
         let pausa = MIRAR_LA_SALA_MS;
-        while (!corte.signal.aborted && este === intento && esperado < MIRAR_LA_SALA_HASTA_MS) {
+        while (!corte.signal.aborted && este === intento && sinVerLaSala < MIRAR_LA_SALA_HASTA_MS) {
           if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LA_SALA_MAX_MS);
           const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
           esperado += ms;
+          sinVerLaSala += ms;
           await new Promise<void>((r) => pendientes.push(window.setTimeout(r, ms)));
           if (corte.signal.aborted || este !== intento) return;
           const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
@@ -957,6 +963,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
             probarLaCorona();
             return;
           }
+          if (nuevos && mismoSorteo(datos, nuevos)) sinVerLaSala = 0;
         }
       };
       show.jugar(

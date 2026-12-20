@@ -18,6 +18,7 @@ import { premioDelResumen, premiosEscritos } from "./premios-escritos";
 import { botonDelMomento, momentoActual } from "./momentos/momentos";
 import { numeroDe, TITULO_DE } from "./momentos/regla";
 import { lugarRecienVisto } from "./orden-de-premios";
+import { TAPA_LA_SALA } from "./tapa-la-sala";
 
 /**
  * Lo que sigue: que en cada paso se vea cuál es la acción principal.
@@ -59,8 +60,8 @@ interface Toca {
   premio: { texto: string; detalleCon: (premio: string) => string } | null;
 }
 
-/** Los textos que tapan toda la página: con uno abierto la barra se va. */
-const SUPERPUESTOS = ".modal-back, .cuenta-lista, .game-card, .cortina, .espera, .sala, .stand-sala.grande";
+/** Lo que tapa toda la página: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla grande en camino) y lo suyo. */
+const SUPERPUESTOS = `${TAPA_LA_SALA}, .modal-back, .cuenta-lista`;
 
 let segundos: () => number = () => 0;
 let listo = false;

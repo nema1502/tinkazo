@@ -54,7 +54,7 @@ import { app, hayCadenaEnElShow, paceSeconds } from "../state";
 import { t } from "../i18n";
 import { ponerEtiquetas } from "../equipos/etiquetas";
 import type { Registro } from "../protocol/verificacion";
-import { abrirEspectador, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
+import { abrirEspectador, enlaceEspectador, MIRAR_LA_SALA_HASTA_MS, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 import { LARGA_IGUAL_TRAS_MS, horaDeLaTarjeta, juegoDelCelular, segundosDelJuego } from "./espectador-regla";
 import { juegoTrasLaLlegada } from "../arranque-del-show";
 
@@ -440,8 +440,9 @@ describe("la sala que guarda con el toque de quien organiza, después del anunci
     expect(capa().textContent).toContain(t("espNoCoincide"));
   });
 
-  it("relee su enlace cada 4 a 6 s los primeros dos minutos, después más espaciado, y a los quince minutos deja de leerlo", async () => {
-    const releer = vi.fn(async () => ({ ruta: ruta(datos()), n: 1, version: '"1"', cambia: true }));
+  it("deja de leer su enlace quince minutos después de la última vez que la sala contestó", async () => {
+    let viva = true;
+    const releer = vi.fn(async () => (viva ? { ruta: ruta(datos()), n: 1, version: '"1"', cambia: true } : null));
     abrir(datos(), { ref, releer, leer: async () => registro() });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     const antes = releer.mock.calls.length;
@@ -453,12 +454,37 @@ describe("la sala que guarda con el toque de quien organiza, después del anunci
     await vi.advanceTimersByTimeAsync(2 * 60_000);
     // Los dos minutos que siguen, con la pausa que crece hasta un minuto: unas pocas lecturas.
     expect(releer.mock.calls.length - antes - rapido).toBeLessThanOrEqual(5);
-    await vi.advanceTimersByTimeAsync(14 * 60_000);
+    // Mientras la sala sigue contestando, sigue leyendo pasado el tope de quince minutos.
+    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS);
+    const vivas = releer.mock.calls.length;
+    expect(vivas).toBeGreaterThan(antes + rapido + 10);
+    // La sala deja de contestar: a los quince minutos de la última lectura deja de leerlo.
+    viva = false;
+    await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS + 2 * 60_000);
     const alTope = releer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     expect(releer.mock.calls.length).toBe(alTope);
-    expect(alTope - antes).toBeLessThanOrEqual(50);
     expect(h.soltar).not.toHaveBeenCalled();
+  });
+
+  it("si la sala marca después de mucho rato, el celular que retiene sigue leyendo su enlace y suelta el final (issue 621)", async () => {
+    const MARCA = NACE + 22 * 60_000;
+    const releer = vi.fn(async () => {
+      const marco = Date.now() >= MARCA;
+      return { ruta: ruta(datos(marco ? { f: 1 } : {})), n: marco ? 2 : 1, version: marco ? '"2"' : '"1"', cambia: true };
+    });
+    abrir(datos(), { ref, releer, leer: async () => registro() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    jugado?.avisos.alRetener?.();
+    // Más de quince minutos reteniendo y la sala todavía no marcó: sigue leyendo porque su enlace contesta.
+    await vi.advanceTimersByTimeAsync(16 * 60_000);
+    const lecturas = releer.mock.calls.length;
+    expect(lecturas).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(releer.mock.calls.length).toBeGreaterThan(lecturas);
+    // La sala marca a los 22 minutos; el celular lo lee y suelta su final.
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(h.soltar).toHaveBeenCalledTimes(1);
   });
 
   it("la marca sola no alcanza: sin ver en la cadena el sello de esta lista, no suelta nada", async () => {
