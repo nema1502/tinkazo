@@ -245,13 +245,16 @@ if (typeof document !== "undefined") {
       cuentaDeLaSesion = cuenta;
       if (cuenta !== leyendoConCalma) generacion++;
       otraLecturaDesde = 0;
+      lecturasSinServir = 0;
     }
   });
   // Volver a la pestaña o a la conexión: lo que decía que faltaba algo pudo cambiar afuera (otra pestaña, otro aparato). Se
   // borra y se vuelve a leer con la página quieta. Lo que decía lista sigue valiendo hasta que venza.
   const alVolver = (): void => {
-    // Solo si la página quieta ya está leyendo para el toque (`mantenerAlDia` armó su reloj).
-    if (relectura === undefined || document.visibilityState === "hidden") return;
+    if (document.visibilityState === "hidden") return;
+    // Si la página quieta ya leyó para el toque o tiene su reloj armado (`mantenerAlDia`). Lo leído sin lista para sellar, sin
+    // reloj, también se mira: si no, lo que decía que faltaba un paso seguiría valiendo hasta vencer.
+    if (relectura === undefined && leidaConCalma === null) return;
     if (leidaConCalma !== null && !estaLista(leidaConCalma.estado)) olvidarLoLeido();
     adelantarLoDelSello();
   };
@@ -276,15 +279,28 @@ let leidaConCalma: { cuenta: string; estado: EstadoOficial; desde: number } | nu
 let leyendoConCalma: string | null = null;
 /** Sube con cada aviso que deja vieja una lectura en vuelo: al volver, esa lectura no se guarda. */
 let generacion = 0;
+/** La `generacion` que dejó el toque al usar lo leído: una lectura que el toque dejó vieja no lanza otra al volver. */
+let generacionDelToque = -1;
 /** Las piezas del paso ya se pidieron con la página quieta (si la descarga falla, se vuelve a pedir en la llamada siguiente). */
 let piezasPedidas = false;
 /** Lo que vale una lectura hecha con la página quieta para el toque de Sellar. */
 export const VIDA_DE_LO_LEIDO_MS = 60_000;
 /** Cada cuánto se mira, con la pestaña a la vista, si hay que volver a leer: se vuelve a leer pasada la mitad de la vida. */
 export const CADA_RELECTURA_MS = 20_000;
-/** Una lectura que no supo nada que le sirva al toque se vuelve a probar recién pasado esto: no se pregunta en cada pintada. */
+/**
+ * Una lectura que no supo nada que le sirva al toque se vuelve a probar recién pasado esto: no se pregunta en cada pintada. Cada
+ * lectura seguida que no sirve dobla la pausa, hasta `OTRA_LECTURA_TOPE_MS`: una cuenta que tarda en prepararse no le pregunta al
+ * proveedor cada 20 segundos mientras la página sigue abierta.
+ */
 const OTRA_LECTURA_MS = 20_000;
+export const OTRA_LECTURA_TOPE_MS = 5 * 60_000;
 let otraLecturaDesde = 0;
+/** Lecturas seguidas que no le sirvieron al toque. Vuelve a cero con una que sirve, con un cambio de cuenta o con un aviso. */
+let lecturasSinServir = 0;
+const pausaTrasNoServir = (): number => {
+  lecturasSinServir++;
+  return Math.min(OTRA_LECTURA_MS * 2 ** (lecturasSinServir - 1), OTRA_LECTURA_TOPE_MS);
+};
 /** El reloj que mantiene al día lo leído con la página quieta. */
 let relectura: ReturnType<typeof setInterval> | undefined;
 /** La billetera cuyos avisos de cambio de la cuenta ya se escuchan. */
@@ -301,6 +317,7 @@ function olvidarLoLeido(): void {
   leidaConCalma = null;
   generacion++;
   otraLecturaDesde = 0;
+  lecturasSinServir = 0;
 }
 
 /** Escucha, una vez por billetera, el aviso de otra pestaña de que la cuenta cambió: lo leído se borra y se vuelve a leer. */
@@ -376,18 +393,21 @@ export function adelantarLoDelSello(): void {
         (e) => {
           // Si mientras se leía entró otra cuenta o llegó un aviso de cambio, lo leído ya no vale: se vuelve a leer.
           if (desdeGeneracion !== generacion || billetera()?.address !== cuenta) {
-            descartada = true;
+            // La dejó vieja el toque, que ya usó lo leído: desde acá la cuenta es del toque y no se vuelve a leer por debajo.
+            descartada = generacion !== generacionDelToque;
             return;
           }
-          if (leSirveAlToque(e)) leidaConCalma = { cuenta, estado: e, desde: Date.now() };
-          else {
+          if (leSirveAlToque(e)) {
+            leidaConCalma = { cuenta, estado: e, desde: Date.now() };
+            lecturasSinServir = 0;
+          } else {
             // Lo de antes ya no dice lo de ahora: el toque lee como siempre.
             if (leidaConCalma?.cuenta === cuenta) leidaConCalma = null;
-            otraLecturaDesde = Date.now() + OTRA_LECTURA_MS;
+            otraLecturaDesde = Date.now() + pausaTrasNoServir();
           }
         },
         () => {
-          if (desdeGeneracion === generacion) otraLecturaDesde = Date.now() + OTRA_LECTURA_MS;
+          if (desdeGeneracion === generacion) otraLecturaDesde = Date.now() + pausaTrasNoServir();
         },
       )
       .finally(() => {
@@ -406,7 +426,10 @@ export function adelantarLoDelSello(): void {
 function tomarLoLeidoConCalma(w: BilleteraOficial): EstadoOficial | null {
   const l = leidaConCalma;
   if (!l || !w.address || l.cuenta !== w.address || Date.now() - l.desde >= VIDA_DE_LO_LEIDO_MS) return null;
-  if (!estaLista(l.estado)) olvidarLoLeido();
+  if (!estaLista(l.estado)) {
+    olvidarLoLeido();
+    generacionDelToque = generacion;
+  }
   return l.estado;
 }
 

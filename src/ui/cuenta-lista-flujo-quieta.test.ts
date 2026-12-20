@@ -376,3 +376,66 @@ describe("donde no hace falta, no se baja ni se lee nada", () => {
     expect(h.pedidas).toEqual([]);
   });
 });
+
+/**
+ * Lo leído no queda viejo ni se lee por debajo del toque (#576): volver a la pestaña borra lo que decía que faltaba un paso aunque
+ * no haya lista armada, la lectura que el toque dejó vieja no lanza otra mientras el paso está abierto, y una cuenta que tarda en
+ * prepararse no se lee cada 20 segundos sin fin.
+ */
+describe("lo leído no queda viejo ni se lee por debajo del toque", () => {
+  /** Lo que hace la página con las respuestas corre en las vueltas que siguen. */
+  const vueltas = async (): Promise<void> => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+
+  it("sin lista para sellar, volver a la pestaña borra lo que decía que faltaba un paso: el toque no abre el paso con algo viejo", async () => {
+    conLista(1);
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    // En otro aparato protegió la cuenta, y vuelve a esta pestaña.
+    h.estado.mockResolvedValue({ ...TODO });
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vueltas();
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.abrir).not.toHaveBeenCalled();
+  });
+
+  it("la lectura en vuelo que el toque dejó vieja no lanza otra por debajo del paso", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(1);
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    // Pasó la mitad de la vida de lo leído: la pintada siguiente lo vuelve a leer, y esa lectura tarda.
+    await vi.advanceTimersByTimeAsync(f.VIDA_DE_LO_LEIDO_MS / 2 + 1_000);
+    let soltar: (v: unknown) => void = () => undefined;
+    h.estado.mockImplementationOnce(() => new Promise((r) => (soltar = r)));
+    f.adelantarLoDelSello();
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    // El toque abre el paso con lo leído, que todavía vale.
+    h.abrir.mockImplementation(() => new Promise(() => undefined));
+    void f.cuentaListaParaGrabar("sello");
+    await vi.waitFor(() => expect(h.abrir).toHaveBeenCalledTimes(1));
+    // La lectura de antes vuelve con el paso abierto: no se guarda ni lanza otra.
+    soltar({ ...TODO, proteccion: "falta" });
+    await vueltas();
+    await vi.dynamicImportSettled();
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("una cuenta que tarda en prepararse se vuelve a leer cada vez más espaciado, no cada 20 segundos", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(2);
+    h.estado.mockResolvedValue({ ...TODO, activacion: "preparando" });
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    // Cada 40 segundos serían treinta lecturas en veinte minutos. Espaciadas hasta cinco minutos, menos de diez.
+    expect(h.estado.mock.calls.length).toBeLessThanOrEqual(10);
+    expect(h.estado.mock.calls.length).toBeGreaterThan(2);
+    vi.useRealTimers();
+  });
+});
