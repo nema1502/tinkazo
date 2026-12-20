@@ -39,11 +39,15 @@ describe("el pliegue del resultado", () => {
 
   it("la línea de debajo de Cambiar lista es para el lector de pantalla: no suma palabras a la vista (issue 624)", () => {
     // El resultado con Más abierto tiene tope de palabras (docs/ux.md): la línea se lee con el botón, no en la pantalla.
+    // Issue 644: corta y a la vista, con cuenta en Prueba daba 27, por encima del tope de 25.
     const linea = new DOMParser().parseFromString(html, "text/html").getElementById("again-nueva-dice");
     expect(linea?.classList.contains("sr-only")).toBe(true);
     // Ni una regla de la ficha que le devuelva tamaño o lugar a la vista.
     const css = readFileSync(join(process.cwd(), "src/ficha.css"), "utf8");
     expect(css).not.toContain("#again-nueva-dice");
+    // Quién queda afuera con Otro premio también es para el lector: a la vista pasaba el tope de palabras del resultado.
+    const afuera = new DOMParser().parseFromString(html, "text/html").getElementById("again-afuera");
+    expect(afuera?.classList.contains("sr-only")).toBe(true);
   });
 
   it("el título del pliegue está en español y en inglés", () => {

@@ -328,6 +328,93 @@ describe("Cambiar la lista", () => {
     expect(devolver().style.display).toBe("none");
   });
 
+  it("en el celular no abre el teclado: el foco va a Sellar y no al cuadro (#644)", async () => {
+    const { newDraw } = await import("./draw");
+    // Una pantalla táctil: el foco en el cuadro abriría el teclado, que tapa la nota y Sellar.
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      newDraw("otraLista");
+      expect(document.activeElement).not.toBe(cuadro());
+      expect(document.activeElement).toBe(document.getElementById("btn-freeze"));
+      // La lista y la nota quedan como siempre: solo cambia dónde va el foco.
+      expect(cuadro().value).toBe("Ana\nNora\nMesa 4\n");
+      expect(nota().style.display).toBe("block");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("en el celular, el botón con el foco lleva atada la nota: el lector de pantalla oye quiénes salieron (#644)", async () => {
+    const tecla = document.getElementById("btn-freeze") as HTMLButtonElement;
+    tecla.setAttribute("aria-describedby", "sellar-resumen");
+    const { newDraw, devolverALaLista } = await import("./draw");
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      newDraw("otraLista");
+      expect(document.activeElement).toBe(tecla);
+      // Lo que ya lo describía sigue, y se suma la nota.
+      expect(tecla.getAttribute("aria-describedby")).toBe("sellar-resumen again-note");
+      // Con la nota escondida, la suelta: el lector no dice una nota que ya no está.
+      devolverALaLista();
+      expect(nota().style.display).toBe("none");
+      expect(tecla.getAttribute("aria-describedby")).toBe("sellar-resumen");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("en el celular, Empezar con otra lista suelta la nota y el foco va a Pegar lista, no al cuadro que abre el teclado (#644)", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<button id="btn-pegar"></button>');
+    const tecla = document.getElementById("btn-freeze") as HTMLButtonElement;
+    const { newDraw, empezarConOtraLista } = await import("./draw");
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      newDraw("otraLista");
+      expect(tecla.getAttribute("aria-describedby")).toBe("again-note");
+      empezarConOtraLista();
+      expect(document.activeElement).toBe(document.getElementById("btn-pegar"));
+      expect(tecla.hasAttribute("aria-describedby")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("Recuperar la lista anterior deja el foco en Sellar con la nota atada: el lector oye otra vez quiénes salieron (#644)", async () => {
+    const tecla = document.getElementById("btn-freeze") as HTMLButtonElement;
+    const { newDraw, empezarConOtraLista, recuperarLista } = await import("./draw");
+    newDraw("otraLista");
+    empezarConOtraLista();
+    expect(tecla.hasAttribute("aria-describedby")).toBe(false);
+    recuperarLista();
+    expect(nota().style.display).toBe("block");
+    expect(document.activeElement).toBe(tecla);
+    expect(tecla.getAttribute("aria-describedby")).toBe("again-note");
+    // Con la nota escondida otra vez, la suelta.
+    const { devolverALaLista } = await import("./draw");
+    devolverALaLista();
+    expect(tecla.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("con teclado, el botón de Sellar no lleva la nota: la lleva el cuadro, que tiene el foco", async () => {
+    const { newDraw } = await import("./draw");
+    newDraw("otraLista");
+    expect(document.getElementById("btn-freeze")?.hasAttribute("aria-describedby")).toBe(false);
+    expect(cuadro().getAttribute("aria-describedby")).toBe("again-note");
+  });
+
+  it("en el celular, si todavía no se puede sellar, el foco va a Pegar lista (#644)", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<button id="btn-pegar"></button>');
+    (document.getElementById("btn-freeze") as HTMLButtonElement).disabled = true;
+    const { newDraw } = await import("./draw");
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      newDraw("otraLista");
+      expect(document.activeElement).toBe(document.getElementById("btn-pegar"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("con Otro premio no se ofrece devolver a nadie", async () => {
     const { newDraw } = await import("./draw");
     newDraw("sinGanadores");

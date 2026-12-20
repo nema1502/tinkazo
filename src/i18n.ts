@@ -132,6 +132,10 @@ export interface Dict {
   devolverA: (nombres: string[]) => string;
   /** Issue 624: el nombre de Sacar de la lista, como el de Devolver a la lista: lo que dice el botón y a quiénes saca. */
   sacarA: (nombres: string[]) => string;
+  /** Issue 644: para el lector de pantalla, a quiénes volvió a poner en la lista el botón Devolver a la lista. */
+  devueltosALaLista: (nombres: string[]) => string;
+  /** Issue 644: arriba del cuadro, una lista pegada después de escribir se sumó a la que dejó Cambiar lista, y cómo usar solo la nueva. */
+  sumadosALaQueQuedo: (n: number, equipos?: boolean) => string;
   /** Issue #102: el lugar que la sala acaba de ver, cuando el sello trajo varios ("Lugar 2 de 5"). */
   lugarDe: (n: number, total: number) => string;
   /** Issue #102: la verdad a la sala en el resultado: los lugares no se eligen después del número. */
@@ -1396,10 +1400,15 @@ export const T: Record<Lang, Dict> = {
     againNuevaDice: "Volvés a la lista sin quienes ya ganaron",
     againNuevaDiceVacia: "Empezás con la lista vacía",
     // Issue 624: después de Cambiar lista, una lista de dos nombres o más pegada o subida sin tocar nada reemplaza a la de
-    // quienes quedaban. Lo dice una línea junto al cuadro, con la vuelta atrás.
-    listaNuevaUsada: "Se usó la lista nueva",
+    // quienes quedaban. Lo dice una línea junto al cuadro, con la vuelta atrás. Issue 644: dice también qué pasó con la anterior.
+    listaNuevaUsada: "Se usó la lista nueva en lugar de la anterior",
     recuperarAnterior: "Recuperar la anterior",
     empezarOtraLista: "Empezar con otra lista",
+    // Issue 644: lo que oye el lector de pantalla al tocar Devolver a la lista y Empezar con otra lista.
+    devueltosALaLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} volvió a la lista.` : `${hastaTres("es", nombres)} volvieron a la lista.`),
+    otraListaVacia: "La lista quedó vacía para empezar otra. Para volver a la de antes, tocá Recuperar la lista anterior.",
+    // Issue 644: pegar una lista después de escribir algo la suma a la que dejó Cambiar lista, y el aviso lo dice.
+    sumadosALaQueQuedo: (n, eq = cuadroEsDeEquipos()) => `Se sumaron ${n} ${eq ? "equipos a los que" : "nombres a quienes"} quedaban. Para usar solo la lista nueva, tocá Empezar con otra lista y volvé a pegarla.`,
     switchToLiveCorto: "Oficial",
     yaGanaronSalieron: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} salieron de la lista.` : nombres.length === 1 ? `${nombres[0]} salió de la lista.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} salieron de la lista.`),
     devolverA: (nombres) => `Devolver a la lista: ${hastaTres("es", nombres)}`,
@@ -4889,9 +4898,12 @@ export const T: Record<Lang, Dict> = {
     againNuevaTipVacia: "You start with an empty list",
     againNuevaDice: "Back to the list without those who already won",
     againNuevaDiceVacia: "You start with an empty list",
-    listaNuevaUsada: "Using the new list",
+    listaNuevaUsada: "Using the new list instead of the previous one",
     recuperarAnterior: "Bring back the previous one",
     empezarOtraLista: "Start with another list",
+    devueltosALaLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} is back on the list.` : `${hastaTres("en", nombres)} are back on the list.`),
+    otraListaVacia: "The list is empty to start another one. To go back, tap Bring back the previous list.",
+    sumadosALaQueQuedo: (n, eq = cuadroEsDeEquipos()) => `Added ${n} ${eq ? "teams" : "names"} to those still on the list. To use only the new list, tap Start with another list and paste it again.`,
     switchToLiveCorto: "Live",
     yaGanaronSalieron: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} are off the list.` : nombres.length === 1 ? `${nombres[0]} is off the list.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} are off the list.`),
     devolverA: (nombres) => `Put back on the list: ${hastaTres("en", nombres)}`,

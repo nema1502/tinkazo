@@ -36,6 +36,7 @@ import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo,
 import { listaVinoDeLuma, setList } from "./participants";
 import { anotarQuienesGanaron, cuentaParaYaGanaron, olvidarQuienesGanaron } from "./ya-ganaron";
 import { alSoltarElCambio, mostrarListaNueva, quedoDeCambiarLaLista, sinSoltarElCambio } from "./lista-nueva";
+import { decirElCambio, enfocarConLaNota, enfocarTrasCambiar, enfocarTrasEmpezar, soltarLaNota } from "./tras-cambiar";
 import { CARD_SECONDS, type GameCard, showGameCard } from "./gamecard";
 import { actualizarPaso, verError } from "./siguiente";
 import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
@@ -2780,7 +2781,8 @@ function showAgain(): HTMLButtonElement {
   linea.classList.toggle("sr-only", !explica);
   if (explica) linea.dataset.ico = "info";
   else delete linea.dataset.ico;
-  // Issue 624: Otro premio dice quién queda afuera, a la vista. Solo cuando hay otro premio y ya se vieron todos los lugares.
+  // Issue 624: Otro premio dice quién queda afuera, para el lector de pantalla y atado al botón (a la vista pasaba el tope de
+  // palabras del resultado, docs/ux.md). Solo cuando hay otro premio y ya se vieron todos los lugares.
   // Issue 624: con el resultado cerrado (se vieron todos los lugares), quienes ganaron quedan anotados para la línea de junto
   // al cuadro: una recarga o volver a pegar la lista después de ir a Mis sorteos ya no los trae sin aviso. No en un reparto
   // entero (nadie gana), con el resultado en duda ni en el stand, y nunca en la demo o el ensayo (`anotarQuienesGanaron`).
@@ -3078,9 +3080,8 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
       devolver.cuadro = cuadro.value;
       registrarElCambio(devolver);
     }
-    cuadro.focus({ preventScroll: true });
-    const fin = cuadro.value.length;
-    cuadro.setSelectionRange(fin, fin);
+    // Issue 644: en el celular el foco no va al cuadro, que abre el teclado y tapa la nota y Sellar.
+    enfocarTrasCambiar(cuadro);
   } else $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
   actualizarPaso();
 }
@@ -3208,8 +3209,12 @@ export function devolverALaLista(): void {
   setList(lista.join("\n"));
   if (sinTocar) ponerCuantosGanan(d.ganadores);
   $("again-note").style.display = "none";
+  soltarLaNota();
   mostrarLosBotonesDelCambio(false);
-  $<HTMLButtonElement>("btn-freeze").focus({ preventScroll: true });
+  // Issue 644: el foco va a Sellar, o con la herramienta por momentos a lo que sigue en la lista, y el lector de pantalla oye a
+  // quiénes volvieron.
+  enfocarConLaNota();
+  decirElCambio(T[getLang()].devueltosALaLista(d.dichos));
 }
 
 /**
@@ -3222,7 +3227,10 @@ export function empezarConOtraLista(): void {
   // Lo apartado se queda para Recuperar la lista anterior.
   sinSoltarElCambio(() => setList(""));
   $("btn-recuperar").style.display = "";
-  $<HTMLTextAreaElement>("ta").focus({ preventScroll: true });
+  // Issue 644: en el celular el foco no va al cuadro, que abre el teclado y tapa Recuperar la lista anterior.
+  enfocarTrasEmpezar($<HTMLTextAreaElement>("ta"));
+  // Issue 644: el lector de pantalla oye que la lista quedó vacía y cómo volver a la de antes.
+  decirElCambio(t("otraListaVacia"));
 }
 
 /**
@@ -3237,6 +3245,7 @@ function apartarLoDeCambiar(): void {
   devolver = null;
   quedoDeCambiarLaLista(null);
   $("again-note").style.display = "none";
+  soltarLaNota();
   mostrarLosBotonesDelCambio(false);
   if (cuadro.getAttribute("aria-describedby") === "again-note") cuadro.removeAttribute("aria-describedby");
   // Solo si quien organiza no lo cambió después de Cambiar lista.
@@ -3268,7 +3277,9 @@ export function recuperarLista(): void {
       mostrarLosBotonesDelCambio(true);
       registrarElCambio(d);
     }
-    $("btn-freeze").focus({ preventScroll: true });
+    // Issue 644: lo que recibe el foco (Sellar, o con la herramienta por momentos lo que sigue en la lista) lleva atada la nota
+    // que volvió, así el lector la oye con el foco ahí.
+    enfocarConLaNota();
     return;
   }
   if (!anterior.length) return;

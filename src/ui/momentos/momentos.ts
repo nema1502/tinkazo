@@ -1022,6 +1022,20 @@ export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): bool
   };
   document.addEventListener("tinkazo:premios-no-entran", alNoEntrar);
   quitar.push(() => document.removeEventListener("tinkazo:premios-no-entran", alNoEntrar));
+  // Issue 644: si al tocar Sellar la línea de quienes ya ganaron está en la lista, que no se ve en todo listo
+  // (`../participants.ts`, `faltaDecirQuienesYaGanaron`), se va a la lista: se ve antes del sello, nunca después. El anuncio
+  // de llegada suma la línea: el lector de pantalla oye por qué volvió y no solo dónde está.
+  const alYaGanaron = (e: Event): void => {
+    if (!armado) return;
+    const antes = actual;
+    irAlMomento("lista");
+    const dice = (e as CustomEvent<{ texto?: string } | null>).detail?.texto ?? "";
+    const aviso = document.getElementById("sig-aviso");
+    // Solo si llegó recién (`llegar` acaba de escribir el anuncio): si no, se sumaría a un anuncio viejo.
+    if (dice && aviso && antes !== "lista" && actual === "lista") aviso.textContent = `${aviso.textContent ?? ""} ${dice}`.trim();
+  };
+  document.addEventListener("tinkazo:ya-ganaron-escondida", alYaGanaron);
+  quitar.push(() => document.removeEventListener("tinkazo:ya-ganaron-escondida", alYaGanaron));
   // El atrás (y el adelante) del navegador: el momento de esa entrada. La entrada de antes del primer Seguir lo guarda al
   // tocar Seguir (`irAlMomento`). Una entrada sin momento con la dirección de la herramienta es volver a ella desde otra
   // pestaña (el enlace Sortear de Mis sorteos): el momento queda donde estaba. El salto a la lista (`#ta`) lleva a la lista.

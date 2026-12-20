@@ -332,6 +332,23 @@ describe("tocar Sellar antes de dejar de teclear", () => {
     expect(p.faltaDecirQuienesYaGanaron()).toBe(false);
   });
 
+  it("ese toque lleva la línea a la vista: con la tecla pegada abajo podía quedar fuera de la pantalla (#644)", async () => {
+    const { p, yg } = await montar();
+    yg.anotarQuienesGanaron([["Ana Rojas", "Ana Rojas"]]);
+    const llevar = vi.fn();
+    $("ya-ganaron").scrollIntoView = llevar;
+    ta().focus();
+    ta().value = "Beto Paz\nAna Rojas";
+    ta().dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    expect(llevar).not.toHaveBeenCalled();
+    expect(p.faltaDecirQuienesYaGanaron()).toBe(true);
+    expect(llevar).toHaveBeenCalledTimes(1);
+    expect(llevar.mock.calls[0]?.[0]).toMatchObject({ block: "center" });
+    // Ya estaba a la vista: el toque siguiente sella y no mueve la página.
+    expect(p.faltaDecirQuienesYaGanaron()).toBe(false);
+    expect(llevar).toHaveBeenCalledTimes(1);
+  });
+
   it("sin nadie que ya ganó en la lista, el toque sella como siempre", async () => {
     const { p, yg } = await montar();
     yg.anotarQuienesGanaron([["Ana Rojas", "Ana Rojas"]]);

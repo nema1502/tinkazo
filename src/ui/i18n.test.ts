@@ -89,10 +89,31 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
   });
 
   it("pegar una lista nueva después de Cambiar lista lo dice, con la vuelta atrás", () => {
-    expect(T.es.listaNuevaUsada).toBe("Se usó la lista nueva");
-    expect(T.en.listaNuevaUsada).toBe("Using the new list");
+    // Dice también qué pasó con la lista de antes (#644).
+    expect(T.es.listaNuevaUsada).toBe("Se usó la lista nueva en lugar de la anterior");
+    expect(T.en.listaNuevaUsada).toBe("Using the new list instead of the previous one");
     expect(T.es.recuperarAnterior).toBe("Recuperar la anterior");
     expect(T.en.recuperarAnterior).toBe("Bring back the previous one");
+  });
+
+  it("lo que oye el lector al devolver a la lista o empezar con otra, y el aviso de una lista que se sumó, en los dos idiomas (#644)", () => {
+    expect(T.es.devueltosALaLista(["Beto"])).toBe("Beto volvió a la lista.");
+    expect(T.es.devueltosALaLista(["Beto", "Mesa 5"])).toBe("Beto y Mesa 5 volvieron a la lista.");
+    expect(T.es.devueltosALaLista(["Ana", "Beto", "Carla", "Dora", "Eva"])).toBe("Ana, Beto, Carla y 2 más volvieron a la lista.");
+    expect(T.en.devueltosALaLista(["Beto"])).toBe("Beto is back on the list.");
+    expect(T.en.devueltosALaLista(["Beto", "Mesa 5"])).toBe("Beto and Mesa 5 are back on the list.");
+    expect(T.es.otraListaVacia).toBe("La lista quedó vacía para empezar otra. Para volver a la de antes, tocá Recuperar la lista anterior.");
+    expect(T.en.otraListaVacia).toBe("The list is empty to start another one. To go back, tap Bring back the previous list.");
+    // Nombra el botón que deja usar solo la lista nueva, con lo que dice el botón.
+    expect(T.es.sumadosALaQueQuedo(2)).toContain(T.es.empezarOtraLista as string);
+    expect(T.en.sumadosALaQueQuedo(2)).toContain(T.en.empezarOtraLista as string);
+    expect(T.es.otraListaVacia).toContain(T.es.recuperarLista as string);
+    expect(T.en.otraListaVacia).toContain(T.en.recuperarLista as string);
+    // Con un cuadro de equipos, dice equipos, como la nota de quiénes salieron.
+    expect(T.es.sumadosALaQueQuedo(3, false)).toMatch(/^Se sumaron 3 nombres a quienes quedaban\./);
+    expect(T.es.sumadosALaQueQuedo(3, true)).toMatch(/^Se sumaron 3 equipos a los que quedaban\./);
+    expect(T.en.sumadosALaQueQuedo(3, false)).toMatch(/^Added 3 names to those still on the list\./);
+    expect(T.en.sumadosALaQueQuedo(3, true)).toMatch(/^Added 3 teams to those still on the list\./);
   });
 
   it("el mensaje para quien salió dice entre cuántas personas, en los dos idiomas", () => {
