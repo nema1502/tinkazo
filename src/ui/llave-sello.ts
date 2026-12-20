@@ -46,6 +46,7 @@ import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
 import { ETIQUETA_PROPIA, anotarToqueQueEspera, enElMomento, ingresoPropioEn, seEstaArmandoLaLista } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
+import { correoSinLlave } from "../ingreso/piloto-cuenta";
 import { clavePersona, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
 import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
@@ -763,6 +764,8 @@ function ofrecerConCalma(lp: LlaveDeLaPagina, btn: HTMLButtonElement): void {
   const red = network.name === "mainnet" ? "mainnet" : "testnet";
   const quieta = (): boolean => !selloEnCurso && !enElMomento() && !seEstaArmandoLaLista() && !document.querySelector(".modal-back") && !porElProveedor(red);
   if (quien === null || ofrecidoConCalma?.has(quien) || !quieta()) return;
+  // Con el piloto de la cuenta (#662), quien entró con el correo no ve la llave: la llave pide Google.
+  if (correoSinLlave(currentSession()?.label)) return;
   // Con la portada a la vista no se ofrece: espera a que se abra la herramienta, y ahí la tecla se vuelve a pintar.
   if (document.body.dataset.vista !== "app") return repintarAlAbrirLaHerramienta();
   (ofrecidoConCalma ??= new Set()).add(quien);
@@ -1517,7 +1520,7 @@ export function llaveEnElPanel(cuerpo: HTMLElement): void {
   if (!lp) return;
   if (!lp.cuentaDeEsteAparato()) {
     const datos = datosDeLaPagina();
-    if (datos && cache.aparato && seOfreceEnTuCuenta(datosDelCamino(datos))) ofrecerEnElPanel(cuerpo, lp, cache.aparato);
+    if (datos && cache.aparato && seOfreceEnTuCuenta(datosDelCamino(datos)) && !correoSinLlave(currentSession()?.label)) ofrecerEnElPanel(cuerpo, lp, cache.aparato);
     return;
   }
   const lugar = document.createElement("div");

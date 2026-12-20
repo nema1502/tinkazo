@@ -20,6 +20,10 @@ import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
 import type { FallaDelIngreso, IngresoListo } from "../llave/ingreso";
 import type { ClientePortero } from "../llave/portero-llave";
+import { abrirElCorreo, botonDePrueba, botonDelCorreo, llamaDeEntrar, type CorreoDeLaVentana } from "./ventana-cuenta";
+import { textoDeLaCuenta, type ClaveDeLaCuenta } from "./textos-cuenta";
+
+export type { CorreoDeLaVentana } from "./ventana-cuenta";
 
 export type ModoDeLaVentana = "entrar" | "renovar" | "app" | "proveedor";
 
@@ -62,9 +66,17 @@ export interface OpcionesDeLaVentana {
   correoDeLaSesion?: () => string | null;
   sujetoDeLaSesion?: string;
   oscuro?: () => boolean;
+  /**
+   * Con el piloto de la cuenta (#662), solo la de entrar: Entrá con Google, la llama que saluda en su camino, Entrar con mi correo en
+   * lugar de Más formas (con `correo`, en esta misma ventana) y, si Google no carga, Seguir en Prueba, gratis (`alPrueba`).
+   */
+  piloto?: boolean;
+  correo?: CorreoDeLaVentana;
+  alPrueba?: () => void;
 }
 
 const tx = (clave: ClaveDelIngreso): string => textoDelIngreso(clave, getLang() === "en" ? "en" : "es");
+const txc = (clave: ClaveDeLaCuenta): string => textoDeLaCuenta(clave, getLang() === "en" ? "en" : "es");
 
 /**
  * La clave con que se avisa cada falla al entrar, la misma que usa el ingreso de la llave (`CLAVE_DE_LA_FALLA` de `src/llave/p0a.ts`,
@@ -126,13 +138,15 @@ function mostrarElEnlace(cuerpo: HTMLElement): void {
 /** Abre la ventana. Devuelve cómo cerrarla. */
 export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => void } {
   const titulo: ClaveDelIngreso = o.modo === "app" ? "inAppTitulo" : o.modo === "renovar" ? "inRenovarTitulo" : o.modo === "proveedor" ? "inProveedorTitulo" : "inTitulo";
+  /** El piloto de la cuenta (#662): solo en la de entrar. */
+  const piloto = o.piloto === true && o.modo === "entrar";
   /** Entró: cerrar la ventana no es Ahora no. */
   let entro = false;
   /** Se cerró: lo que llegue después no monta nada. */
   let cerrada = false;
   // Al renovar, cerrarla de cualquier forma (Ahora no, la X, Esc o el fondo) es Ahora no: no se vuelve a ofrecer hasta mañana.
   const dlg = abrirDialogo({
-    titulo: tx(titulo),
+    titulo: piloto ? txc("cuTitulo") : tx(titulo),
     onCerrar: () => {
       cerrada = true;
       montado?.sacar();
@@ -144,17 +158,30 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
 
   const linea = document.createElement("p");
   linea.className = "in-linea";
-  linea.textContent = tx(o.modo === "app" ? "inAppLinea" : o.modo === "renovar" ? "inRenovarLinea" : o.modo === "proveedor" ? "inProveedorLinea" : "inLinea");
+  linea.textContent = piloto ? txc("cuLinea") : tx(o.modo === "app" ? "inAppLinea" : o.modo === "renovar" ? "inRenovarLinea" : o.modo === "proveedor" ? "inProveedorLinea" : "inLinea");
   dlg.cuerpo.append(linea);
 
-  const masFormas = document.createElement("button");
-  masFormas.type = "button";
-  masFormas.className = "login-modo";
-  masFormas.textContent = tx("inMasFormas");
-  masFormas.addEventListener("click", () => {
-    dlg.cerrar();
-    o.otrasFormas();
-  });
+  // Con el piloto, Entrar con mi correo, en esta misma ventana. Sin cómo entrar con el correo acá, la ventana de siempre.
+  const masFormas = piloto
+    ? botonDelCorreo(() => {
+        const tituloDeLaVentana = dlg.card.querySelector<HTMLElement>(".dlg-h");
+        if (!o.correo || !tituloDeLaVentana) {
+          dlg.cerrar();
+          o.otrasFormas();
+          return;
+        }
+        abrirElCorreo({ titulo: tituloDeLaVentana, linea, esconder: [...dlg.cuerpo.querySelectorAll<HTMLElement>(".in-google, .in-estado"), ...dlg.pie.querySelectorAll<HTMLElement>("button")], cerrar: dlg.cerrar, fondo: dlg.card.parentElement ?? dlg.card }, o.correo);
+      })
+    : document.createElement("button");
+  if (!piloto) {
+    masFormas.type = "button";
+    masFormas.className = "login-modo";
+    masFormas.textContent = tx("inMasFormas");
+    masFormas.addEventListener("click", () => {
+      dlg.cerrar();
+      o.otrasFormas();
+    });
+  }
 
   if (o.modo === "proveedor") {
     const seguir = botonPrincipal(tx("inProveedorSeguir"));
@@ -194,6 +221,8 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
   aviso.setAttribute("role", "status");
   dlg.cuerpo.append(lugar, aviso);
   if (o.modo === "entrar") dlg.cuerpo.append(lineaDeTerminos());
+  // La llama que saluda, arriba, en la primera parada del camino que sigue con la llave de acceso.
+  if (piloto) llamaDeEntrar(dlg.cuerpo);
   if (o.modo === "renovar" && o.alSaltear) {
     const ahoraNo = document.createElement("button");
     ahoraNo.type = "button";
@@ -224,16 +253,31 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
    */
   function montarElBoton(llave: LlaveParaLaVentana | null): void {
     if (!llave) {
-      aviso.textContent = tx("inNoSePudo");
-      avisarError("SITIO-04", "entrar", undefined, aviso);
+      // Con el piloto, el fallo dice qué pasó en el título y la línea, con Probar de nuevo, Entrar con mi correo y Seguir en Prueba.
+      const tituloDeLaVentana = piloto ? dlg.card.querySelector<HTMLElement>(".dlg-h") : null;
+      if (tituloDeLaVentana) tituloDeLaVentana.textContent = txc("cuSinGoogleTitulo");
+      if (piloto) linea.textContent = txc("cuSinGoogleLinea");
+      else aviso.textContent = tx("inNoSePudo");
+      avisarError("SITIO-04", "entrar", undefined, piloto ? linea : aviso);
+      const aPrueba = piloto && o.alPrueba ? botonDePrueba(() => o.alPrueba?.()) : null;
+      // Sin Google no se acepta nada acá: la línea de los términos vuelve con Google (o en el correo).
+      const terminos = piloto ? dlg.cuerpo.querySelector<HTMLElement>(".login-terminos") : null;
+      if (terminos) terminos.hidden = true;
+      if (aPrueba) dlg.pie.append(aPrueba);
       if (o.otraVezLaLlave) {
         const otraVez = o.otraVezLaLlave;
-        const probar = document.createElement("button");
-        probar.type = "button";
-        probar.className = "login-modo";
-        probar.textContent = tx("inProbar");
+        const probar = piloto ? botonPrincipal(txc("cuProbar")) : document.createElement("button");
+        if (!piloto) {
+          probar.type = "button";
+          probar.className = "login-modo";
+          probar.textContent = tx("inProbar");
+        }
         probar.addEventListener("click", () => {
           probar.remove();
+          aPrueba?.remove();
+          if (terminos) terminos.hidden = false;
+          if (tituloDeLaVentana) tituloDeLaVentana.textContent = txc("cuTitulo");
+          if (piloto) linea.textContent = txc("cuLinea");
           aviso.textContent = tx("inEspera");
           lugar.setAttribute("aria-busy", "true");
           void otraVez()

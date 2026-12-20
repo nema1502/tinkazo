@@ -48,6 +48,7 @@ import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type 
 import type { NombreDeRed } from "./red-base";
 import { roundTime } from "../protocol/quicknet";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
+import { anotarAhoraNoDeHoy, pilotoDeLaCuenta, primerNombre } from "../ingreso/piloto-cuenta";
 
 /** Lo que sabe la página de quien está adentro, sin bajar nada. */
 export interface DatosDeLaPagina {
@@ -81,6 +82,12 @@ export interface AccionesDeLaPagina {
   alQuedarListo?: (sorteos: number | null) => void;
   /** Sin una lista de por medio (preparar el aparato desde Tu cuenta, #570): P3 termina con Listo, que solo cierra. */
   sinLista?: boolean;
+  /** Con el piloto de la cuenta (#662): Ahora no solo cerró la oferta. La página vuelve a pintar la tecla, sin abrir nada. */
+  alAhoraNo?: () => void;
+  /** Con el piloto: la pantalla de Guardando tu llave se escondió, y la llave se sigue guardando. La página lo dice junto a la tecla. */
+  alEsconder?: () => void;
+  /** Con el piloto: lo que dice la tecla si la lista ya se puede sellar (Sellar los 12 nombres), o null. Listo lo ofrece. */
+  textoDeSellar?: () => string | null;
 }
 
 /** Lo que dice el botón de sellar con el camino de la llave. */
@@ -166,6 +173,8 @@ export interface OpcionesDeLaLlave {
    * (`sujeto`) y cuándo llegó ese Google. La página la guarda como la propia si es la misma persona. Sin esto, no se guarda.
    */
   alSesionDeCrear?: (red: NombreDeRed, s: { sesion: string; vence: number; sujeto: string; google: number }) => void;
+  /** Para probar: si vale el piloto de la cuenta (#662). Por defecto, la marca de esta pestaña (`src/ingreso/piloto-cuenta.ts`). */
+  pilotoDeLaCuenta?: () => boolean;
 }
 
 export interface LlaveDeLaPagina {
@@ -308,6 +317,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   const idioma = o.idioma ?? ((): "es" | "en" => (getLang() === "en" ? "en" : "es"));
   const tx = (c: ClaveDeLaLlave): string => textoDeLaLlave(c, idioma());
   const persona = (): string | null => o.persona?.() ?? null;
+  /** El piloto de la cuenta (#662): solo con el ingreso propio en el armado y la marca en esta pestaña. */
+  const enPiloto = (): boolean => (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && (o.pilotoDeLaCuenta ?? pilotoDeLaCuenta)();
   const contextoDelAparato: ContextoDelAparato = {
     fila: ctx.fila,
     rp: ctx.rp,
@@ -868,6 +879,16 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         if (montada) alAccion(a, ev, montada);
       },
       alVolver: () => montada?.cerrar(),
+      // Con el piloto, la x de Guardando tu llave la esconde: la llave se sigue guardando y la página lo dice junto a la tecla.
+      ...(enPiloto()
+        ? {
+            piloto: true,
+            alEsconder: () => {
+              montada?.esconder();
+              acciones.alEsconder?.();
+            },
+          }
+        : {}),
     });
     montada = m;
     return m;
@@ -1056,6 +1077,12 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   }
 
   function abrirAparato(acciones: AccionesDeLaPagina): void {
+    // Con el piloto, la que se escondió mientras guardaba vuelve a la vista: no se empieza otra.
+    const yaAbierta = pantallaAbierta();
+    if (enPiloto() && yaAbierta?.escondida) {
+      yaAbierta.mostrar();
+      return;
+    }
     let token: TokenDeGoogle | null = null;
     // Con el ingreso propio, la sesión recién hecha de la ventana de entrar (una sola vez: la próxima apertura empieza en P0a).
     let conSesion = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? sesionRecienHecha : null;
@@ -1074,6 +1101,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     let firmasSeguidas = 0;
     /** La passkey sobrante quedó porque el almacén no dejó guardar: después de borrarla, preparar de nuevo daría lo mismo. */
     let sobraPorElAlmacen = false;
+    /** Con el piloto: el nombre de quien entró, para el Listo, y los sorteos que le quedan cuando se dijo Listo. */
+    let nombreDelListo: string | null = conSesion?.nombre ?? null;
+    let sorteosDelListo: number | null = null;
 
     function guardadaDeAhora(): SesionDelPortero | null {
       const s = sesionGuardada(red, ahora(), undefined, o.pestana, persona());
@@ -1098,9 +1128,22 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       if (accionDeFallo(a, mm, acciones)) return;
       switch (a) {
         case "ahora-no":
+          // Con el piloto, Ahora no solo cierra: no abre otra ventana y vale hasta mañana. La oferta vuelve una vez por día.
+          if (enPiloto()) {
+            anotarAhoraNoDeHoy(red, persona(), ahora(), almacen());
+            mm.cerrar();
+            acciones.alAhoraNo?.();
+            return;
+          }
           anotarAhoraNo(red, ahora(), persona(), almacen());
           mm.cerrar();
           acciones.otraForma();
+          return;
+        case "armar":
+          // Con el piloto, Listo sin una lista que sellar: se cierra, la página lo sabe y el foco va a la lista.
+          mm.cerrar();
+          acciones.alQuedarListo?.(sorteosDelListo);
+          document.getElementById("ta")?.focus({ preventScroll: false });
           return;
         case "preparar":
         case "ya-la-borre":
@@ -1165,6 +1208,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       if (!m.abierta) return;
       if (r.tipo === "token" && r.token.proposito === "crear") {
         token = r.token;
+        nombreDelListo = r.token.nombre ?? nombreDelListo;
         m.pintar({ p: "P0", confirmado: true });
         vigilarElReloj();
         return;
@@ -1180,7 +1224,11 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
     // Guardar la llave no es un sello: ningún fallo de esta pantalla habla de una lista (#656).
     const pintarLaPantalla = m.pintar;
-    m.pintar = (p) => pintarLaPantalla(p.p === "fallo" ? { ...p, sinLista: true } : p);
+    m.pintar = (p) => {
+      // Con el piloto, escondida mientras guardaba: lo que no es guardar ni el Listo pide a la persona, y vuelve a la vista.
+      if (m.escondida && p.p !== "P2" && p.p !== "P3") m.mostrar();
+      pintarLaPantalla(p.p === "fallo" ? { ...p, sinLista: true } : p);
+    };
 
     /**
      * El reloj de lo que deja crear sin otro Google (#656): el token de crear, o la sesión recién hecha. Cuando deja de servir con
@@ -1347,6 +1395,14 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         mm.pintar(f8.p === "fallo" && regalo ? { ...f8, regalo } : f8);
         return;
       }
+      // Con el piloto, el Listo se ve y festeja, con el nombre y lo que queda. Si la pantalla estaba escondida, no se abre encima: se
+      // cierra y lo dice la página junto a la tecla.
+      if (enPiloto() && acciones.alQuedarListo && !mm.escondida) {
+        sorteosDelListo = sorteos;
+        const sellar = acciones.textoDeSellar?.() ?? null;
+        mm.pintar({ p: "P3", sorteos, revision: "listo", nombre: primerNombre(nombreDelListo), ...(sellar ? { sellar } : {}) });
+        return;
+      }
       // Con el ingreso propio, preparado al entrar: no hay lista que sellar acá. La pantalla se cierra y la tecla dice lo que sigue.
       if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && acciones.alQuedarListo) {
         mm.cerrar();
@@ -1363,7 +1419,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         // Pasado el tope, Sellar la lista se enciende igual: su toque muestra F3 con su salida, nunca un botón apagado sin fin.
         // El aviso de la otra cuenta, solo para quien la usa: sigue por el camino de siempre (`pendiente`). A quien no la usa no le
         // falta nada, y sella con la llave.
-        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando", ...(pendiente && union.descartada(sesion?.sesion ?? null) ? { otraCuenta: true as const } : {}), ...(acciones.sinLista ? { sinLista: true as const } : {}) });
+        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando", ...(pendiente && union.descartada(sesion?.sesion ?? null) ? { otraCuenta: true as const } : {}), ...(acciones.sinLista ? { sinLista: true as const } : enPiloto() ? { sellar: tx("llSellarLaLista") } : {}) });
       };
       const oyente = (): void => {
         if (!mm.abierta || mm.actual.p !== "P3") oyentes.delete(oyente);

@@ -37,6 +37,6 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(EXPLICA, `tmMore2 tmErrores tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
   ...con(OTRO_SERVICIO, `modeSwitchFail espQrFallo jiErrRonda jiPNoSePudo jiPErrOtro standLlevarError monNoLeer canjeError eqSorteosNoLeidos eqPagosNoLeidos eqpErrGoogle cpoCmNoSalio`),
-  ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio`),
+  ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio cuSinGoogleTitulo`),
   ...con(RELECTURA, `inNoLeimos`),
 };

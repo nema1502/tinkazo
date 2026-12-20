@@ -11,6 +11,8 @@ import { abrirDialogo } from "../ui/dialogo";
 import { pintarPorUnir } from "./por-unir";
 import { hacerDeLaTecla } from "./tecla";
 import { textoDelIngreso } from "./textos";
+import { filaDeLaLlave, filaDeLosDolares } from "./cuenta-llave";
+import { pilotoDeLaCuenta } from "./piloto-cuenta";
 
 export interface DatosDeTuCuenta {
   nombre: string;
@@ -20,6 +22,8 @@ export interface DatosDeTuCuenta {
   /** Quién está adentro (la clave de su sesión) y en qué red: para decir si tiene otra cuenta de antes sin unir (`por-unir.ts`). */
   persona?: string;
   red?: string;
+  /** Para probar: si este aparato tiene la llave de quien está adentro. Por defecto, lo que dice el navegador. */
+  llave?: boolean;
 }
 
 export function abrirTuCuenta(d: DatosDeTuCuenta): void {
@@ -46,6 +50,9 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   textos.append(nombre, correo);
   quien.append(textos);
   dlg.cuerpo.append(quien);
+  // Con el piloto de la cuenta (#662), la fila de la llave de acceso: lista, o Crear llave de acceso si falta en este aparato.
+  if (pilotoDeLaCuenta()) dlg.cuerpo.classList.add("in-cuenta-piloto");
+  if (pilotoDeLaCuenta()) dlg.cuerpo.append(filaDeLaLlave({ red: d.red, persona: d.persona, ...(d.llave !== undefined ? { llave: d.llave } : {}), idioma, alCrear: () => dlg.cerrar() }));
   const lugar = document.createElement("div");
   lugar.className = "in-llave";
   dlg.cuerpo.append(lugar);
@@ -63,7 +70,8 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     hacerDeLaTecla("abrir-proveedor");
   });
   dolares.append(seguir);
-  dlg.cuerpo.append(dolares);
+  // Con el piloto, la fila de Tus dólares digitales, con el mismo botón (abre la misma cuenta, como hoy).
+  dlg.cuerpo.append(pilotoDeLaCuenta() ? filaDeLosDolares(idioma, () => seguir.click()) : dolares);
   // Otra cuenta de antes sin unir: una línea con el botón que la abre. Tu cuenta se cierra antes de abrirla.
   if (d.persona && d.red) pintarPorUnir({ red: d.red, persona: d.persona, idioma, dentroDe: dlg.cuerpo, alAbrir: () => dlg.cerrar() });
   void import("../ui/llave-sello")

@@ -18,6 +18,8 @@ import type { TipoDeAparato } from "./dispositivo";
 import { CODIGO_DEL_FALLO } from "./fallos";
 import type { LugaresDeP0a, P0aMontada } from "./p0a";
 import { CODIGO_DEL_AVISO, vistaDe, type Accion, type Pantalla, type Vista } from "./vista";
+import { adornarConElPiloto } from "./pantalla-cuenta";
+import { textoDeLaLlaveCuenta } from "./textos-cuenta";
 
 const LLAMA =
   '<svg viewBox="-1 -3 24 28" aria-hidden="true"><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></svg>';
@@ -48,6 +50,14 @@ export interface OpcionesDeLaPantalla {
   volverA?: HTMLElement | null;
   /** Si el clic lo hizo la persona. Por defecto, `isTrusted`. */
   confiar?: (evento: Event) => boolean;
+  /**
+   * Con el piloto de la cuenta (#662): las ofertas (A4 a A7) van sin Volver, sin Pasar a Prueba y sin Cerrar sesión, con la llama y
+   * el ícono de la llave de acceso (`pantalla-cuenta.ts`). Escape hace lo de Ahora no, y mientras guarda, la x de la barra y Escape
+   * solo esconden (`alEsconder`). Sin esto, como siempre.
+   */
+  piloto?: boolean;
+  /** La x de Guardando tu llave (y Escape mientras guarda), con el piloto: quien abrió la pantalla la esconde. */
+  alEsconder?: () => void;
 }
 
 export interface PantallaMontada {
@@ -62,6 +72,13 @@ export interface PantallaMontada {
   otraVezGoogle(): void;
   cerrar(): void;
   readonly abierta: boolean;
+  /**
+   * Con el piloto de la cuenta (#662): la esconde sin cerrarla. Lo que corre sigue, y lo de atrás vuelve a poder tocarse. `mostrar` la
+   * vuelve a poner como estaba.
+   */
+  esconder(): void;
+  mostrar(): void;
+  readonly escondida: boolean;
 }
 
 /** El código de una pantalla que dice que algo no salió, si lleva uno. */
@@ -99,7 +116,9 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
   raiz.innerHTML =
     `<div class="cl-barra"><span class="cl-marca">${LLAMA}<span class="cl-nombre">TINKAZO</span></span>` +
     `<span class="netbadge ${o.modo} cl-modo"></span>` +
-    `<span class="cl-idiomas"><button type="button" class="cl-idioma" data-lang="es" lang="es">ES</button><button type="button" class="cl-idioma" data-lang="en" lang="en">EN</button></span></div>` +
+    `<span class="cl-idiomas"><button type="button" class="cl-idioma" data-lang="es" lang="es">ES</button><button type="button" class="cl-idioma" data-lang="en" lang="en">EN</button></span>` +
+    (o.piloto ? `<button type="button" class="ll-esconder" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : "") +
+    `</div>` +
     `<div class="cl-cuerpo"><div class="cl-contenido"><div class="cl-cabeza ll-cabeza-propia">` +
     `<h2 id="ll-titulo" class="cl-titulo" tabindex="-1"></h2><p id="ll-bajada" class="cl-bajada"></p></div>` +
     `<div class="cl-pasos"></div><div class="cl-notas"></div></div></div>` +
@@ -129,11 +148,15 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
   // Como Volver: al medio, debajo de la principal (sin tocar la hoja de estilos del sitio).
   secundario.style.alignSelf = "center";
   const volver = $<HTMLButtonElement>(".cl-volver");
+  // La x de Guardando tu llave, solo con el piloto (#662).
+  const esconderBoton: HTMLButtonElement | null = raiz.querySelector(".ll-esconder");
   const accionDelPie = $<HTMLDivElement>(".cl-accion");
 
   let actual = inicial;
   let vista: Vista | null = null;
   let cerrada = false;
+  /** Con el piloto, escondida mientras guarda la llave: sigue abierta, sin tapar nada. */
+  let escondida = false;
   /** P0a armada, con su propósito y si va sin cabeza: se vuelve a armar solo si cambia. */
   let google: { p0a: P0aMontada; proposito: Proposito; sinCabeza: boolean } | null = null;
   const inertes: HTMLElement[] = [];
@@ -175,7 +198,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     if (cerrada) return;
     const deNuevo = vista !== null && actual === p;
     actual = p;
-    const v = vistaDe(p, idioma(), o.aparato);
+    const v = vistaDe(p, idioma(), o.aparato, o.piloto === true);
     const habiaFoco = raiz.contains(doc.activeElement) ? doc.activeElement : null;
     const cambioDePantalla = vista?.pantalla !== v.pantalla;
     vista = v;
@@ -229,10 +252,21 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     aPrueba.hidden = !conPrueba;
     aPrueba.textContent = t("modeSwitchToTest");
     cerrarSes.textContent = t("acctSignOut");
+    // Con el piloto, las ofertas van sin salidas de más: Ahora no es su Volver. Mientras guarda, solo la x que esconde.
+    const oferta = adornarConElPiloto(raiz, contenido, principal, p, o.piloto === true);
+    if (oferta) {
+      volver.hidden = true;
+      aPrueba.hidden = true;
+      cerrarSes.hidden = true;
+    } else cerrarSes.hidden = false;
+    if (esconderBoton) {
+      esconderBoton.hidden = !(oferta && p.p === "P2" && p.fase === "corre" && o.alEsconder);
+      esconderBoton.setAttribute("aria-label", textoDeLaLlaveCuenta("lcCerrar", idioma()));
+    }
     ubicarPiezas();
     // El foco: al cambiar de pantalla, el título (o la principal, si no hay título que leer). Si el foco estaba en un botón que
     // sigue a la vista, se queda.
-    if (cambioDePantalla || !habiaFoco || !(habiaFoco as HTMLElement).isConnected || (habiaFoco as HTMLElement).closest("[hidden]")) {
+    if (!escondida && (cambioDePantalla || !habiaFoco || !(habiaFoco as HTMLElement).isConnected || (habiaFoco as HTMLElement).closest("[hidden]"))) {
       const destino = v.titulo !== null ? titulo : (google?.p0a.titulo ?? (principal.hidden ? titulo : principal));
       destino.focus({ preventScroll: true });
     }
@@ -247,6 +281,9 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
   secundario.addEventListener("click", tocar(secundario));
   volver.addEventListener("click", (ev) => {
     if (confiar(ev)) o.alVolver();
+  });
+  esconderBoton?.addEventListener("click", (ev) => {
+    if (confiar(ev) && !cerrada) o.alEsconder?.();
   });
   aPrueba.addEventListener("click", (ev) => {
     if (!confiar(ev) || !o.salidas.pasarAPrueba) return;
@@ -266,10 +303,16 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
   }
 
   const alTeclear = (ev: KeyboardEvent): void => {
-    if (cerrada) return;
+    if (cerrada || escondida) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
       ev.stopPropagation();
+      // Con el piloto, en una oferta Escape hace lo de Ahora no (o lo de la x mientras guarda, o Armar mi sorteo en Listo).
+      if (raiz.classList.contains("ll-cuenta") && vista) {
+        if (vista.secundario?.accion === "ahora-no") return o.alAccion("ahora-no", ev as unknown as MouseEvent);
+        if (esconderBoton && !esconderBoton.hidden) return o.alEsconder?.();
+        if (vista.principal?.accion === "armar") return o.alAccion("armar", ev as unknown as MouseEvent);
+      }
       o.alVolver();
       return;
     }
@@ -293,6 +336,25 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
   const alRedimensionar = (): void => ubicarPiezas();
   oirElIdioma();
 
+  /** Lo de atrás no existe mientras la pantalla está a la vista. */
+  function inertizar(): void {
+    for (const el of [...doc.body.children]) {
+      if (el instanceof HTMLElement && el !== raiz && !el.inert && !el.hasAttribute("inert")) {
+        el.inert = true;
+        el.setAttribute("inert", "");
+        inertes.push(el);
+      }
+    }
+    doc.documentElement.classList.add("con-cuenta-lista");
+  }
+  function soltarLoDeAtras(): void {
+    for (const el of inertes.splice(0)) {
+      el.inert = false;
+      el.removeAttribute("inert");
+    }
+    doc.documentElement.classList.remove("con-cuenta-lista");
+  }
+
   const montada: PantallaMontada = {
     raiz,
     get actual() {
@@ -300,6 +362,24 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     },
     get abierta() {
       return !cerrada;
+    },
+    get escondida() {
+      return escondida;
+    },
+    esconder: () => {
+      if (cerrada || escondida) return;
+      escondida = true;
+      raiz.hidden = true;
+      soltarLoDeAtras();
+      const destino = o.volverA;
+      if (destino && destino.isConnected) destino.focus({ preventScroll: true });
+    },
+    mostrar: () => {
+      if (cerrada || !escondida) return;
+      escondida = false;
+      raiz.hidden = false;
+      inertizar();
+      titulo.focus({ preventScroll: true });
     },
     pintar,
     otraVezGoogle: () => {
@@ -312,11 +392,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
       doc.removeEventListener("keydown", alTeclear, true);
       window.removeEventListener("resize", alRedimensionar);
       raiz.remove();
-      for (const el of inertes) {
-        el.inert = false;
-        el.removeAttribute("inert");
-      }
-      doc.documentElement.classList.remove("con-cuenta-lista");
+      soltarLoDeAtras();
       if (abiertaAhora === montada) abiertaAhora = null;
       const destino = o.volverA;
       if (destino && destino.isConnected) destino.focus({ preventScroll: true });
@@ -324,14 +400,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
   };
 
   // Lo de atrás no existe mientras la parte del aparato está abierta.
-  for (const el of [...doc.body.children]) {
-    if (el instanceof HTMLElement && el !== raiz && !el.inert && !el.hasAttribute("inert")) {
-      el.inert = true;
-      el.setAttribute("inert", "");
-      inertes.push(el);
-    }
-  }
-  doc.documentElement.classList.add("con-cuenta-lista");
+  inertizar();
   doc.body.append(raiz);
   doc.addEventListener("keydown", alTeclear, true);
   window.addEventListener("resize", alRedimensionar);

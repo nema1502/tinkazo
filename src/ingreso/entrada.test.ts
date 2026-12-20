@@ -1342,3 +1342,91 @@ describe("la vuelta 1 de la tercera tanda de la revisión", () => {
     await calma();
   });
 });
+
+describe("con el piloto de la cuenta (#662)", () => {
+  const conPiloto = async (): Promise<void> => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("./piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+  };
+  afterEach(() => sessionStorage.clear());
+
+  it("la ventana de entrar se abre con el piloto, el correo en la misma ventana y Seguir en Prueba", async () => {
+    await conPiloto();
+    const p = puente();
+    const correo = { mandar: async () => undefined, entrar: async () => undefined };
+    e.abrirLaVentana({ ...p, correo });
+    await calma();
+    const o = h.opciones as unknown as { piloto?: boolean; correo?: unknown; alPrueba?: unknown };
+    expect(o.piloto).toBe(true);
+    expect(typeof o.alPrueba).toBe("function");
+    expect(o.correo).toBeTruthy();
+  });
+
+  it("entrar con el correo desde la ventana cuenta el primer sorteo oficial, como Más formas", async () => {
+    await conPiloto();
+    const entradas: string[] = [];
+    e.abrirLaVentana({ ...puente(), correo: { mandar: async () => undefined, entrar: async (c: string) => void entradas.push(c) } });
+    await calma();
+    const o = h.opciones as unknown as { correo: { entrar: (c: string, cerrar: () => void, fondo: HTMLElement) => Promise<void> } };
+    await o.correo.entrar("123456", () => undefined, document.body);
+    expect(entradas).toEqual(["123456"]);
+    expect(h.primerOficial).toHaveBeenCalledTimes(1);
+  });
+
+  it("al entrar ofrece crear la llave aunque haya un Ahora no de los 30 días de antes, sin abrir la ventana de la otra forma", async () => {
+    await conPiloto();
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    const p = puente();
+    await entrar(p);
+    expect(h.preparar).toHaveBeenCalledTimes(1);
+    expect(h.ventanas).toEqual(["entrar"]);
+    expect(teclaDe(false)).toBe("preparar");
+  });
+
+  it("Ahora no cierra y no abre nada: con el de hoy, ni la oferta ni ninguna ventana, y la tecla sigue en Crear llave de acceso", async () => {
+    await conPiloto();
+    const { anotarAhoraNoDeHoy } = await import("./piloto-cuenta");
+    anotarAhoraNoDeHoy("mainnet", TK, Date.now(), localStorage);
+    const p = puente();
+    await entrar(p);
+    expect(h.preparar).not.toHaveBeenCalled();
+    expect(p.proveedor).toBe(0);
+    expect(h.ventanas).toEqual(["entrar"]);
+    expect(teclaDe(false)).toBe("preparar");
+  });
+
+  it("las salidas de la oferta: Ahora no vuelve a pintar la tecla sin abrir nada, y esconder lo dice junto a la tecla", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    const acciones = h.preparar.mock.calls[0]?.[0] as Acciones;
+    const antes = p.repintadas;
+    acciones.alAhoraNo?.();
+    await calma();
+    expect(p.repintadas).toBeGreaterThan(antes);
+    expect(h.ventanas).toEqual(["entrar"]);
+    acciones.alEsconder?.();
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Guardando tu llave…");
+    acciones.alQuedarListo?.(4);
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Listo. Tu llave quedó guardada.");
+  });
+
+  it("el Listo ofrece sellar solo si la tecla ya sella una lista, con lo que dice la tecla", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    const acciones = h.preparar.mock.calls[0]?.[0] as Acciones;
+    const btn = document.getElementById("btn-freeze") as HTMLButtonElement;
+    expect(acciones.textoDeSellar?.()).toBeNull();
+    const ta = document.createElement("textarea");
+    ta.id = "ta";
+    ta.value = "Ana\nBeto";
+    document.body.append(ta);
+    delete btn.dataset.momento;
+    btn.textContent = "Sellar los 2 nombres";
+    expect(acciones.textoDeSellar?.()).toBe("Sellar los 2 nombres");
+    btn.dataset.momento = "preparar";
+    expect(acciones.textoDeSellar?.()).toBeNull();
+  });
+});

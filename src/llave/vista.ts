@@ -14,6 +14,7 @@ import type { TipoDeAparato } from "./dispositivo";
 import { FALLOS, principalDelFallo, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
 import type { AvisoDelRegalo } from "./regalo";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import { vistaDelPiloto } from "./vista-cuenta";
 
 /** En qué está la parte del aparato. */
 export type Pantalla =
@@ -30,9 +31,10 @@ export type Pantalla =
   | { p: "P2b"; corre?: boolean }
   /**
    * P3: listo. `sorteos`: la cifra que dio el portero, o null si no se sabe. `revision`: el sello todavía se revisa o ya está.
-   * `otraCuenta` (#570): la cuenta de siempre de este navegador es de otro correo, y no se unió.
+   * `otraCuenta` (#570): la cuenta de siempre de este navegador es de otro correo, y no se unió. Con el piloto de la cuenta (#662),
+   * Listo dice el primer nombre (`nombre`) y, si la lista ya se puede sellar, lo que dice la tecla (`sellar`).
    */
-  | { p: "P3"; sorteos: number | null; revision: "revisando" | "listo"; otraCuenta?: true; sinLista?: true }
+  | { p: "P3"; sorteos: number | null; revision: "revisando" | "listo"; otraCuenta?: true; sinLista?: true; nombre?: string; sellar?: string }
   /** Una llave que quedó en el aparato sin cuenta: hay que borrarla antes de preparar otra. */
   | { p: "huerfana"; aviso: AvisoDeHuerfana }
   /**
@@ -68,7 +70,9 @@ export type Accion =
   | "sellar"
   | "recibir"
   | "ya-la-borre"
-  | "buscar-otra-vez";
+  | "buscar-otra-vez"
+  /** Con el piloto de la cuenta (#662): Listo sin una lista que sellar lleva a armar el sorteo. */
+  | "armar";
 
 export interface Boton {
   accion: Accion;
@@ -209,8 +213,13 @@ function horaCorta(ms: number | undefined, idioma: Idioma): string | null {
   }
 }
 
-/** La vista de una pantalla, en un idioma y para un celular o una compu. */
-export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeAparato): Vista {
+/**
+ * La vista de una pantalla, en un idioma y para un celular o una compu. `piloto`: con la marca del piloto de la cuenta (#662), las
+ * ofertas de la llave (A4 a A7) son las de `vista-cuenta.ts`. Lo demás, como siempre.
+ */
+export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeAparato, piloto = false): Vista {
+  const delPiloto = piloto ? vistaDelPiloto(pantalla, idioma, aparato) : null;
+  if (delPiloto) return delPiloto;
   const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlave(clave, idioma);
   const deAparato = (clave: keyof typeof DE_APARATO): string => tx(DE_APARATO[clave]?.[aparato] ?? DE_APARATO[clave]?.celular ?? "llP0TituloCelular");
   const base: Vista = { pantalla: pantalla.p, titulo: null, lineas: [], lista: null, google: null, principal: null, secundario: null, estado: null };

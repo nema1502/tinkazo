@@ -263,6 +263,19 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
     anotarTerminos: () => anotarTerminos(),
     enApp: () => enNavegadorDeApp(),
     oscuro: () => document.documentElement.dataset.theme === "dark" || (document.documentElement.dataset.theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches),
+    // Con el piloto de la cuenta (#662): el correo en la misma ventana de entrar, con los mismos dos pasos que la ventana de siempre.
+    correo: {
+      mandar: async (mail: string) => {
+        const { pollarWallet } = await import("../stellar/wallet-pollar");
+        await pollarWallet.sendEmailCode(mail);
+      },
+      entrar: async (codigo: string, cerrar: () => void, fondo: HTMLElement) => {
+        const w = await lite();
+        const { pollarWallet } = await import("../stellar/wallet-pollar");
+        const address = await pollarWallet.verifyEmailCode(codigo);
+        await afterConnect(w, pollarWallet, address, "google", fondo, cerrar, true);
+      },
+    },
   };
 }
 /**

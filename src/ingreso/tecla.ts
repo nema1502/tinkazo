@@ -12,6 +12,8 @@ import { teclaAntesDelToque, toqueDe, type AparatoDelMomento, type EstadoDelMome
 import { esClavePropia } from "./sesion-propia";
 import { ahoraNoVigente } from "../llave/sin-resolver";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
+import { pilotoDeLaCuenta } from "./piloto-cuenta";
+import { esClaveDeLaCuenta, textoDeLaCuenta, type ClaveDeLaCuenta } from "./textos-cuenta";
 
 /** La etiqueta de la sesión del ingreso propio en la página (`wallet-ui.ts`). */
 export const ETIQUETA_PROPIA = "Tinkazo";
@@ -212,7 +214,8 @@ export function estadoDe(d: DatosDeLaTecla): EstadoDelMomento {
     aparato: lecturas.aparato,
     quedan: suyas ? lecturas.quedan : null,
     delMes: suyas && lecturas.delMes,
-    ahoraNo: (suyas && lecturas.ahoraNo) || (persona !== null && ahoraNoEnElAparato(d.red, persona)),
+    // Con el piloto de la cuenta (#662), el Ahora no de antes no manda a otra cuenta: la tecla sigue en Crear llave de acceso.
+    ahoraNo: !pilotoDeLaCuenta() && ((suyas && lecturas.ahoraNo) || (persona !== null && ahoraNoEnElAparato(d.red, persona))),
     redCaida: lecturas.redCaida,
     leida: suyas && (lecturas.leida || lecturas.sinAntes),
     fallo: persona !== null && lecturas.fallo === persona,
@@ -254,7 +257,9 @@ export function pintarLaTecla(btn: HTMLElement, tecla: TeclaDelMomento | null, i
   }
   const antes = btn.dataset.momento;
   btn.dataset.momento = tecla;
-  btn.textContent = textoDelIngreso(clave, idioma);
+  // Con el piloto de la cuenta (#662): Crear llave de acceso, y Seguir sin llave donde no se puede guardar una.
+  const delPiloto: ClaveDeLaCuenta | null = !pilotoDeLaCuenta() ? null : tecla === "preparar" ? "cuTeclaCrear" : tecla === "proveedor" ? "cuTeclaSinLlave" : null;
+  btn.textContent = delPiloto ? textoDeLaCuenta(delPiloto, idioma) : textoDelIngreso(clave, idioma);
   // Quien no ve la tecla también se entera de que dejó de sellar y por qué: se dice una vez, al cambiar.
   if (antes !== tecla && tecla === "reintentar") anunciar(textoDelIngreso("inNoLeimos", idioma));
   return true;
@@ -290,7 +295,7 @@ function describirLaTeclaCon(boton: HTMLElement, id: string, si: boolean): void 
  * Una línea debajo de la tecla, en el mismo lugar que la de la espera de la llave (`src/llave/espera.ts`), o ninguna con null. El toque
  * siguiente de la tecla la saca.
  */
-export function decirJuntoALaTecla(clave: ClaveDelIngreso | null, idioma: "es" | "en"): void {
+export function decirJuntoALaTecla(clave: ClaveDelIngreso | ClaveDeLaCuenta | null, idioma: "es" | "en"): void {
   let linea = document.getElementById("llave-espera");
   const boton = document.getElementById("btn-freeze");
   if (clave === null) {
@@ -309,7 +314,7 @@ export function decirJuntoALaTecla(clave: ClaveDelIngreso | null, idioma: "es" |
     linea.style.display = "block";
     (boton.closest(".sellar-acciones") ?? boton).after(linea);
   }
-  linea.textContent = textoDelIngreso(clave, idioma);
+  linea.textContent = esClaveDeLaCuenta(clave) ? textoDeLaCuenta(clave, idioma) : textoDelIngreso(clave, idioma);
   describirLaTeclaCon(boton, "llave-espera", true);
   if (!laDiceElla) anunciar(linea.textContent);
 }

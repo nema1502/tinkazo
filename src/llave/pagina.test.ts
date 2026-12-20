@@ -18,6 +18,7 @@ import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
 import { crearLlamadorRpc } from "./rpc-llave";
 import { misCuentas } from "./sin-resolver";
+import { ahoraNoDeHoy } from "../ingreso/piloto-cuenta";
 
 /**
  * La llave en la página (paquete F), de punta a punta y sin red de verdad: un portero y una red de mentira, un autenticador
@@ -176,6 +177,8 @@ interface OpcionesDelMundo {
   tokenColgado?: boolean;
   /** Lo que recibe la página con la sesión que devolvió crear con el Google de crear (#656). */
   alSesionDeCrear?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["alSesionDeCrear"];
+  /** La marca del piloto de la cuenta (#662) prendida en esta pestaña. */
+  piloto?: boolean;
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -361,6 +364,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     confiar: () => true,
     persona: () => adentro.quien?.direccion ?? null,
     correoDeLaSesion: () => adentro.quien?.correo ?? null,
+    ...(o.piloto ? { pilotoDeLaCuenta: () => true } : {}),
     ...(o.tokenDelProveedor
       ? {
           tokenDelProveedor: async () => {
@@ -2254,4 +2258,97 @@ describe("la pantalla de la llave sin sorpresas (#656)", () => {
     }
   });
 
+});
+
+describe("la llave con el piloto de la cuenta (#662)", () => {
+  const SUJETO = "c".repeat(64);
+  const base: DatosDeLaPagina = { ingreso: "google", redDeLaPagina: "testnet", cuentaDelProveedorActiva: false, yaSello: false };
+
+  afterEach(() => {
+    pantallaAbierta()?.cerrar();
+    vi.unstubAllEnvs();
+  });
+
+  it("Ahora no solo cierra: no sigue por otra forma, no abre nada y no anota los 30 días, vale hasta mañana", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const alAhoraNo = vi.fn();
+    m.lp.prepararConSesion?.({ ...m.acciones, alAhoraNo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana Pérez" });
+    await calma();
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Sellá como desbloqueás tu celular");
+    const ahoraNo = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+    expect(ahoraNo?.textContent).toBe("Ahora no");
+    ahoraNo?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(m.otras).toEqual([]);
+    expect(alAhoraNo).toHaveBeenCalledTimes(1);
+    expect(dom.window.document.querySelectorAll(".ll-aparato, .in-ventana, .modal-back")).toHaveLength(0);
+    // La oferta sigue para mañana: el camino de los 30 días no se anotó, y el de hoy sí.
+    expect(m.lp.camino(base)).toBe("pedir-aparato");
+    expect(ahoraNoDeHoy("testnet", ANA.direccion, m.reloj.t, m.almacen)).toBe(true);
+  });
+
+  it("Listo festeja con el primer nombre y los sorteos que quedan, y Armar mi sorteo cierra y avisa a la página", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const listo = vi.fn();
+    const sellar = vi.fn();
+    m.lp.prepararConSesion?.({ ...m.acciones, sellar, alQuedarListo: listo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana Pérez" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("P3");
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Listo, Ana");
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Tu llave quedó guardada. Te quedan 3 sorteos oficiales.");
+    expect(principal()?.textContent).toBe("Armar mi sorteo");
+    principal()?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(listo).toHaveBeenCalledTimes(1);
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("mientras guarda, la x solo esconde: la llave se sigue guardando y, al terminar, la pantalla se cierra sola y lo dice la página", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const listo = vi.fn();
+    const esconder = vi.fn();
+    m.lp.prepararConSesion?.({ ...m.acciones, alQuedarListo: listo, alEsconder: esconder }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    expect(pantalla()).toBe("P2");
+    armazon()?.querySelector<HTMLButtonElement>(".ll-esconder")?.dispatchEvent(clic());
+    expect(esconder).toHaveBeenCalledTimes(1);
+    expect(armazon()?.hidden).toBe(true);
+    await calma(200);
+    expect(armazon()).toBeNull();
+    expect(listo).toHaveBeenCalledTimes(1);
+    expect(m.pedidos.filter((p) => p.ruta === "crear")).toHaveLength(1);
+  });
+
+  it("escondida mientras guarda, otro toque de Crear la vuelve a mostrar sin empezar otra", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    armazon()?.querySelector<HTMLButtonElement>(".ll-esconder")?.dispatchEvent(clic());
+    expect(armazon()?.hidden).toBe(true);
+    const antes = armazon();
+    m.lp.abrirAparato(m.acciones);
+    expect(armazon()).toBe(antes);
+    expect(armazon()?.hidden).toBe(false);
+    await calma(200);
+    expect(m.pedidos.filter((p) => p.ruta === "crear")).toHaveLength(1);
+  });
+
+  it("sin el piloto, Ahora no sigue como en main", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo();
+    m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Prepará este celular para sellar");
+    armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.dispatchEvent(clic());
+    expect(m.otras).toEqual([undefined]);
+    expect(m.lp.camino(base)).toBe("proveedor");
+  });
 });

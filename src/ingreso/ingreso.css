@@ -16,3 +16,28 @@
 .in-ventana .in-enlace input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; font: inherit; }
 /* La tecla de sellar mientras retoma la cuenta: espera, y se nota también en la flecha del mouse. */
 #btn-freeze[aria-busy="true"] { cursor: progress; }
+/* El piloto de entrar y Tu cuenta (#662). La llama de la ventana de entrar, con su camino: el paso queda para el lector de pantalla y el
+   globo no repite la línea. */
+.in-ventana .llg { width: 100%; max-width: 320px; margin: 0 auto 8px; align-self: center; }
+.in-ventana .llg-paso { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.in-ventana .llg-globo { display: none; }
+.cu-correo .cu-icono { flex: none; width: 22px; height: 22px; }
+/* El correo en la misma ventana: Volver arriba, y el campo con su etiqueta a la vista. */
+.in-ventana .cu-correo-paso { display: grid; gap: 8px; margin: 8px 0 0; }
+.in-ventana .cu-volver { justify-self: start; min-height: 44px; }
+.in-ventana .cu-form { display: grid; gap: 6px; }
+.in-ventana .cu-form label { font-weight: 700; }
+.in-ventana .cu-form input { width: 100%; min-width: 0; min-height: 48px; box-sizing: border-box; font: inherit; }
+.in-ventana .cu-aviso:empty { display: none; }
+.in-ventana .cu-aviso { margin: 0; font-weight: 600; }
+.in-ventana .cu-otro { justify-self: center; min-height: 44px; }
+/* Tu cuenta: la fila de la llave, con su ícono. */
+.in-cuenta .cu-fila { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; }
+.in-cuenta .cu-fila-icono { flex: none; width: 28px; height: 28px; color: var(--ink); }
+.in-cuenta .cu-fila-textos { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.in-cuenta .cu-fila-linea { color: var(--muted); }
+.in-cuenta .cu-crear { min-height: 44px; }
+/* Con la fila de la llave, la parte de la llave de siempre no repite su título. */
+.in-cuenta-piloto .ll-panel > .kicker { display: none; }
+/* Lo escondido se esconde también donde la regla de arriba le da otro display (el lugar de Google, los botones del pie). */
+.in-ventana [hidden], .dlg-card:has(.in-ventana) .dlg-pie [hidden] { display: none !important; }
