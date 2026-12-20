@@ -97,14 +97,15 @@ const senal = (): string =>
 
 /* ---------------------------------------------------------------- el armado */
 
-const ESCENAS: Readonly<Record<VersionDeEspera, () => string>> = { tejido, llama, senal };
+/** Las tres versiones de la primera tanda. El viaje va por su lado (`viaje/index.ts`). */
+const ESCENAS: Readonly<Record<Exclude<VersionDeEspera, "viaje">, () => string>> = { tejido, llama, senal };
 
 /**
  * El marcado de adentro de la animación. En el botón lleva además un fondo que brilla detrás de la frase (y, en el
  * aguayo, la franja que se teje por abajo); la escena va antes de la frase.
  */
 export function dibujo(version: VersionDeEspera, lugar: LugarDeEspera): string {
-  const escena = (Object.prototype.hasOwnProperty.call(ESCENAS, version) ? ESCENAS[version] : tejido)();
+  const escena = (Object.prototype.hasOwnProperty.call(ESCENAS, version) ? ESCENAS[version as keyof typeof ESCENAS] : tejido)();
   if (lugar !== "boton") return `<span class="ea-escena">${escena}</span>`;
   // En el botón el aguayo va de fondo, a todo lo ancho: la escena queda vacía para no correr la frase.
   if (version === "tejido") return `<span class="ea-fondo"><span class="ea-brillo"></span>${escena}</span><span class="ea-escena"></span>`;

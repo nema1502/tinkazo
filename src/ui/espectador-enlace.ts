@@ -78,9 +78,19 @@ export interface DatosEspectador {
    * a escribir. Sin esto (una sala con el sitio de antes), el celular muestra todos al final, como antes.
    */
   l?: number;
+  /**
+   * La versión de la espera animada que ve la sala (`espera-viva/eleccion.ts`, #626), así el celular ve la misma. Viaja
+   * en su propio campo porque `v` es la versión del formato. Un celular que no la conoce la ignora y queda como antes.
+   */
+  a?: string;
 }
 
 const VERSION = 1;
+/**
+ * Las versiones de la espera que el enlace sabe llevar: las mismas de `VERSIONES_DE_ESPERA` (una prueba lo exige). Están
+ * acá para no importar la elección. Una que no está se ignora y el enlace se abre igual.
+ */
+export const VERSIONES_DEL_ENLACE: readonly string[] = ["tejido", "llama", "senal", "viaje"];
 /** Un juego que se puede nombrar en el enlace: letras, números y guiones, nada que se pueda colar en una dirección. */
 const ES_JUEGO = /^[a-z0-9-]{2,32}$/;
 const ES_ID = /^[0-9]{1,20}$/;
@@ -139,7 +149,7 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
   try {
     const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown };
     if (j.v !== VERSION) return null;
-    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l } = j;
+    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l, a } = j;
     if (!Number.isSafeInteger(r) || (r as number) < 1) return null;
     if (typeof g !== "string" || !ES_JUEGO.test(g)) return null;
     // Sin `Object.hasOwn`: hay navegadores en uso que no lo traen.
@@ -159,6 +169,8 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
     if (c === 1) datos.c = 1;
     if (f === 1) datos.f = 1;
     if (l !== undefined) datos.l = l;
+    // La versión de la espera: si no es una que se conoce, se ignora y el enlace se abre igual.
+    if (typeof a === "string" && VERSIONES_DEL_ENLACE.includes(a)) datos.a = a;
     if (e !== undefined) {
       if (!Array.isArray(e)) return null;
       const deLaLista = new Set(n);
@@ -200,6 +212,8 @@ export interface DeLaEspera {
   personas?: boolean;
   /** Si la sala muestra todos los premios en un solo show (una campaña), y no de a uno con Siguiente premio. */
   unShow?: boolean;
+  /** La versión de la espera animada que ve la sala, si hay una (#626). */
+  espera?: string | null;
 }
 
 /**
@@ -227,6 +241,7 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
   // Con varios premios de a uno, la marca de que esta sala escribe los lugares que va mostrando (`l`, issue 627): el
   // celular va de a uno solo con ella. Sin la marca (una sala con el sitio de antes), muestra todos al final.
   if (datos.w > 1 && datos.c !== 1) datos.l = 1;
+  if (d.espera && VERSIONES_DEL_ENLACE.includes(d.espera)) datos.a = d.espera;
   const equipos = d.equipo ? f.names.flatMap((c): [string, string][] => {
     const nombre = d.equipo?.(c);
     return nombre ? [[c, nombre]] : [];

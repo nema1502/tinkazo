@@ -18,7 +18,7 @@
 
 import { esperaElegida, type VersionDeEspera } from "./eleccion";
 
-export { esperaElegida, type VersionDeEspera } from "./eleccion";
+export { esperaElegida, fijarVersionDelEnlace, type VersionDeEspera } from "./eleccion";
 
 /** Los tres puntos que saltan de la espera de siempre: lo que se ve sin una versión elegida. */
 export const PUNTOS_DE_SIEMPRE = `<span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span>`;
@@ -30,9 +30,13 @@ export type FaseDeEspera = "momento" | "casi";
 export type LugarDeEspera = "boton" | "reloj" | "linea";
 
 type Dibujos = typeof import("./dibujos");
+type Viaje = typeof import("./viaje/index");
 
 let dibujos: Dibujos | null = null;
 let cargando: Promise<void> | null = null;
+/** El viaje al juego (`?espera=viaje`) se baja aparte, en su propio trozo, y solo cuando es la versión elegida. */
+let viaje: Viaje | null = null;
+let cargandoViaje: Promise<void> | null = null;
 /** Cuántas bajadas fallaron. La espera se repinta cada cuarto de segundo: sin tope, sin red, pediría cuatro por segundo. */
 let fallidas = 0;
 /** Hasta cuántas veces se prueba por página. Después, la espera de siempre hasta que se vuelva a abrir la página. */
@@ -52,13 +56,39 @@ const versionQueSeVe = (): VersionDeEspera | null => {
 };
 
 /** Si los dibujos ya llegaron. */
-export const esperaVivaLista = (): boolean => dibujos !== null;
+export const esperaVivaLista = (): boolean => (esperaElegida() === "viaje" ? viaje !== null : dibujos !== null);
+
+/** Lo que pide el viaje a quien lo pinta: los segundos que faltan, la ronda sellada y el juego que de verdad se juega. */
+export interface DatosDelViaje {
+  s: number;
+  ronda: number;
+  juego: string;
+}
+
+/** Baja el viaje, una vez, con el mismo tope de intentos que los dibujos. */
+function cargarViaje(): Promise<void> {
+  if (viaje) return Promise.resolve();
+  if (!cargandoViaje && fallidas >= INTENTOS_DE_LA_ESPERA) return Promise.resolve();
+  cargandoViaje ??= import("./viaje/index")
+    .then((m) => {
+      viaje = m;
+    })
+    .catch(() => {
+      fallidas += 1;
+      cargandoViaje = null;
+    });
+  return cargandoViaje;
+}
+
+/** Si lo de esta versión ya llegó. */
+const llego = (version: VersionDeEspera): boolean => (version === "viaje" ? viaje !== null : dibujos !== null);
 
 /**
  * Baja los dibujos y su hoja de estilos, una vez. Si la bajada falla, la llamada siguiente vuelve a probar, hasta
  * `INTENTOS_DE_LA_ESPERA` veces por página.
  */
 export function cargarEsperaViva(): Promise<void> {
+  if (esperaElegida() === "viaje") return cargarViaje();
   if (dibujos) return Promise.resolve();
   if (!cargando && fallidas >= INTENTOS_DE_LA_ESPERA) return Promise.resolve();
   cargando ??= import("./dibujos")
@@ -78,18 +108,21 @@ export function cargarEsperaViva(): Promise<void> {
  * celular. Así, cuando llega la espera, ya están, y el momento del sorteo no espera ninguna bajada. Sin versión, nada.
  */
 export function precargarEsperaViva(): Promise<void> {
-  return versionQueSeVe() ? cargarEsperaViva() : Promise.resolve();
+  const version = versionQueSeVe();
+  if (version === "viaje") return cargarViaje();
+  return version ? cargarEsperaViva() : Promise.resolve();
 }
 
 /** Corre `hacer` cuando los dibujos ya están (enseguida si ya llegaron). Sin una versión que se vea, nunca. */
 export function alLlegarLaEspera(hacer: () => void): void {
-  if (!versionQueSeVe()) return;
-  if (dibujos) {
+  const version = versionQueSeVe();
+  if (!version) return;
+  if (llego(version)) {
     hacer();
     return;
   }
-  void cargarEsperaViva().then(() => {
-    if (dibujos) hacer();
+  void precargarEsperaViva().then(() => {
+    if (llego(version)) hacer();
   });
 }
 
@@ -109,9 +142,14 @@ const animacionHtml = (d: Dibujos, version: VersionDeEspera, fase: FaseDeEspera,
  * dibujos ya bajados, su animación en el remate. La usan la cortina del show, la tarjeta del juego, la pantalla grande y
  * el celular. Mientras los dibujos no llegaron (o si no bajan), los tres puntos, y se piden para la próxima.
  */
-export function puntosDeEspera(): string {
+export function puntosDeEspera(juego?: string): string {
   const version = versionQueSeVe();
   if (!version) return PUNTOS_DE_SIEMPRE;
+  if (version === "viaje") {
+    if (viaje) return viaje.lineaDelViaje(juego ?? "wheel");
+    void cargarViaje();
+    return PUNTOS_DE_SIEMPRE;
+  }
   if (!dibujos) {
     void cargarEsperaViva();
     return PUNTOS_DE_SIEMPRE;
@@ -135,8 +173,16 @@ function crearAnimacion(d: Dibujos, version: VersionDeEspera, fase: FaseDeEspera
  * como antes. Cuando pasa de Falta un momento a Ya casi, cambia la frase y el momento de la misma animación, que no
  * vuelve a empezar. Si alguien escribió la caja por su cuenta (otro texto, otro idioma), se rearma.
  */
-export function pintarEspera(caja: HTMLElement, texto: string, clave: "espMomento" | "cortinaNumero", lugar: "boton" | "reloj"): boolean {
+export function pintarEspera(caja: HTMLElement, texto: string, clave: "espMomento" | "cortinaNumero", lugar: "boton" | "reloj", datos?: DatosDelViaje): boolean {
   const elegida = versionQueSeVe();
+  // El viaje va por su lado, antes de los dibujos de las otras tres.
+  if (elegida === "viaje") {
+    if (viaje) return viaje.pintarViaje(caja, texto, clave === "cortinaNumero" ? "casi" : "momento", lugar, datos);
+    void cargarViaje();
+    if (!caja.querySelector(":scope > .espera-viva")) return false;
+    caja.textContent = texto;
+    return true;
+  }
   if (elegida && !dibujos) void cargarEsperaViva();
   const version = dibujos ? elegida : null;
   const puesta = caja.querySelector<HTMLElement>(":scope > .espera-viva");

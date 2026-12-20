@@ -173,6 +173,26 @@ export function playableGame(game: Game, people: number, _names?: readonly strin
   return game;
 }
 
+/** Si dibuja el motor nuevo: hay WebGL y no se pidió el de respaldo (`?motor=clasico`). Lo mismo que `usePixi` de `games/engine.ts`. */
+export const motorNuevo = (): boolean => params.get("motor") !== "clasico" && hasWebGL();
+
+/** Lo que de verdad juega el motor de respaldo (sin WebGL o con `?motor=clasico`): el resto lo cuenta como la carrera. */
+export function classicPlayable(game: Game, n: number): Game {
+  if (game === "wheel") return n <= WHEEL_MAX ? "wheel" : "tombola";
+  if (game === "stellar" || game === "ledger" || game === "pasanaku" || game === "teleferico" || game === "tombola" || game === "rockets") return game;
+  return "race";
+}
+
+/**
+ * El juego que de verdad se juega con esta cantidad de personas y de premios: el del motor nuevo (`pixi`) o el del de
+ * respaldo. Recibe la cantidad de premios y nunca el resultado: en la espera todavía no hay ganadores, y el sapo con más
+ * premios de los que entran pasa a la carrera igual. Lo usan el show y la espera, que anuncia en su llegada (#626) el
+ * juego que se va a ver en ese aparato.
+ */
+export function juegoQueSeJuega(game: Game, people: number, prizes: number, pixi: boolean = motorNuevo()): Game {
+  return pixi ? playableGame(game, people, undefined, Array.from({ length: Math.max(1, prizes) }, () => 0)) : classicPlayable(game, people);
+}
+
 export const params = new URLSearchParams(location.search);
 
 /**

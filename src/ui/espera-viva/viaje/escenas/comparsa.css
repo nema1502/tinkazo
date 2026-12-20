@@ -1,0 +1,18 @@
+/* La comparsa y la tamborita (#626). Un bucle de 0,75 s al ritmo del bombo: el parche late y la fila salta en ola, con
+   0,08 s entre una figura y otra. En el suceso el bombo da un golpe doble y la fila salta más alto, junta. */
+
+.v-k-f1 { --k: 0.08s; }
+.v-k-f2 { --k: 0.16s; }
+.v-k-f3 { --k: 0.24s; }
+.v-k-f4 { --k: 0.32s; }
+.v-postal[data-rol="paso"][data-escena="comparsa"] .v-k-parche { animation: v-k-late 0.75s ease-out infinite; }
+.v-postal[data-rol="paso"][data-escena="comparsa"] .v-k-fig { animation: v-k-salta 0.75s ease-in-out var(--k, 0s) infinite; }
+.v-postal[data-rol="paso"][data-escena="comparsa"]:not([data-sin-suceso]) .v-k-fig {
+  animation: v-k-salta 0.75s ease-in-out var(--k, 0s) infinite, v-k-salto-alto 0.75s cubic-bezier(0.3, 0.7, 0.4, 1) calc(4s + var(--t0, 0s)) 1;
+}
+.v-postal[data-rol="paso"][data-escena="comparsa"]:not([data-sin-suceso]) .v-k-parche { animation: v-k-late 0.75s ease-out infinite, v-k-doble 0.6s ease-out calc(4s + var(--t0, 0s)) 1; }
+
+@keyframes v-k-late { 0% { scale: 1.06; } 30%, 100% { scale: 1; } }
+@keyframes v-k-salta { 0%, 100% { translate: 0 0; } 45% { translate: 0 calc(-0.8 * var(--f)); } }
+@keyframes v-k-salto-alto { 0%, 100% { translate: 0 0; } 45% { translate: 0 calc(-2 * var(--f)); } }
+@keyframes v-k-doble { 0%, 45% { scale: 1.1; } 22%, 70%, 100% { scale: 1; } }

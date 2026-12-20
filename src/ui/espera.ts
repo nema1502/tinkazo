@@ -2,7 +2,7 @@ import { esc } from "../dom";
 import { piezaEnGrande } from "./logo-sorteo";
 import type { AccionError, EventoError } from "./error-accion";
 import { getLang, onLangChange, t } from "../i18n";
-import { app, avatar, currentPace, type Game } from "../state";
+import { app, avatar, currentPace, juegoQueSeJuega, type Game } from "../state";
 import { beep, note } from "../sound";
 import { RANGOS, SELECTOR, cabenLosPremios, rangoParaLeer } from "./recomendar";
 import { entradaDe } from "../games/pixi/kit/catalogo";
@@ -10,7 +10,7 @@ import { QUEDA_MS, elegirAlAzar, enRueda, posiblesDe, type JuegoAzar } from "./a
 import { enEnsayo, sinGrabar } from "../ensayo-modo";
 import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos";
 import { claveDeLaEspera } from "./pasos";
-import { alLlegarLaEspera, pintarEspera, puntosDeEspera } from "./espera-viva/index";
+import { alLlegarLaEspera, esperaElegida, pintarEspera, puntosDeEspera } from "./espera-viva/index";
 import { rechazarGrande } from "./vista-grande";
 import { soltarPantallaCompleta } from "./pantalla-completa";
 import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
@@ -647,6 +647,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
       personas: etiquetasSonDePersonas(),
       // Una campaña muestra todos sus premios en un solo show (`draw.ts`, deCampana): el celular también los encadena.
       unShow: sorteoDeCampana(app.frozen.raffleId, app.frozen.listHash),
+      // La misma espera animada en el celular que en la sala.
+      espera: esperaElegida(),
     });
     // Sin el número del sorteo en Stellar no hay QR: el celular no sabría cuándo la sala lo lanza (coronaría antes) ni
     // con qué comparar la lista del enlace.
@@ -1062,7 +1064,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
 
   /** La línea de mientras llega el número, con sus puntos. Sin texto, la de la cortina del sorteo. */
   const mientrasLlega = (texto = t("cortinaNumero")): string =>
-    `<p class="cortina-t" role="status">${esc(texto)}</p>` + puntosDeEspera();
+    `<p class="cortina-t" role="status">${esc(texto)}</p>` + puntosDeEspera(juegoQueSeJuega(app.game, app.frozen?.names.length ?? 0, sorteo.premios()));
 
   /** Lo que se ve mientras llega el número: lo mismo que la cortina del sorteo. La grabación va aparte y no se espera. */
   const sortear = (): void => {
@@ -1138,6 +1140,13 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   };
   abierta = yo;
 
+  /** Lo que el viaje al juego (`espera-viva`) necesita: los segundos, la ronda sellada y el juego que de verdad se juega. */
+  const datosDelViaje = (s: number): { s: number; ronda: number; juego: string } => ({
+    s,
+    ronda: app.frozen?.round ?? 0,
+    juego: juegoQueSeJuega(app.game, app.frozen?.names.length ?? 0, sorteo.premios()),
+  });
+
   const tick = (): void => {
     // Se soltó el sello: la espera no tiene nada que esperar.
     if (!app.frozen) {
@@ -1155,7 +1164,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     const clave = claveDeLaEspera(s);
     const texto = t(clave);
     // Con una versión de la espera elegida (`espera-viva`), la animación va debajo de la frase.
-    if (!pintarEspera(reloj, texto, clave, "reloj") && reloj.textContent !== texto) reloj.textContent = texto;
+    if (!pintarEspera(reloj, texto, clave, "reloj", datosDelViaje(s)) && reloj.textContent !== texto) reloj.textContent = texto;
     // Los segundos no se ven: los lee el auditor para comparar la sala con los celulares.
     reloj.dataset.faltan = String(s);
     // Los últimos cinco segundos suben de tono, uno por uno: el pre-show sube hasta el show.

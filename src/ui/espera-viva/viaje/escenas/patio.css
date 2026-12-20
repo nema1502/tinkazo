@@ -1,0 +1,56 @@
+/* El patio del trompo (#626). El trompo baila (tres cuadros con las franjas corridas cada 0,1 s), cabecea con la púa fija
+   y dos rayas de giro se prenden alternadas. En la llegada salta, baja casi lentamente y canta. */
+
+.v-tiza { fill: none; stroke: var(--v-luz); stroke-width: max(2px, calc(var(--f) * 0.8)); vector-effect: non-scaling-stroke; }
+.v-r-luz { opacity: 0; stroke: var(--v-roca-2); }
+.v-r-rayas { position: absolute; inset: 0; }
+.v-r-rayas > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.v-r-raya-b { opacity: 0; }
+.v-r-polvo i { position: absolute; left: calc(5.6 * var(--f)); top: calc(8.4 * var(--f)); width: calc(0.7 * var(--f)); height: calc(0.7 * var(--f)); border-radius: 50%; background: var(--v-luz); opacity: 0; }
+.v-r-polvo i:nth-child(2) { left: calc(6.2 * var(--f)); }
+
+.v-postal[data-rol="paso"][data-escena="patio"] .v-r-trompo .v-cuadros,
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="patio"] .v-r-trompo .v-cuadros { animation: v-cuadros 0.3s steps(3) infinite; }
+.v-postal[data-rol="paso"][data-escena="patio"] .v-r-baila { animation: v-r-cabecea 1.2s ease-in-out infinite; }
+.v-postal[data-rol="paso"][data-escena="patio"] .v-r-raya-a { animation: v-r-raya 0.4s steps(1) infinite; }
+.v-postal[data-rol="paso"][data-escena="patio"] .v-r-raya-b { animation: v-r-raya 0.4s steps(1) -0.2s infinite; }
+.v-postal[data-rol="paso"][data-escena="patio"] .v-r-polvo i { animation: v-r-polvo 0.6s ease-out infinite; }
+.v-postal[data-rol="paso"][data-escena="patio"] .v-r-polvo i:nth-child(2) { animation-delay: -0.3s; }
+/* El suceso: cabecea más fuerte una vez y se endereza, sin salir del ruedo. */
+.v-postal[data-rol="paso"][data-escena="patio"]:not([data-sin-suceso]) .v-r-baila { animation: v-r-cabecea 1.2s ease-in-out infinite, v-r-fuerte 0.8s ease-in-out calc(4s + var(--t0, 0s)) 1; }
+
+@keyframes v-r-cabecea { 0%, 100% { rotate: -4deg; } 50% { rotate: 4deg; } }
+@keyframes v-r-fuerte { 0%, 100% { rotate: 0deg; } 30% { rotate: 12deg; } 60% { rotate: -7deg; } }
+@keyframes v-r-raya { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes v-r-polvo { 0% { transform: translate(0, 0) scale(0.5); opacity: 0.8; } 100% { transform: translate(calc(-1.6 * var(--f)), calc(-0.8 * var(--f))) scale(1.2); opacity: 0; } }
+
+/* La llegada. */
+.v-franja:not([data-fase="casi"]) .v-postal[data-escena="patio"] :is(.v-r-cuerda, .v-r-canto) { display: none; }
+.v-r-canto .v-aro { stroke: var(--v-luz); }
+.v-r-canto { opacity: 0; }
+.v-r-cuerda { opacity: 0; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="patio"] .v-r-cuerda { animation: v-r-cuerda 0.6s ease-out calc(0s + var(--ya, 0s)) both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="patio"] .v-r-baila { animation: v-r-salta 1s linear calc(0s + var(--ya, 0s)) both; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="patio"] .v-r-canto { animation: v-r-canta 1s ease-out calc(1s + var(--ya, 0s)) infinite; }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="patio"] .v-r-c1 { animation-delay: calc(1.33s + var(--ya, 0s)); }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="patio"] .v-r-c2 { animation-delay: calc(1.66s + var(--ya, 0s)); }
+.v-franja[data-fase="casi"] .v-postal[data-rol="llegada"][data-escena="patio"] .v-r-luz { opacity: 1; }
+@keyframes v-r-cuerda { 0% { opacity: 0; } 20%, 50% { opacity: 1; } 100% { opacity: 0; translate: calc(2 * var(--f)) 0; } }
+/* Se aplasta, salta 4 filas girando, baja casi lentamente y sigue bailando. */
+@keyframes v-r-salta {
+  0% { scale: 1; translate: 0 0; rotate: 0deg; }
+  25% { scale: 1.08 0.9; translate: 0 0; rotate: 0deg; }
+  32% { scale: 0.95 1.06; translate: 0 calc(-2 * var(--f)); rotate: -8deg; }
+  55% { scale: 1; translate: 0 calc(-4 * var(--f)); rotate: 6deg; }
+  92% { translate: 0 calc(-0.3 * var(--f)); rotate: -3deg; }
+  100% { scale: 1; translate: 0 0; rotate: 0deg; }
+}
+@keyframes v-r-canta { 0% { scale: 0.3; opacity: 0.9; } 100% { scale: 1.3; opacity: 0; } }
+
+/* El ícono del botón. */
+.v-ico-trompo { transform-origin: 50% 95%; animation: v-ico-bambolea 0.9s ease-in-out infinite; }
+.v-ico-aro { opacity: 0; }
+.espera-viva[data-fase="casi"] .v-ico-trompo { animation: v-ico-salta 1.4s ease-in-out infinite; }
+.espera-viva[data-fase="casi"] .v-ico-aro { opacity: 0.45; }
+@keyframes v-ico-bambolea { 0%, 100% { rotate: -7deg; } 50% { rotate: 7deg; } }
+@keyframes v-ico-salta { 0%, 100% { translate: 0 0; } 40% { translate: 0 -16%; } 60% { translate: 0 -12%; } }
