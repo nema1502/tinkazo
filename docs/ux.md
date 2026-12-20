@@ -632,7 +632,7 @@ Con una compu, "esta compu" en lugar de "este celular". En la página, con el ca
 
 **Cómo se mira.** `node scripts/audit-flujo.mjs --llave --base http://localhost:4183` recorre cada pantalla y cada fallo de verdad en el armado local de la llave, contra un portero y una red de mentira (nada sale a la red), con un autenticador virtual y Google de mentira, en las cinco pantallas y a 200 %, en los dos temas, con una captura por pantalla. Cómo se arma y se sirve ese sitio está al principio de `scripts/lib/auditoria-llave.mjs`. Las pruebas de `src/llave/pagina.test.ts` y `src/llave/vista.test.ts` fijan lo demás sin navegador.
 
-## El ingreso propio (18 de diciembre de 2026, detrás de `VITE_INGRESO_PROPIO`, apagado)
+## El ingreso propio (18 de diciembre de 2026, detrás de `VITE_INGRESO_PROPIO`, prendido para todos desde el 20 de diciembre de 2026)
 
 Quien organiza entra en Oficial con el Google de Tinkazo, sin el proveedor de cuentas, y sella con la llave de su aparato. Lo manda una regla: el momento del sorteo no se interrumpe. Todo lo de una sola vez pasa al entrar o al abrir la herramienta, y entre el toque de Sellar y el show solo queda el desbloqueo.
 
