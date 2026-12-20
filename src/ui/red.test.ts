@@ -809,6 +809,19 @@ describe("caso 4: sin saldo", () => {
     expect(h.fund).not.toHaveBeenCalled();
   });
 
+  it("con la red sin contestar el saldo, tocar 'Cargar saldo de prueba' igual intenta la carga", async () => {
+    h.xlmBalance.mockResolvedValue(-1);
+    h.existe.mockResolvedValue(true);
+    h.fund.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
+    red(bien());
+    await cargar();
+    hayLista();
+    await esperar(() => expect(frase()).toBe("A tu cuenta le falta saldo de prueba para guardar el sorteo. Cargalo antes de sellar."));
+    expect(h.fund).not.toHaveBeenCalled();
+    caja().botones().find((b) => b.textContent === "Cargar saldo de prueba")?.click();
+    await esperar(() => expect(h.fund).toHaveBeenCalledWith(DIR));
+  });
+
   it("después de cada sello el saldo se vuelve a mirar: la pausa de una carga que no pudo no pasa al premio siguiente", async () => {
     h.xlmBalance.mockResolvedValue(0);
     h.fund.mockRejectedValue(new Error("friendbot-failed"));

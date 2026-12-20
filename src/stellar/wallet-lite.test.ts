@@ -1,3 +1,4 @@
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -6,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * grifo está apagado (`?grifo=0`), y eso se lee una sola vez, al cargar.
  */
 const DIR = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
+const CONTRATO = StrKey.encodeContract(new Uint8Array(32));
 const FB = "https://friendbot.stellar.org";
+const yaExiste = { ok: false, status: 400, json: async () => ({ detail: "createAccountAlreadyExist" }) };
 
 function pestana(inicial: Record<string, string> = {}) {
   const datos = new Map(Object.entries(inicial));
@@ -95,7 +98,7 @@ describe("fundWithFriendbot", () => {
   it("un 400 es 'la cuenta ya existe': el grifo no le puso nada, y se la carga por una cuenta puente (#625)", async () => {
     // El grifo contesta 400 por la cuenta que existe y 200 por la puente; Horizon da la puente y toma el pago.
     fetchFalso.mockImplementation(async (url: string, init?: { method?: string }) => {
-      if (url === `${FB}/?addr=${DIR}`) return { ok: false, status: 400 };
+      if (url === `${FB}/?addr=${DIR}`) return yaExiste;
       if (url.startsWith(`${FB}/?addr=`)) return { ok: true, status: 200 };
       if (url.includes("/accounts/")) return { ok: true, status: 200, json: async () => ({ sequence: "100" }) };
       if (url.endsWith("/transactions") && init?.method === "POST") return { ok: true, status: 200, json: async () => ({}) };
@@ -115,10 +118,26 @@ describe("fundWithFriendbot", () => {
   });
 
   it("un 400 y la puente que no se puede crear: es un error, la cuenta no quedó cargada", async () => {
-    fetchFalso.mockImplementation(async (url: string) => (url === `${FB}/?addr=${DIR}` ? { ok: false, status: 400 } : { ok: false, status: 429 }));
+    fetchFalso.mockImplementation(async (url: string) => (url === `${FB}/?addr=${DIR}` ? yaExiste : { ok: false, status: 429 }));
     const w = await cargar("");
     await expect(w.fundWithFriendbot(DIR)).rejects.toThrow("friendbot-failed");
     expect(fetchFalso.mock.calls.some((c) => String(c[0]).endsWith("/transactions"))).toBe(false);
+  });
+
+  it("un 400 que no es 'la cuenta ya existe' (otro motivo del grifo) no carga por la puente: es un error", async () => {
+    fetchFalso.mockImplementation(async (url: string) =>
+      url === `${FB}/?addr=${DIR}` ? { ok: false, status: 400, json: async () => ({ detail: "invalid destination address" }) } : { ok: true, status: 200 },
+    );
+    const w = await cargar("");
+    await expect(w.fundWithFriendbot(DIR)).rejects.toThrow("friendbot-failed");
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
+  });
+
+  it("una cuenta de contrato no se intenta cargar por la puente, aunque el grifo diga que ya existe", async () => {
+    fetchFalso.mockImplementation(async () => yaExiste);
+    const w = await cargar("");
+    await expect(w.fundWithFriendbot(CONTRATO)).rejects.toThrow("friendbot-failed");
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
   });
 
   it("un grifo que se pasa del tope es un error, no una espera sin fin", async () => {

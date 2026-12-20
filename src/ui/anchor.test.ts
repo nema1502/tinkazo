@@ -1448,12 +1448,12 @@ describe("selloSinGrabar: cuándo se reintenta el sello con otra ronda", () => {
 describe("un grifo que no contesta", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("una carga por la cuenta puente que tarda 30 segundos entra: se reintenta y no sale la caja de fondos", async () => {
+  it("una carga por la cuenta puente que tarda 7 segundos entra: se reintenta y no sale la caja de fondos", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const enviar = vi.fn().mockRejectedValueOnce(sinSaldo()).mockResolvedValueOnce("deadbeef");
     h.wallet = pollar(enviar);
-    // El grifo con la cuenta puente: dos pedidos, Horizon y el pago. Llega a los 30 s.
-    h.fundWithFriendbot.mockImplementation(() => new Promise<void>((ok) => setTimeout(ok, 30_000)));
+    // El grifo con la cuenta puente: dos pedidos, Horizon y el pago. Llega a los 7 s.
+    h.fundWithFriendbot.mockImplementation(() => new Promise<void>((ok) => setTimeout(ok, 7_000)));
     let listo = false;
     const corrida = sellar().then((r) => {
       listo = true;
@@ -1465,6 +1465,23 @@ describe("un grifo que no contesta", () => {
     expect(r?.txHash).toBe("deadbeef");
     expect(enviar).toHaveBeenCalledTimes(2);
     expect(eventos).toEqual([]);
+  });
+
+  it("el último rescate ya dentro del sellado espera poco: a los 8 s sigue con el último recurso aunque el grifo tarde 30 s", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    h.wallet = pollar(vi.fn().mockRejectedValue(sinSaldo()));
+    h.fundWithFriendbot.mockImplementation(() => new Promise<void>((ok) => setTimeout(ok, 30_000)));
+    let listo = false;
+    const corrida = sellar().then((r) => {
+      listo = true;
+      return r;
+    });
+    await correrElReloj(() => listo, 20_000, 500);
+    const { error } = await corrida;
+    expect(listo).toBe(true);
+    expect((error as Error).message).toContain("txInsufficientBalance");
+    expect(eventos).toEqual(["tinkazo:sin-fondos"]);
+    expect((await import("./anchor")).TOPE_DE_LA_CARGA_MS).toBeLessThanOrEqual(10_000);
   });
 
   it("no traba el sellado: pasado el tope de la carga se sigue con el último recurso", async () => {

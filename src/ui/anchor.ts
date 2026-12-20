@@ -498,7 +498,7 @@ const ENTRE_PEDIDOS_MS = 90_000;
  * Lo que se espera la carga del grifo antes de seguir con el último recurso. Con una cuenta que ya existe la carga va por
  * una cuenta puente (el grifo dos veces, Horizon y el pago): 20 s no alcanzaban.
  */
-export const TOPE_DE_LA_CARGA_MS = 45_000;
+export const TOPE_DE_LA_CARGA_MS = 8_000;
 
 /**
  * Sellar y sortear con una cuenta de Pollar no debe trabar a nadie.
@@ -560,10 +560,13 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
       cargar: async () => {
         grifoPedido.set(address, Date.now());
         // Con tope: el grifo a veces no contesta, y el sellado no puede quedarse
-        // esperándolo para siempre. Si no llega, se sigue con el último recurso.
-        // Alcanza para la carga de una cuenta que ya existe, que pasa por una
-        // cuenta puente (`recarga-de-prueba.ts`): dos pedidos al grifo y un pago.
-        await conTope(w.fundWithFriendbot(address), TOPE_DE_LA_CARGA_MS, "friendbot-timeout");
+        // esperándolo para siempre. Pasa por el mismo registro que la carga de
+        // antes del toque y la del botón (`saldo-de-prueba.ts`): una sola carga
+        // por cuenta, sin arrancar otra encima.
+        const { recargasDePrueba, recargaDeLaCuenta, quedoCargada } = await import("./saldo-de-prueba");
+        const carga = recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false), 0);
+        const resultado = await conTope(carga, TOPE_DE_LA_CARGA_MS, "friendbot-timeout");
+        if (!quedoCargada(resultado)) throw new Error("friendbot-failed");
       },
       esperar: async () => {
         // El grifo ya contestó, pero el saldo tarda un instante en verse. Y un

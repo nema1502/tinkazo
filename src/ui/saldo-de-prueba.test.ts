@@ -199,6 +199,16 @@ describe("crearRecargador", () => {
     expect(r.recargar).toHaveBeenCalledTimes(1);
   });
 
+  it("con saldo que no se sabe, la carga que pide la persona igual intenta y carga", async () => {
+    const r = recarga({ saldo: -1 });
+    expect(await asegurarSaldo(2, r)).toBe("no-se-sabe");
+    expect(r.recargar).not.toHaveBeenCalled();
+    const r2 = recarga({ saldo: -1 });
+    const rec = crearRecargador({ ahora: () => 0 });
+    expect(await rec.cargar(CUENTA, 2, r2)).toBe("recargada");
+    expect(r2.recargar).toHaveBeenCalledTimes(1);
+  });
+
   it("no da por cargada una cuenta cuyo saldo no llegó", async () => {
     const rec = crearRecargador({ ahora: () => 0 });
     const r = recarga({ llega: false });
@@ -210,10 +220,16 @@ describe("crearRecargador", () => {
     expect(quedoCargada("no-se-sabe")).toBe(false);
   });
 
-  it("un grifo que no contesta no la deja colgada: al tope, no se pudo, y se puede volver a pedir después de la pausa", async () => {
+  it("un grifo que no contesta no la deja colgada: al tope, no se pudo, y cuando termina de fondo se puede volver a pedir después de la pausa", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let ahora = 0;
-    const r = recarga({ recargar: () => new Promise<void>(() => undefined) });
+    let soltar: () => void = () => undefined;
+    const r = recarga({
+      recargar: () =>
+        new Promise<void>((ok) => {
+          soltar = () => ok();
+        }),
+    });
     const rec = crearRecargador({ ahora: () => ahora });
     const una = rec.pedir(CUENTA, 2, r, 0);
     let fin: string | null = null;
@@ -223,8 +239,37 @@ describe("crearRecargador", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(fin).toBe("no-se-pudo");
     expect(rec.enVuelo(CUENTA)).toBeNull();
+    expect(rec.pedir(CUENTA, 2, r, 0)).toBeNull();
+    soltar();
+    await vi.advanceTimersByTimeAsync(0);
     ahora = PAUSA_TRAS_FALLO_MS;
     expect(rec.pedir(CUENTA, 2, r, 0)).not.toBeNull();
+  });
+
+  it("pasado el tope, la carga que sigue de fondo no deja empezar otra hasta que termine", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let ahora = 0;
+    let soltar: () => void = () => undefined;
+    const r = recarga({
+      recargar: () =>
+        new Promise<void>((ok) => {
+          soltar = () => ok();
+        }),
+    });
+    const rec = crearRecargador({ ahora: () => ahora });
+    const una = rec.pedir(CUENTA, 2, r, 0);
+    let fin: string | null = null;
+    void una?.then((x) => (fin = x));
+    await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS + 1);
+    expect(fin).toBe("no-se-pudo");
+    // La carga sigue de fondo (el grifo todavía no contestó): no se arranca otra, ni sola ni con un toque.
+    ahora = PAUSA_TRAS_FALLO_MS;
+    expect(rec.pedir(CUENTA, 2, r, 0)).toBeNull();
+    expect(await rec.cargar(CUENTA, 2, r, 0)).toBe("no-se-pudo");
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+    soltar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await rec.cargar(CUENTA, 2, recarga(), 0)).toBe("recargada");
   });
 
   it("las cuentas no se pisan", async () => {

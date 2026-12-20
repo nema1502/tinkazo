@@ -65,6 +65,7 @@ import { sinCuentaElegido } from "./sin-cuenta";
 import { logoParaSellar } from "../logo-guardado";
 import { contar, errorContable, origenActual } from "../contar";
 import { type OpcionesDeSellado, cajaDeLaRevisionPrevia, chequearAntesDeSellar, hayAccionDeRed, limpiarRed, marcarSellado, mostrarCostoAlto, mostrarSinPatrocinio, mostrarSinSaldo, patrocinioDelError, verLaRedTrasFallar, verSinSello } from "./red";
+import { tomarLaEleccion as olvidarLaEleccionDePago } from "./sortear-propio";
 import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { viaDe } from "./cuenta-estado";
@@ -2862,6 +2863,8 @@ export function unfreeze(lista: string): void {
   soltadoEn = performance.now();
   reintentoActual?.cancelar();
   reintentoActual = null;
+  // La elección de pagar la grabación con la cuenta es de este sello: al soltarlo no pasa al siguiente (#634).
+  olvidarLaEleccionDePago();
   limpiarRed();
   if (countdownTimer !== undefined) clearInterval(countdownTimer);
   countdownTimer = undefined;

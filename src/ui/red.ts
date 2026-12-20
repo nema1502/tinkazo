@@ -686,10 +686,13 @@ function hacer(a: AccionRed): void {
         propio?.elegirPagarConMiCuenta();
         anotar({ red: network.name, paso: "pagar-propio", accion: NOMBRE_DE_ACCION[a] });
         ver({ tipo: "nada" });
+        let completo = false;
         try {
           await sellarFn?.({ saltarChequeo: true, pagarConMiCuenta: true });
+          completo = true;
         } finally {
-          if (propio && !app.frozen) propio.tomarLaEleccion();
+          // Si el sello no se completa, o se suelta el sello y se vuelve a sellar, la elección no queda puesta.
+          if (propio && (!completo || !app.frozen)) propio.tomarLaEleccion();
         }
       })();
       return;
@@ -779,10 +782,9 @@ export async function chequearAntesDeSellar(o: { conLoSabido?: boolean } = {}): 
     }
   }
   // Un aviso de saldo que no se vio antes del toque no aparece ahora: no frena, y desde el toque no aparece nada nuevo
-  // (docs/ux.md, principio 9). El que ya se veía se queda, con lo que lo acompañaba.
+  // (docs/ux.md, principio 9). Si ya se veía se queda tal cual, sin volver a pintarlo.
   d = conAvisoDeSaldo(d);
-  const yaSeVeia = (vista.tipo === "panel" || vista.tipo === "respuesta") && vista.p.frase === "redSinSaldoGrabar";
-  if (d.nivel === "amarillo" && d.caso === "sin-saldo" && d.pagador === "patrocinado" && !yaSeVeia) return true;
+  if (d.nivel === "amarillo" && d.caso === "sin-saldo" && d.pagador === "patrocinado") return true;
   const p = await mostrar(d, "panel");
   if (p.nivel === "rojo") {
     sellando = false;

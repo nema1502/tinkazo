@@ -1,4 +1,5 @@
 import freighter from "@stellar/freighter-api";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { HORIZON_URLS, network } from "./config";
 import { grifoApagado } from "./grifo";
 
@@ -177,7 +178,9 @@ export async function fundWithFriendbot(address: string): Promise<void> {
     // Con tope: un grifo que no contesta no puede dejar colgado a quien espera la carga.
     const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`, conTope(TOPE_DEL_GRIFO_MS));
     if (res.status === 400) {
-      // "La cuenta ya existe": el grifo no le puso nada, y se la carga por la puente.
+      // Solo el 400 de "la cuenta ya existe" se carga por la puente. Otro motivo del grifo es un error, y una cuenta de
+      // contrato no se puede cargar con un pago de la red de prueba.
+      if (StrKey.isValidContract(address) || !(await elGrifoDiceQueYaExiste(res))) throw new Error("friendbot 400");
       const { recargarCuentaExistente } = await import("./recarga-de-prueba");
       await recargarCuentaExistente(address, { friendbotUrl: grifo, horizonUrl: horizonBase(), passphrase: network.networkPassphrase });
       return;
@@ -185,6 +188,17 @@ export async function fundWithFriendbot(address: string): Promise<void> {
     if (!res.ok) throw new Error(`friendbot ${res.status}`);
   } catch (e) {
     throw new Error(WALLET_ERRORS.friendbot, { cause: e });
+  }
+}
+
+/** Lee el motivo de un 400 del grifo: solo es "la cuenta ya existe" si el cuerpo lo dice. */
+async function elGrifoDiceQueYaExiste(res: Response): Promise<boolean> {
+  try {
+    const cuerpo = (await res.json()) as Record<string, unknown>;
+    const texto = JSON.stringify(cuerpo).toLowerCase();
+    return texto.includes("already") && texto.includes("exist");
+  } catch {
+    return false;
   }
 }
 
