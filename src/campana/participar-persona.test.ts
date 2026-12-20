@@ -203,7 +203,9 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Lo que la página baja con import() y termina tarde corre acá, con la página y el reloj falso todavía puestos.
+  await vi.dynamicImportSettled();
   vi.restoreAllMocks();
   vi.clearAllTimers();
   vi.useRealTimers();

@@ -52,7 +52,7 @@ export interface MemoriaDelPlegado {
   /** Ya se pidió decidir si hay anuncio, al terminar el turno en que se pintó Ganaste. */
   decidiendo?: boolean;
   /** El reloj que completa el bloque al terminar el anuncio: uno solo, aunque Ganaste se pinte de nuevo. */
-  reloj?: number;
+  reloj?: ReturnType<typeof setTimeout>;
 }
 
 /**
@@ -70,6 +70,12 @@ function decidirElAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: Memo
   });
 }
 
+/** Saca el reloj del anuncio, si había uno. */
+function soltarElReloj(memoria: MemoriaDelPlegado): void {
+  if (memoria.reloj !== undefined) clearTimeout(memoria.reloj);
+  delete memoria.reloj;
+}
+
 /** Mientras dura el anuncio, deja un solo reloj que vuelve a completar el bloque cuando termina. Dice si el anuncio sigue. */
 function esperarAlAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: MemoriaDelPlegado): boolean {
   // Quien organiza ya la llamó al stand: el anuncio quedó atrás.
@@ -77,12 +83,11 @@ function esperarAlAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: Memo
   const falta = llamada ? 0 : (memoria.anuncioHasta ?? 0) - deps.ahora();
   if (falta <= 0) {
     memoria.anuncioHasta = 0;
-    if (memoria.reloj !== undefined) window.clearTimeout(memoria.reloj);
-    delete memoria.reloj;
+    soltarElReloj(memoria);
     return false;
   }
   if (memoria.reloj === undefined) {
-    memoria.reloj = window.setTimeout(() => {
+    memoria.reloj = setTimeout(() => {
       // El reloj manda: cumplido, el anuncio terminó aunque el reloj de la página diga otra cosa.
       delete memoria.reloj;
       memoria.anuncioHasta = 0;
@@ -104,6 +109,11 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memo
   const bloque = raiz.querySelector<HTMLElement>(".cmp-gano .cmp-hero");
   if (!bloque || bloque.querySelector("[data-cmp-dolares]")) return;
   if (memoria) {
+    // Sin la página (se cerró, o lo bajado llegó cuando ya no estaba) no queda nadie que lo vea: ni reloj ni tarea pendiente.
+    if (!raiz.isConnected) {
+      soltarElReloj(memoria);
+      return;
+    }
     if (memoria.anuncioHasta === undefined) {
       decidirElAnuncio(raiz, deps, memoria);
       return;
