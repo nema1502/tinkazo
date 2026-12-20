@@ -48,7 +48,7 @@ html[data-theme="dark"] .vitrina .sel-cla { display: none; }
 /* Las chispas de la carta quieta: pocas, suaves y con los colores de la marca. */
 .vitrina .vit-chispas { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .vitrina .vit-chispas i { position: absolute; left: var(--x); top: var(--y); width: 7px; height: 7px; border-radius: 50%; background: var(--c); opacity: 0; animation: vit-chispa 5.4s ease-in-out var(--d) infinite; }
-/* Con la vitrina quieta, la página sin foco o escondida y durante el sorteo, la portada no respira ni suben chispas. */
+/* Con la vitrina quieta, la página escondida, la vitrina fuera de la vista y durante el sorteo, la portada no respira ni suben chispas. */
 .vitrina.vit-quieta .vit-marco img,
 .vitrina.vit-quieta .vit-chispas i,
 .vitrina.vit-pausa .vit-marco img,

@@ -38,9 +38,10 @@ export interface OpcionesDeLaVitrina {
   bloqueada?: () => boolean;
   /**
    * El sorteo que se está armando, para que la frase sea la de la tarjeta del show: en un orden de turnos, la del turno 1, y con
-   * varios premios, la de varios. Sin decirlo, la regla de un solo ganador.
+   * varios premios, la de varios. Con `deAUno` los premios se juegan de a uno, un lugar por show, y la frase es la de ese lugar
+   * (un ganador), la misma que dirá la tarjeta. Sin decirlo, la regla de un solo ganador.
    */
-  sorteo?: () => { personas: number; premios: number; turnos: boolean };
+  sorteo?: () => { personas: number; premios: number; turnos: boolean; deAUno?: boolean };
 }
 
 export interface Vitrina {
@@ -57,7 +58,7 @@ export interface Vitrina {
 /** Tope para sacar la carta que se va: su animación dura menos. */
 const SALIDA_MS = 450;
 /** El fundido con que termina la carta que se iba cuando otro toque la apura (vit-apura en vitrina.css dura menos). */
-const APURA_MS = 120;
+export const APURA_MS = 120;
 /** Lo que hay que deslizar para pasar de juego, en píxeles. */
 const UMBRAL_PX = 40;
 /** Las chispas de la portada quieta: pocas, y cada una con su lugar fijo. */
@@ -160,7 +161,8 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
   const nombre = (g: Game): string => t(claveNombre(g));
   const frase = (g: Game): string => {
     const s = op.sorteo?.();
-    return t(s ? claveReglaDelSorteo(g, s.personas, s.premios, s.turnos) : claveRegla(g));
+    // Con los premios de a uno el show juega un lugar por vez: la frase es la de un ganador, no la de todos juntos.
+    return t(s ? claveReglaDelSorteo(g, s.personas, s.deAUno ? 1 : s.premios, s.turnos) : claveRegla(g));
   };
   const posicion = (g: Game): string => T[getLang()].vitrinaPosicion(nombre(g), juegos.indexOf(g) + 1, juegos.length);
 
@@ -185,11 +187,11 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
   caja.dataset.iAria = "vitrinaGrupo";
   caja.setAttribute("aria-label", t("vitrinaGrupo"));
   caja.tabIndex = 0;
-  // Si la pestaña se esconde, la ventana pierde el foco o la vitrina queda fuera de la pantalla, la portada se detiene.
+  // Si la pestaña se esconde o la vitrina queda fuera de la pantalla, la portada se detiene. El foco no cuenta: una vitrina
+  // visible en un proyector o con otra ventana adelante tiene que seguir animándose.
   const pintarPausa = (): void => {
-    const sinFoco = typeof document.hasFocus === "function" && !document.hasFocus();
     const oculta = document.hidden === true || document.visibilityState === "hidden";
-    caja.classList.toggle("vit-pausa", oculta || sinFoco || !aLaVista || !seVe(caja));
+    caja.classList.toggle("vit-pausa", oculta || !aLaVista || !seVe(caja));
   };
   const ojo = typeof IntersectionObserver === "function"
     ? new IntersectionObserver((entradas) => {
@@ -199,8 +201,6 @@ export function montarVitrina(caja: HTMLElement, op: OpcionesDeLaVitrina): Vitri
       })
     : null;
   ojo?.observe(caja);
-  addEventListener("focus", pintarPausa, en);
-  addEventListener("blur", pintarPausa, en);
   document.addEventListener("visibilitychange", pintarPausa, en);
   // Al llegar con Tab, el lector oye en qué juego está y cómo se pasa, sin tener que probar.
   const pista = nuevo("p", "sr-only vit-pista");

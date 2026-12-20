@@ -117,9 +117,10 @@ function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boole
 }
 
 /**
- * La regla de un juego para el sorteo que se está armando, elegida como la elige la tarjeta del show (`caja`): en un orden de
- * turnos, quién recibe el turno 1; con varios premios, la de varios si el juego la tiene; si no, la de siempre. La usa la
- * vitrina de juegos (#626) antes de sellar, para no prometer en la ficha otra cosa que la tarjeta.
+ * La regla de un juego para el sorteo que se está armando, la que promete la vitrina de juegos (#626) antes de sellar: en un
+ * orden de turnos, quién recibe el turno 1; con varios premios, la de varios si el juego la tiene; si no, la de siempre. Cuando
+ * los premios van de a uno, la vitrina la llama con un premio (un lugar por show) y sale la regla de ese lugar, la misma que la
+ * tarjeta del show.
  */
 export function claveReglaDelSorteo(game: Game, people: number, prizes: number, orden: boolean): string {
   if (orden) return REGLA_ORDEN[game] ?? "gcOrdenGeneral";
@@ -159,13 +160,12 @@ function caja(game: Game, people: number, prizes: number, premio = "", orden = f
   const enElStand = stand && !orden;
   // El lugar del show, con su número (el del comprobante) y el premio. Nunca en un orden ni en el stand.
   const deLugar = placa && placa.total > 1 && !orden && !enElStand ? placa : null;
-  // Con los premios de a uno la tarjeta habla de un lugar, pero la regla es la de todo el sorteo: la misma que promete la
-  // vitrina. Sin lugar, los premios que se pasaron.
-  const premiosDeLaRegla = deLugar ? deLugar.total : prizes;
-  const varios = !orden && premiosDeLaRegla > 1
+  // La regla es la de este show: con los premios de a uno el show juega un solo lugar, así que manda `prizes` (1) y no
+  // el total del sorteo. El rótulo de abajo dice de cuántos premios es el sorteo y cuál es este lugar.
+  const varios = !orden && prizes > 1
     ? enElStand
       ? VARIOS_STAND[game]
-      : reglaDeLaRueda(game, people, premiosDeLaRegla, orden, stand, motorNuevo, encadena) ?? claveVarios(game)
+      : reglaDeLaRueda(game, people, prizes, orden, stand, motorNuevo, encadena) ?? claveVarios(game)
     : undefined;
   // Lo único que la tarjeta suma a la regla: con varios premios, en un juego que cuenta solo el primero, que el
   // cartel del final los muestra a todos. El pelotón, las tandas, la clasificatoria y cuántas personas y premios son

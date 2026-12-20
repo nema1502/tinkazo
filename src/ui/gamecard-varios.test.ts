@@ -123,29 +123,33 @@ describe("la regla de varios premios", () => {
     }
   });
 
-  it("con los premios de a uno, la tarjeta dice la regla de varios premios del sorteo, como la vitrina", () => {
+  it("con los premios de a uno, la tarjeta del show de un lugar dice la regla de un ganador y su rótulo Premio N de M", () => {
     setLang("es");
-    const abrir = (juego: Game, total: number, motorNuevo = true): Leido => {
-      const placa = { lugar: 1, total, yaGanaron: [] };
+    const abrir = (juego: Game, lugar: number, total: number, motorNuevo = true): Leido & { premio: string } => {
+      const placa = { lugar, total, yaGanaron: ["Ana Rojas"] };
       const t = showGameCard(juego, 18, 1, 0, undefined, "Parlante", undefined, false, undefined, false, motorNuevo, true, placa);
       try {
         const texto = (css: string): string => document.querySelector(css)?.textContent ?? "";
         const extras = [...document.querySelectorAll(".gc-extra")].map((e) => e.textContent ?? "");
-        return { nombre: texto(".gc-nombre"), regla: texto(".gc-regla"), extras };
+        return { nombre: texto(".gc-nombre"), regla: texto(".gc-regla"), extras, premio: texto(".gc-premio") };
       } finally {
         t.hide();
         document.querySelectorAll(".game-card").forEach((e) => e.remove());
       }
     };
-    expect(abrir("sapo", 3).regla).toBe(T.es.gcSapoMany);
-    expect(abrir("wheel", 3).regla).toBe(T.es.gcWheelMany);
-    expect(abrir("wheel", 5).regla).toBe(T.es.gcWheelPodio);
-    expect(abrir("sapo", 3).regla).toBe(T.es[claveReglaDelSorteo("sapo", 18, 3, false)]);
-    // Con un solo premio, la de siempre; con el motor anterior la ruleta gira una vez.
-    expect(abrir("sapo", 1).regla).toBe(T.es.gcSapo);
-    expect(abrir("wheel", 3, false).regla).toBe(T.es.gcWheel);
-    // Un juego sin texto propio de varios premios no inventa la nota del cartel final.
-    expect(abrir("trompo", 3)).toMatchObject({ regla: T.es.gcTrompo, extras: [] });
+    // La carrera con el lugar 2 y el 3: la regla de un ganador, no la de todos los premios juntos.
+    for (const lugar of [2, 3]) {
+      const v = abrir("race", lugar, 3);
+      expect(v.regla, `lugar ${lugar}`).toBe(T.es.gcRace);
+      expect(v.premio, `lugar ${lugar}`).toBe(`Premio ${lugar} de 3 Parlante`);
+      expect(v.extras, `lugar ${lugar}`).toEqual([]);
+    }
+    // El sapo y la ruleta tampoco prometen los premios de todo el sorteo en un show de un lugar.
+    expect(abrir("sapo", 2, 3).regla).toBe(T.es.gcSapo);
+    expect(abrir("wheel", 2, 3).regla).toBe(T.es.gcWheel);
+    expect(abrir("wheel", 2, 5).regla).toBe(T.es.gcWheel);
+    // Un juego sin texto propio de varios premios sigue con su regla de siempre.
+    expect(abrir("trompo", 3, 3)).toMatchObject({ regla: T.es.gcTrompo, extras: [] });
   });
 
   it("la regla de la ruleta de la vitrina mira el motor: WebGL y ?motor=clasico, como la herramienta", () => {

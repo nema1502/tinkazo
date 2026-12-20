@@ -4,6 +4,9 @@ import { listaBloqueada } from "./participants";
 import { actualizarPaso } from "./siguiente";
 import { vitrinaActiva } from "./vitrina/bandera";
 import type { Vitrina } from "./vitrina/vitrina";
+import { enEnsayo, enStand } from "../ensayo-modo";
+import { sorteoDeCampana } from "./sorteo-de-campana";
+import { fijoPorCampana } from "./ganadores";
 
 /**
  * La ficha del sorteo: lo que se abre y se cierra (16 de diciembre de 2026).
@@ -168,7 +171,7 @@ let cargandoLaVitrina = false;
 /** Si el juego entra para la lista de ahora: la vitrina lo pregunta cada vez, y la lista cambia. */
 let entraAhora: (g: Game) => boolean = () => true;
 /** El sorteo que se está armando, para la frase de la carta: la misma regla que dirá la tarjeta del show. */
-let sorteoAhora = { personas: 2, premios: 1, turnos: false };
+let sorteoAhora = { personas: 2, premios: 1, turnos: false, deAUno: false };
 /** Poner el juego del sello vuelve a pintar la escena (`tinkazo:juego`): esa segunda vuelta no hace falta. */
 let pintandoLaVitrina = false;
 
@@ -199,10 +202,14 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
   const premios = Math.min(ganan, Math.max(n, 1));
   const sello = acciones.alSellar(personas);
   const turnos = sello.turnos;
+  // Los premios de a uno: como el sello y el show, cada lugar se juega en su propio show. En una campaña, en el ensayo o en
+  // el stand van todos juntos, y la frase es la de varios premios.
+  const deCampana = fijoPorCampana() || sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? "");
+  const deAUno = premios > 1 && !turnos && !enEnsayo() && !enStand() && !deCampana;
   const juegos = recomendar(personas, premios, turnos).games;
   const entra = (g: Game): boolean => juegos.some((r) => r.game === g && r.fits !== false && !r.apagado);
   entraAhora = entra;
-  sorteoAhora = { personas, premios, turnos };
+  sorteoAhora = { personas, premios, turnos, deAUno };
   if (!listaBloqueada() && !app.drawn) {
     const g = sello.juego ?? (entra(app.game) ? app.game : juegoPorDefecto(personas, premios, turnos));
     if (g !== app.game) acciones.poner(g);

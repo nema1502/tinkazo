@@ -538,6 +538,17 @@ describe("la vitrina de juegos en la escena (#626)", () => {
     expect(escena().querySelector(".vit-actual .vit-frase")?.textContent).toBe(String(T.es.gcWheelOrden));
   });
 
+  it("con tres premios de a uno, la vitrina dice la regla de un lugar y no la de todos juntos", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    await montarConVitrina({ juego: "sapo" });
+    escribir("Ana\nBeto\nCarla");
+    await conVitrina();
+    await vi.waitFor(() => expect(escena().dataset.juego).toBe("sapo"));
+    $("nw-mas").click();
+    $("nw-mas").click();
+    await vi.waitFor(() => expect(escena().querySelector(".vit-actual .vit-frase")?.textContent).toBe(String(T.es.gcSapo)));
+  });
+
   it("después de Siguiente premio, la vitrina muestra el juego que sigue en la rotación, el mismo que pondrá el sello", async () => {
     history.replaceState(null, "", "/?vitrina=1");
     const { app } = await montarConVitrina({ juego: "pinata" });
