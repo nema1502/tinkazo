@@ -349,7 +349,36 @@ async function conUnSoloRpc<T>(hacer: () => Promise<T>): Promise<T> {
 }
 
 function sellar(args: SealArgs, onStep: OnStep, opciones: OpcionesDeSello): Promise<SealResult> {
-  return conUnSoloRpc(() => sellarEnUnRpc(args, onStep, opciones));
+  costoDelUltimoSello = null;
+  return conUnSoloRpc(() => sellarEnUnRpc(args, onStep, opciones)).catch(comoCostoAlto);
+}
+
+/**
+ * Si al sellar rige el tope del portero (#716): la cuenta no paga por sí misma, la red trae ese tope (Prueba) y paga el
+ * portero. En Oficial no se le pregunta nada: no tiene tope propio en la app, y la consulta sería en pleno sello.
+ */
+export async function conElTopeDelPorteroAlSellar(
+  mandaSola: boolean,
+  opciones: OpcionesDeSello,
+  consultar?: (g: string) => Promise<{ rige: string }>,
+): Promise<boolean> {
+  if (!mandaSola) return false;
+  const { topeDelPorteroXlm } = await import("../stellar/chequeo-red");
+  if (topeDelPorteroXlm(network.name) === null) return false;
+  return consultar ? pagaElPortero(opciones, consultar) : pagaElPortero(opciones);
+}
+
+/** Lo que costaba el último sello que se revisó (`revisarCosto`), en XLM: con él se dice el costo alto que avisa el portero. */
+let costoDelUltimoSello: number | null = null;
+
+/**
+ * Si el portero igual dijo que el sello cuesta más de lo que paga (el costo subió entre la simulación y la entrega, #716), es
+ * el costo alto de siempre, con su caja y sus salidas, y no "la red ocupada", que volviendo a probar no se arregla. Solo en
+ * Prueba (`costoAltoDelPortero`): en Oficial el error sigue como siempre.
+ */
+async function comoCostoAlto(e: unknown): Promise<never> {
+  const caro = await import("../stellar/chequeo-red").then((m) => m.costoAltoDelPortero(e, network.name, costoDelUltimoSello)).catch(() => null);
+  throw caro ?? e;
 }
 
 /**
@@ -364,9 +393,12 @@ async function revisarCosto(tx: TxArmada, opciones: OpcionesDeSello): Promise<vo
   const stroops = Number(tx.built?.fee);
   if (!Number.isFinite(stroops)) return;
   const costoXlm = stroops / 1e7;
-  const [{ mandaSola }, { CostoAlto, nivelDelCosto, umbralesDe }, { anotar }] = await Promise.all([quienFirma(), import("../stellar/chequeo-red"), import("../stellar/registro-red")]);
-  const nivel = nivelDelCosto(costoXlm, mandaSola ? "patrocinado" : "propio", network.name);
-  anotar({ red: network.name, paso: "sellar", nivel, costoXlm, umbralXlm: umbralesDe(network.name).red.rojoXlm, ...(opciones.pagarConMiCuenta ? { accion: "pagar-con-mi-cuenta" } : {}) });
+  costoDelUltimoSello = costoXlm;
+  const [{ mandaSola }, { CostoAlto, nivelDelCosto, rojoDelPatrocinio }, { anotar }] = await Promise.all([quienFirma(), import("../stellar/chequeo-red"), import("../stellar/registro-red")]);
+  // Con el portero, en Prueba, su tope (#716): por encima, el portero diría que no después de firmar.
+  const conPortero = await conElTopeDelPorteroAlSellar(mandaSola, opciones);
+  const nivel = nivelDelCosto(costoXlm, mandaSola ? "patrocinado" : "propio", network.name, conPortero);
+  anotar({ red: network.name, paso: "sellar", nivel, costoXlm, umbralXlm: rojoDelPatrocinio(network.name, conPortero), ...(opciones.pagarConMiCuenta ? { accion: "pagar-con-mi-cuenta" } : {}) });
   if (mandaSola && !opciones.pagarConMiCuenta && nivel === "rojo") throw new CostoAlto(costoXlm);
 }
 
@@ -874,6 +906,8 @@ async function errorDelAncla(e: unknown, paso?: PasoDelError, ganadores?: number
     if (tipo === "badWinnerCount" && (ganadores ?? 0) > TOPE_DE_LOS_CONTRATOS_VIEJOS) tipo = "badWinnerCountViejo";
     // La ronda quedó cerca y no se pudo saber la hora de la red: lo más probable es un reloj atrasado, y reintentar no lo arregla.
     if (tipo === "roundTooSoon" && paso === "sello" && !seSabeLaHora()) tipo = "roundTooSoonHora";
+    // El portero no cubre el costo (la red de prueba llena, #716): volver a probar no lo arregla, y la frase lo dice.
+    if (tipo === "busy" && (await import("../stellar/chequeo-red")).costoAltoDelPortero(e, network.name)) tipo = "porteroCaro";
     const clave = "errAnchor." + tipo;
     let texto = t(clave);
     // Sin una causa que decir, al guardar alcanza con la frase de Mis sorteos, que ya dice que el ganador no cambia.

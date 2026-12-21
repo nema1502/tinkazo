@@ -2068,3 +2068,116 @@ describe("el reloj del aparato corrido (issue 529)", () => {
     expect(await anchorErrorText(cerca, "sello")).toBe("El sello tardó más de lo previsto. Tocá Sellar otra vez.");
   });
 });
+
+/* ---------------------------------------------- la red de prueba llena (#716) */
+
+/**
+ * Cuando el estado de la red de prueba pasa su objetivo, el sello sube de unos centavos a más de 1 XLM. En Prueba, con una
+ * cuenta de Google, paga el portero, que paga hasta 1 XLM por transacción. El sello no puede llegar a él para oír que no:
+ * se corta antes de firmar, con el costo alto y su salida. Y si igual llega su no (el costo subió entre la simulación y la
+ * entrega), es costo alto también, nunca "el registro estaba ocupado". En Oficial, nada cambia.
+ */
+describe("la red de prueba llena, con el portero de Prueba (#716)", () => {
+  const nombre = (e: unknown): string => (e as { name?: string }).name ?? "";
+  const caro = () => responder(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "simulacion" });
+
+  /** El portero de Prueba de mentira: `/cupo` dice quién rige y el pago contesta lo que se le pide. */
+  function porteroDePrueba(rige: "pollar" | "portero", pago: () => Response = () => responder(200, { hash: HASH_FIRMADA, status: "PENDING", quedan: 19, quedanSorteos: 39 })) {
+    vi.stubEnv("VITE_PATROCINIO_URL_TESTNET", PORTERO);
+    const cupo =
+      rige === "pollar"
+        ? { red: "testnet", rige: "pollar", prendido: false, motivo: "pollar" }
+        : { red: "testnet", rige: "portero", prendido: true, sellos: { usados: 1, max: 20, quedan: 19 }, sorteos: { usados: 1, max: 40, quedan: 39 }, liberaEn: Date.UTC(2026, 11, 1) };
+    const f = vi.fn(async (u: string) => (String(u).includes("/cupo") ? responder(200, cupo) : pago()));
+    vi.stubGlobal("fetch", f);
+    return f;
+  }
+
+  it("con el sello por encima del tope del portero: CostoAlto antes de firmar, sin pedirle nada al portero", async () => {
+    const f = porteroDePrueba("portero");
+    const { wallet, firmar, deshacer } = pollarParaElPortero();
+    try {
+      h.wallet = wallet;
+      for (const fee of ["12000000", "200000000"]) {
+        h.seal.mockImplementation(async () => txSimulada(fee));
+        const { error } = await sellar(argsConPortero());
+        expect(nombre(error)).toBe("CostoAlto");
+      }
+      expect(firmar).not.toHaveBeenCalled();
+      expect(pagosAlPortero(f)).toHaveLength(0);
+    } finally {
+      deshacer();
+    }
+  });
+
+  it("por debajo del tope del portero se sella por él, como siempre", async () => {
+    const f = porteroDePrueba("portero");
+    const { wallet, firmar, deshacer } = pollarParaElPortero();
+    try {
+      h.wallet = wallet;
+      h.seal.mockImplementation(async () => txSimulada("8500000"));
+      const { r, error } = await sellar(argsConPortero());
+      expect(error).toBeUndefined();
+      expect(r?.txHash).toBe(HASH_FIRMADA);
+      expect(firmar).toHaveBeenCalledTimes(1);
+      expect(pagosAlPortero(f)).toHaveLength(1);
+    } finally {
+      deshacer();
+    }
+  });
+
+  it("si el portero igual dice que cuesta demasiado, es costo alto con su salida, no la red ocupada", async () => {
+    porteroDePrueba("portero", caro);
+    const { wallet, deshacer } = pollarParaElPortero();
+    try {
+      h.wallet = wallet;
+      const { error } = await sellar(argsConPortero());
+      expect(nombre(error)).toBe("CostoAlto");
+      expect((error as { costoXlm: number }).costoXlm).toBeGreaterThanOrEqual(0.9);
+    } finally {
+      deshacer();
+    }
+  });
+
+  it("si paga Pollar, hasta 33 XLM se sella como siempre", async () => {
+    porteroDePrueba("pollar");
+    h.wallet = pollar();
+    h.seal.mockImplementation(async () => txSimulada("120000000"));
+    const { r, error } = await sellar();
+    expect(error).toBeUndefined();
+    expect(r?.txHash).toBe("deadbeef");
+  });
+
+  it("en Oficial el no del portero por costo sigue como siempre: no se vuelve costo alto", async () => {
+    h.red.name = "mainnet";
+    h.red.friendbotUrl = null;
+    porteroDeMentira("portero", caro);
+    const { wallet, deshacer } = pollarParaElPortero();
+    try {
+      h.wallet = wallet;
+      h.seal.mockImplementation(async () => txSimulada("1000000"));
+      const { error } = await sellar(argsConPortero());
+      expect(nombre(error)).toBe("ErrorPortero");
+    } finally {
+      deshacer();
+    }
+  });
+
+  it("en Oficial el sello no le pregunta al portero por su tope, que no tiene: con Prueba, sí", async () => {
+    const consultar = vi.fn(async (_g: string) => ({ rige: "portero" }));
+    h.wallet = pollar();
+    h.red.name = "mainnet";
+    h.red.friendbotUrl = null;
+    const oficial = await import("./anchor");
+    expect(await oficial.conElTopeDelPorteroAlSellar(true, {}, consultar)).toBe(false);
+    expect(consultar).not.toHaveBeenCalled();
+    vi.resetModules();
+    h.red.name = "testnet";
+    const prueba = await import("./anchor");
+    expect(await prueba.conElTopeDelPorteroAlSellar(true, {}, consultar)).toBe(true);
+    expect(consultar).toHaveBeenCalledTimes(1);
+    // Quien paga con su cuenta no pasa por el portero: no se pregunta.
+    expect(await prueba.conElTopeDelPorteroAlSellar(false, {}, consultar)).toBe(false);
+    expect(consultar).toHaveBeenCalledTimes(1);
+  });
+});

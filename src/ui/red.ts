@@ -2,7 +2,7 @@ import { $ } from "../dom";
 import { getLang, onLangChange, t } from "../i18n";
 import { enStand, sinGrabar } from "../ensayo-modo";
 import { app } from "../state";
-import { type DetalleDelPatrocinio, type Diagnostico, type FuentesDelChequeo, chequearRed, crearChequeo, llamarRpc, simularConRpc, umbralesDe } from "../stellar/chequeo-red";
+import { type DetalleDelPatrocinio, type Diagnostico, type FuentesDelChequeo, chequearRed, conElTopeDelPortero, crearChequeo, grabaLaCuentaPorCosto, llamarRpc, simularConRpc, umbralesDe } from "../stellar/chequeo-red";
 import { network } from "../stellar/config";
 import { esNoQueBloquea } from "../stellar/errores";
 import { ahoraEnLaRed, anotarLaHora, elRelojSalto, seSabeLaHora, simularConLaHora } from "../stellar/hora-de-la-red";
@@ -139,6 +139,9 @@ async function conElPatrocinio(d: Diagnostico): Promise<Diagnostico> {
   // nuevo antes de la firma, y el portero cuenta las consultas por dirección (un stand sale por una sola wifi).
   const conCobro = cobroPorUso();
   const estado = await estadoDelPatrocinio(s.address, { forzar: !conCobro });
+  // Con la red de prueba llena (#716), el sello puede costar más de lo que paga el portero: la caja roja, antes del toque.
+  const caro = conElTopeDelPortero(d, estado.rige === "portero");
+  if (caro !== d) return caro;
   // El cero de una cuenta sin acceso o sin sorteos lo resuelve la compuerta del sello, que corre solo con el cobro por uso.
   const patrocinio: DetalleDelPatrocinio | null = patrocinioQueFrena(estado, conCobro);
   if (!patrocinio) return d;
@@ -605,7 +608,9 @@ const esMotivoDelSello = (): boolean =>
   (vista.tipo === "panel" || vista.tipo === "respuesta") &&
   (vista.p.caso === "sin-patrocinio" || vista.p.caso === "sin-saldo" || vista.p.caso === "costo-alto") &&
   // El aviso amarillo de la cuenta sin saldo para guardar el sorteo es de la revisión: se vuelve a mirar y se va solo.
-  !(vista.p.nivel === "amarillo" && vista.p.frase === "redSinSaldoGrabar");
+  !(vista.p.nivel === "amarillo" && vista.p.frase === "redSinSaldoGrabar") &&
+  // El costo por encima del tope del portero también (#716): cambia en minutos, y si baja la caja se va sola.
+  !vista.d.porElTopeDelPortero;
 
 /** Qué se está viendo ahora (después de un `await`, otra parte pudo haberlo cambiado). */
 const tipoDeVista = (): Vista["tipo"] => vista.tipo;
@@ -765,7 +770,8 @@ function hacer(a: AccionRed): void {
         // Sin sorteos del mes, el portero no grabaría el sorteo de este sello: la grabación también la paga la cuenta, o
         // quedaría un sello que no se graba (`sortear-propio.ts`, que `draw.ts` lee al sortear). Vale solo para el sorteo
         // de este sello: si el sello no entró, la elección se apaga, y otro sello que el portero sí cubre no la hereda.
-        const conLaGrabacion = actual?.d.patrocinio?.que === "sorteos";
+        // Lo mismo con el costo alto en Prueba (#716): el portero tampoco grabaría ese sorteo.
+        const conLaGrabacion = actual?.d.patrocinio?.que === "sorteos" || (!!actual && grabaLaCuentaPorCosto(actual.d));
         const propio = conLaGrabacion ? await import("./sortear-propio") : null;
         propio?.elegirPagarConMiCuenta();
         anotar({ red: network.name, paso: "pagar-propio", accion: NOMBRE_DE_ACCION[a] });

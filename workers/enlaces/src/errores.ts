@@ -44,7 +44,7 @@ export const CODIGOS = {
   "SELLO-05": { clase: "pasajero", claves: ["unconfirmed", "drawSinConfirmar", "llF3InciertoTitulo", "llAjenoTitulo"] },
   "SELLO-06": { clase: "pasajero", claves: ["roundNotReady", "drandDown"] },
   "SELLO-07": { clase: "nuestro", claves: ["metaTooLong", "tooFewEntries", "badWinnerCount", "badWinnerCountViejo"] },
-  "SELLO-08": { clase: "nuestro", claves: ["costo-alto"] },
+  "SELLO-08": { clase: "nuestro", claves: ["costo-alto", "porteroCaro"] },
   "SELLO-99": { clase: "nuestro", claves: ["unknown"] },
   "RED-01": { clase: "pasajero", claves: ["rpcDown", "redSinRpcFin"] },
   "RED-02": { clase: "pasajero", claves: ["busy"] },

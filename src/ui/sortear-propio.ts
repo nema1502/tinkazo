@@ -31,13 +31,25 @@ export function tomarLaEleccion(): boolean {
   return eleccion;
 }
 
+/**
+ * El portero no cubre la grabación porque cuesta más de lo que paga (la red de prueba llena, #716): esperar no lo arregla, y
+ * la salida es pagarla con la cuenta. Solo en Prueba (`costoAltoDelPortero`): en Oficial no cambia nada.
+ */
+async function noCubreElCosto(e: unknown): Promise<boolean> {
+  try {
+    return (await import("../stellar/chequeo-red")).costoAltoDelPortero(e, network.name) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Cuánto se espera el saldo para decidir si se ofrece la segunda salida. */
 const TOPE_SALDO_MS = 3_000;
 
 /**
  * Si, tras este error del portero, se puede ofrecer "Sortear pagando con mi cuenta": el error es de los que bloquean
- * (no es una comisión pedida de más ni una ventana vencida) y la cuenta puede pagar. En testnet con grifo siempre
- * puede: `conFondos` (anchor.ts) la carga antes de firmar.
+ * (no es una comisión pedida de más ni una ventana vencida) o, en Prueba, el portero no cubre el costo, y la cuenta puede
+ * pagar. En testnet con grifo siempre puede: `conFondos` (anchor.ts) la carga antes de firmar.
  */
 export async function sePuedeSortearPagando(e: unknown): Promise<boolean> {
   // En la red principal con una cuenta de Google o de correo no existe, con o sin banderas: cada firma de esa cuenta le
@@ -45,7 +57,7 @@ export async function sePuedeSortearPagando(e: unknown): Promise<boolean> {
   if (redPrincipalConPollar()) return false;
   // Con el ingreso propio (#557), la sesión propia no tiene billetera ni saldo: su clave no es una cuenta, y no se le pregunta a nadie.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()) return false;
-  if (!esNoQueBloquea(e)) return false;
+  if (!esNoQueBloquea(e) && !(await noCubreElCosto(e))) return false;
   const s = currentSession();
   if (!s) return false;
   if (network.name === "testnet" && grifoDisponible()) return true;
