@@ -1,6 +1,7 @@
 import { playableGame, type Beacon, type Game } from "../../state";
 import { sonidoDelJuego } from "../../sound";
 import { usa3D } from "../engine";
+import { marcarBajado3D } from "../tres/registro";
 import { JUEGOS } from "./kit/catalogo";
 import { PixiInitError, warmPixi } from "./stage";
 
@@ -22,6 +23,7 @@ const PIXI: Partial<Record<Game, () => Promise<Launch>>> = {
     if (!usa3D("race")) return carrera.carreraPixi;
     try {
       const v = await import("../llamas/carrera-3d");
+      marcarBajado3D("race");
       return carrera.carreraPixi3D(v.crearVista3D);
     } catch {
       return carrera.carreraPixi;

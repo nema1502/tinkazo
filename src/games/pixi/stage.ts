@@ -1002,6 +1002,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   let cartelAlto: { m: number; k: number; ph: number } | null = null;
   /** El foco de la corona va sobre un 3D que arrancó (`focoSobreTres`). Sin el pedido, el foco es el del 2D. */
   let focoTres = false;
+  /** Las vistas de foco ya armadas sobre el 3D: si el 3D cae al 2D, pasan al foco del 2D (`focoDel2D`). */
+  const focosTres: FocoVista[] = [];
   /** La superficie del cartel en pantalla, el puente con el nombre completo y si el cartel ya lo muestra legible (`despejarGanador`). */
   let fondoGanador: () => { x: number; y: number; w: number; h: number } | null = () => null;
   let nombrePrevio: Container | null = null, textoGanador = "";
@@ -1023,6 +1025,13 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     // El foco va debajo del papel picado y del cartel: lo que oscurece es la
     // escena, nunca el nombre.
     const vista = conFoco ? new FocoVista(focoTres) : null;
+    if (vista) {
+      focosTres.push(vista);
+      cleaners.push(() => {
+        const i = focosTres.indexOf(vista);
+        if (i >= 0) focosTres.splice(i, 1);
+      });
+    }
     root.addChild(...(vista ? [vista.root] : []), confetti, plate, flash);
     const tl = gsap.timeline({ paused: true });
     /** Cuándo empieza a crecer el cartel en su línea de tiempo: antes va el destello. */
@@ -1636,6 +1645,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     },
     focoDel2D() {
       focoTres = false;
+      for (const f of focosTres) f.usar2D();
     },
     face, text, chip, tags, batch, breath, mark, crown,
     onResize: (fn) => resizers.push(fn),

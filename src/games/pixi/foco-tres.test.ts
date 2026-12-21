@@ -25,7 +25,7 @@ describe("el foco del 3D, solo en la carrera", () => {
     const asignaciones = stage.match(/focoTres = [^;]+;/g) ?? [];
     expect(asignaciones).toEqual(["focoTres = false;", "focoTres = true;", "focoTres = false;"]);
     expect(stage).toMatch(/focoSobreTres\(\) \{\s*focoTres = true;\s*\}/);
-    expect(stage).toMatch(/focoDel2D\(\) \{\s*focoTres = false;\s*\}/);
+    expect(stage).toMatch(/focoDel2D\(\) \{\s*focoTres = false;\s*for \(const f of focosTres\) f\.usar2D\(\);\s*\}/);
   });
 
   it("si el 3D de la carrera cae al 2D en medio del show, la corona que falta se arma con el foco del 2D", () => {
@@ -35,6 +35,18 @@ describe("el foco del 3D, solo en la carrera", () => {
     expect(cuerpo).toMatch(/S\.focoDel2D\(\)/);
     // Solo la vuelta lo pide.
     expect(carrera.match(/S\.focoDel2D\(\)/g)?.length).toBe(1);
+  });
+
+  it("la corona que ya existía cuando cae el 3D pasa al foco del 2D: `focoDel2D` cambia las vistas repetidas en vez de no hacer nada", () => {
+    // El andamiaje guarda las vistas de foco armadas sobre el 3D y se las pasa a `usar2D`.
+    expect(stage).toMatch(/const focosTres: FocoVista\[\] = \[\];/);
+    expect(stage).toMatch(/if \(vista\) \{\s*focosTres\.push\(vista\);/);
+    // `focoDel2D` recorre las vistas: la vista ya armada no se queda con los rayos del 3D.
+    expect(stage).toMatch(/for \(const f of focosTres\) f\.usar2D\(\);/);
+    const vista3d = leer("./foco-vista.ts");
+    expect(vista3d).toMatch(/usar2D\(\): void \{/);
+    // Los rayos se reemplazan por los del 2D, no se descarta la vista.
+    expect(vista3d).toMatch(/this\.rayos\.texture = nueva;/);
   });
 
   it("ningún juego lo pide, salvo la carrera", () => {

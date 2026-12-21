@@ -188,8 +188,23 @@ export class FocoVista {
    * `tres`: el foco va sobre la carrera en 3D (`?motor=3d`). El lienzo de PixiJS queda transparente encima del
    * modelo 3D, y lo que se suma con mezcla `screen` sobre quien gana la lava. Sin el dato, el foco es el del 2D.
    */
-  constructor(private readonly tres = false) {
+  constructor(private tres = false) {
     this.root.visible = false;
+  }
+
+  /**
+   * El 3D cayó al 2D antes de que el foco saliera (`focoDel2D`): los rayos y la luz vuelven a los del 2D aunque la corona ya
+   * estuviera armada con el foco del 3D. Si todavía no se armó, la próxima vez sale directo con el 2D.
+   */
+  usar2D(): void {
+    if (!this.tres) return;
+    this.tres = false;
+    if (!this.armado || !this.tx) return;
+    const vieja = this.tx.rayos;
+    const nueva = armarTexturas(false).rayos;
+    this.tx.rayos = nueva;
+    this.rayos.texture = nueva;
+    vieja.destroy(true);
   }
 
   /** Las texturas que hay que soltar al cerrar el estadio. */

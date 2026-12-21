@@ -85,9 +85,11 @@ La meta de `audit-identidad` es 8 de 8, 17 de 18 y 27 de 30.
 - **Letra:** la del kit (al menos el 2,6 % del alto en un proyector y 16 px en un celular). Los nombres van en chip o con contorno, nunca sobre el rosado.
 - **Tema:** claro, mañana de mayo; oscuro, atardecer.
 
-## En 3D (`?motor=3d`)
+## En 3D
 
-El 2D sigue decidiendo todo (el plan, el viento, la caída, el colibrí, quién gana) y, con `?motor=3d`, el lienzo de PixiJS queda transparente encima y three.js dibuja debajo lo que el 2D ya puso, cuadro a cuadro: [`tres/toborochi-3d.ts`](../../src/games/tres/toborochi-3d.ts) (la escena) y [`tres/toborochi-3d-mapa.ts`](../../src/games/tres/toborochi-3d-mapa.ts) (la cuenta pura, que se prueba en Node). Si three.js no baja o el equipo no puede, sigue el 2D.
+Desde el pedido 629 (diciembre de 2026) el 3D es lo de siempre: se ve en todo equipo que lo aguante, sin pedir nada, y el 2D queda solo de respaldo automático (`?motor=2d` o `?motor=clasico` lo apagan para probar, y `?motor=3d` lo pide en cualquier juego con versión).
+
+El 2D sigue decidiendo todo (el plan, el viento, la caída, el colibrí, quién gana) y, con el 3D, el lienzo de PixiJS queda transparente encima y three.js dibuja debajo lo que el 2D ya puso, cuadro a cuadro: [`tres/toborochi-3d.ts`](../../src/games/tres/toborochi-3d.ts) (la escena) y [`tres/toborochi-3d-mapa.ts`](../../src/games/tres/toborochi-3d-mapa.ts) (la cuenta pura, que se prueba en Node). Si three.js no baja o el equipo no puede, sigue el 2D.
 
 - **El mundo.** Un toborochi solo en un campo, con cerros bajos detrás y el cielo del tema (mañana en el claro, atardecer en el oscuro). Lo que se mueve es del 2D: cada flor llega con su posición, su giro, su tamaño y su brillo, el colibrí con su pose, y el 3D les da volumen: el tronco de botella con su panza, su cuello y sus espinas, las ramas gruesas que nacen del cuello y se abren hacia arriba, la flor de cinco pétalos con su lomo y su copita, la copa con una profundidad chica que sale de un hash del lugar de cada flor (nunca de quién la ocupa), las ramas que se doblan con el mismo viento, las flores que caen girando y enseñando el revés hasta quedar tendidas en la alfombra, y el colibrí que llega por detrás de la copa, se suspende por delante de la flor, retrocede en profundidad al ir a la otra y mete el pico en el plano de la flor.
 - **La alfombra.** Lo que el 2D pone en la franja de abajo, el 3D lo apoya en el piso a la profundidad en que la cámara en reposo lo ve en ese mismo lugar de la pantalla, así los nombres de la alfombra y las flores tendidas quedan juntos como en el 2D (`aMundo`).

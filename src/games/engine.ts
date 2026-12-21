@@ -3,6 +3,7 @@ import { paraCompartir, params, playableGame, type Game } from "../state";
 import { dibujaPorSoftware } from "./pixi/calidad";
 import { CLAVE_SIN_3D, permite3D, quiere3D, sin3DVigente, type Entorno3D } from "./permite3d";
 import { ofrece3D } from "./tres/ofrecidos";
+import { bajado3D } from "./tres/registro";
 import { hasWebGL } from "./webgl";
 
 /**
@@ -27,11 +28,14 @@ export function usePixi(): boolean {
  * apaga y `?motor=3d` lo pide en cualquier juego con versión: solo para probar y para los auditores. La regla vive en
  * `quiere3D` (`permite3d.ts`), que se prueba sola. Con `?motor=3d` no cuentan el dibujo sin placa ni el recuerdo de
  * que no alcanzó: quien prueba o el auditor lo pidió a propósito.
+ *
+ * Si el juego en 3D ya está bajado en este aparato (`yaBajado`, `tres/registro.ts`), una conexión lenta no lo apaga: el
+ * wifi de un evento se informa lento y lo que ya bajó no se vuelve a bajar.
  */
 export function usa3D(juego: Game): boolean {
   const motor = params.get("motor");
   if (!quiere3D({ motor, ofrecido: ofrece3D(juego) })) return false;
-  const e = entorno3D();
+  const e = entorno3D(bajado3D(juego));
   return permite3D(motor === "3d" ? { ...e, software: false, sin3D: false } : e);
 }
 
@@ -43,7 +47,7 @@ function leerSin3D(): string | null {
   }
 }
 
-function entorno3D(): Entorno3D {
+function entorno3D(yaBajado = false): Entorno3D {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number };
   let reducido = false;
   try {
@@ -56,6 +60,7 @@ function entorno3D(): Entorno3D {
     ahorroDeDatos: reducido || nav.connection?.saveData === true,
     conexion: nav.connection?.effectiveType ?? null,
     compartir: paraCompartir(),
+    yaBajado,
     memoriaGB: nav.deviceMemory ?? null,
     nucleos: nav.hardwareConcurrency ?? null,
     software: dibujaPorSoftware(),

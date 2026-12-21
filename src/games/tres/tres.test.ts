@@ -124,7 +124,7 @@ describe("calidad por equipo", () => {
     expect(ajustes3D("alta", { celular: false, dpr: 1, compartir: true }).particulas).toBe(0.5);
   });
 
-  it("el gobernador baja un nivel si la mediana de 48 cuadros pasa de 24 ms, y nunca sube", () => {
+  it("el gobernador baja un nivel si la mediana de 48 cuadros pasa de 35 ms, y nunca sube", () => {
     const bajadas: Nivel3D[] = [];
     const g = new Gobernador3D("alta", (n) => bajadas.push(n));
     for (let i = 0; i < 30 + 48; i++) g.cuadro(40);
@@ -155,12 +155,12 @@ describe("calidad por equipo", () => {
     expect(bajadas).toEqual(["baja"]);
   });
 
-  it("un aparato parejo a 30 cuadros por segundo (ahorro de batería, pantalla de 30 Hz) baja la calidad pero no sale del 3D", () => {
+  it("un aparato parejo a 30 cuadros por segundo (ahorro de batería, pantalla de 30 Hz) sigue en 3D y no baja de calidad", () => {
     const bajadas: Nivel3D[] = [];
     let avisos = 0;
     const g = new Gobernador3D("alta", (n) => bajadas.push(n), false, () => avisos++);
     for (let i = 0; i < 30 + 48 * 40; i++) g.cuadro(33.4);
-    expect(bajadas).toEqual(["media", "baja"]);
+    expect(bajadas).toEqual([]);
     expect(avisos).toBe(0);
     // Tampoco a 25 cuadros por segundo (40 ms): sale recién por debajo de 22 (más de 45 ms).
     const lento = new Gobernador3D("baja", () => undefined, false, () => avisos++);

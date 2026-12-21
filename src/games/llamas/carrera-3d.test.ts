@@ -115,10 +115,10 @@ describe("el 3D se apaga solo", () => {
     expect(permite3D({ ...bueno, conexion: "4g" })).toBe(true);
   });
 
-  it("sin WebGL, con ahorro de datos, con datos lentos o con el modo para compartir, el 3D se ignora", () => {
+  it("sin WebGL, con ahorro de datos o con datos lentos, el 3D se ignora; compartir pantalla no lo apaga", () => {
     expect(permite3D({ ...bueno, webgl: false })).toBe(false);
     expect(permite3D({ ...bueno, ahorroDeDatos: true })).toBe(false);
-    expect(permite3D({ ...bueno, compartir: true })).toBe(false);
+    expect(permite3D({ ...bueno, compartir: true })).toBe(true);
     for (const c of ["slow-2g", "2g", "3g"]) expect(permite3D({ ...bueno, conexion: c })).toBe(false);
     // Los equipos más justos: 2 GB o 2 núcleos o menos. Donde el navegador no lo dice, se confía.
     expect(permite3D({ ...bueno, memoriaGB: 2 })).toBe(false);

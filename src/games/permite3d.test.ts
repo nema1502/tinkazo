@@ -30,6 +30,17 @@ describe("permite3D: el respaldo en 2D es solo para los equipos que no pueden", 
     expect(permite3D({ ...bueno, memoriaGB: 16, nucleos: 12 })).toBe(true);
   });
 
+  it("compartir pantalla no apaga el 3D", () => {
+    expect(permite3D({ ...bueno, compartir: true, memoriaGB: 8, nucleos: 8 })).toBe(true);
+  });
+
+  it("una conexión de 3G o menos apaga el 3D, salvo que el juego ya esté bajado en el aparato", () => {
+    for (const c of ["slow-2g", "2g", "3g"]) {
+      expect(permite3D({ ...bueno, conexion: c }), c).toBe(false);
+      expect(permite3D({ ...bueno, conexion: c, yaBajado: true }), `${c} bajado`).toBe(true);
+    }
+  });
+
   it("sin placa de video (el navegador dibuja por software): no, aunque el equipo sea fuerte", () => {
     expect(permite3D({ ...bueno, memoriaGB: 16, nucleos: 12, software: true })).toBe(false);
     expect(permite3D({ ...bueno, memoriaGB: 16, nucleos: 12, software: false })).toBe(true);
@@ -99,6 +110,8 @@ describe("usa3D", () => {
     /** WebGL sin placa de video: el contexto con `failIfMajorPerformanceCaveat` no nace. */
     software?: boolean;
     ahorro?: boolean;
+    /** Lo que informa el navegador como tipo de conexión (`effectiveType`). */
+    conexion?: string;
   }
 
   async function cargar(search: string, equipo: Equipo = {}) {
@@ -119,7 +132,7 @@ describe("usa3D", () => {
     vi.stubGlobal("navigator", {
       hardwareConcurrency: equipo.nucleos ?? 8,
       deviceMemory: equipo.sinMemoria ? undefined : equipo.memoria ?? 8,
-      connection: { saveData: equipo.ahorro === true },
+      connection: { saveData: equipo.ahorro === true, effectiveType: equipo.conexion },
     });
     const lose = { loseContext: () => undefined };
     vi.stubGlobal("document", {
@@ -202,9 +215,20 @@ describe("usa3D", () => {
     expect((await cargar("?demo=trompo&motor=clasico")).usa3D("trompo")).toBe(false);
   });
 
-  it("el modo para compartir queda en 2D", async () => {
+  it("el modo para compartir no apaga el 3D", async () => {
     const { usa3D } = await cargar("?compartir=1");
-    expect(usa3D("trompo")).toBe(false);
+    expect(usa3D("trompo")).toBe(true);
+  });
+
+  it("el wifi de un evento (conexión informada como 3g) apaga el 3D solo si el juego no está bajado en el aparato", async () => {
+    const lento = await cargar("", { conexion: "3g" });
+    expect(lento.usa3D("trompo")).toBe(false);
+    const reg = await import("./tres/registro");
+    reg.marcarBajado3D("trompo");
+    expect(reg.bajado3D("trompo")).toBe(true);
+    expect(lento.usa3D("trompo")).toBe(true);
+    // Los demás juegos, que no están bajados, siguen en 2D.
+    expect(lento.usa3D("sapo")).toBe(false);
   });
 });
 

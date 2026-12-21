@@ -128,8 +128,11 @@ export function ajustes3D(nivel: Nivel3D, e: Pick<Entorno3DCalidad, "celular" | 
   };
 }
 
-/** Un cuadro que tarda más que esto en una pantalla de 60 Hz se perdió: con la mediana arriba, se baja de nivel. */
-const LENTO = 24;
+/**
+ * Un cuadro que tarda más que esto en una pantalla de 60 Hz se perdió: con la mediana arriba, se baja de nivel. Deja pasar
+ * 30 cuadros por segundo (33,3 ms): un aparato limitado a 30 no tiene nada de menos y no baja de calidad.
+ */
+const LENTO = 35;
 /**
  * En el nivel bajo, lento de verdad: menos de 22 cuadros por segundo. Un aparato parejo a 30 (ahorro de batería,
  * pantallas de 30 Hz) da 33 ms y no sale del 3D: se ve fluido aunque no llegue a 60.
