@@ -59,6 +59,12 @@ describe("montoExacto: el monto de la orden con siete decimales", () => {
     expect(montoExacto("2.85")).toBe("2.8500000");
     expect(montoExacto("0.0000001")).toBe("0.0000001");
   });
+  it("un decimal de tres cifras es un decimal: así lo puede mandar el servidor", () => {
+    expect(montoExacto("0.125")).toBe("0.1250000");
+    expect(montoExacto("0.500")).toBe("0.5000000");
+    expect(montoExacto("4.000")).toBe("4.0000000");
+  });
+
   it("lo que no es un monto positivo, no", () => {
     for (const m of ["", "0", "-1", "abc", "1.00000001", "1e3", " 3"]) expect(montoExacto(m), m).toBeNull();
   });

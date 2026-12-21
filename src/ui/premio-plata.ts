@@ -22,7 +22,9 @@ import { fijoPorCampana } from "./ganadores";
  * Al cerrarlo el foco no vuelve a un campo de texto, que en un celular abriría el teclado. El enlace abre en otra pestaña
  * para no sacar a quien organiza de la lista que está armando.
  *
- * Reconoce el monto con `montoDelPremio`, el mismo que usa Pagar premio para proponer cuánto pagar.
+ * Reconoce el monto con `montoDelPremio`, la lectura amplia: avisa también cuando el número es dudoso ("2 500 USD", "USD 50k",
+ * una lista de montos) y Pagar premio deja el campo vacío, porque para proponer cuánto pagar sigue una regla más estricta
+ * (`montoPropuestoDelPremio`).
  */
 
 /** Dónde queda que se cerró el aviso: vive en la pestaña, como el borrador. */

@@ -134,8 +134,10 @@ export function montoLegible(monto: string): string {
 }
 
 /**
- * El monto que dice el texto del premio, para proponerlo en el campo: "50 USDC", "USDC 50", "$50", "12,5 dólares".
- * Si no hay uno claro, `null`: se escribe a mano.
+ * Si el texto del premio dice un monto en dólares ("50 USDC", "USDC 50", "$50", "12,5 dólares"), el número que lo dice, y
+ * si no, `null`. Es la lectura amplia, para saber si un premio habla de plata (el aviso de `premio-plata.ts`): ve plata
+ * aunque el número sea dudoso. No sirve para proponer ni para pagar un monto: eso sigue la regla estricta de
+ * `montoPropuestoDelPremio` (`pagar-premio.ts`).
  */
 export function montoDelPremio(premio: string): string | null {
   const num = "(\\d{1,9}(?:[.,]\\d{1,7})?)";
