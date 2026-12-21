@@ -7,7 +7,7 @@ vi.mock("./qr", () => ({ pintarQr }));
 import { type OrdenDePago, memoIdDe } from "../stellar/alta-api";
 import { setLang, t } from "../i18n";
 import { DESTINO_DE_PRUEBA, enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
-import { armarPanelDePago, panelDeLaOrden } from "./pago-panel";
+import { ESPERA_DE_LA_APP_MS, abrirPuedeSerPrincipal, armarPanelDePago, panelDeLaOrden } from "./pago-panel";
 import { type PanelDePago, montoQueFalta, panelDe } from "./pago-vista";
 
 /**
@@ -38,7 +38,22 @@ beforeEach(() => {
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async (x: string) => void copiado.push(x)) } });
   document.body.innerHTML = "";
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  segundoPlano(false);
+});
+
+/** La página a la vista o en segundo plano, como la deja el celular cuando otra app toma el enlace. */
+function segundoPlano(si: boolean): void {
+  if (si) Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+  else delete (document as { visibilityState?: unknown }).visibilityState;
+}
+
+/** Un aparato táctil (el celular) o uno con mouse (la compu), como lo mira `esCelular()` de `mandar.ts`. */
+function aparato(celular: boolean): void {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: celular && q === "(pointer: coarse)", media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }));
+}
 
 const valor = (el: HTMLElement, dato: string): string => el.querySelector(`[data-dato="${dato}"]`)?.textContent ?? "";
 const copiar = (el: HTMLElement, dato: string): HTMLButtonElement => el.querySelector(`[data-copiar="${dato}"]`) as HTMLButtonElement;
@@ -46,7 +61,8 @@ const copiar = (el: HTMLElement, dato: string): HTMLButtonElement => el.querySel
 describe("el panel del pago", () => {
   it("la moneda como dato, el monto con su moneda, la nota y la cuenta corta, en ese orden y de la orden tal cual", () => {
     const el = armarPanelDePago(PANEL);
-    expect([...el.querySelectorAll(":scope > .pago-dato .pago-et")].map((x) => x.textContent)).toEqual(["Moneda", t("pagoMonto"), t("compraNotaRotulo"), t("pagoCuenta")]);
+    const datos = el.querySelector('details[data-pago="datos"]') as HTMLElement;
+    expect([...datos.querySelectorAll(":scope > .pago-dato .pago-et")].map((x) => x.textContent)).toEqual(["Moneda", t("pagoMonto"), t("compraNotaRotulo"), t("pagoCuenta")]);
     // La moneda, a la vista y sin Copiar: es la única pantalla que la nombra, porque con otra el dinero se pierde.
     expect(valor(el, "moneda")).toBe("USDC en Stellar");
     expect(copiar(el, "moneda")).toBeNull();
@@ -68,11 +84,14 @@ describe("el panel del pago", () => {
     expect(t("compraAppLinea")).not.toMatch(/USDC|Stellar/);
   });
 
-  it("el QR del enlace y Abrir en mi app de pagos van plegados: en el celular nadie escanea su propia pantalla", () => {
-    const el = armarPanelDePago(PANEL);
-    const mas = el.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]') as HTMLDetailsElement;
-    expect(mas.contains(el.querySelector("img.pago-qr"))).toBe(true);
-    expect(mas.contains(el.querySelector("a[data-pago='app']"))).toBe(true);
+  it("el QR del enlace y Abrir en mi app de pagos ya no van plegados en Más detalles", () => {
+    for (const celular of [true, false]) {
+      aparato(celular);
+      const el = armarPanelDePago(PANEL);
+      const mas = el.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]') as HTMLDetailsElement;
+      expect(mas.querySelector("img.pago-qr, a[data-pago='app']"), String(celular)).toBeNull();
+      expect(el.querySelector("a[data-pago='app']"), String(celular)).not.toBeNull();
+    }
   });
 
   it("con el cambio ofrecido, Estoy en Bolivia va primero, antes de los datos, y su toque lo atiende quien muestra el panel", () => {
@@ -198,8 +217,10 @@ describe("el panel del pago", () => {
     expect(mas?.open).toBe(false);
     expect(mas?.querySelector("summary")?.textContent).toBe(t("pagoMasDetalles"));
     expect([...(mas?.querySelectorAll("p.pago-detalle") ?? [])].map((p) => p.textContent)).toEqual(["Este pago es para la cuenta a•••@gmail.com.", t("pagoSirve"), t("pagoDeMas"), t("pagoMemoNumUso")]);
-    // Sin nada más para plegar, el pliegue igual lleva el QR del enlace y Abrir en mi app de pagos.
-    expect(armarPanelDePago({ ...PANEL, detalles: [] }).querySelector("details a[data-pago='app']")).not.toBeNull();
+    // Sin nada más para plegar, el pliegue igual lleva la nota numérica, y nunca el QR ni Abrir en mi app de pagos.
+    const sinCasos = armarPanelDePago({ ...PANEL, detalles: [] }).querySelector('details[data-pago="detalles"]') as HTMLElement;
+    expect(sinCasos.querySelector('[data-dato="memoId"]')).not.toBeNull();
+    expect(sinCasos.querySelector("a[data-pago='app'], img.pago-qr")).toBeNull();
   });
 
   it("en inglés, sus rótulos en inglés", () => {
@@ -405,5 +426,487 @@ describe("el monto de un pago a medias", () => {
     // Con lo mismo, el mismo panel; con otra cantidad llegada, otro.
     expect(panelDeLaOrden(b, panelDe(ORDEN, "", "es", null, false, false, { ...LLEGARON_040 }), "es")).toBe(b);
     expect(valor(panelDeLaOrden(b, panelDe(ORDEN, "", "es", null, false, false, { recibido: "5", total: "25" }), "es").el, "monto")).toBe("20 USDC");
+  });
+});
+
+describe("pagar con un toque: en el celular se abre la app, en la compu se escanea el QR", () => {
+  const datos = (el: HTMLElement): HTMLDetailsElement | null => el.querySelector<HTMLDetailsElement>('details[data-pago="datos"]');
+  const app = (el: HTMLElement): HTMLAnchorElement | null => el.querySelector<HTMLAnchorElement>("a[data-pago='app']");
+
+  it("en el celular, Abrir en mi app de pagos es la acción principal, arriba de los datos, y lleva el enlace del servidor tal cual", () => {
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    const a = app(el) as HTMLAnchorElement;
+    // Lo primero del panel, y antes de los datos en el orden del foco.
+    expect(el.firstElementChild).toBe(a);
+    expect(a.getAttribute("href")).toBe(PANEL.enlace);
+    expect(a.textContent).toBe(t("pagoAbrirApp"));
+    expect(a.classList.contains("pago-app-principal")).toBe(true);
+    expect(el.dataset.app).toBe("principal");
+    // En el celular nadie escanea su propia pantalla: sin QR.
+    expect(el.querySelector("img.pago-qr")).toBeNull();
+    expect(pintarQr).not.toHaveBeenCalled();
+    // Los datos con su Copiar, plegados de respaldo, con un resumen que lleva a la acción.
+    const d = datos(el) as HTMLDetailsElement;
+    expect(d.open).toBe(false);
+    expect(d.querySelector("summary")?.textContent).toBe(t("pagoDatosSinApp"));
+    for (const dato of ["moneda", "monto", "nota", "destino"]) expect(d.querySelector(`[data-dato="${dato}"]`), dato).not.toBeNull();
+    expect(el.querySelector(":scope > .pago-dato")).toBeNull();
+    expect(a.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("en el celular, si al tocar Abrir la página pasa a segundo plano, una app la tomó: Abrir pasa a secundaria y los datos siguen plegados", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    const a = app(el) as HTMLAnchorElement;
+    a.addEventListener("click", (e) => e.preventDefault());
+    a.click();
+    // Todavía no se sabe si se abrió algo: sigue como estaba.
+    expect(el.dataset.app).toBe("principal");
+    expect(a.classList.contains("pago-app-principal")).toBe(true);
+    vi.advanceTimersByTime(300);
+    segundoPlano(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    // Recién cuenta si sigue en la app pasada la espera: un vistazo a otra cosa no es una app abierta.
+    expect(el.dataset.app).toBe("principal");
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(el.dataset.app).toBe("abierta");
+    expect(a.classList.contains("pago-app-principal")).toBe(false);
+    expect(a.getAttribute("href")).toBe(PANEL.enlace);
+    // Al volver de la app, nada cambia: lo que sigue es Ya pagué y los datos siguen plegados.
+    segundoPlano(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS * 2);
+    expect(el.dataset.app).toBe("abierta");
+    expect(datos(el)?.open).toBe(false);
+  });
+
+  it("en la compu, el QR del enlace a la vista y arriba de los datos, con su texto corto, y Abrir como secundaria debajo", () => {
+    aparato(false);
+    const el = armarPanelDePago(PANEL);
+    const caja = el.firstElementChild as HTMLElement;
+    expect(caja.classList.contains("pago-qr-caja")).toBe(true);
+    const img = caja.querySelector("img.pago-qr") as HTMLImageElement;
+    expect(img.getAttribute("alt")).toBe(t("pagoQrAlt"));
+    // Lo que de verdad funciona: el código lo lee la app de pagos, no la cámara del sistema.
+    expect(caja.textContent).toBe(t("pagoQrAyuda"));
+    expect(caja.textContent).toBe("Escaneá con tu app de pagos");
+    expect(pintarQr).toHaveBeenCalledTimes(1);
+    expect(pintarQr.mock.calls[0]?.[1]).toBe(PANEL.enlace);
+    // Del tamaño que se escanea bien desde un celular a 40 cm.
+    expect(pintarQr.mock.calls[0]?.[2]).toBeGreaterThanOrEqual(200);
+    const a = app(el) as HTMLAnchorElement;
+    expect(caja.nextElementSibling).toBe(a);
+    expect(a.getAttribute("href")).toBe(PANEL.enlace);
+    expect(a.classList.contains("pago-app-principal")).toBe(false);
+    expect(el.dataset.app).toBeUndefined();
+    const d = datos(el) as HTMLDetailsElement;
+    expect(d.open).toBe(false);
+    expect(d.querySelector("summary")?.textContent).toBe(t("pagoDatosSinQr"));
+    expect(d.querySelector('[data-copiar="nota"]')).not.toBeNull();
+  });
+
+  it("en la compu, el QR no queda con un alto fijo: si su caja es más angosta, se achica parejo y sigue cuadrado", async () => {
+    aparato(false);
+    // Como el de verdad: pone el ancho y el alto en la imagen, en px.
+    pintarQr.mockImplementationOnce(async (img: HTMLImageElement) => {
+      img.style.width = img.style.height = "224px";
+      return true;
+    });
+    const el = armarPanelDePago(PANEL);
+    const img = el.querySelector("img.pago-qr") as HTMLImageElement;
+    await vi.waitFor(() => expect(pintarQr).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(img.style.height).toBe("auto"));
+    expect(img.style.width).toBe("224px");
+    expect(el.querySelector("img.pago-qr")).toBe(img);
+  });
+
+  it("en la compu, si el QR no se puede dibujar, los datos se abren solos: nunca un panel sin una forma de pagar a la vista", async () => {
+    aparato(false);
+    pintarQr.mockResolvedValueOnce(false);
+    const el = armarPanelDePago(PANEL);
+    const aviso = el.querySelector('[role="status"][data-pago="aviso"]') as HTMLElement;
+    // El aviso existe vacío desde que se arma, para que el lector de pantalla lo diga cuando cambia.
+    expect(aviso.textContent).toBe("");
+    expect(aviso.classList.contains("sr-only")).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(el.querySelector("img.pago-qr")).toBeNull();
+    expect(datos(el)?.open).toBe(true);
+    // Sin QR, el resumen ya no pregunta por escanear, y quien usa lector de pantalla se entera.
+    expect(datos(el)?.querySelector("summary")?.textContent).toBe(t("pagoDatosCopiar"));
+    expect(aviso.textContent).toBe(t("pagoSinQrAviso"));
+  });
+
+  it("sin enlace comprobado, ni QR ni Abrir, y los datos a la vista como siempre, sin plegar", () => {
+    for (const celular of [true, false]) {
+      aparato(celular);
+      pintarQr.mockClear();
+      const el = armarPanelDePago({ ...PANEL, enlace: null });
+      expect(app(el), String(celular)).toBeNull();
+      expect(el.querySelector("img.pago-qr"), String(celular)).toBeNull();
+      expect(pintarQr).not.toHaveBeenCalled();
+      expect(datos(el), String(celular)).toBeNull();
+      expect(el.dataset.app).toBeUndefined();
+      expect([...el.querySelectorAll(":scope > .pago-dato .pago-et")].map((x) => x.textContent)).toEqual(["Moneda", t("pagoMonto"), t("compraNotaRotulo"), t("pagoCuenta")]);
+    }
+  });
+
+  it("con un pago a medias, Abrir y el QR llevan lo que falta, y lo que se copia también", async () => {
+    const orden: OrdenDePago = {
+      id: "ABCD2345",
+      producto: "sorteo",
+      usdc: "25",
+      sorteos: 50,
+      destino: DESTINO_DE_PRUEBA,
+      nota: "tk:o:ABCD2345",
+      memoId: memoIdDe("ABCD2345") as string,
+      enlace: enlaceDePagoDePrueba({ destino: DESTINO_DE_PRUEBA, usdc: "25", nota: "tk:o:ABCD2345" }),
+      vence: Date.UTC(2026, 10, 14),
+    };
+    const p = panelDe(orden, "", "es", null, false, false, { recibido: "0.4", total: "25" });
+    const cantidad = (e: string | null | undefined): string | null => new URLSearchParams((e ?? "").slice("web+stellar:pay?".length)).get("amount");
+    aparato(true);
+    const cel = armarPanelDePago(p);
+    expect(cel.firstElementChild).toBe(app(cel));
+    expect(cantidad(app(cel)?.getAttribute("href"))).toBe("24.6");
+    aparato(false);
+    const compu = armarPanelDePago(p);
+    expect(cantidad(pintarQr.mock.calls.at(-1)?.[1])).toBe("24.6");
+    expect(cantidad(app(compu)?.getAttribute("href"))).toBe("24.6");
+    document.body.append(compu);
+    copiar(compu, "monto").click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(copiado.at(-1)).toBe("24.6");
+  });
+
+  it("con Estoy en Bolivia, el QR del banco sigue primero, y después la forma de pagar con un toque", () => {
+    const alCambiar = vi.fn();
+    for (const celular of [true, false]) {
+      aparato(celular);
+      const el = armarPanelDePago({ ...PANEL, cambio: { clave: "compraEstoy" } }, { alCambiar });
+      expect((el.firstElementChild as HTMLElement).dataset.pago, String(celular)).toBe("cambio");
+      const segundo = el.children[1] as HTMLElement;
+      if (celular) expect(segundo).toBe(app(el));
+      else expect(segundo.classList.contains("pago-qr-caja")).toBe(true);
+    }
+  });
+
+  it("el saldo que no alcanza queda a la vista, fuera de todo pliegue y después de los datos, y Más detalles sigue con lo suyo", () => {
+    for (const celular of [true, false]) {
+      aparato(celular);
+      const conSaldo = armarPanelDePago({ ...PANEL, saldo: { clave: "pagoSaldoCorto", vars: { tiene: "1,50", falta: "1,00" } } });
+      const fila = conSaldo.querySelector('[data-pago="saldo"]') as HTMLElement;
+      expect(fila.parentElement, String(celular)).toBe(conSaldo);
+      expect(fila.closest("details"), String(celular)).toBeNull();
+      expect(fila.textContent).toContain("1,50");
+      // Después de los datos plegados, para que no se lea como lo que hay que mandar.
+      expect((datos(conSaldo) as HTMLElement).compareDocumentPosition(fila) & Node.DOCUMENT_POSITION_FOLLOWING, String(celular)).toBeTruthy();
+    }
+    aparato(true);
+    const el = armarPanelDePago({ ...PANEL, saldo: { clave: "pagoSaldoCorto", vars: { tiene: "1,50", falta: "1,00" } } });
+    const d = datos(el) as HTMLDetailsElement;
+    const mas = el.querySelector('details[data-pago="detalles"]') as HTMLElement;
+    expect(mas.querySelector('[data-dato="memoId"]')).not.toBeNull();
+    expect(mas.textContent).toContain(t("pagoSirve"));
+    // Los datos van antes de Más detalles.
+    expect(d.compareDocumentPosition(mas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("en la hoja, Abrir lleva el ícono del celular y el pliegue de los datos es un botón de tono con su ícono", () => {
+    aparato(true);
+    const el = armarPanelDePago(PANEL, { enHoja: true });
+    expect(app(el)?.dataset.ico).toBe("celular");
+    expect(datos(el)?.querySelector("summary")?.dataset.ico).toBe("mas");
+    aparato(false);
+    const compu = armarPanelDePago(PANEL, { enHoja: true });
+    expect(app(compu)?.className).toContain("hoja-tono");
+    expect(armarPanelDePago(PANEL).querySelector("summary")?.dataset.ico).toBeUndefined();
+  });
+
+  it("en inglés, sus textos en inglés", () => {
+    setLang("en");
+    aparato(true);
+    expect(datos(armarPanelDePago(PANEL))?.querySelector("summary")?.textContent).toBe("App didn't open? Pay by copying the details");
+    aparato(false);
+    const compu = armarPanelDePago(PANEL);
+    expect(datos(compu)?.querySelector("summary")?.textContent).toBe("Can't scan it? Pay by copying the details");
+    expect(compu.querySelector(".pago-qr-caja")?.textContent).toBe("Scan it with your payments app");
+    setLang("es");
+  });
+
+  it("panelDeLaOrden recuerda el pliegue de los datos y que ya se abrió la app, y con otra orden empieza de nuevo", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const a = panelDeLaOrden(null, PANEL, "es");
+    (datos(a.el) as HTMLDetailsElement).open = true;
+    const enlace = app(a.el) as HTMLAnchorElement;
+    enlace.addEventListener("click", (e) => e.preventDefault());
+    enlace.click();
+    window.dispatchEvent(new Event("pagehide"));
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(a.el.dataset.app).toBe("abierta");
+    // Se suman casos a Más detalles: se arma de nuevo y queda como estaba.
+    const b = panelDeLaOrden(a, { ...PANEL, detalles: [...PANEL.detalles, { clave: "pagoOtraMoneda" }] }, "es");
+    expect(b.el).not.toBe(a.el);
+    expect(datos(b.el)?.open).toBe(true);
+    expect(b.el.dataset.app).toBe("abierta");
+    expect(app(b.el)?.classList.contains("pago-app-principal")).toBe(false);
+    // Con lo mismo, el mismo panel.
+    expect(panelDeLaOrden(b, { ...PANEL, detalles: [...PANEL.detalles, { clave: "pagoOtraMoneda" }] }, "es")).toBe(b);
+    // Otra orden: los datos plegados y Abrir de nuevo como principal.
+    const otra = panelDeLaOrden(b, { ...PANEL, nota: "tk:o:WXYZ2345", enlace: enlaceDePagoDePrueba({ destino: DESTINO_DE_PRUEBA, usdc: "2.5", nota: "tk:o:WXYZ2345" }) }, "es");
+    expect(datos(otra.el)?.open).toBe(false);
+    expect(otra.el.dataset.app).toBe("principal");
+  });
+
+  it("si cambia el aparato, el panel se arma de nuevo para ese aparato", () => {
+    aparato(true);
+    const a = panelDeLaOrden(null, PANEL, "es");
+    expect(a.el.querySelector("img.pago-qr")).toBeNull();
+    aparato(false);
+    const b = panelDeLaOrden(a, PANEL, "es");
+    expect(b.el).not.toBe(a.el);
+    expect(b.el.querySelector("img.pago-qr")).not.toBeNull();
+  });
+});
+
+describe("Abrir en mi app de pagos nunca da por abierta una app que no se abrió", () => {
+  const datos = (el: HTMLElement): HTMLDetailsElement | null => el.querySelector<HTMLDetailsElement>('details[data-pago="datos"]');
+  const app = (el: HTMLElement): HTMLAnchorElement => el.querySelector<HTMLAnchorElement>("a[data-pago='app']") as HTMLAnchorElement;
+  const tocarAbrir = (el: HTMLElement): void => {
+    const a = app(el);
+    a.addEventListener("click", (e) => e.preventDefault());
+    a.click();
+  };
+
+  it("si la página sigue a la vista, ninguna app tomó el enlace: se abren los datos para copiar, se avisa, y Abrir pasa a secundaria", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS - 1);
+    expect(el.dataset.app).toBe("principal");
+    expect(datos(el)?.open).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(el.dataset.app).toBe("sin-app");
+    expect(datos(el)?.open).toBe(true);
+    expect(app(el).classList.contains("pago-app-principal")).toBe(false);
+    expect(el.querySelector('[role="status"][data-pago="aviso"]')?.textContent).toBe(t("pagoSinAppAviso"));
+    // Lo que se copia sigue siendo lo del servidor, y el enlace no se tocó.
+    expect(datos(el)?.querySelector('[data-dato="nota"]')?.textContent).toBe(PANEL.nota);
+    expect(app(el).getAttribute("href")).toBe(PANEL.enlace);
+  });
+
+  it("si el celular pregunta con qué app abrirlo, espera la respuesta: con una app elegida queda anotada como abierta", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    // La pregunta del sistema (elegir la app o dar permiso) le saca el foco a la página, que sigue a la vista.
+    vi.advanceTimersByTime(200);
+    window.dispatchEvent(new Event("blur"));
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS * 3);
+    // Mientras tanto, nada se abre solo y al lector de pantalla no se le dice que la app no se abrió.
+    expect(el.dataset.app).toBe("principal");
+    expect(datos(el)?.open).toBe(false);
+    expect(el.querySelector('[data-pago="aviso"]')?.textContent).toBe("");
+    window.dispatchEvent(new Event("pagehide"));
+    expect(el.dataset.app).toBe("abierta");
+    expect(datos(el)?.open).toBe(false);
+  });
+
+  it("si la pregunta del celular se cierra sin elegir una app, recién ahí se abren los datos para copiar", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    window.dispatchEvent(new Event("blur"));
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS * 2);
+    expect(el.dataset.app).toBe("principal");
+    window.dispatchEvent(new Event("focus"));
+    expect(el.dataset.app).toBe("sin-app");
+    expect(datos(el)?.open).toBe(true);
+    expect(el.querySelector('[data-pago="aviso"]')?.textContent).toBe(t("pagoSinAppAviso"));
+  });
+
+  it("la pantalla que se bloquea un rato después del toque no cuenta como una app abierta: al volver, los datos para copiar", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    vi.advanceTimersByTime(2_000);
+    segundoPlano(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS * 4);
+    expect(el.dataset.app).toBe("principal");
+    segundoPlano(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(el.dataset.app).toBe("sin-app");
+    expect(datos(el)?.open).toBe(true);
+    expect(el.querySelector('[data-pago="aviso"]')?.textContent).toBe(t("pagoSinAppAviso"));
+  });
+
+  it("un vistazo a otra cosa que vuelve antes de la espera no cuenta como una app abierta", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    vi.advanceTimersByTime(400);
+    segundoPlano(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(600);
+    segundoPlano(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(el.dataset.app).toBe("sin-app");
+    expect(datos(el)?.open).toBe(true);
+  });
+
+  it("si el celular frena el reloj mientras la app está abierta, al volver igual queda anotada como abierta", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    vi.advanceTimersByTime(300);
+    segundoPlano(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    // Medio minuto en la app, con el reloj de la página parado: el aviso de volver llega antes que el de la espera.
+    vi.setSystemTime(Date.now() + 30_000);
+    segundoPlano(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(el.dataset.app).toBe("abierta");
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(el.dataset.app).toBe("abierta");
+    expect(datos(el)?.open).toBe(false);
+  });
+
+  it("ya decidido que la app no se abrió, bloquear la pantalla después no la da por abierta", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(el.dataset.app).toBe("sin-app");
+    segundoPlano(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(el.dataset.app).toBe("sin-app");
+    expect(datos(el)?.open).toBe(true);
+  });
+
+  it("si el panel se arma de nuevo mientras se mira la app, el nuevo sigue mirando: con la app abierta queda anotada", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const a = panelDeLaOrden(null, PANEL, "es");
+    tocarAbrir(a.el);
+    // Algo cambia lo que muestra el panel (otro caso en Más detalles) justo después del toque.
+    const b = panelDeLaOrden(a, { ...PANEL, detalles: [...PANEL.detalles, { clave: "pagoOtraMoneda" }] }, "es");
+    expect(b.el).not.toBe(a.el);
+    vi.advanceTimersByTime(300);
+    segundoPlano(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(b.el.dataset.app).toBe("abierta");
+    expect(app(b.el).classList.contains("pago-app-principal")).toBe(false);
+    expect(datos(b.el)?.open).toBe(false);
+  });
+
+  it("si el panel se arma de nuevo mientras se mira la app, el nuevo sigue mirando: sin app, abre sus datos y avisa", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const a = panelDeLaOrden(null, PANEL, "es");
+    tocarAbrir(a.el);
+    setLang("en");
+    const b = panelDeLaOrden(a, PANEL, "en");
+    setLang("es");
+    expect(b.el).not.toBe(a.el);
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(b.el.dataset.app).toBe("sin-app");
+    expect(app(b.el).classList.contains("pago-app-principal")).toBe(false);
+    expect(datos(b.el)?.open).toBe(true);
+    expect(b.el.querySelector('[data-pago="aviso"]')?.textContent).not.toBe("");
+    // Al rearmarse otra vez, lo recuerda.
+    expect(panelDeLaOrden(b, { ...PANEL, detalles: [{ clave: "pagoOtraMoneda" }] }, "es").el.dataset.app).toBe("abierta");
+  });
+
+  it("si al rearmarse el enlace cambió (llegó una parte del pago), la espera del enlace anterior ya no toca al panel nuevo", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const a = panelDeLaOrden(null, PANEL, "es");
+    tocarAbrir(a.el);
+    const otroEnlace = enlaceDePagoDePrueba({ destino: DESTINO_DE_PRUEBA, usdc: "1.5", nota: PANEL.nota });
+    const b = panelDeLaOrden(a, { ...PANEL, usdc: "1.5", monto: "1,50", enlace: otroEnlace }, "es");
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS * 2);
+    expect(b.el.dataset.app).toBe("principal");
+    expect(app(b.el).classList.contains("pago-app-principal")).toBe(true);
+    expect(datos(b.el)?.open).toBe(false);
+  });
+
+  it("un aviso de visibilidad con la página todavía a la vista no cuenta como abierta", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(el.dataset.app).toBe("principal");
+  });
+
+  it("en la compu, tocar Abrir no cambia nada: es secundaria desde el principio", () => {
+    vi.useFakeTimers();
+    aparato(false);
+    const el = armarPanelDePago(PANEL);
+    tocarAbrir(el);
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS * 2);
+    expect(el.dataset.app).toBeUndefined();
+    expect(datos(el)?.open).toBe(false);
+  });
+});
+
+describe("Abrir es la principal solo cuando la del pie es Ya pagué", () => {
+  const app = (el: HTMLElement): HTMLAnchorElement => el.querySelector<HTMLAnchorElement>("a[data-pago='app']") as HTMLAnchorElement;
+
+  it("solo Ya pagué prendida y sin buscar deja a Abrir de principal", () => {
+    expect(abrirPuedeSerPrincipal({ accion: "ya-pague", clave: "pagoYaPague", apagado: false })).toBe(true);
+    // Probar de nuevo usa la misma acción tras un error: es lo que sigue, y va de principal.
+    expect(abrirPuedeSerPrincipal({ accion: "ya-pague", clave: "clProbarDeNuevo", apagado: false })).toBe(false);
+    expect(abrirPuedeSerPrincipal({ accion: "ya-pague", clave: "pagoBuscando", apagado: true, ocupado: true })).toBe(false);
+    expect(abrirPuedeSerPrincipal({ accion: "ya-pague", clave: "pagoYaPague", apagado: true })).toBe(false);
+    expect(abrirPuedeSerPrincipal({ accion: "cerrar", clave: "acctClose", apagado: false })).toBe(false);
+    expect(abrirPuedeSerPrincipal({ accion: "otra-nota", clave: "pagoOtraNota", apagado: false })).toBe(false);
+    expect(abrirPuedeSerPrincipal(null)).toBe(false);
+  });
+
+  it("con otra principal en el pie, Abrir va de secundaria, y vuelve a principal en el mismo panel cuando vuelve Ya pagué", () => {
+    aparato(true);
+    const a = panelDeLaOrden(null, PANEL, "es", { abrirPrincipal: false });
+    expect(a.el.dataset.app).toBe("en-espera");
+    expect(app(a.el).classList.contains("pago-app-principal")).toBe(false);
+    expect(app(a.el).className).toContain("cl-secundario");
+    const b = panelDeLaOrden(a, PANEL, "es", { abrirPrincipal: true });
+    expect(b).toBe(a);
+    expect(b.el.dataset.app).toBe("principal");
+    expect(app(b.el).classList.contains("pago-app-principal")).toBe(true);
+    const c = panelDeLaOrden(b, PANEL, "es", { abrirPrincipal: false, enHoja: true });
+    expect(c.el.dataset.app).toBe("en-espera");
+    expect(app(c.el).className).toContain("hoja-tono");
+  });
+
+  it("ya tocada, no vuelve a ser la principal aunque vuelva Ya pagué, y lo recuerda al rearmarse", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    const a = panelDeLaOrden(null, PANEL, "es");
+    const enlace = app(a.el);
+    enlace.addEventListener("click", (e) => e.preventDefault());
+    enlace.click();
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS);
+    expect(a.el.dataset.app).toBe("sin-app");
+    expect(panelDeLaOrden(a, PANEL, "es", { abrirPrincipal: true }).el.dataset.app).toBe("sin-app");
+    const b = panelDeLaOrden(a, { ...PANEL, detalles: [{ clave: "pagoOtraMoneda" }] }, "es", { abrirPrincipal: true });
+    expect(b.el).not.toBe(a.el);
+    expect(b.el.dataset.app).toBe("abierta");
+    expect(app(b.el).classList.contains("pago-app-principal")).toBe(false);
+    expect((b.el.querySelector('details[data-pago="datos"]') as HTMLDetailsElement).open).toBe(true);
   });
 });

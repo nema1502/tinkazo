@@ -259,7 +259,9 @@ describe("comprar se ve simple", () => {
       expect(ventana.textos.map((x) => x.clave)).toEqual(["compraAppLinea"]);
       expect(ventana.panel?.detalles.map((x) => x.clave)).toEqual(plegado);
       expect(ventana.panel).toMatchObject({ memoId: orden("p10", "9").memoId });
-      for (const k of ["pagoCuenta", "pagoMonto", "compraNotaRotulo", "pagoQrAyuda", "pagoMasDetalles"]) expect(palabras(String(T[l][k])), `${l} ${k}`).toBeLessThanOrEqual(6);
+      for (const k of ["pagoCuenta", "pagoMonto", "compraNotaRotulo", "pagoQrAyuda", "pagoDatosCopiar", "pagoMasDetalles"]) expect(palabras(String(T[l][k])), `${l} ${k}`).toBeLessThanOrEqual(6);
+      // El pliegue de los datos de respaldo: una pregunta corta y la acción, en un renglón.
+      for (const k of ["pagoDatosSinApp", "pagoDatosSinQr"]) expect(palabras(String(T[l][k])), `${l} ${k}`).toBeLessThanOrEqual(9);
     }
   });
 

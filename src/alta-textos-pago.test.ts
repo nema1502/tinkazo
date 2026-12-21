@@ -126,7 +126,13 @@ describe("los textos del pago", () => {
       pagoNoLlego: ["Todavía no vemos tu pago. Suele tardar menos de un minuto.", "We don't see your payment yet. It usually takes under a minute."],
       pagoTarda: ["Algunas apps tardan más. Podés cerrar y volver a entrar más tarde.", "Some apps take longer. You can close this and come back later."],
       pagoRedEquivocada: ["Si no lo mandaste por Stellar, no va a llegar. Escribinos a hola@tinkazo.app.", "If you didn't send it on Stellar, it won't arrive. Email us at hola@tinkazo.app."],
+      // El código del enlace lo lee la app de pagos: la cámara del sistema no lo abre.
       pagoQrAyuda: ["Escaneá con tu app de pagos", "Scan it with your payments app"],
+      pagoDatosCopiar: ["Pagá copiando los datos", "Pay by copying the details"],
+      pagoSinQrAviso: ["No se pudo mostrar el código. Pagá copiando los datos.", "The code could not be shown. Pay by copying the details."],
+      pagoSinAppAviso: ["Si tu app no se abrió, pagá copiando los datos.", "If your app did not open, pay by copying the details."],
+      pagoDatosSinApp: ["¿No se abrió tu app? Pagá copiando los datos", "App didn't open? Pay by copying the details"],
+      pagoDatosSinQr: ["¿No podés escanear? Pagá copiando los datos", "Can't scan it? Pay by copying the details"],
       pagoVencida: ["Esta nota venció el {fecha}. Pedí una nueva antes de pagar.", "This memo expired on {fecha}. Get a new one before you pay."],
     };
     for (const [k, [es, en]] of Object.entries(CORTOS)) {

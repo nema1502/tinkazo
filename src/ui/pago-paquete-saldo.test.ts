@@ -123,8 +123,8 @@ describe("cuándo se ofrece pagar con el saldo", () => {
     expect(fila?.textContent).toContain("Tenés 5 dólares digitales, faltan 4");
     expect(principal().textContent).toBe(t("pagoYaPague"));
     expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("9 USDC");
-    // Va después de los datos para transferir: no se lee como lo que hay que mandar.
-    const filas = [...(panel()?.children ?? [])];
+    // Va después de los datos para transferir (a la vista o plegados de respaldo): no se lee como lo que hay que mandar.
+    const filas = [...(fila?.parentElement?.children ?? [])];
     expect(filas.indexOf(fila as Element)).toBeGreaterThan(filas.findIndex((x) => x.querySelector('[data-dato="nota"]')));
   });
 

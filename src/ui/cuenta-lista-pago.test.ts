@@ -283,13 +283,18 @@ describe("comprar el primer paquete", () => {
     expect(antes.textContent).not.toContain(t("pagoOtraMoneda"));
     expect(antes.textContent).not.toContain(t("pagoOtraNotaEnviada"));
     // Quien abrió Más detalles lo ve abierto después de tocar No llegó.
-    (antes.querySelector("details") as HTMLDetailsElement).open = true;
+    (antes.querySelector('details[data-pago="detalles"]') as HTMLDetailsElement).open = true;
+    // Con el enlace de pago, los datos también van plegados: quien los abrió los sigue viendo abiertos.
+    const datosAntes = antes.querySelector('details[data-pago="datos"]') as HTMLDetailsElement;
+    expect(datosAntes).not.toBeNull();
+    datosAntes.open = true;
     await tocar(boton("no-llego"));
     const despues = panel() as HTMLElement;
     expect(raiz()?.querySelectorAll('[data-pago="panel"]').length).toBe(1);
     expect(despues.textContent).toContain(t("pagoOtraMoneda"));
     expect(despues.textContent).toContain(t("pagoOtraNotaEnviada"));
-    expect((despues.querySelector("details") as HTMLDetailsElement).open).toBe(true);
+    expect((despues.querySelector('details[data-pago="detalles"]') as HTMLDetailsElement).open).toBe(true);
+    expect((despues.querySelector('details[data-pago="datos"]') as HTMLDetailsElement).open).toBe(true);
     expect(despues.querySelector('[data-dato="nota"]')?.textContent).toBe(`tk:o:${ID}`);
     // Al tocar Ya pagué de nuevo, los casos se van y el panel se arma otra vez: sigue habiendo uno solo.
     await tocar(principal());
@@ -308,6 +313,24 @@ describe("comprar el primer paquete", () => {
     expect(panel()?.textContent).toContain(t("pagoOtraMoneda"));
     expect(panel()?.textContent).toContain(t("pagoOtraNotaEnviada"));
     expect(t("pagoOtraMoneda")).toMatch(/^Sent another currency/);
+  });
+
+  it("en el celular, Abrir en mi app de pagos es la principal solo mientras la del pie es Ya pagué: con Probar de nuevo, Abrir va de secundaria", async () => {
+    // Un celular, como lo mira `esCelular()`.
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }));
+    try {
+      const srv = servidorFalso();
+      srv.s.pagos = [NO_LLEGO, err("altaErrServicio", "sin-red", 0), NO_LLEGO];
+      await hastaPagar(srv);
+      expect(principal().textContent).toBe(t("pagoYaPague"));
+      expect(panel()?.dataset.app).toBe("principal");
+      await tocar(principal());
+      expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+      expect(panel()?.dataset.app).toBe("en-espera");
+      expect(panel()?.querySelector("a[data-pago='app']")?.classList.contains("pago-app-principal")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("sin conexión: el motivo y «Probar de nuevo», que vuelve a mirar", async () => {
