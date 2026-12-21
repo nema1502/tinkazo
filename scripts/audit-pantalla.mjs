@@ -52,6 +52,7 @@ import { launch } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 import { bordeSeCome, comprobacionesDePantalla, esContorno, hayHallazgo } from "./lib/pantalla-comprobaciones.mjs";
 import { juegosDe } from "./lib/juegos.mjs";
+import { direccionDePantalla } from "./lib/pantalla-direccion.mjs";
 
 /** Los nombres de la escena fija (`?pose=`), para reconocer los que se ven como nombres. */
 const NOMBRES = [
@@ -69,8 +70,9 @@ const flag = (name) => args.includes(name);
 const pedidos = args.filter((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--"));
 const juegos = pedidos.length === 0 || pedidos.includes("todos") ? juegosDe("todos") : pedidos.includes("doce") ? juegosDe("doce") : pedidos;
 const base = opt("--base", "http://localhost:4606").replace(/\/$/, "");
-// `--motor 3d` mira la carrera en 3D (docs/motores.md); por defecto, el motor de todos.
-const motor = opt("--motor", "pixi");
+// Por defecto, lo que ve la sala: sin `motor=` en la dirección, los juegos de la lista en 3D (docs/motores.md), y con
+// `--compartir` el 3D con el modo prendido. `--motor 2d` (o `pixi`) mide el respaldo en 2D y `--motor 3d` lo fuerza.
+const motor = opt("--motor", "");
 const outDir = opt("--out", join(tmpdir(), "tinkazo-pantalla"));
 const resoluciones = opt("--res", "1280x720").split(",").map((r) => r.split("x").map(Number));
 const clip = flag("--clip");
@@ -114,10 +116,13 @@ const PRELUDIO = `(() => {
   mini.width = 64; mini.height = 36;
   const mc = mini.getContext('2d', { willReadFrequently: true });
   const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  // En 3D el estadio es otro lienzo, debajo del de PixiJS (que queda transparente): se juntan, como en audit-rigor.
   const luz = () => {
     const cv = document.getElementById('pixi-canvas');
     if (!cv || !cv.width) return -1;
     mc.clearRect(0, 0, 64, 36);
+    const t3 = document.getElementById('tres-canvas');
+    if (t3 && t3.width > 0) mc.drawImage(t3, 0, 0, 64, 36);
     mc.drawImage(cv, 0, 0, 64, 36);
     const d = mc.getImageData(0, 0, 64, 36).data;
     let s = 0;
@@ -191,6 +196,9 @@ const CONTRASTE = (textos) => `(() => {
   const c2 = document.createElement('canvas');
   c2.width = cv.width; c2.height = cv.height;
   const g = c2.getContext('2d', { willReadFrequently: true });
+  // En 3D el fondo de cada texto está en el lienzo de abajo: se juntan los dos, al tamaño del de PixiJS.
+  const t3 = document.getElementById('tres-canvas');
+  if (t3 && t3.width > 0) g.drawImage(t3, 0, 0, cv.width, cv.height);
   g.drawImage(cv, 0, 0);
   const W = cv.width, H = cv.height;
   const d = g.getImageData(0, 0, W, H).data;
@@ -280,7 +288,7 @@ async function abrir(browser, juego, [W, H], tema = "") {
   await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false, screenWidth: W, screenHeight: H });
   const previo = compartir ? "try { sessionStorage.setItem('tinkazo.compartir', '1'); } catch (e) {}" : "";
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO + ";" + previo });
-  await page.send("Page.navigate", { url: `${base}/?pose=${juego}&semilla=${semilla}&motor=${motor}${tema ? `&theme=${tema}` : ""}` });
+  await page.send("Page.navigate", { url: direccionDePantalla({ base, juego, semilla, motor, tema }) });
   const listo = await page.waitFor("window.__app && getComputedStyle(document.getElementById('stadium')).display === 'block'", 60_000);
   return listo.ok ? page : null;
 }
@@ -383,7 +391,10 @@ export async function medirJuego(browser, juego, [W, H], tema = "") {
     await writeFile(join(carpeta, "cartel.png"), Buffer.from(data, "base64"));
   });
   const errores = await page.eval("window.__errores.slice(0, 3)");
+  // Qué se midió de verdad: sin placa de video, o si el show cayó al 2D, no hay lienzo 3D y se midió el 2D.
+  const motorMedido = await page.eval("(() => { const t = document.getElementById('tres-canvas'); return t && t.width > 0 ? '3d' : '2d'; })()");
   await page.send("Page.close").catch(() => {});
+  if (compartir && motor !== "2d" && motor !== "pixi" && motorMedido !== "3d") console.warn(`  ${juego} ${W}x${H}: con el modo para compartir se midió el 2D (sin placa, fuera de la lista del 3D o cayó al 2D)`);
   const dest = destellos(r.serie);
   const sinContorno = r.contrastes.filter((c) => c.ratio < 4.5 && !c.contorno);
   const peor = r.contrastes.reduce((a, c) => (c.ratio < a.ratio ? c : a), { ratio: Infinity, s: "" });
@@ -393,6 +404,7 @@ export async function medirJuego(browser, juego, [W, H], tema = "") {
     res: `${W}x${H}`,
     ...(tema ? { tema } : {}),
     ok: true,
+    motor: motorMedido,
     cuadros: r.cuadros,
     golpeEnCuadro: r.golpe,
     destellos: dest,
@@ -436,7 +448,8 @@ async function clipCaptura(browser, juego, detectado, carpeta, tema = "") {
 
 async function main() {
   await mkdir(outDir, { recursive: true });
-  const browser = await launch({ port: Number(process.env.CDP_PORT || 9946), width: 1280, height: 720 });
+  // Sin el recuerdo del 3D: un juego que cae al 2D no deja en 2D a los que siguen en la misma corrida.
+  const browser = await launch({ port: Number(process.env.CDP_PORT || 9946), width: 1280, height: 720, sinRecuerdo3D: true });
   const resultados = [];
   try {
     for (const juego of juegos) {

@@ -22,8 +22,9 @@ import type { Momento } from "./llama";
 import { posturaObstaculo } from "./llama-obstaculos";
 
 /**
- * La carrera de llamas en 3D, con three.js. Prototipo detrás de `?motor=3d`
- * (docs/motores.md, "3D, prototipo").
+ * La carrera de llamas en 3D, con three.js. Nació como prototipo detrás de
+ * `?motor=3d` (docs/motores.md) y desde el pedido 629 se ve por defecto: la
+ * carrera está en la lista de juegos con 3D (`JUEGOS_CON_3D`).
  *
  * No decide ni calcula nada de la carrera: dibuja lo que la escena 2D
  * (`carrera.ts`) ya puso, desde una cámara con perspectiva que mira lo mismo

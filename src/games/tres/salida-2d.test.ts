@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_SIN_3D, sin3DVigente } from "../permite3d";
+import { CLAVE_SIN_3D_COMPARTIENDO, olvidarSin3DCompartiendo, sin3DCompartiendo } from "./compartir";
 import { anotarSalida, CLAVE_CONTEXTO_PERDIDO, ESPERA_CONTEXTO, medirCuadros, recordarSin3D, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
 
 /** Un reloj a mano: guarda lo programado y lo corre cuando la prueba avanza la hora. */
@@ -102,6 +103,109 @@ describe("anotarSalida: qué se recuerda según por qué se pasó al 2D", () => 
     anotarSalida("contexto", a, 1_000_000);
     expect(anotarSalida("contexto", a, 1_000_000 + 25 * hora)).toBe(false);
     expect(a.guardado.has(CLAVE_SIN_3D)).toBe(false);
+  });
+
+  it("mientras se comparte pantalla no se anota nada: lo lento era la transmisión, no el equipo", () => {
+    for (const motivo of ["lento", "contexto"] as const) {
+      const a = almacen();
+      // Un corte de antes en el mismo día tampoco suma uno nuevo.
+      a.setItem(CLAVE_CONTEXTO_PERDIDO, String(1_000_000 - hora));
+      expect(anotarSalida(motivo, a, 1_000_000, true), motivo).toBe(false);
+      expect(a.guardado.has(CLAVE_SIN_3D), motivo).toBe(false);
+      expect(a.guardado.get(CLAVE_CONTEXTO_PERDIDO), motivo).toBe(String(1_000_000 - hora));
+    }
+  });
+
+  describe("el modo para compartir de la pestaña, como lo llaman el enchufe y la carrera (anotarSalida(motivo))", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const pestana = (compartir: boolean): void => {
+      vi.stubGlobal("sessionStorage", { getItem: (k: string) => (k === "tinkazo.compartir" && compartir ? "1" : null) });
+    };
+
+    it("con el modo prendido, la salida por lentitud no apaga el 3D del día ni lo deja en nivel bajo", () => {
+      pestana(true);
+      const a = almacen();
+      vi.stubGlobal("localStorage", a);
+      expect(anotarSalida("lento")).toBe(false);
+      expect(a.guardado.size).toBe(0);
+    });
+
+    it("con el modo prendido, la salida por lentitud se recuerda en la pestaña: los shows que siguen, mientras se comparte, abren en 2D", () => {
+      const a = almacen();
+      const pestanaGuardada = almacen();
+      expect(anotarSalida("lento", a, 1_000_000, true, pestanaGuardada)).toBe(false);
+      expect(a.guardado.size).toBe(0);
+      expect(pestanaGuardada.guardado.get(CLAVE_SIN_3D_COMPARTIENDO)).toBe("1");
+      // Un solo corte del contexto no deja la pestaña sin 3D: le pasa a un equipo capaz.
+      const b = almacen();
+      expect(anotarSalida("contexto", a, 1_000_000, true, b)).toBe(false);
+      expect(b.guardado.has(CLAVE_SIN_3D_COMPARTIENDO)).toBe(false);
+      // Sin el modo, la pestaña no se toca: se anota como siempre en el navegador.
+      const c = almacen();
+      expect(anotarSalida("lento", almacen(), 1_000_000, false, c)).toBe(true);
+      expect(c.guardado.size).toBe(0);
+    });
+
+    it("dos cortes del contexto mientras se comparte, en la misma pestaña: los shows que siguen abren en 2D, sin tocar el navegador", () => {
+      const a = almacen();
+      const b = almacen();
+      expect(anotarSalida("contexto", a, 1_000_000, true, b)).toBe(false);
+      expect(b.guardado.has(CLAVE_SIN_3D_COMPARTIENDO)).toBe(false);
+      expect(anotarSalida("contexto", a, 1_000_000 + hora, true, b)).toBe(false);
+      expect(b.guardado.get(CLAVE_SIN_3D_COMPARTIENDO)).toBe("1");
+      expect(a.guardado.size).toBe(0);
+      // En otra pestaña, el primer corte es el primero.
+      const c = almacen();
+      anotarSalida("contexto", a, 1_000_000 + 2 * hora, true, c);
+      expect(c.guardado.has(CLAVE_SIN_3D_COMPARTIENDO)).toBe(false);
+    });
+
+    it("al apagar el modo se olvida lo de la pestaña: si se vuelve a prender, el 3D se prueba de nuevo", () => {
+      const sesion = new Map<string, string>([["tinkazo.compartir", "1"]]);
+      vi.stubGlobal("sessionStorage", {
+        getItem: (k: string) => sesion.get(k) ?? null,
+        setItem: (k: string, v: string) => void sesion.set(k, v),
+        removeItem: (k: string) => void sesion.delete(k),
+      });
+      anotarSalida("contexto", almacen(), 1_000_000);
+      expect(anotarSalida("lento", almacen(), 1_000_000)).toBe(false);
+      expect(sin3DCompartiendo()).toBe(true);
+      olvidarSin3DCompartiendo();
+      sesion.set("tinkazo.compartir", "1");
+      expect(sin3DCompartiendo()).toBe(false);
+      // Tampoco queda el corte suelto de antes: uno nuevo es el primero.
+      anotarSalida("contexto", almacen(), 1_000_000);
+      expect(sin3DCompartiendo()).toBe(false);
+      // Sin almacenamiento de la pestaña, no falla.
+      vi.stubGlobal("sessionStorage", { removeItem: () => { throw new Error("sin permiso"); } });
+      expect(() => olvidarSin3DCompartiendo()).not.toThrow();
+    });
+
+    it("sin3DCompartiendo: solo mientras el modo sigue prendido en esa pestaña", () => {
+      const sesion = new Map<string, string>([["tinkazo.compartir", "1"]]);
+      vi.stubGlobal("sessionStorage", {
+        getItem: (k: string) => sesion.get(k) ?? null,
+        setItem: (k: string, v: string) => void sesion.set(k, v),
+      });
+      expect(sin3DCompartiendo()).toBe(false);
+      expect(anotarSalida("lento", almacen(), 1_000_000)).toBe(false);
+      expect(sin3DCompartiendo()).toBe(true);
+      // Se apaga el modo con el botón: el 3D vuelve en esa misma pestaña.
+      sesion.delete("tinkazo.compartir");
+      expect(sin3DCompartiendo()).toBe(false);
+      // Sin almacenamiento de la pestaña, no falla y no apaga nada.
+      vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("sin permiso"); }, setItem: () => { throw new Error("lleno"); } });
+      expect(() => anotarSalida("lento", almacen(), 1_000_000, true)).not.toThrow();
+      expect(sin3DCompartiendo()).toBe(false);
+    });
+
+    it("con el modo apagado, se anota como siempre", () => {
+      pestana(false);
+      const a = almacen();
+      vi.stubGlobal("localStorage", a);
+      expect(anotarSalida("lento")).toBe(true);
+      expect(a.guardado.has(CLAVE_SIN_3D)).toBe(true);
+    });
   });
 
   it("si no se puede leer ni guardar, no pasa nada", () => {

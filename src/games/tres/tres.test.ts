@@ -8,6 +8,7 @@ import { PRIORIDAD_SIEMPRE, cajaDeCabeza, repartirEtiquetas, type PedidoEtiqueta
 import { hash, hashTexto, sinAzarDeTres } from "./ids";
 import { compararPuestos, ganaIgual, ordenPor, type Puesto2D } from "./prueba";
 import { tiene3D } from "./registro";
+import { CLAVE_COMPARTIR } from "./compartir";
 
 const aqui = new URL(".", import.meta.url);
 const fuente = (f: string): string => readFileSync(new URL(f, aqui), "utf8");
@@ -107,6 +108,31 @@ describe("calidad por equipo", () => {
     expect(arranqueCarrera3D({ celular: true, dpr: 3, pedido: "alta" })).toMatchObject({ nivel: "alta", fijo: true });
   });
 
+  it("la carrera con el modo para compartir abre como mucho en media: no tiene partículas que recortar, así que baja la resolución", () => {
+    const fuerte = { celular: false, dpr: 2, nucleos: 12, memoriaGB: 16 };
+    expect(arranqueCarrera3D({ ...fuerte, compartir: true })).toMatchObject({
+      nivel: "media", fijo: false, ajustes: { pixelRatio: 1.5, antialias: true },
+    });
+    const celularFuerte = { celular: true, dpr: 3, nucleos: 8, memoriaGB: 8, compartir: true };
+    expect(arranqueCarrera3D(celularFuerte)).toMatchObject({ nivel: "media", ajustes: { pixelRatio: 1.25 } });
+    // Lo que ya abría más abajo no cambia, y el pedido a mano manda.
+    expect(arranqueCarrera3D({ celular: true, dpr: 3, nucleos: 4, memoriaGB: 4, compartir: true }).nivel).toBe("baja");
+    expect(arranqueCarrera3D({ ...fuerte, compartir: true, pedido: "alta" })).toMatchObject({ nivel: "alta", fijo: true });
+    // Sin el modo, la de siempre.
+    expect(arranqueCarrera3D(fuerte).nivel).toBe("alta");
+  });
+
+  it("con el modo para compartir, todos los juegos abren como mucho en media: sin mapa de sombras y con menos resolución", () => {
+    const fuerte = { celular: false, dpr: 2, nucleos: 12, memoriaGB: 16, compartir: true };
+    expect(nivelInicial3D(fuerte)).toEqual({ nivel: "media", fijo: false });
+    expect(ajustes3D(nivelInicial3D(fuerte).nivel, fuerte)).toMatchObject({ sombras: "ovalo", pixelRatio: 1.5, particulas: 0.25 });
+    // Lo que ya abría más abajo no cambia, y el pedido a mano manda.
+    expect(nivelInicial3D({ celular: true, dpr: 3, memoriaGB: 4, compartir: true }).nivel).toBe("baja");
+    expect(nivelInicial3D({ ...fuerte, pedido: "alta" })).toEqual({ nivel: "alta", fijo: true });
+    // Sin el modo, la de siempre.
+    expect(nivelInicial3D({ ...fuerte, compartir: false }).nivel).toBe("alta");
+  });
+
   it("baja sombras, partículas y pixelRatio, nunca al revés", () => {
     const niveles: Nivel3D[] = ["alta", "media", "baja"];
     for (const celular of [false, true]) {
@@ -135,6 +161,23 @@ describe("calidad por equipo", () => {
     expect(bajadas).toEqual(["media", "baja"]);
   });
 
+  it("en una pantalla de 60 Hz que no llega, con cuadros desparejos (16,7 y 33,4 ms), también baja", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+    const desparejo = (i: number): number => (i % 3 === 0 ? 16.7 : 33.4);
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(desparejo(i));
+    expect(bajadas).toEqual(["media"]);
+  });
+
+  it("un equipo de 60 Hz parejo a 36, 38, 40 o 44 ms no se confunde con uno limitado a 30: baja", () => {
+    for (const ms of [36, 38, 40, 44]) {
+      const bajadas: Nivel3D[] = [];
+      const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+      for (let i = 0; i < 30 + 48 * 2; i++) g.cuadro(ms);
+      expect(bajadas, `${ms} ms`).toEqual(["media", "baja"]);
+    }
+  });
+
   it("en el nivel bajo y lento de verdad (mediana de más de 45 ms), avisa que no alcanza (una sola vez); sin aviso pedido, se queda en baja como antes", () => {
     const bajadas: Nivel3D[] = [];
     let avisos = 0;
@@ -155,17 +198,68 @@ describe("calidad por equipo", () => {
     expect(bajadas).toEqual(["baja"]);
   });
 
-  it("un aparato parejo a 30 cuadros por segundo (ahorro de batería, pantalla de 30 Hz) baja la calidad pero no sale del 3D", () => {
+  it("un aparato parejo a 30 cuadros por segundo (ahorro de batería, pantalla de 30 Hz) sigue en 3D y paga un solo escalón: nunca llega a baja", () => {
     const bajadas: Nivel3D[] = [];
     let avisos = 0;
     const g = new Gobernador3D("alta", (n) => bajadas.push(n), false, () => avisos++);
     for (let i = 0; i < 30 + 48 * 40; i++) g.cuadro(33.4);
-    expect(bajadas).toEqual(["media", "baja"]);
+    expect(bajadas).toEqual(["media"]);
     expect(avisos).toBe(0);
+    // Desde media, ni un escalón.
+    const media = new Gobernador3D("media", (n) => bajadas.push(n), false, () => avisos++);
+    for (let i = 0; i < 30 + 48 * 40; i++) media.cuadro(33.4);
+    expect(bajadas).toEqual(["media"]);
     // Tampoco a 25 cuadros por segundo (40 ms): sale recién por debajo de 22 (más de 45 ms).
     const lento = new Gobernador3D("baja", () => undefined, false, () => avisos++);
     for (let i = 0; i < 30 + 48 * 40; i++) lento.cuadro(40);
     expect(avisos).toBe(0);
+  });
+
+  it("un aparato limitado a 30 cuadros con algo de vaivén (31 a 36 ms) tampoco llega a baja; uno de 60 Hz con cuadros de 18 a 36 ms baja", () => {
+    const bajadas: Nivel3D[] = [];
+    const a30 = new Gobernador3D("alta", (n) => bajadas.push(n));
+    for (let i = 0; i < 30 + 48 * 20; i++) a30.cuadro(31 + (i % 6));
+    expect(bajadas).toEqual(["media"]);
+    bajadas.length = 0;
+    const a60 = new Gobernador3D("alta", (n) => bajadas.push(n));
+    for (let i = 0; i < 30 + 48; i++) a60.cuadro(i % 4 === 0 ? 18 : 30 + (i % 7));
+    expect(bajadas).toEqual(["media"]);
+  });
+
+  it("una pantalla que ya dio cuadros a 60 sigue siendo de 60: si después se atasca pareja en 33 ms, baja igual", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(16.7);
+    expect(bajadas).toEqual([]);
+    for (let i = 0; i < 48; i++) g.cuadro(33.4);
+    expect(bajadas).toEqual(["media"]);
+  });
+
+  it("un aparato limitado a 30 que de verdad no llega (mediana de más de 38 ms) baja de nivel", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("media", (n) => bajadas.push(n));
+    // Uno de cada cuatro cuadros se pierde (66,8 ms): la mediana sigue en 33,4 y se ve parejo.
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(i % 4 === 0 ? 66.8 : 33.4);
+    expect(bajadas).toEqual([]);
+    for (let i = 0; i < 48; i++) g.cuadro(66.8);
+    expect(bajadas).toEqual(["baja"]);
+  });
+
+  it("una de 60 Hz atada a 33 ms parejos desde el primer cuadro baja un escalón; si ahí da cuadros a 60, es de 60 y sigue la regla de siempre", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(33.4);
+    expect(bajadas).toEqual(["media"]);
+    for (let i = 0; i < 48; i++) g.cuadro(16.7);
+    for (let i = 0; i < 48; i++) g.cuadro(33.4);
+    expect(bajadas).toEqual(["media", "baja"]);
+  });
+
+  it("con cuatro de cada diez cuadros perdidos (66,8 ms) no es un aparato de 30 que anda bien: baja como uno de 60 que no llega", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("media", (n) => bajadas.push(n));
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(i % 5 < 3 ? 33.4 : 66.8);
+    expect(bajadas).toEqual(["baja"]);
   });
 
   it("en el nivel bajo, si una ventana anda bien la cuenta vuelve a cero; un nivel fijo nunca avisa", () => {
@@ -236,8 +330,11 @@ describe("calidad por equipo", () => {
 describe("lo que dice el equipo (entornoDelEquipo3D)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const equipo = (o: { coarse: boolean; ancho: number; alto: number; search: string; memoria?: number; sin3d?: string }): void => {
+  interface Equipo { coarse: boolean; ancho: number; alto: number; search: string; memoria?: number; sin3d?: string; compartir?: boolean }
+  const equipo = (o: Equipo): void => {
     vi.stubGlobal("navigator", { hardwareConcurrency: 4, deviceMemory: o.memoria });
+    // El modo para compartir vive en la pestaña (`paraCompartir`, `state.ts`): lo prende el botón o `?compartir=1` al abrir.
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => (k === CLAVE_COMPARTIR && o.compartir ? "1" : null) });
     vi.stubGlobal("localStorage", { getItem: (k: string) => (k === CLAVE_SIN_3D ? o.sin3d ?? null : null) });
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)" && o.coarse }));
     vi.stubGlobal("innerWidth", o.ancho);
@@ -247,10 +344,29 @@ describe("lo que dice el equipo (entornoDelEquipo3D)", () => {
   };
 
   it("un celular: táctil, su memoria, sus núcleos, si dibuja sin placa, el pedido a mano y el modo para compartir", () => {
-    equipo({ coarse: true, ancho: 390, alto: 844, search: "?calidad=media&compartir=1", memoria: 4 });
+    equipo({ coarse: true, ancho: 390, alto: 844, search: "?calidad=media", memoria: 4, compartir: true });
     expect(entornoDelEquipo3D(() => true)).toEqual({
       celular: true, dpr: 3, memoriaGB: 4, nucleos: 4, software: true, pedido: "media", compartir: true, yaNoAlcanzo: false,
     });
+  });
+
+  it("el modo para compartir se lee de la pestaña, como el botón Para compartir y el 2D, no de la dirección", () => {
+    // Prendido con el botón, sin nada en la dirección: el 3D lo ve y recorta partículas.
+    equipo({ coarse: false, ancho: 1440, alto: 900, search: "", memoria: 16, compartir: true });
+    const e = entornoDelEquipo3D(() => false);
+    expect(e.compartir).toBe(true);
+    const nivel = nivelInicial3D(e).nivel;
+    expect(ajustes3D(nivel, e).particulas).toBe(ajustes3D(nivel, { ...e, compartir: false }).particulas / 2);
+    // Abierto con ?compartir=1 y apagado después con el botón: ya no recorta.
+    equipo({ coarse: false, ancho: 1440, alto: 900, search: "?compartir=1", memoria: 16, compartir: false });
+    expect(entornoDelEquipo3D(() => false).compartir).toBe(false);
+    // Sin almacenamiento de la pestaña (una ventana privada), como el 2D: apagado.
+    vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("sin permiso"); } });
+    expect(entornoDelEquipo3D(() => false).compartir).toBe(false);
+  });
+
+  it("la clave del modo para compartir es la misma que la de state.ts", () => {
+    expect(readFileSync(new URL("../../state.ts", import.meta.url), "utf8")).toContain(`const COMPARTIR_KEY = "${CLAVE_COMPARTIR}";`);
   });
 
   it("una compu ancha sin pantalla táctil, con placa y sin memoria informada", () => {

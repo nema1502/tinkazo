@@ -18,7 +18,7 @@ import { hash } from "./ids";
 export type { EntradaPinata } from "./pinata-3d-tipos";
 
 /**
- * La piñata en 3D, con three.js. Detrás de `?motor=3d`.
+ * La piñata en 3D, con three.js. Se ve por defecto: la piñata está en la lista de juegos con 3D (`JUEGOS_CON_3D`).
  *
  * No decide ni calcula nada del sorteo: dibuja lo que `pixi/pinata.ts` ya puso, cuadro a cuadro. El estadio de PixiJS
  * queda encima, transparente, con el relator, el cartel, el foco, las listas, el contador, las caras de los caramelos y

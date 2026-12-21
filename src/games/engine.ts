@@ -2,7 +2,9 @@ import { precargarPista } from "../sonidos/pistas-enganche";
 import { paraCompartir, params, playableGame, type Game } from "../state";
 import { dibujaPorSoftware } from "./pixi/calidad";
 import { CLAVE_SIN_3D, permite3D, quiere3D, sin3DVigente, type Entorno3D } from "./permite3d";
+import { sin3DCompartiendo } from "./tres/compartir";
 import { ofrece3D } from "./tres/ofrecidos";
+import { bajado3D } from "./tres/registro";
 import { hasWebGL } from "./webgl";
 
 /**
@@ -27,11 +29,42 @@ export function usePixi(): boolean {
  * apaga y `?motor=3d` lo pide en cualquier juego con versión: solo para probar y para los auditores. La regla vive en
  * `quiere3D` (`permite3d.ts`), que se prueba sola. Con `?motor=3d` no cuentan el dibujo sin placa ni el recuerdo de
  * que no alcanzó: quien prueba o el auditor lo pidió a propósito.
+ *
+ * Si el juego en 3D ya está bajado en este aparato (`yaBajado`, `tres/registro.ts`: en esta página, o en otra con la
+ * misma versión del sitio), una conexión lenta no lo apaga: el wifi de un evento se informa lento y lo que ya bajó no se
+ * vuelve a bajar.
  */
 export function usa3D(juego: Game): boolean {
+  return decide3D(juego, bajado3D(juego));
+}
+
+/**
+ * `true` si el 3D de este juego correría en este equipo si ya estuviera bajado: lo que falta es solo la conexión. Con la
+ * conexión informada lenta, la precarga lo baja igual con la página quieta (`bajarEnReposo`, `pixi/index.ts`). Nunca con
+ * ahorro de datos, en un equipo que no puede o en un juego fuera de la lista.
+ */
+export function puedeBajar3D(juego: Game): boolean {
+  return decide3D(juego, true);
+}
+
+/** Cuánto espera el show, como mucho, a que el 3D esté listo con la conexión lenta, en ms. */
+const TOPE_3D_LENTO = 3000;
+
+/**
+ * Cuánto espera el show al 3D antes de seguir en 2D: con la conexión informada lenta, `TOPE_3D_LENTO`; si no, `null`
+ * (lo que haga falta, como siempre). Con la conexión lenta el 3D se usa porque está anotado como bajado
+ * (`tres/registro.ts`), pero el navegador pudo haberlo soltado: si hay que volver a bajarlo, el show no lo espera.
+ */
+export function topeDel3D(): number | null {
+  const nav = navigator as Navigator & { connection?: { effectiveType?: string } };
+  const tipo = nav.connection?.effectiveType ?? null;
+  return tipo === null || tipo === "4g" ? null : TOPE_3D_LENTO;
+}
+
+function decide3D(juego: Game, yaBajado: boolean): boolean {
   const motor = params.get("motor");
   if (!quiere3D({ motor, ofrecido: ofrece3D(juego) })) return false;
-  const e = entorno3D();
+  const e = entorno3D(yaBajado);
   return permite3D(motor === "3d" ? { ...e, software: false, sin3D: false } : e);
 }
 
@@ -43,7 +76,7 @@ function leerSin3D(): string | null {
   }
 }
 
-function entorno3D(): Entorno3D {
+function entorno3D(yaBajado = false): Entorno3D {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number };
   let reducido = false;
   try {
@@ -56,10 +89,12 @@ function entorno3D(): Entorno3D {
     ahorroDeDatos: reducido || nav.connection?.saveData === true,
     conexion: nav.connection?.effectiveType ?? null,
     compartir: paraCompartir(),
+    yaBajado,
     memoriaGB: nav.deviceMemory ?? null,
     nucleos: nav.hardwareConcurrency ?? null,
     software: dibujaPorSoftware(),
-    sin3D: sin3DVigente(leerSin3D(), Date.now()),
+    // Lo del navegador (un día), o lo de esta pestaña mientras comparte la pantalla (`tres/compartir.ts`).
+    sin3D: sin3DVigente(leerSin3D(), Date.now()) || sin3DCompartiendo(),
   };
 }
 

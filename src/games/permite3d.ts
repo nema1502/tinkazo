@@ -4,8 +4,9 @@
  * Dos preguntas distintas:
  *
  * 1. `permite3D`: ¿este equipo y esta conexión pueden con el 3D? No: sin WebGL, con ahorro de datos (`prefers-reduced-data`,
- *    `saveData`), con conexión de 3G o menos, con el modo para compartir prendido (la pantalla se transmite comprimida y
- *    three.js pesa), y en los equipos más justos: el navegador que dice tener 2 GB de memoria o menos, o 2 núcleos o menos
+ *    `saveData`), con conexión de 3G o menos salvo que el juego ya esté bajado en el aparato (`yaBajado`: lo que ya está
+ *    en el aparato no se vuelve a bajar, y el wifi de un evento suele informarse lento), y en los equipos más justos: el
+ *    navegador que dice tener 2 GB de memoria o menos, o 2 núcleos o menos
  *    (`deviceMemory` y `hardwareConcurrency`; los cuadros por segundo se midieron con la CPU frenada cuatro veces, que no
  *    frena la placa de video, así que en lo más básico no se promete). Donde el navegador no lo dice, se confía, en todos
  *    los juegos: si no alcanza, el gobernador y la salida al 2D lo resuelven en el show. Tampoco hay 3D donde el navegador
@@ -23,22 +24,36 @@ export interface Entorno3D {
   webgl: boolean;
   ahorroDeDatos: boolean;
   conexion: string | null;
+  /**
+   * El modo para compartir (pantalla transmitida, Zoom): ya no apaga el 3D. El modo sigue estando porque el dibujo lo
+   * mira para gastar menos (`tres/calidad.ts`: la mitad de las partículas, la carrera como mucho en el nivel medio, y
+   * letra más grande en `stage.ts`). Una salida al 2D por lento mientras se comparte no se recuerda en el navegador, solo
+   * en la pestaña mientras siga compartiendo (`sin3D`, `tres/compartir.ts`).
+   */
   compartir: boolean;
+  /**
+   * El juego en 3D ya está bajado en este aparato (en esta página, o anotado en el navegador para esta versión del sitio,
+   * `tres/registro.ts`): una conexión lenta no lo apaga.
+   */
+  yaBajado?: boolean;
   /** GB de memoria que dice tener el equipo (`navigator.deviceMemory`, solo en Chrome), si lo dice. */
   memoriaGB?: number | null;
   /** Núcleos de CPU (`navigator.hardwareConcurrency`), si lo dice. */
   nucleos?: number | null;
   /** El navegador dibuja WebGL sin placa de video (`dibujaPorSoftware`): escritorio remoto, máquina virtual, placa bloqueada. */
   software?: boolean;
-  /** En este navegador un show ya bajó solo al 2D porque el 3D no alcanzaba, hace menos de un día (`sin3DVigente`). */
+  /**
+   * En este navegador un show ya bajó solo al 2D porque el 3D no alcanzaba, hace menos de un día (`sin3DVigente`), o en
+   * esta pestaña mientras se comparte la pantalla (`sin3DCompartiendo`).
+   */
   sin3D?: boolean;
 }
 
 /** La misma regla para todos los juegos: desde el pedido 629 ninguno pide más que los otros. */
 export function permite3D(e: Entorno3D): boolean {
-  if (!e.webgl || e.software || e.sin3D || e.ahorroDeDatos || e.compartir) return false;
+  if (!e.webgl || e.software || e.sin3D || e.ahorroDeDatos) return false;
   if ((e.memoriaGB ?? 99) <= 2 || (e.nucleos ?? 99) <= 2) return false;
-  return e.conexion === null || e.conexion === "4g";
+  return e.conexion === null || e.conexion === "4g" || e.yaBajado === true;
 }
 
 /** Dónde se recuerda que el 3D no alcanzó en este navegador: la hora, en milisegundos. */

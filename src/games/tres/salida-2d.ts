@@ -1,4 +1,5 @@
 import { CLAVE_SIN_3D, sin3DVigente } from "../permite3d";
+import { anotarCorteCompartiendo, compartiendo, pestanaDeLaPagina, recordarSin3DCompartiendo, type Pestana } from "./compartir";
 
 /**
  * La salida automática al 2D (pedido 629): cuando el 3D no alcanza en este equipo, el show sigue en 2D sin avisar y sin
@@ -13,7 +14,10 @@ import { CLAVE_SIN_3D, sin3DVigente } from "../permite3d";
  * evento: esos shows abren directo en 2D (`permite3D` lo lee con `sin3DVigente`). Al día siguiente se vuelve a probar el
  * 3D desde el nivel bajo, por una semana (`yaNoAlcanzo`). Un solo corte del contexto no se recuerda así: pasa con un
  * aparato capaz (la placa que se reinicia, el proyector que se enchufa) y el show que sigue vuelve a abrir en 3D. Dos
- * cortes en el mismo día sí (`anotarSalida`). Este archivo no trae three.js: lo usan el enchufe y la carrera.
+ * cortes en el mismo día sí (`anotarSalida`). Mientras se comparte pantalla el navegador no queda sin 3D: el equipo además
+ * transmite la pantalla, y lo que no alcanzó fue eso. Pero se recuerda en la pestaña (`recordarSin3DCompartiendo`), por
+ * lento o por el segundo corte del contexto, y mientras siga compartiendo los shows que vienen abren en 2D, sin volver a
+ * caer a la mitad. Este archivo no trae three.js: lo usan el enchufe y la carrera.
  */
 
 /** Por qué el 3D no alcanzó: `lento` (el gobernador) o `contexto` (el navegador perdió el contexto y no lo devolvió). */
@@ -49,8 +53,25 @@ export function recordarSin3D(almacen: Almacen | null = almacenDeLaPagina(), aho
  * Anota que el show pasó al 2D, según el motivo. Lento (o sin motivo): `recordarSin3D`, un día sin 3D. Contexto: solo
  * la hora del corte, salvo que ya hubiera otro en el último día, y entonces sí `recordarSin3D`. Devuelve si quedó el día
  * sin 3D. Si no se puede leer o guardar, no pasa nada: el show igual sigue en 2D.
+ *
+ * Con el modo para compartir prendido (`compartir`, de la pestaña por defecto) no anota nada en el navegador: los shows
+ * que vienen, ya sin transmitir, vuelven a abrir en 3D y en el nivel de siempre (sin `yaNoAlcanzo`). Lo anota solo en la
+ * pestaña (`pestana`): si fue por lento, o si es el segundo corte del contexto en esa pestaña (`anotarCorteCompartiendo`),
+ * mientras siga compartiendo esos shows abren en 2D (`sin3DCompartiendo`). Compartir es justo cuando más se corta el
+ * contexto (el proyector que se enchufa, la placa que también codifica la transmisión): sin esto, cada show caería a la mitad.
  */
-export function anotarSalida(motivo: MotivoSalida = "lento", almacen: Almacen | null = almacenDeLaPagina(), ahora: number = Date.now()): boolean {
+export function anotarSalida(
+  motivo: MotivoSalida = "lento",
+  almacen: Almacen | null = almacenDeLaPagina(),
+  ahora: number = Date.now(),
+  compartir: boolean = compartiendo(),
+  pestana: Pestana | null = pestanaDeLaPagina(),
+): boolean {
+  if (compartir) {
+    if (motivo === "lento") recordarSin3DCompartiendo(pestana);
+    else anotarCorteCompartiendo(pestana);
+    return false;
+  }
   if (motivo === "lento") {
     recordarSin3D(almacen, ahora);
     return true;

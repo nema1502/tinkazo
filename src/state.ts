@@ -2,6 +2,7 @@ import { girosDeLaRuleta, normalCarrera, normalGuajojo, segundosDe, segundosRule
 import { enStand } from "./ensayo-modo";
 import { MAX_STRETCH, MIN_STRETCH } from "./estiramiento";
 import { hasWebGL } from "./games/webgl";
+import { olvidarSin3DCompartiendo } from "./games/tres/compartir";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
 
 /**
@@ -239,6 +240,8 @@ export function setParaCompartir(on: boolean): void {
   } catch {
     /* sin almacenamiento, el modo dura lo que la página */
   }
+  // Al apagarlo, lo que el 3D anotó mientras se compartía se olvida: si se vuelve a prender, el 3D se prueba de nuevo.
+  if (!on) olvidarSin3DCompartiendo();
 }
 
 if (params.get("compartir") === "1") setParaCompartir(true);

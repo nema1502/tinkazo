@@ -48,6 +48,37 @@ function hornear(ancho: number, alto: number, pintar: (cx: CanvasRenderingContex
   return new Texture({ source: new CanvasSource({ resource: c, autoGenerateMipmaps: true, scaleMode: "linear" }) });
 }
 
+/**
+ * Dieciocho rayos que se apagan hacia afuera. En el 3D salen de un hueco del tamaño de quien gana y arrancan más tenues:
+ * encima del modelo, con mezcla `screen`, la dejaban blanca y sin forma. Aparte de las demás texturas porque al caer al
+ * 2D (`usar2D`) es la única que cambia.
+ */
+function hornearRayos(tres: boolean): Texture {
+  return hornear(512, 512, (cx, L) => {
+    const c = L / 2;
+    const g = cx.createRadialGradient(c, c, 0, c, c, c);
+    if (tres) {
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(0.25, "rgba(255,255,255,0)");
+      g.addColorStop(0.37, "rgba(255,255,255,0.55)");
+    } else g.addColorStop(0, "rgba(255,255,255,0.95)");
+    g.addColorStop(0.6, "rgba(255,255,255,0.4)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    cx.fillStyle = g;
+    const N = 18;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const w = (Math.PI / N) * 0.42;
+      cx.beginPath();
+      cx.moveTo(c, c);
+      cx.lineTo(c + Math.cos(a - w) * c, c + Math.sin(a - w) * c);
+      cx.lineTo(c + Math.cos(a + w) * c, c + Math.sin(a + w) * c);
+      cx.closePath();
+      cx.fill();
+    }
+  });
+}
+
 /** Las texturas del foco, todas blancas (el color se pone con `tint`) menos la del hueco. */
 function armarTexturas(tres = false): Record<"luz" | "hueco" | "rayos" | "cono" | "anillo" | "marco" | "abanico", Texture> {
   return {
@@ -72,31 +103,7 @@ function armarTexturas(tres = false): Record<"luz" | "hueco" | "rayos" | "cono" 
       cx.fillStyle = g;
       cx.fillRect(0, 0, L, L);
     }),
-    // Dieciocho rayos que se apagan hacia afuera. En el 3D salen de un hueco del tamaño de quien gana y
-    // arrancan más tenues: encima del modelo, con mezcla `screen`, la dejaban blanca y sin forma.
-    rayos: hornear(512, 512, (cx, L) => {
-      const c = L / 2;
-      const g = cx.createRadialGradient(c, c, 0, c, c, c);
-      if (tres) {
-        g.addColorStop(0, "rgba(255,255,255,0)");
-        g.addColorStop(0.25, "rgba(255,255,255,0)");
-        g.addColorStop(0.37, "rgba(255,255,255,0.55)");
-      } else g.addColorStop(0, "rgba(255,255,255,0.95)");
-      g.addColorStop(0.6, "rgba(255,255,255,0.4)");
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      cx.fillStyle = g;
-      const N = 18;
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2;
-        const w = (Math.PI / N) * 0.42;
-        cx.beginPath();
-        cx.moveTo(c, c);
-        cx.lineTo(c + Math.cos(a - w) * c, c + Math.sin(a - w) * c);
-        cx.lineTo(c + Math.cos(a + w) * c, c + Math.sin(a + w) * c);
-        cx.closePath();
-        cx.fill();
-      }
-    }),
+    rayos: hornearRayos(tres),
     // El cono: el vértice arriba y la base abajo, más claro al centro que a los costados.
     cono: hornear(128, 256, (cx, w, h) => {
       const g = cx.createLinearGradient(0, 0, w, 0);
@@ -185,11 +192,26 @@ export class FocoVista {
   private marcos: Sprite[] = [];
 
   /**
-   * `tres`: el foco va sobre la carrera en 3D (`?motor=3d`). El lienzo de PixiJS queda transparente encima del
+   * `tres`: el foco va sobre la carrera en 3D (`focoSobreTres`). El lienzo de PixiJS queda transparente encima del
    * modelo 3D, y lo que se suma con mezcla `screen` sobre quien gana la lava. Sin el dato, el foco es el del 2D.
    */
-  constructor(private readonly tres = false) {
+  constructor(private tres = false) {
     this.root.visible = false;
+  }
+
+  /**
+   * El 3D cayó al 2D antes de que el foco saliera (`focoDel2D`): los rayos vuelven a los del 2D (lo único que cambia) aunque la corona ya
+   * estuviera armada con el foco del 3D. Si todavía no se armó, la próxima vez sale directo con el 2D.
+   */
+  usar2D(): void {
+    if (!this.tres) return;
+    this.tres = false;
+    if (!this.armado || !this.tx) return;
+    const vieja = this.tx.rayos;
+    const nueva = hornearRayos(false);
+    this.tx.rayos = nueva;
+    this.rayos.texture = nueva;
+    vieja.destroy(true);
   }
 
   /** Las texturas que hay que soltar al cerrar el estadio. */

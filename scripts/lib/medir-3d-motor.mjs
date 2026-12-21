@@ -8,8 +8,10 @@
  * noviembre de 2026 la línea de base de la carrera tuvo cuatro filas de "3D" con `en3D: false` y las dio por aprobadas.
  *
  * La causa de ese día (medida el 6 de noviembre de 2026): Chrome estima la conexión de lo que tardan los pedidos y, con la
- * página ocupada, pasa de "4g" a "3g" desde la segunda página del mismo Chrome; `permite3d.ts` pide 4g para el 3D. Ahora el
- * Chrome de los auditores tiene la conexión fija en 4G (`lib/browser.mjs`), pero la regla queda por si es otra cosa.
+ * página ocupada, pasa de "4g" a "3g" desde la segunda página del mismo Chrome; `permite3d.ts` pide 4g para el 3D, salvo
+ * que el juego ya esté bajado en el navegador (`yaBajado`), y cada página del auditor abre sin nada bajado (`sinRecuerdo3D`
+ * borra `tinkazo.bajado3d`). Ahora el Chrome de los auditores tiene la conexión fija en 4G (`lib/browser.mjs`), pero la
+ * regla queda por si es otra cosa.
  *
  * Regla: una fila vale solo si el motor que se pidió es el que dibujó, al abrir el estadio y al terminar de medir. Si no,
  * no es una medida del motor pedido: se descarta, se explica por qué y se repite en un Chrome nuevo.

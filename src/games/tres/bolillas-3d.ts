@@ -25,12 +25,11 @@ import { cercaDe, dibujoDe, anuncioDeDiana, persecucionDe, AGUAYO, CANICA_ESCALA
  * donde el plan las sembró y los nombres, que siguen siendo de PixiJS, se apoyan encima con la misma proyección.
  *
  * El cableado es el de la casa (`src/games/tres/README.md`): este archivo se registra solo (el registro de
- * `registro.ts` descubre todo `*-3d.ts` que exporte `lanzador3D`), Bolillas **no** entra a `JUEGOS_CON_3D` (D3: nace
- * apagada; el 3D se prueba con `?motor=3d`). Falta el enchufe del otro lado: la escena 2D (`pixi/bolillas.ts`, en
- * otro cambio) tiene que seguir el patrón de `guajojo`/`toborochi`, `anfitrion3D` con lienzo transparente,
- * `definicion(tres?)` y `export const bolillasPixi3D = (tres) => crearJuego(definicion(tres), anfitrion3D)`, y pasar
- * la `EntradaBolillas` de cada cuadro con `enchufar3D` + `entradaBase`. Mientras ese enchufe no exista, `lanzador3D`
- * devuelve el juego en 2D y nada se rompe.
+ * `registro.ts` descubre todo `*-3d.ts` que exporte `lanzador3D`), y Bolillas ya entró a `JUEGOS_CON_3D`: se ve en 3D
+ * por defecto en todo equipo que lo permite, como los demás juegos de la lista (`?motor=3d` solo lo fuerza en los juegos
+ * que no están). El enchufe del otro lado es `bolillasPixi3D` en `pixi/bolillas.ts` (el patrón de `guajojo` y
+ * `toborochi`: `anfitrion3D` con lienzo transparente y la `EntradaBolillas` de cada cuadro). Si ese enchufe faltara,
+ * `lanzador3D` devuelve el juego en 2D y nada se rompe.
  */
 
 /* ===================================================================== lo que el 2D le pasa */
