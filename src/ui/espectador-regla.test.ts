@@ -89,7 +89,9 @@ describe("cuándo arranca el show del espectador", () => {
     expect(draw.match(/guardarDesdeElAviso\(/g)?.length).toBe(2);
     const alTocar = cuerpoDe(draw, "function alTocarElAviso(");
     expect(alTocar).toContain("guardarDesdeElAviso(");
-    expect(alTocar).toMatch(/^\{\s*(\/\/[^\n]*\s*)*if \(enElMomentoDelSorteo\(\)\) return;/);
+    // Lo primero que hace, sin contar los comentarios, es mirar el momento del sorteo.
+    const lineas = alTocar.slice(1).split("\n").map((l) => l.trim());
+    expect(lineas.find((l) => l !== "" && !l.startsWith("//"))).toBe("if (enElMomentoDelSorteo()) return;");
     expect(draw).toMatch(/reintentosSolos\.delete\(g\.sello\);\s*void grabarAparte\(g, null, \{ solo: true \}\);/);
     // El minuto que sigue se programa al quedar por guardar y, sin pedir nada, cuando el reintento solo se frenó por el momento
     // de otro sorteo (#690).
