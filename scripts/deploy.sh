@@ -139,6 +139,14 @@ if [ -n "$SHA256" ]; then
   echo "  la huella coincide con la esperada"
 fi
 
+# Este guion despliega el contrato v2: el v3 pide su número de sala al desplegar, tiene otro
+# alias y otras funciones, y todavía no tiene su modo acá. Su marca (`protocol` = tinkazo-v3)
+# va escrita tal cual adentro del .wasm.
+if LC_ALL=C grep -qa 'tinkazo-v3' "$WASM"; then
+  echo "Este .wasm es del contrato v3, y este guion despliega solo el v2: no se despliega." >&2
+  exit 1
+fi
+
 # Qué CLI corre: la versión queda a la vista en el ensayo y en el despliegue.
 echo "  CLI: $(stellar --version 2>/dev/null | head -1 || true)"
 

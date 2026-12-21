@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["contracts/*"]
+# El contrato v3 va con su propio espacio de trabajo y su Cargo.lock: se compila con el kit 30, y
+# el v2 sigue con el 27 para que su código dé el mismo .wasm que el desplegado.
+exclude = ["contracts/raffle-v3"]
 
 [workspace.dependencies]
 soroban-sdk = "27.0.6"
