@@ -26,6 +26,7 @@ import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
 import { cuentaPatrocinada, escribirError, existenciaDelSorteo, limpiarDetalle, showTxStatus } from "./anchor";
 import type { AccionError } from "./error-accion";
+import { abrirElComprobante } from "./abrir-comprobante";
 import { loreFor } from "../games/lore";
 import { pintarLeyenda } from "./leyenda";
 import { currentSession } from "./wallet-ui";
@@ -1376,13 +1377,18 @@ async function decirPorQueNoSeGuardo(g: PorGrabar, caja: HTMLElement, error: unk
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") await textoDeLaLlaveAlNoGuardar(caja, g, error);
   ofrecerGuardar();
   if (recupera) {
-    await ofrecerRecuperacion(caja, recupera, g.beacon);
+    if (await ofrecerRecuperacion(caja, recupera, g.beacon)) mirarAlVolver(g);
     return;
   }
-  // La puerta del premio (`VITE_RAMPA=premios`): la cuenta ya puede guardar dinero y no firma. Volver a probar da lo mismo
-  // para siempre, así que Guardar el sorteo no se ofrece. La salida es el comprobante, donde cualquiera con una billetera
-  // termina el sorteo. Con `premioSinSaber` sí: la próxima lectura puede responder.
-  if (clave === "premioGuardado" && (await ofrecerElComprobante(caja, g))) return;
+  // La puerta del premio (`VITE_RAMPA=premios`): la cuenta ya puede guardar dinero y no firma. La grabación ya le pidió el
+  // sorteo al servicio, que lo manda desde su propia cuenta (`grabar-sorteo.ts`), y tampoco pudo. Guardar el sorteo vuelve a
+  // probar por el mismo camino, con el servicio primero, y la segunda salida es el comprobante (issue 588). Hasta este cambio
+  // la única salida era el comprobante, que sin Varial mandaba de vuelta a la herramienta.
+  if (clave === "premioGuardado") {
+    verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() });
+    await ponerElComprobante(caja, g);
+    return;
+  }
   // El servicio que cubre la comisión no pudo: si la cuenta tiene con qué pagar la suya, esa es la segunda salida.
   const segunda = (conSegunda ?? (await sePuedeSortearPagando(error))) ? accionDePagarConMiCuenta() : undefined;
   verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() }, segunda);
@@ -1607,38 +1613,81 @@ async function enlaceDelComprobante(sello: NonNullable<typeof app.frozen>, beaco
 }
 
 /**
- * La puerta del premio frenó la grabación: la acción es abrir el comprobante en otra pestaña, y no se vuelve a probar.
- * El aviso de la caja ya dijo que cualquiera con Varial lo termina ahí y que la comisión sale de su XLM. `false` si el
- * sello no tiene número (no hay comprobante que abrir) y hay que seguir con lo de siempre.
+ * La puerta del premio frenó la grabación: debajo del motivo, la segunda salida, Ver comprobante, que lo abre en otra
+ * pestaña (`abrir-comprobante.ts`). Ahí, con Varial, se termina. Vive dentro del mensaje y se va con él, como
+ * `ponerSegundaAccion`. No va en el aviso de la espera en grande: ahí la segunda salida también vuelve a probar.
  */
-async function ofrecerElComprobante(status: HTMLElement, g: PorGrabar): Promise<boolean> {
+async function ponerElComprobante(status: HTMLElement, g: PorGrabar): Promise<void> {
   const { sello, beacon } = g;
-  if (sello.raffleId === undefined) return false;
+  if (sello.raffleId === undefined) return;
   const enlace = await enlaceDelComprobante(sello, beacon);
-  if (app.frozen !== sello) return true;
-  const accion: AccionError = { texto: t("histSeeProof"), ejecutar: () => void window.open(enlace, "_blank", "noopener") };
-  recuperacion = { sello, accion };
-  const btn = $("btn-draw");
-  btn.dataset.i = "histSeeProof";
-  btn.textContent = accion.texto;
-  verError(status, accion);
-  return true;
+  if (app.frozen !== sello || !status.isConnected || status.dataset.grabacion !== "error") return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.id = "draw-comprobante";
+  b.className = "ghost mini";
+  b.dataset.i = "histSeeProof";
+  b.textContent = t("histSeeProof");
+  b.style.display = "block";
+  b.style.marginTop = "10px";
+  b.addEventListener("click", () => abrirElComprobante(enlace));
+  status.append(b);
 }
 
-/** Recupera el paso, no la operación: preparar no sella y consultar no vuelve a sortear. */
-async function ofrecerRecuperacion(status: HTMLElement, causa: "notFound" | "alreadyDrawn", beacon: Beacon): Promise<void> {
+/**
+ * Con Ver este sorteo a la vista, la herramienta vuelve a mirar el sorteo cada vez que se vuelve a la pestaña: el
+ * comprobante abre en otra, y si ahí se terminó, esta no puede seguir diciendo para siempre que falta confirmarlo (issue
+ * 588). Solo lee, como `loQueYaQuedo`: no manda nada. Se suelta en cuanto la pantalla pasa a otra cosa.
+ */
+function mirarAlVolver(g: PorGrabar): void {
+  const raffleId = g.sello.raffleId;
+  if (raffleId === undefined) return;
+  let mirando = false;
+  const vigente = (): boolean => recuperacion?.sello === g.sello && sigueEnPantalla(g);
+  const soltar = (): void => {
+    document.removeEventListener("visibilitychange", mirar);
+    window.removeEventListener("pageshow", mirar);
+  };
+  function mirar(): void {
+    if (document.visibilityState === "hidden" || mirando) return;
+    if (!vigente()) {
+      soltar();
+      return;
+    }
+    mirando = true;
+    void loQueYaQuedo(raffleId as bigint, g.winners).then((fin) => {
+      mirando = false;
+      if (!fin || !vigente()) return;
+      soltar();
+      recuperacion = null;
+      esperas.delete(g.sello);
+      if (porGrabar === g) porGrabar = null;
+      if (fin.estado === "guardado") alGuardar(g, fin.txHash);
+      else if (fin.estado === "no-coincide") alNoCoincidir(g, fin.esperados, fin.grabados);
+    });
+  }
+  document.addEventListener("visibilitychange", mirar);
+  window.addEventListener("pageshow", mirar);
+}
+
+/**
+ * Recupera el paso, no la operación: preparar no sella y consultar no vuelve a sortear. `true` si la acción que quedó es
+ * Ver este sorteo.
+ */
+async function ofrecerRecuperacion(status: HTMLElement, causa: "notFound" | "alreadyDrawn", beacon: Beacon): Promise<boolean> {
   const sello = app.frozen;
-  if (!sello || sello.raffleId === undefined) return;
+  if (!sello || sello.raffleId === undefined) return false;
   const ausencia = causa === "notFound" && await existenciaDelSorteo(sello.raffleId) === "ausente";
   const enlace = ausencia ? "" : await enlaceDelComprobante(sello, beacon);
-  if (app.frozen !== sello) return;
+  if (app.frozen !== sello) return false;
   const clave = ausencia ? "drawPreparar" : "drawConsultar";
   const accion: AccionError = {
     texto: t(clave),
     ejecutar: () => {
       if (app.frozen !== sello) return;
-      // Ver este sorteo abre en otra pestaña, como Ver comprobante: la herramienta queda donde estaba (issue 588).
-      if (!ausencia) { window.open(enlace, "_blank", "noopener"); return; }
+      // Ver este sorteo abre en otra pestaña, como Ver comprobante: la herramienta queda donde estaba (issue 588). Si el
+      // navegador no la abre, o con la espera en grande, en la misma (`abrir-comprobante.ts`).
+      if (!ausencia) { abrirElComprobante(enlace); return; }
       const cantidad = ganadoresPedidos();
       recuperacion = null;
       // Usa el camino existente: cancela esperas/reintentos, abre los campos y
@@ -1660,6 +1709,7 @@ async function ofrecerRecuperacion(status: HTMLElement, causa: "notFound" | "alr
   btn.textContent = accion.texto;
   status.textContent = t(ausencia ? "drawAusente" : causa === "notFound" ? "drawSinConfirmar" : "errAnchor.alreadyDrawn");
   verError(status, accion);
+  return !ausencia;
 }
 
 /**

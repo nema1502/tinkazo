@@ -1754,8 +1754,10 @@ describe("la puerta del premio: el texto del sello y el del sorteo", () => {
       expect(texto).toContain("El ganador no cambia");
       expect(texto).not.toContain(T.es.sorteoMasTarde as string);
     }
-    // El de guardado lleva al comprobante, donde se termina de guardar.
-    expect(guardado).toContain(T.es.vFinish as string);
+    // El de guardado dice que se puede probar de nuevo, y nombra el comprobante como la otra salida (issue 588).
+    expect(guardado).toContain("Probá de nuevo");
+    expect(guardado).toContain("comprobante");
+    expect(guardado).not.toContain(T.es.vFinish as string);
   });
 
   it("los cuatro textos existen en los dos idiomas y ninguno dice hash, firma ni wallet", async () => {

@@ -8,10 +8,13 @@ import { T } from "./i18n";
  * Finalizar el sorteo en el comprobante (issue 588). En la red principal solo lo puede terminar Varial: la cuenta de prueba
  * es de testnet y en esta página no hay sesión de Google ni de correo. Hasta este cambio el botón aparecía siempre y, sin
  * Varial, fallaba con nombres técnicos. Ahora aparece solo si este navegador puede terminarlo, y si no, una línea dice que
- * quien organizó lo termina desde su Tinkazo.
+ * quien organizó lo termina desde su Tinkazo, en Mis sorteos, con la acción que la lleva ahí. La herramienta sí lo termina
+ * (vuelve a probar con el servicio primero), así que no hay ida y vuelta. La línea está desde el principio, cambia de idioma
+ * con la página y aparece también si la consulta no se pudo cargar. El veredicto de arriba dice que cualquiera puede
+ * grabarlo solo si en esta página se puede.
  */
 
-const h = vi.hoisted(() => ({ varial: false, prueba: false }));
+const h = vi.hoisted(() => ({ varial: false as boolean | Promise<boolean>, prueba: false }));
 
 vi.mock("./stellar/wallet-lite", async (orig) => ({
   ...(await orig<typeof import("./stellar/wallet-lite")>()),
@@ -34,18 +37,25 @@ beforeEach(() => {
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
 });
 
-/** Un sorteo sellado en el contrato de este sitio cuya ronda ya pasó, sin sortear todavía. */
-async function ofrecer(): Promise<void> {
+/** El sorteo pendiente: sellado en el contrato de este sitio, con la ronda ya pasada y sin sortear todavía. */
+async function pendiente(cargar?: () => Promise<never>): Promise<{ ofrecer: () => Promise<void> }> {
   await import("./i18n");
   const { offerToFinish } = await import("./verify");
   const { network } = await import("./stellar/config");
   const r = { veredicto: "pendiente", ronda: 1, ancla: { tipo: "oficial", contrato: { red: network.name, contractId: network.contractId } } };
-  await offerToFinish({ id: "7", names: ["Ana", "Beto"] } as never, r as never);
+  const proof = { id: "7", names: ["Ana", "Beto"] } as never;
+  return { ofrecer: () => (cargar ? offerToFinish(proof, r as never, cargar) : offerToFinish(proof, r as never)) };
+}
+
+async function ofrecer(): Promise<void> {
+  await (await pendiente()).ofrecer();
 }
 
 const caja = (): HTMLElement => document.getElementById("finish-box") as HTMLElement;
 const boton = (): HTMLButtonElement => document.getElementById("btn-finish") as HTMLButtonElement;
 const nota = (): HTMLElement => document.getElementById("finish-note") as HTMLElement;
+const misSorteos = (): HTMLAnchorElement | null => document.getElementById("finish-mis") as HTMLAnchorElement | null;
+const detalle = (): HTMLElement => document.getElementById("verdict-detail") as HTMLElement;
 
 describe("Finalizar el sorteo en el comprobante", () => {
   it("sin Varial y sin la cuenta de prueba no muestra el botón y dice que quien organizó lo termina", async () => {
@@ -55,12 +65,42 @@ describe("Finalizar el sorteo en el comprobante", () => {
     expect(nota().textContent).toBe(T.es.vFinishOrganiza);
   });
 
-  it("con Varial instalada muestra el botón y ninguna línea", async () => {
+  it("la línea lleva a Mis sorteos de la herramienta, que lo termina con el servicio", async () => {
+    await ofrecer();
+    const a = misSorteos();
+    expect(a).not.toBeNull();
+    expect(a?.textContent).toBe(T.es.vFinishAbrirMis);
+    expect(a?.style.display).not.toBe("none");
+    const destino = new URL(a?.href ?? "", location.href);
+    expect(destino.origin).toBe(location.origin);
+    expect(destino.pathname).toBe("/");
+    expect(destino.hash).toBe("#mis-sorteos");
+  });
+
+  it("la línea está desde el principio, antes de saber si hay Varial, y no corre al ganador cuando llega la respuesta", async () => {
+    let contestar: (v: boolean) => void = () => undefined;
+    h.varial = new Promise<boolean>((r) => {
+      contestar = r;
+    });
+    const { ofrecer: ofrecerYa } = await pendiente();
+    const corriendo = ofrecerYa();
+    // Todavía sin respuesta: la línea ya ocupa su lugar.
+    expect(caja().style.display).toBe("flex");
+    expect(nota().textContent).toBe(T.es.vFinishOrganiza);
+    contestar(false);
+    await corriendo;
+    expect(nota().textContent).toBe(T.es.vFinishOrganiza);
+    expect(boton().style.display).toBe("none");
+  });
+
+  it("con Varial instalada muestra el botón y ninguna línea ni enlace", async () => {
     h.varial = true;
     await ofrecer();
     expect(caja().style.display).toBe("flex");
     expect(boton().style.display).not.toBe("none");
     expect(nota().textContent).toBe("");
+    expect(nota().dataset.i).toBeUndefined();
+    expect(misSorteos()?.style.display ?? "none").toBe("none");
   });
 
   it("con la cuenta de prueba de testnet muestra el botón", async () => {
@@ -68,6 +108,48 @@ describe("Finalizar el sorteo en el comprobante", () => {
     await ofrecer();
     expect(boton().style.display).not.toBe("none");
     expect(nota().textContent).toBe("");
+  });
+
+  it("si la consulta no se puede cargar, no rompe: queda la línea, sin botón", async () => {
+    const { ofrecer: sinConsulta } = await pendiente(() => Promise.reject(new TypeError("Failed to fetch dynamically imported module")));
+    await expect(sinConsulta()).resolves.toBeUndefined();
+    expect(caja().style.display).toBe("flex");
+    expect(boton().style.display).toBe("none");
+    expect(nota().textContent).toBe(T.es.vFinishOrganiza);
+    expect(misSorteos()).not.toBeNull();
+  });
+
+  it("la línea y su acción cambian de idioma con la página", async () => {
+    await ofrecer();
+    const { setLang } = await import("./idioma");
+    setLang("en");
+    expect(nota().textContent).toBe(T.en.vFinishOrganiza);
+    expect(misSorteos()?.textContent).toBe(T.en.vFinishAbrirMis);
+    setLang("es");
+    expect(nota().textContent).toBe(T.es.vFinishOrganiza);
+  });
+
+  it("el veredicto dice que cualquiera puede grabarlo solo si en esta página se puede", async () => {
+    // La página, sin comprobante en el enlace, termina de revisar sola: se espera a que lo diga, para que no pise el detalle.
+    const termino = (): void => expect(document.getElementById("verdict-title")?.textContent).not.toBe("Revisando el sorteo");
+    const { ofrecer: sinVarial } = await pendiente();
+    await vi.waitFor(termino);
+    // El veredicto del pendiente, como lo pinta la página mientras no se sabe.
+    detalle().textContent = T.es.vVerdictPendingDetailOrganiza as string;
+    await sinVarial();
+    expect(detalle().textContent).toBe(T.es.vVerdictPendingDetailOrganiza);
+    expect(detalle().textContent).not.toMatch(/cualquiera/i);
+    expect(nota().textContent).toBe(T.es.vFinishOrganiza);
+
+    vi.resetModules();
+    document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
+    h.varial = true;
+    const { ofrecer: conVarial } = await pendiente();
+    await vi.waitFor(termino);
+    detalle().textContent = T.es.vVerdictPendingDetailOrganiza as string;
+    await conVarial();
+    expect(detalle().textContent).toBe(T.es.vVerdictPendingDetail);
+    expect(boton().style.display).not.toBe("none");
   });
 
   it("si preguntar por Varial falla, cuenta como que no está", async () => {
@@ -78,14 +160,17 @@ describe("Finalizar el sorteo en el comprobante", () => {
     expect(await sePuedeTerminarAca({ varial, prueba: () => false })).toBe(false);
   });
 
-  it("la línea no tiene tecnicismos ni nombres de billeteras, en los dos idiomas", () => {
+  it("los textos nuevos no tienen tecnicismos ni nombres de billeteras, en los dos idiomas", () => {
     for (const l of ["es", "en"] as const) {
-      const texto = T[l].vFinishOrganiza;
-      expect(typeof texto, l).toBe("string");
-      expect(texto as string).not.toMatch(/varial|freighter|testnet|wallet|billetera|cadena|chain|contrat|firma|hash|ledger/i);
-      // Punto y coma, comillas angulares, punto medio, raya larga y flecha, escritos por su código.
-      expect(texto as string).not.toMatch(/[;\u00ab\u00bb\u00b7\u2014\u2192]/);
+      for (const clave of ["vFinishOrganiza", "vFinishAbrirMis", "vVerdictPendingDetailOrganiza"] as const) {
+        const texto = T[l][clave];
+        expect(typeof texto, `${l}: ${clave}`).toBe("string");
+        expect(texto as string).not.toMatch(/varial|freighter|testnet|wallet|billetera|cadena|chain|contrat|firma|hash|ledger|cualquiera|anyone/i);
+        // Punto y coma, comillas angulares, punto medio, raya larga y flecha, escritos por su código.
+        expect(texto as string).not.toMatch(/[;\u00ab\u00bb\u00b7\u2014\u2192]/);
+      }
+      expect(T[l].vFinishOrganiza as string).toContain(T[l].navMis as string);
     }
-    expect(T.en.vFinishOrganiza as string).toMatch(/^[\x20-\x7e]*$/);
+    for (const clave of ["vFinishOrganiza", "vFinishAbrirMis", "vVerdictPendingDetailOrganiza"] as const) expect(T.en[clave] as string).toMatch(/^[\x20-\x7e]*$/);
   });
 });
