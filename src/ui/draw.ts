@@ -12,10 +12,13 @@ import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
-import { esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo, loQueYaQuedo } from "./grabar-sorteo";
-import { alCerrarElAnuncio, enElAnuncio } from "./al-cerrar-el-anuncio";
-import { capaEnCamino } from "./tapa-la-sala";
-import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
+import { SeFrenoPorOtroSorteo, esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo, loQueYaQuedo } from "./grabar-sorteo";
+import { QUIETA_MS, alCerrarElAnuncio, enElAnuncio } from "./al-cerrar-el-anuncio";
+import { marcarQueEntraParaElAviso, seFueElAviso } from "./aviso-anterior-a-la-vista";
+import { VUELTAS_DEL_MOMENTO, alSalirDelMomento } from "./al-salir-del-momento";
+import { SALA_EN_CAMINO, capaEnCamino } from "./tapa-la-sala";
+import { alCambiarLaMarcha, marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
+import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
 import { avisarQueTarda } from "./numero-tarda";
@@ -24,12 +27,13 @@ import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
-import { cuentaPatrocinada, escribirError, existenciaDelSorteo, limpiarDetalle, showTxStatus } from "./anchor";
+import { anchorErrorText, cuentaPatrocinada, escribirError, existenciaDelSorteo, limpiarDetalle, showTxStatus } from "./anchor";
 import type { AccionError } from "./error-accion";
 import { abrirElComprobante } from "./abrir-comprobante";
 import { loreFor } from "../games/lore";
 import { pintarLeyenda } from "./leyenda";
 import { currentSession } from "./wallet-ui";
+import { nombreCorto, ocultarCorreo } from "./cuenta-estado";
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { pintarQrDelComprobante } from "./qr";
 import { usePixi } from "../games/engine";
@@ -431,7 +435,8 @@ async function sortear(adelantado = false): Promise<void> {
     // Con sello, el sorteo se graba aparte y el show no lo espera. Con la billetera propia, recién después del anuncio y
     // con su propio toque en la página (`esperarElToqueParaAprobar`): su ventana para aprobar no puede tapar el juego ni a
     // quien ganó. Con las demás cuentas, ya: la grabación espera sola el margen de la cadena mientras se juega.
-    const graba: PorGrabar | null = raffleId !== undefined ? { sello, beacon, winners, pagarConMiCuenta, ...(cuenta ? { cuenta } : {}) } : null;
+    const graba: PorGrabar | null =
+      raffleId !== undefined ? { sello, beacon, winners, pagarConMiCuenta, ...(cuenta ? { cuenta } : {}), ...nombreDeLaCuenta() } : null;
     fijado = { beacon, winners, graba };
     // Mis sorteos lo sabe ya, antes del show: con sus ganadores y por guardar. Si la pestaña se cierra o se recarga
     // durante el show, la fila ofrece Guardarlo ahora. Hasta el 16 de noviembre de 2026 se anotaba recién con el
@@ -569,6 +574,8 @@ interface PorGrabar {
   pagarConMiCuenta: boolean;
   /** La cuenta que estaba entrada al sortear: es la que lo guarda, y en su Mis sorteos queda anotado. */
   cuenta?: string;
+  /** El nombre de esa cuenta, si lo trae: el aviso del sorteo de antes dice con cuál entrar (issue 690). */
+  nombreDeLaCuenta?: string;
 }
 
 /** El sorteo de la pantalla cuya grabación no terminó bien: el botón de sortear la vuelve a probar (`draw`). */
@@ -604,8 +611,17 @@ const sigueEnPantalla = (g: PorGrabar): boolean => app.frozen === g.sello && app
 interface IntentoDeGrabar {
   /** Lo pidió la persona (Guardar el sorteo, o volver de proteger la cuenta): si a la cuenta le falta un paso, se abre. */
   aPedido?: boolean;
-  /** El reintento solo de cada minuto (`alQuedarPorGuardar`): no vuelve a decir «Guardando», no abre nada ni apaga el botón. */
+  /**
+   * El reintento solo de cada minuto (`alQuedarPorGuardar`): no vuelve a decir «Guardando», no abre nada ni apaga el botón. En
+   * el momento de otro sorteo no pide nada (docs/ux.md, principio 9): esa vuelta no cuenta y prueba al minuto siguiente.
+   */
   solo?: boolean;
+  /**
+   * Lo pidió Guardarlo ahora en el aviso del sorteo de antes: si mientras tanto arrancó otro sorteo, no pregunta ni abre
+   * nada (docs/ux.md, principio 9) y termina en `en-el-momento`: el aviso espera a que ese sorteo termine y lo vuelve a
+   * probar (`guardarDesdeElAviso`). El motivo de no haberlo guardado lo dice el aviso, no otro aviso aparte.
+   */
+  desdeElAviso?: boolean;
 }
 
 /**
@@ -639,6 +655,10 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
     return;
   }
   grabandoAhora.add(g.sello);
+  // El aviso del sorteo de antes espera a que termine este intento para decir cómo salió (`guardarDesdeElAviso`).
+  let terminarElIntento: () => void = () => undefined;
+  const intento = new Promise<void>((r) => (terminarElIntento = r));
+  intentosEnCurso.set(g.sello, intento);
   // Este intento reemplaza al reintento solo que estuviera esperando su minuto.
   soltarElReintento(g.sello);
   const espera = contarLaVuelta(g.sello, o.solo === true);
@@ -657,7 +677,17 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
   // El reintento solo deja la línea calma y el botón como están: se ve el cambio recién cuando queda guardado. Apagar el
   // botón dejaba Guardar el sorteo muerto mientras el portero tardaba, y un toque justo ahí no hacía nada.
   if (!o.solo && sigueEnPantalla(g)) decirQueSeGuarda();
-  let fin: FinDeLaGrabacion | { estado: "otra-cuenta" };
+  let fin: FinDeLaGrabacion | { estado: "otra-cuenta" } | { estado: "en-el-momento" };
+  /**
+   * El intento del aviso, o cualquier intento de un sorteo que ya no está en pantalla (el primero con sus reintentos, el de
+   * Guardar el sorteo o el reintento solo), se cruzó con el momento de otro sorteo o con el hueco entre sus capas: no sigue. El
+   * aviso lo vuelve a probar cuando termina, y los demás quedan para guardarse solo (`alFrenarseFueraDePantalla`). Mientras el
+   * sorteo sigue en pantalla, lo que se pide es parte de su propio resultado.
+   */
+  const miraElMomento = (): boolean => o.desdeElAviso === true || !sigueEnPantalla(g);
+  const esperaAlOtroSorteo = (): boolean => miraElMomento() && enElMomentoOSuHueco();
+  /** Lo del aviso: la pregunta de la cuenta mira el momento antes de abrir un paso, y su paso vuelve al botón del aviso. */
+  const delAviso: PreguntaDelAviso = o.desdeElAviso ? { esperar: enElMomentoOSuHueco, volverA: botonDelAviso() } : {};
   /** Cuántas veces este intento llegó al paso de la firma (`seArreglaSolo`). */
   let firmas = 0;
   try {
@@ -671,16 +701,22 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
       // atrasado que no lo ve dejaría pasar la simulación, y sería otra firma del mismo sorteo.
       if (o.solo && espera.yaGrabado !== null) return { estado: "fallo", error: espera.yaGrabado };
       if (esDeOtraCuenta(g)) return { estado: "otra-cuenta" };
+      if (esperaAlOtroSorteo()) return { estado: "en-el-momento" };
       // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esa mitad): lo sellado con ella lo graba el servicio
       // sin pedir ninguna firma, y no hay nada que preguntarle a la cuenta del proveedor. Si no se sabe quién lo selló, no se sigue.
-      const no = (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && (await loGrabaElServicio(g, caja)) ? null : await preguntarAntesDeGrabar(o.aPedido === true);
+      const no = (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && (await loGrabaElServicio(g, caja)) ? null : await preguntarAntesDeGrabar(o.aPedido === true, delAviso);
+      if (no === "en-el-momento") return { estado: "en-el-momento" };
       if (no) return (primero ? await loQueYaQuedo(raffleId, g.winners) : null) ?? { estado: "fallo", error: no.error };
+      if (esperaAlOtroSorteo()) return { estado: "en-el-momento" };
       return grabarElSorteo({
         raffleId,
         round: g.sello.round,
         signature: g.beacon.signature,
         esperados: g.winners,
         pagarConMiCuenta: g.pagarConMiCuenta,
+        // Lo que pidió el aviso, y todo intento de un sorteo que salió de pantalla (también el primero, que sigue con sus
+        // reintentos), se frenan antes de cada firma si arrancó otro sorteo: la de la billetera tapaba el Sellar.
+        seguir: () => !esperaAlOtroSorteo(),
         // Con la billetera propia, se ve lo que hay que aprobar: es lo único que tiene que hacer la persona.
         alPaso: (step, detail) => {
           if (step === "signing") firmas++;
@@ -695,6 +731,7 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
       });
     };
     fin = await grabar();
+    if (fin.estado === "fallo" && fin.error instanceof SeFrenoPorOtroSorteo) fin = { estado: "en-el-momento" };
   } catch (e) {
     fin = { estado: "fallo", error: e };
   } finally {
@@ -703,16 +740,57 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
     if (conCelulares) window.removeEventListener("beforeunload", avisarAntesDeSalir);
   }
   if ((fin.estado === "guardado" || fin.estado === "no-coincide") && porGrabar === g) porGrabar = null;
+  // El reintento solo que se frenó por otro sorteo no pidió nada: esa vuelta no cuenta, y prueba de nuevo al minuto siguiente.
+  if (o.solo && fin.estado === "en-el-momento") {
+    espera.vueltas = Math.max(0, espera.vueltas - 1);
+    programarElReintento(g);
+  }
   try {
     if (fin.estado === "guardado" || fin.estado === "no-coincide") esperas.delete(g.sello);
     if (fin.estado === "guardado") alGuardar(g, fin.txHash);
     else if (fin.estado === "no-coincide") alNoCoincidir(g, fin.esperados, fin.grabados);
     else if (fin.estado === "otra-cuenta") alSerDeOtraCuenta(g);
-    else await alNoGuardar(g, fin.error, o, firmas);
+    else if (fin.estado === "en-el-momento" && !o.solo && !o.desdeElAviso) alFrenarseFueraDePantalla(g);
+    // El intento del aviso que se cruzó con otro sorteo no llegó a pedir nada: no hay nada que decir. Si el que se cruzó es el
+    // paso de proteger la cuenta, tampoco: el aviso espera a que termine ese sorteo y vuelve a probar (`guardarDesdeElAviso`).
+    else if (fin.estado !== "en-el-momento" && (await alNoGuardar(g, fin.error, o, firmas)) === "en-el-momento") fin = { estado: "en-el-momento" };
   } catch (e) {
     console.warn("[tinkazo] no se pudo decir cómo terminó la grabación", e);
     avisarError("SITIO-07", "resultado", e);
   }
+  // Si mientras tanto arrancó otro intento (el de volver a grabar después de proteger la cuenta), cómo terminó lo dice ese,
+  // que es más nuevo: este no lo pisa.
+  if (intentosEnCurso.get(g.sello) === intento) {
+    comoTermino.set(g.sello, fin.estado === "fallo" ? { estado: fin.estado, error: fin.error } : { estado: fin.estado });
+    intentosEnCurso.delete(g.sello);
+  }
+  terminarElIntento();
+  alTerminarUnIntento(g);
+}
+
+/**
+ * Un intento que no es del aviso ni el reintento solo (el primero, o el de Guardar el sorteo) se frenó porque su sorteo ya no
+ * está en pantalla y arrancó otro: no pidió nada. Queda para guardarse solo, con el aviso arriba de la lista, como si la red
+ * no hubiera contestado. Con la billetera propia no se prueba solo (abriría su ventana sin un toque): el aviso lo ofrece.
+ */
+function alFrenarseFueraDePantalla(g: PorGrabar): void {
+  if (currentSession()?.aMano !== true) {
+    alQuedarPorGuardar(g);
+    return;
+  }
+  anotarEnMisSorteos(g, { porGrabar: true });
+  avisarElAnteriorSinGuardar(g);
+}
+
+/** El intento de grabar que está en curso para cada sello: se cumple cuando ya dijo cómo terminó (`grabarAparte`). */
+const intentosEnCurso = new Map<object, Promise<void>>();
+/** Cómo terminó el último intento de grabar cada sello (`grabarAparte`): el aviso del sorteo de antes lo lee. */
+const comoTermino = new WeakMap<object, { estado: string; error?: unknown }>();
+
+/** El nombre de la cuenta entrada al sortear, si lo trae: el aviso del sorteo de antes lo dice si hace falta volver a ella. */
+function nombreDeLaCuenta(): { nombreDeLaCuenta?: string } {
+  const nombre = currentSession()?.name;
+  return nombre ? { nombreDeLaCuenta: nombre } : {};
 }
 
 /**
@@ -777,9 +855,16 @@ function decirQueSeGuarda(): void {
  * Los pasos de la cuenta (activarla, o el cupón del acceso) se abren solo si la persona tocó Guardar el sorteo
  * (`aPedido`): nunca encima del show ni solos. Fuera del modo Oficial no se pregunta nada.
  */
-async function preguntarAntesDeGrabar(aPedido: boolean): Promise<{ error: unknown } | null> {
+async function preguntarAntesDeGrabar(aPedido: boolean, delAviso: PreguntaDelAviso = {}): Promise<{ error: unknown } | "en-el-momento" | null> {
   if (network.name !== "mainnet") return null;
-  const volverA = document.getElementById("btn-draw");
+  const volverA = delAviso.volverA ?? document.getElementById("btn-draw");
+  /** Lo que pidió el aviso no abre ningún paso si arrancó otro sorteo: se mira justo antes de abrirlo (docs/ux.md, principio 9). */
+  const esperar = (): boolean => aPedido && delAviso.esperar?.() === true;
+  /**
+   * Lo mismo, para el paso que se abre: baja sus piezas antes de abrirse, y en ese rato pudo arrancar otro sorteo. Lo mira
+   * el paso justo antes de abrirse (`cuenta-lista-flujo.ts`). Solo lo del aviso: lo demás se abre como siempre.
+   */
+  const conSigue = delAviso.esperar ? { sigue: (): boolean => !esperar() } : {};
   let flujo: typeof import("./cuenta-lista-flujo") | null = null;
   try {
     flujo = await import("./cuenta-lista-flujo");
@@ -788,16 +873,41 @@ async function preguntarAntesDeGrabar(aPedido: boolean): Promise<{ error: unknow
     // algo, la firma falla antes de salir y lo dice. Frenarlo acá lo dejaba sin guardar hasta recargar.
     flujo = null;
   }
-  if (flujo?.faltaEnLaMemoria() && !(aPedido && (await flujo.cuentaListaParaGrabar("sorteo", { volverA })))) return { error: new Error("account-not-ready") };
+  if (flujo?.faltaEnLaMemoria()) {
+    if (esperar()) return "en-el-momento";
+    if (!(aPedido && (await flujo.cuentaListaParaGrabar("sorteo", { volverA, ...conSigue })))) {
+      // El paso no se abrió porque arrancó otro sorteo: no pasó nada, y el aviso lo vuelve a probar cuando termina.
+      if (esperar()) return "en-el-momento";
+      return { error: new Error("account-not-ready") };
+    }
+  }
   if (!cobroPorUso()) return null;
   try {
     const [{ accesoParaSortear }, { errorDelAcceso }] = await Promise.all([import("./sin-sorteos"), import("../stellar/acceso-oficial")]);
-    const a = await accesoParaSortear({ volverA, conPaso: aPedido });
+    if (esperar()) return "en-el-momento";
+    // El paso del acceso se abre recién después de preguntarle al portero: `conPaso` se lee en ese momento, y con otro
+    // sorteo ya en marcha no se abre.
+    const a = await accesoParaSortear({
+      volverA,
+      ...conSigue,
+      get conPaso() {
+        return aPedido && !esperar();
+      },
+    });
+    if (a.que !== "sigue" && esperar()) return "en-el-momento";
     return a.que === "sigue" ? null : { error: errorDelAcceso(a) };
   } catch (e) {
     // No bajó la pregunta: no se firma, y queda por guardar como un corte de la red.
     return { error: e };
   }
+}
+
+/** Lo que el aviso del sorteo de antes le pasa a la pregunta de la cuenta (`preguntarAntesDeGrabar`). */
+interface PreguntaDelAviso {
+  /** Arrancó otro sorteo: no se abre ningún paso. */
+  esperar?: () => boolean;
+  /** Adónde vuelve el foco al cerrar el paso: el botón del aviso. */
+  volverA?: HTMLElement | null;
 }
 
 /** Cada cuánto se vuelve a probar solo un sorteo que quedó por guardar (`alQuedarPorGuardar`), mientras la página siga abierta. */
@@ -894,6 +1004,8 @@ function alQuedarPorGuardar(g: PorGrabar, solo = false): void {
   programarElReintento(g);
   if (!sigueEnPantalla(g)) {
     if (!solo) anotarEnMisSorteos(g, { porGrabar: true });
+    // Se pasó a otro sorteo mientras se guardaba: el aviso de arriba de la lista dice que se guarda solo en cuanto se pueda.
+    avisarElAnteriorSinGuardar(g);
     return;
   }
   const caja = cajaDeLaGrabacion();
@@ -1002,86 +1114,750 @@ function enfocarSiEstaLibre(boton: HTMLButtonElement): void {
 
 /** Los sellos que esta página ya guardó: el aviso del sorteo de antes no habla de uno que ya quedó. */
 const yaGuardados = new WeakSet<object>();
-/** El sello del que habla el aviso del sorteo de antes, si está a la vista. */
-let selloDelAviso: PorGrabar["sello"] | null = null;
-/** El aviso ya escucha a Mis sorteos (`mirarElAvisoDelAnterior`). */
-let escuchaMisSorteos = false;
+/** Los sellos cuyo sorteo grabado no coincide con el de la pantalla (`alNoCoincidir`): ese aviso grave ya salió aparte. */
+const noCoinciden = new WeakSet<object>();
+
+/**
+ * En qué está el aviso del sorteo de antes (issue 690): `ofrece` guardarlo (o entrar con la cuenta que lo sorteó),
+ * `guardando` después del toque, y al terminar `guardado`, `pendiente` (se guarda solo en cuanto se pueda), `fallo` (con
+ * el botón para probar de nuevo), `ver` (no se pudo confirmar: su comprobante) o `ausente` (su sello nunca llegó).
+ */
+type EstadoDelAviso = "ofrece" | "guardando" | "guardado" | "pendiente" | "fallo" | "ver" | "ausente";
+
+/** Lo que dice el aviso en cada estado, y su botón. Con otra cuenta entrada, lo que ofrece es entrar con la que sorteó. */
+const TEXTO_DEL_AVISO: Record<EstadoDelAviso, string> = {
+  ofrece: "grabAnterior",
+  guardando: "grabAnterior",
+  guardado: "grabAnteriorGuardado",
+  pendiente: "grabAnteriorSolo",
+  fallo: "grabNoSePudo",
+  ver: "grabAnteriorVer",
+  ausente: "grabAnteriorAusente",
+};
+const BOTON_DEL_AVISO: Record<EstadoDelAviso, string> = {
+  ofrece: "grabAnteriorIr",
+  guardando: "grabGuardando",
+  guardado: "grabAnteriorListo",
+  pendiente: "grabAnteriorIr",
+  fallo: "grabAnteriorIr",
+  ver: "histSeeProof",
+  ausente: "grabAnteriorListo",
+};
+
+/**
+ * Los sorteos de antes que quedaron sin guardar, del más viejo al más nuevo. El aviso habla del primero, y cuando ese se
+ * resuelve habla del siguiente: ninguno se pierde por la llegada de otro.
+ */
+const colaDelAviso: PorGrabar[] = [];
+/** En qué está el aviso de cada sorteo de la cola. */
+const estadosDelAviso = new WeakMap<object, EstadoDelAviso>();
+/** Los sorteos de la cola cuyo aviso ya se vio: si se guardan solos, el aviso lo dice. Si no se vio, se va callado. */
+const avisosVistos = new WeakSet<object>();
+/** El comprobante que ofrece el aviso cuando no se pudo confirmar si quedó guardado (`ver`). */
+const comprobantesDelAviso = new WeakMap<object, string>();
+/** Por qué no se pudo guardar (`fallo`), con las palabras de la línea del sorteo: lo que se arregla esperando y lo que no. */
+const motivosDelAviso = new WeakMap<object, string>();
+/** El aviso ya escucha el cambio de idioma, para volver a decir el motivo (`vigilarElMomento`). */
+let escuchaElIdioma = false;
+/** Salir de la página pregunta mientras el aviso tenga un sorteo sin guardar (`cuidarLaSalida`). */
+let preguntaAlSalir = false;
+/** Dónde va el aviso: arriba de la lista. Si la página se rearma entera, la cola de esta página ya no vale. */
+let anclaDelAviso: HTMLElement | null = null;
+/** El aviso, si está puesto. */
+let elAviso: HTMLElement | null = null;
+/** Con qué dejar de mirar el momento del sorteo, mientras haya algún aviso en la cola (`vigilarElMomento`). */
+let soltarLaVigilancia: (() => void) | null = null;
+/** El aviso estuvo escondido por el momento de otro sorteo: al volver espera a que la página quede quieta. */
+let vioElMomento = false;
+/** Ya se espera la página quieta para volver a poner el aviso. */
+let volviendo = false;
+/** Ya se está leyendo Mis sorteos para poner el aviso (`mostrarElPrimero`). */
+let mostrando = false;
+/** El foco estaba en el aviso que se cerró: pasa al botón del siguiente cuando aparezca. */
+let focoAlSiguiente = false;
+/** Lo que mira los cambios de la página mientras haya un aviso en la cola (`vigilarElMomento`). */
+let mirada: MutationObserver | null = null;
+/** Cómo mira ahora: de cerca fuera del momento de otro sorteo, de lejos durante (`mirarDeCerca`). */
+let miradaDeLejos: boolean | null = null;
+/**
+ * Los sorteos de la cola que Mis sorteos no tiene anotados (el almacenamiento lleno o bloqueado): solo por ellos salir de la
+ * página pregunta (`cuidarLaSalida`). Con su fila ya están a salvo, y Mis sorteos los ofrece al volver.
+ */
+const sinFilaEnMisSorteos = new WeakSet<object>();
+
+/**
+ * Fuera del momento de otro sorteo, el aviso mira toda la página: cualquier cambio puede ser el arranque de ese momento.
+ * Durante, ya escondido, mira solo lo que dice que la sala dejó de mirar, como `alCerrarElAnuncio`: las capas que se
+ * cuelgan del cuerpo, su marca de capa en camino y el estilo del estadio. Lo que se mueve dentro del show, cuadro a
+ * cuadro, no lo despierta. La marcha y el toque de Sellar avisan aparte.
+ */
+function mirarDeCerca(cerca: boolean): void {
+  const mira = mirada;
+  if (!mira || miradaDeLejos === !cerca || typeof document === "undefined") return;
+  mira.disconnect();
+  miradaDeLejos = !cerca;
+  if (cerca) {
+    const queMira = ["style", "class", "hidden", "disabled", SALA_EN_CAMINO];
+    mira.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: queMira });
+    return;
+  }
+  mira.observe(document.body, { childList: true, attributes: true, attributeFilter: [SALA_EN_CAMINO] });
+  const estadio = document.getElementById("stadium");
+  if (estadio) mira.observe(estadio, { attributes: true, attributeFilter: ["style"] });
+  // El botón de sortear cambia cuando la lista sellada se suelta sin un toque (la sala de una campaña no la aceptó).
+  const sortear = document.getElementById("btn-draw");
+  if (sortear) mira.observe(sortear, { attributes: true, attributeFilter: ["disabled", "hidden", "style", "class"] });
+}
+
+/**
+ * Mira si Mis sorteos tiene anotado este sorteo, para saber si salir de la página tiene que preguntar. Si Mis sorteos no
+ * baja, cuenta como sin fila: el aviso es lo único que lo recuerda.
+ */
+function mirarLaFila(g: PorGrabar): void {
+  void misSorteos()
+    .then((h) => h.estadoEnMisSorteos(g.sello.listHash, g.sello.round))
+    .catch(() => "sin-fila" as const)
+    .then((enMis) => anotarLaFila(g, enMis));
+}
+
+/** Mis sorteos, para el aviso: lo que lo lee a la par espera la misma descarga. Si no baja, la próxima vez se vuelve a probar. */
+let misSorteosDelAviso: Promise<typeof import("./history")> | null = null;
+function misSorteos(): Promise<typeof import("./history")> {
+  const p = (misSorteosDelAviso ??= import("./history"));
+  p.catch(() => {
+    if (misSorteosDelAviso === p) misSorteosDelAviso = null;
+  });
+  return p;
+}
+
+/** Lo que dijo Mis sorteos de este sorteo, para la pregunta de salir (`cuidarLaSalida`). */
+function anotarLaFila(g: PorGrabar, enMis: string): void {
+  if (enMis === "sin-fila") sinFilaEnMisSorteos.add(g.sello);
+  else sinFilaEnMisSorteos.delete(g.sello);
+  cuidarLaSalida();
+}
+
+/**
+ * El momento de otro sorteo (docs/ux.md, principio 9): desde el toque de Sellar o Sortear hasta que se cierra su
+ * resultado. La sala mira el show o algo en grande, hay un sorteo en marcha, o hay una lista sellada todavía sin sortear.
+ */
+function enElMomentoDelSorteo(): boolean {
+  // El toque de Sellar dura todo `freeze`, también mientras el sello va a la red.
+  return anotarElMomento(enElAnuncio() || sorteoEnMarcha() || seTocoSellar() || (!!app.frozen && !app.drawn));
+}
+
+/** La última mirada vio el momento de otro sorteo, y cuándo se lo vio terminar por última vez (`Date.now()`). */
+let estabaEnElMomento = false;
+let terminoElMomentoEn = Number.NEGATIVE_INFINITY;
+
+/** Anota cada vez que una mirada ve que el momento terminó, y devuelve lo que vio. */
+function anotarElMomento(en: boolean): boolean {
+  if (!en && estabaEnElMomento) terminoElMomentoEn = Date.now();
+  estabaEnElMomento = en;
+  return en;
+}
+
+/**
+ * Entre una capa y la siguiente hay un hueco (`al-cerrar-el-anuncio.ts`): el show se esconde un instante antes de que se abra
+ * el resultado en grande. Lo que pide algo (una firma, un paso de la cuenta) cuenta ese rato como parte del momento.
+ */
+const HUECO_ENTRE_CAPAS_MS = QUIETA_MS;
+
+/**
+ * El momento de otro sorteo, o el hueco entre sus capas: lo que mira lo que pide algo sin que la persona lo toque en ese
+ * instante (el intento del aviso y el reintento solo, justo antes de cada firma o paso). Se lo vio terminar hace menos de
+ * `HUECO_ENTRE_CAPAS_MS`, y todavía no se sabe si lo que sigue es otra capa.
+ */
+function enElMomentoOSuHueco(): boolean {
+  return enElMomentoDelSorteo() || Date.now() - terminoElMomentoEn < HUECO_ENTRE_CAPAS_MS;
+}
+
+/** El sorteo todavía tiene algo que decir: no quedó guardado, no está en duda, y nació con cuenta y para grabarse. */
+const sigueSinResolver = (g: PorGrabar): boolean => !(yaGuardados.has(g.sello) || noCoinciden.has(g.sello) || g.sello.sinCuenta || sinGrabar());
 
 /**
  * Lo que esperaba a que se cerrara el anuncio es de un sorteo que ya no está en pantalla (se pasó a otro premio): no se
- * calla. Un aviso arriba de la lista, como el de un sello sin sortear (`#pendiente`), con el botón que lleva a Mis
- * sorteos, que ya lo tiene por guardar con Guardarlo ahora. No se escribe en la línea del sorteo nuevo.
+ * calla. Un aviso arriba de la lista, como el de un sello sin sortear (`#pendiente`), con el botón que lo guarda ahí
+ * mismo. No se escribe en la línea del sorteo nuevo.
+ *
+ * El aviso no vive en el momento del sorteo (docs/ux.md, principio 9): desde el toque de Sellar o Sortear de otro sorteo
+ * hasta que se cierra su resultado, está escondido y su botón no hace nada. Vuelve cuando la página queda quieta, después
+ * de mirar otra vez que siga sin guardar y lo que dice Mis sorteos. Si Mis sorteos no tiene su fila (el almacenamiento
+ * lleno o bloqueado), sale igual. Con varios sin guardar, de a uno, del más viejo al más nuevo (issue 690).
  */
 function avisarElAnteriorSinGuardar(g: PorGrabar): void {
-  const vale = (): boolean => !(yaGuardados.has(g.sello) || grabandoAhora.has(g.sello) || g.sello.sinCuenta || sinGrabar());
-  if (!vale()) return;
-  // Antes de ponerlo, Mis sorteos tiene que tenerlo todavía por guardar: otra pestaña, o Guardarlo ahora, pudo guardarlo
-  // mientras tanto, y el aviso hablaría de algo que ya no falta. Si Mis sorteos no baja, el aviso sale igual.
-  void import("./history")
-    .then((h) => h.sigueSinGuardar(g.sello.listHash, g.sello.round))
-    .catch(() => true)
-    .then((falta) => {
-      if (falta && vale()) ponerElAvisoDelAnterior(g);
-    });
-}
-
-/** El aviso del sorteo de antes, arriba de la lista (`avisarElAnteriorSinGuardar`). */
-function ponerElAvisoDelAnterior(g: PorGrabar): void {
+  if (!sigueSinResolver(g) || colaDelAviso.some((x) => x.sello === g.sello)) return;
   const ancla = document.getElementById("pendiente");
   if (!ancla) return;
-  let aviso = document.getElementById("grab-anterior");
-  if (!aviso) {
+  if (anclaDelAviso !== ancla) olvidarLaCola();
+  anclaDelAviso = ancla;
+  colaDelAviso.push(g);
+  // Si ya tiene su reintento solo de cada minuto esperando, el aviso lo dice: se guarda solo en cuanto se pueda.
+  estadosDelAviso.set(g.sello, reintentosSolos.has(g.sello) ? "pendiente" : "ofrece");
+  mirarLaFila(g);
+  vigilarElMomento();
+  if (colaDelAviso[0] === g) alCambiarElMomento();
+  else repintarLaCabeza();
+}
+
+/** El aviso a la vista se vuelve a pintar: cambió cuántos esperan detrás, y con eso si ofrece Más tarde. */
+function repintarLaCabeza(): void {
+  const cabeza = colaDelAviso[0];
+  if (cabeza && avisoALaVista() && !enElMomentoDelSorteo()) pintarElAviso(cabeza);
+}
+
+/**
+ * La página se rearmó entera: los avisos de antes ya no tienen dónde estar. Si quedaba alguno, lo que esperaba a que el aviso
+ * se fuera (la línea de recién entrado) sale ahora, salvo en el momento de otro sorteo.
+ */
+function olvidarLaCola(): void {
+  const habia = colaDelAviso.length > 0;
+  colaDelAviso.length = 0;
+  cuidarLaSalida();
+  anclaDelAviso = null;
+  elAviso?.remove();
+  elAviso = null;
+  soltarLaVigilancia?.();
+  soltarLaVigilancia = null;
+  vioElMomento = false;
+  focoAlSiguiente = false;
+  if (habia) seFueElAviso(enElMomentoDelSorteo());
+}
+
+/**
+ * Mientras haya un aviso en la cola, mira cuándo empieza y cuándo termina el momento de otro sorteo: los cambios de la
+ * página (las capas para la sala, el estadio, los botones), la marca del sorteo en marcha y cada toque, que es como arranca
+ * Sellar o Sortear. Sin mirar a cada rato.
+ */
+function vigilarElMomento(): void {
+  if (soltarLaVigilancia) return;
+  const mira = new MutationObserver(() => alCambiarElMomento());
+  mirada = mira;
+  mirarDeCerca(true);
+  const soltarLaMarchaOida = alCambiarLaMarcha(alCambiarElMomento);
+  // El toque de Sellar no cambia la página cuando termina: si el sello no sigue, el aviso vuelve con esto.
+  const soltarElToqueOido = alCambiarElToqueDeSellar(alCambiarElMomento);
+  const alTocar = (): void => alCambiarElMomento();
+  // Se sueltan de los mismos que se escucharon, aunque la página ya no esté.
+  const doc = document;
+  const ventana = window;
+  doc.addEventListener("click", alTocar);
+  doc.addEventListener("tinkazo:mis-sorteos", mirarElAvisoDelAnterior);
+  ventana.addEventListener("storage", mirarElAvisoDelAnterior);
+  doc.addEventListener("tinkazo:sesion", alCambiarLaCuentaDelAviso);
+  soltarLaVigilancia = () => {
+    mira.disconnect();
+    if (mirada === mira) {
+      mirada = null;
+      miradaDeLejos = null;
+    }
+    soltarLaMarchaOida();
+    soltarElToqueOido();
+    doc.removeEventListener("click", alTocar);
+    doc.removeEventListener("tinkazo:mis-sorteos", mirarElAvisoDelAnterior);
+    ventana.removeEventListener("storage", mirarElAvisoDelAnterior);
+    doc.removeEventListener("tinkazo:sesion", alCambiarLaCuentaDelAviso);
+  };
+  if (!escuchaElIdioma) {
+    escuchaElIdioma = true;
+    onLangChange(alCambiarElIdiomaDelAviso);
+  }
+}
+
+/**
+ * Mientras el aviso tenga un sorteo que todavía no quedó guardado y que Mis sorteos no tiene anotado (el almacenamiento
+ * lleno o bloqueado), salir de la página o recargarla pregunta: el aviso es lo único que lo recuerda, y vive solo en esta
+ * página. Con su fila, Mis sorteos lo ofrece al volver, y salir no pregunta nada.
+ */
+function cuidarLaSalida(): void {
+  const falta = colaDelAviso.some((x) => sinFilaEnMisSorteos.has(x.sello) && !["guardado", "ausente", "ver"].includes(estadosDelAviso.get(x.sello) ?? "ofrece"));
+  if (falta === preguntaAlSalir || typeof window === "undefined") return;
+  preguntaAlSalir = falta;
+  if (falta) window.addEventListener("beforeunload", avisarAntesDeSalirDelAviso);
+  else window.removeEventListener("beforeunload", avisarAntesDeSalirDelAviso);
+}
+
+/** La pregunta de salir del aviso: otra función que la de la grabación, que se suelta sola cuando termina (`grabarAparte`). */
+function avisarAntesDeSalirDelAviso(ev: BeforeUnloadEvent): void {
+  avisarAntesDeSalir(ev);
+}
+
+/** El botón del aviso, si está puesto. */
+function botonDelAviso(): HTMLButtonElement | null {
+  return elAviso?.querySelector<HTMLButtonElement>(":scope > button:not(.grab-despues)") ?? null;
+}
+
+/** Cambió el idioma: el motivo del aviso no tiene una sola frase que repintar, así que se vuelve a armar. */
+function alCambiarElIdiomaDelAviso(): void {
+  const g = colaDelAviso[0];
+  if (!g || estadosDelAviso.get(g.sello) !== "fallo" || !motivosDelAviso.has(g.sello)) return;
+  void anotarElMotivo(g).then(() => {
+    if (colaDelAviso[0] === g && estadosDelAviso.get(g.sello) === "fallo") ponerEstado(g, "fallo");
+  });
+}
+
+/**
+ * Por qué no se pudo guardar, para el aviso: lo mismo que diría la línea del sorteo (`escribirError`). Sin un motivo
+ * propio, la frase de siempre. Lo que no se arregla esperando (sin fondo, sin acceso, sin cuenta) se dice tal cual.
+ */
+async function anotarElMotivo(g: PorGrabar): Promise<void> {
+  const fin = comoTermino.get(g.sello);
+  try {
+    if (fin?.estado === "fallo") {
+      motivosDelAviso.set(g.sello, await anchorErrorText(fin.error, "guardar"));
+      return;
+    }
+  } catch {
+    // Sin el motivo, la frase de siempre.
+  }
+  motivosDelAviso.delete(g.sello);
+}
+
+/** El aviso está a la vista. */
+function avisoALaVista(): HTMLElement | null {
+  return elAviso?.isConnected && !elAviso.hidden ? elAviso : null;
+}
+
+/** La página donde estaba la cola se rearmó entera: se olvida, y no hay nada que hacer. */
+function sinDondePonerlo(): boolean {
+  // Sin página (se cerró mientras algo esperaba), no queda nada que soltar.
+  if (typeof document === "undefined") {
+    colaDelAviso.length = 0;
+    return true;
+  }
+  if (anclaDelAviso?.isConnected) return false;
+  olvidarLaCola();
+  return true;
+}
+
+/**
+ * Algo cambió en la página. Si arrancó el momento de otro sorteo, el aviso se esconde ya, y el que decía que quedó
+ * guardado se cierra. Si terminó, el aviso vuelve cuando la página queda quieta, como lo que espera al cierre del anuncio.
+ */
+function alCambiarElMomento(): void {
+  const g = colaDelAviso[0];
+  if (!g || sinDondePonerlo()) return;
+  if (enElMomentoDelSorteo()) {
+    vioElMomento = true;
+    mirarDeCerca(false);
+    if (estadosDelAviso.get(g.sello) === "guardado") {
+      sacarDelAviso(g.sello);
+      return;
+    }
+    // También con el estilo: `hidden` solo no gana contra una regla que le ponga `display`.
+    if (elAviso && !elAviso.hidden) {
+      elAviso.hidden = true;
+      elAviso.style.display = "none";
+    }
+    return;
+  }
+  mirarDeCerca(true);
+  if (avisoALaVista() || volviendo || mostrando) return;
+  if (!vioElMomento) {
+    void mostrarElPrimero();
+    return;
+  }
+  volviendo = true;
+  alCerrarElAnuncio(() => {
+    volviendo = false;
+    if (!enElMomentoDelSorteo()) void mostrarElPrimero();
+  });
+}
+
+/**
+ * Pone el aviso del primero de la cola. Lo que todavía ofrece guardarlo se vuelve a mirar antes: que siga sin guardar y
+ * lo que dice Mis sorteos. Si mientras se leía arrancó otro sorteo, espera a que termine.
+ */
+async function mostrarElPrimero(): Promise<void> {
+  const g = colaDelAviso[0];
+  if (!g || mostrando) return;
+  mostrando = true;
+  try {
+    await ponerElPrimero(g);
+  } finally {
+    mostrando = false;
+  }
+  // Si ese se fue sin mostrarse (ya estaba guardado), el siguiente de la cola.
+  if (colaDelAviso[0] && colaDelAviso[0] !== g) alCambiarElMomento();
+}
+
+/** Lo de `mostrarElPrimero`, para el sorteo `g`. */
+async function ponerElPrimero(g: PorGrabar): Promise<void> {
+  if (sinDondePonerlo()) return;
+  const estado = estadosDelAviso.get(g.sello) ?? "ofrece";
+  if (estado !== "guardando" && estado !== "guardado") {
+    if (!sigueSinResolver(g)) {
+      sacarDelAviso(g.sello);
+      return;
+    }
+    const enMis = await misSorteos()
+      .then((h) => h.estadoEnMisSorteos(g.sello.listHash, g.sello.round))
+      .catch(() => "sin-fila" as const);
+    anotarLaFila(g, enMis);
+    if (colaDelAviso[0] !== g) return;
+    if (enMis === "guardado" || enMis === "no-coincide") {
+      sacarDelAviso(g.sello);
+      return;
+    }
+  }
+  if (enElMomentoDelSorteo() || !anclaDelAviso?.isConnected) return;
+  const boton = pintarElAviso(g);
+  vioElMomento = false;
+  avisosVistos.add(g.sello);
+  if (focoAlSiguiente && boton) boton.focus();
+  focoAlSiguiente = false;
+  // Otro intento ya está grabando este sorteo (el reintento solo, por ejemplo): el aviso espera cómo termina.
+  if (estado === "ofrece" && grabandoAhora.has(g.sello)) {
+    ponerEstado(g, "guardando");
+    void decirComoTermino(g);
+  }
+}
+
+/** Lo más largo que se escribe de la cuenta que sorteó, en letras: entra en el aviso también en el celular. */
+const LARGO_DE_LA_CUENTA = 20;
+
+/**
+ * La cuenta que sorteó, en corto: el nombre de pila, como en la cabecera, o el correo tapado si el nombre es un correo, y
+ * nunca más de `LARGO_DE_LA_CUENTA` letras. Sin nombre, su cuenta en corto. Lo que agrega el aviso va en letras simples.
+ */
+function cuentaQueSorteo(g: PorGrabar): string {
+  // El correo, tapado con tres puntos simples y no con los de la cabecera, que no son letras simples.
+  const nombre = nombreCorto(g.nombreDeLaCuenta) || ocultarCorreo(g.nombreDeLaCuenta).split("\u2022\u2022\u2022").join("...");
+  const letras = [...nombre];
+  if (letras.length > LARGO_DE_LA_CUENTA) return `${letras.slice(0, LARGO_DE_LA_CUENTA - 3).join("")}...`;
+  if (nombre) return nombre;
+  const c = g.cuenta ?? "";
+  // Con tres puntos simples, como el nombre largo: el aviso en inglés va todo en letras simples.
+  return c.length > 12 ? `${c.slice(0, 4)}...${c.slice(-4)}` : c;
+}
+
+/** Hace falta otra cuenta para guardarlo: la que está entrada no es la que lo sorteó, o no hay ninguna. */
+const pideLaCuentaQueSorteo = (g: PorGrabar): boolean => !!g.cuenta && currentSession()?.address !== g.cuenta;
+
+/**
+ * Pinta el aviso del primero de la cola, arriba de la lista, con lo que dice su estado. Tiene siempre un botón para seguir,
+ * el mismo elemento en cada estado: el foco no se pierde cuando cambia. Con `data-i`, cambiar el idioma lo repinta como al
+ * resto de la página. Devuelve su botón.
+ */
+function pintarElAviso(g: PorGrabar): HTMLButtonElement | null {
+  const ancla = anclaDelAviso;
+  if (!ancla?.isConnected) return null;
+  const estado = estadosDelAviso.get(g.sello) ?? "ofrece";
+  let aviso = elAviso;
+  if (!aviso?.isConnected) {
     aviso = document.createElement("aside");
     aviso.id = "grab-anterior";
     aviso.className = "again-note pendiente";
     aviso.setAttribute("role", "status");
     ancla.after(aviso);
+    elAviso = aviso;
   }
-  selloDelAviso = g.sello;
-  // Si se guarda por otro camino (Guardarlo ahora en Mis sorteos, u otra pestaña), el aviso se va.
-  if (!escuchaMisSorteos) {
-    escuchaMisSorteos = true;
-    document.addEventListener("tinkazo:mis-sorteos", mirarElAvisoDelAnterior);
-    window.addEventListener("storage", mirarElAvisoDelAnterior);
+  aviso.hidden = false;
+  aviso.style.display = "";
+  aviso.dataset.estado = estado;
+  const otra = (estado === "ofrece" || estado === "fallo" || estado === "pendiente") && pideLaCuentaQueSorteo(g);
+  const claveDelTexto = otra ? "grabAnteriorCuenta" : TEXTO_DEL_AVISO[estado];
+  const claveDelBoton = otra ? "grabAnteriorCambiar" : BOTON_DEL_AVISO[estado];
+  let texto = aviso.querySelector<HTMLElement>(":scope > span");
+  if (!texto) {
+    texto = document.createElement("span");
+    aviso.prepend(texto);
   }
-  // Con `data-i`, cambiar el idioma lo repinta como al resto de la página.
-  const texto = document.createElement("span");
-  texto.dataset.i = "grabAnterior";
-  texto.textContent = t("grabAnterior");
-  const ir = document.createElement("button");
-  ir.type = "button";
-  ir.className = "mini";
-  ir.dataset.i = "grabAnteriorIr";
-  ir.textContent = t("grabAnteriorIr");
-  ir.addEventListener("click", () => {
-    quitarElAvisoDelAnterior();
-    if (location.hash !== "#mis-sorteos") location.hash = "#mis-sorteos";
-  });
-  aviso.replaceChildren(texto, ir);
+  // Si no se pudo, el motivo: no tiene una sola frase, así que no va con `data-i` y el cambio de idioma lo vuelve a armar.
+  const motivo = estado === "fallo" && !otra ? motivosDelAviso.get(g.sello) : undefined;
+  if (motivo) {
+    delete texto.dataset.i;
+    texto.textContent = motivo;
+  } else {
+    texto.dataset.i = claveDelTexto;
+    texto.textContent = t(claveDelTexto);
+  }
+  let boton = aviso.querySelector<HTMLButtonElement>(":scope > button:not(.grab-despues)");
+  if (!boton) {
+    boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "mini";
+    aviso.append(boton);
+  }
+  boton.dataset.i = claveDelBoton;
+  boton.textContent = t(claveDelBoton);
+  // Con otra cuenta entrada, al lado del texto la cuenta que lo sorteó, para entrar con esa. Va aparte: no se traduce.
+  let cuenta = aviso.querySelector<HTMLElement>(":scope > strong");
+  if (otra) {
+    if (!cuenta) {
+      cuenta = document.createElement("strong");
+      boton.before(cuenta);
+    }
+    cuenta.textContent = ` ${cuentaQueSorteo(g)}`;
+  } else cuenta?.remove();
+  // Con otro sorteo esperando detrás, el que no se puede resolver ahora no lo tapa: Más tarde lo pasa al final de la cola.
+  let despues = aviso.querySelector<HTMLButtonElement>(":scope > button.grab-despues");
+  if ((estado === "ofrece" || estado === "fallo" || estado === "pendiente") && colaDelAviso.length > 1) {
+    if (!despues) {
+      despues = document.createElement("button");
+      despues.type = "button";
+      despues.className = "ghost mini grab-despues";
+      boton.after(despues);
+    }
+    despues.dataset.i = "grabAnteriorDespues";
+    despues.textContent = t("grabAnteriorDespues");
+    despues.onclick = () => dejarParaDespues(g);
+  } else despues?.remove();
+  // Apagado con `aria-disabled` y no con `disabled`: un botón apagado suelta el foco, y este lo tiene que conservar.
+  if (estado === "guardando") {
+    boton.setAttribute("aria-disabled", "true");
+    aviso.setAttribute("aria-busy", "true");
+  } else {
+    boton.removeAttribute("aria-disabled");
+    aviso.removeAttribute("aria-busy");
+  }
+  const este = boton;
+  boton.onclick = () => alTocarElAviso(g, este);
+  return boton;
 }
 
-/** Mis sorteos cambió (en esta pestaña o en otra): si ya no tiene por guardar el sorteo del aviso, el aviso se va. */
+/** Cambia el estado del aviso de un sorteo. Se pinta solo si está a la vista: si llega en el momento de otro sorteo, espera. */
+function ponerEstado(g: PorGrabar, estado: EstadoDelAviso): void {
+  estadosDelAviso.set(g.sello, estado);
+  cuidarLaSalida();
+  if (colaDelAviso[0] === g && avisoALaVista() && !enElMomentoDelSorteo()) pintarElAviso(g);
+}
+
+/** El botón del aviso, según su estado. */
+function alTocarElAviso(g: PorGrabar, boton: HTMLButtonElement): void {
+  // Con otro sorteo en su momento el aviso está escondido: un toque que llega igual no hace nada (principio 9).
+  if (enElMomentoDelSorteo()) return;
+  if (colaDelAviso[0] !== g) return;
+  const estado = estadosDelAviso.get(g.sello) ?? "ofrece";
+  if (estado === "guardando") return;
+  if (estado === "guardado" || estado === "ausente") {
+    cerrarElAviso(g);
+    return;
+  }
+  if (estado === "ver") {
+    const enlace = comprobantesDelAviso.get(g.sello);
+    if (enlace) window.open(enlace, "_blank", "noopener");
+    cerrarElAviso(g);
+    return;
+  }
+  if (pideLaCuentaQueSorteo(g)) entrarConLaCuentaQueSorteo(boton);
+  else void guardarDesdeElAviso(g);
+}
+
+/**
+ * Guardarlo ahora, desde el aviso: el mismo camino que Guardar el sorteo (`grabarAparte`, que se coordina con Mis sorteos
+ * en `grabarElSorteo`). El aviso queda diciendo Guardando hasta que el intento termina, también si ya había otro en
+ * curso, y después dice cómo salió, con su botón.
+ */
+async function guardarDesdeElAviso(g: PorGrabar): Promise<void> {
+  ponerEstado(g, "guardando");
+  if (!grabandoAhora.has(g.sello)) await grabarAparte(g, null, { aPedido: true, desdeElAviso: true });
+  // Se frenó porque arrancó otro sorteo, sin pedir ni abrir nada: espera a que termine ese momento, vuelve a mirar y sigue. Si
+  // ya no corresponde (quedó guardado, salió del aviso, o lo está grabando otro intento), el aviso dice lo que sigue.
+  while (comoTermino.get(g.sello)?.estado === "en-el-momento" && (await cuandoTermineElMomento()) && sigueElPedidoDelAviso(g)) {
+    await grabarAparte(g, null, { aPedido: true, desdeElAviso: true });
+  }
+  await decirComoTermino(g);
+}
+
+/** Lo que pidió el aviso todavía corresponde: su sorteo sigue en el aviso sin resolver, dice Guardando y nadie más lo graba. */
+function sigueElPedidoDelAviso(g: PorGrabar): boolean {
+  return colaDelAviso.includes(g) && sigueSinResolver(g) && estadosDelAviso.get(g.sello) === "guardando" && !grabandoAhora.has(g.sello);
+}
+
+/**
+ * Espera a que termine el momento de otro sorteo (`alSalirDelMomento`): `true` cuando terminó, o enseguida si no hay ninguno.
+ * `false` si se pasó el tope de la espera sin que termine: lo que esperaba se ofrece de nuevo en el aviso.
+ */
+function cuandoTermineElMomento(): Promise<boolean> {
+  return new Promise((listo) => {
+    let miradas = 0;
+    const esperar = (): void => {
+      alSalirDelMomento(
+        () => {
+          miradas += 1;
+          const sigue = enElMomentoDelSorteo();
+          if (sigue && miradas >= VUELTAS_DEL_MOMENTO) listo(false);
+          return sigue;
+        },
+        confirmar,
+      );
+    };
+    // Parece terminado: puede ser el hueco entre el show y el resultado en grande. Se vuelve a mirar con la página quieta, y
+    // recién si sigue fuera del momento (y del hueco) se da por terminado.
+    function confirmar(): void {
+      setTimeout(() => {
+        if (enElMomentoDelSorteo()) esperar();
+        else if (enElMomentoOSuHueco()) confirmar();
+        else listo(true);
+      }, HUECO_ENTRE_CAPAS_MS + 100);
+    }
+    if (enElMomentoDelSorteo()) esperar();
+    else confirmar();
+  });
+}
+
+/** Espera a que termine el intento en curso de este sorteo, el del aviso u otro, y pone en el aviso lo que sigue. */
+async function decirComoTermino(g: PorGrabar): Promise<void> {
+  for (let enCurso = intentosEnCurso.get(g.sello); enCurso; enCurso = intentosEnCurso.get(g.sello)) await enCurso;
+  if (!colaDelAviso.includes(g)) return;
+  // Lo grabado no coincide con lo que vio la sala: ese aviso grave sale aparte y Mis sorteos lo anota. Este se va.
+  if (noCoinciden.has(g.sello)) {
+    sacarDelAviso(g.sello);
+    return;
+  }
+  const estado = await loQueSigueEnElAviso(g);
+  if (estado === "fallo") await anotarElMotivo(g);
+  if (colaDelAviso.includes(g)) ponerEstado(g, estado);
+}
+
+/**
+ * Terminó un intento de grabar, cualquiera. Si el aviso de ese sorteo prometía que se guarda solo, ahora dice cómo terminó:
+ * guardado, otra vez que se guarda solo, que no se pudo (con el motivo, también cuando se acabaron las vueltas solas) o
+ * que hace falta la cuenta que lo sorteó.
+ */
+function alTerminarUnIntento(g: PorGrabar): void {
+  const enLaCola = colaDelAviso.find((x) => x.sello === g.sello);
+  if (enLaCola && estadosDelAviso.get(g.sello) === "pendiente") void decirComoTermino(enLaCola);
+}
+
+/**
+ * Cómo terminó el último intento, para el aviso. Si lo que pasó fue otra cuenta, o que arrancó otro sorteo, lo vuelve a
+ * ofrecer. Si queda un reintento solo, lo dice. Si la red no lo encuentra o dice que ya está grabado y no se deja leer,
+ * volver a probar da lo mismo: ofrece su comprobante, o dice que su sello nunca llegó.
+ */
+async function loQueSigueEnElAviso(g: PorGrabar): Promise<EstadoDelAviso> {
+  if (yaGuardados.has(g.sello)) return "guardado";
+  const fin = comoTermino.get(g.sello);
+  if (fin?.estado === "otra-cuenta") return "ofrece";
+  // El reintento solo que se frenó por otro sorteo sigue esperando su minuto: se sigue guardando solo.
+  if (reintentosSolos.has(g.sello)) return "pendiente";
+  if (fin?.estado === "en-el-momento") return "ofrece";
+  const raffleId = g.sello.raffleId;
+  if (fin?.estado !== "fallo" || raffleId === undefined) return "fallo";
+  try {
+    const { errorKey } = await import("../stellar/errores");
+    const clave = errorKey(fin.error);
+    if (clave !== "notFound" && clave !== "alreadyDrawn") return "fallo";
+    if (clave === "notFound" && (await existenciaDelSorteo(raffleId)) === "ausente") return "ausente";
+    comprobantesDelAviso.set(g.sello, await enlaceDelComprobante(g.sello, g.beacon));
+    return "ver";
+  } catch {
+    return "fallo";
+  }
+}
+
+/**
+ * Más tarde: el sorteo del aviso pasa al final de la cola, y el aviso habla del siguiente. No se olvida: vuelve cuando los
+ * demás se resuelven o también quedan para después. Si tenía el foco, pasa al botón del siguiente cuando aparezca.
+ */
+function dejarParaDespues(g: PorGrabar): void {
+  if (enElMomentoDelSorteo() || colaDelAviso[0] !== g || colaDelAviso.length < 2) return;
+  const foco = document.activeElement;
+  if (foco && elAviso?.contains(foco)) focoAlSiguiente = true;
+  colaDelAviso.push(...colaDelAviso.splice(0, 1));
+  elAviso?.remove();
+  elAviso = null;
+  alCambiarElMomento();
+}
+
+/**
+ * Cerrar el aviso con su botón (Listo, o ver el comprobante): si tenía el foco, pasa al aviso siguiente cuando aparezca,
+ * o al botón de sortear si se puede tocar, o a la lista. Nunca se suelta.
+ */
+function cerrarElAviso(g: PorGrabar): void {
+  const foco = document.activeElement;
+  const teniaElFoco = !!foco && !!elAviso?.contains(foco);
+  sacarDelAviso(g.sello);
+  if (!teniaElFoco) return;
+  if (colaDelAviso.length) {
+    const siguiente = avisoALaVista()?.querySelector<HTMLButtonElement>(":scope > button:not(.grab-despues)");
+    if (siguiente) siguiente.focus();
+    else focoAlSiguiente = true;
+    return;
+  }
+  const btn = document.getElementById("btn-draw");
+  if (btn instanceof HTMLButtonElement && !btn.disabled) btn.focus();
+  if (document.activeElement !== btn) document.getElementById("ta")?.focus();
+}
+
+/**
+ * Cambiar de cuenta, desde el aviso: abre el panel de la cuenta, el mismo del chip de la cabecera, donde la persona sale y
+ * entra con la que sorteó. Sin un chip que se pueda tocar, la ventana de entrar. No cierra ninguna sesión por su cuenta: si la
+ * persona cierra el panel sin hacer nada, sigue con la cuenta que tenía. El aviso se queda, y cuando entra la cuenta que
+ * sorteó ofrece Guardarlo ahora (`alCambiarLaCuentaDelAviso`).
+ */
+function entrarConLaCuentaQueSorteo(boton: HTMLElement): void {
+  // Quien entra ahora entra para guardar este sorteo: la línea de recién entrado espera a que el aviso se vaya (`main.ts`).
+  marcarQueEntraParaElAviso();
+  const chip = document.querySelector<HTMLElement>("#wallet-box .cuenta-chip");
+  // Conectando y Retomando no son un botón, solo dicen que algo está pasando: ahí, la ventana de entrar, que espera a la retoma.
+  if ((chip instanceof HTMLButtonElement || chip instanceof HTMLAnchorElement) && !chip.classList.contains("ocupado")) {
+    chip.click();
+    return;
+  }
+  void import("./wallet-ui")
+    .then((w) => w.openPicker({ volverA: boton }))
+    .catch((e: unknown) => avisarError("loginAbrirFallo", "entrar", e));
+}
+
+/** Entró o salió una cuenta: el aviso a la vista que ofrece algo se vuelve a pintar. En el momento de otro sorteo, espera. */
+function alCambiarLaCuentaDelAviso(): void {
+  const g = colaDelAviso[0];
+  if (!g || sinDondePonerlo() || !avisoALaVista() || enElMomentoDelSorteo()) return;
+  const estado = estadosDelAviso.get(g.sello);
+  if (estado === "ofrece" || estado === "fallo" || estado === "pendiente") pintarElAviso(g);
+}
+
+/** Mis sorteos cambió (en esta pestaña o en otra): si ya tiene guardado el sorteo del aviso, o en duda, el aviso se va. */
 function mirarElAvisoDelAnterior(): void {
-  const sello = selloDelAviso;
-  if (!sello) return;
-  void import("./history")
+  const g = colaDelAviso[0];
+  if (!g || sinDondePonerlo()) return;
+  void misSorteos()
     .then((h) => {
-      if (selloDelAviso === sello && !h.sigueSinGuardar(sello.listHash, sello.round)) quitarElAvisoDelAnterior(sello);
+      // Lo que Mis sorteos tiene anotado de cada uno decide si salir de la página pregunta.
+      for (const x of [...colaDelAviso]) anotarLaFila(x, h.estadoEnMisSorteos(x.sello.listHash, x.sello.round));
+      const estado = estadosDelAviso.get(g.sello);
+      if (colaDelAviso[0] !== g || estado === "guardando" || estado === "guardado") return;
+      const enMis = h.estadoEnMisSorteos(g.sello.listHash, g.sello.round);
+      if (enMis === "guardado" || enMis === "no-coincide") sacarDelAviso(g.sello);
     })
     .catch(() => undefined);
 }
 
-/** Saca el aviso del sorteo de antes. Con `sello`, solo si habla de ese (quedó guardado). */
-function quitarElAvisoDelAnterior(sello?: object): void {
-  if (sello && sello !== selloDelAviso) return;
-  document.getElementById("grab-anterior")?.remove();
-  selloDelAviso = null;
+/** Esta página lo guardó: si el aviso ya se vio, lo dice con Listo. Si todavía no se vio, se va callado. */
+function alGuardarElDelAviso(g: PorGrabar): void {
+  const enLaCola = colaDelAviso.find((x) => x.sello === g.sello);
+  if (!enLaCola) return;
+  if (colaDelAviso[0] === enLaCola && avisosVistos.has(g.sello)) ponerEstado(enLaCola, "guardado");
+  else sacarDelAviso(g.sello);
+}
+
+/** Saca de la cola el sorteo de este sello. Si era el del aviso, el aviso se va y, si queda otro, habla de ese. */
+function sacarDelAviso(sello: object): void {
+  const i = colaDelAviso.findIndex((x) => x.sello === sello);
+  if (i < 0) return;
+  colaDelAviso.splice(i, 1);
+  cuidarLaSalida();
+  if (i > 0) {
+    repintarLaCabeza();
+    return;
+  }
+  elAviso?.remove();
+  elAviso = null;
+  if (!colaDelAviso.length) {
+    olvidarLaCola();
+    // No queda ninguno: lo que esperaba al aviso (la línea de recién entrado) sale, salvo en el momento de otro sorteo.
+    seFueElAviso(enElMomentoDelSorteo());
+    return;
+  }
+  alCambiarElMomento();
 }
 
 /** Quedó grabado: el resultado lo dice, y el comprobante y Mis sorteos se completan con el enlace del sorteo grabado. */
 function alGuardar(g: PorGrabar, txHash: string | undefined): void {
   yaGuardados.add(g.sello);
-  quitarElAvisoDelAnterior(g.sello);
+  alGuardarElDelAviso(g);
   contar("draw_confirmed", { network: network.name });
   // El primer sorteo de la cuenta suma monedas (detrás de VITE_MONEDAS; el demo y el ensayo no cuentan: no graban).
   const cuenta = sinGrabar() ? undefined : currentSession()?.address;
@@ -1135,6 +1911,8 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   contar("draw_failed", { network: network.name, error: errorContable("unknown") });
   // Es lo más grave que puede pasar: sale siempre, también si la pantalla ya pasó a otro sorteo.
   avisarError("grabNoCoincide", "resultado");
+  noCoinciden.add(g.sello);
+  sacarDelAviso(g.sello);
   anotarEnMisSorteos(g, { porGrabar: false, noCoincide: true });
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
@@ -1170,7 +1948,11 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
  * calma y nada más. El motivo va a la página cuando quien organiza cierra el resultado en grande (issue 573).
  */
 function alSerDeOtraCuenta(g: PorGrabar): void {
-  if (!sigueEnPantalla(g)) return;
+  // Se pasó a otro sorteo mientras se guardaba o esperaba su minuto: el aviso de arriba de la lista pide la cuenta que lo sorteó.
+  if (!sigueEnPantalla(g)) {
+    avisarElAnteriorSinGuardar(g);
+    return;
+  }
   const caja = cajaDeLaGrabacion();
   if (enElAnuncio()) {
     decirQueFaltaEnLaPagina(caja);
@@ -1274,7 +2056,7 @@ function apagarCompartir(): void {
  * intento solo cada minuto (`alQuedarPorGuardar`), hasta que se acaban las vueltas. Si no, se dice por qué, con el botón
  * para volver a probar. `o.solo`: lo que falló es el reintento solo de cada minuto, que no se vuelve a contar.
  */
-async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, firmas: number): Promise<void> {
+async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, firmas: number): Promise<"en-el-momento" | void> {
   const { errorKey } = await import("../stellar/errores");
   const caja = cajaDeLaGrabacion();
   const solo = o.solo === true;
@@ -1283,13 +2065,26 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
   // la protege, se graba de nuevo, una sola vez por intento (el contrato acepta un solo sorteo por sello). Solo si la persona
   // tocó Guardar el sorteo: el primer intento corre durante el show y el de cada minuto no lo pidió nadie, y abrirla ahí la
   // ponía encima de la sala y soltaba la pantalla completa. Esos lo dicen, con el botón que la abre.
-  if (o.aPedido && !protegiendoElSorteo && (await pideProtegerLaCuenta(error))) {
+  // El que pidió el aviso del sorteo de antes no la abre si mientras tanto arrancó otro sorteo (docs/ux.md, principio 9): se
+  // mira después de la pregunta, que espera. Su paso vuelve al botón del aviso, y volver a grabar sigue siendo del aviso.
+  const pideProteger = o.aPedido && !protegiendoElSorteo && (await pideProtegerLaCuenta(error));
+  // Lo pidió el aviso y arrancó otro sorteo: no se abre ni se dice nada. El aviso espera a que termine y vuelve a probar.
+  if (pideProteger && o.desdeElAviso && enElMomentoOSuHueco()) return "en-el-momento";
+  if (pideProteger) {
     protegiendoElSorteo = true;
     try {
-      if (await protegerLaCuenta($("btn-draw"), caja.id)) {
-        await grabarAparte(g, null, { aPedido: true });
+      const desde = o.desdeElAviso ? botonDelAviso() : null;
+      // El paso baja sus piezas antes de abrirse: si lo pidió el aviso y en ese rato arrancó otro sorteo, no se abre
+      // (`proteger-flujo.ts`).
+      const volverA = desde ?? $("btn-draw");
+      const estadoId = desde ? "draw-status" : caja.id;
+      const abrir = o.desdeElAviso ? protegerLaCuenta(volverA, estadoId, () => !enElMomentoOSuHueco()) : protegerLaCuenta(volverA, estadoId);
+      if (await abrir) {
+        await grabarAparte(g, null, { aPedido: true, ...(o.desdeElAviso ? { desdeElAviso: true } : {}) });
         return;
       }
+      // No se abrió porque arrancó otro sorteo mientras bajaba: como arriba.
+      if (o.desdeElAviso && enElMomentoOSuHueco()) return "en-el-momento";
     } finally {
       protegiendoElSorteo = false;
     }
@@ -1313,8 +2108,11 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
   }
   esperas.delete(g.sello);
   if (!sigueEnPantalla(g)) {
-    avisarError(errorKey(error, { patrocinada: await cuentaPatrocinada() }), "sortear", error);
+    // Si lo pidió el aviso del sorteo de antes, el motivo lo dice el aviso: no sale dos veces.
+    if (!o.desdeElAviso) avisarError(errorKey(error, { patrocinada: await cuentaPatrocinada() }), "sortear", error);
     anotarEnMisSorteos(g, { porGrabar: true });
+    // También si se pasó a otro sorteo mientras se guardaba o esperaba su minuto: el aviso de arriba de la lista lo dice.
+    avisarElAnteriorSinGuardar(g);
     return;
   }
   // El momento del sorteo no se interrumpe (docs/ux.md, principio 9, issue 573): con la sala mirando el show o el resultado
@@ -3059,9 +3857,12 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   // La lista sellada se guarda sin quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
   anterior = conLista ? quedan : sinGanadores();
   // Se deja un sorteo que espera Guardar el sorteo (con la billetera propia, su toque después del anuncio, o el que no se
-  // pudo guardar): no se va callado. Al pasar, el aviso arriba de la lista dice que quedó sin guardar y lleva a Mis sorteos.
+  // pudo guardar, el que pide la cuenta que lo sorteó o el que hay que recuperar): no se va callado. Al pasar, el aviso
+  // arriba de la lista dice que quedó sin guardar, con el botón para seguir (issue 690).
   const grabacion = document.getElementById("grab-estado")?.dataset.grabacion;
-  const sinGuardar = porGrabar && sigueEnPantalla(porGrabar) && (grabacion === "aprobar" || grabacion === "error") ? porGrabar : null;
+  // También el que espera su reintento solo de cada minuto (`pendiente`): el aviso dice que se guarda solo en cuanto se pueda.
+  const quedaSinGuardar = ["aprobar", "error", "otra-cuenta", "recuperar", "pendiente"].includes(grabacion ?? "");
+  const sinGuardar = porGrabar && sigueEnPantalla(porGrabar) && quedaSinGuardar ? porGrabar : null;
   app.drawn = null;
   // Con "Siguiente premio", el próximo sello sugiere otro juego: seguir sorteando es seguir jugando.
   if (modo === "sinGanadores") rotarJuego();

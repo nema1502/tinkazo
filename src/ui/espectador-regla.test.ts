@@ -16,6 +16,21 @@ const freeze = readFileSync(new URL("./freeze.ts", import.meta.url), "utf8");
 const draw = readFileSync(new URL("./draw.ts", import.meta.url), "utf8");
 const grabar = readFileSync(new URL("./grabar-sorteo.ts", import.meta.url), "utf8");
 
+/** El cuerpo de la función que empieza con `firma`, de su primera llave a la que la cierra. */
+function cuerpoDe(codigo: string, firma: string): string {
+  const desde = codigo.indexOf(firma);
+  if (desde < 0) return "";
+  // La primera llave al final de un renglón: la del cuerpo, no la de un tipo en la firma. Con o sin retorno de carro.
+  const abre = codigo.slice(desde).search(/\{\r?\n/) + desde;
+  if (abre < desde) return "";
+  let nivel = 0;
+  for (let i = abre; i < codigo.length; i++) {
+    if (codigo[i] === "{") nivel++;
+    else if (codigo[i] === "}" && --nivel === 0) return codigo.slice(abre, i + 1);
+  }
+  return "";
+}
+
 describe("cuándo arranca el show del espectador", () => {
   it("la sala ya no espera margen: busca el número apenas nace la ronda, y la cuenta del celular termina con la suya", () => {
     expect(freeze).not.toContain("CHAIN_MARGIN_SECONDS");
@@ -55,13 +70,31 @@ describe("cuándo arranca el show del espectador", () => {
       .filter((renglon) => !renglon.trimStart().startsWith("//"))
       .join("\n");
     expect(finishSinComentarios).toMatch(/^const finish = \(\): void => \{\s*if \(graba && despuesDelShow\) esperarElToqueParaAprobar\(graba\);\s*reveal\(names, winners, beacon, listHash\);\s*coronar\(\);/);
-    // Ningún otro lugar de la sala graba el sorteo. Las seis: la declaración, el reintento del botón con el sorteo ya
+    // Ningún otro lugar de la sala graba el sorteo. Las siete: la declaración, el reintento del botón con el sorteo ya
     // jugado (que es también el toque de la billetera propia), la de arriba, la del show que falla con el resultado fijado,
-    // la de después de proteger la cuenta y la que vuelve a probar sola cada minuto lo que quedó por guardar (issue 482),
-    // que sale recién después de un intento de las otras que no pudo.
-    expect(draw.match(/grabarAparte\(/g)?.length).toBe(6);
+    // la de después de proteger la cuenta, la que vuelve a probar sola cada minuto lo que quedó por guardar (issue 482),
+    // que sale recién después de un intento de las otras que no pudo, y el toque de Guardarlo ahora en el aviso del sorteo
+    // anterior (#690), que se muestra recién con la sala sin mirar y sin otro sorteo en marcha, y no graba dos veces. La
+    // octava es ese mismo pedido cuando se frenó porque arrancó otro sorteo: vuelve a probar recién cuando ese termina.
+    expect(draw.match(/grabarAparte\(/g)?.length).toBe(8);
+    // La guarda contra grabar dos veces vive en el cuerpo de la función, leído por sus llaves y no hasta el final del archivo.
+    const guardar = cuerpoDe(draw, "async function guardarDesdeElAviso(");
+    expect(guardar).toContain("if (!grabandoAhora.has(g.sello)) await grabarAparte(g, null, { aPedido: true, desdeElAviso: true });");
+    // La vuelta a probar: solo si se frenó por el otro sorteo, ese ya terminó y nadie más lo está grabando.
+    expect(guardar).toMatch(
+      /while \(comoTermino\.get\(g\.sello\)\?\.estado === "en-el-momento" && \(await cuandoTermineElMomento\(\)\) && sigueElPedidoDelAviso\(g\)\) \{\s*await grabarAparte\(g, null, \{ aPedido: true, desdeElAviso: true \}\);/,
+    );
+    expect(cuerpoDe(draw, "function sigueElPedidoDelAviso(")).toContain("!grabandoAhora.has(g.sello)");
+    // Y se llama de un solo lugar: el toque del botón del aviso, que con otro sorteo en su momento no hace nada.
+    expect(draw.match(/guardarDesdeElAviso\(/g)?.length).toBe(2);
+    const alTocar = cuerpoDe(draw, "function alTocarElAviso(");
+    expect(alTocar).toContain("guardarDesdeElAviso(");
+    expect(alTocar).toMatch(/^\{\s*(\/\/[^\n]*\s*)*if \(enElMomentoDelSorteo\(\)\) return;/);
     expect(draw).toMatch(/reintentosSolos\.delete\(g\.sello\);\s*void grabarAparte\(g, null, \{ solo: true \}\);/);
-    expect(draw.match(/programarElReintento\(g\)/g)?.length).toBe(1);
+    // El minuto que sigue se programa al quedar por guardar y, sin pedir nada, cuando el reintento solo se frenó por el momento
+    // de otro sorteo (#690).
+    expect(draw.match(/programarElReintento\(g\)/g)?.length).toBe(2);
+    expect(draw).toMatch(/if \(o\.solo && fin\.estado === "en-el-momento"\) \{\s*espera\.vueltas = Math\.max\(0, espera\.vueltas - 1\);\s*programarElReintento\(g\);/);
     expect(draw).not.toContain("drawOnChain(");
     // Y el celular sí lo espera: así queda detrás de la sala.
     expect(reglaDelShow(true).esperaLoGrabado).toBe(true);

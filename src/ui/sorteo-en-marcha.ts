@@ -10,6 +10,22 @@
 
 let sello: object | null = null;
 
+/** Quienes quieren saber cuándo cambia la marca (`alCambiarLaMarcha`). */
+const oyentes = new Set<() => void>();
+
+/**
+ * Avisa cada vez que la marca cambia: el aviso del sorteo de antes (`draw.ts`) se esconde cuando arranca otro sorteo y
+ * vuelve cuando termina, sin mirar la marca a cada rato. Devuelve con qué dejar de oír.
+ */
+export function alCambiarLaMarcha(fn: () => void): () => void {
+  oyentes.add(fn);
+  return () => void oyentes.delete(fn);
+}
+
+function avisar(): void {
+  for (const fn of [...oyentes]) fn();
+}
+
 /** El aviso de que un sorteo arrancó: lo que mira si la página está sorteando lo vuelve a mirar en el acto (`wallet-ui.ts`). */
 export const AVISO_EN_MARCHA = "tinkazo:en-marcha";
 
@@ -22,10 +38,13 @@ export function sorteoEnMarcha(de?: object | null): boolean {
 /** El sorteo de este sello arrancó. */
 export function marcarEnMarcha(de: object): void {
   sello = de;
+  avisar();
   if (typeof document !== "undefined") document.dispatchEvent(new Event(AVISO_EN_MARCHA));
 }
 
 /** El sorteo de este sello ya llegó al show, o no siguió. Si la marca es de otro sello, no la toca. */
 export function soltarLaMarcha(de: object): void {
-  if (sello === de) sello = null;
+  if (sello !== de) return;
+  sello = null;
+  avisar();
 }

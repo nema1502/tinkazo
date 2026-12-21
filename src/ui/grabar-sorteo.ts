@@ -3,7 +3,7 @@ import { anotarSelladoConLlave, esCuentaDeContrato, seSelloConLaLlave as anotado
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
 import { drawOnChain, existenciaDelSorteo, readDraw, type AnchorStep } from "./anchor";
 import { unaGrabacionALaVez } from "./grabacion-en-curso";
-import { fichaDelIntento, type FichaDelIntento } from "./marca-del-camino";
+import { fichaDelIntento, pudoQuedarEnElAire, type FichaDelIntento } from "./marca-del-camino";
 // Estático, como en los demás que lo leen: detrás del literal de la bandera el armado lo borra. Bajado con `import()`, quedaba como un
 // trozo propio también sin la bandera, y la herramienta lo precargaba.
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
@@ -38,6 +38,22 @@ export interface PedidoDeGrabacion {
   alReintentar?: (proximo: number, total: number, e: unknown) => void;
   ahora?: () => number;
   dormir?: (ms: number) => Promise<void>;
+  /**
+   * Si se puede seguir: se mira antes de pedirle el sorteo al servicio, al empezar cada intento de mandarlo y, dentro del
+   * intento, justo antes de pedir la firma (`antesDeFirmar`, en `anchor.ts`). Si dice que no, el intento termina ahí sin
+   * mandar nada, con `SeFrenoPorOtroSorteo`. Lo usa el aviso del sorteo de antes (`draw.ts`): lo que pidió no se cruza con
+   * el momento de otro sorteo (docs/ux.md, principio 9). Una firma ya pedida no se retira, y un envío que ya salió no se
+   * corta.
+   */
+  seguir?: () => boolean;
+}
+
+/** El intento se frenó antes de mandar nada, porque `seguir` dijo que no (arrancó otro sorteo). No se vuelve a probar solo. */
+export class SeFrenoPorOtroSorteo extends Error {
+  constructor() {
+    super("frenado-por-otro-sorteo");
+    this.name = "SeFrenoPorOtroSorteo";
+  }
 }
 
 /** Los mismos puestos y en el mismo orden: el orden es el de los premios. */
@@ -211,6 +227,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   const falta = msHasta(arranqueDelShow(p.round).grabable, (p.ahora ?? ahoraDeLaRondaMs)());
   if (falta > 0) await dormir(falta);
   const [{ decompressG1 }, { sortearConReintentos, sorteoReintentable }] = await Promise.all([import("../protocol/drand"), import("./sorteo-seguro")]);
+  if (p.seguir && !p.seguir()) return { estado: "fallo", error: new SeFrenoPorOtroSorteo() };
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque). Una lista sellada con la llave la graba
   // solo el servicio cuando grabaría la cuenta del proveedor: nunca el camino de siempre, que le contestaría que no y gastaría una
   // firma (`llave-grabar.ts`). Si lo de la llave no baja, una lista suya no se graba por el camino de siempre: se dice como
@@ -285,8 +302,22 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   const intentos: FichaDelIntento[] = [];
   const pudoMandar = (): boolean => intentos.some((i) => i.tiene());
   const alPasoDeSiempre = p.alPaso ?? (() => undefined);
-  const fin = await sortearConReintentos<{ winners: number[]; randomness: string; txHash?: string }>({
+  // Un intento que ya empezó también mira `seguir`, con la transacción armada y justo antes de pedir la firma: entre el
+  // principio del intento y la firma hay varias esperas de la red, y en ese rato pudo arrancar otro sorteo.
+  const seguir = p.seguir;
+  const antesDeFirmar = seguir
+    ? {
+        antesDeFirmar: (): void => {
+          if (!seguir()) throw new SeFrenoPorOtroSorteo();
+        },
+      }
+    : {};
+  // Lo último que pudo dejar una transacción en el aire. Si después el sorteo se frena por otro, lo que pasó es esto: frenarse no
+  // lo borra, y quien graba no vuelve a ofrecer el sorteo como si nunca se hubiera mandado nada.
+  const pudoQuedar: { error?: unknown; hay: boolean } = { hay: false };
+  const conReintentos = await sortearConReintentos<{ winners: number[]; randomness: string; txHash?: string }>({
     intentar: async () => {
+      if (p.seguir && !p.seguir()) throw new SeFrenoPorOtroSorteo();
       if (esperandoAlServicio) throw esperandoAlServicio;
       // Sin la bandera no hay llave: con el literal acá, el armado borra también esta pregunta. Si la red no contesta, es una falla de
       // la red como las demás y se vuelve a intentar: nunca se pide la firma sin saberlo.
@@ -310,10 +341,11 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
                 alPasoDeSiempre(step, detail);
               }
             : alPasoDeSiempre,
-          { pagarConMiCuenta: !!p.pagarConMiCuenta, ...(ficha ? { alMandar: ficha.alMandar } : {}) },
+          { pagarConMiCuenta: !!p.pagarConMiCuenta, ...(ficha ? { alMandar: ficha.alMandar } : {}), ...antesDeFirmar },
         );
       } catch (e) {
         ficha?.alFallar(e);
+        if (!(e instanceof SeFrenoPorOtroSorteo) && pudoQuedarEnElAire(e)) Object.assign(pudoQuedar, { hay: true, error: e });
         if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esSoloPorServicio(e)) quienSello = "la-llave";
         if (reservaPosible && esTopeDeSorteos(e)) esperandoAlServicio = e;
         throw e;
@@ -323,6 +355,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     // Si ya se sabe que es de la llave (lo dijo la cadena, o el portero), este camino termina acá: otro intento le pediría a la cuenta
     // del proveedor una firma que no sirve. Lo graba el servicio, más abajo.
     reintentable: (e) =>
+      !(e instanceof SeFrenoPorOtroSorteo) &&
       !((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && quienSello === "la-llave") &&
       ((esperandoAlServicio !== null && e === esperandoAlServicio) || sorteoReintentable(e)),
     alReintentar: p.alReintentar ?? (() => undefined),
@@ -330,6 +363,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     ...(yaGastadoMs !== undefined ? { yaGastadoMs } : {}),
     dormir,
   });
+  const fin = !conReintentos.ok && conReintentos.error instanceof SeFrenoPorOtroSorteo && pudoQuedar.hay ? { ok: false as const, error: pudoQuedar.error } : conReintentos;
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && !fin.ok && (quienSello as string) === "la-llave") {
     // La cadena, o el portero, dijeron que es de la llave: queda anotado y lo graba el servicio, sin pedir ninguna firma más.
     await anotarQueEsDeLaLlave(p.raffleId);

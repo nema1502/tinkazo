@@ -108,6 +108,12 @@ export interface OpcionesDeSello {
    * pueda estar en la red.
    */
   alMandar?: () => void;
+  /**
+   * Solo el sorteo: lo último antes de pedir la firma, con la transacción ya armada. Si lanza, no se pide la firma ni se
+   * manda nada, y sale ese error. Lo usa el aviso del sorteo de antes (`draw.ts`, por `grabar-sorteo.ts`): si mientras se
+   * armaba arrancó otro sorteo, la billetera no se abre encima (docs/ux.md, principio 9).
+   */
+  antesDeFirmar?: () => void;
 }
 
 /**
@@ -551,8 +557,12 @@ export const TOPE_DE_LA_CARGA_MS = 45_000;
  * y la persona ve el error de falta de saldo, tal cual.
  *
  * Con otra wallet no cambia nada.
+ *
+ * `frenar` es el `antesDeFirmar` de quien graba el sorteo: se mira antes de decir que se prepara la cuenta y antes de la caja
+ * de fondos. Si lanza, no se carga nada ni sale nada, y sale ese error. La carga y sus esperas pueden durar varios segundos,
+ * y en ese rato pudo arrancar otro sorteo: nada de esto sale encima (docs/ux.md, principio 9).
  */
-async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<T> {
+async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep, frenar?: () => void): Promise<T> {
   const [w, { submitsItself }, contrato] = await Promise.all([
     import("../stellar/wallet-lite"),
     import("../stellar/wallet-pollar"),
@@ -586,6 +596,7 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
       hayGrifo: grifoDisponible() && !reciente,
       sinSaldo: contrato.esSinSaldo,
       avisar: () => {
+        frenar?.();
         console.warn("[tinkazo] la cuenta no tiene con qué pagar la comisión: se la carga con el grifo y se reintenta una vez");
         onStep("funding");
       },
@@ -609,6 +620,7 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep): Promise<
         // (quien entra con Google o con un correo nunca ve una caja que le pide
         // XLM), y con `?grifo=0` quien prueba quiere ver el error y nada más.
         if (!hayAyudaDeFondos(network.name, grifoApagado)) return;
+        frenar?.();
         if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("tinkazo:sin-fondos", { detail: { address } }));
       },
     });
@@ -658,7 +670,7 @@ export function drawOnChain(
   if (sinGrabar()) return Promise.reject(new Error(SIN_GRABAR));
   pagaLaPersona = !!opciones.pagarConMiCuenta;
   const envio = { empezo: false };
-  return conFondos(() => sortear(raffleId, signature96, onStep, opciones, envio), onStep).catch(async (e: unknown) => {
+  return conFondos(() => sortear(raffleId, signature96, onStep, opciones, envio), onStep, opciones.antesDeFirmar).catch(async (e: unknown) => {
     if (!envio.empezo) {
       try {
         (await sdk()).anotarEntrega(e, false);
@@ -689,14 +701,28 @@ async function sortearEnUnRpc(raffleId: bigint, signature96: Uint8Array, onStep:
     ),
   );
   await vencerEnHora(tx, ahoraEnLaRed() + vida);
-  onStep("signing", await costoVisible(tx));
+  const costo = await costoVisible(tx);
+  // Quien graba lo puede frenar acá, después de cada espera y antes de la firma (`antesDeFirmar`).
+  opciones.antesDeFirmar?.();
+  onStep("signing", costo);
 
   // Desde acá, lo que falla lo anota quien manda: si la transacción pudo llegar a la red o no.
   envio.empezo = true;
-  const delegated = await submitElsewhere(tx, onStep, SIN_RED_SORTEO_MS, undefined, { pagarConMiCuenta: !!opciones.pagarConMiCuenta, ...(opciones.alMandar ? { alMandar: opciones.alMandar } : {}) });
+  // Entre acá y la firma todavía hay esperas (el acceso, quién paga, cargar la billetera): quien graba lo vuelve a mirar justo
+  // antes de cada pedido de firma, también con la billetera propia.
+  const delegated = await submitElsewhere(tx, onStep, SIN_RED_SORTEO_MS, undefined, {
+    pagarConMiCuenta: !!opciones.pagarConMiCuenta,
+    ...(opciones.alMandar ? { alMandar: opciones.alMandar } : {}),
+    ...(opciones.antesDeFirmar ? { antesDePedirLaFirma: opciones.antesDeFirmar } : {}),
+  });
   if (delegated) {
     const d = unwrap<{ winners: number[]; randomness: Uint8Array }>(delegated.value);
     return { winners: [...d.winners], randomness: toHex(d.randomness), txHash: delegated.hash };
+  }
+  try {
+    opciones.antesDeFirmar?.();
+  } catch (e) {
+    throw anotarEntrega(e, false);
   }
 
   const { hash, desenlace } = await firmarYConfirmar(tx, onStep, SIN_RED_SORTEO_MS);

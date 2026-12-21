@@ -661,6 +661,12 @@ export interface ParaGrabar {
   alSeguir?: () => void;
   /** Al abrirse el paso (soltar lo que pidió el toque de antes). */
   alAbrir?: () => void;
+  /**
+   * Si se puede abrir todavía: se mira cuando ya bajó lo que el paso necesita, justo antes de abrirlo. Si dice que no, no se
+   * abre ni se avisa nada, y devuelve `false`. Lo usa el aviso del sorteo de antes (`draw.ts`): si en ese rato arrancó otro
+   * sorteo, el paso no se abre encima (docs/ux.md, principio 9).
+   */
+  sigue?: () => boolean;
 }
 
 /**
@@ -814,11 +820,16 @@ export async function abrirDesdeTusDolares(): Promise<boolean> {
 /**
  * El sello o el sorteo fallaron por la cuenta (falta protegerla, confirmar este navegador, activarla o el acceso al modo
  * Oficial): el paso. Con `cupon: "escribir"` («Usar un cupón» de la ventana «Se te acabaron»), abre en el campo del cupón.
+ * Con `sigue`, como en `ParaGrabar`: si dice que no cuando ya bajó, no se abre.
  */
-export async function abrirParaElError(para: "sello" | "sorteo", volverA: HTMLElement | null, o: Pick<OpcionesDelPaso, "cupon"> = {}): Promise<boolean> {
+export async function abrirParaElError(
+  para: "sello" | "sorteo",
+  volverA: HTMLElement | null,
+  o: Pick<OpcionesDelPaso, "cupon"> & Pick<ParaGrabar, "sigue"> = {},
+): Promise<boolean> {
   if (!aplica()) return false;
   soltarLaMarca();
-  return abrirPaso(para, { volverA, ...(o.cupon ? { cupon: o.cupon } : {}), ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
+  return abrirPaso(para, { volverA, ...(o.cupon ? { cupon: o.cupon } : {}), ...(o.sigue ? { sigue: o.sigue } : {}), ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
 }
 
 /**

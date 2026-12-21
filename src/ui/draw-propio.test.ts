@@ -82,8 +82,9 @@ describe("sortear con el servicio que paga caído", () => {
     await prepararEstado();
     const { draw } = await import("./draw");
     await draw();
-    // El primer intento va como siempre (con el patrocinio), y la segunda salida está en el mensaje.
-    expect(h.drawOnChain.mock.calls[0]?.[3]).toEqual({ pagarConMiCuenta: false });
+    // El primer intento va como siempre (con el patrocinio), y la segunda salida está en el mensaje. Lleva también el freno de
+    // antes de la firma por si el sorteo sale de pantalla y arranca otro (issue 690).
+    expect(h.drawOnChain.mock.calls[0]?.[3]).toMatchObject({ pagarConMiCuenta: false });
     const boton = document.getElementById("draw-propio") as HTMLButtonElement | null;
     expect(boton).not.toBeNull();
     expect(document.getElementById("draw-status")?.contains(boton)).toBe(true);
@@ -93,7 +94,7 @@ describe("sortear con el servicio que paga caído", () => {
     expect(document.getElementById("btn-draw")?.dataset.i).not.toBe("sortearPropio");
     boton?.click();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(2));
-    expect(h.drawOnChain.mock.calls[1]?.[3]).toEqual({ pagarConMiCuenta: true });
+    expect(h.drawOnChain.mock.calls[1]?.[3]).toMatchObject({ pagarConMiCuenta: true });
   });
 
   it("reintentar con el botón de siempre vuelve al patrocinio: lo elegido no se hereda", async () => {
@@ -105,7 +106,7 @@ describe("sortear con el servicio que paga caído", () => {
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(2));
     await new Promise((r) => setTimeout(r, 0));
     await draw();
-    expect(h.drawOnChain.mock.calls[2]?.[3]).toEqual({ pagarConMiCuenta: false });
+    expect(h.drawOnChain.mock.calls[2]?.[3]).toMatchObject({ pagarConMiCuenta: false });
   });
 
   it("un error que no es del servicio que paga no ofrece nada", async () => {

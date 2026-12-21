@@ -357,14 +357,15 @@ export interface SubmittingWallet extends WalletAdapter {
   readonly submitsItself: true;
   /**
    * Firma y envía en un solo paso. Devuelve el hash de la transacción. `antesDeFirmar` corre justo antes de firmar, ya
-   * pasada la puerta del premio (que puede demorar): si lanza, no se firma.
+   * pasada la puerta del premio (que puede demorar): si lanza, no se firma. `justoAntesDeAbrir` corre después de todas las
+   * esperas de esta billetera, lo último antes de pedir la firma: si lanza, no se pide nada.
    */
-  signAndSubmit(xdr: string, antesDeFirmar?: () => void): Promise<string>;
+  signAndSubmit(xdr: string, antesDeFirmar?: () => void, justoAntesDeAbrir?: () => void): Promise<string>;
   /**
    * Solo firma, sin pedirle a Pollar que patrocine la comisión: la paga la cuenta de la
-   * persona y la transacción la manda quien la pidió. Devuelve el XDR firmado.
+   * persona y la transacción la manda quien la pidió. Devuelve el XDR firmado. `justoAntesDeAbrir`, como en `signAndSubmit`.
    */
-  signUnsponsored?(xdr: string): Promise<string>;
+  signUnsponsored?(xdr: string, justoAntesDeAbrir?: () => void): Promise<string>;
   /** Paga la orden de un paquete con el saldo de la cuenta (`pagarOrden` de `PollarWallet`). Nunca lanza. */
   pagarOrden?(p: Omit<PagoPedido, "cuenta">): Promise<ResultadoDelPagoConSaldo>;
   /** Si el navegador vota a mano lo que armó la página (`votaPorContenido` de `PollarWallet`, issue 180). */
@@ -2157,13 +2158,17 @@ class PollarWallet implements SubmittingWallet {
    *
    * `antesDeFirmar` corre solo si la puerta del premio corrió, justo después de ella y antes de firmar: el sello lo usa para
    * no firmar una ronda que la lectura de la red dejó sin margen. Si lanza, no se firma nada.
+   * `justoAntesDeAbrir` corre siempre, después de todas las esperas de acá (armar el cliente, la puerta del premio, lo
+   * permitido) y antes de pedir la firma: si lanza, no se pide nada. Lo usa el sorteo que se guarda desde el aviso del sorteo
+   * de antes (`draw.ts`): si mientras esta billetera esperaba arrancó otro sorteo, no se abre nada encima (docs/ux.md,
+   * principio 9).
    * `pago` dice que la firma es de un pago que ya pasó su regla (`#pagarConLaCuenta`): solo así un pago entra en la lista de
    * lo permitido, y solo con el voto a mano. Sin el voto a mano, un pago no se firma nunca por acá.
    */
   async #firmando<T>(
     xdr: string,
     firmar: (client: PollarClient) => Promise<T>,
-    o: { testigo?: boolean; intencion?: IntencionDeFirma; antesDeFirmar?: () => void; pago?: FormaDelPago } = {},
+    o: { testigo?: boolean; intencion?: IntencionDeFirma; antesDeFirmar?: () => void; justoAntesDeAbrir?: () => void; pago?: FormaDelPago } = {},
   ): Promise<T> {
     const client = await this.#ensureClient();
     const aMano = this.#aMano;
@@ -2178,6 +2183,8 @@ class PollarWallet implements SubmittingWallet {
       o.antesDeFirmar?.();
     }
     if (aMano) await this.#antesDelVoto(client, xdr, o.intencion, o.pago);
+    // Ya no hay más esperas de esta billetera: lo último antes de pedir la firma.
+    o.justoAntesDeAbrir?.();
     // Sin el voto a mano, en la red principal el kit vota solo la co-firma: el testigo anota si lo votado fue lo armado
     // (riesgo aceptado, docs/architecture.md). Solo mira, después de firmar. El pago con el saldo no lo usa: lo firmado se
     // revisa entero antes de mandarlo (`pagarOrden`). Con el voto a mano no hace falta: la regla anota antes de votar.
@@ -3052,8 +3059,8 @@ class PollarWallet implements SubmittingWallet {
     throw new Error("pollar-submits-itself");
   }
 
-  async signAndSubmit(xdr: string, antesDeFirmar?: () => void): Promise<string> {
-    const opciones = { intencion: "sign_and_send" as const, ...(antesDeFirmar ? { antesDeFirmar } : {}) };
+  async signAndSubmit(xdr: string, antesDeFirmar?: () => void, justoAntesDeAbrir?: () => void): Promise<string> {
+    const opciones = { intencion: "sign_and_send" as const, ...(antesDeFirmar ? { antesDeFirmar } : {}), ...(justoAntesDeAbrir ? { justoAntesDeAbrir } : {}) };
     const outcome = (await this.#firmando(xdr, (client) => client.signAndSubmitTx(xdr), opciones)) as ResultadoDeEnvio;
     // Una co-firma pendiente sigue viva en el SDK: la transacción puede entrar después. No es un fallo ni se reintenta a ciegas.
     if (outcome.status === "cosign_pending") {
@@ -3065,9 +3072,9 @@ class PollarWallet implements SubmittingWallet {
     return outcome.hash;
   }
 
-  async signUnsponsored(xdr: string): Promise<string> {
+  async signUnsponsored(xdr: string, justoAntesDeAbrir?: () => void): Promise<string> {
     const firmar = (client: PollarClient): Promise<unknown> => client.signTx(xdr, { skipSponsorship: true });
-    const outcome = (await this.#firmando(xdr, firmar, { intencion: "sign" })) as { status?: string; signedXdr?: string } & ResultadoDeEnvio;
+    const outcome = (await this.#firmando(xdr, firmar, { intencion: "sign", ...(justoAntesDeAbrir ? { justoAntesDeAbrir } : {}) })) as { status?: string; signedXdr?: string } & ResultadoDeEnvio;
     // Con la cuenta de Turnkey en mainnet, firmar sin enviar también puede quedar en co-firma pendiente. Es lo mismo que
     // en `signAndSubmit`: sigue viva en el SDK, no es un fallo cualquiera ni se reintenta a ciegas (cada reintento apilaría
     // otra solicitud sin atender).

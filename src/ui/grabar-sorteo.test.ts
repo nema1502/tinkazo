@@ -111,6 +111,27 @@ describe("grabar el sorteo aparte del show", () => {
     expect(h.drawOnChain).toHaveBeenCalledTimes(2);
   });
 
+  it("si arranca otro sorteo después de un envío que pudo llegar, dice eso que pasó: no que no se mandó nada", async () => {
+    const sinConfirmar = new Error("sin-confirmar");
+    h.drawOnChain.mockRejectedValueOnce(sinConfirmar);
+    let veces = 0;
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    // Deja seguir al empezar y en el primer intento. En el segundo ya arrancó otro sorteo.
+    const fin = await grabarElSorteo({ ...base, ahora: () => (roundTime(R) + 60) * 1000, dormir: async () => undefined, seguir: () => ++veces <= 2 });
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    expect(fin).toEqual({ estado: "fallo", error: sinConfirmar });
+  });
+
+  it("si el envío anterior no salió, frenarse por otro sorteo es lo que se dice", async () => {
+    const noSalio = Object.defineProperty(new Error("la red no contestó"), "entregado", { value: false });
+    h.drawOnChain.mockRejectedValueOnce(noSalio);
+    let veces = 0;
+    const { grabarElSorteo, SeFrenoPorOtroSorteo } = await import("./grabar-sorteo");
+    const fin = await grabarElSorteo({ ...base, ahora: () => (roundTime(R) + 60) * 1000, dormir: async () => undefined, seguir: () => ++veces <= 2 });
+    expect(fin.estado).toBe("fallo");
+    expect(fin.estado === "fallo" && fin.error instanceof SeFrenoPorOtroSorteo).toBe(true);
+  });
+
   it("compara los puestos en orden: el orden es el de los premios", async () => {
     const { mismosGanadores } = await import("./grabar-sorteo");
     expect(mismosGanadores([1, 2], [1, 2])).toBe(true);

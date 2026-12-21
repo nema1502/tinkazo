@@ -205,7 +205,7 @@ async function mandarYConfirmar(firmada: NonNullable<TxArmada["signed"]>, onStep
 
 /** La billetera que firma sin patrocinio, y si vota a mano lo que armó la página (issue 180). */
 interface BilleteraQueFirma {
-  signUnsponsored?: (xdr: string) => Promise<string>;
+  signUnsponsored?: (xdr: string, justoAntesDeAbrir?: () => void) => Promise<string>;
   votaPorContenido?: () => boolean;
 }
 
@@ -220,14 +220,15 @@ interface BilleteraQueFirma {
  */
 type Firmada = NonNullable<TxArmada["signed"]> & { timeBounds?: { maxTime?: string | number }; toXDR(): string };
 
-async function firmarSinPatrocinio(tx: TxArmada, wallet: BilleteraQueFirma): Promise<Firmada> {
+async function firmarSinPatrocinio(tx: TxArmada, wallet: BilleteraQueFirma, justoAntesDeAbrir?: () => void): Promise<Firmada> {
   if (!wallet.signUnsponsored) throw new Error("pollar-sin-pago-propio");
   const conLaRegla = wallet.votaPorContenido?.() === true;
   if (conLaRegla && !tx.built) {
     console.warn("[tinkazo] co-firma no votada: sin-armada");
     throw new Error((await import("../stellar/cofirma-regla")).COFIRMA_DISTINTA);
   }
-  const firmado = await wallet.signUnsponsored(tx.toXDR());
+  // `justoAntesDeAbrir` corre dentro de la billetera, después de sus esperas (`signUnsponsored`).
+  const firmado = await (justoAntesDeAbrir ? wallet.signUnsponsored(tx.toXDR(), justoAntesDeAbrir) : wallet.signUnsponsored(tx.toXDR()));
   const { TransactionBuilder } = await import("@stellar/stellar-sdk");
   const leida = TransactionBuilder.fromXDR(firmado, network.networkPassphrase);
   // Un fee-bump quiere decir que Pollar patrocinó igual: no es lo que se pidió.
@@ -314,6 +315,12 @@ async function pollarNoSabe(e: unknown): Promise<boolean> {
  * `antesDeFirmar` es lo mismo para el camino en que paga Pollar y firma y manda de una vez: corre dentro de la billetera, tras
  * la puerta del premio y antes de firmar, porque la lectura de la red de esa puerta gasta margen de la ronda.
  *
+ * `antesDePedirLaFirma` corre justo antes de cada pedido de firma de este camino, después de todas sus esperas de la red (el
+ * acceso, quién paga), y otra vez dentro de la billetera, después de las esperas propias de ella (armar su cliente, la puerta
+ * del premio, lo permitido). Si lanza, no se pide nada y sale ese error, sin nada en el aire. Lo usa el sorteo que se guarda
+ * desde el aviso del sorteo de antes (`draw.ts`): si en ese rato arrancó otro sorteo, nada se abre encima (docs/ux.md,
+ * principio 9).
+ *
  * Todo error que sale de acá dice si la transacción firmada pudo llegar a la red (`anotarEntrega`): con eso la grabación del
  * sorteo sabe si un envío puede seguir vivo, y no lo infiere de los pasos de la pantalla.
  */
@@ -331,8 +338,30 @@ interface OpcionesDeEntrega {
   yaVolvioAPreguntar?: boolean;
   antesDeMandar?: () => void;
   antesDeFirmar?: () => void;
+  antesDePedirLaFirma?: () => void;
   /** Justo antes de que Pollar firme y mande de una vez: un gancho, no un paso de pantalla (lo usa la ficha del sorteo). */
   alMandar?: () => void;
+}
+
+/**
+ * `antesDePedirLaFirma`, con la marca de si frenó: lo que frenó antes de pedir la firma no mandó nada, aunque la billetera lo
+ * devuelva como un error que no conoce (`pollarNoSabe`) o como una co-firma que no se sabe cómo terminó.
+ */
+function elFrenoDeLaFirma(o: OpcionesDeEntrega): { justoAntes?: () => void; frenado: () => boolean } {
+  const antes = o.antesDePedirLaFirma;
+  let freno = false;
+  if (!antes) return { frenado: () => false };
+  return {
+    justoAntes: () => {
+      try {
+        antes();
+      } catch (e) {
+        freno = true;
+        throw e;
+      }
+    },
+    frenado: () => freno,
+  };
 }
 
 async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento: IntentoDeSello | undefined, opciones: OpcionesDeEntrega, entrega: Entrega): Promise<{ hash: string; value: unknown } | null> {
@@ -372,14 +401,16 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
   /** El portero dijo 503 y, al volver a preguntar, ahora rige Pollar. */
   let cambioDeDueno = false;
   let topeEnvioMs: number | undefined;
+  const freno = elFrenoDeLaFirma(opciones);
   if (opciones.pagarConMiCuenta) {
     // Pollar solo firma (sin patrocinio) y la manda esta capa: la misma transacción las veces que haga
     // falta, con el mismo hash. Un fallo al firmar es antes de mandar nada: no hay nada en el aire.
     let firmada: Firmada;
+    freno.justoAntes?.();
     try {
-      firmada = await firmarSinPatrocinio(tx, wallet);
+      firmada = await firmarSinPatrocinio(tx, wallet, freno.justoAntes);
     } catch (e) {
-      throw anotarEntrega(e, await esPendiente(e));
+      throw anotarEntrega(e, !freno.frenado() && (await esPendiente(e)));
     }
     hash = toHex(firmada.hash());
     venceEn = Number(firmada.timeBounds?.maxTime) || venceEn;
@@ -395,9 +426,11 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
       // contesta lo mismo para el mismo hash).
       const conVoto = wallet.votaPorContenido?.() === true;
       let firmada: Firmada;
+      freno.justoAntes?.();
       try {
-        firmada = await firmarSinPatrocinio(tx, wallet);
+        firmada = await firmarSinPatrocinio(tx, wallet, freno.justoAntes);
       } catch (e) {
+        if (freno.frenado()) throw anotarEntrega(e, false);
         // Con el voto por contenido, un voto que no se sabe cómo terminó es un sello incierto: antes de armar otro se
         // averigua en la red, con el hash de la armada. Sin el voto a mano, como siempre.
         const pendiente = await esPendiente(e);
@@ -458,10 +491,12 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
       // Pollar firma y manda en una sola llamada y no emite ningún paso mientras corre: quien marca el sorteo
       // (`grabar-sorteo.ts`) pone su ficha con este gancho, que no es un paso de pantalla, antes de que la transacción pueda estar
       // en la red. Si no salió nada, el error lo dice (`entregado` en `false`) y esa ficha se quita.
+      freno.justoAntes?.();
       opciones.alMandar?.();
       try {
-        hash = (await patrocinador.mandar(tx.toXDR(), opciones.antesDeFirmar)).hash;
+        hash = (await (freno.justoAntes ? patrocinador.mandar(tx.toXDR(), opciones.antesDeFirmar, freno.justoAntes) : patrocinador.mandar(tx.toXDR(), opciones.antesDeFirmar))).hash;
       } catch (e) {
+        if (freno.frenado()) throw anotarEntrega(e, false);
         // Pollar firma y manda de una vez: si no sabe si la mandó, pudo llegar. Lo demás (la puerta del premio, una firma que
         // no se aprobó, sin saldo, la secuencia) es la respuesta de que no salió.
         const noSabe = await pollarNoSabe(e);

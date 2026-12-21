@@ -1311,6 +1311,33 @@ describe("el sorteo (drawOnChain) se ayuda igual que el sellado", () => {
     expect(eventos).toEqual([]);
   });
 
+  it("quien lo graba lo puede frenar justo antes de la firma: no se pide ni se manda nada, y sale su error", async () => {
+    const enviar = vi.fn(async () => "cafe");
+    h.wallet = pollar(enviar);
+    const { drawOnChain } = await import("./anchor");
+    const pasos: AnchorStep[] = [];
+    const frenado = new Error("frenado");
+    const antesDeFirmar = vi.fn(() => {
+      throw frenado;
+    });
+    const error = await drawOnChain(5n, new Uint8Array(96), (p) => void pasos.push(p), { antesDeFirmar }).catch((e: unknown) => e);
+    expect(error).toBe(frenado);
+    expect(antesDeFirmar).toHaveBeenCalledTimes(1);
+    expect(h.draw).toHaveBeenCalledTimes(1);
+    expect(enviar).not.toHaveBeenCalled();
+    expect(pasos).toEqual(["simulating"]);
+  });
+
+  it("si quien lo graba lo deja seguir, se firma como siempre", async () => {
+    h.wallet = pollar(vi.fn(async () => "cafe"));
+    const { drawOnChain } = await import("./anchor");
+    const antesDeFirmar = vi.fn();
+    const r = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar });
+    expect(r.winners.map(Number)).toEqual([1, 2]);
+    // Una vez con la transacción armada y otra justo antes de pedirle la firma a Pollar, después de elegir quién paga.
+    expect(antesDeFirmar).toHaveBeenCalledTimes(2);
+  });
+
   it("si Pollar paga la comisión, sale a la primera: sin grifo, sin 'preparando' y sin caja de fondos", async () => {
     h.wallet = pollar(vi.fn(async () => "cafe"));
     const { pasos, r } = await sortear();
@@ -2066,6 +2093,239 @@ describe("el reloj del aparato corrido (issue 529)", () => {
     // Con la hora sabida, la causa es otra: el mensaje de siempre.
     await relojCorrido(0);
     expect(await anchorErrorText(cerca, "sello")).toBe("El sello tardó más de lo previsto. Tocá Sellar otra vez.");
+  });
+});
+
+describe("el sorteo que se frena antes de la firma: después de la última espera de la red, no antes", () => {
+  const entregado = (e: unknown): unknown => (e && typeof e === "object" ? (e as { entregado?: unknown }).entregado : undefined);
+  beforeEach(() => h.getTx.mockImplementation(async () => resultadoDelSorteo()));
+
+  /** Deja seguir la primera vez y frena desde la segunda: el sorteo siguiente arrancó mientras se esperaba a la red. */
+  function frenaDesdeLaSegunda(frenado: Error) {
+    let veces = 0;
+    return vi.fn((): void => {
+      veces++;
+      if (veces > 1) throw frenado;
+    });
+  }
+
+  it("en la red principal, con el portero: si arranca otro sorteo mientras se mira el acceso, no se pide la firma", async () => {
+    h.red.name = "mainnet";
+    h.red.friendbotUrl = null;
+    const f = porteroDeMentira("portero");
+    const { wallet, firmar, deshacer } = pollarParaElPortero();
+    try {
+      await import("@stellar/stellar-sdk");
+      h.wallet = wallet;
+      const { drawOnChain } = await import("./anchor");
+      const frenado = new Error("frenado");
+      const antesDeFirmar = frenaDesdeLaSegunda(frenado);
+      const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar }).catch((e: unknown) => e);
+      expect(error).toBe(frenado);
+      expect(antesDeFirmar.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(firmar).not.toHaveBeenCalled();
+      expect(pagosAlPortero(f)).toHaveLength(0);
+      expect(entregado(error)).toBe(false);
+    } finally {
+      deshacer();
+    }
+  });
+
+  it("con Pollar que firma y manda de una vez: si arranca otro sorteo mientras se elige quién paga, no se le pide nada", async () => {
+    const enviar = vi.fn(async () => "cafe");
+    h.wallet = pollar(enviar);
+    const { drawOnChain } = await import("./anchor");
+    const frenado = new Error("frenado");
+    const antesDeFirmar = frenaDesdeLaSegunda(frenado);
+    const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar }).catch((e: unknown) => e);
+    expect(error).toBe(frenado);
+    expect(enviar).not.toHaveBeenCalled();
+    expect(entregado(error)).toBe(false);
+  });
+
+  it("con la billetera propia: si arranca otro sorteo mientras se prepara el envío, no se abre la billetera", async () => {
+    h.wallet = { kind: "external", address: DIR, signTransaction: vi.fn() };
+    const tx = txSimulada();
+    h.draw.mockImplementation(async () => tx);
+    const { drawOnChain } = await import("./anchor");
+    const frenado = new Error("frenado");
+    const antesDeFirmar = frenaDesdeLaSegunda(frenado);
+    const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar }).catch((e: unknown) => e);
+    expect(error).toBe(frenado);
+    expect(tx.sign).not.toHaveBeenCalled();
+    expect(entregado(error)).toBe(false);
+  });
+
+  /**
+   * Una billetera que tarda en su propia espera (armar lo suyo, leer la red): en ese rato arranca el sorteo siguiente
+   * (`arranca`), y recién después mira lo que le pasó quien graba justo antes de abrir, y abre.
+   */
+  function billeteraQueTarda(arranca: () => void) {
+    const abrio = vi.fn();
+    const esperar = async (justo?: () => void): Promise<void> => {
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+      arranca();
+      justo?.();
+      abrio();
+    };
+    const signAndSubmit = vi.fn(async (_xdr: string, _antes?: () => void, justo?: () => void) => {
+      await esperar(justo);
+      return "deadbeef";
+    });
+    const signUnsponsored = vi.fn(async (_xdr: string, justo?: () => void) => {
+      await esperar(justo);
+      return "FIRMADA";
+    });
+    return { abrio, signAndSubmit, signUnsponsored };
+  }
+
+  /** Frena desde que arrancó el sorteo siguiente. */
+  function frenaSiArranco(frenado: Error) {
+    const estado = { arranco: false };
+    const antesDeFirmar = vi.fn((): void => {
+      if (estado.arranco) throw frenado;
+    });
+    return { antesDeFirmar, arranca: () => void (estado.arranco = true) };
+  }
+
+  it("con Pollar que firma y manda de una vez: si arranca otro sorteo mientras la billetera espera lo suyo, no se abre", async () => {
+    const frenado = new Error("frenado");
+    const { antesDeFirmar, arranca } = frenaSiArranco(frenado);
+    const b = billeteraQueTarda(arranca);
+    h.wallet = { ...pollar(), signAndSubmit: b.signAndSubmit };
+    const { drawOnChain } = await import("./anchor");
+    const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar }).catch((e: unknown) => e);
+    expect(error).toBe(frenado);
+    expect(b.abrio).not.toHaveBeenCalled();
+    expect(entregado(error)).toBe(false);
+  });
+
+  it("en la red principal, con el portero: si arranca otro sorteo mientras la billetera espera lo suyo, no se abre ni se paga", async () => {
+    h.red.name = "mainnet";
+    h.red.friendbotUrl = null;
+    const f = porteroDeMentira("portero");
+    const frenado = new Error("frenado");
+    const { antesDeFirmar, arranca } = frenaSiArranco(frenado);
+    const b = billeteraQueTarda(arranca);
+    const { wallet, deshacer } = pollarParaElPortero(b.signUnsponsored);
+    try {
+      await import("@stellar/stellar-sdk");
+      h.wallet = wallet;
+      const { drawOnChain } = await import("./anchor");
+      const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar }).catch((e: unknown) => e);
+      expect(error).toBe(frenado);
+      expect(b.abrio).not.toHaveBeenCalled();
+      expect(pagosAlPortero(f)).toHaveLength(0);
+      expect(entregado(error)).toBe(false);
+    } finally {
+      deshacer();
+    }
+  });
+
+  it("pagando con la cuenta propia: si arranca otro sorteo mientras la billetera espera lo suyo, no se abre", async () => {
+    const frenado = new Error("frenado");
+    const { antesDeFirmar, arranca } = frenaSiArranco(frenado);
+    const b = billeteraQueTarda(arranca);
+    const { wallet, deshacer } = pollarParaElPortero(b.signUnsponsored);
+    try {
+      await import("@stellar/stellar-sdk");
+      h.wallet = wallet;
+      const { drawOnChain } = await import("./anchor");
+      const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar, pagarConMiCuenta: true }).catch((e: unknown) => e);
+      expect(error).toBe(frenado);
+      expect(b.signUnsponsored).toHaveBeenCalledTimes(1);
+      expect(b.abrio).not.toHaveBeenCalled();
+      expect(entregado(error)).toBe(false);
+    } finally {
+      deshacer();
+    }
+  });
+
+  it("el sello no cambia: sin quien lo frene, se firma como siempre", async () => {
+    h.wallet = pollar();
+    h.getTx.mockImplementation(async () => entro(nativeToScVal(7n, { type: "u64" })));
+    const { r } = await sellar();
+    expect(r?.txHash).toBe("deadbeef");
+  });
+});
+
+describe("la ayuda con los fondos no sale encima del sorteo siguiente", () => {
+  // Con Guardarlo ahora en el aviso del sorteo de antes, la carga del grifo y sus esperas pueden durar varios segundos: en ese
+  // rato la persona puede tocar Sellar o Sortear. La caja de fondos y su línea no salen encima (docs/ux.md, principio 9).
+  beforeEach(() => h.getTx.mockImplementation(async () => resultadoDelSorteo()));
+
+  /** Quien graba frena desde que arrancó el sorteo siguiente (`arranca`). */
+  function frenaSiArranco() {
+    const frenado = new Error("frenado");
+    const estado = { arranco: false };
+    const antesDeFirmar = vi.fn((): void => {
+      if (estado.arranco) throw frenado;
+    });
+    return { frenado, antesDeFirmar, arranca: () => void (estado.arranco = true) };
+  }
+
+  async function sortearCon(antesDeFirmar: () => void): Promise<{ pasos: AnchorStep[]; error: unknown }> {
+    const { drawOnChain } = await import("./anchor");
+    const pasos: AnchorStep[] = [];
+    const error = await drawOnChain(5n, new Uint8Array(96), (p) => void pasos.push(p), { antesDeFirmar }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    return { pasos, error };
+  }
+
+  it("si falta saldo y mientras se mandaba arrancó otro sorteo, no carga la cuenta, no dice que la prepara ni saca la caja", async () => {
+    const { frenado, antesDeFirmar, arranca } = frenaSiArranco();
+    h.wallet = pollar(
+      vi.fn(async () => {
+        arranca();
+        throw sinSaldo();
+      }),
+    );
+    const { pasos, error } = await sortearCon(antesDeFirmar);
+    expect(error).toBe(frenado);
+    expect(h.fundWithFriendbot).not.toHaveBeenCalled();
+    expect(pasos).not.toContain("funding");
+    expect(eventos).toEqual([]);
+  });
+
+  it("si el grifo no contesta y en ese rato arrancó otro sorteo, no saca la caja de fondos", async () => {
+    const { frenado, antesDeFirmar, arranca } = frenaSiArranco();
+    const enviar = vi.fn().mockRejectedValue(sinSaldo());
+    h.wallet = pollar(enviar);
+    h.fundWithFriendbot.mockImplementation(async () => {
+      arranca();
+      throw new Error("friendbot-failed");
+    });
+    const { error } = await sortearCon(antesDeFirmar);
+    expect(error).toBe(frenado);
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(eventos).toEqual([]);
+  });
+
+  it("si después de cargar sigue sin saldo y en ese rato arrancó otro sorteo, no saca la caja de fondos", async () => {
+    const { frenado, antesDeFirmar, arranca } = frenaSiArranco();
+    const enviar = vi
+      .fn()
+      .mockRejectedValueOnce(sinSaldo())
+      .mockImplementationOnce(async () => {
+        arranca();
+        throw sinSaldo();
+      });
+    h.wallet = pollar(enviar);
+    const { error } = await sortearCon(antesDeFirmar);
+    expect(error).toBe(frenado);
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
+    expect(eventos).toEqual([]);
+  });
+
+  it("sin otro sorteo, la caja de fondos sale como siempre", async () => {
+    h.fundWithFriendbot.mockRejectedValue(new Error("friendbot-failed"));
+    h.wallet = pollar(vi.fn().mockRejectedValue(sinSaldo()));
+    const { error } = await sortearCon(vi.fn());
+    expect((error as Error).message).toContain("txInsufficientBalance");
+    expect(eventos).toEqual(["tinkazo:sin-fondos"]);
   });
 });
 

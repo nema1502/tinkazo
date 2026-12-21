@@ -32,14 +32,19 @@ export async function pideProtegerLaCuenta(e: unknown): Promise<boolean> {
  *
  * `volverA` es el botón que sella o sortea: a esa altura ya está apagado y el foco cayó en la página, así que al cerrar el
  * paso hay que decirle a dónde volver.
+ *
+ * `sigue`: si se puede abrir todavía. Se mira cuando ya bajó lo que el paso necesita, antes de soltar la pantalla completa
+ * y otra vez justo antes de abrirlo. Si dice que no, no se suelta ni se abre nada y devuelve `false`. Lo usa el aviso del
+ * sorteo de antes (`draw.ts`): si en ese rato arrancó otro sorteo, nada se abre encima (docs/ux.md, principio 9).
  */
-export async function protegerLaCuenta(volverA?: HTMLElement | null, estadoId?: string): Promise<boolean> {
+export async function protegerLaCuenta(volverA?: HTMLElement | null, estadoId?: string, sigue?: () => boolean): Promise<boolean> {
   try {
     const para = estadoId === "draw-status" ? "sorteo" : "sello";
     const [{ soltarPantallaCompleta }, flujo] = await Promise.all([import("./pantalla-completa"), import("./cuenta-lista-flujo")]);
     if (!flujo.aplica()) return false;
+    if (sigue && !sigue()) return false;
     soltarPantallaCompleta();
-    return await flujo.abrirParaElError(para, volverA ?? null);
+    return await flujo.abrirParaElError(para, volverA ?? null, sigue ? { sigue } : {});
   } catch (e) {
     console.warn("[tinkazo] no se pudo abrir el paso de la cuenta", e);
     return false;
