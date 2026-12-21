@@ -38,13 +38,25 @@ beforeEach(() => {
 });
 
 /** El sorteo pendiente: sellado en el contrato de este sitio, con la ronda ya pasada y sin sortear todavía. */
-async function pendiente(cargar?: () => Promise<never>): Promise<{ ofrecer: () => Promise<void> }> {
+async function pendiente(cargar?: () => Promise<never>, esperas: readonly number[] = []): Promise<{ ofrecer: () => Promise<void> }> {
   await import("./i18n");
   const { offerToFinish } = await import("./verify");
   const { network } = await import("./stellar/config");
   const r = { veredicto: "pendiente", ronda: 1, ancla: { tipo: "oficial", contrato: { red: network.name, contractId: network.contractId } } };
   const proof = { id: "7", names: ["Ana", "Beto"] } as never;
-  return { ofrecer: () => (cargar ? offerToFinish(proof, r as never, cargar) : offerToFinish(proof, r as never)) };
+  // Sin esperas entre preguntas, salvo en las pruebas que miran justamente eso: así ninguna espera segundos reales.
+  const consulta = cargar ?? ((() => import("./stellar/wallet-lite")) as unknown as () => Promise<never>);
+  return { ofrecer: () => offerToFinish(proof, r as never, consulta, esperas) };
+}
+
+/** Una consulta que contesta lo que diga `varial` en cada pregunta, contándolas. */
+function consultaQue(varial: (vez: number) => boolean): { cargar: () => Promise<never>; preguntas: () => number } {
+  let veces = 0;
+  const cargar = (async () => ({
+    freighterInstalled: async () => varial(++veces),
+    guestAvailable: () => false,
+  })) as unknown as () => Promise<never>;
+  return { cargar, preguntas: () => veces };
 }
 
 async function ofrecer(): Promise<void> {
@@ -58,6 +70,22 @@ const misSorteos = (): HTMLAnchorElement | null => document.getElementById("fini
 const detalle = (): HTMLElement => document.getElementById("verdict-detail") as HTMLElement;
 
 describe("Finalizar el sorteo en el comprobante", () => {
+  it("si Varial tarda en contestar al abrir la página, se vuelve a preguntar y el botón aparece apenas contesta", async () => {
+    const c = consultaQue((vez) => vez > 1);
+    await (await pendiente(c.cargar, [0, 0])).ofrecer();
+    expect(c.preguntas()).toBe(2);
+    expect(boton().style.display).toBe("");
+    expect(nota().textContent).toBe("");
+  });
+
+  it("si después de volver a preguntar sigue sin poder, queda la línea de quien organizó", async () => {
+    const c = consultaQue(() => false);
+    await (await pendiente(c.cargar, [0, 0])).ofrecer();
+    expect(c.preguntas()).toBe(3);
+    expect(boton().style.display).toBe("none");
+    expect(nota().textContent).toBe(T.es.vFinishOrganiza);
+  });
+
   it("sin Varial y sin la cuenta de prueba no muestra el botón y dice que quien organizó lo termina", async () => {
     await ofrecer();
     expect(caja().style.display).toBe("flex");

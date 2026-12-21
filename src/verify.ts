@@ -838,10 +838,18 @@ export async function sePuedeTerminarAca(f: { varial: () => Promise<boolean>; pr
  * dice que quien organizó lo termina desde su Tinkazo, con la acción que lleva a Mis sorteos: un botón que siempre falla
  * no lleva a ningún lado (issue 588). `cargarLaConsulta` entra por parámetro para probar una carga que falla.
  */
+/**
+ * Cuánto se espera antes de volver a preguntar si este navegador puede terminarlo. La extensión puede tardar en contestar en los
+ * primeros segundos de una página recién abierta (por ejemplo al llegar por el QR), y un no por esa demora no puede dejar a
+ * quien la tiene sin el botón.
+ */
+export const ESPERAS_DE_LA_CONSULTA_MS: readonly number[] = [2500, 5000];
+
 export async function offerToFinish(
   proof: Proof,
   r: Revision,
   cargarLaConsulta: () => Promise<ConsultaDeTerminar> = () => import("./stellar/wallet-lite"),
+  esperas: readonly number[] = ESPERAS_DE_LA_CONSULTA_MS,
 ): Promise<void> {
   // Solo si el sorteo es del contrato con el que habla este sitio: el botón
   // sortea en `network.contractId`, y con otro contrato (uno anterior, otra red)
@@ -859,7 +867,15 @@ export async function offerToFinish(
   // Si el módulo no baja (el wifi flojo, una versión nueva publicada), es que acá no se puede: queda la línea, sin el aviso
   // de error del sitio.
   const lite = await cargaOpcional(cargarLaConsulta());
-  const puede = lite ? await sePuedeTerminarAca({ varial: lite.freighterInstalled, prueba: lite.guestAvailable }) : false;
+  if (!lite) return;
+  const preguntar = (): Promise<boolean> => sePuedeTerminarAca({ varial: lite.freighterInstalled, prueba: lite.guestAvailable });
+  // Un no puede ser una extensión que todavía no contesta: se vuelve a preguntar un par de veces, y el botón aparece apenas se pueda.
+  let puede = await preguntar();
+  for (const espera of esperas) {
+    if (puede) break;
+    await new Promise<void>((listo) => setTimeout(listo, espera));
+    puede = await preguntar();
+  }
   if (!puede) return;
   terminarAca = true;
   // Ahora sí: el botón en lugar de la línea, y el veredicto dice que cualquiera puede grabarlo.
