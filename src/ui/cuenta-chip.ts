@@ -153,6 +153,13 @@ export function crearChip(e: EstadoCuenta, o: OpcionesDelChip): HTMLElement {
   el.appendChild(txt);
   // Un botón dice qué es y qué hace; un enlace ya se lee por su texto.
   // Sin repetir: "Tu cuenta: Cuenta de prueba. Cuenta de prueba." se leía dos veces.
-  if (!o.enlace) el.setAttribute("aria-label", repite ? tx("cuentaAriaSola").replace("{n}", nombre) : tx("cuentaAria").replace("{n}", nombre).replace("{v}", larga));
+  if (!o.enlace) el.setAttribute("aria-label", repite ? tx("cuentaAriaSola").replace("{n}", () => nombre) : cuentaAria(tx, nombre, larga));
   return el;
 }
+
+/**
+ * "Tu cuenta: Ana. Entraste con Google. Abrir el panel de la cuenta." Las dos marcas en una sola pasada: un nombre
+ * visible que diga {v}, o que traiga signos como $&, se lee tal cual y no vuelve a reemplazarse.
+ */
+const cuentaAria = (tx: Texto, nombre: string, via: string): string =>
+  tx("cuentaAria").replace(/\{(n|v)\}/g, (_marca, clave: string) => (clave === "n" ? nombre : via));

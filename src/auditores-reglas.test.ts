@@ -71,6 +71,12 @@ describe("la letra secundaria llega al piso de 14 px", () => {
     expect(cuerpoDeRegla(css, ".varias-num small")).toContain("font-size: 14px");
   });
 
+  it("la palabra Sacar del tacho de la mesa por momentos mide 14 px y el auditor de letra mide ficha.css", () => {
+    const tacho = '#momento-premios-filas .momento-contador > button.momento-menos[data-ico="borrar"]';
+    expect(cuerpoDeRegla(leer("src/ficha.css"), tacho)).toContain("font-size: 14px");
+    expect(leer("scripts/audit-legible.mjs")).toContain('"src/styles.css", "src/ficha.css"');
+  });
+
   it("sube las cuatro reglas de la página de escucha", () => {
     const html = leer("escucha.html");
     for (const selector of [".nota, .aviso-sin-audio", ".aviso-votos", ".estado", ".datos"]) {

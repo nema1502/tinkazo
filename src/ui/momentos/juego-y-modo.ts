@@ -29,6 +29,16 @@ function nombreDelJuego(): string {
   return document.getElementById(`g-${juego}`)?.querySelector("span")?.textContent?.trim() ?? "";
 }
 
+/**
+ * Saca un id de la descripción de `el` y deja los demás, en su orden: también los que otro código sumó mientras tanto. Sin ningún
+ * id, quita el atributo: una descripción vacía no sirve. Así el freno y esta línea se desarman en cualquier orden sin pisarse.
+ */
+export function quitarDeLaDescripcion(el: HTMLElement, id: string): void {
+  const quedan = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((otro) => otro && otro !== id);
+  if (quedan.length === 0) el.removeAttribute("aria-describedby");
+  else el.setAttribute("aria-describedby", quedan.join(" "));
+}
+
 /** Escribe `{clave}` con su dato, sin interpretar lo que trae. */
 const llenar = (clave: string, nombre: string, valor: string): string => t(clave).split(`{${nombre}}`).join(valor);
 
@@ -46,8 +56,7 @@ export function armarJuegoYModo(antesDe: HTMLElement, tecla: HTMLElement | null,
   const modo = document.createElement("span");
   linea.append(juego, " ", modo);
   antesDe.before(linea);
-  const describe = tecla?.getAttribute("aria-describedby") ?? null;
-  if (tecla) tecla.setAttribute("aria-describedby", [describe, linea.id].filter(Boolean).join(" "));
+  if (tecla) tecla.setAttribute("aria-describedby", [tecla.getAttribute("aria-describedby"), linea.id].filter(Boolean).join(" "));
   let sellada = false;
   const escribir = (el: HTMLElement, texto: string): void => {
     if (el.textContent !== texto) el.textContent = texto;
@@ -68,10 +77,7 @@ export function armarJuegoYModo(antesDe: HTMLElement, tecla: HTMLElement | null,
   deshacer.push(() => {
     mo.disconnect();
     linea.remove();
-    if (!tecla) return;
-    const ahora = (tecla.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id && id !== linea.id);
-    if (ahora.length === 0 && describe === null) tecla.removeAttribute("aria-describedby");
-    else tecla.setAttribute("aria-describedby", ahora.join(" "));
+    if (tecla) quitarDeLaDescripcion(tecla, linea.id);
   });
   pintar();
   return {

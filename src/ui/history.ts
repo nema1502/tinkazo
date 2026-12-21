@@ -1216,7 +1216,8 @@ function filaParaSumar(ev: EventoGuardado, e: Entry, i: number): string {
   const cuenta = esDeTurnos(e) || esDeAmigo(e);
   const gano = `${esc(t(ganadores.length > 1 ? "histWonMany" : "histWon"))} <b>${esc(ganadores.join(", "))}</b>`;
   const quien = `${e.id ? `#${esc(e.id)}: ` : ""}${cuenta ? `<b>${esc(turnosDe(e))}</b>` : gano}`;
-  const nombre = t("evnSumarA").replace("{s}", titulo).replace("{e}", ev.nombre);
+  // Las dos marcas en una sola pasada: un título que diga {e}, o que traiga signos como $&, no vuelve a reemplazarse.
+  const nombre = t("evnSumarA").replace(/\{(s|e)\}/g, (_marca, clave: string) => (clave === "s" ? titulo : ev.nombre));
   return (
     `<li class="evn-sorteo"><div><b>${esc(titulo)}</b> <span class="hc-fecha">${esc(fmtDate(e.sealedAt))}</span></div>` +
     `<p class="hc-meta">${quien}</p>` +
