@@ -341,17 +341,24 @@ describe("crearRecargador", () => {
     expect(CARGA_EN_CAMINO_MS).toBeGreaterThanOrEqual(VIDA_DEL_PAGO_S * 1000);
   });
 
-  it("si la persona la vuelve a pedir, primero se espera a verla y, si no llega, se carga otra vez: ningún toque queda sin salida", async () => {
-    const rec = crearRecargador({ ahora: () => 0 });
+  it("si la persona la vuelve a pedir mientras el pago puede llegar, se mira y no se carga otra encima. Después sí", async () => {
+    let ahora = 0;
+    const rec = crearRecargador({ ahora: () => ahora });
     const r = recarga({ llega: false });
     expect(await rec.cargar(CUENTA, 2, r)).toBe("cargada-sin-ver");
+    expect(await rec.cargar(CUENTA, 2, r)).toBe("cargada-sin-ver");
+    expect(r.esperarSaldo).toHaveBeenCalledTimes(2);
+    expect(r.recargar).toHaveBeenCalledTimes(1);
     r.esperarSaldo.mockResolvedValueOnce(true);
     expect(await rec.cargar(CUENTA, 2, r)).toBe("recargada");
     expect(r.recargar).toHaveBeenCalledTimes(1);
-    expect(await rec.cargar(CUENTA, 2, r)).toBe("cargada-sin-ver");
-    expect(r.recargar).toHaveBeenCalledTimes(2);
-    expect(await rec.cargar(CUENTA, 2, r)).toBe("cargada-sin-ver");
-    expect(r.recargar).toHaveBeenCalledTimes(3);
+    // Un pago que nunca llegó ya no puede entrar: la que pide la persona carga otra vez, una sola.
+    rec.olvidar(CUENTA);
+    expect(await rec.cargar(CUENTA, 2, recarga({ saldo: 0, llega: false }))).toBe("cargada-sin-ver");
+    ahora = CARGA_EN_CAMINO_MS;
+    const otra = recarga({ saldo: 0 });
+    expect(await rec.cargar(CUENTA, 2, otra)).toBe("recargada");
+    expect(otra.recargar).toHaveBeenCalledTimes(1);
   });
 
   it("un grifo que no contesta no deja colgada la espera: al tope dice que sigue cargando, y mientras tanto no arranca otra", async () => {

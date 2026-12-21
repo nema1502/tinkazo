@@ -101,9 +101,9 @@ export const CARGA_EN_CAMINO_MS = 5 * 60_000;
  * y solo le pide al grifo si ya no alcanza. Es el registro de las cargas de saldo de prueba de antes del toque: la revisión
  * de la red (`red.ts`), su acción Cargar saldo de prueba y la caja de fondos (`wallet-ui.ts`).
  *
- * Ninguna carga se repite sola: si la última salió bien y el saldo todavía no se ve, la página solo vuelve a mirarlo
- * mientras el pago pueda estar en camino (`CARGA_EN_CAMINO_MS`). Si la pide la persona, primero se espera a verlo y, si no
- * aparece, se carga otra vez: ningún toque queda sin salida.
+ * Ninguna carga se repite mientras la anterior pueda llegar: si salió bien y el saldo todavía no se ve, se lo vuelve a
+ * mirar (también si la persona toca Cargar otra vez) hasta que el pago ya no puede entrar (`CARGA_EN_CAMINO_MS`). Recién
+ * ahí se carga de nuevo: una cuenta nunca recibe dos cargas por un saldo que tardaba en verse.
  */
 export interface Recargador {
   /**
@@ -114,7 +114,7 @@ export interface Recargador {
   /**
    * La carga que pide la persona con un toque: no espera la pausa y lee el saldo de ahora. Si ya hay una en curso para esa
    * cuenta, espera esa misma y no arranca otra, salvo que haya terminado sin pedirle nada al grifo: recién ahí, la suya. Si
-   * la que corre ya pasó su tope, contesta enseguida que sigue cargando.
+   * la que corre ya pasó su tope, contesta enseguida que sigue cargando. Si una anterior cargó y todavía no se ve, la mira.
    */
   cargar(cuenta: string, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga>;
   /** La recarga en curso de esa cuenta, con el tope de la espera. `null` si no hay, o si ya lo pasó. */
@@ -161,9 +161,9 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     laPidio: boolean,
     saldoConocido?: number | null,
   ): Promise<ResultadoDeRecarga> => {
+    // La anterior cargó y todavía no se ve: mientras el pago pueda entrar, se mira, y no se carga otra encima.
     if (c.cargoSinVerse !== null && ahora() - c.cargoSinVerse < CARGA_EN_CAMINO_MS) {
-      if (await r.esperarSaldo(necesario).catch(() => false)) return "recargada";
-      if (!laPidio) return "cargada-sin-ver";
+      return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "cargada-sin-ver";
     }
     const leyendo: RecargaDePrueba = {
       ...r,
