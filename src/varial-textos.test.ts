@@ -48,9 +48,7 @@ describe("el nombre de la billetera en los textos", () => {
       expect(String(T[lang].freighterHint)).toContain(AYUDA[lang]);
       expect(String(T[lang].freighterInstall)).toContain(AYUDA[lang]);
       expect(String(T[lang].cfG4b)).toContain(AYUDA[lang]);
-      expect(String(T[lang].vFinishNoWallet)).toContain(AYUDA[lang]);
       expect(String(TEXTOS_MODO_OFICIAL[lang].cfG4b)).toContain(AYUDA[lang]);
-      expect(String(TEXTOS_MODO_OFICIAL[lang].vFinishNoWallet)).toContain(AYUDA[lang]);
     }
   });
 

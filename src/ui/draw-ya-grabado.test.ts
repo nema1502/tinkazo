@@ -33,8 +33,12 @@ const h = vi.hoisted(() => ({
   juego: vi.fn(),
   fin: null as null | (() => void),
   remember: vi.fn(),
+  abrir: vi.fn(),
   consultas: 0,
 }));
+
+// Abrir el comprobante tiene su propia prueba (`abrir-comprobante.test.ts`): acá se mira que la herramienta lo pida y no se vaya.
+vi.mock("./abrir-comprobante", () => ({ abrirElComprobante: (...a: unknown[]) => h.abrir(...a) }));
 
 vi.mock("../stellar/config", async (orig) => {
   const o = await orig<typeof import("../stellar/config")>();
@@ -161,6 +165,7 @@ beforeEach(() => {
   h.readDraw.mockReset().mockResolvedValue(null);
   h.juego.mockReset();
   h.remember.mockReset();
+  h.abrir.mockReset();
   h.fin = null;
   h.consultas = 0;
   // El portero, si se le pregunta, no contesta.
@@ -230,6 +235,33 @@ describe("un sorteo ya grabado por otro", () => {
     const lecturas = h.readDraw.mock.calls.length;
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(h.readDraw).toHaveBeenCalledTimes(lecturas);
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+  });
+
+  it("Ver este sorteo abre el comprobante en otra pestaña y la herramienta sigue donde estaba", async () => {
+    const d = await sortearHasta("pendiente");
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("recuperar"));
+    await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
+    const state = await import("../state");
+    const sello = state.app.frozen;
+    await d.draw();
+    // Pide abrir el comprobante de este sorteo (en otra pestaña, o en la misma si el navegador no la abre) una sola vez, y
+    // la herramienta no rehace nada: el mismo sello y el mismo botón.
+    expect(h.abrir).toHaveBeenCalledTimes(1);
+    expect(h.abrir).toHaveBeenCalledWith("https://comprobante.test/#1");
+    expect(state.app.frozen).toBe(sello);
+    expect(boton().textContent).toBe(T.es.drawConsultar);
+  });
+
+  it("al volver a la pestaña mira el sorteo otra vez y, si ya quedó grabado, lo dice guardado", async () => {
+    await sortearHasta("pendiente");
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("recuperar"));
+    await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
+    // En el comprobante, otra persona lo terminó: ahora se deja leer con los mismos ganadores.
+    h.readDraw.mockResolvedValue({ winners: [...ESPERADOS], randomness: V.quicknet.randomness });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"), ESPERA);
+    expect(boton().textContent).toBe(T.es.drawnDone);
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
   });
 
