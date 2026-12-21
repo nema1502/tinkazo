@@ -33,9 +33,12 @@ export function saldoParaSellarYGrabar(costoSelloXlm: number | null): number {
 export interface RecargaDePrueba {
   /** XLM de la cuenta; `-1` si no se sabe. */
   saldo(): Promise<number>;
-  /** Le pone saldo de prueba (`fundWithFriendbot`). Lanza si no pudo. */
+  /**
+   * Le pone saldo de prueba (`fundWithFriendbot`). Lanza si no pudo. Si termina sin lanzar, la carga salió o puede estar
+   * en camino (un pago sin respuesta a tiempo): no se la da por hecha hasta ver el saldo.
+   */
   recargar(): Promise<void>;
-  /** Espera a que el saldo llegue a `necesario`. Devuelve si llegó. */
+  /** Espera a que el saldo llegue a `necesario`, leyéndolo de nuevo. Devuelve si llegó. */
   esperarSaldo(necesario: number): Promise<boolean>;
   /**
    * Si la cuenta ya existe (`null` si no se sabe). Con una cuenta de Google o de correo: la crea Pollar, y el grifo no
@@ -46,19 +49,19 @@ export interface RecargaDePrueba {
 
 /**
  * Cómo terminó una carga:
- * - `alcanza`: no hacía falta. `recargada`: cargó, y el saldo ya se ve en la cuenta.
- * - `cargada-sin-ver`: cargó, pero la red todavía no muestra el saldo. No es un fallo: el pago puede estar en camino.
- * - `sigue-cargando`: pasó el tope de la espera y la carga sigue de fondo. Cómo termina lo dice `final`.
+ * - `alcanza`: no hacía falta. `recargada`: llegó, y el saldo ya se ve en la cuenta.
+ * - `en-camino`: se mandó y la red todavía no muestra el saldo, o pasó el tope de la espera y la carga sigue de fondo (cómo
+ *   termina lo dice `final`). No se da por hecha: mientras pueda llegar no se manda otra, y el aviso de saldo sigue.
  * - `no-se-pudo`: el grifo falló. `no-se-sabe`: no se supo el saldo, y no se le pidió nada al grifo.
  */
-export type ResultadoDeRecarga = "alcanza" | "recargada" | "cargada-sin-ver" | "sigue-cargando" | "no-se-pudo" | "no-se-sabe";
+export type ResultadoDeRecarga = "alcanza" | "recargada" | "en-camino" | "no-se-pudo" | "no-se-sabe";
 
 /**
- * Si el saldo no alcanza, carga la cuenta y espera a verlo. `saldoConocido` es el que ya leyó la revisión de la red (no
- * se pregunta otra vez). Nunca lanza: si no se sabe el saldo, no se toca nada.
+ * Si el saldo no alcanza, carga la cuenta y espera a verlo. El saldo se lee siempre en el momento: nunca se decide una
+ * carga con un saldo medido antes (podía ser de antes de otra carga). Nunca lanza: si no se sabe el saldo, no se toca nada.
  */
-export async function asegurarSaldo(necesario: number, r: RecargaDePrueba, saldoConocido?: number | null, forzar = false): Promise<ResultadoDeRecarga> {
-  const saldo = saldoConocido ?? (await r.saldo().catch(() => -1));
+export async function asegurarSaldo(necesario: number, r: RecargaDePrueba, forzar = false): Promise<ResultadoDeRecarga> {
+  const saldo = await r.saldo().catch(() => -1);
   // Con `forzar` (la persona tocó Cargar saldo de prueba), un saldo que no se pudo leer no frena: se intenta igual.
   if (!Number.isFinite(saldo) || saldo < 0) {
     if (!forzar) return "no-se-sabe";
@@ -72,51 +75,71 @@ export async function asegurarSaldo(necesario: number, r: RecargaDePrueba, saldo
   } catch {
     return "no-se-pudo";
   }
-  return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "cargada-sin-ver";
+  return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "en-camino";
 }
 
 /**
  * Lo que se espera a una recarga entera (grifo, cuenta puente, pago y saldo a la vista): pasado esto, la espera contesta
- * que sigue cargando y la carga sigue de fondo. Con una cuenta que ya existe la carga va por la cuenta puente (el grifo
- * dos veces, Horizon y el pago): 15 s no alcanzaban.
+ * que la carga sigue en camino y la carga sigue de fondo. Con una cuenta que ya existe la carga va por la cuenta puente (el
+ * grifo dos veces, Horizon y el pago): 15 s no alcanzaban.
  */
 export const TOPE_DE_LA_RECARGA_MS = 45_000;
 /** Después de una recarga que no anduvo, cuánto se espera para volver a pedirle al grifo sin que nadie lo pida. */
 export const PAUSA_TRAS_FALLO_MS = 2 * 60_000;
 /**
  * Después de no saber (la cuenta de Google todavía no está en la red, la crea Pollar en 5 a 62 s, o la red no contestó), o
- * de una carga que todavía no se ve: se vuelve a mirar enseguida, no a los dos minutos.
+ * con una carga en camino: se vuelve a leer el saldo a los pocos segundos, no a los dos minutos.
  */
 export const PAUSA_SIN_SABER_MS = 10_000;
 /**
- * Hasta cuándo puede llegar una carga que salió bien y no se vio: lo que vale el pago de la cuenta puente
- * (`VIDA_DEL_PAGO_S` en `recarga-de-prueba.ts`, que no se importa porque trae el SDK de Stellar). Hasta ahí, la página no
- * la repite sola.
+ * Hasta cuándo puede llegar una carga mandada, contado desde que salió: lo que vale el pago de la cuenta puente
+ * (`VIDA_DEL_PAGO_S` en `recarga-de-prueba.ts`, que no se importa porque trae el SDK de Stellar), más un minuto por lo que
+ * tarda en armarse y salir. Mientras tanto no se manda otra.
  */
-export const CARGA_EN_CAMINO_MS = 5 * 60_000;
+export const CARGA_EN_CAMINO_MS = 6 * 60_000;
+
+/** Lo que se guarda de una carga mandada que todavía no se vio. */
+interface CargaEnCamino {
+  /** Cuándo salió (o cuándo empezó, si todavía no terminó de salir). */
+  desde: number;
+  /** El saldo de antes de mandarla, si se supo: si sube, llegó. */
+  saldoAntes: number | null;
+}
+
+/** Donde se guarda la carga en camino de cada cuenta: la memoria de la pestaña, así recargar la página no la olvida. */
+export type AlmacenDeCargas = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /**
- * Las recargas de cada cuenta: una sola a la vez, con tope, y una pausa después de un fallo o de no saber. Después de
- * una que anduvo, o de ver que alcanzaba, no hay pausa: la próxima mirada vuelve a leer el saldo (es una sola pregunta)
- * y solo le pide al grifo si ya no alcanza. Es el registro de las cargas de saldo de prueba de antes del toque: la revisión
- * de la red (`red.ts`), su acción Cargar saldo de prueba y la caja de fondos (`wallet-ui.ts`).
+ * Las recargas de cada cuenta. Es el registro de las cargas de saldo de prueba de antes del toque: la revisión de la red
+ * (`red.ts`), su acción Cargar saldo de prueba y la caja de fondos (`wallet-ui.ts`). Tres reglas:
  *
- * Ninguna carga se repite mientras la anterior pueda llegar: si salió bien y el saldo todavía no se ve, se lo vuelve a
- * mirar (también si la persona toca Cargar otra vez) hasta que el pago ya no puede entrar (`CARGA_EN_CAMINO_MS`). Recién
- * ahí se carga de nuevo: una cuenta nunca recibe dos cargas por un saldo que tardaba en verse.
+ * - Una carga nunca se da por hecha sin ver el saldo. Si después de mandarla no se ve, queda `en-camino`.
+ * - Mientras una carga pueda llegar (`CARGA_EN_CAMINO_MS` desde que salió), no se manda otra, ni sola ni con un toque. La
+ *   única excepción: una lectura del saldo muestra que subió (llegó) y todavía no alcanza para lo de ahora.
+ * - De fondo, con una carga en camino, solo se lee el saldo (`mirar`): esa lectura no es una carga en curso.
  */
 export interface Recargador {
   /**
-   * Arranca la recarga de `cuenta` (`asegurarSaldo` con tope). `null` si ya hay una en curso o si todavía no toca otra.
-   * La promesa nunca lanza: al pasar el tope, `sigue-cargando`.
+   * La carga de fondo de `cuenta` (`asegurarSaldo` con tope). `null` si ya hay una en curso, si hay una en camino (se mira
+   * con `mirar`) o si todavía no pasó la pausa de un fallo. La promesa nunca lanza: al pasar el tope, `en-camino`.
    */
-  pedir(cuenta: string, necesario: number, r: RecargaDePrueba, saldoConocido?: number | null): Promise<ResultadoDeRecarga> | null;
+  pedir(cuenta: string, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga> | null;
   /**
-   * La carga que pide la persona con un toque: no espera la pausa y lee el saldo de ahora. Si ya hay una en curso para esa
-   * cuenta, espera esa misma y no arranca otra, salvo que haya terminado sin pedirle nada al grifo: recién ahí, la suya. Si
-   * la que corre ya pasó su tope, contesta enseguida que sigue cargando. Si una anterior cargó y todavía no se ve, la mira.
+   * La carga que pide la persona con un toque: no espera la pausa. Si ya hay una en curso para esa cuenta, espera esa misma
+   * (o contesta `en-camino` si ya pasó su tope), salvo que haya terminado sin pedirle nada al grifo: recién ahí, la suya. Con
+   * una en camino, lee el saldo y solo carga otra si la anterior llegó y no alcanza.
    */
   cargar(cuenta: string, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga>;
+  /**
+   * Con una carga en camino, lee el saldo una vez: `recargada` si llegó, `alcanza` si ya alcanzaba, y si no, `en-camino`.
+   * Nunca carga nada ni cuenta como carga en curso. Sin una carga en camino, contesta lo último que se supo.
+   */
+  mirar(cuenta: string, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga>;
+  /**
+   * Si hay una carga que salió (o está saliendo) y todavía puede llegar. Leer el saldo antes de cargar no cuenta: ahí todavía
+   * no salió nada.
+   */
+  enCamino(cuenta: string): boolean;
   /** La recarga en curso de esa cuenta, con el tope de la espera. `null` si no hay, o si ya lo pasó. */
   enVuelo(cuenta: string): Promise<ResultadoDeRecarga> | null;
   /** La recarga en curso de esa cuenta, sin tope: contesta cuando de verdad termina. `null` si no hay. */
@@ -127,7 +150,7 @@ export interface Recargador {
   saldo(cuenta: string): number | null;
   /**
    * Olvida lo que se supo de la cuenta (y su pausa): después de un sello, el saldo se vuelve a mirar. No corta la que está
-   * en curso ni olvida una carga que todavía no se vio.
+   * en curso ni olvida una carga que todavía puede llegar.
    */
   olvidar(cuenta: string): void;
 }
@@ -140,58 +163,102 @@ interface EstadoDeLaCuenta {
   ultimo: ResultadoDeRecarga | null;
   terminoEn: number;
   saldo: number | null;
-  /** Cuándo cargó la última que todavía no se vio en la cuenta. */
-  cargoSinVerse: number | null;
+  /** La carga mandada que todavía no se vio. */
+  camino: CargaEnCamino | null;
 }
 
-export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {}): Recargador {
+const CLAVE_DE_LA_CARGA = "tinkazo.recarga.";
+
+/** La carga en camino guardada para `cuenta`, o `null` si no hay o no se entiende. */
+function leerCamino(almacen: AlmacenDeCargas | undefined, cuenta: string): CargaEnCamino | null {
+  try {
+    const v = JSON.parse(almacen?.getItem(CLAVE_DE_LA_CARGA + cuenta) ?? "null") as Partial<CargaEnCamino> | null;
+    if (!v || typeof v.desde !== "number" || !Number.isFinite(v.desde)) return null;
+    return { desde: v.desde, saldoAntes: typeof v.saldoAntes === "number" ? v.saldoAntes : null };
+  } catch {
+    return null;
+  }
+}
+
+export function crearRecargador(o: { ahora?: () => number; topeMs?: number; almacen?: AlmacenDeCargas } = {}): Recargador {
   const ahora = o.ahora ?? (() => Date.now());
   const topeMs = o.topeMs ?? TOPE_DE_LA_RECARGA_MS;
   const cuentas = new Map<string, EstadoDeLaCuenta>();
   const de = (cuenta: string): EstadoDeLaCuenta => {
-    const c = cuentas.get(cuenta) ?? { enVuelo: null, trabajo: null, ultimo: null, terminoEn: 0, saldo: null, cargoSinVerse: null };
-    cuentas.set(cuenta, c);
+    let c = cuentas.get(cuenta);
+    if (!c) {
+      const camino = leerCamino(o.almacen, cuenta);
+      c = { enVuelo: null, trabajo: null, ultimo: camino ? "en-camino" : null, terminoEn: 0, saldo: null, camino };
+      cuentas.set(cuenta, c);
+    }
     return c;
   };
-  /** La carga entera, sin tope. `laPidio`: la persona, con un toque. Nunca lanza. */
-  const hacer = async (
-    c: EstadoDeLaCuenta,
-    necesario: number,
-    r: RecargaDePrueba,
-    laPidio: boolean,
-    saldoConocido?: number | null,
-  ): Promise<ResultadoDeRecarga> => {
-    // La anterior cargó y todavía no se ve: mientras el pago pueda entrar, se mira, y no se carga otra encima.
-    if (c.cargoSinVerse !== null && ahora() - c.cargoSinVerse < CARGA_EN_CAMINO_MS) {
-      return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "cargada-sin-ver";
+  /** Anota (y guarda en la pestaña) la carga en camino de la cuenta, o la borra con `null`. */
+  const anotarCamino = (cuenta: string, c: EstadoDeLaCuenta, camino: CargaEnCamino | null): void => {
+    c.camino = camino;
+    try {
+      if (camino) o.almacen?.setItem(CLAVE_DE_LA_CARGA + cuenta, JSON.stringify(camino));
+      else o.almacen?.removeItem(CLAVE_DE_LA_CARGA + cuenta);
+    } catch {
+      /* sin almacenamiento, vale lo de la memoria */
     }
-    const leyendo: RecargaDePrueba = {
+  };
+  const puedeLlegar = (c: EstadoDeLaCuenta): boolean => c.camino !== null && ahora() - c.camino.desde < CARGA_EN_CAMINO_MS;
+  /** Una lectura del saldo con una carga en camino. Si subió (o alcanza), llegó y se borra. Nunca lanza. */
+  const leerLaCarga = async (cuenta: string, c: EstadoDeLaCuenta, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga> => {
+    const s = await r.saldo().catch(() => -1);
+    if (!Number.isFinite(s) || s < 0) return puedeLlegar(c) ? "en-camino" : "no-se-sabe";
+    c.saldo = s;
+    const camino = c.camino;
+    const llego = camino !== null && (camino.saldoAntes !== null ? s > camino.saldoAntes : s >= necesario);
+    if (llego) anotarCamino(cuenta, c, null);
+    if (llego) return "recargada";
+    if (s >= necesario) return "alcanza";
+    return puedeLlegar(c) ? "en-camino" : "no-se-sabe";
+  };
+  /** La carga entera, sin tope. `laPidio`: la persona, con un toque. Nunca lanza. */
+  const hacer = async (cuenta: string, c: EstadoDeLaCuenta, necesario: number, r: RecargaDePrueba, laPidio: boolean): Promise<ResultadoDeRecarga> => {
+    // Con una carga que todavía puede llegar, se lee el saldo y no se manda otra, salvo que haya llegado y no alcance.
+    if (puedeLlegar(c)) {
+      const visto = await leerLaCarga(cuenta, c, necesario, r);
+      if (visto !== "recargada" || (c.saldo ?? 0) >= necesario) return visto;
+    }
+    // Sin poder leer el saldo, el toque carga igual, salvo que lo último que se supo es que alcanzaba: no se carga a ciegas
+    // una cuenta que ya estaba cargada.
+    const yaAlcanzaba = c.saldo !== null && c.saldo >= necesario && c.ultimo !== null && quedoCargada(c.ultimo);
+    let saldoAntes: number | null = null;
+    const conRegistro: RecargaDePrueba = {
       ...r,
       saldo: async () => {
         const s = await r.saldo();
         c.saldo = Number.isFinite(s) && s >= 0 ? s : null;
+        saldoAntes = c.saldo;
         return s;
       },
+      // Desde que empieza a salir hasta que se ve, la carga está en camino. Si el grifo dijo que no, no salió nada.
+      recargar: async () => {
+        anotarCamino(cuenta, c, { desde: ahora(), saldoAntes });
+        try {
+          await r.recargar();
+        } catch (e) {
+          anotarCamino(cuenta, c, null);
+          throw e;
+        }
+        anotarCamino(cuenta, c, { desde: ahora(), saldoAntes });
+      },
     };
-    const resultado = await asegurarSaldo(necesario, leyendo, saldoConocido, laPidio);
-    if (resultado === "cargada-sin-ver") c.cargoSinVerse = ahora();
+    const resultado = await asegurarSaldo(necesario, conRegistro, laPidio && !yaAlcanzaba);
+    if (resultado === "recargada") anotarCamino(cuenta, c, null);
     return resultado;
   };
-  const arrancar = (
-    c: EstadoDeLaCuenta,
-    necesario: number,
-    r: RecargaDePrueba,
-    laPidio: boolean,
-    saldoConocido?: number | null,
-  ): Promise<ResultadoDeRecarga> => {
-    if (saldoConocido !== undefined && saldoConocido !== null) c.saldo = saldoConocido;
-    const trabajo = hacer(c, necesario, r, laPidio, saldoConocido).catch((): ResultadoDeRecarga => "no-se-pudo");
+  const arrancar = (cuenta: string, c: EstadoDeLaCuenta, necesario: number, r: RecargaDePrueba, laPidio: boolean): Promise<ResultadoDeRecarga> => {
+    const trabajo = hacer(cuenta, c, necesario, r, laPidio).catch((): ResultadoDeRecarga => "no-se-pudo");
     let reloj: ReturnType<typeof setTimeout> | undefined;
     const tope = new Promise<ResultadoDeRecarga>((listo) => {
       reloj = setTimeout(() => {
         c.enVuelo = null;
-        c.ultimo = "sigue-cargando";
-        listo("sigue-cargando");
+        c.ultimo = "en-camino";
+        listo("en-camino");
       }, topeMs);
     });
     // Se anota antes que nadie: quien esperaba la carga ya encuentra el registro al día.
@@ -202,7 +269,6 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
       c.ultimo = resultado;
       c.terminoEn = ahora();
       if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
-      if (quedoCargada(resultado)) c.cargoSinVerse = null;
     });
     const espera = Promise.race([trabajo, tope]);
     c.trabajo = trabajo;
@@ -211,8 +277,8 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
   };
   const cargar: Recargador["cargar"] = async (cuenta, necesario, r) => {
     const c = de(cuenta);
-    if (!c.trabajo) return arrancar(c, necesario, r, true);
-    if (!c.enVuelo) return "sigue-cargando";
+    if (!c.trabajo) return arrancar(cuenta, c, necesario, r, true);
+    if (!c.enVuelo) return "en-camino";
     const resultado = await c.enVuelo;
     // La que corría no le pidió nada al grifo: no supo el saldo, o alcanzaba para menos de lo que hace falta acá. Ahora sí,
     // la que pidió la persona. Si fueron dos toques, el segundo encuentra la del primero y espera esa.
@@ -220,15 +286,27 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     return sinPedirNada ? cargar(cuenta, necesario, r) : resultado;
   };
   return {
-    pedir(cuenta, necesario, r, saldoConocido) {
+    pedir(cuenta: string, necesario: number, r: RecargaDePrueba) {
       const c = de(cuenta);
-      if (c.trabajo) return null;
-      const porMirar = c.ultimo === "no-se-sabe" || c.ultimo === "cargada-sin-ver";
-      const pausa = c.ultimo === "no-se-pudo" ? PAUSA_TRAS_FALLO_MS : porMirar ? PAUSA_SIN_SABER_MS : 0;
+      // Una en curso, o una mandada que todavía puede llegar: de fondo no se carga otra (la segunda se mira con `mirar`).
+      if (c.trabajo || puedeLlegar(c)) return null;
+      const pausa = c.ultimo === "no-se-pudo" ? PAUSA_TRAS_FALLO_MS : c.ultimo === "no-se-sabe" ? PAUSA_SIN_SABER_MS : 0;
       if (pausa > 0 && ahora() - c.terminoEn < pausa) return null;
-      return arrancar(c, necesario, r, false, saldoConocido);
+      return arrancar(cuenta, c, necesario, r, false);
     },
     cargar,
+    async mirar(cuenta, necesario, r) {
+      const c = de(cuenta);
+      if (!puedeLlegar(c)) return c.ultimo ?? "no-se-sabe";
+      const visto = await leerLaCarga(cuenta, c, necesario, r);
+      // Mientras tanto pudo arrancar una carga: lo que diga esa manda.
+      if (!c.trabajo && visto !== "no-se-sabe") {
+        c.ultimo = visto;
+        c.terminoEn = ahora();
+      }
+      return visto;
+    },
+    enCamino: (cuenta) => puedeLlegar(de(cuenta)),
     enVuelo: (cuenta) => cuentas.get(cuenta)?.enVuelo ?? null,
     final: (cuenta) => cuentas.get(cuenta)?.trabajo ?? null,
     ultimo: (cuenta) => cuentas.get(cuenta)?.ultimo ?? null,
@@ -236,15 +314,24 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
     olvidar(cuenta) {
       const c = cuentas.get(cuenta);
       if (!c) return;
-      c.ultimo = null;
+      c.ultimo = puedeLlegar(c) ? "en-camino" : null;
       c.terminoEn = 0;
       c.saldo = null;
     },
   };
 }
 
+/** La memoria de la pestaña, si el navegador la da. */
+function memoriaDeLaPestana(): AlmacenDeCargas | undefined {
+  try {
+    return typeof sessionStorage === "undefined" ? undefined : sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Las cargas de saldo de prueba de esta página: una sola por cuenta, la pida quien la pida. */
-export const recargasDePrueba = crearRecargador();
+export const recargasDePrueba = crearRecargador({ almacen: memoriaDeLaPestana() });
 
 /** Lo que toca la red para cargar `direccion`, con los módulos que se bajan recién al usarlo. */
 export function recargaDeLaCuenta(direccion: string, mirarSiExiste: boolean): RecargaDePrueba {
@@ -264,10 +351,11 @@ export function recargaDeLaCuenta(direccion: string, mirarSiExiste: boolean): Re
 export const quedoCargada = (r: ResultadoDeRecarga): boolean => r === "recargada" || r === "alcanza";
 
 /**
- * El diagnóstico de una cuenta de Google o de correo en Prueba a la que la recarga no le pudo poner saldo, o que todavía
- * no se sabe si lo tiene: el sello lo cubre Pollar, pero si Pollar no cubre la grabación, la paga la cuenta. Se avisa en
- * amarillo, antes del toque, con la acción de cargar saldo de prueba (`panelDe`). No frena. Si hay otro aviso amarillo (la
- * red lenta, el sello caro), este manda: es el que deja un sorteo sin guardar, y `panelDe` dice los dos en la misma caja.
+ * El diagnóstico de una cuenta de Google o de correo en Prueba a la que la recarga no le pudo poner saldo, que todavía
+ * no se sabe si lo tiene, o con una carga que todavía no se ve: el sello lo cubre Pollar, pero si Pollar no cubre la
+ * grabación, la paga la cuenta. Se avisa en amarillo, antes del toque, con la acción de cargar saldo de prueba
+ * (`panelDe`). No frena. Si hay otro aviso amarillo (la red lenta, el sello caro), este manda: es el que deja un sorteo sin
+ * guardar, y `panelDe` dice los dos en la misma caja.
  */
 export function sinSaldoParaGrabar(d: Diagnostico, saldoXlm: number | null): Diagnostico {
   const casos = [...d.casos.filter((c) => c.caso !== "sin-saldo"), { caso: "sin-saldo" as const, nivel: "amarillo" as const }];

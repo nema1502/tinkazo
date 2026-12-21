@@ -120,7 +120,7 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
     r.iniciarRed({ sellar: vi.fn(async () => undefined) });
     // La revisión de antes del toque ya no supo el saldo, pero la caja todavía no se pintó.
     const { recargasDePrueba, recargaDeLaCuenta } = await import("./saldo-de-prueba");
-    await recargasDePrueba.pedir(DIR, 3, recargaDeLaCuenta(DIR, false), -1);
+    await recargasDePrueba.pedir(DIR, 3, recargaDeLaCuenta(DIR, false));
     const caja = document.getElementById("red-estado");
     expect(caja?.style.display).toBe("none");
     const guardia = abrirGuardia();

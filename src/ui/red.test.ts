@@ -708,21 +708,56 @@ describe("caso 4: sin saldo", () => {
     expect(sellar).not.toHaveBeenCalled();
   });
 
-  it("la tecla de 'Cargando saldo de prueba…' vuelve y se puede apretar al pasar el tope de la recarga", async () => {
+  it("al pasar el tope, la tecla no ofrece Sellar: dice que falta saldo y que la carga viene, y un toque no carga otra", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     h.wallet = { kind: "guest", address: DIR };
     h.xlmBalance.mockResolvedValue(0);
     h.fund.mockImplementation(() => new Promise<void>(() => undefined));
     red(bien());
-    await cargar();
+    const { r } = await cargar();
+    const { TOPE_DE_LA_RECARGA_MS } = await import("./saldo-de-prueba");
     hayLista();
     await vi.advanceTimersByTimeAsync(900);
     await vi.waitFor(() => expect(boton().textContent).toBe("Cargando saldo de prueba…"));
     expect(boton().disabled).toBe(true);
-    const { TOPE_DE_LA_RECARGA_MS } = await import("./saldo-de-prueba");
     await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS + 1);
     await vi.waitFor(() => expect(boton().textContent).toBe("Cargar saldo de prueba"));
     expect(boton().disabled).toBe(false);
+    expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar un minuto.");
+    // El toque contesta enseguida que sigue en camino, sin otra carga encima de la primera.
+    r.alApretarSellar();
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.waitFor(() => expect(boton().textContent).toBe("Cargar saldo de prueba"));
+    expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar un minuto.");
+    expect(h.fund).toHaveBeenCalledTimes(1);
+  });
+
+  it("una carga que salió y no se ve no se repite: de fondo solo se lee el saldo, y al verse la tecla vuelve a Sellar la lista", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date", "performance"] });
+    h.wallet = { kind: "guest", address: DIR };
+    h.xlmBalance.mockResolvedValue(0);
+    // El pago sale, pero el saldo no se ve.
+    h.fund.mockResolvedValue(undefined);
+    red(bien());
+    await cargar();
+    // Lo que la carga espera a ver el saldo usa este módulo: se lo trae antes, para no depender de cuánto tarda en cargarse.
+    await import("./reintento");
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(h.fund).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.waitFor(() => expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar un minuto."));
+    expect(boton().textContent).toBe("Cargar saldo de prueba");
+    // Dos minutos más: se mira cada pocos segundos, y nunca se carga otra.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(h.fund).toHaveBeenCalledTimes(1);
+    expect(boton().textContent).toBe("Cargar saldo de prueba");
+    // Llegó: la lectura siguiente lo ve, y la tecla vuelve a ser la de sellar.
+    h.xlmBalance.mockResolvedValue(10_000);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.waitFor(() => expect(boton().textContent).toBe("Sellar la lista"));
+    expect(visible()).toBe(false);
+    expect(h.fund).toHaveBeenCalledTimes(1);
   });
 
   it("cuenta que paga sola y sin saldo, y el grifo no pudo: antes del toque queda 'Cargar saldo de prueba'; al tocarla, carga y queda 'Sellar la lista'", async () => {
@@ -853,7 +888,9 @@ describe("caso 4: sin saldo", () => {
     await vi.waitFor(() => expect(h.fund).toHaveBeenCalledTimes(1));
     const { TOPE_DE_LA_RECARGA_MS } = await import("./saldo-de-prueba");
     await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS + 2_000);
-    await vi.waitFor(() => expect(frase()).toBe("A tu cuenta le falta saldo de prueba para guardar el sorteo. Cargalo antes de sellar."));
+    // El aviso no se apaga mientras la carga viene: dice que falta saldo, y que la carga está en camino.
+    const aviso = "A tu cuenta le falta saldo de prueba para guardar el sorteo. Cargalo antes de sellar.";
+    await vi.waitFor(() => expect(frase()).toBe(`${aviso} La carga sigue en camino. Puede tardar un minuto.`));
     return { ...partes, soltar: () => soltar() };
   };
 
@@ -874,7 +911,8 @@ describe("caso 4: sin saldo", () => {
     soltar();
     await vi.advanceTimersByTimeAsync(100);
     const { recargasDePrueba } = await import("./saldo-de-prueba");
-    expect(recargasDePrueba.ultimo(DIR)).toBe("recargada");
+    // Se espera lo que de verdad pasa, no un tiempo: la carga ve el saldo cuando su módulo de espera terminó de llegar.
+    await vi.waitFor(() => expect(recargasDePrueba.ultimo(DIR)).toBe("recargada"));
     const lecturas = h.xlmBalance.mock.calls.length;
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.xlmBalance.mock.calls.length).toBe(lecturas);
@@ -901,7 +939,9 @@ describe("caso 4: sin saldo", () => {
     await vi.waitFor(() => expect(caja().botones().map((b) => b.textContent)).toEqual(["Cargar saldo de prueba"]));
     caja().botones()[0]?.click();
     await vi.advanceTimersByTimeAsync(11_000);
-    await vi.waitFor(() => expect(frase()).toContain("Ya se cargó. En unos segundos se ve en tu cuenta."));
+    await vi.waitFor(() => expect(frase()).toContain("La carga sigue en camino. Puede tardar un minuto."));
+    expect(frase()).not.toContain("Ya se cargó");
+    expect(caja().botones().map((b) => b.textContent)).toEqual(["Cargar saldo de prueba"]);
     expect(h.fund).toHaveBeenCalledTimes(1);
   });
 
@@ -930,7 +970,7 @@ describe("caso 4: sin saldo", () => {
     expect(h.fund).not.toHaveBeenCalled();
   });
 
-  it("al tocar Sellar con una carga de fondo en camino, se la espera un rato corto y conocido, y se sigue", async () => {
+  it("al tocar Sellar con una carga de fondo en camino y una cuenta de Google, el toque no la espera: sigue enseguida", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     h.xlmBalance.mockResolvedValue(0);
     h.existe.mockResolvedValue(true);
@@ -941,13 +981,14 @@ describe("caso 4: sin saldo", () => {
     hayLista();
     await vi.advanceTimersByTimeAsync(900);
     await vi.waitFor(() => expect(h.fund).toHaveBeenCalled());
+    const textoAntes = caja().textContent;
     let listo: boolean | null = null;
     void r.chequearAntesDeSellar().then((x) => (listo = x));
-    await vi.advanceTimersByTimeAsync(r.ESPERA_DE_LA_RECARGA_EN_EL_TOQUE_MS - 100);
-    expect(listo).toBeNull();
-    await vi.advanceTimersByTimeAsync(200);
+    // Su saldo no decide el sello: no hay nada que esperar.
+    await vi.advanceTimersByTimeAsync(100);
     await vi.waitFor(() => expect(listo).toBe(true));
-    expect(visible()).toBe(false);
+    expect(caja().textContent).toBe(textoAntes);
+    expect(h.fund).toHaveBeenCalledTimes(1);
   });
 
   it("el patrocinador sin saldo en testnet (el sello de verdad lo dijo): la salida es cargar saldo de prueba", async () => {
@@ -1572,10 +1613,10 @@ describe("lo que el toque usa de la red sigue al día sin pisar lo que se lee", 
     expect(boton().textContent).toBe("Probar ahora");
   });
 
-  it("con una recarga de saldo en camino, el toque no usa lo medido antes de cargar: la espera un rato corto y conocido", async () => {
+  it("con una carga en camino y la cuenta que paga sola, el toque hace su propia lectura corta del saldo y sigue si alcanza", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.wallet = { kind: "guest", address: DIR };
     h.xlmBalance.mockResolvedValue(0);
-    h.existe.mockResolvedValue(true);
     // El grifo no contesta: la carga queda en camino.
     h.fund.mockImplementation(() => new Promise<void>(() => undefined));
     red(bien());
@@ -1583,12 +1624,34 @@ describe("lo que el toque usa de la red sigue al día sin pisar lo que se lee", 
     hayLista();
     await vi.advanceTimersByTimeAsync(900);
     await vi.waitFor(() => expect(h.fund).toHaveBeenCalled());
+    // La carga llegó, pero lo medido todavía dice que no hay saldo: el toque lee el saldo y sigue, sin esperar la carga.
+    h.xlmBalance.mockResolvedValue(10_000);
     let listo: boolean | null = null;
     void r.chequearAntesDeSellar({ conLoSabido: true }).then((x) => (listo = x));
-    await vi.advanceTimersByTimeAsync(r.ESPERA_DE_LA_RECARGA_EN_EL_TOQUE_MS - 100);
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.waitFor(() => expect(listo).toBe(true));
+    expect(h.fund).toHaveBeenCalledTimes(1);
+  });
+
+  it("con una carga en camino y el saldo que no se lee, la lectura del toque tiene un tope corto", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.wallet = { kind: "guest", address: DIR };
+    h.xlmBalance.mockResolvedValue(0);
+    h.fund.mockImplementation(() => new Promise<void>(() => undefined));
+    red(bien());
+    const { r } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(h.fund).toHaveBeenCalled());
+    // La lectura del saldo no contesta nunca.
+    h.xlmBalance.mockImplementation(() => new Promise<number>(() => undefined));
+    let listo: boolean | null = null;
+    void r.chequearAntesDeSellar({ conLoSabido: true }).then((x) => (listo = x));
+    await vi.advanceTimersByTimeAsync(r.LECTURA_EN_EL_TOQUE_MS - 100);
     expect(listo).toBeNull();
     await vi.advanceTimersByTimeAsync(200);
-    await vi.waitFor(() => expect(listo).toBe(true));
+    await vi.waitFor(() => expect(listo).toBe(false));
+    expect(h.fund).toHaveBeenCalledTimes(1);
   });
 
   it("en verde y sin que la página cambie, la vigilancia descansa después de unas vueltas, y la lista que cambia la vuelve a armar", async () => {

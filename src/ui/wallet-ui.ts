@@ -1648,26 +1648,33 @@ function renderFundBox(box: HTMLElement, address: string): void {
       get.disabled = true;
       get.textContent = t("fundWorking");
       void (async () => {
-        // El mismo registro que la carga de antes de sellar (`saldo-de-prueba.ts`): si ya hay una en camino se espera esa. Si
-        // tarda más que el tope, el botón lo dice y sigue apagado hasta que de verdad termina: tocarlo otra vez no serviría.
+        // El mismo registro que la carga de antes de sellar (`saldo-de-prueba.ts`): si ya hay una en curso se espera esa, y con
+        // una en camino solo se lee el saldo. Si pasa el tope, se espera el final con otro tope: nunca sin fin.
         let r: ResultadoDeRecarga = "no-se-pudo";
         try {
-          const { recargasDePrueba, recargaDeLaCuenta } = await import("./saldo-de-prueba");
+          const { TOPE_DE_LA_RECARGA_MS, recargasDePrueba, recargaDeLaCuenta } = await import("./saldo-de-prueba");
           r = await recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false));
-          if (r === "sigue-cargando") {
-            get.textContent = t("fundStill");
-            r = (await recargasDePrueba.final(address)) ?? recargasDePrueba.ultimo(address) ?? "no-se-pudo";
+          const fin = r === "en-camino" ? recargasDePrueba.final(address) : null;
+          if (fin) {
+            if (!enElMomento()) get.textContent = t("fundStill");
+            let reloj: ReturnType<typeof setTimeout> | undefined;
+            const tope = new Promise<"en-camino">((listo) => (reloj = setTimeout(() => listo("en-camino"), TOPE_DE_LA_RECARGA_MS)));
+            r = await Promise.race([fin, tope]);
+            clearTimeout(reloj);
           }
         } catch {
           r = "no-se-pudo";
         }
         cargandoDesdeLaCaja.delete(address);
-        const porVerse = r === "cargada-sin-ver";
-        const cargada = porVerse || r === "recargada" || r === "alcanza";
-        get.disabled = cargada;
-        get.textContent = t(porVerse ? "fundSoon" : cargada ? "fundDone" : "fundFailed");
-        // Si todavía no se ve, se mira más tarde. Si para entonces no llegó, la caja vuelve con su botón.
-        if (cargada) setTimeout(() => void refreshFunds(), porVerse ? 10_000 : 2500);
+        // Desde el toque de Sellar no se pinta nada nuevo (docs/ux.md, principio 9): la caja queda como estaba.
+        if (enElMomento()) return;
+        const enCamino = r === "en-camino";
+        const cargada = r === "recargada" || r === "alcanza";
+        get.disabled = cargada || enCamino;
+        get.textContent = t(enCamino ? "fundStill" : cargada ? "fundDone" : "fundFailed");
+        // Si todavía no se ve, se mira más tarde. Si para entonces no llegó, la caja vuelve con su botón, y tocarlo solo lee el
+        // saldo mientras la carga pueda llegar. En el momento del sorteo no se vuelve a pintar.
+        if (cargada || enCamino) setTimeout(() => void (enElMomento() || refreshFunds()), enCamino ? 10_000 : 2500);
         // Si la caja se volvió a pintar mientras tanto, este botón ya no está: se pinta de nuevo con lo de ahora.
         else if (!get.isConnected) void refreshFunds();
       })();

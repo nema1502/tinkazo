@@ -17,7 +17,9 @@ interface Pedido {
   init?: { method?: string; body?: string };
 }
 
-function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSinRespuesta?: boolean; horaDeLaRed?: string } = {}) {
+function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSinRespuesta?: boolean; envioCortado?: boolean; horaDeLaRed?: string | null } = {}) {
+  // Horizon muestra la hora en que se creó la puente, salvo que la prueba diga que no (`null`).
+  const hora = o.horaDeLaRed === undefined ? "2026-12-20T15:00:00Z" : o.horaDeLaRed;
   const pedidos: Pedido[] = [];
   let preguntas = 0;
   const fetchFn = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
@@ -26,9 +28,10 @@ function mundo(o: { grifo?: number; cuentaTras?: number; envio?: number; envioSi
     if (url.startsWith(`${HZ}/accounts/`)) {
       preguntas++;
       if (preguntas <= (o.cuentaTras ?? 0)) return { ok: false, status: 404, json: async () => ({}) };
-      return { ok: true, status: 200, json: async () => ({ sequence: "4242", ...(o.horaDeLaRed ? { last_modified_time: o.horaDeLaRed } : {}) }) };
+      return { ok: true, status: 200, json: async () => ({ sequence: "4242", ...(hora ? { last_modified_time: hora } : {}) }) };
     }
     if (url === `${HZ}/transactions` && init?.method === "POST" && o.envioSinRespuesta) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    if (url === `${HZ}/transactions` && init?.method === "POST" && o.envioCortado) throw new TypeError("Failed to fetch");
     if (url === `${HZ}/transactions` && init?.method === "POST") return { ok: (o.envio ?? 200) < 300, status: o.envio ?? 200, json: async () => ({}) };
     return { ok: false, status: 404, json: async () => ({}) };
   });
@@ -58,13 +61,15 @@ describe("recargarCuentaExistente", () => {
     expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe(String(enLaRed + VIDA_DEL_PAGO_S));
   });
 
-  it("si no se sabe la hora de la red, el pago no vence (un reloj atrasado no lo hace nacer vencido)", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.UTC(2020, 0, 1));
-    const m = mundo();
-    await recargarCuentaExistente(DESTINO, opciones(m.fetchFn));
-    const tx = pagoMandado(m);
-    expect("timeBounds" in tx ? tx.timeBounds?.maxTime : null).toBe("0");
+  it("si no se sabe la hora de la red, no manda el pago: uno sin vencimiento podría llegar después de otra carga", async () => {
+    const m = mundo({ horaDeLaRed: null });
+    await expect(recargarCuentaExistente(DESTINO, opciones(m.fetchFn))).rejects.toThrow(/hora/);
+    expect(m.pedidos.some((p) => p.url === `${HZ}/transactions`)).toBe(false);
+  });
+
+  it("un corte de la red al mandar el pago es un no: el pago no salió y no se lo espera", async () => {
+    const m = mundo({ envioCortado: true });
+    await expect(recargarCuentaExistente(DESTINO, opciones(m.fetchFn))).rejects.toThrow(/pago/);
   });
 
   it("cada pedido lleva su tope, aunque el navegador no traiga AbortSignal.timeout (Safari anterior al 16)", async () => {

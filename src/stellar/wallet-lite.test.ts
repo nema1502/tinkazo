@@ -10,6 +10,8 @@ const DIR = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
 const CONTRATO = StrKey.encodeContract(new Uint8Array(32));
 const FB = "https://friendbot.stellar.org";
 const yaExiste = { ok: false, status: 400, json: async () => ({ detail: "createAccountAlreadyExist" }) };
+/** La cuenta puente como la muestra Horizon: con su secuencia y la hora de la red en que se creó, con la que vence el pago. */
+const puenteEnHorizon = { ok: true, status: 200, json: async () => ({ sequence: "100", last_modified_time: "2026-12-20T15:00:00Z" }) };
 
 function pestana(inicial: Record<string, string> = {}) {
   const datos = new Map(Object.entries(inicial));
@@ -100,7 +102,7 @@ describe("fundWithFriendbot", () => {
     fetchFalso.mockImplementation(async (url: string, init?: { method?: string }) => {
       if (url === `${FB}/?addr=${DIR}`) return yaExiste;
       if (url.startsWith(`${FB}/?addr=`)) return { ok: true, status: 200 };
-      if (url.includes("/accounts/")) return { ok: true, status: 200, json: async () => ({ sequence: "100" }) };
+      if (url.includes("/accounts/")) return puenteEnHorizon;
       if (url.endsWith("/transactions") && init?.method === "POST") return { ok: true, status: 200, json: async () => ({}) };
       return { ok: false, status: 404 };
     });
@@ -139,7 +141,7 @@ describe("fundWithFriendbot", () => {
       fetchFalso.mockImplementation(async (url: string, init?: { method?: string }) => {
         if (url === `${FB}/?addr=${DIR}`) return { ok: false, status: 400, json: async () => cuerpo };
         if (url.startsWith(`${FB}/?addr=`)) return { ok: true, status: 200 };
-        if (url.includes("/accounts/")) return { ok: true, status: 200, json: async () => ({ sequence: "100" }) };
+        if (url.includes("/accounts/")) return puenteEnHorizon;
         if (url.endsWith("/transactions") && init?.method === "POST") return { ok: true, status: 200, json: async () => ({}) };
         return { ok: false, status: 404 };
       });
