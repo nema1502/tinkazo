@@ -105,9 +105,19 @@ export function esDelJuego(falla, juego) {
   const n = String(falla.nombre ?? "").toLowerCase();
   const deUnidad = /^(?:apuesta|vocabulario):\s*(\S+)/.exec(n);
   if (deUnidad) return deUnidad[1] === juego;
-  const propio = new RegExp(`^${juego}(?:[:\\s]|$)`);
-  if (propio.test(n)) return true;
-  return !TODOS_LOS_JUEGOS.some((j) => new RegExp(`^${j}(?:[:\\s]|$)`).test(n));
+  if (llevaElPrefijo(n, juego)) return true;
+  return !TODOS_LOS_JUEGOS.some((j) => llevaElPrefijo(n, j));
+}
+
+/**
+ * ¿El nombre de la falla empieza con el del juego, seguido de dos puntos, un espacio o nada? Se compara como texto: el
+ * nombre del juego llega de la línea de comandos y no se mete en una expresión.
+ */
+function llevaElPrefijo(nombre, juego) {
+  const j = String(juego);
+  if (!j || !nombre.startsWith(j)) return false;
+  const sigue = nombre.charAt(j.length);
+  return sigue === "" || sigue === ":" || sigue.trim() === "";
 }
 
 /**

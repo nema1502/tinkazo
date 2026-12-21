@@ -45,7 +45,8 @@ export async function mundoFalso(o: { horizon?: OpcionesDelHorizonFalso; env?: P
   const dep = { fetch: horizon.fetch, ahora: () => reloj.ahora, leer: new PorIp(), escribir: new PorIp(), canjes: new PorIp(), planes: new PorIp() };
   const router = (async (entrada: string | URL | Request, init: RequestInit = {}) => {
     const url = String(entrada);
-    if (!url.startsWith(BASE)) return horizon.fetch(entrada, init);
+    // El mismo origen entero, no solo el mismo comienzo: `https://cuenta.tinkazo.app.otro.example` es de otro lugar.
+    if (new URL(url).origin !== new URL(BASE).origin) return horizon.fetch(entrada, init);
     const h = new Headers(init.headers);
     h.set("Origin", "https://tinkazo.app");
     h.set("CF-Connecting-IP", "1.2.3.4");

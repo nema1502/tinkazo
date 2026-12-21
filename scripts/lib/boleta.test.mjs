@@ -76,6 +76,16 @@ describe("la entrada", () => {
     expect(esDelJuego(f("wheel pantalla: x"), "wheel")).toBe(true);
   });
 
+  it("el nombre del juego se compara como texto: un punto o un paréntesis no son comodines ni rompen nada", () => {
+    expect(esDelJuego(f("race: algo"), "r.ce")).toBe(false);
+    expect(esDelJuego(f("wheel: algo"), "(")).toBe(false);
+    expect(esDelJuego(f("(: algo"), "(")).toBe(true);
+    expect(esDelJuego(f("wheel"), "wheel")).toBe(true);
+    expect(esDelJuego(f("wheel\tx"), "wheel")).toBe(true);
+    expect(esDelJuego(f("wheelie: x"), "wheel")).toBe(true);
+    expect(esDelJuego(f("wheel: x"), "")).toBe(false);
+  });
+
   it("una corrida de todos cubre al juego, con las fallas que le tocan", () => {
     const a = deAuditor([c("audit-rigor", "todos", [f("trompo: mal"), f("wheel: peor")])], "audit-rigor", "wheel");
     expect(a.fallas.map((x) => x.nombre)).toEqual(["wheel: peor"]);

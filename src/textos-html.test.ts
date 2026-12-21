@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import { readFileSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TEXTOS_COBRO, TEXTOS_GRATIS_MES } from "./alta-textos-con-cobro";
+import { TEXTOS_COSTOS } from "./costos-textos";
+import { pintarElEvento } from "./evento-texto";
+import { T } from "./i18n";
+import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
+import { type Lang, setLang, textos, textosDeLaPagina, usarTextos } from "./idioma";
+import { montarCobro } from "./paginas-cobro";
+import { ENLACES, ponerHtml } from "./textos-html";
+
+/**
+ * Los textos con marcas (`data-i-html`) se ponen en la página armados con nodos, no con `innerHTML`: los de las páginas de
+ * lectura se leen del HTML de la página, y lo que traigan de más no puede correr nada. Los textos de verdad se ven igual
+ * que antes, con sus negritas y sus enlaces.
+ */
+
+const MALO = '<img src="x" onerror="window.__pego = 1">Hola <a href="javascript:window.__pego = 2">acá</a><script>window.__pego = 3</script> <strong onclick="x()">fin</strong>';
+
+/** Lo que no debe quedar: una imagen, un script, un atributo `on...` o un enlace que corre código. */
+function peligros(raiz: ParentNode): string[] {
+  const p: string[] = [];
+  for (const el of raiz.querySelectorAll("*")) {
+    if (el.tagName === "IMG" || el.tagName === "SCRIPT") p.push(el.tagName);
+    for (const a of el.attributes) if (a.name.startsWith("on")) p.push(`${el.tagName} ${a.name}`);
+    const href = el.getAttribute("href");
+    if (href !== null && new URL(href, "https://tinkazo.app/").protocol === "javascript:") p.push(`${el.tagName} href`);
+  }
+  return p;
+}
+
+const dicts = textos;
+const antes = { es: dicts("es"), en: dicts("en") };
+afterEach(() => {
+  usarTextos(antes);
+  document.body.replaceChildren();
+});
+
+describe("ponerHtml", () => {
+  it("deja las marcas de la lista y saca la imagen, el script, los on... y el enlace que corre código", () => {
+    const p = document.createElement("p");
+    ponerHtml(p, MALO);
+    expect(peligros(p)).toEqual([]);
+    expect(p.innerHTML).toBe("Hola <a>acá</a> <strong>fin</strong>");
+  });
+
+  it("los enlaces de la lista quedan, con su pestaña nueva, y lo que no está en la lista se cambia por lo de adentro", () => {
+    const p = document.createElement("p");
+    ponerHtml(p, `Ver <a href="${ENLACES[3]}" target="_blank" rel="noopener">esto</a> y <u>lo <em>otro</em></u>.`);
+    expect(p.innerHTML).toBe(`Ver <a href="${ENLACES[3]}" target="_blank" rel="noopener">esto</a> y lo <em>otro</em>.`);
+  });
+
+  it("cambia lo que había y no deja nada de antes", () => {
+    const p = document.createElement("p");
+    p.innerHTML = "<b>viejo</b>";
+    ponerHtml(p, "nuevo");
+    expect(p.innerHTML).toBe("nuevo");
+  });
+});
+
+/** Las claves que las páginas pintan con marcas, en el HTML de cada una (también adentro de sus moldes). */
+function clavesConMarcas(): Set<string> {
+  const claves = new Set<string>();
+  for (const f of readdirSync(process.cwd()).filter((x) => x.endsWith(".html"))) {
+    for (const m of readFileSync(resolve(process.cwd(), f), "utf8").matchAll(/data-i-html="([^"]+)"/g)) claves.add(m[1] as string);
+  }
+  return claves;
+}
+
+describe("los textos de verdad se ven como antes", () => {
+  it("cada texto con marcas de las páginas, en los dos idiomas y en cada diccionario, queda igual armado con nodos", () => {
+    const fuentes = [T, TEXTOS_MODO_OFICIAL, TEXTOS_COBRO, TEXTOS_GRATIS_MES, TEXTOS_COSTOS] as Array<Record<Lang, Record<string, unknown>>>;
+    const claves = clavesConMarcas();
+    expect(claves.size).toBeGreaterThan(10);
+    let vistos = 0;
+    for (const k of claves) {
+      for (const l of ["es", "en"] as const) {
+        for (const f of fuentes) {
+          const v = f[l][k];
+          if (typeof v !== "string") continue;
+          const esperado = document.createElement("template");
+          esperado.innerHTML = v;
+          const armado = document.createElement("div");
+          ponerHtml(armado, v);
+          expect(armado.innerHTML, `${k} (${l})`).toBe(esperado.innerHTML);
+          vistos++;
+        }
+      }
+    }
+    expect(vistos).toBeGreaterThan(2 * claves.size - 1);
+  });
+});
+
+describe("lo que entra a la página desde sus textos", () => {
+  it("setLang pinta un texto con marcas sin dejar pasar nada que corra", () => {
+    const datos = document.createElement("script");
+    datos.type = "application/json";
+    datos.id = "textos";
+    datos.textContent = JSON.stringify({ es: { malo: MALO }, en: { malo: MALO } });
+    const p = document.createElement("p");
+    p.dataset.iHtml = "malo";
+    document.body.append(datos, p);
+    textosDeLaPagina();
+    setLang("es");
+    expect(peligros(p)).toEqual([]);
+    expect(p.textContent).toBe("Hola acá fin");
+  });
+
+  it("los textos se leen solo del bloque de datos de la página: un elemento cualquiera con ese id no cuenta", () => {
+    usarTextos({ es: { hola: "Hola" }, en: { hola: "Hi" } });
+    const falso = document.createElement("div");
+    falso.id = "textos";
+    falso.textContent = JSON.stringify({ es: { hola: "<b>otro</b>" }, en: { hola: "<b>other</b>" } });
+    document.body.append(falso);
+    textosDeLaPagina();
+    expect(textos("es").hola).toBe("Hola");
+  });
+
+  it("la inscripción del evento pinta su texto con marcas sin dejar pasar nada que corra", () => {
+    usarTextos({ es: { malo: `${MALO} {chico}` }, en: { malo: MALO } });
+    setLang("es");
+    const caja = document.createElement("div");
+    caja.dataset.evento = "";
+    const p = document.createElement("p");
+    p.dataset.iHtml = "malo";
+    caja.append(p);
+    document.body.append(caja);
+    pintarElEvento(document, { chico: "3", grande: "5", x: null }, null);
+    expect(peligros(document.body)).toEqual([]);
+    expect(p.textContent).toBe("Hola acá fin 3");
+  });
+
+  it("la compra en las páginas pinta lo que sale de su molde sin dejar pasar nada que corra", async () => {
+    usarTextos({ es: { malo: MALO }, en: { malo: MALO } });
+    setLang("es");
+    const molde = document.createElement("template");
+    molde.dataset.conCobro = "";
+    const p = document.createElement("p");
+    p.dataset.iHtml = "malo";
+    molde.content.append(p);
+    document.body.append(molde);
+    const f = vi.fn();
+    expect(await montarCobro({ pago: true, fetch: f as unknown as typeof fetch, url: "https://pm.example.org" })).toBeNull();
+    expect(peligros(document.body)).toEqual([]);
+    expect(document.body.textContent).toBe("Hola acá fin");
+  });
+});

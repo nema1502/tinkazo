@@ -1,3 +1,5 @@
+import { ponerHtml } from "./textos-html";
+
 export type Lang = "es" | "en";
 
 /** Lo que una página puede mostrar, en un idioma: cadenas y, en la herramienta, funciones y variantes. */
@@ -35,7 +37,8 @@ export const textos = (l: Lang = current): Textos => dicts[l];
  */
 export function textosDeLaPagina(): void {
   const el = document.getElementById("textos");
-  if (!el?.textContent) return;
+  // Solo el bloque de datos que pone el armado: otro elemento con el mismo id no trae los textos.
+  if (!(el instanceof HTMLScriptElement) || el.type !== "application/json" || !el.textContent) return;
   try {
     usarTextos(JSON.parse(el.textContent) as Record<Lang, Textos>);
   } catch {
@@ -136,7 +139,7 @@ export function setLang(l: Lang): void {
   });
   document.querySelectorAll<HTMLElement>("[data-i-html]").forEach((el) => {
     const v = dict[el.dataset.iHtml ?? ""];
-    if (typeof v === "string") el.innerHTML = v;
+    if (typeof v === "string") ponerHtml(el, v);
   });
   document.querySelectorAll<HTMLInputElement>("[data-i-ph]").forEach((el) => {
     const v = dict[el.dataset.iPh ?? ""];

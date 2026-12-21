@@ -38,6 +38,38 @@ const leerPlantilla = (nombre) => leer(join(PLANTILLAS, nombre)).replace(/\r\n/g
 
 export const capital = (id) => id.charAt(0).toUpperCase() + id.slice(1);
 
+/** Cómo empieza el bloque de un juego en el catálogo: su marca y el salto de línea, de Windows o no. */
+const aperturas = (id) => [`// --- ${id}\n`, `// --- ${id}\r\n`];
+
+/** ¿El texto tiene el bloque de este juego? Se busca como texto: el id llega de la línea de comandos y no va en una expresión. */
+function tieneElBloque(texto, id) {
+  return aperturas(id).some((a) => texto.includes(a));
+}
+
+/**
+ * El bloque de un juego en el catálogo, desde su marca hasta `// --- /<id>`: `[todo, apertura, adentro, cierre]`, o `null`
+ * si no está entero. Se busca como texto, igual que `tieneElBloque`.
+ */
+export function bloqueDelJuego(texto, id) {
+  let i = -1;
+  let abre = "";
+  for (const a of aperturas(id)) {
+    const k = texto.indexOf(a);
+    if (k >= 0 && (i < 0 || k < i)) [i, abre] = [k, a];
+  }
+  if (i < 0) return null;
+  const cierre = `// --- /${id}`;
+  const f = texto.indexOf(cierre, i + abre.length);
+  if (f < 0) return null;
+  const adentro = texto.slice(i + abre.length, f);
+  return [abre + adentro + cierre, abre, adentro, cierre];
+}
+
+/** Los juegos que nombra una batería guardada en JSON (sus `"objetivo"`). */
+export function objetivosDeLaBateria(texto) {
+  return [...texto.matchAll(/"objetivo"\s*:\s*"([^"]*)"/g)].map((m) => m[1]);
+}
+
 /** Lo que está mal con un id; vacío si sirve. Con `raiz`, mira también el catálogo y los archivos. */
 export function problemasDeId(id, raiz) {
   if (!/^[a-z]{3,12}$/.test(String(id ?? ""))) return ["el id son de 3 a 12 letras minúsculas, sin tildes, números ni guiones"];
@@ -45,7 +77,7 @@ export function problemasDeId(id, raiz) {
   if (RESERVADOS.has(id)) p.push(`"${id}" ya es un juego del sitio`);
   if (raiz) {
     const cat = existsSync(join(raiz, CATALOGO)) ? leer(join(raiz, CATALOGO)) : "";
-    if (new RegExp(`// --- ${id}\\r?\\n`).test(cat)) p.push(`"${id}" ya está en el catálogo del kit`);
+    if (tieneElBloque(cat, id)) p.push(`"${id}" ya está en el catálogo del kit`);
     if (existsSync(join(raiz, `src/games/pixi/${id}.ts`))) p.push(`ya existe src/games/pixi/${id}.ts`);
   }
   return p;
@@ -138,7 +170,7 @@ export function insertarEntreMarcas(texto, marca, id, lineas) {
   const i = texto.indexOf(abre);
   const f = i < 0 ? -1 : texto.indexOf(cierra, i);
   if (i < 0 || f < 0) throw new Error(`faltan las marcas "${abre}" y "${cierra}"`);
-  if (new RegExp(`// --- ${id}\\r?\\n`).test(texto.slice(i, f))) throw new Error(`"${id}" ya está entre las marcas kit:${marca}`);
+  if (tieneElBloque(texto.slice(i, f), id)) throw new Error(`"${id}" ya está entre las marcas kit:${marca}`);
   const eol = texto.includes("\r\n") ? "\r\n" : "\n";
   const ini = texto.lastIndexOf("\n", f) + 1;
   const sangria = /^[ \t]*/.exec(texto.slice(ini))[0];
@@ -191,7 +223,7 @@ function hayBateria(raiz, id) {
   if (!existsSync(dir)) return false;
   return readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
-    .some((f) => new RegExp(`"objetivo"\\s*:\\s*"${id}"`).test(leer(join(dir, f))));
+    .some((f) => objetivosDeLaBateria(leer(join(dir, f))).includes(id));
 }
 
 /**
@@ -202,7 +234,7 @@ function hayBateria(raiz, id) {
 export function encender({ raiz = RAIZ, id, dryRun = false }) {
   if (!/^[a-z]{3,12}$/.test(String(id ?? ""))) throw new Error("el id son de 3 a 12 letras minúsculas");
   const cat = leer(join(raiz, CATALOGO));
-  const m = new RegExp(`(// --- ${id}\\r?\\n)([\\s\\S]*?)(// --- /${id})`).exec(cat);
+  const m = bloqueDelJuego(cat, id);
   if (!m) throw new Error(`"${id}" no está en el catálogo del kit`);
   const bloque = m[2];
   if (/selector:\s*true/.test(bloque)) throw new Error(`"${id}" ya está encendido`);
@@ -225,7 +257,7 @@ export function encender({ raiz = RAIZ, id, dryRun = false }) {
   if (!hayBateria(raiz, id)) faltan.push("falta la batería guardada en JSON en docs/capturas/auditorias (node scripts/audit-todo.mjs --json)");
   if (faltan.length) throw new Error(`todavía no se puede encender "${id}":\n  - ${faltan.join("\n  - ")}`);
   const nuevo = bloque.replace(/selector:\s*false/, "selector: true").replace(/captura:\s*false/, "captura: true");
-  if (!dryRun) writeFileSync(join(raiz, CATALOGO), cat.replace(m[0], m[1] + nuevo + m[3]));
+  if (!dryRun) writeFileSync(join(raiz, CATALOGO), cat.replace(m[0], () => m[1] + nuevo + m[3]));
   return {
     id,
     siguientes: [

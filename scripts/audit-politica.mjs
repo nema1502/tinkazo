@@ -573,7 +573,9 @@ async function principal() {
   const conBloqueos = resultados.filter((r) => r.bloqueos.length);
   const sinFreno = resultados.filter((r) => r.esperadosQueFaltan.length);
   const afuera = new Map();
-  for (const r of resultados) for (const o of r.origenes) if (!o.startsWith(base) && !o.includes("127.0.0.1") && !o.includes("localhost")) afuera.set(o, (afuera.get(o) ?? 0) + 1);
+  // Cada origen leído como dirección: el del sitio y los de esta máquina no son de afuera, comparados enteros.
+  const deAca = (o) => new URL(o).origin === new URL(base).origin || ["127.0.0.1", "localhost"].includes(new URL(o).hostname);
+  for (const r of resultados) for (const o of r.origenes) if (!deAca(o)) afuera.set(o, (afuera.get(o) ?? 0) + 1);
   console.log(`\nRecorridos: ${resultados.length}. Con bloqueos de la política: ${conBloqueos.length}. Frenos que no frenaron: ${sinFreno.length}.`);
   console.log("Orígenes de afuera a los que habló el sitio (recorridos que los usaron):");
   for (const [o, n] of [...afuera].sort()) console.log(`  ${o} (${n})`);

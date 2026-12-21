@@ -22,7 +22,7 @@
  */
 import { env as entornoDelModulo } from "cloudflare:workers";
 import real, { Patrocinio } from "../src/index.ts";
-import { armarToken, jwksDe, llaveAjena, llaveDeLaCorrida } from "./google-falso.mjs";
+import { armarToken, jwksDe, llaveAjena, llaveDeLaCorrida, motivoDelToken } from "./google-falso.mjs";
 import { PREFIJO_PRUEBA, atiendePrueba } from "./guarda.mjs";
 import { RegistroDeSalidas, RetencionDeConfirmaciones, crearFetchDeLaGuarda } from "./salidas.mjs";
 
@@ -101,7 +101,7 @@ async function atenderPrueba(request, env, url) {
     try {
       return json({ token: await armarToken(c, { llave: l, ajena: await ajena, audiencia: env.GOOGLE_CLIENT_ID }) });
     } catch (e) {
-      return json({ error: "pedido", detalle: String(e?.message ?? e).slice(0, 60) }, 400);
+      return json({ error: "pedido", detalle: motivoDelToken(e) }, 400);
     }
   }
   return json({ error: "no-existe" }, 404);

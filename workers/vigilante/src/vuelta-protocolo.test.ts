@@ -157,7 +157,7 @@ function mundo(o: Encendido = {}) {
     },
     registrar: (evento, datos) => registros.push(`${evento} ${JSON.stringify(datos ?? {})}`),
   };
-  const rpcLlamados = () => pedidos.filter((p) => !p.url.includes(RUTA_LINEA_BASE) && !p.url.includes("api.telegram.org")).length;
+  const rpcLlamados = () => pedidos.filter((p) => !p.url.includes(RUTA_LINEA_BASE) && new URL(p.url).host !== "api.telegram.org").length;
   const avisadoEn = () => JSON.parse(libro.datos.get(CLAVE_PROTOCOLO) ?? '{"v":1,"el":{}}');
   return {
     env,

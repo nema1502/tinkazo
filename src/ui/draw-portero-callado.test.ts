@@ -155,7 +155,7 @@ function fetchDeMentira(): void {
     "fetch",
     vi.fn(async (entrada: unknown) => {
       const url = String(entrada instanceof Request ? entrada.url : entrada);
-      if (!url.startsWith(PORTERO)) throw new TypeError("Failed to fetch");
+      if (new URL(url).origin !== new URL(PORTERO).origin) throw new TypeError("Failed to fetch");
       h.consultas++;
       if (h.portero === "colgado") await new Promise<void>((r) => (h.soltar = r));
       if (h.portero === "caido") throw new TypeError("Failed to fetch");

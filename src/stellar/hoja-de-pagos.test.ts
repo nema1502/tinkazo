@@ -34,14 +34,28 @@ const AYUDA = /const AYUDA = `([\s\S]*?)`;/.exec(herramienta)?.[1] ?? "";
 const usoDe = (orden: string): string | undefined => AYUDA.split("\n").find((l) => l.trim().startsWith(`node scripts/cupones.mjs ${orden} `) || l.trim() === `node scripts/cupones.mjs ${orden}`);
 const tieneCerrar = usoDe("cerrar") !== undefined;
 
+/**
+ * Un comando de la herramienta escrito en la hoja, con sus opciones. El valor de una opción no empieza con un guion: así
+ * cada ` --algo` es una opción y nada más, y la expresión no se enreda probando las dos lecturas con un texto raro.
+ */
+const COMANDO = /`node scripts\/cupones\.mjs ([a-z]+)((?: --[a-z]+(?: [^`\s-][^`\s]*)?)*)`/g;
+
 /** Los comandos de la herramienta que nombra la sección, con sus opciones. */
-const comandos = [...pagos.matchAll(/`node scripts\/cupones\.mjs ([a-z]+)((?: --[a-z]+(?: [^`\s]+)?)*)`/g)].map((m) => ({ orden: m[1] as string, opciones: [...(m[2] ?? "").matchAll(/--([a-z]+)/g)].map((o) => o[1] as string) }));
+const comandos = [...pagos.matchAll(COMANDO)].map((m) => ({ orden: m[1] as string, opciones: [...(m[2] ?? "").matchAll(/--([a-z]+)/g)].map((o) => o[1] as string) }));
 
 /** Los motivos de un pago suelto que conoce el portero. */
 const motivosDelPortero = (/export type MotivoSuelto = ([^;]+);/.exec(cobros)?.[1] ?? "").match(/"[a-z-]+"/g)?.map((x) => x.slice(1, -1)) ?? [];
 const motivosDeLaHoja = [...pagos.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1] as string);
 
 describe("la parte de pagos de la hoja de operación", () => {
+  it("leer los comandos no tarda con un texto raro, y lee las opciones con y sin valor", () => {
+    const raro = `\`node scripts/cupones.mjs a --a${" --a --a".repeat(5000)}`;
+    expect([...raro.matchAll(COMANDO)]).toEqual([]);
+    const [m] = [..."`node scripts/cupones.mjs estado --lote mi-evento --json`".matchAll(COMANDO)];
+    expect(m?.[1]).toBe("estado");
+    expect(m?.[2]).toBe(" --lote mi-evento --json");
+  });
+
   it("nombra las órdenes de la herramienta que se usan con los pagos", () => {
     expect(comandos.map((c) => c.orden).sort()).toEqual(expect.arrayContaining(["asignar", "cerrar", "devuelto", "sueltos"]));
   });
