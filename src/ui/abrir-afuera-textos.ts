@@ -3,7 +3,7 @@
  * celular los baja solo cuando se abrió dentro de una app, y cada lugar puede poner los suyos en vez de estos.
  */
 
-export type ClaveDeAbrir = "abrir" | "copiar" | "noSalio" | "copiado" | "noCopio" | "enlace";
+export type ClaveDeAbrir = "abrir" | "copiar" | "noSalio" | "copiado" | "noCopio" | "enlace" | "compartir" | "noSalioCompartir";
 
 export const TEXTOS_DE_ABRIR: { es: Record<ClaveDeAbrir, string>; en: Record<ClaveDeAbrir, string> } = {
   es: {
@@ -13,6 +13,8 @@ export const TEXTOS_DE_ABRIR: { es: Record<ClaveDeAbrir, string>; en: Record<Cla
     copiado: "Listo, copiado. Pegalo en Chrome o Safari.",
     noCopio: "No se pudo copiar. Mantené apretado el enlace de abajo para copiarlo.",
     enlace: "El enlace de esta página",
+    compartir: "Compartir el enlace",
+    noSalioCompartir: "Si no se abrió, compartí el enlace y abrilo en Chrome o Safari.",
   },
   en: {
     abrir: "Open in browser",
@@ -21,6 +23,8 @@ export const TEXTOS_DE_ABRIR: { es: Record<ClaveDeAbrir, string>; en: Record<Cla
     copiado: "Done, copied. Paste it in Chrome or Safari.",
     noCopio: "It could not be copied. Press and hold the link below to copy it.",
     enlace: "This page's link",
+    compartir: "Share the link",
+    noSalioCompartir: "If it did not open, share the link and open it in Chrome or Safari.",
   },
 };
 

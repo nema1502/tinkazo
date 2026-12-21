@@ -170,8 +170,9 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
         }, AVISO_DE_COPIA_MS);
         repintarConFoco();
       };
-      // La página volvió a cargar después de intentar salir: el navegador de la app no abrió el otro.
-      if (!soloCopiar && abrir.intento?.volvio(enlace())) {
+      // La página volvió a cargar después de intentar salir: el navegador de la app no abrió el otro. Con un intento en vuelo, la
+      // marca es la de ese intento y no de una recarga: una pintada de mientras (la sesión, el idioma) no la lee.
+      if (!soloCopiar && !abriendo && abrir.intento?.volvio(enlace())) {
         soloCopiar = true;
         noSalio = true;
       }

@@ -245,18 +245,30 @@ describe("participar.html: antes de la sala", () => {
     expect(texto("#cmp-estado")).toBe("This isn't the booth QR, or the campaign is over.");
   });
 
-  it("una campaña de la red principal con la página en la de prueba muestra cpMal, sin un Probar de nuevo que traería lo mismo", async () => {
+  // Lo que la sala guarda y no sirve acá no cambia pidiéndolo de nuevo, pero una versión vieja de esta página guardada en el
+  // navegador sí se arregla recargando (#674): Probar de nuevo recarga la página entera y no le vuelve a pedir la campaña a la sala.
+  it("una campaña de la red principal con la página en la de prueba muestra cpMal, con Probar de nuevo que recarga la página", async () => {
     ponerSala({ campana: [envuelta(campanaCruda({ red: "mainnet" }))] });
     await abrir();
     expect(texto("#cmp-estado")).toContain("No pudimos mostrar esta campaña. Avisale a quien atiende el stand.");
-    expect(document.querySelector("#cmp-estado button")).toBeNull();
+    const boton = document.querySelector<HTMLButtonElement>("#cmp-estado button");
+    expect(boton?.textContent).toBe("Probar de nuevo");
+    const antes = llamadas.length;
+    boton?.click();
+    await asentar(3_100);
+    expect(llamadas).toHaveLength(antes);
   });
 
-  it("una configuración inválida muestra su mensaje, sin Probar de nuevo: la sala la guarda así", async () => {
+  it("una configuración inválida muestra su mensaje, con Probar de nuevo que recarga la página y no vuelve a pedirla", async () => {
     ponerSala({ campana: [envuelta({ v: 2 })] });
     await abrir();
     expect(texto("#cmp-estado")).toContain("No pudimos mostrar esta campaña. Avisale a quien atiende el stand.");
-    expect(document.querySelector("#cmp-estado button")).toBeNull();
+    const boton = document.querySelector<HTMLButtonElement>("#cmp-estado button");
+    expect(boton?.textContent).toBe("Probar de nuevo");
+    const antes = llamadas.length;
+    boton?.click();
+    await asentar(3_100);
+    expect(llamadas).toHaveLength(antes);
   });
 
   it("una respuesta rota de la sala muestra su mensaje y Probar de nuevo, que vuelve a pedirla", async () => {

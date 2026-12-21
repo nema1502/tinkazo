@@ -9,10 +9,14 @@
  */
 
 import { entornoDelNavegador, montarAbrirAfuera, type ClaveDeAbrir } from "../ui/abrir-afuera";
+import { textoDeAbrir } from "../ui/abrir-afuera-textos";
 import type { DepsDelCelular } from "./celular";
 
-/** Los textos del ayudante, con las claves de la página. */
-const CLAVES: Readonly<Record<ClaveDeAbrir, string>> = {
+/**
+ * Los textos del ayudante, con las claves de la página. Los que no están acá (compartir el enlace cuando no se abrió) salen de los
+ * del ayudante, que bajan con este mismo trozo: así no suman nada a los textos de la entrada de la página.
+ */
+const CLAVES: Readonly<Partial<Record<ClaveDeAbrir, string>>> = {
   abrir: "cpAbrirNavegador",
   copiar: "cpCopiar",
   noSalio: "cpNoSeAbrio",
@@ -22,6 +26,10 @@ const CLAVES: Readonly<Record<ClaveDeAbrir, string>> = {
 };
 
 /** Arma el botón: su icono, Abrir en el navegador y, de respaldo, Copiar el enlace. `aviso` es la línea que dice qué pasó. */
-export function ponerAbrirAfuera(boton: HTMLButtonElement, aviso: HTMLElement, lugar: HTMLElement, deps: Pick<DepsDelCelular, "tx" | "enlace">): void {
-  montarAbrirAfuera({ boton, estado: aviso, lugar, enlace: deps.enlace, tx: (c) => deps.tx(CLAVES[c]), entorno: entornoDelNavegador() });
+export function ponerAbrirAfuera(boton: HTMLButtonElement, aviso: HTMLElement, lugar: HTMLElement, deps: Pick<DepsDelCelular, "tx" | "enlace" | "idioma">): void {
+  const tx = (c: ClaveDeAbrir): string => {
+    const clave = CLAVES[c];
+    return clave ? deps.tx(clave) : textoDeAbrir(c, deps.idioma() === "en" ? "en" : "es");
+  };
+  montarAbrirAfuera({ boton, estado: aviso, lugar, enlace: deps.enlace, tx, entorno: entornoDelNavegador() });
 }

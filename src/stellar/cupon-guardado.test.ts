@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { recuerdoDeLaPestana } from "../ui/abrir-afuera";
 import { CLAVE_CUPON, type AlmacenDeCupon, cuponDelFragmento, cuponGuardado, cuponParaMostrar, direccionSinCupon, enlaceConCupon, guardarCupon, olvidarCupon } from "./cupon-guardado";
 
 const alm = (): AlmacenDeCupon & { datos: Map<string, string> } => {
@@ -67,6 +68,17 @@ describe("guardar, leer y olvidar", () => {
     guardarCupon("K7M29QXA4HTR", a);
     olvidarCupon(a);
     expect(cuponGuardado(a)).toBeNull();
+  });
+  it("olvidar el cupón borra también la marca de abrir afuera, que guarda el enlace con el código", () => {
+    const a = alm();
+    guardarCupon("K7M29QXA4HTR", a);
+    const enlace = "https://tinkazo.app/?red=oficial#cupon=K7M29QXA4HTR";
+    const marca = recuerdoDeLaPestana(() => a as unknown as Storage);
+    marca.anotar(enlace);
+    expect(marca.volvio(enlace)).toBe(true);
+    olvidarCupon(a);
+    expect(marca.volvio(enlace)).toBe(false);
+    expect(a.datos.size).toBe(0);
   });
   it("sin almacén, o con uno que lanza, nada se rompe y nada se guarda", () => {
     expect(guardarCupon("K7M29QXA4HTR", null)).toBe(false);

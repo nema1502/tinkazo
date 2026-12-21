@@ -82,10 +82,17 @@ export function cuponGuardado(almacen: AlmacenDeCupon | null = elDeLaPestana()):
   }
 }
 
-/** Se canjeó, o se cerró la sesión: el cupón se olvida. */
+/**
+ * La marca de Abrir en el navegador (`ui/abrir-afuera.ts`), que guarda el enlace con el código mientras se intenta salir. Va escrita
+ * acá y no importada para que este módulo siga sin dependencias de la página: una prueba comprueba que es la misma.
+ */
+const CLAVE_DE_LA_MARCA_DE_ABRIR = "tinkazo-abrir-afuera";
+
+/** Se canjeó, o se cerró la sesión: el cupón se olvida, y también la marca de abrir afuera, que puede llevar el código. */
 export function olvidarCupon(almacen: AlmacenDeCupon | null = elDeLaPestana()): void {
   try {
     almacen?.removeItem(CLAVE_CUPON);
+    almacen?.removeItem(CLAVE_DE_LA_MARCA_DE_ABRIR);
   } catch {
     /* sin almacén, no hay nada que olvidar */
   }
