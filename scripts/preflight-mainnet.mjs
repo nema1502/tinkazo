@@ -43,6 +43,7 @@ import { join, resolve } from "node:path";
 import { existsSync } from "node:fs";
 import {
   TOPE_DE_PRUEBAS_MS,
+  filaDeLaRed,
   filaDePruebas,
   huellaDe,
   leerOpciones,
@@ -201,12 +202,7 @@ try {
     signal: AbortSignal.timeout(15_000),
   });
   const body = await res.json();
-  const passphrase = body?.result?.passphrase;
-  if (passphrase === "Public Global Stellar Network ; September 2015") {
-    ok("el RPC de mainnet responde", passphrase);
-  } else {
-    fail("el RPC de mainnet responde", `passphrase inesperada: ${passphrase}`);
-  }
+  sumar([filaDeLaRed(body?.result?.passphrase)]);
 } catch (e) {
   fail("el RPC de mainnet responde", String(e).split("\n")[0]);
 }

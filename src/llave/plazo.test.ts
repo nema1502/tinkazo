@@ -39,7 +39,7 @@ describe("sin AbortSignal.timeout, como en Safari viejo", () => {
 
   it("la confirmación del nacimiento oye al RPC y a Horizon (reducida), no un silencio", async () => {
     const fuentes = (f: typeof fetch) => ({ rpc: ["https://rpc.example"], horizon: "https://horizon.example", fetch: f, topeMs: 1000 });
-    const deHorizon = (u: RequestInfo | URL): boolean => String(u).startsWith("https://horizon.example");
+    const deHorizon = (u: RequestInfo | URL): boolean => new URL(String(u)).origin === new URL(fuentes(fetch).horizon).origin;
     // Solo el RPC contesta (Horizon se corta): su NOT_FOUND alcanza para reducida.
     const soloRpc = (async (u: RequestInfo | URL) => {
       if (deHorizon(u)) throw new TypeError("fetch failed");

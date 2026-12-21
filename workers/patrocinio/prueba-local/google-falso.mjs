@@ -69,6 +69,18 @@ export async function firmarToken(llave, cabecera, reclamos) {
 export const RECLAMOS = Object.freeze(["iss", "aud", "azp", "sub", "email", "email_verified", "iat", "exp", "nonce", "name", "hd"]);
 const CAMPOS = new Set(["reclamos", "quitar", "cabecera", "firma"]);
 
+/** Por qué no se pudo armar un token: una de estas palabras, la primera del error que lanza `armarToken`. */
+const MOTIVOS_DEL_TOKEN = ["pedido", "campo", "reclamos", "reclamo", "quitar", "cabecera", "firma", "sin-llave-ajena"];
+
+/**
+ * El motivo de un error de `armarToken`, para contestarlo: una palabra de `MOTIVOS_DEL_TOKEN`, u `otro`. Nunca el mensaje ni
+ * el rastro del error, ni lo que vino en el pedido.
+ */
+export function motivoDelToken(error) {
+  const mensaje = String(error?.message ?? "");
+  return MOTIVOS_DEL_TOKEN.find((m) => mensaje === m || mensaje.startsWith(`${m} `)) ?? "otro";
+}
+
 /**
  * El token de un pedido de prueba: `{reclamos, quitar, cabecera, firma}`. `reclamos` cambia o agrega reclamos de la lista
  * (el `sub` y el `email` hacen a la persona; el `nonce` es el desafío), `quitar` saca reclamos, `cabecera` cambia la cabecera

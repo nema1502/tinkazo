@@ -570,7 +570,7 @@ describe("Ya lo mandé", () => {
     m.lista = [pago(TX("e"))];
     principal().click();
     await vi.waitFor(() => expect(estado()).toBe("Llegaron 10,00 dólares digitales. Sumaste 50 monedas de regalo."));
-    expect(pedidos.some((u) => u.startsWith("https://cuenta.example.org"))).toBe(true);
+    expect(pedidos.some((u) => new URL(u).origin === new URL("https://cuenta.example.org").origin)).toBe(true);
   });
 });
 

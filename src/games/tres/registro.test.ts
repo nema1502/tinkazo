@@ -223,3 +223,36 @@ describe("con la conexión lenta, el 3D se baja cuando la página está quieta",
     await expect(r.bajarEnReposo("ruleta-que-no-existe", undefined, (fn) => fn())).resolves.toBe(false);
   });
 });
+
+describe("un nombre de juego que no está en la lista va al camino de siempre, el 2D", () => {
+  const RAROS = ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf", ""];
+
+  it("con los módulos de verdad, un nombre raro no tiene 3D, no baja nada y no falla", async () => {
+    const r = await pagina();
+    for (const n of RAROS) {
+      expect(r.tiene3D(n), n).toBe(false);
+      await expect(r.lanzador3D(n), n).resolves.toBeNull();
+      await expect(r.precargar3D(n), n).resolves.toBeUndefined();
+      await expect(r.bajarEnReposo(n, undefined, (fn) => fn()), n).resolves.toBe(false);
+      expect(r.bajado3D(n), n).toBe(false);
+    }
+  });
+
+  it("solo cuenta lo que la lista tiene como propio: lo heredado no se llama", async () => {
+    const r = await pagina();
+    const llamada = vi.fn(async () => ({ lanzador3D: async () => ({}) as never }));
+    const heredados = Object.create({ "./trompo-3d.ts": llamada }) as Record<string, () => Promise<object>>;
+    await expect(r.lanzador3D("trompo", heredados)).resolves.toBeNull();
+    await expect(r.precargar3D("trompo", heredados)).resolves.toBeUndefined();
+    expect(llamada).not.toHaveBeenCalled();
+    expect(r.bajado3D("trompo")).toBe(false);
+  });
+
+  it("si lo que está en la lista no es una función, no se llama y el show sigue en 2D sin fallar", async () => {
+    const r = await pagina();
+    const rota = { "./trompo-3d.ts": "no es una carga" } as unknown as Record<string, () => Promise<object>>;
+    await expect(r.lanzador3D("trompo", rota)).resolves.toBeNull();
+    await expect(r.precargar3D("trompo", rota)).resolves.toBeUndefined();
+    expect(r.bajado3D("trompo")).toBe(false);
+  });
+});

@@ -141,6 +141,23 @@ export function filaDePruebas(nombre, { codigo, porTiempo, ms, tope = TOPE_DE_PR
   return ["mal", nombre, `salió con ${codigo} en ${duro}${error ? `: ${error}` : ""}`];
 }
 
+/** La frase con que se presenta cada red de Stellar, y cómo se la nombra en el informe. */
+const REDES = [
+  ["Public Global Stellar Network ; September 2015", "la red principal"],
+  ["Test SDF Network ; September 2015", "la red de prueba"],
+  ["Test SDF Future Network ; October 2022", "la red del futuro"],
+];
+
+/**
+ * La fila de qué red contesta el RPC, por la frase de red que devuelve. El informe nombra la red y nunca repite lo que
+ * mandó el servidor: si no es una frase conocida, dice solo que no se reconoce.
+ */
+export function filaDeLaRed(frase) {
+  const nombre = REDES.find(([f]) => f === frase)?.[1];
+  if (nombre === "la red principal") return ["ok", "el RPC de mainnet responde", nombre];
+  return ["mal", "el RPC de mainnet responde", nombre ? `contesta ${nombre}, no la principal` : "contesta una red que no se reconoce"];
+}
+
 /** El renglón del costo al final del informe. */
 export function lineaDeCosto(necesario) {
   return necesario == null

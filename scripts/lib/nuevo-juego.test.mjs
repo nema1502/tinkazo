@@ -2,7 +2,21 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { RAIZ, aplicar, archivosDe, bloqueCatalogo, bloqueI18n, capital, encender, insertarEntreMarcas, problemasDeId, rellenar, variables } from "./nuevo-juego.mjs";
+import {
+  RAIZ,
+  aplicar,
+  archivosDe,
+  bloqueCatalogo,
+  bloqueDelJuego,
+  bloqueI18n,
+  capital,
+  encender,
+  insertarEntreMarcas,
+  objetivosDeLaBateria,
+  problemasDeId,
+  rellenar,
+  variables,
+} from "./nuevo-juego.mjs";
 
 const temporales = [];
 afterEach(() => {
@@ -161,6 +175,25 @@ describe("nuevo-juego: aplicar", () => {
     expect(() => aplicar({ raiz, id: "prueba" })).toThrow(/faltan las marcas/);
     expect(existsSync(join(raiz, "src/games/pixi/prueba.ts"))).toBe(false);
     expect(leer(raiz, CATALOGO)).not.toContain('id: "prueba"');
+  });
+
+  it("el id se busca como texto: un punto no es un comodín y un paréntesis no rompe nada", () => {
+    const t = "// >>> kit:x\n// --- abc\n// --- /abc\n// <<< kit:x\n";
+    expect(() => insertarEntreMarcas(t, "x", "a.c", ["// --- a.c", "// --- /a.c"])).not.toThrow();
+    expect(() => insertarEntreMarcas(t, "x", "(", ["// --- (", "// --- /("])).not.toThrow();
+    expect(() => insertarEntreMarcas(t, "x", "abc", [])).toThrow(/ya está entre las marcas/);
+  });
+
+  it("bloqueDelJuego trae el bloque entero, con saltos de Windows o no, y nada si falta el cierre", () => {
+    expect(bloqueDelJuego("x\n// --- abc\nuno\n// --- /abc\ny", "abc")).toEqual(["// --- abc\nuno\n// --- /abc", "// --- abc\n", "uno\n", "// --- /abc"]);
+    expect(bloqueDelJuego("// --- abc\r\nuno\r\n// --- /abc", "abc")?.[2]).toBe("uno\r\n");
+    expect(bloqueDelJuego("// --- abc\nuno\n", "abc")).toBeNull();
+    expect(bloqueDelJuego("// --- abc\nuno\n// --- /abc", "a.c")).toBeNull();
+  });
+
+  it("objetivosDeLaBateria lee los juegos de una batería en JSON", () => {
+    expect(objetivosDeLaBateria('[{"objetivo": "trompo"},{"objetivo":"sapo"}]')).toEqual(["trompo", "sapo"]);
+    expect(objetivosDeLaBateria('{"objetivo":"trompo"}').includes("t.ompo")).toBe(false);
   });
 
   it("insertarEntreMarcas respeta la sangría de la marca", () => {

@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { crearMemoriaDeLlaves, frescura, verificarIdentidadDeGoogle } from "../src/llave/identidad-google";
-import { AUDIENCIA_DE_PRUEBA, armarToken, jwksDe, llaveAjena, llaveDeLaCorrida } from "./google-falso.mjs";
+import { AUDIENCIA_DE_PRUEBA, armarToken, jwksDe, llaveAjena, llaveDeLaCorrida, motivoDelToken } from "./google-falso.mjs";
 
 const jwkB64 = () => Buffer.from(JSON.stringify(generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" }))).toString("base64url");
 const llave = await llaveDeLaCorrida(jwkB64());
@@ -14,6 +14,25 @@ function verificar(token, jwks = jwksDe(llave), clienteId = AUDIENCIA_DE_PRUEBA)
   return verificarIdentidadDeGoogle(token, { clienteId, pedir, memoria: crearMemoriaDeLlaves(), ahora: () => AHORA * 1000 });
 }
 const armar = (pedido = {}) => armarToken(pedido, { llave, ajena, audiencia: AUDIENCIA_DE_PRUEBA, ahoraS: AHORA });
+
+describe("por qué no se armó un token", () => {
+  it("es una palabra de la lista, sin repetir el error ni lo que vino en el pedido", async () => {
+    const motivo = async (pedido) => armarToken(pedido, { llave: null, audiencia: AUDIENCIA_DE_PRUEBA }).then(() => "armó", motivoDelToken);
+    expect(await motivo([])).toBe("pedido");
+    expect(await motivo({ "<b>raro</b>": 1 })).toBe("campo");
+    expect(await motivo({ reclamos: { "otro-reclamo": 1 } })).toBe("reclamo");
+    expect(await motivo({ reclamos: [] })).toBe("reclamos");
+    expect(await motivo({ quitar: ["nada"] })).toBe("quitar");
+    expect(await motivo({ cabecera: { x: 1 } })).toBe("cabecera");
+    expect(await motivo({ firma: "otra" })).toBe("firma");
+    expect(await motivo({ firma: "ajena" })).toBe("sin-llave-ajena");
+    const conRastro = new Error("algo se rompió");
+    conRastro.stack = "Error: algo se rompió\n    at secreto (/una/ruta.mjs:1:1)";
+    expect(motivoDelToken(conRastro)).toBe("otro");
+    expect(motivoDelToken("campos")).toBe("otro");
+    expect(motivoDelToken(undefined)).toBe("otro");
+  });
+});
 
 describe("los tokens de Google de mentira", () => {
   it("un token bueno pasa el verificador de verdad del portero, con su persona, su correo, su hora y su nonce", async () => {

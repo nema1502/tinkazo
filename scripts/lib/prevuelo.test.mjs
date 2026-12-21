@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   TOPE_DE_PRUEBAS_MS,
+  filaDeLaRed,
   filaDePruebas,
   huellaDe,
   leerOpciones,
@@ -175,6 +176,24 @@ describe("el informe", () => {
   });
 });
 
+describe("filaDeLaRed", () => {
+  it("la red principal sale en verde, nombrada", () => {
+    expect(filaDeLaRed("Public Global Stellar Network ; September 2015")).toEqual(["ok", "el RPC de mainnet responde", "la red principal"]);
+  });
+
+  it("otra red conocida sale en rojo, nombrada", () => {
+    expect(filaDeLaRed("Test SDF Network ; September 2015")).toEqual(["mal", "el RPC de mainnet responde", "contesta la red de prueba, no la principal"]);
+  });
+
+  it("lo que no se reconoce sale en rojo sin repetir lo que mandó el servidor", () => {
+    for (const raro of ["clave-que-no-se-imprime-123", undefined, null, 7, ""]) {
+      const fila = filaDeLaRed(raro);
+      expect(fila[0]).toBe("mal");
+      expect(fila[2]).toBe("contesta una red que no se reconoce");
+    }
+  });
+});
+
 describe("el guion", () => {
   const texto = readFileSync(GUION, "utf8");
 
@@ -187,7 +206,7 @@ describe("el guion", () => {
 
   it("usa las piezas de scripts/lib/prevuelo.mjs", () => {
     expect(texto).toMatch(/from "\.\/lib\/prevuelo\.mjs"/);
-    for (const pieza of ["leerOpciones(", "revisarWasm(", "revisarSaldo(", "lineaDeCosto(", "ordenesDeDespliegue(", "huellaDe(", "reservaDeLaCuenta(", "filaDePruebas("]) {
+    for (const pieza of ["leerOpciones(", "filaDeLaRed(", "revisarWasm(", "revisarSaldo(", "lineaDeCosto(", "ordenesDeDespliegue(", "huellaDe(", "reservaDeLaCuenta(", "filaDePruebas("]) {
       expect(texto).toContain(pieza);
     }
   });
