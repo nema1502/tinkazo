@@ -258,6 +258,12 @@
     font-family: ui-monospace, Consolas, monospace; font-size: 16px; line-height: 1.5;
     background: var(--paper); color: var(--ink); border: 2px solid var(--ink); padding: 10px;
   }
+  .modal-card .rearmar-archivo {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    align-self: flex-start; --ico-lado: 20px;
+  }
+  /* El enlace al comprobante rearmado lleva al final el ícono de lo que abre otra pestaña, que necesita una caja flexible. */
+  .modal-card .rearmar-out a[data-ico-fin] { display: inline-flex; align-items: center; gap: 4px; }
   .wallet-row {
     display: block; text-align: left; text-decoration: none; cursor: pointer;
     background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: var(--sh-sm);
@@ -467,6 +473,8 @@
     display: block; margin: 0 0 8px; padding: 8px 10px; background: var(--card); color: var(--ink);
     border: 1px solid var(--line); font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  .txdetalle-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .txdetalle-acciones .mini { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
   .verdict { padding: 44px 0 26px; }
   .verdict h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.05; font-weight: 900; margin-top: 8px; }
   /* El veredicto es lo primero que lee la sala en el celular, y de día el

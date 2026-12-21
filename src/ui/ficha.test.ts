@@ -269,6 +269,36 @@ describe("el premio", () => {
     reponerLugares(["Termo"]);
     expect(caja.classList.contains("plegados")).toBe(false);
   });
+
+  it("con el markup de verdad, las sugerencias del 2.º premio se alcanzan con la flecha abajo y no pisan el 1.er premio", async () => {
+    await montar();
+    $("nw-mas").click();
+    $("btn-premios-lugar").click();
+    const lugar2 = $("prize-lugares").querySelector<HTMLInputElement>('input[data-lugar="2"]') as HTMLInputElement;
+    lugar2.focus();
+    expect(sugiere()).toBe(true);
+    lugar2.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const boton = document.activeElement as HTMLButtonElement;
+    expect(boton.tagName).toBe("BUTTON");
+    expect(sugiere()).toBe(true);
+    boton.click();
+    expect(lugar2.value).toBe("Polera");
+    expect(campo().value).toBe("");
+  });
+
+  it("con el markup de verdad, pasar del 1.er premio a un lugar y de un lugar a otro no esconde las sugerencias", async () => {
+    await montar();
+    $("nw-mas").click();
+    $("nw-mas").click();
+    $("btn-premios-lugar").click();
+    const lugares = $("prize-lugares");
+    campo().focus();
+    expect(sugiere()).toBe(true);
+    lugares.querySelector<HTMLInputElement>('input[data-lugar="2"]')!.focus();
+    expect(sugiere()).toBe(true);
+    lugares.querySelector<HTMLInputElement>('input[data-lugar="3"]')!.focus();
+    expect(sugiere()).toBe(true);
+  });
 });
 
 describe("la lista cerrada y el resultado", () => {

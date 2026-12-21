@@ -433,6 +433,28 @@ describe("los premios con contador, con la página de verdad", () => {
     expect(filas()[1]?.getAttribute("aria-invalid")).toBe("true");
     expect(filas()[1]?.getAttribute("aria-describedby")).toContain("prize-largo");
     expect(freno()).toBe("El premio 2 no entra. Acortalo para seguir.");
+    // El aviso de debajo nombra el premio, con la cuenta de lo que sobra: cuántos emojis hay que sacar para que pese 160.
+    const armado = (emojis: number): string => `1.er premio: Termo, 2.º premio: ${"🎁".repeat(emojis)}`;
+    let hayQueBorrar = 0;
+    while (new TextEncoder().encode(armado(41 - hayQueBorrar)).length > 160) hayQueBorrar++;
+    expect($("prize-largo").textContent).toBe(T.es.prizeNoEntran(true, 2));
+    expect($("prize-sobra").textContent).toBe(T.es.prizeSobran(hayQueBorrar, true, 2));
+  });
+
+  it("debajo de un renglón con Ganan 3, el aviso de largo nombra el renglón que se ve, no su lugar", async () => {
+    await montar();
+    tresTermosYUnaBici();
+    escribirFila(1, "🎁".repeat(41));
+    // La bici es el 4.º lugar, pero en la mesa es el premio 2: el aviso y el freno dicen el mismo número.
+    expect(freno()).toBe("El premio 2 no entra. Acortalo para seguir.");
+    expect($("prize-largo").textContent).toBe(T.es.prizeNoEntran(true, 2));
+    expect($("prize-sobra").textContent).toMatch(/ en el 2\.º premio\.$/);
+    // Fuera de la mesa, el aviso vuelve a nombrar el lugar.
+    momentos?.desmontarMomentos();
+    momentos = null;
+    const pr = await import("../premios");
+    pr.mostrarQueNoEntran();
+    expect($("prize-largo").textContent).toBe(T.es.prizeNoEntran(true, 4));
   });
 
   it("si igual se toca Sellar con un premio que no entra, se va a la mesa con el foco en ese renglón", async () => {

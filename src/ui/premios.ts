@@ -1,6 +1,7 @@
 import { esc } from "../dom";
 import { getLang, onLangChange, t, T } from "../i18n";
 import { CAMBIO_MOSTRADO, fijoPorCampana, ganadoresMostrados, ganadoresPedidos } from "./ganadores";
+import { describirCon } from "./describir";
 import { lugaresDeMeta, pareceRotulo } from "./lugares-de-meta";
 import { refrescarAvisoDePlata } from "./premio-plata";
 import { lineaDelCampo, mirarPremioPronto } from "./premio-publico";
@@ -32,11 +33,33 @@ const clave = (s: string): string => s.normalize("NFKC").trim().replace(/\s+/g, 
 const limpio = (s: string): string => s.normalize("NFKC").trim().replace(/\s+/g, " ");
 
 /**
+ * Un reciente como se guarda y se muestra. El armado por lugares queda con sus signos («2.º premio», «Nº 5»): NFKC cambia
+ * la «º» por una «o», y con eso el 2.º lugar deja de leerse como lugar y su premio se pega al del 1.º.
+ */
+const limpioDeReciente = (s: string): string => {
+  const suelto = s.trim().replace(/\s+/g, " ");
+  return (lugaresDeMeta(suelto)?.length ?? 0) > 1 ? suelto : limpio(s);
+};
+
+/**
+ * Un reciente que se guardó antes con la «º» de sus lugares cambiada por una «o» («2.o premio»): vuelve con su marca si
+ * así se lee como lo armó `armarMeta`, con los lugares en orden. Cualquier otro queda tal cual.
+ */
+function conSusMarcas(r: string): string {
+  if (!/\d\.o\s+premio\s*:/.test(r)) return r;
+  const marcado = r.replace(/(\d{1,3})\.o(\s+premio\s*:)/g, "$1.º$2");
+  const lugares = lugaresDeMeta(marcado);
+  // Con la marca de vuelta se leen más lugares que antes, y en orden, como los arma `armarMeta`.
+  const enOrden = lugares !== null && lugares.every((l, i) => i === 0 || l.lugar > (lugares[i - 1]?.lugar ?? 0));
+  return enOrden && lugares.length > (lugaresDeMeta(r)?.length ?? 1) ? marcado : r;
+}
+
+/**
  * Suma un premio a los recientes: primero, sin repetir (aunque cambie la
  * mayúscula) y sin pasar del máximo. Uno vacío no cambia nada.
  */
 export function agregarReciente(lista: readonly string[], nuevo: string, max = MAX_RECIENTES): string[] {
-  const premio = limpio(nuevo);
+  const premio = limpioDeReciente(nuevo);
   if (!premio) return lista.slice(0, max);
   return [premio, ...lista.filter((p) => clave(p) !== clave(premio))].slice(0, max);
 }
@@ -57,7 +80,7 @@ export function opciones(sugeridos: readonly string[], recientes: readonly strin
   const out: Opcion[] = [];
   for (const [lista, reciente] of [[recientes, true], [sugeridos, false]] as const) {
     for (const crudo of lista) {
-      const texto = limpio(crudo);
+      const texto = limpioDeReciente(crudo);
       const k = clave(texto);
       if (!k || vistos.has(k)) continue;
       vistos.add(k);
@@ -111,10 +134,30 @@ function recortarA(s: string, max: number): string {
   return out;
 }
 
-/** El texto armado para el sello y el primer lugar que se quedó fuera de él (`null` si entran todos). */
+/** El texto armado para el sello, el primer lugar que se quedó fuera de él (`null` si entran todos) y cuánto sobra. */
 interface Armado {
   texto: string;
   fuera: number | null;
+  /** Letras que hay que borrar del final del campo marcado para que todo entre. */
+  sobra: number;
+  /** Ni vaciando el campo marcado entra todo: hay que acortar los otros premios. */
+  sobraOtros: boolean;
+}
+
+/**
+ * Cuántas letras del final del campo marcado hay que quitar para que el texto armado pese `max` como mucho en el sello.
+ * Quita caracteres de verdad (`Array.from`) y vuelve a medir el texto unido cada vez, así el número sirve para lo que
+ * la persona hace: borrar desde el final de lo que escribe. Devuelve `null` si acortándolo no entra todo: si solo entra
+ * vaciándolo, el número sería su largo entero, y seguirlo borraría el premio en lugar de acortarlo.
+ */
+function sobraEnLetras(lugares: readonly string[], lang: "es" | "en", max: number, fuera: number): number | null {
+  const letras = Array.from(lugares[fuera - 1] ?? "");
+  for (let quitar = 0; quitar < letras.length; quitar++) {
+    const prueba = [...lugares];
+    prueba[fuera - 1] = letras.slice(0, letras.length - quitar).join("");
+    if (armarBase(prueba, lang, max).fuera === null) return quitar;
+  }
+  return null;
 }
 
 /**
@@ -124,8 +167,13 @@ interface Armado {
  */
 const premioDeVarios = (escrito: string): string => (pareceRotulo(escrito) ? limpio(escrito) : escrito.trim().replace(/\s+/g, " "));
 
-/** Arma los lugares en un solo texto dentro de `max` y anota cuál no entró: lo comparten `armarMeta` y el aviso. */
-function armar(lugares: readonly string[], lang: "es" | "en", max: number): Armado {
+/** Arma los lugares en un solo texto dentro de `max` y anota cuál no entró: lo comparten `armar` y el aviso. */
+interface Base {
+  texto: string;
+  fuera: number | null;
+}
+
+function armarBase(lugares: readonly string[], lang: "es" | "en", max: number): Base {
   const conTexto = lugares
     .map((escrito, i) => ({ lugar: i + 1, premio: premioDeVarios(escrito), escrito: escrito.trim() }))
     .filter((x) => x.premio !== "");
@@ -134,11 +182,12 @@ function armar(lugares: readonly string[], lang: "es" | "en", max: number): Arma
   // Un solo premio se sella como se escribió, solo sin los espacios de las puntas, igual que el campo único de antes:
   // sin pasar por `limpio`, que juntaba los espacios de adentro y cambiaba signos como el de «Nº 5» por «No 5».
   if (conTexto.length === 1) {
-    return { texto: recortarA(primero.escrito, max), fuera: largoDe(primero.escrito) > max ? primero.lugar : null };
+    const peso = largoDe(primero.escrito);
+    return { texto: recortarA(primero.escrito, max), fuera: peso > max ? primero.lugar : null };
   }
+  const todas = conTexto.map(({ lugar, premio }) => ({ lugar, parte: `${etiquetaDeLugar(lugar, lang)}: ${premio}` }));
   const partes: string[] = [];
-  for (const { lugar, premio } of conTexto) {
-    const parte = `${etiquetaDeLugar(lugar, lang)}: ${premio}`;
+  for (const { lugar, parte } of todas) {
     // El que no entra no se corta a la mitad: se deja fuera, con su lugar completo, y queda anotado para avisar.
     if (partes.length > 0 && largoDe([...partes, parte].join(", ")) > max) {
       return { texto: recortarA(partes.join(", "), max), fuera: lugar };
@@ -146,8 +195,16 @@ function armar(lugares: readonly string[], lang: "es" | "en", max: number): Arma
     partes.push(parte);
   }
   const texto = partes.join(", ");
+  const peso = largoDe(texto);
   // Solo puede pasar si el 1.er lugar con texto no entra ni solo: se corta, y tampoco se sella.
-  return { texto: recortarA(texto, max), fuera: largoDe(texto) > max ? primero.lugar : null };
+  return { texto: recortarA(texto, max), fuera: peso > max ? primero.lugar : null };
+}
+
+function armar(lugares: readonly string[], lang: "es" | "en", max: number): Armado {
+  const base = armarBase(lugares, lang, max);
+  if (base.fuera === null) return { ...base, sobra: 0, sobraOtros: false };
+  const sobra = sobraEnLetras(lugares, lang, max, base.fuera);
+  return { ...base, sobra: sobra ?? 0, sobraOtros: sobra === null };
 }
 
 /**
@@ -168,6 +225,11 @@ export function primerLugarQueNoEntra(lugares: readonly string[], lang: "es" | "
   return armar(lugares, lang, max).fuera;
 }
 
+/** Cuántas letras sobran de lo escrito, para que el aviso diga cuánto acortar; 0 si entra. */
+export function cuantoSobra(lugares: readonly string[], lang: "es" | "en", max = MAX_META): number {
+  return armar(lugares, lang, max).sobra;
+}
+
 /**
  * La lectura de vuelta del texto armado (`lugaresDeMeta`) vive en `lugares-de-meta.ts`, sin página ni idioma, para que
  * el resultado, el pago y «No está» la lean aunque las pruebas reemplacen este módulo. Se exporta también desde acá.
@@ -183,7 +245,12 @@ export function leerRecientes(): string[] {
   try {
     const crudo = localStorage.getItem(CLAVE);
     const lista = crudo ? (JSON.parse(crudo) as unknown) : [];
-    return Array.isArray(lista) ? lista.filter((p): p is string => typeof p === "string").slice(0, MAX_RECIENTES) : [];
+    return Array.isArray(lista)
+      ? lista
+          .filter((p): p is string => typeof p === "string")
+          .slice(0, MAX_RECIENTES)
+          .map(conSusMarcas)
+      : [];
   } catch {
     // Sin almacenamiento o con datos rotos: simplemente no hay recientes.
     return [];
@@ -223,14 +290,19 @@ function rotuloDeLugar(lugar: number): HTMLSpanElement {
   return rotulo;
 }
 
+/** El cuadro de arriba lleva el nombre de 1.er premio: ganan varios y hay premio escrito en otro lugar. */
+function primeroLlevaLugar(): boolean {
+  const caja = cajaLugares();
+  return !!caja && !caja.hidden && camposDeLugares().some((i) => i.value.trim() !== "");
+}
+
 /**
  * El cuadro de siempre es el del 1.er premio cuando ganan varios y hay premio escrito en otro lugar: lleva su rótulo a
  * la vista (`#prize-n1`) y ese nombre. Con un solo ganador, o con los demás lugares vacíos, ni rótulo ni nombre de
  * lugar, como siempre: lo escrito ahí se lo llevan todos, y «1.er premio» decía que era solo del primero.
  */
 function rotularElPrimero(): void {
-  const caja = cajaLugares();
-  const varios = !!caja && !caja.hidden && camposDeLugares().some((i) => i.value.trim() !== "");
+  const varios = primeroLlevaLugar();
   if (varios) lugaresAbiertos = true;
   mostrarLugares();
   const rotulo = document.getElementById("prize-n1");
@@ -265,6 +337,7 @@ function mostrarLugares(): void {
 /** Las sugerencias salen con el campo vacío y enfocado, y se van al escribir, al elegir o al salir de él. */
 function sugerir(si: boolean): void {
   document.getElementById("premio-campo")?.classList.toggle("sugiere", si);
+  document.getElementById("prize-chips")?.classList.toggle("sugiere", si);
 }
 
 /**
@@ -282,6 +355,8 @@ let reserva: string[] = [];
 function armarCampos(cuantos: number, porLaLista = false): void {
   const caja = cajaLugares();
   if (!caja) return;
+  // Las sugerencias pueden estar junto a un campo de lugar: vuelven a su sitio antes de vaciar la caja, que se las llevaría.
+  devolverSugerencias();
   const campo = document.getElementById("prize");
   const ahora = camposDeLugares().map((i) => i.value);
   if (porLaLista) ahora.forEach((v, i) => (reserva[i] = v));
@@ -375,10 +450,22 @@ export function reponerLugares(valores: readonly unknown[]): void {
 export const premioActual = (): string => armarMeta(premiosDeLosCampos(), getLang());
 
 /** El primer lugar de los campos que no entra en lo que se sella, o `null` si entran todos. */
-const lugarQueNoEntra = (): number | null => primerLugarQueNoEntra(premiosDeLosCampos(), getLang());
+const armadoDeLosCampos = (): Armado => armar(premiosDeLosCampos(), getLang(), MAX_META);
+const lugarQueNoEntra = (): number | null => armadoDeLosCampos().fuera;
 
 /** Lo escrito en los campos no entra entero en lo que se sella: Sellar la lista se frena (`freeze.ts`) hasta que se acorte. */
 export const premiosNoEntran = (): boolean => lugarQueNoEntra() !== null;
+
+/**
+ * Cómo se nombra en el aviso de largo el premio que no entra. Sin nada, por su lugar. La mesa por momentos muestra renglones
+ * (tres termos son un renglón con Ganan 3) y nombra el renglón, el mismo número que se ve y que dice su freno.
+ */
+let numeroDelAviso: ((lugar: number) => number) | null = null;
+
+/** La mesa por momentos pone acá cómo pasar de un lugar a su renglón, y lo saca al desmontarse. */
+export function nombrarElAvisoCon(numero: ((lugar: number) => number) | null): void {
+  numeroDelAviso = numero;
+}
 
 /**
  * La línea de debajo de los campos (`#prize-largo`): dice que los premios no entran y que hay que acortar. La llaman
@@ -391,18 +478,48 @@ function pintarLargo(): void {
   mirarPremioPronto();
   const linea = document.getElementById("prize-largo");
   if (!linea) return;
-  const fuera = lugarQueNoEntra();
+  const { fuera, sobra, sobraOtros } = armadoDeLosCampos();
   const noEntra = fuera !== null;
   const varios = premiosDeLosCampos().filter((p) => p.trim() !== "").length > 1;
-  const texto = noEntra ? T[getLang()].prizeNoEntran(varios) : "";
+  const L = T[getLang()];
+  const numero = fuera === null ? 1 : (numeroDelAviso?.(fuera) ?? fuera);
+  // Lo que se anuncia no cambia con cada letra: dice qué premio no entra y qué hacer. Con un solo premio no habla de lugares.
+  const texto = noEntra ? (sobraOtros ? L.prizeNoEntranOtros(varios, numero) : L.prizeNoEntran(varios, numero)) : "";
   if (linea.textContent !== texto) linea.textContent = texto;
   linea.hidden = !noEntra;
+  // La cuenta de letras, que sí cambia con cada tecla, va aparte y sin anunciarse: el campo marcado la lee como su
+  // descripción al recibir el foco.
+  const cuenta = lineaDeLaCuenta(linea);
+  const deCuenta = noEntra && !sobraOtros && sobra > 0 ? L.prizeSobran(sobra, varios, numero) : "";
+  if (cuenta.textContent !== deCuenta) cuenta.textContent = deCuenta;
+  cuenta.hidden = !deCuenta;
   // El campo que no entra queda marcado (`aria-invalid`, con su borde en styles.css): se ve cuál acortar sin leer el aviso.
   for (const campo of campoDeCadaLugar()) {
-    if (campo.lugar === fuera) campo.input.setAttribute("aria-invalid", "true");
+    const marcado = campo.lugar === fuera;
+    if (marcado) campo.input.setAttribute("aria-invalid", "true");
     else campo.input.removeAttribute("aria-invalid");
+    describirConLaCuenta(campo.input, marcado && !!deCuenta);
   }
 }
+
+/** El id de la línea con la cuenta de letras que sobran. */
+const CUENTA = "prize-sobra";
+
+/** La línea de la cuenta, justo después del aviso, donde esté (la herramienta por momentos lo muda). Se arma la primera vez. */
+function lineaDeLaCuenta(linea: HTMLElement): HTMLElement {
+  let cuenta = document.getElementById(CUENTA);
+  if (!cuenta) {
+    cuenta = document.createElement("p");
+    cuenta.id = CUENTA;
+    cuenta.className = "note aviso-premio-cuenta";
+    cuenta.hidden = true;
+  }
+  if (linea.nextElementSibling !== cuenta) linea.after(cuenta);
+  return cuenta;
+}
+
+/** Suma o saca la cuenta de la descripción del campo, sin tocar lo demás que la describa (como la línea de premio-publico.ts). */
+const describirConLaCuenta = (campo: HTMLInputElement, si: boolean): void => describirCon(campo, CUENTA, si);
 
 /** El campo de cada lugar con su número: el cuadro de siempre es el 1 y los demás dicen el suyo en `data-lugar`. */
 function campoDeCadaLugar(): { lugar: number; input: HTMLInputElement }[] {
@@ -444,6 +561,129 @@ function partes(): { campo: HTMLInputElement; caja: HTMLElement } | null {
   return campo instanceof HTMLInputElement && caja ? { campo, caja } : null;
 }
 
+/** El último campo de lugar que tuvo el foco: los botones de sugerencias lo usan aunque el foco esté en un botón. */
+let ultimoCampoDeLugar: HTMLInputElement | null = null;
+
+/**
+ * El campo en el que Escape cerró las sugerencias: ahí no se reabren hasta la próxima tecla que escriba o hasta que el foco
+ * salga de los premios. Es el campo y no un sí o no: volver del botón al campo con Escape no las reabre, y pasar a otro sí.
+ */
+let cerradasEn: HTMLInputElement | null = null;
+
+/** Dónde vivían las sugerencias al montar, para devolverlas ahí cuando el foco vuelve al 1.er premio. */
+let sitioDeSugerencias: { padre: Node; siguiente: Node | null } | null = null;
+
+/** El campo de premio que tiene el foco, o el primero si ninguno lo tiene: las sugerencias hablan de ese. */
+function campoConFoco(): HTMLInputElement | null {
+  const p = partes();
+  if (!p) return null;
+  const activo = document.activeElement;
+  if (activo instanceof HTMLInputElement && (activo === p.campo || camposDeLugares().includes(activo))) return activo;
+  // Con el foco en una sugerencia, seguir hablando del último lugar que se escribió y no del 1.er premio.
+  if (activo instanceof Node && p.caja.contains(activo)) {
+    if (ultimoCampoDeLugar?.isConnected && camposDeLugares().includes(ultimoCampoDeLugar)) return ultimoCampoDeLugar;
+  }
+  return p.campo;
+}
+
+/** El número de lugar de un campo de premio: el cuadro de siempre es el 1 y los demás dicen el suyo en `data-lugar`. */
+function lugarDelCampo(campo: HTMLInputElement): number {
+  if (campo === document.getElementById("prize")) return 1;
+  const n = Number(campo.dataset.lugar);
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
+/**
+ * El grupo de sugerencias dice para qué lugar son: el lector lo nombra con el campo que tiene el foco. Para el cuadro de
+ * arriba, solo cuando ese cuadro dice 1.er premio (`primeroLlevaLugar`, el criterio de `rotularElPrimero`): con un solo
+ * ganador, o sin premio en otro lugar, lo escrito se lo llevan todos y el grupo se llama como el cuadro, ¿Qué se sortea?
+ */
+function rotularSugerencias(caja: HTMLElement, campo: HTMLInputElement): void {
+  if (campo === document.getElementById("prize") && !primeroLlevaLugar()) {
+    caja.removeAttribute("aria-label");
+    caja.setAttribute("aria-labelledby", "prize-etiqueta");
+    return;
+  }
+  caja.removeAttribute("aria-labelledby");
+  caja.setAttribute("aria-label", T[getLang()].prizeSugerencias(lugarDelCampo(campo)));
+}
+
+/** Enfoca algo dentro de una caja que se recorre y lo lleva a la vista, sin mover la página más de lo necesario. */
+function enfocarALaVista(el: HTMLElement): void {
+  el.focus({ preventScroll: true });
+  el.scrollIntoView?.({ block: "nearest" });
+}
+
+/**
+ * Los recientes que se ofrecen en un campo. Un reciente sellado con premios distintos es el texto armado (1.er premio:
+ * Termo, 2.º premio: Bici): en el cuadro de arriba se ofrece entero, porque `ponerPremio` lo vuelve a repartir en sus
+ * campos, y en el campo de un lugar se ofrece cada premio por separado, que es lo que ese campo lleva.
+ */
+function recientesDelCampo(campo: HTMLInputElement): string[] {
+  const recientes = leerRecientes();
+  if (campo === document.getElementById("prize")) return recientes;
+  return recientes.flatMap((r) => {
+    const lugares = lugaresDeMeta(r);
+    return lugares && lugares.length > 1 ? lugares.map((l) => l.premio) : [r];
+  });
+}
+
+/**
+ * Mueve la caja de sugerencias justo después del campo que tiene el foco. Con el 1.er premio vuelve a su sitio. Si ya está
+ * ahí no se toca: sacarla y volver a ponerla le quitaría el foco a la sugerencia que lo tenga.
+ */
+function ubicarSugerencias(caja: HTMLElement, campo: HTMLInputElement): void {
+  if (campo !== document.getElementById("prize")) {
+    if (campo.isConnected && campo.nextSibling !== caja) campo.insertAdjacentElement("afterend", caja);
+    return;
+  }
+  const sitio = sitioDeSugerencias;
+  if (sitio?.padre.isConnected && (sitio.siguiente === null || sitio.siguiente.parentNode === sitio.padre)) {
+    if (caja.parentNode !== sitio.padre || caja.nextSibling !== sitio.siguiente) sitio.padre.insertBefore(caja, sitio.siguiente);
+    return;
+  }
+  const fila = campo.closest(".premio-fila") ?? campo;
+  if (fila.nextSibling !== caja) fila.insertAdjacentElement("afterend", caja);
+}
+
+/**
+ * Las sugerencias vuelven a su sitio de siempre, debajo del 1.er premio, si están junto a un campo de lugar. Esos campos
+ * viven en una caja que se vacía y se rearma (`armarCampos`), y vaciarla con ellas adentro las sacaba de la página para
+ * siempre. Se esconden: el campo del que hablaban se va o ya no tiene el foco.
+ */
+function devolverSugerencias(): void {
+  const p = partes();
+  if (!p || !cajaLugares()?.contains(p.caja)) return;
+  ubicarSugerencias(p.caja, p.campo);
+  cerradasEn = null;
+  ultimoCampoDeLugar = null;
+  sugerir(false);
+}
+
+/**
+ * Muestra u oculta las sugerencias según el campo: salen vacío y enfocado, y se van al escribir, elegir o salir. Solo se
+ * mudan junto al campo que tiene el foco: un premio escrito por código en otro campo no se las lleva.
+ */
+function mirarSugerencias(campo: HTMLInputElement): void {
+  const p = partes();
+  // Si ya se veían debajo de este mismo campo: entonces no hay nada que acercar.
+  const yaSeVeian = !!p && p.caja.classList.contains("sugiere") && p.caja.previousElementSibling === campo;
+  if (p && document.activeElement === campo) ubicarSugerencias(p.caja, campo);
+  // Escape las cerró en otro campo: en este salen como siempre.
+  if (cerradasEn !== campo) cerradasEn = null;
+  // Los botones se arman para el cuadro de arriba o para un lugar (`recientesDelCampo`): al pasar de uno al otro, se rearman.
+  if (p && document.activeElement === campo && pintadoParaUnLugar !== (campo !== p.campo)) pintar();
+  const salen = !cerradasEn && document.activeElement === campo && !campo.value.trim() && !campo.disabled;
+  sugerir(salen);
+  // Debajo de un lugar al fondo de la columna, con el teclado del celular abierto o con zoom, se abrirían fuera de la vista: se
+  // acercan una vez, al abrirse junto a ese campo. El foco se queda en el campo, para seguir escribiendo.
+  if (p && salen && !yaSeVeian && campo !== p.campo) p.caja.scrollIntoView?.({ block: "nearest" });
+  sincronizarPremios();
+}
+
+/** Si los botones se armaron por última vez para el campo de un lugar y no para el cuadro de arriba. */
+let pintadoParaUnLugar = false;
+
 export const sugeridos = (): string[] => {
   const v = T[getLang()].prizeSugeridos;
   return Array.isArray(v) ? v : [];
@@ -453,9 +693,12 @@ export const sugeridos = (): string[] => {
 function pintar(): void {
   const p = partes();
   if (!p) return;
-  const { campo, caja } = p;
+  const { caja } = p;
+  const campo = campoConFoco() ?? p.campo;
+  pintadoParaUnLugar = campo !== p.campo;
+  rotularSugerencias(caja, campo);
   const usados = new Set(salieron.map(clave));
-  caja.innerHTML = opciones(sugeridos(), leerRecientes())
+  caja.innerHTML = opciones(sugeridos(), recientesDelCampo(campo))
     .map((o) => {
       const ya = usados.has(clave(o.texto));
       const texto = esc(o.texto);
@@ -475,9 +718,11 @@ function pintar(): void {
 export function sincronizarPremios(): void {
   const p = partes();
   if (!p) return;
+  const campo = campoConFoco() ?? p.campo;
+  rotularSugerencias(p.caja, campo);
   for (const b of p.caja.querySelectorAll<HTMLButtonElement>("button[data-premio]")) {
-    b.setAttribute("aria-pressed", String(esElegido(p.campo.value, b.dataset.premio ?? "")));
-    b.disabled = p.campo.disabled;
+    b.setAttribute("aria-pressed", String(esElegido(campo.value, b.dataset.premio ?? "")));
+    b.disabled = campo.disabled;
   }
 }
 
@@ -540,33 +785,114 @@ export function montarPremios(): void {
   const p = partes();
   if (!p || montado) return;
   montado = true;
+  sitioDeSugerencias = { padre: p.caja.parentNode as Node, siguiente: p.caja.nextSibling };
   // Debajo del cuadro, la línea que dice que lo escrito lo ven todos, si trae un dato de una persona (premio-publico.ts).
   (p.campo.closest(".premio-fila") ?? p.campo).after(lineaDelCampo(p.campo));
   p.caja.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-premio]");
-    if (!b || p.campo.disabled) return;
-    ponerPremio(alternar(p.campo.value, b.dataset.premio ?? ""));
+    const campo = campoConFoco();
+    if (!b || !campo || campo.disabled) return;
+    // Al elegir con el teclado el foco está en la caja; reubicarla puede soltarlo antes de tiempo.
+    const desdeSugerencia = document.activeElement instanceof Node && p.caja.contains(document.activeElement);
+    const texto = alternar(campo.value, b.dataset.premio ?? "");
+    if (campo === p.campo) {
+      ponerPremio(texto);
+    } else {
+      // Un texto armado por lugares no entra en el campo de un lugar: el sello quedaría con un rótulo dentro de otro y no
+      // se podría leer por lugares. `recientesDelCampo` ya no los ofrece ahí, y esto frena uno que quedara de antes.
+      if ((lugaresDeMeta(texto)?.length ?? 0) > 1) return;
+      campo.value = recortar(texto);
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+      sincronizarPremios();
+      pintarLargo();
+    }
     sugerir(false);
-    // Elegido: en un celular el teclado se va, que taparía la tecla. El foco pasa a lo que sigue, cuántos ganan, y no queda
-    // en el aire: con el teclado se sigue desde ahí.
-    if (document.activeElement === p.campo) {
+    // Elegido en el 1.er premio: en un celular el teclado se va, que taparía la tecla. El foco pasa a lo que sigue, cuántos
+    // ganan, y no queda en el aire: con el teclado se sigue desde ahí. En el campo de un lugar, ese botón queda arriba y
+    // cambiaría cuántos ganan: el foco se queda en el campo. Si se eligió desde una sugerencia, vuelve al campo que escribió.
+    if (document.activeElement === campo) {
+      if (campo !== p.campo) return;
       const sigue = document.getElementById("nw-mas");
       if (sigue instanceof HTMLButtonElement && !sigue.disabled && !sigue.hidden) sigue.focus({ preventScroll: true });
-      else p.campo.blur();
+      else campo.blur();
+    } else if (desdeSugerencia || (document.activeElement instanceof Node && p.caja.contains(document.activeElement))) {
+      enfocarALaVista(campo);
     }
   });
   // Apretar una sugerencia no le saca el foco al campo: si se lo sacara, se irían antes de recibir el toque.
   p.caja.addEventListener("mousedown", (e) => e.preventDefault());
-  const mirar = (): void => sugerir(document.activeElement === p.campo && !p.campo.value.trim() && !p.campo.disabled);
+  const mirar = (e: Event): void => {
+    ultimoCampoDeLugar = null;
+    if (e.type === "input") cerradasEn = null;
+    mirarSugerencias(p.campo);
+  };
   p.campo.addEventListener("focus", mirar);
   p.campo.addEventListener("click", mirar);
   p.campo.addEventListener("input", mirar);
-  document.getElementById("premio-campo")?.addEventListener("focusout", (e) => {
-    if (!(e.relatedTarget instanceof Node) || !p.caja.contains(e.relatedTarget)) sugerir(false);
-  });
-  document.getElementById("premio-campo")?.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") sugerir(false);
-  });
+  // Los campos de cada lugar se arman y se rearman: los escucha su caja, que no cambia.
+  const lugares = cajaLugares();
+  const mirarLugar = (e: Event): void => {
+    if (e.target instanceof HTMLInputElement) {
+      ultimoCampoDeLugar = e.target;
+      if (e.type === "input") cerradasEn = null;
+      mirarSugerencias(e.target);
+    }
+  };
+  lugares?.addEventListener("focusin", mirarLugar);
+  lugares?.addEventListener("click", mirarLugar);
+  lugares?.addEventListener("input", mirarLugar);
+  /** El foco está en los premios: en un campo de premio o en una sugerencia. */
+  const enLosPremios = (nodo: EventTarget | null): boolean =>
+    nodo instanceof Node && (nodo === p.campo || p.caja.contains(nodo) || camposDeLugares().some((c) => c === nodo));
+  // El foco sale de los premios, de un campo o de una sugerencia a otra parte: se van y la caja vuelve a su sitio, fuera de
+  // los campos de lugar que se rearman. Si pasa a otro campo o a una sugerencia, decide lo que lo recibe (`mirarSugerencias`).
+  const alSalir = (e: FocusEvent): void => {
+    if (enLosPremios(e.relatedTarget)) return;
+    cerradasEn = null;
+    sugerir(false);
+    devolverSugerencias();
+  };
+  // Escape cierra las sugerencias del campo que tiene el foco y, desde una sugerencia, vuelve a ese campo.
+  const alEscape = (e: KeyboardEvent): void => {
+    const activo = document.activeElement;
+    if (e.key !== "Escape" || !enLosPremios(activo)) return;
+    const campo = campoConFoco();
+    cerradasEn = campo;
+    sugerir(false);
+    if (activo instanceof Node && p.caja.contains(activo) && campo) enfocarALaVista(campo);
+  };
+  // Con la flecha abajo se pasa a las sugerencias del campo que tiene el foco, para alcanzarlas con el teclado.
+  const bajarASugerencias = (e: KeyboardEvent): void => {
+    if (e.key !== "ArrowDown") return;
+    // Con el foco ya en una sugerencia, la flecha abajo pasa a la siguiente y no vuelve a la primera.
+    if (e.target instanceof Element && e.target.closest("#prize-chips")) {
+      const botones = [...p.caja.querySelectorAll<HTMLButtonElement>("button[data-premio]:not([disabled])")];
+      const actual = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+      const siguiente = actual ? botones[botones.indexOf(actual) + 1] : undefined;
+      if (!siguiente) return;
+      e.preventDefault();
+      enfocarALaVista(siguiente);
+      return;
+    }
+    if (!document.getElementById("premio-campo")?.classList.contains("sugiere")) return;
+    const primera = p.caja.querySelector<HTMLButtonElement>("button[data-premio]:not([disabled])");
+    if (!primera) return;
+    e.preventDefault();
+    enfocarALaVista(primera);
+  };
+  // Las sugerencias viven en una de estas dos cajas, la del 1.er premio o la de los lugares, que no se tocan entre sí: cada
+  // tecla y cada salida de un campo o de una sugerencia llega a una sola.
+  for (const contenedor of [document.getElementById("premio-campo"), lugares]) {
+    contenedor?.addEventListener("focusout", alSalir);
+    contenedor?.addEventListener("keydown", (e) => {
+      alEscape(e);
+      bajarASugerencias(e);
+    });
+  }
+  // Por si una página no tiene la caja del 1.er premio: Escape y la salida desde una sugerencia las cierran igual. Atender
+  // dos veces lo mismo no cambia nada. La flecha abajo no va acá, porque saltaría dos sugerencias.
+  p.caja.addEventListener("focusout", alSalir);
+  p.caja.addEventListener("keydown", alEscape);
   document.getElementById("btn-premios-lugar")?.addEventListener("click", () => {
     lugaresAbiertos = true;
     mostrarLugares();
@@ -575,7 +901,7 @@ export function montarPremios(): void {
   p.campo.addEventListener("input", sincronizarPremios);
   // Al escribir, en el cuadro o en un lugar, se ve enseguida si lo escrito ya no entra en lo que se sella.
   p.campo.addEventListener("input", pintarLargo);
-  cajaLugares()?.addEventListener("input", pintarLargo);
+  lugares?.addEventListener("input", pintarLargo);
   // Con más de un ganador, un campo por lugar: sigue la cantidad y, al cambiar de idioma, los rótulos.
   document.getElementById("nw")?.addEventListener("change", actualizarLugares);
   document.getElementById("nw")?.addEventListener("input", actualizarLugares);
@@ -595,5 +921,8 @@ export function reiniciarPremios(): void {
   salieron = [];
   montado = false;
   lugaresAbiertos = false;
+  ultimoCampoDeLugar = null;
+  cerradasEn = null;
+  sitioDeSugerencias = null;
 }
 

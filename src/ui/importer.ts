@@ -67,16 +67,18 @@ export interface ImportResult {
   invisibles: number;
 }
 
-/** Lo que `buildList` necesita saber de la ventana. */
-const listOpts = (s: ImportState): { fixCase: boolean; numberDupes: ReadonlySet<string> } => ({
+/** Lo que `buildList` necesita saber de la ventana. Rearmar un comprobante (`rebuild.ts`) arma la lista igual. */
+export const listOpts = (s: ImportState): { fixCase: boolean; numberDupes: ReadonlySet<string> } => ({
   fixCase: s.fixCase,
   numberDupes: new Set(s.distinct),
 });
 
-/** El estado inicial de un archivo recién leído: entran los que fueron, si se sabe. */
-export function initialState(table: Table, fileName: string): ImportState {
-  const ps = presets(table);
-  const first = ps[0] as Preset;
+/**
+ * El estado inicial de un archivo recién leído: entran los que fueron, si se sabe. Con `atajo`, los que deja ese atajo de
+ * quiénes entran, como si se lo hubiera elegido: así Rearmar prueba cada uno.
+ */
+export function initialState(table: Table, fileName: string, atajo?: Preset): ImportState {
+  const first = atajo ?? (presets(table)[0] as Preset);
   return {
     table,
     fileName,

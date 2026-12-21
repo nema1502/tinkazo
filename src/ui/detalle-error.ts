@@ -32,8 +32,8 @@ async function tipoDeCuenta(): Promise<string> {
   }
 }
 
-/** La línea del detalle de un error. */
-export async function lineaDelError(e: unknown, paso: PasoDelError): Promise<string> {
+/** La línea del detalle de un error. Además de los pasos del sorteo, el de Rearmar un comprobante (`rebuild.ts`). */
+export async function lineaDelError(e: unknown, paso: PasoDelError | "rearmar"): Promise<string> {
   const { errorKey, codigoTecnico } = await import("../stellar/errores");
   const cuando = new Date().toISOString().slice(0, 19) + "Z";
   return [cuando, paso, network.name, await tipoDeCuenta(), errorKey(e, { patrocinada: await cuentaPatrocinada() }), codigoTecnico(e)].join(" / ");
@@ -60,6 +60,39 @@ export async function mostrarError(status: HTMLElement, e: unknown, paso: PasoDe
   status.textContent = mensaje;
   guardarError(linea);
   ponerDetalle(status, linea);
+}
+
+/**
+ * Tope del cuerpo del correo, ya codificado, para que el enlace no pase del largo que cortan los clientes de escritorio.
+ * Lo que no entra en el correo queda igual en el detalle y en Copiar.
+ */
+const MAX_CUERPO_CORREO = 1400;
+
+/** El cuerpo del correo: si es largo, conserva las líneas enteras más nuevas que entren; si la primera no entra, la corta. */
+function cuerpoDelCorreo(linea: string): string {
+  if (encodeURIComponent(linea).length <= MAX_CUERPO_CORREO) return linea;
+  const lineas = linea.split("\n");
+  const elegidas: string[] = [];
+  for (const l of lineas) {
+    const prueba = [...elegidas, l].join("\n");
+    if (encodeURIComponent(prueba).length > MAX_CUERPO_CORREO) break;
+    elegidas.push(l);
+  }
+  if (elegidas.length > 0) return elegidas.join("\n");
+  let corte = "";
+  for (const letra of Array.from(lineas[0] ?? "")) {
+    if (encodeURIComponent(corte + letra).length > MAX_CUERPO_CORREO) break;
+    corte += letra;
+  }
+  return corte;
+}
+
+/**
+ * El enlace de correo para mandar el detalle del error: el asunto y el detalle ya escritos, cada parte codificada para
+ * que el correo los reciba enteros.
+ */
+export function enlaceDeError(linea: string): string {
+  return `mailto:hola@tinkazo.app?subject=${encodeURIComponent(t("errAsunto"))}&body=${encodeURIComponent(cuerpoDelCorreo(linea))}`;
 }
 
 /** El detalle plegado, justo después del mensaje. Uno por mensaje: el de antes se reemplaza. */
@@ -96,6 +129,34 @@ export function ponerDetalle(status: HTMLElement, linea: string): void {
         sel?.addRange(rango);
       });
   });
-  caja.append(resumen, codigo, copiar);
+  // Junto a Copiar, para mandar el detalle sin tener que armar el correo a mano. El texto va a la vista junto al ícono.
+  const mandar = document.createElement("a");
+  mandar.className = "ghost mini";
+  mandar.dataset.ico = "correo";
+  mandar.dataset.i = "errMandar";
+  mandar.dataset.iAria = "errMandar";
+  mandar.dataset.iTitle = "errMandar";
+  mandar.textContent = t("errMandar");
+  mandar.setAttribute("aria-label", t("errMandar"));
+  mandar.title = t("errMandar");
+  // El asunto depende del idioma: se recalcula al enfocar o tocar el enlace para que no quede en el idioma viejo.
+  const actualizarEnlace = (): void => {
+    mandar.setAttribute("href", enlaceDeError(linea));
+  };
+  actualizarEnlace();
+  mandar.addEventListener("focus", actualizarEnlace);
+  // El enlace de correo no avisa si el equipo no tiene programa de correo: al tocarlo, una línea dice a dónde escribir, y
+  // Copiar sigue al lado para llevar el detalle. Así el camino no termina en un toque que no hizo nada.
+  const ayuda = document.createElement("p");
+  ayuda.className = "note txdetalle-ayuda";
+  ayuda.setAttribute("role", "status");
+  mandar.addEventListener("click", () => {
+    actualizarEnlace();
+    ayuda.textContent = t("errMandarAyuda");
+  });
+  const acciones = document.createElement("div");
+  acciones.className = "txdetalle-acciones";
+  acciones.append(copiar, mandar);
+  caja.append(resumen, codigo, acciones, ayuda);
   status.insertAdjacentElement("afterend", caja);
 }

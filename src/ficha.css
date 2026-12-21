@@ -142,7 +142,7 @@
     display: none; position: absolute; z-index: 9; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 12px; gap: 8px;
     background: var(--card); border: 1px solid var(--t-borde); border-radius: 14px; box-shadow: 0 14px 34px rgb(0 0 0 / 0.22);
   }
-  body[data-vista="app"] main #sec-participants .premio-campo.sugiere #prize-chips:not(:empty) { display: flex; }
+  body[data-vista="app"] main #sec-participants :is(.premio-campo.sugiere #prize-chips, #prize-chips.sugiere):not(:empty) { display: flex; }
   @media (max-width: 899px) { body[data-vista="app"] main #sec-participants #prize-chips button:nth-child(n + 6) { display: none; } }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.premio-chips, .momento-sugeridos) button { min-height: 48px; padding: 6px 14px; font-size: 16px; }
   /* Lo elegido se marca igual en toda la ficha: el tono fuerte con un borde de tinta, como Más formas abierto. Nunca un bloque negro. */

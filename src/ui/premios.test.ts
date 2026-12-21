@@ -7,6 +7,7 @@ import {
   agregarReciente,
   alternar,
   armarMeta,
+  cuantoSobra,
   etiquetaDeLugar,
   esElegido,
   lugaresDeMeta,
@@ -35,6 +36,18 @@ describe("premios: los recientes", () => {
 
   it("espacios dobles por dentro se juntan, como se van a leer", () => {
     expect(agregarReciente([], "Licencia   de  JetBrains")).toEqual(["Licencia de JetBrains"]);
+  });
+
+  it("un premio armado por lugares se guarda y se ofrece con sus marcas, y se sigue leyendo por lugares", () => {
+    const armado = armarMeta(["Termo", "Bici", "Entrada Nº 5"], "es");
+    const [guardado] = agregarReciente([], armado);
+    expect(guardado).toBe(armado);
+    expect(lugaresDeMeta(guardado ?? "")?.map((l) => [l.lugar, l.premio])).toEqual([
+      [1, "Termo"],
+      [2, "Bici"],
+      [3, "Entrada Nº 5"],
+    ]);
+    expect(opciones([], [armado])[0]?.texto).toBe(armado);
   });
 });
 
@@ -236,8 +249,15 @@ describe("premios: un premio por lugar", () => {
     for (const l of ["es", "en"] as const) {
       expect(typeof T[l].prizeLugar).toBe("function");
       expect(typeof T[l].prizeLugarPh).toBe("string");
+      expect(typeof T[l].prizeSugerencias).toBe("function");
       expect(T[l].prizeLugar(1)).toMatch(/premio|prize/);
-      expect(T[l].prizeLugarPh as string).not.toMatch(/[«»;·]/);
+      expect(T[l].prizeLugarPh as string).not.toMatch(/[\u00ab\u00bb;\u00b7]/);
+      for (const k of [1, 2, 3]) {
+        const texto = T[l].prizeSugerencias(k);
+        expect(texto).toContain(T[l].prizeLugar(k));
+        expect(texto).not.toMatch(/[\u00ab\u00bb;\u00b7\u2014\u2013\u2190-\u21ff]/);
+        if (l === "en") expect(texto).toMatch(/^[\x00-\x7f]+$/);
+      }
     }
     expect(T.es.prizeLugar(2)).toBe("2.º premio");
     expect(T.en.prizeLugar(2)).toBe("2nd prize");
@@ -249,7 +269,35 @@ describe("premios: un premio por lugar", () => {
         const texto = T[l].prizeNoEntran(varios);
         expect(texto.length).toBeGreaterThan(0);
         expect(texto.length).toBeLessThanOrEqual(80);
-        expect(texto).not.toMatch(/[«»;·!—]|byte|caracter|character|contrat|contract/i);
+        expect(texto).not.toMatch(/[\u00ab\u00bb;\u00b7!\u2014]|byte|caracter|character|contrat|contract/i);
+      }
+    }
+  });
+
+  it("dice cuántas letras borrar del final del campo marcado para que entre", () => {
+    expect(cuantoSobra(["Bici", "Termo", "Libro"], "es")).toBe(0);
+    expect(cuantoSobra(["x".repeat(200)], "es")).toBe(40);
+    // El primero entra (93 bytes); del segundo, de 80 letras, hay que borrar 48 para que entren los tres.
+    expect(cuantoSobra(["x".repeat(80), "x".repeat(80), "Libro"], "es")).toBe(48);
+    // Cada eñe pesa dos bytes y cuenta como una letra: 90 eñes son 180 bytes y hay que quitar diez letras.
+    expect(cuantoSobra(["ñ".repeat(90)], "es")).toBe(10);
+    expect(T.es.prizeSobran(123, true, 2)).toBe("Sobran 123 letras en el 2.º premio.");
+    expect(T.es.prizeSobran(1, false)).toBe("Sobra 1 letra.");
+    expect(T.en.prizeSobran(1, true, 2)).toBe("2nd prize: 1 letter over.");
+    expect(T.en.prizeSobran(123, false)).toBe("123 letters over.");
+    // Con varios premios el aviso nombra el lugar marcado. Con uno solo no habla de lugares.
+    expect(T.es.prizeNoEntran(true, 3)).toBe("No entra el 3.er premio. Acortalo para poder sellar.");
+    expect(T.en.prizeNoEntran(true, 3)).toBe("The 3rd prize does not fit. Shorten it to seal.");
+    expect(T.es.prizeNoEntran(false, 1)).not.toMatch(/1\.er/);
+    expect(T.es.prizeNoEntranOtros(true, 3)).toBe("No alcanza con acortar el 3.er premio. Acortá los otros para poder sellar.");
+    expect(T.en.prizeNoEntranOtros(true, 3)).toBe("Shortening the 3rd prize is not enough. Shorten the others to seal.");
+    for (const l of ["es", "en"] as const) {
+      for (const varios of [true, false]) {
+        const textos = [T[l].prizeNoEntran(varios, 12), T[l].prizeNoEntranOtros(varios, 12), T[l].prizeSobran(123, varios, 12)];
+        for (const texto of textos) {
+          expect(texto.length).toBeLessThanOrEqual(80);
+          expect(texto).not.toMatch(/[\u00ab\u00bb;\u00b7!\u2014]|byte|caracter|character|contrat|contract/i);
+        }
       }
     }
   });
