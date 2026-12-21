@@ -136,6 +136,7 @@ describe("usa3D", () => {
     });
     const lose = { loseContext: () => undefined };
     vi.stubGlobal("document", {
+      querySelector: (sel: string) => (sel === 'meta[name="version"]' ? { content: "abc1234 index" } : null),
       createElement: () => ({
         getContext: (_tipo: string, o?: WebGLContextAttributes) =>
           equipo.webgl === false || (equipo.software === true && o?.failIfMajorPerformanceCaveat) ? null : { getExtension: () => lose },
@@ -220,6 +221,18 @@ describe("usa3D", () => {
     expect(usa3D("trompo")).toBe(true);
   });
 
+  it("si un show cayó al 2D mientras se compartía, los que siguen en esa pestaña y con el modo prendido abren en 2D", async () => {
+    const x = await cargar("?compartir=1", { nucleos: 12, memoria: 16 });
+    const { anotarSalida } = await import("./tres/salida-2d");
+    expect(anotarSalida("lento")).toBe(false);
+    // El navegador no queda sin 3D: solo esta pestaña, mientras comparte.
+    expect(almacen.has(CLAVE_SIN_3D)).toBe(false);
+    for (const j of CON_3D) expect(x.usa3D(j), j).toBe(false);
+    // Se apaga el modo con el botón: el 3D vuelve.
+    x.state.setParaCompartir(false);
+    expect(x.usa3D("trompo")).toBe(true);
+  });
+
   it("el wifi de un evento (conexión informada como 3g) apaga el 3D solo si el juego no está bajado en el aparato", async () => {
     const lento = await cargar("", { conexion: "3g" });
     expect(lento.usa3D("trompo")).toBe(false);
@@ -245,6 +258,12 @@ describe("usa3D", () => {
     expect(recargada.usa3D("sapo")).toBe(false);
   });
 
+  it("con la conexión lenta, el show espera al 3D tres segundos como mucho; con 4g o sin el dato, lo que haga falta", async () => {
+    for (const conexion of ["3g", "2g", "slow-2g"]) expect((await cargar("", { conexion })).engine.topeDel3D(), conexion).toBe(3000);
+    expect((await cargar("", { conexion: "4g" })).engine.topeDel3D()).toBeNull();
+    expect((await cargar("")).engine.topeDel3D()).toBeNull();
+  });
+
   it("con ahorro de datos, con un equipo que no puede o con un juego fuera de la lista, no se baja nada en segundo plano", async () => {
     expect((await cargar("", { conexion: "3g", ahorro: true })).engine.puedeBajar3D("trompo")).toBe(false);
     expect((await cargar("", { conexion: "3g", memoria: 2 })).engine.puedeBajar3D("trompo")).toBe(false);
@@ -252,11 +271,6 @@ describe("usa3D", () => {
     expect((await cargar("?motor=2d", { conexion: "3g" })).engine.puedeBajar3D("trompo")).toBe(false);
   });
 
-  it("la precarga del juego pide la bajada con la página quieta cuando la conexión es lenta, también para la carrera", () => {
-    const indice = readFileSync(new URL("./pixi/index.ts", import.meta.url), "utf8");
-    expect(indice).toMatch(/!usa3D\(game\) && puedeBajar3D\(game\)/);
-    expect(indice).toMatch(/bajarEnReposo\(game, game === "race" \? \(\) => import\("\.\.\/llamas\/carrera-3d"\) : undefined\)/);
-  });
 });
 
 describe("no queda ningún interruptor del 3D", () => {

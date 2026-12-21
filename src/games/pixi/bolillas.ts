@@ -103,7 +103,7 @@ interface Escena {
   /** Los estallidos que ya sacudieron la escena (S22): el sacudón se pide una sola vez por golpe. */
   sacudidas: Set<string>;
   m: Mapeo;
-  /** La vista 3D enchufada (solo con `?motor=3d`) y su entrada, que esta escena llena cuadro a cuadro. */
+  /** La vista 3D enchufada (se ve por defecto donde se puede, como los demás juegos de la lista) y su entrada, que esta escena llena cuadro a cuadro. */
   v3: Vista3D<EntradaBolillas> | null;
   entrada3: EntradaBolillas | null;
 }
@@ -547,7 +547,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
 
 export const bolillasPixi = crearJuego<Datos, Escena>(definicion());
 
-/** El mismo juego con el 3D debajo: lo lanza `src/games/tres/bolillas-3d.ts` (con `?motor=3d`; Bolillas nace apagada). */
+/** El mismo juego con el 3D debajo: lo lanza `src/games/tres/bolillas-3d.ts`. Se ve por defecto, como los demás juegos de la lista; `?motor=3d` solo lo fuerza donde no está. */
 const anfitrion3D: Anfitrion = { ...anfitrionTinkazo, montar: (baliza, listo, alSaltar, o) => mountPixi(baliza, listo, alSaltar, { music: o.musica, transparente: true }) };
 export const bolillasPixi3D = (tres: Montaje3D<EntradaBolillas>): Lanzador => crearJuego<Datos, Escena>(definicion(tres), anfitrion3D);
 

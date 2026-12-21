@@ -89,6 +89,19 @@ describe("el 3D ya bajado queda anotado en el navegador", () => {
     expect(r.bajado3D("sapo")).toBe(false);
   });
 
+  it("sin la versión publicada del sitio (un armado local), no se anota en el navegador: vale solo en la página", async () => {
+    version = "local";
+    const r = await pagina();
+    r.marcarBajado3D("trompo");
+    expect(r.bajado3D("trompo")).toBe(true);
+    expect(guardado.has("tinkazo.bajado3d")).toBe(false);
+    // Y lo que hubiera quedado anotado como local de antes, tampoco cuenta.
+    guardado.set("tinkazo.bajado3d", JSON.stringify({ v: "local", j: ["sapo"] }));
+    const otra = await pagina();
+    expect(otra.bajado3D("trompo")).toBe(false);
+    expect(otra.bajado3D("sapo")).toBe(false);
+  });
+
   it("lanzador3D también lo anota cuando baja", async () => {
     const r = await pagina();
     const lanzador = await r.lanzador3D("pinata", { "./pinata-3d.ts": async () => ({}) });
@@ -97,7 +110,61 @@ describe("el 3D ya bajado queda anotado en el navegador", () => {
   });
 });
 
+describe("con la conexión lenta, el show no espera de más al 3D", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("con tope, si el 3D no llega a tiempo sigue el 2D (null), sin fallar; cuando llega igual queda anotado para el que sigue", async () => {
+    vi.useFakeTimers();
+    const r = await pagina();
+    const c = cargaAMano();
+    const lanzado = r.lanzador3D("trompo", { "./trompo-3d.ts": c.carga }, 3000);
+    await vi.advanceTimersByTimeAsync(2999);
+    let listo = false;
+    void lanzado.then(() => (listo = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(lanzado).resolves.toBeNull();
+    expect(r.bajado3D("trompo")).toBe(false);
+    c.terminar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(r.bajado3D("trompo")).toBe(true);
+  });
+
+  it("con tope, lo que llega a tiempo se usa", async () => {
+    vi.useFakeTimers();
+    const r = await pagina();
+    const lanzador = async (): Promise<void> => undefined;
+    const lanzado = r.lanzador3D("sapo", { "./sapo-3d.ts": async () => ({ lanzador3D: async () => lanzador }) }, 3000);
+    await expect(lanzado).resolves.toBe(lanzador);
+  });
+
+  it("conTope: sin tope espera lo que haga falta; con tope devuelve lo de reemplazo y no deja el reloj armado", async () => {
+    vi.useFakeTimers();
+    const r = await pagina();
+    await expect(r.conTope(Promise.resolve(7), null, 0)).resolves.toBe(7);
+    const nunca = new Promise<number>(() => undefined);
+    const vence = r.conTope(nunca, 500, -1);
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(vence).resolves.toBe(-1);
+    await expect(r.conTope(Promise.resolve(3), 500, -1)).resolves.toBe(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("con la conexión lenta, el 3D se baja cuando la página está quieta", () => {
+  it("la página quieta tiene un plazo: si nunca se aquieta, la bajada arranca igual a los tres segundos", async () => {
+    const r = await pagina();
+    let opciones: { timeout?: number } | undefined;
+    vi.stubGlobal("requestIdleCallback", (fn: () => void, o?: { timeout?: number }) => {
+      opciones = o;
+      fn();
+      return 1;
+    });
+    await expect(r.bajarEnReposo("trompo", async () => ({}))).resolves.toBe(true);
+    expect(opciones).toEqual({ timeout: 3000 });
+  });
+
   it("espera a que la página esté quieta, baja una sola vez aunque se pida dos y lo anota al terminar", async () => {
     const r = await pagina();
     const pendientes: Array<() => void> = [];

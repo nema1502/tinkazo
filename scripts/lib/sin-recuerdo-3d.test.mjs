@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CLAVE_SIN_3D } from "../../src/games/permite3d";
+import { CLAVE_SIN_3D_COMPARTIENDO } from "../../src/games/tres/compartir";
+import { CLAVE_BAJADOS_3D } from "../../src/games/tres/registro";
 import { CLAVE_CONTEXTO_PERDIDO } from "../../src/games/tres/salida-2d";
 import { SIN_RECUERDO_3D } from "./browser.mjs";
 
@@ -10,9 +12,17 @@ import { SIN_RECUERDO_3D } from "./browser.mjs";
  * página que abren empieza sin ese recuerdo.
  */
 describe("los auditores empiezan cada página sin el recuerdo del 3D", () => {
-  it("lo que se corre antes del sitio borra las dos marcas que deja la salida al 2D", () => {
-    const borradas = [...SIN_RECUERDO_3D.matchAll(/localStorage\.removeItem\('([^']+)'\)/g)].map((m) => m[1]);
-    expect(borradas.sort()).toEqual([CLAVE_SIN_3D, CLAVE_CONTEXTO_PERDIDO].sort());
+  it("lo que se corre antes del sitio borra las marcas de la salida al 2D (del navegador y de la pestaña) y lo ya bajado", () => {
+    // Lo ya bajado también: con la conexión lenta emulada, decide si el show abre en 3D, y no puede depender del orden.
+    const borradas = [...SIN_RECUERDO_3D.matchAll(/(localStorage|sessionStorage)\.removeItem\('([^']+)'\)/g)].map((m) => `${m[1]} ${m[2]}`);
+    expect(borradas.sort()).toEqual(
+      [
+        `localStorage ${CLAVE_SIN_3D}`,
+        `localStorage ${CLAVE_CONTEXTO_PERDIDO}`,
+        `localStorage ${CLAVE_BAJADOS_3D}`,
+        `sessionStorage ${CLAVE_SIN_3D_COMPARTIENDO}`,
+      ].sort(),
+    );
   });
 
   it("el navegador lo agrega en cada página antes de abrirla, si se pide", () => {

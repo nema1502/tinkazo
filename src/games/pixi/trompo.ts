@@ -133,7 +133,8 @@ function lighten(c: number, f: number): number {
 }
 
 /**
- * `tres`: la vista en 3D (`?motor=3d`, src/games/tres/README.md). Si está, el lienzo queda transparente y debajo se
+ * `tres`: la vista en 3D (src/games/tres/README.md), que se ve por defecto en los equipos que pueden (`?motor=3d` solo la
+ * fuerza). Si está, el lienzo queda transparente y debajo se
  * dibuja el ruedo y los trompos; todo lo que decide el juego sigue acá, y los nombres, el relator, el cartel y el
  * foco siguen siendo de PixiJS. Sin `tres`, el trompo es el de siempre.
  */

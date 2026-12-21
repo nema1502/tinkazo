@@ -192,11 +192,13 @@ async function puertoOcupado(port) {
 }
 
 /**
- * Lo que el sitio recuerda cuando un show tuvo que bajar del 3D al 2D (`src/games/tres/salida-2d.ts`). Se borra al abrir
- * cada página de un auditor que mide el show: un juego que cayó al 2D no deja en 2D, sin avisar, a los que siguen en el
- * mismo Chrome.
+ * Lo que el sitio recuerda cuando un show tuvo que bajar del 3D al 2D (`src/games/tres/salida-2d.ts`, en el navegador y,
+ * con el modo para compartir, en la pestaña) y qué juegos ya bajaron su 3D (`src/games/tres/registro.ts`). Se borra al
+ * abrir cada página de un auditor que mide el show: un juego que cayó al 2D no deja en 2D, sin avisar, a los que siguen en
+ * el mismo Chrome, y con la conexión lenta emulada lo que abre en 3D no depende del orden de la corrida.
  */
-export const SIN_RECUERDO_3D = "try { localStorage.removeItem('tinkazo.sin3d'); localStorage.removeItem('tinkazo.sin3d.contexto'); } catch (e) {}";
+export const SIN_RECUERDO_3D =
+  "try { localStorage.removeItem('tinkazo.sin3d'); localStorage.removeItem('tinkazo.sin3d.contexto'); localStorage.removeItem('tinkazo.bajado3d'); sessionStorage.removeItem('tinkazo.sin3d.compartir'); } catch (e) {}";
 
 /**
  * `sinRecuerdo3D`: cada página que abre este Chrome empieza sin el recuerdo del 3D (`SIN_RECUERDO_3D`). Lo piden los

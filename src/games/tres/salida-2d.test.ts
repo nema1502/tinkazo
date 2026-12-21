@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_SIN_3D, sin3DVigente } from "../permite3d";
+import { CLAVE_SIN_3D_COMPARTIENDO, sin3DCompartiendo } from "./compartir";
 import { anotarSalida, CLAVE_CONTEXTO_PERDIDO, ESPERA_CONTEXTO, medirCuadros, recordarSin3D, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
 
 /** Un reloj a mano: guarda lo programado y lo corre cuando la prueba avanza la hora. */
@@ -127,6 +128,40 @@ describe("anotarSalida: qué se recuerda según por qué se pasó al 2D", () => 
       vi.stubGlobal("localStorage", a);
       expect(anotarSalida("lento")).toBe(false);
       expect(a.guardado.size).toBe(0);
+    });
+
+    it("con el modo prendido, la salida por lentitud se recuerda en la pestaña: los shows que siguen, mientras se comparte, abren en 2D", () => {
+      const a = almacen();
+      const pestanaGuardada = almacen();
+      expect(anotarSalida("lento", a, 1_000_000, true, pestanaGuardada)).toBe(false);
+      expect(a.guardado.size).toBe(0);
+      expect(pestanaGuardada.guardado.get(CLAVE_SIN_3D_COMPARTIENDO)).toBe("1");
+      // Un solo corte del contexto, tampoco en la pestaña: le pasa a un equipo capaz.
+      const b = almacen();
+      expect(anotarSalida("contexto", a, 1_000_000, true, b)).toBe(false);
+      expect(b.guardado.size).toBe(0);
+      // Sin el modo, la pestaña no se toca: se anota como siempre en el navegador.
+      const c = almacen();
+      expect(anotarSalida("lento", almacen(), 1_000_000, false, c)).toBe(true);
+      expect(c.guardado.size).toBe(0);
+    });
+
+    it("sin3DCompartiendo: solo mientras el modo sigue prendido en esa pestaña", () => {
+      const sesion = new Map<string, string>([["tinkazo.compartir", "1"]]);
+      vi.stubGlobal("sessionStorage", {
+        getItem: (k: string) => sesion.get(k) ?? null,
+        setItem: (k: string, v: string) => void sesion.set(k, v),
+      });
+      expect(sin3DCompartiendo()).toBe(false);
+      expect(anotarSalida("lento", almacen(), 1_000_000)).toBe(false);
+      expect(sin3DCompartiendo()).toBe(true);
+      // Se apaga el modo con el botón: el 3D vuelve en esa misma pestaña.
+      sesion.delete("tinkazo.compartir");
+      expect(sin3DCompartiendo()).toBe(false);
+      // Sin almacenamiento de la pestaña, no falla y no apaga nada.
+      vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("sin permiso"); }, setItem: () => { throw new Error("lleno"); } });
+      expect(() => anotarSalida("lento", almacen(), 1_000_000, true)).not.toThrow();
+      expect(sin3DCompartiendo()).toBe(false);
     });
 
     it("con el modo apagado, se anota como siempre", () => {

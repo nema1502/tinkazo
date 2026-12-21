@@ -71,10 +71,24 @@ describe("Gobernador", () => {
     expect(correr(gob("alta"), iguales(2000, 16.7))).toEqual([]);
   });
 
-  it("en una pantalla de 60 Hz que no llega, si la mediana pasa de 22 ms baja directo a baja, una sola vez", () => {
+  it("si la mediana pasa de 22 ms baja directo a baja, una sola vez", () => {
     const x = gob("alta");
-    expect(correr(x, desparejos(500, 34))).toEqual(["baja"]);
+    expect(correr(x, iguales(500, 40))).toEqual(["baja"]);
     expect(x.g.nivel).toBe("baja");
+    // Igual con cuadros desparejos: unos a tiempo y otros perdidos.
+    expect(correr(gob("alta"), desparejos(500, 34))).toEqual(["baja"]);
+  });
+
+  it("un equipo de 60 Hz que va parejo más lento que 30 por segundo (36 a 44 ms) no se confunde con uno de 30: baja", () => {
+    for (const ms of [36, 38, 40, 42, 44]) expect(correr(gob("alta"), iguales(500, ms)), `${ms} ms`).toEqual(["baja"]);
+    // Ni con algo de vaivén alrededor de 40.
+    expect(correr(gob("alta"), Array.from({ length: 500 }, (_, i) => 37 + (i % 7)))).toEqual(["baja"]);
+    // Ni con 33 y 50 ms mezclados (dos y tres vueltas de una pantalla de 60 Hz): en una de 30 no hay cuadros de 50.
+    expect(correr(gob("alta"), Array.from({ length: 500 }, (_, i) => (i % 3 === 0 ? 50 : 33.4)))).toEqual(["baja"]);
+  });
+
+  it("un aparato limitado a 30 que después se pone parejo a 40 ms baja: la vara de 30 no es para siempre", () => {
+    expect(correr(gob("alta"), [...iguales(30 + 48, 33.4), ...iguales(48, 40)])).toEqual(["baja"]);
   });
 
   it("los primeros 30 cuadros no cuentan: el arranque paga texturas", () => {
@@ -92,6 +106,7 @@ describe("Gobernador", () => {
   it("desde media, los tirones sueltos no bajan; la mediana lenta sí", () => {
     const tirones = Array.from({ length: 1000 }, (_, i) => (i % 6 === 0 ? 40 : 16.7));
     expect(correr(gob("media"), tirones)).toEqual([]);
+    expect(correr(gob("media"), iguales(500, 30))).toEqual(["baja"]);
     expect(correr(gob("media"), desparejos(500, 30))).toEqual(["baja"]);
   });
 
@@ -101,7 +116,7 @@ describe("Gobernador", () => {
     expect(correr(gob("media"), iguales(2000, 33.4))).toEqual([]);
   });
 
-  it("un aparato limitado a 30 que de verdad no llega (mediana de más de 45 ms) baja igual", () => {
+  it("un aparato limitado a 30 que de verdad no llega (mediana de más de 38 ms) baja igual", () => {
     // Una ventana pareja a 30 dice qué pantalla es; después la mitad de los cuadros se pierden.
     const x = gob("alta");
     const cuadros = [...iguales(30 + 48, 33.4), ...Array.from({ length: 96 }, (_, i) => (i % 3 === 0 ? 33.4 : 66.8))];
@@ -154,10 +169,9 @@ describe("por la placa o por el código", () => {
   it("el gobernador avisa si lo lento es el procesador o la placa", () => {
     const avisos: [Nivel, boolean][] = [];
     const g = new Gobernador("alta", (n, p) => avisos.push([n, p]));
-    // Una pantalla de 60 Hz que no llega: uno de cada tres cuadros a tiempo.
-    for (let i = 0; i < 200; i++) g.cuadro(i % 3 === 0 ? 16.7 : 34, 30);
+    for (let i = 0; i < 200; i++) g.cuadro(40, 30);
     const h = new Gobernador("alta", (n, p) => avisos.push([n, p]));
-    for (let i = 0; i < 200; i++) h.cuadro(i % 3 === 0 ? 16.7 : 34, 5);
+    for (let i = 0; i < 200; i++) h.cuadro(40, 5);
     expect(avisos).toEqual([["baja", false], ["baja", true]]);
   });
 });

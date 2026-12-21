@@ -27,7 +27,8 @@ export interface Entorno3D {
   /**
    * El modo para compartir (pantalla transmitida, Zoom): ya no apaga el 3D. El modo sigue estando porque el dibujo lo
    * mira para gastar menos (`tres/calidad.ts`: la mitad de las partículas, la carrera como mucho en el nivel medio, y
-   * letra más grande en `stage.ts`), y una salida al 2D mientras se comparte no se recuerda (`tres/salida-2d.ts`).
+   * letra más grande en `stage.ts`). Una salida al 2D por lento mientras se comparte no se recuerda en el navegador, solo
+   * en la pestaña mientras siga compartiendo (`sin3D`, `tres/compartir.ts`).
    */
   compartir: boolean;
   /**
@@ -41,7 +42,10 @@ export interface Entorno3D {
   nucleos?: number | null;
   /** El navegador dibuja WebGL sin placa de video (`dibujaPorSoftware`): escritorio remoto, máquina virtual, placa bloqueada. */
   software?: boolean;
-  /** En este navegador un show ya bajó solo al 2D porque el 3D no alcanzaba, hace menos de un día (`sin3DVigente`). */
+  /**
+   * En este navegador un show ya bajó solo al 2D porque el 3D no alcanzaba, hace menos de un día (`sin3DVigente`), o en
+   * esta pestaña mientras se comparte la pantalla (`sin3DCompartiendo`).
+   */
   sin3D?: boolean;
 }
 

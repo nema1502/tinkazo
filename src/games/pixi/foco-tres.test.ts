@@ -37,25 +37,10 @@ describe("el foco del 3D, solo en la carrera", () => {
     expect(carrera.match(/S\.focoDel2D\(\)/g)?.length).toBe(1);
   });
 
-  it("la corona que ya existía cuando cae el 3D pasa al foco del 2D: `focoDel2D` cambia las vistas repetidas en vez de no hacer nada", () => {
-    // El andamiaje guarda las vistas de foco armadas sobre el 3D y se las pasa a `usar2D`.
+  it("el andamiaje guarda las vistas de foco armadas sobre el 3D y `focoDel2D` se las pasa a `usar2D` (lo que hace `usar2D`, en foco-vista.test.ts)", () => {
     expect(stage).toMatch(/const focosTres: FocoVista\[\] = \[\];/);
     expect(stage).toMatch(/if \(vista\) \{\s*focosTres\.push\(vista\);/);
-    // `focoDel2D` recorre las vistas: la vista ya armada no se queda con los rayos del 3D.
     expect(stage).toMatch(/for \(const f of focosTres\) f\.usar2D\(\);/);
-    const vista3d = leer("./foco-vista.ts");
-    expect(vista3d).toMatch(/usar2D\(\): void \{/);
-    // Los rayos se reemplazan por los del 2D, no se descarta la vista.
-    expect(vista3d).toMatch(/this\.rayos\.texture = nueva;/);
-  });
-
-  it("al caer al 2D, `usar2D` dibuja solo los rayos del 2D: no vuelve a hornear las siete texturas ni deja seis sin soltar", () => {
-    const vista3d = leer("./foco-vista.ts");
-    const usar = vista3d.slice(vista3d.indexOf("usar2D(): void {"), vista3d.indexOf("soltar(): void {"));
-    expect(usar).toMatch(/hornearRayos\(false\)/);
-    expect(usar).not.toMatch(/armarTexturas\(/);
-    // Las siete texturas comparten el mismo dibujo de los rayos.
-    expect(vista3d).toMatch(/rayos: hornearRayos\(tres\),/);
   });
 
   it("ningún juego lo pide, salvo la carrera", () => {

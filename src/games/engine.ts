@@ -2,6 +2,7 @@ import { precargarPista } from "../sonidos/pistas-enganche";
 import { paraCompartir, params, playableGame, type Game } from "../state";
 import { dibujaPorSoftware } from "./pixi/calidad";
 import { CLAVE_SIN_3D, permite3D, quiere3D, sin3DVigente, type Entorno3D } from "./permite3d";
+import { sin3DCompartiendo } from "./tres/compartir";
 import { ofrece3D } from "./tres/ofrecidos";
 import { bajado3D } from "./tres/registro";
 import { hasWebGL } from "./webgl";
@@ -46,6 +47,20 @@ export function puedeBajar3D(juego: Game): boolean {
   return decide3D(juego, true);
 }
 
+/** Cuánto espera el show, como mucho, a que el 3D esté listo con la conexión lenta, en ms. */
+const TOPE_3D_LENTO = 3000;
+
+/**
+ * Cuánto espera el show al 3D antes de seguir en 2D: con la conexión informada lenta, `TOPE_3D_LENTO`; si no, `null`
+ * (lo que haga falta, como siempre). Con la conexión lenta el 3D se usa porque está anotado como bajado
+ * (`tres/registro.ts`), pero el navegador pudo haberlo soltado: si hay que volver a bajarlo, el show no lo espera.
+ */
+export function topeDel3D(): number | null {
+  const nav = navigator as Navigator & { connection?: { effectiveType?: string } };
+  const tipo = nav.connection?.effectiveType ?? null;
+  return tipo === null || tipo === "4g" ? null : TOPE_3D_LENTO;
+}
+
 function decide3D(juego: Game, yaBajado: boolean): boolean {
   const motor = params.get("motor");
   if (!quiere3D({ motor, ofrecido: ofrece3D(juego) })) return false;
@@ -78,7 +93,8 @@ function entorno3D(yaBajado = false): Entorno3D {
     memoriaGB: nav.deviceMemory ?? null,
     nucleos: nav.hardwareConcurrency ?? null,
     software: dibujaPorSoftware(),
-    sin3D: sin3DVigente(leerSin3D(), Date.now()),
+    // Lo del navegador (un día), o lo de esta pestaña mientras comparte la pantalla (`tres/compartir.ts`).
+    sin3D: sin3DVigente(leerSin3D(), Date.now()) || sin3DCompartiendo(),
   };
 }
 

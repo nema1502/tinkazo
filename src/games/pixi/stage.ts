@@ -491,8 +491,8 @@ export interface MountOptions {
   /** La música del juego: la andina de siempre, salvo que pida otra. */
   music?: MusicStyle;
   /**
-   * El fondo del lienzo sin pintar, para que se vea otro dibujo debajo (el prototipo 3D de la
-   * carrera, `?motor=3d`). Hay que pedirlo al crear el lienzo: después no se puede cambiar.
+   * El fondo del lienzo sin pintar, para que se vea otro dibujo debajo (el 3D de la carrera, que se
+   * ve por defecto donde se puede). Hay que pedirlo al crear el lienzo: después no se puede cambiar.
    */
   transparente?: boolean;
 }

@@ -139,18 +139,32 @@ describe("calidad por equipo", () => {
     expect(ajustes3D("alta", { celular: false, dpr: 1, compartir: true }).particulas).toBe(0.5);
   });
 
-  it("en una pantalla de 60 Hz que no llega (cuadros desparejos), baja un nivel si la mediana de 48 cuadros pasa de 24 ms, y nunca sube", () => {
+  it("el gobernador baja un nivel si la mediana de 48 cuadros pasa de 24 ms, y nunca sube", () => {
     const bajadas: Nivel3D[] = [];
     const g = new Gobernador3D("alta", (n) => bajadas.push(n));
-    // Uno de cada tres llega a tiempo (16,7 ms) y dos se pierden (33,4): la pantalla es de 60 y el equipo no da.
-    const desparejo = (i: number): number => (i % 3 === 0 ? 16.7 : 33.4);
-    for (let i = 0; i < 30; i++) g.cuadro(16.7);
-    for (let i = 0; i < 48; i++) g.cuadro(desparejo(i));
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(40);
     expect(bajadas).toEqual(["media"]);
-    for (let i = 0; i < 48; i++) g.cuadro(desparejo(i));
+    for (let i = 0; i < 48; i++) g.cuadro(40);
     expect(bajadas).toEqual(["media", "baja"]);
     for (let i = 0; i < 200; i++) g.cuadro(5);
     expect(bajadas).toEqual(["media", "baja"]);
+  });
+
+  it("en una pantalla de 60 Hz que no llega, con cuadros desparejos (16,7 y 33,4 ms), también baja", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+    const desparejo = (i: number): number => (i % 3 === 0 ? 16.7 : 33.4);
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(desparejo(i));
+    expect(bajadas).toEqual(["media"]);
+  });
+
+  it("un equipo de 60 Hz parejo a 36, 38, 40 o 44 ms no se confunde con uno limitado a 30: baja", () => {
+    for (const ms of [36, 38, 40, 44]) {
+      const bajadas: Nivel3D[] = [];
+      const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+      for (let i = 0; i < 30 + 48 * 2; i++) g.cuadro(ms);
+      expect(bajadas, `${ms} ms`).toEqual(["media", "baja"]);
+    }
   });
 
   it("en el nivel bajo y lento de verdad (mediana de más de 45 ms), avisa que no alcanza (una sola vez); sin aviso pedido, se queda en baja como antes", () => {
@@ -205,7 +219,7 @@ describe("calidad por equipo", () => {
     expect(bajadas).toEqual(["media"]);
   });
 
-  it("un aparato limitado a 30 que de verdad no llega (mediana de más de 45 ms) baja de nivel", () => {
+  it("un aparato limitado a 30 que de verdad no llega (mediana de más de 38 ms) baja de nivel", () => {
     const bajadas: Nivel3D[] = [];
     const g = new Gobernador3D("alta", (n) => bajadas.push(n));
     // Uno de cada cuatro cuadros se pierde (66,8 ms): la mediana sigue en 33,4 y se ve parejo.

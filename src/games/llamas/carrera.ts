@@ -142,7 +142,7 @@ const PROTEGE_DETRAS = 1;
 const MARGEN_LETRERO_X = 2;
 const MARGEN_LETRERO_Y = 0.5;
 
-/** El prototipo 3D (`?motor=3d`, carrera-3d.ts): si está, dibuja el estadio y las llamas; las fichas, la cinta y el cartel siguen siendo de acá. */
+/** La vista 3D (carrera-3d.ts), que se ve por defecto en los equipos que pueden (`?motor=3d` solo la fuerza): si está, dibuja el estadio y las llamas; las fichas, la cinta y el cartel siguen siendo de acá. */
   let tres: Vista3D | null = null;
   /** La cámara del 3D (`carrera-camara.ts`): se arma con la pantalla de ahora y se rearma si cambia. */
   let director3D: Camara3D | null = null;
@@ -2145,7 +2145,8 @@ function lanzador(fabrica: Fabrica3D | null): Lanzador {
 export const carreraPixi = lanzador(null);
 
 /**
- * El prototipo en 3D (`?motor=3d`, docs/motores.md): el mismo juego, con el lienzo de PixiJS transparente y la vista 3D
- * debajo. `index.ts` la pide solo cuando `engine.ts` lo permite, y trae three.js recién ahí.
+ * La carrera en 3D (docs/motores.md), que se ve por defecto en los equipos que pueden (`?motor=3d` solo la fuerza): el
+ * mismo juego, con el lienzo de PixiJS transparente y la vista 3D debajo. `index.ts` la pide solo cuando `engine.ts` lo
+ * permite, y trae three.js recién ahí.
  */
 export const carreraPixi3D = (fabrica: Fabrica3D) => lanzador(fabrica);

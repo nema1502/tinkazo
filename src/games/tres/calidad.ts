@@ -134,8 +134,8 @@ export function ajustes3D(nivel: Nivel3D, e: Pick<Entorno3DCalidad, "celular" | 
 
 /**
  * Un cuadro que tarda más que esto en una pantalla de 60 Hz se perdió: con la mediana arriba, se baja de nivel. En un
- * aparato limitado a 30 cuadros la vara es otra (`RitmoDePantalla`, `pixi/calidad.ts`): sus 33 ms parejos no son cuadros
- * perdidos, y no baja de calidad.
+ * aparato limitado a 30 cuadros la vara es 38 ms (`RitmoDePantalla`, `pixi/calidad.ts`): sus 33 ms parejos no son cuadros
+ * perdidos, y no baja de calidad. Un equipo de 60 Hz que va parejo a 36 ms o más no se confunde con ese: baja.
  */
 const LENTO = 24;
 /**
@@ -154,7 +154,7 @@ const TRABADO = 250;
 const TRABADOS_SEGUIDOS = 5;
 
 /**
- * Mira cuánto tarda cada cuadro y baja de nivel si la mediana de 48 pasa de `LENTO` en una pantalla de 60 Hz, o de 45 ms
+ * Mira cuánto tarda cada cuadro y baja de nivel si la mediana de 48 pasa de `LENTO` en una pantalla de 60 Hz, o de 38 ms
  * en un aparato limitado a 30 cuadros (`RitmoDePantalla`: ahí 33 ms parejos son lo normal). Nunca sube. Como el del 2D, usa el
  * intervalo entre cuadros (el reloj real), no la hora del juego. Cuenta todos los cuadros que le pasan: la pestaña
  * escondida la cuida quien lo llama (`medirCuadros`, `salida-2d.ts`), que no le pasa esos cuadros y le avisa con
