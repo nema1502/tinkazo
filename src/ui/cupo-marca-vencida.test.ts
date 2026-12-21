@@ -48,6 +48,13 @@ vi.mock("../stellar/patrocinador", async (orig) => ({
   urlDelPortero: () => PORTERO,
   estadoDelPatrocinio: async () => h.estado,
 }));
+// El regalo de la cuenta, sin red y enseguida: lo de verdad carga un módulo pesado y le pregunta al servicio, y con la
+// máquina cargada contestaba después de que la prueba cerró la página (#695). Lo que contesta es lo de una cuenta sin regalo.
+vi.mock("./cuenta-lista-flujo", () => ({
+  leerElRegalo: async () => ({ disponible: null, nuncaTuvo: null }),
+  recibirRegalo: async () => "error",
+  abrirSumarSorteos: async () => undefined,
+}));
 
 function portero(quedan: number): EstadoDelPatrocinio {
   return {
@@ -91,8 +98,10 @@ beforeEach(() => {
   vi.setSystemTime(T0);
   history.replaceState(null, "", "/");
 });
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
+  // Lo que la página dejó cargando termina antes de cerrarla: si no, pinta sin documento cuando la prueba ya terminó.
+  await vi.dynamicImportSettled();
   vi.unstubAllEnvs();
   localStorage.clear();
   document.body.innerHTML = "";
