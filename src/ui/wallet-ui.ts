@@ -48,6 +48,7 @@ import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn } from "../ingreso/tecla";
+import { alSalirDelMomento } from "./al-salir-del-momento";
 import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio } from "../campana/invitada";
@@ -1666,15 +1667,22 @@ function renderFundBox(box: HTMLElement, address: string): void {
           r = "no-se-pudo";
         }
         cargandoDesdeLaCaja.delete(address);
-        // Desde el toque de Sellar no se pinta nada nuevo (docs/ux.md, principio 9): la caja queda como estaba.
-        if (enElMomento()) return;
+        // Desde el toque de Sellar no se pinta nada nuevo (docs/ux.md, principio 9): la caja queda como estaba, y se vuelve a pintar
+        // con lo de ahora apenas termina el momento, para que no quede en Cargando y apagada.
+        if (enElMomento()) {
+          alSalirDelMomento(enElMomento, () => void refreshFunds());
+          return;
+        }
         const enCamino = r === "en-camino";
         const cargada = r === "recargada" || r === "alcanza";
         get.disabled = cargada || enCamino;
         get.textContent = t(enCamino ? "fundStill" : cargada ? "fundDone" : "fundFailed");
         // Si todavía no se ve, se mira más tarde. Si para entonces no llegó, la caja vuelve con su botón, y tocarlo solo lee el
         // saldo mientras la carga pueda llegar. En el momento del sorteo no se vuelve a pintar.
-        if (cargada || enCamino) setTimeout(() => void (enElMomento() || refreshFunds()), enCamino ? 10_000 : 2500);
+        if (cargada || enCamino) {
+          const repintar = (): void => void refreshFunds();
+          setTimeout(() => (enElMomento() ? alSalirDelMomento(enElMomento, repintar) : repintar()), enCamino ? 10_000 : 2500);
+        }
         // Si la caja se volvió a pintar mientras tanto, este botón ya no está: se pinta de nuevo con lo de ahora.
         else if (!get.isConnected) void refreshFunds();
       })();
