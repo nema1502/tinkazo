@@ -203,6 +203,54 @@ git add scripts/vigilar-red.base.json && git commit            # paso 4
 **Latido.** Si el detector mismo calla (el cron se saltea o GitHub desactiva el workflow) no llega ningún correo: por eso el último paso de `vigilar-red.yml` hace `curl` a la dirección del secreto `HEALTHCHECK_URL`, también cuando la corrida falla; sin el secreto no hace nada.
 En healthchecks.io el chequeo va con período de 30 minutos y gracia de 90, para que mande un correo si pasan 2 horas sin latido; el secreto se carga con `gh secret set HEALTHCHECK_URL --repo nema1502/tinkazo` (el chequeo lo crea quien dirige el proyecto).
 
+## El contrato v3, medido y sin desplegar
+
+`contracts/raffle-v3` (`tinkazo-raffle-v3`, protocolo `tinkazo-v3`) sigue [protocolo-v3.md](protocolo-v3.md): eventos con tandas a pedido, la lista que solo crece, quienes ganaron afuera, suplentes y cierre. Convive con el contrato v2, que no cambia. **Todavía no está desplegado en ninguna red**: subirlo a la red de prueba es el paso siguiente (#711).
+
+**El kit.** El v3 se compila con soroban-sdk 30.1.0 y stellar-cli 30.1.0, los del protocolo 30 que corre la red principal desde el 23 de noviembre de 2026 (la documentación de Stellar pide Rust 1.91 o más, y el repositorio fija 1.98.1). Va en su propio espacio de trabajo, con su `Cargo.lock`: el de la raíz sigue con el kit 27 del contrato v2, que da el mismo `.wasm` que antes. Con el kit 30 el `.wasm` solo se arma con `stellar contract build` del CLI 30 o más nuevo: un `cargo build` para `wasm32v1-none` se frena en el kit. Ese `.wasm`, optimizado por el CLI, pesa 33.551 bytes (sha256 `865953740ec6c19c91d4d4cda6209528697500e4e2e706e819045f2bd6f58866`, del commit que lo midió). Es el que se subiría, pero su huella se fija recién con el release que lo despliegue, que todavía no existe para el v3. La CI lo arma en cada pedido, frena si pasa del tope de código de la red (131.072 bytes) y corre todas las pruebas del v3 con él.
+
+**Dónde guarda.** El evento y sus tandas van en almacenamiento temporal, que paga la mitad de renta y se borra solo al vencer. Todas las entradas de un evento viven hasta la mayor entre `ends_at` y la hora de la última ronda, más `tail_days`, contando un bloque cada 2,5 segundos (la mitad de los 5 de hoy) y sin pasar del máximo de la red. La marca de la clave durable va en persistente: archivada no se puede volver a crear, solo restaurar, así que la clave queda usada para siempre, y se lee con `durable_key_used`. El contador de salas va en la instancia. El porqué está en el comentario de arriba de `src/lib.rs`.
+
+**La instancia y el código los estira `extend`**, como en la v2: no pide permiso y los lleva a 120 días cuando les quedan menos de 60, con la misma vara que los eventos (un bloque cada 2,5 segundos), así que con la red de hoy los lleva al máximo, 3.110.400 bloques. Ninguna llamada de un evento lo hace, así que quien abre o sella nunca paga por sorpresa la renta del código, que es la partida cara. Como el contrato no se cambia nunca, alguien tiene que llamar a `extend` antes de que les queden 60 días. Antes de la red principal hay que sumar la instancia y el código del v3 a lo que vigila `pnpm check:renta`. Si igual vencen, la simulación de la llamada siguiente los restaura y esa llamada paga la restauración.
+
+**Quién cierra** está en §5.5 de la especificación: hasta `ends_at`, quien organiza o un aparato. Después, cualquiera, pero una cuenta ajena recién media hora después de que nació el número de la última tanda (`CLOSE_GRACE`, 1.800 segundos), para que quien organiza pueda declarar sus ausencias. Quien cierra firma siempre, así que el aviso `closed` nombra a quien de verdad cerró.
+
+**Los límites de la red principal**, leídos el 3 de diciembre de 2026 en el protocolo 30 (documentación de Stellar, «Resource Limits & Fees»): 400.000.000 instrucciones, 41.943.040 bytes de memoria, 400 entradas en la huella, 200 entradas y 132.096 bytes escritos, y 16.384 bytes de avisos y resultado por transacción. Una entrada temporal nace con al menos 17.280 bloques (un día; en la de prueba, 720), una persistente con 2.073.600 (120 días; en la de prueba, 120.960) y ninguna pasa de 3.110.400.
+
+**Lo medido**, con el `.wasm` de `stellar contract build` en la máquina virtual de Soroban del entorno de pruebas del kit 30 y las vidas de la red principal (`test_cost.rs`, `peor_caso`). Las instrucciones son las de la llamada entera, con la verificación de la firma. La comisión es la estimación del kit, en stroops, con una renta por KB que el mismo kit fija por encima de la de la red: sirve para comparar, no como precio.
+
+| Llamada | Instrucciones | % del límite | Memoria (bytes) | Escritos (bytes) | Avisos (bytes) | Entrada mayor (bytes) | Comisión estimada |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `open` con la tanda 1: 5 aparatos, textos de 160 bytes, clave durable y 300 lugares | 2.759.301 | 0,7 % | 1.328.407 | 1.868 | 1.668 | 996 | 11.509.717 |
+| `seal` de la tanda 64: graba la 63 con su firma (300 lugares, 424 afuera), 299 ausencias, nombres nuevos y 1.024 afuera justos | 45.561.697 | 11,4 % | 2.346.171 | 7.328 | 5.816 | 3.892 | 21.770.968 |
+| `seal` con 1.022 retiros, lo más que entra | 12.499.466 | 3,1 % | 1.933.363 | 5.684 | 8.956 | 5.088 | 24.032.454 |
+| `seal` con 16.512 retiros, más de lo que cabe en una transacción (falla con `LimitExceeded`) | 122.185.404 | 30,5 % | 11.258.784 | 0 | 0 | 996 | 91.156 |
+| `seal` con 1.022 retiros que además graba la tanda anterior de 300 lugares: los dos avisos más grandes juntos | 48.624.061 | 12,2 % | 2.637.400 | 8.524 | 11.600 | 5.088 | 36.503.208 |
+| `seal` que graba la anterior con los lugares justos (300 de 300) y trae 16.512 retiros: la llamada más cara que puede fallar | 223.109.526 | 55,8 % | 12.800.859 | 0 | 0 | 996 | 161.803 |
+| `draw` con 300 lugares y 724 afuera (724 + 300 = 1.024) | 38.082.259 | 9,5 % | 1.955.767 | 2.840 | 2.644 | 2.708 | 12.472.127 |
+| `draw` con los lugares justos: 300 lugares, 300 que pueden salir y 724 afuera, con la huella que más vueltas pide entre 64 (2.900 vueltas) | 102.527.228 | 25,6 % | 2.827.187 | 2.840 | 2.644 | 2.708 | 12.517.239 |
+| `draw` con 300 lugares y 301 que pueden salir (2.677 vueltas) | 96.848.087 | 24,2 % | 2.751.367 | 2.840 | 2.644 | 2.708 | 12.513.263 |
+| Una noche común: `open` con la tanda 1 (18 personas, 3 premios, 7 días de cola) | 2.655.833 | 0,7 % | 1.319.236 | 1.384 | 1.164 | 640 | 2.624.166 |
+| Una noche común: `draw` de 3 premios | 27.820.733 | 7,0 % | 1.413.831 | 464 | 268 | 332 | 112.786 |
+| Una noche común: `seal` de la tanda 2 | 2.525.464 | 0,6 % | 1.306.169 | 1.248 | 620 | 652 | 1.677.170 |
+
+El `seal` de la tanda 64 lee 69 entradas (el evento, sus 64 tandas, la instancia y el código) de las 400 que deja la huella.
+
+**Qué dice.** Todo entra con margen. Lo más caro que puede pasar es un sello que falla después de grabar la anterior con los lugares justos y de ordenar una lista de retiros enorme: el 55,8 % de las instrucciones. Lo más caro que puede salir bien es grabar una tanda con tantos que pueden salir como lugares, el 25,6 %: ahí la cuenta de §7.2 junta los 300 lugares entre 300 posiciones y repite mucho (unas `K · H(K)` vueltas, con 300 unas 1.900 de promedio, y 2.900 en la peor huella de 64). El costo de grabar depende de cuántos pueden salir frente a los lugares, no de cuántos están afuera. Los avisos más grandes, 11.600 bytes, usan el 71 % de los 16.384. Ninguna llamada lee del disco más de lo que deja la red (200.000 bytes), y la prueba lo comprueba también. Los topes de §2 (300 lugares, 1.024 afuera y 64 tandas) se confirman como están (§15.4).
+
+**Lo que pesa en la comisión es la renta**, y la renta crece con la vida del evento: la cola (`tail_days`) y el margen de 2,5 segundos por bloque, que la duplica. Una cola de 7 días cuesta un cuarto de una de 30. El margen se puede bajar sin tocar la especificación, si se acepta que el evento viva menos de lo pedido si los bloques se aceleran: es una decisión de producto, no se cambió acá.
+
+Para medirlo de nuevo, desde `contracts/raffle-v3` y con stellar-cli 30:
+
+```bash
+stellar contract build
+cargo test peor_caso -- --nocapture
+```
+
+La prueba lee `target/wasm32v1-none/release/tinkazo_raffle_v3.wasm` (u otro archivo, con `TINKAZO_V3_WASM`). Si no puede leerlo, falla en vez de medir solo el contrato nativo.
+
+**Desplegarlo.** `scripts/deploy.sh` despliega solo el v2: frena un `.wasm` del v3 antes de llamar a la red. El v3 pide su primer número de sala al desplegar (`-- --first_room N`), va con otro alias y se comprueba con `next_room`, y ese modo del guion se suma con el despliegue en la red de prueba, junto con su release (el de hoy, `release.yml`, arma y comprueba solo el v2).
+
 ## Cómo desplegar
 
 ```bash

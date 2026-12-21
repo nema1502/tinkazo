@@ -30,6 +30,13 @@ export const MAX_TAIL_DAYS = 30;
 /** Lo más lejos que puede estar la hora límite de un pedido, contando desde la hora del bloque: 10 minutos. */
 export const MAX_VALIDITY = 600;
 
+/**
+ * Después de `ends_at`, una cuenta que no es de quien organiza cierra recién media hora después de que nació el número de la
+ * última tanda (§5.5). Las ausencias de esa tanda solo se declaran al cerrar, y esa media hora es para llamar a quienes
+ * ganaron y declararlas.
+ */
+export const CLOSE_GRACE = 1_800;
+
 /** Banderas del evento. */
 export const FLAG_FIXED_LIST = 1;
 export const FLAG_DURABLE_KEY = 2;

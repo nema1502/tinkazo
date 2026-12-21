@@ -1,0 +1,39 @@
+[package]
+name = "tinkazo-raffle-v3"
+version = "0.3.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Sorteos verificables v3: eventos con tandas a pedido, la lista que solo crece y la semilla de drand quicknet verificada en el contrato"
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+# El kit 30, el del protocolo 30 que corre la red principal desde el 23 de noviembre de 2026. Con él
+# el .wasm se arma con `stellar contract build` del CLI 30 o más nuevo: un `cargo build` para el
+# destino wasm32v1-none se frena en el kit. Las pruebas corren con `cargo test`, como siempre.
+[dependencies]
+soroban-sdk = "30.1.0"
+
+[dev-dependencies]
+soroban-sdk = { version = "30.1.0", features = ["testutils"] }
+serde_json = "1"
+
+# Un espacio de trabajo propio, con su Cargo.lock: el de la raíz sigue con el kit 27 del contrato v2,
+# que tiene que seguir dando el mismo .wasm. La raíz lo deja afuera (`exclude`).
+[workspace]
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[profile.release-with-logs]
+inherits = "release"
+debug-assertions = true

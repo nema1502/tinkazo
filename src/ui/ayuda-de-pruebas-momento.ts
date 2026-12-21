@@ -1,5 +1,6 @@
 import { expect } from "vitest";
 import { OFERTA_BANDERAS, OFERTA_FUENTE, PREGUNTA_FUENTE, SHOW, TEXTO, TOCABLE, VENTANAS } from "../../scripts/lib/momento-reglas.mjs";
+import { QUIETO_MS, TECLAS_DEL_PRESENTADOR } from "./teclas-de-presentacion";
 
 /**
  * La guardia del momento del sorteo (`docs/ux.md`, principio 9 y la sección El momento del sorteo), para las pruebas que recorren
@@ -30,6 +31,9 @@ import { OFERTA_BANDERAS, OFERTA_FUENTE, PREGUNTA_FUENTE, SHOW, TEXTO, TOCABLE, 
  * - `aviso-en-grande`: con el resultado en grande a la vista, un aviso (`role=alert`) o un botón nuevo encima de quien ganó.
  *
  * Lo que cuenta como ventana, oferta, pregunta, marco y show es lo mismo que mira el auditor en Chrome (`scripts/lib/momento-reglas.mjs`).
+ *
+ * La única excepción es la de las teclas del control de presentación (`LA_UNICA_EXCEPCION`, issue #714): pasado el anuncio, con
+ * el resultado quieto, tocan el Siguiente premio que ya está a la vista. En cualquier otro momento no hacen nada.
  */
 
 export type QueAparecio =
@@ -340,6 +344,42 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       return apariciones;
     },
   };
+}
+
+/**
+ * La única excepción de la regla (issue #714): las teclas del control de presentación (la flecha derecha y Avance de página)
+ * tocan Siguiente premio cuando el resultado ya está quieto, a la vista y con lugares de este resultado por mostrar, recién
+ * `QUIETO_MS` después de que el cartel queda quieto (`teclas-de-presentacion.ts`). No abre nada nuevo: es el mismo botón que ya
+ * está a la vista, y lo que sigue es el show del premio que sigue. En cualquier otro momento esas teclas no hacen nada, y lo
+ * prueba `momento-teclas.test.ts` con `apretarLasTeclasDelPresentador` en cada paso del sorteo.
+ */
+export const LA_UNICA_EXCEPCION = {
+  que: "Siguiente premio con el control de presentación",
+  teclas: TECLAS_DEL_PRESENTADOR,
+  quietoMs: QUIETO_MS,
+  issue: "#714",
+} as const;
+
+/**
+ * Aprieta las teclas del control de presentación donde está el foco, como un control inalámbrico, y devuelve lo que tocaron (sus
+ * clics) y las que la página se quedó (`preventDefault`). Vacío es que no hicieron nada.
+ */
+export function apretarLasTeclasDelPresentador(): string[] {
+  const tocado: string[] = [];
+  const anotarClic = (e: Event): void => {
+    tocado.push(`clic en ${e.target instanceof Element ? nombreDe(e.target) : String(e.target)}`);
+  };
+  document.addEventListener("click", anotarClic, true);
+  try {
+    for (const key of LA_UNICA_EXCEPCION.teclas) {
+      const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      (document.activeElement ?? document.body).dispatchEvent(e);
+      if (e.defaultPrevented) tocado.push(`${key} usada`);
+    }
+  } finally {
+    document.removeEventListener("click", anotarClic, true);
+  }
+  return tocado;
 }
 
 /**

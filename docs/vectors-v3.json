@@ -18,6 +18,7 @@
     "tag_event": "tinkazo-v3/evento",
     "tag_add": "tinkazo-v3/suma",
     "max_validity": 600,
+    "close_grace": 1800,
     "flag_fixed_list": 1,
     "flag_durable_key": 2,
     "flag_everyone_rounds": 4
@@ -9453,6 +9454,403 @@
           "expect": {
             "ok": true,
             "round": "1537228672244861524",
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
+        }
+      ]
+    },
+    {
+      "name": "close-grace-stranger-borders",
+      "description": "Después del plazo, una cuenta ajena cierra recién media hora después de que nació el número de la última tanda: un segundo después del plazo no, un segundo antes de la media hora tampoco, y a la media hora justa sí.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789568325,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
+          "signature_uncompressed": "077a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac107dcead72cb133d9242167d8359226b699156f412e370b0850da63cd4ceba93bb81e17107bde7a4018aac91547fa2ac",
+          "randomness": "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829",
+          "expect": {
+            "ok": true,
+            "round": 32254977,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18,
+            "positions": [4, 11, 3],
+            "selected": [4, 11, 3]
+          }
+        },
+        {
+          "close": {
+            "by": "GBO4ND5UQ6OPBMBMNG3SHMFNIGKZQFDFUWW7AO4ATB6ORLESY6VXOMUD",
+            "time": 1789568326,
+            "batches": 1,
+            "absent": []
+          },
+          "expect": {
+            "error": "NotOperator",
+            "code": 11
+          }
+        },
+        {
+          "close": {
+            "by": "GBO4ND5UQ6OPBMBMNG3SHMFNIGKZQFDFUWW7AO4ATB6ORLESY6VXOMUD",
+            "time": 1789570094,
+            "batches": 1,
+            "absent": []
+          },
+          "expect": {
+            "error": "NotOperator",
+            "code": 11
+          }
+        },
+        {
+          "close": {
+            "by": "GBO4ND5UQ6OPBMBMNG3SHMFNIGKZQFDFUWW7AO4ATB6ORLESY6VXOMUD",
+            "time": 1789570095,
+            "batches": 1,
+            "absent": []
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ],
+      "final": {
+        "batches": [
+          {
+            "batch": 1,
+            "owners": [4, 11],
+            "used": [4, 11],
+            "vacant": []
+          }
+        ],
+        "won": [4, 11],
+        "retired": [],
+        "closed": true
+      },
+      "participation_problems": []
+    },
+    {
+      "name": "close-grace-organizer-declares",
+      "description": "En esa media hora quien organiza cierra y declara las ausencias de la última tanda, aunque ya pasó el plazo. La cuenta ajena no puede cerrar antes.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789568325,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
+          "signature_uncompressed": "077a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac107dcead72cb133d9242167d8359226b699156f412e370b0850da63cd4ceba93bb81e17107bde7a4018aac91547fa2ac",
+          "randomness": "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829",
+          "expect": {
+            "ok": true,
+            "round": 32254977,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18,
+            "positions": [4, 11, 3],
+            "selected": [4, 11, 3]
+          }
+        },
+        {
+          "close": {
+            "by": "GBO4ND5UQ6OPBMBMNG3SHMFNIGKZQFDFUWW7AO4ATB6ORLESY6VXOMUD",
+            "time": 1789568326,
+            "batches": 1,
+            "absent": []
+          },
+          "expect": {
+            "error": "NotOperator",
+            "code": 11
+          }
+        },
+        {
+          "close": {
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789570094,
+            "batches": 1,
+            "absent": [0]
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ],
+      "final": {
+        "batches": [
+          {
+            "batch": 1,
+            "owners": [3, 11],
+            "used": [4, 11, 3],
+            "vacant": []
+          }
+        ],
+        "won": [3, 4, 11],
+        "retired": [],
+        "closed": true
+      },
+      "participation_problems": []
+    },
+    {
+      "name": "close-grace-without-the-number",
+      "description": "La media hora se cuenta desde que nace el número de la última tanda, aunque nadie la haya grabado. Después del cierre se graba igual.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789568325,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": 32254977,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
+        },
+        {
+          "close": {
+            "by": "GBO4ND5UQ6OPBMBMNG3SHMFNIGKZQFDFUWW7AO4ATB6ORLESY6VXOMUD",
+            "time": 1789570094,
+            "batches": 1,
+            "absent": []
+          },
+          "expect": {
+            "error": "NotOperator",
+            "code": 11
+          }
+        },
+        {
+          "close": {
+            "by": "GBO4ND5UQ6OPBMBMNG3SHMFNIGKZQFDFUWW7AO4ATB6ORLESY6VXOMUD",
+            "time": 1789570095,
+            "batches": 1,
+            "absent": []
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "draw": {
+            "batch": 1,
+            "time": 1789570100,
+            "signature_uncompressed": "077a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac107dcead72cb133d9242167d8359226b699156f412e370b0850da63cd4ceba93bb81e17107bde7a4018aac91547fa2ac"
+          },
+          "expect": {
+            "ok": true,
+            "positions": [4, 11, 3],
+            "selected": [4, 11, 3]
+          }
+        }
+      ],
+      "final": {
+        "batches": [
+          {
+            "batch": 1,
+            "owners": [4, 11],
+            "used": [4, 11],
+            "vacant": []
+          }
+        ],
+        "won": [4, 11],
+        "retired": [],
+        "closed": true
+      },
+      "participation_problems": []
+    },
+    {
+      "name": "huge-time-round-born-at-u64-max",
+      "description": "La ronda que nace justo en el mayor u64, escrita a 10 segundos de él: su hora entra en u64, así que no es RoundTooFar, y contada sin tope queda a menos de 30 segundos, así que es RoundTooSoon. Una cuenta que se cortara en el mayor u64 la dejaría pasar.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": "18446744073709551615",
+            "tail_days": 7,
+            "time": "18446744073709551605",
+            "valid_until": "18446744073709551610",
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": "18446744073709551605",
+            "valid_until": "18446744073709551610",
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": "6148914690672249417"
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "RoundTooSoon",
+            "code": 5
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": "18446744073709551605",
+            "valid_until": "18446744073709551610",
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": "6148914690672249424",
             "count": 18,
             "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
             "out": [],

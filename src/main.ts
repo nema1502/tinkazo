@@ -184,6 +184,8 @@ $("btn-reverify").addEventListener("click", () => void reverify());
 $("btn-replay").addEventListener("click", replayAnimation);
 $("btn-otro-juego").addEventListener("click", elegirOtroJuegoParaVer);
 $("btn-again-sin").addEventListener("click", () => siguientePremio());
+// Siguiente premio también con el control de presentación (la flecha derecha y Avance de página), con el resultado quieto.
+void import("./ui/teclas-de-presentacion").then((m) => m.escucharTeclasDePresentacion()).catch(() => undefined);
 $("btn-again-nueva").addEventListener("click", () => newDraw("otraLista"));
 $("btn-recuperar").addEventListener("click", () => {
   // Primero la lista que pisó un archivo, y si no hay, la del sorteo anterior.

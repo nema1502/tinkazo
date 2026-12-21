@@ -3,6 +3,7 @@ import { GENESIS_TIME } from "../quicknet-hora";
 import { resolveAbsences } from "./ausencias";
 import type { Published } from "./avisos";
 import {
+  CLOSE_GRACE,
   KNOWN_FLAGS,
   FLAG_EVERYONE_ROUNDS,
   FLAG_FIXED_LIST,
@@ -492,9 +493,13 @@ export class EventV3 {
     if (!this.opened) return reject("NotFound");
     if (this.closed) return reject("EventClosed");
     const operator = this.isOperator(a.by);
-    if (!operator && a.time <= this.endsAt) return reject("NotOperator");
-    if (a.batches !== this.list.length) return reject("WrongBatch");
     const last = this.list[this.list.length - 1] ?? null;
+    // Hasta el plazo cierra quien organiza. Después, también una cuenta ajena, pero recién media hora después de que nació el
+    // número de la última tanda, para que quien organiza pueda declarar sus ausencias. Quien cierra firma siempre.
+    if (!operator && (a.time <= this.endsAt || (last !== null && a.time < roundTimeOf(last.round) + BigInt(CLOSE_GRACE)))) {
+      return reject("NotOperator");
+    }
+    if (a.batches !== this.list.length) return reject("WrongBatch");
     if (a.absent.length > 0) {
       if (!operator || last === null) return reject("BadDeclaration");
       if (a.time < roundTimeOf(last.round)) return reject("PreviousRoundPending");
