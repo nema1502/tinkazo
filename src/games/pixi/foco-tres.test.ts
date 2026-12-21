@@ -49,6 +49,15 @@ describe("el foco del 3D, solo en la carrera", () => {
     expect(vista3d).toMatch(/this\.rayos\.texture = nueva;/);
   });
 
+  it("al caer al 2D, `usar2D` dibuja solo los rayos del 2D: no vuelve a hornear las siete texturas ni deja seis sin soltar", () => {
+    const vista3d = leer("./foco-vista.ts");
+    const usar = vista3d.slice(vista3d.indexOf("usar2D(): void {"), vista3d.indexOf("soltar(): void {"));
+    expect(usar).toMatch(/hornearRayos\(false\)/);
+    expect(usar).not.toMatch(/armarTexturas\(/);
+    // Las siete texturas comparten el mismo dibujo de los rayos.
+    expect(vista3d).toMatch(/rayos: hornearRayos\(tres\),/);
+  });
+
   it("ningún juego lo pide, salvo la carrera", () => {
     const quienes = juegos.filter((f) => /focoSobreTres\(\)/.test(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")));
     expect(quienes.sort()).toEqual(["llamas/carrera.ts", "pixi/stage.ts"]);

@@ -48,7 +48,7 @@ una estimación fija.
 Nada de esto cambia quién gana, la semilla, el sellado, el comprobante, las
 duraciones ni el ritmo del show.
 
-### Con el 3D (`?motor=3d`)
+### Con el 3D (por defecto en los juegos de la lista, `?motor=3d` en los demás)
 
 - **Piñata:** el 3D pone el caramelo en el lugar y con el tamaño que decide el
   2D, y su cámara sale de la escena 2D. El ajuste se mide sobre el caramelo 2D

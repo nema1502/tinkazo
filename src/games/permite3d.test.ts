@@ -230,6 +230,33 @@ describe("usa3D", () => {
     // Los demás juegos, que no están bajados, siguen en 2D.
     expect(lento.usa3D("sapo")).toBe(false);
   });
+
+  it("con 3g desde que se abre la página: el 3D se baja con la página quieta, queda anotado y el show lo usa, también al recargar", async () => {
+    const lento = await cargar("", { conexion: "3g" });
+    expect(lento.usa3D("trompo")).toBe(false);
+    // Correría si ya estuviera bajado: se puede bajar aunque la conexión se informe lenta.
+    expect(lento.engine.puedeBajar3D("trompo")).toBe(true);
+    const reg = await import("./tres/registro");
+    await expect(reg.bajarEnReposo("trompo", async () => ({}), (fn) => fn())).resolves.toBe(true);
+    expect(lento.usa3D("trompo")).toBe(true);
+    // La página se recarga en el mismo wifi: lo bajado sigue anotado en el navegador.
+    const recargada = await cargar("", { conexion: "3g" });
+    expect(recargada.usa3D("trompo")).toBe(true);
+    expect(recargada.usa3D("sapo")).toBe(false);
+  });
+
+  it("con ahorro de datos, con un equipo que no puede o con un juego fuera de la lista, no se baja nada en segundo plano", async () => {
+    expect((await cargar("", { conexion: "3g", ahorro: true })).engine.puedeBajar3D("trompo")).toBe(false);
+    expect((await cargar("", { conexion: "3g", memoria: 2 })).engine.puedeBajar3D("trompo")).toBe(false);
+    expect((await cargar("", { conexion: "3g" })).engine.puedeBajar3D("teleferico")).toBe(false);
+    expect((await cargar("?motor=2d", { conexion: "3g" })).engine.puedeBajar3D("trompo")).toBe(false);
+  });
+
+  it("la precarga del juego pide la bajada con la página quieta cuando la conexión es lenta, también para la carrera", () => {
+    const indice = readFileSync(new URL("./pixi/index.ts", import.meta.url), "utf8");
+    expect(indice).toMatch(/!usa3D\(game\) && puedeBajar3D\(game\)/);
+    expect(indice).toMatch(/bajarEnReposo\(game, game === "race" \? \(\) => import\("\.\.\/llamas\/carrera-3d"\) : undefined\)/);
+  });
 });
 
 describe("no queda ningún interruptor del 3D", () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_SIN_3D, sin3DVigente } from "../permite3d";
 import { anotarSalida, CLAVE_CONTEXTO_PERDIDO, ESPERA_CONTEXTO, medirCuadros, recordarSin3D, vigilarContexto, type RelojVigia, type Visibilidad } from "./salida-2d";
 
@@ -102,6 +102,40 @@ describe("anotarSalida: qué se recuerda según por qué se pasó al 2D", () => 
     anotarSalida("contexto", a, 1_000_000);
     expect(anotarSalida("contexto", a, 1_000_000 + 25 * hora)).toBe(false);
     expect(a.guardado.has(CLAVE_SIN_3D)).toBe(false);
+  });
+
+  it("mientras se comparte pantalla no se anota nada: lo lento era la transmisión, no el equipo", () => {
+    for (const motivo of ["lento", "contexto"] as const) {
+      const a = almacen();
+      // Un corte de antes en el mismo día tampoco suma uno nuevo.
+      a.setItem(CLAVE_CONTEXTO_PERDIDO, String(1_000_000 - hora));
+      expect(anotarSalida(motivo, a, 1_000_000, true), motivo).toBe(false);
+      expect(a.guardado.has(CLAVE_SIN_3D), motivo).toBe(false);
+      expect(a.guardado.get(CLAVE_CONTEXTO_PERDIDO), motivo).toBe(String(1_000_000 - hora));
+    }
+  });
+
+  describe("el modo para compartir de la pestaña, como lo llaman el enchufe y la carrera (anotarSalida(motivo))", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const pestana = (compartir: boolean): void => {
+      vi.stubGlobal("sessionStorage", { getItem: (k: string) => (k === "tinkazo.compartir" && compartir ? "1" : null) });
+    };
+
+    it("con el modo prendido, la salida por lentitud no apaga el 3D del día ni lo deja en nivel bajo", () => {
+      pestana(true);
+      const a = almacen();
+      vi.stubGlobal("localStorage", a);
+      expect(anotarSalida("lento")).toBe(false);
+      expect(a.guardado.size).toBe(0);
+    });
+
+    it("con el modo apagado, se anota como siempre", () => {
+      pestana(false);
+      const a = almacen();
+      vi.stubGlobal("localStorage", a);
+      expect(anotarSalida("lento")).toBe(true);
+      expect(a.guardado.has(CLAVE_SIN_3D)).toBe(true);
+    });
   });
 
   it("si no se puede leer ni guardar, no pasa nada", () => {

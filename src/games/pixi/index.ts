@@ -1,6 +1,6 @@
 import { playableGame, type Beacon, type Game } from "../../state";
 import { sonidoDelJuego } from "../../sound";
-import { usa3D } from "../engine";
+import { puedeBajar3D, usa3D } from "../engine";
 import { marcarBajado3D } from "../tres/registro";
 import { JUEGOS } from "./kit/catalogo";
 import { PixiInitError, warmPixi } from "./stage";
@@ -58,7 +58,14 @@ const PIXI: Partial<Record<Game, () => Promise<Launch>>> = {
  */
 export async function preloadPixi(game: Game): Promise<void> {
   // Si el juego va a verse en 3D, también baja su módulo (three.js viaja en un trozo propio que se comparte entre juegos).
-  const tres = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => m.precargar3D(game)).catch(() => undefined) : undefined;
+  const tres = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => void m.precargar3D(game)).catch(() => undefined) : undefined;
+  // Con la conexión informada lenta (el wifi de un evento) el show no espera al 3D, pero se baja igual con la página quieta
+  // y queda anotado: el show lo usa si para entonces terminó, y los que siguen también, aunque se recargue la página.
+  if (!usa3D(game) && puedeBajar3D(game)) {
+    void import("../tres/registro")
+      .then((m) => m.bajarEnReposo(game, game === "race" ? () => import("../llamas/carrera-3d") : undefined))
+      .catch(() => undefined);
+  }
   await Promise.all([PIXI[game]?.(), warmPixi(), tres]);
 }
 

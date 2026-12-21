@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * El 3D ya bajado (`registro.ts`): queda anotado en el navegador por juego y por versión del sitio, así el wifi lento de un
+ * evento no deja el show en 2D cuando el juego ya está en el aparato. Cada `pagina()` es una página nueva: el registro se
+ * vuelve a cargar y solo queda lo que se guardó en el navegador.
+ */
+const guardado = new Map<string, string>();
+let version = "abc1234";
+
+async function pagina() {
+  vi.resetModules();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => guardado.get(k) ?? null,
+    setItem: (k: string, v: string) => void guardado.set(k, v),
+  });
+  vi.stubGlobal("document", {
+    querySelector: (sel: string) => (sel === 'meta[name="version"]' ? { content: `${version} index` } : null),
+  });
+  return import("./registro");
+}
+
+/** Una carga a mano: la prueba decide cuándo termina de bajar y si baja bien. */
+function cargaAMano() {
+  let terminar: (ok: boolean) => void = () => undefined;
+  let llamadas = 0;
+  const carga = (): Promise<object> => {
+    llamadas++;
+    return new Promise((ok, mal) => {
+      terminar = (bien) => (bien ? ok({}) : mal(new Error("se cortó")));
+    });
+  };
+  return { carga, terminar: (bien = true) => terminar(bien), llamadas: () => llamadas };
+}
+
+beforeEach(() => {
+  guardado.clear();
+  version = "abc1234";
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("el 3D ya bajado queda anotado en el navegador", () => {
+  it("lo que bajó en una página lo sabe la siguiente, sin volver a bajarlo", async () => {
+    const antes = await pagina();
+    expect(antes.bajado3D("trompo")).toBe(false);
+    antes.marcarBajado3D("trompo");
+    expect(antes.bajado3D("trompo")).toBe(true);
+    const despues = await pagina();
+    expect(despues.bajado3D("trompo")).toBe(true);
+    expect(despues.bajado3D("sapo")).toBe(false);
+  });
+
+  it("una publicación nueva del sitio empieza de cero: sus archivos son otros", async () => {
+    (await pagina()).marcarBajado3D("trompo");
+    version = "def5678";
+    const nueva = await pagina();
+    expect(nueva.bajado3D("trompo")).toBe(false);
+    nueva.marcarBajado3D("sapo");
+    const otra = await pagina();
+    expect(otra.bajado3D("sapo")).toBe(true);
+    expect(otra.bajado3D("trompo")).toBe(false);
+  });
+
+  it("lo guardado que no se entiende no cuenta, y sin almacenamiento no falla", async () => {
+    guardado.set("tinkazo.bajado3d", "{roto");
+    const r = await pagina();
+    expect(r.bajado3D("trompo")).toBe(false);
+    vi.stubGlobal("localStorage", {
+      getItem: () => { throw new Error("sin permiso"); },
+      setItem: () => { throw new Error("lleno"); },
+    });
+    expect(() => r.marcarBajado3D("trompo")).not.toThrow();
+    // En esta página igual se sabe.
+    expect(r.bajado3D("trompo")).toBe(true);
+  });
+
+  it("precargar3D lo anota al terminar de bajar, no antes, y si no baja no lo anota", async () => {
+    const r = await pagina();
+    const bien = cargaAMano();
+    const espera = r.precargar3D("trompo", { "./trompo-3d.ts": bien.carga });
+    expect(r.bajado3D("trompo")).toBe(false);
+    bien.terminar();
+    await espera;
+    expect(r.bajado3D("trompo")).toBe(true);
+    const mal = cargaAMano();
+    const cortada = r.precargar3D("sapo", { "./sapo-3d.ts": mal.carga });
+    mal.terminar(false);
+    await expect(cortada).resolves.toBeUndefined();
+    expect(r.bajado3D("sapo")).toBe(false);
+  });
+
+  it("lanzador3D también lo anota cuando baja", async () => {
+    const r = await pagina();
+    const lanzador = await r.lanzador3D("pinata", { "./pinata-3d.ts": async () => ({}) });
+    expect(lanzador).toBeNull();
+    expect(r.bajado3D("pinata")).toBe(true);
+  });
+});
+
+describe("con la conexión lenta, el 3D se baja cuando la página está quieta", () => {
+  it("espera a que la página esté quieta, baja una sola vez aunque se pida dos y lo anota al terminar", async () => {
+    const r = await pagina();
+    const pendientes: Array<() => void> = [];
+    const reposo = (fn: () => void): void => void pendientes.push(fn);
+    const c = cargaAMano();
+    const primera = r.bajarEnReposo("trompo", c.carga, reposo);
+    const segunda = r.bajarEnReposo("trompo", c.carga, reposo);
+    expect(c.llamadas()).toBe(0);
+    expect(pendientes).toHaveLength(1);
+    pendientes[0]!();
+    expect(c.llamadas()).toBe(1);
+    expect(r.bajado3D("trompo")).toBe(false);
+    c.terminar();
+    await expect(primera).resolves.toBe(true);
+    await expect(segunda).resolves.toBe(true);
+    expect(r.bajado3D("trompo")).toBe(true);
+    // Ya bajado, no vuelve a pedirlo.
+    await expect(r.bajarEnReposo("trompo", c.carga, reposo)).resolves.toBe(true);
+    expect(pendientes).toHaveLength(1);
+  });
+
+  it("si no baja, no queda anotado y se puede volver a probar", async () => {
+    const r = await pagina();
+    const c = cargaAMano();
+    const ahora = (fn: () => void): void => fn();
+    const intento = r.bajarEnReposo("sapo", c.carga, ahora);
+    c.terminar(false);
+    await expect(intento).resolves.toBe(false);
+    expect(r.bajado3D("sapo")).toBe(false);
+    const otro = r.bajarEnReposo("sapo", c.carga, ahora);
+    c.terminar();
+    await expect(otro).resolves.toBe(true);
+    expect(c.llamadas()).toBe(2);
+  });
+
+  it("un juego sin versión en 3D no baja nada", async () => {
+    const r = await pagina();
+    await expect(r.bajarEnReposo("ruleta-que-no-existe", undefined, (fn) => fn())).resolves.toBe(false);
+  });
+});

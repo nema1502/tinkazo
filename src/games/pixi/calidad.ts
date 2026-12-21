@@ -122,6 +122,45 @@ const LENTO = 22;
 const HUECO = 250;
 
 /**
+ * Si el décimo más rápido de los cuadros de una ventana tarda más que esto, la pantalla no da cuadros más seguido que unos
+ * 30 por segundo: un aparato limitado a 30 (ahorro de batería, pantalla de 30 Hz) da cuadros parejos cerca de 33 ms.
+ */
+const RITMO_DE_30 = 28;
+/**
+ * En un aparato limitado a 30 cuadros, la mediana arriba de esto (menos de 22 por segundo) es que de verdad no llega. Es
+ * la misma vara con que el 3D sale al 2D desde el nivel bajo (`tres/calidad.ts`).
+ */
+export const LENTO_A_30 = 45;
+
+/**
+ * El ritmo de la pantalla, aprendido en el mismo show: lo usan los dos gobernadores, el de PixiJS y el del 3D. Un aparato
+ * limitado a 30 cuadros da cuadros parejos cerca de 33 ms y no le falta nada: no se lo baja de calidad. Uno de 60 Hz que no
+ * llega da cuadros desparejos, unos a tiempo (16,7 ms) y otros perdidos (33 ms o más): ese sí baja, como siempre. Se
+ * guarda el décimo más rápido de cada ventana, el menor que se vio: una pantalla que alguna vez dio cuadros a 60 es de
+ * 60, aunque después se atasque pareja en 33. Una de 60 Hz atada desde el primer cuadro a 33 ms parejos no se distingue
+ * de una de 30, y se ve igual de fluida.
+ */
+export class RitmoDePantalla {
+  private rapido = Number.POSITIVE_INFINITY;
+
+  /** Mira una ventana de cuadros ya ordenada de menor a mayor. */
+  ver(orden: readonly number[]): void {
+    const p = orden[Math.floor(orden.length * 0.1)];
+    if (p !== undefined && p > 0) this.rapido = Math.min(this.rapido, p);
+  }
+
+  /** `true` si la pantalla no dio nunca cuadros más seguido que 30 por segundo. */
+  get a30(): boolean {
+    return Number.isFinite(this.rapido) && this.rapido > RITMO_DE_30;
+  }
+
+  /** Desde cuántos ms un cuadro se perdió en esta pantalla: `a60` en una de 60 Hz, `LENTO_A_30` en una limitada a 30. */
+  lento(a60: number): number {
+    return this.a30 ? LENTO_A_30 : a60;
+  }
+}
+
+/**
  * Mira cuánto tarda cada cuadro y baja de nivel si el equipo no da abasto.
  * Nunca sube: subir y bajar en el mismo show se vería como un parpadeo.
  *
@@ -129,11 +168,15 @@ const HUECO = 250;
  *   de 22 ms. El desenfoque pleno cuesta solo en los acercamientos rápidos, que
  *   no son todos los cuadros, y la mediana no lo vería.
  * - A `baja`: si la mediana pasa de 22 ms, desde cualquier nivel.
+ *
+ * En un aparato limitado a 30 cuadros (`RitmoDePantalla`) la vara es 45 ms en
+ * vez de 22: sus 33 ms parejos no son cuadros perdidos.
  */
 export class Gobernador {
   private vistos = 0;
   private readonly ventana: number[] = [];
   private readonly codigo: number[] = [];
+  private readonly ritmo = new RitmoDePantalla();
 
   constructor(
     public nivel: Nivel,
@@ -158,7 +201,9 @@ export class Gobernador {
     this.ventana.length = 0;
     this.codigo.length = 0;
     const q = (v: number[], p: number): number => v[Math.min(v.length - 1, Math.floor(v.length * p))] ?? 0;
-    const sig: Nivel | null = q(s, 0.5) > LENTO ? "baja" : this.nivel === "alta" && q(s, 0.9) > LENTO ? "media" : null;
+    this.ritmo.ver(s);
+    const lento = this.ritmo.lento(LENTO);
+    const sig: Nivel | null = q(s, 0.5) > lento ? "baja" : this.nivel === "alta" && q(s, 0.9) > lento ? "media" : null;
     if (!sig) return;
     this.nivel = sig;
     this.bajar(sig, esPorPlaca(q(c, 0.5), q(s, 0.5)));

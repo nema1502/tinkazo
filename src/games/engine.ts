@@ -29,13 +29,27 @@ export function usePixi(): boolean {
  * `quiere3D` (`permite3d.ts`), que se prueba sola. Con `?motor=3d` no cuentan el dibujo sin placa ni el recuerdo de
  * que no alcanzó: quien prueba o el auditor lo pidió a propósito.
  *
- * Si el juego en 3D ya está bajado en este aparato (`yaBajado`, `tres/registro.ts`), una conexión lenta no lo apaga: el
- * wifi de un evento se informa lento y lo que ya bajó no se vuelve a bajar.
+ * Si el juego en 3D ya está bajado en este aparato (`yaBajado`, `tres/registro.ts`: en esta página, o en otra con la
+ * misma versión del sitio), una conexión lenta no lo apaga: el wifi de un evento se informa lento y lo que ya bajó no se
+ * vuelve a bajar.
  */
 export function usa3D(juego: Game): boolean {
+  return decide3D(juego, bajado3D(juego));
+}
+
+/**
+ * `true` si el 3D de este juego correría en este equipo si ya estuviera bajado: lo que falta es solo la conexión. Con la
+ * conexión informada lenta, la precarga lo baja igual con la página quieta (`bajarEnReposo`, `pixi/index.ts`). Nunca con
+ * ahorro de datos, en un equipo que no puede o en un juego fuera de la lista.
+ */
+export function puedeBajar3D(juego: Game): boolean {
+  return decide3D(juego, true);
+}
+
+function decide3D(juego: Game, yaBajado: boolean): boolean {
   const motor = params.get("motor");
   if (!quiere3D({ motor, ofrecido: ofrece3D(juego) })) return false;
-  const e = entorno3D(bajado3D(juego));
+  const e = entorno3D(yaBajado);
   return permite3D(motor === "3d" ? { ...e, software: false, sin3D: false } : e);
 }
 

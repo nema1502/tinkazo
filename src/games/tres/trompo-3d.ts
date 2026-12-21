@@ -12,7 +12,7 @@ import { definir3D } from "./motor";
 import type { EntradaBase, Fabrica3D, Lanzador } from "./tipos";
 
 /**
- * El trompo en 3D (`?motor=3d`). Dibuja lo que `pixi/trompo.ts` ya decidió: dónde está cada trompo, cuánto cabecea,
+ * El trompo en 3D, que se ve por defecto (`JUEGOS_CON_3D`). Dibuja lo que `pixi/trompo.ts` ya decidió: dónde está cada trompo, cuánto cabecea,
  * cuándo lo golpean, quién sale volando. No calcula nada del juego (src/games/tres/README.md).
  *
  * Todo el mundo fijo (la tierra, el ruedo de tiza, las piedritas, la rayuela, los chicos que miran) vive en un grupo

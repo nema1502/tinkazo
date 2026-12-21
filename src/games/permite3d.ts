@@ -26,10 +26,14 @@ export interface Entorno3D {
   conexion: string | null;
   /**
    * El modo para compartir (pantalla transmitida, Zoom): ya no apaga el 3D. El modo sigue estando porque el dibujo lo
-   * mira para gastar menos (`tres/calidad.ts`: la mitad de las partículas, y letra más grande en `stage.ts`).
+   * mira para gastar menos (`tres/calidad.ts`: la mitad de las partículas, la carrera como mucho en el nivel medio, y
+   * letra más grande en `stage.ts`), y una salida al 2D mientras se comparte no se recuerda (`tres/salida-2d.ts`).
    */
   compartir: boolean;
-  /** El juego en 3D ya está bajado en este aparato: una conexión lenta no lo apaga. */
+  /**
+   * El juego en 3D ya está bajado en este aparato (en esta página, o anotado en el navegador para esta versión del sitio,
+   * `tres/registro.ts`): una conexión lenta no lo apaga.
+   */
   yaBajado?: boolean;
   /** GB de memoria que dice tener el equipo (`navigator.deviceMemory`, solo en Chrome), si lo dice. */
   memoriaGB?: number | null;
