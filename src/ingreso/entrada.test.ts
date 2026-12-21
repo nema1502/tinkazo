@@ -1485,3 +1485,310 @@ describe("la vuelta 1 de la tercera tanda de la revisión", () => {
     await calma();
   });
 });
+
+describe("Ahora no tiene vuelta, y la cuenta del proveedor se dice antes (#694)", () => {
+  /** Lo que la ventana del proveedor ofrece para preparar este aparato, si lo ofrece. */
+  const preparar = (): { aparato: string; alTocar: () => void } | undefined => (h.opciones as { preparar?: { aparato: string; alTocar: () => void } } | null)?.preparar;
+  const datos = { red: "mainnet", sesion: { label: "Tinkazo", address: TK }, retomando: false, llave: false, ganadores: 1 };
+
+  it("el toque de Elegir tu cuenta para sellar abre su ventana, que dice con qué cuenta se sigue, y no el Google del proveedor", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    const p = puente();
+    await entrar(p);
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    expect(teclaDe(false)).toBe("proveedor");
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
+    expect(p.proveedor).toBe(0);
+    // Su botón, con su propio gesto, abre la cuenta del proveedor.
+    h.opciones?.alProveedor?.();
+    expect(p.proveedor).toBe(1);
+  });
+
+  it("con un Ahora no de antes, la ventana del proveedor al entrar ofrece preparar este celular, y su toque abre la pantalla de preparar", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    const p = puente();
+    await entrar(p);
+    expect(h.ventanas).toEqual(["entrar", "proveedor"]);
+    expect(preparar()?.aparato).toBe("celular");
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+    preparar()?.alTocar();
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+    // Las de la tecla: listo, la tecla lo dice.
+    const acciones = h.abrirAparato.mock.calls[0]?.[0] as Acciones;
+    expect(acciones.alQuedarListo).toBeTypeOf("function");
+    expect(p.proveedor).toBe(0);
+  });
+
+  it("al abrir la herramienta, con el Ahora no vigente, el toque de la tecla también deja preparar este aparato", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puente());
+    await calma();
+    // Al abrir la herramienta no se abre nada solo: Ahora no se respeta.
+    expect(h.ventanas).toEqual([]);
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
+    preparar()?.alTocar();
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+  });
+
+  it("recién dicho Ahora no en Preparar, la ventana del proveedor no vuelve a ofrecer preparar", async () => {
+    const p = puente();
+    await entrar(p);
+    (h.preparar.mock.calls[0]?.[0] as Acciones).otraForma();
+    await calma();
+    expect(h.ventanas).toEqual(["entrar", "proveedor"]);
+    expect(preparar()).toBeUndefined();
+  });
+
+  it("el toque de Elegir tu cuenta para sellar esta lista, de una campaña, abre la misma ventana antes del Google del proveedor", async () => {
+    const p = puente();
+    await entrar(p);
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    expect(tecla.teclaDe({ ...datos, campana: true })).toBe("campana");
+    expect(tecla.tocarLaTecla({ ...datos, campana: true })).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
+    expect(p.proveedor).toBe(0);
+    // La llave no sella una lista de campaña: aunque este aparato la pueda guardar, prepararlo no serviría para esta lista.
+    expect(preparar()).toBeUndefined();
+    h.opciones?.alProveedor?.();
+    expect(p.proveedor).toBe(1);
+  });
+
+  it("en un aparato que no puede guardar la llave, la ventana del proveedor no ofrece prepararlo", async () => {
+    h.aparato = { enApp: false, puedeSellar: false, tipo: "celular" };
+    const p = puente();
+    await entrar(p);
+    expect(h.ventanas).toEqual(["entrar", "proveedor"]);
+    expect(preparar()).toBeUndefined();
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    await calma();
+    expect(preparar()).toBeUndefined();
+  });
+});
+
+describe("la vuelta 1 de la revisión de #694", () => {
+  const datos = { red: "mainnet", sesion: { label: "Tinkazo", address: TK }, retomando: false, llave: false, ganadores: 1 };
+
+  it("en el momento del sorteo, Preparar de Tu cuenta no abre la pantalla de preparar", async () => {
+    const p = puente();
+    await entrar(p);
+    h.abrirAparato.mockReset();
+    tecla.anotarSelloEnCurso(true);
+    try {
+      tecla.hacerDeLaTecla("abrir-preparar");
+      await calma();
+      expect(h.abrirAparato).not.toHaveBeenCalled();
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+    }
+    // Fuera del momento, el mismo toque la abre.
+    tecla.hacerDeLaTecla("abrir-preparar");
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+  });
+
+  it("si otra ventana no deja abrir la del proveedor, el toque de Elegir tu cuenta para sellar no queda mudo: abre esa cuenta", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    const p = puente();
+    await entrar(p);
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    expect(teclaDe(false)).toBe("proveedor");
+    // La lista de cuentas abierta, que no tapa la tecla.
+    document.body.insertAdjacentHTML("beforeend", '<div class="cuenta-lista"></div>');
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual([]);
+    expect(p.proveedor).toBe(1);
+  });
+
+  it("con su propia ventana ya a la vista, el toque no abre otra cosa encima", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    const p = puente();
+    await entrar(p);
+    expect(document.querySelector(".in-ventana")).not.toBeNull();
+    h.ventanas = [];
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual([]);
+    expect(p.proveedor).toBe(0);
+  });
+
+  it("después de cancelar el aviso del sistema y tocar Ahora no, la pantalla de preparar no vuelve a abrirse sola en esta pestaña, y la tecla la sigue ofreciendo", async () => {
+    const { anotarDescanso } = await import("../llave/sin-resolver");
+    anotarDescanso("mainnet", TK, sessionStorage);
+    try {
+      localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+      e.retomar(puente());
+      await calma();
+      expect(h.abrirAparato).not.toHaveBeenCalled();
+      expect(teclaDe(false)).toBe("preparar");
+    } finally {
+      sessionStorage.removeItem("tinkazo.llave.mainnet.descanso");
+    }
+  });
+
+  it("el descanso es de quien lo eligió: con otra persona adentro, la pantalla se ofrece como siempre", async () => {
+    const { anotarDescanso } = await import("../llave/sin-resolver");
+    anotarDescanso("mainnet", `tk:${"b".repeat(64)}`, sessionStorage);
+    try {
+      localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+      e.retomar(puente());
+      await calma();
+      expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+    } finally {
+      sessionStorage.removeItem("tinkazo.llave.mainnet.descanso");
+    }
+  });
+});
+
+describe("la ventana de la otra forma de sellar, siempre a un toque (#694)", () => {
+  const datos = { red: "mainnet", sesion: { label: "Tinkazo", address: TK }, retomando: false, llave: false, ganadores: 1 };
+  const preparar = (): { aparato: string } | undefined => (h.opciones as { preparar?: { aparato: string } } | null)?.preparar;
+  const linea = (): string | null => document.getElementById("llave-espera")?.textContent ?? null;
+  const cerrarLasVentanas = (): void => {
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    h.opciones = null;
+  };
+  const decirAhoraNo = async (): Promise<void> => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+  };
+
+  /** Ahora no vigente, un aparato que guarda la llave y una cuenta guardada que reconocer: la lectura del estado queda en camino. */
+  async function conLaLecturaEnCamino(): Promise<{ p: ReturnType<typeof puente>; contestar: () => void }> {
+    await decirAhoraNo();
+    await otraCuentaEnElAparato();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    let contestar: () => void = () => undefined;
+    h.estadoTarda = new Promise<void>((r) => (contestar = r));
+    const p = puente();
+    e.retomar(p);
+    await calma();
+    expect(teclaDe(false)).toBe("proveedor");
+    return { p, contestar };
+  }
+
+  it("recién dicho Ahora no, la ventana que sigue no repite Preparar, y el toque de la tecla sí lo ofrece", async () => {
+    const p = puente();
+    await entrar(p);
+    await decirAhoraNo();
+    (h.preparar.mock.calls[0]?.[0] as Acciones).otraForma();
+    await calma();
+    expect(h.ventanas).toEqual(["entrar", "proveedor"]);
+    expect(preparar()).toBeUndefined();
+    cerrarLasVentanas();
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
+    expect(preparar()?.aparato).toBe("celular");
+  });
+
+  it("con la lectura de la cuenta en camino, el toque la espera y lo dice, y la ventana trae Preparar", async () => {
+    const { p, contestar } = await conLaLecturaEnCamino();
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual([]);
+    expect(linea()).toBe("Estamos retomando tu cuenta. Un momento.");
+    // Otro toque mientras espera no abre otra ventana ni la cuenta del proveedor.
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    contestar();
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
+    expect(preparar()?.aparato).toBe("celular");
+    expect(linea()).toBeNull();
+    expect(p.proveedor).toBe(0);
+  });
+
+  it("si la lectura no contesta a tiempo, el toque no queda mudo: la ventana se abre sin Preparar", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { p } = await conLaLecturaEnCamino();
+      expect(tecla.tocarLaTecla(datos)).toBe(true);
+      await vi.advanceTimersByTimeAsync(e.LECTURA_LENTA_MS + 100);
+      expect(h.ventanas).toEqual(["proveedor"]);
+      expect(preparar()).toBeUndefined();
+      expect(p.proveedor).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si la lectura reconoce la llave de antes de este aparato, no abre nada: dice que ya puede sellar", async () => {
+    const { contestar } = await conLaLecturaEnCamino();
+    h.estado.antes = { cuentas: [G], porUnir: false };
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    contestar();
+    await calma();
+    expect(h.ventanas).toEqual([]);
+    expect(linea()).toBe("Listo. Ya podés sellar con este celular.");
+  });
+
+  it("si empezó un sorteo mientras el toque esperaba la lectura, no abre nada", async () => {
+    const { p, contestar } = await conLaLecturaEnCamino();
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    tecla.anotarSelloEnCurso(true);
+    try {
+      contestar();
+      await calma();
+      expect(h.ventanas).toEqual([]);
+      expect(p.proveedor).toBe(0);
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+    }
+  });
+
+  it("en el momento del sorteo, ninguno de los dos toques abre la ventana ni la cuenta del proveedor", async () => {
+    const p = puente();
+    await entrar(p);
+    cerrarLasVentanas();
+    tecla.anotarSelloEnCurso(true);
+    try {
+      tecla.hacerDeLaTecla("ofrecer-proveedor");
+      tecla.hacerDeLaTecla("ofrecer-campana");
+      await calma();
+      expect(h.ventanas).toEqual([]);
+      expect(p.proveedor).toBe(0);
+    } finally {
+      tecla.anotarSelloEnCurso(false);
+    }
+  });
+
+  it("mientras baja lo de renovar, el toque abre su ventana y renovar no se abre después encima", async () => {
+    await decirAhoraNo();
+    document.body.dataset.vista = "portada";
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify({ ...SESION, vence: Date.now() + 86_400_000 }));
+    const p = puente();
+    e.retomar(p);
+    await calma();
+    let soltar: () => void = () => undefined;
+    h.pausa = new Promise<void>((r) => (soltar = r));
+    document.body.dataset.vista = "app";
+    await calma();
+    expect(h.ventanas).toEqual([]);
+    expect(tecla.tocarLaTecla(datos)).toBe(true);
+    expect(h.ventanas).toEqual(["proveedor"]);
+    // La cierra (con Preparar o Seguir con Pollar también se cierra) y recién ahí baja lo de renovar: no se abre nada nuevo encima.
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    soltar();
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
+    expect(p.proveedor).toBe(0);
+  });
+});

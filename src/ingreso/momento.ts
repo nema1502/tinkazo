@@ -60,10 +60,10 @@ export interface EstadoDelMomento {
  * - `entrar`: Entrar para sellar. El toque abre la ventana de entrar.
  * - `preparar`: Preparar este celular (o esta compu). El toque abre la pantalla de preparar. Solo con una respuesta firme del estado:
  *   hasta entonces, `retomando`.
- * - `proveedor`: Elegir tu cuenta para sellar, en un aparato que no puede guardar la llave o cuando eligió Ahora no. El toque abre
- *   la cuenta del proveedor, como hoy.
- * - `campana`: Elegir tu cuenta para sellar esta lista, con la lista de una campaña de empresa, que la llave no sella. El toque abre la cuenta del
- *   proveedor.
+ * - `proveedor`: Elegir tu cuenta para sellar, en un aparato que no puede guardar la llave o cuando eligió Ahora no. El toque lleva a
+ *   la cuenta del proveedor, y la ventana de la otra forma de sellar lo dice antes (`tecla.ts`, #694).
+ * - `campana`: Elegir tu cuenta para sellar esta lista, con la lista de una campaña de empresa, que la llave no sella. El toque lleva a
+ *   la cuenta del proveedor, con la misma ventana antes.
  * - `navegador`: dentro del navegador de una app. El toque ofrece abrir la página en el navegador.
  * - `recibir-del-mes`: Recibir mis sorteos del mes. `sumar`: Sumar sorteos.
  * - `retomando`: Retomando tu cuenta. Su toque vuelve a leer y lo dice junto a la tecla.

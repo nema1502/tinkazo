@@ -226,8 +226,9 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     const codigoDelEstado = !deNuevo && p.p === "fallo" && p.fallo === "F8" && p.regalo === "error" ? CODIGO_DEL_AVISO.error : undefined;
     if (codigoDelEstado) avisarError(codigoDelEstado, "sellar", undefined, estado);
     volver.textContent = t("clVolver");
-    // Una sola salida: si la principal ya es Volver a la lista, el Volver de texto haría lo mismo y no se muestra.
-    volver.hidden = v.principal?.accion === "volver-a-la-lista";
+    // Una sola salida: si la principal ya es Volver a la lista, o la de texto es Ahora no que solo cierra, el Volver de texto haría lo
+    // mismo y no se muestra.
+    volver.hidden = v.principal?.accion === "volver-a-la-lista" || v.secundario?.accion === "cerrar";
     const conPrueba = !!o.salidas.pasarAPrueba && (o.salidas.puedePasarAPrueba?.() ?? true);
     aPrueba.hidden = !conPrueba;
     aPrueba.textContent = t("modeSwitchToTest");

@@ -17,7 +17,7 @@ import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
 import { crearLlamadorRpc } from "./rpc-llave";
-import { misCuentas } from "./sin-resolver";
+import { ahoraNoVigente, enDescanso, misCuentas } from "./sin-resolver";
 
 /**
  * La llave en la página (paquete F), de punta a punta y sin red de verdad: un portero y una red de mentira, un autenticador
@@ -905,6 +905,62 @@ describe("los fallos al preparar el aparato", () => {
     const antesDelClic = m.red2.n;
     principal()?.dispatchEvent(clic());
     expect(m.enElPedido.at(-1)).toEqual({ que: "create", red: antesDelClic });
+  });
+
+  it("cancelar dos veces al preparar sigue en Probar de nuevo, y Ahora no solo cierra: no anota nada ni abre la otra forma (#694)", async () => {
+    const m = await prepararCon({ autenticador: { falla: { create: "NotAllowedError" } } });
+    expect(pantalla()).toBe("F1");
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("F1");
+    expect(principal()?.textContent).toBe("Probar de nuevo");
+    const ahoraNo = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+    expect(ahoraNo?.hidden).toBe(false);
+    expect(ahoraNo?.textContent).toBe("Ahora no");
+    // Una sola salida: Volver haría lo mismo que Ahora no.
+    expect(armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.hidden).toBe(true);
+    ahoraNo?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(m.otras).toEqual([]);
+    // Sin ningún Ahora no anotado: la oferta sigue en pie.
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("pedir-aparato");
+  });
+
+  it("Ahora no después de cancelar el aviso del sistema deja un descanso en esta pestaña, y Probar de nuevo vuelve a pedir la llave cada vez (#694)", async () => {
+    const m = await prepararCon({ autenticador: { falla: { create: "NotAllowedError" } } });
+    const pedidas = (): number => m.enElPedido.filter((p) => p.que === "create").length;
+    const antes = pedidas();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pedidas()).toBe(antes + 1);
+    expect(enDescanso("testnet", ANA.direccion, m.pestana)).toBe(false);
+    armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    // Solo en esta pestaña: nada en el almacén de siempre, y Ahora no de 30 días tampoco.
+    expect(enDescanso("testnet", ANA.direccion, m.pestana)).toBe(true);
+    expect(enDescanso("testnet", ANA.direccion, m.almacen)).toBe(false);
+    expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
+  });
+
+  it("al guardar la llave, la segunda vez seguida de F3, F6 o no-se-pudo deja Sellar de otra forma de texto: su toque lleva a la otra forma, con Ahora no anotado (#694)", async () => {
+    for (const f of ["F3", "F6", "no-se-pudo"] as const) {
+      const m = mundo({ semilla: f });
+      m.lp.abrirAparato(m.acciones);
+      await calma();
+      pantallaAbierta()?.pintar({ p: "fallo", fallo: f, repetido: true, sinLista: true });
+      expect(pantalla(), f).toBe(f);
+      expect(principal()?.textContent, f).toBe("Probar de nuevo");
+      const otra = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+      expect(otra?.hidden, f).toBe(false);
+      expect(otra?.textContent, f).toBe("Sellar de otra forma");
+      expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen), f).toBe(false);
+      otra?.dispatchEvent(clic());
+      expect(armazon(), f).toBeNull();
+      expect(m.otras, f).toEqual([undefined]);
+      // La persona eligió la otra forma: la pantalla de preparar no se vuelve a abrir sola por un tiempo, ni Probar de nuevo es Ahora no.
+      expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen), f).toBe(true);
+      m.almacen.datos.clear();
+    }
   });
 
   it("varios aparatos (F4c) y el tope del día (F4a): una sola principal, Sellar de otra forma", async () => {

@@ -72,10 +72,11 @@ export type Pantalla =
    */
   | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda" };
 
-/** Lo que hace cada botón. */
+/** Lo que hace cada botón. `cerrar`: Ahora no que solo cierra, sin anotar nada ni pasar a otra forma de sellar (#694). */
 export type Accion =
   | AccionDelFallo
   | "ahora-no"
+  | "cerrar"
   | "preparar"
   | "seguir-creacion"
   | "volver-a-comprobar"
@@ -338,6 +339,16 @@ function googleOtraVez(pantalla: string, proposito: Proposito, linea: ClaveDeLaL
   };
 }
 
+/**
+ * Lo que se puede probar de nuevo al guardar la llave (#694). Cancelar el aviso del sistema (F1) no es decir que no: Probar de nuevo, y
+ * Ahora no solo cierra, sin anotar nada ni abrir la otra forma. Lo demás, la segunda vez seguida, deja Sellar de otra forma de texto.
+ */
+function alGuardarLaLlave(f: Fallo, repetido: boolean, tx: (c: ClaveDeLaLlave) => string): Pick<Vista, "principal" | "secundario"> {
+  const principal: Boton = { accion: "probar-de-nuevo", texto: tx(TEXTO_DE_LA_ACCION["probar-de-nuevo"]) };
+  if (f === "F1") return { principal, secundario: { accion: "cerrar", texto: tx("llAhoraNo") } };
+  return { principal, secundario: repetido ? { accion: "otra-forma", texto: tx("llOtraForma") } : null };
+}
+
 function vistaDelFallo(f: Fallo, repetido: boolean, copiado: boolean | undefined, enlace: string | undefined, tx: (c: ClaveDeLaLlave) => string, deAparato: (c: keyof typeof DE_APARATO) => string, sinLista = false): Vista {
   const def = FALLOS[f];
   const textos = TEXTOS_DEL_FALLO[f];
@@ -346,8 +357,11 @@ function vistaDelFallo(f: Fallo, repetido: boolean, copiado: boolean | undefined
   // Lo que se dice de la lista va primero cuando no se selló. Lo que no se sabe y lo que pudo quedar ya lo dice su línea. Al guardar
   // la llave no hubo sello: nada de la lista.
   const lineas = def.lista === "no-sellada" && !sinLista ? [`${tx("llNoSeSello")} ${linea}`.trim()] : [linea];
-  const accion = principalDelFallo(f, repetido);
   const base: Vista = { pantalla: f, titulo, lineas, lista: sinLista ? null : def.lista, google: null, principal: null, secundario: null, estado: null };
+  // Al guardar la llave, lo que se puede probar de nuevo sigue en Probar de nuevo, también la segunda vez (#694): la otra forma de
+  // sellar lleva a la cuenta del proveedor, y no es la principal en un aparato que puede guardar la llave.
+  if (sinLista && def.alSegundoOtraForma) return { ...base, ...alGuardarLaLlave(f, repetido, tx) };
+  const accion = principalDelFallo(f, repetido);
   if (accion === "google") return { ...base, google: "crear" };
   const principal: Boton = { accion, texto: accion === "preparar-aparato" ? deAparato("p0Boton") : tx(TEXTO_DE_LA_ACCION[accion]) };
   // Si al segundo seguido la principal pasó a Sellar de otra forma, lo de antes queda como acción de texto.

@@ -84,6 +84,30 @@ describe("la vista de cada pantalla", () => {
     for (const fallo of TODOS.filter((f) => !FALLOS[f].alSegundoOtraForma)) expect(principalDelFallo(fallo, true), fallo).toBe(FALLOS[fallo].principal);
   });
 
+  it("al guardar la llave, cancelar el aviso del sistema (F1) sigue en Probar de nuevo, y Ahora no solo cierra (#694)", () => {
+    for (const repetido of [false, true])
+      for (const l of IDIOMAS)
+        for (const aparato of APARATOS) {
+          const v = vistaDe({ p: "fallo", fallo: "F1", repetido, sinLista: true }, l, aparato);
+          const caso = `${l} ${aparato} ${repetido}`;
+          expect(v.principal?.accion, caso).toBe("probar-de-nuevo");
+          expect(v.secundario, caso).toEqual({ accion: "cerrar", texto: TEXTOS_LLAVE[l].llAhoraNo });
+        }
+  });
+
+  it("al guardar la llave, la otra forma de sellar nunca pasa a ser la principal de lo que se puede probar de nuevo (#694)", () => {
+    for (const fallo of ["F3", "F6", "no-se-pudo"] as const)
+      for (const l of IDIOMAS) {
+        const primero = vistaDe({ p: "fallo", fallo, repetido: false, sinLista: true }, l, "compu");
+        const segundo = vistaDe({ p: "fallo", fallo, repetido: true, sinLista: true }, l, "compu");
+        expect(primero.principal?.accion, `${l} ${fallo}`).toBe("probar-de-nuevo");
+        expect(primero.secundario, `${l} ${fallo}`).toBeNull();
+        expect(segundo.principal?.accion, `${l} ${fallo}`).toBe("probar-de-nuevo");
+        // Queda a mano, de texto: lo que dice antes de abrir Google es la ventana que abre.
+        expect(segundo.secundario, `${l} ${fallo}`).toEqual({ accion: "otra-forma", texto: TEXTOS_LLAVE[l].llOtraForma });
+      }
+  });
+
   it("nunca se ofrece preparar otro aparato como salida de un fallo, ni sellar de otra forma si la lista pudo quedar sellada", () => {
     for (const fallo of TODOS)
       for (const repetido of [false, true]) {

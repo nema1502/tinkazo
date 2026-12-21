@@ -7,6 +7,16 @@
 .in-ventana .in-estado:empty { margin: 0; }
 .in-ventana .login-terminos { margin: 8px 0 0; text-align: center; }
 .dlg-card:has(.in-ventana) .dlg-pie .login-modo, .dlg-card:has(.in-cuenta) .dlg-pie .login-modo { min-height: 44px; }
+/* Otra forma de sellar (#694): con poca altura (el zoom al 200 % en el celular, o acostado) los tres botones no le dejaban lugar al texto,
+   que es lo único que explica la ventana. Acá se recorre la ventana entera, y del pie queda pegada abajo solo la principal: lo que baja
+   de la pantalla son los otros botones (44 px cada uno, con su aire). Con el teclado en uno de ellos, el pie sube entero. */
+.dlg-card:has(.in-otra) { overflow-y: auto; overscroll-behavior: contain; }
+.dlg-card:has(.in-otra) > .dlg-cuerpo { flex: none; overflow: visible; }
+.dlg-card:has(.in-otra) > .dlg-pie { position: sticky; bottom: -56px; }
+.dlg-card:has(.in-otra) > .dlg-pie:has(> :nth-child(3)) { bottom: -108px; }
+.dlg-card:has(.in-otra) > .dlg-pie:has(> .login-modo:focus-visible) { bottom: 0; }
+/* Con el ancho de un celular al 200 %, las palabras del botón entran en él. */
+.dlg-card:has(.in-otra) > .dlg-pie > button { padding-inline: 8px; }
 .in-cuenta .in-quien { display: flex; align-items: center; gap: 12px; }
 .in-cuenta .in-quien img { border-radius: 50%; flex: none; }
 .in-cuenta .in-quien div { display: flex; flex-direction: column; min-width: 0; }
