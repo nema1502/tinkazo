@@ -365,8 +365,8 @@ describe("el formulario de 'Pagar premio'", () => {
       // Otra palabra después del número: otra moneda, centavos o una escala.
       "$500 pesos", "$500 MXN", "$50 MXN", "$ 1000 CLP", "$500 Bs", "$50 centavos", "$2 billones", "$3 millardos",
       "$50 para el ganador",
-      // Un $ detrás seguido de otra moneda.
-      "50$ pesos", "50 $ MXN",
+      // Un $ detrás seguido de otra moneda, o con letras justo antes del número.
+      "50$ pesos", "50 $ MXN", "ARS 500 $", "MXN 500$", "Bs 500$", "Premio 30$",
     ];
     for (const premio of dudosos) {
       expect(montoPropuestoDelPremio(premio), premio).toBeNull();
@@ -391,6 +391,30 @@ describe("el formulario de 'Pagar premio'", () => {
     const dudosos = [
       "USD 2 billones", "USD 3 millardos", "USD 2 millardo", "US$ 2 mi", "US$ 2 bi", "US$ 2 milhões", "USD 2 trillion",
       "USD 50 centavos", "USD 50 cents", "USD 50 ctvs", "USD 50¢", "USD 50 ¢", "USD 50 pesos", "USD 50 MXN", "USD 50 en Bs",
+    ];
+    for (const premio of dudosos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+      expect(montoFijoDelPremio(premio), premio).toBeNull();
+    }
+  });
+
+  it("con la moneda detrás, una escala u otra palabra después de la moneda deja el campo vacío, como con la moneda delante", () => {
+    const buenos: [string, string][] = [
+      ["50 USD c/u", "50"],
+      ["50 USD para el ganador", "50"],
+      ["50 dólares cada uno", "50"],
+      ["40 dólares digitales", "40"],
+      ["50 USD/mes", "50"],
+      ["50 USD.", "50"],
+      ["Premio: 30$", "30"],
+    ];
+    for (const [premio, esperado] of buenos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBe(esperado);
+      expect(montoFijoDelPremio(premio), premio).toBe(stroopsDe(montoDePago(esperado) ?? "0"));
+    }
+    const dudosos = [
+      "5 USD millones", "5 USD mil", "5 dólares mil", "5 USD M", "5 USD k", "5 USD %", "50 USD%", "50 USD centavos",
+      "50 USD cents", "50 usdc centavos", "50 USD ¢", "50 USD pesos", "50 dólares MXN", "50 USD en efectivo",
     ];
     for (const premio of dudosos) {
       expect(montoPropuestoDelPremio(premio), premio).toBeNull();
@@ -561,8 +585,9 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(compartir).toHaveBeenCalledTimes(1);
     const enviado = (compartir.mock.calls[0]?.[0] as ShareData).text as string;
     expect(enviado).toContain("50,00 en dólares digitales");
-    // El enlace lleva la red del pago (Prueba) y la entrada para recibir el premio.
-    expect(enviado).toContain(`${location.origin}/?red=prueba&premio=1`);
+    // El enlace lleva la red del pago (Prueba). La entrada para recibir el premio abre su ventana solo en la red principal.
+    expect(enviado).toContain(`${location.origin}/?red=prueba`);
+    expect(enviado).not.toContain("premio=1");
     expect(enviado).toContain(`${GANA.slice(0, 4)}...${GANA.slice(-4)}`);
     expect(enviado).not.toContain(GANA);
     // El nombre de la moneda va solo en la frase para otra app, que es el botón que ahí hay que tocar.
@@ -575,7 +600,7 @@ describe("el formulario de 'Pagar premio'", () => {
 
   it("el mensaje de Avisarle sirve con una cuenta de Tinkazo y con la de otra app: desde acá no se sabe cuál es", async () => {
     vi.stubEnv("VITE_RAMPA", "premios");
-    const enlace = `${location.origin}/?red=prueba&premio=1`;
+    const enlace = `${location.origin}/?red=prueba`;
     const compartir = vi.fn(async (_d: ShareData) => undefined);
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: coarse"), media: q }));
     Object.defineProperty(navigator, "share", { value: compartir, configurable: true });
@@ -617,7 +642,9 @@ describe("el formulario de 'Pagar premio'", () => {
     vi.stubEnv("VITE_RAMPA", "premios");
     const ORIGEN = "https://tinkazo.app";
     expect(textoDelAviso("mainnet", "50,00", "GABC...WXYZ", ORIGEN)).toContain("https://tinkazo.app/?red=oficial&premio=1");
-    expect(textoDelAviso("testnet", "50,00", "GABC...WXYZ", ORIGEN)).toContain("https://tinkazo.app/?red=prueba&premio=1");
+    expect(textoDelAviso("testnet", "50,00", "GABC...WXYZ", ORIGEN)).toContain("https://tinkazo.app/?red=prueba");
+    // En la red de prueba la entrada del premio no abre nada: el enlace va sin ella.
+    expect(textoDelAviso("testnet", "50,00", "GABC...WXYZ", ORIGEN)).not.toContain("premio=1");
     expect(textoDelAviso("mainnet", "50,00", "GABC...WXYZ", ORIGEN)).not.toContain("red=prueba");
     expect(textoDelAviso("testnet", "50,00", "GABC...WXYZ", ORIGEN)).not.toContain("red=oficial");
   });
@@ -676,7 +703,8 @@ describe("el formulario de 'Pagar premio'", () => {
     await vi.waitFor(() => expect(campos(caja).mensaje.textContent).toBe("Message sent."));
     const enviado = (compartir.mock.calls[0]?.[0] as ShareData).text as string;
     expect(enviado).toContain("1.00 in digital dollars");
-    expect(enviado).toContain("/?red=prueba&premio=1");
+    expect(enviado).toContain("/?red=prueba");
+    expect(enviado).not.toContain("premio=1");
     expect(enviado).not.toMatch(/[^\x00-\x7F]/);
     expect(enviado).not.toMatch(/\{\w+\}/);
   });

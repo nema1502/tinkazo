@@ -225,6 +225,25 @@ function monedaDelanteClara(antes: string, despues: string): boolean {
   return palabra === undefined || PALABRAS_PERMITIDAS.test(palabra);
 }
 
+/** "digitales" después de "dólares" ("50 dólares digitales", como lo escribe Tinkazo): sigue siendo la moneda. */
+const DIGITALES = /^\s+digitales(?![\p{L}\p{N}])/iu;
+
+/**
+ * Si la moneda escrita detrás del número son dólares sin duda, con la misma regla que delante (`monedaDelanteClara`): lo que
+ * sigue a la moneda tiene que ser nada, puntuación o una palabra de la lista corta ("5 USD millones", "5 dólares mil" o
+ * "50 USD centavos" no son ese monto). Con un $ solo detrás, además, nada de letras justo antes del número ("ARS 500 $" o
+ * "Bs 500$" no son dólares) y nada más que dólares después del signo ("50$ pesos").
+ */
+function monedaDetrasClara(antes: string, despues: string): boolean {
+  const moneda = MONEDA_DETRAS.exec(despues);
+  if (!moneda) return false;
+  const resto = despues.slice(moneda[0].length).replace(DIGITALES, "");
+  if (DOLAR_SOLO_DETRAS.test(despues)) return !/\p{L}\s*$/u.test(antes) && SOLO_DOLARES_DESPUES.test(resto);
+  if (ESCALA.test(resto) || CENTAVO_DETRAS.test(resto)) return false;
+  const palabra = PALABRA_DESPUES.exec(resto)?.[1];
+  return palabra === undefined || PALABRAS_PERMITIDAS.test(palabra);
+}
+
 /**
  * El monto que dice el texto del premio, tal como se propone en el campo, o `null`. Es plata: nunca se propone un monto
  * distinto del que dice el premio, y ante la duda el campo queda vacío para escribirlo. Por eso la regla es corta y
@@ -232,8 +251,9 @@ function monedaDelanteClara(antes: string, despues: string): boolean {
  * lleva una coma o un punto con una o dos cifras. Dos números o más (listas, fechas, rangos, "50 USD o 1.000 Bs"), miles
  * con cualquier separador, tres decimales o más, una escala ("k", "mil", "M", "millones"), un signo o un separador pegado
  * adelante (".5 USD"), una letra pegada que no es la moneda ("AB50 USD") o más de nueve cifras dejan el campo vacío. Con la
- * moneda delante también la deja vacía otra palabra justo después del número, y con un $ solo, cualquier letra antes del
- * signo o cualquier cosa después del número que no sean dólares (`monedaDelanteClara`): el $ solo es la moneda de muchos países. El
+ * moneda delante también la deja vacía otra palabra justo después del número, y con la moneda detrás, otra palabra justo
+ * después de la moneda. Con un $ solo, cualquier letra justo antes (del signo o del número) o cualquier cosa después que no
+ * sean dólares (`monedaDelanteClara` y `monedaDetrasClara`): el $ solo es la moneda de muchos países. El
  * camino de Google (`montoFijoDelPremio`) sale de acá, así los dos proponen lo mismo. El aviso de premio en plata usa la
  * lectura amplia (`montoDelPremio`), que sigue viendo plata donde acá no se propone nada.
  */
@@ -246,9 +266,9 @@ export function montoPropuestoDelPremio(premio: string): string | null {
   const detras = MONEDA_DETRAS.test(despues);
   // Pegado a una moneda, y sin otra letra pegada al número ("AB50 USD", "USD 5O"), que lo haría parte de otra cosa.
   if (!(delante || detras) || (!delante && /\p{L}$/u.test(antes)) || (!detras && /^\p{L}/u.test(despues))) return null;
-  // La moneda de adelante tiene que ser dólares sin duda, y un $ solo detrás no puede llevar otra moneda después ("50$ pesos").
+  // La moneda, delante o detrás, tiene que ser dólares sin duda: la misma regla corta de los dos lados.
   if (delante && !monedaDelanteClara(antes, despues)) return null;
-  if (detras && DOLAR_SOLO_DETRAS.test(despues) && !SOLO_DOLARES_DESPUES.test(despues.replace(DOLAR_SOLO_DETRAS, ""))) return null;
+  if (detras && !monedaDetrasClara(antes, despues)) return null;
   return montoDePago(numero) === null ? null : numero;
 }
 
@@ -625,7 +645,10 @@ export function textoDelAviso(
   origen = typeof location === "undefined" ? "" : location.origin,
 ): string {
   if (modoDeRampa() === "apagada") return tx("pgAvisoSoloApp", { monto, cuenta });
-  return tx("pgAviso", { monto, cuenta, enlace: enlaceParaMandar(red, origen) });
+  // La entrada para recibir el premio (?premio=1) abre su ventana solo en la red principal (`pideElPremioAqui`): en la de
+  // prueba el enlace lleva a Tinkazo en Prueba, y los pasos del mensaje dicen el resto.
+  const enlace = enlaceParaMandar(red, origen);
+  return tx("pgAviso", { monto, cuenta, enlace: red === "mainnet" ? enlace : enlace.replace(/&premio=1$/, "") });
 }
 
 /** Copia al portapapeles. `false` si el navegador no deja. */
@@ -1154,6 +1177,13 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
             manual.hidden = false;
             manual.select();
           }
+        })
+        // Si el navegador falla al compartir, el mensaje queda a la vista para copiarlo: el toque nunca queda mudo.
+        .catch(() => {
+          decir("pgAvisoManual");
+          manual.value = texto;
+          manual.hidden = false;
+          manual.select();
         })
         .finally(() => {
           mandando = false;
