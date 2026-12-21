@@ -74,8 +74,18 @@ export function marcarBajado3D(juego: string): void {
 
 const archivoDe = (juego: string): string => `./${juego}-3d.ts`;
 
+/**
+ * Lo que baja el módulo en 3D de un juego, o `null` si el juego no está en la lista. El nombre viene de afuera (el enlace,
+ * `?pose=`): se busca solo entre lo que la lista tiene como propio, en un `Map`, y se usa solo si es una función. Así un
+ * nombre como `__proto__`, `constructor` o `toString` no encuentra nada y el juego sigue en 2D.
+ */
+function cargaDe<M>(juego: string, modulos: Record<string, () => Promise<M>>): (() => Promise<M>) | null {
+  const carga: unknown = new Map(Object.entries(modulos)).get(archivoDe(juego));
+  return typeof carga === "function" ? (carga as () => Promise<M>) : null;
+}
+
 /** `true` si el juego tiene versión en 3D (sin bajarla). */
-export const tiene3D = (juego: string): boolean => archivoDe(juego) in MODULOS;
+export const tiene3D = (juego: string): boolean => cargaDe(juego, MODULOS) !== null;
 
 /**
  * `p`, pero si no termina en `ms` milisegundos, `siVence`. Sin `ms` (null), espera lo que haga falta. Lo de `p` sigue su
@@ -108,7 +118,7 @@ export async function lanzador3D(
   modulos: Record<string, () => Promise<Modulo>> = MODULOS,
   tope: number | null = null,
 ): Promise<Lanzador | null> {
-  const carga = modulos[archivoDe(juego)];
+  const carga = cargaDe(juego, modulos);
   if (!carga) return null;
   const todo = (async (): Promise<Lanzador | null> => {
     const m = await carga();
@@ -123,7 +133,7 @@ export async function lanzador3D(
 
 /** Baja el módulo del juego sin arrancarlo (la cuenta regresiva sirve para eso) y lo anota al terminar. Nunca falla. */
 export function precargar3D(juego: string, modulos: Record<string, () => Promise<Modulo>> = MODULOS): Promise<void> {
-  const carga = modulos[archivoDe(juego)];
+  const carga = cargaDe(juego, modulos);
   if (!carga) return Promise.resolve();
   return carga().then(
     () => marcarBajado3D(juego),
@@ -153,7 +163,7 @@ const reposoDeLaPagina: Reposo = (fn) => {
  */
 export function bajarEnReposo(
   juego: string,
-  carga: (() => Promise<unknown>) | undefined = MODULOS[archivoDe(juego)],
+  carga: (() => Promise<unknown>) | undefined = cargaDe(juego, MODULOS) ?? undefined,
   reposo: Reposo = reposoDeLaPagina,
 ): Promise<boolean> {
   if (bajados.has(juego)) return Promise.resolve(true);

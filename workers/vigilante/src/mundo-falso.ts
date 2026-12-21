@@ -159,7 +159,8 @@ export function mundoFalso(o: OpcionesDelMundo = {}): MundoFalso {
       if (telegram.falla) return new Response(JSON.stringify({ ok: false, description: "falla inventada" }), { status: telegram.falla });
       return new Response(JSON.stringify({ ok: true, result: { message_id: telegram.llamadas.length } }), { status: 200 });
     }
-    if (url.startsWith(PORTERO)) {
+    // El mismo origen entero, no solo el mismo comienzo: `https://pm.tinkazo.app.otro.example` es de otro lugar.
+    if (new URL(url).origin === new URL(PORTERO).origin) {
       portero.llamadas.push({ url, autorizacion: new Headers(init.headers).get("Authorization"), metodo: init.method ?? "GET" });
       const f = portero.falla;
       if (f === "red") throw new TypeError("fetch failed");

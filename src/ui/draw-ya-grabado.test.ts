@@ -172,7 +172,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (entrada: unknown) => {
-      if (String(entrada instanceof Request ? entrada.url : entrada).startsWith(PORTERO)) h.consultas++;
+      if (new URL(String(entrada instanceof Request ? entrada.url : entrada)).origin === new URL(PORTERO).origin) h.consultas++;
       throw new TypeError("Failed to fetch");
     }),
   );

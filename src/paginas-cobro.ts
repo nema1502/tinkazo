@@ -5,6 +5,7 @@ import { getLang, onLangChange, textos, type Lang } from "./idioma";
 import { type RecargoQr, precios } from "./stellar/alta-api";
 import { type Oferta, type ProductoALaVenta, SIN_OFERTA, montoVisible, ofertaDe, recargoQrDe, varsDelProducto } from "./stellar/alta-oferta";
 import { configDelPortero } from "./stellar/patrocinio-config";
+import { ponerHtml } from "./textos-html";
 
 /**
  * La compra de sorteos oficiales en las páginas públicas (`precios.html` y `terminos.html`). Se baja con `import()`
@@ -47,7 +48,7 @@ function pintar(raiz: ParentNode): void {
   });
   raiz.querySelectorAll<HTMLElement>("[data-i-html]").forEach((el) => {
     const v = dict[el.dataset.iHtml ?? ""];
-    if (typeof v === "string") el.innerHTML = v;
+    if (typeof v === "string") ponerHtml(el, v);
   });
 }
 

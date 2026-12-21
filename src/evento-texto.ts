@@ -5,6 +5,7 @@ import { type Lang, getLang, textos } from "./idioma";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { eventoDelBuild } from "./stellar/evento-config";
 import { entornoDelBuild } from "./stellar/venta-piloto";
+import { ponerHtml } from "./textos-html";
 
 /**
  * La inscripción en tu evento, dicha en pantalla: lo que paga quien organiza para que la gente se anote sola desde su celular,
@@ -76,7 +77,7 @@ export function pintarElEvento(raiz: ParentNode, e: TextoDelEvento | null = even
   // pinta acá, con el diccionario del idioma de la página.
   for (const el of raiz.querySelectorAll<HTMLElement>("[data-evento] [data-i-html], [data-evento][data-i-html]")) {
     const v = dict[el.dataset.iHtml ?? ""];
-    if (typeof v === "string") el.innerHTML = conElEvento(v, e);
+    if (typeof v === "string") ponerHtml(el, conElEvento(v, e));
   }
   if (e.x === null) return;
   for (const el of raiz.querySelectorAll<HTMLElement>("[data-i-con-evento]")) {

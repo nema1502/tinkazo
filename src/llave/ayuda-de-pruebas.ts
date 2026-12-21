@@ -208,6 +208,15 @@ export function cuentaNacida(fila: Pick<RedDeLlave, "passphrase" | "codigoCuenta
 export const RPC_DE_MENTIRA = "https://rpc.prueba.invalid";
 export const HORIZON_DE_MENTIRA = "https://horizon.prueba.invalid";
 
+/** Si `url` es de `base`: el mismo origen entero, no solo el mismo comienzo. Lo que no es una dirección no es de nadie. */
+function esDe(url: string, base: string): boolean {
+  try {
+    return new URL(url).origin === new URL(base).origin;
+  } catch {
+    return false;
+  }
+}
+
 export interface RedDeMentira {
   fetch: typeof fetch;
   /** Cada pedido, en orden: la dirección y, en el RPC, el método. */
@@ -229,13 +238,13 @@ export function redDeMentira(cuentas: CuentaNacida[] = [], o: { ultimoLedger?: n
       red.pedidos.push(url);
       throw new TypeError("fetch failed");
     }
-    if (url.startsWith(HORIZON_DE_MENTIRA)) {
+    if (esDe(url, HORIZON_DE_MENTIRA)) {
       red.pedidos.push(url);
       const h = url.slice(url.lastIndexOf("/") + 1);
       const c = [...red.cuentas.values()].find((x) => x.hash === h);
       return c ? json({ hash: c.hash, successful: !o.fallidas, ledger: c.ledger, envelope_xdr: c.sobre }) : json({ status: 404 }, 404);
     }
-    if (!url.startsWith(RPC_DE_MENTIRA)) throw new TypeError(`fetch a otra parte: ${url}`);
+    if (!esDe(url, RPC_DE_MENTIRA)) throw new TypeError(`fetch a otra parte: ${url}`);
     const pedido = JSON.parse(String(init?.body ?? "{}")) as { method: string; params: Record<string, unknown> };
     red.pedidos.push(`${url}#${pedido.method}`);
     const resultado = (r: unknown) => json({ jsonrpc: "2.0", id: 1, result: r });

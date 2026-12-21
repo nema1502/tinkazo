@@ -239,7 +239,9 @@ describe("la política de vercel.json", () => {
 
   it("Google solo entra en la herramienta y en las páginas de las campañas, que son las que bajan su botón", () => {
     for (const r of rutas) {
-      const conGoogle = politicasDe(vercel, r)[0].includes("accounts.google.com");
+      // Por las fuentes de cada directiva, leídas como direcciones: el anfitrión entero, no un pedazo del texto.
+      const fuentes = [...directivas(politicasDe(vercel, r)[0]).values()].flat();
+      const conGoogle = fuentes.some((f) => URL.canParse(f) && new URL(f).hostname === "accounts.google.com");
       expect(conGoogle, r).toBe(PAGINAS_CON_GOOGLE.includes(r));
     }
   });

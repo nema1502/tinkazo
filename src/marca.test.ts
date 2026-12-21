@@ -161,7 +161,7 @@ describe("recursos públicos de marca", () => {
     expect(svg).toContain(`<title id="titulo">${frase} Tinkazo</title>`);
     expect(svg).not.toMatch(/<text|<tspan|font-family|system-ui/); // las letras van en trazos
     expect(svg.match(/<path /g)!.length).toBeGreaterThanOrEqual(4);
-    expect(svg).not.toMatch(/<image|@import|https?:\/\/(?!www.w3.org)/);
+    expect(svg).not.toMatch(/<image|@import|https?:\/\/(?!www\.w3\.org\/)/);
   });
 });
 

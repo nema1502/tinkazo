@@ -11,6 +11,25 @@ const raiz = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const carpetaDeLaPrueba = join(raiz, "src", "prueba-llave");
 const leer = (...partes: string[]): string => readFileSync(join(raiz, ...partes), "utf8").split(String.fromCharCode(13)).join("");
 
+/**
+ * Las líneas de una entrada del lock, sin la sangría: las que siguen a la primera que empieza con `cabecera` (después de
+ * su sangría) y tienen más sangría que ella. Se lee por líneas, sin una expresión que pueda tardar con un lock raro.
+ */
+function bloqueDelLock(lock: string, cabecera: string): string[] {
+  const lineas = lock.split("\n");
+  const sangria = (l: string): number => l.length - l.trimStart().length;
+  const i = lineas.findIndex((l) => l.trimStart().startsWith(cabecera));
+  if (i < 0) return [];
+  const base = sangria(lineas[i] as string);
+  const bloque: string[] = [];
+  for (const l of lineas.slice(i + 1)) {
+    if (l.trim() === "") continue;
+    if (sangria(l) <= base) break;
+    bloque.push(l.trim());
+  }
+  return bloque;
+}
+
 function archivosTs(dir: string): string[] {
   const salida: string[] = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -227,8 +246,18 @@ describe("las dependencias de la prueba", () => {
     expect(paquete.dependencies["@stellar/stellar-sdk"]).toBe("17.3.0");
     expect(lock).toContain("'@stellar/stellar-sdk@17.3.0':");
     expect(lock).toContain("'@stellar/stellar-sdk@16.4.1':");
-    expect(lock).toMatch(/smart-account-kit@0\.10\.0\(debug@[\d.]+\):\n\s+dependencies:\n(?:\s+.*\n)*?\s+'@stellar\/stellar-sdk': 16\.4\.1/);
+    const kit = bloqueDelLock(lock, "smart-account-kit@0.10.0(debug@");
+    const deps = kit.indexOf("dependencies:");
+    expect(deps, "el kit tiene sus dependencias en el lock").toBeGreaterThan(-1);
+    expect(kit.slice(deps + 1).some((l) => l.startsWith("'@stellar/stellar-sdk': 16.4.1")), "el kit trae el SDK 16.4.1").toBe(true);
     expect(lock).toContain("'@simplewebauthn/browser@13.3.0':");
+  });
+
+  it("leer una entrada del lock no tarda aunque el lock sea raro", () => {
+    const raro = `smart-account-kit@0.10.0(debug@.):\n\tdependencies:\n${"\t\n".repeat(100_000)}`;
+    expect(bloqueDelLock(raro, "smart-account-kit@0.10.0(debug@")).toEqual(["dependencies:"]);
+    expect(bloqueDelLock("  a:\n    b\n  c:\n    d\n", "c:")).toEqual(["d"]);
+    expect(bloqueDelLock("  a:\n", "z:")).toEqual([]);
   });
 
   it("los dos comandos de la prueba existen", () => {
