@@ -361,12 +361,12 @@ describe("el formulario de 'Pagar premio'", () => {
     }
     const dudosos = [
       // Letras antes del $, pegadas o con espacio: puede ser la moneda de otro país.
-      "MX $500", "ARS $500", "CLP $ 1000", "Premio $50",
+      "MX $500", "ARS $500", "CLP $ 1000", "Premio $50", "Bs. $500", "Bs.$500", "S/. $50",
       // Otra palabra después del número: otra moneda, centavos o una escala.
       "$500 pesos", "$500 MXN", "$50 MXN", "$ 1000 CLP", "$500 Bs", "$50 centavos", "$2 billones", "$3 millardos",
       "$50 para el ganador",
       // Un $ detrás seguido de otra moneda, o con letras justo antes del número.
-      "50$ pesos", "50 $ MXN", "ARS 500 $", "MXN 500$", "Bs 500$", "Premio 30$",
+      "50$ pesos", "50 $ MXN", "ARS 500 $", "MXN 500$", "Bs 500$", "Premio 30$", "Bs. 500$", "Bs. 500 $", "S/. 500$",
     ];
     for (const premio of dudosos) {
       expect(montoPropuestoDelPremio(premio), premio).toBeNull();

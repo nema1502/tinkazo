@@ -205,8 +205,10 @@ const CENTAVO_DETRAS = /^\s*¢/u;
 const DOLAR_SOLO_DELANTE = /(?<!us)\$\s*$/iu;
 /** Un $ solo detrás del número ("30$"), que se mira igual de cerca. */
 const DOLAR_SOLO_DETRAS = /^\s*\$/u;
-/** Letras antes del $, pegadas o con espacio ("MX $500", "ARS $500"): puede ser la moneda de otro país. */
-const LETRAS_ANTES_DEL_SIGNO = /\p{L}\s*\$\s*$/u;
+/** Letras antes del $, pegadas o con espacios, puntos o barras en medio ("MX $500", "Bs. $500", "S/. $50"): otra moneda, quizás. */
+const LETRAS_ANTES_DEL_SIGNO = /\p{L}[\s./]*\$\s*$/u;
+/** Letras justo antes del número, con espacios, puntos o barras en medio ("ARS 500 $", "Bs. 500$"): con un $ solo detrás, otra moneda. */
+const LETRAS_ANTES_DEL_NUMERO = /\p{L}[\s./]*$/u;
 /** Lo único que puede seguir a un $ solo: espacios, puntuación y, como mucho, una palabra de dólares. */
 const SOLO_DOLARES_DESPUES = /^[\s\p{P}]*(?:(?:usdc|usd|d[oó]lares?|dollars?)(?![\p{L}\p{N}])(?:\s+digitales)?[\s\p{P}]*)?$/iu;
 /** La palabra que viene justo después del número, si lo que sigue es una palabra y no puntuación. */
@@ -238,7 +240,7 @@ function monedaDetrasClara(antes: string, despues: string): boolean {
   const moneda = MONEDA_DETRAS.exec(despues);
   if (!moneda) return false;
   const resto = despues.slice(moneda[0].length).replace(DIGITALES, "");
-  if (DOLAR_SOLO_DETRAS.test(despues)) return !/\p{L}\s*$/u.test(antes) && SOLO_DOLARES_DESPUES.test(resto);
+  if (DOLAR_SOLO_DETRAS.test(despues)) return !LETRAS_ANTES_DEL_NUMERO.test(antes) && SOLO_DOLARES_DESPUES.test(resto);
   if (ESCALA.test(resto) || CENTAVO_DETRAS.test(resto)) return false;
   const palabra = PALABRA_DESPUES.exec(resto)?.[1];
   return palabra === undefined || PALABRAS_PERMITIDAS.test(palabra);
