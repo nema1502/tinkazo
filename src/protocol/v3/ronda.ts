@@ -1,17 +1,29 @@
-import { GENESIS_TIME, PERIOD, roundTime } from "../quicknet-hora";
-import { EXPLICIT_MARGIN, MAX_LEAD, MAX_MARGIN, MIN_MARGIN, type ErrorName } from "./constantes";
+import { GENESIS_TIME, PERIOD } from "../quicknet-hora";
+import { EXPLICIT_MARGIN, MAX_LEAD, MAX_MARGIN, MIN_MARGIN, U64_MAX, assertU64, type ErrorName } from "./constantes";
 
 /**
  * La ronda de cada tanda (docs/protocolo-v3.md §4).
  *
  * `T` es siempre la hora de cierre del bloque del sello en segundos enteros. Desde el protocolo 30 la red guarda también
  * los milisegundos: `T` es esa hora truncada, nunca redondeada.
+ *
+ * Las rondas y las horas son u64 y van como BigInt. Las cuentas se hacen sin tope, como el contrato en 128 bits: ninguna
+ * suma de horas desborda (§2).
  */
 
+const G = BigInt(GENESIS_TIME);
+const P = BigInt(PERIOD);
+
 /** La hora de cierre en segundos enteros, a partir de la hora en milisegundos. */
-export function closeTimeOfMs(closeTimeMs: number): number {
-  if (!Number.isSafeInteger(closeTimeMs) || closeTimeMs < 0) throw new RangeError("la hora en milisegundos tiene que ser un entero");
-  return Math.floor(closeTimeMs / 1000);
+export function closeTimeOfMs(closeTimeMs: bigint): bigint {
+  assertU64(closeTimeMs, "la hora en milisegundos");
+  return closeTimeMs / 1000n;
+}
+
+/** Instante en que nace la ronda `round` (desde 1), sin tope: puede pasar de u64. */
+export function roundTimeOf(round: bigint): bigint {
+  if (typeof round !== "bigint" || round < 1n) throw new RangeError("la ronda va desde 1");
+  return G + (round - 1n) * P;
 }
 
 /** ¿El margen de una ronda a pedido está entre 30 y 600 segundos? */
@@ -22,19 +34,29 @@ export function marginOk(margin: number): boolean {
 /**
  * Ronda a pedido: la primera ronda que nace `margin` segundos o más después de `T`.
  *
- * `r = ⌈(T + margin − génesis) / 3⌉ + 1`, que en enteros es `⌊(T + margin − génesis + 2) / 3⌋ + 1`.
+ * `r = ⌈(T + margin − génesis) / 3⌉ + 1`, que en enteros es `⌊(T + margin − génesis + 2) / 3⌋ + 1`. Siempre entra en u64.
  */
-export function onDemandRound(closeTime: number, margin: number): number {
-  if (!Number.isSafeInteger(closeTime) || closeTime < GENESIS_TIME) throw new RangeError("la hora de cierre tiene que ser un entero posterior al génesis");
+export function onDemandRound(closeTime: bigint, margin: number): bigint {
+  assertU64(closeTime, "la hora de cierre");
+  if (closeTime < G) throw new RangeError("la hora de cierre tiene que ser posterior al génesis");
   if (!marginOk(margin)) throw new RangeError(`el margen va de ${MIN_MARGIN} a ${MAX_MARGIN} segundos`);
-  return Math.floor((closeTime + margin - GENESIS_TIME + PERIOD - 1) / PERIOD) + 1;
+  return (closeTime + BigInt(margin) - G + P - 1n) / P + 1n;
 }
 
-/** Una ronda escrita de antemano: entre 30 segundos y 30 días después de `T`, como en la v2. Devuelve el error o null. */
-export function explicitRoundProblem(closeTime: number, round: number): ErrorName | null {
-  if (!Number.isSafeInteger(round) || round < 1) return "RoundTooSoon";
-  const t = roundTime(round);
-  if (t < closeTime + EXPLICIT_MARGIN) return "RoundTooSoon";
-  if (t > closeTime + MAX_LEAD) return "RoundTooFar";
+/**
+ * Una ronda escrita de antemano: entre 30 segundos y 30 días después de `T`, como en la v2. Devuelve el error o null.
+ *
+ * En este orden: una ronda menor que 1 es `RoundTooSoon` sin calcular su hora. Una ronda cuya hora no entra en u64 es
+ * `RoundTooFar`, aunque `T` esté tan cerca del máximo que, contada sin tope, quedaría a menos de 30 segundos: una ronda
+ * enorme nunca da `RoundTooSoon`. Después, los dos bordes de la v2.
+ */
+export function explicitRoundProblem(closeTime: bigint, round: bigint): ErrorName | null {
+  assertU64(closeTime, "la hora de cierre");
+  assertU64(round, "la ronda");
+  if (round < 1n) return "RoundTooSoon";
+  const t = roundTimeOf(round);
+  if (t > U64_MAX) return "RoundTooFar";
+  if (t < closeTime + BigInt(EXPLICIT_MARGIN)) return "RoundTooSoon";
+  if (t > closeTime + BigInt(MAX_LEAD)) return "RoundTooFar";
   return null;
 }

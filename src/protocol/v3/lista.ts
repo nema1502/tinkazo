@@ -49,7 +49,29 @@ export const metaBytes = (meta: string): number => new TextEncoder().encode(meta
 /** ¿El texto corto entra? El tope es de 160 bytes, no de 160 caracteres. */
 export const metaFits = (meta: string): boolean => metaBytes(meta) <= MAX_META_BYTES;
 
-/** Huella del programa: los premios de la tanda, uno por lugar, con la codificación de la lista. Sin programa, ceros. */
+/** Por qué no vale una etiqueta del programa. */
+export class ProgramLabelError extends RangeError {
+  constructor(readonly reason: "empty-label" | "line-break") {
+    super(reason === "empty-label" ? "empty-label: una etiqueta del programa no puede quedar vacía" : "line-break: una etiqueta del programa no puede tener saltos de línea");
+  }
+}
+
+/**
+ * Una etiqueta del programa (§8.4). No puede tener saltos de línea (`\n` ni `\r`, en ningún lado), se recorta como una
+ * línea de la lista canónica de la v2 (el mismo recorte de espacios, sin cambiar la forma Unicode: los bytes son los que
+ * se escribieron) y no puede quedar vacía.
+ */
+export function programLabel(raw: string): string {
+  if (raw.includes("\n") || raw.includes("\r")) throw new ProgramLabelError("line-break");
+  const label = raw.trim();
+  if (label.length === 0) throw new ProgramLabelError("empty-label");
+  return label;
+}
+
+/**
+ * Huella del programa: una etiqueta por premio, en el orden de los lugares (el 0 es el mayor), sin ordenar ni quitar
+ * repetidos: `SHA-256(UTF-8(p_0 ‖ "\n" ‖ … ‖ p_{premios−1}))`. Los suplentes no llevan etiqueta. Sin programa, ceros.
+ */
 export function programHash(labels: readonly string[]): Uint8Array {
-  return labels.length === 0 ? new Uint8Array(32) : listHash([...labels]);
+  return labels.length === 0 ? new Uint8Array(32) : listHash(labels.map(programLabel));
 }
