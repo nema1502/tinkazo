@@ -233,7 +233,7 @@ describe("la respuesta del botón '¿La red está bien?'", () => {
 });
 
 describe("los textos: es y en, sin tecnicismos", () => {
-  const claves = new Set<string>(["redAmarilla", "redVerde", "redRoja", "redSaturada", "redSinSaldo", "redSinRpc", "redSinRpcFin", "redCostoAlto", "redCostoMedio", "redProtocolo", "redProtocoloSigue", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton", "redCargando"]);
+  const claves = new Set<string>(["redAmarilla", "redVerde", "redRoja", "redSaturada", "redSinSaldo", "redSinRpc", "redSinRpcFin", "redCostoAlto", "redCostoMedio", "redProtocolo", "redProtocoloSigue", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton", "redCargando", "redCargaSigue", "fundStill"]);
   for (const red of ["testnet", "mainnet"] as const) {
     for (const a of ["sellar", "reintentar", "sellar-con-mi-cuenta", "cargar-saldo", "seguir-sin-sello"] as const) claves.add(TEXTO_DE_ACCION(a, red));
   }

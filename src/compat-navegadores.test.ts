@@ -299,6 +299,11 @@ describe("los métodos que los Safari viejos no traen, en la herramienta de quie
     expect(encontrados, encontrados.join("\n")).toEqual([]);
   });
 
+  it("wallet-lite no importa el SDK de Stellar: la entrada de la herramienta no baja sus casi 700 KB", () => {
+    const texto = readFileSync(join(SRC, "stellar/wallet-lite.ts"), "utf8");
+    expect(texto).not.toContain("@stellar/stellar-sdk");
+  });
+
   it("las excepciones de src/stellar/ solo nombran archivos que existen", () => {
     for (const excepcion of EXCEPCIONES_STELLAR) {
       expect(existsSync(join(SRC, excepcion)), `la excepción ${excepcion} ya no existe`).toBe(true);

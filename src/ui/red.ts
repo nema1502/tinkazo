@@ -8,7 +8,15 @@ import { esNoQueBloquea } from "../stellar/errores";
 import { ahoraEnLaRed, anotarLaHora, elRelojSalto, seSabeLaHora, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana, ultimoEstado } from "../stellar/patrocinador";
-import { PAUSA_SIN_SABER_MS, quedoCargada, recargaDeLaCuenta, recargasDePrueba, saldoParaSellarYGrabar, sinSaldoParaGrabar } from "./saldo-de-prueba";
+import {
+  PAUSA_SIN_SABER_MS,
+  quedoCargada,
+  recargaDeLaCuenta,
+  recargasDePrueba,
+  type ResultadoDeRecarga,
+  saldoParaSellarYGrabar,
+  sinSaldoParaGrabar,
+} from "./saldo-de-prueba";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { anotar, anotarChequeo, leerRegistro, registroParaCopiar, saturacionReciente } from "../stellar/registro-red";
 import { limpiarDetalle } from "./anchor";
@@ -144,7 +152,9 @@ async function conElPatrocinio(d: Diagnostico): Promise<Diagnostico> {
  * La recarga nunca corre dentro de la revisión: la revisión también se espera después del toque de Sellar
  * (`chequearAntesDeSellar`), y el grifo puede tardar o no contestar. La arrancan solo las miradas de antes del toque
  * (`programar` y `vigilar`, con `recargarAntes`), va aparte, una a la vez por cuenta, con tope y con una pausa después
- * de un fallo (`recargasDePrueba`), y al terminar se vuelve a mirar. Después de cada sello se olvida lo que se supo
+ * de un fallo (`recargasDePrueba`), y al terminar se vuelve a mirar. Una carga que se mandó y no se ve queda en camino:
+ * el aviso de saldo sigue, con la nota de que está en camino, y de fondo solo se lee el saldo cada pocos segundos
+ * (`mirarLaCarga`) hasta que se ve o ya no puede llegar. Después de cada sello se olvida lo que se supo
  * (`limpiarRed`): antes del premio siguiente el saldo se vuelve a leer. Lo que da la carga no se pinta desde el toque de
  * Sellar hasta que termina (docs/ux.md, principio 9).
  *
@@ -163,8 +173,11 @@ const recargador = recargasDePrueba;
 const REINTENTOS_SIN_SABER = 12;
 let sinSaberSeguidos = 0;
 
-/** Lo que la tecla espera, después del toque, a una recarga que ya estaba en camino. Pasado esto, se sigue sin ella. */
-export const ESPERA_DE_LA_RECARGA_EN_EL_TOQUE_MS = 8_000;
+/** Lo que el toque espera, como mucho, a su propia lectura del saldo con una carga en camino. Pasado esto, sigue sin ella. */
+export const LECTURA_EN_EL_TOQUE_MS = 3_000;
+
+/** Una lectura de fondo de la carga en camino está en curso: no se arma otra encima. */
+let mirandoLaCarga = false;
 
 /** La cuenta a la que se le está cargando saldo con la tecla tomada ("Cargando saldo de prueba…"). */
 let cargandoSola: string | null = null;
@@ -187,7 +200,9 @@ function conAvisoDeSaldo(d: Diagnostico): Diagnostico {
   const s = currentSession();
   if (!s || !rigePollar(s.address)) return d;
   const ultimo = recargador.ultimo(s.address);
-  if (ultimo !== "no-se-pudo" && ultimo !== "no-se-sabe") return d;
+  // Con una carga en camino el aviso no se apaga: el saldo todavía no se ve, y el pago puede no llegar nunca.
+  const enCamino = recargador.enCamino(s.address);
+  if (!enCamino && ultimo !== "no-se-pudo" && ultimo !== "no-se-sabe" && ultimo !== "en-camino") return d;
   const saldo = recargador.saldo(s.address);
   if (saldo !== null && saldo >= saldoParaSellarYGrabar(d.costoXlm)) return d;
   return sinSaldoParaGrabar(d, saldo);
@@ -199,13 +214,66 @@ function conAvisoDeSaldo(d: Diagnostico): Diagnostico {
  */
 const enElMomento = (): boolean => sellando || !!app.frozen || seTocoSellar();
 
-/** Sin saber si la cuenta tiene saldo: se vuelve a mirar en unos segundos, antes del toque, con un tope de intentos. */
+/** Sin saber si la cuenta tiene saldo, o con uno que todavía no se ve: se vuelve a mirar en unos segundos, antes del toque, con un tope. */
 function volverAProbarPronto(): void {
   sinSaberSeguidos++;
   if (sinSaberSeguidos > REINTENTOS_SIN_SABER) return;
   setTimeout(() => {
     if (!enElMomento()) programar();
   }, PAUSA_SIN_SABER_MS);
+}
+
+/**
+ * Lo que falta mirar después de una carga que no dio una respuesta: la que pasó el tope sigue de fondo, y cuando de verdad
+ * termina se vuelve a mirar; la que se mandó y no se ve, y la que no supo, en unos segundos. Lo medido se olvida solo si la
+ * cuenta paga por sí misma y la carga llegó: con Pollar el saldo no está en lo medido. Nunca en el momento del sorteo.
+ */
+function mirarDespuesDe(r: ResultadoDeRecarga, direccion: string, propio: boolean): void {
+  if (r === "no-se-sabe") volverAProbarPronto();
+  if (r !== "en-camino") return;
+  const fin = recargador.final(direccion);
+  if (!fin) {
+    mirarEnUnosSegundos();
+    return;
+  }
+  void fin.then((x) => {
+    if (enElMomento() || currentSession()?.address !== direccion) return;
+    if (x === "recargada" && propio) chequeo.olvidar();
+    programar();
+  });
+}
+
+/** La próxima lectura de una carga en camino, en unos segundos y antes del toque. */
+function mirarEnUnosSegundos(): void {
+  setTimeout(() => {
+    if (!enElMomento()) programar();
+  }, PAUSA_SIN_SABER_MS);
+}
+
+/**
+ * Con una carga en camino, de fondo solo se lee el saldo: nunca se carga otra, y esta lectura no es una carga en curso (el
+ * toque no la espera). Si llegó, se vuelve a mirar y el aviso se va (o, si no alcanza, la mirada siguiente carga lo que
+ * falta). Si no, se lee de nuevo en unos segundos, hasta que ya no puede llegar.
+ */
+function mirarLaCarga(direccion: string, necesario: number, propio: boolean): void {
+  if (mirandoLaCarga) return;
+  mirandoLaCarga = true;
+  void recargador.mirar(direccion, necesario, recargaDeLaCuenta(direccion, false)).then((r) => {
+    mirandoLaCarga = false;
+    if (enElMomento() || currentSession()?.address !== direccion) return;
+    if (r === "en-camino" || r === "no-se-sabe") {
+      mirarEnUnosSegundos();
+      return;
+    }
+    if (propio) chequeo.olvidar();
+    programar();
+  });
+}
+
+/** Lo que ve la caja de una cuenta con una carga en camino: el aviso de saldo sigue, y esta nota dice por qué. */
+function cargaEnCamino(): boolean {
+  const s = currentSession();
+  return !!s && recargador.enCamino(s.address);
 }
 
 /**
@@ -221,8 +289,14 @@ async function recargarAntes(d: Diagnostico): Promise<boolean> {
   const necesario = saldoParaSellarYGrabar(d.costoXlm);
   const propio = d.pagador === "propio";
   if (propio ? d.saldoXlm === null || d.saldoXlm >= necesario : d.nivel === "rojo" || !rigePollar(direccion)) return false;
+  // Una carga que todavía puede llegar: solo se lee el saldo, y la caja sigue diciendo que falta, con la nota.
+  if (!recargador.final(direccion) && recargador.enCamino(direccion)) {
+    mirarLaCarga(direccion, necesario, propio);
+    return false;
+  }
   const antes = recargador.ultimo(direccion);
-  const enVuelo = recargador.pedir(direccion, necesario, recargaDeLaCuenta(direccion, !propio), propio ? d.saldoXlm : undefined);
+  // El saldo se vuelve a leer al arrancar: lo medido podía ser de antes de la última carga.
+  const enVuelo = recargador.pedir(direccion, necesario, recargaDeLaCuenta(direccion, !propio));
   if (!enVuelo) return false;
   const tomaLaTecla = propio && d.nivel === "rojo" && d.caso === "sin-saldo" && vista.tipo !== "confirmar";
   if (tomaLaTecla) {
@@ -233,10 +307,11 @@ async function recargarAntes(d: Diagnostico): Promise<boolean> {
     anotar({ red: network.name, paso: "cargar-saldo", accion: propio ? "recarga-sola" : "recarga-de-fondo", final: r });
     const teniaLaTecla = cargandoSola === direccion;
     if (teniaLaTecla) cargandoSola = null;
-    sinSaberSeguidos = r === "no-se-sabe" ? sinSaberSeguidos : 0;
+    if (r !== "no-se-sabe") sinSaberSeguidos = 0;
     // Desde el toque no se pinta nada nuevo: lo que dio la carga se ve en la mirada de después del resultado.
     if (enElMomento()) return;
-    // Se cargó: la tecla vuelve a ser la de sellar mientras se mira de nuevo. Si no, la línea de siempre, con su acción.
+    // Llegó: la tecla vuelve a ser la de sellar mientras se mira de nuevo. Si no (en camino, no se pudo), la línea de
+    // siempre con su acción: la tecla no ofrece sellar con un saldo que no se ve.
     if (teniaLaTecla && vista.tipo === "ocupado") {
       if (r === "recargada") ver({ tipo: "nada" });
       else void mostrar(conAvisoDeSaldo(d), "panel");
@@ -247,23 +322,24 @@ async function recargarAntes(d: Diagnostico): Promise<boolean> {
     if (r === "recargada" && propio) chequeo.olvidar();
     // Se vuelve a mirar, antes del toque: el aviso sale o se va. Sin saber, otra vez en unos segundos.
     programar();
-    if (r === "no-se-sabe") volverAProbarPronto();
+    mirarDespuesDe(r, direccion, propio);
   });
   return tomaLaTecla;
 }
 
 /**
- * Después del toque: si había una recarga en camino, se la espera un rato corto y conocido. Devuelve si la cuenta quedó
- * cargada (lo medido antes ya no vale). Nunca carga nada.
+ * Después del toque, con una carga en camino y la cuenta que paga por sí misma sin saldo en lo medido: una lectura propia
+ * del saldo, con un tope corto. Devuelve si ya alcanza para sellar y grabar. No espera ninguna carga ni la lectura de fondo,
+ * y nunca carga nada.
  */
-async function esperarLaRecargaEnCamino(): Promise<boolean> {
-  const s = currentSession();
-  const enVuelo = s ? recargador.enVuelo(s.address) : null;
-  if (!enVuelo) return false;
+async function alcanzaEnElToque(direccion: string, d: Diagnostico): Promise<boolean> {
+  const necesario = saldoParaSellarYGrabar(d.costoXlm);
   let reloj: ReturnType<typeof setTimeout> | undefined;
-  const r = await Promise.race([enVuelo, new Promise<null>((listo) => (reloj = setTimeout(() => listo(null), ESPERA_DE_LA_RECARGA_EN_EL_TOQUE_MS)))]);
+  const leido = recargador.mirar(direccion, necesario, recargaDeLaCuenta(direccion, false)).catch(() => null);
+  const r = await Promise.race([leido, new Promise<null>((listo) => (reloj = setTimeout(() => listo(null), LECTURA_EN_EL_TOQUE_MS)))]);
   clearTimeout(reloj);
-  return r === "recargada";
+  const saldo = recargador.saldo(direccion);
+  return r !== null && quedoCargada(r) && saldo !== null && saldo >= necesario;
 }
 
 /**
@@ -474,6 +550,8 @@ function pintar(): void {
     case "respuesta": {
       nivel = vista.p.nivel === "verde" ? "verde" : vista.p.nivel;
       texto.textContent = vista.p.nivel === "verde" && vista.tipo === "respuesta" ? t("redVerde") : frase(vista.p, vista.d, vista.tipo);
+      // Falta saldo y hay una carga en camino: el aviso sigue, y dice que la carga viene.
+      if (vista.p.caso === "sin-saldo" && cargaEnCamino()) texto.append(` ${t("redCargaSigue")}`);
       // En rojo no se puede sellar: si la causa es nuestra o de la red, lleva su código. Repintar no repite el aviso.
       if (vista.p.nivel === "rojo") avisarError(vista.p.frase.replace("errAnchor.", ""), "sellar", undefined, texto);
       if (vista.p.frase === "redSinRpc") ponerCuenta(texto);
@@ -623,19 +701,21 @@ async function volverAMirar(como: "automatico" | "manual", _antes?: Diagnostico)
 
 /**
  * La carga que pide la persona con un toque. Pasa por el mismo registro que la de fondo (`recargasDePrueba`): si hay una
- * en camino se engancha a esa, tiene el mismo tope, y solo dice que cargó cuando el saldo ya se ve en la cuenta.
+ * en curso se engancha a esa y tiene el mismo tope, y con una en camino solo lee el saldo. Devuelve `null` cuando el saldo
+ * ya se ve en la cuenta, y si no, lo que se le dice: que no se pudo o que la carga sigue en camino.
  */
-async function cargarSaldoDePrueba(d: Diagnostico | null): Promise<boolean> {
+async function cargarSaldoDePrueba(d: Diagnostico | null): Promise<string | null> {
   const s = currentSession();
-  if (!s) return false;
+  if (!s) return t("friendbotFailed");
   ver({ tipo: "ocupado", texto: t("redCargando"), p: vista.tipo === "panel" || vista.tipo === "respuesta" ? vista.p : null });
   const necesario = saldoParaSellarYGrabar(d?.costoXlm ?? chequeo.ultimo()?.costoXlm ?? null);
   // La persona lo pidió: se carga aunque no se sepa si la cuenta ya está en la red (el grifo la crea si hace falta).
-  const r = await recargador.cargar(s.address, necesario, recargaDeLaCuenta(s.address, false), d?.saldoXlm ?? undefined);
-  const cargado = quedoCargada(r);
-  if (cargado) sinSaberSeguidos = 0;
-  anotar({ red: network.name, paso: "cargar-saldo", accion: NOMBRE_DE_ACCION["cargar-saldo"], final: cargado ? "cargado" : "no se pudo" });
-  return cargado;
+  const r = await recargador.cargar(s.address, necesario, recargaDeLaCuenta(s.address, false));
+  sinSaberSeguidos = 0;
+  anotar({ red: network.name, paso: "cargar-saldo", accion: NOMBRE_DE_ACCION["cargar-saldo"], final: quedoCargada(r) ? "cargado" : r });
+  if (quedoCargada(r)) return null;
+  mirarDespuesDe(r, s.address, (d ?? chequeo.ultimo())?.pagador === "propio");
+  return t(r === "en-camino" ? "redCargaSigue" : "friendbotFailed");
 }
 
 function hacer(a: AccionRed): void {
@@ -647,7 +727,9 @@ function hacer(a: AccionRed): void {
   /** Vuelve a mostrar el panel de antes, con lo que no pudo salir. */
   const volver = (aviso: string): void => {
     if (actual) ver({ tipo: "panel", d: actual.d, p: actual.p });
-    document.querySelector("#red-estado .red-texto")?.append(` ${aviso}`);
+    const texto = document.querySelector("#red-estado .red-texto");
+    // La nota de la carga en camino ya la pone la caja: no se dice dos veces.
+    if (texto && !texto.textContent?.includes(aviso)) texto.append(` ${aviso}`);
   };
   switch (a) {
     case "sellar":
@@ -669,7 +751,8 @@ function hacer(a: AccionRed): void {
       return;
     case "cargar-saldo":
       void (async () => {
-        if (!(await cargarSaldoDePrueba(actual?.d ?? null))) return volver(t("friendbotFailed"));
+        const falta = await cargarSaldoDePrueba(actual?.d ?? null);
+        if (falta !== null) return volver(falta);
         // Cargar saldo no es sellar: al volver a mirar, la persona decide (a diferencia de volver a probar tras un corte).
         origen = "chequeo";
         await volverAMirar("manual");
@@ -677,7 +760,8 @@ function hacer(a: AccionRed): void {
       return;
     case "sellar-con-mi-cuenta":
       void (async () => {
-        if (actual?.p.cargaPrevia && !(await cargarSaldoDePrueba(actual.d))) return volver(t("friendbotFailed"));
+        const falta = actual?.p.cargaPrevia ? await cargarSaldoDePrueba(actual.d) : null;
+        if (falta !== null) return volver(falta);
         // Sin sorteos del mes, el portero no grabaría el sorteo de este sello: la grabación también la paga la cuenta, o
         // quedaría un sello que no se graba (`sortear-propio.ts`, que `draw.ts` lee al sortear). Vale solo para el sorteo
         // de este sello: si el sello no entró, la elección se apaga, y otro sello que el portero sí cubre no la hereda.
@@ -689,9 +773,10 @@ function hacer(a: AccionRed): void {
         try {
           await sellarFn?.({ saltarChequeo: true, pagarConMiCuenta: true });
         } finally {
+          // Solo se apaga si el sello no llegó a entrar: si ya selló, la grabación de ese sorteo la paga la cuenta.
           if (propio && !app.frozen) propio.tomarLaEleccion();
         }
-      })();
+      })().catch(() => undefined);
       return;
     case "seguir-sin-sello":
       // Pide confirmar: sin sello, ese sorteo no se podrá comprobar. Nunca de un solo toque.
@@ -759,30 +844,28 @@ export function marcarSellado(v: boolean): void {
 export async function chequearAntesDeSellar(o: { conLoSabido?: boolean } = {}): Promise<boolean> {
   queriaSellar();
   let d: Diagnostico;
-  // Con una recarga en camino, lo medido es de antes de cargar: se la espera y se mide como siempre.
   const s = currentSession();
-  const recargaEnCamino = s !== null && recargador.enVuelo(s.address) !== null;
-  const sabido = o.conLoSabido && !recargaEnCamino ? chequeo.ultimo() : null;
+  const sabido = o.conLoSabido ? chequeo.ultimo() : null;
   // Un rojo que la tecla no decía (la caja se había ido) no es lo que la persona vio: se vuelve a medir.
   const rojoQueNoSeVeia = sabido !== null && sabido.nivel === "rojo" && vista.tipo === "nada";
   if (sabido && !rojoQueNoSeVeia && Date.now() - sabido.hora < VIDA_DE_LO_MEDIDO_MS && seSabeLaHora()) {
     d = sabido;
   } else {
     try {
-      // Después del toque no se carga nada: a lo sumo se espera un rato corto la recarga que ya estaba en camino.
-      const recargada = await esperarLaRecargaEnCamino();
-      // Lo medido hace menos de un minuto alcanza, salvo que el reloj del aparato haya cambiado en el medio o que sea un rojo
-      // que ya no se veía. Una medición en curso se comparte: no se pregunta dos veces.
-      d = await chequeo.verificar({ forzar: elRelojSalto() || recargada || rojoQueNoSeVeia });
+      // Después del toque no se carga nada ni se espera ninguna carga. Lo medido hace menos de un minuto alcanza, salvo que el
+      // reloj del aparato haya cambiado en el medio o que sea un rojo que ya no se veía. Una medición en curso se comparte.
+      d = await chequeo.verificar({ forzar: elRelojSalto() || rojoQueNoSeVeia });
     } catch {
       return true;
     }
   }
+  // Quien paga por sí misma, sin saldo en lo medido y con una carga en camino: si su propia lectura corta ya la ve, sigue.
+  const sinSaldoPropio = d.nivel === "rojo" && d.caso === "sin-saldo" && d.pagador === "propio";
+  if (s && sinSaldoPropio && recargador.enCamino(s.address) && (await alcanzaEnElToque(s.address, d))) return true;
   // Un aviso de saldo que no se vio antes del toque no aparece ahora: no frena, y desde el toque no aparece nada nuevo
-  // (docs/ux.md, principio 9). El que ya se veía se queda, con lo que lo acompañaba.
+  // (docs/ux.md, principio 9). Si ya se veía se queda tal cual, sin volver a pintarlo.
   d = conAvisoDeSaldo(d);
-  const yaSeVeia = (vista.tipo === "panel" || vista.tipo === "respuesta") && vista.p.frase === "redSinSaldoGrabar";
-  if (d.nivel === "amarillo" && d.caso === "sin-saldo" && d.pagador === "patrocinado" && !yaSeVeia) return true;
+  if (d.nivel === "amarillo" && d.caso === "sin-saldo" && d.pagador === "patrocinado") return true;
   const p = await mostrar(d, "panel");
   if (p.nivel === "rojo") {
     sellando = false;

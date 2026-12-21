@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Diagnostico } from "../stellar/chequeo-red";
+import { VIDA_DEL_PAGO_S } from "../stellar/recarga-de-prueba";
 import {
+  type AlmacenDeCargas,
+  CARGA_EN_CAMINO_MS,
   COSTO_SUPUESTO_XLM,
   PAUSA_SIN_SABER_MS,
   PAUSA_TRAS_FALLO_MS,
@@ -43,6 +46,12 @@ const recarga = (o: { saldo?: number; recargar?: () => Promise<void>; llega?: bo
   esperarSaldo: vi.fn(async () => o.llega ?? true),
 });
 
+/** La memoria de la pestaña, de mentira. */
+function pestana(): AlmacenDeCargas {
+  const datos = new Map<string, string>();
+  return { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => void datos.set(k, v), removeItem: (k) => void datos.delete(k) };
+}
+
 describe("saldoParaSellarYGrabar", () => {
   it("el sello, la grabación (que se cuenta como otro sello) y la reserva", () => {
     expect(saldoParaSellarYGrabar(0.5)).toBe(2 * 0.5 + RESERVA_BASE_XLM);
@@ -54,26 +63,21 @@ describe("saldoParaSellarYGrabar", () => {
 });
 
 describe("asegurarSaldo", () => {
-  it("con saldo que alcanza no carga nada", async () => {
-    const r = recarga();
-    expect(await asegurarSaldo(2, r, 2)).toBe("alcanza");
-    expect(r.recargar).not.toHaveBeenCalled();
-    expect(r.saldo).not.toHaveBeenCalled();
-  });
-  it("sin el saldo leído, lo pregunta", async () => {
+  it("lee el saldo en el momento y, si alcanza, no carga nada", async () => {
     const r = recarga({ saldo: 10 });
     expect(await asegurarSaldo(2, r)).toBe("alcanza");
     expect(r.saldo).toHaveBeenCalledTimes(1);
+    expect(r.recargar).not.toHaveBeenCalled();
   });
   it("con 0 XLM carga la cuenta y espera a ver el saldo", async () => {
     const r = recarga();
-    expect(await asegurarSaldo(2, r, 0)).toBe("recargada");
+    expect(await asegurarSaldo(2, r)).toBe("recargada");
     expect(r.recargar).toHaveBeenCalledTimes(1);
     expect(r.esperarSaldo).toHaveBeenCalledWith(2);
   });
-  it("si el grifo falla, o el saldo no llega, no se pudo", async () => {
-    expect(await asegurarSaldo(2, recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) }), 0)).toBe("no-se-pudo");
-    expect(await asegurarSaldo(2, recarga({ llega: false }), 0)).toBe("no-se-pudo");
+  it("si el grifo falla, no se pudo. Si salió y el saldo todavía no se ve, queda en camino: no se da por hecha", async () => {
+    expect(await asegurarSaldo(2, recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) }))).toBe("no-se-pudo");
+    expect(await asegurarSaldo(2, recarga({ llega: false }))).toBe("en-camino");
   });
   it("si no se sabe el saldo, no toca nada", async () => {
     const r = recarga({ saldo: -1 });
@@ -83,11 +87,11 @@ describe("asegurarSaldo", () => {
   it("una cuenta que todavía no existe (la está creando Pollar) no se carga, ni la que no se sabe si existe", async () => {
     for (const existe of [false, null]) {
       const r = { ...recarga(), existe: vi.fn(async () => existe) };
-      expect(await asegurarSaldo(2, r, 0), String(existe)).toBe("no-se-sabe");
+      expect(await asegurarSaldo(2, r), String(existe)).toBe("no-se-sabe");
       expect(r.recargar).not.toHaveBeenCalled();
     }
     const r = { ...recarga(), existe: vi.fn(async () => true) };
-    expect(await asegurarSaldo(2, r, 0)).toBe("recargada");
+    expect(await asegurarSaldo(2, r)).toBe("recargada");
   });
 });
 
@@ -104,9 +108,9 @@ describe("crearRecargador", () => {
         }),
     });
     const rec = crearRecargador({ ahora: () => 0 });
-    const una = rec.pedir(CUENTA, 2, r, 0);
+    const una = rec.pedir(CUENTA, 2, r);
     expect(una).not.toBeNull();
-    expect(rec.pedir(CUENTA, 2, r, 0)).toBeNull();
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
     expect(rec.enVuelo(CUENTA)).toBe(una);
     await vi.waitFor(() => expect(r.recargar).toHaveBeenCalledTimes(1));
     soltar();
@@ -115,23 +119,23 @@ describe("crearRecargador", () => {
     expect(rec.ultimo(CUENTA)).toBe("recargada");
   });
 
-  it("después de un fallo espera la pausa antes de volver a pedirle al grifo", async () => {
+  it("después de un fallo espera la pausa antes de volver a pedirle al grifo, y un no del grifo no queda en camino", async () => {
     let ahora = 0;
     const r = recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) });
     const rec = crearRecargador({ ahora: () => ahora });
-    expect(await rec.pedir(CUENTA, 2, r, 0)).toBe("no-se-pudo");
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("no-se-pudo");
     expect(rec.ultimo(CUENTA)).toBe("no-se-pudo");
+    expect(rec.enCamino(CUENTA)).toBe(false);
     ahora = PAUSA_TRAS_FALLO_MS - 1;
-    expect(rec.pedir(CUENTA, 2, r, 0)).toBeNull();
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
     ahora = PAUSA_TRAS_FALLO_MS;
-    expect(await rec.pedir(CUENTA, 2, r, 0)).toBe("no-se-pudo");
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("no-se-pudo");
     expect(r.recargar).toHaveBeenCalledTimes(2);
   });
 
   it("después de una que anduvo, o de ver que alcanzaba, la próxima mirada vuelve a leer el saldo enseguida (el sexto premio)", async () => {
-    const ahora = 0;
-    const rec = crearRecargador({ ahora: () => ahora });
-    expect(await rec.pedir(CUENTA, 2, recarga(), 0)).toBe("recargada");
+    const rec = crearRecargador({ ahora: () => 0 });
+    expect(await rec.pedir(CUENTA, 2, recarga())).toBe("recargada");
     // El sello gastó: la mirada siguiente lee el saldo y vuelve a cargar, sin esperar diez minutos.
     const gastada = recarga({ saldo: 0.5 });
     expect(await rec.pedir(CUENTA, 2, gastada)).toBe("recargada");
@@ -143,6 +147,16 @@ describe("crearRecargador", () => {
     expect(await rec.pedir(CUENTA, 2, sobra)).toBe("alcanza");
     expect(sobra.saldo).toHaveBeenCalledTimes(2);
     expect(sobra.recargar).not.toHaveBeenCalled();
+  });
+
+  it("después de una que llegó, la carga siguiente no usa un saldo medido antes: lee el de ahora y no vuelve a cargar", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const r = recarga({ saldo: 0 });
+    r.recargar.mockImplementation(async () => void r.saldo.mockResolvedValue(10_000));
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("recargada");
+    // Una revisión de fondo que había medido 0 antes de que llegara pide otra: se lee el saldo, y alcanza.
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("alcanza");
+    expect(r.recargar).toHaveBeenCalledTimes(1);
   });
 
   it("no saber (la cuenta de Google todavía no está en la red, o la red no contestó) espera unos segundos, no dos minutos", async () => {
@@ -171,67 +185,264 @@ describe("crearRecargador", () => {
   it("olvidar (después de cada sello) borra la pausa y lo leído: el saldo se vuelve a mirar", async () => {
     const rec = crearRecargador({ ahora: () => 0 });
     const r = recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) });
-    expect(await rec.pedir(CUENTA, 2, r, 0)).toBe("no-se-pudo");
-    expect(rec.pedir(CUENTA, 2, r, 0)).toBeNull();
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("no-se-pudo");
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
     rec.olvidar(CUENTA);
     expect(rec.ultimo(CUENTA)).toBeNull();
     expect(rec.saldo(CUENTA)).toBeNull();
-    expect(rec.pedir(CUENTA, 2, r, 0)).not.toBeNull();
+    expect(rec.pedir(CUENTA, 2, r)).not.toBeNull();
   });
 
-  it("la carga que pide la persona no espera la pausa, y un segundo toque se engancha a la que está en camino", async () => {
-    const rec = crearRecargador({ ahora: () => 0 });
-    const falla = recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) });
-    expect(await rec.pedir(CUENTA, 2, falla, 0)).toBe("no-se-pudo");
+  /** Una carga que termina cuando la prueba quiere: `soltar` la termina bien, y `fallar`, mal. */
+  const aMano = (o: { saldo?: number; llega?: boolean } = {}) => {
     let soltar: () => void = () => undefined;
+    let fallar: () => void = () => undefined;
     const r = recarga({
+      ...o,
       recargar: () =>
-        new Promise<void>((ok) => {
+        new Promise<void>((ok, mal) => {
           soltar = () => ok();
+          fallar = () => mal(new Error("friendbot-failed"));
         }),
     });
-    const una = rec.cargar(CUENTA, 2, r, 0);
-    const otra = rec.cargar(CUENTA, 2, r, 0);
-    expect(otra).toBe(una);
+    return { r, soltar: () => soltar(), fallar: () => fallar() };
+  };
+  /** Una lectura del saldo que contesta cuando la prueba quiere. */
+  const leeAMano = () => {
+    let contestar: (v: number) => void = () => undefined;
+    const r = recarga();
+    r.saldo.mockImplementation(() => new Promise<number>((ok) => (contestar = ok)));
+    return { r, contestar: (v: number) => contestar(v) };
+  };
+
+  it("la carga que pide la persona no espera la pausa, y un segundo toque espera la misma", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const falla = recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) });
+    expect(await rec.pedir(CUENTA, 2, falla)).toBe("no-se-pudo");
+    const { r, soltar } = aMano();
+    const una = rec.cargar(CUENTA, 2, r);
+    const otra = rec.cargar(CUENTA, 2, r);
     await vi.waitFor(() => expect(r.recargar).toHaveBeenCalledTimes(1));
     soltar();
+    expect(await una).toBe("recargada");
     expect(await otra).toBe("recargada");
     expect(r.recargar).toHaveBeenCalledTimes(1);
   });
 
-  it("no da por cargada una cuenta cuyo saldo no llegó", async () => {
+  it("con saldo que no se sabe, la carga que pide la persona igual intenta y carga", async () => {
+    const r = recarga({ saldo: -1 });
+    expect(await asegurarSaldo(2, r)).toBe("no-se-sabe");
+    expect(r.recargar).not.toHaveBeenCalled();
+    const r2 = recarga({ saldo: -1 });
     const rec = crearRecargador({ ahora: () => 0 });
-    const r = recarga({ llega: false });
-    const resultado = await rec.cargar(CUENTA, 2, r, 0);
-    expect(resultado).toBe("no-se-pudo");
+    expect(await rec.cargar(CUENTA, 2, r2)).toBe("recargada");
+    expect(r2.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("con saldo que no se sabe y una cuenta que hace un momento alcanzaba, el toque no carga a ciegas", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const r = recarga({ saldo: 10 });
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("alcanza");
+    r.saldo.mockResolvedValue(-1);
+    expect(await rec.cargar(CUENTA, 2, r)).toBe("no-se-sabe");
+    expect(r.recargar).not.toHaveBeenCalled();
+  });
+
+  it("un toque mientras corre la carga sola, que le pidió al grifo y falló: el grifo se llama una sola vez", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const { r, fallar } = aMano();
+    const sola = rec.pedir(CUENTA, 2, r);
+    await vi.waitFor(() => expect(r.recargar).toHaveBeenCalledTimes(1));
+    const delToque = recarga();
+    const toque = rec.cargar(CUENTA, 2, delToque);
+    fallar();
+    expect(await sola).toBe("no-se-pudo");
+    expect(await toque).toBe("no-se-pudo");
+    expect(delToque.recargar).not.toHaveBeenCalled();
+    // La persona lo sabe y puede volver a tocar: ahí sí se intenta.
+    expect(await rec.cargar(CUENTA, 2, delToque)).toBe("recargada");
+    expect(delToque.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("un toque mientras corre la carga sola, que salió y todavía no se ve: tampoco se carga otra vez", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const { r, soltar } = aMano({ llega: false });
+    const sola = rec.pedir(CUENTA, 2, r);
+    await vi.waitFor(() => expect(r.recargar).toHaveBeenCalledTimes(1));
+    const delToque = recarga();
+    const toque = rec.cargar(CUENTA, 2, delToque);
+    soltar();
+    expect(await sola).toBe("en-camino");
+    expect(await toque).toBe("en-camino");
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+    expect(delToque.recargar).not.toHaveBeenCalled();
+  });
+
+  it("dos toques mientras corre la carga sola, que no supo el saldo y no le pidió nada al grifo: después corre una sola", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const { r: lenta, contestar } = leeAMano();
+    const sola = rec.pedir(CUENTA, 2, lenta);
+    const delToque = recarga({ saldo: -1 });
+    const uno = rec.cargar(CUENTA, 2, delToque);
+    const dos = rec.cargar(CUENTA, 2, delToque);
+    expect(delToque.recargar).not.toHaveBeenCalled();
+    contestar(-1);
+    expect(await sola).toBe("no-se-sabe");
+    expect(await uno).toBe("recargada");
+    expect(await dos).toBe("recargada");
+    expect(lenta.recargar).not.toHaveBeenCalled();
+    expect(delToque.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la que corría vio que alcanzaba para menos, el toque que necesita más carga la suya", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const { r: chica, contestar } = leeAMano();
+    const una = rec.cargar(CUENTA, 1, chica);
+    const grande = recarga({ saldo: 1.5 });
+    const otra = rec.cargar(CUENTA, 3, grande);
+    contestar(1.5);
+    expect(await una).toBe("alcanza");
+    expect(await otra).toBe("recargada");
+    expect(chica.recargar).not.toHaveBeenCalled();
+    expect(grande.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("la carga sola que llega mientras corre la que pidió la persona no arranca nada", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const { r, soltar } = aMano();
+    const una = rec.cargar(CUENTA, 2, r);
+    await vi.waitFor(() => expect(r.recargar).toHaveBeenCalledTimes(1));
+    expect(rec.pedir(CUENTA, 2, recarga())).toBeNull();
+    soltar();
+    expect(await una).toBe("recargada");
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("solo da por cargada una cuenta cuyo saldo ya se ve", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const resultado = await rec.cargar(CUENTA, 2, recarga({ llega: false }));
+    expect(resultado).toBe("en-camino");
     expect(quedoCargada(resultado)).toBe(false);
     expect(quedoCargada("recargada")).toBe(true);
     expect(quedoCargada("alcanza")).toBe(true);
-    expect(quedoCargada("no-se-sabe")).toBe(false);
+    for (const r of ["no-se-sabe", "no-se-pudo", "en-camino"] as const) expect(quedoCargada(r)).toBe(false);
   });
 
-  it("un grifo que no contesta no la deja colgada: al tope, no se pudo, y se puede volver a pedir después de la pausa", async () => {
+  it("mientras una carga que salió pueda llegar no se manda otra, ni sola ni con un toque, ni después de un sello", async () => {
+    let ahora = 0;
+    const rec = crearRecargador({ ahora: () => ahora });
+    const r = recarga({ llega: false });
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("en-camino");
+    expect(rec.enCamino(CUENTA)).toBe(true);
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
+    // De fondo solo se lee el saldo, y esa lectura no es una carga en curso.
+    expect(await rec.mirar(CUENTA, 2, r)).toBe("en-camino");
+    expect(rec.enVuelo(CUENTA)).toBeNull();
+    rec.olvidar(CUENTA);
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
+    expect(await rec.cargar(CUENTA, 2, r)).toBe("en-camino");
+    ahora = CARGA_EN_CAMINO_MS - 1;
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+    // El pago ya no puede entrar: recién ahí se carga de nuevo, una sola vez.
+    ahora = CARGA_EN_CAMINO_MS;
+    expect(rec.enCamino(CUENTA)).toBe(false);
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("en-camino");
+    expect(r.recargar).toHaveBeenCalledTimes(2);
+    expect(CARGA_EN_CAMINO_MS).toBeGreaterThanOrEqual(VIDA_DEL_PAGO_S * 1000);
+  });
+
+  it("la lectura de fondo ve que llegó: deja de estar en camino, sin cargar nada", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const r = recarga({ llega: false });
+    expect(await rec.pedir(CUENTA, 2, r)).toBe("en-camino");
+    r.saldo.mockResolvedValue(10_000);
+    expect(await rec.mirar(CUENTA, 2, r)).toBe("recargada");
+    expect(rec.enCamino(CUENTA)).toBe(false);
+    expect(rec.ultimo(CUENTA)).toBe("recargada");
+    expect(rec.saldo(CUENTA)).toBe(10_000);
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el saldo subió (llegó) y todavía no alcanza para lo de ahora, el toque carga otra; si no subió, no", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const r = recarga({ saldo: 0, llega: false });
+    expect(await rec.cargar(CUENTA, 2, r)).toBe("en-camino");
+    expect(await rec.cargar(CUENTA, 2, r)).toBe("en-camino");
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+    r.saldo.mockResolvedValue(1);
+    expect(await rec.cargar(CUENTA, 2, r)).toBe("en-camino");
+    expect(r.recargar).toHaveBeenCalledTimes(2);
+  });
+
+  it("la carga en camino se guarda en la pestaña: al recargar la página no se manda otra", async () => {
+    const almacen = pestana();
+    const r = recarga({ llega: false });
+    expect(await crearRecargador({ ahora: () => 0, almacen }).pedir(CUENTA, 2, r)).toBe("en-camino");
+    const otra = crearRecargador({ ahora: () => 1_000, almacen });
+    expect(otra.enCamino(CUENTA)).toBe(true);
+    expect(otra.pedir(CUENTA, 2, r)).toBeNull();
+    expect(await otra.cargar(CUENTA, 2, r)).toBe("en-camino");
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+    // Llegó: se borra de la pestaña.
+    r.saldo.mockResolvedValue(10);
+    expect(await otra.mirar(CUENTA, 2, r)).toBe("recargada");
+    expect(crearRecargador({ ahora: () => 2_000, almacen }).enCamino(CUENTA)).toBe(false);
+  });
+
+  it("un grifo que no contesta no deja colgada la espera: al tope dice que la carga sigue en camino, y mientras tanto no arranca otra", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let ahora = 0;
-    const r = recarga({ recargar: () => new Promise<void>(() => undefined) });
     const rec = crearRecargador({ ahora: () => ahora });
-    const una = rec.pedir(CUENTA, 2, r, 0);
+    const { r, fallar } = aMano();
     let fin: string | null = null;
-    void una?.then((x) => (fin = x));
+    void rec.pedir(CUENTA, 2, r)?.then((x) => (fin = x));
     await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS - 1);
     expect(fin).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
-    expect(fin).toBe("no-se-pudo");
+    expect(fin).toBe("en-camino");
+    expect(rec.ultimo(CUENTA)).toBe("en-camino");
     expect(rec.enVuelo(CUENTA)).toBeNull();
+    expect(rec.enCamino(CUENTA)).toBe(true);
     ahora = PAUSA_TRAS_FALLO_MS;
-    expect(rec.pedir(CUENTA, 2, r, 0)).not.toBeNull();
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
+    // Un toque ahora contesta enseguida, sin armar otra espera entera.
+    const delToque = recarga();
+    expect(await rec.cargar(CUENTA, 2, delToque)).toBe("en-camino");
+    expect(delToque.recargar).not.toHaveBeenCalled();
+    // Terminó mal: queda anotado, deja de estar en camino, y su pausa se cuenta desde ahora.
+    fallar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rec.ultimo(CUENTA)).toBe("no-se-pudo");
+    expect(rec.enCamino(CUENTA)).toBe(false);
+    expect(rec.pedir(CUENTA, 2, r)).toBeNull();
+    ahora = 2 * PAUSA_TRAS_FALLO_MS;
+    expect(rec.pedir(CUENTA, 2, r)).not.toBeNull();
+  });
+
+  it("la que termina bien después del tope se dice con `final`, con el registro ya al día", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const rec = crearRecargador({ ahora: () => 0 });
+    expect(rec.final(CUENTA)).toBeNull();
+    const { r, soltar } = aMano();
+    const una = rec.pedir(CUENTA, 2, r);
+    await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS);
+    expect(await una).toBe("en-camino");
+    let alTerminar: [string, string | null, number | null] | null = null;
+    void rec.final(CUENTA)?.then((x) => (alTerminar = [x, rec.ultimo(CUENTA), rec.saldo(CUENTA)]));
+    soltar();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(alTerminar).toEqual(["recargada", "recargada", 2]);
+    expect(rec.final(CUENTA)).toBeNull();
+    expect(rec.enCamino(CUENTA)).toBe(false);
+    expect(rec.pedir(CUENTA, 2, recarga())).not.toBeNull();
   });
 
   it("las cuentas no se pisan", async () => {
     const rec = crearRecargador({ ahora: () => 0 });
     const r = recarga({ recargar: () => new Promise<void>(() => undefined) });
-    expect(rec.pedir("A", 2, r, 0)).not.toBeNull();
-    expect(rec.pedir("B", 2, r, 0)).not.toBeNull();
+    expect(rec.pedir("A", 2, r)).not.toBeNull();
+    expect(rec.pedir("B", 2, r)).not.toBeNull();
   });
 });
 

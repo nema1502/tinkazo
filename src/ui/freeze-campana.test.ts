@@ -441,4 +441,12 @@ describe("la traba de Cuántos ganan", () => {
     expect(fijoPorCampana()).toBe(false);
     expect((document.getElementById("nw") as HTMLInputElement).disabled).toBe(false);
   });
+
+  it("soltar el sello borra la elección de pagar la grabación con la cuenta: no pasa al siguiente sello", async () => {
+    const { elegirPagarConMiCuenta, tomarLaEleccion } = await import("./sortear-propio");
+    elegirPagarConMiCuenta();
+    const { unfreeze } = await import("./freeze");
+    unfreeze("");
+    expect(tomarLaEleccion()).toBe(false);
+  });
 });

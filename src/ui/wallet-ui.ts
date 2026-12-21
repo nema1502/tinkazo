@@ -44,9 +44,12 @@ import { avisarError } from "../errores/aviso";
 import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
+import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn } from "../ingreso/tecla";
+import { alSalirDelMomento } from "./al-salir-del-momento";
+import { app } from "../state";
 import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio } from "../campana/invitada";
@@ -698,6 +701,13 @@ function modoConCuentaGuardada(): NetworkName | null {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEnLaPagina("mainnet") && hayIngresoPropioGuardado("mainnet")) return "mainnet";
   return hayCuentaGuardada("mainnet") ? "mainnet" : null;
 }
+
+/**
+ * El momento del sorteo para la caja de fondos: con el ingreso propio, el de su tecla (`src/ingreso/tecla.ts`). Sin esa bandera ese
+ * módulo no viaja en el armado, y el momento es el de la lista sellada, como en el resto de la página.
+ */
+const enElMomentoDelSorteo = (): boolean =>
+  import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto" ? enElMomento() : !!app.frozen;
 
 /** El navegador de una app, donde Google no deja entrar (src/navegador.ts). */
 export const enNavegadorDeApp = (): boolean => typeof navigator !== "undefined" && esDeApp(navigator.userAgent);
@@ -1647,21 +1657,43 @@ function renderFundBox(box: HTMLElement, address: string): void {
       get.disabled = true;
       get.textContent = t("fundWorking");
       void (async () => {
-        // El mismo registro que la carga de antes de sellar (`saldo-de-prueba.ts`): si ya hay una en camino se espera esa, y
-        // solo se dice que cargó cuando el saldo ya se ve en la cuenta.
-        let cargada = false;
+        // El mismo registro que la carga de antes de sellar (`saldo-de-prueba.ts`): si ya hay una en curso se espera esa, y con
+        // una en camino solo se lee el saldo. Si pasa el tope, se espera el final con otro tope: nunca sin fin.
+        let r: ResultadoDeRecarga = "no-se-pudo";
         try {
-          const { recargasDePrueba, recargaDeLaCuenta, quedoCargada } = await import("./saldo-de-prueba");
-          cargada = quedoCargada(await recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false)));
+          const { TOPE_DE_LA_RECARGA_MS, recargasDePrueba, recargaDeLaCuenta } = await import("./saldo-de-prueba");
+          r = await recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false));
+          const fin = r === "en-camino" ? recargasDePrueba.final(address) : null;
+          if (fin) {
+            // La respuesta a su propio toque, en el mismo botón de una caja que ya estaba a la vista: se dice siempre.
+            get.textContent = t("fundStill");
+            let reloj: ReturnType<typeof setTimeout> | undefined;
+            const tope = new Promise<"en-camino">((listo) => (reloj = setTimeout(() => listo("en-camino"), TOPE_DE_LA_RECARGA_MS)));
+            r = await Promise.race([fin, tope]);
+            clearTimeout(reloj);
+          }
         } catch {
-          cargada = false;
+          r = "no-se-pudo";
         }
         cargandoDesdeLaCaja.delete(address);
+        // Volver a pintar la caja entera es algo nuevo en pantalla: dentro del momento del sorteo (docs/ux.md, principio 9) espera a
+        // que termine. La respuesta al toque en el mismo botón no: es lo que la persona pidió, en una caja que ya estaba a la vista
+        // (también la de último recurso, con la lista sellada), y un fallo deja volver a probar.
+        const repintar = (): void => void refreshFunds();
+        const repintarCuandoSePueda = (): void => void (enElMomentoDelSorteo() ? alSalirDelMomento(enElMomentoDelSorteo, repintar) : repintar());
+        if (!get.isConnected) {
+          repintarCuandoSePueda();
+          return;
+        }
+        const enCamino = r === "en-camino";
+        const cargada = r === "recargada" || r === "alcanza";
+        // Con una carga en camino el botón queda prendido: tocarlo otra vez solo lee el saldo (nunca manda otra carga mientras la
+        // de antes pueda llegar), así también en la caja de último recurso del sellado se puede ver cuando llegó.
         get.disabled = cargada;
-        get.textContent = t(cargada ? "fundDone" : "fundFailed");
-        if (cargada) setTimeout(() => void refreshFunds(), 2500);
-        // Si la caja se volvió a pintar mientras tanto, este botón ya no está: se pinta de nuevo con lo de ahora.
-        else if (!get.isConnected) void refreshFunds();
+        get.textContent = t(enCamino ? "fundStill" : cargada ? "fundDone" : "fundFailed");
+        // Si todavía no se ve, se mira más tarde. Si para entonces no llegó, la caja vuelve con su botón, y tocarlo solo lee el
+        // saldo mientras la carga pueda llegar. En el momento del sorteo no se vuelve a pintar.
+        if (cargada || enCamino) setTimeout(repintarCuandoSePueda, enCamino ? 10_000 : 2500);
       })();
     });
     // La caja se volvió a pintar con una carga en camino: el botón sigue apagado y diciendo que carga.
