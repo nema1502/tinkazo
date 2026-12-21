@@ -12,6 +12,25 @@ import {
   type NetworkName,
 } from "../stellar/config";
 import { FUSIBLE_DE_RETOMA_MS, hasPollarKey, leerMarcaPollar } from "../stellar/pollar-config";
+import {
+  type CuentaSoltada,
+  SE_CERRO_EL_PROVEEDOR,
+  alCumplirElSalir,
+  anotarSalirPendiente,
+  cerrarElProveedorDeEsteNavegador,
+  cumplirElSalirCuandoSePueda,
+  laHerramientaOyeElCierre,
+  laPaginaTieneAbierta,
+  mirarSiLaPaginaEstaQuieta,
+  oirElSalirPendiente,
+  salirPendiente,
+  sesionesQueSeCerraron,
+  soltarLaCuentaAbierta,
+} from "../stellar/pollar-guardado";
+import { TOPE_DE_LA_ESPERA_MS, latirLaMarca, mirarSiEstaOcupada, otraPestanaOcupada } from "../stellar/pollar-ocupada";
+import { ingresoPropioALaVista } from "../ingreso/bandera";
+import { AVISO_EN_MARCHA, sorteoEnMarcha } from "./sorteo-en-marcha";
+import { app } from "../state";
 import { grifoApagado, hayAyudaDeFondos } from "../stellar/grifo";
 import { refreshFreezeLabel } from "./freeze";
 import { precalentarSello } from "./anchor";
@@ -47,12 +66,11 @@ import { teclaQueCierraElAviso } from "./aviso-teclas";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 import { enfocarLaTecla } from "./momentos/foco";
-import { AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn } from "../ingreso/tecla";
+import { AVISO_MOMENTO, AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn, tocoSellar } from "../ingreso/tecla";
 import { alSalirDelMomento } from "./al-salir-del-momento";
-import { app } from "../state";
 import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
-import { leerPremio } from "../campana/invitada";
+import { leerPremio, soltarPremio } from "../campana/invitada";
 import { desplazamiento } from "./desplazamiento";
 
 /**
@@ -158,6 +176,11 @@ if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO
  * de cuentas queda para Más formas y para lo que el paso siguiente abre con su puerta.
  */
 const ingresoPropioAca = (): boolean => (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name);
+/**
+ * Salir cierra también la cuenta del proveedor de este navegador (#655): con el ingreso propio a la vista, en cualquier red de la página.
+ * La cuenta del proveedor de la red principal queda en el navegador aunque la página esté en Prueba.
+ */
+const cierraElProveedor = (): boolean => (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioALaVista();
 /** La sesión de la página es la del ingreso propio. */
 const sesionPropiaAdentro = (): boolean => (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && session?.label === ETIQUETA_PROPIA;
 /** El ingreso propio, ya bajado. */
@@ -441,6 +464,121 @@ function retomarElProveedor(fin: () => void): void {
   });
 }
 
+/** Cada cuánto mira una pestaña que espera para soltar la cuenta del proveedor si ya terminó de entrar o quedó quieta. */
+const ESPERA_ENTRE_MIRADAS_MS = 500;
+
+/**
+ * El momento del sorteo, con una lista sellada que espera su sorteo también, aunque el ingreso propio no se haya bajado en esta pestaña,
+ * o mientras se entra. Con el resultado ya cerrado la página está quieta (`docs/ux.md`, principio 9): la lista sellada que queda en
+ * pantalla hasta la siguiente no frena lo que espera, así nada queda esperando sin tope.
+ */
+const noEstaQuieta = (): boolean => conectando || sorteandoAhora() || (enElMomento() && !conElResultadoCerrado());
+/** El resultado está puesto y el show ya se cerró, sin otro sello ni otro sorteo en marcha. */
+const conElResultadoCerrado = (): boolean => app.frozen !== null && app.drawn !== null && !sorteandoAhora();
+
+/**
+ * Hace `f` con la página quieta (`docs/ux.md`, principio 9): enseguida, o cuando termina el momento del sorteo o la entrada. Oye los
+ * avisos de la página y, como terminar de entrar no avisa nada, vuelve a mirar cada medio segundo.
+ */
+function cuandoEsteQuieta(f: () => void): void {
+  if (!noEstaQuieta()) {
+    f();
+    return;
+  }
+  let hecho = false;
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const mirar = (): void => {
+    if (hecho) return;
+    clearTimeout(reloj);
+    if (noEstaQuieta()) {
+      reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
+      return;
+    }
+    hecho = true;
+    document.removeEventListener("tinkazo:paso", mirar);
+    document.removeEventListener(AVISO_QUIETA, mirar);
+    f();
+  };
+  document.addEventListener("tinkazo:paso", mirar);
+  document.addEventListener(AVISO_QUIETA, mirar);
+  reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
+}
+
+/** La página se pinta sin la cuenta del proveedor que soltó (#655). */
+function quitarLaCuentaSoltada(cuenta: string | null): void {
+  if (!session || session.address !== cuenta) return;
+  session = null;
+  retomadaParaPagar = null;
+  void lite().then((w) => w.setActiveWallet(null), () => undefined);
+  render();
+  refreshFreezeLabel();
+}
+
+/**
+ * Salir en otra pestaña cerró la cuenta del proveedor de este navegador (#655, `pollar-guardado.ts`): esta suelta la que tenga abierta en
+ * memoria si es una de las sesiones que se cerraron, sin red, y si era la de la página, se pinta sin cuenta. Lo oye al momento, y al volver a la
+ * pestaña lo mira otra vez (una pestaña congelada no oye nada). Durante el sorteo o mientras se entra espera a que la página quede quieta
+ * (`docs/ux.md`, principio 9), y mientras paga, activa o suma el navegador, a que termine. Con la misma regla que Salir
+ * (`cierraElProveedor`).
+ */
+function oirQueSeCerroElProveedor(): void {
+  laHerramientaOyeElCierre();
+  let esperando = false;
+  const soltar = (): void => {
+    const sesiones = sesionesQueSeCerraron();
+    // Sin ninguna de esas sesiones abierta no hay nada que soltar, ni nada que esperar.
+    if (sesiones.length === 0 || !laPaginaTieneAbierta(sesiones)) return;
+    if (noEstaQuieta()) {
+      if (esperando) return;
+      esperando = true;
+      cuandoEsteQuieta(() => {
+        esperando = false;
+        soltar();
+      });
+      return;
+    }
+    const soltada = soltarLaCuentaAbierta(sesiones);
+    if (!soltada) return;
+    if ("termina" in soltada) {
+      void soltada.termina.then(soltar);
+      return;
+    }
+    quitarLaCuentaSoltada(soltada.cuenta);
+  };
+  addEventListener("storage", (ev) => {
+    if (ev.key === SE_CERRO_EL_PROVEEDOR && ev.newValue !== null) soltar();
+  });
+  addEventListener("pageshow", soltar);
+  // El aviso de la pestaña que vuelve sube del documento a la ventana.
+  addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") soltar();
+  });
+}
+
+/**
+ * Un Salir anotado no suelta la cuenta que esta página tiene abierta mientras no está quieta (`docs/ux.md`, principio 9): el momento del
+ * sorteo, una lista sellada o una entrada en curso (#655, `pollar-guardado.ts`). Vuelve a mirar cuando la página avisa que quedó quieta o
+ * que cambió de paso, y si no, en la vuelta de 30 segundos de la espera.
+ */
+function esperarLaPaginaQuietaParaCumplir(): void {
+  mirarSiLaPaginaEstaQuieta(() => !noEstaQuieta(), cuandoEsteQuieta);
+  const mirar = (): void => {
+    if (salirPendiente().length > 0 && !noEstaQuieta()) void cumplirElSalirCuandoSePueda();
+  };
+  document.addEventListener(AVISO_QUIETA, mirar);
+  document.addEventListener("tinkazo:paso", mirar);
+}
+
+/**
+ * Un Salir anotado se cumplió en esta pestaña (`pollar-guardado.ts`): si soltó la cuenta de la página, se pinta sin ella con la página
+ * quieta, y si este navegador no pudo salir de esa cuenta, se dice.
+ */
+function alCumplirElSalirAca(soltada: CuentaSoltada): void {
+  void soltada.cierre.then(alCerrarElProveedor);
+  if (!session || session.address !== soltada.cuenta) return;
+  cuandoEsteQuieta(() => quitarLaCuentaSoltada(soltada.cuenta));
+}
+
 /**
  * La sesión propia de otra pestaña: si sale, esta sale también, y si entra, esta la retoma. Se oye el almacén del navegador, que es
  * donde vive (`sesion-propia.ts`). Lo del sello en curso no se toca: durante el sorteo, la salida espera a que se arme la lista
@@ -521,6 +659,16 @@ function oirLaSesionDeOtraPestana(): void {
     }
     if (session || conectando) return;
     entrarSiEntro();
+  });
+  // Una página guardada por el navegador no oye el almacén (#655): al volver con Atrás, o a la pestaña, mira si quien está adentro salió.
+  const alVolver = (): void => {
+    if (!esperando) salirSiSalio();
+  };
+  addEventListener("pageshow", (ev) => {
+    if (ev.persisted) alVolver();
+  });
+  addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") alVolver();
   });
 }
 
@@ -845,6 +993,13 @@ export function initWalletUI(): void {
   // La ventana de Google de una campaña se cierra sola cuando Google termina: retomar acá la sesión del proveedor, o bajar
   // su SDK, solo suma pedidos al servicio de cuentas por cada ingreso, en el mismo momento en que 150 celulares entran.
   const ventanaDeGoogle = esLaVentanaDeGoogle();
+  // Un Salir anotado que esperaba a una pestaña ocupada (#655): si ya se puede, se cumple antes de retomar nada, así esta página no
+  // retoma esa cuenta. Si no, espera a que todas queden libres.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor() && !ventanaDeGoogle) {
+    alCumplirElSalir(alCumplirElSalirAca);
+    esperarLaPaginaQuietaParaCumplir();
+    oirElSalirPendiente();
+  }
   // Hay una sesión guardada (de Pollar, de la cuenta de prueba o de Freighter):
   // mientras vuelve, la línea de la cuenta dice "Retomando tu cuenta…" y no
   // ofrece entrar. Con Google eso tarda hasta 8 s, y antes se veía la caja de
@@ -860,6 +1015,10 @@ export function initWalletUI(): void {
   const sinElGoogleDelProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !conPropia && !conElProveedor && quedoElGoogleDelProveedor();
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sinElGoogleDelProveedor) retomando = anchoringAvailable && !ventanaDeGoogle && (loadSessionKind(network.name) === "guest" || loadSessionKind(network.name) === "freighter");
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca()) oirLaSesionDeOtraPestana();
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor()) {
+    oirQueSeCerroElProveedor();
+    marcarLaPestanaOcupada();
+  }
   let terminarDeRetomar: () => void = () => undefined;
   retomaTerminada = retomando ? new Promise<void>((resolver) => (terminarDeRetomar = resolver)) : Promise.resolve();
   render();
@@ -2612,30 +2771,46 @@ async function afterConnect(
   revisarLaCuentaOficial("entrada");
 }
 
-/** Cerrar sesión, también desde el paso «Dejá tu cuenta lista». */
-export const cerrarSesion = (): Promise<void> => disconnect();
+/**
+ * Cerrar sesión, también desde el paso «Dejá tu cuenta lista». `paraCambiar`: no es Salir sino entrar con otra cuenta (el panel de la
+ * campaña, la puerta del premio, Entrar con otra cuenta): se cierra solo la cuenta que está adentro, como siempre, y lo demás que el
+ * proveedor guardó en el navegador queda, con la marca del premio de la pestaña.
+ */
+export const cerrarSesion = (opciones: { paraCambiar?: boolean } = {}): Promise<void> => disconnect(opciones.paraCambiar === true);
 
-async function disconnect(): Promise<void> {
-  // Salir de la sesión propia: se olvida en este navegador (las dos redes). La llave queda en el aparato, y la marca de una sesión del
-  // proveedor que haya quedado en este navegador también: no es la que se cierra.
+async function disconnect(paraCambiar = false): Promise<void> {
+  // Salir con el ingreso propio cierra también la cuenta del proveedor de este navegador (#655), con la misma regla que el resto del
+  // ingreso propio. Si otra pestaña está sorteando o pagando con ella, primero espera a que termine (`pollar-ocupada.ts`).
+  const salirDelProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor() && !paraCambiar;
+  // Otra pestaña está sorteando o usando la cuenta del proveedor: esta sale en el acto, y lo guardado del proveedor se cierra cuando
+  // todas queden libres. Queda anotado en el navegador y lo cumple cualquier pestaña, aunque esta se cierre (`pollar-guardado.ts`).
+  const pendiente = salirDelProveedor && otraPestanaOcupada() && anotarSalirPendiente().length > 0;
+  const enLaPagina = session?.address ?? null;
+  // Salir de la sesión propia: se olvida en este navegador (las dos redes). La llave queda en el aparato.
   const eraPropia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro();
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && eraPropia) {
-    if (ingresoPropio) ingresoPropio.salir();
-    else await import("../ingreso/entrada").then((m) => m.salir()).catch(() => undefined);
-  }
   // Salir desde la cuenta del proveedor a la que se siguió desde el ingreso propio, o que se retomó para pagar un premio: sale también
-  // de la sesión propia guardada. Si no, al recargar volvería a estar adentro.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !eraPropia && session && ingresoPropioAca() && (porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet") || retomadaParaPagar?.cuenta === session.address)) {
-    olvidarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+  // de la sesión propia guardada. Si no, al recargar volvería a estar adentro. Se mira antes de cerrar el proveedor, que borra la marca.
+  const deLaPropiaGuardada = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !eraPropia && !!session && ingresoPropioAca() && (porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet") || retomadaParaPagar?.cuenta === session.address);
+  // Con el ingreso propio, Salir cierra siempre la cuenta del proveedor de este navegador, sea de quien sea y en las dos redes, antes de
+  // cualquier espera (#655): en una compu compartida, quien venga después no la encuentra abierta.
+  const delProveedor = salirDelProveedor ? cerrarElProveedorAlSalir(pendiente) : null;
+  // Para cambiar de cuenta, solo se olvida que se siguió por el proveedor en esta red, como antes.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && paraCambiar && deLaPropiaGuardada) olvidarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && (eraPropia || deLaPropiaGuardada)) {
     if (ingresoPropio) ingresoPropio.salir();
     else await import("../ingreso/entrada").then((m) => m.salir()).catch(() => undefined);
   }
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomadaParaPagar = null;
   const w = await lite();
   const wallet = w.activeWallet();
-  if (wallet) await wallet.disconnect();
-  // La cuenta de la red principal no pudo sacar este navegador al cerrar sesión (otro celular u otra compu): se dice.
-  const dejo = (wallet as { ultimoCierreDejoNavegador?: boolean } | null)?.ultimoCierreDejoNavegador === true;
+  // La cuenta del proveedor de la página ya la soltó el cierre de arriba: cerrarla otra vez armaría un cliente sin sesión.
+  const yaSoltada = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && delProveedor !== null && delProveedor.cuenta !== null && delProveedor.cuenta === enLaPagina;
+  // Con el cierre anotado, la cuenta del proveedor no se cierra desde acá: otra pestaña la está usando.
+  const sinCerrarAca = pendiente && (wallet as { submitsItself?: unknown } | null)?.submitsItself === true;
+  if (wallet && !yaSoltada && !sinCerrarAca) await wallet.disconnect();
+  // La cuenta de la red principal no pudo sacar este navegador al cerrar sesión (otro celular u otra compu): se dice. Si la soltó el
+  // cierre de arriba, lo dice ese cierre: la marca de la billetera puede ser de un Salir anterior.
+  const dejo = !yaSoltada && (wallet as { ultimoCierreDejoNavegador?: boolean } | null)?.ultimoCierreDejoNavegador === true;
   w.setActiveWallet(null);
   session = null;
   soltarLaEntrada();
@@ -2653,10 +2828,102 @@ async function disconnect(): Promise<void> {
   $("wallet-box").querySelector<HTMLElement>(".cuenta-chip")?.focus({ preventScroll: true });
   const vivo = document.getElementById("cuenta-aviso");
   if (vivo) vivo.textContent = t("cuentaSalio");
-  if (dejo) {
-    const celular = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-    notice(t(celular ? "clNoSeSacoCel" : "clNoSeSacoCompu"), true, undefined, false);
+  if (dejo) avisarQueQuedoElNavegador();
+  if (pendiente) avisarQueSeCierraDespues();
+  else if (delProveedor) void delProveedor.cierre.then(alCerrarElProveedor);
+}
+
+/**
+ * Salir con otra pestaña ocupada: esta ya salió, y lo guardado del proveedor se cierra cuando la otra termine. Lo dice en una línea, que
+ * se va cuando se cumple (en esta pestaña o en otra). Pasados 15 minutos, esta lo cumple igual.
+ */
+function avisarQueSeCierraDespues(): void {
+  const linea = notice(t("salirEsperaOtraPestana"), false, undefined, false, undefined, true);
+  const vivo = document.getElementById("cuenta-aviso");
+  if (vivo) vivo.textContent = t("salirEsperaOtraPestana");
+  void cumplirElSalirCuandoSePueda(TOPE_DE_LA_ESPERA_MS).then(() => linea.remove());
+}
+
+/**
+ * El tramo en que esta pestaña usa la cuenta para el sorteo: desde el toque de Sellar, con la lista sellada que todavía no se sorteó,
+ * el sorteo en marcha y el show. Con el resultado puesto ya no: la lista sellada que queda en pantalla no usa la cuenta, y lo que se
+ * hace después con ella (pagar, guardar el sorteo) lo anota la billetera mientras firma.
+ */
+const sorteandoAhora = (): boolean => tocoSellar() || sorteoEnMarcha() || (app.frozen !== null && app.drawn === null) || document.body?.hasAttribute("data-show") === true;
+/** La lista sellada que espera su sorteo, sin nada en marcha: la cuenta no se usa en ese momento (`mirarSiEstaOcupada`, en reposo). */
+const selladaEnReposo = (): boolean => app.frozen !== null && app.drawn === null && !tocoSellar() && !sorteoEnMarcha() && document.body?.hasAttribute("data-show") !== true;
+
+/**
+ * Esta pestaña deja su marca de ocupada mientras sortea con la cuenta del proveedor (`sorteandoAhora`, `pollar-ocupada.ts`): así un
+ * Salir en otra pestaña no le borra la sesión en medio. La cuenta del proveedor es la de la página o la retomada para pagar el premio.
+ * Los pagos y las firmas los anota la billetera.
+ */
+function marcarLaPestanaOcupada(): void {
+  // La billetera que firma y manda por su cuenta es la del proveedor.
+  const delProveedor = (): boolean => (liteMod?.activeWallet() as { submitsItself?: unknown } | null | undefined)?.submitsItself === true || retomadaParaPagar !== null;
+  mirarSiEstaOcupada(() => delProveedor() && sorteandoAhora() && !selladaEnReposo());
+  // Un Salir anotado que pasó su tope se puede cumplir con la lista sellada en reposo, no en medio del sorteo.
+  mirarSiEstaOcupada(() => delProveedor() && selladaEnReposo(), true);
+  const latir = (): void => latirLaMarca();
+  document.addEventListener(AVISO_MOMENTO, latir);
+  // El sorteo de una lista sellada arranca: la marca deja de decir que solo espera.
+  document.addEventListener(AVISO_EN_MARCHA, latir);
+  document.addEventListener(AVISO_QUIETA, latir);
+  document.addEventListener("tinkazo:paso", latir);
+}
+
+/** La cuenta del proveedor no pudo sacar este navegador al cerrar sesión (otro celular u otra compu): se dice. */
+function avisarQueQuedoElNavegador(): void {
+  const celular = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  notice(t(celular ? "clNoSeSacoCel" : "clNoSeSacoCompu"), true, undefined, false);
+}
+
+/**
+ * Salir cierra también la cuenta del proveedor de este navegador (#655, `pollar-guardado.ts`). Solo la sesión de este navegador: la
+ * persona sigue adentro en sus otros aparatos. En el acto se borra lo guardado del proveedor en las dos redes, el tipo de sesión de
+ * Google de las dos (así la página no ofrece después una cuenta que ya no está), la marca de haber seguido por el proveedor de las dos y
+ * la del premio de esta pestaña (así quien venga después entra por la puerta de siempre), y se suelta la cuenta que la página tenga
+ * abierta. El aviso al proveedor sigue por detrás, sin que Salir ni nadie lo espere. Devuelve la cuenta soltada, con ese cierre.
+ */
+function cerrarElProveedorAlSalir(pendiente = false): CuentaSoltada | null {
+  for (const red of ["mainnet", "testnet"] as const) {
+    if (loadSessionKind(red) === "google") clearSessionKind(red);
+    olvidarPorElProveedor(red);
   }
+  try {
+    soltarPremio(sessionStorage);
+  } catch {
+    /* sin almacén de la pestaña no hay marca */
+  }
+  if (!pendiente) return cerrarElProveedorDeEsteNavegador();
+  // Con otra pestaña ocupada, la página suelta la cuenta que tiene en memoria sin tocar lo guardado, que esa pestaña sigue usando.
+  const sesiones = salirPendiente();
+  const soltada = soltarLaCuentaAbierta(sesiones, null, { sinBorrar: true });
+  // Esta pestaña está pagando, activando o sumando el navegador con esa cuenta: la suelta cuando termine. Nadie más se lo dice: la
+  // pestaña no oye lo que ella misma guarda.
+  if (soltada && "termina" in soltada) soltarCuandoTermine(sesiones, soltada.termina);
+  return soltada && "cuenta" in soltada ? soltada : null;
+}
+
+/** Suelta la cuenta que esta página tiene abierta en cuanto termina lo que la ocupa, con la misma regla que Salir con otra pestaña ocupada. */
+function soltarCuandoTermine(sesiones: readonly string[], termina: Promise<void>): void {
+  void termina.then(() => {
+    // Si el Salir anotado ya se cumplió, lo guardado de esas sesiones ya no está y se suelta como en cualquier otra pestaña.
+    const otraVez = soltarLaCuentaAbierta(sesiones, null, { sinBorrar: salirPendiente().length > 0 });
+    if (otraVez && "termina" in otraVez) soltarCuandoTermine(sesiones, otraVez.termina);
+  });
+}
+
+/**
+ * Terminó el cierre de la cuenta del proveedor que siguió por detrás de Salir (#655). Si este navegador no pudo salir de esa cuenta, se
+ * dice, pero nunca en el momento del sorteo (`docs/ux.md`, principio 9): con una lista sellada, un sello en curso o un toque que espera,
+ * el aviso espera a que la página quede quieta. A quien ya entró no se le dice nada.
+ */
+function alCerrarElProveedor(dejo: boolean): void {
+  if (!dejo || session) return;
+  cuandoEsteQuieta(() => {
+    if (!session) avisarQueQuedoElNavegador();
+  });
 }
 
 async function walletErrorText(e: unknown, soloGoogle = false): Promise<string> {
@@ -2677,6 +2944,8 @@ async function walletErrorText(e: unknown, soloGoogle = false): Promise<string> 
   if (msg === WALLET_ERRORS.popupBlocked) return decir(soloGoogle ? "cuentaBloqueadaSoloGoogle" : "cuentaBloqueada");
   if (msg === WALLET_ERRORS.popupClosed) return t("cuentaCerrada");
   if (msg === WALLET_ERRORS.popupNoSession) return decir(soloGoogle ? "cuentaSinSesionSoloGoogle" : "cuentaSinSesion");
+  // Un Salir de este navegador espera a otra pestaña que está sorteando o pagando con la cuenta de antes (#655).
+  if (msg === WALLET_ERRORS.salirPendiente) return t("entrarEsperaUnSalir");
   return decir(esDeRed(e) ? "loginConexion" : "walletUnknown");
 }
 

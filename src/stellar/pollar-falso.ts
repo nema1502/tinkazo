@@ -57,6 +57,16 @@ export interface EstadoPollarFalso {
   almacenDegradado: string | null;
   /** Lo que contesta `_keyManager.ensurePersisted` (si la llave del navegador quedó guardada), o null: un kit sin esa comprobación. */
   llaveGuardada: (() => Promise<boolean>) | null;
+  /** Las veces que se borró la llave con que el navegador firma los pedidos (`_keyManager.reset`), como al cerrar sesión. */
+  llavesBorradas: number;
+  /** La sesión del kit que tienen los clientes (`clientSessionId` de `getAuthState`), o null. Uno armado con su propio almacén lee la suya. */
+  idDeSesion: string | null;
+  /** La configuración de cada cliente armado, en orden. */
+  armados: Array<Record<string, unknown>>;
+  /** Lo que se le pidió al proveedor desde un cliente ya soltado (`destroy`): el kit ya no renueva su sesión y, vencida, no lo atiende. */
+  desdeSoltados: string[];
+  /** La huella (`apiKeyHash`) de cada llave publicable que la prueba quiera distinguir. Las demás, `huella`. */
+  huellas: Record<string, string>;
 }
 
 export const PASSPHRASE_MAINNET = "Public Global Stellar Network ; September 2015";
@@ -85,6 +95,11 @@ export function estadoPollarFalso(): EstadoPollarFalso {
     retomando: null,
     almacenDegradado: null,
     llaveGuardada: null,
+    llavesBorradas: 0,
+    idDeSesion: null,
+    armados: [],
+    desdeSoltados: [],
+    huellas: {},
   };
 }
 
@@ -116,11 +131,16 @@ export function reiniciar(h: EstadoPollarFalso): void {
   h.retomando = null;
   h.almacenDegradado = null;
   h.llaveGuardada = null;
+  h.llavesBorradas = 0;
+  h.idDeSesion = null;
+  h.armados = [];
+  h.desdeSoltados = [];
+  h.huellas = {};
 }
 
 /** Lo que devuelve `getAuthState()`: el paso, si Pollar ya revalidó la sesión, y su token. */
-export function estadoDeSesion(h: EstadoPollarFalso): { step: string; verified: boolean; session: { token: { accessToken: string } } } {
-  return { step: h.paso, verified: h.verificada, session: { token: { accessToken: h.token } } };
+export function estadoDeSesion(h: EstadoPollarFalso, id: string | null = h.idDeSesion): { step: string; verified: boolean; session: { token: { accessToken: string }; clientSessionId?: string } } {
+  return { step: h.paso, verified: h.verificada, session: { token: { accessToken: h.token }, ...(id !== null ? { clientSessionId: id } : {}) } };
 }
 
 /** Pollar revalida la sesión (o la cierra): cambia el estado y avisa a quien escucha, como `_setAuthState` del kit. */
@@ -193,30 +213,52 @@ export function clienteFalso(h: EstadoPollarFalso): new (config: Record<string, 
     get _resumePromise(): Promise<unknown> | null {
       return h.retomando;
     }
-    /** La llave del navegador, solo con lo que la prueba diga de si quedó guardada. */
-    get _keyManager(): { ensurePersisted: () => Promise<boolean> } | undefined {
-      return h.llaveGuardada ? { ensurePersisted: h.llaveGuardada } : undefined;
+    /** La llave del navegador, solo con lo que la prueba diga de si quedó guardada, y que se puede borrar. */
+    get _keyManager(): { ensurePersisted?: () => Promise<boolean>; reset: () => Promise<void> } {
+      const reset = async (): Promise<void> => void h.llavesBorradas++;
+      return h.llaveGuardada ? { ensurePersisted: h.llaveGuardada, reset } : { reset };
     }
     /** Como el kit: quien se suscribe tarde recibe enseguida el aviso que ya hubo. */
     onStorageDegrade(cb: (motivo: string) => void): () => void {
       if (h.almacenDegradado) cb(h.almacenDegradado);
       return () => undefined;
     }
+    /** Con un almacén propio en la configuración, como el kit: la sesión que retomó de ahí al armarse, o null. Sin él, la de `h`. */
+    #almacen: { get(k: string): Promise<string | null> } | null = null;
+    #suya: string | null = null;
+    #soltado = false;
+    /** Anota lo que se pide desde un cliente ya soltado y sigue como siempre. */
+    #desdeAca(nombre: string): void {
+      if (this.#soltado) h.desdeSoltados.push(nombre);
+    }
     constructor(config: Record<string, unknown>) {
       h.construidos++;
       h.config = config;
+      h.armados.push(config);
+      this.apiKeyHash = h.huellas[String(config.apiKey)] ?? "huella";
       if (h.kitTomaElVotoAMano) this._cosignManual = config.cosignManual === true;
+      this.#almacen = (config.storage as { get(k: string): Promise<string | null> } | undefined) ?? null;
     }
+    /** Como el kit: un cliente armado con su propio almacén que no retomó ninguna sesión de ahí no tiene billetera. */
     getWallet(): BilleteraFalsa | null {
+      if (this.#almacen && this.#suya === null) return null;
       return h.billetera ? { ...h.billetera } : null;
     }
     getNetwork(): string {
       return h.redDelCliente;
     }
-    getAuthState(): { step: string; verified: boolean; session: { token: { accessToken: string } } } {
-      return estadoDeSesion(h);
+    getAuthState(): { step: string; verified: boolean; session: { token: { accessToken: string }; clientSessionId?: string } } {
+      return estadoDeSesion(h, this.#almacen ? this.#suya : h.idDeSesion);
     }
-    ready = asincrono("ready", () => undefined);
+    ready = asincrono("ready", async () => {
+      if (!this.#almacen) return;
+      try {
+        const id = (JSON.parse((await this.#almacen.get(`pollar:${this.apiKeyHash}:session`)) ?? "null") as { clientSessionId?: unknown } | null)?.clientSessionId;
+        this.#suya = typeof id === "string" ? id : null;
+      } catch {
+        this.#suya = null;
+      }
+    });
     refreshWalletState = asincrono("refreshWalletState", () => h.billetera?.provisioning ?? null);
     onConfirmationRequest(cb?: (pendientes: unknown[]) => void): () => void {
       h.alConfirmar = cb ?? null;
@@ -249,9 +291,13 @@ export function clienteFalso(h: EstadoPollarFalso): new (config: Record<string, 
     getUserProfile(): unknown {
       return null;
     }
-    logout = asincrono("logout", () => undefined);
-    /** Suelta el cliente sin cerrar la sesión, como el kit: se anota la llamada y nada más. */
+    logout = async (...args: unknown[]): Promise<unknown> => {
+      this.#desdeAca("logout");
+      return llamar("logout", () => undefined, args);
+    };
+    /** Suelta el cliente sin cerrar la sesión, como el kit: se anota la llamada, y lo que se pida después queda en `desdeSoltados`. */
     destroy(): void {
+      this.#soltado = true;
       h.llamadas.push("destroy");
     }
     signAndSubmitTx = asincrono("signAndSubmitTx", () => ({ status: "success", hash: "deadbeef" }));
@@ -300,8 +346,14 @@ export function clienteFalso(h: EstadoPollarFalso): new (config: Record<string, 
       reject: asincrono("reject", nuncaSeLlama("reject")),
       cancel: asincrono("cancel", nuncaSeLlama("cancel")),
       publicKeyHex: asincrono("publicKeyHex", () => "02llave-de-este-navegador"),
-      devices: asincrono("devices", () => ({ devices: [] })),
-      revokeDevice: asincrono("revokeDevice", () => ({ devices: [] })),
+      devices: async (...args: unknown[]): Promise<unknown> => {
+        this.#desdeAca("devices");
+        return llamar("devices", () => ({ devices: [] }), args);
+      },
+      revokeDevice: async (...args: unknown[]): Promise<unknown> => {
+        this.#desdeAca("revokeDevice");
+        return llamar("revokeDevice", () => ({ devices: [] }), args);
+      },
       recovery: {
         status: asincrono("recovery.status", () => ({ required: true, configured: false, subOrgId: null, email: { address: null, verified: false }, passkeys: [], devices: [] })),
         addPasskey: asincrono("recovery.addPasskey", () => ({ required: true, configured: true })),

@@ -63,7 +63,9 @@ describe("cerrar la sesión del sitio", () => {
 
   it("el botón de Cerrar sesión de la cuenta la llama", () => {
     const fuente = readFileSync(join(aqui, "..", "ui", "wallet-ui.ts"), "utf8");
-    const cuerpo = fuente.slice(fuente.indexOf("async function disconnect(): Promise<void> {"));
+    const inicio = fuente.search(/async function disconnect\([^)]*\): Promise<void> \{/);
+    expect(inicio).toBeGreaterThan(-1);
+    const cuerpo = fuente.slice(inicio);
     expect(cuerpo.slice(0, cuerpo.indexOf("\n}\n"))).toContain("olvidarSesionesDeLaLlave()");
   });
 });

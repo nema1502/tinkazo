@@ -13,17 +13,38 @@ export const TEXTOS_LIMITE: { es: Record<string, string>; en: Record<string, str
   es: {
     lmEspera: "Hay mucha gente entrando. Probá en {n} segundos.",
     lmEspera1: "Hay mucha gente entrando. Probá en 1 segundo.",
+    lmOtraPestana: "Hay un sorteo o un pago en curso en otra pestaña. Probá en {n} segundos.",
+    lmOtraPestana1: "Hay un sorteo o un pago en curso en otra pestaña. Probá en 1 segundo.",
   },
   en: {
     lmEspera: "Lots of people are signing in. Try again in {n} seconds.",
     lmEspera1: "Lots of people are signing in. Try again in 1 second.",
+    lmOtraPestana: "A draw or a payment is in progress in another tab. Try again in {n} seconds.",
+    lmOtraPestana1: "A draw or a payment is in progress in another tab. Try again in 1 second.",
   },
 };
 
-/** La línea del límite con lo que falta, en el idioma de la persona. */
-export function textoDeLimite(idioma: Lang, segundos: number): string {
+/**
+ * La línea del límite con lo que falta, en el idioma de la persona. `otraPestana`: no es el límite sino otra pestaña de este navegador
+ * que está sorteando o pagando con la cuenta de quien salió (#655).
+ */
+export function textoDeLimite(idioma: Lang, segundos: number, otraPestana = false): string {
   const textos = TEXTOS_LIMITE[idioma];
+  if (otraPestana) return segundos <= 1 ? textos.lmOtraPestana1 ?? "" : sustituir(textos.lmOtraPestana ?? "", { n: String(segundos) });
   return segundos <= 1 ? textos.lmEspera1 ?? "" : sustituir(textos.lmEspera ?? "", { n: String(segundos) });
+}
+
+/**
+ * La entrada que esperó a otra pestaña (#655, `sesion.ts`) usa la misma cuenta que baja que el límite, que vive en la página del
+ * celular: la página no sabe por qué espera, y sumarle un motivo pesaría en la entrada. Lo anota la entrada justo antes de fallar, y la
+ * primera cuenta que baja después se queda con ese fin: esa, y la misma pintada de nuevo, dicen que espera a otra pestaña. Un límite
+ * de verdad llega recién después, con el botón ya prendido otra vez, y su fin es otro.
+ */
+let esperaPorOtraPestana = false;
+let hastaDeLaOtraPestana: number | null = null;
+
+export function esperarAOtraPestana(): void {
+  esperaPorOtraPestana = true;
 }
 
 /** Lo que la cuenta que baja necesita de la pantalla de Entrar. */
@@ -43,6 +64,10 @@ export interface PiezasDelLimite {
  * lector de pantalla: los números que bajan no se leen cada segundo.
  */
 export function contarElLimite(p: PiezasDelLimite, hasta: number): void {
+  if (esperaPorOtraPestana) {
+    esperaPorOtraPestana = false;
+    hastaDeLaOtraPestana = hasta;
+  }
   const faltan = Math.ceil((hasta - p.ahora()) / 1000);
   if (faltan <= 0) {
     p.error.hidden = true;
@@ -52,7 +77,9 @@ export function contarElLimite(p: PiezasDelLimite, hasta: number): void {
   }
   p.entrar.disabled = true;
   if (p.error.hidden) p.error.setAttribute("role", "status");
-  p.error.textContent = textoDeLimite(p.idioma(), faltan);
+  // La página calcula el fin dos veces (al fallar y al pintarse de nuevo): puede diferir en milisegundos.
+  const deLaOtraPestana = hastaDeLaOtraPestana !== null && Math.abs(hasta - hastaDeLaOtraPestana) < 1000;
+  p.error.textContent = textoDeLimite(p.idioma(), faltan, deLaOtraPestana);
   p.error.hidden = false;
   p.programar(() => {
     p.error.removeAttribute("role");

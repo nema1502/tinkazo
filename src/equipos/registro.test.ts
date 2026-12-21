@@ -276,6 +276,20 @@ describe("primero el equipo", () => {
     expect(m.altas).toEqual([]);
   });
 
+  it("si un Salir de este navegador espera a otra pestaña, no dice que Google falló: dice que hay que esperar", async () => {
+    const m = await montar({
+      modo: "cupon",
+      entrarConGoogle: async () => {
+        throw new Error("salir-pendiente");
+      },
+    });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpEsperaOtraPestana")));
+    expect(mensaje(m)).not.toBe(t("eqpErrGoogle"));
+    expect(q<HTMLButtonElement>(m, "eqp-enviar").disabled).toBe(false);
+  });
+
   it("si Google no deja entrar, lo dice, los nombres quedan escritos y se puede volver a tocar", async () => {
     let motivo: string | null = "popup-closed";
     const g = cuenta();

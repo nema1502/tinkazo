@@ -504,10 +504,11 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
     const eleccion = abrirCuentaLista(
       wp.pollarWallet,
       {
-        // Quien cierra la sesión se lleva el permiso del premio: el de la cuenta siguiente es otro.
-        cerrarSesion: () => {
-          permitirPasoDelPremio(null);
-          return ui.cerrarSesion();
+        // Quien cierra la sesión se lleva el permiso del premio: el de la cuenta siguiente es otro. Entrar con otra cuenta no es Salir:
+        // la marca del premio de la pestaña queda, como en la puerta del premio.
+        cerrarSesion: (opciones) => {
+          if (opciones?.paraCambiar !== true) permitirPasoDelPremio(null);
+          return ui.cerrarSesion(opciones);
         },
         pasarAPrueba: () => modo.pasarAModo("testnet"),
         practicarEnPrueba: () => modo.practicarEnPrueba(),

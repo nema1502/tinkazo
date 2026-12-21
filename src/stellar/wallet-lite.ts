@@ -55,6 +55,8 @@ export const WALLET_ERRORS = {
   popupClosed: "popup-closed",
   /** Pollar no pudo armar la entrada con Google (wallet-pollar.ts: `ENTRADA_SIN_SESION`). */
   popupNoSession: "popup-nosession",
+  /** Un Salir de este navegador espera a otra pestaña ocupada con la cuenta de antes (wallet-pollar.ts: `ENTRADA_ESPERA_UN_SALIR`). */
+  salirPendiente: "salir-pendiente",
 } as const;
 
 /* ----------------------------------------------------------------- Varial (antes Freighter) */

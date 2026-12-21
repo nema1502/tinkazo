@@ -228,6 +228,8 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
     boton(id)?.click();
     await vi.waitFor(() => expect(h.openPicker).toHaveBeenCalledTimes(1));
     expect(h.cerrarSesion).toHaveBeenCalledTimes(1);
+    // Es para entrar con otra cuenta, no Salir: lo demás que el proveedor guardó en el navegador queda.
+    expect(h.cerrarSesion).toHaveBeenCalledWith({ paraCambiar: true });
     expect(h.openPicker).toHaveBeenCalledWith({ motivo: T.es[motivo], volverA: document.getElementById("btn-freeze"), otras: true });
     // Primero se cierra la sesión y después se abre la ventana.
     expect(h.cerrarSesion.mock.invocationCallOrder[0]).toBeLessThan(h.openPicker.mock.invocationCallOrder[0] as number);
