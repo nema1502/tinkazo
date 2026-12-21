@@ -882,13 +882,11 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   const nota = notaDeGrabar(boton, clavePremio ? t(`errAnchor.${clavePremio}Sorteo`) : t("grabNoSePudo"));
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta línea): lo archivado tiene su texto.
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") await textoDeLaLlaveEnLaNota(nota, fila.id, fin.error);
-  if (clavePremio === "premioGuardado") {
-    // La cuenta ya puede guardar dinero y no firma: volver a probar da lo mismo, y pagar con la cuenta propia no existe con
-    // Google. La acción principal pasa a ser el comprobante, donde cualquiera con una billetera termina el sorteo.
-    boton.classList.replace("primary", "ghost");
-    boton.parentElement?.querySelector("a.ghost.mini[target=_blank]")?.classList.replace("ghost", "primary");
-    return;
-  }
+  // La cuenta ya puede guardar dinero y no firma, y pagar con la cuenta propia no existe con Google. La grabación ya le pidió
+  // el sorteo al servicio, que no firma con ella, y tampoco pudo: Guardarlo ahora sigue siendo la acción principal, porque
+  // vuelve a probar con el servicio primero, y Ver comprobante queda como la segunda (issue 588). Hasta este cambio el
+  // comprobante pasaba a ser la principal, y sin Varial mandaba de vuelta acá.
+  if (clavePremio === "premioGuardado") return;
   // El servicio que cubre el costo no pudo: si la cuenta tiene con qué pagar la suya, la segunda salida, como en el
   // sorteo. Hasta el 16 de noviembre de 2026 Mis sorteos solo ofrecía volver a probar, para siempre.
   let puede = false;

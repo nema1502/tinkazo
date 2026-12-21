@@ -18,7 +18,8 @@ import { QUICKNET, bytesToHex, fetchRound, roundTime, roundUrl } from "./protoco
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { decodeProof, esSinSello, type Proof } from "./protocol/proof";
 import { anclaDe, premioDe, revisarComprobante, type Revision } from "./protocol/verificacion";
-import { hayModoOficial, network, shortAddress, txUrl } from "./stellar/config";
+import { hayModoOficial, network, shortAddress, txUrl, urlForMode } from "./stellar/config";
+import { cargaOpcional } from "./carga-opcional";
 import { mandandoConFicha } from "./ui/marca-del-camino";
 import { crearLectorDeHistorial, type SelloDelHistorial } from "./stellar/historial";
 import { leerRegistroConRespaldo } from "./registro-con-respaldo";
@@ -576,7 +577,7 @@ function contar(proof: Proof, r: Revision): void {
     // Con el sello del historial no se traen: se leen del estado del contrato, que ya no
     // tiene este sorteo, y "hay uno solo" sin haber podido mirar sería peor que callar.
     if (atestiguado && !delHistorial) void cargarSellos(proof);
-    if (r.veredicto === "pendiente") offerToFinish(proof, r);
+    if (r.veredicto === "pendiente") void offerToFinish(proof, r).catch(() => undefined);
   }
 
   if (r.veredicto === "verde") {
@@ -598,7 +599,9 @@ function contar(proof: Proof, r: Revision): void {
     else verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
     if (primeraVez) contarFin(sellosRepetidos ? "yellow" : "green");
   } else if (r.veredicto === "pendiente") {
-    verdict("partial", "vVerdictPending", t("vVerdictPendingDetail"));
+    // Que cualquiera puede grabarlo se dice solo si en esta página se puede: si no, el detalle no promete lo que la línea
+    // de abajo niega (issue 588).
+    verdict("partial", "vVerdictPending", t(terminarAca ? "vVerdictPendingDetail" : "vVerdictPendingDetailOrganiza"));
     if (primeraVez) contarFin("yellow");
   } else {
     // Sin registro externo, la cuenta cierra pero la lista no está atestiguada.
@@ -779,13 +782,75 @@ export function mandarElSorteoPendiente(
   return conServicio ? mandandoConFicha(id, mandar) : mandar({ alPaso: () => undefined, alMandar: () => undefined });
 }
 
+/** Este navegador puede terminar acá el sorteo pendiente (`sePuedeTerminarAca`): el veredicto dice entonces que cualquiera puede. */
+let terminarAca = false;
+
+/** Lo que hace falta para saber si este navegador puede terminar el sorteo: Varial o la cuenta de prueba. */
+type ConsultaDeTerminar = Pick<typeof import("./stellar/wallet-lite"), "freighterInstalled" | "guestAvailable">;
+
+/**
+ * La línea que va en lugar del botón cuando este navegador no puede terminar el sorteo: quien organizó lo termina desde su
+ * Tinkazo, en Mis sorteos, con la acción que la lleva ahí (docs/ux.md, principio 10). La herramienta sí lo termina: vuelve
+ * a probar con el servicio primero (`draw.ts`, `history.ts`), así que no hay ida y vuelta. Con `data-i`, el cambio de
+ * idioma la repinta como a los demás textos.
+ */
+function mostrarLaLineaDeQuienOrganiza(box: HTMLElement, btn: HTMLElement, note: HTMLElement): void {
+  btn.style.display = "none";
+  note.dataset.i = "vFinishOrganiza";
+  note.textContent = t("vFinishOrganiza");
+  let mis = document.getElementById("finish-mis");
+  if (!(mis instanceof HTMLAnchorElement)) {
+    const a = document.createElement("a");
+    a.id = "finish-mis";
+    a.className = "ghost mini";
+    a.dataset.i = "vFinishAbrirMis";
+    a.href = urlForMode("/#mis-sorteos", network.name);
+    box.append(a);
+    mis = a;
+  }
+  mis.textContent = t("vFinishAbrirMis");
+  mis.style.display = "";
+  box.style.display = "flex";
+}
+
+/**
+ * Si este navegador puede terminar acá un sorteo sin guardar: con Varial instalada (en cualquier red) o, en testnet, con la
+ * cuenta de prueba que arma el navegador. Acá no hay sesión de Google ni de correo, y la sorteadora del servicio solo atiende
+ * a la cuenta de quien organizó: sin ninguna de las dos, quien organizó lo termina desde su Tinkazo. Las fuentes entran
+ * por parámetro para probarla sin la extensión.
+ */
+export async function sePuedeTerminarAca(f: { varial: () => Promise<boolean>; prueba: () => boolean }): Promise<boolean> {
+  if (f.prueba()) return true;
+  try {
+    return await f.varial();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Un sorteo puede quedar sellado sin sortear si al organizador se le cortó la
  * luz a mitad del evento. `draw` no pide permiso a nadie, así que cualquiera
  * que abra el comprobante puede cerrarlo, y el resultado es el mismo: lo fija
  * la ronda del faro, no quien apriete el botón.
+ *
+ * El botón aparece solo si este navegador puede terminarlo (`sePuedeTerminarAca`). Si no, en su lugar va una línea que
+ * dice que quien organizó lo termina desde su Tinkazo, con la acción que lleva a Mis sorteos: un botón que siempre falla
+ * no lleva a ningún lado (issue 588). `cargarLaConsulta` entra por parámetro para probar una carga que falla.
  */
-function offerToFinish(proof: Proof, r: Revision): void {
+/**
+ * Cuánto se espera antes de volver a preguntar si este navegador puede terminarlo. La extensión puede tardar en contestar en los
+ * primeros segundos de una página recién abierta (por ejemplo al llegar por el QR), y un no por esa demora no puede dejar a
+ * quien la tiene sin el botón.
+ */
+export const ESPERAS_DE_LA_CONSULTA_MS: readonly number[] = [2500, 5000];
+
+export async function offerToFinish(
+  proof: Proof,
+  r: Revision,
+  cargarLaConsulta: () => Promise<ConsultaDeTerminar> = () => import("./stellar/wallet-lite"),
+  esperas: readonly number[] = ESPERAS_DE_LA_CONSULTA_MS,
+): Promise<void> {
   // Solo si el sorteo es del contrato con el que habla este sitio: el botón
   // sortea en `network.contractId`, y con otro contrato (uno anterior, otra red)
   // cerraría otro sorteo con el mismo número.
@@ -796,10 +861,35 @@ function offerToFinish(proof: Proof, r: Revision): void {
   const box = $("finish-box");
   const btn = $<HTMLButtonElement>("btn-finish");
   const note = $("finish-note");
-  box.style.display = "flex";
+  // La línea va en el mismo paso que el resultado, antes de preguntar nada: así tiene su lugar desde el principio y no corre
+  // al ganador hacia abajo cuando la consulta tarda (sin la extensión, hasta 2 segundos).
+  mostrarLaLineaDeQuienOrganiza(box, btn, note);
+  // Si el módulo no baja (el wifi flojo, una versión nueva publicada), es que acá no se puede: queda la línea, sin el aviso
+  // de error del sitio.
+  const lite = await cargaOpcional(cargarLaConsulta());
+  if (!lite) return;
+  const preguntar = (): Promise<boolean> => sePuedeTerminarAca({ varial: lite.freighterInstalled, prueba: lite.guestAvailable });
+  // Un no puede ser una extensión que todavía no contesta: se vuelve a preguntar un par de veces, y el botón aparece apenas se pueda.
+  let puede = await preguntar();
+  for (const espera of esperas) {
+    if (puede) break;
+    await new Promise<void>((listo) => setTimeout(listo, espera));
+    puede = await preguntar();
+  }
+  if (!puede) return;
+  terminarAca = true;
+  // Ahora sí: el botón en lugar de la línea, y el veredicto dice que cualquiera puede grabarlo.
+  delete note.dataset.i;
+  note.textContent = "";
+  const mis = document.getElementById("finish-mis");
+  if (mis) mis.style.display = "none";
+  btn.style.display = "";
+  const detalle = document.getElementById("verdict-detail");
+  if (detalle && detalle.textContent === t("vVerdictPendingDetailOrganiza")) detalle.textContent = t("vVerdictPendingDetail");
 
   btn.addEventListener("click", async () => {
     btn.disabled = true;
+    delete note.dataset.i;
     try {
       const [{ guestAvailable, guestWallet, freighterInstalled, freighterWallet, setActiveWallet }, anchor, drand] =
         await Promise.all([
@@ -815,8 +905,8 @@ function offerToFinish(proof: Proof, r: Revision): void {
           ? guestWallet
           : null;
       if (!wallet) {
-        note.textContent = t("vFinishNoWallet");
         btn.disabled = false;
+        mostrarLaLineaDeQuienOrganiza(box, btn, note);
         return;
       }
       note.textContent = t("connecting");

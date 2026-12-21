@@ -5,9 +5,10 @@ import { T, t } from "../i18n";
 /**
  * El sorteo cuando la puerta del premio frena la grabación (`wallet-pollar.ts`, `PremioGuardado`). El sorteo ya está
  * sellado y el resultado se ve: lo que no sale es guardarlo. La caja de la grabación dice por qué con el texto del sorteo
- * (el ganador no cambia). Si la cuenta puede guardar dinero, volver a probar da lo mismo para siempre: la acción es Ver
- * comprobante, que abre el comprobante en otra pestaña, y no sale Guardar el sorteo ni Sortear pagando con mi cuenta (con
- * una cuenta de Google en la red principal no existe). Si no se pudo comprobar, sí se vuelve a probar.
+ * (el ganador no cambia). Si la cuenta puede guardar dinero, la grabación ya le pidió el sorteo al servicio y tampoco
+ * pudo: la acción es Guardar el sorteo, que vuelve a probar por el mismo camino (el servicio primero), y la segunda es Ver
+ * comprobante, que lo abre en otra pestaña (issue 588). No sale Sortear pagando con mi cuenta (con una cuenta de Google en
+ * la red principal no existe). Si no se pudo comprobar, también se vuelve a probar.
  */
 
 // El texto de verdad se arma con el `anchorErrorText` del sitio, que carga el SDK de Stellar en frío.
@@ -20,6 +21,7 @@ const h = vi.hoisted(() => ({
   proteger: vi.fn(),
   contar: vi.fn(),
   verError: vi.fn(),
+  abrir: vi.fn(),
 }));
 
 vi.mock("./anchor", async () => {
@@ -80,6 +82,7 @@ vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined }));
 vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, rutaDe: () => "" }));
+vi.mock("./abrir-comprobante", () => ({ abrirElComprobante: (...a: unknown[]) => h.abrir(...a) }));
 
 /** El error que lanza la puerta de la firma, con la forma de `PremioGuardado`. */
 const premio = (que: "puede-guardar" | "no-se-sabe"): Error => Object.assign(new Error(que === "puede-guardar" ? "premio-guardado" : "premio-sin-saber"), { name: "PremioGuardado", que });
@@ -93,7 +96,7 @@ async function prepararEstado(): Promise<void> {
 beforeEach(() => {
   vi.resetModules();
   h.orden = [];
-  for (const f of [h.sortear, h.pide, h.proteger, h.contar, h.verError]) f.mockReset();
+  for (const f of [h.sortear, h.pide, h.proteger, h.contar, h.verError, h.abrir]) f.mockReset();
   h.pide.mockResolvedValue(false);
   document.body.innerHTML = `<button id="btn-draw"></button><div id="draw-status"></div><input id="nw" type="number" value="1">`;
 });
@@ -103,40 +106,42 @@ const caja = (): HTMLElement => document.getElementById("draw-status") as HTMLEl
 const principal = (): HTMLButtonElement => document.getElementById("btn-draw") as HTMLButtonElement;
 
 describe("el sorteo frenado por la puerta del premio", () => {
-  it("la cuenta puede guardar dinero: la caja dice el aviso del sorteo y la acción es abrir el comprobante, no Guardar el sorteo", async () => {
+  it("la cuenta puede guardar dinero: la acción es volver a probar y la segunda, abrir el comprobante, sin círculo", async () => {
     h.sortear.mockResolvedValue({ ok: false, error: premio("puede-guardar") });
     await prepararEstado();
-    const abrir = vi.spyOn(window, "open").mockReturnValue(null);
     const { draw } = await import("./draw");
     await draw();
     expect(h.sortear).toHaveBeenCalledTimes(1);
-    expect(caja().textContent).toBe(T.es["errAnchor.premioGuardadoSorteo"]);
+    await vi.waitFor(() => expect(document.getElementById("draw-comprobante")).not.toBeNull());
+    expect(caja().textContent).toContain(T.es["errAnchor.premioGuardadoSorteo"] as string);
     expect(caja().textContent).toContain("El ganador no cambia");
-    // Dice qué hacer con el comprobante y quién paga la comisión de terminarlo.
-    expect(caja().textContent).toContain("abrí el comprobante");
-    expect(caja().textContent).toContain("la comisión sale de su XLM");
+    // Dice la verdad: ni la cuenta ni el servicio pudieron ahora, y se puede probar de nuevo.
+    expect(caja().textContent).toContain("Probá de nuevo");
     expect(caja().className).toBe("txstatus bad");
-    expect(principal().textContent).toBe(t("histSeeProof"));
-    expect(principal().textContent).not.toBe(t("grabReintentar"));
-    expect(principal().dataset.i).toBe("histSeeProof");
+    // La principal es Guardar el sorteo, no el comprobante.
+    expect(principal().textContent).toBe(t("grabReintentar"));
+    expect(principal().dataset.i).toBe("grabReintentar");
     expect(principal().disabled).toBe(false);
-    // Una sola acción, la del comprobante, y ninguna para pagar con la cuenta.
+    // Ninguna para pagar con la cuenta.
     expect(document.getElementById("draw-propio")).toBeNull();
-    expect(caja().querySelectorAll("button")).toHaveLength(0);
     const [mensaje, accion, segunda] = h.verError.mock.calls[0] as [HTMLElement, { texto: string; ejecutar: () => void }, unknown];
     expect(mensaje).toBe(caja());
-    expect(accion.texto).toBe(t("histSeeProof"));
+    expect(accion.texto).toBe(t("grabReintentar"));
+    // La espera en grande recibe solo volver a probar: su segunda salida también volvería a probar.
     expect(segunda).toBeUndefined();
-    // Tocarla abre el comprobante de este sorteo en otra pestaña, y tocar el principal de nuevo no vuelve a grabar.
-    accion.ejecutar();
-    expect(abrir).toHaveBeenCalledWith("https://comprobante.test/#1", "_blank", "noopener");
-    await draw();
-    expect(abrir).toHaveBeenCalledTimes(2);
+    // La segunda, dentro del mensaje: abre el comprobante de este sorteo y no vuelve a grabar.
+    const verComprobante = document.getElementById("draw-comprobante") as HTMLButtonElement;
+    expect(verComprobante.textContent).toBe(t("histSeeProof"));
+    verComprobante.click();
+    expect(h.abrir).toHaveBeenCalledWith("https://comprobante.test/#1");
     expect(h.sortear).toHaveBeenCalledTimes(1);
     // Un solo fallo contado. `errorContable` es el de verdad y la lista cerrada del conteo trae la clave de la puerta
     // del premio.
     expect(cuentas("draw_failed")).toBe(1);
     expect(h.contar.mock.calls.find(([e]) => e === "draw_failed")?.[1]).toMatchObject({ error: "premioGuardado" });
+    // Volver a probar pide la grabación otra vez, por el mismo camino.
+    accion.ejecutar();
+    await vi.waitFor(() => expect(h.sortear).toHaveBeenCalledTimes(2));
   });
 
   it("no se pudo comprobar: el aviso del sorteo, y Guardar el sorteo vuelve a probar sin otro show", async () => {
@@ -159,7 +164,7 @@ describe("el sorteo frenado por la puerta del premio", () => {
     await prepararEstado();
     const { draw } = await import("./draw");
     await draw();
-    // El primer intento ni lo pregunta: el paso de la cuenta se abre solo con Guardar el sorteo, que acá no se ofrece.
+    // El primer intento ni lo pregunta: el paso de la cuenta se abre solo con Guardar el sorteo, que acá no se toca.
     expect(h.pide).not.toHaveBeenCalled();
     expect(h.proteger).not.toHaveBeenCalled();
     // El sorteo no reintenta solo: la regla de verdad (sorteoReintentable) dice que no.

@@ -111,19 +111,24 @@ describe("Guardarlo ahora, en Mis sorteos", () => {
   const premio = (que: "puede-guardar" | "no-se-sabe"): Error => Object.assign(new Error(que === "puede-guardar" ? "premio-guardado" : "premio-sin-saber"), { name: "PremioGuardado", que });
   const comprobante = (): HTMLAnchorElement | null => document.querySelector<HTMLAnchorElement>("a[href^='https://comprobante.test']");
 
-  it("si la cuenta ya puede guardar dinero, volver a probar no es la principal: lo es el comprobante", async () => {
+  it("si la cuenta ya puede guardar dinero, volver a probar sigue siendo la principal y el comprobante la segunda", async () => {
+    // Volver a probar le pide el sorteo al servicio otra vez (`grabar-sorteo.ts`): el comprobante sin Varial mandaba de
+    // vuelta acá, y como principal cerraba un círculo (issue 588).
     h.pagando = false;
     h.terminar.mockResolvedValue({ estado: "fallo", error: premio("puede-guardar") });
     await pintar({ proof: "https://comprobante.test/#prueba" });
     expect(guardar()?.className).toContain("primary");
     guardar()?.click();
     await vi.waitFor(() => expect(tarjeta()).toContain(T.es["errAnchor.premioGuardadoSorteo"] as string));
-    expect(guardar()?.className).toContain("ghost");
-    expect(guardar()?.className).not.toContain("primary");
-    expect(comprobante()?.className).toContain("primary");
-    expect(comprobante()?.className).not.toContain("ghost");
+    expect(guardar()?.className).toContain("primary");
+    expect(guardar()?.disabled).toBe(false);
+    expect(comprobante()?.className).toContain("ghost");
+    expect(comprobante()?.className).not.toContain("primary");
     expect(comprobante()?.textContent).toBe(T.es.histSeeProof);
     expect(document.querySelector("[data-grabar-propio]")).toBeNull();
+    // Tocarlo otra vez vuelve a probar.
+    guardar()?.click();
+    await vi.waitFor(() => expect(h.terminar).toHaveBeenCalledTimes(2));
   });
 
   it("si no se pudo comprobar, probar de nuevo sigue siendo lo principal", async () => {
