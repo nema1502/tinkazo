@@ -205,10 +205,13 @@ const CENTAVO_DETRAS = /^\s*¢/u;
 const DOLAR_SOLO_DELANTE = /(?<!us)\$\s*$/iu;
 /** Un $ solo detrás del número ("30$"), que se mira igual de cerca. */
 const DOLAR_SOLO_DETRAS = /^\s*\$/u;
-/** Letras antes del $, pegadas o con espacios, puntos o barras en medio ("MX $500", "Bs. $500", "S/. $50"): otra moneda, quizás. */
-const LETRAS_ANTES_DEL_SIGNO = /\p{L}[\s./]*\$\s*$/u;
-/** Letras justo antes del número, con espacios, puntos o barras en medio ("ARS 500 $", "Bs. 500$"): con un $ solo detrás, otra moneda. */
-const LETRAS_ANTES_DEL_NUMERO = /\p{L}[\s./]*$/u;
+/**
+ * Letras antes del $, pegadas o con espacios o cualquier puntuación en medio ("MX $500", "Bs. $500", "S/. $50", "ARS: $500",
+ * "Premio: $50"): el $ solo es la moneda de muchos países y no se sabe de cuál, así que el campo queda vacío.
+ */
+const LETRAS_ANTES_DEL_SIGNO = /\p{L}[\s\p{P}]*\$\s*$/u;
+/** Letras antes del número, con espacios o cualquier puntuación en medio ("ARS 500 $", "Bs. 500$"): con un $ solo detrás, lo mismo. */
+const LETRAS_ANTES_DEL_NUMERO = /\p{L}[\s\p{P}]*$/u;
 /** Lo único que puede seguir a un $ solo: espacios, puntuación y, como mucho, una palabra de dólares. */
 const SOLO_DOLARES_DESPUES = /^[\s\p{P}]*(?:(?:usdc|usd|d[oó]lares?|dollars?)(?![\p{L}\p{N}])(?:\s+digitales)?[\s\p{P}]*)?$/iu;
 /** La palabra que viene justo después del número, si lo que sigue es una palabra y no puntuación. */

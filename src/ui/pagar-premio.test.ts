@@ -305,7 +305,6 @@ describe("el formulario de 'Pagar premio'", () => {
       ["12,50 Dólares", "12,50"],
       ["Premio (USD 50) en efectivo", "50"],
       ["Premio - 50 USD", "50"],
-      ["Premio - $50", "50"],
       ["USD50", "50"],
       ["50USD", "50"],
       ["USD 999999999", "999999999"],
@@ -350,7 +349,6 @@ describe("el formulario de 'Pagar premio'", () => {
       ["$500 USD", "500"],
       ["$500 dólares", "500"],
       ["$ 50 dólares digitales", "50"],
-      ["Premio: $50", "50"],
       ["$50.", "50"],
       ["$50 dollars", "50"],
       ["30 $", "30"],
@@ -362,11 +360,13 @@ describe("el formulario de 'Pagar premio'", () => {
     const dudosos = [
       // Letras antes del $, pegadas o con espacio: puede ser la moneda de otro país.
       "MX $500", "ARS $500", "CLP $ 1000", "Premio $50", "Bs. $500", "Bs.$500", "S/. $50",
+      // Con un $ solo, cualquier puntuación entre las letras y el signo tampoco alcanza: no se sabe de qué país es.
+      "ARS: $500", "Bs- $500", "Premio: $50", "Premio - $50",
       // Otra palabra después del número: otra moneda, centavos o una escala.
       "$500 pesos", "$500 MXN", "$50 MXN", "$ 1000 CLP", "$500 Bs", "$50 centavos", "$2 billones", "$3 millardos",
       "$50 para el ganador",
       // Un $ detrás seguido de otra moneda, o con letras justo antes del número.
-      "50$ pesos", "50 $ MXN", "ARS 500 $", "MXN 500$", "Bs 500$", "Premio 30$", "Bs. 500$", "Bs. 500 $", "S/. 500$",
+      "50$ pesos", "50 $ MXN", "ARS 500 $", "MXN 500$", "Bs 500$", "Premio 30$", "Bs. 500$", "Bs. 500 $", "S/. 500$", "ARS: 500 $", "Premio: 30$",
     ];
     for (const premio of dudosos) {
       expect(montoPropuestoDelPremio(premio), premio).toBeNull();
@@ -406,7 +406,6 @@ describe("el formulario de 'Pagar premio'", () => {
       ["40 dólares digitales", "40"],
       ["50 USD/mes", "50"],
       ["50 USD.", "50"],
-      ["Premio: 30$", "30"],
     ];
     for (const [premio, esperado] of buenos) {
       expect(montoPropuestoDelPremio(premio), premio).toBe(esperado);
