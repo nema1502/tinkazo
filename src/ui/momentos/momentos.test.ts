@@ -747,6 +747,26 @@ describe("la hoja, ¿Quiénes participan?", () => {
     expect(document.getElementById("mesa-juego-modo")).toBeNull();
   });
 
+  it("al desarmar, la tecla conserva el id que otro código le sumó mientras la mesa estaba armada", async () => {
+    modulo = await montar();
+    const tecla = $("btn-freeze");
+    tecla.setAttribute("aria-describedby", `${tecla.getAttribute("aria-describedby") ?? ""} aviso-ajeno`);
+    modulo.desmontarMomentos();
+    modulo = null;
+    expect(tecla.getAttribute("aria-describedby")).toBe("sellar-resumen aviso-ajeno");
+  });
+
+  it("al desarmar, una tecla que no tenía descripción queda sin el atributo, nunca con uno vacío", async () => {
+    await preparar();
+    $("btn-freeze").removeAttribute("aria-describedby");
+    modulo = await import("./momentos");
+    modulo.montarMomentos({ leer: () => estado });
+    expect(($("btn-freeze").getAttribute("aria-describedby") ?? "").split(" ")).toEqual(expect.arrayContaining(["momento-premios-freno", "mesa-juego-modo"]));
+    modulo.desmontarMomentos();
+    modulo = null;
+    expect($("btn-freeze").hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("el modo de la mesa: Prueba si la tecla lo dice, Oficial con la red oficial, y nada en lo demás", async () => {
     const { modoDeLaMesa } = await import("./juego-y-modo");
     const tecla = document.createElement("button");

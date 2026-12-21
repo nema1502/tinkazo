@@ -13,7 +13,7 @@ import { montarCabecera } from "./cabecera";
 import { cuidarLaVuelta, soltarLaVuelta } from "./foco-de-vuelta";
 import { renglonDeMenu, type RenglonDeMenu } from "./menu-centrado";
 import { vigilarLaTecla } from "./mov-tecla";
-import { armarJuegoYModo, type JuegoYModo } from "./juego-y-modo";
+import { armarJuegoYModo, type JuegoYModo, quitarDeLaDescripcion } from "./juego-y-modo";
 import { atarGuardaDelSalto } from "./guarda-del-salto";
 import { armarLasFilas, type FilasDePremios } from "./premios-filas";
 import { armarTodoListo, type TodoListo } from "./todo-listo";
@@ -321,8 +321,7 @@ function armar(): boolean {
  * escribe la tecla (`disabled`, el texto) no se toca.
  */
 function atarElFreno(tecla: HTMLElement, mesa: HTMLElement, freno: HTMLElement, deshacer: Array<() => void>): void {
-  const describe = tecla.getAttribute("aria-describedby");
-  tecla.setAttribute("aria-describedby", [describe, freno.id].filter(Boolean).join(" "));
+  tecla.setAttribute("aria-describedby", [tecla.getAttribute("aria-describedby"), freno.id].filter(Boolean).join(" "));
   const alTocar = (e: Event): void => {
     if (tecla.dataset.frenoMesa !== "1" || !(e.target instanceof Element) || !tecla.contains(e.target)) return;
     e.preventDefault();
@@ -333,8 +332,8 @@ function atarElFreno(tecla: HTMLElement, mesa: HTMLElement, freno: HTMLElement, 
   mesa.addEventListener("click", alTocar, true);
   deshacer.push(() => {
     mesa.removeEventListener("click", alTocar, true);
-    if (describe === null) tecla.removeAttribute("aria-describedby");
-    else tecla.setAttribute("aria-describedby", describe);
+    // Solo lo suyo: lo que otro código sumó a la descripción mientras la mesa estaba armada se queda.
+    quitarDeLaDescripcion(tecla, freno.id);
     if (tecla.dataset.frenoAria === "1") tecla.removeAttribute("aria-disabled");
     delete tecla.dataset.frenoMesa;
     delete tecla.dataset.frenoAria;

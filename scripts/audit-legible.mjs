@@ -228,7 +228,8 @@ async function paginas(browser, pantalla, tema) {
  */
 async function cssChico() {
   const piso = reglas.paginas.secundario;
-  const archivos = ["src/styles.css", ...(await readdir(".")).filter((f) => f.endsWith(".html"))];
+  // ficha.css también: la mesa nueva vive ahí y el DOM de arriba no abre sus renglones de premios.
+  const archivos = ["src/styles.css", "src/ficha.css", ...(await readdir(".")).filter((f) => f.endsWith(".html"))];
   const chicos = [];
   for (const archivo of archivos) {
     const lineas = (await readFile(archivo, "utf8")).split(/\r?\n/);

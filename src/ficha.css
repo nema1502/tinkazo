@@ -870,9 +870,12 @@ body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-pr
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input[aria-invalid="true"] { box-shadow: 0 0 0 3px var(--orange); }
 body[data-vista="app"] main #sec-participants .momento-contador { display: flex; flex: none; align-items: center; gap: 4px; padding: 0; background: var(--f-tono); border-radius: 12px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.solo-ico { width: 50px; min-width: 50px; height: 50px; min-height: 50px; }
-/* El tacho dice Sacar debajo del dibujo, en el mismo ancho del menos. Recién llegado a 1 el menos se ve apagado una pausa corta
-   (`aria-disabled`, que le deja el foco) antes de volverse el tacho. */
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos[data-ico="borrar"] { flex-direction: column; gap: 2px; padding: 0 1px; font-size: 11px; font-weight: 800; line-height: 1; --ico-lado: 18px; }
+/* El tacho dice Sacar debajo del dibujo, en 14 px como toda letra secundaria: solo el tacho se ensancha lo que pida su palabra
+   (Remove no entra en 50 px a ese tamaño). Recién llegado a 1 el menos se ve apagado una pausa corta (`aria-disabled`, que le
+   deja el foco) antes de volverse el tacho. */
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos[data-ico="borrar"] {
+  flex-direction: column; gap: 2px; width: auto; padding: 0 6px; font-size: 14px; font-weight: 800; line-height: 1; --ico-lado: 18px;
+}
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos[aria-disabled="true"] { background: var(--f-tono); color: var(--muted); cursor: default; }
 body[data-vista="app"] main #sec-participants .momento-contador-n { display: inline-block; min-width: 4.2em; padding: 0 2px; text-align: center; font-size: 17px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 body[data-vista="app"] main #sec-participants .momento-atajos { flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }

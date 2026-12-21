@@ -446,7 +446,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
         menos.disabled = apagado || (f.cuantos <= 1 && total <= 1);
         if (quieto && !apagado) menos.setAttribute("aria-disabled", "true");
         else menos.removeAttribute("aria-disabled");
-        // El tacho lleva su palabra a la vista, chica y debajo del dibujo: el botón no cambia de ancho y nada se corre.
+        // El tacho lleva su palabra a la vista, debajo del dibujo y en 14 px: solo el tacho se ensancha lo que pida la palabra.
         const palabra = tacho ? t("momSacarCorto") : "";
         if (menos.textContent !== palabra) menos.textContent = palabra;
       }
