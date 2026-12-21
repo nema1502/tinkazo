@@ -102,18 +102,22 @@ const ESPERA_DEL_RELOJ_MS = 4_000;
  * Cada cuánto relee su enlace el celular que retiene su final, por si la sala ya marcó que mostró quién gana
  * (`corona-de-la-sala.ts`): 4 s y hasta 2 s más al azar, para que los celulares de la sala no pregunten juntos. Todos los
  * celulares leen el mismo enlace: pasado `MIRAR_LA_SALA_RAPIDO_MS` la pausa se duplica hasta `MIRAR_LA_SALA_MAX_MS`, y
- * pasado `MIRAR_LA_SALA_HASTA_MS` desde la última señal de vida de la sala deja de leerlo (issue 621: que el enlace
- * conteste no prueba que la sala siga, así que la señal es que lo reescriba, con más lugares o un contador mayor; y
- * además hay un tope absoluto largo, `MIRAR_LA_SALA_TOTAL_MS`, pase lo que pase; sigue mirando la cadena, que lo suelta
- * al verlo grabado). Soltado el final con esa marca, la cadena se sigue mirando para
- * ofrecer Compartir al verlo guardado, con el mismo tope: si quien organiza no lo guarda, cada celular de la sala no lee
- * la cadena para siempre.
+ * pasado `MIRAR_LA_SALA_HASTA_MS` desde la última señal de vida de la sala pasa a `MIRAR_LA_SALA_LENTO_MS`. Antes de la
+ * primera corona ningún sorteo reescribe su enlace (la corona escribe la marca, y con los premios de a uno los lugares
+ * junto con ella): la única señal posible es un contador mayor, si quien organiza cambia el juego en la espera. Que el
+ * enlace conteste lo mismo no prueba que la sala siga (issue 621). Por eso no deja de leer a los quince minutos, en
+ * ningún tipo de sorteo (issue 692): lee más despacio hasta el tope absoluto, `MIRAR_LA_SALA_TOTAL_MS`, y sigue mirando
+ * la cadena, que lo suelta al verlo grabado. Con la pestaña escondida no lee nada, y al volver lee en el acto. Soltado el
+ * final con esa marca, la cadena se sigue mirando para ofrecer Compartir al verlo guardado, con `MIRAR_LA_SALA_HASTA_MS`
+ * de tope: si quien organiza no lo guarda, cada celular de la sala no lee la cadena para siempre.
  */
 export const MIRAR_LA_SALA_MS = 4_000;
 export const MIRAR_LA_SALA_AZAR_MS = 2_000;
 export const MIRAR_LA_SALA_RAPIDO_MS = 2 * 60_000;
 export const MIRAR_LA_SALA_MAX_MS = 60_000;
 export const MIRAR_LA_SALA_HASTA_MS = 15 * 60_000;
+/** La pausa de la espera de la corona pasados `MIRAR_LA_SALA_HASTA_MS` sin señal de vida: tres minutos. */
+export const MIRAR_LA_SALA_LENTO_MS = 3 * 60_000;
 /** Tope absoluto de la espera de la corona, aunque la sala reescriba su enlace: dos horas. */
 export const MIRAR_LA_SALA_TOTAL_MS = 2 * 60 * 60_000;
 
@@ -755,6 +759,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   let mirandoLosLugares = false;
   /** Corta la espera de `mirarLosLugares` para que lea ya: la persona volvió a la página. Null si no está esperando. */
   let despertar: (() => void) | null = null;
+  /** Lo mismo para la espera de la corona (`mirarLaSala`): al volver a la página lee en el acto. Null si no está esperando. */
+  let despertarLaCorona: (() => void) | null = null;
   /** Espera `ms`, o con null hasta que la persona vuelva a la página. `despertar` la corta antes. */
   const esperarLosLugares = (ms: number | null): Promise<void> =>
     new Promise<void>((r) => {
@@ -824,6 +830,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       return;
     }
     if (document.visibilityState === "hidden") return;
+    // Si el celular espera la corona, lee ahora: la marca que la sala puso mientras tanto llega enseguida.
+    despertarLaCorona?.();
     // Si el celular ya estaba mirando, deja de esperar y lee ahora: lo que la sala mostró mientras tanto llega enseguida.
     if (despertar) despertar();
     else if (fase === "fin" && faltanLugares() > 0) void mirarLosLugares(true);
@@ -947,24 +955,47 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         if (!ref || mirandoLaSala || coronada) return;
         mirandoLaSala = true;
         const azar = op.azar ?? Math.random;
-        // El ritmo se espacia desde que retiene. El plazo relativo solo se reinicia con una señal real de sala viva: que
-        // la sala reescriba su enlace con más lugares o con un contador mayor (issue 621). Que conteste lo mismo no lo
-        // prueba, porque el enlace sigue en el servicio aunque la sala no esté. Un sorteo de un solo ganador sin señal de
-        // sala viva queda como antes: quince minutos de espera y el tope absoluto largo.
+        // El ritmo se espacia desde que retiene. Antes de coronar ningún sorteo reescribe su enlace, así que el celular
+        // no deja de leerlo hasta el tope absoluto, para enterarse de la marca aunque llegue mucho después (issue 692).
+        // Pasados quince minutos sin señal de vida lee más despacio. La única señal posible en este tramo es un contador
+        // mayor del mismo sorteo (quien organiza cambió el juego en la espera): vuelve a la pausa de un minuto. Que el
+        // enlace conteste lo mismo no prueba nada, porque sigue en el servicio aunque la sala no esté (issue 621).
         let esperado = 0;
         let sinVerLaSala = 0;
         let total = 0;
         let ultimoN = ref.n;
         let ultimoL = datos.l ?? 1;
         let pausa = MIRAR_LA_SALA_MS;
-        while (!corte.signal.aborted && este === intento && sinVerLaSala < MIRAR_LA_SALA_HASTA_MS && total < MIRAR_LA_SALA_TOTAL_MS) {
-          if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LA_SALA_MAX_MS);
+        /**
+         * Espera `ms`, o con null hasta que la persona vuelva a la página. Volver a la página (`alVolver`) la corta antes,
+         * y también el corte de la espera de la corona, así no queda colgada con la pestaña escondida.
+         */
+        const esperarLaCorona = (ms: number | null): Promise<void> =>
+          new Promise<void>((r) => {
+            const listo = (): void => {
+              if (despertarLaCorona === listo) despertarLaCorona = null;
+              corte.signal.removeEventListener("abort", listo);
+              r();
+            };
+            despertarLaCorona = listo;
+            corte.signal.addEventListener("abort", listo);
+            if (ms !== null) pendientes.push(window.setTimeout(listo, ms));
+          });
+        while (!corte.signal.aborted && este === intento && total < MIRAR_LA_SALA_TOTAL_MS) {
+          if (sinVerLaSala >= MIRAR_LA_SALA_HASTA_MS) pausa = MIRAR_LA_SALA_LENTO_MS;
+          else if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LA_SALA_MAX_MS);
           const ms = pausa + azar() * MIRAR_LA_SALA_AZAR_MS;
           esperado += ms;
           sinVerLaSala += ms;
           total += ms;
-          await new Promise<void>((r) => pendientes.push(window.setTimeout(r, ms)));
+          await esperarLaCorona(ms);
           if (corte.signal.aborted || este !== intento) return;
+          // Con la pestaña escondida nadie mira: no se lee el enlace (ni batería ni pedidos al servicio) hasta que la
+          // persona vuelve, y entonces se lee en el acto. Ese rato no cuenta para los topes.
+          if (document.visibilityState === "hidden") {
+            await esperarLaCorona(null);
+            if (corte.signal.aborted || este !== intento) return;
+          }
           const r = await (op.releer ?? releerCorto)(ref.id, ref.clave).catch(() => null);
           const nuevos = r ? datosDelEnlace(r.ruta.slice(1)) : null;
           if (nuevos?.f === 1 && mismoSorteo(datos, nuevos)) {

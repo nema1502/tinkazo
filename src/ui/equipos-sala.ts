@@ -211,7 +211,16 @@ interface Guardada {
   instante?: number;
   /** Se abrió con la cuenta de Google como cuenta del evento: en Oficial, ese registro no da cupones con ninguna otra cuenta. */
   deGoogle?: boolean;
+  /** El aviso de cupones de otro registro con el mismo nombre, sin confirmar (ver `CuponesDeAntes`). Sin él, no hay aviso. */
+  antes?: Exclude<CuponesDeAntes, "">;
 }
+
+/**
+ * El aviso de cupones de otro registro con el mismo nombre escrito (issue 683). `por-mirar`: el registro se abrió y todavía
+ * no hubo una lectura de pagos que salga bien. `a-la-vista`: esa lectura encontró cupones con su nota, y el aviso queda
+ * hasta que quien organiza lo confirma. Vacío: no hay nada que avisar. Se guarda con el registro, así sobrevive a recargar.
+ */
+type CuponesDeAntes = "" | "por-mirar" | "a-la-vista";
 
 type Ocupado = "" | "revisando" | "cupones";
 
@@ -279,10 +288,8 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   let usandoLista = false;
   /** Cambia cada vez que la sala vigente cambia o se deja: una lectura de cuentas de la sala anterior no escribe en la nueva. */
   let marcaDeSala = 0;
-  /** Si la primera lectura de este registro encontró cupones con su misma nota (de otro registro con ese nombre). */
-  let avisoCuponesPrevios = false;
-  /** Si ya se miró la cuenta de este registro una vez: el aviso de cupones previos es solo de esa primera lectura. */
-  let primeraLecturaHecha = false;
+  /** El aviso de cupones de otro registro con este mismo nombre: se decide en la primera lectura que sale bien. */
+  let cuponesDeAntes: CuponesDeAntes = "";
 
   const fmt = (clave: string, vars: Record<string, string | number>): string =>
     Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), tx(clave));
@@ -315,11 +322,15 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     `<button class="ghost" type="button" id="eq-prueba" data-ico="registro"></button>` +
     `</div>` +
     `</div>` +
-    // Cupones de otro registro con este mismo nombre: una línea clara y la acción para seguir con este registro.
+    // Cupones de otro registro con este mismo nombre: una línea clara y la acción para seguir con este registro. Informa y
+    // nada más: cerrar el registro, con los equipos adentro, queda en su propio botón.
     `<div class="eq-google" id="eq-antes-caja" hidden>` +
     `<p class="note" id="eq-antes" data-ico="info"></p>` +
     `<div class="row"><button class="ghost" type="button" id="eq-antes-ok"></button></div>` +
     `</div>` +
+    // El mismo aviso para el lector de pantalla: siempre en la página, fuera de la caja escondida, y escrito solo al cambiar.
+    // Una región viva que aparece ya con su texto no se anuncia.
+    `<p class="sr-only" id="eq-antes-aviso" role="status" aria-live="polite"></p>` +
     `<p class="ss-error" id="eq-error" role="status" hidden></p>` +
     // Lo que la cuenta no puede hacer, para el lector de pantalla: siempre en la página, y escrito solo cuando cambia.
     `<p class="sr-only" id="eq-cuenta-aviso" role="status" aria-live="polite"></p>` +
@@ -372,6 +383,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
           hora,
           ...(instante === null ? {} : { instante }),
           ...(deGoogle ? { deGoogle } : {}),
+          ...(cuponesDeAntes ? { antes: cuponesDeAntes } : {}),
         };
         deps.almacen.setItem(CLAVE, JSON.stringify(guardada));
       } else deps.almacen.removeItem(CLAVE);
@@ -399,6 +411,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
         hora: typeof x.hora === "string" && horaValida(x.hora) ? x.hora : "",
         ...(typeof x.instante === "number" && Number.isFinite(x.instante) ? { instante: x.instante } : {}),
         ...(x.deGoogle === true ? { deGoogle: true } : {}),
+        ...(x.antes === "por-mirar" || x.antes === "a-la-vista" ? { antes: x.antes } : {}),
       };
     } catch {
       return null;
@@ -522,9 +535,10 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
           // La nota del cupón es la del registro: si ya hay pagos con esa nota (otro registro con el mismo nombre escrito,
           // o este mismo reabierto), se cuentan como de este y no se manda un segundo a quien ya tiene uno. Se dice al abrir.
           const cupones = cuponesEnviados(pagos, c.cuenta, c.evento);
-          if (!primeraLecturaHecha) {
-            primeraLecturaHecha = true;
-            if (cupones.size > 0) avisoCuponesPrevios = true;
+          // Solo la primera lectura que sale bien decide el aviso: si falló o se recargó antes, sigue por mirar.
+          if (cuponesDeAntes === "por-mirar") {
+            cuponesDeAntes = cupones.size > 0 ? "a-la-vista" : "";
+            guardar();
           }
           // La evidencia es para los equipos que están en el panel cuando llega la respuesta, no solo para los de la foto inicial.
           for (const e of lista()) {
@@ -593,7 +607,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   function pintarVistaDelEvento(): void {
     const escrito = q<HTMLInputElement>("eq-evento").value;
     const v = vistaDelEvento(escrito, new Date(deps.ahora()), sala?.id ?? "");
-    q("eq-evento-vista").textContent = v.tipo === "fecha" ? tx("eqEventoAyuda") : fmt(v.tipo === "descartado" ? "eqEventoDescartado" : "eqEventoVista", { nombre: v.nombre });
+    // Sin nombre usable va la fecha con unas letras del registro, que todavía no existe: se dice así, sin mostrar solo la fecha.
+    q("eq-evento-vista").textContent =
+      v.tipo === "fecha" ? tx("eqEventoAyuda") : v.tipo === "descartado" ? tx("eqEventoDescartado") : fmt("eqEventoVista", { nombre: v.nombre });
   }
 
   /** Pasa a Prueba, donde la cuenta de Google sí da cupones. Si ahora no se puede cambiar de modo, se dice por qué. */
@@ -644,8 +660,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     sala = creada;
     config = nuevo;
     deGoogle = conGoogle;
-    avisoCuponesPrevios = false;
-    primeraLecturaHecha = false;
+    cuponesDeAntes = "por-mirar";
     guardar();
     escuchar(creada);
     pintar();
@@ -698,8 +713,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     ultimaTransaccion = "";
     hora = "";
     instante = null;
-    avisoCuponesPrevios = false;
-    primeraLecturaHecha = false;
+    cuponesDeAntes = "";
     avisos = { pagos: false, leyendo: false, sorteos: false, truncado: false };
     pantalla?.cerrar();
     guardar();
@@ -717,6 +731,18 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     }
     olvidar();
     aviso(tx("eqCerradaMsg"));
+  }
+
+  /**
+   * Confirmado el aviso de cupones de antes, su caja se esconde con el botón que tenía el foco: el foco pasa a Dar cupones,
+   * la acción que sigue, o al estado del registro si ese botón no se puede tocar. Así no cae al principio de la página.
+   */
+  function enfocarTrasElAviso(): void {
+    const dar = q<HTMLButtonElement>("eq-dar");
+    if (!dar.disabled && !dar.hidden) return dar.focus();
+    const estado = q("eq-estado");
+    estado.tabIndex = -1;
+    estado.focus();
   }
 
   async function aceptar(ns: number[]): Promise<void> {
@@ -1059,9 +1085,12 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const claveGoogle = deGoogleSinCupones ? "eqGoogleRegistro" : ajena ? "eqGoogleAjena" : "eqGoogleOficial";
     q("eq-google-caja").hidden = !conGoogle;
     // Si hay cupones de otro registro con este mismo nombre, se dice con una línea y una acción: seguir con este registro.
-    const conCuponesPrevios = abierta && avisoCuponesPrevios;
+    const conCuponesPrevios = abierta && cuponesDeAntes === "a-la-vista";
     q("eq-antes-caja").hidden = !conCuponesPrevios;
-    q("eq-antes").textContent = conCuponesPrevios ? tx("eqCuponesDeAntes") : "";
+    const textoAntes = conCuponesPrevios ? tx("eqCuponesDeAntes") : "";
+    q("eq-antes").textContent = textoAntes;
+    // La región viva se escribe solo si cambia, para que el lector de pantalla no lo repita en cada pintada.
+    if (q("eq-antes-aviso").textContent !== textoAntes) q("eq-antes-aviso").textContent = textoAntes;
     q("eq-antes-ok").textContent = tx("eqCuponesDeAntesOk");
     q("eq-google").textContent = conGoogle ? [tx(claveGoogle), bloqueado ? tx("modeSwitchBlocked") : ""].filter(Boolean).join(" ") : "";
     q("eq-billetera").hidden = !deps.entrar || deGoogleSinCupones;
@@ -1170,10 +1199,12 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   q("eq-billetera").addEventListener("click", () => deps.entrar?.(q("eq-billetera"), true));
   // Entrar con la cuenta del evento abre las billeteras (la lista con Varial), nunca otra ventana de Google.
   q("eq-entrar").addEventListener("click", () => deps.entrar?.(q("eq-entrar"), true));
-  // Confirmado que este registro es otro: se apaga la línea y Dar cupones sigue disponible.
+  // Confirmado que este registro es otro: se apaga la línea, se borra de lo guardado y Dar cupones sigue disponible.
   q("eq-antes-ok").addEventListener("click", () => {
-    avisoCuponesPrevios = false;
+    cuponesDeAntes = "";
+    guardar();
     pintar();
+    enfocarTrasElAviso();
   });
   q("eq-prueba").addEventListener("click", () => {
     if (deps.pasarAPrueba) void armarEnPrueba(deps.pasarAPrueba);
@@ -1243,8 +1274,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     // Si lo guardado es de antes de que se guardara el instante, se calcula ahora, una vez.
     instante = hora ? (g.instante ?? instanteDelSorteo(hora, deps.ahora())) : null;
     deGoogle = g.deGoogle === true;
-    // Un registro retomado ya es el mismo: sus cupones cuentan y no se avisa que sean de otro.
-    primeraLecturaHecha = true;
+    // Un registro retomado sigue con su aviso como estaba: a la vista si no se confirmó, o por mirar si la primera lectura
+    // no llegó a salir bien. Sin aviso guardado, sus cupones son suyos y no se avisa nada.
+    cuponesDeAntes = g.antes ?? "";
     escuchar(sala);
   }
   pintar();

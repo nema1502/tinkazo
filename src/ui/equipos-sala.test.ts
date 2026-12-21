@@ -1722,7 +1722,7 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     escribir("Space Apps Santa Cruz de la Sierra 2026");
     expect(vista.textContent).toBe(t("eqEventoVista").replace("{nombre}", "space-apps-santa-cr"));
     escribir("日本語");
-    expect(vista.textContent).toBe(t("eqEventoDescartado").replace("{nombre}", "2026-11-14"));
+    expect(vista.textContent).toBe(t("eqEventoDescartado"));
     escribir("   ");
     expect(vista.textContent).toBe(t("eqEventoAyuda"));
     // Y no se pisa al pintar de nuevo.
@@ -2127,5 +2127,175 @@ describe("dos registros con el mismo nombre no comparten los cupones (issue 616)
     await p2.darCupones();
     expect(enviados).toBe(1);
     expect(m.armadas).toEqual([[a]]);
+    p1.detener();
+    p2.detener();
+  });
+});
+
+describe("el aviso de cupones de otro registro con el mismo nombre (issue 683)", () => {
+  const NOTA = "feria-del-libro";
+
+  /** Abre un registro en modo cupón con ese nombre y espera la primera lectura. */
+  async function abrirCupon(m: Mundo, nombre: string): Promise<ReturnType<typeof crearPanelDeEquipos>> {
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
+    $q<HTMLInputElement>(p, "#eq-evento").value = nombre;
+    $q<HTMLInputElement>(p, 'input[name="eq-modo"][value="cupon"]').checked = true;
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
+    await p.revisar(true);
+    return p;
+  }
+
+  /** Recarga la página: para el panel y arma otro que retoma el registro guardado, como al volver a entrar. */
+  function recargar(p: ReturnType<typeof crearPanelDeEquipos>, m: Mundo): ReturnType<typeof crearPanelDeEquipos> {
+    p.detener();
+    document.body.innerHTML = "";
+    const otro = crearPanelDeEquipos(m.deps);
+    document.body.append(otro.raiz);
+    return otro;
+  }
+
+  const guardado = (m: Mundo): { antes?: string } => JSON.parse(m.deps.almacen.getItem("tinkazo.equipos.sala") ?? "{}") as { antes?: string };
+
+  it("sin cupones de antes con ese nombre, el aviso no sale ni queda guardado", async () => {
+    const m = mundo();
+    const p = await abrirCupon(m, "Feria del libro");
+    expect($q(p, "#eq-antes-caja").hidden).toBe(true);
+    expect($q(p, "#eq-antes").textContent).toBe("");
+    expect(guardado(m).antes).toBeUndefined();
+    p.detener();
+  });
+
+  it("al retomar un registro guardado sin aviso, sus propios cupones no hacen salir el aviso", async () => {
+    const m = mundo();
+    const p = await abrirCupon(m, "Feria del libro");
+    // Este mismo registro da un cupón con su nota, y después se recarga la página.
+    m.pagos.push(pago(1, cuenta(), EVENTO, NOTA));
+    const retomado = recargar(p, m);
+    await retomado.revisar(true);
+    expect($q(retomado, "#eq-antes-caja").hidden).toBe(true);
+    retomado.detener();
+  });
+
+  it("al recargar con el aviso sin confirmar, el registro retomado lo muestra hasta que se confirma", async () => {
+    const m = mundo();
+    m.pagos.push(pago(1, cuenta(), EVENTO, NOTA));
+    const p = await abrirCupon(m, "Feria del libro");
+    expect($q(p, "#eq-antes-caja").hidden).toBe(false);
+    expect(guardado(m).antes).toBe("a-la-vista");
+    const retomado = recargar(p, m);
+    expect($q(retomado, "#eq-antes-caja").hidden).toBe(false);
+    expect($q(retomado, "#eq-antes").textContent).toBe(t("eqCuponesDeAntes"));
+    // Confirmado, se borra de lo guardado y no vuelve al recargar otra vez.
+    $q<HTMLButtonElement>(retomado, "#eq-antes-ok").click();
+    expect($q(retomado, "#eq-antes-caja").hidden).toBe(true);
+    expect(guardado(m).antes).toBeUndefined();
+    const otraVez = recargar(retomado, m);
+    await otraVez.revisar(true);
+    expect($q(otraVez, "#eq-antes-caja").hidden).toBe(true);
+    otraVez.detener();
+  });
+
+  it("si la primera lectura falla y se recarga, el aviso queda pendiente y sale en la primera lectura que anda", async () => {
+    const m = mundo();
+    m.pagos.push(pago(1, cuenta(), EVENTO, NOTA));
+    const leerPagos = m.deps.pagos;
+    let falla = true;
+    m.deps.pagos = async (c) => (falla ? null : leerPagos(c));
+    const p = await abrirCupon(m, "Feria del libro");
+    expect($q(p, "#eq-antes-caja").hidden).toBe(true);
+    expect(guardado(m).antes).toBe("por-mirar");
+    // Se recarga antes de que una lectura salga bien: el registro retomado todavía tiene que mirar.
+    const retomado = recargar(p, m);
+    falla = false;
+    await retomado.revisar(true);
+    expect($q(retomado, "#eq-antes-caja").hidden).toBe(false);
+    expect(guardado(m).antes).toBe("a-la-vista");
+    retomado.detener();
+  });
+
+  /** Si algo entre el elemento y el panel está escondido (el panel mismo se muestra y se esconde aparte). */
+  const escondidoEnElPanel = (el: Element | null, raiz: HTMLElement): boolean => {
+    for (let n = el; n && n !== raiz; n = n.parentElement) if (n instanceof HTMLElement && n.hidden) return true;
+    return el === null;
+  };
+
+  it("el aviso llega al lector de pantalla por una región que ya estaba en la página, fuera de la caja escondida", async () => {
+    const m = mundo();
+    m.pagos.push(pago(1, cuenta(), EVENTO, NOTA));
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    // Antes del aviso la región ya existe, vacía y sin ningún ancestro escondido: así el lector anuncia lo que se escribe.
+    const region = $q(p, "#eq-antes-aviso");
+    expect(region.getAttribute("role")).toBe("status");
+    expect(region.getAttribute("aria-live")).toBe("polite");
+    expect(escondidoEnElPanel(region, p.raiz)).toBe(false);
+    expect(region.textContent).toBe("");
+    $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
+    $q<HTMLInputElement>(p, "#eq-evento").value = "Feria del libro";
+    $q<HTMLInputElement>(p, 'input[name="eq-modo"][value="cupon"]').checked = true;
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
+    await p.revisar(true);
+    expect($q(p, "#eq-antes-caja").hidden).toBe(false);
+    expect($q(p, "#eq-antes-aviso")).toBe(region);
+    expect(escondidoEnElPanel(region, p.raiz)).toBe(false);
+    expect(region.textContent).toBe(t("eqCuponesDeAntes"));
+    // El párrafo de la caja no es otra región viva: el aviso se anuncia una sola vez.
+    expect($q(p, "#eq-antes").getAttribute("role")).toBeNull();
+    expect($q(p, "#eq-antes").getAttribute("aria-live")).toBeNull();
+    p.detener();
+  });
+
+  it("el aviso no ofrece cerrar el registro: con equipos adentro, nada se borra de un toque", async () => {
+    const m = mundo();
+    m.pagos.push(pago(1, cuenta(), EVENTO, NOTA));
+    const p = await abrirCupon(m, "Feria del libro");
+    const cerrar = vi.spyOn(m.deps, "cerrarSala");
+    const botones = [...$q(p, "#eq-antes-caja").querySelectorAll("button")];
+    expect(botones.map((b) => b.id)).toEqual(["eq-antes-ok"]);
+    botones[0]?.click();
+    expect(cerrar).not.toHaveBeenCalled();
+    expect($q(p, "#eq-sala").hidden).toBe(false);
+    const { TEXTOS_EQUIPOS } = await import("../equipos/textos");
+    expect(TEXTOS_EQUIPOS.es.eqCuponesDeAntesOtro).toBeUndefined();
+    expect(TEXTOS_EQUIPOS.en.eqCuponesDeAntesOtro).toBeUndefined();
+    p.detener();
+  });
+
+  it("Seguir con este registro esconde el aviso y el foco pasa a la siguiente acción del registro, no al principio", async () => {
+    const m = mundo();
+    m.pagos.push(pago(1, cuenta(), EVENTO, NOTA));
+    const p = await abrirCupon(m, "Feria del libro");
+    const seguir = $q<HTMLButtonElement>(p, "#eq-antes-ok");
+    seguir.focus();
+    expect(document.activeElement).toBe(seguir);
+    seguir.click();
+    expect($q(p, "#eq-antes-caja").hidden).toBe(true);
+    const foco = document.activeElement as HTMLElement | null;
+    expect(foco).not.toBe(document.body);
+    expect(escondidoEnElPanel(foco, p.raiz)).toBe(false);
+    expect($q(p, "#eq-sala").contains(foco)).toBe(true);
+    // Lo que oye el lector se vacía con el aviso confirmado.
+    expect($q(p, "#eq-antes-aviso").textContent).toBe("");
+    p.detener();
+  });
+
+  it("antes de abrir, la vista del nombre dice que va la fecha con unas letras propias del registro, en es y en", async () => {
+    const m = mundo();
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    const campo = $q<HTMLInputElement>(p, "#eq-evento");
+    campo.value = "日本語";
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+    // Lo que se guarda lleva unas letras del registro: la vista no muestra la fecha sola.
+    expect($q(p, "#eq-evento-vista").textContent).not.toContain("2026-11-14");
+    const { TEXTOS_EQUIPOS } = await import("../equipos/textos");
+    for (const k of ["eqEventoAyuda", "eqEventoDescartado"]) {
+      expect(TEXTOS_EQUIPOS.es[k], `es ${k}`).toMatch(/letras propias/);
+      expect(TEXTOS_EQUIPOS.en[k], `en ${k}`).toMatch(/letters of its own/);
+    }
   });
 });
