@@ -23,7 +23,8 @@ export const SHOW = ".espera, .game-card, .cortina, .pantalla, #stadium";
 export const OFERTA_FUENTE =
   String.raw`(?<!\p{L})(compr[aá](?:r|s)?|pag[aáo](?:r|s)?|cup[oó]n(?:es)?|recib[ií]r? mis|` +
   String.raw`sum[aá]r?(?:le|les)?\s+(?:m[aá]s(?:\s+sorteos?)?|(?:un|una|\p{N}+)\s+sorteos?|sorteos?)|` +
-  String.raw`add\s+(?:more\s+|a\s+|\p{N}+\s+)?draws?|recarg[aá]r?|plan(?:es)?|ver (?:los |el )?precios|` +
+  String.raw`sum[aá]r?\s+\S+(?:\s+\S+)*?\s+a\s+\S+|add\s+\S+(?:\s+\S+)*?\s+to\s+\S+|` +
+  String.raw`add\s+(?:more\s+|a\s+|\p{N}+\s+)?draws?|recarg[aá]r?|plans?|planes|ver (?:los |el )?precios|` +
   String.raw`consegu[ií]r? m[aá]s sorteos|eleg[ií]r? un paquete|paquetes?|carg[aá]r? saldo|` +
   // Los botones de un paquete de sorteos con su precio: Organizá 3 sorteos oficiales por 3 dólares,
   // 3 sorteos oficiales por 3 dólares, Run 3 Live draws for US$3 y 3 Live draws for US$3.
@@ -37,13 +38,11 @@ export const OFERTA_BANDERAS = "iu";
  * Una pregunta a la persona que no viene en una ventana: cualquier texto que tenga una pregunta en cualquier oración, en
  * español o en inglés. Se mira el texto propio de cada elemento, sin contar sus botones.
  */
-export const PREGUNTA_FUENTE = String.raw`¿|\?(?=\s|$)`;
+export const PREGUNTA_FUENTE = String.raw`¿|[?？](?!\w)`;
 
 /**
- * Dónde puede vivir un texto que se lee: párrafos, bloques, rótulos y títulos. También las piezas que agrupan (section, article,
- * fieldset, figure, summary, option), porque la pregunta puede estar escrita directo adentro de ellas. Los botones quedan afuera:
- * sus textos los mira la regla de las ofertas.
+ * Dónde puede vivir un texto que se lee: cualquier elemento de la página con texto propio, no una lista cerrada de etiquetas.
+ * Así entra una pregunta escrita directo en un aside, un main, un output, un code, un enlace o un elemento personalizado. Los
+ * botones quedan afuera: sus textos los mira la regla de las ofertas. El texto directo del body también se mira.
  */
-export const TEXTO =
-  "p, div, span, h1, h2, h3, h4, h5, h6, label, legend, li, dt, dd, td, th, caption, figcaption, blockquote, strong, em, small, b, i, " +
-  "section, article, fieldset, figure, summary, option";
+export const TEXTO = "body, body *";

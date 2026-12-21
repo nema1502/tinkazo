@@ -144,13 +144,35 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       .join("")
       .replace(/\s+/g, " ")
       .trim();
-  /** De cada texto a la vista, lo que decía antes del toque: una pregunta que ya estaba no es nueva. */
-  const textosDeAntes = new Map<Element, string>([...document.querySelectorAll(TEXTO)].filter(seVe).map((p) => [p, textoPropio(p)]));
+  /** Los elementos que tienen un nodo de texto propio no vacío, sin recorrer todo el árbol de etiquetas. */
+  const elementosConTexto = (): Element[] => {
+    const out = new Set<Element>();
+    if (!document.body) return [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!(n.textContent ?? "").trim()) continue;
+      const p = (n as Text).parentElement;
+      if (!p || p.matches("script, style, noscript, textarea")) continue;
+      out.add(p);
+    }
+    return [...out];
+  };
   /**
-   * Los textos que ya tenían una pregunta antes del toque, aunque estuvieran escondidos: una pregunta que ya estaba en la página
-   * no es nueva porque se muestre o se traduzca después del toque.
+   * De cada elemento con texto propio, lo que decía antes del toque y si se veía. Una pregunta que ya estaba a la vista y
+   * sigue igual no es nueva; una que cambió a otra pregunta sí. Un oculto que se muestra con el mismo texto sí se anota: es
+   * justo la aparición que la regla quiere frenar. Si un oculto se muestra con otro texto (una traducción), no cuenta.
    */
-  const yaPreguntaban = new WeakSet<Element>([...document.querySelectorAll(TEXTO)].filter((p) => PREGUNTA.test(textoPropio(p))));
+  const textosDeAntes = new Map<Element, { texto: string; visible: boolean }>(
+    elementosConTexto().map((p) => [p, { texto: textoPropio(p), visible: seVe(p) }]),
+  );
+  /** Si el elemento es el botón o enlace mismo, o parte del rótulo de un botón: los botones los mira la regla de ofertas. */
+  const esTextoDelControl = (el: Element): boolean => {
+    const control = el.closest(TOCABLE);
+    if (!control) return false;
+    return control === el || control.tagName === "BUTTON";
+  };
+  /** Las preguntas dentro del show (el relator del estadio, la espera) no son preguntas nuevas: el show habla solo. */
+  const esDelShow = (el: Element): boolean => !!el.closest(SHOW) || !!el.closest("#commentary, #commentary-sr");
   /** De cada marco, la dirección que cargaba antes del toque: una carga nueva en uno que ya estaba es nueva. */
   const marcosDeAntes = new WeakSet<Element>([...document.querySelectorAll("iframe, frame")]);
   const fuentesDeMarcos = new WeakMap<Element, string>(
@@ -210,10 +232,14 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       anotadas.add(el);
       anotar({ que: "oferta", detalle: nombreDe(el) });
     }
-    for (const el of document.querySelectorAll(TEXTO)) {
-      if (anotadas.has(el) || !seVe(el) || el.closest(TOCABLE) || yaPreguntaban.has(el)) continue;
+    for (const el of elementosConTexto()) {
+      if (anotadas.has(el)) continue;
       const texto = textoPropio(el);
-      if (!texto || !PREGUNTA.test(texto) || textosDeAntes.get(el) === texto) continue;
+      if (!texto || !PREGUNTA.test(texto)) continue;
+      if (esDelShow(el) || esTextoDelControl(el) || !seVe(el)) continue;
+      const antes = textosDeAntes.get(el);
+      if (antes && antes.visible && antes.texto === texto) continue;
+      if (antes && !antes.visible && antes.texto !== texto) continue;
       if ([...anotadas].some((x) => x.contains(el))) continue;
       anotadas.add(el);
       anotar({ que: "pregunta", detalle: nombreDe(el) });
@@ -383,6 +409,29 @@ export const LO_QUE_HOY_NO_CUMPLE: readonly Pendiente[] = [
   {
     caso: "sellar y el sello pide proteger la cuenta", que: "dialogo", donde: /Dejá tu cuenta lista/, issue: "#557", veces: 1,
     nota: "el sello que falla por la cuenta abre el paso de la cuenta después del toque",
+  },
+  // La tarjeta final de la demo (h3 de .demo-fin) nace escondida en la página y se muestra al abrirse la sección del sorteo.
+  // En el sitio la esconde la hoja de estilos salvo en la demo; en jsdom no se carga y la guardia la ve aparecer.
+  {
+    caso: "sortear con la ronda lista", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
+  },
+  {
+    caso: "el resultado en grande hasta que se cierra", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
+  },
+  {
+    caso: "la grabación falla durante el anuncio", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
+  },
+  {
+    caso: "la grabación pide proteger la cuenta durante el anuncio", que: "pregunta",
+    donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
+  },
+  {
+    caso: "sortear con una billetera propia", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
   },
 ];
 
