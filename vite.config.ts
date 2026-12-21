@@ -924,5 +924,7 @@ export default defineConfig({
     // y las que simulan cientos de carreras enteras pasan de 30 cuando el procesador trabaja en modo silencioso o
     // hay otras tareas al lado. Subir el margen no esconde fallas: deja de confundir la carga con un error.
     testTimeout: 60000,
+    // Lo mismo con `vi.waitFor`, que se rinde al segundo y no tiene su ajuste acá: el margen se lo pone este archivo.
+    setupFiles: ["./src/esperas-de-las-pruebas.ts"],
   },
 });
