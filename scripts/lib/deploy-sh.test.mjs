@@ -200,6 +200,15 @@ describe.skipIf(!BASH)(`scripts/deploy.sh con un stellar falso${BASH ? "" : ` (s
     expect(r.llamadas).toEqual([]);
   });
 
+  it("un .wasm del contrato v3 sale con 1 sin llamar a stellar: el guion despliega solo el v2", () => {
+    const v3 = Buffer.from("\0asm\x01\0\0\0 contractmetav0 protocol tinkazo-v3 " + Math.random());
+    writeFileSync(wasm, v3);
+    const r = correr(["testnet", "--wasm", barra(wasm), "--ensayo"]);
+    expect(r.codigo).toBe(1);
+    expect(r.err).toContain("v3");
+    expect(r.llamadas).toEqual([]);
+  });
+
   it("--ensayo en mainnet sale con 0, muestra la orden y la fila, y no despliega, invoca, baja ni escribe", () => {
     const antes = sha(readFileSync(docsCopia));
     const antesReal = sha(readFileSync(DOCS));
