@@ -100,6 +100,31 @@ describe("la cuenta que baja", () => {
     expect(error.getAttribute("role")).toBeNull();
   });
 
+  it("la que sigue a una entrada que esperó a otra pestaña lo dice así, también pintada de nuevo, y el límite siguiente vuelve a su línea", async () => {
+    const limite = await import("./limite");
+    const { error, p } = piezas();
+    limite.esperarAOtraPestana();
+    limite.contarElLimite(p, AHORA + 15_000);
+    expect(error.textContent).toBe(textoDeLimite("es", 15, true));
+    expect(error.textContent).toContain("otra pestaña");
+    // La pantalla se pinta de nuevo y calcula el fin otra vez, unos milisegundos después.
+    const otra = piezas();
+    limite.contarElLimite(otra.p, AHORA + 14_996);
+    expect(otra.error.textContent).toBe(textoDeLimite("es", 15, true));
+    vi.advanceTimersByTime(15_000);
+    // Un límite de verdad, más tarde: su línea de siempre.
+    const despues = piezas();
+    limite.contarElLimite(despues.p, Date.now() + 20_000);
+    expect(despues.error.textContent).toBe(textoDeLimite("es", 20));
+  });
+
+  it("la línea de otra pestaña va en los dos idiomas, con los segundos y en singular con uno", () => {
+    expect(textoDeLimite("es", 15, true)).toBe("Hay un sorteo o un pago en curso en otra pestaña. Probá en 15 segundos.");
+    expect(textoDeLimite("es", 1, true)).toBe("Hay un sorteo o un pago en curso en otra pestaña. Probá en 1 segundo.");
+    expect(textoDeLimite("en", 15, true)).toBe("A draw or a payment is in progress in another tab. Try again in 15 seconds.");
+    expect(textoDeLimite("en", 1, true)).toBe("A draw or a payment is in progress in another tab. Try again in 1 second.");
+  });
+
   it("con el límite ya pasado no muestra nada y deja el botón prendido", () => {
     const { error, entrar, p } = piezas();
     entrar.disabled = true;

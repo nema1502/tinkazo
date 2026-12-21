@@ -105,7 +105,8 @@ export interface CuentaDelPaso {
 
 /** Las dos salidas, y volver a entrar cuando la sesión se cerró. */
 export interface SalidasDelPaso {
-  cerrarSesion(): Promise<void>;
+  /** `paraCambiar`: para entrar con otra cuenta, no Salir (`wallet-ui.ts`, `cerrarSesion`). */
+  cerrarSesion(opciones?: { paraCambiar?: boolean }): Promise<void>;
   /** Pasa a Prueba (recarga la página). Devuelve si el cambio se pidió: con la guarda cerrada o sin poder recargar, `false`. */
   pasarAPrueba(): boolean;
   puedePasarAPrueba(): boolean;
@@ -2756,7 +2757,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     try {
       // Con tope: una red colgada (un portal del wifi) no deja a nadie encerrado en el paso. Si vence, el paso se cierra
       // igual y el cierre de sesión sigue de fondo.
-      await conTopeSimple(Promise.resolve().then(() => salidas.cerrarSesion()), TOPE_CERRAR_MS);
+      // Entrar con otra cuenta no es Salir: lo demás que el proveedor guardó en el navegador queda.
+      await conTopeSimple(Promise.resolve().then(() => salidas.cerrarSesion(y === "entrar" ? { paraCambiar: true } : undefined)), TOPE_CERRAR_MS);
     } catch (e) {
       vencio = mensaje(e) === "tope";
     }

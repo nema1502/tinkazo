@@ -10,6 +10,9 @@
 
 let sello: object | null = null;
 
+/** El aviso de que un sorteo arrancó: lo que mira si la página está sorteando lo vuelve a mirar en el acto (`wallet-ui.ts`). */
+export const AVISO_EN_MARCHA = "tinkazo:en-marcha";
+
 /** Hay un sorteo en marcha. Con `de`, solo si es el de ese sello. */
 export function sorteoEnMarcha(de?: object | null): boolean {
   if (sello === null) return false;
@@ -19,6 +22,7 @@ export function sorteoEnMarcha(de?: object | null): boolean {
 /** El sorteo de este sello arrancó. */
 export function marcarEnMarcha(de: object): void {
   sello = de;
+  if (typeof document !== "undefined") document.dispatchEvent(new Event(AVISO_EN_MARCHA));
 }
 
 /** El sorteo de este sello ya llegó al show, o no siguió. Si la marca es de otro sello, no la toca. */
