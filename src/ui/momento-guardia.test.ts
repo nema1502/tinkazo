@@ -122,24 +122,17 @@ describe("lo que la guardia ve", () => {
   });
 
   it("cada forma de ofrecer más sorteos, un plan o un pago, con los textos del sitio en los dos idiomas", async () => {
-    const claves = [
-      "cupoOfSumar",
-      "evnSumarT",
-      "evnCreadoSumar",
-      "planTitle",
-      "planBtn",
-      "planRenovar",
-      "planPaga",
-      "cupoOfCeroSumar",
-      "altaYaActivada",
-      "cupoOfSumarPaquete",
-      "altaPrimerPaquete",
-    ];
+    // La lista sale de los textos de verdad: las claves de oferta del diccionario, no una lista escrita a mano.
+    const filtro = /^(cupoOfSumar$|cupoOfSumarPaquete$|evnSumar[AT]$|evnCreadoSumar$|planTitle$|planBtn$|planRenovar$|planPaga$|altaPrimerPaquete$)/;
+    const claves = Object.keys(T.es).filter((k) => filtro.test(k) && typeof T.es[k] === "string" && typeof T.en[k] === "string");
+    expect(claves).toContain("evnSumarA");
     // Los datos que lleva cada texto, armados como en el sitio: los sorteos del paquete y su precio.
     const conDatos = (texto: string, l: "es" | "en"): string =>
       texto
         .replace(/\{sorteos\}/g, l === "es" ? "3 sorteos oficiales" : "3 Live draws")
         .replace(/\{precio\}/g, l === "es" ? "3 dólares" : "US$3")
+        .replace(/\{s\}/g, l === "es" ? "Café" : "Coffee")
+        .replace(/\{e\}/g, l === "es" ? "Evento" : "Event")
         .replace(/\{[^}]+\}/g, "5");
     const ofertas = (["es", "en"] as const).flatMap((l) => claves.map((k) => conDatos(String(T[l][k]), l)));
     const g = abrir();
@@ -152,8 +145,8 @@ describe("lo que la guardia ve", () => {
     expect(g.soltar().map((a) => a.detalle.replace(/^button "(.*)"$/, "$1"))).toEqual(ofertas.map((o) => o.slice(0, 70)));
   });
 
-  it("las otras formas de ofrecer, y no un botón cualquiera", async () => {
-    const ofertas = ["Sumá 5 sorteos", "Add more draws", "Upgrade", "Ver precios"];
+  it("las otras formas de ofrecer, en los dos idiomas, y no un botón cualquiera", async () => {
+    const ofertas = ["Sumá 5 sorteos", "Add more draws", "Upgrade", "Ver precios", "Ver los planes", "See plans"];
     const comunes = ["Volver", "Cerrar", "Ver el comprobante", "Otro premio", "Sortear de nuevo", "Sumar uno", "Sumar a un evento"];
     const g = abrir();
     for (const o of [...comunes, ...ofertas]) {
@@ -199,7 +192,7 @@ describe("lo que la guardia ve", () => {
     ]);
   });
 
-  it("una pregunta que ya estaba escondida y se muestra o se traduce después no cuenta, y una nueva sí", async () => {
+  it("una pregunta que ya estaba escondida y se muestra no cuenta solo si cambió de idioma, y una nueva sí", async () => {
     document.body.innerHTML =
       `<div id="oculto" style="display:none"><p id="ya">¿Estás en la lista?</p><p id="tradu">¿Estás en la lista?</p></div>`;
     const g = abrir();
@@ -209,7 +202,70 @@ describe("lo que la guardia ve", () => {
     nueva.textContent = "¿Querés preparar este aparato?";
     document.body.append(nueva);
     await calma();
-    expect(g.soltar().map((a) => a.detalle)).toEqual([expect.stringContaining("¿Querés preparar este aparato?")]);
+    expect(g.soltar().map((a) => a.detalle)).toEqual([
+      expect.stringContaining("#ya"),
+      expect.stringContaining("¿Querés preparar este aparato?"),
+    ]);
+  });
+
+  it("una pregunta nueva en un elemento que ya tenía otra se anota", async () => {
+    document.body.innerHTML = `<p id="cambia">¿Estás en la lista?</p>`;
+    const g = abrir();
+    (document.getElementById("cambia") as HTMLElement).textContent = "¿Querés preparar este aparato?";
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([expect.stringContaining("#cambia")]);
+  });
+
+  it("una pregunta escrita directo en un aside, un main, un output, un code o un elemento personalizado", async () => {
+    const g = abrir();
+    document.body.innerHTML =
+      `<aside id="en-aside">¿Querés guardar tu cuenta?</aside>` +
+      `<main id="en-main">¿Seguimos?</main>` +
+      `<output id="en-output">¿Cuántos ganan?</output>` +
+      `<code id="en-code">¿De dónde viene?</code>` +
+      `<mi-pieza id="en-pieza">¿Otra vuelta?</mi-pieza>`;
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([
+      expect.stringContaining("#en-aside"),
+      expect.stringContaining("#en-main"),
+      expect.stringContaining("#en-output"),
+      expect.stringContaining("#en-code"),
+      expect.stringContaining("#en-pieza"),
+    ]);
+  });
+
+  it("una pregunta dentro de un enlace o una tarjeta clicable se anota, y el botón mismo no", async () => {
+    const g = abrir();
+    document.body.innerHTML =
+      `<a href="#" id="enlace"><p id="en-el-enlace">¿Querés guardar tu cuenta?</p></a>` +
+      `<div role="button" id="tarjeta"><span id="en-la-tarjeta">¿Otra vuelta?</span></div>` +
+      `<button id="boton"><span>¿Seguir?</span></button>`;
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([
+      expect.stringContaining("#en-el-enlace"),
+      expect.stringContaining("#en-la-tarjeta"),
+    ]);
+  });
+
+  it("las preguntas del relator del estadio y de la espera no cuentan", async () => {
+    const g = abrir({ parteDelShow: SHOW_DEL_SORTEO });
+    document.body.innerHTML =
+      `<div id="stadium"><div id="commentary" role="status">¿Listos? ¿Cae o no cae?</div></div>` +
+      `<div id="commentary-sr">¿Quién llega arriba?</div>` +
+      `<div class="espera">¿Listos para sortear?</div>`;
+    await calma();
+    expect(g.soltar().filter((a) => a.que === "pregunta")).toEqual([]);
+  });
+
+  it("una pregunta en inglés con signo pegado a signos o paréntesis se anota", async () => {
+    const g = abrir();
+    document.body.innerHTML = `<p id="uno">Ready?!</p><p id="dos">Save your account (really?)</p><p id="tres">Y ahora？</p>`;
+    await calma();
+    expect(g.soltar().map((a) => a.detalle)).toEqual([
+      expect.stringContaining("#uno"),
+      expect.stringContaining("#dos"),
+      expect.stringContaining("#tres"),
+    ]);
   });
 
   it("una pregunta directa dentro de una section, un article, un fieldset, un figure, un summary o un option", async () => {
