@@ -32,8 +32,9 @@ export interface Entorno3DCalidad {
   /** El pedido a mano, `?calidad=alta|media|baja`, que fija el nivel. */
   pedido?: string | null;
   /**
-   * El modo para compartir pantalla (se transmite comprimida): menos partículas, y la carrera, que no tiene, abre como
-   * mucho en el nivel medio. Se lee de la pestaña, como el botón Para compartir y el 2D (`compartir.ts`).
+   * El modo para compartir pantalla (se transmite comprimida, y el equipo además la codifica): todos los juegos abren como
+   * mucho en el nivel medio (sin mapa de sombras y con menos resolución) y con la mitad de las partículas. Se lee de la
+   * pestaña, como el botón Para compartir y el 2D (`compartir.ts`).
    */
   compartir?: boolean;
   /**
@@ -60,26 +61,26 @@ const esNivel = (s: string | null | undefined): s is Nivel3D => !!s && (NIVELES 
 
 /**
  * Con qué nivel arranca un show en este equipo. `altaEnCelular`: el celular que no es justo abre en `alta` y no en
- * `media` (la carrera, como antes del pedido 629); el gobernador baja si hace falta.
+ * `media` (la carrera, como antes del pedido 629); el gobernador baja si hace falta. Con el modo para compartir, como mucho
+ * en `media`: el equipo además transmite la pantalla. El pedido a mano (`?calidad=`) manda igual.
  */
 export function nivelInicial3D(e: Entorno3DCalidad, o: { altaEnCelular?: boolean } = {}): { nivel: Nivel3D; fijo: boolean } {
   if (esNivel(e.pedido)) return { nivel: e.pedido, fijo: true };
   if (e.software || e.yaNoAlcanzo) return { nivel: "baja", fijo: false };
   const justo = (e.memoriaGB ?? 99) <= 4 || (e.nucleos ?? 99) <= 4;
-  if (e.celular) return { nivel: justo ? "baja" : o.altaEnCelular ? "alta" : "media", fijo: false };
-  return { nivel: justo ? "media" : "alta", fijo: false };
+  const nivel: Nivel3D = e.celular ? (justo ? "baja" : o.altaEnCelular ? "alta" : "media") : justo ? "media" : "alta";
+  return { nivel: e.compartir && nivel === "alta" ? "media" : nivel, fijo: false };
 }
 
 /**
  * Con qué arranca la carrera (`llamas/carrera-3d.ts`): el nivel, si es fijo y lo que dibuja (resolución y suavizado del
- * lienzo). La misma regla que los demás juegos, salvo que el celular fuerte abre en `alta`. Con el modo para compartir
- * abre como mucho en `media`: la carrera no tiene partículas que recortar, así que lo que se alivia, mientras el equipo
- * además transmite la pantalla, es la resolución. El pedido a mano (`?calidad=`) manda igual.
+ * lienzo). La misma regla que los demás juegos, salvo que el celular fuerte abre en `alta`. Con el modo para compartir,
+ * como todos, abre como mucho en `media`: la carrera no tiene partículas que recortar, así que lo que se alivia es la
+ * resolución.
  */
 export function arranqueCarrera3D(e: Entorno3DCalidad): { nivel: Nivel3D; fijo: boolean; ajustes: Ajustes3D } {
   const a = nivelInicial3D(e, { altaEnCelular: true });
-  const nivel: Nivel3D = e.compartir && !a.fijo && a.nivel === "alta" ? "media" : a.nivel;
-  return { nivel, fijo: a.fijo, ajustes: ajustes3D(nivel, e) };
+  return { nivel: a.nivel, fijo: a.fijo, ajustes: ajustes3D(a.nivel, e) };
 }
 
 /**
@@ -134,8 +135,9 @@ export function ajustes3D(nivel: Nivel3D, e: Pick<Entorno3DCalidad, "celular" | 
 
 /**
  * Un cuadro que tarda más que esto en una pantalla de 60 Hz se perdió: con la mediana arriba, se baja de nivel. En un
- * aparato limitado a 30 cuadros la vara es 38 ms (`RitmoDePantalla`, `pixi/calidad.ts`): sus 33 ms parejos no son cuadros
- * perdidos, y no baja de calidad. Un equipo de 60 Hz que va parejo a 36 ms o más no se confunde con ese: baja.
+ * aparato limitado a 30 cuadros la vara es 38 ms desde `media` (`RitmoDePantalla`, `pixi/calidad.ts`): sus 33 ms parejos
+ * no son cuadros perdidos, y no llega a `baja`. Desde `alta` paga un escalón igual, porque una pantalla de 60 Hz que no
+ * llega puede verse igual. Un equipo de 60 Hz que va parejo a 36 ms o más no se confunde con ese: baja.
  */
 const LENTO = 24;
 /**
@@ -155,7 +157,7 @@ const TRABADOS_SEGUIDOS = 5;
 
 /**
  * Mira cuánto tarda cada cuadro y baja de nivel si la mediana de 48 pasa de `LENTO` en una pantalla de 60 Hz, o de 38 ms
- * en un aparato limitado a 30 cuadros (`RitmoDePantalla`: ahí 33 ms parejos son lo normal). Nunca sube. Como el del 2D, usa el
+ * desde `media` en un aparato limitado a 30 cuadros (`RitmoDePantalla`: ahí 33 ms parejos son lo normal). Nunca sube. Como el del 2D, usa el
  * intervalo entre cuadros (el reloj real), no la hora del juego. Cuenta todos los cuadros que le pasan: la pestaña
  * escondida la cuida quien lo llama (`medirCuadros`, `salida-2d.ts`), que no le pasa esos cuadros y le avisa con
  * `pausa`.
@@ -197,7 +199,9 @@ export class Gobernador3D {
     const mediana = orden[orden.length >> 1] ?? 0;
     this.ritmo.ver(orden);
     if (this.nivel !== "baja") {
-      if (mediana > this.ritmo.lento(LENTO)) {
+      // Desde alta, la vara de 60 Hz aunque parezca limitado a 30: una pantalla de 60 que no llega da los mismos 33 ms
+      // parejos, y un escalón la puede llevar a 60. Si en media sigue parejo a 33, es el tope del aparato y no baja más.
+      if (mediana > (this.nivel === "alta" ? LENTO : this.ritmo.lento(LENTO))) {
         this.nivel = this.nivel === "alta" ? "media" : "baja";
         this.bajar(this.nivel);
       }

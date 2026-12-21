@@ -19,7 +19,8 @@
  * noviembre de 2026 la fila decía `en3D: false`, "pasa", y nadie lo leía. La causa de esas filas: Chrome estima la conexión
  * (`navigator.connection.effectiveType`) de lo que tardan los pedidos; con la página ocupada pasa de "4g" a "3g" desde la
  * segunda página del mismo Chrome (se midieron 300 a 1.100 ms de RTT contra localhost) y `permite3d.ts` no arranca el 3D con
- * 3g o menos. `lib/browser.mjs` ahora le fija 4G al Chrome de los auditores (`TINKAZO_CONEXION` lo cambia). Ahora, con el 3D pedido (sin `--motor`, o `3d`),
+ * 3g o menos salvo que el juego ya esté bajado (`yaBajado`), y cada página del auditor abre sin nada bajado (`sinRecuerdo3D`
+ * borra `tinkazo.bajado3d`). `lib/browser.mjs` ahora le fija 4G al Chrome de los auditores (`TINKAZO_CONEXION` lo cambia). Ahora, con el 3D pedido (sin `--motor`, o `3d`),
  * la página tiene que tener su lienzo 3D al abrir el estadio y al terminar de medir; si no, esa corrida se descarta con su
  * motivo (la conexión estimada, los avisos `[3d]` de la consola), se repite en un Chrome nuevo y, si ninguna fue 3D, la
  * fila no pasa y el programa sale con error: nunca mide el 2D creyendo que es el 3D. Con `--motor pixi`, al revés.

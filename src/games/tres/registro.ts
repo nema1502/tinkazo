@@ -131,7 +131,7 @@ export function precargar3D(juego: string, modulos: Record<string, () => Promise
   );
 }
 
-/** Cuándo la página está quieta: `requestIdleCallback`, o un rato después donde no existe. */
+/** Cuándo la página está quieta: `requestIdleCallback`, o el mismo plazo donde no existe (Safari). */
 export type Reposo = (fn: () => void) => void;
 
 /** Cuánto se espera, como mucho, a que la página se aquiete: una página que nunca para (una animación) baja igual. */
@@ -140,7 +140,7 @@ const PLAZO_DE_REPOSO = 3000;
 const reposoDeLaPagina: Reposo = (fn) => {
   const w = globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout?: number }) => number };
   if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(() => fn(), { timeout: PLAZO_DE_REPOSO });
-  else setTimeout(fn, 2000);
+  else setTimeout(fn, PLAZO_DE_REPOSO);
 };
 
 /**

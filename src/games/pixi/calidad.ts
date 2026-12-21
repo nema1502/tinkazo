@@ -126,8 +126,9 @@ const RITMO_DE_60 = 28;
 /**
  * Cómo se ve una ventana de un aparato limitado a 30 cuadros (ahorro de batería, pantalla de 30 Hz): cuadros parejos cerca
  * de 33 ms, con algo de vaivén. El décimo más rápido no baja de 31 ms y la mediana no pasa de 35,5. Y si alguno se pierde
- * dura el doble, 66 ms: nunca queda entre medio. Un cuadro de 40 o de 50 ms es de una pantalla de 60 Hz que no llega (dos
- * o tres vueltas de 16,7 ms), y una pantalla pareja a 36 ms o más tampoco es de 30: va más lenta que 30 por segundo.
+ * dura el doble, 66 ms: nunca queda entre medio, y son pocos (siete de cada diez cuadros, por lo menos, a 33). Un cuadro de
+ * 40 o de 50 ms es de una pantalla de 60 Hz que no llega (dos o tres vueltas de 16,7 ms), y una pantalla pareja a 36 ms o
+ * más tampoco es de 30: va más lenta que 30 por segundo. Con cuatro de cada diez cuadros perdidos tampoco: no da abasto.
  */
 const A30_RAPIDO = 31;
 const A30_MEDIANA = 35.5;
@@ -141,12 +142,14 @@ export const LENTO_A_30 = 38;
 
 /**
  * El ritmo de la pantalla, aprendido en el mismo show: lo usan los dos gobernadores, el de PixiJS y el del 3D. Un aparato
- * limitado a 30 cuadros da cuadros parejos cerca de 33 ms y no le falta nada: no se lo baja de calidad mientras la mediana
- * no pase de `LENTO_A_30`. Uno de 60 Hz que no llega da cuadros desparejos (16,7, 33, 50 ms) o parejos más lentos que 30
+ * limitado a 30 cuadros da cuadros parejos cerca de 33 ms y no le falta nada: desde `media` no se lo baja de calidad
+ * mientras la mediana no pase de `LENTO_A_30`. Uno de 60 Hz que no llega da cuadros desparejos (16,7, 33, 50 ms) o parejos más lentos que 30
  * por segundo: ese sí baja, como siempre. Una ventana con el décimo más rápido a 28 ms o menos dice que la pantalla es de
  * 60, y lo es por el resto del show, aunque después se atasque pareja en 33. Una ventana pareja cerca de 33 ms dice que es
- * de 30 (si nunca se vio una de 60). Una de 60 Hz atada desde el primer cuadro a 33 ms parejos no se distingue de una de
- * 30, y se ve igual de fluida. Las ventanas que no son ni una cosa ni la otra no enseñan nada.
+ * de 30 (si nunca se vio una de 60). Una de 60 Hz atada a 33 ms parejos se ve igual que una de 30: por eso desde `alta` los
+ * dos gobernadores bajan un escalón igual, y si en `media` da cuadros a 60, se sabe que es de 60. Si en `media` sigue pareja
+ * a 33, se queda ahí: es la pérdida conocida de esa pantalla de 60 (docs/motores.md). Las ventanas que no son ni una cosa
+ * ni la otra no enseñan nada.
  */
 export class RitmoDePantalla {
   private de60 = false;
@@ -162,7 +165,8 @@ export class RitmoDePantalla {
       this.de60 = true;
       return;
     }
-    if (rapido >= A30_RAPIDO && mediana <= A30_MEDIANA && (lento <= A30_PAREJO || lento >= A30_PERDIDO)) this.de30 = true;
+    const aTiempo = q(0.7) <= A30_PAREJO;
+    if (rapido >= A30_RAPIDO && mediana <= A30_MEDIANA && aTiempo && (lento <= A30_PAREJO || lento >= A30_PERDIDO)) this.de30 = true;
   }
 
   /** `true` si la pantalla se mostró limitada a 30 cuadros y nunca dio cuadros a 60. */
@@ -186,7 +190,9 @@ export class RitmoDePantalla {
  * - A `baja`: si la mediana pasa de 22 ms, desde cualquier nivel.
  *
  * En un aparato limitado a 30 cuadros (`RitmoDePantalla`) la vara es 38 ms en
- * vez de 22: sus 33 ms parejos no son cuadros perdidos.
+ * vez de 22: sus 33 ms parejos no son cuadros perdidos. Desde `alta` paga
+ * igual un escalón, a `media` y no más, porque una pantalla de 60 Hz que no
+ * llega se ve igual y un escalón la puede llevar a 60.
  */
 export class Gobernador {
   private vistos = 0;
@@ -219,7 +225,8 @@ export class Gobernador {
     const q = (v: number[], p: number): number => v[Math.min(v.length - 1, Math.floor(v.length * p))] ?? 0;
     this.ritmo.ver(s);
     const lento = this.ritmo.lento(LENTO);
-    const sig: Nivel | null = q(s, 0.5) > lento ? "baja" : this.nivel === "alta" && q(s, 0.9) > lento ? "media" : null;
+    let sig: Nivel | null = q(s, 0.5) > lento ? "baja" : this.nivel === "alta" && q(s, 0.9) > lento ? "media" : null;
+    if (!sig && this.nivel === "alta" && q(s, 0.5) > LENTO) sig = "media";
     if (!sig) return;
     this.nivel = sig;
     this.bajar(sig, esPorPlaca(q(c, 0.5), q(s, 0.5)));

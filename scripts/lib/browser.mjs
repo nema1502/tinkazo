@@ -230,7 +230,8 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
       ...(process.env.TINKAZO_SIN_WEBGL === "1" ? ["--disable-3d-apis"] : []),
       // La conexión que dice tener el navegador (`navigator.connection.effectiveType`) la estima Chrome de lo que tardan los
       // pedidos, y con la página ocupada (el reloj en turbo, la CPU frenada) pasa de "4g" a "3g" a partir de la segunda página del
-      // mismo Chrome. El sitio no arranca el 3D con 3g o menos (`permite3d.ts`) y cae al 2D sin avisar: un auditor que abre
+      // mismo Chrome. El sitio no arranca el 3D con 3g o menos (`permite3d.ts`), salvo que el juego ya esté bajado (`yaBajado`),
+      // y cae al 2D sin avisar. Cada página del auditor abre sin nada bajado (`sinRecuerdo3D` borra `tinkazo.bajado3d`): un auditor que abre
       // varias páginas medía el 2D creyendo que era el 3D (la línea de base de la carrera del 6 de noviembre de 2026). Por eso
       // el Chrome de los auditores tiene la conexión fija en 4G. `TINKAZO_CONEXION=3G` (o 2G, Slow-2G) la cambia para probar
       // lo que pasa con una conexión lenta; vacío la deja como la estime Chrome.

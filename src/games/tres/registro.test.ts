@@ -165,6 +165,24 @@ describe("con la conexión lenta, el 3D se baja cuando la página está quieta",
     expect(opciones).toEqual({ timeout: 3000 });
   });
 
+  it("donde no hay requestIdleCallback (Safari), arranca a los tres segundos, el mismo plazo", async () => {
+    const r = await pagina();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    vi.useFakeTimers();
+    try {
+      const c = cargaAMano();
+      const bajada = r.bajarEnReposo("trompo", c.carga);
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(c.llamadas()).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(c.llamadas()).toBe(1);
+      c.terminar();
+      await expect(bajada).resolves.toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("espera a que la página esté quieta, baja una sola vez aunque se pida dos y lo anota al terminar", async () => {
     const r = await pagina();
     const pendientes: Array<() => void> = [];

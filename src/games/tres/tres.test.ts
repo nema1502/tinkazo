@@ -122,6 +122,17 @@ describe("calidad por equipo", () => {
     expect(arranqueCarrera3D(fuerte).nivel).toBe("alta");
   });
 
+  it("con el modo para compartir, todos los juegos abren como mucho en media: sin mapa de sombras y con menos resolución", () => {
+    const fuerte = { celular: false, dpr: 2, nucleos: 12, memoriaGB: 16, compartir: true };
+    expect(nivelInicial3D(fuerte)).toEqual({ nivel: "media", fijo: false });
+    expect(ajustes3D(nivelInicial3D(fuerte).nivel, fuerte)).toMatchObject({ sombras: "ovalo", pixelRatio: 1.5, particulas: 0.25 });
+    // Lo que ya abría más abajo no cambia, y el pedido a mano manda.
+    expect(nivelInicial3D({ celular: true, dpr: 3, memoriaGB: 4, compartir: true }).nivel).toBe("baja");
+    expect(nivelInicial3D({ ...fuerte, pedido: "alta" })).toEqual({ nivel: "alta", fijo: true });
+    // Sin el modo, la de siempre.
+    expect(nivelInicial3D({ ...fuerte, compartir: false }).nivel).toBe("alta");
+  });
+
   it("baja sombras, partículas y pixelRatio, nunca al revés", () => {
     const niveles: Nivel3D[] = ["alta", "media", "baja"];
     for (const celular of [false, true]) {
@@ -187,24 +198,29 @@ describe("calidad por equipo", () => {
     expect(bajadas).toEqual(["baja"]);
   });
 
-  it("un aparato parejo a 30 cuadros por segundo (ahorro de batería, pantalla de 30 Hz) sigue en 3D y no baja de calidad", () => {
+  it("un aparato parejo a 30 cuadros por segundo (ahorro de batería, pantalla de 30 Hz) sigue en 3D y paga un solo escalón: nunca llega a baja", () => {
     const bajadas: Nivel3D[] = [];
     let avisos = 0;
     const g = new Gobernador3D("alta", (n) => bajadas.push(n), false, () => avisos++);
     for (let i = 0; i < 30 + 48 * 40; i++) g.cuadro(33.4);
-    expect(bajadas).toEqual([]);
+    expect(bajadas).toEqual(["media"]);
     expect(avisos).toBe(0);
+    // Desde media, ni un escalón.
+    const media = new Gobernador3D("media", (n) => bajadas.push(n), false, () => avisos++);
+    for (let i = 0; i < 30 + 48 * 40; i++) media.cuadro(33.4);
+    expect(bajadas).toEqual(["media"]);
     // Tampoco a 25 cuadros por segundo (40 ms): sale recién por debajo de 22 (más de 45 ms).
     const lento = new Gobernador3D("baja", () => undefined, false, () => avisos++);
     for (let i = 0; i < 30 + 48 * 40; i++) lento.cuadro(40);
     expect(avisos).toBe(0);
   });
 
-  it("un aparato limitado a 30 cuadros con algo de vaivén (31 a 36 ms) tampoco baja; uno de 60 Hz con cuadros de 18 a 36 ms sí", () => {
+  it("un aparato limitado a 30 cuadros con algo de vaivén (31 a 36 ms) tampoco llega a baja; uno de 60 Hz con cuadros de 18 a 36 ms baja", () => {
     const bajadas: Nivel3D[] = [];
     const a30 = new Gobernador3D("alta", (n) => bajadas.push(n));
     for (let i = 0; i < 30 + 48 * 20; i++) a30.cuadro(31 + (i % 6));
-    expect(bajadas).toEqual([]);
+    expect(bajadas).toEqual(["media"]);
+    bajadas.length = 0;
     const a60 = new Gobernador3D("alta", (n) => bajadas.push(n));
     for (let i = 0; i < 30 + 48; i++) a60.cuadro(i % 4 === 0 ? 18 : 30 + (i % 7));
     expect(bajadas).toEqual(["media"]);
@@ -221,12 +237,29 @@ describe("calidad por equipo", () => {
 
   it("un aparato limitado a 30 que de verdad no llega (mediana de más de 38 ms) baja de nivel", () => {
     const bajadas: Nivel3D[] = [];
-    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+    const g = new Gobernador3D("media", (n) => bajadas.push(n));
     // Uno de cada cuatro cuadros se pierde (66,8 ms): la mediana sigue en 33,4 y se ve parejo.
     for (let i = 0; i < 30 + 48; i++) g.cuadro(i % 4 === 0 ? 66.8 : 33.4);
     expect(bajadas).toEqual([]);
     for (let i = 0; i < 48; i++) g.cuadro(66.8);
+    expect(bajadas).toEqual(["baja"]);
+  });
+
+  it("una de 60 Hz atada a 33 ms parejos desde el primer cuadro baja un escalón; si ahí da cuadros a 60, es de 60 y sigue la regla de siempre", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(33.4);
     expect(bajadas).toEqual(["media"]);
+    for (let i = 0; i < 48; i++) g.cuadro(16.7);
+    for (let i = 0; i < 48; i++) g.cuadro(33.4);
+    expect(bajadas).toEqual(["media", "baja"]);
+  });
+
+  it("con cuatro de cada diez cuadros perdidos (66,8 ms) no es un aparato de 30 que anda bien: baja como uno de 60 que no llega", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("media", (n) => bajadas.push(n));
+    for (let i = 0; i < 30 + 48; i++) g.cuadro(i % 5 < 3 ? 33.4 : 66.8);
+    expect(bajadas).toEqual(["baja"]);
   });
 
   it("en el nivel bajo, si una ventana anda bien la cuenta vuelve a cero; un nivel fijo nunca avisa", () => {

@@ -231,6 +231,9 @@ describe("usa3D", () => {
     // Se apaga el modo con el botón: el 3D vuelve.
     x.state.setParaCompartir(false);
     expect(x.usa3D("trompo")).toBe(true);
+    // Y si se vuelve a prender en la misma pestaña, el 3D se prueba de nuevo: lo de la transmisión anterior no cuenta.
+    x.state.setParaCompartir(true);
+    expect(x.usa3D("trompo")).toBe(true);
   });
 
   it("el wifi de un evento (conexión informada como 3g) apaga el 3D solo si el juego no está bajado en el aparato", async () => {

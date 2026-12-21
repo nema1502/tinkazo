@@ -116,10 +116,13 @@ const PRELUDIO = `(() => {
   mini.width = 64; mini.height = 36;
   const mc = mini.getContext('2d', { willReadFrequently: true });
   const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  // En 3D el estadio es otro lienzo, debajo del de PixiJS (que queda transparente): se juntan, como en audit-rigor.
   const luz = () => {
     const cv = document.getElementById('pixi-canvas');
     if (!cv || !cv.width) return -1;
     mc.clearRect(0, 0, 64, 36);
+    const t3 = document.getElementById('tres-canvas');
+    if (t3 && t3.width > 0) mc.drawImage(t3, 0, 0, 64, 36);
     mc.drawImage(cv, 0, 0, 64, 36);
     const d = mc.getImageData(0, 0, 64, 36).data;
     let s = 0;
@@ -193,6 +196,9 @@ const CONTRASTE = (textos) => `(() => {
   const c2 = document.createElement('canvas');
   c2.width = cv.width; c2.height = cv.height;
   const g = c2.getContext('2d', { willReadFrequently: true });
+  // En 3D el fondo de cada texto está en el lienzo de abajo: se juntan los dos, al tamaño del de PixiJS.
+  const t3 = document.getElementById('tres-canvas');
+  if (t3 && t3.width > 0) g.drawImage(t3, 0, 0, cv.width, cv.height);
   g.drawImage(cv, 0, 0);
   const W = cv.width, H = cv.height;
   const d = g.getImageData(0, 0, W, H).data;
@@ -385,7 +391,10 @@ export async function medirJuego(browser, juego, [W, H], tema = "") {
     await writeFile(join(carpeta, "cartel.png"), Buffer.from(data, "base64"));
   });
   const errores = await page.eval("window.__errores.slice(0, 3)");
+  // Qué se midió de verdad: sin placa de video, o si el show cayó al 2D, no hay lienzo 3D y se midió el 2D.
+  const motorMedido = await page.eval("(() => { const t = document.getElementById('tres-canvas'); return t && t.width > 0 ? '3d' : '2d'; })()");
   await page.send("Page.close").catch(() => {});
+  if (compartir && motor !== "2d" && motor !== "pixi" && motorMedido !== "3d") console.warn(`  ${juego} ${W}x${H}: con el modo para compartir se midió el 2D (sin placa, fuera de la lista del 3D o cayó al 2D)`);
   const dest = destellos(r.serie);
   const sinContorno = r.contrastes.filter((c) => c.ratio < 4.5 && !c.contorno);
   const peor = r.contrastes.reduce((a, c) => (c.ratio < a.ratio ? c : a), { ratio: Infinity, s: "" });
@@ -395,6 +404,7 @@ export async function medirJuego(browser, juego, [W, H], tema = "") {
     res: `${W}x${H}`,
     ...(tema ? { tema } : {}),
     ok: true,
+    motor: motorMedido,
     cuadros: r.cuadros,
     golpeEnCuadro: r.golpe,
     destellos: dest,

@@ -88,7 +88,7 @@ describe("Gobernador", () => {
   });
 
   it("un aparato limitado a 30 que después se pone parejo a 40 ms baja: la vara de 30 no es para siempre", () => {
-    expect(correr(gob("alta"), [...iguales(30 + 48, 33.4), ...iguales(48, 40)])).toEqual(["baja"]);
+    expect(correr(gob("alta"), [...iguales(30 + 48, 33.4), ...iguales(48, 40)])).toEqual(["media", "baja"]);
   });
 
   it("los primeros 30 cuadros no cuentan: el arranque paga texturas", () => {
@@ -110,17 +110,26 @@ describe("Gobernador", () => {
     expect(correr(gob("media"), desparejos(500, 30))).toEqual(["baja"]);
   });
 
-  it("un aparato limitado a 30 cuadros por segundo (33 ms parejos, con algo de vaivén) no baja: no le falta nada", () => {
-    expect(correr(gob("alta"), iguales(2000, 33.4))).toEqual([]);
-    expect(correr(gob("alta"), Array.from({ length: 2000 }, (_, i) => 31 + (i % 6)))).toEqual([]);
+  it("un aparato limitado a 30 cuadros por segundo (33 ms parejos, con algo de vaivén) paga un solo escalón: nunca llega a baja", () => {
+    // Desde alta baja a media, por si es una pantalla de 60 que no llega; ahí sigue parejo a 33 y no baja más.
+    expect(correr(gob("alta"), iguales(2000, 33.4))).toEqual(["media"]);
+    expect(correr(gob("alta"), Array.from({ length: 2000 }, (_, i) => 31 + (i % 6)))).toEqual(["media"]);
     expect(correr(gob("media"), iguales(2000, 33.4))).toEqual([]);
+  });
+
+  it("una de 60 Hz atada a 33 ms parejos baja un escalón; si ahí da cuadros a 60, es de 60 y sigue la regla de siempre", () => {
+    expect(correr(gob("alta"), [...iguales(30 + 48, 33.4), ...iguales(48, 16.7), ...iguales(48, 33.4)])).toEqual(["media", "baja"]);
+  });
+
+  it("con cuatro de cada diez cuadros perdidos (66,8 ms) no es un aparato de 30 que anda bien: baja", () => {
+    expect(correr(gob("media"), Array.from({ length: 500 }, (_, i) => (i % 5 < 3 ? 33.4 : 66.8)))).toEqual(["baja"]);
   });
 
   it("un aparato limitado a 30 que de verdad no llega (mediana de más de 38 ms) baja igual", () => {
     // Una ventana pareja a 30 dice qué pantalla es; después la mitad de los cuadros se pierden.
     const x = gob("alta");
     const cuadros = [...iguales(30 + 48, 33.4), ...Array.from({ length: 96 }, (_, i) => (i % 3 === 0 ? 33.4 : 66.8))];
-    expect(correr(x, cuadros)).toEqual(["baja"]);
+    expect(correr(x, cuadros)).toEqual(["media", "baja"]);
   });
 
   it("una pantalla que ya dio cuadros a 60 sigue siendo de 60: si se atasca pareja en 33 ms, baja", () => {

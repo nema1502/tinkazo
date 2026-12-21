@@ -17,16 +17,26 @@ export function compartiendo(): boolean {
 }
 
 /**
- * Dónde se recuerda, solo en esta pestaña, que un show cayó al 2D por lento mientras se compartía la pantalla
- * (`anotarSalida`, `salida-2d.ts`). El navegador no queda sin 3D por un día: lo que no alcanzó fue el equipo transmitiendo.
- * Pero mientras siga transmitiendo, los shows que vienen en esta pestaña abren directo en 2D (`sin3DCompartiendo`) y no
- * vuelven a caer a la mitad, show tras show. Al apagar el modo, o en otra pestaña, el 3D vuelve.
+ * Dónde se recuerda, solo en esta pestaña, que un show cayó al 2D mientras se compartía la pantalla (`anotarSalida`,
+ * `salida-2d.ts`): por lento, o por el segundo corte del contexto. El navegador no queda sin 3D por un día: lo que no
+ * alcanzó fue el equipo transmitiendo. Pero mientras siga transmitiendo, los shows que vienen en esta pestaña abren directo
+ * en 2D (`sin3DCompartiendo`) y no vuelven a caer a la mitad, show tras show. Al apagar el modo se olvida
+ * (`olvidarSin3DCompartiendo`, que llama `setParaCompartir`): si se vuelve a prender, el 3D se prueba de nuevo. En otra
+ * pestaña, también.
  */
 export const CLAVE_SIN_3D_COMPARTIENDO = "tinkazo.sin3d.compartir";
+
+/**
+ * Dónde se anota, en esta pestaña, un corte del contexto de WebGL mientras se comparte. Uno solo le pasa a un equipo capaz
+ * (el proyector que se enchufa, la placa que se reinicia) y no deja la pestaña sin 3D. El segundo, mientras siga el modo, sí
+ * (`anotarCorteCompartiendo`).
+ */
+export const CLAVE_CORTE_COMPARTIENDO = "tinkazo.sin3d.compartir.corte";
 
 /** Lo mínimo de `sessionStorage` que se usa acá. */
 export interface Pestana {
   setItem(clave: string, valor: string): void;
+  getItem?(clave: string): string | null;
 }
 
 /** El almacenamiento de esta pestaña, o null si no hay (una prueba en Node, una ventana privada que no deja). */
@@ -47,7 +57,39 @@ export function recordarSin3DCompartiendo(pestana: Pestana | null = pestanaDeLaP
   }
 }
 
-/** `true` si el modo para compartir sigue prendido y en esta pestaña un show ya cayó al 2D por lento mientras se compartía. */
+/**
+ * Anota en la pestaña un corte del contexto mientras se comparte. Si ya había otro, la deja sin 3D mientras siga el modo
+ * (`recordarSin3DCompartiendo`). Si no se puede leer o guardar, no pasa nada.
+ */
+export function anotarCorteCompartiendo(pestana: Pestana | null = pestanaDeLaPagina()): void {
+  let antes: string | null = null;
+  try {
+    antes = pestana?.getItem?.(CLAVE_CORTE_COMPARTIENDO) ?? null;
+  } catch {
+    antes = null;
+  }
+  if (antes === "1") {
+    recordarSin3DCompartiendo(pestana);
+    return;
+  }
+  try {
+    pestana?.setItem(CLAVE_CORTE_COMPARTIENDO, "1");
+  } catch {
+    /* sin lugar o sin permiso */
+  }
+}
+
+/** Olvida lo que se anotó en la pestaña mientras se compartía: lo llama `setParaCompartir` al apagar el modo. Nunca falla. */
+export function olvidarSin3DCompartiendo(): void {
+  try {
+    sessionStorage.removeItem(CLAVE_SIN_3D_COMPARTIENDO);
+    sessionStorage.removeItem(CLAVE_CORTE_COMPARTIENDO);
+  } catch {
+    /* sin almacenamiento de la pestaña, no hay nada que olvidar */
+  }
+}
+
+/** `true` si el modo para compartir sigue prendido y en esta pestaña un show ya cayó al 2D mientras se compartía. */
 export function sin3DCompartiendo(): boolean {
   if (!compartiendo()) return false;
   try {
