@@ -5,7 +5,9 @@ import { turnMessage } from "../modos/mensajes";
 import { isTurnOrder, ordenSinComprobante } from "../modos/turnos";
 import type { Logo } from "../logo";
 import { decodeProof, esSinSello, type Proof } from "../protocol/proof";
-import { eventoUrl, partirEvento, type SorteoDelEvento } from "../protocol/evento";
+import { EVENTO_PRESUPUESTO_CARACTERES, encodeEvento, eventoUrl, otrasPartesDe, partirEvento, type SorteoDelEvento } from "../protocol/evento";
+import { OTRAS_PARTES_MAX, type SorteoDeOtraParte } from "../protocol/noche";
+import { nocheALaVista } from "../noche-bandera";
 import { fotoDelJuegoEntra, fotoDelJuegoPng, fotoPng, type Foto } from "./foto";
 import { fotoDelJuegoPara } from "./foto-juego-bandera";
 import { withRepeatCounts } from "./repeated-names";
@@ -775,29 +777,39 @@ export async function compartirSorteo(enlace: string, ganadores: string[], lang:
  * El evento en sus partes de siempre, para cuando no sale el enlace corto: sus
  * enlaces largos, uno por parte (con los sorteos de cada una), y el mensaje que
  * los trae. Con más de una parte, cada enlace dice cuál es. Null si no hay
- * sorteos. `base` se pasa en las pruebas; en la página es el origen.
+ * sorteos. `base` se pasa en las pruebas; en la página es el origen. `noche`:
+ * la noche completa a la vista (`?noche=1`, `noche-bandera.ts`), que hace que
+ * cada parte nombre los sorteos de las otras. Sin ella, los enlaces de siempre.
  */
 export async function paqueteDeEvento(
   titulo: string,
   sorteos: SorteoDelEvento[],
   lang: Lang = getLang(),
   base?: string,
-): Promise<{ partes: Array<{ titulo: string; enlace: string; sorteos: SorteoDelEvento[] }>; mensaje: string } | null> {
+  noche: boolean = nocheALaVista(),
+): Promise<{ partes: Array<{ titulo: string; enlace: string; sorteos: SorteoDelEvento[] }>; mensaje: string; sinOtras?: true } | null> {
   if (!sorteos.length) return null;
   // En el orden en que salieron: el enlace, sus partes y la página de evento cuentan lo mismo que el mensaje.
   sorteos = enOrdenDeSalida(sorteos);
-  const grupos = await partirEvento(titulo, sorteos);
+  // Con la noche a la vista, cada parte nombra los sorteos de las otras: así su página no los marca como escondidos de
+  // esa noche. Se cuentan al partir, para que ninguna parte pase el tamaño de un enlace. Sin la bandera, ninguna nombra
+  // nada y los enlaces son los de siempre.
+  const tituloDeParte = (i: number, de: number): string => (de > 1 ? `${titulo}: ${rellenar(cad(lang, "evParte"), { i: i + 1, n: de })}` : titulo);
+  const { grupos, otras, sinOtras } = noche
+    ? await partirConLasOtras(titulo, sorteos, tituloDeParte)
+    : { grupos: await partirEvento(titulo, sorteos), otras: [], sinOtras: false };
   const n = grupos.length;
   const parte = (i: number): string => rellenar(cad(lang, "evParte"), { i, n });
   const partes = await Promise.all(
     grupos.map(async (g, i) => {
-      const tt = n > 1 ? `${titulo}: ${parte(i + 1)}` : titulo;
-      return { titulo: tt, enlace: await eventoUrl(tt, g, base), sorteos: g };
+      const tt = tituloDeParte(i, n);
+      return { titulo: tt, enlace: await eventoUrl(tt, g, base, otras[i]), sorteos: g };
     }),
   );
   const enlaces = n > 1 ? partes.map((p, i) => `${parte(i + 1)}: ${p.enlace}`).join("\n") : (partes[0]?.enlace ?? "");
   return {
     partes,
+    ...(sinOtras && n > 1 ? { sinOtras: true as const } : {}),
     mensaje: mensajeDeEvento(lang, {
       titulo,
       sorteos: sorteos.length,
@@ -807,6 +819,55 @@ export async function paqueteDeEvento(
       prueba: marcaDePrueba(sorteos),
     }),
   };
+}
+
+/** Lo que se le dice a quien comparte un evento en partes. Si las partes no pudieron nombrarse entre sí, también eso. */
+function notaDePartes(lang: Lang, n: number, sinOtras: boolean): string {
+  const partes = rellenar(cad(lang, "evAvisoPartes"), { n });
+  return sinOtras ? `${partes} ${cad(lang, "evAvisoPartesSinOtras")}` : partes;
+}
+
+/** Cuántas veces se vuelve a partir un evento si alguna parte, con los sorteos de las otras, pasa el tamaño de un enlace. */
+const VUELTAS_PARA_PARTIR = 6;
+
+/**
+ * Parte el evento contando lo que pesan los sorteos de las otras partes en cada enlace (`otras`), para que ninguna parte
+ * pase `EVENTO_PRESUPUESTO_CARACTERES` (más largo, algunos chats cortan el texto). Se reserva lo que pesarían todos los
+ * sorteos anclados del evento, y cada parte se mide como viaja: con su nombre (`tituloDeParte`, "Parte 2 de 3") y con
+ * los sorteos de las otras. Si una de varios sorteos se pasa, se vuelve a partir con menos.
+ *
+ * Si los sorteos anclados pasan `OTRAS_PARTES_MAX` (la lectura los descartaría enteros), si nombrarlos se come la mitad
+ * del enlace, o si una parte de un solo sorteo se pasa por nombrar a las otras (partir de nuevo no la achica), las partes
+ * van sin nombrarse, como sin la bandera, y `sinOtras` lo dice para avisarle a quien comparte. Su página no pone
+ * amarillo por un sorteo que puede estar en otra parte (`evento.ts`, `sinAcusarSinLasOtras`).
+ */
+async function partirConLasOtras(
+  titulo: string,
+  sorteos: SorteoDelEvento[],
+  tituloDeParte: (i: number, n: number) => string,
+): Promise<{ grupos: SorteoDelEvento[][]; otras: SorteoDeOtraParte[][]; sinOtras: boolean }> {
+  // Todos los sorteos anclados del evento: los que nombra una parte son siempre menos.
+  const todas = otrasPartesDe([sorteos, []])[1] ?? [];
+  const margen = todas.length ? (await encodeEvento("", [], todas)).length - (await encodeEvento("", [])).length : 0;
+  // Un evento que entra entero en un enlace no tiene otras partes que nombrar: se parte como siempre.
+  const deSiempre = await partirEvento(titulo, sorteos);
+  if (deSiempre.length < 2) return { grupos: deSiempre, otras: [], sinOtras: false };
+  if (todas.length > OTRAS_PARTES_MAX || margen > EVENTO_PRESUPUESTO_CARACTERES / 2) return { grupos: deSiempre, otras: [], sinOtras: true };
+  let presupuesto = EVENTO_PRESUPUESTO_CARACTERES - margen;
+  for (let vuelta = 0; vuelta < VUELTAS_PARA_PARTIR; vuelta++) {
+    const grupos = await partirEvento(titulo, sorteos, presupuesto);
+    const otras = otrasPartesDe(grupos);
+    let sobra = 0;
+    for (const [i, g] of grupos.entries()) {
+      const pasa = (await encodeEvento(tituloDeParte(i, grupos.length), g, otras[i])).length - EVENTO_PRESUPUESTO_CARACTERES;
+      // Un sorteo solo no se puede partir: si no entra nombrando a las otras, ninguna las nombra.
+      if (pasa > 0 && g.length < 2) return { grupos: deSiempre, otras: [], sinOtras: true };
+      sobra = Math.max(sobra, pasa);
+    }
+    if (sobra <= 0) return { grupos, otras, sinOtras: false };
+    presupuesto -= sobra;
+  }
+  return { grupos: deSiempre, otras: [], sinOtras: true };
 }
 
 /**
@@ -845,7 +906,7 @@ export async function prepararEvento(
   return {
     mensaje: r?.mensaje ?? "",
     fotos: partes.map((p) => fotoDeEvento(lang, p.titulo, p.sorteos, p.enlace, op.logo, marcaDePrueba(p.sorteos))),
-    ...(partes.length > 1 ? { nota: rellenar(cad(lang, "evAvisoPartes"), { n: partes.length }) } : {}),
+    ...(partes.length > 1 ? { nota: notaDePartes(lang, partes.length, r?.sinOtras === true) } : {}),
     archivo,
     corto: false,
   };

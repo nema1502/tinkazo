@@ -1,4 +1,4 @@
-import { Account, Contract, TransactionBuilder, nativeToScVal, type xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Contract, SorobanDataBuilder, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 
 /**
  * Un Horizon de mentira para las pruebas del historial (`historial.test.ts`,
@@ -47,9 +47,21 @@ export interface TxArmada {
   envelopeXdr: string;
 }
 
+/** La entrada `Raffle(id)` de un contrato, la que escribe el `seal` que crea el sorteo `id`. */
+export function claveDelSorteo(contrato: string, id: number | bigint): xdr.LedgerKey {
+  return xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: Address.fromString(contrato).toScAddress(),
+      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Raffle"), nativeToScVal(BigInt(id), { type: "u64" })]),
+      durability: xdr.ContractDataDurability.persistent,
+    }),
+  );
+}
+
 /**
  * Una transacción de una sola operación que llama a `funcion` de `contrato`, con
  * el hash que le corresponde en `passphrase`. Con `feeBump`, la envuelve otra cuenta.
+ * Con `escribe`, lleva esas entradas en la huella de lo que escribe, como un sobre de verdad.
  */
 export function armarTx(o: {
   contrato: string;
@@ -58,21 +70,25 @@ export function armarTx(o: {
   passphrase?: string;
   feeBump?: boolean;
   origen?: string;
+  escribe?: xdr.LedgerKey[];
 }): TxArmada {
   const passphrase = o.passphrase ?? PASSPHRASE_TESTNET;
-  const interior = new TransactionBuilder(new Account(o.origen ?? CUENTA, "1000"), { fee: "100", networkPassphrase: passphrase })
+  const armado = new TransactionBuilder(new Account(o.origen ?? CUENTA, "1000"), { fee: "100", networkPassphrase: passphrase })
     .addOperation(new Contract(o.contrato).call(o.funcion ?? "seal", ...o.args))
-    .setTimeout(30)
-    .build();
+    .setTimeout(30);
+  if (o.escribe) armado.setSorobanData(new SorobanDataBuilder().setReadWrite(o.escribe).build());
+  const interior = armado.build();
   const hashInterior = Buffer.from(interior.hash()).toString("hex");
   if (!o.feeBump) return { hash: hashInterior, hashInterior, envelopeXdr: interior.toXDR() };
   const fb = TransactionBuilder.buildFeeBumpTransaction(CUENTA_QUE_PAGA, "200", interior, passphrase);
   return { hash: Buffer.from(fb.hash()).toString("hex"), hashInterior, envelopeXdr: fb.toXDR() };
 }
 
-/** Un `seal` armado con los argumentos del sello de un sorteo. */
-export const armarSello = (contrato: string, a: ArgsDelSello, o: { feeBump?: boolean; passphrase?: string } = {}): TxArmada =>
-  armarTx({ contrato, args: argsDeSello(a), ...o });
+/** Un `seal` armado con los argumentos del sello de un sorteo. Con `id`, su sobre escribe la entrada de ese sorteo. */
+export const armarSello = (contrato: string, a: ArgsDelSello, o: { feeBump?: boolean; passphrase?: string; id?: number } = {}): TxArmada => {
+  const { id, ...resto } = o;
+  return armarTx({ contrato, args: argsDeSello(a), ...resto, ...(id !== undefined ? { escribe: [claveDelSorteo(contrato, id)] } : {}) });
+};
 
 /** El JSON que devuelve Horizon en `GET /transactions/{hash}`, en lo que lee el historial. */
 export function registroDeHorizon(

@@ -41,6 +41,9 @@ import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
 import { pagosActivos } from "./stellar/pagos-bandera";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { avisarError } from "./errores/aviso";
+import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
+import type { TandaHermana } from "./protocol/noche";
+import { nocheALaVista } from "./noche-bandera";
 
 /**
  * Página de verificación.
@@ -53,7 +56,26 @@ import { avisarError } from "./errores/aviso";
  *
  * Todo pasa en el navegador de quien abre el enlace. Los nombres no viajan a
  * ningún servidor: el fragmento de una URL no se envía.
+ *
+ * La noche completa a la vista (qué tanda es y los otros sorteos de la misma cuenta esa noche) va detrás de `?noche=1`
+ * hasta que se prenda para todos (`noche-bandera.ts`). Sin la bandera la página es la de antes: no lee la noche, no la
+ * pinta, y las tandas hermanas que traiga el comprobante se ignoran.
  */
+
+/** La noche completa a la vista, solo con `?noche=1` hasta que se prenda para todos (`noche-bandera.ts`). */
+const conNoche = nocheALaVista();
+/** El código y los textos de la noche (`noche-pagina.ts`), ya bajados. `null` sin la bandera, o mientras no llegan. */
+let laNoche: LaNoche | null = null;
+/**
+ * La bajada de ese código, solo con la bandera: sin ella la página no pide nada de la noche. Si no se pudo bajar, `null`, y
+ * la página sigue como sin la bandera.
+ */
+const cargaDeLaNoche: Promise<LaNoche | null> | null = conNoche
+  ? import("./noche-pagina").then(
+      (m) => (laNoche = m),
+      () => null,
+    )
+  : null;
 
 type State = "ok" | "bad" | "pending" | "working";
 
@@ -238,6 +260,8 @@ export function alCambiarElFragmento(hash: string, recargar: () => void): void {
 
 async function main(): Promise<void> {
   let proof: Proof | null = null;
+  // Esa noche aparece vacía antes de que llegue lo que dice: así el lector de pantalla la anuncia cuando cambia.
+  if (conNoche) $("v-noche").hidden = false;
   // Los textos, el tema, la cabecera y el idioma ya los puso `pagina.ts`. Las
   // comprobaciones no viven en `data-i`: se repintan al cambiar de idioma.
   const pintarLaLeyenda = (): void => pintarLeyenda($("leyenda-box"), new URLSearchParams(location.search).get("juego"), getLang(), { titulo: t("leyendaTitulo"), fuente: t("leyendaFuente") });
@@ -246,6 +270,7 @@ async function main(): Promise<void> {
     repintarDetalles();
     if (actual) contar(actual.proof, actual.r);
     pintarSellos();
+    pintarNoche();
   });
   // Si el fragmento cambia con la página abierta (un sitio que abrió esta pestaña
   // se lo puede cambiar sin recargarla), lo que se ve ya no es lo que dice el
@@ -577,6 +602,9 @@ function contar(proof: Proof, r: Revision): void {
     // Con el sello del historial no se traen: se leen del estado del contrato, que ya no
     // tiene este sorteo, y "hay uno solo" sin haber podido mirar sería peor que callar.
     if (atestiguado && !delHistorial) void cargarSellos(proof);
+    // Con el sello del historial, la noche sale del historial de la red: el contrato ya no la guarda. Son muchos
+    // pedidos, así que solo para un comprobante que dice ser una tanda de un evento (trae sus hermanas).
+    if (atestiguado && delHistorial && proof.noche) void cargarNoche(proof, r, null);
     if (r.veredicto === "pendiente") void offerToFinish(proof, r).catch(() => undefined);
   }
 
@@ -667,12 +695,127 @@ async function cargarSellos(proof: Proof): Promise<void> {
   try {
     const { sealsOf } = await import("./stellar/seals");
     const found = await sealsOf(proof);
-    if (!found || found.raffles.length === 0) return;
+    if (!found || found.raffles.length === 0) return nocheSinMirar();
     sellos = { proof, found };
+    // Con la bandera, el texto de por qué se muestran los sellos es el de la noche: se espera a que bajen sus textos.
+    if (cargaDeLaNoche) await cargaDeLaNoche;
     pintarSellos();
+    if (actual) void cargarNoche(proof, actual.r, { todos: found.raffles, truncated: found.truncated });
   } catch {
-    /* sin RPC no se muestra nada: callar es más honesto que suponer */
+    /* sin RPC no se muestran los sellos: callar es más honesto que suponer */
+    nocheSinMirar();
   }
+}
+
+/**
+ * La noche del comprobante, para volver a pintarla en otro idioma. `sinMirar`: había una noche que mirar y no se pudo
+ * leer, y se dice en vez de callar.
+ */
+let nocheVista: { noche: Noche; conEvento: boolean; tanda: { i: number; n: number; ajenas: number; sinVer?: number } | null } | { sinMirar: true } | null = null;
+/** Se está mirando la noche: debajo del veredicto se dice. */
+let mirandoLaNoche = false;
+/** Lo último que se pintó en Esa noche: no se reescribe igual, así el lector de pantalla no lo repite. */
+let nocheHtml = "";
+
+/**
+ * No se pudo leer la noche de un sorteo atestiguado: se dice en su línea, sin color. Solo si el comprobante dice ser
+ * una tanda de un evento: de un sorteo suelto no se esperaba nada de la noche, y callar es como antes. Sin la bandera, nada.
+ */
+function nocheSinMirar(): void {
+  if (!cargaDeLaNoche) return;
+  void cargaDeLaNoche.then((N) => {
+    if (!N || !actual || !N.hayNocheQueDecir(actual.proof, actual.r)) return;
+    nocheVista = { sinMirar: true };
+    pintarNoche();
+  });
+}
+
+/**
+ * La noche de este sorteo: los sellos de la misma cuenta alrededor del suyo, de lo que ya se leyó del contrato o del
+ * historial de la red (`noche-buscar.ts`). Si el comprobante trae sus tandas hermanas, dice qué tanda es contando solo
+ * las que son de verdad de esa cuenta. Todo sin color y sin tocar el veredicto: las hermanas las escribe quien arma el
+ * enlace y nada las ata, así que no pueden poner ni sacar un amarillo (`lineasDeLaNoche`). El amarillo de un sorteo
+ * que falta es de la página del evento. Si no se pudo leer, se dice. Sin la bandera no lee nada: las tandas hermanas
+ * que traiga el comprobante se ignoran.
+ */
+async function cargarNoche(proof: Proof, r: Revision, delContrato: { todos: ChainRaffle[]; truncated: boolean } | null): Promise<void> {
+  const N = cargaDeLaNoche ? await cargaDeLaNoche : null;
+  if (!N) return;
+  try {
+    const ancla = N.anclaDeLaNoche(r);
+    if (!ancla) return;
+    // Mirando y No se pudo mirar, solo para una tanda de un evento: un sorteo suelto no esperaba nada de la noche.
+    const decir = N.hayNocheQueDecir(proof, r);
+    mirandoLaNoche = decir;
+    pintarNoche();
+    const hermanas = proof.noche?.t ?? [];
+    const { noches, vistas } = await N.nochesDe(
+      [ancla],
+      {
+        delContrato: () => delContrato,
+        historial: async (op) => (await import("./stellar/historial-noche")).nocheDeLaCuentaEnElHistorial(op),
+        porHash: async (red, stx) => {
+          const l = await (await import("./stellar/historial")).leerHistorial(red, stx);
+          return l.ok ? N.selloDelHistorial(l.sello) : null;
+        },
+      },
+      { ignorar: new Set([bytesToHex(listHash(canonicalList(SAMPLE.join("\n"))))]), hermanas },
+    );
+    const sola = noches[0];
+    if (!sola) {
+      nocheVista = decir ? { sinMirar: true } : null;
+      return;
+    }
+    const contrato = ancla.sello.contract;
+    const noche = hermanas.length ? N.conHermanas(sola, contrato, hermanas) : sola;
+    // Del historial no se lee todo: una hermana que no se pudo pedir por su hash no se toma por ajena.
+    const vista = ancla.delHistorial ? { vista: (h: TandaHermana): boolean => !!h.stx && !!vistas?.has(h.stx) } : {};
+    const tanda = hermanas.length ? N.tandaDelComprobante(ancla.sello, contrato, hermanas, N.sellosDeLaNoche(noche), vista) : null;
+    // Sin el propio entre sus hermanas, el enlace no dice ser una tanda de esta noche: se cuenta como un sorteo suelto.
+    const conEvento = tanda !== null;
+    nocheVista = { noche: conEvento ? noche : sola, conEvento, tanda };
+  } catch {
+    nocheVista = N.hayNocheQueDecir(proof, r) ? { sinMirar: true } : null;
+  } finally {
+    mirandoLaNoche = false;
+    pintarNoche();
+  }
+}
+
+/** Escribe Esa noche solo si cambió, así el lector de pantalla no repite lo mismo. */
+function ponerNoche(caja: HTMLElement, html: string): void {
+  if (html === nocheHtml) return;
+  nocheHtml = html;
+  caja.innerHTML = html;
+}
+
+/** Pinta la noche: la tanda, si es una, y lo que hizo la misma cuenta esa noche. Sin la bandera, nada. */
+function pintarNoche(): void {
+  const N = laNoche;
+  if (!N) return;
+  const caja = document.getElementById("v-noche");
+  if (!caja) return;
+  if (!nocheVista) {
+    ponerNoche(caja, mirandoLaNoche ? N.htmlDeLaNoche([{ tipo: "neutral", texto: t("nocheMirando") }], t("nocheTitulo")) : "");
+    return;
+  }
+  if ("sinMirar" in nocheVista) {
+    ponerNoche(caja, N.htmlDeLaNoche([{ tipo: "neutral", texto: t("nocheSinMirar") }], t("nocheTitulo")));
+    return;
+  }
+  const { noche, conEvento, tanda } = nocheVista;
+  const hora = N.horaDeLaNoche(noche, getLang(), t);
+  const lineas: LineaDeLaNoche[] = [];
+  if (tanda) {
+    lineas.push({ tipo: "neutral", texto: N.textoDeTanda(tanda.i, tanda.n, t) });
+    if (tanda.ajenas === 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaAjenaUna") });
+    else if (tanda.ajenas > 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaAjenas").replace("{n}", String(tanda.ajenas)) });
+    if (tanda.sinVer === 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaSinVerUna") });
+    else if (tanda.sinVer) lineas.push({ tipo: "neutral", texto: t("nocheTandaSinVer").replace("{n}", String(tanda.sinVer)) });
+  }
+  // Comprobar muestra un solo sorteo: las tandas que nombra el enlace no se ven acá, y nunca se dice que están todos.
+  lineas.push(...N.lineasDeLaNoche(noche, { conEvento, comprobante: true, hora, t }));
+  ponerNoche(caja, N.htmlDeLaNoche(lineas, t("nocheTitulo"), t("nocheOjo")));
 }
 
 /** Pinta los otros sellos. Se vuelve a llamar al cambiar de idioma: antes el aviso volvía al texto por defecto. */
@@ -735,7 +878,9 @@ function pintarSellos(): void {
     })
     .join("");
   // Con un solo sello no hay nada que sospechar, y conviene decirlo. Y si la
-  // lista se repite, eso va primero.
+  // lista se repite, eso va primero. Con la noche a la vista, el texto de siempre
+  // promete también la noche. Sin la bandera, el de siempre.
+  const porQue = laNoche ? "vSealsWhyNoche" : "vSealsWhy";
   $("v-seals-why").textContent = fuera.length
     ? t("vSealsElsewhereWhy")
     : repeats
@@ -745,7 +890,7 @@ function pintarSellos(): void {
       : alike
         ? t("vSealsSameCountWhy")
         : found.raffles.length > 1
-          ? t("vSealsWhy")
+          ? t(porQue)
           : t("vSealsOnly");
   box.style.display = "block";
   // La misma lista sellada otra vez es la forma directa de quedarse con el

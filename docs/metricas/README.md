@@ -116,7 +116,7 @@ Las medianas van por camino y por quién mandó el sorteo (`regimenes`): hasta e
 
 `--costos` pide `--red` explícita y rechaza `--desde-crudos`, `--crudos`, `--totales` y `--concurrencia`, que no usa. Si una comprobación da mal, sale con 1 y no pisa el archivo versionado: escribe `costos-<red>.fallido.json` al lado, que no se versiona. El corte reproducible (`--hasta-ledger`) solo vale mientras no haya sellos nuevos: el `next_id` de hoy no cuadra con los sellos de un día anterior.
 
-**Las selladoras y el código de la cuenta de la llave de `caminos.json` son valores de prueba, marcados `prueba: true`.** Mientras lo sean, el guion los ignora y avisa: ningún sello se clasifica como passkey. Cuando existan los reales, se reemplaza cada bloque por la dirección y el hash verdaderos, se quita `prueba` y se vuelve a generar el archivo. Otra cosa que no cubre: un sello que pagó una cuenta que el guion no lee (la propia organizadora, por ejemplo) rompe la cuenta de arriba y se dice, en lugar de repartir mal los números.
+**Las selladoras y el código de la cuenta de la llave de `caminos.json` ya son los reales** (las selladoras de la red principal desde el 20 de diciembre de 2026). El `costos-mainnet.json` versionado se generó antes, cuando todavía eran de prueba: por eso su detalle dice que ningún sello se clasifica como passkey. La próxima vez que se genere, los sellos con la llave ya se clasifican. Si algún día vuelve a haber un bloque marcado `prueba: true`, el guion lo ignora y avisa. Otra cosa que no cubre: un sello que pagó una cuenta que el guion no lee (la propia organizadora, por ejemplo) rompe la cuenta de arriba y se dice, en lugar de repartir mal los números.
 
 ## Por qué Node y no otra cosa
 

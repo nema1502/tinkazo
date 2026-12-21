@@ -92,6 +92,32 @@ describe("compartir el evento", () => {
     await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>("textarea.ev-a-mano")?.value).toBe(location.href));
   });
 
+  it("con la noche a la vista, Compartir y Copiar enlace mandan la dirección sin la bandera y con todo lo demás", async () => {
+    const antes = location.href;
+    history.replaceState(null, "", "/evento.html?lang=en&noche=1&theme=dark#abc");
+    try {
+      const escrito: string[] = [];
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void escrito.push(s) } });
+      document.body.innerHTML = '<div><button id="ev-compartir"></button><button id="ev-copiar"></button></div>';
+      const { enlazarCompartir, enlazarCopiar } = await import("./evento-compartir");
+      const { usarTextos } = await import("./idioma");
+      usarTextos({ es: T.es as never, en: T.en as never });
+      const compartir = document.getElementById("ev-compartir") as HTMLButtonElement;
+      const copiar = document.getElementById("ev-copiar") as HTMLButtonElement;
+      enlazarCompartir(compartir, () => "Feria");
+      enlazarCopiar(copiar);
+      copiar.click();
+      await vi.waitFor(() => expect(escrito).toEqual([`${location.origin}/evento.html?lang=en&theme=dark#abc`]));
+      compartir.click();
+      await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+      const texto = decodeURIComponent(abiertas[0]?.split("?text=")[1] ?? "");
+      expect(texto).toContain(`${location.origin}/evento.html?lang=en&theme=dark#abc`);
+      expect(texto).not.toContain("noche=1");
+    } finally {
+      history.replaceState(null, "", antes);
+    }
+  });
+
   it("en la página: un botón Compartir, y ningún enlace suelto con flecha", () => {
     const html = readFileSync("evento.html", "utf8");
     const doc = new DOMParser().parseFromString(html, "text/html");

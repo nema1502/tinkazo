@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import config from "../vite.config";
+import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
+import type { Proof } from "./protocol/proof";
+import type { Revision } from "./protocol/verificacion";
+import type { ChainRaffle } from "./stellar/seals";
+import { contratosOficiales } from "./stellar/oficiales";
+import { HORIZON_URLS } from "./stellar/config";
+
+/**
+ * Comprobar de verdad (verificar.html con los textos del armado y `verify.ts`), con y sin la noche completa a la vista.
+ * De mentira solo lo que sale a la red: la revisión del sorteo (que la cadena lo atestigua), los otros sellos de la
+ * cuenta y cualquier pedido. Con `?noche=1` dice qué tanda es, y la noche nunca cambia el color del veredicto: las tandas
+ * hermanas las escribe quien arma el enlace. Sin la bandera no baja ni lee nada de la noche.
+ */
+
+const h = vi.hoisted(() => ({
+  /** Los sellos de la cuenta que lee Comprobar. */
+  sellos: [] as unknown[],
+  /** El contrato ya no guarda el sorteo: lo atestigua el historial de la transacción de su sello. */
+  delHistorial: false,
+}));
+
+vi.mock("./stellar/seals", async (orig) => ({
+  ...(await orig<typeof import("./stellar/seals")>()),
+  sealsOf: async () => ({ raffles: h.sellos, truncated: false }),
+}));
+const OFICIAL = contratosOficiales("testnet").find((c) => c.vigente);
+const CONTRATO = OFICIAL?.contractId as string;
+const ANA = "GDHRH6TSWXSO7BJNOSOZPODFNJVCAE3QB7EKCFEAZ5AFZBNE6V27W6VU";
+const NOMBRES = ["Ana Quispe", "Beto Mamani", "Nora Choque"];
+/** Una hora atrás: el contrato todavía guarda toda la noche. */
+const T0 = Math.floor(Date.now() / 1000) - 3600;
+const huella = (n: number): string => n.toString(16).padStart(64, "0");
+
+// La revisión del sorteo 5, como si la cadena lo atestiguara: lo que se prueba acá es lo que la página hace con eso.
+vi.mock("./protocol/verificacion", async (orig) => {
+  const real = await orig<typeof import("./protocol/verificacion")>();
+  const revisar = async (p: Proof): Promise<Revision> => {
+    const ancla = real.anclaDe(p);
+    const s = { organizer: ANA, listHash: huella(5), round: 30_000_005, sealedAt: T0 };
+    const comun: Omit<Revision, "registro" | "fuente" | "historial"> = {
+      veredicto: "verde",
+      motivos: [],
+      falta: null,
+      ancla,
+      nombres: [...p.names],
+      huella: s.listHash,
+      ronda: p.round,
+      firma: "ab".repeat(48),
+      firmaOk: true,
+      semilla: "cd".repeat(32),
+      k: 1,
+      ganadores: [0],
+    };
+    if (h.delHistorial && ancla.tipo === "oficial") {
+      const testigo = { ...s, count: p.names.length, numWinners: 1, meta: "", contractId: ancla.contrato.contractId, closedAt: T0, ledger: 900 };
+      return { ...comun, registro: null, fuente: "historial", historial: { ok: true, sello: { ...testigo, hash: "e".repeat(64), hashInterior: "e".repeat(64) } } };
+    }
+    const sello = { id: "5", count: p.names.length, numWinners: 1, meta: "", drawn: true, ...s };
+    return { ...comun, registro: { wasm: null, siguiente: null, sello, resultado: null }, fuente: "estado", historial: null };
+  };
+  return { ...real, revisarComprobante: revisar };
+});
+
+const raffle = (id: number, en: number): ChainRaffle => ({
+  id: String(id),
+  contract: CONTRATO,
+  organizer: ANA,
+  listHash: huella(id),
+  count: id === 5 ? NOMBRES.length : 40 + id,
+  numWinners: 1,
+  round: 30_000_000 + id,
+  sealedAt: T0 + en,
+  prize: "",
+  drawn: true,
+});
+
+/** Los textos que el armado mete en la página (`<script id="textos">`), con el mismo plugin de Vite que usan dev y build. */
+async function textosDelArmado(f: string): Promise<string> {
+  const plugins = config.plugins as Array<{ name: string; transformIndexHtml?: { handler: Function } }>;
+  const plugin = plugins.find((p) => p.name === "tinkazo:textos-por-pagina");
+  const html = readFileSync(join(process.cwd(), f), "utf8");
+  const avisar = (s: string): never => {
+    throw new Error(s);
+  };
+  const r = (await plugin?.transformIndexHtml?.handler.call({ warn: avisar }, html, { filename: join(process.cwd(), f), path: `/${f}` })) as
+    | Array<{ children: string }>
+    | undefined;
+  const json = r?.[0]?.children;
+  if (!json) throw new Error(`${f}: el armado no le puso el bloque de textos`);
+  return json;
+}
+
+/** El cuerpo de la página como sale del armado: sin sus scripts de código y con su bloque de textos. */
+async function montarPagina(f: string): Promise<void> {
+  const leida = new DOMParser().parseFromString(readFileSync(join(process.cwd(), f), "utf8"), "text/html");
+  for (const s of Array.from(leida.getElementsByTagName("script"))) s.remove();
+  const textos = document.createElement("script");
+  textos.type = "application/json";
+  textos.id = "textos";
+  textos.textContent = await textosDelArmado(f);
+  document.body.replaceChildren(...Array.from(leida.body.childNodes, (n) => document.importNode(n, true)), textos);
+}
+
+let pedidos: string[] = [];
+
+/** Abre Comprobar con el sorteo 5 y, si se le dan, sus tandas hermanas. */
+async function abrir(o: { consulta: string; hermanas?: string[]; sellos?: ChainRaffle[]; delHistorial?: boolean }): Promise<void> {
+  h.sellos = o.sellos ?? [];
+  h.delHistorial = o.delHistorial === true;
+  const { encodeProof } = await import("./protocol/proof");
+  const proof: Proof = {
+    v: 2,
+    names: NOMBRES,
+    round: 30_000_005,
+    signature: "ab".repeat(48),
+    prize: "Una mochila",
+    net: "testnet",
+    contract: CONTRATO,
+    id: "5",
+    ...(o.hermanas ? { noche: { t: o.hermanas.map((id) => ({ id })) } } : {}),
+    ...(o.delHistorial ? { stx: "e".repeat(64) } : {}),
+  };
+  history.replaceState(null, "", `/verificar.html${o.consulta}#${await encodeProof(proof)}`);
+  await montarPagina("verificar.html");
+  await import("./verify");
+}
+
+const clase = (): string => document.getElementById("verdict")?.className ?? "";
+const noche = (): HTMLElement => document.getElementById("v-noche") as HTMLElement;
+/** Los pedidos al historial de una cuenta (`/accounts/{cuenta}/transactions` de Horizon), sea cual sea el servidor. */
+const alHistorialDeCuentas = (): string[] => pedidos.filter((u) => new URL(u, "https://local.invalid").pathname.split("/").includes("accounts"));
+/**
+ * Todo pedido a Horizon, en las dos redes: las cuentas, su raíz (desde qué ledger guarda), los ledgers y las transacciones
+ * por hash. Con estos sorteos, la página de siempre no le pide nada: todo lo que lee del historial es de la noche.
+ */
+const aHorizon = (): string[] => {
+  const servidores = new Set(Object.values(HORIZON_URLS).map((u) => new URL(u).origin));
+  return pedidos.filter((u) => servidores.has(new URL(u, "https://local.invalid").origin));
+};
+/** Que los otros sellos ya se pintaron: la sección aparece. */
+const conSellos = (): void => expect(document.getElementById("sec-seals")?.style.display).toBe("block");
+
+beforeEach(() => {
+  vi.resetModules();
+  localStorage.clear();
+  sessionStorage.clear();
+  localStorage.setItem("tinkazo.lang", "es");
+  pedidos = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (u: string | URL | Request) => {
+      pedidos.push(String(u instanceof Request ? u.url : u));
+      return new Response("{}", { status: 404 });
+    }),
+  );
+  // El enlace sin comprimir: jsdom no sabe leer un archivo como flujo.
+  vi.stubGlobal("CompressionStream", undefined);
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false }));
+  Element.prototype.scrollIntoView = () => undefined;
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  history.replaceState(null, "", "/");
+});
+
+const TANDAS = [raffle(4, -1200), raffle(5, 0), raffle(6, 1200)];
+
+describe("Comprobar con la noche a la vista", () => {
+  it("un comprobante con sus tandas hermanas dice qué tanda es: Tanda 2 de 3 de este evento", async () => {
+    await abrir({ consulta: "?noche=1", hermanas: ["4", "5", "6"], sellos: TANDAS });
+    await vi.waitFor(() => expect(noche().textContent).toContain("Tanda 2 de 3 de este evento"), { timeout: 20_000 });
+    expect(noche().hidden).toBe(false);
+    expect(noche().querySelectorAll("li.check.falta")).toHaveLength(0);
+    // Las tandas hermanas son del evento: no se cuentan como otros sorteos de la cuenta, y se dice que es una de ellas.
+    expect(noche().textContent).not.toContain("#4");
+    expect(noche().textContent).toContain(TEXTOS_DE_LA_NOCHE.es.nocheDeUnEvento?.replace("{n}", "3"));
+  });
+
+  it("la noche no cambia el color del veredicto: con un sorteo escondido de la misma cuenta, el mismo que sin la bandera", async () => {
+    const conEscondido = [...TANDAS, raffle(7, 2400)];
+    await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: conEscondido });
+    await vi.waitFor(conSellos, { timeout: 20_000 });
+    const sinLaBandera = clase();
+    expect(sinLaBandera).toMatch(/^verdict /);
+
+    vi.resetModules();
+    await abrir({ consulta: "?noche=1", hermanas: ["4", "5", "6"], sellos: conEscondido });
+    await vi.waitFor(() => expect(noche().textContent).toContain("#7"), { timeout: 20_000 });
+    expect(clase()).toBe(sinLaBandera);
+    // Lo de esa noche va sin color: en Comprobar nada dice que falta.
+    expect(noche().querySelectorAll("li.check.falta")).toHaveLength(0);
+  });
+
+  it("cambia de idioma con la página abierta y la noche pasa al inglés", async () => {
+    await abrir({ consulta: "?noche=1", hermanas: ["4", "5", "6"], sellos: TANDAS });
+    await vi.waitFor(() => expect(noche().textContent).toContain("Tanda 2 de 3 de este evento"), { timeout: 20_000 });
+    const { setLang } = await import("./idioma");
+    setLang("en");
+    await vi.waitFor(() => expect(noche().textContent).toContain("Draw 2 of 3 of this event"), { timeout: 20_000 });
+    expect(noche().textContent).toContain(TEXTOS_DE_LA_NOCHE.en.nocheTitulo);
+  });
+});
+
+describe("Comprobar sin la bandera", () => {
+  it("con un comprobante del historial que trae sus tandas, no lee el historial de ninguna cuenta ni pinta Esa noche", async () => {
+    await abrir({ consulta: "", hermanas: ["4", "5", "6"], delHistorial: true });
+    await vi.waitFor(() => expect(clase()).toMatch(/^verdict (ok|partial)$/), { timeout: 20_000 });
+    expect(aHorizon()).toEqual([]);
+    expect(noche().hidden).toBe(true);
+    expect(noche().innerHTML).toBe("");
+
+    // Con la bandera, el mismo comprobante sí lee el historial de la cuenta: la prueba ve esos pedidos cuando los hay.
+    vi.resetModules();
+    pedidos = [];
+    await abrir({ consulta: "?noche=1", hermanas: ["4", "5", "6"], delHistorial: true });
+    await vi.waitFor(() => expect(alHistorialDeCuentas().length).toBeGreaterThan(0), { timeout: 20_000 });
+    // Y el mismo vigía de arriba los ve: lo que mira sin la bandera es todo Horizon, no solo las cuentas.
+    expect(aHorizon().length).toBeGreaterThan(0);
+  });
+
+  it("dice qué tanda es solo con la bandera: sin ella, Esa noche queda escondida y vacía", async () => {
+    await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: TANDAS });
+    await vi.waitFor(conSellos, { timeout: 20_000 });
+    expect(noche().hidden).toBe(true);
+    expect(noche().innerHTML).toBe("");
+    expect(document.body.textContent).not.toContain("Tanda 2 de 3");
+    expect(aHorizon()).toEqual([]);
+  });
+});

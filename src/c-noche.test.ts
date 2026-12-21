@@ -1,0 +1,53 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * El enlace corto (`c.ts`) lleva a la página del evento o del comprobante con lo que la persona eligió en la dirección.
+ * La noche completa a la vista (`?noche=1`) también sigue: sin ella, quien la prende llegaría a la página de siempre sin
+ * saberlo. Sin el parámetro, la dirección de destino es la de siempre. Sin red: el servicio de enlaces cortos, la
+ * cabecera y la página son de mentira.
+ */
+
+vi.mock("./pagina", () => ({}));
+vi.mock("./version-nueva", () => ({}));
+vi.mock("./idioma", () => ({ onLangChange: () => undefined, texto: (k: string) => k }));
+vi.mock("./dom", () => ({
+  $: () => ({ style: {}, textContent: "", className: "", focus: () => undefined, addEventListener: () => undefined }),
+}));
+vi.mock("./enlace-corto", () => ({ abrir: async () => ({ ruta: "/evento.html#zABC" }), dejarLogoEntrante: () => undefined }));
+
+/** Abre el enlace corto con `search` en la dirección y devuelve a dónde manda. */
+async function destinoDe(search: string): Promise<string> {
+  vi.resetModules();
+  const destinos: string[] = [];
+  vi.stubGlobal("document", { body: { dataset: {} } });
+  vi.stubGlobal("location", {
+    pathname: "/c/Ab3dE6gH",
+    hash: "#clave",
+    search,
+    origin: "https://tinkazo.app",
+    replace: (u: string) => void destinos.push(u),
+  });
+  await import("./c");
+  await vi.waitFor(() => expect(destinos).toHaveLength(1));
+  return destinos[0] as string;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("el enlace corto y la noche completa a la vista", () => {
+  it("sin el parámetro, el destino es el de siempre", async () => {
+    expect(await destinoDe("")).toBe("/evento.html?o=short#zABC");
+    expect(await destinoDe("?lang=en&o=qr")).toBe("/evento.html?lang=en&o=qr#zABC");
+  });
+
+  it("con ?noche=1, la bandera llega a la página de destino", async () => {
+    expect(await destinoDe("?noche=1")).toBe("/evento.html?noche=1&o=short#zABC");
+    expect(await destinoDe("?lang=en&noche=1&o=qr")).toBe("/evento.html?lang=en&noche=1&o=qr#zABC");
+  });
+
+  it("con otro valor, la bandera no sigue", async () => {
+    expect(await destinoDe("?noche=0")).toBe("/evento.html?o=short#zABC");
+  });
+});

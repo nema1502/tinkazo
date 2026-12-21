@@ -11,6 +11,7 @@
  */
 
 import "../version-nueva";
+import { conNocheValida, type TandasDeLaNoche } from "./noche";
 
 /** Versión del formato. Sube si cambia la forma, no si cambia el contenido. */
 export const PROOF_VERSION = 2;
@@ -63,6 +64,13 @@ export interface Proof {
    * que entró a tiempo la apaga, y el ancla manda.
    */
   sinSello?: boolean;
+  /**
+   * Las tandas hermanas: los sellos del mismo evento, con el de este comprobante, en el orden en que se sellaron
+   * (`noche.ts`, protocolo §7.4). Va fuera de lo que se comprueba: no cambia la huella, la ronda ni quién gana. La
+   * página no le cree: busca en la red los sellos de esa cuenta esa noche y cuenta solo los que son suyos. Opcional:
+   * un comprobante sin ella se lee como siempre, y una página anterior la ignora.
+   */
+  noche?: TandasDeLaNoche;
 }
 
 /**
@@ -104,11 +112,11 @@ export function conHashesValidos<T extends { stx?: unknown; dtx?: unknown }>(x: 
 
 /**
  * Lo que un comprobante deja pasar al armarse o leerse: los hashes de transacción
- * bien formados (`conHashesValidos`) y la marca `sinSello` solo si es `true`
- * (`conMarcaValida`). Todo lo demás va tal cual.
+ * bien formados (`conHashesValidos`), la marca `sinSello` solo si es `true`
+ * (`conMarcaValida`) y las tandas hermanas limpias (`conNocheValida`). Todo lo demás va tal cual.
  */
-export function conCamposValidos<T extends { stx?: unknown; dtx?: unknown; sinSello?: unknown }>(x: T): T {
-  return conMarcaValida(conHashesValidos(x));
+export function conCamposValidos<T extends { stx?: unknown; dtx?: unknown; sinSello?: unknown; noche?: unknown }>(x: T): T {
+  return conNocheValida(conMarcaValida(conHashesValidos(x)));
 }
 
 const enc = new TextEncoder();

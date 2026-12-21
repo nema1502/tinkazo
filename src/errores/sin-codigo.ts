@@ -33,10 +33,12 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(ACOMPANA, `grabNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
   ...con(APARATO, `llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio cpNoSeCopio noCopio`),
-  ...con(VERIFICACION, `vTechSelloFallo`),
+  ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
   ...con(OTRO_SERVICIO, `modeSwitchFail espQrFallo jiErrRonda jiPNoSePudo jiPErrOtro standLlevarError monNoLeer canjeError eqSorteosNoLeidos eqPagosNoLeidos eqpErrGoogle cpoCmNoSalio`),
+  // La noche completa a la vista (#667): no pudo leer la red, y sale solo con `?noche=1`, debajo de un veredicto que ya dijo lo suyo.
+  ...con(OTRO_SERVICIO, `nocheSinMirar nocheTandaSinVerUna nocheTandaSinVer`),
   ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio`),
   ...con(RELECTURA, `inNoLeimos`),
 };

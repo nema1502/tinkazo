@@ -1,0 +1,5 @@
+/* La noche completa a la vista (src/noche-vista.ts). Va en su propia hoja, que solo baja con el código de la noche:
+   la hoja de todo el sitio la baja también la página del celular de quien se anota, que no la usa. */
+/* La línea de un sorteo que falta lleva su signo, no solo el borde amarillo. */
+.check.falta b::before { content: "! "; font-weight: 800; }
+.ev-noche .check b { overflow-wrap: anywhere; }

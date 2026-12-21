@@ -4,6 +4,7 @@ import { $ } from "./dom";
 import { onLangChange, texto as t } from "./idioma";
 import { abrir, dejarLogoEntrante, type Abierto } from "./enlace-corto";
 import { requestedMode } from "./modos/bandera";
+import { nocheALaVista } from "./noche-bandera";
 
 /**
  * La página de un enlace corto: `tinkazo.app/c/<id>#<clave>`. En Vercel la sirve
@@ -57,6 +58,9 @@ function preferencias(modo?: string | null): string {
   if (lang === "es" || lang === "en") sigue.set("lang", lang);
   if (tema === "light" || tema === "dark") sigue.set("theme", tema);
   if (modo) sigue.set("modo", modo);
+  // La noche completa a la vista (`?noche=1`) sigue también por el enlace corto: sin ella, quien la prende llegaría a
+  // la página de siempre sin saberlo. Sin el parámetro, la dirección queda como antes.
+  if (nocheALaVista(location.search)) sigue.set("noche", "1");
   const o = q.get("o");
   sigue.set("o", o === "qr" || o === "video" ? o : "short");
   return `?${sigue.toString()}`;

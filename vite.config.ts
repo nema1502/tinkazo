@@ -34,6 +34,7 @@ import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, l
 import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
+import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
 
 type Dict = Record<string, unknown>;
 
@@ -154,6 +155,9 @@ function textosPorPagina(): Plugin {
             if (typeof T.es[k] === "string" && typeof T.en[k] === "string") claves.add(k);
           }
         }
+        // Los textos de la noche completa a la vista no van en la página: bajan con su código, solo con `?noche=1`
+        // (`src/noche-textos.ts`). Sin la bandera, la página no los usa y no tiene que cargarlos.
+        for (const k of Object.keys(TEXTOS_DE_LA_NOCHE.es)) claves.delete(k);
         const elegir = (l: "es" | "en"): Dict => Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]]));
         // `<` escapado: el JSON va adentro de un <script> y nada puede cerrarlo.
         const json = JSON.stringify({ es: elegir("es"), en: elegir("en") }).replace(/</g, "\\u003c");
