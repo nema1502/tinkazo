@@ -49,6 +49,7 @@ import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn } from "../ingreso/tecla";
 import { alSalirDelMomento } from "./al-salir-del-momento";
+import { app } from "../state";
 import { claveDeLaSesionPropia, clavePersona, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio } from "../campana/invitada";
@@ -700,6 +701,13 @@ function modoConCuentaGuardada(): NetworkName | null {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEnLaPagina("mainnet") && hayIngresoPropioGuardado("mainnet")) return "mainnet";
   return hayCuentaGuardada("mainnet") ? "mainnet" : null;
 }
+
+/**
+ * El momento del sorteo para la caja de fondos: con el ingreso propio, el de su tecla (`src/ingreso/tecla.ts`). Sin esa bandera ese
+ * módulo no viaja en el armado, y el momento es el de la lista sellada, como en el resto de la página.
+ */
+const enElMomentoDelSorteo = (): boolean =>
+  import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto" ? enElMomento() : !!app.frozen;
 
 /** El navegador de una app, donde Google no deja entrar (src/navegador.ts). */
 export const enNavegadorDeApp = (): boolean => typeof navigator !== "undefined" && esDeApp(navigator.userAgent);
@@ -1672,7 +1680,7 @@ function renderFundBox(box: HTMLElement, address: string): void {
         // que termine. La respuesta al toque en el mismo botón no: es lo que la persona pidió, en una caja que ya estaba a la vista
         // (también la de último recurso, con la lista sellada), y un fallo deja volver a probar.
         const repintar = (): void => void refreshFunds();
-        const repintarCuandoSePueda = (): void => void (enElMomento() ? alSalirDelMomento(enElMomento, repintar) : repintar());
+        const repintarCuandoSePueda = (): void => void (enElMomentoDelSorteo() ? alSalirDelMomento(enElMomentoDelSorteo, repintar) : repintar());
         if (!get.isConnected) {
           repintarCuandoSePueda();
           return;
