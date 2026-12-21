@@ -723,12 +723,12 @@ describe("caso 4: sin saldo", () => {
     await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS + 1);
     await vi.waitFor(() => expect(boton().textContent).toBe("Cargar saldo de prueba"));
     expect(boton().disabled).toBe(false);
-    expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar un minuto.");
+    expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar unos minutos.");
     // El toque contesta enseguida que sigue en camino, sin otra carga encima de la primera.
     r.alApretarSellar();
     await vi.advanceTimersByTimeAsync(100);
     await vi.waitFor(() => expect(boton().textContent).toBe("Cargar saldo de prueba"));
-    expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar un minuto.");
+    expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar unos minutos.");
     expect(h.fund).toHaveBeenCalledTimes(1);
   });
 
@@ -746,7 +746,7 @@ describe("caso 4: sin saldo", () => {
     await vi.advanceTimersByTimeAsync(900);
     await vi.waitFor(() => expect(h.fund).toHaveBeenCalledTimes(1));
     await vi.advanceTimersByTimeAsync(11_000);
-    await vi.waitFor(() => expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar un minuto."));
+    await vi.waitFor(() => expect(frase()).toBe("Tu cuenta no tiene saldo para sellar. La carga sigue en camino. Puede tardar unos minutos."));
     expect(boton().textContent).toBe("Cargar saldo de prueba");
     // Dos minutos más: se mira cada pocos segundos, y nunca se carga otra.
     await vi.advanceTimersByTimeAsync(120_000);
@@ -890,7 +890,7 @@ describe("caso 4: sin saldo", () => {
     await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS + 2_000);
     // El aviso no se apaga mientras la carga viene: dice que falta saldo, y que la carga está en camino.
     const aviso = "A tu cuenta le falta saldo de prueba para guardar el sorteo. Cargalo antes de sellar.";
-    await vi.waitFor(() => expect(frase()).toBe(`${aviso} La carga sigue en camino. Puede tardar un minuto.`));
+    await vi.waitFor(() => expect(frase()).toBe(`${aviso} La carga sigue en camino. Puede tardar unos minutos.`));
     return { ...partes, soltar: () => soltar() };
   };
 
@@ -923,7 +923,7 @@ describe("caso 4: sin saldo", () => {
     await conLaCargaQueSigue();
     caja().botones().find((b) => b.textContent === "Cargar saldo de prueba")?.click();
     await vi.advanceTimersByTimeAsync(100);
-    await vi.waitFor(() => expect(frase()).toContain("La carga sigue en camino. Puede tardar un minuto."));
+    await vi.waitFor(() => expect(frase()).toContain("La carga sigue en camino. Puede tardar unos minutos."));
     expect(h.fund).toHaveBeenCalledTimes(1);
   });
 
@@ -939,7 +939,7 @@ describe("caso 4: sin saldo", () => {
     await vi.waitFor(() => expect(caja().botones().map((b) => b.textContent)).toEqual(["Cargar saldo de prueba"]));
     caja().botones()[0]?.click();
     await vi.advanceTimersByTimeAsync(11_000);
-    await vi.waitFor(() => expect(frase()).toContain("La carga sigue en camino. Puede tardar un minuto."));
+    await vi.waitFor(() => expect(frase()).toContain("La carga sigue en camino. Puede tardar unos minutos."));
     expect(frase()).not.toContain("Ya se cargó");
     expect(caja().botones().map((b) => b.textContent)).toEqual(["Cargar saldo de prueba"]);
     expect(h.fund).toHaveBeenCalledTimes(1);

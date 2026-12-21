@@ -1657,7 +1657,8 @@ function renderFundBox(box: HTMLElement, address: string): void {
           r = await recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false));
           const fin = r === "en-camino" ? recargasDePrueba.final(address) : null;
           if (fin) {
-            if (!enElMomento()) get.textContent = t("fundStill");
+            // La respuesta a su propio toque, en el mismo botón de una caja que ya estaba a la vista: se dice siempre.
+            get.textContent = t("fundStill");
             let reloj: ReturnType<typeof setTimeout> | undefined;
             const tope = new Promise<"en-camino">((listo) => (reloj = setTimeout(() => listo("en-camino"), TOPE_DE_LA_RECARGA_MS)));
             r = await Promise.race([fin, tope]);
@@ -1667,10 +1668,13 @@ function renderFundBox(box: HTMLElement, address: string): void {
           r = "no-se-pudo";
         }
         cargandoDesdeLaCaja.delete(address);
-        // Desde el toque de Sellar no se pinta nada nuevo (docs/ux.md, principio 9): la caja queda como estaba, y se vuelve a pintar
-        // con lo de ahora apenas termina el momento, para que no quede en Cargando y apagada.
-        if (enElMomento()) {
-          alSalirDelMomento(enElMomento, () => void refreshFunds());
+        // Volver a pintar la caja entera es algo nuevo en pantalla: dentro del momento del sorteo (docs/ux.md, principio 9) espera a
+        // que termine. La respuesta al toque en el mismo botón no: es lo que la persona pidió, en una caja que ya estaba a la vista
+        // (también la de último recurso, con la lista sellada), y un fallo deja volver a probar.
+        const repintar = (): void => void refreshFunds();
+        const repintarCuandoSePueda = (): void => void (enElMomento() ? alSalirDelMomento(enElMomento, repintar) : repintar());
+        if (!get.isConnected) {
+          repintarCuandoSePueda();
           return;
         }
         const enCamino = r === "en-camino";
@@ -1679,12 +1683,7 @@ function renderFundBox(box: HTMLElement, address: string): void {
         get.textContent = t(enCamino ? "fundStill" : cargada ? "fundDone" : "fundFailed");
         // Si todavía no se ve, se mira más tarde. Si para entonces no llegó, la caja vuelve con su botón, y tocarlo solo lee el
         // saldo mientras la carga pueda llegar. En el momento del sorteo no se vuelve a pintar.
-        if (cargada || enCamino) {
-          const repintar = (): void => void refreshFunds();
-          setTimeout(() => (enElMomento() ? alSalirDelMomento(enElMomento, repintar) : repintar()), enCamino ? 10_000 : 2500);
-        }
-        // Si la caja se volvió a pintar mientras tanto, este botón ya no está: se pinta de nuevo con lo de ahora.
-        else if (!get.isConnected) void refreshFunds();
+        if (cargada || enCamino) setTimeout(repintarCuandoSePueda, enCamino ? 10_000 : 2500);
       })();
     });
     // La caja se volvió a pintar con una carga en camino: el botón sigue apagado y diciendo que carga.
