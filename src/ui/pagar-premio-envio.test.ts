@@ -117,10 +117,13 @@ describe("el total que se muestra es el que se pide armar", () => {
   it("con el contador: lo que se elige más el costo es el total dicho y lo que sale de la cuenta", async () => {
     const dep = armar("100.0000000");
     const caja = abrir(dep, "Una polera");
-    await vi.waitFor(() => expect(explica(caja)).toContain("en total"));
+    // Sin monto en el premio el contador arranca sin valor: el primer toque elige un dólar.
+    await vi.waitFor(() => expect(explica(caja)).toContain("Elegí cuánto"));
     const mas = botonCon(caja, "Un dólar más");
     mas.click();
     mas.click();
+    mas.click();
+    await vi.waitFor(() => expect(explica(caja)).toContain("en total"));
     const dicho = totalDicho(explica(caja));
     expect(dicho).toBe(35_000_000n);
     botonCon(caja, "Pagar").click();

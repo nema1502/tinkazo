@@ -457,6 +457,12 @@ const lista = async (caja: HTMLElement): Promise<void> => {
   await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toMatch(/Pagás a|en camino|menor a 1 dólar/));
   await vi.waitFor(() => expect(texto(caja, ".gan-explica") + falta(caja)).toMatch(/Te quedan|Te faltan|en camino|menor a 1 dólar/));
 };
+/** Espera a que el formulario se arme sin un monto elegido y lea el saldo de la cuenta que paga sola. */
+const listaSinElegir = async (caja: HTMLElement, dep: Armado): Promise<void> => {
+  await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toMatch(/Elegí cuánto/));
+  await vi.waitFor(() => expect(dep.saldo).toHaveBeenCalled());
+  await vaciar();
+};
 
 describe("sin la cuenta que paga sola", () => {
   it("la pantalla es la de siempre: el campo del monto, Firmar y pagar, y nada de botones de monto ni de otra billetera", async () => {
@@ -584,24 +590,61 @@ describe("con un monto claro en el texto del premio", () => {
 describe("sin un monto claro en el texto del premio", () => {
   const sinMonto = { premio: "Una polera" };
 
-  it("se elige con un contador que arranca en un dólar, sin campo para escribir", async () => {
-    const { caja } = abrir(armar(), sinMonto);
-    await lista(caja);
+  it("se elige con un contador que arranca sin valor y con Pagar apagado, sin campo para escribir", async () => {
+    const dep = armar();
+    const { caja } = abrir(dep, sinMonto);
+    await listaSinElegir(caja, dep);
     expect(visible(q(caja, ".gan-contador"))).toBe(true);
-    expect(contador(caja)).toBe("1,00 dólares digitales");
+    expect(contador(caja)).toBe("Sin elegir");
+    expect(texto(caja, ".gan-explica")).toBe("Elegí cuánto le pagás a Equipo Cohete. El envío cuesta 0,50.");
     expect(visible(q(caja, ".gan-monto-grande"))).toBe(false);
     expect(visible(botonCon(caja, "Otro monto"))).toBe(false);
-    expect(botonCon(caja, "Un dólar menos")).toBeDefined();
-    expect(botonCon(caja, "Un dólar más")).toBeDefined();
+    expect(botonCon(caja, "Un dólar menos")?.disabled).toBe(true);
+    expect(botonCon(caja, "Un dólar más")?.disabled).toBe(false);
+    expect(principal(caja).disabled).toBe(true);
     expect(caja.querySelectorAll("input")).toHaveLength(1);
+  });
+
+  it("sin un monto elegido, un Enter o la otra billetera no arman ni pagan nada", async () => {
+    const dep = armar();
+    const { caja, form } = abrir(dep, sinMonto);
+    await listaSinElegir(caja, dep);
+    enviar(form);
+    await vi.waitFor(() => expect(mensaje(caja)).toBe("Primero elegí cuánto pagar."));
+    q<HTMLInputElement>(caja, "details.gan-otra input").value = PAGA;
+    q<HTMLButtonElement>(caja, "details.gan-otra button").click();
+    await vaciar();
+    expect(dep.buscar).not.toHaveBeenCalled();
+    expect(dep.preparar).not.toHaveBeenCalled();
+    expect(dep.pagar).not.toHaveBeenCalled();
+  });
+
+  it("un premio con dos números, como Hackathon 2026: 500 USDC, no arranca en un dólar listo para pagar", async () => {
+    const dep = armar();
+    const { caja } = abrir(dep, { premio: "Hackathon 2026: 500 USDC" });
+    await listaSinElegir(caja, dep);
+    expect(contador(caja)).toBe("Sin elegir");
+    expect(principal(caja).disabled).toBe(true);
+  });
+
+  it("el primer toque elige un dólar y recién ahí se puede pagar", async () => {
+    const dep = armar();
+    const { caja } = abrir(dep, sinMonto);
+    await listaSinElegir(caja, dep);
+    (botonCon(caja, "Un dólar más") as HTMLButtonElement).click();
+    expect(contador(caja)).toBe("1,00 dólares digitales");
+    expect(principal(caja).disabled).toBe(false);
+    expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete, más 0,50 del envío: 1,50 en total. Te quedan 98,50 dólares digitales.");
   });
 
   it("sube y baja de a un dólar, nunca menos de uno, y paga lo que se ve", async () => {
     const dep = armar();
     const { caja, form } = abrir(dep, sinMonto);
-    await lista(caja);
+    await listaSinElegir(caja, dep);
     const menos = botonCon(caja, "Un dólar menos") as HTMLButtonElement;
     const mas = botonCon(caja, "Un dólar más") as HTMLButtonElement;
+    expect(menos.disabled).toBe(true);
+    mas.click();
     expect(menos.disabled).toBe(true);
     mas.click();
     mas.click();
@@ -621,7 +664,7 @@ describe("sin un monto claro en el texto del premio", () => {
   it("no pasa de lo que alcanza con el costo: con 3 dólares, el último es 2,50, y el total son los 3", async () => {
     const dep = armar({ saldo: dolares(3) });
     const { caja, form } = abrir(dep, sinMonto);
-    await lista(caja);
+    await listaSinElegir(caja, dep);
     const mas = botonCon(caja, "Un dólar más") as HTMLButtonElement;
     mas.click();
     mas.click();
@@ -637,7 +680,7 @@ describe("sin un monto claro en el texto del premio", () => {
   it("con menos de un dólar más el costo en la cuenta, el contador queda en un dólar y dice cuánto falta", async () => {
     const { caja } = abrir(armar({ saldo: dolares(0.4) }), sinMonto);
     await vi.waitFor(() => expect(falta(caja)).toBe("Con el envío son 1,50. Te faltan 1,10 dólares digitales. Tenés 0,40."));
-    expect(contador(caja)).toBe("1,00 dólares digitales");
+    expect(contador(caja)).toBe("Sin elegir");
     expect((botonCon(caja, "Un dólar más") as HTMLButtonElement).disabled).toBe(true);
     expect((botonCon(caja, "Un dólar menos") as HTMLButtonElement).disabled).toBe(true);
     expect(visible(principal(caja))).toBe(false);
@@ -658,16 +701,18 @@ describe("con un premio por lugar", () => {
   });
 
   it("si su lugar no trae un monto, no hay monto fijo: se elige con el contador", async () => {
-    const { caja } = abrir(armar(), { premio: "1.er premio: 50 USDC, 2.º premio: 20 USDC, 3.er premio: Una polera" });
-    await lista(caja);
+    const dep = armar();
+    const { caja } = abrir(dep, { premio: "1.er premio: 50 USDC, 2.º premio: 20 USDC, 3.er premio: Una polera" });
+    await listaSinElegir(caja, dep);
     expect(visible(q(caja, ".gan-contador"))).toBe(true);
-    expect(contador(caja)).toBe("1,00 dólares digitales");
+    expect(contador(caja)).toBe("Sin elegir");
     expect(visible(q(caja, ".gan-monto-grande"))).toBe(false);
   });
 
   it("si su lugar quedó sin premio, tampoco toma el monto de otro lugar", async () => {
-    const { caja } = abrir(armar(), { premio: "1.er premio: 50 USDC, 2.º premio: 20 USDC" });
-    await lista(caja);
+    const dep = armar();
+    const { caja } = abrir(dep, { premio: "1.er premio: 50 USDC, 2.º premio: 20 USDC" });
+    await listaSinElegir(caja, dep);
     expect(visible(q(caja, ".gan-contador"))).toBe(true);
     expect(visible(q(caja, ".gan-monto-grande"))).toBe(false);
   });
@@ -798,8 +843,10 @@ describe("el saldo y lo que falta", () => {
   it("con un saldo que no es de dólares enteros, el contador llega justo a lo que alcanza con el costo y paga exactamente eso", async () => {
     const dep = armar({ saldo: dolares(2.75) });
     const { caja, form } = abrir(dep, { premio: "Una polera" });
-    await lista(caja);
+    await listaSinElegir(caja, dep);
     const mas = botonCon(caja, "Un dólar más") as HTMLButtonElement;
+    // El primer toque elige un dólar, y los otros dos llegan a lo que alcanza.
+    mas.click();
     mas.click();
     mas.click();
     expect(contador(caja)).toBe("2,25 dólares digitales");

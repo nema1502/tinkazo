@@ -146,6 +146,14 @@ describe("el monto del pago", () => {
     expect(montoDePago("0,25")).toBe("0.2500000");
   });
 
+  it("un grupo de tres cifras es un decimal, como siempre: así llegan las órdenes del servidor", () => {
+    // El filtro de miles va solo en el campo de Pagar premio (`pagarUnPremio`): acá pasan también los montos del servidor.
+    expect(montoDePago("0.125")).toBe("0.1250000");
+    expect(montoDePago("0,500")).toBe("0.5000000");
+    expect(montoDePago("4.000")).toBe("4.0000000");
+    expect(montoDePago("12.345")).toBe("12.3450000");
+  });
+
   it("no acepta cero, negativos, más de siete decimales, letras, miles ni vacío", () => {
     for (const malo of ["0", "0.0", "0.0000000", "-5", "0.00000001", "50 USDC", "1e3", "1,000.50", "1.2.3", "", "   ", ".5", "5.", "abc", "+5"]) {
       expect(montoDePago(malo), malo).toBeNull();
@@ -184,6 +192,13 @@ describe("el monto del pago", () => {
     expect(montoDelPremio("Entrada 2026")).toBeNull();
     expect(montoDelPremio("Un USDCoin")).toBeNull();
     expect(montoDelPremio("")).toBeNull();
+  });
+
+  it("la lectura amplia ve plata aunque el número sea dudoso: sirve para el aviso, no para proponer", () => {
+    // Lo que se propone en el campo sigue la regla estricta de `montoPropuestoDelPremio` (pagar-premio.test.ts).
+    for (const premio of ["2 500 USD", "1'500 USD", "USD 1.000", "USD 50k", "$1k", "USD 1 mil", "30,20,10 USD", "1.250,00 USD"]) {
+      expect(montoDelPremio(premio), premio).not.toBeNull();
+    }
   });
 });
 
