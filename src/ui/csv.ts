@@ -589,6 +589,30 @@ export function dropListHeader(text: string): { text: string; header: string | n
 }
 
 /**
+ * ¿Esta tabla es una de nombre y cuántas veces, plausible? Dos columnas, nada que se haya tenido que saltear y en la segunda
+ * solo enteros de 1 en adelante. Puede ser cuántas participaciones tiene cada persona (o la edad, o la mesa: por eso
+ * entra al cuadro como Nombre, n y la pregunta de debajo del cuadro decide).
+ */
+function tablaDeParticipaciones(t: Table): boolean {
+  if (t.columns.length !== 2 || t.skipped.length > 0 || t.rows.length < 2) return false;
+  return t.rows.every((r) => {
+    const cuantas = (r[1] ?? "").trim();
+    const n = Number(cuantas);
+    return (r[0] ?? "").trim().length >= 2 && /^\d+$/.test(cuantas) && n >= 1;
+  });
+}
+
+/**
+ * El texto con que una tabla de nombre y cuántas veces entra al cuadro sin pasar por la ventana de importar (Ana, 3), o `null`
+ * si la tabla no es de esas. Lo usan la carga de un archivo (`loadFile`) y Rearmar un comprobante (`rebuild.ts`), que
+ * tiene que volver a armar la lista por el mismo camino.
+ */
+export function textoDeParticipaciones(t: Table): string | null {
+  if (!tablaDeParticipaciones(t)) return null;
+  return t.rows.map((r) => `${cleanName(r[0] ?? "")}, ${(r[1] ?? "").trim()}`).join("\n");
+}
+
+/**
  * El número o la viñeta con que empieza una línea de una lista para anotarse:
  * "1. ", "1.-", "1)", "(1)", "1º", "1 ", "1️⃣", "🔟", "• ", "- ". Un guion o
  * un asterisco cuentan solo con un espacio después: "*Ana*" es negrita de

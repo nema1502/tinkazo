@@ -117,6 +117,17 @@ describe("la línea de debajo del premio", () => {
     expect(campo().hasAttribute("aria-describedby")).toBe(false);
   });
 
+  it("suma su línea a lo que ya describe el campo y, al irse, saca solo la suya", async () => {
+    await montar();
+    // Otra descripción del mismo campo, como la cuenta de letras que sobran de premios.ts.
+    campo().setAttribute("aria-describedby", "otra-ayuda");
+    escribir("Torta, 70012345");
+    esperar();
+    expect(campo().getAttribute("aria-describedby")?.split(" ").sort()).toEqual(["otra-ayuda", "prize-publico-1"]);
+    escribir("Torta");
+    expect(campo().getAttribute("aria-describedby")).toBe("otra-ayuda");
+  });
+
   it("con varios lugares sale debajo del que lo trae, y una sola", async () => {
     await montar(3);
     escribir("Torta");

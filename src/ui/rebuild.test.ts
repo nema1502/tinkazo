@@ -1,13 +1,28 @@
-import { describe, expect, it } from "vitest";
-import { rearmar } from "./rebuild";
+import { describe, expect, it, vi } from "vitest";
+import { motivoTexto, nombresParaMostrar, rearmar } from "./rebuild";
+import { getLang, T } from "../i18n";
+import { ajustarAlTope, repartir } from "../participaciones";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/drand";
 import { decodeProof } from "../protocol/proof";
 import { network } from "../stellar/config";
 import type { Entry } from "./history";
 
+// Rearmar arma la lista de una planilla como la ventana de importar (`importer.ts`). Esa ventana dibuja las caras con
+// `avatar`, de un módulo que lee la dirección de la página al cargarse, y acá no hay página.
+vi.mock("../state", () => ({ avatar: () => "" }));
+
 const LISTA = "María Quispe\nJorge Mamani\nLucía Flores";
 const BASE = "https://tinkazo.app";
+
+/** Una planilla como la de Luma: todos los inscritos, con el estado y la hora de entrada de los que fueron. */
+const LUMA =
+  "name,email,approval_status,checked_in_at\n" +
+  "María Quispe,maria@example.org,approved,2026-12-01T19:05:00Z\n" +
+  "Jorge Mamani,jorge@example.org,approved,2026-12-01T19:10:00Z\n" +
+  "Ana Vargas,ana@example.org,approved,\n" +
+  "Lucía Flores,lucia@example.org,approved,2026-12-01T19:20:00Z\n" +
+  "Diego Rojas,diego@example.org,declined,";
 
 const fila = (over: Partial<Entry> = {}): Entry => ({
   id: "7",
@@ -79,6 +94,200 @@ describe("rearmar el comprobante", () => {
   });
 });
 
+describe("rearmar el comprobante con un archivo elegido", () => {
+  it("un CSV con encabezado y una columna de nombres coincide con lo sellado", async () => {
+    const csv = "Nombre\nMaría Quispe\nJorge Mamani\nLucía Flores";
+    const r = await rearmar(fila(), csv, BASE, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(canonicalList(LISTA));
+  });
+
+  it("un CSV de tres columnas con el nombre en la segunda coincide con lo sellado", async () => {
+    const csv =
+      "Correo,Nombre,Estado\n" +
+      "ana@example.org,María Quispe,ok\n" +
+      "jorge@example.org,Jorge Mamani,ok\n" +
+      "lucia@example.org,Lucía Flores,ok";
+    const r = await rearmar(fila(), csv, BASE, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(canonicalList(LISTA));
+  });
+
+  it("una lista numerada de WhatsApp coincide con lo sellado", async () => {
+    const wa = "1. María Quispe\n2. Jorge Mamani\n3. Lucía Flores";
+    const r = await rearmar(fila(), wa, BASE, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(canonicalList(LISTA));
+  });
+
+  it("pegado, el mismo CSV con encabezado coincide: la herramienta también le saca el encabezado a lo pegado", async () => {
+    const csv = "Nombre\nMaría Quispe\nJorge Mamani\nLucía Flores";
+    const r = await rearmar(fila(), csv, BASE);
+    expect(r.ok).toBe(true);
+  });
+
+  it("pegada, una lista numerada de WhatsApp coincide: pasa por la misma limpieza que lo pegado en la herramienta", async () => {
+    const r = await rearmar(fila(), "1. María Quispe\n2. Jorge Mamani\n3. Lucía Flores", BASE);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(canonicalList(LISTA));
+  });
+});
+
+describe("rearmar una lista con varias participaciones por persona", () => {
+  /** La fila de un sorteo sellado después de tocar Sí, usarlos con ese texto en el cuadro. */
+  const selladaConSi = (cuadro: string): Entry => {
+    const lista = canonicalList(repartir(ajustarAlTope(cuadro)) as string);
+    return fila({ listHash: bytesToHex(listHash(lista)), count: lista.length });
+  };
+
+  it("una planilla Nombre, cuántas sellada con Sí, usarlos se rearma eligiendo el mismo archivo", async () => {
+    const entry = selladaConSi("Ana Quispe, 3\nBeto Rojas, 2");
+    expect(entry.count).toBe(5);
+    const r = await rearmar(entry, "Nombre,Cuántas\nAna Quispe,3\nBeto Rojas,2", BASE, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toContain("Ana Quispe (2/3)");
+  });
+
+  it("con un número mayor que el máximo por persona, lo corta igual que la herramienta", async () => {
+    const entry = selladaConSi("Ana Quispe, 12\nBeto Rojas, 2");
+    expect(entry.count).toBe(12);
+    const r = await rearmar(entry, "Nombre,Cuántas\nAna Quispe,12\nBeto Rojas,2", BASE, true);
+    expect(r.ok).toBe(true);
+  });
+
+  it("pegada, la misma lista con sus números también se rearma", async () => {
+    const r = await rearmar(selladaConSi("Ana Quispe, 3\nBeto Rojas, 2"), "Ana Quispe, 3\nBeto Rojas, 2", BASE);
+    expect(r.ok).toBe(true);
+  });
+
+  it("si se dijo que no a usar los números, sigue encontrando la lista de un nombre por persona", async () => {
+    const lista = canonicalList("Ana Quispe\nBeto Rojas");
+    const entry = fila({ listHash: bytesToHex(listHash(lista)), count: 2 });
+    const r = await rearmar(entry, "Nombre,Cuántas\nAna Quispe,3\nBeto Rojas,2", BASE, true);
+    expect(r.ok).toBe(true);
+  });
+});
+
+describe("rearmar con la planilla de un evento", () => {
+  /** La fila de un sorteo que se selló con estos nombres. */
+  const selladaCon = (nombres: string): Entry => {
+    const lista = canonicalList(nombres);
+    return fila({ listHash: bytesToHex(listHash(lista)), count: lista.length });
+  };
+
+  it("con los que asistieron, como la propone de entrada la ventana de importar, coincide con lo sellado", async () => {
+    const r = await rearmar(fila(), LUMA, BASE, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(canonicalList(LISTA));
+  });
+
+  it("si quien selló eligió a todos los aprobados, también la encuentra", async () => {
+    const r = await rearmar(selladaCon("María Quispe\nJorge Mamani\nAna Vargas\nLucía Flores"), LUMA, BASE, true);
+    expect(r.ok).toBe(true);
+  });
+
+  it("si quien selló apagó el arreglo de mayúsculas, también la encuentra", async () => {
+    const minusculas = LUMA.replace("María Quispe", "maría quispe").replace("Jorge Mamani", "jorge mamani");
+    const r = await rearmar(selladaCon("maría quispe\njorge mamani\nLucía Flores"), minusculas, BASE, true);
+    expect(r.ok).toBe(true);
+  });
+
+  it("con otra lista de la misma cantidad avisa que no es la sellada, sin contar los renglones de la planilla", async () => {
+    const r = await rearmar(selladaCon("Ana Vargas\nDiego Rojas\nLucía Flores"), LUMA, BASE, true);
+    expect(r).toEqual({ ok: false, motivo: "huella" });
+  });
+
+  it("si en la ventana se dijo que dos con el mismo nombre son personas distintas, también la encuentra", async () => {
+    const conDos =
+      `${LUMA}\nDiego Rojas,otro@example.org,approved,2026-12-01T19:30:00Z\n` +
+      "Diego Rojas,diego2@example.org,approved,2026-12-01T19:31:00Z";
+    const r = await rearmar(selladaCon(`${LISTA}\nDiego Rojas\nDiego Rojas (2)`), conDos, BASE, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toContain("Diego Rojas (2)");
+  });
+
+  it("si se numeraron solo unos repetidos y otros no, también la encuentra", async () => {
+    const repetidos =
+      "name,email\nAna Vargas,a1@example.org\nAna Vargas,a2@example.org\nLuis Mamani,l1@example.org\nLuis Mamani,l2@example.org\n" +
+      "Rosa Choque,r@example.org";
+    const r = await rearmar(selladaCon("Ana Vargas\nAna Vargas (2)\nLuis Mamani\nRosa Choque"), repetidos, BASE, true);
+    expect(r.ok).toBe(true);
+  });
+
+  it("si en la ventana se eligió un filtro de Otro, por el tipo de entrada, también la encuentra", async () => {
+    const entradas =
+      "name,ticket_name\nMaría Quispe,General\nAna Vargas,VIP\nJorge Mamani,General\nDiego Rojas,VIP\nLucía Flores,General\n" +
+      "Rosa Choque,Prensa";
+    const r = await rearmar(fila(), entradas, BASE, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(canonicalList(LISTA));
+  });
+
+  it("el cuadro muestra solo los nombres que se prueban primero, sin los correos de la planilla", () => {
+    const mostrado = nombresParaMostrar(LUMA, 3);
+    expect(mostrado).toBe(canonicalList(LISTA).join("\n"));
+    expect(mostrado).not.toContain("@");
+  });
+
+  it("con una planilla ancha y grande que no es la sellada, cede el hilo y dice que está buscando antes de avisar", async () => {
+    const columnas = Array.from({ length: 15 }, (_, c) => `col_${c}`);
+    const filas = Array.from({ length: 300 }, (_, i) => [`Persona ${i}`, ...columnas.slice(1).map((_, c) => `v${(i + c) % 3}`)].join(","));
+    const planilla = [["name", ...columnas.slice(1)].join(","), ...filas].join("\n");
+    // El reloj avanza solo con cada consulta: la búsqueda cede por tiempo, y así cede siempre igual, sin depender de la máquina.
+    let reloj = 0;
+    const ahora = vi.spyOn(performance, "now").mockImplementation(() => (reloj += 10));
+    try {
+      // Una tarea anotada antes de buscar: solo corre si la búsqueda le devuelve el hilo a la página antes de terminar.
+      let corrio = false;
+      setTimeout(() => {
+        corrio = true;
+      }, 0);
+      const enElAviso: boolean[] = [];
+      const r = await rearmar(selladaCon(siete()), planilla, BASE, true, () => enElAviso.push(corrio));
+      expect(r.ok).toBe(false);
+      // Dijo que está buscando una sola vez, antes de ceder, y cedió antes de terminar.
+      expect(enElAviso).toEqual([false]);
+      expect(corrio).toBe(true);
+    } finally {
+      ahora.mockRestore();
+    }
+  });
+
+  it("si se cancela, deja de buscar en ese momento y no avisa nada", async () => {
+    let preguntas = 0;
+    const r = await rearmar(selladaCon(siete()), LUMA, BASE, true, undefined, () => ++preguntas >= 3);
+    expect(r).toEqual({ ok: false, motivo: "cancelado" });
+    expect(preguntas).toBe(3);
+  });
+
+  it("con más repetidos de los que se prueban, no dice que la lista es otra: dice que no se pudo comprobar", async () => {
+    const nombres = ["Ana Vargas", "Beto Rojas", "Carla Flores", "Diego Mamani", "Eva Choque"];
+    const planilla = ["name,email", ...nombres.flatMap((n, i) => [`${n},a${i}@example.org`, `${n},b${i}@example.org`])].join("\n");
+    // En la ventana se dijo que cuatro de los cinco repetidos son personas distintas.
+    const sellada = nombres.flatMap((n, i) => (i < 4 ? [n, `${n} (2)`] : [n])).join("\n");
+    const r = await rearmar(selladaCon(sellada), planilla, BASE, true);
+    expect(r).toEqual({ ok: false, motivo: "sinComprobar" });
+  });
+
+  /** Siete nombres que no están en ninguna planilla de las pruebas. */
+  const siete = (): string => "Uno Uno\nDos Dos\nTres Tres\nCuatro Cuatro\nCinco Cinco\nSeis Seis\nSiete Siete";
+
+  it("si ninguna forma coincide, el aviso dice los nombres de la más cercana y no los renglones con el encabezado", async () => {
+    const siete = "María Quispe\nJorge Mamani\nAna Vargas\nLucía Flores\nDiego Rojas\nRosa Choque\nLuis Condori";
+    const r = await rearmar(selladaCon(siete), LUMA, BASE, true);
+    // La planilla tiene seis renglones con el encabezado, pero cinco personas.
+    expect(r).toEqual({ ok: false, motivo: "cantidad", cuantos: 5 });
+  });
+});
+
 describe("rearmar el comprobante de un sorteo que está en un contrato anterior", () => {
   const ANTERIOR = "CD2SSHBU37BSPCLNB2XMOGRL3CLUAURIJAJSG2CZVFZRDTURSIDARENH";
 
@@ -99,5 +308,21 @@ describe("rearmar el comprobante de un sorteo que está en un contrato anterior"
     const proof = await decodeProof(r.url.slice(r.url.indexOf("#")));
     expect(proof.contract).toBe(network.contractId);
     expect(proof.id).toBe("7");
+  });
+});
+
+describe("el aviso de cuántos nombres tiene la lista", () => {
+  it("dice nombre en singular cuando es uno, en los dos idiomas", () => {
+    expect(T.es.histRebuildCount(1, 3)).toBe("Esa lista tiene 1 nombre y ese sorteo tenía 3.");
+    expect(T.es.histRebuildCount(4, 1)).toBe("Esa lista tiene 4 nombres y ese sorteo tenía 1.");
+    expect(T.en.histRebuildCount(1, 3)).toBe("That list has 1 name and that draw had 3.");
+    expect(T.en.histRebuildCount(4, 1)).toBe("That list has 4 names and that draw had 1.");
+  });
+
+  it("la pantalla usa ese aviso, y el de no poder comprobar la lista", () => {
+    const L = T[getLang()];
+    expect(motivoTexto({ ok: false, motivo: "cantidad", cuantos: 1 }, 3)).toBe(L.histRebuildCount(1, 3));
+    expect(motivoTexto({ ok: false, motivo: "sinComprobar" }, 3)).toBe(L.histRebuildNoSe);
+    expect(motivoTexto({ ok: false, motivo: "cancelado" }, 3)).toBe("");
   });
 });

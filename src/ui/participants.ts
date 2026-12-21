@@ -5,7 +5,7 @@ import { enEnsayo, enPractica, enStand, sinGrabar } from "../ensayo-modo";
 import { canonicalList } from "../protocol/canonical";
 import { MAX_WINNERS } from "../protocol/select";
 import { type Dict, T, getLang, onLangChange, t } from "../i18n";
-import { type Table, cleanName, decodeText, dropListHeader, parseTable, quitarNumeracion } from "./csv";
+import { decodeText, dropListHeader, parseTable, quitarNumeracion, textoDeParticipaciones } from "./csv";
 import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresIguales, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
 import { amigoRepetidoEnElCuadro } from "./turnos";
 import { comasPorJuntar } from "../comas";
@@ -19,7 +19,7 @@ import { mirarPremioPronto } from "./premio-publico";
 import { isTurnOrder } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { modesVisible, modoVigente, recordarModo } from "../modos/bandera";
-import { TOPE_POR_PERSONA, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
+import { TOPE_POR_PERSONA, ajustarAlTope, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
 import { CAMPANA_FIJA, bloquearGanadores, fijoPorCampana, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
 import { AVISO_ALCANZAN, anotarLaCuenta, claveDeLoQueFalta, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoTurnos, seguirLaLista } from "./turnos";
@@ -746,21 +746,6 @@ function contarLista(): void {
  *
  * `fileName` vacío es texto pegado.
  */
-/**
- * ¿Esta tabla es un «Nombre, cuántas» plausible? Dos columnas, nada que se haya tenido que saltear y en la segunda
- * solo enteros de 1 en adelante. Puede ser cuántas participaciones tiene cada persona (o la edad, o la mesa: por eso
- * entra al cuadro como «Nombre, n» y la pregunta de debajo del cuadro decide). Sin los modos a la vista, no se
- * mira: la ventana de importar, como siempre.
- */
-function tablaDeParticipaciones(t: Table): boolean {
-  if (t.columns.length !== 2 || t.skipped.length > 0 || t.rows.length < 2) return false;
-  return t.rows.every((r) => {
-    const cuantas = (r[1] ?? "").trim();
-    const n = Number(cuantas);
-    return (r[0] ?? "").trim().length >= 2 && /^\d+$/.test(cuantas) && n >= 1;
-  });
-}
-
 export function loadFile(raw: string, fileName = "lista.csv"): void {
   if (listaCerrada()) return;
   callarAviso();
@@ -771,9 +756,11 @@ export function loadFile(raw: string, fileName = "lista.csv"): void {
       return;
     }
     // La tabla de dos columnas con números enteros al final es una oferta, no un cambio: la persona decide con el
-    // botón del aviso. Sin repartir, lo que se sella es la lista de siempre (el nombre, sin el número).
-    if (variasALaVista() && tablaDeParticipaciones(parsed)) {
-      setListGuardando(parsed.rows.map((r) => `${cleanName(r[0] ?? "")}, ${(r[1] ?? "").trim()}`).join("\n"));
+    // botón del aviso. Sin repartir, lo que se sella es la lista de siempre (el nombre, sin el número). Sin los modos a la
+    // vista no se mira: la ventana de importar, como siempre.
+    const participaciones = variasALaVista() ? textoDeParticipaciones(parsed) : null;
+    if (participaciones !== null) {
+      setListGuardando(participaciones);
       anotarOrigen(origenArchivo, true);
       avisarCarga([]);
       return;
@@ -1291,15 +1278,7 @@ function usarNumerosDeLaLista(): void {
   for (const { nombre, n } of numeros) totales.set(nombre, (totales.get(nombre) ?? 0) + n);
   quedaronEnElTope = [...totales.entries()].filter(([, total]) => total > TOPE_POR_PERSONA).map(([nombre]) => nombre);
   // Cada número se corta al máximo antes de repartir: `repartir` suma los repetidos y vuelve a cortar por persona.
-  const ajustado = ta.value
-    .split(/\r?\n/)
-    .map((linea) => {
-      if (!terminaEnNumero(linea)) return linea;
-      const { nombre, n } = numerosDeLaLista(linea)[0] ?? { nombre: "", n: 0 };
-      return nombre ? `${nombre}, ${Math.min(n, TOPE_POR_PERSONA)}` : linea;
-    })
-    .join("\n");
-  const repartido = repartir(ajustado);
+  const repartido = repartir(ajustarAlTope(ta.value));
   panelAbierto = true;
   // El panel vive en Más opciones: se abre para que se vea cómo quedó.
   const opciones = document.getElementById("mas-opciones");

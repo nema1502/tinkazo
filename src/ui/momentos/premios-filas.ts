@@ -2,7 +2,7 @@ import { getLang, t } from "../../i18n";
 import { topeDeGanadores } from "../../stellar/config";
 import { ganadoresPedidos, ponerGanadores } from "../ganadores";
 import { abrir, latir, viajar, medir } from "../movimiento";
-import { leerRecientes, opciones, premiosDeLaReserva, premiosQueSalieron, primerLugarQueNoEntra, recortar, reponerLugares, sugeridos } from "../premios";
+import { leerRecientes, nombrarElAvisoCon, opciones, premiosDeLaReserva, premiosQueSalieron, primerLugarQueNoEntra, recortar, reponerLugares, sugeridos } from "../premios";
 
 /**
  * Los premios de la mesa (#626, parte 1a): un renglón por premio, cada uno con su contador. Tres termos y una bici son dos
@@ -324,7 +324,10 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
       el.hidden = false;
     });
   }
+  // El aviso de largo nombra el renglón que no entra, no su lugar: Bici debajo de tres termos es el premio 2, no el 4.
+  nombrarElAvisoCon((lugar) => renglonDelLugar(filas, lugar - 1) + 1);
   deshacer.push(() => {
+    nombrarElAvisoCon(null);
     if (relojDelTacho !== null) clearTimeout(relojDelTacho);
     cab.remove();
     lista.remove();

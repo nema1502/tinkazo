@@ -141,6 +141,23 @@ export function repartir(texto: string): string | null {
   return salida.join("\n");
 }
 
+/**
+ * Lo que hace Sí, usarlos antes de repartir: cada línea Nombre, n con un entero de 1 en adelante se corta al máximo por
+ * persona, y el resto de las líneas queda como está. Lo usan el cuadro (`ui/participants.ts`) y Rearmar un comprobante
+ * (`ui/rebuild.ts`), que tiene que volver a armar la lista por el mismo camino.
+ */
+export function ajustarAlTope(texto: string): string {
+  return texto
+    .split(/\r?\n/)
+    .map((linea) => {
+      if (!terminaEnNumero(linea)) return linea;
+      const nombre = (linea.split(",")[0] ?? "").trim();
+      const n = Number(linea.slice(linea.lastIndexOf(",") + 1).trim());
+      return nombre.length >= 2 && Number.isInteger(n) && n >= 1 ? `${nombre}, ${Math.min(n, TOPE_POR_PERSONA)}` : linea;
+    })
+    .join("\n");
+}
+
 /** Una persona del cuadro, para el panel de contadores: su nombre tal como lo lee el sello y cuántas veces está. */
 export interface PersonaDelCuadro {
   /** El nombre de la persona, sin el sufijo «(k/m)» si sus líneas lo traen. */

@@ -167,8 +167,19 @@ export interface Dict {
   prizeLugar: (k: number) => string;
   /** El hueco de cada lugar: qué va ahí. */
   prizeLugarPh: string;
-  /** Debajo de los campos, cuando lo escrito no entra entero en lo que se sella: con varios premios o con uno solo. */
-  prizeNoEntran: (varios: boolean) => string;
+  /** El nombre accesible del grupo de sugerencias, con el lugar del campo que tiene el foco. */
+  prizeSugerencias: (k: number) => string;
+  /**
+   * Debajo de los campos, cuando lo escrito no entra entero en lo que se sella: con varios premios nombra el lugar marcado,
+   * con uno solo no habla de lugares. No lleva la cuenta de letras: el lector de pantalla lo anuncia una vez, no a cada tecla.
+   */
+  prizeNoEntran: (varios: boolean, lugar?: number) => string;
+  /** Cuando acortar el campo marcado no alcanza para que entren todos los premios, con el lugar de ese campo. */
+  prizeNoEntranOtros: (varios: boolean, lugar?: number) => string;
+  /** Cuántas letras sobran en el campo marcado, en una línea que no se anuncia y que el campo lee como su descripción. */
+  prizeSobran: (sobran: number, varios: boolean, lugar?: number) => string;
+  /** Rearmar: cuántos nombres tiene la lista traída (`n`) y cuántos tenía el sorteo (`m`), con el singular cuando es uno. */
+  histRebuildCount: (n: number, m: number) => string;
   /** El resumen de junto a Sellar y la barra, con varios premios escritos: cuántos son ("3 premios"), en vez de nombrar uno solo. */
   prizeCuantos: (n: number) => string;
   /** El nombre con su cuenta cuando una persona sale más de una vez: "Ana (2 veces)". */
@@ -549,11 +560,19 @@ export const T: Record<Lang, Dict> = {
     histTruncated: "Mostramos los sorteos más recientes. Hay sorteos más viejos que no entran en esta lista.",
     histRebuild: "rearmar comprobante",
     histRebuildTitle: "Rearmá el comprobante",
-    histRebuildNote: "Los nombres nunca se publicaron. Solo quedó un código de la lista. Pegá la lista de ese sorteo y, si es la misma, el código coincide y el comprobante vuelve a salir.",
+    histRebuildNote:
+      "Los nombres nunca se publicaron. Solo quedó un código de la lista. " +
+      "Pegá la lista de ese sorteo o elegí el archivo y, si es la misma, el código coincide y el comprobante vuelve a salir.",
+    histRebuildLabel: "La lista de ese sorteo",
+    histRebuildFile: "Elegir el archivo",
+    histRebuildFileBad: "No pudimos leer ese archivo.",
+    histRebuildFail: "No pudimos rearmar el comprobante. Probá de nuevo.",
     histRebuildGo: "Rearmar",
     histRebuildOk: "Listo:",
-    histRebuildBad: "Esa no es la lista que se selló: la huella no coincide.",
-    histRebuildCount: "Pegaste {n} nombres y ese sorteo tenía {m}.",
+    histRebuildBad: "Esa no es la lista que se selló.",
+    histRebuildCount: (n, m) => `Esa lista tiene ${n === 1 ? "1 nombre" : `${n} nombres`} y ese sorteo tenía ${m}.`,
+    histRebuildNoSe: "No pudimos comprobar si esta es la lista que se selló. Probá pegando los nombres como quedaron al sellar.",
+    histRebuildBuscando: "Buscando la lista que se selló…",
     histWinnerAt: "nº {n} de la lista",
     histCsv: "Descargar como CSV",
     histClear: "Borrar de este navegador",
@@ -1183,8 +1202,19 @@ export const T: Record<Lang, Dict> = {
     // Un premio por lugar cuando ganan varios: primero y tercero van con "er", los demás con "º".
     prizeLugar: (k) => `${k}.${k === 1 || k === 3 ? "er" : "º"} premio`,
     prizeLugarPh: "¿Qué se lleva?",
-    prizeNoEntran: (varios) =>
-      varios ? "No entran todos los premios. Acortá alguno para poder sellar." : "El premio es muy largo. Acortalo para poder sellar.",
+    prizeSugerencias: (k) => `Sugerencias para el ${k}.${k === 1 || k === 3 ? "er" : "º"} premio`,
+    prizeNoEntran: (varios, lugar = 1) =>
+      varios
+        ? `No entra el ${lugar}.${lugar === 1 || lugar === 3 ? "er" : "º"} premio. Acortalo para poder sellar.`
+        : "El premio es muy largo. Acortalo para poder sellar.",
+    prizeNoEntranOtros: (varios, lugar = 1) =>
+      varios
+        ? `No alcanza con acortar el ${lugar}.${lugar === 1 || lugar === 3 ? "er" : "º"} premio. Acortá los otros para poder sellar.`
+        : "Acortá el premio para poder sellar.",
+    prizeSobran: (sobran, varios, lugar = 1) => {
+      const cuantas = sobran === 1 ? "Sobra 1 letra" : `Sobran ${sobran} letras`;
+      return varios ? `${cuantas} en el ${lugar}.${lugar === 1 || lugar === 3 ? "er" : "º"} premio.` : `${cuantas}.`;
+    },
     prizeCuantos: (n) => `${n} premios`,
     kEntries: "participantes", kDigest: "huella de la lista", kStatus: "estado del sorteo",
     // La etiqueta de la cuenta sellada cuando las participaciones no son una por persona (freeze.ts).
@@ -2808,6 +2838,9 @@ export const T: Record<Lang, Dict> = {
     errDetalle: "Ver detalle",
     errCopiar: "Copiar",
     errCopiado: "Copiado ✓",
+    errMandar: "Mandar a Tinkazo",
+    errMandarAyuda: "Si no se abrió tu correo, copiá el detalle y mandalo a hola@tinkazo.app",
+    errAsunto: "Un error en Tinkazo",
     vVerdictPartialKicker: "La cuenta cierra",
     vVerdictPartial: "El cálculo está bien, pero falta un testigo",
     vVerdictPartialDetail: "Con esta lista y este número, el ganador es el que dice. Pero este sorteo no quedó registrado en Stellar, así que nadie más que el organizador puede confirmar que esta era la lista original. Anclarlo cuesta unos centavos y cierra ese hueco.",
@@ -4118,11 +4151,19 @@ export const T: Record<Lang, Dict> = {
     histTruncated: "We're showing the most recent draws. Some older draws don't fit in this list.",
     histRebuild: "rebuild receipt",
     histRebuildTitle: "Rebuild the receipt",
-    histRebuildNote: "The names were never published. Only a code for the list was kept. Paste that draw's list and, if it is the same one, the code matches and the receipt comes back.",
+    histRebuildNote:
+      "The names were never published. Only a code for the list was kept. " +
+      "Paste that draw's list or choose the file and, if it is the same one, the code matches and the receipt comes back.",
+    histRebuildLabel: "That draw's list",
+    histRebuildFile: "Choose the file",
+    histRebuildFileBad: "We couldn't read that file.",
+    histRebuildFail: "We couldn't rebuild the receipt. Try again.",
     histRebuildGo: "Rebuild",
     histRebuildOk: "Done:",
-    histRebuildBad: "That is not the list that was sealed: the fingerprint does not match.",
-    histRebuildCount: "You pasted {n} names and that draw had {m}.",
+    histRebuildBad: "That is not the list that was sealed.",
+    histRebuildCount: (n, m) => `That list has ${n === 1 ? "1 name" : `${n} names`} and that draw had ${m}.`,
+    histRebuildNoSe: "We could not check if this is the list that was sealed. Try pasting the names as they were when you sealed.",
+    histRebuildBuscando: "Looking for the list that was sealed...",
     histWinnerAt: "#{n} on the list",
     histCsv: "Download as CSV",
     histClear: "Clear from this browser",
@@ -4725,7 +4766,20 @@ export const T: Record<Lang, Dict> = {
     // One prize field per place when several win: 1st, 2nd, 3rd, then -th (and 11th to 13th).
     prizeLugar: (k) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["st", "nd", "rd"][k % 10 - 1] ?? "th"} prize`,
     prizeLugarPh: "Their prize",
-    prizeNoEntran: (varios) => (varios ? "Not all the prizes fit. Shorten one to seal." : "The prize is too long. Shorten it to seal."),
+    prizeSugerencias: (k) => `Suggestions for the ${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["st", "nd", "rd"][k % 10 - 1] ?? "th"} prize`,
+    prizeNoEntran: (varios, lugar = 1) => {
+      const k = `${lugar}${lugar % 100 >= 11 && lugar % 100 <= 13 ? "th" : ["st", "nd", "rd"][lugar % 10 - 1] ?? "th"}`;
+      return varios ? `The ${k} prize does not fit. Shorten it to seal.` : "The prize is too long. Shorten it to seal.";
+    },
+    prizeNoEntranOtros: (varios, lugar = 1) => {
+      const k = `${lugar}${lugar % 100 >= 11 && lugar % 100 <= 13 ? "th" : ["st", "nd", "rd"][lugar % 10 - 1] ?? "th"}`;
+      return varios ? `Shortening the ${k} prize is not enough. Shorten the others to seal.` : "Shorten the prize to seal.";
+    },
+    prizeSobran: (sobran, varios, lugar = 1) => {
+      const k = `${lugar}${lugar % 100 >= 11 && lugar % 100 <= 13 ? "th" : ["st", "nd", "rd"][lugar % 10 - 1] ?? "th"}`;
+      const over = sobran === 1 ? "1 letter over" : `${sobran} letters over`;
+      return varios ? `${k} prize: ${over}.` : `${over}.`;
+    },
     prizeCuantos: (n) => `${n} prizes`,
     kEntries: "entries", kDigest: "list fingerprint", kStatus: "draw status",
     // The sealed-count label when entries are not one per person (freeze.ts).
@@ -6288,6 +6342,9 @@ export const T: Record<Lang, Dict> = {
     errDetalle: "Show details",
     errCopiar: "Copy",
     errCopiado: "Copied ✓",
+    errMandar: "Send to Tinkazo",
+    errMandarAyuda: "If your email did not open, copy the details and send them to hola@tinkazo.app",
+    errAsunto: "An error in Tinkazo",
     vVerdictPartialKicker: "The math adds up",
     vVerdictPartial: "The math is right, but there's no witness",
     vVerdictPartialDetail: "With this list and this number, the winner is the one shown. But this draw was not recorded on Stellar, so nobody other than the organizer can confirm this was the original list. Anchoring it costs a few cents and closes that gap.",

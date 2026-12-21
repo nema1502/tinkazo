@@ -1,6 +1,7 @@
 import { sinGrabar } from "../ensayo-modo";
 import { onLangChange, T, getLang } from "../i18n";
 import { canonicalList } from "../protocol/canonical";
+import { describirCon } from "./describir";
 import { fijoPorCampana } from "./ganadores";
 
 /**
@@ -125,8 +126,8 @@ export function mirarPremio(): void {
     }
     const texto = dato ? T[getLang()].premioPublico(dato) : "";
     if (linea.textContent !== texto) linea.textContent = texto;
-    if (texto) campo.setAttribute("aria-describedby", linea.id);
-    else if (campo.getAttribute("aria-describedby") === linea.id) campo.removeAttribute("aria-describedby");
+    // Se suma a lo que ya describa el campo, como la cuenta de letras de premios.ts, y al irse saca solo la suya.
+    describirCon(campo, linea.id, !!texto);
     dicho ||= !!dato;
   }
 }
