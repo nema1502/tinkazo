@@ -2,7 +2,7 @@ import { getLang } from "../idioma";
 import { passphraseDe } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
 import { network, shortAddress, txUrl } from "../stellar/config";
-import { pagarConGoogle } from "../stellar/cuenta-config";
+import { modoDeRampa, pagarConGoogle } from "../stellar/cuenta-config";
 import { type ActivoDePago, type LecturaDePago, esDireccionG, montoDePago, notaDelPremio, stroopsDe } from "../stellar/pagos";
 import { type DatosDelPago, type Envio, type MotivoDeRechazo, type MotivoSinPago, mandarPago, prepararPago } from "../stellar/pagos-envio";
 import { type BusquedaDePago, buscarPago } from "../stellar/pagos-red";
@@ -11,6 +11,7 @@ import { LLEGA_MINIMO_DEL_RETIRO, costoDelRetiro, cuentaDelRetiro } from "../ste
 import { mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import { montoConCentavos } from "../campana/formato";
+import { enlaceParaMandar } from "../campana/recibir";
 import { crearFilaViva } from "./fila-viva";
 import { type ManejadorDePagar, alCambiarDeIdioma, el, textoDePagos as tx } from "./panel-ganadores";
 import { premioDeLugarEn } from "./lugares-de-meta";
@@ -198,6 +199,31 @@ const SIGNO_ANTES = /[-−+±.,](?:usdc|usd|us\$|\$)?$/iu;
  * número solo no es el monto.
  */
 const ESCALA = /^\s*(?:[%‰]|(?:k|m|mm|mn|b|bn|mil|miles|mill|mill[oó]n(?:es)?|thousands?|millions?|billions?|grand)(?![\p{L}\p{N}]))/iu;
+/** El signo de centavo detrás del número ("USD 50¢"): no son dólares. */
+const CENTAVO_DETRAS = /^\s*¢/u;
+/** Un $ solo delante del número, sin US pegado: en muchos países es la moneda local, así que se mira más de cerca. */
+const DOLAR_SOLO_DELANTE = /(?<!us)\$\s*$/iu;
+/** Un $ solo detrás del número ("30$"), que se mira igual de cerca. */
+const DOLAR_SOLO_DETRAS = /^\s*\$/u;
+/** Letras antes del $, pegadas o con espacio ("MX $500", "ARS $500"): puede ser la moneda de otro país. */
+const LETRAS_ANTES_DEL_SIGNO = /\p{L}\s*\$\s*$/u;
+/** Lo único que puede seguir a un $ solo: espacios, puntuación y, como mucho, una palabra de dólares. */
+const SOLO_DOLARES_DESPUES = /^[\s\p{P}]*(?:(?:usdc|usd|d[oó]lares?|dollars?)(?![\p{L}\p{N}])(?:\s+digitales)?[\s\p{P}]*)?$/iu;
+/** La palabra que viene justo después del número, si lo que sigue es una palabra y no puntuación. */
+const PALABRA_DESPUES = /^\s*([\p{L}\p{M}]+(?:\/[\p{L}\p{M}]+)?)/u;
+/** Las palabras que pueden seguir al número con la moneda delante: las de dólares y unas pocas que no cambian el monto. */
+const PALABRAS_PERMITIDAS = /^(?:usdc|usd|d[oó]lar(?:es)?|dollars?|de|para|al|cada|c\/u|por)$/iu;
+
+/**
+ * Si la moneda escrita delante del número son dólares sin duda. Con un $ solo, nada de letras antes del signo y nada más
+ * que dólares después del número ("MX $500" o "$500 pesos" no son dólares). Con USD, US$ o USDC, la palabra que sigue al
+ * número tiene que ser de la lista corta: cualquier otra ("billones", "centavos", "mi", "pesos") puede cambiar el monto.
+ */
+function monedaDelanteClara(antes: string, despues: string): boolean {
+  if (DOLAR_SOLO_DELANTE.test(antes)) return !LETRAS_ANTES_DEL_SIGNO.test(antes) && SOLO_DOLARES_DESPUES.test(despues);
+  const palabra = PALABRA_DESPUES.exec(despues)?.[1];
+  return palabra === undefined || PALABRAS_PERMITIDAS.test(palabra);
+}
 
 /**
  * El monto que dice el texto del premio, tal como se propone en el campo, o `null`. Es plata: nunca se propone un monto
@@ -205,7 +231,9 @@ const ESCALA = /^\s*(?:[%‰]|(?:k|m|mm|mn|b|bn|mil|miles|mill|mill[oó]n(?:es)?
  * cerrada: en todo el texto hay un solo número, pegado a una moneda (antes o después), y es un entero sin separadores o
  * lleva una coma o un punto con una o dos cifras. Dos números o más (listas, fechas, rangos, "50 USD o 1.000 Bs"), miles
  * con cualquier separador, tres decimales o más, una escala ("k", "mil", "M", "millones"), un signo o un separador pegado
- * adelante (".5 USD"), una letra pegada que no es la moneda ("AB50 USD") o más de nueve cifras dejan el campo vacío. El
+ * adelante (".5 USD"), una letra pegada que no es la moneda ("AB50 USD") o más de nueve cifras dejan el campo vacío. Con la
+ * moneda delante también la deja vacía otra palabra justo después del número, y con un $ solo, cualquier letra antes del
+ * signo o cualquier cosa después del número que no sean dólares (`monedaDelanteClara`): el $ solo es la moneda de muchos países. El
  * camino de Google (`montoFijoDelPremio`) sale de acá, así los dos proponen lo mismo. El aviso de premio en plata usa la
  * lectura amplia (`montoDelPremio`), que sigue viendo plata donde acá no se propone nada.
  */
@@ -213,11 +241,14 @@ export function montoPropuestoDelPremio(premio: string): string | null {
   const partes = OTRA_CIFRA.test(premio) ? null : UN_SOLO_NUMERO.exec(premio);
   if (!partes) return null;
   const [, antes = "", numero = "", despues = ""] = partes;
-  if (!NUMERO_CLARO.test(numero) || SIGNO_ANTES.test(antes) || ESCALA.test(despues)) return null;
+  if (!NUMERO_CLARO.test(numero) || SIGNO_ANTES.test(antes) || ESCALA.test(despues) || CENTAVO_DETRAS.test(despues)) return null;
   const delante = MONEDA_DELANTE.test(antes);
   const detras = MONEDA_DETRAS.test(despues);
   // Pegado a una moneda, y sin otra letra pegada al número ("AB50 USD", "USD 5O"), que lo haría parte de otra cosa.
   if (!(delante || detras) || (!delante && /\p{L}$/u.test(antes)) || (!detras && /^\p{L}/u.test(despues))) return null;
+  // La moneda de adelante tiene que ser dólares sin duda, y un $ solo detrás no puede llevar otra moneda después ("50$ pesos").
+  if (delante && !monedaDelanteClara(antes, despues)) return null;
+  if (detras && DOLAR_SOLO_DETRAS.test(despues) && !SOLO_DOLARES_DESPUES.test(despues.replace(DOLAR_SOLO_DETRAS, ""))) return null;
   return montoDePago(numero) === null ? null : numero;
 }
 
@@ -581,6 +612,22 @@ function claveDelPaso(paso: "mirando" | "firmando" | "enviando" | "pagando", con
   return paso === "firmando" ? "pgFirmando" : "pgEnviando";
 }
 
+/**
+ * El mensaje de Avisarle para quien ganó. El enlace lleva la red del pago y la entrada para recibir el premio
+ * (`enlaceParaMandar`): así prepara la cuenta en la red en que se le paga. Sin la ventana de los dólares digitales en este
+ * sitio (la rampa apagada), los pasos de Tinkazo no llevan a ningún botón: el mensaje dice solo lo que se hace en la app
+ * de la cuenta, con el nombre que esa app muestra.
+ */
+export function textoDelAviso(
+  red: NetworkName,
+  monto: string,
+  cuenta: string,
+  origen = typeof location === "undefined" ? "" : location.origin,
+): string {
+  if (modoDeRampa() === "apagada") return tx("pgAvisoSoloApp", { monto, cuenta });
+  return tx("pgAviso", { monto, cuenta, enlace: enlaceParaMandar(red, origen) });
+}
+
 /** Copia al portapapeles. `false` si el navegador no deja. */
 async function copiar(texto: string): Promise<boolean> {
   try {
@@ -776,6 +823,10 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     const fijo = montoFijoDelPremio(premioDeLaFila);
     let enContador = fijo === null;
     let cuanto = fijo ?? UN_DOLAR;
+    // Sin un monto claro en el premio, el contador arranca sin valor y Pagar queda apagado hasta que la persona elige: nunca
+    // un monto listo para pagar que nadie eligió, porque pagarlo cerraría el premio. Mientras tanto `cuanto` es lo menos que
+    // se manda, solo para decir cuánto falta si el saldo no alcanza ni para eso.
+    let sinElegir = fijo === null;
     // El último resultado pide cargar saldo (la cuenta que paga todavía no tiene dólares digitales).
     let cargarPorMensaje = false;
     let lecturas = 0;
@@ -830,7 +881,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       const frenado = enDuda !== null || enCaminoAhora();
       volver.hidden = hecho || !frenado || mirandoDuda;
       pagar.hidden = hecho || frenado || sinSaldoAhora() || premioChico() || cargarPorMensaje;
-      pagar.disabled = ocupado || frenado || hecho;
+      pagar.disabled = ocupado || frenado || hecho || (solo !== null && sinElegir);
       if (frenado !== ultimaFrenada) {
         ultimaFrenada = frenado;
         alCambiar?.();
@@ -858,11 +909,12 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       grande.hidden = enContador;
       grande.textContent = conUnidad(cuanto);
       contador.hidden = !enContador;
-      valor.textContent = conUnidad(cuanto);
+      valor.textContent = sinElegir ? tx("pgGoogleSinMonto") : conUnidad(cuanto);
       menos.textContent = tx("saldoMandarMenos");
-      menos.disabled = quieto || cuanto <= piso;
+      menos.disabled = quieto || sinElegir || cuanto <= piso;
       mas.textContent = tx("saldoMandarMas");
-      mas.disabled = quieto || cuanto >= techo;
+      // Sin elegir, el primer toque elige lo menos que se manda, salvo que el saldo no alcance ni para eso.
+      mas.disabled = quieto || (sinElegir ? sinSaldo : cuanto >= techo);
       otroMonto.textContent = tx("pgGoogleOtroMonto");
       // Con un pago en duda o en camino no se elige otro monto: no hay nada que pagar de nuevo.
       otroMonto.hidden = enContador || frenado;
@@ -872,6 +924,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       const vars = { monto: num(cuanto), quien: fila.nombre, costo: num(costo), total: num(total) };
       if (camino) explica.textContent = tx("pgGoogleEnCamino");
       else if (chico) explica.textContent = tx("pgGooglePremioChico", vars);
+      else if (sinElegir) explica.textContent = tx("pgGoogleElegi", vars);
       else if (tiene === null) explica.textContent = tx("pgGoogleVasSinSaldo", vars);
       else if (!sinSaldo) explica.textContent = tx("pgGoogleVas", { ...vars, resto: conUnidad(tiene - total) });
       falta.hidden = hecho || frenado || !sinSaldo;
@@ -1049,12 +1102,17 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       if (ocupado || enDuda || hecho) return;
       cuanto = nuevo;
       enContador = contando;
+      sinElegir = false;
       cargarPorMensaje = false;
       decir(null);
       pintarSola();
     };
-    menos.addEventListener("click", () => cambiarMonto(deAUnDolarSolo(cuanto, -1, saldo, costo), true));
-    mas.addEventListener("click", () => cambiarMonto(deAUnDolarSolo(cuanto, 1, saldo, costo), true));
+    menos.addEventListener("click", () => {
+      if (!sinElegir) cambiarMonto(deAUnDolarSolo(cuanto, -1, saldo, costo), true);
+    });
+    mas.addEventListener("click", () =>
+      cambiarMonto(sinElegir ? arranqueDelContador(null, saldo, costo) : deAUnDolarSolo(cuanto, 1, saldo, costo), true),
+    );
     otroMonto.addEventListener("click", () => cambiarMonto(arranqueDelContador(fijo, saldo, costo), true));
     cargar.addEventListener("click", () => {
       abrirCarga?.(cuentaSola, () => {
@@ -1073,7 +1131,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       // La cuenta en forma corta, como se ve en el resto del sitio, con tres puntos ASCII (el mensaje en inglés va sin
       // otros signos): quien ganó sabe cuál preparar sin ver la dirección entera.
       const cuentaCorta = shortAddress(fila.cuenta).replace("…", "...");
-      const texto = tx("pgAviso", { monto: montoAviso, cuenta: cuentaCorta });
+      const texto = textoDelAviso(ctx.red, montoAviso, cuentaCorta);
       // Mandar directo: el menú del teléfono o WhatsApp en la compu, y copiar de respaldo. Se llama dentro del toque.
       void mandarTexto(texto)
         .then((mandado) => {
@@ -1081,8 +1139,10 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
             decir("pgAvisoEnviado");
             manual.hidden = true;
           } else if (mandado === "whatsapp") {
+            // WhatsApp en la compu no sirve a quien habla con esa persona por otra app: el mensaje queda a la vista.
             decir("pgAvisoChat");
-            manual.hidden = true;
+            manual.value = texto;
+            manual.hidden = false;
           } else if (mandado === "cancelado") {
             // La persona cerró el menú del teléfono: no se abre otra cosa encima.
           } else if (mandado === "copy") {
@@ -1111,6 +1171,12 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       // Un pago de este premio con la cuenta que todavía puede entrar: no se arma otro para pagarlo desde otra billetera.
       if (fuera && enCamino()) {
         decir("pgGoogleDuda", {}, true);
+        pintarSola();
+        return;
+      }
+      // Sin un monto elegido no se arma nada, ni con la cuenta ni para otra billetera: el contador todavía no dice cuánto.
+      if (solo !== null && sinElegir) {
+        decir("pgGoogleElegiAntes");
         pintarSola();
         return;
       }
