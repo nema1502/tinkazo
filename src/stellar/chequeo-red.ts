@@ -52,6 +52,8 @@ export interface UmbralesDeRed {
   factorDelFeeBump: number;
   rojoXlm: number;
   amarilloXlm: number;
+  /** Lo que paga el portero del patrocinio por transacción, con margen, cuando rige él. Solo la red que lo necesita lo trae. */
+  topePorteroXlm?: number;
 }
 export interface UmbralesComunes {
   topeDeLlamadaMs: number;
@@ -148,6 +150,11 @@ export interface Diagnostico {
   hora: number;
   /** Solo con el caso `sin-patrocinio`: por qué no cubre. */
   patrocinio?: DetalleDelPatrocinio;
+  /**
+   * El rojo del costo salió del tope del portero en la revisión de antes del toque (`conElTopeDelPortero`, #716), no de un
+   * sello que no entró: esa franja cambia en minutos, y la caja se vuelve a medir y se va sola cuando el costo baja.
+   */
+  porElTopeDelPortero?: true;
 }
 
 /** Qué caso manda cuando hay varios del mismo nivel. */
@@ -170,11 +177,53 @@ export function costoDeSelloXlm(minResourceFee: number, inclusionP90 = 0): numbe
  * Pollar lo corta: por encima de `rojoXlm` la oferta del fee-bump pasa el tope. Con
  * una cuenta que paga por sí misma no hay tope, solo un costo que avisar.
  */
-export function nivelDelCosto(costoXlm: number, pagador: Pagador, red: NetworkName): Nivel {
+export function nivelDelCosto(costoXlm: number, pagador: Pagador, red: NetworkName, conPortero = false): Nivel {
   const u = umbralesDe(red).red;
-  if (pagador === "patrocinado" && costoXlm > u.rojoXlm) return "rojo";
+  if (pagador === "patrocinado" && costoXlm > rojoDelPatrocinio(red, conPortero)) return "rojo";
   return costoXlm >= u.amarilloXlm ? "amarillo" : "verde";
 }
+
+/** El tope del portero de esta red, con margen, en XLM; `null` si la red no lo trae (en mainnet el rojo ya está por debajo). */
+export function topeDelPorteroXlm(red: NetworkName): number | null {
+  const tope = umbralesDe(red).red.topePorteroXlm;
+  return typeof tope === "number" && Number.isFinite(tope) ? tope : null;
+}
+
+/**
+ * Desde cuánto el patrocinador deja de pagar el sello, en XLM. Con Pollar es `rojoXlm`. Con el portero (#716), su tope si la
+ * red lo trae y es menor: en Prueba paga hasta 1 XLM por transacción, y con la red de prueba llena el sello lo pasa en horas.
+ */
+export function rojoDelPatrocinio(red: NetworkName, conPortero = false): number {
+  const rojo = umbralesDe(red).red.rojoXlm;
+  const tope = conPortero ? topeDelPorteroXlm(red) : null;
+  return tope === null ? rojo : Math.min(rojo, tope);
+}
+
+/**
+ * El diagnóstico con lo que se supo del portero (#716): si rige él y el sello de muestra cuesta más que su tope, es el caso 1
+ * en rojo, antes del toque, con la caja de siempre (Sellar con saldo de prueba o Seguir sin sello). Sin portero, con la
+ * cuenta que paga por sí misma, sin costo medido o en una red sin tope del portero, el mismo diagnóstico.
+ *
+ * Mide el sello, no la grabación del sorteo, que es otra transacción y cuesta otra cosa. Si el sello entra por debajo del
+ * tope y la grabación lo pasa, el portero dice que no al grabar: eso se dice en el resultado, con Sortear pagando con mi
+ * cuenta (`sortear-propio.ts`), y en Mis sorteos con la misma salida. Es la salida prevista: simular la grabación antes
+ * del toque pediría el sorteo, que todavía no existe.
+ */
+export function conElTopeDelPortero(d: Diagnostico, rigeElPortero: boolean): Diagnostico {
+  if (!rigeElPortero || d.pagador !== "patrocinado" || d.costoXlm === null || d.restaurar) return d;
+  if (topeDelPorteroXlm(d.red) === null || nivelDelCosto(d.costoXlm, "patrocinado", d.red, true) !== "rojo") return d;
+  const casos = [...d.casos.filter((c) => c.caso !== "costo-alto"), { caso: "costo-alto" as const, nivel: "rojo" as const }];
+  const { nivel, caso } = nivelYCaso(casos);
+  return { ...d, nivel, caso, casos, rojoXlm: rojoDelPatrocinio(d.red, true), motivo: `el sello pasa el tope del portero (${d.costoXlm.toFixed(4)} XLM)`, porElTopeDelPortero: true };
+}
+
+/**
+ * Se eligió Sellar con saldo de prueba porque sellar cuesta más de lo que paga el portero (#716): la grabación de ese sorteo
+ * también la paga la cuenta, porque el portero tampoco la cubriría. Solo en la red que trae el tope del portero (Prueba):
+ * en Oficial nada de esto hace que la cuenta pague sin elegirlo. Con Pollar por encima de su rojo también, a propósito: su
+ * tope tampoco cubriría esa grabación, y en Prueba lo que paga la cuenta es saldo de prueba.
+ */
+export const grabaLaCuentaPorCosto = (d: Diagnostico): boolean => d.caso === "costo-alto" && d.nivel === "rojo" && !d.restaurar && topeDelPorteroXlm(d.red) !== null;
 
 /**
  * La simulación de un sello de verdad (`sellar()`, antes de firmar o de entregárselo
@@ -197,6 +246,34 @@ export function esCostoAlto(e: unknown): e is CostoAlto {
   if (e instanceof CostoAlto) return true;
   const x = e as { name?: unknown; costoXlm?: unknown } | null;
   return !!x && x.name === "CostoAlto" && typeof x.costoXlm === "number";
+}
+
+/**
+ * Un no del portero porque la transacción cuesta más de lo que él paga (#716): su propia simulación pasa su tope
+ * (`simulacion`), o los recursos que declara la transacción lo pasan (`recursos`). El total declarado (`total`) solo si lo
+ * que se midió antes de mandarla pasa el tope: el portero dice lo mismo cuando la transacción declara menos que sus
+ * recursos, y eso se arregla armando de nuevo. Tampoco lo es la comisión de inclusión de más, los recursos declarados por
+ * encima de lo simulado ni un no sin detalle. Se reconoce por la forma (`ErrorPortero` en `patrocinador.ts`), sin bajarlo.
+ */
+function esNoPorCostoDelPortero(e: unknown, tope: number, costoXlm: number | null): boolean {
+  const x = e as { name?: unknown; motivo?: unknown; razon?: unknown; detalle?: unknown; estado?: unknown } | null;
+  if (!x || typeof x !== "object" || x.name !== "ErrorPortero" || typeof x.estado !== "number") return false;
+  if (x.motivo === "no-permitida" && x.razon === "fee-alta") {
+    if (x.detalle === "simulacion" || x.detalle === "recursos") return true;
+    return x.detalle === "total" && costoXlm !== null && costoXlm > tope;
+  }
+  return x.motivo === "fee-alta" && x.detalle === "simulacion";
+}
+
+/**
+ * Ese no del portero, como costo alto (#716), en la red que trae el tope del portero (Prueba). Pasa cuando el costo subió
+ * entre la última simulación y la entrega: no es "la red ocupada", porque volver a probar no lo arregla. `costoXlm` es lo
+ * último que se midió; si quedó por debajo del tope, el tope (el portero midió más). En Oficial, `null`: sigue como siempre.
+ */
+export function costoAltoDelPortero(e: unknown, red: NetworkName, costoXlm: number | null = null): CostoAlto | null {
+  const tope = topeDelPorteroXlm(red);
+  if (tope === null || !esNoPorCostoDelPortero(e, tope, costoXlm)) return null;
+  return new CostoAlto(Math.max(tope, costoXlm ?? 0));
 }
 
 async function sondear(f: FuentesDelChequeo, url: string, u: Umbrales, ahora: () => number): Promise<SondaDeRpc> {

@@ -38,6 +38,25 @@ describe("los umbrales que comparten la app y el detector", () => {
     }
   });
 
+  it("el tope del portero, donde está, queda por debajo del rojo y de lo que el portero paga de verdad", () => {
+    // El portero corta cada transacción por encima de TOPE_TX_STROOPS (1 XLM si no se cambia). La app usa su tope con margen
+    // para decir el costo alto antes del toque: si el del portero baja, esto frena hasta que el de la app baje también.
+    const config = readFileSync(new URL("../../workers/patrocinio/src/config.ts", import.meta.url), "utf8");
+    const m = /topeTx:\s*entero\(env\.TOPE_TX_STROOPS,\s*([\d.]+)\s*\*\s*XLM\)/.exec(config);
+    expect(m, "el tope por transacción del portero en workers/patrocinio/src/config.ts").not.toBeNull();
+    const topeDelPortero = Number(m[1]);
+    let alguno = false;
+    for (const red of ["testnet", "mainnet"]) {
+      const tope = archivo[red].topePorteroXlm;
+      if (tope === undefined) continue;
+      alguno = true;
+      expect(Number.isFinite(tope) && tope > 0, `${red}.topePorteroXlm`).toBe(true);
+      expect(tope).toBeLessThan(archivo[red].rojoXlm);
+      expect(tope).toBeLessThanOrEqual(0.9 * topeDelPortero);
+    }
+    expect(alguno).toBe(true);
+  });
+
   it("mainnet tiene tres niveles y testnet uno solo, el último siempre rojo", () => {
     expect(archivo.mainnet.estadoMb.map((n) => n.name)).toEqual(["amarillo", "naranja", "rojo"]);
     expect(archivo.testnet.estadoMb.map((n) => n.name)).toEqual(["rojo"]);

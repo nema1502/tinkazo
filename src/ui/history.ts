@@ -834,6 +834,8 @@ async function claveDeLaPuertaDelPremio(error: unknown): Promise<"premioGuardado
  */
 async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonElement, pagarConMiCuenta = false): Promise<void> {
   boton.parentElement?.querySelectorAll(".hc-grab-nota, [data-grabar-propio]").forEach((n) => n.remove());
+  // Si la vez anterior lo destacado pasó a pagar con la cuenta (`porteroNoCubre`), Guardarlo ahora vuelve a ser el de siempre.
+  boton.classList.replace("ghost", "primary");
   const { currentSession } = await import("./wallet-ui");
   const sesion = currentSession();
   // Con el ingreso propio (#557), un sorteo de una cuenta de antes de quien está adentro que se selló con la llave lo termina de guardar
@@ -879,7 +881,8 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   boton.textContent = t("pendienteGrabarBtn");
   // La puerta del premio (`VITE_RAMPA=premios`): el aviso propio, con lo que se puede hacer, y no el de siempre.
   const clavePremio = await claveDeLaPuertaDelPremio(fin.error);
-  const nota = notaDeGrabar(boton, clavePremio ? t(`errAnchor.${clavePremio}Sorteo`) : t("grabNoSePudo"));
+  const caro = clavePremio ? false : await porteroNoCubre(fin.error);
+  const nota = notaDeGrabar(boton, clavePremio ? t(`errAnchor.${clavePremio}Sorteo`) : t(caro ? "errAnchor.porteroCaro" : "grabNoSePudo"));
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta línea): lo archivado tiene su texto.
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") await textoDeLaLlaveEnLaNota(nota, fila.id, fin.error);
   // La cuenta ya puede guardar dinero y no firma, y pagar con la cuenta propia no existe con Google. La grabación ya le pidió
@@ -898,11 +901,22 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   if (!puede || !nota.isConnected) return;
   const propio = document.createElement("button");
   propio.type = "button";
-  propio.className = "ghost mini";
+  propio.className = caro ? "primary mini" : "ghost mini";
   propio.dataset.grabarPropio = "1";
   propio.textContent = t("grabarPropio");
   propio.addEventListener("click", () => void grabarLoQueFalta(fila, boton, true));
   nota.insertAdjacentElement("afterend", propio);
+  // Con la red de prueba llena (#716), volver a probar con el portero no lo arregla: lo destacado es pagar con la cuenta.
+  if (caro) boton.classList.replace("primary", "ghost");
+}
+
+/** El portero no cubre la grabación porque cuesta más de lo que paga (la red de prueba llena, #716). En Oficial, nunca. */
+async function porteroNoCubre(error: unknown): Promise<boolean> {
+  try {
+    return (await import("../stellar/chequeo-red")).costoAltoDelPortero(error, network.name) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /**
