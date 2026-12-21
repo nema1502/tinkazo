@@ -233,6 +233,21 @@ describe("un sorteo ya grabado por otro", () => {
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
   });
 
+  it("Ver este sorteo abre el comprobante en otra pestaña y la herramienta sigue donde estaba", async () => {
+    const d = await sortearHasta("pendiente");
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("recuperar"));
+    await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
+    const abrir = vi.spyOn(window, "open").mockReturnValue(null);
+    const state = await import("../state");
+    const sello = state.app.frozen;
+    await d.draw();
+    expect(abrir).toHaveBeenCalledWith("https://comprobante.test/#1", "_blank", "noopener");
+    expect(location.pathname).toBe("/");
+    expect(state.app.frozen).toBe(sello);
+    expect(boton().textContent).toBe(T.es.drawConsultar);
+    abrir.mockRestore();
+  });
+
   it("si lo grabado tiene otros ganadores, lo dice como error grave y no lo da por guardado", async () => {
     await sortearHasta("pendiente");
     const otros = ESPERADOS.map((i) => (i + 1) % V.list.length);

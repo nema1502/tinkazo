@@ -576,7 +576,7 @@ function contar(proof: Proof, r: Revision): void {
     // Con el sello del historial no se traen: se leen del estado del contrato, que ya no
     // tiene este sorteo, y "hay uno solo" sin haber podido mirar sería peor que callar.
     if (atestiguado && !delHistorial) void cargarSellos(proof);
-    if (r.veredicto === "pendiente") offerToFinish(proof, r);
+    if (r.veredicto === "pendiente") void offerToFinish(proof, r);
   }
 
   if (r.veredicto === "verde") {
@@ -780,12 +780,30 @@ export function mandarElSorteoPendiente(
 }
 
 /**
+ * Si este navegador puede terminar acá un sorteo sin guardar: con Varial instalada (en cualquier red) o, en testnet, con la
+ * cuenta de prueba que arma el navegador. Acá no hay sesión de Google ni de correo, y la sorteadora del servicio solo atiende
+ * a la cuenta de quien organizó: sin ninguna de las dos, quien organizó lo termina desde su Tinkazo. Las fuentes entran
+ * por parámetro para probarla sin la extensión.
+ */
+export async function sePuedeTerminarAca(f: { varial: () => Promise<boolean>; prueba: () => boolean }): Promise<boolean> {
+  if (f.prueba()) return true;
+  try {
+    return await f.varial();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Un sorteo puede quedar sellado sin sortear si al organizador se le cortó la
  * luz a mitad del evento. `draw` no pide permiso a nadie, así que cualquiera
  * que abra el comprobante puede cerrarlo, y el resultado es el mismo: lo fija
  * la ronda del faro, no quien apriete el botón.
+ *
+ * El botón aparece solo si este navegador puede terminarlo (`sePuedeTerminarAca`). Si no, en su lugar va una línea que
+ * dice que quien organizó lo termina desde su Tinkazo: un botón que siempre falla no lleva a ningún lado (issue 588).
  */
-function offerToFinish(proof: Proof, r: Revision): void {
+export async function offerToFinish(proof: Proof, r: Revision): Promise<void> {
   // Solo si el sorteo es del contrato con el que habla este sitio: el botón
   // sortea en `network.contractId`, y con otro contrato (uno anterior, otra red)
   // cerraría otro sorteo con el mismo número.
@@ -796,6 +814,13 @@ function offerToFinish(proof: Proof, r: Revision): void {
   const box = $("finish-box");
   const btn = $<HTMLButtonElement>("btn-finish");
   const note = $("finish-note");
+  const { freighterInstalled, guestAvailable } = await import("./stellar/wallet-lite");
+  if (!(await sePuedeTerminarAca({ varial: freighterInstalled, prueba: guestAvailable }))) {
+    btn.style.display = "none";
+    note.textContent = t("vFinishOrganiza");
+    box.style.display = "flex";
+    return;
+  }
   box.style.display = "flex";
 
   btn.addEventListener("click", async () => {
@@ -815,7 +840,7 @@ function offerToFinish(proof: Proof, r: Revision): void {
           ? guestWallet
           : null;
       if (!wallet) {
-        note.textContent = t("vFinishNoWallet");
+        note.textContent = t("vFinishOrganiza");
         btn.disabled = false;
         return;
       }

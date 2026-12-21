@@ -1637,7 +1637,8 @@ async function ofrecerRecuperacion(status: HTMLElement, causa: "notFound" | "alr
     texto: t(clave),
     ejecutar: () => {
       if (app.frozen !== sello) return;
-      if (!ausencia) { location.assign(enlace); return; }
+      // Ver este sorteo abre en otra pestaña, como Ver comprobante: la herramienta queda donde estaba (issue 588).
+      if (!ausencia) { window.open(enlace, "_blank", "noopener"); return; }
       const cantidad = ganadoresPedidos();
       recuperacion = null;
       // Usa el camino existente: cancela esperas/reintentos, abre los campos y

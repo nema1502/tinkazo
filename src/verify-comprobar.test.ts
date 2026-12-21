@@ -65,6 +65,16 @@ describe("el detalle del resultado", () => {
   });
 });
 
+describe("el orden del resultado", () => {
+  it("Compartir este sorteo va antes que lo técnico, y los enlaces para auditar quedan dentro de Detalles técnicos", () => {
+    const compartir = document.getElementById("btn-compartir") as HTMLElement;
+    const detalle = document.getElementById("v-proof")?.closest("details") as HTMLDetailsElement;
+    expect(compartir.closest("details")).toBeNull();
+    expect(compartir.compareDocumentPosition(detalle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const id of ["v-drand", "v-contract", "v-tx"]) expect(document.getElementById(id)?.closest("details"), id).toBe(detalle);
+  });
+});
+
 describe("un cambio del fragmento con la página abierta", () => {
   it("vuelve a verificar solo si el fragmento nuevo es un comprobante", async () => {
     const { alCambiarElFragmento } = await montar();
