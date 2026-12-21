@@ -4059,7 +4059,7 @@ export const T: Record<Lang, Dict> = {
     "errAnchor.porteroAjenaPropia": "Esta cuenta no puede sortear gratis desde acá. Podés sellar pagando con tu cuenta.",
     // La puerta del premio (VITE_RAMPA=premios): una cuenta de Google o de correo que puede guardar dinero no sella ni sortea
     "errAnchor.premioGuardado": "Esta cuenta ya puede guardar dinero, como un premio. Para cuidarlo, por ahora no sella ni sortea. Para seguir, usá otra cuenta o tu billetera.",
-    "errAnchor.premioGuardadoSorteo": "Esta cuenta ya puede guardar dinero, como un premio, y para cuidarlo no guarda el sorteo. Tinkazo tampoco pudo guardarlo ahora. El ganador no cambia. Probá de nuevo en un rato, o abrí el comprobante: con Varial se termina ahí.",
+    "errAnchor.premioGuardadoSorteo": "Esta cuenta ya puede guardar dinero, como un premio, y para cuidarlo no guarda el sorteo. Tinkazo tampoco pudo guardarlo ahora. El ganador no cambia. Probá de nuevo en unos minutos, o abrí el comprobante: con Varial se termina ahí.",
     "errAnchor.premioSinSaber": "No pudimos terminar una revisión de tu cuenta, así que no sellamos nada. Probá de nuevo en unos segundos.",
     "errAnchor.premioSinSaberSorteo": "No pudimos terminar una revisión de tu cuenta, así que todavía no guardamos el sorteo. El ganador no cambia. Probá de nuevo en unos segundos.",
     premioOtraCuenta: "Usar otra cuenta",
