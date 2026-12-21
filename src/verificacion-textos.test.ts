@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import vectors from "../docs/vectors.json";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
+import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
 import { PROOF_VERSION, type Proof } from "./protocol/proof";
 import { MOTIVOS, type Motivo, type Revision } from "./protocol/verificacion";
 import { contratoOficial } from "./stellar/oficiales";
@@ -22,7 +23,9 @@ const claves = new Set([...codigo.matchAll(/["'`]((?:v[A-Z]|vTech|evCadena|evAnc
 describe("las claves de texto de la verificación", () => {
   it("el código pide claves, y todas existen en español y en inglés", () => {
     expect(claves.size).toBeGreaterThan(40);
-    const faltan = [...claves].filter((k) => typeof T.es[k] !== "string" || typeof T.en[k] !== "string");
+    // Los de la noche completa a la vista no van en el diccionario de la herramienta: bajan con su código (`noche-textos.ts`).
+    const de = (l: "es" | "en", k: string): unknown => T[l][k] ?? TEXTOS_DE_LA_NOCHE[l][k];
+    const faltan = [...claves].filter((k) => typeof de("es", k) !== "string" || typeof de("en", k) !== "string");
     expect(faltan).toEqual([]);
   });
 

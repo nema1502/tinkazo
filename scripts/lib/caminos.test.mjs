@@ -132,29 +132,35 @@ describe("el archivo de configuración de caminos del repositorio", () => {
     expect(archivo.redes.mainnet.cuentaDeComisiones).toBe(delaRed("[env.mainnet.vars]"));
   });
 
-  it("las selladoras son de prueba y están marcadas así (hasta que existan las reales, el guion las ignora); el código de la cuenta es el real", () => {
+  it("las selladoras de la red principal son las reales y las de la red de prueba siguen marcadas de prueba; el código de la cuenta es el real", () => {
     // El paquete D (9-dic): el código de la cuenta de la llave es el de `src/llave/red-base.ts`, en las dos redes.
     const base = readFileSync(new URL("../../src/llave/red-base.ts", import.meta.url), "utf8");
     const codigo = /export const CODIGO_CUENTA = "([0-9a-f]{64})"/.exec(base)?.[1];
     expect(codigo).toMatch(/^[0-9a-f]{64}$/);
+    // Las de la red principal se publicaron el 20 de diciembre de 2026: sin la marca, el guion las usa.
+    expect(archivo.redes.mainnet.selladoras.prueba).toBeUndefined();
+    const principal = configDeUnaRed(archivo, "mainnet");
+    expect(principal.selladoras).toEqual(archivo.redes.mainnet.selladoras.direcciones);
+    expect(principal.selladoras).toHaveLength(2);
+    expect(principal.pruebaIgnorada).toBe(false);
     for (const red of ["mainnet", "testnet"]) {
-      expect(archivo.redes[red].selladoras.prueba, `${red}.selladoras`).toBe(true);
       expect(archivo.redes[red].codigoDeLaCuenta.prueba, `${red}.codigoDeLaCuenta`).toBeUndefined();
       expect(archivo.redes[red].codigoDeLaCuenta.hash, `${red}.codigoDeLaCuenta`).toBe(codigo);
-      const real = configDeUnaRed(archivo, red);
-      expect(real.selladoras).toEqual([]);
-      expect(real.codigoDeLaCuenta).toBe(codigo);
-      expect(real.pruebaIgnorada).toBe(true);
-      const conPrueba = configDeUnaRed(archivo, red, { permitirPrueba: true });
-      expect(conPrueba.selladoras).toEqual(archivo.redes[red].selladoras.direcciones);
-      expect(conPrueba.codigoDeLaCuenta).toBe(codigo);
-      expect(conPrueba.pruebaIgnorada).toBe(false);
+      expect(configDeUnaRed(archivo, red).codigoDeLaCuenta).toBe(codigo);
     }
+    // La red de prueba se reinicia: cada corrida local crea las suyas, y acá quedan de prueba.
+    expect(archivo.redes.testnet.selladoras.prueba).toBe(true);
+    const prueba = configDeUnaRed(archivo, "testnet");
+    expect(prueba.selladoras).toEqual([]);
+    expect(prueba.pruebaIgnorada).toBe(true);
+    const conPrueba = configDeUnaRed(archivo, "testnet", { permitirPrueba: true });
+    expect(conPrueba.selladoras).toEqual(archivo.redes.testnet.selladoras.direcciones);
+    expect(conPrueba.pruebaIgnorada).toBe(false);
   });
 
   it("con la configuración de prueba ignorada, un sello de una cuenta de contrato no se clasifica", () => {
-    const real = configDeUnaRed(archivo, "mainnet");
-    const falsa = configDeUnaRed(archivo, "mainnet", { permitirPrueba: true });
+    const real = configDeUnaRed(archivo, "testnet");
+    const falsa = configDeUnaRed(archivo, "testnet", { permitirPrueba: true });
     const sello = { ...passkey, cuentaFuente: falsa.selladoras[0], codigoDeLaOrganizadora: falsa.codigoDeLaCuenta };
     expect(clasificarCamino(sello, falsa).camino).toBe(CAMINOS.passkey);
     expect(clasificarCamino(sello, real).camino).toBe(CAMINOS.sinClasificar);

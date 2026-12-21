@@ -5,7 +5,7 @@ import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { SAMPLE } from "./state";
 import { canonicalList, listHash } from "./protocol/canonical";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
-import { comprobanteDe, type Evento, decodeEvento, type SorteoDelEvento, verificarUrlDe } from "./protocol/evento";
+import { comprobanteDe, type Evento, decodeEvento, type SorteoDelEvento } from "./protocol/evento";
 import { esSinSello } from "./protocol/proof";
 import { bytesToHex, fetchRound } from "./protocol/quicknet";
 import { anclaDe, claveDeNumero, clavesDelSorteo, premioDe, type Registro, revisarComprobante, type Revision } from "./protocol/verificacion";
@@ -31,6 +31,10 @@ import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { eventoEsDePrueba, veredictoConModo } from "./evento-modo";
 import { hayModoOficial } from "./stellar/config";
 import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
+import { cercanosDe } from "./cercanos";
+import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
+import { nocheALaVista } from "./noche-bandera";
+import { enlacesParaVerificar } from "./evento-verificar";
 
 /**
  * La página de un evento: varios sorteos del mismo día, en un solo enlace.
@@ -50,6 +54,17 @@ import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
  * una vez. Y los otros sellos de la misma lista que no están en el enlace se
  * avisan, como en verificar: es la defensa contra sellar varias veces y mostrar
  * solo el resultado que conviene.
+ *
+ * Desde el 20 de diciembre de 2026 mira también la noche entera (`noche.ts`): los
+ * sellos de cada cuenta alrededor del evento, del contrato o, cuando ya
+ * venció, del historial de la red. Un sorteo hecho que no está en el enlace deja
+ * el veredicto en amarillo, y un sello que no se sorteó se dice sin acusar. Cada
+ * sorteo dice qué tanda es y quién entró y salió desde la anterior.
+ *
+ * Hasta que se prenda para todos, la noche va detrás de `?noche=1` (`noche-bandera.ts`).
+ * Sin la bandera la página es la de antes: no busca la noche ni pinta Esa noche ni la
+ * tanda, el nombre del evento va como lo escribieron y los enlaces de Verificarlo son
+ * los de siempre, sin las tandas hermanas.
  */
 
 type Estado = "ok" | "bad" | "sin-red";
@@ -82,6 +97,34 @@ let entran: SorteoDelEvento[] = [];
 let verificar: string[] = [];
 let filas: Fila[] = [];
 let revisando = true;
+/**
+ * La noche de cada cuenta del evento (`noche.ts`): sus sellos alrededor del evento, del contrato o del historial.
+ * `null` mientras no se miró. `sinMirar`: las cuentas que no se pudieron leer.
+ */
+let noche: { noches: Noche[]; sinMirar: number } | null = null;
+/** Se está mirando la noche: el veredicto ya salió y la noche llega después, sin frenarlo. */
+let mirandoLaNoche = false;
+/** Hay al menos un sorteo atestiguado cuya noche se mira: mientras se mira, el veredicto no se pinta en verde. */
+let hayNocheQueMirar = false;
+/** El veredicto ya esperó a la noche lo que podía (`ESPERA_DEL_VEREDICTO_MS`): sale con lo comprobado y la noche sigue debajo. */
+let esperaVencida = false;
+/** Lo último que se pintó en Esa noche: no se reescribe igual, así el lector de pantalla no lo repite. */
+let nocheHtml = "";
+/** Algún grupo de tandas pasó el tope y sus enlaces van sin hermanas (`nochesQueEntran`). */
+let nocheLarga = false;
+/** Una parte de un evento que no nombra a las otras: lo que faltaría se dijo sin color (`sinAcusarSinLasOtras`). */
+let parteSinOtras = false;
+/** Los sorteos de cada contrato que leyó `buscarOtrosSellos`, para no recorrerlo dos veces. */
+const leidosDelContrato = new Map<string, { todos: ChainRaffle[]; truncated: boolean }>();
+/** La tanda de cada sorteo del evento y quién entró y salió desde la anterior de la misma cuenta. */
+let tandas: ({ i: number; n: number; cambios: { entraron: string[]; salieron: string[] } | null } | null)[] = [];
+/** La noche completa a la vista, solo con `?noche=1` hasta que se prenda para todos (`noche-bandera.ts`). */
+const conNoche = nocheALaVista();
+/**
+ * El código y los textos de la noche (`noche-pagina.ts`): bajan aparte, solo con la bandera, al empezar `main`. Sin ella
+ * la página no los pide. `null` mientras no llegaron, o si no se pudieron bajar: la página sigue como sin la bandera.
+ */
+let laNoche: LaNoche | null = null;
 
 // Por dónde llegó (el QR de la foto, el enlace corto o el largo), para el
 // contador del embudo (src/contar.ts); la marca sale de la dirección enseguida.
@@ -90,9 +133,6 @@ quitarMarca();
 
 /** El texto que se sella cuando no se escribe premio (entre comillas: así entra en los textos de la página). */
 const META_POR_DEFECTO = "defaultMeta";
-
-/** Diez minutos de rondas de quicknet, como en `seals.ts`. */
-const RONDAS_CERCANAS = 200;
 
 /**
  * Lo que lee el historial de Stellar, para todo el evento: el mismo hash no se pide dos veces y,
@@ -211,6 +251,7 @@ async function buscarOtrosSellos(): Promise<void> {
       const e = await escanearContrato(contrato.contractId, contrato.rpcUrl);
       if (!e) continue;
       todos = e.todos;
+      leidosDelContrato.set(contrato.contractId, { todos: e.todos, truncated: e.truncated });
     } catch {
       continue;
     }
@@ -219,16 +260,104 @@ async function buscarOtrosSellos(): Promise<void> {
       const sello = f.r.registro?.sello;
       if (!sello || sello.listHash === ejemplo) continue;
       f.otraVez = todos.filter((x) => x.listHash === sello.listHash && x.id !== sello.id && fuera(x));
-      f.cercanos = todos.filter(
-        (x) =>
-          x.organizer !== sello.organizer &&
-          x.listHash !== sello.listHash &&
-          x.count === sello.count &&
-          Math.abs(x.round - sello.round) <= RONDAS_CERCANAS &&
-          fuera(x),
-      );
+      f.cercanos = cercanosDe(sello, todos, fuera);
     }
   }
+}
+
+/**
+ * La noche de cada cuenta del evento: los sellos de esa cuenta alrededor del evento, leídos del contrato (lo que ya leyó
+ * `buscarOtrosSellos`) o, si el contrato ya no guarda los sorteos, del historial de la red. Solo de los sorteos que la
+ * cadena atestiguó. Si no se pudo leer, no se afirma nada y se dice.
+ */
+async function buscarLaNoche(N: LaNoche): Promise<void> {
+  const ejemplo = bytesToHex(listHash(canonicalList(SAMPLE.join("\n"))));
+  const anclas = anclasDelEvento(N);
+  if (!anclas.length) return;
+  // El sorteo de un sello se ata por su número (`historial-noche.ts`): no hace falta pedir la firma de cada ronda.
+  noche = await N.nochesDe(
+    anclas,
+    {
+      delContrato: (c) => leidosDelContrato.get(c) ?? null,
+      historial: async (op) => (await import("./stellar/historial-noche")).nocheDeLaCuentaEnElHistorial(op),
+    },
+    { ignorar: new Set([ejemplo]) },
+  );
+  // Los sorteos del enlace que no se pudieron comprobar no faltan: están acá, y su tarjeta dice qué pasó.
+  const delEnlace = sorteosDelEnlace();
+  noche = { ...noche, noches: noche.noches.map((n) => N.conLosDelEnlace(n, delEnlace)) };
+  // Un evento largo va en varios enlaces: los sorteos de las otras partes no faltan, van en otro enlace del mismo evento.
+  const otras = evento?.otras ?? [];
+  if (otras.length) noche = { ...noche, noches: noche.noches.map((n) => N.conOtrasPartes(n, otras)) };
+  else if (evento && N.esUnaParte(evento.titulo)) {
+    // Una parte que no nombra a las otras (así son las que se armaron sin la noche a la vista): no se puede decir que
+    // falta un sorteo que tal vez va en otra parte. Se dice sin color.
+    const sinAcusar = noche.noches.map(N.sinAcusarSinLasOtras);
+    parteSinOtras = sinAcusar.some((x) => x.movidos > 0);
+    noche = { ...noche, noches: sinAcusar.map((x) => x.noche) };
+  }
+}
+
+/**
+ * Cómo nombra el enlace a cada uno de sus sorteos, se haya podido comprobar o no: la huella de su lista con su ronda, y
+ * su número y la transacción de su sello si los trae.
+ */
+function sorteosDelEnlace(): SorteoDelEnlace[] {
+  return filas.map((f, i) => {
+    const stx = entran[i]?.stx;
+    const a = f.r.ancla;
+    return {
+      listHash: f.r.huella,
+      round: f.r.ronda,
+      ...(a.tipo === "oficial" ? { id: a.id, contract: a.contrato.contractId } : {}),
+      ...(stx ? { stx: stx.toLowerCase() } : {}),
+    };
+  });
+}
+
+/** Los sorteos del evento que la cadena atestiguó, como anclas de la noche. */
+function anclasDelEvento(N: LaNoche): AnclaDeLaNoche[] {
+  return filas
+    .map((f) => (f.mal || (f.cadena !== "ok" && f.cadena !== "pendiente") ? null : N.anclaDeLaNoche(f.r)))
+    .filter((a): a is AnclaDeLaNoche => a !== null);
+}
+
+/** La tanda de cada sorteo, por cuenta y por la hora del sello, y quién entró y salió desde la anterior. */
+function calcularTandas(N: LaNoche): void {
+  const sellos = filas.map((f) => {
+    const s = f.mal ? null : f.r.registro?.sello ?? null;
+    const h = !f.mal && f.r.historial?.ok ? f.r.historial.sello : null;
+    return { organizer: s?.organizer ?? h?.organizer, sealedAt: s?.sealedAt ?? h?.closedAt };
+  });
+  const numeros = N.tandasDelEvento(sellos);
+  tandas = numeros.map((x, i) => {
+    if (!x) return null;
+    // La anterior de la misma cuenta: la que tiene el número de antes.
+    const j = numeros.findIndex((y, k) => !!y && y.i === x.i - 1 && sellos[k]?.organizer === sellos[i]?.organizer);
+    const antes = j >= 0 ? entran[j] : undefined;
+    const ahora = entran[i];
+    return { ...x, cambios: antes && ahora ? N.cambiosEntreTandas(antes.names, ahora.names) : null };
+  });
+}
+
+/** El bloque de la noche, debajo de los sorteos: lo que se vio de cada cuenta y lo que no se pudo mirar. Sin la bandera, nada. */
+function pintarNoche(): void {
+  const N = laNoche;
+  if (!N) return;
+  const caja = document.getElementById("ev-noche");
+  if (!caja) return;
+  const lineas: LineaDeLaNoche[] = noche
+    ? noche.noches.flatMap((n) => N.lineasDeLaNoche(n, { conEvento: true, hora: N.horaDeLaNoche(n, getLang(), t), t }))
+    : mirandoLaNoche
+      ? [{ tipo: "neutral", texto: t("nocheMirando") }]
+      : [];
+  if (noche?.sinMirar) lineas.push({ tipo: "neutral", texto: t("nocheSinMirar") });
+  if (nocheLarga) lineas.push({ tipo: "neutral", texto: t("nocheLarga") });
+  if (parteSinOtras) lineas.push({ tipo: "neutral", texto: t("nocheParteSinOtras") });
+  const html = N.htmlDeLaNoche(lineas, t("nocheTitulo"), t("nocheOjo"));
+  if (html === nocheHtml) return;
+  nocheHtml = html;
+  caja.innerHTML = html;
 }
 
 /** Una línea de "Lo que se comprobó" dentro de un sorteo. */
@@ -256,6 +385,12 @@ function filaCadena(c: EstadoCadena, delHistorial = false, sinHistorial = false)
               ? t("evCadenaPendiente")
               : t(sinHistorial ? "evCadenaSinHistorial" : "evSinRedCorto");
   return fila(t("evChkCadena"), estado, texto);
+}
+
+/** "Tanda 2 de 6 de este evento. Desde la tanda anterior entraron 2: Ana, Beto." */
+function lineaDeTanda(N: LaNoche, x: NonNullable<(typeof tandas)[number]>): string {
+  const tanda = N.textoDeTanda(x.i, x.n, t);
+  return x.cambios ? `${tanda}. ${N.textoEntreTandas(x.cambios, t)}` : tanda;
 }
 
 function tarjeta(s: SorteoDelEvento, i: number): string {
@@ -339,6 +474,7 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
     `<div class="body">` +
     htmlDeQuienGano(t(turnos ? "turnsResultTitle" : cuantas > 1 ? "evGanaron" : "evGano"), ganadores, porLugar) +
     `<p class="note">${esc(cuenta)}</p>` +
+    (tandas[i] && laNoche ? `<p class="note ev-tanda">${esc(lineaDeTanda(laNoche, tandas[i]))}</p>` : "") +
     // Un sorteo que se hizo sin sello (el comprobante lo marca) lo dice con la frase, además de su estado de siempre.
     (esSinSello(s) ? `<p class="note sin-sello">${esc(t("redSinSelloEtiqueta"))}</p>` : "") +
     avisos +
@@ -407,6 +543,13 @@ function pintarVeredicto(): void {
   // La misma lista sellada otra vez, y ese sello no está acá: es la forma de
   // quedarse con el resultado que conviene. El verde no puede quedar como si nada.
   if (filas.some((f) => f.otraVez.length)) return veredicto("partial", "evKickerParcial", "evTituloSellos", t("evDetalleSellos"), aviso);
+  // Todo cuadra, pero la noche todavía no se miró: el verde espera un rato, así nadie se queda con un Todo cuadra que
+  // enseguida baja. Pasado ese rato sale con lo comprobado, y Esa noche sigue diciendo que mira.
+  if (mirandoLaNoche && hayNocheQueMirar && !esperaVencida) return veredicto("working", "evKickerRevisando", "evTituloMirandoNoche", t("nocheMirando"), aviso);
+  // La misma cuenta hizo otro sorteo esa noche y no está en el evento: la forma barata de quedarse con el que conviene.
+  if (noche && laNoche?.veredictoDeLaNoche(noche.noches, { sinMirar: noche.sinMirar }) === "falta") {
+    return veredicto("partial", "evKickerParcial", "evTituloNoche", t("evDetalleNoche"), aviso);
+  }
   const testnet = filas.some((f) => f.r.ancla.tipo === "oficial" && f.r.ancla.contrato.red === "testnet");
   veredicto("ok", "evKickerOk", "evTituloOk", t(testnet ? "evDetalleOkTest" : "evDetalleOk"), aviso);
 }
@@ -419,12 +562,14 @@ function pintarLista(): void {
     return;
   }
   // El nombre lo escribió quien armó el enlace: se muestra como eso, no como un titular.
-  const nombre = evento.titulo.trim();
+  // Con la noche a la vista, sin signos de visto ni las palabras del veredicto: un nombre no puede leerse como lo que dijo la página.
+  const nombre = laNoche ? laNoche.limpiarNombreDelEvento(evento.titulo) : evento.titulo.trim();
   $("ev-titulo").textContent = nombre;
   $("ev-nombre-box").style.display = nombre ? "" : "none";
   document.title = nombre ? `${nombre}, en Tinkazo` : "Tinkazo";
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
   $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : `<p class="note">${esc(t("evVacio"))}</p>`;
+  pintarNoche();
 }
 
 function pintar(): void {
@@ -433,6 +578,8 @@ function pintar(): void {
 }
 
 async function main(): Promise<void> {
+  // Con la bandera, el código y los textos de la noche bajan antes de pintar nada. Si no se pudieron bajar, como sin ella.
+  if (conNoche) laNoche = await import("./noche-pagina").catch(() => null);
   let ev: Evento;
   try {
     ev = await decodeEvento(location.hash);
@@ -453,13 +600,19 @@ async function main(): Promise<void> {
   // Con un evento que se pudo leer, Compartir manda el enlace de esta página, y Copiar enlace lo copia.
   $("ev-compartir").hidden = false;
   $("ev-copiar").hidden = false;
+  // Esa noche aparece vacía antes de que llegue lo que dice: así el lector de pantalla la anuncia cuando cambia.
+  if (laNoche) $("ev-noche").hidden = false;
   // Si el fragmento cambia con la página abierta, lo que se ve ya no es lo del enlace.
   window.addEventListener("hashchange", () => location.reload());
   // La firma de la ronda se verifica en un worker: se levanta ya, mientras se
   // leen los registros y se arman los enlaces de cada sorteo.
   prepararFirma();
   const leer = lectorDeRegistros(entran);
-  verificar = await Promise.all(entran.map((s) => verificarUrlDe(s)));
+  // Con la noche a la vista, cada comprobante lleva sus tandas hermanas, fuera de lo que se comprueba: Comprobar dice qué tanda
+  // es. Una noche de más tandas de las que Comprobar lee no viaja: se dice en la página. Sin la bandera, los de siempre.
+  const enlaces = await enlacesParaVerificar(entran, laNoche !== null);
+  verificar = enlaces.enlaces;
+  nocheLarga = enlaces.largas;
   // Un evento con al menos un sorteo anclado: se abrió. Va sin referencia (son
   // varios sorteos); la del primero solo evita contarlo dos veces en la pestaña.
   const primero = entran.map((s) => refDe(s)).find((r) => r !== undefined);
@@ -480,8 +633,23 @@ async function main(): Promise<void> {
     pintar();
   }
   await buscarOtrosSellos();
+  // Sin la noche a la vista, el veredicto sale con lo comprobado, como siempre, y no se lee nada más de la red.
+  const N = laNoche;
+  if (!N) {
+    revisando = false;
+    pintar();
+    return;
+  }
+  calcularTandas(N);
+  hayNocheQueMirar = anclasDelEvento(N).length > 0;
+  // El veredicto de los sorteos sale ya. La noche (del contrato o del historial, que puede tardar) llega después.
   revisando = false;
-  pintar();
+  await N.laNocheDespues({
+    mostrar: pintar,
+    buscar: () => buscarLaNoche(N),
+    mirando: (si) => (mirandoLaNoche = si),
+    tope: { ms: N.ESPERA_DEL_VEREDICTO_MS, vencio: () => (esperaVencida = true) },
+  });
 }
 
 onLangChange(pintar);

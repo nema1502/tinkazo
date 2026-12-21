@@ -1,3 +1,4 @@
+import { otrasPartesValidas, type SorteoDeOtraParte, type TandaHermana, type TandasDeLaNoche } from "./noche";
 import { conCamposValidos, decodeFragment, encodeFragment, proofUrl, type Proof } from "./proof";
 
 /**
@@ -35,13 +36,19 @@ export interface Evento {
   /** El nombre del evento, con su fecha. Si hay varias partes, dice cuál es. */
   titulo: string;
   sorteos: SorteoDelEvento[];
+  /**
+   * Si el evento va en varias partes, los sorteos anclados de las otras (`otrasPartesDe`), fuera de lo que se
+   * comprueba: la página no los marca como escondidos de esa noche, y dice que van en otra parte.
+   */
+  otras?: SorteoDeOtraParte[];
 }
 
 /** Serializa un grupo de sorteos al texto que va después del `#`. */
-export async function encodeEvento(titulo: string, sorteos: SorteoDelEvento[]): Promise<string> {
+export async function encodeEvento(titulo: string, sorteos: SorteoDelEvento[], otras: readonly SorteoDeOtraParte[] = []): Promise<string> {
   // Los hashes de transacción de cada comprobante (`stx`, `dtx`) viajan con él, si están bien formados,
   // y también la marca `sinSello` de cada uno: el evento dice cuáles se hicieron sin sello.
-  const evento: Evento = { v: EVENTO_VERSION, kind: "evento", titulo, sorteos: sorteos.map((s) => conCamposValidos(s)) };
+  const deOtras = otrasPartesValidas(otras);
+  const evento: Evento = { v: EVENTO_VERSION, kind: "evento", titulo, sorteos: sorteos.map((s) => conCamposValidos(s)), ...(deOtras ? { otras: deOtras } : {}) };
   return encodeFragment(evento);
 }
 
@@ -90,12 +97,33 @@ export async function decodeEvento(fragment: string): Promise<Evento> {
     if (!bien) throw new Error("evento-malformed");
   }
   // Lo que no es un hash de transacción no pasa, ni una marca que no sea `true`: el enlace trae lo que quiso quien lo armó.
-  return { ...(raw as Evento), sorteos: (raw as Evento).sorteos.map((s) => conCamposValidos(s)) };
+  // Lo mismo con los sorteos de las otras partes: lo que no tiene la forma se descarta.
+  const { otras, ...resto } = raw as Evento;
+  const deOtras = otrasPartesValidas(otras);
+  return { ...resto, sorteos: resto.sorteos.map((s) => conCamposValidos(s)), ...(deOtras ? { otras: deOtras } : {}) };
 }
 
-/** Enlace completo a la página de evento, para un grupo de sorteos. */
-export async function eventoUrl(titulo: string, sorteos: SorteoDelEvento[], base = location.origin): Promise<string> {
-  return `${base}/evento.html#${await encodeEvento(titulo, sorteos)}`;
+/** Enlace completo a la página de evento, para un grupo de sorteos. `otras`: los sorteos de las otras partes. */
+export async function eventoUrl(titulo: string, sorteos: SorteoDelEvento[], base = location.origin, otras: readonly SorteoDeOtraParte[] = []): Promise<string> {
+  return `${base}/evento.html#${await encodeEvento(titulo, sorteos, otras)}`;
+}
+
+/**
+ * Para cada parte de un evento, los sorteos anclados de las demás: por su contrato y su número, y por el hash de su
+ * sello si lo tiene. Con una sola parte, nada. Así la página de una parte sabe que esos sorteos de la misma noche
+ * no están escondidos, sino en otro enlace del mismo evento. Los pone la herramienta solo con la noche completa a la
+ * vista (`?noche=1`, `paqueteDeEvento` en `ui/compartir.ts`).
+ */
+export function otrasPartesDe(partes: readonly (readonly SorteoDelEvento[])[]): SorteoDeOtraParte[][] {
+  if (partes.length < 2) return partes.map(() => []);
+  const dePartes = partes.map((p) =>
+    p.flatMap((s): SorteoDeOtraParte[] => {
+      const numero = s.contract && s.id ? { contract: s.contract, id: s.id } : {};
+      const sello = s.stx ? { stx: s.stx } : {};
+      return "id" in numero || "stx" in sello ? [{ ...numero, ...sello }] : [];
+    }),
+  );
+  return dePartes.map((_, i) => dePartes.flatMap((p, j) => (j === i ? [] : p)));
 }
 
 /**
@@ -123,4 +151,35 @@ export function comprobanteDe(s: SorteoDelEvento): Proof {
 /** El enlace a `verificar.html` con el comprobante de un sorteo del evento, para la comprobación en la cadena. */
 export function verificarUrlDe(s: SorteoDelEvento, base = location.origin): Promise<string> {
   return proofUrl(comprobanteDe(s), base);
+}
+
+/**
+ * Las tandas hermanas de cada sorteo del evento (`noche.ts`): los otros sorteos anclados en el mismo contrato, con
+ * el propio, en el orden en que se sellaron. Un sorteo sin anclar, o solo en su contrato, no tiene noche (`null`).
+ * No dice que sean de la misma cuenta: eso lo mira la página de verificación en la red.
+ */
+export function nochesDelEvento(sorteos: readonly SorteoDelEvento[]): (TandasDeLaNoche | null)[] {
+  const grupos = new Map<string, { s: SorteoDelEvento; i: number }[]>();
+  sorteos.forEach((s, i) => {
+    if (!s.net || !s.contract || !s.id) return;
+    const clave = `${s.net}:${s.contract}`;
+    const g = grupos.get(clave) ?? [];
+    g.push({ s, i });
+    grupos.set(clave, g);
+  });
+  const out: (TandasDeLaNoche | null)[] = sorteos.map(() => null);
+  for (const g of grupos.values()) {
+    if (g.length < 2) continue;
+    const ordenados = [...g].sort((a, b) => (a.s.sealedAt ?? Infinity) - (b.s.sealedAt ?? Infinity) || a.i - b.i);
+    const t: TandaHermana[] = ordenados.map(({ s }) => ({ id: s.id as string, ...(s.stx ? { stx: s.stx } : {}) }));
+    for (const { i } of g) out[i] = { t };
+  }
+  return out;
+}
+
+/** El enlace a `verificar.html` de un sorteo del evento, con sus tandas hermanas si las tiene. */
+export function verificarUrlConNoche(s: SorteoDelEvento, noche: TandasDeLaNoche | null, base = location.origin): Promise<string> {
+  // Las tandas que el sorteo traiga dentro del enlace del evento no pasan: las calcula la página, o no van.
+  const { noche: _propia, ...comprobante } = comprobanteDe(s);
+  return proofUrl({ ...comprobante, ...(noche ? { noche } : {}) }, base);
 }

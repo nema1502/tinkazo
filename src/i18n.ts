@@ -3079,6 +3079,7 @@ export const T: Record<Lang, Dict> = {
       `Sorteos del ${f} (${n === 1 ? "1 sorteo), verificable" : `${n} sorteos), todos verificables`}.\n${lineas.map((l) => `${l}\n`).join("")}Si querés ${n === 1 ? "verificarlo" : "verificarlos"}, entrá acá:\n${enlace}\n\nSorteado con Tinkazo: https://tinkazo.app`,
     histGrupoT: "Sorteos del {f}", histGrupoCompartir: "Compartir el evento",
     evAvisoPartes: "El evento va en {n} enlaces, para que ninguno se corte al pegarlo.",
+    evAvisoPartesSinOtras: "Tiene tantos sorteos que cada enlace no puede nombrar a los otros: mandalos todos juntos.",
     evParte: "Parte {i} de {n}",
     // --- Compartir un comprobante otra vez, y eventos con nombre (20 de octubre de 2026).
     // Los mensajes repiten la forma de T.es.summary y summaryEvento: un test los compara.
@@ -6551,6 +6552,7 @@ export const T: Record<Lang, Dict> = {
       `Draws from ${f} (${n === 1 ? "1 draw), verifiable" : `${n} draws), all verifiable`}.\n${lineas.map((l) => `${l}\n`).join("")}If you want to verify ${n === 1 ? "it" : "them"}, open this link:\n${enlace}\n\nDrawn with Tinkazo: https://tinkazo.app`,
     histGrupoT: "Draws from {f}", histGrupoCompartir: "Share the event",
     evAvisoPartes: "The event goes in {n} links, so none gets cut when pasted.",
+    evAvisoPartesSinOtras: "It has so many draws that each link can't name the others: send them all together.",
     evParte: "Part {i} of {n}",
     // --- Sharing a receipt again, and named events (20 October 2026).
     // The messages repeat the shape of T.en.summary and summaryEvento: a test compares them.

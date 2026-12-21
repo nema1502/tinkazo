@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 import { olvidarMemoria } from "../enlace-corto";
-import type { SorteoDelEvento } from "../protocol/evento";
-import { PROOF_VERSION, type Proof } from "../protocol/proof";
+import { EVENTO_PRESUPUESTO_CARACTERES, decodeEvento, encodeEvento, eventoUrl, type SorteoDelEvento } from "../protocol/evento";
+import { OTRAS_PARTES_MAX } from "../protocol/noche";
+import { decodeFragment, PROOF_VERSION, type Proof } from "../protocol/proof";
 import { fotoDeEvento, fotoDeSorteo, lineasDeEvento, mensajeDeEvento, mensajeDeSorteo, paqueteDeEvento, prepararEvento } from "./compartir";
 
 const enlace = "https://tinkazo.app/verificar.html#rEJEMPLO";
@@ -272,6 +273,128 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
   it("sin sorteos no hay paquete", async () => {
     expect(await paqueteDeEvento("Meetup", [], "es", BASE)).toBeNull();
   });
+
+  const contrato = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
+  const anclados = sorteos.map((s, i): SorteoDelEvento => ({ ...s, net: "testnet", contract: contrato, id: String(i + 1) }));
+
+  it("con la noche a la vista, cada parte nombra los sorteos anclados de las otras, así su página no los da por escondidos", async () => {
+    const r = await paqueteDeEvento("Meetup", anclados, "es", BASE, true);
+    const partes = r?.partes ?? [];
+    expect(partes.length).toBeGreaterThan(1);
+    for (const p of partes) {
+      const ev = await decodeEvento(p.enlace.slice(p.enlace.indexOf("#") + 1));
+      const propios = new Set(p.sorteos.map((s) => s.id));
+      const esperadas = anclados.filter((s) => !propios.has(s.id)).map((s) => ({ contract: contrato, id: s.id }));
+      expect(ev.otras).toEqual(esperadas);
+    }
+    // Un evento de un solo enlace no nombra otras partes.
+    const solo = await paqueteDeEvento("Meetup", anclados.slice(0, 1), "es", BASE, true);
+    const ev = await decodeEvento(solo?.partes[0]?.enlace.split("#")[1] ?? "");
+    expect(ev.otras).toBeUndefined();
+  }, LENTA);
+
+  /** 64 caracteres hexadecimales que casi no se comprimen, como el hash del sello de cada sorteo. */
+  const hashDe = (i: number): string => {
+    let x = 2_654_435_761 * (i + 1);
+    let s = "";
+    for (let k = 0; k < 64; k++) {
+      x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+      s += (x >>> 28).toString(16);
+    }
+    return s;
+  };
+
+  it("con la noche a la vista y sorteos con el hash de su sello, ninguna parte pasa el tamaño de un enlace", async () => {
+    const conSello = sorteos.concat(Array.from({ length: 4 }, (_, i) => sorteoGrande(i + 13, 120))).map(
+      (s, i): SorteoDelEvento => ({ ...s, net: "testnet", contract: contrato, id: String(i + 1), stx: hashDe(i) }),
+    );
+    const r = await paqueteDeEvento("Meetup", conSello, "es", BASE, true);
+    const partes = r?.partes ?? [];
+    expect(partes.length).toBeGreaterThan(1);
+    expect(r?.sinOtras).toBeUndefined();
+    for (const p of partes) {
+      const fragmento = p.enlace.slice(p.enlace.indexOf("#") + 1);
+      // Medido como viaja: con el nombre de la parte en el título y con los sorteos de las otras. Sin holgura.
+      expect(fragmento.length, p.titulo).toBeLessThanOrEqual(EVENTO_PRESUPUESTO_CARACTERES);
+      const ev = await decodeEvento(fragmento);
+      expect(ev.otras).toHaveLength(conSello.length - p.sorteos.length);
+    }
+  }, LENTA);
+
+  it("con la noche a la vista, una parte de un solo sorteo tampoco pasa el tamaño por nombrar a las otras", async () => {
+    // Sorteos chicos con el hash de su sello: nombrarlos pesa. Y uno grande que entra solo en un enlace, pero no con ellos.
+    const chicos = Array.from({ length: 30 }, (_, i): SorteoDelEvento => ({
+      ...sorteoGrande(i + 1, 40),
+      net: "testnet",
+      contract: contrato,
+      id: String(i + 1),
+      stx: hashDe(i),
+    }));
+    const otrasDeTodos = chicos.map((s) => ({ contract: contrato, id: s.id, stx: s.stx }));
+    const nombrar = (await encodeEvento("", [], otrasDeTodos)).length - (await encodeEvento("", [])).length;
+    const titulo = "Meetup: Parte 9 de 9";
+    let grande: SorteoDelEvento | null = null;
+    for (let personas = 400; personas <= 1200 && !grande; personas += 10) {
+      const s: SorteoDelEvento = { ...sorteoGrande(99, personas), net: "testnet", contract: contrato, id: "99", stx: hashDe(99) };
+      const solo = (await encodeEvento(titulo, [s])).length;
+      if (solo > EVENTO_PRESUPUESTO_CARACTERES - nombrar + 100 && solo < EVENTO_PRESUPUESTO_CARACTERES - 100) grande = s;
+    }
+    if (!grande) throw new Error("no se pudo armar un sorteo del tamaño justo");
+    const todos = [...chicos.slice(0, 15), grande, ...chicos.slice(15)];
+    const r = await paqueteDeEvento("Meetup", todos, "es", BASE, true);
+    const partes = r?.partes ?? [];
+    expect(partes.length).toBeGreaterThan(1);
+    const suya = partes.find((p) => p.sorteos.includes(grande as SorteoDelEvento));
+    expect(suya?.sorteos).toHaveLength(1);
+    for (const p of partes) expect(p.enlace.slice(p.enlace.indexOf("#") + 1).length, p.titulo).toBeLessThanOrEqual(EVENTO_PRESUPUESTO_CARACTERES);
+    // No entra nombrando a las otras: las partes van sin nombrarse, y se le avisa a quien comparte.
+    expect(r?.sinOtras).toBe(true);
+  }, LENTA * 2);
+
+  it("con la noche a la vista y más sorteos anclados de los que un enlace puede nombrar, se avisa a quien comparte", async () => {
+    const muchos = Array.from({ length: OTRAS_PARTES_MAX + 1 }, (_, i): SorteoDelEvento => ({
+      ...sorteoGrande(i + 1, 3),
+      net: "testnet",
+      contract: contrato,
+      id: String(i + 1),
+    }));
+    vi.stubGlobal("location", { search: "?noche=1" });
+    try {
+      const r = await paqueteDeEvento("Meetup", muchos, "es", BASE);
+      expect(r?.partes.length).toBeGreaterThan(1);
+      expect(r?.sinOtras).toBe(true);
+      for (const p of r?.partes ?? []) expect((await decodeEvento(p.enlace.split("#")[1] ?? "")).otras).toBeUndefined();
+      const listo = await prepararEvento("Meetup", muchos, "es", { corto: false, base: BASE });
+      expect(listo.nota).toContain(T.es.evAvisoPartesSinOtras as string);
+      const en = await prepararEvento("Meetup", muchos, "en", { corto: false, base: BASE });
+      expect(en.nota).toContain(T.en.evAvisoPartesSinOtras as string);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, LENTA * 2);
+
+  it("sin la bandera ninguna parte nombra a las otras: cada enlace es el de siempre, sin un carácter de más", async () => {
+    const r = await paqueteDeEvento("Meetup", anclados, "es", BASE);
+    const partes = r?.partes ?? [];
+    expect(partes.length).toBeGreaterThan(1);
+    for (const p of partes) {
+      expect((await decodeEvento(p.enlace.slice(p.enlace.indexOf("#") + 1))).otras).toBeUndefined();
+      expect(p.enlace).toBe(await eventoUrl(p.titulo, p.sorteos, BASE));
+      // Lo que viaja de verdad, sin la limpieza de la lectura: solo lo de siempre, y ningún sorteo con `noche`.
+      const crudo = (await decodeFragment(p.enlace.slice(p.enlace.indexOf("#") + 1))) as { sorteos: object[] };
+      expect(Object.keys(crudo).sort()).toEqual(["kind", "sorteos", "titulo", "v"]);
+      for (const s of crudo.sorteos) expect(s).not.toHaveProperty("noche");
+    }
+    // La bandera sale de la dirección de la herramienta: con `?noche=1`, las nombra.
+    vi.stubGlobal("location", { search: "?noche=1" });
+    try {
+      const prendida = await paqueteDeEvento("Meetup", anclados, "es", BASE);
+      const ev = await decodeEvento(prendida?.partes[0]?.enlace.split("#")[1] ?? "");
+      expect(ev.otras?.length).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, LENTA);
 });
 
 /** Un `localStorage` de mentira, y el servicio de enlaces cortos en memoria. */

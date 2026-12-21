@@ -68,16 +68,34 @@ Si los tres cuadran, el sorteo cuadra. El veredicto de arriba dice si cuadran to
 ## Qué no se comprueba sin la cadena
 
 - **Que la lista sea la que se selló.** Sin la cadena no hay con qué compararla: quien armó el enlace pudo poner otra lista y la página la rehace igual, porque todo cierra consigo mismo. Lo que prueba que la lista no cambió es la huella que el contrato guardó al sellar. Para eso está el enlace de cada sorteo, **Verificarlo en la cadena**, que abre [verificar.html](../verificar.html) con su comprobante y lo compara con el contrato.
-- **Los otros sellos de quien organiza.** La página de verificación los muestra; el enlace de evento no.
+- **Los otros sellos de quien organiza, de otras noches.** Con `?noche=1`, la página del evento mira solo la noche de cada cuenta (abajo, La noche). Sin el parámetro no mira ninguno. Los demás sellos de la cuenta los muestra la página de verificación de cada sorteo.
 - **Los sorteos sin anclar.** Un sorteo que no se ancló en Stellar no tiene testigo: su lista es la que trae el enlace, y nada más. Mientras haya alguno, el veredicto es amarillo.
 - **Una firma que no llega.** Solo pasa si el enlace no trae la firma de una ronda y la red de drand no responde: el sorteo queda «sin conexión», y al recargar la página se vuelve a intentar.
+
+## La noche
+
+**Va detrás de una bandera** hasta que se prenda para todos: todo lo de esta sección pasa solo con `?noche=1` en la dirección (`src/noche-bandera.ts`), para mirarlo con un enlace antes de prenderlo. Sin el parámetro, la página del evento es la de antes: no busca la noche, no muestra Esa noche ni la tanda de cada sorteo, el nombre va tal como lo escribieron y los enlaces de Verificarlo son los de siempre. Con el parámetro, esos enlaces lo llevan también, así la página de verificación sigue con la noche a la vista. La herramienta pone `otras` en las partes de un evento solo si se abrió con el parámetro, y Comprobar dice qué tanda es solo con él. Un enlace que ya trae `noche` u `otras` se lee igual, y sin el parámetro eso se ignora.
+
+Con el contrato de hoy, cada tanda de un evento es un sello aparte de la misma cuenta. Con la bandera, la página del evento mira la noche entera de cada cuenta (protocolo §7.4, `src/noche.ts`):
+
+- **Busca los sellos de esa cuenta** de 12 horas antes de su primer sello en el evento a 12 horas después del último (un evento puede durar más de 12 horas): en el contrato mientras los guarda, y en el historial de la red cuando ya vencieron, por la propia cuenta si es común, las selladoras de la llave, las sorteadoras y la cuenta que paga, de a tres a la vez.
+- **Esa noche**, debajo de los sorteos, dice lo que encontró. Si están todos: "Esta cuenta hizo 6 sorteos esa noche y están todos acá." Si falta uno que se sorteó en el tramo del evento (de media hora antes de la primera tanda a 12 horas después de ella, o a media hora después de la última), en amarillo, con su número y su hora, y el veredicto de arriba pasa a "Cuadran, pero falta un sorteo de esa noche". Uno que se sorteó horas antes o después de las tandas se dice sin color: puede ser otro evento de la misma cuenta. Un sello que nunca se sorteó se dice sin acusar ("selló otra lista a las 20:10 y no la sorteó"), y uno del que no se pudo saber, como eso. Si no se pudo leer, lo dice, y el veredicto no cambia.
+- **Cada tanda** dice cuál es ("Tanda 2 de 6 de este evento") y quién entró y quién salió desde la anterior de la misma cuenta, con hasta seis nombres y el resto contado.
+- **Cada comprobante** que se abre desde la página lleva sus tandas hermanas, fuera de lo que se comprueba: la página de verificación dice qué tanda es y qué otros sorteos hizo la cuenta esa noche, sin color y sin cambiar su veredicto, porque esas tandas las escribe quien arma el enlace.
+- **El nombre** que escribió quien armó el enlace se muestra sin signos de visto o de cruz y sin las palabras del veredicto. Lo demás queda tal cual.
+- **Un evento en varias partes** (cuando el enlace corto no sale) no se acusa a sí mismo: cada parte nombra los sorteos de las otras, fuera de lo que se comprueba, y Esa noche dice sin color cuántos van en otras partes del evento y pide las otras partes para verlos: esa lista la escribe quien arma el enlace. Un sorteo que ninguna parte nombra sigue en amarillo. Esa lista entra al partir, y cada parte se mide como viaja, con su nombre de parte, así ninguna pasa el tamaño de un enlace. Si no entra (también cuando una parte de un solo sorteo no entra nombrando a las otras), las partes van sin nombrarse y el aviso de Compartir pide mandarlas todas juntas.
+- **Los enlaces en partes que ya circulan** se armaron sin la bandera y no nombran a las otras partes. Su nombre termina en "Parte 2 de 3" (o "Part 2 of 3"): con esa marca y sin la lista, la página no acusa. Lo que faltaría se dice sin color, con una línea que pide todas las partes. Así quedan también cuando la noche se prenda para todos.
+- **Un sorteo del enlace que no se pudo comprobar** (la cadena no contestó por él) no falta: Esa noche dice que está y que no se pudo comprobar, y que al recargar se vuelve a intentar.
+- **El veredicto no se queda esperando.** Apenas se comprueban los sorteos dice "Los sorteos cuadran. Falta mirar esa noche" y espera a la noche hasta 3 segundos. Del contrato llega antes. Si tarda más (el historial puede tardar hasta 15 segundos), sale con lo comprobado, Esa noche sigue diciendo que mira, y el veredicto baja a amarillo si después aparece un sorteo que falta. Esa noche se anuncia al lector de pantalla cuando aparece o cambia. Si la hora de un sello cae otro día que el primero del evento, lleva el día.
+
+No junta cuentas: lo que otra cuenta selló esa noche no entra, y para eso siguen los avisos de otra cuenta con la misma lista o la misma cantidad de gente.
 
 ## Privacidad
 
 - El enlace lleva **los nombres de todas las personas** de cada sorteo que trae, y los ganadores. Quien lo recibe ve las listas completas. Compartilo solo con quien tenga que revisar esos sorteos, igual que un comprobante.
 - La foto para compartir (`src/ui/foto.ts`) lleva el QR del enlace: quien la tenga abre el comprobante, con la lista entera de cada sorteo. Se agregó el 21 de octubre de 2026 para mandar también la foto de los ganadores con un QR para comprobarlo y verlo todo, y el diálogo de compartir lo dice. Hasta ese día había una imagen para redes sin QR; salió.
 - Compartir intenta primero el enlace corto (`tinkazo.app/c/…`, [workers/enlaces](../workers/enlaces/README.md)): el evento entero va en un solo enlace, y en Cloudflare queda una copia cifrada en el navegador, con la clave solo en el enlace, que Tinkazo no puede leer. No vence, para que el evento se pueda volver a revisar, y Mis sorteos no lo borra: si alguien necesita que se borre, lo pide a hola@tinkazo.app. Si el servicio no contesta, el evento va en las partes de siempre.
-- La página del evento no guarda nada, no envía nada y no consulta la cadena. Solo los enlaces de «Verificarlo en la cadena» abren otra página, la de cada comprobante.
+- La página del evento no guarda nada y no envía ningún nombre. Sí lee la red: el registro de cada sorteo en el contrato, la transacción de su sello en el historial cuando el contrato ya no lo guarda, los sorteos del contrato y, si hace falta y con `?noche=1`, las transacciones de las cuentas que pagan y sellan (La noche). Esas lecturas piden números de sorteo, hashes de transacción y direcciones públicas, nunca una lista.
 - Revisar un evento es gratis y no hace falta cuenta.
 
 ## Límites
@@ -110,12 +128,13 @@ El texto después del `#` es igual al de un comprobante (`src/protocol/proof.ts`
 ```
 
 - Cada sorteo es su comprobante completo más `ganadores`: los nombres que salieron, en orden. `net`, `contract` e `id` aparecen solo si el sorteo está anclado.
+- `otras` aparece solo en un evento que va en varias partes y que se compartió desde la herramienta abierta con `?noche=1`: los sorteos anclados de las otras partes, cada uno como `{ "contract": "C…", "id": "12" }`, con `"stx"` si se conoce el hash de su sello (La noche).
 - Una versión que la página no conoce se rechaza entera: no muestra nada a medias.
 
 ## Implementación
 
-- `src/protocol/evento.ts` (formato y partes), `src/ui/agrupar.ts` (los grupos por fecha), `src/ui/eventos.ts` (los eventos con nombre, en este equipo), `src/ui/history.ts` (Mis sorteos y Mis eventos), `src/ui/compartir.ts` (los mensajes y el diálogo), `src/ui/foto.ts` (la foto con el QR), `src/enlace-corto.ts` y `c.html` (el enlace corto), `src/ui/qr.ts` (el QR), `src/evento.ts` (la página).
-- Pruebas: `src/protocol/evento.test.ts`, `src/ui/agrupar.test.ts`, `src/ui/eventos.test.ts`, `src/ui/compartir.test.ts` (los mensajes son los mismos que `summary` y `summaryEvento`, en es y en), `src/mensaje.test.ts` y `src/evento-textos.test.ts`.
+- `src/protocol/evento.ts` (formato, partes y las tandas hermanas de cada comprobante), `src/protocol/noche.ts` (las tandas hermanas en el comprobante), `src/noche.ts`, `src/noche-buscar.ts` y `src/noche-vista.ts` (la noche), `src/noche-pagina.ts` y `src/noche-textos.ts` (lo que baja con `import()` solo con la bandera: el código, la hoja de estilos y los textos de la noche), `src/noche-bandera.ts` (la bandera `?noche=1`), `src/evento-verificar.ts` (los enlaces de Verificarlo, con la noche o sin ella), `src/stellar/historial-noche.ts` y `src/stellar/cuentas-que-sellan.ts` (la noche en el historial), `src/ui/agrupar.ts` (los grupos por fecha), `src/ui/eventos.ts` (los eventos con nombre, en este equipo), `src/ui/history.ts` (Mis sorteos y Mis eventos), `src/ui/compartir.ts` (los mensajes y el diálogo), `src/ui/foto.ts` (la foto con el QR), `src/enlace-corto.ts` y `c.html` (el enlace corto), `src/ui/qr.ts` (el QR), `src/evento.ts` (la página).
+- Pruebas: `src/protocol/evento.test.ts`, `src/protocol/noche.test.ts`, `src/noche.test.ts`, `src/noche-bandera.test.ts`, `src/noche-sin-peso.test.ts`, `src/evento-noche-pagina.test.ts`, `src/verify-noche-pagina.test.ts`, `src/c-noche.test.ts`, `src/evento-verificar.test.ts`, `src/noche-buscar.test.ts`, `src/noche-vista.test.ts`, `src/stellar/historial-noche.test.ts`, `src/stellar/cuentas-que-sellan.test.ts`, `src/ui/agrupar.test.ts`, `src/ui/eventos.test.ts`, `src/ui/compartir.test.ts` (los mensajes son los mismos que `summary` y `summaryEvento`, en es y en), `src/mensaje.test.ts` y `src/evento-textos.test.ts`.
 
 ## Sorteos hechos sin sello
 

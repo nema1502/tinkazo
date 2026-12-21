@@ -1,11 +1,12 @@
 import { getLang, textos, type Lang } from "./idioma";
+import { sinLaNoche } from "./noche-bandera";
 import { copiarTexto, mandarTexto } from "./ui/mandar";
 
 /**
  * Compartir en la página del evento (docs/ux.md, principio 10): manda el enlace de esta misma página, con una línea que
  * dice qué es. En el celular abre el menú del teléfono, en la compu WhatsApp con el mensaje escrito. Si solo se pudo
  * copiar, lo dice debajo de los botones. Si no salió nada, el mensaje queda a la vista, debajo del botón. Copiar enlace,
- * al lado, copia el enlace solo, para quien usa otra app.
+ * al lado, copia el enlace solo, para quien usa otra app. Los dos van sin la bandera de la noche: es de quien la mira.
  */
 
 const cad = (lang: Lang, clave: string): string => {
@@ -24,7 +25,7 @@ export function mensajeDelEvento(titulo: string, enlace: string, lang: Lang = ge
 /** Engancha el botón: al tocarlo manda el enlace de la página, en el mismo gesto. */
 export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string): void {
   boton.addEventListener("click", () => {
-    const texto = mensajeDelEvento(titulo(), location.href);
+    const texto = mensajeDelEvento(titulo(), sinLaNoche(location.href));
     void mandarTexto(texto).then((r) => {
       if (r === "copy") avisar(boton, cad(getLang(), "evCopiado"));
       else if (r === null) aMano(boton, texto);
@@ -35,7 +36,7 @@ export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string)
 /** Engancha Copiar enlace: copia el enlace de la página, en el mismo gesto, y lo dice. Si no puede, el enlace queda a la vista. */
 export function enlazarCopiar(boton: HTMLButtonElement): void {
   boton.addEventListener("click", () => {
-    const enlace = location.href;
+    const enlace = sinLaNoche(location.href);
     void copiarTexto(enlace).then((ok) => {
       if (ok) avisar(boton, cad(getLang(), "evCopiado"));
       else aMano(boton, enlace);
