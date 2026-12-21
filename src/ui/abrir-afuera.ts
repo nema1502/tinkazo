@@ -217,6 +217,10 @@ export function seFueLaPagina(ms: number): Promise<boolean> {
   return new Promise((listo) => {
     let reloj: ReturnType<typeof setTimeout> | undefined;
     let hecho = false;
+    // Perder el foco es un indicio, no una confirmación: un diálogo del sistema, la cortina de avisos o un selector de apps que se
+    // cierra también lo sacan. Si el foco vuelve antes del tope sin que la página se haya ocultado, no se fue, y se ofrece el otro
+    // camino. Si llega el tope sin que vuelva, se fue: hay navegadores de apps que no ocultan la página cuando otra app pasa al frente.
+    let sinFoco = false;
     const terminar = (si: boolean): void => {
       if (hecho) return;
       hecho = true;
@@ -224,17 +228,24 @@ export function seFueLaPagina(ms: number): Promise<boolean> {
       document.removeEventListener("visibilitychange", alCambiar);
       window.removeEventListener("pagehide", alIrse);
       window.removeEventListener("blur", alPerderElFoco);
+      window.removeEventListener("focus", alVolverElFoco);
       listo(si);
     };
     const alCambiar = (): void => {
       if (document.visibilityState === "hidden") setTimeout(() => terminar(true), 0);
     };
-    const alPerderElFoco = (): void => void setTimeout(() => terminar(true), 0);
+    const alPerderElFoco = (): void => {
+      sinFoco = true;
+    };
+    const alVolverElFoco = (): void => {
+      if (sinFoco && document.visibilityState !== "hidden") terminar(false);
+    };
     const alIrse = (): void => terminar(false);
     document.addEventListener("visibilitychange", alCambiar);
     window.addEventListener("pagehide", alIrse);
     window.addEventListener("blur", alPerderElFoco);
-    reloj = setTimeout(() => terminar(false), ms);
+    window.addEventListener("focus", alVolverElFoco);
+    reloj = setTimeout(() => terminar(sinFoco), ms);
   });
 }
 

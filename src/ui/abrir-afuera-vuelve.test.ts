@@ -92,10 +92,17 @@ describe("cuándo cuenta que la página se fue", () => {
     expect(await despues).toBe(false);
   });
 
-  it("perder el foco cuenta como salir: hay navegadores de apps que no ocultan la página cuando otra app pasa al frente", async () => {
-    const espera = seFueLaPagina(5_000);
+  it("perder el foco sin que vuelva hasta el tope cuenta como salir: hay navegadores de apps que no ocultan la página", async () => {
+    const espera = seFueLaPagina(30);
     window.dispatchEvent(new Event("blur"));
     expect(await espera).toBe(true);
+  });
+
+  it("perder el foco y volver antes del tope sin ocultarse no es salir: un diálogo o un selector que se cerró", async () => {
+    const espera = seFueLaPagina(5_000);
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+    expect(await espera).toBe(false);
   });
 
   it("perder el foco y descargarse en el mismo paso no es salir", async () => {
