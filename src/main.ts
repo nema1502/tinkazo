@@ -64,6 +64,7 @@ import { campanasActivo } from "./campana/bandera";
 import { aplicarFichaMomentos } from "./ui/momentos/bandera";
 import { llevarATodoListo, momentoDelHash, montarMomentos } from "./ui/momentos/momentos";
 import { iniciarMovimiento } from "./ui/movimiento";
+import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
 
@@ -531,6 +532,9 @@ function ingresarSiLoPidio(): void {
  * en "Sellar la lista". Nunca sella solo: sellar es público y no se deshace.
  */
 function avisarQueYaEntro(): void {
+  // Entró desde Cambiar de cuenta del aviso del sorteo de antes: entró para guardar ese. La línea no lo manda a sellar otro
+  // mientras el aviso está, y sale cuando el aviso se va. Si entró por otro lado, sale como siempre.
+  if (esperarAlAviso(avisarQueYaEntro)) return;
   const n = parseNames().length;
   const linea = document.getElementById("ya-entraste");
   if (!linea || n < 2 || app.frozen || enPractica()) return;

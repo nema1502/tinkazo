@@ -1488,10 +1488,23 @@ export const T: Record<Lang, Dict> = {
     // Lo mismo, cuando hay celulares mirando que todavía no se enteraron (`corona-de-la-sala.ts`): lo muestran cuando se guarde.
     grabAprobarCelulares: "El ganador ya salió y no cambia. Tocá Guardar el sorteo y aprobalo en tu billetera, así lo ven también los celulares.",
     // Lo que esperaba al cierre del anuncio es de un sorteo que ya no está en pantalla (se pasó a otro premio): un aviso
-    // arriba de la lista, con el botón a Mis sorteos, que lo tiene por guardar (`draw.ts`, issue 573). El botón se llama
-    // igual que el de Mis sorteos (`pendienteGrabarBtn`), adonde lleva (issue 621).
+    // arriba de la lista, con el botón que lo guarda (`draw.ts`, issue 573). El botón se llama igual que el de Mis sorteos
+    // (`pendienteGrabarBtn`), que hace lo mismo (issues 621 y 690).
     grabAnterior: "El sorteo de antes quedó sin guardar. Su ganador no cambia.",
     grabAnteriorIr: "Guardarlo ahora",
+    // El botón del aviso lo guarda ahí mismo (issue 690). Si ahora hay otra cuenta entrada, lo guarda la que sorteó: el aviso
+    // lo dice, con su nombre o su cuenta en corto al lado, y su botón abre el panel de la cuenta. Al terminar, el aviso dice
+    // cómo salió: guardado, que se guarda solo en cuanto se pueda, que no se pudo confirmar (con su comprobante) o que su
+    // sello nunca llegó.
+    grabAnteriorCuenta: "El sorteo de antes quedó sin guardar. Para guardarlo, entrá con la cuenta que lo sorteó:",
+    grabAnteriorCambiar: "Cambiar de cuenta",
+    grabAnteriorGuardado: "El sorteo de antes ya quedó guardado.",
+    grabAnteriorListo: "Listo",
+    grabAnteriorSolo: "El sorteo de antes se guarda solo en cuanto se pueda. Su ganador no cambia.",
+    grabAnteriorVer: "No pudimos confirmar si el sorteo de antes quedó guardado. Miralo en su comprobante.",
+    grabAnteriorAusente: "El sorteo de antes no llegó a sellarse, así que no hay nada que guardar.",
+    // Con otro sorteo sin guardar detrás, el que no se puede resolver ahora pasa al final y el aviso habla del siguiente (issue 690).
+    grabAnteriorDespues: "Más tarde",
     // Suelto, "No está" se leía en el proyector como que la persona no estaba (evaluación crítica de experiencia, hallazgo 8).
     ausenteBtn: "¿No está?",
     ausenteBtnCorto: "No está",
@@ -5026,6 +5039,14 @@ export const T: Record<Lang, Dict> = {
     grabAprobarCelulares: "The winner is out and won't change. Tap Save the draw and approve it in your wallet so the phones show it too.",
     grabAnterior: "The previous draw wasn't saved yet. Its winner won't change.",
     grabAnteriorIr: "Save it now",
+    grabAnteriorCuenta: "The previous draw wasn't saved yet. To save it, sign in with the account that made it:",
+    grabAnteriorCambiar: "Switch account",
+    grabAnteriorGuardado: "The previous draw is saved now.",
+    grabAnteriorListo: "Done",
+    grabAnteriorSolo: "The previous draw will save itself as soon as it can. Its winner won't change.",
+    grabAnteriorVer: "We couldn't confirm whether the previous draw was saved. Check its receipt.",
+    grabAnteriorAusente: "The previous draw was never sealed, so there's nothing to save.",
+    grabAnteriorDespues: "Later",
     ausenteBtn: "Not here?",
     ausenteBtnCorto: "Not here",
     winnersOtros: "The other {n} winners, in order", winnersCadaUno: "Each one takes home:",

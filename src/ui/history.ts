@@ -223,6 +223,20 @@ export function sigueSinGuardar(listHash: string, round: number): boolean {
 }
 
 /**
+ * Qué sabe Mis sorteos del sorteo de esta lista y esta ronda (el aviso del sorteo de antes, `draw.ts`, issue 690): que
+ * sigue por guardar, que ya quedó guardado, que lo grabado no coincide, o que no tiene su fila (el almacenamiento del
+ * navegador estaba lleno o bloqueado). Sin la fila, Mis sorteos no lo puede ofrecer: el aviso no manda ahí y lo guarda él mismo.
+ */
+export function estadoEnMisSorteos(listHash: string, round: number): "por-guardar" | "guardado" | "no-coincide" | "sin-fila" {
+  const filas = readAll().filter((e) => e.listHash === listHash && e.round === round);
+  if (filas.some((e) => e.porGrabar === true)) return "por-guardar";
+  // Lo grabado no coincide con lo que vio la sala: no está a salvo, está en duda (`alNoCoincidir`, en `draw.ts`).
+  if (filas.some((e) => e.noCoincide === true)) return "no-coincide";
+  if (filas.some((e) => e.porGrabar === false || !!e.drawTx)) return "guardado";
+  return "sin-fila";
+}
+
+/**
  * En una campaña de personas la lista sellada son líneas, y quienes ganaron llegan como líneas. Una línea no se guarda
  * ni se muestra nunca: la fila lleva el nombre de esa persona si esta pestaña lo tiene, y si no guarda su lugar en la
  * lista, que se arma al mostrar en el idioma de quien mira. Así la tarjeta, el evento, el archivo que se baja y lo que se

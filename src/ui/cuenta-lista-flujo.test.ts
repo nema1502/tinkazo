@@ -342,6 +342,28 @@ describe("cuando el sello o el sorteo fallan por la cuenta", () => {
     expect((h.abrir.mock.calls[1]?.[2] as { para: string }).para).toBe("sello");
   });
 
+  it("protegerLaCuenta con `sigue` que dice que no (arrancó otro sorteo mientras bajaba): no suelta la pantalla completa ni abre nada", async () => {
+    h.soltar.mockReset();
+    const { protegerLaCuenta } = await import("./proteger-flujo");
+    expect(await protegerLaCuenta(null, "draw-status", () => false)).toBe(false);
+    expect(h.soltar).not.toHaveBeenCalled();
+    expect(h.abrir).not.toHaveBeenCalled();
+  });
+
+  it("abrirParaElError con `sigue` que dice que no: el paso ya bajado no se abre, y no avisa nada", async () => {
+    const f = await flujo();
+    expect(await f.abrirParaElError("sorteo", null, { sigue: () => false })).toBe(false);
+    expect(h.abrir).not.toHaveBeenCalled();
+    expect(document.querySelector(".cl-no-cargo")).toBeNull();
+  });
+
+  it("el sorteo con `sigue` que dice que no: el paso de activar la cuenta no se abre", async () => {
+    h.billetera = pollar({ activacion: "falta", proteccion: "no-se-sabe" });
+    const f = await flujo();
+    expect(await f.cuentaListaParaGrabar("sorteo", { sigue: () => false })).toBe(false);
+    expect(h.abrir).not.toHaveBeenCalled();
+  });
+
   it("protegerLaCuenta en Prueba no abre nada", async () => {
     h.red = "testnet";
     const { protegerLaCuenta } = await import("./proteger-flujo");

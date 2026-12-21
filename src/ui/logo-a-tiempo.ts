@@ -7,8 +7,20 @@ import { seEstaSellando } from "./modo-ui";
  * ese pedido para que el cambio de modo funcione.
  */
 let tocoSellar = false;
+/** Quienes quieren saber cuándo empieza y cuándo termina el toque de Sellar (`alCambiarElToqueDeSellar`). */
+const oyentesDelToque = new Set<() => void>();
 export function marcarTocoSellar(v: boolean): void {
+  if (tocoSellar === v) return;
   tocoSellar = v;
+  for (const fn of [...oyentesDelToque]) fn();
+}
+/**
+ * Avisa cuando empieza o termina el toque de Sellar: el aviso del sorteo de antes (`draw.ts`) se esconde en ese rato y,
+ * si el sello no sigue, vuelve sin esperar otro toque. Devuelve con qué dejar de oír.
+ */
+export function alCambiarElToqueDeSellar(fn: () => void): () => void {
+  oyentesDelToque.add(fn);
+  return () => void oyentesDelToque.delete(fn);
 }
 /** Si hay un toque de Sellar en curso, también antes de que el sello se marque (`red.ts` no pinta ni mide en ese rato). */
 export const seTocoSellar = (): boolean => tocoSellar;

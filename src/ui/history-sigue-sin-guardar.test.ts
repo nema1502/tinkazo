@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type Entry, remember, sigueSinGuardar } from "./history";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Entry, estadoEnMisSorteos, remember, sigueSinGuardar } from "./history";
 
 /**
  * El aviso del sorteo de antes que quedó sin guardar (`draw.ts`, issue 573) se va cuando Mis sorteos lo guarda por otro
@@ -23,6 +23,10 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("Mis sorteos y el aviso del sorteo de antes", () => {
   it("dice si un sorteo sigue por guardar, y deja de decirlo cuando queda guardado", () => {
     expect(sigueSinGuardar("aa", 100)).toBe(false);
@@ -41,5 +45,46 @@ describe("Mis sorteos y el aviso del sorteo de antes", () => {
     remember(entrada({ porGrabar: false }));
     document.removeEventListener("tinkazo:mis-sorteos", oye);
     expect(oye).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("lo que sabe Mis sorteos de un sorteo (issue 690)", () => {
+  it("distingue por guardar de ya guardado", () => {
+    remember(entrada({ porGrabar: true }));
+    expect(estadoEnMisSorteos("aa", 100)).toBe("por-guardar");
+    remember(entrada({ porGrabar: false, drawTx: "cd".repeat(32) }));
+    expect(estadoEnMisSorteos("aa", 100)).toBe("guardado");
+  });
+
+  it("sin la fila dice que no la tiene, y no que está guardado", () => {
+    expect(estadoEnMisSorteos("aa", 100)).toBe("sin-fila");
+    remember(entrada({ round: 101, porGrabar: true }));
+    expect(estadoEnMisSorteos("aa", 100)).toBe("sin-fila");
+  });
+
+  it("una fila en duda (lo grabado no coincide) no cuenta como guardado", () => {
+    remember(entrada({ porGrabar: false, noCoincide: true }));
+    expect(estadoEnMisSorteos("aa", 100)).toBe("no-coincide");
+  });
+
+  it("una fila de antes, sin por guardar ni lo grabado, no lo da por guardado", () => {
+    remember(entrada({}));
+    expect(estadoEnMisSorteos("aa", 100)).not.toBe("guardado");
+  });
+
+  it("con el almacenamiento lleno, el sorteo anotado queda sin fila", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("lleno", "QuotaExceededError");
+    });
+    remember(entrada({ porGrabar: true }));
+    expect(estadoEnMisSorteos("aa", 100)).toBe("sin-fila");
+    expect(sigueSinGuardar("aa", 100)).toBe(false);
+  });
+
+  it("con el almacenamiento bloqueado, también", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("bloqueado", "SecurityError");
+    });
+    expect(estadoEnMisSorteos("aa", 100)).toBe("sin-fila");
   });
 });

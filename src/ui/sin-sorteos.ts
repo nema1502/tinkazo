@@ -53,14 +53,17 @@ async function revisar(para: "sello" | "sorteo", ganadores: number | undefined, 
  * Abre «Dejá tu cuenta lista» para conseguir el acceso. `true` si la persona siguió; si salió o no bajó, `false`. Con
  * `cupon`, la persona eligió «Usar un cupón»: el paso abre directo en el campo del cupón (o con el que ya tenga guardado).
  */
-async function abrirElPaso(para: "sello" | "sorteo", volverA: HTMLElement | null | undefined, cupon = false): Promise<boolean> {
+async function abrirElPaso(para: "sello" | "sorteo", volverA: HTMLElement | null | undefined, cupon = false, sigue?: () => boolean): Promise<boolean> {
   let flujo: typeof import("./cuenta-lista-flujo");
   try {
     flujo = await import("./cuenta-lista-flujo");
   } catch {
+    // Con `sigue` en que no (arrancó otro sorteo mientras bajaba), tampoco el aviso de que no cargó sale encima.
+    if (sigue && !sigue()) return false;
     avisarQueNoCargo();
     return false;
   }
+  if (sigue) return flujo.abrirParaElError(para, volverA ?? null, { sigue, ...(cupon ? { cupon: "escribir" as const } : {}) });
   return cupon ? flujo.abrirParaElError(para, volverA ?? null, { cupon: "escribir" }) : flujo.abrirParaElError(para, volverA ?? null);
 }
 
@@ -378,9 +381,10 @@ export async function accesoParaSellar(ganadores: number, o: OpcionesDeLaCompuer
  * La pregunta del sorteo: el acceso, y nada más. La hace la grabación, antes de pedir la firma (`draw.ts`): el show ya
  * corrió con el resultado calculado. Devuelve lo que dijo el portero (para el sorteo, `sigue`, `sin-acceso` o `cerrado`).
  * Sin acceso, el paso de la cuenta solo con `conPaso` (la persona tocó Guardar el sorteo): al volver, se pregunta de nuevo.
+ * Con `sigue`, el paso se abre solo si todavía dice que sí cuando terminó de bajar (`abrirParaElError`).
  */
-export async function accesoParaSortear(o: OpcionesDeLaCompuerta & { conPaso?: boolean } = {}): Promise<Acceso> {
+export async function accesoParaSortear(o: OpcionesDeLaCompuerta & { conPaso?: boolean; sigue?: () => boolean } = {}): Promise<Acceso> {
   let a = await revisar("sorteo", undefined, o);
-  if (a.que === "sin-acceso" && o.conPaso !== false && (await abrirElPaso("sorteo", o.volverA))) a = await revisar("sorteo", undefined, o);
+  if (a.que === "sin-acceso" && o.conPaso !== false && (await abrirElPaso("sorteo", o.volverA, false, o.sigue))) a = await revisar("sorteo", undefined, o);
   return a;
 }

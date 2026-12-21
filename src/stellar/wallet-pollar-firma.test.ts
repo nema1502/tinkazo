@@ -235,6 +235,35 @@ describe("PollarWallet: la firma con el SDK 0.12", () => {
     expect(e.registro).toEqual(["confirmada:sign"]);
   });
 
+  // El sorteo que se guarda desde el aviso del sorteo de antes (`draw.ts`): si mientras la billetera hace sus propias esperas
+  // arranca otro sorteo, no se pide nada encima (docs/ux.md, principio 9).
+  for (const [como, firmar] of [
+    ["firma y manda (signAndSubmit)", (justo: () => void) => pollarWallet.signAndSubmit("XDR-DEL-SORTEO", undefined, justo)],
+    ["firma sin patrocinio (signUnsponsored)", (justo: () => void) => pollarWallet.signUnsponsored("XDR-DEL-SORTEO", justo)],
+  ] as const) {
+    it(`lo último antes de pedir la firma corre después de las esperas de la billetera, y si frena no se pide nada: ${como}`, async () => {
+      let arranco = false;
+      const frenado = new Error("frenado");
+      const justo = vi.fn(() => {
+        if (arranco) throw frenado;
+      });
+      const firma = firmar(justo);
+      // Mientras la billetera arma lo suyo, arranca otro sorteo.
+      arranco = true;
+      await expect(firma).rejects.toBe(frenado);
+      expect(justo).toHaveBeenCalledTimes(1);
+      expect(e.registro).toEqual([]);
+      expect(e.pendientes.size).toBe(0);
+    });
+
+    it(`si no frena, se firma como siempre: ${como}`, async () => {
+      const justo = vi.fn();
+      await expect(firmar(justo)).resolves.toBeTruthy();
+      expect(justo).toHaveBeenCalledTimes(1);
+      expect(e.registro).toHaveLength(1);
+    });
+  }
+
   it("rechaza cualquier otra firma que llegue mientras se firma el sello, y el sello sale igual", async () => {
     e.extras = [{ kind: "build_sign_submit", operation: "change_trust" }, { kind: "sign", unsignedXdr: "OTRA-TRANSACCION" }];
     await expect(pollarWallet.signAndSubmit("XDR-DEL-SELLO")).resolves.toBe("deadbeef");

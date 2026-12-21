@@ -294,8 +294,10 @@ describe("el portero que no contesta al sortear no frena el show", () => {
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), ESPERA);
     h.fin?.();
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("pendiente"), ESPERA);
-    // Siguiente premio: la línea de este sorteo se va con él.
+    // Siguiente premio: la línea de este sorteo se va con él. Como el de verdad, suelta el sello: una lista sellada sin sortear
+    // es el momento del sorteo siguiente, y ahí el reintento solo del anterior espera (#690).
     newDraw("sinGanadores");
+    (await import("../state")).app.frozen = null;
     expect(grab().style.display).toBe("none");
     h.portero = "con-acceso";
     await hastaQue(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ id: "7", porGrabar: false, drawTx: TX })));
