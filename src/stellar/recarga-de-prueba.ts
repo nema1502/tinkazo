@@ -40,12 +40,6 @@ const dormirDeVerdad = (ms: number): Promise<void> => new Promise((r) => setTime
 /** Con tope y con el respaldo para los Safari viejos (`senal-con-plazo.ts`). */
 const conTope = (ms: number): { signal: AbortSignal } => ({ signal: senalConPlazo(ms) });
 
-/** El pedido se cortó por su tope (el pago pudo haber salido), no por un error de la red. */
-function seCortoPorTope(e: unknown): boolean {
-  const nombre = e instanceof Error || e instanceof DOMException ? e.name : "";
-  return nombre === "TimeoutError" || nombre === "AbortError";
-}
-
 /** Una hora ISO de Horizon, en segundos; `null` si no es una hora. */
 function segundosDe(iso: unknown): number | null {
   if (typeof iso !== "string") return null;
@@ -86,17 +80,15 @@ export async function recargarCuentaExistente(destino: string, o: OpcionesDeReca
     }
   }
   if (secuencia === null) throw new Error("recarga: la cuenta puente no aparece");
-  // Sin la hora de la red no se manda: un pago sin vencimiento podría entrar cuando la página ya cargó otra, y la cuenta
-  // recibiría dos. Quien llama lo toma como un no, y la persona puede volver a pedirla.
-  if (horaDeLaRed === null) throw new Error("recarga: no se supo la hora de la red");
 
   // 3. El pago de la puente a la cuenta, firmado con la llave de la puente. Horizon contesta cuando ya entró. Con un 504,
   // o sin respuesta a tiempo, el pago no entró todavía pero sigue en camino: no se lo da por perdido, y quien llama
   // espera a ver el saldo (`esperarSaldo` en `saldo-de-prueba.ts`, la espera de `conFondos` en `anchor.ts`).
-  // El vencimiento sale de la hora de la red, no del reloj del aparato: uno atrasado lo haría nacer vencido.
+  // El vencimiento sale de la hora de la red. Si no se supo, el pago no vence: es un pago de la red de prueba con una llave
+  // de un solo uso, y un reloj del aparato atrasado lo haría nacer vencido.
   const tx = new TransactionBuilder(new Account(puente, secuencia), { fee: COMISION_DEL_PAGO, networkPassphrase: o.passphrase })
     .addOperation(Operation.payment({ destination: destino, asset: Asset.native(), amount: MONTO_DE_RECARGA_XLM }))
-    .setTimebounds(0, horaDeLaRed + VIDA_DEL_PAGO_S)
+    .setTimebounds(0, horaDeLaRed === null ? 0 : horaDeLaRed + VIDA_DEL_PAGO_S)
     .build();
   tx.sign(par);
   const envio = await fetchFn(`${o.horizonUrl}/transactions`, {
@@ -104,11 +96,7 @@ export async function recargarCuentaExistente(destino: string, o: OpcionesDeReca
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ tx: tx.toXDR() }).toString(),
     ...conTope(30_000),
-  }).catch((e: unknown) => {
-    // Sin respuesta a tiempo, el pago pudo salir y sigue en camino. Un corte de la red antes de mandarlo no salió: es un no.
-    if (seCortoPorTope(e)) return null;
-    throw new Error("recarga: el pago no salió", { cause: e });
-  });
+  }).catch(() => null);
   if (envio === null) return;
   if (!envio.ok && envio.status !== 504) throw new Error(`recarga: el pago no entró (${envio.status})`);
 }

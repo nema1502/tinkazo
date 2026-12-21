@@ -1679,7 +1679,9 @@ function renderFundBox(box: HTMLElement, address: string): void {
         }
         const enCamino = r === "en-camino";
         const cargada = r === "recargada" || r === "alcanza";
-        get.disabled = cargada || enCamino;
+        // Con una carga en camino el botón queda prendido: tocarlo otra vez solo lee el saldo (nunca manda otra carga mientras la
+        // de antes pueda llegar), así también en la caja de último recurso del sellado se puede ver cuando llegó.
+        get.disabled = cargada;
         get.textContent = t(enCamino ? "fundStill" : cargada ? "fundDone" : "fundFailed");
         // Si todavía no se ve, se mira más tarde. Si para entonces no llegó, la caja vuelve con su botón, y tocarlo solo lee el
         // saldo mientras la carga pueda llegar. En el momento del sorteo no se vuelve a pintar.
