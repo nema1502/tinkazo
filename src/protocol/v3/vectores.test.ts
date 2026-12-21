@@ -4,6 +4,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { canonicalList, listHash } from "../canonical";
 import vectorsRaw from "../../../docs/vectors-v3.json";
 import {
+  CLOSE_GRACE,
   ERRORS,
   EventV3,
   FLAG_DURABLE_KEY,
@@ -281,6 +282,7 @@ describe("protocolo v3: los casos de docs/vectors-v3.json", () => {
     expect(vectors.constants.max_places).toBe(MAX_PLACES);
     expect(vectors.constants.max_out).toBe(MAX_OUT);
     expect(vectors.constants.max_validity).toBe(MAX_VALIDITY);
+    expect(vectors.constants.close_grace).toBe(CLOSE_GRACE);
     expect([vectors.constants.flag_fixed_list, vectors.constants.flag_durable_key, vectors.constants.flag_everyone_rounds]).toEqual([
       FLAG_FIXED_LIST,
       FLAG_DURABLE_KEY,
@@ -539,6 +541,22 @@ describe("protocolo v3: el programa compromete el orden de los premios", () => {
     const e = vectors.events.find((x) => x.name === "same-as-v2-k1-s0");
     if (!e) throw new Error("falta el evento");
     expect(programNotices(replay(e), new Map())).toEqual([]);
+  });
+});
+
+describe("protocolo v3: la media hora del cierre", () => {
+  it("una cuenta ajena cierra a la media hora justa del número de la última tanda, no un segundo antes", () => {
+    const e = vectors.events.find((x) => x.name === "close-grace-stranger-borders");
+    if (!e) throw new Error("falta el evento");
+    const seal = e.steps[1]?.expect.round;
+    const born = roundTimeOf(u64(seal as U64));
+    const closes = e.steps.filter((s) => s.close).map((s) => [u64(s.close?.time ?? 0) - born, s.expect.error ?? "ok"]);
+    expect(closes).toEqual([
+      [u64(e.steps[0]?.open?.ends_at ?? 0) + 1n - born, "NotOperator"],
+      [BigInt(CLOSE_GRACE) - 1n, "NotOperator"],
+      [BigInt(CLOSE_GRACE), "ok"],
+    ]);
+    expect(replay(e).isClosed).toBe(true);
   });
 });
 

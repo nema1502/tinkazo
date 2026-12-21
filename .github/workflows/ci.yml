@@ -44,6 +44,9 @@ jobs:
   contracts:
     name: Contratos Soroban
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read    # la acción del CLI comprueba la atestación de su binario
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
@@ -51,12 +54,39 @@ jobs:
           toolchain: stable
           targets: wasm32v1-none
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            . -> target
+            contracts/raffle-v3 -> target
+      # El contrato v2, con el kit 27 del espacio de trabajo de la raíz.
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
       - name: Build WASM
-        run: cargo build --release --target wasm32v1-none -p tinkazo-raffle
+        run: cargo build --release --locked --target wasm32v1-none -p tinkazo-raffle
       - name: Tamaño del contrato
         run: ls -la target/wasm32v1-none/release/*.wasm
+      # El contrato v3 va con el kit 30 en su propio espacio de trabajo (contracts/raffle-v3, con su
+      # Cargo.lock). Con el kit 30 el .wasm solo se arma con `stellar contract build` del CLI 30 o
+      # más nuevo. La acción va fijada por su SHA, así que la versión va también en `version`: si no,
+      # tomaría el SHA como versión.
+      - uses: stellar/stellar-cli@91ab0ef30cfe5c01264433970f496d54fac70b7a # v30.1.0
+        with:
+          version: v30.1.0
+      # El .wasm que se subiría (optimizado, como lo arma el CLI), que no pase del tope de código de
+      # la red (131.072 bytes), y las pruebas del v3: los casos de docs/vectors-v3.json y el peor
+      # caso medido con ese .wasm en la máquina virtual de Soroban (falla si no lo puede leer).
+      - name: El contrato v3 compilado, dentro de los límites de la red
+        working-directory: contracts/raffle-v3
+        run: |
+          stellar contract build --locked
+          wasm="target/wasm32v1-none/release/tinkazo_raffle_v3.wasm"
+          tam="$(wc -c < "$wasm")"
+          echo "tinkazo_raffle_v3.wasm: $tam bytes, sha256 $(sha256sum "$wasm" | cut -d' ' -f1)"
+          if [ "$tam" -gt 131072 ]; then
+            echo "::error::el .wasm del v3 pasa del tope de código de la red"
+            exit 1
+          fi
+          cargo test --locked -- --nocapture
 
   # La batería de pruebas, repartida. Vitest ordena los archivos por el hash de su ruta y le da
   # a cada parte un tramo contiguo de esa lista: cada archivo cae en una sola parte, en
