@@ -413,24 +413,24 @@ export const LO_QUE_HOY_NO_CUMPLE: readonly Pendiente[] = [
   // La tarjeta final de la demo (h3 de .demo-fin) nace escondida en la página y se muestra al abrirse la sección del sorteo.
   // En el sitio la esconde la hoja de estilos salvo en la demo; en jsdom no se carga y la guardia la ve aparecer.
   {
-    caso: "sortear con la ronda lista", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    caso: "sortear con la ronda lista", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
     nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
   },
   {
-    caso: "el resultado en grande hasta que se cierra", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    caso: "el resultado en grande hasta que se cierra", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
     nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
   },
   {
-    caso: "la grabación falla durante el anuncio", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    caso: "la grabación falla durante el anuncio", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
     nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
   },
   {
     caso: "la grabación pide proteger la cuenta durante el anuncio", que: "pregunta",
-    donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
     nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
   },
   {
-    caso: "sortear con una billetera propia", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#679", veces: 1,
+    caso: "sortear con una billetera propia", que: "pregunta", donde: /Así de fácil|Lo hacemos con tu lista/, issue: "#705", veces: 1,
     nota: "la tarjeta final de la demo se muestra al abrir la sección del sorteo",
   },
 ];
