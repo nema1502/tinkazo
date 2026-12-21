@@ -63,14 +63,47 @@ describe("la guardia que el auditor mete en la página", () => {
     ]);
   });
 
-  it("una pregunta que ya estaba escondida y se muestra después no cuenta, y una nueva sí", async () => {
-    document.body.innerHTML = `<div id="oculto" style="display:none"><p id="ya">¿Estás en la lista?</p></div>`;
+  it("una pregunta que ya estaba escondida y se muestra no cuenta solo si cambió de idioma, y una nueva sí", async () => {
+    document.body.innerHTML = `<div id="oculto" style="display:none"><p id="ya">¿Estás en la lista?</p><p id="tradu">¿Estás en la lista?</p></div>`;
     momento().armar(REGLAS_DEL_MOMENTO);
     (document.getElementById("oculto") as HTMLElement).style.display = "block";
+    (document.getElementById("tradu") as HTMLElement).textContent = "Are you on the list?";
     document.body.insertAdjacentHTML("beforeend", `<p>¿Querés preparar este aparato?</p>`);
     await calma();
     expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["pregunta", expect.stringContaining("#ya")],
       ["pregunta", expect.stringContaining("¿Querés preparar este aparato?")],
+    ]);
+  });
+
+  it("una pregunta en un aside, un output o un code, y el relator del estadio no cuenta", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<aside id="en-aside">¿Querés guardar tu cuenta?</aside><output id="en-output">¿Cuántos ganan?</output>` +
+        `<code id="en-code">¿De dónde viene?</code>` +
+        `<div id="stadium"><div id="commentary" role="status">¿Listos? ¿Cae o no cae?</div></div>`,
+    );
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["pregunta", expect.stringContaining("#en-aside")],
+      ["pregunta", expect.stringContaining("#en-output")],
+      ["pregunta", expect.stringContaining("#en-code")],
+    ]);
+  });
+
+  it("un marco dentro de un shadow root abierto se anota", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const raiz = host.attachShadow({ mode: "open" });
+    momento().armar(REGLAS_DEL_MOMENTO);
+    const marco = document.createElement("iframe");
+    marco.id = "en-shadow";
+    marco.src = "/aviso";
+    raiz.append(marco);
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["marco", expect.stringContaining("/aviso")],
     ]);
   });
 
