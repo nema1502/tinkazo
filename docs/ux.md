@@ -39,6 +39,8 @@ En ese tramo solo pueden aparecer dos cosas:
 - El desbloqueo de una llave que ya estaba preparada (la huella, la cara o el bloqueo del aparato), o la aprobación de una billetera ya conectada. Las dos van antes del show y nunca durante el anuncio.
 - Un error que de verdad frena el sorteo, en una línea junto al botón y con una sola acción.
 
+Y una sola excepción, que no abre nada nuevo (21 de diciembre de 2026, #714): con lugares del mismo resultado por mostrar, la flecha derecha y Avance de página, que mandan los controles de presentación, tocan Siguiente premio, el mismo botón que ya está a la vista, en el resultado en grande. En la página vale solo la flecha derecha, porque Avance de página sigue bajando la página. Nunca durante el show ni el anuncio: recién dos segundos después de que el cartel queda quieto, con el botón entero a la vista y prendido (la barra de lo que sigue no cuenta), una pulsación por premio (la tecla que se queda apretada no cuenta) y nunca con un campo de texto enfocado, una ventana o la ayuda encima. Vive en `src/ui/teclas-de-presentacion.ts`, y la guardia del momento la anota como la única excepción y prueba que en cualquier otro paso esas teclas no hacen nada (`momento-teclas.test.ts`).
+
 Si algo que frena se puede saber antes, se avisa antes. Con la lista en pantalla, el botón de sortear se convierte en la acción que destraba: Recibir mis 5 del mes, Usar un cupón, Dejá tu cuenta lista o Entrar. El toque de Sellar no descubre nada que se podía leer con la página quieta.
 
 Dónde va cada cosa:
