@@ -740,7 +740,7 @@ describe("caso 4: sin saldo", () => {
     expect(boton().textContent).toBe("Cargar saldo de prueba");
     expect(caja().botones().map((b) => b.textContent)).toEqual(["Seguir sin sello"]);
     // Al cargar, el saldo aparece.
-    h.xlmBalance.mockResolvedValue(10_000);
+    h.fund.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
     r.alApretarSellar();
     await esperar(() => expect(h.fund).toHaveBeenCalledTimes(2));
     await esperar(() => expect(boton().textContent).toBe("Sellar la lista"));
@@ -837,6 +837,72 @@ describe("caso 4: sin saldo", () => {
     expect(h.fund).not.toHaveBeenCalled();
     caja().botones().find((b) => b.textContent === "Cargar saldo de prueba")?.click();
     await esperar(() => expect(h.fund).toHaveBeenCalledWith(DIR));
+  });
+
+  /** Una cuenta de Google con la carga de fondo que pasó su tope y sigue: el aviso amarillo ya se ve. */
+  const conLaCargaQueSigue = async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.xlmBalance.mockResolvedValue(0);
+    h.existe.mockResolvedValue(true);
+    let soltar: () => void = () => undefined;
+    h.fund.mockImplementation(() => new Promise<void>((ok) => (soltar = () => ok())));
+    red(bien());
+    const partes = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(h.fund).toHaveBeenCalledTimes(1));
+    const { TOPE_DE_LA_RECARGA_MS } = await import("./saldo-de-prueba");
+    await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS + 2_000);
+    await vi.waitFor(() => expect(frase()).toBe("A tu cuenta le falta saldo de prueba para guardar el sorteo. Cargalo antes de sellar."));
+    return { ...partes, soltar: () => soltar() };
+  };
+
+  it("si la carga de fondo termina bien después del tope, el aviso se va solo: nadie queda con un no se pudo que ya no es cierto", async () => {
+    const { soltar } = await conLaCargaQueSigue();
+    h.xlmBalance.mockResolvedValue(10_000);
+    soltar();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+    expect(h.fund).toHaveBeenCalledTimes(1);
+  });
+
+  it("si termina en el momento del sorteo, no se vuelve a mirar ni se pinta nada", async () => {
+    const { app, soltar } = await conLaCargaQueSigue();
+    const texto = caja().textContent;
+    app.frozen = {} as NonNullable<typeof app.frozen>;
+    h.xlmBalance.mockResolvedValue(10_000);
+    soltar();
+    await vi.advanceTimersByTimeAsync(100);
+    const { recargasDePrueba } = await import("./saldo-de-prueba");
+    expect(recargasDePrueba.ultimo(DIR)).toBe("recargada");
+    const lecturas = h.xlmBalance.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.xlmBalance.mock.calls.length).toBe(lecturas);
+    expect(caja().textContent).toBe(texto);
+  });
+
+  it("tocar 'Cargar saldo de prueba' con una carga que sigue contesta enseguida que está en camino, sin otra espera ni otra carga", async () => {
+    await conLaCargaQueSigue();
+    caja().botones().find((b) => b.textContent === "Cargar saldo de prueba")?.click();
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.waitFor(() => expect(frase()).toContain("La carga sigue en camino. Puede tardar un minuto."));
+    expect(h.fund).toHaveBeenCalledTimes(1);
+  });
+
+  it("si cargó y el saldo todavía no se ve, lo dice y no lo da por hecho", async () => {
+    // La hora también es de mentira: lo que se espera a ver el saldo se cuenta con ella.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date", "performance"] });
+    h.xlmBalance.mockResolvedValue(-1);
+    h.fund.mockResolvedValue(undefined);
+    red(bien());
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.waitFor(() => expect(caja().botones().map((b) => b.textContent)).toEqual(["Cargar saldo de prueba"]));
+    caja().botones()[0]?.click();
+    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.waitFor(() => expect(frase()).toContain("Ya se cargó. En unos segundos se ve en tu cuenta."));
+    expect(h.fund).toHaveBeenCalledTimes(1);
   });
 
   it("después de cada sello el saldo se vuelve a mirar: la pausa de una carga que no pudo no pasa al premio siguiente", async () => {
@@ -980,6 +1046,12 @@ describe("sin sorteos del mes: nunca un sello que no se graba (#625)", () => {
     expect(tomarLaEleccion()).toBe(true);
   });
 
+  /** El sello terminó, bien o mal, y ya corrió lo que la acción hace después. Sin esperar un tiempo fijo. */
+  const terminoElSello = async (sellar: { mock: { settledResults: { type: string }[] } }): Promise<void> => {
+    await vi.waitFor(() => expect(sellar.mock.settledResults[0]?.type).toMatch(/^(fulfilled|rejected)$/));
+    await new Promise((x) => setImmediate(x));
+  };
+
   it("si ese sello no entra, la elección se apaga: otro sello que el portero sí cubre no graba pagando la cuenta", async () => {
     h.xlmBalance.mockResolvedValue(0);
     h.fund.mockImplementation(async () => void h.xlmBalance.mockResolvedValue(10_000));
@@ -988,7 +1060,7 @@ describe("sin sorteos del mes: nunca un sello que no se graba (#625)", () => {
     await r.mostrarSinPatrocinio({ motivo: "cupo-cuenta", que: "sorteos", liberaEn: LIBERA });
     r.alApretarSellar();
     await esperar(() => expect(sellar).toHaveBeenCalled());
-    await new Promise((x) => setTimeout(x, 50));
+    await terminoElSello(sellar);
     const { tomarLaEleccion } = await import("./sortear-propio");
     expect(tomarLaEleccion()).toBe(false);
   });
@@ -1005,7 +1077,7 @@ describe("sin sorteos del mes: nunca un sello que no se graba (#625)", () => {
     await r.mostrarSinPatrocinio({ motivo: "cupo-cuenta", que: "sorteos", liberaEn: LIBERA });
     r.alApretarSellar();
     await esperar(() => expect(sellar).toHaveBeenCalled());
-    await new Promise((x) => setTimeout(x, 50));
+    await terminoElSello(sellar);
     const { tomarLaEleccion } = await import("./sortear-propio");
     expect(tomarLaEleccion()).toBe(true);
   });

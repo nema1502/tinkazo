@@ -112,7 +112,7 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
     expect([...(caja?.querySelectorAll("button") ?? [])]).toContain(boton);
   });
 
-  it("con la caja vacía antes del toque, un aviso de saldo que no se veía no se pinta y deja seguir (no regresión)", async () => {
+  it("con la caja vacía antes del toque, un aviso de saldo que no se veía no se pinta y deja seguir, y sin el toque sí se pinta", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     const i18n = await import("../i18n");
     i18n.setLang("es");
@@ -136,5 +136,9 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
     expect(caja?.style.display).toBe("none");
     expect(caja?.querySelectorAll("button").length).toBe(0);
     expect(h.fund).not.toHaveBeenCalled();
+    // Con lo mismo que se sabía, fuera del toque el aviso sí sale: lo que lo calló fue el momento, no que no hubiera aviso.
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: DIR }));
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect([...(caja?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toContain("Cargar saldo de prueba"));
   });
 });

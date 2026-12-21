@@ -44,6 +44,7 @@ import { avisarError } from "../errores/aviso";
 import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
+import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn } from "../ingreso/tecla";
@@ -1647,19 +1648,26 @@ function renderFundBox(box: HTMLElement, address: string): void {
       get.disabled = true;
       get.textContent = t("fundWorking");
       void (async () => {
-        // El mismo registro que la carga de antes de sellar (`saldo-de-prueba.ts`): si ya hay una en camino se espera esa, y
-        // solo se dice que cargó cuando el saldo ya se ve en la cuenta.
-        let cargada = false;
+        // El mismo registro que la carga de antes de sellar (`saldo-de-prueba.ts`): si ya hay una en camino se espera esa. Si
+        // tarda más que el tope, el botón lo dice y sigue apagado hasta que de verdad termina: tocarlo otra vez no serviría.
+        let r: ResultadoDeRecarga = "no-se-pudo";
         try {
-          const { recargasDePrueba, recargaDeLaCuenta, quedoCargada } = await import("./saldo-de-prueba");
-          cargada = quedoCargada(await recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false)));
+          const { recargasDePrueba, recargaDeLaCuenta } = await import("./saldo-de-prueba");
+          r = await recargasDePrueba.cargar(address, 1, recargaDeLaCuenta(address, false));
+          if (r === "sigue-cargando") {
+            get.textContent = t("fundStill");
+            r = (await recargasDePrueba.final(address)) ?? recargasDePrueba.ultimo(address) ?? "no-se-pudo";
+          }
         } catch {
-          cargada = false;
+          r = "no-se-pudo";
         }
         cargandoDesdeLaCaja.delete(address);
+        const porVerse = r === "cargada-sin-ver";
+        const cargada = porVerse || r === "recargada" || r === "alcanza";
         get.disabled = cargada;
-        get.textContent = t(cargada ? "fundDone" : "fundFailed");
-        if (cargada) setTimeout(() => void refreshFunds(), 2500);
+        get.textContent = t(porVerse ? "fundSoon" : cargada ? "fundDone" : "fundFailed");
+        // Si todavía no se ve, se mira más tarde. Si para entonces no llegó, la caja vuelve con su botón.
+        if (cargada) setTimeout(() => void refreshFunds(), porVerse ? 10_000 : 2500);
         // Si la caja se volvió a pintar mientras tanto, este botón ya no está: se pinta de nuevo con lo de ahora.
         else if (!get.isConnected) void refreshFunds();
       })();

@@ -44,7 +44,14 @@ export interface RecargaDePrueba {
   existe?(): Promise<boolean | null>;
 }
 
-export type ResultadoDeRecarga = "alcanza" | "recargada" | "no-se-pudo" | "no-se-sabe";
+/**
+ * Cómo terminó una carga:
+ * - `alcanza`: no hacía falta. `recargada`: cargó, y el saldo ya se ve en la cuenta.
+ * - `cargada-sin-ver`: cargó, pero la red todavía no muestra el saldo. No es un fallo: el pago puede estar en camino.
+ * - `sigue-cargando`: pasó el tope de la espera y la carga sigue de fondo. Cómo termina lo dice `final`.
+ * - `no-se-pudo`: el grifo falló. `no-se-sabe`: no se supo el saldo, y no se le pidió nada al grifo.
+ */
+export type ResultadoDeRecarga = "alcanza" | "recargada" | "cargada-sin-ver" | "sigue-cargando" | "no-se-pudo" | "no-se-sabe";
 
 /**
  * Si el saldo no alcanza, carga la cuenta y espera a verlo. `saldoConocido` es el que ya leyó la revisión de la red (no
@@ -65,72 +72,76 @@ export async function asegurarSaldo(necesario: number, r: RecargaDePrueba, saldo
   } catch {
     return "no-se-pudo";
   }
-  return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "no-se-pudo";
+  return (await r.esperarSaldo(necesario).catch(() => false)) ? "recargada" : "cargada-sin-ver";
 }
 
 /**
- * Lo que puede tardar una recarga entera (grifo, cuenta puente, pago y saldo a la vista): pasado esto, la espera
- * contesta que no se pudo, pero la carga sigue de fondo y el registro lo corrige cuando termina. Con una cuenta que ya
- * existe la carga va por la cuenta puente (el grifo dos veces, Horizon y el pago): 15 s no alcanzaban.
+ * Lo que se espera a una recarga entera (grifo, cuenta puente, pago y saldo a la vista): pasado esto, la espera contesta
+ * que sigue cargando y la carga sigue de fondo. Con una cuenta que ya existe la carga va por la cuenta puente (el grifo
+ * dos veces, Horizon y el pago): 15 s no alcanzaban.
  */
 export const TOPE_DE_LA_RECARGA_MS = 45_000;
 /** Después de una recarga que no anduvo, cuánto se espera para volver a pedirle al grifo sin que nadie lo pida. */
 export const PAUSA_TRAS_FALLO_MS = 2 * 60_000;
 /**
- * Después de no saber (la cuenta de Google todavía no está en la red, la crea Pollar en 5 a 62 s, o la red no contestó):
- * se vuelve a mirar enseguida, no a los dos minutos.
+ * Después de no saber (la cuenta de Google todavía no está en la red, la crea Pollar en 5 a 62 s, o la red no contestó), o
+ * de una carga que todavía no se ve: se vuelve a mirar enseguida, no a los dos minutos.
  */
 export const PAUSA_SIN_SABER_MS = 10_000;
+/**
+ * Hasta cuándo puede llegar una carga que salió bien y no se vio: lo que vale el pago de la cuenta puente
+ * (`VIDA_DEL_PAGO_S` en `recarga-de-prueba.ts`, que no se importa porque trae el SDK de Stellar). Hasta ahí, la página no
+ * la repite sola.
+ */
+export const CARGA_EN_CAMINO_MS = 5 * 60_000;
 
 /**
  * Las recargas de cada cuenta: una sola a la vez, con tope, y una pausa después de un fallo o de no saber. Después de
  * una que anduvo, o de ver que alcanzaba, no hay pausa: la próxima mirada vuelve a leer el saldo (es una sola pregunta)
- * y solo le pide al grifo si ya no alcanza. Es el registro de todas las cargas de saldo de prueba de la página: la
- * revisión de la red (`red.ts`), su acción Cargar saldo de prueba y la caja de fondos (`wallet-ui.ts`).
+ * y solo le pide al grifo si ya no alcanza. Es el registro de las cargas de saldo de prueba de antes del toque: la revisión
+ * de la red (`red.ts`), su acción Cargar saldo de prueba y la caja de fondos (`wallet-ui.ts`).
+ *
+ * Ninguna carga se repite sola: si la última salió bien y el saldo todavía no se ve, la página solo vuelve a mirarlo
+ * mientras el pago pueda estar en camino (`CARGA_EN_CAMINO_MS`). Si la pide la persona, primero se espera a verlo y, si no
+ * aparece, se carga otra vez: ningún toque queda sin salida.
  */
 export interface Recargador {
   /**
-   * Arranca la recarga de `cuenta` (`asegurarSaldo` con tope). `null` si ya hay una en vuelo o si todavía no toca otra.
-   * La promesa nunca lanza: al pasar el tope, `no-se-pudo`.
+   * Arranca la recarga de `cuenta` (`asegurarSaldo` con tope). `null` si ya hay una en curso o si todavía no toca otra.
+   * La promesa nunca lanza: al pasar el tope, `sigue-cargando`.
    */
   pedir(cuenta: string, necesario: number, r: RecargaDePrueba, saldoConocido?: number | null): Promise<ResultadoDeRecarga> | null;
   /**
-   * La carga que pide la persona con un toque: no espera la pausa. Si ya hay una en curso para esa cuenta, se engancha a
-   * esa y no arranca otra (un segundo toque no carga dos veces). Si la que corre no era forzada y no cargó, la misma
-   * cadena sigue con la forzada antes de resolverse.
+   * La carga que pide la persona con un toque: no espera la pausa y lee el saldo de ahora. Si ya hay una en curso para esa
+   * cuenta, espera esa misma y no arranca otra, salvo que haya terminado sin pedirle nada al grifo: recién ahí, la suya. Si
+   * la que corre ya pasó su tope, contesta enseguida que sigue cargando.
    */
-  cargar(cuenta: string, necesario: number, r: RecargaDePrueba, saldoConocido?: number | null): Promise<ResultadoDeRecarga>;
-  /** La recarga en vuelo de esa cuenta, si hay. */
+  cargar(cuenta: string, necesario: number, r: RecargaDePrueba): Promise<ResultadoDeRecarga>;
+  /** La recarga en curso de esa cuenta, con el tope de la espera. `null` si no hay, o si ya lo pasó. */
   enVuelo(cuenta: string): Promise<ResultadoDeRecarga> | null;
-  /** Lo que dio la última recarga terminada de esa cuenta. */
+  /** La recarga en curso de esa cuenta, sin tope: contesta cuando de verdad termina. `null` si no hay. */
+  final(cuenta: string): Promise<ResultadoDeRecarga> | null;
+  /** Lo que se sabe de la última recarga de esa cuenta. */
   ultimo(cuenta: string): ResultadoDeRecarga | null;
   /** El último saldo que se supo de esa cuenta, o `null` si no se sabe. */
   saldo(cuenta: string): number | null;
-  /** Olvida lo que se supo de la cuenta (y su pausa): después de un sello, el saldo se vuelve a mirar. No corta la que está en vuelo. */
+  /**
+   * Olvida lo que se supo de la cuenta (y su pausa): después de un sello, el saldo se vuelve a mirar. No corta la que está
+   * en curso ni olvida una carga que todavía no se vio.
+   */
   olvidar(cuenta: string): void;
 }
 
-type ModoDeCarga = "normal" | "forzar";
-
-/** El toque de Cargar saldo de prueba que llegó mientras corría una carga sin forzar, y todavía no se hizo. */
-interface PedidoPendiente {
-  necesario: number;
-  r: RecargaDePrueba;
-  saldoConocido?: number | null;
-}
-
 interface EstadoDeLaCuenta {
-  /** La promesa pública de la cadena en curso, con tope. Todos los que llegan se enganchan a esta. */
+  /** La espera de la carga en curso, con tope: la comparten todos los que llegan. */
   enVuelo: Promise<ResultadoDeRecarga> | null;
-  /** La cadena de verdad: sigue hasta que termina la carga, aunque el tope corte la espera. */
+  /** La carga de verdad: sigue hasta que termina, aunque el tope corte la espera. Mientras esté, no arranca otra. */
   trabajo: Promise<ResultadoDeRecarga> | null;
-  /** El modo de la parte que está corriendo. */
-  modo: ModoDeCarga;
-  /** El toque que llegó mientras corría la carga sin forzar: se hace al terminar esa, si no cargó. */
-  pendiente: PedidoPendiente | null;
   ultimo: ResultadoDeRecarga | null;
   terminoEn: number;
   saldo: number | null;
+  /** Cuándo cargó la última que todavía no se vio en la cuenta. */
+  cargoSinVerse: number | null;
 }
 
 export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {}): Recargador {
@@ -138,19 +149,22 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
   const topeMs = o.topeMs ?? TOPE_DE_LA_RECARGA_MS;
   const cuentas = new Map<string, EstadoDeLaCuenta>();
   const de = (cuenta: string): EstadoDeLaCuenta => {
-    const c = cuentas.get(cuenta) ?? { enVuelo: null, trabajo: null, modo: "normal", pendiente: null, ultimo: null, terminoEn: 0, saldo: null };
+    const c = cuentas.get(cuenta) ?? { enVuelo: null, trabajo: null, ultimo: null, terminoEn: 0, saldo: null, cargoSinVerse: null };
     cuentas.set(cuenta, c);
     return c;
   };
-  /** Ejecuta una parte de la cadena con el saldo que lea anotado en el registro. */
-  const ejecutar = (
+  /** La carga entera, sin tope. `laPidio`: la persona, con un toque. Nunca lanza. */
+  const hacer = async (
     c: EstadoDeLaCuenta,
-    modo: ModoDeCarga,
     necesario: number,
     r: RecargaDePrueba,
+    laPidio: boolean,
     saldoConocido?: number | null,
   ): Promise<ResultadoDeRecarga> => {
-    if (saldoConocido !== undefined && saldoConocido !== null) c.saldo = saldoConocido;
+    if (c.cargoSinVerse !== null && ahora() - c.cargoSinVerse < CARGA_EN_CAMINO_MS) {
+      if (await r.esperarSaldo(necesario).catch(() => false)) return "recargada";
+      if (!laPidio) return "cargada-sin-ver";
+    }
     const leyendo: RecargaDePrueba = {
       ...r,
       saldo: async () => {
@@ -159,91 +173,64 @@ export function crearRecargador(o: { ahora?: () => number; topeMs?: number } = {
         return s;
       },
     };
-    return asegurarSaldo(necesario, leyendo, saldoConocido, modo === "forzar");
-  };
-  /** Espera `trabajo` con el tope del registro y deja anotado lo que dio. */
-  const enganchar = (
-    c: EstadoDeLaCuenta,
-    trabajo: Promise<ResultadoDeRecarga>,
-    necesario: number,
-  ): Promise<ResultadoDeRecarga> => {
-    let reloj: ReturnType<typeof setTimeout> | undefined;
-    const tope = new Promise<ResultadoDeRecarga>((listo) => {
-      reloj = setTimeout(() => listo("no-se-pudo"), topeMs);
-    });
-    const este = Promise.race([trabajo, tope]).then((resultado) => {
-      clearTimeout(reloj);
-      c.ultimo = resultado;
-      c.terminoEn = ahora();
-      if (c.enVuelo === este) c.enVuelo = null;
-      if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
-      return resultado;
-    });
-    c.enVuelo = este;
-    return este;
+    const resultado = await asegurarSaldo(necesario, leyendo, saldoConocido, laPidio);
+    if (resultado === "cargada-sin-ver") c.cargoSinVerse = ahora();
+    return resultado;
   };
   const arrancar = (
     c: EstadoDeLaCuenta,
     necesario: number,
     r: RecargaDePrueba,
-    saldoConocido: number | null | undefined,
-    modo: ModoDeCarga,
+    laPidio: boolean,
+    saldoConocido?: number | null,
   ): Promise<ResultadoDeRecarga> => {
-    c.modo = modo;
-    c.pendiente = null;
-    let ultimoNecesario = necesario;
-    const cadena = (async () => {
-      const resultado = await ejecutar(c, modo, necesario, r, saldoConocido);
-      // Si mientras corría llegó un toque de Cargar saldo de prueba y esta no cargó, la misma cadena sigue con la forzada
-      // antes de resolverse: todos los que esperan reciben el mismo resultado final y nunca hay dos cargas a la vez.
-      const siguiente = c.pendiente;
-      c.pendiente = null;
-      if (!siguiente || quedoCargada(resultado)) return resultado;
-      c.modo = "forzar";
-      ultimoNecesario = siguiente.necesario;
-      return ejecutar(c, "forzar", siguiente.necesario, siguiente.r, siguiente.saldoConocido);
-    })();
-    // El tope corta la espera, no la carga: mientras siga de fondo no se arranca otra para la misma cuenta.
-    c.trabajo = cadena;
-    void cadena.then(
-      (resultado) => {
-        if (c.trabajo === cadena) {
-          c.trabajo = null;
-          c.pendiente = null;
-        }
-        // Si la espera ya había contestado que no se pudo por el tope y la carga termina bien, se corrige el registro.
-        if (resultado === "recargada" || resultado === "alcanza") {
-          c.ultimo = resultado;
-          c.terminoEn = ahora();
-          if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, ultimoNecesario);
-        }
-      },
-      () => {
-        if (c.trabajo === cadena) {
-          c.trabajo = null;
-          c.pendiente = null;
-        }
-      },
-    );
-    return enganchar(c, cadena, necesario);
+    if (saldoConocido !== undefined && saldoConocido !== null) c.saldo = saldoConocido;
+    const trabajo = hacer(c, necesario, r, laPidio, saldoConocido).catch((): ResultadoDeRecarga => "no-se-pudo");
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    const tope = new Promise<ResultadoDeRecarga>((listo) => {
+      reloj = setTimeout(() => {
+        c.enVuelo = null;
+        c.ultimo = "sigue-cargando";
+        listo("sigue-cargando");
+      }, topeMs);
+    });
+    // Se anota antes que nadie: quien esperaba la carga ya encuentra el registro al día.
+    void trabajo.then((resultado) => {
+      clearTimeout(reloj);
+      c.trabajo = null;
+      c.enVuelo = null;
+      c.ultimo = resultado;
+      c.terminoEn = ahora();
+      if (resultado === "recargada") c.saldo = Math.max(c.saldo ?? 0, necesario);
+      if (quedoCargada(resultado)) c.cargoSinVerse = null;
+    });
+    const espera = Promise.race([trabajo, tope]);
+    c.trabajo = trabajo;
+    c.enVuelo = espera;
+    return espera;
+  };
+  const cargar: Recargador["cargar"] = async (cuenta, necesario, r) => {
+    const c = de(cuenta);
+    if (!c.trabajo) return arrancar(c, necesario, r, true);
+    if (!c.enVuelo) return "sigue-cargando";
+    const resultado = await c.enVuelo;
+    // La que corría no le pidió nada al grifo: no supo el saldo, o alcanzaba para menos de lo que hace falta acá. Ahora sí,
+    // la que pidió la persona. Si fueron dos toques, el segundo encuentra la del primero y espera esa.
+    const sinPedirNada = resultado === "no-se-sabe" || (resultado === "alcanza" && c.saldo !== null && c.saldo < necesario);
+    return sinPedirNada ? cargar(cuenta, necesario, r) : resultado;
   };
   return {
     pedir(cuenta, necesario, r, saldoConocido) {
       const c = de(cuenta);
-      if (c.enVuelo || c.trabajo) return null;
-      const pausa = c.ultimo === "no-se-pudo" ? PAUSA_TRAS_FALLO_MS : c.ultimo === "no-se-sabe" ? PAUSA_SIN_SABER_MS : 0;
+      if (c.trabajo) return null;
+      const porMirar = c.ultimo === "no-se-sabe" || c.ultimo === "cargada-sin-ver";
+      const pausa = c.ultimo === "no-se-pudo" ? PAUSA_TRAS_FALLO_MS : porMirar ? PAUSA_SIN_SABER_MS : 0;
       if (pausa > 0 && ahora() - c.terminoEn < pausa) return null;
-      return arrancar(c, necesario, r, saldoConocido, "normal");
+      return arrancar(c, necesario, r, false, saldoConocido);
     },
-    cargar(cuenta, necesario, r, saldoConocido) {
-      const c = de(cuenta);
-      if (c.trabajo) {
-        if (c.modo === "normal") c.pendiente = { necesario, r, saldoConocido };
-        return c.enVuelo ?? enganchar(c, c.trabajo, necesario);
-      }
-      return arrancar(c, necesario, r, saldoConocido, "forzar");
-    },
+    cargar,
     enVuelo: (cuenta) => cuentas.get(cuenta)?.enVuelo ?? null,
+    final: (cuenta) => cuentas.get(cuenta)?.trabajo ?? null,
     ultimo: (cuenta) => cuentas.get(cuenta)?.ultimo ?? null,
     saldo: (cuenta) => cuentas.get(cuenta)?.saldo ?? null,
     olvidar(cuenta) {
