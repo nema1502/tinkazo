@@ -26,6 +26,7 @@ vi.mock("../stellar/wallet-pollar", () => ({
   ENTRADA_BLOQUEADA: "popup-blocked",
   ENTRADA_CERRADA: "popup-closed",
   ENTRADA_SIN_SESION: "popup-nosession",
+  ENTRADA_ESPERA_UN_SALIR: "salir-pendiente",
   pollarWallet: h.billetera,
 }));
 
@@ -431,6 +432,35 @@ async function intentarConSegundos(s: ReturnType<typeof sesionDeGoogle>): Promis
     return { mensaje: (error as Error).message, segundos: (error as { segundos?: unknown }).segundos };
   }
 }
+
+describe("entrar con Google mientras un Salir de este navegador espera a otra pestaña", () => {
+  it("no es una falla de Google: espera 15 segundos con la cuenta que baja, y la línea dice que otra pestaña está ocupada", async () => {
+    const limite = await import("./limite");
+    h.billetera.connect.mockRejectedValueOnce(new Error("salir-pendiente"));
+    const s = nuevaSesion();
+    expect(await intentarConSegundos(s)).toEqual({ mensaje: "limite", segundos: 15 });
+    // La línea y el botón de la pantalla, sin página: lo que la cuenta que baja toca de ellos.
+    const error = { hidden: true, textContent: "", setAttribute: () => undefined, removeAttribute: () => undefined } as unknown as HTMLElement;
+    const entrar = { disabled: false } as HTMLButtonElement;
+    const hasta = reloj + 15_000;
+    limite.contarElLimite({ error, entrar, ahora: () => reloj, idioma: () => "es", programar: () => 0 }, hasta);
+    expect(error.textContent).toBe(limite.textoDeLimite("es", 15, true));
+    expect(entrar.disabled).toBe(true);
+  });
+
+  it("no arma el freno de 30 segundos ni cuenta para la segunda falla: el toque siguiente vuelve a llamar a connect", async () => {
+    h.billetera.connect.mockRejectedValueOnce(new Error("salir-pendiente"));
+    const s = nuevaSesion();
+    expect((await intentarConSegundos(s)).mensaje).toBe("limite");
+    h.billetera.connect.mockRejectedValueOnce(new Error("popup-nosession"));
+    expect(await intentar(s)).toBe("google");
+    expect(h.billetera.connect).toHaveBeenCalledTimes(2);
+    // Esa es la primera falla de Google: la siguiente en dos minutos recién pasa a ser de la cuenta.
+    reloj += FRENO_DE_ENTRADA_MS + 1;
+    h.billetera.connect.mockResolvedValueOnce(CUENTA);
+    expect(await intentar(s)).toEqual({ cuenta: CUENTA, nombre: "Ana P." });
+  });
+});
 
 describe("entrar con Google: el límite del servicio de cuentas", () => {
   it("con el límite vigente no abre la ventana ni llama a connect: dice limite con los segundos que faltan", async () => {

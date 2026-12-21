@@ -29,6 +29,11 @@ export const MIRADAS_DEL_NOMBRE = 10;
  * Es corto a propósito: el navegador solo deja abrir la ventana mientras el toque está fresco, y una espera larga la bloquea.
  */
 export const ESPERA_DEL_RESTAURO_MS = 1_000;
+/**
+ * Cuánto se espera para volver a probar cuando un Salir de este navegador todavía espera a otra pestaña que está sorteando o pagando
+ * con la cuenta de antes (#655). No es una falla: el botón vuelve solo.
+ */
+export const ESPERA_POR_OTRA_PESTANA_S = 15;
 /** Después de una falla del proveedor, no se vuelve a llamar durante este tiempo. */
 export const FRENO_DE_ENTRADA_MS = 30_000;
 /** Una segunda falla de Google dentro de este tiempo se dice como falla de la cuenta: nadie insiste en un bucle. */
@@ -237,6 +242,12 @@ export function sesionDeGoogle(o: {
         if (pestana) soltarVentana(pestana);
       } });
     } catch (error) {
+      // Un Salir de este navegador espera a otra pestaña (#655): ni Google ni la cuenta fallaron, y no arma el freno. Se dice con la
+      // cuenta que baja del límite, con su propio texto (`limite.ts`).
+      if (error instanceof Error && error.message === m.ENTRADA_ESPERA_UN_SALIR) {
+        await import("./limite").then((l) => l.esperarAOtraPestana(), () => undefined);
+        throw frenadaPorElLimite(ESPERA_POR_OTRA_PESTANA_S);
+      }
       const falla = fallaDeEntrada(error, o.ahora() - empezo, m);
       // Una ventana frenada o cerrada por la persona se dice como es. Lo demás, con el límite a la vista, fue el límite.
       const frenada = falla === "ventana" || falla === "cerrada" ? null : limiteAhora(m);

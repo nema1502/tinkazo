@@ -282,14 +282,16 @@ describe("con el ingreso propio en Oficial", () => {
     expect(localStorage.getItem("tinkazo.ingreso.sesion.mainnet")).toBeNull();
   });
 
-  it("Salir de la sesión propia no borra la marca de la sesión del proveedor que quedó en este navegador", async () => {
+  it("Salir de la sesión propia cierra también la sesión del proveedor que quedó en este navegador, y al recargar no la retoma", async () => {
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
     const { saveSessionKind, loadSessionKind } = await import("../stellar/session-store");
     const ui = await cargar();
     saveSessionKind("google", "mainnet");
+    localStorage.setItem("tinkazo.pollar.intent.mainnet", "google");
     await ui.cerrarSesion();
     expect(h.salidas).toBe(1);
-    expect(loadSessionKind("mainnet")).toBe("google");
+    await vi.waitFor(() => expect(loadSessionKind("mainnet")).toBeNull());
+    expect(localStorage.getItem("tinkazo.pollar.intent.mainnet")).toBeNull();
   });
 
   it("la puerta del proveedor (un aparato que no guarda la llave) entra como hoy, sin olvidar la sesión propia mientras tanto", async () => {

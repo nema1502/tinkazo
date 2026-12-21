@@ -629,7 +629,8 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       // No entró: lo escrito queda en el formulario, y el próximo toque vuelve a abrir la entrada.
       conservar = anotarAlVolver = paraPoner = false;
       const m = e instanceof Error ? e.message : "";
-      mensaje(m === "popup-blocked" ? "eqpErrVentana" : m === "popup-closed" ? "eqpErrCerroVentana" : "eqpErrGoogle");
+      // Un Salir de este navegador espera a otra pestaña que está sorteando o pagando (#655): Google no falló, hay que esperar.
+      mensaje(m === "popup-blocked" ? "eqpErrVentana" : m === "popup-closed" ? "eqpErrCerroVentana" : m === "salir-pendiente" ? "eqpEsperaOtraPestana" : "eqpErrGoogle");
     }
     try {
       // Entró. El botón sigue apagado hasta que el equipo queda anotado: un segundo toque no manda otra alta. Lo que

@@ -364,6 +364,16 @@ describe("el permiso del premio", () => {
     expect(sessionStorage.getItem(CLAVE_PREMIO)).toBeNull();
   });
 
+  it("entrar con otra cuenta desde el paso no borra la marca del premio de la pestaña", async () => {
+    const f = await flujo();
+    f.permitirPasoDelPremio("GAAA");
+    await f.abrirDesdeTusDolares();
+    const salidas = h.abrir.mock.calls[0]?.[1] as { cerrarSesion: (o?: { paraCambiar?: boolean }) => Promise<void> };
+    marcarPremio(sessionStorage, Date.now(), "GAAA");
+    await salidas.cerrarSesion({ paraCambiar: true });
+    expect(sessionStorage.getItem(CLAVE_PREMIO)).not.toBeNull();
+  });
+
   it("en la ventana de Google ya atendida, el paso de quien organiza no se abre, ni con la marca de invitada borrada", async () => {
     const f = await flujo();
     f.callarPasoEnEstaCarga();

@@ -67,9 +67,17 @@ let selloEnCurso = false;
  */
 export const AVISO_QUIETA = "tinkazo:quieta";
 
+/** El aviso de que empezó el momento del sorteo: un toque de Sellar que sella o que espera para seguir solo. */
+export const AVISO_MOMENTO = "tinkazo:momento";
+
+function avisarMomento(): void {
+  if (typeof document !== "undefined") document.dispatchEvent(new Event(AVISO_MOMENTO));
+}
+
 export function anotarSelloEnCurso(v: boolean): void {
   const termino = selloEnCurso && !v;
   selloEnCurso = v;
+  if (v) avisarMomento();
   // El toque que esperaba ya está sellando: desde acá lo cubre el sello en curso.
   if (v) soltarElToque();
   // Si el toque sigue esperando (a la llave, al aparato o a otro gesto), la persona ya tocó Sellar: todavía no está quieta.
@@ -104,6 +112,7 @@ export function anotarToqueQueEspera(hasta: number | null): void {
   if (hasta !== null && hasta > Date.now()) {
     toqueHasta = hasta;
     relojDelToque = setTimeout(() => anotarToqueQueEspera(null), hasta - Date.now() + 1);
+    avisarMomento();
     return;
   }
   if (esperaba && !selloEnCurso) avisarQuieta();
@@ -124,6 +133,9 @@ export function mirarLaListaCon(f: () => boolean): void {
  * show y el resultado, hasta que se arma la lista siguiente. Ahí no aparece nada nuevo (docs/ux.md, principio 9): lo que el ingreso tenga que ofrecer o cambiar espera.
  */
 export const enElMomento = (): boolean => selloEnCurso || toqueQueEspera() || hayListaSellada();
+
+/** La persona tocó Sellar: hay un sello en curso o un toque que espera para seguir solo. Sin la lista sellada que queda después. */
+export const tocoSellar = (): boolean => selloEnCurso || toqueQueEspera();
 
 /** Lo que dice la lista ahora: para saber después si la persona la tocó (`seTocoLaListaDesde`). */
 export function fotoDeLaLista(): string {
