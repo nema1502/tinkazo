@@ -8,6 +8,8 @@ const ES = TEXTOS_DEL_INGRESO.es;
 const EN = TEXTOS_DEL_INGRESO.en;
 const CLAVES = Object.keys(ES) as ClaveDelIngreso[];
 const IDIOMAS = ["es", "en"] as const;
+/** El proveedor se nombra solo donde actúa: la ventana de la otra forma de sellar, antes de abrir la suya (#694). */
+const CON_EL_NOMBRE: readonly ClaveDelIngreso[] = ["inProveedorSeguir", "inProveedorOCelular", "inProveedorOCompu"];
 const huecos = (texto: string): string[] => [...texto.matchAll(/\{(\w+)\}/gu)].map((m) => m[1] ?? "").sort();
 
 describe("los textos del ingreso propio", () => {
@@ -33,12 +35,13 @@ describe("los textos del ingreso propio", () => {
   });
 
   it("sin palabras técnicas ni de juegos de azar", () => {
-    const tecnicas = /\b(passkeys?|firmas?|firmar|red|redes|hash|blockchain|tokens?|nonce|desaf[ií]os?|signatures?|network|stellar|soroban|contratos?|contracts?|pollar|sesi[oó]n del portero)\b/iu;
+    const tecnicas = /\b(passkeys?|firmas?|firmar|red|redes|hash|blockchain|tokens?|nonce|desaf[ií]os?|signatures?|network|stellar|soroban|contratos?|contracts?|sesi[oó]n del portero)\b/iu;
     const azar = /\b(rifa|rifas|loter[ií]a|boletos?|tickets?|apuestas?|raffles?|lottery|bets?)\b/iu;
     for (const k of CLAVES)
       for (const l of IDIOMAS) {
         expect(TEXTOS_DEL_INGRESO[l][k], `${l} ${k}`).not.toMatch(tecnicas);
         expect(TEXTOS_DEL_INGRESO[l][k], `${l} ${k}`).not.toMatch(azar);
+        if (!CON_EL_NOMBRE.includes(k)) expect(TEXTOS_DEL_INGRESO[l][k], `${l} ${k}`).not.toMatch(/pollar/iu);
       }
   });
 
@@ -112,11 +115,13 @@ describe("cada botón dice lo que hace su toque", () => {
     expect(EN.inAbrirLaDeAntes).toBe("Choose my usual account");
   });
 
-  it("la ventana de la otra forma de sellar dice por qué otra vez Google, sin prometer una sola vez", () => {
-    expect(ES.inProveedorLinea).not.toMatch(/una sola vez|que usa tu Google/u);
-    expect(EN.inProveedorLinea).not.toMatch(/only once|that uses your Google/u);
-    expect(ES.inProveedorLinea).toContain("cuenta de Google");
-    expect(EN.inProveedorLinea).toContain("Google account");
+  it("la ventana de la otra forma de sellar nombra la cuenta con la que se sigue, sin prometer una sola vez", () => {
+    for (const k of CON_EL_NOMBRE) {
+      expect(ES[k], k).toContain("Pollar");
+      expect(EN[k], k).toContain("Pollar");
+      expect(ES[k], k).not.toMatch(/una sola vez|que usa tu Google/u);
+      expect(EN[k], k).not.toMatch(/only once|that uses your Google/u);
+    }
   });
 
   it("ninguna frase se usa con dos sentidos: Dejá tu cuenta lista no queda en el ingreso propio", () => {

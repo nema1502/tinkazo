@@ -7,13 +7,14 @@
  *   (`src/ui/abrir-afuera.ts`). Enseguida va el correo, que dentro de una app sí anda, o Más formas si no hay correo.
  * - Para renovar la sesión que vence pronto, al abrir la herramienta: Confirmá que sos vos, con Google y Ahora no.
  * - Al entrar, en un aparato que no guarda la llave o después de Ahora no: la cuenta para sellar de otra forma, con su propio botón y
- *   Ahora no. Así su ventana de Google sale de un toque al entrar, nunca del toque de Sellar.
+ *   Ahora no. Así su ventana de Google sale de un toque al entrar, nunca del toque de Sellar. Un solo texto y el botón nombran al
+ *   proveedor. Si este aparato se puede preparar, esa es la principal y la cuenta del proveedor va segunda (#694).
  *
  * El botón lo arma el ingreso de la llave (`montarIngreso`, propósito `entrar`), con el desafío del servicio como `nonce`. Lo que
  * entrega Google pasa también por `conOido`, que lee el nombre, la foto y el correo para mostrar la cuenta. El token no se guarda.
  */
 import "./ingreso.css";
-import { getLang } from "../i18n";
+import { getLang, t } from "../i18n";
 import { abrirDialogo, botonPrincipal } from "../ui/dialogo";
 import { montarAbrirAfuera, type ClaveDeAbrir, type EntornoDeAbrir } from "../ui/abrir-afuera";
 import { textoDeAbrir } from "../ui/abrir-afuera-textos";
@@ -55,8 +56,13 @@ export interface OpcionesDeLaVentana {
   alSaltear?: () => void;
   /** Si lo de la llave no llegó: cómo pedirlo otra vez, para Probar de nuevo. */
   otraVezLaLlave?: () => Promise<LlaveParaLaVentana | null>;
-  /** Seguir con Google (solo en la del proveedor): abre la cuenta para sellar de otra forma, con el gesto de su botón. */
+  /** Seguir con la cuenta del proveedor (solo en su ventana), con su nombre en el botón: abre la cuenta para sellar de otra forma, con el gesto de su botón. */
   alProveedor?: () => void;
+  /**
+   * En la del proveedor, en un aparato que puede guardar la llave (#694): Preparar este celular o esta compu, la principal, también
+   * después de un Ahora no de antes. Su toque cierra la ventana y abre la pantalla de preparar.
+   */
+  preparar?: { aparato: "celular" | "compu"; alTocar: () => void };
   /**
    * Al renovar: el correo y el resumen de la cuenta de la sesión que se renueva. Google ofrece todas las cuentas del navegador, y con
    * otra entraría otra persona sin avisar: el ingreso de la llave compara el correo, y la ventana el resumen, que siempre llega.
@@ -123,6 +129,35 @@ const txDeAbrir = (c: ClaveDeAbrir): string => {
   return propia ? tx(propia) : textoDeAbrir(c, getLang() === "en" ? "en" : "es");
 };
 
+/**
+ * La otra forma de sellar (#694): un solo texto, con el nombre del proveedor porque acá actúa (la ventana de Google que sigue es la
+ * suya, con otro dominio), y sus botones. Lo nuestro va primero: si este aparato se puede preparar, esa es la principal y la cuenta del
+ * proveedor va segunda, de tono. Si no, la principal es la del proveedor. El foco va a la principal, y el texto describe la ventana:
+ * quien usa un lector de pantalla lo oye antes del botón. Con poca altura (el zoom al 200 % en el celular), la ventana se recorre entera y
+ * la principal queda siempre a la vista (`.in-otra` de `ingreso.css`).
+ */
+function pintarOtraForma(dlg: ReturnType<typeof abrirDialogo>, linea: HTMLElement, o: OpcionesDeLaVentana): void {
+  const { preparar } = o;
+  dlg.cuerpo.classList.add("in-otra");
+  linea.id = "in-otra-forma";
+  linea.textContent = preparar ? tx(preparar.aparato === "compu" ? "inProveedorOCompu" : "inProveedorOCelular") : t("conLaCuentaDelProveedor");
+  dlg.card.setAttribute("aria-describedby", linea.id);
+  const boton = (texto: string, alTocar?: () => void): HTMLButtonElement => {
+    const b = botonPrincipal(texto);
+    if (dlg.pie.childElementCount > 0) b.className = "login-modo";
+    b.addEventListener("click", () => {
+      dlg.cerrar();
+      alTocar?.();
+    });
+    dlg.pie.append(b);
+    return b;
+  };
+  const dePreparar = preparar ? boton(tx(preparar.aparato === "compu" ? "inTeclaCompu" : "inTeclaCelular"), preparar.alTocar) : null;
+  const delProveedor = boton(tx("inProveedorSeguir"), o.alProveedor);
+  boton(tx("inAhoraNo"));
+  (dePreparar ?? delProveedor).focus({ preventScroll: true });
+}
+
 /** Abre la ventana. Devuelve cómo cerrarla. */
 export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => void } {
   const titulo: ClaveDelIngreso = o.modo === "app" ? "inAppTitulo" : o.modo === "renovar" ? "inRenovarTitulo" : o.modo === "proveedor" ? "inProveedorTitulo" : "inTitulo";
@@ -144,7 +179,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
 
   const linea = document.createElement("p");
   linea.className = "in-linea";
-  linea.textContent = tx(o.modo === "app" ? (o.conCorreo ? "inAppLineaCorreo" : "inAppLinea") : o.modo === "renovar" ? "inRenovarLinea" : o.modo === "proveedor" ? "inProveedorLinea" : "inLinea");
+  linea.textContent = tx(o.modo === "app" ? (o.conCorreo ? "inAppLineaCorreo" : "inAppLinea") : o.modo === "renovar" ? "inRenovarLinea" : "inLinea");
   dlg.cuerpo.append(linea);
 
   const masFormas = document.createElement("button");
@@ -157,17 +192,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
   });
 
   if (o.modo === "proveedor") {
-    const seguir = botonPrincipal(tx("inProveedorSeguir"));
-    seguir.addEventListener("click", () => {
-      dlg.cerrar();
-      o.alProveedor?.();
-    });
-    const ahoraNo = document.createElement("button");
-    ahoraNo.type = "button";
-    ahoraNo.className = "login-modo";
-    ahoraNo.textContent = tx("inAhoraNo");
-    ahoraNo.addEventListener("click", () => dlg.cerrar());
-    dlg.pie.append(seguir, ahoraNo);
+    pintarOtraForma(dlg, linea, o);
     return { cerrar: dlg.cerrar };
   }
 

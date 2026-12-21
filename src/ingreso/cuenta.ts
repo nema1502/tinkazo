@@ -3,14 +3,16 @@
  * (Sellás con este celular, Tus sorteos oficiales, Tus aparatos, que arma la llave) y Salir abajo. Sin dirección ni saldo: la
  * sesión propia no tiene billetera. Los dólares y las campañas se manejan desde la cuenta de Google del proveedor: una línea lo
  * dice, con el botón que la abre, así Tu cuenta no es un callejón. Si la persona tiene otra cuenta de antes sin unir, lo dice en una
- * línea con el botón que la abre (`por-unir.ts`).
+ * línea con el botón que la abre (`por-unir.ts`). Sin la llave en este aparato, Preparar este celular o esta compu, también después de
+ * un Ahora no (#694).
  */
 import "./ingreso.css";
 import { getLang } from "../i18n";
 import { abrirDialogo } from "../ui/dialogo";
 import { pintarPorUnir } from "./por-unir";
-import { hacerDeLaTecla } from "./tecla";
+import { enElMomento, hacerDeLaTecla } from "./tecla";
 import { textoDelIngreso } from "./textos";
+import { prepararAManoPara } from "./vuelta-de-la-llave";
 
 export interface DatosDeTuCuenta {
   nombre: string;
@@ -49,6 +51,28 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   const lugar = document.createElement("div");
   lugar.className = "in-llave";
   dlg.cuerpo.append(lugar);
+  // Sin la llave en este aparato, prepararlo queda a mano acá, también después de un Ahora no (#694). Tu cuenta se cierra antes.
+  const aparato = d.red ? prepararAManoPara(d.red, d.persona ?? null) : null;
+  if (aparato) {
+    const fila = document.createElement("p");
+    fila.id = "in-preparar";
+    const preparar = document.createElement("button");
+    preparar.type = "button";
+    preparar.className = "mini solid";
+    preparar.textContent = textoDelIngreso(aparato === "compu" ? "inTeclaCompu" : "inTeclaCelular", idioma);
+    preparar.addEventListener("click", () => {
+      // Si el sorteo empezó con Tu cuenta abierta, preparar espera: el botón se va y Tu cuenta sigue a la vista, con el foco en ella.
+      if (enElMomento()) {
+        dlg.card.focus({ preventScroll: true });
+        fila.remove();
+        return;
+      }
+      dlg.cerrar();
+      hacerDeLaTecla("abrir-preparar");
+    });
+    fila.append(preparar);
+    dlg.cuerpo.append(fila);
+  }
   // Los dólares y las campañas: una línea con el botón que abre la cuenta del proveedor. Tu cuenta se cierra antes de abrirla.
   const dolares = document.createElement("p");
   dolares.id = "in-dolares";

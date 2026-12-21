@@ -328,7 +328,7 @@ describe("con el ingreso propio", () => {
 });
 
 describe("una lista de campaña de empresa con la sesión propia", () => {
-  it("la tecla dice Elegir tu cuenta para sellar esta lista antes del toque, y su toque abre la cuenta del proveedor: no sella ni muestra un fallo", async () => {
+  it("la tecla dice Elegir tu cuenta para sellar esta lista antes del toque, y su toque lleva a la cuenta del proveedor: no sella ni muestra un fallo", async () => {
     await conLaLlaveEnElAparato();
     h.salaDeCampana = true;
     h.listaDeCampana = true;

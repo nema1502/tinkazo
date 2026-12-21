@@ -167,20 +167,85 @@ describe("la ventana de entrar", () => {
     expect(document.activeElement).toBe(campo);
   });
 
-  it("la cuenta del proveedor al entrar: un título, una línea, su botón con su propio toque y Ahora no, sin Google ni términos", () => {
-    const f = llaveFalsa();
-    let abierta = 0;
-    abrirVentanaDeEntrar({ modo: "proveedor", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, alProveedor: () => void abierta++ });
-    // Dice con palabras simples por qué otra vez Google, y no se parece a Preparar este celular.
+  /** La ventana de la otra forma de sellar: lo que anotan sus botones, y si ofrece preparar este aparato. */
+  function otraForma(aparato?: "celular" | "compu"): string[] {
+    const orden: string[] = [];
+    abrirVentanaDeEntrar({
+      modo: "proveedor",
+      llave: null,
+      alEntrar: () => undefined,
+      otrasFormas: () => undefined,
+      alProveedor: () => void orden.push("proveedor"),
+      ...(aparato ? { preparar: { aparato, alTocar: () => void orden.push(document.querySelector(".in-ventana") ? "preparar con la ventana" : "preparar") } } : {}),
+    });
+    return orden;
+  }
+  const lineas = (): (string | null)[] => [...document.querySelectorAll(".in-ventana p")].map((p) => p.textContent);
+  const botones = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>(".dlg-pie button")];
+  /** La principal es una sola, la primera a la vista, y tiene el foco. Los botones van en el orden en que se ven. */
+  function comprobarLaPrincipal(textos: string[]): void {
+    expect(botones().map((b) => b.textContent)).toEqual(textos);
+    expect(botones().map((b) => b.classList.contains("dlg-main"))).toEqual(textos.map((_t, i) => i === 0));
+    expect(botones().slice(1).every((b) => b.classList.contains("login-modo"))).toBe(true);
+    expect(document.activeElement).toBe(botones()[0]);
+    // El teclado sigue el orden en que se ven: ningún botón se adelanta ni queda afuera.
+    expect(botones().every((b) => b.tabIndex === 0)).toBe(true);
+  }
+
+  it("sin cómo preparar este aparato: un título, un solo texto con el nombre de esa cuenta, su botón como principal y Ahora no", () => {
+    const orden = otraForma();
     expect(document.querySelector(".dlg-h")?.textContent).toBe("Otra forma de sellar");
-    expect(document.querySelector(".in-linea")?.textContent).toBe("Para sellar sin preparar este aparato, elegí otra vez tu cuenta de Google.");
-    expect(document.querySelector(".login-terminos")).toBeNull();
-    expect(f.opciones()).toBeNull();
-    const botones = [...document.querySelectorAll<HTMLButtonElement>(".dlg-pie button")];
-    expect(botones.map((b) => b.textContent)).toEqual(["Seguir con Google", "Ahora no"]);
-    botones[0]?.click();
-    expect(abierta).toBe(1);
+    expect(lineas()).toEqual(["Seguís con tu cuenta de Pollar, en su propia ventana de Google."]);
+    expect(document.querySelector(".in-google")).toBeNull();
+    comprobarLaPrincipal(["Seguir con Pollar", "Ahora no"]);
+    botones()[0]?.click();
+    expect(orden).toEqual(["proveedor"]);
     expect(document.querySelector(".in-ventana")).toBeNull();
+  });
+
+  it("si este aparato se puede preparar, esa es la principal y la cuenta del proveedor va segunda, con su nombre en el botón (#694)", () => {
+    const orden = otraForma("compu");
+    expect(lineas()).toEqual(["Prepará esta compu y sellá con tu huella o tu PIN. O seguí con tu cuenta de Pollar, en su propia ventana de Google."]);
+    comprobarLaPrincipal(["Preparar esta compu", "Seguir con Pollar", "Ahora no"]);
+    botones()[0]?.click();
+    expect(orden).toEqual(["preparar"]);
+    expect(document.querySelector(".in-ventana")).toBeNull();
+    // Y la segunda lleva a esa cuenta, con su propio toque.
+    const otra = otraForma("compu");
+    botones()[1]?.click();
+    expect(otra).toEqual(["proveedor"]);
+    expect(document.querySelector(".in-ventana")).toBeNull();
+  });
+
+  it("en un celular, lo mismo con sus palabras", () => {
+    otraForma("celular");
+    expect(lineas()).toEqual(["Prepará este celular y sellá con tu huella o tu PIN. O seguí con tu cuenta de Pollar, en su propia ventana de Google."]);
+    comprobarLaPrincipal(["Preparar este celular", "Seguir con Pollar", "Ahora no"]);
+  });
+
+  it("con el foco en la principal, quien usa un lector de pantalla también oye el texto: describe la ventana", () => {
+    for (const aparato of [undefined, "compu"] as const) {
+      document.body.innerHTML = "";
+      otraForma(aparato);
+      const id = document.querySelector('[role="dialog"]')?.getAttribute("aria-describedby") ?? "";
+      expect(document.getElementById(id)?.textContent).toBe(lineas()[0]);
+    }
+  });
+
+  it("en inglés, las dos formas, en ASCII", async () => {
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    try {
+      otraForma();
+      expect(lineas()).toEqual(["You continue with your Pollar account, in its own Google window."]);
+      comprobarLaPrincipal(["Continue with Pollar", "Not now"]);
+      document.body.innerHTML = "";
+      otraForma("compu");
+      expect(lineas()).toEqual(["Set up this computer and seal with your fingerprint or PIN. Or continue with your Pollar account, in its own Google window."]);
+      comprobarLaPrincipal(["Set up this computer", "Continue with Pollar", "Not now"]);
+    } finally {
+      setLang("es");
+    }
   });
 
   it("la cuenta del proveedor: Ahora no solo cierra", () => {
@@ -332,5 +397,26 @@ describe("cuando algo no sale al entrar", () => {
     const reglas = [...css.matchAll(/([^{}]*\.in-estado[^{}]*)\{([^}]*)\}/gu)];
     expect(reglas.length).toBeGreaterThan(0);
     for (const [, selector, cuerpo] of reglas) expect(`${selector}{${cuerpo}}`).not.toMatch(/display:\s*none|visibility:\s*hidden/u);
+  });
+
+  it("la otra forma de sellar se recorre entera y deja la principal a la vista con el zoom al 200 % (#694)", async () => {
+    abrirVentanaDeEntrar({ modo: "proveedor", llave: null, alEntrar: () => undefined, otrasFormas: () => undefined, preparar: { aparato: "celular", alTocar: () => undefined } });
+    const tarjeta = document.querySelector(".dlg-card") as HTMLElement;
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const css = readFileSync(resolve(process.cwd(), "src/ingreso/ingreso.css"), "utf8");
+    // Las reglas de esta ventana, y que alcancen de verdad a lo que arma el código: el texto no queda en un recorte de una línea.
+    const regla = (selector: string): string => {
+      const i = css.indexOf(`${selector} {`);
+      return i < 0 ? "" : css.slice(i, css.indexOf("}", i));
+    };
+    const deLaVentana = ".dlg-card:has(.in-otra)";
+    expect(tarjeta.matches(deLaVentana)).toBe(true);
+    expect(regla(deLaVentana)).toContain("overflow-y: auto");
+    expect(tarjeta.querySelector(".in-linea")?.closest(".dlg-cuerpo")?.parentElement).toBe(tarjeta);
+    expect(regla(`${deLaVentana} > .dlg-cuerpo`)).toMatch(/flex: none;.*overflow: visible/u);
+    expect(regla(`${deLaVentana} > .dlg-pie`)).toContain("position: sticky");
+    // Con el teclado en la segunda o en Ahora no, el pie sube entero: el foco nunca queda abajo de la pantalla.
+    expect(regla(`${deLaVentana} > .dlg-pie:has(> .login-modo:focus-visible)`)).toContain("bottom: 0");
   });
 });

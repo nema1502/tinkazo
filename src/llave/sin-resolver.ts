@@ -19,6 +19,8 @@
  *   aparatos: con ellas Mis sorteos le pregunta a la cadena (`src/ui/llave-historia.ts`).
  * - Quién eligió Ahora no en la oferta de preparar el aparato (`anotarAhoraNo` y `ahoraNoVigente`): vale para esa persona, y a las
  *   demás de este navegador se les sigue ofreciendo.
+ * - El descanso de la pantalla de preparar en esta pestaña (`anotarDescanso` y `enDescanso`, #694), después de cancelar el aviso del
+ *   sistema y tocar Ahora no.
  * - Lo que el portero atiende hoy con la llave, el cupón y la venta (`recordarLoQueAtiende` y `loQueAtiendeRecordado`): así Tu cuenta
  *   pinta Sumar sorteos y Tengo un cupón desde la primera vez, sin saltar cuando llega la respuesta.
  *
@@ -355,6 +357,42 @@ export function anotarAhoraNo(red: string, ahora: number, persona: string | null
   } catch {
     /* sin almacén o lleno: la oferta vuelve a salir */
   }
+}
+
+/* ------------------------------------------------ el descanso de la pantalla de preparar */
+
+/**
+ * Cancelar el aviso del sistema al guardar la llave y tocar Ahora no no anota los 30 días de Ahora no (#694): la tecla sigue ofreciendo
+ * preparar este aparato, a un toque. Pero la pantalla no vuelve a abrirse sola al abrir la herramienta en cada carga de esta pestaña.
+ * El descanso vive en el almacén de la pestaña (`sessionStorage`), así que se va con ella, y es de quien lo eligió.
+ */
+const claveDelDescanso = (red: string): string => `tinkazo.llave.${red}.descanso`;
+
+function descansos(almacen: SoloLeer, red: string): string[] {
+  try {
+    const v: unknown = JSON.parse(almacen.getItem(claveDelDescanso(red)) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Anota el descanso de `persona` en el almacén de esta pestaña. Sin nadie adentro o sin almacén no se anota nada. Nunca lanza. */
+export function anotarDescanso(red: string, persona: string | null, pestana: LeerYEscribir | null): void {
+  const marca = marcaPara(persona);
+  if (!marca || !pestana) return;
+  try {
+    const otras = descansos(pestana, red).filter((x) => !esDe(x, persona));
+    pestana.setItem(claveDelDescanso(red), JSON.stringify([...otras, marca].slice(-MAX_PERSONAS)));
+  } catch {
+    /* sin almacén o lleno: la pantalla vuelve a ofrecerse al abrir la herramienta */
+  }
+}
+
+/** Si `persona` eligió el descanso en esta pestaña. Lo que eligió otra persona no cuenta. Nunca lanza. */
+export function enDescanso(red: string, persona: string | null, pestana: SoloLeer | null): boolean {
+  if (!persona || !pestana) return false;
+  return descansos(pestana, red).some((x) => esDe(x, persona));
 }
 
 /* ------------------------------------------------ los sorteos sellados con la llave */

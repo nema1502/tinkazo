@@ -41,7 +41,7 @@ import { avisoDelRegalo, pedirElRegalo, regaloParaPedir, type AvisoDelRegalo, ty
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
 import { leerUltimoLedger } from "./rpc-llave";
 import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
-import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, olvidarLasPerdidas, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
+import { ahoraNoVigente, anotarAhoraNo, anotarDescanso, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, olvidarLasPerdidas, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
@@ -921,6 +921,12 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         acciones.otraForma({ cupon: true });
         return true;
       case "volver-a-la-lista":
+        m.cerrar();
+        return true;
+      // Ahora no al guardar la llave, después de cancelar el aviso del sistema: cierra sin los 30 días de Ahora no ni la otra forma
+      // (#694). Solo un descanso en esta pestaña, para que la pantalla no vuelva a abrirse sola en cada carga.
+      case "cerrar":
+        anotarDescanso(red, persona(), almacenDeLaPestana());
         m.cerrar();
         return true;
       case "recibir":

@@ -74,11 +74,12 @@ const ES = {
   inDolaresEnTuCuenta: "Tus dólares y tus campañas se manejan desde tu cuenta de Google.",
   // Tu cuenta, el premio y el pago: el botón que abre la cuenta del proveedor, donde está la plata. No es el de la tecla.
   inAbrirTuCuenta: "Elegir mi cuenta de Google",
-  // Al entrar, en un aparato que no guarda la llave o después de Ahora no: la cuenta para sellar, con su propio toque. Dice por qué
-  // otra vez Google, y no se parece a Preparar este celular.
+  // Otra forma de sellar: la cuenta del proveedor, con su nombre porque ahí actúa (#694). Si este aparato se puede preparar, el texto lo
+  // dice primero. Si no, el texto es `conLaCuentaDelProveedor` de `src/i18n.ts`.
   inProveedorTitulo: "Otra forma de sellar",
-  inProveedorLinea: "Para sellar sin preparar este aparato, elegí otra vez tu cuenta de Google.",
-  inProveedorSeguir: "Seguir con Google",
+  inProveedorOCelular: "Prepará este celular y sellá con tu huella o tu PIN. O seguí con tu cuenta de Pollar, en su propia ventana de Google.",
+  inProveedorOCompu: "Prepará esta compu y sellá con tu huella o tu PIN. O seguí con tu cuenta de Pollar, en su propia ventana de Google.",
+  inProveedorSeguir: "Seguir con Pollar",
   // Mis sorteos: un sorteo de una cuenta de antes que se selló con esa cuenta.
   inGuardarConLaDeAntes: "Este sorteo se termina de guardar con tu cuenta de siempre.",
   inAbrirLaDeAntes: "Elegir mi cuenta de siempre",
@@ -150,8 +151,9 @@ const EN: Readonly<Record<ClaveDelIngreso, string>> = {
   inDolaresEnTuCuenta: "Your dollars and your campaigns are handled from your Google account.",
   inAbrirTuCuenta: "Choose my Google account",
   inProveedorTitulo: "Another way to seal",
-  inProveedorLinea: "To seal without setting up this device, choose your Google account again.",
-  inProveedorSeguir: "Continue with Google",
+  inProveedorOCelular: "Set up this phone and seal with your fingerprint or PIN. Or continue with your Pollar account, in its own Google window.",
+  inProveedorOCompu: "Set up this computer and seal with your fingerprint or PIN. Or continue with your Pollar account, in its own Google window.",
+  inProveedorSeguir: "Continue with Pollar",
   inGuardarConLaDeAntes: "This draw finishes saving with your usual account.",
   inAbrirLaDeAntes: "Choose my usual account",
   inPorUnir: "Some of your earlier draws are in your usual account.",

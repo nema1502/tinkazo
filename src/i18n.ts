@@ -3033,6 +3033,8 @@ export const T: Record<Lang, Dict> = {
     freighterInstall: "No tenés la billetera Varial (antes Freighter). Bajala de varialwallet.com ↗",
     googleHint: "En dos pasos y sin instalar nada. Es lo más rápido.",
     byPollar: "Con Google o con tu correo, Pollar protege tu cuenta. Con Varial la protege tu extensión, y con la cuenta de prueba, este navegador. Si preparás tu aparato para sellar, esa llave queda entre sus contraseñas. Tinkazo nunca ve ninguna.",
+    // Donde se sigue sin la llave: antes de abrir la ventana de Google del proveedor, que tiene otro dominio (#694).
+    conLaCuentaDelProveedor: "Seguís con tu cuenta de Pollar, en su propia ventana de Google.",
     // La ventana de ingreso, con la forma de la de Pollar (8 de octubre de 2026).
     loginTitle: "Entrá o creá tu cuenta",
     // Desde "Sellar la lista", sin cuenta (evaluación crítica de experiencia, hallazgo 7).
@@ -6537,6 +6539,7 @@ export const T: Record<Lang, Dict> = {
     freighterInstall: "You don't have the Varial (formerly Freighter) wallet. Get it at varialwallet.com ↗",
     googleHint: "Two taps, nothing to install. It's the quickest way.",
     byPollar: "With Google or your email, Pollar keeps your account safe. With Varial, your extension keeps it safe, and with the test account, this browser does. If you set up your device to seal, that key stays among its passwords. Tinkazo never sees any of them.",
+    conLaCuentaDelProveedor: "You continue with your Pollar account, in its own Google window.",
     // The sign-in window, shaped like Pollar's (8 October 2026).
     loginTitle: "Sign in or create your account",
     // The word follows the list in the box: a list of coupon teams says teams (src/equipos/etiquetas.ts).

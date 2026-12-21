@@ -21,7 +21,7 @@
  * del mes están para pedir (`CON_LOS_DEL_MES_POR_PEDIR`), la tecla dice Recibir mis sorteos del mes antes de Sellar: un toque más, que
  * va antes del de sellar y nunca en el momento del sorteo. Lo dice docs/ux.md.
  *
- * En un aparato que no guarda la llave (`SIN_LA_LLAVE`): en vez de Preparar, la ventana de Otra forma de sellar con Seguir con Google
+ * En un aparato que no guarda la llave (`SIN_LA_LLAVE`): en vez de Preparar, la ventana de Otra forma de sellar con Seguir con Pollar
  * y el Google del proveedor, que pide elegir la cuenta otra vez. Son 7 toques y ningún desbloqueo: sella la cuenta del proveedor. Su
  * meta es 6, con el mismo botón de Google en la portada. Con Ahora no en Preparar (`CON_AHORA_NO`), uno más. Lo dice docs/ux.md.
  *
@@ -73,7 +73,7 @@ export const SIN_LA_LLAVE: readonly Paso[] = [
   { tipo: "toque", que: "Entrar y sortear gratis" },
   { tipo: "toque", que: "El botón de Google" },
   { tipo: "toque", que: "Elegir la cuenta de Google" },
-  { tipo: "toque", que: "Seguir con Google" },
+  { tipo: "toque", que: "Seguir con Pollar" },
   { tipo: "toque", que: "Elegir la cuenta de Google otra vez" },
   { tipo: "toque", que: "Pegar la lista" },
   { tipo: "toque", que: TOQUE_DE_SELLAR },

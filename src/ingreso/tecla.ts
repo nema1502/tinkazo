@@ -178,9 +178,11 @@ function ahoraNoEnElAparato(red: string, persona: string): boolean {
 
 /**
  * Lo que hacen los toques que no sellan. Las pone el ingreso cuando bajó. `abrir-de-siempre` no es de la tecla: abre la cuenta de siempre
- * de quien ya tenía cuenta con todas sus formas (Google o el correo), desde Mis sorteos y Tu cuenta.
+ * de quien ya tenía cuenta con todas sus formas (Google o el correo), desde Mis sorteos y Tu cuenta. `ofrecer-proveedor` es el toque de
+ * Elegir tu cuenta para sellar (#694): la ventana de la otra forma de sellar, que dice antes con qué cuenta se sigue. `ofrecer-campana`
+ * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas.
  */
-type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre";
+type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana";
 const acciones: Partial<Record<AccionDeLaPagina, () => void>> = {};
 
 export function ponerAcciones(a: typeof acciones): void {
@@ -366,7 +368,11 @@ export function tocarLaTecla(d: DatosDeLaTecla, idioma: "es" | "en" = "es"): boo
   if (toque === "sellar") return false;
   // Nunca un toque mudo: la tecla que no sella dice por qué junto a ella.
   if (toque === "nada" || toque === "releer") decirJuntoALaTecla("inRetomandoLinea", idioma);
-  if (toque !== "nada") acciones[toque]?.();
+  // Elegir tu cuenta para sellar (también la de una lista de campaña) abre su ventana, que dice antes con qué cuenta se sigue (#694). Si
+  // otra cosa a la vista no la deja abrir, el toque abre esa cuenta como antes: nunca queda mudo.
+  const ofrecer = tecla === "proveedor" ? acciones["ofrecer-proveedor"] : tecla === "campana" ? acciones["ofrecer-campana"] : undefined;
+  if (ofrecer) ofrecer();
+  else if (toque !== "nada") acciones[toque]?.();
   // Retomando tu cuenta: el toque también vuelve a leer, por si la lectura quedó sin contestar.
   else if (tecla === "retomando") acciones.releer?.();
   return true;

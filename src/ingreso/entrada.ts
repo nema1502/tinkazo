@@ -6,7 +6,7 @@
  * - Al entrar, en la misma ventana: Google, los términos y que el sorteo cuenta (aceptados al seguir), y enseguida Preparar este
  *   celular (o esta compu) con la sesión recién hecha, sin otra ventana de Google. Si el aparato no puede guardar la llave, si la
  *   persona ya eligió Ahora no, o si lo elige ahí mismo, se le ofrece la cuenta del proveedor al entrar, en su propia ventana y con su
- *   propio botón (sin un toque el navegador bloquea la de Google): Seguir con Google y Ahora no. Si dice Ahora no, la tecla dice
+ *   propio botón (sin un toque el navegador bloquea la de Google): Seguir con Pollar y Ahora no. Si dice Ahora no, la tecla dice
  *   Dejá tu cuenta lista antes de armar la lista, y su toque la abre (`entrarConElProveedor`, la puerta del paquete siguiente).
  * - Si mientras se leía su cuenta la persona se puso a escribir la lista, nada se abre encima: la tecla dice lo que falta.
  * - Si llegó con un cupón en el enlace, al entrar o al abrir la herramienta se ofrece usarlo con la llave, ya escrito, antes de lo demás.
@@ -28,7 +28,7 @@ import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import type { AccionesDeLaPagina } from "../llave/pagina";
-import { ahoraNoVigente, claveDeLasCuentas, hayCuentaGuardada, llavePerdidaEnEsteAparato, olvidarLasPerdidas } from "../llave/sin-resolver";
+import { ahoraNoVigente, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, olvidarLasPerdidas } from "../llave/sin-resolver";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
 import { marcarPrimerOficial } from "../ui/modo-ui";
@@ -43,6 +43,7 @@ import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, enElMomento, estado
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
 import { abrirVentanaDeEntrar, type Entrada, type LlaveParaLaVentana, type ModoDeLaVentana } from "./ventana";
+import { prepararAManoPara } from "./vuelta-de-la-llave";
 
 /** Lo que el ingreso necesita de la página (`wallet-ui.ts`). */
 export interface PuenteDelSitio {
@@ -78,6 +79,15 @@ mirarLaListaCon(() => !!app.frozen);
 const almacen = (): Storage | null => {
   try {
     return localStorage;
+  } catch {
+    return null;
+  }
+};
+
+/** El almacén de la pestaña, donde vive el descanso de la pantalla de preparar (`enDescanso` de `sin-resolver.ts`, #694). */
+const almacenDeLaPestana = (): Storage | null => {
+  try {
+    return sessionStorage;
   } catch {
     return null;
   }
@@ -429,10 +439,66 @@ async function ofrecerElCupon(p: PuenteDelSitio, persona: string): Promise<boole
   }
 }
 
-/** La cuenta para sellar de otra forma, ofrecida al entrar en su propia ventana: nunca en el momento del sorteo ni encima de otra. */
-function ofrecerElProveedor(p: PuenteDelSitio): void {
-  if (enElMomento() || hayOtraVentana()) return;
-  abrirLaVentana(p, "proveedor");
+/**
+ * La cuenta para sellar de otra forma, ofrecida al entrar en su propia ventana: nunca en el momento del sorteo ni encima de otra.
+ * `conPreparar` (#694): si este aparato puede guardar la llave, la principal de esa ventana es prepararlo, también después de un Ahora
+ * no de antes. La ventana que sigue ahí mismo a un Ahora no, o a un fallo de preparar, no lo repite. El toque de la tecla, que la
+ * persona da después, sí lo ofrece siempre.
+ */
+function ofrecerElProveedor(p: PuenteDelSitio, conPreparar = false): boolean {
+  if (enElMomento() || hayOtraVentana()) return false;
+  abrirLaVentana(p, "proveedor", undefined, { conPreparar });
+  return document.querySelector(".in-ventana") !== null;
+}
+
+/** El toque de Elegir tu cuenta para sellar está esperando la lectura de la cuenta: otro toque no abre dos ventanas. */
+let esperandoLaLectura = false;
+
+/**
+ * El toque de Elegir tu cuenta para sellar (#694): su ventana, que dice antes con qué cuenta se sigue. Nunca un toque mudo: si otra cosa
+ * a la vista no la deja abrir (la lista de cuentas, otro aviso), abre la cuenta del proveedor como antes. Con una ventana de entrar ya a
+ * la vista no abre nada encima. Si la cuenta todavía se está leyendo, la espera primero (`leerYOfrecer`). En el momento del sorteo, nada.
+ * Con la lista de una campaña, sin `conPreparar`: la llave no sella esas listas, y preparar este aparato dejaría a la persona en la
+ * misma tecla.
+ */
+function tocarElProveedor(p: PuenteDelSitio, conPreparar: boolean): void {
+  if (enElMomento() || esperandoLaLectura) return;
+  if (conPreparar && faltaLeerParaPreparar(p) && !hayOtraVentana()) return void leerYOfrecer(p);
+  if (ofrecerElProveedor(p, conPreparar) || document.querySelector(".in-ventana")) return;
+  p.entrarConElProveedor();
+}
+
+/**
+ * Este aparato puede guardar la llave, pero la cuenta todavía se está leyendo: hasta entonces no se sabe si ya tiene una llave de una
+ * cuenta de antes, y no se ofrece preparar otra. Si la lectura ya falló no se espera más: sin el servicio tampoco se podría preparar.
+ */
+function faltaLeerParaPreparar(p: PuenteDelSitio): boolean {
+  const e = estadoDe({ red: p.red(), sesion: { label: "Tinkazo", address: p.persona() ?? "" }, retomando: false, llave: false, ganadores: 1 });
+  return e.leida === false && !e.fallo && (e.aparato === "sirve" || e.aparato === "sin-mirar");
+}
+
+/**
+ * El toque de Elegir tu cuenta para sellar con la cuenta todavía sin leer (#694): la espera un momento y lo dice junto a la tecla, para que
+ * la ventana traiga Preparar y no solo la cuenta del proveedor. Si no contesta a tiempo, la ventana se abre igual, sin Preparar. Si la
+ * lectura reconoció la llave de este aparato, no hay otra forma que elegir: la tecla ya sella, y la línea lo dice.
+ */
+async function leerYOfrecer(p: PuenteDelSitio): Promise<void> {
+  const red = p.red();
+  const persona = p.persona();
+  esperandoLaLectura = true;
+  decirJuntoALaTecla("inRetomandoLinea", idioma());
+  try {
+    await conTope(releer(p, true), LECTURA_LENTA_MS);
+  } finally {
+    esperandoLaLectura = false;
+    sacarLaLinea("inRetomandoLinea");
+  }
+  if (persona === null || p.persona() !== persona || enElMomento()) return;
+  if (hayCuentaGuardada(red, almacen(), persona)) {
+    if (teclaDe({ red, sesion: { label: "Tinkazo", address: persona }, retomando: false, llave: true, ganadores: 1 }) === null) decirJuntoALaTecla(tipoDelAparato() === "compu" ? "inCompuListo" : "inCelularListo", idioma());
+    return;
+  }
+  ofrecerElProveedor(p, true);
 }
 
 type LlaveDelSello = typeof import("../ui/llave-sello");
@@ -491,8 +557,12 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
   ponerAcciones({
     "abrir-entrar": () => abrirLaVentana(p, "entrar"),
     "abrir-navegador": () => abrirLaVentana(p, "app"),
-    "abrir-preparar": () => void conLaLlave((ls, lp) => lp.abrirAparato(accionesDeLaTecla(ls, p))),
+    // Nunca en el momento del sorteo, tampoco desde Tu cuenta abierta antes (#694): se mira al tocar y otra vez cuando bajó la llave.
+    "abrir-preparar": () => void (enElMomento() ? undefined : conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato(accionesDeLaTecla(ls, p))))),
     "abrir-proveedor": () => p.entrarConElProveedor(),
+    // El toque de Elegir tu cuenta para sellar: su ventana, que dice antes con qué cuenta se sigue y deja preparar este aparato (#694).
+    "ofrecer-proveedor": () => tocarElProveedor(p, true),
+    "ofrecer-campana": () => tocarElProveedor(p, false),
     // La cuenta de siempre de quien ya tenía cuenta pudo ser de Google o de correo: se abre la ventana de siempre, con todas sus formas.
     "abrir-de-siempre": () => p.otrasFormas(),
     "recibir-del-mes": () => recibirDelMes(p),
@@ -651,7 +721,7 @@ async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boole
     if (paso === "navegador") abrirLaVentana(p, "app");
     // Un aparato sin bloqueo, o quien ya eligió Ahora no: la cuenta del proveedor no se abre sola (el navegador la bloquearía sin un
     // toque). Se ofrece ahora, al entrar, en su ventana y con su botón. Si dice Ahora no, la tecla dice Dejá tu cuenta lista.
-    else if (paso === "proveedor" || (paso === "preparar" && ahoraNo)) ofrecerElProveedor(p);
+    else if (paso === "proveedor" || (paso === "preparar" && ahoraNo)) ofrecerElProveedor(p, true);
     else if (paso === "preparar" && leida) {
       const ls = await llaveDelSello().catch(() => null);
       const lp = ls?.laLlave();
@@ -691,6 +761,8 @@ async function ofrecerAlAbrir(p: PuenteDelSitio, persona: string): Promise<void>
   // Este aparato perdió su llave: la línea junto a la tecla ya dice por qué y la tecla ofrece prepararlo. La pantalla no se abre sola
   // encima de esa línea, donde no diría el motivo.
   if (oferta === "preparar" && (perdidaDicha.has(persona) || llavePerdidaEnEsteAparato(red, persona, ahora, almacen()))) return;
+  // Canceló el aviso del sistema y tocó Ahora no en esta pestaña: la tecla lo sigue ofreciendo, y la pantalla no se abre sola (#694).
+  if (oferta === "preparar" && enDescanso(red, persona, almacenDeLaPestana())) return;
   if (oferta === "preparar") {
     const ls = await llaveDelSello().catch(() => null);
     if (p.persona() === persona && !enElMomento() && !seEstaArmandoLaLista() && !hayOtraVentana()) ls?.laLlave()?.abrirAparato(accionesDeLaTecla(ls, p));
@@ -729,8 +801,11 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   void despuesDeEntrar(p, s, true, lista);
 }
 
-/** Hay una ventana de entrar abierta o abriéndose: un segundo toque no abre otra. */
+/** Lo de la llave para la ventana de renovar está bajando: un toque de entrar no abre otra. */
 let abriendo = false;
+
+/** Cuántas ventanas pidió la persona con un toque: si pidió una mientras bajaba lo de renovar, renovar le deja el lugar. */
+let pedidas = 0;
 
 /** Cómo cerrar la ventana de entrar abierta, si hay una. */
 let cerrarLaDeEntrar: (() => void) | null = null;
@@ -757,11 +832,12 @@ export const TOPE_DE_LA_VENTANA_MS = 8_000;
  * - La de la app y la del proveedor no usan lo de la llave: se abren sin esperarlo.
  * - Renovar no la pidió un toque y usa lo de la llave: se espera, con tope, y antes de abrir se vuelve a mirar que siga la misma
  *   persona, que no haya empezado un sorteo ni otra ventana, y `aTiempo` (que no esté armando la lista).
+ * - La del proveedor se abre también mientras baja lo de renovar: ese toque no queda mudo, y renovar se ofrece la próxima vez.
  */
-export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true): void {
+export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean } = {}): void {
   // Con alguien ya adentro, entrar no tiene nada que abrir: la retoma de su sesión llegó antes que la ventana. Renovar y la de la app
   // no las pidió un toque de entrar: nunca en el momento del sorteo.
-  if (abriendo || document.querySelector(".in-ventana") || (modo === "entrar" && p.persona() !== null) || (modo !== "entrar" && enElMomento())) return;
+  if ((abriendo && modo !== "proveedor") || document.querySelector(".in-ventana") || (modo === "entrar" && p.persona() !== null) || (modo !== "entrar" && enElMomento())) return;
   const real: ModoDeLaVentana = modo !== "app" && p.enApp() ? "app" : modo;
   const llaveDeLaVentana = (): Promise<LlaveParaLaVentana | null> =>
     conTope(laLlaveDelArmado(), TOPE_DE_LA_VENTANA_MS).then((l) => (l ? { montarIngreso: l.m.montarIngreso, cliente: l.ctx.cliente, clienteDeGoogle: l.ctx.clienteDeGoogle, red: p.red() } : null));
@@ -787,24 +863,35 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
       ...(real === "renovar" ? { alSaltear: () => void (s && anotarRenovarSaltado(s)) } : {}),
       // La cuenta para sellar de otra forma, con el gesto de su botón.
       ...(real === "proveedor" ? { alProveedor: () => p.entrarConElProveedor() } : {}),
+      // Y, en un aparato que puede guardar la llave, prepararlo (#694): Ahora no tiene vuelta.
+      ...(real === "proveedor" && extra.conPreparar ? prepararEnLaVentana(p) : {}),
     });
     if (real === "entrar") cerrarLaDeEntrar = v.cerrar;
   };
   if (real !== "renovar") {
+    pedidas++;
     abrir(real === "entrar" ? llaveDeLaVentana() : null, null);
     return;
   }
   abriendo = true;
+  const antes = pedidas;
   void llaveDeLaVentana()
     .then((llave) => {
       // Mientras bajaba lo de la llave: salió, entró otra persona, empezó un sorteo, se abrió otra ventana o empezó a armar la lista.
       const s = laSesion(p.red(), Date.now());
-      if (!s || p.persona() !== clavePersona(s) || enElMomento() || document.querySelector(".in-ventana, .modal-back, .cuenta-lista") || !aTiempo()) return;
+      if (!s || pedidas !== antes || p.persona() !== clavePersona(s) || enElMomento() || document.querySelector(".in-ventana, .modal-back, .cuenta-lista") || !aTiempo()) return;
       abrir(llave, s);
     })
     .finally(() => {
       abriendo = false;
     });
+}
+
+/** Preparar este aparato desde la ventana del proveedor, si se le ofrece a quien está adentro (#694): la pantalla de preparar de la tecla. */
+function prepararEnLaVentana(p: PuenteDelSitio): { preparar?: { aparato: "celular" | "compu"; alTocar: () => void } } {
+  const aparato = prepararAManoPara(p.red(), p.persona());
+  if (!aparato) return {};
+  return { preparar: { aparato, alTocar: () => void conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato(accionesDeLaTecla(ls, p)))) } };
 }
 
 /**
