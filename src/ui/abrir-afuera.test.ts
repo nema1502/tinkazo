@@ -234,6 +234,35 @@ describe("el botón Abrir en el navegador", () => {
     expect(e.copias).toHaveLength(2);
   });
 
+  it("si no se abrió y hay compartir del teléfono, pasa a Compartir el enlace y el toque siguiente comparte sin copiar", async () => {
+    const compartir = vi.fn(() => Promise.resolve());
+    const e = entorno({ ua: ANDROID_INSTAGRAM, salio: false, compartir });
+    const { boton, estado } = montar(e);
+    boton.click();
+    await asentar();
+    expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir);
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalioCompartir);
+    boton.click();
+    await asentar();
+    expect(compartir).toHaveBeenCalledWith(CAMPANA);
+    expect(e.idas).toHaveLength(1);
+    expect(e.copias).toEqual([]);
+  });
+
+  it("si después de no abrirse el compartir también falla, copia y el botón queda en Copiar el enlace", async () => {
+    const compartir = vi.fn(() => Promise.reject(new DOMException("no", "NotAllowedError")));
+    const e = entorno({ ua: IPHONE_17_INSTAGRAM, salio: false, compartir });
+    const { boton, estado } = montar(e);
+    boton.click();
+    await asentar();
+    expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir);
+    boton.click();
+    await asentar();
+    expect(e.copias).toEqual([CAMPANA]);
+    expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.copiar);
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.copiado);
+  });
+
   it("si nada copia, deja el enlace a la vista en un solo campo de solo lectura, con su nombre", async () => {
     const e = entorno({ ua: ESCRITORIO, copia: false });
     const { boton, estado, lugar } = montar(e);

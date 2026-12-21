@@ -232,6 +232,27 @@ describe("el cupón del enlace", () => {
     expect(m.idas).toEqual([]);
   });
 
+  it("una pintada mientras el intento de abrir está en vuelo no toma su propia marca por una recarga", async () => {
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM });
+    let marca: string | null = null;
+    let soltar: (si: boolean) => void = () => undefined;
+    m.env.abrir = {
+      ...(m.env.abrir as NonNullable<EntornoDelCupon["abrir"]>),
+      seFue: () => new Promise<boolean>((r) => (soltar = r)),
+      intento: { anotar: (url) => void (marca = url), olvidar: () => void (marca = null), volvio: (url) => url === marca },
+    };
+    const c = iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    expect(m.idas).toHaveLength(1);
+    c.actualizar();
+    expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador");
+    expect(franja()?.textContent).not.toContain("Si no se abrió");
+    soltar(true);
+    await vi.waitFor(() => expect(marca).toBeNull());
+    c.actualizar();
+    expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador");
+  });
+
   it("si Chrome no se abrió y tampoco se puede copiar, dice que no se pudo y deja el enlace a la vista con el código", async () => {
     const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM, salio: false, copia: false });
     iniciarCuponDelEnlace(m.env);

@@ -92,6 +92,19 @@ describe("cuándo cuenta que la página se fue", () => {
     expect(await despues).toBe(false);
   });
 
+  it("perder el foco cuenta como salir: hay navegadores de apps que no ocultan la página cuando otra app pasa al frente", async () => {
+    const espera = seFueLaPagina(5_000);
+    window.dispatchEvent(new Event("blur"));
+    expect(await espera).toBe(true);
+  });
+
+  it("perder el foco y descargarse en el mismo paso no es salir", async () => {
+    const espera = seFueLaPagina(5_000);
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(await espera).toBe(false);
+  });
+
   it("sin nada, al tope dice que no se fue", async () => {
     expect(await seFueLaPagina(10)).toBe(false);
   });
@@ -110,6 +123,17 @@ describe("la marca del intento en la pestaña", () => {
     expect(r.volvio(CAMPANA)).toBe(false);
     ahora -= 1;
     r.olvidar();
+    expect(r.volvio(CAMPANA)).toBe(false);
+  });
+
+  it("una recarga medio minuto después del intento es de la persona: vuelve a intentar abrir", () => {
+    let ahora = 1_000;
+    const a = almacen();
+    const r = recuerdoDeLaPestana(() => a, () => ahora);
+    r.anotar(CAMPANA);
+    ahora += 29_000;
+    expect(r.volvio(CAMPANA)).toBe(true);
+    ahora += 1_000;
     expect(r.volvio(CAMPANA)).toBe(false);
   });
 
@@ -167,5 +191,30 @@ describe("abrir afuera con la marca", () => {
     await asentar();
     expect(e.idas).toEqual([]);
     expect(e.copias).toEqual([CAMPANA]);
+  });
+
+  it("con compartir del teléfono, el botón vuelve como Compartir el enlace, que va antes que copiar", async () => {
+    const a = almacen();
+    const r = recuerdoDeLaPestana(() => a);
+    r.anotar(CAMPANA);
+    const compartidos: string[] = [];
+    const e: EntornoDeAbrir & { idas: string[]; copias: string[] } = {
+      ...entorno(r, true),
+      compartir: (url) => {
+        compartidos.push(url);
+        return Promise.resolve();
+      },
+    };
+    const estado = document.createElement("p");
+    const boton = document.createElement("button");
+    document.body.append(estado, boton);
+    montarAbrirAfuera({ boton, estado, enlace: () => CAMPANA, entorno: e });
+    expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir);
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalioCompartir);
+    boton.click();
+    await asentar();
+    expect(compartidos).toEqual([CAMPANA]);
+    expect(e.idas).toEqual([]);
+    expect(e.copias).toEqual([]);
   });
 });

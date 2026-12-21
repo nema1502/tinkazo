@@ -8,7 +8,8 @@ export type ResultadoDeCarga =
   | { ok: true; campana: Campana }
   /**
    * `fijo`: la sala contestó bien y lo que guarda no sirve para esta página (otra red, otro evento o una campaña que no se lee).
-   * Probar de nuevo traería lo mismo, así que no se ofrece. Sin `fijo`, un mal es una respuesta rota, que puede cambiar.
+   * Pedirla de nuevo traería lo mismo: quien la muestra ofrece recargar la página, por si la que está guardada es vieja. Sin `fijo`,
+   * un mal es una respuesta rota, que puede cambiar.
    */
   | { ok: false; estado: Exclude<EstadoDeCarga, "cerrada">; fijo?: true };
 
@@ -50,11 +51,13 @@ export async function cargarCampana(
     if (respuesta.status === 404) return { ok: false, estado: "no-esta" };
     if (!respuesta.ok) return { ok: false, estado: "sin-red" };
     // Un cuerpo que no es JSON, sin texto o con un texto que no es JSON es una respuesta rota: `mal`, y probar de nuevo puede
-    // traer otra. Todos llegan como SyntaxError (sin texto, `JSON.parse` recibe undefined). Lo que no es SyntaxError es la red.
+    // traer otra. Todos llegan como SyntaxError: un texto que falta o que no es texto (null, un
+    // número) se lee como vacío, y no pasa por una campaña mala con `fijo`. Lo que no es SyntaxError es la red.
     // Va en una sola lectura porque esto vive en la entrada de la página del celular, que está al borde de su tope de peso.
     let campana: unknown;
     try {
-      campana = JSON.parse(((await respuesta.json()) as { texto?: string } | null)?.texto as string);
+      const texto = ((await respuesta.json()) as { texto?: unknown } | null)?.texto;
+      campana = JSON.parse(typeof texto === "string" ? texto : "");
     } catch (error) {
       return { ok: false, estado: error instanceof SyntaxError ? "mal" : "sin-red" };
     }

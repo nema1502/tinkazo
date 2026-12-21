@@ -5,11 +5,11 @@
  *
  * - En Android, un enlace `intent://` que abre la misma dirección en Chrome. Si Chrome no está, el propio enlace trae la dirección
  *   de respaldo, que es esta misma página: si el navegador de la app la carga de nuevo, el intento queda anotado en la pestaña y
- *   la página vuelve con Copiar el enlace (`RecuerdoDeAbrir`).
+ *   la página vuelve con Compartir el enlace, o Copiar el enlace si no hay compartir (`RecuerdoDeAbrir`).
  * - En iPhone y iPad, `x-safari-https://` solo con iOS 17 o más y dentro de las apps que lo dejan (Instagram y las de Facebook).
  *   En las demás, el compartir del teléfono, que tiene Abrir en Safari.
  * - Copiar el enlace es el último respaldo: cuando no hay otro camino, cuando el otro navegador no se abrió (la página siguió a la
- *   vista) o cuando el compartir falló. Nunca es la acción principal si hay otra.
+ *   vista) y no hay compartir del teléfono, o cuando el compartir falló. Nunca es la acción principal si hay otra.
  *
  * Por confirmar en aparatos de verdad: que el intent abra Chrome desde Instagram, Facebook, TikTok y LinkedIn en Android, y que
  * x-safari abra Safari desde Instagram y Facebook en iPhone con iOS 17 y 18. Si alguna app no lo deja, la página sigue a la vista,
@@ -59,8 +59,11 @@ export interface RecuerdoDeAbrir {
   volvio(url: string): boolean;
 }
 
-/** Cuánto vale la marca de un intento que volvió. */
-export const VALE_LA_MARCA_MS = 120_000;
+/**
+ * Cuánto vale la marca de un intento que volvió. La dirección de respaldo carga en segundos: una recarga después de medio minuto
+ * es de la persona (volvió de Chrome y recargó), y ahí se intenta abrir de nuevo.
+ */
+export const VALE_LA_MARCA_MS = 30_000;
 
 const CLAVE_DE_LA_MARCA = "tinkazo-abrir-afuera";
 
@@ -88,8 +91,11 @@ export function recuerdoDeLaPestana(almacen: () => Storage | null = () => sessio
   };
 }
 
-/** Lo más que se espera a que el otro navegador tape la página antes de ofrecer Copiar el enlace. */
-export const TOPE_PARA_SALIR_MS = 3_000;
+/**
+ * Lo más que se espera a que el otro navegador tape la página antes de ofrecer otro camino. Chrome en frío, en un celular lento,
+ * tarda más de tres segundos en pasar al frente.
+ */
+export const TOPE_PARA_SALIR_MS = 5_000;
 
 /** Las apps de iPhone donde x-safari-https abre Safari: Instagram y las de Facebook (Facebook y Messenger). */
 const SAFARI_DESDE = /\bInstagram\b|FBAN\/|FBAV\//u;
@@ -156,11 +162,6 @@ export function abrirAfuera(url: string, e: EntornoDeAbrir = entornoDelNavegador
   const via = viaParaAbrir(e.ua, typeof e.compartir === "function");
   // Si un intento ya volvió a cargar esta página, no se repite: se pasa al compartir o a copiar.
   const enlace = e.intento?.volvio(url) ? null : via === "chrome" ? enlaceParaChrome(url) : via === "safari" ? enlaceParaSafari(url) : null;
-  const copiar = (): Promise<ResultadoDeAbrir> =>
-    e.copiar(url).then(
-      (si) => (si ? "copiado" : "no-copio"),
-      () => "no-copio",
-    );
   if (enlace) {
     e.intento?.anotar(url);
     try {
@@ -176,6 +177,16 @@ export function abrirAfuera(url: string, e: EntornoDeAbrir = entornoDelNavegador
       () => "no-salio",
     );
   }
+  return compartirOCopiar(url, e);
+}
+
+/** El compartir del teléfono, que tiene Abrir en el navegador, y si no hay o falla, copiar. Sale en el mismo toque. */
+export function compartirOCopiar(url: string, e: EntornoDeAbrir): Promise<ResultadoDeAbrir> {
+  const copiar = (): Promise<ResultadoDeAbrir> =>
+    e.copiar(url).then(
+      (si) => (si ? "copiado" : "no-copio"),
+      () => "no-copio",
+    );
   if (e.compartir) {
     let compartido: Promise<void>;
     try {
@@ -197,6 +208,10 @@ export function abrirAfuera(url: string, e: EntornoDeAbrir = entornoDelNavegador
  * Si la página se descarga (`pagehide`), el navegador de la app se quedó y cargó otra cosa en su lugar (la dirección de respaldo o
  * su página de error), y eso no es salir. Una página que se descarga también queda oculta, antes o después de `pagehide` según el
  * navegador: por eso la oculta se confirma en la vuelta siguiente, cuando ya habría llegado `pagehide`.
+ *
+ * Varios navegadores de apps no ocultan la página cuando otra app pasa al frente, pero sí le sacan el foco: perder el foco cuenta
+ * igual que quedar oculta, con la misma confirmación. Lo que no se sabe no se toma por salida ni por fracaso seguro: al tope, quien
+ * lo usa ofrece otro camino con una línea que dice si no se abrió, sin afirmarlo.
  */
 export function seFueLaPagina(ms: number): Promise<boolean> {
   return new Promise((listo) => {
@@ -208,14 +223,17 @@ export function seFueLaPagina(ms: number): Promise<boolean> {
       clearTimeout(reloj);
       document.removeEventListener("visibilitychange", alCambiar);
       window.removeEventListener("pagehide", alIrse);
+      window.removeEventListener("blur", alPerderElFoco);
       listo(si);
     };
     const alCambiar = (): void => {
       if (document.visibilityState === "hidden") setTimeout(() => terminar(true), 0);
     };
+    const alPerderElFoco = (): void => void setTimeout(() => terminar(true), 0);
     const alIrse = (): void => terminar(false);
     document.addEventListener("visibilitychange", alCambiar);
     window.addEventListener("pagehide", alIrse);
+    window.addEventListener("blur", alPerderElFoco);
     reloj = setTimeout(() => terminar(false), ms);
   });
 }
@@ -304,7 +322,7 @@ export interface OpcionesDeAbrir {
 
 /**
  * Arma el botón Abrir en el navegador: su icono, su texto y lo que hace al tocarlo. Si el otro navegador no se abrió, el mismo
- * botón pasa a Copiar el enlace, y si nada copia, el enlace queda a la vista para copiarlo a mano. Sin otro camino que copiar, el
+ * botón pasa a Compartir el enlace donde hay compartir del teléfono y, si no, a Copiar el enlace, y si nada copia, el enlace queda a la vista para copiarlo a mano. Sin otro camino que copiar, el
  * botón dice Copiar el enlace desde el principio: no promete abrir lo que no puede.
  */
 export interface ControlDeAbrir {
@@ -319,23 +337,33 @@ export function montarAbrirAfuera(o: OpcionesDeAbrir): ControlDeAbrir {
   const b = o.boton;
   b.type = "button";
   const volvio = e.intento?.volvio(enlace()) === true;
-  let soloCopiar = volvio || viaParaAbrir(e.ua, typeof e.compartir === "function") === "copiar";
+  /** Lo que hace el próximo toque: abrir afuera, el compartir del teléfono (si no se abrió y hay) o copiar. */
+  let modo: "abrir" | "compartir" | "copiar" = viaParaAbrir(e.ua, typeof e.compartir === "function") === "copiar" ? "copiar" : "abrir";
   let ocupado = false;
-  rotular(b, tx(soloCopiar ? "copiar" : "abrir"));
   let dicho: ClaveDeAbrir | null = null;
   const decir = (clave: ClaveDeAbrir): void => {
     dicho = clave;
     if (o.estado) o.estado.textContent = tx(clave);
   };
+  /** No se abrió, o no se sabe: el compartir del teléfono va antes que copiar, porque tiene Abrir en el navegador. */
+  const pasarAlRespaldo = (): void => {
+    modo = e.compartir ? "compartir" : "copiar";
+    decir(modo === "compartir" ? "noSalioCompartir" : "noSalio");
+  };
   // La página volvió a cargar después de intentar salir: no se abrió, y se dice.
-  if (volvio) decir("noSalio");
+  if (volvio) pasarAlRespaldo();
+  rotular(b, tx(modo));
   const terminar = (r: ResultadoDeAbrir, url: string): void => {
     ocupado = false;
     if (r === "no-salio") {
-      soloCopiar = true;
-      rotular(b, tx("copiar"));
-      decir("noSalio");
-    } else if (r === "copiado") decir("copiado");
+      pasarAlRespaldo();
+      rotular(b, tx(modo));
+    } else if (modo === "compartir" && (r === "copiado" || r === "no-copio")) {
+      // El compartir falló y ya se copió: el botón queda en Copiar el enlace, que es lo que anda en este aparato.
+      modo = "copiar";
+      rotular(b, tx(modo));
+    }
+    if (r === "copiado") decir("copiado");
     else if (r === "no-copio") {
       decir("noCopio");
       const lugar = o.lugar ?? b.parentElement;
@@ -347,17 +375,20 @@ export function montarAbrirAfuera(o: OpcionesDeAbrir): ControlDeAbrir {
     if (ocupado) return;
     ocupado = true;
     const url = enlace();
-    const hecho = soloCopiar
-      ? e.copiar(url).then(
-          (si): ResultadoDeAbrir => (si ? "copiado" : "no-copio"),
-          (): ResultadoDeAbrir => "no-copio",
-        )
-      : abrirAfuera(url, e);
+    const hecho =
+      modo === "copiar"
+        ? e.copiar(url).then(
+            (si): ResultadoDeAbrir => (si ? "copiado" : "no-copio"),
+            (): ResultadoDeAbrir => "no-copio",
+          )
+        : modo === "compartir"
+          ? compartirOCopiar(url, e)
+          : abrirAfuera(url, e);
     void hecho.then((r) => terminar(r, url));
   });
   return {
     repintar: () => {
-      rotular(b, tx(soloCopiar ? "copiar" : "abrir"));
+      rotular(b, tx(modo));
       if (dicho) decir(dicho);
     },
   };

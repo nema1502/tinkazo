@@ -259,8 +259,9 @@ async function cargar(): Promise<void> {
   if (!resultado.ok) {
     if (resultado.estado === "no-esta"
       && mostrarSalaTerminada(sala, () => location.assign(destinoDeRecibir(network.name)))) return;
-    // Lo que la sala guarda y no sirve acá (otra red, otro evento) no cambia probando de nuevo: va sin el botón.
-    mostrarCarga(resultado.estado, resultado.fijo ? undefined : () => void cargar());
+    // Lo que la sala guarda y no sirve acá (otra red, otro evento, una campaña que no se lee) no cambia pidiéndolo de nuevo, pero
+    // una versión vieja de esta página guardada en el navegador sí se arregla recargando: Probar de nuevo recarga la página entera.
+    mostrarCarga(resultado.estado, resultado.fijo ? () => location.reload() : () => void cargar());
     return;
   }
   // Una campaña de la otra red no llega acá: la lectura de la campaña ya la rechaza como mal (`leerCampana`).
