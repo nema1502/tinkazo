@@ -1,6 +1,6 @@
 import { bls12_381 } from "@noble/curves/bls12-381.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { DST, QUICKNET, roundMessage } from "../quicknet";
+import { DST, QUICKNET } from "../quicknet";
 
 /**
  * La firma de drand como la recibe el contrato v3: el punto G1 sin comprimir, 96 bytes `x ‖ y` (docs/protocolo-v3.md §10).
@@ -37,8 +37,15 @@ export function compressG1(signature96: Uint8Array): Uint8Array {
   return out;
 }
 
+/** El mensaje que firma drand para una ronda u64: `SHA-256(BE64(ronda))`, sin perder precisión por encima de 2^53. */
+function roundMessage64(round: bigint): Uint8Array {
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, round);
+  return sha256(b);
+}
+
 /** Revisa la firma de `round`, en el orden que sigue el contrato: forma, cuerpo, curva y subgrupo, y la firma misma. */
-export function checkSignature(round: number, signature96: Uint8Array): SignatureCheck {
+export function checkSignature(round: bigint | number, signature96: Uint8Array): SignatureCheck {
   if (signature96.length !== 96) return { status: "rejected", reason: "length" };
   if (((signature96[0] as number) & 0xe0) !== 0) return { status: "error-8", reason: "flags" };
   const x = toBig(signature96.subarray(0, 48));
@@ -49,7 +56,7 @@ export function checkSignature(round: number, signature96: Uint8Array): Signatur
   const point = G1.fromAffine({ x, y });
   if (point.is0()) return { status: "rejected", reason: "not-on-curve" };
   if (!point.isTorsionFree()) return { status: "rejected", reason: "not-in-subgroup" };
-  const h = bls12_381.shortSignatures.hash(roundMessage(round), DST);
+  const h = bls12_381.shortSignatures.hash(roundMessage64(BigInt(round)), DST);
   if (!bls12_381.shortSignatures.verify(point, h, G2.fromHex(QUICKNET.publicKey))) return { status: "error-8", reason: "not-the-signature" };
   const signature48 = compressG1(signature96);
   return { status: "valid", signature48, randomness: sha256(signature48) };

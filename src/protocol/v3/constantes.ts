@@ -27,10 +27,35 @@ export const MAX_META_BYTES = 160;
 export const MIN_TAIL_DAYS = 1;
 export const MAX_TAIL_DAYS = 30;
 
+/** Lo más lejos que puede estar la hora límite de un pedido, contando desde la hora del bloque: 10 minutos. */
+export const MAX_VALIDITY = 600;
+
 /** Banderas del evento. */
 export const FLAG_FIXED_LIST = 1;
 export const FLAG_DURABLE_KEY = 2;
-export const KNOWN_FLAGS = FLAG_FIXED_LIST | FLAG_DURABLE_KEY;
+/** El evento anuncia al abrir que puede tener tandas de otra vuelta con todos (§7.1). Sin ella, `pool: everyone` no vale. */
+export const FLAG_EVERYONE_ROUNDS = 4;
+export const KNOWN_FLAGS = FLAG_FIXED_LIST | FLAG_DURABLE_KEY | FLAG_EVERYONE_ROUNDS;
+
+/**
+ * Los tipos de los argumentos (§2): u32 para cantidades, lugares, líneas, tandas, márgenes, días y banderas, y u64 para
+ * rondas, horas y el número de sala. Un valor que no entra en su tipo no llega al contrato: la red corta la llamada antes.
+ */
+export const U32_MAX = 0xffff_ffff;
+export const U64_MAX = (1n << 64n) - 1n;
+
+/** ¿Es un u32? */
+export const isU32 = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= U32_MAX;
+/** ¿Es un u64? En la referencia van siempre como BigInt, para no perder precisión por encima de 2^53. */
+export const isU64 = (x: unknown): x is bigint => typeof x === "bigint" && x >= 0n && x <= U64_MAX;
+
+/** Corta como la red una llamada con un argumento fuera de su tipo. */
+export function assertU32(x: unknown, name: string): asserts x is number {
+  if (!isU32(x)) throw new RangeError(`${name} no es un entero sin signo de 32 bits: la llamada no llega al contrato`);
+}
+export function assertU64(x: unknown, name: string): asserts x is bigint {
+  if (!isU64(x)) throw new RangeError(`${name} no es un entero sin signo de 64 bits (BigInt): la llamada no llega al contrato`);
+}
 
 /** Etiquetas que separan cada cuenta de las demás. Se hashean en UTF-8, sin largo delante. */
 export const TAG_EVENT = "tinkazo-v3/evento";

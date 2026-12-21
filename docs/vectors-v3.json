@@ -1,6 +1,6 @@
 {
   "protocol": "tinkazo-v3",
-  "description": "Casos de prueba del protocolo v3 (docs/protocolo-v3.md). Los comparten la referencia en TypeScript (src/protocol/v3) y el contrato. Las firmas son de drand quicknet, de verdad. Los nombres de los campos van en inglés.",
+  "description": "Casos de prueba del protocolo v3 (docs/protocolo-v3.md). Los comparten la referencia en TypeScript (src/protocol/v3) y el contrato. Las firmas son de drand quicknet, de verdad. Los nombres de los campos van en inglés. Un entero de 64 bits mayor que 2^53 - 1 va como texto decimal, para que nadie lo lea con pérdida.",
   "constants": {
     "genesis_time": 1692803367,
     "period": 3,
@@ -16,7 +16,11 @@
     "min_tail_days": 1,
     "max_tail_days": 30,
     "tag_event": "tinkazo-v3/evento",
-    "tag_add": "tinkazo-v3/suma"
+    "tag_add": "tinkazo-v3/suma",
+    "max_validity": 600,
+    "flag_fixed_list": 1,
+    "flag_durable_key": 2,
+    "flag_everyone_rounds": 4
   },
   "errors": [
     {
@@ -302,6 +306,20 @@
       "margin": 600,
       "round": 32254977,
       "born_after": 602
+    },
+    {
+      "close_time_ms": "18446744073709551615",
+      "close_time": "18446744073709551",
+      "margin": 30,
+      "round": 6148914126968739,
+      "born_after": 30
+    },
+    {
+      "close_time_ms": "9007199254740992999",
+      "close_time": "9007199254740992",
+      "margin": 600,
+      "round": 3002399187312743,
+      "born_after": 601
     }
   ],
   "event_id": [
@@ -671,6 +689,12 @@
       "bytes": 164,
       "characters": 41,
       "ok": false
+    },
+    {
+      "meta": "ñññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññña",
+      "bytes": 161,
+      "characters": 81,
+      "ok": false
     }
   ],
   "program": [
@@ -687,7 +711,37 @@
     {
       "labels": ["Polera", "Taza", "Taza", "Sticker"],
       "hash": "040666e243887db1d4bcfcb16a88ccbc75ed17afeacdcad29d25f2d020848bc5",
-      "description": "Cuatro lugares, dos premios iguales."
+      "description": "Cuatro premios, dos iguales."
+    },
+    {
+      "labels": ["Sticker", "Sticker", "Sticker"],
+      "hash": "7354faebad8fabebf92b3c5f39056ce124ac0116164246e6f35431d0021743ab",
+      "description": "Tres premios iguales: valen, sin quitar repetidos."
+    },
+    {
+      "labels": ["  Polera ", "\tTaza"],
+      "hash": "1d3a504c19432c1edacd7d7f4a6886ded2a30654fdc6e8500ad80512e6c56fcc",
+      "description": "Cada etiqueta se recorta como una línea de la lista."
+    },
+    {
+      "labels": ["Polera", ""],
+      "error": "empty-label",
+      "description": "Una etiqueta vacía no vale."
+    },
+    {
+      "labels": ["Polera", "   "],
+      "error": "empty-label",
+      "description": "Una etiqueta que queda vacía al recortarla tampoco."
+    },
+    {
+      "labels": ["Polera\nTaza"],
+      "error": "line-break",
+      "description": "Una etiqueta con salto de línea no vale."
+    },
+    {
+      "labels": ["Polera", "Taza\r"],
+      "error": "line-break",
+      "description": "Tampoco con retorno de carro, aunque esté al final."
     }
   ],
   "canonical": [
@@ -817,7 +871,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -893,7 +947,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6660f540b82b8c037d72ebd45e8e07fe6695b531de19a658c5b6b3cb02571d86",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -969,7 +1023,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -1045,7 +1099,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "b5dcc10cf145b07be4788b2ae954f59279963a0dba04e3fcb1285ad3dca01ad6",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -1122,7 +1176,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -1155,7 +1209,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -1248,7 +1302,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -1281,7 +1335,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -1396,7 +1450,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "8dbe820a1cf3d3c22edd29f19f8d1f2fae56b3352a0dd4937b2aea23907d75cc",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -1448,7 +1502,7 @@
           "open": {
             "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
             "devices": [],
-            "flags": 0,
+            "flags": 4,
             "max_batches": 3,
             "not_before": 0,
             "ends_at": 1794226961,
@@ -1480,7 +1534,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "127c477669f4dd2f95c6619783fc3a2d27fecf3e7f71557c56d80356c316f7b6",
             "meta": ""
           },
           "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
@@ -1513,7 +1567,7 @@
             "when": {
               "now": 60
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3",
@@ -1546,7 +1600,7 @@
             "when": {
               "at": 33688503
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
             "meta": ""
           },
           "signature": "a85b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be",
@@ -1636,7 +1690,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
@@ -1669,7 +1723,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "signature": "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3",
@@ -1702,7 +1756,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "signature": "a85b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be",
@@ -1792,7 +1846,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
@@ -1825,7 +1879,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "signature": "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3",
@@ -1858,7 +1912,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "signature": "a85b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be",
@@ -1891,7 +1945,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "expect": {
@@ -1945,7 +1999,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -1978,7 +2032,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -2061,7 +2115,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -2094,7 +2148,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -2190,7 +2244,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -2223,7 +2277,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -2306,7 +2360,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -2418,7 +2472,7 @@
     },
     {
       "name": "err-open-too-many-devices",
-      "description": "Seis cuentas de aparatos: el tope es 5.",
+      "description": "Seis cuentas de aparatos no valen: el tope es 5. Cinco, sí.",
       "list_rule": {
         "v2": true
       },
@@ -2442,6 +2496,26 @@
           "expect": {
             "error": "BadArguments",
             "code": 21
+          }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": ["GCXSIYZSL6D62HJ4KYUE4JXCN5KEQIQFQJ7VE2MAUZOYYE7APKNQOQVV", "GAOESG4TOM2TDMCUQMB6Z6ZNTZFV64EXQXHRDN6CCGLUEEVMKYUATYGS", "GCN5LKTSBVGO5IFUMM6DXAPQCQ4KYOUPLZUVTCSXQSPO2UKCB467ASBK", "GA6OBWSHSTBGNOONN7ZS5YFGWP2FZM3ZKO7UQG6ILTJ7BXRVPR5GY65X", "GAG3NRAF7BZ6NGXSF2ETWLVJIE7RUBOZS43HND76EIELQEBVXIH6VNKT"],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
           }
         }
       ]
@@ -2508,7 +2582,7 @@
     },
     {
       "name": "err-open-unknown-flag",
-      "description": "Una bandera que no existe.",
+      "description": "Una bandera que no existe: 8. Las conocidas son 1, 2 y 4.",
       "list_rule": {
         "v2": true
       },
@@ -2517,7 +2591,7 @@
           "open": {
             "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
             "devices": [],
-            "flags": 4,
+            "flags": 8,
             "max_batches": 0,
             "not_before": 0,
             "ends_at": 1789611465,
@@ -2538,7 +2612,7 @@
     },
     {
       "name": "err-open-max-batches",
-      "description": "Más de 64 tandas.",
+      "description": "Más de 64 tandas no vale. 64, sí.",
       "list_rule": {
         "v2": true
       },
@@ -2563,12 +2637,32 @@
             "error": "BadArguments",
             "code": 21
           }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 64,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
         }
       ]
     },
     {
       "name": "err-open-tail-days",
-      "description": "La vida después de la última ronda va de 1 a 30 días.",
+      "description": "La vida después de la última ronda va de 1 a 30 días: 0 y 31 no valen, 30 sí.",
       "list_rule": {
         "v2": true
       },
@@ -2593,12 +2687,53 @@
             "error": "BadArguments",
             "code": 21
           }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 31,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "error": "BadArguments",
+            "code": 21
+          }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 30,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
         }
       ]
     },
     {
       "name": "err-open-ends-too-far",
-      "description": "El plazo del evento pasa de 30 días.",
+      "description": "El plazo del evento a 30 días y un segundo no vale. A 30 días justos, sí.",
       "list_rule": {
         "v2": true
       },
@@ -2622,6 +2757,26 @@
           "expect": {
             "error": "BadArguments",
             "code": 21
+          }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1792160265,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
           }
         }
       ]
@@ -2729,7 +2884,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": "ññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ"
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -2805,7 +2960,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": "ñññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ"
           },
           "expect": {
@@ -2858,7 +3013,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -2911,7 +3066,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -2944,7 +3099,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -2997,7 +3152,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3050,7 +3205,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3103,7 +3258,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3156,7 +3311,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -3189,7 +3344,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3242,7 +3397,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -3275,7 +3430,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3328,7 +3483,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3356,7 +3511,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3409,7 +3564,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3465,7 +3620,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3522,7 +3677,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -3555,7 +3710,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3611,7 +3766,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -3644,7 +3799,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -3726,7 +3881,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -3759,7 +3914,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3812,7 +3967,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3865,7 +4020,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -3918,7 +4073,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -3951,7 +4106,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -4004,7 +4159,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -4037,7 +4192,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -4090,7 +4245,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -4123,7 +4278,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -4176,7 +4331,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -4209,7 +4364,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -4262,7 +4417,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -4295,7 +4450,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -4348,7 +4503,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -4381,7 +4536,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -4522,7 +4677,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6e9a954368df5b6712b8af9f43088c526625b19ca1d9d46c5028e97183527a3d",
             "meta": ""
           },
           "expect": {
@@ -4577,7 +4732,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -4610,7 +4765,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
             "meta": ""
           },
           "expect": {
@@ -4622,7 +4777,7 @@
     },
     {
       "name": "err-margin-too-small",
-      "description": "Margen de 29 segundos.",
+      "description": "Margen de 29 segundos no vale. El de 30, sí.",
       "list_rule": {
         "v2": true
       },
@@ -4663,19 +4818,47 @@
             "when": {
               "now": 29
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
             "error": "BadArguments",
             "code": 21
           }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": 32254977,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
         }
       ]
     },
     {
       "name": "err-margin-too-large",
-      "description": "Margen de 601 segundos.",
+      "description": "Margen de 601 segundos no vale. El de 600, sí.",
       "list_rule": {
         "v2": true
       },
@@ -4716,19 +4899,47 @@
             "when": {
               "now": 601
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
             "error": "BadArguments",
             "code": 21
           }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 600
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": 32255167,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
         }
       ]
     },
     {
       "name": "err-at-round-too-soon",
-      "description": "Ronda escrita a menos de 30 segundos.",
+      "description": "Ronda escrita a 27 segundos no entra. La que nace a 30 segundos justos, sí.",
       "list_rule": {
         "v2": true
       },
@@ -4769,19 +4980,47 @@
             "when": {
               "at": 32254976
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
             "error": "RoundTooSoon",
             "code": 5
           }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": 32254977
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": 32254977,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
         }
       ]
     },
     {
       "name": "err-at-round-too-far",
-      "description": "Ronda escrita a más de 30 días.",
+      "description": "Ronda escrita a 30 días y 3 segundos no entra. La de 30 días justos, sí.",
       "list_rule": {
         "v2": true
       },
@@ -4822,12 +5061,40 @@
             "when": {
               "at": 33118968
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
             "error": "RoundTooFar",
             "code": 6
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": 33118967
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": 33118967,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
           }
         }
       ]
@@ -4875,7 +5142,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -4908,7 +5175,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -4961,7 +5228,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -5005,7 +5272,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -5058,7 +5325,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -5132,7 +5399,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -5206,7 +5473,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -5280,7 +5547,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -5354,7 +5621,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -5499,7 +5766,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -5669,7 +5936,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
             "meta": ""
           },
           "expect": {
@@ -5831,7 +6098,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": "",
             "prev_signature": "077a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac107dcead72cb133d9242167d8359226b699156f412e370b0850da63cd4ceba93bb81e17107bde7a4018aac91547fa2ac"
           },
@@ -5925,7 +6192,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -6138,7 +6405,7 @@
               "when": {
                 "now": 30
               },
-              "program": "0000000000000000000000000000000000000000000000000000000000000000",
+              "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
               "meta": ""
             }
           },
@@ -6373,7 +6640,7 @@
           "open": {
             "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
             "devices": [],
-            "flags": 0,
+            "flags": 4,
             "max_batches": 0,
             "not_before": 0,
             "ends_at": 1789611464,
@@ -6405,7 +6672,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -6551,7 +6818,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -6620,7 +6887,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "expect": {
@@ -7077,7 +7344,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -7192,7 +7459,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -7331,7 +7598,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -7364,7 +7631,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "3a1d7dbcb8fd482012d2501527db22246bb266954f49e25bf6db348e58ac160c",
             "meta": ""
           },
           "expect": {
@@ -7388,7 +7655,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "3a1d7dbcb8fd482012d2501527db22246bb266954f49e25bf6db348e58ac160c",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -7470,7 +7737,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
             "meta": ""
           },
           "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
@@ -7577,7 +7844,7 @@
           "open": {
             "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
             "devices": [],
-            "flags": 0,
+            "flags": 4,
             "max_batches": 0,
             "not_before": 0,
             "ends_at": 1789611464,
@@ -7791,7 +8058,7 @@
           "open": {
             "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
             "devices": [],
-            "flags": 0,
+            "flags": 4,
             "max_batches": 0,
             "not_before": 0,
             "ends_at": 1789611464,
@@ -7856,7 +8123,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "expect": {
@@ -7880,7 +8147,7 @@
             "when": {
               "now": 30
             },
-            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "program": "9a0d1a7551e62f9fdc81152e31cbd1c1352af036c67f18876052213e3b34aa91",
             "meta": ""
           },
           "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
@@ -7989,7 +8256,7 @@
           "open": {
             "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
             "devices": [],
-            "flags": 0,
+            "flags": 4,
             "max_batches": 0,
             "not_before": 0,
             "ends_at": 1789611464,
@@ -8092,6 +8359,1107 @@
         "closed": false
       },
       "participation_problems": []
+    },
+    {
+      "name": "ok-open-tail-days-1",
+      "description": "Un día de vida después de la última ronda: el mínimo, entra.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 1,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "meta-160-and-161-bytes",
+      "description": "80 eñes y una a son 161 bytes: no entran, ni al abrir ni al sellar. 80 eñes, 160 bytes, entran justo.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "ñññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññña",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "error": "MetaTooLong",
+            "code": 9
+          }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "ññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": "ñññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññña"
+          },
+          "expect": {
+            "error": "MetaTooLong",
+            "code": 9
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": "ññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ"
+          },
+          "expect": {
+            "ok": true,
+            "round": 32254977,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
+        }
+      ]
+    },
+    {
+      "name": "open-valid-until-lower",
+      "description": "Abrir con la hora límite un segundo antes de la hora del bloque vence. Igual a la hora del bloque, entra.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568264,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "error": "RequestExpired",
+            "code": 16
+          }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568265,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "open-valid-until-upper",
+      "description": "Abrir con la hora límite a 601 segundos no vale: el techo es de 600. A 600 justos, entra.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568866,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "error": "BadArguments",
+            "code": 21
+          }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568865,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "seal-valid-until-lower",
+      "description": "Sellar con la hora límite un segundo antes de la hora del bloque vence. Igual, entra.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568274,
+            "valid_until": 1789568273,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "RequestExpired",
+            "code": 16
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568274,
+            "valid_until": 1789568274,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": 32254980,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
+        }
+      ]
+    },
+    {
+      "name": "seal-valid-until-upper",
+      "description": "Sellar con la hora límite a 601 segundos no vale. A 600 justos, entra.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568274,
+            "valid_until": 1789568875,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "BadArguments",
+            "code": 21
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568274,
+            "valid_until": 1789568874,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": 32254980,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
+        }
+      ]
+    },
+    {
+      "name": "open-not-before-borders",
+      "description": "Abrir con la tanda 1 cuando la ventana empieza un segundo después: queda afuera y no se abre nada. Cuando empieza en la hora del bloque, entra.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 1789568266,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c",
+            "first": {
+              "add_count": 18,
+              "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+              "retire": [],
+              "absent": [],
+              "prizes": 2,
+              "alternates": 1,
+              "pool": "remaining",
+              "when": {
+                "now": 30
+              },
+              "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+              "meta": ""
+            }
+          },
+          "expect": {
+            "error": "OutsideWindow",
+            "code": 17
+          }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 1789568265,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c",
+            "first": {
+              "add_count": 18,
+              "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+              "retire": [],
+              "absent": [],
+              "prizes": 2,
+              "alternates": 1,
+              "pool": "remaining",
+              "when": {
+                "now": 30
+              },
+              "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+              "meta": ""
+            }
+          },
+          "expect": {
+            "ok": true,
+            "first": {
+              "round": 32254977,
+              "count": 18,
+              "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+              "out": [],
+              "eligible": 18
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "err-program-zero-two-prizes",
+      "description": "Una tanda de dos premios sin programa no entra: nada fijaría qué premio va a cada lugar. Con un premio, el programa en ceros vale.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "meta": ""
+          },
+          "expect": {
+            "error": "BadArguments",
+            "code": 21
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 1,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "0000000000000000000000000000000000000000000000000000000000000000",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": 32254977,
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
+        }
+      ]
+    },
+    {
+      "name": "err-everyone-without-flag",
+      "description": "Un evento que no anunció al abrir la otra vuelta con todos no la puede pedir: ni en la tanda 1 de la apertura ni después.",
+      "list_rule": {
+        "prefix": "Persona ",
+        "from": 1,
+        "to": 12
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 3,
+            "not_before": 0,
+            "ends_at": 1794226961,
+            "tail_days": 7,
+            "time": 1792930961,
+            "valid_until": 1792931201,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c",
+            "first": {
+              "add_count": 12,
+              "add_hash": "46c97bdadcd3fe287eef1c7298902da1909d6f40cd4abde3132cbf83096f757e",
+              "retire": [],
+              "absent": [],
+              "prizes": 4,
+              "alternates": 0,
+              "pool": "everyone",
+              "when": {
+                "now": 30
+              },
+              "program": "127c477669f4dd2f95c6619783fc3a2d27fecf3e7f71557c56d80356c316f7b6",
+              "meta": ""
+            }
+          },
+          "expect": {
+            "error": "BadArguments",
+            "code": 21
+          }
+        },
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 3,
+            "not_before": 0,
+            "ends_at": 1794226961,
+            "tail_days": 7,
+            "time": 1792930961,
+            "valid_until": 1792931201,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1792930961,
+            "valid_until": 1792931201,
+            "add_count": 12,
+            "add_hash": "46c97bdadcd3fe287eef1c7298902da1909d6f40cd4abde3132cbf83096f757e",
+            "retire": [],
+            "absent": [],
+            "prizes": 4,
+            "alternates": 0,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "127c477669f4dd2f95c6619783fc3a2d27fecf3e7f71557c56d80356c316f7b6",
+            "meta": ""
+          },
+          "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
+          "signature_uncompressed": "19168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd503f8d70de9fcc1b585000dac11c10f1b81c0108e46abf5b52cd79bdc2f1c02ae5bee87e498ae101ae13d1153efba45cf",
+          "randomness": "548be1a509b2c384921de6be63eb4de725802971af1d62c2bef54e8ddc9778b7",
+          "expect": {
+            "ok": true,
+            "round": 33375876,
+            "count": 12,
+            "commitment": "46c97bdadcd3fe287eef1c7298902da1909d6f40cd4abde3132cbf83096f757e",
+            "out": [],
+            "eligible": 12,
+            "positions": [4, 1, 6, 11],
+            "selected": [4, 1, 6, 11]
+          }
+        },
+        {
+          "seal": {
+            "batch": 2,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1792934238,
+            "valid_until": 1792934478,
+            "add_count": 0,
+            "add_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "retire": [11],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 0,
+            "pool": "everyone",
+            "when": {
+              "now": 60
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "BadArguments",
+            "code": 21
+          }
+        }
+      ]
+    },
+    {
+      "name": "everyone-round-brings-back-absent",
+      "description": "Tanda 1 con 4 premios y sin suplentes. En el sello de la tanda 2, otra vuelta con todos anunciada al abrir, se declara ausente el premio 0 (queda sin dueño) y se retira la línea 11. Vuelven a entrar quienes ganaron, también quien no estaba, y no la retirada. La tanda 3 vuelve a dejar afuera a todos los que ganaron.",
+      "list_rule": {
+        "prefix": "Persona ",
+        "from": 1,
+        "to": 12
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 4,
+            "max_batches": 3,
+            "not_before": 0,
+            "ends_at": 1794226961,
+            "tail_days": 7,
+            "time": 1792930961,
+            "valid_until": 1792931201,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1792930961,
+            "valid_until": 1792931201,
+            "add_count": 12,
+            "add_hash": "46c97bdadcd3fe287eef1c7298902da1909d6f40cd4abde3132cbf83096f757e",
+            "retire": [],
+            "absent": [],
+            "prizes": 4,
+            "alternates": 0,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "127c477669f4dd2f95c6619783fc3a2d27fecf3e7f71557c56d80356c316f7b6",
+            "meta": ""
+          },
+          "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
+          "signature_uncompressed": "19168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd503f8d70de9fcc1b585000dac11c10f1b81c0108e46abf5b52cd79bdc2f1c02ae5bee87e498ae101ae13d1153efba45cf",
+          "randomness": "548be1a509b2c384921de6be63eb4de725802971af1d62c2bef54e8ddc9778b7",
+          "expect": {
+            "ok": true,
+            "round": 33375876,
+            "count": 12,
+            "commitment": "46c97bdadcd3fe287eef1c7298902da1909d6f40cd4abde3132cbf83096f757e",
+            "out": [],
+            "eligible": 12,
+            "positions": [4, 1, 6, 11],
+            "selected": [4, 1, 6, 11]
+          }
+        },
+        {
+          "seal": {
+            "batch": 2,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1792934238,
+            "valid_until": 1792934478,
+            "add_count": 0,
+            "add_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "retire": [11],
+            "absent": [0],
+            "prizes": 2,
+            "alternates": 0,
+            "pool": "everyone",
+            "when": {
+              "now": 60
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "signature": "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3",
+          "signature_uncompressed": "0841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d311a1407cbc8131dffd74a53e2d326f3ca3d9540a7145f0a351c7dd9aa274c65fe866f75cbb53d149c413566137f85ab8",
+          "randomness": "cfd1f357222fbd377e26f175b41b5531db3776f9408eafefc9e4d35f42c5a6cf",
+          "expect": {
+            "ok": true,
+            "round": 33376978,
+            "count": 12,
+            "commitment": "46c97bdadcd3fe287eef1c7298902da1909d6f40cd4abde3132cbf83096f757e",
+            "out": [11],
+            "eligible": 11,
+            "positions": [0, 2],
+            "selected": [0, 2]
+          }
+        },
+        {
+          "seal": {
+            "batch": 3,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1792934398,
+            "valid_until": 1792934638,
+            "add_count": 0,
+            "add_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "retire": [],
+            "absent": [],
+            "prizes": 3,
+            "alternates": 0,
+            "pool": "remaining",
+            "when": {
+              "at": 33688503
+            },
+            "program": "d6ee60037fe2e51455d0656ec5bc39be87bccef1918aa56b0cce3b4462eb8cbc",
+            "meta": ""
+          },
+          "signature": "a85b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be",
+          "signature_uncompressed": "085b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be0d6db8ae7598d167b46e189ef22370e82839d746c28c866ec3f87669f4677d5be85a6f0863c219d46856d2cfc7afba02",
+          "randomness": "10ffaf5f1faa4228cad824ce29146af2505fc81ebc21e1c42941cf9382647610",
+          "expect": {
+            "ok": true,
+            "round": 33688503,
+            "count": 12,
+            "commitment": "46c97bdadcd3fe287eef1c7298902da1909d6f40cd4abde3132cbf83096f757e",
+            "out": [0, 1, 2, 4, 6, 11],
+            "eligible": 6,
+            "positions": [3, 4, 0],
+            "selected": [8, 9, 3]
+          }
+        }
+      ],
+      "final": {
+        "batches": [
+          {
+            "batch": 1,
+            "owners": [null, 1, 6, 11],
+            "used": [4, 1, 6, 11],
+            "vacant": [0]
+          },
+          {
+            "batch": 2,
+            "owners": [0, 2],
+            "used": [0, 2],
+            "vacant": []
+          },
+          {
+            "batch": 3,
+            "owners": [8, 9, 3],
+            "used": [8, 9, 3],
+            "vacant": []
+          }
+        ],
+        "won": [0, 1, 2, 3, 4, 6, 8, 9, 11],
+        "retired": [11],
+        "closed": false
+      },
+      "participation_problems": []
+    },
+    {
+      "name": "err-at-round-huge",
+      "description": "Una ronda escrita enorme da RoundTooFar, nunca RoundTooSoon: 2^53 + 1 y el mayor u64.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": 1789611465,
+            "tail_days": 7,
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": "9007199254740993"
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "RoundTooFar",
+            "code": 6
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": 1789568265,
+            "valid_until": 1789568505,
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": "18446744073709551615"
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "RoundTooFar",
+            "code": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "huge-time-near-u64-max",
+      "description": "La hora del bloque a 10 segundos del mayor u64. Una ronda cuya hora no entra en u64 da RoundTooFar aunque, contada sin tope, quedaría a menos de 30 segundos. La ronda a pedido se calcula sin desbordar.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": "18446744073709551615",
+            "tail_days": 7,
+            "time": "18446744073709551605",
+            "valid_until": "18446744073709551610",
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": "18446744073709551605",
+            "valid_until": "18446744073709551610",
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": "6148914690672249418"
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "RoundTooFar",
+            "code": 6
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": "18446744073709551605",
+            "valid_until": "18446744073709551610",
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": "18446744073709551615"
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "RoundTooFar",
+            "code": 6
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": "18446744073709551605",
+            "valid_until": "18446744073709551610",
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "now": 30
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": "6148914690672249424",
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
+        }
+      ]
+    },
+    {
+      "name": "huge-time-written-round",
+      "description": "La hora del bloque por encima de 2^62: la ronda escrita a 30 segundos justos entra y la anterior no, sin perder precisión.",
+      "list_rule": {
+        "v2": true
+      },
+      "steps": [
+        {
+          "open": {
+            "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "devices": [],
+            "flags": 0,
+            "max_batches": 0,
+            "not_before": 0,
+            "ends_at": "4611686018429979906",
+            "tail_days": 7,
+            "time": "4611686018427387906",
+            "valid_until": "4611686018427388506",
+            "meta": "",
+            "terms": "0000000000000000000000000000000000000000000000000000000000000000",
+            "list_lock": null,
+            "key": "11c85a8c43389f67bc75dc3961e2fed1ba4317569fd40caa5402fc849b3d015c"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": "4611686018427387906",
+            "valid_until": "4611686018427388506",
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": "1537228672244861523"
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "error": "RoundTooSoon",
+            "code": 5
+          }
+        },
+        {
+          "seal": {
+            "batch": 1,
+            "by": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+            "time": "4611686018427387906",
+            "valid_until": "4611686018427388506",
+            "add_count": 18,
+            "add_hash": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "retire": [],
+            "absent": [],
+            "prizes": 2,
+            "alternates": 1,
+            "pool": "remaining",
+            "when": {
+              "at": "1537228672244861524"
+            },
+            "program": "6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4",
+            "meta": ""
+          },
+          "expect": {
+            "ok": true,
+            "round": "1537228672244861524",
+            "count": 18,
+            "commitment": "32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef",
+            "out": [],
+            "eligible": 18
+          }
+        }
+      ]
     }
   ]
 }
