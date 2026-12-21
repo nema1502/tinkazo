@@ -19,7 +19,7 @@ import type { Texto } from "./cuenta-lista-estado";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import "./hoja.css";
 import { recordarMedio } from "./medio-de-pago";
-import { type PanelArmado, panelDeLaOrden } from "./pago-panel";
+import { type PanelArmado, abrirPuedeSerPrincipal, panelDeLaOrden } from "./pago-panel";
 import { type FaseDelSaldo, type PagoConSaldo, type SaldoCorto, lineaDelSaldo, mediosConSaldo, textoDelCorto, trasPagar, vistaDelSaldo } from "./pago-saldo";
 import { DURANTE_SOLO_MS, PRIMEROS_MS, type Sondeo, pestanaDelNavegador, ritmoSolo, vigilarPago } from "./pago-sondeo";
 import {
@@ -571,10 +571,11 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     dlg.pie.append(prueba);
   }
 
-  const panelDe_ = (p: PanelDePago): HTMLElement => {
+  /** `abrirPrincipal`: la principal del pie es Ya pagué, y Abrir en mi app de pagos puede ser la principal del panel. */
+  const panelDe_ = (p: PanelDePago, abrirPrincipal: boolean): HTMLElement => {
     // Cuánto valen los sorteos del producto por unidad, como un dato más del panel: el paso de cuántos ya no siempre se ve.
     const vigencia = e.elegido?.unidad ? { vigencia: e.elegido.dias } : {};
-    panelArmado = panelDeLaOrden(panelArmado, p, getLang(), { alCambiar: () => alQr(), enHoja: true, ...vigencia });
+    panelArmado = panelDeLaOrden(panelArmado, p, getLang(), { alCambiar: () => alQr(), enHoja: true, abrirPrincipal, ...vigencia });
     return panelArmado.el;
   };
 
@@ -619,7 +620,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
       hijos.push(err);
     }
     if (v.contador) hijos.push(contadorDe(v.contador));
-    if (v.panel) hijos.push(panelDe_(v.panel));
+    if (v.panel) hijos.push(panelDe_(v.panel, abrirPuedeSerPrincipal(v.principal)));
     for (const s of v.secundarios) {
       const b = document.createElement("button");
       b.type = "button";

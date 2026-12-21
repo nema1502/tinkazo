@@ -161,6 +161,8 @@
   font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; list-style: none;
 }
 .dlg-card.hoja details.mas.pago-mas > summary::after { content: none; }
+/* Abierto, el pliegue lo dice también a la vista: el ícono pasa del más al menos. */
+.dlg-card.hoja details.mas.pago-mas[open] > summary[data-ico="mas"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12h14'/></svg>"); }
 .dlg-card.hoja details.mas.pago-mas > summary::-webkit-details-marker { display: none; }
 .hoja .hoja-tono:hover, .dlg-card.hoja details.mas.pago-mas > summary:hover { background: var(--f-tono2); }
 .hoja .hoja-tono:disabled { color: var(--ink2); cursor: default; }
@@ -169,6 +171,10 @@
 .dlg-card.hoja .pago-nota, .dlg-card.hoja .cl-nota-caja { border-left: 0; padding: 10px 12px; border-radius: var(--t-esquina); background: var(--f-tono); color: var(--ink); }
 .dlg-card.hoja .pago-valor[data-dato="nota"] { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .dlg-card.hoja .pago-contador-boton, .dlg-card.hoja .pago-copiar { border-radius: var(--t-esquina); }
+/* Abrir en mi app de pagos como la principal del panel (en el celular, hasta que se toca): la forma de la tecla. */
+.dlg-card.hoja .pago-panel > .pago-app.pago-app-principal { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 60px; margin: 0 0 5px; padding: 8px 14px; background: var(--magenta); color: var(--on-accent); border: 0; border-radius: 14px; box-shadow: 0 5px 0 var(--t-canto); font-size: 20px; font-weight: 900; line-height: 1.2; text-decoration: none; }
+/* Mientras tanto, Ya pagué se ve de tono: una sola principal a la vista. Vuelve a ser la tecla al tocar Abrir. */
+.dlg-card.hoja:has(.pago-panel[data-app="principal"]) > .dlg-pie > .dlg-main[data-accion="ya-pague"]:not(:disabled):not([aria-busy="true"]) { min-height: 48px; margin: 0; background: var(--f-tono); color: var(--ink); box-shadow: none; font-size: 18px; font-weight: 700; }
 /* Letra de 16 o más en toda la hoja: los rótulos de los datos del panel también. */
 .dlg-card.hoja .pago-et { font-size: 16px; }
 .dlg-card.hoja .dlg-pie > .hoja-tono { width: 100%; }

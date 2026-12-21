@@ -4027,14 +4027,21 @@
   .pago-copiar { align-self: stretch; padding-inline: 12px; }
   /* El saldo que no alcanza: un dato para leer, sin caja ni nada que copiar. */
   .pago-valor-saldo { grid-column: 1 / -1; margin: 0; font-family: inherit; background: none; border: 0; padding: 0; user-select: text; }
-  .pago-qr-caja { display: flex; align-items: center; gap: 12px; }
-  .pago-qr { flex: none; background: #fff; border: 2px solid var(--ink); image-rendering: pixelated; }
-  .pago-qr-ayuda { line-height: 1.35; }
+  /* Si al lado del QR no entra su texto (ventana angosta o zoom alto), el texto baja debajo del QR. */
+  .pago-qr-caja { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .pago-qr { flex: none; max-width: 100%; height: auto; aspect-ratio: 1; background: #fff; border: 2px solid var(--ink); image-rendering: pixelated; }
+  .pago-qr-ayuda { flex: 1 1 12ch; min-width: 0; line-height: 1.35; }
   .pago-app { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+  .pago-panel > .pago-app { min-height: 48px; }
+  /* Abrir en mi app de pagos como la principal del panel (en el celular, hasta que se toca): la forma de la principal. */
+  .pago-panel > .pago-app.pago-app-principal { width: 100%; min-height: 56px; padding: 8px 18px; background: var(--magenta); color: var(--on-accent); border: var(--bw) solid var(--ink); box-shadow: var(--sh-sm); font-size: 22px; font-weight: 900; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+  /* Mientras Abrir es la principal, Ya pagué se ve secundaria: nunca dos principales a la vista. Vuelve al tocar Abrir. */
+  .cuenta-lista:has(.pago-panel[data-app="principal"]) .cl-principal[data-accion="ya-pague"]:not(:disabled):not([aria-busy="true"]) { background: var(--card); color: var(--ink); box-shadow: none; font-size: 18px; }
   /* La moneda: un dato para leer, sin caja ni nada que copiar. Estoy en Bolivia, como enlace de texto antes de los datos. */
   .pago-valor[data-dato="moneda"] { grid-column: 1 / -1; font-family: inherit; background: none; border: 0; padding: 0; user-select: text; }
   .pago-panel > .pago-cambio { justify-self: start; }
-  .pago-mas > .pago-qr-caja, .pago-mas > .pago-app { margin-top: 10px; }
+  /* Los datos plegados (los de respaldo y la nota numérica de Más detalles), con el mismo aire que a la vista. */
+  .pago-mas > .pago-dato { margin-top: 10px; }
   /* Más detalles: lo que no hace falta para pagar, plegado (dentro del panel y al final de la caja de la compra). */
   /* Un renglón que se abre, sin caja y sin subrayado: no compite con la acción principal ni con Copiar. */
   details.mas.pago-mas, details.mas.cl-detalles { margin: 0; }

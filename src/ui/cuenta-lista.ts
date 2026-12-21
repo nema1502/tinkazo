@@ -53,7 +53,7 @@ import {
 import { NO_EXISTE } from "./cuenta-lista-al-sorteo";
 import type { MotivoDelPago } from "../stellar/pago-con-saldo";
 import { type SaldoDeDolares, alcanza, faltaPara } from "../stellar/saldo-dolares";
-import { type PanelArmado, panelDeLaOrden } from "./pago-panel";
+import { type PanelArmado, abrirPuedeSerPrincipal, panelDeLaOrden } from "./pago-panel";
 import { type FaseDelSaldo, type PagoConSaldo, type SaldoCorto, mediosConSaldo, trasPagar } from "./pago-saldo";
 import { type Sondeo, vigilarPago } from "./pago-sondeo";
 import { MEDIOS_DE_PAGO, type MedioDePago, NO_SE_VENDE, type PanelDePago, faltaDe, textoDelErrorDeLaOrden, textoDelErrorDelPago } from "./pago-vista";
@@ -1037,9 +1037,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     };
   }
 
-  /** El panel de esta orden, en este idioma y con lo que dice Más detalles: el mismo elemento mientras no cambie nada. */
-  function panelDePago(p: PanelDePago): HTMLElement {
+  /**
+   * El panel de esta orden, en este idioma y con lo que dice Más detalles: el mismo elemento mientras no cambie nada.
+   * `abrirPrincipal`: la principal del pie es Ya pagué, y Abrir en mi app de pagos puede ser la principal del panel.
+   */
+  function panelDePago(p: PanelDePago, abrirPrincipal: boolean): HTMLElement {
     panelArmado = panelDeLaOrden(panelArmado, p, getLang(), {
+      abrirPrincipal,
       alCambiar: (ev) => {
         if (confiable(ev)) void hacer("estoy-en-bolivia");
       },
@@ -1191,7 +1195,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
         const errorAntes = c.campo === "cupon" ? null : armarError();
         if (errorAntes) cuerpo.append(errorAntes);
         // Los datos para pagar, debajo de la única línea de la caja (cómo pagar, lo que pasó con el pago o el error).
-        if (c.pago) cuerpo.append(panelDePago(c.pago));
+        if (c.pago) cuerpo.append(panelDePago(c.pago, abrirPuedeSerPrincipal(v.principal)));
         if (c.campo) {
           const form = document.createElement("form");
           form.className = "cl-form";

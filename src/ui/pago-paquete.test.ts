@@ -324,6 +324,26 @@ describe("sumar sorteos", () => {
     expect(alerta()).toBe("");
   });
 
+  it("en el celular, Abrir en mi app de pagos es la principal solo mientras la del pie es Ya pagué: con Probar de nuevo, Abrir va de secundaria", async () => {
+    // Un celular, como lo mira `esCelular()`.
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }));
+    try {
+      const srv = servidorFalso();
+      srv.s.pagos = [NO_LLEGO, err("altaErrServicio", "sin-red", 0), NO_LLEGO];
+      await abrir(srv);
+      expect(principal().textContent).toBe(t("pagoYaPague"));
+      expect(panel()?.dataset.app).toBe("principal");
+      expect(panel()?.querySelector("a[data-pago='app']")?.classList.contains("pago-app-principal")).toBe(true);
+      await tocar(principal());
+      expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+      // Una sola principal a la vista: Probar de nuevo, que es lo que sigue.
+      expect(panel()?.dataset.app).toBe("en-espera");
+      expect(panel()?.querySelector("a[data-pago='app']")?.classList.contains("pago-app-principal")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("la venta en pausa al pedir la orden: el motivo, nada que ofrezca comprar, y «Cerrar»", async () => {
     const srv = servidorFalso();
     srv.s.ordenes = [err("pagoPausado", "venta-pausada", 503)];
@@ -1133,9 +1153,10 @@ describe("el monto del panel con un pago a medias", () => {
     (panel()?.querySelector('[data-copiar="monto"]') as HTMLButtonElement).click();
     await pasa();
     expect(copiado.at(-1)).toBe("24.6");
-    // El QR (en Más detalles) y Abrir en mi app de pagos llevan lo que falta, no el total.
+    // Abrir en mi app de pagos (arriba de los datos, fuera de Más detalles) lleva lo que falta, no el total.
     const app = panel()?.querySelector("a[data-pago='app']");
-    expect(mas().contains(app ?? null)).toBe(true);
+    expect(app).not.toBeNull();
+    expect(mas().contains(app ?? null)).toBe(false);
     expect(cantidadDe(app?.getAttribute("href"))).toBe("24.6");
     // La nota de siempre ya decía cuánto falta, y no cambia.
     expect(lineas()).toEqual(["Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota."]);
