@@ -187,7 +187,7 @@ El azar de drand en Stellar ya lo resolvió más de un proyecto, y vale nombrarl
 
 Los tres verifican la firma BLS de drand quicknet en la cadena con CAP-0059. Stellar-VRF y Drand-Relay son primitivas para otros contratos, y buenas. Tinkazo es el producto para la gente, encima de la misma idea: una lista comprometida antes de que exista la semilla, un `draw` que cualquiera puede disparar y una página de prueba que corre en el celular. Fuera de la cadena, [Wallop](https://wallop.run) hace compromiso y drand para sorteos sin un ledger.
 
-Por eso Tinkazo no publica otro crate verificador más. Su comprobación en la cadena, [`drand.rs`](contracts/raffle/src/drand.rs), son 112 líneas. Lo que el ecosistema está pidiendo es una guía que compare los enfoques ([stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874)), y eso está en el plan de abajo.
+Por eso Tinkazo no publica otro crate verificador más. Su comprobación en la cadena, [`drand.rs`](contracts/raffle/src/drand.rs), son 112 líneas. Lo que el ecosistema está pidiendo es una guía que compare los enfoques ([stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874)), y eso está en el plan de abajo. Para tu propio contrato hay un ejemplo corto para copiar, con sus pruebas: [examples/drand-randomness](examples/drand-randomness/README.es.md).
 
 ## Qué cuesta
 
@@ -271,6 +271,7 @@ src/protocol/                   Lista canónica, selección, drand, comprobante
 src/stellar/                    Red, billeteras y cliente del contrato
 src/games/                      Los juegos y el andamiaje que comparten
 contracts/raffle/               El contrato Soroban, en Rust
+examples/drand-randomness/      Un contrato corto para copiar: azar verificable para tu propio proyecto en Soroban
 docs/                           Protocolo, arquitectura, amenazas, despliegues, legal, juegos
 scripts/                        Despliegue, prueba de humo y los auditores
 ```
