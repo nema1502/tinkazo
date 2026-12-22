@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLAVE_DEL_PILOTO_DEL_INGRESO, VIDA_DEL_PILOTO_DEL_INGRESO_MS, ingresoPropioALaVista, marcaDelPilotoDelIngreso, valorDelIngreso, type PestanaDelIngreso } from "./bandera";
-import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./en-el-build";
+import { esModuloDelIngreso, esModuloDelPilotoDeLaLlave, ingresoEnElArmado, problemasDelIngreso } from "./en-el-build";
 import { ofertaAlAbrir, ofertaEnElResultado, pasoDespuesDeGoogle, teclaAntesDelToque, toqueDe, type AparatoDelMomento, type EstadoDelMomento, type SesionDelMomento } from "./momento";
 import {
   MARGEN_PARA_USARLA_MS,
@@ -109,6 +109,16 @@ describe("el armado con el ingreso propio", () => {
     expect(esModuloDelIngreso("C:\\repo\\src\\ingreso\\ventana.ts")).toBe(true);
     expect(esModuloDelIngreso("/repo/src/ingreso/bandera.ts?v=1")).toBe(true);
     expect(esModuloDelIngreso("/repo/src/llave/ingreso.ts")).toBe(false);
+  });
+
+  it("reconoce lo del piloto de la cuenta que vive en la carpeta de la llave, y nada más de la llave", () => {
+    expect(esModuloDelPilotoDeLaLlave("C:\\repo\\src\\llave\\piezas-del-piloto.ts")).toBe(true);
+    expect(esModuloDelPilotoDeLaLlave("/repo/src/llave/vista-cuenta.ts?v=1")).toBe(true);
+    expect(esModuloDelPilotoDeLaLlave("/repo/src/llave/pantalla-cuenta.css")).toBe(true);
+    expect(esModuloDelPilotoDeLaLlave("/repo/src/llave/textos-cuenta.ts")).toBe(true);
+    expect(esModuloDelPilotoDeLaLlave("/repo/src/llave/piloto-bajado.ts")).toBe(false);
+    expect(esModuloDelPilotoDeLaLlave("/repo/src/llave/vista.ts")).toBe(false);
+    expect(esModuloDelPilotoDeLaLlave("/repo/src/ui/llama-guia.ts")).toBe(false);
   });
 });
 

@@ -6,7 +6,7 @@
  */
 import { getLang } from "../i18n";
 import { hacerDeLaTecla } from "./tecla";
-import { textoDelIngreso } from "./textos";
+import { reescribirAlBajar, textoConPiloto } from "./piloto-bajado";
 
 const ID = "in-premio";
 
@@ -18,13 +18,21 @@ export function decirDondeLlegaElPremio(): void {
   linea.id = ID;
   linea.className = "note in-premio";
   linea.setAttribute("role", "status");
-  linea.append(`${textoDelIngreso("inPremioConTuCuenta", idioma)} `);
+  const texto = document.createTextNode("");
   const boton = document.createElement("button");
   boton.type = "button";
   boton.className = "mini";
-  boton.textContent = textoDelIngreso("inAbrirTuCuenta", idioma);
+  const escribir = (): void => {
+    texto.data = `${textoConPiloto("inPremioConTuCuenta", idioma)} `;
+    boton.textContent = textoConPiloto("inAbrirTuCuenta", idioma);
+  };
+  escribir();
+  // Con la marca del piloto y lo suyo todavía bajando, dice lo de siempre y se vuelve a escribir al llegar.
+  reescribirAlBajar(() => {
+    if (linea.isConnected) escribir();
+  });
   boton.addEventListener("click", () => hacerDeLaTecla("abrir-proveedor"));
-  linea.append(boton);
+  linea.append(texto, boton);
   const cabecera = document.querySelector("header");
   if (cabecera) cabecera.after(linea);
   else document.body.prepend(linea);

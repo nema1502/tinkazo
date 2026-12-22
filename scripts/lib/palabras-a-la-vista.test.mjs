@@ -85,6 +85,30 @@ describe("el presupuesto de texto", () => {
   });
 });
 
+describe("lo que no cuenta en las pantallas del piloto de entrar y Tu cuenta (#662) vale solo ahí", () => {
+  it("la barra de arriba y el nombre de Tu cuenta no cuentan en las del piloto, y en las de siempre sí", async () => {
+    const { JSDOM } = await import("jsdom");
+    const { window } = new JSDOM(
+      // La cuenta lista y la llave de siempre, con su barra, y la oferta de la llave del piloto.
+      `<div class="cuenta-lista"><div class="cl-barra"><span id="barra-cuenta" class="cl-nombre">TINKAZO</span></div></div>` +
+        `<div class="cuenta-lista ll-aparato"><div class="cl-barra"><span id="barra-llave" class="cl-nombre">TINKAZO</span></div></div>` +
+        `<div class="cuenta-lista ll-aparato ll-cuenta"><div class="cl-barra"><span id="barra-piloto" class="cl-nombre">TINKAZO</span></div></div>` +
+        // Tu cuenta de siempre y la del piloto, con el nombre y el correo.
+        `<div class="in-cuenta"><div class="in-quien"><strong id="quien-siempre">Ana Quispe</strong></div></div>` +
+        `<div class="in-cuenta in-cuenta-piloto"><div class="in-quien"><strong id="quien-piloto">Ana Quispe</strong></div></div>`,
+    );
+    // Como decide la sonda (`fuera`): lo que está dentro de algo de la lista no cuenta.
+    const fuera = (id) => !!window.document.getElementById(id)?.closest(NO_CUENTA.join(","));
+    expect(fuera("barra-cuenta")).toBe(false);
+    expect(fuera("barra-llave")).toBe(false);
+    expect(fuera("barra-piloto")).toBe(true);
+    expect(fuera("quien-siempre")).toBe(false);
+    expect(fuera("quien-piloto")).toBe(true);
+    // La sonda que corre en la página lleva la misma lista.
+    expect(sonda()).toContain(".ll-cuenta .cl-barra");
+  });
+});
+
 describe("lo subrayado, aunque el texto vaya en un elemento propio", () => {
   // Las demás pruebas de este archivo corren sin página: esta arma un documento aparte.
   it("un enlace en flex con el texto en un span cuenta como subrayado, y un botón en tinta no", async () => {

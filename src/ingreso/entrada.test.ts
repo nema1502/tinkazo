@@ -14,6 +14,13 @@ const TK = `tk:${SUJETO}`;
 
 type Acciones = import("../llave/pagina").AccionesDeLaPagina;
 
+/** Una hora del mismo día, lejos de la medianoche: pasadas las 23:45, un cuarto de hora antes. Si no, la misma. */
+function lejosDeLaMedianoche(d: Date): Date {
+  const r = new Date(d.getTime());
+  if (r.getHours() === 23 && r.getMinutes() >= 45) r.setMinutes(r.getMinutes() - 15);
+  return r;
+}
+
 const h = vi.hoisted(() => ({
   estado: { quedan: 3, antes: undefined as undefined | { cuentas: string[]; porUnir: boolean }, llaves: [] as string[], perdidas: [] as string[] },
   lecturas: 0,
@@ -25,6 +32,9 @@ const h = vi.hoisted(() => ({
   fallos: [] as string[],
   historia: vi.fn(),
   primerOficial: vi.fn(),
+  /** Se puede pasar de Oficial a Prueba ahora (`puedeCambiarDeModo`), y a qué modo se pidió pasar. */
+  puedeCambiar: true,
+  pasos: [] as string[],
   /** El almacén de la pestaña no deja guardar la sesión de la llave. */
   pestanaBloqueada: false,
   /** La sesión de la llave en el almacén de la pestaña. */
@@ -102,7 +112,7 @@ vi.mock("../llave/carga", () => ({
   }),
 }));
 vi.mock("../llave/dispositivo", () => ({ revisarAparato: async () => h.aparato }));
-vi.mock("../ui/modo-ui", () => ({ marcarPrimerOficial: () => h.primerOficial() }));
+vi.mock("../ui/modo-ui", () => ({ marcarPrimerOficial: () => h.primerOficial(), puedeCambiarDeModo: () => h.puedeCambiar, pasarAModo: (m: string) => (h.pasos.push(m), true) }));
 vi.mock("../ui/history", () => ({ renderHistory: (q: string) => h.historia(q) }));
 vi.mock("../ui/llave-sello", () => ({
   laLlave: () =>
@@ -195,6 +205,8 @@ beforeEach(async () => {
   h.fallos = [];
   h.historia.mockReset();
   h.primerOficial.mockReset();
+  h.puedeCambiar = true;
+  h.pasos = [];
   h.pestanaBloqueada = false;
   h.enLaPestana = null;
   h.vencida = false;
@@ -1483,6 +1495,395 @@ describe("la vuelta 1 de la tercera tanda de la revisión", () => {
     expect(h.preparar).not.toHaveBeenCalled();
     soltar();
     await calma();
+  });
+});
+
+describe("con el piloto de la cuenta (#662)", () => {
+  const conPiloto = async (): Promise<void> => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("./piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    // Lo del piloto baja aparte (`piloto-bajado.ts`): con la marca, el ingreso lo pide al bajar, mucho antes de cualquier toque.
+    await (await import("./piloto-bajado")).bajarElPiloto();
+  };
+  afterEach(() => sessionStorage.clear());
+
+  it("si lo del piloto todavía no bajó, la ventana de entrar lo espera y se abre con el piloto, una sola vez", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("./piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    const bajado = await import("./piloto-bajado");
+    const p = puente();
+    e.abrirLaVentana({ ...p, correo: { mandar: async () => undefined, entrar: async () => undefined } });
+    // Un segundo toque mientras baja no abre otra.
+    e.abrirLaVentana(p);
+    await bajado.bajarElPiloto();
+    // La espera tiene tope (`TOPE_DEL_PILOTO_MS`): la ventana se abre un instante después de que baja, sin esperar el tope.
+    await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]), { timeout: e.TOPE_DEL_PILOTO_MS / 2 });
+    const o = h.opciones as unknown as { piloto?: boolean } | null;
+    expect(o?.piloto).toBe(true);
+  });
+
+  it("mientras baja lo del piloto, el toque responde en el acto con Un momento…, y la ventana lo reemplaza al llegar", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("./piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    let soltar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => {
+      soltar = r;
+    });
+    vi.doMock("./piezas-del-piloto", async (original) => {
+      await llega;
+      return original();
+    });
+    try {
+      // La de dentro de una app: el mismo camino que la de entrar.
+      e.abrirLaVentana(puente(), "app");
+      // En el mismo toque: una ventana ocupada que dice Un momento…
+      const espera = document.querySelector<HTMLElement>(".in-esperando");
+      expect(espera?.querySelector(".dlg-h")?.textContent).toBe("Un momento…");
+      expect(espera?.getAttribute("aria-busy")).toBe("true");
+      // Otro toque mientras tanto no abre otra.
+      e.abrirLaVentana(puente(), "app");
+      expect(document.querySelectorAll(".modal-back")).toHaveLength(1);
+      expect(h.ventanas).toEqual([]);
+      soltar();
+      // Lo del piloto tarda lo que tarda en bajar: se espera a que llegue, con un tope holgado.
+      await vi.waitFor(() => expect(h.ventanas).toEqual(["app"]), { timeout: 15_000 });
+      expect(document.querySelector(".in-esperando")).toBeNull();
+      expect((h.opciones as unknown as { piloto?: boolean }).piloto).toBe(true);
+    } finally {
+      soltar();
+      vi.doUnmock("./piezas-del-piloto");
+    }
+  });
+
+  it("si la persona cierra Un momento…, lo que llega después no abre nada, y otro toque vuelve a empezar", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("./piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    vi.doMock("./piezas-del-piloto", () => new Promise(() => undefined));
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const p = puente();
+      e.abrirLaVentana(p);
+      document.querySelector<HTMLButtonElement>(".in-esperando .acct-x")?.click();
+      expect(document.querySelector(".modal-back")).toBeNull();
+      await vi.advanceTimersByTimeAsync(e.TOPE_DEL_PILOTO_MS);
+      expect(h.ventanas).toEqual([]);
+      expect(document.querySelector(".modal-back")).toBeNull();
+      // Otro toque: Un momento… otra vez, y pasado el tope, la de siempre.
+      e.abrirLaVentana(p);
+      expect(document.querySelector(".in-esperando")).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(e.TOPE_DEL_PILOTO_MS);
+      expect(h.ventanas).toEqual(["entrar"]);
+      expect(document.querySelector(".in-esperando")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      vi.doUnmock("./piezas-del-piloto");
+    }
+  });
+
+  it("si lo del piloto no contesta, pasado su tope la ventana de entrar se abre como siempre: el toque nunca queda sin respuesta", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("./piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    // El trozo del piloto queda colgado (wifi de evento saturado): ni llega ni falla.
+    vi.doMock("./piezas-del-piloto", () => new Promise(() => undefined));
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const p = puente();
+      e.abrirLaVentana(p);
+      await vi.advanceTimersByTimeAsync(e.TOPE_DEL_PILOTO_MS - 1);
+      expect(h.ventanas).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(h.ventanas).toEqual(["entrar"]);
+    } finally {
+      vi.useRealTimers();
+      vi.doUnmock("./piezas-del-piloto");
+    }
+  });
+
+  it("la ventana de la otra forma de sellar no espera lo del piloto: se abre en el acto, con Crear llave de acceso a mano (#694)", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("./piloto-cuenta");
+    const { anotarAhoraNoDeHoy } = await import("./piloto-cuenta");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    anotarAhoraNoDeHoy("mainnet", TK, Date.now(), localStorage);
+    // El trozo del piloto queda colgado: ni llega ni falla.
+    vi.doMock("./piezas-del-piloto", () => new Promise(() => undefined));
+    try {
+      const p = puente();
+      e.retomar(p);
+      await calma();
+      const datos = { red: "mainnet", sesion: { label: "Tinkazo", address: TK }, retomando: false, llave: false, ganadores: 1 };
+      expect(teclaDe(false)).toBe("proveedor");
+      expect(tecla.tocarLaTecla(datos)).toBe(true);
+      // En el mismo toque, sin Un momento… por el medio.
+      expect(h.ventanas).toEqual(["proveedor"]);
+      expect(document.querySelector(".in-esperando")).toBeNull();
+      expect((h.opciones as unknown as { preparar?: { aparato: string } }).preparar?.aparato).toBe("celular");
+      expect(p.proveedor).toBe(0);
+    } finally {
+      vi.doUnmock("./piezas-del-piloto");
+    }
+  });
+
+  it("la ventana de entrar se abre con el piloto, el correo en la misma ventana y Seguir en Prueba", async () => {
+    await conPiloto();
+    const p = puente();
+    const correo = { mandar: async () => undefined, entrar: async () => undefined };
+    e.abrirLaVentana({ ...p, correo });
+    await calma();
+    const o = h.opciones as unknown as { piloto?: boolean; correo?: unknown; alPrueba?: unknown };
+    expect(o.piloto).toBe(true);
+    expect(typeof o.alPrueba).toBe("function");
+    expect(o.correo).toBeTruthy();
+  });
+
+  it("entrar con el correo desde la ventana cuenta el primer sorteo oficial, como Más formas, recién cuando entró", async () => {
+    await conPiloto();
+    const entradas: string[] = [];
+    let falla = true;
+    const fallos: string[] = [];
+    const intentos: HTMLElement[] = [];
+    const correo = {
+      mandar: async () => undefined,
+      entrar: async (c: string) => {
+        if (falla) throw new Error("código mal");
+        entradas.push(c);
+      },
+      alIntentar: (el: HTMLElement) => void intentos.push(el),
+      alFallar: (_el: HTMLElement, _e: unknown, paso: "enviar" | "verificar") => void fallos.push(paso),
+    };
+    e.abrirLaVentana({ ...puente(), correo });
+    await calma();
+    type Correo = { entrar: (c: string, cerrar: () => void, fondo: HTMLElement) => Promise<void>; alIntentar?: (el: HTMLElement) => void; alFallar?: (el: HTMLElement, e: unknown, paso: "enviar" | "verificar", cerrar: () => void) => void };
+    const o = h.opciones as unknown as { correo: Correo };
+    // Un código mal escrito no deja nada aceptado.
+    await expect(o.correo.entrar("111111", () => undefined, document.body)).rejects.toThrow();
+    expect(h.primerOficial).not.toHaveBeenCalled();
+    falla = false;
+    await o.correo.entrar("123456", () => undefined, document.body);
+    expect(entradas).toEqual(["123456"]);
+    expect(h.primerOficial).toHaveBeenCalledTimes(1);
+    // La salida sin internet de la ventana de siempre llega a la página.
+    o.correo.alIntentar?.(document.body);
+    o.correo.alFallar?.(document.body, new Error("x"), "verificar", () => undefined);
+    expect(intentos).toEqual([document.body]);
+    expect(fallos).toEqual(["verificar"]);
+  });
+
+  it("al entrar ofrece crear la llave aunque haya un Ahora no de los 30 días de antes, sin abrir la ventana de la otra forma", async () => {
+    await conPiloto();
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    const p = puente();
+    await entrar(p);
+    expect(h.preparar).toHaveBeenCalledTimes(1);
+    expect(h.ventanas).toEqual(["entrar"]);
+    expect(teclaDe(false)).toBe("preparar");
+  });
+
+  it("con el Ahora no de hoy, al entrar no vuelve la oferta de la llave: se ofrece la otra forma de sellar, al entrar y no en el toque", async () => {
+    await conPiloto();
+    // La fecha de mentira, lejos de la medianoche: nunca cae entre anotar y leer. Los temporizadores siguen siendo los de verdad, y las
+    // sesiones de la prueba siguen vigentes (la hora se mueve, como mucho, un cuarto de hora para atrás).
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(lejosDeLaMedianoche(new Date()));
+    try {
+      const { anotarAhoraNoDeHoy } = await import("./piloto-cuenta");
+      anotarAhoraNoDeHoy("mainnet", TK, Date.now(), localStorage);
+      const p = puente();
+      await entrar(p);
+      expect(h.preparar).not.toHaveBeenCalled();
+      // Su ventana, con su botón: nada se abre solo.
+      expect(p.proveedor).toBe(0);
+      expect(h.ventanas).toEqual(["entrar", "proveedor"]);
+      // La oferta vuelve mañana, al abrir la herramienta.
+      expect(teclaDe(false)).toBe("proveedor");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Seguir en Prueba cierra la ventana antes de cambiar, y solo se ofrece en Oficial cuando se puede cambiar", async () => {
+    await conPiloto();
+    e.abrirLaVentana(puente());
+    await calma();
+    const o = h.opciones as unknown as { alPrueba?: () => void };
+    expect(document.querySelector(".in-ventana")).not.toBeNull();
+    o.alPrueba?.();
+    expect(document.querySelector(".in-ventana")).toBeNull();
+    expect(h.pasos).toEqual(["testnet"]);
+    // Con un sorteo a medias no se puede cambiar de modo: no se ofrece.
+    h.puedeCambiar = false;
+    e.abrirLaVentana(puente());
+    await calma();
+    expect((h.opciones as unknown as { alPrueba?: unknown }).alPrueba).toBeUndefined();
+    document.querySelector(".in-ventana")?.remove();
+    // Ya en Prueba, no hay a dónde pasar.
+    h.puedeCambiar = true;
+    e.abrirLaVentana({ ...puente(), red: () => "testnet" as const });
+    await calma();
+    expect((h.opciones as unknown as { alPrueba?: unknown }).alPrueba).toBeUndefined();
+  });
+
+  it("las salidas de la oferta: Ahora no al entrar vuelve a pintar la tecla y no abre ninguna otra ventana, y esconder lo dice junto a la tecla", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    const acciones = h.preparar.mock.calls[0]?.[0] as Acciones;
+    const antes = p.repintadas;
+    acciones.alAhoraNo?.();
+    await calma();
+    expect(p.repintadas).toBeGreaterThan(antes);
+    // Una salida limpia: ninguna ventana encadenada. La otra forma la abre el toque de Seguir sin llave, que la dice antes.
+    expect(h.ventanas).toEqual(["entrar"]);
+    expect(p.proveedor).toBe(0);
+    document.querySelector(".in-ventana")?.remove();
+    acciones.alEsconder?.();
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Guardando tu llave…");
+    acciones.alQuedarListo?.(4);
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Listo. Tu llave quedó guardada.");
+  });
+
+  it("Crear llave de acceso (de la tecla o de Tu cuenta) no abre nada en el momento del sorteo, y al pasar sí", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    tecla.anotarSelloEnCurso(true);
+    tecla.hacerDeLaTecla("abrir-preparar");
+    await calma();
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+    tecla.anotarSelloEnCurso(false);
+    tecla.hacerDeLaTecla("abrir-preparar");
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+  });
+
+  it("Ahora no en la oferta que abre la tecla solo cierra y repinta la tecla: la otra forma queda para el toque de Seguir sin llave", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    tecla.hacerDeLaTecla("abrir-preparar");
+    await calma();
+    const acciones = h.abrirAparato.mock.calls[0]?.[0] as Acciones;
+    const antes = p.repintadas;
+    acciones.alAhoraNo?.();
+    await calma();
+    // El toque de la tecla está cerca del de Sellar: ninguna ventana nueva encadenada.
+    expect(p.repintadas).toBeGreaterThan(antes);
+    expect(h.ventanas).toEqual([]);
+    expect(p.proveedor).toBe(0);
+  });
+
+  it("Ahora no en la oferta de al abrir la herramienta solo cierra: ninguna ventana se encadena", async () => {
+    await conPiloto();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    const p = puente();
+    e.retomar(p);
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+    h.ventanas = [];
+    (h.abrirAparato.mock.calls[0]?.[0] as Acciones).alAhoraNo?.();
+    await calma();
+    // Quien dijo que no, no recibe otra ventana: la tecla dice Seguir sin llave y su toque la abre.
+    expect(h.ventanas).toEqual([]);
+    expect(p.proveedor).toBe(0);
+  });
+
+  it("Ahora no en la oferta que abre Crear llave de acceso de Tu cuenta solo cierra, y desde la tecla sigue ofreciendo la otra forma", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    // Desde Tu cuenta: la persona fue a crear su llave, no a sellar de otra forma.
+    const { abrirTuCuenta } = await import("./cuenta");
+    const ana = { nombre: "Ana", foto: "", correo: "ana@example.org", salir: () => undefined };
+    abrirTuCuenta({ ...ana, persona: TK, red: "mainnet", llave: false, aparato: "sirve" });
+    document.querySelector<HTMLButtonElement>(".cu-crear")?.click();
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+    const desdeTuCuenta = h.abrirAparato.mock.calls[0]?.[0] as Acciones;
+    // La pantalla de la llave no anota el Ahora no desde Tu cuenta (#694): la tecla sigue en Crear llave de acceso.
+    expect((desdeTuCuenta as { soloCerrarAlAhoraNo?: boolean }).soloCerrarAlAhoraNo).toBe(true);
+    const antes = p.repintadas;
+    desdeTuCuenta.alAhoraNo?.();
+    await calma();
+    expect(p.repintadas).toBeGreaterThan(antes);
+    expect(h.ventanas).toEqual([]);
+    expect(p.proveedor).toBe(0);
+    // Sin lista de por medio: su Listo solo cierra, sin llevar a armar el sorteo.
+    expect((desdeTuCuenta as { sinLista?: boolean }).sinLista).toBe(true);
+    // Desde la tecla, Ahora no anota (la tecla pasa a Seguir sin llave) y tampoco abre otra ventana.
+    tecla.hacerDeLaTecla("abrir-preparar");
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(2);
+    const desdeLaTecla = h.abrirAparato.mock.calls[1]?.[0] as Acciones;
+    expect((desdeLaTecla as { soloCerrarAlAhoraNo?: boolean }).soloCerrarAlAhoraNo).toBeUndefined();
+    expect((desdeLaTecla as { sinLista?: boolean }).sinLista).toBeUndefined();
+    desdeLaTecla.alAhoraNo?.();
+    await calma();
+    expect(h.ventanas).toEqual([]);
+    expect(p.proveedor).toBe(0);
+  });
+
+  it("Sellar de otra forma en un fallo de la oferta: desde la tecla solo repinta, y al entrar ofrece la ventana de seguir sin llave una vez (#694)", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    tecla.hacerDeLaTecla("abrir-preparar");
+    await calma();
+    (h.abrirAparato.mock.calls[0]?.[0] as Acciones).otraForma();
+    await calma();
+    // Desde la tecla, ninguna ventana encadenada: la tecla dice Seguir sin llave y su toque la abre.
+    expect(h.ventanas).toEqual([]);
+    expect(p.proveedor).toBe(0);
+    // La de al entrar la ofrece, sin abrir la ventana dos veces.
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    (h.preparar.mock.calls[0]?.[0] as Acciones).otraForma();
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
+  });
+
+  it("con la pantalla de guardar escondida y la lista a medio armar, lo que falta se dice junto a la tecla", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    const acciones = h.preparar.mock.calls[0]?.[0] as Acciones & { seEstaArmando?: () => boolean; alFalloEscondida?: () => void };
+    expect(acciones.seEstaArmando?.()).toBe(false);
+    const ta = document.createElement("textarea");
+    ta.id = "ta";
+    ta.value = "Ana";
+    document.body.append(ta);
+    expect(acciones.seEstaArmando?.()).toBe(true);
+    acciones.alFalloEscondida?.();
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Falta un paso para tu llave. Tocá Crear llave de acceso.");
+    // Al quedar guardada, lo dice junto a la tecla y el foco se queda en la lista: un espacio no aprieta Sellar.
+    ta.focus();
+    acciones.alQuedarListo?.(3);
+    expect(document.getElementById("llave-espera")?.textContent).toBe("Listo. Tu llave quedó guardada.");
+    expect(document.activeElement).toBe(ta);
+  });
+
+  it("el Listo ofrece sellar solo si la tecla ya sella una lista, con lo que dice la tecla", async () => {
+    await conPiloto();
+    const p = puente();
+    await entrar(p);
+    const acciones = h.preparar.mock.calls[0]?.[0] as Acciones;
+    const btn = document.getElementById("btn-freeze") as HTMLButtonElement;
+    expect(acciones.textoDeSellar?.()).toBeNull();
+    const ta = document.createElement("textarea");
+    ta.id = "ta";
+    ta.value = "Ana\nBeto";
+    document.body.append(ta);
+    delete btn.dataset.momento;
+    btn.textContent = "Sellar los 2 nombres";
+    expect(acciones.textoDeSellar?.()).toBe("Sellar los 2 nombres");
+    btn.dataset.momento = "preparar";
+    expect(acciones.textoDeSellar?.()).toBeNull();
   });
 });
 

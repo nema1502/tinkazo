@@ -14,6 +14,7 @@ import type { TipoDeAparato } from "./dispositivo";
 import { FALLOS, principalDelFallo, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
 import type { AvisoDelRegalo } from "./regalo";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import { loDelPiloto, textoDeLaLlaveConPiloto } from "./piloto-bajado";
 
 /** En qué está la parte del aparato. */
 export type Pantalla =
@@ -30,9 +31,10 @@ export type Pantalla =
   | { p: "P2b"; corre?: boolean }
   /**
    * P3: listo. `sorteos`: la cifra que dio el portero, o null si no se sabe. `revision`: el sello todavía se revisa o ya está.
-   * `otraCuenta` (#570): la cuenta de siempre de este navegador es de otro correo, y no se unió.
+   * `otraCuenta` (#570): la cuenta de siempre de este navegador es de otro correo, y no se unió. Con el piloto de la cuenta (#662),
+   * Listo dice el primer nombre (`nombre`) y, si la lista ya se puede sellar, lo que dice la tecla (`sellar`).
    */
-  | { p: "P3"; sorteos: number | null; revision: "revisando" | "listo"; otraCuenta?: true; sinLista?: true }
+  | { p: "P3"; sorteos: number | null; revision: "revisando" | "listo"; otraCuenta?: true; sinLista?: true; nombre?: string; sellar?: string }
   /** Una llave que quedó en el aparato sin cuenta: hay que borrarla antes de preparar otra. */
   | { p: "huerfana"; aviso: AvisoDeHuerfana }
   /**
@@ -84,7 +86,11 @@ export type Accion =
   | "sellar"
   | "recibir"
   | "ya-la-borre"
-  | "buscar-otra-vez";
+  | "buscar-otra-vez"
+  /** Con el piloto de la cuenta (#662): Listo sin una lista que sellar lleva a armar el sorteo. */
+  | "armar"
+  /** Con el piloto: Entendido, que cierra la pantalla sin empezar nada (otra pestaña ya está guardando la llave). */
+  | "cerrar";
 
 export interface Boton {
   accion: Accion;
@@ -198,12 +204,13 @@ export function tiempoQueFalta(faltaMs: number | undefined, idioma: Idioma): str
   return textoDeLaLlave("llTiempoDias", idioma).replace("{n}", String(Math.ceil(s / 86_400)));
 }
 
-/** El título y la línea de F4a con la causa de verdad: el tope que fue y, en los de la persona, cuánto falta. */
-function textosDelTope(tope: TopeDePreparar["que"] | undefined, faltaMs: number | undefined, idioma: Idioma): { titulo: ClaveDeLaLlave; linea: string } {
-  if (tope === "hora") return { titulo: "llF4aHoraTitulo", linea: textoDeLaLlave("llF4aHoraLinea", idioma) };
-  if (tope === "ip") return { titulo: "llF4aConexionTitulo", linea: textoDeLaLlave("llF4aConexionLinea", idioma) };
+/** El título y la línea de F4a con la causa de verdad: el tope que fue y, en los de la persona, cuánto falta. Con el piloto, sus palabras. */
+function textosDelTope(tope: TopeDePreparar["que"] | undefined, faltaMs: number | undefined, idioma: Idioma, piloto = false): { titulo: ClaveDeLaLlave; linea: string } {
+  const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlaveConPiloto(clave, idioma, piloto);
+  if (tope === "hora") return { titulo: "llF4aHoraTitulo", linea: tx("llF4aHoraLinea") };
+  if (tope === "ip") return { titulo: "llF4aConexionTitulo", linea: tx("llF4aConexionLinea") };
   const tiempo = tiempoQueFalta(faltaMs, idioma);
-  const linea = tiempo === null ? textoDeLaLlave("llF4aLinea", idioma) : textoDeLaLlave("llF4aFalta", idioma).replace("{tiempo}", tiempo);
+  const linea = tiempo === null ? tx("llF4aLinea") : tx("llF4aFalta").replace("{tiempo}", tiempo);
   return { titulo: tope === "dia" ? "llF4aDiaTitulo" : tope === "30d" ? "llF4aMesTitulo" : "llF4aTitulo", linea };
 }
 
@@ -226,9 +233,16 @@ function horaCorta(ms: number | undefined, idioma: Idioma): string | null {
   }
 }
 
-/** La vista de una pantalla, en un idioma y para un celular o una compu. */
-export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeAparato): Vista {
-  const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlave(clave, idioma);
+/**
+ * La vista de una pantalla, en un idioma y para un celular o una compu. `piloto`: con la marca del piloto de la cuenta (#662), las
+ * ofertas de la llave (A4 a A7) son las de `vista-cuenta.ts`. Lo demás, como siempre.
+ */
+export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeAparato, piloto = false): Vista {
+  // Las vistas del piloto bajan aparte (`piloto-bajado.ts`): hasta que llegan, la de siempre, y la pantalla se vuelve a pintar al llegar.
+  const delPiloto = piloto ? (loDelPiloto()?.vistaDelPiloto(pantalla, idioma, aparato) ?? null) : null;
+  if (delPiloto) return delPiloto;
+  // Con el piloto, lo que no es una oferta dice sus palabras (llave de acceso, nunca aparato ni preparar), con las mismas acciones.
+  const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlaveConPiloto(clave, idioma, piloto);
   const deAparato = (clave: keyof typeof DE_APARATO): string => tx(DE_APARATO[clave]?.[aparato] ?? DE_APARATO[clave]?.celular ?? "llP0TituloCelular");
   const base: Vista = { pantalla: pantalla.p, titulo: null, lineas: [], lista: null, google: null, principal: null, secundario: null, estado: null };
   /** Cuántos sorteos oficiales tiene, o nada si no se sabe o no le quedan. */
@@ -277,6 +291,9 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       // F7 al guardar la llave: Google otra vez, en la misma pantalla.
       if (sinLista && pantalla.fallo === "F7") return googleOtraVez("F7", "crear", "llP0aPorSeguridad", tx, deAparato);
       const v = vistaDelFallo(pantalla.fallo, pantalla.repetido, pantalla.copiado, pantalla.enlace, tx, deAparato, sinLista);
+      // Con el piloto, al guardar la llave, lo que el fallo dice con sus palabras (cancelar no habla de desbloqueo), con sus acciones.
+      const alGuardar = piloto && sinLista ? (loDelPiloto()?.palabrasDelFalloAlGuardar(pantalla.fallo, idioma) ?? null) : null;
+      if (alGuardar) return { ...v, ...alGuardar };
       // F2a sin otro camino que copiar, o con el navegador que no se abrió: Copiar el enlace es el botón. Lo que pasó al copiar, si se
       // probó, va antes que la línea de que no se abrió.
       if (pantalla.fallo === "F2a" && pantalla.copiar) {
@@ -285,7 +302,7 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       }
       // F4a con su causa y, si se sabe, cuánto falta.
       if (pantalla.fallo === "F4a") {
-        const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);
+        const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma, piloto);
         return { ...v, titulo: tx(t.titulo), lineas: [sinLista ? t.linea : `${tx("llNoSeSello")} ${t.linea}`] };
       }
       // F8 con los sorteos gratis para pedir: el botón es ese, y el cupón de siempre queda de texto (si pedirlos falla, se puede

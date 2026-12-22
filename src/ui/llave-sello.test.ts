@@ -1420,6 +1420,52 @@ describe("con el ingreso propio, el toque de Sellar no abre nada nuevo (#557)", 
     expect(abiertos).toBe(antes);
   });
 
+  it("con el piloto de la cuenta (#662), Ahora no en la oferta con la página quieta vuelve a pintar la tecla", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("../ingreso/piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    try {
+      localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+      let acciones: { alAhoraNo?: () => void } | undefined;
+      h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: (a) => void (acciones = a as typeof acciones) });
+      const m = await import("./llave-sello");
+      let pintadas = 0;
+      m.caminoDelBoton(boton(), () => void pintadas++);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(typeof acciones?.alAhoraNo).toBe("function");
+      const antes = pintadas;
+      acciones?.alAhoraNo?.();
+      expect(pintadas).toBeGreaterThan(antes);
+    } finally {
+      sessionStorage.clear();
+    }
+  });
+
+  it("con el piloto de la cuenta (#662), Ahora no en la oferta que salió de un toque de Sellar sigue sellando sin la llave, y Escape no sella", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("../ingreso/piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    try {
+      type Acciones = { alAhoraNo?: (o?: { conEscape?: boolean }) => void };
+      const caja: { a?: Acciones } = {};
+      h.lp = { ...llaveFalsa({ camino: () => "salir-de-la-app" }), mostrarFallo: (_f: string, a: unknown) => void (caja.a = a as Acciones) };
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      const toques: unknown[] = [];
+      expect(m.sellarConLlave({}, { ...paginaFalsa(), sellar: (o?: unknown) => void toques.push(o) })).not.toBeNull();
+      caja.a?.alAhoraNo?.({ conEscape: true });
+      expect(toques).toEqual([]);
+      // El toque no se pierde: sigue por el camino de siempre, como si la oferta no hubiera aparecido.
+      caja.a?.alAhoraNo?.();
+      expect(toques).toEqual([{ sinLlave: true }]);
+      // La sesión propia no tiene con qué sellar sin la llave: no se abre la cuenta del proveedor sin decirlo (#694).
+      h.etiqueta = "Tinkazo";
+      caja.a?.alAhoraNo?.();
+      expect(toques).toHaveLength(1);
+    } finally {
+      sessionStorage.clear();
+    }
+  });
+
   it("con la cuenta del proveedor, preparar el aparato se ofrece con la página quieta, una sola vez", async () => {
     localStorage.removeItem("tinkazo.llave.testnet.cuentas");
     let abiertos = 0;

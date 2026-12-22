@@ -227,6 +227,37 @@ describe("Guardarlo ahora con el ingreso propio (#557)", () => {
     expect(abrir).toHaveBeenCalledTimes(1);
   });
 
+  it("con la marca del piloto y lo suyo todavía bajando, la nota dice lo de siempre y se reescribe al llegar (#662)", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("../ingreso/piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    let soltar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => {
+      soltar = r;
+    });
+    vi.doMock("../ingreso/piezas-del-piloto", async (original) => {
+      await llega;
+      return original();
+    });
+    try {
+      const tecla = await import("../ingreso/tecla");
+      tecla.ponerAcciones({ "abrir-de-siempre": () => undefined });
+      await pintarLaDeAntes();
+      guardar()?.click();
+      const seguir = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("[data-grabar-cuenta-de-antes]");
+      await vi.waitFor(() => expect(seguir()).not.toBeNull());
+      expect(seguir()?.textContent).toBe("Elegir mi cuenta de siempre");
+      soltar();
+      // Lo del piloto tarda lo que tarda en bajar: se espera a que llegue, con un tope holgado.
+      await vi.waitFor(() => expect(seguir()?.textContent).toBe("Entrar con mi cuenta de antes"), { timeout: 15_000 });
+      expect(tarjeta()).toContain("Para terminar de guardar este sorteo, entrá con la cuenta con que lo sellaste.");
+      expect(tarjeta()).not.toContain("Este sorteo se termina de guardar con tu cuenta de siempre.");
+    } finally {
+      soltar();
+      vi.doUnmock("../ingreso/piezas-del-piloto");
+      sessionStorage.removeItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA);
+    }
+  });
+
   it("un sorteo de otra cuenta que no es suya sigue diciendo otra cuenta", async () => {
     const { network } = await import("../stellar/config");
     const hist = await import("./history");

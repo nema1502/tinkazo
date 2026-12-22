@@ -13,7 +13,8 @@ import { rpDeLaLlave } from "../llave/rp";
 import { aparatoYaMirado, revisarAparato } from "../llave/dispositivo";
 import { puedeOfrecerseElAparato } from "../llave/camino";
 import { activadaAntes, anotarActivada } from "../llave/activada";
-import { ahoraNoVigente, filaDeLaLlave, selladoConLlave } from "../llave/sin-resolver";
+import { filaDeLaLlave, selladoConLlave } from "../llave/sin-resolver";
+import { ahoraNoALaLlave, sinOfertaPorElCorreo } from "./ahora-no-de-la-llave";
 
 /** La billetera del proveedor, ya bajada (con Google es la de la sesión), para mirar sin red si la cuenta está activada. */
 let billetera: typeof import("../stellar/wallet-pollar") | null = null;
@@ -75,8 +76,10 @@ function yaSelloConElProveedor(red: "mainnet" | "testnet", quien: string | null,
  * Si a quien está adentro todavía se le puede ofrecer preparar el aparato, con lo que se sabe sin el módulo de la llave y sin
  * esperar nada. Lo que no se sabe cuenta a favor de la oferta. Nunca lanza: ante un error, no (sella como siempre).
  */
-export function ofertaEnJuego(red: "mainnet" | "testnet", quien: string | null, almacen: Storage | null): boolean {
+export function ofertaEnJuego(red: "mainnet" | "testnet", quien: string | null, almacen: Storage | null, etiqueta?: string | null): boolean {
   try {
+    // Con el piloto de la cuenta (#662), quien entró con el correo nunca recibe la oferta: su toque de Sellar no la espera.
+    if (sinOfertaPorElCorreo(etiqueta)) return false;
     return puedeOfrecerseElAparato({
       redDeLaLlave: redDeLaLlave(),
       seOfreceAca: rpDeLaLlave({ armado: armadoDeLlave(), host: location.hostname, origen: location.origin, rpIdDelArmado: import.meta.env.VITE_LLAVE_RP_ID }) !== null,
@@ -84,7 +87,8 @@ export function ofertaEnJuego(red: "mainnet" | "testnet", quien: string | null, 
       aparato: aparatoYaMirado(),
       activadaSinRed: red === "mainnet" && activadaSinRed(quien, almacen),
       yaSello: yaSelloConElProveedor(red, quien, almacen),
-      ahoraNo: ahoraNoVigente(red, Date.now(), quien, almacen),
+      // Con el piloto de la cuenta (#662), el Ahora no de hoy, como el camino del sello.
+      ahoraNo: ahoraNoALaLlave(red, Date.now(), quien, almacen),
     });
   } catch {
     return false;

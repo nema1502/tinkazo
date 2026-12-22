@@ -18,6 +18,10 @@ export const NO_CUENTA = [
   // Cuántas veces participa cada uno es un dato, como su nombre. El pie del sitio cuenta solo en la primera vista (`sonda`):
   // ahí compite con lo que se está haciendo. Después de bajar la página, aparecer al final es lo esperable.
   ".varias-num",
+  // Solo en las pantallas del piloto de entrar y Tu cuenta (#662), que lo cuentan en su muestra: la barra de arriba de las ofertas de la
+  // llave (la marca, el modo y el idioma) es su cabecera, y el nombre y el correo de Tu cuenta son datos, como los nombres de la lista.
+  // Fuera del piloto (la cuenta lista, la llave de siempre, Tu cuenta de siempre) se cuentan como siempre.
+  ".ll-cuenta .cl-barra", ".in-cuenta-piloto .in-quien",
 ];
 
 /** Lo único que puede ir subrayado en todo el producto: la palabra términos, en el renglón de entrar. */

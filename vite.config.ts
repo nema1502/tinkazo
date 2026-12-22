@@ -32,7 +32,7 @@ import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLas
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
 import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
-import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
+import { esModuloDelIngreso, esModuloDelPilotoDeLaLlave, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
 
@@ -665,7 +665,9 @@ function ingresoDelSitio(): Plugin {
       const porNombre = new Map(trozos.map((t) => [t.fileName, t]));
       const delIngreso = (t: (typeof trozos)[number]): string[] => (t.type === "chunk" ? Object.keys(t.modules).filter(esModuloDelIngreso) : []);
       if (!prendido) {
-        const sueltos = trozos.flatMap(delIngreso);
+        // Apagado, tampoco el piloto de la cuenta de la llave (#662), que pide el ingreso: ni en un trozo que nadie pide.
+        const delPiloto = (t: (typeof trozos)[number]): string[] => (t.type === "chunk" ? Object.keys(t.modules).filter(esModuloDelPilotoDeLaLlave) : []);
+        const sueltos = [...trozos.flatMap(delIngreso), ...trozos.flatMap(delPiloto)];
         if (sueltos.length) this.error(`El ingreso propio viajó en un armado sin VITE_INGRESO_PROPIO: ${sueltos.slice(0, 3).map((m) => rutaNormal(m).split("/src/")[1] ?? m).join(", ")}`);
         return;
       }

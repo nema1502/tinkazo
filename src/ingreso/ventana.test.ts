@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpcionesDelIngreso } from "../llave/ingreso";
 import { abrirVentanaDeEntrar, type Entrada, type LlaveParaLaVentana } from "./ventana";
 import { conOido, perfilDelToken } from "./perfil";
+import { bajarElPiloto } from "./piloto-bajado";
 import type { EntornoDeAbrir } from "../ui/abrir-afuera";
 
 /** Los avisos con código de soporte que pidió la ventana: la clave y el lugar. */
@@ -248,6 +249,36 @@ describe("la ventana de entrar", () => {
     }
   });
 
+  for (const l of ["es", "en"] as const) {
+    it(`con el piloto, la misma ventana con sus palabras: crear la llave va primero, y Seguir con Pollar después, en 25 palabras o menos (${l})`, async () => {
+      const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("./piloto-cuenta");
+      const { setLang } = await import("../i18n");
+      // La marca del piloto vale solo en un armado con el ingreso propio.
+      vi.stubEnv("VITE_LLAVE", "1");
+      vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+      sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+      setLang(l);
+      try {
+        await bajarElPiloto();
+        for (const aparato of ["compu", "celular", undefined] as const) {
+          document.body.innerHTML = "";
+          otraForma(aparato);
+          const es = l === "es";
+          const conElProveedor = es ? "Seguís con tu cuenta de Pollar, en su propia ventana de Google." : "You continue with your Pollar account, in its own Google window.";
+          const conLaLlave = es ? "Sellá con tu huella o PIN. Pollar usa otra ventana de Google." : "Seal with your fingerprint or PIN. Pollar uses another Google window.";
+          expect(lineas()).toEqual([aparato ? conLaLlave : conElProveedor]);
+          comprobarLaPrincipal([...(aparato ? [es ? "Crear llave de acceso" : "Create a passkey"] : []), es ? "Seguir con Pollar" : "Continue with Pollar", es ? "Ahora no" : "Not now"]);
+          const palabras = [document.querySelector(".dlg-h")?.textContent, ...lineas(), ...botones().map((b) => b.textContent)].join(" ").split(/\s+/u).filter((x) => /[\p{L}\p{N}]/u.test(x));
+          expect(palabras.length, palabras.join(" ")).toBeLessThanOrEqual(25);
+        }
+      } finally {
+        setLang("es");
+        sessionStorage.removeItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA);
+        vi.unstubAllEnvs();
+      }
+    });
+  }
+
   it("la cuenta del proveedor: Ahora no solo cierra", () => {
     let abierta = 0;
     abrirVentanaDeEntrar({ modo: "proveedor", llave: null, alEntrar: () => undefined, otrasFormas: () => undefined, alProveedor: () => void abierta++ });
@@ -393,10 +424,14 @@ describe("cuando algo no sale al entrar", () => {
   it("la línea que se anuncia no se esconde cuando está vacía: un lector de pantalla oye su primer mensaje", async () => {
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
-    const css = readFileSync(resolve(process.cwd(), "src/ingreso/ingreso.css"), "utf8");
-    const reglas = [...css.matchAll(/([^{}]*\.in-estado[^{}]*)\{([^}]*)\}/gu)];
-    expect(reglas.length).toBeGreaterThan(0);
-    for (const [, selector, cuerpo] of reglas) expect(`${selector}{${cuerpo}}`).not.toMatch(/display:\s*none|visibility:\s*hidden/u);
+    // La de la ventana va en la hoja del ingreso, y la del correo en la del piloto, que baja con él.
+    const css = ["src/ingreso/ingreso.css", "src/ingreso/ventana-cuenta.css"].map((f) => readFileSync(resolve(process.cwd(), f), "utf8")).join("\n");
+    // La de la ventana (.in-estado) y la del correo en la misma ventana (.cu-aviso, el aviso del Gmail y el del otro código).
+    for (const clase of ["in-estado", "cu-aviso"]) {
+      const reglas = [...css.matchAll(new RegExp(`([^{}]*\\.${clase}[^{}]*)\\{([^}]*)\\}`, "gu"))];
+      expect(reglas.length, clase).toBeGreaterThan(0);
+      for (const [, selector, cuerpo] of reglas) expect(`${selector}{${cuerpo}}`).not.toMatch(/display:\s*none|visibility:\s*hidden/u);
+    }
   });
 
   it("la otra forma de sellar se recorre entera y deja la principal a la vista con el zoom al 200 % (#694)", async () => {

@@ -41,13 +41,16 @@ import { avisoDelRegalo, pedirElRegalo, regaloParaPedir, type AvisoDelRegalo, ty
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
 import { leerUltimoLedger } from "./rpc-llave";
 import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
-import { ahoraNoVigente, anotarAhoraNo, anotarDescanso, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, olvidarLasPerdidas, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
-import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import { anotarAhoraNo, anotarDescanso, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, olvidarLasPerdidas, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
+import type { ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
 import type { NombreDeRed } from "./red-base";
 import { roundTime } from "../protocol/quicknet";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
+import { anotarAhoraNoDeHoy, pilotoDeLaCuenta, primerNombre } from "../ingreso/piloto-cuenta";
+import { bajarLoDelPiloto, textoDeLaLlaveConPiloto } from "./piloto-bajado";
+import { ahoraNoALaLlave } from "../ui/ahora-no-de-la-llave";
 import { abrirAfuera, entornoDelNavegador, recuerdoDeLaPestana, viaParaAbrir, type ResultadoDeAbrir } from "../ui/abrir-afuera";
 
 /** Lo que sabe la página de quien está adentro, sin bajar nada. */
@@ -84,6 +87,40 @@ export interface AccionesDeLaPagina {
   alQuedarListo?: (sorteos: number | null) => void;
   /** Sin una lista de por medio (preparar el aparato desde Tu cuenta, #570): P3 termina con Listo, que solo cierra. */
   sinLista?: boolean;
+  /**
+   * Con el piloto de la cuenta (#662): Ahora no cerró la oferta, y la página decide qué sigue. Vuelve a pintar la tecla, sin abrir nada, y si
+   * la oferta salió de un toque de Sellar, el sello sigue sin la llave. `conEscape`: la cerró con Escape, que nunca sella.
+   */
+  alAhoraNo?: (o?: { conEscape?: boolean }) => void;
+  /**
+   * Sellar de otra forma lleva a la cuenta del proveedor, en su propia ventana de Google (#694): quien entró con el ingreso propio y está
+   * sellando. La pantalla del fallo lo dice en una línea antes del toque, así esa ventana no sorprende.
+   */
+  otraFormaConElProveedor?: () => boolean;
+  /**
+   * La pantalla se abrió desde Tu cuenta (#694): la persona fue a crear su llave. Con el piloto, Ahora no y las salidas de un fallo solo
+   * cierran, sin anotar el Ahora no ni pasar a otra forma de sellar: la tecla sigue diciendo lo de antes. Sin la marca, como en main.
+   */
+  soloCerrarAlAhoraNo?: boolean;
+  /** Con el piloto: la pantalla de Guardando tu llave se escondió, y la llave se sigue guardando. La página lo dice junto a la tecla. */
+  alEsconder?: () => void;
+  /** Con el piloto: lo que dice la tecla si la lista ya se puede sellar (Sellar los 12 nombres), o null. Listo lo ofrece. */
+  textoDeSellar?: () => string | null;
+  /**
+   * Con el piloto: si es el momento del sorteo (se tocó Sellar, hay un sello en curso o una lista sellada). Con la pantalla escondida
+   * mientras guarda, en ese momento no aparece nada: ni el Listo junto a la tecla ni lo que haya que pedirle a la persona. Espera a
+   * `cuandoEsteQuieta`.
+   */
+  enElMomento?: () => boolean;
+  /** Con el piloto: se cumple cuando pasó el momento del sorteo (se arma la lista siguiente, o el sello no salió). */
+  cuandoEsteQuieta?: () => Promise<void>;
+  /** Con el piloto: si la persona está armando su lista (tiene nombres o escribe). La pantalla escondida no vuelve encima de ella. */
+  seEstaArmando?: () => boolean;
+  /**
+   * Con el piloto: la pantalla escondida necesita algo de la persona mientras arma su lista. No se muestra sola: la página lo dice junto
+   * a la tecla, y Crear llave de acceso la vuelve a mostrar.
+   */
+  alFalloEscondida?: () => void;
 }
 
 /** Lo que dice el botón de sellar con el camino de la llave. */
@@ -169,6 +206,8 @@ export interface OpcionesDeLaLlave {
    * (`sujeto`) y cuándo llegó ese Google. La página la guarda como la propia si es la misma persona. Sin esto, no se guarda.
    */
   alSesionDeCrear?: (red: NombreDeRed, s: { sesion: string; vence: number; sujeto: string; google: number }) => void;
+  /** Para probar: si vale el piloto de la cuenta (#662). Por defecto, la marca de esta pestaña (`src/ingreso/piloto-cuenta.ts`). */
+  pilotoDeLaCuenta?: () => boolean;
 }
 
 export interface LlaveDeLaPagina {
@@ -309,8 +348,20 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   /** Unir la cuenta de siempre de este navegador con la persona, una vez por sesión del portero, al preparar el aparato (#570). */
   const union = unionAlPreparar({ cliente: ctx.cliente, ahora: () => ahora(), ...(o.tokenDelProveedor ? { tokenDelProveedor: o.tokenDelProveedor } : {}) });
   const idioma = o.idioma ?? ((): "es" | "en" => (getLang() === "en" ? "en" : "es"));
-  const tx = (c: ClaveDeLaLlave): string => textoDeLaLlave(c, idioma());
+  // Con el piloto de la cuenta (#662), sus palabras: también el panel de Tu cuenta y los fallos (`textoDeLaLlaveConPiloto`).
+  const tx = (c: ClaveDeLaLlave): string => textoDeLaLlaveConPiloto(c, idioma(), enPiloto());
   const persona = (): string | null => o.persona?.() ?? null;
+  /** El piloto de la cuenta (#662): solo con el ingreso propio en el armado y la marca en esta pestaña. */
+  const enPiloto = (): boolean => (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && (o.pilotoDeLaCuenta ?? pilotoDeLaCuenta)();
+  /**
+   * Con el piloto, el primer nombre de quien entró, para el Listo. Con el literal de la bandera en la misma expresión: llamar a
+   * `enPiloto()` no alcanza para que el armado sin el ingreso propio borre `primerNombre`, y ese armado se frena si lo trae.
+   */
+  const nombreDelPiloto = (nombre: string | null): { nombre?: string } =>
+    (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && enPiloto() ? { nombre: primerNombre(nombre) } : {};
+  // Lo del piloto (sus textos, sus vistas y la llama) baja aparte, solo con la marca: se pide ya, con la página quieta, para que esté antes
+  // de cualquier toque. Nada lo espera (`piloto-bajado.ts`).
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && enPiloto()) void bajarLoDelPiloto().catch(() => undefined);
   const contextoDelAparato: ContextoDelAparato = {
     fila: ctx.fila,
     rp: ctx.rp,
@@ -420,7 +471,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       bolsaUnica: d.bolsaUnica === true,
       unionPendiente: unionPendiente(red, persona(), almacen()),
       unidaPorLaBolsa: unidaPorLaBolsa(red, persona(), almacen()),
-      ahoraNo: ahoraNoVigente(red, ahora(), persona(), almacen()),
+      // Con el piloto, el Ahora no de hoy (el que anota su Ahora no): el camino ya no pide la llave hasta mañana.
+      ahoraNo: ahoraNoALaLlave(red, ahora(), persona(), almacen(), enPiloto()),
     });
   }
 
@@ -855,6 +907,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       modo: acciones.modo,
       salidas: acciones.salidas,
       volverA: acciones.volverA,
+      ...(acciones.otraFormaConElProveedor ? { otraFormaConElProveedor: acciones.otraFormaConElProveedor } : {}),
       montarGoogle: (lugares, proposito, sinCabeza) =>
         montarP0a(lugares, {
           proposito,
@@ -865,6 +918,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           oscuro: temaOscuro,
           sinCabeza,
           persona,
+          piloto: enPiloto,
           ...(o.correoDeLaSesion ? { correoDeLaSesion: o.correoDeLaSesion } : {}),
           alListo: (r) => alGoogle?.(r),
           alFallar: (f) => {
@@ -884,6 +938,21 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         if (montada) alAccion(a, ev, montada);
       },
       alVolver: () => montada?.cerrar(),
+      // Con el piloto, la x de Guardando tu llave la esconde: la llave se sigue guardando y la página lo dice junto a la tecla. Solo si
+      // quien abrió la pantalla lo dice (`alEsconder`): sin eso, escondida nadie sabría que sigue, y el Listo no se vería.
+      ...(enPiloto()
+        ? {
+            piloto: true,
+            ...(acciones.alEsconder
+              ? {
+                  alEsconder: () => {
+                    montada?.esconder();
+                    acciones.alEsconder?.();
+                  },
+                }
+              : {}),
+          }
+        : {}),
     });
     montada = m;
     return m;
@@ -1112,6 +1181,12 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   }
 
   function abrirAparato(acciones: AccionesDeLaPagina): void {
+    // Con el piloto, la que se escondió mientras guardaba vuelve a la vista: no se empieza otra.
+    const yaAbierta = pantallaAbierta();
+    if (enPiloto() && yaAbierta?.escondida) {
+      yaAbierta.mostrar();
+      return;
+    }
     let token: TokenDeGoogle | null = null;
     // Con el ingreso propio, la sesión recién hecha de la ventana de entrar (una sola vez: la próxima apertura empieza en P0a).
     let conSesion = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? sesionRecienHecha : null;
@@ -1130,6 +1205,11 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     let firmasSeguidas = 0;
     /** La passkey sobrante quedó porque el almacén no dejó guardar: después de borrarla, preparar de nuevo daría lo mismo. */
     let sobraPorElAlmacen = false;
+    /** Con el piloto, la pantalla escondida: `seguir` recién cuando pasó el momento del sorteo. */
+    const despuesDelMomento = (seguir: () => void): Promise<void> => (acciones.cuandoEsteQuieta?.() ?? Promise.resolve()).then(seguir, seguir);
+    /** Con el piloto: el nombre de quien entró, para el Listo, y los sorteos que le quedan cuando se dijo Listo. */
+    let nombreDelListo: string | null = conSesion?.nombre ?? null;
+    let sorteosDelListo: number | null = null;
 
     function guardadaDeAhora(): SesionDelPortero | null {
       const s = sesionGuardada(red, ahora(), undefined, o.pestana, persona());
@@ -1149,14 +1229,43 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     }
 
     const m = abrir((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conSesion ? { p: "P0" } : { p: "P0a", proposito: "crear" }, acciones, (a, ev, mm) => {
-      // Sellar de otra forma desde un fallo de preparar: no se vuelve a ofrecer preparar el aparato en el premio siguiente.
-      if (a === "otra-forma" || a === "cupon") anotarAhoraNo(red, ahora(), persona(), almacen());
+      // Con el piloto y desde Tu cuenta (#694), Ahora no y las salidas de un fallo solo cierran: no anotan nada, porque la persona fue a
+      // crear su llave y no hay sello en curso. Sin la marca, como en main.
+      const soloCierra = acciones.soloCerrarAlAhoraNo === true && enPiloto();
+      // Sellar de otra forma desde un fallo de preparar: no se vuelve a ofrecer preparar el aparato en el premio siguiente. Con el
+      // piloto, el mismo Ahora no que lee la tecla (el de hoy), así la tecla cumple lo que dijo el botón (#694).
+      if ((a === "otra-forma" || a === "cupon") && !soloCierra) {
+        if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && enPiloto()) {
+          anotarAhoraNoDeHoy(red, persona(), ahora(), almacen());
+        } else anotarAhoraNo(red, ahora(), persona(), almacen());
+      }
       if (accionDeFallo(a, mm, acciones)) return;
       switch (a) {
         case "ahora-no":
+          // Desde Tu cuenta, con el piloto, Ahora no solo cierra (#694): no anota nada y la tecla vuelve a lo de antes.
+          if (soloCierra) {
+            mm.cerrar();
+            acciones.alAhoraNo?.();
+            return;
+          }
+          // Con el piloto, Ahora no cierra la oferta y vale hasta mañana: quien abrió la pantalla decide qué sigue. La oferta vuelve una
+          // vez por día. El literal de la bandera, para que un armado sin el ingreso propio no traiga nada de él.
+          if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && enPiloto()) {
+            anotarAhoraNoDeHoy(red, persona(), ahora(), almacen());
+            mm.cerrar();
+            acciones.alAhoraNo?.(ev.type === "keydown" ? { conEscape: true } : {});
+            return;
+          }
           anotarAhoraNo(red, ahora(), persona(), almacen());
           mm.cerrar();
           acciones.otraForma();
+          return;
+        case "armar":
+          // Con el piloto, Listo sin una lista que sellar: se cierra, la página lo sabe y el foco va a la lista. Desde Tu cuenta, no: la
+          // persona fue a crear su llave, y el foco vuelve adonde estaba.
+          mm.cerrar();
+          acciones.alQuedarListo?.(sorteosDelListo);
+          if (!acciones.sinLista) document.getElementById("ta")?.focus({ preventScroll: false });
           return;
         case "preparar":
         case "ya-la-borre":
@@ -1221,6 +1330,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       if (!m.abierta) return;
       if (r.tipo === "token" && r.token.proposito === "crear") {
         token = r.token;
+        nombreDelListo = r.token.nombre ?? nombreDelListo;
         m.pintar({ p: "P0", confirmado: true });
         vigilarElReloj();
         return;
@@ -1236,7 +1346,21 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
     // Guardar la llave no es un sello: ningún fallo de esta pantalla habla de una lista (#656).
     const pintarLaPantalla = m.pintar;
-    m.pintar = (p) => pintarLaPantalla(p.p === "fallo" ? { ...p, sinLista: true } : p);
+    m.pintar = (p) => {
+      // Con el piloto, escondida mientras guardaba: lo que no es guardar ni el Listo pide a la persona, y vuelve a la vista. En el
+      // momento del sorteo no: se pinta escondida y sale cuando pasa. Con la lista a medio armar tampoco: no la tapa, lo dice la página
+      // junto a la tecla y Crear llave de acceso la muestra.
+      if (m.escondida && p.p !== "P2" && p.p !== "P3") {
+        const mostrarSiSePuede = (): void => {
+          if (!m.abierta || !m.escondida) return;
+          if (acciones.seEstaArmando?.()) acciones.alFalloEscondida?.();
+          else m.mostrar();
+        };
+        if (acciones.enElMomento?.()) void despuesDelMomento(mostrarSiSePuede);
+        else mostrarSiSePuede();
+      }
+      pintarLaPantalla(p.p === "fallo" ? { ...p, sinLista: true } : p);
+    };
 
     /**
      * El reloj de lo que deja crear sin otro Google (#656): el token de crear, o la sesión recién hecha. Cuando deja de servir con
@@ -1407,10 +1531,27 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       preparado = null;
       alterada = null;
       fallasDeRevision = 0;
+      // Con el piloto, el Listo se ve y festeja, con el nombre y lo que queda. Si la pantalla estaba escondida, no se abre encima: se
+      // cierra y lo dice la página junto a la tecla.
+      if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && enPiloto() && acciones.alQuedarListo && !mm.escondida) {
+        sorteosDelListo = sorteos;
+        const sellar = acciones.textoDeSellar?.() ?? null;
+        mm.pintar({ p: "P3", sorteos, revision: "listo", ...nombreDelPiloto(nombreDelListo), ...(acciones.sinLista ? { sinLista: true as const } : sellar ? { sellar } : {}) });
+        return;
+      }
       // Con el ingreso propio, preparado al entrar: no hay lista que sellar acá. La pantalla se cierra y la tecla dice lo que sigue.
       if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && acciones.alQuedarListo) {
+        const alListo = acciones.alQuedarListo;
+        // Escondida y con el sorteo en curso: no se cierra ni se avisa nada (cerrar mueve el foco a la tecla) hasta que pasa.
+        if (mm.escondida && acciones.enElMomento?.()) {
+          void despuesDelMomento(() => {
+            if (mm.abierta) mm.cerrar();
+            alListo(sorteos);
+          });
+          return;
+        }
         mm.cerrar();
-        acciones.alQuedarListo(sorteos);
+        alListo(sorteos);
         return;
       }
       const pintarP3 = (): void => {
@@ -1420,7 +1561,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         // Pasado el tope, Sellar la lista se enciende igual: su toque muestra F3 con su salida, nunca un botón apagado sin fin.
         // El aviso de la otra cuenta, solo para quien la usa: sigue por el camino de siempre (`pendiente`). A quien no la usa no le
         // falta nada, y sella con la llave.
-        else mm.pintar({ p: "P3", sorteos, revision: preparado || revisionVencida() ? "listo" : "revisando", ...(pendiente && union.descartada(sesion?.sesion ?? null) ? { otraCuenta: true as const } : {}), ...(acciones.sinLista ? { sinLista: true as const } : {}) });
+        // Sin lista (desde Tu cuenta) no hay sello que revisar: Listo enseguida, y con el piloto, con el primer nombre.
+        else mm.pintar({ p: "P3", sorteos, revision: acciones.sinLista || preparado || revisionVencida() ? "listo" : "revisando", ...(pendiente && union.descartada(sesion?.sesion ?? null) ? { otraCuenta: true as const } : {}), ...(acciones.sinLista ? { sinLista: true as const, ...nombreDelPiloto(nombreDelListo) } : enPiloto() ? { sellar: tx("llSellarLaLista") } : {}) });
       };
       const oyente = (): void => {
         if (!mm.abierta || mm.actual.p !== "P3") oyentes.delete(oyente);
@@ -1456,6 +1598,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     for (const x of [recibir, ver, aviso]) x.hidden = true;
     aviso.setAttribute("role", "status");
     const premios = el("p", "acct-via ll-panel-premios", tx("llPanelPremios"));
+    // Con el piloto, Tu cuenta ya tiene la fila de Tus dólares digitales: la línea de los premios no la repite.
+    premios.hidden = enPiloto();
     const aparatos = el("p", "acct-via ll-panel-aparatos");
     aparatos.hidden = true;
     const boton = el("button", "mini ghost ll-ya-no-uso", tx("llYaNoUso"));

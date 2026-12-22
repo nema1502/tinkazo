@@ -25,13 +25,16 @@
  *   dice que no hay red, una línea junto a la tecla lo avisa, pero la tecla sigue igual y el toque intenta: ese aviso a veces falla.
  */
 import { getLang } from "../i18n";
+import { abrirVentanaDeEspera } from "./espera-del-piloto";
 import { cargarLlave } from "../llave/carga";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import type { AccionesDeLaPagina } from "../llave/pagina";
-import { ahoraNoVigente, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, olvidarLasPerdidas } from "../llave/sin-resolver";
+import { claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, olvidarLasPerdidas } from "../llave/sin-resolver";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
-import { marcarPrimerOficial } from "../ui/modo-ui";
+import { marcarPrimerOficial, pasarAModo, puedeCambiarDeModo } from "../ui/modo-ui";
+import { ahoraNoDeHoy, pilotoDeLaCuenta } from "./piloto-cuenta";
+import { ahoraNoALaLlave } from "../ui/ahora-no-de-la-llave";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
 import { anotarLeida, olvidarLoDeAntes } from "./las-de-antes";
@@ -39,11 +42,18 @@ import { pasoDespuesDeGoogle, ofertaAlAbrir, type AparatoDelMomento } from "./mo
 import { MARGEN_PARA_USARLA_MS, clavePersona, guardarSesionPropia, hastaCuandoCreaConLaSesion, olvidarSesionPropia, olvidarSesionesPropias, porVencer, sesionPropia, type RedDelIngreso, type SesionPropia } from "./sesion-propia";
 import { olvidarPorElProveedor } from "./por-el-proveedor";
 import { anotarPorUnir } from "./por-unir";
-import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
-import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
+import { AVISO_QUIETA, ponerPalabrasDelPiloto, anotarDelMomento, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, sacarDeJuntoALaTecla, teclaDe, tipoDelAparato } from "./tecla";
+import type { DesdeDondeSeToca } from "./tecla";
+import type { ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
-import { abrirVentanaDeEntrar, type Entrada, type LlaveParaLaVentana, type ModoDeLaVentana } from "./ventana";
+import { abrirVentanaDeEntrar, type CorreoDeLaVentana, type Entrada, type LlaveParaLaVentana, type ModoDeLaVentana } from "./ventana";
 import { prepararAManoPara } from "./vuelta-de-la-llave";
+import { bajarElPiloto, palabrasParaLaTecla, piezasDelPiloto } from "./piloto-bajado";
+
+// Con la marca del piloto de la cuenta (#662), lo suyo (textos, la ventana con el correo, la llama) baja aparte: se pide ya, con la
+// página quieta, para que esté antes de cualquier toque. Sin la marca no baja nada. La tecla recibe sus palabras de acá.
+ponerPalabrasDelPiloto(palabrasParaLaTecla);
+if (pilotoDeLaCuenta()) void bajarElPiloto().catch(() => undefined);
 
 /** Lo que el ingreso necesita de la página (`wallet-ui.ts`). */
 export interface PuenteDelSitio {
@@ -71,6 +81,8 @@ export interface PuenteDelSitio {
   /** Si hay entrada con el correo (en la de la app va enseguida de Abrir en el navegador). */
   hayCorreo?(): boolean;
   oscuro(): boolean;
+  /** Con el piloto de la cuenta (#662): entrar con el correo en la misma ventana de entrar (mandar el código y entrar con él). */
+  correo?: CorreoDeLaVentana;
 }
 
 // La lista sellada en la página también es el momento del sorteo, para la tecla y la cabecera (`tecla.ts`).
@@ -335,7 +347,7 @@ function vigilar(p: PuenteDelSitio): void {
       avisoSinRed = true;
     } else if (avisoSinRed) {
       avisoSinRed = false;
-      if (document.getElementById("llave-espera")?.textContent === textoDelIngreso("inSinRedLinea", idioma())) decirJuntoALaTecla(null, idioma());
+      sacarLaLinea("inSinRedLinea");
     }
   };
   window.addEventListener("online", red);
@@ -360,8 +372,13 @@ function descontarUno(p: PuenteDelSitio): void {
  *   el foco va a la tecla.
  * - Ahora no, Sellar de otra forma o el cupón: la tecla se repinta (Ahora no queda anotado en el aparato y la tecla lo lee).
  * - Aparato listo, al entrar: la pantalla se cierra sola y la tecla lo dice. No hay lista que sellar todavía.
+ *
+ * `desde`: de dónde se abrió la pantalla. Desde la fila de Tu cuenta, Ahora no solo cierra, y el Listo también (no hay lista).
+ * `alEntrar`: la pantalla se abrió al entrar o al abrir la herramienta, no con un toque de la tecla. Solo ahí, con el piloto, Sellar de
+ * otra forma ofrece enseguida la ventana de seguir sin llave. Ahora no solo cierra, también ahí. Desde la tecla, que está junto a Sellar,
+ * no se encadena ninguna ventana: la tecla dice Seguir sin llave, y su toque la abre.
  */
-function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelSitio): AccionesDeLaPagina {
+function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelSitio, desde: DesdeDondeSeToca = "tecla", alEntrar = false): AccionesDeLaPagina {
   const tecla = (): HTMLButtonElement | null => document.getElementById("btn-freeze") as HTMLButtonElement | null;
   const volver = (): void => {
     p.repintar();
@@ -377,9 +394,15 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
         b?.focus();
       }
     },
-    // El cupón con la llave (#552), a nombre de la persona. Si el servicio no lo atiende ahora, lo dice junto a la tecla.
+    // El cupón con la llave (#552), a nombre de la persona. Si el servicio no lo atiende ahora, lo dice junto a la tecla. Con el piloto y
+    // al entrar, Sellar de otra forma ofrece enseguida la ventana de seguir sin llave, como Ahora no (#694): la de Google nunca cae en la
+    // tecla.
     otraForma: (o) => {
-      if (!o?.cupon) return volver();
+      if (!o?.cupon) {
+        volver();
+        if (alEntrar && pilotoDeLaCuenta()) ofrecerElProveedor(p);
+        return;
+      }
       void import("../ui/llave-comprado")
         .then(async (m) => {
           const l = await m.loCompradoConLaLlave(tecla());
@@ -394,7 +417,30 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
       if (persona && sorteos !== null) anotarDelMomento({ quedan: sorteos, de: persona });
       volver();
       decirJuntoALaTecla(tipoDelAparato() === "compu" ? "inCompuListo" : "inCelularListo", idioma());
-      tecla()?.focus();
+      // Con la lista a medio escribir, el foco se queda donde está: la línea junto a la tecla ya lo dice, y un espacio no la aprieta.
+      if (!seEstaArmandoLaLista()) tecla()?.focus();
+    },
+    // Con el piloto de la cuenta (#662): Ahora no cerró y la tecla vuelve a decir lo que sigue (Seguir sin llave). Es una salida limpia,
+    // también al entrar: ninguna ventana se encadena. La otra forma de sellar la abre el toque de Seguir sin llave, que la dice antes con
+    // su nombre (#694). Si la pantalla de guardar se escondió, lo dice junto a la tecla. Y el Listo ofrece sellar si la lista ya se puede
+    // sellar, con lo que dice la tecla.
+    alAhoraNo: () => volver(),
+    // Desde Tu cuenta, Ahora no no anota nada (#694): la tecla sigue en Crear llave de acceso y su toque nunca abre otra ventana. Y no
+    // hay lista de por medio: el Listo solo cierra, sin llevar a armar el sorteo.
+    ...(desde === "tu-cuenta" ? { soloCerrarAlAhoraNo: true, sinLista: true } : {}),
+    alEsconder: () => decirJuntoALaTecla("cuGuardando", idioma()),
+    // Escondida y con la lista a medio armar, lo que la pantalla pide no la tapa: lo dice junto a la tecla, y Crear llave de acceso
+    // la vuelve a mostrar.
+    seEstaArmando: seEstaArmandoLaLista,
+    alFalloEscondida: () => decirJuntoALaTecla("cuFaltaUnPaso", idioma()),
+    // Con la pantalla escondida y Sellar tocado, lo que llegue espera a que pase el sorteo.
+    enElMomento,
+    cuandoEsteQuieta,
+    textoDeSellar: () => {
+      p.repintar();
+      const b = tecla();
+      const lista = fotoDeLaLista().trim() !== "";
+      return b && lista && !b.disabled && !b.dataset.momento && b.getAttribute("aria-disabled") !== "true" && b.dataset.llave !== "revisando" ? b.textContent?.trim() || null : null;
     },
   };
 }
@@ -404,13 +450,15 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
  * cuenta para sellar de otra forma, con su propio botón. Es lo de una sola vez, y va al entrar, no al tocar Sellar.
  */
 function accionesAlEntrar(ls: typeof import("../ui/llave-sello"), p: PuenteDelSitio): AccionesDeLaPagina {
-  const deLaTecla = accionesDeLaTecla(ls, p);
+  const deLaTecla = accionesDeLaTecla(ls, p, "tecla", true);
   return {
     ...deLaTecla,
     otraForma: (o) => {
       deLaTecla.otraForma(o);
-      if (!o?.cupon) ofrecerElProveedor(p);
+      // Con el piloto ya la ofreció `accionesDeLaTecla`, que sabe que es al entrar.
+      if (!o?.cupon && !pilotoDeLaCuenta()) ofrecerElProveedor(p);
     },
+    // Con el piloto de la cuenta (#662), Ahora no solo cierra (`accionesDeLaTecla`): la tecla Seguir sin llave es la puerta.
   };
 }
 
@@ -558,9 +606,10 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     "abrir-entrar": () => abrirLaVentana(p, "entrar"),
     "abrir-navegador": () => abrirLaVentana(p, "app"),
     // Nunca en el momento del sorteo, tampoco desde Tu cuenta abierta antes (#694): se mira al tocar y otra vez cuando bajó la llave.
-    "abrir-preparar": () => void (enElMomento() ? undefined : conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato(accionesDeLaTecla(ls, p))))),
+    "abrir-preparar": (desde) => void (enElMomento() ? undefined : conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato(accionesDeLaTecla(ls, p, desde))))),
     "abrir-proveedor": () => p.entrarConElProveedor(),
-    // El toque de Elegir tu cuenta para sellar: su ventana, que dice antes con qué cuenta se sigue y deja preparar este aparato (#694).
+    // El toque de Elegir tu cuenta para sellar (con el piloto, Seguir sin llave): su ventana, que dice antes con qué cuenta se sigue y
+    // deja preparar este aparato (#694).
     "ofrecer-proveedor": () => tocarElProveedor(p, true),
     "ofrecer-campana": () => tocarElProveedor(p, false),
     // La cuenta de siempre de quien ya tenía cuenta pudo ser de Google o de correo: se abre la ventana de siempre, con todas sus formas.
@@ -646,9 +695,7 @@ function sinCuentasEnElAparato(red: RedDelIngreso): boolean {
 }
 
 /** Saca la línea de junto a la tecla si todavía dice eso. */
-function sacarLaLinea(clave: ClaveDelIngreso): void {
-  if (document.getElementById("llave-espera")?.textContent === textoDelIngreso(clave, idioma())) decirJuntoALaTecla(null, idioma());
-}
+const sacarLaLinea = (clave: ClaveDelIngreso): void => sacarDeJuntoALaTecla(clave, idioma());
 
 /** Cuánto se espera la primera lectura de quien acaba de entrar antes de decir que tarda. */
 export const LECTURA_LENTA_MS = 3_000;
@@ -706,7 +753,8 @@ async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boole
   // Salió o entró otra persona mientras se esperaba, u otra ventana de entrar está abierta: no se le ofrece nada.
   if (p.persona() !== persona || hayOtraVentana()) return;
   const ahora = Date.now();
-  const ahoraNo = ahoraNoVigente(red, ahora, persona, almacen());
+  // Con el piloto de la cuenta (#662), el Ahora no a la llave vale hasta mañana (`ahoraNoALaLlave`).
+  const ahoraNo = ahoraNoALaLlave(red, ahora, persona, almacen());
   const llave = hayCuentaGuardada(red, almacen(), persona);
   const leida = estadoDe({ red, sesion: { label: "Tinkazo", address: persona }, retomando: false, llave, ganadores: 1 }).leida !== false;
   p.repintar();
@@ -763,9 +811,10 @@ async function ofrecerAlAbrir(p: PuenteDelSitio, persona: string): Promise<void>
   if (oferta === "preparar" && (perdidaDicha.has(persona) || llavePerdidaEnEsteAparato(red, persona, ahora, almacen()))) return;
   // Canceló el aviso del sistema y tocó Ahora no en esta pestaña: la tecla lo sigue ofreciendo, y la pantalla no se abre sola (#694).
   if (oferta === "preparar" && enDescanso(red, persona, almacenDeLaPestana())) return;
-  if (oferta === "preparar") {
+  // Con el piloto de la cuenta (#662), la oferta vuelve una vez por día: si hoy dijo Ahora no, no.
+  if (oferta === "preparar" && !(pilotoDeLaCuenta() && ahoraNoDeHoy(red, persona, ahora, almacen()))) {
     const ls = await llaveDelSello().catch(() => null);
-    if (p.persona() === persona && !enElMomento() && !seEstaArmandoLaLista() && !hayOtraVentana()) ls?.laLlave()?.abrirAparato(accionesDeLaTecla(ls, p));
+    if (p.persona() === persona && !enElMomento() && !seEstaArmandoLaLista() && !hayOtraVentana()) ls?.laLlave()?.abrirAparato(accionesDeLaTecla(ls, p, "tecla", true));
   }
 }
 
@@ -801,7 +850,27 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   void despuesDeEntrar(p, s, true, lista);
 }
 
-/** Lo de la llave para la ventana de renovar está bajando: un toque de entrar no abre otra. */
+/**
+ * El correo de la ventana de entrar, con el piloto: la línea de que el sorteo queda guardado y cualquiera lo comprueba estaba a la vista,
+ * así que entrar con el correo queda aceptado como al seguir con Google (lo mismo que Más formas).
+ */
+function conElPrimerOficial(c: CorreoDeLaVentana): CorreoDeLaVentana {
+  return {
+    mandar: (correo) => c.mandar(correo),
+    // Recién cuando entró: un código mal escrito no deja nada aceptado.
+    entrar: async (codigo, cerrar, fondo) => {
+      await c.entrar(codigo, cerrar, fondo);
+      marcarPrimerOficial();
+    },
+    ...(c.alIntentar ? { alIntentar: c.alIntentar } : {}),
+    ...(c.alFallar ? { alFallar: c.alFallar } : {}),
+  };
+}
+
+/** Lo del piloto no pudo bajar: esta vez la ventana de entrar se abre como siempre, sin volver a esperarlo. */
+let sinEsperarAlPiloto = false;
+
+/** Lo de la llave para la ventana de renovar, o lo del piloto para la de entrar, está bajando: un toque de entrar no abre otra. */
 let abriendo = false;
 
 /** Cuántas ventanas pidió la persona con un toque: si pidió una mientras bajaba lo de renovar, renovar le deja el lugar. */
@@ -826,9 +895,13 @@ export function cerrarLaVentanaDeEntrar(): void {
  */
 export const TOPE_DE_LA_VENTANA_MS = 8_000;
 
+/** Lo más que una ventana espera lo del piloto (#662): pasado, se abre la de siempre, y el toque nunca queda sin respuesta. */
+export const TOPE_DEL_PILOTO_MS = 3_000;
+
 /**
  * Abre la ventana de entrar (o la de renovar, la de la app o la del proveedor).
- * - Entrar la pide un toque: se abre en el acto, con lo de la llave por llegar. Nadie toca un botón que no hace nada.
+ * - Entrar la pide un toque: se abre en el acto, con lo de la llave por llegar. Nadie toca un botón que no hace nada. Con el piloto y lo
+ *   suyo todavía bajando, en el acto se abre Un momento… (`espera-del-piloto.ts`), que la ventana reemplaza al llegar.
  * - La de la app y la del proveedor no usan lo de la llave: se abren sin esperarlo.
  * - Renovar no la pidió un toque y usa lo de la llave: se espera, con tope, y antes de abrir se vuelve a mirar que siga la misma
  *   persona, que no haya empezado un sorteo ni otra ventana, y `aTiempo` (que no esté armando la lista).
@@ -839,9 +912,44 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
   // no las pidió un toque de entrar: nunca en el momento del sorteo.
   if ((abriendo && modo !== "proveedor") || document.querySelector(".in-ventana") || (modo === "entrar" && p.persona() !== null) || (modo !== "entrar" && enElMomento())) return;
   const real: ModoDeLaVentana = modo !== "app" && p.enApp() ? "app" : modo;
+  // Con el piloto, la de entrar es la suya, que baja aparte: si todavía no llegó, la ventana se abre cuando llega (o como siempre, si no
+  // pudo bajar o no contestó a tiempo). Lo pide un toque de entrar, nunca el de Sellar. La de la otra forma de sellar no lo espera: dice
+  // siempre con qué cuenta se sigue, con sus palabras de siempre si las del piloto no llegaron.
+  if ((real === "entrar" || real === "app") && pilotoDeLaCuenta() && !piezasDelPiloto() && !sinEsperarAlPiloto) {
+    abriendo = true;
+    // Mientras tanto, el toque tiene respuesta: Un momento…, en su ventana. Si la persona la cierra, no se abre nada después.
+    const espera = abrirVentanaDeEspera(() => {
+      abriendo = false;
+    });
+    const seguir = (bajo: boolean): void =>
+      espera.seguir(() => {
+        abriendo = false;
+        sinEsperarAlPiloto = !bajo;
+        abrirLaVentana(p, modo, aTiempo, extra);
+        sinEsperarAlPiloto = false;
+      });
+    void conTope(bajarElPiloto(), TOPE_DEL_PILOTO_MS).then(
+      (m) => seguir(m !== undefined),
+      () => seguir(false),
+    );
+    return;
+  }
   const llaveDeLaVentana = (): Promise<LlaveParaLaVentana | null> =>
     conTope(laLlaveDelArmado(), TOPE_DE_LA_VENTANA_MS).then((l) => (l ? { montarIngreso: l.m.montarIngreso, cliente: l.ctx.cliente, clienteDeGoogle: l.ctx.clienteDeGoogle, red: p.red() } : null));
   const abrir = (llave: LlaveParaLaVentana | null | Promise<LlaveParaLaVentana | null>, s: SesionPropia | null): void => {
+    // Seguir en Prueba, con el piloto: solo desde Oficial y si se puede cambiar de modo ahora. Cierra esta ventana antes de cambiar.
+    let cerrarEsta: (() => void) | null = null;
+    const aPrueba = (): { alPrueba?: () => void } =>
+      p.red() === "mainnet" && puedeCambiarDeModo()
+        ? {
+            alPrueba: () => {
+              cerrarEsta?.();
+              void pasarAModo("testnet");
+            },
+          }
+        : {};
+    // El correo es del proveedor: solo donde está su llave (`hayCorreo`), como en la ventana de siempre.
+    const elCorreo = (): { correo?: CorreoDeLaVentana } => (p.correo && p.hayCorreo?.() !== false ? { correo: conElPrimerOficial(p.correo) } : {});
     const v = abrirVentanaDeEntrar({
       modo: real,
       llave,
@@ -852,9 +960,11 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
       ...(s ? { sujetoDeLaSesion: s.sujeto, ...(s.correo ? { correoDeLaSesion: () => s.correo } : {}) } : {}),
       // Más formas desde la ventana de entrar: la línea de que el sorteo queda guardado y cualquiera lo comprueba estaba a la vista.
       // Queda aceptado como al seguir con Google, y Este sorteo cuenta no se pregunta al sellar con la cuenta que elija.
-      otrasFormas: () => {
-        if (real === "entrar") marcarPrimerOficial();
-        p.otrasFormas(real === "entrar");
+      // Si la línea no estaba a la vista (Google no cargó), no se marca nada: la ventana de siempre pinta su línea de los términos.
+      otrasFormas: (terminosALaVista = true) => {
+        const vistos = real === "entrar" && terminosALaVista;
+        if (vistos) marcarPrimerOficial();
+        p.otrasFormas(vistos);
       },
       oscuro: () => p.oscuro(),
       // Dentro de una app el correo sí anda: va a la vista, enseguida de Abrir en el navegador.
@@ -863,9 +973,14 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
       ...(real === "renovar" ? { alSaltear: () => void (s && anotarRenovarSaltado(s)) } : {}),
       // La cuenta para sellar de otra forma, con el gesto de su botón.
       ...(real === "proveedor" ? { alProveedor: () => p.entrarConElProveedor() } : {}),
+      // Con el piloto de la cuenta (#662): Entrá con Google, el correo en la misma ventana y, si Google no carga, Seguir en Prueba.
+      ...(real === "entrar" && pilotoDeLaCuenta() ? { piloto: true, ...aPrueba(), ...elCorreo() } : {}),
+      // Dentro de una app, con el piloto: Entrar con mi correo y Tengo una billetera en lugar de Más formas de entrar.
+      ...(real === "app" && pilotoDeLaCuenta() ? { piloto: true, ...elCorreo() } : {}),
       // Y, en un aparato que puede guardar la llave, prepararlo (#694): Ahora no tiene vuelta.
       ...(real === "proveedor" && extra.conPreparar ? prepararEnLaVentana(p) : {}),
     });
+    cerrarEsta = v.cerrar;
     if (real === "entrar") cerrarLaDeEntrar = v.cerrar;
   };
   if (real !== "renovar") {

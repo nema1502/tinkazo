@@ -40,6 +40,8 @@ export function lineaDeLaEspera(cual: LineaDeLaEspera | null, idioma: "es" | "en
   }
   // Con el ingreso propio (#557), también si la línea la había puesto su tecla (`src/ingreso/tecla.ts`), que no la hace región viva.
   if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") linea.setAttribute("role", "status");
+  // Ya no dice lo de la tecla: que nadie la saque ni la vuelva a escribir por su clave (`src/ingreso/tecla.ts`).
+  delete linea.dataset.clave;
   linea.textContent = textosDeLaEspera()[cual][idioma];
 }
 

@@ -1,0 +1,40 @@
+/* El piloto de entrar y Tu cuenta (#662): baja con lo del piloto (`piezas-del-piloto.ts`), solo con la marca. Sin ella, ninguna de estas
+   reglas está en la página: las ventanas de siempre y Tu cuenta quedan como en main. */
+/* La llama de la ventana de entrar, con su camino: el paso queda para el lector de pantalla y el
+   globo no repite la línea. */
+.in-ventana .llg { width: 100%; max-width: 320px; margin: 0 auto 8px; align-self: center; }
+.in-ventana .llg-paso { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.in-ventana .llg-globo { display: none; }
+.cu-icono { flex: none; width: 22px; height: 22px; }
+/* Entrar con mi correo y Tengo una billetera, cada una con su texto: una al lado de la otra donde entran en un renglón, y si no, una debajo
+   de la otra. */
+.dlg-pie .cu-otras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; }
+/* Con poca altura (el celular acostado o el zoom al 200 %), el botón de Google tiene que verse sin bajar: la llama queda solo para el lector
+   de pantalla y las dos acciones de texto van en un renglón, sin dibujo. */
+@media (max-height: 480px) {
+  .in-ventana .llg { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .dlg-pie .cu-otras { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+  .dlg-pie .cu-otras > button { padding-inline: 6px; }
+  .dlg-pie .cu-otras .cu-icono { display: none; }
+}
+/* El correo en la misma ventana: Volver arriba, y el campo con su etiqueta a la vista. */
+.in-ventana .cu-correo-paso { display: grid; gap: 8px; margin: 8px 0 0; }
+.in-ventana .cu-volver { justify-self: start; min-height: 44px; }
+.in-ventana .cu-form { display: grid; gap: 6px; }
+.in-ventana .cu-form label { font-weight: 700; }
+.in-ventana .cu-form input { width: 100%; min-width: 0; min-height: 48px; box-sizing: border-box; font: inherit; }
+/* El aviso del Gmail y el del otro código se anuncian: vacío queda en la página, sin margen, como .in-estado. */
+.in-ventana .cu-aviso { margin: 0; font-weight: 600; }
+.in-ventana .cu-otro { justify-self: center; min-height: 44px; }
+/* Tu cuenta: la fila de la llave, con su ícono. */
+.in-cuenta .cu-fila { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; }
+.in-cuenta .cu-fila-icono { flex: none; width: 28px; height: 28px; color: var(--ink); }
+.in-cuenta .cu-fila-textos { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.in-cuenta .cu-fila-linea { color: var(--muted); }
+.in-cuenta .cu-crear { min-height: 44px; }
+/* Con la fila de la llave, la parte de la llave de siempre no repite su título. */
+.in-cuenta-piloto .ll-panel > .kicker { display: none; }
+/* Lo escondido se esconde también donde la regla de arriba le da otro display (el lugar de Google, los botones del pie). */
+.in-ventana [hidden], .dlg-card:has(.in-ventana) .dlg-pie [hidden] { display: none !important; }
+/* El correo en la misma ventana: con sus botones escondidos, el pie no deja una franja vacía. */
+.dlg-card:has(.cu-correo-paso) .dlg-pie { display: none; }

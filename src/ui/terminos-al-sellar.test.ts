@@ -166,8 +166,9 @@ describe("los términos, para quien no pasó por la ventana de entrar", () => {
     const w = raiz("src/ui/wallet-ui.ts");
     const despues = /async function afterConnect\([\s\S]*?\n\}/.exec(w)?.[0] ?? "";
     expect(despues).toContain('if (terminosALaVista && network.name === "mainnet") anotarTerminos();');
-    // La ventana de entrar los muestra siempre en Oficial: sus dos caminos pasan que estaban a la vista.
-    expect(w.match(/await afterConnect\([^;]*, true\);/g)?.length).toBe(2);
+    // La ventana de entrar los muestra siempre en Oficial: sus caminos pasan que estaban a la vista. Son tres: los dos de siempre y el
+    // correo en la misma ventana del piloto de la cuenta (#662), que vuelve a mostrar la línea de los términos.
+    expect(w.match(/await afterConnect\([^;]*, true\);/g)?.length).toBe(3);
     // Entrar directo a Google pasa lo que le dijo quien lo llamó.
     expect(w).toContain('await afterConnect(w, pollarWallet, address, "google", document.createElement("div"), () => undefined, opciones.conTerminos === true);');
     // La puerta, la portada y la franja del cupón llevan la línea debajo del botón.

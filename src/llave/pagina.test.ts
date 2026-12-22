@@ -12,12 +12,14 @@ import { sembrarCuenta, type AlmacenLocal } from "./estado";
 import type { ContextoDeLaLlave } from "./modulo";
 import { crearLlaveDeLaPagina, type AccionesDeLaPagina, type DatosDeLaPagina, type LlaveDeLaPagina } from "./pagina";
 import { pantallaAbierta } from "./pantalla";
+import { bajarLoDelPiloto } from "./piloto-bajado";
 import { guardarPendiente, pendienteDe, pendienteDeLaLista } from "./pendiente";
 import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
 import { crearLlamadorRpc } from "./rpc-llave";
 import { ahoraNoVigente, enDescanso, misCuentas } from "./sin-resolver";
+import { ahoraNoDeHoy } from "../ingreso/piloto-cuenta";
 
 /**
  * La llave en la página (paquete F), de punta a punta y sin red de verdad: un portero y una red de mentira, un autenticador
@@ -72,6 +74,13 @@ beforeAll(async () => {
     antes.set(n, Object.getOwnPropertyDescriptor(globalThis, n));
     Object.defineProperty(globalThis, n, { value: n === "window" ? dom.window : (dom.window as unknown as Record<string, unknown>)[n], configurable: true, writable: true });
   }
+  // Bajar jsdom por primera vez, en una máquina fría, pasa a veces de los 10 s de siempre.
+}, 30_000);
+
+// Lo del piloto de la cuenta (#662) baja aparte (`piloto-bajado.ts`): el módulo lo pide con la página quieta, mucho antes de cualquier
+// pantalla. Las pruebas lo esperan una vez, así ninguna depende de cuánto tarda en bajar.
+beforeAll(async () => {
+  await bajarLoDelPiloto();
 });
 
 afterAll(() => {
@@ -178,6 +187,8 @@ interface OpcionesDelMundo {
   tokenColgado?: boolean;
   /** Lo que recibe la página con la sesión que devolvió crear con el Google de crear (#656). */
   alSesionDeCrear?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["alSesionDeCrear"];
+  /** La marca del piloto de la cuenta (#662) prendida en esta pestaña. */
+  piloto?: boolean;
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -363,6 +374,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     confiar: () => true,
     persona: () => adentro.quien?.direccion ?? null,
     correoDeLaSesion: () => adentro.quien?.correo ?? null,
+    ...(o.piloto ? { pilotoDeLaCuenta: () => true } : {}),
     ...(o.tokenDelProveedor
       ? {
           tokenDelProveedor: async () => {
@@ -1059,6 +1071,18 @@ describe("el panel de la cuenta y Ya no uso este aparato", () => {
     expect(lugar.querySelector(".ll-panel-aparatos")?.textContent).toBe("Tus aparatos: Este celular.");
     expect(lugar.querySelector(".ll-panel-premios")?.textContent).toBe("Los premios en dólares van por tu cuenta de siempre.");
     lugar.remove();
+  });
+
+  it("con el piloto, la línea de los premios no se repite en Tu cuenta: ya está la fila de Tus dólares digitales", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const { lugar } = await conElPanel({ piloto: true });
+      expect(lugar.querySelector<HTMLElement>(".ll-panel-premios")?.hidden).toBe(true);
+      expect(lugar.querySelector<HTMLElement>(".ll-ya-no-uso")?.hidden).toBe(false);
+      lugar.remove();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("Ya no uso este aparato pide Google otra vez, marca la cuenta y este aparato deja de sellar", async () => {
@@ -2468,4 +2492,259 @@ describe("la pantalla de la llave sin sorpresas (#656)", () => {
     }
   });
 
+});
+
+describe("la llave con el piloto de la cuenta (#662)", () => {
+  const SUJETO = "c".repeat(64);
+  const base: DatosDeLaPagina = { ingreso: "google", redDeLaPagina: "testnet", cuentaDelProveedorActiva: false, yaSello: false };
+
+  afterEach(() => {
+    pantallaAbierta()?.cerrar();
+    vi.unstubAllEnvs();
+  });
+
+  it("Ahora no solo cierra: no sigue por otra forma, no abre nada y no anota los 30 días, vale hasta mañana", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const alAhoraNo = vi.fn();
+    m.lp.prepararConSesion?.({ ...m.acciones, alAhoraNo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana Pérez" });
+    await calma();
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Usá tu huella o tu PIN");
+    const ahoraNo = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+    expect(ahoraNo?.textContent).toBe("Ahora no");
+    ahoraNo?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(m.otras).toEqual([]);
+    expect(alAhoraNo).toHaveBeenCalledTimes(1);
+    expect(dom.window.document.querySelectorAll(".ll-aparato, .in-ventana, .modal-back")).toHaveLength(0);
+    // Vale hasta mañana: el de hoy quedó anotado y el camino lo ve (ya no pide la llave en el toque). El de los 30 días no se anotó.
+    expect(ahoraNoDeHoy("testnet", ANA.direccion, m.reloj.t, m.almacen)).toBe(true);
+    expect(m.lp.camino(base)).not.toBe("pedir-aparato");
+    expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
+  });
+
+  it("Escape en la oferta es Ahora no, y la página sabe que fue con Escape: nunca sigue sellando", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const alAhoraNo = vi.fn();
+    m.lp.prepararConSesion?.({ ...m.acciones, alAhoraNo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana Pérez" });
+    await calma();
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(armazon()).toBeNull();
+    expect(alAhoraNo).toHaveBeenCalledWith({ conEscape: true });
+  });
+
+  it("desde Tu cuenta, la salida de un fallo al guardar solo cierra: no anota el Ahora no de hoy ni el de los 30 días (#694)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true, guion: { crear: ["tope-dia"] } });
+    m.lp.prepararConSesion?.({ ...m.acciones, sinLista: true, soloCerrarAlAhoraNo: true }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana Pérez" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("F4a");
+    principal()?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(ahoraNoDeHoy("testnet", ANA.direccion, m.reloj.t, m.almacen)).toBe(false);
+    expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
+  });
+
+  it("sin la marca, Ahora no desde Tu cuenta es el de siempre: se recuerda y sigue por el camino de hoy, como en main", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: false });
+    m.lp.abrirAparato({ ...m.acciones, sinLista: true, soloCerrarAlAhoraNo: true });
+    await calma();
+    const ahoraNo = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+    expect(ahoraNo?.textContent).toBe("Ahora no");
+    ahoraNo?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(m.otras).toEqual([undefined]);
+    expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(true);
+  });
+
+  it("Listo festeja con el primer nombre y los sorteos que quedan, y Armar mi sorteo cierra y avisa a la página", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const listo = vi.fn();
+    const sellar = vi.fn();
+    m.lp.prepararConSesion?.({ ...m.acciones, sellar, alQuedarListo: listo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana Pérez" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("P3");
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Listo, Ana");
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Tu llave quedó guardada. Te quedan 3 sorteos oficiales.");
+    expect(principal()?.textContent).toBe("Armar mi sorteo");
+    principal()?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(listo).toHaveBeenCalledTimes(1);
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("desde Tu cuenta (sin lista), Listo festeja con el primer nombre y solo cierra: no manda a armar un sorteo ni mueve el foco a la lista", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const ta = dom.window.document.createElement("textarea");
+    ta.id = "ta";
+    dom.window.document.body.append(ta);
+    try {
+      // Con la página avisada (la tecla) y sin ella (el panel de siempre): las dos dicen Listo.
+      for (const alQuedarListo of [vi.fn(), undefined]) {
+        const m = mundo({ piloto: true });
+        m.lp.prepararConSesion?.({ ...m.acciones, sinLista: true, ...(alQuedarListo ? { alQuedarListo } : {}) }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana Pérez" });
+        await calma();
+        principal()?.dispatchEvent(clic());
+        await calma(200);
+        expect(pantalla()).toBe("P3");
+        expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Listo, Ana");
+        expect(principal()?.textContent).toBe("Listo");
+        principal()?.dispatchEvent(clic());
+        expect(armazon()).toBeNull();
+        if (alQuedarListo) expect(alQuedarListo).toHaveBeenCalledTimes(1);
+        expect(dom.window.document.activeElement).not.toBe(ta);
+        m.lp.vigilar(() => null, () => undefined);
+      }
+    } finally {
+      ta.remove();
+    }
+  });
+
+  it("mientras guarda, la x solo esconde: la llave se sigue guardando y, al terminar, la pantalla se cierra sola y lo dice la página", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const listo = vi.fn();
+    const esconder = vi.fn();
+    m.lp.prepararConSesion?.({ ...m.acciones, alQuedarListo: listo, alEsconder: esconder }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    expect(pantalla()).toBe("P2");
+    armazon()?.querySelector<HTMLButtonElement>(".ll-esconder")?.dispatchEvent(clic());
+    expect(esconder).toHaveBeenCalledTimes(1);
+    expect(armazon()?.hidden).toBe(true);
+    await calma(200);
+    expect(armazon()).toBeNull();
+    expect(listo).toHaveBeenCalledTimes(1);
+    expect(m.pedidos.filter((p) => p.ruta === "crear")).toHaveLength(1);
+  });
+
+  it("escondida mientras guarda y con el sorteo en curso: al terminar no se cierra, no avisa ni mueve el foco hasta que pasa el momento", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const listo = vi.fn();
+    let momento = false;
+    let soltar: () => void = () => undefined;
+    const quieta = new Promise<void>((r) => {
+      soltar = r;
+    });
+    m.lp.prepararConSesion?.({ ...m.acciones, alEsconder: () => undefined, alQuedarListo: listo, enElMomento: () => momento, cuandoEsteQuieta: () => quieta }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    armazon()?.querySelector<HTMLButtonElement>(".ll-esconder")?.dispatchEvent(clic());
+    expect(armazon()?.hidden).toBe(true);
+    // Se tocó Sellar con la pantalla escondida: desde acá, nada nuevo.
+    momento = true;
+    const tecla = dom.window.document.createElement("button");
+    dom.window.document.body.append(tecla);
+    tecla.focus();
+    await calma(200);
+    expect(listo).not.toHaveBeenCalled();
+    expect(armazon()?.hidden).toBe(true);
+    expect(dom.window.document.activeElement).toBe(tecla);
+    // Pasó el momento: ahora sí se cierra y la página lo dice.
+    momento = false;
+    soltar();
+    await calma();
+    expect(armazon()).toBeNull();
+    expect(listo).toHaveBeenCalledTimes(1);
+    tecla.remove();
+  });
+
+  it("escondida mientras guarda y con el sorteo en curso: lo que pide a la persona no tapa el sorteo, y sale cuando pasa", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true, quedan: 0, regalo: "otro-camino" });
+    let momento = false;
+    let soltar: () => void = () => undefined;
+    const quieta = new Promise<void>((r) => {
+      soltar = r;
+    });
+    m.lp.prepararConSesion?.({ ...m.acciones, alEsconder: () => undefined, alQuedarListo: vi.fn(), enElMomento: () => momento, cuandoEsteQuieta: () => quieta }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    armazon()?.querySelector<HTMLButtonElement>(".ll-esconder")?.dispatchEvent(clic());
+    momento = true;
+    await calma(200);
+    expect(pantalla()).toBe("F8");
+    expect(armazon()?.hidden).toBe(true);
+    expect(dom.window.document.documentElement.classList.contains("con-cuenta-lista")).toBe(false);
+    momento = false;
+    soltar();
+    await calma();
+    expect(armazon()?.hidden).toBe(false);
+    expect(pantalla()).toBe("F8");
+  });
+
+  it("escondida mientras guarda y con la lista a medio armar: lo que pide a la persona no tapa la lista, se dice junto a la tecla y Crear lo muestra", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true, quedan: 0, regalo: "otro-camino" });
+    const falta = vi.fn();
+    let armando = false;
+    m.lp.prepararConSesion?.({ ...m.acciones, alEsconder: () => undefined, alQuedarListo: vi.fn(), enElMomento: () => false, seEstaArmando: () => armando, alFalloEscondida: falta }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    armazon()?.querySelector<HTMLButtonElement>(".ll-esconder")?.dispatchEvent(clic());
+    // La persona vuelve a la lista y escribe.
+    armando = true;
+    await calma(200);
+    expect(pantalla()).toBe("F8");
+    expect(armazon()?.hidden).toBe(true);
+    expect(dom.window.document.documentElement.classList.contains("con-cuenta-lista")).toBe(false);
+    expect(falta).toHaveBeenCalledTimes(1);
+    // Crear llave de acceso la vuelve a mostrar, con lo que pide.
+    m.lp.abrirAparato(m.acciones);
+    expect(armazon()?.hidden).toBe(false);
+    expect(pantalla()).toBe("F8");
+  });
+
+  it("sin quien diga junto a la tecla que la llave se sigue guardando, Guardando tu llave no trae la x: no se esconde a escondidas", async () => {
+    // Las pantallas que abren la oferta con calma y la fila vieja de Tu cuenta no pasan `alEsconder`: escondida, nadie diría que la
+    // llave se guarda, lo que pidiera taparía la lista y el Listo quedaría sin verse.
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    const listo = vi.fn();
+    m.lp.prepararConSesion?.({ ...m.acciones, alQuedarListo: listo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    expect(pantalla()).toBe("P2");
+    const x = armazon()?.querySelector<HTMLButtonElement>(".ll-esconder") ?? null;
+    expect(x === null || x.hidden).toBe(true);
+    // Al terminar, el Listo se ve en la pantalla.
+    await calma(200);
+    expect(armazon()?.hidden).toBe(false);
+    expect(pantalla()).toBe("P3");
+  });
+
+  it("escondida mientras guarda, otro toque de Crear la vuelve a mostrar sin empezar otra", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo({ piloto: true });
+    m.lp.prepararConSesion?.({ ...m.acciones, alEsconder: () => undefined }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    principal()?.dispatchEvent(clic());
+    armazon()?.querySelector<HTMLButtonElement>(".ll-esconder")?.dispatchEvent(clic());
+    expect(armazon()?.hidden).toBe(true);
+    const antes = armazon();
+    m.lp.abrirAparato(m.acciones);
+    expect(armazon()).toBe(antes);
+    expect(armazon()?.hidden).toBe(false);
+    await calma(200);
+    expect(m.pedidos.filter((p) => p.ruta === "crear")).toHaveLength(1);
+  });
+
+  it("sin el piloto, Ahora no sigue como en main", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const m = mundo();
+    m.lp.prepararConSesion?.(m.acciones, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+    await calma();
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Prepará este celular para sellar");
+    armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.dispatchEvent(clic());
+    expect(m.otras).toEqual([undefined]);
+    expect(m.lp.camino(base)).toBe("proveedor");
+  });
 });

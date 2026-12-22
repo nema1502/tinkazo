@@ -54,6 +54,11 @@ export interface DatosDelCamino {
   /** Eligió Ahora no hace menos de 30 días en este aparato. */
   ahoraNo: boolean;
   /**
+   * Con el piloto de la cuenta (#662), Ahora no tiene vuelta: Tu cuenta ofrece crear la llave a quien lo dijo (`seOfreceEnTuCuenta`).
+   * Sin el dato, como siempre: Ahora no vale sus 30 días también en Tu cuenta.
+   */
+  ahoraNoConVuelta?: boolean;
+  /**
    * El portero avisó que junta en una bolsa los sorteos de la persona y los de su cuenta del proveedor (#570): entonces la llave se
    * ofrece también a quien ya la activó o ya selló con ella, en Tu cuenta (`seOfreceEnTuCuenta`), sin que pierda nada. Sin el aviso,
    * como antes.
@@ -108,6 +113,9 @@ export function caminoDeSello(d: DatosDelCamino): Camino {
 export function seOfreceEnTuCuenta(d: DatosDelCamino): boolean {
   if (d.redDeLaLlave === null || !d.seOfreceAca || d.redDeLaPagina !== d.redDeLaLlave) return false;
   if (d.ingreso !== "google" || d.cuentaEnEsteAparato || !aparatoSirveParaLaLlave(d.aparato)) return false;
+  // Con el piloto, quien nunca la usó y dijo Ahora no a la oferta del toque (#694): Ahora no tiene vuelta, y es esta, fuera del momento
+  // del sorteo. Sin el piloto, como siempre.
+  if (d.ahoraNo && d.ahoraNoConVuelta === true && !d.cuentaDelProveedorActiva && !d.yaSello) return true;
   return (d.cuentaDelProveedorActiva || d.yaSello) && d.bolsaUnica === true;
 }
 

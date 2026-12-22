@@ -1230,7 +1230,14 @@ function sinCaminoPropio(opciones: OpcionesDeSellado): void {
     decirJuntoALaTecla(lineaDeLaPerdida(document.getElementById("btn-freeze")), en ? "en" : "es");
     return;
   }
-  lp.mostrarFallo("F3", { ...llaveDelSello.accionesSinLista($("btn-freeze")), sellar: () => void freeze(), otraForma: () => void freeze({ sinLlave: true } as OpcionesDeSellado) });
+  // Sellar de otra forma, acá, sigue por la cuenta del proveedor si sella con la sesión propia: con el piloto de la cuenta, la pantalla lo
+  // dice antes del toque (#694). Con la cuenta del proveedor ya abierta no se abre ninguna ventana nueva, y no lo dice.
+  lp.mostrarFallo("F3", {
+    ...llaveDelSello.accionesSinLista($("btn-freeze")),
+    sellar: () => void freeze(),
+    otraForma: () => void freeze({ sinLlave: true } as OpcionesDeSellado),
+    otraFormaConElProveedor: () => esSesionPropia(currentSession()),
+  });
 }
 
 /**
@@ -1573,7 +1580,7 @@ function seBajaParaGoogle(): boolean {
     }
     // Quien ya se sabe que no la recibe (un aparato que no sirve, Ahora no, la cuenta del proveedor activada, ya selló con ella)
     // sella enseguida, como antes.
-    return llaveTemprana.ofertaEnJuego(red, currentSession()?.address ?? null, almacen);
+    return llaveTemprana.ofertaEnJuego(red, currentSession()?.address ?? null, almacen, currentSession()?.label);
   } catch {
     return false;
   }

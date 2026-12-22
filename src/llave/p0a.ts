@@ -13,7 +13,8 @@
  */
 import { avisarError } from "../errores/aviso";
 import { montarIngreso, type FallaConSalida, type FallaDelIngreso, type FaseDelIngreso, type IngresoMontado, type OpcionesDelIngreso } from "./ingreso";
-import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import type { ClaveDeLaLlave } from "./textos";
+import { textoDeLaLlaveConPiloto } from "./piloto-bajado";
 
 /** El texto de cada falla. */
 export const CLAVE_DE_LA_FALLA: Readonly<Record<FallaDelIngreso, ClaveDeLaLlave>> = {
@@ -42,6 +43,8 @@ export interface OpcionesDeP0a extends Omit<OpcionesDelIngreso, "alFallar" | "al
   alCambiar?: (fase: FaseDelIngreso) => void;
   /** Sin la cabeza: cuando el armazón ya pone el título y la línea (`llP0aTitulo`, `llP0aLinea`). */
   sinCabeza?: boolean;
+  /** Si vale el piloto de la cuenta (#662): sus palabras (`textoDeLaLlaveConPiloto`). Sin esto, las de siempre. */
+  piloto?: () => boolean;
 }
 
 export interface P0aMontada {
@@ -63,7 +66,7 @@ const SE_PRUEBA_DE_NUEVO = new Set(["reintentar", "esperar"]);
 
 export function montarP0a(lugares: LugaresDeP0a, o: OpcionesDeP0a): P0aMontada {
   const doc = lugares.contenido.ownerDocument;
-  const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlave(clave, o.idioma());
+  const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlaveConPiloto(clave, o.idioma(), o.piloto?.() ?? false);
   const elemento = <K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase: string): HTMLElementTagNameMap[K] => {
     const el = doc.createElement(etiqueta);
     el.className = clase;

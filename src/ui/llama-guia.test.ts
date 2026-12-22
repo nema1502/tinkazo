@@ -163,6 +163,18 @@ describe("el festejo", () => {
   });
 });
 
+describe("si la ventana se cierra mientras la llama camina", () => {
+  it("no llega ni festeja: nada queda corriendo de una ventana que ya no está", () => {
+    acompanar(c(), paso2);
+    acompanar(c(), { pose: "festeja", linea: "Listo.", paso: 4, total: 4, avance: 1 });
+    const llama = llg();
+    c().remove();
+    vi.advanceTimersByTime(CAMINAR_MS);
+    expect(llama?.querySelector(".llg-papel")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("con menos movimiento", () => {
   beforeEach(() => {
     reducido = true;

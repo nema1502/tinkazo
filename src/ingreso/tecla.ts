@@ -12,6 +12,44 @@ import { teclaAntesDelToque, toqueDe, type AparatoDelMomento, type EstadoDelMome
 import { esClavePropia } from "./sesion-propia";
 import { ahoraNoVigente } from "../llave/sin-resolver";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
+import { ahoraNoDeHoy, pilotoDeLaCuenta } from "./piloto-cuenta";
+import type { ClaveDeLaCuenta } from "./textos-cuenta";
+
+/**
+ * Las palabras del piloto de la cuenta (#662) para la tecla y la línea junto a ella. Bajan aparte, solo con la marca: las pone el
+ * ingreso al bajar (`entrada.ts`, con `palabrasParaLaTecla` de `piloto-bajado.ts`), como pone las acciones. Así este archivo, que va en
+ * la entrada de la herramienta, no trae nada del piloto. Sin ellas, las de siempre.
+ */
+export interface PalabrasDelPiloto {
+  /** El texto de una clave de siempre: con la marca y lo del piloto ya bajado, el del piloto. */
+  texto(clave: ClaveDelIngreso, idioma: "es" | "en"): string;
+  /** El texto de una clave del piloto, o null si todavía no bajó. */
+  deLaCuenta(clave: ClaveDeLaCuenta, idioma: "es" | "en"): string | null;
+  /** Si lo del piloto ya bajó. */
+  listas(): boolean;
+  /** Lo pide, y `f` corre cuando llega (una vez). */
+  cuandoLleguen(f: () => void): void;
+}
+let palabras: PalabrasDelPiloto | null = null;
+
+export function ponerPalabrasDelPiloto(p: PalabrasDelPiloto): void {
+  palabras = p;
+}
+
+/**
+ * El texto de una clave de siempre, con las palabras del piloto si el ingreso las puso: lo usan también el pago del resultado, que no
+ * puede importar lo del piloto (sin la bandera, el armado lo borra entero).
+ */
+export const textoConPiloto = (clave: ClaveDelIngreso, idioma: "es" | "en"): string =>
+  palabras ? palabras.texto(clave, idioma) : textoDelIngreso(clave, idioma);
+
+/**
+ * Lo que se escribió con `textoConPiloto` antes de que lleguen las palabras del piloto: con la marca, `f` lo vuelve a escribir cuando
+ * llegan (una vez). Sin la marca, o con las palabras ya puestas, no hace nada. Para quien no puede importar lo del piloto (el pago).
+ */
+export function reescribirCuandoLleguen(f: () => void): void {
+  if (palabras && pilotoDeLaCuenta() && !palabras.listas()) palabras.cuandoLleguen(f);
+}
 
 /** La etiqueta de la sesión del ingreso propio en la página (`wallet-ui.ts`). */
 export const ETIQUETA_PROPIA = "Tinkazo";
@@ -47,6 +85,9 @@ export function tipoDelAparato(): TipoDelAparato {
   if (lecturas.tipo) return lecturas.tipo;
   return typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? "celular" : "compu";
 }
+
+/** Lo que se supo del aparato (`revisarAparato`, anotado por el ingreso): si guarda la llave, o "sin-mirar" hasta que se mire. */
+export const aparatoDelMomento = (): AparatoDelMomento => lecturas.aparato;
 
 /** Anota lo que se supo. Lo de una persona va con `de`. */
 export function anotarDelMomento(parcial: Partial<typeof lecturas>): void {
@@ -177,21 +218,38 @@ function ahoraNoEnElAparato(red: string, persona: string): boolean {
 }
 
 /**
+ * Con el piloto de la cuenta (#662): si dijo Ahora no a la llave hoy, en este aparato (`anotarAhoraNoDeHoy`). La tecla lo lleva al
+ * camino de siempre, sin llave, y la oferta vuelve mañana al abrir la herramienta.
+ */
+function ahoraNoDeHoyEnElAparato(red: string, persona: string): boolean {
+  try {
+    return ahoraNoDeHoy(red, persona, Date.now(), localStorage);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Lo que hacen los toques que no sellan. Las pone el ingreso cuando bajó. `abrir-de-siempre` no es de la tecla: abre la cuenta de siempre
  * de quien ya tenía cuenta con todas sus formas (Google o el correo), desde Mis sorteos y Tu cuenta. `ofrecer-proveedor` es el toque de
  * Elegir tu cuenta para sellar (#694): la ventana de la otra forma de sellar, que dice antes con qué cuenta se sigue. `ofrecer-campana`
  * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas.
  */
 type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana";
-const acciones: Partial<Record<AccionDeLaPagina, () => void>> = {};
+/**
+ * De dónde viene el toque: la tecla (o lo que la página ofrece sola), o la fila Crear llave de acceso de Tu cuenta. Con el piloto de la
+ * cuenta (#662), Ahora no en la oferta que abrió Tu cuenta solo cierra: la persona fue a crear su llave, no a sellar de otra forma.
+ */
+export type DesdeDondeSeToca = "tecla" | "tu-cuenta";
+const acciones: Partial<Record<AccionDeLaPagina, (desde?: DesdeDondeSeToca) => void>> = {};
 
 export function ponerAcciones(a: typeof acciones): void {
   Object.assign(acciones, a);
 }
 
 /** Hace una de esas acciones fuera de la tecla: Sellar de otra forma lleva a la cuenta del proveedor (`abrir-proveedor`). */
-export function hacerDeLaTecla(toque: AccionDeLaPagina): void {
-  acciones[toque]?.();
+export function hacerDeLaTecla(toque: AccionDeLaPagina, desde: DesdeDondeSeToca = "tecla"): void {
+  acciones[toque]?.(desde);
 }
 
 /** Si el ingreso propio vale en esta página: con la bandera (y la marca del piloto) y en la red de la llave. */
@@ -226,7 +284,11 @@ export function estadoDe(d: DatosDeLaTecla): EstadoDelMomento {
     aparato: lecturas.aparato,
     quedan: suyas ? lecturas.quedan : null,
     delMes: suyas && lecturas.delMes,
-    ahoraNo: (suyas && lecturas.ahoraNo) || (persona !== null && ahoraNoEnElAparato(d.red, persona)),
+    // Con el piloto de la cuenta (#662), vale el Ahora no de hoy y no el de los 30 días de antes: quien dijo Ahora no sigue sellando
+    // sin llave (Seguir sin llave), y mañana la tecla vuelve a Crear llave de acceso.
+    ahoraNo: pilotoDeLaCuenta()
+      ? persona !== null && ahoraNoDeHoyEnElAparato(d.red, persona)
+      : (suyas && lecturas.ahoraNo) || (persona !== null && ahoraNoEnElAparato(d.red, persona)),
     redCaida: lecturas.redCaida,
     leida: suyas && (lecturas.leida || lecturas.sinAntes),
     fallo: persona !== null && lecturas.fallo === persona,
@@ -253,6 +315,9 @@ const TEXTO: Readonly<Partial<Record<TeclaDelMomento, ClaveDelIngreso>>> = {
   reintentar: "inProbar",
 };
 
+/** Con el piloto y sus palabras todavía bajando: cómo reescribir cada tecla cuando lleguen, con lo último que se pintó en ella. */
+const alLlegarLasPalabras = new WeakMap<HTMLElement, () => void>();
+
 /**
  * Escribe la tecla. Entrar la escribe la página (Entrar para sellar, con su `aria-disabled`): acá solo las demás. Devuelve si la
  * escribió.
@@ -268,9 +333,26 @@ export function pintarLaTecla(btn: HTMLElement, tecla: TeclaDelMomento | null, i
   }
   const antes = btn.dataset.momento;
   btn.dataset.momento = tecla;
-  btn.textContent = textoDelIngreso(clave, idioma);
+  // Con el piloto de la cuenta (#662), sus palabras: Crear llave de acceso, Seguir sin llave (donde no se puede guardar una o si hoy
+  // dijo Ahora no), Entrando a tu cuenta… y las demás sin aparato, preparar, retomar ni elegir tu cuenta.
+  // Sus palabras bajan aparte, solo con la marca (`piloto-bajado.ts`): hasta que llegan, las de siempre, y al llegar se reescribe.
+  btn.textContent = textoConPiloto(clave, idioma);
+  if (palabras && pilotoDeLaCuenta() && !palabras.listas()) {
+    // Un solo aviso por tecla, aunque se repinte muchas veces mientras bajan: al llegar escribe lo último que se pintó.
+    const yaEspera = alLlegarLasPalabras.has(btn);
+    alLlegarLasPalabras.set(btn, () => {
+      if (btn.dataset.momento === tecla) btn.textContent = textoConPiloto(clave, idioma);
+    });
+    if (!yaEspera) {
+      palabras.cuandoLleguen(() => {
+        const reescribir = alLlegarLasPalabras.get(btn);
+        alLlegarLasPalabras.delete(btn);
+        reescribir?.();
+      });
+    }
+  }
   // Quien no ve la tecla también se entera de que dejó de sellar y por qué: se dice una vez, al cambiar.
-  if (antes !== tecla && tecla === "reintentar") anunciar(textoDelIngreso("inNoLeimos", idioma));
+  if (antes !== tecla && tecla === "reintentar") anunciar(textoConPiloto("inNoLeimos", idioma));
   return true;
 }
 
@@ -300,11 +382,35 @@ function describirLaTeclaCon(boton: HTMLElement, id: string, si: boolean): void 
   else boton.removeAttribute("aria-describedby");
 }
 
+/** Las claves del piloto de la cuenta (`textos-cuenta.ts`) empiezan con `cu`, y las del ingreso de siempre con `in`. */
+const esDelPiloto = (clave: ClaveDelIngreso | ClaveDeLaCuenta): clave is ClaveDeLaCuenta => clave.startsWith("cu");
+
+/**
+ * Lo que dice la línea junto a la tecla con una clave: con el piloto de la cuenta (#662), sus palabras. Una clave del piloto sin lo del
+ * piloto bajado todavía no tiene texto (null): la línea espera a que llegue.
+ */
+export function textoJuntoALaTecla(clave: ClaveDelIngreso | ClaveDeLaCuenta, idioma: "es" | "en"): string | null {
+  if (!esDelPiloto(clave)) return textoConPiloto(clave, idioma);
+  return palabras?.deLaCuenta(clave, idioma) ?? null;
+}
+
+/** Cuántas veces se escribió (o se sacó) la línea junto a la tecla: la que esperaba lo del piloto no pisa una más nueva. */
+let vecesDeLaLinea = 0;
+
 /**
  * Una línea debajo de la tecla, en el mismo lugar que la de la espera de la llave (`src/llave/espera.ts`), o ninguna con null. El toque
  * siguiente de la tecla la saca.
  */
-export function decirJuntoALaTecla(clave: ClaveDelIngreso | null, idioma: "es" | "en"): void {
+export function decirJuntoALaTecla(clave: ClaveDelIngreso | ClaveDeLaCuenta | null, idioma: "es" | "en"): void {
+  const vez = ++vecesDeLaLinea;
+  const texto = clave === null ? null : textoJuntoALaTecla(clave, idioma);
+  // Una clave del piloto antes de que bajen sus palabras: se escribe cuando llegan, si nadie escribió otra cosa mientras tanto.
+  if (clave !== null && texto === null) {
+    palabras?.cuandoLleguen(() => {
+      if (vez === vecesDeLaLinea) decirJuntoALaTecla(clave, idioma);
+    });
+    return;
+  }
   let linea = document.getElementById("llave-espera");
   const boton = document.getElementById("btn-freeze");
   if (clave === null) {
@@ -323,9 +429,24 @@ export function decirJuntoALaTecla(clave: ClaveDelIngreso | null, idioma: "es" |
     linea.style.display = "block";
     (boton.closest(".sellar-acciones") ?? boton).after(linea);
   }
-  linea.textContent = textoDelIngreso(clave, idioma);
+  linea.textContent = texto;
+  linea.dataset.clave = clave;
   describirLaTeclaCon(boton, "llave-espera", true);
   if (!laDiceElla) anunciar(linea.textContent);
+  // Con el piloto y sus palabras todavía bajando, dijo lo de siempre: al llegar se vuelve a escribir, sin anunciarla otra vez, si sigue ahí.
+  if (!esDelPiloto(clave)) {
+    reescribirCuandoLleguen(() => {
+      const l = document.getElementById("llave-espera");
+      const suya = l?.dataset.clave as ClaveDelIngreso | undefined;
+      if (l && suya && vez === vecesDeLaLinea) l.textContent = textoConPiloto(suya, idioma);
+    });
+  }
+}
+
+/** Saca la línea de junto a la tecla si todavía dice eso. Mira su clave y no su texto: las palabras cambian con el piloto y el idioma. */
+export function sacarDeJuntoALaTecla(clave: ClaveDelIngreso, idioma: "es" | "en"): void {
+  const linea = typeof document === "undefined" ? null : document.getElementById("llave-espera");
+  if (linea?.dataset.clave === clave) decirJuntoALaTecla(null, idioma);
 }
 
 /** Las líneas de la llave perdida (#608): la que ofrece prepararlo otra vez y la que solo dice que este aparato ya no sella. */
@@ -348,11 +469,12 @@ export function lineaDeLaPerdida(btn: HTMLElement | null): ClaveDelIngreso {
  */
 export function ajustarLaLineaDePerdida(llave: boolean, idioma: "es" | "en"): void {
   const linea = typeof document === "undefined" ? null : document.getElementById("llave-espera");
-  const texto = linea?.textContent ?? "";
-  if (!linea || !LINEAS_DE_LA_PERDIDA.some((k) => texto === textoDelIngreso(k, "es") || texto === textoDelIngreso(k, "en"))) return;
+  if (!linea || !LINEAS_DE_LA_PERDIDA.some((k) => linea.dataset.clave === k)) return;
   if (llave) return decirJuntoALaTecla(null, idioma);
-  const debe = textoDelIngreso(lineaDeLaPerdida(document.getElementById("btn-freeze")), idioma);
-  if (texto !== debe) linea.textContent = debe;
+  const clave = lineaDeLaPerdida(document.getElementById("btn-freeze"));
+  const debe = textoConPiloto(clave, idioma);
+  linea.dataset.clave = clave;
+  if (linea.textContent !== debe) linea.textContent = debe;
 }
 
 /**

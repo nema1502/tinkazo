@@ -39,6 +39,6 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(OTRO_SERVICIO, `modeSwitchFail espQrFallo jiErrRonda jiPNoSePudo jiPErrOtro standLlevarError monNoLeer canjeError eqSorteosNoLeidos eqPagosNoLeidos eqpErrGoogle cpoCmNoSalio`),
   // La noche completa a la vista (#667): no pudo leer la red, y sale solo con `?noche=1`, debajo de un veredicto que ya dijo lo suyo.
   ...con(OTRO_SERVICIO, `nocheSinMirar nocheTandaSinVerUna nocheTandaSinVer`),
-  ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),
-  ...con(RELECTURA, `inNoLeimos`),
+  ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail cuSinGoogleTitulo cuNoAbrioLaLlave`),
+  ...con(RELECTURA, `inNoLeimos cuNoEntramos`),
 };

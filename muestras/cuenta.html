@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Muestra del piloto de entrar y Tu cuenta</title>
+  </head>
+  <body>
+    <!--
+      Solo en la computadora de quien desarrolla: con pnpm dev, en /muestras/cuenta.html. El build del sitio no la incluye
+      (vite.config.ts no la nombra), así que nunca se publica. Arma las pantallas del piloto de entrar y Tu cuenta con el código de
+      verdad (src/llave/muestra-cuenta.ts). Parámetros: pantalla=A1|A1-falla|A2|A2-codigo|A4|A5|A6|A7|A11|A11-lista,
+      lang=es|en, theme=light|dark, aparato=celular|compu. No pide ninguna bandera en el entorno: cada pantalla prende el piloto por su
+      cuenta, también Tu cuenta.
+    -->
+    <main id="muestra" class="muestra"></main>
+    <script type="module" src="/src/llave/muestra-cuenta.ts"></script>
+  </body>
+</html>

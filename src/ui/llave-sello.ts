@@ -46,8 +46,10 @@ import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
 import { ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
+import { correoSinLlave } from "../ingreso/piloto-cuenta";
+import { ahoraNoALaLlave, ahoraNoConVuelta, sinOfertaPorElCorreo } from "./ahora-no-de-la-llave";
 import { clavePersona, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
-import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -472,6 +474,8 @@ export function accionesSinLista(volverA: HTMLElement | null): AccionesDeLaPagin
       ...(network.name === "mainnet" ? { pasarAPrueba: () => pasarAModo("testnet"), puedePasarAPrueba: () => puedeCambiarDeModo() } : {}),
       cerrarSesion: () => cerrarSesion(),
     },
+    // Con el piloto de la cuenta (#662), Ahora no solo cierra: la tecla se vuelve a pintar con lo que sigue.
+    alAhoraNo: () => repintarElBoton?.(),
   };
 }
 
@@ -480,6 +484,18 @@ function accionesDe(p: PaginaDelSello): AccionesDeLaPagina {
     ...accionesSinLista(document.getElementById("btn-freeze")),
     sellar: () => p.sellar(),
     otraForma: (o) => (o?.cupon ? cuponDesdeElSello(p) : p.sellar({ sinLlave: true })),
+    // Con el piloto de la cuenta (#662), Ahora no en la oferta que abrió un toque de Sellar: el toque no se pierde, y sigue por el camino de
+    // siempre, como sin el piloto. Cerrarla con Escape no es elegir sellar. La sesión propia sin la llave no tiene con qué sellar: la tecla
+    // dice lo que sigue, y su toque abre la otra forma, que dice antes con qué cuenta (#694).
+    alAhoraNo: (o) => {
+      const propia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA;
+      if (o?.conEscape || propia) repintarElBoton?.();
+      else p.sellar({ sinLlave: true });
+    },
+    // Con el ingreso propio, Sellar de otra forma sigue por la cuenta del proveedor (`sinCaminoPropio` de freeze.ts): la pantalla lo dice.
+    // Detrás del literal de la bandera: sin ella, el armado no trae nada del ingreso.
+    otraFormaConElProveedor: () =>
+      (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA,
   };
 }
 
@@ -594,7 +610,10 @@ function datosDelCamino(datos: DatosDeLaPagina, aparato: Aparato | null = cache.
     aparato,
     cuentaDelProveedorActiva: datos.cuentaDelProveedorActiva,
     yaSello: datos.yaSello,
-    ahoraNo: ahoraNoVigente(red, Date.now(), persona(), almacenDelNavegador()),
+    // Con el piloto de la cuenta (#662), el Ahora no de hoy, que es el que anota: el camino ya no pide la llave y no se ofrece con calma.
+    // Quien entró con el correo, con el piloto, tampoco recibe la oferta: su toque no espera la llave (`sinOfertaPorElCorreo`).
+    ahoraNo: ahoraNoALaLlave(red, Date.now(), persona(), almacenDelNavegador()) || sinOfertaPorElCorreo(currentSession()?.label),
+    ahoraNoConVuelta: ahoraNoConVuelta(),
     bolsaUnica: datos.bolsaUnica === true,
     unionPendiente: !conLaUnionHecha && unionPendiente(red, persona(), almacenDelNavegador()),
     unidaPorLaBolsa: unidaPorLaBolsa(red, persona(), almacenDelNavegador()),
@@ -819,6 +838,8 @@ function ofrecerConCalma(lp: LlaveDeLaPagina, btn: HTMLButtonElement): void {
   const red = network.name === "mainnet" ? "mainnet" : "testnet";
   const quieta = (): boolean => !selloEnCurso && !enElMomento() && !seEstaArmandoLaLista() && !document.querySelector(".modal-back") && !porElProveedor(red);
   if (quien === null || ofrecidoConCalma?.has(quien) || !quieta()) return;
+  // Con el piloto de la cuenta (#662), quien entró con el correo no ve la llave: la llave pide Google.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && correoSinLlave(currentSession()?.label)) return;
   // Con la portada a la vista no se ofrece: espera a que se abra la herramienta, y ahí la tecla se vuelve a pintar.
   if (document.body.dataset.vista !== "app") return repintarAlAbrirLaHerramienta();
   (ofrecidoConCalma ??= new Set()).add(quien);
@@ -831,7 +852,7 @@ function ofrecerConCalma(lp: LlaveDeLaPagina, btn: HTMLButtonElement): void {
       repintarElBoton?.();
       btn.focus();
     };
-    lp.abrirAparato({ ...accionesSinLista(btn), sellar: volver, alQuedarListo: volver });
+    lp.abrirAparato({ ...accionesSinLista(btn), sellar: volver, alQuedarListo: volver, alAhoraNo: volver });
   }, 0);
 }
 
@@ -1710,7 +1731,9 @@ export function llaveEnElPanel(cuerpo: HTMLElement): void {
   if (!lp) return;
   if (!lp.cuentaDeEsteAparato()) {
     const datos = datosDeLaPagina();
-    if (datos && cache.aparato && seOfreceEnTuCuenta(datosDelCamino(datos))) ofrecerEnElPanel(cuerpo, lp, cache.aparato);
+    // Con el piloto de la cuenta (#662), y solo en un armado con el ingreso propio, quien entró con el correo no ve la llave.
+    const sinLlave = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && correoSinLlave(currentSession()?.label);
+    if (datos && cache.aparato && seOfreceEnTuCuenta(datosDelCamino(datos)) && !sinLlave) ofrecerEnElPanel(cuerpo, lp, cache.aparato);
     return;
   }
   const lugar = document.createElement("div");
@@ -1743,7 +1766,8 @@ function ofrecerEnElPanel(cuerpo: HTMLElement, lp: LlaveDeLaPagina, aparato: Apa
       seccion.remove();
       return;
     }
-    lp.abrirAparato({ ...accionesSinLista(boton), sinLista: true });
+    // Desde Tu cuenta: Ahora no solo cierra, sin anotar nada (#694).
+    lp.abrirAparato({ ...accionesSinLista(boton), sinLista: true, soloCerrarAlAhoraNo: true });
   });
   seccion.append(boton);
   ponerEnElPanel(cuerpo, seccion);

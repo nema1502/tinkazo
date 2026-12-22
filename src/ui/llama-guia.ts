@@ -253,7 +253,10 @@ export function acompanar(contenedor: HTMLElement, a: Acompanamiento | null): vo
   montada.el.classList.add("llg-camina");
   dibujar(montada, "anima");
   montada.el.dataset.pose = "anima";
-  montada.caminar = setTimeout(() => llegar(montada, quieta()), CAMINAR_MS);
+  montada.caminar = setTimeout(() => {
+    // La ventana se cerró mientras caminaba: no hay a dónde llegar ni nada que festejar.
+    if (montada.el.isConnected) llegar(montada, quieta());
+  }, CAMINAR_MS);
 }
 
 /**

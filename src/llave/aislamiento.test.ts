@@ -104,9 +104,13 @@ describe("solo la herramienta alcanza la llave", () => {
     // la página de participar (así su trozo no cambia con la llave prendida). Viaja en el trozo del módulo, pero en el camino
     // del sello no se baja ni se ejecuta (lo prueba el describe de abajo).
     const conImport = sinPruebas.filter((f) => /\bimport\s*\(/.test(sinComentarios(leer(f)).replace(/typeof import\(/g, "")));
-    expect(conImport.map(rel)).toEqual(["src/llave/carga.ts", "src/llave/ingreso.ts"]);
+    // Y lo del piloto de la cuenta (#662): sus textos, sus vistas y la llama, que el módulo baja aparte solo con la marca
+    // (`piloto-bajado.ts`), también desde adentro de la carpeta.
+    expect(conImport.map(rel)).toEqual(["src/llave/carga.ts", "src/llave/ingreso.ts", "src/llave/piloto-bajado.ts"]);
     const deIngreso = sinComentarios(leer(join(carpeta, "ingreso.ts")));
     expect([...deIngreso.matchAll(/(?<!typeof\s+)\bimport\s*\(\s*"([^"]+)"/g)].map((m) => m[1])).toEqual(["../campana/google"]);
+    const delPiloto = sinComentarios(leer(join(carpeta, "piloto-bajado.ts")));
+    expect([...delPiloto.matchAll(/(?<!typeof\s+)\bimport\s*\(\s*"([^"]+)"/g)].map((m) => m[1])).toEqual(["./piezas-del-piloto"]);
     const carga = sinComentarios(leer(join(carpeta, "carga.ts")));
     expect(carga).toMatch(/if \(import\.meta\.env\.VITE_LLAVE === "1"\) return import\("\.\/modulo-principal"\);\s*if \(import\.meta\.env\.VITE_LLAVE === "prueba"\) return import\("\.\/modulo-de-prueba"\);\s*return null;/);
     expect([...carga.matchAll(/(?<!typeof\s+)\bimport\s*\(\s*"([^"]+)"/g)].map((m) => m[1])).toEqual(["./modulo-principal", "./modulo-de-prueba"]);

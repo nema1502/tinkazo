@@ -17,6 +17,11 @@
  *
  * La lista cerrada, la espera y el resultado se miran en el modo libre (sin cuenta y sin sellar en ninguna cadena), con el
  * número público de verdad: hace falta internet. Con --sin-red se miran solo las pantallas de antes de sellar.
+ *
+ * Las pantallas del piloto de entrar y Tu cuenta (#662) se miran en su muestra, que sirve `pnpm dev` y no viaja en el sitio:
+ * con --cuenta http://localhost:5173 se suman la ventana de entrar con Google (y su fallo), el correo en la misma ventana (sus dos
+ * pasos), las cuatro pantallas de la llave de acceso (la oferta, primero Google, guardando y Listo) y Tu cuenta con la fila de la
+ * llave, con y sin ella. Con --solo-cuenta se miran solo esas.
  */
 import { launch, sleep } from "./lib/browser.mjs";
 import { TOPES, resumir, sonda } from "./lib/palabras-a-la-vista.mjs";
@@ -31,6 +36,14 @@ const idiomas = arg("idiomas", "es,en").split(",");
 const temas = arg("temas", "claro,oscuro").split(",");
 const detalle = args.includes("--detalle");
 const sinRed = args.includes("--sin-red");
+const CUENTA = arg("cuenta", "").replace(/\/$/, "");
+const soloCuenta = args.includes("--solo-cuenta");
+if (soloCuenta && !CUENTA) {
+  console.error("--solo-cuenta pide --cuenta con la dirección de pnpm dev (por ejemplo http://localhost:5173).");
+  process.exit(2);
+}
+/** Las pantallas del piloto de entrar y Tu cuenta, en su muestra (`muestras/cuenta.html`). */
+const PANTALLAS_DE_LA_CUENTA = ["A1", "A1-falla", "A1-app", "A2", "A2-codigo", "A3", "A3-sin", "A4", "A5", "A6", "A7", "A11", "A11-lista"];
 const VISTAS = { celular: [390, 844, true], "celular-chico": [360, 640, true], tablet: [768, 1024, true], compu: [1440, 900, false], laptop: [1280, 720, false] };
 const vistas = arg("vistas", "celular,laptop").split(",");
 const desconocida = vistas.find((v) => !VISTAS[v]);
@@ -78,6 +91,27 @@ try {
         };
         const escribir = (page, texto) => page.eval(`(() => { const t = document.getElementById('ta'); t.value = ${JSON.stringify(texto)}; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
         const clic = (page, sel) => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error('falta ${sel}'); e.click(); return true; })()`);
+
+        if (CUENTA) {
+          for (const pantalla of PANTALLAS_DE_LA_CUENTA) {
+            // La página se cierra siempre, y una muestra que no se arma es una falla de esa pantalla, no una caída del auditor.
+            const page = await browser.open("about:blank");
+            try {
+              await page.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile, screenWidth: w, screenHeight: h });
+              if (mobile) await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }).catch(() => {});
+              await page.send("Page.navigate", { url: `${CUENTA}/muestras/cuenta.html?pantalla=${pantalla}&lang=${lang}&theme=${tema === "oscuro" ? "dark" : "light"}` });
+              if (!(await page.waitFor("window.listo === true", 60000)).ok) {
+                fallas++;
+                console.log(`  MAL no se armó la muestra de cuenta, ${pantalla}`);
+                continue;
+              }
+              await medir(page, `cuenta, ${pantalla}`, TOPES.demas, quien);
+            } finally {
+              await page.send("Page.close").catch(() => {});
+            }
+          }
+          if (soloCuenta) continue;
+        }
 
         let page = await abrir("/?red=prueba#sortear");
         await medir(page, "ficha vacía", TOPES.fichaVacia, quien);
@@ -188,5 +222,5 @@ try {
 }
 console.log(`\n${filas.length} pantallas medidas, ${fallas ? `${fallas} con algo para recortar` : "todas en su tope"}.`);
 // Lo que este medidor no abre: que el verde no se lea como si lo cubriera.
-console.log("No mide: la ficha con la cuenta lista (los sorteos que quedan, Ya entraste, proteger la cuenta), el sello que falla, el aviso de la red, la ventana de entrar con Google y el pliegue Qué se guarda de Mis sorteos.");
+console.log(`No mide: la ficha con la cuenta lista (los sorteos que quedan, Ya entraste, proteger la cuenta), el sello que falla, el aviso de la red${CUENTA ? "" : ", la ventana de entrar con Google y las pantallas de la llave (con --cuenta sí)"} y el pliegue Qué se guarda de Mis sorteos.`);
 process.exit(fallas ? 1 : 0);

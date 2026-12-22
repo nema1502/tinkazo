@@ -80,6 +80,14 @@ describe("la vista de cada pantalla", () => {
       expect(segundo.principal, fallo).toEqual({ accion: "otra-forma", texto: "Sellar de otra forma" });
       expect(segundo.secundario, fallo).toEqual({ accion: "probar-de-nuevo", texto: "Probar de nuevo" });
     }
+    // Al guardar la llave, cancelar el aviso del sistema (F1) nunca pasa a Sellar de otra forma: Probar de nuevo, y Ahora no que cierra.
+    for (const repetido of [false, true])
+      for (const piloto of [false, true])
+        for (const l of IDIOMAS) {
+          const v = vistaDe({ p: "fallo", fallo: "F1", repetido, sinLista: true }, l, "compu", piloto);
+          expect(v.principal?.accion, `${l} ${repetido} ${piloto}`).toBe("probar-de-nuevo");
+          expect(v.secundario, `${l} ${repetido} ${piloto}`).toEqual({ accion: "cerrar", texto: l === "es" ? "Ahora no" : "Not now" });
+        }
     // Los que ya ofrecen otra cosa no cambian.
     for (const fallo of TODOS.filter((f) => !FALLOS[f].alSegundoOtraForma)) expect(principalDelFallo(fallo, true), fallo).toBe(FALLOS[fallo].principal);
   });

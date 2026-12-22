@@ -75,6 +75,35 @@ describe("pagar un premio con la sesión del ingreso propio", () => {
     expect(abrir).toHaveBeenCalledTimes(1);
   });
 
+  it("con la marca del piloto de la cuenta, la línea y su botón dicen lo de siempre hasta que llegan sus palabras, y al llegar se reescriben", async () => {
+    const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("../ingreso/piloto-cuenta");
+    sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+    try {
+      const tecla = await import("../ingreso/tecla");
+      const { textoDelIngreso } = await import("../ingreso/textos");
+      const avisos: Array<() => void> = [];
+      let listas = false;
+      tecla.ponerPalabrasDelPiloto({
+        texto: (clave, idioma) => (listas ? `piloto ${clave}` : textoDelIngreso(clave, idioma)),
+        deLaCuenta: () => null,
+        listas: () => listas,
+        cuandoLleguen: (f) => void avisos.push(f),
+      });
+      tecla.ponerAcciones({ "abrir-proveedor": () => undefined });
+      (await import("./pagos-resultado")).mostrarPagosDelResultado();
+      const aviso = document.querySelector('[data-pagos="sesion-propia"]');
+      expect(aviso?.textContent).toContain(textoDelIngreso("inPagarConTuCuenta", "es"));
+      expect(avisos.length).toBeGreaterThan(0);
+      listas = true;
+      for (const f of avisos.splice(0)) f();
+      const ahora = document.querySelector('[data-pagos="sesion-propia"]');
+      expect(ahora?.firstChild?.textContent).toBe("piloto inPagarConTuCuenta");
+      expect(ahora?.querySelector("button")?.textContent).toBe("piloto inAbrirTuCuenta");
+    } finally {
+      sessionStorage.clear();
+    }
+  });
+
   it("los pagos hechos con su cuenta de antes cuentan como suyos", async () => {
     (await import("./pagos-resultado")).mostrarPagosDelResultado();
     expect([...(h.montado?.pagadoras ?? [])]).toContain(G_DE_ANTES);

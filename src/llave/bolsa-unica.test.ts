@@ -60,6 +60,24 @@ describe("la llave se ofrece a todos solo con la bolsa única", () => {
     expect(seOfreceEnTuCuenta({ ...base, yaSello: false, cuentaDelProveedorActiva: false, bolsaUnica: true })).toBe(false);
   });
 
+  it("con el piloto, quien nunca usó la cuenta del proveedor y dijo Ahora no puede crear su llave desde Tu cuenta, con aviso o sin él (#694)", () => {
+    const nuevo = { ...base, cuentaDelProveedorActiva: false, yaSello: false, ahoraNoConVuelta: true };
+    for (const bolsaUnica of [undefined, false, true]) {
+      const d = bolsaUnica === undefined ? nuevo : { ...nuevo, bolsaUnica };
+      expect(seOfreceEnTuCuenta({ ...d, ahoraNo: true })).toBe(true);
+      // Sin el piloto, como en main: el Ahora no de los 30 días no tiene vuelta en Tu cuenta.
+      expect(seOfreceEnTuCuenta({ ...d, ahoraNo: true, ahoraNoConVuelta: false })).toBe(false);
+      const comoEnMain: DatosDelCamino = { ...d };
+      delete comoEnMain.ahoraNoConVuelta;
+      expect(seOfreceEnTuCuenta({ ...comoEnMain, ahoraNo: true })).toBe(false);
+      // En el toque sigue por el camino de siempre: la vuelta está en Tu cuenta, nunca entre el toque y el sorteo.
+      expect(caminoDeSello({ ...d, ahoraNo: true })).toBe("proveedor");
+    }
+    // Quien ya la usa y no tiene el aviso sigue como antes: sus sorteos están en esa cuenta.
+    expect(seOfreceEnTuCuenta({ ...base, ahoraNo: true })).toBe(false);
+    expect(seOfreceEnTuCuenta({ ...nuevo, ahoraNo: true, ingreso: "correo" })).toBe(false);
+  });
+
   it("en el toque de Sellar sigue por el camino de siempre, con el aviso o sin él: entre el toque y el sorteo no aparece nada nuevo", () => {
     for (const bolsaUnica of [undefined, false, true]) {
       const d = bolsaUnica === undefined ? base : { ...base, bolsaUnica };

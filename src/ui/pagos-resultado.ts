@@ -14,8 +14,7 @@ import { crearLectorDePagos } from "../stellar/pagos-red";
 import { hayCuentas, montarGanadores, type FilaPagable, type ManejadorDePagar } from "./panel-ganadores";
 import { pagarPremioEn } from "./pagar-premio";
 import { currentSession } from "./wallet-ui";
-import { esSesionPropia, hacerDeLaTecla } from "../ingreso/tecla";
-import { textoDelIngreso } from "../ingreso/textos";
+import { esSesionPropia, hacerDeLaTecla, reescribirCuandoLleguen, textoConPiloto } from "../ingreso/tecla";
 import { loDeAntes } from "../ingreso/las-de-antes";
 import { esLaRetomadaParaPagar, hayLaQuePaga, retomarLaQuePaga, volverALaPropia } from "./cuenta-que-paga";
 
@@ -202,9 +201,11 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
     seguir.className = "ghost mini";
     seguir.addEventListener("click", alTocar);
     aviso.append(texto, " ", seguir);
+    // Con la marca del piloto y sus palabras todavía bajando, dice lo de siempre y se vuelve a escribir al llegar.
+    reescribirCuandoLleguen(reescribir);
     return escribir(aviso, () => {
-      texto.data = textoDelIngreso("inPagarConTuCuenta", idioma());
-      seguir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma());
+      texto.data = textoConPiloto("inPagarConTuCuenta", idioma());
+      seguir.textContent = textoConPiloto("inAbrirTuCuenta", idioma());
     });
   };
 
@@ -292,7 +293,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
     p.setAttribute("role", "status");
     const texto = document.createTextNode("");
     p.append(texto);
-    return escribir(p, () => (texto.data = textoDelIngreso(clave, idioma())));
+    return escribir(p, () => (texto.data = textoConPiloto(clave, idioma())));
   };
   /** La retoma en curso, o lo que llega primero: la cuenta (o null) o el tope. */
   const conTope = (p: Promise<string | null>): Promise<string | null | "tope"> =>
@@ -398,7 +399,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
         const probar = document.createElement("button");
         probar.type = "button";
         probar.className = "mini";
-        escribir(probar, () => (probar.textContent = textoDelIngreso("inProbar", idioma())));
+        escribir(probar, () => (probar.textContent = textoConPiloto("inProbar", idioma())));
         probar.addEventListener("click", () => {
           tardando.delete(cajaDeLaFila);
           cajaDeLaFila.replaceChildren();
@@ -407,7 +408,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
         const elegir = document.createElement("button");
         elegir.type = "button";
         elegir.className = "ghost mini";
-        escribir(elegir, () => (elegir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma())));
+        escribir(elegir, () => (elegir.textContent = textoConPiloto("inAbrirTuCuenta", idioma())));
         elegir.addEventListener("click", abrirLaCuenta);
         aviso.append(" ", probar, " ", elegir);
         cajaDeLaFila.replaceChildren(aviso);

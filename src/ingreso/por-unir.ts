@@ -13,7 +13,7 @@
 import { esDe, esMarca, marcaPara } from "../llave/dueno";
 import { esClavePropia } from "./sesion-propia";
 import { hacerDeLaTecla } from "./tecla";
-import { textoDelIngreso } from "./textos";
+import { reescribirAlBajar, textoConPiloto } from "./piloto-bajado";
 
 /** Dónde se anota, por red, quién tiene cuentas de antes por unir. */
 export const claveDePorUnir = (red: string): string => `tinkazo.ingreso.por-unir.${red}`;
@@ -63,12 +63,12 @@ export function pintarPorUnir(o: { red: string; persona: string | null; idioma: 
   const linea = document.createElement("p");
   linea.id = id;
   linea.className = o.antesDe?.classList.contains("con-sesion") ? "note hist-otro-modo con-sesion" : "note hist-otro-modo";
-  linea.textContent = `${textoDelIngreso("inPorUnir", o.idioma)} `;
+  linea.textContent = `${textoConPiloto("inPorUnir", o.idioma)} `;
   const boton = document.createElement("button");
   boton.type = "button";
   boton.className = "mini ghost";
   boton.dataset.porUnir = "1";
-  boton.textContent = textoDelIngreso("inAbrirLaDeAntes", o.idioma);
+  boton.textContent = textoConPiloto("inAbrirLaDeAntes", o.idioma);
   boton.addEventListener("click", () => {
     o.alAbrir?.();
     // Esa cuenta pudo ser de Google o de correo: la ventana de siempre, con todas sus formas.
@@ -77,6 +77,10 @@ export function pintarPorUnir(o: { red: string; persona: string | null; idioma: 
   linea.append(boton);
   if (o.antesDe) o.antesDe.before(linea);
   else lugar.append(linea);
+  // Con la marca del piloto y lo suyo todavía bajando, dice lo de siempre y se vuelve a pintar al llegar, si sigue a la vista.
+  reescribirAlBajar(() => {
+    if (linea.isConnected) pintarPorUnir(o);
+  });
 }
 
 function almacenDelNavegador(): Pick<Storage, "getItem"> | null {

@@ -4,7 +4,7 @@
  * - `VITE_INGRESO_PROPIO` vacía, `0` o `false` la apaga. `piloto` y `1` la prenden. Cualquier otro valor frena el armado.
  * - Prendida pide la llave de quien organiza (`VITE_LLAVE` en `1` o `prueba`) y el identificador de Google
  *   (`VITE_GOOGLE_CLIENT_ID`): sin ellos no hay con qué entrar ni con qué sellar.
- * - Apagada, ningún trozo trae un módulo de `src/ingreso/`: el sitio es el de siempre.
+ * - Apagada, ningún trozo trae un módulo de `src/ingreso/` ni del piloto de la cuenta en la llave: el sitio es el de siempre.
  * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/ingreso/`.
  *
  * Ningún mensaje escribe el valor de una variable.
@@ -37,3 +37,9 @@ const rutaNormal = (id: string): string => id.replace(/\\/g, "/").replace(/\?.*$
 
 /** Un módulo de la carpeta del ingreso propio. */
 export const esModuloDelIngreso = (id: string): boolean => /\/src\/ingreso\/[^/]+$/.test(rutaNormal(id));
+
+/**
+ * Un módulo del piloto de la cuenta (#662) que vive en la carpeta de la llave: lo que baja con `src/llave/piezas-del-piloto.ts`. El piloto
+ * pide el ingreso propio, así que apagado ningún trozo lo trae: ni siquiera uno que nadie pide.
+ */
+export const esModuloDelPilotoDeLaLlave = (id: string): boolean => /\/src\/llave\/(?:piezas-del-piloto|textos-cuenta|vista-cuenta|pantalla-cuenta)\.(?:ts|css)$/.test(rutaNormal(id));

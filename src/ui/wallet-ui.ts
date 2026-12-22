@@ -393,6 +393,22 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
     // El correo es del proveedor: va donde está su llave, como en la ventana de siempre.
     hayCorreo: () => hasPollarKey(network.name),
     oscuro: () => document.documentElement.dataset.theme === "dark" || (document.documentElement.dataset.theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches),
+    // Con el piloto de la cuenta (#662): el correo en la misma ventana de entrar, con los mismos dos pasos que la ventana de siempre.
+    correo: {
+      mandar: async (mail: string) => {
+        const { pollarWallet } = await import("../stellar/wallet-pollar");
+        await pollarWallet.sendEmailCode(mail);
+      },
+      entrar: async (codigo: string, cerrar: () => void, fondo: HTMLElement) => {
+        const w = await lite();
+        const { pollarWallet } = await import("../stellar/wallet-pollar");
+        const address = await pollarWallet.verifyEmailCode(codigo);
+        await afterConnect(w, pollarWallet, address, "google", fondo, cerrar, true);
+      },
+      // Como en la ventana de siempre: cada intento suelta la salida anterior, y un fallo la suma si no hay internet.
+      alIntentar: (err: HTMLElement) => soltarSalida(err),
+      alFallar: (err: HTMLElement, e: unknown, paso: "enviar" | "verificar", cerrar: () => void) => void sumarSalidaAlError(err, e, paso, cerrar),
+    },
   };
 }
 /**

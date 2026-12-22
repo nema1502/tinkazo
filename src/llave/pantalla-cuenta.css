@@ -1,0 +1,38 @@
+/* Las ofertas de la llave con el piloto de la cuenta (#662): viaja con el módulo de la llave, como la llama que acompaña. */
+
+/* La llama va arriba del título, con su camino de dos paradas. El paso (Paso 2 de 2) queda para el lector de pantalla y el globo no
+   repite la línea, que ya está debajo del título. */
+.ll-cuenta .llg { width: 100%; max-width: 320px; margin: 0 0 8px; }
+.ll-cuenta .llg-paso {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.ll-cuenta .llg-globo { display: none; }
+/* La nota de P0a (Así cuidamos tus sorteos oficiales) no suma: la línea de la pantalla ya dice por qué Google. */
+.ll-cuenta .ll-cuida { display: none; }
+
+/* El ícono de la llave de acceso en Crear, del color de la letra. */
+.ll-cuenta .cl-principal { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.ll-cuenta .cl-principal .ll-icono-llave { flex: none; width: 1.15em; height: 1.15em; }
+
+/* Escondida mientras guarda (la x de Guardando tu llave): la raíz tiene display:flex en la hoja del sitio, que le gana al [hidden] del
+   navegador. Sin esto la pantalla seguiría tapando todo con lo de atrás ya suelto. */
+.cuenta-lista.ll-aparato[hidden] { display: none !important; }
+
+/* La x de Guardando tu llave: solo esconde la pantalla. A la derecha de la barra, con su blanco de toque. */
+.ll-aparato .ll-esconder {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0;
+  border: 2px solid var(--ink); background: var(--card); color: var(--ink); cursor: pointer;
+}
+.ll-aparato .ll-esconder svg { width: 22px; height: 22px; }
+.ll-aparato .ll-esconder:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* Ahora no, con el piloto: un botón con borde, no un texto subrayado. */
+.ll-cuenta .ll-secundario {
+  width: 100%; min-height: 48px; padding: 8px 18px; border: 2px solid var(--ink); background: var(--card); color: var(--ink);
+  font: inherit; font-size: 18px; font-weight: 800; text-decoration: none; cursor: pointer;
+}
+.ll-cuenta .ll-secundario:hover { text-decoration: none; }
+/* Con la x a la vista, en un celular angosto la barra deja solo la llama de la marca: así la x entra sin salirse de la pantalla. */
+@media (max-width: 479px) {
+  .ll-aparato .cl-barra:has(.ll-esconder:not([hidden])) .cl-nombre { display: none; }
+}

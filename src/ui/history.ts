@@ -939,14 +939,20 @@ async function porteroNoCubre(error: unknown): Promise<boolean> {
  * Guardarlo ahora lo guarda. Solo detrás del literal de `VITE_INGRESO_PROPIO`.
  */
 async function ofrecerLaCuentaDeAntes(boton: HTMLButtonElement): Promise<void> {
-  const [{ textoDelIngreso }, { hacerDeLaTecla }] = await Promise.all([import("../ingreso/textos"), import("../ingreso/tecla")]);
+  // Con el piloto de la cuenta (#662), sin hablar de la cuenta de siempre (`textoConPiloto`). Sin la marca no baja nada del piloto.
+  const [{ textoConPiloto, reescribirAlBajar }, { hacerDeLaTecla }] = await Promise.all([import("../ingreso/piloto-bajado"), import("../ingreso/tecla")]);
   const idioma = getLang() === "en" ? "en" : "es";
-  const nota = notaDeGrabar(boton, textoDelIngreso("inGuardarConLaDeAntes", idioma), false);
+  const nota = notaDeGrabar(boton, textoConPiloto("inGuardarConLaDeAntes", idioma), false);
   const abrir = document.createElement("button");
   abrir.type = "button";
   abrir.className = "ghost mini";
   abrir.dataset.grabarCuentaDeAntes = "1";
-  abrir.textContent = textoDelIngreso("inAbrirLaDeAntes", idioma);
+  abrir.textContent = textoConPiloto("inAbrirLaDeAntes", idioma);
+  // Con la marca y lo del piloto todavía bajando, dice lo de siempre y se vuelve a escribir al llegar, como la línea del premio.
+  reescribirAlBajar(() => {
+    if (nota.isConnected) nota.textContent = textoConPiloto("inGuardarConLaDeAntes", idioma);
+    if (abrir.isConnected) abrir.textContent = textoConPiloto("inAbrirLaDeAntes", idioma);
+  });
   // Esa cuenta pudo ser de Google o de correo: la ventana de siempre, con todas sus formas.
   abrir.addEventListener("click", () => hacerDeLaTecla("abrir-de-siempre"));
   nota.insertAdjacentElement("afterend", abrir);

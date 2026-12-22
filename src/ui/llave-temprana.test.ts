@@ -38,6 +38,46 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+describe("con el piloto de la cuenta (#662), el Ahora no de hoy", () => {
+  it("la oferta ya no está en juego para esa persona: el toque no espera la llave", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    // Solo la fecha, fija al mediodía: la medianoche nunca cae entre anotar y leer. Los temporizadores de `calma` siguen siendo los de verdad.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 20, 12, 0, 0));
+    try {
+      const { CLAVE_DEL_PILOTO_DE_LA_CUENTA, anotarAhoraNoDeHoy } = await import("../ingreso/piloto-cuenta");
+      sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+      anotarAhoraNoDeHoy("mainnet", "GAAA", Date.now(), localStorage);
+      const m = await temprana();
+      expect(m.ofertaEnJuego("mainnet", "GAAA", localStorage)).toBe(false);
+      // La de otra persona de este navegador no cuenta.
+      expect(m.ofertaEnJuego("mainnet", "GBBB", localStorage)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      sessionStorage.clear();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("quien entró con el correo nunca recibe la oferta: su toque de Sellar no espera la llave", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const { CLAVE_DEL_PILOTO_DE_LA_CUENTA } = await import("../ingreso/piloto-cuenta");
+      sessionStorage.setItem(CLAVE_DEL_PILOTO_DE_LA_CUENTA, "1");
+      const m = await temprana();
+      expect(m.ofertaEnJuego("mainnet", "GAAA", localStorage, "Email")).toBe(false);
+      // Con Google, la oferta sigue en juego.
+      expect(m.ofertaEnJuego("mainnet", "GAAA", localStorage, "Google")).toBe(true);
+      // Sin el piloto, como en main: el correo no cambia nada.
+      sessionStorage.clear();
+      expect(m.ofertaEnJuego("mainnet", "GAAA", localStorage, "Email")).toBe(true);
+    } finally {
+      sessionStorage.clear();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("si la oferta de preparar el aparato sigue en juego, en Oficial", () => {
   it("con una cuenta de la que no se sabe nada, sí: el toque espera", async () => {
     const m = await temprana();
