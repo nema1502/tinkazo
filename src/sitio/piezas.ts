@@ -8,6 +8,7 @@
 import { clave, type Clave } from "../personajes/clave";
 import { LUGAR, medidas } from "../personajes/figuras";
 import { figuraSvg, LADO_DE_POSE } from "../personajes/svg";
+import { TONOS_GANA } from "../personajes/tonos";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { premioSvg } from "../premios-vivos/svg";
 
@@ -85,12 +86,12 @@ export function gente(filas: readonly number[], clase = ""): string {
 
 /**
  * Las figuras grandes de más abajo en la portada, que ya pesa lo de la herramienta: van en su archivo y bajan al acercarse. El armado
- * las escribe en `/figuras/` (`vite.config.ts`, `caraNueva`), con sus colores adentro, que son los de `piezas.css`.
+ * las escribe en `/figuras/` (`vite.config.ts`, `caraNueva`), con sus colores adentro.
  */
 export const FIGURAS_APARTE: Readonly<Record<string, readonly [quien: string, oro: boolean]>> = { "nora-gana.svg": ["Nora Flores", true], "rosa.svg": ["Rosa Poma", false] };
 export function figuraAparte(archivo: string): string {
-  const [quien, oro] = FIGURAS_APARTE[archivo] ?? ["", false], tonos = { principal: "#f6efe2", medio: "#bda98b", sombra: "#f6efe2", detalle: "#171126", borde: "#171126" };
-  return figuraSvg(clave(quien), "grande", oro ? "gana" : { sube: 1 }, oro ? { ...tonos, principal: "#ffd24d", medio: "#dd9a22", sombra: "#ffd24d" } : tonos);
+  const [quien, oro] = FIGURAS_APARTE[archivo] ?? ["", false];
+  return figuraSvg(clave(quien), "grande", oro ? "gana" : { sube: 1 }, { ...TONOS_GANA.oscuro, oro, brillo: undefined });
 }
 
 /** Alguien en grande, con los dos brazos arriba y lo suyo entre las manos. `oro` es de quien ganó y de nadie más. `aparte`, su archivo. */
