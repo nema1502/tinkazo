@@ -6,7 +6,7 @@ import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { conElEnlaceAlBlog } from "../blog/en-el-build";
 import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "../cuenta-en-terminos";
 import { T } from "../i18n";
-import { paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
+import { laHojaPrimero, paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
 import { cuadritos, figuraAparte, FIGURAS_APARTE } from "./piezas";
 import { conElEntorno, problemasDelSitioNuevo, sitioNuevoEnElArmado, type Entorno } from "./prendido";
 import { PT, textosPt } from "../idiomas/pt";
@@ -233,6 +233,13 @@ describe("cómo se prende", () => {
     const laTraian = siguen.filter((f) => [...leer(deHoy(f)).querySelectorAll("script[src]")].some((s) => llega(resolve(`.${s.getAttribute("src") ?? ""}`))));
     expect(conHoja).toEqual(laTraian);
     expect(conHoja).not.toContain("escucha.html");
+  });
+
+  it("en una página de siempre la hoja de la herramienta va primero, así la propia la sigue corrigiendo", () => {
+    const hoja = (n: string): string => `<link rel="stylesheet" crossorigin href="/assets/${n}.css">`, cabeza = (...h: string[]): string => `<head>${h.map(hoja).join("")}</head>`;
+    const orden = (html: string): string[] => [...leer(html).querySelectorAll("link")].map((l) => l.getAttribute("href") ?? "");
+    expect(orden(laHojaPrimero(cabeza("pagina-a1", "marca-b2", "styles-c_3-x", "iconos-d4")))).toEqual(["/assets/styles-c_3-x.css", "/assets/pagina-a1.css", "/assets/marca-b2.css", "/assets/iconos-d4.css"]);
+    for (const igual of [cabeza("styles-c3", "marca-b2"), cabeza("base-a1"), "<head></head>"]) expect(laHojaPrimero(igual)).toBe(igual);
   });
 
   it("un texto pierde su flecha solo en las páginas nuevas: en las demás se lee igual antes y después de cargar", () => {

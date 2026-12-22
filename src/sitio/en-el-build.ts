@@ -119,3 +119,12 @@ ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 const SIN_LA_HOJA = ["escucha.html"];
 /** Una página que sigue como siempre: pide ella misma la hoja que antes venía con el código, si la traía. */
 export const paginaDeSiempre = (html: string, archivo = ""): string => (SIN_LA_HOJA.includes(archivo) ? html : html.replace("</head>", `${hoja("/src/styles.css")}\n</head>`));
+/**
+ * Esa hoja, delante de las demás en la página ya armada. Pedida desde el HTML, Vite la deja al final, y así le ganaba a la hoja propia de
+ * cada página, que va después y la corrige.
+ */
+export function laHojaPrimero(html: string): string {
+  const hojas = html.match(/<link rel="stylesheet"[^>]*>/g) ?? [], suya = hojas.find((h) => /\/styles-[\w-]+\.css"/.test(h)), primera = hojas[0];
+  if (!suya || !primera || suya === primera) return html;
+  return html.replace(suya, "").replace(primera, () => `${suya}\n  ${primera}`);
+}

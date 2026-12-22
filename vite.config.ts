@@ -234,6 +234,12 @@ function caraNueva(): Plugin[] {
     // El blog se escribe en su propio paso (`blog`), después del de abajo: recién ahí se le puede dar la hoja que ya no viene con el código.
     transformIndexHtml: { order: "pre", handler: (html, ctx) => (prendido && idiomaDelBlog(__dirname, ctx.filename) ? caraDelSitio().then((c) => c.paginaDeSiempre(html)) : html) },
   }, {
+    name: "tinkazo:la-hoja-primero",
+    transformIndexHtml: {
+      order: "post",
+      handler: (html, ctx) => (prendido && !/<body class="sitio /.test(html) && basename(ctx.filename) !== "index.html" ? caraDelSitio().then((c) => c.laHojaPrimero(html)) : html),
+    },
+  }, {
     name: "tinkazo:cara-nueva",
     enforce: "pre",
     config(_config, { mode }) {
