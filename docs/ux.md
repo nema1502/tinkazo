@@ -415,13 +415,36 @@ Quien organiza probó el sorteo y no entendió la fila de la espera que decía "
 | "Nadie elige" (`.espera-nadie`) | Se esconde en la sala, porque el pie ya lo dice. Queda en el celular de quien mira |
 | Caja de la espera en la página | "Todavía nadie sabe quién gana", después "Ya casi" y al final "Ya se puede sortear." Nada en amarillo: ese color es de quien gana |
 | Celular de quien mira | Calcomanía "En vivo" con un punto que late (quieto con menos movimiento). Se esconde solo la explicación de que no se maneja desde ahí. Al terminar el punto se va, y también el premio que se sorteaba. Con el enlace roto no hay calcomanía |
-| Leyenda del QR | "Escaneá y miralo en tu celular", más grande para leerse desde el fondo |
+| Leyenda del QR | "Miralo en tu celular", a la vista y más grande para leerse desde el fondo. Desde el 22 de diciembre de 2026 el QR mide un tercio del alto de la pantalla y es el de todo el evento (más abajo) |
 | Número del sorteo, al pie de la sala | "Sorteo #291", sin pedir que lo anoten |
 | "Mostrar la espera en grande" y "Mostrar en grande" | Sin cambio |
 
 Un orden de turnos y un Amigo secreto no tienen quién gane: su pie con sello y la línea "Nadie elige" siguen diciendo lo de antes ("18 en la lista, sellada: ya nadie la puede cambiar." y "Nadie puede elegir el número: tampoco quien organiza."), que no habla de ganar.
 
 Lo que deja de verse se esconde por CSS o deja de pintarse, y ninguna clave sale del diccionario. La fila de números vuelve con `?numeros=1` (y `?numeros=0` la apaga aunque el interruptor esté prendido): para mirarla, no para el evento.
+
+## Un enlace para todo el evento (22 de diciembre de 2026)
+
+Quien mira entra una vez y se queda. El enlace nace con la lista, antes de sortear, y sirve hasta el último premio (`src/juntos/`, y D-33 en [architecture.md](architecture.md)).
+
+| Momento | En la sala | En el celular de quien mira |
+|---|---|---|
+| Antes de sortear | Que lo vean en su celular, al lado de la lista: el QR tan grande como entre y Mandar al grupo, que abre el menú del teléfono o WhatsApp con el mensaje escrito. La lista en grande lleva el mismo enlace | Quedate acá, qué se sortea, cuánta gente hay y ¿Estás en la lista? |
+| La espera | El mismo QR, de un tercio del alto de la pantalla, con su frase. Si el enlace tarda más de dos segundos y medio sale el de ese sorteo, y ese QR ya no cambia: hay gente escaneándolo. El del evento va en el sorteo que sigue | La misma espera |
+| Cada premio | Siguiente premio, como siempre | El mismo juego, solo, medio segundo detrás. Nunca muestra quién ganó antes que la sala |
+| Entre premio y premio | Nada nuevo | Lo que salió, y cuántos faltan |
+| Al final | Nada nuevo | Lo que salió, Compartir y Comprobarlo, hasta que aparece solo el sorteo que sigue |
+
+- **¿Estás en la lista?** Se busca escribiendo, nunca bajando por la lista, y se puede saltear con Solo quiero mirar. Queda guardado solo en ese celular, y se olvida cuando termina el en vivo o a las doce horas. Se pregunta antes de que se cierre la lista y con el resultado a la vista, nunca en la cuenta ni en el show. Quien estaba escribiendo cuando se cerró la lista lo termina. Si sale su nombre, el celular festeja y dice Acercate a quien organiza: no lleva botón de reclamar ni código, porque cualquiera puede elegir cualquier nombre. Con dos personas que se llaman igual, lo dice.
+- **El celular nace callado**, con un botón para prender el sonido: en una sala con parlante, cien teléfonos medio segundo detrás son un eco.
+- **La pantalla no se apaga** mientras puede pasar algo. Sin novedades en media hora, se deja apagar.
+- **Si se corta internet** lo dice arriba, sin tapar nada, y al volver está donde está la sala. Si la página de la sala se recarga o se apaga a mitad de un sorteo, dice que se cortó, no muestra quién ganaba y no pregunta nada nuevo.
+- **La página de la sala tiene que quedar abierta**: es la que marca la hora. Lo dice donde se manda el enlace.
+- **Si los celulares van atrasados** (sin internet un rato, o el servicio pide esperar), o si el enlace que se mandó quedó viejo porque la página estuvo cerrada más de seis horas, la invitación lo dice y su botón, al lado de la lista, lleva una marca. Donde no hay nada que seguir (un Amigo secreto, una lista cerrada sin sello) el botón no está, y si igual se abre dice que se mira en la pantalla grande, con la lista en grande a un toque, sin culpar a la conexión. En la espera y en el show no aparece nada.
+- **El QR del resultado no arma un enlace nuevo.** Si el del evento ya está y al día, muestra ese. Si no, el de este sorteo, que abre en el acto y trae lo que salió aunque la sala se haya quedado sin internet.
+- **Terminar el en vivo.** Con el enlace ya abierto, la misma pantalla que lo manda deja terminarlo, en dos toques: el QR deja de abrir y se borran las copias de la lista. Sin tocar nada pasa solo a las doce horas del último sorteo. Los celulares dicen que terminó y lo que salió queda a la vista. Quien abre el enlace de otro día, que ya no puede cambiar, también lee que terminó, con un botón para ir a la página.
+
+En una campaña de empresa, en un Amigo secreto, en la demo, en el ensayo y en el stand no hay enlace del evento.
 
 ## El resultado y las pantallas sueltas (20 de noviembre de 2026)
 
