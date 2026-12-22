@@ -5,12 +5,17 @@ import type { Nivel3D } from "../../games/tres/calidad";
  * Cuándo la vitrina muestra el juego en 3D y cuándo se queda con su imagen (#626). Puro, para probarlo.
  *
  * El 3D de la vitrina es un gusto, no hace falta para elegir: ante la duda queda la imagen, que ya está a la vista. Es más
- * exigente que el show (`permite3D`): con la conexión lenta no lo baja ni aunque el juego ya esté en el aparato, y tampoco va
- * con movimiento reducido, con la batería baja ni en los aparatos que abren el show en el nivel bajo.
+ * exigente que el show, que va en 3D en todo aparato con WebGL (`permite3D`): acá no se baja con la conexión lenta ni con
+ * ahorro de datos, y tampoco va con movimiento reducido, con la batería baja ni en los aparatos que abren el show en la calidad
+ * baja o en la mínima.
  *
  * Solo lee: nunca anota que el 3D no alcanzó (`CLAVE_SIN_3D`). Lo que no alcanza en la vitrina no le saca el 3D al show.
  */
 export interface AparatoDeLaVitrina extends Entorno3D {
+  /** Se pidió gastar menos datos. */
+  ahorroDeDatos: boolean;
+  /** Lo que el navegador dice de la conexión (`4g`, `3g`), o null si no lo dice. */
+  conexion: string | null;
   /** Se pidió menos movimiento. */
   reducido: boolean;
   /** Con qué nivel abriría el show en este aparato (`nivelInicial3D`). */
@@ -34,11 +39,10 @@ export type PorQueLaImagen = "juego" | "movimiento" | "aparato" | "bateria" | "c
 export function porQueLaImagen(e: AparatoDeLaVitrina, j: JuegoDeLaVitrina): PorQueLaImagen | null {
   if (!j.conLargada || !quiere3D({ motor: e.motor, ofrecido: j.ofrecido })) return "juego";
   if (e.reducido) return "movimiento";
-  const aPedido = e.motor === "3d";
-  if (!permite3D({ ...e, yaBajado: false, ...(aPedido ? { software: false, sin3D: false } : {}) })) return "aparato";
-  if (aPedido) return null;
+  if (!permite3D(e) || e.ahorroDeDatos || (e.conexion !== null && e.conexion !== "4g")) return "aparato";
+  if (e.motor === "3d") return null;
   if (e.bateriaBaja) return "bateria";
-  return e.nivel === "baja" ? "calidad" : null;
+  return e.nivel === "baja" || e.nivel === "minima" ? "calidad" : null;
 }
 
 /** Menos de una quinta parte y sin enchufar. Si el navegador no lo dice, no es baja. */

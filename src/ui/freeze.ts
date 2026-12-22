@@ -3048,13 +3048,12 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
   if (names.length > WHEEL_MAX) {
     // La ruleta es el único juego con tope. Los demás aguantan doscientos. El
     // reemplazo automático es el primer juego del selector que encaja para esa
-    // cantidad (sección 8.1). La tómbola ya no está en el selector, así que no
-    // puede ser el reemplazo: queda solo para más de doscientos, donde ningún
-    // juego encaja y no tiene botón. (Iba a la carrera el 16 de octubre, que
-    // pone ocho en pista.)
+    // cantidad (sección 8.1). Con más de doscientos no encaja ninguno, y va el
+    // que lo cuenta igual en 3D (`playableGame`). Hasta el pedido 773 era la
+    // tómbola, que se dibuja en dos dimensiones y no tiene botón.
     $<HTMLButtonElement>("g-wheel").disabled = true;
     $("wheel-cap").style.display = "block";
-    if (app.game === "wheel") setGame(recomendar(names.length, premiosElegidos(names.length)).games.find((r) => r.fits === true)?.game ?? "tombola");
+    if (app.game === "wheel") setGame(recomendar(names.length, premiosElegidos(names.length)).games.find((r) => r.fits === true)?.game ?? juegoQueSeJuega("wheel", names.length, premiosElegidos(names.length)));
   }
   pintarJuego();
   startCountdown();

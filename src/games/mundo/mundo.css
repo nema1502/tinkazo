@@ -1,0 +1,69 @@
+/*
+ * El mundo del juego sin WebGL (`vista.ts`). Lo ven los navegadores que menos pueden: solo se mueven transform y opacity, el
+ * fondo está quieto y lo que se mueve siempre va a saltitos (`steps`), que además es como se mueve un dibujo de cuadritos.
+ */
+.mundo-show { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: linear-gradient(#2a1745, #171126 62%, #0f0b19); color: #f6efe2; }
+.mundo-show.mundo-dia { background: linear-gradient(#ffd9a0, #ffeccb 62%, #e6c08a); color: #1d1729; }
+.mundo-fondo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
+.mundo-piso { position: absolute; inset: 0; background: linear-gradient(rgba(23, 17, 38, 0) 25%, rgba(23, 17, 38, 0.5) 78%, rgba(23, 17, 38, 0.85)); transition: opacity 0.5s; }
+.mundo-dia .mundo-piso { background: linear-gradient(rgba(255, 246, 230, 0) 30%, rgba(74, 44, 30, 0.42) 78%, rgba(48, 28, 24, 0.72)); }
+.mundo-gente { position: absolute; inset: 0; }
+.mundo-p { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform 0.65s cubic-bezier(0.3, 1.25, 0.5, 1); }
+.mundo-cuerpo { position: absolute; left: 0; bottom: 0; transform: translateX(-50%); transform-origin: 50% 100%; animation: mundo-respira 2.4s steps(1) infinite; }
+/* El estadio estira todo lienzo a la pantalla entera (`.stadium canvas`): los de las personas miden lo suyo. */
+.stadium .mundo-show .mundo-fig { position: static; inset: auto; width: 100%; height: 100%; display: block; }
+.mundo-sombra { position: absolute; left: -34px; bottom: -7px; width: 68px; height: 15px; border-radius: 50%; background: rgba(0, 0, 0, 0.45); }
+.mundo-nombre { position: absolute; left: 0; top: 7px; transform: translateX(-50%); padding: 2px 7px 3px; border-radius: 7px; background: rgba(23, 17, 38, 0.9); color: #f6efe2; font-family: system-ui, sans-serif; font-weight: 800; line-height: 1.06; text-align: center; white-space: pre; }
+.mundo-entra { animation: mundo-entra 0.45s ease-out both; }
+.mundo-duda .mundo-cuerpo { animation: mundo-duda 0.14s linear infinite; }
+.mundo-va .mundo-cuerpo { animation: mundo-salta 0.5s ease-in-out infinite; }
+.mundo-va .mundo-nombre { background: #f6efe2; color: #171126; }
+.mundo-sale { pointer-events: none; }
+.mundo-sale .mundo-cuerpo { animation: mundo-sale 0.65s ease-in both; }
+.mundo-sale .mundo-nombre { animation: mundo-apaga 0.65s ease-in both; }
+.mundo-sale .mundo-sombra { opacity: 0; }
+.mundo-cuenta { position: absolute; left: max(18px, env(safe-area-inset-left, 0px)); top: 84px; display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px; border-radius: 12px; background: rgba(23, 17, 38, 0.9); color: #f6efe2; font-weight: 900; font-size: clamp(17px, 2.7vh, 40px); }
+.mundo-cuenta b { color: #ffd24d; font-size: 1.35em; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.mundo-callada { opacity: 0; transition: opacity 0.25s; }
+/* La palabra que la sala grita junta: clara con borde de tinta, porque el amarillo es solo de quien gana. Va en el lugar del
+   relator, que en ese momento calla: así nunca tapa a una persona ni su nombre. */
+.mundo-palabra { position: absolute; left: 3%; right: 3%; bottom: 22px; z-index: 3000; text-align: center; color: #f6efe2; font-weight: 900; line-height: 1.04; letter-spacing: 0.02em; font-size: clamp(34px, min(9.6vh, 11vw), 104px); text-wrap: balance; overflow-wrap: anywhere; paint-order: stroke fill; transform-origin: 50% 100%; -webkit-text-stroke: 0.2em #171126; animation: mundo-palabra 1.3s ease-out both; }
+
+/* Un celular girado: el contador va en la barra de arriba, al lado del logo. Lo mismo mira `pantallaDelMundo`. */
+@media (max-height: 519px) {
+  .mundo-cuenta { top: 17px; left: 74px; }
+}
+
+/* Quien ganó. El cartel ya dice quién: el relator se lo sigue diciendo al lector de pantalla y no lo tapa. */
+.stadium.mundo-corona .commentary { opacity: 0; }
+.mundo-gano .mundo-gente, .mundo-gano .mundo-cuenta { opacity: 0; transition: opacity 0.18s; }
+.mundo-gano .mundo-piso { background: rgba(15, 10, 28, 0.78); }
+.mundo-rayos { position: absolute; left: 50%; top: 44%; width: 130vmax; height: 130vmax; margin: -65vmax 0 0 -65vmax; background: repeating-conic-gradient(rgba(255, 210, 77, 0.2) 0 9deg, transparent 9deg 20deg); -webkit-mask-image: radial-gradient(#000 12%, transparent 69%); mask-image: radial-gradient(#000 12%, transparent 69%); animation: mundo-gira 40s steps(200) infinite; }
+.mundo-podio { position: absolute; left: 0; right: 0; top: 76px; bottom: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.mundo-figuras { display: flex; justify-content: center; align-items: flex-end; animation: mundo-golpe 0.55s cubic-bezier(0.2, 1.7, 0.4, 1) both; transform-origin: 50% 100%; }
+.stadium .mundo-show .mundo-figuras .mundo-fig { flex: none; animation: mundo-salta 0.62s ease-in-out infinite; }
+.mundo-figuras .mundo-fig:nth-child(even) { animation-delay: -0.31s; }
+.mundo-cartel { position: relative; max-width: min(92vw, 1500px); margin-top: -6px; padding: 12px clamp(20px, 3.4vw, 60px) 18px; border-radius: 16px; background: #ffd24d; color: #171126; box-shadow: 0 9px 0 #b57a12, 0 24px 50px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; align-items: center; text-align: center; animation: mundo-golpe 0.5s 0.08s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.mundo-gana { font-weight: 900; letter-spacing: 0.04em; font-size: clamp(20px, 4.4vh, 56px); }
+.mundo-ganador { font-weight: 900; line-height: 1.02; font-size: clamp(30px, min(9vh, 9vw), 110px); overflow-wrap: anywhere; text-wrap: balance; }
+.mundo-uno-de-varios { font-weight: 900; line-height: 1.14; font-size: clamp(22px, min(5vh, 6vw), 60px); overflow-wrap: anywhere; }
+.mundo-mas { font-weight: 900; font-size: clamp(20px, 3.4vh, 44px); }
+.mundo-papel { position: absolute; inset: 0; pointer-events: none; }
+.mundo-papel i { position: absolute; top: -24px; width: 10px; height: 17px; background: #ff5fae; animation: mundo-cae 2.6s linear infinite; }
+.mundo-papel i[data-color="1"] { background: #ffd24d; }
+.mundo-papel i[data-color="2"] { background: #1fc7b4; }
+.mundo-papel i[data-color="3"] { background: #9a7bff; }
+.mundo-papel i[data-color="4"] { background: #ff9440; }
+
+@keyframes mundo-respira { 0%, 100% { transform: translateX(-50%); } 45% { transform: translateX(-50%) scale(1.012, 1.035); } }
+@keyframes mundo-entra { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mundo-duda { 0%, 100% { transform: translateX(-54%) rotate(-2.4deg); } 50% { transform: translateX(-46%) rotate(2.4deg); } }
+@keyframes mundo-salta { 0%, 100% { transform: translate(var(--mundo-medio, -50%), 0) scale(1.03, 0.97); } 50% { transform: translate(var(--mundo-medio, -50%), -9%) scale(0.98, 1.03); } }
+.mundo-figuras { --mundo-medio: 0; }
+@keyframes mundo-sale { 0% { transform: translate(-50%, 0); opacity: 1; } 30% { transform: translate(-50%, -14%); opacity: 1; } 100% { transform: translate(-50%, 70%) scale(0.8); opacity: 0; } }
+@keyframes mundo-apaga { to { opacity: 0; } }
+@keyframes mundo-palabra { 0% { transform: scale(0.5); opacity: 0; } 12% { transform: scale(1.12); opacity: 1; } 22%, 82% { transform: scale(1); opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+@keyframes mundo-gira { to { transform: rotate(1turn); } }
+@keyframes mundo-golpe { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes mundo-cae { from { transform: translateY(0) rotate(0); } to { transform: translateY(108vh) rotate(3turn); } }

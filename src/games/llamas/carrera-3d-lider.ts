@@ -1,3 +1,4 @@
+import { resalte } from "../cara";
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh,
   MeshBasicMaterial, MeshLambertMaterial, RingGeometry, Scene, SphereGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Vector3,
@@ -55,7 +56,8 @@ export interface Lider3D {
   destruir(): void;
 }
 
-const ORO = 0xffc629;
+// Con la cara nueva del show va en claro: el amarillo es solo de quien ganó.
+const ORO = resalte();
 const smooth = (k: number): number => {
   const x = Math.max(0, Math.min(1, k));
   return x * x * (3 - 2 * x);
