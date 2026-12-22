@@ -2,7 +2,7 @@
 
 Es lo que hace falta para comprobar un evento del contrato v3 años después, sin preguntarle nada a Tinkazo. La especificación manda: qué tiene que llevar está en [protocolo-v3.md](protocolo-v3.md), §13.1, y cómo se comprueba, en §13.2. Acá está cómo se escribe, qué contesta quien lo comprueba y cuánto pesa.
 
-El código está en `src/recibo-v3`. No usa la red ni ninguna pantalla: recibe el recibo y lo que se pudo mirar afuera, y devuelve un resultado. Todavía no lo usa ninguna página, porque no hay un contrato v3 oficial en ninguna red.
+El código está en `src/recibo-v3`. No usa la red ni ninguna pantalla: recibe el recibo y lo que se pudo mirar afuera, y devuelve un resultado. Todavía no lo usa ninguna página. Desde el 22 de diciembre de 2026 hay un contrato v3 oficial en la red de prueba, y el recibo de una noche jugada en él da verde: está en `scripts/lib/noche-v3/recibo-de-una-noche.json`, y cómo se armó, en [deployments.md](deployments.md#la-noche-en-la-red-de-prueba).
 
 ## Cómo se escribe
 
