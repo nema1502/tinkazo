@@ -103,6 +103,14 @@
  *   Una página de lectura entera, en inglés y celular:
  *     {"nombre":"seguridad-en-390","ruta":"/seguridad.html","ancho":390,"alto":844,"idioma":"en","paginaEntera":true,"esperar":"main"}
  *
+ *   Las cinco pantallas del celular de una campaña, con la demostración (nunca con una campaña de verdad: `?demo=campana` no
+ *   necesita sala ni cuenta y no graba nada). Entrada, adentro, lista (la inscripción todavía no abrió), cerrada y ganaste:
+ *     {"nombre":"campana-1-entrada","ruta":"/participar.html?demo=campana","ancho":390,"alto":844,"tema":"light","idioma":"es","esperar":"#cmp-saber .primary"}
+ *     {"nombre":"campana-2-adentro","ruta":"/participar.html?demo=campana&estado=adentro","ancho":390,"alto":844,"tema":"light","idioma":"es","esperar":"#cmp-adentro:not([hidden])"}
+ *     {"nombre":"campana-3-lista","ruta":"/participar.html?demo=campana&estado=lista","ancho":390,"alto":844,"tema":"light","idioma":"es","esperar":"#cmp-estado","pausaMs":1200}
+ *     {"nombre":"campana-4-cerrada","ruta":"/participar.html?demo=campana&estado=cerrada","ancho":390,"alto":844,"tema":"light","idioma":"es","esperar":"#cmp-estado","pausaMs":1200}
+ *     {"nombre":"campana-5-ganaste","ruta":"/participar.html?demo=campana&estado=ganaste","ancho":390,"alto":844,"tema":"light","idioma":"es","esperar":"#cmp-estado .primary","pausaMs":1500}
+ *
  * Una lista propia con muchos nombres no llega a la espera con pasos: sellarla pide una cuenta.
  * Para ver la espera o el show con muchas personas sirve la demostración con ?n=, como arriba, o la
  * escena fija: "/?pose=wheel&n=150".

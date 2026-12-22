@@ -114,11 +114,9 @@ export const MAXIMO_DE_GANAN = 10;
 export const MAXIMO_DEL_NOMBRE = 40;
 export const MAXIMO_DEL_LUGAR = 60;
 /**
- * El tope del premio en mano en el armador: 60 unidades de UTF-16 (un emoji cuenta dos), como lo mide la sala publicada hoy, con
- * un corte que no parte un emoji (`cortarElPremio`). El sitio se publica al unir y la sala nueva se despliega a mano, después: la
- * sala nueva y el lector del sitio aceptan 60 puntos de código, así que lo que arma el sitio entra en las dos. Este tope sube a 60
- * puntos de código en un pedido aparte, cuando la sala nueva esté desplegada, junto con el del firmador
- * (`UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY` en `src/sala/validar-campana.ts`). Lo cuenta `workers/sala/README.md`, El premio en mano.
+ * El tope del premio en mano en el armador: 60 letras, que son 60 puntos de código (un emoji cuenta uno), como lo mide la sala
+ * (`MAX_PREMIO_EN_MANO` en `workers/sala/src/campana.ts`). El corte no parte un emoji (`cortarElPremio`). El firmador mide lo
+ * mismo, con la sala (`src/sala/validar-campana.ts`).
  */
 export const MAXIMO_DEL_PREMIO_EN_MANO = 60;
 export const MAXIMO_DEL_PEDIDO = 120;
@@ -127,13 +125,13 @@ export const COLORES_EN_ORDEN: readonly ColorDeCampana[] = ["rojo", "naranja", "
 
 /**
  * El premio en mano cortado al tope del armador, sin partir un emoji ni dejar media bandera: lo usan el campo, el borrador y el
- * archivo que se abre. Cuenta unidades de UTF-16 mientras la sala desplegada sea la de antes (`MAXIMO_DEL_PREMIO_EN_MANO`). Un
+ * archivo que se abre. Cuenta puntos de código (`MAXIMO_DEL_PREMIO_EN_MANO`). Un
  * premio sin nada que se vea queda vacío, así lo ve igual toda comprobación de que falta el premio (trim() no saca el braille ni
  * el U+FE0F). Se mira después de cortar: un texto con muchos invisibles adelante y algo escrito pasado el tope queda, ya
  * cortado, con solo invisibles.
  */
 export function cortarElPremio(texto: string): string {
-  const cortado = cortarSinPartirEmoji(texto, MAXIMO_DEL_PREMIO_EN_MANO, true);
+  const cortado = cortarSinPartirEmoji(texto, MAXIMO_DEL_PREMIO_EN_MANO);
   return sinNadaQueSeVea(cortado) ? "" : cortado;
 }
 

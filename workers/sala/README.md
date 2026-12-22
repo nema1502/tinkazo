@@ -377,15 +377,11 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 - **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 puntos de código (un emoji cuenta uno),
   de una sola línea y sin caracteres invisibles. Para lo que se firma por primera vez (el firmador, el armador y la activación al pagar)
   tiene que tener además algo que se vea y ninguna mitad suelta de un emoji; al leer una campaña ya firmada con la regla anterior (hasta
-  60 unidades de UTF-16, con algo escrito) se acepta como antes. La sala publicada antes de esta regla mide 60 unidades de UTF-16 (un
-  emoji cuenta dos) y contesta `400 forma` con el campo `premio_en_mano` a un premio más largo, también al activar. El sitio se publica
-  al unir el pedido y esta sala se publica a mano, después. Por eso, mientras tanto, el armador del sitio y el firmador cuentan como la
-  sala de antes: 60 unidades de UTF-16. El armador corta ahí sin partir un emoji (`MAXIMO_DEL_PREMIO_EN_MANO` en
-  `src/campana/crear/estado.ts`), y el firmador no firma un premio más largo (`UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY` en
-  `src/sala/validar-campana.ts`), así un archivo armado a mano no queda firmado para fallar recién al crear la sala el día del evento.
-  Todo lo que arma o firma el sitio entra en las dos salas. Los dos topes suben juntos a 60 puntos de código, en el mismo pedido aparte,
-  cuando esta sala esté publicada (orden 1 de En qué orden se publican el sitio y la sala): el día que sube el del armador sube también
-  el del firmador. Para el premio en mano el orden no da lo mismo: ninguno de los dos sube antes de publicar esta sala. Solo vale con
+  60 unidades de UTF-16, con algo escrito) se acepta como antes. El armador corta a 60 puntos de código sin partir un emoji
+  (`MAXIMO_DEL_PREMIO_EN_MANO` en `src/campana/crear/estado.ts`) y el firmador mide lo mismo con esta sala, así lo que arma o firma el
+  sitio entra en la sala. Esta sala cuenta puntos de código desde su publicación del 13 de diciembre de 2026: una sala anterior mide 60
+  unidades de UTF-16 (un emoji cuenta dos) y contesta `400 forma` con el campo `premio_en_mano` a un premio con emojis que pase de 30,
+  también al activar. No se vuelve a una sala anterior sin bajar antes los dos topes. Solo vale con
   `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
