@@ -4,14 +4,16 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * La guardia cubre la herramienta de quien organiza y el código compartido con `participar.html` en las
- * carpetas vigiladas. Lee como texto los archivos de esos caminos, sin sus comentarios ni
+ * La guardia cubre la herramienta de quien organiza y la página del celular de quien se anota (`src/participar.ts`,
+ * `src/campana/` y lo que comparten las dos). Lee como texto los archivos de esos caminos, sin sus comentarios ni
  * sus cadenas, y falla si vuelve a aparecer `Object.hasOwn`, `.at(`, `replaceAll(` o `AbortSignal.timeout`.
  *
  * Límite aceptado: `.at(` también marca un método propio que se llame `at` (por ejemplo `crown.at(t)` en `src/games/`).
  * Si un archivo vigilado llega a tener uno, se renombra el método: no se agrega una excepción.
  *
- * El recorrido mira carpetas enteras, no un archivo por archivo: un archivo nuevo queda cubierto solo.
+ * El recorrido mira carpetas enteras, no un archivo por archivo: un archivo nuevo queda cubierto solo. Lo que no mira: los
+ * juegos y sus sonidos, la llave del aparato (`src/llave/`), los archivos sueltos de `src/` que no están en `SUELTOS` y las
+ * librerías de `node_modules`. Desde qué navegador anda cada página, con las librerías contadas, está en `docs/architecture.md`.
  */
 
 const SRC = fileURLToPath(new URL(".", import.meta.url));
@@ -37,8 +39,8 @@ const PROHIBIDOS: readonly Prohibido[] = [
   { buscar: /\.at\s*(<[^>]*>)?\s*\(/, usar: "arr[arr.length - 1]" },
 ];
 
-/** Archivos sueltos que se miran además de las carpetas. */
-const SUELTOS: readonly string[] = ["logo-guardado.ts", "pedido-con-plazo.ts"];
+/** Archivos sueltos que se miran además de las carpetas. El de `workers/` da los códigos de error que también usan las páginas. */
+const SUELTOS: readonly string[] = ["logo-guardado.ts", "participar.ts", "pedido-con-plazo.ts", "../workers/enlaces/src/errores.ts"];
 
 /** Todas las `.ts` que no son prueba debajo de `dir`, con rutas relativas a `src/` y separadores normales. */
 function archivosTs(dir: string): string[] {
@@ -267,12 +269,14 @@ function archivosVigilados(): string[] {
     ...archivosTs(join(SRC, "stellar")),
     ...archivosTs(join(SRC, "sala")),
     ...archivosTs(join(SRC, "equipos")),
+    ...archivosTs(join(SRC, "campana")),
+    ...archivosTs(join(SRC, "errores")),
     ...SUELTOS.map((nombre) => join(SRC, nombre)),
   ].sort();
 }
 
 describe("los métodos que los Safari viejos no traen", () => {
-  it("no aparecen en las carpetas vigiladas, incluido todo src/stellar/", () => {
+  it("no aparecen en las carpetas vigiladas ni en la página del celular de quien se anota", () => {
     const encontrados: string[] = [];
     for (const ruta of archivosVigilados()) {
       const relativa = relative(SRC, ruta).split(sep).join("/");
