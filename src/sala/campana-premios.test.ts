@@ -1,15 +1,11 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listHash } from "../protocol/canonical";
-import { huellaDeLlave, huellaDePersona, listaDeLaCampana, salDeCampana } from "../../workers/sala/src/campana";
-import { lineaDePersona } from "../../workers/sala/src/linea-persona";
 import { VIDA_DE_UN_PAGO_MS } from "../../workers/sala/src/premios";
-import type { Ejecutar, ValorSql } from "../../workers/sala/src/registro";
 import { miPremio } from "../campana/cuenta-del-premio";
 import { VIDA_MAXIMA_DEL_PAGO_S } from "../stellar/pagos-regla";
 import { type Apartado, anotarPremio, apartarPremio, descartarCuenta, leerPremios, premioMandado, premioQueFallo, soltarPremio } from "./campana-premios";
 import type { Sala } from "./cliente";
-import { campanaDePrueba, firmarParaLaPrueba, montarMundo, type MundoDeSala, type SalaDeCampana } from "./mundo-sala";
+import { DOLARES, SERVICIO, llaveDe, montarPremios } from "./mundo-premios";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -22,12 +18,6 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
  * lado. La sala es la única que decide si un premio ya salió: libre, apartado para un solo pago, o mandado.
  */
 const AHORA = Date.UTC(2026, 11, 21, 15, 0, 0);
-const CLIENTE = "cliente-de-prueba.apps.example.org";
-const RONDA = 40_000_000;
-const SORTEO = "123456789";
-const SERVICIO = "http://127.0.0.1:8792";
-const DOLARES = { identidad: "persona", premios: ["50000000", "30000000"] };
-const llaveDe = (n: number): string => `celular${n}`.padEnd(22, "x");
 const cuentaNueva = (): string => Keypair.random().publicKey();
 const T1 = "a1".repeat(32);
 const T2 = "b2".repeat(32);
@@ -44,65 +34,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Una sala de personas con premios en dólares y tres personas anotadas. `sortear` la deja sorteada: ganan el tercer y el primer lugar. */
-async function montar(cambios: Record<string, unknown> = DOLARES, variables: Record<string, string> = { CUENTA_DEL_PREMIO: "1" }) {
-  const mundo: MundoDeSala = await montarMundo({ DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE, ...variables });
-  const creada = await mundo.pedir("/v1/campana", { cuerpo: firmarParaLaPrueba(mundo.llavePrivada, campanaDePrueba(AHORA, cambios)) });
-  expect(creada.status).toBe(201);
-  const sala = (await creada.json()) as SalaDeCampana;
-  const ruta = (resto: string): string => `/v1/sala/${sala.id}${resto}`;
-  const auth = { Authorization: `Bearer ${sala.token}` };
-  const poner = (fase: string, cuerpo: Record<string, unknown> = {}) =>
-    mundo.pedir(ruta("/campana/fase"), { metodo: "PUT", cuerpo: { fase, ...cuerpo }, cabeceras: auth });
-  expect((await poner("abierta")).status).toBe(204);
-  const sql = ((consulta: string, ...parametros: ValorSql[]) => mundo.ejecutar(`sala:${sala.id}`, consulta, ...parametros)) as unknown as Ejecutar;
-  const sal = salDeCampana(sql);
-  const lineas: string[] = [];
-  for (let n = 1; n <= 3; n++) {
-    const linea = await lineaDePersona(sal, `google:usuario${n}`);
-    lineas.push(linea);
-    mundo.ejecutar(`sala:${sala.id}`, "INSERT INTO equipos (cuenta, d, estado, v, llave) VALUES (?, 'x', 'aceptado', ?, ?)", linea, n, await huellaDeLlave(llaveDe(n)));
-    mundo.ejecutar(`sala:${sala.id}`, "INSERT INTO personas (persona, cuenta) VALUES (?, ?)", await huellaDePersona(sql, `google:usuario${n}`), linea);
-  }
-  const orden = listaDeLaCampana(lineas);
-  const sello = { listHash: Buffer.from(listHash(orden)).toString("hex"), count: 3, numWinners: 2, sorteado: false, organizador: null, ronda: RONDA };
-  async function sortear(): Promise<string[]> {
-    expect((await poner("cerrada")).status).toBe(204);
-    lectura.valor = { sello, ganadores: null };
-    expect((await poner("sellada", { sorteo: SORTEO })).status).toBe(204);
-    lectura.valor = { sello: { ...sello, sorteado: true }, ganadores: [2, 0] };
-    const guardo = await mundo.pedir(ruta("/campana/resultado"), { metodo: "PUT", cuerpo: { sorteo: SORTEO, comprobante: "/verificar.html?x=1" }, cabeceras: auth });
-    expect(guardo.status).toBe(204);
-    await mundo.esperarSegundoPlano();
-    return [orden[2] as string, orden[0] as string];
-  }
-
-  /** El `fetch` del navegador, llevado a la sala. */
-  const fetchDeLaSala: typeof fetch = async (url, init) => {
-    const u = new URL(String(url));
-    const cuerpo = typeof init?.body === "string" ? init.body : undefined;
-    const cabeceras = Object.fromEntries(new Headers(init?.headers).entries());
-    return mundo.pedir(`${u.pathname}${u.search}`, {
-      metodo: init?.method ?? "GET",
-      ...(cuerpo === undefined ? {} : { cuerpo: JSON.parse(cuerpo) as unknown }),
-      cabeceras,
-      base: u.origin,
-    });
-  };
-  const dep = { fetch: fetchDeLaSala };
-  const delPanel: Sala = { id: sala.id, token: sala.token, clave: "C".repeat(22), vence: AHORA + 3_600_000, servicio: SERVICIO };
-  const llaveDeLinea = (linea: string): string => llaveDe(lineas.indexOf(linea) + 1);
-  /** Quien ganó, o cualquiera, deja una cuenta con la llave de su celular. */
-  const mirar = (linea: string, cuenta: string | null = null) => miPremio(SERVICIO, sala.id, llaveDeLinea(linea), cuenta, fetchDeLaSala);
-  /** Solo cómo terminó. */
-  const dejar = async (linea: string, cuenta: string): Promise<string> => {
-    const r = await mirar(linea, cuenta);
-    return typeof r === "string" ? r : "ok";
-  };
-  const pedir = (resto: string, cuerpo?: unknown, cabeceras: Record<string, string> = auth) =>
-    mundo.pedir(ruta(resto), { ...(cuerpo === undefined ? {} : { cuerpo }), cabeceras });
-  return { mundo, sala, lineas, sortear, dep, delPanel, dejar, mirar, pedir, fetchDeLaSala };
-}
+/** Una sala de personas con premios en dólares y tres personas anotadas (`mundo-premios.ts`). */
+const montar = (cambios?: Record<string, unknown>, variables?: Record<string, string>) => montarPremios(AHORA, lectura, cambios, variables);
 
 /** Los premios sin la hora ni las letras, que son otras en cada cambio. */
 async function leidos(s: Sala, dep: { fetch: typeof fetch }): Promise<object[]> {
@@ -138,10 +71,11 @@ describe("quien ganó deja su cuenta y le llega a quien organiza en su fila", ()
     // Las letras son al azar: en varios cambios seguidos no salen siempre las mismas.
     const vistas = new Set<string>();
     for (let i = 0; i < 6; i++) {
+      vi.setSystemTime(AHORA + (i + 2) * 60_000);
       const nueva = cuentaNueva();
       expect(await dejar(una, nueva)).toBe("ok");
       const ahora = await la();
-      expect(ahora).toMatchObject({ cuenta: nueva, dejada: AHORA + 60_000 });
+      expect(ahora).toMatchObject({ cuenta: nueva, dejada: AHORA + (i + 2) * 60_000 });
       vistas.add(ahora?.letras ?? "");
     }
     expect(vistas.size).toBeGreaterThan(1);
@@ -407,7 +341,7 @@ describe("un solo lugar decide si un premio ya salió", () => {
     expect(await otro()).toBe("ocupada");
     vi.setSystemTime(AHORA + VIDA_DE_UN_PAGO_MS);
     expect(await otro()).toBe("ok");
-    expect(((await leerPremios(delPanel, dep)) as object[])[0]).toEqual({ estado: "apartado", destino, tx: T1 });
+    expect(((await leerPremios(delPanel, dep)) as object[])[0]).toEqual({ estado: "apartado", destino, tx: T1, vencio: true });
   });
 
   it("esa espera cubre lo más que vive un pago de premio, con un minuto de reloj corrido", () => {

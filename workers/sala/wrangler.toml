@@ -51,9 +51,9 @@ CORREO_VERSION = "1"
 # La marca de correo confirmado que manda el celular (POST campana/yo con "c"). Nace apagada: con "0" se ignora y a cada cuenta le
 # sale la versión que dice CORREO_VERSION. Con "1", quien confirmó su correo recibe la versión 2 aunque la general sea la 1.
 CORREO_MARCA = "0"
-# Quien ganó un premio en dólares en una campaña de personas deja su cuenta en la sala (POST campana/cuenta). Nace apagada: solo con
-# "1" atiende, y se prende antes que VITE_CUENTA_DEL_PREMIO en el sitio.
-CUENTA_DEL_PREMIO = "0"
+# Quien ganó un premio en dólares en una campaña de personas deja su cuenta en la sala (POST campana/cuenta). Nace apagada en el
+# código: solo con "1" atiende. Va prendida antes que VITE_CUENTA_DEL_PREMIO en el sitio, y para apagarla va primero el sitio.
+CUENTA_DEL_PREMIO = "1"
 # Anotarse sin billetera: campañas con "identidad": "persona" en su texto firmado. La persona entra con el botón de Google, la sala
 # verifica sola su token y la lista sella una línea por persona en lugar de una cuenta. Con DIFERIDA en "0", o con GOOGLE_CLIENT_ID
 # vacío, la sala no crea ni usa esas campañas y todo sigue como siempre. GOOGLE_CLIENT_ID es el identificador de cliente de Google

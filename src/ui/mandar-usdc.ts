@@ -989,7 +989,7 @@ export function abrirMandar(
    */
   function sinApartar(r: Exclude<Apartado, "ok">): void {
     if (r === "en-camino" || r === "mandado") cerrarElEnvio(t(r === "mandado" ? "saldoMandarYaSalio" : "saldoMandarEnCurso"), true);
-    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : "saldoMandarSinSala"), true);
+    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : r === "reloj" ? "saldoMandarReloj" : "saldoMandarSinSala"), true);
   }
 
   /**
@@ -1004,8 +1004,10 @@ export function abrirMandar(
     const huella = await (deps.huella?.(xdr) ?? Promise.resolve(null)).catch(() => null);
     // Lo armado no se puede leer: no es la conexión y repetirlo da lo mismo. No se apartó ni se firmó nada.
     if (huella === null) return "no-coincide-tope";
-    const apartado = await sala.apartar({ destino: datos.destino, tx: huella, cuenta: dejada }).catch((): "red" => "red");
+    const apartado = await sala.apartar({ destino: datos.destino, tx: huella, cuenta: dejada, sobre: xdr }).catch((): "red" => "red");
     if (apartado === "cambio") return "cambio";
+    // La sala leyó lo armado y no es el pago de este premio: repetirlo da lo mismo. No se apartó ni se firmó nada.
+    if (apartado === "sobre") return "no-coincide-tope";
     if (apartado !== "ok") {
       if (estado.abierta) sinApartar(apartado);
       return "nada";

@@ -103,6 +103,8 @@ async function compu(s: SalaDeMentira, bandera: { soloDecide?: boolean } = {}): 
         return liberar(puesto, x.tx);
       },
       fallo: async (_s, puesto, tx) => liberar(puesto, tx),
+      // Una sala de antes, que no mira la red: la mira el panel. Con la que sí, en `campana-premio-en-camino.test.ts`.
+      comprobar: async () => "sin-paso",
       enLaRed: async (tx) => (s.enLaRed.has(tx) ? "entro" : s.fallaron.has(tx) ? "fallo" : "duda"),
       ayuda: (asunto) => {
         s.asuntos.push(asunto);
@@ -171,7 +173,7 @@ describe("la cuenta de quien ganó en su fila", () => {
     const v = c.abiertas[0]?.enSala as PremioParaMandar;
     const nueva = cuentaDePrueba(8);
     s.premios[0] = { cuenta: nueva, dejada: Date.UTC(2026, 11, 22, 1, 52), letras: "TDHG" };
-    expect(await v.apartar({ destino: DE_ANA, tx: TX, cuenta: DE_ANA })).toBe("cambio");
+    expect(await v.apartar({ destino: DE_ANA, tx: TX, cuenta: DE_ANA, sobre: "ARMADO" })).toBe("cambio");
     expect(await v.releer()).toEqual({ destino: nueva, deDonde: "La dejó desde su celular, a las 21:52. Letras: TDHG" });
     expect(await v.descartar(DE_ANA)).toBe("cambio");
     expect(await v.descartar(nueva)).toBe("ok");
@@ -235,7 +237,7 @@ describe("solo un premio libre se manda", () => {
     // La sala vive 24 horas: desde que existe.
     expect(una.desde).toBe((SALA.vence - 24 * 3_600_000) / 1000);
     expect(una.sabidos()).toEqual([TX]);
-    const pago = { destino: DE_ANA, tx: "cd".repeat(32), cuenta: null };
+    const pago = { destino: DE_ANA, tx: "cd".repeat(32), cuenta: null, sobre: "ARMADO" };
     for (const v of [una, otra]) {
       expect(await v.apartar(pago)).toBe("ok");
       await v.noSalio(pago.tx);
@@ -363,6 +365,7 @@ describe("cuánto se le pregunta a la sala", () => {
         mandado: async () => false,
         soltar: async () => false,
         fallo: async () => false,
+        comprobar: async () => ({ como: "en-camino" }),
         enLaRed: async () => "duda",
         ayuda: () => "#",
       },

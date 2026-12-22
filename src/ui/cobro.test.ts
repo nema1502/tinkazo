@@ -191,6 +191,21 @@ describe("Recibir mi premio", () => {
     expect(pedidos).toHaveLength(3);
   });
 
+  it("con muchos cambios seguidos dice que no quedó guardada y cuánto esperar, y puede probar de nuevo, mandar su dirección o seguir", async () => {
+    llaveDelCelular(SALA);
+    const espera = (s: number): Response => new Response(JSON.stringify({ error: "muchos-cambios" }), { status: 429, headers: { "Retry-After": String(s) } });
+    respuestas = [await libre(), espera(40), espera(1_801), conCuenta()];
+    const fin = cobrarElPremio(SALA, CUENTA, CLAVE);
+    await tocar("si");
+    await vi.waitFor(() => expect(texto()).toBe("Cambiaste de cuenta muchas veces seguidas y esta no quedó guardada. Esperá un minuto y tocá Probar de nuevo."));
+    expect([...document.querySelectorAll<HTMLElement>("button[data-cobro]")].map((b) => b.dataset.cobro)).toEqual(["probar", "mandar", "ver"]);
+    await tocar("probar");
+    await vi.waitFor(() => expect(texto()).toContain("Esperá 31 minutos y tocá Probar de nuevo."));
+    await tocar("probar");
+    await fin;
+    expect(h.abrirSaldo).toHaveBeenCalledWith({ address: CUENTA }, {}, { dicho: LISTO });
+  });
+
   it("si la sala no contesta no queda encerrada: puede mandar su dirección o ver sus dólares digitales, y Recibir mi premio sigue a mano", async () => {
     llaveDelCelular(SALA);
     respuestas = [new Response("no", { status: 404 }), new Response("caída", { status: 502 })];

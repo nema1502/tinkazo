@@ -16,17 +16,21 @@ export interface PremioEnSala {
   /** A qué cuenta va el pago armado y su huella, con el premio apartado o mandado. Uno anotado sin saber cuál fue no los tiene. */
   destino?: string;
   tx?: string;
+  /** El pago apartado ya no puede entrar por su hora: quien organiza puede decir que lo pagó por otro lado. */
+  vencio?: true;
 }
 
 /**
  * Un pago armado: a qué cuenta va, su huella, la ventana que lo armó (32 cifras hexadecimales al azar) y la cuenta de quien ganó que esa
- * ventana tenía a la vista, o `null` si no había ninguna.
+ * ventana tenía a la vista, o `null` si no había ninguna. `sobre` es el pago entero, como se armó: con él la sala sabe hasta cuándo puede
+ * entrar, y si nunca salió lo puede soltar con prueba.
  */
 export interface PagoArmadoDelPremio {
   destino: string;
   tx: string;
   quien: string;
   cuenta: string | null;
+  sobre?: string;
 }
 
 const ES_HUELLA = /^[0-9a-f]{64}$/;
@@ -34,7 +38,7 @@ const ES_HUELLA = /^[0-9a-f]{64}$/;
 /** Lo que se entiende de un premio, o `null` si no tiene su forma: con uno que no se entiende no se lee ninguno. */
 function premioDe(x: unknown): PremioEnSala | null {
   if (!x || typeof x !== "object" || Array.isArray(x)) return null;
-  const { cuenta, dejada, letras, estado, destino, tx } = x as Record<string, unknown>;
+  const { cuenta, dejada, letras, estado, destino, tx, vencio } = x as Record<string, unknown>;
   if (cuenta !== undefined && !esCuentaValida(cuenta)) return null;
   if (dejada !== undefined && (typeof dejada !== "number" || !Number.isSafeInteger(dejada) || dejada <= 0)) return null;
   if (letras !== undefined && (typeof letras !== "string" || !/^[A-Z]{4}$/.test(letras))) return null;
@@ -48,6 +52,7 @@ function premioDe(x: unknown): PremioEnSala | null {
     ...(estado === undefined ? {} : { estado }),
     ...(destino === undefined ? {} : { destino }),
     ...(tx === undefined ? {} : { tx }),
+    ...(estado === "apartado" && vencio === true ? { vencio } : {}),
   };
 }
 
@@ -80,10 +85,11 @@ async function pedirElPaso(s: Sala, cuerpo: object, dep: DependenciasOrg): Promi
 
 /**
  * Cómo terminó apartar un premio. Solo con `ok` se firma. Con `de-otro` (ese pago ya es el de otro premio), `cambio` (la cuenta de quien
- * ganó ya no es la que se vio) y `ocupada` (el pago de otro premio todavía puede entrar) el premio sigue libre.
+ * ganó ya no es la que se vio), `ocupada` (el pago de otro premio todavía puede entrar), `reloj` (la hora del aparato que lo armó está
+ * corrida) y `sobre` (lo armado no es el pago de ese premio) el premio sigue libre.
  */
-export type Apartado = "ok" | "en-camino" | "mandado" | "de-otro" | "cambio" | "ocupada" | "red";
-const MOTIVOS: readonly unknown[] = ["en-camino", "mandado", "de-otro", "cambio", "ocupada"];
+export type Apartado = "ok" | "en-camino" | "mandado" | "de-otro" | "cambio" | "ocupada" | "reloj" | "sobre" | "red";
+const MOTIVOS: readonly unknown[] = ["en-camino", "mandado", "de-otro", "cambio", "ocupada", "reloj", "sobre"];
 
 /** Lo que contestó la sala a un paso que puede tener un motivo. `red`: no se sabe. */
 async function comoTermino(r: Response | null): Promise<Apartado> {
@@ -94,10 +100,14 @@ async function comoTermino(r: Response | null): Promise<Apartado> {
 
 /**
  * Aparta el premio de ese puesto para el pago `tx`, justo antes de firmarlo. Con `red` no se sabe si la sala lo apartó: como no se
- * va a firmar nada, se le pide que lo suelte.
+ * va a firmar nada, se le pide que lo suelte. Una sala de antes no entiende el pago entero y contesta que el pedido no tiene su forma: se
+ * le pide lo mismo solo con la huella.
  */
 export async function apartarPremio(s: Sala, puesto: number, p: PagoArmadoDelPremio, dep: DependenciasOrg = {}): Promise<Apartado> {
-  const r = await comoTermino(await pedirElPaso(s, { puesto, paso: "apartar", ...p }, dep));
+  const { sobre, ...conLaHuella } = p;
+  let contesto = await pedirElPaso(s, { puesto, paso: "apartar", ...p }, dep);
+  if (sobre !== undefined && contesto?.status === 400) contesto = await pedirElPaso(s, { puesto, paso: "apartar", ...conLaHuella }, dep);
+  const r = await comoTermino(contesto);
   if (r === "red") await soltarPremio(s, puesto, p, dep);
   return r;
 }
@@ -123,6 +133,25 @@ export async function premioMandado(s: Sala, puesto: number, tx: string, dep: De
  */
 export async function soltarPremio(s: Sala, puesto: number, p: { tx: string; quien: string }, dep: DependenciasOrg = {}): Promise<boolean> {
   return (await pedirElPaso(s, { puesto, paso: "soltar", tx: p.tx, quien: p.quien }, dep))?.status === 204;
+}
+
+/**
+ * Cómo quedó un premio en camino después de que la sala miró la red. `mandado`: el pago entró bien. `fallo` (entró y no movió plata) y
+ * `no-salio` (no entró ni puede entrar nunca) lo dejan libre. `distinto`: ya no estaba en camino por ese pago, hay que leer de nuevo.
+ * `en-camino`: no se sabe, y `en` es en cuántos segundos conviene volver a probar. `sin-paso`: una sala de antes, que no mira la red.
+ */
+export type Comprobado = { como: "mandado" | "fallo" | "no-salio" | "distinto" } | { como: "en-camino"; en?: number } | "sin-paso" | "red";
+
+/** Le pide a la sala que mire en la red el pago `tx` de ese puesto. Nunca suelta un premio que se pueda pagar dos veces. */
+export async function comprobarPremio(s: Sala, puesto: number, tx: string, dep: DependenciasOrg = {}): Promise<Comprobado> {
+  // Una sola vez: si no contesta, el panel vuelve a probar solo.
+  const r = await llamar(dep, rutaDe(s, "/campana/premios"), { method: "POST", headers: conCuerpo(s), body: JSON.stringify({ puesto, paso: "comprobar", tx }) });
+  if (r?.status === 400) return "sin-paso";
+  if (!r?.ok) return "red";
+  const x = (await r.json().catch(() => null)) as { como?: unknown; en?: unknown } | null;
+  if (x?.como === "mandado" || x?.como === "fallo" || x?.como === "no-salio" || x?.como === "distinto") return { como: x.como };
+  if (x?.como !== "en-camino") return "red";
+  return typeof x.en === "number" && Number.isSafeInteger(x.en) && x.en > 0 ? { como: "en-camino", en: x.en } : { como: "en-camino" };
 }
 
 /** La red muestra que el pago `tx` entró y falló: no movió plata, y el premio vuelve a estar libre. */
