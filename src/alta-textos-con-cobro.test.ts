@@ -132,6 +132,24 @@ describe("lo que cambia con la compra", () => {
     for (const t of todos()) for (const f of FRASES_DEL_CUPON_PARA_MAS) expect(t, `${f.source}: ${t.slice(0, 60)}`).not.toMatch(f);
   });
 
+  it("una clave con punto, paréntesis o signos cambia solo lo suyo, tal como está escrita", () => {
+    const textos = { "a.b": "nuevo punto", "c(d)": "nuevo paréntesis", "e+f$": "nuevo signo" };
+    const html = [
+      '<span data-i="a.b">viejo</span><span data-i="aXb">queda</span>',
+      '<p data-i-html="a.b">viejo <b>en negrita</b></p><p data-i-html="aXb">queda</p>',
+      '<span data-i="c(d)">viejo</span><span data-i="cd">queda</span>',
+      '<p data-i-html="c(d)">viejo</p><p data-i-html="cd">queda</p>',
+      '<span data-i="e+f$">viejo</span><p data-i-html="e+f$">viejo</p>',
+    ].join("\n");
+    expect(conCobroEnLaPagina(html, { textos }).split("\n")).toEqual([
+      '<span data-i="a.b">nuevo punto</span><span data-i="aXb">queda</span>',
+      '<p data-i-html="a.b">nuevo punto</p><p data-i-html="aXb">queda</p>',
+      '<span data-i="c(d)">nuevo paréntesis</span><span data-i="cd">queda</span>',
+      '<p data-i-html="c(d)">nuevo paréntesis</p><p data-i-html="cd">queda</p>',
+      '<span data-i="e+f$">nuevo signo</span><p data-i-html="e+f$">nuevo signo</p>',
+    ]);
+  });
+
   it("la respuesta de ¿Cuesta algo usarla? de la ruleta, en el FAQPage, cambia igual que la que se ve", async () => {
     const { TEXTOS_MODO_OFICIAL } = await import("./i18n-modo-oficial");
     const hoy = leer("ruleta-de-nombres.html");
