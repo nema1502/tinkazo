@@ -60,12 +60,13 @@ afterEach(() => {
 });
 
 describe("el foco vuelve a algo que se ve", () => {
-  it("Jugar en celulares desde Traer más nombres: al cerrar su panel, el foco vuelve a Traer más nombres", async () => {
+  it("Jugar en celulares desde Traer más: al cerrar su panel, el foco vuelve a Traer más", async () => {
     await preparar();
     (await import("../../sala/organizador")).initOrganizadorInteractivo({ qr: async () => true });
     modulo = await enLaHoja();
     $("momento-agregar").click();
-    $("momento-agregar-celulares").click();
+    $("momento-agregar-qr").click();
+    $("momento-qr-menu-celulares").click();
     const cerrar = document.querySelector<HTMLButtonElement>(".ji-panel-cerrar");
     expect(seVe(cerrar)).toBe(true);
     cerrar?.focus();
@@ -74,27 +75,27 @@ describe("el foco vuelve a algo que se ve", () => {
     expect(document.activeElement).toBe($("momento-agregar"));
   });
 
-  it("Jugar en celulares desde Opciones: al cerrar su panel, el foco vuelve a Opciones", async () => {
+  it("con la lista vacía, Jugar en celulares desde Con QR: al cerrar su panel, el foco vuelve a Con QR", async () => {
+    estado = { ...estado, nombres: 0 };
     await preparar();
     (await import("../../sala/organizador")).initOrganizadorInteractivo({ qr: async () => true });
     modulo = await montarYa();
-    aTodoListo();
-    $("momento-opciones").click();
-    $("momento-op-celulares").click();
+    $("momento-qr").click();
+    $("momento-qr-menu-celulares").click();
     const cerrar = document.querySelector<HTMLButtonElement>(".ji-panel-cerrar");
     cerrar?.focus();
     cerrar?.click();
     await esperar();
-    expect(document.activeElement).toBe($("momento-opciones"));
+    expect(document.activeElement).toBe($("momento-qr"));
   });
 
   it("un toque en el fondo del panel abierto no le saca el foco: solo se rescata lo que quedó escondido", async () => {
     await preparar();
     (await import("../../sala/organizador")).initOrganizadorInteractivo({ qr: async () => true });
-    modulo = await montarYa();
-    aTodoListo();
-    $("momento-opciones").click();
-    $("momento-op-celulares").click();
+    modulo = await enLaHoja();
+    $("momento-agregar").click();
+    $("momento-agregar-qr").click();
+    $("momento-qr-menu-celulares").click();
     (document.activeElement as HTMLElement | null)?.blur();
     // El panel se vuelve a pintar (un nombre que llega): el foco no salta detrás de él.
     document.querySelector(".ji-cuenta")?.append("1");
@@ -104,7 +105,7 @@ describe("el foco vuelve a algo que se ve", () => {
 });
 
 describe("Deshacer del logo se ve", () => {
-  it("al quitar el logo, Deshacer queda a la vista junto a Opciones, con el foco, y tocarlo toca el de siempre", async () => {
+  it("al quitar el logo, Deshacer queda a la vista junto a las fichas, con el foco, y tocarlo toca el de siempre", async () => {
     await preparar();
     modulo = await montarYa();
     aTodoListo();
@@ -125,7 +126,7 @@ describe("Deshacer del logo se ve", () => {
     deSiempre.classList.remove("deshacer");
     await esperar();
     expect(seVe(visible)).toBe(false);
-    expect(document.activeElement).toBe($("momento-opciones"));
+    expect(document.activeElement).toBe($("mesa-ficha-logo"));
   });
 
   it("si el logo no se pudo abrir, Reintentar también se ve", async () => {
@@ -162,16 +163,15 @@ describe("Deshacer del logo se ve", () => {
 });
 
 describe("el ensayo no ofrece lo que esconde", () => {
-  it("en el ensayo, Opciones no está, y el menú para traer nombres no ofrece Rondas de stand ni Jugar en celulares", async () => {
+  it("en el ensayo no hay fichas Oficial, Logo ni Bases, y Traer más no ofrece Con QR", async () => {
     await preparar();
     document.body.dataset.ensayo = "1";
     modulo = await montarYa();
     $("momento-agregar").click();
-    expect($("momento-agregar-stand").hidden).toBe(true);
-    expect($("momento-agregar-celulares").hidden).toBe(true);
+    expect($("momento-agregar-qr").hidden).toBe(true);
     $("momento-agregar-cerrar").click();
     aTodoListo();
-    expect($("momento-opciones").hidden).toBe(true);
+    for (const id of ["mesa-ficha-modo", "mesa-ficha-logo", "mesa-ficha-bases"]) expect($(id).hidden, id).toBe(true);
     // Mostrar sí, junto al título de la hoja: es la lista de ejemplo.
     expect($("momento-mostrar").hidden).toBe(false);
   });

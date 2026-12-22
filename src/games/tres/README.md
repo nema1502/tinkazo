@@ -232,7 +232,7 @@ Y una prueba de que tu vista usa el mapa de la casa (que `mapa.a3D` es lo que se
 - **No importes `three` desde el archivo del juego en 2D.** Los tipos, sí (`import type`).
 - **Sin `Math.random`**, ni siquiera "solo para variar": `hash(i, semilla)`.
 - **`motor.ajustes`** cambia si el equipo no da abasto (el gobernador baja el nivel): mirá `motor.ajustes.sombras` y `.particulas` en el cuadro, o suscribite con `motor.alCambiarNivel`. Las partículas del kit ya lo hacen.
-- Una sola vista 3D a la vez: el lienzo se llama `#tres-canvas` y los auditores lo buscan por ese id.
+- Una sola vista 3D a la vez en el show: el lienzo se llama `#tres-canvas` y los auditores lo buscan por ese id. La vitrina de juegos dibuja la misma vista en su carta con `OpcionesVista.caja` (`caja.ts`), con su propio lienzo, y se suelta antes del show. Ahí el contexto se reusa de un juego a otro: lo que la vista crea tiene que colgar de la escena o ir en `motor.basura`, para que se suelte.
 
 ## Cómo se prueba a mano
 

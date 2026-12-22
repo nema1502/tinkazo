@@ -1,12 +1,17 @@
-import { type Game, app } from "../state";
-import { SELECTOR, juegoPorDefecto, recomendar } from "./recomendar";
-import { listaBloqueada } from "./participants";
+import { type Game, WHEEL_MAX, app, juegoQueSeJuega, params } from "../state";
+import { SELECTOR, juegoPorDefecto, recomendar, limiteVisible } from "./recomendar";
+import { listaBloqueada, parseNames } from "./participants";
+import { T, getLang, t } from "../i18n";
+import { claveNombre } from "./gamecard";
+import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
+import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
 import { actualizarPaso } from "./siguiente";
+import { conLaBandera } from "./momentos/en-la-mesa";
 import { vitrinaActiva } from "./vitrina/bandera";
 import type { Vitrina } from "./vitrina/vitrina";
 import { enStand } from "../ensayo-modo";
 import { sorteoDeCampana } from "./sorteo-de-campana";
-import { fijoPorCampana } from "./ganadores";
+import { fijoPorCampana, ganadoresPedidos } from "./ganadores";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 
 /**
@@ -126,8 +131,32 @@ function pintarEscena(): void {
     return;
   }
   if (elegirDeLaVitrina) return pintarVitrina(caja, n, ganan, elegirDeLaVitrina);
+  // En la mesa por momentos (#626) la escena es la vitrina, y muestra el juego que va a poner el sello, también después de Siguiente
+  // premio, con un premio que vuelve la lista un orden de turnos y con el que se eligió a mano: nunca uno distinto del que se juega.
+  if (loQuePoneElSello) return pintarImagenFija(caja, juegoQueSeVera(Math.max(n, 2), loQuePoneElSello));
   pintarImagenFija(caja, juegoPorDefecto(Math.max(n, 2), Math.min(ganan, Math.max(n, 1)), modo === "turnos"));
 }
+
+/**
+ * El juego que se va a ver al sellar ahora, con lo que el sello y el show todavía corrigen (`showFrozen` de freeze.ts y
+ * `juegoQueSeJuega`): el que ya no está en el selector, el que no sirve para un orden de turnos, la ruleta con más personas de las que
+ * admite y el que este aparato no puede dibujar. Sin esto, uno elegido a mano o repuesto con el borrador se veía y se jugaba otro.
+ */
+function juegoQueSeVera(n: number, alSellar: ElegirDeLaVitrina["alSellar"]): Game {
+  const { juego, turnos } = alSellar(n);
+  const premios = Math.min(ganadoresPedidos(), n);
+  let g = juego ?? app.game;
+  // La demo juega el que pide su enlace.
+  if (!params.has("demo")) {
+    if ($id(`g-${g}`)?.hidden) g = juegoPorDefecto(n, premios, turnos);
+    if (turnos && recomendar(n, premios, true).games.find((r) => r.game === g)?.apagado) g = juegoPorDefecto(n, premios, true);
+  }
+  if (g === "wheel" && n > WHEEL_MAX) g = recomendar(n, premios).games.find((r) => r.fits === true)?.game ?? "tombola";
+  return juegoQueSeJuega(g, n, premios);
+}
+
+/** Los juegos que salieron del selector sin portada: su captura de siempre está un nivel más arriba (`public/juegos`). */
+const SIN_PORTADA: ReadonlySet<Game> = new Set<Game>(["tombola", "quien", "trueque", "pasanaku", "stellar"]);
 
 /** La portada fija del juego, en los dos temas: la escena sin la vitrina, y mientras la vitrina baja. */
 function pintarImagenFija(caja: HTMLElement, juego: Game): void {
@@ -137,7 +166,13 @@ function pintarImagenFija(caja: HTMLElement, juego: Game): void {
     ...["", "-light"].map((tema) => {
       const img = document.createElement("img");
       img.className = tema ? "sel-cla" : "sel-osc";
-      img.src = `/juegos/portada/${juego}${tema}.webp`;
+      // En la mesa la vitrina es una franja en el celular: ahí alcanza la portada chica.
+      const sinPortada = loQuePoneElSello !== null && SIN_PORTADA.has(juego);
+      if (loQuePoneElSello && !sinPortada) {
+        img.sizes = "(max-width: 480px) 360px, 640px";
+        img.srcset = `/juegos/portada/${juego}-360${tema}.webp 360w, /juegos/portada/${juego}${tema}.webp 640w`;
+      }
+      img.src = `/juegos/${sinPortada ? "" : "portada/"}${juego}${tema}.webp`;
       img.width = 640;
       img.height = 360;
       img.alt = "";
@@ -163,23 +198,47 @@ export interface ElegirDeLaVitrina {
    * un Amigo secreto, que no va de a uno).
    */
   alSellar: (n: number) => { turnos: boolean; juego: Game | null; premio: string };
+  /** El elegido a mano ya no cuenta (`soltarElElegido` de freeze.ts): vuelve a mandar el que pondría el sello. */
+  soltar?: () => void;
 }
 
 /** Cómo elige la vitrina, si está prendida. Lo pasa main.ts con `conectarVitrina`, antes de `iniciarFicha`. */
 let elegirDeLaVitrina: ElegirDeLaVitrina | null = null;
+/** Con la mesa por momentos, lo que haría el sello con lo escrito ahora: es el juego que se ve en la vitrina. */
+let loQuePoneElSello: ElegirDeLaVitrina["alSellar"] | null = null;
 let vitrina: Vitrina | null = null;
 let piezaDeLaVitrina: typeof import("./vitrina/vitrina") | null = null;
 let cargandoLaVitrina = false;
 /** Si el juego entra para la lista de ahora: la vitrina lo pregunta cada vez, y la lista cambia. */
 let entraAhora: (g: Game) => boolean = () => true;
+/** Los que se recomiendan para la lista de ahora, y por qué no entra cada uno de los que no. */
+let recomendadoAhora: (g: Game) => boolean = () => false;
+let motivoAhora: (g: Game) => string | null = () => null;
 /** El sorteo que se está armando, para la frase de la carta: la misma regla que dirá la tarjeta del show. */
 let sorteoAhora = { personas: 2, premios: 1, turnos: false, deAUno: false, stand: false };
 /** Poner el juego del sello vuelve a pintar la escena (`tinkazo:juego`): esa segunda vuelta no hace falta. */
 let pintandoLaVitrina = false;
 
+/** Avisa cuando empieza y cuando termina el toque de Sellar, también mientras espera a la llave para seguir solo (la tecla en Revisando). */
+export function oirElToqueDeSellar(fn: (enCurso: boolean) => void): () => void {
+  const avisar = (): void => fn(seTocoSellar() || hayToqueQueEspera());
+  const dejar = [alCambiarElToqueDeSellar(avisar), alCambiarLaEsperaDelToque(avisar)];
+  return () => dejar.forEach((f) => f());
+}
+
+/** Por qué un juego no entra para esta lista, en pocas palabras: Hasta 14, o la nota del selector. */
+export function porQueNoEntra(g: Game, personas: number, juegos: ReturnType<typeof recomendar>["games"]): string | null {
+  const tope = limiteVisible(g, personas);
+  if (tope) return t(tope.clave).replace("{n}", String(tope.n));
+  const r = juegos.find((x) => x.game === g);
+  const nota = r?.note ? T[getLang()][r.note] : null;
+  return typeof nota === "function" ? (nota as (...a: number[]) => string)(...(r?.args ?? [])) : typeof nota === "string" ? nota : null;
+}
+
 /** Prende la vitrina si la bandera lo pide. Sin la bandera no hace nada y la ficha queda como siempre. */
 export function conectarVitrina(acciones: ElegirDeLaVitrina): void {
   elegirDeLaVitrina = vitrinaActiva() ? acciones : null;
+  loQuePoneElSello = conLaBandera() ? acciones.alSellar : null;
 }
 
 /**
@@ -202,7 +261,7 @@ function pintarVitrina(caja: HTMLElement, n: number, ganan: number, acciones: El
 function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: ElegirDeLaVitrina): void {
   const personas = Math.max(n, 2);
   const premios = Math.min(ganan, Math.max(n, 1));
-  const sello = acciones.alSellar(personas);
+  let sello = acciones.alSellar(personas);
   const turnos = sello.turnos;
   // Los premios de a uno: como el sello y el show, cada lugar se juega en su propio show, con la misma regla del sorteo
   // (`premios-de-a-uno.ts`). En una campaña, un Amigo secreto, el ensayo o el stand van todos juntos.
@@ -211,9 +270,19 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
   const juegos = recomendar(personas, premios, turnos).games;
   const entra = (g: Game): boolean => juegos.some((r) => r.game === g && r.fits !== false && !r.apagado);
   entraAhora = entra;
+  recomendadoAhora = (g) => juegos.some((r) => r.game === g && r.fits === true && !r.apagado);
+  motivoAhora = (g) => porQueNoEntra(g, personas, juegos);
   // En el stand la frase es la de quién sale, como la tarjeta de la ronda.
   sorteoAhora = { personas, premios, turnos, deAUno, stand: enStand() };
+  let cambio = "";
   if (!listaBloqueada() && !app.drawn) {
+    if (sello.juego === null && acciones.soltar && !entra(app.game)) {
+      // El que se eligió a mano dejó de servir para esta lista: vuelve el que pondría el sello, y una línea lo dice.
+      const antes = app.game;
+      acciones.soltar();
+      sello = acciones.alSellar(personas);
+      if (sello.juego && sello.juego !== antes) cambio = T[getLang()].vitrinaCambio(t(claveNombre(antes)), t(claveNombre(sello.juego)));
+    }
     const g = sello.juego ?? (entra(app.game) ? app.game : juegoPorDefecto(personas, premios, turnos));
     if (g !== app.game) acciones.poner(g);
   }
@@ -238,6 +307,7 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
   }
   if (vitrina) {
     vitrina.refrescar();
+    if (cambio) vitrina.decir(cambio);
     return;
   }
   vitrina = piezaDeLaVitrina.montarVitrina(caja, {
@@ -247,7 +317,12 @@ function ponerLaVitrina(caja: HTMLElement, n: number, ganan: number, acciones: E
     entra: (g) => entraAhora(g),
     bloqueada: () => listaBloqueada() || !!app.drawn,
     sorteo: () => sorteoAhora,
+    recomendado: (g) => recomendadoAhora(g),
+    motivo: (g) => motivoAhora(g),
+    nombres: parseNames,
+    alSellar: oirElToqueDeSellar,
   });
+  if (cambio) vitrina.decir(cambio);
 }
 
 /** Se llama una vez, con la herramienta armada. */
@@ -256,10 +331,11 @@ export function iniciarFicha(): void {
   pintarEscena();
   // Con la vitrina: el juego también cambia desde el selector, la espera, la demo y el sello (`tinkazo:juego`, freeze.ts), y la
   // vitrina lo sigue. Un premio que empieza con Turnos también cambia lo que haría el sello.
-  if (elegirDeLaVitrina) {
+  if (elegirDeLaVitrina || loQuePoneElSello) {
     document.addEventListener("tinkazo:juego", pintarEscena);
     document.addEventListener("tinkazo:paso", pintarEscena);
     $id("prize")?.addEventListener("change", pintarEscena);
+    if (loQuePoneElSello) $id("prize")?.addEventListener("input", pintarEscena);
   }
   const nombres = $id("names");
   if (nombres && typeof MutationObserver !== "undefined") new MutationObserver(pintarEscena).observe(nombres, { childList: true });

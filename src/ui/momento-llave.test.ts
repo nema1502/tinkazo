@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Aparicion, type Guardia, abrirGuardia, comprobarElMomento, recorrerElToque } from "./ayuda-de-pruebas-momento";
+import { type Aparicion, type Guardia, LO_QUE_NO_CUMPLE_CON_LA_MESA, abrirGuardia, comprobarElMomento, recorrerElToque } from "./ayuda-de-pruebas-momento";
 import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
@@ -304,6 +304,45 @@ describe("el toque de Sellar la lista con la llave de quien organiza", () => {
     comprobarElMomento("sellar con la llave sin preparar", r.apariciones);
     expect(r.sellada).toBe(false);
     expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
+  it("con la llave sin preparar y la mesa por momentos: el toque no ofrece preparar nada", async () => {
+    document.body.dataset.ficha = "momentos";
+    const mesa = document.createElement("section");
+    mesa.id = "momento-mesa";
+    $("btn-freeze").before(mesa);
+    mesa.append($("btn-freeze"));
+    await paginaQuieta("pedir-aparato");
+    const r = await tocarSellar({ llavePreparada: false });
+    comprobarElMomento("sellar con la llave sin preparar", r.apariciones, LO_QUE_NO_CUMPLE_CON_LA_MESA);
+    expect(h.pantallas).toEqual([]);
+    delete document.body.dataset.ficha;
+  });
+
+  it("con la mesa por momentos, preparar el aparato se ofrece una vez al abrir la herramienta con la hoja vacía, y nunca con nombres", async () => {
+    document.body.dataset.ficha = "momentos";
+    document.body.dataset.vista = "app";
+    const mesa = document.createElement("section");
+    mesa.id = "momento-mesa";
+    $("btn-freeze").before(mesa);
+    mesa.append($("btn-freeze"));
+    const ta = $("ta") as HTMLTextAreaElement;
+    ta.value = "Ana\nBeto";
+    try {
+      await paginaQuieta("pedir-aparato");
+      await new Promise((r) => setTimeout(r, 0));
+      expect(h.pantallas).toEqual([]);
+      ta.value = "";
+      await paginaQuieta("pedir-aparato");
+      await vi.waitFor(() => expect(h.pantallas).toHaveLength(1));
+      document.querySelectorAll(".modal-back").forEach((e) => e.remove());
+      await paginaQuieta("pedir-aparato");
+      await new Promise((r) => setTimeout(r, 0));
+      expect(h.pantallas).toHaveLength(1);
+    } finally {
+      delete document.body.dataset.ficha;
+      delete document.body.dataset.vista;
+    }
   });
 
   it("con la llave perdida", async () => {

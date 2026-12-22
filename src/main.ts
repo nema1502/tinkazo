@@ -7,8 +7,8 @@ import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
 import { arrancarIdioma } from "./idiomas/portada";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
-import { bindParticipants, faltaDecirQuienesYaGanaron, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
-import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
+import { bindParticipants, faltaDecirQuienesYaGanaron, guardarBorrador, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
+import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
@@ -31,7 +31,7 @@ import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolv
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { usePixi } from "./games/engine";
-import { MARCA_INGRESAR, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
+import { MARCA_INGRESAR, billeteraEnOtraRed, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
@@ -63,7 +63,10 @@ import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
 import { campanasActivo } from "./campana/bandera";
 import { aplicarFichaMomentos } from "./ui/momentos/bandera";
-import { llevarATodoListo, momentoDelHash, montarMomentos } from "./ui/momentos/momentos";
+import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
+import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } from "./ui/momentos/momentos";
+import { aplicarMundo, mundoListo, quedaLaMesa, SIN_EL_MUNDO, todaviaVaElMundo } from "./ui/mundo/bandera";
+import { pantallaDelShow, precargarElShow } from "./ui/show/enganche";
 import { iniciarMovimiento } from "./ui/movimiento";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
@@ -81,7 +84,11 @@ if (params.get("lavado") === "1") document.documentElement.dataset.lavado = "1";
 // al construir, la página lleva `data-ficha="momentos"`. Apagada por defecto: sin el parámetro no toca nada.
 // El movimiento de la herramienta (#626): las escuchas del toque y del corte, solo con la bandera, así sin ella la página no
 // suma ninguna escucha. Con `?instant=1` o `?movimiento=0`, nada se mueve.
-if (aplicarFichaMomentos()) iniciarMovimiento();
+// La pantalla del mundo (#773): con `?mundo=1` o `VITE_MUNDO=1`. Se arma encima de la mesa por momentos, así que la prende también.
+const conMundo = aplicarMundo();
+if (aplicarFichaMomentos() || conMundo) iniciarMovimiento();
+// Baja aparte y ya, solo con su bandera: se arma más abajo, con la mesa lista.
+const elMundo = conMundo ? import("./ui/mundo/mundo") : null;
 
 // De qué enlace se llegó (`?o=aula`, `?o=video`…), para el contador del embudo (src/contar.ts).
 recordarOrigen();
@@ -310,11 +317,27 @@ initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
 // La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
-conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello });
+conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });
 iniciarFicha();
 // La herramienta por momentos (#626): con la bandera, la ficha pasa a ser la lista, los premios y todo listo, moviendo
 // las piezas de siempre. Sin la bandera no hace nada.
+ponerPaginaDeLaMesa({ cuenta: currentSession, otraRed: billeteraEnOtraRed, guardar: guardarBorrador });
 montarMomentos();
+if (elMundo) {
+  // La pantalla del mundo. Si no llega, o tarda y ya se empezó sin ella, queda la mesa, que hace todo lo mismo.
+  document.addEventListener(SIN_EL_MUNDO, refrescarMomentos);
+  void elMundo
+    .then((m) => {
+      if (todaviaVaElMundo()) m.montarMundo({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });
+    })
+    .catch((e: unknown) => {
+      console.warn("[mundo] queda la mesa", e);
+      quedaLaMesa();
+    })
+    .finally(mundoListo)
+    // La pantalla del show, con la página ya quieta: nunca después del toque.
+    .then(() => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => void precargarElShow(), { timeout: 3000 }) : setTimeout(() => void precargarElShow(), 1200)));
+}
 // Los términos junto a la tecla, solo para quien no los aceptó al entrar (una sesión de antes), hasta su primer sello en Oficial.
 iniciarTerminosAlSellar(() => !!currentSession());
 initLumaAyuda();
@@ -568,6 +591,7 @@ function avisarQueYaEntro(): void {
 const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "luz", "ledger", "rockets", "totora", "trueque", ...JUEGOS.map((j): Game => j.id)])];
 
 async function autoDemo(mode: string): Promise<void> {
+  await precargarElShow();
   // `?n=N` (de 2 a 2000) arma la lista de ejemplo con esa cantidad de personas, para mirar la espera y los juegos con
   // listas chicas y grandes sin cuenta. Sin `?n=`, o con uno que no sirve, la lista es la de siempre.
   const cantidad = cantidadDeLaDemo(params.get("n"));
@@ -598,6 +622,7 @@ async function autoDemo(mode: string): Promise<void> {
  * los mismos y se cuenta lo mismo que en un sorteo de verdad con ese número.
  */
 async function poseScene(): Promise<void> {
+  await precargarElShow();
   const fakeBeacon = { round: 32254977, randomness: "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829", signature: "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac" };
   // `?semilla=<64 hex>` cambia la semilla de la escena fija: con una sola, el
   // director de emoción escribía siempre la misma historia y no había forma de
@@ -634,7 +659,8 @@ async function poseScene(): Promise<void> {
   // Para los auditores: la lista y los ganadores de esta escena, tal cual.
   (window as unknown as { __pose?: { names: string[]; winners: number[] } }).__pose = { names: L, winners: W3 };
   const cual = params.get("pose") ?? "1";
-  const nada = (): void => {};
+  // Al terminar no hay resultado: con la pantalla nueva del show (`ui/show/`), su escena se va con el juego.
+  const nada = (): void => pantallaDelShow()?.termina();
   // La escena fija en el motor nuevo, salvo con `?motor=clasico` o sin WebGL.
   if (usePixi()) {
     const juego = (cual === "1" ? "race" : cual) as Game;

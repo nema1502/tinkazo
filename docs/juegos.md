@@ -173,6 +173,45 @@ Los juegos con raíz local (el Guajojó, el Toborochi) **no cuentan su leyenda d
 
 El kit se diseña para publicarse después como paquete aparte, para que en una hackatón un equipo pueda hacer **su propio juego** sobre Tinkazo: el juego recibe la semilla, la lista y los momentos, y devuelve el show. Para eso, nada de `kit/` depende de los textos, las rutas ni el estado de tinkazo.app, salvo por **un puerto**: `anfitrion.ts` (qué le pide el kit al sitio: montar el estadio, el idioma y las frases, el ritmo y la duración, cómo suena una nota, los emblemas) y `catalogo.ts` (la entrada del sitio para cada juego). `frontera.test.ts` lee los imports y falla si otro archivo se cuela. Los textos del relator viajan con el juego (`textos`, es y en); el selector, el diccionario del sitio y los auditores se conectan por fuera. Todavía no se publica: solo la frontera quedó limpia y vigilada.
 
+## La vitrina: el juego en vivo antes de sellar
+
+Detrás de `?vitrina=1`, elegir el juego en la herramienta es pasar cartas (`src/ui/vitrina/`), y adentro de la carta va el juego en 3D, en vivo: su **largada** (`src/games/largadas/`), con todos en su lugar de salida, respirando, y una cámara fija. La regla es una sola: **la vitrina nunca muestra un resultado, ni un juego distinto del que pone el sello**.
+
+- **Nadie avanza y nadie se destaca.** La largada no recibe nada del sorteo: solo cuántas personas hay y sus colores, en el orden de la lista. Lo que se mueve sale de la hora y de `hash`, nunca de `Math.random`. Una flor del Toborochi no se cae, porque en el juego la que cae sale del sorteo.
+- **Los nombres, toda la lista o nadie.** Van arriba de cada figura, cortos y con letra de 16 px o más, solo si entran todos sin taparse. Mostrar a unos pocos justo antes del sorteo se lee como si ya los hubieran elegido.
+- **Viste la vista 3D del show**, sin cambiarla: la largada le pasa a la fábrica de `tres/<id>-3d.ts` una entrada en reposo y una caja (`tres/caja.ts`), que es un lienzo propio del tamaño de la carta. El show nunca pasa una caja.
+- **Para sumar una**, un archivo en `src/games/largadas/` con su `largada`, su renglón en `indice.ts` y sus pruebas en `largadas.test.ts`. Solo entran los juegos cuyo show ya es en 3D (`JUEGOS_CON_3D`): la ruleta sigue con su imagen.
+
+`TINKAZO_GPU=1 CDP_PORT=<puerto> node scripts/audit-vitrina.mjs --base http://localhost:4173` lo comprueba en Chrome. Necesita la placa de video, así que no corre en la CI: **se corre a mano antes de subir** un cambio de la vitrina o de una largada. Mira que estén todos y nadie avance, que la misma hora dé el mismo cuadro, los cuadros por segundo, que se suelte en el toque de Sellar y que no quede nada en la placa después de abrirla y cerrarla 20 veces.
+
+## La cara nueva del show (detrás de `?mundo=1`)
+
+Con la bandera del mundo (`src/ui/mundo/bandera.ts`) el show se ve distinto y corre igual: los mismos tiempos, el mismo golpe en el
+mismo cuadro, y quien gana no se nota antes. Vive en `src/ui/show/` y baja aparte, con la página quieta. Si no llegó a bajar, el show
+es el de siempre.
+
+- **Los juegos no la importan.** El estadio le pregunta a `src/games/cara.ts` quién dibuja a las personas y le avisa el golpe
+  (`corona`), en el cuadro en que antes salía el cartel. Un juego nuevo la tiene sin hacer nada: usa `S.chip`, `S.face` y `S.crown`,
+  resalta con `YELLOW` (que ahí es claro) y dibuja su contador con `cajaDelContador` y `textoDelContador`
+  (`src/games/placas.ts`).
+- **El amarillo es solo de quien ganó.** Quien va adelante se distingue por el tamaño de su rótulo, que va en claro.
+- **El título** es la tarjeta de siempre (`gamecard.ts`) sobre el mundo del juego, que ya se ve vivo detrás. En ese rato el reloj del
+  juego no corre: el estadio llama al cuadro con `dt` en cero y nada suena ni se dice hasta que larga.
+- **Quien ganó** es una escena pintada en un lienzo para un instante dado: `pintarGano(c, armarEscena(datos, w, h, medir), t)`
+  (`escena.ts`). No mira relojes ni usa azar, así que un video la vuelve a pintar cuadro por cuadro. El nombre se lee entero antes de
+  los 0,7 s del golpe. Los botones son los de la página, con sus ids: viven ahí mientras la escena está abierta y después vuelven.
+- **Con varios premios**, del último nombre se pasa al show que sigue sin ver la página, y al final están todos juntos, cada quien con
+  su premio. Los turnos van en fila con su número. El Amigo secreto muestra a quién mandarle su enlace y nunca a quién le toca quién.
+- **En una pantalla baja** (menos de 500 de alto) las fichas de la carrera van sin la cara, salvo la de quien va adelante: pegadas
+  como están, lo primero es el nombre.
+- **Los auditores** miran lo que ve la sala: `audit-rigor` lee el nombre en el lienzo de la escena (`.sg-lienzo`, con su
+  `data-cartel`) y `audit-pantalla` no mide lo que ella tapa. Para correrlos con la cara nueva se arma con `VITE_MUNDO=1`.
+- **Los momentos** se escuchan en un solo lugar, `tinkazo:show` (`momentos.ts`): `entra`, `corre`, `golpe`, `gano`, `sigue`, `ganaron`
+  y `fuera`. Los nombres van recién desde el golpe.
+- **Lo que salió de la pantalla** porque no ayuda a saber quién sigue en juego: la lista de afuera de la piñata (cada nombre ya se lee
+  al caer), el rótulo que invitaba a contar (queda el número, y el lector lo oye), la cuenta de choques del duelo del trompo (la dice el
+  relator) y el marco de los carteles.
+
 ## Dos formas de agregar un juego (el camino de antes del kit)
 
 Lo normal, desde el 26 de octubre de 2026, es el kit (arriba). Lo que sigue es el camino de antes, que sigue valiendo para los juegos que todavía no migraron y para entender el contrato.
