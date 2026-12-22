@@ -29,6 +29,7 @@ export function crearChico(c: Ctx): Chico {
   const d = new Object3D();
   const col = new Color();
   const raiz = new Group();
+  raiz.userData.figura = "chico";
   // Primero gira sobre su eje y después se tambalea en el plano de la pantalla.
   raiz.rotation.order = "ZYX";
   escenario.add(raiz);

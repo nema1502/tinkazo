@@ -43,6 +43,16 @@ describe("el guion del grabador", () => {
     expect(() => new Function(s)).not.toThrow();
   });
 
+  it("quiénes siguen en juego, solo si se pide y solo si el juego lo anota", () => {
+    expect(grabador()).toContain('"siguen":false');
+    const s = grabador({ siguen: true });
+    expect(s).toContain('"siguen":true');
+    expect(s).toContain('typeof window.__nino.verdad === "function"');
+    expect(s).toContain("rec.siguen.push");
+    // eslint-disable-next-line no-new-func
+    expect(() => new Function(s)).not.toThrow();
+  });
+
   it("engancha lo que ve la sala: la aplicación de PixiJS, el relator y el reloj", () => {
     const s = grabador();
     expect(s).toContain("globalThis.__PIXI_APP_INIT__");

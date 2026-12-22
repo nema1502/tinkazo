@@ -28,6 +28,7 @@ import {
   afueraTeleferico,
   senalesEntrada,
   senalesFarol,
+  senalesFinalista,
 } from "./delatores-senales.mjs";
 
 const NOMBRES = ["María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Diego Rojas", "Elena Condori", "Pablo Gutiérrez"];
@@ -682,6 +683,43 @@ describe("El Guajojó: el farolito", () => {
   });
 });
 
+describe("El Toborochi: la flor que nombra el relator", () => {
+  // Los ocho nombres quedan a la vista todo el show (los que cayeron, en la alfombra); el juego anota quiénes siguen.
+  const conSiguen = (siguen, quien, ganador = 2) => {
+    const tr = traza({ ganador, pos: todosEnFila, subs: [[12, `¡${NOMBRES[quien]} se agarró más abajo!`], [20, "¡Llega el colibrí!"]] });
+    tr.siguen = siguen;
+    return tr;
+  };
+  const CAEN = [[0, 0, 1, 2, 3, 4, 5, 6, 7], [8, 2, 3, 4], [13, 2, 4]];
+
+  it("cuentan las que siguen en el árbol, no las que tienen el nombre a la vista", () => {
+    const P = preparar(conSiguen(CAEN, 3), JUEGOS.toborochi);
+    expect(P.vivos(7)).toHaveLength(8);
+    expect(P.vivos(12)).toEqual([2, 3, 4]);
+    expect(P.vivos(19)).toEqual([2, 4]);
+    expect(senales(conSiguen(CAEN, 2), "toborochi").senales.engancha["el-nombrado"]).toEqual({ acierta: true, azar: 1 / 3 });
+    // Sin lo que anota el juego, las ocho seguían en juego.
+    const sin = conSiguen(CAEN, 3);
+    delete sin.siguen;
+    expect(preparar(sin, JUEGOS.toborochi).vivos(12)).toHaveLength(8);
+  });
+
+  it("si la nombrada llega a la final, contra dos entre las que siguen", () => {
+    const r = (quien) => senalesFinalista(preparar(conSiguen(CAEN, quien), JUEGOS.toborochi))["engancha-finalista"];
+    expect(r(3)["la-nombrada"]).toEqual({ acierta: false, azar: 2 / 3 });
+    expect(r(4)["la-nombrada"]).toEqual({ acierta: true, azar: 2 / 3 });
+    expect(r(4)["solo-dos"].acierta).toBe(false);
+  });
+
+  it("nombrar cuando ya quedan solo las dos se cuenta aparte, y con dos personas no hay nada que medir", () => {
+    const P = preparar(conSiguen([[0, 0, 1, 2, 3, 4, 5, 6, 7], [11, 2, 4]], 4), JUEGOS.toborochi);
+    expect(senalesFinalista(P)["engancha-finalista"]).toEqual({ "la-nombrada": null, "solo-dos": { acierta: true, azar: 0.01 } });
+    const dos = traza({ nombres: NOMBRES.slice(0, 2), ganador: 1, subs: [[12, "¡Jorge Mamani se agarró más abajo!"], [20, "¡Llega el colibrí!"]] });
+    dos.siguen = [[0, 0, 1]];
+    expect(senalesFinalista(preparar(dos, JUEGOS.toborochi))).toEqual({});
+  });
+});
+
 describe("los juegos", () => {
   // Los ocho del selector, y los cinco que salieron pero siguen abriendo con ?demo= (De pie, El Trueque, la tómbola, el aguayo y la constelación).
   const SELECTOR = ["race", "sapo", "trompo", "chovena", "pinata", "wheel", "quien", "trueque", "teleferico", "oruro", "tombola", "pasanaku", "stellar"];
@@ -697,12 +735,13 @@ describe("los juegos", () => {
   });
 
   it("qué graba la página para cada uno", () => {
-    expect(grabarPara("tombola")).toEqual({ numeros: true, trazos: [], escena: false, faroles: false });
+    expect(grabarPara("tombola")).toEqual({ numeros: true, trazos: [], escena: false, faroles: false, siguen: false });
     expect(grabarPara("quien").trazos).toHaveLength(1);
-    expect(grabarPara("trueque")).toEqual({ numeros: false, trazos: [{ color: 0xf6efe2, capa: 1 }], escena: true, faroles: false });
-    expect(grabarPara("race")).toEqual({ numeros: false, trazos: [], escena: false, faroles: false });
-    expect(grabarPara("otro")).toEqual({ numeros: false, trazos: [], escena: false, faroles: false });
-    expect(grabarPara("guajojo")).toEqual({ numeros: false, trazos: [], escena: false, faroles: true });
+    expect(grabarPara("trueque")).toEqual({ numeros: false, trazos: [{ color: 0xf6efe2, capa: 1 }], escena: true, faroles: false, siguen: false });
+    expect(grabarPara("race")).toEqual({ numeros: false, trazos: [], escena: false, faroles: false, siguen: false });
+    expect(grabarPara("otro")).toEqual({ numeros: false, trazos: [], escena: false, faroles: false, siguen: false });
+    expect(grabarPara("guajojo")).toEqual({ numeros: false, trazos: [], escena: false, faroles: true, siguen: false });
+    expect(grabarPara("toborochi")).toEqual({ numeros: false, trazos: [], escena: false, faroles: false, siguen: true });
   });
 
   it("todas las señales de una semilla, con el arco y el corte", () => {

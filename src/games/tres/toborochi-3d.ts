@@ -1,17 +1,18 @@
 import {
   BackSide, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry, DirectionalLight, DoubleSide, Euler, Float32BufferAttribute,
-  Fog, Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, SphereGeometry,
+  Fog, Group, HemisphereLight, type InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, SphereGeometry,
   Object3D, Vector3, type Material,
 } from "three";
 import { hashDe } from "../pixi/kit/azar";
-import type { Geo } from "../pixi/toborochi-arbol";
+import { disposicion, puntoDe, type Geo } from "../pixi/toborochi-arbol";
 import { CIELOS, SombrasDeContacto, esparcirPorHash } from "./escena";
 import { Instancias } from "./figuras";
 import { hash, sinAzarDeTres } from "./ids";
 import { definir3D } from "./motor";
 import type { Motor3D } from "./motor";
-import { aMundo, camaraParaMotor, distanciaDe, perfilEn, profMax, profundidadDe, suave, type EntradaToborochi, type PantallaFlor } from "./toborochi-3d-mapa";
-import { geoFlor, geoTronco, radioDelTronco, type MedidasTronco } from "./toborochi-3d-piezas";
+import { aMundo, camaraParaMotor, distanciaDe, perfilEn, profMax, suave, type EntradaToborochi, type PantallaFlor } from "./toborochi-3d-mapa";
+import { APLASTE, capasDeFlores, copaDe, fondoDelTronco, panzaDe } from "./toborochi-3d-copa";
+import { geoCorazon, geoEspina, geoFlor, geoFlorChica, geoMata, geoPetalo, geoRacimo, geoRamas, geoTronco, radioDelTronco, type MedidasTronco, type RamaFija } from "./toborochi-3d-piezas";
 import type { Fabrica3D, Lanzador } from "./tipos";
 
 export type { EntradaToborochi, FlorE, PantallaFlor } from "./toborochi-3d-mapa";
@@ -19,7 +20,8 @@ export type { EntradaToborochi, FlorE, PantallaFlor } from "./toborochi-3d-mapa"
 /**
  * El Toborochi en 3D (src/games/tres/README.md; el 2D y el plan en `pixi/toborochi*.ts`).
  *
- * Un toborochi solo en un campo abierto, de verdad: el tronco panzón con volumen y espinas, la copa con profundidad, las
+ * Un toborochi solo en un campo abierto, de verdad: el tronco de botella, alto y panzón, con sus vetas y sus espinas, la copa
+ * ancha y siempre llena de flores (`toborochi-3d-copa.ts`), los pétalos que caen de a poco sobre la alfombra rosada, las
  * flores que caen girando y enseñando el revés hasta quedar tendidas en el pasto, y un colibrí que se acerca y retrocede
  * en profundidad. No decide nada: el 2D pone dónde está cada flor, cuánto se dobla con el viento, cuánto brilla y por
  * dónde vuela el colibrí; esto lo viste. La cámara es la del director del 2D (ver `toborochi-3d-mapa.ts`), así que la
@@ -39,7 +41,11 @@ interface Paleta {
   bandas: readonly (readonly [number, number])[];
   suelo: number;
   matas: number;
+  /** La alfombra de pétalos debajo del árbol, y la sombra que la copa le echa. */
   alfombra: number;
+  sombraCopa: number;
+  /** La copa, de abajo (en sombra) a arriba (al sol). */
+  copa: readonly [number, number, number];
   cerroLejos: number;
   cerroCerca: number;
   piel: number;
@@ -58,20 +64,26 @@ interface Paleta {
 const PALETAS: Record<"claro" | "oscuro", Paleta> = {
   oscuro: {
     bandas: [[0x2d2352, 0x4a3470], [0x6b3b78, 0x9a4b80], [0xc2587a, 0xe07a72], [0xf2985c, 0xffc07a]],
-    suelo: 0x59764a, matas: 0x4c6a3f, alfombra: 0x4f6c42, cerroLejos: 0x4e3a6c, cerroCerca: 0x3b2c58,
-    piel: 0x7f8f6a, sombra: 0x586848, espina: 0xd9d3b8, rama: 0x6f6a58, sol: 0xffe2a8, nube: 0x2b2542, tinta: 0x16161f, elevacionSol: 20, rosaMezcla: 0.12,
+    suelo: 0x59764a, matas: 0x7d9c5e, alfombra: 0xd987a8, sombraCopa: 0x6d5560, copa: [0xa8427c, 0xe06aa4, 0xff9cc8], cerroLejos: 0x4e3a6c, cerroCerca: 0x3b2c58,
+    piel: 0x98a384, sombra: 0x646f55, espina: 0xcfc6a8, rama: 0x6f6a58, sol: 0xffe2a8, nube: 0x2b2542, tinta: 0x16161f, elevacionSol: 20, rosaMezcla: 0.12,
   },
   claro: {
     bandas: [[0x8fc7f0, 0xa9d6f5], [0xc2e2f5, 0xdcecf0], [0xf6e6dc, 0xfbe0d0], [0xfdd8c2, 0xfcd0b4]],
-    suelo: 0x8dbb78, matas: 0x73a95f, alfombra: 0x86b572, cerroLejos: 0xb2cfae, cerroCerca: 0x95bd92,
-    piel: 0x9aae7e, sombra: 0x728a5c, espina: 0xe9e1c4, rama: 0x7d6e58, sol: 0xfff6d6, nube: 0x6c7893, tinta: 0x191919, elevacionSol: 50, rosaMezcla: 0,
+    suelo: 0x8dbb78, matas: 0x6aa257, alfombra: 0xf3b4cc, sombraCopa: 0xa7a08a, copa: [0xcf6899, 0xf488b8, 0xffb6d6], cerroLejos: 0xb2cfae, cerroCerca: 0x95bd92,
+    piel: 0xa9b496, sombra: 0x7f8d6c, espina: 0xece4cb, rama: 0x7d6e58, sol: 0xfff6d6, nube: 0x6c7893, tinta: 0x191919, elevacionSol: 50, rosaMezcla: 0,
   },
 };
 
-const ROSAS = [0xff80b8, 0xff97c6, 0xf56aab];
-const ROSA_BORDE = 0xc23a78;
+/** De dónde viene la luz del sol: de adelante a la izquierda, a la altura que dice la paleta. */
+function haciaElSolDe(P: Paleta): Vector3 {
+  const E = (P.elevacionSol * Math.PI) / 180;
+  return new Vector3(-0.5 * Math.cos(E), Math.sin(E), 0.87 * Math.cos(E)).normalize();
+}
+
+const ROSAS = [0xff8fc0, 0xffa2cc, 0xfa7fb6];
+/** El contorno de las flores de la gente: con él se distinguen de las de adorno, que no llevan. */
+const ROSA_BORDE = 0x9c1f5e;
 const CREMA = 0xfff4d6;
-const ESTAMBRE = 0xf2a93b;
 const ORO = 0xffc629;
 const ORO_NOCHE = 0xffd24d;
 const BLANCO = 0xffffff;
@@ -81,17 +93,17 @@ const mezcla = (a: number, b: number, k: number): number => {
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
 };
 
-/** Cuántos tramos tiene cada rama y cuántos lados. */
-const TRAMOS = 8;
-const LADOS = 6;
-const RAMAS_MAX = 8;
 /** Cuántos pétalos suben en el remolino del golpe, y cuántas rayas de viento y pétalos en el aire hay. */
 const REMOLINO_MAX = 48;
 const RAYAS = 14;
 const AIRE = 18;
+/** Cuántos pétalos caen de a poco todo el tiempo, con la calidad más alta y con la más baja. */
+const CAEN: readonly [number, number] = [34, 12];
+/** Cuántos pétalos hay tendidos en la alfombra. */
+const TENDIDOS = 420;
 const TRAMOS_RAYA = 7;
-/** Hasta cuántas flores llevan contorno completo; con más, solo las que brillan. */
-const CONTORNO_TODAS = 60;
+/** Hasta cuántas flores llevan el contorno fino; con más, uno de menos caras. Todas lo llevan: es lo que las distingue de las de adorno. */
+const CONTORNO_FINO = 60;
 
 /** El radio de la cúpula del cielo, en unidades 3D. */
 const RC = 2600;
@@ -121,13 +133,12 @@ const fabrica: Fabrica3D<EntradaToborochi> = (motor, o) => {
   const hemi = new HemisphereLight(C.hemiCielo, C.hemiSuelo, C.hemiFuerza);
   const sol = new DirectionalLight(C.luzSol, C.luzSolFuerza);
   escena.add(hemi, sol, sol.target);
-  const E = (P.elevacionSol * Math.PI) / 180;
-  const haciaElSol = new Vector3(-0.5 * Math.cos(E), Math.sin(E), 0.87 * Math.cos(E)).normalize();
+  const haciaElSol = haciaElSolDe(P);
 
   /* ---------------------------------------------------------------- el cielo */
   const cenit = new Color(mezcla((P.bandas[0] as readonly [number, number])[0], 0x000000, noche ? 0.25 : 0));
   const franjas = P.bandas.map(([a, b]) => new Color(mezcla(a, b, 0.5)));
-  const domoGeo = B.add(new SphereGeometry(RC, 24, 14));
+  const domoGeo = B.add(new SphereGeometry(RC, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.56));
   const pos = domoGeo.getAttribute("position");
   const colores: number[] = [];
   const cT = new Color();
@@ -142,22 +153,22 @@ const fabrica: Fabrica3D<EntradaToborochi> = (motor, o) => {
   domoGeo.setAttribute("color", new Float32BufferAttribute(colores, 3));
   const matCielo = B.add(new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
   const domo = new Mesh(domoGeo, matCielo);
-  domo.renderOrder = -10;
+  // El cielo va al final de lo que no es transparente: lo que tapa el árbol no se pinta dos veces.
+  domo.renderOrder = 9;
   domo.frustumCulled = false;
   escena.add(domo);
-  // El sol (de mañana, alto a la izquierda; al atardecer, bajo a la derecha), plano.
-  {
-    const az = noche ? 0.3 : -0.32;
-    const el = noche ? 0.09 : 0.3;
+  // El sol (de mañana, alto a la izquierda; al atardecer, bajo a la derecha), plano. En una pantalla parada quedaba partido por el
+  // borde: ahí sale del cuadro.
+  const disco = new Mesh(B.add(new CircleGeometry(RC * 0.045, 24)), B.add(new MeshBasicMaterial({ color: P.sol, fog: false })));
+  disco.renderOrder = 8;
+  disco.frustumCulled = false;
+  domo.add(disco);
+  const ponerSol = (aspecto: number): void => {
+    const az = (noche ? 1 : -1) * (aspecto < 1.05 ? 0.7 : noche ? 0.3 : 0.32), el = noche ? 0.09 : 0.2;
     const dir = new Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-    const geo = B.add(new CircleGeometry(RC * 0.045, 24));
-    const disco = new Mesh(geo, B.add(new MeshBasicMaterial({ color: P.sol, fog: false, depthWrite: false })));
     disco.position.copy(dir).multiplyScalar(RC * 0.92);
-    disco.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), dir.clone().negate());
-    disco.renderOrder = -9;
-    disco.frustumCulled = false;
-    domo.add(disco);
-  }
+    disco.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), dir.negate());
+  };
   const blanco = new Color(0xffffff);
   const velo = new Color(P.nube).lerp(new Color(0xffffff), 0.35);
   const tinte = new Color();
@@ -175,6 +186,7 @@ const fabrica: Fabrica3D<EntradaToborochi> = (motor, o) => {
         armado?.soltar();
         // three.js le pone a cada objeto un identificador al azar: el auditor cuenta cada tirada, y el motor ya presta un contador al armar la vista y en cada cuadro, pero este armado cae entre los dos.
         armado = sinAzarDeTres(() => armar(motor, o, P, e));
+        ponerSol(e.w / Math.max(1, e.h));
       }
       const a = armado;
       const perfil = perfilEn(e);
@@ -241,197 +253,245 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
     motor.basura.add(x);
     return x;
   };
-  const cRama = mezcla(P.piel, noche ? 0x3f3626 : 0x5a4a34, 0.24);
   const lambert = (color: number, extra: object = {}): MeshLambertMaterial => reg(new MeshLambertMaterial({ color, flatShading: true, ...extra }));
   const basico = (color: number, extra: object = {}): MeshBasicMaterial => reg(new MeshBasicMaterial({ color, ...extra }));
+  // Lo que mira para arriba (el campo, la alfombra, el pasto) recibe siempre la misma luz: se la calcula una vez y se pinta con
+  // un material sin luces. El campo es media pantalla, y así cuesta mucho menos en un equipo justo.
+  const C = CIELOS[o.tema];
+  const cieloL = new Color(C.hemiCielo), sueloL = new Color(C.hemiSuelo), solL = new Color(C.luzSol), alSol = haciaElSolDe(P);
+  /** La luz que recibe una cara que mira hacia `(x, y, z)`: la misma cuenta que hace la placa con la luz del cielo y la del sol. */
+  const luzEn = (x: number, y: number, z: number): Color => new Color().copy(sueloL).lerp(cieloL, 0.5 * y + 0.5).multiplyScalar(C.hemiFuerza)
+    .add(new Color().copy(solL).multiplyScalar(C.luzSolFuerza * Math.max(0, x * alSol.x + y * alSol.y + z * alSol.z))).multiplyScalar(1 / Math.PI);
+  const deArriba = luzEn(0, 1, 0);
+  const iluminado = (color: number, extra: object = {}): MeshBasicMaterial => {
+    const m = reg(new MeshBasicMaterial({ color, ...extra }));
+    m.color.multiply(deArriba);
+    return m;
+  };
   const agregar = (m: Object3D): void => void mundo.add(m);
   const mesh = (geo: BufferGeometry, mat: Material): Mesh => new Mesh(reg(geo), mat);
-  const cZ = (x: number): number => {
-    // Una rama a la profundidad de la panza de la copa en esa `x`.
-    const uu = Math.max(-1, Math.min(1, (x - g.cx) / Math.max(1, g.copa.ancho / 2)));
-    return 0.225 * DZ * (1 - uu * uu);
-  };
+  const copa = copaDe(g);
+  /** El pasto y los pétalos del piso: en un equipo justo se dibujan menos. Están esparcidos en cualquier orden. */
+  const deFondo: [InstancedMesh, number][] = [];
 
   /* ------------------------------------------------------------ el piso y los cerros */
   const GRANDE = Math.max(g.w, h) * 40;
-  const piso = mesh(new PlaneGeometry(GRANDE, GRANDE), lambert(P.suelo));
+  const piso = mesh(new PlaneGeometry(GRANDE, GRANDE), iluminado(P.suelo));
+  piso.renderOrder = 2;
   piso.rotation.x = -Math.PI / 2;
   piso.position.set(g.cx, -0.5, 0);
   agregar(piso);
-  // La alfombra: un tono más apagado, en la franja del piso que viene hacia quien mira.
+  // La alfombra: el pasto teñido de rosa debajo de la copa, con la sombra del árbol en el medio, que se pierde hacia los bordes.
   {
-    const cy0 = (g.top + g.bottom) / 2;
-    const zMax = D * (1 - Math.max(0.1, Math.max(1, g.suelo - cy0) / Math.max(1, g.bottom - cy0)));
-    const alf = mesh(new PlaneGeometry(g.w * 1.6, zMax + 40), lambert(P.alfombra));
-    alf.rotation.x = -Math.PI / 2;
-    alf.position.set(g.cx, 0.2, (zMax + 40) / 2 - 20);
+    const rx = g.copa.ancho * 0.62, rz = g.copa.ancho * 0.36, N = 28;
+    const pos: number[] = [], col: number[] = [], idx: number[] = [];
+    const cSuelo = new Color(P.suelo), cRosa = new Color(P.alfombra).lerp(cSuelo, 0.4), cSombra = new Color(P.sombraCopa).lerp(cRosa, 0.3);
+    const anillos: readonly (readonly [number, Color])[] = [[0, cSombra], [0.22, cSombra], [0.5, cRosa], [1, cSuelo]];
+    anillos.forEach(([k, c], a) => {
+      for (let i = 0; i < N; i++) {
+        const an = (i / N) * Math.PI * 2, r = k * (a === 2 ? 0.92 + 0.16 * hash(i, 81) : 1);
+        pos.push(Math.cos(an) * rx * r, 0, Math.sin(an) * rz * r);
+        col.push(c.r, c.g, c.b);
+        const j = (i + 1) % N;
+        if (a) idx.push((a - 1) * N + i, a * N + j, a * N + i, (a - 1) * N + i, (a - 1) * N + j, a * N + j);
+      }
+    });
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    const alf = mesh(geo, iluminado(BLANCO, { vertexColors: true, side: DoubleSide }));
+    alf.renderOrder = 1;
+    alf.position.set(g.cx, 0.3, fondoDelTronco(g) * 0.4);
     agregar(alf);
+  }
+  // Los pétalos tendidos: más juntos cerca del tronco.
+  {
+    const im = new Instancias(reg(geoPetalo()), iluminado(BLANCO, { side: DoubleSide }), TENDIDOS, motor.basura);
+    const d = new Object3D();
+    for (let i = 0; i < TENDIDOS; i++) {
+      const an = 6.28 * hash(i, 83), r = Math.pow(hash(i, 84), 0.7);
+      const t = Math.max(3 * g.k, g.copa.ancho * 0.0085) * (0.7 + 0.6 * hash(i, 85));
+      d.position.set(g.cx + Math.cos(an) * r * g.copa.ancho * 0.72, 0.8, fondoDelTronco(g) * 0.4 + Math.sin(an) * r * g.copa.ancho * 0.44);
+      d.rotation.set(0, 6.28 * hash(i, 86), 0);
+      d.scale.setScalar(t);
+      d.updateMatrix();
+      im.ponerMatriz(i, d.matrix, hash(i, 87) > 0.6 ? 0xffd9e8 : hash(i, 88) > 0.5 ? 0xff9ccb : 0xf57ab4);
+    }
+    im.usar(TENDIDOS);
+    im.fin();
+    agregar(im.malla);
+    deFondo.push([im.malla, TENDIDOS]);
   }
   // Las matas, esparcidas por hash.
   {
-    const geoMata = reg(new ConeGeometry(1, 1, 3, 1));
-    geoMata.translate(0, 0.5, 0);
     const im = esparcirPorHash(motor, {
-      geo: geoMata, material: lambert(P.matas), x0: g.cx - g.w * 0.75, x1: g.cx + g.w * 0.75, z0: -D * 0.9, z1: D * 0.5, cantidad: 150, semilla: 3,
-      evitar: (x, z) => Math.abs(x - g.cx) < g.troncoAncho * 0.7 && Math.abs(z) < g.troncoAncho * 0.8,
+      geo: reg(geoMata()), material: iluminado(P.matas, { side: DoubleSide }), x0: g.cx - g.w * 0.75, x1: g.cx + g.w * 0.75, z0: -D * 0.9, z1: D * 0.5, cantidad: 420, semilla: 3,
+      evitar: (x, z) => Math.hypot(x - g.cx, z - fondoDelTronco(g)) < panzaDe(g) * 0.75,
       ubicar: (r, d, x, z) => {
         d.position.set(x, 0, z);
-        d.scale.set((3 + 4 * r) * g.k, (10 + 14 * r) * g.k, (3 + 4 * r) * g.k);
-        d.rotation.y = r * 6.28;
+        const alto = (6 + 9 * r) * g.k;
+        d.scale.set(alto * 0.8, alto, alto * 0.8);
+        d.rotation.y = (r - 0.5) * 1.6;
       },
     });
     mundo.add(im);
+    deFondo.push([im, im.count]);
   }
-  // Los cerros, en dos capas: bajos y lejos, por detrás del árbol.
+  // Los cerros, en dos capas, apoyados en el piso donde ya es pura bruma: nunca flotan sobre el campo.
   {
     const Hc = Math.max(1, g.suelo - (g.top + g.bottom) / 2);
-    const cerros = (z: number, alto: number, color: number, fase: number): void => {
-      const ancho = g.w * (1 + Math.abs(z) / D) * 1.3;
-      const N = 28;
-      const pos: number[] = [];
-      const idx: number[] = [];
+    const cBruma = new Color(mezcla((P.bandas[3] as readonly [number, number])[0], (P.bandas[3] as readonly [number, number])[1], 0.5));
+    const cerros = (lejos: number, alto: number, color: number, fase: number): void => {
+      const z = -D * lejos, escala = 1 + lejos;
+      const ancho = Math.max(g.w, h) * escala * 1.1;
+      const N = 38;
+      const pos: number[] = [], col: number[] = [], idx: number[] = [];
+      const c = new Color(color), pie = new Color(color).lerp(cBruma, 0.7);
       for (let i = 0; i <= N; i++) {
         const x = g.cx - ancho + (i / N) * 2 * ancho;
         const forma = (0.5 + 0.5 * Math.sin(i * 0.9 + fase)) * (0.65 + 0.35 * hashDe(i, fase * 10));
-        const a = Hc * 0.93 + (alto - Hc * 0.93) * forma;
-        // Sin pared hasta el piso: la cresta apenas baja de la altura de la vista, y debajo se ve el campo.
-        pos.push(x, Hc * 0.93, z, x, a, z);
-        if (i < N) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+        // La cresta queda por encima del horizonte (la altura de la vista) lo que dice `alto`, en partes del alto de la pantalla.
+        const cresta = Hc + (0.012 + alto * forma) * h * escala;
+        pos.push(x, 0, z, x, Hc * 0.9, z, x, cresta, z);
+        col.push(cBruma.r, cBruma.g, cBruma.b, pie.r, pie.g, pie.b, c.r, c.g, c.b);
+        if (i < N) for (const f of [0, 1]) idx.push(3 * i + f, 3 * i + f + 1, 3 * i + f + 3, 3 * i + f + 1, 3 * i + f + 4, 3 * i + f + 3);
       }
       const geo = new BufferGeometry();
       geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+      geo.setAttribute("color", new Float32BufferAttribute(col, 3));
       geo.setIndex(idx);
-      agregar(mesh(geo, basico(color, { side: DoubleSide })));
+      agregar(mesh(geo, reg(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false }))));
     };
-    // La cresta queda un poco por encima del horizonte: la altura de la vista más un 6 y un 4 % del alto de la pantalla, a su distancia.
-    cerros(-D * 1.5, Hc + 0.055 * h * 2.5, P.cerroLejos, 1);
-    cerros(-D * 0.8, Hc + 0.06 * h * 1.8, P.cerroCerca, 3);
+    cerros(4.6, 0.062, P.cerroLejos, 1);
+    cerros(3.9, 0.036, P.cerroCerca, 3);
   }
 
   /* --------------------------------------------------------------------- el tronco */
-  // El tronco de botella: la panza abajo, el cuello que sube y se cierra entre las ramas, y el pie que se agarra al suelo.
-  // Queda un poco atrás del plano de las flores (`zT`), así ninguna flor del centro queda tapada por el cuello.
-  const zT = -1.2 * DZ;
-  const W3 = Math.min(g.troncoAncho * (g.retrato ? 1.2 : 0.9), g.w * (g.retrato ? 0.3 : 0.22));
-  const medidas: MedidasTronco = { y0: g.suelo - g.troncoBase, y1: g.suelo - g.copa.base + 0.2 * g.copa.alto, ancho: W3 };
+  // El tronco de botella, plantado atrás del plano de las flores: ninguna que cae girando lo toca.
+  const zT = fondoDelTronco(g);
+  const W3 = panzaDe(g);
+  const pieCopa = g.suelo - g.copa.base;
+  const medidas: MedidasTronco = { y0: -2 * g.k, y1: pieCopa * 0.9, ancho: W3 };
   const alturaTronco = medidas.y1 - medidas.y0;
   const troncoG = new Group();
-  troncoG.position.set(g.cx, 0, zT);
+  troncoG.matrixAutoUpdate = false;
+  let bordeTronco: Mesh;
+  troncoG.userData.figura = "tronco";
   {
     const geoT = reg(geoTronco(medidas, P.piel, P.sombra));
-    const tronco = new Mesh(geoT, lambert(BLANCO, { side: DoubleSide, vertexColors: true }));
+    const tronco = new Mesh(geoT, reg(new MeshLambertMaterial({ color: BLANCO, vertexColors: true })));
     troncoG.add(tronco);
     // El contorno de tinta: la misma forma por dentro, un poco más ancha.
-    const borde = new Mesh(geoT, basico(P.tinta, { side: BackSide }));
-    borde.scale.set(1.06, 1.015, 1.06);
-    borde.position.set(0, -0.5, 0);
-    troncoG.add(borde);
-    // Las espinas: conos de cuatro lados en hileras escalonadas por el frente y los costados, cada una mirando hacia afuera y un poco arriba.
-    const cono4 = reg(new ConeGeometry(1, 1, 4, 1));
-    cono4.translate(0, 0.5, 0);
-    const espinas = new Instancias(cono4, lambert(P.espina), 96, motor.basura);
+    bordeTronco = new Mesh(geoT, basico(P.tinta, { side: BackSide }));
+    bordeTronco.scale.set(1.045, 1.0, 1.045);
+    troncoG.add(bordeTronco);
+    // Las espinas: conos chicos repartidos por todo el frente y los costados, cada uno hacia afuera y un poco arriba.
+    const ESPINAS = 84;
+    const espinas = new Instancias(reg(geoEspina()), lambert(P.espina), ESPINAS, motor.basura);
     const m = new Matrix4(), q = new Quaternion(), vS = new Vector3(), vP = new Vector3(), arriba = new Vector3(0, 1, 0), dir = new Vector3();
-    let c = 0;
-    const FILAS = 8;
-    for (let fila = 0; fila < FILAS; fila++) {
-      const y = medidas.y0 + alturaTronco * (0.1 + 0.5 * (fila / (FILAS - 1)));
-      const rad = radioDelTronco(medidas, y);
-      const cuantas = 7;
-      for (let j = 0; j < cuantas; j++) {
-        const ang = ((j + (fila % 2) * 0.5) / (cuantas - 1) - 0.5) * 3.0 + (hash(fila, j) - 0.5) * 0.18;
-        if (Math.abs(ang) > 1.5) continue;
-        const l = Math.max(2.4, rad * 0.075) * (0.85 + 0.3 * hash(j, fila + 5));
-        dir.set(Math.sin(ang), 0.38, Math.cos(ang)).normalize();
-        q.setFromUnitVectors(arriba, dir);
-        vP.set(Math.sin(ang) * rad * 0.98, y + (hash(fila, j + 9) - 0.5) * 0.02 * alturaTronco, Math.cos(ang) * rad * 0.98);
-        vS.set(l * 0.9, l * 2.3, l * 0.9);
-        m.compose(vP, q, vS);
-        espinas.ponerMatriz(c++, m);
-      }
+    for (let i = 0; i < ESPINAS; i++) {
+      // Repartidas como las semillas de un girasol sobre el cilindro: parejas, sin hileras.
+      const s = 0.07 + 0.6 * ((i + 0.5) / ESPINAS);
+      const y = medidas.y0 + alturaTronco * s;
+      const ang = (((i * 0.6180339887) % 1) - 0.5) * 3.7;
+      const radio = radioDelTronco(medidas, y);
+      const l = W3 * (0.026 + 0.014 * hash(i, 5));
+      dir.set(Math.sin(ang), 0.35, Math.cos(ang)).normalize();
+      q.setFromUnitVectors(arriba, dir);
+      vP.set(Math.sin(ang) * radio * 0.97, y, Math.cos(ang) * radio * 0.97);
+      vS.set(l, l * 2.1, l);
+      m.compose(vP, q, vS);
+      espinas.ponerMatriz(i, m);
     }
-    espinas.usar(c);
+    espinas.usar(ESPINAS);
     espinas.fin();
     troncoG.add(espinas.malla);
     agregar(troncoG);
-    // La sombra del tronco en el piso.
-    const sombra = new SombrasDeContacto(motor, 1, 0.3);
+    // La sombra del tronco, justo debajo de su pie.
+    const sombra = new SombrasDeContacto(motor, 1, 0.34);
     sombra.usar(1);
-    sombra.poner(0, g.cx + W3 * 0.2, 0, W3 * 1.0, W3 * 0.44, 0.4);
+    sombra.poner(0, g.cx + W3 * 0.12, zT + W3 * 0.05, W3 * 0.78, W3 * 0.5, 0.9);
     sombra.fin();
     mundo.add(sombra.malla);
   }
 
-  /* ------------------------------------------------------------------ las ramas */
-  // Ramas gruesas que nacen del cuello y se abren hacia arriba, con contorno de tinta, y de cada una las ramitas que sostienen las flores.
-  const matRama = lambert(cRama, { side: DoubleSide });
-  const nVert = RAMAS_MAX * (TRAMOS + 1) * LADOS;
-  const rPos = new Float32Array(nVert * 3);
-  const rPosB = new Float32Array(nVert * 3);
-  const ramasGeo = new BufferGeometry();
-  const ramasBordeGeo = new BufferGeometry();
-  ramasGeo.setAttribute("position", new BufferAttribute(rPos, 3));
-  ramasBordeGeo.setAttribute("position", new BufferAttribute(rPosB, 3));
+  /* --------------------------------------------------------------------- la copa */
+  // Las ramas, los racimos y las flores de adorno: quietas en su grupo, que se dobla entero con el viento sin rehacer nada.
+  const copaG = new Group();
+  copaG.matrixAutoUpdate = false;
+  const tonoCopa = new Color();
+  const cRama = mezcla(P.piel, noche ? 0x3f3626 : 0x5a4a34, 0.35);
   {
-    const idx: number[] = [];
-    for (let r = 0; r < RAMAS_MAX; r++) {
-      for (let j = 0; j < TRAMOS; j++) {
-        for (let l = 0; l < LADOS; l++) {
-          const a = (r * (TRAMOS + 1) + j) * LADOS + l;
-          const b = (r * (TRAMOS + 1) + j) * LADOS + ((l + 1) % LADOS);
-          const a2 = a + LADOS, b2 = b + LADOS;
-          idx.push(a, b, a2, b, b2, a2);
-        }
-      }
-    }
-    ramasGeo.setIndex(idx);
-    ramasBordeGeo.setIndex(idx);
+    // Salen de la boca del tronco, en ronda, y se abren hasta meterse en los racimos: se ven por debajo de la copa.
+    const ancho = g.copa.ancho / 2, cuello = radioDelTronco(medidas, medidas.y1), medio = Math.sqrt(ancho * g.copa.alto);
+    const ramas: RamaFija[] = [-0.92, -0.66, -0.42, -0.16, 0.1, 0.36, 0.62, 0.88].map((u, i) => ({
+      de: [u * cuello * 0.62, medidas.y1 - cuello * 1.3, zT + (i % 2 ? -0.4 : 0.42) * cuello],
+      a: [u * ancho * 0.8, pieCopa + g.copa.alto * (0.24 + 0.3 * (1 - u * u)), copa.frente - medio * (i % 2 ? 0.75 : 0.42)],
+      r0: cuello * 0.5, r1: W3 * 0.028,
+    }));
+    copaG.add(new Mesh(reg(geoRamas(ramas)), lambert(cRama, { side: DoubleSide })));
   }
-  const ramasBorde = mesh(ramasBordeGeo, basico(P.tinta, { side: BackSide }));
-  ramasBorde.frustumCulled = false;
-  agregar(ramasBorde);
-  const ramasMesh = mesh(ramasGeo, matRama);
-  ramasMesh.frustumCulled = false;
-  agregar(ramasMesh);
-  // La línea del centro de cada rama (en el mundo), para que las ramitas nazcan de ella.
-  const cl = new Float32Array(RAMAS_MAX * (TRAMOS + 1) * 3);
-  const clViva = new Uint8Array(RAMAS_MAX);
-  const clR = new Float32Array(RAMAS_MAX * (TRAMOS + 1));
-  // Las ramitas: de la rama a cada flor, dos cintas cruzadas que se afinan hacia la flor.
-  const tPos = new Float32Array(n * 8 * 3);
-  const tGeo = new BufferGeometry();
-  tGeo.setAttribute("position", new BufferAttribute(tPos, 3));
+  // La copa no gira nunca: la luz de cada racimo y de cada flor de adorno se calcula una vez, al armarla. Son cientos.
+  const matRacimo = basico(BLANCO, { vertexColors: true });
+  const matAdorno = basico(BLANCO, { vertexColors: true, side: DoubleSide });
+  const racimos = new Instancias(reg(geoRacimo(luzEn, APLASTE)), matRacimo, copa.racimos.length, motor.basura);
+  const adornos = new Instancias(reg(geoFlorChica()), matAdorno, copa.adornos.length, motor.basura);
   {
-    const idx: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const b = i * 8;
-      idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b + 4, b + 5, b + 6, b + 5, b + 7, b + 6);
-    }
-    tGeo.setIndex(idx);
+    const d = new Object3D(), q = new Quaternion(), frente = new Vector3(0, 0, 1), hacia = new Vector3(), giro = new Quaternion();
+    const [baja, media, alta] = P.copa.map((c) => new Color(c)) as [Color, Color, Color];
+    const deLuz = (l: number): number => (l < 0.5 ? tonoCopa.copy(baja).lerp(media, l * 2) : tonoCopa.copy(media).lerp(alta, l * 2 - 1)).getHex();
+    copa.racimos.forEach((r, i) => racimos.poner(i, r.x - g.cx, r.y, r.z, r.r, r.r * APLASTE, r.r, 0, deLuz(r.luz)));
+    racimos.usar(copa.racimos.length);
+    racimos.fin();
+    const claro = new Color(0xffffff), tinte = new Color();
+    copa.adornos.forEach((a, i) => {
+      hacia.set(a.nx, a.ny, a.nz);
+      q.setFromUnitVectors(frente, hacia).multiply(giro.setFromAxisAngle(frente, a.giro));
+      d.position.set(a.x - g.cx, a.y, a.z);
+      d.quaternion.copy(q);
+      d.scale.setScalar(a.r);
+      d.updateMatrix();
+      // Del rosa claro al encendido, y más apagadas las de abajo.
+      const alto = c01((a.y - pieCopa) / g.copa.alto);
+      tinte.setHex(a.tono < 0.4 ? 0xffe3f0 : a.tono < 0.75 ? 0xffbcdc : 0xf98fc4).lerp(claro, 0.1).multiplyScalar(0.78 + 0.3 * alto);
+      adornos.ponerMatriz(i, d.matrix);
+      adornos.malla.setColorAt(i, tinte.multiply(luzEn(a.nx, a.ny, a.nz)));
+    });
+    adornos.fin();
+    for (const x of [racimos, adornos]) x.malla.userData = { figura: "copa", de: () => 0 };
+    copaG.add(racimos.malla, adornos.malla);
+    // De adelante hacia atrás: lo de atrás que queda tapado no se pinta.
+    adornos.malla.renderOrder = -5;
+    racimos.malla.renderOrder = -4;
+    agregar(copaG);
   }
-  const ramitas = mesh(tGeo, lambert(cRama, { side: DoubleSide }));
-  ramitas.frustumCulled = false;
-  agregar(ramitas);
+  /** Cuántas flores de adorno se dibujan: en un equipo justo, la mitad: los racimos ya son del mismo rosa. Están en un orden repartido, así la copa sigue pareja. */
+  const cuantosAdornos = (): number => Math.round(copa.adornos.length * (motor.ajustes.nivel === "baja" ? 0.5 : 1));
 
   /* ----------------------------------------------------------------- las flores */
-  // Una malla por flor: cinco pétalos con su lomo y la punta levantada (ver `geoFlor`). El contorno es la misma flor un poco más ancha y apenas atrás.
-  const florGeo = reg(geoFlor());
-  const centroGeo = reg(new SphereGeometry(1, 8, 4));
+  // Una malla por flor de cinco pétalos (ver `geoFlor`). El contorno es la misma flor crecida para todos lados y apenas atrás.
+  const florGeo = reg(geoFlor(0, n <= CONTORNO_FINO ? 5 : 3));
+  const centroGeo = reg(new SphereGeometry(1, 10, 4));
   const matPetalo = lambert(BLANCO, { vertexColors: true, side: DoubleSide });
   const petalos = new Instancias(florGeo, matPetalo, n, motor.basura);
   const matBorde = basico(BLANCO, { side: DoubleSide });
-  const contornos = new Instancias(florGeo, matBorde, n <= CONTORNO_TODAS ? n : 12, motor.basura);
+  const contornos = new Instancias(reg(n <= CONTORNO_FINO ? geoFlor(0.065) : geoFlor(0.13, 3)), matBorde, n, motor.basura);
   const centros = new Instancias(centroGeo, lambert(CREMA), n, motor.basura);
-  const estambres = new Instancias(centroGeo, lambert(ESTAMBRE), n, motor.basura);
-  [contornos, petalos, centros, estambres].forEach((x) => agregar(x.malla));
+  const estambres = new Instancias(reg(geoCorazon()), basico(BLANCO, { vertexColors: true, side: DoubleSide }), n, motor.basura);
+  for (const x of [contornos, petalos, centros, estambres]) {
+    x.malla.userData.figura = "flor";
+    x.malla.renderOrder = x === contornos ? -6 : -7;
+    agregar(x.malla);
+  }
   const oro = noche ? ORO_NOCHE : ORO;
 
   // Lo de cada pieza, en la flor de radio 1.
   const O = new Object3D();
-  const locBorde = new Matrix4().compose(new Vector3(0, 0, -0.05), new Quaternion(), new Vector3(1.12, 1.12, 1));
-  const locBordeOro = new Matrix4().compose(new Vector3(0, 0, -0.06), new Quaternion(), new Vector3(1.2, 1.2, 1));
+  const locBorde = new Matrix4().compose(new Vector3(0, 0, -0.05), new Quaternion(), new Vector3(1, 1, 1));
+  const locBordeOro = new Matrix4().compose(new Vector3(0, 0, -0.06), new Quaternion(), new Vector3(1.09, 1.09, 1));
   const locCentro = new Matrix4().compose(new Vector3(0, 0, 0.06), new Quaternion(), new Vector3(0.5, 0.5, 0.15));
-  const locEstambre = new Matrix4().compose(new Vector3(0, 0, 0.2), new Quaternion(), new Vector3(0.3, 0.3, 0.1));
-
+  
   // El color de cada flor, como en el 2D.
   const rosaDe = (i: number): number => mezcla(ROSAS[Math.floor(hashDe(i, 5) * 3)] as number, 0xffffff, P.rosaMezcla);
   const clave = new Int16Array(n).fill(-1);
@@ -441,9 +501,27 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
   const rad = new Float32Array(n);
   const visible = new Uint8Array(n);
 
+  // La profundidad de cada flor sale de su lugar en la copa: dos que se pisan en la pantalla van en capas distintas.
+  const capas = new Map<string, number>();
+  {
+    const lugares = disposicion(n).lugares, z = capasDeFlores(lugares, g);
+    lugares.forEach((l, i) => capas.set(`${l.u}|${l.v}`, z[i] ?? 0));
+  }
+
   const mF = new Matrix4(), mP = new Matrix4();
   const vP = new Vector3(), vS = new Vector3(), qF = new Quaternion(), eF = new Euler();
   const cero = new Matrix4().makeScale(0, 0, 0);
+
+  // El hilo de la flor que se descuelga, y dónde está el lugar del que cuelga.
+  const hPos = new Float32Array(n * 12);
+  const hGeo = new BufferGeometry();
+  hGeo.setAttribute("position", new BufferAttribute(hPos, 3));
+  hGeo.setIndex(Array.from({ length: n }, (_, i) => [0, 1, 2, 1, 3, 2].map((k) => k + i * 4)).flat());
+  const hilos = mesh(hGeo, basico(cRama, { side: DoubleSide }));
+  hilos.frustumCulled = false;
+  hilos.visible = false;
+  agregar(hilos);
+  const sitioDe = new Map<string, { x: number; y: number }>(disposicion(n).lugares.map((l) => [`${l.u}|${l.v}`, puntoDe(g, l)] as const));
 
   /* ------------------------------------------------------------------ el colibrí */
   const ave = new Group();
@@ -513,24 +591,40 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
   rayas.frustumCulled = false;
   rayas.renderOrder = 3;
   agregar(rayas);
-  const petaloMenor = new Instancias(reg(new SphereGeometry(1, 6, 3)), basico(0xff97c6, { fog: false }), AIRE + REMOLINO_MAX, motor.basura);
+  const petaloMenor = new Instancias(reg(geoPetalo()), basico(BLANCO, { fog: false, side: DoubleSide }), CAEN[0] + AIRE + REMOLINO_MAX, motor.basura);
   petaloMenor.malla.renderOrder = 3;
   agregar(petaloMenor.malla);
 
   /* --------------------------------------------------------------- cada cuadro */
   const mundoAD = (x: number, y: number, dz: number): { X: number; Y: number; Z: number; k: number } => aMundo(g, D, x, y, dz);
-  const vA = new Vector3(), vB = new Vector3(), vT = new Vector3(), vN1 = new Vector3(), vN2 = new Vector3(), vC = new Vector3();
+  const vC = new Vector3();
 
   const actualizar = (e: EntradaToborochi, s: number): void => {
     mundo.scale.setScalar(s);
     const { tau, t } = e;
     // Desde «quedan dos» las que siguen en el árbol se alinean con el plano del árbol: la profundidad de cada una sale de su lugar.
-    const plano = 1 - suave((t - e.tQuedan0) / 1.2);
+    // Nunca del todo: si las dos últimas son vecinas, una sigue delante de la otra.
+    const plano = 1 - 0.5 * suave((t - e.tQuedan0) / 1.2);
+
+    /* ------------------------------------------------- el viento en la copa */
+    {
+      // Todo lo de la copa se corre con la altura, igual que las flores de la gente en el 2D: alcanza con inclinar el grupo.
+      const abajo = e.viento * g.copa.ancho * 0.048 * 0.3, porAlto = (e.viento * g.copa.ancho * 0.048 * 0.7) / g.copa.alto;
+      copaG.matrix.set(1, porAlto, 0, g.cx + abajo - porAlto * pieCopa, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+      troncoG.matrix.set(1, abajo / pieCopa, 0, g.cx, 0, 1, 0, 0, 0, 0, 1, zT, 0, 0, 0, 1);
+      copaG.matrixWorldNeedsUpdate = troncoG.matrixWorldNeedsUpdate = true;
+      // Cuando quedan dos, la copa baja de tono, entera y para las dos por igual: así se las encuentra.
+      const apaga = 1 - 0.3 * suave((t - e.tQuedan0) / 1.4);
+      matRacimo.color.setScalar(apaga);
+      matAdorno.color.setScalar(apaga);
+      adornos.usar(cuantosAdornos());
+      for (const [malla, todas] of deFondo) malla.count = Math.round(todas * (motor.ajustes.nivel === "baja" ? 0.28 : 1));
+      bordeTronco.visible = motor.ajustes.nivel !== "baja";
+    }
 
     /* ------------------------------------------------------------- las flores */
-    let nh = 0;
     petalos.usar(n);
-    centros.usar(n);
+    centros.usar(e.conCara ? n : 0);
     estambres.usar(e.conCara ? 0 : n);
     for (let i = 0; i < n; i++) {
       const f = e.flores[i];
@@ -542,9 +636,12 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
         continue;
       }
       visible[i] = 1;
-      const dz = profundidadDe(f.u, f.v, h) * (f.cae > 0 ? 1 : plano);
+      // La que gana, ya con el golpe, crece: se adelanta lo que crece y no toca a su vecina.
+      const dz = (capas.get(`${f.u}|${f.v}`) ?? 0) * (f.cae > 0 ? 1 : plano) + (tau >= 0 ? 0.7 * g.r * f.brillo : 0);
       const M = mundoAD(f.x, f.y, dz);
-      const rW = g.r * f.escala * M.k;
+      // Con doscientas personas la flor es chica: la que gana termina de crecer hasta que la sala la ve.
+      const crece = tau >= 0 && f.cae <= 0 ? 1 + f.brillo * Math.min(0.6, Math.max(0, (24 * g.k) / g.r - 1)) : 1;
+      const rW = g.r * f.escala * M.k * crece;
       let yaw = 0, pitch = 0, roll = 0;
       if (f.suelo) {
         yaw = (hash(i, 9) - 0.5) * 2.4;
@@ -573,132 +670,47 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
       if (clave[i] !== k10) {
         clave[i] = k10;
         const cuerpo = mezcla(rosaDe(i), 0xfff1b8, 0.4 * c01(f.brillo));
-        // Los vértices de la flor van de 0,7 a 1: el color de la instancia se levanta un poco para que la punta quede en el rosa de la casa.
-        petalos.malla.setColorAt(i, colorTmp.setHex(cuerpo).multiplyScalar(1.12));
+        petalos.malla.setColorAt(i, colorTmp.setHex(cuerpo).multiplyScalar(1.1));
         if (petalos.malla.instanceColor) petalos.malla.instanceColor.needsUpdate = true;
         centros.malla.setColorAt(i, colorTmp.setHex(CREMA));
         if (centros.malla.instanceColor) centros.malla.instanceColor.needsUpdate = true;
-        estambres.malla.setColorAt(i, colorTmp.setHex(ESTAMBRE));
-        if (estambres.malla.instanceColor) estambres.malla.instanceColor.needsUpdate = true;
       }
       petalos.ponerMatriz(i, mF);
-      mP.multiplyMatrices(mF, locCentro);
-      centros.ponerMatriz(i, mP);
-      if (!e.conCara) {
-        mP.multiplyMatrices(mF, locEstambre);
-        estambres.ponerMatriz(i, mP);
-      }
-      if (n <= CONTORNO_TODAS) {
-        mP.multiplyMatrices(mF, brilla ? locBordeOro : locBorde);
-        contornos.ponerMatriz(i, mP, brilla ? oro : ROSA_BORDE);
-        nh = n;
-      } else if (brilla && nh < contornos.max) {
-        mP.multiplyMatrices(mF, locBordeOro);
-        contornos.ponerMatriz(nh, mP, oro);
-        nh++;
-      }
+      if (e.conCara) {
+        mP.multiplyMatrices(mF, locCentro);
+        centros.ponerMatriz(i, mP);
+      } else estambres.ponerMatriz(i, mF);
+      mP.multiplyMatrices(mF, brilla ? locBordeOro : locBorde);
+      contornos.ponerMatriz(i, mP, brilla ? oro : ROSA_BORDE);
     }
-    if (n <= CONTORNO_TODAS) {
-      for (let i = 0; i < n; i++) if (!visible[i]) contornos.ponerMatriz(i, cero);
-    }
-    contornos.usar(nh);
+    for (let i = 0; i < n; i++) if (!visible[i]) contornos.ponerMatriz(i, cero);
+    contornos.usar(n);
     petalos.fin();
     contornos.fin();
     centros.fin();
     estambres.fin();
 
-    /* --------------------------------------------------------------- las ramas */
+    /* --------------------------------------------------------------- los hilos */
+    // La flor que se descuelga sin caer queda prendida de su lugar por un hilo: una cinta de dos caras. Las demás no lo muestran.
     {
-      const r0 = W3 * 0.15;
-      const x0 = g.cx, y0 = g.copa.base;
-      rPos.fill(0);
-      rPosB.fill(0);
-      clViva.fill(0);
-      for (let r = 0; r < Math.min(RAMAS_MAX, e.ramas.length); r++) {
-        const ra = e.ramas[r] as { x1: number; y1: number; alfa: number };
-        if (ra.alfa <= 0.01) continue;
-        clViva[r] = 1;
-        const dx = ra.x1 - x0, dy = ra.y1 - y0;
-        const zr = (hash(r, 77) - 0.5) * 0.5 * DZ * c01(plano);
-        // La línea del centro: mitad recta, mitad la curva del 2D (sube y después se abre).
-        for (let j = 0; j <= TRAMOS; j++) {
-          const sj = j / TRAMOS;
-          const cx2 = x0 + dx * 0.15, cy2 = lerp(y0, ra.y1, 0.55);
-          const qx = (1 - sj) * (1 - sj) * x0 + 2 * sj * (1 - sj) * cx2 + sj * sj * ra.x1;
-          const qy = (1 - sj) * (1 - sj) * y0 + 2 * sj * (1 - sj) * cy2 + sj * sj * ra.y1;
-          const px = lerp(x0 + dx * sj, qx, 0.55), py = lerp(y0 + dy * sj, qy, 0.55);
-          const M = mundoAD(px, py, 0);
-          const k = (r * (TRAMOS + 1) + j) * 3;
-          cl[k] = M.X;
-          cl[k + 1] = M.Y;
-          cl[k + 2] = lerp(zT, cZ(px) * c01(plano), suave(sj / 0.5)) + zr * sj;
-          clR[r * (TRAMOS + 1) + j] = r0 * (1 - 0.8 * sj) * ra.alfa;
-        }
-        for (let j = 0; j <= TRAMOS; j++) {
-          const j0 = Math.max(0, j - 1), j1 = Math.min(TRAMOS, j + 1);
-          const k0 = (r * (TRAMOS + 1) + j0) * 3, k1 = (r * (TRAMOS + 1) + j1) * 3, kc = (r * (TRAMOS + 1) + j) * 3;
-          vT.set((cl[k1] as number) - (cl[k0] as number), (cl[k1 + 1] as number) - (cl[k0 + 1] as number), 0);
-          if (vT.lengthSq() < 1e-6) vT.set(0, 1, 0);
-          vT.normalize();
-          vN1.set(-vT.y, vT.x, 0);
-          vN2.set(0, 0, 1);
-          const radio = clR[r * (TRAMOS + 1) + j] as number;
-          const radioB = radio * 1.1 + (radio > 0.01 ? 0.7 * g.k : 0);
-          for (let l = 0; l < LADOS; l++) {
-            const a = (l / LADOS) * Math.PI * 2;
-            const ca = Math.cos(a), sa = Math.sin(a);
-            const k = ((r * (TRAMOS + 1) + j) * LADOS + l) * 3;
-            rPos[k] = (cl[kc] as number) + (vN1.x * ca + vN2.x * sa) * radio;
-            rPos[k + 1] = (cl[kc + 1] as number) + (vN1.y * ca + vN2.y * sa) * radio;
-            rPos[k + 2] = (cl[kc + 2] as number) + (vN1.z * ca + vN2.z * sa) * radio;
-            rPosB[k] = (cl[kc] as number) + (vN1.x * ca + vN2.x * sa) * radioB;
-            rPosB[k + 1] = (cl[kc + 1] as number) + (vN1.y * ca + vN2.y * sa) * radioB;
-            rPosB[k + 2] = (cl[kc + 2] as number) + (vN1.z * ca + vN2.z * sa) * radioB;
-          }
-        }
-      }
-      ramasGeo.attributes.position!.needsUpdate = true;
-      ramasBordeGeo.attributes.position!.needsUpdate = true;
-      // Las ramitas: nacen del punto de la rama más cercano al lugar que el 2D les dio y llegan a la flor.
-      tPos.fill(0);
-      const wB = Math.max(1.6, r0 * 0.3);
+      hPos.fill(0);
+      let hay = false;
+      const ancho = Math.max(0.8, g.r * 0.05);
       for (let i = 0; i < n; i++) {
         const f = e.flores[i];
-        if (!f || !visible[i] || f.cae > 0 || Number.isNaN(f.rx)) continue;
-        const ax = f.rx, ay = g.suelo - f.ry;
-        let mejor = Infinity;
-        for (let r = 0; r < RAMAS_MAX; r++) {
-          if (!clViva[r]) continue;
-          for (let j = 0; j < TRAMOS; j++) {
-            const k0 = (r * (TRAMOS + 1) + j) * 3, k1 = k0 + 3;
-            const sx = (cl[k1] as number) - (cl[k0] as number), sy = (cl[k1 + 1] as number) - (cl[k0 + 1] as number);
-            const l2 = sx * sx + sy * sy;
-            const u = l2 > 1e-6 ? c01(((ax - (cl[k0] as number)) * sx + (ay - (cl[k0 + 1] as number)) * sy) / l2) : 0;
-            const qx = (cl[k0] as number) + sx * u, qy = (cl[k0 + 1] as number) + sy * u;
-            const d = (qx - ax) * (qx - ax) + (qy - ay) * (qy - ay);
-            if (d < mejor) {
-              mejor = d;
-              vA.set(qx, qy, lerp(cl[k0 + 2] as number, cl[k1 + 2] as number, u));
-            }
-          }
-        }
-        if (mejor === Infinity) continue;
-        vB.set(posF[i * 3] as number, posF[i * 3 + 1] as number, posF[i * 3 + 2] as number);
-        vT.subVectors(vB, vA);
-        if (vT.lengthSq() < 1e-6) continue;
-        vT.normalize();
-        const wT = wB * 0.55;
-        const b = i * 8 * 3;
-        const poner = (k: number, p: Vector3, dx: number, dy: number, dz: number): void => {
-          tPos[b + k * 3] = p.x + dx;
-          tPos[b + k * 3 + 1] = p.y + dy;
-          tPos[b + k * 3 + 2] = p.z + dz;
-        };
-        const nx = -vT.y, ny = vT.x;
-        poner(0, vA, -nx * wB, -ny * wB, 0); poner(1, vA, nx * wB, ny * wB, 0); poner(2, vB, -nx * wT, -ny * wT, 0); poner(3, vB, nx * wT, ny * wT, 0);
-        poner(4, vA, 0, 0, -wB); poner(5, vA, 0, 0, wB); poner(6, vB, 0, 0, -wT); poner(7, vB, 0, 0, wT);
+        const s = sitioDe.get(f ? `${f.u}|${f.v}` : "");
+        if (!f || !s || !visible[i] || f.cae > 0 || f.suelo) continue;
+        const yS = g.suelo - s.y, yF = posF[i * 3 + 1] as number;
+        if (yS - yF < g.r * 0.35) continue;
+        hay = true;
+        const b = i * 12, x0 = s.x + (e.viento * g.copa.ancho * 0.048 * (0.3 + 0.7 * f.v)), x1 = posF[i * 3] as number, z0 = copa.frente, z1 = (posF[i * 3 + 2] as number) - 0.1 * g.r;
+        hPos[b] = x0 - ancho; hPos[b + 1] = yS; hPos[b + 2] = z0;
+        hPos[b + 3] = x0 + ancho; hPos[b + 4] = yS; hPos[b + 5] = z0;
+        hPos[b + 6] = x1 - ancho; hPos[b + 7] = yF; hPos[b + 8] = z1;
+        hPos[b + 9] = x1 + ancho; hPos[b + 10] = yF; hPos[b + 11] = z1;
       }
-      tGeo.attributes.position!.needsUpdate = true;
+      hilos.visible = hay;
+      if (hay) hGeo.attributes.position!.needsUpdate = true;
     }
 
     /* ----------------------------------------------------------------- el colibrí */
@@ -706,7 +718,8 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
     ave.visible = cb.visible;
     if (cb.visible) {
       const M = mundoAD(cb.x, cb.y, 0);
-      ave.position.set(M.X, M.Y, cb.prof * g.r);
+      // El que pasa lejos va por detrás de toda la copa, y el que visita nunca se mete en ella.
+      ave.position.set(M.X, M.Y, cb.prof < -5.5 ? copa.frente - g.copa.ancho * 0.6 : Math.max(cb.prof, -0.45) * g.r);
       ave.scale.setScalar(cb.escala);
       ave.rotation.y = cb.mira > 0 ? 0 : Math.PI;
       // El cuerpo cabecea un poco; las alas, un temblor chico, nunca un aleteo cuadro a cuadro.
@@ -718,7 +731,9 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
     {
       const w = e.viento;
       matRaya.opacity = 0.4 * w;
-      rayas.visible = w > 0.04 && e.frente > -1;
+      // Una brisa no deja rayas en el cielo: solo una ráfaga. Los pétalos se los lleva igual.
+      const sopla = w > 0.04 && e.frente > -1;
+      rayas.visible = sopla && w > 0.2;
       yPos.fill(0);
       if (rayas.visible) {
         const fr = e.frente;
@@ -750,16 +765,28 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
         }
       }
       rayasGeo.attributes.position!.needsUpdate = true;
-      // Los pétalos que se lleva el viento y los que suben con el golpe.
+      // Los pétalos: los que caen de a poco todo el tiempo, los que se lleva el viento y los que suben con el golpe.
       let np = 0;
-      if (rayas.visible) {
+      const caen = Math.round(lerp(CAEN[1], CAEN[0], c01((motor.ajustes.particulas - 0.25) / 0.75)));
+      const altoCopa = pieCopa + g.copa.alto * 0.8, tPet = Math.max(3.4 * g.k, g.copa.ancho * 0.0095);
+      for (let m = 0; m < caen; m++) {
+        const dura = 7 + 5 * hash(m, 91), vuelta = t / dura + hash(m, 92), u = vuelta % 1, cual = Math.floor(vuelta);
+        const sale = (hash(m, 93 + (cual % 97)) - 0.5) * g.copa.ancho * 0.94;
+        const y = altoCopa * (1 - u) * (0.5 + 0.5 * hash(m, 94)) + 1;
+        const x = g.cx + sale + Math.sin(u * 11 + m) * 9 * g.k + u * 16 * g.k;
+        // Delante del tronco y de las flores de la gente, o bien atrás de todo: nunca en el medio de una.
+        const z = Math.abs(sale) < W3 * 1.3 || m % 3 ? DZ + g.r * (0.6 + 1.2 * hash(m, 95)) : zT - W3 * (1.2 + hash(m, 96));
+        const crece = Math.min(1, u * 8, (1 - u) * 14);
+        petalo(np++, x, y, z, tPet * crece, tPet * crece, u * 9 + m * 1.7, m % 3 === 1 ? 0xffc4dc : 0xff93c1);
+      }
+      if (sopla) {
         const fr = e.frente;
         for (let m = 0; m < AIRE; m++) {
           const u = c01((fr + 0.15 - hash(m, 41) * 0.5) / 0.9);
           if (u <= 0 || u >= 1) continue;
           const x = lerp(g.w * 0.25, g.w * 1.05, u);
           const y = g.copa.base - g.copa.alto * (0.2 + 0.7 * hash(m, 42)) + u * g.copa.alto * 0.3 + Math.sin(u * 9 + m) * 10 * g.k;
-          petalo(np++, x, g.suelo - y, 2 * DZ * hash(m, 43), 4 * g.k, 2.6 * g.k, u * 8 + m, 0xff97c6);
+          petalo(np++, x, g.suelo - y, DZ + g.r * (0.7 + hash(m, 43)), tPet, tPet, u * 8 + m, 0xff97c6);
         }
       }
       if (tau >= 0 && tau < 3.2 && e.ganador >= 0) {
@@ -779,7 +806,7 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
             if (Math.hypot(x - q.x, y - q.y) < g.r * 1.5) continue;
             const Mf = mundoAD(f.x, f.y, 0);
             const Z = lerp(Mf.Z, 0, u) + Math.sin(an) * rd * 0.6;
-            if (np >= AIRE + REMOLINO_MAX) break;
+            if (np >= CAEN[0] + AIRE + REMOLINO_MAX) break;
             petalo(np++, x, Math.max(2, g.suelo - y), Z, Math.max(2, g.r * 0.22), Math.max(1.4, g.r * 0.15), an * 2, idx % 3 ? 0xff97c6 : 0xffd36a);
           }
         }
@@ -794,7 +821,7 @@ function armar(motor: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: E
     const d = O;
     d.position.set(x, y, z);
     d.rotation.set(giro * 0.4, giro, giro * 0.7);
-    d.scale.set(rx, ry, Math.min(rx, ry) * 0.5);
+    d.scale.set(rx, Math.min(rx, ry), ry);
     d.updateMatrix();
     petaloMenor.ponerMatriz(i, d.matrix, color);
   };

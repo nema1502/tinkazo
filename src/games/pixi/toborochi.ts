@@ -9,7 +9,7 @@ import type { Montaje3D, Pantalla3D, Vista3D } from "../tres/tipos";
 import { entradaVacia, type EntradaToborochi, type FlorE, type PantallaFlor } from "../tres/toborochi-3d-mapa";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { mountPixi } from "./stage";
-import { anchoAprox, casilla, geoDe, puntoDe, rejillaDe, type Geo, type Lugar, type Rejilla } from "./toborochi-arbol";
+import { anchoAprox, casilla, conMarcador, geoDe, puntoDe, rejillaDe, type Geo, type Lugar, type Rejilla } from "./toborochi-arbol";
 import { T_QUEDAN, T_SILENCIO, T_TRASIEGO, apartadoEn, bajaEn, cajaDeFinalista, enElArbolEn, faseDe, frenteEn, hiloEn, nubladoEn, planToborochi, tPosa, tiembla, vientoEn, type Datos, type Visita } from "./toborochi-plan";
 import { TEXTOS } from "./toborochi-textos";
 
@@ -492,7 +492,7 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     const { S } = k;
     const d = plan.datos;
     const p = k.pantalla();
-    const g = geoDe({ w: p.w, h: p.h, k: p.k, top: p.top, bottom: p.bottom }, d.n);
+    const g = geoDe(conMarcador(p, d.n), d.n);
     const raiz = previa?.raiz ?? new Container();
     if (!previa) S.scene.addChild(raiz);
     raiz.removeChildren().forEach((c) => c.destroy({ children: true }));

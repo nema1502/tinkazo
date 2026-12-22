@@ -178,6 +178,8 @@ export function preparar(tr, cfg = {}) {
   const arco = marks.find((m) => m.k === "arco")?.v ?? "?";
   const P = { names, n, w, W, H, frames, subs, marks, trazos, escena, faroles, revelado, primera, ultima, arco, tiempos: {} };
   P.corte = Math.min(cuando(P, cfg.corte) ?? revelado, revelado);
+  // Quiénes siguen, anotado por el juego cada vez que cambia (con `siguen` en el grabador): exacto, sin mirar los nombres.
+  const siguen = (tr.siguen ?? []).map((f) => ({ t: T(f[0]), q: new Set(f.slice(1)) }));
   // Con `afuera`, quién sale y cuándo lo dice también el relator: en los
   // juegos donde los nombres no se ven todo el tiempo (el trueque, la piñata)
   // es lo único que cuenta, y en los otros se suma a lo que dice la pantalla.
@@ -188,6 +190,7 @@ export function preparar(tr, cfg = {}) {
   const modo = cfg.candidatos ?? "visibles";
   const despues = (t) => Math.min(t + GRACIA, P.corte - 0.001);
   P.sigue = (i, t) => {
+    if (siguen.length) return (siguen.filter((f) => f.t <= t).at(-1) ?? siguen[0]).q.has(i);
     if (fuera && fuera.get(i) <= despues(t)) return false;
     if (modo === "todos") return true;
     if (primera[i] === null) return false;
@@ -842,6 +845,37 @@ export function afueraPinata(P) {
 }
 
 /**
+ * El Toborochi: si la flor que nombra el relator en una ráfaga (la que cuelga
+ * de un hilo, la que se engancha más abajo) llega a ser una de las dos últimas
+ * más de lo que le toca. No es lo mismo que adivinar a quien gana: si la
+ * nombrada fuera siempre una finalista, la sala dejaría de mirar a las demás.
+ * El azar es dos entre las que siguen en el árbol en ese instante. Si ahí ya
+ * quedan solo las dos, se cuenta aparte (`solo-dos`, con azar de una en cien):
+ * nombrar en ese momento es nombrar siempre a una finalista.
+ */
+export function senalesFinalista(P) {
+  if (P.n <= 2) return {};
+  const dos = P.vivos(P.corte - 0.001);
+  if (dos.length !== 2) return {};
+  const out = {};
+  for (const clave of ["tobHilo", "tobEngancha"]) {
+    const l = P.subs.filter((s) => s.t < P.corte && MARCADORES[clave].test(s.s)).at(-1);
+    if (!l) continue;
+    const [quien] = l.quienes;
+    const siguen = P.vivos(l.t);
+    if (quien === undefined || !siguen.includes(quien)) continue;
+    const nombre = clave === "tobHilo" ? "hilo-finalista" : "engancha-finalista";
+    P.tiempos[nombre] = l.t;
+    const solas = siguen.length <= 2;
+    out[nombre] = {
+      "la-nombrada": solas ? null : { acierta: dos.includes(quien), azar: 2 / siguen.length },
+      "solo-dos": { acierta: solas, azar: 0.01 },
+    };
+  }
+  return out;
+}
+
+/**
  * Quién se baja del teleférico y cuándo: el que nombra el relator en una bajada
  * ("¡Se baja X!", "¡Se bajan X, Y y 2 más!"). Su nombre sigue a la vista en el
  * andén, tachado, hasta la parada siguiente: sin esto, la línea que despide a
@@ -1028,10 +1062,12 @@ export const JUEGOS = {
     especificas: [linea("tambalea", ["cChoWobble", "cChoHold"]), linea("vuelve", ["cChoBack"])],
   },
   // El Toborochi: decide la llegada del colibrí; hasta ahí, nada tiene que adivinar a las dos últimas.
+  // `siguen`: el nombre de las que cayeron queda en la alfombra, y por la pantalla contaban como en juego.
   toborochi: {
     candidatos: "visibles",
     corte: { clave: "tobColibri" },
-    especificas: [linea("hilo", ["tobHilo"]), linea("engancha", ["tobEngancha"]), linea("premio", ["tobPremio"])],
+    siguen: true,
+    especificas: [linea("hilo", ["tobHilo"]), linea("engancha", ["tobEngancha"]), linea("premio", ["tobPremio"]), senalesFinalista],
   },
   // El Guajojó: el farolito de cada persona, anotado por el juego, no puede decir quién gana.
   guajojo: {
@@ -1062,7 +1098,7 @@ export const JUEGOS = {
 /** Lo que tiene que grabar la página para un juego. */
 export const grabarPara = (juego) => {
   const c = JUEGOS[juego] ?? {};
-  return { numeros: !!c.numeros, trazos: c.trazos ?? [], escena: !!c.escena, faroles: !!c.faroles };
+  return { numeros: !!c.numeros, trazos: c.trazos ?? [], escena: !!c.escena, faroles: !!c.faroles, siguen: !!c.siguen };
 };
 
 /**
