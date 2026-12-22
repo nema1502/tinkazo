@@ -170,6 +170,13 @@ jobs:
       # La página del celular la abren 150 teléfonos con datos: su peso tiene tope (scripts/lib/peso-participar.mjs).
       - name: Peso de la página del celular
         run: node scripts/peso-participar.mjs
+      # La portada y las páginas de lectura también tienen tope: lo que pesaban al anotarlo más un 3 % (scripts/lib/peso-paginas.mjs).
+      - name: Peso de la portada y las páginas de lectura
+        run: node scripts/peso-paginas.mjs
+      # Lo que un buscador lee de lo armado, sin JavaScript: cada página pública con su cabecera, un solo h1, sus datos, su
+      # texto y sus enlaces, y ningún texto a medio llenar (scripts/lib/lo-armado.mjs).
+      - name: Lo armado se lee sin JavaScript
+        run: node scripts/check-armado.mjs
       # Las tarjetas de historia afirman hechos con fuente primaria. Una fuente
       # caída es un dato inventado a los seis meses, así que se comprueba acá.
       - name: Fuentes de las tarjetas de historia

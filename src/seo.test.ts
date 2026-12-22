@@ -20,6 +20,9 @@ const T = { es: { ...TDelSitio.es, ...TEXTOS_COSTOS.es }, en: { ...TDelSitio.en,
 const BASE = "https://tinkazo.app";
 const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
 
+/** La raíz del repo. */
+const RAIZ = fileURLToPath(new URL("..", import.meta.url));
+
 /** Las páginas que se indexan, con la URL que cada una declara como canónica. */
 const PUBLICAS: Record<string, string> = {
   "index.html": `${BASE}/`,
@@ -47,7 +50,7 @@ const NUEVAS: Record<string, { titulo: string; h1: string }> = {
     h1: "Sorteo para tu meetup, en pantalla grande",
   },
   "sorteo-en-clase.html": {
-    titulo: "Sorteo en clase: elegí quién pasa a exponer, con justicia",
+    titulo: "Elegir un alumno al azar: sorteo justo para tu clase",
     h1: "Sorteo en clase, justo y comprobable",
   },
   "sorteo-verificable.html": {
@@ -55,11 +58,11 @@ const NUEVAS: Record<string, { titulo: string; h1: string }> = {
     h1: "Sorteo verificable: cualquiera puede rehacer el resultado",
   },
   "ruleta-de-nombres.html": {
-    titulo: "Ruleta de nombres gratis y verificable para sortear",
+    titulo: "Ruleta de nombres online: gratis, y se puede comprobar",
     h1: "Ruleta de nombres, gratis y verificable",
   },
   "sorteo-para-eventos.html": {
-    titulo: "Sorteo para eventos y stands: pantalla grande y QR",
+    titulo: "Sorteo para eventos en vivo: pantalla grande, QR y Luma",
     h1: "Sorteo para eventos y stands, en pantalla grande",
   },
 };
@@ -72,21 +75,18 @@ const twitterTitulo = (html: string): string => html.match(/<meta name="twitter:
 const twitterDescripcion = (html: string): string => html.match(/<meta name="twitter:description" content="([^"]*)"/)?.[1] ?? "";
 
 /**
- * La vista previa al compartir es una versión corta en los dos idiomas: el
- * título en inglés (el que lee un foro o un chat de afuera) y la descripción con
- * una frase en inglés y otra en español. El `<title>` y la meta description
- * siguen en español, que es lo que lee el buscador en Bolivia.
+ * La vista previa al compartir va entera en el idioma de la página, con el mismo título y la misma descripción que muestra un
+ * buscador: en WhatsApp la lee gente de acá, y un título en español con una descripción en inglés no se entiende en ninguno de
+ * los dos. Quién la manda lo dice `og:site_name`.
  */
-const vistaPreviaBilingue = (html: string): void => {
+const vistaPrevia = (html: string): void => {
   const t = ogTituloDe(html);
   const d = ogDescripcion(html);
   expect(t, "og:title").not.toBe("");
+  expect(t, "og:title").toBe(html.match(/<title>([^<]*)<\/title>/)?.[1]);
   expect([...t].length, `og:title: ${t}`).toBeLessThanOrEqual(60);
-  expect(t.startsWith("Tinkazo") || /Tinkazo/.test(t), "nombra a Tinkazo").toBe(true);
-  expect(t, "el título corto va en inglés").not.toMatch(/\b(sorteo|sorteos|cómo|cualquiera|gratis)\b/i);
-  expect([...d].length, `og:description: ${d}`).toBeLessThanOrEqual(200);
-  expect(d, "lleva una frase en español").toMatch(/[áéíóúñ]|\b(sorteo|gratis|participar|cinco|diez|qué|cómo|términos|marca|de dónde)\b/i);
-  expect(d, "lleva una frase en inglés").toMatch(/\b(the|free|and|of|a)\b/);
+  expect(d, "og:description").not.toBe("");
+  expect(d, "og:description").toBe(descripcion(html));
   expect(twitterTitulo(html), "twitter:title").toBe(t);
   expect(twitterDescripcion(html), "twitter:description").toBe(d);
   expect(`${t} ${d}`).not.toContain("·");
@@ -146,10 +146,9 @@ describe("portada: canonical, hreflang y datos estructurados", () => {
     expect(JSON.stringify(grafo)).not.toMatch(/"(offers|price|priceCurrency)"/);
   });
 
-  it("la meta description cabe en 160 caracteres, y la vista previa al compartir es la versión corta bilingüe", () => {
+  it("la meta description cabe en 160 caracteres, y la vista previa al compartir dice lo mismo", () => {
     expect([...descripcion(html)].length).toBeLessThanOrEqual(160);
-    vistaPreviaBilingue(html);
-    expect(ogTituloDe(html)).toBe("Tinkazo: verifiable winner selection on Stellar");
+    vistaPrevia(html);
   });
 });
 
@@ -265,7 +264,7 @@ describe("ícono y tarjeta de compartir de la portada", () => {
 
   it("el título es el de la portada, en español, tiene de 30 a 60 caracteres y empieza con Tinkazo", () => {
     const titulo = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
-    expect(titulo).toBe("Tinkazo: sorteo verificable y gratis para eventos y clases");
+    expect(titulo).toBe("Tinkazo: sorteos online que cualquiera puede comprobar");
     expect([...titulo].length).toBeGreaterThanOrEqual(30);
     expect([...titulo].length).toBeLessThanOrEqual(60);
     expect(titulo.startsWith("Tinkazo")).toBe(true);
@@ -338,6 +337,25 @@ describe("cada página pública", () => {
     expect(leer(archivo)).toMatch(/<meta name="robots" content="[^"]*noindex/);
   });
 
+  it("toda página que no es pública lleva noindex: las de la raíz, las sueltas y la de prueba", () => {
+    const deLaRaiz = readdirSync(RAIZ).filter((f) => f.endsWith(".html") && !(f in PUBLICAS));
+    const sueltas = readdirSync(join(RAIZ, "public")).filter((f) => f.endsWith(".html")).map((f) => `public/${f}`);
+    const privadas = [...deLaRaiz, ...sueltas, "prueba/llave/index.html"];
+    // Que la lista no se vacíe sin que nadie lo note.
+    expect(privadas).toEqual(expect.arrayContaining([...INTERNAS, "participar.html", "equipos.html", "public/404.html", "public/verificado.html"]));
+    expect(privadas.filter((f) => !/<meta name="robots" content="[^"]*\bnoindex\b/.test(leer(f)))).toEqual([]);
+  });
+
+  it("la página que no existe ofrece el inicio, Juegos, Cómo funciona y Precios, en los dos idiomas", () => {
+    const html = leer("public/404.html");
+    const [es = "", en = ""] = html.slice(html.indexOf("<main>")).split('<div class="en" lang="en">');
+    for (const [pagina, enEs, enEn] of [["juegos", "Juegos", "Games"], ["como-funciona", "Cómo funciona", "How it works"], ["precios", "Precios", "Pricing"]] as const) {
+      expect(es).toContain(`<a href="/${pagina}.html">${enEs}</a>`);
+      expect(en).toContain(`<a href="/${pagina}.html?lang=en">${enEn}</a>`);
+    }
+    expect(html).toContain('<a class="ir" href="/">');
+  });
+
   it.each(Object.keys(NUEVAS))("%s tiene el título y el h1 pedidos", (archivo) => {
     const html = leer(archivo);
     const esperado = NUEVAS[archivo];
@@ -351,10 +369,19 @@ describe("cada página pública", () => {
     expect(largo).toBeLessThanOrEqual(160);
   });
 
-  it.each(Object.keys(NUEVAS))("%s: la meta description cabe en 160 caracteres y la vista previa es la versión corta bilingüe", (archivo) => {
+  it.each(Object.keys(PUBLICAS))("%s: el título para compartir, y el de X, son el de la página, en español", (archivo) => {
     const html = leer(archivo);
-    expect([...descripcion(html)].length).toBeLessThanOrEqual(160);
-    vistaPreviaBilingue(html);
+    const titulo = html.match(/<title>([^<]*)<\/title>/)?.[1];
+    expect(titulo).toBeTruthy();
+    expect([ogTituloDe(html), twitterTitulo(html)]).toEqual([titulo, titulo]);
+  });
+
+  it.each(Object.keys(NUEVAS))("%s: la vista previa al compartir dice lo mismo que la página, en su idioma", (archivo) => {
+    vistaPrevia(leer(archivo));
+  });
+
+  it.each(Object.keys(PUBLICAS))("%s: deja que el buscador muestre sus imágenes en grande", (archivo) => {
+    expect(leer(archivo).match(/<meta name="robots"[^>]*>/g)).toEqual(['<meta name="robots" content="max-image-preview:large" />']);
   });
 
   it.each(Object.keys(NUEVAS))("%s lleva un WebPage con name, description, url e inLanguage es", (archivo) => {
@@ -366,6 +393,33 @@ describe("cada página pública", () => {
       url: PUBLICAS[archivo],
       inLanguage: "es",
     });
+  });
+});
+
+describe("las palabras con que la gente busca", () => {
+  const cabecera = (archivo: string): string => `${leer(archivo).match(/<title>([^<]*)<\/title>/)?.[1] ?? ""} ${descripcion(leer(archivo))}`;
+
+  it.each([
+    ["index.html", [/\bonline\b/, /\bsorteador\b/i, /ganador al azar/, /ruleta de nombres/]],
+    ["ruleta-de-nombres.html", [/ruleta de nombres online/i, /al azar/]],
+    ["sorteo-para-eventos.html", [/en vivo/, /\bExcel\b/, /elegí un ganador/]],
+    ["sorteo-en-clase.html", [/alumno al azar/]],
+    ["historia.html", [/qué es un tinkazo/i]],
+  ] as const)("%s las dice en su título o en su descripción", (archivo, palabras) => {
+    for (const p of palabras) expect(cabecera(archivo), p.source).toMatch(p);
+  });
+
+  it("la portada dice de dónde es y que la lista puede venir de Excel, en los dos idiomas", () => {
+    const html = leer("index.html");
+    for (const l of ["es", "en"] as const) {
+      expect(T[l].pjB).toMatch(/Bolivia/);
+      expect(T[l].s1b).toMatch(/Excel/);
+    }
+    expect(html).toContain(`data-i="pjB">${T.es.pjB as string}<`);
+  });
+
+  it("la página de juegos dice de qué es en su h1", () => {
+    expect(leer("juegos.html")).toMatch(/<h1[^>]*data-i="jgTitle">Juegos para tu sorteo<\/h1>/);
   });
 });
 
@@ -437,7 +491,7 @@ describe("título y descripción de las páginas nuevas, en el idioma de la pág
   });
 });
 
-describe("título y descripción en el idioma de la página, vista previa en los dos", () => {
+describe("título y descripción en el idioma de la página, también en la vista previa", () => {
   /** Las claves de título y descripción que pide el `<html>` de una página. */
   const clavesOg = (html: string): { tituloClave: string; descClave: string } => {
     const etiqueta = html.match(/<html\b[^>]*>/)?.[0] ?? "";
@@ -447,13 +501,13 @@ describe("título y descripción en el idioma de la página, vista previa en los
     };
   };
 
-  it.each(Object.keys(NUEVAS))("%s: sin JavaScript, el título y la descripción están en español y la vista previa en los dos idiomas", (archivo) => {
+  it.each(Object.keys(NUEVAS))("%s: sin JavaScript, el título y la descripción están en español, también en la vista previa", (archivo) => {
     const html = leer(archivo);
     const { tituloClave, descClave } = clavesOg(html);
     expect(html.match(/<title>([^<]*)<\/title>/)?.[1]).toBe(T.es[tituloClave]);
     expect(descripcion(html)).toBe(T.es[descClave]);
-    expect(ogTituloDe(html)).not.toBe(T.es[tituloClave]);
-    expect(ogDescripcion(html)).not.toBe(T.es[descClave]);
+    expect(ogTituloDe(html)).toBe(T.es[tituloClave]);
+    expect(ogDescripcion(html)).toBe(T.es[descClave]);
   });
 
   it.each(Object.keys(NUEVAS))("%s: en inglés, las mismas claves dan el título y la descripción en inglés", (archivo) => {
@@ -892,9 +946,6 @@ describe("«Qué queda de tu sorteo y por cuánto tiempo», en Cómo funciona", 
     expect(leer("precios.html")).toContain('href="/como-funciona.html#que-queda"');
   });
 });
-
-/** La raíz del repo: desde acá salen las carpetas que revisa la prueba de la revisión visual. */
-const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 
 /** Las menciones de la revisión con nombre propio: la palabra entera, sin marcar las palabras que solo la contienen. */
 const REVISION_CON_NOMBRE = /\bagente\b/i;

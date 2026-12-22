@@ -77,8 +77,8 @@ describe("lo que se cobra hoy, en precios y en la respuesta de cuánto cuesta", 
     const meta = (atributo: string): string => new RegExp(`<meta ${atributo} content="([^"]*)"`).exec(precios)?.[1] ?? "";
     expect(meta('name="description"')).toBe(DESCRIPCION.es);
     expect(precios).toContain(`"description":"${DESCRIPCION.es}"`);
-    expect(meta('property="og:description"')).toBe(DESCRIPCION.en);
-    expect(meta('name="twitter:description"')).toBe(DESCRIPCION.en);
+    expect(meta('property="og:description"')).toBe(DESCRIPCION.es);
+    expect(meta('name="twitter:description"')).toBe(DESCRIPCION.es);
     // El diccionario sin la comisión configurada (como en las pruebas) no anuncia el cobro: la frase entra solo con la
     // comisión (comision-en-textos.ts), y el HTML de arriba es el de producción, que la trae.
     expect(T.es.descPrecios).toBe(TEXTOS_SIN_COMISION.es.descPrecios);

@@ -6,7 +6,7 @@
  *
  * - `tmTrust` y `tmMore4` de `src/i18n.ts`, y `tmMore4` de `src/i18n-modo-oficial.ts`.
  * - `tmTrust` y `tmMore4` de `terminos.html`, que repite el texto en español.
- * - la fecha de `terminos.html` en `public/sitemap.xml`.
+ * - la fecha de `terminos.html` en `public/sitemap.xml`, que pone `node scripts/fechas-del-mapa.mjs`.
  * - las menciones del día en `workers/enlaces/README.md`.
  *
  * El día de prenderla se cambia esta fecha y esos textos, y la prueba dice cuál falta.

@@ -90,7 +90,7 @@ export const PT: Readonly<Record<string, string>> = {
   s1t: "Traga a sua lista",
   s1c: "Cole os nomes ou envie o CSV do Luma.",
   pasoMas: "Mais detalhes",
-  s1b: "Você cola os nomes, ou envia o CSV do Luma ou de uma planilha. Os participantes não instalam nada nem criam conta, e para conferir o resultado também não precisam de nada. Só é preciso entrar com o Google em dois casos: para cadastrar a sua equipe em um evento com cupom (o cupom vai para essa conta) e para participar da campanha de uma empresa (cada pessoa participa uma única vez).",
+  s1b: "Você cola os nomes, ou envia o arquivo do Luma ou do Excel. Os participantes não instalam nada nem criam conta, e para conferir o resultado também não precisam de nada. Só é preciso entrar com o Google em dois casos: para cadastrar a sua equipe em um evento com cupom (o cupom vai para essa conta) e para participar da campanha de uma empresa (cada pessoa participa uma única vez).",
   s2t: "Sele a lista",
   s2b: "Ela fica fechada antes do sorteio: ninguém consegue mudar nada sem que se perceba.",
   s3t: "Escolha o jogo",
@@ -99,7 +99,7 @@ export const PT: Readonly<Record<string, string>> = {
   // El show.
   pjKicker: "O show",
   pjT: "Sete jogos. Nenhum decide nada.",
-  pjB: "Toque em um e veja o sorteio com uma lista de exemplo, sem conta. Todos mostram o mesmo resultado: muda o show, não quem ganha.",
+  pjB: "Feitos na Bolívia. Toque em um e veja o sorteio com uma lista de exemplo, sem conta. Todos mostram o mesmo resultado: muda o show, não quem ganha.",
   pjVer: "Ver demo",
   gameRace: "Corrida de lhamas",
   gameSapo: "Sapo",

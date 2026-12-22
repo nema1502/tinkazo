@@ -76,8 +76,8 @@ const DEPLOYMENTS = '<a href="https://github.com/nema1502/tinkazo/blob/main/docs
 
 /**
  * Las claves que ya existen y cambian con la compra prendida. Son las del modo Oficial de hoy (`i18n-modo-oficial.ts`) con
- * la frase de Para más cambiada por lo que se paga (`PARA_MAS_CON_COBRO`), y el título y las descripciones de la portada y
- * de la página para meetups sin decir que todo es gratis. La tarjeta Organizar de precios sigue diciendo 3 gratis: eso no
+ * la frase de Para más cambiada por lo que se paga (`PARA_MAS_CON_COBRO`), y la descripción de la página para meetups
+ * sin decir que todo es gratis. La tarjeta Organizar de precios sigue diciendo 3 gratis: eso no
  * cambia.
  */
 const CON_COBRO: Textos = {
@@ -100,9 +100,7 @@ const CON_COBRO: Textos = {
     cfCostoB: `Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. En el modo Prueba lo paga Tinkazo. En el modo Oficial lo paga Tinkazo mientras te queden sorteos oficiales, y quien entra con su propia billetera lo paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Las cifras medidas, con su fecha, están en ${DEPLOYMENTS}.`,
     tmPatrocinio:
       "En el modo Prueba, Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas. En el modo Oficial, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
-    // La portada y la página para meetups: el título y la descripción dicen que participar es gratis, no que todo lo es.
-    titPortada: "Tinkazo: sorteo verificable para tus eventos y clases",
-    descPortada: "Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado. Participar es gratis, siempre.",
+    // La página para meetups: la descripción dice que participar es gratis, no que todo lo es. La portada ya lo dice así siempre.
     descMeetup: "Sorteá en tu meetup en pantalla grande, con un resultado que cualquiera comprueba desde su celular. Pegá la lista o subí el CSV de Luma. Participar es gratis.",
     // El no del portero a una cuenta que todavía no se activó (la caja de la red, el error al sellar, Siguiente premio). Solo
     // del diccionario: no está en ninguna página. Con la compra abierta no se pide el cupón de un evento: la cuenta se
@@ -126,8 +124,6 @@ const CON_COBRO: Textos = {
     cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it while you have Live draws left, and if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
     tmPatrocinio:
       "In Test mode, Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists. In Live mode, Tinkazo covers that charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The 3 free Live draws are given only once per person and last 60 days from when you get them.",
-    titPortada: "Tinkazo: verifiable draws for your events and classes",
-    descPortada: "Run a draw at your event or class with a name wheel and other big-screen games. The result comes from a public number and anyone can check it. Free to enter.",
     descMeetup: "Run the draw at your meetup on a big screen, with a result anyone can check from their phone. Paste the list or upload the Luma CSV. Taking part is free.",
     "errAnchor.porteroSinAlta": "Your account doesn't have access to Live mode yet. Get it ready to run Live draws.",
   },
@@ -355,14 +351,12 @@ export const TEXTOS_COBRO: Textos = {
  * Cada página de la lista tiene que traerlos ya construida con la venta abierta (`CAMBIOS_ESTATICOS_CON_COBRO`).
  */
 export const ESTATICOS_CON_COBRO: Readonly<Record<string, readonly string[]>> = {
-  // `disambiguatingDescription` de la organización y de la aplicación, el título y la descripción.
+  // `disambiguatingDescription` de la organización y de la aplicación.
   "index.html": [
     "Herramienta para elegir con justicia en eventos y clases. No vende participaciones: participar es gratis, siempre.",
-    CON_COBRO.es.titPortada as string,
-    CON_COBRO.es.descPortada as string,
   ],
-  // La descripción en español (la de `descPrecios`) y la de la vista previa al compartir, en inglés.
-  "precios.html": [CON_COBRO.es.descPrecios as string, CON_COBRO.en.descPrecios as string],
+  // La descripción, que es también la de la vista previa al compartir.
+  "precios.html": [CON_COBRO.es.descPrecios as string],
   // La descripción y el pedido del final, en los dos idiomas.
   "sorteo-para-meetup.html": [CON_COBRO.es.descMeetup as string, "Nos ayudan a mejorar Tinkazo:", "They help us improve Tinkazo:"],
   // La respuesta de ¿Cuesta algo usarla? en los datos para buscadores (FAQPage), que repite la que se ve (`rulF3B`).
@@ -377,25 +371,17 @@ const RULF3B_DE_HOY =
 /**
  * Lo que el HTML de origen dice hoy y cambia al construir con la venta abierta, en todas las páginas donde esté: cada par es
  * lo de hoy y lo nuevo, que es lo de `ESTATICOS_CON_COBRO`. Lo de hoy es el diccionario de hoy (sus pruebas lo fijan): si
- * cambia una página, el par se revisa.
+ * cambia una página, el par se revisa. El título y la descripción de la portada no están: dicen que participar es gratis, que
+ * vale igual con la compra.
  */
 export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string]> = [
   [
     "Herramienta para elegir con justicia en eventos y clases. Participar es gratis, siempre. No vende participaciones ni paquetes de sorteos.",
     (ESTATICOS_CON_COBRO["index.html"] as readonly string[])[0] as string,
   ],
-  ["Tinkazo: sorteo verificable y gratis para eventos y clases", CON_COBRO.es.titPortada as string],
-  [
-    "Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado, que sale de un número público. Gratis.",
-    CON_COBRO.es.descPortada as string,
-  ],
   [
     "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
     CON_COBRO.es.descPrecios as string,
-  ],
-  [
-    "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
-    CON_COBRO.en.descPrecios as string,
   ],
   [
     "Sorteá en tu meetup con pantalla grande y un resultado que cualquiera puede comprobar desde su celular. Pegá la lista o subí el CSV de Luma. Es gratis.",
@@ -756,10 +742,7 @@ export function conGratisMes(texto: string, idioma: "es" | "en", n: number, fech
   return t;
 }
 
-/**
- * El HTML de una página con el gratis por mes: las frases en español y también las de inglés que la página trae fijas (la
- * vista previa al compartir de precios.html).
- */
+/** El HTML de una página con el gratis por mes. También las frases en inglés, por si una página trae alguna fija. */
 export function conGratisMesEnLaPagina(html: string, n: number, fecha: string | null = FECHA_DEL_GRATIS_MES): string {
   return conGratisMes(conGratisMes(html, "es", n, fecha), "en", n, fecha);
 }

@@ -188,8 +188,8 @@ describe("cuándo van encima del diccionario", () => {
     const precios = HOY["precios.html"];
     expect(meta(precios, "description")).toBe(t.es.descPrecios);
     expect(descripcionDelLd(precios)).toBe(t.es.descPrecios);
-    expect(meta(precios, "og:description")).toBe(t.en.descPrecios);
-    expect(meta(precios, "twitter:description")).toBe(t.en.descPrecios);
+    expect(meta(precios, "og:description")).toBe(t.es.descPrecios);
+    expect(meta(precios, "twitter:description")).toBe(t.es.descPrecios);
     const ruleta = HOY["ruleta-de-nombres.html"];
     expect(ruleta).toContain(`data-i="rulF3B">${t.es.rulF3B}</p>`);
     expect(ruleta).toContain(`"text":"${t.es.rulF3B}"`);
@@ -204,8 +204,8 @@ describe("cuándo van encima del diccionario", () => {
     const precios = sinLaComisionEnLaPagina({}, "precios.html", HOY["precios.html"]).html;
     expect(meta(precios, "description")).toBe(t.es.descPrecios);
     expect(descripcionDelLd(precios)).toBe(t.es.descPrecios);
-    expect(meta(precios, "og:description")).toBe(t.en.descPrecios);
-    expect(meta(precios, "twitter:description")).toBe(t.en.descPrecios);
+    expect(meta(precios, "og:description")).toBe(t.es.descPrecios);
+    expect(meta(precios, "twitter:description")).toBe(t.es.descPrecios);
     const ruleta = sinLaComisionEnLaPagina({}, "ruleta-de-nombres.html", HOY["ruleta-de-nombres.html"]).html;
     expect(ruleta).toContain(`data-i="rulF3B">${t.es.rulF3B}</p>`);
     expect(ruleta).toContain(`"text":"${t.es.rulF3B}"`);
@@ -219,7 +219,7 @@ describe("cuándo van encima del diccionario", () => {
     // El HTML de producción con el gratis por mes dice lo mismo que el diccionario.
     const precios = conGratisMesEnLaPagina(HOY["precios.html"], 5);
     expect(meta(precios, "description")).toBe(t.es.descPrecios);
-    expect(meta(precios, "og:description")).toBe(t.en.descPrecios);
+    expect(meta(precios, "og:description")).toBe(t.es.descPrecios);
   });
 
   it("el gratis por mes sin comisión dice lo mismo en el diccionario y en el HTML reescrito, y mide de 140 a 160", async () => {
@@ -229,8 +229,8 @@ describe("cuándo van encima del diccionario", () => {
       "Participar y comprobar es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar. Para más, usá un cupón.",
     );
     expect(meta(precios, "description")).toBe(t.es.descPrecios);
-    expect(meta(precios, "og:description")).toBe(t.en.descPrecios);
-    expect(meta(precios, "twitter:description")).toBe(t.en.descPrecios);
+    expect(meta(precios, "og:description")).toBe(t.es.descPrecios);
+    expect(meta(precios, "twitter:description")).toBe(t.es.descPrecios);
     expect(descripcionDelLd(precios)).toBe(t.es.descPrecios);
     for (const l of ["es", "en"] as const) {
       expect(largo(t[l].descPrecios), l).toBeGreaterThanOrEqual(140);
@@ -268,8 +268,8 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
     expect(precios.html).not.toMatch(/paga una comisión por premios|pay a fee on campaigns/);
     expect(meta(precios.html, "description")).toBe(TEXTOS_SIN_COMISION.es.descPrecios);
     expect(descripcionDelLd(precios.html)).toBe(TEXTOS_SIN_COMISION.es.descPrecios);
-    expect(meta(precios.html, "og:description")).toBe(TEXTOS_SIN_COMISION.en.descPrecios);
-    expect(meta(precios.html, "twitter:description")).toBe(TEXTOS_SIN_COMISION.en.descPrecios);
+    expect(meta(precios.html, "og:description")).toBe(TEXTOS_SIN_COMISION.es.descPrecios);
+    expect(meta(precios.html, "twitter:description")).toBe(TEXTOS_SIN_COMISION.es.descPrecios);
   });
 
   it("solo cambia esas frases: lo demás de la página queda igual", () => {
@@ -280,7 +280,6 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
       else if (pagina === "index.html") vuelta = vuelta.split(TEXTOS_SIN_COMISION.es.faq3a).join(PORTADA_CON_LA_COMISION);
       else {
         vuelta = vuelta.split(TEXTOS_SIN_COMISION.es.descPrecios).join(DESCPRECIOS_CON_COMISION.es);
-        vuelta = vuelta.split(TEXTOS_SIN_COMISION.en.descPrecios).join(DESCPRECIOS_CON_COMISION.en);
       }
       expect(vuelta, pagina).toBe(html);
     }

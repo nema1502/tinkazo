@@ -64,11 +64,9 @@ export function textosSinComision(env: Entorno = entornoDelBuild()): TextosSinCo
 const RULETA_CON_LA_COMISION =
   `${TEXTOS_SIN_COMISION.es.rulF3B} Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.`;
 
-/** Lo que la descripción de Precios dice hoy con la comisión, en español y en inglés (la vista previa al compartir). */
-const DESCPRECIOS_CON_LA_COMISION = {
-  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
-  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
-};
+/** Lo que la descripción de Precios dice hoy con la comisión, también en la vista previa al compartir. */
+const DESCPRECIOS_CON_LA_COMISION =
+  "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.";
 
 /**
  * Lo que la portada dice hoy en la respuesta de cuánto cuesta, con los valores de producción (retirar 0,50 y la comisión
@@ -88,10 +86,7 @@ function frasesDeLaPagina(env: Entorno, pagina: string): ReadonlyArray<readonly 
     case "ruleta-de-nombres.html":
       return [[RULETA_CON_LA_COMISION, TEXTOS_SIN_COMISION.es.rulF3B]];
     case "precios.html":
-      return [
-        [DESCPRECIOS_CON_LA_COMISION.es, TEXTOS_SIN_COMISION.es.descPrecios],
-        [DESCPRECIOS_CON_LA_COMISION.en, TEXTOS_SIN_COMISION.en.descPrecios],
-      ];
+      return [[DESCPRECIOS_CON_LA_COMISION, TEXTOS_SIN_COMISION.es.descPrecios]];
     case "index.html": {
       const retiro = costoDelRetiro(env);
       return [[PORTADA_CON_LA_COMISION, retiro === null ? TEXTOS_SIN_COMISION.es.faq3a : textoDeLaPortadaConRetiro(retiro).es]];

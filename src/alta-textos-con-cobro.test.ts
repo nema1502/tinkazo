@@ -263,12 +263,10 @@ describe("lo que cambia con la compra", () => {
     }
   });
 
-  it("el título y las descripciones caben donde las muestra el buscador, también con el gratis por mes", () => {
+  it("las descripciones caben donde las muestra el buscador, también con el gratis por mes", () => {
     const largo = (x: string): number => [...x].length;
     for (const l of IDIOMAS) {
-      expect(largo(CON_FECHA[l].titPortada as string), l).toBeGreaterThanOrEqual(50);
-      expect(largo(CON_FECHA[l].titPortada as string), l).toBeLessThanOrEqual(60);
-      for (const k of ["descPrecios", "descPortada", "descMeetup"]) {
+      for (const k of ["descPrecios", "descMeetup"]) {
         // Con cada número que el build permite en el gratis por mes, de 1 a MAX_SORTEOS_GRATIS_MES.
         const n = Array.from({ length: MAX_SORTEOS_GRATIS_MES }, (_x, i) => i + 1);
         if (l === "en" && k === "descPrecios") {
@@ -649,9 +647,9 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(precios).toContain('data-i="prCardOrganizeFree">5 gratis por mes<');
     expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, un cupón.<');
     expect(precios).not.toMatch(/primeros|3 gratis|first 3/);
-    // La descripción de precios.html y su vista previa al compartir, en inglés, dicen lo mismo que descPrecios.
+    // La descripción de precios.html y su vista previa al compartir dicen lo mismo que descPrecios.
     expect(precios).toContain('<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión." />');
-    expect(precios).toContain("Organizers get up to 5 free Live draws a month, and campaigns with prizes pay a fee.");
+    expect(precios).toContain('<meta property="og:description" content="Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión." />');
     const terminos = conGratisMesEnLaPagina(leer("terminos.html"), 5);
     expect(terminos).toContain(
       "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.",
