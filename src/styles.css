@@ -2592,6 +2592,11 @@
   .pantalla.varios .pantalla-premio { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.06em; }
   /* Con un premio por lugar («2.º premio: Termo») el pie es texto, con la letra de siempre: la de máquina queda para «#1». */
   .pantalla.varios .pantalla-premio.por-lugar { font-family: inherit; letter-spacing: normal; }
+  /* Entre cuántos salió (pantalla.ts): una línea chica debajo de los nombres, con la palabra de la foto, sin competir con
+     el nombre ni con el QR. Con dos columnas de tarjetas ocupa el ancho de las dos. */
+  .pantalla-entre { font-size: max(var(--letra-sala-sec), 0.24em); font-weight: 700; line-height: 1.2; margin: 0; }
+  .pantalla.muchos .pantalla-entre { grid-column: 1 / -1; }
+  .pantalla.lista .pantalla-entre { margin-top: 0.4em; }
   /* Con varios ganadores, lo que se llevan: una vez, arriba de las tarjetas, más grande que el número de cada una. */
   .pantalla-llevan { font-size: max(var(--letra-sala-sec), 0.42em); font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
   .pantalla-llevan b { font-weight: 900; }

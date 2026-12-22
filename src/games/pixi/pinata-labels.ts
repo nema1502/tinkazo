@@ -175,7 +175,7 @@ export function listaCaidos(p: { w: number; k: number; top: number; floor: numbe
 }
 
 /**
- * A una lista le deja un renglón arriba para su título («ADENTRO», «AFUERA»): baja un renglón y
+ * A una lista le deja un renglón arriba para su título («ADENTRO», «CAYERON»): baja un renglón y
  * pierde uno de los de abajo (nunca menos de dos). El título va en `y - rowH`.
  */
 export function conTitulo(g: ListaGeo): ListaGeo {

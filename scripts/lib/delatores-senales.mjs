@@ -51,7 +51,7 @@ export const MARCADORES = {
   cSapCount: /^¡\d+ agujeros, uno por nombre!$/u,
   cSapLast: /^¡(Último tiro|Este es el bueno|Se decide ahora)!$/u,
   cSapNear: /^¡(Casi cae en el de .+|Bailó en el borde de .+)!$/u,
-  cSapMissBy: /^¡(Pegó al lado de .+ y se fue|Pasó cerca de .+|Se le escapó a .+)!$/u,
+  cSapMissBy: /^¡(Pegó al lado de .+ y se fue|Pasó cerca de .+)!$/u,
   // La ruleta.
   cWheelOn: /^¡(Pasa por .+|Ahí está .+|Ahora .+)!$/u,
   cWheelFalse: /^¿(Se queda en .+|.+\? ¿Será|Paró en .+)\?$/u,
@@ -67,10 +67,11 @@ export const MARCADORES = {
   cTroWobble: /^¡(Cabecea el de .+|.+ se tambalea|Se va el de .+)!$/u,
   cTroEdge: /^¡(.+ casi se sale|.+ en el borde|.+ rozó la tiza)!$/u,
   cTroSpent: /^¡(Se le acabó la cuerda a .+|Se apagó el trompo de .+|.+ se queda sin cuerda)!$/u,
-  // La piñata. `cPinOut` también reconoce `cPinOutMany` y `cPinOutMore`: todas son caídas.
-  cPinOut: /^¡(Se cayó .+|Se cayeron .+|Afuera .+|.+ al piso)!$/u,
+  // La piñata. `cPinOut` también reconoce `cPinOutMany` y `cPinOutMore`: todas son caídas, contadas con el caramelo.
+  cPinOut: /^¡(Cayó|Se cayó|Al piso|Cayeron|Se cayeron) (el caramelo|los caramelos) de .+!$/u,
   cPinLast: /^¡(Quedan .+ adentro|Adentro solo .+)!$/u,
-  cPinAlmost: /^¡(Casi se cae .+|.+ se asoma|Se agarra .+)!$/u,
+  // El amague de la piñata pregunta y no promete: «¿Se queda X?».
+  cPinAlmost: /^(¡(Casi se cae .+|.+ se asoma)!|¿Se queda .+\?)$/u,
   cPinBreak: /^¡(SE ROMPIÓ|SE ABRIÓ LA PIÑATA|AHÍ CAE)!$/u,
   // De pie (antes ¿Quién es?): la respuesta que sienta a los que no cumplen, y
   // el empate, cuando ninguna pregunta separa a los que quedan.

@@ -1,7 +1,7 @@
 import { Container, Graphics, Matrix, Sprite } from "pixi.js";
 import { musicHold } from "../../music";
 import { formasDesde, nivelDeTodos, pideCara, type Formas, type Nivel } from "../nombres";
-import { INK, anchoMarcador, crearJuego, hashDe, planNombres, reservaDeMarcas, textoMarcador, type DefJuego, type Kit, type Lanzador, type PlanNombres } from "./kit";
+import { INK, anchoMarcador, crearJuego, hashDe, planNombres, reservaDeMarcas, textoMarcador, type Caja, type DefJuego, type Kit, type Lanzador, type PlanNombres } from "./kit";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { PRIORIDAD_SIEMPRE } from "../tres/etiquetas";
 import { Etiquetas3D } from "../tres/etiquetas-pixi";
@@ -10,7 +10,7 @@ import { entradaVacia, type EntradaToborochi, type FlorE, type PantallaFlor } fr
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { mountPixi } from "./stage";
 import { anchoAprox, casilla, geoDe, puntoDe, rejillaDe, type Geo, type Lugar, type Rejilla } from "./toborochi-arbol";
-import { T_QUEDAN, T_SILENCIO, T_TRASIEGO, bajaEn, enElArbolEn, faseDe, frenteEn, hiloEn, nubladoEn, planToborochi, tPosa, tiembla, vientoEn, type Datos, type Visita } from "./toborochi-plan";
+import { T_QUEDAN, T_SILENCIO, T_TRASIEGO, apartadoEn, bajaEn, cajaDeFinalista, enElArbolEn, faseDe, frenteEn, hiloEn, nubladoEn, planToborochi, tPosa, tiembla, vientoEn, type Datos, type Visita } from "./toborochi-plan";
 import { TEXTOS } from "./toborochi-textos";
 
 /**
@@ -627,7 +627,12 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
 
     /* ----------------------------------------------------- las flores */
     const pos = new Array<ReturnType<typeof dondeEsta>>(d.n);
-    for (let i = 0; i < d.n; i++) pos[i] = dondeEsta(d, g, i, t, w, destinoDe(e, d, g, i));
+    for (let i = 0; i < d.n; i++) {
+      const q = dondeEsta(d, g, i, t, w, destinoDe(e, d, g, i));
+      // Desde «quedan dos» las dos finalistas se separan, una a cada lado, si estaban muy juntas (`apartadoEn`).
+      q.x += apartadoEn(d, g, i, t);
+      pos[i] = q;
+    }
     const posDe = (i: number): { x: number; y: number } => pos[i] as { x: number; y: number };
 
     const lugarGanadora = d.lugar[d.ganador] as Lugar;
@@ -659,7 +664,9 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
       // Tendida en el suelo: aplastada, como pétalos sobre el pasto.
       if (q.suelo) f.raiz.scale.set(esc, esc * 0.5);
       f.raiz.alpha = q.suelo ? 0.92 : 1;
-      f.raiz.zIndex = q.suelo ? 0 : 1;
+      // La flor que gana pasa adelante de todas recién cuando el colibrí mete el pico, nunca en una visita: antes, con las dos
+      // muy juntas, quedaba detrás de la rival y apagada en el golpe.
+      f.raiz.zIndex = q.suelo ? 0 : gana && t >= d.tPico ? 2 : 1;
       if (en) {
         const o = en.flores[i] as FlorE;
         const lg = d.lugar[i] as Lugar;
@@ -811,7 +818,41 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     }
     nombres(k, d, e, g, t, fase, pos);
   },
+
+  // La palabra de la sala («¿SERÁ ANA?»), en cada visita del colibrí: arriba, entre las dos finalistas, sin tapar a ninguna
+  // de las dos, ni el lugar donde se suspende el colibrí al lado de cada una. Las dos visitas la ponen en el mismo lugar.
+  palabra(k, plan, e, t) {
+    const d = plan.datos;
+    const p = k.pantalla();
+    const g = e.g;
+    const zc = k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x;
+    const enPantalla = (c: Caja): Caja => {
+      const s = k.cam.toScreen(c.x, c.y, p.w, p.h);
+      return { x: s.x, y: s.y, w: c.w * zc, h: c.h * zc };
+    };
+    const duras: Caja[] = [];
+    const xs: number[] = [];
+    const ave = Math.min(40 * g.k, Math.max(7 * g.k, g.r * 0.6));
+    for (const q of d.ganador === d.rival ? [d.ganador] : [d.ganador, d.rival]) {
+      const lado = q === d.ganador ? d.ladoGanador : -d.ladoGanador;
+      const pf = e.v3?.pantallaDe(q);
+      // En el 3D, (x, y) es el punto de arriba de la flor y `alto` lo que mide: la misma caja que en el 2D, de 1,6 radios.
+      const flor = pf ? { x: pf.x - pf.alto * 0.76, y: pf.y + pf.alto * 0.5 - pf.alto * 0.76, w: pf.alto * 1.52, h: pf.alto * 1.52 } : enPantalla(cajaDeFinalista(d, g, q, t, 1.6));
+      duras.push(flor);
+      // El colibrí, del lado de afuera de la flor.
+      const ancho = 5.2 * ave * zc;
+      duras.push({ x: lado > 0 ? flor.x + flor.w : flor.x - ancho, y: flor.y + flor.h / 2 - 1.8 * ave * zc, w: ancho, h: 3.6 * ave * zc });
+      xs.push(flor.x + flor.w / 2);
+    }
+    return { duras, centro: { x: xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length), y: arribaDeLaEscena(k) } };
+  },
 });
+
+/** Arriba de la escena, debajo de la barra: donde la palabra de la sala no tapa a las finalistas. */
+const arribaDeLaEscena = (k: Kit): number => {
+  const p = k.pantalla();
+  return p.top + (p.bottom - p.top) * 0.16;
+};
 
 export const toborochiPixi = crearJuego<Datos, Escena>(definicion());
 

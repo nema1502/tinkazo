@@ -210,17 +210,52 @@ describe("Guajojó: el plan", () => {
     }
   });
 
-  it("el grito de la sala es «¡Quietos!» en cada silencio común, y el nombre de quien se sienta nunca va en el cartel grande", () => {
+  it("la palabra de la sala es «¡QUIETOS!» en cada silencio, el último también, y el nombre de quien se sienta nunca va en ella", () => {
     for (const idioma of ["es", "en"] as const) {
-      const c = contexto(18, [3], 7, idioma);
-      const p = planGuajojo(c);
-      const d = p.datos;
-      for (const ci of d.ciclos) {
-        const lineas = p.guion.filter((l) => l.texto && l.t >= ci.t0 && l.t <= ci.t1);
-        const calla = lineas.find((l) => Math.abs(l.t - (ci.tSil0 + 0.02)) < 1e-6) as { grito?: boolean };
-        const crac = lineas.find((l) => Math.abs(l.t - (ci.tCae[0] as number)) < 1e-6 && l.hecho?.tipo === "salio") as { grito?: boolean };
-        expect(Boolean(calla.grito), `${idioma} silencio ${ci.c}`).toBe(!ci.ultimo);
-        expect(Boolean(crac.grito), `${idioma} crac ${ci.c}`).toBe(false);
+      for (const n of [2, 8, 18, 60]) {
+        const c = contexto(n, ganadoresDe(n), 7, idioma);
+        const p = planGuajojo(c);
+        const d = p.datos;
+        for (const ci of d.ciclos) {
+          const lineas = p.guion.filter((l) => l.texto && l.t >= ci.t0 && l.t <= ci.t1);
+          const calla = lineas.find((l) => Math.abs(l.t - (ci.tSil0 + 0.02)) < 1e-6);
+          expect(calla?.palabra, `${idioma} ${n} silencio ${ci.c}`).toBe(true);
+          // La misma palabra siempre, sin nombres: lo que se grita es lo que pasa en el juego.
+          expect(calla?.texto).toBe(TEXTOS[idioma].quietos);
+          for (const nombre of c.nombres) expect(calla?.texto as string).not.toContain(nombre);
+          // Las demás líneas van en la caja del relator, como siempre.
+          for (const l of lineas.filter((x) => x !== calla)) expect(Boolean(l.palabra), `${idioma} ${n} «${String(l.texto)}»`).toBe(false);
+          const crac = lineas.find((l) => Math.abs(l.t - (ci.tCae[0] as number)) < 1e-6 && l.hecho?.tipo === "salio");
+          if (crac) expect(Boolean(crac.grito) || Boolean(crac.palabra), `${idioma} crac ${ci.c}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("el último canto dice que quedan los dos últimos, y es verdad: desde ahí siguen de pie la ganadora y la rival", () => {
+    for (const n of [2, 3, 8, 18, 60]) {
+      for (const s of [7, 8, 9]) {
+        const p = planGuajojo(contexto(n, ganadoresDe(n), s));
+        const ult = p.datos.ciclos.at(-1) as Ciclo;
+        const linea = p.guion.find((l) => l.texto && Math.abs(l.t - (ult.t0 + 0.05)) < 1e-6);
+        expect(linea?.texto, `con ${n}`).toBe(TEXTOS.es.ultimos);
+        expect(enPieEn(p.datos, ult.t0 + 0.05).sort((a, b) => a - b)).toEqual([p.datos.ganador, p.datos.rival].sort((a, b) => a - b));
+      }
+    }
+  });
+
+  it("la coronación de la carrera: el contador se apaga en el último silencio, con dos de pie, y el cartel entra con el golpe sin anuncio encima", () => {
+    for (const n of LISTAS) {
+      for (const s of [7, 8]) {
+        const p = planGuajojo(contexto(n, ganadoresDe(n), s));
+        const ult = p.datos.ciclos.at(-1) as Ciclo;
+        expect(p.marcadorApagado, `con ${n}`).toBe(ult.tSil0);
+        // Cuando empieza a apagarse todavía dice 2: nunca muestra 1 antes del golpe.
+        expect(p.marcador(p.marcadorApagado as number)).toBe(Math.min(2, n));
+        expect(p.marcador((p.marcadorApagado as number) + 0.3)).toBeGreaterThanOrEqual(Math.min(2, n));
+        expect(p.alCoronar).toEqual({ sinAnuncio: true, cartelConGolpe: true });
+        // El silencio sin latidos espera a que se escuche.
+        expect(p.alCoronar?.sinLatidos).toBeUndefined();
       }
     }
   });
@@ -230,11 +265,12 @@ describe("Guajojó: el plan", () => {
       const p = planGuajojo(contexto(18, [3], 7, idioma));
       const frases = (c: number): string[] => {
         const ci = p.datos.ciclos[c] as Ciclo;
-        return p.guion.filter((l) => l.texto && l.t >= ci.t0 - 0.01 && l.t <= ci.tSil0 + 0.1).map((l) => l.texto as string);
+        // La regla de no repetir vale para el relator: la palabra de la sala se repite igual a propósito.
+        return p.guion.filter((l) => l.texto && !l.palabra && l.t >= ci.t0 - 0.01 && l.t <= ci.tSil0 + 0.1).map((l) => l.texto as string);
       };
       expect(p.datos.ciclos.length, idioma).toBeGreaterThanOrEqual(4);
       const uno = frases(1), dos = frases(2);
-      expect(uno.length).toBe(2);
+      expect(uno.length).toBe(1);
       for (const f of dos) expect(uno, `${idioma}: «${f}»`).not.toContain(f);
     }
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planPalos } from "./pinata-plan";
+import { calendarioDePalos, horasDeLaPalabra, planPalos } from "./pinata-plan";
 
 const sueltan = (ps: ReturnType<typeof planPalos>): number[] => ps.filter((p) => !p.miss).map((p) => p.take);
 const fallos = (ps: ReturnType<typeof planPalos>): number => ps.filter((p) => p.miss).length;
@@ -60,5 +60,45 @@ describe("planPalos: palos que sueltan y fallos", () => {
       expect(p.wait).toBeGreaterThanOrEqual(0.75);
       expect(p.wait).toBeLessThanOrEqual(1.9);
     }
+  });
+});
+
+describe("la palabra de la sala de la piñata: «¡DALE, DALE, DALE!» en dos momentos fijos", () => {
+  const COLGADA = 3;
+  const casos = (): { caen: number; base: number; rem: boolean }[] => {
+    const out: { caen: number; base: number; rem: boolean }[] = [];
+    for (const caen of [0, 1, 2, 3, 4, 6, 10, 16, 40, 198]) for (const base of [5, 7, 9]) for (const rem of [false, true]) out.push({ caen, base, rem });
+    return out;
+  };
+
+  it("la primera, con el primer palo: cuando el chico lo levanta, 0,3 s antes, donde antes cantaba el relator", () => {
+    for (const c of casos()) {
+      const { palos } = calendarioDePalos(Array.from({ length: c.caen }, (_, i) => i), c.base, c.rem, COLGADA);
+      const horas = horasDeLaPalabra(palos);
+      expect(horas[0]).toBeCloseTo(COLGADA + 0.2, 9);
+    }
+  });
+
+  it("la segunda, al entrar al último tramo (el palo después del antepenúltimo golpe), nunca antes de cada palo", () => {
+    for (const c of casos()) {
+      const { palos } = calendarioDePalos(Array.from({ length: c.caen }, (_, i) => i), c.base, c.rem, COLGADA);
+      const horas = horasDeLaPalabra(palos);
+      const golpes = palos.map((p, i) => ({ p, i })).filter((x) => !x.p.miss);
+      // Dos como mucho, y bien separadas: la primera ya se fue cuando sale la segunda.
+      expect(horas.length).toBeLessThanOrEqual(2);
+      if (golpes.length < 3) {
+        expect(horas.length, JSON.stringify(c)).toBe(1);
+        continue;
+      }
+      const ante = golpes[golpes.length - 3]!.i;
+      expect(horas[1], JSON.stringify(c)).toBeCloseTo(palos[ante + 1]!.at - 0.3, 9);
+      expect(horas[1]! - horas[0]!).toBeGreaterThanOrEqual(1.4);
+      // Antes de la rotura: después del último palo todavía falta la piñata que se rompe.
+      expect(horas[1]!).toBeLessThan(palos.at(-1)!.at);
+    }
+  });
+
+  it("sin palos no hay palabra", () => {
+    expect(horasDeLaPalabra([])).toEqual([]);
   });
 });

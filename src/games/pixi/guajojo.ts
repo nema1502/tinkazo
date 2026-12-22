@@ -4,7 +4,7 @@ import { nombresDelJuego } from "../nombres";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
 import { entradaVacia, type EntradaGuajojo, type PersonaG } from "../tres/guajojo-3d-mapa";
-import { anchoMarcador, crearJuego, hashDe, medidasMarcador, reservaDeMarcas, textoMarcador, type DefJuego, type Kit, type Lanzador } from "./kit";
+import { anchoMarcador, crearJuego, hashDe, medidasMarcador, reservaDeMarcas, textoMarcador, type Caja, type DefJuego, type Kit, type Lanzador } from "./kit";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { MARCADOR } from "./kit/marcador";
 import { mountPixi } from "./stage";
@@ -489,6 +489,27 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
       e.v3.frame(en);
     }
     nombres(k, d, e, g, t, fase, ciclo, enPie);
+  },
+
+  // La palabra de la sala («¡QUIETOS!»): aparece con los ojos del ave, al lado del palo, sin tapar el palo ni a nadie de los
+  // que siguen de pie (en el 3D, donde los dibujó su cámara).
+  palabra(k, plan, e, t) {
+    const d = plan.datos;
+    const p = k.pantalla();
+    const g = geoDe(p);
+    const zc = k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x;
+    const enPantalla = (c: Caja): Caja => {
+      const s = k.cam.toScreen(c.x, c.y, p.w, p.h);
+      return { x: s.x, y: s.y, w: c.w * zc, h: c.h * zc };
+    };
+    const palo = enPantalla(cajaDelPalo(g));
+    const duras: Caja[] = [palo];
+    for (const i of enPieEn(d, t)) {
+      const q = e.v3?.pantallaDe(i);
+      if (q) duras.push({ x: q.x - q.alto * 0.35, y: q.y - q.alto * 0.15, w: q.alto * 0.7, h: q.alto * 1.2 });
+      else duras.push(enPantalla(cajaDeCuerpo(g, xDe(d, i, t), zDe(d, i, t))));
+    }
+    return { duras, centro: { x: palo.x + palo.w / 2, y: palo.y + palo.h * 0.2 } };
   },
 });
 
