@@ -1818,6 +1818,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       let tJuego = 0;
       const mitad = largoNominal() / 2;
       const enElDecisivo = (): boolean => (decisivo ? decisivo.reloj() >= decisivo.desde : mitad > 0 && tJuego >= mitad);
+      /** Cuánto le falta para eso, en segundos de juego. */
+      const faltaParaElDecisivo = (): number => (decisivo ? decisivo.desde - decisivo.reloj() : mitad - tJuego);
       if (reloj) {
         const visibilidad = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
         document.addEventListener("visibilitychange", visibilidad);
@@ -1841,7 +1843,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
             loopFn?.(d, t);
             tJuego += d;
             return !dead;
-          }, enElDecisivo);
+          }, enElDecisivo, faltaParaElDecisivo);
           // La hora (del reloj de la página) del segundo 0 del juego: con el horario, la del ancla, no la del cuadro.
           if (primero) mark("arranco", String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego()))));
           if (reloj.estado.retenidoS > 0) mark("retenido", reloj.estado.retenidoS.toFixed(2));

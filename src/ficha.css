@@ -67,6 +67,20 @@
   body[data-vista="app"] main #sec-participants .lista-cuenta { margin: 0; font-size: 20px; font-weight: 400; color: var(--ink2); line-height: 1.2; }
   body[data-vista="app"] main #sec-participants .lista-cuenta .cuenta-num { font-size: inherit; font-weight: 700; }
   body[data-vista="app"] main #sec-participants .lista-cab #btn-sala { margin-left: auto; }
+  /* Que lo vean en su celular se dice con palabras donde hay lugar: un dibujo solo no cuenta que se puede mandar. Las palabras
+     son siempre esas: si hay algo que avisar lo dice la marca del botón (juntos/invitar.css) y, adentro, la invitación. */
+  body[data-vista="app"] main #sec-participants .lista-cab #btn-invitar > span { display: none; }
+  @media (min-width: 1200px) {
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants .lista-cab #btn-invitar { width: auto; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants .lista-cab #btn-invitar[hidden] { display: none; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants .lista-cab #btn-invitar > span { display: inline; font-size: 16px; font-weight: 800; }
+  }
+  /* En un celular angosto, cuántos hay baja debajo del nombre y los dos botones quedan juntos a la derecha. */
+  @media (max-width: 375px) {
+    body[data-vista="app"] main #sec-participants .lista-cab { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 8px; }
+    body[data-vista="app"] main #sec-participants .lista-cab > :is(#btn-sala, #btn-invitar) { grid-row: 1 / span 2; }
+    body[data-vista="app"] main #sec-participants .lista-cab > .lista-cuenta { grid-column: 1; grid-row: 2; }
+  }
   /* El cuadro, como una hoja rayada: un nombre por renglón se entiende mirándolo. */
   body[data-vista="app"] main #sec-participants .cuadro { position: relative; display: flex; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants #ta {
@@ -609,7 +623,7 @@
   body[data-vista="app"] .espera .espera-premio b { background: var(--f-tono); color: var(--ink); border-radius: 8px; padding: 0 0.25em; }
   body[data-vista="app"] .espera .espera-pie[data-n] { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink); font-size: 0; --ico-lado: 28px; }
   body[data-vista="app"] .espera .espera-pie[data-n]::after { content: attr(data-n); font-size: calc(clamp(24px, 2.4vw, 38px) * var(--ajuste, 1)); font-weight: 900; line-height: 1.2; }
-  body[data-vista="app"] .espera:not(.espectador) .espera-qr figcaption { display: flex; justify-content: center; font-size: 0; --ico-lado: 34px; }
+  body[data-vista="app"] .espera:not(.espectador) .espera-qr figcaption { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink); font-weight: 800; --ico-lado: 34px; }
   body[data-vista="app"] .espera:not(.espectador) .espera-qr figcaption[hidden] { display: none; }
   body[data-vista="app"] .espera .espera-juegos-sub { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

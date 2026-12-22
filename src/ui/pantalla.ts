@@ -349,6 +349,16 @@ export function ladoDelQr(ganadores: number, ancho: number, alto: number): numbe
  * siempre con el resultado ya a la vista.
  */
 export function abrirQrDelEspectador(): void {
+  // El de la noche (`juntos/`), si ya está: el mismo que se mandó y que se mostró al principio. Acá no nace: el sorteo ya salió,
+  // el QR de este sorteo lo trae hecho, y el panel abre en el acto sin esperar al servicio. Tampoco va si quedó atrasado: el
+  // de este sorteo trae el resultado adentro, y abre aunque la sala no haya podido escribir.
+  void import("../juntos/sala")
+    .then(async (m) => (m.sePuedeSeguir() && m.enlaceDeLaNoche() && m.cuentaLoDeAhora() ? (await import("../juntos/invitar")).invitarAMirar() : abrirQrDelSorteo()))
+    .catch(() => abrirQrDelSorteo());
+}
+
+/** El QR de este sorteo solo: el de siempre, cuando no hay enlace de la noche. */
+export function abrirQrDelSorteo(): void {
   const f = app.frozen;
   const d = app.drawn;
   if (!f || !d) return;

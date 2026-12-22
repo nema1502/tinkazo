@@ -302,10 +302,14 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
 
 /* ------------------------------------------------------------------ el QR */
 
-/** El lado del QR de la espera: lo que deja la pantalla, para que se lea desde las sillas. */
+/**
+ * El lado del QR de la espera: lo que deja la pantalla, para que se lea desde las sillas. Un tercio del alto: en una pantalla
+ * de 1920 por 1080 mide 367 px, y en una de 4K crece con ella. Hasta el 22 de diciembre de 2026 medía 225 y se leía solo desde
+ * la primera fila.
+ */
 export function ladoDelQr(ancho: number, alto: number): number {
   if (ancho <= 700) return Math.round(Math.min(ancho * 0.46, 220));
-  return Math.round(Math.max(150, Math.min(alto * 0.24, ancho * 0.16, 300)));
+  return Math.round(Math.max(150, Math.min(alto * 0.34, ancho * 0.2)));
 }
 
 /** Los estados del QR de la espera: preparando el enlace corto, listo, o no salió (con su botón para probar de nuevo). */
@@ -448,6 +452,23 @@ export async function armarQrDeEspectador(capa: HTMLElement, datos: DatosEspecta
   ponerEstado(figura, "listo");
   if (anterior) anterior.hidden = !quedanViejos;
   return corto;
+}
+
+/**
+ * Pone en la espera un enlace ya hecho: el de la noche (`juntos/sala.ts`), que es el mismo en todos los sorteos. Devuelve si
+ * quedó a la vista.
+ */
+export async function ponerQrEnLaEspera(capa: HTMLElement, corto: string): Promise<boolean> {
+  const figura = capa.querySelector<HTMLElement>(".espera-qr");
+  const img = figura?.querySelector("img");
+  if (!(figura && img instanceof HTMLImageElement) || !capa.isConnected) return false;
+  // Ya está: cambiar de juego no toca el QR, porque la pizarra se escribe aparte.
+  if (figura.dataset.enlace === corto && figura.dataset.estado === "listo") return true;
+  figura.dataset.pedido = corto;
+  if (!(await pintarQr(img, corto, ladoDelQr(innerWidth, innerHeight))) || figura.dataset.pedido !== corto) return false;
+  figura.dataset.enlace = corto;
+  ponerEstado(figura, "listo");
+  return true;
 }
 
 /** Esconde el QR del espectador (todavía no se sabe si el sorteo queda sellado): nada que escanear. */

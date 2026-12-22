@@ -67,6 +67,7 @@ import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
 import { llevarATodoListo, momentoDelHash, montarMomentos } from "./ui/momentos/momentos";
 import { iniciarMovimiento } from "./ui/movimiento";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
+import { hayNocheGuardada } from "./juntos/carga";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
 
@@ -177,11 +178,17 @@ document.addEventListener("tinkazo:adelantar", () => void draw({ adelantado: tru
 // La lista a la vista de la sala, antes de sellar: el blindaje contra inflarla.
 $("btn-ver-en-vivo").addEventListener("click", () => void import("./ui/pantalla").then((m) => m.abrirQrDelEspectador()));
 $("btn-sala").addEventListener("click", () => void import("./ui/sala").then((m) => m.mostrarLista()));
+// Que lo vean en su celular (`juntos/invitar.ts`): el enlace de todo el evento, en grande y para mandar, antes de sortear.
+const invitar = $("btn-invitar");
+invitar.addEventListener("click", () => void import("./juntos/invitar").then((m) => m.invitarAMirar(invitar)));
 const salaSellada = $("btn-sala-sellada");
 salaSellada.addEventListener("click", () => void import("./ui/sala").then((m) => m.mostrarLista(salaSellada)));
 // Precargada con la página quieta: si se publica una versión nueva con la
 // pestaña abierta, o se corta el wifi, el botón igual abre (QA, 16 de octubre).
-setTimeout(() => void import("./ui/sala").catch(() => undefined), 4000);
+setTimeout(() => {
+  void import("./ui/sala").catch(() => undefined);
+  void import("./juntos/invitar").catch(() => undefined);
+}, 4000);
 $("btn-reverify").addEventListener("click", () => void reverify());
 $("btn-replay").addEventListener("click", replayAnimation);
 $("btn-otro-juego").addEventListener("click", elegirOtroJuegoParaVer);
@@ -704,6 +711,13 @@ if (location.hash.startsWith("#espectador=")) {
     if (datos) m.abrirEspectador(datos, getLang());
     else m.avisarEnlaceRoto(getLang());
   });
+}
+// La noche en vivo (`juntos/`): el enlace para todo el evento, en el celular de quien mira. Y del lado de la sala, si esta
+// página se recargó en pleno evento, retoma la misma pizarra. Se baja aparte y solo cuando hace falta.
+if (location.hash.startsWith("#juntos=")) {
+  void import("./juntos/celular").then((m) => m.abrirJuntos(m.dondeDelFragmento(location.hash), getLang()));
+} else if (hayNocheGuardada() && !location.hash.startsWith("#espectador=") && !location.hash.startsWith("#participante=")) {
+  void import("./juntos/sala").then((m) => m.retomarLaNoche()).catch(() => undefined);
 }
 // La vista del participante (juegos interactivos): el QR de la sala llega a esta misma página con el
 // id y la clave en el fragmento, y abre la vista de solo-lectura con su resultado personal. Se baja
