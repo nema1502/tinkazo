@@ -52,6 +52,7 @@ export const CLAVES_DE_LA_NOCHE = [
   "evTituloMirandoNoche",
   "evTituloParteSola",
   "evDetalleParteSola",
+  "evDetalleOtrasPartes",
   "evTituloNocheSinMirar",
   "evDetalleNocheSinMirar",
 ] as const;

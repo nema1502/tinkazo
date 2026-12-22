@@ -847,7 +847,10 @@ async function partirConLasOtras(
   tituloDeParte: (i: number, n: number) => string,
 ): Promise<{ grupos: SorteoDelEvento[][]; otras: SorteoDeOtraParte[][]; sinOtras: boolean }> {
   // El tope de lo que lee la página baja con la noche, que es la única que parte con las otras: la herramienta no lo trae.
-  const { OTRAS_PARTES_MAX } = await import("../protocol/noche");
+  // Si no baja, las partes van sin nombrarse y se le avisa a quien comparte: compartir no depende de ese archivo.
+  const tope = await import("../protocol/noche").catch(() => null);
+  if (!tope) return { grupos: await partirEvento(titulo, sorteos), otras: [], sinOtras: true };
+  const { OTRAS_PARTES_MAX } = tope;
   // Todos los sorteos anclados del evento: los que nombra una parte son siempre menos.
   const todas = otrasPartesDe([sorteos, []])[1] ?? [];
   const margen = todas.length ? (await encodeEvento("", [], todas)).length - (await encodeEvento("", [])).length : 0;

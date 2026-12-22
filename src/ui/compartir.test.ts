@@ -373,6 +373,22 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
     }
   }, LENTA * 2);
 
+  it("con la noche a la vista, si el código de la noche no baja, el evento se comparte en las partes de siempre y se avisa", async () => {
+    vi.resetModules();
+    vi.doMock("../protocol/noche", () => {
+      throw new Error("no bajó");
+    });
+    try {
+      const { paqueteDeEvento: paquete } = await import("./compartir");
+      const r = await paquete("Meetup", anclados, "es", BASE, true);
+      expect(r?.partes.length).toBeGreaterThan(1);
+      expect(r?.sinOtras).toBe(true);
+    } finally {
+      vi.doUnmock("../protocol/noche");
+      vi.resetModules();
+    }
+  }, LENTA);
+
   it("sin la bandera ninguna parte nombra a las otras: cada enlace es el de siempre, sin un carácter de más", async () => {
     const r = await paqueteDeEvento("Meetup", anclados, "es", BASE);
     const partes = r?.partes ?? [];

@@ -6,6 +6,7 @@ import config from "../vite.config";
 import { T } from "./i18n";
 import { ESPERA_DEL_VEREDICTO_MS } from "./noche-buscar";
 import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
+import type { SorteoDeOtraParte } from "./protocol/noche";
 import type { Proof } from "./protocol/proof";
 import type { Revision } from "./protocol/verificacion";
 import type { ChainRaffle } from "./stellar/seals";
@@ -172,6 +173,8 @@ async function abrirEvento(o: {
   lectura?: "entera" | "cortada" | "falla";
   historial?: unknown;
   demorarHistorial?: boolean;
+  /** Los sorteos que el enlace dice que van en otras partes del evento. */
+  otras?: SorteoDeOtraParte[];
 }): Promise<void> {
   h.todos = o.todos;
   h.lectura = o.lectura ?? "entera";
@@ -193,7 +196,7 @@ async function abrirEvento(o: {
     id: String(id),
     ganadores: [NOMBRES[0] as string],
   });
-  const hash = await encodeEvento(o.titulo, ids.map(sorteo));
+  const hash = await encodeEvento(o.titulo, ids.map(sorteo), o.otras ?? []);
   history.replaceState(null, "", `/evento.html${o.consulta}${hash.startsWith("#") ? hash : `#${hash}`}`);
   await montarPagina("evento.html");
   await import("./evento");
@@ -263,6 +266,21 @@ describe("la página del evento con la noche a la vista", () => {
     // No es la acusación del amarillo de siempre: el sorteo de esa noche sigue sin color.
     expect(titular()).not.toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche);
     expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(0);
+  });
+
+  it("un sorteo que el enlace dice que va en otra parte no acusa, pero tampoco da la noche por vista: lo escribe quien arma el enlace", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", todos: [raffle(5, 0), raffle(6, 600)], otras: [{ contract: CONTRATO, id: "6" }] });
+    await vi.waitFor(() => expect(document.getElementById("ev-noche")?.textContent ?? "").toContain(TEXTOS_DE_LA_NOCHE.es.nocheOtraParteUna as string), { timeout: 20_000 });
+    await vi.waitFor(() => expect(titular()).toBe(TEXTOS_DE_LA_NOCHE.es.evTituloParteSola));
+    expect(clase()).toBe("verdict partial");
+    expect(document.getElementById("ev-detalle")?.textContent).toContain(TEXTOS_DE_LA_NOCHE.es.evDetalleOtrasPartes as string);
+    expect(titular()).not.toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche);
+    expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(0);
+  });
+
+  it("un enlace que nombra otra parte que esa noche no existe queda en verde: no hay nada que ocultar", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", todos: [raffle(5, 0)], otras: [{ contract: CONTRATO, id: "99" }] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
   });
 
   it("una parte que no nombra a las otras y no tiene otro sorteo esa noche queda en verde: no hay nada que ocultar", async () => {

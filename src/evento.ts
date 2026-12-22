@@ -554,6 +554,11 @@ function pintarVeredicto(): void {
   // Una parte que no nombra a las otras no puede decir que la noche cuadra: lo que faltaría se dijo sin acusar, pero tampoco
   // se da por visto. Quien escribe el nombre de la parte no puede, con eso, quedarse con el verde.
   if (parteSinOtras) return veredicto("partial", "evKickerParcial", "evTituloParteSola", t("evDetalleParteSola"), aviso);
+  // Lo mismo si el enlace nombra el sorteo como de otra parte: también lo escribe quien arma el enlace, y desde esta parte
+  // no se ve si existe. Nombrarlo saca el amarillo de acusar, pero no da la noche por vista.
+  if (noche?.noches.some((n) => (n.enOtraParte?.length ?? 0) > 0)) {
+    return veredicto("partial", "evKickerParcial", "evTituloParteSola", t("evDetalleOtrasPartes"), aviso);
+  }
   // La noche se terminó de mirar y no se pudo leer: sin la lectura no hay verde que afirme que no hay otro sorteo.
   if (hayNocheQueMirar && !mirandoLaNoche && (!noche || laNoche?.veredictoDeLaNoche(noche.noches, { sinMirar: noche.sinMirar }) === "sin-mirar")) {
     return veredicto("partial", "evKickerParcial", "evTituloNocheSinMirar", t("evDetalleNocheSinMirar"), aviso);

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS_COSTOS } from "./costos-textos";
+import { dolares, fechaLarga, xlm } from "./costos-vista";
 
 /**
  * La página de costos armada de verdad en un documento: el HTML de `costos.html` con su script, contra un archivo de datos
@@ -22,8 +23,15 @@ const principal = html.slice(html.indexOf("<main>"), html.indexOf("</main>") + "
 const real = JSON.parse(readFileSync("docs/metricas/costos-mainnet.json", "utf8")) as Record<string, unknown>;
 const D = TEXTOS_COSTOS;
 /** Lo que trae el archivo real, para que la prueba no quede atada a una corrida: al generarlo otra vez, estas cifras cambian. */
-const delArchivo = real as { porCamino: Record<string, { regimenes: { servicio: { sorteos: number } } }>; sorteos: { id: string; estadoDelSorteo: string }[] };
+type Regimen = { sorteos: number; desde: string; hasta: string; medianaComisionSelloStroops: number; medianaCreditos: number };
+const delArchivo = real as {
+  porCamino: Record<string, { conSorteo: number; sorteosSinCreditosEnElSorteo: number; regimenes: { servicio: Regimen; organizadora: Regimen } }>;
+  regla: { creditosPorDolar: number };
+  corte: { cerroEn: string };
+  sorteos: { id: string; estadoDelSorteo: string; selladoEn: string }[];
+};
 const masNuevo = Math.max(...delArchivo.sorteos.map((s) => Number(s.id)));
+const selladoElMasNuevo = (delArchivo.sorteos.find((s) => Number(s.id) === masNuevo) as { selladoEn: string }).selladoEn;
 
 /** Arma el documento, carga la página con estos datos y devuelve el módulo de idioma que usa. */
 async function abrir(datos: unknown, lang: "es" | "en" = "es") {
@@ -101,14 +109,16 @@ describe("con el archivo real", () => {
     const filas = [...hoy.querySelectorAll("dt")].map((e) => e.textContent);
     expect(filas).toEqual([D.es.cosMedidos, D.es.cosRedSello, D.es.cosRedSorteo, D.es.cosRedJuntos, D.es.cosCreditos]);
     expect(hoy.querySelector("dd")?.textContent).toBe(String(delArchivo.porCamino["firma-de-hoy"]?.regimenes.servicio.sorteos));
-    expect(hoy.textContent).toMatch(/0,0814 XLM/);
-    expect(hoy.textContent).toMatch(/Del 30 de noviembre de 2026 al 19 de diciembre de 2026\./);
-    expect(hoy.textContent).toMatch(/Antes, el sorteo lo confirmaba la cuenta de quien organizaba y gastaba créditos: 12 sorteos/);
+    const camino = delArchivo.porCamino["firma-de-hoy"] as NonNullable<(typeof delArchivo.porCamino)[string]>;
+    const { servicio, organizadora } = camino.regimenes;
+    expect(hoy.textContent).toContain(xlm(servicio.medianaComisionSelloStroops, "es"));
+    expect(hoy.textContent).toContain(`Del ${fechaLarga(servicio.desde, "es")} al ${fechaLarga(servicio.hasta, "es")}.`);
+    expect(hoy.textContent).toContain(`Antes, el sorteo lo confirmaba la cuenta de quien organizaba y gastaba créditos: ${organizadora.sorteos} sorteos`);
     // Los créditos que gastan los de hoy, por el sello solo, y no la mezcla de los dos regímenes.
-    expect([...hoy.querySelectorAll("dd")].at(-1)?.textContent).toBe("20 (0,20 USD)");
-    expect(hoy.textContent).toMatch(/En 11 de 23 sorteos ya sorteados/);
+    expect([...hoy.querySelectorAll("dd")].at(-1)?.textContent).toBe(`${servicio.medianaCreditos} (${dolares(servicio.medianaCreditos / delArchivo.regla.creditosPorDolar, "es")} USD)`);
+    expect(hoy.textContent).toContain(`En ${camino.sorteosSinCreditosEnElSorteo} de ${camino.conSorteo} sorteos ya sorteados`);
     expect(llave.querySelector(".cos-vacio")?.textContent).toBe(D.es.cosVacio);
-    expect(document.getElementById("cos-fecha")?.textContent).toMatch(/^Medido hasta el \d{1,2} de \w+ de 2026$/);
+    expect(document.getElementById("cos-fecha")?.textContent).toBe(`Medido hasta el ${fechaLarga(delArchivo.corte.cerroEn, "es")}`);
     expect(document.querySelectorAll("#cos-lista li")).toHaveLength(delArchivo.sorteos.length);
   });
 
@@ -137,10 +147,11 @@ describe("con el archivo real", () => {
     idioma.setLang("en");
     const [hoy] = tarjetas() as [HTMLElement];
     expect(hoy.querySelector("h3")?.textContent).toBe(D.en.cosHoyT);
-    expect(hoy.textContent).toMatch(/0\.0814 XLM/);
-    expect(hoy.textContent).toMatch(/From November 30, 2026 to December 19, 2026\./);
-    expect(document.getElementById("cos-fecha")?.textContent).toMatch(/^Measured up to December \d{1,2}, 2026$/);
-    expect(document.querySelector("#cos-lista li summary")?.textContent).toMatch(new RegExp(`^Draw ${masNuevo}, December 19, 2026, today's path$`));
+    const { servicio } = (delArchivo.porCamino["firma-de-hoy"] as NonNullable<(typeof delArchivo.porCamino)[string]>).regimenes;
+    expect(hoy.textContent).toContain(xlm(servicio.medianaComisionSelloStroops, "en"));
+    expect(hoy.textContent).toContain(`From ${fechaLarga(servicio.desde, "en")} to ${fechaLarga(servicio.hasta, "en")}.`);
+    expect(document.getElementById("cos-fecha")?.textContent).toBe(`Measured up to ${fechaLarga(delArchivo.corte.cerroEn, "en")}`);
+    expect(document.querySelector("#cos-lista li summary")?.textContent).toBe(`Draw ${masNuevo}, ${fechaLarga(selladoElMasNuevo, "en")}, today's path`);
   });
 
   it("el cambio de idioma funciona aunque el primer pintado se haga con un archivo vacío", async () => {
