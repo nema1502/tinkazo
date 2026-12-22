@@ -44,32 +44,37 @@ function loQueBaja(entrada: string): string[] {
   return [...vistos].map((f) => relative(RAIZ, f).split("\\").join("/"));
 }
 
-const DE_LA_NOCHE = ["src/noche.ts", "src/noche-buscar.ts", "src/noche-vista.ts", "src/noche-pagina.ts", "src/noche-textos.ts", "src/noche.css", "src/stellar/historial-noche.ts"];
+const DE_LA_NOCHE = [
+  "src/noche.ts",
+  "src/noche-buscar.ts",
+  "src/noche-vista.ts",
+  "src/noche-pagina.ts",
+  "src/noche-textos.ts",
+  "src/noche.css",
+  "src/stellar/historial-noche.ts",
+  "src/protocol/noche.ts",
+];
 
 describe("sin la bandera, las páginas no bajan el código de la noche", () => {
-  it.each(["src/evento.ts", "src/verify.ts", "src/sorteo-verificable.ts", "src/participar.ts", "src/main.ts"])("%s no lo importa de una", (entrada) => {
+  it.each(["src/evento.ts", "src/verify.ts", "src/sorteo-verificable.ts", "src/participar.ts", "src/sala/participante.ts", "src/main.ts"])("%s no lo importa de una", (entrada) => {
     const baja = loQueBaja(entrada);
     // La prueba mira lo que de verdad baja: la entrada trae su propio código y el de las páginas de lectura.
-    expect(baja.length).toBeGreaterThan(entrada === "src/sorteo-verificable.ts" ? 3 : 10);
+    expect(baja.length).toBeGreaterThan(entrada === "src/sorteo-verificable.ts" ? 3 : entrada === "src/sala/participante.ts" ? 5 : 10);
+    // La forma de los campos de la noche (protocol/noche.ts) tampoco baja: el comprobante la pide con import(), solo con la bandera.
     expect(baja.filter((f) => DE_LA_NOCHE.includes(f))).toEqual([]);
   });
 
   it("con la bandera, la página del evento y Comprobar lo bajan entero de un solo módulo", () => {
     const baja = loQueBaja("src/noche-pagina.ts");
-    for (const f of ["src/noche.ts", "src/noche-buscar.ts", "src/noche-vista.ts", "src/noche-textos.ts", "src/noche.css"]) expect(baja, f).toContain(f);
+    for (const f of ["src/noche.ts", "src/noche-buscar.ts", "src/noche-vista.ts", "src/noche-textos.ts", "src/noche.css", "src/protocol/noche.ts"]) expect(baja, f).toContain(f);
     for (const f of ["src/evento.ts", "src/verify.ts"]) expect(fuente(f), f).toContain('import("./noche-pagina")');
   });
 
-  it("de la noche, todas bajan solo la forma de los campos: chica, sin textos y sin importar nada", () => {
-    // `src/protocol/noche.ts` limpia `noche` y `otras` al leer un enlace, con la bandera o sin ella (protocolo, §7.4): por
-    // eso baja siempre con el comprobante. Es solo la forma de los dos campos, sin textos ni lecturas de la red.
-    for (const entrada of ["src/evento.ts", "src/verify.ts", "src/main.ts"]) {
-      const deNoche = loQueBaja(entrada).filter((f) => f.includes("noche"));
-      expect(deNoche, entrada).toContain("src/protocol/noche.ts");
-      // Lo demás que lleva noche en el nombre es la bandera, que solo lee la dirección.
-      expect(deNoche.filter((f) => f !== "src/protocol/noche.ts" && f !== "src/noche-bandera.ts"), entrada).toEqual([]);
-    }
+  it("la forma de los campos de la noche baja solo con import(), y es chica, sin textos y sin importar nada", () => {
+    // `src/protocol/noche.ts` limpia `noche` y `otras` al leer un enlace, y solo con la bandera (protocolo, §7.4): el comprobante
+    // y el evento la piden con import(), nunca de una. Sin la bandera esos campos se ignoran y su código no baja.
     expect(loQueBaja("src/protocol/noche.ts")).toEqual(["src/protocol/noche.ts"]);
+    for (const f of ["src/protocol/proof.ts", "src/protocol/evento.ts"]) expect(fuente(f), f).toContain('import("./noche")');
     const forma = fuente("src/protocol/noche.ts");
     expect(forma).not.toMatch(/fetch|import\(|textos?\b/);
     expect(forma.length).toBeLessThan(6_000);

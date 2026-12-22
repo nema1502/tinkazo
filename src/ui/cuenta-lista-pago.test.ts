@@ -192,7 +192,7 @@ describe("comprar el primer paquete", () => {
     // Poco texto: a la vista, el título del paquete, una sola línea (cómo pagar) y los datos; lo demás, plegado.
     const cuerpo = raiz()?.querySelector(".cl-actual .cl-paso-cuerpo");
     expect(raiz()?.querySelector(".cl-titulo")?.textContent).toBe(t("pagoTitulo"));
-    expect(raiz()?.querySelector(".cl-bajada")?.textContent).toBe(t("compraAppLinea"));
+    expect(raiz()?.querySelector(".cl-bajada")?.textContent).toBe(t("compraAppLineaCompu"));
     expect([...(cuerpo?.querySelectorAll(":scope > p, :scope > .cl-error") ?? [])].map((p) => p.textContent)).toEqual([]);
     const mas = panel()?.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]');
     expect(mas?.open).toBe(false);

@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import config from "../vite.config";
 import { T } from "./i18n";
+import { ESPERA_DEL_VEREDICTO_MS } from "./noche-buscar";
 import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
+import type { SorteoDeOtraParte } from "./protocol/noche";
 import type { Proof } from "./protocol/proof";
 import type { Revision } from "./protocol/verificacion";
 import type { ChainRaffle } from "./stellar/seals";
@@ -29,6 +31,10 @@ const h = vi.hoisted(() => ({
   sinRed: new Set<string>(),
   /** Cómo sale la lectura del contrato: entera, cortada por el tope de lectura, o con error. */
   lectura: "entera" as "entera" | "cortada" | "falla",
+  /** La lectura del historial tarda hasta que la prueba suelta las de `esperando`. */
+  historialDemorado: false,
+  /** Las lecturas que esperan. */
+  esperando: [] as Array<() => void>,
   /** Lo que devuelve la lectura de la noche en el historial, en vez de pedírselo a la red. */
   historial: null as unknown,
 }));
@@ -46,8 +52,10 @@ vi.mock("./stellar/historial-noche", async (orig) => {
   const real = await orig<typeof import("./stellar/historial-noche")>();
   return {
     ...real,
-    nocheDeLaCuentaEnElHistorial: async (op: Parameters<typeof real.nocheDeLaCuentaEnElHistorial>[0]) =>
-      (h.historial as Awaited<ReturnType<typeof real.nocheDeLaCuentaEnElHistorial>> | null) ?? real.nocheDeLaCuentaEnElHistorial(op),
+    nocheDeLaCuentaEnElHistorial: async (op: Parameters<typeof real.nocheDeLaCuentaEnElHistorial>[0]) => {
+      if (h.historialDemorado) await new Promise<void>((suelta) => h.esperando.push(suelta));
+      return (h.historial as Awaited<ReturnType<typeof real.nocheDeLaCuentaEnElHistorial>> | null) ?? real.nocheDeLaCuentaEnElHistorial(op);
+    },
   };
 });
 // La revisión de cada sorteo, como si la cadena lo atestiguara: lo que se prueba acá es lo que la página hace con eso.
@@ -164,10 +172,14 @@ async function abrirEvento(o: {
   sinRed?: number[];
   lectura?: "entera" | "cortada" | "falla";
   historial?: unknown;
+  demorarHistorial?: boolean;
+  /** Los sorteos que el enlace dice que van en otras partes del evento. */
+  otras?: SorteoDeOtraParte[];
 }): Promise<void> {
   h.todos = o.todos;
   h.lectura = o.lectura ?? "entera";
   h.historial = o.historial ?? null;
+  h.historialDemorado = o.demorarHistorial === true;
   h.delHistorial = o.delHistorial === true;
   h.sinRed = new Set((o.sinRed ?? []).map(String));
   const ids = o.ids ?? [5];
@@ -184,7 +196,7 @@ async function abrirEvento(o: {
     id: String(id),
     ganadores: [NOMBRES[0] as string],
   });
-  const hash = await encodeEvento(o.titulo, ids.map(sorteo));
+  const hash = await encodeEvento(o.titulo, ids.map(sorteo), o.otras ?? []);
   history.replaceState(null, "", `/evento.html${o.consulta}${hash.startsWith("#") ? hash : `#${hash}`}`);
   await montarPagina("evento.html");
   await import("./evento");
@@ -200,6 +212,7 @@ beforeEach(() => {
   // La página en español, sea cual sea el idioma del navegador de la prueba.
   localStorage.setItem("tinkazo.lang", "es");
   pedidos = [];
+  h.esperando = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (u: string | URL | Request) => {
@@ -214,6 +227,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Una lectura demorada que la prueba no soltó no se queda colgada.
+  for (const suelta of h.esperando.splice(0)) suelta();
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
 });
@@ -243,11 +258,54 @@ describe("la página del evento con la noche a la vista", () => {
     expect(titular()).not.toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche);
   });
 
-  it("una parte de un evento que no nombra a las otras no acusa: el sorteo de esa noche se dice sin color", async () => {
+  it("una parte de un evento que no nombra a las otras no acusa, pero tampoco da la noche por vista: amarillo suave y sin verde", async () => {
     await abrirEvento({ titulo: "Meetup: Parte 1 de 2", consulta: "?noche=1", todos: [raffle(5, 0), raffle(6, 600)] });
     await vi.waitFor(() => expect(document.getElementById("ev-noche")?.textContent ?? "").toContain(TEXTOS_DE_LA_NOCHE.es.nocheParteSinOtras as string), { timeout: 20_000 });
-    expect(clase()).toBe("verdict ok");
+    await vi.waitFor(() => expect(titular()).toBe(TEXTOS_DE_LA_NOCHE.es.evTituloParteSola));
+    expect(clase()).toBe("verdict partial");
+    // No es la acusación del amarillo de siempre: el sorteo de esa noche sigue sin color.
+    expect(titular()).not.toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche);
     expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(0);
+  });
+
+  it("un sorteo que el enlace dice que va en otra parte no acusa, pero tampoco da la noche por vista: lo escribe quien arma el enlace", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", todos: [raffle(5, 0), raffle(6, 600)], otras: [{ contract: CONTRATO, id: "6" }] });
+    await vi.waitFor(() => expect(document.getElementById("ev-noche")?.textContent ?? "").toContain(TEXTOS_DE_LA_NOCHE.es.nocheOtraParteUna as string), { timeout: 20_000 });
+    await vi.waitFor(() => expect(titular()).toBe(TEXTOS_DE_LA_NOCHE.es.evTituloParteSola));
+    expect(clase()).toBe("verdict partial");
+    expect(document.getElementById("ev-detalle")?.textContent).toContain(TEXTOS_DE_LA_NOCHE.es.evDetalleOtrasPartes as string);
+    expect(titular()).not.toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche);
+    expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(0);
+  });
+
+  it("un enlace que nombra otra parte que esa noche no existe queda en verde: no hay nada que ocultar", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", todos: [raffle(5, 0)], otras: [{ contract: CONTRATO, id: "99" }] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+  });
+
+  it("una parte que no nombra a las otras y no tiene otro sorteo esa noche queda en verde: no hay nada que ocultar", async () => {
+    await abrirEvento({ titulo: "Meetup: Parte 1 de 2", consulta: "?noche=1", todos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    expect(titular()).toBe(T.es.evTituloOk);
+  });
+});
+
+describe("la tanda de cada sorteo en la página del evento", () => {
+  const tandas = (): string[] => [...document.querySelectorAll(".ev-tanda")].map((p) => p.textContent ?? "");
+
+  it("en un evento entero dice Tanda i de n de este evento", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", ids: [5, 6], todos: [raffle(5, 0), raffle(6, 600)] });
+    await vi.waitFor(() => expect(tandas()).toHaveLength(2));
+    expect(tandas()[0]).toContain("Tanda 1 de 2 de este evento");
+    expect(tandas()[1]).toContain("Tanda 2 de 2 de este evento");
+  });
+
+  it("en una parte de un evento dice que cuenta las de esta parte: las de las otras partes no se ven desde acá", async () => {
+    await abrirEvento({ titulo: "Meetup: Parte 1 de 2", consulta: "?noche=1", ids: [5, 6], todos: [raffle(5, 0), raffle(6, 600)] });
+    await vi.waitFor(() => expect(tandas()).toHaveLength(2));
+    expect(tandas()[0]).toContain("Tanda 1 de 2 de esta parte del evento");
+    expect(tandas()[1]).toContain("Tanda 2 de 2 de esta parte del evento");
+    expect(tandas().join(" ")).not.toContain("de este evento");
   });
 });
 
@@ -265,7 +323,11 @@ describe("la página del evento con la noche a la vista, cuando no se pudo mirar
   it("si la lectura del contrato falla, Esa noche dice que no se pudo mirar y nada acusa, aunque haya otro sorteo", async () => {
     await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", lectura: "falla", todos: [raffle(5, 0), raffle(6, 600)] });
     await vi.waitFor(() => expect(noche()).toContain(es.nocheSinMirar), { timeout: 20_000 });
-    sinAfirmarLaNoche();
+    // La defensa es mirar la noche: si no se pudo, el veredicto no sale verde. Tampoco acusa: amarillo suave.
+    await vi.waitFor(() => expect(titular()).toBe(es.evTituloNocheSinMirar));
+    expect(clase()).toBe("verdict partial");
+    expect(titular()).not.toBe(es.evTituloNoche);
+    expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(0);
   });
 
   it("si la lectura del contrato se cortó antes de la noche, Esa noche dice que no alcanzó a mirarla toda, sin verde", async () => {
@@ -281,6 +343,98 @@ describe("la página del evento con la noche a la vista, cuando no se pudo mirar
     const sinSaber = (es.nocheSinSaber as string).split("{h}")[0] as string;
     await vi.waitFor(() => expect(noche()).toContain(sinSaber), { timeout: 20_000 });
     sinAfirmarLaNoche();
+  });
+});
+
+/**
+ * Un reloj de prueba solo para la espera del veredicto: el temporizador de `ESPERA_DEL_VEREDICTO_MS` no corre solo, lo dispara
+ * la prueba cuando quiere. Los demás temporizadores (los de `vi.waitFor` y los de la página) siguen siendo los de siempre.
+ */
+function relojDeLaEspera(): { armados: () => number; disparar: () => void } {
+  const real = { poner: globalThis.setTimeout, sacar: globalThis.clearTimeout };
+  const pendientes = new Map<number, () => void>();
+  let proximo = 9_000_000;
+  vi.stubGlobal("setTimeout", (f: () => void, ms?: number, ...resto: unknown[]) => {
+    if (ms !== ESPERA_DEL_VEREDICTO_MS) return real.poner(f, ms, ...resto);
+    pendientes.set(++proximo, f);
+    return proximo;
+  });
+  vi.stubGlobal("clearTimeout", (id?: number) => {
+    if (id !== undefined && pendientes.delete(id)) return;
+    real.sacar(id);
+  });
+  return {
+    armados: () => pendientes.size,
+    disparar: () => {
+      for (const [id, f] of [...pendientes]) {
+        pendientes.delete(id);
+        f();
+      }
+    },
+  };
+}
+
+describe("la página del evento con la noche a la vista, cuando la lectura del historial tarda", () => {
+  const es = TEXTOS_DE_LA_NOCHE.es as Record<string, string>;
+  const noche = (): string => document.getElementById("ev-noche")?.textContent ?? "";
+  const soltarLecturas = (): void => {
+    for (const suelta of h.esperando.splice(0)) suelta();
+  };
+  /** Un sorteo hecho de la misma cuenta, grabado en el historial, que el enlace no trae: ni su número ni su hash están en él. */
+  const hecho = { organizer: ANA, listHash: huella(6), round: 30_000_006, count: NOMBRES.length, sealedAt: T0 + 600, drawn: true, stx: "f".repeat(64) };
+  const delHistorial = { ok: true, sellos: [hecho], completo: true };
+  const sinNumero = (es.nocheFaltaSinNumero as string).split("{h}")[0] as string;
+
+  it("a los 3 segundos el veredicto sale verde con lo comprobado, y baja a amarillo cuando llega el sorteo que falta", async () => {
+    const reloj = relojDeLaEspera();
+    await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", todos: [], delHistorial: true, historial: delHistorial, demorarHistorial: true });
+    // Mientras la noche no llega, el veredicto espera y dice que falta mirarla.
+    await vi.waitFor(() => expect(titular()).toBe(es.evTituloMirandoNoche));
+    expect(clase()).toBe("verdict working");
+    expect(noche()).toContain(es.nocheMirando);
+    expect(reloj.armados()).toBe(1);
+    // Pasan los 3 segundos sin que llegue: sale con lo comprobado, y Esa noche sigue diciendo que mira.
+    reloj.disparar();
+    expect(clase()).toBe("verdict ok");
+    expect(titular()).toBe(T.es.evTituloOk);
+    expect(noche()).toContain(es.nocheMirando);
+    expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(0);
+    // Llega la noche, con un sorteo de la misma cuenta que el enlace no trae: el veredicto baja a amarillo.
+    soltarLecturas();
+    await vi.waitFor(() => expect(titular()).toBe(es.evTituloNoche));
+    expect(clase()).toBe("verdict partial");
+    expect(noche()).toContain(sinNumero);
+    expect(noche()).not.toContain(es.nocheMirando);
+    expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(1);
+  });
+
+  it("si la noche llega antes de los 3 segundos, el veredicto no pasa por el verde", async () => {
+    const reloj = relojDeLaEspera();
+    await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", todos: [], delHistorial: true, historial: delHistorial, demorarHistorial: true });
+    await vi.waitFor(() => expect(titular()).toBe(es.evTituloMirandoNoche));
+    // Cada color que tuvo el veredicto desde acá: el valor anterior de cada cambio de clase.
+    const colores: string[] = [];
+    const visor = new MutationObserver((cambios) => cambios.forEach((c) => colores.push(c.oldValue ?? "")));
+    visor.observe(document.getElementById("ev-veredicto") as HTMLElement, { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+    soltarLecturas();
+    await vi.waitFor(() => expect(titular()).toBe(es.evTituloNoche));
+    visor.takeRecords().forEach((c) => colores.push(c.oldValue ?? ""));
+    visor.disconnect();
+    expect(colores).toContain("verdict working");
+    expect(colores).not.toContain("verdict ok");
+    expect(clase()).toBe("verdict partial");
+    // El tope no llegó a cumplirse: el temporizador ya no está.
+    expect(reloj.armados()).toBe(0);
+  });
+
+  it("la noche leída del historial con un sorteo hecho que el enlace no trae pone el veredicto en amarillo, con su hora y sin número", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", todos: [], delHistorial: true, historial: delHistorial });
+    await vi.waitFor(() => expect(titular()).toBe(es.evTituloNoche));
+    expect(clase()).toBe("verdict partial");
+    const falta = document.querySelectorAll("#ev-noche li.check.falta");
+    expect(falta).toHaveLength(1);
+    expect(falta[0]?.textContent).toContain(sinNumero);
+    expect(falta[0]?.textContent).not.toContain("#");
   });
 });
 

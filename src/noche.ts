@@ -162,8 +162,9 @@ export function revisarNoche(
 /**
  * La noche de una parte de un evento que va en varios enlaces: los sellos que el enlace dice que van en las otras
  * partes (por su contrato y su número, o por el hash del sello) dejan de faltar y pasan a `enOtraParte`. Lo escribe
- * quien arma el enlace, como las tandas hermanas: por eso no dan verde, solo sacan el amarillo de lo que el mismo
- * evento dice tener en otro enlace, y la página lo muestra para que se pidan las otras partes.
+ * quien arma el enlace, como las tandas hermanas: por eso no dan verde (la página del evento deja el veredicto en
+ * amarillo suave mientras haya alguno), solo sacan el amarillo de acusar de lo que el mismo evento dice tener en otro
+ * enlace, y la página lo muestra para que se pidan las otras partes.
  */
 export function conOtrasPartes(n: Noche, otras: readonly SorteoDeOtraParte[]): Noche {
   if (!otras.length) return n;

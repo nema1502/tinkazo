@@ -248,7 +248,7 @@ type Fila = ReturnType<typeof sorteoBruto> & {
 
 describe("el archivo generado que lee la página", () => {
   const ruta = new URL("../docs/metricas/costos-mainnet.json", import.meta.url);
-  const real = JSON.parse(readFileSync(ruta, "utf8")) as { red: string; corte: { cerroEn: string }; comprobaciones: { ok: boolean }; regla: Record<string, unknown>; porCamino: Record<string, Record<string, unknown>>; sorteos: Fila[] };
+  const real = JSON.parse(readFileSync(ruta, "utf8")) as { red: string; corte: { cerroEn: string }; fuente: { caminosDePrueba: boolean }; comprobaciones: { ok: boolean }; regla: Record<string, unknown>; porCamino: Record<string, Record<string, unknown>>; sorteos: Fila[] };
 
   /** Todas las medianas de un grupo de sorteos, rehechas de la lista. */
   const rehacer = (del: Fila[]): Record<string, unknown> => {
@@ -333,8 +333,15 @@ describe("el archivo generado que lee la página", () => {
     expect(t.antes?.n).toBe(a.porCamino["firma-de-hoy"].regimenes.organizadora.sorteos);
   });
 
+  const caminos = JSON.parse(readFileSync(new URL("../docs/metricas/caminos.json", import.meta.url), "utf8")) as { redes: { mainnet: { selladoras: { prueba?: boolean } } } };
+
+  it("el archivo se generó con la misma configuración de la llave que hay hoy: si ya es real, no dice que se hizo con la de prueba", () => {
+    // Sin esto, con la configuración real el archivo viejo (con las selladoras de prueba) pasaba la prueba de abajo comparando cero con cero.
+    expect(real.fuente.caminosDePrueba, "volvé a generar docs/metricas/costos-mainnet.json (pnpm metricas:costos)").toBe(caminos.redes.mainnet.selladoras.prueba === true);
+    expect(real.comprobaciones.ok).toBe(true);
+  });
+
   it("mientras la configuración de la llave sea de prueba, ningún sorteo figura por la llave", () => {
-    const caminos = JSON.parse(readFileSync(new URL("../docs/metricas/caminos.json", import.meta.url), "utf8")) as { redes: { mainnet: { selladoras: { prueba?: boolean } } } };
     const porLaLlave = real.sorteos.filter((s) => s.camino === "passkey");
     if (caminos.redes.mainnet.selladoras.prueba) expect(porLaLlave).toEqual([]);
     // Con la configuración real, cada sello por la llave suma cero créditos.

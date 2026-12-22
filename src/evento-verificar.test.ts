@@ -43,16 +43,18 @@ describe("los enlaces de Verificarlo de la página del evento", () => {
     expect(enlaces).toEqual([await verificarUrlDe(conSuNoche, BASE)]);
   });
 
-  it("sin la bandera, la única diferencia con antes es la limpieza al leer: un noche sin la forma no pasa, uno con la forma va tal cual", async () => {
-    // `conCamposValidos` limpia `noche` al leer y al armar, con la bandera o sin ella (protocolo, §7.4). Comprobar sin la
-    // bandera lo ignora: lo que llega a su página no cambia nada de lo que muestra.
+  it("sin la bandera, el noche que trae un sorteo del enlace se ignora al leer: con la forma o sin ella, el enlace es el de siempre", async () => {
+    // Sin la bandera `noche` se saca al leer el enlace, sin bajar el código que lo limpia (protocolo, §7.4). Con ella, uno
+    // con la forma pasa y uno sin la forma no.
     const bien = { t: [{ id: "1" }, { id: "77" }] };
     const titulo = "Meetup";
-    const conBien = await decodeEvento(await encodeEvento(titulo, [{ ...sorteo("1", 100), noche: bien }]));
+    const sinBandera = await decodeEvento(await encodeEvento(titulo, [{ ...sorteo("1", 100), noche: bien }]));
+    expect(sinBandera.sorteos[0]).not.toHaveProperty("noche");
+    const conBien = await decodeEvento(await encodeEvento(titulo, [{ ...sorteo("1", 100), noche: bien }]), true);
     expect(conBien.sorteos[0]?.noche).toEqual(bien);
-    const conMal = await decodeEvento(await encodeEvento(titulo, [{ ...sorteo("1", 100), noche: { t: "cualquier cosa" } as never }]));
+    const conMal = await decodeEvento(await encodeEvento(titulo, [{ ...sorteo("1", 100), noche: { t: "cualquier cosa" } as never }]), true);
     expect(conMal.sorteos[0]).not.toHaveProperty("noche");
-    const { enlaces } = await enlacesParaVerificar(conMal.sorteos, false, BASE);
+    const { enlaces } = await enlacesParaVerificar(sinBandera.sorteos, false, BASE);
     expect(enlaces).toEqual([await verificarUrlDe(sorteo("1", 100), BASE)]);
   });
 
@@ -60,16 +62,25 @@ describe("los enlaces de Verificarlo de la página del evento", () => {
     const { enlaces, largas } = await enlacesParaVerificar(sorteos, true, BASE);
     expect(largas).toBe(false);
     for (const e of enlaces) expect(e.startsWith(`${BASE}/verificar.html?noche=1#`)).toBe(true);
-    const [uno, dos, libre] = await Promise.all(enlaces.map((e) => decodeProof(fragmento(e))));
+    const [uno, dos, libre] = await Promise.all(enlaces.map((e) => decodeProof(fragmento(e), true)));
     expect(uno?.noche).toEqual({ t: [{ id: "1" }, { id: "2" }] });
     expect(dos?.noche).toEqual({ t: [{ id: "1" }, { id: "2" }] });
     expect(libre?.noche).toBeUndefined();
+  });
+
+  it("con la bandera, en un evento en partes cada comprobante cuenta también los sorteos de las otras", async () => {
+    const otras = [{ contract: CONTRATO, id: "3" }, { contract: CONTRATO, id: "4" }];
+    const { enlaces } = await enlacesParaVerificar([sorteo("1", 100), sorteo("2", 200)], true, BASE, otras);
+    for (const e of enlaces) expect((await decodeProof(fragmento(e), true)).noche).toEqual({ t: [{ id: "1" }, { id: "2" }, { id: "3" }, { id: "4" }] });
+    // Sin la bandera, nada de eso: son los enlaces de siempre.
+    const sin = await enlacesParaVerificar([sorteo("1", 100), sorteo("2", 200)], false, BASE, otras);
+    expect(sin.enlaces).toEqual(await Promise.all([sorteo("1", 100), sorteo("2", 200)].map((s) => verificarUrlDe(s, BASE))));
   });
 
   it("con la bandera, una noche de más tandas de las que Comprobar lee no viaja, y se avisa", async () => {
     const muchos = Array.from({ length: NOCHE_MAX_TANDAS + 1 }, (_, i) => sorteo(String(i + 1), i));
     const { enlaces, largas } = await enlacesParaVerificar(muchos, true, BASE);
     expect(largas).toBe(true);
-    expect((await decodeProof(fragmento(enlaces[0] ?? ""))).noche).toBeUndefined();
+    expect((await decodeProof(fragmento(enlaces[0] ?? ""), true)).noche).toBeUndefined();
   });
 });

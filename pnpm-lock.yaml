@@ -24,8 +24,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       '@stellar/stellar-sdk':
-        specifier: 17.3.0
-        version: 17.3.0(debug@4.4.3)
+        specifier: 17.5.0
+        version: 17.5.0(debug@4.4.3)
       gsap:
         specifier: ^3.15.0
         version: 3.15.0
@@ -366,8 +366,8 @@ packages:
     engines: {node: '>=22.0.0'}
     hasBin: true
 
-  '@stellar/stellar-sdk@17.3.0':
-    resolution: {integrity: sha512-E9olNBk1FDTYSdGphd+U4EMlbRdkCQfveuK7/fhEtlEBl7GIoXtHHr0Hh6WcxIiO0/sRutsgapZDhhGpdd/Bqg==}
+  '@stellar/stellar-sdk@17.5.0':
+    resolution: {integrity: sha512-jjxOLZOC/7EPK2ck8IRA5SpZzE4rqPeB7SwsPmzHwOw8rFDJY8v26ovMJTLcCXsbp9spvqqYkJrkGQSxTyhbWg==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -1502,7 +1502,7 @@ snapshots:
       - debug
       - supports-color
 
-  '@stellar/stellar-sdk@17.3.0(debug@4.4.3)':
+  '@stellar/stellar-sdk@17.5.0(debug@4.4.3)':
     dependencies:
       '@exodus/bytes': 1.15.1(@noble/hashes@2.4.0)
       '@noble/ed25519': 3.2.0
