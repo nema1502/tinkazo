@@ -1,0 +1,88 @@
+/**
+ * La cara de la página del evento. No comprueba nada: toma cada tarjeta que escribe `src/evento.ts` y le pone adelante a quien ganó
+ * con su premio. Lo que se comprobó de cada una queda adentro, plegado, y en un toque se abre su comprobante.
+ */
+import { texto } from "../idioma";
+import { icono } from "./iconos";
+import "./movimiento";
+import { sinFlecha } from "./textos";
+
+const $ = (id: string): HTMLElement | null => document.getElementById(id);
+const ESTADOS = ["bad", "sin-red", "pending", "working", "ok"] as const;
+
+/** La lista, el número y el resultado se rehacen siempre. La cuarta es la de la cadena, y falta en un sorteo sin sellar. */
+const CON_TESTIGO = 4;
+
+/**
+ * Lo que dice la peor de sus comprobaciones. Una tarjeta sin ninguna escrita todavía se está mirando. Para estar bien hace falta además
+ * que la cadena lo atestigüe y que no lleve ningún aviso: un sorteo sin sellar o repetido en el enlace nunca va en oro.
+ */
+export function estadoDeLaTarjeta(clases: readonly string[], conAviso: boolean): "ok" | "bad" | "pending" | "working" {
+  const peor = ESTADOS.find((e) => clases.some((c) => c.split(/\s+/).includes(e)));
+  if (peor === undefined) return "working";
+  return peor === "sin-red" || (peor === "ok" && (conAviso || clases.length < CON_TESTIGO)) ? "pending" : peor;
+}
+
+/** Los detalles que la persona abrió o cerró, por su lugar en la lista: `src/evento.ts` rehace todas las tarjetas cada vez que termina una. */
+const elegidos = new Map<number, boolean>();
+
+function vestir(tarjeta: HTMLElement, lugar: number): void {
+  if (tarjeta.dataset.estado) return;
+  const cuerpo = tarjeta.querySelector<HTMLElement>(".body"), cabeza = tarjeta.querySelector<HTMLElement>(".head"), gana = tarjeta.querySelector<HTMLElement>(".ev-gana");
+  if (!cuerpo || !cabeza) return;
+  const lista = cuerpo.querySelector(":scope > .checks"), avisos = [...cuerpo.querySelectorAll(":scope > .note[style]")];
+  // El mismo sorteo dos veces en el enlace pone el veredicto en rojo: su tarjeta lo dice igual, así se encuentra cuál es.
+  const repetido = avisos.some((a) => a.textContent?.includes(texto("evRepetido")));
+  const estado = repetido ? "bad" : estadoDeLaTarjeta([...(lista?.children ?? [])].map((li) => li.className), avisos.length > 0 || cuerpo.querySelector(":scope > .sin-sello") !== null);
+  tarjeta.dataset.estado = estado;
+  const nombres = [...(gana?.querySelectorAll("b bdi") ?? [])].map((b) => b.textContent ?? "").filter(Boolean);
+  const figuras = document.createElement("div");
+  figuras.className = "s-ganadores";
+  figuras.setAttribute("aria-hidden", "true");
+  figuras.dataset.cuantos = String(Math.min(3, nombres.length));
+  // Los dibujos bajan recién con una tarjeta a la vista. Todo sale de la casa: el nombre y el premio solo eligen cuáles.
+  const premio = cabeza.querySelector("h2")?.textContent ?? "";
+  if (nombres.length) void import("./figuras").then((f) => void (figuras.innerHTML = f.ganadores(nombres, f.dibujoDelPremio(premio), estado === "ok")), () => undefined);
+  const marca = document.createElement("span");
+  marca.className = "s-estado";
+  marca.setAttribute("aria-hidden", "true");
+  marca.innerHTML = icono(estado === "ok" ? "escudo" : estado === "bad" ? "mal" : estado === "pending" ? "menos" : "otra");
+  tarjeta.prepend(figuras, marca);
+  if (gana) cabeza.after(gana);
+  // Ver el comprobante queda a la vista. Lo demás se abre si alguien quiere.
+  const verificar = cuerpo.querySelector<HTMLElement>(":scope > .row:last-child");
+  const detalle = document.createElement("details"), titulo = document.createElement("summary");
+  detalle.className = "s-mas";
+  titulo.textContent = texto("vChecks");
+  detalle.append(titulo, cuerpo);
+  tarjeta.append(detalle);
+  if (verificar) {
+    const enlace = verificar.querySelector("a");
+    if (enlace) {
+      enlace.classList.add("s-boton");
+      enlace.textContent = sinFlecha(enlace.textContent ?? "");
+    }
+    detalle.before(verificar);
+  }
+  // Con algo que no cuadra o con un aviso, el detalle ya viene abierto: es lo que hay que leer.
+  if (estado === "bad" || avisos.length) detalle.open = true;
+  // Y si la persona ya eligió, queda como lo dejó. El toque llega antes de que cambie: lo elegido es lo contrario de cómo está.
+  detalle.open = elegidos.get(lugar) ?? detalle.open;
+  titulo.addEventListener("click", () => elegidos.set(lugar, !detalle.open));
+}
+
+function pintar(): void {
+  document.querySelectorAll<HTMLElement>("#ev-lista > .ev-sorteo").forEach(vestir);
+  const escena = $("s-escena"), caja = $("ev-veredicto");
+  if (escena && caja) escena.dataset.estado = ["ok", "partial", "bad"].find((e) => caja.classList.contains(e)) ?? "working";
+  // Si algo no cuadra la página pide no compartirlo: entonces tampoco ofrece mandarlo.
+  document.querySelector(".s-barra")?.classList.toggle("s-sin-mandar", escena?.dataset.estado === "bad");
+}
+
+const mirar = (id: string, que: MutationObserverInit): void => {
+  const el = $(id);
+  if (el) new MutationObserver(pintar).observe(el, que);
+};
+mirar("ev-lista", { childList: true });
+mirar("ev-veredicto", { attributes: true, attributeFilter: ["class"] });
+pintar();

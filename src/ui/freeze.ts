@@ -42,7 +42,7 @@ import { entornoDeAhora, grandeAlSellar } from "./vista-grande";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
 import type { OpcionDeJuego } from "./espera";
 import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, estadoDeLaCuenta, frenarPorOtraRed, openPicker } from "./wallet-ui";
-import { ETIQUETA_PROPIA, ajustarLaLineaDePerdida, anotarSelloEnCurso, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, esSesionPropia, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, pintarLaTecla, teclaDe, tocarLaTecla, type DatosDeLaTecla } from "../ingreso/tecla";
+import { AVISO_QUIETA, ETIQUETA_PROPIA, ajustarLaLineaDePerdida, anotarSelloEnCurso, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, esSesionPropia, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, pintarLaTecla, teclaDe, tocarLaTecla, type DatosDeLaTecla } from "../ingreso/tecla";
 import type { AccionError } from "./error-accion";
 import { cerrarLista, guardarBorrador, olvidarBorrador, parseNames, setList } from "./participants";
 import { contar as contarPersonas, cuentaParaMostrar, renumerarSufijos, seCuentaPorPersona } from "../participaciones";
@@ -1235,7 +1235,8 @@ function laPropiaNoSellaPorAca(opciones: OpcionesDeSellado): boolean {
 
 /**
  * La sesión propia llegó a sellar sin que la llave tomara el toque (`sellar`). Nunca un toque mudo:
- * - Sellar de otra forma o el cupón de siempre, desde una pantalla de la llave: lo eligió la persona, y es la cuenta del proveedor.
+ * - Sellar de otra forma o el cupón de siempre, desde una pantalla de la llave: su ventana, que dice a dónde va antes de ir (#792). Se
+ *   abre cuando este toque termina: mientras corre es el momento del sorteo, y ahí no se abre nada.
  * - Lo de la llave no bajó: la línea dice que pruebe de nuevo, y se vuelve a bajar ya.
  * - La llave no puede sellar esta lista con este aparato: su pantalla de fallo, con Probar de nuevo y Sellar de otra forma.
  * Solo detrás del literal de `VITE_INGRESO_PROPIO`.
@@ -1243,7 +1244,7 @@ function laPropiaNoSellaPorAca(opciones: OpcionesDeSellado): boolean {
 function sinCaminoPropio(opciones: OpcionesDeSellado): void {
   const en = getLang() === "en";
   if ((opciones as { sinLlave?: boolean }).sinLlave) {
-    hacerDeLaTecla("abrir-proveedor");
+    document.addEventListener(AVISO_QUIETA, () => hacerDeLaTecla("ofrecer-otra-forma"), { once: true });
     return;
   }
   const lp = llaveDelSello?.laLlave();
