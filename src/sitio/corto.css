@@ -1,0 +1,4 @@
+/* El comprobante corto, mientras se abre */
+.s-corto .s-dentro { display: grid; align-content: center; justify-items: center; }
+.s-corto .s-encima { width: min(62vw, 300px); margin-bottom: -22px; }
+.s-corto .verdict { width: 100%; max-width: 560px; }

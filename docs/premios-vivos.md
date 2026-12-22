@@ -1,6 +1,6 @@
 # Los dibujos de los premios
 
-Cada premio tiene su dibujo: una cosita de 16 por 16 cuadritos, con dos ojos que parpadean. El código está en `src/premios-vivos/`. Lo usan el viaje en micro (`?espera=micro`) y la foto que se comparte (`src/foto/figurantes.ts`). Son cincuenta y dos, en cinco estantes, y la caja sorpresa es la de todo lo que no se reconoce.
+Cada premio tiene su dibujo: una cosita de 16 por 16 cuadritos, con dos ojos que parpadean. El código está en `src/premios-vivos/`. Lo usan el viaje en micro (`?espera=micro`), la foto que se comparte (`src/foto/figurantes.ts`) y el sitio con la cara nueva ([sitio.md](sitio.md)). Son cincuenta y dos, en cinco estantes, y la caja sorpresa es la de todo lo que no se reconoce.
 
 El dibujo es una etiqueta. No promete nada, no mueve plata y no entra en lo que se sella ni en el comprobante: ahí va el nombre del premio, tal como lo escribió la persona. Qué dibujo le toca se decide en su aparato, sin red.
 

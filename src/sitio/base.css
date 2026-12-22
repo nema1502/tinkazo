@@ -1,0 +1,47 @@
+/*
+  Los cimientos de una página nueva: los colores de noche y de día, la letra y el cuerpo. Los colores llevan los nombres de siempre, así
+  una pieza que ya existía (el botón de la cuenta, la pregunta del comprobante) se ve bien acá sin tocarla. La portada no la baja: ahí
+  esos nombres los da la hoja de la herramienta.
+*/
+:root {
+  color-scheme: light;
+  --paper: #fff6e9; --card: #ffffff; --ink: #191919; --ink2: #4b4437; --muted: #6b655b; --field: #f6f4f0; --line: #e2ddd4;
+  --magenta: #e93d9c; --orange: #ff7a1a; --teal: #00a896; --yellow: #ffc629; --purple: #6c4ce0; --on-accent: #191919; --on-purple: #ffffff;
+  --magenta-ink: #c9247f; --teal-ink: #00776a; --purple-ink: #5b3ad0;
+  --bw: 2px; --sh: 0 7px 0 #dccfb8; --sh-sm: 0 4px 0 #dccfb8; --letra-sec: 16px; --letra-prin: 22px;
+  --g-de-google: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23EA4335' d='M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z'/%3E%3Cpath fill='%234285F4' d='M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z'/%3E%3Cpath fill='%23FBBC05' d='M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z'/%3E%3Cpath fill='%2334A853' d='M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #171126; --card: #221a33; --ink: #f6efe2; --ink2: #cfc6b4; --muted: #a59eae; --field: #2b2240; --line: #40355a;
+    --magenta: #ff5cb3; --orange: #ff8b3d; --teal: #17c3b2; --yellow: #ffd24d; --purple: #9b7bff; --on-purple: #191919;
+    --magenta-ink: #ff5cb3; --teal-ink: #17c3b2; --purple-ink: #9b7bff; --sh: 0 7px 0 #0f0a1c; --sh-sm: 0 4px 0 #0f0a1c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #171126; --card: #221a33; --ink: #f6efe2; --ink2: #cfc6b4; --muted: #a59eae; --field: #2b2240; --line: #40355a;
+  --magenta: #ff5cb3; --orange: #ff8b3d; --teal: #17c3b2; --yellow: #ffd24d; --purple: #9b7bff; --on-purple: #191919;
+  --magenta-ink: #ff5cb3; --teal-ink: #17c3b2; --purple-ink: #9b7bff; --sh: 0 7px 0 #0f0a1c; --sh-sm: 0 4px 0 #0f0a1c;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; scroll-padding-top: 86px; }
+body.sitio { display: flex; flex-direction: column; min-height: 100vh; background: var(--paper); color: var(--ink); font: 500 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+.sitio main { flex: 1; width: 100%; }
+:where(.sitio) button, :where(.sitio) input { font: inherit; color: inherit; }
+.sitio button { cursor: pointer; }
+:where(.sitio) img, :where(.sitio) video { max-width: 100%; }
+.sitio [hidden] { display: none !important; }
+:where(.sitio) a { color: inherit; text-underline-offset: 3px; }
+.sitio :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kicker { font-size: 16px; font-weight: 800; color: var(--ink2); }
+.note { font-size: 17px; color: var(--ink2); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .sitio *, .sitio *::before, .sitio *::after { animation: none !important; transition: none !important; }
+}

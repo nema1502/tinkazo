@@ -1,6 +1,6 @@
 # La figura de cada persona
 
-Cada persona de la lista tiene su personaje: un busto de bloques que sale solo de su nombre. El código está en `src/personajes/`. Lo usan el viaje en micro (`?espera=micro`), los dibujos del [blog](blog.md), que no son de ningún sorteo, y la foto que se comparte (`src/foto/figurantes.ts`). Cuando entre en las páginas, reemplaza al emblema cuadrado de `src/avatar.ts` en todos lados a la vez, para que nadie tenga dos caras en el mismo sorteo.
+Cada persona de la lista tiene su personaje: un busto de bloques que sale solo de su nombre. El código está en `src/personajes/`. Lo usan el viaje en micro (`?espera=micro`), los dibujos del [blog](blog.md), que no son de ningún sorteo, la foto que se comparte (`src/foto/figurantes.ts`) y el sitio con la cara nueva ([sitio.md](sitio.md)). Cuando entre en la herramienta, reemplaza al emblema cuadrado de `src/avatar.ts` en todos lados a la vez, para que nadie tenga dos caras en el mismo sorteo.
 
 ## Qué dice y qué no
 
