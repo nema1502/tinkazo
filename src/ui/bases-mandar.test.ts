@@ -26,7 +26,16 @@ vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, pr
 vi.mock("../contar", () => ({ contar: () => undefined, errorContable: (c: string) => c }));
 vi.mock("../ensayo-modo", () => ({ ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => false, enStand: () => false, sinGrabar: () => false }));
 vi.mock("./wallet-ui", () => ({ apruebaAMano: () => false, canAnchor: () => true, claveDeSellar: () => "freeze", currentSession: () => ({ address: "GAAA" }) }));
-const h = vi.hoisted(() => ({ nombres: [] as string[] }));
+const h = vi.hoisted(() => ({ nombres: [] as string[], oficial: false }));
+vi.mock("../stellar/config", async (orig) => {
+  const real = await orig<typeof import("../stellar/config")>();
+  return {
+    ...real,
+    get hayModoOficial() {
+      return h.oficial;
+    },
+  };
+});
 vi.mock("./participants", () => ({ cerrarLista: () => undefined, olvidarBorrador: () => undefined, parseNames: () => h.nombres, setList: () => undefined }));
 vi.mock("./red", () => ({
   chequearAntesDeSellar: async () => true,
@@ -61,6 +70,7 @@ beforeEach(() => {
   abiertas.length = 0;
   copiado = "";
   h.nombres = ["Ana", "Beto", "Carla"];
+  h.oficial = false;
   history.replaceState(null, "", "/?lang=es");
   document.body.innerHTML =
     '<button id="btn-freeze"></button><input id="prize" value="Una pizza"><input id="nw" type="number" value="1">' +
@@ -98,6 +108,17 @@ describe("mandar las bases", () => {
     expect(abiertas).toHaveLength(1);
     expect(mandado()).toContain("Una pizza");
     expect(copiado).toBe("");
+  });
+
+  it("en Prueba, las bases empiezan diciendo que es un sorteo de prueba, antes y después de sellar", async () => {
+    h.oficial = true;
+    const freeze = await import("./freeze");
+    const { app } = await import("../state");
+    await freeze.copyRulesPre(boton(), true);
+    expect(mandado().split("\n").slice(0, 2)).toEqual(["Sorteo de prueba", expect.stringMatching(/^Bases del sorteo/)]);
+    app.frozen = { names: ["Ana", "Beto", "Carla"], listHash: "ab".repeat(32), ts: 1_800_000_000, at: "", prize: "Una pizza", round: 1000, raffleId: 7n } as never;
+    await freeze.copyRules(boton(), true);
+    expect(mandado().split("\n").slice(0, 2)).toEqual(["Sorteo de prueba", "Bases del sorteo: Una pizza"]);
   });
 
   it("Copiar sigue copiando, para pegarlas en Luma, y vuelve a su propio nombre", async () => {

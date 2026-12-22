@@ -286,7 +286,7 @@ async function compartirElSorteo(
     const linea = etiquetaDe(datos.n[i] ?? "");
     return porPersona ? nombreDePersona(linea) : linea;
   });
-  // El premio de un orden de turnos lo dice el modo (`turnMessage`); comparte el orden con el premio que tenga.
+  // El premio de un orden de turnos lo dice el modo (`mensajeDeSorteo`); comparte el orden con el premio que tenga.
   // Si el archivo no baja (sin red en el evento), el rechazo llega a quien llamó: él avisa y deja volver a tocar.
   const m = await cargar();
   m.abrirSorteo(

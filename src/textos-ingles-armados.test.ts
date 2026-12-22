@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
+import { mensajeParaQuienGano } from "./modos/mensajes";
 import { TEXTOS_CARRERA } from "./games/llamas/carrera-textos";
 
 /**
@@ -9,33 +10,23 @@ import { TEXTOS_CARRERA } from "./games/llamas/carrera-textos";
 
 const en = T.en;
 
-describe("el aviso al ganador: premio, sello, personas, equipos y varios", () => {
+describe("el aviso a quien ganó: premio, sello, personas, equipos y varios", () => {
   const casos: { premio: string; sinSello: boolean; varios: boolean; equipos: boolean; personas?: number }[] = [];
   for (const premio of ["", "Termo"]) {
     for (const sinSello of [false, true]) {
       for (const varios of [false, true]) {
         for (const equipos of [false, true]) {
-          for (const personas of [undefined, 4]) casos.push({ premio, sinSello, varios, equipos, personas });
+          for (const personas of [undefined, 4]) casos.push({ premio, sinSello, varios, equipos, ...(personas ? { personas } : {}) });
         }
       }
     }
   }
 
   it.each(casos)("premio %j", ({ premio, sinSello, varios, equipos, personas }) => {
-    const texto = en.tellBody("Ana", premio, 7, "https://x.example/r", varios, sinSello, personas, equipos);
-    const [cabeza, origen] = texto.split("\n\n");
-    // Con premio dice qué se lleva. Sin premio, que ganó el sorteo: nunca «se lleva el sorteo».
-    expect(cabeza).toBe(premio ? "You won, Ana! You're taking home Termo." : "You won the draw, Ana!");
-    const de = personas ? "7 entries from 4 people" : equipos ? "7 teams" : "7 people";
-    if (sinSello) {
-      expect(origen).toBe(`You were drawn from ${de}.`);
-      expect(texto).not.toMatch(/hand-picked/);
-    } else {
-      expect(origen).toMatch(new RegExp(`^You were drawn from ${de}, and no one hand-picked you\\. `));
-      expect(texto).toContain(varios ? "Check it for yourselves, it takes ten seconds" : "Check it yourself, it takes ten seconds");
-    }
-    expect(texto).not.toMatch(/came out of|taking home the draw/);
-    expect(texto).toContain("https://x.example/r");
+    const d = { ganadores: varios ? ["Ana", "Beto"] : ["Ana"], total: 7, premio, sinSello, equipos, ...(personas ? { personas } : {}), enlace: "https://x.example/r", fecha: Date.UTC(2026, 11, 16, 16) / 1000 };
+    const quien = varios ? "Ana and Beto" : "Ana", sorteo = sinSello ? "the unsealed December 16 draw" : "the December 16 draw";
+    // Con premio dice qué ganó. Sin premio, que ganó el sorteo. Siempre dice cuál.
+    expect(mensajeParaQuienGano("en", d)).toBe(`${quien}, ${premio ? `you won in ${sorteo}: Termo` : `you won ${sorteo}`}\nhttps://x.example/r`);
   });
 });
 

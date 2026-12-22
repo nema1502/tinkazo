@@ -28,7 +28,7 @@ import {
   quienEnLaTarjeta,
 } from "./evento-tarjeta";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
-import { eventoEsDePrueba, veredictoConModo } from "./evento-modo";
+import { deLosDosModos, eventoEsDePrueba, veredictoConModo } from "./evento-modo";
 import { hayModoOficial } from "./stellar/config";
 import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
 import { cercanosDe } from "./cercanos";
@@ -478,6 +478,8 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
     (tandas[i] && laNoche ? `<p class="note ev-tanda">${esc(lineaDeTanda(laNoche, tandas[i]))}</p>` : "") +
     // Un sorteo que se hizo sin sello (el comprobante lo marca) lo dice con la frase, además de su estado de siempre.
     (esSinSello(s) ? `<p class="note sin-sello">${esc(t("redSinSelloEtiqueta"))}</p>` : "") +
+    // Con sorteos de los dos modos en el evento, cada uno de Prueba lo dice. Si son todos, alcanza con el rótulo de arriba.
+    (hayModoOficial && s.net === "testnet" && deLosDosModos(entran) ? `<p><span class="kicker marca-prueba">${esc(t("msgPrueba"))}</span></p>` : "") +
     avisos +
     `<ul class="checks">${filasHtml.join("")}</ul>` +
     tecnico +
@@ -564,7 +566,8 @@ function pintarVeredicto(): void {
     return veredicto("partial", "evKickerParcial", "evTituloNocheSinMirar", t("evDetalleNocheSinMirar"), aviso);
   }
   const testnet = filas.some((f) => f.r.ancla.tipo === "oficial" && f.r.ancla.contrato.red === "testnet");
-  veredicto("ok", "evKickerOk", "evTituloOk", t(testnet ? "evDetalleOkTest" : "evDetalleOk"), aviso);
+  const detalle = hayModoOficial && deLosDosModos(entran) ? `${t("evDetalleOk")} ${t("evDetalleOkMezcla")}` : t(testnet ? "evDetalleOkTest" : "evDetalleOk");
+  veredicto("ok", "evKickerOk", "evTituloOk", detalle, aviso);
 }
 
 /** La lista de sorteos, con su estado. Antes de revisar, cada uno dice que se está mirando. */

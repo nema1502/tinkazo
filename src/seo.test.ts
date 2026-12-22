@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 import { TEXTOS_COSTOS } from "./costos-textos";
 import { T as TDelSitio } from "./i18n";
+import { mensajeParaQuienGano } from "./modos/mensajes";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { metasDePagina } from "./idioma";
 
@@ -679,6 +680,7 @@ describe("las páginas nuevas están en la compilación y en la revisión", () =
 
 describe("el enlace corto (tinkazo.app/c/<id>) se sirve, no se indexa y se revisa", () => {
   const vercel = JSON.parse(leer("vercel.json")) as {
+    redirects?: Array<{ source: string; destination: string; statusCode?: number }>;
     rewrites?: Array<{ source: string; destination: string }>;
     headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
   };
@@ -699,10 +701,44 @@ describe("el enlace corto (tinkazo.app/c/<id>) se sirve, no se indexa y se revis
 
   it("la vista previa de WhatsApp es genérica: el título, la imagen del sitio y nada del sorteo", () => {
     expect(c.match(/<meta property="og:title" content="([^"]*)"/)?.[1]).toBe("Comprobante de un sorteo en Tinkazo");
-    expect(c.match(/<meta property="og:image" content="([^"]*)"/)?.[1]).toBe(`${BASE}/og.jpg`);
-    expect(esArchivoPublico("/og.jpg")).toBe(true);
+    expect(c.match(/<meta property="og:image" content="([^"]*)"/)?.[1]).toBe(`${BASE}/og-enlace.jpg`);
+    expect(esArchivoPublico("/og-enlace.jpg")).toBe(true);
     expect(T.es.cTitulo).toBe("Comprobante de un sorteo en Tinkazo");
     expect(T.en.cTitulo).not.toBe(T.es.cTitulo);
+  });
+
+  it.each(["c.html", "verificar.html", "evento.html", "lista.html", "equipos.html", "confirmar.html", "crear-campana.html"])("%s tiene su tarjeta para el chat: título, texto y la imagen de los enlaces, que es solo la marca y lo dice", (archivo) => {
+    const html = leer(archivo);
+    expect(html).toContain('<meta property="og:image:alt" content="Tinkazo" />');
+    for (const p of ["og:title", "og:description"]) expect(html.match(new RegExp(`<meta property="${p}" content="([^"]+)"`))?.[1], p).toBeTruthy();
+    expect(html).toContain(`<meta property="og:image" content="${BASE}/og-enlace.jpg" />`);
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  });
+
+  it.each(["c.html", "verificar.html", "evento.html", "lista.html", "equipos.html", "confirmar.html", "participar.html", "crear-campana.html"])(
+    "%s no declara og:url: una aplicación que abra esa dirección perdería lo que va en el enlace",
+    (archivo) => {
+      expect(leer(archivo)).not.toContain("og:url");
+    },
+  );
+
+  it("la imagen de los enlaces pesa poco, porque un chat no muestra una imagen pesada, y mide lo que dice", () => {
+    expect(leerPublico("og-enlace.jpg").length).toBeLessThan(60 * 1024);
+    expect(dimensionesJpeg(leerPublico("og-enlace.jpg"))).toEqual({ ancho: 1200, alto: 630 });
+  });
+
+  it("la imagen que tenían los comprobantes ya mandados sigue abriendo: lleva a la de los enlaces", () => {
+    expect(esArchivoPublico("/og-verificar.jpg")).toBe(false);
+    // 301 y no 308: los programas viejos que arman la tarjeta de un chat conocen esa.
+    expect(vercel.redirects).toContainEqual({ source: "/og-verificar.jpg", destination: "/og-enlace.jpg", statusCode: 301 });
+  });
+
+  it("la portada y las páginas de lectura siguen con su imagen, la del titular", () => {
+    for (const archivo of ["index.html", "juegos.html", "como-funciona.html"]) {
+      const html = leer(archivo);
+      expect(html, archivo).toContain(`<meta property="og:image" content="${BASE}/og.jpg" />`);
+      expect(html, archivo).toContain('<meta property="og:image:alt" content="Tinkazo: sorteos que cualquiera puede comprobar" />');
+    }
   });
 
   it("robots.txt no bloquea /c/: así los que arman la vista previa leen sus etiquetas", () => {
@@ -974,8 +1010,8 @@ describe("el sorteo no se llama faro de azar", () => {
   it("ni los términos ni el mensaje al ganador lo dicen, en ninguno de sus casos", () => {
     expect(leer("terminos.html")).not.toMatch(/faro de azar/i);
     for (const idioma of ["es", "en"] as const) {
-      for (const varios of [false, true]) {
-        expect(T[idioma].tellBody("Ana", "", 8, "https://tinkazo.app/x", varios)).not.toMatch(/faro de azar/i);
+      for (const ganadores of [["Ana"], ["Ana", "Beto"]]) {
+        expect(mensajeParaQuienGano(idioma, { ganadores, total: 8, premio: "", enlace: "https://tinkazo.app/x" })).not.toMatch(/faro de azar/i);
       }
     }
   });

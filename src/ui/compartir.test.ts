@@ -1,11 +1,17 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import { lineaDePrueba } from "../campana/cuentas-de-prueba";
 import { olvidarMemoria } from "../enlace-corto";
 import { EVENTO_PRESUPUESTO_CARACTERES, decodeEvento, encodeEvento, eventoUrl, type SorteoDelEvento } from "../protocol/evento";
 import { OTRAS_PARTES_MAX } from "../protocol/noche";
-import { decodeFragment, PROOF_VERSION, type Proof } from "../protocol/proof";
-import { fotoDeEvento, fotoDeSorteo, lineasDeEvento, mensajeDeEvento, mensajeDeSorteo, paqueteDeEvento, prepararEvento } from "./compartir";
+import { decodeFragment, encodeFragment, PROOF_VERSION, type Proof } from "../protocol/proof";
+import { mensajeDeSorteo } from "../modos/mensajes";
+import { altDeLaFoto, fotoDeEvento, fotoDeSorteo, nombresALaVista, paqueteDeEvento, prepararEvento, prepararSorteo } from "./compartir";
+
+// Con el servicio caído, el sitio avisa de la falla con un archivo que baja aparte: acá no hay a quién avisarle, y podía terminar de
+// bajar cuando las pruebas ya cerraron.
+vi.mock("../errores/aviso", () => ({ avisarError: () => undefined }));
 
 const enlace = "https://tinkazo.app/verificar.html#rEJEMPLO";
 const corto = "https://tinkazo.app/c/Ab3dE6gH#AAAAAAAAAAAAAAAAAAAAAA";
@@ -13,54 +19,17 @@ const BASE = "https://tinkazo.app";
 const lista = (lang: "es" | "en", nombres: string[]): string =>
   new Intl.ListFormat(lang === "es" ? "es" : "en", { type: "conjunction" }).format(nombres);
 
-describe("mensaje del sorteo: el mismo que el de la pantalla del sorteo", () => {
-  const casos = [
-    { ganadores: ["Ana"], premio: "Pizza" },
-    { ganadores: ["Ana"], premio: "" },
-    { ganadores: ["Ana", "Beto"], premio: "Pizza" },
-    { ganadores: ["Ana", "Beto", "Carla"], premio: "" },
-  ];
-  for (const lang of ["es", "en"] as const) {
-    for (const c of casos) {
-      it(`${lang}: ${c.ganadores.length} ganador(es), premio "${c.premio}", palabra por palabra igual a T.${lang}.summary`, () => {
-        const varios = c.ganadores.length > 1;
-        const esperado = T[lang].summary(lista(lang, c.ganadores), 12, c.premio, enlace, varios);
-        expect(mensajeDeSorteo(lang, { ganadores: c.ganadores, total: 12, premio: c.premio, enlace })).toBe(esperado);
-      });
-    }
-  }
-
-  it("con el enlace corto, el mensaje lleva el corto y no el largo", () => {
-    const m = mensajeDeSorteo("es", { ganadores: ["Ana"], total: 12, premio: "Pizza", enlace: corto });
-    expect(m).toContain(`entrá acá: ${corto}`);
-    expect(m).not.toContain("verificar.html");
-  });
-});
-
-describe("con varias participaciones por persona, el mensaje y la foto dicen las dos cuentas", () => {
+describe("con varias participaciones por persona, la foto dice cuántas personas", () => {
   // Lo que sale de una lista sellada de 2 personas y 5 participaciones.
   const d = { ganadores: ["Ana"], total: 5, personas: 2, premio: "Pizza", enlace };
 
-  it("es: la cabeza, palabra por palabra igual a T.es.summary con las dos cuentas", () => {
-    expect(mensajeDeSorteo("es", d)).toBe(T.es.summary(lista("es", ["Ana"]), 5, "Pizza", enlace, false, undefined, 2));
+  it("entre cuántas personas salió, que es la cuenta que se entiende de una", () => {
+    expect(fotoDeSorteo("es", d).entre).toBe("entre 2 personas");
+    expect(fotoDeSorteo("en", d).entre).toBe("out of 2 people");
   });
 
-  it("en: igual a T.en.summary con las dos cuentas", () => {
-    expect(mensajeDeSorteo("en", d)).toBe(T.en.summary(lista("en", ["Ana"]), 5, "Pizza", enlace, false, undefined, 2));
-  });
-
-  it("la foto también dice las dos cuentas, y sin premio o con varios ganadores también", () => {
-    expect(fotoDeSorteo("es", d, enlace).lineas).toContain("Salió entre 5 participaciones de 2 personas");
-    expect(fotoDeSorteo("en", d, enlace).lineas).toContain("Drawn from 5 entries from 2 people");
-    const varios = { ganadores: ["Ana", "Beto"], total: 5, personas: 2, premio: "", enlace };
-    expect(fotoDeSorteo("es", varios, enlace).lineas).toContain("Salieron entre 5 participaciones de 2 personas");
-  });
-
-  it("una participación por persona, nada nuevo: la cabeza y la foto de siempre", () => {
-    const igual = { ganadores: ["Ana"], total: 5, personas: 5, premio: "Pizza", enlace };
-    expect(mensajeDeSorteo("es", igual)).toBe(mensajeDeSorteo("es", { ganadores: ["Ana"], total: 5, premio: "Pizza", enlace }));
-    expect(fotoDeSorteo("es", igual, enlace).lineas).toContain("Salió entre 5 personas");
-    expect(fotoDeSorteo("es", igual, enlace).lineas).not.toContain("participaciones de");
+  it("una participación por persona, nada nuevo: la foto de siempre", () => {
+    expect(fotoDeSorteo("es", { ganadores: ["Ana"], total: 5, personas: 5, premio: "Pizza", enlace }).entre).toBe("entre 5 personas");
   });
 });
 
@@ -75,114 +44,48 @@ describe("quien salió más de una vez, junto por persona", () => {
     expect(mensajeDeSorteo("en", d)).toContain("Ana (2 times) and Beto");
   });
 
-  it("la foto lleva un renglón por persona, con su cuenta, y la cara sale del nombre limpio", () => {
-    const f = fotoDeSorteo("es", d, enlace);
-    expect(f.personas).toEqual(["Ana (2 veces)", "Beto"]);
-    expect(f.caras).toEqual(["Ana", "Beto"]);
+  it("la foto lleva un renglón por persona, con su cuenta y los premios de sus lugares", () => {
+    const premio = "1.er premio: Polera, 2.º premio: Termo, 3.er premio: Libro";
+    const f = fotoDeSorteo("es", { ...d, premio });
+    expect(f.filas).toMatchObject([{ nombre: "Ana (2 veces)", breves: [], premio: "Polera y Libro" }, { nombre: "Beto", breves: [], premio: "Termo" }]);
+    // Cada personaje sale del nombre solo, y levanta el primero de sus premios.
+    expect(f.filas.map((x) => x.quienes)).toEqual([[{ nombre: "Ana", premio: "Polera" }], [{ nombre: "Beto", premio: "Termo" }]]);
+    expect(f.titulo).toBe("Ganaron");
+    expect(f.tituloDeMuchos).toBe("Ganaron 2 personas");
   });
 
-  it("cada renglón de la foto lleva los números de sus premios, los mismos de la herramienta", () => {
-    // Ana se lleva el #1 y el #2, Beto el #3 y Carla el #4: juntar a Ana no le cambia el número a nadie.
-    const f = fotoDeSorteo("es", { ganadores: ["Ana", "Ana", "Beto", "Carla"], total: 5, personas: 4, premio: "Polera", enlace }, enlace);
-    expect(f.personas).toEqual(["Ana (2 veces)", "Beto", "Carla"]);
-    expect(f.numeros).toEqual(["#1 #2", "#3", "#4"]);
-    const g = fotoDeSorteo("es", { ganadores: ["Ana", "Beto", "Ana", "Carla"], total: 5, personas: 4, premio: "Polera", enlace }, enlace);
-    expect(g.numeros).toEqual(["#1 #3", "#2", "#4"]);
-    // Sin nadie junto, la foto no lleva números aparte: cada renglón es su premio.
-    expect(fotoDeSorteo("es", { ganadores: ["Ana", "Beto"], total: 5, premio: "", enlace }, enlace).numeros).toBeUndefined();
+  it("con un solo texto que no dice de quién es, cada lugar va en su renglón con su número", () => {
+    const f = fotoDeSorteo("es", { ganadores: ["Ana", "Ana", "Beto"], total: 5, personas: 4, premio: "Polera", enlace });
+    expect(f.numeradas).toBe(true);
+    expect(f.filas.map((x) => x.nombre)).toEqual(["Ana", "Ana", "Beto"]);
+    expect(f.premio).toBe("Polera");
   });
 
-  it("si una sola persona se lleva todo, el mensaje y la foto van en singular", () => {
+  it("si una sola persona se lleva todo, el mensaje y la foto van en singular, y la foto lleva la cuenta en el rótulo", () => {
     const sola = { ganadores: ["Ana", "Ana"], total: 5, personas: 3, premio: "Polera", enlace };
-    expect(mensajeDeSorteo("es", sola)).toContain("Sorteo de Polera: ganó Ana (2 veces), entre 5 participaciones de 3 personas.");
-    expect(mensajeDeSorteo("es", sola)).toContain("Nadie eligió este nombre.");
-    expect(mensajeDeSorteo("en", sola)).toContain("the winner is Ana (2 times)");
-    expect(mensajeDeSorteo("es", sola)).toBe(T.es.summary("Ana (2 veces)", 5, "Polera", enlace, false, undefined, 3));
-    expect(fotoDeSorteo("es", sola, enlace).titulo).toBe(T.es.imgGano);
+    expect(mensajeDeSorteo("es", sola)).toBe(`Ganó Ana (2 veces)\n${enlace}`);
+    expect(mensajeDeSorteo("en", sola)).toBe(`Ana (2 times) won\n${enlace}`);
+    expect(fotoDeSorteo("es", sola)).toMatchObject({ titulo: "Ganó 2 veces", filas: [{ nombre: "Ana", breves: [] }], premio: "Polera" });
+    expect(fotoDeSorteo("en", sola)).toMatchObject({ titulo: "Won twice", filas: [{ nombre: "Ana", breves: [] }] });
+    expect(fotoDeSorteo("en", { ...sola, ganadores: ["Ana", "Ana", "Ana"], total: 6 }).titulo).toBe("Won 3 times");
   });
 
-  it("las líneas y la foto del evento hacen lo mismo con un reparto entero", () => {
+  it("la foto del evento hace lo mismo con un reparto entero", () => {
     const sorteo = { prize: "Polera", ganadores: lineas, names: ["Ana (1/2)", "Ana (2/2)", "Beto (1/1)"] };
-    expect(lineasDeEvento("es", [sorteo])).toEqual(["Polera: Ana (2 veces) y Beto"]);
-    expect(fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(1, 3), prize: "Polera", ganadores: sorteo.ganadores, names: sorteo.names }], corto).filas?.[0]?.ganadores).toBe("Ana (2 veces) y Beto");
+    expect(fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(1, 3), prize: "Polera", ganadores: sorteo.ganadores, names: sorteo.names }]).filas[0]?.nombre).toBe("Ana (2 veces) y Beto");
   });
 
   it("la marca se quita una sola vez: un nombre que ya termina en «(1/2)» no la pierde otra vez", () => {
     // «Grupo (1/2)» con tres participaciones se selló como «Grupo (1/2) (1/3)»; quien llama ya dejó «Grupo (1/2)».
-    const doble = { ganadores: ["Grupo (1/2)", "Beto"], total: 5, personas: 3, premio: "Pizza", enlace };
+    const doble = { ganadores: ["Grupo (1/2)", "Beto"], total: 5, personas: 3, premio: "", enlace };
     expect(mensajeDeSorteo("es", doble)).toContain("Grupo (1/2) y Beto");
-    expect(fotoDeSorteo("es", doble, enlace).personas).toEqual(["Grupo (1/2)", "Beto"]);
+    expect(fotoDeSorteo("es", doble).filas.map((x) => x.nombre)).toEqual(["Grupo (1/2)", "Beto"]);
   });
 
   it("sin lectura por persona los nombres no se tocan: «Ana y Ana» queda como salió", () => {
     const comun = { ganadores: ["Ana", "Beto", "Ana"], total: 12, premio: "Pizza", enlace };
     expect(mensajeDeSorteo("es", comun)).toContain("Ana, Beto y Ana");
-    expect(fotoDeSorteo("es", comun, enlace).personas).toEqual(["Ana", "Beto", "Ana"]);
-  });
-});
-
-/** Dos sorteos del evento: uno con premio y otro sin, con dos ganadores. */
-const deEvento = [
-  { prize: "Polera", ganadores: ["Gabriela Flores"] },
-  { prize: "", ganadores: ["Ana", "Beto"] },
-];
-
-describe("mensaje del evento: dice quién ganó qué (D15), igual que summaryEvento", () => {
-  it("un renglón por sorteo: el premio, o Sorteo, y quién ganó", () => {
-    expect(lineasDeEvento("es", deEvento)).toEqual(["Polera: Gabriela Flores", "Sorteo: Ana y Beto"]);
-    expect(lineasDeEvento("en", deEvento)).toEqual(["Polera: Gabriela Flores", "Draw: Ana and Beto"]);
-  });
-
-  it("un orden de turnos no lista a nadie: dice cuántas personas hay en el orden", () => {
-    const names = ["Ana", "Beto", "Carla"];
-    const turnos = [{ prize: "Turnos de limpieza", ganadores: names.slice(), names }];
-    expect(lineasDeEvento("es", turnos)).toEqual(["Turnos de limpieza: 3 personas"]);
-    expect(lineasDeEvento("en", turnos)).toEqual(["Turnos de limpieza: 3 people"]);
-    // Un sorteo común con las mismas tres personas sigue listando quién ganó.
-    const comun = [{ prize: "Polera", ganadores: names.slice(), names }];
-    expect(lineasDeEvento("es", comun)).toEqual([`Polera: ${lista("es", names)}`]);
-  });
-
-  it("es: con el nombre por defecto y uno o varios sorteos, igual a summaryEvento", () => {
-    for (const n of [1, 3]) {
-      const lineas = lineasDeEvento("es", deEvento.slice(0, Math.min(n, 2)));
-      expect(mensajeDeEvento("es", { titulo: "Sorteos del 20 de octubre de 2026", sorteos: n, enlaces: enlace, lineas })).toBe(
-        T.es.summaryEvento("20 de octubre de 2026", n, enlace, lineas),
-      );
-    }
-  });
-
-  it("en: igual a summaryEvento", () => {
-    for (const n of [1, 3]) {
-      const lineas = lineasDeEvento("en", deEvento.slice(0, Math.min(n, 2)));
-      expect(mensajeDeEvento("en", { titulo: "Draws from October 20, 2026", sorteos: n, enlaces: enlace, lineas })).toBe(
-        T.en.summaryEvento("October 20, 2026", n, enlace, lineas),
-      );
-    }
-  });
-
-  it("en el orden en que salieron, no en el que se sumaron (hallazgo 10)", () => {
-    const sumados = [
-      { prize: "Libro", ganadores: ["Carla Choque"], id: "753", sealedAt: 2 },
-      { prize: "Termo", ganadores: ["Inés Gutiérrez"], id: "750", sealedAt: 1 },
-    ];
-    expect(lineasDeEvento("es", sumados)).toEqual(["Termo: Inés Gutiérrez", "Libro: Carla Choque"]);
-    const f = fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(2, 3), id: "753" }, { ...sorteoGrande(1, 3), id: "750" }], corto);
-    expect(f.filas?.map((x) => x.premio)).toEqual(["Premio 1", "Premio 2"]);
-  });
-
-  it("los renglones van entre la cabecera y el enlace", () => {
-    const m = mensajeDeEvento("es", { titulo: "Meetup Cochabamba", sorteos: 2, enlaces: enlace, lineas: lineasDeEvento("es", deEvento) });
-    expect(m).toBe(
-      `Meetup Cochabamba (2 sorteos), todos verificables.\nPolera: Gabriela Flores\nSorteo: Ana y Beto\nSi querés verificarlos, entrá acá:\n${enlace}\n\nSorteado con Tinkazo: https://tinkazo.app`,
-    );
-  });
-
-  it("con un solo sorteo dice verificable, no todos, y verificarlo", () => {
-    const es = mensajeDeEvento("es", { titulo: "Meetup", sorteos: 1, enlaces: enlace, lineas: ["Polera: Ana"] });
-    expect(es.startsWith("Meetup (1 sorteo), verificable.\nPolera: Ana\nSi querés verificarlo, entrá acá:\n")).toBe(true);
-    const en = mensajeDeEvento("en", { titulo: "Meetup", sorteos: 1, enlaces: enlace, lineas: ["Polera: Ana"] });
-    expect(en.startsWith("Meetup (1 draw), verifiable.\nPolera: Ana\nIf you want to verify it, open this link:\n")).toBe(true);
+    expect(fotoDeSorteo("es", comun).filas.map((x) => x.nombre)).toEqual(["Ana", "Beto", "Ana"]);
   });
 });
 
@@ -209,25 +112,18 @@ describe("la marca de la línea sellada en el evento, con los modos apagados a p
   const nombres = ["Grupo 4 (1/2)", "Grupo 4 (2/2)", "Ana", "Beto"];
   const sorteo = { prize: "Polera", ganadores: ["Grupo 4 (1/2)", "Grupo 4 (2/2)"], names: nombres };
 
-  it("sin modo, las líneas del mensaje muestran los nombres tal cual se sellaron", () => {
-    vi.stubEnv("VITE_MODOS", "0");
-    expect(lineasDeEvento("es", [sorteo])).toEqual(["Polera: Grupo 4 (1/2) y Grupo 4 (2/2)"]);
-    expect(lineasDeEvento("en", [sorteo])).toEqual(["Polera: Grupo 4 (1/2) and Grupo 4 (2/2)"]);
-  });
-
   it("sin modo, la foto del evento muestra los nombres tal cual se sellaron", () => {
     vi.stubEnv("VITE_MODOS", "0");
-    const f = fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(1, 3), prize: "Polera", ganadores: sorteo.ganadores, names: nombres }], corto);
-    expect(f.filas?.[0]?.ganadores).toBe("Grupo 4 (1/2) y Grupo 4 (2/2)");
+    const f = fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(1, 3), prize: "Polera", ganadores: sorteo.ganadores, names: nombres }]);
+    expect(f.filas[0]?.nombre).toBe("Grupo 4 (1/2) y Grupo 4 (2/2)");
   });
 
   it("con el modo de varias participaciones a la vista y un reparto, muestra a la persona", () => {
     vi.stubGlobal("location", { search: "?modo=varias" });
     try {
       const reparto = { prize: "Polera", ganadores: ["Ana (1/2)", "Beto"], names: ["Ana (1/2)", "Ana (2/2)", "Beto"] };
-      expect(lineasDeEvento("es", [reparto])).toEqual(["Polera: Ana y Beto"]);
-      const f = fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(1, 3), prize: "Polera", ganadores: reparto.ganadores, names: reparto.names }], corto);
-      expect(f.filas?.[0]?.ganadores).toBe("Ana y Beto");
+      const f = fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(1, 3), prize: "Polera", ganadores: reparto.ganadores, names: reparto.names }]);
+      expect(f.filas[0]?.nombre).toBe("Ana y Beto");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -238,7 +134,7 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
   // Doce sorteos de 120 personas pasan de sobra el presupuesto de un enlace: se parten en varias partes.
   const sorteos = Array.from({ length: 12 }, (_, i) => sorteoGrande(i + 1, 120));
 
-  it("es: cada parte dice cuál es, y el mensaje trae todos los enlaces y quién ganó qué", async () => {
+  it("es: cada parte dice cuál es, y el mensaje trae todos los enlaces, cada uno en su renglón", async () => {
     const r = await paqueteDeEvento("Meetup", sorteos, "es", BASE);
     expect(r).not.toBeNull();
     const partes = r?.partes ?? [];
@@ -250,8 +146,8 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
     });
     // Cada parte lleva sus sorteos, y entre todas, todos.
     expect(partes.flatMap((p) => p.sorteos)).toEqual(sorteos);
-    expect(r?.mensaje.startsWith(`Meetup (${sorteos.length} sorteos), todos verificables.\nPremio 1: `)).toBe(true);
-    expect(r?.mensaje).toContain(`Premio 12: ${sorteos[11]?.ganadores[0]}`);
+    expect(r?.mensaje).toBe(`Meetup: ${sorteos.length} sorteos\n${r?.enlaces}`);
+    expect(r?.enlaces.split("\n")).toHaveLength(partes.length);
   }, LENTA);
 
   it("en: el título de cada parte dice Part x of y", async () => {
@@ -266,8 +162,7 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
     const r = await paqueteDeEvento("Meetup", [sorteoGrande(1, 3)], "es", BASE);
     expect(r?.partes).toHaveLength(1);
     expect(r?.partes[0]?.titulo).toBe("Meetup");
-    expect(r?.mensaje).not.toContain("Parte");
-    expect(r?.mensaje).toContain(r?.partes[0]?.enlace ?? "");
+    expect(r?.mensaje).toBe(`Meetup: 1 sorteo\n${r?.partes[0]?.enlace}`);
   }, LENTA);
 
   it("sin sorteos no hay paquete", async () => {
@@ -347,11 +242,11 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
     const suya = partes.find((p) => p.sorteos.includes(grande as SorteoDelEvento));
     expect(suya?.sorteos).toHaveLength(1);
     for (const p of partes) expect(p.enlace.slice(p.enlace.indexOf("#") + 1).length, p.titulo).toBeLessThanOrEqual(EVENTO_PRESUPUESTO_CARACTERES);
-    // No entra nombrando a las otras: las partes van sin nombrarse, y se le avisa a quien comparte.
+    // No entra nombrando a las otras: las partes van sin nombrarse.
     expect(r?.sinOtras).toBe(true);
   }, LENTA * 2);
 
-  it("con la noche a la vista y más sorteos anclados de los que un enlace puede nombrar, se avisa a quien comparte", async () => {
+  it("con la noche a la vista y más sorteos anclados de los que un enlace puede nombrar, lo que se manda y lo que se copia lleva todas las partes", async () => {
     const muchos = Array.from({ length: OTRAS_PARTES_MAX + 1 }, (_, i): SorteoDelEvento => ({
       ...sorteoGrande(i + 1, 3),
       net: "testnet",
@@ -365,9 +260,10 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
       expect(r?.sinOtras).toBe(true);
       for (const p of r?.partes ?? []) expect((await decodeEvento(p.enlace.split("#")[1] ?? "", true)).otras).toBeUndefined();
       const listo = await prepararEvento("Meetup", muchos, "es", { corto: false, base: BASE });
-      expect(listo.nota).toContain(T.es.evAvisoPartesSinOtras as string);
-      const en = await prepararEvento("Meetup", muchos, "en", { corto: false, base: BASE });
-      expect(en.nota).toContain(T.en.evAvisoPartesSinOtras as string);
+      for (const p of r?.partes ?? []) {
+        expect(listo.mensaje).toContain(p.enlace);
+        expect(listo.enlaces).toContain(p.enlace);
+      }
     } finally {
       vi.unstubAllGlobals();
     }
@@ -439,27 +335,24 @@ describe("evento con enlace corto: entero, en un solo enlace y una sola foto", (
   });
   const sorteos = Array.from({ length: 12 }, (_, i) => sorteoGrande(i + 1, 120));
 
-  it("si sale el corto, un solo enlace corto, sin partes, con quién ganó qué y una sola foto con ese QR", async () => {
+  it("si sale el corto, un solo enlace corto, sin partes, y una sola foto con ese QR", async () => {
     const s = conServicio("bien");
     const r = await prepararEvento("Meetup", sorteos, "es", { base: BASE });
     expect(s.posts()).toBe(1);
-    expect(r.corto).toBe(true);
-    expect(r.fotos).toHaveLength(1);
-    expect(r.nota).toBeUndefined();
-    expect(r.fotos[0]?.enlace).toMatch(/^https:\/\/tinkazo\.app\/c\/Ev\d{6}#[A-Za-z0-9_-]{22}$/);
-    expect(r.mensaje).toContain(`entrá acá:\n${r.fotos[0]?.enlace}\n`);
-    expect(r.mensaje).not.toContain("Parte");
-    expect(r.mensaje).not.toContain("evento.html");
-    expect(r.mensaje).toContain("Premio 3: ");
+    expect(r.conQr).toBe(true);
+    expect(r.enlaces).toBeUndefined();
+    expect(r.enlace).toMatch(/^https:\/\/tinkazo\.app\/c\/Ev\d{6}#[A-Za-z0-9_-]{22}$/);
+    expect(r.mensaje).toBe(`Meetup: 12 sorteos\n${r.enlace}`);
   }, LENTA);
 
-  it("si el servicio no contesta, las partes de siempre, una foto por parte y la nota", async () => {
+  it("si el servicio no contesta, las partes de siempre, y Copiar enlace las copia todas: la foto es una sola, con todos los sorteos y sin QR", async () => {
     conServicio("caido");
     const r = await prepararEvento("Meetup", sorteos, "es", { base: BASE });
-    expect(r.corto).toBe(false);
-    expect(r.fotos.length).toBeGreaterThan(1);
-    expect(r.nota).toContain(`${r.fotos.length} enlaces`);
-    r.fotos.forEach((f, i) => expect(f.titulo).toBe(`Meetup: Parte ${i + 1} de ${r.fotos.length}`));
+    expect(r.enlaces?.split("\n").length).toBeGreaterThan(1);
+    expect(r.foto.titulo).toBe("Meetup");
+    expect(r.foto.filas).toHaveLength(12);
+    // El QR abre un solo enlace: mostraría algunos sorteos y no todos.
+    expect(r.conQr).toBe(false);
     expect(r.mensaje).toContain("Parte 1 de");
   }, LENTA);
 
@@ -467,76 +360,227 @@ describe("evento con enlace corto: entero, en un solo enlace y una sola foto", (
     const s = conServicio("bien");
     const r = await prepararEvento("Meetup", [sorteoGrande(1, 3)], "es", { base: BASE, corto: false });
     expect(s.posts()).toBe(0);
-    expect(r.corto).toBe(false);
-    expect(r.fotos[0]?.enlace.startsWith(`${BASE}/evento.html#`)).toBe(true);
+    expect(r.enlace.startsWith(`${BASE}/evento.html#`)).toBe(true);
   }, LENTA);
 });
 
-/** Cómo se llama el modo de prueba en la foto: «modo prueba» hoy, «Prueba» con el modo Oficial (`i18n-modo-oficial.ts`). */
-const PRUEBA = String(T.es.fotoPrueba);
-
 describe("lo que va en la foto", () => {
-  it("un sorteo anclado en modo prueba: número, red y fecha arriba; ganó, el premio y entre cuántos", () => {
-    const f = fotoDeSorteo("es", { enlace, ganadores: ["Ana"], total: 18, premio: "Polera", fecha: 1_792_600_000, numero: "278", red: "testnet" }, corto);
-    expect(f.rotulo).toMatch(new RegExp(`^Sorteo #278, ${PRUEBA}, \\d{1,2} de [a-z]+ de 2026$`));
-    expect(f.titulo).toBe("Ganó");
-    expect(f.personas).toEqual(["Ana"]);
-    expect(f.lineas).toEqual(["Se lleva: Polera", "Salió entre 18 personas"]);
-    expect(f.enlace).toBe(corto);
-    expect(f.escanear).toBe("Escaneá para comprobarlo");
+  // 16 de diciembre de 2026, al mediodía en Bolivia.
+  const fecha = Date.UTC(2026, 11, 16, 16) / 1000;
+  const uno = { enlace, ganadores: ["Ana"], total: 18, premio: "Polera", fecha };
+  const tres = { ...uno, ganadores: ["Ana Quispe", "Beto Mamani", "Nora Paz"] };
+  const lugares = (...premios: string[]): string => premios.map((p, i) => `${i + 1}.${i ? "º" : "er"} premio: ${p}`).join(", ");
+
+  it("un sorteo: quién ganó, el premio, la fecha con el año y entre cuántos", () => {
+    expect(fotoDeSorteo("es", uno)).toEqual({
+      titulo: "Ganó", frase: "Ganó Polera", filas: [{ nombre: "Ana", breves: [], quienes: [{ nombre: "Ana", premio: "Polera" }] }], premio: "Polera",
+      mas: "y {n} más", fecha: "16 dic 2026", entre: "entre 18 personas", idioma: "es",
+    });
+    expect(fotoDeSorteo("en", uno)).toMatchObject({ titulo: "Winner", frase: "Won Polera", fecha: "Dec 16, 2026", entre: "out of 18 people", mas: "and {n} more" });
   });
 
-  it("en inglés, varios ganadores y sin anclar: el rótulo es el de siempre", () => {
-    const f = fotoDeSorteo("en", { enlace, ganadores: ["Ana", "Beto", "Carla"], total: 50, premio: "" }, enlace);
-    expect(f.rotulo).toBe("Draw result");
-    expect(f.titulo).toBe("Winners");
-    expect(f.lineas).toEqual(["Drawn from 50 people"]);
-    expect(f.escanear).toBe("Scan to check it");
-    expect(f.mas).toBe("and {n} more");
+  it("el mes va siempre en tres letras, también septiembre", () => {
+    const mes = (m: number): string => fotoDeSorteo("es", { ...uno, fecha: Date.UTC(2026, m, 16, 16) / 1000 }).fecha;
+    expect(Array.from({ length: 12 }, (_, m) => mes(m).split(" ")[1])).toEqual(["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]);
   });
 
-  it("un sorteo comprobado con el historial de Stellar no trae número, pero en testnet sigue diciendo modo prueba", () => {
-    const f = fotoDeSorteo("es", { enlace, ganadores: ["Ana"], total: 18, premio: "", fecha: 1_792_600_000, red: "testnet" }, enlace);
-    expect(f.rotulo).toMatch(new RegExp(`^Resultado del sorteo, ${PRUEBA}, \\d{1,2} de [a-z]+ de 2026$`));
-    expect(fotoDeSorteo("es", { enlace, ganadores: ["Ana"], total: 18, premio: "", red: "mainnet" }, enlace).rotulo).toBe("Resultado del sorteo");
+  it("qué ganó va en una frase, y un premio que no empieza con un artículo o un número no se toca", () => {
+    const dice = (premio: string, lang: "es" | "en" = "es"): string | undefined => fotoDeSorteo(lang, { ...uno, premio }).frase;
+    expect(dice("Una mochila")).toBe("Ganó una mochila");
+    expect(dice("40 dólares digitales")).toBe("Ganó 40 dólares digitales");
+    expect(dice("iPhone 17")).toBe("Ganó iPhone 17");
+    expect(dice("Unión de tazas")).toBe("Ganó Unión de tazas");
+    expect(dice("A backpack", "en")).toBe("Won a backpack");
+    expect(dice("Two tickets", "en")).toBe("Won two tickets");
+    expect(dice("Android phone", "en")).toBe("Won Android phone");
+    expect(dice("")).toBeUndefined();
   });
 
-  it("en la red principal no dice modo prueba", () => {
-    const f = fotoDeSorteo("es", { enlace, ganadores: ["Ana"], total: 5, premio: "", numero: "9", red: "mainnet" }, enlace);
-    expect(f.rotulo).toBe("Sorteo #9");
+  it("la lista de nombres en inglés lleva las mismas comas en la foto que en el mensaje", () => {
+    const d = { ...uno, ganadores: ["Ana", "Ana", "Ana"], total: 9, personas: 3, premio: lugares("Bici", "Termo", "Libro") };
+    expect(fotoDeSorteo("en", d).frase).toBe("Won 3 times: Bici, Termo and Libro");
+    expect(mensajeDeSorteo("en", tres)).toContain("Ana Quispe, Beto Mamani and Nora Paz");
   });
 
-  it("un evento: su nombre, cuántos sorteos y un renglón por sorteo", () => {
-    const f = fotoDeEvento("es", "Meetup", [sorteoGrande(1, 3), { ...sorteoGrande(2, 3), prize: "" }], corto);
+  it("para quien no ve la foto: quién ganó qué, cuándo, si es de prueba y qué hay en el dibujo", () => {
+    expect(altDeLaFoto("es", fotoDeSorteo("es", { ...uno, premio: "Una mochila", red: "testnet" }))).toBe(
+      "Foto: Ganó una mochila: Ana. 16 dic 2026, entre 18 personas. De prueba. En el dibujo, su personaje levanta el premio con los dos brazos.",
+    );
+    expect(altDeLaFoto("en", fotoDeSorteo("en", { ...tres, premio: lugares("TV", "Mug", "Book") }))).toBe(
+      "Photo: Winners: Ana Quispe (TV), Beto Mamani (Mug), Nora Paz (Book). Dec 16, 2026, out of 18 people. In the drawing, their characters lift the prizes with both arms.",
+    );
+    const muchos = Array.from({ length: 24 }, (_, i) => `Persona ${i + 1}`);
+    expect(altDeLaFoto("es", fotoDeSorteo("es", { ...uno, ganadores: muchos, total: 600 }))).toMatch(/^Foto: Ganaron 24 personas: Persona 1, .*Persona 10 y 14 más\. Polera\./);
+    expect(altDeLaFoto("es", fotoDeSorteo("es", { ...uno, ganadores: ["Ana", "Beto"], total: 2, premio: "Turnos" }))).toMatch(/^Foto: Orden de turnos: Ana, Beto\. .* sus personajes saludan\.$/);
+  });
+
+  it("varios con un premio distinto por lugar: cada uno con el suyo", () => {
+    const f = fotoDeSorteo("es", { ...tres, premio: lugares("Televisor", "Termo", "Libro") });
+    expect(f.filas.map((x) => `${x.nombre}: ${x.premio}`)).toEqual(["Ana Quispe: Televisor", "Beto Mamani: Termo", "Nora Paz: Libro"]);
+    expect(f.premio).toBeUndefined();
+    // Un lugar sin premio escrito va sin él, y nunca con el de otro.
+    expect(fotoDeSorteo("es", { ...tres, premio: lugares("Televisor", "Termo") }).filas.map((x) => x.premio)).toEqual(["Televisor", "Termo", undefined]);
+  });
+
+  it("varios con el mismo premio en cada lugar: una sola vez, para cada uno", () => {
+    const premio = lugares("Una mochila", "Una mochila", "Una mochila");
+    const f = fotoDeSorteo("es", { ...tres, premio });
+    expect(f.premio).toBe("Una mochila para cada uno");
+    expect(f.filas.some((x) => x.premio)).toBe(false);
+    expect(fotoDeSorteo("en", { ...tres, premio }).premio).toBe("Una mochila each");
+  });
+
+  it("varios y un solo texto que no dice de quién es: los nombres con su número y el texto como se escribió", () => {
+    expect(fotoDeSorteo("es", tres)).toMatchObject({ numeradas: true, premio: "Polera" });
+    // Sin premio no hay nada que numerar.
+    expect(fotoDeSorteo("es", { ...tres, premio: "" }).numeradas).toBeUndefined();
+  });
+
+  it("el sorteo de una empresa lleva su marca y no el logo de una comunidad, y sus premios son todos iguales", () => {
+    const empresa = { nombre: "Café del Centro", color: "verde" as const, logo: null };
+    const f = fotoDeSorteo("es", { ...tres, premio: "40 dólares digitales", empresa, logo: { t: "image/png", b: "" } });
+    expect(f.empresa).toEqual(empresa);
+    expect(f.logo).toBeUndefined();
+    expect(f.premio).toBe("40 dólares digitales para cada uno");
+    expect(f.numeradas).toBeUndefined();
+  });
+
+  it("uno de Prueba lo dice, también sin número, y uno de la red principal no", () => {
+    // De prueba, y no Prueba sola: al lado de Ganó se leería como la prueba de que ganó.
+    expect(fotoDeSorteo("es", { ...uno, numero: "278", red: "testnet" }).etiqueta).toBe("De prueba");
+    expect(fotoDeSorteo("en", { ...uno, red: "testnet" }).etiqueta).toBe("Test");
+    expect(fotoDeSorteo("es", { ...uno, numero: "9", red: "mainnet" })).not.toHaveProperty("etiqueta");
+  });
+
+  it("la forma breve de un nombre va aparte, y el de un equipo no se acorta", () => {
+    const largos = { ...uno, premio: "", ganadores: ["María José Gutiérrez Paz", "Beto Mamani"] };
+    expect(fotoDeSorteo("es", largos).filas).toMatchObject([{ nombre: "María José Gutiérrez Paz", breves: ["María Gutiérrez"] }, { nombre: "Beto Mamani", breves: [] }]);
+    expect(fotoDeSorteo("es", { ...largos, equipos: true }).filas.flatMap((x) => x.breves)).toEqual([]);
+  });
+
+  it("un evento: su nombre, un renglón por sorteo con su premio, y cuántos sorteos", () => {
+    const f = fotoDeEvento("es", "Meetup", [sorteoGrande(1, 3), { ...sorteoGrande(2, 3), prize: "" }]);
     expect(f.titulo).toBe("Meetup");
-    expect(f.sub).toBe("2 sorteos");
-    expect(f.filas?.[0]?.premio).toBe("Premio 1");
-    expect(f.filas?.[1]?.premio).toBe("Sorteo");
-    expect(f.rotulo.startsWith("Evento, ")).toBe(true);
+    expect(f.rotulo).toBe("Ganaron");
+    expect(f.entre).toBe("2 sorteos");
+    expect(f.fecha).toMatch(/^\d{1,2} [a-z]{3} 2026$/);
+    expect(f.filas.map((x) => x.premio)).toEqual(["Premio 1", "Sorteo"]);
+    expect(f.tituloDeMuchos).toBeUndefined();
   });
 
-  it("un evento: si no entran todos los ganadores, la foto tiene los primeros enteros y cuántos más, nunca un nombre a medias", () => {
-    const tres = { ...sorteoGrande(1, 3), ganadores: ["Elena Condori", "Sofía Aguilar", "Pablo Gutiérrez"] };
-    const es = fotoDeEvento("es", "Meetup", [tres], corto);
-    expect(es.filas?.[0]?.ganadores).toBe("Elena Condori, Sofía Aguilar y Pablo Gutiérrez");
-    expect(es.filas?.[0]?.cortos).toEqual(["Elena Condori, Sofía Aguilar y 1 más", "Elena Condori y 2 más"]);
-    const en = fotoDeEvento("en", "Meetup", [tres], corto);
-    expect(en.filas?.[0]?.cortos).toEqual(["Elena Condori, Sofía Aguilar, and 1 more", "Elena Condori and 2 more"]);
-    // Con uno solo no hay nada que acortar.
-    expect(fotoDeEvento("es", "Meetup", [sorteoGrande(2, 3)], corto).filas?.[0]?.cortos).toEqual([]);
+  it("un evento: los sorteos van en el orden en que salieron, no en el que se sumaron", () => {
+    const f = fotoDeEvento("es", "Meetup", [{ ...sorteoGrande(2, 3), id: "753" }, { ...sorteoGrande(1, 3), id: "750" }]);
+    expect(f.filas.map((x) => x.premio)).toEqual(["Premio 1", "Premio 2"]);
   });
 
-  it("un evento: un orden de turnos no lista a nadie en la foto, dice cuántas personas hay, como el mensaje", () => {
-    const base = sorteoGrande(1, 3);
-    const turnos = { ...base, prize: "Turnos de limpieza", ganadores: [...base.names] };
-    const es = fotoDeEvento("es", "Meetup", [turnos], corto);
-    expect(es.filas?.[0]?.ganadores).toBe("3 personas");
-    expect(es.filas?.[0]?.cortos).toEqual([]);
-    expect(lineasDeEvento("es", [turnos])).toEqual([`Turnos de limpieza: ${es.filas?.[0]?.ganadores}`]);
-    expect(fotoDeEvento("en", "Meetup", [turnos], corto).filas?.[0]?.ganadores).toBe("3 people");
-    // Un sorteo común en el que ganan los tres sigue listando a los tres.
-    const comun = fotoDeEvento("es", "Meetup", [{ ...turnos, prize: "Polera" }], corto);
-    expect(comun.filas?.[0]?.ganadores).toBe(lista("es", [...base.names]));
+  it("un evento: si no entran los dos ganadores de un sorteo, la foto dice cuántos ganaron, nunca una lista cortada", () => {
+    const de2 = { ...sorteoGrande(1, 3), ganadores: ["Elena Condori", "Sofía Aguilar"] };
+    expect(fotoDeEvento("es", "Meetup", [de2]).filas[0]).toMatchObject({ nombre: "Elena Condori y Sofía Aguilar", breves: ["2 personas"] });
+    expect(fotoDeEvento("en", "Meetup", [de2]).filas[0]?.breves).toEqual(["2 people"]);
+    const largos = { ...de2, ganadores: ["María José Gutiérrez Paz", "Beto Mamani"] };
+    expect(fotoDeEvento("es", "Meetup", [largos]).filas[0]?.breves).toEqual(["María Gutiérrez y Beto Mamani", "2 personas"]);
+  });
+
+  it("un evento: un sorteo con tres ganadores o más dice cuántos, sin comas y en los dos idiomas igual", () => {
+    const de3 = { ...sorteoGrande(1, 4), ganadores: ["Elena Condori", "Sofía Aguilar", "Pablo Gutiérrez"] };
+    // Debajo del rótulo Ganaron: cuántas personas, sin repetir que ganaron.
+    expect(fotoDeEvento("es", "Meetup", [de3])).toMatchObject({ rotulo: "Ganaron", filas: [{ nombre: "3 personas", breves: [] }] });
+    expect(fotoDeEvento("en", "Meetup", [de3])).toMatchObject({ rotulo: "Winners", filas: [{ nombre: "3 people", breves: [] }] });
+    expect(fotoDeEvento("es", "Meetup", [de3]).mas).toBe("y {n} sorteos más");
+  });
+
+  it("un evento: un orden de turnos no lista a nadie en la foto, dice cuántas personas hay", () => {
+    const grande = sorteoGrande(1, 3);
+    const turnos = { ...grande, prize: "Turnos de limpieza", ganadores: [...grande.names] };
+    const es = fotoDeEvento("es", "Meetup", [turnos]);
+    expect(es.filas[0]).toMatchObject({ nombre: "3 personas", breves: [] });
+    // En un orden de turnos nadie ganó: sin el rótulo.
+    expect(es.rotulo).toBeUndefined();
+    expect(fotoDeEvento("en", "Meetup", [turnos]).filas[0]?.nombre).toBe("3 people");
+    // Un sorteo común en el que ganan los tres dice cuántos ganaron: el rótulo Ganaron y cuántas personas.
+    expect(fotoDeEvento("es", "Meetup", [{ ...turnos, prize: "Polera" }])).toMatchObject({ rotulo: "Ganaron", filas: [{ nombre: "3 personas" }] });
+    // Con un orden de turnos y un sorteo común, el rótulo va: hay quien ganó.
+    expect(fotoDeEvento("es", "Meetup", [turnos, sorteoGrande(2, 3)]).rotulo).toBe("Ganaron");
+  });
+
+  it("un evento dice que son quienes ganaron, aunque la foto llegue sola: Ganó con una persona, Ganaron con más", () => {
+    expect(fotoDeEvento("es", "Meetup", [sorteoGrande(1, 3)]).rotulo).toBe("Ganó");
+    expect(fotoDeEvento("en", "Meetup", [sorteoGrande(1, 3)]).rotulo).toBe("Winner");
+    const dos = { ...sorteoGrande(1, 4), ganadores: ["Elena Condori", "Sofía Aguilar"] };
+    expect(fotoDeEvento("es", "Meetup", [dos]).rotulo).toBe("Ganaron");
+    expect(fotoDeEvento("es", "Meetup", [sorteoGrande(1, 3), sorteoGrande(2, 3)]).rotulo).toBe("Ganaron");
+    expect(fotoDeEvento("en", "Meetup", [sorteoGrande(1, 3), sorteoGrande(2, 3)]).rotulo).toBe("Winners");
+  });
+});
+
+describe("cuántos nombres muestra el enlace a quien lo abre", () => {
+  it("cuenta los nombres, y no las cuentas ni los códigos de una campaña, que no dicen quién es nadie", () => {
+    expect(nombresALaVista(["Ana Quispe", "Beto Mamani", "Mesa 4"])).toBe(3);
+    expect(nombresALaVista(["G".padEnd(56, "A"), "G".padEnd(56, "B")])).toBe(0);
+    expect(nombresALaVista([lineaDePrueba(1), lineaDePrueba(2)])).toBe(0);
+  });
+
+  it("con varias participaciones por persona cuenta personas, no renglones", () => {
+    const reparto = ["Ana (1/3)", "Ana (2/3)", "Ana (3/3)", "Beto (1/1)", "Nora (1/2)", "Nora (2/2)"];
+    expect(nombresALaVista(reparto)).toBe(3);
+  });
+
+  it("un evento cuenta a cada persona una vez, aunque esté en varios sorteos", async () => {
+    const uno = sorteoGrande(1, 3);
+    expect((await prepararEvento("Meetup", [uno, { ...uno, prize: "Otro" }], "es", { base: BASE, corto: false })).nombres).toBe(3);
+  }, LENTA);
+});
+
+describe("lo que se comparte de un sorteo", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    olvidarMemoria();
+  });
+  const names = ["Ana Quispe", "Beto Mamani", "Carla Choque"];
+  const largo = async (premio = "Polera"): Promise<string> =>
+    `${BASE}/verificar.html#${await encodeFragment({ v: PROOF_VERSION, names, round: 32_000_001, prize: premio, signature: "ab".repeat(48), sealedAt: 1_792_500_000 })}`;
+  const datos = async (): Promise<Parameters<typeof prepararSorteo>[0]> => ({ enlace: await largo(), ganadores: ["Ana Quispe"], total: 3, premio: "Polera", numero: "278", red: "mainnet" });
+
+  it("con el enlace corto: va en el mensaje, en el QR y en Copiar enlace, y dice cuántos nombres muestra", async () => {
+    conServicio("bien");
+    const r = await prepararSorteo(await datos(), "es");
+    expect(r.enlace).toMatch(/^https:\/\/tinkazo\.app\/c\//);
+    expect(r).toMatchObject({ mensaje: `Ganó Ana Quispe\n${r.enlace}`, conQr: true, nombres: 3, archivo: "tinkazo-sorteo-278" });
+  });
+
+  it("si el servicio no contesta, o si no se pide el corto, el largo", async () => {
+    const s = conServicio("caido");
+    const d = await datos();
+    expect((await prepararSorteo(d, "es")).enlace).toBe(d.enlace);
+    expect((await prepararSorteo(d, "es", { corto: false })).enlace).toBe(d.enlace);
+    expect(s.posts()).toBe(0);
+  });
+
+  it("el de una campaña nombra a la empresa y lleva su premio en el idioma de la página. Si no contesta, sale sin ella", async () => {
+    const empresa = { nombre: "Café del Centro", color: null, logo: null };
+    const r = await prepararSorteo(await datos(), "en", { corto: false, campana: async () => ({ empresa, premio: "40 digital dollars" }) });
+    expect(r.mensaje).toMatch(/^Café del Centro: Ana Quispe won\n/);
+    expect(r.foto).toMatchObject({ empresa, premio: "40 digital dollars" });
+    expect((await prepararSorteo(await datos(), "es", { corto: false, campana: () => Promise.reject(new Error("sin red")) })).mensaje).toMatch(/^Ganó Ana Quispe\n/);
+  });
+
+  it("sin sello va el enlace y la foto sin QR. Un orden de turnos no avisa de la lista, y sin sello va sin enlace", async () => {
+    const d = await datos();
+    expect(await prepararSorteo({ ...d, sinSello: true }, "es", { corto: false })).toMatchObject({ enlace: d.enlace, conQr: false, nombres: 3 });
+    const turnos = { ...d, ganadores: names, premio: "Turnos" };
+    expect(await prepararSorteo(turnos, "es", { corto: false })).toMatchObject({ enlace: d.enlace, conQr: true, nombres: 0 });
+    expect(await prepararSorteo({ ...turnos, sinSello: true }, "es", { corto: false })).toMatchObject({ enlace: "", conQr: false, nombres: 0 });
+  });
+
+  it("un Amigo secreto nunca lleva el reparto: ni el orden en el mensaje, ni el enlace, ni el QR", async () => {
+    const d = await datos();
+    const l = await prepararSorteo({ ...d, ganadores: [...names].reverse(), premio: "Amigo secreto" }, "es", { corto: false });
+    expect(l).toMatchObject({ enlace: "", conQr: false, nombres: 0, mensaje: "Ya salió el amigo secreto: cada quien recibe su enlace y no se lo muestra a nadie" });
+    expect(l.foto.filas.map((x) => x.nombre)).toEqual([...names].sort((a, b) => a.localeCompare(b, "es")));
+  });
+
+  it("un enlace que no trae un comprobante no muestra ninguna lista", async () => {
+    expect((await prepararSorteo({ ...(await datos()), enlace: "https://api.drand.sh/public/1" }, "es", { corto: false })).nombres).toBe(0);
   });
 });
 
@@ -544,11 +588,11 @@ describe("lo que va en la foto", () => {
 const DE_C = ["cTitulo", "cDesc", "cKicker", "cAbriendo", "cAbriendoB", "cRedT", "cRedB", "cNoExisteT", "cNoExisteB", "cRotoT", "cRotoB", "cOtraVez", "cPortada"];
 
 describe("textos nuevos de compartir y de eventos", () => {
-  const codigo = readFileSync("src/ui/compartir.ts", "utf8");
+  const codigo = ["src/ui/compartir.ts", "src/ui/pantalla-compartir.ts", "src/modos/mensajes.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
   const usadas = [...codigo.matchAll(/cad\(\s*\w+,\s*"(\w+)"\s*\)/g)].map((m) => m[1] as string);
   const marcas = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string).sort();
 
-  it("cada clave que pide compartir.ts existe en español y en inglés", () => {
+  it("cada clave que pide lo que se comparte existe en español y en inglés", () => {
     expect(usadas.length).toBeGreaterThan(15);
     const faltan = usadas.filter((k) => typeof T.es[k] !== "string" || typeof T.en[k] !== "string");
     expect(faltan).toEqual([]);
@@ -562,14 +606,14 @@ describe("textos nuevos de compartir y de eventos", () => {
   });
 
   it("los textos de compartir, de la foto y de Mis eventos tienen las mismas marcas en los dos idiomas", () => {
-    const claves = Object.keys(T.es).filter((k) => /^(cmp|evn|foto)/.test(k) || DE_C.includes(k) || k === "vCompartir");
+    const claves = Object.keys(T.es).filter((k) => /^(cmp|msg[A-Z]|evn|foto)/.test(k) || DE_C.includes(k) || k === "vCompartir");
     expect(claves.length).toBeGreaterThan(50);
     const distintas = claves.filter((k) => JSON.stringify(marcas(String(T.es[k]))) !== JSON.stringify(marcas(String(T.en[k]))));
     expect(distintas).toEqual([]);
   });
 
   it("ningún texto nuevo para la sala dice rifa, boleto, lotería, hash ni cifrado", () => {
-    const claves = Object.keys(T.es).filter((k) => /^(cmp|evn|foto)/.test(k) || DE_C.includes(k));
+    const claves = Object.keys(T.es).filter((k) => /^(cmp|msg[A-Z]|evn|foto)/.test(k) || DE_C.includes(k));
     const prohibidas = /rifa|boleto|lotería|loteria|casino|hash|firma|drand|cifra|encrypt|aes\b|raffle|ticket/i;
     for (const k of claves) {
       expect(String(T.es[k])).not.toMatch(prohibidas);
@@ -584,10 +628,8 @@ describe("textos nuevos de compartir y de eventos", () => {
     }
     expect(T.es.cDesc).toBe("Abrilo para ver el resultado y comprobarlo vos mismo, desde tu celular.");
     expect(T.es.cAbriendoB).toBe("En un momento ves el resultado y lo comprobás vos.");
-    expect(T.es.cmpFotoAlt).toBe("La foto con el resultado y el QR para comprobarlo");
     expect(T.en.cDesc).toBe("Open it to see the result and check it yourself, from your phone.");
     expect(T.en.cAbriendoB).toBe("In a moment you'll see the result and check it yourself.");
-    expect(T.en.cmpFotoAlt).toBe("The photo with the result and the QR code to check it");
   });
 });
 
@@ -607,7 +649,7 @@ describe("el enlace corto no se borra desde la interfaz (21 de octubre de 2026)"
     expect(cadenas("en").filter((v) => /Delete the short links?|delete it from My draws/i.test(v))).toEqual([]);
   });
 
-  it.each(["cmpPrivBorrar", "histWhy", "cfG5b", "tmCortoB", "sgLimitCorto", "clasePrivB"])(
+  it.each(["histWhy", "cfG5b", "tmCortoB", "sgLimitCorto", "clasePrivB"])(
     "%s dice a quién pedirle que lo borre, en los dos idiomas",
     (clave) => {
       expect(T.es[clave]).toContain("hola@tinkazo.app");

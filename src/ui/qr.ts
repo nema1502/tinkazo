@@ -126,13 +126,16 @@ export function precargarQr(): Promise<unknown> {
  * El QR como lienzo, para componerlo en otra imagen (la tarjeta para compartir).
  * `ancho` es lo que se quiere ocupar en px del equipo, y `dpr` la densidad: con
  * 1 el lienzo sale del tamaño exacto que se pide, sin el redondeo de la pantalla.
+ * `forma` cambia la corrección de errores y el margen: en la foto del resultado el
+ * QR va chico, y conviene que cada cuadrito sea más grande.
  */
 export async function qrLienzo(
   text: string,
   ancho: number,
   dpr = Math.min(window.devicePixelRatio || 1, 3),
+  forma: FormaDelQr = {},
 ): Promise<{ canvas: HTMLCanvasElement; lado: number; modulo: number; modulos: number } | null> {
-  const qr = await armar(text);
+  const qr = await armar(text, forma);
   if (!qr) return null;
   // Cada módulo es un número entero de píxeles del equipo, y nunca menos de
   // dos: si no, el redondeo deja costuras y los lectores se confunden. Se
@@ -143,14 +146,21 @@ export async function qrLienzo(
   return { canvas, lado: canvas.width / dpr, modulo: cell / dpr, modulos: qr.total };
 }
 
+/** Cómo se arma un QR que va adentro de otra imagen: cuánto aguanta tapado y cuántos módulos de margen trae. */
+export interface FormaDelQr {
+  nivel?: "L" | "M" | "Q";
+  margen?: number;
+}
+
 /** Un QR ya armado: cuántos módulos mide de lado con su margen, y cuáles son oscuros. */
 interface QrArmado {
   count: number;
   total: number;
+  margen: number;
   oscuro: (fila: number, columna: number) => boolean;
 }
 
-async function armar(text: string): Promise<QrArmado | null> {
+async function armar(text: string, { nivel = text.length <= CORTO ? "Q" : "L", margen = QUIET }: FormaDelQr = {}): Promise<QrArmado | null> {
   const { default: qrcode } = await import("qrcode-generator");
   let qr: ReturnType<typeof qrcode>;
   try {
@@ -159,14 +169,14 @@ async function armar(text: string): Promise<QrArmado | null> {
     // manchas. Con el corto (tinkazo.app/c/…, unos 55 caracteres) sobra lugar
     // y va "Q", que aguanta un cuarto del QR tapado o borroso: lo escanean
     // desde el fondo de la sala o de una foto recomprimida por WhatsApp.
-    qr = qrcode(0, text.length <= CORTO ? "Q" : "L");
+    qr = qrcode(0, nivel);
     qr.addData(text);
     qr.make();
   } catch {
     return null;
   }
   const count = qr.getModuleCount();
-  return { count, total: count + QUIET * 2, oscuro: (r, c) => qr.isDark(r, c) };
+  return { count, total: count + margen * 2, margen, oscuro: (r, c) => qr.isDark(r, c) };
 }
 
 /** El QR dibujado con `cell` píxeles del equipo por módulo. */
@@ -188,7 +198,7 @@ function cuadro(q: QrArmado, cell: number): HTMLCanvasElement | null {
   for (let r = 0; r < q.count; r++) {
     for (let col = 0; col < q.count; col++) {
       if (!q.oscuro(r, col)) continue;
-      c.fillRect((col + QUIET) * cell, (r + QUIET) * cell, cell, cell);
+      c.fillRect((col + q.margen) * cell, (r + q.margen) * cell, cell, cell);
     }
   }
   return canvas;

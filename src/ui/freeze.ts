@@ -1,6 +1,7 @@
 import { $ } from "../dom";
 import { marcaDeTiempo } from "../stellar/marca-de-tiempo";
 import { T, getLang, onLangChange, t } from "../i18n";
+import { conMarcaDePrueba } from "./bases-de-prueba";
 import { mandarTexto } from "./mandar";
 import {
   ANCHOR_LEAD_SECONDS,
@@ -3068,7 +3069,7 @@ export async function copyRules(btn: HTMLButtonElement, mandar = false): Promise
   const bases = isSecretSanta(f.names.length, winners, f.prize)
     ? T[lang].amigoRules
     : isTurnOrder(f.names.length, winners, f.prize) ? T[lang].turnsRules : T[lang].rules;
-  const text = bases({
+  const text = conMarcaDePrueba(bases({
     prize: f.prize,
     count: personas,
     entries: participaciones,
@@ -3081,7 +3082,7 @@ export async function copyRules(btn: HTMLButtonElement, mandar = false): Promise
     network: network.name,
     // Cómo se verifica, explicado sin jerga; seguridad cuenta qué impide y qué no.
     verifyUrl: `${location.origin}/como-funciona.html`,
-  });
+  }), f.raffleId !== undefined);
   if (mandar && (await mandarLasBases(text, "rules-text"))) return;
   try {
     await navigator.clipboard.writeText(text);
@@ -3165,13 +3166,13 @@ export function textoDeLasBasesPre(): string | null {
   const basesPre = isSecretSanta(names.length, winners, prize)
     ? T[lang].amigoRulesPre
     : isTurnOrder(names.length, winners, prize) ? T[lang].turnsRulesPre : T[lang].rulesPre;
-  return basesPre({
+  return conMarcaDePrueba(basesPre({
     prize,
     count,
     entries,
     winners,
     verifyUrl: `${location.origin}/como-funciona.html`,
-  });
+  }));
 }
 
 /**

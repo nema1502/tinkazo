@@ -9,6 +9,15 @@
 /** Si algún sorteo del evento es de Prueba, según el comprobante que trae el enlace. */
 export const eventoEsDePrueba = (sorteos: readonly { net?: string | undefined }[]): boolean => sorteos.some((s) => s.net === "testnet");
 
+/**
+ * Si el evento junta sorteos de Prueba con otros que no lo son: de Oficial, o hechos sin sello. Ahí no se puede decir que el evento es
+ * de Prueba: lo dice cada sorteo, en la página, en la foto y, contados, en el mensaje.
+ */
+export const deLosDosModos = (sorteos: readonly { net?: string | undefined }[]): boolean => eventoEsDePrueba(sorteos) && sorteos.some((s) => s.net !== "testnet");
+
+/** Cuántos sorteos son de Prueba. */
+export const cuantosDePrueba = (sorteos: readonly { net?: string | undefined }[]): number => sorteos.filter((s) => s.net === "testnet").length;
+
 export type EstadoDelVeredicto = "ok" | "partial" | "bad" | "working";
 
 /**

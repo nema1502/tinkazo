@@ -120,10 +120,11 @@ describe("un orden de turnos sin sello no ofrece verificación", () => {
 
   it("lo que se pega en el grupo y el aviso a cada persona no llevan enlace de verificación", async () => {
     await resultado(orden);
-    expect(mensaje()).toContain("Este orden no se selló antes del sorteo, así que no se puede comprobar.");
+    expect(mensaje()).toMatch(/^Orden de los turnos, sin sello: 1\. /);
     expect(mensaje()).not.toContain("verificar.html");
     expect(mensaje()).not.toContain("wa.me");
-    expect(aviso(0)).toBe("Te tocó el turno 1 de 12. Este orden no se selló antes del sorteo, así que no se puede comprobar.\n\nSorteado con Tinkazo: https://tinkazo.app");
+    // Dice de qué sorteo es, como el aviso a quien ganó, y que no tiene sello.
+    expect(aviso(0)).toMatch(/^Te toca el turno 1 de 12 en el sorteo sin sello del \d+ de \p{L}+$/u);
     expect(aviso(0)).not.toContain("verificar.html");
     expect(($("btn-email") as HTMLAnchorElement).href).not.toContain("verificar.html");
   });
@@ -148,6 +149,35 @@ describe("un orden de turnos sin sello no ofrece verificación", () => {
     expect(entrada.proof).not.toContain("verificar.html");
     expect(entrada.proof).toContain("/public/1");
     expect(entrada.sinSello).toBe(true);
+  });
+});
+
+describe("Compartir que no se pudo abrir", () => {
+  it.each([["es", T.es.espCompartirFallo], ["en", T.en.espCompartirFallo]] as const)("en %s lo dice, deja volver a tocar, y el aviso se va al abrir y con otro resultado", async (lang, dice) => {
+    const orden = { names: nombres(12), winners: [3], prize: "Termo", raffleId: 5n };
+    await resultado(orden);
+    const { setLang } = await import("../i18n");
+    setLang(lang);
+    const { shareProof } = await import("./draw");
+    const aviso = (): string | undefined => document.getElementById("compartir-aviso")?.textContent ?? undefined;
+    // Lo mismo que un archivo que no bajó: la promesa se rechaza.
+    const falla = (): void => {
+      throw new TypeError("Failed to fetch dynamically imported module");
+    };
+    h.abrirSorteo.mockImplementationOnce(falla);
+    shareProof();
+    await vi.waitFor(() => expect(aviso()).toBe(dice));
+    expect(document.getElementById("compartir-aviso")?.getAttribute("role")).toBe("status");
+    shareProof();
+    await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalledTimes(2));
+    expect(aviso()).toBe("");
+    // Y no queda para el resultado que sigue.
+    h.abrirSorteo.mockImplementationOnce(falla);
+    shareProof();
+    await vi.waitFor(() => expect(aviso()).toBe(dice));
+    await resultado(orden);
+    expect(aviso() ?? "").toBe("");
+    setLang("es");
   });
 });
 

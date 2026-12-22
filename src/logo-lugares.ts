@@ -67,11 +67,12 @@ export const LUGARES: Readonly<Record<NombreDeLugar, Lugar>> = {
   // Adentro de la tarjeta amarilla de quien gana, en su propio renglón arriba del nombre: el momento que se fotografía. Un
   // cuadrado mide 118 (0,9 de la letra del nombre en su tope) y un apaisado no pasa de 300, un cuarto de la tarjeta.
   gano: { ref: [1920, 1080], alto: 118, ancho: 300, superficie: AMARILLO, sale: true },
-  // La foto que se comparte (foto.ts): arriba a la izquierda, en el lugar de la marca, sobre su placa blanca. Un cuadrado de
-  // 124 y un 3 a 1 de 268 de ancho, con la misma ley.
-  foto: { ref: [1080, 1350], alto: 124, ancho: 300, superficie: "#ffffff", sale: true },
-  // La misma foto en una historia: entra entera, a todo el ancho de la pantalla parada.
-  historia: { ref: [1080, 1920], alto: 124, ancho: 300, superficie: "#ffffff", sale: true },
+  // La foto para el chat (foto/resultado.ts): abajo a la izquierda, al lado de Tinkazo, sobre la banda oscura y lejos del
+  // nombre de quien ganó. Un cuadrado de 178 y un 3 a 1 de hasta 270 de ancho. Uno sin fondo que ahí se pierde lleva su
+  // placa (foto/logo-de-comunidad.ts).
+  foto: { ref: [1080, 1080], alto: 178, ancho: 270, superficie: OSCURO_SALA, sale: true },
+  // La vertical para historias: al pie, al lado de la dirección y la fecha, sobre el mismo fondo oscuro.
+  historia: { ref: [1080, 1920], alto: 178, ancho: 300, superficie: OSCURO_SALA, sale: true },
   // El show y el resultado en grande en un celular (el de quien organiza): el show en la banda de arriba y quien gana con el
   // logo en su renglón de la tarjeta. Con la ley de un solo exponente un 3 a 1 queda en 42 y 40 de alto. La página de quien
   // mira todavía no lleva logo: la muestra no la enseña.

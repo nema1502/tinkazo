@@ -23,6 +23,16 @@ export function rotuloDelModo(ancla: Ancla, net: unknown, resto: string, hayModo
 }
 
 /**
+ * El rótulo chico de arriba del titular de la verificación. El de un sorteo de Prueba empieza con el nombre del modo y lleva la
+ * ficha naranja, en cualquier color, como el de un evento (`evento-modo.ts`): el titular dice que cuadra, y quien lo lee tiene que
+ * ver ahí mismo que es de prueba. `ancla` es null mientras no se leyó el comprobante.
+ */
+export function rotuloDelVeredicto(ancla: Ancla | null, rotulo: string, hayModoOficial: boolean, t: Texto): { texto: string; marca: boolean } {
+  const marca = hayModoOficial && ancla?.tipo === "oficial" && ancla.contrato.red === "testnet";
+  return { texto: marca ? `${nombreDeLaRed("testnet", t)}, ${rotulo}` : rotulo, marca };
+}
+
+/**
  * La línea de la comprobación de la cadena en el caso verde. Solo se llega acá con el ancla oficial, así que el `net`
  * ya es el de un contrato de la lista.
  */
