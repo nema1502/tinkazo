@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { LLAMA_SCALE, RACE_FINISH, RACE_HORIZON, RACE_LANE_GAP, RACE_LANE_TOP, RACE_SECONDS, WHEEL_SLICES, raceX, wheelRotation } from "./escenas";
+import {
+  BOLILLAS_CENTER, BOLILLAS_RX, BOLILLAS_RY, BOLILLAS_SHOTS, LLAMA_SCALE, RACE_FINISH, RACE_HORIZON, RACE_LANE_GAP, RACE_LANE_TOP,
+  RACE_SECONDS, WHEEL_SLICES, bolillasMarbles, raceX, wheelRotation,
+} from "./escenas";
 
 /**
  * Las vistas previas muestran la acción y nunca un resultado (issue #116, revisión del pedido 465): el show no decide
@@ -92,5 +95,51 @@ describe("la ruleta de la vista previa", () => {
   it("no queda en el mismo color de una apertura a la otra", () => {
     const colors = TURNS.map((turn) => slice(RACE_SECONDS, turn) % 6);
     expect(new Set(colors).size).toBe(6);
+  });
+});
+
+describe("Bolillas de la vista previa", () => {
+  const inside = (p: { x: number; y: number }): boolean =>
+    ((p.x - BOLILLAS_CENTER.x) / BOLILLAS_RX) ** 2 + ((p.y - BOLILLAS_CENTER.y) / BOLILLAS_RY) ** 2 <= 1;
+
+  it("nada atraviesa nada: ni las canicas entre sí ni la de la mano, aunque la escena siguiera después del corte", () => {
+    for (const turn of TURNS)
+      for (let t = 0; t <= 30; t += 0.01) {
+        const seen = bolillasMarbles(t, turn).filter((m) => m.alpha > 0.05);
+        for (let i = 0; i < seen.length; i++)
+          for (let j = i + 1; j < seen.length; j++) {
+            const a = seen[i]!, b = seen[j]!;
+            expect(Math.hypot(a.x - b.x, a.y - b.y), `vuelta ${turn}, ${t.toFixed(2)} s`).toBeGreaterThanOrEqual(a.r + b.r - 0.01);
+          }
+        // La que sale se apaga recién del otro lado de la tiza.
+        for (const m of seen) if (m.who >= 0 && m.alpha < 1) expect(inside(m), `vuelta ${turn}, ${t.toFixed(2)} s`).toBe(false);
+      }
+  });
+
+  it("no muestra un ganador: al corte quedan tres canicas adentro y nunca una sola, aunque la escena siguiera", () => {
+    for (const turn of TURNS)
+      for (const t of [RACE_SECONDS, 30]) {
+        const left = bolillasMarbles(t, turn).filter((m) => m.who >= 0 && m.alpha > 0);
+        expect(left, `vuelta ${turn}, ${t} s`).toHaveLength(6 - BOLILLAS_SHOTS);
+        for (const m of left) expect(inside(m)).toBe(true);
+      }
+  });
+
+  it("de una apertura a la otra salen otras canicas: ninguna queda siempre", () => {
+    const left = TURNS.map((turn) => bolillasMarbles(RACE_SECONDS, turn).filter((m) => m.who >= 0 && m.alpha > 0).map((m) => m.who));
+    expect(new Set(left.map((l) => l.join())).size).toBe(TURNS.length);
+    for (let i = 0; i < 6; i++) expect(left.every((l) => l.includes(i)), `canica ${i}`).toBe(false);
+  });
+
+  it("la de la mano entra desde afuera de la tiza y ya se mueve en el primer cuadro, y las que salen terminan afuera", () => {
+    for (const turn of TURNS) {
+      const start = bolillasMarbles(0, turn).find((m) => m.who === -1)!;
+      const next = bolillasMarbles(0.1, turn).find((m) => m.who === -1)!;
+      expect(inside(start)).toBe(false);
+      expect(Math.hypot(next.x - start.x, next.y - start.y)).toBeGreaterThan(5);
+      const gone = bolillasMarbles(30, turn).filter((m) => m.who >= 0 && m.alpha === 0);
+      expect(gone).toHaveLength(BOLILLAS_SHOTS);
+      for (const m of gone) expect(inside(m)).toBe(false);
+    }
   });
 });

@@ -89,6 +89,20 @@ describe("playableGame", () => {
     expect(s.playableGame("teleferico", 500)).toBe("teleferico");
   });
 
+  it("Bolillas cuenta hasta once premios: con doce o más, la ruleta (o la tómbola, pasados los 200)", async () => {
+    const s = await load();
+    const premios = (k: number): number[] => Array.from({ length: k }, (_, i) => i);
+    expect(s.playableGame("bolillas", 12, undefined, premios(11))).toBe("bolillas");
+    expect(s.playableGame("bolillas", 200)).toBe("bolillas");
+    expect(s.playableGame("bolillas", 20, undefined, premios(12))).toBe("wheel");
+    expect(s.playableGame("bolillas", 250, undefined, premios(12))).toBe("tombola");
+    // Es el mismo tope del plan (doce canicas, una para sacar) y del rango del catálogo.
+    const { CANICAS_MAX } = await import("./games/pixi/bolillas-plan");
+    const { entradaDe } = await import("./games/pixi/kit/catalogo");
+    expect(s.BOLILLAS_PREMIOS).toBe(CANICAS_MAX - 1);
+    expect(entradaDe("bolillas")?.rango.premios).toBe(s.BOLILLAS_PREMIOS);
+  });
+
 
 });
 
