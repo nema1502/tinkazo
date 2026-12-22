@@ -138,7 +138,6 @@ describe("diccionario", () => {
     // deployments.json trae mainnet en null: nada de "En el modo Prueba", que le haría pensar a quien lee que hay otro modo.
     expect(T.es.netTest).toBe("Modo prueba");
     expect(T.en.netTest).toBe("Test mode");
-    expect(T.es.fotoPrueba).toBe("modo prueba");
     expect(T.es.acctNetMain).toBe("Red principal");
     for (const l of ["es", "en"] as const) {
       for (const k of ["nextBody", "verifN3", "tmMore3"]) expect(T[l][k] as string, `${l}.${k}`).not.toMatch(/En el modo Prueba|In Test mode/);
@@ -576,7 +575,7 @@ describe("el modo Amigo secreto (issue #99)", () => {
   const CLAVES = [
     "amigoOption", "amigoTitulo", "amigoPrizeLabel", "amigoPrize",
     "amigoHelp", "amigoRulesNote", "amigoAvisoComprobante", "amigoPrivacidadPoca", "amigoResultadoT", "amigoResultadoNota",
-    "amigoCopiar", "amigoAvisoComprobante", "amigoVerComprobante", "amigoMsgCab", "amigoMsgNombre", "amigoMsgPie",
+    "amigoCopiar", "amigoAvisoComprobante", "amigoVerComprobante", "amigoMsgCab", "amigoMsgNombre",
     "amigoSinComprobante", "amigoEnlaceMsg", "espStickerAmigo", "espAmigoT", "espAmigoB", "amigoHistEnlaces",
     "amigoRepetido", "sigRepetido", "amigoSellarResumen", "sigAmigo",
   ];

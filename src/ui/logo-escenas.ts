@@ -1,5 +1,6 @@
 import { avatar } from "../avatar";
 import { esc } from "../dom";
+import { logoEnLaCuadrada, logoEnLaVertical, PIE_DE_LA_VERTICAL } from "../foto/lugar-del-logo";
 import { getLang, textos } from "../idioma";
 import { mirarLogo, versionDe, type Visto } from "../logo-apoyo";
 import { LOGO_EN_TARJETA, LUGARES, OSCURO_SALA, PISO_EN_TARJETA, optico, type NombreDeLugar } from "../logo-lugares";
@@ -14,7 +15,7 @@ import { tx } from "./logo-ventana-textos";
  *
  * Son las mismas pantallas que arma el sitio, con datos de ejemplo y nombres inventados, y con las mismas clases: la
  * espera (`espera.ts`) y el show en la pantalla grande, el resultado en grande (`pantalla.ts`, la tarjeta amarilla con el
- * logo en su renglón), la foto que se comparte (la de verdad, dibujada por `foto.ts`, en el chat y en una historia) y el
+ * logo en su renglón), las fotos que se comparten (las de verdad, dibujadas por `foto.ts`: la del chat y la vertical) y el
  * celular de quien mira (la página de comprobar, que es lo que abre el QR). Solo lugares que ya salen: la muestra nunca
  * promete un lugar que el producto no cumple. El logo de cada una se dibuja con la misma pieza
  * (`posar` de `logo-pieza.ts`) y con la misma tabla de lugares. `logo-escenas.test.ts` compara la estructura de cada
@@ -96,23 +97,31 @@ function gana(): [number, number, string] {
   ];
 }
 
-/* ---------- 3. La foto que se comparte: la de verdad, en el chat y en una historia ---------- */
-/** La foto mide 1080 x 1350. En la escena va a 0,5 en el chat y a todo el ancho de una historia de 9 a 16. */
-const FOTO = { w: 1080, h: 1350, chat: 0.5, historia: 440 / 1080 };
-/** Dónde dibuja foto.ts el logo, en puntos de la foto: arriba a la izquierda, en el lugar de la marca, 124 de alto y hasta 300 de ancho. */
-export const LOGO_EN_FOTO = { x: 84, y: 34, w: 300, h: 124 };
+/* ---------- 3. Las fotos que se comparten: las de verdad, la cuadrada en el chat y la vertical en una historia ---------- */
+/** La cuadrada mide 1080 x 1080 y la vertical 1080 x 1920. `k` es a cuánto va cada una en la escena. */
+const FOTOS_DE_LA_ESCENA = {
+  cuadrada: { w: 1080, h: 1080, k: 0.62, lugar: "foto" },
+  vertical: { w: 1080, h: 1920, k: 440 / 1080, lugar: "historia" },
+} as const;
+type Forma = keyof typeof FOTOS_DE_LA_ESCENA;
+/** La proporción del lugar que espera un logo, mientras no hay ninguno. */
+const DEL_HUECO = 1.74;
 function foto(): [number, number, string] {
-  const fw = FOTO.w * FOTO.chat, fh = FOTO.h * FOTO.chat, hw = FOTO.w * FOTO.historia, hh = FOTO.h * FOTO.historia;
-  const hueco = (k: number): string =>
-    `<span class="lg-foto" style="left:${LOGO_EN_FOTO.x * k}px;top:${LOGO_EN_FOTO.y * k}px">${lg("foto", k)}</span>`;
+  const caja = (forma: Forma): string => {
+    const { w, h, k, lugar } = FOTOS_DE_LA_ESCENA[forma];
+    // El hueco va donde la foto dibuja el logo.
+    const l = forma === "cuadrada" ? logoEnLaCuadrada(DEL_HUECO) : logoEnLaVertical(DEL_HUECO, PIE_DE_LA_VERTICAL);
+    return (
+      `<div class="foto-caja" style="width:${w * k}px;height:${h * k}px"><canvas class="foto-c" data-forma="${forma}"></canvas>` +
+      `<span class="lg-foto" style="left:${l.x * k}px;top:${l.y * k}px">${lg(lugar, k)}</span></div>`
+    );
+  };
+  const c = FOTOS_DE_LA_ESCENA.cuadrada, v = FOTOS_DE_LA_ESCENA.vertical;
   return [1600, 900,
     `<div class="fondo-chat"></div>` +
-    `<div class="chat" style="left:150px;top:60px;width:${fw + 24}px">` +
-    `<div class="foto-caja" style="width:${fw}px;height:${fh}px"><canvas class="foto-c" data-k="${FOTO.chat}"></canvas>${hueco(FOTO.chat)}</div>` +
+    `<div class="chat" style="left:120px;top:70px;width:${c.w * c.k + 24}px">${caja("cuadrada")}` +
     `<p><span>${esc(tx("eGano"))} ${esc(GANA.join(" "))}</span><small>19:43</small></p></div>` +
-    // La historia: la foto a todo el ancho, y arriba y abajo el mismo fondo de la foto, como lo arma la aplicación.
-    `<div class="historia" style="left:900px;top:40px;width:460px;height:818px">` +
-    `<div class="foto-caja" style="left:0;top:${(798 - hh) / 2}px;width:${hw}px;height:${hh}px"><canvas class="foto-c" data-k="${FOTO.historia}"></canvas>${hueco(FOTO.historia)}</div></div>`,
+    `<div class="historia" style="left:980px;top:49px;width:460px;height:${Math.round(v.h * v.k) + 20}px">${caja("vertical")}</div>`,
   ];
 }
 
@@ -207,10 +216,10 @@ export function poner(caja: CajaDeEscena, dato: Dato | null): void {
     const nombre = e.dataset.lugar as NombreDeLugar, f = Number(e.dataset.escala) || 1, L0 = LUGARES[nombre];
     const L = { ancho: L0.ancho * f, alto: Math.min(L0.alto * f, Number(e.dataset.tope) || Infinity) };
     const fir = e.nextElementSibling instanceof HTMLElement && e.nextElementSibling.classList.contains("firma") ? e.nextElementSibling : null;
-    // En la foto el logo lo dibuja foto.ts: el hueco queda solo mientras no hay logo.
-    if (conFoto && nombre === "foto") {
+    // En las fotos el logo lo dibuja foto.ts: el hueco se va recién cuando la foto con el logo ya se pintó (`pintarFotos`).
+    if (conFoto) {
       e.className = "lg hueco";
-      e.hidden = !!dato;
+      if (!dato) e.hidden = false;
       const m = optico(L, 1.74);
       Object.assign(e.style, { width: `${m.w}px`, height: `${m.h}px`, borderRadius: `${Math.min(m.w, m.h) * 0.12}px` });
       e.innerHTML = HUECO;
@@ -248,12 +257,14 @@ export function poner(caja: CajaDeEscena, dato: Dato | null): void {
 const HUECO = '<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 3-3 5 5"/><circle cx="15.5" cy="9" r="1.6"/></svg>';
 
 /**
- * La foto de verdad, dibujada por foto.ts con datos de ejemplo y el logo que se está editando. Se dibuja una vez por
- * dibujo del archivo y se reusa en el chat, en la historia y en todas las cajas que la muestran. Baja recién al mirarla.
+ * Las fotos de verdad, dibujadas por foto.ts con datos de ejemplo y el logo que se está editando. Se dibujan una vez por
+ * dibujo del archivo y se reusan en todas las cajas que las muestran. Bajan recién al mirarlas. Sin logo, un lienzo vacío
+ * guarda su lugar, y ahí va el hueco de la escena.
  * Mientras se edita llega siempre el mismo lienzo, redibujado: lo guardado vale para su versión (`versionDe`), y la foto se
  * arma con una copia del momento, así nada que se dibuje después la cambia a la mitad.
  */
-const FOTOS = new WeakMap<object, { v: number; p: Promise<HTMLCanvasElement | null> }>();
+type Fotos = Record<Forma, HTMLCanvasElement>;
+const FOTOS = new WeakMap<object, { v: number; p: Promise<Fotos | null> }>();
 const SIN_LOGO = {};
 function copia(c: HTMLCanvasElement): HTMLCanvasElement {
   const d = document.createElement("canvas");
@@ -264,18 +275,22 @@ function copia(c: HTMLCanvasElement): HTMLCanvasElement {
   x.drawImage(c, 0, 0);
   return d;
 }
-export function fotoDe(fuente: HTMLCanvasElement | null): Promise<HTMLCanvasElement | null> {
+function logoVacio(): HTMLCanvasElement {
+  const d = document.createElement("canvas");
+  d.width = 100 * DEL_HUECO;
+  d.height = 100;
+  return d;
+}
+export function fotoDe(fuente: HTMLCanvasElement | null): Promise<Fotos | null> {
   const clave = fuente ?? SIN_LOGO, v = fuente ? versionDe(fuente) : 0;
   const ya = FOTOS.get(clave);
   if (ya && ya.v === v) return ya.p;
-  const logo = fuente ? copia(fuente) : null;
-  const p = (async (): Promise<HTMLCanvasElement | null> => {
+  const logo = fuente ? copia(fuente) : logoVacio();
+  const p = (async (): Promise<Fotos | null> => {
     try {
-      const [{ dibujarFoto }, { fotoDeSorteo }] = await Promise.all([import("./foto"), import("./compartir")]);
-      const lang = getLang();
-      // Con un logo de mentira para que la foto lleve el Hecho con Tinkazo de verdad: el dibujo usa el lienzo que llega.
-      const f = fotoDeSorteo(lang, { enlace: "", ganadores: [GANA.join(" ")], total: 25, premio: tx("ePremio"), fecha: 1797638400, ...(logo ? { logo: { t: "image/png", b: "" } } : {}) }, "https://tinkazo.app/4k7m2q9");
-      return await dibujarFoto({ ...f, ...(logo ? { logoLienzo: logo } : {}) });
+      const [{ fotosDeMuestra }, { fotoDeSorteo }] = await Promise.all([import("./foto"), import("./compartir")]);
+      const f = fotoDeSorteo(getLang(), { enlace: "", ganadores: [GANA.join(" ")], total: 25, premio: tx("ePremio"), fecha: 1797638400 });
+      return await fotosDeMuestra(f, logo, "https://tinkazo.app");
     } catch {
       return null;
     }
@@ -292,7 +307,8 @@ async function pintarFotos(caja: CajaDeEscena, fuente: HTMLCanvasElement | null)
   const f = await fotoDe(fuente);
   if (!f || caja._fuente !== fuente || caja._fv !== v || caja._fk !== e) return;
   for (const c of caja.querySelectorAll<HTMLCanvasElement>(".foto-c")) {
-    const k = Number(c.dataset.k) || 0.5, w = Math.max(1, Math.round(FOTO.w * k * e)), h = Math.max(1, Math.round(FOTO.h * k * e));
+    const forma: Forma = c.dataset.forma === "vertical" ? "vertical" : "cuadrada", de = FOTOS_DE_LA_ESCENA[forma];
+    const w = Math.max(1, Math.round(de.w * de.k * e)), h = Math.max(1, Math.round(de.h * de.k * e));
     if (c.width !== w || c.height !== h) {
       c.width = w;
       c.height = h;
@@ -300,11 +316,10 @@ async function pintarFotos(caja: CajaDeEscena, fuente: HTMLCanvasElement | null)
     const x = c.getContext("2d");
     if (!x) continue;
     x.imageSmoothingQuality = "high";
-    x.drawImage(f, 0, 0, w, h);
+    x.drawImage(f[forma], 0, 0, w, h);
+    const hueco = c.parentElement?.querySelector<HTMLElement>(".lg");
+    if (hueco) hueco.hidden = !!fuente;
   }
-  // La historia toma el fondo de la foto arriba y abajo: la pantalla parada queda llena, sin un negro vacío.
-  const hist = caja.querySelector<HTMLElement>(".historia"), px = f.getContext("2d")?.getImageData(f.width >> 1, 24, 1, 1).data;
-  if (hist && px) hist.style.background = `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
 }
 
 /**

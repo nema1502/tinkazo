@@ -325,6 +325,19 @@ describe("el comprobante de una lista que no es de personas, igual que siempre",
     expect((abrirSorteo.mock.calls[0]?.[0] as { ganadores: string[] }).ganadores).toEqual(["Carla"]);
   });
 
+  it("un Amigo secreto no se comparte desde acá: el enlace cuenta quién le regala a quién. Un sorteo que se le parece, sí", async () => {
+    const { renderResult } = await montar();
+    const names = ["Ana", "Beto", "Carla", "Nora"];
+    const boton = (): string => (document.getElementById("btn-compartir") as HTMLElement).style.display;
+    renderResult({ names, prize: "Amigo secreto" } as never, revision(names, [2, 0, 3, 1]), "Amigo secreto", { fromChain: false });
+    expect(boton()).toBe("none");
+    // Con el mismo nombre y un solo ganador es un sorteo común.
+    renderResult({ names, prize: "Amigo secreto" } as never, revision(names, [2]), "Amigo secreto", { fromChain: false });
+    expect(boton()).toBe("");
+    renderResult({ names, prize: "Turnos" } as never, revision(names, [2, 0, 3, 1]), "Turnos", { fromChain: false });
+    expect(boton()).toBe("");
+  });
+
   it("una lista mezclada de líneas y nombres: la línea es su lugar y el nombre sigue siendo el nombre", async () => {
     const { renderResult } = await montar();
     const mezcla = [lineas[0] as string, "Ana", lineas[1] as string];

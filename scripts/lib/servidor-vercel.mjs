@@ -57,12 +57,17 @@ async function archivoDe(dist, ruta) {
 /**
  * Las redirecciones de `vercel.json`, una por cada ruta que nombran: `{ estado, destino }` por ruta. Como en Vercel, van antes
  * de buscar el archivo, `permanent: false` contesta 307 y lo que va después del `?` pasa al destino. Se entiende solo lo que
- * usa este `vercel.json`: una parte con nombre que trae su lista (`/:pagina(precios|juegos)`) y que el destino repite. Lo
- * demás lanza un error, para que nadie confíe en una regla que esta lectura no entiende.
+ * usa este `vercel.json`: una parte con nombre que trae su lista (`/:pagina(precios|juegos)`) y que el destino repite, o un
+ * archivo que cambió de nombre (`/og-verificar.jpg`), con su `statusCode`. Lo demás lanza un error, para que nadie confíe en
+ * una regla que esta lectura no entiende.
  */
 export function redireccionesDe(vercel) {
   const salida = new Map();
   for (const r of vercel.redirects ?? []) {
+    if (/^\/[a-z0-9-]+\.[a-z0-9]+$/.test(r.source) && r.statusCode >= 301 && r.statusCode <= 308 && !r.has && !r.missing) {
+      if (!salida.has(r.source)) salida.set(r.source, { estado: r.statusCode, destino: r.destination });
+      continue;
+    }
     const m = /^\/:([A-Za-z0-9_]+)\(([a-z0-9-]+(?:\|[a-z0-9-]+)*)\)$/.exec(r.source);
     if (!m || r.has || r.missing || r.statusCode !== undefined) throw new Error(`vercel.json: esta lectura no entiende la redirección de ${r.source}`);
     for (const valor of m[2].split("|")) {

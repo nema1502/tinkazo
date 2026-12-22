@@ -244,9 +244,9 @@ La lectura del contrato para buscar el sello de un intento (`selloDelIntento`, e
 
 **La capa de juegos.** `overlay.ts` expone un `Stage` con el lienzo, el azar sembrado con `beacon.randomness`, los chips con avatar, los subtítulos del estadio y el desmontaje idempotente. Un juego nuevo pide `mount()` y recibe todo eso; si devuelve `null` es porque corre en modo `?instant=1` y hay que cerrar el sorteo de una.
 
-**La figura de cada persona.** `src/personajes/` dibuja un busto de bloques que sale del nombre, con brazos que saludan y festejan. Por ahora lo usan el viaje en micro (`?espera=micro`) y los dibujos del blog. La regla de la clave, los tamaños, las poses y lo que no se puede cambiar una vez publicado están en [docs/personajes.md](personajes.md).
+**La figura de cada persona.** `src/personajes/` dibuja un busto de bloques que sale del nombre, con brazos que saludan y festejan. Lo usan el viaje en micro (`?espera=micro`), los dibujos del blog y la foto que se comparte, que lo baja recién al compartir. La regla de la clave, los tamaños, las poses y lo que no se puede cambiar una vez publicado están en [docs/personajes.md](personajes.md).
 
-**El dibujo de cada premio.** `src/premios-vivos/` tiene los dibujos de los premios, el catálogo y qué dibujo le toca a lo que se escribe. Por ahora lo usa solo el viaje en micro (`?espera=micro`), y el dibujo no entra en lo que se sella ni en el comprobante. Cómo se suma uno está en [docs/premios-vivos.md](premios-vivos.md).
+**El dibujo de cada premio.** `src/premios-vivos/` tiene los dibujos de los premios, el catálogo y qué dibujo le toca a lo que se escribe. Lo usan el viaje en micro (`?espera=micro`) y la foto que se comparte, que lo baja recién al compartir, y el dibujo no entra en lo que se sella ni en el comprobante. Cómo se suma uno está en [docs/premios-vivos.md](premios-vivos.md).
 
 **El blog.** `src/blog/` arma `/blog` y `/en/blog`, y por cada archivo de `blog/` dos páginas, una por idioma y cada una con su dirección, con la cabecera y el pie de las páginas de lectura. Una entrada nueva es un archivo nuevo, sin tocar código. Cómo se escribe está en [docs/blog.md](blog.md).
 

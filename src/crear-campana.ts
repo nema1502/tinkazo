@@ -21,7 +21,6 @@ import { anotarseSinBilleteraActivo } from "./campana/persona-bandera";
 import { campanasConGoogleActivo } from "./campana/con-google-bandera";
 import { UNIDADES_POR_DOLAR } from "./campana/crear/constantes";
 import { depsDelEvento, pedidoDeModo } from "./campana/crear/modo";
-import { esCompu } from "./campana/crear/tarjeta";
 import { eventoDelBuild } from "./stellar/evento-config";
 import { network } from "./stellar/config";
 
@@ -42,8 +41,9 @@ function almacenLocal(): Storage | null {
   }
 }
 
-/** Baja un archivo: un enlace con descarga que se suelta enseguida. */
-function bajarArchivo(nombre: string, archivo: Blob): void {
+/** Baja un texto como archivo: un enlace con descarga que se suelta enseguida. */
+function bajarTexto(nombre: string, contenido: string): void {
+  const archivo = new Blob([contenido], { type: nombre.endsWith(".txt") ? "text/plain" : "application/json" });
   const direccion = URL.createObjectURL(archivo);
   const enlace = document.createElement("a");
   enlace.href = direccion;
@@ -52,11 +52,6 @@ function bajarArchivo(nombre: string, archivo: Blob): void {
   enlace.click();
   enlace.remove();
   window.setTimeout(() => URL.revokeObjectURL(direccion), 10_000);
-}
-
-/** Baja un texto como archivo. */
-function bajarTexto(nombre: string, contenido: string): void {
-  bajarArchivo(nombre, new Blob([contenido], { type: nombre.endsWith(".txt") ? "text/plain" : "application/json" }));
 }
 
 /** Compartir con la hoja del sistema, solo si el navegador sabe compartir archivos. */
@@ -109,17 +104,14 @@ function depsReales(): DepsDelCreador {
     validar: (campana, ahora) => import("./sala/validar-campana").then((m) => m.validarCampanaParaElFirmador(campana, ahora)),
     descargar: bajarTexto,
     compartir: compartirConElSistema(),
-    // La tarjeta para compartir la campaña en redes: el dibujo se baja recién al llegar al último paso. En una compu (puntero
-    // fino y sin pantalla táctil) se baja directo, y en el celular se comparte.
-    tarjeta: {
-      dibujar: (datos) =>
-        import("./campana/tarjeta-para-compartir").then((m) => m.tarjetaPng(datos)).catch(() => null),
-      bajar: bajarArchivo,
-      enLaCompu: () =>
-        esCompu({
-          punteroFino: typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches,
-          toques: navigator.maxTouchPoints ?? 0,
-        }),
+    // La foto para anunciarla y la pantalla de compartir: las dos se bajan recién cuando hacen falta.
+    foto: {
+      dibujar: (datos, forma) =>
+        import("./campana/foto-de-campana").then((m) => m.fotoDeCampanaPng(datos, forma)).catch(() => null),
+      abrir: async ({ titulo, alAbrir, ...listo }) =>
+        (await import("./ui/pantalla-compartir")).abrirPantallaDeCompartir({ titulo, ...(alAbrir ? { alAbrir } : {}), preparar: () => Promise.resolve(listo) }, getLang()),
+      // Traída antes del toque: la hoja del celular tiene que salir enseguida, y sin esto esperaría a que baje la pantalla.
+      precargar: () => void import("./ui/pantalla-compartir").catch(() => undefined),
     },
     costo: costoDelRetiroTexto,
     // Activar solo se ofrece con lo que cobra Tinkazo configurado: es el mismo cobro que después pide el panel. Sin eso, la

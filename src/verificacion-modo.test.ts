@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { anclaDe, type Ancla } from "./protocol/verificacion";
 import deployments from "./stellar/deployments.json";
-import { detalleDeLaRed, rotuloDelModo } from "./verificacion-modo";
+import { detalleDeLaRed, rotuloDelModo, rotuloDelVeredicto } from "./verificacion-modo";
 
 /**
  * El modo que dice la verificación arriba de las comprobaciones. "Oficial" avala: solo puede decirlo un contrato de la
@@ -51,6 +51,22 @@ describe("rotuloDelModo", () => {
     const b = anclaDe({ net: "mainnet", contract: vigente, id: "12" });
     expect(b.tipo).not.toBe("oficial");
     expect(rotuloDelModo(b, "mainnet", "#12", true, t).texto).not.toContain("Oficial");
+  });
+});
+
+describe("rotuloDelVeredicto", () => {
+  it("un sorteo de Prueba lo dice arriba del titular, en cualquier color, con la marca naranja", () => {
+    for (const rotulo of ["Cuadra todo", "La cuenta cierra", "Algo no cuadra"]) {
+      expect(rotuloDelVeredicto(oficial("testnet"), rotulo, true, t)).toEqual({ texto: `Prueba, ${rotulo}`, marca: true });
+    }
+  });
+
+  it("uno Oficial, uno de un contrato ajeno, uno sin sello y el que todavía no se leyó quedan como vienen", () => {
+    for (const a of [oficial("mainnet"), ajeno, { tipo: "libre" } as Ancla, null]) expect(rotuloDelVeredicto(a, "Cuadra todo", true, t)).toEqual({ texto: "Cuadra todo", marca: false });
+  });
+
+  it("sin modo Oficial todo es de Prueba y no hay qué distinguir", () => {
+    expect(rotuloDelVeredicto(oficial("testnet"), "Cuadra todo", false, t)).toEqual({ texto: "Cuadra todo", marca: false });
   });
 });
 

@@ -6,15 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS_CAMPANA } from "./campana/textos";
 import { TEXTOS_CREAR_CAMPANA } from "./campana/textos-crear";
 
-const h = vi.hoisted(() => ({ activa: true, lang: "es" as "es" | "en", cambiarIdioma: null as null | (() => void) }));
+const h = vi.hoisted(() => ({ activa: true, lang: "es" as "es" | "en", cambiarIdioma: null as null | (() => void), png: null as Blob | null }));
 
 vi.mock("./pagina", () => ({}));
 vi.mock("./version-nueva", () => ({}));
 vi.mock("./campana/campana.css", () => ({}));
 vi.mock("./campana/crear.css", () => ({}));
 vi.mock("./campana/bandera", () => ({ campanasActivo: () => h.activa }));
-// El dibujo de la tarjeta se baja al llegar al último paso: acá no hay lienzo, y no hace falta.
-vi.mock("./campana/tarjeta-para-compartir", () => ({ tarjetaPng: async () => null }));
+// El dibujo de la foto se baja al llegar al último paso: acá no hay lienzo, y no hace falta.
+vi.mock("./campana/foto-de-campana", () => ({ fotoDeCampanaPng: async () => h.png }));
 vi.mock("./idioma", () => {
   const palabra = (l: "es" | "en", k: string): string => TEXTOS_CREAR_CAMPANA[l][k] ?? TEXTOS_CAMPANA[l][k] ?? (k === "navMas" ? "Más" : k);
   return {
@@ -45,6 +45,7 @@ beforeEach(() => {
   h.activa = true;
   h.lang = "es";
   h.cambiarIdioma = null;
+  h.png = null;
   localStorage.clear();
 });
 
@@ -104,45 +105,37 @@ describe("crear-campana.html", () => {
   });
 });
 
-describe("el botón de la tarjeta según el aparato", () => {
-  /** El aparato de mentira: si el puntero es fino y cuántos toques admite la pantalla. */
-  function aparato(punteroFino: boolean, toques: number): void {
-    vi.stubGlobal("matchMedia", (consulta: string) => ({
-      matches: punteroFino && consulta === "(pointer: fine)",
-      media: consulta,
-      // Como una consulta de verdad: el armador escucha cuándo cambia el ancho de laptop.
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    Object.defineProperty(navigator, "maxTouchPoints", { value: toques, configurable: true });
-  }
-  const rotulo = (): string | null | undefined => document.querySelector("#ccp-tarjeta")?.textContent;
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    Reflect.deleteProperty(navigator, "maxTouchPoints");
+describe("compartir la campaña desde el último paso", () => {
+  beforeEach(() => {
+    // jsdom no trae los diálogos modales: lo justo para abrir.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
   });
 
-  it("en una compu, con puntero fino y sin pantalla táctil, el último paso ofrece Bajar tarjeta", async () => {
-    aparato(true, 0);
+  it("si la foto no sale, la pantalla lo dice y no deja mandar una línea sola", async () => {
     await abrir("?demo=1");
     document.querySelector<HTMLButtonElement>("#ccp-ir-6")?.click();
-    expect(rotulo()).toBe("Bajar tarjeta");
-  });
+    document.querySelector<HTMLButtonElement>("#ccp-foto")?.click();
+    // El diccionario de esta prueba trae solo los textos de la campaña: de los demás se ve la clave.
+    await vi.waitFor(() => expect(document.querySelector("dialog .pco-cartel")?.textContent).toBe("cmpSinFoto"), 10_000);
+    expect(document.querySelector<HTMLButtonElement>("dialog [data-mandar]")?.disabled).toBe(true);
+  }, 20_000);
 
-  it("con pantalla táctil, aunque también tenga puntero fino, ofrece Compartir tarjeta", async () => {
-    aparato(true, 10);
+  it("abre la misma pantalla de compartir que el resultado de un sorteo, sin Copiar enlace porque no hay ninguno que sirva", async () => {
+    h.png = new Blob(["png"], { type: "image/png" });
+    URL.createObjectURL = () => "blob:foto";
+    URL.revokeObjectURL = () => undefined;
+    // En la compu, el mismo toque baja la foto: jsdom no navega.
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     await abrir("?demo=1");
     document.querySelector<HTMLButtonElement>("#ccp-ir-6")?.click();
-    expect(rotulo()).toBe("Compartir tarjeta");
-  });
-
-  it("en un celular ofrece Compartir tarjeta", async () => {
-    aparato(false, 5);
-    await abrir("?demo=1");
-    document.querySelector<HTMLButtonElement>("#ccp-ir-6")?.click();
-    expect(rotulo()).toBe("Compartir tarjeta");
-  });
+    document.querySelector<HTMLButtonElement>("#ccp-foto")?.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>("dialog [data-mandar]")?.disabled).toBe(false), 10_000);
+    const dlg = document.querySelector("dialog.cmp-dlg");
+    expect(dlg?.querySelector("h2")?.textContent).toBe("Compartir la foto");
+    expect(dlg?.querySelector<HTMLButtonElement>("[data-copiar]")?.hidden).toBe(true);
+  }, 20_000);
 });
 
 describe("el marcado de crear-campana.html", () => {

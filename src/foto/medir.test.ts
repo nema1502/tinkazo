@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { medidorDePrueba } from "./letra-de-prueba";
+import { COLOR, contraste, encajar, enElHueco, letraSobre, NOMBRE, partir, PREMIO } from "./medir";
+import { nombreBreve, nombresBreves } from "./nombres";
+
+const medir = medidorDePrueba();
+const nombre = (texto: string, w = 936, h = 500): { tam: number; renglones: string[] } => encajar(medir, texto, w, h, { tope: 250, piso: 56, maximo: 6, alto: 0.96, letra: NOMBRE });
+
+describe("la letra más grande que entra", () => {
+  it("usa los renglones que la dejan más grande, y entra de verdad", () => {
+    const c = nombre("Gabriela Flores");
+    expect(c.renglones).toEqual(["Gabriela", "Flores"]);
+    for (const r of c.renglones) expect(medir(r, NOMBRE) * c.tam).toBeLessThanOrEqual(936);
+    expect(c.tam * 0.96 * 2).toBeLessThanOrEqual(500);
+    // Un píxel más y ya no entra.
+    expect(Math.max(...c.renglones.map((r) => medir(r, NOMBRE) * (c.tam + 1)), (c.tam + 1) * 0.96 * 2 * (936 / 500))).toBeGreaterThan(936);
+  });
+
+  it("no baja un renglón por poca cosa: queda un apellido solo abajo", () => {
+    // Con poco alto, en un renglón y en dos la letra queda casi igual.
+    expect(nombre("Ana Paz", 936, 250).renglones).toEqual(["Ana Paz"]);
+  });
+
+  it("ningún renglón termina en una palabra que se lee con la que sigue, si la letra no baja mucho", () => {
+    expect(nombre("Nora de la Cruz del Río").renglones.every((r) => !/ (de|la|del)$/.test(r))).toBe(true);
+    expect(partir(medir, "Una canasta familiar con vino, quesos y un vale de la tienda", 936, 60, PREMIO).every((r) => !/ (con|y|un|de|la)$/.test(r))).toBe(true);
+  });
+
+  it("una palabra que no entra con la letra más chica se parte con guion, y lo que entra no se parte nunca", () => {
+    const c = nombre("Pneumonoultramicroscopicsilicovolcanoconiosis Ana");
+    expect(c.tam).toBeGreaterThanOrEqual(56);
+    expect(c.renglones.join(" ").replace(/- /g, "")).toBe("Pneumonoultramicroscopicsilicovolcanoconiosis Ana");
+    expect(nombre("Maximiliana Villavicencio").renglones).toEqual(["Maximiliana", "Villavicencio"]);
+  });
+
+  it("una palabra que hay que partir no separa lo que se lee como una sola letra: un emoji compuesto, una letra con su tilde", () => {
+    const familia = "👨‍👩‍👧";
+    const c = nombre(familia.repeat(30), 500);
+    expect(c.renglones.length).toBeGreaterThan(1);
+    for (const r of c.renglones) expect(r.replace(/-$/, "")).toMatch(new RegExp(`^(?:${familia})+$`, "u"));
+    // La tilde suelta (una letra y su marca aparte) queda con su letra.
+    const conMarca = "á".repeat(60);
+    for (const r of nombre(conMarca, 500).renglones) expect(r.replace(/-$/, "")).toMatch(/^(?:á)+$/u);
+  });
+
+  it("si con los renglones de siempre no llega al piso, usa los que hagan falta", () => {
+    const largo = Array.from({ length: 14 }, (_, i) => `Apellido${"abcdefghijklmn"[i]}`).join(" ");
+    const c = nombre(largo, 500, 900);
+    expect(c.tam).toBeGreaterThanOrEqual(56);
+    expect(c.renglones.length).toBeGreaterThan(6);
+    expect(c.renglones.join(" ")).toBe(largo);
+  });
+
+  it("partir con la letra fija usa los menos renglones", () => {
+    expect(partir(medir, "Dos entradas al cine", 936, 44, PREMIO)).toEqual(["Dos entradas al cine"]);
+    expect(partir(medir, "", 936, 44, PREMIO)).toEqual([]);
+  });
+});
+
+describe("el color de una empresa", () => {
+  it("la letra es la que más se lee: oscura sobre un color claro, crema sobre uno oscuro", () => {
+    expect(letraSobre("#17c3b2")).toBe(COLOR.tinta);
+    expect(letraSobre("#8f1d3f")).toBe(COLOR.crema);
+    expect(contraste("#000000", "#ffffff")).toBeCloseTo(21);
+  });
+
+  it("un logo entra entero en su hueco, con su forma", () => {
+    expect(enElHueco(1, 200, 178)).toEqual({ w: 178, h: 178 });
+    expect(enElHueco(2, 200, 178)).toEqual({ w: 200, h: 100 });
+    expect(enElHueco(0.5, 200, 178)).toEqual({ w: 89, h: 178 });
+  });
+});
+
+describe("el primer nombre y el primer apellido", () => {
+  it.each([
+    ["Ana", "Ana"],
+    ["Ana Quispe", "Ana Quispe"],
+    ["Ana Quispe Mamani", "Ana Quispe"],
+    ["María José Gutiérrez", "María Gutiérrez"],
+    ["Juan Carlos Condori Choque", "Juan Condori"],
+    ["María Fernanda de los Ángeles Justiniano Peña", "María Justiniano"],
+    ["Nora de la Cruz Paz", "Nora de la Cruz"],
+    ["Beto del Río", "Beto del Río"],
+    ["  Ana   Paz  ", "Ana Paz"],
+  ])("%s da %s", (entero, breve) => {
+    expect(nombreBreve(entero)).toBe(breve);
+  });
+
+  it("dos personas que quedarían escritas igual van completas", () => {
+    expect(nombresBreves(["María José Flores", "María Elena Flores", "Juan Carlos Paz"])).toEqual(["María José Flores", "María Elena Flores", "Juan Paz"]);
+  });
+});
