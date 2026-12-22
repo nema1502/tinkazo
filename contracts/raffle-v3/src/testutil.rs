@@ -5,7 +5,7 @@ extern crate std;
 use crate::*;
 use soroban_sdk::{
     testutils::{Address as _, EnvTestConfig, Ledger as _},
-    Address, BytesN, Env, String, Vec,
+    Address, Bytes, BytesN, Env, String, Vec,
 };
 
 pub const VECTORS_V3: &str = include_str!("../../../docs/vectors-v3.json");
@@ -97,6 +97,103 @@ pub fn new_env(now: u64) -> Env {
     env
 }
 
+/// El .wasm que se subiría: el de `stellar contract build --locked`, u otro si lo nombra
+/// `TINKAZO_V3_WASM`. Sin él las pruebas que lo piden fallan.
+pub fn compiled_wasm() -> std::vec::Vec<u8> {
+    let path = std::env::var("TINKAZO_V3_WASM").unwrap_or_else(|_| {
+        std::format!(
+            "{}/target/wasm32v1-none/release/tinkazo_raffle_v3.wasm",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    });
+    std::fs::read(&path).unwrap_or_else(|e| {
+        panic!("no se pudo leer el WASM en {path} ({e}): armalo antes con `stellar contract build`")
+    })
+}
+
+/// Qué contrato corre en las pruebas de comportamiento: el Rust nativo, o el .wasm armado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Native,
+    Wasm,
+}
+
+/// Con `TINKAZO_V3_CONTRATO=wasm`, todas las pruebas de `test.rs` y los casos corren contra el
+/// .wasm que se subiría.
+pub fn kind() -> Kind {
+    match std::env::var("TINKAZO_V3_CONTRATO").as_deref() {
+        Ok("wasm") => Kind::Wasm,
+        Ok("nativo") | Err(_) => Kind::Native,
+        Ok(other) => panic!("TINKAZO_V3_CONTRATO tiene que ser nativo o wasm, y es {other}"),
+    }
+}
+
+/// La dirección de contrato con ese hash.
+pub fn contract_address(env: &Env, hash: &BytesN<32>) -> Address {
+    use soroban_sdk::{
+        xdr::{ContractId, Hash, ScAddress},
+        TryFromVal as _,
+    };
+    Address::try_from_val(env, &ScAddress::Contract(ContractId(Hash(hash.to_array())))).unwrap()
+}
+
+pub fn register_as(env: &Env, kind: Kind) -> Address {
+    // La misma dirección para los dos, así los avisos y las entradas se comparan tal cual.
+    let at = soroban_sdk::BytesN::from_array(env, &[0x33; 32]);
+    let at = contract_address(env, &at);
+    register_room(env, kind, &at, FIRST_ROOM)
+}
+
+/// Otro contrato, en una dirección cualquiera, que empieza en la sala `first_room`.
+pub fn register_other(env: &Env, first_room: u64) -> Address {
+    register_room(env, kind(), &Address::generate(env), first_room)
+}
+
+fn register_room(env: &Env, kind: Kind, at: &Address, first_room: u64) -> Address {
+    match kind {
+        Kind::Native => {
+            env.register_at(at, TinkazoRaffleV3, (first_room,));
+        }
+        Kind::Wasm => {
+            env.register_at(at, compiled_wasm().as_slice(), (first_room,));
+            // El kit registra un .wasm con una vida de un solo bloque. En la red, y en el kit
+            // con el nativo, la instancia nace con la vida mínima.
+            let least = env.ledger().get().min_persistent_entry_ttl - 1;
+            env.as_contract(at, || env.storage().instance().extend_ttl(least, least));
+        }
+    }
+    at.clone()
+}
+
+/// Un valor de la red en XDR, tal como viaja.
+pub fn raw_xdr<T: soroban_sdk::xdr::WriteXdr>(v: &T) -> std::vec::Vec<u8> {
+    v.to_xdr(soroban_sdk::xdr::Limits::none()).unwrap()
+}
+
+/// Lo que guarda un contrato en la red: la clave y el dato de cada entrada en XDR, con el
+/// bloque hasta el que vive. De la instancia queda solo su almacenamiento, que es lo que tienen
+/// en común el nativo y el .wasm.
+pub type State = std::collections::BTreeMap<std::vec::Vec<u8>, (std::vec::Vec<u8>, Option<u32>)>;
+
+pub fn state(env: &Env, contract: &Address) -> State {
+    use soroban_sdk::xdr::{LedgerEntryData, ScAddress, ScVal};
+    let mine: ScAddress = contract.into();
+    let mut out = State::new();
+    for (_, (entry, live)) in env.to_ledger_snapshot().ledger_entries {
+        if let LedgerEntryData::ContractData(d) = &entry.data {
+            if d.contract != mine || matches!(d.key, ScVal::LedgerKeyNonce(_)) {
+                continue;
+            }
+            let val = match &d.val {
+                ScVal::ContractInstance(i) => raw_xdr(&i.storage),
+                v => raw_xdr(v),
+            };
+            out.insert(raw_xdr(&d.key), (val, live));
+        }
+    }
+    out
+}
+
 /// El contrato con su organizadora, dos aparatos y una cuenta ajena.
 pub struct Fx {
     pub env: Env,
@@ -111,7 +208,7 @@ pub struct Fx {
 impl Fx {
     pub fn new() -> Fx {
         let env = new_env(T0);
-        let contract = env.register(TinkazoRaffleV3, (FIRST_ROOM,));
+        let contract = register_as(&env, kind());
         let org = Address::generate(&env);
         let phone = Address::generate(&env);
         let laptop = Address::generate(&env);
@@ -143,8 +240,14 @@ impl Fx {
         self.env.ledger().timestamp()
     }
 
+    /// El número de un evento sin la clave durable.
     pub fn id(&self) -> BytesN<32> {
-        self.c().event_id(&self.org, &self.key)
+        self.c().event_id(&self.org, &self.key, &false)
+    }
+
+    /// El del evento que se abre con la clave durable.
+    pub fn durable_id(&self) -> BytesN<32> {
+        self.c().event_id(&self.org, &self.key, &true)
     }
 
     /// Un evento de 12 horas desde ahora, sin aparatos ni banderas.
@@ -199,6 +302,21 @@ impl Fx {
         let id = self.open(setup);
         assert_eq!(self.c().seal(&self.org, &id, &1, args), R0);
         id
+    }
+
+    /// Lo que tiene que elegir la tanda 1 de `id` con la lista de 18 de la v2, `places` lugares y
+    /// el número de `R0`: la cuenta de §7.2, con la huella de ese evento.
+    pub fn chosen_r0(&self, id: &BytesN<32>, places: u32) -> Vec<u32> {
+        let env = &self.env;
+        let seed = env
+            .crypto()
+            .sha256(&Bytes::from_array(
+                env,
+                &crate::drand::compress_g1(env, &beacon_signature(env, R0)).to_array(),
+            ))
+            .into();
+        let hash = draw_hash(env, id, 1, &b32(env, V2_HASH));
+        crate::select::select(env, &seed, &hash, 18, &[], places)
     }
 
     /// Graba la tanda 1 (ronda `R0`) a la hora en que nace.

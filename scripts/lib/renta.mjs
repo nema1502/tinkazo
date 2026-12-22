@@ -3,7 +3,8 @@
  *
  * Cada entrada que el producto necesita viva paga su alquiler por separado, y si nadie la extiende se archiva. El guion vigila,
  * en cada red, la lista de `vigiladosDe`:
- *  - la instancia y el código del contrato del sorteo (los de `src/stellar/deployments.json`);
+ *  - la instancia y el código del contrato del sorteo (los de `src/stellar/deployments.json`), y los del contrato v3 cuando la
+ *    fila de la red lo tenga (`v3`, con su `contractId` y su `wasmSha256`);
  *  - la instancia y el código del verificador WebAuthn de la passkey (sin ellos ninguna cuenta de sellar firma);
  *  - el código de la cuenta de sellar, c514d35e (sin él ninguna cuenta corre).
  * La vida de las cuentas de sellar de cada persona no va acá: la mantiene el portero (`workers/patrocinio/src/llave/renta.ts`).
@@ -127,18 +128,21 @@ const HEX64 = /^[0-9a-f]{64}$/;
 
 /**
  * La lista de lo que se vigila en una red: cada entrada con su nombre, su tipo (`instancia` o `codigo`), el contrato o el hash, y
- * de quién es (`sorteo` o `passkey`). `despliegue` es la fila de la red de `deployments.json` (su `contractId` y su `wasmSha256`).
+ * de quién es (`sorteo`, `sorteo-v3` o `passkey`). `despliegue` es la fila de la red de `deployments.json` (su `contractId` y su
+ * `wasmSha256`, y los del v3 en `v3` si está desplegado).
  * Sin contrato desplegado, solo lo de la passkey. Lanza con una red desconocida o un dato con otra forma: una lista equivocada
  * vigilaría otra cosa sin avisar.
  */
 export function vigiladosDe(red, despliegue) {
   if (!Object.hasOwn(VERIFICADOR, red)) throw new Error(`red desconocida: ${red}`);
   const lista = [];
-  if (despliegue?.contractId) {
-    if (!G_O_C.test(despliegue.contractId) || !HEX64.test(despliegue.wasmSha256 ?? "")) throw new Error(`el contrato del sorteo de ${red} no tiene la forma esperada en deployments.json`);
-    lista.push({ nombre: "instancia del sorteo", de: "sorteo", tipo: "instancia", contrato: despliegue.contractId });
-    lista.push({ nombre: "código del sorteo", de: "sorteo", tipo: "codigo", hash: despliegue.wasmSha256 });
-  }
+  const sumarContrato = (fila, de, como) => {
+    if (!G_O_C.test(fila.contractId ?? "") || !HEX64.test(fila.wasmSha256 ?? "")) throw new Error(`el contrato ${como} de ${red} no tiene la forma esperada en deployments.json`);
+    lista.push({ nombre: `instancia ${como}`, de, tipo: "instancia", contrato: fila.contractId });
+    lista.push({ nombre: `código ${como}`, de, tipo: "codigo", hash: fila.wasmSha256 });
+  };
+  if (despliegue?.contractId) sumarContrato(despliegue, "sorteo", "del sorteo");
+  if (despliegue?.v3) sumarContrato(despliegue.v3, "sorteo-v3", "del sorteo v3");
   lista.push({ nombre: "instancia del verificador", de: "passkey", tipo: "instancia", contrato: VERIFICADOR[red] });
   lista.push({ nombre: "código del verificador", de: "passkey", tipo: "codigo", hash: CODIGO_DEL_VERIFICADOR });
   lista.push({ nombre: "código de la cuenta (c514d35e)", de: "passkey", tipo: "codigo", hash: CODIGO_CUENTA });
@@ -162,8 +166,8 @@ export function juzgarVigilados({ vigilados, porClave, ultimo, umbralDias, llave
     const hasta = Number(leida.vivaHasta ?? 0);
     if (!Number.isFinite(hasta) || hasta <= ultimo) return { ...v, info, estado: "archivada", dias: null, hasta: hasta || null };
     const dias = (hasta - ultimo) / LEDGERS_POR_DIA;
-    if (v.de === "sorteo" && v.tipo === "instancia") {
-      const codigo = vigilados.find((x) => x.de === "sorteo" && x.tipo === "codigo")?.hash;
+    if (v.de !== "passkey" && v.tipo === "instancia") {
+      const codigo = vigilados.find((x) => x.de === v.de && x.tipo === "codigo")?.hash;
       if (typeof leida.ejecutable !== "string") return { ...v, info, estado: "ilegible", dias, hasta };
       if (codigo && leida.ejecutable !== codigo) return { ...v, info, estado: "otro-codigo", dias, hasta };
     }

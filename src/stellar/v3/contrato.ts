@@ -8,6 +8,8 @@ import { crearRpcRed, esFalloDeRpc, rpcRed, type RpcRed } from "../rpc-red";
  *
  * La dirección sale de `deployments.json`, de `v3` adentro de la fila de cada red: nunca es el contrato vigente
  * (`contractId`) ni uno de los anteriores, así que Mis sorteos, el portero y los conteos siguen viendo solo la v2.
+ *
+ * El que la lista marca con `ensayo` no es oficial: vale solo con la página en localhost. En el sitio es como no tener ninguno.
  */
 
 export interface RedV3 {
@@ -20,9 +22,10 @@ export interface RedV3 {
 
 const CONTRATO = /^C[A-Z2-7]{55}$/;
 
-/** El contrato v3 escrito en la lista para una red, o `null` si no tiene. */
+/** El contrato v3 escrito en la lista para una red, o `null` si no tiene o si es de ensayo y la página no está en localhost. */
 function contratoEscrito(red: NetworkName): { contractId: string; passphrase: string } | null {
-  const fila = (deployments as unknown as Partial<Record<NetworkName, { networkPassphrase?: unknown; v3?: { contractId?: unknown } } | null>>)[red];
+  const fila = (deployments as unknown as Partial<Record<NetworkName, { networkPassphrase?: unknown; v3?: { contractId?: unknown; ensayo?: unknown } } | null>>)[red];
+  if (fila?.v3?.ensayo && !enLocalhost()) return null;
   const contractId = fila?.v3?.contractId;
   const passphrase = fila?.networkPassphrase;
   if (typeof contractId !== "string" || !CONTRATO.test(contractId) || typeof passphrase !== "string") return null;
@@ -32,6 +35,7 @@ function contratoEscrito(red: NetworkName): { contractId: string; passphrase: st
 const LOCALES: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const hostDeLaPagina = (): string | null => (typeof location === "undefined" ? null : location.hostname);
+const enLocalhost = (host = hostDeLaPagina()): boolean => host !== null && LOCALES.has(host);
 
 let repuesto: { clave: string; red: RedV3 } | null = null;
 
@@ -46,7 +50,7 @@ export function redDeRepuesto(
   contrato: unknown = import.meta.env.VITE_V3_CONTRATO,
   host: string | null = hostDeLaPagina(),
 ): RedV3 | null {
-  if (host === null || !LOCALES.has(host) || (!rpc && !contrato)) return null;
+  if (!enLocalhost(host) || (!rpc && !contrato)) return null;
   if (typeof rpc !== "string" || typeof contrato !== "string" || !CONTRATO.test(contrato) || !esLocal(rpc)) {
     throw new Error("v3-repuesto: el RPC local y el contrato van los dos, y el RPC tiene que estar en localhost");
   }

@@ -206,6 +206,7 @@ describe.skipIf(!BASH)(`scripts/deploy.sh con un stellar falso${BASH ? "" : ` (s
     const r = correr(["testnet", "--wasm", barra(wasm), "--ensayo"]);
     expect(r.codigo).toBe(1);
     expect(r.err).toContain("v3");
+    expect(r.err).toContain("node scripts/deploy-v3.mjs testnet");
     expect(r.llamadas).toEqual([]);
   });
 

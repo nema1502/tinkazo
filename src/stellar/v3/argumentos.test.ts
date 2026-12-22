@@ -5,7 +5,6 @@ import type { FirstSeal, OpenArgs } from "../../protocol/v3/evento";
 import { argumentosDe, operacionV3, type Llamada } from "./argumentos";
 import { escribir, escribirCampos, leer, leerCampos } from "./codigo";
 import ensayo from "./fixtures/ensayo.json";
-import escritura from "./fixtures/escritura.json";
 import { APERTURA, PRIMERA_TANDA, SELLO, nombreEnLaRed, type Tipo, type Valores } from "./forma";
 
 type Tabla = { readonly [campo: string]: Tipo };
@@ -54,15 +53,19 @@ function leerLlamada(metodo: string, args: readonly xdr.ScVal[]): Llamada {
       return { metodo, id: uno("huella", 1), args: { by: uno("cuenta", 0), batch: uno("u32", 2), ...(campos(SELLO, 3) as FirstSeal & { validUntil: bigint }) } };
     case "draw":
       return { metodo, id: uno("huella", 0), args: { batch: uno("u32", 1), signature: uno("firma", 2) } };
-    case "close":
-      return { metodo, id: uno("huella", 1), args: { by: uno("cuenta", 0), batches: uno("u32", 2), absent: uno("lineas", 3) } };
     default:
       throw new Error(`otra llamada: ${metodo}`);
   }
 }
 
+/**
+ * La muestra es de un contrato de ensayo anterior al final. Abrir, sellar y grabar piden lo mismo en los dos. El cierre no: ahora
+ * lleva además la hora de la apertura (§5.5), y va aparte.
+ */
+const IGUALES = ensayo.transacciones.filter((t) => t.metodo !== "close");
+
 describe("los argumentos del contrato v3", () => {
-  it.each(ensayo.transacciones.map((t) => [t.metodo, t.hash.slice(0, 8), t.envelopeXdr] as const))("%s da los mismos bytes que la transacción %s de la red", (metodo, _hash, sobre) => {
+  it.each(IGUALES.map((t) => [t.metodo, t.hash.slice(0, 8), t.envelopeXdr] as const))("%s da los mismos bytes que la transacción %s de la red", (metodo, _hash, sobre) => {
     const real = deLaRed(sobre);
     expect(real.metodo).toBe(metodo);
     const llamada = leerLlamada(metodo, real.args);
@@ -87,6 +90,45 @@ describe("los argumentos del contrato v3", () => {
   });
 });
 
+/**
+ * El documento no trae un cierre entero, pero sí un caso de cada uno de sus tipos: la cuenta en `event_id`, y los otros cuatro
+ * adentro de `SealArgs`.
+ */
+describe("los argumentos del cierre", () => {
+  interface SelloDelDocumento {
+    readonly value: { readonly add_hash: string; readonly valid_until: number; readonly add_count: number; readonly absent: readonly number[] };
+    readonly xdr: string;
+  }
+  const hex = (v: xdr.ScVal): string => v.toXDR("hex");
+  const cuenta = vectores.event_id[0] as { organizer: string; address_xdr: string };
+  const { value, xdr: sello } = vectores.encoding.find((c) => c.type === "SealArgs") as unknown as SelloDelDocumento;
+  /** Los bytes de un campo de ese sello, tal como están en el documento. */
+  const bytesDe = (campo: string): string => {
+    const mapa = xdr.ScVal.fromXDR(sello, "hex");
+    const fila = mapa.type === "scvMap" ? mapa.map?.find((f) => f.key.type === "scvSymbol" && f.key.sym.toString() === campo) : undefined;
+    if (!fila || !sello.includes(hex(fila.val))) throw new Error(`el documento no trae ${campo}`);
+    return hex(fila.val);
+  };
+
+  it("tienen los bytes del documento, con la hora de la apertura en el tercer lugar", () => {
+    const args = { by: cuenta.organizer, openedAt: BigInt(value.valid_until), batches: value.add_count, absent: value.absent };
+    const llamada: Llamada = { metodo: "close", id: value.add_hash, args };
+    expect(argumentosDe(llamada).map(hex)).toEqual([cuenta.address_xdr, bytesDe("add_hash"), bytesDe("valid_until"), bytesDe("add_count"), bytesDe("absent")]);
+    expect(invocacion(operacionV3(ensayo.contrato, llamada)).metodo).toBe("close");
+  });
+
+  it("sin esa hora, son los del cierre que entró en el contrato de ensayo", () => {
+    const real = deLaRed(ensayo.transacciones.find((t) => t.metodo === "close")?.envelopeXdr ?? "").args;
+    const [by, id, batches, absent] = real as [xdr.ScVal, xdr.ScVal, xdr.ScVal, xdr.ScVal];
+    const llamada: Llamada = {
+      metodo: "close",
+      id: leer("huella", id) ?? "",
+      args: { by: leer("cuenta", by) ?? "", openedAt: 1n, batches: leer("u32", batches) ?? -1, absent: leer("lineas", absent) ?? [-1] },
+    };
+    expect(argumentosDe(llamada).filter((_, i) => i !== 2).map(b64)).toEqual(real.map(b64));
+  });
+});
+
 /** Un caso escrito con los nombres de la red y los números de 64 bits como número o texto. */
 interface Caso {
   readonly type: string;
@@ -99,14 +141,13 @@ const SUELTOS: { readonly [tipo: string]: Tipo } = { ListLock: "listaAnunciada",
 /** El valor del caso como lo tiene la aplicación. */
 function delCaso(tipo: Tipo, valor: unknown): unknown {
   if (tipo === "u64") return BigInt(valor as number | string);
-  if (tipo === "firma") return valor === undefined ? null : Uint8Array.from(Buffer.from(valor as string, "hex"));
+  if (tipo === "firma?") return valor === undefined ? null : Uint8Array.from(Buffer.from(valor as string, "hex"));
   if (tipo === "cuando" && "at" in (valor as object)) return { at: BigInt((valor as { at: number | string }).at) };
   return valor;
 }
 
 describe("cada tipo se escribe como lo escribe el contrato", () => {
-  // Los del documento, cuando los trae. Si no, los de la muestra.
-  const casos = (vectores as unknown as { encoding?: readonly Caso[] }).encoding ?? (escritura.casos as readonly Caso[]);
+  const casos = vectores.encoding as unknown as readonly Caso[];
 
   it("están los seis tipos", () => {
     expect(new Set(casos.map((c) => c.type))).toEqual(new Set([...Object.keys(TABLAS), ...Object.keys(SUELTOS)]));
@@ -142,7 +183,11 @@ describe("cada tipo se escribe como lo escribe el contrato", () => {
     ];
     for (const [campo, valor] of malos) expect(con(campo, valor), campo).toThrow(new RegExp(`^${nombreEnLaRed(campo)}: `));
     expect(() => escribir("firma", new Uint8Array(48))).toThrow(RangeError);
+    for (const mala of ["ab".repeat(47), "AB".repeat(48)]) expect(() => escribir("firmaComprimida", mala)).toThrow(RangeError);
     expect(() => escribir("u64", -1n)).toThrow(RangeError);
+    // Sin valor va solo donde el contrato lo deja: la firma del sello anterior, y no la de una grabación.
+    expect(escribir("firma?", null).type).toBe("scvVoid");
+    expect(() => escribir("firma", null)).toThrow(/falta un campo/);
   });
 
   it("lo que vino con otra forma es desconocido, nunca un valor a medias", () => {
@@ -151,6 +196,7 @@ describe("cada tipo se escribe como lo escribe el contrato", () => {
       ["u32", scvString("3")],
       ["lineas", scvVec([scvU32(1), scvString("2")])],
       ["huella", scvBytes(new Uint8Array(31))],
+      ["firmaComprimida", scvBytes(new Uint8Array(96))],
       ["lineasJuntas", scvBytes(new Uint8Array(5))],
       ["listaAnunciada", scvVec([scvSymbol("Announced")])],
       ["vuelta", scvVec([scvSymbol("Otra")])],
@@ -160,7 +206,16 @@ describe("cada tipo se escribe como lo escribe el contrato", () => {
     ];
     for (const [tipo, valor] of raros) expect(leer(tipo, valor), tipo).toBeUndefined();
     expect(leer("lineas", scvVec([]))).toEqual([]);
-    expect(leer("lineas", xdr.ScVal.scvVoid())).toBeNull();
     expect(leerCampos(APERTURA, scvU32(1))).toBeNull();
+  });
+
+  it("un vacío es `null` solo donde el contrato declara un `Option`, y en el resto es desconocido", () => {
+    const vacio = xdr.ScVal.scvVoid();
+    expect([leer("lineas?", vacio), leer("lineas", vacio)]).toEqual([null, undefined]);
+    // Con valor, los dos leen lo mismo, y lo que no se entiende es desconocido también en un `Option`.
+    const dos = xdr.ScVal.scvVec([xdr.ScVal.scvU32(2)]);
+    expect([leer("lineas?", dos), leer("lineas", dos), leer("lineas?", xdr.ScVal.scvU32(2))]).toEqual([[2], [2], undefined]);
+    // La lista sin anunciar es su variante, no un vacío (§9.5).
+    expect([leer("listaAnunciada", escribir("listaAnunciada", null)), leer("listaAnunciada", vacio)]).toEqual([null, undefined]);
   });
 });

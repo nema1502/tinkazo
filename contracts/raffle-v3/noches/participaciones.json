@@ -1,0 +1,15 @@
+[
+  {
+   "name": "participaciones",
+   "list": [[1,7],"Nora Rojas (1/3)","Nora Rojas (2/3)","Nora Rojas (3/3)",[8,15]],
+   "steps": [
+   {"expect":{"first":{"commitment":"95dd1c955f05bc583064bf4dfb7d28fa0f0979f1457db7b236f3b1e58ee2bf81","count":18,"eligible":18,"ok":true,"round":32254977},"ok":true,"room":171},"open":{"devices":["GCXSAAI4C7RL24GURUWHNRBZB7BINKSVK6XVMTCOM76KNLFE6DNIYK4A"],"ends_at":1789611465,"first":{"absent":[],"add_count":18,"add_hash":"95dd1c955f05bc583064bf4dfb7d28fa0f0979f1457db7b236f3b1e58ee2bf81","alternates":0,"meta":"","pool":"remaining","prizes":1,"program":"16fb8d1b71a2191ac655c56f7ce751024258e41d6565702a89d89b87e5cd48c5","retire":[],"when":{"now":30}},"flags":0,"key":"44b6a2390fba58b12e24b3c919af79ba4a540ad774b76dfe134a46608d5101bc","list_lock":null,"max_batches":0,"meta":"Noche de sorteos","not_before":0,"organizer":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","tail_days":7,"terms":"0000000000000000000000000000000000000000000000000000000000000000","time":1789568265,"valid_until":1789568505}},
+   {"draw":{"batch":1,"round":32254977,"time":1789568295},"expect":{"ok":true,"selected":[8]}},
+   {"expect":{"commitment":"95dd1c955f05bc583064bf4dfb7d28fa0f0979f1457db7b236f3b1e58ee2bf81","count":18,"eligible":15,"ok":true,"round":32255827},"seal":{"absent":[],"add_count":0,"add_hash":"0000000000000000000000000000000000000000000000000000000000000000","alternates":0,"batch":2,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","meta":"","pool":"remaining","prizes":1,"program":"16fb8d1b71a2191ac655c56f7ce751024258e41d6565702a89d89b87e5cd48c5","retire":[7,9],"time":1789570815,"valid_until":1789571055,"when":{"now":30}}},
+   {"draw":{"batch":2,"round":32255827,"time":1789570845},"expect":{"ok":true,"selected":[4]}},
+   {"close":{"absent":[],"batches":2,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","opened_at":1789568265,"time":1789570845},"expect":{"ok":true}}
+   ],
+   "notices": ["opened","sealed:1","drawn:1","sealed:2","drawn:2","closed"],
+   "final": {"batches":[{"batch":1,"owners":[8],"used":[8]},{"batch":2,"owners":[4],"used":[4]}],"closed":true,"retired":[7,9],"won":[4,8]}
+  }
+]

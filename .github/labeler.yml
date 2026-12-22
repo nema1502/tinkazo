@@ -66,6 +66,8 @@ zona:dirección:
               - 'docs/vectors.json'
               - 'docs/protocolo-v3.md'
               - 'docs/vectors-v3.json'
+              - 'docs/vectors-v3-azar.jsonl'
+              - 'docs/firmas-v3.json'
               - 'src/ui/freeze*.ts'
               - 'src/ui/espera*.ts'
               - 'src/ui/sello-seguro*.ts'

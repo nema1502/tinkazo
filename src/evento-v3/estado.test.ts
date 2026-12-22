@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventId } from "../protocol/v3";
-import { AHORA, CUENTA, eventoDePrueba, planear, sellar, sortear } from "./ayuda-de-pruebas";
+import { AHORA, CONTRATO, CUENTA, eventoDePrueba, planear, sellar, sortear } from "./ayuda-de-pruebas";
 import {
   conPedido,
   deshacerNoEsta,
@@ -14,11 +14,13 @@ import {
   ponerOtraVuelta,
   ponerPrograma,
   premiosQueFaltan,
+  programaDe,
   quienesPueden,
   resultadoDe,
   salioElNumero,
   seCerro,
   seGrabo,
+  seLeyoLaApertura,
   seMostro,
   sumarPremio,
   tandaSellada,
@@ -33,10 +35,13 @@ const saleBeto = (elegidas: readonly number[]): boolean => elegidas[0] === 1;
 
 describe("un evento nuevo", () => {
   it("nace con una clave y un secreto al azar, distintos cada vez", () => {
-    const [a, b] = [eventoDePrueba([]), eventoDePrueba([])];
+    const nuevo = (): EventoV3 => nuevoEvento({ red: "testnet", cuenta: CUENTA, contrato: CONTRATO, ahora: AHORA });
+    const [a, b] = [nuevo(), nuevo()];
     for (const e of [a, b]) for (const x of [e.clave, e.secreto]) expect(x).toMatch(/^[0-9a-f]{64}$/);
     expect(new Set([a.clave, a.secreto, b.clave, b.secreto]).size).toBe(4);
-    expect(numeroDelEvento(a)).toBe(eventId(CUENTA, a.clave));
+    // El de una clave común: con la misma clave, el durable es otro.
+    expect(numeroDelEvento(a)).toBe(eventId(CUENTA, a.clave, false));
+    expect(numeroDelEvento(a)).not.toBe(eventId(CUENTA, a.clave, true));
   });
 
   it("acepta la clave y el secreto que ya tenía otro aparato", () => {
@@ -142,15 +147,29 @@ describe("mientras un sello está en camino", () => {
 });
 
 describe("la apertura", () => {
-  it("guarda la sala y el plazo del pedido, y las tandas siguientes no los cambian", () => {
+  it("guarda la sala, la hora que dio el contrato y el plazo del pedido, y las tandas siguientes no los cambian", () => {
     const e = conLista(["Bici", "Taza"]);
     const plan = planear(e, { premios: [2] });
     const pedido = conPedido(e, { tipo: "abrir", tanda: 1, horaLimite: 5, terminaA: 900, plan });
-    const abierto = tandaSellada(pedido, plan, { hash: "h", sobre: "xdr", bloque: 7, hora: 100, ronda: 33_000_001n, sala: 10_007n });
-    expect(abierto.apertura).toEqual({ hash: "h", sobre: "xdr", bloque: 7, hora: 100, sala: "10007", terminaA: 900 });
+    const abierto = tandaSellada(pedido, plan, { hash: "h", sobre: "xdr", bloque: 7, hora: 100, ronda: 33_000_001n, sala: 100_007n, abiertoA: 99n });
+    expect(abierto.apertura).toEqual({ hash: "h", sobre: "xdr", bloque: 7, hora: 100, sala: "100007", abiertoA: "99", terminaA: 900 });
     expect(abierto.tandas[0]).toMatchObject({ ronda: "33000001", sello: { hash: "h", sobre: "xdr", bloque: 7, hora: 100 } });
     const otra = sortear(salioElNumero(abierto, 1, "11".repeat(32)), { premios: [1] });
     expect(otra.apertura).toEqual(abierto.apertura);
+  });
+
+  it("lo que no se supo al abrir se completa con el evento leído de la red, y lo que ya estaba no cambia", () => {
+    const e = conLista(["Bici", "Taza"]);
+    // La respuesta se perdió: se sabe que entró, y nada más.
+    const abierto = tandaSellada(e, planear(e, { premios: [2] }), { hash: "h", hora: 100, ronda: 33_000_001n, terminaA: 900 });
+    expect(abierto.apertura).toEqual({ hash: "h", hora: 100, terminaA: 900 });
+    const leido = seLeyoLaApertura(abierto, { sala: 100_007n, abiertoA: 99n });
+    expect(leido.apertura).toEqual({ hash: "h", hora: 100, terminaA: 900, sala: "100007", abiertoA: "99" });
+    expect({ ...leido, apertura: null }).toEqual({ ...abierto, apertura: null });
+    // El mismo evento si no hay nada que sumar: leer de nuevo no hace guardar de nuevo.
+    expect(seLeyoLaApertura(leido, { sala: 5n, abiertoA: 5n })).toBe(leido);
+    expect(seLeyoLaApertura(abierto, { sala: undefined, abiertoA: undefined })).toBe(abierto);
+    expect(seLeyoLaApertura(e, { sala: 5n, abiertoA: 5n })).toBe(e);
   });
 
   it("sin un plazo que sirva no se anota: con cero, la noche no dejaría sellar más", () => {
@@ -244,20 +263,32 @@ describe("los premios del programa", () => {
   });
 
   it("se suma uno a mitad de la noche con el número que sigue, y ordenar no cambia los números", () => {
-    const e = sumarPremio(sortear(conLista(["Bici", "Taza"]), { premios: [2] }), " Polera  azul ", true);
+    const e = sumarPremio(sortear(conLista(["Bici", "Taza"]), { premios: [2] }), " Polera  azul ", "es", true);
     expect(e.programa[2]).toEqual({ numero: 3, texto: "Polera azul", aparte: true });
-    const otro = ponerPrograma(e, [...e.programa].reverse());
+    const otro = ponerPrograma(e, [...e.programa].reverse(), "es");
     expect(otro.programa.map((p) => etiquetaDelPremio(otro, p.numero))).toEqual(["3. Polera azul", "2. Taza", "1. Bici"]);
   });
 
   it("un premio sellado no se puede sacar ni cambiar de nombre", () => {
     const e = sortear(conLista(["Bici", "Taza"]), { premios: [2] });
-    expect(ponerPrograma(e, [{ numero: 1, texto: "Moto" }]).programa).toEqual([
+    expect(ponerPrograma(e, [{ numero: 1, texto: "Moto" }], "es").programa).toEqual([
       { numero: 2, texto: "Taza" },
       { numero: 1, texto: "Moto" },
     ]);
-    expect(ponerPrograma(e, [{ numero: 2, texto: "Vaso" }]).programa).toEqual([{ numero: 2, texto: "Taza" }]);
-    expect(() => ponerPrograma(e, [{ numero: 1, texto: "a" }, { numero: 1, texto: "b" }])).toThrow(RangeError);
+    expect(ponerPrograma(e, [{ numero: 2, texto: "Vaso" }], "es").programa).toEqual([{ numero: 2, texto: "Taza" }]);
+    expect(() => ponerPrograma(e, [{ numero: 1, texto: "a" }, { numero: 1, texto: "b" }], "es")).toThrow(RangeError);
+  });
+
+  it("uno sin texto lleva el nombre del idioma con que se armó el programa, y no cambia si después se cambia de idioma", () => {
+    const e = leerCuadro({ ...eventoDePrueba([]), programa: programaDe(["", "Mug"], "en") }, cuadro(...NOMBRES)).evento;
+    const conOtro = sumarPremio(e, " ", "es");
+    expect(conOtro.programa.map((p) => p.texto)).toEqual(["Prize", "Mug", "Premio"]);
+    expect(ponerPrograma(conOtro, conOtro.programa, "es").programa).toEqual(conOtro.programa);
+    expect(planear(conOtro, { premios: [1, 3] }).etiquetas).toEqual(["1. Prize", "3. Premio"]);
+    // Si se borra el texto de uno que lo tenía, pasa a llamarse igual que los que no lo tuvieron nunca.
+    expect(ponerPrograma(e, [{ numero: 2, texto: "" }], "en").programa).toEqual([{ numero: 2, texto: "Prize" }]);
+    // Aunque el programa llegue sin texto, la etiqueta no va vacía.
+    expect(etiquetaDelPremio({ ...e, programa: [{ numero: 7, texto: "" }] }, 7)).toBe("7. Premio");
   });
 
   it("otra vuelta con todos se anuncia antes de abrir y después no cambia", () => {

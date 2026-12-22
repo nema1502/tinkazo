@@ -2,7 +2,7 @@ import { Address, xdr } from "@stellar/stellar-sdk";
 import { MAX_BATCHES } from "../../protocol/v3/constantes";
 import { escribir, leerCampos, type EstructuraLeida, type Leidos } from "./codigo";
 import { pedirRpc, type RedV3 } from "./contrato";
-import { CLAVES, EVENTO, TANDA, type CamposDeTanda, type CamposDelEvento } from "./forma";
+import { APERTURA_HECHA, CLAVES, EVENTO, TANDA, type CamposDeAperturaHecha, type CamposDeTanda, type CamposDelEvento } from "./forma";
 
 /**
  * Lo que el contrato v3 guarda de un evento, leído del estado de la red.
@@ -26,6 +26,9 @@ export type TandaV3 = Leidos<CamposDeTanda> & {
   readonly otros: EstructuraLeida["otros"];
   readonly viveHasta: number | undefined;
 };
+
+/** Lo que contestó `open`. Lo que no vino es desconocido, como en las demás lecturas. */
+export type AperturaHechaV3 = Leidos<CamposDeAperturaHecha> & { readonly otros: EstructuraLeida["otros"] };
 
 export interface LecturaDeEvento {
   readonly bloque: number;
@@ -78,28 +81,42 @@ function tandaDe(batch: number, entrada: Entrada): TandaV3 {
   return { ...(campos as Leidos<CamposDeTanda>), batch, otros, viveHasta: entrada.viveHasta };
 }
 
-/** El evento con todas sus tandas, en un solo pedido: lo que se ve es de un mismo bloque. */
-export async function leerEvento(red: RedV3, id: string): Promise<LecturaDeEvento> {
+/**
+ * El evento y las tandas que se pidan, en un solo pedido: lo que se ve es de un mismo bloque. Una tanda es del evento con la
+ * regla de `get_batch` (§9.4): sin el evento no hay ninguna, y una que él no selló es vieja, de otra apertura de la misma clave.
+ */
+async function leerJuntos(red: RedV3, id: string, cuales: readonly number[]): Promise<LecturaDeEvento> {
   const delEvento = claveDeEvento(red.contractId, id);
-  const deTandas = Array.from({ length: MAX_BATCHES }, (_, i) => claveDeTanda(red.contractId, id, i + 1));
-  const { bloque, entradas } = await leerEntradas(red, [delEvento, ...deTandas]);
+  const deTandas = cuales.map((batch) => ({ batch, llave: claveDeTanda(red.contractId, id, batch) }));
+  const { bloque, entradas } = await leerEntradas(red, [delEvento, ...deTandas.map((t) => t.llave)]);
   const suya = entradas.get(delEvento);
-  let evento: EventoV3 | null = null;
-  if (suya) {
-    const { campos, otros } = abrirEntrada(EVENTO, suya);
-    evento = { ...(campos as Leidos<CamposDelEvento>), otros, viveHasta: suya.viveHasta };
-  }
-  const tandas = deTandas.flatMap((k, i) => {
-    const entrada = entradas.get(k);
-    return entrada ? [tandaDe(i + 1, entrada)] : [];
+  if (!suya) return { bloque, evento: null, tandas: [] };
+  const { campos, otros } = abrirEntrada(EVENTO, suya);
+  const evento: EventoV3 = { ...(campos as Leidos<CamposDelEvento>), otros, viveHasta: suya.viveHasta };
+  // Si no se sabe cuántas selló, van las que están: desconocido no es cero.
+  const selladas = evento.batches ?? MAX_BATCHES;
+  const tandas = deTandas.flatMap(({ batch, llave }) => {
+    const entrada = entradas.get(llave);
+    return entrada && batch <= selladas ? [tandaDe(batch, entrada)] : [];
   });
   return { bloque, evento, tandas };
 }
 
+/** El evento con todas sus tandas. */
+export const leerEvento = (red: RedV3, id: string): Promise<LecturaDeEvento> =>
+  leerJuntos(red, id, Array.from({ length: MAX_BATCHES }, (_, i) => i + 1));
+
 /** Una sola tanda. */
 export async function leerTanda(red: RedV3, id: string, batch: number): Promise<{ readonly bloque: number; readonly tanda: TandaV3 | null }> {
-  const k = claveDeTanda(red.contractId, id, batch);
-  const { bloque, entradas } = await leerEntradas(red, [k]);
-  const entrada = entradas.get(k);
-  return { bloque, tanda: entrada ? tandaDe(batch, entrada) : null };
+  const { bloque, tandas } = await leerJuntos(red, id, [batch]);
+  return { bloque, tanda: tandas[0] ?? null };
+}
+
+/**
+ * Lo que devolvió `open`, sacado del resultado de su transacción, o `null` si no es una estructura. De acá o del evento sale la
+ * hora de la apertura (`openedAt`) que pide el cierre. Lo que da una simulación no sirve: es de otro bloque (§3).
+ */
+export function leerAperturaHecha(valor: xdr.ScVal): AperturaHechaV3 | null {
+  const leida = leerCampos(APERTURA_HECHA, valor);
+  return leida && { ...(leida.campos as Leidos<CamposDeAperturaHecha>), otros: leida.otros };
 }

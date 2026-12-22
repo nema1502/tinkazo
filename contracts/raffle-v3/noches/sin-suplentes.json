@@ -1,0 +1,16 @@
+[
+  {
+   "name": "sin-suplentes",
+   "list": [[1,18]],
+   "steps": [
+   {"expect":{"first":{"commitment":"a1a56e19efe90472b518760090aecdf49b2a3554063ae9da8273134c843e53a5","count":18,"eligible":18,"ok":true,"round":32254977},"ok":true,"room":171},"open":{"devices":["GCXSAAI4C7RL24GURUWHNRBZB7BINKSVK6XVMTCOM76KNLFE6DNIYK4A"],"ends_at":1789611465,"first":{"absent":[],"add_count":18,"add_hash":"a1a56e19efe90472b518760090aecdf49b2a3554063ae9da8273134c843e53a5","alternates":1,"meta":"","pool":"remaining","prizes":2,"program":"6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4","retire":[],"when":{"now":30}},"flags":0,"key":"605ed6b73a5961ef49f74dca781d1fc5ec44a64d5dffc280e03f5786c914fe12","list_lock":null,"max_batches":0,"meta":"Noche de sorteos","not_before":0,"organizer":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","tail_days":7,"terms":"0000000000000000000000000000000000000000000000000000000000000000","time":1789568265,"valid_until":1789568505}},
+   {"draw":{"batch":1,"round":32254977,"time":1789568295},"expect":{"ok":true,"selected":[14,5,4]}},
+   {"expect":{"code":19,"error":"BadDeclaration"},"seal":{"absent":[2,0],"add_count":0,"add_hash":"0000000000000000000000000000000000000000000000000000000000000000","alternates":1,"batch":2,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","meta":"","pool":"remaining","prizes":1,"program":"16fb8d1b71a2191ac655c56f7ce751024258e41d6565702a89d89b87e5cd48c5","retire":[],"time":1789570815,"valid_until":1789571055,"when":{"now":30}}},
+   {"expect":{"commitment":"a1a56e19efe90472b518760090aecdf49b2a3554063ae9da8273134c843e53a5","count":18,"eligible":15,"ok":true,"round":32255827},"seal":{"absent":[0,2],"add_count":0,"add_hash":"0000000000000000000000000000000000000000000000000000000000000000","alternates":1,"batch":2,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","meta":"","pool":"remaining","prizes":1,"program":"16fb8d1b71a2191ac655c56f7ce751024258e41d6565702a89d89b87e5cd48c5","retire":[],"time":1789570815,"valid_until":1789571055,"when":{"now":30}}},
+   {"draw":{"batch":2,"round":32255827,"time":1789570845},"expect":{"ok":true,"selected":[12,10]}},
+   {"close":{"absent":[],"batches":2,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","opened_at":1789568265,"time":1789570845},"expect":{"ok":true}}
+   ],
+   "notices": ["opened","sealed:1","drawn:1","sealed:2","drawn:2","closed"],
+   "final": {"batches":[{"batch":1,"owners":[null,5],"used":[14,5,4]},{"batch":2,"owners":[12],"used":[12]}],"closed":true,"retired":[],"won":[4,5,12,14]}
+  }
+]

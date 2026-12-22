@@ -3,8 +3,8 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import vectores from "../../docs/vectors-v3.json";
 import { EventV3, FLAG_EVERYONE_ROUNDS, participationProblems, programHash, roundTimeOf } from "../protocol/v3";
 import { AHORA, eventoDePrueba, huellaDeMentira, planear, sellar, sortear } from "./ayuda-de-pruebas";
-import { conPedido, leerCuadro, noEsta, salioElNumero, seCerro, tandaSellada, type EventoV3 } from "./estado";
-import { dentroDelPlazo, planDeApertura, planDeEsteEvento, planDeLaTanda, planDelCierre, suplentesPara, textoQueEntra, type PedidoDeTanda, type PlanDeLaTanda } from "./plan";
+import { conPedido, leerCuadro, noEsta, salioElNumero, seCerro, seLeyoLaApertura, tandaSellada, type Apertura, type EventoV3 } from "./estado";
+import { dentroDelPlazo, planDeApertura, planDeEsteEvento, planDeLaTanda, planDelCierre, textoQueEntra, type PedidoDeTanda, type PlanDeLaTanda } from "./plan";
 
 const personas = (n: number, desde = 1): string[] => Array.from({ length: n }, (_, i) => `Persona ${desde + i}`);
 const conLista = (premios: string[], nombres: string[], otraVuelta = false): EventoV3 => leerCuadro(eventoDePrueba(premios, otraVuelta), nombres.join("\n")).evento;
@@ -13,20 +13,6 @@ const frenoDe = (e: EventoV3, p: PedidoDeTanda): string | null => {
   const r = planDeLaTanda(e, p);
   return r.ok ? null : r.freno;
 };
-
-describe("cuántos suplentes", () => {
-  const con = (premios: number, mas: Partial<Parameters<typeof suplentesPara>[0]> = {}): number =>
-    suplentesPara({ premios, esElMayor: false, conParticipaciones: false, entran: 40, ...mas });
-  it("dos con varios premios, uno en un premio solo, ninguno en el mayor", () => {
-    expect([con(6), con(1), con(1, { esElMayor: true })]).toEqual([2, 1, 0]);
-  });
-  it("con participaciones, tantos como los premios más dos", () => {
-    expect([con(5, { conParticipaciones: true }), con(1, { conParticipaciones: true })]).toEqual([7, 3]);
-  });
-  it("nunca más que quienes quedan", () => {
-    expect([con(3, { entran: 4 }), con(3, { entran: 3 }), con(1, { entran: 2 }), con(299, { entran: 2000 }), con(300, { entran: 2000 })]).toEqual([1, 0, 1, 1, 0]);
-  });
-});
 
 describe("el plan de una tanda", () => {
   it("la primera lleva la lista entera", () => {
@@ -91,6 +77,23 @@ describe("el plan de una tanda", () => {
     const plan = planear(e, { premios: [1], conTodos: true });
     expect(plan.afuera).toEqual([0]);
     expect(plan.sello.pool).toBe("everyone");
+  });
+
+  it("en otra vuelta con todos, quien no estaba no vuelve por el mismo premio con ninguna de sus líneas, y por otro sí", () => {
+    // Ana gana el vaso con una de sus tres. En la vuelta con todos le toca la bici, y ya se fue.
+    let e = sortear(conLista(["Bici", "Taza", "Vaso"], ["Ana (1/3)", "Ana (2/3)", "Ana (3/3)", "Beto", "Nora", "Luz"], true), { premios: [3], suplentes: 0 }, (x) => x[0] === 1);
+    e = noEsta(sortear(e, { premios: [1], conTodos: true }, (x) => x[0] === 1), 0) as EventoV3;
+    const deNuevo = planear(e, { premios: [1], conTodos: true });
+    expect(deNuevo).toMatchObject({ etiquetas: ["1. Bici"], suplentes: 0, ausencias: [0], afuera: [0, 1, 2], entran: { lineas: 3, personas: 3 } });
+    expect(deNuevo.retiran).toEqual([{ linea: 1, nombre: "Ana (2/3)", motivo: "no-estaba" }]);
+    expect(planear(e, { premios: [2], conTodos: true })).toMatchObject({ retiran: [], afuera: [0, 2] });
+    // En una tanda normal ya estaba afuera, y un retiro de más saldría en amarillo en la página.
+    expect(planear(e, { premios: [1] })).toMatchObject({ retiran: [], afuera: [0, 1, 2] });
+  });
+
+  it("a quien le tocaron dos en la misma tanda sí estaba: por el que dejó puede volver a salir en la vuelta con todos", () => {
+    const e = sortear(conLista(["Bici", "Taza"], ["Ana (1/2)", "Ana (2/2)", "Beto", "Nora"], true), { premios: [1, 2], suplentes: 0 }, (x) => x.join() === "0,1");
+    expect(planear(e, { premios: [2], conTodos: true })).toMatchObject({ ausencias: [1], retiran: [], afuera: [], entran: { lineas: 4, personas: 3 } });
   });
 
   it("quien ganó y después se fue se retira solo si puede haber otra vuelta con todos", () => {
@@ -218,13 +221,24 @@ describe("abrir y cerrar", () => {
     const abierto = sellar(e, planear(e, { premios: [1] }));
     expect([43_200, 43_201].map((s) => dentroDelPlazo(abierto, AHORA / 1000 + s))).toEqual([true, false]);
   });
-  it("el cierre lleva las ausencias de la última tanda, si las hay", () => {
+  it("el cierre lleva la hora de la apertura, cuántas tandas hubo y las ausencias de la última, si las hay", () => {
     const e = sortear(conLista(["Bici", "Taza"], personas(6)), { premios: [2] });
-    expect(planDelCierre(e)).toEqual({ ok: true, cierre: { batches: 1, absent: [] } });
+    const openedAt = BigInt(AHORA / 1000);
+    expect(planDelCierre(e)).toEqual({ ok: true, cierre: { openedAt, batches: 1, absent: [] } });
     const falto = noEsta(e, 0) as EventoV3;
-    expect(planDelCierre(falto)).toEqual({ ok: true, cierre: { batches: 1, absent: [0] } });
+    expect(planDelCierre(falto)).toEqual({ ok: true, cierre: { openedAt, batches: 1, absent: [0] } });
     expect(planDelCierre(seCerro(falto, [0], { hash: "c" }))).toEqual({ ok: false, freno: "cerrado" });
     expect(planDelCierre(eventoDePrueba([]))).toEqual({ ok: false, freno: "cerrado" });
+  });
+  it("sin la hora que dio el contrato no se cierra: se lee de la red, y ninguna otra hora la reemplaza", () => {
+    const e = sortear(conLista(["Bici", "Taza"], personas(6)), { premios: [2] });
+    const { abiertoA: _hora, ...sinHora } = e.apertura as Apertura;
+    const sinLeer: EventoV3 = { ...e, apertura: { ...sinHora, hora: AHORA / 1000 } };
+    expect(planDelCierre(sinLeer)).toEqual({ ok: false, freno: "falta-la-hora" });
+    // Solo frena el cierre: la noche sigue.
+    expect(frenoDe(sinLeer, pide([1]))).toBeNull();
+    const leido = seLeyoLaApertura(sinLeer, { abiertoA: 1_797_811_207n });
+    expect(planDelCierre(leido)).toEqual({ ok: true, cierre: { openedAt: 1_797_811_207n, batches: 1, absent: [] } });
   });
 });
 
@@ -241,7 +255,7 @@ describe("con números de drand de verdad", () => {
       const cuando = { time, validUntil: time + 240n };
       const r = i === 0 ? red.open({ ...planDeApertura(e, Number(time)), ...cuando, first: plan.sello }) : red.seal({ ...plan.sello, ...cuando, batch: i + 1, by: e.cuenta });
       expect(r).toMatchObject({ ok: true });
-      e = tandaSellada(e, plan, { hash: `s${i}`, ronda: red.batches[i]?.round ?? 0n, terminaA: 1 });
+      e = tandaSellada(e, plan, { hash: `s${i}`, ronda: red.batches[i]?.round ?? 0n, terminaA: 1, ...("openedAt" in r ? { sala: r.room, abiertoA: r.openedAt } : {}) });
       const grabada = red.draw({ batch: i + 1, time: time + 40n, signature: hexToBytes(b.signature_uncompressed) });
       e = salioElNumero(e, i + 1, b.randomness, b.signature);
       expect(grabada).toMatchObject({ ok: true, selected: e.tandas[i]?.elegidas });

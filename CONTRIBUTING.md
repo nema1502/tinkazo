@@ -67,7 +67,7 @@ Según lo que tocaste:
 - Lo que se ve: `node scripts/audit-ui.mjs` contra el sitio construido.
 - Un juego: la batería de ese juego, explicada en [docs/juegos.md](docs/juegos.md).
 - El contrato: `cargo test --workspace`.
-- El protocolo: el sitio y el contrato tienen que pasar los mismos vectores de [docs/vectors.json](docs/vectors.json), y los códigos de error del contrato no se renumeran nunca. La v3 ([docs/protocolo-v3.md](docs/protocolo-v3.md)) tiene los suyos, [docs/vectors-v3.json](docs/vectors-v3.json), que la referencia pasa y el contrato v3 va a tener que pasar.
+- El protocolo: el sitio y el contrato tienen que pasar los mismos vectores de [docs/vectors.json](docs/vectors.json), y los códigos de error del contrato no se renumeran nunca. La v3 ([docs/protocolo-v3.md](docs/protocolo-v3.md)) tiene los suyos, [docs/vectors-v3.json](docs/vectors-v3.json), que pasan la referencia y el contrato v3 (`contracts/raffle-v3`).
 
 ## La revisión automática
 

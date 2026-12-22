@@ -1,0 +1,17 @@
+[
+  {
+   "name": "sigue-el-celular",
+   "list": [[1,30]],
+   "steps": [
+   {"expect":{"first":{"commitment":"165f660385ce2d20f0593e8e95ed462411fcaf55caa860f918e4ecff25b39257","count":30,"eligible":30,"ok":true,"round":32254977},"ok":true,"room":171},"open":{"devices":["GCXSAAI4C7RL24GURUWHNRBZB7BINKSVK6XVMTCOM76KNLFE6DNIYK4A"],"ends_at":1789611465,"first":{"absent":[],"add_count":30,"add_hash":"165f660385ce2d20f0593e8e95ed462411fcaf55caa860f918e4ecff25b39257","alternates":2,"meta":"","pool":"remaining","prizes":2,"program":"6b3c1891fc98d727cef735e56fff082bce6444a08fb634af3f4df36a93a367a4","retire":[],"when":{"now":30}},"flags":0,"key":"4dc32cdcf6302d3e58ca8bfcbad26bcfe38fb0630f3476a320d586c9b44ab750","list_lock":null,"max_batches":0,"meta":"Noche de sorteos","not_before":0,"organizer":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","tail_days":7,"terms":"0000000000000000000000000000000000000000000000000000000000000000","time":1789568265,"valid_until":1789568505}},
+   {"draw":{"batch":1,"round":32254977,"time":1789568295},"expect":{"ok":true,"selected":[3,25,17,6]}},
+   {"expect":{"code":11,"error":"NotOperator"},"seal":{"absent":[0],"add_count":0,"add_hash":"0000000000000000000000000000000000000000000000000000000000000000","alternates":1,"batch":2,"by":"GBO4ND5UQ6OPBMBMNG3SHMFNIGKZQFDFUWW7AO4ATB6ORLESY6VXOMUD","meta":"","pool":"remaining","prizes":1,"program":"16fb8d1b71a2191ac655c56f7ce751024258e41d6565702a89d89b87e5cd48c5","retire":[],"time":1789570815,"valid_until":1789571055,"when":{"now":30}}},
+   {"expect":{"commitment":"165f660385ce2d20f0593e8e95ed462411fcaf55caa860f918e4ecff25b39257","count":30,"eligible":27,"ok":true,"round":32255827},"seal":{"absent":[0],"add_count":0,"add_hash":"0000000000000000000000000000000000000000000000000000000000000000","alternates":1,"batch":2,"by":"GCXSAAI4C7RL24GURUWHNRBZB7BINKSVK6XVMTCOM76KNLFE6DNIYK4A","meta":"","pool":"remaining","prizes":1,"program":"16fb8d1b71a2191ac655c56f7ce751024258e41d6565702a89d89b87e5cd48c5","retire":[],"time":1789570815,"valid_until":1789571055,"when":{"now":30}}},
+   {"expect":{"code":13,"error":"WrongBatch"},"seal":{"absent":[0],"add_count":0,"add_hash":"0000000000000000000000000000000000000000000000000000000000000000","alternates":1,"batch":2,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","meta":"","pool":"remaining","prizes":1,"program":"16fb8d1b71a2191ac655c56f7ce751024258e41d6565702a89d89b87e5cd48c5","retire":[],"time":1789570815,"valid_until":1789571055,"when":{"now":30}}},
+   {"draw":{"batch":2,"round":32255827,"time":1789570845},"expect":{"ok":true,"selected":[4,6]}},
+   {"close":{"absent":[0],"batches":2,"by":"GCXSAAI4C7RL24GURUWHNRBZB7BINKSVK6XVMTCOM76KNLFE6DNIYK4A","opened_at":1789568265,"time":1789570845},"expect":{"ok":true}}
+   ],
+   "notices": ["opened","sealed:1","drawn:1","sealed:2","drawn:2","closed"],
+   "final": {"batches":[{"batch":1,"owners":[17,25],"used":[3,25,17]},{"batch":2,"owners":[6],"used":[4,6]}],"closed":true,"retired":[],"won":[3,4,6,17,25]}
+  }
+]

@@ -202,45 +202,64 @@ git diff scripts/vigilar-red.base.json                         # solo los parám
 git add scripts/vigilar-red.base.json && git commit            # paso 4
 ```
 
+**Lo que esto le puede hacer al contrato v3**, que no se cambia después de subido:
+
+- **[CAP-57](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0057.md)**, en borrador. Tal como está escrito, una llamada que declara para leer una entrada que no existe falla. Toda apertura común del v3 lee la marca durable de su número, que no existe. Si avanza, quien arma la apertura declara esa llave como de escritura, y nada cambia en el contrato. Se mira antes de cada protocolo nuevo.
+- **El tiempo de bloque** (`ledger_target_close_time_milliseconds`, en `scp_timing`). La vida de un evento se pide contando 2,5 segundos por bloque. Si baja, en los eventos abiertos con un plazo de más de una semana se estiran desde afuera el evento y sus tandas, los nuevos van con la cola más larga (§5.4 de la especificación), y se corrige `LEDGERS_POR_DIA` en `scripts/lib/renta.mjs`.
+- **Las entradas congeladas** (`frozen_ledger_keys`). Si aparece la instancia o el código del v3, ninguna llamada entra, y se avisa en el sitio. Lo ya sorteado se comprueba igual.
+
 **Latido.** Si el detector mismo calla (el cron se saltea o GitHub desactiva el workflow) no llega ningún correo: por eso el último paso de `vigilar-red.yml` hace `curl` a la dirección del secreto `HEALTHCHECK_URL`, también cuando la corrida falla; sin el secreto no hace nada.
 En healthchecks.io el chequeo va con período de 30 minutos y gracia de 90, para que mande un correo si pasan 2 horas sin latido; el secreto se carga con `gh secret set HEALTHCHECK_URL --repo nema1502/tinkazo` (el chequeo lo crea quien dirige el proyecto).
 
 ## El contrato v3, medido y sin desplegar
 
-`contracts/raffle-v3` (`tinkazo-raffle-v3`, protocolo `tinkazo-v3`) sigue [protocolo-v3.md](protocolo-v3.md): eventos con tandas a pedido, la lista que solo crece, quienes ganaron afuera, suplentes y cierre. Convive con el contrato v2, que no cambia. **Todavía no está desplegado en ninguna red**: subirlo a la red de prueba es el paso siguiente (#711).
+`contracts/raffle-v3` (`tinkazo-raffle-v3`, protocolo `tinkazo-v3`) sigue [protocolo-v3.md](protocolo-v3.md): eventos con tandas a pedido, la lista que solo crece, quienes ganaron afuera, suplentes, cierre y un azar propio en cada sorteo. Convive con el contrato v2, que no cambia. **Todavía no hay uno oficial en ninguna red**: subirlo a la red de prueba es el paso siguiente (#730).
 
-**El kit.** El v3 se compila con soroban-sdk 30.1.0 y stellar-cli 30.1.0, los del protocolo 30 que corre la red principal desde el 23 de noviembre de 2026 (la documentación de Stellar pide Rust 1.91 o más, y el repositorio fija 1.98.1). Va en su propio espacio de trabajo, con su `Cargo.lock`: el de la raíz sigue con el kit 27 del contrato v2, que da el mismo `.wasm` que antes. Con el kit 30 el `.wasm` solo se arma con `stellar contract build` del CLI 30 o más nuevo: un `cargo build` para `wasm32v1-none` se frena en el kit. Ese `.wasm`, optimizado por el CLI, pesa 33.551 bytes (sha256 `865953740ec6c19c91d4d4cda6209528697500e4e2e706e819045f2bd6f58866`, del commit que lo midió). Es el que se subiría, pero su huella se fija recién con el release que lo despliegue, que todavía no existe para el v3. La CI lo arma en cada pedido, frena si pasa del tope de código de la red (131.072 bytes) y corre todas las pruebas del v3 con él.
+**El de ensayo.** El 21 de diciembre de 2026 se subió a la red de prueba uno con un código anterior al final, para probar la aplicación: `CA6XX3CDLAF7TISSTQ3CKKEE3RIPI46XOH7UJIZFWCRC5RHVNR56Y3GB`, con el sha256 `865953740ec6c19c91d4d4cda6209528697500e4e2e706e819045f2bd6f58866`. **No es oficial:** no está en la tabla de arriba ni en la de la especificación (§13.1), y nada de lo que se selló en él se comprueba como si lo fuera. En `src/stellar/deployments.json` lleva `"ensayo": true`, y con esa marca la aplicación lo usa solo si la página está en localhost: en el sitio es como si esa red no tuviera un v3. El guion lo saca de la lista cuando registra el de verdad.
 
-**Dónde guarda.** El evento y sus tandas van en almacenamiento temporal, que paga la mitad de renta y se borra solo al vencer. Todas las entradas de un evento viven hasta la mayor entre `ends_at` y la hora de la última ronda, más `tail_days`, contando un bloque cada 2,5 segundos (la mitad de los 5 de hoy) y sin pasar del máximo de la red. La marca de la clave durable va en persistente: archivada no se puede volver a crear, solo restaurar, así que la clave queda usada para siempre, y se lee con `durable_key_used`. El contador de salas va en la instancia. El porqué está en el comentario de arriba de `src/lib.rs`.
+**El kit.** El v3 se compila con soroban-sdk 30.1.0 y stellar-cli 30.1.0, los del protocolo 30 que corre la red principal desde el 23 de noviembre de 2026 (la documentación de Stellar pide Rust 1.91 o más, y el repositorio fija 1.98.1). Va en su propio espacio de trabajo, con su `Cargo.lock`: el de la raíz sigue con el kit 27 del contrato v2, que da el mismo `.wasm` que antes. Con el kit 30 el `.wasm` solo se arma con `stellar contract build` del CLI 30 o más nuevo: un `cargo build` para `wasm32v1-none` se frena en el kit. Ese `.wasm`, optimizado por el CLI, pesa 35.510 bytes (sha256 `25cd531c8d20533a738fa06a038496f91961cdeb55ad3b6291ff4a828d528687`, armado en Linux con el CLI 30.1.0, igual en dos máquinas aparte). **La huella que se despliega es otra, la del release:** `release.yml` lo arma con `--meta source_repo=github:nema1502/tinkazo`, que va adentro del `.wasm` y es lo que deja encontrar su atestación. Con esa opción son 35.559 bytes y el sha256 es `ecc47b4ace4ccba33fdfc103802e8a81110345ec8726186cf144fce103aa1e99`, también igual en las dos. Es la única que el guion acepta, está escrita en `scripts/lib/huella-v3.mjs`, y la CI la vuelve a sacar en cada pedido (`node scripts/comprobar-v3.mjs`). Cambia con cualquier cambio del código, también de los comentarios de tres barras de un tipo o de una función, que van adentro de la interfaz, y con la versión del kit, del CLI o de Rust. La CI lo arma en cada pedido, frena si pasa del tope de código de la red (131.072 bytes) y corre todas las pruebas del v3 con él.
 
-**La instancia y el código los estira `extend`**, como en la v2: no pide permiso y los lleva a 120 días cuando les quedan menos de 60, con la misma vara que los eventos (un bloque cada 2,5 segundos), así que con la red de hoy los lleva al máximo, 3.110.400 bloques. Ninguna llamada de un evento lo hace, así que quien abre o sella nunca paga por sorpresa la renta del código, que es la partida cara. Como el contrato no se cambia nunca, alguien tiene que llamar a `extend` antes de que les queden 60 días. Antes de la red principal hay que sumar la instancia y el código del v3 a lo que vigila `pnpm check:renta`. Si igual vencen, la simulación de la llamada siguiente los restaura y esa llamada paga la restauración.
+**Dónde guarda.** El evento y sus tandas van en almacenamiento temporal, que paga la mitad de renta y se borra solo al vencer. Cada entrada de un evento vive al menos hasta la mayor entre `ends_at` y la hora de la última ronda, más `tail_days`, mientras los bloques tarden 2,5 segundos o más (hoy tardan 5) y sin pasar del máximo de la red. No todas vencen juntas: la vida solo se estira, y la última tanda puede vencer antes que su evento (§5.5). La marca de la clave durable va en persistente: archivada no se puede volver a crear, solo restaurar, así que la clave queda usada para siempre, y se lee con `durable_key_used`. El contador de salas va en la instancia. El porqué está en el comentario de arriba de `src/lib.rs`.
 
-**Quién cierra** está en §5.5 de la especificación: hasta `ends_at`, quien organiza o un aparato. Después, cualquiera, pero una cuenta ajena recién media hora después de que nació el número de la última tanda (`CLOSE_GRACE`, 1.800 segundos), para que quien organiza pueda declarar sus ausencias. Quien cierra firma siempre, así que el aviso `closed` nombra a quien de verdad cerró.
+**La instancia y el código los estira `extend`**, como en la v2: no pide permiso y los lleva a 120 días cuando les quedan menos de 60, con la misma vara que los eventos (un bloque cada 2,5 segundos): 2.073.600 y 4.147.200 bloques. Con los bloques de hoy, de 5 segundos, el umbral son 120 días de verdad y lo pedido no entra en el máximo de la red, así que `extend` los lleva siempre a ese máximo, 3.110.400 bloques, unos 180 días. Lo único que cambia es que la renta se paga antes. Ninguna llamada de un evento lo hace, así que quien abre o sella nunca paga por sorpresa la renta del código, que es la partida cara. Como el contrato no se cambia nunca, alguien tiene que llamar a `extend` cada tanto: `pnpm check:renta` avisa cuando quedan menos de 60 días, y vigila la instancia y el código del v3 desde que la fila de su red en `src/stellar/deployments.json` los tenga (`"v3": { "contractId": …, "wasmSha256": … }`). Si igual vencen, la simulación de la llamada siguiente los restaura y esa llamada paga la restauración.
+
+**Quién cierra** está en §5.5 de la especificación: hasta `ends_at`, quien organiza o un aparato. Después, cualquiera, pero una cuenta ajena recién media hora después de que nació el número de la última tanda (`CLOSE_GRACE`, 1.800 segundos), para que quien organiza pueda declarar sus ausencias. Quien cierra firma siempre, así que el aviso `closed` nombra a quien de verdad cerró. El cierre no lleva hora límite: dice cuántas tandas había, y uno viejo falla si después se selló otra. También lleva la hora de la apertura que cierra, así que no sirve para otra apertura de la misma clave.
 
 **Los límites de la red principal**, leídos el 3 de diciembre de 2026 en el protocolo 30 (documentación de Stellar, «Resource Limits & Fees»): 400.000.000 instrucciones, 41.943.040 bytes de memoria, 400 entradas en la huella, 200 entradas y 132.096 bytes escritos, y 16.384 bytes de avisos y resultado por transacción. Una entrada temporal nace con al menos 17.280 bloques (un día; en la de prueba, 720), una persistente con 2.073.600 (120 días; en la de prueba, 120.960) y ninguna pasa de 3.110.400.
 
 **Lo medido**, con el `.wasm` de `stellar contract build` en la máquina virtual de Soroban del entorno de pruebas del kit 30 y las vidas de la red principal (`test_cost.rs`, `peor_caso`). Las instrucciones son las de la llamada entera, con la verificación de la firma. La comisión es la estimación del kit, en stroops, con una renta por KB que el mismo kit fija por encima de la de la red: sirve para comparar, no como precio.
 
-| Llamada | Instrucciones | % del límite | Memoria (bytes) | Escritos (bytes) | Avisos (bytes) | Entrada mayor (bytes) | Comisión estimada |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `open` con la tanda 1: 5 aparatos, textos de 160 bytes, clave durable y 300 lugares | 2.759.301 | 0,7 % | 1.328.407 | 1.868 | 1.668 | 996 | 11.509.717 |
-| `seal` de la tanda 64: graba la 63 con su firma (300 lugares, 424 afuera), 299 ausencias, nombres nuevos y 1.024 afuera justos | 45.561.697 | 11,4 % | 2.346.171 | 7.328 | 5.816 | 3.892 | 21.770.968 |
-| `seal` con 1.022 retiros, lo más que entra | 12.499.466 | 3,1 % | 1.933.363 | 5.684 | 8.956 | 5.088 | 24.032.454 |
-| `seal` con 16.512 retiros, más de lo que cabe en una transacción (falla con `LimitExceeded`) | 122.185.404 | 30,5 % | 11.258.784 | 0 | 0 | 996 | 91.156 |
-| `seal` con 1.022 retiros que además graba la tanda anterior de 300 lugares: los dos avisos más grandes juntos | 48.624.061 | 12,2 % | 2.637.400 | 8.524 | 11.600 | 5.088 | 36.503.208 |
-| `seal` que graba la anterior con los lugares justos (300 de 300) y trae 16.512 retiros: la llamada más cara que puede fallar | 223.109.526 | 55,8 % | 12.800.859 | 0 | 0 | 996 | 161.803 |
-| `draw` con 300 lugares y 724 afuera (724 + 300 = 1.024) | 38.082.259 | 9,5 % | 1.955.767 | 2.840 | 2.644 | 2.708 | 12.472.127 |
-| `draw` con los lugares justos: 300 lugares, 300 que pueden salir y 724 afuera, con la huella que más vueltas pide entre 64 (2.900 vueltas) | 102.527.228 | 25,6 % | 2.827.187 | 2.840 | 2.644 | 2.708 | 12.517.239 |
-| `draw` con 300 lugares y 301 que pueden salir (2.677 vueltas) | 96.848.087 | 24,2 % | 2.751.367 | 2.840 | 2.644 | 2.708 | 12.513.263 |
-| Una noche común: `open` con la tanda 1 (18 personas, 3 premios, 7 días de cola) | 2.655.833 | 0,7 % | 1.319.236 | 1.384 | 1.164 | 640 | 2.624.166 |
-| Una noche común: `draw` de 3 premios | 27.820.733 | 7,0 % | 1.413.831 | 464 | 268 | 332 | 112.786 |
-| Una noche común: `seal` de la tanda 2 | 2.525.464 | 0,6 % | 1.306.169 | 1.248 | 620 | 652 | 1.677.170 |
+| Llamada | Instrucciones | % del límite | Memoria (bytes) | Escritos (bytes) | Avisos (bytes) | Devuelve (bytes) | Entrada mayor (bytes) | Comisión estimada |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `open` con la tanda 1: 5 aparatos, textos de 160 bytes, clave durable y 300 lugares | 2.843.920 | 0,7 % | 1.330.562 | 1.900 | 1.744 | 148 | 1.028 | 11.672.841 |
+| `seal` de la tanda 64: graba la 63 con su firma (300 lugares, 424 afuera), 299 ausencias, nombres nuevos y 1.024 afuera justos | 46.689.025 | 11,7 % | 2.389.280 | 7.360 | 5.948 | 12 | 3.924 | 21.772.429 |
+| El mismo `seal`, con la tanda 63 de lugares justos (300 que pueden salir) y la huella que más vueltas pide entre 64 | 125.581.253 | 31,4 % | 3.441.920 | 7.360 | 5.948 | 12 | 3.924 | 21.827.653 |
+| Lo mismo, con su ronda escrita a 45 días: casi toda la comisión es renta de estirar las 64 tandas | 126.921.585 | 31,7 % | 3.747.596 | 7.360 | 5.952 | 12 | 3.924 | 1.381.946.433 |
+| `seal` con 1.022 retiros | 10.469.600 | 2,6 % | 1.936.380 | 5.716 | 9.012 | 12 | 5.120 | 24.031.334 |
+| `seal` con los avisos más grandes: 1.023 retiros que incluyen a los 300 elegidos, 300 ausencias, su ronda escrita, y graba la tanda anterior de 300 lugares | 49.627.122 | 12,4 % | 2.830.041 | 9.756 | 14.144 | 12 | 6.320 | 114.411.209 |
+| `seal` de la tanda 64 con todo lo caro junto, y sale bien: graba la 63 de 150 y 150 lugares justos con la huella que más vueltas pide entre 64, 300 ausencias, 1.023 retiros, 1.024 afuera y su ronda a 45 días | 137.755.545 | 34,4 % | 4.379.060 | 12.648 | 14.144 | 12 | 9.212 | 1.442.018.937 |
+| `seal` que graba la anterior con los lugares justos y trae 1.024 retiros (falla con `LimitExceeded`) | 117.897.117 | 29,5 % | 3.560.053 | 0 | 0 | 0 | 1.028 | 88.154 |
+| `draw` con 300 lugares y 724 afuera (724 + 300 = 1.024) | 38.124.172 | 9,5 % | 1.958.913 | 2.840 | 2.720 | 2.412 | 2.708 | 12.472.527 |
+| `draw` con los lugares justos: 300 lugares, 300 que pueden salir y 724 afuera, con la huella que más vueltas pide entre 64 (3.228 vueltas) | 111.384.763 | 27,8 % | 2.941.173 | 2.840 | 2.720 | 2.412 | 2.708 | 12.523.810 |
+| `draw` con 300 lugares y 301 que pueden salir (2.212 vueltas) | 85.206.551 | 21,3 % | 2.595.733 | 2.840 | 2.720 | 2.412 | 2.708 | 12.505.485 |
+| `close` con 1 premio y 299 suplentes, todos declarados ausentes, y 724 afuera | 1.673.170 | 0,4 % | 1.468.333 | 4.124 | 2.660 | 4 | 3.924 | 1.169.916 |
+| `close` con 150 premios y 150 suplentes: el último premio y todos los suplentes ausentes, lo que más recorre | 3.454.269 | 0,9 % | 1.378.337 | 4.124 | 1.468 | 4 | 3.924 | 1.165.341 |
+| `extend` con la instancia y el código por vencer: casi todo es la renta del código | 467.837 | 0,1 % | 1.243.964 | 0 | 0 | 4 | 0 | 22.012.068.438 |
+| Una noche común: `open` con la tanda 1 (18 personas, 3 premios, 7 días de cola) | 2.740.337 | 0,7 % | 1.321.388 | 1.416 | 1.240 | 148 | 672 | 2.664.623 |
+| Una noche común: `draw` de 3 premios | 27.850.468 | 7,0 % | 1.416.297 | 464 | 344 | 36 | 332 | 113.178 |
+| Una noche común: `seal` de la tanda 2 | 2.624.912 | 0,7 % | 1.309.186 | 1.280 | 676 | 12 | 684 | 1.677.540 |
 
-El `seal` de la tanda 64 lee 69 entradas (el evento, sus 64 tandas, la instancia y el código) de las 400 que deja la huella.
+El `seal` de la tanda 64 toca **69 entradas** de las 400 que deja la huella: el evento, sus 64 tandas, la instancia, el código, la cuenta que firma y el nonce de su autorización. Escribe cuatro de ellas: el evento, la tanda 63, que queda grabada, la 64, que nace, y el nonce, que nace también. Las dos últimas de la lista son del permiso: si firma la misma cuenta que paga la transacción, esas dos no van y son 67. Una cuenta que es un contrato lleva, en lugar de la suya, las que lea para firmar. `test_cost.rs` las nombra una por una (`the_last_seal_touches_69_entries`).
 
-**Qué dice.** Todo entra con margen. Lo más caro que puede pasar es un sello que falla después de grabar la anterior con los lugares justos y de ordenar una lista de retiros enorme: el 55,8 % de las instrucciones. Lo más caro que puede salir bien es grabar una tanda con tantos que pueden salir como lugares, el 25,6 %: ahí la cuenta de §7.2 junta los 300 lugares entre 300 posiciones y repite mucho (unas `K · H(K)` vueltas, con 300 unas 1.900 de promedio, y 2.900 en la peor huella de 64). El costo de grabar depende de cuántos pueden salir frente a los lugares, no de cuántos están afuera. Los avisos más grandes, 11.600 bytes, usan el 71 % de los 16.384. Ninguna llamada lee del disco más de lo que deja la red (200.000 bytes), y la prueba lo comprueba también. Los topes de §2 (300 lugares, 1.024 afuera y 64 tandas) se confirman como están (§15.4).
+**Qué dice.** Todo entra con margen. Lo más caro que se midió y que sale bien es un sello que junta todo: graba una tanda anterior con tantos que pueden salir como lugares, trae 300 ausencias y 1.023 retiros, y lleva su ronda a 45 días. Usa el 34,4 % de las instrucciones, y el 44,1 % con la peor huella que se encontró entre 100.000. Grabar esa misma tanda con `draw` cuesta el 27,8 %: ahí la cuenta de §7.2 junta los 300 lugares entre 300 posiciones y repite mucho (unas `K · H(K)` vueltas, con 300 unas 1.900 de promedio, y 3.228 en la peor huella de 64). El costo de grabar depende de cuántos pueden salir frente a los lugares, no de cuántos están afuera. Un sello que falla no cuesta más que eso, tampoco con la lista de retiros más larga que entra en una transacción (16.512): se rechaza sin recorrerla. **Los avisos más grandes son 14.144 bytes, 14.156 con lo que devuelve la llamada: el 86 % de los 16.384.** Es la razón por la que no se sube el tope de líneas afuera ni se aceptan ausencias de otras tandas: un sello que pasara de ahí se simularía bien y fallaría en la red. Ninguna llamada lee del disco más de lo que deja la red (200.000 bytes), y la prueba lo comprueba también. Los topes de §2 (300 lugares, 1.024 afuera y 64 tandas) se confirman como están (§15.4).
 
-**Lo que pesa en la comisión es la renta**, y la renta crece con la vida del evento: la cola (`tail_days`) y el margen de 2,5 segundos por bloque, que la duplica. Una cola de 7 días cuesta un cuarto de una de 30. El margen se puede bajar sin tocar la especificación, si se acepta que el evento viva menos de lo pedido si los bloques se aceleran: es una decisión de producto, no se cambió acá.
+**Varias llamadas en una transacción.** Un contrato que abre o sella varios eventos juntos se topa con los avisos al abrir (una apertura llena publica y devuelve unos 1.900 bytes) y con el cómputo al sellar (unos 30 millones de instrucciones si graba la anterior). Con margen, son hasta **8 aperturas o 10 sellos por transacción**. Si se pasa, la red corta la transacción entera y no queda nada a medias.
+
+**Lo que pesa en la comisión es la renta**, y la renta crece con la vida del evento: la cola (`tail_days`) y el margen de 2,5 segundos por bloque, que la duplica. Una cola de 7 días cuesta un cuarto de una de 30. La cifra de `extend` es casi toda renta del código, con la tarifa inflada del kit: lo que cuesta de verdad lo dice la simulación del día. Un sello con una ronda lejana al final de una noche estira la vida de todas las tandas del evento, no solo la suya: conviene abrir otro evento para eso. Y quien graba paga lo que crece la tanda por toda la vida que le queda, la haya pedido el sello o la haya estirado una cuenta ajena.
+
+**Cuánto es en la red principal.** Una cuenta hecha a mano con sus tarifas de diciembre de 2026, con la renta en su piso, para una noche común con tandas de 3 premios. No está medida en la red principal. Abrir con la tanda 1 y grabarla cuesta unos 0,016 XLM con 7 días de cola, 0,009 con 3 y 0,006 con 1. Cada tanda que sigue, con su `draw`, unos 0,007 con 7 días. La marca de la clave durable va aparte, una sola vez por evento: unos 0,022 XLM.
+
+La marca cuesta lo mismo con cualquier cola porque una entrada persistente nace con 120 días. Subir el contrato paga la renta de su código por 120 días, que sale de su tamaño: el número bueno es el de la simulación de ese día. Si el código llega a vencer, la llamada siguiente paga esa misma renta para restaurarlo, y quien la patrocina con un tope de comisión la rechaza: por eso `extend` se llama el mismo día que se despliega, en las dos redes, y se vigila (en la de prueba el código nace con 7 días).
 
 Para medirlo de nuevo, desde `contracts/raffle-v3` y con stellar-cli 30:
 
@@ -251,9 +270,49 @@ cargo test peor_caso -- --nocapture
 
 La prueba lee `target/wasm32v1-none/release/tinkazo_raffle_v3.wasm` (u otro archivo, con `TINKAZO_V3_WASM`). Si no puede leerlo, falla en vez de medir solo el contrato nativo.
 
-**Desplegarlo.** `scripts/deploy.sh` despliega solo el v2: frena un `.wasm` del v3 antes de llamar a la red. El v3 pide su primer número de sala al desplegar (`-- --first_room N`), va con otro alias y se comprueba con `next_room`, y ese modo del guion se suma con el despliegue en la red de prueba, junto con su release (el de hoy, `release.yml`, arma y comprueba solo el v2).
+**Las pruebas, puestas a prueba.** El 21 de diciembre de 2026 se cambió el contrato a propósito, de a una cosa por vez, para ver qué cambios no hacían fallar a ninguna prueba. Una parte la arma `cargo-mutants` 27.1.0 y la otra suma lo que esa herramienta no hace: apagar una comprobación, borrar una línea, correr una constante, cambiar un error por otro y dar vuelta el orden de dos pasos. La prueba del peor caso (`test_cost.rs`) quedó afuera de la cuenta. Un cambio cuenta como notado si una prueba falla o si no termina nunca (18 de ellos).
+
+| | `cargo-mutants` | Los otros | Total |
+|---|---:|---:|---:|
+| Cambios | 475 | 483 | 958 |
+| No compilan | 33 | 38 | 71 |
+| Los notaban las pruebas que había | 431 | 398 | 829 |
+| No los notaba ninguna y no cambian nada | 6 | 22 | 28 |
+| No los notaba ninguna y faltaba la prueba | 5 | 25 | 30 |
+
+Eso fue antes de los últimos cambios del contrato, que van más abajo. Los 30 que faltaban caen ahora con las 17 pruebas de `src/test_mutantes.rs`. Ninguno era un error del contrato: eran cosas que hacía bien y que nadie comprobaba. Los más serios: que `draw` no grabe una tanda vieja que quedó viva de un evento anterior con la misma clave, que el sello de la tanda 3 grabe la 2 y no otra, que las líneas de una lista de más de 65.535 vuelvan bien del estado, y que un evento anunciado sin tandas nazca con toda su vida.
+
+Los 28 que no cambian nada: 8 dan vuelta dos pasos que dan el mismo error o que no pueden fallar juntos; 5 tocan las banderas del primer byte de la firma, que `x < p` ya deja apagadas; 4 cambian el error de un caso al que no se llega, porque cada sello deja como mucho 1.024 líneas afuera y siempre tiene la anterior grabada; y los otros 11 dan el mismo resultado con otra cuenta (por ejemplo `|` por `^` entre banderas distintas, o un segundo menos en 60 días, que redondea a los mismos bloques).
+
+**Otra vez, después de los últimos cambios** (el número durable, la apertura en el cierre, el programa siempre, el azar propio de cada sorteo y los 45 días), el mismo día. A mano, 41 cambios sobre las líneas nuevas: las pruebas notan los 41. Con `cargo-mutants`, 475 cambios: 32 no compilan, las pruebas notan 437 (17 porque no terminan nunca) y 6 no los nota ninguna porque no cambian nada, los mismos 6 de antes. En las dos cuentas quedaron afuera, por lentas, el peor caso, la elección pareja y las que corren sobre el `.wasm`.
+
+**Las otras cuentas, con el contrato final.** Los números de esta sección son del `.wasm` de arriba.
+
+- **24.000 eventos al azar** (378.822 pasos), con ocho semillas nuevas: el contrato da lo mismo que la referencia en cada paso, en el Rust nativo y en el `.wasm`, y el guion suelto rehace las 42.532 tandas grabadas con los mismos elegidos.
+- **Las noches enteras, los casos y las firmas de verdad** corren también en los dos.
+- **620 millones de sorteos** en 62 listas para ver si la elección es pareja, con la misma lista en dos eventos sumada a la batería: 115.026 comprobaciones, y la peor da 8 en 10 millones, lejos de lo que haría falta para desconfiar con esa cantidad (9 en mil millones). Dos defectos puestos a propósito se notan en las 62 listas.
+
+**Los analizadores automáticos**, el mismo día y antes de esos cambios:
+
+- **Scout 0.3.19**, el de la lista de seguridad de la documentación de Stellar, en la primera versión que anda con el kit 30: 63 avisos, ninguno verdadero. 48 son sumas, restas o cuentas de bits que podrían desbordar, y cada una tiene su tope antes (300 lugares, 1.024 líneas, 64 tandas, u128 para las horas), además de `overflow-checks` en el `.wasm`. Los demás son recorridos con tope (5 aparatos, 300 premios, 1.024 líneas), una lista en memoria que toma por estado, el `unwrap` de una tanda que la misma llamada acaba de leer, `extend_ttl` con el piso igual al destino (a propósito: así estira siempre), las ausencias, que sí se revisan, y cuatro funciones que sí publican su aviso.
+- **`cargo audit`** en el v3: dos fallas publicadas (`crypto-bigint` 0.5.5 y `curve25519-dalek` 4.1.3) y dos paquetes sin mantenimiento (`chrono` y `paste`). Los traen las herramientas de prueba del kit y ninguno va adentro del `.wasm`. En el v2, seis fallas en paquetes que solo usan las pruebas o el armado, y nueve avisos de `heapless` 0.8.0, que sí va adentro: el kit usa de él solo el texto y la lista simple, y los avisos son de otras piezas o de tipos que no usa.
+- **`cargo clippy -D warnings`**: limpio. Con las reglas más estrictas quedan avisos de estilo y las mismas cuentas con tope.
+
+**El `.wasm` se arma igual.** El 21 de diciembre de 2026, dos corridas en máquinas distintas, una de ellas con las dependencias bajadas de cero y en otra carpeta, dieron el mismo sha256. Hacen falta las mismas versiones, Rust 1.98.1 y stellar-cli 30.1.0, porque el CLI escribe las dos adentro del archivo.
+
+**El release.** `release.yml`, que corre solo con un tag, lleva además un trabajo aparte para el v3: lo arma con stellar-cli 30.1.0, corre sus pruebas con ese `.wasm`, lo firma con una atestación de GitHub y lo publica en su propio release (`<tag>_tinkazo-raffle-v3_cli30.1.0`) junto con su sha256. Antes frena si la etiqueta no es la de una versión (`vN.N.N`), si su commit no está en `main` o si no salió el archivo que está escrito en el repositorio. Después, `comprobar-v3` lo baja, comprueba su firma, lo rearma en otra máquina y otra carpeta, y compara las tres huellas. No toca lo del v2. Todavía no corrió nunca: falta el primer tag después de este cambio. El v3 no pasa por el workflow de StellarExpert, que hoy fija la 28.1.0 y no puede armar el kit 30, así que mientras no la suban StellarExpert no lo va a mostrar con su código. La atestación se comprueba igual:
+
+```bash
+gh attestation verify tinkazo-raffle-v3.wasm --repo nema1502/tinkazo
+```
+
+**El prevuelo.** `pnpm preflight:mainnet` también arma el v3 y corre sus pruebas (`stellar contract build --locked` y `cargo test --locked` en su carpeta). Pide stellar-cli 30 o más nuevo: con uno anterior esa línea sale en rojo. Con `--first-room` comprueba además todo lo que pide su despliegue, y pide `--wasm`, `--sha256` y `--account`: sin la cuenta no se podrían mirar el saldo, el costo del día ni la dirección, y un LISTO no querría decir eso.
+
+**Desplegarlo.** Con `scripts/deploy-v3.mjs`, siguiendo [Subir el contrato v3](#subir-el-contrato-v3). `scripts/deploy.sh` despliega solo el v2: frena un `.wasm` del v3 antes de llamar a la red. Se sube solo el archivo del release, tal cual: uno armado a mano tiene otra huella y no lleva atestación. La primera sala de cada red (10.001 en la principal y 100.001 en la de prueba, §5.1 de la especificación) no se puede mover después.
 
 ## Cómo desplegar
+
+Esta parte es la del contrato v2. La del v3 está en [Subir el contrato v3](#subir-el-contrato-v3).
 
 ```bash
 # Identidad de la CLI: se guarda en ~/.config/stellar/identity/ (fuera del repo)
@@ -317,6 +376,98 @@ y se cruza con Horizon: la transacción de ese `seal` está en `https://horizon-
 
 Antes, pasar las puertas del skill `deploy-stellar-mainnet` (historia 5.1).
 
+## Subir el contrato v3
+
+El v3 se despliega con `scripts/deploy-v3.mjs`, primero en la red de prueba y después en la principal. **No tiene vuelta atrás**: el contrato no se cambia, no tiene administrador, y su primera sala tampoco se puede cambiar. Si algo salió mal, lo único que queda es subir otro.
+
+**La primera sala** es el número que recibe el primer evento, y se pasa con `--first-room`: **10001** en la red principal y **100001** en la de prueba. El guion no acepta otro número: si hiciera falta uno más alto, se cambia `PRIMERA_SALA` en `scripts/lib/despliegue-v3.mjs` y este párrafo, en un commit. Queda bien por encima del contrato v2 a propósito, porque el v2 no se puede apagar y sigue dando números a quien selle en él. Así, en la práctica, ningún número de sorteo se repite entre los dos. El 21 de diciembre de 2026 el v2 iba por el 26 en la principal y por el 1.571 en la de prueba.
+
+**Hace falta tener**, en la máquina que despliega:
+
+- `stellar` **30.1.0**, la misma versión con que se arma y se prueba el contrato. Con otra, el guion no sigue (`stellar --version`).
+- `gh` con una sesión, para comprobar la firma del `.wasm`.
+- La identidad de la cuenta que paga, creada con la herramienta de Stellar. El guion pide su nombre, nunca la llave.
+- Saldo. Lo simulado el 22 de diciembre de 2026 con el archivo final, de 35.559 bytes:
+
+| | Subir el código | Crear el contrato | Alargar la vida al máximo | Total | Saldo libre que pide el guion |
+|---|---:|---:|---:|---:|---:|
+| Red principal | 46,90 XLM | 0,04 XLM | 23,45 XLM | **70,39 XLM** | 77,43 XLM, conviene tener 80 |
+| Red de prueba | 27,05 XLM | 0,02 XLM | 668,46 XLM | **695,54 XLM** | 765,09 XLM, conviene tener 800 |
+
+El saldo libre es lo que queda por encima de la reserva de la cuenta. Si falta, el guion no manda nada.
+
+Subir el código está simulado. Crear el contrato no se puede simular hasta que el código esté en la red, así que se simula uno del v2 y se cuenta el doble. Alargar la vida se calcula con lo que cuesta subirlo, por los días que faltan: el contrato nace con 120 días en la principal y con 7 en la de prueba, y el máximo es de 180 en las dos. Si el código ya está en la red, crear el contrato y alargar el código se simulan, y solo alargar la instancia queda estimado: la pantalla lo dice en cada renglón. El guion hace la cuenta de nuevo cada vez y pide un 10 % de más. Mantener vivos la instancia y el código cuesta unos 143 XLM por año en la principal, con lo que hoy sale alargarlos 60 días.
+
+### 1. El release
+
+Un tag arma el `.wasm`, lo prueba, lo firma y lo publica con su sha256 (`release.yml`, el trabajo del v3). El mismo tag vuelve a publicar el v2, que no se usa para esto.
+
+```bash
+git fetch origin main
+git tag v0.3.0 origin/main && git push origin v0.3.0    # siempre origin/main, nunca lo que esté abierto en la carpeta
+gh release download v0.3.0_tinkazo-raffle-v3_cli30.1.0 --repo nema1502/tinkazo --pattern 'tinkazo-raffle-v3.wasm*'
+sha256sum tinkazo-raffle-v3.wasm    # ecc47b4ace4ccba33fdfc103802e8a81110345ec8726186cf144fce103aa1e99
+```
+
+La huella se compara con la escrita acá, no con la del mismo release, que siempre coincide con su archivo. Se espera a que el trabajo `comprobar-v3` de esa corrida quede en verde: es otra máquina que rearmó el archivo y sacó el mismo.
+
+### 2. La red de prueba
+
+Va el mismo `.wasm` que después va a la principal, con las mismas exigencias: el archivo escrito en el repositorio, firmado por GitHub en el release de una versión, desde un commit que esté en `main`. Uno armado a mano no se sube tampoco acá.
+
+```bash
+# Primero el ensayo: comprueba todo, muestra la pantalla y para. No manda ni escribe nada.
+node scripts/deploy-v3.mjs testnet --wasm tinkazo-raffle-v3.wasm --sha256 <huella del release> --first-room 100001 --ensayo
+# Y después, de verdad: la misma orden sin --ensayo.
+node scripts/deploy-v3.mjs testnet --wasm tinkazo-raffle-v3.wasm --sha256 <huella del release> --first-room 100001
+```
+
+**Antes de sacar `--ensayo` se lee la pantalla**: que la red, la cuenta, la huella y la primera sala sean las que se quieren, cuánto cuesta y cuánto saldo queda. Si hay un renglón en `mal`, el guion no manda nada. Un `ojo` se lee y se decide.
+
+**Después** quedan escritos tres archivos, que van en el mismo commit: `docs/deployments.md` (la fila), la especificación ([docs/protocolo-v3.md](protocolo-v3.md), §13.1, de donde saca el contrato quien comprueba sin Tinkazo) y `src/stellar/deployments.json` (`"v3": { "contractId", "wasmSha256", "firstRoom", "creation" }`). `creation` es la transacción que creó el contrato: su hash, su bloque y su sobre entero, porque los servidores de la red la guardan poco más de un año. Una prueba falla si a uno de los tres le falta algo de lo que dicen los otros. En la red de prueba, el contrato de ensayo sale de la lista en ese mismo paso, porque el nuevo ocupa su lugar: no se borra a mano antes. Se mira:
+
+```bash
+git diff docs/deployments.md docs/protocolo-v3.md src/stellar/deployments.json   # solo lo de esa red
+pnpm check:renta --red testnet                              # la instancia y el código del v3, en verde
+stellar contract info build --id <C del v3> --rpc-url https://soroban-testnet.stellar.org \
+  --network-passphrase "Test SDF Network ; September 2015"  # el commit y la corrida que lo armaron
+```
+
+Y se prueba una noche entera en la red de prueba (abrir, sortear varias tandas y cerrar) antes de pasar a la principal.
+
+### 3. La red principal
+
+Solo se sube el mismo `.wasm` que ya corre en la red de prueba: el guion compara su huella con la del v3 de esa red en `src/stellar/deployments.json`, y sin esa entrada no sigue. Por eso el commit del paso anterior va antes. Además le pregunta a la red de prueba si ese contrato sigue vivo y corre ese código. Esa red se reinicia cada tanto y borra todo: si pasó, hay que volver a subirlo y probarlo ahí.
+
+```bash
+# El prevuelo no gasta nada: arma el contrato, corre las pruebas y comprueba lo mismo que el despliegue.
+pnpm preflight:mainnet -- --first-room 10001 --wasm tinkazo-raffle-v3.wasm --sha256 <huella del release> \
+  --account <G de la cuenta que despliega>
+node scripts/deploy-v3.mjs mainnet <identidad> --wasm tinkazo-raffle-v3.wasm --sha256 <huella del release> --first-room 10001 --ensayo
+node scripts/deploy-v3.mjs mainnet <identidad> --wasm tinkazo-raffle-v3.wasm --sha256 <huella del release> --first-room 10001
+```
+
+La cuenta que muestra el ensayo tiene que ser la misma que se pasó al prevuelo. Después se mira lo mismo que en la de prueba, con `--red mainnet`, y se hace el commit de los tres archivos. Desde ese commit, la vigilancia diaria avisa cuando a la instancia o al código del v3 les quedan menos de 60 días.
+
+### Qué hace, en orden
+
+1. Lee el archivo una sola vez y lo copia a una carpeta temporal propia. A esa copia se le mira la firma y es la que se sube: si el archivo que se pasó cambia en el medio, no cambia nada, y si cambia la copia, frena.
+2. Comprueba todo. Frena, sin mandar nada, si falla cualquiera de estas: la huella del archivo contra la de `--sha256`, que sea el contrato v3, la versión de la herramienta, que sea el archivo escrito en `scripts/lib/huella-v3.mjs`, su firma de GitHub (de este archivo, de este repositorio, del flujo del release tal como estaba en ese commit, con la etiqueta exacta de una versión y desde un commit que esté en `main`), que sea el mismo `.wasm` que corre en la red de prueba (en la principal), que se pueda escribir el registro y no haya ya un v3 en esa red, salvo el de ensayo, que el RPC sea el de esa red y corra el protocolo 30, que la primera sala sea la de esa red y quede por lo menos 5.000 números por encima del `next_id` del v2, que no haya otro despliegue a medias, y el saldo.
+3. Sube el código y comprueba que los bytes que quedaron en la red den la huella del archivo. Recién ahí simula la creación con la primera sala y crea el contrato.
+4. Comprueba contra la red que el contrato corra su propio código, con esa huella. Desde el protocolo 28 un contrato puede usar el código que diga otro, que lo puede cambiar cuando quiera ([CAP-85](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0085.md)): uno así no se registra. Comprueba también que `next_room` sea la primera sala.
+5. Llama a `extend` y muestra hasta cuándo viven la instancia y el código.
+6. Busca entre las transacciones de la cuenta la que creó el contrato, y comprueba en ella la primera sala que recibió.
+7. Escribe la fila, la tabla de la especificación y la entrada, sin tocar el contrato vigente ni los anteriores.
+
+La dirección se sabe antes de crear nada: sale de la cuenta, de la huella y de la primera sala. Por eso repetir la misma orden no puede crear dos contratos. La red va escrita entera en cada orden (el RPC de `deployments.json` y su frase), sin depender de lo que tenga guardado la máquina.
+
+### Si se corta
+
+Mientras trabaja, el guion deja una marca en `.despliegue/<red>-v3.en-curso` (ignorada por git), y la borra al registrar. Si se corta, dice cuál es el contrato y la orden para retomarlo. Con la marca puesta no empieza otro, tampoco desde otra terminal a la vez.
+
+- **Si el contrato ya está en la red**, se retoma con la misma orden y `--id <C...>`. No sube ni crea nada: comprueba, alarga la vida y registra. Solo acepta el contrato que sale de esa misma cuenta, ese `.wasm` y esa primera sala, y la primera sala la lee de la transacción que lo creó: si no la encuentra, o si dice otra, no registra. Si la marca que hay es de otro despliegue, no la borra y avisa.
+- **Si no está**, se esperan unos minutos, porque una transacción puede tardar en aparecer. Si se comprobó que no entró, se borra la marca y se empieza de nuevo. El código que ya se subió no se vuelve a pagar.
+
 ## Verificar la compilación
 
 Lo que se puede comprobar es que el `.wasm` que corre en la red salió de un commit público de este repositorio, compilado por GitHub Actions. No dice que el código sea correcto: para eso está el código.
@@ -333,6 +484,17 @@ stellar contract build --optimize --package tinkazo-raffle --out-dir recompilado
 sha256sum recompilado/tinkazo_raffle.wasm      # el mismo que el del release
 stellar contract fetch --id <C…> --network mainnet --out-file red.wasm
 sha256sum red.wasm                              # y el mismo que el de la red
+```
+
+**El v3** sale con otra orden, también en Linux x86_64 y con Rust 1.98.1, y con stellar-cli **30.1.0**:
+
+```bash
+git checkout <commit del release>
+node scripts/comprobar-v3.mjs tinkazo-raffle-v3.wasm     # lo rearma y lo compara con el del release y con el escrito
+# o a mano:
+cd contracts/raffle-v3 && stellar contract build --locked --meta source_repo=github:nema1502/tinkazo
+sha256sum target/wasm32v1-none/release/tinkazo_raffle_v3.wasm
+stellar contract fetch --id <C del v3> --network mainnet --out-file red.wasm && sha256sum red.wasm
 ```
 
 El workflow hace esa recompilación en otra máquina en cada release y falla si el hash no coincide. También sube al release el archivo de fuentes con su sha256 (`stellar contract build archive`), el dato que pide [SEP-58](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0058.md) para que un verificador independiente lo recompile. El `.wasm` no lleva los campos de SEP-58 (`bldimg`, `bldopt`, `source_sha256`): el workflow de StellarExpert compila sin contenedor y no deja agregar metadatos propios. SEP-58 admite que esos datos vivan fuera del contrato, en un registro.

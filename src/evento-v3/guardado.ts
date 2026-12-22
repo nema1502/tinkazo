@@ -1,6 +1,6 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { randomnessOf } from "../protocol/quicknet";
-import { roundTimeOf } from "../protocol/v3";
+import { U64_MAX, roundTimeOf } from "../protocol/v3";
 import { VERSION_DEL_EVENTO, elegidasCon, type EventoV3 } from "./estado";
 import { leerAusencias, resolverTanda } from "./personas";
 import { planDeEsteEvento } from "./plan";
@@ -40,7 +40,8 @@ type Objeto = Record<string, unknown>;
 const esObjeto = (x: unknown): x is Objeto => typeof x === "object" && x !== null && !Array.isArray(x);
 const esTexto = (x: unknown): x is string => typeof x === "string";
 const esHuella = (x: unknown): boolean => esTexto(x) && /^[0-9a-f]{64}$/.test(x);
-const esDecimal = (x: unknown): boolean => esTexto(x) && /^(0|[1-9][0-9]{0,19})$/.test(x);
+/** Un entero sin signo de 64 bits escrito en decimal: una ronda, un número de sala o una hora de la red. */
+const esDecimal = (x: unknown): boolean => esTexto(x) && /^(0|[1-9][0-9]{0,19})$/.test(x) && BigInt(x) <= U64_MAX;
 const esEntero = (x: unknown, tope = Number.MAX_SAFE_INTEGER): x is number => Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) < tope;
 const esListaDe = <T>(x: unknown, es: (y: unknown) => y is T): x is T[] => Array.isArray(x) && x.every(es);
 /** Números enteros desde 0, sin repetir y menores que `tope`. */
@@ -164,22 +165,35 @@ function tieneForma(x: unknown): x is EventoV3 {
   if (x.pedido !== null && !(esPedido(x.pedido, x.tandas.length, x.apertura !== null) && declaraBien(x.pedido, x.tandas[x.tandas.length - 1], nombres))) return false;
   if (x.cierre !== null && !esTransaccion(x.cierre)) return false;
   if (x.apertura === null) return x.tandas.length === 0;
-  return esTransaccion(x.apertura) && esPlazo(x.apertura.terminaA) && siEsta(x.apertura.sala, esDecimal);
+  // La sala y la hora pueden faltar: el evento se sigue igual, y antes de cerrar se leen de la red (`planDelCierre`).
+  return esTransaccion(x.apertura) && esPlazo(x.apertura.terminaA) && siEsta(x.apertura.sala, esDecimal) && siEsta(x.apertura.abiertoA, esDecimal);
 }
 
-/** El evento de un texto guardado, o null si no se entiende o es de otra clave. */
-function entender(clave: string, texto: string): EventoV3 | null {
+/**
+ * Saca de la apertura la sala o la hora que se guardaron dañadas, como si todavía no se hubieran leído: la red las vuelve a decir, y
+ * por eso no se pierde el evento.
+ */
+function sinLoDanado(x: unknown): unknown {
+  if (!esObjeto(x) || !esObjeto(x.apertura)) return x;
+  const apertura = Object.fromEntries(Object.entries(x.apertura).filter(([campo, valor]) => (campo !== "sala" && campo !== "abiertoA") || esDecimal(valor)));
+  return { ...x, apertura };
+}
+
+/** El evento de un texto guardado, o por qué no se puede seguir. Uno de otra versión tenía otras reglas, aunque se parezca. */
+function entender(clave: string, texto: string): EventoV3 | PorQueNoSeSigue {
   try {
-    const x: unknown = JSON.parse(texto);
-    return esEvento(x) && claveGuardada(x) === clave ? x : null;
+    const x = sinLoDanado(JSON.parse(texto));
+    if (esObjeto(x) && Number.isSafeInteger(x.v) && x.v !== VERSION_DEL_EVENTO) return "de-otra-version";
+    return esEvento(x) && claveGuardada(x) === clave ? x : "no-se-entiende";
   } catch {
-    return null;
+    return "no-se-entiende";
   }
 }
 
 function leer(almacen: Almacen, clave: string): EventoV3 | null {
   const texto = almacen.getItem(clave);
-  return texto === null ? null : entender(clave, texto);
+  const leido = texto === null ? null : entender(clave, texto);
+  return typeof leido === "string" ? null : leido;
 }
 
 /* ------------------------------------------------------------------- guardar */
@@ -207,7 +221,7 @@ export function venceEl(e: EventoV3): number {
  * - `otra-pestana`: otra pestaña guardó algo más nuevo de este evento, y viene en `guardado`.
  * - `borrado`: ya se había guardado y no está más, porque se borró desde otra pestaña o se vaciaron los datos del navegador. No
  *   vuelve solo. Si la persona lo quiere seguir, se guarda con `revision` en 0, como uno nuevo.
- * - `no-se-entiende`: hay algo con esa clave que este código no sabe leer. No se pisa.
+ * - `no-se-entiende`: hay algo con esa clave que este código no sabe leer, o que es de otra versión. No se pisa.
  * - `incoherente`: lo que se quiso guardar no se podría volver a leer. No se guarda, y queda lo que estaba.
  */
 export type Guardado =
@@ -270,9 +284,13 @@ export const guardarEvento = (e: EventoV3, almacen: Almacen | null = almacenDelN
 
 /* ---------------------------------------------------------- lo que hay guardado */
 
-/** Algo guardado que este código no sabe leer: roto, o de una versión más nueva. */
+/** Por qué no se sigue algo guardado: lo escribió otra versión de la página, con otras reglas, o está roto. */
+export type PorQueNoSeSigue = "de-otra-version" | "no-se-entiende";
+
+/** Algo guardado que este código no puede seguir. */
 export interface Ilegible {
   readonly clave: string;
+  readonly motivo: PorQueNoSeSigue;
   /** El texto tal cual, para poder bajarlo. Puede llevar el secreto del evento: no se manda a ningún lado. */
   readonly texto: string;
 }
@@ -286,7 +304,7 @@ export interface LoGuardado {
   readonly vencidos: readonly EventoV3[];
   /** Los de otro contrato: no se siguen con este, y se avisa. */
   readonly deOtroContrato: readonly EventoV3[];
-  /** Lo que no se entiende. No vence solo: sin entenderlo no se sabe si todavía hace falta. */
+  /** Lo que no se puede seguir, con su motivo. No vence solo: sin entenderlo no se sabe si todavía hace falta. */
   readonly ilegibles: readonly Ilegible[];
   /** Se pudo leer todo. Si no, que falte un evento acá no quiere decir que no esté guardado: no se abre otro sin avisar. */
   readonly completo: boolean;
@@ -317,7 +335,7 @@ export function loGuardado(donde: DondeSeGuarda & { readonly contrato: string },
       // Otra pestaña lo borró recién.
       if (texto === null) continue;
       const e = entender(clave, texto);
-      if (e === null) ilegibles.push({ clave, texto });
+      if (typeof e === "string") ilegibles.push({ clave, motivo: e, texto });
       else if (e.contrato !== donde.contrato) deOtroContrato.push(e);
       else (venceEl(e) < ahora ? vencidos : eventos).push(e);
     }

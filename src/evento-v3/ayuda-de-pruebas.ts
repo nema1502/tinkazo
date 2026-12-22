@@ -1,6 +1,4 @@
-import { sha256 } from "@noble/hashes/sha2.js";
-import { listHash } from "../protocol/canonical";
-import { concatBytes } from "@noble/hashes/utils.js";
+import { arrivalsHash } from "../protocol/v3";
 import type { Almacen } from "./guardado";
 import type { HuellaDeLosQueLlegan } from "./lineas";
 import { nuevoEvento, programaDe, salioElNumero, tandaSellada, type EventoV3 } from "./estado";
@@ -13,11 +11,18 @@ export const CONTRATO = "CA6XX3CDLAF7TISSTQ3CKKEE3RIPI46XOH7UJIZFWCRC5RHVNR56Y3G
 /** 21 de diciembre de 2026, en milisegundos. */
 export const AHORA = 1_797_811_200_000;
 
-/** Una huella con un dato secreto por tanda, como la que va a dar el protocolo. */
-export const huellaDeMentira: HuellaDeLosQueLlegan = (lineas, tanda) => sha256(concatBytes(new Uint8Array(32).fill(tanda), listHash([...lineas])));
+/** 32 bytes con un número adentro: una clave, una sal o una semilla que es la misma en cada corrida. */
+export const bytes32 = (n: number): string => n.toString(16).padStart(64, "0");
 
-export const eventoDePrueba = (premios: readonly string[], otraVuelta = false): EventoV3 =>
-  nuevoEvento({ red: "testnet", cuenta: CUENTA, contrato: CONTRATO, ahora: AHORA, programa: programaDe(premios), otraVuelta });
+/** La sal de quienes llegan en una tanda. En un evento de verdad son 32 bytes al azar (§6). */
+export const salDeMentira = (tanda: number): string => bytes32(tanda);
+/** La huella de quienes llegan, con la cuenta del protocolo y esa sal. */
+export const huellaDeMentira: HuellaDeLosQueLlegan = (lineas, tanda) => arrivalsHash(lineas, salDeMentira(tanda));
+
+let claves = 0;
+/** Un evento sin abrir. Su clave cambia quiénes salen (§7.2), así que va numerada y no al azar: cada prueba da siempre lo mismo. */
+export const eventoDePrueba = (premios: readonly string[], otraVuelta = false, clave = bytes32(++claves)): EventoV3 =>
+  nuevoEvento({ red: "testnet", cuenta: CUENTA, contrato: CONTRATO, ahora: AHORA, programa: programaDe(premios, "es"), otraVuelta, clave });
 
 export function planear(e: EventoV3, pide: Omit<PedidoDeTanda, "huellaDeLosQueLlegan">): PlanDeLaTanda {
   const r = planDeLaTanda(e, { ...pide, huellaDeLosQueLlegan: huellaDeMentira });
@@ -26,13 +31,15 @@ export function planear(e: EventoV3, pide: Omit<PedidoDeTanda, "huellaDeLosQueLl
 }
 
 /** Anota un sello como si la red lo hubiera aceptado. */
-export const sellar = (e: EventoV3, plan: PlanDeLaTanda): EventoV3 =>
-  tandaSellada(e, plan, { hash: `sello-${plan.tanda}`, ronda: BigInt(33_000_000 + plan.tanda), sala: 10_001n, terminaA: AHORA / 1000 + 43_200 });
+export function sellar(e: EventoV3, plan: PlanDeLaTanda): EventoV3 {
+  const segundos = AHORA / 1000;
+  return tandaSellada(e, plan, { hash: `sello-${plan.tanda}`, ronda: BigInt(33_000_000 + plan.tanda), sala: 100_001n, abiertoA: BigInt(segundos), terminaA: segundos + 43_200 });
+}
 
 /** Una semilla con la que salen exactamente esas líneas en los primeros lugares, buscándola. */
 export function semillaPara(e: EventoV3, sirve: (elegidas: readonly number[]) => boolean): string {
   for (let i = 0; i < 20_000; i++) {
-    const semilla = i.toString(16).padStart(64, "0");
+    const semilla = bytes32(i);
     if (sirve(salioElNumero(e, e.tandas.length, semilla).tandas[e.tandas.length - 1]?.elegidas ?? [])) return semilla;
   }
   throw new Error("ninguna semilla sirve");
@@ -42,6 +49,17 @@ export function semillaPara(e: EventoV3, sirve: (elegidas: readonly number[]) =>
 export function sortear(e: EventoV3, pide: Omit<PedidoDeTanda, "huellaDeLosQueLlegan">, sirve: (elegidas: readonly number[]) => boolean = () => true): EventoV3 {
   const sellado = sellar(e, planear(e, pide));
   return salioElNumero(sellado, sellado.tandas.length, semillaPara(sellado, sirve));
+}
+
+/** Números al azar que se repiten, de cero a uno menos que el tope: la misma semilla da siempre los mismos. */
+export function azar(semilla: number): (tope: number) => number {
+  let s = semilla;
+  return (tope) => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % tope;
+  };
 }
 
 /** Un almacén como el del navegador, en memoria. `lleno` hace fallar cada escritura. */

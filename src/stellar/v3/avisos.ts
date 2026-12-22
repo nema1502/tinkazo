@@ -28,7 +28,10 @@ export type AvisoV3 = {
   [N in NombreDeAviso]: Leidos<CamposDelAviso<N>> & OrigenDelAviso & { readonly name: N; readonly id: string };
 }[NombreDeAviso];
 
-/** Lo que se busca en los temas: el nombre del aviso y el valor de algunos de sus temas. */
+/**
+ * Lo que se busca en los temas: el nombre del aviso y el valor de algunos de sus temas. Con `room` se encuentra el Sorteo #N, y
+ * con `commitment`, si la misma lista se selló otra vez (§13.3).
+ */
 export type Busqueda = {
   [N in NombreDeAviso]: { readonly name: N } & { readonly [K in keyof (typeof TEMAS)[N] & keyof CamposDelAviso<N>]?: CamposDelAviso<N>[K] };
 }[NombreDeAviso];
@@ -55,7 +58,11 @@ const ESPERAS_MS = [1_000, 2_000, 4_000, 8_000] as const;
 /** La red borra el bloque más viejo cada vez que cierra uno: se empieza un poco después para que no se borre en el camino. */
 const RESGUARDO = 12;
 
-/** El filtro de temas de una búsqueda. Termina en `**`, así un tema que el contrato sume después no la deja vacía. */
+/**
+ * El filtro de temas de una búsqueda: hasta el último que se pide, y después `**`, que vale por los que haya. Un `*` pide que ese
+ * tema exista: puesto de más, dejaría afuera sin avisar los de un contrato con menos temas, como el de ensayo. La red admite
+ * cuatro segmentos, contando el nombre y sin contar `**`.
+ */
 function filtroDe(b: Busqueda): string[] {
   const lugares: { readonly [campo: string]: number } = TEMAS[b.name];
   const tipos: { readonly [campo: string]: Tipo } = AVISOS[b.name];
@@ -66,6 +73,7 @@ function filtroDe(b: Busqueda): string[] {
       const valor = valores[campo];
       return valor === undefined ? "*" : escribir(tipos[campo] as Tipo, valor).toXDR("base64");
     });
+  while (temas[temas.length - 1] === "*") temas.pop();
   return [xdr.ScVal.scvSymbol(b.name).toXDR("base64"), ...temas, "**"];
 }
 

@@ -2,6 +2,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { listHash } from "../canonical";
 import { MAX_META_BYTES, TAG_ADD } from "./constantes";
+import { arrivalsHash } from "./sal";
 
 /**
  * La lista que solo crece y su huella encadenada (docs/protocolo-v3.md §6), el texto corto en bytes (§11) y la huella del
@@ -25,8 +26,12 @@ export function chainCommitment(previous: Uint8Array, addHash: Uint8Array, count
   return sha256(concatBytes(new TextEncoder().encode(TAG_ADD), previous, addHash, be32(count)));
 }
 
-/** Las huellas de cada tanda de una lista final, dadas las cantidades de cada una (que nunca bajan). */
-export function commitmentsOf(finalList: readonly string[], counts: readonly number[]): Uint8Array[] {
+/**
+ * Las huellas de cada tanda de una lista final, dadas las cantidades de cada una (que nunca bajan) y, por número de tanda, la
+ * sal de quienes llegaron en ella (§6). Una tanda que suma sin sal usa la huella de la v2: así están hechos los casos que no
+ * dicen otra cosa, porque el contrato no ve la diferencia. En un evento de verdad la sal va siempre.
+ */
+export function commitmentsOf(finalList: readonly string[], counts: readonly number[], salts: ReadonlyMap<number, string> = new Map()): Uint8Array[] {
   const out: Uint8Array[] = [];
   let previousCount = 0;
   let previous: Uint8Array | null = null;
@@ -35,7 +40,11 @@ export function commitmentsOf(finalList: readonly string[], counts: readonly num
     let commitment: Uint8Array;
     if (previous === null) commitment = listHash(finalList.slice(0, count));
     else if (count === previousCount) commitment = previous;
-    else commitment = chainCommitment(previous, listHash(finalList.slice(previousCount, count)), count);
+    else {
+      const added = finalList.slice(previousCount, count);
+      const salt = salts.get(out.length + 1);
+      commitment = chainCommitment(previous, salt === undefined ? listHash(added) : arrivalsHash(added, salt), count);
+    }
     out.push(commitment);
     previous = commitment;
     previousCount = count;
@@ -43,11 +52,14 @@ export function commitmentsOf(finalList: readonly string[], counts: readonly num
   return out;
 }
 
-/** Largo del texto corto en bytes de UTF-8. */
-export const metaBytes = (meta: string): number => new TextEncoder().encode(meta).length;
+/**
+ * Largo del texto corto: los bytes que vinieron en la red, o los de su UTF-8 si se tiene como texto. Pueden no ser lo mismo: un
+ * byte que no se entiende se muestra con un carácter que ocupa tres (§11).
+ */
+export const metaBytes = (meta: string | Uint8Array): number => (typeof meta === "string" ? new TextEncoder().encode(meta) : meta).length;
 
 /** ¿El texto corto entra? El tope es de 160 bytes, no de 160 caracteres. */
-export const metaFits = (meta: string): boolean => metaBytes(meta) <= MAX_META_BYTES;
+export const metaFits = (meta: string | Uint8Array): boolean => metaBytes(meta) <= MAX_META_BYTES;
 
 /** Por qué no vale una etiqueta del programa. */
 export class ProgramLabelError extends RangeError {
@@ -70,7 +82,8 @@ export function programLabel(raw: string): string {
 
 /**
  * Huella del programa: una etiqueta por premio, en el orden de los lugares (el 0 es el mayor), sin ordenar ni quitar
- * repetidos: `SHA-256(UTF-8(p_0 ‖ "\n" ‖ … ‖ p_{premios−1}))`. Los suplentes no llevan etiqueta. Sin programa, ceros.
+ * repetidos: `SHA-256(UTF-8(p_0 ‖ "\n" ‖ … ‖ p_{premios−1}))`. Los suplentes no llevan etiqueta. Sin ninguna
+ * etiqueta da ceros, que el contrato no acepta: toda tanda lleva su programa.
  */
 export function programHash(labels: readonly string[]): Uint8Array {
   return labels.length === 0 ? new Uint8Array(32) : listHash(labels.map(programLabel));

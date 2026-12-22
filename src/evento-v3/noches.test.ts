@@ -2,14 +2,27 @@ import { describe, expect, it, vi } from "vitest";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { canonicalList } from "../protocol/canonical";
-import { EventV3, participationProblems, programNotices, roundTimeOf, selectEligible } from "../protocol/v3";
-import { AHORA, almacenDeMentira, eventoDePrueba, planear } from "./ayuda-de-pruebas";
+import {
+  EventV3,
+  absenceNotices,
+  endNotice,
+  listProblems,
+  participationProblems,
+  prizeNotices,
+  programNotices,
+  repeatNotices,
+  retireNotices,
+  roundTimeOf,
+  selectEligible,
+} from "../protocol/v3";
+import { AHORA, almacenDeMentira, azar, bytes32, eventoDePrueba, planear, salDeMentira } from "./ayuda-de-pruebas";
 import {
   afueraDe,
   conPedido,
   leerCuadro,
   loQueDiceLaRed,
   noEsta,
+  numeroDelEvento,
   premiosQueFaltan,
   quienesPueden,
   resultadoDe,
@@ -20,6 +33,7 @@ import {
   tandaSellada,
   ultimaTanda,
   type EventoV3,
+  type TandaDelEvento,
 } from "./estado";
 import { guardarYa, releerEvento } from "./guardado";
 import { posicionDeLinea } from "./lineas";
@@ -81,18 +95,31 @@ class Noche {
     this.hora += 5n;
     const cuando = { time: this.hora, validUntil: BigInt(horaLimite) };
     const r = primera
-      ? this.red.open({ ...apertura, ...cuando, first: guardado.sello, room: 10_001n })
+      ? this.red.open({ ...apertura, ...cuando, first: guardado.sello, room: 100_001n })
       : this.red.seal({ ...guardado.sello, ...cuando, batch: plan.tanda, by: this.e.cuenta, prevSignature: this.firma });
     if (!r.ok) throw new Error(`la red rechazó la tanda ${plan.tanda}: ${r.error}`);
     const sello = "first" in r ? r.first : r;
     expect(sello).toMatchObject({ count: plan.cantidad, commitment: plan.huella, out: plan.afuera, eligible: plan.entran.lineas });
     const enLaRed = this.red.batches[plan.tanda - 1];
-    this.poner(tandaSellada(this.e, guardado, { hash: `s${plan.tanda}`, hora: Number(this.hora), ronda: enLaRed?.round ?? 0n, ...(primera ? { sala: 10_001n } : {}) }));
+    // De la apertura se anota lo que devolvió `open`: la sala y la hora de su bloque.
+    const deOpen = "openedAt" in r ? { sala: r.room, abiertoA: r.openedAt } : {};
+    this.poner(tandaSellada(this.e, guardado, { hash: `s${plan.tanda}`, hora: Number(this.hora), ronda: enLaRed?.round ?? 0n, ...deOpen }));
+    if (primera) expect(this.red.published[0]?.topics.id).toBe(numeroDelEvento(this.e));
     // Lo que se espera leer de la red después del sello.
     expect(loQueDiceLaRed(this.e)).toMatchObject({ tandas: plan.tanda, cantidad: plan.cantidad, huella: plan.huella });
     if (!plan.conTodos) expect([...new Set([...(loQueDiceLaRed(this.e)?.ganaron ?? []), ...(loQueDiceLaRed(this.e)?.retiradas ?? [])])].sort((a, b) => a - b)).toEqual(enLaRed?.out);
+    this.sinQuienesFaltaron();
     this.hora = roundTimeOf(enLaRed?.round ?? 0n) + 10n;
     return plan;
+  }
+
+  /** A quien se tocó con No está no le puede volver a tocar el mismo premio, con ninguna de sus líneas. */
+  private sinQuienesFaltaron(): void {
+    const t = ultimaTanda(this.e) as TandaDelEvento;
+    const pueden = new Set(quienesPueden(this.e, t.tanda).nombres.map(personaDe));
+    for (const antes of this.e.tandas.slice(0, -1).filter((x) => x.premios.some((p) => t.premios.includes(p)))) {
+      for (const lugar of antes.noEstaban) expect(pueden).not.toContain(personaDe(this.e.lista[antes.elegidas?.[lugar] ?? -1]?.nombre ?? ""));
+    }
   }
 
   /** Sale el número. Si no se graba, lo graba el sello siguiente. */
@@ -103,14 +130,24 @@ class Noche {
     if (grabar) {
       expect(this.red.draw({ batch: t, time: this.hora, signature: this.firma })).toMatchObject({ ok: true, selected: this.e.tandas[t - 1]?.elegidas });
       this.poner(seGrabo(this.e, t));
+      // Si la noche se cortara acá, sin declarar nada ni cerrar, la página diría lo mismo que ve la sala.
+      expect(this.enLaPagina()).toEqual(resultadoDe(this.e, t)?.duenos);
     }
     // La posición del show lleva a la línea de la lista, y la línea vuelve a la misma posición.
     const pueden = quienesPueden(this.e, t);
     const enLaRed = this.red.batches[t - 1];
-    const { positions, selected } = selectEligible(sha256(this.firma), enLaRed?.commitment ?? new Uint8Array(), enLaRed?.count ?? 0, enLaRed?.out ?? [], (enLaRed?.prizes ?? 0) + (enLaRed?.alternates ?? 0));
+    const { positions, selected } = selectEligible(sha256(this.firma), enLaRed?.drawHash ?? new Uint8Array(), enLaRed?.count ?? 0, enLaRed?.out ?? [], (enLaRed?.prizes ?? 0) + (enLaRed?.alternates ?? 0));
     expect(positions.map((p) => pueden.lineas[p])).toEqual(selected);
     expect(selected.map((l) => posicionDeLinea(l, afueraDe(this.e, t)))).toEqual(positions);
     expect(selected).toEqual(this.e.tandas[t - 1]?.elegidas);
+  }
+
+  /** Quién se lleva cada premio de la última tanda para la página de comprobación (§8.5). */
+  private enLaPagina(): (number | null)[] {
+    const duenos = [...(this.red.results().at(-1)?.owners ?? [])];
+    const lista = this.e.lista.map((l) => l.nombre);
+    for (const { prize, to } of repeatNotices(lista, this.red)) duenos[prize] = to;
+    return duenos;
   }
 
   /** Alguien graba la última tanda, que no tiene un sello siguiente que la grabe. */
@@ -137,9 +174,16 @@ class Noche {
   /** Lo mismo que mira quien comprueba un evento terminado. */
   revisar(): void {
     const lista = this.e.lista.map((l) => l.nombre);
+    const etiquetas = new Map(this.e.tandas.map((t) => [t.tanda, t.etiquetas]));
     expect(canonicalList(lista.join("\n"))).toEqual(lista);
+    // La lista con la sal de cada tanda da todas las huellas.
+    expect(listProblems(lista, this.red, new Map(this.e.tandas.map((t) => [t.tanda, salDeMentira(t.tanda)])))).toEqual([]);
     expect(participationProblems(lista, this.red)).toEqual([]);
-    expect(programNotices(this.red, new Map(this.e.tandas.map((t) => [t.tanda, t.etiquetas])))).toEqual([]);
+    expect(programNotices(this.red, etiquetas)).toEqual([]);
+    // Nada en amarillo por algo que la aplicación ya cuida: un premio que tenía dueño, alguien con dos premios o el cierre que falta.
+    expect(prizeNotices(this.red, etiquetas)).toEqual([]);
+    expect(repeatNotices(lista, this.red)).toEqual([]);
+    expect(endNotice(this.red)).toBeNull();
     expect(this.red.results().map((r) => r.owners)).toEqual(this.e.tandas.map((t) => resultadoDe(this.e, t.tanda)?.duenos));
     expect(this.red.results().map((r) => r.used)).toEqual(this.e.tandas.map((t) => resultadoDe(this.e, t.tanda)?.usadas));
   }
@@ -156,7 +200,8 @@ describe("noches enteras", () => {
     for (const premio of [3, 2, 1]) {
       const plan = n.sellar({ premios: [premio] });
       entran.push(plan.entran.lineas);
-      expect(plan.suplentes).toBe(3);
+      // El mayor, sin suplentes.
+      expect(plan.suplentes).toBe(premio === 1 ? 0 : 8);
       n.sale();
       n.poner(seMostro(n.e, n.e.tandas.length, 0));
       // Se vuelve a pegar la lista entera, con quienes ya ganaron.
@@ -197,12 +242,15 @@ describe("noches enteras", () => {
   });
 
   it("43 personas, dos ausencias, gente que llega y la bici que se sortea de nuevo", () => {
-    const n = new Noche(eventoDePrueba(["Bici", "Parlante", "Polera", "Taza", "Sticker", "Sticker", "Sticker", "Vaso"]));
+    // El último, sin texto: se compromete con su nombre, y al final la página no lo marca.
+    const n = new Noche(eventoDePrueba(["Bici", "Parlante", "Polera", "Taza", "Sticker", "Sticker", "Sticker", ""]));
     n.cuadro(personas(43));
     expect(n.sellar({ premios: [2] }).suplentes).toBe(1);
     n.sale(false);
     n.cuadro(personas(45));
-    expect(n.sellar({ premios: [3, 4, 5, 6, 7, 8] })).toMatchObject({ entran: { lineas: 44 }, suplentes: 2 });
+    const segunda = n.sellar({ premios: [3, 4, 5, 6, 7, 8] });
+    expect(segunda).toMatchObject({ entran: { lineas: 44 }, suplentes: 2 });
+    expect(segunda.etiquetas.at(-1)).toBe("8. Premio");
     n.sale(false);
     n.poner(noEsta(n.e, 0));
     n.poner(noEsta(n.e, 3));
@@ -216,6 +264,35 @@ describe("noches enteras", () => {
     expect(n.sellar({ premios: [1] })).toMatchObject({ entran: { lineas: 37 }, etiquetas: ["1. Bici"] });
     n.sale();
     n.cerrar();
+  });
+
+  it.each([false, true])("el premio mayor se sortea de nuevo si la persona no está, sin ninguna de sus tres líneas (con todos: %s)", (conTodos) => {
+    const lista = Array.from({ length: 5 }, (_, i) => [1, 2, 3].map((k) => `Persona ${i + 1} (${k}/3)`)).flat();
+    const n = new Noche(eventoDePrueba(["Laptop", "Mochila"], conTodos));
+    n.cuadro(lista);
+    n.sellar({ premios: [2] });
+    n.sale();
+    const salieron: string[] = [];
+    for (let vez = 1; vez <= 3; vez++) {
+      // Cada vez se pega de nuevo la lista entera, con quienes no estaban.
+      n.cuadro(lista);
+      expect(n.sellar({ premios: [1], conTodos })).toMatchObject({ suplentes: 0, etiquetas: ["1. Laptop"], ausencias: vez === 1 ? [] : [0] });
+      const nombres = quienesPueden(n.e, n.e.tandas.length).nombres;
+      expect(nombres.filter((x) => salieron.includes(personaDe(x)))).toEqual([]);
+      n.sale();
+      salieron.push(personaDe(n.duenos()[0] ?? ""));
+      if (vez === 3) break;
+      n.poner(noEsta(n.e, 0));
+      // No pasa a nadie: queda sin dueño y se ofrece otra vez.
+      expect(n.duenos()).toEqual([null]);
+      expect(premiosQueFaltan(n.e).map((p) => p.numero)).toEqual([1]);
+    }
+    expect(new Set(salieron).size).toBe(3);
+    expect(premiosQueFaltan(n.e)).toEqual([]);
+    n.cerrar();
+    // La página muestra las dos ausencias. En la vuelta con todos, también que no se los dejó volver.
+    expect(absenceNotices(n.red).map((a) => a.to)).toEqual([null, null]);
+    expect(retireNotices(lista, n.red)).toHaveLength(conTodos ? 2 : 0);
   });
 
   it("6 personas con 10 líneas cada una y 5 premios: nadie se lleva dos", () => {
@@ -234,17 +311,6 @@ describe("noches enteras", () => {
   });
 });
 
-/** Números al azar que se repiten: la misma semilla da siempre la misma noche. */
-function azar(semilla: number): (tope: number) => number {
-  let s = semilla;
-  return (tope) => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) % tope;
-  };
-}
-
 describe("noches al azar", () => {
   it("la red acepta todos los planes, con gente que llega, se va, falta y participa varias veces", () => {
     const vistas = { tandas: 0, ausencias: 0, retiros: 0, conTodos: 0, sinDueno: 0 };
@@ -258,7 +324,7 @@ describe("noches al azar", () => {
           return veces === 0 ? [quien] : Array.from({ length: veces }, (_, k) => `${quien} (${k + 1}/${veces})`);
         }).flat();
       let cuadro = llegan(4 + r(20));
-      const n = new Noche(eventoDePrueba(Array.from({ length: 3 + r(10) }, (_, i) => `Premio ${i + 1}`), r(2) === 0), (t) => caso * 31 + t);
+      const n = new Noche(eventoDePrueba(Array.from({ length: 3 + r(10) }, (_, i) => `Premio ${i + 1}`), r(2) === 0, bytes32(caso)), (t) => caso * 31 + t);
       n.cuadro(cuadro);
       for (let i = 0; i < 6; i++) {
         const faltan = premiosQueFaltan(n.e).map((p) => p.numero);

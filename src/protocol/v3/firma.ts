@@ -37,6 +37,16 @@ export function compressG1(signature96: Uint8Array): Uint8Array {
   return out;
 }
 
+/** Lo contrario: el punto entero de una firma de 48 bytes, como viene en el recibo, o null si no es un punto. */
+export function uncompressG1(signature48: Uint8Array): Uint8Array | null {
+  if (signature48.length !== 48) return null;
+  try {
+    return G1.fromBytes(signature48).toBytes(false);
+  } catch {
+    return null;
+  }
+}
+
 /** El mensaje que firma drand para una ronda u64: `SHA-256(BE64(ronda))`, sin perder precisión por encima de 2^53. */
 function roundMessage64(round: bigint): Uint8Array {
   const b = new Uint8Array(8);

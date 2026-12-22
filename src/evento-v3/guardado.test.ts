@@ -4,7 +4,7 @@ import vectores from "../../docs/vectors-v3.json";
 import { randomnessOf } from "../protocol/quicknet";
 import { roundTimeOf } from "../protocol/v3";
 import { AHORA, CONTRATO, CUENTA, almacenDeMentira, eventoDePrueba, planear, sellar, sortear } from "./ayuda-de-pruebas";
-import { conPedido, leerCuadro, noEsta, salioElNumero, seCerro, type EventoV3, type PedidoEnCurso } from "./estado";
+import { VERSION_DEL_EVENTO, conPedido, leerCuadro, noEsta, salioElNumero, seCerro, seLeyoLaApertura, type Apertura, type EventoV3, type PedidoEnCurso } from "./estado";
 import {
   VIDA_DEL_EVENTO_MS,
   almacenDelNavegador,
@@ -20,6 +20,7 @@ import {
   type Almacen,
   type LoGuardado,
 } from "./guardado";
+import { planDelCierre } from "./plan";
 
 const conLista = (): EventoV3 => leerCuadro(eventoDePrueba(["Bici", "Taza", "Vaso"]), "Ana (1/2)\nAna (2/2)\nBeto\nNora\nLuz\nIván\nRosa").evento;
 const enCurso = (): EventoV3 => {
@@ -119,9 +120,16 @@ describe("guardar y volver a leer", () => {
     const e = conLista();
     const clave = claveGuardada(e);
     const tarde = AHORA + 9 * VIDA_DEL_EVENTO_MS;
-    for (const texto of ["{", JSON.stringify({ ...e, v: 2 }), "null"]) {
+    const casos = [
+      ["{", "no-se-entiende"],
+      ["null", "no-se-entiende"],
+      [JSON.stringify({ ...e, v: "2" }), "no-se-entiende"],
+      [JSON.stringify({ ...e, secreto: "ab" }), "no-se-entiende"],
+      [JSON.stringify({ ...e, v: VERSION_DEL_EVENTO + 1 }), "de-otra-version"],
+    ] as const;
+    for (const [texto, motivo] of casos) {
       almacen.setItem(clave, texto);
-      expect(loGuardado(ACA, tarde, almacen)).toEqual({ ...NADA, ilegibles: [{ clave, texto }] });
+      expect(loGuardado(ACA, tarde, almacen)).toEqual({ ...NADA, ilegibles: [{ clave, motivo, texto }] });
       expect(await limpiarVencidos(ACA, { deLaRed: tarde, delAparato: tarde }, almacen)).toBe(0);
       expect(guardarYa(e, almacen)).toEqual({ ok: false, motivo: "no-se-entiende" });
       expect(almacen.getItem(clave)).toBe(texto);
@@ -130,11 +138,51 @@ describe("guardar y volver a leer", () => {
     expect(loGuardado(ACA, tarde, almacen)).toEqual(NADA);
   });
 
+  it("uno de la versión 1 no se sigue, porque elegía con otra regla: se entrega aparte, dice que es de otra versión y no se pierde", async () => {
+    const almacen = almacenDeMentira();
+    const e = sortear(conLista(), { premios: [2, 3] });
+    const clave = claveGuardada(e);
+    const texto = JSON.stringify({ ...e, v: 1, revision: 4 });
+    almacen.setItem(clave, texto);
+    // Uno nuevo de la misma cuenta se guarda al lado, y el viejo sigue ahí aunque pase el tiempo.
+    const nuevo = guardar(conLista(), almacen);
+    const tarde = AHORA + 9 * VIDA_DEL_EVENTO_MS;
+    expect(loGuardado(ACA, AHORA, almacen)).toEqual({ ...NADA, vigente: nuevo, eventos: [nuevo], ilegibles: [{ clave, motivo: "de-otra-version", texto }] });
+    expect(releerEvento(e, almacen)).toBeNull();
+    expect(guardarYa(e, almacen)).toEqual({ ok: false, motivo: "no-se-entiende" });
+    expect(await limpiarVencidos(ACA, { deLaRed: tarde, delAparato: tarde }, almacen)).toBe(0);
+    expect(almacen.getItem(clave)).toBe(texto);
+    // Lo borra solo la persona.
+    await borrarGuardado(clave, almacen);
+    expect(loGuardado(ACA, AHORA, almacen).ilegibles).toEqual([]);
+  });
+
   it("borrar por clave no toca nada que no sea de un evento", async () => {
     const almacen = almacenDeMentira();
     almacen.setItem("tinkazo.otra-cosa", "x");
     await borrarGuardado("tinkazo.otra-cosa", almacen);
     expect(almacen.getItem("tinkazo.otra-cosa")).toBe("x");
+  });
+
+  it("sin la hora de la apertura, o con ella dañada, el evento no se pierde: la hora se lee de nuevo de la red", () => {
+    const almacen = almacenDeMentira();
+    const { sala: _sala, abiertoA: _hora, ...apertura } = enCurso().apertura as Apertura;
+    const e = { ...sortear(conLista(), { premios: [2, 3] }), apertura };
+    const clave = claveGuardada(e);
+    const nada = guardar(e, almacen);
+    expect(releerEvento(e, almacen)).toEqual(nada);
+    // Uno más que el mayor número de 64 bits, uno con decimales, uno que no es texto.
+    for (const danado of ["18446744073709551616", "99999999999999999999", "1797811200.5", 1_797_811_200, null]) {
+      const texto = JSON.stringify({ ...nada, apertura: { ...apertura, sala: danado, abiertoA: danado } });
+      almacen.setItem(clave, texto);
+      const leido = releerEvento(e, almacen) as EventoV3;
+      expect(leido, String(danado)).toEqual(nada);
+      expect(planDelCierre(leido)).toEqual({ ok: false, freno: "falta-la-hora" });
+      // Leer no toca lo guardado. Recién al guardar de nuevo queda arreglado.
+      expect(almacen.getItem(clave)).toBe(texto);
+      guardar(seLeyoLaApertura(leido, { sala: 100_001n, abiertoA: 1_797_811_205n }), almacen);
+      expect(releerEvento(e, almacen)?.apertura).toEqual({ ...apertura, sala: "100001", abiertoA: "1797811205" });
+    }
   });
 
   it("conserva un campo que no conoce", () => {
@@ -300,7 +348,10 @@ describe("lo que no es un evento", () => {
     cambio(e);
     return e;
   };
-  it("el de la prueba sí lo es", () => expect(esEvento(cambiado(() => undefined))).toBe(true));
+  it("el de la prueba sí lo es, también con el mayor número de 64 bits", () => {
+    expect(esEvento(cambiado(() => undefined))).toBe(true);
+    expect(esEvento(cambiado((e) => ((e.apertura as Suelto).sala = "18446744073709551615")))).toBe(true);
+  });
   it.each<[string, Parameters<typeof cambiado>[0]]>([
     ["sin secreto", (e) => delete e.secreto],
     ["una clave corta", (e) => (e.clave = "ab")],
@@ -327,6 +378,9 @@ describe("lo que no es un evento", () => {
     ["un pedido que suma a quien ya está", (e) => ((e.pedido.plan as Suelto).suman = ["Beto"])],
     ["un pedido con un sello vacío", (e) => ((e.pedido.plan as Suelto).sello = {})],
     ["una apertura sin plazo", (e) => ((e.apertura as Suelto).terminaA = 0)],
+    ["una hora de la apertura que no es un número entero", (e) => ((e.apertura as Suelto).abiertoA = "1797811200.5")],
+    ["una hora de la apertura que no entra en 64 bits", (e) => ((e.apertura as Suelto).abiertoA = "18446744073709551616")],
+    ["una ronda que no entra en 64 bits", (e) => ((e.tandas[0] as Suelto).ronda = "18446744073709551616")],
     ["tandas sin apertura", (e) => (e.apertura = null)],
     ["dos premios con el mismo número", (e) => (e.programa = [{ numero: 1, texto: "a" }, { numero: 1, texto: "b" }])],
   ])("%s", (_que, cambio) => expect(esEvento(cambiado(cambio))).toBe(false));

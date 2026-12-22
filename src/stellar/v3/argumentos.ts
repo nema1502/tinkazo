@@ -36,11 +36,12 @@ export const argumentosDeDraw = (id: string, a: Grabacion): xdr.ScVal[] => [
   escribir("firma", a.signature),
 ];
 
-/** `close(by, id, batches, absent)`. */
+/** `close(by, id, opened_at, batches, absent)`. `openedAt` es la hora que dio el contrato al abrir, nunca una de este aparato. */
 export type Cierre = Omit<CloseArgs, "time">;
 export const argumentosDeClose = (id: string, a: Cierre): xdr.ScVal[] => [
   escribir("cuenta", a.by),
   escribir("huella", id),
+  escribir("u64", a.openedAt),
   escribir("u32", a.batches),
   escribir("lineas", a.absent),
 ];

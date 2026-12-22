@@ -21,6 +21,29 @@ updates:
         patterns:
           - "*"
 
+  # Lo que se compila adentro de los contratos: el espacio de trabajo de la raíz (el v2) y el del v3, cada uno con su
+  # Cargo.lock. Solo los avisos de seguridad, como las del sitio: con el tope en cero no propone subidas de versión. Un
+  # contrato desplegado no se cambia, así que un pedido de estos no toca lo que ya está en la red: avisa antes de un release.
+  - package-ecosystem: cargo
+    directories:
+      - /
+      - /contracts/raffle-v3
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/La_Paz
+    open-pull-requests-limit: 0
+    labels:
+      - dependencias
+    commit-message:
+      prefix: "Seguridad de los contratos:"
+    groups:
+      seguridad-contratos:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
   # Las dependencias del sitio y de los servicios: solo los avisos de seguridad. Con el tope de pedidos en cero no
   # propone subidas de versión, y las de seguridad, que no cuentan para ese tope, salen juntas en un solo pedido.
   - package-ecosystem: npm
