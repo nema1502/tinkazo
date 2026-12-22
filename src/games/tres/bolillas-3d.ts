@@ -10,10 +10,12 @@ import { hash } from "./ids";
 import { perfilFiel, type Mapa, type PerfilMapa, type Pose3D } from "./camara";
 import type { Camara2D, EntradaBase, Fabrica3D, Lanzador, Montaje3D } from "./tipos";
 import {
-  CANICA_R, CIRCULO_R, PEGADORA_DIST, trayectoriaDe, unitarioDe,
+  CANICA_R, CIRCULO_R, PEGADORA_DIST, contactoDe, trayectoriaDe, unitarioDe,
   type Datos, type Mapeo, type Pun, type Tiro,
 } from "../pixi/bolillas-plan";
-import { cercaDe, dibujoDe, anuncioDeDiana, persecucionDe, AGUAYO, CANICA_ESCALA, type Persecucion } from "../pixi/bolillas-arte";
+import {
+  cercaDe, dibujoDe, anuncioDeDiana, persecucionDe, AGUAYO, CANICA_ESCALA, RADIO_MANO, RADIO_VIDRIO, type Persecucion,
+} from "../pixi/bolillas-arte";
 /**
  * Bolillas en 3D: la troya de verdad, la tierra con su relieve, el círculo de yeso, las canicas de vidrio y la mano
  * con el agarre ñati que suelta cada tiro. El plan puro (`pixi/bolillas-plan.ts`) decide todo: esta vista solo dibuja
@@ -69,8 +71,26 @@ export const TEETER_ALTO = 0.25;
 export const TEETER_FRECUENCIA = 12;
 /** La elevación de la cámara: desde arriba, para que el círculo se lea como círculo. */
 export const ELEVACION = 0.93;
-/** El radio dibujado de una canica (S17): el del plan, agrandado por el multiplicador de la casa. */
-const R_DIBUJO = CANICA_R * CANICA_ESCALA;
+/**
+ * El radio dibujado de una canica: el mismo vidrio que dibuja el 2D (`RADIO_VIDRIO`), que es el que usa el plan para que
+ * nada se encime. Hasta el 13 de diciembre de 2026 el 3D tomaba `CANICA_R * CANICA_ESCALA`, que en el 2D es el
+ * diámetro: dibujaba cada canica al doble y en todas las rondas se encimaban (en los empujes, hasta un 49 %).
+ */
+export const R_DIBUJO = RADIO_VIDRIO;
+/** El radio dibujado de la canica de la mano: el del 2D (`RADIO_MANO`), un pelo más chica que las demás. */
+export const R_MANO_3D = RADIO_MANO;
+/**
+ * A qué distancia del centro de mi canica se frena la de la mano en el 3D: la suma de los dos radios que dibuja esta
+ * vista, con los vidrios pegados y nunca encima. Con los radios del plan es el contacto del plan (`CONTACTO_MANO`).
+ */
+export const CONTACTO_MANO_3D = R_DIBUJO + R_MANO_3D;
+/**
+ * La mano se modeló alrededor de una canica de radio `0,85 * CANICA_R * CANICA_ESCALA`: se achica con su canica, así
+ * el agarre ñati sigue calzando y la mano no tapa la tiza.
+ */
+export const MANO_ESCALA = R_MANO_3D / (0.85 * CANICA_R * CANICA_ESCALA);
+/** Cuánto adelante de la palma va la canica en el agarre, con la mano en su tamaño de modelo. */
+const AGARRE = 0.05;
 const FOV = (32 * Math.PI) / 180;
 const ACERCA = 1.08;
 /** Lo más que se acerca la cámara 3D, para que el círculo entero siga en cuadro (con perspectiva, de cerca se sale). */
@@ -107,33 +127,73 @@ export interface PoseTiro {
   x: number;
   y: number;
   estado: EstadoTiro;
-  /** El avance en el tramo (0 a 1). */
+  /** El avance en el tramo (0 a 1): lo recorrido, que en el desvío frena como en el 2D. */
   f: number;
 }
 
+/** Dónde toca la canica de la mano a la mía en el 3D: sobre su rumbo de ida, a la suma de los radios de esta vista. */
+export const contactoDe3D = (tiro: Pick<Tiro, "desde" | "choque">): Pun => contactoDe(tiro.desde, tiro.choque, CONTACTO_MANO_3D);
+
 /**
  * La pose de la mano en el segundo `t`, puntada por puntada del plan (S23): en la largada está en `desde`, en
- * `tiro.tMano` toca **mi** canica en `choque` (el primer choque de la cadena, no la del enemigo), y al final del
- * desvío queda en `mano.hasta`. Fuera de la ventana no hay tiro (null). Sin azar: todo sale de `t` y del plan.
+ * `tiro.tMano` toca **mi** canica (el primer choque de la cadena, no la del enemigo) con los dos vidrios pegados
+ * (`contactoDe3D`: los radios que dibuja el 3D, nunca encima), y al final del desvío queda en `mano.hasta`, frenando
+ * como en el 2D. Fuera de la ventana no hay tiro (null). Sin azar: todo sale de `t` y del plan.
  */
 export function poseTiro(tiro: Tiro, t: number, vuelo = TIRADOR, desvio = T_DESVIO): PoseTiro | null {
   if (t < tiro.tMano - vuelo || t > tiro.tMano + desvio) return null;
+  const contacto = contactoDe3D(tiro);
   if (t <= tiro.tMano) {
     const f = Math.min(1, Math.max(0, (t - (tiro.tMano - vuelo)) / vuelo));
     return {
-      x: tiro.desde.x + (tiro.choque.x - tiro.desde.x) * f,
-      y: tiro.desde.y + (tiro.choque.y - tiro.desde.y) * f,
+      x: tiro.desde.x + (contacto.x - tiro.desde.x) * f,
+      y: tiro.desde.y + (contacto.y - tiro.desde.y) * f,
       estado: "ida",
       f,
     };
   }
-  const f = Math.min(1, (t - tiro.tMano) / desvio);
+  const u = Math.min(1, (t - tiro.tMano) / desvio);
+  // Se corre y se frena con el mismo andar que el 2D (`alisar` del arte): arranca quieta mientras mi canica sale. El
+  // avance es lo recorrido del tramo, así el rodado gira lo que la canica anda.
+  const f = u * u * (3 - 2 * u);
   return {
-    x: tiro.choque.x + (tiro.mano.hasta.x - tiro.choque.x) * f,
-    y: tiro.choque.y + (tiro.mano.hasta.y - tiro.choque.y) * f,
+    x: contacto.x + (tiro.mano.hasta.x - contacto.x) * f,
+    y: contacto.y + (tiro.mano.hasta.y - contacto.y) * f,
     estado: "desvio",
     f,
   };
+}
+
+/** El tiro cuya mano se ve en el segundo `t`: desde un rato antes de soltar hasta un rato después del desvío. */
+export function tiroDeLaMano(tiros: readonly Tiro[], t: number): Tiro | undefined {
+  return tiros.find((tiro) => t >= tiro.tMano - TIRADOR - 0.45 && t <= tiro.tMano + T_DESVIO + 0.25);
+}
+
+/** Dónde está la mano en el segundo `t`: detrás de `desde`, sobre su rumbo de ida, y cómo se arma y suelta. */
+export function manoDe3D(tiro: Tiro, t: number): { x: number; y: number; dir: Pun } {
+  const dir = unitarioDe({ x: tiro.choque.x - tiro.desde.x, y: tiro.choque.y - tiro.desde.y });
+  const suelte = tiro.tMano - TIRADOR;
+  let atras: number;
+  if (t < suelte - 0.15) atras = 0.16 - 0.07 * suave((t - (suelte - 0.45)) / 0.3);
+  else if (t < suelte) atras = 0.09 + 0.05 * suave((t - (suelte - 0.15)) / 0.15);
+  else atras = 0.14 + 0.06 * suave((t - suelte) / 0.2);
+  atras *= MANO_ESCALA;
+  return { x: tiro.desde.x - dir.x * atras, y: tiro.desde.y - dir.y * atras, dir };
+}
+
+/**
+ * La canica de la mano en el segundo `t`: en el agarre hasta que la mano la suelta, después la pose del plan
+ * (`poseTiro`), y en el último tramo del desvío se apaga como en el 2D. Después no se ve: ya no vuelve a la mano.
+ */
+export function canicaDeMano3D(tiro: Tiro, t: number): { x: number; y: number; velo: number; pose: PoseTiro | null } | null {
+  const pose = poseTiro(tiro, t);
+  if (pose) {
+    const u = pose.estado === "desvio" ? Math.min(1, (t - tiro.tMano) / T_DESVIO) : 0;
+    return { x: pose.x, y: pose.y, velo: u < 0.6 ? 1 : Math.max(0, 1 - (u - 0.6) / 0.4), pose };
+  }
+  if (t > tiro.tMano) return null;
+  const mano = manoDe3D(tiro, t);
+  return { x: mano.x + mano.dir.x * AGARRE * MANO_ESCALA, y: mano.y + mano.dir.y * AGARRE * MANO_ESCALA, velo: 1, pose: null };
 }
 
 /** Las ventanas del turno (S23), en los segundos del plan: cuándo la mano suelta, toca mi canica y la cadena sigue. */
@@ -230,12 +290,15 @@ export function teeterDelCasi(d: Pick<Datos, "casi" | "duracion">, t: number): n
 export const GIRO_ALTO = 2.4;
 /** El vaivén del giro, en radianes por segundo: más lento que el titileo, así se lee como giro y no como temblor. */
 export const GIRO_FRECUENCIA = 3.2;
-/** Cuánto se aparta la cámara de cerca, por detrás de la canica, en unidades del círculo. */
-const CERCA_ATRAS = 0.5;
+/**
+ * Cuánto se aparta la cámara de cerca, por detrás de la canica, medido en radios dibujados: con la canica del tamaño
+ * del plan (13 de diciembre de 2026) la toma se acerca lo mismo que se achicó el vidrio, y la bolilla sigue en grande.
+ */
+const CERCA_ATRAS = 5 * R_DIBUJO;
 /** Cuánto se corre de costado: tres cuartos, para que la canica se lea con volumen. */
-const CERCA_CUSTADO = 0.16;
-/** A qué altura vuela la cámara de cerca (una canica mide 0,20 de alto con el dibujo al doble, S20): el ojo queda por encima del vidrio. */
-const CERCA_ALTO = 0.25;
+const CERCA_CUSTADO = 1.6 * R_DIBUJO;
+/** A qué altura vuela la cámara de cerca: el ojo queda por encima del vidrio (una canica mide dos radios de alto). */
+const CERCA_ALTO = 2.5 * R_DIBUJO;
 /** El campo de la toma de cerca: apenas más abierto que el del director. */
 const CERCA_FOV = (40 * Math.PI) / 180;
 
@@ -278,7 +341,8 @@ export function poseDelCerca(
 
 /** La persecución de la ganadora (S24): detrás de su canica y bajo, mirando por delante del empuje. */
 const PERSEC_ATRAS = 0.5;
-const PERSEC_ALTO = 0.14;
+/** Bajo: el ojo queda por debajo del lomo del vidrio dibujado (una canica mide dos radios de alto). */
+const PERSEC_ALTO = 1.4 * R_DIBUJO;
 const PERSEC_MIRA = 0.62;
 const PERSEC_FOV = (55 * Math.PI) / 180;
 
@@ -636,7 +700,7 @@ class Chispas {
           Math.max(0.004, R_DIBUJO * 0.9 + vy * edad - 3.2 * edad * edad),
           e.z + Math.sin(a) * v * avance,
         );
-        d.scale.setScalar(Math.max(0.001, 0.011 * CANICA_ESCALA * (1 - edad / Chispas.VIDA)));
+        d.scale.setScalar(Math.max(0.001, 0.22 * R_DIBUJO * (1 - edad / Chispas.VIDA)));
         d.updateMatrix();
         this.malla.setMatrixAt(n++, d.matrix);
       }
@@ -851,8 +915,8 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
   const geoSombra = B.add(new CircleGeometry(CANICA_R * 1.35, 14).rotateX(-Math.PI / 2));
 
   // La canica de la pegadora: un pelo más chica, como en el 2D.
-  const tiradorCanica = armarCanica(VIDRIOS[0] as number, R_DIBUJO * 0.85);
-  const R_TIRADOR = R_DIBUJO * 0.85;
+  const tiradorCanica = armarCanica(VIDRIOS[0] as number, R_MANO_3D);
+  const R_TIRADOR = R_MANO_3D;
 
   // El destello del golpe: un puntito de luz sobre la canica golpeada, un parpadeo. No es el flash de la cámara: es
   // el vidrio que la devuelve (y desde S26 es chico: lo mide `destelloDe`).
@@ -879,6 +943,7 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
   const manga = pieza(g.cilindro, mat.plano(MANGA), 0, -0.045, -0.36, 0.042, 0.5, 0.042);
   manga.rotation.x = 1.1;
   mano.add(manga);
+  mano.scale.setScalar(MANO_ESCALA);
   mano.visible = false;
 
   /* ------------------------------------------------------------- el polvo y las sombras */
@@ -1095,45 +1160,37 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
         }
 
         /* -------- la mano y la canica de la mano */
-        let manoViva: Tiro | undefined;
-        for (const tiro of d.tiros) {
-          if (e.t >= tiro.tMano - TIRADOR - 0.45 && e.t <= tiro.tMano + T_DESVIO + 0.25) {
-            manoViva = tiro;
-            break;
-          }
-        }
+        const manoViva = tiroDeLaMano(d.tiros, e.t);
         mano.visible = manoViva !== undefined;
+        const suya = manoViva ? canicaDeMano3D(manoViva, e.t) : null;
         if (manoViva) {
           const tiro = manoViva;
-          const dir = unitarioDe({ x: tiro.choque.x - tiro.desde.x, y: tiro.choque.y - tiro.desde.y });
-          const suelte = tiro.tMano - TIRADOR;
-          let atras: number;
-          if (e.t < suelte - 0.15) atras = 0.16 - 0.07 * suave((e.t - (suelte - 0.45)) / 0.3);
-          else if (e.t < suelte) atras = 0.09 + 0.05 * suave((e.t - (suelte - 0.15)) / 0.15);
-          else atras = 0.14 + 0.06 * suave((e.t - suelte) / 0.2);
-          const hx = tiro.desde.x - dir.x * atras;
-          const hz = tiro.desde.y - dir.y * atras;
-          mano.position.set(hx, 0.002, hz);
-          mano.rotation.y = Math.atan2(dir.x, dir.y);
-          // La canica de la mano: en el agarre hasta el suelte, después el plan la lleva a mi canica (`choque`).
-          const enVuelo = poseTiro(tiro, e.t);
-          if (enVuelo) {
-            tiradorCanica.grupo.visible = true;
-            tiradorCanica.grupo.position.set(enVuelo.x, R_TIRADOR, enVuelo.y);
-            const tramo = enVuelo.estado === "ida" ? { de: tiro.desde, a: tiro.choque } : { de: tiro.choque, a: tiro.mano.hasta };
-            const rodVuelo = rodadoDe(tramo.de, tramo.a, enVuelo.f, R_TIRADOR);
+          const donde = manoDe3D(tiro, e.t);
+          mano.position.set(donde.x, 0.002 * MANO_ESCALA, donde.y);
+          mano.rotation.y = Math.atan2(donde.dir.x, donde.dir.y);
+        }
+        if (manoViva && suya) {
+          const tiro = manoViva;
+          // La canica de la mano: en el agarre hasta el suelte, después el plan la lleva a mi canica (`choque`), y se
+          // apaga al final del desvío, como en el 2D.
+          tiradorCanica.grupo.visible = true;
+          tiradorCanica.grupo.position.set(suya.x, R_TIRADOR, suya.y);
+          tiradorCanica.velo(suya.velo);
+          if (suya.pose) {
+            // Rueda lo que recorre de verdad: hasta el contacto en la ida, y desde ahí en el desvío.
+            const contacto = contactoDe3D(tiro);
+            const tramo = suya.pose.estado === "ida" ? { de: tiro.desde, a: contacto } : { de: contacto, a: tiro.mano.hasta };
+            const rodVuelo = rodadoDe(tramo.de, tramo.a, suya.pose.f, R_TIRADOR);
             eje.set(rodVuelo.eje.x, 0, rodVuelo.eje.y);
             qRoll.setFromAxisAngle(eje, rodVuelo.giro);
             tiradorCanica.grupo.quaternion.copy(qRoll);
           } else {
             // En el agarre ñati: bajo la palma, entre los nudillos y el pulgar.
-            tiradorCanica.grupo.visible = true;
-            tiradorCanica.grupo.position.set(hx + dir.x * 0.05, R_TIRADOR, hz + dir.y * 0.05);
             tiradorCanica.grupo.quaternion.identity();
           }
           tiradorCanica.sombra.visible = true;
-          tiradorCanica.sombra.position.set(tiradorCanica.grupo.position.x + 0.01, 0.016, tiradorCanica.grupo.position.z - 0.015);
-          puestos.set(-1, { x: tiradorCanica.grupo.position.x, y: tiradorCanica.grupo.position.z });
+          tiradorCanica.sombra.position.set(suya.x + R_TIRADOR * 0.15, 0.016, suya.y - R_TIRADOR * 0.18);
+          puestos.set(-1, { x: suya.x, y: suya.y });
         } else {
           tiradorCanica.grupo.visible = false;
           tiradorCanica.sombra.visible = false;

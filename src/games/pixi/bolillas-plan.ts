@@ -1,4 +1,5 @@
-import { acotar } from "./kit/azar";
+import { decisivo as momentoDecisivo } from "./decisivo";
+import { acotar, sembrar } from "./kit/azar";
 import { planoEntero, planoSobre } from "./kit/director";
 import { marcadorPorSalidas } from "./kit/marcador";
 import { PRIORIDAD } from "./kit/guion";
@@ -19,8 +20,10 @@ import type { Caja, Contexto, Kit, LineaGuion, Momentos, Plan, Respuestas, TipoP
  * círculo (espiral sembrada, de a una por persona), la tanda previa cuando no
  * caben todos (`qualifier.ts`), el orden sembrado en que la pegadora saca
  * canicas de a una, la rival de la historia al final, y el **casi** del cierre:
- * la última tirada rozó la canica que gana, que titila en la tiza… y se queda
- * adentro. Cada tiro trae su geometría completa, punto de largada, impacto,
+ * la canica que gana saca a la rival, sigue rodando hasta la tiza, titila… y se
+ * queda adentro, mientras la rival cruza. Antes de todo, cada canica entra
+ * rodando a su lugar (la siembra), con su nombre: así cada uno se busca. Cada
+ * tiro trae su geometría completa, punto de largada, impacto,
  * salida de la canica golpeada con su rumbo y su fuerza, y la deflectación del
  * tiro, para que la escena 2D (`bolillas.ts`) y la 3D (`tres/`) animen el mismo
  * plan, y ninguna vuelva a tirar por su cuenta.
@@ -50,19 +53,51 @@ const TITILA_R = CIRCULO_R - CANICA_R * 1.1;
 
 /** Los segundos del show: la presentación, las oleadas de la tanda previa y el pulso de los tiros. Publicado para las escenas: es el beat de la intro que ve la sala (S18). */
 export const T_INTRO = 3.2;
-const Q_WAVE = 2.8;
-const CIERRA_CLAS = 1.1;
-const ENTRA_CIRC = 0.8;
+export const Q_WAVE = 2.8;
+/** Lo que se queda la grilla de la tanda previa después de la última oleada, antes de que entren las canicas. */
+export const CIERRA_CLAS = 1.1;
+/**
+ * Lo que dura la entrada de las canicas al círculo después de la tanda previa: cada una entra rodando a su lugar con
+ * su nombre (`entradas`), como en la presentación de cuando juegan todos.
+ */
+const ENTRA_CIRC = 2.6;
 const PRIMER_TIRO = 2;
 const ENTRE_TIROS = 1.6;
-const ANTES_CASI = 2.4;
+/**
+ * El golpe cae `GOLPE_EN` después del casi, y el casi arranca con el último tiro: la canica que gana sigue rodando
+ * hasta la tiza apenas saca a la rival. Antes esperaba 2,4 s o más y el contador marcaba 1 entre 5 y 7 s antes del
+ * golpe: el momento que tenía que hacer gritar a la sala pasaba sin duda (revisión del 8 de noviembre de 2026).
+ */
 const GOLPE_EN = 3.4;
+/** Cuánto rueda la canica que gana hasta su titileo, en segundos de juego: lo usan `trayectoriaDe`, el arte y el sonido. */
+export const RODADO_CASI = 2;
+/** El aire de más antes del último turno: deja lugar para que el relator diga "último tiro" antes de que la mano tire. */
+const AIRE_ULTIMO = 1.4;
+/**
+ * Cuánto antes del choque se anuncia la diana con el anillo de rayas (`anuncioDeDiana` en el arte). El último tiro no
+ * se anuncia: con dos adentro, el anillo sobre la rival diría quién gana antes de que nadie tire.
+ */
+export const ANUNCIO_DIANA = 1.2;
+/** Cuánto antes de que la mano toque su canica arranca la toma del último turno (`persecucionDe` en el arte). */
+export const PERSEC_ENTRA = 0.28;
+/** Lo que tarda cada canica en entrar rodando a su lugar desde afuera de la tiza. */
+export const RODAR_ENTRA = 0.6;
+/** Desde dónde entra cada canica: afuera de la tiza, sobre el radial de su lugar. */
+const ENTRA_DESDE = 1.28;
+/** La ventana de las entradas cuando juegan todos: dentro de la presentación, y con aire antes de que arranque la troya. */
+const ENTRADAS_DESDE = 0.35;
+const ENTRADAS_HASTA = T_INTRO - 0.45;
+/** El paso más largo entre dos entradas: con dos o tres canicas, una cada tanto, no todas juntas. */
+const ENTRADA_PASO_MAX = 0.9;
 /**
  * El choque del cierre se juega en cámara lenta (S31): el rodado de mi canica se estira `LENTO_FINAL` y la salida
  * del enemigo `LENTO_SALIDA`, y el casi espera a que el golpe se vea. Todo lo demás queda igual.
  */
 export const LENTO_FINAL = 3.5;
 export const LENTO_SALIDA = 2.6;
+
+/** Cuántas siembras más prueba el plan, con el azar de la misma ronda, si en la primera dos cuerpos se enciman. */
+const SIEMBRAS = 24;
 
 /** Lo que mide la fuerza de una salida, en unidades del círculo por segundo. */
 const FUERZA_MIN = 0.9;
@@ -125,9 +160,12 @@ export interface Tiro {
   mano: { hasta: Pun };
 }
 
-/** El casi del cierre: la última tirada roza a la canica que gana, que titila en la tiza y se queda. */
+/**
+ * El casi del cierre: la canica que gana empuja a la rival en el último turno, sigue rodando hasta la tiza, titila y
+ * se queda, mientras la rival cruza. Su rodado nunca se cruza con el de la rival.
+ */
 export interface Casi {
-  /** El segundo de juego del roce. */
+  /** El segundo de juego en que arranca: el del último choque. */
   t: number;
   /** Quien gana el primer premio: es la canica que titila. */
   ganador: number;
@@ -148,6 +186,12 @@ export interface Oleada {
   gente: number[];
 }
 
+/** Cómo entra cada canica a su lugar: desde afuera de la tiza, rodando, a esta hora. */
+export interface Entrada {
+  t: number;
+  desde: Pun;
+}
+
 export interface Datos {
   n: number;
   /** Quien gana el primer premio: su puesto en la lista. Su canica es la última adentro. */
@@ -160,6 +204,10 @@ export interface Datos {
   canicas: number[];
   /** La siembra: dónde queda cada canica dentro del círculo, por su asiento. */
   posiciones: Pun[];
+  /** La entrada de cada canica a su lugar, por su asiento: de la más adentro a la más afuera, así ninguna cruza a otra. */
+  entradas: Entrada[];
+  /** Cuándo termina la grilla de la tanda previa (con más de doce): desde ahí entran las canicas. Sin tanda, 0. */
+  tGrilla: number;
   /** Qué canica sale detrás de qué: los puestos que saca la pegadora, la rival al final. */
   orden: number[];
   /** La tanda previa, si sobra gente para el círculo: vacío cuando juegan todos. */
@@ -250,10 +298,26 @@ const tramoLibre = (a: Pun, b: Pun, quienes: readonly Pun[], h: number): boolean
 
 const HOLGURA = CANICA_R * 2 + MARGEN;
 
-/** Dónde larga la pegadora: fuera del círculo, barriendo ángulos y distancias hasta que el tramo entra libre. */
-function largadaDe(impacto: Pun, quieta: readonly Pun[], rng: () => number): Pun {
-  const base = Math.atan2(impacto.y, impacto.x) + (rng() - 0.5) * 0.7;
-  const distancias = [PEGADORA_DIST, 1.85, 1.7, 2.05];
+/**
+ * Dónde larga la mano: detrás de mi canica, sobre la línea del empuje (de frente o con un corte de hasta 40 grados),
+ * afuera de la tiza y con el tramo libre. Así la canica de la mano empuja a la mía hacia donde va, y después nunca se
+ * le cruza: hasta el 13 de diciembre de 2026 la mano llegaba desde el radial de mi canica, y cuando mi canica salía hacia
+ * la mano se le metía encima. Gasta un número del azar, siempre.
+ */
+function largadaDe(impacto: Pun, dirEmpuje: Pun, quieta: readonly Pun[], rng: () => number): Pun {
+  const atras = Math.atan2(-dirEmpuje.y, -dirEmpuje.x);
+  const lado = rng() < 0.5 ? 1 : -1;
+  const distancias = [PEGADORA_DIST, 1.7, 1.85, 2.05];
+  for (let i = 0; i <= 16; i++) {
+    const a = atras + lado * (i % 2 === 1 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 36);
+    const dir = { x: Math.cos(a), y: Math.sin(a) };
+    for (const d of distancias) {
+      const p = mover(impacto, dir, cruceDe(impacto, dir, d));
+      if (quieta.every((q) => distSeg(q, p, impacto) >= HOLGURA)) return p;
+    }
+  }
+  // Sin un tramo libre detrás de mi canica (círculo lleno): el barrido de siempre alrededor del radial del impacto.
+  const base = Math.atan2(impacto.y, impacto.x);
   for (let i = 0; i < 48; i++) {
     const a = barrido(base, (2 * Math.PI) / 48, i);
     for (const d of distancias) {
@@ -261,9 +325,27 @@ function largadaDe(impacto: Pun, quieta: readonly Pun[], rng: () => number): Pun
       if (quieta.every((q) => distSeg(q, p, impacto) >= HOLGURA)) return p;
     }
   }
-  // Sin largada del todo libre (círculo lleno, tanda de a doce): la de siempre, sobre el radial del impacto.
-  const a = Math.atan2(impacto.y, impacto.x);
-  return { x: PEGADORA_DIST * Math.cos(a), y: PEGADORA_DIST * Math.sin(a) };
+  return { x: PEGADORA_DIST * Math.cos(base), y: PEGADORA_DIST * Math.sin(base) };
+}
+
+/**
+ * Por dónde pasan, entre `desde` y `hasta`, las canicas de los tiros anteriores que todavía se ven: saliendo hacia la
+ * tiza o apagándose del otro lado (`APAGA_SALIDA`). La canica de la mano las esquiva como a las de adentro.
+ */
+function salientesEn(previos: readonly Tiro[], desde: number, hasta: number): Pun[] {
+  const out: Pun[] = [];
+  for (const previo of previos) {
+    const a = Math.max(desde, previo.t);
+    const b = Math.min(hasta, previo.t + previo.salida.vuelo + APAGA_SALIDA);
+    if (a > b) continue;
+    const largo = modulo(restar(previo.salida.tiza, previo.empuje.donde));
+    for (let i = 0; i <= 8; i++) {
+      const tau = a + ((b - a) * i) / 8;
+      const f = previo.salida.vuelo > 1e-9 ? Math.min(1, (tau - previo.t) / previo.salida.vuelo) : 1;
+      out.push(mover(previo.empuje.donde, previo.salida.dir, f * largo));
+    }
+  }
+  return out;
 }
 
 /**
@@ -316,8 +398,10 @@ function elegirTirador(
     if (!mejor || empuje.aire > mejor.empuje.aire) mejor = opcion;
     if (empuje.aire >= HOLGURA) return opcion;
   }
-  // Sin empuje limpio: el primero de la rotación que al menos no se pisa, para que los turnos sigan rotando.
-  return sinPisar ?? primero ?? (mejor as { s: number; empuje: { dir: Pun; hasta: Pun; aire: number } });
+  // Sin empuje limpio: el primero de la rotación que al menos no se pisa, para que los turnos sigan rotando. Si nadie
+  // puede empujar sin pisar a otra canica, el que más aire deja (antes era el primero de la rotación, y lo sólido podía
+  // atravesar lo sólido).
+  return sinPisar ?? mejor ?? (primero as { s: number; empuje: { dir: Pun; hasta: Pun; aire: number } });
 }
 
 /**
@@ -341,29 +425,104 @@ function salidaAdelante(donde: Pun, dirEmpuje: Pun, quieta: readonly Pun[]): { d
   return mejor ?? { dir: { ...dirEmpuje }, tiza: mover(donde, dirEmpuje, cruceDe(donde, dirEmpuje, CIRCULO_R)) };
 }
 
-/** La deflectación del tiro: se corre del rumbo de ida y se frena en el primer lugar libre que encuentra. */
-function deflexionDe(de: Pun, impacto: Pun, quieta: readonly Pun[], rng: () => number): { dir: Pun; hasta: Pun } {
-  const ida = unitario(restar(impacto, de));
-  const vuelta = rng() < 0.5 ? 1 : -1;
-  const base = Math.atan2(ida.y, ida.x) + vuelta * (0.35 + rng() * 0.3);
-  for (let i = 0; i < 24; i++) {
-    const a = barrido(base, (2 * Math.PI) / 24, i);
-    const dir = { x: Math.cos(a), y: Math.sin(a) };
-    const s = Math.min(0.5, cruceDe(impacto, dir, CIRCULO_R));
-    const hasta = mover(impacto, dir, s);
-    if (quieta.every((q) => distSeg(q, impacto, hasta) >= HOLGURA && modulo(restar(q, hasta)) >= HOLGURA)) return { dir, hasta };
-  }
-  // Sin salida libre: el tiro se frena seco en el impacto, que acaba de quedar vacío.
-  return { dir: { ...ida }, hasta: { ...impacto } };
+/**
+ * Dónde se tocan la canica de la mano y la mía: la de la mano llega por su rumbo de ida y se frena con los dos vidrios
+ * pegados, nunca encima. Es la suma de los dos radios que dibuja la escena (`RADIO_MANO` y `RADIO_VIDRIO` en el arte:
+ * 0,42 y 0,5 del radio dibujado, que es el doble del radio del plan); `bolillas-arte.test.ts` comprueba que coincidan.
+ */
+export const CONTACTO_MANO = CANICA_R * 2 * (0.42 + 0.5);
+/** Lo que tarda la canica de la mano en correrse después del primer golpe (el arte la apaga al final de ese rato). */
+export const DERIVA_MANO = 0.45;
+/** Hasta dónde se corre la canica de la mano después del golpe: un paso al costado, no un viaje. */
+const DERIVA_LARGO = 0.16;
+/** Cuánto antes de tocar mi canica la suelta la mano (`TIRADOR` en el arte, que la toma de acá). */
+export const MANO_LARGA = 0.55;
+/** Cuánto tarda en apagarse la canica que cruzó la tiza (`SALIDA_VELO` en el arte, que la toma de acá). */
+export const APAGA_SALIDA = 0.4;
+
+/**
+ * El punto donde la canica de la mano toca a la mía: sobre su rumbo de ida, a los dos radios del centro de la mía. La
+ * distancia es la suma de los radios que se dibujan: la del 2D por defecto; el 3D, que dibuja otros, pasa la suya.
+ */
+export function contactoDe(desde: Pun, choque: Pun, distancia = CONTACTO_MANO): Pun {
+  return mover(choque, unitario(restar(choque, desde)), -distancia);
 }
 
-/** El casi: la canica que gana rueda hacia la tiza, la titila a `TITILA_R`, y su tramo no roza a ningún premio. */
-function titilaDe(d: Pun, quieta: readonly Pun[], rng: () => number): { dir: Pun; titila: Pun } {
+/**
+ * La deflectación del tiro: la canica de la mano pega en la mía y se corre de costado (y apenas hacia atrás), desde el
+ * punto donde se tocaron. Nunca sigue de largo a través de mi canica, que arranca a rodar hacia la del enemigo, ni
+ * roza a quien sigue adentro. Sin un costado libre, se frena seca donde tocó. Gasta dos números del azar, siempre.
+ */
+function deflexionDe(
+  de: Pun,
+  impacto: Pun,
+  quieta: readonly Pun[],
+  rng: () => number,
+  mia: { hasta: Pun; vuelo: number },
+): { dir: Pun; hasta: Pun } {
+  const ida = unitario(restar(impacto, de));
+  const contacto = mover(impacto, ida, -CONTACTO_MANO);
+  const lado = rng() < 0.5 ? 1 : -1;
+  const base = Math.atan2(ida.y, ida.x) + lado * (Math.PI / 2 + 0.1 + rng() * 0.35);
+  /** Mi canica a `tau` segundos del golpe de la mano, con el mismo andar que le da `trayectoriaDe`. */
+  const miaEn = (tau: number): Pun => {
+    const f = mia.vuelo > 1e-9 ? Math.min(1, tau / mia.vuelo) : 1;
+    const suave = f * f * (3 - 2 * f);
+    return { x: impacto.x + (mia.hasta.x - impacto.x) * suave, y: impacto.y + (mia.hasta.y - impacto.y) * suave };
+  };
+  for (let i = 0; i < 16; i++) {
+    const a = barrido(base, Math.PI / 16, i);
+    const dir = { x: Math.cos(a), y: Math.sin(a) };
+    // De costado o hacia atrás: hacia adelante iría a través de mi canica.
+    if (dir.x * ida.x + dir.y * ida.y > 0.2) continue;
+    const hasta = mover(contacto, dir, DERIVA_LARGO);
+    if (modulo(hasta) > PEGADORA_DIST + 0.6) continue;
+    if (!quieta.every((q) => distSeg(q, contacto, hasta) >= HOLGURA)) continue;
+    // Y mientras se corre, nunca encima de mi canica, que ya rueda. Sin tolerancia: mi canica palpita con el golpe (un
+    // 22 % más grande) y con el 2 % que se perdonaba hasta el 13 de diciembre de 2026 los dos vidrios se encimaban un 12 %.
+    let libre = true;
+    for (let k = 1; k <= 12 && libre; k++) {
+      const tau = (DERIVA_MANO * k) / 12;
+      const u = tau / DERIVA_MANO;
+      const p = mover(contacto, dir, DERIVA_LARGO * u * u * (3 - 2 * u));
+      libre = modulo(restar(p, miaEn(tau))) >= CONTACTO_MANO - 1e-9;
+    }
+    if (libre) return { dir, hasta };
+  }
+  // Sin un costado libre: se frena seca donde tocó.
+  return { dir: escalar(ida, -1), hasta: contacto };
+}
+
+/** El andar del casi: sale rodando con el empuje del choque y se frena al llegar a la tiza (0 y 1 en las puntas). */
+export const andarCasi = (u: number): number => {
+  const x = acotar(u, 0, 1);
+  return 1 - (1 - x) * (1 - x);
+};
+
+/**
+ * El casi: la canica que gana rueda hacia la tiza, la titila a `TITILA_R`, su tramo no roza a ningún premio y, con la
+ * rival saliendo a la vez (`rival`: dónde está a cada hora desde el choque), nunca se le encima. Gasta un número del azar.
+ */
+function titilaDe(d: Pun, quieta: readonly Pun[], rng: () => number, rival?: { en: (tau: number) => Pun; hasta: number }): { dir: Pun; titila: Pun } {
   const r = modulo(d);
   const base = Math.atan2(d.y, d.x) + (rng() - 0.5) * 0.4;
   const radial = unitario(d);
-  let mejor: { dir: Pun; titila: Pun; holgura: number } | null = null;
-  for (let i = 0; i < 32; i++) {
+  /** Lo más cerca que pasan la canica que gana, rodando hacia `titila`, y la rival, saliendo. */
+  const conLaRival = (titila: Pun): number => {
+    if (!rival) return 9;
+    let m = 9;
+    for (let k = 0; k <= 48; k++) {
+      const tau = (rival.hasta * k) / 48;
+      const u = andarCasi(tau / RODADO_CASI);
+      const w = { x: d.x + (titila.x - d.x) * u, y: d.y + (titila.y - d.y) * u };
+      m = Math.min(m, modulo(restar(w, rival.en(tau))));
+    }
+    return m;
+  };
+  /** Sin encimarse con la rival: los dos vidrios dibujados no se tocan (la escena los dibuja con el radio del plan). */
+  const SIN_ENCIMAR = CANICA_R * 2 * 1.04;
+  let mejor: { dir: Pun; titila: Pun; nota: number } | null = null;
+  for (let i = 0; i < 64; i++) {
     const a = barrido(base, Math.PI / 32, i);
     const dir = { x: Math.cos(a), y: Math.sin(a) };
     if (dir.x * radial.x + dir.y * radial.y < 0.1) continue;
@@ -371,12 +530,12 @@ function titilaDe(d: Pun, quieta: readonly Pun[], rng: () => number): { dir: Pun
     // terminar sobre el aro, no a mitad de camino).
     const titila = mover(d, dir, Math.max(0.01, cruceDe(d, dir, TITILA_R)));
     const h = Math.min(...quieta.map((q) => distSeg(q, d, titila)), 9);
-    if (!mejor || h > mejor.holgura) {
-      mejor = { dir, titila, holgura: h };
-      if (h >= HOLGURA) return { dir: mejor.dir, titila: mejor.titila };
-    }
+    const cr = conLaRival(titila);
+    if (h >= HOLGURA && cr >= SIN_ENCIMAR) return { dir, titila };
+    const nota = Math.min(h / HOLGURA, cr / SIN_ENCIMAR);
+    if (!mejor || nota > mejor.nota) mejor = { dir, titila, nota };
   }
-  return { dir: radial, titila: mover(d, radial, Math.max(0.01, TITILA_R - r)) };
+  return mejor ? { dir: mejor.dir, titila: mejor.titila } : { dir: radial, titila: mover(d, radial, Math.max(0.01, TITILA_R - r)) };
 }
 
 /** Mezcla en el lugar con el azar de la ronda (Fisher-Yates). */
@@ -386,6 +545,18 @@ function mezclar<T>(xs: T[], rng: () => number): T[] {
     [xs[i], xs[j]] = [xs[j] as T, xs[i] as T];
   }
   return xs;
+}
+
+/**
+ * Hasta dónde llega el centro dibujado de una canica que juega: la tiza menos el radio dibujado (el doble del radio del
+ * plan) y un aire. Es el `LIMITE_EN_JUEGO` del arte (`bolillas-arte.test.ts` comprueba que coincidan): las tomas y el
+ * foco miran donde la canica se dibuja, no donde el plan la deja (la que gana titila un poco más afuera en el plan).
+ */
+export const LIMITE_DIBUJO = CIRCULO_R - CANICA_R * 2 - 0.03;
+function adentroDelDibujo(p: Pun): Pun {
+  const r = modulo(p);
+  if (!(r > LIMITE_DIBUJO)) return p;
+  return escalar(p, LIMITE_DIBUJO / r);
 }
 
 /** La siembra: espiral sembrada de la ronda, con un aire que ninguna canica pisa. */
@@ -400,13 +571,25 @@ function siembra(m: number, rng: () => number): Pun[] {
 
 // ------------------------------------------------------------ la historia
 
+/** Los premios que de verdad son de alguien de la lista, una vez cada uno y en el orden del sorteo. */
+export function indicesValidos(personas: number, premios: readonly number[]): number[] {
+  return [...new Set(premios.filter((i) => Number.isInteger(i) && i >= 0 && i < personas))];
+}
+
+/** Si las canicas con premio entran en el círculo. Si alguien se queda sin premio, hace falta lugar para una más: la que sale. */
+export function cabenEnElCirculo(personas: number, premios: number): boolean {
+  return premios + (personas > premios ? 1 : 0) <= CANICAS_MAX;
+}
+
 export function planBolillas(ctx: Contexto): Plan<Datos> {
   const n = ctx.nombres.length;
-  const ganador = ctx.ganadores[0] ?? 0;
+  const ganadores = indicesValidos(n, ctx.ganadores);
+  const ganador = ganadores[0];
+  if (ganador === undefined) throw new RangeError("Bolillas necesita a quien gana");
+  if (!cabenEnElCirculo(n, ganadores.length)) throw new RangeError("Los premios no entran en el círculo");
   // La historia del director de emoción: su arco da el sabor de la cámara y del foco.
   // El plan la pide acá, antes de gastar el azar en otra cosa: así el orden es siempre el mismo.
   const historia = ctx.historia(Math.max(2, n), ganador % Math.max(2, n));
-  const ganadores = ctx.ganadores.filter((g) => g >= 0 && g < n).slice(0, Math.max(1, Math.min(ctx.ganadores.length, CANICAS_MAX)));
   const ganados = new Set(ganadores);
 
   /** La rival: un puesto que no gana; si la historia cayó en un premio, el que sigue con el azar de la ronda. */
@@ -433,111 +616,167 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
       juegan.add(i);
     }
   }
-  // Cada asiento del círculo lleva una canica de una persona, en orden mezclado: a quien gana no lo delata su lugar.
-  const canicas = mezclar([...juegan].sort((a, b) => a - b), ctx.rng);
-  const posiciones = siembra(canicas.length, ctx.rng);
-  const asientoDe = (i: number): number => canicas.indexOf(i);
+  /**
+   * Una siembra entera, con un azar: quién se sienta en cada asiento, la tanda previa, el orden de los tiros, cada turno
+   * y el casi. La primera vuelta gasta el azar de la ronda en el orden de siempre; si en lo que se dibuja dos cuerpos se
+   * enciman (`peorSolapeDe`), el plan arma otra con otro azar de la misma ronda (abajo).
+   */
+  const armar = (rng: () => number) => {
+    // Cada asiento del círculo lleva una canica de una persona, en orden mezclado: a quien gana no lo delata su lugar.
+    const canicas = mezclar([...juegan].sort((a, b) => a - b), rng);
+    const posiciones = siembra(canicas.length, rng);
+    const asientoDe = (i: number): number => canicas.indexOf(i);
 
-  // La tanda previa: los que sobran para el círculo cruzan en oleadas (qualifier.ts), como en el sapo.
-  const oleadas: Oleada[] =
-    n <= CANICAS_MAX
-      ? []
-      : (wavesAround(n, [...juegan].sort((a, b) => a - b), ctx.rng) as number[][]).map((gente, wi) => ({
-          t: T_INTRO + wi * Q_WAVE,
-          gente,
-        }));
+    // La tanda previa: los que sobran para el círculo cruzan en oleadas (qualifier.ts), como en el sapo.
+    const oleadas: Oleada[] =
+      n <= CANICAS_MAX
+        ? []
+        : (wavesAround(n, [...juegan].sort((a, b) => a - b), rng) as number[][]).map((gente, wi) => ({
+            t: T_INTRO + wi * Q_WAVE,
+            gente,
+          }));
 
-  // La troya: los que saca la pegadora, de a una por tiro, en el orden sembrado; la rival al final, el cierre con la
-  // canica que gana titilando sobre la tiza. Los premios no son de la tanda: nunca salen.
-  const enJuego = [...new Set(canicas.filter((i) => !ganados.has(i)))];
-  const orden = mezclar(enJuego, ctx.rng);
-  const j = orden.indexOf(rival);
-  if (rival >= 0 && j >= 0 && j !== orden.length - 1) {
-    const ultima = orden.pop() as number;
-    orden[j] = ultima;
-    orden.push(rival);
-  }
+    // La troya: los que saca la pegadora, de a una por tiro, en el orden sembrado; la rival al final, el cierre con la
+    // canica que gana titilando sobre la tiza. Los premios no son de la tanda: nunca salen.
+    const enJuego = [...new Set(canicas.filter((i) => !ganados.has(i)))];
+    const orden = mezclar(enJuego, rng);
+    const j = orden.indexOf(rival);
+    if (rival >= 0 && j >= 0 && j !== orden.length - 1) {
+      const ultima = orden.pop() as number;
+      orden[j] = ultima;
+      orden.push(rival);
+    }
 
-  const tUltimaOleada = oleadas.length ? (oleadas.at(-1) as Oleada).t : T_INTRO - Q_WAVE;
-  const tTroya = n <= CANICAS_MAX ? T_INTRO : tUltimaOleada + CIERRA_CLAS + ENTRA_CIRC;
+    const tUltimaOleada = oleadas.length ? (oleadas.at(-1) as Oleada).t : T_INTRO - Q_WAVE;
+    const tTroya = n <= CANICAS_MAX ? T_INTRO : tUltimaOleada + CIERRA_CLAS + ENTRA_CIRC;
+    // La grilla de la tanda previa (con más de doce) se queda hasta acá; después entran las canicas.
+    const tGrilla = n <= CANICAS_MAX ? 0 : tUltimaOleada + CIERRA_CLAS;
 
-  // La troya, turno por turno (S23): la mano de quien tira empuja SU canica, y su canica saca a la del enemigo.
-  // Las canicas se mueven: cada tirada arranca donde quedó la anterior, y nunca vuelve a su siembra.
-  const vivo: Pun[] = posiciones.map((p) => ({ ...p }));
-  const dentroDe = (k: number): number[] =>
-    canicas
-      .map((i, s) => ({ i, s }))
-      .filter(({ i }) => !orden.slice(0, k).includes(i))
-      .map(({ s }) => s);
-  let giro = 0;
-  const tiros: Tiro[] = orden.map((quien, k) => {
-    const slot = asientoDe(quien);
-    const donde = { ...(vivo[slot] as Pun) };
-    // El cierre tiene su aire: como su rodado se estira, el tiro arranca más tarde para no pisar el turno anterior.
-    const ultimoTurno = k === orden.length - 1;
-    const aire = ultimoTurno ? (LENTO_FINAL - 1) * RODADA_MAX * 0.6 : 0;
-    const t = tTroya + PRIMER_TIRO + k * ENTRE_TIROS + aire;
-    // Quiénes siguen adentro en este turno, y quiénes pueden tirar: todos menos a quien le toca salir.
-    const dentro = dentroDe(k);
-    const pueden = dentro.filter((s) => s !== slot);
-    // El último turno lo tira quien gana: su canica empuja a la de la rival, y de ahí sale el casi (S23).
-    const ultimo = ultimoTurno;
-    const quietaEmpuje = (mio: number): Pun[] =>
-      dentro.filter((s) => s !== mio && s !== slot).map((s) => vivo[s] as Pun);
-    // El último turno lo tira quien gana: su canica empuja a la de la rival, y de ahí sale el casi (S23).
-    const elegido = ultimo
-      ? (pueden.includes(asientoDe(ganador)) ? asientoDe(ganador) : (pueden[0] as number))
-      : elegirTirador(canicas.length, pueden, vivo, dentro, slot, giro).s;
-    giro = (elegido + 1) % canicas.length;
-    const mio = elegido;
-    const choque = { ...(vivo[mio] as Pun) };
-    const emp = empujeDe(choque, donde, quietaEmpuje(mio));
-    // El cierre en cámara lenta: el último turno estira su rodado y su salida (S31).
-    const lento = ultimo ? LENTO_FINAL : 1;
-    const vueloEmpuje = acotar((modulo(restar(emp.hasta, choque)) / RODADA_VEL) * lento, RODADA_MIN * lento, RODADA_MAX * lento);
-    const tMano = t - vueloEmpuje;
-    // La mano entra desde afuera sin rozar a nadie: ni a mi canica (es a la que apunta) ni a quien ya salió.
-    const quietaMano = dentro.filter((s) => s !== mio).map((s) => vivo[s] as Pun);
-    const desde = largadaDe(choque, quietaMano, ctx.rng);
-    // La salida sigue adelante sobre la línea del empuje, y tampoco roza a quien sigue adentro (S21).
-    const quietaSalida = dentro.filter((s) => s !== mio && s !== slot).map((s) => vivo[s] as Pun);
-    const sal = salidaAdelante(donde, emp.dir, quietaSalida);
-    const fuerza = FUERZA_MIN + ctx.rng() * FUERZA_BANDA;
-    const defo = deflexionDe(desde, choque, quietaMano, ctx.rng);
-    vivo[mio] = { ...emp.hasta };
-    return {
-      tirador: canicas[mio] as number,
-      mio,
-      diana: quien,
-      slot,
-      t,
-      tMano,
-      desde,
-      choque,
-      empuje: { dir: emp.dir, donde, hasta: emp.hasta, vuelo: vueloEmpuje },
-      impacto: donde,
-      salida: { dir: sal.dir, tiza: sal.tiza, fuerza, vuelo: (modulo(restar(sal.tiza, donde)) / fuerza) * (ultimo ? LENTO_SALIDA : 1) },
-      deflexion: defo,
-      mano: { hasta: { ...defo.hasta } },
-    };
-  });
+    // La siembra a la vista: cada canica entra rodando desde afuera de la tiza hasta su lugar, de la más adentro a la más
+    // afuera (los asientos de la espiral van de adentro hacia afuera), así ninguna cruza el lugar de otra que ya llegó.
+    // Sin azar: el orden y las horas salen de los asientos.
+    const entradas: Entrada[] = (() => {
+      const [a, b] = n <= CANICAS_MAX ? [ENTRADAS_DESDE, ENTRADAS_HASTA] : [tGrilla + 0.1, tTroya - 0.45];
+      const m = posiciones.length;
+      const paso = m > 1 ? Math.min(ENTRADA_PASO_MAX, Math.max(0, b - a - RODAR_ENTRA) / (m - 1)) : 0;
+      return posiciones.map((pos, j) => ({ t: a + j * paso, desde: escalar(unitario(pos), ENTRA_DESDE) }));
+    })();
 
-  // El casi del cierre: sobre la canica que gana, cuando ya solo quedan los premios adentro.
-  const casi: Casi = (() => {
-    const slot = asientoDe(ganador);
-    // La ganadora tiró el último turno: su canica quedó empujada, y de ahí arranca el casi (S23).
-    const desde = { ...(vivo[slot] as Pun) };
-    const premios = canicas.filter((i) => ganados.has(i) && i !== ganador).map((i) => vivo[asientoDe(i)] as Pun);
-    const r = titilaDe(desde, premios, ctx.rng);
+    // La troya, turno por turno (S23): la mano de quien tira empuja SU canica, y su canica saca a la del enemigo.
+    // Las canicas se mueven: cada tirada arranca donde quedó la anterior, y nunca vuelve a su siembra.
+    const vivo: Pun[] = posiciones.map((p) => ({ ...p }));
+    const dentroDe = (k: number): number[] =>
+      canicas
+        .map((i, s) => ({ i, s }))
+        .filter(({ i }) => !orden.slice(0, k).includes(i))
+        .map(({ s }) => s);
+    let giro = 0;
+    const tiros: Tiro[] = [];
+    orden.forEach((quien, k) => {
+      const slot = asientoDe(quien);
+      const donde = { ...(vivo[slot] as Pun) };
+      // El cierre tiene su aire: su rodado se estira y antes el relator dice "último tiro", así que arranca más tarde
+      // para no pisar el turno anterior.
+      const ultimoTurno = k === orden.length - 1;
+      const aire = ultimoTurno ? AIRE_ULTIMO : 0;
+      const t = tTroya + PRIMER_TIRO + k * ENTRE_TIROS + aire;
+      // Quiénes siguen adentro en este turno, y quiénes pueden tirar: todos menos a quien le toca salir.
+      const dentro = dentroDe(k);
+      const pueden = dentro.filter((s) => s !== slot);
+      const ultimo = ultimoTurno;
+      const quietaEmpuje = (mio: number): Pun[] =>
+        dentro.filter((s) => s !== mio && s !== slot).map((s) => vivo[s] as Pun);
+      // El último turno lo tira quien gana: su canica empuja a la de la rival, y de ahí sale el casi (S23).
+      const elegido = ultimo
+        ? (pueden.includes(asientoDe(ganador)) ? asientoDe(ganador) : (pueden[0] as number))
+        : elegirTirador(canicas.length, pueden, vivo, dentro, slot, giro).s;
+      giro = (elegido + 1) % canicas.length;
+      const mio = elegido;
+      const choque = { ...(vivo[mio] as Pun) };
+      const emp = empujeDe(choque, donde, quietaEmpuje(mio));
+      // El cierre en cámara lenta: el último turno estira su rodado y su salida (S31).
+      const lento = ultimo ? LENTO_FINAL : 1;
+      const vueloEmpuje = acotar((modulo(restar(emp.hasta, choque)) / RODADA_VEL) * lento, RODADA_MIN * lento, RODADA_MAX * lento);
+      const tMano = t - vueloEmpuje;
+      // La mano entra desde afuera sin rozar a nadie: ni a quien sigue adentro (mi canica es a la que apunta) ni a las
+      // canicas de los tiros anteriores mientras se ven, saliendo o apagándose sobre la tiza. Hasta el 13 de diciembre de
+      // 2026 la mano solo esquivaba a las de adentro y pasaba por encima de la que se apagaba.
+      const quietaMano = [...dentro.filter((s) => s !== mio).map((s) => vivo[s] as Pun), ...salientesEn(tiros, tMano - MANO_LARGA, tMano + DERIVA_MANO)];
+      const desde = largadaDe(choque, emp.dir, quietaMano, rng);
+      // La salida sigue adelante sobre la línea del empuje, y tampoco roza a quien sigue adentro (S21).
+      const quietaSalida = dentro.filter((s) => s !== mio && s !== slot).map((s) => vivo[s] as Pun);
+      const sal = salidaAdelante(donde, emp.dir, quietaSalida);
+      const fuerza = FUERZA_MIN + rng() * FUERZA_BANDA;
+      const defo = deflexionDe(desde, choque, quietaMano, rng, { hasta: emp.hasta, vuelo: vueloEmpuje });
+      vivo[mio] = { ...emp.hasta };
+      tiros.push({
+        tirador: canicas[mio] as number,
+        mio,
+        diana: quien,
+        slot,
+        t,
+        tMano,
+        desde,
+        choque,
+        empuje: { dir: emp.dir, donde, hasta: emp.hasta, vuelo: vueloEmpuje },
+        impacto: donde,
+        salida: { dir: sal.dir, tiza: sal.tiza, fuerza, vuelo: (modulo(restar(sal.tiza, donde)) / fuerza) * (ultimo ? LENTO_SALIDA : 1) },
+        deflexion: defo,
+        mano: { hasta: { ...defo.hasta } },
+      });
+    });
+
+    // El casi del cierre: la canica que gana empujó a la rival en el último turno (S23) y sigue rodando hasta la tiza
+    // mientras la rival sale. Las dos van hacia la tiza a la vez: una cruza, la otra titila y se queda. El casi arranca
+    // con el choque, así el golpe cae poco después de que la rival cruza y la duda dura hasta el final.
     const ultimoTiro = tiros.at(-1);
-    // El casi arranca cuando el golpe ya se vio: si la salida del enemigo se estiró, se espera a que cruce.
-    // Tope de 3.6 s: más que eso y el relator se queda cuatro segundos callado (regla del niño).
-    const espera = Math.max(ANTES_CASI, Math.min(3.6, (ultimoTiro?.salida.vuelo ?? 0) + 1.2));
-    return { t: (ultimoTiro?.t ?? tTroya + PRIMER_TIRO - ENTRE_TIROS) + espera, ganador, slot, desde, dir: r.dir, titila: r.titila };
-  })();
-  const duracion = casi.t + GOLPE_EN;
+    const casi: Casi = (() => {
+      const slot = asientoDe(ganador);
+      const desde = { ...(vivo[slot] as Pun) };
+      const premios = canicas.filter((i) => ganados.has(i) && i !== ganador).map((i) => vivo[asientoDe(i)] as Pun);
+      // La rival, mientras sale: dónde está a cada hora desde el choque, hasta que se apaga del otro lado de la tiza.
+      const enSalida = ultimoTiro
+        ? {
+            en: (tau: number): Pun => {
+              const largo = modulo(restar(ultimoTiro.salida.tiza, ultimoTiro.empuje.donde));
+              const f = ultimoTiro.salida.vuelo > 1e-9 ? Math.min(1, tau / ultimoTiro.salida.vuelo) : 1;
+              return mover(ultimoTiro.empuje.donde, ultimoTiro.salida.dir, f * largo);
+            },
+            hasta: Math.max(RODADO_CASI, ultimoTiro.salida.vuelo + 0.5),
+          }
+        : undefined;
+      const r = titilaDe(desde, premios, rng, enSalida);
+      return { t: ultimoTiro?.t ?? tTroya + PRIMER_TIRO, ganador, slot, desde, dir: r.dir, titila: r.titila };
+    })();
+    return { canicas, posiciones, asientoDe, oleadas, orden, tTroya, tGrilla, entradas, tiros, casi, duracion: casi.t + GOLPE_EN };
+  };
+
+  // Nada atraviesa nada, en lo que se dibuja. Con varios premios el último turno lo tira siempre quien gana, y en un
+  // círculo lleno de canicas de premio su rodado hasta la rival pasaba por encima de otra (revisión del 13 de diciembre
+  // de 2026: con 12 personas y 11 premios, 18 de cada 100 rondas). Si la primera siembra encima dos cuerpos, se prueban
+  // otras con el azar de la misma ronda (`ctx.azar`, que no gasta el del kit) y queda la primera limpia, o la que menos
+  // encima. Sin solapes, el plan es el de siempre.
+  let armado = armar(ctx.rng);
+  let solape = peorSolapeDe(armado);
+  for (let k = 1; solape > SOLAPE_TOLERADO && k <= SIEMBRAS; k++) {
+    // `ctx.azar` da un número de 0 a 1: la semilla es de 32 bits (con `| 0` sobre el número de 0 a 1, todas valdrían 0).
+    const otro = armar(sembrar(Math.floor(ctx.azar(`bolillas-siembra-${k}`) * 4294967296)));
+    const s = peorSolapeDe(otro);
+    if (s < solape) {
+      armado = otro;
+      solape = s;
+    }
+  }
+  const { canicas, posiciones, asientoDe, oleadas, orden, tTroya, tGrilla, entradas, tiros, casi, duracion } = armado;
+  /** Cuándo cruza la tiza la canica que sale en cada tiro: ahí baja el contador. */
+  const cruzaDe = (t: Tiro): number => t.t + t.salida.vuelo;
 
   /* ------------------------------------------------------------- el show */
+
+  const varios = ganadores.length > 1;
+  const ultimo = tiros.at(-1);
+  const anteultimo = tiros.at(-2);
+  const datosVista = { posiciones, entradas, tiros, casi, duracion };
 
   // Lo que dice el relator: seis palabras o menos, ningún nombre (los nombres van junto a las canicas) y ningún número.
   const guion: LineaGuion[] = [
@@ -554,7 +793,8 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
       hacer: (k) => k.sonido.salida(),
     });
   }
-  guion.push({ t: tTroya - 1.2, texto: ctx.txt("troya"), calor: 0.4, prioridad: PRIORIDAD.importante });
+  const tLineaTroya = tTroya - 1.2;
+  guion.push({ t: tLineaTroya, texto: ctx.txt("troya"), calor: 0.4, prioridad: PRIORIDAD.importante });
   tiros.forEach((t, k) => {
     guion.push({
       t: t.t,
@@ -565,34 +805,45 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
       hacer: (k2) => k2.sonido.salida(),
     });
   });
+  // El último turno se anuncia con palabras y no con el anillo: con dos adentro, el anillo sobre la rival diría quién
+  // gana antes de que nadie tire. La línea va antes de que la mano tire, y es la que marca, para los auditores, desde
+  // dónde se decide. Con dos canicas en el círculo (dos personas) el único tiro es el último, y la línea va apenas
+  // termina la presentación, sin esperar a la mano: con ella arranca la toma del último turno (`desdeUltimoTurno`).
+  const soloDos = canicas.length === 2;
+  const tLineaUltimo = ultimo
+    ? Math.min(soloDos ? tLineaTroya + 1.25 : Math.max((anteultimo?.t ?? tLineaTroya) + 1.25, ultimo.tMano - 1.0), ultimo.tMano - 0.35)
+    : null;
+  if (tLineaUltimo !== null) guion.push({ t: tLineaUltimo, texto: ctx.txt("ultimo"), calor: 0.7, prioridad: PRIORIDAD.importante });
+  // El casi se dice cuando la canica que gana ya está llegando a la tiza: el cuerpo lo muestra en ese momento.
+  const tLineaCasi = casi.t + 1.6;
   guion.push({
-    t: casi.t,
+    t: tLineaCasi,
     texto: ctx.txt("casi"),
     calor: 0.8,
     prioridad: PRIORIDAD.importante,
     hecho: { tipo: "casi", quien: ganador },
     hacer: (k) => k.sonido.tono(14, "evento"),
   });
-  guion.push({ t: duracion - 1.6, texto: ctx.txt("ultima"), calor: 0.95 });
+  // Cuando la rival ya cruzó: queda una sola canica (o solo las de los premios).
+  const tLineaUltima = Math.min(duracion - 0.5, Math.max(ultimo ? cruzaDe(ultimo) : casi.t, tLineaCasi + 1.1));
+  guion.push({ t: tLineaUltima, texto: ctx.txt(varios ? "ultimas" : "ultima"), calor: 0.95 });
   // La bulla del círculo, cada segundo y medio: la sala nunca espera cuatro segundos en silencio.
   for (let f = 0.9; f < duracion - 0.3; f += 1.5) guion.push({ t: f, hacer: (k) => k.sonido.tono(4 + (Math.floor(f / 1.5) % 2), "fondo") });
   guion.sort((a, b) => a.t - b.t);
 
-  // El único contador, arriba a la izquierda (lo dibuja el kit): baja con las oleadas y con cada canica, y llega a 1.
-  const salidas = [
-    ...oleadas.flatMap((o) => o.gente.map(() => o.t)),
-    ...tiros.map((t) => t.t),
-  ];
+  // El único contador, arriba a la izquierda (lo dibuja el kit): baja con las oleadas y con cada canica que cruza la
+  // tiza (no con el choque: la que sale tarda en cruzar, y en el cierre la duda dura hasta que cruza), y llega a 1.
+  const salidas = [...oleadas.flatMap((o) => o.gente.map(() => o.t)), ...tiros.map(cruzaDe)];
   const marcador = marcadorPorSalidas(n, salidas, duracion);
 
   // Lo que pasó, para la prueba del niño: empezó, cruzó una oleada, entró la troya, salió una canica,
-  // la última titila sobre la tiza y con el golpe gana.
+  // la última llega a la tiza, titila, y con el golpe gana.
   const eventos: { desde: number; tipo: TipoPaso; quien?: number }[] = [
     { desde: 0, tipo: "empezo" },
     ...oleadas.map((o) => ({ desde: o.t, tipo: "salio" as const, quien: o.gente[0] })),
     { desde: tTroya, tipo: "empezo" },
     ...tiros.map((t) => ({ desde: t.t, tipo: "salio" as const, quien: t.diana })),
-    { desde: casi.t, tipo: "casi" as const, quien: ganador },
+    { desde: tLineaCasi, tipo: "casi" as const, quien: ganador },
     { desde: duracion, tipo: "gano" as const, quien: ganador },
   ];
   eventos.sort((a, b) => a.desde - b.desde);
@@ -607,57 +858,90 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
     };
   };
 
+  /**
+   * La caja de las canicas que siguen en el círculo en el último turno: la que tira y la rival mientras la rival se ve, y
+   * con varios premios también las otras canicas de premio. Así la toma no depende de quién gana antes del golpe: con un
+   * premio son las dos únicas que quedan, y con varios la del primer premio no se separa de las demás. Hasta el 13 de
+   * diciembre de 2026 encuadraba solo a la que tira y a la rival: con varios premios señalaba a la del primero y dejaba
+   * afuera a las otras justo cuando el relator decía que se quedaban.
+   */
+  const lasQueQuedan = (k: Kit, tt: number): Caja[] => {
+    const p = k.pantalla();
+    if (!ultimo) return [cajaDelCirculo(p)];
+    const cajas = [cajaDeCanica(p, adentroDelDibujo(trayectoriaDe(datosVista, ultimo.mio, tt).p))];
+    if (tt < cruzaDe(ultimo) + 0.4) cajas.push(cajaDeCanica(p, trayectoriaDe(datosVista, ultimo.slot, tt).p));
+    for (const i of ganadores) {
+      const s = asientoDe(i);
+      if (s >= 0 && s !== ultimo.mio) cajas.push(cajaDeCanica(p, adentroDelDibujo(trayectoriaDe(datosVista, s, tt).p)));
+    }
+    return cajas;
+  };
+
+  /**
+   * Cuándo arranca la toma del último turno: `PERSEC_ENTRA` antes de que la mano pegue. Con dos canicas en el círculo
+   * (dos personas), con la línea "¡Último tiro!", que llega apenas termina la presentación: ese tiro es el primero y el
+   * último, encuadrar a las dos únicas canicas no dice nada y no hay otra saliendo que quede fuera de cuadro. Hasta el 13
+   * de diciembre de 2026 la toma esperaba a la mano, y con dos personas la pantalla quedaba quieta desde que entraba la
+   * segunda canica: 4 s del show, con el reloj estirado 2,2 veces (`audit-rigor`). La cámara no se puede acercar antes:
+   * el círculo entero es la meta y ya llena la franja libre. Con más canicas espera a la mano, como siempre: la revisión
+   * del 13 de diciembre de 2026 vio que, con varios premios, adelantarla señalaba un segundo antes cuál era la del primero.
+   */
+  const desdeUltimoTurno = !ultimo ? tTroya : soloDos && tLineaUltimo !== null ? tLineaUltimo : ultimo.tMano - PERSEC_ENTRA;
+
   const momentos: Momentos = {
-    // Plano entero mientras cada uno se busca y se tachan las oleadas.
-    presentacion: { hasta: T_INTRO, toma: planoEntero((k) => {
-      const p = k.pantalla();
-      return { x: 0, y: p.top, w: p.w, h: p.bottom - p.top };
-    }) },
+    // Plano entero mientras cada uno se busca: las canicas entran rodando con su nombre y, con más de doce, la grilla
+    // de la tanda previa se tacha por oleadas.
+    presentacion: {
+      hasta: n <= CANICAS_MAX ? T_INTRO : tGrilla,
+      toma: planoEntero((k) => {
+        const p = k.pantalla();
+        return { x: 0, y: p.top, w: p.w, h: p.bottom - p.top };
+      }),
+    },
     // Desde que hay juego el círculo entero queda a la vista, y **quieto**: la cámara no persigue cada tiro, porque
     // cuando la toma se corría con cada choque la sala veía moverse a todas las canicas de la escena (S29). El único
-    // movimiento de cámara de la troya es la persecución del cierre (S24), y después la tensión.
+    // movimiento de cámara de la troya es el último turno, y después la tensión.
     tomas: [
-      { desde: T_INTRO, toma: planoSobre((k) => [cajaDelCirculo(k.pantalla())], { margen: 30, zoomMax: 1.35 }) },
-      // La persecución de la ganadora (S24): en el último turno, cuando adentro solo quedan ella y la rival, la
-      // toma se pega a su canica y la acompaña hasta el golpe, con un punto adelantado para ver a quién le pega.
-      // La tensión del cierre toma el relevo cuando arranca el casi.
-      {
-        desde: tiros.at(-1)?.tMano ?? tTroya,
-        toma: planoSobre(
-          (k, tt) => {
-            const p = k.pantalla();
-            const ultimo = tiros.at(-1);
-            if (!ultimo) return [cajaDelCirculo(p)];
-            const c = trayectoriaDe({ posiciones, tiros, casi, duracion }, ultimo.mio, tt).p;
-            const adelante = { x: c.x + ultimo.empuje.dir.x * 0.35, y: c.y + ultimo.empuje.dir.y * 0.35 };
-            return [cajaDeCanica(p, c), cajaDeCanica(p, adelante)];
-          },
-          { margen: 70, zoomMax: 1.9 },
-        ),
-      },
+      { desde: n <= CANICAS_MAX ? T_INTRO : tGrilla, toma: planoSobre((k) => [cajaDelCirculo(k.pantalla())], { margen: 30, zoomMax: 1.35 }) },
+      // El último turno: la toma encuadra a las canicas que quedan, la que tira y la rival (y las de premio), para ver el
+      // choque. Antes encuadraba solo a la que gana y la delataba antes del golpe (revisión del 8 de noviembre de 2026).
+      { desde: desdeUltimoTurno, toma: planoSobre(lasQueQuedan, { margen: 70, zoomMax: 1.7 }) },
     ],
-    // La tensión sigue a la canica que gana (S32): la toma se queda con ella, rodando al aro y titilando, hasta el
-    // final del show, así la animación termina con la bolilla en grande y no volviendo al plano entero.
+    // La tensión arranca con el choque del último turno: mientras la rival sale, encuadra a las dos; cuando la rival
+    // cruzó, la que gana sigue sola rodando a la tiza y titilando, y el show termina con la bolilla en grande (S32). Con
+    // varios premios encuadra también a las otras de premio, que se quedan: ninguna se separa antes del golpe.
     tension: {
-      desde: casi.t - 2.2,
-      toma: planoSobre(
-        (k, tt) => {
-          const p = k.pantalla();
-          const q = trayectoriaDe({ posiciones, tiros, casi, duracion }, asientoDe(ganador), tt).p;
-          return [cajaDeCanica(p, q)];
-        },
-        { margen: 40, zoomMax: 2.6 },
-      ),
+      desde: ultimo?.t ?? casi.t,
+      toma: planoSobre(lasQueQuedan, { margen: 40, zoomMax: 2.6 }),
     },
-    // La meta de este juego es el círculo: ninguna toma la suelta.
-    meta: (k) => cajaDelCirculo(k.pantalla()),
-    // Dónde está la canica que gana en la pantalla (en su titileo de la orilla): el foco se enciende ahí.
+    // La meta de este juego es el círculo de tiza: ninguna toma lo suelta mientras se juega. Desde que la canica que
+    // gana llega a la tiza, la meta es ese pedazo de tiza, donde se decide si cruza: así el golpe se puede acercar. El
+    // pedazo va alrededor de donde se dibuja la canica (`adentroDelDibujo`), no de donde la deja el plan. Con varios
+    // premios la meta sigue siendo el círculo entero: acercarse a la tiza de la del primero diría cuál es antes del golpe.
+    meta: (k, t) => {
+      const p = k.pantalla();
+      if (varios || !(Number.isFinite(t) && (t as number) >= casi.t + RODADO_CASI * 0.75)) return cajaDelCirculo(p);
+      const m = mapeoDe(p);
+      const c = aMundo(m, adentroDelDibujo(casi.titila));
+      const r = 0.22 * m.e;
+      // El pedazo de tiza alrededor de la canica, sin salirse de la caja del círculo (que ya entra en la pantalla).
+      const cc = cajaDelCirculo(p);
+      const x0 = Math.max(cc.x, c.x - r);
+      const y0 = Math.max(cc.y, c.y - r);
+      const x1 = Math.min(cc.x + cc.w, c.x + r);
+      const y1 = Math.min(cc.y + cc.h, c.y + r);
+      return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+    },
+    // Dónde está la canica que gana en la pantalla (en su titileo de la orilla): el foco se enciende ahí, y el director
+    // la protege debajo del cartel. En píxeles de la pantalla, como en todos los juegos: hasta el 13 de diciembre de 2026
+    // daba el punto del mundo, y con el golpe acercado la cámara protegía otro lugar y dejaba a quien gana afuera.
     foco: (k) => {
       const p = k.pantalla();
       const t = Number.isFinite(k.t) ? k.t : duracion;
-      const c = trayectoriaDe({ posiciones, tiros, casi, duracion }, asientoDe(ganador), t).p;
+      const c = adentroDelDibujo(trayectoriaDe(datosVista, asientoDe(ganador), t).p);
       const m = mapeoDe(p);
-      const s = aMundo(m, c);
+      const w = aMundo(m, c);
+      const s = k.cam.toScreen(w.x, w.y, p.w, p.h);
       const z = Math.max(0.3, k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x);
       // El foco se mide sobre la canica, no sobre un cuerpo de persona: con 40 unidades el resplandor del cierre se
       // comía la escena en el teléfono (S32). Acá quien gana es un vidrio chico.
@@ -666,7 +950,7 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
     },
   };
 
-  const datos: Datos = { n, ganador, ganadores, rival, canicas, posiciones, orden, oleadas, tTroya, tiros, casi, duracion };
+  const datos: Datos = { n, ganador, ganadores, rival, canicas, posiciones, entradas, tGrilla, orden, oleadas, tTroya, tiros, casi, duracion };
 
   return {
     duracion,
@@ -676,6 +960,9 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
     respuestas,
     momentos,
     guion,
+    // El momento decisivo: desde que la mano tira el último turno se ve quién empuja a quién. Antes, nada nombra a
+    // quien gana: el último tiro no lleva anillo, y la toma de ese turno encuadra a las dos canicas.
+    decisivo: ultimo ? momentoDecisivo(ultimo.tMano - PERSEC_ENTRA, ultimo.t) : momentoDecisivo(casi.t),
     marcas: { bolillas: `${n}/${canicas.length}` },
     datos,
   };
@@ -699,35 +986,52 @@ export function adentro(d: Pick<Datos, "n" | "oleadas" | "tiros">, t: number): n
 }
 
 /**
- * Los finalistas del segundo `t` (S15): los que siguen adentro cuando ya quedan tres o menos, los
- * nombres solo se muestran para ellos, con la ganadora incluida. Antes de ese momento, nadie: la
- * troya se juega sin fichas sobre el círculo.
+ * Quiénes llevan su nombre pegado a la canica en el segundo `t`: cada canica desde que entra al círculo hasta que la
+ * sacan, toda la troya. Es la regla del niño (el nombre pegado al cuerpo): hasta el 13 de diciembre de 2026 los nombres
+ * se veían solo en la presentación y con tres o menos adentro, y un chico no sabía de quién era cada canica (ni nadie,
+ * con cuatro premios o más). La que sale lleva su nombre hasta la tiza; ahí la escena lo deja donde cruzó
+ * (`nombresQueSalen`). Pura: misma hora, mismos nombres, en la 2D y en la 3D.
  */
-export function finalistasDe(d: Pick<Datos, "n" | "oleadas" | "tiros">, t: number): number[] {
-  const dentro = adentro(d, t);
-  return dentro.length <= 3 ? dentro : [];
+export function nombresDe(d: Pick<Datos, "canicas" | "entradas" | "tiros">, t: number): number[] {
+  return d.canicas.filter((i, slot) => {
+    const en = d.entradas[slot];
+    if (en && t < en.t) return false;
+    const tiro = d.tiros.find((x) => x.slot === slot);
+    return !tiro || t < tiro.t + tiro.salida.vuelo;
+  });
 }
 
-/**
- * Quiénes llevan ficha de nombre en el segundo `t` (S18): durante la beat de la intro (`T_INTRO`, el
- * mismo tiempo que dura la presentación del kit), todas las canicas del círculo, así la sala ve quiénes
- * juegan apenas arranca; a partir de ahí, solo los finalistas de S15 (`finalistasDe`), siempre cortado
- * a los que tienen canica en el círculo (los de la tanda previa no llevan ficha sobre la troya).
- * Pura: misma hora, mismos nombres, en la 2D y en la 3D (que consume el mismo chip del 2D).
- */
-export function fichasDe(d: Pick<Datos, "canicas" | "n" | "oleadas" | "tiros">, t: number): number[] {
-  if (t < T_INTRO) return [...d.canicas];
-  return finalistasDe(d, t).filter((i) => d.canicas.includes(i));
+/** Cuánto se queda el nombre de la que salió en el lugar donde cruzó la tiza, antes de apagarse. */
+export const NOMBRE_SALIDA = 1.4;
+
+/** Los nombres que se quedan donde su canica cruzó la tiza en el segundo `t`, con cuánto se ven (de 1 a 0). */
+export function nombresQueSalen(d: Pick<Datos, "tiros">, t: number): { persona: number; slot: number; donde: Pun; velo: number }[] {
+  const out: { persona: number; slot: number; donde: Pun; velo: number }[] = [];
+  for (const tiro of d.tiros) {
+    const cruza = tiro.t + tiro.salida.vuelo;
+    if (t < cruza || t >= cruza + NOMBRE_SALIDA) continue;
+    const edad = t - cruza;
+    out.push({ persona: tiro.diana, slot: tiro.slot, donde: tiro.salida.tiza, velo: edad < NOMBRE_SALIDA - 0.4 ? 1 : (NOMBRE_SALIDA - edad) / 0.4 });
+  }
+  return out;
 }
 
 export type EstadoCanica = "dentro" | "vuela" | "afuera" | "titila";
 
 /** Dónde está la canica de un asiento en el segundo `t`, y qué le pasa: para la 2D y la 3D por igual. */
 export function trayectoriaDe(
-  d: Pick<Datos, "posiciones" | "tiros" | "casi" | "duracion">,
+  d: Pick<Datos, "posiciones" | "tiros" | "casi" | "duracion"> & { entradas?: readonly Entrada[] },
   slot: number,
   t: number,
 ): { p: Pun; estado: EstadoCanica } {
+  // La entrada: antes de su hora espera afuera de la tiza (la escena no la dibuja), y rueda hasta su lugar frenándose.
+  const en = d.entradas?.[slot];
+  const lugar = d.posiciones[slot] ?? { x: 0, y: 0 };
+  if (en && t < en.t + RODAR_ENTRA) {
+    if (t < en.t) return { p: { ...en.desde }, estado: "afuera" };
+    const u = andarCasi((t - en.t) / RODAR_ENTRA);
+    return { p: { x: en.desde.x + (lugar.x - en.desde.x) * u, y: en.desde.y + (lugar.y - en.desde.y) * u }, estado: "vuela" };
+  }
   // Primero lo que le pasa a la canica: si ya salió, vuela; si le toca salir, espera donde quedó.
   const salida = d.tiros.find((x) => x.slot === slot);
   if (salida && t >= salida.t) {
@@ -753,9 +1057,95 @@ export function trayectoriaDe(
     };
   }
   if (d.casi.slot === slot && t >= d.casi.t) {
-    const f = acotar((t - d.casi.t) / 2, 0, 1);
-    const suave = f * f * (3 - 2 * f);
-    return { p: { x: d.casi.desde.x + (d.casi.titila.x - d.casi.desde.x) * suave, y: d.casi.desde.y + (d.casi.titila.y - d.casi.desde.y) * suave }, estado: "titila" };
+    // Sale rodando con el empuje del choque y se frena al llegar a la tiza (`andarCasi`), en `RODADO_CASI` segundos.
+    const u = andarCasi((t - d.casi.t) / RODADO_CASI);
+    return { p: { x: d.casi.desde.x + (d.casi.titila.x - d.casi.desde.x) * u, y: d.casi.desde.y + (d.casi.titila.y - d.casi.desde.y) * u }, estado: "titila" };
   }
   return { p, estado: "dentro" };
+}
+
+/* ------------------------------------------------ lo que se dibuja, para el plan */
+
+/** Los radios con que la escena dibuja el vidrio y la canica de la mano (`RADIO_VIDRIO` y `RADIO_MANO` en el arte). */
+const R_VIDRIO = CANICA_R * 2 * 0.5;
+const R_MANO = CANICA_R * 2 * 0.42;
+/**
+ * Desde cuánto se ve un cuerpo que se apaga: el que se ve menos que esto ya no cuenta como encimado. Lo usan también
+ * la medida de `?auditar=fisica` en la escena y la prueba del dibujo.
+ */
+export const SE_VE = 0.3;
+/** El solape que el plan tolera sin el palpito del golpe: con él, lo dibujado queda por debajo del 12 % de audit-fisica. */
+export const SOLAPE_TOLERADO = 0.01;
+
+/** Un cuerpo dibujado: dónde, de qué radio, cuánto se ve, y de quién es (el asiento de la canica, o -1 la de la mano). */
+export interface CuerpoDibujado {
+  p: Pun;
+  r: number;
+  velo: number;
+  quien: number;
+}
+
+/**
+ * Los cuerpos que se dibujan en el segundo `t`: cada canica (en juego, apretada adentro de la tiza; entrando o saliendo,
+ * donde está; antes de entrar o ya apagada, ninguna) y la canica de la mano. Es la misma cuenta que `dibujoDe` y
+ * `canicaDeManoDe` del arte, sin la palpitación del golpe: el plan no puede importar el arte, y `bolillas-arte.test.ts`
+ * comprueba que coincidan.
+ */
+export function cuerposDelPlan(
+  d: Pick<Datos, "posiciones" | "tiros" | "casi" | "duracion"> & { entradas?: readonly Entrada[] },
+  t: number,
+): CuerpoDibujado[] {
+  const out: CuerpoDibujado[] = [];
+  for (let slot = 0; slot < d.posiciones.length; slot++) {
+    const tray = trayectoriaDe(d, slot, t);
+    const salida = d.tiros.find((x) => x.slot === slot);
+    if (salida && t >= salida.t) {
+      const cruza = salida.t + salida.salida.vuelo;
+      if (t < cruza + APAGA_SALIDA) out.push({ p: tray.p, r: R_VIDRIO, velo: t <= cruza ? 1 : 1 - (t - cruza) / APAGA_SALIDA, quien: slot });
+      continue;
+    }
+    const en = d.entradas?.[slot];
+    if (en && t < en.t) continue;
+    out.push({ p: en && t < en.t + RODAR_ENTRA ? tray.p : adentroDelDibujo(tray.p), r: R_VIDRIO, velo: 1, quien: slot });
+  }
+  for (const tiro of d.tiros) {
+    const larga = tiro.tMano - MANO_LARGA;
+    if (t < larga || t >= tiro.tMano + DERIVA_MANO) continue;
+    const contacto = contactoDe(tiro.desde, tiro.choque);
+    if (t < tiro.tMano) {
+      const u = tiro.tMano > larga ? (t - larga) / (tiro.tMano - larga) : 1;
+      out.push({ p: sumar(tiro.desde, escalar(restar(contacto, tiro.desde), u)), r: R_MANO, velo: 1, quien: -1 });
+    } else {
+      const u = (t - tiro.tMano) / DERIVA_MANO;
+      const s = u * u * (3 - 2 * u);
+      out.push({ p: sumar(contacto, escalar(restar(tiro.mano.hasta, contacto), s)), r: R_MANO, velo: u < 0.6 ? 1 : Math.max(0, 1 - (u - 0.6) / 0.4), quien: -1 });
+    }
+    // Una sola mano a la vez, como en el arte: la del primer tiro cuya ventana cubre `t`.
+    break;
+  }
+  return out;
+}
+
+/**
+ * Lo más que se enciman dos cuerpos que se ven, en fracción de la suma de sus radios, mirando cada `paso` segundos de
+ * todo el show. Sin la palpitación del golpe (que agranda un 22 % la canica golpeada mientras tiembla).
+ */
+export function peorSolapeDe(
+  d: Pick<Datos, "posiciones" | "tiros" | "casi" | "duracion"> & { entradas?: readonly Entrada[] },
+  paso = 0.04,
+): number {
+  let peor = 0;
+  for (let t = 0; t <= d.duracion + 0.5; t += paso) {
+    const cs = cuerposDelPlan(d, t).filter((c) => c.velo >= SE_VE);
+    for (let i = 0; i < cs.length; i++) {
+      for (let j = i + 1; j < cs.length; j++) {
+        const a = cs[i] as CuerpoDibujado;
+        const b = cs[j] as CuerpoDibujado;
+        const min = a.r + b.r;
+        const solape = (min - modulo(restar(a.p, b.p))) / min;
+        if (solape > peor) peor = solape;
+      }
+    }
+  }
+  return peor;
 }
