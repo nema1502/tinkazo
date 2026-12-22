@@ -1,0 +1,167 @@
+/* El viaje en micro (#773): la espera a pantalla completa. Se mueven solos nada más que transform y opacity, y cada cosa que se
+   mueve es una caja con su dibujo quieto adentro. Las medidas salen de dos cuadritos que pone `index.ts`: --u, el del micro, y
+   --e, el del paisaje. --suelo es lo que ocupa lo que se lee abajo: el micro va encima y nunca lo tapa. */
+.mi { position: fixed; inset: 0; z-index: 65; overflow: hidden; background: #171126; pointer-events: none; -webkit-user-select: none; user-select: none; --calle: calc(var(--suelo) + var(--u) * 17); }
+:where(.mi) svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mi i { display: block; }
+
+/* ---------- El lugar ---------- */
+.mi-lugar, .mi-lugar > div, .mi-cielo { position: absolute; inset: 0; }
+.mi-lugar { overflow: hidden; }
+/* Entra como una cortina que se corre: la caja viene de la derecha y lo de adentro va al revés, así el paisaje no se mueve. */
+.mi-lugar[data-entra] { animation: mi-corre .72s cubic-bezier(.5, 0, .2, 1) both; }
+.mi-lugar[data-entra] > div { animation: mi-corre .72s cubic-bezier(.5, 0, .2, 1) both; --de: -100%; }
+@keyframes mi-corre { from { transform: translateX(var(--de, 100%)); } to { transform: none; } }
+.mi-cielo { bottom: var(--calle); }
+.mi-paisaje { position: absolute; left: 0; right: 0; bottom: var(--calle); height: calc(var(--e) * 120); }
+.mi-plano { position: absolute; left: 0; bottom: 0; width: calc(var(--e) * 640); height: 100%; will-change: transform; animation: mi-anda 28s linear infinite; }
+.mi-plano > svg { position: absolute; inset: 0; }
+.mi-lejos { animation-duration: 96s; animation-delay: var(--x-lejos, 0s); }
+.mi-medio { animation-delay: var(--x-medio, 0s); }
+@keyframes mi-anda { to { transform: translate3d(-50%, 0, 0); } }
+.mi-hilo { position: absolute; left: 0; right: 0; height: max(2px, calc(var(--e) * .6)); background: #171126; }
+
+.mi-calle { position: absolute; left: 0; right: 0; bottom: 0; height: var(--calle); box-shadow: inset 0 calc(var(--u) * 1.6) 0 rgba(10, 6, 20, .28); }
+.mi-calle::after { content: ""; position: absolute; left: 0; bottom: calc(var(--suelo) - var(--u) * 5); width: calc(100% + var(--u) * 40); height: calc(var(--u) * 2); background: repeating-linear-gradient(90deg, var(--raya) 0 calc(var(--u) * 14), transparent 0 calc(var(--u) * 28)); opacity: .75; animation: mi-raya .6s linear infinite; }
+@keyframes mi-raya { to { transform: translate3d(calc(var(--u) * -28), 0, 0); } }
+.mi-lugar[data-espejo] .mi-calle { box-shadow: none; }
+.mi-lugar[data-espejo] .mi-calle::after { height: calc(var(--u) * 1); opacity: .5; bottom: calc(var(--suelo) - var(--u) * 7); }
+
+/* ---------- Lo suyo que se mueve ---------- */
+.mi-vivo { position: absolute; }
+.mi-aletea { overflow: hidden; }
+.mi-aletea > svg { width: 200%; animation: mi-cuadros .36s steps(2) infinite; }
+@keyframes mi-cuadros { to { transform: translateX(-100%); } }
+.mi-cruza { animation: mi-cruza var(--dura) linear var(--va) infinite; }
+.mi-vuelve { animation: mi-cruza var(--dura) linear var(--va) infinite reverse; }
+@keyframes mi-cruza { from { transform: translate3d(calc(var(--e) * -124), 0, 0); } to { transform: translate3d(calc(100vw + var(--e) * 12), 0, 0); } }
+.mi-prende { opacity: 0; animation: mi-prende var(--dura) steps(6) var(--va) infinite; }
+@keyframes mi-prende { 0%, 22%, 100% { opacity: 0; } 5%, 12% { opacity: 1; } }
+.mi-flota { transform-origin: 50% 90%; animation: mi-flota var(--dura) ease-in-out var(--va) infinite; }
+@keyframes mi-flota { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(calc(var(--e) * 1.5)) rotate(3deg); } }
+.mi-mece { transform-origin: 50% 0; animation: mi-mece var(--dura) ease-in-out var(--va) infinite; }
+@keyframes mi-mece { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+.mi-flamea { transform-origin: 50% 0; animation: mi-flamea var(--dura) ease-in-out var(--va) infinite; }
+@keyframes mi-flamea { 0%, 100% { transform: skewX(-7deg) scaleY(1); } 50% { transform: skewX(9deg) scaleY(.9); } }
+.mi-haz { transform-origin: 100% 50%; animation: mi-haz var(--dura) ease-in-out var(--va) infinite; }
+.mi-derecha { transform-origin: 0 50%; }
+@keyframes mi-haz { 0%, 100% { transform: scaleX(0); opacity: 0; } 50% { transform: none; opacity: 1; } }
+
+/* ---------- La fila de micros ---------- */
+.mi-fila { position: absolute; left: 0; bottom: var(--suelo); height: calc(var(--u) * 77); transition: transform .74s cubic-bezier(.45, .05, .3, 1); will-change: transform; }
+.mi-micro { position: absolute; bottom: 0; width: calc(var(--u) * 128); height: calc(var(--u) * 77); }
+.mi-micro[data-cerca] { z-index: 2; }
+:where(.mi-micro) svg { position: absolute; inset: 0; }
+.mi-brinco { position: absolute; inset: 0; animation: mi-brinco .46s ease-in-out infinite; }
+.mi-micro:nth-child(2n) .mi-brinco { animation-delay: -.2s; }
+@keyframes mi-brinco { 50% { transform: translateY(calc(var(--u) * -1)) rotate(-.22deg); } }
+.mi-carga { position: absolute; }
+.mi-carga > :is(svg, span) { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-cerca] .mi-carga { animation: mi-carga .46s ease-in-out infinite; }
+[data-cerca] .mi-carga:nth-child(2n) { animation-delay: -.23s; }
+@keyframes mi-carga { 0%, 100% { transform: rotate(-3deg); } 50% { transform: translateY(calc(var(--u) * -2)) rotate(3deg); } }
+.mi-gente { position: absolute; overflow: hidden; transform-origin: 50% 100%; --fig: #f6efe2; --fig-medio: #bda98b; --fig-sombra: #dcd0bb; --fig-detalle: #171126; --fig-borde: #171126; }
+.mi-gente > .fig { transform-origin: 50% 100%; inset: auto; left: -3%; bottom: -22%; width: 106%; height: auto; }
+.mi-gente > .mi-llama { inset: auto; left: 6%; bottom: -8%; width: 88%; height: auto; }
+[data-cerca] .mi-gente > svg { animation: mi-respira 1.5s steps(2) infinite; }
+[data-cerca] .mi-gente:nth-of-type(2n) > svg { animation-delay: -.7s; }
+@keyframes mi-respira { 50% { transform: translateY(6%); } }
+.mi-gente[data-hola] { overflow: visible; z-index: 3; }
+.mi-micro .mi-gente[data-hola] > .fig { animation: mi-asoma .9s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes mi-asoma { 0%, 100% { transform: none; } 20%, 80% { transform: translateY(-24%) scale(1.36); } 40% { transform: translateY(-24%) scale(1.36) rotate(-5deg); } 60% { transform: translateY(-24%) scale(1.36) rotate(5deg); } }
+/* El logo de Stellar es su archivo: va a su proporción, sin filtros ni efectos. */
+.mi-stellar { position: absolute; display: block; }
+.mi-placa { position: absolute; background: #fff6e9; overflow: hidden; }
+.mi-placa canvas { position: absolute; left: 3%; top: 7%; width: 94%; height: 86%; object-fit: contain; }
+.mi-rueda { position: absolute; width: calc(var(--u) * 19); height: calc(var(--u) * 19); overflow: hidden; }
+.mi-rueda > svg { inset: 0 auto 0 0; width: 200%; animation: mi-cuadros .16s steps(2) infinite; }
+.mi-humo { position: absolute; left: calc(var(--u) * -4); bottom: calc(var(--u) * 8); width: calc(var(--u) * 7); height: calc(var(--u) * 7); background: #f6efe2; opacity: 0; animation: mi-humo 1.2s steps(6) infinite; }
+.mi-humo + .mi-humo { animation-delay: -.6s; }
+@keyframes mi-humo { from { transform: scale(.3); opacity: .5; } to { transform: translate(calc(var(--u) * -26), calc(var(--u) * -12)) scale(1.3); opacity: 0; } }
+.mi-reflejo { position: absolute; left: 0; right: 0; top: calc(100% - var(--u) * 1); height: 100%; transform: scaleY(-1); opacity: .34; }
+
+/* El saludo: el nombre, arriba de quien se asoma. --corre lo mete en la pantalla si la ventanilla está en la punta. */
+.mi-globo { position: absolute; z-index: 4; bottom: calc(var(--u) * 67); width: max-content; max-width: calc(100vw - 20px); padding: .12em .6em .22em; border-radius: .5em; background: #fff6e9; color: #171126; font-size: clamp(20px, 3.6vh, 44px); font-weight: 900; line-height: 1.25; letter-spacing: -.01em; white-space: nowrap; animation: mi-globo .9s cubic-bezier(.3, 1.5, .5, 1) both; }
+.mi-globo b { display: block; overflow: hidden; text-overflow: ellipsis; font: inherit; }
+.mi-globo::after { content: ""; position: absolute; left: calc(50% + var(--pico, 0px)); bottom: -.3em; border: .32em solid transparent; border-top-color: #fff6e9; border-bottom: 0; translate: -50% 0; }
+@keyframes mi-globo { 0% { transform: translate(calc(-50% + var(--corre, 0px)), 30%) scale(.4); opacity: 0; } 16%, 86% { transform: translate(calc(-50% + var(--corre, 0px)), 0); opacity: 1; } 100% { transform: translate(calc(-50% + var(--corre, 0px)), -12%); opacity: 0; } }
+
+/* Con mucha gente cada saludo es de otro micro: llega más rápido, y el nombre sale recién cuando ya está casi al medio. */
+.mi[data-rapida] .mi-fila { transition-duration: .42s; }
+.mi[data-rapida] .mi-globo, .mi[data-rapida] .mi-micro .mi-gente[data-hola] > .fig { animation-duration: .7s; animation-delay: .2s; }
+
+/* El nombre del lugar, como el de un nivel. El contorno va en una copia de atrás, así se ve igual en todos los navegadores. */
+.mi-nombre { position: absolute; left: max(16px, 4vw, env(safe-area-inset-left, 0px)); top: var(--tope); color: #fffaf0; font-size: clamp(34px, min(12vh, 12vw), 132px); font-weight: 900; line-height: 1; letter-spacing: -.04em; white-space: nowrap; }
+.mi-nombre span { position: relative; isolation: isolate; display: inline-block; white-space: pre; animation: mi-letra .42s cubic-bezier(.3, 1.6, .5, 1) calc(var(--i) * 30ms + .2s) both; }
+.mi-nombre span::before { content: attr(data-l); position: absolute; left: 0; top: 0; z-index: -1; color: #171126; -webkit-text-stroke: .2em #171126; text-shadow: 0 .08em 0 #171126; }
+@keyframes mi-letra { from { transform: translateY(40%) scale(.3); opacity: 0; } }
+
+/* ---------- La llegada: el micro acelera, y el lugar se abre al juego que ya está atrás ---------- */
+.mi[data-llega] { z-index: 67; background: none; }
+.mi[data-llega] .mi-fila { transition: none; animation: mi-sale .62s cubic-bezier(.55, 0, .85, .5) both; }
+@keyframes mi-sale { from { transform: translate3d(var(--x), 0, 0); } 22% { transform: translate3d(calc(var(--x) - var(--u) * 7), 0, 0); } to { transform: translate3d(calc(var(--x) + 100vw + var(--u) * 150), 0, 0); } }
+.mi[data-llega] .mi-lugares { transform-origin: 72% 62%; animation: mi-entra .52s cubic-bezier(.5, 0, .9, .4) .34s both; }
+.mi[data-llega] .mi-nombre { animation: mi-entra .3s ease-in both; }
+@keyframes mi-entra { to { transform: scale(2.3); opacity: 0; } }
+.mi[data-llega] .mi-globo { animation: mi-adios .16s ease-in both !important; }
+@keyframes mi-adios { from { transform: translate(calc(-50% + var(--corre, 0px)), 0); } to { transform: translate(calc(-50% + var(--corre, 0px)), 20%) scale(.8); opacity: 0; } }
+.mi-lugares { position: absolute; inset: 0; }
+
+/* ---------- Quieto: un solo lugar, el micro entero y los nombres ---------- */
+.mi-lista { position: absolute; left: 4vw; right: var(--lista-lado, 4vw); top: var(--lista-tope, 20vh); max-height: calc(100% - var(--suelo) - var(--u) * 87 - var(--lista-tope, 20vh)); overflow: hidden; display: flex; flex-wrap: wrap; gap: 8px; color: #171126; font-size: clamp(16px, 2.6vh, 30px); font-weight: 800; }
+.mi-lista span { padding: 0 .6em .1em; border-radius: .5em; background: #fff6e9; }
+.mi[data-quieto] *, .mi[data-quieto] *::before, .mi[data-quieto] *::after { animation: none !important; transition: none !important; }
+.mi[data-quieto] :is(.mi-haz, .mi-humo) { display: none; }
+.mi[data-quieto] .mi-cruza { transform: translate3d(46vw, 0, 0); }
+.mi[data-quieto] .mi-vuelve { transform: translate3d(12vw, 0, 0); }
+.mi[data-quieto] .mi-plano { transform: translate3d(var(--quieto-en, 0), 0, 0); }
+/* En un equipo justo se queda sin humo, sin faro y con el brinco solo en el micro del medio. */
+.mi[data-liviano] :is(.mi-humo, .mi-haz) { display: none; }
+.mi[data-liviano] .mi-micro:not([data-cerca]) :is(.mi-brinco, .mi-rueda > svg) { animation: none; }
+
+/* ---------- Lo que se lee encima. Es la espera de siempre, con las mismas palabras: acá solo cambia dónde va y cómo se ve ---------- */
+.espera.con-micro {
+  --paper: #171126; --card: #221a33; --ink: #f6efe2; --ink2: #cfc6b4; --muted: #b3abbc; --field: #2b2240; --line: #40355a; --f-tono: #322843; --f-tono2: #403353; --f-linea: #3f3452;
+  --magenta: #ff5cb3; --orange: #ff8b3d; --teal: #17c3b2; --yellow: #ffd24d; --purple: #9b7bff; --on-accent: #191919; --magenta-ink: var(--magenta);
+  color-scheme: dark; color: var(--ink); background: none; flex-flow: row wrap; align-content: flex-end; align-content: safe flex-end; align-items: center; justify-content: center; gap: 8px 10px;
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+}
+.espera.con-micro::before, .espera.con-micro::after, .espera.con-micro > .espera-nombres { display: none; }
+.espera.con-micro > .espera-teaser-caja { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.espera.con-micro > .espera-top { position: absolute; top: max(12px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); padding: 0; background: none; justify-content: flex-end; }
+.espera.con-micro > .espera-top button { box-shadow: 0 4px 0 rgba(10, 6, 20, .55); }
+.espera.con-micro .espera-juego-n b { padding: .1em .5em .2em; border-radius: 10px; background: #171126; }
+.espera.con-micro > .espera-reloj, .espera.con-micro > .espera-sigue { order: 1; flex: none; }
+.espera.con-micro > .espera-reloj { padding: .1em .7em .22em; border-radius: 16px; background: #171126; color: #fffaf0; font-size: clamp(26px, min(6vh, 8vw), 68px); line-height: 1.15; }
+.espera.con-micro > .espera-sigue:not([hidden]) { max-width: 100%; padding: 12px 20px 16px; border-radius: 18px; background: #171126; min-height: 0 !important; gap: 10px; }
+.espera.con-micro > .espera-sigue .cortina-t { font-size: clamp(24px, min(5.4vh, 7vw), 60px); color: #fffaf0; }
+.espera.con-micro > .espera-sigue .cortina-puntos { margin: 0; }
+.espera.con-micro > .espera-sigue .cortina-puntos i { width: 12px; height: 12px; border: 0; }
+.espera.con-micro > .espera-sigue .espera-motivo { font-size: clamp(18px, min(3.6vh, 5vw), 34px); }
+/* Todo lo demás baja al renglón de abajo, chico pero legible: qué se sortea, el candado con cuántos y el número. */
+.espera.con-micro::before { content: ""; display: block; order: 2; flex: 1 0 100%; height: 0; margin-top: -8px; }
+.espera.con-micro > :is(.espera-premio, .espera-pie, .espera-nadie, .espera-id, .espera-ensayo) { order: 3; max-width: min(100%, 72rem); margin: 0; padding: .1em .6em .18em; border-radius: 10px; background: #171126; color: #fffaf0; font-size: clamp(16px, 2.5vh, 30px); line-height: 1.3; }
+.espera.con-micro > .espera-premio b { padding: 0 .3em; border-radius: 6px; background: #403353; color: #fffaf0; }
+.espera.con-micro > .espera-ensayo { background: var(--orange); color: #191919; border: 0; box-shadow: none; }
+.espera.con-micro > .espera-pie[data-n] { max-width: none; padding: 3px 12px 4px; font-size: 0; --ico-lado: clamp(20px, 3vh, 34px); }
+body .espera.con-micro > .espera-pie[data-n]::after { font-size: clamp(16px, 2.5vh, 30px); }
+.espera.con-micro > .espera-juego.en-flujo { order: 4; margin: 0; }
+/* El QR es un cartel al costado del camino: el código entero sobre blanco, con sus cuatro módulos de margen, y abajo qué hacer con él. */
+.espera.con-micro > .espera-qr { position: absolute; right: max(1.6vw, 14px, env(safe-area-inset-right, 0px)); top: var(--tope-qr, 72px); gap: clamp(8px, 1.4vh, 16px); padding: clamp(10px, 1.6vh, 18px); border-radius: clamp(16px, 2.6vh, 28px); background: #171126; box-shadow: 0 0 0 clamp(3px, .45vh, 5px) #fff6e9, 0 clamp(8px, 1.2vh, 14px) 0 clamp(3px, .45vh, 5px) rgba(10, 6, 20, .55); }
+body .espera.con-micro > .espera-qr img { box-sizing: border-box; width: var(--lado-qr, 200px) !important; height: var(--lado-qr, 200px) !important; padding: 5%; border: 0; border-radius: clamp(8px, 1.4vh, 14px); box-shadow: none; }
+body .espera.con-micro > .espera-qr[data-estado="listo"] figcaption:not([hidden]) { display: block; max-width: var(--lado-qr, 200px); color: #fffaf0; font-size: clamp(17px, 3vh, 38px); font-weight: 900; line-height: 1.1; letter-spacing: -.02em; text-align: center; text-wrap: balance; }
+body .espera.con-micro > .espera-qr figcaption::before { display: none; }
+.espera.con-micro.espectador .espera-top .sticker { padding: 6px 14px; border: 0; border-radius: 12px; box-shadow: none; font-size: clamp(14px, 1.7vw, 26px); }
+.espera.con-micro[data-qr-justo] > .espera-qr { padding: 6px; border-radius: 14px; }
+body .espera.con-micro[data-qr-justo] > .espera-qr[data-estado="listo"] > :not(img) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.espera.con-micro > .espera-qr :is(.espera-qr-estado, .espera-qr-anterior) { font-size: clamp(14px, 2.2vh, 20px); }
+.espera.con-micro > .espera-top > .logo-espera { padding: 8px 14px 8px 8px; border-radius: 16px; background: #171126; }
+/* Una pantalla baja (un celular acostado, un zoom de 200 %): todo en un renglón y el juego arriba, para que quede lugar para el micro. */
+@media (max-height: 480px) {
+  .espera.con-micro::before { display: none; }
+  .espera.con-micro > .espera-juego.en-flujo { display: none; }
+  .espera.con-micro .espera-juego.en-barra { display: flex; }
+  .espera.con-micro > .espera-reloj { font-size: 26px; }
+}
+/* Con los colores forzados del sistema el dibujo se desarma: queda la espera sola, sobre su fondo. */
+@media (forced-colors: active) { .mi { display: none; } .espera.con-micro { background: Canvas; } }

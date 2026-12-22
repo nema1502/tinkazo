@@ -10,7 +10,7 @@ import { select } from "../protocol/select";
 import { listHash } from "../protocol/canonical";
 import { cintas } from "./espera";
 import { claveDeLaEspera } from "./pasos";
-import { fijarVersionDelEnlace, pintarEspera, precargarEsperaViva, puntosDeEspera } from "./espera-viva/index";
+import { fijarVersionDelEnlace, llegarAlJuego, pintarEspera, precargarEsperaViva, puntosDeEspera, vestirEspera } from "./espera-viva/index";
 // La vista del participante (juegos interactivos) y el panel del QR en la pantalla del resultado: solo lectura.
 import { acortar, enlaceParaElQr, type Corto } from "../enlace-corto";
 import { pintarQr } from "./qr";
@@ -26,7 +26,7 @@ import {
   type DatosParticipante,
   type RondaViva,
 } from "../sala/participante";
-import { etiquetaConCuenta, etiquetaDe, esListaDeEquipos, lugarEnLaLista, nombreOLugar, ponerEtiquetas } from "../equipos/etiquetas";
+import { etiquetaConCuenta, etiquetaDe, esListaDeEquipos, lugarEnLaLista, nombreOLugar, nombresDeLosEquipos, paraMostrar, ponerEtiquetas } from "../equipos/etiquetas";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { contar as contarPersonas, nombreDePersona, seCuentaPorPersona } from "../participaciones";
 import { refDe } from "../contar";
@@ -403,6 +403,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     `<p class="espera-id mono">${esc(t("waitIdPagina").replace("{n}", datos.i))}</p>`;
   document.body.appendChild(capa);
   capa.focus({ preventScroll: true });
+  // El mismo viaje en micro que la sala (#773), con lo que ya trae el enlace.
+  vestirEspera(capa, () => ({ ronda: datos.r, nombres: paraMostrar(datos.n), equipos: nombresDeLosEquipos(), premio: datos.z }));
 
   const sticker = capa.querySelector<HTMLElement>(".sticker");
   const reloj = capa.querySelector<HTMLElement>(".espera-reloj");
@@ -487,6 +489,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   /** Lo que salió, con un modo de volver a verlo. */
   const terminar = (): void => {
     fase = "fin";
+    // Sin show no hubo tarjeta que cerrara el viaje: lo que salió se lee sobre la capa de siempre.
+    llegarAlJuego();
     destapar();
     correr();
     // La sala ya coronó: verlo de nuevo se puede saltar, como siempre.
