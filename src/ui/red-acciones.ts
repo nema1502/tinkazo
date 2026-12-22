@@ -1,4 +1,4 @@
-import { type CasoRed, type DetalleDelPatrocinio, type Diagnostico, type Nivel, nivelYCaso, umbralesDe } from "../stellar/chequeo-red";
+import { type CasoRed, type DetalleDelPatrocinio, type Diagnostico, type Nivel, RESERVA_BASE_XLM, nivelYCaso, saldoQueHaceFalta, umbralesDe } from "../stellar/chequeo-red";
 import type { NetworkName } from "../stellar/config";
 import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
 
@@ -14,15 +14,16 @@ import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
  * fuente de comisión" es la cuenta de la persona:
  *
  * - en testnet, el grifo de prueba (cargar saldo y sellar);
- * - en mainnet no hay grifo: solo si esa cuenta ya tiene saldo suficiente (dos veces
- *   lo que cuesta sellar), "Sellar pagando con mi cuenta".
+ * - en mainnet no hay grifo: solo si esa cuenta ya tiene saldo suficiente (la vara de la
+ *   revisión, `saldoQueHaceFalta`), "Sellar pagando con mi cuenta". Si a la que paga por sí
+ *   misma no le alcanza, se dice cuánto le falta y se vuelve a mirar el saldo.
  */
 
 /**
  * `usar-cupon` existe solo con el cobro por uso del modo Oficial y una cuenta sin acceso: vuelve a sellar con el paso de
  * la cuenta abierto en el campo del cupón (`sin-sorteos.ts`).
  */
-export type AccionRed = "sellar" | "reintentar" | "sellar-con-mi-cuenta" | "cargar-saldo" | "seguir-sin-sello" | "usar-cupon";
+export type AccionRed = "sellar" | "reintentar" | "sellar-con-mi-cuenta" | "cargar-saldo" | "mirar-saldo" | "seguir-sin-sello" | "usar-cupon";
 
 export interface ContextoDelPanel {
   red: NetworkName;
@@ -32,6 +33,8 @@ export interface ContextoDelPanel {
   grifo: boolean;
   /** Saldo de la cuenta en XLM, o null si no se sabe. */
   saldoXlm: number | null;
+  /** De ese saldo, lo que la cuenta no puede gastar, de la misma lectura. Sin esto, la reserva de una cuenta común. */
+  reservaXlm?: number;
   /** Lo que cuesta sellar (el medido o uno estimado), para comparar con el saldo. */
   costoXlm: number | null;
   /**
@@ -64,6 +67,8 @@ export interface Panel {
   cargaPrevia: boolean;
   /** Después de un corte, la app vuelve a probar sola cada 15 s (y vuelve a decirlo en la frase). */
   reintentaSola: boolean;
+  /** Cuántos XLM le faltan a la cuenta que paga por sí misma en Oficial: la frase lo dice y la caja muestra la dirección para cargarla. */
+  faltan?: number;
   /** Con `sin-patrocinio` y el cupo agotado: cuándo vuelve, en ms (la frase lleva el día). */
   liberaEn?: number;
 }
@@ -79,6 +84,8 @@ export const TEXTO_DE_ACCION = (a: AccionRed, red: NetworkName): string => {
       return red === "testnet" ? "redAccSaldoPrueba" : "redAccMiCuenta";
     case "cargar-saldo":
       return "redAccCargar";
+    case "mirar-saldo":
+      return "redAccMirarSaldo";
     case "seguir-sin-sello":
       return "redAccSinSello";
     case "usar-cupon":
@@ -92,6 +99,7 @@ export const NOMBRE_DE_ACCION: Record<AccionRed, string> = {
   reintentar: "probar-ahora",
   "sellar-con-mi-cuenta": "sellar-con-mi-cuenta",
   "cargar-saldo": "cargar-saldo",
+  "mirar-saldo": "mirar-saldo",
   "seguir-sin-sello": "seguir-sin-sello",
   "usar-cupon": "usar-cupon",
 };
@@ -168,6 +176,12 @@ const sinPanel = (): Panel => ({
   reintentaSola: false,
 });
 
+/** Lo que le falta a la cuenta para llegar a la vara de la revisión, con un decimal y para arriba: lo que se carga alcanza. */
+export function loQueFalta(saldoXlm: number, costoXlm: number, reservaXlm: number = RESERVA_BASE_XLM): number {
+  // El pelo que se resta es el error de sumar decimales: 0,3 no se vuelve 0,4.
+  return Math.max(1, Math.ceil((saldoQueHaceFalta(costoXlm, reservaXlm) - saldoXlm) * 10 - 1e-6)) / 10;
+}
+
 /**
  * El panel de un diagnóstico. Verde no dice nada. Amarillo avisa y deja sellar. Rojo
  * pone la acción del caso en lugar de "Sellar la lista".
@@ -197,10 +211,9 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
   }
 
   const max = umbralesDe(c.red).comun.reintentosAntesDeSinSello;
-  const margen = umbralesDe(c.red).comun.margenDeSaldo;
   // En la red principal con una cuenta de Google o de correo no hay "pagar con mi cuenta": ni con saldo ni con grifo.
   const sinPagoPropio = c.sinPagoPropio === true;
-  const puedePagar = !sinPagoPropio && c.saldoXlm !== null && c.costoXlm !== null && c.saldoXlm >= margen * c.costoXlm;
+  const puedePagar = !sinPagoPropio && c.saldoXlm !== null && c.costoXlm !== null && c.saldoXlm >= saldoQueHaceFalta(c.costoXlm, c.reservaXlm ?? RESERVA_BASE_XLM);
   const testnetConGrifo = !sinPagoPropio && c.red === "testnet" && c.grifo;
   const base: Panel = { ...sinPanel(), nivel: "rojo", caso: d.caso, frase: FRASE_ROJA[d.caso], bloquea: true };
 
@@ -220,6 +233,13 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
     }
     case "sin-saldo": {
       if (testnetConGrifo) return { ...base, principal: "cargar-saldo", secundarias: ["seguir-sin-sello"] };
+      // En Oficial, la cuenta paga por sí misma y la revisión ya vio que no alcanza para sellar y guardar el sorteo, contada su
+      // reserva: no se le ofrece sellar igual, que dejaría un sorteo sin guardar o una operación que la red rechaza. Se dice cuánto
+      // falta, y la acción es volver a mirar el saldo después de cargarlo.
+      if (d.pagador === "propio" && c.red === "mainnet") {
+        const cuanto = c.saldoXlm !== null && c.costoXlm !== null ? { frase: "redSinSaldoOficial", faltan: loQueFalta(c.saldoXlm, c.costoXlm, c.reservaXlm) } : {};
+        return { ...base, ...cuanto, principal: "mirar-saldo", secundarias: ["seguir-sin-sello"] };
+      }
       if (puedePagar) return { ...base, principal: "sellar-con-mi-cuenta", secundarias: ["seguir-sin-sello"] };
       // Se quedó sin con qué pagar quien paga la comisión por la persona (Pollar) y ella no tiene cómo pagar: no es su
       // cuenta, y decirle "tu cuenta no tiene saldo" la manda a cargar XLM a una cuenta que nunca los necesitó. Se puede
@@ -261,7 +281,7 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
  * Las frases rojas que ya dicen que hoy no se puede sellar: con "Hoy no se puede sellar:" delante quedaban
  * repetidas ("Hoy no se puede sellar: Hoy sellar cuesta más…", "…: Tu cuenta no tiene saldo para sellar.").
  */
-const FRASES_QUE_BASTAN = new Set(["redCostoAlto", "redSinSaldo", "redSinSaldoPatrocinio", "errAnchor.porteroFondo", "errAnchor.porteroCupoSellos", "errAnchor.porteroCupoSorteos", "errAnchor.porteroAjena", "errAnchor.porteroAjenaPropia", "errAnchor.porteroSinAlta"]);
+const FRASES_QUE_BASTAN = new Set(["redCostoAlto", "redSinSaldo", "redSinSaldoOficial", "redSinSaldoPatrocinio", "errAnchor.porteroFondo", "errAnchor.porteroCupoSellos", "errAnchor.porteroCupoSorteos", "errAnchor.porteroAjena", "errAnchor.porteroAjenaPropia", "errAnchor.porteroSinAlta"]);
 
 /** Lo que dice el botón "¿La red está bien?": la clave, la frase del caso si es rojo y la segunda frase si la hay. */
 export function respuestaDelBoton(d: Diagnostico, p: Panel): { clave: string; motivo?: string; aparte?: string; nivel: Nivel } {

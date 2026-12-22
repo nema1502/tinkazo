@@ -19,7 +19,7 @@ import umbralesJson from "./red-umbrales.json";
  *    patrocinio en silencio por encima de su tope), o pide restaurar el contrato.
  * 2. `rpc-caido`: los dos RPC fallan (rojo), o anda lento: el ledger tiene más de 30 s (amarillo).
  * 3. `saturada`: la comisión de inclusión del percentil 90 pasa de 1.000 stroops (amarillo).
- * 4. `sin-saldo`: la cuenta que paga por sí misma no alcanza (rojo).
+ * 4. `sin-saldo`: la cuenta que paga por sí misma no alcanza (rojo). En Oficial se cuenta también su reserva, que no se puede gastar.
  * 5. `protocolo`: la red anuncia una versión que no conocemos (amarillo, nunca frena
  *    por sí solo) o la simulación de muestra falla (rojo).
  *
@@ -74,6 +74,9 @@ export interface Umbrales {
 /** Los umbrales de una red. Una constante por red, en `red-umbrales.json`. */
 export const umbralesDe = (red: NetworkName): Umbrales => ({ red: umbralesJson[red], comun: umbralesJson.comun });
 
+/** Lo mínimo que una cuenta común no puede gastar: dos reservas base de 0,5 XLM. */
+export const RESERVA_BASE_XLM = 1;
+
 /** Cuánto devolvió la simulación de un sello. */
 export interface MuestraDeSello {
   /** `minResourceFee`, en stroops. */
@@ -82,6 +85,12 @@ export interface MuestraDeSello {
   restaurar: boolean;
   /** La simulación falló (el contrato dijo que no, o la respuesta no se entiende). */
   error?: string;
+}
+
+/** Los XLM de una cuenta y los que no puede gastar, leídos juntos. `-1` en lo que no se sabe. */
+export interface FondosDeLaCuenta {
+  saldo: number;
+  reserva: number;
 }
 
 export interface FuentesDelChequeo {
@@ -95,8 +104,11 @@ export interface FuentesDelChequeo {
   llamar(url: string, metodo: MetodoRpc): Promise<Record<string, unknown>>;
   /** Simula un sello de muestra contra ese RPC. Lanza si no llegó; devuelve `error` si llegó y falló. */
   simular(url: string): Promise<MuestraDeSello>;
-  /** XLM de la cuenta que paga por sí misma; `-1` si no se sabe. */
-  saldo?(): Promise<number>;
+  /**
+   * De la cuenta que paga por sí misma, sus XLM y, de esos, los que no puede gastar (`reserva-de-la-cuenta.ts`), de una misma
+   * lectura. `-1` en lo que no se sabe.
+   */
+  fondos?(): Promise<FondosDeLaCuenta>;
   sinInternet?(): boolean;
   /** Hubo un `TRY_AGAIN_LATER` hace poco: la red no tomó una transacción por estar llena. */
   saturacionReciente?(): boolean;
@@ -139,6 +151,8 @@ export interface Diagnostico {
   protocolo: number | null;
   inclusionP90: number | null;
   saldoXlm: number | null;
+  /** Si paga la cuenta: los XLM que no puede gastar, con los que se decidió si alcanza. */
+  reservaXlm?: number;
   restaurar: boolean;
   /** Sin internet: lo cuenta el aviso de siempre, no un caso de la red. */
   sinInternet: boolean;
@@ -315,6 +329,13 @@ export function nivelYCaso(casos: readonly { caso: CasoRed; nivel: Nivel }[]): {
   return { nivel, caso };
 }
 
+/**
+ * Lo que tiene que tener una cuenta para pagar el sello y la grabación de su sorteo: el costo con margen, más la reserva, que la
+ * red no deja gastar en comisiones. La única vara, en las dos redes: con ella decide la revisión y hasta ahí carga el saldo de
+ * prueba (`saldoParaSellarYGrabar` en `saldo-de-prueba.ts`).
+ */
+export const saldoQueHaceFalta = (costoXlm: number, reservaXlm: number, margen: number = umbralesJson.comun.margenDeSaldo): number => margen * costoXlm + reservaXlm;
+
 /** Mira la red y dice cómo está. Nunca lanza. */
 export async function chequearRed(f: FuentesDelChequeo): Promise<Diagnostico> {
   const ahora = f.ahora ?? Date.now;
@@ -387,13 +408,16 @@ export async function chequearRed(f: FuentesDelChequeo): Promise<Diagnostico> {
     if (!muestra.error && muestra.restaurar) casos.push({ caso: "costo-alto", nivel: "rojo" });
 
     let saldoXlm: number | null = null;
+    let reservaXlm: number | undefined;
     if (costoXlm !== null && !muestra.restaurar) {
       const porCosto = nivelDelCosto(costoXlm, f.pagador, f.red);
       if (f.pagador === "propio") {
-        // Caso 4: la cuenta que paga por sí misma tiene que cubrir el sello con margen.
-        const s = f.saldo ? await f.saldo().catch(() => -1) : -1;
-        saldoXlm = s >= 0 ? s : null;
-        if (saldoXlm !== null && saldoXlm < u.comun.margenDeSaldo * costoXlm) casos.push({ caso: "sin-saldo", nivel: "rojo" });
+        // Caso 4: la cuenta que paga por sí misma tiene que cubrir el sello con margen, que cubre también la grabación.
+        const fondos = f.fondos ? await f.fondos().catch(() => null) : null;
+        saldoXlm = fondos && fondos.saldo >= 0 ? fondos.saldo : null;
+        // Sin poder leer la reserva, la de una cuenta común.
+        reservaXlm = fondos && fondos.reserva >= 0 ? fondos.reserva : RESERVA_BASE_XLM;
+        if (saldoXlm !== null && saldoXlm < saldoQueHaceFalta(costoXlm, reservaXlm, u.comun.margenDeSaldo)) casos.push({ caso: "sin-saldo", nivel: "rojo" });
         else if (porCosto !== "verde") casos.push({ caso: "costo-alto", nivel: "amarillo" });
       } else if (porCosto !== "verde") {
         casos.push({ caso: "costo-alto", nivel: porCosto });
@@ -416,6 +440,7 @@ export async function chequearRed(f: FuentesDelChequeo): Promise<Diagnostico> {
       protocolo: elegida.protocolo ?? null,
       inclusionP90: elegida.p90 ?? null,
       saldoXlm,
+      ...(reservaXlm !== undefined ? { reservaXlm } : {}),
       restaurar: !muestra.error && muestra.restaurar,
       motivo: muestra.error ? `simulación: ${muestra.error.slice(0, 80)}` : razones.join(" | ") || "ok",
     };

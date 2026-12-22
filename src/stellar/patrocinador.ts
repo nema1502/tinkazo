@@ -333,6 +333,8 @@ interface Guardado {
   estado: EstadoDelPatrocinio;
 }
 let guardado: Guardado | null = null;
+/** Quién regía la última vez que se le preguntó al portero, para qué cuenta y en qué red (`ultimoQueRigio`). */
+let rigio: { g: string; red: NetworkName; rige: EstadoDelPatrocinio["rige"] } | null = null;
 let enCurso: { g: string; p: Promise<EstadoDelPatrocinio> } | null = null;
 
 export interface OpcionesDeEstado {
@@ -344,7 +346,7 @@ export interface OpcionesDeEstado {
   url?: string | null;
   /** La dirección es la de por defecto (`patrocinio-config.ts`): sin respuesta, rige Pollar. Solo con `url`. */
   porDefecto?: boolean;
-  /** La red del modo vigente, si no es la del entorno (las pruebas). */
+  /** La red por la que se pregunta, si no es la del modo vigente (las pruebas). */
   red?: NetworkName;
 }
 
@@ -372,6 +374,7 @@ export async function estadoDelPatrocinio(g: string | null | undefined, o: Opcio
   const url = config.url;
   if (!url) return { rige: "pollar", configurado: false };
   const quien = g || CUENTA_DE_CONSULTA;
+  const red = o.red ?? network.name;
   const ahora = (o.ahora ?? Date.now)();
   if (!o.forzar && guardado && guardado.g === quien && guardado.hasta > ahora) return guardado.estado;
   // Una consulta en curso se espera, también con `forzar`: dos preguntas seguidas no son dos esperas.
@@ -385,6 +388,8 @@ export async function estadoDelPatrocinio(g: string | null | undefined, o: Opcio
       if (enCurso?.p === p) enCurso = null;
       // Con la dirección por defecto, un portero que no contesta no frena a nadie: rige Pollar, sin error a la vista.
       const rige: EstadoDelPatrocinio = config.porDefecto && estado.rige === "cerrado" && estado.motivo === "sin-respuesta" ? { rige: "pollar", configurado: false } : estado;
+      // Una pregunta sin respuesta no borra lo que se sabía de esta cuenta en esta red. Si no se sabía nada, queda lo que rige sin él.
+      if (guardado || rigio?.g !== quien || rigio.red !== red) rigio = { g: quien, red, rige: rige.rige };
       avisar(quien, rige);
       return rige;
     });
@@ -400,6 +405,17 @@ export function ultimoEstado(g: string | null | undefined, o: { maxEdadMs?: numb
   if (!guardado || guardado.g !== (g || CUENTA_DE_CONSULTA)) return null;
   if (o.maxEdadMs !== undefined && (o.ahora ?? Date.now)() - guardado.desde > o.maxEdadMs) return null;
   return guardado.estado;
+}
+
+/**
+ * Quién regía para esta cuenta la última vez que el portero contestó, sin preguntar nada. Si nunca contestó, lo que rige sin su
+ * respuesta, y `null` si todavía no terminó ninguna pregunta por esta cuenta en esta red (la misma cuenta existe en las dos, y en
+ * cada una paga quien paga). A diferencia de
+ * `ultimoEstado`, no se olvida cuando un sello gasta el cupo: eso cambia lo que queda, no quién paga. Sirve para elegir cuánto
+ * margen darle a una ronda, no para decidir quién paga: eso lo vuelve a preguntar `elegirPatrocinador` al mandar.
+ */
+export function ultimoQueRigio(g: string, red: NetworkName = network.name): { rige: EstadoDelPatrocinio["rige"] } | null {
+  return rigio && rigio.g === g && rigio.red === red ? { rige: rigio.rige } : null;
 }
 
 /** La página se entera de que cambió lo que queda (la línea de "Te quedan…"). */

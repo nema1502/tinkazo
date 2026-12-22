@@ -69,6 +69,25 @@ function delCelular(): string[] {
   return [...vistos];
 }
 
+/** Un import de un paquete, sin `import()` y sin `type`. */
+const PAQUETE = /^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s*)?["']([^."'][^"']*)["']/gmu;
+
+/** Lo que baja junto con `entrada`, sin `import()`: nuestros archivos, y cada paquete con el archivo que lo pide. */
+function alAbrir(entrada: string): { archivos: string[]; paquetes: Map<string, string> } {
+  const vistos = new Set([join(SRC, entrada)]);
+  const paquetes = new Map<string, string>();
+  for (const archivo of vistos) {
+    const texto = readFileSync(archivo, "utf8");
+    for (const m of texto.matchAll(PAQUETE)) paquetes.set(m[1] ?? "", relative(SRC, archivo));
+    for (const m of texto.matchAll(ESTATICO)) {
+      const base = resolve(dirname(archivo), m[1] ?? "");
+      const ruta = [base, `${base}.ts`, join(base, "index.ts")].find((r) => existsSync(r) && statSync(r).isFile());
+      if (ruta?.endsWith(".ts")) vistos.add(ruta);
+    }
+  }
+  return { archivos: [...vistos], paquetes };
+}
+
 /** Todas las `.ts` que no son prueba debajo de `dir`, con rutas relativas a `src/` y separadores normales. */
 function archivosTs(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entrada) => {
@@ -340,9 +359,18 @@ describe("los métodos que los Safari viejos no traen", () => {
     expect(usosProhibidos("const a = /(?<!x)y/g;")).toEqual([]);
   });
 
-  it("wallet-lite no importa el SDK de Stellar: la entrada de la herramienta no baja sus casi 700 KB", () => {
-    const texto = readFileSync(join(SRC, "stellar/wallet-lite.ts"), "utf8");
-    expect(texto).not.toContain("@stellar/stellar-sdk");
+  it("lo que se baja al abrir la herramienta y la página del celular no llega al SDK de Stellar, ni de un import en otro: son casi 700 KB", () => {
+    for (const entrada of ["main.ts", "participar.ts", "stellar/wallet-lite.ts"]) {
+      const { archivos, paquetes } = alAbrir(entrada);
+      expect([...paquetes].filter(([p]) => p.startsWith("@stellar/stellar-")), entrada).toEqual([]);
+      // Que el recorrido vea de verdad: la herramienta llega a wallet-lite, y wallet-lite al paquete de la billetera.
+      if (entrada !== "participar.ts") {
+        expect(archivos.map((ruta) => relative(SRC, ruta).split(sep).join("/")), entrada).toContain("stellar/wallet-lite.ts");
+        expect([...paquetes.keys()], entrada).toContain("@stellar/freighter-api");
+      }
+    }
+    // Y que lo encontraría: la carga de una cuenta que ya existe sí lo trae, y por eso se baja a pedido.
+    expect([...alAbrir("stellar/recarga-de-prueba.ts").paquetes.keys()]).toContain("@stellar/stellar-sdk");
   });
 
   it("la guardia ignora los comentarios y las cadenas al buscar", () => {

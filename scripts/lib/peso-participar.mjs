@@ -184,6 +184,24 @@ function trozoDeDespues(dist, delHtml) {
   return { ruta, peso: comprimido(readFileSync(join(dist, ruta.replace(/^\//u, "")))), problemas: [] };
 }
 
+/** El SDK de Stellar en las rutas de un mapa: casi 700 KB sin comprimir, que ninguna página baja al abrir. */
+const ES_DEL_SDK = /node_modules\/@stellar\/stellar-(?:sdk|base)\//u;
+
+/**
+ * Las páginas que traen el SDK de Stellar en lo que bajan al abrir (el script de entrada y lo que precargan), según los mapas. Va
+ * siempre a pedido: un import estático en un módulo de la entrada lo mete en la página entera. Una página que no está en `dist`
+ * se saltea.
+ */
+function sdkAlAbrir(dist) {
+  return ["index.html", "participar.html"].flatMap((pagina) => {
+    const archivo = join(dist, pagina);
+    if (!existsSync(archivo)) return [];
+    return trozosDelHtml(readFileSync(archivo, "utf8"))
+      .js.filter((ruta) => fuentesDelTrozo(dist, ruta.replace(/^\//u, "")).some((f) => ES_DEL_SDK.test(rutaLimpia(f))))
+      .map((ruta) => `${pagina} baja el SDK de Stellar al abrir (${ruta}): tiene que bajar a pedido, con import().`);
+  });
+}
+
 /**
  * Mide `dist/participar.html`. Devuelve los números en bytes, el detalle de cada trozo del celular, el trozo de después y los
  * problemas del armado que no son de peso.
@@ -220,7 +238,7 @@ export function medir(dist) {
     hoja,
     detalle: propios,
     trozoDeDespues: despues.ruta,
-    problemas: despues.problemas,
+    problemas: [...despues.problemas, ...sdkAlAbrir(dist)],
   };
 }
 

@@ -4,7 +4,8 @@
  *
  * La abren 150 celulares con datos: lo que se le suma tiene tope, y se corre en cada cambio de esa página. Mide sobre
  * `dist/` el código comprimido y sale con 1 si algo pasa su tope (los números y su razón, en scripts/lib/peso-participar.mjs)
- * o si las pantallas de después del sorteo dejaron de bajar en su propio trozo. Lo demás que se baja con `import()` no cuenta:
+ * o si las pantallas de después del sorteo dejaron de bajar en su propio trozo. También falla si esta página o la herramienta
+ * (index.html) bajan el SDK de Stellar al abrir. Lo demás que se baja con `import()` no cuenta:
  * se baja solo cuando hace falta.
  *
  * Uso:

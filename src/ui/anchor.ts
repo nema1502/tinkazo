@@ -205,27 +205,23 @@ export async function margenParaAprobar(): Promise<number> {
 }
 
 /**
- * Hasta cuándo sirve lo que se supo del portero para elegir el margen de la ronda: lo mismo que vale para el toque lo que mide la
- * red con la página quieta (`VIDA_DE_LO_MEDIDO_MS` en `red.ts`), que es quien lo pregunta.
- */
-export const EDAD_DEL_PORTERO_SABIDO_MS = 90_000;
-
-/**
  * La comisión de este sello la va a pagar el portero del patrocinio (`workers/patrocinio`): la cuenta
  * manda sola (Pollar), la persona no eligió pagar con su cuenta y el portero dice que rige él. Es lo
  * mismo que decide `submitElsewhere` al mandar (`elegirPatrocinador`), preguntado antes de elegir la
  * ronda: ese camino tarda más y la ronda nace con más margen (`MARGEN_CON_PORTERO_S`). Se decide
- * con lo último que se supo de `/cupo` para esta cuenta, que el chequeo de la red pregunta con la
- * página quieta: el toque no le vuelve a preguntar (#576). Solo si no se supo nada en el último
- * minuto y medio (`EDAD_DEL_PORTERO_SABIDO_MS`) se le pregunta: lo de antes pudo cambiar. Quien
- * paga de verdad lo vuelve a decidir `elegirPatrocinador` al mandar: esto mueve solo el margen. Ante
- * la duda (sin respuesta, un error) no: queda el margen de siempre.
+ * con quién regía la última vez que contestó `/cupo` para esta cuenta (`ultimoQueRigio`), que el
+ * chequeo de la red pregunta con la página quieta: el toque no le pregunta nunca (#576). No importa
+ * hace cuánto se supo: quien paga de verdad lo vuelve a decidir `elegirPatrocinador` al mandar, y
+ * esto mueve solo el margen. Si cambió en el medio, una ronda que quede cerca se reintenta más lejos
+ * (`sello-seguro.ts`). Si todavía no se le preguntó nunca por esta cuenta (un toque muy rápido, o un
+ * chequeo que no pudo correr) y hay portero, el margen largo: de más son unos segundos de espera, y de
+ * menos, un sello que entra tarde y falla. Ante un error, no: queda el margen de siempre.
  */
 export async function pagaElPortero(
   opciones: OpcionesDeSello = {},
-  consultar: (g: string) => Promise<{ rige: string }> = async (g) => {
+  saber: (g: string) => Promise<{ rige: string } | null> = async (g) => {
     const p = await import("../stellar/patrocinador");
-    return p.ultimoEstado(g, { maxEdadMs: EDAD_DEL_PORTERO_SABIDO_MS }) ?? p.estadoDelPatrocinio(g);
+    return p.ultimoQueRigio(g) ?? (p.urlDelPortero() ? { rige: "portero" } : null);
   },
 ): Promise<boolean> {
   if (opciones.pagarConMiCuenta) return false;
@@ -233,7 +229,7 @@ export async function pagaElPortero(
     const [{ activeWallet }, { submitsItself }] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
     const w = activeWallet();
     if (!w || !submitsItself(w) || !w.address) return false;
-    return (await consultar(w.address)).rige === "portero";
+    return (await saber(w.address))?.rige === "portero";
   } catch {
     return false;
   }
@@ -366,12 +362,13 @@ function sellar(args: SealArgs, onStep: OnStep, opciones: OpcionesDeSello): Prom
 export async function conElTopeDelPorteroAlSellar(
   mandaSola: boolean,
   opciones: OpcionesDeSello,
-  consultar?: (g: string) => Promise<{ rige: string }>,
+  consultar: (g: string) => Promise<{ rige: string }> = async (g) => (await import("../stellar/patrocinador")).estadoDelPatrocinio(g),
 ): Promise<boolean> {
   if (!mandaSola) return false;
   const { topeDelPorteroXlm } = await import("../stellar/chequeo-red");
   if (topeDelPorteroXlm(network.name) === null) return false;
-  return consultar ? pagaElPortero(opciones, consultar) : pagaElPortero(opciones);
+  // Acá sí se pregunta: decide si el sello sale, y lo que conteste lo usa enseguida quien lo manda (`elegirPatrocinador`), sin otra pregunta.
+  return pagaElPortero(opciones, consultar);
 }
 
 /** Lo que costaba el último sello que se revisó (`revisarCosto`), en XLM: con él se dice el costo alto que avisa el portero. */
@@ -576,6 +573,8 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep, frenar?: 
   // El sorteo reintenta varias veces y cada una pasaría por acá: un pedido al
   // grifo cada tanto alcanza, más no cambia nada.
   const reciente = Date.now() - (grifoPedido.get(address) ?? 0) < ENTRE_PEDIDOS_MS;
+  /** Hasta dónde tiene que subir el saldo para volver a intentar: lo dice la carga, con lo que cuesta lo que se manda. */
+  let hastaXlm = Number.POSITIVE_INFINITY;
   const cuentaLista = (): Promise<T> =>
     conCuentaLista(intento, {
       esPollar,
@@ -602,17 +601,19 @@ async function conFondos<T>(intento: () => Promise<T>, onStep: OnStep, frenar?: 
       },
       cargar: async () => {
         grifoPedido.set(address, Date.now());
+        // Por el mismo registro que la carga de antes del toque (`saldo-de-prueba.ts`): si hay
+        // una en curso se espera esa, y con una en camino no se manda otra.
         // Con tope: el grifo a veces no contesta, y el sellado no puede quedarse
         // esperándolo para siempre. Si no llega, se sigue con el último recurso.
         // Alcanza para la carga de una cuenta que ya existe, que pasa por una
         // cuenta puente (`recarga-de-prueba.ts`): dos pedidos al grifo y un pago.
-        await conTope(w.fundWithFriendbot(address), TOPE_DE_LA_CARGA_MS, "friendbot-timeout");
+        hastaXlm = await conTope(import("./saldo-de-prueba").then((s) => s.cargarEnElRescate(address, costoDelUltimoSello)), TOPE_DE_LA_CARGA_MS, "friendbot-timeout");
       },
       esperar: async () => {
-        // El grifo ya contestó, pero el saldo tarda un instante en verse. Y un
+        // La carga ya salió, pero el saldo puede tardar un instante en verse. Y un
         // respiro más: el RPC, que es el que simula, puede ir un poco atrás de
-        // Horizon, que es al que se le pregunta.
-        const visto = await esperarHasta(async () => (await w.xlmBalance(address)) >= 1, { cadaMs: 700, hastaMs: 10_000 });
+        // Horizon, que es al que se le pregunta. Se sigue apenas el saldo subió lo que hacía falta.
+        const visto = await esperarHasta(async () => (await w.xlmBalance(address)) >= hastaXlm, { cadaMs: 700, hastaMs: 10_000 });
         if (visto) await new Promise((r) => setTimeout(r, 800));
       },
       sinRecurso: () => {

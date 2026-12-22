@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   billetera: null as unknown,
   grifo: true,
   saldo: 0,
+  /** Cuántas cosas tiene anotadas la cuenta: con ellas sube su reserva. */
+  anotadas: 0,
   conPollarEnOficial: false,
 }));
 
@@ -27,7 +29,7 @@ vi.mock("../stellar/config", async (orig) => {
     },
   };
 });
-vi.mock("../stellar/wallet-lite", async (orig) => ({ ...(await orig<typeof import("../stellar/wallet-lite")>()), activeWallet: () => h.billetera, xlmBalance: async () => h.saldo }));
+vi.mock("../stellar/wallet-lite", async (orig) => ({ ...(await orig<typeof import("../stellar/wallet-lite")>()), activeWallet: () => h.billetera, xlmBalance: async (_g: string, alLeer?: (c: object) => void) => (alLeer?.({ subentry_count: h.anotadas, balances: [] }), h.saldo) }));
 vi.mock("../stellar/grifo", async (orig) => ({ ...(await orig<typeof import("../stellar/grifo")>()), grifoDisponible: () => h.grifo }));
 vi.mock("../stellar/cobro-oficial", async (orig) => ({ ...(await orig<typeof import("../stellar/cobro-oficial")>()), redPrincipalConPollar: () => h.conPollarEnOficial, cobroPorUso: () => false }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
@@ -46,6 +48,7 @@ beforeEach(() => {
   h.billetera = pollar();
   h.grifo = true;
   h.saldo = 0;
+  h.anotadas = 0;
   h.conPollarEnOficial = false;
 });
 afterEach(() => {
@@ -64,6 +67,22 @@ describe("Sortear pagando con mi cuenta, cuando el portero no cubre el costo", (
     const [e] = caros();
     expect(await sePuedeSortearPagando(e)).toBe(false);
     h.saldo = 50;
+    expect(await sePuedeSortearPagando(e)).toBe(true);
+  });
+
+  it("la vara es la misma de la revisión: el costo con margen más la reserva de esa cuenta, que la red no deja gastar (#703)", async () => {
+    h.grifo = false;
+    const { sePuedeSortearPagando } = await import("./sortear-propio");
+    const [e] = caros();
+    // En Prueba se supone 1 por operación: dos más la reserva de una cuenta común.
+    h.saldo = 2.9;
+    expect(await sePuedeSortearPagando(e)).toBe(false);
+    h.saldo = 3;
+    expect(await sePuedeSortearPagando(e)).toBe(true);
+    // Con cuatro cosas anotadas la reserva es 3, y ese mismo saldo ya no alcanza.
+    h.anotadas = 4;
+    expect(await sePuedeSortearPagando(e)).toBe(false);
+    h.saldo = 5;
     expect(await sePuedeSortearPagando(e)).toBe(true);
   });
 

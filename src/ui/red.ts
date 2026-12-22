@@ -8,6 +8,7 @@ import { esNoQueBloquea } from "../stellar/errores";
 import { ahoraEnLaRed, anotarLaHora, elRelojSalto, seSabeLaHora, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana, ultimoEstado } from "../stellar/patrocinador";
+import { fondosDeLaCuenta } from "../stellar/reserva-de-la-cuenta";
 import {
   PAUSA_SIN_SABER_MS,
   quedoCargada,
@@ -21,7 +22,8 @@ import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { anotar, anotarChequeo, leerRegistro, registroParaCopiar, saturacionReciente } from "../stellar/registro-red";
 import { limpiarDetalle } from "./anchor";
 import { ponerDetalle } from "./detalle-error";
-import { type AccionRed, type ContextoDelPanel, NOMBRE_DE_ACCION, type Panel, TEXTO_DE_ACCION, panelDe, patrocinioQueFrena, respuestaDelBoton } from "./red-acciones";
+import { filaDeDireccion } from "./fila-de-direccion";
+import { type AccionRed, type ContextoDelPanel, NOMBRE_DE_ACCION, type Panel, TEXTO_DE_ACCION, loQueFalta, panelDe, patrocinioQueFrena, respuestaDelBoton } from "./red-acciones";
 import { verError } from "./siguiente";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { canAnchor, claveDeSellar, currentSession } from "./wallet-ui";
@@ -119,7 +121,7 @@ async function fuentes(): Promise<FuentesDelChequeo> {
     llamar: (url, metodo) => (metodo === "getLatestLedger" ? leerElLedger(url) : llamarRpc(url, metodo)),
     simular: (url) => simularConLaHora(muestra, { armar, simular: (xdr) => simularConRpc(url, xdr), horaLeida }),
     horaDeLaRed: () => ahoraEnLaRed() * 1000,
-    ...(propio && direccion ? { saldo: () => lite.xlmBalance(direccion) } : {}),
+    ...(propio && direccion ? { fondos: () => fondosDeLaCuenta(direccion, lite.xlmBalance) } : {}),
     sinInternet: () => typeof navigator !== "undefined" && navigator.onLine === false,
     saturacionReciente: () => saturacionReciente(),
     elegir: (_url, motivo) => void rpc.cambiar(motivo),
@@ -132,8 +134,11 @@ async function fuentes(): Promise<FuentesDelChequeo> {
  * configurado, no se pregunta nada. Cerrado ante la duda: si no contesta, tampoco se paga.
  */
 async function conElPatrocinio(d: Diagnostico): Promise<Diagnostico> {
-  if (d.nivel === "rojo" || d.sinInternet || d.sinChequeo || d.pagador !== "patrocinado") return d;
+  // La revisión no pudo correr y no va a frenar nada, pero el toque elige el margen de la ronda con quién regía (`pagaElPortero`
+  // en `anchor.ts`) y no le pregunta al portero (#576): se le pregunta acá, con la página quieta y sin esperar la respuesta.
   const s = currentSession();
+  if (s && d.sinChequeo && d.pagador === "patrocinado" && !enElMomento()) void estadoDelPatrocinio(s.address);
+  if (d.nivel === "rojo" || d.sinInternet || d.sinChequeo || d.pagador !== "patrocinado") return d;
   if (!s) return d;
   // Con el cobro por uso, lo que se supo hace un momento alcanza: las compuertas del sello y del sorteo preguntan de
   // nuevo antes de la firma, y el portero cuenta las consultas por dirección (un stand sale por una sola wifi).
@@ -273,10 +278,13 @@ function mirarLaCarga(direccion: string, necesario: number, propio: boolean): vo
   });
 }
 
-/** Lo que ve la caja de una cuenta con una carga en camino: el aviso de saldo sigue, y esta nota dice por qué. */
+/**
+ * Lo que ve la caja de una cuenta con una carga en camino: el aviso de saldo sigue, y esta nota dice por qué. Con un grifo que no
+ * contestó no se dice: por unos segundos no se manda otra por si llega tarde, pero lo que se sabe es que no se pudo.
+ */
 function cargaEnCamino(): boolean {
   const s = currentSession();
-  return !!s && recargador.enCamino(s.address);
+  return !!s && recargador.enCamino(s.address) && (recargador.final(s.address) !== null || recargador.ultimo(s.address) !== "no-se-pudo");
 }
 
 /**
@@ -289,7 +297,7 @@ async function recargarAntes(d: Diagnostico): Promise<boolean> {
   const s = currentSession();
   if (!s) return false;
   const direccion = s.address;
-  const necesario = saldoParaSellarYGrabar(d.costoXlm);
+  const necesario = saldoParaSellarYGrabar(d.costoXlm, d.reservaXlm);
   const propio = d.pagador === "propio";
   if (propio ? d.saldoXlm === null || d.saldoXlm >= necesario : d.nivel === "rojo" || !rigePollar(direccion)) return false;
   // Una carga que todavía puede llegar: solo se lee el saldo, y la caja sigue diciendo que falta, con la nota.
@@ -336,7 +344,7 @@ async function recargarAntes(d: Diagnostico): Promise<boolean> {
  * y nunca carga nada.
  */
 async function alcanzaEnElToque(direccion: string, d: Diagnostico): Promise<boolean> {
-  const necesario = saldoParaSellarYGrabar(d.costoXlm);
+  const necesario = saldoParaSellarYGrabar(d.costoXlm, d.reservaXlm);
   let reloj: ReturnType<typeof setTimeout> | undefined;
   const leido = recargador.mirar(direccion, necesario, recargaDeLaCuenta(direccion, false)).catch(() => null);
   const r = await Promise.race([leido, new Promise<null>((listo) => (reloj = setTimeout(() => listo(null), LECTURA_EN_EL_TOQUE_MS)))]);
@@ -476,8 +484,17 @@ function aplicarAlBoton(): void {
   alApretar = vista.tipo === "confirmar" ? () => void seguirSinSello() : () => hacer(accion);
 }
 
-/** Los huecos de las frases del patrocinio: el día en que vuelve el cupo. */
-const huecosDe = (p: Panel): Record<string, string> => ({ fecha: fechaOCercana(p.liberaEn, getLang(), t("errAnchor.cupoPronto")) });
+/** Los huecos de las frases: el día en que vuelve el cupo y cuánto saldo falta. */
+const huecosDe = (p: Panel): Record<string, string> => ({
+  fecha: fechaOCercana(p.liberaEn, getLang(), t("errAnchor.cupoPronto")),
+  ...(p.faltan !== undefined ? { n: p.faltan.toLocaleString(getLang() === "en" ? "en-US" : "es-BO", { minimumFractionDigits: 1 }) } : {}),
+});
+
+/** La caja de fondos ya está a la vista, con la misma dirección (`wallet-ui.ts`). */
+const seVeLaCajaDeFondos = (): boolean => {
+  const caja = document.getElementById("fund-box");
+  return !!caja && caja.style.display !== "none";
+};
 
 /** Lo que dice la caja de arriba del botón: la frase del panel, con su segunda frase si la hay. */
 function frase(p: Panel, d: Diagnostico, modo: "panel" | "respuesta"): string {
@@ -558,6 +575,9 @@ function pintar(): void {
       // En rojo no se puede sellar: si la causa es nuestra o de la red, lleva su código. Repintar no repite el aviso.
       if (vista.p.nivel === "rojo") avisarError(vista.p.frase.replace("errAnchor.", ""), "sellar", undefined, texto);
       if (vista.p.frase === "redSinRpc") ponerCuenta(texto);
+      // Falta saldo en Oficial: la dirección a la vista, para cargarla desde donde la persona lo tenga.
+      const direccion = vista.p.faltan !== undefined ? currentSession()?.address : undefined;
+      if (direccion && !seVeLaCajaDeFondos()) caja.append(filaDeDireccion(direccion, true));
       // Lo secundario va en chiquito. "Seguir sin sello" nunca es la principal si hay otra cosa que hacer.
       for (const a of vista.p.secundarias) sub(a);
       break;
@@ -610,7 +630,14 @@ const esMotivoDelSello = (): boolean =>
   // El aviso amarillo de la cuenta sin saldo para guardar el sorteo es de la revisión: se vuelve a mirar y se va solo.
   !(vista.p.nivel === "amarillo" && vista.p.frase === "redSinSaldoGrabar") &&
   // El costo por encima del tope del portero también (#716): cambia en minutos, y si baja la caja se va sola.
-  !vista.d.porElTopeDelPortero;
+  !vista.d.porElTopeDelPortero &&
+  !esElSaldoPropioDeOficial(vista.d);
+
+/**
+ * En Oficial, el saldo que le falta a la cuenta que paga por sí misma lo midió la revisión: la persona lo carga desde su
+ * billetera, y la caja se tiene que ir sola cuando ya está.
+ */
+const esElSaldoPropioDeOficial = (d: Diagnostico): boolean => d.red === "mainnet" && d.pagador === "propio" && d.nivel === "rojo" && d.caso === "sin-saldo";
 
 /** Qué se está viendo ahora (después de un `await`, otra parte pudo haberlo cambiado). */
 const tipoDeVista = (): Vista["tipo"] => vista.tipo;
@@ -630,26 +657,31 @@ function ver(v: Vista): void {
 
 async function contextoDe(d: Diagnostico): Promise<ContextoDelPanel> {
   let saldoXlm = d.saldoXlm;
+  let reservaXlm = d.reservaXlm;
   // Para decidir si "Sellar pagando con mi cuenta" es posible hace falta saber cuánto tiene la cuenta.
   if (saldoXlm === null && d.nivel === "rojo" && (d.caso === "costo-alto" || d.caso === "sin-saldo" || d.caso === "sin-patrocinio")) {
     const s = currentSession();
     if (s) {
       try {
         const { xlmBalance } = await import("../stellar/wallet-lite");
-        const n = await Promise.race([xlmBalance(s.address), new Promise<number>((r) => setTimeout(() => r(-1), 3000))]);
-        saldoXlm = n >= 0 ? n : null;
+        const f = await Promise.race([fondosDeLaCuenta(s.address, xlmBalance), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+        saldoXlm = f && f.saldo >= 0 ? f.saldo : null;
+        if (f && f.reserva >= 0) reservaXlm = f.reserva;
       } catch {
         saldoXlm = null;
       }
     }
   }
-  return { red: network.name, intentos, grifo: grifoDisponible(), saldoXlm, costoXlm: d.costoXlm ?? (network.name === "mainnet" ? 0.2 : 1), sinPagoPropio: redPrincipalConPollar(), cobroPorUso: cobroPorUso() };
+  return { red: network.name, intentos, grifo: grifoDisponible(), saldoXlm, ...(reservaXlm !== undefined ? { reservaXlm } : {}), costoXlm: d.costoXlm ?? (network.name === "mainnet" ? 0.2 : 1), sinPagoPropio: redPrincipalConPollar(), cobroPorUso: cobroPorUso() };
 }
 
 /** Pone en pantalla lo que dice un diagnóstico y arma lo que sigue. */
-async function mostrar(d: Diagnostico, como: "panel" | "respuesta"): Promise<Panel> {
+async function mostrar(medido: Diagnostico, como: "panel" | "respuesta"): Promise<Panel> {
   detenerReloj();
-  const p = panelDe(d, await contextoDe(d));
+  const contexto = await contextoDe(medido);
+  const p = panelDe(medido, contexto);
+  // Con la reserva que se leyó para decidir el panel: su acción de cargar saldo mide con la misma vara.
+  const d = contexto.reservaXlm === undefined ? medido : { ...medido, reservaXlm: contexto.reservaXlm };
   if (p.nivel === "verde" && como === "panel") {
     intentos = 0;
     ver({ tipo: "nada" });
@@ -713,7 +745,7 @@ async function cargarSaldoDePrueba(d: Diagnostico | null): Promise<string | null
   const s = currentSession();
   if (!s) return t("friendbotFailed");
   ver({ tipo: "ocupado", texto: t("redCargando"), p: vista.tipo === "panel" || vista.tipo === "respuesta" ? vista.p : null });
-  const necesario = saldoParaSellarYGrabar(d?.costoXlm ?? chequeo.ultimo()?.costoXlm ?? null);
+  const necesario = saldoParaSellarYGrabar(d?.costoXlm ?? chequeo.ultimo()?.costoXlm ?? null, d?.reservaXlm ?? chequeo.ultimo()?.reservaXlm);
   // La persona lo pidió: se carga aunque no se sepa si la cuenta ya está en la red (el grifo la crea si hace falta).
   const r = await recargador.cargar(s.address, necesario, recargaDeLaCuenta(s.address, false));
   sinSaberSeguidos = 0;
@@ -763,6 +795,12 @@ function hacer(a: AccionRed): void {
         await volverAMirar("manual");
       })();
       return;
+    case "mirar-saldo":
+      // La persona cargó su cuenta y quiere ver si llegó. Mirar el saldo no es sellar: si ya alcanza, la tecla vuelve a decir
+      // Sellar la lista y decide ella.
+      origen = "chequeo";
+      void volverAMirar("manual");
+      return;
     case "sellar-con-mi-cuenta":
       void (async () => {
         const falta = actual?.p.cargaPrevia ? await cargarSaldoDePrueba(actual.d) : null;
@@ -782,7 +820,12 @@ function hacer(a: AccionRed): void {
           // Solo se apaga si el sello no llegó a entrar: si ya selló, la grabación de ese sorteo la paga la cuenta.
           if (propio && !app.frozen) propio.tomarLaEleccion();
         }
-      })().catch(() => undefined);
+      })().catch((e: unknown) => {
+        // Lo que falla al sellar lo cuenta el sellado. Lo que llega acá no lo esperaba nadie: queda en el registro que se copia, y
+        // la tecla no se queda diciendo que carga.
+        anotar({ red: network.name, paso: "pagar-propio", accion: NOMBRE_DE_ACCION[a], final: `error: ${e instanceof Error ? e.message.slice(0, 60) : "?"}` });
+        if (tipoDeVista() === "ocupado") volver("");
+      });
       return;
     case "seguir-sin-sello":
       // Pide confirmar: sin sello, ese sorteo no se podrá comprobar. Nunca de un solo toque.
@@ -1113,6 +1156,8 @@ function vigilar(porPedido = true): void {
       const nuevo = conAvisoDeSaldo(medido);
       if (nuevo.nivel !== "verde") {
         verdesSeguidos = 0;
+        // Le sigue faltando lo mismo: la caja ya lo dice, y un lector de pantalla no lo repite cada minuto.
+        if (vista.tipo === "panel" && esElSaldoPropioDeOficial(vista.d) && esElSaldoPropioDeOficial(nuevo) && vista.p.faltan === loQueFalta(nuevo.saldoXlm ?? 0, nuevo.costoXlm ?? 0, nuevo.reservaXlm)) return;
         void mostrar(nuevo, "panel");
         return;
       }

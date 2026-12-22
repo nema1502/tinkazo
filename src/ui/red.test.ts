@@ -538,8 +538,119 @@ describe("mainnet: sin grifo, y con Pollar sin pagar con mi cuenta", () => {
     red(principal());
     const { r } = await cargar();
     expect(await r.chequearAntesDeSellar()).toBe(false);
-    expect(frase()).toBe("Tu cuenta no tiene saldo para sellar.");
-    expect(boton().textContent).toBe("Seguir sin sello");
+    expect(frase()).toBe("A tu cuenta le faltan 1,1 lumens para sellar y guardar el sorteo.");
+    expect(boton().textContent).toBe("Volver a mirar el saldo");
+    expect(caja().botones().map((b) => b.textContent)).toEqual(["Copiar dirección", "Seguir sin sello"]);
+  });
+
+  it("caso 4 con Varial: muestra la dirección para cargarla, y al volver a mirar con saldo queda Sellar la lista, sin sellar sola (#703)", async () => {
+    h.wallet = { kind: "external", address: DIR };
+    h.xlmBalance.mockResolvedValue(0.5);
+    red(principal());
+    const { r, sellar } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(false);
+    expect(caja().textContent).toContain(DIR);
+    // Todavía no llegó todo: sigue diciendo cuánto falta, ahora menos.
+    h.xlmBalance.mockResolvedValue(0.9);
+    expect(r.alApretarSellar()).toBe(true);
+    await esperar(() => expect(frase()).toBe("A tu cuenta le faltan 0,2 lumens para sellar y guardar el sorteo."));
+    h.xlmBalance.mockResolvedValue(3);
+    expect(r.alApretarSellar()).toBe(true);
+    await esperar(() => expect(boton().textContent).toBe("Sellar la lista"));
+    expect(visible()).toBe(false);
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("caso 4 con Varial: en inglés dice lo mismo, y con la caja de fondos a la vista la dirección no se repite (#703)", async () => {
+    const fondos = new El("aside");
+    fondos.style.display = "block";
+    els["fund-box"] = fondos;
+    h.wallet = { kind: "external", address: DIR };
+    h.xlmBalance.mockResolvedValue(0.01);
+    red(principal());
+    const { r } = await cargar();
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    try {
+      await r.chequearAntesDeSellar();
+      expect(frase()).toBe("Your account needs 1.1 more lumens to seal and save the draw.");
+      expect(boton().textContent).toBe("Check the balance again");
+      expect(caja().botones().map((b) => b.textContent)).toEqual(["Continue without a seal"]);
+      expect(caja().textContent).not.toContain(DIR);
+    } finally {
+      setLang("es");
+    }
+  });
+
+  it("caso 1 con Varial: Sellar pagando con mi cuenta cuenta también la reserva de esa cuenta, leída con el saldo (#703)", async () => {
+    h.wallet = { kind: "external", address: DIR };
+    red(principal());
+    const { r } = await cargar();
+    // Cuatro cosas anotadas: 3 de reserva. Con 5 de costo hacen falta 13.
+    for (const [saldo, dice] of [[12.9, "Seguir sin sello"], [13, "Sellar pagando con mi cuenta"]] as const) {
+      h.xlmBalance.mockImplementation(async (_g: string, alLeer?: (c: object) => void) => (alLeer?.({ subentry_count: 4, balances: [] }), saldo));
+      await r.mostrarCostoAlto(5, false);
+      expect(boton().textContent, String(saldo)).toBe(dice);
+    }
+  });
+
+  it("caso 4 con Varial: lo dice antes del toque, contando la reserva, y se va solo cuando la cuenta ya tiene saldo", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.wallet = { kind: "external", address: DIR };
+    // El sello de muestra cuesta 0,0064: con 1 XLM alcanzaba para la vara de antes, y la red no deja gastar la reserva.
+    h.xlmBalance.mockResolvedValue(1);
+    red(principal());
+    const { sellar } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(frase()).toBe("A tu cuenta le faltan 0,1 lumens para sellar y guardar el sorteo."));
+    expect(boton().textContent).toBe("Volver a mirar el saldo");
+    // Le puso saldo desde su billetera: la vigilancia lo ve sola.
+    h.xlmBalance.mockResolvedValue(5);
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+    expect(boton().textContent).toBe("Sellar la lista");
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("con saldo para el costo pero no para la reserva, en Prueba también lo dice y lo carga: la misma vara que la carga", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.red.name = "testnet";
+    h.wallet = { kind: "external", address: DIR };
+    // Cuatro cosas anotadas: 3 XLM de reserva, justo lo que tiene. Con la reserva de una cuenta común parecía alcanzar.
+    h.xlmBalance.mockImplementation(async (_g: string, alLeer?: (c: object) => void) => (alLeer?.({ subentry_count: 4, balances: [] }), 3));
+    let soltar: () => void = () => undefined;
+    h.fund.mockImplementation(() => new Promise<void>((ok) => (soltar = () => (h.xlmBalance.mockResolvedValue(10_000), ok()))));
+    red(bien());
+    const { sellar } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(h.fund).toHaveBeenCalledTimes(1));
+    expect(boton().textContent).toBe("Cargando saldo de prueba…");
+    soltar();
+    await vi.waitFor(() => expect(boton().textContent).toBe("Sellar la lista"));
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("caso 4 con Varial: sin cambios en el saldo, la vigilancia no vuelve a escribir la caja", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.wallet = { kind: "external", address: DIR };
+    h.xlmBalance.mockResolvedValue(1);
+    red(principal());
+    await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(visible()).toBe(true));
+    const linea = caja().buscar("red-texto");
+    const lecturas = h.xlmBalance.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(61_000);
+    await vi.waitFor(() => expect(h.xlmBalance.mock.calls.length).toBeGreaterThan(lecturas));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(caja().buscar("red-texto")).toBe(linea);
+    // Si cambió lo que falta, sí: la cantidad que se lee es la de ahora (#703).
+    h.xlmBalance.mockResolvedValue(0.5);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(frase()).toBe("A tu cuenta le faltan 0,6 lumens para sellar y guardar el sorteo."));
   });
 
   it("el textos de lo que se lee no habla de XLM, fee ni RPC", async () => {
@@ -681,6 +792,20 @@ describe("caso 3: la red está saturada", () => {
   });
 });
 
+describe("sellar con mi cuenta: un error que nadie esperaba", () => {
+  it("queda en el registro que se copia, no se calla", async () => {
+    h.xlmBalance.mockResolvedValue(10_000);
+    red(bien({ simulacion: "caro" }));
+    const { r, sellar } = await cargar();
+    sellar.mockRejectedValue(new Error("algo se rompió"));
+    await r.chequearAntesDeSellar();
+    expect(boton().textContent).toBe("Sellar con saldo de prueba");
+    r.alApretarSellar();
+    const { leerRegistro } = await import("../stellar/registro-red");
+    await esperar(() => expect(leerRegistro()[0]).toMatchObject({ paso: "pagar-propio", final: "error: algo se rompió" }));
+  });
+});
+
 describe("caso 4: sin saldo", () => {
   it("cuenta que paga sola y sin saldo: con la lista a la vista, antes del toque, la tecla dice que carga y después queda 'Sellar la lista' (#625)", async () => {
     h.wallet = { kind: "guest", address: DIR };
@@ -781,6 +906,30 @@ describe("caso 4: sin saldo", () => {
     await esperar(() => expect(boton().textContent).toBe("Sellar la lista"));
     expect(visible()).toBe(false);
     expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("si el grifo no contestó, dice que no se pudo y no que hay una carga en camino, y un toque enseguida no carga dos veces (#703)", async () => {
+    h.wallet = { kind: "guest", address: DIR };
+    h.xlmBalance.mockResolvedValue(0);
+    h.fund.mockResolvedValue("sin-respuesta");
+    red(bien());
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(false);
+    r.alApretarSellar();
+    await vi.waitFor(() => expect(h.fund).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.waitFor(() => expect(frase()).toContain("No pude ponerle fondos a la cuenta de prueba."));
+    expect(frase()).not.toContain("en camino");
+    // Un toque a los pocos segundos: todavía no se ve, y no pide otra.
+    r.alApretarSellar();
+    await vi.waitFor(() => expect(frase()).toContain("La carga sigue en camino."));
+    expect(h.fund).toHaveBeenCalledTimes(1);
+    // La que el grifo mandó tarde llega, y el toque siguiente la ve.
+    h.xlmBalance.mockResolvedValue(10_000);
+    r.alApretarSellar();
+    await vi.waitFor(() => expect(boton().textContent).toBe("Sellar la lista"));
+    expect(h.fund).toHaveBeenCalledTimes(1);
   });
 
   it("cuenta que paga sola y sin saldo: después del toque no se carga nada, aunque el grifo esté colgado, y la línea sale enseguida", async () => {
@@ -965,7 +1114,7 @@ describe("caso 4: sin saldo", () => {
     red(bien());
     await cargar();
     hayLista();
-    await esperar(() => expect(h.xlmBalance).toHaveBeenCalledWith(DIR));
+    await esperar(() => expect(h.xlmBalance.mock.calls.map(([g]) => g)).toContain(DIR));
     await new Promise((x) => setTimeout(x, 100));
     expect(h.fund).not.toHaveBeenCalled();
   });

@@ -105,10 +105,15 @@ describe("caso 1: el costo pasa el tope del patrocinador", () => {
     expect(TEXTO_DE_ACCION("sellar-con-mi-cuenta", "mainnet")).toBe("redAccMiCuenta");
   });
 
-  it("mainnet con saldo justo (el doble del costo) alcanza; con menos, no", () => {
-    const c = (saldoXlm: number) => ctx({ red: "mainnet", grifo: false, saldoXlm, costoXlm: 0.5 });
-    expect(panelDe(diag("costo-alto", "rojo", { red: "mainnet" }), c(1)).principal).toBe("sellar-con-mi-cuenta");
-    expect(panelDe(diag("costo-alto", "rojo", { red: "mainnet" }), c(0.99)).principal).toBe("seguir-sin-sello");
+  it("mainnet con saldo justo (el doble del costo más la reserva, la vara de la revisión) alcanza; con menos, no (#703)", () => {
+    const c = (saldoXlm: number, o: Partial<ContextoDelPanel> = {}) => ctx({ red: "mainnet", grifo: false, saldoXlm, costoXlm: 0.5, ...o });
+    const caro = diag("costo-alto", "rojo", { red: "mainnet" });
+    // Sin la reserva leída, la de una cuenta común.
+    expect(panelDe(caro, c(2)).principal).toBe("sellar-con-mi-cuenta");
+    expect(panelDe(caro, c(1.99)).principal).toBe("seguir-sin-sello");
+    // Con la leída, esa.
+    expect(panelDe(caro, c(4, { reservaXlm: 3 })).principal).toBe("sellar-con-mi-cuenta");
+    expect(panelDe(caro, c(3.99, { reservaXlm: 3 })).principal).toBe("seguir-sin-sello");
   });
 
   it("mainnet sin saldo (o sin saber el saldo): 'Seguir sin sello', y es la única acción", () => {
@@ -162,9 +167,32 @@ describe("caso 4: sin saldo", () => {
   });
 
 
-  it("mainnet, la cuenta no alcanza: 'Seguir sin sello' y nada más (no hay grifo)", () => {
+  it("mainnet, la cuenta no alcanza: dice cuánto le falta y la acción es volver a mirar el saldo, con 'Seguir sin sello' aparte (#703)", () => {
     const p = panelDe(diag("sin-saldo", "rojo", { red: "mainnet", pagador: "propio", saldoXlm: 0.01, costoXlm: 0.09 }), ctx({ red: "mainnet", grifo: false, saldoXlm: 0.01, costoXlm: 0.09 }));
-    expect(p).toMatchObject({ principal: "seguir-sin-sello", secundarias: [] });
+    // Hacen falta 1,18: le faltan 1,17, y se redondea para arriba.
+    expect(p).toMatchObject({ frase: "redSinSaldoOficial", faltan: 1.2, principal: "mirar-saldo", secundarias: ["seguir-sin-sello"], bloquea: true });
+  });
+
+  it("lo que falta se redondea siempre para arriba, y con la reserva leída (#703)", () => {
+    const faltan = (saldoXlm: number, costoXlm: number, reservaXlm?: number) =>
+      panelDe(diag("sin-saldo", "rojo", { red: "mainnet", pagador: "propio" }), ctx({ red: "mainnet", grifo: false, saldoXlm, costoXlm, ...(reservaXlm !== undefined ? { reservaXlm } : {}) })).faltan;
+    expect(faltan(1, 0.0064)).toBe(0.1);
+    expect(faltan(1.1, 0.2)).toBe(0.3);
+    expect(faltan(1, 0.2, 2.5)).toBe(1.9);
+  });
+
+  it("Prueba con el grifo apagado: lo de volver a mirar el saldo es solo de Oficial, y una cuenta que puede pagar sella con la suya (#703)", () => {
+    const d = diag("sin-saldo", "rojo", { pagador: "propio" });
+    const p = panelDe(d, ctx({ grifo: false, saldoXlm: 5, costoXlm: 1 }));
+    expect(p).toMatchObject({ frase: "redSinSaldo", principal: "sellar-con-mi-cuenta", secundarias: ["seguir-sin-sello"] });
+    expect(panelDe(d, ctx({ grifo: false, saldoXlm: 2, costoXlm: 1 })).principal).toBe("seguir-sin-sello");
+  });
+
+  it("mainnet, la cuenta que paga por sí misma tiene el doble del costo pero no la reserva: dice qué falta y no ofrece sellar igual", () => {
+    const d = diag("sin-saldo", "rojo", { red: "mainnet", pagador: "propio", saldoXlm: 1.2, costoXlm: 0.2 });
+    const p = panelDe(d, ctx({ red: "mainnet", grifo: false, saldoXlm: 1.2, costoXlm: 0.2 }));
+    expect(p).toMatchObject({ frase: "redSinSaldoOficial", faltan: 0.2, principal: "mirar-saldo", secundarias: ["seguir-sin-sello"], bloquea: true });
+    expect(respuestaDelBoton(d, p)).toEqual({ clave: "redSinSaldoOficial", nivel: "rojo" });
   });
 
   it("mainnet, el patrocinador no tiene saldo pero la cuenta sí: 'Sellar pagando con mi cuenta' primero", () => {
@@ -233,9 +261,9 @@ describe("la respuesta del botón '¿La red está bien?'", () => {
 });
 
 describe("los textos: es y en, sin tecnicismos", () => {
-  const claves = new Set<string>(["redAmarilla", "redVerde", "redRoja", "redSaturada", "redSinSaldo", "redSinRpc", "redSinRpcFin", "redCostoAlto", "redCostoMedio", "redProtocolo", "redProtocoloSigue", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton", "redCargando", "redCargaSigue", "fundStill"]);
+  const claves = new Set<string>(["redAmarilla", "redVerde", "redRoja", "redSaturada", "redSinSaldo", "redSinSaldoOficial", "redSinRpc", "redSinRpcFin", "redCostoAlto", "redCostoMedio", "redProtocolo", "redProtocoloSigue", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton", "redCargando", "redCargaSigue", "fundStill"]);
   for (const red of ["testnet", "mainnet"] as const) {
-    for (const a of ["sellar", "reintentar", "sellar-con-mi-cuenta", "cargar-saldo", "seguir-sin-sello"] as const) claves.add(TEXTO_DE_ACCION(a, red));
+    for (const a of ["sellar", "reintentar", "sellar-con-mi-cuenta", "cargar-saldo", "mirar-saldo", "seguir-sin-sello"] as const) claves.add(TEXTO_DE_ACCION(a, red));
   }
 
   it("cada texto existe en los dos idiomas", () => {
