@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { cerrarAlTocarElFondo, fueraDelPanel } from "../fondo";
 
 /**
  * El men\u00fa centrado de la herramienta por momentos (#626, parte 6): todo lo que se elige se elige igual que en la ventana de
@@ -120,6 +121,7 @@ export function crearMenuCentrado(id: string, claveTitulo: string, alCerrar: () 
     desde = quien;
     if (typeof menu.showModal === "function") menu.showModal();
     else menu.setAttribute("open", "");
+    seAbrio();
     quien.setAttribute("aria-expanded", "true");
     const primero = [...ops.querySelectorAll<HTMLElement>("button")].find((b) => seVe(b) && !(b as HTMLButtonElement).disabled);
     (primero ?? cerrarBoton).focus();
@@ -127,12 +129,7 @@ export function crearMenuCentrado(id: string, claveTitulo: string, alCerrar: () 
 
   cerrarBoton.addEventListener("click", cerrar);
   // Un toque en el fondo cierra. El fondo es lo que queda fuera del panel: un toque en su borde cae en el propio `<dialog>`.
-  menu.addEventListener("click", (e) => {
-    if (e.target !== menu) return;
-    const r = menu.getBoundingClientRect();
-    const dentro = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (!dentro) cerrar();
-  });
+  const seAbrio = cerrarAlTocarElFondo(menu, cerrar, { esFondo: fueraDelPanel(menu) });
   menu.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     e.preventDefault();

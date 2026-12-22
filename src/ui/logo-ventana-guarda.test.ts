@@ -61,6 +61,16 @@ describe("la ventana no se abre sobre un sorteo en marcha", () => {
     expect(html.classList.contains("lv-abierta")).toBe(false);
   });
 
+  it("un clic en el fondo sin un toque no la cierra: lo que se estaba haciendo no se pierde (#793)", async () => {
+    await V.abrir();
+    const velo = document.querySelector<HTMLElement>(".lv-velo");
+    velo?.click();
+    expect(html.classList.contains("lv-abierta")).toBe(true);
+    velo?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    velo?.click();
+    expect(html.classList.contains("lv-abierta")).toBe(false);
+  });
+
   it("sin sorteo en marcha se abre", async () => {
     await V.abrir();
     expect(html.classList.contains("lv-abierta")).toBe(true);

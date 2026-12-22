@@ -88,6 +88,7 @@ import { avisoTrasFallarEnLaCadena, entroYFalloEnLaCadena } from "./sello-tarde-
 import { avisarError } from "../errores/aviso";
 import { ponerVerSello } from "./ver-sello";
 import { desplazamiento } from "./desplazamiento";
+import { conSalida } from "../carga-con-salida";
 
 /**
  * Los botones del selector, en el orden en que se muestran. Hasta el 29 de
@@ -1501,7 +1502,8 @@ function bajarLaLlaveDelSello(forzar: boolean): Promise<typeof import("./llave-s
   if (llaveDelSello) return Promise.resolve(llaveDelSello);
   if (bajandoLaLlaveDelSello) return bajandoLaLlaveDelSello;
   if (!forzar && Date.now() - fallaDeLaLlaveDelSello < 30_000) return Promise.resolve(null);
-  const pedido = import("./llave-sello").then(
+  const pedido = conSalida(
+    import("./llave-sello"),
     (m) => {
       llaveDelSello = m;
       bajandoLaLlaveDelSello = null;
@@ -1637,7 +1639,8 @@ function mirarAntesDelModulo(): void {
   }
   if (pidiendoLaTemprana || Date.now() - fallaDeLaTemprana < 30_000) return;
   pidiendoLaTemprana = true;
-  void import("./llave-temprana").then(
+  void conSalida(
+    import("./llave-temprana"),
     (m) => {
       llaveTemprana = m;
       m.mirarAntes(redDeLaPagina());

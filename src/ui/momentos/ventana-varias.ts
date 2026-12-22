@@ -1,3 +1,5 @@
+import { cerrarAlTocarElFondo, fueraDelPanel } from "../fondo";
+
 /**
  * Participaciones en su propia ventana (#626, parte 1b): el panel de siempre (`#varias-panel`, `../participants.ts`) entra entero en
  * un diálogo centrado, con el buscador, un renglón por persona y Listo como su única acción. La hoja sigue detrás, sin moverse.
@@ -34,6 +36,7 @@ export function armarVentanaDeVarias(seccion: HTMLElement, volverA: () => HTMLEl
     if (abierta()) return;
     if (typeof dlg.showModal === "function") dlg.showModal();
     else dlg.setAttribute("open", "");
+    seAbrio();
     // En el celular el foco en el buscador abriría el teclado encima de la lista: ahí va a Listo.
     const tactil = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
     const buscar = document.getElementById("varias-buscar");
@@ -47,11 +50,7 @@ export function armarVentanaDeVarias(seccion: HTMLElement, volverA: () => HTMLEl
   };
   dlg.addEventListener("keydown", alSalir);
   dlg.addEventListener("cancel", alSalir);
-  dlg.addEventListener("click", (e) => {
-    if (e.target !== dlg) return;
-    const r = dlg.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) listo();
-  });
+  const seAbrio = cerrarAlTocarElFondo(dlg, listo, { esFondo: fueraDelPanel(dlg) });
   const mo = new MutationObserver(mirar);
   mo.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
   mirar();

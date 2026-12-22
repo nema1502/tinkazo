@@ -356,8 +356,8 @@ export function sesionDeGoogle(o: {
     laSesionEs: (cuenta) => import("./sesion-confirmar").then((m) => m.laSesionEs(cuenta), () => "no-se-sabe" as const),
     accionesDeLaCuenta: async (cuenta) => (await import("./sesion-confirmar")).accionesDeLaCuenta(cuenta),
     // Sin soltar queda como estaba: la sesión sigue y nada se rompe.
-    soltar: () => import("../stellar/wallet-pollar").then((m) => void m.pollarWallet.soltarElCliente?.(), () => undefined),
-    segundosDeLimite: () => import("../stellar/wallet-pollar").then(limiteAhora, () => null),
+    soltar: () => import("../stellar/wallet-pollar").then((m) => void m.pollarWallet.soltarElCliente?.()).catch(() => undefined),
+    segundosDeLimite: () => import("../stellar/wallet-pollar").then(limiteAhora).catch(() => null),
     sigueLaSesion: async (cuenta) => {
       try {
         const m = await import("../stellar/wallet-pollar");

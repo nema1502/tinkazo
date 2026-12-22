@@ -20,6 +20,7 @@ import { pintarQr } from "./qr";
 import { altaActiva } from "../stellar/alta-config";
 import { sinGrabar } from "../ensayo-modo";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
+import { cerrarAlTocarElFondo } from "./fondo";
 import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
 import "./hoja.css";
 
@@ -179,9 +180,7 @@ export function openAccount(view: AccountView): void {
   current = s;
 
   // Tocar el fondo cierra; tocar adentro, no.
-  back.addEventListener("click", (e) => {
-    if (e.target === back) closeAccount();
-  });
+  cerrarAlTocarElFondo(back, () => closeAccount());
   card.addEventListener("click", (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");
     if (el && card.contains(el)) act(s, el);

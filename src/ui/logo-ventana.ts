@@ -6,6 +6,7 @@ import { LUGARES } from "../logo-lugares";
 import * as Motor from "../logo-motor";
 import type { Exportado, Lienzo, Preparado, Receta } from "../logo-motor";
 import { ESCENAS, armar, poner, type CajaDeEscena, type Escena } from "./logo-escenas";
+import { cerrarAlTocarElFondo } from "./fondo";
 import { sorteoSinTerminar } from "./logo-a-tiempo";
 import { ofrecerDeshacer } from "./logo-ficha";
 import { crearMarco } from "./logo-marco";
@@ -944,6 +945,7 @@ export async function abrir(conImagen = false): Promise<void> {
   vigilarEstadio();
   volverA = document.activeElement;
   velo.hidden = false;
+  seAbrio();
   afuera(true);
   html.classList.add("lv-abierta");
   if (idioma !== html.lang) traducir();
@@ -1075,12 +1077,7 @@ for (const g of $$('[role="radiogroup"], [role="tablist"]', ven)) {
   });
 }
 // Tocar afuera cierra solo si el toque empezó y terminó afuera: un arrastre que se pasa de la ventana no la cierra.
-let abajo: EventTarget | null = null;
-velo.addEventListener("pointerdown", (e) => { abajo = e.target; });
-velo.addEventListener("click", (e) => {
-  if (e.target === velo && abajo === velo) cerrar();
-  abajo = null;
-});
+const seAbrio = cerrarAlTocarElFondo(velo, () => cerrar(), { soloConToque: true });
 document.addEventListener(
   "keydown",
   (e) => {

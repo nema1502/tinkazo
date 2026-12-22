@@ -8,6 +8,7 @@ import { activeWallet } from "../stellar/wallet-lite";
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
+import { cerrarAlTocarElFondo } from "./fondo";
 import { MARCA_INGRESAR, MARCA_PRACTICAR } from "./cuenta-estado";
 import { pedirPasoDelCupon } from "./cupon-paso";
 import { laMesaManda } from "./momentos/en-la-mesa";
@@ -220,8 +221,21 @@ export function abrirHojaDeModo(): void {
   const otro = otroModo(network.name);
   const bloqueado = !puedeCambiarDeModo();
 
+  const volverA = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const back = document.createElement("div");
   back.className = "modal-back modo-back";
+  const cerrarLaHoja = (): void => {
+    document.removeEventListener("keydown", conEscape, true);
+    back.remove();
+    if (volverA?.isConnected) volverA.focus({ preventScroll: true });
+  };
+  const conEscape = (e: KeyboardEvent): void => {
+    // Otra hoja tomó su lugar: esta ya no escucha.
+    if (!back.isConnected) return document.removeEventListener("keydown", conEscape, true);
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    cerrarLaHoja();
+  };
   const card = document.createElement("div");
   card.className = "modal-card modo-card";
   card.setAttribute("role", "dialog");
@@ -289,13 +303,12 @@ export function abrirHojaDeModo(): void {
   cerrar.type = "button";
   cerrar.className = "mini ghost";
   cerrar.textContent = t("impClose");
-  cerrar.addEventListener("click", () => back.remove());
+  cerrar.addEventListener("click", cerrarLaHoja);
   card.appendChild(cerrar);
 
   back.appendChild(card);
-  back.addEventListener("click", (e) => {
-    if (e.target === back) back.remove();
-  });
+  cerrarAlTocarElFondo(back, cerrarLaHoja);
+  document.addEventListener("keydown", conEscape, true);
   document.body.appendChild(back);
   card.focus({ preventScroll: true });
 }

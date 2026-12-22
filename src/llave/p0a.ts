@@ -36,7 +36,7 @@ export interface LugaresDeP0a {
   accion?: HTMLElement;
 }
 
-export interface OpcionesDeP0a extends Omit<OpcionesDelIngreso, "alFallar" | "alCambiar" | "textoDeEspera"> {
+export interface OpcionesDeP0a extends Omit<OpcionesDelIngreso, "alFallar" | "alCambiar" | "alNoAbrir" | "textoDeEspera"> {
   /** La falla, además de pintarla: el armazón decide sus salidas (Volver, sellar como siempre). */
   alFallar?: (f: FallaConSalida) => void;
   alCambiar?: (fase: FaseDelIngreso) => void;
@@ -140,6 +140,12 @@ export function montarP0a(lugares: LugaresDeP0a, o: OpcionesDeP0a): P0aMontada {
     avisarError(CLAVE_DE_LA_FALLA[f.motivo], "entrar", undefined, errorTexto);
   }
 
+  function decirDeGoogle(linea: "llP0aNoAbre" | null): void {
+    falla = null;
+    lineaDeEstado = linea;
+    pintarTextos();
+  }
+
   const ingreso: IngresoMontado = montarIngreso(google, {
     ...o,
     textoDeEspera: () => tx("llP0aEspera"),
@@ -151,6 +157,16 @@ export function montarP0a(lugares: LugaresDeP0a, o: OpcionesDeP0a): P0aMontada {
         pintarTextos();
       }
       o.alCambiar?.(fase);
+    },
+    // Google no se abrió: se dice en la línea de estado, con su botón a la vista para tocarlo otra vez. Con ese toque, la línea se va.
+    alNoAbrir: () => {
+      decirDeGoogle("llP0aNoAbre");
+      // Con poca altura la línea puede caer debajo de lo que se ve.
+      estado.scrollIntoView?.({ block: "nearest" });
+    },
+    alTocar: () => {
+      if (lineaDeEstado === "llP0aNoAbre") decirDeGoogle(null);
+      o.alTocar?.();
     },
     alFallar: (f) => {
       mostrarFalla(f);

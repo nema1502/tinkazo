@@ -49,6 +49,7 @@ import { marcarToqueQueEspera } from "./toque-que-espera";
 import { ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, hastaCuandoCreaConLaSesion, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
+import { conSalida } from "../carga-con-salida";
 import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, enDescanso, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
@@ -1233,7 +1234,7 @@ function esperarMisSorteos(intento: IntentoSinResolver, names: string[], p: Pagi
     repintarElBoton?.();
   };
   const tope = setTimeout(() => terminar(null), TOPE_DEL_MODULO_MS);
-  void import("./history").then(terminar, () => terminar(null));
+  void conSalida(import("./history"), terminar, () => terminar(null));
 }
 
 /**

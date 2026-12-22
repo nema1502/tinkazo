@@ -4,6 +4,7 @@ import { permite3D, quiere3D, type Entorno3D } from "./permite3d";
 import { showDeNoche } from "./tema-del-show";
 import { ofrece3D } from "./tres/ofrecidos";
 import { hasWebGL } from "./webgl";
+import { conSalida } from "../carga-con-salida";
 
 /**
  * Con qué se ven los juegos (docs/motores.md):
@@ -77,7 +78,12 @@ export function preloadGame(game: Game, people: number, prizes: number): void {
   void precargarElMundo(g);
   if (pedidos.has(g)) return;
   pedidos.add(g);
-  if (usePixi()) import("./pixi").then((m) => m.preloadPixi(g)).catch(() => pedidos.delete(g));
+  if (!usePixi()) return;
+  conSalida(
+    import("./pixi"),
+    (m) => m.preloadPixi(g),
+    () => pedidos.delete(g),
+  ).catch(() => pedidos.delete(g));
 }
 
 /** Cuánto se espera, como mucho, a que la página se aquiete: una que nunca para (una animación) baja igual. */

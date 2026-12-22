@@ -7,6 +7,7 @@ import { app } from "../../state";
 import { textoDeLaTecla } from "../boton-de-sellar";
 import { lugarDelNombre } from "../columnas";
 import { escribir, latir } from "../movimiento";
+import { cerrarAlTocarElFondo, fueraDelPanel } from "../fondo";
 import { FICHA_MOMENTOS } from "./bandera";
 import { publicarAltoDeLaAccion } from "./alto-de-la-accion";
 import { montarCabecera } from "./cabecera";
@@ -110,6 +111,8 @@ interface PiezasDeLaLista {
   menu: HTMLDialogElement;
   menuTitulo: HTMLElement;
   menuPegar: RenglonDeMenu;
+  /** Se abrió: el segundo clic del mismo doble clic no lo cierra. */
+  seAbrio(): void;
   /** El botón que abrió el menú: su título es el del menú y ahí vuelve el foco. */
   desde: HTMLButtonElement | null;
 }
@@ -645,19 +648,14 @@ function armarLaLista(hoja: HTMLElement, seccion: HTMLElement, pegar: HTMLButton
     cerrarMenu();
     elegirArchivo();
   });
-  menu.addEventListener("click", (e) => {
-    if (e.target !== menu) return;
-    const r = menu.getBoundingClientRect();
-    const dentro = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (!dentro) cerrarMenu();
-  });
+  const seAbrio = cerrarAlTocarElFondo(menu, cerrarMenu, { esFondo: fueraDelPanel(menu) });
   menu.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     e.preventDefault();
     cerrarMenu();
   });
   menu.addEventListener("close", despuesDeCerrar);
-  return { pegar, subir, agregar, conQr, menu, menuTitulo: titulo, menuPegar, menuQr, menuVarias, ventanaQr, desde: null };
+  return { pegar, subir, agregar, conQr, menu, menuTitulo: titulo, menuPegar, menuQr, menuVarias, ventanaQr, seAbrio, desde: null };
 }
 
 /** Luma, el botón de siempre (`#luma-q`), con la forma de un renglón del menú. Al desarmar vuelve a ser el cuadro de siempre. */
@@ -699,6 +697,7 @@ function abrirMenu(desde: HTMLButtonElement): void {
   a.lista.desde = desde;
   if (typeof menu.showModal === "function") menu.showModal();
   else menu.setAttribute("open", "");
+  a.lista.seAbrio();
   desde.setAttribute("aria-expanded", "true");
   const primera = [...menu.querySelectorAll<HTMLButtonElement>(".momento-menu-ops > button")].find((b) => !b.hidden);
   primera?.focus();

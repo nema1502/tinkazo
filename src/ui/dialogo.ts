@@ -1,5 +1,6 @@
 import { esc } from "../dom";
 import { t } from "../i18n";
+import { cerrarAlTocarElFondo } from "./fondo";
 
 /**
  * La ventana de las pantallas nuevas de la cuenta (cargar saldo, plan del equipo, canjear): la misma forma que el
@@ -82,9 +83,7 @@ export function abrirDialogo(o: { titulo: string; onCerrar?: () => void; forma?:
     o.onCerrar?.();
     if (volverA?.isConnected) volverA.focus({ preventScroll: true });
   }
-  back.addEventListener("click", (e) => {
-    if (e.target === back) cerrar();
-  });
+  cerrarAlTocarElFondo(back, cerrar);
   card.querySelector('[data-dlg="x"]')?.addEventListener("click", cerrar);
   document.addEventListener("keydown", onKey, true);
   document.body.appendChild(back);
