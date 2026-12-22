@@ -124,6 +124,17 @@ Lo que aparece cerca de la tecla sale solo si hay algo que decidir o algo falló
 
 **Los colores significan una sola cosa** y no hay nada azul, violeta ni subrayado: ver [marca.md](marca.md), "La herramienta y lo que se proyecta". Los íconos son una sola familia, dibujada en `src/iconos.css`, y se ponen con `data-ico`. El estilo vive en `src/herramienta.css` y `src/ficha.css`, que carga solo la herramienta.
 
+### La vitrina de juegos (diciembre de 2026, detrás de `?vitrina=1`)
+
+En lugar de la imagen del juego, a la derecha de la lista en la compu, el juego se elige como un nivel de videojuego (`src/ui/vitrina/`, #626). Moverse es elegir, y lo que se ve es siempre lo que va a poner el sello.
+
+- **Se pasa** con las flechas de los costados, deslizando o con las flechas del teclado. **Las miniaturas** de abajo llevan a cualquiera de un toque, con una estrella en los que se recomiendan para esta lista (el lector también lo oye), y la última es Sorprendeme. Son una sola parada de Tab: adentro se pasa con las flechas del teclado, también por los apagados, que dicen por qué. Cada una es un blanco de 44 px que no se achica: en una carta angosta la fila se corre de costado, y la del juego elegido siempre se ve. Si con esta lista entra un solo juego, las flechas y Sorprendeme lo dicen.
+- **Un juego que no entra** queda apagado y dice por qué (Hasta 14) en su ayuda y al tocarlo.
+- **Si el elegido deja de servir** porque cambió la lista, vuelve el que pondría el sello y una línea lo dice.
+- **El juego está vivo**: primero aparece su imagen y, con la página quieta, su largada en 3D encima, con los nombres de la lista si entran todos. Mientras la carta dice algo arriba no se ve ningún nombre, para no tapar a unos sí y a otros no. La frase de cómo se gana se lee unos segundos y después le deja el lugar a la escena. Vuelve al pasar por encima o con el teclado en cualquiera de sus botones.
+- **Queda la imagen** sin WebGL, con ahorro de datos, con 2g o 3g, con movimiento reducido, con poca batería o en un aparato que abre los juegos en calidad baja. Si el movimiento reducido se prende con la escena viva, la imagen vuelve en el acto, y la batería se vuelve a mirar al volver de una pausa. Y si el 3D anda lento, vuelve la imagen sin avisar. Nada de eso le saca el 3D al show.
+- **En el toque de Sellar se suelta** (principio 9): se para en el acto, devuelve la placa de video enseguida, sin esperar al sello y sin demorar la pantalla completa, y no baja nada más. El toque dura también mientras la tecla dice Revisando y espera a la llave. Desde ese toque el juego tampoco se cambia en la vitrina ni se piden portadas: las flechas, las miniaturas y Sorprendeme quedan apagadas y dicen por qué a quien llega con el teclado, sin que aparezca nada a la vista. Si la vitrina todavía no había aparecido, desde ese toque y hasta la lista siguiente ni baja ni se monta: queda la imagen. También se pausa con la página escondida, con una ventana abierta, mientras se escribe en una pantalla que se toca (una tableta) y al minuto sin tocar nada.
+
 ### La mesa por momentos (20 de diciembre de 2026, detrás de `?ficha=momentos`)
 
 Con su bandera (`src/ui/momentos/bandera.ts`, apagada por defecto) la ficha es la hoja y la mesa (`src/ui/momentos/momentos.ts`, #626). Sin la bandera la herramienta queda exactamente como arriba, y una prueba lo compara (`src/ui/momentos/sin-bandera.test.ts`).

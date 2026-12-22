@@ -173,6 +173,17 @@ Los juegos con raíz local (el Guajojó, el Toborochi) **no cuentan su leyenda d
 
 El kit se diseña para publicarse después como paquete aparte, para que en una hackatón un equipo pueda hacer **su propio juego** sobre Tinkazo: el juego recibe la semilla, la lista y los momentos, y devuelve el show. Para eso, nada de `kit/` depende de los textos, las rutas ni el estado de tinkazo.app, salvo por **un puerto**: `anfitrion.ts` (qué le pide el kit al sitio: montar el estadio, el idioma y las frases, el ritmo y la duración, cómo suena una nota, los emblemas) y `catalogo.ts` (la entrada del sitio para cada juego). `frontera.test.ts` lee los imports y falla si otro archivo se cuela. Los textos del relator viajan con el juego (`textos`, es y en); el selector, el diccionario del sitio y los auditores se conectan por fuera. Todavía no se publica: solo la frontera quedó limpia y vigilada.
 
+## La vitrina: el juego en vivo antes de sellar
+
+Detrás de `?vitrina=1`, elegir el juego en la herramienta es pasar cartas (`src/ui/vitrina/`), y adentro de la carta va el juego en 3D, en vivo: su **largada** (`src/games/largadas/`), con todos en su lugar de salida, respirando, y una cámara fija. La regla es una sola: **la vitrina nunca muestra un resultado, ni un juego distinto del que pone el sello**.
+
+- **Nadie avanza y nadie se destaca.** La largada no recibe nada del sorteo: solo cuántas personas hay y sus colores, en el orden de la lista. Lo que se mueve sale de la hora y de `hash`, nunca de `Math.random`. Una flor del Toborochi no se cae, porque en el juego la que cae sale del sorteo.
+- **Los nombres, toda la lista o nadie.** Van arriba de cada figura, cortos y con letra de 16 px o más, solo si entran todos sin taparse. Mostrar a unos pocos justo antes del sorteo se lee como si ya los hubieran elegido.
+- **Viste la vista 3D del show**, sin cambiarla: la largada le pasa a la fábrica de `tres/<id>-3d.ts` una entrada en reposo y una caja (`tres/caja.ts`), que es un lienzo propio del tamaño de la carta. El show nunca pasa una caja.
+- **Para sumar una**, un archivo en `src/games/largadas/` con su `largada`, su renglón en `indice.ts`, cuántas figuras dibuja en `topes.ts` y sus pruebas en `largadas.test.ts`. Solo entran los juegos cuyo show ya es en 3D (`JUEGOS_CON_3D`): la ruleta sigue con su imagen.
+
+`TINKAZO_GPU=1 CDP_PORT=<puerto> node scripts/audit-vitrina.mjs --base http://localhost:4173` lo comprueba en Chrome. Necesita la placa de video, así que no corre en la CI: **se corre a mano antes de subir** un cambio de la vitrina o de una largada. Mira que estén todos y nadie avance, que los nombres vayan todos o ninguno, legibles y sin una cabeza debajo, que la misma hora dé el mismo cuadro, los cuadros por segundo, que se suelte en el toque de Sellar y que no quede nada en la placa después de abrirla y cerrarla 20 veces.
+
 ## Dos formas de agregar un juego (el camino de antes del kit)
 
 Lo normal, desde el 26 de octubre de 2026, es el kit (arriba). Lo que sigue es el camino de antes, que sigue valiendo para los juegos que todavía no migraron y para entender el contrato.

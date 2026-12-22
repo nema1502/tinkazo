@@ -44,6 +44,7 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
+import { marcarToqueQueEspera } from "./toque-que-espera";
 import { ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
@@ -634,6 +635,7 @@ const decirDeLaEspera = (cual: Parameters<typeof lineaDeLaEspera>[0]): void => l
 export function esperarElToque(sellar: () => void): void {
   mirarOtrosGestos();
   toqueEnEspera = { sellar, hasta: Date.now() + TOPE_DE_LA_ESPERA_MS, movida: false };
+  marcarToqueQueEspera(toqueEnEspera.hasta);
   // Con el ingreso propio, mientras este toque espera sigue siendo el momento del sorteo: el ingreso no ofrece ni cambia nada.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(toqueEnEspera.hasta);
   decirDeLaEspera("preparando");
@@ -650,6 +652,7 @@ function seguirElToque(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
   if (!espera || esperandoLecturas) return;
   if (Date.now() > espera.hasta || !laListaDejaSellar()) {
     toqueEnEspera = null;
+    marcarToqueQueEspera(null);
     // Con el ingreso propio: ese toque ya no sigue, y la página quedó quieta.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(null);
     decirDeLaEspera(null);
@@ -659,6 +662,7 @@ function seguirElToque(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
   if (btn.disabled || (conLlave && lp.estadoDelBoton() !== "listo")) return;
   toqueEnEspera = null;
   if (espera.movida || (conLlave && !gestoVivo())) {
+    marcarToqueQueEspera(null);
     // Con el ingreso propio: ese toque no sigue solo, y la página quedó quieta.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(null);
     decirDeLaEspera("otraVez");
@@ -942,7 +946,9 @@ function esperarElModuloSinResolver(): void {
     estado.textContent = COMPROBANDO[idioma];
   }
   moduloQueNoBajo = false;
+  marcarToqueQueEspera(Date.now() + TOPE_DEL_MODULO_MS + 1_000);
   cuandoLlegueElModulo(() => {
+    marcarToqueQueEspera(null);
     if (btn) soltarRevisando(btn);
     // Con la llave a mano, el toque siguiente pregunta. Sin ella (no bajó, o no se ofrece en esta página), la línea dice que
     // todavía no se sabe: nunca un toque que no muestra nada.
@@ -1102,6 +1108,7 @@ function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null, de
         p.sellar();
       }, 0);
     else {
+      marcarToqueQueEspera(null);
       // Con el ingreso propio: ese toque no sigue solo, y la página quedó quieta.
       if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(null);
       repintarElBoton?.();
@@ -1227,6 +1234,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
       if (btn) soltarRevisando(btn);
       if (moduloQueNoBajo) {
         toqueEnEspera = null;
+        marcarToqueQueEspera(null);
         // Con el ingreso propio: ese toque no sigue, y la página quedó quieta.
         if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(null);
         decirDeLaEspera("comoSiempre");
