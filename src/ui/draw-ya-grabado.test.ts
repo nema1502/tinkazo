@@ -265,6 +265,45 @@ describe("un sorteo ya grabado por otro", () => {
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
   });
 
+  it("si el mismo sorteo vuelve a quedar sin confirmar, se mira una sola vez al volver a la pestaña", async () => {
+    const puestos = new Set<unknown>();
+    const poner = document.addEventListener.bind(document);
+    const sacar = document.removeEventListener.bind(document);
+    // Solo los de este sorteo: los que se ponen y se sacan desde acá, con el sorteo ya jugado.
+    const d = await sortearHasta("pendiente");
+    vi.spyOn(document, "addEventListener").mockImplementation(((tipo: string, fn: EventListener, o?: unknown) => {
+      if (tipo === "visibilitychange") puestos.add(fn);
+      poner(tipo, fn, o as never);
+    }) as typeof document.addEventListener);
+    vi.spyOn(document, "removeEventListener").mockImplementation(((tipo: string, fn: EventListener, o?: unknown) => {
+      if (tipo === "visibilitychange") puestos.delete(fn);
+      sacar(tipo, fn, o as never);
+    }) as typeof document.removeEventListener);
+    try {
+      await hastaQue(() => expect(grab().dataset.grabacion).toBe("recuperar"));
+      await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
+      await vi.waitFor(() => expect(puestos.size).toBe(1), ESPERA);
+      // La pantalla pasa un momento por otro sorteo, y vuelve a probar este: queda otra vez sin confirmar.
+      const state = await import("../state");
+      const sello = state.app.frozen;
+      state.app.frozen = { ...sello } as never;
+      await d.draw();
+      state.app.frozen = sello;
+      h.abrir.mockReset();
+      void d.draw();
+      await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("pendiente"), ESPERA);
+      await hastaQue(() => expect(grab().dataset.grabacion).toBe("recuperar"));
+      await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
+      expect(h.abrir).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(puestos.size).toBe(1), ESPERA);
+      const lecturas = h.readDraw.mock.calls.length;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.waitFor(() => expect(h.readDraw.mock.calls.length).toBe(lecturas + 1), ESPERA);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("si lo grabado tiene otros ganadores, lo dice como error grave y no lo da por guardado", async () => {
     await sortearHasta("pendiente");
     const otros = ESPERADOS.map((i) => (i + 1) % V.list.length);

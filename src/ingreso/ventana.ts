@@ -21,6 +21,7 @@ import { textoDeAbrir } from "../ui/abrir-afuera-textos";
 import { conOido, perfilDelToken, type PerfilDeGoogle } from "./perfil";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
+import { olvidarQueEntraParaElAviso } from "../ui/aviso-anterior-a-la-vista";
 import type { FallaDelIngreso, IngresoListo } from "../llave/ingreso";
 import type { ClientePortero } from "../llave/portero-llave";
 
@@ -163,6 +164,8 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
   const titulo: ClaveDelIngreso = o.modo === "app" ? "inAppTitulo" : o.modo === "renovar" ? "inRenovarTitulo" : o.modo === "proveedor" ? "inProveedorTitulo" : "inTitulo";
   /** Entró: cerrar la ventana no es Ahora no. */
   let entro = false;
+  /** Siguió por Más formas: la entrada no terminó, sigue en la otra ventana. */
+  let sigueEnOtra = false;
   /** Se cerró: lo que llegue después no monta nada. */
   let cerrada = false;
   // Al renovar, cerrarla de cualquier forma (Ahora no, la X, Esc o el fondo) es Ahora no: no se vuelve a ofrecer hasta mañana.
@@ -172,6 +175,8 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
       cerrada = true;
       montado?.sacar();
       if (o.modo === "renovar" && !entro) o.alSaltear?.();
+      // Se cerró sin entrar: quien entre después por otro lado no entra para guardar el sorteo de antes (issue 740).
+      if ((o.modo === "entrar" || o.modo === "app") && !entro && !sigueEnOtra) olvidarQueEntraParaElAviso();
     },
   });
   dlg.cuerpo.classList.add("in-ventana");
@@ -187,6 +192,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
   masFormas.className = "login-modo";
   masFormas.textContent = tx("inMasFormas");
   masFormas.addEventListener("click", () => {
+    sigueEnOtra = true;
     dlg.cerrar();
     o.otrasFormas();
   });

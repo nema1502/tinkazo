@@ -8,6 +8,7 @@
  */
 import "./ingreso.css";
 import { getLang } from "../i18n";
+import { olvidarQueEntraParaElAviso } from "../ui/aviso-anterior-a-la-vista";
 import { abrirDialogo } from "../ui/dialogo";
 import { pintarPorUnir } from "./por-unir";
 import { enElMomento, hacerDeLaTecla } from "./tecla";
@@ -26,7 +27,17 @@ export interface DatosDeTuCuenta {
 
 export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   const idioma = getLang() === "en" ? "en" : "es";
-  const dlg = abrirDialogo({ titulo: textoDelIngreso("inCuentaTitulo", idioma) });
+  /** Se cierra para salir o para abrir otra cuenta suya: es el camino de quien vino a cambiar de cuenta. */
+  let cambia = false;
+  const dlg = abrirDialogo({
+    titulo: textoDelIngreso("inCuentaTitulo", idioma),
+    // Si la cerró sin cambiar nada, quien entre después no entra para guardar el sorteo de antes (issue 740).
+    onCerrar: () => (cambia ? undefined : olvidarQueEntraParaElAviso()),
+  });
+  const cerrarParaCambiar = (): void => {
+    cambia = true;
+    dlg.cerrar();
+  };
   dlg.cuerpo.classList.add("in-cuenta");
   const quien = document.createElement("div");
   quien.className = "in-quien";
@@ -83,13 +94,13 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   seguir.className = "mini ghost";
   seguir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma);
   seguir.addEventListener("click", () => {
-    dlg.cerrar();
+    cerrarParaCambiar();
     hacerDeLaTecla("abrir-proveedor");
   });
   dolares.append(seguir);
   dlg.cuerpo.append(dolares);
   // Otra cuenta de antes sin unir: una línea con el botón que la abre. Tu cuenta se cierra antes de abrirla.
-  if (d.persona && d.red) pintarPorUnir({ red: d.red, persona: d.persona, idioma, dentroDe: dlg.cuerpo, alAbrir: () => dlg.cerrar() });
+  if (d.persona && d.red) pintarPorUnir({ red: d.red, persona: d.persona, idioma, dentroDe: dlg.cuerpo, alAbrir: cerrarParaCambiar });
   void import("../ui/llave-sello")
     .then((ls) => ls.laLlave()?.panel(lugar, ls.accionesSinLista(null)))
     .catch(() => undefined);
@@ -98,7 +109,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   salir.className = "login-modo";
   salir.textContent = textoDelIngreso("inSalir", idioma);
   salir.addEventListener("click", () => {
-    dlg.cerrar();
+    cerrarParaCambiar();
     d.salir();
   });
   dlg.pie.append(salir);

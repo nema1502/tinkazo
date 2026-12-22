@@ -1989,6 +1989,8 @@ export const T: Record<Lang, Dict> = {
     grabOtraCuenta: "Este sorteo lo hizo otra cuenta. Entrá con esa cuenta para guardarlo.",
     histStateSinGuardar: "Sorteado, falta guardarlo",
     grabNoSePudo: "No se pudo guardar todavía. El ganador no cambia. Probá de nuevo en unos segundos.",
+    // El servicio no cubre lo que cuesta guardarlo hoy y la cuenta tampoco puede pagarlo (issue 734): en unos segundos no cambia.
+    grabCaroMasTarde: "Hoy guardarlo cuesta más de lo que Tinkazo puede pagar. El ganador no cambia. Probá de nuevo más tarde.",
     histWon: "ganó",
     histWonMany: "ganaron",
     histOtherDevice: "La lista quedó en el equipo donde se selló.",
@@ -2859,7 +2861,6 @@ export const T: Record<Lang, Dict> = {
     vVerdictPartialDetail: "Con esta lista y este número, el ganador es el que dice. Pero este sorteo no quedó registrado en Stellar, así que nadie más que el organizador puede confirmar que esta era la lista original. Anclarlo cuesta unos centavos y cierra ese hueco.",
     vFinish: "Finalizar el sorteo",
     // Sin uso desde el issue 588 (el comprobante ya no muestra un botón que falla): la retiene solo la foto de los textos.
-    vFinishNoWallet: "Para finalizarlo hace falta Varial (antes Freighter) o la cuenta de prueba en testnet.",
     vFinishDone: "¡Listo! Quedó registrado en la cadena.",
     vFinishOrganiza: "Quien organizó este sorteo lo termina desde su Tinkazo, en Mis sorteos.",
     vFinishAbrirMis: "Ir a Mis sorteos",
@@ -2936,7 +2937,6 @@ export const T: Record<Lang, Dict> = {
     vVerdictNotOfficial: "Este registro no es de Tinkazo",
     vVerdictNotOfficialDetail: "El enlace dice que el sorteo quedó registrado en Stellar, pero en un lugar que no es el de Tinkazo. Un registro así lo puede escribir cualquiera, con el resultado que quiera, así que no prueba nada.",
     vVerdictPending: "Sellado en Stellar, falta grabar el resultado",
-    vVerdictPendingDetail: "La lista quedó sellada en Stellar antes de que existiera el número, y con ese número el ganador es el que ves. Falta que el resultado quede grabado: cualquiera puede hacerlo, y sale el mismo.",
     vVerdictPendingDetailOrganiza: "La lista quedó sellada en Stellar antes de que existiera el número, y con ese número el ganador es el que ves. Falta que el resultado quede grabado, y sale el mismo.",
     vAnchorBroken: "El enlace llegó incompleto: dice estar registrado en Stellar, pero le faltan datos para encontrar el registro.",
     vChainNeverDetail: "El enlace nombra un sorteo que el registro de Tinkazo nunca tuvo.",
@@ -5523,6 +5523,7 @@ export const T: Record<Lang, Dict> = {
     grabOtraCuenta: "Another account made this draw. Sign in with that account to save it.",
     histStateSinGuardar: "Drawn, not saved yet",
     grabNoSePudo: "It couldn't be saved yet. The winner stays the same. Try again in a few seconds.",
+    grabCaroMasTarde: "Saving it costs more today than Tinkazo can cover. The winner stays the same. Try again later.",
     histWon: "won by",
     histWonMany: "won by",
     histOtherDevice: "The list stayed on the device where it was sealed.",
@@ -6374,7 +6375,6 @@ export const T: Record<Lang, Dict> = {
     vVerdictPartialDetail: "With this list and this number, the winner is the one shown. But this draw was not recorded on Stellar, so nobody other than the organizer can confirm this was the original list. Anchoring it costs a few cents and closes that gap.",
     vFinish: "Finish the draw",
     // Unused since issue 588: only the text snapshot keeps it.
-    vFinishNoWallet: "Finishing it needs Varial (formerly Freighter), or the test account on testnet.",
     vFinishDone: "Done! It is recorded on chain.",
     vFinishOrganiza: "Whoever organized this draw finishes it from their Tinkazo, in My draws.",
     vFinishAbrirMis: "Go to My draws",
@@ -6450,7 +6450,6 @@ export const T: Record<Lang, Dict> = {
     vVerdictNotOfficial: "This record isn't Tinkazo's",
     vVerdictNotOfficialDetail: "The link says the draw was recorded on Stellar, but somewhere that isn't Tinkazo's. Anyone can write a record like that, with whatever result they want, so it proves nothing.",
     vVerdictPending: "Sealed on Stellar, the result isn't recorded yet",
-    vVerdictPendingDetail: "The list was sealed on Stellar before the number existed, and with that number the winner is the one you see. The result still has to be recorded: anyone can do it, and it comes out the same.",
     vVerdictPendingDetailOrganiza: "The list was sealed on Stellar before the number existed, and with that number the winner is the one you see. The result still has to be recorded, and it comes out the same.",
     vAnchorBroken: "The link arrived incomplete: it says it is recorded on Stellar, but it lacks what's needed to find the record.",
     vChainNeverDetail: "The link names a draw that Tinkazo's record never had.",

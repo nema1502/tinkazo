@@ -2156,6 +2156,23 @@ describe("el sorteo que se frena antes de la firma: después de la última esper
     expect(entregado(error)).toBe(false);
   });
 
+  it("con la billetera propia: si arranca otro sorteo con su ventana ya abierta y la persona lo aprueba, se manda y no se le pide otra vez", async () => {
+    const { antesDeFirmar, arranca } = frenaSiArranco(new Error("frenado"));
+    h.wallet = { kind: "external", address: DIR, signTransaction: vi.fn() };
+    const tx = txSimulada();
+    const firmar = tx.sign;
+    const sign = vi.fn(async (...a: unknown[]) => {
+      arranca();
+      await (firmar as (...x: unknown[]) => Promise<void>)(...a);
+    });
+    h.draw.mockImplementation(async () => Object.assign(tx, { sign }));
+    const { drawOnChain } = await import("./anchor");
+    // Lo aprobado no abre nada más: mandarlo es callado. Tirarlo obligaría a la persona a aprobar dos veces lo mismo.
+    const r = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar });
+    expect(r.txHash).toBe(HASH_FIRMADA);
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
   /**
    * Una billetera que tarda en su propia espera (armar lo suyo, leer la red): en ese rato arranca el sorteo siguiente
    * (`arranca`), y recién después mira lo que le pasó quien graba justo antes de abrir, y abre.
