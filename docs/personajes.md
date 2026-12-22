@@ -1,6 +1,6 @@
 # La figura de cada persona
 
-Cada persona de la lista tiene su personaje: un busto de bloques que sale solo de su nombre. El código está en `src/personajes/`. Todavía no lo usa ninguna página. Cuando entre, va a reemplazar al emblema cuadrado de `src/avatar.ts` en todos lados a la vez, para que nadie tenga dos caras en el mismo sorteo.
+Cada persona de la lista tiene su personaje: un busto de bloques que sale solo de su nombre. El código está en `src/personajes/`. Por ahora se ve solo en los dibujos del [blog](blog.md), que se arman con el sitio y no son de ningún sorteo. Cuando entre en los sorteos, va a reemplazar al emblema cuadrado de `src/avatar.ts` en todos lados a la vez, para que nadie tenga dos caras en el mismo sorteo.
 
 ## Qué dice y qué no
 

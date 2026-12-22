@@ -1,0 +1,171 @@
+/*
+  El blog (src/blog/). El mundo de Tinkazo contado en dibujos: cada paso es una escena con su personaje, y la tecla magenta es
+  la única acción. Todo lo que se mueve es transform u opacity, corre una vez al aparecer (src/blog/blog.ts) y termina en
+  menos de cinco segundos. Sin movimiento, cada escena está completa.
+*/
+.blog {
+  --letra-mundo: #191919; --sombra-mundo: none; --estrellas: 0;
+  --canto: #a52f6e; --fig: #fff6e9; --fig-medio: #c4a878; --fig-sombra: #e6d8c0; --fig-detalle: #171126; --fig-borde: #171126;
+  --rebote: cubic-bezier(.34, 1.56, .64, 1); --llega: cubic-bezier(.2, .8, .2, 1);
+  max-width: 1200px; padding-bottom: 56px;
+}
+/* Cada escena es un lugar, con su cielo, sus dos filas de cerros, su piso y su sol o su luna: de día (d) y de noche (n). */
+.bl-mundo, .bl-escena {
+  --d1: #7fcdec; --d2: #ffe7bf; --d3: #cdb7e6; --d4: #a98fd4; --d5: #7d62b8; --n1: #271749; --n2: #8a4a80; --n3: #4b2f69; --n4: #372353; --n5: #241740;
+  --cielo-1: var(--d1); --cielo-2: var(--d2); --cerro-1: var(--d3); --cerro-2: var(--d4); --piso: var(--d5); --astro: #fffdf4;
+}
+.azul { --d1: #8cc8ff; --d2: #eef6ff; --d3: #b9d2f5; --d4: #8fb2ea; --d5: #5f86cf; --n1: #14224f; --n2: #3f6aa8; --n3: #274681; --n4: #1c3567; --n5: #13254c; }
+.selva { --d1: #96e0d2; --d2: #fbf5cb; --d3: #a5d9a6; --d4: #72b98b; --d5: #44906c; --n1: #0d2e38; --n2: #2d8270; --n3: #1c5a55; --n4: #154643; --n5: #0d2f31; }
+.tarde { --d1: #ffc48f; --d2: #fff1cf; --d3: #f5ad8b; --d4: #df8573; --d5: #b95f66; --n1: #37174b; --n2: #d0674f; --n3: #7f3856; --n4: #5b284d; --n5: #391a3f; }
+.rosa { --d1: #ffb5dc; --d2: #fff0dd; --d3: #e6aee0; --d4: #c088cf; --d5: #9361b5; --n1: #321456; --n2: #ae3f8c; --n3: #682c78; --n4: #4b2164; --n5: #311650; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .blog { --letra-mundo: #fff6e9; --sombra-mundo: 0 3px 0 #171126, 0 6px 26px rgba(23, 17, 38, .7); --estrellas: 1; }
+  :root:not([data-theme="light"]) :is(.bl-mundo, .bl-escena) { --cielo-1: var(--n1); --cielo-2: var(--n2); --cerro-1: var(--n3); --cerro-2: var(--n4); --piso: var(--n5); --astro: #ffe9c2; }
+}
+:root[data-theme="dark"] .blog { --letra-mundo: #fff6e9; --sombra-mundo: 0 3px 0 #171126, 0 6px 26px rgba(23, 17, 38, .7); --estrellas: 1; }
+:root[data-theme="dark"] :is(.bl-mundo, .bl-escena) { --cielo-1: var(--n1); --cielo-2: var(--n2); --cerro-1: var(--n3); --cerro-2: var(--n4); --piso: var(--n5); --astro: #ffe9c2; }
+.blog svg { display: block; }
+.blog .fig { overflow: visible; }
+/* La llama lleva siempre el borde oscuro: adentro de una escena el tema no la da vuelta. */
+.blog .llg-svg { --ink: #171126; --magenta: #ff5cb3; --yellow: #ffd24d; --teal: #17c3b2; --orange: #ff8b3d; --purple: #9b7bff; overflow: visible; }
+
+/* ------------------------------------------------ las teclas */
+.bl-tecla {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 68px; padding: 12px 36px;
+  background: #ff5cb3; color: #191919; border-radius: 18px; box-shadow: 0 8px 0 var(--canto), 0 14px 34px rgba(165, 47, 110, .38);
+  font-size: clamp(22px, 2.4vw, 30px); font-weight: 900; line-height: 1.15; text-decoration: none; transition: transform .12s, box-shadow .12s;
+}
+.bl-tecla:hover { transform: translateY(-2px); box-shadow: 0 10px 0 var(--canto), 0 18px 38px rgba(165, 47, 110, .45); }
+.bl-tecla:active { transform: translateY(6px); box-shadow: 0 2px 0 var(--canto), 0 6px 14px rgba(165, 47, 110, .4); }
+.bl-boton {
+  display: inline-flex; align-items: center; min-height: 52px; padding: 8px 22px; background: var(--card); color: var(--ink); border: 2px solid var(--ink);
+  border-radius: 14px; box-shadow: 0 5px 0 var(--ink); font-size: 18px; font-weight: 800; text-decoration: none; transition: transform .12s, box-shadow .12s;
+}
+.bl-boton:hover { transform: translateY(-2px); box-shadow: 0 7px 0 var(--ink); }
+.bl-boton:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+.blog a:focus-visible { outline: 4px solid var(--ink); outline-offset: 4px; }
+
+/* La misma página en el otro idioma, arriba y chico (src/blog/blog.ts). */
+.bl-otro { display: flex; justify-content: center; margin: 12px 0 -4px; }
+.bl-otro .bl-boton { min-height: 44px; padding: 6px 18px; font-size: 17px; }
+/* La primera pantalla le hace lugar, así la tecla se sigue viendo sin bajar. */
+.bl-otro + .bl-mundo:not(.bajo) { min-height: clamp(500px, calc(100svh - 200px), 800px); padding-top: clamp(26px, 3.4vh, 62px); }
+
+/* ------------------------------------------------ el mundo: la primera pantalla y la última */
+.bl-mundo {
+  position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; text-align: center;
+  min-height: clamp(560px, calc(100svh - 130px), 860px); margin-top: 22px; padding: clamp(30px, 5vh, 62px) 22px 34px; border-radius: 32px;
+  background: linear-gradient(var(--cielo-1), var(--cielo-2) 72%); color: var(--letra-mundo);
+}
+.bl-mundo h1, .bl-mundo h2 {
+  max-width: 16ch; font-size: clamp(38px, 7vw, 88px); line-height: 1; letter-spacing: -.03em; font-weight: 900; text-shadow: var(--sombra-mundo); text-wrap: balance;
+}
+.bl-mundo h2 { font-size: clamp(36px, 6vw, 76px); }
+.bl-mundo p { max-width: 44ch; margin-top: clamp(14px, 2.4vh, 24px); font-size: clamp(19px, 2.1vw, 28px); line-height: 1.32; font-weight: 650; text-shadow: var(--sombra-mundo); text-wrap: balance; }
+.bl-mundo .bl-tecla { width: min(100%, 860px); min-height: clamp(72px, 10vh, 96px); font-size: clamp(25px, 3vw, 38px); }
+.bl-paisaje { position: absolute; inset: auto 0 0; z-index: -1; width: 100%; height: 62%; }
+.bl-paisaje .c1 { fill: var(--cerro-1); } .bl-paisaje .c2 { fill: var(--cerro-2); } .bl-paisaje .c3 { fill: var(--piso); }
+/* Las estrellas, sueltas y sin orden, y nunca detrás de las letras. */
+.bl-mundo::before, .bl-escena::before {
+  content: ""; position: absolute; inset: 0; z-index: -2; opacity: var(--estrellas);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='340' fill='%23fff6e9'%3E%3Cpath d='M37 41h4v4h-4zM112 96h3v3h-3zM168 22h3v3h-3zM231 71h4v4h-4zM291 33h3v3h-3zM352 112h3v3h-3zM418 54h4v4h-4zM66 168h3v3h-3zM196 151h3v3h-3zM306 188h4v4h-4zM441 171h3v3h-3zM21 255h3v3h-3zM138 236h4v4h-4zM249 262h3v3h-3zM389 248h3v3h-3zM94 311h3v3h-3zM333 309h4v4h-4zM143 60h3v3h3v3h-3v3h-3v-3h-3v-3h3zM385 20h3v3h3v3h-3v3h-3v-3h-3v-3h3zM50 116h3v3h3v3h-3v3h-3v-3h-3v-3h3z'/%3E%3C/svg%3E");
+}
+.bl-mundo::before { -webkit-mask: linear-gradient(90deg, #000 0 14%, transparent 22% 78%, #000 86%); mask: linear-gradient(90deg, #000 0 14%, transparent 22% 78%, #000 86%); }
+/* La luna. En el celular y en la tableta cuelga del último renglón (abajo): por más largo que sea el texto, no le pasa por detrás. */
+.bl-mundo::after, .bl-mundo > p::after, .bl-mundo.bajo > h1::after {
+  content: none; display: block; position: absolute; z-index: -2; right: 6%; top: 11%; width: clamp(56px, 7vw, 104px); aspect-ratio: 1; border-radius: 50%;
+  background: var(--astro); box-shadow: 0 0 0 14px rgba(255, 246, 233, .16), 0 0 70px 20px rgba(255, 246, 233, .3);
+}
+.bl-mundo::after { content: ""; }
+/* La gente parada en el borde de la tecla. */
+.bl-gente { --ancho: clamp(74px, 10vw, 138px); display: flex; align-items: flex-end; justify-content: center; margin-top: auto; padding-top: 24px; }
+.bl-gente > span { display: block; flex: none; width: var(--ancho); margin-inline: calc(var(--ancho) * -.07); }
+.bl-gente > span > svg { width: 100%; height: auto; }
+.bl-gente > .bl-llama { width: calc(var(--ancho) * 1.62); margin-inline: calc(var(--ancho) * -.1); z-index: 1; margin-bottom: -3px; }
+.bl-llama { position: relative; }
+/* Lo que lleva la llama va sobre el lomo, sin taparle el cuerpo. */
+.bl-llama .pix { position: absolute; width: 31%; height: auto; left: 23%; top: 17%; transform: rotate(-9deg); }
+@media (max-width: 860px) { .bl-gente { --ancho: 16vw; } .bl-gente > .extra { display: none; } .bl-mundo::after { content: none; } .bl-mundo > p::after, .bl-mundo.bajo > h1::after { content: ""; top: auto; right: 8%; margin-top: 22px; } }
+@media (max-width: 560px) { .bl-gente { --ancho: 27vw; } .bl-gente > .otra { display: none; } .bl-mundo::before { -webkit-mask: linear-gradient(transparent 54%, #000 62%); mask: linear-gradient(transparent 54%, #000 62%); } }
+
+/* ------------------------------------------------ los pasos */
+.bl-paso {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(28px, 5vw, 68px); align-items: center;
+  min-height: min(86svh, 820px); padding: clamp(26px, 4vh, 48px) 0;
+}
+.bl-paso:nth-of-type(odd) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.bl-paso:nth-of-type(odd) > .bl-escena { order: -1; }
+.bl-n {
+  display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; background: var(--ink); color: var(--paper);
+  font-size: 34px; font-weight: 900; line-height: 1; transform: rotate(-4deg);
+}
+.bl-paso h2 { margin-top: 20px; font-size: clamp(34px, 4.6vw, 60px); line-height: 1.04; letter-spacing: -.025em; font-weight: 900; text-wrap: balance; }
+.bl-paso p { max-width: 26em; margin-top: 18px; font-size: clamp(20px, 1.9vw, 26px); line-height: 1.4; font-weight: 500; }
+.bl-paso p b { font-weight: 900; }
+.bl-paso p.bl-dato { font-size: 18px; color: var(--ink2); margin-top: 14px; }
+.bl-paso .bl-tecla { margin-top: 26px; }
+.bl-escena {
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 32px; background: linear-gradient(var(--cielo-1), var(--cielo-2) 86%);
+}
+.bl-escena > svg { position: relative; width: 100%; height: auto; }
+.bl-escena > svg.bl-paisaje { position: absolute; height: 46%; }
+.bl-escena text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 900; font-size: 23px; fill: #171126; }
+.bl-escena .v { fill: #fff6e9; stroke: #171126; stroke-width: 5; }
+.bl-escena .osc { fill: #171126; } .bl-escena text.cla { fill: #fff6e9; }
+.bl-escena .bar1 { fill: #cdbd9f; } .bl-escena .bar2 { fill: #e6dac2; }
+.bl-escena .tec { fill: #ff5cb3; } .bl-escena .tec-canto { fill: #a52f6e; }
+
+/* ------------------------------------------------ las dudas */
+.bl-dudas { padding: 34px 0 10px; }
+.bl-dudas h2 { font-size: clamp(32px, 4vw, 52px); line-height: 1.05; letter-spacing: -.025em; font-weight: 900; }
+.bl-dudas ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; padding: 0; list-style: none; }
+.bl-dudas li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 4px 18px; align-items: center; padding: 22px; background: var(--card); border-radius: 24px; }
+.bl-dudas li > svg { grid-row: 1 / span 2; width: 74px; height: auto; }
+.bl-dudas h3 { font-size: 22px; line-height: 1.2; font-weight: 900; align-self: end; }
+.bl-dudas p { font-size: 18px; line-height: 1.42; color: var(--ink2); align-self: start; }
+.bl-fuente { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin: 26px 0 10px; }
+.bl-fuente p { flex: 1 1 340px; font-size: 18px; line-height: 1.42; color: var(--ink2); }
+
+/* ------------------------------------------------ la lista de entradas */
+.bl-lista { display: grid; gap: 26px; margin: 34px 0 20px; padding: 0; list-style: none; }
+.bl-tarjeta {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; overflow: hidden; background: var(--card); color: var(--ink);
+  border-radius: 32px; text-decoration: none; transition: transform .18s var(--llega);
+}
+.bl-tarjeta:hover { transform: translateY(-4px); }
+.bl-tarjeta img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bl-tarjeta-txt { display: flex; flex-direction: column; gap: 14px; padding: clamp(18px, 2.4vw, 32px) clamp(24px, 4vw, 52px); }
+.bl-tarjeta strong { font-size: clamp(30px, 3.6vw, 50px); line-height: 1.05; letter-spacing: -.025em; font-weight: 900; text-wrap: balance; }
+.bl-tarjeta-txt > span { font-size: clamp(18px, 1.7vw, 22px); line-height: 1.4; }
+.bl-tarjeta small { font-size: 16px; color: var(--ink2); }
+.bl-mundo.bajo h1 { max-width: 14ch; }
+.bl-mundo.bajo { min-height: clamp(360px, 52svh, 520px); padding-bottom: 0; }
+.bl-mundo.bajo .bl-paisaje { height: 50%; }
+
+@media (max-width: 860px) {
+  .blog { padding-inline: 14px; }
+  .bl-mundo { margin-top: 14px; border-radius: 26px; }
+  .bl-paso, .bl-paso:nth-of-type(odd) { grid-template-columns: minmax(0, 1fr); gap: 24px; min-height: 0; padding: 32px 0; }
+  .bl-paso > .bl-escena { order: -1; }
+  .bl-escena { border-radius: 26px; }
+  .bl-n { width: 50px; height: 50px; font-size: 28px; border-radius: 15px; }
+  .bl-paso h2 { margin-top: 14px; }
+  .bl-paso p { margin-top: 12px; }
+  .bl-paso .bl-tecla { width: 100%; }
+  .bl-dudas ul, .bl-tarjeta { grid-template-columns: minmax(0, 1fr); }
+}
+/* En un televisor, la misma pantalla más grande. */
+@media (min-width: 1700px) and (min-height: 900px) { .blog { max-width: 1500px; } .bl-paso p { font-size: 32px; } .bl-paso p.bl-dato, .bl-dudas p, .bl-fuente p { font-size: 23px; } .bl-dudas h3 { font-size: 27px; } .bl-paso h2 { font-size: 78px; } .bl-gente { --ancho: 164px; } .bl-mundo .bl-tecla { width: 1010px; } }
+
+/* ------------------------------------------------ el movimiento */
+.en-pausa, .en-pausa * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .viva .bl-gente > span { animation: bl-asoma .6s var(--rebote) both; animation-delay: calc(var(--i, 0) * 80ms); }
+  .viva .bl-gente > span > .fig { transform-origin: 50% 100%; animation: bl-respira 1.7s ease-in-out calc(.7s + var(--i, 0) * 90ms) 2; }
+  .viva .bl-gente > .bl-llama { animation: bl-trota 1.9s linear both; }
+  .viva .bl-llama .llg-svg { animation: bl-salto .38s ease-in-out 5; }
+}
+@keyframes bl-asoma { from { transform: translateY(112%); } }
+@keyframes bl-respira { 50% { transform: scale(1.02, .965); } }
+@keyframes bl-trota { from { transform: translateX(-90vw); } }
+@keyframes bl-salto { 50% { transform: translateY(-9%); } }

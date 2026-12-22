@@ -3914,6 +3914,7 @@ export const T: Record<Lang, Dict> = {
     lumaP1: "Manage y después Guests",
     lumaP2: "Download CSV",
     lumaP3: "El archivo no sale de tu navegador.",
+    lumaGuia: "Ver la guía",
     againSigueLuma: "Copiá el mensaje y pegalo en Luma para tus invitados.",
     // --- El modo «Orden de turnos» (src/ui/turnos.ts, src/modos/): sortea a todas las personas de la lista, en orden.
     //     Ahí no se habla de ganadores: la palabra es «turno». La pestaña del modo dice
@@ -7410,6 +7411,7 @@ export const T: Record<Lang, Dict> = {
     lumaP1: "Manage, then Guests",
     lumaP2: "Download CSV",
     lumaP3: "The file never leaves your browser.",
+    lumaGuia: "See the guide",
     againSigueLuma: "Copy the message and paste it in Luma for your guests.",
     // --- The “Turn order” mode (src/ui/turnos.ts, src/modos/): draws everyone on the list, in order.
     //     It never talks about winners: the word is “turn”. The mode tab only says modoTurnos,

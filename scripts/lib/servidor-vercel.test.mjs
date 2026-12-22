@@ -19,6 +19,10 @@ beforeAll(async () => {
     ["index.html", "<p>portada</p>"],
     ["c.html", "<p>enlace corto</p>"],
     ["participar.html", "<p>celular</p>"],
+    ["blog/index.html", "<p>lista del blog</p>"],
+    ["blog/una-guia.html", "<p>una guía</p>"],
+    ["en/blog/index.html", "<p>the blog</p>"],
+    ["en/blog/una-guia.html", "<p>a guide</p>"],
     ["404.html", "<p>no existe</p>"],
     ["assets/a.js", "export const a = 1;"],
   ]) {
@@ -64,6 +68,18 @@ describe("servirComoVercel", () => {
     expect(r.texto).toBe("<p>enlace corto</p>");
     expect(r.politica).not.toContain("accounts.google.com");
     expect(r.robots).toBe("noindex");
+  });
+
+  it("una entrada del blog se reescribe a su archivo, la lista al suyo, y la que no existe da 404", async () => {
+    expect((await pedir("/blog/una-guia")).texto).toBe("<p>una guía</p>");
+    expect((await pedir("/blog")).texto).toBe("<p>lista del blog</p>");
+    expect((await pedir("/blog/no-esta")).estado).toBe(404);
+  });
+
+  it("en inglés, igual en su dirección, y /en solo todavía no existe: da 404 y no la herramienta", async () => {
+    expect((await pedir("/en/blog/una-guia")).texto).toBe("<p>a guide</p>");
+    expect((await pedir("/en/blog")).texto).toBe("<p>the blog</p>");
+    for (const r of ["/en", "/en/", "/en/blog/no-esta", "/en/juegos.html"]) expect([(await pedir(r)).estado, (await pedir(r)).texto], r).toEqual([404, "<p>no existe</p>"]);
   });
 
   it("lo que no existe da 404.html con estado 404, y los trozos van con su tipo y su caché", async () => {

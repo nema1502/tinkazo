@@ -60,6 +60,12 @@ for (const nombre of readdirSync(raiz).filter((f) => f.endsWith(".html")).sort()
   fuentes.push({ archivo: nombre, textos: textosDeHtml(readFileSync(join(raiz, nombre), "utf8")) });
 }
 
+// Las entradas del blog.
+const blog = join(raiz, "blog");
+for (const nombre of existsSync(blog) ? readdirSync(blog).filter((f) => f.endsWith(".html")).sort() : []) {
+  fuentes.push({ archivo: `blog/${nombre}`, textos: textosDeHtml(readFileSync(join(blog, nombre), "utf8")) });
+}
+
 // El portugués vive en su archivo y tiene su lista (#673). Las frases del costo llevan la suya en español al lado, y no molesta.
 const pt = join(raiz, "src", "idiomas", "pt.ts");
 if (existsSync(pt)) fuentes.push({ archivo: "src/idiomas/pt.ts", textos: literalesDe(readFileSync(pt, "utf8")), lista: enPortugues });

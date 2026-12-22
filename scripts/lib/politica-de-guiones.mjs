@@ -73,6 +73,7 @@ export const ORIGENES_QUE_NO_SE_CARGAN = new Map([
   ["https://www.lostiempos.com", "fuentes de las tarjetas de historia"],
   ["https://gdg.community.dev", "enlace a la comunidad del evento"],
   ["https://www.spaceappschallenge.org", "enlace a la comunidad del evento"],
+  ["https://help.luma.com", "la entrada del blog sobre Luma: enlace a su ayuda, en otra pestaña"],
   ["https://creativecommons.org", "licencia de los emblemas de las personas: el crédito que va en un comentario de su hoja"],
   ["https://gsap.com", "texto de GSAP: enlace a su documentación"],
   ["http://www.pixijs.com", "texto de PixiJS: enlace a su sitio"],

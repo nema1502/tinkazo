@@ -60,7 +60,11 @@ async function archivoDe(dist, ruta) {
  */
 export async function servirComoVercel({ dist, vercel, puerto = 0, host = "127.0.0.1", tls = null }) {
   const raiz = resolve(dist);
-  const reescrituras = (vercel.rewrites ?? []).map((r) => ({ re: rutaDeVercel(r.source), destino: r.destination }));
+  // Lo que un `:nombre` del origen encontró va en el mismo `:nombre` del destino.
+  const reescrituras = (vercel.rewrites ?? []).map((r) => {
+    const nombres = [...r.source.matchAll(/:([A-Za-z0-9_]+)/g)].map((m) => m[1]);
+    return { re: rutaDeVercel(r.source), destino: (hallado) => nombres.reduce((d, n, i) => d.replace(`:${n}`, () => hallado[i + 1]), r.destination) };
+  });
   const pedidos = [];
   const manejar = async (req, res) => {
     try {
@@ -74,7 +78,7 @@ export async function servirComoVercel({ dist, vercel, puerto = 0, host = "127.0
       let archivo = await archivoDe(raiz, ruta);
       if (!archivo) {
         const r = reescrituras.find((x) => x.re.test(url.pathname));
-        if (r) archivo = await archivoDe(raiz, r.destino);
+        if (r) archivo = await archivoDe(raiz, r.destino(r.re.exec(url.pathname)));
       }
       let estado = 200;
       if (!archivo) {
