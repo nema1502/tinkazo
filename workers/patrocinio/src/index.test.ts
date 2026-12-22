@@ -7,6 +7,7 @@ import { Keypair } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AHORA_DE_PRUEBA, armarPago, type VariantePago } from "./armar-pago";
 import { EMISOR_USDC } from "./cobros";
+import { cuerpoQueCuenta } from "./cuerpo-prueba";
 import { Portero } from "./servicio";
 import { sqlDePrueba, sqlQueFallaEn } from "./sqlite-prueba";
 
@@ -189,6 +190,20 @@ describe("la puerta del Worker para los pagos", () => {
     expect(m.alarma()).not.toBeNull();
   });
 
+  it("un cuerpo sin Content-Length que pasa el tope de 8 KB da 400 tamano", async () => {
+    const m = montar();
+    const r = await correr(m, pedido("/v1/patrocinio", { cuerpo: { xdr: "A".repeat(9 * 1024) } }));
+    expect(r).toEqual({ estado: 400, cuerpo: { motivo: "no-permitida", razon: "tamano" } });
+  });
+
+  it("un cuerpo largo sin Content-Length se deja de leer apenas pasa el tope de 8 KB y da 400 tamano", async () => {
+    const m = montar();
+    const c = cuerpoQueCuenta("https://pm.tinkazo.app/v1/patrocinio", { Origin: SITIO, "CF-Connecting-IP": otraIp() });
+    expect(await correr(m, c.request)).toEqual({ estado: 400, cuerpo: { motivo: "no-permitida", razon: "tamano" } });
+    expect(c.cancelado()).toBe(true);
+    expect(c.entregados()).toBeLessThan(16 * 1024);
+  });
+
   it("(ataque) el contador por dirección es propio: agotar el de los sellos no frena los pagos", async () => {
     const m = montar({ POR_IP_POR_HORA: "2" });
     const direccion = otraIp();
@@ -355,6 +370,22 @@ describe("la clave de solo lectura", () => {
     expect(await correr(m, pedido("/v1/patrocinio/exportar", { metodo: "GET", auth: LECTURA }))).toEqual({ estado: 401, cuerpo: { motivo: "clave" } });
     // Los pedidos rechazados no escribieron nada: el estado de antes, comprobado con la de administración.
     expect(await estadoDe(m)).toEqual(antes);
+  });
+
+  it("los ajustes leen el cuerpo con tope: uno largo sin Content-Length se deja de leer y da 400 cuerpo, y uno chico se aplica", async () => {
+    const m = montar();
+    const c = cuerpoQueCuenta("https://pm.tinkazo.app/v1/patrocinio/ajustes", { Authorization: `Bearer ${"o".repeat(40)}` }, "PUT");
+    expect(await correr(m, c.request)).toEqual({ estado: 400, cuerpo: { motivo: "cuerpo" } });
+    expect(c.cancelado()).toBe(true);
+    expect(c.entregados()).toBeLessThan(8 * 1024);
+    const largo = new Request("https://pm.tinkazo.app/v1/patrocinio/ajustes", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${"o".repeat(40)}`, "Content-Length": "5000" },
+      body: "x".repeat(5000),
+    });
+    expect(await correr(m, largo)).toEqual({ estado: 400, cuerpo: { motivo: "cuerpo" } });
+    const bien = pedido("/v1/patrocinio/ajustes", { metodo: "PUT", cuerpo: { clave: "bienvenida_cerrada", valor: 0 }, auth: "o".repeat(40) });
+    expect(await correr(m, bien)).toEqual({ estado: 200, cuerpo: { ok: true } });
   });
 
   it("la de administración abre todo, también el estado, y otra clave da 401", async () => {

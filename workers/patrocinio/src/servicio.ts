@@ -119,6 +119,9 @@ export const ASENTAR_CADA_MS = 5_000;
 
 const r = (estado: number, cuerpo: Record<string, unknown>): Respuesta => ({ estado, cuerpo });
 
+/** Cuánto espera quien organiza a un `draw` suyo que ya salió antes de que se le pague otro del mismo sorteo: unos tres ledgers. */
+export const ESPERA_DEL_MISMO_SORTEO_MS = 15_000;
+
 export class Portero {
   /** Los pedidos de sorteo en curso, por sorteo y firma: los iguales que llegan casi juntos comparten el trabajo y la respuesta. */
   private readonly vuelos = new Map<string, Promise<Respuesta>>();
@@ -192,7 +195,8 @@ export class Portero {
    */
   private async limitesDe(cuenta: string): Promise<Limites> {
     const lim = this.limites(cuenta);
-    const plan = this.planes ? await this.planes.cupoDe(cuenta).catch(() => null) : null;
+    const conocida = () => (this.cfg.red === "mainnet" && this.cfg.altas ? this.cupos.estaEnElLibro(cuenta) : this.cupos.cuentaConocida(cuenta));
+    const plan = this.planes ? await this.planes.cupoDe(cuenta, conocida()).catch(() => null) : null;
     if (!plan) return lim;
     const maxSellos = Math.max(lim.maxSellos, plan.sellos);
     // En mainnet los sorteos del mes no pasan de los sellos, tampoco con el plan.
@@ -334,6 +338,8 @@ export class Portero {
       let recursosSimulados = 0;
       let selloHash: string | null = null;
       let sorteoDelDraw: bigint | null = null;
+      let selloDeEste: (() => string | null) | null = null;
+      let organizador: string | null = null;
       try {
         if (!(await this.laAbrioNuestraApp(tx.cuenta, ahora, leer))) return r(403, { motivo: "cuenta-ajena" });
         // En mainnet con las altas, un `draw` se paga solo si su sello lo pagó el portero (con o sin el sorteo del servidor):
@@ -347,8 +353,12 @@ export class Portero {
           const s = id === null ? null : await leerSorteo(this.red, { passphrase: this.cfg.passphrase, contractId: this.cfg.contractId, origen: tx.cuenta }, id);
           if (s && StrKey.isValidContract(s.organizador) && (this.cfg.llave.activa || this.duenoDeLlave(s.organizador) !== null)) return r(403, { motivo: "solo-por-servicio" });
           if (this.cfg.soloSellosDelPortero) {
-            selloHash = s ? this.cupos.selloDelPortero(s.organizador, s.huellaLista, s.ronda) : null;
+            selloDeEste = () => (s && id !== null ? this.cupos.selloParaSortear(this.cfg.contractId as string, id.toString(), s) : null);
+            selloHash = selloDeEste();
             if (!selloHash) return r(403, { motivo: "no-es-nuestro" });
+            organizador = s?.organizador ?? null;
+            const otro = this.otroEnCamino(selloHash, tx, organizador, lim);
+            if (otro) return otro;
           }
         }
         const sim = await this.red.simular(xdrBase64);
@@ -362,6 +372,13 @@ export class Portero {
         throw e;
       }
       // Desde acá hasta reservar no hay ningún await: comprobar y reservar es una sola jugada.
+      // Mientras se simulaba, otro pedido pudo pagar con ese sello: se mira otra vez, como en el sorteo del servidor.
+      if (selloDeEste) {
+        selloHash = selloDeEste();
+        if (!selloHash) return r(403, { motivo: "no-es-nuestro" });
+        const otro = this.otroEnCamino(selloHash, tx, organizador, lim);
+        if (otro) return otro;
+      }
       // El estimado sale de la simulación y de nuestra configuración, nunca de lo que declara el cliente.
       const estimado = this.techoDeRecursos(recursosSimulados) + 2 * this.cfg.inclusionBump;
       const pedido = { hash: tx.hash, cuenta: tx.cuenta, metodo: tx.metodo, estimado, vence: tx.venceS, ganadores: tx.ganadores, sello: tx.sello, selloHash };
@@ -528,6 +545,7 @@ export class Portero {
     const tomada = s.ocupada();
     if (tomada && tomada.sorteo !== id.toString() && !this.loConoce(id)) return this.ocupadoAhora(s);
     let selloHash: string;
+    let selloDeEste: () => string | null;
     let organizador: string;
     /** La persona de la llave dueña de la organizadora (una cuenta de contrato con fila en `cuentas_llave`), o null. */
     let titular: string | null;
@@ -539,10 +557,13 @@ export class Portero {
       titular = enRed && StrKey.isValidContract(enRed.organizador) ? this.duenoDeLlave(enRed.organizador) : null;
       if (!enRed || (titular === null && !this.cupos.estaEnElLibro(enRed.organizador))) return r(403, { motivo: "no-es-nuestro" });
       organizador = enRed.organizador;
-      const sello = this.cupos.selloDelPortero(enRed.organizador, enRed.huellaLista, enRed.ronda);
+      // Lo ya sorteado se contesta antes de mirar con qué sello se paga: no se va a pagar nada.
+      if (!this.cupos.selloDelPortero(enRed.organizador, enRed.huellaLista, enRed.ronda)) return r(403, { motivo: "no-es-nuestro" });
+      if (enRed.sorteado) return r(200, { ya: true });
+      selloDeEste = () => this.cupos.selloParaSortear(this.cfg.contractId as string, id.toString(), enRed);
+      const sello = selloDeEste();
       if (!sello) return r(403, { motivo: "no-es-nuestro" });
       selloHash = sello;
-      if (enRed.sorteado) return r(200, { ya: true });
       const previo = this.yaPedido(selloHash);
       if (previo) return previo;
       sim = await s.simular(id, firma);
@@ -599,7 +620,10 @@ export class Portero {
         // Desde acá hasta reservar, sin await. Un pedido que ya lleva demasiado no se empieza a mandar.
         const yaTarde = this.tarde(llegada);
         if (yaTarde) return yaTarde;
-        // Otro pedido del mismo sorteo pudo pasar mientras simulábamos.
+        // Otro pedido del mismo sorteo, o el de otro igual que se quedó con el sello, pudo pasar mientras simulábamos.
+        const suyo = selloDeEste();
+        if (!suyo) return r(403, { motivo: "no-es-nuestro" });
+        selloHash = suyo;
         const previo = this.yaPedido(selloHash);
         if (previo) return previo;
         const res = this.cupos.reservar({ hash: firmada.hash, cuenta: organizador, metodo: "draw", estimado, vence: venceS, selloHash, ...(titular !== null ? { titular } : {}) }, ahora, lim);
@@ -728,13 +752,30 @@ export class Portero {
    * Si el `draw` de este sello ya va en camino: el mismo hash, sin mandar otro, y en `estado` lo que dice su fila.
    * `reservado`: se reservó y no se sabe si la red lo tiene (el envío se cortó, o el objeto se reinició entre reservar y
    * mandar). `enviado`: la red tomó el envío. No dice que siga vivo: uno que no entró en las diez preguntas sigue `enviado`
-   * hasta que la alarma lo cierra o lo devuelve, unos 14 minutos. Puede ser el `draw` de un sorteo gemelo, con la misma lista
-   * y la misma ronda. Uno que ya cerró (bien o mal) no decide nada: si entró, `get_raffle` o la simulación lo dicen
+   * hasta que la alarma lo cierra o lo devuelve, unos 14 minutos. Uno que ya cerró (bien o mal) no decide nada: si entró, `get_raffle` o la simulación lo dicen
    * (`{ya:true}`); así un sorteo de otro sello que se quedó con lo guardado para este, antes de prender la regla, no lo frena.
    */
   private yaPedido(selloHash: string): Respuesta | null {
     const d = this.cupos.sorteoDelSello(selloHash);
     return d && (d.estado === "reservado" || d.estado === "enviado") ? r(200, { hash: d.hash, status: "DUPLICATE", estado: d.estado }) : null;
+  }
+
+  /**
+   * Para un `draw` firmado: si el sello ya tiene otro en camino, ese mismo, sin pagar uno más que la red va a rechazar. El mismo hash
+   * no cuenta: es el reintento de siempre.
+   *
+   * Quien organiza nunca espera de más: solo la frena uno suyo (el que firmó o el del sorteo del servidor) y durante
+   * `ESPERA_DEL_MISMO_SORTEO_MS`, lo que tarda en entrar uno que va bien. Pasado eso manda el nuevo, aunque el primero siga sin
+   * cerrar. Uno que mandó otra cuenta no la frena. A las demás cuentas las frena cualquiera, mientras pueda entrar.
+   */
+  private otroEnCamino(selloHash: string, tx: { hash: string; cuenta: string }, organizador: string | null, lim: Limites): Respuesta | null {
+    const d = this.cupos.sorteoDelSello(selloHash);
+    const ahora = this.reloj();
+    if (!d || d.hash === tx.hash || (d.estado !== "reservado" && d.estado !== "enviado")) return null;
+    const hasta = tx.cuenta !== organizador ? d.vence * 1000 : d.cuenta === organizador ? d.creado + ESPERA_DEL_MISMO_SORTEO_MS : 0;
+    if (ahora >= hasta) return null;
+    const c = this.cupos.consultar(tx.cuenta, ahora, lim);
+    return r(200, { hash: d.hash, status: "DUPLICATE", estado: d.estado, quedan: c.quedan, quedanSorteos: c.quedanSorteos });
   }
 
   /**

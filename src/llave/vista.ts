@@ -342,6 +342,19 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
           estado: r === "error" ? tx("llRegaloError") : null,
         };
       }
+      // F3 con hasta cuándo frena el servicio los intentos seguidos: cuánto falta, y Sellar de otra forma mientras tanto (probar de
+      // nuevo antes no sirve, queda de texto).
+      const espera = pantalla.fallo === "F3" ? tiempoQueFalta(pantalla.faltaMs, idioma) : null;
+      if (espera !== null) {
+        const linea = tx("llF3EsperaLinea").replace("{tiempo}", espera);
+        return {
+          ...v,
+          titulo: tx("llF3EsperaTitulo"),
+          lineas: [sinLista ? linea : `${tx("llNoSeSello")} ${linea}`],
+          principal: { accion: "otra-forma", texto: tx(TEXTO_DE_LA_ACCION["otra-forma"]) },
+          secundario: { accion: "probar-de-nuevo", texto: tx(TEXTO_DE_LA_ACCION["probar-de-nuevo"]) },
+        };
+      }
       // F3-incierto con lo que falta para poder saberlo, en palabras simples.
       return pantalla.fallo === "F3-incierto" && pantalla.faltaMs !== undefined ? { ...v, lineas: [lineaDelIncierto(pantalla.faltaMs, idioma)] } : v;
     }

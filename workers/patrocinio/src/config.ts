@@ -142,7 +142,10 @@ export interface Env {
   COSTO_RETIRO?: string;
   /** El presupuesto de las comisiones de los pagos en 24 horas, en stroops, aparte del de los sellos. Solo dígitos, hasta 10 XLM. */
   TOPE_PAGOS_STROOPS?: string;
-  /** Cuántos pagos por forma que la red rechazó al aplicarlos se aceptan en 24 horas, entre todas las cuentas. Solo dígitos, hasta 100. */
+  /**
+   * Cuántos pagos por forma que la red rechazó al aplicarlos se aceptan en 24 horas, entre todas las cuentas (del libro o no),
+   * y cada cuenta suma como mucho 3. Solo dígitos, hasta 100.
+   */
   PAGOS_RECHAZADOS_DIA?: string;
   /** Cuántas altas de quien ganó se aceptan en 24 horas, entre todas las cuentas. Solo dígitos, hasta 300. */
   ALTAS_PREMIO_DIA?: string;

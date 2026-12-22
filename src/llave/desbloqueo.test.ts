@@ -452,6 +452,14 @@ describe("cada desenlace del toque", () => {
     expect(sellares(portero)).toHaveLength(1);
   });
 
+  it("un freno de intentos seguidos al sellar trae hasta cuándo, para que la pantalla diga cuánto esperar", async () => {
+    const e = await escenario(T0);
+    const { deps, portero } = depsCon(e, { sellar: ["ip"] });
+    const r = await alTocarSellar(e.preparado, LISTA, deps);
+    expect(r).toMatchObject({ tipo: "rechazado", motivo: "ip", reintentarEn: expect.any(Number) });
+    expect(sellares(portero)).toHaveLength(1);
+  });
+
   it("un envío que pudo salir y después se pasa el tiempo de la ronda: incierto, nunca tiempo (F6)", async () => {
     // La respuesta se corta, la ruta 9 dice no recibido con la firma viva, y antes del reenvío el reloj cruza los 55 s.
     const e = await escenario(T0);

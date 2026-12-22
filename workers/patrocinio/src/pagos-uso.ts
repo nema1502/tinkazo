@@ -47,6 +47,12 @@ export const PREMIOS_RECHAZADOS_POR_DESTINO_DIA = 2;
 export const DEVUELTOS_POR_CUENTA_DIA = 10;
 /** Lo que Horizon dice que fallaría, por cuenta y por hora. Lo cuenta el servicio en memoria, antes de ir a Horizon. */
 export const FALLARIA_POR_CUENTA_HORA = 20;
+/**
+ * Lo más que aporta una cuenta al tope general de los fallos del día de su forma (`rechazosPorDia`). Se cuentan pagos, pero cada
+ * cuenta que paga (la que organiza en un premio, la billetera en un retiro, esté o no en el libro) suma como mucho esto, aunque
+ * haya fallado más. Lleno, frena a las cuentas que Tinkazo no conoce y a las que ya fallaron ese día, no a las demás (`frenar`).
+ */
+export const FALLOS_QUE_SUMA_UNA_CUENTA = 3;
 /** Cuánto espera quien se topa con demasiados pagos de su forma en el aire a la vez, en ms. */
 export const REINTENTAR_OCUPADO_MS = 5_000;
 /**
@@ -78,7 +84,10 @@ const HORA_MS = 3_600_000;
 
 /** El presupuesto de las comisiones de los pagos, en stroops. Techo: `TECHO_TOPE_PAGOS_STROOPS`. */
 export const AJUSTE_TOPE_PAGOS = "tope_pagos_stroops";
-/** Los pagos por forma que la red rechazó al aplicarlos en 24 horas. Techo: `TECHO_PAGOS_RECHAZADOS_DIA`. */
+/**
+ * Los pagos por forma que la red rechazó al aplicarlos en 24 horas, entre todas las cuentas, y cada cuenta suma como mucho
+ * `FALLOS_QUE_SUMA_UNA_CUENTA`. Techo: `TECHO_PAGOS_RECHAZADOS_DIA`.
+ */
 export const AJUSTE_RECHAZOS_DIA = "pagos_rechazos_dia";
 /** Las altas de quien ganó que se aceptan en 24 horas. Techo: `TECHO_ALTAS_PREMIO_DIA`. */
 export const AJUSTE_ALTAS_PREMIO_DIA = "altas_premio_dia";
@@ -195,7 +204,10 @@ export interface PedidoDePago {
 export interface LimitesDePagos {
   /** El presupuesto de las comisiones de los pagos en 24 horas, en stroops. */
   topePagos: number;
-  /** Los pagos por forma que la red rechazó al aplicarlos en 24 horas, entre todas las cuentas. Lo del aire tiene su propio tope. */
+  /**
+   * Los pagos por forma que la red rechazó al aplicarlos en 24 horas, entre todas las cuentas (del libro o no), donde cada cuenta
+   * suma como mucho `FALLOS_QUE_SUMA_UNA_CUENTA`. Lo del aire tiene su propio tope.
+   */
   rechazosPorDia: number;
 }
 
@@ -350,6 +362,19 @@ export class UsoDePagos {
   /** Lo que no se pudo crear al arrancar, por nombre. */
   private readonly sinCrear: string[] = [];
   private avisoDeCostoDado = false;
+  /** El día UTC (en días desde 1970) del último aviso del freno general de rechazos, por forma. */
+  private readonly avisoDeFreno = new Map<FormaDePago, number>();
+
+  /**
+   * Anota en la bitácora que el freno general de rechazos se llenó: una vez por forma y por día UTC, solo la forma. Así quien
+   * mira la bitácora se entera de que los pagos de esa forma quedaron frenados, sin una línea por cada pedido.
+   */
+  private avisarDelFreno(forma: FormaDePago, ahora: number): void {
+    const dia = Math.floor(ahora / DIA_MS);
+    if (this.avisoDeFreno.get(forma) === dia) return;
+    this.avisoDeFreno.set(forma, dia);
+    this.registrar("pagos-frenados", { forma });
+  }
 
   /**
    * `sql` es el mismo SQLite de `cupos`. `registrar` es la bitácora: solo se usa si leer el costo de un pago falla o si un
@@ -410,6 +435,47 @@ export class UsoDePagos {
     const f = this.filas(`SELECT COUNT(*) AS n, MIN(creado) AS vieja FROM pagos_portero WHERE ${donde}`, ...enlaces)[0];
     const vieja = f?.vieja;
     return { n: Number(f?.n ?? 0), masVieja: vieja === null || vieja === undefined ? null : Number(vieja) };
+  }
+
+  /**
+   * Los fallos de una forma desde `desde` que suman al tope general: de cada cuenta, sus `FALLOS_QUE_SUMA_UNA_CUENTA` más nuevos.
+   * Da cuántos son y cuándo deja de estar lleno el tope `lim`: los fallos de cada cuenta vencen del más viejo al más nuevo, y
+   * los que pasan del aporte de su cuenta vencen sin bajar la suma. Por eso la suma baja recién cuando vence uno de los que
+   * suman, y para quedar debajo de `lim` tienen que vencer `n - lim + 1` de ellos: la hora de ese, más un día.
+   */
+  private fallosQueSuman(forma: FormaDePago, ahora: number, lim: number): { n: number; liberaEn: number | null } {
+    const consulta = "SELECT cuenta, creado FROM pagos_portero WHERE forma = ? AND estado = 'fallo' AND creado > ? ORDER BY creado DESC";
+    const filas = this.filas(consulta, forma, ahora - DIA_MS);
+    const porCuenta = new Map<string, number>();
+    const suman: number[] = [];
+    for (const f of filas) {
+      const c = String(f.cuenta);
+      const ya = porCuenta.get(c) ?? 0;
+      if (ya < FALLOS_QUE_SUMA_UNA_CUENTA) {
+        porCuenta.set(c, ya + 1);
+        suman.push(Number(f.creado));
+      }
+    }
+    const n = suman.length;
+    if (n < lim) {
+      return { n, liberaEn: null };
+    }
+    // `suman` va del más nuevo al más viejo: el que tiene que vencer es el (n - lim + 1)-ésimo más viejo. Con el tope en 0 (que
+    // frena todo) no hay uno que lo suelte: se dice el día desde el más viejo, o desde ahora, como los demás topes.
+    const hora = lim >= 1 ? suman[lim - 1] : suman[n - 1];
+    return { n, liberaEn: (hora ?? ahora) + DIA_MS };
+  }
+
+  /**
+   * Si Tinkazo ya conoce a la cuenta que paga: está en el libro, cobró un premio que pagó el portero o ya hizo un pago por el
+   * portero que entró bien. Abrir una cuenta nueva en la red no alcanza.
+   */
+  private conocida(p: PedidoDePago): boolean {
+    if (p.delLibro) {
+      return true;
+    }
+    const consulta = "SELECT 1 AS n FROM pagos_portero WHERE estado = 'ok' AND (cuenta = ? OR (forma = 'premio' AND destino_huella = ?)) LIMIT 1";
+    return this.filas(consulta, p.cuenta, huellaDeDestino(p.cuenta)).length > 0;
   }
 
   // ---------- lo que se pagó ----------
@@ -518,10 +584,22 @@ export class UsoDePagos {
       }
     }
 
-    // La última red, entre todas las cuentas y por forma: lo que falló y pagó comisión no pasa de su tope del día.
-    const fallados = this.contar("forma = ? AND estado = 'fallo' AND creado > ?", p.forma, desde);
-    if (fallados.n >= lim.rechazosPorDia) {
-      return { motivo: "fondo", detalle: "rechazos", liberaEn: dia(fallados) };
+    // La última red, entre todas las cuentas y por forma: lo que falló y pagó comisión no pasa de su tope del día. Cuenta pagos,
+    // de las cuentas del libro y de las billeteras de afuera, y cada cuenta suma como mucho `FALLOS_QUE_SUMA_UNA_CUENTA`. Lleno, no
+    // frena a quien Tinkazo ya conoce y no tuvo ningún fallo de esa forma en el día (`conocida`): los fallos de otros no le cierran
+    // la puerta, y lo que falle él sigue acotado por los topes de su cuenta y por el presupuesto. Con el tope en 0, frena a todos.
+    const fallados = this.fallosQueSuman(p.forma, ahora, lim.rechazosPorDia);
+    if (fallados.liberaEn !== null) {
+      this.avisarDelFreno(p.forma, ahora);
+      const conocida = lim.rechazosPorDia >= 1 && this.conocida(p);
+      if (!conocida) {
+        return { motivo: "fondo", detalle: "rechazos", liberaEn: fallados.liberaEn };
+      }
+      if (rechazados.n > 0) {
+        // Se suelta cuando baja la suma o cuando vence el último fallo de esta cuenta, lo que pase primero.
+        const suyo = this.numero("SELECT MAX(creado) AS n FROM pagos_portero WHERE cuenta = ? AND forma = ? AND estado = 'fallo'", p.cuenta, p.forma);
+        return { motivo: "fondo", detalle: "rechazos", liberaEn: Math.min(fallados.liberaEn, suyo + DIA_MS) };
+      }
     }
     // Lo que está en el aire tiene su propio tope, aparte y más alto. Lo que ya venció no cuenta: la red ya no lo aplica.
     const vigente = Math.floor(ahora / 1000) - MARGEN_OCUPADO_S;

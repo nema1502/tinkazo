@@ -103,8 +103,9 @@ export type DesenlaceDelSello =
    */
   | { tipo: "sellado"; raffleId: bigint; hash?: string; sello: SelloFirmado; retomado?: { ganadores: number; meta: string; premio?: string; desde: number } }
   /**
-   * `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía puede entrar (la hora límite de su ronda), en ms. `regalo`
-   * (F8): se quedó sin sorteos oficiales y los gratis están para pedir.
+   * `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía puede entrar (la hora límite de su ronda), en ms. En F3,
+   * hasta cuándo el servicio frena los intentos seguidos, si lo dijo. `regalo` (F8): se quedó sin sorteos oficiales y los gratis
+   * están para pedir.
    */
   | { tipo: "fallo"; fallo: Fallo; hasta?: number; regalo?: true }
   /** La lectura venció: el botón vuelve a Revisando y hace falta otro toque. */
@@ -808,7 +809,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       }
       // Con el gratis por mes en el sitio, F8 ofrece los sorteos gratis que el portero dice que están para pedir.
       const regalo = fallo === "F8" && r.tipo === "rechazado" && r.regalo === true && gratisMesEnElBuild();
-      return { tipo: "fallo", fallo, ...(regalo ? { regalo: true as const } : {}) };
+      // Un freno de intentos seguidos con su hora: la pantalla dice cuánto esperar en vez de un momento.
+      const espera = fallo === "F3" && r.tipo === "rechazado" && r.reintentarEn !== undefined ? { hasta: r.reintentarEn } : {};
+      return { tipo: "fallo", fallo, ...(regalo ? { regalo: true as const } : {}), ...espera };
     }
     if (r.tipo === "sellado") return sellado(r.sello, r.sorteo, r.hash);
     // Enviado o en curso: se sigue por el hash de la interna hasta el número del sorteo.
@@ -931,7 +934,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (f === "F2a" && soloCopiarAca()) return { p: "fallo", fallo: f, repetido, copiar: "solo" };
     // La página volvió a cargar después de intentar salir (el navegador de la app no abrió el otro): Copiar el enlace, y se dice.
     if (f === "F2a" && volvioSinSalir()) return { p: "fallo", fallo: f, repetido, copiar: "no-abrio" };
-    return { p: "fallo", fallo: f, repetido, ...(f === "F3-incierto" && hasta !== undefined ? { faltaMs: hasta - enLaRed() } : {}) };
+    // F3-incierto: hasta cuándo puede entrar el sello. F3: hasta cuándo el servicio frena los intentos seguidos, si lo dijo.
+    return { p: "fallo", fallo: f, repetido, ...((f === "F3-incierto" || f === "F3") && hasta !== undefined ? { faltaMs: hasta - enLaRed() } : {}) };
   }
 
   /** La línea de la página con la lista sin resolver (el título y la línea de la pantalla, en una). */

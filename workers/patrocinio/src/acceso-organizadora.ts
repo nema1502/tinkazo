@@ -20,6 +20,7 @@
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { type Config, SALA_SECRETO_MINIMO } from "./config";
+import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { json } from "./http";
 import type { Respuesta } from "./servicio";
 
@@ -71,9 +72,10 @@ async function leerPedidoDeLaSala(
   if (!cfg.altas || !cfg.organizadoras || !secreto || secreto.length < SALA_SECRETO_MINIMO) return { respuesta: json({ motivo: "apagada" }, 503) };
   if (request.method !== "POST") return { respuesta: json({ motivo: "metodo" }, 405) };
   if (!(await esLaSala(request.headers.get("x-sala-secreto"), secreto))) return { respuesta: json({ motivo: "secreto" }, 401) };
-  if (Number(request.headers.get("Content-Length") ?? "0") > MAX_CUERPO) return { respuesta: json({ motivo: "forma" }, 400) };
-  const texto = await request.text();
-  if (texto.length > MAX_CUERPO) return { respuesta: json({ motivo: "forma" }, 400) };
+  if ((largoDeclarado(request) ?? 0) > MAX_CUERPO) return { respuesta: json({ motivo: "forma" }, 400) };
+  // De a pedazos y con tope: sin `Content-Length`, o con uno que no es un número, tampoco se lee de más.
+  const texto = await leerCuerpoConTope(request, MAX_CUERPO);
+  if (texto === null) return { respuesta: json({ motivo: "forma" }, 400) };
   try {
     return { cuerpo: JSON.parse(texto) as unknown };
   } catch {

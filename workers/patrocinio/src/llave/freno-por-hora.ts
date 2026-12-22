@@ -31,6 +31,12 @@ export class FrenoPorHora {
     return this.cuentas.size;
   }
 
+  /** Olvida todas las claves. Lo usan las pruebas para arrancar de cero. */
+  reiniciar(): void {
+    this.cuentas.clear();
+    this.proximoBarrido = 0;
+  }
+
   /** Anota un pedido; null si puede seguir o, pasado `tope`, hasta cuándo queda frenado (ms). */
   toca(clave: string, tope: number, ahora: number): number | null {
     this.barrer(ahora);
@@ -49,6 +55,15 @@ export class FrenoPorHora {
     return null;
   }
 
+  /**
+   * Sin anotar nada: hasta cuándo (ms) un pedido más de esta clave pasaría de `tope`, o null si todavía pasa. Es lo que contestaría
+   * `toca`, sin contar el pedido: sirve para mirar un freno antes de hacer el trabajo que cuenta.
+   */
+  lleno(clave: string, tope: number, ahora: number): number | null {
+    const f = this.cuentas.get(clave);
+    return f && f.vence > ahora && f.n >= tope ? f.vence : null;
+  }
+
   private barrer(ahora: number): void {
     if (ahora < this.proximoBarrido) return;
     this.proximoBarrido = ahora + BARRIDO_MS;
@@ -63,6 +78,10 @@ export class FrenoPorHora {
 export class FrenoPorIp extends FrenoPorHora {
   override toca(ip: string, tope: number, ahora: number): number | null {
     return super.toca(grupoDeIp(ip), tope, ahora);
+  }
+
+  override lleno(ip: string, tope: number, ahora: number): number | null {
+    return super.lleno(grupoDeIp(ip), tope, ahora);
   }
 }
 

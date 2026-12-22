@@ -110,8 +110,8 @@ export interface EstadoDeTablasLlave {
 
 /**
  * Las tablas de la llave que van al exporte semanal (las del contrato), con su consulta y en un orden fijo: las personas, sus
- * cuentas, los regalos únicos, los sellos, las selladoras, el índice del libro, las uniones de las cuentas de antes y el correo de
- * los canjes. Los desafíos y los frenos por dirección son de paso y no van.
+ * cuentas, los regalos únicos, los sellos, las selladoras, el índice del libro, las uniones de las cuentas de antes, el correo
+ * comprobado y el correo de los canjes. Los desafíos y los frenos por dirección son de paso y no van.
  */
 export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
   ["personas", "SELECT * FROM personas ORDER BY creada, persona"],
@@ -121,6 +121,7 @@ export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta:
   ["selladoras", "SELECT * FROM selladoras ORDER BY cuenta"],
   ["huellas_del_libro", "SELECT * FROM huellas_del_libro ORDER BY creado, usuario, huella"],
   ["uniones", "SELECT * FROM uniones ORDER BY creado, usuario"],
+  ["correo_probado", "SELECT * FROM correo_probado ORDER BY creado, usuario"],
   ["canjes_correo", "SELECT * FROM canjes_correo ORDER BY creado, lote, usuario"],
 ];
 
@@ -268,6 +269,8 @@ export function crearTablasDeLlave(sql: Sql, o: OpcionesDeTablasLlave = {}): Est
   // En cada arranque, con la columna y el contrato de la configuración: no depende de haberla sumado recién, así una fila que quedó
   // vacía (un arranque sin contrato, o un relleno que falló) lo toma en el siguiente que lo trae.
   if (o.contrato && !faltan.includes("sellos_llave") && !faltan.includes("sellos_llave.contrato")) rellenarContrato(sql, o.contrato, o.registrar);
+  // `correo_probado` nace vacía y ningún arranque la llena desde lo de antes: la llenan la sesión de la cuenta al entrar por las
+  // altas y el relleno del libro, que le pregunta al proveedor por cada cuenta de antes (`correo-probado.ts`).
   const opcionales = faltan.filter((n) => COLUMNAS_OPCIONALES_DE_LLAVE.includes(n) || TABLAS_OPCIONALES_DE_LLAVE.includes(n));
   const deSellos = "sellos_llave.";
   opcionalesQueFaltan.set(sql, new Set(opcionales.filter((n) => n.startsWith(deSellos)).map((n) => n.slice(deSellos.length))));

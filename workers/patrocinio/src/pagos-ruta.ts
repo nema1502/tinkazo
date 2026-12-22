@@ -16,6 +16,7 @@
  * Lo que decide quién paga y cuánto es el portero de los pagos (`pagos-servicio.ts`).
  */
 import type { Config } from "./config";
+import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { cors, json, origenPermitido } from "./http";
 import type { FormaDePago } from "./pagos-lista";
 import type { PorIp } from "./por-ip";
@@ -52,11 +53,12 @@ export async function atenderPagoClasico(
   if (!porIp.toca(request.headers.get("CF-Connecting-IP") ?? "0.0.0.0", cfg.porIpPorHora)) {
     return json({ motivo: "cupo-ip" }, 429, cabeceras);
   }
-  if (Number(request.headers.get("Content-Length") ?? "0") > MAX_CUERPO_PAGO) {
+  if ((largoDeclarado(request) ?? 0) > MAX_CUERPO_PAGO) {
     return json({ motivo: "cuerpo" }, 400, cabeceras);
   }
-  const texto = await request.text();
-  if (texto.length > MAX_CUERPO_PAGO) {
+  // Se lee de a pedazos y se corta al pasar el tope, también sin `Content-Length` o con uno que no es un número.
+  const texto = await leerCuerpoConTope(request, MAX_CUERPO_PAGO);
+  if (texto === null) {
     return json({ motivo: "cuerpo" }, 400, cabeceras);
   }
   let cuerpo: unknown;

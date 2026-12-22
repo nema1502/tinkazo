@@ -83,6 +83,7 @@ import { AJUSTE_CORREO_CERRADO, AJUSTE_CORREO_DIA, type Config, type Env, leerCo
 import { esCorreo, esEnlaceDeCorreo, mensajeroDeCloudflare } from "./correo-bienvenida";
 import { EnviosDeBienvenida } from "./correo-envios";
 import { Cupos, type Sql } from "./cupos";
+import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { cors, json, origenPermitido } from "./http";
 import type { FormaDePago } from "./pagos-lista";
 import { atenderPagoClasico } from "./pagos-ruta";
@@ -119,7 +120,7 @@ import { cuentasDelCorreo, marcarPerdidaAMano } from "./llave/perdida-a-mano";
 import { GrupoDeSelladoras, asegurarSelladoras } from "./llave/selladoras";
 import { EVENTO_EN_EL_AIRE_MS, crearTablaDeRenta, eventoEnCurso, proximaEnElAire, proximaRenta, rentaEnElAire, vueltaDeRenta } from "./llave/renta";
 import { estadoDeLaLlave } from "./llave/estado-llave";
-import { AJUSTES_LLAVE } from "./llave/topes-llave";
+import { AJUSTES_LLAVE, unionEnPausa } from "./llave/topes-llave";
 import { TurnoDeFichas } from "./fichas-proveedor";
 import { Sorteadora, atenderSorteo, leerSorteo } from "./sorteadora";
 
@@ -131,6 +132,8 @@ const registrar = registrador();
 
 /** Lo más que se acepta de cuerpo: una transacción firmada de `seal` pesa unos 2 KB. */
 const MAX_CUERPO = 8 * 1024;
+/** Lo más que se acepta de cuerpo en `PUT /v1/patrocinio/ajustes`: un `{clave, valor}`. */
+const MAX_CUERPO_AJUSTES = 1024;
 const ADMIN_MINIMO = 32;
 const ALARMA_MS = 20_000;
 
@@ -615,6 +618,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         fichaDeCuenta: (cuenta) => pollar.fichaDeLaCuenta(cuenta, "relleno-libro"),
         huellaDe: (correo) => huellaDeCorreo(correo, secreto),
         turno: this.turnoDeFichas,
+        unionPausada: () => unionEnPausa((clave) => this.cupos.ajuste(clave)),
         registrar,
       },
       datos,
@@ -1577,8 +1581,12 @@ export default {
       if (lee ? request.method !== "GET" : admin[1] === "ajustes" ? request.method !== "PUT" : request.method !== "POST") return json({ motivo: "metodo" }, 405);
       let datos: { clave?: string; valor?: number } | undefined;
       if (admin[1] === "ajustes") {
+        // Con tope, como las demás rutas: `{clave, valor}` entra holgado en `MAX_CUERPO_AJUSTES`.
+        if ((largoDeclarado(request) ?? 0) > MAX_CUERPO_AJUSTES) return json({ motivo: "cuerpo" }, 400);
+        const texto = await leerCuerpoConTope(request, MAX_CUERPO_AJUSTES);
+        if (texto === null) return json({ motivo: "cuerpo" }, 400);
         try {
-          datos = (await request.json()) as typeof datos;
+          datos = JSON.parse(texto) as typeof datos;
         } catch {
           return json({ motivo: "cuerpo" }, 400);
         }
@@ -1591,13 +1599,14 @@ export default {
       const cabeceras = cors(origen, false);
       // Un navegador manda su origen; si es de otro sitio, no se paga. (Un script puede mentirlo: la defensa de verdad es la lista blanca y el cupo.)
       if (!origenPermitido(origen)) return json({ motivo: "origen" }, 403, cabeceras);
-      const declarado = Number(request.headers.get("Content-Length") ?? "0");
+      const declarado = largoDeclarado(request) ?? 0;
       if (declarado > MAX_CUERPO) return json({ motivo: "no-permitida", razon: "tamano" }, 400, cabeceras);
       const ip = request.headers.get("CF-Connecting-IP") ?? "0.0.0.0";
       const cfg = leerConfig(env);
       if (!pagoPorIp.toca(ip, cfg.porIpPorHora)) return json({ motivo: "cupo-ip" }, 429, cabeceras);
-      const texto = await request.text();
-      if (texto.length > MAX_CUERPO) return json({ motivo: "no-permitida", razon: "tamano" }, 400, cabeceras);
+      // De a pedazos y con tope: sin `Content-Length`, o con uno que no es un número, tampoco se lee de más.
+      const texto = await leerCuerpoConTope(request, MAX_CUERPO);
+      if (texto === null) return json({ motivo: "no-permitida", razon: "tamano" }, 400, cabeceras);
       let xdr = texto.trim();
       if ((request.headers.get("Content-Type") ?? "").includes("json")) {
         try {

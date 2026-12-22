@@ -130,9 +130,10 @@ function montar(o: { conProveedor?: boolean } = {}) {
     sql.exec("INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, 'cupon', ?, 3, 0, ?, ?)", usuario, cuenta, `cupon:${n}:${usuario}`, T - 1000, T + 30 * 86_400_000);
     return cuenta;
   };
-  /** La huella del correo de un usuario del libro, como la deja el relleno. */
+  /** La huella del correo de un usuario del libro, como la deja el relleno, con su correo comprobado. */
   const conHuella = async (usuario: string, correo: string) => {
     sql.exec("INSERT INTO huellas_del_libro (huella, usuario, cuenta, creado) VALUES (?, ?, NULL, ?)", await huella(correo), usuario, T - 1000);
+    sql.exec("INSERT OR IGNORE INTO correo_probado (usuario, creado) VALUES (?, ?)", usuario, T - 1000);
   };
   const uniones = () => sql.exec("SELECT usuario, persona, cuenta, via FROM uniones ORDER BY usuario").toArray();
   const personaDeAna = () => personaDe("google:100000000000000000001", CLAVES.PERSONA_SECRETO_V1);
@@ -155,6 +156,20 @@ describe("la unión sola al entrar", () => {
     await m.conHuella("pollar-ana", "anaperez@gmail.com");
     await m.entrar({ email: correo.trim() });
     expect(m.uniones()).toHaveLength(1);
+  });
+
+  it("un usuario del proveedor sin correo probado no se une solo al entrar, y la unión por las dos sesiones sigue funcionando", async () => {
+    const m = montar();
+    const cuenta = m.delLibro("pollar-ana");
+    m.sql.exec("INSERT INTO huellas_del_libro (huella, usuario, cuenta, creado) VALUES (?, ?, NULL, ?)", await huella("anaperez@gmail.com"), "pollar-ana", T - 1000);
+    const s = await m.entrar();
+    expect(m.uniones()).toEqual([]);
+    expect((await m.llamar("estado", { sesion: s })).cuerpo.antes).toEqual({ cuentas: [], porUnir: true });
+    // Con la sesión del proveedor (las dos sesiones), la unión se hace igual.
+    m.proveedor.sesiones.set("pollar-token-de-prueba-1234567890", { ok: true, usuario: "pollar-ana", vence: T + 3_600_000, cuenta: null, via: "google" });
+    const r = await m.llamar("unir", { sesion: s, pedido: { pollar: "pollar-token-de-prueba-1234567890" } });
+    expect(r).toEqual({ estado: 200, cuerpo: { cuentas: [cuenta] } });
+    expect(m.uniones()).toMatchObject([{ usuario: "pollar-ana", via: "dos-sesiones" }]);
   });
 
   it("un correo que no es de Gmail no se une solo: queda por unir, y el estado lo dice", async () => {
@@ -199,6 +214,7 @@ describe("la unión sola al entrar", () => {
     const h = await huella("anaperez@gmail.com");
     m.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'proveedor', 'pollar-1', 'gratis:pollar-1', ?)", h, T - 10);
     m.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'proveedor-repetido', 'pollar-2', 'gratis:pollar-2', ?)", `${h}|gratis:pollar-2`, T - 5);
+    for (const u of ["pollar-1", "pollar-2"]) m.sql.exec("INSERT INTO correo_probado (usuario, creado) VALUES (?, ?)", u, T - 10);
     await m.entrar();
     expect(m.uniones().map((u) => u.usuario)).toEqual(["pollar-1", "pollar-2"]);
   });
@@ -407,19 +423,19 @@ describe("el relleno del libro", () => {
     const g = G();
     for (const u of ["a-pollar", "b-pollar", "c-pollar", "d-pollar"]) m.delLibro(u);
     m.delLibro(`cuenta:${g}`, null);
-    m.proveedor.correos.set("a-pollar", { ok: true, correo: "Ana.Perez@gmail.com" });
+    m.proveedor.correos.set("a-pollar", { ok: true, correo: "Ana.Perez@gmail.com", probado: true });
     m.proveedor.correos.set("b-pollar", { ok: true, correo: "beto@example.org" });
     // c-pollar no tiene correo (falla definitiva); d-pollar falla por ahora.
     m.proveedor.correos.set("d-pollar", { ok: false, falla: "pasajera" });
     m.proveedor.correos.set(`cuenta:${g}`, { ok: true, correo: "carla@gmail.com" });
     // De a tres: a, b y c (el orden es el del texto: c-pollar va antes que cuenta:G).
     const r1 = await rellenarLibro(deps(m), { despues: "", cuantos: 3, contar: false });
-    expect(r1).toEqual({ estado: 200, cuerpo: { vistos: 3, guardados: 2, sinCorreo: 1, gmail: 1, otros: 1, pasajeras: 0, faltan: 2, siguiente: "c-pollar" } });
+    expect(r1).toEqual({ estado: 200, cuerpo: { vistos: 3, guardados: 2, sinCorreo: 1, gmail: 1, otros: 1, probados: 1, unidos: 0, pasajeras: 0, faltan: 2, siguiente: "c-pollar" } });
     // Retoma desde ahí: la cuenta:G sale por su G, no por su usuario; d-pollar falla por ahora y corta el lote antes de él.
     vi.setSystemTime(T + 61_000);
     m.proveedor.pedidos.length = 0;
     const r2 = await rellenarLibro(deps(m), { despues: "c-pollar", cuantos: 10, contar: false });
-    expect(r2.cuerpo).toEqual({ vistos: 1, guardados: 1, sinCorreo: 0, gmail: 1, otros: 0, pasajeras: 1, faltan: 1, siguiente: `cuenta:${g}` });
+    expect(r2.cuerpo).toEqual({ vistos: 1, guardados: 1, sinCorreo: 0, gmail: 1, otros: 0, probados: 0, unidos: 0, pasajeras: 1, faltan: 1, siguiente: `cuenta:${g}` });
     expect(m.proveedor.pedidos).toEqual([`cuenta:${g}`, "ficha:d-pollar"]);
     // Pasada la pausa del turno, sigue desde ahí.
     vi.setSystemTime(T + 200_000);
@@ -436,14 +452,54 @@ describe("el relleno del libro", () => {
     for (const correo of ["perez", "beto", "carla", "dora", "example.org", "gmail.com", "@"]) expect(todo, correo).not.toContain(correo);
   });
 
-  it("copia el índice de la tabla de los regalos: esos no se preguntan", async () => {
+  it("copia el índice de la tabla de los regalos: esos se preguntan una sola vez, por si su correo está comprobado", async () => {
     const m = montar();
     m.delLibro("pollar-1");
-    m.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'proveedor', 'pollar-1', 'gratis:pollar-1', ?)", await huella("a@example.org"), T - 10);
-    expect((await rellenarLibro(deps(m), { despues: "", cuantos: 10, contar: true })).cuerpo).toEqual({ libro: 1, conHuella: 1, faltan: 0 });
+    const h = await huella("a@example.org");
+    m.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'proveedor', 'pollar-1', 'gratis:pollar-1', ?)", h, T - 10);
+    m.proveedor.correos.set("pollar-1", { ok: true, correo: "a@example.org", probado: true });
+    expect((await rellenarLibro(deps(m), { despues: "", cuantos: 10, contar: true })).cuerpo).toEqual({ libro: 1, conHuella: 0, faltan: 1 });
+    expect((await rellenarLibro(deps(m), { despues: "", cuantos: 10, contar: false })).cuerpo).toMatchObject({ vistos: 1, probados: 1, unidos: 0, faltan: 0 });
+    expect(m.sql.exec("SELECT huella, usuario FROM huellas_del_libro").toArray()).toEqual([{ huella: h, usuario: "pollar-1" }]);
     expect((await rellenarLibro(deps(m), { despues: "", cuantos: 10, contar: false })).cuerpo).toMatchObject({ vistos: 0, faltan: 0 });
-    expect(m.sql.exec("SELECT usuario FROM huellas_del_libro").toArray()).toEqual([{ usuario: "pollar-1" }]);
-    expect(m.proveedor.pedidos).toEqual([]);
+    expect(m.proveedor.pedidos).toEqual(["ficha:pollar-1"]);
+  });
+
+  it("una cuenta con su huella de antes y su persona ya adentro se une en el relleno, sin que tenga que volver a entrar", async () => {
+    const m = montar();
+    const cuenta = m.delLibro("pollar-ana");
+    m.sql.exec("INSERT INTO huellas_del_libro (huella, usuario, cuenta, creado) VALUES (?, ?, NULL, ?)", await huella("anaperez@gmail.com"), "pollar-ana", T - 1000);
+    m.proveedor.correos.set("pollar-ana", { ok: true, correo: "ana.perez@gmail.com", probado: true });
+    // Ana entra con Google antes de que pase el relleno: todavía no se sabe si el correo de su cuenta de antes está comprobado.
+    const s = await m.entrar();
+    expect(m.uniones()).toEqual([]);
+    expect((await rellenarLibro(deps(m), { despues: "", cuantos: 10, contar: false })).cuerpo).toMatchObject({ vistos: 1, probados: 1, unidos: 1, faltan: 0 });
+    expect(m.uniones()).toMatchObject([{ usuario: "pollar-ana", via: "correo" }]);
+    expect((await m.llamar("estado", { sesion: s })).cuerpo.antes).toEqual({ cuentas: [cuenta], porUnir: false });
+  });
+
+  it("el relleno no une si la ficha no comprueba el correo, si ahora dice otro, si no es de Gmail o con las uniones en pausa", async () => {
+    const casos = [
+      { correo: "anaperez@gmail.com", probado: undefined, pausa: false, probados: 0 },
+      { correo: "otra@gmail.com", probado: true as const, pausa: false, probados: 0 },
+      { correo: "anaperez@gmail.com", probado: true as const, pausa: true, probados: 1 },
+    ];
+    for (const caso of casos) {
+      const m = montar();
+      m.delLibro("pollar-ana");
+      m.sql.exec("INSERT INTO huellas_del_libro (huella, usuario, cuenta, creado) VALUES (?, ?, NULL, ?)", await huella("anaperez@gmail.com"), "pollar-ana", T - 1000);
+      m.proveedor.correos.set("pollar-ana", { ok: true, correo: caso.correo, ...(caso.probado ? { probado: caso.probado } : {}) });
+      await m.entrar();
+      const r = await rellenarLibro({ ...deps(m), unionPausada: () => caso.pausa }, { despues: "", cuantos: 10, contar: false });
+      expect(r.cuerpo, JSON.stringify(caso)).toMatchObject({ vistos: 1, probados: caso.probados, unidos: 0, faltan: 0 });
+      expect(m.uniones(), JSON.stringify(caso)).toEqual([]);
+    }
+    const m = montar();
+    m.delLibro("pollar-ana");
+    m.proveedor.correos.set("pollar-ana", { ok: true, correo: "ana@example.org", probado: true });
+    await m.entrar({ email: "ana@example.org" });
+    expect((await rellenarLibro(deps(m), { despues: "", cuantos: 10, contar: false })).cuerpo).toMatchObject({ probados: 1, unidos: 0 });
+    expect(m.uniones()).toEqual([]);
   });
 
   it("uno a la vez, de a 10 como mucho, y el pedido con sus claves", async () => {

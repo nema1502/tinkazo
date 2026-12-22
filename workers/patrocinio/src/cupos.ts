@@ -741,7 +741,13 @@ export class Cupos {
       this.sql.exec(`UPDATE cuentas SET ${p.metodo === "seal" ? "sellos = sellos + 1" : "sorteos = sorteos + 1"} WHERE cuenta = ? AND mes = ?`, clave, cupo.mes);
       if (p.metodo === "seal") this.sql.exec("INSERT OR REPLACE INTO reserva (hash, cuenta, creado, stroops, usada) VALUES (?, ?, ?, ?, NULL)", p.hash, p.cuenta, ahora, lim.reservaSorteo);
       else if (guardada) this.sql.exec("UPDATE reserva SET usada = ? WHERE hash = ?", p.hash, guardada);
-      if (p.metodo === "draw" && p.selloHash) this.sql.exec("UPDATE reserva SET usada = ? WHERE hash = ?", p.hash, p.selloHash);
+      if (p.metodo === "draw" && p.selloHash) {
+        // Un `draw` del sello que ya entró bien, o que todavía puede entrar, no pierde su lugar: si este se devuelve, el sello sigue
+        // sabiendo cuál se pagó.
+        const vivos = "SELECT hash FROM uso WHERE metodo = 'draw' AND (estado = 'ok' OR (estado IN ('reservado','enviado') AND vence >= ?))";
+        const anotar = `UPDATE reserva SET usada = ? WHERE hash = ? AND (usada IS NULL OR usada NOT IN (${vivos}))`;
+        this.sql.exec(anotar, p.hash, p.selloHash, Math.floor(ahora / 1000));
+      }
       if (p.metodo === "seal" && porSorteos && p.sello) {
         this.sql.exec("INSERT OR REPLACE INTO sellos_portero (hash, organizador, huella_lista, ronda, ms) VALUES (?, ?, ?, ?, ?)", p.hash, p.cuenta, p.sello.huellaLista, p.sello.ronda, ahora);
       }
@@ -1183,22 +1189,45 @@ export class Cupos {
       const s = this.filas("SELECT organizador, huella_lista, ronda FROM sellos_portero WHERE hash = ?", p.sello)[0];
       if (!s) return true;
       if (this.filas("SELECT 1 AS n FROM sorteos_de_sellos WHERE contrato = ? AND sorteo = ?", p.contrato, p.sorteo).length > 0) return true;
-      const libre = this.filas(
-        [
-          "SELECT s.hash AS hash FROM sellos_portero s LEFT JOIN sorteos_de_sellos d ON d.sello = s.hash",
-          "WHERE s.organizador = ? AND s.huella_lista = ? AND s.ronda = ? AND d.sello IS NULL ORDER BY s.ms, s.hash LIMIT 1",
-        ].join(" "),
-        s.organizador,
-        s.huella_lista,
-        s.ronda,
-      )[0];
-      if (!libre) return true;
+      const libre = this.selloLibre(String(s.organizador), String(s.huella_lista), Number(s.ronda));
+      if (libre === null) return true;
       const insertar = "INSERT OR IGNORE INTO sorteos_de_sellos (sello, contrato, sorteo, draw, ms) VALUES (?, ?, ?, ?, ?)";
-      this.sql.exec(insertar, String(libre.hash), p.contrato, p.sorteo, p.draw, ahora);
+      this.sql.exec(insertar, libre, p.contrato, p.sorteo, p.draw, ahora);
       return true;
     } catch {
       return false;
     }
+  }
+
+  /**
+   * El sello del portero con el que se puede pagar el `draw` de ESTE sorteo (el contrato y el número, en decimal), con el
+   * organizador, la huella y la ronda que dice la red: el que ya está atado a él o, si todavía no tiene ninguno, el más viejo igual
+   * que no respalda a otro sorteo (el mismo que ata `atarSorteo`). null si el portero no pagó un sello para él: cada sello paga un
+   * solo sorteo, y otro igual sellado por fuera se sortea por fuera. Si la tabla no está o no se deja leer, el de siempre
+   * (`selloDelPortero`): un sorteo sellado nunca se queda sin sortear por eso.
+   */
+  selloParaSortear(contrato: string, sorteo: string, enRed: { organizador: string; huellaLista: string; ronda: number }): string | null {
+    const deSiempre = this.selloDelPortero(enRed.organizador, enRed.huellaLista, enRed.ronda);
+    if (deSiempre === null || this.sinSorteosDeSellos) return deSiempre;
+    try {
+      return this.selloDelSorteo(contrato, sorteo, enRed) ?? this.selloLibre(enRed.organizador, enRed.huellaLista.toLowerCase(), enRed.ronda);
+    } catch {
+      return deSiempre;
+    }
+  }
+
+  /** El sello más viejo de este organizador, con esta huella y esta ronda, que todavía no respalda a ningún sorteo. null si no hay. */
+  private selloLibre(organizador: string, huellaLista: string, ronda: number): string | null {
+    const f = this.filas(
+      [
+        "SELECT s.hash AS hash FROM sellos_portero s LEFT JOIN sorteos_de_sellos d ON d.sello = s.hash",
+        "WHERE s.organizador = ? AND s.huella_lista = ? AND s.ronda = ? AND d.sello IS NULL ORDER BY s.ms, s.hash LIMIT 1",
+      ].join(" "),
+      organizador,
+      huellaLista,
+      ronda,
+    )[0];
+    return f ? String(f.hash) : null;
   }
 
   /**
@@ -1269,13 +1298,14 @@ export class Cupos {
   }
 
   /**
-   * El `draw` que se pagó para un sello del portero y en qué quedó, si se sabe: sirve para no mandar dos veces el mismo
-   * sorteo. Lo devuelto no cuenta (la red no lo tomó). null si no hay ninguno.
+   * El `draw` que se pagó para un sello del portero, si se sabe: en qué quedó, de qué cuenta es, cuándo se reservó (ms) y hasta
+   * cuándo podía entrar (en segundos). Sirve para no mandar dos veces el mismo sorteo. Lo devuelto no cuenta (la red no lo tomó).
+   * null si no hay ninguno.
    */
-  sorteoDelSello(selloHash: string): { hash: string; estado: Estado } | null {
-    const f = this.filas("SELECT u.hash AS hash, u.estado AS estado FROM reserva r JOIN uso u ON u.hash = r.usada WHERE r.hash = ? AND u.metodo = 'draw'", selloHash)[0];
+  sorteoDelSello(selloHash: string): { hash: string; estado: Estado; cuenta: string; creado: number; vence: number } | null {
+    const f = this.filas("SELECT u.hash AS hash, u.estado AS estado, u.cuenta AS cuenta, u.creado AS creado, u.vence AS vence FROM reserva r JOIN uso u ON u.hash = r.usada WHERE r.hash = ? AND u.metodo = 'draw'", selloHash)[0];
     if (!f || f.estado === "devuelto") return null;
-    return { hash: String(f.hash), estado: String(f.estado) as Estado };
+    return { hash: String(f.hash), estado: String(f.estado) as Estado, cuenta: String(f.cuenta), creado: Number(f.creado), vence: Number(f.vence) };
   }
 
   // ---------- cuentas abiertas por nuestra app, y el libro ----------

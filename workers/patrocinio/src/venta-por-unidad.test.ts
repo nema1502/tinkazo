@@ -192,6 +192,24 @@ describe("acreditar por unidad", () => {
     expect(m.cobros.orden(ana.id)).toMatchObject({ metodo: "reemplazada" });
   });
 
+  it("con una compra con QR cargada y sin pagar no convierte: lo repetido queda suelto, y pagada o sin ella vuelve a convertir", async () => {
+    const m = montar();
+    const ana = await conOrden(m, 1);
+    m.h.sumar({ monto: "1.0000000", nota: `tk:o:${ana.id}` });
+    expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: true } });
+    const compra = m.compras.dar({ usuario: "usr_ana", producto: "p10", reserva: 380, recargo: 40_000_000, primera: true, nueva: true }, m.hora());
+    m.compras.marcarCargada(compra.id, m.hora());
+    expect(m.compras.pendiente("usr_ana")).not.toBeNull();
+    m.h.sumar({ monto: "2.0000000", nota: `tk:o:${ana.id}` });
+    await m.pago(ana.token, ana.id);
+    expect(quedan(m)).toBe(1);
+    expect(m.sql.exec("SELECT motivo, monto FROM pagos_sueltos").toArray()).toEqual([{ motivo: "repetido", monto: 20_000_000 }]);
+    m.sql.exec("UPDATE compras_qr SET cerrada = ? WHERE id = ?", m.hora(), compra.id);
+    m.h.sumar({ monto: "2.0000000", nota: `tk:o:${ana.id}` });
+    await m.pago(ana.token, ana.id);
+    expect(quedan(m)).toBe(3);
+  });
+
   it("con la venta pausada no convierte: lo repetido queda suelto", async () => {
     const m = montar();
     const ana = await conOrden(m, 10);

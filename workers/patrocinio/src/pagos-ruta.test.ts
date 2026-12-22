@@ -4,6 +4,7 @@
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { leerConfig } from "./config";
+import { cuerpoQueCuenta } from "./cuerpo-prueba";
 import { MAX_CUERPO_PAGO, atenderPagoClasico } from "./pagos-ruta";
 import { PorIp } from "./por-ip";
 import type { FormaDePago } from "./pagos-lista";
@@ -107,6 +108,24 @@ describe("lo que la puerta rechaza antes de llamar al objeto", () => {
     for (const m of malos) {
       expect(await correr(pedido(m), e), m.slice(0, 40)).toMatchObject({ estado: 400, cuerpo: { motivo: "cuerpo" } });
     }
+    expect(e.vistos).toHaveLength(0);
+  });
+
+  it("un cuerpo sin Content-Length que pasa el tope da 400 cuerpo, sin llamar al objeto", async () => {
+    const e = espia();
+    const gordo = JSON.stringify({ forma: "premio", xdr: "A".repeat(MAX_CUERPO_PAGO) });
+    const req = pedido(gordo);
+    expect(req.headers.get("Content-Length")).toBeNull();
+    expect(await correr(req, e)).toMatchObject({ estado: 400, cuerpo: { motivo: "cuerpo" } });
+    expect(e.vistos).toHaveLength(0);
+  });
+
+  it("un cuerpo largo sin Content-Length se deja de leer apenas pasa el tope y da 400 cuerpo", async () => {
+    const e = espia();
+    const c = cuerpoQueCuenta("https://pm.tinkazo.app/v1/patrocinio/pago", { Origin: ORIGEN, "CF-Connecting-IP": "190.129.10.20" });
+    expect(await correr(c.request, e)).toMatchObject({ estado: 400, cuerpo: { motivo: "cuerpo" } });
+    expect(c.cancelado()).toBe(true);
+    expect(c.entregados()).toBeLessThan(MAX_CUERPO_PAGO + 8 * 1024);
     expect(e.vistos).toHaveLength(0);
   });
 
