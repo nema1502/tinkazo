@@ -88,7 +88,7 @@ import { Account, Operation, TransactionBuilder, xdr, type Transaction } from "@
 import deployments from "../../../../src/stellar/deployments.json";
 import { type ConsultaSello, ERRORES, type EstadoSelloRepetido, type EstadoVivo, type Motivo, type PedidoSellar, SIN_SABER, deBase64url } from "../../../../src/llave/contrato-portero";
 import { DIA_MS } from "../config";
-import { type Cupos, type Limites, type Sql, sorteosDeUnSello } from "../cupos";
+import type { Cupos, Limites, Sql } from "../cupos";
 import { ErrorDeRed } from "../red";
 import { horaDeLaRonda } from "../sello-tarde";
 import { INTENTOS_DE_PRUEBA, type Respuesta } from "../servicio";
@@ -1197,10 +1197,12 @@ export const sellar: ManejadorLlave = async (p, c) => {
 /** Los derechos, el cupo del mes y la bolsa de la persona, sin escribir nada: el rechazo, o null si puede seguir. */
 function mirarTopes(c: ContextoLlave, persona: string, ganadores: number, lim: Limites): Respuesta | null {
   const ahora = c.reloj();
-  const q = c.cupos.quedanDeLaBolsa(persona, ahora);
-  if (q.quedan < sorteosDeUnSello(ganadores)) return error("sin-sorteos", { vencieron: q.vencieron });
+  const deLaPersona = { cuenta: "", titular: persona };
+  if (!c.cupos.leAlcanza({ ...deLaPersona, ganadores }, ahora, lim)) return error("sin-sorteos", { vencieron: c.cupos.quedanDeLaBolsa(persona, ahora).vencieron });
   const cupo = c.cupos.consultar(persona, ahora, lim);
   if (cupo.sellos >= cupo.maxSellos) return error("cupo-mes", { liberaEn: cupo.liberaEn, max: cupo.maxSellos });
+  const delDia = c.cupos.topeDelDia(deLaPersona, ahora, lim);
+  if (delDia) return error("cupo-mes", { ...delDia });
   if (c.cupos.gastoDeBolsa("sello", ahora) >= lim.topeGeneral) return error("bolsa");
   return null;
 }

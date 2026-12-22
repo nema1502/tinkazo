@@ -117,6 +117,7 @@ Lo que aparece cerca de la tecla sale solo si hay algo que decidir o algo falló
 | Qué | Cuándo se ve |
 |---|---|
 | Cuántos sorteos quedan (`#cupo-linea`) | Con uno o con ninguno. Recién recibidos los gratis del mes, dice cuántos hay: es la respuesta al toque |
+| Qué hace este sorteo con el evento de hoy (también en `#cupo-linea`) | Siempre que el servicio cuente el evento entero como uno: Entra en tu evento de hoy, Usa 1 de 5 eventos, Abre otro evento, quedan 3, por qué no alcanza, o cuándo se puede volver a sellar. Si no puede salir, al lado o en la tecla hay una salida: recibir los del mes, sumar o Sortear en Prueba. Se dice al armarlo, nunca en el toque (`src/ui/evento-de-hoy.ts`) |
 | Recibirlos (`#cupo-recibir`) | Sin sorteos y con los gratis del mes sin pedir |
 | Sumar sorteos (`#cupo-sumar`) | Con uno o ninguno, si hay algo a la venta, o si los premios de a uno piden más de los que quedan |
 | Que el sorteo usa dos (`#cupo-uso`) | Con más de 50 ganadores |

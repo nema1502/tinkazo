@@ -97,10 +97,12 @@ import {
   UNIDAD_PASO,
   grupoDeIp,
   mesDelGratis,
+  segunSusTablas,
   unidadDe,
 } from "./config";
-import { type Cupos, type FilaAlta, type Quedan } from "./cupos";
+import { type Cupos, type FilaAlta, GANADORES_POR_SORTEO, type Quedan } from "./cupos";
 import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
+import { EVENTO_MS, TANDAS_CON_LLAVE, TANDAS_SIN_LLAVE } from "./eventos";
 import { cors, json, origenPermitido } from "./http";
 import { PUESTO_MAXIMO } from "./pagos-lista";
 import { pagosPrendidos } from "./pagos-servicio";
@@ -2174,6 +2176,8 @@ export function preciosPublicos(cfg: Config): Record<string, unknown> {
     recargoQr: cfg.comprasQr && cfg.recargoQr ? { primera: cfg.recargoQr.primeraUsdc, siguientes: cfg.recargoQr.siguientesUsdc } : null,
     bienvenida: cfg.bienvenida ? cfg.bienvenidaSorteos : 0,
     ...(porUnidad ? { unidad: porUnidad } : {}),
+    // El evento entero cuenta como uno: la regla, para que las páginas la digan. Sin la regla no viene y dicen lo de siempre.
+    ...(cfg.eventoCuentaUno ? { evento: { horas: EVENTO_MS / 3_600_000, tandas: TANDAS_CON_LLAVE, tandasSinLlave: TANDAS_SIN_LLAVE, premios: GANADORES_POR_SORTEO } } : {}),
   };
 }
 
@@ -2207,7 +2211,8 @@ export async function atenderCarga(request: Request, cfg: Config, porIp: PorIp, 
  * el pedido al objeto con `llamar` (o con `llamarPago`, las rutas del pago; sin él, no existen). Nunca pone el token en
  * una dirección ni en la bitácora. `GET /v1/alta/precios` la contesta la puerta sola: es abierta y no toca el objeto.
  * Lo único que le pregunta, con `consultarBienvenida`, es si el regalo de bienvenida sigue abierto (con el regalo cerrado por la
- * variable, ni eso). Si el objeto falla, el regalo se dice cerrado.
+ * variable, ni eso). Si el objeto falla, el regalo se dice cerrado. Y con el evento que cuenta como uno prendido, con
+ * `consultarEventos`, si sus tablas están: sin ellas, o si el objeto falla, no se anuncia.
  */
 export async function atenderAlta(
   request: Request,
@@ -2217,6 +2222,7 @@ export async function atenderAlta(
   llamarPago?: (accion: AccionPago, p: PedidoAlta) => Promise<Respuesta>,
   llamarCompra?: (accion: AccionCompra, p: PedidoAlta) => Promise<Respuesta>,
   consultarBienvenida?: () => Promise<number>,
+  consultarEventos?: () => Promise<boolean>,
 ): Promise<Response | null> {
   if (cfg.red !== "mainnet") return null;
   const url = new URL(request.url);
@@ -2245,6 +2251,7 @@ export async function atenderAlta(
       // Lo que dice el objeto (el interruptor en caliente y la pausa a mano) manda sobre la variable.
       if (!abierto) cfg = { ...cfg, bienvenida: false };
     }
+    if (cfg.eventoCuentaUno && consultarEventos) cfg = segunSusTablas(cfg, await consultarEventos().catch(() => false));
     return json(preciosPublicos(cfg), 200, { ...abiertas, "Cache-Control": "public, max-age=300" });
   }
   if (request.method !== "POST") return json({ motivo: "metodo" }, 405, cabeceras);

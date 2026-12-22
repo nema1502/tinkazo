@@ -30,6 +30,7 @@ import {
   topesDeCuenta,
 } from "./config";
 import { type Cupo, type Cupos, type FilaUso, type Limites } from "./cupos";
+import { type EventoParaElSitio, SELLOS_POR_DIA, SELLOS_POR_MES } from "./eventos";
 import { type Autoridad, esCuenta, evaluar } from "./lista-blanca";
 import { archivadasDe } from "./llave/red-llave";
 import { ajusteDeLlaveValido, esAjusteDeLlave, limitesDeTitular } from "./llave/topes-llave";
@@ -178,13 +179,16 @@ export class Portero {
     };
     const verificada = this.cfg.verificadas.has(cuenta);
     const maxSellos = verificada ? base.sellos : n("max_sellos_mes", base.sellos);
+    // El evento que cuenta como uno (`eventos.ts`), con sus topes por persona. Una cuenta verificada tiene los suyos.
+    const conEvento = this.cfg.eventoCuentaUno;
     return {
-      maxSellos,
+      maxSellos: conEvento && !verificada ? Math.min(maxSellos, SELLOS_POR_MES) : maxSellos,
       maxSorteos: verificada ? base.sorteos : sorteosDelMes(this.cfg.red, maxSellos),
       topeGeneral: n("tope_general_stroops", this.cfg.topeGeneral),
       reservaSorteo: this.cfg.reservaSorteo,
       // En mainnet con las altas, cada sello gasta sorteos oficiales de la cuenta. En testnet, nunca.
       porSorteos: this.cfg.red === "mainnet" && this.cfg.altas,
+      ...(conEvento ? { evento: { porDia: verificada ? null : SELLOS_POR_DIA } } : {}),
     };
   }
 
@@ -242,6 +246,10 @@ export class Portero {
    * En mainnet con las altas suma `oficial:{acceso, sorteos:{quedan, proximoVence}|null}`, y `sellos.quedan` pasa a ser lo
    * menor entre el mes y los sorteos oficiales: el sitio no pide una firma que el portero va a rechazar.
    *
+   * Con el evento que cuenta como uno (`EVENTO_CUENTA_UNO`), `oficial` suma `evento`: el de hoy, cuánto gasta el sello que sigue
+   * según sus premios y los topes de la persona (`eventos.ts`). `sellos` dice entonces cuántos más se pueden hacer ahora, también los
+   * que entran sin gastar, y con el tope del día lleno trae los números y la hora de ese tope.
+   *
    * Antes de contar se le pregunta a la red por los sellos de la cuenta que siguen en el aire (`asentarSellosDe`): si uno
    * entró tarde y el contrato lo rechazó, su sorteo vuelve ahora y no recién con la alarma. Es lo que pregunta el sitio
    * antes de la firma del reintento, segundos después de ver la falla.
@@ -259,7 +267,11 @@ export class Portero {
     const c: Cupo = this.cupos.consultar(cuenta, ahora, lim);
     const configCompleta = this.faltaDeConfig().length === 0;
     const prendido = modo === "portero" && configCompleta;
-    const oficial = this.oficialDe(cuenta, ahora);
+    const oficial = this.oficialDe(cuenta, ahora, lim);
+    const evento = oficial?.evento;
+    // Con el tope del día lleno (y lugar en el mes), lo que vale es ese tope: así el sitio de antes también dice cuándo vuelve.
+    const lleno = evento && evento.tope.quedan <= 0 && c.quedan > 0 ? evento.tope : null;
+    const alcanzan = (oficial?.sorteos?.quedan ?? 0) + (evento?.usa[0]?.usa === 0 ? (evento.abierto?.quedan ?? 0) : 0) + (evento?.cortesia ?? 0);
     return r(200, {
       prendido,
       ...(prendido ? {} : { motivo: modo === "apagado" ? "apagado" : modo === "pollar" ? "pollar" : "config" }),
@@ -267,9 +279,9 @@ export class Portero {
       red: this.cfg.red,
       mes: c.mes,
       // En mainnet con las altas, los sellos que quedan son lo menor entre el mes y los sorteos oficiales (sin acceso, 0).
-      sellos: { usados: c.sellos, max: c.maxSellos, quedan: oficial ? Math.min(c.quedan, oficial.sorteos?.quedan ?? 0) : c.quedan },
+      sellos: lleno ? { usados: lleno.max, max: lleno.max, quedan: 0 } : { usados: c.sellos, max: c.maxSellos, quedan: oficial ? Math.min(c.quedan, evento?.tope.quedan ?? c.quedan, alcanzan) : c.quedan },
       sorteos: { usados: c.sorteos, max: c.maxSorteos, quedan: c.quedanSorteos },
-      liberaEn: c.liberaEn,
+      liberaEn: lleno?.faltaMs ? ahora + lleno.faltaMs : c.liberaEn,
       ...(oficial ? { oficial } : {}),
       // `devuelve` es solo la promesa para el próximo sello tardío de esta cuenta: `true` si volvería solo, `false` con un
       // tope lleno o con una fila de la cuenta en `sorteos_devueltos` dentro de la ventana (sin la huella de la próxima
@@ -283,14 +295,20 @@ export class Portero {
 
   /**
    * Lo oficial de una cuenta, solo en mainnet con las altas (si no, null y `/cupo` sigue como siempre): si está en el
-   * libro (`acceso`) y, si está, cuántos sorteos oficiales le quedan y el próximo vencimiento con cuántos vencen.
+   * libro (`acceso`) y, si está, cuántos sorteos oficiales le quedan, el próximo vencimiento con cuántos vencen y lo del evento de
+   * hoy (`evento`, solo con su regla).
    */
-  private oficialDe(cuenta: string, ahora: number): { acceso: boolean; sorteos: { quedan: number; proximoVence: { fecha: number; cuantos: number } | null } | null } | null {
+  private oficialDe(
+    cuenta: string,
+    ahora: number,
+    lim: Limites,
+  ): { acceso: boolean; sorteos: { quedan: number; proximoVence: { fecha: number; cuantos: number } | null } | null; evento?: EventoParaElSitio } | null {
     if (this.cfg.red !== "mainnet" || !this.cfg.altas) return null;
     if (!this.cupos.estaEnElLibro(cuenta)) return { acceso: false, sorteos: null };
     // Una cuenta de antes unida a una persona de la llave ve la bolsa de su persona, la misma que gasta su sello (#570).
     const q = this.cupos.quedanDeLaCuenta(cuenta, ahora);
-    return { acceso: true, sorteos: { quedan: q.quedan, proximoVence: q.proximoVence } };
+    const evento = this.cupos.eventoDe({ cuenta, titular: null }, ahora, lim);
+    return { acceso: true, sorteos: { quedan: q.quedan, proximoVence: q.proximoVence }, ...(evento ? { evento } : {}) };
   }
 
   // ---------- el pedido ----------
@@ -1058,6 +1076,8 @@ export class Portero {
       topeGeneralStroops: this.limites("").topeGeneral,
       ...this.cupos.resumen(ahora),
       ...(this.cupos.faltaSorteosDevueltos() ? { devolucionesAMano: true } : {}),
+      // Prendido, cuántos eventos hay abiertos y lo que apartaron. `listo` en falso: sus tablas no se crearon y vale la regla de antes.
+      ...(this.cfg.eventoCuentaUno || this.cfg.eventoSinTablas ? { eventos: { listo: this.cupos.eventos.listos(), ...this.cupos.eventos.resumen(ahora) } } : {}),
       ventanaMs: DIA_MS,
     });
   }

@@ -46,6 +46,8 @@ import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type OtraLlave, type Pantalla } from "./vista";
 import type { NombreDeRed } from "./red-base";
+import { leerEvento } from "../evento-cuenta";
+import { hablarDeEventos } from "../evento-textos";
 import { roundTime } from "../protocol/quicknet";
 import { esLaTandaDeLaPantalla } from "../sorteo-clave";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
@@ -1691,6 +1693,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         ver.hidden = r.tipo !== "entrar" || ctx.clienteDeGoogle === null;
         recibir.hidden = r.tipo !== "estado" || !regaloParaPedir(r.estado);
         if (r.tipo !== "estado") return;
+        // Con el servicio contando el evento entero como uno, lo que queda son eventos: el panel lo dice como la tecla.
+        hablarDeEventos(leerEvento(r.estado.evento)?.prendida === true);
         const n = r.estado.sorteos.quedan;
         sorteos.textContent = n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
         sorteos.hidden = false;

@@ -7,7 +7,10 @@
  * - Con la sesión y sin la llave, preparar el aparato se ofrece al abrir la herramienta, con calma y con Ahora no
  *   (`ofertaAlAbrir`). Si la persona sigue sin prepararlo, la tecla lo dice antes del toque: Preparar este celular o esta compu.
  * - Sin sorteos que alcancen, si se sabe: Recibir mis sorteos del mes o Sumar sorteos, antes del toque. Un sello gasta uno hasta 50
- *   ganadores y dos de 51 a 300, como cobra el servicio.
+ *   ganadores y dos de 51 a 300, como cobra el servicio. Si el servicio cuenta el evento entero como uno, el que entra en el de hoy no
+ *   gasta nada (`../evento-cuenta.ts`).
+ * - Con el tope de sorteos de la persona lleno: Sortear en Prueba, antes del toque. La línea de al lado dice cuándo vuelve. Sumar no lo
+ *   arregla, y Sellar terminaba en un error en pleno toque.
  * - En la demo, el ensayo y el stand, que no graban nada: la tecla de siempre.
  * - Con el navegador diciendo que no hay red: la tecla sigue igual y se intenta. Ese aviso falla (un portal de wifi, una red privada,
  *   un navegador que no avisa que volvió), y el error de verdad es el que frena. Lo dice una línea junto a la tecla (`entrada.ts`).
@@ -15,8 +18,9 @@
  *   ofrecer preparar el aparato. Se le ofrece con la página quieta, como al abrir la herramienta (`ofrecerConCalma` en
  *   `src/ui/llave-sello.ts`). Ofrecerlo en el resultado queda escrito (`ofertaEnElResultado`) pero no se muestra.
  *
- * Pura y sin importar nada: la usan la tecla (`tecla.ts`) y sus pruebas.
+ * Pura: solo importa la cuenta por evento, que tampoco importa nada. La usan la tecla (`tecla.ts`) y sus pruebas.
  */
+import { type EventoDeHoy, type QueHace, loDeEstaTanda } from "../evento-cuenta";
 
 /** Quién está adentro. `retomando`: hay una sesión guardada que todavía está volviendo. */
 export type SesionDelMomento = "ninguna" | "retomando" | "propia" | "proveedor";
@@ -33,6 +37,8 @@ export interface EstadoDelMomento {
   aparato: AparatoDelMomento;
   /** Los sorteos oficiales que le quedan, leídos con la página quieta, o null si no se sabe. */
   quedan: number | null;
+  /** El evento de hoy, si el servicio cuenta el evento entero como uno. Sin él, cada sello gasta lo suyo. */
+  evento?: EventoDeHoy | null;
   /** Los sorteos gratis del mes están para pedir. */
   delMes: boolean;
   /** Eligió Ahora no en este aparato. */
@@ -66,13 +72,14 @@ export interface EstadoDelMomento {
  *   la cuenta del proveedor, con la misma ventana antes.
  * - `navegador`: dentro del navegador de una app. El toque ofrece abrir la página en el navegador.
  * - `recibir-del-mes`: Recibir mis sorteos del mes. `sumar`: Sumar sorteos.
+ * - `en-prueba`: Sortear en Prueba, con el tope de sorteos de la persona lleno. El toque pasa a Prueba con la lista puesta.
  * - `retomando`: Retomando tu cuenta. Su toque vuelve a leer y lo dice junto a la tecla.
  * - `reintentar`: Probar de nuevo, cuando la lectura del estado no contestó. Su toque vuelve a leer.
  */
-export type TeclaDelMomento = "sellar" | "entrar" | "preparar" | "proveedor" | "campana" | "navegador" | "recibir-del-mes" | "sumar" | "retomando" | "reintentar";
+export type TeclaDelMomento = "sellar" | "entrar" | "preparar" | "proveedor" | "campana" | "navegador" | "recibir-del-mes" | "sumar" | "en-prueba" | "retomando" | "reintentar";
 
 /** Lo que hace el toque de la tecla: siempre lo que la tecla dijo. */
-export type ToqueDelMomento = "sellar" | "abrir-entrar" | "abrir-preparar" | "abrir-proveedor" | "abrir-navegador" | "recibir-del-mes" | "abrir-sumar" | "releer" | "nada";
+export type ToqueDelMomento = "sellar" | "abrir-entrar" | "abrir-preparar" | "abrir-proveedor" | "abrir-navegador" | "recibir-del-mes" | "abrir-sumar" | "abrir-prueba" | "releer" | "nada";
 
 const TOQUE: Readonly<Record<TeclaDelMomento, ToqueDelMomento>> = {
   sellar: "sellar",
@@ -83,6 +90,7 @@ const TOQUE: Readonly<Record<TeclaDelMomento, ToqueDelMomento>> = {
   navegador: "abrir-navegador",
   "recibir-del-mes": "recibir-del-mes",
   sumar: "abrir-sumar",
+  "en-prueba": "abrir-prueba",
   retomando: "nada",
   reintentar: "releer",
 };
@@ -90,17 +98,11 @@ const TOQUE: Readonly<Record<TeclaDelMomento, ToqueDelMomento>> = {
 /** Lo que hace el toque de una tecla. */
 export const toqueDe = (tecla: TeclaDelMomento): ToqueDelMomento => TOQUE[tecla];
 
-/** Hasta cuántos ganadores un sello gasta un sorteo oficial. De ahí al tope, dos. Es la regla del servicio (`sorteosDelSello`). */
-const GANADORES_POR_SORTEO = 50;
-
 /**
- * Cuántos sorteos oficiales gasta un sello con estos ganadores: uno hasta 50 y dos de 51 a 300, lo mismo que cobra el servicio
- * (`sorteosDelSello` de `src/stellar/acceso-oficial.ts`, copiada para no importar nada, y atada por su prueba). No uno por ganador.
+ * Lo que haría el sello con lo que se sabe, contado como lo cobra el servicio, o null si no se sabe. Lo que no se sabe no frena: el
+ * servicio dice el no, y su error frena de verdad.
  */
-const sorteosQueGasta = (ganadores: number): number => (Number.isInteger(ganadores) && ganadores >= 1 && ganadores <= GANADORES_POR_SORTEO ? 1 : 2);
-
-/** Si con lo que se sabe no alcanzan los sorteos. Lo que no se sabe no frena: el servicio dice el no, y su error frena de verdad. */
-const noAlcanzan = (e: EstadoDelMomento): boolean => e.quedan !== null && e.quedan < sorteosQueGasta(e.ganadores);
+const loQueHaria = (e: EstadoDelMomento): QueHace | null => (e.quedan === null ? null : loDeEstaTanda(e.evento ?? null, e.quedan, e.ganadores).que);
 
 /** Lo que dice la tecla antes del toque. null: no cambia nada (Prueba): la tecla de siempre. */
 export function teclaAntesDelToque(e: EstadoDelMomento): TeclaDelMomento | null {
@@ -119,7 +121,10 @@ export function teclaAntesDelToque(e: EstadoDelMomento): TeclaDelMomento | null 
   if (e.sesion === "propia" && e.aparato === "app") return "navegador";
   // Una llave en un aparato que ya no puede desbloquear (le sacaron el bloqueo de pantalla) no sella: la cuenta del proveedor.
   if (e.sesion === "propia" && e.aparato === "sin-bloqueo") return "proveedor";
-  if (noAlcanzan(e)) return e.delMes ? "recibir-del-mes" : "sumar";
+  const que = loQueHaria(e);
+  // El tope de sorteos no es que falten: sumar no lo arregla.
+  if (que === "tope") return "en-prueba";
+  if (que === "no-alcanza") return e.delMes ? "recibir-del-mes" : "sumar";
   return "sellar";
 }
 

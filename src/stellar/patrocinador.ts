@@ -1,6 +1,7 @@
 import { senalConPlazo } from "../senal-con-plazo";
 import { marcaDeTiempo } from "./marca-de-tiempo";
 import type { RespuestaEnvio } from "./envio";
+import { type EventoDeHoy, leerEvento } from "../evento-cuenta";
 import { network, type NetworkName } from "./config";
 import { configDelPortero } from "./patrocinio-config";
 
@@ -156,10 +157,12 @@ export interface CupoDeLaCuenta {
 /**
  * Lo oficial de la cuenta, que el portero de la red principal suma a `/cupo` con el cobro por uso: si la cuenta está en
  * su libro (`acceso`) y, si está, cuántos sorteos oficiales le quedan y el próximo vencimiento (en ms) con cuántos vencen.
+ * `evento` está solo si el portero cuenta el evento entero como uno (`evento-cuenta.ts`): entonces lo que queda son eventos.
  */
 export interface OficialDeLaCuenta {
   acceso: boolean;
   sorteos: { quedan: number; proximoVence: { fecha: number; cuantos: number } | null } | null;
+  evento?: EventoDeHoy;
 }
 
 /**
@@ -199,7 +202,8 @@ function leerOficial(x: unknown): OficialDeLaCuenta | null | undefined {
   if (!esConteo(s.quedan)) return { acceso: true, sorteos: null };
   const v = (s.proximoVence && typeof s.proximoVence === "object" ? s.proximoVence : null) as Record<string, unknown> | null;
   const proximoVence = v && esConteo(v.fecha) && v.fecha > 0 && esConteo(v.cuantos) ? { fecha: v.fecha, cuantos: v.cuantos } : null;
-  return { acceso: true, sorteos: { quedan: Math.floor(s.quedan), proximoVence } };
+  const evento = leerEvento(o.evento);
+  return { acceso: true, sorteos: { quedan: Math.floor(s.quedan), proximoVence }, ...(evento ? { evento } : {}) };
 }
 
 /**
