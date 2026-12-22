@@ -1,0 +1,66 @@
+/*
+  Los cimientos de las páginas de quien participa: los colores de día y de noche, la letra, la cabecera, el pie y la tecla. Va en lugar de
+  la hoja de la herramienta, que es lo que más pesaba. Los colores llevan los nombres de siempre, así lo que ya existía se ve bien acá.
+*/
+:root {
+  color-scheme: light;
+  --paper: #fff6e9; --card: #fff; --ink: #191919; --ink2: #4b4437; --field: #f6f4f0; --line: #e2ddd4;
+  --magenta: #e93d9c; --teal: #00a896; --yellow: #ffc629; --purple: #6c4ce0; --magenta-ink: #c9247f; --purple-ink: #5b3ad0;
+  --bw: 0px; --sh: 0 7px 0 #dccfb8; --sh-sm: 0 4px 0 #dccfb8; --letra-sec: 16px; --letra-prin: 21px;
+  --boton: #f4ead9; --canto-boton: #d6c6a8; --canto-tecla: #9c1f63; --oro: #ffc629; --canto-oro: #b98a10; --rayo: 24%;
+  --rebote: cubic-bezier(.34, 1.56, .64, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #171126; --card: #2b2142; --ink: #f6efe2; --ink2: #cfc6b4; --field: #3a2f55; --line: #40355a;
+    --magenta: #ff5cb3; --teal: #17c3b2; --yellow: #ffd24d; --purple: #9b7bff; --magenta-ink: #ff5cb3; --purple-ink: #9b7bff;
+    --sh: 0 7px 0 #0f0a1c; --sh-sm: 0 4px 0 #0f0a1c; --boton: #46395f; --canto-boton: #0f0a1c; --canto-tecla: #a52f6e; --oro: #ffd24d; --canto-oro: #a87b12; --rayo: 15%;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #171126; --card: #2b2142; --ink: #f6efe2; --ink2: #cfc6b4; --field: #3a2f55; --line: #40355a;
+  --magenta: #ff5cb3; --teal: #17c3b2; --yellow: #ffd24d; --purple: #9b7bff; --magenta-ink: #ff5cb3; --purple-ink: #9b7bff;
+  --sh: 0 7px 0 #0f0a1c; --sh-sm: 0 4px 0 #0f0a1c; --boton: #46395f; --canto-boton: #0f0a1c; --canto-tecla: #a52f6e; --oro: #ffd24d; --canto-oro: #a87b12; --rayo: 15%;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-tap-highlight-color: transparent; }
+body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; overflow-x: hidden; background: var(--paper); color: var(--ink); font: 500 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+h1, h2, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button, summary { cursor: pointer; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* La cabecera: la marca y el idioma, nada más. */
+header .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; max-width: 1060px; min-height: 58px; margin: 0 auto; padding: 0 14px; }
+.wordmark { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; margin-right: auto; font-size: 18px; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; text-decoration: none; }
+.wordmark b { color: var(--magenta-ink); }
+.wm-llama { display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid #191919; border-radius: 11px; background: #ffc629; box-shadow: 3px 3px 0 #ff5cb3; transform: rotate(-4deg); }
+.wm-llama svg { width: 21px; height: 24px; fill: #191919; }
+@media (max-width: 250px) { .wordmark { font-size: 0; } }
+.langs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; min-height: 46px; padding: 0 11px; border: 0; border-radius: 13px; background: var(--boton); font-weight: 800; text-transform: uppercase; }
+.langs button::before { content: ""; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--globo) center / contain no-repeat; mask: var(--globo) center / contain no-repeat; --globo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4'%3E%3Ccircle cx='12' cy='12' r='9.8'/%3E%3Cpath d='M2.1 12h19.8M12 2.1c2.8 2.8 4.1 6.1 4.1 9.9s-1.3 7.1-4.1 9.9M12 2.1C9.2 4.9 7.9 8.2 7.9 12s1.3 7.1 4.1 9.9'/%3E%3C/svg%3E"); }
+.langs button:is([aria-expanded="true"], [aria-busy="true"]) { background: var(--yellow); color: #191919; }
+body .idi-lista { overflow: hidden; border-radius: 20px; box-shadow: 0 18px 50px rgb(8 5 16 / .5); }
+body .idi-globo { border-bottom: 0; }
+
+/* La tecla, que es la única acción de cada pantalla. */
+.primary { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 62px; padding: 10px 18px; border: 0; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--canto-tecla); font-size: 21px; font-weight: 900; line-height: 1.12; letter-spacing: -.015em; text-align: center; text-decoration: none; text-wrap: balance; transition: transform 70ms linear, box-shadow 70ms linear; }
+.primary:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 1px 0 var(--canto-tecla); }
+.primary:disabled { background: var(--boton); color: var(--ink); box-shadow: 0 7px 0 var(--canto-boton); cursor: default; }
+
+footer { margin-top: auto; padding: 26px 16px calc(28px + env(safe-area-inset-bottom, 0px)); background: #171126; color: #cfc6b4; --ink: #f6efe2; }
+footer .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px; max-width: 900px; margin: 0 auto; font-size: 16px; font-weight: 600; text-align: center; }
+.pies, .pies-lista { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.pies a, .pies summary { display: inline-flex; align-items: center; min-height: 46px; padding: 0 12px; border-radius: 12px; font-weight: 700; text-decoration: none; list-style: none; }
+.pies-mas { flex-basis: 100%; }
+.pies summary { background: #322843; color: #f6efe2; }
+.pies summary::-webkit-details-marker { display: none; }
+
+/* Con la pestaña escondida nadie mira: lo que se repite sin fin queda en pausa. */
+[data-quieta] *, [data-quieta] *::before, [data-quieta] *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

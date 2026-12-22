@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TOPES, esSoloDelCelular, excesos, hojasDelHtml, informe, medir, trozosDelHtml } from "./peso-participar.mjs";
+import { TOPES, esSoloDelCelular, excesos, hojasDelHtml, informe, loQueBajaCon, medir, trozosDelHtml } from "./peso-participar.mjs";
 
 const carpetas = [];
 afterEach(() => {
@@ -11,14 +11,14 @@ afterEach(() => {
 
 /**
  * Un dist de mentira: el HTML, los trozos y, si se pide, el mapa de cada uno. Los de `aparte` están en el sitio pero el HTML no
- * los pide: son los que la página baja con import().
+ * los pide: son los que la página baja con import(). `atributos`, los que lleva la etiqueta de la página.
  */
-function armarDist(trozos, entrada = "/assets/participar-a.js", aparte = []) {
+function armarDist(trozos, entrada = "/assets/participar-a.js", aparte = [], atributos = "") {
   const dist = mkdtempSync(join(tmpdir(), "peso-"));
   carpetas.push(dist);
   mkdirSync(join(dist, "assets"));
   const precargas = trozos.filter((t) => `/assets/${t.nombre}` !== entrada).map((t) => `<link rel="modulepreload" crossorigin href="/assets/${t.nombre}">`);
-  writeFileSync(join(dist, "participar.html"), `<html><head><script type="module" crossorigin src="${entrada}"></script>${precargas.join("")}</head></html>`);
+  writeFileSync(join(dist, "participar.html"), `<html${atributos}><head><script type="module" crossorigin src="${entrada}"></script>${precargas.join("")}</head></html>`);
   for (const t of [...trozos, ...aparte]) {
     writeFileSync(join(dist, "assets", t.nombre), t.codigo);
     if (t.fuentes) writeFileSync(join(dist, "assets", `${t.nombre}.map`), JSON.stringify({ sources: t.fuentes }));
@@ -161,9 +161,56 @@ describe("la prueba de peso de la página del celular", () => {
     expect(TOPES.despues).toBe(1.4 * KB);
     expect(TOPES.html).toBe(8 * KB);
     expect(TOPES.hoja).toBe(5 * KB);
+    expect(TOPES.cara).toBe(23 * KB);
     // Los de antes del issue 403: ninguno puede volver a subir hasta ahí.
     expect(TOPES.entrada).toBeLessThan(16.2 * KB);
     expect(TOPES.celular).toBeLessThan(30.3 * KB);
+  });
+
+  describe("con la cara nueva", () => {
+    /** La entrada como la deja el armado: la lista de archivos y, en cada import(), cuáles bajan con él. */
+    const entradaCon = (cuales) => 'm.f=["assets/otro.js","assets/cara-n.js","assets/figuras-f.js","assets/cara-h.css","assets/comun.js"]' + `import("./otro.js"),__vite__mapDeps([0]);import(\`./cara-n.js\`).then(f),__vite__mapDeps(${cuales})`;
+    /** El sitio armado con la variable: la página lo dice, pide `comun.js` al abrir y la cara baja después. */
+    function conCara({ cuales = "[1,2,3,4]", figuras = 1_000, precargada = false } = {}) {
+      const cara = { nombre: "cara-n.js", codigo: ruido(200), fuentes: ["../src/campana/cara/cara.ts"] };
+      const trozos = [{ nombre: "participar-a.js", codigo: entradaCon(cuales), fuentes: ["../src/participar.ts"] }, { nombre: "comun.js", codigo: ruido(9_000), fuentes: ["../src/idioma.ts"] }];
+      return armarDist(precargada ? [...trozos, cara] : trozos, undefined, [despuesAparte(), ...(precargada ? [] : [cara]), { nombre: "figuras-f.js", codigo: ruido(figuras) }, { nombre: "cara-h.css", codigo: ".cara{color:red}" }], ' lang="es" data-cara="1"');
+    }
+
+    it("cuenta la cara con todo lo que baja con ella, y no lo que la página ya había pedido", () => {
+      const medida = medir(conCara(), { conLaCara: true });
+      expect(medida.problemas).toEqual([]);
+      expect(medida.trozosDeLaCara.map((t) => t.ruta)).toEqual(["/assets/cara-n.js", "/assets/figuras-f.js", "/assets/cara-h.css"]);
+      expect(medida.cara).toBe(medida.trozosDeLaCara.reduce((suma, t) => suma + t.comprimido, 0));
+      expect(excesos(medida)).toEqual([]);
+      expect(informe(medida)).toContain("La gente y los premios dibujados");
+    });
+
+    it("si las figuras crecen pasa su tope, y solo el suyo", () => {
+      const medida = medir(conCara({ figuras: 60_000 }), { conLaCara: true });
+      expect(excesos(medida).map((e) => e.nombre)).toEqual(["cara"]);
+      expect(informe(medida)).toContain("PASA EL TOPE: cara");
+    });
+
+    it("falla si la cara baja al abrir, si no se puede leer qué trae o si el sitio salió sin ella", () => {
+      expect(medir(conCara({ precargada: true })).problemas[0]).toContain("participar.html baja /assets/cara-n.js al abrir");
+      expect(medir(conCara({ cuales: "todos" })).problemas[0]).toContain("No se pudo leer");
+      const deSiempre = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }], undefined, [despuesAparte()]);
+      expect(medir(deSiempre).problemas).toEqual([]);
+      expect(medir(deSiempre, { conLaCara: true }).problemas[0]).toContain("VITE_ANOTARSE_NUEVO=1");
+    });
+
+    it("lee lo que baja con cada import(), y no lo del que está antes", () => {
+      expect(loQueBajaCon(entradaCon("[1,2]"), "/assets/cara-n.js")).toEqual(["/assets/cara-n.js", "/assets/figuras-f.js"]);
+      expect(loQueBajaCon(entradaCon("[1,2]"), "/assets/no-esta.js")).toBeNull();
+    });
+
+    it("la revisión automática mide las dos caras", () => {
+      const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+      expect(ci).toMatch(/run: node scripts\/peso-participar\.mjs\r?\n/u);
+      expect(ci).toContain("VITE_ANOTARSE_NUEVO=1 pnpm exec vite build --outDir dist-cara-nueva");
+      expect(ci).toContain("node scripts/peso-participar.mjs --dist dist-cara-nueva --cara-nueva");
+    });
   });
 
   it("avisa si una página baja el SDK de Stellar al abrir, y no si lo baja a pedido", () => {

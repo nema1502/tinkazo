@@ -177,6 +177,12 @@ jobs:
       # La página del celular la abren 150 teléfonos con datos: su peso tiene tope (scripts/lib/peso-participar.mjs).
       - name: Peso de la página del celular
         run: node scripts/peso-participar.mjs
+      # La misma página con la cara nueva (VITE_ANOTARSE_NUEVO, issue 773), que es otra hoja y otro código: los mismos topes para
+      # lo que baja antes de poder tocar, y uno propio para la gente y los premios, que bajan después de pintar.
+      - name: Armado con la cara nueva de quien participa
+        run: VITE_ANOTARSE_NUEVO=1 pnpm exec vite build --outDir dist-cara-nueva
+      - name: Peso de la página del celular con la cara nueva
+        run: node scripts/peso-participar.mjs --dist dist-cara-nueva --cara-nueva
       # La portada y las páginas de lectura también tienen tope: lo que pesaban al anotarlo más un 3 % (scripts/lib/peso-paginas.mjs).
       - name: Peso de la portada y las páginas de lectura
         run: node scripts/peso-paginas.mjs
