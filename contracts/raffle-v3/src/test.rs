@@ -266,7 +266,7 @@ fn open_8_window() {
         c.try_open(&fx.org, &fx.key, &s, &None, &(T0 + 240)),
         Err(Ok(Error::BadArguments))
     );
-    // Los bordes valen: ends_at = T + 30 días, y not_before = ends_at.
+    // Los bordes valen: ends_at = T + 45 días, y not_before = ends_at.
     s.ends_at = T0 + MAX_LEAD;
     s.not_before = T0 + MAX_LEAD;
     c.open(&fx.org, &fx.key, &s, &None, &(T0 + 240));
@@ -383,7 +383,7 @@ fn seal_1_not_found() {
 fn seal_2_event_closed() {
     let fx = Fx::new();
     let id = fx.open(&fx.setup());
-    fx.c().close(&fx.org, &id, &0, &Vec::new(&fx.env));
+    fx.c().close(&fx.org, &id, &T0, &0, &Vec::new(&fx.env));
     assert_eq!(
         fx.c().try_seal(&fx.org, &id, &1, &fx.args()),
         Err(Ok(Error::EventClosed))
@@ -731,41 +731,38 @@ fn seal_14_retire_again_is_bad() {
 }
 
 #[test]
-fn seal_14_long_retire_lists_never_panic() {
-    // Más de 1.024 retiros: con una línea repetida es BadDeclaration, y sin repetir pasan el
-    // paso 14 y los frena el 17.
+fn seal_14_more_than_1024_retires_are_a_bad_declaration() {
     let fx = Fx::new();
     let mut a = fx.args();
     a.add_count = 5_000;
     let id = fx.open_and_seal(&fx.setup(), &a);
     fx.draw_r0(&id);
-    let lines: std::vec::Vec<u32> = (100..1_300).collect();
-    let mut a = fx.args_next();
-    a.retire = u32s(&fx.env, &lines);
-    assert_eq!(
-        fx.c().try_seal(&fx.org, &id, &2, &a),
-        Err(Ok(Error::LimitExceeded))
-    );
-    let mut with_repeat = lines.clone();
-    with_repeat.push(700);
-    a.retire = u32s(&fx.env, &with_repeat);
-    assert_eq!(
-        fx.c().try_seal(&fx.org, &id, &2, &a),
-        Err(Ok(Error::BadDeclaration))
-    );
-    // Y los pasos 15 y 16 van antes del 17.
-    a.retire = u32s(&fx.env, &lines);
-    a.prizes = 0;
-    assert_eq!(
-        fx.c().try_seal(&fx.org, &id, &2, &a),
-        Err(Ok(Error::BadWinnerCount))
-    );
-    a.prizes = 2;
-    a.program = zero32(&fx.env);
-    assert_eq!(
-        fx.c().try_seal(&fx.org, &id, &2, &a),
-        Err(Ok(Error::BadArguments))
-    );
+    let retire = |from: u32, to: u32| {
+        let mut a = fx.args_next();
+        a.retire = u32s(&fx.env, &(from..to).collect::<std::vec::Vec<u32>>());
+        a
+    };
+    let check = |a: &SealArgs, e: Error| {
+        assert_eq!(fx.c().try_seal(&fx.org, &id, &2, a), Err(Ok(e)));
+    };
+    // 1.024 distintos valen como declaración, y los frena el tope de afuera (paso 17).
+    check(&retire(100, 1_124), Error::LimitExceeded);
+    // Uno más no puede valer nunca: es BadDeclaration, también si no se repite ninguno.
+    check(&retire(100, 1_125), Error::BadDeclaration);
+    // Es el paso 14: va antes que los premios (15) y que el programa (16), y 1.024 no.
+    for (to, e) in [
+        (1_125, Error::BadDeclaration),
+        (1_124, Error::BadWinnerCount),
+    ] {
+        let mut a = retire(100, to);
+        a.prizes = 0;
+        check(&a, e);
+    }
+    // Con una línea repetida, 1.024 tampoco valen.
+    let mut a = retire(100, 1_123);
+    a.retire.push_back(700);
+    assert_eq!(a.retire.len(), 1_024);
+    check(&a, Error::BadDeclaration);
 }
 
 #[test]
@@ -871,7 +868,7 @@ fn seal_19_round() {
         (When::Now(0), Error::BadArguments),
         (When::At(0), Error::RoundTooSoon),
         (When::At(R0 - 1), Error::RoundTooSoon),
-        (When::At(R0 + 864_000 + 1), Error::RoundTooFar),
+        (When::At(R0 + MAX_LEAD / 3 + 1), Error::RoundTooFar),
         (When::At(u64::MAX), Error::RoundTooFar),
         (When::At(u64::MAX / 3), Error::RoundTooFar),
     ];
@@ -884,7 +881,7 @@ fn seal_19_round() {
             "{when:?}"
         );
     }
-    // Los bordes: margen 600, la ronda escrita a 30 segundos justos y a 30 días justos.
+    // Los bordes: margen 600, la ronda escrita a 30 segundos justos y a 45 días justos.
     for (when, round) in [
         (When::Now(600), drand::on_demand_round(T0, 600)),
         (When::At(R0), R0),
@@ -898,20 +895,23 @@ fn seal_19_round() {
     let fx = Fx::new();
     let id = fx.open(&fx.setup());
     let mut a = fx.args();
-    a.when = When::At(R0 + 864_000);
-    assert_eq!(drand::round_time(R0 + 864_000), Some(T0 + 30 + MAX_LEAD));
+    a.when = When::At(R0 + MAX_LEAD / 3);
+    assert_eq!(
+        drand::round_time(R0 + MAX_LEAD / 3),
+        Some(T0 + 30 + MAX_LEAD)
+    );
     assert_eq!(
         fx.c().try_seal(&fx.org, &id, &1, &a),
         Err(Ok(Error::RoundTooFar))
     );
-    a.when = When::At(R0 + 864_000 - 10);
+    a.when = When::At(R0 + MAX_LEAD / 3 - 10);
     fx.c().seal(&fx.org, &id, &1, &a);
 }
 
 #[test]
 fn seal_19_on_demand_before_genesis_is_bad_arguments() {
     let env = new_env(1_000);
-    let contract = env.register(TinkazoRaffleV3, (FIRST_ROOM,));
+    let contract = register_as(&env, kind());
     let c = TinkazoRaffleV3Client::new(&env, &contract);
     let org = Address::generate(&env);
     let key = BytesN::from_array(&env, &[1; 32]);
@@ -937,13 +937,13 @@ fn seal_19_on_demand_before_genesis_is_bad_arguments() {
         alternates: 0,
         pool: Pool::Remaining,
         when: When::Now(30),
-        program: zero32(&env),
+        program: program(&env),
         meta: String::from_str(&env, ""),
         prev_signature: None,
     };
     assert_eq!(c.try_seal(&org, &id, &1, &a), Err(Ok(Error::BadArguments)));
     // Una ronda escrita se mide con su hora, sin restar nada: la 1 nace en el génesis, que
-    // está a más de 30 días de esta hora.
+    // está a más de 45 días de esta hora.
     let a = SealArgs {
         when: When::At(1),
         ..a
@@ -970,18 +970,24 @@ fn seal_16_everyone_needs_its_flag_and_prizes_need_a_program() {
     a.pool = Pool::Everyone;
     fx.c().seal(&fx.org, &id, &1, &a);
 
-    // Decisión 2: con dos premios o más, el programa no va en ceros. Con uno, sí puede.
+    // El programa no va en ceros, con dos premios ni con uno. Cualquier otra cosa pasa: el
+    // contrato no lee las etiquetas.
     let fx = Fx::new();
     let id = fx.open(&fx.setup());
     let mut a = fx.args();
-    a.prizes = 2;
-    a.program = zero32(&fx.env);
-    assert_eq!(
-        fx.c().try_seal(&fx.org, &id, &1, &a),
-        Err(Ok(Error::BadArguments))
-    );
-    a.prizes = 1;
     a.alternates = 4;
+    a.program = zero32(&fx.env);
+    for prizes in [1, 2] {
+        a.prizes = prizes;
+        assert_eq!(
+            fx.c().try_seal(&fx.org, &id, &1, &a),
+            Err(Ok(Error::BadArguments))
+        );
+    }
+    a.prizes = 1;
+    let mut almost = [0u8; 32];
+    almost[31] = 1;
+    a.program = BytesN::from_array(&fx.env, &almost);
     fx.c().seal(&fx.org, &id, &1, &a);
 }
 
@@ -1153,7 +1159,7 @@ fn draw_4_invalid_signature() {
 fn draw_works_after_close() {
     let fx = Fx::new();
     let id = fx.open_and_seal(&fx.setup(), &fx.args());
-    fx.c().close(&fx.org, &id, &1, &Vec::new(&fx.env));
+    fx.c().close(&fx.org, &id, &T0, &1, &Vec::new(&fx.env));
     fx.draw_r0(&id);
 }
 
@@ -1181,23 +1187,32 @@ fn draw_checks_go_in_the_order_of_the_table() {
 fn close_happy_path() {
     let fx = Fx::new();
     let id = fx.open_and_seal(&fx.setup(), &fx.args());
-    fx.c().close(&fx.org, &id, &1, &Vec::new(&fx.env));
+    fx.c().close(&fx.org, &id, &T0, &1, &Vec::new(&fx.env));
     assert!(fx.c().get_event(&id).unwrap().closed);
 }
 
 #[test]
-fn close_1_event_closed() {
+fn close_1_not_found() {
+    let fx = Fx::new();
+    let r = fx
+        .c()
+        .try_close(&fx.org, &fx.id(), &T0, &0, &Vec::new(&fx.env));
+    assert_eq!(r, Err(Ok(Error::NotFound)));
+}
+
+#[test]
+fn close_2_event_closed() {
     let fx = Fx::new();
     let id = fx.open(&fx.setup());
-    fx.c().close(&fx.org, &id, &0, &Vec::new(&fx.env));
+    fx.c().close(&fx.org, &id, &T0, &0, &Vec::new(&fx.env));
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &0, &Vec::new(&fx.env)),
+        fx.c().try_close(&fx.org, &id, &T0, &0, &Vec::new(&fx.env)),
         Err(Ok(Error::EventClosed))
     );
 }
 
 #[test]
-fn close_2_operator_until_ends_at_then_anyone() {
+fn close_3_operator_until_ends_at_then_anyone() {
     let fx = Fx::new();
     let mut s = fx.setup();
     s.devices = u32s_addr(&fx.env, &[&fx.phone]);
@@ -1205,12 +1220,12 @@ fn close_2_operator_until_ends_at_then_anyone() {
     let id = fx.open(&s);
     let none = Vec::new(&fx.env);
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &0, &none),
+        fx.c().try_close(&fx.stranger, &id, &T0, &0, &none),
         Err(Ok(Error::NotOperator))
     );
     fx.at(ends);
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &0, &none),
+        fx.c().try_close(&fx.stranger, &id, &T0, &0, &none),
         Err(Ok(Error::NotOperator))
     );
     fx.at(ends + 1);
@@ -1219,10 +1234,10 @@ fn close_2_operator_until_ends_at_then_anyone() {
     let r = fx
         .c()
         .set_auths(&[])
-        .try_close(&fx.stranger, &id, &0, &none);
+        .try_close(&fx.stranger, &id, &T0, &0, &none);
     assert!(matches!(r, Err(Err(_))), "{r:?}");
     assert!(!fx.c().get_event(&id).unwrap().closed);
-    fx.c().close(&fx.stranger, &id, &0, &none);
+    fx.c().close(&fx.stranger, &id, &T0, &0, &none);
     assert_eq!(fx.env.auths()[0].0, fx.stranger);
 
     // Un aparato cierra antes del plazo, con su autorización.
@@ -1230,14 +1245,14 @@ fn close_2_operator_until_ends_at_then_anyone() {
     let mut s = fx2.setup();
     s.devices = u32s_addr(&fx2.env, &[&fx2.phone]);
     let id = fx2.open(&s);
-    fx2.c().close(&fx2.phone, &id, &0, &Vec::new(&fx2.env));
+    fx2.c().close(&fx2.phone, &id, &T0, &0, &Vec::new(&fx2.env));
     assert_eq!(fx2.env.auths()[0].0, fx2.phone);
 }
 
 /// Las ausencias de la última tanda solo se declaran al cerrar. Si una cuenta ajena pudiera
 /// cerrar apenas pasa `ends_at`, le quitaría a quien organiza la media hora para declararlas.
 #[test]
-fn close_2_a_stranger_waits_half_an_hour_after_the_last_round() {
+fn close_3_a_stranger_waits_half_an_hour_after_the_last_round() {
     let half_hour: u64 = 1_800;
     let fx = Fx::new();
     let s = ends_a_minute_after_t0(&fx);
@@ -1246,16 +1261,16 @@ fn close_2_a_stranger_waits_half_an_hour_after_the_last_round() {
     let none = Vec::new(&fx.env);
     fx.at(s.ends_at + 1);
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &1, &none),
+        fx.c().try_close(&fx.stranger, &id, &T0, &1, &none),
         Err(Ok(Error::NotOperator))
     );
     fx.at(R0_TIME + half_hour - 1);
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &1, &none),
+        fx.c().try_close(&fx.stranger, &id, &T0, &1, &none),
         Err(Ok(Error::NotOperator))
     );
     // En esa media hora la organizadora declara las ausencias de la última tanda.
-    fx.c().close(&fx.org, &id, &1, &u32s(&fx.env, &[0]));
+    fx.c().close(&fx.org, &id, &T0, &1, &u32s(&fx.env, &[0]));
     assert!(fx.c().get_event(&id).unwrap().closed);
 
     // Sin nadie que declare, la cuenta ajena cierra a la media hora justa.
@@ -1263,36 +1278,125 @@ fn close_2_a_stranger_waits_half_an_hour_after_the_last_round() {
     let id = fx.open_and_seal(&ends_a_minute_after_t0(&fx), &fx.args());
     fx.draw_r0(&id);
     fx.at(R0_TIME + half_hour);
-    fx.c().close(&fx.stranger, &id, &1, &Vec::new(&fx.env));
+    fx.c().close(&fx.stranger, &id, &T0, &1, &Vec::new(&fx.env));
     assert_eq!(fx.env.auths()[0].0, fx.stranger);
 }
 
 #[test]
-fn close_2_a_stranger_closes_after_the_grace_even_if_the_number_never_came() {
+fn close_3_a_stranger_closes_after_the_grace_even_if_the_number_never_came() {
     let half_hour: u64 = 1_800;
     let fx = Fx::new();
     let id = fx.open_and_seal(&ends_a_minute_after_t0(&fx), &fx.args());
     let none = Vec::new(&fx.env);
     fx.at(R0_TIME + half_hour - 1);
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &1, &none),
+        fx.c().try_close(&fx.stranger, &id, &T0, &1, &none),
         Err(Ok(Error::NotOperator))
     );
     fx.at(R0_TIME + half_hour);
-    fx.c().close(&fx.stranger, &id, &1, &none);
+    fx.c().close(&fx.stranger, &id, &T0, &1, &none);
+}
 
-    // Si la última tanda ya no está en el estado, su ronda pasó hace más de un día.
+/// Un evento vivo con su última tanda vencida: alguien estiró solo la vida del evento, que la red
+/// deja estirar a cualquiera, y la de la tanda pasó. Lo demás queda como lo dejó el sello.
+fn event_that_outlives_its_batch(alternates: u32) -> (Fx, BytesN<32>) {
     let fx = Fx::new();
+    let mut a = fx.args();
+    a.alternates = alternates;
     let s = ends_a_minute_after_t0(&fx);
-    let id = fx.open_and_seal(&s, &fx.args());
-    fx.env.as_contract(&fx.contract, || {
-        fx.env
-            .storage()
-            .temporary()
-            .remove(&DataKey::Batch(id.clone(), 1))
+    let id = fx.open_and_seal(&s, &a);
+    fx.draw_r0(&id);
+    let ttl = fx.env.as_contract(&fx.contract, || {
+        let st = fx.env.storage().temporary();
+        let (event, batch) = (DataKey::Event(id.clone()), DataKey::Batch(id.clone(), 1));
+        // El sello les dio la misma vida a las dos.
+        assert_eq!(st.get_ttl(&event), st.get_ttl(&batch));
+        let max = fx.env.storage().max_ttl();
+        st.extend_ttl(&event, max, max);
+        st.get_ttl(&batch)
     });
-    fx.at(s.ends_at + 1);
-    fx.c().close(&fx.stranger, &id, &1, &Vec::new(&fx.env));
+    let seq = fx.env.ledger().sequence();
+    fx.env.ledger().set_sequence_number(seq + ttl + 1);
+    // Con bloques de 2,5 segundos, los más rápidos que cuenta el contrato, ya pasó más de un día
+    // desde el número de la última tanda.
+    let now = T0 + (ttl as u64 + 1) * 5 / 2;
+    assert!(now > R0_TIME + 86_400);
+    fx.env.ledger().set_timestamp(now);
+    assert!(fx.c().get_batch(&id, &1).is_none());
+    assert_eq!(fx.c().get_event(&id).unwrap().batches, 1);
+    (fx, id)
+}
+
+#[test]
+fn close_when_only_the_event_outlived_its_last_batch() {
+    // Sin ausencias cierra cualquiera: la media hora pasó hace rato.
+    let (fx, id) = event_that_outlives_its_batch(1);
+    let none = Vec::new(&fx.env);
+    fx.c().close(&fx.stranger, &id, &T0, &1, &none);
+    assert!(fx.c().get_event(&id).unwrap().closed);
+    let (fx, id) = event_that_outlives_its_batch(1);
+    fx.c().close(&fx.org, &id, &T0, &1, &Vec::new(&fx.env));
+    assert!(fx.c().get_event(&id).unwrap().closed);
+
+    // Con ausencias no hay contra qué declararlas (paso 6). El paso 5 va antes: una cuenta ajena
+    // no declara nunca.
+    let (fx, id) = event_that_outlives_its_batch(1);
+    let absent = u32s(&fx.env, &[0]);
+    assert_eq!(
+        fx.c().try_close(&fx.stranger, &id, &T0, &1, &absent),
+        Err(Ok(Error::BadDeclaration))
+    );
+    assert_eq!(
+        fx.c().try_close(&fx.org, &id, &T0, &1, &absent),
+        Err(Ok(Error::NotFound))
+    );
+    assert_eq!(
+        fx.c().try_draw(&id, &1, &beacon_signature(&fx.env, R0)),
+        Err(Ok(Error::NotFound))
+    );
+    // Nada de eso cerró el evento, y quien organiza todavía lo cierra sin ausencias.
+    assert!(!fx.c().get_event(&id).unwrap().closed);
+    fx.c().close(&fx.org, &id, &T0, &1, &Vec::new(&fx.env));
+}
+
+/// El camino natural, sin que nadie estire nada, con las vidas de la red principal y bloques de 5
+/// segundos: abrir a 30 días, sellar el día 29 y cerrar el 34 desde otra cuenta. La última tanda
+/// ya venció, el evento no, y se cierra igual.
+#[test]
+fn the_last_batch_can_expire_before_its_event_by_itself() {
+    let fx = Fx::new();
+    fx.env.ledger().with_mut(|l| {
+        l.min_persistent_entry_ttl = 2_073_600;
+        l.min_temp_entry_ttl = 17_280;
+        l.max_entry_ttl = 3_110_400;
+    });
+    let start = fx.env.ledger().sequence();
+    let day = |n: u64| {
+        fx.env.ledger().set_timestamp(T0 + n * 86_400);
+        fx.env
+            .ledger()
+            .set_sequence_number(start + (n * 86_400 / 5) as u32);
+    };
+    let mut s = fx.setup();
+    s.ends_at = T0 + 30 * 86_400;
+    s.tail_days = 1;
+    let id = fx.open(&s);
+    day(29);
+    let round = fx.c().seal(&fx.org, &id, &1, &fx.args());
+    // Un día después del plazo las dos siguen vivas, que es lo que se prometió.
+    day(31);
+    assert_eq!(fx.c().get_batch(&id, &1).unwrap().round, round);
+    day(34);
+    assert!(fx.c().get_batch(&id, &1).is_none());
+    assert_eq!(fx.c().get_event(&id).unwrap().batches, 1);
+    // Con ausencias no hay contra qué declararlas. Sin ellas cierra cualquiera.
+    assert_eq!(
+        fx.c()
+            .try_close(&fx.org, &id, &T0, &1, &u32s(&fx.env, &[0])),
+        Err(Ok(Error::NotFound))
+    );
+    fx.c().close(&fx.stranger, &id, &T0, &1, &Vec::new(&fx.env));
+    assert!(fx.c().get_event(&id).unwrap().closed);
 }
 
 /// Un evento que termina un minuto después de `T0`: su tanda 1 nace a `R0_TIME`, antes del
@@ -1304,25 +1408,25 @@ fn ends_a_minute_after_t0(fx: &Fx) -> Setup {
 }
 
 #[test]
-fn close_3_wrong_batch() {
+fn close_4_wrong_batch() {
     let fx = Fx::new();
     let id = fx.open_and_seal(&fx.setup(), &fx.args());
     let none = Vec::new(&fx.env);
     for bad in [0u32, 2] {
         assert_eq!(
-            fx.c().try_close(&fx.org, &id, &bad, &none),
+            fx.c().try_close(&fx.org, &id, &T0, &bad, &none),
             Err(Ok(Error::WrongBatch))
         );
     }
 }
 
 #[test]
-fn close_4_absences_only_from_operators_with_batches() {
+fn close_5_absences_only_from_operators_with_batches() {
     let fx = Fx::new();
     let id = fx.open(&fx.setup());
     let absent = u32s(&fx.env, &[0]);
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &0, &absent),
+        fx.c().try_close(&fx.org, &id, &T0, &0, &absent),
         Err(Ok(Error::BadDeclaration))
     );
 
@@ -1333,16 +1437,16 @@ fn close_4_absences_only_from_operators_with_batches() {
     fx.draw_r0(&id);
     fx.at(s.ends_at + 1);
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &1, &absent),
+        fx.c().try_close(&fx.stranger, &id, &T0, &1, &absent),
         Err(Ok(Error::BadDeclaration))
     );
     // Después del plazo la organizadora todavía puede declarar, con su autorización.
-    fx.c().close(&fx.org, &id, &1, &absent);
+    fx.c().close(&fx.org, &id, &T0, &1, &absent);
     assert_eq!(fx.env.auths()[0].0, fx.org);
 }
 
 #[test]
-fn close_5_6_7_absences_of_the_last_batch() {
+fn close_7_8_9_absences_of_the_last_batch() {
     let fx = Fx::new();
     let mut a = fx.args();
     a.prizes = 3;
@@ -1350,20 +1454,21 @@ fn close_5_6_7_absences_of_the_last_batch() {
     let id = fx.open_and_seal(&fx.setup(), &a);
     let absent = u32s(&fx.env, &[1, 0]);
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &1, &absent),
+        fx.c().try_close(&fx.org, &id, &T0, &1, &absent),
         Err(Ok(Error::PreviousRoundPending))
     );
     fx.at(R0_TIME);
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &1, &absent),
+        fx.c().try_close(&fx.org, &id, &T0, &1, &absent),
         Err(Ok(Error::PreviousNotDrawn))
     );
     fx.draw_r0(&id);
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &1, &u32s(&fx.env, &[3])),
+        fx.c()
+            .try_close(&fx.org, &id, &T0, &1, &u32s(&fx.env, &[3])),
         Err(Ok(Error::BadDeclaration))
     );
-    fx.c().close(&fx.org, &id, &1, &absent);
+    fx.c().close(&fx.org, &id, &T0, &1, &absent);
 }
 
 #[test]
@@ -1372,32 +1477,165 @@ fn close_checks_go_in_the_order_of_the_table() {
     let id = fx.open_and_seal(&fx.setup(), &fx.args());
     let absent = u32s(&fx.env, &[7]);
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &2, &absent),
+        fx.c().try_close(&fx.stranger, &id, &T0, &2, &absent),
         Err(Ok(Error::NotOperator))
     );
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &2, &absent),
+        fx.c().try_close(&fx.org, &id, &T0, &2, &absent),
         Err(Ok(Error::WrongBatch))
     );
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &1, &absent),
+        fx.c().try_close(&fx.org, &id, &T0, &1, &absent),
         Err(Ok(Error::PreviousRoundPending))
     );
     fx.at(R0_TIME);
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &1, &absent),
+        fx.c().try_close(&fx.org, &id, &T0, &1, &absent),
         Err(Ok(Error::PreviousNotDrawn))
     );
     fx.draw_r0(&id);
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &1, &absent),
+        fx.c().try_close(&fx.org, &id, &T0, &1, &absent),
         Err(Ok(Error::BadDeclaration))
     );
-    fx.c().close(&fx.org, &id, &1, &u32s(&fx.env, &[0]));
+    fx.c().close(&fx.org, &id, &T0, &1, &u32s(&fx.env, &[0]));
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &1, &absent),
+        fx.c().try_close(&fx.org, &id, &T0, &1, &absent),
         Err(Ok(Error::EventClosed))
     );
+}
+
+/// El cierre es de una apertura (§5.5). El que se firmó para la primera no cierra la segunda de la
+/// misma clave, y con una hora equivocada no cambia nada. Responde `NotFound`, antes que cualquier
+/// otra comprobación.
+#[test]
+fn a_close_belongs_to_its_opening() {
+    let fx = Fx::new();
+    let mut s = fx.setup();
+    s.tail_days = 1;
+    let mut a = fx.args();
+    a.alternates = 1;
+    let id = fx.open_and_seal(&s, &a);
+    fx.draw_r0(&id);
+    let ttl = fx.env.as_contract(&fx.contract, || {
+        let st = fx.env.storage().temporary();
+        st.get_ttl(&DataKey::Event(id.clone()))
+    });
+    let seq = fx.env.ledger().sequence();
+    fx.env.ledger().set_sequence_number(seq + ttl + 1);
+    let second = s.ends_at + 2 * 86_400;
+    fx.env.ledger().set_timestamp(second);
+
+    // La segunda apertura, con una tanda también, y su número ya nacido.
+    let mut s = fx.setup();
+    s.ends_at = second + 3_600;
+    let receipt = fx.c().open(&fx.org, &fx.key, &s, &None, &(second + 240));
+    assert_eq!((receipt.id, receipt.opened_at), (id.clone(), second));
+    fx.c().seal(&fx.org, &id, &1, &fx.args());
+    let before = state(&fx.env, &fx.contract);
+    // El cierre viejo dice la misma cantidad de tandas y una ausencia: lo frena su hora.
+    let absent = u32s(&fx.env, &[0]);
+    let none = Vec::new(&fx.env);
+    for wrong in [T0, second - 1, second + 1, 0, u64::MAX] {
+        for (by, batches, absent) in [
+            (&fx.org, 1, &absent),
+            (&fx.org, 1, &none),
+            (&fx.stranger, 9, &absent),
+        ] {
+            assert_eq!(
+                fx.c().try_close(by, &id, &wrong, &batches, absent),
+                Err(Ok(Error::NotFound))
+            );
+        }
+    }
+    assert_eq!(state(&fx.env, &fx.contract), before);
+    assert_eq!(fx.c().get_event(&id).unwrap().opened_at, second);
+    fx.c().close(&fx.org, &id, &second, &1, &none);
+    // Cerrado, el de la otra apertura sigue sin encontrarlo.
+    assert_eq!(
+        fx.c().try_close(&fx.org, &id, &T0, &1, &none),
+        Err(Ok(Error::NotFound))
+    );
+}
+
+/// `get_batch` no devuelve una tanda que no es del evento que hay: la 0, una de más, o una vieja
+/// de otra apertura de la misma clave que alguien estiró.
+#[test]
+fn get_batch_only_answers_for_the_event_that_is_there() {
+    let fx = Fx::new();
+    assert!(fx.c().get_batch(&fx.id(), &1).is_none());
+    let mut s = fx.setup();
+    s.tail_days = 1;
+    let id = fx.open_and_seal(&s, &fx.args());
+    assert!(fx.c().get_batch(&id, &0).is_none());
+    assert!(fx.c().get_batch(&id, &2).is_none());
+    assert_eq!(fx.c().get_batch(&id, &1).unwrap().round, R0);
+    let left = fx.env.as_contract(&fx.contract, || {
+        let st = fx.env.storage().temporary();
+        let max = fx.env.storage().max_ttl();
+        st.extend_ttl(&DataKey::Batch(id.clone(), 1), max, max);
+        st.get_ttl(&DataKey::Event(id.clone()))
+    });
+    let seq = fx.env.ledger().sequence();
+    fx.env.ledger().set_sequence_number(seq + left + 1);
+    fx.env.ledger().set_timestamp(s.ends_at + 2 * 86_400);
+    // La tanda vieja sigue en el estado, y sin su evento no se devuelve.
+    let there = fx.env.as_contract(&fx.contract, || {
+        let st = fx.env.storage().temporary();
+        st.has(&DataKey::Batch(id.clone(), 1))
+    });
+    assert!(there);
+    assert!(fx.c().get_batch(&id, &1).is_none());
+    // Tampoco con otro evento abierto con la misma clave.
+    assert_eq!(fx.open(&fx.setup()), id);
+    assert!(fx.c().get_batch(&id, &1).is_none());
+}
+
+/// Una tanda vieja que ya venció no corta el sello siguiente: `keep_alive` estira las que quedan.
+#[test]
+fn a_seal_goes_on_without_an_old_batch() {
+    let fx = Fx::new();
+    let id = fx.open_and_seal(&fx.setup(), &fx.args());
+    fx.draw_r0(&id);
+    let mut a = fx.args_next();
+    a.when = When::At(R1);
+    fx.c().seal(&fx.org, &id, &2, &a);
+    fx.env.as_contract(&fx.contract, || {
+        let st = fx.env.storage().temporary();
+        st.remove(&DataKey::Batch(id.clone(), 1));
+    });
+    fx.at(R1_TIME);
+    let mut a = fx.args_next();
+    a.prev_signature = Some(beacon_signature(&fx.env, R1));
+    fx.c().seal(&fx.org, &id, &3, &a);
+    assert!(fx.c().get_batch(&id, &1).is_none());
+    assert_eq!(fx.c().get_event(&id).unwrap().batches, 3);
+    // Las que quedan viven lo que prometió este sello: hasta el plazo más la cola.
+    let promised = ledgers_for(12 * 3_600 + 7 * 86_400 - (R1_TIME - T0), 3_110_400);
+    fx.env.as_contract(&fx.contract, || {
+        let st = fx.env.storage().temporary();
+        for b in 2..=3 {
+            assert!(st.get_ttl(&DataKey::Batch(id.clone(), b)) >= promised);
+        }
+    });
+}
+
+/// `close` no lleva hora límite: un pedido viejo que llega tarde dice cuántas tandas había cuando
+/// se firmó, y falla si después se selló otra (§5.5).
+#[test]
+fn an_old_close_does_not_close_an_event_that_went_on() {
+    let fx = Fx::new();
+    let id = fx.open_and_seal(&fx.setup(), &fx.args());
+    fx.draw_r0(&id);
+    let absent = u32s(&fx.env, &[0]);
+    fx.c().seal(&fx.org, &id, &2, &fx.args_next());
+    for old in [&absent, &Vec::new(&fx.env)] {
+        assert_eq!(
+            fx.c().try_close(&fx.org, &id, &T0, &1, old),
+            Err(Ok(Error::WrongBatch))
+        );
+    }
+    assert!(!fx.c().get_event(&id).unwrap().closed);
 }
 
 // ------------------------------------------------------------------ autorizaciones
@@ -1425,7 +1663,7 @@ fn each_call_asks_the_right_authorization() {
     );
     fx.draw_r0(&id);
     assert!(fx.env.auths().is_empty());
-    fx.c().close(&fx.org, &id, &1, &Vec::new(&fx.env));
+    fx.c().close(&fx.org, &id, &T0, &1, &Vec::new(&fx.env));
     assert_eq!(
         auth_fn(&fx.env, 0),
         (fx.org.clone(), symbol_short!("close"))
@@ -1451,7 +1689,7 @@ fn without_the_signature_of_the_operator_nothing_is_sealed() {
     let r = fx
         .c()
         .set_auths(&[])
-        .try_close(&fx.org, &id, &0, &Vec::new(&fx.env));
+        .try_close(&fx.org, &id, &T0, &0, &Vec::new(&fx.env));
     assert!(matches!(r, Err(Err(_))), "{r:?}");
     assert!(!fx.c().get_event(&id).unwrap().closed);
 }
@@ -1487,12 +1725,12 @@ fn each_call_publishes_its_notice() {
     a.prev_signature = Some(beacon_signature(&fx.env, R0));
     fx.c().seal(&fx.org, &id, &2, &a);
     assert_eq!(topics(&fx.env), ["drawn", "sealed"]);
-    fx.c().close(&fx.org, &id, &2, &Vec::new(&fx.env));
+    fx.c().close(&fx.org, &id, &T0, &2, &Vec::new(&fx.env));
     assert_eq!(topics(&fx.env), ["closed"]);
 }
 
 /// El aviso de apertura y el estado cuentan lo mismo: con `max_batches = 0` los dos dicen 64, y
-/// un tercero que los cruza campo a campo no da rojo en un evento que vale (§13.2, paso 8).
+/// un tercero que los cruza campo a campo no da rojo en un evento que vale (§13.2, paso 9).
 #[test]
 fn the_opened_notice_says_what_the_state_says() {
     use soroban_sdk::Event as _;
@@ -1507,6 +1745,7 @@ fn the_opened_notice_says_what_the_state_says() {
         id: id.clone(),
         organizer: fx.org.clone(),
         room: FIRST_ROOM,
+        opened_at: T0,
         devices: e.devices,
         flags: e.flags,
         max_batches: e.max_batches,
@@ -1581,6 +1820,16 @@ fn extend_never_passes_the_network_maximum() {
         .env
         .as_contract(&fx.contract, || fx.env.storage().max_ttl());
     assert_eq!(ttl, max);
+    // Con bloques de 5 segundos el umbral son 120 días de verdad, no 60: por debajo, al máximo.
+    let seq = fx.env.ledger().sequence();
+    for (left, after) in [(2_073_601, 2_073_601), (2_073_600, max)] {
+        fx.env.ledger().set_sequence_number(seq + max - left);
+        fx.c().extend();
+        let ttl = fx
+            .env
+            .as_contract(&fx.contract, || fx.env.storage().instance().get_ttl());
+        assert_eq!(ttl, after, "a {left} bloques del final");
+    }
 }
 
 #[test]
@@ -1636,8 +1885,9 @@ fn the_lifetime_never_passes_the_network_maximum() {
     assert_eq!(ledgers_for(5, 100), 2);
     assert_eq!(ledgers_for(6, 100), 3);
     assert_eq!(ledgers_for(u64::MAX, 3_110_399), 3_110_399);
-    // El evento más largo: 30 días de plazo, una ronda escrita 30 días después y 30 de cola.
-    assert_eq!(ledgers_for(90 * 86_400, 3_110_399), 3_110_399);
+    // Lo más largo que se puede pedir, 45 días de plazo o de ronda y 30 de cola, entra entero.
+    assert_eq!(MAX_LEAD + 30 * 86_400, 75 * 86_400);
+    assert_eq!(ledgers_for(75 * 86_400, 3_110_399), 2_592_000);
 }
 
 #[test]
@@ -1680,7 +1930,8 @@ fn a_durable_key_is_never_used_again() {
     fx.env.ledger().set_sequence_number(seq + max + 10);
     fx.env.ledger().set_timestamp(s.ends_at + 400 * 86_400);
     assert!(fx.c().get_event(&id).is_none());
-    let s2 = fx.setup();
+    let mut s2 = fx.setup();
+    s2.flags = DURABLE_KEY;
     assert_eq!(
         fx.c()
             .try_open(&fx.org, &fx.key, &s2, &None, &(fx.now() + 240)),
@@ -1688,6 +1939,40 @@ fn a_durable_key_is_never_used_again() {
     );
     // Y se puede leer: la clave ya se usó.
     assert!(fx.c().durable_key_used(&id));
+    // Sin la bandera, la misma clave es otro evento, con otro número.
+    assert_eq!(fx.open(&fx.setup()), fx.id());
+    assert_ne!(fx.id(), id);
+}
+
+/// Un número durable nace siempre con su marca. Quien gasta la clave sin la bandera, mira el
+/// resultado, espera a que el evento venza y la vuelve a abrir con ella, recibe otro número: no
+/// puede hacer pasar la segunda vez por la primera (§5.1).
+#[test]
+fn a_durable_number_is_never_born_without_its_mark() {
+    let fx = Fx::new();
+    let mut s = fx.setup();
+    s.tail_days = 1;
+    let common = fx.open_and_seal(&s, &fx.args());
+    assert_eq!(common, fx.id());
+    assert!(!fx.c().durable_key_used(&fx.durable_id()));
+    let seq = fx.env.ledger().sequence();
+    let max = fx.env.ledger().get().max_entry_ttl;
+    fx.env.ledger().set_sequence_number(seq + max + 10);
+    fx.env.ledger().set_timestamp(s.ends_at + 2 * 86_400);
+    let mut again = fx.setup();
+    again.flags = DURABLE_KEY;
+    let durable = fx.open(&again);
+    assert_eq!(durable, fx.durable_id());
+    assert_ne!(durable, common);
+    assert!(fx.c().durable_key_used(&durable));
+    assert!(fx.c().get_event(&common).is_none());
+    // Y al revés: con el durable vivo, la misma clave sin la bandera abre el común.
+    assert_eq!(fx.open(&fx.setup()), common);
+    assert_eq!(
+        fx.c()
+            .try_open(&fx.org, &fx.key, &again, &None, &(fx.now() + 240)),
+        Err(Ok(Error::EventExists))
+    );
 }
 
 /// La lectura de la marca: sin la bandera no queda ninguna, con ella sí, y una apertura que
@@ -1695,7 +1980,7 @@ fn a_durable_key_is_never_used_again() {
 #[test]
 fn durable_key_used_reads_the_mark() {
     let fx = Fx::new();
-    let id = fx.id();
+    let id = fx.durable_id();
     assert!(!fx.c().durable_key_used(&id));
     let mut s = fx.setup();
     s.flags = DURABLE_KEY;
@@ -1709,6 +1994,8 @@ fn durable_key_used_reads_the_mark() {
     s.tail_days = 1;
     fx.open(&s);
     assert!(fx.c().durable_key_used(&id));
+    // El número común de esa misma clave no tiene marca, tampoco si se abre.
+    assert!(!fx.c().durable_key_used(&fx.id()));
     // Otra clave de la misma cuenta, sin la bandera: no deja marca.
     let other = BytesN::from_array(&fx.env, &[0x22; 32]);
     let r = fx
@@ -1774,15 +2061,16 @@ fn hours_next_to_the_largest_u64_never_panic() {
     let none = Vec::new(&fx.env);
     // Cerrar con ausencias espera el número, que no nace nunca.
     assert_eq!(
-        fx.c().try_close(&fx.org, &id, &1, &u32s(&fx.env, &[0])),
+        fx.c()
+            .try_close(&fx.org, &id, &near, &1, &u32s(&fx.env, &[0])),
         Err(Ok(Error::PreviousRoundPending))
     );
     // El plazo es el mayor u64, así que nadie de afuera cierra.
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &1, &none),
+        fx.c().try_close(&fx.stranger, &id, &near, &1, &none),
         Err(Ok(Error::NotOperator))
     );
-    fx.c().close(&fx.org, &id, &1, &none);
+    fx.c().close(&fx.org, &id, &near, &1, &none);
 }
 
 /// La espera del cierre se cuenta sin tope: con el número de la última tanda por nacer después
@@ -1801,7 +2089,8 @@ fn close_grace_is_counted_without_a_cap() {
     fx.c().seal(&fx.org, &id, &1, &a);
     fx.at(u64::MAX);
     assert_eq!(
-        fx.c().try_close(&fx.stranger, &id, &1, &Vec::new(&fx.env)),
+        fx.c()
+            .try_close(&fx.stranger, &id, &near, &1, &Vec::new(&fx.env)),
         Err(Ok(Error::NotOperator))
     );
 }

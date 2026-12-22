@@ -108,7 +108,7 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 | Organizer guide | Live | [tinkazo.app/sorteo-para-meetup.html](https://tinkazo.app/sorteo-para-meetup.html), in Spanish and English, with printable cards for the tables ([docs/kit-organizador.md](docs/kit-organizador.md)) |
 | Seven animated reveals | Live | Deterministic: the same round tells the same story on any device, in 3D (six of the seven, where the device can take it) or in 2D |
 | Protocol v2 | Specified | [docs/protocolo.md](docs/protocolo.md) ([in English](docs/protocol.en.md)) and shared vectors that both implementations must pass |
-| Protocol v3 | Specified, contract not built yet | Events with batches of draws on demand: [docs/protocolo-v3.md](docs/protocolo-v3.md) (in Spanish), shared vectors in [docs/vectors-v3.json](docs/vectors-v3.json) and a TypeScript reference. Everything sealed with v2 is still checked with v2 |
+| Protocol v3 | Contract built and tested, not deployed yet | Events with batches of draws on demand: [docs/protocolo-v3.md](docs/protocolo-v3.md) (in Spanish), shared vectors in [docs/vectors-v3.json](docs/vectors-v3.json), a TypeScript reference and the contract in `contracts/raffle-v3`. Everything sealed with v2 is still checked with v2 |
 | Quality gates | Tests in CI, auditors before review | CI runs more than 25,000 tests for the site, its services and its tools, plus 26 contract tests, one of them with a real quicknet round. The 27 auditors in [`scripts/`](scripts) (below) check the site and its games |
 
 Tested with a thousand participants (September 22, with the previous engine): the draw ran at 60 frames per second and anchored the same way. Today's reveals are built for up to 200 names on screen.

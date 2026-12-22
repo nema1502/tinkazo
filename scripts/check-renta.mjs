@@ -100,7 +100,7 @@ async function revisar(red, despliegue, umbralDias, prendida) {
     const e = (r.entries ?? []).find((x) => x.key === k);
     if (!e) return null;
     const v = vigilados[i];
-    return { vivaHasta: e.liveUntilLedgerSeq ?? 0, ...(v.tipo === "instancia" && v.de === "sorteo" ? { ejecutable: ejecutableDe(e.xdr) } : {}) };
+    return { vivaHasta: e.liveUntilLedgerSeq ?? 0, ...(v.tipo === "instancia" && v.de !== "passkey" ? { ejecutable: ejecutableDe(e.xdr) } : {}) };
   });
   const { filas, alarma } = juzgarVigilados({ vigilados, porClave, ultimo, umbralDias, llavePrendida: prendida });
   for (const f of filas) {

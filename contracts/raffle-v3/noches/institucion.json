@@ -1,0 +1,19 @@
+[
+  {
+   "name": "institucion",
+   "list": [[1,120]],
+   "steps": [
+   {"expect":{"ok":true,"room":171},"open":{"devices":["GCXSAAI4C7RL24GURUWHNRBZB7BINKSVK6XVMTCOM76KNLFE6DNIYK4A"],"ends_at":1793865273,"flags":3,"key":"a307558cfa24049eab811b4f020729afddccafd5a8f8a12108699e28df7a9f0d","list_lock":{"count":120,"hash":"76ac0c30cd4430afd069c0bc14ecc265686ebf63f6eb9dcf21093ef32f1e1a54"},"max_batches":1,"meta":"Noche de sorteos","not_before":1793782473,"organizer":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","tail_days":30,"terms":"0000000000000000000000000000000000000000000000000000000000000000","time":1793004873,"valid_until":1793005113}},
+   {"expect":{"code":17,"error":"OutsideWindow"},"seal":{"absent":[],"add_count":120,"add_hash":"76ac0c30cd4430afd069c0bc14ecc265686ebf63f6eb9dcf21093ef32f1e1a54","alternates":10,"batch":1,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","meta":"","pool":"remaining","prizes":5,"program":"6660f540b82b8c037d72ebd45e8e07fe6695b531de19a658c5b6b3cb02571d86","retire":[],"time":1793004873,"valid_until":1793005113,"when":{"at":33688503}}},
+   {"expect":{"code":18,"error":"ListMismatch"},"seal":{"absent":[],"add_count":119,"add_hash":"056e9873c04fc2692e58a339a0b35167a676f6344ac1f4d7c02b0de498ad117d","alternates":10,"batch":1,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","meta":"","pool":"remaining","prizes":5,"program":"6660f540b82b8c037d72ebd45e8e07fe6695b531de19a658c5b6b3cb02571d86","retire":[],"time":1793782473,"valid_until":1793782713,"when":{"at":33688503}}},
+   {"expect":{"commitment":"76ac0c30cd4430afd069c0bc14ecc265686ebf63f6eb9dcf21093ef32f1e1a54","count":120,"eligible":120,"ok":true,"round":33688503},"seal":{"absent":[],"add_count":120,"add_hash":"76ac0c30cd4430afd069c0bc14ecc265686ebf63f6eb9dcf21093ef32f1e1a54","alternates":10,"batch":1,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","meta":"","pool":"remaining","prizes":5,"program":"6660f540b82b8c037d72ebd45e8e07fe6695b531de19a658c5b6b3cb02571d86","retire":[],"time":1793782473,"valid_until":1793782713,"when":{"at":33688503}}},
+   {"draw":{"batch":1,"round":33688503,"time":1793868872},"expect":{"code":7,"error":"RoundNotReady"}},
+   {"draw":{"batch":1,"round":33688503,"time":1793868873},"expect":{"ok":true,"selected":[31,13,73,10,44,19,117,38,43,94,6,40,16,55,79]}},
+   {"expect":{"code":22,"error":"LimitExceeded"},"seal":{"absent":[],"add_count":0,"add_hash":"0000000000000000000000000000000000000000000000000000000000000000","alternates":0,"batch":2,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","meta":"","pool":"remaining","prizes":1,"program":"16fb8d1b71a2191ac655c56f7ce751024258e41d6565702a89d89b87e5cd48c5","retire":[],"time":1793868873,"valid_until":1793869113,"when":{"now":30}}},
+   {"close":{"absent":[1,4],"batches":1,"by":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","time":1794128073},"expect":{"ok":true}},
+   {"expect":{"code":10,"error":"EventExists"},"open":{"devices":["GCXSAAI4C7RL24GURUWHNRBZB7BINKSVK6XVMTCOM76KNLFE6DNIYK4A"],"ends_at":1794171273,"flags":0,"key":"a307558cfa24049eab811b4f020729afddccafd5a8f8a12108699e28df7a9f0d","list_lock":null,"max_batches":0,"meta":"Noche de sorteos","not_before":0,"organizer":"GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY","tail_days":7,"terms":"0000000000000000000000000000000000000000000000000000000000000000","time":1794128073,"valid_until":1794128313}}
+   ],
+   "notices": ["opened","sealed:1","drawn:1","closed"],
+   "final": {"batches":[{"batch":1,"owners":[31,19,73,10,117],"used":[31,13,73,10,44,19,117]}],"closed":true,"retired":[],"won":[10,13,19,31,44,73,117]}
+  }
+]

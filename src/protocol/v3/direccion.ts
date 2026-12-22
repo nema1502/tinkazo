@@ -1,9 +1,10 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils.js";
-import { TAG_EVENT } from "./constantes";
+import { TAG_DURABLE, TAG_EVENT, assertHash } from "./constantes";
 
 /**
- * El número del evento (docs/protocolo-v3.md §5.1): `SHA-256("tinkazo-v3/evento" ‖ XDR(organizadora) ‖ clave)`.
+ * El número del evento (docs/protocolo-v3.md §5.1): `SHA-256(etiqueta ‖ XDR(organizadora) ‖ clave)`. La etiqueta es
+ * `tinkazo-v3/durable` si se abre con la clave durable, y `tinkazo-v3/evento` si no.
  *
  * `XDR(organizadora)` es la dirección como valor de contrato (`ScVal` de tipo `Address`), que es lo que da
  * `Address::to_xdr` en el contrato: 4 bytes con el tipo de valor (18), 4 con el tipo de dirección (0 cuenta, 1 contrato) y,
@@ -79,9 +80,11 @@ export function addressScValXdr(address: string): Uint8Array {
   return concatBytes(be32(SCV_ADDRESS), be32(1), raw);
 }
 
-/** El número del evento, en hexadecimal. La clave son 32 bytes en hexadecimal. */
-export function eventId(organizer: string, keyHex: string): string {
-  const key = hexToBytes(keyHex);
-  if (key.length !== 32) throw new RangeError("la clave tiene 32 bytes");
-  return bytesToHex(sha256(concatBytes(new TextEncoder().encode(TAG_EVENT), addressScValXdr(organizer), key)));
+/**
+ * El número del evento, en hexadecimal. La clave son 32 bytes en hexadecimal, en minúsculas. `durable` dice si se abre con
+ * `DURABLE_KEY`: al comprobar un recibo sale de las banderas del sobre de apertura, nunca de lo que diga el recibo.
+ */
+export function eventId(organizer: string, keyHex: string, durable: boolean): string {
+  assertHash(keyHex, "la clave");
+  return bytesToHex(sha256(concatBytes(new TextEncoder().encode(durable ? TAG_DURABLE : TAG_EVENT), addressScValXdr(organizer), hexToBytes(keyHex))));
 }

@@ -9,6 +9,7 @@ export * from "./lista";
 export * from "./seleccion";
 export * from "./ausencias";
 export * from "./evento";
+export * from "./contrato";
 export * from "./participaciones";
 export * from "./firma";
 export * from "./avisos";

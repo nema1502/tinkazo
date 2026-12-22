@@ -141,6 +141,28 @@ export function filaDePruebas(nombre, { codigo, porTiempo, ms, tope = TOPE_DE_PR
   return ["mal", nombre, `salió con ${codigo} en ${duro}${error ? `: ${error}` : ""}`];
 }
 
+/** La carpeta del contrato v3, con su propio espacio de trabajo y su Cargo.lock. */
+export const CARPETA_DEL_V3 = "contracts/raffle-v3";
+
+/**
+ * Las filas del contrato v3: que se arme y que pasen sus pruebas, en ese orden, porque las pruebas leen el .wasm para medir
+ * el peor caso. `correr(orden, args)` corre una orden en su carpeta, como `correrConTope`. El v3 va con el kit 30, que pide
+ * stellar-cli 30 o más nuevo. Sin `stellar` o sin `cargo` en la máquina es «ojo», como con el v2. Si no se arma, las pruebas no se corren:
+ * medirían un .wasm viejo.
+ */
+export async function filasDelV3(correr) {
+  const ARMA = "el contrato v3 se arma";
+  const PASAN = "los tests del contrato v3 pasan";
+  const falta = (r) => r.codigo === null && /ENOENT/.test(r.error);
+  const armado = await correr("stellar", ["contract", "build", "--locked"]);
+  if (falta(armado)) return [["ojo", ARMA, "no encontré stellar en esta máquina"], ["ojo", PASAN, "no se corrieron: hace falta el .wasm"]];
+  const filas = [filaDePruebas(ARMA, armado)];
+  if (filas[0][0] !== "ok") return [...filas, ["ojo", PASAN, "no se corrieron: el contrato no se armó"]];
+  const pruebas = await correr("cargo", ["test", "--locked", "--quiet"]);
+  if (falta(pruebas)) return [...filas, ["ojo", PASAN, "no encontré cargo en esta máquina"]];
+  return [...filas, filaDePruebas(PASAN, pruebas)];
+}
+
 /** La frase con que se presenta cada red de Stellar, y cómo se la nombra en el informe. */
 const REDES = [
   ["Public Global Stellar Network ; September 2015", "la red principal"],

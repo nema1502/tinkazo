@@ -1,0 +1,421 @@
+[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+[1m[92m     Running[0m unittests src/lib.rs (target/debug/deps/tinkazo_raffle_v3-5a27ebad09e5ccbe)
+
+running 143 tests
+test test::a_durable_key_is_never_used_again ... ok
+test test::a_durable_number_is_never_born_without_its_mark ... ok
+test test::an_expired_event_is_gone_and_its_key_can_be_opened_again ... ok
+test test::anyone_extends_the_instance_and_the_code ... ok
+test test::close_1_not_found ... ok
+test test::close_2_event_closed ... ok
+test test::close_3_a_stranger_closes_after_the_grace_even_if_the_number_never_came ... ok
+test test::a_close_belongs_to_its_opening ... ok
+test test::an_old_close_does_not_close_an_event_that_went_on ... ok
+test test::close_3_operator_until_ends_at_then_anyone ... ok
+test test::close_4_wrong_batch ... ok
+test test::a_seal_goes_on_without_an_old_batch ... FAILED
+test test::close_5_absences_only_from_operators_with_batches ... ok
+test test::close_7_8_9_absences_of_the_last_batch ... ok
+test test::close_checks_go_in_the_order_of_the_table ... ok
+test test::close_grace_is_counted_without_a_cap ... ok
+test test::close_happy_path ... ok
+test test::close_3_a_stranger_waits_half_an_hour_after_the_last_round ... ok
+test test::draw_1_not_found ... ok
+test test::draw_3_round_not_ready ... ok
+test test::draw_2_already_drawn ... ok
+test test::draw_4_invalid_signature ... ok
+test test::draw_checks_go_in_the_order_of_the_table ... ok
+test test::draw_happy_path_matches_v2_and_needs_no_authorization ... ok
+test test::durable_key_used_reads_the_mark ... ok
+test test::draw_works_after_close ... ok
+test test::close_when_only_the_event_outlived_its_last_batch ... ok
+test test::each_call_asks_the_right_authorization ... ok
+test test::extend_never_passes_the_network_maximum ... ok
+test test::each_call_publishes_its_notice ... ok
+test test::get_batch_only_answers_for_the_event_that_is_there ... ok
+test test::lines_pack_union_and_contains ... ok
+test test::open_10_list_lock_needs_two ... ok
+test test::hours_next_to_the_largest_u64_never_panic ... ok
+test test::open_1_event_exists ... ok
+test test::every_entry_of_the_event_lives_until_the_last_round_plus_tail_days ... ok
+test test::open_4_devices ... ok
+test test::open_2_3_request_expired_and_deadline_cap ... ok
+test test::open_6_max_batches ... ok
+test test::open_5_flags ... ok
+test test::open_7_tail_days ... ok
+test test::open_8_window ... ok
+test test::open_9_meta_counts_bytes ... ok
+test test::open_checks_go_in_the_order_of_the_table ... ok
+test test::p_is_twice_the_sign_threshold_plus_one ... ok
+test test::open_happy_path_stores_the_event_and_takes_the_room ... ok
+test test::round_time_never_overflows ... ok
+test test::round_at_and_round_time_read_like_v2 ... ok
+test test::everyone_round_brings_back_winners_but_never_the_retired ... ok
+test test::open_with_first_seals_batch_one_in_the_same_call ... ok
+test test::seal_10_a_failing_seal_does_not_keep_the_previous_draw ... ok
+test test::seal_10_signature_is_ignored_when_the_previous_is_drawn ... ok
+test test::seal_11_meta_counts_bytes ... ok
+test test::seal_12_first_batch_list ... ok
+test test::seal_10_previous_not_drawn_or_its_signature ... ok
+test test::seal_14_declarations ... ok
+test test::seal_15_bad_winner_count ... ok
+test test::seal_14_retire_again_is_bad ... ok
+test test::seal_14_more_than_1024_retires_are_a_bad_declaration ... ok
+test test::seal_16_everyone_needs_its_flag_and_prizes_need_a_program ... ok
+test test::seal_19_on_demand_before_genesis_is_bad_arguments ... ok
+test test::seal_13_later_batches_list ... ok
+test test::seal_1_not_found ... ok
+test test::seal_2_event_closed ... ok
+test test::seal_19_round ... FAILED
+test test::seal_18_not_enough_eligible ... ok
+test test::seal_3_not_operator_and_devices_can_seal ... ok
+test test::seal_4_wrong_batch ... ok
+test test::seal_17_limit_out ... ok
+test test::seal_6_7_request_expired_and_deadline_cap ... ok
+test test::seal_8_outside_window ... ok
+test test::seal_5_max_batches ... ok
+test test::seal_checks_go_in_the_order_of_the_table ... ok
+test test::seal_happy_path_returns_the_on_demand_round ... ok
+test test::the_lifetime_never_passes_the_network_maximum ... ok
+test test::the_opened_notice_says_what_the_state_says ... ok
+test test::the_binary_search_gives_the_line_of_section_7_2 ... ok
+test test::the_last_batch_can_expire_before_its_event_by_itself ... ok
+test test::without_the_signature_of_the_operator_nothing_is_sealed ... ok
+test test::seal_9_previous_round_pending ... ok
+test test_binary::the_published_interface_is_the_one_of_the_document ... ok
+test test_binary::the_wasm_exports_only_its_functions_and_cannot_change_itself ... ok
+test test_auth::requests_with_missing_or_unknown_fields ... ok
+test test_cost::peor_caso_de_la_cuenta_con_1024_afuera ... ok
+test test_mutantes::a_batch_that_outlived_its_event_is_not_drawn_in_the_new_one ... ok
+test test_mutantes::a_coordinate_goes_up_to_p_minus_one ... ok
+test test_mutantes::a_round_on_demand_at_the_genesis_second ... ok
+test test_azar::the_contract_does_what_the_reference_does_with_events_at_random ... FAILED
+test test_mutantes::an_event_without_batches_lives_its_whole_life ... ok
+test test_mutantes::closing_an_event_that_does_not_exist_is_not_found ... ok
+test test_mutantes::lines_past_65535_come_back_the_same ... ok
+test test_mutantes::an_event_without_batches_says_nobody ... ok
+test test_mutantes::repeated_retirements_are_searched_in_the_longest_list ... ok
+test test_mutantes::the_absence_right_after_300_prizes_is_rejected ... ok
+test test_mutantes::the_lifetime_next_to_the_largest_u64_does_not_wrap ... ok
+test test_mutantes::retirements_of_two_batches_add_up_to_the_limit ... ok
+test test_mutantes::the_room_counter_never_goes_back_to_zero ... ok
+test test_mutantes::the_mark_of_a_prize_without_owner_is_not_an_absence ... ok
+test test_mutantes::the_sign_flag_starts_after_half_of_p ... ok
+test test_mutantes::when_two_steps_fail_the_first_one_answers ... ok
+test test_mutantes::without_its_last_batch_the_event_answers_not_found ... ok
+test test_mutantes::the_seal_of_batch_three_records_batch_two ... ok
+test test_noches::alguien_con_tres_participaciones ... ok
+test test_noches::corregir_el_nombre_de_quien_ya_gano_la_deja_salir_otra_vez ... ok
+test test_noches::la_noche_que_sale_mal ... ok
+test test_noches::el_evento_mas_grande ... ok
+test test_noches::los_suplentes_se_acaban ... ok
+test test_noches::otra_vuelta_con_todos_al_final ... ok
+test test_noches::se_corta_el_internet ... ok
+test test_noches::se_cuelga_la_compu_y_sigue_el_celular ... ok
+test test_noches::un_nombre_mal_escrito_alguien_repetido_y_alguien_que_pide_salir ... ok
+test test_noches::un_orden_de_turnos_de_40_y_uno_de_300 ... ok
+test test_noches::las_noches_con_el_contrato_compilado ... FAILED
+test test_noches::un_programa_que_pide_un_sorteo_por_dia ... FAILED
+test test_noches::una_charla_de_69_personas ... ok
+test test_noches::una_feria_de_2_000_personas ... ok
+test test_parejo::el_sesgo_del_modulo ... ok
+test test_parejo::la_estadistica_da_lo_de_las_tablas ... ok
+test test_noches::una_institucion_con_todo_anunciado ... FAILED
+test test_parejo::parejo_corta ... ok
+test test_parejo::parejo_larga ... ignored, tarda varios minutos: se corre a pedido y optimizada
+test test_parejo::quien_esta_afuera_no_corre_a_nadie_de_lugar ... ok
+test test_parejo::parejo_corta_encuentra_los_defectos ... ok
+test test_vectors::a_single_batch_with_nobody_out_chooses_what_v2_chooses ... ok
+test test_vectors::absences ... ok
+test test_vectors::bad_signatures_fail_as_section_10_says ... ok
+test test_auth::signed_calls_pass_only_as_they_were_signed ... ok
+test test_vectors::commitment_chain ... ok
+test test_vectors::constants_and_errors_are_the_ones_of_the_document ... ok
+test test_vectors::contracts_with_several_openings ... ok
+test test_vectors::eligible_select ... ok
+test test_vectors::encoding_of_the_arguments ... ok
+test test_vectors::event_id ... ok
+test test_vectors::beacons_are_real_quicknet_signatures ... ok
+test test_vectors::every_error_of_the_table_appears_in_the_events ... ok
+test test_vectors::full_order_of_section_7_3 ... ok
+test test_vectors::meta_bytes ... ok
+test test_vectors::on_demand_round ... ok
+test test_vectors::reads ... ok
+test test_vectors::events_step_by_step ... ok
+test test_vectors::the_wasm_does_what_the_native_contract_does_in_every_event ... ok
+test test_cost::peor_caso ... ok
+test test_rules::random_nights_keep_every_rule_in_the_wasm ... ok
+
+failures:
+
+---- test::a_seal_goes_on_without_an_old_batch stdout ----
+
+thread 'test::a_seal_goes_on_without_an_old_batch' (3126) panicked at src/test.rs:1609:13:
+assertion `left == right` failed
+  left: 259187
+ right: 259198
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- test::seal_19_round stdout ----
+
+thread 'test::seal_19_round' (3187) panicked at src/test.rs:878:9:
+assertion `left == right` failed: At(33118978)
+  left: Ok(Ok(33118978))
+ right: Err(Ok(RoundTooFar))
+
+---- test_azar::the_contract_does_what_the_reference_does_with_events_at_random stdout ----
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791766786 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791766786 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791937931 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791932751 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791936702 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791936702 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791839664 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791932751 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791937931 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791788774 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791788774 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1792268288 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791839664 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791837111 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1792268288 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791896561 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791896561 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791837111 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791805373 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1793243137 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791806060 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1793243137 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791806060 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791803334 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791805373 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 4295063422 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 4295063422 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1792580853 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791803334 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791919842 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791804769 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791931810 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791919842 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791804769 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791931810 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791802795 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1793750632 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791802795 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1792580853 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1792003875 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791945745 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1692803947 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791945745 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1793750632 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1692803947 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791864136 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1792003875 y la referencia "(no está)"
+
+thread '<unnamed>' (3208) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791864136 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1793360527 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791910327 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791910327 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1793360527 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791989654 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1792016876 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791820260 y la referencia "(no está)"
+
+thread '<unnamed>' (3206) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791989654 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791820260 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791799032 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1792016876 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791799032 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791804142 y la referencia "(no está)"
+
+thread '<unnamed>' (3207) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791804142 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791805101 y la referencia "(no está)"
+
+thread '<unnamed>' (3209) panicked at src/test_azar.rs:250:9:
+avisos[0].data.opened_at: el contrato da 1791805101 y la referencia "(no está)"
+34 eventos al azar, 32 pasos comparados
+        1 draw: NotFound
+       14 open: BadArguments
+        4 open: MetaTooLong
+        8 open: RequestExpired
+        1 open: RoundTooFar
+        4 seal: NotFound
+DIFERENCIA azar-383-0, paso 0: avisos[0].data.opened_at: el contrato da 1791766786 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-4, paso 0: avisos[0].data.opened_at: el contrato da 1791839664 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-8, paso 0: avisos[0].data.opened_at: el contrato da 1791896561 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-12, paso 0: avisos[0].data.opened_at: el contrato da 1791806060 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-16, paso 2: avisos[0].data.opened_at: el contrato da 4295063422 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-20, paso 3: avisos[0].data.opened_at: el contrato da 1791931810 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-24, paso 0: avisos[0].data.opened_at: el contrato da 1792003875 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-28, paso 3: avisos[0].data.opened_at: el contrato da 1791910327 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-32, paso 0: avisos[0].data.opened_at: el contrato da 1791989654 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-1, paso 0: avisos[0].data.opened_at: el contrato da 1791932751 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-5, paso 0: avisos[0].data.opened_at: el contrato da 1792268288 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-9, paso 0: avisos[0].data.opened_at: el contrato da 1793243137 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-13, paso 1: avisos[0].data.opened_at: el contrato da 1792580853 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-17, paso 1: avisos[0].data.opened_at: el contrato da 1692803947 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-21, paso 1: avisos[0].data.opened_at: el contrato da 1793360527 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-25, paso 0: avisos[0].data.opened_at: el contrato da 1791820260 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-29, paso 0: avisos[0].data.opened_at: el contrato da 1791799032 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-33, paso 2: avisos[0].data.opened_at: el contrato da 1791804142 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-2, paso 0: avisos[0].data.opened_at: el contrato da 1791937931 y la referencia "(no está)" (queda en 1 pasos)
+DIFERENCIA azar-383-6, paso 3: avisos[0].data.opened_at: el contrato da 1791837111 y la referencia "(no está)" (queda en 1 pasos)
+33 eventos con diferencias
+
+thread 'test_azar::the_contract_does_what_the_reference_does_with_events_at_random' (3205) panicked at src/test_azar.rs:520:5:
+el contrato y la referencia no dan lo mismo: azar-383-0, paso 0: avisos[0].data.opened_at: el contrato da 1791766786 y la referencia "(no está)" (queda en 1 pasos)
+
+---- test_noches::las_noches_con_el_contrato_compilado stdout ----
+
+thread 'test_noches::las_noches_con_el_contrato_compilado' (3235) panicked at src/test_noches.rs:1288:5:
+assertion `left == right` failed
+  left: Ok(172)
+ right: Err(EventExists)
+
+---- test_noches::un_programa_que_pide_un_sorteo_por_dia stdout ----
+
+thread 'test_noches::un_programa_que_pide_un_sorteo_por_dia' (3244) panicked at src/test_noches.rs:1349:48:
+called `Result::unwrap_err()` on an `Ok` value: OpenReceipt { id: BytesN<32>(58, 146, 39, 101, 98, 9, 55, 108, 106, 57, 252, 80, 206, 183, 230, 192, 134, 89, 187, 162, 69, 27, 87, 237, 152, 56, 200, 181, 126, 236, 52, 142), opened_at: 1794752265, room: 201, round: None }
+
+---- test_noches::una_institucion_con_todo_anunciado stdout ----
+
+thread 'test_noches::una_institucion_con_todo_anunciado' (3247) panicked at src/test_noches.rs:1288:5:
+assertion `left == right` failed
+  left: Ok(172)
+ right: Err(EventExists)
+
+
+failures:
+    test::a_seal_goes_on_without_an_old_batch
+    test::seal_19_round
+    test_azar::the_contract_does_what_the_reference_does_with_events_at_random
+    test_noches::las_noches_con_el_contrato_compilado
+    test_noches::un_programa_que_pide_un_sorteo_por_dia
+    test_noches::una_institucion_con_todo_anunciado
+
+test result: FAILED. 136 passed; 6 failed; 1 ignored; 0 measured; 0 filtered out; finished in 69.31s
+
+[1m[91merror[0m: test failed, to rerun pass `--lib`

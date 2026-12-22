@@ -1,0 +1,52 @@
+[1m[92m   Compiling[0m tinkazo-raffle-v3 v0.3.0 (/home/runner/work/tinkazo/tinkazo/contracts/raffle-v3)
+[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 4.11s
+[1m[92m     Running[0m unittests src/lib.rs (target/debug/deps/tinkazo_raffle_v3-5a27ebad09e5ccbe)
+
+running 15 tests
+test test_noches::alguien_con_tres_participaciones ... ok
+test test_noches::corregir_el_nombre_de_quien_ya_gano_la_deja_salir_otra_vez ... ok
+test test_noches::la_noche_que_sale_mal ... ok
+test test_noches::los_suplentes_se_acaban ... ok
+test test_noches::otra_vuelta_con_todos_al_final ... ok
+test test_noches::las_noches_con_el_contrato_compilado ... FAILED
+test test_noches::se_corta_el_internet ... ok
+test test_noches::se_cuelga_la_compu_y_sigue_el_celular ... ok
+test test_noches::un_nombre_mal_escrito_alguien_repetido_y_alguien_que_pide_salir ... ok
+test test_noches::un_orden_de_turnos_de_40_y_uno_de_300 ... ok
+test test_noches::una_charla_de_69_personas ... ok
+test test_noches::una_institucion_con_todo_anunciado ... FAILED
+test test_noches::una_feria_de_2_000_personas ... ok
+test test_noches::un_programa_que_pide_un_sorteo_por_dia ... FAILED
+test test_noches::el_evento_mas_grande ... ok
+
+failures:
+
+---- test_noches::las_noches_con_el_contrato_compilado stdout ----
+
+thread 'test_noches::las_noches_con_el_contrato_compilado' (2675) panicked at src/test_noches.rs:716:13:
+assertion `left == right` failed: charla, "charla": paso 5
+  left: Object {"close": Object {"absent": Array [], "batches": Number(2), "by": String("GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY"), "opened_at": Number(1789568265), "time": Number(1789570845)}, "expect": Object {"ok": Bool(true)}}
+ right: Object {"close": Object {"absent": Array [], "batches": Number(2), "by": String("GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY"), "time": Number(1789570845)}, "expect": Object {"ok": Bool(true)}}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- test_noches::una_institucion_con_todo_anunciado stdout ----
+
+thread 'test_noches::una_institucion_con_todo_anunciado' (2685) panicked at src/test_noches.rs:1288:5:
+assertion `left == right` failed
+  left: Ok(172)
+ right: Err(EventExists)
+
+---- test_noches::un_programa_que_pide_un_sorteo_por_dia stdout ----
+
+thread 'test_noches::un_programa_que_pide_un_sorteo_por_dia' (2682) panicked at src/test_noches.rs:1349:48:
+called `Result::unwrap_err()` on an `Ok` value: OpenReceipt { id: BytesN<32>(58, 146, 39, 101, 98, 9, 55, 108, 106, 57, 252, 80, 206, 183, 230, 192, 134, 89, 187, 162, 69, 27, 87, 237, 152, 56, 200, 181, 126, 236, 52, 142), opened_at: 1794752265, room: 201, round: None }
+
+
+failures:
+    test_noches::las_noches_con_el_contrato_compilado
+    test_noches::un_programa_que_pide_un_sorteo_por_dia
+    test_noches::una_institucion_con_todo_anunciado
+
+test result: FAILED. 12 passed; 3 failed; 0 ignored; 0 measured; 128 filtered out; finished in 1.95s
+
+[1m[91merror[0m: test failed, to rerun pass `--lib`

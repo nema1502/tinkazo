@@ -23,8 +23,8 @@
  *                     red y no hay una cifra fija. Se compara con lo que la cuenta
  *                     puede gastar (el saldo menos su reserva mínima), con un 10 %
  *                     de margen: sin el margen sale «ojo».
- *   --sin-pruebas     no corre `cargo test` ni la suite de Vitest y los marca
- *                     «ojo». Sirve para comprobar el guion, o si las pruebas ya se
+ *   --sin-pruebas     no corre `cargo test`, ni arma y prueba el contrato v3, ni la
+ *                     suite de Vitest, y los marca «ojo». Sirve para comprobar el guion, o si las pruebas ya se
  *                     corrieron aparte ese mismo día.
  *
  * Cada corrida de pruebas tiene un tope de 15 minutos (la suite tarda unos 5 con
@@ -42,9 +42,11 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { existsSync } from "node:fs";
 import {
+  CARPETA_DEL_V3,
   TOPE_DE_PRUEBAS_MS,
   filaDeLaRed,
   filaDePruebas,
+  filasDelV3,
   huellaDe,
   leerOpciones,
   lineaDeCosto,
@@ -111,6 +113,7 @@ function sumar(filas) {
 
 if (sinPruebas) {
   note("los tests del contrato pasan", "salteadas con --sin-pruebas");
+  note("el contrato v3 se arma y sus tests pasan", "salteadas con --sin-pruebas");
   note("los tests del protocolo en TypeScript pasan", "salteadas con --sin-pruebas");
 } else {
   const cargo = await correrConTope(cargoBin(), ["test", "--workspace", "--quiet"], { tope: TOPE_DE_PRUEBAS_MS });
@@ -118,6 +121,9 @@ if (sinPruebas) {
   // del contrato: es una máquina sin el toolchain.
   if (cargo.codigo === null && /ENOENT/.test(cargo.error)) note("los tests del contrato pasan", "no encontré cargo en esta máquina");
   else sumar([filaDePruebas("los tests del contrato pasan", cargo)]);
+
+  // El v3 tiene su propio espacio de trabajo: `cargo test --workspace` no lo incluye.
+  sumar(await filasDelV3((orden, args) => correrConTope(orden === "cargo" ? cargoBin() : orden, args, { tope: TOPE_DE_PRUEBAS_MS, cwd: CARPETA_DEL_V3 })));
 
   // La suite entera, con los trabajadores que aguanta la máquina (VITEST_MAX_WORKERS, o 3).
   const trabajadores = process.env.VITEST_MAX_WORKERS || "3";

@@ -38,7 +38,7 @@ const TX_DISK_READ_BYTES: u32 = 200_000;
 const ENTRY_BYTES: u32 = 65_536;
 
 /// Las vidas de la red principal (mismo día): se fijan antes de registrar el contrato.
-fn mainnet_env(now: u64) -> Env {
+pub(crate) fn mainnet_env(now: u64) -> Env {
     let env = Env::new_with_config(EnvTestConfig {
         capture_snapshot_at_drop: false,
     });
@@ -64,35 +64,22 @@ fn register(env: &Env, wasm: Option<&[u8]>) -> Address {
     }
 }
 
-/// El WASM que se subiría. Sin él la prueba falla.
-fn compiled_wasm() -> std::vec::Vec<u8> {
-    let path = std::env::var("TINKAZO_V3_WASM").unwrap_or_else(|_| {
-        std::format!(
-            "{}/target/wasm32v1-none/release/tinkazo_raffle_v3.wasm",
-            env!("CARGO_MANIFEST_DIR")
-        )
-    });
-    std::fs::read(&path).unwrap_or_else(|e| {
-        panic!("no se pudo leer el WASM en {path} ({e}): armalo antes con `stellar contract build`")
-    })
-}
-
 #[derive(Debug)]
-struct Measure {
-    what: &'static str,
-    instructions: i64,
+pub(crate) struct Measure {
+    pub(crate) what: &'static str,
+    pub(crate) instructions: i64,
     memory: i64,
     read_entries: u32,
     write_entries: u32,
     disk_read_bytes: u32,
     write_bytes: u32,
     events_bytes: u32,
-    largest_entry: u32,
+    pub(crate) largest_entry: u32,
     fee: i64,
     rent: i64,
 }
 
-fn measure(env: &Env, what: &'static str, largest_entry: u32) -> Measure {
+pub(crate) fn measure(env: &Env, what: &'static str, largest_entry: u32) -> Measure {
     let r = env.cost_estimate().resources();
     let f = env.cost_estimate().fee();
     Measure {
@@ -110,7 +97,7 @@ fn measure(env: &Env, what: &'static str, largest_entry: u32) -> Measure {
     }
 }
 
-fn entry_size<T: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, v: T) -> u32 {
+pub(crate) fn entry_size<T: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, v: T) -> u32 {
     use soroban_sdk::xdr::ToXdr;
     let val: soroban_sdk::Val = v.into_val(env);
     val.to_xdr(env).len()
@@ -229,6 +216,7 @@ fn write_state_with(
         let event = Event {
             organizer: org.clone(),
             key: BytesN::from_array(env, &[3; 32]),
+            opened_at: T0,
             room: FIRST_ROOM,
             devices: big_setup(env, T0, 0).devices,
             flags: 0,
@@ -386,13 +374,11 @@ fn measure_draw_tight(wasm: Option<&[u8]>, eligible: u32, what: &'static str) ->
     m
 }
 
-/// El sello más caro que puede fallar: graba la tanda anterior con su firma, con los lugares
-/// justos (300 de 300) y la huella que más vueltas pide, y después trae 16.512 retiros (lo más
-/// que entra en una transacción) que hay que ordenar para ver que no se repiten, antes de frenar
-/// con `LimitExceeded`. La tanda 2 suma las líneas que hacen falta para que todos los retiros
-/// sean líneas que existen.
-fn measure_retire_with_prev(wasm: Option<&[u8]>) -> Measure {
-    let n: u32 = 16_512;
+/// Un sello que falla después de grabar la tanda anterior con su firma, con los lugares justos
+/// (300 de 300) y la huella que más vueltas pide, y que trae `n` retiros. Con 1.024, lo más que
+/// vale como declaración, los ordena y falla en el tope de afuera. Con más, la lista se rechaza
+/// sin recorrerla. La tanda 2 suma las líneas que hacen falta para que todos los retiros existan.
+fn measure_failing_seal_with_prev(wasm: Option<&[u8]>, n: u32, what: &'static str) -> Measure {
     let (commitment, _) = worst_commitment(MAX_PLACES, MAX_PLACES);
     let env = mainnet_env(R0_TIME);
     let commitment = BytesN::from_array(&env, &commitment);
@@ -415,12 +401,13 @@ fn measure_retire_with_prev(wasm: Option<&[u8]>) -> Measure {
         prev_signature: Some(beacon_signature(&env, R0)),
     };
     let r = c.try_seal(&organizer(&env), &id, &2, &args);
-    let mut m = measure(
-        &env,
-        "seal 2, firma de 300 justos y 16.512 retiros (falla)",
-        0,
-    );
-    assert_eq!(r, Err(Ok(Error::LimitExceeded)));
+    let mut m = measure(&env, what, 0);
+    let want = if n > MAX_OUT {
+        Error::BadDeclaration
+    } else {
+        Error::LimitExceeded
+    };
+    assert_eq!(r, Err(Ok(want)));
     // Una llamada que falla no cambia nada: la anterior sigue sin grabar.
     assert!(c.get_batch(&id, &1).unwrap().selected.is_none());
     m.largest_entry = entry_size(&env, c.get_event(&id).unwrap());
@@ -429,17 +416,37 @@ fn measure_retire_with_prev(wasm: Option<&[u8]>) -> Measure {
 
 /// `seal` de la tanda 64, lo más grande que acepta: graba la 63 con su firma (300 lugares y 424
 /// afuera), declara 299 ausencias, suma nombres, lleva el texto de 160 bytes, deja `W ∪ Re` en
-/// 724 con 300 lugares nuevos (1.024 justos) y estira la vida de las 64 tandas.
-fn measure_seal(wasm: Option<&[u8]>) -> Measure {
+/// 724 con 300 lugares nuevos (1.024 justos) y estira la vida de las 64 tandas. `tight` es la
+/// llamada más cara que sale bien: la 63 tiene los lugares justos (300 que pueden salir) y la
+/// huella que más vueltas pide.
+fn measure_seal(wasm: Option<&[u8]>, tight: bool, what: &'static str) -> Measure {
+    let (count, commitment, added) = if tight {
+        (
+            424 + MAX_PLACES,
+            worst_commitment(MAX_PLACES, MAX_PLACES).0,
+            300,
+        )
+    } else {
+        (2_000, hex(V2_HASH).try_into().unwrap(), 5)
+    };
     let env = mainnet_env(R0_TIME);
     let contract = register(&env, wasm);
     let c = TinkazoRaffleV3Client::new(&env, &contract);
     let id = BytesN::from_array(&env, &[9; 32]);
     let retired: std::vec::Vec<u32> = (0..423).collect();
-    write_state(&env, &contract, &id, 63, &[1_999], &retired);
+    write_state_with(
+        &env,
+        &contract,
+        &id,
+        63,
+        &[count - 1],
+        &retired,
+        count,
+        &BytesN::from_array(&env, &commitment),
+    );
     let args = SealArgs {
         valid_until: R0_TIME + 240,
-        add_count: 5,
+        add_count: added,
         add_hash: program(&env),
         retire: Vec::new(&env),
         absent: lines(&env, 0..299),
@@ -453,7 +460,7 @@ fn measure_seal(wasm: Option<&[u8]>) -> Measure {
     };
     let org = organizer(&env);
     c.seal(&org, &id, &64, &args);
-    let mut m = measure(&env, "seal 64, graba la 63", 0);
+    let mut m = measure(&env, what, 0);
     let e = c.get_event(&id).unwrap();
     assert_eq!(
         Lines::unpack(&e.won).len() + Lines::unpack(&e.retired).len(),
@@ -463,11 +470,53 @@ fn measure_seal(wasm: Option<&[u8]>) -> Measure {
     m
 }
 
-/// `seal` de la tanda 2 con `n` retiros sobre una lista de 20.000. Con 1.022 es lo más que
-/// entra (`W` tiene la ganadora de la tanda 1 y la tanda 2 tiene un lugar). Con más de 1.024 el
-/// sello falla en el paso 15, pero antes tiene que revisar que ninguno se repita: es la llamada
-/// más cara que puede fallar.
-fn measure_retire(wasm: Option<&[u8]>, n: u32, what: &'static str) -> Measure {
+/// `close` que declara ausentes a todos los lugares de la última tanda, uno detrás de otro, con el
+/// evento lleno (1.024 afuera): cada premio busca a su suplente desde el último, que es lo que más
+/// recorre `absences::resolve`.
+fn measure_close(wasm: Option<&[u8]>, prizes: u32, alternates: u32, what: &'static str) -> Measure {
+    let env = mainnet_env(R0_TIME);
+    let contract = register(&env, wasm);
+    let c = TinkazoRaffleV3Client::new(&env, &contract);
+    let id = BytesN::from_array(&env, &[9; 32]);
+    let retired: std::vec::Vec<u32> = (0..724).collect();
+    write_state(&env, &contract, &id, 1, &[], &retired);
+    env.as_contract(&contract, || {
+        let st = env.storage().temporary();
+        let key = DataKey::Batch(id.clone(), 1);
+        let mut b: Batch = st.get(&key).unwrap();
+        b.prizes = prizes;
+        b.alternates = alternates;
+        b.randomness = Some(program(&env));
+        b.selected = Some(lines(&env, 1_000..1_000 + prizes + alternates));
+        st.set(&key, &b);
+    });
+    // El último premio, y después cada suplente que lo va cubriendo, hasta que se acaban.
+    let absent = lines(
+        &env,
+        core::iter::once(prizes - 1).chain(prizes..prizes + alternates),
+    );
+    assert_eq!(absent.len(), alternates + 1);
+    c.close(&organizer(&env), &id, &T0, &1, &absent);
+    let mut m = measure(&env, what, 0);
+    let e = c.get_event(&id).unwrap();
+    assert!(e.closed);
+    m.largest_entry = entry_size(&env, e);
+    m
+}
+
+/// `extend` cuando la instancia y el código están por vencer: es toda renta.
+fn measure_extend(wasm: Option<&[u8]>) -> Measure {
+    let env = mainnet_env(T0);
+    let contract = register(&env, wasm);
+    let c = TinkazoRaffleV3Client::new(&env, &contract);
+    env.ledger().with_mut(|l| l.sequence_number += 2_073_000);
+    c.extend();
+    measure(&env, "extend, con la vida por terminar", 0)
+}
+
+/// `seal` de la tanda 2 con 1.022 retiros sobre una lista de 20.000, lo más que entra: `W` tiene
+/// la ganadora de la tanda 1 y la tanda 2 tiene un lugar.
+fn measure_retire(wasm: Option<&[u8]>) -> Measure {
     let env = mainnet_env(R0_TIME);
     let contract = register(&env, wasm);
     let c = TinkazoRaffleV3Client::new(&env, &contract);
@@ -492,7 +541,7 @@ fn measure_retire(wasm: Option<&[u8]>, n: u32, what: &'static str) -> Measure {
         add_count: 0,
         add_hash: zero32(&env),
         // De mayor a menor, para que el orden cueste.
-        retire: lines(&env, (0..n).rev()),
+        retire: lines(&env, (0..1_022).rev()),
         absent: Vec::new(&env),
         prizes: 1,
         alternates: 0,
@@ -502,14 +551,9 @@ fn measure_retire(wasm: Option<&[u8]>, n: u32, what: &'static str) -> Measure {
         meta: meta160(&env),
         prev_signature: None,
     };
-    let r = c.try_seal(&organizer(&env), &id, &2, &args);
-    let mut m = measure(&env, what, 0);
+    c.seal(&organizer(&env), &id, &2, &args);
+    let mut m = measure(&env, "seal 2, 1.022 retiros", 0);
     m.largest_entry = entry_size(&env, c.get_event(&id).unwrap());
-    if n <= 1_022 {
-        assert!(matches!(r, Ok(Ok(_))), "{r:?}");
-    } else {
-        assert_eq!(r, Err(Ok(Error::LimitExceeded)));
-    }
     m
 }
 
@@ -589,7 +633,7 @@ fn measure_typical(wasm: Option<&[u8]>) -> [Measure; 3] {
         alternates: 0,
         pool: Pool::Remaining,
         when: When::Now(30),
-        program: zero32(&env),
+        program: program(&env),
         meta: String::from_str(&env, ""),
         prev_signature: None,
     };
@@ -599,7 +643,7 @@ fn measure_typical(wasm: Option<&[u8]>) -> [Measure; 3] {
     [open, draw, seal]
 }
 
-fn print(m: &[Measure], title: &str) {
+pub(crate) fn print(m: &[Measure], title: &str) {
     std::println!("\n{title}");
     std::println!(
         "{:<52} | {:>13} {:>11} | {:>5} {:>5} {:>9} {:>8} {:>9} | {:>10} {:>10}",
@@ -631,7 +675,7 @@ fn print(m: &[Measure], title: &str) {
     }
 }
 
-fn require_within_limits(m: &[Measure], where_: &str) {
+pub(crate) fn require_within_limits(m: &[Measure], where_: &str) {
     for x in m {
         let w = x.what;
         assert!(
@@ -675,21 +719,30 @@ fn require_within_limits(m: &[Measure], where_: &str) {
     }
 }
 
+/// Las llamadas más caras de cada función, con el contrato nativo o con su WASM.
+fn worst_cases(wasm: Option<&[u8]>) -> std::vec::Vec<Measure> {
+    std::vec![
+        measure_open(wasm),
+        measure_seal(wasm, false, "seal 64, graba la 63"),
+        measure_seal(wasm, true, "seal 64, graba la 63 con 300 justos"),
+        measure_retire(wasm),
+        measure_retire_and_drawn(wasm),
+        measure_failing_seal_with_prev(wasm, 1_024, "seal 2, 300 justos y 1.024 retiros (falla)",),
+        measure_failing_seal_with_prev(wasm, 16_512, "seal 2, 300 justos y 16.512 retiros (falla)",),
+        measure_draw(wasm),
+        measure_draw_tight(wasm, 300, "draw, 300 lugares de 300"),
+        measure_draw_tight(wasm, 301, "draw, 300 lugares de 301"),
+        measure_close(wasm, 1, 299, "close, 1 premio y 299 suplentes ausentes"),
+        measure_close(wasm, 150, 150, "close, 150 premios y 150 suplentes"),
+        measure_extend(wasm),
+    ]
+}
+
 #[test]
 fn peor_caso() {
     // El WASM primero: si no está, la prueba falla antes de medir nada.
     let bytes = compiled_wasm();
-    let native = [
-        measure_open(None),
-        measure_seal(None),
-        measure_retire(None, 1_022, "seal 2, 1.022 retiros"),
-        measure_retire(None, 16_512, "seal 2, 16.512 retiros (falla)"),
-        measure_retire_and_drawn(None),
-        measure_retire_with_prev(None),
-        measure_draw(None),
-        measure_draw_tight(None, 300, "draw, 300 lugares de 300"),
-        measure_draw_tight(None, 301, "draw, 300 lugares de 301"),
-    ];
+    let native = worst_cases(None);
     print(
         &native,
         "Contrato como Rust nativo (no cuenta la ejecución del WASM)",
@@ -699,17 +752,7 @@ fn peor_caso() {
     require_within_limits(&typical, "nativo");
     require_within_limits(&native, "nativo");
     std::println!("\nWASM: {} bytes", bytes.len());
-    let vm = [
-        measure_open(Some(&bytes)),
-        measure_seal(Some(&bytes)),
-        measure_retire(Some(&bytes), 1_022, "seal 2, 1.022 retiros"),
-        measure_retire(Some(&bytes), 16_512, "seal 2, 16.512 retiros (falla)"),
-        measure_retire_and_drawn(Some(&bytes)),
-        measure_retire_with_prev(Some(&bytes)),
-        measure_draw(Some(&bytes)),
-        measure_draw_tight(Some(&bytes), 300, "draw, 300 lugares de 300"),
-        measure_draw_tight(Some(&bytes), 301, "draw, 300 lugares de 301"),
-    ];
+    let vm = worst_cases(Some(&bytes));
     print(
         &vm,
         "WASM en la máquina virtual de Soroban (lo que paga la red)",

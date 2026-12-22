@@ -61,6 +61,24 @@ describe("lo que se vigila", () => {
     expect(() => vigiladosDe("mainnet", { contractId: CONTRATO, wasmSha256: "nada" })).toThrow(/forma esperada/);
   });
 
+  it("el contrato v3 se vigila cuando su fila está en deployments.json, contra su propio código", () => {
+    const d = { ...deployments.testnet, v3: { contractId: CONTRATO, wasmSha256: HASH } };
+    const lista = vigiladosDe("testnet", d);
+    expect(lista.slice(2, 4)).toEqual([
+      { nombre: "instancia del sorteo v3", de: "sorteo-v3", tipo: "instancia", contrato: CONTRATO },
+      { nombre: "código del sorteo v3", de: "sorteo-v3", tipo: "codigo", hash: HASH },
+    ]);
+    const viva = (ejecutable) => ({ vivaHasta: 100 * LEDGERS_POR_DIA, ejecutable });
+    const estados = (delV3) => {
+      const porClave = lista.map((v) => viva(v.de === "sorteo" ? d.wasmSha256 : delV3));
+      const r = juzgarVigilados({ vigilados: lista, porClave, ultimo: 0, umbralDias: 14, llavePrendida: false });
+      return [r.filas[0].estado, r.filas[2].estado, r.alarma];
+    };
+    expect(estados(HASH)).toEqual(["ok", "ok", false]);
+    expect(estados(d.wasmSha256)).toEqual(["ok", "otro-codigo", true]);
+    expect(() => vigiladosDe("testnet", { ...d, v3: { contractId: CONTRATO } })).toThrow(/del sorteo v3 .*forma esperada/);
+  });
+
   it("los umbrales por red: 60 días en la principal (lo de docs/deployments.md) y 14 en la de prueba", () => {
     expect(UMBRAL_DIAS).toEqual({ mainnet: 60, testnet: 14 });
     expect(LEDGERS_POR_DIA).toBe(17_280);

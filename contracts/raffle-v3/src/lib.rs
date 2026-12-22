@@ -32,27 +32,30 @@
 //! La decisión:
 //!
 //! - **El evento y sus tandas, en temporal** (`Event`, `Batch`). Viven poco (§5.4), cuestan la
-//!   mitad y se borran solos. Todas las entradas de un evento viven hasta la misma hora: la
-//!   mayor entre `ends_at` y la hora de la última ronda, más `tail_days`. La vida se pide al
-//!   abrir y en cada sello, para el evento y para todas sus tandas, contando un bloque cada
-//!   2,5 segundos, la mitad de los 5 de hoy, por si los bloques se aceleran. Nunca pasa del
-//!   máximo de la red. Los plazos que importan van dentro del dato (`ends_at`, la ronda de cada
-//!   tanda, la hora límite de cada pedido), nunca en la vida de la entrada.
+//!   mitad y se borran solos. Cada entrada vive al menos hasta la mayor entre `ends_at` y la
+//!   hora de la última ronda, más `tail_days`, mientras los bloques tarden 2,5 segundos o más.
+//!   Esa vida se pide al abrir y en cada sello, para el evento y para todas sus tandas, contando
+//!   un bloque cada 2,5 segundos, la mitad de los 5 de hoy. Nunca pasa del máximo de la red y
+//!   solo estira, así que no todas vencen juntas: con bloques más lentos, lo pedido al abrir dura
+//!   más de lo que pide un sello del final, y una tanda puede vencer antes que su evento. Los
+//!   plazos que importan van dentro del dato (`ends_at`, la ronda de cada tanda, la hora límite de
+//!   cada pedido), nunca en la vida de la entrada.
 //! - **La marca de la clave durable, en persistente** (`Durable`). Una persistente archivada no
 //!   se puede volver a crear, solo restaurar, y restaurarla devuelve la marca: así esa cuenta no
-//!   vuelve a usar esa clave nunca, aunque nadie pague su renta. Nace con la vida mínima de la
-//!   red y no se estira.
+//!   vuelve a usar esa clave nunca, aunque nadie pague su renta. Una llamada que la nombre
+//!   archivada y sin pedir que se restaure se corta en la red antes de llegar al contrato. Nace
+//!   con la vida mínima de la red y no se estira.
 //! - **El contador de salas, en la instancia** (`NextRoom`): es un solo número de todo el
 //!   contrato, y la instancia es lo que siempre se lee. Ninguna llamada de un evento estira la
 //!   instancia ni el código: lo hace `extend`, que llama cualquiera sin permiso, como en la v2.
 //!   Así quien abre o sella no paga por sorpresa la renta del código. `extend` cuenta con la
-//!   misma vara que los eventos, un bloque cada 2,5 segundos, para que los 60 y los 120 días
-//!   sigan siéndolo si los bloques se aceleran. Si igual vencen, los restaura la simulación de
-//!   la llamada siguiente.
+//!   misma vara que los eventos, un bloque cada 2,5 segundos: 60 y 120 días si los bloques se
+//!   aceleran hasta ahí, y el doble con los de hoy (`INSTANCE_THRESHOLD_SECS`). Si igual vencen,
+//!   la llamada siguiente los restaura: la simulación los agrega a su lista, y quien la manda paga.
 //!
 //! ## Las horas, sin desbordes
 //!
-//! Las cuentas con horas van en 128 bits (§2): `T + 600`, `T + m`, `T + 30 días`, la hora de una
+//! Las cuentas con horas van en 128 bits (§2): `T + 600`, `T + m`, `T + 45 días`, la hora de una
 //! ronda y la espera del cierre nunca desbordan, y ninguna se corta al mayor u64.
 //!
 //! `W` y `Re` (quienes ganaron y quienes se retiraron) van dentro del evento, empaquetados en
@@ -76,8 +79,11 @@ contractmeta!(key = "protocol", val = "tinkazo-v3");
 pub const MIN_MARGIN: u32 = 30;
 /// Margen máximo de una ronda a pedido.
 pub const MAX_MARGIN: u32 = 600;
-/// Lo más lejos que puede estar una ronda escrita, y el plazo máximo de un evento: 30 días.
-pub const MAX_LEAD: u64 = 30 * 86_400;
+/// Lo más lejos que puede estar una ronda escrita, y el plazo máximo de un evento: 45 días, para
+/// que anunciar con un mes entre también en los meses de 31. La vida entera se puede pedir: 45
+/// días más los 30 de cola que como mucho se eligen son 75, 6.480.000 segundos, que con bloques
+/// de 2,5 segundos son 2.592.000 bloques, menos que los 3.110.400 que deja la red.
+pub const MAX_LEAD: u64 = 45 * 86_400;
 /// Premios más suplentes de una tanda.
 pub const MAX_PLACES: u32 = select::MAX_PLACES as u32;
 /// Líneas afuera de un evento, contando los lugares de la tanda que se sella.
@@ -106,17 +112,17 @@ pub const KNOWN_FLAGS: u32 = FIXED_LIST | DURABLE_KEY | EVERYONE_ROUNDS;
 
 /// Etiquetas que separan cada cuenta de las demás (§2).
 pub const TAG_EVENT: &[u8] = b"tinkazo-v3/evento";
+/// La del número de un evento con la clave durable. Es otra, así que ese número nace siempre junto
+/// con su marca y existe una sola vez.
+pub const TAG_DURABLE: &[u8] = b"tinkazo-v3/durable";
 pub const TAG_ADD: &[u8] = b"tinkazo-v3/suma";
-
-/// Lo más largo que puede ser `retire` en una transacción de hoy: cada línea ocupa 8 bytes y
-/// una transacción, 132.096 (`tx_max_size_bytes` de la red principal, 3 de diciembre de 2026).
-/// Hace falta para saber si una lista de retiros más larga que `MAX_OUT` repite alguna línea.
-const MAX_RETIRE_SCAN: usize = 132_096 / 8;
 
 const DAY_SECS: u64 = 86_400;
 /// `extend` lleva la instancia y el código a 120 días cuando les quedan menos de 60, como la v2,
 /// contando un bloque cada 2,5 segundos como la vida de los eventos (`ledgers_for`) y sin pasar
-/// del máximo de la red.
+/// del máximo de la red. En bloques son 2.073.600 y 4.147.200. Con los de hoy, de 5 segundos, el
+/// umbral son 120 días de verdad, y los 4.147.200 no entran: `extend` estira siempre al máximo de
+/// la red, 3.110.400 bloques, unos 180 días. Solo adelanta renta.
 const INSTANCE_THRESHOLD_SECS: u64 = 60 * DAY_SECS;
 const INSTANCE_EXTEND_TO_SECS: u64 = 120 * DAY_SECS;
 
@@ -228,6 +234,9 @@ pub struct FirstBatch {
 pub struct Event {
     pub organizer: Address,
     pub key: BytesN<32>,
+    /// La hora del bloque de la apertura. Dice de cuál de las aperturas de una misma clave es un
+    /// cierre (§5.5): dos nunca la comparten, porque la segunda espera a que venza la primera.
+    pub opened_at: u64,
     /// El número de sala: no entra en ninguna cuenta.
     pub room: u64,
     pub devices: Vec<Address>,
@@ -275,6 +284,8 @@ pub struct Batch {
 pub struct OpenReceipt {
     /// El número del evento (§5.1).
     pub id: BytesN<32>,
+    /// La hora del bloque de la apertura, que pide el cierre (§5.5).
+    pub opened_at: u64,
     /// El número de sala.
     pub room: u64,
     /// La ronda de la tanda 1, si vino en la apertura.
@@ -300,7 +311,9 @@ pub struct Opened {
     pub id: BytesN<32>,
     #[topic]
     pub organizer: Address,
+    #[topic]
     pub room: u64,
+    pub opened_at: u64,
     pub devices: Vec<Address>,
     pub flags: u32,
     pub max_batches: u32,
@@ -322,10 +335,15 @@ pub struct Sealed {
     pub id: BytesN<32>,
     #[topic]
     pub batch: u32,
+    #[topic]
+    pub commitment: BytesN<32>,
+    /// De qué apertura de esa clave es la tanda.
+    pub opened_at: u64,
     pub by: Address,
+    /// Cómo se pidió la ronda: a pedido, con su margen, o escrita.
+    pub when: When,
     pub round: u64,
     pub count: u32,
-    pub commitment: BytesN<32>,
     pub add_count: u32,
     pub add_hash: BytesN<32>,
     pub retire: Vec<u32>,
@@ -346,6 +364,9 @@ pub struct Drawn {
     #[topic]
     pub batch: u32,
     pub round: u64,
+    /// La firma comprimida de la ronda. Con ella y la clave pública de quicknet, los avisos y la
+    /// lista alcanzan para comprobar la tanda: de la semilla no se vuelve a la firma.
+    pub signature: BytesN<48>,
     pub randomness: BytesN<32>,
     pub selected: Vec<u32>,
 }
@@ -354,9 +375,18 @@ pub struct Drawn {
 pub struct Closed {
     #[topic]
     pub id: BytesN<32>,
+    pub opened_at: u64,
     pub by: Address,
     pub batches: u32,
     pub absent: Vec<u32>,
+}
+
+/// Lo que da la firma de la ronda de una tanda.
+struct Draw {
+    /// La firma comprimida, de 48 bytes.
+    signature: BytesN<48>,
+    randomness: BytesN<32>,
+    selected: Vec<u32>,
 }
 
 /// Lo que un sello que pasó todas sus comprobaciones va a guardar.
@@ -367,7 +397,7 @@ struct SealPlan {
     won: Lines,
     retired: Lines,
     /// La tanda anterior, grabada en esta misma llamada con `prev_signature`.
-    prev_drawn: Option<(BytesN<32>, Vec<u32>)>,
+    prev_drawn: Option<Draw>,
 }
 
 #[contract]
@@ -393,7 +423,8 @@ impl TinkazoRaffleV3 {
     ) -> Result<OpenReceipt, Error> {
         organizer.require_auth();
         let now = env.ledger().timestamp();
-        let id = event_id_of(&env, &organizer, &key);
+        let durable = setup.flags & DURABLE_KEY != 0;
+        let id = event_id_of(&env, &organizer, &key, durable);
 
         // 1. Ya hay un evento vivo con ese número, o la clave es durable y ya se usó.
         let event_key = DataKey::Event(id.clone());
@@ -438,7 +469,7 @@ impl TinkazoRaffleV3 {
         if setup.tail_days < MIN_TAIL_DAYS || setup.tail_days > MAX_TAIL_DAYS {
             return Err(Error::BadArguments);
         }
-        // 8. La ventana: T ≤ ends_at ≤ T + 30 días y not_before ≤ ends_at.
+        // 8. La ventana: T ≤ ends_at ≤ T + 45 días y not_before ≤ ends_at.
         if setup.ends_at < now
             || setup.ends_at as u128 > now as u128 + MAX_LEAD as u128
             || setup.not_before > setup.ends_at
@@ -464,6 +495,7 @@ impl TinkazoRaffleV3 {
         let event = Event {
             organizer: organizer.clone(),
             key: key.clone(),
+            opened_at: now,
             room,
             devices: setup.devices.clone(),
             flags: setup.flags,
@@ -513,17 +545,18 @@ impl TinkazoRaffleV3 {
 
         // Pasó todo: se guarda.
         env.storage().instance().set(&DataKey::NextRoom, &next_room);
-        if setup.flags & DURABLE_KEY != 0 {
+        if durable {
             env.storage().persistent().set(&durable_key, &true);
         }
         Opened {
             id: id.clone(),
             organizer: organizer.clone(),
             room,
+            opened_at: now,
             devices: setup.devices,
             flags: setup.flags,
             // El valor que queda en el estado, ya sin el 0, para que el aviso y el estado
-            // cuenten lo mismo (§13.2, paso 8).
+            // cuenten lo mismo (§13.2, paso 9).
             max_batches: event.max_batches,
             not_before: setup.not_before,
             ends_at: setup.ends_at,
@@ -545,7 +578,12 @@ impl TinkazoRaffleV3 {
                 None
             }
         };
-        Ok(OpenReceipt { id, room, round })
+        Ok(OpenReceipt {
+            id,
+            opened_at: now,
+            room,
+            round,
+        })
     }
 
     /// Sella la tanda `batch` del evento `id` (§9). Devuelve su ronda.
@@ -602,73 +640,84 @@ impl TinkazoRaffleV3 {
         }
         // 4. La firma es la de esa ronda. Solo la última tanda puede estar sin grabar, así que
         // `W` y `Re` del evento son los de su sello.
-        let (randomness, selected) = draw_batch(&env, &event, &b, &signature)?;
-        b.randomness = Some(randomness.clone());
-        b.selected = Some(selected.clone());
+        let drawn = draw_batch(&env, &event, &b, &signature)?;
+        b.randomness = Some(drawn.randomness.clone());
+        b.selected = Some(drawn.selected.clone());
         env.storage().temporary().set(&batch_key, &b);
         Drawn {
             id,
             batch,
             round: b.round,
-            randomness,
-            selected: selected.clone(),
+            signature: drawn.signature,
+            randomness: drawn.randomness,
+            selected: drawn.selected.clone(),
         }
         .publish(&env);
-        Ok(selected)
+        Ok(drawn.selected)
     }
 
     /// Cierra el evento (§5.5). Con ausencias, las de la última tanda. `by` firma siempre, así
-    /// que el aviso `Closed` nombra a quien de verdad cerró.
+    /// que el aviso `Closed` nombra a quien de verdad cerró. `opened_at` es la hora del bloque de
+    /// la apertura que se cierra: ata el cierre a esa apertura, y no sirve para otra de la misma
+    /// clave. No lleva hora límite: `batches` hace que un cierre viejo falle si después se selló
+    /// otra tanda.
     pub fn close(
         env: Env,
         by: Address,
         id: BytesN<32>,
+        opened_at: u64,
         batches: u32,
         absent: Vec<u32>,
     ) -> Result<(), Error> {
         by.require_auth();
         let now = env.ledger().timestamp();
         let event_key = DataKey::Event(id.clone());
+        // 1. El evento existe, y es el de esa apertura.
         let mut event: Event = env
             .storage()
             .temporary()
             .get(&event_key)
             .ok_or(Error::NotFound)?;
-        // 1. No está cerrado.
+        if opened_at != event.opened_at {
+            return Err(Error::NotFound);
+        }
+        // 2. No está cerrado.
         if event.closed {
             return Err(Error::EventClosed);
         }
-        // 2. Hasta ends_at inclusive, la organizadora o un aparato. Desde ends_at + 1 cierra
+        // 3. Hasta ends_at inclusive, la organizadora o un aparato. Desde ends_at + 1 cierra
         // cualquiera, y una cuenta ajena, además, desde media hora después de que nació el
         // número de la última tanda (`CLOSE_GRACE`). `by` firma siempre.
         let operator = is_operator(&event, &by);
         if !operator && (now <= event.ends_at || in_close_grace(&env, &id, &event, now)) {
             return Err(Error::NotOperator);
         }
-        // 3. Cuántas tandas hubo.
+        // 4. Cuántas tandas hubo.
         if batches != event.batches {
             return Err(Error::WrongBatch);
         }
         if !absent.is_empty() {
-            // 4. Las ausencias las declara la organizadora o un aparato, también después del
+            // 5. Las ausencias las declara la organizadora o un aparato, también después del
             // plazo, y el evento tiene al menos una tanda.
             if !operator || event.batches == 0 {
                 return Err(Error::BadDeclaration);
             }
+            // 6. La última tanda sigue en el estado. Puede haber vencido antes que el evento
+            // (ver `in_close_grace`): sin sus elegidos no hay ausencias que declarar.
             let last: Batch = env
                 .storage()
                 .temporary()
                 .get(&DataKey::Batch(id.clone(), event.batches))
                 .ok_or(Error::NotFound)?;
-            // 5. Ya nació el número de la última tanda.
+            // 7. Ya nació el número de la última tanda.
             if (now as u128) < drand::born_at(last.round) {
                 return Err(Error::PreviousRoundPending);
             }
-            // 6. La última tanda está grabada.
+            // 8. La última tanda está grabada.
             if last.selected.is_none() {
                 return Err(Error::PreviousNotDrawn);
             }
-            // 7. Las ausencias siguen §8.2.
+            // 9. Las ausencias siguen §8.2.
             if absences::resolve(last.prizes, last.alternates, &absent).is_none() {
                 return Err(Error::BadDeclaration);
             }
@@ -677,6 +726,7 @@ impl TinkazoRaffleV3 {
         env.storage().temporary().set(&event_key, &event);
         Closed {
             id,
+            opened_at,
             by,
             batches,
             absent,
@@ -690,14 +740,22 @@ impl TinkazoRaffleV3 {
         env.storage().temporary().get(&DataKey::Event(id))
     }
 
-    /// Una tanda del evento, si todavía vive en el estado.
+    /// Una tanda del evento, si los dos viven en el estado y el evento la selló. Una tanda vieja
+    /// que alguien estiró hasta después de que se abrió otro evento con la misma clave no es de
+    /// ese evento: no se devuelve.
     pub fn get_batch(env: Env, id: BytesN<32>, batch: u32) -> Option<Batch> {
-        env.storage().temporary().get(&DataKey::Batch(id, batch))
+        let storage = env.storage().temporary();
+        let event: Event = storage.get(&DataKey::Event(id.clone()))?;
+        if batch < 1 || batch > event.batches {
+            return None;
+        }
+        storage.get(&DataKey::Batch(id, batch))
     }
 
-    /// El número de un evento: `SHA-256("tinkazo-v3/evento" ‖ XDR(organizadora) ‖ clave)` (§5.1).
-    pub fn event_id(env: Env, organizer: Address, key: BytesN<32>) -> BytesN<32> {
-        event_id_of(&env, &organizer, &key)
+    /// El número de un evento (§5.1): `SHA-256(etiqueta ‖ XDR(organizadora) ‖ clave)`. La etiqueta
+    /// es `tinkazo-v3/durable` si se abre con la clave durable, y `tinkazo-v3/evento` si no.
+    pub fn event_id(env: Env, organizer: Address, key: BytesN<32>, durable: bool) -> BytesN<32> {
+        event_id_of(&env, &organizer, &key, durable)
     }
 
     /// El número de sala que toma la próxima apertura.
@@ -709,7 +767,9 @@ impl TinkazoRaffleV3 {
     }
 
     /// ¿Esa cuenta ya usó esa clave en un evento con la clave durable (§5.4)? `id` es el número
-    /// del evento (§5.1). La marca no se borra nunca. Si está archivada, la lectura la restaura.
+    /// durable, el de `event_id` con `durable` en verdadero. La marca no se borra nunca. Archivada, una lectura simulada contesta que
+    /// sí, pero no la restaura: la restauración va anotada en lo que devuelve la simulación, y solo
+    /// pasa si alguien manda y paga esa transacción (§9.4).
     pub fn durable_key_used(env: Env, id: BytesN<32>) -> bool {
         env.storage().persistent().has(&DataKey::Durable(id))
     }
@@ -727,8 +787,9 @@ impl TinkazoRaffleV3 {
     }
 
     /// Estira la vida de la instancia y del código del contrato: a 120 días si les quedan menos
-    /// de 60, contando un bloque cada 2,5 segundos y sin pasar del máximo de la red. No pide
-    /// permiso, como `extend` de la v2.
+    /// de 60, contando un bloque cada 2,5 segundos y sin pasar del máximo de la red. Con los
+    /// bloques de hoy los lleva siempre a ese máximo (`INSTANCE_THRESHOLD_SECS`). No pide permiso,
+    /// como `extend` de la v2.
     pub fn extend(env: Env) {
         let max = env.storage().max_ttl();
         env.storage().instance().extend_ttl(
@@ -739,8 +800,15 @@ impl TinkazoRaffleV3 {
 }
 
 /// Si una cuenta ajena todavía tiene que esperar para cerrar: hasta media hora después de que
-/// nace el número de la última tanda. Sin tandas no espera, y tampoco si la última ya no está
-/// en el estado, que la guarda al menos un día después de su ronda.
+/// nace el número de la última tanda. Sin tandas no espera.
+///
+/// Tampoco si la última ya no está en el estado, y eso pasa sin que nadie haga nada raro. La vida
+/// del evento se pide al abrir y solo crece: con 30 días de plazo y uno de cola son 31 días de
+/// bloques de 2,5 segundos, que con los de hoy duran 62. La última tanda nace con lo que pide su sello: si se
+/// sella el día 29, son 2 días, que duran 4, y el día 34 ya no está, con el evento todavía vivo.
+/// También pasa si alguien estira solo la entrada del evento, que la red deja estirar a cualquiera.
+/// En los dos casos la tanda vivió al menos un día más que su ronda y que el plazo (`keep_alive`),
+/// así que la espera ya terminó. Sin esta rama, nadie de afuera podría cerrar ese evento.
 fn in_close_grace(env: &Env, id: &BytesN<32>, event: &Event, now: u64) -> bool {
     if event.batches == 0 {
         return false;
@@ -752,8 +820,9 @@ fn in_close_grace(env: &Env, id: &BytesN<32>, event: &Event, now: u64) -> bool {
     last.is_some_and(|b| (now as u128) < drand::born_at(b.round) + CLOSE_GRACE as u128)
 }
 
-fn event_id_of(env: &Env, organizer: &Address, key: &BytesN<32>) -> BytesN<32> {
-    let mut pre = Bytes::from_slice(env, TAG_EVENT);
+fn event_id_of(env: &Env, organizer: &Address, key: &BytesN<32>, durable: bool) -> BytesN<32> {
+    let tag = if durable { TAG_DURABLE } else { TAG_EVENT };
+    let mut pre = Bytes::from_slice(env, tag);
     pre.append(&organizer.clone().to_xdr(env));
     pre.append(&Bytes::from_array(env, &key.to_array()));
     env.crypto().sha256(&pre).into()
@@ -806,11 +875,12 @@ fn draw_batch(
     event: &Event,
     batch: &Batch,
     signature: &BytesN<96>,
-) -> Result<(BytesN<32>, Vec<u32>), Error> {
+) -> Result<Draw, Error> {
     if !drand::verify(env, batch.round, signature) {
         return Err(Error::InvalidSignature);
     }
-    let randomness = drand::randomness(env, &drand::compress_g1(env, signature));
+    let signature = drand::compress_g1(env, signature);
+    let randomness = drand::randomness(env, &signature);
     let retired = Lines::unpack(&event.retired);
     let out = match batch.pool {
         Pool::Everyone => retired,
@@ -826,50 +896,34 @@ fn draw_batch(
         out.as_slice(),
         batch.prizes + batch.alternates,
     );
-    Ok((randomness, selected))
+    Ok(Draw {
+        signature,
+        randomness,
+        selected,
+    })
 }
 
-/// Revisa los retiros de un sello (paso 14): líneas menores que `count`, sin repetir y que no
-/// se habían retirado. Devuelve los retiros de menor a mayor, o `None` si son más de `MAX_OUT`
-/// (valen, pero el paso 17 los va a frenar).
-fn check_retire(retire: &Vec<u32>, count: u32, retired: &Lines) -> Result<Option<Lines>, Error> {
-    for x in retire.iter() {
+/// Revisa los retiros de un sello (paso 14): como mucho `MAX_OUT`, líneas menores que `count`,
+/// sin repetir y que no se habían retirado. Más de `MAX_OUT` no entrarían nunca en el tope del
+/// paso 17, así que una lista más larga se rechaza sin recorrerla.
+fn check_retire(retire: &Vec<u32>, count: u32, retired: &Lines) -> Result<Lines, Error> {
+    let len = retire.len() as usize;
+    if len > lines::MAX_OUT {
+        return Err(Error::BadDeclaration);
+    }
+    let mut buf = [0u32; lines::MAX_OUT];
+    for (i, x) in retire.iter().enumerate() {
         if x >= count || retired.contains(x) {
             return Err(Error::BadDeclaration);
         }
-    }
-    let len = retire.len() as usize;
-    if len <= lines::MAX_OUT {
-        let mut buf = [0u32; lines::MAX_OUT];
-        for (i, x) in retire.iter().enumerate() {
-            buf[i] = x;
-        }
-        if has_repeats(&mut buf[..len]) {
-            return Err(Error::BadDeclaration);
-        }
-        return Ok(Lines::from_distinct(&buf[..len]));
-    }
-    if len <= MAX_RETIRE_SCAN && long_retire_has_repeats(retire) {
-        return Err(Error::BadDeclaration);
-    }
-    Ok(None)
-}
-
-/// Una lista de retiros más larga que `MAX_OUT`, que solo llega a un sello que va a fallar.
-/// Va aparte para que su memoria no se pida en cada sello.
-#[inline(never)]
-fn long_retire_has_repeats(retire: &Vec<u32>) -> bool {
-    let mut buf = [0u32; MAX_RETIRE_SCAN];
-    let len = retire.len() as usize;
-    for (i, x) in retire.iter().enumerate() {
         buf[i] = x;
     }
-    has_repeats(&mut buf[..len])
-}
-
-fn has_repeats(lines: &mut [u32]) -> bool {
-    lines.sort_unstable();
-    lines.windows(2).any(|w| w[0] == w[1])
+    // Ordenadas, las repetidas quedan juntas.
+    let lines = Lines::from_distinct(&buf[..len]).ok_or(Error::BadDeclaration)?;
+    if lines.as_slice().windows(2).any(|w| w[0] == w[1]) {
+        return Err(Error::BadDeclaration);
+    }
+    Ok(lines)
 }
 
 /// Las comprobaciones de un sello, en el orden de la tabla de §9.1, sin guardar nada. El paso 1
@@ -927,7 +981,7 @@ fn check_seal(
     };
     // 10. La anterior está grabada, o el sello trae su firma y vale. Si ya está grabada, la
     // firma no se mira.
-    let mut prev_drawn: Option<(BytesN<32>, Vec<u32>)> = None;
+    let mut prev_drawn: Option<Draw> = None;
     if let Some(p) = &prev {
         if p.selected.is_none() {
             let signature = a.prev_signature.as_ref().ok_or(Error::PreviousNotDrawn)?;
@@ -981,7 +1035,7 @@ fn check_seal(
             // Quedan en `W` los premios y los suplentes que se llamaron (§8.3).
             let selected = match (&p.selected, &prev_drawn) {
                 (Some(s), _) => s.clone(),
-                (None, Some((_, s))) => s.clone(),
+                (None, Some(d)) => d.selected.clone(),
                 (None, None) => return Err(Error::PreviousNotDrawn),
             };
             used_len = (p.prizes + resolution.consumed) as usize;
@@ -996,9 +1050,10 @@ fn check_seal(
         Some(k) if a.prizes >= 1 && k <= MAX_PLACES => k,
         _ => return Err(Error::BadWinnerCount),
     };
-    // 16. Con dos premios o más, el programa no va en ceros (§8.4). Y otra vuelta con todos
-    // solo en un evento que la anunció al abrir (§5.4).
-    if a.prizes >= 2 && a.program == zero {
+    // 16. El programa no va en ceros nunca, tampoco con un premio: qué se sortea queda
+    // comprometido antes del número (§8.4). Y otra vuelta con todos solo en un evento que la
+    // anunció al abrir (§5.4).
+    if a.program == zero {
         return Err(Error::BadArguments);
     }
     if a.pool == Pool::Everyone && event.flags & EVERYONE_ROUNDS == 0 {
@@ -1010,10 +1065,7 @@ fn check_seal(
         &Lines::from_distinct(&used[..used_len]).ok_or(Error::LimitExceeded)?,
     )
     .ok_or(Error::LimitExceeded)?;
-    let retired = match retire {
-        Some(r) => Lines::union(&retired, &r).ok_or(Error::LimitExceeded)?,
-        None => return Err(Error::LimitExceeded),
-    };
+    let retired = Lines::union(&retired, &retire).ok_or(Error::LimitExceeded)?;
     let out_all = Lines::union_len(&won, &retired) as u32;
     if out_all + places > MAX_OUT {
         return Err(Error::LimitExceeded);
@@ -1060,18 +1112,19 @@ fn apply_seal(
     plan: SealPlan,
     now: u64,
 ) -> u64 {
-    if let Some((randomness, selected)) = plan.prev_drawn {
+    if let Some(drawn) = plan.prev_drawn {
         let key = DataKey::Batch(id.clone(), batch - 1);
         let mut prev: Batch = env.storage().temporary().get(&key).unwrap();
-        prev.randomness = Some(randomness.clone());
-        prev.selected = Some(selected.clone());
+        prev.randomness = Some(drawn.randomness.clone());
+        prev.selected = Some(drawn.selected.clone());
         env.storage().temporary().set(&key, &prev);
         Drawn {
             id: id.clone(),
             batch: batch - 1,
             round: prev.round,
-            randomness,
-            selected,
+            signature: drawn.signature,
+            randomness: drawn.randomness,
+            selected: drawn.selected,
         }
         .publish(env);
     }
@@ -1100,10 +1153,12 @@ fn apply_seal(
     Sealed {
         id: id.clone(),
         batch,
+        commitment: plan.commitment,
+        opened_at: event.opened_at,
         by: by.clone(),
+        when: a.when,
         round: plan.round,
         count: plan.count,
-        commitment: plan.commitment,
         add_count: a.add_count,
         add_hash: a.add_hash.clone(),
         retire: a.retire.clone(),
@@ -1121,7 +1176,8 @@ fn apply_seal(
 
 /// La vida del evento y de todas sus tandas: hasta la mayor entre `ends_at` y la hora de la
 /// última ronda, más `tail_days`, contando un bloque cada 2,5 segundos y sin pasar del máximo de
-/// la red. Solo estira: si a una entrada ya le queda más, no la toca.
+/// la red. Solo estira: si a una entrada ya le queda más, no la toca. Una tanda vieja que ya venció
+/// se saltea: estirar una entrada que no existe cortaría el sello.
 fn keep_alive(env: &Env, id: &BytesN<32>, event: &Event, last_round: Option<u64>, now: u64) {
     let last = last_round
         .map(|r| drand::born_at(r).min(u64::MAX as u128) as u64)
@@ -1132,7 +1188,10 @@ fn keep_alive(env: &Env, id: &BytesN<32>, event: &Event, last_round: Option<u64>
     let storage = env.storage().temporary();
     storage.extend_ttl(&DataKey::Event(id.clone()), ledgers, ledgers);
     for b in 1..=event.batches {
-        storage.extend_ttl(&DataKey::Batch(id.clone(), b), ledgers, ledgers);
+        let key = DataKey::Batch(id.clone(), b);
+        if storage.has(&key) {
+            storage.extend_ttl(&key, ledgers, ledgers);
+        }
     }
 }
 
@@ -1146,7 +1205,21 @@ pub fn ledgers_for(secs: u64, max: u32) -> u32 {
 #[cfg(test)]
 mod test;
 #[cfg(test)]
+mod test_auth;
+#[cfg(test)]
+mod test_azar;
+#[cfg(test)]
+mod test_binary;
+#[cfg(test)]
 mod test_cost;
+#[cfg(test)]
+mod test_mutantes;
+#[cfg(test)]
+mod test_noches;
+#[cfg(test)]
+mod test_parejo;
+#[cfg(test)]
+mod test_rules;
 #[cfg(test)]
 mod test_vectors;
 #[cfg(test)]

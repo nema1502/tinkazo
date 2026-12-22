@@ -11,8 +11,8 @@ export const MIN_MARGIN = 30;
 export const MAX_MARGIN = 600;
 /** Margen de una ronda escrita de antemano: el de la v2. */
 export const EXPLICIT_MARGIN = 30;
-/** Lo más lejos que puede estar una ronda escrita, y el plazo de un evento: 30 días. */
-export const MAX_LEAD = 30 * 86_400;
+/** Lo más lejos que puede estar una ronda escrita, y el plazo de un evento: 45 días. */
+export const MAX_LEAD = 45 * 86_400;
 /** Premios más suplentes de una tanda: el mismo tope de la v2. */
 export const MAX_PLACES = 300;
 /** Cuántas líneas pueden quedar afuera en un evento, contando los lugares de la tanda que se sella. */
@@ -64,8 +64,16 @@ export function assertU64(x: unknown, name: string): asserts x is bigint {
   if (!isU64(x)) throw new RangeError(`${name} no es un entero sin signo de 64 bits (BigInt): la llamada no llega al contrato`);
 }
 
+/** ¿Son 32 bytes escritos en hexadecimal? Va siempre en minúsculas: en mayúsculas no vale (§14). */
+export const isHash = (h: unknown): h is string => typeof h === "string" && /^[0-9a-f]{64}$/.test(h);
+export function assertHash(x: unknown, name: string): asserts x is string {
+  if (!isHash(x)) throw new RangeError(`${name} no son 32 bytes en hexadecimal, en minúsculas: la llamada no llega al contrato`);
+}
+
 /** Etiquetas que separan cada cuenta de las demás. Se hashean en UTF-8, sin largo delante. */
 export const TAG_EVENT = "tinkazo-v3/evento";
+/** La del número de un evento con la clave durable: es otro número, que nace siempre con su marca (§5.1). */
+export const TAG_DURABLE = "tinkazo-v3/durable";
 export const TAG_ADD = "tinkazo-v3/suma";
 
 export const ERRORS = {

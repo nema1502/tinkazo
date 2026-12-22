@@ -87,6 +87,9 @@ jobs:
             exit 1
           fi
           cargo test --locked -- --nocapture
+          # Las mismas pruebas con el .wasm que se subiría en lugar del Rust nativo: los casos, los avisos,
+          # las tablas de errores y la vida de las entradas.
+          TINKAZO_V3_CONTRATO=wasm cargo test --locked
 
   # La batería de pruebas, repartida. Vitest ordena los archivos por el hash de su ruta y le da
   # a cada parte un tramo contiguo de esa lista: cada archivo cae en una sola parte, en

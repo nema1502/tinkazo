@@ -15,6 +15,11 @@
 # Uno compilado en otra máquina tiene otro hash y no queda verificado.
 # Los pasos y cómo comprobarlo: docs/deployments.md, «Verificar la compilación».
 #
+# El contrato v3 (contracts/raffle-v3) va aparte, en el trabajo «contrato-v3»: lo compila con
+# stellar-cli 30.1.0, corre sus pruebas con ese .wasm y lo publica en su propio release, con su
+# sha256 y su atestación. No pasa por el workflow de StellarExpert, que hoy trae la 28.1.0: con
+# el kit 30 hace falta la 30 o más nueva. Que falle no frena lo del v2, ni al revés.
+#
 # Las acciones van fijadas por SHA (ver el encabezado de ci.yml), menos la de
 # StellarExpert, que tiene que ir con @main.
 name: Release del contrato
@@ -55,6 +60,81 @@ jobs:
       package: 'tinkazo-raffle'
     secrets:
       release_token: ${{ secrets.GITHUB_TOKEN }}
+
+  contrato-v3:
+    name: Compilar y publicar el contrato v3
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write       # crear el release
+      id-token: write       # firmar la atestación
+      attestations: write   # guardar la atestación
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # La misma versión con que lo arma ci.yml. La acción va fijada por su SHA, así que la
+      # versión va también en `version`.
+      - uses: stellar/stellar-cli@91ab0ef30cfe5c01264433970f496d54fac70b7a # v30.1.0
+        with:
+          version: v30.1.0
+
+      # `source_repo` va adentro del .wasm: sin él, un explorador no encuentra la atestación. Por
+      # eso su sha256 no es el de un `stellar contract build` sin esa opción.
+      - name: Compilar
+        id: compilar
+        working-directory: contracts/raffle-v3
+        run: |
+          stellar contract build --locked --meta "source_repo=github:${GITHUB_REPOSITORY}"
+          origen="target/wasm32v1-none/release/tinkazo_raffle_v3.wasm"
+          tam="$(wc -c < "$origen")"
+          if [ "$tam" -gt 131072 ]; then
+            echo "::error::el .wasm del v3 pasa del tope de código de la red"
+            exit 1
+          fi
+          salida="$RUNNER_TEMP/v3"
+          mkdir -p "$salida"
+          cp "$origen" "$salida/tinkazo-raffle-v3.wasm"
+          ( cd "$salida" && sha256sum tinkazo-raffle-v3.wasm > tinkazo-raffle-v3.wasm.sha256 )
+          {
+            echo "salida=$salida"
+            echo "tam=$tam"
+            echo "hash=$(cut -d' ' -f1 "$salida/tinkazo-raffle-v3.wasm.sha256")"
+          } >> "$GITHUB_OUTPUT"
+
+      # Las pruebas leen ese mismo .wasm para medir el peor caso. Después corren otra vez con él en
+      # lugar del Rust nativo, igual que en ci.yml.
+      - name: Pruebas
+        working-directory: contracts/raffle-v3
+        run: |
+          cargo test --locked
+          TINKAZO_V3_CONTRATO=wasm cargo test --locked
+
+      - name: Atestación de GitHub (SEP-55)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.compilar.outputs.salida }}/tinkazo-raffle-v3.wasm
+
+      - name: Publicar el release con su huella
+        env:
+          SALIDA: ${{ steps.compilar.outputs.salida }}
+          HASH: ${{ steps.compilar.outputs.hash }}
+          TAM: ${{ steps.compilar.outputs.tam }}
+        run: |
+          etiqueta="${GITHUB_REF_NAME}_tinkazo-raffle-v3_cli30.1.0"
+          gh release create "$etiqueta" "$SALIDA/tinkazo-raffle-v3.wasm" "$SALIDA/tinkazo-raffle-v3.wasm.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "$etiqueta" \
+            --notes "Contrato tinkazo-raffle-v3 compilado por GitHub Actions desde este commit con stellar-cli 30.1.0. sha256: $HASH"
+          {
+            echo "## Release del contrato v3"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Release | \`$etiqueta\` |"
+            echo "| .wasm | \`tinkazo-raffle-v3.wasm\`, $TAM bytes |"
+            echo "| sha256 | \`$HASH\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   comprobar:
     name: Comprobar el release

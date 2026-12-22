@@ -70,7 +70,8 @@ export function programLabel(raw: string): string {
 
 /**
  * Huella del programa: una etiqueta por premio, en el orden de los lugares (el 0 es el mayor), sin ordenar ni quitar
- * repetidos: `SHA-256(UTF-8(p_0 ‖ "\n" ‖ … ‖ p_{premios−1}))`. Los suplentes no llevan etiqueta. Sin programa, ceros.
+ * repetidos: `SHA-256(UTF-8(p_0 ‖ "\n" ‖ … ‖ p_{premios−1}))`. Los suplentes no llevan etiqueta. Sin ninguna
+ * etiqueta da ceros, que el contrato no acepta: toda tanda lleva su programa.
  */
 export function programHash(labels: readonly string[]): Uint8Array {
   return labels.length === 0 ? new Uint8Array(32) : listHash(labels.map(programLabel));

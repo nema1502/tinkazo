@@ -6,9 +6,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  CARPETA_DEL_V3,
   TOPE_DE_PRUEBAS_MS,
   filaDeLaRed,
   filaDePruebas,
+  filasDelV3,
   huellaDe,
   leerOpciones,
   lineaDeCosto,
@@ -160,6 +162,74 @@ describe("las corridas de pruebas", () => {
   });
 });
 
+describe("el contrato v3", () => {
+  const bien = { codigo: 0, porTiempo: false, ms: 1000, error: "" };
+  const mal = { codigo: 1, porTiempo: false, ms: 1000, error: "error" };
+  const falta = { codigo: null, porTiempo: false, ms: 0, error: "Error: spawn ENOENT" };
+  /** Corre las filas con una respuesta por programa y dice qué órdenes pidió. */
+  const correr = async (respuestas) => {
+    const ordenes = [];
+    const filas = await filasDelV3(async (orden, args) => {
+      ordenes.push([orden, ...args].join(" "));
+      return respuestas[orden];
+    });
+    return { filas: estados(filas), ordenes };
+  };
+
+  it("lo arma y después corre sus pruebas, con su Cargo.lock", async () => {
+    const r = await correr({ stellar: bien, cargo: bien });
+    expect(r.filas).toEqual(["ok", "ok"]);
+    expect(r.ordenes).toEqual(["stellar contract build --locked", "cargo test --locked --quiet"]);
+    expect(CARPETA_DEL_V3).toBe("contracts/raffle-v3");
+  });
+
+  it("si no se arma o una prueba falla, frena; y sin armar no corre las pruebas con un .wasm viejo", async () => {
+    const sinArmar = await correr({ stellar: mal, cargo: bien });
+    expect(sinArmar.filas).toEqual(["mal", "ojo"]);
+    expect(sinArmar.ordenes).toHaveLength(1);
+    expect((await correr({ stellar: bien, cargo: mal })).filas).toEqual(["ok", "mal"]);
+  });
+
+  it("sin stellar o sin cargo en la máquina es ojo, no un rojo del contrato", async () => {
+    expect((await correr({ stellar: falta, cargo: bien })).filas).toEqual(["ojo", "ojo"]);
+    expect((await correr({ stellar: bien, cargo: falta })).filas).toEqual(["ok", "ojo"]);
+  });
+});
+
+/** El release y los avisos de seguridad también cubren al v3. Se leen como texto: no hay un lector de YAML. */
+describe("el v3 en los flujos", () => {
+  const leer = (ruta) => readFileSync(resolve(aqui, "..", "..", ruta), "utf8").split("\r").join("");
+  const v3 = (texto) => texto.split("\n  contrato-v3:\n")[1]?.split(/\n {2}[\w-]+:\n/)[0] ?? "";
+
+  it("el release lo arma con el mismo stellar-cli que la integración continua, y solo con un tag", () => {
+    const release = leer(".github/workflows/release.yml");
+    const cli = /uses: (stellar\/stellar-cli@\w+) # (v30\.1\.0)\n\s+with:\n\s+version: \2\n/;
+    const delRelease = cli.exec(v3(release));
+    expect(delRelease?.[1]).toBeTruthy();
+    expect(cli.exec(leer(".github/workflows/ci.yml"))?.[1]).toBe(delRelease?.[1]);
+    expect(release).toMatch(/\non:\n {2}push:\n {4}tags: \['v\*'\]\n\n/);
+  });
+
+  it("lo prueba antes de publicarlo, publica su sha256 y no depende de lo del v2 ni al revés", () => {
+    const release = leer(".github/workflows/release.yml");
+    const trabajo = v3(release);
+    const lugar = (t) => trabajo.indexOf(t);
+    expect(lugar("stellar contract build --locked --meta")).toBeGreaterThan(0);
+    expect(lugar("cargo test --locked")).toBeGreaterThan(lugar("stellar contract build --locked --meta"));
+    expect(lugar("gh release create")).toBeGreaterThan(lugar("cargo test --locked"));
+    expect(trabajo).toContain("tinkazo-raffle-v3.wasm.sha256");
+    expect(trabajo).not.toMatch(/\n {4}needs:/);
+    expect(release.match(/\n {4}needs: (.+)\n/g)?.join("")).not.toContain("contrato-v3");
+  });
+
+  it("Dependabot mira los dos Cargo.lock, solo por seguridad", () => {
+    const cargo = leer(".github/dependabot.yml").split("- package-ecosystem: ").find((b) => b.startsWith("cargo"));
+    expect(cargo).toMatch(/directories:\n\s+- \/\n\s+- \/contracts\/raffle-v3\n/);
+    expect(cargo).toContain("open-pull-requests-limit: 0");
+    expect(cargo).toContain("applies-to: security-updates");
+  });
+});
+
 describe("el informe", () => {
   it("el costo sale de --necesario, no de una cifra fija", () => {
     expect(lineaDeCosto(null)).toContain("simulación");
@@ -206,7 +276,7 @@ describe("el guion", () => {
 
   it("usa las piezas de scripts/lib/prevuelo.mjs", () => {
     expect(texto).toMatch(/from "\.\/lib\/prevuelo\.mjs"/);
-    for (const pieza of ["leerOpciones(", "filaDeLaRed(", "revisarWasm(", "revisarSaldo(", "lineaDeCosto(", "ordenesDeDespliegue(", "huellaDe(", "reservaDeLaCuenta(", "filaDePruebas("]) {
+    for (const pieza of ["leerOpciones(", "filaDeLaRed(", "revisarWasm(", "revisarSaldo(", "lineaDeCosto(", "ordenesDeDespliegue(", "huellaDe(", "reservaDeLaCuenta(", "filaDePruebas(", "filasDelV3("]) {
       expect(texto).toContain(pieza);
     }
   });

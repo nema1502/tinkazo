@@ -34,7 +34,7 @@ fn n32(v: &Value, k: &str) -> u32 {
 }
 
 /// Un u64 de los casos: un número, o texto decimal si pasa de 2^53 − 1 (§14).
-fn u64_of(x: &Value) -> u64 {
+pub(crate) fn u64_of(x: &Value) -> u64 {
     match x {
         Value::Number(n) => {
             let v = n.as_u64().unwrap_or_else(|| panic!("{x} no es un u64"));
@@ -138,6 +138,14 @@ fn seal_of_first(f: &FirstBatch, valid_until: u64) -> SealArgs {
     }
 }
 
+fn lock_of(env: &Env, l: &Value) -> ListLock {
+    if l.is_null() {
+        ListLock::Unannounced
+    } else {
+        ListLock::Announced(b32(env, s(l, "hash")), n32(l, "count"))
+    }
+}
+
 fn setup_of(env: &Env, o: &Value) -> Setup {
     let mut devices = Vec::new(env);
     for d in o["devices"].as_array().unwrap() {
@@ -150,14 +158,7 @@ fn setup_of(env: &Env, o: &Value) -> Setup {
         not_before: n64(o, "not_before"),
         ends_at: n64(o, "ends_at"),
         tail_days: n32(o, "tail_days"),
-        list_lock: if o["list_lock"].is_null() {
-            ListLock::Unannounced
-        } else {
-            ListLock::Announced(
-                b32(env, s(&o["list_lock"], "hash")),
-                n32(&o["list_lock"], "count"),
-            )
-        },
+        list_lock: lock_of(env, &o["list_lock"]),
         terms: b32(env, s(o, "terms")),
         meta: String::from_str(env, s(o, "meta")),
     }
@@ -165,7 +166,7 @@ fn setup_of(env: &Env, o: &Value) -> Setup {
 
 /// El resultado de un paso, como lo dicen los casos.
 #[derive(Debug, PartialEq)]
-enum Outcome {
+pub(crate) enum Outcome {
     Ok,
     Error(u32),
     /// El error 8, o la llamada cortada.
@@ -247,6 +248,41 @@ fn u32s_of_scval(v: &xdr::ScVal) -> std::vec::Vec<u32> {
         .collect()
 }
 
+/// El aviso `opened` que tiene que publicar una apertura que pasó (§9.3).
+#[allow(clippy::too_many_arguments)]
+fn opened_notice(
+    env: &Env,
+    contract: &Address,
+    id: &BytesN<32>,
+    organizer: &Address,
+    room: u64,
+    opened_at: u64,
+    setup: &Setup,
+    valid_until: u64,
+) -> xdr::ContractEvent {
+    Opened {
+        id: id.clone(),
+        organizer: organizer.clone(),
+        room,
+        opened_at,
+        devices: setup.devices.clone(),
+        flags: setup.flags,
+        max_batches: if setup.max_batches == 0 {
+            MAX_BATCHES
+        } else {
+            setup.max_batches
+        },
+        not_before: setup.not_before,
+        ends_at: setup.ends_at,
+        tail_days: setup.tail_days,
+        list_lock: setup.list_lock.clone(),
+        terms: setup.terms.clone(),
+        meta: setup.meta.clone(),
+        valid_until,
+    }
+    .to_xdr(env, contract)
+}
+
 /// El aviso `sealed` que tiene que publicar un sello que pasó (§9.3).
 #[allow(clippy::too_many_arguments)]
 fn sealed_notice(
@@ -257,15 +293,18 @@ fn sealed_notice(
     by: &Address,
     a: &SealArgs,
     round: u64,
+    opened_at: u64,
     want: &Value,
 ) -> xdr::ContractEvent {
     Sealed {
         id: id.clone(),
         batch,
+        commitment: b32(env, s(want, "commitment")),
+        opened_at,
         by: by.clone(),
+        when: a.when,
         round,
         count: n32(want, "count"),
-        commitment: b32(env, s(want, "commitment")),
         add_count: a.add_count,
         add_hash: a.add_hash.clone(),
         retire: a.retire.clone(),
@@ -280,19 +319,28 @@ fn sealed_notice(
     .to_xdr(env, contract)
 }
 
-/// El aviso `drawn` de una tanda grabada, con lo que guardó el contrato.
+/// El aviso `drawn` de una tanda grabada con la firma sin comprimir `signature`, con lo que guardó
+/// el contrato. De la firma comprimida sale la semilla: si le cambia un bit, no da.
 fn drawn_notice(
     env: &Env,
     c: &TinkazoRaffleV3Client,
     id: &BytesN<32>,
     batch: u32,
+    signature: &BytesN<96>,
 ) -> xdr::ContractEvent {
     let b = c.get_batch(id, &batch).unwrap();
+    let signature = drand::compress_g1(env, signature);
+    let randomness = b.randomness.unwrap();
+    let hash = env
+        .crypto()
+        .sha256(&Bytes::from_array(env, &signature.to_array()));
+    assert_eq!(hash.to_array(), randomness.to_array());
     Drawn {
         id: id.clone(),
         batch,
         round: b.round,
-        randomness: b.randomness.unwrap(),
+        signature,
+        randomness,
         selected: b.selected.unwrap(),
     }
     .to_xdr(env, &c.address)
@@ -381,7 +429,7 @@ fn check_sealed(
         );
         assert_eq!(
             notices,
-            [drawn_notice(env, c, id, batch)],
+            [drawn_notice(env, c, id, batch, &b96(env, sig))],
             "{where_}: aviso drawn"
         );
         if let Some(r) = step.get("randomness").and_then(|x| x.as_str()) {
@@ -409,19 +457,45 @@ fn set_time(env: &Env, now: u64) {
 
 /// Corre un evento de los casos. Devuelve el primer paso que no dio lo esperado, con lo que dio.
 fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
+    run_event_with(case, kind(), &mut |_| {})
+}
+
+/// Un paso que ya dio lo esperado, para quien quiere mirar más que `run_event`.
+pub(crate) struct Ran<'a> {
+    pub env: &'a Env,
+    pub contract: &'a Address,
+    pub client: &'a TinkazoRaffleV3Client<'a>,
+    pub id: &'a BytesN<32>,
+    pub step: &'a Value,
+    /// Lo que dio la llamada, tal como lo escribe el kit.
+    pub ran: &'a str,
+    pub notices: &'a [xdr::ContractEvent],
+}
+
+/// `run_event`, que después de cada paso, también de uno que falló, se lo muestra a `observe`.
+pub(crate) fn run_event_with(
+    case: &Value,
+    kind: Kind,
+    observe: &mut dyn FnMut(&Ran),
+) -> Option<(usize, Outcome, Outcome)> {
     let env = new_env(T0);
-    let contract = env.register(TinkazoRaffleV3, (FIRST_ROOM,));
+    let contract = register_as(&env, kind);
     let c = TinkazoRaffleV3Client::new(&env, &contract);
     let name = s(case, "name");
     let steps = case["steps"].as_array().unwrap();
-    // El número del evento sale de la cuenta y la clave de su apertura, también para un paso
-    // anterior a ella.
+    // El número del evento sale de la cuenta, la clave y la bandera durable de la apertura que
+    // pasó, también para un paso anterior a ella. Si no pasó ninguna, de la primera.
     let open = steps
         .iter()
-        .find_map(|st| st.get("open"))
+        .find(|st| st.get("open").is_some() && st["expect"]["ok"] == true)
+        .or(steps.iter().find(|st| st.get("open").is_some()))
+        .map(|st| &st["open"])
         .expect("un evento sin apertura");
     let organizer = Address::from_str(&env, s(open, "organizer"));
-    let id = c.event_id(&organizer, &b32(&env, s(open, "key")));
+    let durable = n32(open, "flags") & DURABLE_KEY != 0;
+    let id = c.event_id(&organizer, &b32(&env, s(open, "key")), &durable);
+    // La hora de la apertura que pasó.
+    let mut opened_at = 0;
     // El número de sala que le toca a la próxima apertura que pase.
     let mut room = FIRST_ROOM;
     // Las ausencias que el contrato publicó para cada tanda: en el aviso del sello de la
@@ -433,6 +507,8 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
         let where_ = std::format!("{name}, paso {i}");
         let want = expected_of(&step["expect"]);
         let got;
+        let ran;
+        let notices;
         if let Some(o) = step.get("open") {
             set_time(&env, n64(o, "time"));
             let org = Address::from_str(&env, s(o, "organizer"));
@@ -443,34 +519,27 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
             let setup = setup_of(&env, o);
             let valid_until = n64(o, "valid_until");
             let r = c.try_open(&org, &b32(&env, s(o, "key")), &setup, &first, &valid_until);
-            let notices = published(&env);
+            notices = published(&env);
+            ran = std::format!("{r:?}");
             got = outcome_of(&r);
             if !matches(&got, &want) {
                 return Some((i, got, want));
             }
             if let Ok(Ok(receipt)) = r {
+                opened_at = n64(o, "time");
                 assert_eq!(receipt.id, id);
+                assert_eq!(receipt.opened_at, opened_at);
                 assert_eq!(receipt.room, room, "{where_}: número de sala");
-                let mut want_notices = std::vec![Opened {
-                    id: id.clone(),
-                    organizer: org.clone(),
+                let mut want_notices = std::vec![opened_notice(
+                    &env,
+                    &contract,
+                    &id,
+                    &org,
                     room,
-                    devices: setup.devices.clone(),
-                    flags: setup.flags,
-                    max_batches: if setup.max_batches == 0 {
-                        MAX_BATCHES
-                    } else {
-                        setup.max_batches
-                    },
-                    not_before: setup.not_before,
-                    ends_at: setup.ends_at,
-                    tail_days: setup.tail_days,
-                    list_lock: setup.list_lock.clone(),
-                    terms: setup.terms.clone(),
-                    meta: setup.meta.clone(),
-                    valid_until,
-                }
-                .to_xdr(&env, &contract)];
+                    opened_at,
+                    &setup,
+                    valid_until
+                )];
                 room += 1;
                 if let (Some(f), Some(fw)) = (&first, step["expect"].get("first")) {
                     let round = receipt.round.unwrap();
@@ -482,6 +551,7 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
                         &org,
                         &seal_of_first(f, valid_until),
                         round,
+                        opened_at,
                         fw,
                     ));
                     assert_eq!(notices, want_notices, "{where_}: avisos");
@@ -500,7 +570,8 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
                 && c.get_batch(&id, &(batch - 1))
                     .is_some_and(|b| b.selected.is_some());
             let r = c.try_seal(&by, &id, &batch, &args);
-            let notices = published(&env);
+            notices = published(&env);
+            ran = std::format!("{r:?}");
             got = outcome_of(&r);
             if !matches(&got, &want) {
                 return Some((i, got, want));
@@ -509,7 +580,8 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
                 let mut want_notices = std::vec::Vec::new();
                 if batch >= 2 && !prev_was_drawn {
                     // Grabó la anterior con su firma, y su aviso va primero (§9.3).
-                    want_notices.push(drawn_notice(&env, &c, &id, batch - 1));
+                    let signature = args.prev_signature.as_ref().unwrap();
+                    want_notices.push(drawn_notice(&env, &c, &id, batch - 1, signature));
                 }
                 let sealed = sealed_notice(
                     &env,
@@ -519,6 +591,7 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
                     &by,
                     &args,
                     round,
+                    opened_at,
                     &step["expect"],
                 );
                 want_notices.push(sealed);
@@ -550,7 +623,8 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
                     Err(e) => Err(e),
                 }
             };
-            let notices = published(&env);
+            notices = published(&env);
+            ran = std::format!("{r:?}");
             got = outcome_of(&r);
             if !matches(&got, &want) {
                 return Some((i, got, want));
@@ -558,7 +632,7 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
             if let Ok(Ok(_)) = r {
                 assert_eq!(
                     notices,
-                    [drawn_notice(&env, &c, &id, batch)],
+                    [drawn_notice(&env, &c, &id, batch, &b96(&env, sig))],
                     "{where_}: aviso drawn"
                 );
                 let event = c.get_event(&id).unwrap();
@@ -578,8 +652,9 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
             let by = Address::from_str(&env, s(v, "by"));
             let batches = n32(v, "batches");
             let absent = lines_of(&env, &v["absent"]);
-            let r = c.try_close(&by, &id, &batches, &absent);
-            let notices = published(&env);
+            let r = c.try_close(&by, &id, &n64(v, "opened_at"), &batches, &absent);
+            notices = published(&env);
+            ran = std::format!("{r:?}");
             got = outcome_of(&r);
             if !matches(&got, &want) {
                 return Some((i, got, want));
@@ -587,6 +662,7 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
             if let Ok(Ok(())) = r {
                 let closed = Closed {
                     id: id.clone(),
+                    opened_at,
                     by: by.clone(),
                     batches,
                     absent: absent.clone(),
@@ -598,12 +674,29 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
         } else {
             panic!("{where_}: un paso sin llamada");
         }
+        observe(&Ran {
+            env: &env,
+            contract: &contract,
+            client: &c,
+            id: &id,
+            step,
+            ran: &ran,
+            notices: &notices,
+        });
     }
 
-    // Cómo quedó: retirados, cerrado, y quienes ganaron, que son `W` más los lugares usados de
-    // la última tanda (el contrato los suma a `W` recién al sellar la siguiente).
+    // Cómo quedó, en todos los casos, también después de una llamada que falla: cuántas tandas,
+    // retirados, cerrado, y quienes ganaron, que son `W` más los lugares usados de la última
+    // tanda (el contrato los suma a `W` recién al sellar la siguiente).
     let fin = &case["final"];
     if fin.is_null() {
+        // Un evento achicado (`test_azar.rs`): lo que importa es el paso que no coincidió.
+        return None;
+    }
+    assert!(fin.is_object(), "{name}: falta `final`");
+    if fin["opened"] == false {
+        assert!(c.get_event(&id).is_none(), "{name}: no se abrió nada");
+        assert_eq!(c.next_room(), FIRST_ROOM, "{name}: no gastó número de sala");
         return None;
     }
     let event = c
@@ -614,6 +707,7 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
         std_lines(&fin["retired"]).as_slice(),
         "{name}: retirados"
     );
+    assert_eq!(event.batches, n32(fin, "sealed"), "{name}: tandas");
     assert_eq!(
         event.closed,
         fin["closed"].as_bool().unwrap(),
@@ -682,13 +776,173 @@ fn run_event(case: &Value) -> Option<(usize, Outcome, Outcome)> {
 fn events_step_by_step() {
     let v = vectors();
     let events = v["events"].as_array().unwrap();
-    assert!(events.len() > 90, "{}", events.len());
+    assert!(events.len() >= 120, "{}", events.len());
     for case in events {
         let name = s(case, "name");
+        assert!(case["final"].is_object(), "{name}: falta `final`");
         if let Some((i, got, want)) = run_event(case) {
             panic!("{name}, paso {i}: dio {got:?} y se esperaba {want:?}");
         }
     }
+}
+
+/// Varias aperturas en el mismo contrato: el número de sala, también en el borde de u64, y las
+/// claves durables, que siguen usadas cuando la red ya borró el evento (`expire`).
+#[test]
+fn contracts_with_several_openings() {
+    let v = vectors();
+    let cases = v["contracts"].as_array().unwrap();
+    assert!(cases.len() >= 5);
+    for case in cases {
+        let name = s(case, "name");
+        let env = new_env(T0);
+        let contract = register_other(&env, n64(case, "first_room"));
+        let c = TinkazoRaffleV3Client::new(&env, &contract);
+        for (i, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+            let where_ = std::format!("{name}, paso {i}");
+            let want = &step["expect"];
+            let who = step.get("open").or(step.get("expire")).unwrap();
+            let org = Address::from_str(&env, s(who, "organizer"));
+            let key = b32(&env, s(who, "key"));
+            let durable = n32(who, "flags") & DURABLE_KEY != 0;
+            let id = c.event_id(&org, &key, &durable);
+            if let Some(o) = step.get("open") {
+                set_time(&env, n64(o, "time"));
+                let setup = setup_of(&env, o);
+                let first = o.get("first").map(|f| first_of(&env, f));
+                let valid_until = n64(o, "valid_until");
+                let before = c.get_event(&id);
+                let r = c.try_open(&org, &key, &setup, &first, &valid_until);
+                let notices = published(&env);
+                assert_eq!(outcome_of(&r), expected_of(want), "{where_}");
+                if let Ok(Ok(receipt)) = r {
+                    let room = n64(want, "room");
+                    assert_eq!(receipt.room, room, "{where_}");
+                    assert_eq!(c.get_event(&id).unwrap().room, room, "{where_}");
+                    assert_eq!(
+                        notices[0],
+                        opened_notice(
+                            &env,
+                            &contract,
+                            &id,
+                            &org,
+                            room,
+                            n64(o, "time"),
+                            &setup,
+                            valid_until
+                        ),
+                        "{where_}"
+                    );
+                } else {
+                    assert!(
+                        notices.is_empty(),
+                        "{where_}: una llamada que falla no avisa"
+                    );
+                    assert_eq!(c.get_event(&id), before, "{where_}: ni cambia nada");
+                }
+            } else {
+                // La red borra el evento cuando pasa su vida.
+                let ttl = env.as_contract(&contract, || {
+                    use soroban_sdk::testutils::storage::Temporary as _;
+                    env.storage()
+                        .temporary()
+                        .get_ttl(&DataKey::Event(id.clone()))
+                });
+                let seq = env.ledger().sequence();
+                env.ledger().set_sequence_number(seq + ttl + 1);
+                assert!(c.get_event(&id).is_none(), "{where_}");
+            }
+            if want.get("next_room").is_some() {
+                assert_eq!(c.next_room(), n64(want, "next_room"), "{where_}: sala");
+            }
+            if let Some(used) = want.get("durable_key_used") {
+                assert_eq!(c.durable_key_used(&id), used.as_bool().unwrap(), "{where_}");
+            }
+        }
+    }
+}
+
+/// Las lecturas de §9.4 que no dependen del estado, en los bordes.
+#[test]
+fn reads() {
+    let v = vectors();
+    let fx = Fx::new();
+    for x in v["reads"]["round_time"].as_array().unwrap() {
+        assert_eq!(fx.c().round_time(&n64(x, "round")), n64(x, "time"), "{x}");
+    }
+    for x in v["reads"]["round_at"].as_array().unwrap() {
+        assert_eq!(fx.c().round_at(&n64(x, "time")), n64(x, "round"), "{x}");
+    }
+}
+
+/// La tabla de §9.5: el contrato escribe cada tipo con los mismos bytes que la librería de
+/// Stellar en `encoding`, y lee de esos bytes el mismo valor.
+#[test]
+fn encoding_of_the_arguments() {
+    use soroban_sdk::{xdr::FromXdr, TryFromVal};
+    fn check<T>(env: &Env, value: T, xdr: &str)
+    where
+        T: ToXdr + FromXdr + Clone + PartialEq + core::fmt::Debug + TryFromVal<Env, Val>,
+    {
+        let bytes = Bytes::from_slice(env, &hex(xdr));
+        assert_eq!(value.clone().to_xdr(env), bytes, "{value:?}");
+        assert!(T::from_xdr(env, &bytes).ok() == Some(value));
+    }
+    let v = vectors();
+    let env = new_env(T0);
+    let cases = v["encoding"].as_array().unwrap();
+    assert!(cases.len() >= 12);
+    for x in cases {
+        let (value, xdr) = (&x["value"], s(x, "xdr"));
+        match s(x, "type") {
+            "ListLock" => check(&env, lock_of(&env, value), xdr),
+            "Pool" => check(&env, pool_of(value), xdr),
+            "When" => check(&env, when_of(value), xdr),
+            "FirstBatch" => check(&env, first_of(&env, value), xdr),
+            "SealArgs" => check(&env, seal_of(&env, value), xdr),
+            "Setup" => check(&env, setup_of(&env, value), xdr),
+            other => panic!("tipo desconocido {other}"),
+        }
+    }
+}
+
+/// Los mismos eventos en el Rust nativo y en el .wasm que se subiría: cada paso da lo mismo, con
+/// los mismos avisos y el mismo estado entero, byte por byte y con la misma vida.
+#[test]
+fn the_wasm_does_what_the_native_contract_does_in_every_event() {
+    let v = vectors();
+    let mut steps = 0;
+    let events = v["events"].as_array().unwrap();
+    for case in events {
+        let name = s(case, "name");
+        let (mut native, mut wasm) = (std::vec::Vec::new(), std::vec::Vec::new());
+        for (kind, seen) in [(Kind::Native, &mut native), (Kind::Wasm, &mut wasm)] {
+            // Lo que dio cada llamada, sus avisos en XDR y cómo quedó el estado entero del
+            // contrato, con la vida de cada entrada.
+            let mut look = |r: &Ran| {
+                seen.push((
+                    std::string::String::from(r.ran),
+                    r.notices.to_vec(),
+                    state(r.env, r.contract),
+                ));
+            };
+            if let Some((i, got, want)) = run_event_with(case, kind, &mut look) {
+                panic!("{name}, {kind:?}, paso {i}: dio {got:?} y se esperaba {want:?}");
+            }
+        }
+        assert_eq!(native.len(), case["steps"].as_array().unwrap().len());
+        for (i, (n, w)) in native.iter().zip(&wasm).enumerate() {
+            assert_eq!(n.0, w.0, "{name}, paso {i}: lo que dio");
+            assert_eq!(n.1, w.1, "{name}, paso {i}: avisos");
+            assert_eq!(n.2, w.2, "{name}, paso {i}: estado");
+            steps += 1;
+        }
+        assert_eq!(native.len(), wasm.len());
+    }
+    std::println!(
+        "{} eventos, {steps} pasos iguales en el nativo y en el .wasm",
+        events.len()
+    );
 }
 
 #[test]
@@ -768,6 +1022,7 @@ fn constants_and_errors_are_the_ones_of_the_document() {
     assert_eq!(n32(k, "flag_durable_key"), DURABLE_KEY);
     assert_eq!(n32(k, "flag_everyone_rounds"), EVERYONE_ROUNDS);
     assert_eq!(s(k, "tag_event").as_bytes(), TAG_EVENT);
+    assert_eq!(s(k, "tag_durable").as_bytes(), TAG_DURABLE);
     assert_eq!(s(k, "tag_add").as_bytes(), TAG_ADD);
     let errors = [
         Error::NotFound,
@@ -825,7 +1080,7 @@ fn on_demand_round() {
 fn event_id() {
     let v = vectors();
     let env = new_env(T0);
-    let contract = env.register(TinkazoRaffleV3, (FIRST_ROOM,));
+    let contract = register_as(&env, kind());
     let c = TinkazoRaffleV3Client::new(&env, &contract);
     for e in v["event_id"].as_array().unwrap() {
         let org = Address::from_str(&env, s(e, "organizer"));
@@ -834,7 +1089,14 @@ fn event_id() {
         xdr.copy_into_slice(&mut raw);
         assert_eq!(to_hex(&raw), s(e, "address_xdr"));
         assert_eq!(
-            to_hex(&c.event_id(&org, &b32(&env, s(e, "key"))).to_array()),
+            to_hex(
+                &c.event_id(
+                    &org,
+                    &b32(&env, s(e, "key")),
+                    &e["durable"].as_bool().unwrap()
+                )
+                .to_array()
+            ),
             s(e, "event_id")
         );
     }
