@@ -142,10 +142,10 @@ La red de prueba sube su estado sin avisar y el costo de sellar se dispara: el 2
 | El sello de muestra pasa de 0,9 XLM | La app ya lo dice antes del toque (Hoy sellar cuesta más de lo que Tinkazo puede pagar) y ofrece sellar con saldo de prueba. Es la hora de subir los topes, abajo |
 | El gasto de 24 horas se acerca al 80 % del tope general | Subir el tope por día, abajo |
 
-**Subir el tope por día** (hasta 100 XLM, rige en el pedido siguiente, sin desplegar):
+**Subir el tope por día** (el ejemplo lo sube a 100 XLM, el techo: 1000000000 stroops son 100 XLM, y rige en el pedido siguiente, sin desplegar):
 
 ```bash
-curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"tope_general_stroops","valor":100000000}' $P/v1/patrocinio/ajustes
+curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"tope_general_stroops","valor":1000000000}' $P/v1/patrocinio/ajustes
 ```
 
 **Subir el tope por transacción.** En caliente, con la clave `tope_tx_stroops`, solo hasta lo que trae el portero desplegado (`TOPE_TX_STROOPS`, 1 XLM si no se cambió). Para pasar de ahí hay que desplegar el portero con `TOPE_TX_STROOPS` nuevo, y eso es con la palabra de quien mantiene el proyecto y nunca el día de un evento: un despliegue reinicia el objeto.

@@ -7,7 +7,8 @@
  *   RESUMEN=... CODIGO=1 [DIARIO=--diario] GH_TOKEN=... node scripts/avisar-red.mjs
  */
 import { execFileSync } from "node:child_process";
-import { TITULO, decidirAvisoDeRed } from "./lib/aviso-red-issue.mjs";
+import { appendFileSync } from "node:fs";
+import { TITULO, aplicarAviso, decidirAvisoDeRed, describirFallo, limpiarEstado } from "./lib/aviso-red-issue.mjs";
 
 const gh = (...args) => execFileSync("gh", args, { encoding: "utf8" });
 
@@ -17,21 +18,25 @@ function issueAbierto() {
   return uno ? { numero: uno.number, cuerpo: uno.body } : null;
 }
 
-const plan = decidirAvisoDeRed({
-  resumen: process.env.RESUMEN,
-  codigo: process.env.CODIGO ?? "1",
-  diario: Boolean(process.env.DIARIO),
-  abierto: issueAbierto(),
-});
-
-if (plan.accion === "nada") {
-  console.log("Sin novedades: no hay nada que avisar.");
-} else if (plan.accion === "abrir") {
-  gh("issue", "create", "--title", TITULO, "--body", plan.cuerpo);
-  console.log("Issue de aviso abierto.");
-} else {
-  const n = String(plan.numero);
-  gh("issue", "edit", n, "--body", plan.cuerpo);
-  if (plan.comentario) gh("issue", "comment", n, "--body", plan.comentario);
-  console.log(`Issue ${n} al día${plan.comentario ? " y comentado" : ""}.`);
+try {
+  const plan = decidirAvisoDeRed({
+    resumen: process.env.RESUMEN,
+    codigo: process.env.CODIGO ?? "1",
+    diario: Boolean(process.env.DIARIO),
+    abierto: issueAbierto(),
+  });
+  aplicarAviso(plan, gh);
+  if (plan.accion === "nada") console.log("Sin novedades: no hay nada que avisar.");
+  else if (plan.accion === "abrir") console.log("Issue de aviso abierto.");
+  else console.log(`Issue ${plan.numero} al día${plan.comentario ? " y comentado" : ""}.`);
+} catch (e) {
+  // Que el aviso no se haya entregado se dice en la corrida (anotación y resumen) con el estado que se
+  // quería avisar, para que no se pierda. El paso lleva continue-on-error: lo rojo es el de la vigilancia.
+  const motivo = describirFallo(e);
+  const estado = limpiarEstado(process.env.RESUMEN);
+  console.log(`::error title=No se pudo avisar en un issue::${motivo}. Estado que se quería avisar: ${estado}`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `No se pudo avisar en un issue (${motivo}).\n\nEstado que se quería avisar: ${estado}\n`);
+  }
+  process.exitCode = 1;
 }

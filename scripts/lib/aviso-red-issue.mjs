@@ -7,6 +7,8 @@
  * - se suma un comentario solo cuando el estado cambió respecto del que ya decía el cuerpo, o en el
  *   recordatorio diario. Un rojo que sigue igual no suma un comentario cada media hora.
  * Cerrarlo es cosa de quien mantiene, cuando ya se atendió.
+ * Se comenta ANTES de reescribir el cuerpo: si el comentario falla, el cuerpo todavía dice el estado de
+ * antes y la corrida siguiente lo vuelve a intentar. Al revés, el cambio se perdía para siempre.
  *
  * Esta parte es pura: decide qué hacer con lo que hay. `scripts/avisar-red.mjs` lo ejecuta con `gh`.
  */
@@ -28,6 +30,15 @@ export function estadoDelCuerpo(cuerpo) {
     if (linea.startsWith(MARCA)) return linea.slice(MARCA.length).trim();
   }
   return null;
+}
+
+/**
+ * El estado sin lo que depende de la corrida anterior: el resumen dice (antes X) en la corrida que vio un
+ * cambio y (igual que antes) en las siguientes, con la red igual. Para saber si algo cambió de verdad se
+ * comparan sin ese adorno.
+ */
+function sinAdorno(estado) {
+  return String(estado ?? "").replace(/ ?\((?:antes [^)]*|igual que antes)\)/g, "");
 }
 
 export function cuerpoDelAviso(estado) {
@@ -54,7 +65,28 @@ export function decidirAvisoDeRed({ resumen, codigo, diario = false, abierto = n
   const cuerpo = cuerpoDelAviso(estado);
   if (!abierto) return { accion: "abrir", cuerpo };
   const antes = estadoDelCuerpo(abierto.cuerpo);
-  const cambio = antes !== estado;
+  const cambio = antes === null || sinAdorno(antes) !== sinAdorno(estado);
   const comentario = cambio ? `Cambió el estado: ${estado}` : diario ? `Sigue igual: ${estado}` : null;
   return { accion: "actualizar", numero: abierto.numero, cuerpo, comentario };
+}
+
+/**
+ * Ejecuta lo que decidió `decidirAvisoDeRed` con `gh(...args)`. Primero el comentario y después el
+ * cuerpo (ver arriba). Si algo falla, el error sale tal cual para que quien llama lo diga.
+ */
+export function aplicarAviso(plan, gh) {
+  if (plan.accion === "abrir") {
+    gh("issue", "create", "--title", TITULO, "--body", plan.cuerpo);
+  } else if (plan.accion === "actualizar") {
+    const n = String(plan.numero);
+    if (plan.comentario) gh("issue", "comment", n, "--body", plan.comentario);
+    gh("issue", "edit", n, "--body", plan.cuerpo);
+  }
+}
+
+/** El motivo de un fallo de `gh` en una sola línea y acotado, para el aviso de la corrida. */
+export function describirFallo(error) {
+  const crudo = error && typeof error === "object" ? (error.stderr ?? error.message ?? "") : error;
+  const t = String(crudo ?? "").replace(/\s+/g, " ").trim();
+  return (t === "" ? "sin motivo" : t).slice(0, 300);
 }

@@ -117,6 +117,9 @@ jobs:
       # `env`, nunca dentro del comando.
       - name: Avisar en un issue
         if: ${{ always() && steps.vigilar.outcome == 'failure' }}
+        # Si no se puede avisar (límite de uso, issues apagados), el motivo queda en una anotación y en el
+        # resumen, y no se suma un segundo rojo: el de la vigilancia ya está.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

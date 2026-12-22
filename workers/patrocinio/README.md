@@ -541,7 +541,7 @@ curl -fsS -H "Authorization: Bearer $T" $P/v1/patrocinio/exportar -o exporte-$(d
 # Cambiar un tope sin desplegar (max_sellos_mes, tope_general_stroops, tope_tx_stroops); rige en el pedido siguiente.
 # Tocar tope_tx_stroops (o desplegar con otro TOPE_TX_STROOPS) obliga a revisar topePorteroXlm en src/stellar/red-umbrales.json:
 # la app no ve el tope vivo del portero. Cuándo y cómo: docs/operacion.md, Si la red de prueba se llena.
-curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"tope_general_stroops","valor":100000000}' $P/v1/patrocinio/ajustes
+curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"tope_general_stroops","valor":1000000000}' $P/v1/patrocinio/ajustes
 # El regalo de bienvenida, sin desplegar: cerrarlo (1) o abrirlo (0), y poner un freno (bienvenida_dia, bienvenida_hora,
 # bienvenida_ip) o sacarlo con 0. Lo ya dado se respeta:
 curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"bienvenida_cerrada","valor":1}' $P/v1/patrocinio/ajustes
