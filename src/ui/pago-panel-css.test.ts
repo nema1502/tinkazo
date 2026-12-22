@@ -48,6 +48,13 @@ describe("el QR del enlace en la compu", () => {
     expect(r).toContain("aspect-ratio: 1;");
   });
 
+  it("si el QR no entra con módulos legibles, la caja queda sin alto y sin verse, pero sigue ocupando el ancho para medirla", () => {
+    const r = regla(estilos, ".pago-qr-caja[data-sin-qr]");
+    expect(r).toContain("height: 0;");
+    expect(r).toContain("visibility: hidden;");
+    expect(r).not.toContain("display: none");
+  });
+
   it("si al lado del QR no entra su texto, el texto baja debajo del QR en vez de quedar en una columna finita", () => {
     expect(regla(estilos, ".pago-qr-caja")).toContain("flex-wrap: wrap;");
     const ayuda = regla(estilos, ".pago-qr-ayuda");
@@ -66,15 +73,21 @@ describe("los pliegues del pago en la hoja dicen si están abiertos", () => {
 });
 
 describe("una sola principal a la vista mientras Abrir es la principal", () => {
+  // Sin :has(), que los WebViews viejos no entienden y dejaban dos principales a la vista: el botón del pie lleva su marca
+  // (data-demotada, la pone `marcarElPie` de `pago-panel.ts`) mientras Abrir es la principal.
   it("en Dejá tu cuenta lista, Ya pagué se ve secundaria hasta que se toca Abrir", () => {
-    const r = regla(estilos, '.cuenta-lista:has(.pago-panel[data-app="principal"]) .cl-principal[data-accion="ya-pague"]:not(:disabled):not([aria-busy="true"])');
+    const r = regla(estilos, '.cl-principal[data-demotada][data-accion="ya-pague"]:not(:disabled):not([aria-busy="true"])');
     expect(r).toContain("background: var(--card);");
     expect(r).not.toContain("magenta");
   });
 
   it("en la hoja, Ya pagué se ve de tono hasta que se toca Abrir", () => {
-    const r = regla(hoja, '.dlg-card.hoja:has(.pago-panel[data-app="principal"]) > .dlg-pie > .dlg-main[data-accion="ya-pague"]:not(:disabled):not([aria-busy="true"])');
+    const r = regla(hoja, '.dlg-card.hoja > .dlg-pie > .dlg-main[data-demotada][data-accion="ya-pague"]:not(:disabled):not([aria-busy="true"])');
     expect(r).toContain("background: var(--f-tono);");
     expect(r).not.toContain("magenta");
+  });
+
+  it("ninguna regla del pago depende de :has() del panel", () => {
+    for (const css of [estilos, hoja]) expect(css).not.toMatch(/:has\(\.pago-panel/);
   });
 });

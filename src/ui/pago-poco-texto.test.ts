@@ -250,13 +250,13 @@ describe("comprar se ve simple", () => {
       expect(caja?.titulo).toBe("pagoTitulo");
       // La línea nueva, la de pagar desde tu app. Plegado, lo que no hace falta para pagar.
       const plegado = ["pagoParaCuenta", "pagoVence", "compraNotaMemo", "compraSinDolares", "compraDesdeXlm"];
-      expect(caja?.textos.map((x) => x.clave)).toEqual(["compraAppLinea"]);
+      expect(caja?.textos.map((x) => x.clave)).toEqual(["compraAppLineaCompu"]);
       expect(caja?.pago?.detalles.map((x) => x.clave)).toEqual(plegado);
       // La nota numérica (#96) no suma nada a la vista ni una clave al pliegue: va como dato del panel, con su fila y su
       // Copiar dentro de Más detalles (`pago-panel.ts`).
       expect(caja?.pago).toMatchObject({ memoId: orden().memoId });
       const ventana = vistaDelPaquete({ ...paqueteInicial(l, "a•••@gmail.com"), fase: "pagando", paquetes: [P10], elegido: P10, orden: orden("p10", "9") });
-      expect(ventana.textos.map((x) => x.clave)).toEqual(["compraAppLinea"]);
+      expect(ventana.textos.map((x) => x.clave)).toEqual(["compraAppLineaCompu"]);
       expect(ventana.panel?.detalles.map((x) => x.clave)).toEqual(plegado);
       expect(ventana.panel).toMatchObject({ memoId: orden("p10", "9").memoId });
       for (const k of ["pagoCuenta", "pagoMonto", "compraNotaRotulo", "pagoQrAyuda", "pagoDatosCopiar", "pagoMasDetalles"]) expect(palabras(String(T[l][k])), `${l} ${k}`).toBeLessThanOrEqual(6);
@@ -270,7 +270,7 @@ describe("comprar se ve simple", () => {
       const pago: PagoEnLaVista = { ...pagoInicial(l, ALTA), fase: "pagando", orden: orden(), cambio: true };
       const vista = vistaDe({ ...base, acceso: { ...ACCESO_LIBRE, modo: "servidor", estado: "ninguno", pago } });
       expect(vista.cajas[0]?.pago?.cambio).toEqual({ clave: "compraEstoy" });
-      expect(vista.cajas[0]?.textos.map((x) => x.clave)).toEqual(["compraAppLinea"]);
+      expect(vista.cajas[0]?.textos.map((x) => x.clave)).toEqual(["compraAppLineaCompu"]);
       expect(vista.principal?.accion).toBe("ya-pague");
       const sin = vistaDe({ ...base, acceso: { ...ACCESO_LIBRE, modo: "servidor", estado: "ninguno", pago: { ...pago, cambio: false } } });
       expect(sin.cajas[0]?.pago?.cambio ?? null).toBeNull();

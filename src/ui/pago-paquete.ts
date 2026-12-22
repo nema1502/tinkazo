@@ -19,7 +19,7 @@ import type { Texto } from "./cuenta-lista-estado";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import "./hoja.css";
 import { recordarMedio } from "./medio-de-pago";
-import { type PanelArmado, abrirPuedeSerPrincipal, panelDeLaOrden } from "./pago-panel";
+import { type PanelArmado, abrirPuedeSerPrincipal, marcarElPie, panelDeLaOrden } from "./pago-panel";
 import { type FaseDelSaldo, type PagoConSaldo, type SaldoCorto, lineaDelSaldo, mediosConSaldo, textoDelCorto, trasPagar, vistaDelSaldo } from "./pago-saldo";
 import { DURANTE_SOLO_MS, PRIMEROS_MS, type Sondeo, pestanaDelNavegador, ritmoSolo, vigilarPago } from "./pago-sondeo";
 import {
@@ -386,11 +386,12 @@ export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
   // El producto por unidad se mira solo desde que se muestra la orden.
   if (e.solo) return vistaMirandoSola(e, o, error, cerrar);
   const secundarios: BotonDelPaquete[] = e.tarda && !e.noLlego && !e.buscando ? [boton("no-llego", "pagoNoLlegoBoton", { forma: "texto" })] : [];
-  const linea = conAvisoPrevio(e, lineaDelPago(e, !!error));
+  // Estoy en Bolivia lleva a la compra con QR, que es de paquetes fijos: con el producto por unidad no se ofrece.
+  const panel = panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, e.cambio && !e.elegido?.unidad, e.noLlego, e.falta);
+  const linea = conAvisoPrevio(e, lineaDelPago(e, !!error, panel.enlace));
   return {
     textos: linea.textos,
-    // Estoy en Bolivia lleva a la compra con QR, que es de paquetes fijos: con el producto por unidad no se ofrece.
-    panel: panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, e.cambio && !e.elegido?.unidad, e.noLlego, e.falta),
+    panel,
     nota: conOtraCantidad(e, conDados(e, linea.nota)),
     error,
     secundarios,
@@ -575,7 +576,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
   const panelDe_ = (p: PanelDePago, abrirPrincipal: boolean): HTMLElement => {
     // Cuánto valen los sorteos del producto por unidad, como un dato más del panel: el paso de cuántos ya no siempre se ve.
     const vigencia = e.elegido?.unidad ? { vigencia: e.elegido.dias } : {};
-    panelArmado = panelDeLaOrden(panelArmado, p, getLang(), { alCambiar: () => alQr(), enHoja: true, abrirPrincipal, ...vigencia });
+    panelArmado = panelDeLaOrden(panelArmado, p, getLang(), { alCambiar: () => alQr(), enHoja: true, abrirPrincipal, alSinForma: pintar, ...vigencia });
     return panelArmado.el;
   };
 
@@ -620,7 +621,8 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
       hijos.push(err);
     }
     if (v.contador) hijos.push(contadorDe(v.contador));
-    if (v.panel) hijos.push(panelDe_(v.panel, abrirPuedeSerPrincipal(v.principal)));
+    // El producto por unidad se mira solo y su pie es siempre Buscando tu pago: ahí Abrir es la única acción.
+    if (v.panel) hijos.push(panelDe_(v.panel, abrirPuedeSerPrincipal(v.principal, e.solo)));
     for (const s of v.secundarios) {
       const b = document.createElement("button");
       b.type = "button";
@@ -649,6 +651,8 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     principal.disabled = p.apagado;
     if (p.ocupado) principal.setAttribute("aria-busy", "true");
     else principal.removeAttribute("aria-busy");
+    // Mientras Abrir en mi app de pagos es la principal del panel, la del pie se ve secundaria.
+    marcarElPie(v.panel && panelArmado ? panelArmado.el : null, principal);
     estado.textContent = v.estado ? poner(v.estado) : "";
     if (prueba) {
       prueba.textContent = t("pagoSortearEnPrueba");

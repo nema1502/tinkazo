@@ -2,6 +2,7 @@ import { type ErrorDeAlta, type OrdenDePago, enlaceConMonto, fechaDeAlta } from 
 import { montoVisible } from "../stellar/alta-oferta";
 import { faltaPara } from "../stellar/saldo-dolares";
 import type { Texto } from "./cuenta-lista-estado";
+import { esCelular } from "./mandar";
 
 /**
  * Lo que se ve para pagar un paquete de sorteos oficiales, sin DOM: lo comparten «Dejá tu cuenta lista» (el primer
@@ -140,6 +141,33 @@ export function panelDe(
 
 /** La única línea de ayuda arriba de los datos: mandar exactamente ese monto, con esa nota. La moneda va como dato. */
 export const COMO_PAGAR: Texto = Object.freeze({ clave: "compraAppLinea" });
+const COMO_PAGAR_CELULAR: Texto = Object.freeze({ clave: "compraAppLineaCelular" });
+const COMO_PAGAR_COMPU: Texto = Object.freeze({ clave: "compraAppLineaCompu" });
+
+/**
+ * Cómo se paga, dicho para el aparato. Con el enlace de pago comprobado, el panel pone arriba la forma de pagar en un toque
+ * (Abrir en mi app de pagos en el celular, el QR en la compu) y los datos plegados: la línea dice eso, no que hay que
+ * mandar el monto y la nota a mano. Sin enlace, los datos quedan a la vista y la línea es la de mandarlos.
+ */
+export function comoPagar(enlace: string | null | undefined, celular: boolean = esCelular()): Texto {
+  if (!enlace || enlace === sinFormaDe) return COMO_PAGAR;
+  return celular ? COMO_PAGAR_CELULAR : COMO_PAGAR_COMPU;
+}
+
+/** El enlace cuya forma de pagar en un toque no salió (el QR no se pudo dibujar, o ninguna app tomó el enlace). */
+let sinFormaDe: string | null = null;
+
+/**
+ * Anota que con este enlace la forma de pagar en un toque no salió, para que la línea de arriba diga que se pague copiando
+ * los datos, que el panel ya abrió, y no que se escanee un código que no está o se abra una app que no se abrió. Devuelve
+ * si algo cambió, para repintar solo entonces. `si: false` la suelta (el QR por fin se dibujó).
+ */
+export function marcarSinForma(enlace: string, si = true): boolean {
+  const antes = sinFormaDe === enlace;
+  if (antes === si) return false;
+  sinFormaDe = si ? enlace : null;
+  return true;
+}
 
 /** Lo que se sabe del pago, de lo más útil a lo menos: la red equivocada solo después de «No llegó». */
 export function notaDelPago(p: Pick<PagandoEnLaVista, "idioma" | "falta" | "tarda" | "noVisto" | "noLlego">): Texto | null {
@@ -152,12 +180,17 @@ export function notaDelPago(p: Pick<PagandoEnLaVista, "idioma" | "falta" | "tard
 
 /**
  * La línea que se ve arriba de los datos para pagar: el error si lo hay, si no lo que pasó con el pago, y si no, cómo
- * se paga. Nunca dos a la vez: se dice lo que la persona necesita para el paso siguiente.
+ * se paga. Nunca dos a la vez: se dice lo que la persona necesita para el paso siguiente. `enlace`: el del panel que se
+ * muestra, para decir cómo se paga en ese aparato (`comoPagar`).
  */
-export function lineaDelPago(p: Pick<PagandoEnLaVista, "idioma" | "falta" | "tarda" | "noVisto" | "noLlego">, hayError: boolean): { textos: Texto[]; nota: Texto | null } {
+export function lineaDelPago(
+  p: Pick<PagandoEnLaVista, "idioma" | "falta" | "tarda" | "noVisto" | "noLlego">,
+  hayError: boolean,
+  enlace: string | null = null,
+): { textos: Texto[]; nota: Texto | null } {
   if (hayError) return { textos: [], nota: null };
   const nota = notaDelPago(p);
-  return nota ? { textos: [], nota } : { textos: [COMO_PAGAR], nota: null };
+  return nota ? { textos: [], nota } : { textos: [comoPagar(enlace)], nota: null };
 }
 
 /** La orden venció sin nada pagado: no se muestra para pagar (una nota vencida no se usa). */

@@ -212,7 +212,7 @@ describe("sumar sorteos", () => {
     await pasa(CADA_MS * 3);
     expect(srv.compra.pago).toHaveBeenCalledTimes(1);
     // Poco texto: a la vista, una sola línea (cómo pagar) y los datos; lo demás, plegado en Más detalles.
-    expect([...(card()?.querySelectorAll(".dlg-cuerpo > p, .dlg-cuerpo > .cl-error") ?? [])].map((p) => p.textContent)).toEqual([t("compraAppLinea")]);
+    expect([...(card()?.querySelectorAll(".dlg-cuerpo > p, .dlg-cuerpo > .cl-error") ?? [])].map((p) => p.textContent)).toEqual([t("compraAppLineaCompu")]);
     const mas = panel()?.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]');
     expect(mas?.open).toBe(false);
     expect(mas?.querySelector("summary")?.textContent).toBe(t("pagoMasDetalles"));
@@ -733,6 +733,37 @@ describe("mirar el pago solo, por unidad", () => {
     // desde un exchange se suma su comisión.
     expect(lineas()).toEqual(["Tiene que llegar 9 dólares con esta nota. Desde un exchange, sumá su comisión."]);
     expect(texto()).not.toContain(t("pagoNoLlego"));
+  });
+
+  it("en el celular, con el pie siempre en Buscando tu pago, Abrir en mi app de pagos es la principal y el pie no compite", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }));
+    try {
+      const srv = servidorFalso([SORTEO]);
+      await aPagar(srv);
+      expect(principal().textContent).toBe(t("pagoBuscando"));
+      expect(panel()?.dataset.app).toBe("principal");
+      expect(panel()?.querySelector("a[data-pago='app']")?.classList.contains("pago-app-principal")).toBe(true);
+      expect(principal().dataset.demotada).toBe("1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("en el celular, un paquete fijo con Buscando tras tocar Ya pagué deja a Abrir de secundaria, como siempre", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)", media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }));
+    try {
+      const srv = servidorFalso();
+      srv.s.pagos = [NO_LLEGO, NO_LLEGO, NO_LLEGO];
+      await abrir(srv);
+      expect(panel()?.dataset.app).toBe("principal");
+      expect(principal().dataset.demotada).toBe("1");
+      await tocar(principal());
+      // Mirando después de Ya pagué: el pie es Buscando, que no es una acción, y Abrir ya no pesa de principal.
+      expect(principal().textContent).toBe(t("pagoBuscando"));
+      expect(panel()?.dataset.app).toBe("en-espera");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("plegado en Más detalles: la billetera para compras chicas y que el saldo todavía no sirve para comprar, antes de lo de siempre", async () => {

@@ -938,7 +938,7 @@ function filaDelPago(e: EntradaVista, caja: CajaVista, p: PagoEnLaVista): Armado
   const secundarios: Secundario[] = [{ ...boton("tengo-cupon", "altaTengoCupon"), forma: "texto" }];
   if (p.tarda && !p.noLlego && !p.buscando) secundarios.push({ ...boton("no-llego", "pagoNoLlegoBoton"), forma: "texto" });
   secundarios.push(volver);
-  const linea = lineaDelPago(p, !!error);
+  const linea = lineaDelPago(p, !!error, panel.enlace);
   return {
     caja: { ...base, estado, textos: linea.textos, nota: linea.nota, error, ocupada: p.buscando, secundarios, cierre: [], pago: panel },
     principal: p.buscando ? buscando : conArreglo(boton("ya-pague", error ? "clProbarDeNuevo" : "pagoYaPague")),
