@@ -24,6 +24,7 @@ import { isSecretSanta } from "../modos/amigo";
 import { registrarVistasPrevias } from "./vistas-previas";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { NUMERO_TARDA } from "./numero-tarda";
+import { PASE_SALIDA_MS, pasoDelPase } from "./espera-pase";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -954,17 +955,14 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
 
   /* ------------------------------------------------------------- el pase */
   /**
-   * El pase de tarjetas cuando nadie toca el panel (~6 s de inactividad): una sola vuelta, ~1,5 s por tarjeta, en la que
-   * cada una pasa un poco adelante y vuelve a su lugar. Terminada la vuelta, el panel queda quieto y sin marcas hasta el
+   * El pase de tarjetas cuando nadie toca el panel (~6 s de inactividad): una sola vuelta de menos de 5 s en total (`espera-pase.ts`),
+   * en la que cada una pasa un poco adelante y vuelve a su lugar. Terminada la vuelta, el panel queda quieto y sin marcas hasta el
    * próximo toque o movimiento, que corta lo que haya y rearma la espera. Ninguna tarjeta se apaga ni se achica: en
    * Mostrar en grande, frente a la sala, la tarjeta que se apagaba se leía como un juego que no encaja, y la vuelta sin
    * fin, como la ruleta de Sorprendeme andando sola. Es decoración de atención: no toca `aria-pressed` (esa es la
    * elección de verdad) ni decide nada del sorteo, y con la ruleta de Al azar corriendo no arranca — la de ella manda.
    */
   const PASE_TRAS = 6000;
-  const PASE_PASO = 1500;
-  /** Lo que tarda la última tarjeta en volver a su lugar (la transición del CSS) antes de que el panel suelte la marca. */
-  const PASE_SALIDA = 600;
   let tPase = 0;
   let tPasePaso = 0;
   const tarjetasPase = (): HTMLElement[] => (panel ? [...panel.querySelectorAll<HTMLElement>("[data-game]")] : []);
@@ -989,11 +987,11 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
       tPasePaso = window.setTimeout(() => {
         tPasePaso = 0;
         panel?.classList.remove("pase");
-      }, PASE_SALIDA);
+      }, PASE_SALIDA_MS);
       return;
     }
     viva.classList.add("pase-viva");
-    tPasePaso = window.setTimeout(() => pasoPase(i + 1), PASE_PASO);
+    tPasePaso = window.setTimeout(() => pasoPase(i + 1), pasoDelPase(tarjetas.length));
   };
   const entrarEnPase = (): void => {
     tPase = 0;
