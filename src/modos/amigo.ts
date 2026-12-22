@@ -50,7 +50,7 @@ export function paraQuien(names: readonly string[], winners: readonly number[], 
  * Navidad»), para que el sorteo se siga reconociendo como Amigo secreto (`isSecretSanta`). No pasa de `max`
  * caracteres, igual que el nombre de un orden de turnos (`turnPrize` en `modos/turnos.ts`).
  */
-export function secretPrize(text: string, base: string, max = 60): string {
+export function premioDelAmigo(text: string, base: string, max = 60): string {
   const clean = text.normalize("NFKC").trim().replace(/\s+/g, " ");
   if (!clean) return base;
   if (isSecretSantaPrize(clean)) return Array.from(clean).slice(0, max).join("");
