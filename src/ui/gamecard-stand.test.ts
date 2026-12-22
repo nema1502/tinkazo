@@ -13,7 +13,7 @@ import { showGameCard } from "./gamecard";
  */
 
 /** Los diez del selector y la tómbola. */
-const JUEGOS: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi", "tombola"];
+const JUEGOS: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi", "bolillas", "tombola"];
 
 /** Lo que el stand no dice: ganar, premio, sello ni número público. */
 const PROHIBIDO = /\bgan\p{L}*|premio|sell|n[uú]mero p[uú]blico|\bwin(s|ner|ners|ning)?\b|prize|seal|public number/iu;
@@ -74,6 +74,13 @@ describe("la tarjeta de cómo se juega en el stand", () => {
     setLang("en");
     expect(leer("race", 1, true).regla).toBe("The first llama across the finish line is picked.");
     expect(leer("sapo", 1, true).regla).toBe("The hole where the last ring drops is picked.");
+  });
+
+  it("en Bolillas salir es irse del círculo: quien sale sorteado es quien se queda, y la regla no lo dice al revés", () => {
+    for (const [l, cuantas, regla] of [["es", 1, "Queda la última canica en el círculo, y pinta todo el Salar."], ["es", 3, "Quedan las últimas canicas en el círculo."], ["en", 1, "The last marble in the circle is picked, and paints the whole salt flat."]] as const) {
+      setLang(l);
+      expect(leer("bolillas", cuantas, true).regla).toBe(regla);
+    }
   });
 
   it("con varias personas, los juegos que cuentan a cada una lo dicen, y los que cuentan a la primera suman la nota", () => {

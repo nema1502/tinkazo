@@ -32,7 +32,11 @@ const CASOS: ReadonlyArray<[string, unknown[][]]> = [
   ["cSapDone", [[1], [2]]],
   ["cSapTally", [[2, 3], [1, 2]]],
   ["cChoPrize", [["Ana"]]],
-  ["cPinPrize", [[1], [2], [3]]],
+  ["cPinCount", [[11, 1], [9, 3], [0, 2]]],
+  ["cPinOut", [["Ana"]]],
+  ["cPinOutMore", [["Ana", 6]]],
+  ["cPinLast", [["Ana", "Beto"]]],
+  ["cPinLastMany", [[4, 3]]],
   ["cOruFratStay", [[2, "los", "Caporales", 0], [2, "los", "Caporales", 1], [2, "las", "Morenadas", 3]]],
   ["cOruMemPrize", [[3, 1, 1], [3, 4, 1], [3, 4, 2]]],
   ["cPrizeOut", [[["Ana"]], [["Ana", "Beto"]], [["Ana", "Beto", "Nora"]]]],
@@ -103,7 +107,6 @@ describe("fuera del stand los subtítulos son los de siempre", () => {
     expect(T.es.cOruFratStay(2, "los", "Caporales", 2)).toBe("¡Cuadra 2! Se quedan los Caporales, con 2 premios");
     expect(T.en.cOruMemPrize(3, 4, 2)).toBe("Block 3! 4 stay, 2 with prizes");
     for (const t of variantes("es", "cTelPrize", ["Ana"])) expect(t).toMatch(/premio/);
-    for (const t of variantes("es", "cPinPrize", [2])) expect(t).toMatch(/premio/);
     for (const t of variantes("en", "cPrizeOut", [["Ana"]])) expect(t).toMatch(/prize/);
     for (const t of variantes("es", "cTroWin", ["Ana y Beto", true])) expect(t).toMatch(/premios|llevan/);
   });

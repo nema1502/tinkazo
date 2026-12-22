@@ -27,11 +27,12 @@ vi.mock("../tres/sapo-3d", () => ({ montaje: () => vistaFalsa() }));
 vi.mock("../tres/pinata-3d", () => ({ montaje: () => vistaFalsa() }));
 vi.mock("../tres/guajojo-3d", () => ({ montaje: () => vistaFalsa() }));
 vi.mock("../tres/toborochi-3d", () => ({ montaje: () => vistaFalsa() }));
+vi.mock("../tres/bolillas-3d", () => ({ montaje: () => vistaFalsa() }));
 
 const ZONA: Zona = { x0: 66, y0: 12, x1: 294, y1: 165 };
 const CAJA = { canvas: {} } as unknown as Caja3D;
 const COLORES = [0xe93d9c, 0xff7a1a, 0x00a896, 0x6c4ce0, 0xffc629];
-const JUEGOS = ["carrera", "trompo", "sapo", "pinata", "guajojo", "toborochi"] as const;
+const JUEGOS = ["carrera", "trompo", "sapo", "pinata", "guajojo", "toborochi", "bolillas"] as const;
 const cargar = async (j: (typeof JUEGOS)[number]): Promise<ArmarLargada> => (await import(`./${j}.ts`)).largada as ArmarLargada;
 const armar = async (j: (typeof JUEGOS)[number], personas: number): Promise<Largada> => (await cargar(j))({ caja: CAJA, tema: "oscuro", personas, colores: COLORES }) as Largada;
 const HORAS = [0, 0.7, 3.1, 9.4, 26, 61.3];
@@ -214,16 +215,16 @@ describe("cada una en su lugar", () => {
     }
   });
 
-  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega al palo del chico", async () => {
+  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega a donde la busca quien pega", async () => {
     const { alturaDeLaArgolla, ojoDeLaRana } = await import("./sapo");
-    const { lugarDeLaPinata, LUGAR_DEL_CHICO } = await import("./pinata");
+    const { lugarDeLaPinata, BUSCA } = await import("./pinata");
     for (let t = 0; t < 40; t += 0.03) {
       // Con los ojos, la rana llega a 0,48.
       expect(alturaDeLaArgolla(t)).toBeGreaterThan(1);
       expect(ojoDeLaRana(t)).toBeGreaterThanOrEqual(0.149);
-      // El palo mide unos 115 por la escala del chico, desde la mano: apunta para arriba y no pasa de acá.
+      // Quien pega se para a un palo de `BUSCA`. Que la punta no toque la piñata entera se mide en `pinata-3d.test.ts`.
       const p = lugarDeLaPinata(t);
-      expect(p.x - 78 * 1.35).toBeGreaterThan(LUGAR_DEL_CHICO + (20 + 115 * Math.cos(0.88)) * 1.25);
+      expect(p.x).toBeGreaterThan(BUSCA + 30);
       expect(Math.abs(p.x)).toBeLessThan(25);
     }
   });
@@ -246,6 +247,34 @@ describe("cada una en su lugar", () => {
       }
     }
     for (let t = 0; t < 30; t += 0.1) expect(brisa(t).fuerza).toBeLessThan(0.3);
+  });
+});
+
+describe("la largada de Bolillas", () => {
+  it("nadie tiró todavía, cada quien tiene a su personaje, y todos entran en la carta en cualquier forma", async () => {
+    const { antesDeEmpezar, tomaDeLaCarta, TOPE_BOLILLAS, RESPIRA } = await import("./bolillas");
+    const { enPantalla, esParada, puestosEnRonda } = await import("../tres/bolillas-3d-mira");
+    for (const [w, h] of [[390, 462], [360, 250], [994, 768], [1280, 720], [1920, 1080]] as const) {
+      const zona: Zona = { x0: w * 0.1, y0: h * 0.12, x1: w * 0.9, y1: h * 0.72 };
+      for (let n = 2; n <= TOPE_BOLILLAS; n++) {
+        const toma = tomaDeLaCarta(w, h, zona, n);
+        for (const q of puestosEnRonda(n, esParada({ w, h }))) for (const alto of [0, q.alto * (1 + RESPIRA)]) {
+          const s = enPantalla(toma, { w, h }, [q.x, q.y + alto, q.z]);
+          expect(s.x).toBeGreaterThan(zona.x0 - 1);
+          expect(s.x).toBeLessThan(zona.x1 + 1);
+          expect(s.y).toBeGreaterThan(zona.y0 - 1);
+          expect(s.y).toBeLessThan(zona.y1 + 1);
+        }
+        const d = antesDeEmpezar(n);
+        expect([d.ganadores, d.tiros, d.oleadas]).toEqual([[], [], []]);
+      }
+    }
+    const nombres = ["Ana", "Beto", "Nora"], l = (await cargar("bolillas"))({ caja: CAJA, tema: "oscuro", personas: 3, colores: COLORES, nombres }) as Largada;
+    l.cuadro(1, 360, 250, ZONA);
+    expect(recibido.at(-1)?.nombres).toEqual(nombres);
+    const { personajesPara } = await import("./topes");
+    expect(personajesPara("bolillas", nombres)).toEqual(nombres);
+    expect(personajesPara("race", nombres)).toEqual([]);
   });
 });
 

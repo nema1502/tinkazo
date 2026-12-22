@@ -6,8 +6,9 @@
  * figura quieta: deja a los costados el lugar de los brazos y arriba el de lo que se sostiene, y nada se corta.
  */
 
-import { armar, celdas, color, enFilas, taparHuecos, type Eleccion, type Expresion } from "./motor";
-import { nombres, trazos, type Nivel, type Pose } from "./piezas";
+import { armarConPartes, celdas, color, enFilas, soloTonos, taparHuecos, type Eleccion, type Expresion } from "./motor";
+import { conTinta, conTono, tonoDe } from "./partes";
+import type { Nivel, Pose } from "./piezas";
 
 /** El aire que se le suma a la figura quieta, a cada costado y arriba. */
 export const AIRE: Readonly<Record<Nivel, { readonly lado: number; readonly arriba: number }>> = { chico: { lado: 5, arriba: 17 }, grande: { lado: 16, arriba: 38 } };
@@ -38,7 +39,10 @@ export function enMarco(g: readonly (readonly number[])[], nivel: Nivel): number
   return [...Array.from({ length: arriba }, () => Array<number>(ancho).fill(0)), ...g.map((fila) => [...costado, ...fila, ...costado])];
 }
 /** La figura quieta en el marco, siempre mirando hacia el mismo lado: se da vuelta al final, con los brazos puestos. */
-const conAire = (p: Eleccion, nivel: Nivel, cara: Expresion): number[][] => enMarco(armar({ ...p, lado: "izquierda" }, nivel, cara), nivel);
+const conAire = (p: Eleccion, nivel: Nivel, cara: Expresion): number[][] => enMarco(armarConPartes({ ...p, lado: "izquierda" }, nivel, cara), nivel);
+
+/** Los tres lugares de la paleta que pinta un brazo (`TINTA`). */
+const PIEL = /* @__PURE__ */ conTinta(1, 1), PIEL_SOMBRA = /* @__PURE__ */ conTinta(4, 2), ROPA = 5;
 
 /** El tono de la manga, que es el de la ropa de cada uno. */
 const tonoDeManga = (p: Eleccion): Eleccion["tonoCuerpo"] => (p.cuerpo === "buzo" ? "oscuro" : p.tonoCuerpo);
@@ -59,7 +63,7 @@ function brazo(g: number[][], hombro: Punto, codo: Punto, muneca: Punto, manga: 
     const x = i + 0.5, y = j + 0.5, [arriba] = aTramo(x, y, hombro, codo), [abajo, altura] = aTramo(x, y, codo, muneca);
     let tono = 0;
     if (abajo < 3.4 && altura > 0.12 && altura < 0.24) tono = 2;
-    else if (abajo < 2.75 && altura > 0.12) tono = abajo > 1.7 && x > codo[0] + (muneca[0] - codo[0]) * altura ? 4 : 1;
+    else if (abajo < 2.75 && altura > 0.12) tono = abajo > 1.7 && x > codo[0] + (muneca[0] - codo[0]) * altura ? PIEL_SOMBRA : PIEL;
     else if (arriba < 3.4 || (abajo < 3.4 && altura <= 0.12)) tono = manga;
     else if (abajo < 3.9 || arriba < 4.45) tono = 2;
     if (tono) fila[i] = tocaLaCabeza(i, j) ? 2 : tono;
@@ -72,10 +76,10 @@ function manos(g: number[][], [x0, y0]: Punto): void {
     const fila = g[Math.round(y0) - 10 + y] as number[], X = Math.round(x0) - 6 + x;
     fila[X] = fila[fila.length - 1 - X] = tono;
   };
-  const dibujo = celdas(48, trazos("manos", "sostiene", "grande"));
+  const dibujo = celdas(48, "manos", "sostiene");
   for (const i of dibujo.keys()) for (const [x, y] of VECINAS) pone((i % 48) + x, ((i / 48) | 0) + y, 2);
   // En el dibujo de la mano, el medio es la piel en sombra.
-  for (const [i, v] of dibujo) pone(i % 48, (i / 48) | 0, v === 3 ? 4 : color(v));
+  for (const [i, v] of dibujo) pone(i % 48, (i / 48) | 0, [0, 0, 2, PIEL_SOMBRA, PIEL][tonoDe(v)]!);
 }
 
 /** La grande con los brazos en cualquier punto entre abajo y arriba. */
@@ -86,12 +90,12 @@ function grande(p: Eleccion, sube: number, cara: Expresion): number[][] {
     // Las manos suben por afuera, en arco: por adentro taparían la cara.
     const afuera = punto(36, 12), codo = entre(punto(26, 54), punto(32.5, 26), sube);
     const muneca = entre(entre(punto(30, 32), afuera, sube), entre(afuera, punto(20.5, 1), sube), sube);
-    brazo(g, punto(15.5, 46), codo, muneca, tonoDeManga(p) === "claro" ? 1 : 3);
+    brazo(g, punto(15.5, 46), codo, muneca, conTinta(tonoDeManga(p) === "claro" ? 1 : 3, ROPA));
     if (s < 0) manos(g, muneca);
   }
   const corrida = g.flat(), W = 2 * medio;
   taparHuecos(corrida, W, HUECO_CHICO);
-  return enFilas(corrida, W, p);
+  return enFilas(corrida, W, p.lado);
 }
 
 /**
@@ -107,14 +111,17 @@ export function enPasos(nivel: Nivel, sube: number): number {
 function chica(p: Eleccion, sube: number, cara: Expresion): number[][] {
   const g = conAire(p, "chico", cara), medio = (g[0]?.length ?? 0) / 2;
   // Van por detrás de la persona: se pinta solo lo vacío.
-  for (const [i, v] of celdas(16, trazos("manos", nombres("manos")[1 + sube * 2], "chico"), tonoDeManga(p))) for (const X of [medio + 6 + (i % 16), medio - 7 - (i % 16)]) {
+  for (const [i, v] of celdas(16, "manos", 1 + sube * 2, tonoDeManga(p))) for (const X of [medio + 6 + (i % 16), medio - 7 - (i % 16)]) {
     const fila = g[AIRE.chico.arriba - 2 + ((i / 16) | 0)] as number[];
-    fila[X] ||= color(v);
+    fila[X] ||= conTono(v, color(v));
   }
-  return enFilas(g.flat(), 2 * medio, p);
+  return enFilas(g.flat(), 2 * medio, p.lado);
 }
 
+/** Alguien con los brazos en movimiento, con sus cuatro tonos. */
+export const posar = (p: Eleccion, nivel: Nivel, pose: Pose): number[][] => soloTonos(posarConPartes(p, nivel, pose));
+
 /** Arma a alguien con los brazos en movimiento, en el marco de las poses. */
-export function posar(p: Eleccion, nivel: Nivel, { sube, cara = "rie" }: Pose): number[][] {
+export function posarConPartes(p: Eleccion, nivel: Nivel, { sube, cara = "rie" }: Pose): number[][] {
   return (nivel === "grande" ? grande : chica)(p, enPasos(nivel, sube), cara);
 }

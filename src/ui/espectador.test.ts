@@ -282,7 +282,11 @@ describe("la espera del espectador", () => {
     const probar = capa().querySelector<HTMLButtonElement>(".espera-accion");
     expect(probar?.textContent).toBe(T.es.espProbar);
     expect(capa().textContent).not.toContain(T.es.drawRetry);
+    // Mientras espera ese toque no pasa nada: la pantalla se puede apagar. Al probar de nuevo, no.
+    const { despiertaPedida } = await import("./despierta");
+    expect(despiertaPedida()).toBe(false);
     probar?.click();
+    expect(despiertaPedida()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.fetchRound).toHaveBeenCalledTimes(2);
     // Con el número, la cadena desde su margen, y lo grabado con su momento más.

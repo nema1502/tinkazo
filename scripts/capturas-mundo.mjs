@@ -22,7 +22,8 @@ const FOTOS = {
   // Quienes caminan entran por abajo: se guarda lo de arriba.
   guajojo: { en: 0.5, corte: [118, 0, 1044, 587] },
   toborochi: { en: 6 },
-  bolillas: { en: 6, n: 8 },
+  // El Salar y el círculo, sin la gente que ya está sentada ahí: si no, quedaría gente de más detrás de la del sorteo.
+  bolillas: { en: 0.9, n: 8, sinGente: true },
 };
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? (args[args.indexOf(name) + 1] ?? def) : def);
@@ -31,7 +32,13 @@ const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 const out = opt("--out", "public/juegos/mundo");
 
 /** Un reloj que avanza de a un cuadro y se para en `en`, y lienzos que no escriben: ni el nombre de nadie ni un cartel. */
-const PRELUDIO = (en) => `(() => {
+const PRELUDIO = (en, sinGente = false) => `(() => {
+  // La gente es una sola malla enorme, y las canicas y los bloques, copias: el lugar es todo lo demás.
+  if (${sinGente}) {
+    const P = WebGL2RenderingContext.prototype, dibuja = P.drawElements;
+    P.drawElements = function (m, n, ...r) { if (n < 9000) return dibuja.call(this, m, n, ...r); };
+    P.drawElementsInstanced = () => {};
+  }
   const RAF = requestAnimationFrame.bind(window);
   let v = 0, id = 0, v0 = -1;
   const cbs = new Map();
@@ -65,7 +72,7 @@ try {
     const page = await browser.open("about:blank");
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO(foto.en) });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO(foto.en, foto.sinGente) });
     await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&motor=3d&calidad=alta&theme=${tema}&n=${foto.n ?? 3}` });
     const ok = await page.waitFor("window.__listo && document.getElementById('tres-canvas')", 60_000);
     if (!ok.ok) {

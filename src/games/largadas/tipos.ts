@@ -25,6 +25,8 @@ export interface OpcionesLargada {
   personas: number;
   /** Los colores de la casa: el de la persona i es `colores[i % colores.length]`, como en el show. */
   colores: readonly number[];
+  /** Los nombres de la lista, en su orden, para el juego que dibuja a cada persona con su personaje. Vacía o sin decirlo, va gente de muestra. */
+  nombres?: readonly string[];
   /** La temporada de los juegos (los gorros y las luces de la carrera), la misma que tendría el show de ahora. */
   navidad?: boolean;
 }

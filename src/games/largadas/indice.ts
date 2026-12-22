@@ -12,6 +12,7 @@ const LARGADAS: Partial<Record<Game, () => Promise<ModuloLargada>>> = {
   pinata: () => import("./pinata"),
   guajojo: () => import("./guajojo"),
   toborochi: () => import("./toborochi"),
+  bolillas: () => import("./bolillas"),
 };
 
 /** Los juegos con largada. */
