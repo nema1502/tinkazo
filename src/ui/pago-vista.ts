@@ -150,8 +150,23 @@ const COMO_PAGAR_COMPU: Texto = Object.freeze({ clave: "compraAppLineaCompu" });
  * mandar el monto y la nota a mano. Sin enlace, los datos quedan a la vista y la línea es la de mandarlos.
  */
 export function comoPagar(enlace: string | null | undefined, celular: boolean = esCelular()): Texto {
-  if (!enlace) return COMO_PAGAR;
+  if (!enlace || enlace === sinFormaDe) return COMO_PAGAR;
   return celular ? COMO_PAGAR_CELULAR : COMO_PAGAR_COMPU;
+}
+
+/** El enlace cuya forma de pagar en un toque no salió (el QR no se pudo dibujar, o ninguna app tomó el enlace). */
+let sinFormaDe: string | null = null;
+
+/**
+ * Anota que con este enlace la forma de pagar en un toque no salió, para que la línea de arriba diga que se pague copiando
+ * los datos, que el panel ya abrió, y no que se escanee un código que no está o se abra una app que no se abrió. Devuelve
+ * si algo cambió, para repintar solo entonces. `si: false` la suelta (el QR por fin se dibujó).
+ */
+export function marcarSinForma(enlace: string, si = true): boolean {
+  const antes = sinFormaDe === enlace;
+  if (antes === si) return false;
+  sinFormaDe = si ? enlace : null;
+  return true;
 }
 
 /** Lo que se sabe del pago, de lo más útil a lo menos: la red equivocada solo después de «No llegó». */

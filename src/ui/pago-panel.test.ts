@@ -8,7 +8,7 @@ import { type OrdenDePago, memoIdDe } from "../stellar/alta-api";
 import { setLang, t } from "../i18n";
 import { DESTINO_DE_PRUEBA, enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import { ESPERA_DE_LA_APP_MS, abrirPuedeSerPrincipal, armarPanelDePago, marcarElPie, panelDeLaOrden } from "./pago-panel";
-import { type PanelDePago, montoQueFalta, panelDe } from "./pago-vista";
+import { type PanelDePago, comoPagar, marcarSinForma, montoQueFalta, panelDe } from "./pago-vista";
 
 /**
  * Los datos para pagar, en pantalla: a qué cuenta, cuánto y con qué nota, cada uno con «Copiar»; el QR del enlace de
@@ -39,6 +39,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 afterEach(() => {
+  if (PANEL.enlace) marcarSinForma(PANEL.enlace, false);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   segundoPlano(false);
@@ -1123,5 +1124,79 @@ describe("Abrir en mi app de pagos, como principal, se lleva a la vista al armar
     panelDeLaOrden(null, PANEL, "es");
     await Promise.resolve();
     expect(llevar).not.toHaveBeenCalled();
+  });
+});
+
+describe("la línea de arriba sigue a lo que de verdad se ve para pagar", () => {
+  const datos = (el: HTMLElement): HTMLDetailsElement | null => el.querySelector<HTMLDetailsElement>('details[data-pago="datos"]');
+  const linea = (celular: boolean): string => comoPagar(PANEL.enlace, celular).clave;
+
+  it("en la compu, si el QR no se pudo dibujar, quien muestra el panel repinta y la línea manda a copiar los datos", async () => {
+    aparato(false);
+    expect(linea(false)).toBe("compraAppLineaCompu");
+    pintarQr.mockResolvedValueOnce(false);
+    const alSinForma = vi.fn();
+    const el = armarPanelDePago(PANEL, { alSinForma });
+    await vi.waitFor(() => expect(alSinForma).toHaveBeenCalledTimes(1));
+    expect(el.querySelector("img")).toBeNull();
+    expect(datos(el)?.open).toBe(true);
+    expect(linea(false)).toBe("compraAppLinea");
+  });
+
+  it("si el QR sale, la línea sigue mandando a escanearlo y nadie repinta", async () => {
+    aparato(false);
+    const alSinForma = vi.fn();
+    armarPanelDePago(PANEL, { alSinForma });
+    await vi.waitFor(() => expect(pintarQr).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(alSinForma).not.toHaveBeenCalled();
+    expect(linea(false)).toBe("compraAppLineaCompu");
+  });
+
+  it("si el QR no salió y después un panel nuevo sí lo dibuja, la línea vuelve a mandar a escanearlo", async () => {
+    aparato(false);
+    pintarQr.mockResolvedValueOnce(false);
+    const alSinForma = vi.fn();
+    armarPanelDePago(PANEL, { alSinForma });
+    await vi.waitFor(() => expect(alSinForma).toHaveBeenCalledTimes(1));
+    armarPanelDePago(PANEL, { alSinForma });
+    await vi.waitFor(() => expect(alSinForma).toHaveBeenCalledTimes(2));
+    expect(linea(false)).toBe("compraAppLineaCompu");
+  });
+
+  it("en el celular, si ninguna app tomó el enlace, la línea deja de mandar a abrir la app y repinta", () => {
+    vi.useFakeTimers();
+    aparato(true);
+    expect(linea(true)).toBe("compraAppLineaCelular");
+    const alSinForma = vi.fn();
+    const el = armarPanelDePago(PANEL, { alSinForma });
+    const a = el.querySelector<HTMLAnchorElement>("a[data-pago='app']") as HTMLAnchorElement;
+    a.addEventListener("click", (e) => e.preventDefault());
+    a.click();
+    vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS - 1);
+    expect(alSinForma).not.toHaveBeenCalled();
+    expect(linea(true)).toBe("compraAppLineaCelular");
+    vi.advanceTimersByTime(1);
+    expect(el.dataset.app).toBe("sin-app");
+    expect(alSinForma).toHaveBeenCalledTimes(1);
+    expect(linea(true)).toBe("compraAppLinea");
+  });
+
+  it("si la caja se achica a menos de lo que deja leer el QR, el QR se va aunque antes hubiera salido, y los datos quedan a la vista", async () => {
+    aparato(false);
+    const alSinForma = vi.fn();
+    const el = armarPanelDePago(PANEL, { alSinForma });
+    document.body.append(el);
+    await vi.waitFor(() => expect(pintarQr).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    pintarQr.mockImplementationOnce(async (img: HTMLImageElement) => {
+      img.dataset.qrAngosto = "1";
+      return false;
+    });
+    window.dispatchEvent(new Event("resize"));
+    await vi.waitFor(() => expect(el.querySelector("img.pago-qr")).toBeNull());
+    expect(datos(el)?.open).toBe(true);
+    expect(alSinForma).toHaveBeenCalledTimes(1);
+    expect(linea(false)).toBe("compraAppLinea");
   });
 });

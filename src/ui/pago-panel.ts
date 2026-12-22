@@ -2,7 +2,7 @@ import { getLang, t } from "../i18n";
 import { textoDeSumar } from "../sumar-textos";
 import type { Texto } from "./cuenta-lista-estado";
 import { esCelular } from "./mandar";
-import type { PanelDePago } from "./pago-vista";
+import { type PanelDePago, marcarSinForma } from "./pago-vista";
 import { pintarQr } from "./qr";
 
 /**
@@ -35,7 +35,8 @@ import { pintarQr } from "./qr";
  * Lo máximo que puede medir el QR del enlace en la compu, en px de CSS: con un enlace de pago (unos 65 módulos con el
  * margen) queda en 3 px por módulo, unos 5 cm en una pantalla común, que una app de pagos lee bien a 40 cm. Menos de 3 px
  * por módulo no se baja nunca (`medidasFijas`, en `qr.ts`): un QR de pago más chico que eso deja de leerse. Si la caja es
- * más angosta, el QR pasa a un lado entero menor, sin reescalarlo.
+ * más angosta, el QR pasa a un lado entero menor, sin reescalarlo, y si ni así entran 3 px por módulo, no se dibuja: se van
+ * el QR y su ayuda, los datos quedan a la vista y la línea de arriba pasa a mandar a copiarlos (`alSinForma`).
  */
 const LADO_QR = 224;
 /** Cuánto dice «Copiado» el botón antes de volver a «Copiar». */
@@ -143,6 +144,8 @@ interface Mirada {
   aviso: HTMLElement;
   enHoja: boolean;
   enlace: string;
+  /** Quien muestra el panel, para que repinte la línea de arriba cuando ninguna app tomó el enlace. */
+  alSinForma?: () => void;
   soltar: () => void;
 }
 
@@ -176,6 +179,8 @@ function mirarLaApp(m: Omit<Mirada, "soltar">): void {
     fijarApp(mirada.panel, estado);
     mirada.app.className = claseSecundaria(mirada.enHoja);
     if (estado !== "sin-app") return;
+    // La línea de arriba ya no manda a abrir una app que no se abrió: dice que se pague copiando los datos.
+    if (marcarSinForma(mirada.enlace)) mirada.alSinForma?.();
     mirada.datos.open = true;
     mirada.aviso.textContent = t("pagoSinAppAviso");
   };
@@ -325,7 +330,11 @@ function llevarAbrirALaVista(panel: HTMLElement): void {
  * mientras no se tocó y la del pie es Ya pagué. En el celular, el toque deja seguir la navegación y mira qué pasó
  * (`mirarLaApp`): una sola espera por panel, aunque se toque de nuevo.
  */
-function abrirApp(panel: HTMLElement, enlace: string, o: { principal: boolean; enHoja: boolean; celular: boolean; datos: HTMLDetailsElement; aviso: HTMLElement }): HTMLAnchorElement {
+function abrirApp(
+  panel: HTMLElement,
+  enlace: string,
+  o: { principal: boolean; enHoja: boolean; celular: boolean; datos: HTMLDetailsElement; aviso: HTMLElement; alSinForma?: () => void },
+): HTMLAnchorElement {
   const app = document.createElement("a");
   app.className = o.principal ? CLASE_PRINCIPAL : claseSecundaria(o.enHoja);
   app.dataset.pago = "app";
@@ -335,13 +344,13 @@ function abrirApp(panel: HTMLElement, enlace: string, o: { principal: boolean; e
   if (!o.celular) return app;
   app.addEventListener("click", () => {
     if (miradas.has(panel)) return;
-    mirarLaApp({ panel, app, datos: o.datos, aviso: o.aviso, enHoja: o.enHoja, enlace });
+    mirarLaApp({ panel, app, datos: o.datos, aviso: o.aviso, enHoja: o.enHoja, enlace, alSinForma: o.alSinForma });
   });
   return app;
 }
 
 /** El QR del enlace de pago, con su texto corto. Si no se puede dibujar, se va y avisa (`sinQr`). */
-function qrDelEnlace(enlace: string, sinQr: () => void): HTMLElement {
+function qrDelEnlace(enlace: string, sinQr: () => void, conQr: () => void): HTMLElement {
   const caja = document.createElement("div");
   caja.className = "pago-qr-caja";
   const img = document.createElement("img");
@@ -369,8 +378,11 @@ function qrDelEnlace(enlace: string, sinQr: () => void): HTMLElement {
     const mio = ++pedido;
     const listo = (ok: boolean): void => {
       if (mio !== pedido) return;
-      if (!ok) return pintado ? undefined : quitar();
+      // Una caja más angosta de lo que deja leer el QR (zoom alto): el navegador lo achicaría y no se leería. Se va, aunque
+      // antes hubiera salido, y quedan los datos a la vista. Un fallo al dibujar con uno ya a la vista deja el de antes.
+      if (!ok) return pintado && img.dataset.qrAngosto !== "1" ? undefined : quitar();
       pintado = true;
+      conQr();
       // El alto libre: si la caja resulta más angosta que el QR (`max-width` en `styles.css`), sigue cuadrado en vez de estirarse.
       img.style.height = "auto";
     };
@@ -414,6 +426,8 @@ function pliegueDeDatos(o: { celular: boolean; abierto: boolean; enHoja: boolean
  * Dejá tu cuenta lista. `celular`: el aparato (si no se dice, `esCelular()`). `datosAbiertos`: el pliegue de los datos se
  * arma abierto. `abrio`: en el celular, Abrir en mi app de pagos ya se tocó y va como secundaria. `abrirPrincipal`: si
  * Abrir puede ser la principal, porque la del pie es Ya pagué (`abrirPuedeSerPrincipal`). Si no se dice, puede.
+ * `alSinForma`: se llama cuando la forma de pagar en un toque no salió (el QR no se pudo dibujar, o ninguna app tomó el
+ * enlace), para que quien muestra el panel repinte la línea de arriba (`comoPagar`).
  */
 export function armarPanelDePago(
   p: PanelDePago,
@@ -426,6 +440,7 @@ export function armarPanelDePago(
     datosAbiertos?: boolean;
     abrio?: boolean;
     abrirPrincipal?: boolean;
+    alSinForma?: () => void;
   } = {},
 ): HTMLDivElement {
   const el = document.createElement("div");
@@ -456,8 +471,9 @@ export function armarPanelDePago(
     if (celular) {
       const principal = o.abrio !== true && o.abrirPrincipal !== false;
       el.dataset.app = o.abrio === true ? "abierta" : principal ? "principal" : "en-espera";
-      el.append(abrirApp(el, p.enlace, { principal, enHoja, celular, datos: pliegue, aviso }));
+      el.append(abrirApp(el, p.enlace, { principal, enHoja, celular, datos: pliegue, aviso, alSinForma: o.alSinForma }));
     } else {
+      const enlace = p.enlace;
       // Sin el QR, en la compu lo que queda a la vista para pagar son los datos: se abren solos, y el resumen ya no
       // pregunta por escanear.
       const sinQr = (): void => {
@@ -465,8 +481,14 @@ export function armarPanelDePago(
         const resumen = pliegue.querySelector("summary");
         if (resumen) resumen.textContent = t("pagoDatosCopiar");
         aviso.textContent = t("pagoSinQrAviso");
+        // La línea de arriba deja de mandar a escanear un código que no está.
+        if (marcarSinForma(enlace)) o.alSinForma?.();
       };
-      el.append(qrDelEnlace(p.enlace, sinQr), abrirApp(el, p.enlace, { principal: false, enHoja, celular, datos: pliegue, aviso }));
+      // El QR por fin se dibujó: la línea vuelve a mandar a escanearlo.
+      const conQr = (): void => {
+        if (marcarSinForma(enlace, false)) o.alSinForma?.();
+      };
+      el.append(qrDelEnlace(enlace, sinQr, conQr), abrirApp(el, p.enlace, { principal: false, enHoja, celular, datos: pliegue, aviso, alSinForma: o.alSinForma }));
     }
     el.append(pliegue, aviso);
     datos = pliegue;
@@ -548,7 +570,7 @@ export function panelDeLaOrden(
   previo: PanelArmado | null,
   p: PanelDePago,
   idioma: string,
-  o: { alCambiar?: (e: Event) => void; vigencia?: number; enHoja?: boolean; abrirPrincipal?: boolean } = {},
+  o: { alCambiar?: (e: Event) => void; vigencia?: number; enHoja?: boolean; abrirPrincipal?: boolean; alSinForma?: () => void } = {},
 ): PanelArmado {
   const celular = esCelular();
   const enHoja = o.enHoja === true;

@@ -21,7 +21,7 @@ import {
   tiempoQueFalta,
 } from "../stellar/rampa-pollar";
 import type { Texto } from "./cuenta-lista-estado";
-import { comoPagar, cuentaCorta, montoQueFalta } from "./pago-vista";
+import { cuentaCorta, montoQueFalta } from "./pago-vista";
 
 /**
  * La compra con el QR del banco, sin DOM: de lo que se sabe (el paquete, el permiso del servidor, el saldo, la
@@ -596,8 +596,7 @@ function pantallaDeApp(s: LoQueSeSabe): PantallaDeCompra {
   const monto = resto ?? o.usdc;
   const enlaceDePago = resto === null ? o.enlace : enlaceConMonto(o, resto);
   return pantalla("app", t("compraAppTitulo"), boton("ya-pague-app", "pagoYaPague"), {
-    // Con el enlace comprobado, la línea dice lo que se hace en este aparato; sin él, mandar el monto y la nota a mano.
-    linea: t(comoPagar(enlaceDePago).clave),
+    linea: t("compraAppLinea"),
     datos,
     // Con un pago a medias no se ofrece el QR del banco: el servidor no reemplaza una orden que ya recibió algo por una
     // con el recargo, así que esa carga no la podría terminar. Queda pagar lo que falta.

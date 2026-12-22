@@ -5,7 +5,7 @@ import { memoIdDe } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
 import { DESTINO_DE_PRUEBA, enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import { ACCESO_LIBRE, type AccesoEnLaVista, type EntradaVista, type PagoEnLaVista, type Vista, activarPermitido, faltaElAcceso, pagoInicial, vistaDe } from "./cuenta-lista-estado";
-import { MEDIOS_DE_PAGO, type MedioDePago, lineaDelPago } from "./pago-vista";
+import { MEDIOS_DE_PAGO, type MedioDePago, lineaDelPago, marcarSinForma } from "./pago-vista";
 
 /**
  * «Dejá tu cuenta lista» con la compra del primer paquete (las filas del pago), sin DOM. Lo que no se negocia:
@@ -328,6 +328,21 @@ describe("las filas, una por una", () => {
       celular(si);
       expect(lineaDelPago(sin, false, null).textos, String(si)).toEqual([{ clave: "compraAppLinea" }]);
       expect(lineaDelPago(sin, false, ORDEN.enlace).textos, String(si)).toEqual([{ clave: si ? "compraAppLineaCelular" : "compraAppLineaCompu" }]);
+    }
+  });
+
+  it("si la forma de pagar en un toque no salió (sin QR, o ninguna app tomó el enlace), la línea manda a copiar los datos", () => {
+    const sin = { idioma: "es" as const, falta: null, tarda: false, noVisto: false, noLlego: false };
+    for (const si of [true, false]) {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: si && q === "(pointer: coarse)", media: q }));
+      expect(marcarSinForma(ORDEN.enlace as string)).toBe(true);
+      expect(marcarSinForma(ORDEN.enlace as string)).toBe(false);
+      expect(lineaDelPago(sin, false, ORDEN.enlace).textos, String(si)).toEqual([{ clave: "compraAppLinea" }]);
+      expect(v({}, {}, { fase: "pagando", orden: ORDEN }).cajas[0]?.textos, String(si)).toEqual([{ clave: "compraAppLinea" }]);
+      // Otro enlace (lo que falta de un pago a medias) no hereda la marca.
+      expect(lineaDelPago(sin, false, `${ORDEN.enlace}&x=1`).textos, String(si)).not.toEqual([{ clave: "compraAppLinea" }]);
+      expect(marcarSinForma(ORDEN.enlace as string, false)).toBe(true);
+      expect(lineaDelPago(sin, false, ORDEN.enlace).textos, String(si)).not.toEqual([{ clave: "compraAppLinea" }]);
     }
   });
 

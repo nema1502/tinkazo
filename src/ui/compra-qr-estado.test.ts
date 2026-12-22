@@ -330,7 +330,7 @@ const FILAS: Fila[] = [
   {
     nombre: "otra app: fuera de Bolivia: Pagá desde tu app, con Estoy en Bolivia",
     s: base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE }),
-    espera: { id: "app", titulo: "compraAppTitulo", linea: "compraAppLineaCompu", principal: ["ya-pague-app", "pagoYaPague"], enlace: "compraEstoy", datos: ["compraDatoMoneda"], plegado: ["compraNotaMemo", "compraSinDolares", "compraDesdeXlm"] },
+    espera: { id: "app", titulo: "compraAppTitulo", linea: "compraAppLinea", principal: ["ya-pague-app", "pagoYaPague"], enlace: "compraEstoy", datos: ["compraDatoMoneda"], plegado: ["compraNotaMemo", "compraSinDolares", "compraDesdeXlm"] },
   },
   {
     nombre: "otra app: con el recargo de una compra con QR en curso, el plegado dice por qué va y que nunca se cobra dos veces",

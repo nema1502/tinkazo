@@ -51,4 +51,13 @@ describe("las medidas del QR de tamaño fijo", () => {
     expect(medidasFijas(53, 288, 1).modulo).toBe(5);
     expect(medidasFijas(53, 120, 1).modulo).toBe(3);
   });
+
+  it("dice si el QR entra con módulos legibles: con menos de tres píxeles por módulo no se dibuja", () => {
+    expect(medidasFijas(65, 224, 1).entra).toBe(true);
+    expect(medidasFijas(65, 195, 1).entra).toBe(true);
+    // Una caja angosta (zoom alto): el lado con el piso de 3 se pasaría y el navegador lo achicaría.
+    expect(medidasFijas(65, 194, 1).entra).toBe(false);
+    expect(medidasFijas(65, 120, 1).entra).toBe(false);
+    expect(medidasFijas(65, 120, 1).lado).toBeGreaterThan(120);
+  });
 });

@@ -64,9 +64,12 @@ const MODULO_FIJO_MIN = 3;
  * - El lienzo se dibuja con `cell` px del equipo por módulo, que alcanza para la densidad de ahora (nunca menos de 3). Con una
  *   densidad entera es exacto: cada módulo cae en píxeles enteros y nada se reescala.
  */
-export function medidasFijas(total: number, disponible: number, dpr: number): { modulo: number; lado: number; cell: number } {
-  const modulo = Math.max(MODULO_FIJO_MIN, Math.floor(disponible / total));
-  return { modulo, lado: modulo * total, cell: Math.max(MODULO_FIJO_MIN, Math.ceil(modulo * dpr)) };
+export function medidasFijas(total: number, disponible: number, dpr: number): { modulo: number; lado: number; cell: number; entra: boolean } {
+  const entero = Math.floor(disponible / total);
+  const modulo = Math.max(MODULO_FIJO_MIN, entero);
+  // `entra`: con el lugar que hay, cada módulo mide al menos lo mínimo. Si no, el QR de 3 px por módulo se pasaría del lugar y
+  // el navegador lo achicaría (`max-width`), dejando módulos que ninguna cámara lee: quien lo llama no lo dibuja.
+  return { modulo, lado: modulo * total, cell: Math.max(MODULO_FIJO_MIN, Math.ceil(modulo * dpr)), entra: entero >= MODULO_FIJO_MIN };
 }
 
 /** Cuánto lugar tiene el QR en su recuadro, en px de CSS: lo que mide el recuadro menos el borde, y como mucho `tope`. */
@@ -81,7 +84,8 @@ function lugarDelQr(img: HTMLImageElement, tope: number): number {
 /**
  * El QR de un panel que se queda a la vista: mide siempre lo mismo en pantalla, aunque cambie el zoom o la densidad de la
  * pantalla, y se dibuja nítido para la densidad de ese momento. Quien lo llama lo vuelve a pedir cuando cambia la ventana.
- * El tamaño se pone antes que la imagen, para que nada se mueva mientras carga.
+ * El tamaño se pone antes que la imagen, para que nada se mueva mientras carga. Si el lugar no alcanza para módulos de 3 px,
+ * devuelve `false` y deja `data-qr-angosto="1"` en la imagen: un QR de pago achicado por el navegador no se lee.
  */
 export async function pintarQrFijo(img: HTMLImageElement, text: string, ancho = SIZE): Promise<boolean> {
   const turno = String(Number(img.dataset.qrTurno ?? "0") + 1);
@@ -91,6 +95,9 @@ export async function pintarQrFijo(img: HTMLImageElement, text: string, ancho = 
   if (!qr || img.dataset.qrTurno !== turno) return false;
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const m = medidasFijas(qr.total, lugarDelQr(img, ancho), dpr);
+  // No entra con módulos legibles (zoom alto, ventana angosta): no se dibuja, y quien lo pidió deja los datos a la vista.
+  img.dataset.qrAngosto = m.entra ? "0" : "1";
+  if (!m.entra) return false;
   const canvas = cuadro(qr, m.cell);
   if (!canvas) return false;
   img.style.width = img.style.height = `${m.lado}px`;

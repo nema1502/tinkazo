@@ -1044,6 +1044,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   function panelDePago(p: PanelDePago, abrirPrincipal: boolean): HTMLElement {
     panelArmado = panelDeLaOrden(panelArmado, p, getLang(), {
       abrirPrincipal,
+      alSinForma: pintar,
       alCambiar: (ev) => {
         if (confiable(ev)) void hacer("estoy-en-bolivia");
       },

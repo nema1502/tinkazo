@@ -576,7 +576,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
   const panelDe_ = (p: PanelDePago, abrirPrincipal: boolean): HTMLElement => {
     // Cuánto valen los sorteos del producto por unidad, como un dato más del panel: el paso de cuántos ya no siempre se ve.
     const vigencia = e.elegido?.unidad ? { vigencia: e.elegido.dias } : {};
-    panelArmado = panelDeLaOrden(panelArmado, p, getLang(), { alCambiar: () => alQr(), enHoja: true, abrirPrincipal, ...vigencia });
+    panelArmado = panelDeLaOrden(panelArmado, p, getLang(), { alCambiar: () => alQr(), enHoja: true, abrirPrincipal, alSinForma: pintar, ...vigencia });
     return panelArmado.el;
   };
 
