@@ -310,6 +310,35 @@ describe("con la página quieta se baja y se lee lo que el toque necesita", () =
     expect(h.abrir).not.toHaveBeenCalled();
   });
 
+  it("olvidar lo leído no avisa que la cuenta está lista: la tecla de la mesa sigue diciendo lo que falta hasta que se sepa que ya no", async () => {
+    let avisar: (origen: "canal" | "kit" | "vista") => void = () => undefined;
+    let local = CREADA;
+    h.billetera = { ...pollar(CREADA), estadoOficialLocal: () => local, alCambiarLaCuenta: (cb: typeof avisar) => ((avisar = cb), () => undefined) };
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    const avisos: boolean[] = [];
+    const oir = (e: Event): void => void avisos.push((e as CustomEvent<{ falta: boolean }>).detail.falta);
+    document.addEventListener("tinkazo:cuenta-leida", oir);
+    try {
+      const f = await flujo();
+      await conLaPaginaQuieta(f);
+      expect(avisos).toEqual([true]);
+      // Otra pestaña cambió la cuenta y la lectura nueva no contesta: no se sabe, y no se dice nada.
+      h.estado.mockRejectedValue(new Error("sin red"));
+      avisar("canal");
+      await vi.waitFor(() => expect(h.estado).toHaveBeenCalledTimes(2));
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(avisos).toEqual([true]);
+      // La memoria ya la da por lista (se preparó en otra pestaña): ahí sí se avisa, una sola vez y sin leer la red.
+      local = LISTA;
+      f.adelantarLoDelSello();
+      f.adelantarLoDelSello();
+      expect(avisos).toEqual([true, false]);
+      expect(h.estado).toHaveBeenCalledTimes(2);
+    } finally {
+      document.removeEventListener("tinkazo:cuenta-leida", oir);
+    }
+  });
+
   it("si entra otra cuenta con una lectura en vuelo, la nueva se lee enseguida y la vieja no se guarda ni la frena", async () => {
     let soltarA: (v: unknown) => void = () => undefined;
     h.estado.mockImplementationOnce(() => new Promise((r) => (soltarA = r)));

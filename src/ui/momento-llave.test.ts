@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Aparicion, type Guardia, abrirGuardia, comprobarElMomento, recorrerElToque } from "./ayuda-de-pruebas-momento";
+import { type Aparicion, type Guardia, LO_QUE_NO_CUMPLE_CON_LA_MESA, abrirGuardia, comprobarElMomento, recorrerElToque } from "./ayuda-de-pruebas-momento";
 import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
@@ -284,6 +284,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.querySelectorAll(".modal-back").forEach((e) => e.remove());
+  delete document.body.dataset.ficha;
+  delete document.body.dataset.vista;
 });
 
 describe("el toque de Sellar la lista con la llave de quien organiza", () => {
@@ -304,6 +306,89 @@ describe("el toque de Sellar la lista con la llave de quien organiza", () => {
     comprobarElMomento("sellar con la llave sin preparar", r.apariciones);
     expect(r.sellada).toBe(false);
     expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
+  it("con la llave sin preparar y la mesa por momentos: el toque no ofrece preparar nada", async () => {
+    document.body.dataset.ficha = "momentos";
+    const mesa = document.createElement("section");
+    mesa.id = "momento-mesa";
+    $("btn-freeze").before(mesa);
+    mesa.append($("btn-freeze"));
+    await paginaQuieta("pedir-aparato");
+    const r = await tocarSellar({ llavePreparada: false });
+    comprobarElMomento("sellar con la llave sin preparar", r.apariciones, LO_QUE_NO_CUMPLE_CON_LA_MESA);
+    expect(h.pantallas).toEqual([]);
+    delete document.body.dataset.ficha;
+  });
+
+  /** La mesa por momentos armada, con la herramienta abierta y esa lista en la hoja desde antes. */
+  function conLaMesa(lista: string): HTMLTextAreaElement {
+    document.body.dataset.ficha = "momentos";
+    document.body.dataset.vista = "app";
+    const mesa = document.createElement("section");
+    mesa.id = "momento-mesa";
+    $("btn-freeze").before(mesa);
+    mesa.append($("btn-freeze"));
+    const ta = $("ta") as HTMLTextAreaElement;
+    ta.value = lista;
+    return ta;
+  }
+
+  /** Lo que se ofrece va en el turno siguiente a la pintada. */
+  const otroTurno = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+  it("con la mesa por momentos, preparar el aparato se ofrece una sola vez, con la hoja vacía y la página quieta", async () => {
+    const ta = conLaMesa("");
+    // El cursor está en la hoja mientras se lee lo de su cuenta: espera.
+    ta.focus();
+    await paginaQuieta("pedir-aparato");
+    await otroTurno();
+    expect(h.pantallas).toEqual([]);
+    ta.blur();
+    await paginaQuieta("pedir-aparato");
+    await vi.waitFor(() => expect(h.pantallas).toHaveLength(1));
+    document.querySelectorAll(".modal-back").forEach((e) => e.remove());
+    await paginaQuieta("pedir-aparato");
+    await otroTurno();
+    expect(h.pantallas).toHaveLength(1);
+  });
+
+  it.each([
+    ["sin el ingreso propio", ""],
+    ["con el ingreso propio y la cuenta del proveedor", "1"],
+  ])("con la mesa por momentos, a quien ya armó la lista no se le ofrece más en esa página, tampoco al borrarla o con Otro sorteo, %s", async (_, ingreso) => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", ingreso);
+    const ta = conLaMesa("");
+    ta.focus();
+    await paginaQuieta("pedir-aparato");
+    ta.value = "Ana\nBeto";
+    ta.blur();
+    await paginaQuieta("pedir-aparato");
+    await otroTurno();
+    expect(h.pantallas).toEqual([]);
+    ta.value = "";
+    await paginaQuieta("pedir-aparato");
+    await otroTurno();
+    expect(h.pantallas).toEqual([]);
+  });
+
+  it.each([
+    ["sin el ingreso propio", ""],
+    ["con el ingreso propio y la cuenta del proveedor", "1"],
+  ])("con la mesa por momentos, a quien entra con la lista ya puesta también se le ofrece, antes de sellar, %s", async (_, ingreso) => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", ingreso);
+    conLaMesa("Ana\nBeto\nNora");
+    await paginaQuieta("pedir-aparato");
+    await vi.waitFor(() => expect(h.pantallas).toHaveLength(1));
+  });
+
+  it("sin la mesa y con el ingreso propio, con nombres en la lista no se ofrece, como siempre", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    conLaMesa("Ana\nBeto\nNora");
+    delete document.body.dataset.ficha;
+    await paginaQuieta("pedir-aparato");
+    await otroTurno();
+    expect(h.pantallas).toEqual([]);
   });
 
   it("con la llave perdida", async () => {

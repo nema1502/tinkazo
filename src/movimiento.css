@@ -50,13 +50,13 @@ body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-partic
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants [data-ico="mas"]:not(:disabled)::before { transition: transform var(--mov-soltar) var(--mov-c-peso); }
 body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants [data-ico="mas"]:not(:disabled)[data-toca]::before { transform: scale(1.15); transition-duration: var(--mov-hundir); transition-timing-function: linear; }
 
-/* Las pestañas del modo y los renglones de los menús llevan un canto corto de 3 px y se hunden 2 px. Lo elegido queda hundido:
+/* Las pestañas del modo, las fichas de la mesa y los renglones de los menús llevan un canto corto de 3 px y se hunden 2 px. Lo elegido queda hundido:
    sin canto y con el borde de tinta por dentro. */
-body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.modo-op, .momento-op):not(:disabled):not([aria-pressed="true"]) {
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.modo-op, .momento-op, .mesa-ficha):not(:disabled):not([aria-pressed="true"]) {
   box-shadow: 0 3px 0 var(--t-canto-tono);
   transition: transform var(--mov-soltar) var(--mov-c-peso), box-shadow var(--mov-soltar) var(--mov-c-peso);
 }
-body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.modo-op, .momento-op):not(:disabled):not([aria-pressed="true"])[data-toca] {
+body[data-ficha="momentos"][data-vista="app"][data-tab="nuevo"] main #sec-participants :is(.modo-op, .momento-op, .mesa-ficha):not(:disabled):not([aria-pressed="true"])[data-toca] {
   transform: translateY(2px); box-shadow: 0 1px 0 var(--t-canto-tono); background: var(--f-tono2);
   transition-duration: var(--mov-hundir); transition-timing-function: linear;
 }

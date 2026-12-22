@@ -70,6 +70,8 @@ import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { viaDe } from "./cuenta-estado";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
+import { laMesaManda } from "./momentos/en-la-mesa";
+import { conectarJuegoDelBorrador } from "./juego-del-borrador";
 import { marcarTocoSellar } from "./logo-a-tiempo";
 import type { PaginaDelSello } from "./llave-sello";
 import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
@@ -189,6 +191,18 @@ export function setGame(g: Game): void {
   // Si ya está congelada, la cuenta regresiva corre: se baja el juego nuevo.
   if (app.frozen) preloadGame(g, app.frozen.names.length);
 }
+
+// El borrador de la mesa por momentos (#626) guarda el juego, si se eligió a mano y el del premio de antes (`participants.ts`).
+conectarJuegoDelBorrador({
+  leer: () => ({ juego: app.game, aMano: juegoAMano, anterior: juegoAnterior }),
+  poner: ({ juego, aMano, anterior }) => {
+    const existe = (g: Game): boolean => GAME_BUTTONS.some(([, x]) => x === g);
+    if (app.frozen || app.drawn || !existe(juego)) return;
+    juegoAMano = aMano;
+    juegoAnterior = anterior !== null && existe(anterior) ? anterior : null;
+    setGame(juego);
+  },
+});
 
 /**
  * "Ver de nuevo con otro juego": el resultado ya está, y el juego elegido cambia solo cómo se vuelve a ver. No
@@ -1398,7 +1412,7 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
       // Quien acaba de entrar con Google toca enseguida, antes de que baje lo de la llave del botón (o cuando su bajada falló): este
       // toque lo baja y lo espera, con su tope, y sigue con él (la llave decide si le ofrece preparar el aparato). Sin esto se iba
       // callado a la cuenta del proveedor, y después de ese sello ya no se le ofrecería nunca.
-      if (!llaveDelSello && !llaveDelSelloNoLlego && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) && seBajaParaGoogle()) {
+      if (!llaveDelSello && !llaveDelSelloNoLlego && !laMesaManda() && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) && seBajaParaGoogle()) {
         esperarLaLlaveDelSello(false, opciones, true);
         return;
       }
@@ -3113,26 +3127,8 @@ function renderSealSummary(): void {
  * existen. Para avisar del sorteo antes de empezar el evento. Con `mandar`, se mandan en vez de copiarse.
  */
 export async function copyRulesPre(btn: HTMLButtonElement, mandar = false): Promise<void> {
-  const lang = getLang();
-  const names = parseNames();
-  // Para copiar hacen falta dos personas, contadas como siempre; lo que dicen las bases, con la cuenta del cuadro.
-  if (contarPersonas(names, modesVisible()).personas < 2) return;
-  const { personas: count, participaciones: entries } = cuentaParaMostrar(names, modesVisible());
-  // Las bases juntan los espacios de adentro, como antes de los campos por lugar: un premio solo llega tal cual se escribió.
-  const prize = premioLeido().replace(/\s+/g, " ");
-  const winners = Math.min(ganadoresPedidos(), names.length);
-  // Un orden de turnos y un Amigo secreto tienen sus bases, sin ganadores ni premio. Se decide por las líneas de la
-  // lista (lo que se sella: cada línea, un lugar), no por las personas.
-  const basesPre = isSecretSanta(names.length, winners, prize)
-    ? T[lang].amigoRulesPre
-    : isTurnOrder(names.length, winners, prize) ? T[lang].turnsRulesPre : T[lang].rulesPre;
-  const text = basesPre({
-    prize,
-    count,
-    entries,
-    winners,
-    verifyUrl: `${location.origin}/como-funciona.html`,
-  });
+  const text = textoDeLasBasesPre();
+  if (text === null) return;
   if (mandar && (await mandarLasBases(text, "rules-pre-text"))) return;
   try {
     await navigator.clipboard.writeText(text);
@@ -3152,6 +3148,30 @@ export async function copyRulesPre(btn: HTMLButtonElement, mandar = false): Prom
     pre.textContent = text;
     pre.style.display = "block";
   }
+}
+
+/** El texto de las bases de antes de sellar, con lo escrito ahora, o `null` sin dos personas. Lo lee también la ventana Bases. */
+export function textoDeLasBasesPre(): string | null {
+  const lang = getLang();
+  const names = parseNames();
+  // Para copiar hacen falta dos personas, contadas como siempre; lo que dicen las bases, con la cuenta del cuadro.
+  if (contarPersonas(names, modesVisible()).personas < 2) return null;
+  const { personas: count, participaciones: entries } = cuentaParaMostrar(names, modesVisible());
+  // Las bases juntan los espacios de adentro, como antes de los campos por lugar: un premio solo llega tal cual se escribió.
+  const prize = premioLeido().replace(/\s+/g, " ");
+  const winners = Math.min(ganadoresPedidos(), names.length);
+  // Un orden de turnos y un Amigo secreto tienen sus bases, sin ganadores ni premio. Se decide por las líneas de la
+  // lista (lo que se sella: cada línea, un lugar), no por las personas.
+  const basesPre = isSecretSanta(names.length, winners, prize)
+    ? T[lang].amigoRulesPre
+    : isTurnOrder(names.length, winners, prize) ? T[lang].turnsRulesPre : T[lang].rulesPre;
+  return basesPre({
+    prize,
+    count,
+    entries,
+    winners,
+    verifyUrl: `${location.origin}/como-funciona.html`,
+  });
 }
 
 /**

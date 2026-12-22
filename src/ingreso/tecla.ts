@@ -53,6 +53,9 @@ export function anotarDelMomento(parcial: Partial<typeof lecturas>): void {
   Object.assign(lecturas, parcial);
 }
 
+/** Los sorteos oficiales que le quedan a esa persona, como se leyeron con la página quieta, o null si no se sabe o son de otra. */
+export const loQueLeQueda = (persona: string): number | null => (lecturas.de === persona ? lecturas.quedan : null);
+
 /** Olvida lo que se supo de quien estaba adentro (Salir, o entra otra persona). Lo de la página queda. */
 export function olvidarLecturas(): void {
   Object.assign(lecturas, { quedan: null, delMes: false, ahoraNo: false, leida: false, sinAntes: false, de: null, fallo: null });

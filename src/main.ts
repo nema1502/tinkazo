@@ -7,7 +7,7 @@ import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
 import { arrancarIdioma } from "./idiomas/portada";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
-import { bindParticipants, faltaDecirQuienesYaGanaron, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
+import { bindParticipants, faltaDecirQuienesYaGanaron, guardarBorrador, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
 import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
@@ -31,7 +31,7 @@ import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolv
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { usePixi } from "./games/engine";
-import { MARCA_INGRESAR, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
+import { MARCA_INGRESAR, billeteraEnOtraRed, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
@@ -63,6 +63,7 @@ import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
 import { campanasActivo } from "./campana/bandera";
 import { aplicarFichaMomentos } from "./ui/momentos/bandera";
+import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
 import { llevarATodoListo, momentoDelHash, montarMomentos } from "./ui/momentos/momentos";
 import { iniciarMovimiento } from "./ui/movimiento";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
@@ -314,6 +315,7 @@ conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaE
 iniciarFicha();
 // La herramienta por momentos (#626): con la bandera, la ficha pasa a ser la lista, los premios y todo listo, moviendo
 // las piezas de siempre. Sin la bandera no hace nada.
+ponerPaginaDeLaMesa({ cuenta: currentSession, otraRed: billeteraEnOtraRed, guardar: guardarBorrador });
 montarMomentos();
 // Los términos junto a la tecla, solo para quien no los aceptó al entrar (una sesión de antes), hasta su primer sello en Oficial.
 iniciarTerminosAlSellar(() => !!currentSession());

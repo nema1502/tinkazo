@@ -186,6 +186,6 @@ describe("vigilar-red.yml: el aviso como issue", () => {
   it("va antes del latido y baja los archivos que usa", () => {
     expect(WORKFLOW.indexOf("name: Avisar en un issue")).toBeGreaterThan(0);
     expect(WORKFLOW.indexOf("name: Avisar en un issue")).toBeLessThan(WORKFLOW.indexOf("name: Latido para el servicio de alarma"));
-    expect(WORKFLOW).toMatch(/sparse-checkout: \|[\s\S]*?\n\s+scripts\n/);
+    expect(WORKFLOW).toMatch(/sparse-checkout: \|[\s\S]*?\n\s+scripts\r?\n/);
   });
 });

@@ -499,6 +499,15 @@ export const LO_QUE_HOY_NO_CUMPLE: readonly Pendiente[] = [
 ];
 
 /**
+ * Lo que todavía aparece después del toque con la mesa por momentos (`?ficha=momentos`, #626): la lista de arriba sin lo que la mesa
+ * ya no abre. Este sorteo cuenta no se pregunta (el modo está a la vista en su ficha), Se te acabaron es una línea junto a la tecla,
+ * y preparar el aparato no se ofrece. Lo que queda es de cuando el toque llega antes de que se sepa el estado de la cuenta: si se
+ * sabía, la tecla ya decía otra cosa (`momentos/antes-del-toque.ts`).
+ */
+const YA_NO_CON_LA_MESA: readonly string[] = ["sellar en un navegador sin almacenamiento", "sellar sin sorteos", "sellar con la llave sin preparar"];
+export const LO_QUE_NO_CUMPLE_CON_LA_MESA: readonly Pendiente[] = LO_QUE_HOY_NO_CUMPLE.filter((p) => !YA_NO_CON_LA_MESA.includes(p.caso));
+
+/**
  * Compara lo que apareció en un caso con lo que hoy no cumple: falla con lo nuevo, con lo que aparece más veces de las que la
  * entrada dice y con lo anotado que ya no aparece. `lista` es para las pruebas de la propia guardia.
  */

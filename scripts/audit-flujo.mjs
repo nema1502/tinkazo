@@ -84,6 +84,8 @@
  *     Las pantallas de la llave de quien organiza (P0a a P3 y los fallos F1 a F8), en el armado local de la llave y contra un
  *     portero y una red de mentira: ver `scripts/lib/auditoria-llave.mjs` para cómo se arma y se sirve ese sitio.
  *
+ * Con `--ficha momentos`, cualquiera de los recorridos mira la mesa por momentos en lugar de la ficha de siempre.
+ *
  * Un Chrome a la vez y con su propio puerto: CDP_PORT=<puerto> node ...
  * Sale con código 1 si algo falla.
  */
@@ -101,9 +103,12 @@ import {
   motivoDeLugarIncorrecto,
   motivoDeTarjetasIncorrectas,
 } from "./lib/flujo-lugares.mjs";
+import { A_LA_MESA_JS, pedirFicha } from "./lib/ficha.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
+// `--ficha momentos`: la mesa por momentos (`?ficha=momentos`). Después de cargar la lista, en el celular se toca Seguir.
+pedirFicha(args);
 const opt = (name, def) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
@@ -627,6 +632,7 @@ async function abrirParaLaRed(browser, vista, tema, antesDeLaLista) {
   await antesDeLaLista?.(page);
   await page.eval(`document.getElementById('nw').value = '2'; document.getElementById('nw').dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('btn-sample').click(); true`);
   await sleep(900);
+  await page.eval(A_LA_MESA_JS);
   await page.eval("document.getElementById('sec-participants').scrollIntoView({ block: 'start' }); true");
   await quieto(page);
   return page;
@@ -1176,6 +1182,7 @@ async function recorrer(browser, vista, tema, caso) {
       await page.eval(`document.getElementById('nw').value = '${LUGARES_DEL_SELLO}'; document.getElementById('nw').dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('btn-sample').click(); true`);
     }
     await sleep(900);
+    await page.eval(A_LA_MESA_JS);
     // El inicio de la página, con el indicador de pasos arriba y la lista cargada: es la captura que
     // enseña dónde está uno. Va antes de medir el paso, para no mover la pantalla donde la deja la página.
     if (caso !== "sin-resto") {
@@ -1449,6 +1456,8 @@ async function anchosDeCelular(browser, ancho) {
     console.log(`\n  ${quien}`);
     await page.eval(`document.getElementById('nw').value = '2'; document.getElementById('nw').dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('btn-sample').click(); true`);
     await sleep(800);
+    await page.eval(A_LA_MESA_JS);
+    await sleep(300);
     await mirar("lista cargada");
     await page.eval("document.getElementById('btn-freeze').click(); true");
     const sello = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", 20000);

@@ -185,11 +185,11 @@ describe("lo que los renglones escriben, sin página", () => {
     expect(frenoDeLasFilas(["a", "b", "c"], 2, 300, "es")).toEqual({ clave: "momFrenoPersonas", n: 2 });
   });
 
-  it("el contador dice Gana 1 o Ganan 3; con tres renglones o más, Gana va solo en el primero", () => {
+  it("el contador dice Gana 1 o Ganan 3; con más de un renglón, Gana va solo en el primero", () => {
     const tx = (k: "momGanaUno" | "momGanaN"): string => T.es[k] as string;
     expect(textoDelContador(1, 0, 1, tx)).toBe("Gana 1");
     expect(textoDelContador(3, 0, 2, tx)).toBe("Ganan 3");
-    expect(textoDelContador(3, 1, 2, tx)).toBe("Ganan 3");
+    expect(textoDelContador(3, 1, 2, tx)).toBe("3");
     expect(textoDelContador(3, 0, 3, tx)).toBe("Ganan 3");
     expect(textoDelContador(2, 1, 3, tx)).toBe("2");
     expect(textoDelContador(1, 2, 3, (k) => T.en[k] as string)).toBe("1");
@@ -205,7 +205,7 @@ describe("los premios con contador, con la página de verdad", () => {
     tresTermosYUnaBici();
     expect(filas().map((f) => f.value)).toEqual(["Termo", "Bici"]);
     expect(dice(1)).toBe("Ganan 3");
-    expect(dice(2)).toBe("Gana 1");
+    expect(dice(2)).toBe("1");
     expect($<HTMLInputElement>("nw").value).toBe("4");
     const sellado = pr.premioActual();
     expect(sellado).toBe("1.er premio: Termo, 2.º premio: Termo, 3.er premio: Termo, 4.º premio: Bici");
@@ -244,15 +244,17 @@ describe("los premios con contador, con la página de verdad", () => {
     expect(atajos().hidden).toBe(true);
   });
 
-  it("Agregar un premio aparece cuando el primero ya tiene nombre, y suma un renglón con Gana 1 que recibe el foco", async () => {
+  it("Sumar premio aparece cuando el primero ya tiene nombre, y suma un renglón con Gana 1 que recibe el foco", async () => {
     await montar();
     expect($("momento-otro-premio").hidden).toBe(true);
     escribirFila(0, "Termo");
     expect($("momento-otro-premio").hidden).toBe(false);
-    expect($("momento-otro-premio").textContent).toBe("Agregar un premio");
+    expect($("momento-otro-premio").textContent).toBe("Premio");
+    expect($("momento-otro-premio").dataset.ico).toBe("mas");
+    expect($("momento-otro-premio").getAttribute("aria-label")).toBe("Sumar premio");
     otroPremio();
     expect(filas().length).toBe(2);
-    expect(dice(2)).toBe("Gana 1");
+    expect(dice(2)).toBe("1");
     expect(document.activeElement).toBe($("momento-premio-2"));
     // Entra vacío y frena hasta que se escriba: nunca un premio repetido sin mirar.
     expect(freno()).toBe("Falta escribir el premio 2.");
@@ -348,7 +350,7 @@ describe("los premios con contador, con la página de verdad", () => {
     $("momento-premio-2-subir").click();
     expect(filas().map((f) => f.value)).toEqual(["Bici", "Termo"]);
     // Los lugares cambian con el renglón entero: la bici es el primer lugar y los tres termos, del 2 al 4.
-    expect([dice(1), dice(2)]).toEqual(["Gana 1", "Ganan 3"]);
+    expect([dice(1), dice(2)]).toEqual(["Gana 1", "3"]);
     expect($("sig-aviso").textContent).toBe("Bici, ahora premio 1 de 2");
     // El foco sigue al renglón; arriba de todo ya no sube, así que va a Bajar.
     expect(document.activeElement).toBe($("momento-premio-1-bajar"));
@@ -368,7 +370,7 @@ describe("los premios con contador, con la página de verdad", () => {
     expect(filas().map((f) => f.value)).toEqual(["Bici", "Termo"]);
   });
 
-  it("no hay más ganadores que personas: el más se apaga, Agregar un premio también, y dice por qué", async () => {
+  it("no hay más ganadores que personas: el más se apaga, Sumar premio también, y dice por qué", async () => {
     await montar({ nombres: ["Ana Rojas", "Beto Mamani", "Carla Suarez"] });
     escribirFila(0, "Termo");
     mas(1).click();
@@ -490,6 +492,71 @@ describe("los premios con contador, con la página de verdad", () => {
     expect(filas()).toHaveLength(1);
     expect(dice(1)).toBe("Ganan 4");
     expect(freno()).toBe("");
+    // La cantidad escondida baja con lo que se ve: si la lista vuelve a crecer, no reaparecen los diez (#646).
+    expect($<HTMLInputElement>("nw").value).toBe("4");
+    momentos?.irAlMomento("lista");
+    escribirLista(DIEZ);
+    momentos?.irAlMomento("mesa");
+    expect(dice(1)).toBe("Ganan 4");
+  });
+
+  it("al recortar los ganadores por falta de gente, los premios escritos no se pierden", async () => {
+    await montar();
+    tresTermosYUnaBici();
+    momentos?.irAlMomento("lista");
+    escribirLista(DIEZ.slice(0, 2));
+    momentos?.irAlMomento("mesa");
+    expect($<HTMLInputElement>("nw").value).toBe("2");
+    momentos?.irAlMomento("lista");
+    escribirLista(DIEZ);
+    const { premiosDeLaReserva } = await import("../premios");
+    expect(premiosDeLaReserva().slice(0, 3)).toEqual(["Termo", "Termo", "Bici"]);
+  });
+
+  it("los premios recortados vuelven a sus renglones y a lo que se sella cuando la lista vuelve a tener gente, de a los que entran", async () => {
+    await montar();
+    tresTermosYUnaBici();
+    const nw = $<HTMLInputElement>("nw");
+    momentos?.irAlMomento("lista");
+    escribirLista(DIEZ.slice(0, 2));
+    momentos?.irAlMomento("mesa");
+    expect([filas().map((f) => f.value), dice(1), nw.value]).toEqual([["Termo"], "Ganan 2", "2"]);
+    momentos?.irAlMomento("lista");
+    escribirLista(DIEZ.slice(0, 3));
+    momentos?.irAlMomento("mesa");
+    expect([filas().map((f) => f.value), dice(1), nw.value]).toEqual([["Termo"], "Ganan 3", "3"]);
+    momentos?.irAlMomento("lista");
+    escribirLista(DIEZ);
+    momentos?.irAlMomento("mesa");
+    expect([filas().map((f) => f.value), dice(1), dice(2), nw.value]).toEqual([["Termo", "Bici"], "Ganan 3", "1", "4"]);
+    expect(freno()).toBe("");
+  });
+
+  it("si la persona tocó los premios ya recortados, lo que eligió queda: la lista que crece no los cambia", async () => {
+    await montar();
+    tresTermosYUnaBici();
+    momentos?.irAlMomento("lista");
+    escribirLista(DIEZ.slice(0, 2));
+    momentos?.irAlMomento("mesa");
+    menos(1).click();
+    expect($<HTMLInputElement>("nw").value).toBe("1");
+    mas(1).click();
+    momentos?.irAlMomento("lista");
+    escribirLista(DIEZ);
+    momentos?.irAlMomento("mesa");
+    expect([dice(1), $<HTMLInputElement>("nw").value]).toEqual(["Ganan 2", "2"]);
+  });
+
+  it("el tope se anuncia: su región está desde el principio, vacía, y el texto llega después (#646)", async () => {
+    await montar({ nombres: DIEZ.slice(0, 2) });
+    const tope = $("momento-premios-tope");
+    expect(tope.getAttribute("role")).toBe("status");
+    expect(tope.closest("[hidden]")).toBeNull();
+    expect(tope.textContent).toBe("");
+    escribirFila(0, "Termo");
+    mas(1).click();
+    expect($("momento-premios-tope")).toBe(tope);
+    expect(tope.textContent).toBe("Hay 2 personas");
   });
 
   it("todos los renglones vacíos son el sorteo sin premio de siempre: no frena", async () => {
@@ -504,7 +571,7 @@ describe("los premios con contador, con la página de verdad", () => {
     g.ponerGanadores(4);
     pr.ponerPremio("1.er premio: Termo, 2.º premio: Termo, 3.er premio: Termo, 4.º premio: Bici");
     expect(filas().map((f) => f.value)).toEqual(["Termo", "Bici"]);
-    expect([dice(1), dice(2)]).toEqual(["Ganan 3", "Gana 1"]);
+    expect([dice(1), dice(2)]).toEqual(["Ganan 3", "1"]);
   });
 
   it("cada renglón lleva su clave, que lo sigue al moverlo, sacarlo y deshacer", async () => {
@@ -549,7 +616,7 @@ describe("los premios con contador, con la página de verdad", () => {
     expect($("ganadores-control").hidden).toBe(false);
   });
 
-  it("Enter lleva al renglón que sigue, y en el último a Agregar un premio sin sumar renglones", async () => {
+  it("Enter lleva al renglón que sigue, y en el último a Sumar premio sin sumar renglones", async () => {
     await montar();
     tresTermosYUnaBici();
     const [primero, segundo] = filas() as [HTMLInputElement, HTMLInputElement];
@@ -623,7 +690,7 @@ describe("los premios con contador, con la página de verdad", () => {
     expect(document.activeElement).toBe(mas(1));
   });
 
-  it("si Agregar un premio se apaga con el foco adentro, el foco pasa al último premio", async () => {
+  it("si Sumar premio se apaga con el foco adentro, el foco pasa al último premio", async () => {
     await montar({ nombres: ["Ana Rojas", "Beto Mamani", "Carla Suarez"] });
     escribirFila(0, "Termo");
     mas(1).click();
@@ -665,7 +732,7 @@ describe("los premios con contador, con la página de verdad", () => {
       prender();
       apagar();
       expect(filas().map((f) => f.value)).toEqual(["Termo", "Bici"]);
-      expect([dice(1), dice(2)]).toEqual(["Ganan 3", "Gana 1"]);
+      expect([dice(1), dice(2)]).toEqual(["Ganan 3", "1"]);
       expect($<HTMLInputElement>("nw").value).toBe("4");
       expect(pr.premioActual()).toBe(sellado);
     }
