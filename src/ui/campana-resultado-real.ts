@@ -30,6 +30,7 @@ import {
   resultadoDeSala,
 } from "../sala/campana-org";
 import { app } from "../state";
+import { numeroEnLaV2 } from "../sorteo-clave";
 import { altaPremioAbierta, admitirPorPremio } from "../stellar/alta-api";
 import { network } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
@@ -149,7 +150,7 @@ export function depsDelResultadoReales(): DepsDelResultado {
     guardar: guardarSorteoDeCampana,
     sellado: () => {
       const f = app.frozen;
-      return f ? { raffleId: f.raffleId, names: f.names, sinSello: f.sinSello === true, round: f.round } : null;
+      return f ? { raffleId: numeroEnLaV2(f), names: f.names, sinSello: f.sinSello === true, round: f.round } : null;
     },
     sorteado: () => {
       const f = app.frozen;

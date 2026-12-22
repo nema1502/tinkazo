@@ -1,5 +1,6 @@
 import { actualizarCorto, releerCorto } from "../enlace-corto";
 import { anotarVersion, delSello, escriturasQueQuedan, esDeQuienLlegaTarde, type EnlaceMostrado } from "./espectadores-de-la-sala";
+import type { ConClave } from "../sorteo-clave";
 import { datosDelEnlace, enlaceEspectador, versionDelEnlace, type DatosEspectador } from "./espectador-enlace";
 
 /**
@@ -50,11 +51,11 @@ export interface OpcionesDeLaCorona {
  * Los enlaces de este sello que esperan algo de la sala: con lugares por mostrar, todos. Para la corona, sin los del QR de
  * quien llega tarde (issue #632), que nacen con la marca si el sorteo todavía no quedó guardado.
  */
-const queEsperan = (sello: { raffleId?: bigint }, lugares: number | undefined): EnlaceMostrado[] =>
+const queEsperan = (sello: ConClave, lugares: number | undefined): EnlaceMostrado[] =>
   (delSello(sello)?.enlaces ?? []).filter((e) => lugares !== undefined || !esDeQuienLlegaTarde(e));
 
 /** Marca los enlaces de espectador de este sello: la sala ya coronó. Devuelve cuántos quedaron marcados. */
-export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesDeLaCorona = {}): Promise<number> {
+export async function marcarLaCorona(sello: ConClave, op: OpcionesDeLaCorona = {}): Promise<number> {
   const releer = op.releer ?? releerCorto;
   const actualizar = op.actualizar ?? actualizarCorto;
   const marcados = op.marcados ?? new Set<string>();
@@ -139,7 +140,7 @@ export interface OpcionesDelSeguimiento extends OpcionesDeLaCorona {
  * mientras `seguir` lo deje y hasta `MARCAR_HASTA_MS` (o `CUPO_HASTA_MS`, si la frenó el tope de pedidos por hora). Lo que
  * quedó sin marcar lo anota en la consola. Nunca lanza.
  */
-export function seguirMarcando(sello: { raffleId?: bigint }, op: OpcionesDelSeguimiento): Seguimiento {
+export function seguirMarcando(sello: ConClave, op: OpcionesDelSeguimiento): Seguimiento {
   const dormir = op.dormir ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const ahora = op.ahora ?? (() => Date.now());
   const marcados = op.marcados ?? new Set<string>();
@@ -175,7 +176,7 @@ const ultimoLugar = new WeakMap<object, number>();
  * y los celulares que miran lo muestran recién ahí. Como la corona, vuelve a probar con pausas que crecen; deja de
  * probar cuando la sala ya mandó escribir un lugar más nuevo, que lo incluye. Nunca lanza.
  */
-export function seguirLosLugares(sello: { raffleId?: bigint }, lugares: number, op: Omit<OpcionesDelSeguimiento, "seguir" | "lugares"> = {}): Seguimiento {
+export function seguirLosLugares(sello: ConClave, lugares: number, op: Omit<OpcionesDelSeguimiento, "seguir" | "lugares"> = {}): Seguimiento {
   ultimoLugar.set(sello, lugares);
   return seguirMarcando(sello, { ...op, lugares, seguir: () => ultimoLugar.get(sello) === lugares });
 }

@@ -6,7 +6,8 @@
  * el orden en una ronda de regalos. Todavía no se conecta a la dirección ni a ninguna interfaz.
  */
 
-import { turnOrder } from "./turnos";
+import { esDeUnEvento } from "../sorteo-clave";
+import { turnOrder, type ListaCerrada } from "./turnos";
 
 /** Una persona y el nombre de quien recibe su regalo. */
 export interface GiftAssignment {
@@ -29,6 +30,10 @@ export const isSecretSantaPrize = (prize: string): boolean => SECRET_SANTA_PRIZE
  */
 export const isSecretSanta = (people: number, winners: number, prize: string): boolean =>
   people >= 2 && winners === people && isSecretSantaPrize(prize);
+
+/** Si el sorteo de una lista cerrada es un Amigo secreto. Una tanda de un evento de la v3 nunca lo es (`esOrdenDeTurnos`, en `turnos.ts`). */
+export const esAmigoSecreto = (f: ListaCerrada | null | undefined, personas: number, salen: number): boolean =>
+  !!f && !esDeUnEvento(f) && isSecretSanta(personas, salen, f.prize);
 
 /**
  * La ronda de regalos en el orden sellado: quien ocupa el lugar j le regala a quien ocupa el lugar j + 1, y la última

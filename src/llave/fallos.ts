@@ -255,7 +255,8 @@ export function falloDelToque(r: ResultadoDelToque): Fallo | null {
       return falloDeLaCeremonia(r.codigo);
     case "no-se-comprobo":
       // El navegador no dejó guardar el sello antes de mandarlo: la pantalla de este navegador, no la de comprobar el aparato.
-      return r.motivo === "sin-almacen" ? "sin-almacen" : "F5";
+      // Lo que se quiso sellar es una tanda de un evento de la v3 (`tocarSellar`): el aparato está bien, y la lista no se selló.
+      return r.motivo === "sin-almacen" ? "sin-almacen" : r.motivo === "de-un-evento" ? "no-se-pudo" : "F5";
     case "ajeno":
       return "ajeno";
     case "rechazado":

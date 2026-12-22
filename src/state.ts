@@ -3,6 +3,7 @@ import { enStand } from "./ensayo-modo";
 import { MAX_STRETCH, MIN_STRETCH } from "./estiramiento";
 import { hasWebGL } from "./games/webgl";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
+import { laListaDeLaPantallaEs, type TandaSellada } from "./sorteo-clave";
 
 /**
  * `race` y `stellar` son la misma carrera con distinto escenario. Los juegos del
@@ -18,6 +19,17 @@ export interface Beacon {
   randomness: string;
   /** Firma G1 comprimida (48 bytes) en hex. */
   signature: string;
+}
+
+/** La tanda de un evento de la v3, con lo que hace falta para saber quién gana (`evento-v3/en-pantalla.ts`). */
+export interface TandaEnPantalla extends TandaSellada {
+  /** Cuántas líneas tiene la lista del evento hasta esta tanda, puedan salir o no. */
+  cantidad: number;
+  /** Las líneas que no pueden salir en esta tanda, de menor a mayor. */
+  afuera: readonly number[];
+  /** Cuántos premios y cuántos suplentes elige el número. */
+  premios: number;
+  suplentes: number;
 }
 
 export interface Frozen {
@@ -41,9 +53,10 @@ export interface Frozen {
   /**
    * El sorteo es una tanda de un evento del contrato v3 (`evento-v3/estado.ts`). Lo identifican el número del evento, en
    * hexadecimal, y su tanda, y `raffleId` queda siempre vacío: es el número del otro contrato. `sala` es el Sorteo #N, y falta
-   * hasta que la red contesta.
+   * hasta que la red contesta. En una tanda `names` son solo quienes pueden salir, y `listHash` es la huella de la tanda, que no
+   * es la de esos nombres. De qué contrato es una lista se pregunta con `sorteo-clave.ts`, no mirando `raffleId`.
    */
-  v3?: { evento: string; tanda: number; sala?: bigint };
+  v3?: TandaEnPantalla;
   /** Hash de la transacción del sello. */
   sealTx?: string;
   /**
@@ -120,6 +133,8 @@ export const app: { game: Game; frozen: Frozen | null; drawn: Drawn | null } = {
   frozen: null,
   drawn: null,
 };
+// La capa que habla con el contrato v2 mira esto antes de mandar nada (`esLaTandaDeLaPantalla`).
+laListaDeLaPantallaEs(() => app.frozen);
 
 /**
  * El show que se juega es de un solo lugar de un sorteo con varios («Siguiente premio», issue 424): cuál, y quiénes

@@ -8,6 +8,7 @@ import { pintarQr } from "./qr";
 import { contratoOficial, type ContratoOficial } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
 import { premiosDistintos } from "./orden-de-premios";
+import { numeroEnLaV2, type ConClave } from "../sorteo-clave";
 
 /**
  * El enlace de la vista de espectador (`espectador.ts`) y su QR en la espera en grande (`espera.ts`).
@@ -268,7 +269,9 @@ export interface DeLaEspera {
  * oficial de esta red: sin eso no hay QR (el celular rechaza cualquier otro, `datosDelEnlace`).
  */
 export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | null {
-  if (f.raffleId === undefined || !d.contrato || !contratoOficial(d.red, d.contrato)) return null;
+  // Una tanda de un evento de la v3 tampoco: el celular comprobaría contra un sorteo de la v2 una lista que no es la sellada.
+  const numero = numeroEnLaV2(f);
+  if (numero === undefined || !d.contrato || !contratoOficial(d.red, d.contrato)) return null;
   const datos: DatosEspectador = {
     r: f.round,
     g: d.juego,
@@ -279,7 +282,7 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
     // El celular mira lo grabado en la red de este sorteo, para soltar su final y comprobar que es este.
     net: d.red,
     k: d.contrato,
-    i: String(f.raffleId),
+    i: String(numero),
     // La sala sigue la línea de tiempo común: el celular juega a la par.
     h: 1,
     // Con todos los premios en un solo show, el celular también los encadena (la ruleta gira una vez por premio).
@@ -373,7 +376,7 @@ const cortoDe = (e: Pick<EnlaceMostrado, "id" | "clave">): string => `${location
  * Si mientras tanto se pidió otro (cambió el juego), el anterior no se dibuja. Devuelve el enlace que quedó dibujado, o
  * null.
  */
-export async function armarQrDeEspectador(capa: HTMLElement, datos: DatosEspectador, sello: { raffleId?: bigint } | null = null): Promise<string | null> {
+export async function armarQrDeEspectador(capa: HTMLElement, datos: DatosEspectador, sello: ConClave | null = null): Promise<string | null> {
   const figura = capa.querySelector<HTMLElement>(".espera-qr");
   const img = figura?.querySelector("img");
   if (!(figura && img instanceof HTMLImageElement)) return null;

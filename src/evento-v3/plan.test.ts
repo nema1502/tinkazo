@@ -79,15 +79,16 @@ describe("el plan de una tanda", () => {
     expect(plan.sello.pool).toBe("everyone");
   });
 
-  it("en otra vuelta con todos, quien no estaba no vuelve por el mismo premio con ninguna de sus líneas, y por otro sí", () => {
+  it("en otra vuelta con todos vuelve también quien no estaba, con la línea que salió, y nadie queda afuera para siempre por eso", () => {
     // Ana gana el vaso con una de sus tres. En la vuelta con todos le toca la bici, y ya se fue.
     let e = sortear(conLista(["Bici", "Taza", "Vaso"], ["Ana (1/3)", "Ana (2/3)", "Ana (3/3)", "Beto", "Nora", "Luz"], true), { premios: [3], suplentes: 0 }, (x) => x[0] === 1);
     e = noEsta(sortear(e, { premios: [1], conTodos: true }, (x) => x[0] === 1), 0) as EventoV3;
     const deNuevo = planear(e, { premios: [1], conTodos: true });
-    expect(deNuevo).toMatchObject({ etiquetas: ["1. Bici"], suplentes: 0, ausencias: [0], afuera: [0, 1, 2], entran: { lineas: 3, personas: 3 } });
-    expect(deNuevo.retiran).toEqual([{ linea: 1, nombre: "Ana (2/3)", motivo: "no-estaba" }]);
-    expect(planear(e, { premios: [2], conTodos: true })).toMatchObject({ retiran: [], afuera: [0, 2] });
-    // En una tanda normal ya estaba afuera, y un retiro de más saldría en amarillo en la página.
+    expect(deNuevo).toMatchObject({ etiquetas: ["1. Bici"], suplentes: 0, ausencias: [0], retiran: [], afuera: [0, 2], entran: { lineas: 4, personas: 4 } });
+    // Y sigue entrando después: un retiro no se deshace nunca, y la página lo mostraría como la palabra de quien organiza.
+    const despues = sortear(e, { premios: [1], conTodos: true }, (x) => x[0] !== 1);
+    expect(planear(despues, { premios: [2], conTodos: true })).toMatchObject({ retiran: [], afuera: [0, 2] });
+    // En una tanda normal sigue afuera, como todos los que ya salieron.
     expect(planear(e, { premios: [1] })).toMatchObject({ retiran: [], afuera: [0, 1, 2] });
   });
 

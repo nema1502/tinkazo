@@ -1,8 +1,7 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
-import type { Lang } from "../idioma";
 import { canonicalList } from "../protocol/canonical";
-import { eventId } from "../protocol/v3";
-import { etiquetaDe, leerEtiqueta, textoDelPremio } from "./etiqueta";
+import { eventId } from "../protocol/v3/direccion";
+import { MAX_NUMERO, etiquetaDe, leerEtiqueta, textoDelPremio, type IdiomaDelPrograma } from "./etiqueta";
 import { elegir, lineasQueEntran } from "./lineas";
 import { cuantasPersonas, leerAusencias, personaDe, resolverTanda, type ResultadoDeLaTanda } from "./personas";
 import type { PlanDeLaTanda } from "./plan";
@@ -193,21 +192,21 @@ export function nuevoEvento(d: DatosDelEvento): EventoV3 {
 export const numeroDelEvento = (e: Pick<EventoV3, "cuenta" | "clave">): string => eventId(e.cuenta, e.clave, false);
 
 /** El programa de unos premios escritos de arriba para abajo: el primero es el mayor. `idioma` da nombre a los que no tienen texto. */
-export const programaDe = (textos: readonly string[], idioma: Lang): PremioDelPrograma[] => textos.map((t, i) => ({ numero: i + 1, texto: textoDelPremio(t, idioma) }));
+export const programaDe = (textos: readonly string[], idioma: IdiomaDelPrograma): PremioDelPrograma[] => textos.map((t, i) => ({ numero: i + 1, texto: textoDelPremio(t, idioma) }));
 
 /** Suma un premio al final, con el número que sigue. */
-export function sumarPremio(e: EventoV3, texto: string, idioma: Lang, aparte = false): EventoV3 {
+export function sumarPremio(e: EventoV3, texto: string, idioma: IdiomaDelPrograma, aparte = false): EventoV3 {
   const numero = Math.max(0, ...e.programa.map((p) => p.numero)) + 1;
   return ponerPrograma(e, [...e.programa, { numero, texto, ...(aparte ? { aparte } : {}) }], idioma);
 }
 
 /**
  * Cambia el programa. Un premio que ya se selló sigue estando y conserva su texto, porque su etiqueta ya está comprometida. Los
- * números no se repiten.
+ * números no se repiten, y llegan hasta `MAX_NUMERO`.
  */
-export function ponerPrograma(e: EventoV3, programa: readonly PremioDelPrograma[], idioma: Lang): EventoV3 {
-  if (new Set(programa.map((p) => p.numero)).size !== programa.length || programa.some((p) => !Number.isSafeInteger(p.numero) || p.numero < 1)) {
-    throw new RangeError("cada premio del programa lleva su número, desde 1 y sin repetir");
+export function ponerPrograma(e: EventoV3, programa: readonly PremioDelPrograma[], idioma: IdiomaDelPrograma): EventoV3 {
+  if (new Set(programa.map((p) => p.numero)).size !== programa.length || programa.some((p) => !Number.isInteger(p.numero) || p.numero < 1 || p.numero > MAX_NUMERO)) {
+    throw new RangeError("cada premio del programa lleva su número, desde 1, sin repetir y de seis cifras como mucho");
   }
   const sellados = premiosSellados(e);
   const estan = new Set(programa.map((p) => p.numero));
@@ -291,13 +290,6 @@ export function quienesYaSalieron(e: EventoV3): Map<string, "gano" | "no-estaba"
     }
   }
   return personas;
-}
-
-/** Las personas que no estaban en una tanda en que se sorteó alguno de esos premios. */
-export function quienesFaltaron(e: EventoV3, premios: readonly number[]): Set<string> {
-  const tandas = e.tandas.filter((t) => t.premios.some((n) => premios.includes(n)));
-  const ausencias = tandas.flatMap((t) => resultadoDe(e, t.tanda)?.ausencias ?? []);
-  return new Set(ausencias.filter((a) => a.motivo === "no-estaba").map((a) => personaDe(nombreEn(e)(a.linea))));
 }
 
 /** Las líneas que se retiraron hasta una tanda. */

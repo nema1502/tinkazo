@@ -113,9 +113,10 @@ class Noche {
     return plan;
   }
 
-  /** A quien se tocó con No está no le puede volver a tocar el mismo premio, con ninguna de sus líneas. */
+  /** A quien se tocó con No está no le puede volver a tocar el mismo premio, salvo en otra vuelta con todos. */
   private sinQuienesFaltaron(): void {
     const t = ultimaTanda(this.e) as TandaDelEvento;
+    if (t.conTodos) return;
     const pueden = new Set(quienesPueden(this.e, t.tanda).nombres.map(personaDe));
     for (const antes of this.e.tandas.slice(0, -1).filter((x) => x.premios.some((p) => t.premios.includes(p)))) {
       for (const lugar of antes.noEstaban) expect(pueden).not.toContain(personaDe(this.e.lista[antes.elegidas?.[lugar] ?? -1]?.nombre ?? ""));
@@ -266,7 +267,7 @@ describe("noches enteras", () => {
     n.cerrar();
   });
 
-  it.each([false, true])("el premio mayor se sortea de nuevo si la persona no está, sin ninguna de sus tres líneas (con todos: %s)", (conTodos) => {
+  it.each([false, true])("el premio mayor se sortea de nuevo si la persona no está (con todos: %s)", (conTodos) => {
     const lista = Array.from({ length: 5 }, (_, i) => [1, 2, 3].map((k) => `Persona ${i + 1} (${k}/3)`)).flat();
     const n = new Noche(eventoDePrueba(["Laptop", "Mochila"], conTodos));
     n.cuadro(lista);
@@ -278,7 +279,8 @@ describe("noches enteras", () => {
       n.cuadro(lista);
       expect(n.sellar({ premios: [1], conTodos })).toMatchObject({ suplentes: 0, etiquetas: ["1. Laptop"], ausencias: vez === 1 ? [] : [0] });
       const nombres = quienesPueden(n.e, n.e.tandas.length).nombres;
-      expect(nombres.filter((x) => salieron.includes(personaDe(x)))).toEqual([]);
+      // Quien no estaba queda afuera con sus tres líneas. En la vuelta con todos entra con una sola: la que salió.
+      expect(nombres.filter((x) => salieron.includes(personaDe(x)))).toHaveLength(conTodos ? new Set(salieron).size : 0);
       n.sale();
       salieron.push(personaDe(n.duenos()[0] ?? ""));
       if (vez === 3) break;
@@ -287,12 +289,12 @@ describe("noches enteras", () => {
       expect(n.duenos()).toEqual([null]);
       expect(premiosQueFaltan(n.e).map((p) => p.numero)).toEqual([1]);
     }
-    expect(new Set(salieron).size).toBe(3);
+    if (!conTodos) expect(new Set(salieron).size).toBe(3);
     expect(premiosQueFaltan(n.e)).toEqual([]);
     n.cerrar();
-    // La página muestra las dos ausencias. En la vuelta con todos, también que no se los dejó volver.
+    // La página muestra las dos ausencias, y ningún retiro que nadie pidió.
     expect(absenceNotices(n.red).map((a) => a.to)).toEqual([null, null]);
-    expect(retireNotices(lista, n.red)).toHaveLength(conTodos ? 2 : 0);
+    expect(retireNotices(lista, n.red)).toEqual([]);
   });
 
   it("6 personas con 10 líneas cada una y 5 premios: nadie se lleva dos", () => {

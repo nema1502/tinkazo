@@ -1,0 +1,139 @@
+# El recibo de un evento con tandas
+
+Es lo que hace falta para comprobar un evento del contrato v3 años después, sin preguntarle nada a Tinkazo. La especificación manda: qué tiene que llevar está en [protocolo-v3.md](protocolo-v3.md), §13.1, y cómo se comprueba, en §13.2. Acá está cómo se escribe, qué contesta quien lo comprueba y cuánto pesa.
+
+El código está en `src/recibo-v3`. No usa la red ni ninguna pantalla: recibe el recibo y lo que se pudo mirar afuera, y devuelve un resultado. Todavía no lo usa ninguna página, porque no hay un contrato v3 oficial en ninguna red.
+
+## Cómo se escribe
+
+Un objeto JSON. Va en la parte del enlace que está después del `#`, que no viaja a ningún servidor, comprimido como los comprobantes de la v2: se escribe con `encodeFragment` y se lee con `leerEnlace`. También puede ir en un archivo.
+
+```json
+{
+  "v": 3,
+  "net": "testnet",
+  "contract": "CA6XX3CDLAF7TISSTQ3CKKEE3RIPI46XOH7UJIZFWCRC5RHVNR56Y3GB",
+  "wasm": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+  "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+  "key": "1111111111111111111111111111111111111111111111111111111111111111",
+  "room": 100001,
+  "list": ["Ana Quispe", "Beto Salas", "Nora Rojas", "Zoe Aguilar"],
+  "open": {
+    "hash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "ledger": 6000010,
+    "time": 1789568265
+  },
+  "batches": [
+    {
+      "signature": "b55e7cb2d5c613ee0b2e28d6750aabbb78c39dcc96bd9d38c2c2e12198df95571de8e8e402a0cc48871c7089a2b3af4b",
+      "labels": ["1. Parlante"]
+    },
+    {
+      "seal": {
+        "hash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+        "ledger": 6000020,
+        "time": 1789568307,
+        "time_ms": 1789568307640
+      },
+      "signature": "b6b6a585449b66eb12e875b64fcbab3799861a00e4dbf092d99e969a5eac57dd3f798acf61e705fe4f093db926626807",
+      "labels": ["2. Taza"],
+      "salt": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+    }
+  ],
+  "close": {
+    "hash": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+    "ledger": 6000030,
+    "time": 1789568349
+  }
+}
+```
+
+| Campo | Qué es | Si falta |
+|---|---|---|
+| `v` | 3. Un número más grande es de una versión más nueva, y se dice así | No es un recibo de estos |
+| `net`, `contract`, `organizer`, `key` | La red, el contrato, la cuenta que organiza y la clave del evento | No se lee |
+| `wasm` | El sha256 del código del contrato | Se compara igual con el oficial |
+| `room` | El número de sala | No se muestra, salvo que lo diga la red |
+| `list` | La lista final, en su orden | No se lee |
+| `open`, `close` | Las transacciones de apertura y de cierre | Sin `open` no se lee. Sin `close`, ver abajo |
+| `batches[].seal` | La transacción del sello de esa tanda | Solo puede faltar en la 1, si se selló al abrir |
+| `batches[].signature` | La firma de drand de su ronda, comprimida: 48 bytes | Se usa la que trae el sello que sigue, si la trae. Si no, esa tanda queda sin resultado |
+| `batches[].labels` | Las etiquetas de sus premios, con su número | La tanda queda en amarillo |
+| `batches[].salt` | La sal de quienes llegaron en esa tanda, desde la 2 | Si llegó alguien, la huella de la lista no da |
+
+Cada transacción lleva su `hash` siempre, y además lo que se tenga: `envelope` (el sobre firmado) y `result` (el valor devuelto y los avisos, en `InvokeHostFunctionSuccessPreImage`), los dos en XDR y base64, `ledger`, `time` en segundos y `time_ms` en milisegundos. Los bytes van en hexadecimal y en minúsculas. Un entero que no entra justo en un número de JSON va como texto decimal. Un campo de más no molesta. Uno mal escrito hace que no se lea nada, y se dice cuál es.
+
+**Hay topes,** muy por encima de lo que trae un recibo bueno, para que un enlace armado con mala intención no trabe el celular de quien lo abre:
+
+- **Lo que ocupa abierto:** 8.000.000 de bytes. Un texto corto puede ocupar cientos de megas al descomprimirse, así que `leerEnlace` cuenta mientras descomprime y corta al pasarse.
+- **Todo junto:** 4.000.000 de letras entre la lista, las etiquetas, los sobres y los resultados.
+- **Cada campo:** 100.000 líneas, 1.000 letras por línea o etiqueta, 400.000 por sobre y 100.000 por resultado.
+
+Uno que se pasa no se lee. Si es por un campo, se dice cuál, y si es por los otros dos, `muy-grande`. En un navegador que no sabe descomprimir contesta `navegador-viejo`, y no que el recibo está mal.
+
+La cantidad de personas de cada tanda sale de los argumentos del sello, y el contrato acepta cualquiera. Si pasa de las líneas de la lista es rojo (`lista-cantidad`), y la revisión para ahí: no elige a nadie entre millones que no existen. El orden de todos se calcula solo con la lista que se selló y la firma ya comprobada: con 100.000 líneas son un millón de cuentas, y tarda varios segundos.
+
+**El secreto del evento no va nunca.** De él sale la sal de cada tanda, y con él se sabrían las de las tandas que todavía no se compartieron. Van solo las sales de las tandas que están en el recibo.
+
+**Los bytes del resultado se guardan esa misma noche.** Los servidores de la red los tienen unos 7 días. Después queda solo su hash, y sin ellos no se prueba el número de sala ni una llamada que vino por dentro de otro contrato.
+
+## Cuánto pesa y cuánto tarda
+
+Medido el 22 de diciembre de 2026 con Node 24 en una máquina común de GitHub. Las transacciones pesan lo que las del ensayo en la red de prueba. Lo mide `src/recibo-v3/noche-grande.test.ts`.
+
+| Evento | Con los sobres y los resultados | Sin ellos |
+|---|---|---|
+| 4 tandas y 47 personas | 7.069 letras | 1.732 letras |
+| 20 tandas y 2.000 líneas | 33.793 letras | 17.135 letras |
+
+El enlace corto y el archivo llevan todo. El enlace largo puede ir sin los sobres ni los resultados: van igual los hashes, las horas, las firmas, las etiquetas y las sales, y los sobres se leen del historial de la red por su hash.
+
+Comprobar la noche de 20 tandas y 2.000 líneas tarda menos de 100 milisegundos, más las firmas: unos 620 milisegundos las 20. En un celular de gama media cada firma puede pasar de un segundo. Por eso la revisión las recibe ya miradas, y `revisarConFirmas` las pide de a una a quien las haga en otro hilo.
+
+## Qué contesta
+
+- **Rojo:** algo no coincide. Con uno solo de estos el recibo no vale.
+- **Amarillo:** nada está mal, y falta algo por comprobar.
+- **Verde:** las cuentas dan, con todo lo que hacía falta para hacerlas, también el código que corre el contrato. Lo que declaró quien organiza queda igual a la vista, en un renglón amarillo de su tanda.
+
+**Un verde no lo prueba todo.** El resultado trae siempre, en `limites`, lo que §13.3 dice que un recibo no prueba: la hora de los bloques y los números públicos se suponen buenos, puede haber otro evento con la misma lista, las ausencias y los retiros son la palabra de quien organiza, y un nombre puede no ser de nadie. Si el evento no se abrió con la clave que no se puede volver a usar, tampoco prueba que fue la primera vez. Ahí va también lo que esta revisión no mira y la red sí puede contestar, que está al final de este documento: siempre los bloques, y otra apertura solo si la clave es común, porque con la única no puede haberla. No cambian el color, y quien muestra un verde las muestra al lado.
+
+Cada tanda lleva además su color, que dice si quedó comprobado quién se llevó sus premios. Cuenta lo suyo y lo de las otras partes que lo decide:
+
+- la apertura pesa en todas,
+- la llamada que sigue pesa en la anterior, porque trae sus ausencias: el sello de la tanda 3 en la 2, y el cierre en la última. Sin el cierre, la última no es verde,
+- lo que está mal o falta en el sello o en el número de una tanda pesa en las que siguen, porque quien ganó no vuelve a entrar,
+- las etiquetas y las participaciones pesan solo en la suya.
+
+Si lo que da rojo o falta es del evento entero (la lista, el código, la cantidad de tandas o lo que guarda la red), vale para todas. Y si la lista no es la que se selló, los premios salen con su línea y sin ningún nombre.
+
+Cada rojo dice en qué paso de §13.2 cayó y de qué tanda es:
+
+| Paso | Qué da rojo |
+|---|---|
+| 1 | `contrato-ajeno`, `codigo-ajeno`, `otro-numero` |
+| 2 | `transaccion-fallida`, `sobre-distinto`, `bloque-distinto`, `hora-distinta`, `resultado-distinto`, `otra-llamada`, `tanda-salteada`, `sala-distinta` |
+| 3 | `no-pasa` (con el error del contrato), `otro-evento`, `otra-apertura`, `fuera-de-orden` |
+| 4 | `lista-no-canonica`, `lista-cantidad`, `lista-huella` |
+| 5 | `firma` |
+| 6 | `elegidos-distintos` |
+| 7 | `programa` |
+| 8 | `dos-premios`, `misma-persona` |
+| 9 | `mas-tandas`, `menos-tandas`, `ya-cerro` |
+| 10 | `estado-distinto`, `avisos-distintos` |
+
+El paso 11 pasa de las líneas a los nombres y no puede fallar. Qué quiere decir cada uno, qué falta en un amarillo y qué renglones se muestran está en `src/recibo-v3/tipos.ts`.
+
+**Si se comprueba contra algo anunciado,** quien llama lo pasa en `anunciado`: el número del evento entero, o la cuenta y la clave juntas. Si el recibo es de otro evento es rojo, `otro-numero` con `anunciado` en el detalle, aunque sus cuentas den. Sin ese dato la revisión dice que el recibo es bueno, y no que es el que se esperaba.
+
+**Un sello no dice de qué apertura es.** Una clave común se puede volver a abrir cuando su evento venció, y el sello lleva el número del evento, que es el mismo en las dos. Lo distinguen su aviso, que trae la hora de su apertura, y el orden: un sello que entró antes que la apertura del recibo es de otra. Es `fuera-de-orden`.
+
+**Un recibo sin el cierre** nunca es verde: es amarillo (`sin-cierre`), porque puede haber cambios de la última tanda que no se ven o que todavía no se anotaron. Si la red tiene el evento abierto y con las mismas tandas lleva además el renglón `sigue-abierto`, para que se lea que la noche sigue y no que falta algo. Si la red cuenta más tandas es rojo (`mas-tandas`, con la cantidad): el que se compartió en la mitad de la noche dejó de ser el recibo del evento, y hace falta el último.
+
+**Un nodo atrasado no contradice nada.** Puede contar menos tandas o ver el evento abierto cuando ya se cerró, y eso se le cree solo si su bloque es de después de la última transacción del recibo. Si el recibo no dice en qué bloque entró, y nadie de afuera lo dice, no se le cree. Contar de más no puede: si cuenta más tandas, o dice que se cerró, vale siempre.
+
+**Dos premios de la misma persona en la última tanda** no son rojo. Se queda con el primero y el otro pasa al suplente. Si el evento está cerrado se lee `ya-tenia-otro`, y si sigue abierto, `falta-anotar`.
+
+## Qué no mira
+
+Lo que sale de la red lo trae quien llama, y lo que no trajo queda dicho en el resultado: nunca se da por bueno. Buscar otra apertura del mismo número en el historial, y mirar si hay un hueco raro entre las horas de los bloques de al lado, quedan para la página que comprueba. Mientras tanto van dichas en `limites`: `falta-mirar-los-bloques` siempre, y `falta-buscar-otra-apertura` si el evento se abrió con una clave común.

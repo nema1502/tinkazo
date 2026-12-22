@@ -2,6 +2,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { randomnessOf } from "../protocol/quicknet";
 import { U64_MAX, roundTimeOf } from "../protocol/v3";
 import { VERSION_DEL_EVENTO, elegidasCon, type EventoV3 } from "./estado";
+import { MAX_NUMERO } from "./etiqueta";
 import { leerAusencias, resolverTanda } from "./personas";
 import { planDeEsteEvento } from "./plan";
 
@@ -52,7 +53,7 @@ const esTransaccion = (x: unknown): x is Objeto =>
   esObjeto(x) && esTexto(x.hash) && siEsta(x.sobre, esTexto) && siEsta(x.bloque, (y) => esEntero(y)) && siEsta(x.hora, (y) => esEntero(y));
 
 const esPremio = (x: unknown): x is Objeto & { numero: number } =>
-  esObjeto(x) && esEntero(x.numero) && x.numero >= 1 && esTexto(x.texto) && siEsta(x.aparte, (y) => typeof y === "boolean");
+  esObjeto(x) && esEntero(x.numero, MAX_NUMERO + 1) && x.numero >= 1 && esTexto(x.texto) && siEsta(x.aparte, (y) => typeof y === "boolean");
 
 /** La forma de un plan guardado con su pedido. Que sea de este evento lo mira `planDeEsteEvento`. */
 const esPlan = (x: unknown): boolean =>
@@ -183,7 +184,7 @@ function sinLoDanado(x: unknown): unknown {
 function entender(clave: string, texto: string): EventoV3 | PorQueNoSeSigue {
   try {
     const x = sinLoDanado(JSON.parse(texto));
-    if (esObjeto(x) && Number.isSafeInteger(x.v) && x.v !== VERSION_DEL_EVENTO) return "de-otra-version";
+    if (esObjeto(x) && Number.isSafeInteger(x.v) && x.v !== VERSION_DEL_EVENTO) return Number(x.v) > VERSION_DEL_EVENTO ? "mas-nuevo" : "mas-viejo";
     return esEvento(x) && claveGuardada(x) === clave ? x : "no-se-entiende";
   } catch {
     return "no-se-entiende";
@@ -284,8 +285,13 @@ export const guardarEvento = (e: EventoV3, almacen: Almacen | null = almacenDelN
 
 /* ---------------------------------------------------------- lo que hay guardado */
 
-/** Por qué no se sigue algo guardado: lo escribió otra versión de la página, con otras reglas, o está roto. */
-export type PorQueNoSeSigue = "de-otra-version" | "no-se-entiende";
+/**
+ * Por qué no se sigue algo guardado:
+ * - `mas-nuevo`: lo escribió una versión de la página que esta todavía no conoce. Con la página al día se sigue.
+ * - `mas-viejo`: lo escribió una anterior, con otras reglas. Actualizar la página no lo arregla.
+ * - `no-se-entiende`: está roto.
+ */
+export type PorQueNoSeSigue = "mas-nuevo" | "mas-viejo" | "no-se-entiende";
 
 /** Algo guardado que este código no puede seguir. */
 export interface Ilegible {

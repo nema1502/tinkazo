@@ -8,6 +8,7 @@
  */
 
 import { cierraComoReparto, nombreDePersona, seCuentaPorPersona } from "../participaciones";
+import { esDeUnEvento, type ConClave } from "../sorteo-clave";
 import type { ModeName } from "./bandera";
 
 /**
@@ -26,6 +27,21 @@ export const isTurnPrize = (prize: string): boolean => TURN_PRIZE.test(prize.nor
  * Con menos de dos personas no hay sorteo (el contrato pide dos).
  */
 export const isTurnOrder = (people: number, winners: number, prize: string): boolean => people >= 2 && winners === people && isTurnPrize(prize);
+
+/** Una lista cerrada, con lo que hace falta para saber de qué contrato es y cómo se llama su sorteo. */
+export type ListaCerrada = ConClave & { readonly prize: string };
+
+/**
+ * Si el sorteo de una lista cerrada es un orden de turnos. En la v2 se reconoce por lo sellado: salen todos y el nombre lo dice.
+ * Una tanda de un evento de la v3 no lo es aunque se dé lo mismo, y tampoco un Amigo secreto (`esAmigoSecreto`, en `amigo.ts`):
+ * los nombres que lleva son los de quienes pueden salir, y al final de la noche pueden quedar tantos como premios (issue 763).
+ *
+ * Quedan dos lugares que todavía preguntan con `isTurnOrder` e `isSecretSanta`, y ninguno recibe hoy una tanda: la caja de la
+ * espera, la recomendación de juegos y las bases (`freeze.ts`), que pasan a estas dos cuando el toque abra un evento, y el mensaje y
+ * la foto (`compartir.ts`), que esperan el recibo. En `sortear` (`draw.ts`) lo sellado se lee ahí, y lo corrige cada pieza que lo usa.
+ */
+export const esOrdenDeTurnos = (f: ListaCerrada | null | undefined, personas: number, salen: number): boolean =>
+  !!f && !esDeUnEvento(f) && isTurnOrder(personas, salen, f.prize);
 
 /**
  * Un orden de turnos hecho sin sello no tiene comprobante: la verificación de un sorteo sin sello no lleva la cantidad de

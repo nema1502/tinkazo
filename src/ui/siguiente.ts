@@ -8,7 +8,8 @@ import { app } from "../state";
 import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { type Paso, acortarPremio, claveDelPaso, claveEnElStand, detalleDeLista, lineaDelPaso, pasoDe, premioLimpio, premioQueEntra, unirDetalle } from "./pasos";
 import { esResultadoDeTurnos } from "../modos/turnos";
-import { isSecretSanta } from "../modos/amigo";
+import { esAmigoSecreto } from "../modos/amigo";
+import { esDeUnEvento } from "../sorteo-clave";
 import { modesVisible } from "../modos/bandera";
 import { contar, seCuentaPorPersona } from "../participaciones";
 import { canonicalList } from "../protocol/canonical";
@@ -160,13 +161,15 @@ function botonDe(paso: Paso): HTMLButtonElement | null {
       // En un Amigo secreto no hay una acción que la barra pueda repetir: lo que sigue es Copiar enlace en cada fila, y
       // «Compartir el resultado» no va (llevaría el reparto). Se decide por lo sellado y no por lo que se ve.
       const f = app.frozen;
-      if (f && app.drawn && isSecretSanta(f.names.length, app.drawn.winners.length, f.prize)) return null;
+      if (f && app.drawn && esAmigoSecreto(f, f.names.length, app.drawn.winners.length)) return null;
       const sin = $<HTMLButtonElement>("btn-again-sin");
       const comprobante = $<HTMLButtonElement>("btn-proof");
       // Compartir primero si ya salieron todos: `draw.ts` (`showAgain`) le pone el color de la acción principal.
       if (comprobante.classList.contains("primary")) return comprobante;
       const sigue = $("again-row").style.display !== "none" && sin.style.display !== "none";
-      return sigue ? sin : comprobante;
+      // Una tanda de un evento de la v3 todavía no se comparte: sin otro premio, la principal es mostrarla en grande, la misma que
+      // devuelve `showAgain` (`draw.ts`).
+      return sigue ? sin : esDeUnEvento(f) ? $<HTMLButtonElement>("btn-grande") : comprobante;
     }
     case 3:
       return $<HTMLButtonElement>("btn-draw");
@@ -238,7 +241,7 @@ function calcular(): Toca {
   const vistos = app.drawn?.revelados;
   const lugaresPorMostrar = vistos !== undefined && total > 1 && vistos < total;
   // En el resultado de un Amigo secreto la barra no sale, pero el aviso al lector de pantalla sí: sin ganadores.
-  const amigo = !!app.frozen && !!app.drawn && isSecretSanta(app.frozen.names.length, app.drawn.winners.length, app.frozen.prize);
+  const amigo = !!app.frozen && !!app.drawn && esAmigoSecreto(app.frozen, app.frozen.names.length, app.drawn.winners.length);
   const clave = claveDelPaso(paso, {
     segundos: restan,
     apagado,

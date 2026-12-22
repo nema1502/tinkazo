@@ -1,11 +1,11 @@
-import { xdr } from "@stellar/stellar-sdk";
+import { Keypair, xdr } from "@stellar/stellar-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_BATCHES } from "../../protocol/v3/constantes";
 import { crearRpcRed } from "../rpc-red";
 import { escribir } from "./codigo";
 import type { RedV3 } from "./contrato";
 import ensayo from "./fixtures/ensayo.json";
-import { leerAperturaHecha, leerEvento, leerTanda } from "./lecturas";
+import { leerAperturaHecha, leerEvento, leerTanda, mirarEvento } from "./lecturas";
 
 const red: RedV3 = { red: "testnet", contractId: ensayo.contrato, passphrase: "x", rpc: crearRpcRed("testnet", ["https://rpc.example.org/"]) };
 
@@ -150,5 +150,41 @@ describe("lo que contestó la apertura", () => {
     const { opened_at: _hora, ...deEnsayo } = delFinal;
     expect(leerAperturaHecha(recibo(deEnsayo))).toEqual({ id, openedAt: undefined, room: 100001n, round: 35031915n, otros: {} });
     expect(leerAperturaHecha(xdr.ScVal.scvVoid())).toBeNull();
+  });
+});
+
+describe("la mirada para decidir sobre un pedido", () => {
+  const CUENTA = "GDR6XOP6EGZSVRVE6O7OHZSPYPCWRMDECMGPVFXCXW3CGJ5FERYP5DFP";
+  const llave = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(CUENTA).xdrPublicKey() })).toXDR("base64");
+  const cuenta = (seqNum: bigint): Entrada => {
+    const entrada = new xdr.AccountEntry({
+      accountId: Keypair.fromPublicKey(CUENTA).xdrPublicKey(),
+      balance: 1n,
+      seqNum,
+      numSubEntries: 0,
+      inflationDest: null,
+      flags: 0,
+      homeDomain: "",
+      thresholds: new Uint8Array([1, 0, 0, 0]),
+      signers: [],
+      ext: xdr.AccountEntryExt.v0(),
+    });
+    // Una cuenta no vence, y la red lo dice con un cero.
+    return { ...delEvento, key: llave, xdr: xdr.LedgerEntryData.account(entrada).toXDR("base64"), liveUntilLedgerSeq: 0 };
+  };
+
+  it("trae el evento, la tanda y la secuencia de la cuenta en un solo pedido", async () => {
+    const pedidos = conEntradas([...ensayo.getLedgerEntries.entries, cuenta(9_007_199_254_740_993n)]);
+    const m = await mirarEvento(red, ensayo.evento, [2], CUENTA);
+    expect(pedidos.map((k) => k.length)).toEqual([3]);
+    expect(m).toMatchObject({ bloque: BLOQUE, secuencia: 9_007_199_254_740_993n, evento: { batches: 3 } });
+    expect(m.tandas.map((t) => t.batch)).toEqual([2]);
+  });
+
+  it("la secuencia viene aunque el evento no esté, y es null si la cuenta no existe", async () => {
+    conEntradas([cuenta(5n)]);
+    expect(await mirarEvento(red, ensayo.evento, [1], CUENTA)).toEqual({ bloque: BLOQUE, evento: null, tandas: [], secuencia: 5n });
+    conEntradas(ensayo.getLedgerEntries.entries);
+    expect((await mirarEvento(red, ensayo.evento, [1], CUENTA)).secuencia).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ import { currentSession } from "./wallet-ui";
 import { esSesionPropia, hacerDeLaTecla } from "../ingreso/tecla";
 import { textoDelIngreso } from "../ingreso/textos";
 import { loDeAntes } from "../ingreso/las-de-antes";
+import { numeroEnLaV2 } from "../sorteo-clave";
 import { esLaRetomadaParaPagar, hayLaQuePaga, retomarLaQuePaga, volverALaPropia } from "./cuenta-que-paga";
 
 /**
@@ -37,7 +38,8 @@ const lector = crearLectorDePagos();
  */
 export function destinoDeLaLista(raffleId: string, puesto: number): string | null {
   const { frozen, drawn } = app;
-  if (!frozen || !drawn || frozen.raffleId === undefined || String(frozen.raffleId) !== raffleId) return null;
+  const numero = numeroEnLaV2(frozen);
+  if (!frozen || !drawn || numero === undefined || String(numero) !== raffleId) return null;
   const indice = drawn.winners[puesto];
   if (indice === undefined) return null;
   const entrada = frozen.names[indice];
@@ -49,7 +51,10 @@ export function mostrarPagosDelResultado(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) soltarElPanelPropio?.();
   const caja = document.getElementById("pagos-box");
   const { frozen, drawn } = app;
-  if (!caja || !pagosActivos() || sinGrabar() || !frozen || !drawn || frozen.raffleId === undefined) return;
+  if (!caja || !pagosActivos() || sinGrabar() || !frozen || !drawn) return;
+  // El número va en la nota del pago. Una tanda de un evento de la v3 no lo tiene: sus premios no se pagan desde acá.
+  const numero = numeroEnLaV2(frozen);
+  if (numero === undefined) return;
   const entradas = drawn.winners.map((i) => frozen.names[i] ?? "");
   if (!hayCuentas(entradas)) return;
 
@@ -58,7 +63,7 @@ export function mostrarPagosDelResultado(): void {
     pagosConLaSesionPropia(caja);
     return;
   }
-  const raffleId = String(frozen.raffleId);
+  const raffleId = String(numero);
   const sesion = currentSession();
   // Valen los pagos de la cuenta con que se selló (la que está abierta) y de las cuentas de evento configuradas.
   const pagadoras = new Set<string>(cuentasQuePagan());
@@ -138,9 +143,9 @@ let oyendoElIdioma = false;
 function pagosConLaSesionPropia(caja: HTMLElement): void {
   const { frozen, drawn } = app;
   const sesion = currentSession();
-  if (!frozen || !drawn || frozen.raffleId === undefined || !sesion) return;
+  const raffleId = numeroEnLaV2(frozen);
+  if (!frozen || !drawn || raffleId === undefined || !sesion) return;
   if (alEntrarLaQuePaga) document.removeEventListener("tinkazo:sesion", alEntrarLaQuePaga);
-  const raffleId = frozen.raffleId;
   const persona = sesion.address;
   /**
    * Las filas que pasaron el tope y siguen con su aviso de que la cuenta tarda: si la retoma vuelve igual con la cuenta, abren su pago
@@ -153,7 +158,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
   };
   const alEntrar = (): void => {
     const ahora = currentSession();
-    const mismo = app.frozen?.raffleId === raffleId && app.drawn === drawn;
+    const mismo = numeroEnLaV2(app.frozen) === raffleId && app.drawn === drawn;
     if (mismo && (!ahora || esSesionPropia(ahora))) return;
     // La cuenta retomada que llega tarde para las filas que tardaron: la abren ellas, sin volver a pintar el panel.
     if (mismo && ahora && esLaRetomadaParaPagar(ahora.address) && lasQueTardan().length > 0) return;
@@ -217,7 +222,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
   /** Las filas con el pago abierto con la cuenta que paga. Sin ninguna (ni esperando), la página vuelve a la sesión propia. */
   const pagando = new Map<HTMLElement, FilaPagable>();
   const vigiladas = new WeakSet<HTMLElement>();
-  const esElMismo = (): boolean => app.frozen?.raffleId === raffleId && app.drawn === drawn;
+  const esElMismo = (): boolean => numeroEnLaV2(app.frozen) === raffleId && app.drawn === drawn;
   /** El panel ya salió de la página (`soltarTodo`): lo que llegue tarde no toca nada. */
   let suelto = false;
   /**
@@ -429,7 +434,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
 
   montarGanadores(caja, {
     red: network.name,
-    raffleId: String(frozen.raffleId),
+    raffleId: String(raffleId),
     premio: frozen.prize,
     activo,
     ganadores: drawn.winners.map((i, puesto) => ({ puesto, entrada: frozen.names[i] ?? "" })),

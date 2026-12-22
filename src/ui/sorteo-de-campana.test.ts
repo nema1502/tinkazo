@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FaseDeSala, type MemoriaDeOrg, guardarOrg } from "../sala/campana-org";
 import { network } from "../stellar/config";
 import { VIDA_CAMPANA_MS, type SorteoDeCampana, guardarSorteoDeCampana } from "../campana/en-curso";
+import { laListaDeLaPantallaEs } from "../sorteo-clave";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 
 /**
@@ -87,6 +88,19 @@ describe("si el sorteo es de una campaña (todos sus premios en un solo show)", 
     expect(sorteoDeCampana(777n, HUELLA)).toBe(false);
     guardarSorteoDeCampana(entrada({ sorteo: "777", mandados: ["777"], red: network.name === "mainnet" ? "testnet" : "mainnet" }));
     expect(sorteoDeCampana(777n, HUELLA)).toBe(false);
+  });
+
+  it("una tanda de un evento de la v3 no es de una campaña, y con ella en la pantalla el de la campaña sigue siéndolo", () => {
+    ponerSala("cerrada");
+    guardarSorteoDeCampana(entrada({ sorteo: "777", mandados: ["777"] }));
+    try {
+      laListaDeLaPantallaEs(() => ({ listHash: HUELLA, v3: { evento: OTRA, tanda: 1, sala: 100_001n } }));
+      expect(sorteoDeCampana(undefined, HUELLA)).toBe(false);
+      laListaDeLaPantallaEs(() => ({ listHash: OTRA, v3: { evento: OTRA, tanda: 1, sala: 100_001n } }));
+      expect(sorteoDeCampana(777n, HUELLA)).toBe(true);
+    } finally {
+      laListaDeLaPantallaEs(() => null);
+    }
   });
 
   it("sin la bandera de campañas, nunca", () => {

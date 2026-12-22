@@ -1,4 +1,5 @@
 import { T, t, type Lang } from "../i18n";
+import { estaSellado, type ConClave } from "../sorteo-clave";
 
 /**
  * Lo que dice la pantalla de un sorteo que se siguió sin sello.
@@ -18,9 +19,9 @@ import { T, t, type Lang } from "../i18n";
  * sin sello y los textos vuelven a los de siempre.
  */
 
-/** El sorteo se siguió sin sello y el sello no entró: si entró, tiene `raffleId` y se puede comprobar. */
-export const sinSelloAhora = (f: { sinSello?: boolean; raffleId?: bigint } | null | undefined): boolean =>
-  !!f && !!f.sinSello && f.raffleId === undefined;
+/** El sorteo se siguió sin sello y el sello no entró: si entró, está sellado (`sorteo-clave.ts`) y se puede comprobar. */
+export const sinSelloAhora = (f: (ConClave & { sinSello?: boolean }) | null | undefined): boolean =>
+  !!f && !!f.sinSello && !estaSellado(f);
 
 /** Las claves de cada texto: [con sello, sin sello]. */
 export const TEXTOS_DEL_SELLO = {

@@ -1,4 +1,4 @@
-import { Address, xdr } from "@stellar/stellar-sdk";
+import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
 import { MAX_BATCHES } from "../../protocol/v3/constantes";
 import { escribir, leerCampos, type EstructuraLeida, type Leidos } from "./codigo";
 import { pedirRpc, type RedV3 } from "./contrato";
@@ -37,6 +37,12 @@ export interface LecturaDeEvento {
   readonly tandas: readonly TandaV3[];
 }
 
+/** Lo que hace falta para decidir sobre un pedido, todo del mismo bloque. */
+export interface Mirada extends LecturaDeEvento {
+  /** El último número de secuencia que usó la cuenta, o null si no se pidió o la cuenta no existe en ese bloque. */
+  readonly secuencia: bigint | null;
+}
+
 /** La clave de una entrada temporal del contrato, en base64 como la espera el RPC. */
 function clave(contractId: string, valor: xdr.ScVal): string {
   const contract = new Address(contractId).toScAddress();
@@ -47,26 +53,35 @@ const claveDeEvento = (contractId: string, id: string): string => clave(contract
 const claveDeTanda = (contractId: string, id: string, batch: number): string =>
   clave(contractId, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(CLAVES.tanda), escribir("huella", id), escribir("u32", batch)]));
 
+const claveDeCuenta = (cuenta: string): string =>
+  xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(cuenta).xdrPublicKey() })).toXDR("base64");
+
 interface Entrada {
   readonly valor: xdr.ScVal;
   readonly viveHasta: number | undefined;
 }
 
 /** Lee varias entradas en un solo pedido, así todas salen del mismo bloque. Las que no están, no vienen. */
-async function leerEntradas(red: RedV3, claves: readonly string[]): Promise<{ bloque: number; entradas: Map<string, Entrada> }> {
+async function leerEntradas(red: RedV3, claves: readonly string[]): Promise<{ bloque: number; entradas: Map<string, Entrada>; secuencias: Map<string, bigint> }> {
   const r = (await pedirRpc(red, "getLedgerEntries", { keys: claves })) as { entries?: unknown; latestLedger?: unknown };
   const bloque = r.latestLedger;
   if (typeof bloque !== "number" || !Number.isSafeInteger(bloque) || bloque <= 0) throw new Error("rpc-sin-respuesta: la lectura no dice de qué bloque es");
   const entradas = new Map<string, Entrada>();
+  const secuencias = new Map<string, bigint>();
   for (const e of Array.isArray(r.entries) ? (r.entries as { key?: unknown; xdr?: unknown; liveUntilLedgerSeq?: unknown }[]) : []) {
     if (typeof e.key !== "string" || typeof e.xdr !== "string") continue;
+    const dato = xdr.LedgerEntryData.fromXDR(e.xdr, "base64");
+    // Una cuenta no vence: va antes de mirar el plazo.
+    if (dato.type === "account") {
+      secuencias.set(e.key, dato.account.seqNum);
+      continue;
+    }
     const viveHasta = typeof e.liveUntilLedgerSeq === "number" ? e.liveUntilLedgerSeq : undefined;
     // Un nodo puede devolver una entrada temporal ya vencida: para el contrato no existe.
     if (viveHasta !== undefined && viveHasta < bloque) continue;
-    const dato = xdr.LedgerEntryData.fromXDR(e.xdr, "base64");
     if (dato.type === "contractData") entradas.set(e.key, { valor: dato.contractData.val, viveHasta });
   }
-  return { bloque, entradas };
+  return { bloque, entradas, secuencias };
 }
 
 function abrirEntrada(tabla: Parameters<typeof leerCampos>[0], entrada: Entrada): EstructuraLeida {
@@ -85,12 +100,14 @@ function tandaDe(batch: number, entrada: Entrada): TandaV3 {
  * El evento y las tandas que se pidan, en un solo pedido: lo que se ve es de un mismo bloque. Una tanda es del evento con la
  * regla de `get_batch` (§9.4): sin el evento no hay ninguna, y una que él no selló es vieja, de otra apertura de la misma clave.
  */
-async function leerJuntos(red: RedV3, id: string, cuales: readonly number[]): Promise<LecturaDeEvento> {
+async function leerJuntos(red: RedV3, id: string, cuales: readonly number[], cuenta: string | null = null): Promise<Mirada> {
   const delEvento = claveDeEvento(red.contractId, id);
   const deTandas = cuales.map((batch) => ({ batch, llave: claveDeTanda(red.contractId, id, batch) }));
-  const { bloque, entradas } = await leerEntradas(red, [delEvento, ...deTandas.map((t) => t.llave)]);
+  const deLaCuenta = cuenta === null ? null : claveDeCuenta(cuenta);
+  const { bloque, entradas, secuencias } = await leerEntradas(red, [delEvento, ...deTandas.map((t) => t.llave), ...(deLaCuenta === null ? [] : [deLaCuenta])]);
+  const secuencia = (deLaCuenta === null ? undefined : secuencias.get(deLaCuenta)) ?? null;
   const suya = entradas.get(delEvento);
-  if (!suya) return { bloque, evento: null, tandas: [] };
+  if (!suya) return { bloque, evento: null, tandas: [], secuencia };
   const { campos, otros } = abrirEntrada(EVENTO, suya);
   const evento: EventoV3 = { ...(campos as Leidos<CamposDelEvento>), otros, viveHasta: suya.viveHasta };
   // Si no se sabe cuántas selló, van las que están: desconocido no es cero.
@@ -99,12 +116,20 @@ async function leerJuntos(red: RedV3, id: string, cuales: readonly number[]): Pr
     const entrada = entradas.get(llave);
     return entrada && batch <= selladas ? [tandaDe(batch, entrada)] : [];
   });
-  return { bloque, evento, tandas };
+  return { bloque, evento, tandas, secuencia };
 }
 
 /** El evento con todas sus tandas. */
-export const leerEvento = (red: RedV3, id: string): Promise<LecturaDeEvento> =>
-  leerJuntos(red, id, Array.from({ length: MAX_BATCHES }, (_, i) => i + 1));
+export async function leerEvento(red: RedV3, id: string): Promise<LecturaDeEvento> {
+  const { bloque, evento, tandas } = await leerJuntos(red, id, Array.from({ length: MAX_BATCHES }, (_, i) => i + 1));
+  return { bloque, evento, tandas };
+}
+
+/**
+ * El evento, las tandas que se pidan y el número de secuencia de una cuenta, en un solo pedido. Que salgan del mismo bloque es lo
+ * que deja decidir: si ahí la cuenta ya usó la secuencia de un pedido y el evento sigue igual, ese pedido no entra más.
+ */
+export const mirarEvento = (red: RedV3, id: string, cuales: readonly number[], cuenta: string): Promise<Mirada> => leerJuntos(red, id, cuales, cuenta);
 
 /** Una sola tanda. */
 export async function leerTanda(red: RedV3, id: string, batch: number): Promise<{ readonly bloque: number; readonly tanda: TandaV3 | null }> {

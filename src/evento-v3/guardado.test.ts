@@ -125,7 +125,7 @@ describe("guardar y volver a leer", () => {
       ["null", "no-se-entiende"],
       [JSON.stringify({ ...e, v: "2" }), "no-se-entiende"],
       [JSON.stringify({ ...e, secreto: "ab" }), "no-se-entiende"],
-      [JSON.stringify({ ...e, v: VERSION_DEL_EVENTO + 1 }), "de-otra-version"],
+      [JSON.stringify({ ...e, v: VERSION_DEL_EVENTO + 1 }), "mas-nuevo"],
     ] as const;
     for (const [texto, motivo] of casos) {
       almacen.setItem(clave, texto);
@@ -138,7 +138,7 @@ describe("guardar y volver a leer", () => {
     expect(loGuardado(ACA, tarde, almacen)).toEqual(NADA);
   });
 
-  it("uno de la versión 1 no se sigue, porque elegía con otra regla: se entrega aparte, dice que es de otra versión y no se pierde", async () => {
+  it("uno de la versión 1 no se sigue, porque elegía con otra regla: se entrega aparte, dice que es más viejo y no se pierde", async () => {
     const almacen = almacenDeMentira();
     const e = sortear(conLista(), { premios: [2, 3] });
     const clave = claveGuardada(e);
@@ -147,7 +147,7 @@ describe("guardar y volver a leer", () => {
     // Uno nuevo de la misma cuenta se guarda al lado, y el viejo sigue ahí aunque pase el tiempo.
     const nuevo = guardar(conLista(), almacen);
     const tarde = AHORA + 9 * VIDA_DEL_EVENTO_MS;
-    expect(loGuardado(ACA, AHORA, almacen)).toEqual({ ...NADA, vigente: nuevo, eventos: [nuevo], ilegibles: [{ clave, motivo: "de-otra-version", texto }] });
+    expect(loGuardado(ACA, AHORA, almacen)).toEqual({ ...NADA, vigente: nuevo, eventos: [nuevo], ilegibles: [{ clave, motivo: "mas-viejo", texto }] });
     expect(releerEvento(e, almacen)).toBeNull();
     expect(guardarYa(e, almacen)).toEqual({ ok: false, motivo: "no-se-entiende" });
     expect(await limpiarVencidos(ACA, { deLaRed: tarde, delAparato: tarde }, almacen)).toBe(0);
@@ -382,6 +382,7 @@ describe("lo que no es un evento", () => {
     ["una hora de la apertura que no entra en 64 bits", (e) => ((e.apertura as Suelto).abiertoA = "18446744073709551616")],
     ["una ronda que no entra en 64 bits", (e) => ((e.tandas[0] as Suelto).ronda = "18446744073709551616")],
     ["tandas sin apertura", (e) => (e.apertura = null)],
+    ["un premio con un número que no entra en su etiqueta", (e) => (e.programa = [{ numero: 1_000_000, texto: "Bici" }])],
     ["dos premios con el mismo número", (e) => (e.programa = [{ numero: 1, texto: "a" }, { numero: 1, texto: "b" }])],
   ])("%s", (_que, cambio) => expect(esEvento(cambiado(cambio))).toBe(false));
   it("una apertura lleva su plazo, y sin abrir no se manda otra cosa", () => {

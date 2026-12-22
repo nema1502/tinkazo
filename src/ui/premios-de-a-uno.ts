@@ -1,5 +1,6 @@
 import { enEnsayo, enStand } from "../ensayo-modo";
 import { isSecretSanta } from "../modos/amigo";
+import { hayUnEventoEnPantalla } from "../sorteo-clave";
 
 /** Lo que decide si los premios van de a uno: lo que se sella o, antes de sellar, lo que se sellaría. */
 export interface SorteoDeVariosPremios {
@@ -21,7 +22,10 @@ export interface SorteoDeVariosPremios {
  * ensayo, el stand ni una campaña, que muestran el resultado completo. Es una sola regla para el sorteo (`sortear` en
  * draw.ts, que con ella arma la tarjeta y los shows) y para la vitrina de juegos (`ficha.ts`), que antes de sellar promete
  * la frase del show que va a salir: si cada uno tuviera la suya, la vitrina podría prometer otra cosa que la tarjeta.
+ *
+ * La tanda de un evento de la v3 nunca es un orden de turnos ni un Amigo secreto, aunque salgan todos (`modos/turnos.ts`).
  */
 export function losPremiosVanDeAUno(s: SorteoDeVariosPremios): boolean {
-  return s.premios > 1 && !s.turnos && !isSecretSanta(s.personas, s.premios, s.premio) && !enEnsayo() && !enStand() && !s.deCampana;
+  const saleTodoJunto = !hayUnEventoEnPantalla() && (s.turnos || isSecretSanta(s.personas, s.premios, s.premio));
+  return s.premios > 1 && !saleTodoJunto && !enEnsayo() && !enStand() && !s.deCampana;
 }

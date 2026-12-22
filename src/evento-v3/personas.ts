@@ -1,4 +1,5 @@
-import { groupOf, resolveAbsences } from "../protocol/v3";
+import { resolveAbsences } from "../protocol/v3/ausencias";
+import { groupOf } from "../protocol/v3/participaciones";
 
 /**
  * Las participaciones de una misma persona dentro de una tanda, y quién se lleva cada premio (docs/protocolo-v3.md §8.2 y
