@@ -21,6 +21,7 @@ import { LLAMA_ALTO } from "./carrera-forma";
 import type { Roca } from "./carrera-rocas";
 import type { TemaCarrera } from "./carrera-luz";
 import type { Momento } from "./llama";
+import type { Caja3D } from "../tres/caja";
 import type { MotivoSalida } from "../tres/salida-2d";
 
 /** Cuánto se ensancha la profundidad respecto de las filas de la pantalla. */
@@ -279,6 +280,8 @@ export interface OpcionesFabrica3D {
    * él. Sin esto, la vista sigue como antes.
    */
   alNoAlcanzar?: (motivo?: MotivoSalida) => void;
+  /** Dibujar en una caja de la página y no en la pantalla del show (`tres/caja.ts`). El show nunca la pasa. */
+  caja?: Caja3D;
 }
 
 export type Fabrica3D = (o: OpcionesFabrica3D) => Vista3D;

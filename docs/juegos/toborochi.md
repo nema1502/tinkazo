@@ -42,17 +42,18 @@ Las ráfagas son 1 con 2, 2 hasta 7, 3 hasta 18, 4 hasta 42, 5 hasta 102 y 6 con
 
 | Arco | Qué ve la sala |
 |---|---|
-| Remontada | En la última ráfaga una de las dos (la ganadora la mitad de las veces) se cae y se engancha más abajo |
-| Susto | En la última ráfaga una de las dos (la ganadora la mitad de las veces) cuelga de un hilo y aguanta |
+| Remontada | En la última ráfaga, antes de que se suelte ninguna, una de las que siguen se cae y se engancha más abajo |
+| Susto | En la última ráfaga, antes de que se suelte ninguna, una de las que siguen cuelga de un hilo |
 | Duelo | Una ráfaga más |
 | Tapada | Las dos últimas quedan sin nombre hasta el cartel |
 
-Además, en la primera ráfaga de los otros arcos, una flor sorteada puede colgar de un hilo y después caer.
+La nombrada se sortea entre **todas** las que siguen en ese instante, las finalistas y las que esa ráfaga se va a llevar: si es de las que caen, el giro pasa y después cae. En esos dos arcos la ola llega 0,65 s más tarde (`T_GIRO`), así cuando se la nombra no cayó ninguna. Además, en la primera ráfaga de los otros arcos, una flor sorteada igual puede colgar de un hilo y después caer.
 
 ## Los delatores
 
 - La ola dobla **la copa entera**, igual para todas; nunca una flor sola.
 - Tiemblan fuerte de tres a cinco flores en cada ráfaga, sorteadas **entre todas** las que siguen (también las que van a caer).
+- **A quién nombra el relator en una ráfaga no dice nada** (issue 782). Hasta el 22 de diciembre de 2026 se elegía entre las que aguantaban esa ráfaga: la del hilo de la primera llegaba a la final 1,3 veces lo que le toca y, con 8 personas, en más de la mitad de las remontadas se nombraba a una cuando ya quedaban solo las dos finalistas. Ahora, con 5 a 200 personas y 4.000 rondas por cantidad, la nombrada llega a la final y gana lo mismo que cualquiera de las que siguen, y siempre queda alguien más en el árbol. Lo cuida una prueba del plan, y `audit-delatores toborochi` lo mide en la página (`hilo-finalista`, `engancha-finalista`).
 - Ninguna rama se vacía antes de la última ráfaga.
 - El colibrí visita a las dos, alternando; la primera visitada gana la mitad de las veces (con 400 semillas, entre el 40 y el 60 %).
 - Desde «quedan dos», si las dos finalistas están a menos de tres flores de distancia, se separan una a cada lado en medio segundo, las dos lo mismo (`apartadoEn`). Va a la izquierda la que ya estaba más a la izquierda en el árbol y, si están casi en la misma vertical, la que dice la ronda: el lado nunca sale de quién gana. Con pocas personas quedaban una encima de la otra y el colibrí visitaba sin que se viera a cuál (13 de diciembre de 2026). La cámara las encuadra donde quedan ya separadas, y el colibrí se suspende del lado de afuera de cada una.
@@ -95,11 +96,14 @@ Desde el pedido 629 (diciembre de 2026) el 3D es lo de siempre: se ve en todo eq
 
 El 2D sigue decidiendo todo (el plan, el viento, la caída, el colibrí, quién gana) y, con el 3D, el lienzo de PixiJS queda transparente encima y three.js dibuja debajo lo que el 2D ya puso, cuadro a cuadro: [`tres/toborochi-3d.ts`](../../src/games/tres/toborochi-3d.ts) (la escena) y [`tres/toborochi-3d-mapa.ts`](../../src/games/tres/toborochi-3d-mapa.ts) (la cuenta pura, que se prueba en Node). Si three.js no baja o el equipo no puede, sigue el 2D.
 
-- **El mundo.** Un toborochi solo en un campo, con cerros bajos detrás y el cielo del tema (mañana en el claro, atardecer en el oscuro). Lo que se mueve es del 2D: cada flor llega con su posición, su giro, su tamaño y su brillo, el colibrí con su pose, y el 3D les da volumen: el tronco de botella con su panza, su cuello y sus espinas, las ramas gruesas que nacen del cuello y se abren hacia arriba, la flor de cinco pétalos con su lomo y su copita, la copa con una profundidad chica que sale de un hash del lugar de cada flor (nunca de quién la ocupa), las ramas que se doblan con el mismo viento, las flores que caen girando y enseñando el revés hasta quedar tendidas en la alfombra, y el colibrí que llega por detrás de la copa, se suspende por delante de la flor, retrocede en profundidad al ir a la otra y mete el pico en el plano de la flor.
+- **El mundo.** Un toborochi solo en un campo, con cerros bajos detrás y el cielo del tema (mañana en el claro, atardecer en el oscuro). Lo que se mueve es del 2D: cada flor llega con su posición, su giro, su tamaño y su brillo, y el colibrí con su pose.
+- **El árbol se reconoce** (`toborochi-3d-copa.ts`, pura). El tronco es una botella: la panza en el tercio de abajo, por lo menos dos veces más alto que ancho, con vetas a lo largo, espinas chicas y el pie en raíces. De la boca salen las ramas, y arriba va una copa ancha de treinta racimos con cientos de flores de adorno. La copa sale del tamaño del árbol y no de la gente: con 2 personas y con 200 está igual de llena. Caen pétalos de a poco sobre una alfombra rosada.
+- **Las flores de la gente** van adelante de todo, más grandes, con contorno, con su cara (hasta 64) y su nombre. Las de adorno son chicas, sin contorno y van detrás. Las flores se separan en la pantalla para que ninguna le tape la cara a otra (`separar`, `toborochi-arbol.ts`), y dos que se pisan van a distinta profundidad (`capasDeFlores`). El tronco va atrás: la que cae girando no lo toca.
+- **En un celular parado** la copa empieza debajo del contador (`conMarcador`), que antes tapaba las flores de arriba.
 - **La alfombra.** Lo que el 2D pone en la franja de abajo, el 3D lo apoya en el piso a la profundidad en que la cámara en reposo lo ve en ese mismo lugar de la pantalla, así los nombres de la alfombra y las flores tendidas quedan juntos como en el 2D (`aMundo`).
 - **La cámara** mira el mismo punto que el director del 2D, a la distancia que encuadra lo mismo. Suma solo altura y un giro chico, y de la hora del show: entra 10 grados más arriba y baja en 2,6 s, desde «quedan dos» gira 5 grados hacia un lado fijo, y con el golpe baja 4 grados (un contrapicado leve). La inclinación de la escena del 2D no se copia: el horizonte queda quieto.
 - **Las caras y los nombres** siguen siendo de PixiJS. Cada cara se pone sobre el centro de su flor con la matriz que sale de proyectarla, así se achica y gira con ella y se apaga cuando la flor queda de espaldas. Las fichas las reparte el kit: ninguna tapa la cara de otra flor ni el contador.
-- **Lo que no delata.** La profundidad de cada flor sale de su lugar; desde «quedan dos» las que siguen se alinean con el plano del árbol; el colibrí vuela igual hacia las dos (misma profundidad, mismos tiempos, salvo el lado); y el 3D recién sabe quién gana con el golpe (`e.ganador` llega en -1 antes).
+- **Lo que no delata.** La profundidad de cada flor sale de su lugar; desde «quedan dos» las que siguen se acercan al plano del árbol y la copa entera baja de tono, igual para las dos; el colibrí vuela igual hacia las dos (misma profundidad, mismos tiempos, salvo el lado); y el 3D recién sabe quién gana con el golpe (`e.ganador` llega en -1 antes).
 - **Lo que mide la prueba** (`toborochi-3d.test.ts`): con 5, 18 y 30 personas, cuatro semillas y tres pantallas, en el 25, 50, 70, 88 y 100 % cada flor cae en la pantalla donde el 2D la puso (a menos de 0,6 px, con la cámara real de three.js); la alfombra también; la flor más grande en pantalla mide menos de un 6 % más que la más chica; la cámara no depende de quién gana; sin `Math.random`; y el archivo del 2D no trae three.js. `scripts/medir-toborochi-3d.mjs` mira lo mismo en una corrida de verdad: las dos finalistas quedan enteras en cada cuadro entre «quedan dos» y el pico, a 1366 por 768 y a 390 por 844.
 
 ## Qué es y qué no es

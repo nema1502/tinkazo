@@ -9,7 +9,7 @@ import { claveNombre, claveRegla, claveReglaDelSorteo } from "../gamecard";
  */
 
 const IDIOMAS = ["es", "en"] as const;
-const CLAVES = ["vitrinaGrupo", "vitrinaAnterior", "vitrinaSiguiente", "vitrinaPista"] as const;
+const CLAVES = ["vitrinaGrupo", "vitrinaAnterior", "vitrinaSiguiente", "vitrinaPista", "vitrinaRecomendado", "vitrinaUnSolo", "vitrinaQuieta"] as const;
 const PROHIBIDO = /[;«»·•—–―→←↑↓⇒⟶➜]/u;
 const ASCII = /^[\x20-\x7e]*$/;
 
@@ -17,14 +17,17 @@ const ASCII = /^[\x20-\x7e]*$/;
 const textos = (l: (typeof IDIOMAS)[number]): string[] => [
   ...CLAVES.map((k) => T[l][k] as string),
   T[l].vitrinaPosicion("Ruleta", 5, 7),
+  T[l].vitrinaCambio("Trompo", "Ruleta"),
 ];
 
 describe("los textos de la vitrina de juegos", () => {
   it("cada texto, palabra por palabra", () => {
-    expect(CLAVES.map((k) => T.es[k])).toEqual(["Elegí el juego", "Juego anterior", "Juego siguiente", "Pasá de juego con las flechas del teclado"]);
-    expect(CLAVES.map((k) => T.en[k])).toEqual(["Choose the game", "Previous game", "Next game", "Use the arrow keys to switch games"]);
+    expect(CLAVES.map((k) => T.es[k])).toEqual(["Elegí el juego", "Juego anterior", "Juego siguiente", "Pasá de juego con las flechas del teclado", "Recomendado para esta lista", "Con esta lista solo entra este juego.", "Al sellar la lista, el juego ya no se cambia desde acá"]);
+    expect(CLAVES.map((k) => T.en[k])).toEqual(["Choose the game", "Previous game", "Next game", "Use the arrow keys to switch games", "Recommended for this list", "Only this game fits this list.", "Once you seal the list, the game cannot be changed here"]);
     expect(T.es.vitrinaPosicion("Ruleta", 5, 7)).toBe("Ruleta, 5 de 7");
     expect(T.en.vitrinaPosicion("Wheel", 5, 7)).toBe("Wheel, 5 of 7");
+    expect(T.es.vitrinaCambio("Trompo", "Ruleta")).toBe("Con esta lista ya no va Trompo. Queda Ruleta.");
+    expect(T.en.vitrinaCambio("Spinning top", "Wheel")).toBe("Spinning top no longer fits this list. Now it is Wheel.");
   });
 
   it("sin punto y coma, comillas angulares, punto medio, rayas largas ni flechas, y el inglés en ASCII", () => {

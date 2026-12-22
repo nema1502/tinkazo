@@ -112,6 +112,7 @@ export function crearPatio(c: Ctx): Patio {
   const hilos = new InstancedMesh(B.add(new BoxGeometry(1, 1, 1)), c.tinta, FILAS * TRAMOS);
   hilos.frustumCulled = false;
   B.add({ dispose: () => hilos.dispose() });
+  banderas.userData.figura = "guirnalda";
   escenario.add(banderas, hilos);
 
   // Los foquitos de la noche: esferas facetadas con un emisivo bajo, que iluminan sin brillar.

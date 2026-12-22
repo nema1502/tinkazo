@@ -960,6 +960,7 @@ const fabrica: Fabrica3D<EntradaSapo> = (motor, o) => {
     o.updateMatrix();
     cuerdas.malla.setMatrixAt(i, o.matrix);
   }
+  banderines.malla.userData.figura = "guirnalda";
   banderines.usar(NB);
   cuerdas.usar(NC);
   banderines.fin();
@@ -1041,6 +1042,7 @@ const fabrica: Fabrica3D<EntradaSapo> = (motor, o) => {
   tapa.add(discos.malla);
   const toroAro = B.add(new TorusGeometry(1, 0.13, 5, 20).rotateX(Math.PI / 2));
   const aros = new Instancias(toroAro, B.add(new MeshLambertMaterial({ color: 0xffffff, flatShading: true })), MAX_AG, B);
+  aros.malla.userData.figura = "agujero";
   tapa.add(aros.malla);
   const anilloGanador = new Mesh(B.add(new TorusGeometry(1, 0.2, 5, 22).rotateX(Math.PI / 2)), B.add(new MeshBasicMaterial({ color: AMARILLO })));
   anilloGanador.visible = false;
@@ -1048,6 +1050,7 @@ const fabrica: Fabrica3D<EntradaSapo> = (motor, o) => {
 
   /* ---------------------------------------------------------------- la rana */
   const rana = new Group();
+  rana.userData.figura = "rana";
   tapa.add(rana);
   const fr = 0.34;
   const cuerpoR = pieza(g.esfera, mat.plano(RANA), 0, 0.62 * fr, -0.25 * fr, 0.95 * fr, 0.62 * fr, 0.8 * fr);
@@ -1219,6 +1222,7 @@ const fabrica: Fabrica3D<EntradaSapo> = (motor, o) => {
     const anilloTinta = new Mesh(toroAnillo, tintaBack);
     anillo.visible = anilloTinta.visible = false;
     grupo.add(casco, toro, anillo, anilloTinta);
+    grupo.userData.figura = "argolla";
     grupo.visible = false;
     tapa.add(grupo);
     const sombra = new Mesh(B.add(new CircleGeometry(1, 16).rotateX(-Math.PI / 2)), B.add(new MeshBasicMaterial({ color: tinta, transparent: true, opacity: 0.38, depthWrite: false })));
@@ -1368,6 +1372,10 @@ const fabrica: Fabrica3D<EntradaSapo> = (motor, o) => {
           if (el.sombra.visible) {
             const alto = Math.max(0, p.y - brArgolla * TORO_T);
             const k = 1 - Math.min(0.45, alto * 0.45);
+            // Muy arriba la sombra se borra: tan corrida del aro, sería una mancha de nadie en la madera.
+            const borra = Math.min(1, Math.max(0, (1.15 - alto) / 0.25));
+            (el.sombra.material as MeshBasicMaterial).opacity = 0.38 * borra;
+            if (borra === 0) el.sombra.visible = false;
             el.sombra.position.set(a.suelo.x + alto * 0.45 + 0.012, TAPA_Y + 0.001, a.suelo.y + alto * 0.3 + 0.012);
             el.sombra.scale.set(brArgolla * 1.05 * k, 1, brArgolla * 1.05 * k);
           }

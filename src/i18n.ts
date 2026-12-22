@@ -155,6 +155,8 @@ export interface Dict {
   premioDeTotal: (n: number, total: number) => string;
   /** Issue #626: la vitrina de juegos dice al lector en cuál está (Ruleta, 5 de 7), y lo mismo nombra a cada puntito. */
   vitrinaPosicion: (nombre: string, i: number, total: number) => string;
+  /** Issue #626: el juego elegido a mano dejó de servir para la lista y quedó otro. */
+  vitrinaCambio: (antes: string, ahora: string) => string;
   /**
    * Issue #630: en chico en la tarjeta del show, quienes ganaron los premios que ya se vieron y no juegan este. Con tope:
    * los últimos y, en `mas`, cuántos más (Ya ganaron: Ana, Beto y 3 más). Con uno solo, en singular.
@@ -1616,7 +1618,11 @@ export const T: Record<Lang, Dict> = {
     vitrinaAnterior: "Juego anterior",
     vitrinaSiguiente: "Juego siguiente",
     vitrinaPista: "Pasá de juego con las flechas del teclado",
+    vitrinaRecomendado: "Recomendado para esta lista",
+    vitrinaUnSolo: "Con esta lista solo entra este juego.",
+    vitrinaQuieta: "Al sellar la lista, el juego ya no se cambia desde acá",
     vitrinaPosicion: (nombre, i, total) => `${nombre}, ${i} de ${total}`,
+    vitrinaCambio: (antes, ahora) => `Con esta lista ya no va ${antes}. Queda ${ahora}.`,
     juegoVerDeNuevo: "Tocá un juego y ves este mismo resultado de nuevo con él.",
     feedbackFin: "Opinar",
     ensEstadio: "EJEMPLO: no se graba",
@@ -5174,7 +5180,11 @@ export const T: Record<Lang, Dict> = {
     vitrinaAnterior: "Previous game",
     vitrinaSiguiente: "Next game",
     vitrinaPista: "Use the arrow keys to switch games",
+    vitrinaRecomendado: "Recommended for this list",
+    vitrinaUnSolo: "Only this game fits this list.",
+    vitrinaQuieta: "Once you seal the list, the game cannot be changed here",
     vitrinaPosicion: (nombre, i, total) => `${nombre}, ${i} of ${total}`,
+    vitrinaCambio: (antes, ahora) => `${antes} no longer fits this list. Now it is ${ahora}.`,
     juegoVerDeNuevo: "Tap a game to watch this same result again with it.",
     feedbackFin: "Give feedback",
     ensEstadio: "SAMPLE: not recorded",

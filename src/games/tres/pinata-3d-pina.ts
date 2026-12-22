@@ -29,6 +29,7 @@ export function crearPina(c: Ctx): Pina {
   const grupo = new Group();
   const giro = new Group();
   grupo.add(giro);
+  grupo.userData.figura = "pinata";
   escenario.add(grupo);
 
   // La olla: un icosaedro de detalle 1, facetado, se ve hecho a mano.

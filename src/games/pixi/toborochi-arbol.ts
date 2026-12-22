@@ -1,4 +1,5 @@
 import { acotar, hashDe } from "./kit/azar";
+import { reservaDeMarcas } from "./kit/marcador";
 import type { Caja } from "./kit/tipos";
 
 /**
@@ -22,13 +23,22 @@ export interface Pant {
   k: number;
   top: number;
   bottom: number;
+  /** Lo que ocupa el contador debajo de la barra, en píxeles: la copa empieza debajo. Sin decirlo, nada (`conMarcador`). */
+  marcador?: number;
 }
+
+/** La pantalla del show: en un celular parado el contador y su fila de marcas van de lado a lado, y sin esto tapaban las flores de arriba. */
+export const conMarcador = (p: Pant, n: number): Pant => ({
+  w: p.w, h: p.h, k: p.k, top: p.top, bottom: p.bottom, marcador: p.h > p.w * 1.1 ? 62 * p.k + reservaDeMarcas(n, p.k, p.w).alto : 0,
+});
 
 /** Una flor en la copa unitaria: `u` de -1 a 1 (izquierda a derecha), `v` de 0 (pie de la copa) a 1 (arriba). */
 export interface Lugar {
   u: number;
   v: number;
   rama: number;
+  /** Qué lugar es, de 0 a `n - 1`: con esto `puntoDe` lo encuentra ya separado de sus vecinas (`Geo.sitios`). */
+  i?: number;
 }
 
 export interface Disposicion {
@@ -70,7 +80,7 @@ export function disposicion(n: number): Disposicion {
   orden.forEach((i, pos) => {
     const g = Math.min(ramas - 1, Math.floor((pos * ramas) / total));
     (grupos[g] as number[]).push(i);
-    lugares[i] = { ...(raw[i] as { u: number; v: number }), rama: g };
+    lugares[i] = { ...(raw[i] as { u: number; v: number }), rama: g, i };
   });
   const ramaAng = grupos.map((g) => g.reduce((s, i) => s + ang(raw[i] as { u: number; v: number }), 0) / Math.max(1, g.length));
   const ramaLargo = grupos.map((g, r) => {
@@ -122,6 +132,47 @@ export interface Geo {
   copa: { base: number; ancho: number; alto: number };
   /** El radio de una flor, en píxeles. */
   r: number;
+  /** Dónde va la flor de cada lugar en esta pantalla, separada de sus vecinas (`separar`). */
+  sitios: readonly { x: number; y: number }[];
+}
+
+/**
+ * Las flores de la copa, corridas lo justo para que ninguna le tape la cara a otra. El óvalo de la unidad se estira a lo ancho al
+ * bajar a la pantalla, y ahí las de arriba y las de abajo quedaban casi encimadas. Se empujan entre vecinas, sin salir del óvalo.
+ * Sale solo de la cantidad de gente y de la pantalla, y se guarda: la cámara pide el árbol en cada cuadro.
+ */
+const separadas = new Map<string, { x: number; y: number }[]>();
+function separar(n: number, cx: number, base: number, ancho: number, alto: number, r: number): { x: number; y: number }[] {
+  const clave = [n, cx, base, ancho, alto, r].map((v) => v.toFixed(2)).join("|");
+  const guardada = separadas.get(clave);
+  if (guardada) return guardada;
+  const rx = (COPA.ru * ancho) / 2, ry = COPA.rv * alto, cy = base - COPA.cv * alto;
+  const ps = disposicion(n).lugares.map((l) => ({ x: (l.u * ancho) / 2, y: base - l.v * alto - cy }));
+  const aire = 2.06 * r;
+  for (let vuelta = 0; vuelta < 60; vuelta++) {
+    for (let a = 0; a < ps.length; a++) {
+      for (let b = a + 1; b < ps.length; b++) {
+        const A = ps[a] as { x: number; y: number }, B = ps[b] as { x: number; y: number };
+        const dx = B.x - A.x, dy = B.y - A.y;
+        if (Math.abs(dx) >= aire || Math.abs(dy) >= aire) continue;
+        const d = Math.hypot(dx, dy);
+        if (d >= aire) continue;
+        const k = d > 1e-6 ? ((aire - d) / d) * 0.32 : 0, sx = d > 1e-6 ? dx * k : aire * 0.3, sy = dy * k;
+        A.x -= sx; A.y -= sy; B.x += sx; B.y += sy;
+      }
+    }
+    for (const p of ps) {
+      const f = Math.hypot(p.x / rx, p.y / ry);
+      if (f > 1) {
+        p.x /= f;
+        p.y /= f;
+      }
+    }
+  }
+  const listas = ps.map((p) => ({ x: cx + p.x, y: cy + p.y }));
+  if (separadas.size > 8) separadas.clear();
+  separadas.set(clave, listas);
+  return listas;
 }
 
 /** La copa y el tronco, en el rato libre entre la barra y el relator, y la alfombra debajo. `n` es la gente que hay. */
@@ -130,17 +181,19 @@ export function geoDe(p: Pant, n: number): Geo {
   const zona = Math.max(80, p.bottom - p.top);
   const alfombraH = zona * (retrato ? 0.2 : 0.22);
   const suelo = p.bottom - alfombraH;
-  const arbolH = suelo - p.top;
-  const troncoH = arbolH * (retrato ? 0.22 : 0.24);
+  const cima = p.top + (p.marcador ?? 0);
+  const arbolH = suelo - cima;
+  // El tronco de botella: alto, y la panza mide menos de la mitad de lo que se ve de alto.
+  const troncoH = arbolH * (retrato ? 0.36 : 0.4);
   const base = suelo - troncoH;
   // El radio de la flor depende del tamaño de la copa y la copa se achica para que entre la flor de más arriba y la de más
   // al costado: dos vueltas bastan.
   const medidas = (r0: number): { alto: number; ancho: number; r: number } => {
-    const alto = Math.max(40, (base - p.top - 4 * p.k - r0) / 0.99);
-    const ancho = Math.max(60, Math.min((p.w * 0.96 - 2 * r0) / 0.96, alto * 2.9));
+    const alto = Math.max(40, (base - cima - 4 * p.k - r0) / 0.99);
+    const ancho = Math.max(60, Math.min((p.w * 0.96 - 2 * r0) / 0.96, alto * 3.1));
     const area = (Math.PI / 4) * ancho * alto * COPA.ru * COPA.rv * 4 * 0.8;
     const pack = Math.sqrt(area / (Math.PI * Math.max(1, n)));
-    return { alto, ancho, r: acotar(pack * 0.82, 5 * p.k, Math.min(110 * p.k, (base - p.top) * 0.27)) };
+    return { alto, ancho, r: acotar(pack * 0.82, 5 * p.k, Math.min(110 * p.k, (base - cima) * 0.22)) };
   };
   let m = medidas(0);
   m = medidas(m.r);
@@ -158,20 +211,21 @@ export function geoDe(p: Pant, n: number): Geo {
     cx: p.w / 2,
     troncoBase: suelo + 4 * p.k,
     troncoCima: base,
-    troncoAncho: Math.min(p.w * 0.2, arbolH * 0.38),
+    troncoAncho: Math.min(p.w * 0.2, troncoH * 0.42),
     copa: { base, ancho, alto },
     r,
+    sitios: separar(n, p.w / 2, base, ancho, alto, r),
   };
 }
 
-/** El punto de la pantalla de un lugar de la copa unitaria. */
-export const puntoDe = (g: Geo, l: { u: number; v: number }): { x: number; y: number } => ({
-  x: g.cx + l.u * (g.copa.ancho / 2),
-  y: g.copa.base - l.v * g.copa.alto,
-});
+/** El punto de la pantalla de un lugar de la copa: el de su flor si es de una persona (`i`), o el de la copa unitaria. */
+export const puntoDe = (g: Geo, l: { u: number; v: number; i?: number }): { x: number; y: number } => {
+  const s = l.i === undefined ? undefined : g.sitios[l.i];
+  return s ? { x: s.x, y: s.y } : { x: g.cx + l.u * (g.copa.ancho / 2), y: g.copa.base - l.v * g.copa.alto };
+};
 
 /** La caja de una flor con su nombre pegado arriba, para encuadrarla. */
-export const cajaDeFlor = (g: Geo, l: { u: number; v: number }, margen = 1.5): Caja => {
+export const cajaDeFlor = (g: Geo, l: { u: number; v: number; i?: number }, margen = 1.5): Caja => {
   const q = puntoDe(g, l);
   const m = g.r * margen;
   return { x: q.x - m, y: q.y - m, w: 2 * m, h: 2 * m };
