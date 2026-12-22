@@ -139,7 +139,8 @@ export function redFalsa({ red, despliegues, fallas = {} }) {
   r.pedir = async (url, opciones) => {
     const { origin, pathname } = new URL(url);
     if (r.prueba && origin === new URL(despliegues.testnet.rpcUrl).origin) return r.prueba.pedir(url, opciones);
-    if (origin !== new URL(fila.rpcUrl).origin) {
+    // En una red propia el Horizon y el RPC están en la misma dirección, con otra ruta.
+    if (url !== fila.rpcUrl) {
       r.preguntas.push(`horizon ${origin}${pathname}`);
       if (f.sinCuenta) return contesta(404, {});
       if (pathname.endsWith("/transactions")) return contesta(200, { _embedded: { records: f.sinHistorial ? [] : r.historial } });
