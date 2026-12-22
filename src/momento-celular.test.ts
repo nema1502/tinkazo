@@ -88,7 +88,7 @@ describe("el celular de quien se anota en un evento", () => {
   it("abrir la lista y buscarse no pide nada", async () => {
     history.replaceState(null, "", "/lista.html#p=lista");
     await montarPagina("lista.html");
-    guardia = abrirGuardia();
+    guardia = abrirGuardia({ teclas: true });
     await import("./lista");
     await conSusTextos();
     await vi.waitFor(() => expect(document.querySelectorAll("#l-lista li")).toHaveLength(h.nombres.length));
@@ -105,7 +105,7 @@ describe("el celular de quien se anota en un evento", () => {
     const hash = await encodeEvento("Meetup de diciembre", [{ v: 1, names: [...V.list], round: V.quicknet.round, signature: V.quicknet.signature, prize: "Una mochila", ganadores }]);
     history.replaceState(null, "", `/evento.html${hash.startsWith("#") ? hash : `#${hash}`}`);
     await montarPagina("evento.html");
-    guardia = abrirGuardia();
+    guardia = abrirGuardia({ teclas: true });
     await import("./evento");
     await conSusTextos();
     await vi.waitFor(() => expect(document.getElementById("ev-veredicto")?.className ?? "").toMatch(/verdict (ok|partial|bad)/), { timeout: 20_000 });

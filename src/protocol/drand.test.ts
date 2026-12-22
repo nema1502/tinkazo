@@ -105,10 +105,11 @@ const CLOUDFLARE = "https://drand.cloudflare.com";
 
 /** Lo que contesta cada relay hoy: drand.sh, las dos rutas; Cloudflare, solo la v1. */
 function relayDeVerdad(url: string): Response {
-  if (url.startsWith(CLOUDFLARE)) {
-    return url.endsWith(V1_PATH) ? new Response(V1_CLOUDFLARE, { status: 200 }) : new Response("404 page not found", { status: 404 });
+  const { origin, pathname } = new URL(url);
+  if (origin === CLOUDFLARE) {
+    return pathname === V1_PATH ? new Response(V1_CLOUDFLARE, { status: 200 }) : new Response("404 page not found", { status: 404 });
   }
-  return new Response(url.endsWith(V2_PATH) ? V2 : V1_DRAND_SH, { status: 200 });
+  return new Response(pathname === V2_PATH ? V2 : V1_DRAND_SH, { status: 200 });
 }
 
 describe("los relays del faro (protocolo §2)", () => {
@@ -120,11 +121,11 @@ describe("los relays del faro (protocolo §2)", () => {
       const fetchFn = (async (input: RequestInfo | URL) => {
         const url = String(input);
         calls.push(url);
-        return url.startsWith(relay) ? relayDeVerdad(url) : new Response("caído", { status: 503 });
+        return new URL(url).origin === relay ? relayDeVerdad(url) : new Response("caído", { status: 503 });
       }) as typeof fetch;
       const got = await fetchRound(round, { fetchFn, delayMs: 0, attempts: QUICKNET.relays.length });
       expect(got).toEqual({ round, signature });
-      const alRelay = calls.filter((u) => u.startsWith(relay));
+      const alRelay = calls.filter((u) => new URL(u).origin === relay);
       expect(alRelay).toEqual([relay === CLOUDFLARE ? `${relay}${V1_PATH}` : `${relay}${V2_PATH}`]);
       expect(calls).toHaveLength(i + 1);
     },
@@ -143,7 +144,7 @@ describe("los relays del faro (protocolo §2)", () => {
     const fetchFn = (async (input: RequestInfo | URL) => {
       const url = String(input);
       calls.push(url);
-      return url.endsWith(V2_PATH) ? new Response("404 page not found", { status: 404 }) : new Response(V1_DRAND_SH, { status: 200 });
+      return new URL(url).pathname === V2_PATH ? new Response("404 page not found", { status: 404 }) : new Response(V1_DRAND_SH, { status: 200 });
     }) as typeof fetch;
     // Un solo intento: la otra ruta no espera al próximo.
     const got = await fetchRound(round, { fetchFn, delayMs: 60_000, attempts: 1 });
@@ -158,9 +159,10 @@ describe("los relays del faro (protocolo §2)", () => {
       const url = String(input);
       calls.push(url);
       if (nacio) return relayDeVerdad(url);
+      const { origin, pathname } = new URL(url);
       // Después del pedido a Cloudflare, la ronda ya está.
-      if (url.startsWith(CLOUDFLARE) && url.endsWith(V2_PATH)) nacio = true;
-      return url.startsWith(CLOUDFLARE) ? new Response("", { status: 404 }) : new Response("Requested future beacon", { status: 425 });
+      if (origin === CLOUDFLARE && pathname === V2_PATH) nacio = true;
+      return origin === CLOUDFLARE ? new Response("", { status: 404 }) : new Response("Requested future beacon", { status: 425 });
     }) as typeof fetch;
     const got = await fetchRound(round, { fetchFn, delayMs: 0, attempts: 6 });
     expect(got).toEqual({ round, signature });

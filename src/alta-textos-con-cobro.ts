@@ -435,6 +435,9 @@ export const FRASES_SIN_COBRO: readonly RegExp[] = [
   ...FRASES_DEL_CUPON_PARA_MAS,
 ];
 
+/** Un texto para buscarlo tal como está adentro de una expresión: `errAnchor.porteroSinAlta` lleva un punto, no cualquier letra. */
+const escaparRegExp = (texto: string): string => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
  * El HTML de una página con la compra abierta, como sale al construir (`vite.config.ts`, solo con la venta abierta a todos):
  * lo de cada `<template data-con-cobro>` fuera del template, cada clave de `textos` con su texto nuevo en español (por
@@ -444,7 +447,8 @@ export const FRASES_SIN_COBRO: readonly RegExp[] = [
 export function conCobroEnLaPagina(html: string, o: { textos?: Readonly<Record<string, string>>; fecha?: string | null; qr?: boolean } = {}): string {
   const textos = o.textos ?? textosConCobro(o.fecha === undefined ? FECHA_DEL_COBRO : o.fecha).es;
   let t = html.replace(/<template data-con-cobro>([\s\S]*?)<\/template>/g, "$1");
-  for (const [k, v] of Object.entries(textos)) {
+  for (const [clave, v] of Object.entries(textos)) {
+    const k = escaparRegExp(clave);
     t = t.replace(new RegExp(`(data-i="${k}">)[^<]*(<)`, "g"), (_m, a: string, b: string) => `${a}${v}${b}`);
     t = t.replace(new RegExp(`(data-i-html="${k}">)[\\s\\S]*?(</(?:p|li|span|div)>)`, "g"), (_m, a: string, b: string) => `${a}${v}${b}`);
   }

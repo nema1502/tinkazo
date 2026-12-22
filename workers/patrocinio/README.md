@@ -62,7 +62,7 @@ Se lee de la cadena (`getLedgerEntries`, campo `extXdr`) que el patrocinador de 
 | Sellos por cuenta y por mes (UTC) | **20**; 50 para `CUENTAS_VERIFICADAS`; **50 con el plan del equipo activo** (lo dice el Worker de la cuenta, ver abajo) | `MAX_SELLOS_MES`, `MAX_SELLOS_VERIFICADA`, o en caliente por `PUT /v1/patrocinio/ajustes`. El cupo del plan sale de `workers/cuenta/src/reglas.ts` |
 | Sorteos por cuenta y por mes | el doble de sus sellos (40, 100); **100 con el plan del equipo**. **Sortear no se frena por el cupo de sellos**; este tope solo corta un abuso | |
 | General, en ventana móvil de 24 h | **15 XLM** (`150000000` stroops) | `TOPE_GENERAL_STROOPS`, o por ajustes |
-| Por transacción | 1 XLM de recursos y de total | `TOPE_TX_STROOPS` |
+| Por transacción | 1 XLM de recursos y de total | `TOPE_TX_STROOPS`, o en caliente con `tope_tx_stroops` (nunca más que el desplegado). Va atado a `topePorteroXlm` de `src/stellar/red-umbrales.json`, que no lo lee de acá: si se toca uno, se revisa el otro en el mismo cambio (`docs/operacion.md`, Si la red de prueba se llena) |
 | Inclusión que declara la transacción, y oferta del fee-bump | **10.000 stroops** por operación (100 veces la base de la red). La oferta es siempre esta, nunca lo que declara el cliente; una inclusión declarada por encima no se paga, porque la red exige una oferta igual o mayor | `INCLUSION_BUMP_STROOPS` |
 | Recursos declarados | hasta **1,5 veces lo que simula la red más 50.000 stroops**; por encima, `400 fee-alta` | `MARGEN_RECURSOS_STROOPS` |
 | Guardado para el sorteo de cada sello | **82.000 stroops** fijos: lo que costó un `draw` en testnet (54.251, el 2 de noviembre de 2026) más la mitad. En mainnet se mide y se carga antes de encender | `RESERVA_SORTEO_STROOPS` |
@@ -538,8 +538,10 @@ curl -fsS -X POST -H "Authorization: Bearer $T" $P/v1/patrocinio/pollar
 curl -fsS -H "Authorization: Bearer $T" $P/v1/patrocinio/estado
 # Exportar todo (guardar el JSON fuera del repositorio):
 curl -fsS -H "Authorization: Bearer $T" $P/v1/patrocinio/exportar -o exporte-$(date +%F).json
-# Cambiar un tope sin desplegar (max_sellos_mes, tope_general_stroops, tope_tx_stroops); rige en el pedido siguiente:
-curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"tope_general_stroops","valor":100000000}' $P/v1/patrocinio/ajustes
+# Cambiar un tope sin desplegar (max_sellos_mes, tope_general_stroops, tope_tx_stroops); rige en el pedido siguiente.
+# Tocar tope_tx_stroops (o desplegar con otro TOPE_TX_STROOPS) obliga a revisar topePorteroXlm en src/stellar/red-umbrales.json:
+# la app no ve el tope vivo del portero. Cuándo y cómo: docs/operacion.md, Si la red de prueba se llena.
+curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"tope_general_stroops","valor":1000000000}' $P/v1/patrocinio/ajustes
 # El regalo de bienvenida, sin desplegar: cerrarlo (1) o abrirlo (0), y poner un freno (bienvenida_dia, bienvenida_hora,
 # bienvenida_ip) o sacarlo con 0. Lo ya dado se respeta:
 curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"clave":"bienvenida_cerrada","valor":1}' $P/v1/patrocinio/ajustes

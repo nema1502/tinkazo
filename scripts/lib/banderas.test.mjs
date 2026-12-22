@@ -216,6 +216,8 @@ describe("comparar", () => {
       "VITE_RAMPA_MINIMO",
       "VITE_RETIRO_COSTO",
       "VITE_RETIRO_CUENTA",
+      "VITE_V3_CONTRATO",
+      "VITE_V3_RPC",
     ]);
   });
 

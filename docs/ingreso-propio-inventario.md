@@ -20,7 +20,7 @@ Las columnas:
 | `activeWallet()` | La billetera que firma | Ninguna: todo lo que firma o paga con la billetera no corre con la sesión propia | Sí (lo que pide billetera: ver Dólares, Campañas, Pagar premios y Equipos, y la tabla de quién lee la billetera) |
 | `esSesionPropia` (`src/ingreso/tecla.ts`) | No se usa | Distingue la sesión propia de la del proveedor por la etiqueta y la forma de la clave | Sí |
 | `haySesionGuardada`, `restorePollar`, `restoreSession` | Retoman la cuenta guardada | Primero la sesión propia guardada. La de Google del proveedor que quedó en el navegador no se usa para entrar ni se borra. La del correo se retoma como siempre. Con la marca de que siguió por el proveedor, se retoma esa cuenta | Sí |
-| `entrar`, `openPicker`, `pedirEntrar` | El Google del proveedor o la ventana de siempre | La ventana de entrar de Tinkazo. Más formas abre la de siempre. Con la sesión propia adentro, lo que pide la ventana de siempre (la sala de equipos, el panel de una campaña) va a la cuenta del proveedor. Con la ventana del proveedor abierta, ninguna se abre encima | Sí (la ventana encima, arreglado) |
+| `entrar`, `openPicker`, `pedirEntrar` | El Google del proveedor o la ventana de siempre | La ventana de entrar de Tinkazo. Más formas abre la de siempre. Con la sesión propia adentro, lo que pide la ventana de siempre (el panel de una campaña) va a la cuenta del proveedor. Con la ventana del proveedor abierta, ninguna se abre encima | Sí (la ventana encima, arreglado) |
 | La cuenta guardada en el otro modo (`hayCuentaGuardada` en `src/ui/modo-ui.ts` y `modoConCuentaGuardada` en `src/ui/wallet-ui.ts`) | El tipo de sesión o la marca del proveedor | También la sesión propia guardada en Oficial (`hayIngresoPropioGuardado`): pasar a Oficial no pide entrar de nuevo, y la ventana de entrar de Prueba ofrece ir a esa cuenta | Arreglado |
 | La ventana de entrar al tocar Entrar | Conectando en la cabecera | Se abre en el acto, con Un momento, y el botón de Google aparece cuando llega lo de la llave. Pasado el tope dice No pudimos entrar, con Más formas | Arreglado |
 | La ventana de entrar abierta cuando entra alguien por otro lado (otra pestaña, una retoma tardía, la cuenta del proveedor) | No aplica | Se cierra: ya hay alguien adentro | Arreglado |
@@ -50,7 +50,7 @@ Las columnas:
 | `src/ui/campana-sala.ts`, `campana-pendiente.ts` | La sala de la campaña con la cuenta | No cambian: con la sesión propia, la lista de la campaña no llega a sellarse con la llave. `src/ui/freeze.ts` corta antes y escribe junto a la tecla Esta lista es de una campaña y se sella con tu cuenta de Google, y la tecla dice Elegir tu cuenta para sellar esta lista, que lleva a la cuenta del proveedor con la ventana de Otra forma de sellar antes | Límite vigente |
 | `src/ui/campana-pasar-real.ts` (`cuenta`) | La dirección de la sesión, que se compara con la cuenta que la campaña nombra para sellar | Da la clave `tk:`, que nunca es esa cuenta: la sala dice que la lista se sella con la cuenta que termina en las cuatro letras de la campaña, y suelta el cuadro. Es verdad: esa lista se sella con la cuenta del proveedor | Límite vigente |
 | `src/ui/campana-resultado-real.ts` (`billeteraPendiente`) | Espera a que la cuenta que selló vuelva a estar abierta | Sin billetera espera hasta 12 s y después muestra el aviso de otra billetera: el resultado de la campaña se maneja con la cuenta del proveedor que la selló | Límite vigente |
-| `src/ui/equipos-sala.ts` | La sala de equipos con la cuenta del evento o la de Google | Ver Equipos | Límite vigente |
+| `src/ui/equipos-sala.ts` | La sala de equipos con la cuenta del evento o la de Google | Entrar y Dar cupones llevan directo a las billeteras (la lista con Varial), sin otra ventana de Google, y con la sesión propia se ven Entrar con Varial y Armar en Prueba antes de abrir el registro (#680) | Arreglado |
 
 ## Lo que usa la dirección para leer o escribir
 
@@ -105,7 +105,7 @@ Lo reconocen con `src/ui/sesion-sin-billetera.ts`: quien está adentro es la ses
 
 ## Lo que necesita la cuenta del proveedor (el paso siguiente)
 
-Con la sesión propia no hay billetera. Estos lugares la necesitan y quedan para el paso de la plata con la cuenta del proveedor. Ninguno es un callejón: cada uno dice dónde está y lleva con un botón.
+Con la sesión propia no hay billetera. Estos lugares la necesitan y siguen con la cuenta del proveedor: está decidido que el proveedor queda para la plata y para los aparatos que no pueden guardar la llave. Ninguno es un callejón: cada uno dice dónde está y lleva con un botón.
 
 | Lugar | Lo que ve la persona con la sesión propia |
 | --- | --- |
@@ -113,7 +113,6 @@ Con la sesión propia no hay billetera. Estos lugares la necesitan y quedan para
 | Pagar premios (`src/ui/pagos-resultado.ts`, `src/ui/pagar-premio.ts`, `src/ui/cuenta-que-paga.ts`) | Si la cuenta de Google del proveedor quedó guardada en el navegador y es una de sus cuentas de antes, cada fila trae Pagar premio, como antes: el toque la retoma sin ninguna ventana y abre el pago ahí mismo. Pagado el premio, o cerrado el pago sin pagar, la página vuelve sola a la sesión propia de la misma persona, nunca con un sorteo en marcha, y un pago que se está mandando o en duda sigue con la cuenta del proveedor hasta saber si salió (#647). Si la cuenta tarda más de ocho segundos, la fila lo dice, con Probar de nuevo y Elegir mi cuenta de Google. Si no quedó guardada, o es de otra persona, la fila o el panel dicen El premio se paga desde tu cuenta de Google, con Elegir mi cuenta de Google (`docs/operacion.md`) |
 | Campañas de empresa (`src/ui/campana-*.ts`, `src/campana/en-curso.ts`) | La tecla dice Elegir tu cuenta para sellar esta lista. Su toque abre Otra forma de sellar, con Seguir con Pollar como principal y sin Preparar, porque la llave no sella esas listas (#694). La línea de junto a la tecla la escribe `src/ui/freeze.ts`. El panel de la campaña ofrece entrar con Google, que va a esa cuenta |
 | Quien ganó un premio | La línea Tu premio llega a tu cuenta de Google, con Elegir mi cuenta de Google |
-| Equipos y sus cupones (`src/ui/equipos-sala.ts`, `src/equipos/`) | Entrar desde la sala abre la cuenta del proveedor (o la del evento, con Más formas) |
 | Monedas | Van a su primera cuenta de antes. Quien no tiene ninguna no las recibe y no se dice nada (`src/stellar/monedas-eventos.ts` sale sin avisar). Es la excepción a la línea con su botón, porque la bandera está apagada en producción |
 
 ## Quién lee la billetera (`activeWallet()`) y qué hace sin ella
@@ -128,7 +127,7 @@ Con la sesión propia no hay billetera (`activeWallet()` da null), y por diseño
 | El detalle de un error (`src/ui/detalle-error.ts`) | Anota sin-cuenta como tipo de cuenta, sin decir cuál |
 | El cobro por uso (`esCuentaDePollar` y `redPrincipalConPollar` de `src/stellar/cobro-oficial.ts`) | Dan falso: el cobro y sus compuertas no corren, porque lo que queda lo cuenta el servicio de la llave y lo dice la tecla. Donde se leen: la puerta del premio antes de sellar (`frenarPorElPremio` de `src/ui/freeze.ts`) no sale, la caja de la red (`src/ui/red.ts`) tampoco, Sortear pagando con mi cuenta (`src/ui/sortear-propio.ts`) no se ofrece, y quien graba (`src/ui/llave-grabar.ts`, `src/ui/grabar-sorteo.ts` y `src/ui/sorteo-del-servicio.ts`) reconoce antes a la sesión propia: ver Grabar el sorteo |
 | Las campañas (`src/ui/campana-comision-real.ts`, `src/ui/campana-mandar-real.ts`, `src/campana/en-curso.ts`) | Piden la cuenta del proveedor: ver Campañas de empresa |
-| La sala de equipos (`src/ui/equipos-sala.ts`) | Entrar desde ella abre la cuenta del proveedor |
+| La sala de equipos (`src/ui/equipos-sala.ts`) | Abrir sin cuenta, Dar cupones y Entrar con la cuenta del evento abren las billeteras, sin la cuenta del proveedor (#680) |
 | Pagar un premio (`billeteraActiva` de `src/ui/pagar-premio.ts`) | No llega a correr sin billetera: el panel de la sesión propia retoma antes la cuenta del proveedor o dice cómo seguir |
 
 ## Lo que queda abierto
