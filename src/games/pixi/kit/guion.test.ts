@@ -45,6 +45,22 @@ describe("guion: cada línea sale una vez, en su segundo", () => {
   });
 });
 
+describe("guion: la palabra de la sala", () => {
+  it("una línea marcada como palabra sale como las otras, con su marca: el kit la pone en la escena y no en la caja", () => {
+    const g = crearGuion<K>([{ t: 1, texto: "¡Llega!" }, { t: 2, texto: "¡QUIETOS!", palabra: true, calor: 0.4 }, { t: 3, texto: "¡Crac!" }]);
+    const dichas: { texto: string; calor: number; palabra: boolean }[] = [];
+    const ej: EjecutorGuion<K> = { decir: (texto, calor, _grito, palabra) => dichas.push({ texto, calor, palabra: !!palabra }), hacer: () => undefined };
+    for (let i = 0; i <= 240; i++) g.avanzar(i / 60, ej);
+    expect(dichas).toEqual([
+      { texto: "¡Llega!", calor: 0, palabra: false },
+      { texto: "¡QUIETOS!", calor: 0.4, palabra: true },
+      { texto: "¡Crac!", calor: 0, palabra: false },
+    ]);
+    // Cuenta como una línea más: la cola la separa de las otras igual.
+    expect(g.dichas().map((d) => d.texto)).toEqual(["¡Llega!", "¡QUIETOS!", "¡Crac!"]);
+  });
+});
+
 describe("guion: frases que se arman al decirlas", () => {
   it("una función se evalúa recién cuando la frase sale, y una sola vez", () => {
     let llamadas = 0;

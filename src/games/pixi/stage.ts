@@ -27,6 +27,7 @@ import { acomodarGanador, ajustarEnRenglones, nombresDelJuego, planNombres } fro
 import { separarEtiquetas, type Rect as RectNombre } from "./kit/nombres";
 import { estadoFoco, latidosFoco, tiemposFoco } from "./foco";
 import { FocoVista, type FocoPunto } from "./foco-vista";
+import { PALABRA, elegirRenglones, lugarDeLaPalabra, momentoDeLaPalabra, partirEnDos, tapado, type Caja as CajaPalabra, type LugarDePalabra } from "./palabra-sala";
 import type { Arc } from "../drama";
 import { reves, tira } from "./papel-picado";
 import { watchRecovery } from "./recover";
@@ -286,6 +287,11 @@ export interface PixiStage {
   nombresDibujados(fn: () => readonly NombreDibujado[]): void;
   run(fn: (dt: number, now: number) => void): void;
   /**
+   * La palabra de la sala (`palabra-sala.ts`): lo que la sala grita junta en un momento fijo del juego, grande y adentro de
+   * la escena, en lugar de la línea del relator de ese momento. El juego la dice con su reloj y la lleva en cada cuadro.
+   */
+  palabra: PalabraSala;
+  /**
    * El momento decisivo del juego: desde ahí se empieza a ver quién gana (o, con varios premios, quién gana alguno). El
    * juego da su propio reloj y la hora, en ese reloj. Con el final retenido (el celular de quien mira, `en-hora.ts`) el
    * estadio no deja pasar el juego de ese momento hasta que se suelta. Sin decirlo, la mitad del juego.
@@ -319,6 +325,30 @@ export interface OpcionesCorona {
   sinLatidos?: boolean;
   /** El cartel entra con el golpe (la luz, el acercamiento y la fanfarria) y no un instante después, con la placa. */
   cartelConGolpe?: boolean;
+}
+
+/**
+ * La palabra de la sala, ya en el estadio: clara con borde de tinta (el amarillo es solo de quien gana), en una capa
+ * propia encima de la escena y de los nombres (los juegos vacían la suya al cambiar el tamaño de la pantalla). Se ve
+ * 1,1 s del reloj del juego desde que se dice, con un salto al entrar, y nunca junto con el cartel de quien gana.
+ */
+export interface PalabraSala {
+  /**
+   * La sala dice `texto` (se ve en mayúsculas) desde la hora `desde` del reloj del juego. La caja del relator queda vacía
+   * (la palabra es la línea de ese momento, con su `calor` para la música) y los lectores de pantalla la oyen.
+   */
+  decir(texto: string, desde: number, calor?: number): void;
+  /**
+   * La pone como va a la hora `t` del reloj del juego. `duras`: lo que nunca tapa (quien va adelante), en píxeles de la
+   * pantalla; los nombres a la vista los evita sola mientras haya lugar, y el contador también. `centro`: dónde la quiere
+   * el juego (si no, arriba al medio de la escena). El lugar se decide una vez y solo cambia si algo de `duras` llega a
+   * quedar debajo. `sinContador`: el juego ya apagó el contador, así que su lugar está libre.
+   */
+  cuadro(t: number, duras?: readonly CajaPalabra[], centro?: { x: number; y: number }, sinContador?: boolean): void;
+  /** Si hay una palabra dicha que todavía se ve a la hora `t`: para no calcular lo que no tapa cuando no hace falta. */
+  viva(t: number): boolean;
+  /** Dónde está ahora, en píxeles de la pantalla, o `null` si no se ve. */
+  caja(): CajaPalabra | null;
 }
 
 export interface Crown {
@@ -1533,6 +1563,124 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       c.position.set(x, y);
     }
   };
+  /* ------------------------------------------------------------ la palabra de la sala */
+  // Su capa va última, después del cartel: así las capas de siempre conservan su lugar (los auditores leen la escena, la
+  // interfaz, los nombres y el cartel por su posición). Nunca se ve junto con el cartel.
+  const capaPalabra = new Container();
+  app.stage.addChild(capaPalabra);
+  let palabraTx: Text | null = null;
+  let palabraK = 0;
+  let palabraDicha: { texto: string; desde: number; decidida: boolean } | null = null;
+  /** El lugar decidido y los renglones con que se dibuja; `undefined` mientras no se decidió, `null` si no entra. */
+  let palabraLugar: (LugarDePalabra & { renglones: string }) | null | undefined;
+  const textoPalabra = (): Text => {
+    const k = u();
+    if (palabraTx && !palabraTx.destroyed && palabraK === k) return palabraTx;
+    palabraTx?.destroy();
+    const size = letra(PALABRA.letra);
+    palabraTx = text("", {
+      fontSize: size, fontWeight: "900", fill: CREAM, align: "center", lineHeight: size * 1.04,
+      stroke: { color: INK, width: size * PALABRA.borde, join: "round" }, letterSpacing: size * PALABRA.aire,
+    });
+    palabraTx.anchor.set(0.5);
+    palabraTx.visible = false;
+    palabraK = k;
+    capaPalabra.addChild(palabraTx);
+    return palabraTx;
+  };
+  /** Lo que la palabra mejor no tapa: los nombres que se están dibujando. */
+  const nombresALaVista = (): CajaPalabra[] => {
+    const out: CajaPalabra[] = [];
+    for (const c of chipsVivos) {
+      if (c.destroyed || !seDibuja(c)) continue;
+      const b = c.getBounds();
+      out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+    }
+    return out;
+  };
+  /** Decide dónde va la palabra: en un renglón o, si así sale muy chica, en dos; donde no tape lo que no puede tapar. */
+  const decidirPalabra = (tx: Text, texto: string, duras: readonly CajaPalabra[], centro: { x: number; y: number } | undefined, sinContador: boolean): (LugarDePalabra & { renglones: string }) | null => {
+    const W = sw(), H = sh(), k = u();
+    const y0 = top() + 4 * k, y1 = H - bottom() - 8 * k;
+    const pedido = (ancho: number, alto: number): LugarDePalabra | null => lugarDeLaPalabra({
+      ancho, alto, W, H, y0, y1, k, centro: centro ?? { x: W / 2, y: y0 + (y1 - y0) * 0.22 },
+      duras: sinContador ? duras : [...duras, ...vedaContador], blandas: nombresALaVista(),
+    });
+    tx.scale.set(1);
+    const medir = (s: string): { w: number; h: number } => {
+      tx.text = s;
+      return { w: tx.width, h: tx.height };
+    };
+    const con = (renglones: string): (LugarDePalabra & { renglones: string }) | null => {
+      const m = medir(renglones);
+      const l = pedido(m.w, m.h);
+      // Más chica que la letra que se lee desde el fondo no es una palabra grande: ahí la dice el relator.
+      return l && letra(PALABRA.letra) * l.escala >= letraMinima(k, true) ? { ...l, renglones } : null;
+    };
+    const uno = con(texto);
+    if (uno?.escala === 1) return uno;
+    // Si en un renglón queda más chica, se prueba en dos: gana la que deja la letra más grande.
+    const dos = partirEnDos(texto, (r) => medir(r).w);
+    return elegirRenglones(uno, dos && con(dos.join("\n")));
+  };
+  const esconderPalabra = (): void => {
+    if (palabraTx && !palabraTx.destroyed) palabraTx.visible = false;
+  };
+  resizers.push(() => {
+    palabraTx?.destroy();
+    palabraTx = null;
+    if (palabraLugar) palabraLugar = undefined;
+  });
+  const palabra: PalabraSala = {
+    decir(texto, desde, calor = 0) {
+      palabraDicha = { texto: texto.toLocaleUpperCase(getLang()), desde, decidida: false };
+      palabraLugar = undefined;
+      // La palabra es la línea de este momento: la caja del relator calla y la música toma su calor, como con una línea.
+      commentEl.textContent = "";
+      commentEl.classList.remove("grito");
+      musicCue(calor);
+      lectorEl.textContent = texto;
+    },
+    cuadro(t, duras = [], centro, sinContador = false) {
+      if (!palabraDicha) return esconderPalabra();
+      const m = momentoDeLaPalabra(t - palabraDicha.desde);
+      if (!m.visible || crowns.some((c) => c.root.visible)) {
+        if (t - palabraDicha.desde >= PALABRA.fin || t < palabraDicha.desde) palabraDicha = null;
+        return esconderPalabra();
+      }
+      const tx = textoPalabra();
+      if (palabraLugar) {
+        // El lugar se decide una vez; solo si la cámara dejó debajo algo que no puede tapar, se busca otro (un roce no cuenta).
+        const s = palabraLugar.escala, w = (tx.width / tx.scale.x) * s, h = (tx.height / tx.scale.y) * s;
+        const caja = { x: palabraLugar.x - w / 2, y: palabraLugar.y - h / 2, w, h };
+        if (duras.some((d) => tapado(caja, d) > 0.05)) palabraLugar = undefined;
+      }
+      if (palabraLugar === undefined) {
+        palabraLugar = decidirPalabra(tx, palabraDicha.texto, duras, centro, sinContador);
+        // Si al decirla no entra en ningún lado sin tapar a quien va adelante, la dice el relator, como siempre.
+        if (!palabraLugar && !palabraDicha.decidida) commentEl.textContent = palabraDicha.texto;
+        palabraDicha.decidida = true;
+      }
+      if (!palabraLugar) return esconderPalabra();
+      tx.text = palabraLugar.renglones;
+      tx.scale.set(palabraLugar.escala * (1 + palabraLugar.salto * m.salto));
+      tx.position.set(palabraLugar.x, palabraLugar.y);
+      tx.alpha = m.alfa;
+      tx.visible = true;
+      // Los nombres que se mueven mientras se ve (los juegos del kit) le dejan su lugar: si no, uno que camina quedaba debajo.
+      if (separarNombres) {
+        const w = (tx.width / tx.scale.x) * palabraLugar.escala, h = (tx.height / tx.scale.y) * palabraLugar.escala;
+        vedasDelCuadro.push({ x: palabraLugar.x - w / 2, y: palabraLugar.y - h / 2, w, h });
+      }
+    },
+    viva: (t) => !!palabraDicha && momentoDeLaPalabra(t - palabraDicha.desde).visible,
+    caja() {
+      if (!palabraTx || palabraTx.destroyed || !palabraTx.visible) return null;
+      const b = palabraTx.getBounds();
+      return { x: b.x, y: b.y, w: b.width, h: b.height };
+    },
+  };
+
   let breathed = false;
   const breath = (t: number, at: number, speed = 1): void => {
     if (breathed || t >= at) return;
@@ -1647,7 +1795,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       focoTres = false;
       for (const f of focosTres) f.usar2D();
     },
-    face, text, chip, tags, batch, breath, mark, crown,
+    face, text, chip, tags, batch, breath, mark, crown, palabra,
     onResize: (fn) => resizers.push(fn),
     rearmar: () => repaint(true),
     onCleanup: (fn) => cleaners.push(fn),

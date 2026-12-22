@@ -678,6 +678,11 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   let tAll = 0, tHold = 0, crowned = false, dead = false, introSaid = 0, labioSonado = false, croo = false, silbido = false;
   S.decisivoEn(() => tAll, DECISIVO);
   const saidWave = new Set<number>();
+  /**
+   * Los premios que ya tuvieron su casi con nombre. El amague con nombre va una sola vez por premio: el segundo casi del
+   * mismo premio dice lo que pasa sin nombrar a nadie.
+   */
+  const casiNombrado = new Set<number>();
   /** El empuje del zoom de emoción: una sola vez, desde que tira la última argolla. */
   let empujeDado = false;
 
@@ -751,7 +756,11 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       cam.punch(big ? 0.06 : 0.03).shake((big ? 6 : 3) * k);
       if (big) {
         if (story.arc === "tapada") S.say(t("cSapRim"), 0.7);
-        else S.say(T[getLang()].cSapNear(nameOfSlot(o.th.rimSlot as number)), 0.85);
+        else if (casiNombrado.has(o.th.turn)) S.say(t("cSapNearOtra"), 0.85);
+        else {
+          casiNombrado.add(o.th.turn);
+          S.say(T[getLang()].cSapNear(nameOfSlot(o.th.rimSlot as number)), 0.85);
+        }
       }
     } else {
       if (o.final) {

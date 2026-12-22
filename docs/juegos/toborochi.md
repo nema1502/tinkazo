@@ -55,6 +55,8 @@ Además, en la primera ráfaga de los otros arcos, una flor sorteada puede colga
 - Tiemblan fuerte de tres a cinco flores en cada ráfaga, sorteadas **entre todas** las que siguen (también las que van a caer).
 - Ninguna rama se vacía antes de la última ráfaga.
 - El colibrí visita a las dos, alternando; la primera visitada gana la mitad de las veces (con 400 semillas, entre el 40 y el 60 %).
+- Desde «quedan dos», si las dos finalistas están a menos de tres flores de distancia, se separan una a cada lado en medio segundo, las dos lo mismo (`apartadoEn`). Va a la izquierda la que ya estaba más a la izquierda en el árbol y, si están casi en la misma vertical, la que dice la ronda: el lado nunca sale de quién gana. Con pocas personas quedaban una encima de la otra y el colibrí visitaba sin que se viera a cuál (13 de diciembre de 2026). La cámara las encuadra donde quedan ya separadas, y el colibrí se suspende del lado de afuera de cada una.
+- La flor que gana pasa adelante de todas recién cuando el colibrí mete el pico, nunca en una visita: con las dos juntas quedaba detrás de la rival y apagada en el golpe.
 - La cámara encuadra a las **dos** finalistas, nunca a la visitada sola, y el desenfoque se apaga.
 - El cielo se nubla de a poco y nunca sobre las flores.
 
@@ -70,13 +72,15 @@ La meta de `audit-identidad` es 8 de 8, 17 de 18 y 27 de 30.
 
 ## La ficha del niño
 
-- **Ir adelante es:** seguir en el árbol. El contador baja de a una cada vez que una flor se desprende y llega a 1 con el golpe.
+- **Ir adelante es:** seguir en el árbol. El contador baja de a una cada vez que una flor se desprende; cuando llega el colibrí, con dos en el árbol, se apaga (`marcadorApagado`), y vuelve con el golpe, en 1.
 - **Hacia dónde:** arriba. Hay que mirar el árbol: las que siguen están en la copa, y las que se van caen a la alfombra, fuera de la mirada. La primera versión decía «abajo» y un describidor a ciegas contestó «arriba» las 27 veces que vio el árbol.
 - **Lo que falta se ve con:** las flores que quedan en la copa y la alfombra que se llena.
 - **El contador:** el del kit, arriba a la izquierda, «QUEDAN n DE N», con una fila de marcas debajo (una por persona: encendidas las que siguen).
 - **Cada hecho, con su tipo y su pose:** «se va» (`salio`: la flor se desprende y baja aleteando), «cuelga de un hilo» o «se engancha» (`casi`), «visita» (`casi`: el colibrí suspendido frente a la flor) y «gana» (`gano`: la flor se enciende).
 - **Cómo sale quien sale:** cae con su nombre y queda escrita en la alfombra; sin X roja y con el tono suave de siempre.
 - **El relator:** seis palabras o menos, un nombre y ningún número («¡Se va Ana, con premio!»).
+- **La palabra de la sala:** en cada visita del colibrí, **¿SERÁ ANA?** sale grande en la escena, arriba entre las dos, y no en la caja del relator ([juegos.md](../juegos.md#la-palabra-de-la-sala)). Es igual para las dos finalistas y no tapa a ninguna, ni el lugar donde se suspende el colibrí.
+- **El golpe:** la coronación de la carrera. El cartel entra con el golpe (`cartelConGolpe`) y el relator no repite el nombre encima (`sinAnuncio`); los lectores de pantalla lo oyen igual. El silencio sin latidos espera la sesión de escucha.
 
 ## Cámara, sonido y letra
 

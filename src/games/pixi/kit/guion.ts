@@ -26,7 +26,8 @@ export const VENCE = 1.5;
 export const PRIORIDAD = { normal: 1, importante: 2, ganador: 99 } as const;
 
 export interface EjecutorGuion<K> {
-  decir(texto: string, calor: number, grito: boolean): void;
+  /** Con `palabra`, la línea es la palabra de la sala: se ve grande en la escena y no en la caja del relator. */
+  decir(texto: string, calor: number, grito: boolean, palabra?: boolean): void;
   hacer(fn: (k: K) => void): void;
 }
 
@@ -75,7 +76,7 @@ export function crearGuion<K>(lineas: readonly LineaGuion<K>[]): Guion<K> {
           ultimaPrio = prio;
           const texto = typeof l.texto === "function" ? l.texto() : l.texto;
           dichas.push({ t, texto });
-          ej.decir(texto, l.calor ?? 0, l.grito ?? false);
+          ej.decir(texto, l.calor ?? 0, l.grito ?? false, l.palabra ?? false);
           if (l.hacer) ej.hacer(l.hacer);
           continue;
         }

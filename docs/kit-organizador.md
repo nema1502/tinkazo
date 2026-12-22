@@ -12,6 +12,10 @@ La guía para quien organiza un sorteo en su evento vive en `/sorteo-para-meetup
 
 El QR es un archivo fijo, `public/kit-organizador/comprobacion.svg`, igual para todos los eventos. Abre `https://tinkazo.app/sorteo-para-meetup.html#comprobacion`, la sección "Por qué se puede comprobar" de la misma página. No lleva datos de ningún evento. Es negro sobre blanco, con corrección Q y cuatro módulos blancos de margen, y se generó con `qrcode-generator`, que ya está en el proyecto. Si cambia la dirección, hay que generarlo de nuevo y revisar `src/kit-organizador.test.ts`, que lo decodifica.
 
+## Qué decir en cada momento
+
+En el paso 2, después de cada premio, la guía trae el guion de quien organiza: una frase por momento (al sellar, en la espera, en la cuenta, antes del juego si tiene palabra de la sala, cuando sale quien ganó y al cerrar). Vive fuera del proyector, que no suma texto, y lo dice quien organiza: la pantalla nunca pide aplausos ni gritos. La palabra de la sala se explica en [juegos.md](juegos.md#la-palabra-de-la-sala).
+
 ## Los botones que nombra la guía
 
 La guía cita los botones de la app entre «» y tienen que decir lo mismo que la interfaz (`src/i18n.ts`). Si se renombra un botón, se cambia también en la guía, en español y en inglés.
