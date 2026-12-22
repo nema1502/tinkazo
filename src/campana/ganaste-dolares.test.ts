@@ -451,9 +451,9 @@ describe("donde no corresponde no aparece nada", () => {
 });
 
 describe("los textos de Ganaste con dólares", () => {
-  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir"];
+  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir", "gdLinea", "gdRecibir", "gdOtraApp", "gdOtraAppPaso"];
 
-  it("son seis, con las mismas claves en los dos idiomas", () => {
+  it("son diez, con las mismas claves en los dos idiomas", () => {
     expect(Object.keys(ES)).toEqual(CLAVES);
     expect(Object.keys(EN)).toEqual(CLAVES);
   });
@@ -466,6 +466,10 @@ describe("los textos de Ganaste con dólares", () => {
       gdPaso2: "Tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.",
       gdPaso3: "En tu cuenta, tocá Copiar y pasale esa dirección a quien organiza.",
       gdAbrir: "Abrir Tinkazo",
+      gdLinea: "Tocá Recibir mi premio y tu cuenta le llega sola a quien organiza.",
+      gdRecibir: "Recibir mi premio",
+      gdOtraApp: "Quiero recibirlo en otra app",
+      gdOtraAppPaso: "Mandale a quien organiza la dirección que te da esa app para recibir dólares digitales.",
     });
     expect(EN).toEqual({
       gdDireccion: "And give them the address where you receive digital dollars.",
@@ -474,6 +478,10 @@ describe("los textos de Ganaste con dólares", () => {
       gdPaso2: "Tap your account, open Your digital dollars and tap Get my account ready.",
       gdPaso3: "In your account, tap Copy and give that address to the organizer.",
       gdAbrir: "Open Tinkazo",
+      gdLinea: "Tap Get my prize and your account reaches the organizer by itself.",
+      gdRecibir: "Get my prize",
+      gdOtraApp: "I want it in another app",
+      gdOtraAppPaso: "Send the organizer the address that app gives you to receive digital dollars.",
     });
   });
 
@@ -518,5 +526,62 @@ describe("cómo llega a la página sin pesar en su entrada", () => {
   it("no usa ninguna clave del diccionario de la página, que el armado no metería en el HTML", () => {
     const fuente = readFileSync("src/campana/ganaste-dolares.ts", "utf8");
     expect(fuente).not.toMatch(/["'`]cp[A-Z]/u);
+  });
+});
+
+describe("con la cuenta de quien gana llegando sola a quien organiza (issue 584)", () => {
+  beforeEach(() => vi.stubEnv("VITE_CUENTA_DEL_PREMIO", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("una sola acción, Recibir mi premio, que lleva la sala y abre en otra pestaña, y otra app queda plegada debajo", () => {
+    for (const idioma of ["es", "en"] as const) {
+      const { raiz, deps } = preparar(conDolares(), { idioma });
+      ganaste(raiz, { ...deps, sala: "AbCd1234" });
+      const acciones = raiz.querySelectorAll<HTMLElement>("#cmp-estado > .cmp-accion");
+      expect(acciones).toHaveLength(1);
+      const a = acciones[0]?.querySelector<HTMLAnchorElement>("a.primary");
+      const textos = TEXTOS_GANASTE_DOLARES[idioma];
+      expect(a?.textContent).toBe(textos.gdRecibir);
+      expect(a?.getAttribute("href")).toBe("/?red=oficial&premio=1&cobrar=AbCd1234");
+      expect([a?.target, a?.rel]).toEqual(["_blank", "noopener noreferrer"]);
+      expect(acciones[0]?.querySelector("p")?.textContent).toBe(textos.gdLinea);
+      const otra = raiz.querySelectorAll<HTMLDetailsElement>("details");
+      expect(otra).toHaveLength(1);
+      expect(a?.nextElementSibling).toBe(otra[0]);
+      expect(otra[0]?.open).toBe(false);
+      expect([otra[0]?.querySelector("summary")?.textContent, otra[0]?.querySelector("p")?.textContent]).toEqual([textos.gdOtraApp, textos.gdOtraAppPaso]);
+      expect(raiz.textContent).not.toContain(textos.gdDireccion);
+      expect(raiz.textContent).toContain(CODIGO);
+    }
+  });
+
+  it("lleva en el fragmento la clave del enlace de esta página, para que ahí se lea su nombre, y nada si el enlace no la tiene", () => {
+    const { raiz, deps } = preparar(conDolares());
+    const clave = "C-_3".padEnd(22, "x");
+    ganaste(raiz, { ...deps, sala: "AbCd1234", enlace: () => `https://tinkazo.app/participar.html?c=evento&s=AbCd1234#${clave}` });
+    expect(raiz.querySelector("a.primary")?.getAttribute("href")).toBe(`/?red=oficial&premio=1&cobrar=AbCd1234#cobrar=${clave}`);
+  });
+
+  it("si dejó abierto lo de otra app, sigue abierto al pintarse de nuevo", () => {
+    const { raiz, deps } = preparar(conDolares());
+    const memoria: MemoriaDelPlegado = { anuncioHasta: 0 };
+    ganaste(raiz, deps, { memoria });
+    const primero = raiz.querySelector("details") as HTMLDetailsElement;
+    primero.open = true;
+    primero.dispatchEvent(new Event("toggle"));
+    ganaste(raiz, deps, { memoria });
+    const segundo = raiz.querySelector("details") as HTMLDetailsElement;
+    expect(segundo).not.toBe(primero);
+    expect(segundo.open).toBe(true);
+  });
+
+  it("completar de nuevo no suma otra, y con premio en mano o en una campaña de cuentas no aparece nada", () => {
+    const { raiz, deps } = preparar(conDolares());
+    ganaste(raiz, deps);
+    completarEnDolares(raiz, deps);
+    expect(raiz.querySelectorAll("a.primary")).toHaveLength(1);
+    const cuentas = preparar(conDolares(), { persona: false });
+    ganaste(cuentas.raiz, cuentas.deps);
+    expect(cuentas.raiz.querySelector("a.primary")).toBeNull();
   });
 });

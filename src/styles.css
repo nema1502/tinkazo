@@ -2828,7 +2828,7 @@
     display: block; font-family: ui-monospace, Consolas, monospace; font-size: 18px; font-weight: 700; line-height: 1.4;
     background: var(--paper); border: 2px solid var(--ink); padding: 10px 12px; overflow-wrap: anywhere; user-select: all;
   }
-  .saldo-dato .saldo-dir { flex: 1 1 100%; }
+  .saldo-dato .saldo-dir, .saldo-dato dd > .saldo-pista { flex: 1 1 100%; }
   .saldo-dato .mini { min-height: 44px; }
   .saldo-dato .mini:disabled { opacity: 0.5; box-shadow: none; cursor: default; }
   .saldo-qr { align-self: center; background: #fff; border: 2px solid var(--ink); width: 176px; height: 176px; image-rendering: pixelated; }

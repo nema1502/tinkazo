@@ -308,6 +308,23 @@ describe("con pagar con Google", () => {
     expect(principal().textContent).toBe(t("saldoYaMande"));
   });
 
+  it("lo que acaba de pasar antes de abrirla queda arriba, el lector lo dice al abrirse y no se borra al dibujar de nuevo", async () => {
+    await abrir(mundo(), { dicho: "Listo. Ya tiene tu cuenta." });
+    const p = document.querySelector<HTMLElement>('[data-saldo="dicho"]');
+    expect(p?.textContent).toBe("Listo. Ya tiene tu cuenta.");
+    expect(p?.classList.contains("ok")).toBe(true);
+    expect(p?.nextElementSibling?.classList.contains("dlg-cuerpo")).toBe(true);
+    expect(document.querySelector(".dlg-saldo")?.getAttribute("aria-describedby")).toBe(p?.id);
+    // Lo que no salió bien se pinta como aviso.
+    document.body.innerHTML = "";
+    await abrir(mundo(), { dicho: "Va a otra cuenta.", dichoMal: true });
+    expect([...(document.querySelector('[data-saldo="dicho"]')?.classList ?? [])]).toEqual(["dlg-estado", "bad"]);
+    document.body.innerHTML = "";
+    await abrir(mundo());
+    expect(document.querySelector('[data-saldo="dicho"]')).toBeNull();
+    expect(document.querySelector(".dlg-saldo")?.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("si quien la abre sabe cuánto falta, el título de la dirección lo dice", async () => {
     await abrir(mundo(), { vista: "traer", falta: "1,50" });
     expect(titulos()).toEqual(["Mandá 1,50 dólares digitales"]);

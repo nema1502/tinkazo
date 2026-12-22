@@ -15,6 +15,11 @@ export const TEXTOS_GANASTE_DOLARES: { es: Record<string, string>; en: Record<st
     gdPaso2: "Tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.",
     gdPaso3: "En tu cuenta, tocá Copiar y pasale esa dirección a quien organiza.",
     gdAbrir: "Abrir Tinkazo",
+    // Con la cuenta llegando sola a quien organiza (issue 584).
+    gdLinea: "Tocá Recibir mi premio y tu cuenta le llega sola a quien organiza.",
+    gdRecibir: "Recibir mi premio",
+    gdOtraApp: "Quiero recibirlo en otra app",
+    gdOtraAppPaso: "Mandale a quien organiza la dirección que te da esa app para recibir dólares digitales.",
   },
   en: {
     gdDireccion: "And give them the address where you receive digital dollars.",
@@ -23,5 +28,9 @@ export const TEXTOS_GANASTE_DOLARES: { es: Record<string, string>; en: Record<st
     gdPaso2: "Tap your account, open Your digital dollars and tap Get my account ready.",
     gdPaso3: "In your account, tap Copy and give that address to the organizer.",
     gdAbrir: "Open Tinkazo",
+    gdLinea: "Tap Get my prize and your account reaches the organizer by itself.",
+    gdRecibir: "Get my prize",
+    gdOtraApp: "I want it in another app",
+    gdOtraAppPaso: "Send the organizer the address that app gives you to receive digital dollars.",
   },
 };

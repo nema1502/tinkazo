@@ -1,4 +1,5 @@
 import { seVeDesde } from "../campana/de-quien";
+import { claveDeCobrar, cuentaDelPremioActiva, salaDeCobrar } from "../campana/cuenta-del-premio";
 import { cuentaConectada, hayCampanaActiva } from "../campana/en-curso";
 import { t } from "../i18n";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
@@ -20,6 +21,10 @@ function olvidarQueVaASortear(): void {
 
 /** Lo que la entrada del premio le pide a la página. */
 function depsReales(): DepsDelPremio {
+  // Recibir mi premio de una campaña de personas (issue 584): antes de abrir el saldo, su cuenta queda en su fila de la sala.
+  const cobrar = cuentaDelPremioActiva() ? salaDeCobrar(location.search) : null;
+  // Se lee ya: entrar con Google puede cambiar el fragmento.
+  const clave = claveDeCobrar(location.hash);
   return {
     pideElPremio: pideElPremioAqui,
     cuentaDeLaSesion: () => currentSession()?.address ?? null,
@@ -35,8 +40,13 @@ function depsReales(): DepsDelPremio {
     nadaSeAbreSolo,
     esperarla: esperarAQuienGano,
     permitir: permitirPasoDelPremio,
-    abrir: (cuenta) => void import("./saldo").then((m) => m.abrirSaldo({ address: cuenta })).catch(() => avisarQueNoCargo()),
+    abrir: (cuenta) =>
+      void (cobrar === null ? import("./saldo").then((m) => m.abrirSaldo({ address: cuenta })) : import("./cobro").then((m) => m.cobrarElPremio(cobrar, cuenta, clave))).catch(() =>
+        avisarQueNoCargo(),
+      ),
     quitarDeLaDireccion: () => {
+      // La limpia el cobro al terminar: una recarga en el medio lo retoma.
+      if (cobrar !== null) return;
       try {
         const u = new URL(location.href);
         u.searchParams.delete("premio");
