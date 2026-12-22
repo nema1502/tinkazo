@@ -244,7 +244,7 @@ La lectura del contrato para buscar el sello de un intento (`selloDelIntento`, e
 
 **La capa de juegos.** `overlay.ts` expone un `Stage` con el lienzo, el azar sembrado con `beacon.randomness`, los chips con avatar, los subtítulos del estadio y el desmontaje idempotente. Un juego nuevo pide `mount()` y recibe todo eso; si devuelve `null` es porque corre en modo `?instant=1` y hay que cerrar el sorteo de una.
 
-**La figura de cada persona.** `src/personajes/` dibuja un busto de bloques que sale del nombre y de nada más. Todavía no lo usa ninguna página. La regla de la clave, los tamaños y lo que no se puede cambiar una vez publicado están en [docs/personajes.md](personajes.md).
+**La figura de cada persona.** `src/personajes/` dibuja un busto de bloques que sale del nombre, con brazos que saludan y festejan. Todavía no lo usa ninguna página. La regla de la clave, los tamaños, las poses y lo que no se puede cambiar una vez publicado están en [docs/personajes.md](personajes.md).
 
 Dos reglas que valen para todos los juegos:
 

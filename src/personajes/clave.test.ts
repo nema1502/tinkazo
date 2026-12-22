@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PREFIJO_DE_PERSONA } from "../campana/forma-persona";
-import { clave } from "./clave";
+import { clave, SEPARADOR } from "./clave";
 
 describe("del nombre a la clave", () => {
   it("saca las tildes, las mayúsculas y los espacios de más", () => {
@@ -17,6 +17,15 @@ describe("del nombre a la clave", () => {
     expect(clave("Ana \u200B Quispe")).toBe("ana quispe");
     expect(clave("Jose\u200D\u0301")).toBe("jose");
     expect(clave("Ana\u0000 Quispe\u0007")).toBe("ana quispe");
+  });
+
+  it("las letras anchas y las voladas cuentan como las comunes", () => {
+    expect(clave("Ｍａｒíａ Ｐｅñａ")).toBe("maria pena");
+    expect(clave("Mª Elena")).toBe("ma elena");
+  });
+
+  it("un nombre nunca trae lo que suma una lista", () => {
+    expect(clave(`Ana${SEPARADOR}7${SEPARADOR}?`)).toBe("ana7?");
   });
 
   it("cuenta como espacio todo lo que se ve como un espacio", () => {
