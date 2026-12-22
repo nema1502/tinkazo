@@ -149,6 +149,8 @@ El costo de guardar datos en Soroban lo pone la red, y la red lo cambia sin avis
 
 `.github/workflows/vigilar-red.yml` corre `scripts/vigilar-red.mjs` cada media hora (minutos 13 y 43) y una vez al día (12:07 UTC), sin secretos y sin depender de ninguna laptop. Solo lee de los RPC públicos. Si hay algo nuevo, la corrida falla, y GitHub avisa por correo a quien editó el `cron` por última vez.
 
+**Dónde llega el aviso.** Se eligió el camino que no despliega nada: la misma corrida, cuando falla, abre o actualiza **un solo issue** del repositorio, Aviso de la red de Stellar (`scripts/avisar-red.mjs`, con `issues: write` solo en ese trabajo), y GitHub le manda el correo a quien mira el repositorio. Cada cambio de estado suma un comentario, un rojo que sigue igual no, y el recordatorio diario sí. Se cierra a mano cuando ya se atendió. El vigilante de Cloudflare (`workers/vigilante`) sigue mirando solo el portero y los parámetros de costo, no el estado vivo de la red: sumarlo pide desplegarlo. Qué hacer con el aviso: [operacion.md](operacion.md), Si la red de prueba se llena.
+
 | Qué mira | Cómo | Cuándo falla |
 |---|---|---|
 | Los 17 parámetros de costo de Soroban y el protocolo, en las dos redes | Contra `scripts/vigilar-red.base.json` | La primera vez que ve un cambio: nombra el parámetro, los tres primeros campos (con el nombre del tipo de costo; el resto queda en «y N más»), el antes y el ahora, y en qué ledger cambió. Después pasa (queda en el nombre del paso) hasta que la red cambie otra vez, y en ese aviso dice qué cambió desde el último; la corrida diaria sigue fallando mientras la base esté vieja |

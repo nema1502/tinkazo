@@ -8,12 +8,13 @@ import { TAPA_LA_SALA } from "./tapa-la-sala";
  *
  * - Solo esas dos teclas, sin otra apretada a la vez, y solo la pulsación: la repetición de una tecla que se queda apretada no
  *   cuenta. En la página, solo la flecha derecha (`TECLAS_EN_LA_PAGINA`): Avance de página sigue bajando la página, como
- *   siempre. Las dos valen en el resultado en grande, que no se desplaza.
+ *   siempre. Las dos valen en el resultado en grande mientras la lista de ganadores entra entera: si desborda y se puede
+ *   bajar, Avance de página la baja (`desborda`) y solo queda la flecha derecha.
  * - Solo cuando Siguiente premio, con lugares de este resultado por mostrar, está entero a la vista y se puede tocar: el de la
  *   pantalla grande con el resultado en grande abierto, o el de la página. La barra de lo que sigue no cuenta: si el botón quedó
  *   fuera de la pantalla, la persona está leyendo la página y la tecla es suya.
  * - Nunca durante el show ni durante el anuncio: recién `QUIETO_MS` después de que el cartel quedó quieto, es decir, del último
- *   cambio de lo que tapa la sala o del botón mismo.
+ *   cambio de lo que tapa la sala, del botón mismo o de la línea que dice cómo va la grabación del sorteo.
  * - Una pulsación es un paso: después de tocar, las teclas esperan a que empiece el show que sigue (o a que el botón cambie con
  *   el resultado nuevo) y otra vez a que el cartel quede quieto. Si el toque no arrancó nada, vuelven a servir `QUIETO_MS` después.
  * - Con un campo de texto enfocado, un control que usa las flechas, una ventana abierta encima o la ayuda abierta, las teclas
@@ -75,6 +76,17 @@ function enLaPantalla(el: Element): boolean {
   const r = el.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0) return false;
   return r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1;
+}
+
+/**
+ * Si el resultado en grande se puede desplazar: la lista de ganadores no entra y hay más para bajar. Un píxel de más por el
+ * redondeo no cuenta. Ahí Avance de página es de la persona, que lee la lista (`.pantalla-body` o la pantalla entera).
+ */
+function desborda(): boolean {
+  for (const el of document.querySelectorAll<HTMLElement>(".sala.pantalla .pantalla-body, .sala.pantalla")) {
+    if (el.scrollHeight > el.clientHeight + 1) return true;
+  }
+  return false;
 }
 
 const prendido = (b: HTMLButtonElement): boolean => !b.disabled && b.getAttribute("aria-disabled") !== "true";
@@ -159,6 +171,7 @@ export function escucharTeclasDePresentacion(o: OpcionesDeLasTeclas = {}): () =>
     const b = boton();
     // El botón de la página cambió: el resultado se volvió a pintar (`showAgain`).
     if (b && registros.some((r) => r.target === b || b.contains(r.target))) armado = true;
+    lineaDeLaGrabacion();
     const nueva = escena();
     if (nueva !== vista) {
       vista = nueva;
@@ -176,6 +189,14 @@ export function escucharTeclasDePresentacion(o: OpcionesDeLasTeclas = {}): () =>
   if (b) mo.observe(b, { attributes: true, childList: true, characterData: true, subtree: true });
   const caja = document.getElementById("winner-box");
   if (caja) mo.observe(caja, { attributes: true, attributeFilter: ["style", "hidden", "class"] });
+  // La línea que dice cómo va la grabación se escribe sola, un rato después del resultado: mientras cambia, el cartel no está
+  // quieto. La de la pantalla grande se crea con ella: se engancha cuando aparece.
+  const lineaDeLaGrabacion = (): void => {
+    for (const l of document.querySelectorAll("#grab-estado, .pantalla-grab")) {
+      mo.observe(l, { attributes: true, childList: true, characterData: true, subtree: true });
+    }
+  };
+  lineaDeLaGrabacion();
 
   const alTeclear = (e: KeyboardEvent): void => {
     if (!esDelPresentador(e) || usaLasTeclas(e)) return;
@@ -186,6 +207,8 @@ export function escucharTeclasDePresentacion(o: OpcionesDeLasTeclas = {}): () =>
     if (!armado || reloj() - quietoDesde < QUIETO_MS) return;
     // En la página, Avance de página es para bajarla: solo la flecha derecha.
     if (ahora === "pagina" && !(TECLAS_EN_LA_PAGINA as readonly string[]).includes(e.key)) return;
+    // En el resultado en grande con la lista desbordada, Avance de página también la baja: solo queda la flecha derecha.
+    if (ahora === "grande" && e.key === "PageDown" && desborda()) return;
     const objetivo = botonDelPresentador();
     if (!objetivo) return;
     e.preventDefault();

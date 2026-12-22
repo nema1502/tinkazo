@@ -1,3 +1,4 @@
+import { senalConPlazo } from "../senal-con-plazo";
 import freighter from "@stellar/freighter-api";
 import { esDireccionG } from "./direccion-g";
 import { HORIZON_URLS, network } from "./config";
@@ -206,17 +207,8 @@ async function elGrifoDiceQueYaExiste(res: Response): Promise<boolean> {
 /** Cuánto se espera la primera respuesta del grifo. */
 export const TOPE_DEL_GRIFO_MS = 20_000;
 
-/**
- * Un tope para un pedido que también anda en los Safari anteriores al 16, que no traen `AbortSignal.timeout`: ahí se arma
- * con un `AbortController`. Es lo mismo que `senal-con-plazo.ts`, escrito acá para no sumarle un módulo a la página del
- * celular de quien participa, que también trae este archivo.
- */
-function conTope(ms: number): { signal: AbortSignal } {
-  if (typeof AbortSignal.timeout === "function") return { signal: AbortSignal.timeout(ms) };
-  const control = new AbortController();
-  setTimeout(() => control.abort(new DOMException("The operation timed out.", "TimeoutError")), ms);
-  return { signal: control.signal };
-}
+/** Un tope para un pedido que también anda en los Safari anteriores al 16 (`senal-con-plazo.ts`). */
+const conTope = (ms: number): { signal: AbortSignal } => ({ signal: senalConPlazo(ms) });
 
 /**
  * Si la cuenta ya existe en la red: `false` con el 404 de Horizon, `null` si no se sabe. Sirve para no pedirle al grifo
@@ -242,7 +234,7 @@ export async function xlmBalance(address: string): Promise<number> {
   const base = horizonBase();
   try {
     const res = await fetch(`${base}/accounts/${encodeURIComponent(address)}`, {
-      signal: AbortSignal.timeout(12_000),
+      signal: senalConPlazo(12_000),
     });
     // 404 es "la cuenta no existe todavía", que para esto es lo mismo que cero.
     if (res.status === 404) return 0;

@@ -188,7 +188,7 @@ Randomness from drand on Stellar is already solved more than once, and it is wor
 
 All three verify drand quicknet's BLS signature on chain with CAP-0059. Stellar-VRF and Drand-Relay are primitives for other contracts, and good ones. Tinkazo is the end-user product on top of the same idea: a list committed before the seed exists, a `draw` anyone can trigger, and a proof page that runs on a phone. Off chain, [Wallop](https://wallop.run) does commit and drand for draws without a ledger.
 
-That is why Tinkazo does not publish yet another verifier crate. Its on-chain check, [`drand.rs`](contracts/raffle/src/drand.rs), is 112 lines. What the ecosystem is asking for is a guide that compares the approaches ([stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874)), and that is in the plan below.
+That is why Tinkazo does not publish yet another verifier crate. Its on-chain check, [`drand.rs`](contracts/raffle/src/drand.rs), is 112 lines. What the ecosystem is asking for is a guide that compares the approaches ([stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874)), and that is in the plan below. For your own contract there is a short example to copy, with its tests: [examples/drand-randomness](examples/drand-randomness/README.md).
 
 ## Costs
 
@@ -272,6 +272,7 @@ src/protocol/                   Canonical list, selection, drand, proof
 src/stellar/                    Network, wallets and contract client
 src/games/                      The games and the scaffolding they share
 contracts/raffle/               The Soroban contract, in Rust
+examples/drand-randomness/      A short contract to copy: verifiable randomness for your own Soroban project
 docs/                           Protocol, architecture, threats, deployments, legal, games
 scripts/                        Deployment, smoke test and the auditors
 ```

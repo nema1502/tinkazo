@@ -171,7 +171,7 @@ type Final = { tipo: "sellada" } | { tipo: "frenada"; motivo: string };
 async function tocarSellar(o: { billeteraPermitida?: boolean } = {}): Promise<{ apariciones: Aparicion[]; final: Final; cerradas: string[] }> {
   const { freeze } = await import("./freeze");
   const { app } = await import("../state");
-  const guardia = abrirGuardia({ billeteraPermitida: o.billeteraPermitida === true });
+  const guardia = abrirGuardia({ billeteraPermitida: o.billeteraPermitida === true, teclas: true });
   h.guardia = guardia;
   const estado = (): string => `Sellar dice ${$("btn-freeze").textContent?.trim() ?? ""}${($("btn-freeze") as HTMLButtonElement).disabled ? " (apagado)" : ""}. La línea del sello: ${$("seal-status").textContent?.replace(/\s+/g, " ").trim() || "vacía"}`;
   try {

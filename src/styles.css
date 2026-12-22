@@ -1168,9 +1168,14 @@
   .espectador-ganadores.varios li { font-size: clamp(22px, 4vw, 40px); }
   .espectador-ganadores img { width: 1.1em; height: 1.1em; flex: none; border-radius: 50%; border: 2px solid var(--ink); }
   /* Dos renglones reservados: cuando la línea cambia sola (falta uno, faltan dos, se ven en la sala), los botones de abajo no se corren. */
-  .espectador-sigue { font-size: clamp(16px, 1.8vw, 22px); font-weight: 700; color: var(--ink2); max-width: 36ch; text-wrap: balance; margin-top: 6px; line-height: 1.35; min-height: 2.7em; }
+  /* En un celular angosto, o con el zoom al 200 %, el más largo ocupa de tres a seis: va invisible en el mismo lugar y guarda su alto. */
+  .espectador-sigue { font-size: clamp(16px, 1.8vw, 22px); font-weight: 700; color: var(--ink2); max-width: 36ch; text-wrap: balance; margin-top: 6px; line-height: 1.35; min-height: 2.7em; display: grid; }
+  .espectador-sigue > span, .espectador-sigue::before { grid-area: 1 / 1; }
+  .espectador-sigue[data-largo]::before { content: attr(data-largo); visibility: hidden; }
   .espectador-acc { display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: center; align-items: center; margin-top: 6px; }
-  .espectador-acc button { min-height: 48px; font-size: 16px; }
+  /* El lugar del botón que aparece solo (Ver todos o Compartir, nunca los dos): está siempre, para que no corra nada al llegar. */
+  .espectador-mas { display: flex; justify-content: center; min-height: 48px; }
+  .espectador-acc button, .espectador-mas button { min-height: 48px; font-size: 16px; }
   .espectador-aviso { font-size: 16px; font-weight: 700; color: var(--ink2); max-width: 36ch; text-wrap: balance; margin-top: 8px; }
   .espectador-aviso:empty { display: none; }
   .espectador-propio { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 700; color: var(--ink); }
@@ -1780,6 +1785,12 @@
     .topnav a.nav-empresas-cel { display: block; line-height: 41px; flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
     .topnav .mas-lista a[data-campana-enlace] { display: none; }
   }
+  /* Con la letra grande la palabra no entra entera en la fila y quedaba como «E...»: la página lo mide (src/ui/empresas-en-mas.ts),
+     pone la marca en el elemento html y la entrada pasa a la lista de Más, como por debajo de 412 px. */
+  @media (min-width: 412px) and (max-width: 760px) {
+    html[data-empresas-en-mas] .topnav a.nav-empresas-cel { display: none; }
+    html[data-empresas-en-mas] .topnav .mas-lista a[data-campana-enlace] { display: inline-flex; }
+  }
   /* Por debajo de 412 px la fila lleva tres entradas (Sortear, Mis sorteos y Más) y Empresas va dentro de Más. Con la letra del
      sistema al 150 %, a 360 px y en español, no entraban: Más quedaba un píxel fuera de la pantalla (audit-ui, 9 de diciembre de
      2026). Ahí la fila aprieta su relleno (la regla de 412 px, después de la de 460 px) y, si aun así no entran, cede Mis
@@ -1797,6 +1808,16 @@
     html[data-campanas="1"] header .topnav > a, html[data-campanas="true"] header .topnav > a,
     html[data-campanas="1"] header .topnav .mas-btn, html[data-campanas="true"] header .topnav .mas-btn { padding-inline: 5px; }
     html[data-campanas="1"] header .topnav > a.nav-app, html[data-campanas="true"] header .topnav > a.nav-app { margin-right: 4px; }
+    /* Con letra grande, Mis sorteos puede ocupar dos renglones dentro de su botón. Se reserva al menos
+       la palabra más larga y queda lugar para los 44 px de Empresas y la flecha de Más. */
+    html[data-campanas="1"] header .topnav > a[data-i="navMis"], html[data-campanas="true"] header .topnav > a[data-i="navMis"] {
+      display: inline-flex; justify-content: center; text-align: center; white-space: normal; line-height: 1.15;
+      min-width: min-content; max-width: 32%;
+    }
+    /* Con Empresas en la lista de Más sobra lugar: Mis sorteos vuelve a un renglón y solo se parte si no entra. */
+    html[data-campanas="1"][data-empresas-en-mas] header .topnav > a[data-i="navMis"], html[data-campanas="true"][data-empresas-en-mas] header .topnav > a[data-i="navMis"] {
+      max-width: none; flex-shrink: 1;
+    }
   }
   /* En la fila quedan cinco: Sortear, Mis sorteos, Juegos, Cómo funciona y Para empresas (la quinta se sumó el 25 de noviembre
      de 2026; Seguridad y Precios bajaron al pie el 8 de noviembre). Con siete, entre 1101 y 1279 px y con la cuenta abierta,
