@@ -105,6 +105,7 @@ export const FORMA_DECIDIDA = {
   rockets: "carrera",
   guajojo: "de-pie",
   toborochi: "de-pie",
+  bolillas: "de-pie",
   pinata: "de-pie",
   sapo: "de-pie",
   quien: "de-pie",

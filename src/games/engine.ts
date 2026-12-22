@@ -113,9 +113,10 @@ export function entorno3D(yaBajado = false): Entorno3D {
  */
 const pedidos = new Set<Game>();
 
-export function preloadGame(game: Game, people: number): void {
-  // La misma sustitución que hace draw.ts: con mucha gente la ruleta no entra.
-  const g: Game = playableGame(game, people);
+export function preloadGame(game: Game, people: number, premios = 1): void {
+  // La misma sustitución que hace draw.ts: con mucha gente la ruleta no entra, y con más premios de los que caben Bolillas
+  // (y el sapo) pasan a otro juego. Sin la cantidad de premios se bajaba Bolillas aunque el sorteo fuera a la ruleta.
+  const g: Game = playableGame(game, people, undefined, Array.from({ length: Math.max(1, premios) }, () => 0));
   // La pista de música del juego, si tiene y está prendida (`src/sonidos/pistas-enganche.ts`). Sin la bandera, nada.
   precargarPista(g);
   if (!usePixi()) return;

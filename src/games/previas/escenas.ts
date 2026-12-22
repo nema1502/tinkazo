@@ -5,7 +5,7 @@ import type { ControlPrevia } from "../../ui/vistas-previas";
  * Escenas pequeñas del panel de elección, una por juego del selector, sin estadio, sonido ni datos del sorteo.
  * Son demostraciones dibujadas cuadro a cuadro, no capturas desplazadas: cada una muestra la acción de su juego.
  * La carrera reutiliza el dibujo de la llama del motor 2D. Las demás reducen su escena a la mecánica visible
- * (la argolla, los trompos, los papelitos, los gajos, el monte y las flores).
+ * (la argolla, los trompos, los papelitos, los gajos, el monte, las flores y las canicas).
  *
  * Muestran la acción y nunca un resultado, porque el show no decide nada y la vista previa no puede parecer que elige.
  * Nadie llega a la meta, la ruleta no termina de frenar y ningún carril, color ni persona va adelante de forma fija.
@@ -62,6 +62,108 @@ export function raceX(lane: number, seconds: number, turn: number): number {
 export function wheelRotation(seconds: number, turn: number): number {
   const t = Math.max(seconds, 0);
   return (turn * 7 * TAU) / WHEEL_SLICES + 0.45 * t + (4.6 / 0.55) * (1 - Math.exp(-0.55 * t));
+}
+
+/** El círculo de tiza de Bolillas en el dibujo de 320 x 180: centro y radios, visto un poco de costado como en el juego. */
+export const BOLILLAS_CENTER = { x: 160, y: 102 } as const;
+export const BOLILLAS_RX = 116;
+export const BOLILLAS_RY = 58;
+/** El radio de una canica y el de la que tira la mano, en el dibujo. */
+export const MARBLE_R = 8;
+export const SHOOTER_R = 7;
+/** Cuántos tiros entran antes del corte: salen tres de las seis y quedan tres en el círculo, nunca una sola. */
+export const BOLILLAS_SHOTS = 3;
+/** Cada cuánto entra un tiro, lo que vuela la canica de la mano y lo que rueda la que sale, en segundos. */
+const SHOT_EVERY = 2.6;
+const SHOT_FLIGHT = 0.9;
+const SHOT_ROLL = 1;
+/** Las seis canicas en ronda, a siete décimos de la tiza: entre vecinas queda lugar para que pase la de la mano. */
+const RING_INSET = 0.7;
+const RING_ANGLES = [-60, 0, 60, 120, 180, 240].map((g) => (g * Math.PI) / 180);
+/** En qué orden salen, salteando de un lado al otro del círculo. `turn` cambia por cuál empieza. */
+const KNOCK_ORDER = [0, 3, 1, 4, 2, 5];
+
+/** Una canica de la escena: dónde está, su radio, cuánto se ve y cuál es (0 a 5 en la ronda, -1 la de la mano). */
+export interface PreviewMarble {
+  x: number;
+  y: number;
+  r: number;
+  alpha: number;
+  who: number;
+}
+
+type Spot = { x: number; y: number };
+const ringSpot = (i: number): Spot => {
+  const a = RING_ANGLES[i]!;
+  return { x: BOLILLAS_CENTER.x + RING_INSET * BOLILLAS_RX * Math.cos(a), y: BOLILLAS_CENTER.y + RING_INSET * BOLILLAS_RY * Math.sin(a) };
+};
+/** Cuánto hay desde `p`, yendo por `d` (unitario), hasta la tiza: la raíz positiva de la elipse. */
+function toChalk(p: Spot, d: Spot): number {
+  const px = (p.x - BOLILLAS_CENTER.x) / BOLILLAS_RX, py = (p.y - BOLILLAS_CENTER.y) / BOLILLAS_RY;
+  const dx = d.x / BOLILLAS_RX, dy = d.y / BOLILLAS_RY;
+  const a = dx * dx + dy * dy, b = 2 * (px * dx + py * dy), c = px * px + py * py - 1;
+  return (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+}
+/**
+ * El tiro `k` de la apertura `turn`: a qué canica va y por dónde. Entra de costado desde afuera de la tiza, por la
+ * tangente de la ronda, así pasa lejos de las demás; toca a la canica con los dos vidrios pegados y ella sigue de largo
+ * hasta salir del círculo.
+ */
+function shot(k: number, turn: number): { target: number; from: Spot; touch: Spot; dir: Spot; out: number } {
+  const target = KNOCK_ORDER[(k + turn) % KNOCK_ORDER.length]!;
+  const p = ringSpot(target);
+  const a = RING_ANGLES[target]!;
+  const side = (k + turn) % 2 === 0 ? 1 : -1;
+  const tx = -BOLILLAS_RX * Math.sin(a) * side, ty = BOLILLAS_RY * Math.cos(a) * side;
+  const length = Math.hypot(tx, ty);
+  const dir = { x: tx / length, y: ty / length };
+  const back = toChalk(p, { x: -dir.x, y: -dir.y }) + 30;
+  const contact = MARBLE_R + SHOOTER_R;
+  return {
+    target,
+    from: { x: p.x - dir.x * back, y: p.y - dir.y * back },
+    touch: { x: p.x - dir.x * contact, y: p.y - dir.y * contact },
+    dir,
+    out: toChalk(p, dir) + 3 * MARBLE_R,
+  };
+}
+const easeOut = (u: number): number => 1 - (1 - u) * (1 - u);
+
+/**
+ * Lo que se ve a los `seconds` segundos de la apertura `turn`: las seis canicas (las que salieron, ya apagadas del otro
+ * lado de la tiza) y la de la mano mientras tira. Tres tiros y nada más: al corte quedan tres adentro, y cuáles cambia
+ * con la apertura. Sin azar: todo sale de la hora y del contador.
+ */
+export function bolillasMarbles(seconds: number, turn: number): PreviewMarble[] {
+  const t = Math.max(0, seconds);
+  const out: PreviewMarble[] = [];
+  const knocked = new Map<number, { k: number; s: ReturnType<typeof shot> }>();
+  for (let k = 0; k < BOLILLAS_SHOTS; k++) {
+    const s = shot(k, turn);
+    knocked.set(s.target, { k, s });
+  }
+  for (let i = 0; i < RING_ANGLES.length; i++) {
+    const p = ringSpot(i);
+    const hit = knocked.get(i);
+    if (!hit) {
+      out.push({ ...p, r: MARBLE_R, alpha: 1, who: i });
+      continue;
+    }
+    const u = clamp((t - (hit.k * SHOT_EVERY + SHOT_FLIGHT)) / SHOT_ROLL);
+    const d = easeOut(u) * hit.s.out;
+    out.push({ x: p.x + hit.s.dir.x * d, y: p.y + hit.s.dir.y * d, r: MARBLE_R, alpha: 1 - clamp((u - 0.6) / 0.4), who: i });
+  }
+  // La de la mano: vuela hasta tocar a la que va a salir, se queda donde tocó y se apaga.
+  const k = Math.floor(t / SHOT_EVERY);
+  if (k < BOLILLAS_SHOTS) {
+    const s = shot(k, turn);
+    const local = t - k * SHOT_EVERY;
+    if (local <= SHOT_FLIGHT + 0.6) {
+      const f = easeOut(clamp(local / SHOT_FLIGHT));
+      out.push({ x: s.from.x + (s.touch.x - s.from.x) * f, y: s.from.y + (s.touch.y - s.from.y) * f, r: SHOOTER_R, alpha: 1 - clamp((local - SHOT_FLIGHT) / 0.6), who: -1 });
+    }
+  }
+  return out;
 }
 
 function oval(c: Context, x: number, y: number, rx: number, ry: number, fill: string): void {
@@ -211,6 +313,25 @@ const scenes: Record<string, Scene> = {
     oval(c, x, y, 8, 4, "#26a89d");
     line(c, x + 6, y, x + 18, y - 2, ink, 1);
     oval(c, x - 3, y - 5, 4, 4 + Math.abs(Math.sin(t * 30)) * 6, "#8bcbb9");
+  },
+  bolillas(c, t, ink, turn) {
+    // El círculo de tiza sobre la tierra y seis canicas en ronda. Desde afuera entra la de la mano, toca a una de costado
+    // y la saca del círculo. Tres tiros y nada más: al corte quedan tres adentro, y cuáles cambia con la apertura.
+    oval(c, BOLILLAS_CENTER.x, BOLILLAS_CENTER.y + 4, BOLILLAS_RX + 34, BOLILLAS_RY + 22, "#a97b4f");
+    c.strokeStyle = "#f6f0e1";
+    c.lineWidth = 3;
+    c.beginPath(); c.ellipse(BOLILLAS_CENTER.x, BOLILLAS_CENTER.y, BOLILLAS_RX, BOLILLAS_RY, 0, 0, TAU); c.stroke();
+    for (const m of bolillasMarbles(t, turn)) {
+      if (m.alpha <= 0) continue;
+      c.globalAlpha = m.alpha;
+      oval(c, m.x + 1.5, m.y + m.r * 0.75, m.r * 0.9, m.r * 0.4, "#6e4c2e");
+      oval(c, m.x, m.y, m.r, m.r, m.who < 0 ? "#e8f1f4" : color(m.who));
+      c.strokeStyle = ink;
+      c.lineWidth = 1;
+      c.stroke();
+      oval(c, m.x - m.r * 0.35, m.y - m.r * 0.35, m.r * 0.3, m.r * 0.3, "#ffffff");
+    }
+    c.globalAlpha = 1;
   },
 };
 

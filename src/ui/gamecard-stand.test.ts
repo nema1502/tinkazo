@@ -12,8 +12,8 @@ import { showGameCard } from "./gamecard";
  * el lector de pantalla (`gc-honesta`) dice que es una ronda de ejemplo.
  */
 
-/** Los diez del selector y la tómbola, a la que pasa la ruleta con más de doscientas personas. */
-const JUEGOS: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi", "tombola"];
+/** Los del selector, los que salieron de él y la tómbola, a la que pasa la ruleta con más de doscientas personas. */
+const JUEGOS: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi", "bolillas", "tombola"];
 
 /** Lo que el stand no dice: ganar, premio, sello ni número público. */
 const PROHIBIDO = /\bgan\p{L}*|premio|sell|n[uú]mero p[uú]blico|\bwin(s|ner|ners|ning)?\b|prize|seal|public number/iu;
@@ -79,7 +79,7 @@ describe("la tarjeta de cómo se juega en el stand", () => {
   it("con varias personas, los juegos que cuentan a cada una lo dicen, y los que cuentan a la primera suman la nota", () => {
     setLang("es");
     // Cuentan a cada una: su regla de varias, sin nota.
-    for (const juego of ["sapo", "teleferico", "chovena", "guajojo", "toborochi"] as const) {
+    for (const juego of ["sapo", "teleferico", "chovena", "guajojo", "toborochi", "bolillas"] as const) {
       const v = leer(juego, 3, true);
       expect(v.extras, juego).toEqual([]);
       expect(v.regla, juego).not.toBe(leer(juego, 1, true).regla);
