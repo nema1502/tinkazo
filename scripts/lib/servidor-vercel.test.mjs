@@ -1,7 +1,7 @@
 // El servidor mínimo con que scripts/audit-politica.mjs sirve el armado como Vercel: las cabeceras de vercel.json por la
 // ruta pedida, las reescrituras, la portada en / y 404.html para lo que no existe. Contra una carpeta de mentira, en esta
 // misma compu y sin red.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,6 +104,19 @@ describe("redireccionesDe", () => {
     expect([...con(false)]).toEqual([["/uno", { estado: 307, destino: "/uno.html" }], ["/dos-tres", { estado: 307, destino: "/dos-tres.html" }]]);
     expect(con(true).get("/uno")).toEqual({ estado: 308, destino: "/uno.html" });
     expect([...redireccionesDe({})]).toEqual([]);
+  });
+
+  it("un archivo que cambió de nombre va al nuevo con el código que dice, y convive con las direcciones cortas", () => {
+    const todas = redireccionesDe(vercel);
+    expect(todas.get("/og-verificar.jpg")).toEqual({ estado: 301, destino: "/og-enlace.jpg" });
+    expect(todas.get("/precios")).toEqual({ estado: 307, destino: "/precios.html" });
+  });
+
+  it("vercel.json tiene una sola lista de cada cosa: de dos con el mismo nombre valdría solo la última", () => {
+    const texto = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../vercel.json"), "utf8");
+    const claves = [...texto.matchAll(/^ {2}"(\w+)":/gm)].map((m) => m[1]);
+    expect(claves).toContain("redirects");
+    expect(claves).toEqual([...new Set(claves)]);
   });
 
   it("una redirección que esta lectura no entiende lanza un error, en vez de pasar por alto", () => {

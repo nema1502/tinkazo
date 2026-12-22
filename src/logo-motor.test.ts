@@ -333,7 +333,7 @@ describe("el tamaño que se ve: una sola ley para la proporción", () => {
     expect(Object.keys(DE_VISTA)).toEqual(["pantalla", "gana", "foto", "celular"]);
     for (const v of Object.keys(DE_VISTA) as Array<keyof typeof DE_VISTA>) for (const l of DE_VISTA[v]) expect(LUGARES[l].sale, `${v}: ${l}`).toBe(true);
     // En la foto, el mismo lugar que dibuja foto.ts.
-    expect(LUGARES.foto).toMatchObject({ ref: [1080, 1350], alto: 124, ancho: 300 });
+    expect(LUGARES.foto).toMatchObject({ ref: [1080, 1080], alto: 178, ancho: 270 });
     // Adentro de la tarjeta de quien gana el logo tiene su renglón: un cuadrado de 0,9 de la letra del nombre en su tope
     // (132), con un piso de 96, y un apaisado no pasa de un cuarto de la tarjeta.
     expect(LUGARES.gano.alto).toBeLessThanOrEqual(0.9 * 132 + 1);

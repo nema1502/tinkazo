@@ -1,0 +1,467 @@
+import { describe, expect, it } from "vitest";
+import "../i18n";
+import { fotoDeSorteo } from "../ui/compartir";
+import type { DatosDeFoto } from "../ui/foto";
+import { planCampanaCuadrada, planCampanaVertical } from "./campana";
+import { type Caso, casosDeCampana, casosDeResultado, DE_45_LETRAS, type Extras, PALABRA_LARGA } from "./casos-de-prueba";
+import { medidorDePrueba } from "./letra-de-prueba";
+import { colorDeLaMarca } from "./marca";
+import { LUGAR, medidas } from "../personajes/figuras";
+import { MARCO } from "./escena";
+import { COLOR, contraste, type Figura, type Pieza, type Plan } from "./medir";
+import { nombreBreve } from "./nombres";
+import { caraDe, type Foto, PISO, PISO_DE_UNO_LARGO, PISO_DEL_NOMBRE, PISO_DEL_PREMIO, planCuadrada, planVertical } from "./resultado";
+
+/**
+ * Mide todos los casos de la foto, en los dos idiomas, en las dos formas y con dos letras: la de una compu y una un 12 % más ancha,
+ * por la de otro teléfono. Falla si un texto se sale de su lugar o pisa a otro, si una letra baja del piso, o si un nombre se corta.
+ */
+
+const EXTRAS: Extras = { logo: { t: "image/png", b: "" }, deEmpresa: { tipo: "image/png", datos: "" } };
+const LETRAS = [["la letra de una compu", medidorDePrueba()], ["una letra más ancha", medidorDePrueba(1.12)]] as const;
+type Texto = Extract<Pieza, { tipo: "texto" }>;
+
+/** Un logo de comunidad va de 1 a 3 a 3 a 1 (`validarLogo`): los dos extremos, uno alto y uno casi cuadrado. */
+const LOGOS = [3, 1.28, 0.5, 1 / 3];
+
+/** La foto con sus logos ya medidos: el de comunidad con esa proporción y uno de empresa apaisado. */
+function medida({ empresa, logo, idioma: _idioma, ...f }: DatosDeFoto, proporcion = 1.28): Foto {
+  return {
+    ...f,
+    ...(empresa ? { empresa: { nombre: empresa.nombre, color: colorDeLaMarca(empresa.color), ...(empresa.logo ? { logo: { proporcion: 3, claro: false } } : {}) } } : {}),
+    ...(logo ? { logo: proporcion } : {}),
+  };
+}
+
+const textos = (p: Plan): Texto[] => p.piezas.filter((x): x is Texto => x.tipo === "texto");
+const de = (p: Plan, que: Texto["que"]): Texto[] => textos(p).filter((t) => t.que === que);
+/** Los nombres como se leen: los renglones seguidos, y una palabra partida con guion, entera. */
+const leidos = (p: Plan): string => de(p, "nombre").map((t) => t.texto).join(" ").replace(/- /g, "");
+
+/** Dónde está la tinta de cada pieza que no es un fondo. */
+interface Tinta {
+  que: string;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+function tintas(p: Plan): Tinta[] {
+  return p.piezas.flatMap((x): Tinta[] => {
+    switch (x.tipo) {
+      // De la altura de una mayúscula hasta la línea de base: las colas y las tildes de dos renglones vecinos sí se pueden cruzar.
+      case "texto":
+        return [{ que: `${x.que} ${x.texto}`, x0: x.x, x1: x.x + x.ancho, y0: x.y - x.tam * 0.72, y1: x.y }];
+      case "premio":
+        return [{ que: `el dibujo de ${x.premio}`, x0: x.x + x.lado / 18, x1: x.x + (x.lado * 17) / 18, y0: x.y + x.lado / 6, y1: x.y + (x.lado * 5) / 6 }];
+      case "llama":
+        return [{ que: "llama", x0: x.x, x1: x.x + x.lado, y0: x.y, y1: x.y + x.lado }];
+      case "qr":
+        return [{ que: "qr", x0: x.x, x1: x.x + x.lado, y0: x.y, y1: x.y + x.lado }];
+      case "logo":
+        return [{ que: "logo", x0: x.x, x1: x.x + x.w, y0: x.y, y1: x.y + x.h }];
+      case "lugar":
+        return [{ que: "lugar", x0: x.x, x1: x.x + x.alto * 0.76, y0: x.y, y1: x.y + x.alto }];
+      default:
+        return [];
+    }
+  });
+}
+
+/** Lo que vale para cualquier foto. `margen` es el de los costados; `arriba` y `abajo`, entre dónde va todo. */
+function revisar(p: Plan, margen: number, arriba: number, abajo: number): void {
+  for (const t of textos(p)) {
+    expect(t.texto, t.que).not.toMatch(/…|\.\.\./);
+    expect(t.texto.trim(), t.que).not.toBe("");
+    // "y 18 más" con la letra del premio, nunca con la de la fecha: reenviada en un chat tiene que leerse cuántos faltan.
+    // Un nombre que ni en su forma breve entra se achica solo él. La letra de los demás no baja de su piso.
+    const piso = t.que === "nombre" ? PISO_DE_UNO_LARGO : t.que === "numero" ? PISO_DEL_NOMBRE : t.que === "tinkazo" ? 36 : t.que === "mas" ? 40 : t.que === "premio" ? PISO_DEL_PREMIO : t.que === "etiqueta" ? 30 : PISO;
+    expect(t.tam, `${t.que}: ${t.texto}`).toBeGreaterThanOrEqual(piso);
+  }
+  const ts = tintas(p);
+  for (const t of ts) {
+    expect(t.x0, t.que).toBeGreaterThanOrEqual(margen - 0.5);
+    expect(t.x1, t.que).toBeLessThanOrEqual(p.w - margen + 0.5);
+    expect(t.y0, t.que).toBeGreaterThanOrEqual(arriba);
+    expect(t.y1, t.que).toBeLessThanOrEqual(abajo);
+  }
+  ts.forEach((a, i) => {
+    for (const b of ts.slice(i + 1)) {
+      const seTocan = a.x0 < b.x1 - 0.5 && b.x0 < a.x1 - 0.5 && a.y0 < b.y1 && b.y0 < a.y1;
+      expect(seTocan, `${a.que} y ${b.que}`).toBe(false);
+    }
+  });
+}
+
+const figuras = (p: Plan): Figura[] => p.piezas.filter((x): x is Figura => x.tipo === "figura");
+/** Quienes salen en la foto, sin el público. */
+const protagonistas = (p: Plan): Figura[] => figuras(p).filter((x) => x.tono === "gana" || x.tono === "claro");
+
+/** La placa: la caja más grande de color, donde van los nombres. */
+const placaDe = (p: Plan): Extract<Pieza, { tipo: "caja" }> => {
+  const placa = p.piezas.filter((x): x is Extract<Pieza, { tipo: "caja" }> => x.tipo === "caja" && x.w === p.w && (x.color === COLOR.oro || x.color === COLOR.crema)).at(-1);
+  if (!placa) throw new Error("sin placa");
+  return placa;
+};
+
+/**
+ * Lo que cumple la gente de cualquier foto: entera adentro, con la cara a la vista (ni otra persona, ni el premio de otra, ni un texto,
+ * ni la placa la tapan) y con algo en las manos si las levanta.
+ */
+function revisarLaGente(p: Plan): void {
+  const gente = protagonistas(p), placa = placaDe(p);
+  expect(gente.length).toBeGreaterThan(0);
+  gente.forEach((g, i) => {
+    const cara = caraDe(g), marco = MARCO[g.nivel][g.gesto === "gana" ? "gana" : "quieta"];
+    expect(g.x - (marco.ancho / 2) * g.celda, g.nombre).toBeGreaterThanOrEqual(-4 * g.celda);
+    expect(g.x + (marco.ancho / 2) * g.celda, g.nombre).toBeLessThanOrEqual(p.w + 4 * g.celda);
+    expect(cara.x, g.nombre).toBeGreaterThanOrEqual(0);
+    expect(cara.x + cara.w, g.nombre).toBeLessThanOrEqual(p.w);
+    expect(cara.y + cara.h, `${g.nombre} y la placa`).toBeLessThanOrEqual(placa.y);
+    expect(g.gesto === "gana", g.nombre).toBe(!!g.premio);
+    expect(Number.isInteger(g.celda)).toBe(true);
+    // Las que se pintan después pueden taparla: su cuerpo desde los hombros, sus manos y lo que levanta.
+    for (const otra of gente.slice(i + 1)) {
+      const o = caraDe(otra), alto = (otra.nivel === "grande" ? 91 : 35) * otra.celda, lado = (otra.nivel === "grande" ? 16 : 8) * otra.celda;
+      const cajas = [o, ...(otra.premio ? [{ x: otra.x - lado, y: otra.y - alto, w: 2 * lado, h: alto - (o.h + (otra.y - o.y - o.h)) }] : [])];
+      for (const c of cajas) expect(c.x < cara.x + cara.w && cara.x < c.x + c.w && c.y < cara.y + cara.h && cara.y < c.y + c.h, `${otra.nombre} tapa a ${g.nombre}`).toBe(false);
+    }
+    for (const t of textos(p)) expect(t.x < cara.x + cara.w && cara.x < t.x + t.ancho && t.y - t.tam < cara.y + cara.h && cara.y < t.y, `${t.texto} sobre ${g.nombre}`).toBe(false);
+  });
+}
+
+/** Cada nombre que tiene que estar, entero o con su primer nombre y su primer apellido, y en su orden. */
+function estan(p: Plan, caso: Caso): void {
+  const dice = leidos(p);
+  let desde = 0;
+  for (const nombre of caso.nombres) {
+    const donde = [nombre, nombreBreve(nombre)].map((n) => dice.indexOf(n, desde)).filter((i) => i >= 0);
+    expect(donde.length, `${nombre} en ${dice}`).toBeGreaterThan(0);
+    desde = Math.min(...donde);
+  }
+}
+
+describe.each(LETRAS)("con %s", (_letra, medir) => {
+  describe.each(["es", "en"] as const)("en %s", (lang) => {
+    const casos = Object.entries(casosDeResultado(lang, EXTRAS));
+
+    it.each(casos)("la cuadrada: %s", (_n, caso) => {
+      for (const conQr of [true, false]) {
+        const p = planCuadrada(medir, medida(caso.foto), conQr);
+        expect([p.w, p.h]).toEqual([1080, 1080]);
+        revisar(p, 56, 20, 1072);
+        estan(p, caso);
+        expect(p.piezas.filter((x) => x.tipo === "qr")).toHaveLength(conQr ? 1 : 0);
+        // Los nombres terminan adentro de la placa, y el QR no le pisa ninguno.
+        const placa = placaDe(p);
+        for (const t of textos(p)) if (["nombre", "premio", "mas"].includes(t.que)) expect(t.y + t.tam * 0.24, t.texto).toBeLessThanOrEqual(placa.y + placa.h);
+        revisarLaGente(p);
+      }
+    });
+
+    it.each(casos)("la vertical: %s", (_n, caso) => {
+      const p = planVertical(medir, medida(caso.foto));
+      expect([p.w, p.h]).toEqual([1080, 1920]);
+      revisar(p, 64, 250, 1670);
+      estan(p, caso);
+      revisarLaGente(p);
+      expect(p.piezas.some((x) => x.tipo === "qr")).toBe(false);
+    });
+
+    describe.each(LOGOS)("con un logo de comunidad de %s de ancho por cada alto", (proporcion) => {
+      it.each(casos.filter(([, c]) => c.foto.logo))("nada baja del piso ni se pisa: %s", (_n, caso) => {
+        const f = medida(caso.foto, proporcion);
+        for (const p of [planCuadrada(medir, f, true), planCuadrada(medir, f, false)]) revisar(p, 56, 20, 1072);
+        const vertical = planVertical(medir, f);
+        revisar(vertical, 64, 250, 1670);
+        // El logo conserva su forma, y también uno apaisado al lado del QR se ve: nunca de menos de 48 px de alto.
+        for (const p of [planCuadrada(medir, f, true), vertical]) {
+          const logo = p.piezas.find((x) => x.tipo === "logo");
+          if (logo?.tipo !== "logo") throw new Error("sin logo");
+          expect(Math.abs(logo.w / logo.h / proporcion - 1)).toBeLessThan(0.03);
+          expect(logo.h).toBeGreaterThanOrEqual(48);
+        }
+        for (const p of [planCuadrada(medir, f, true), vertical]) expect(de(p, "fecha").map((t) => t.texto).join(", ")).toBe(`${f.fecha}, ${f.entre}`);
+      });
+    });
+
+    it.each(Object.entries(casosDeCampana(lang, EXTRAS)))("la campaña: %s", (_n, { empresa, ...d }) => {
+      const f = { ...d, empresa: { nombre: empresa.nombre, color: colorDeLaMarca(empresa.color), ...(empresa.logo ? { logo: { proporcion: 3, claro: false } } : {}) } };
+      for (const [p, margen, arriba, abajo] of [[planCampanaCuadrada(medir, f), 72, 20, 1072], [planCampanaVertical(medir, f), 64, 250, 1670]] as const) {
+        revisar(p, margen, arriba, abajo);
+        expect(p.piezas.some((x) => x.tipo === "qr")).toBe(false);
+        for (const [que, dice] of [["marca", f.empresa.nombre], ["premio", f.premio], ["horas", f.cuando.join(" ")], ["lugar", f.lugar]] as const) {
+          expect(de(p, que).map((t) => t.texto).join(" ")).toBe(dice);
+        }
+      }
+    });
+  });
+});
+
+describe("de lejos se lee quién ganó", () => {
+  const medir = medidorDePrueba();
+  const casos = casosDeResultado("es", EXTRAS);
+  const fotos = (caso: string, lang: "es" | "en" = "es"): Plan[] => {
+    const f = medida(((lang === "es" ? casos : casosDeResultado(lang, EXTRAS))[caso] as Caso).foto);
+    return [planCuadrada(medir, f, true), planVertical(medir, f)];
+  };
+  const mayor = (p: Plan, ...que: Array<Texto["que"]>): number => Math.max(0, ...textos(p).filter((t) => que.includes(t.que)).map((t) => t.tam));
+
+  it("el nombre de una persona es por lejos lo más grande", () => {
+    for (const caso of ["uno", "prueba", "sin-sello", "logo", "empresa", "evento-de-uno", "de-cinco-palabras"]) {
+      for (const p of fotos(caso)) expect(mayor(p, "nombre"), caso).toBeGreaterThan(1.4 * mayor(p, "titulo", "premio", "marca", "tinkazo", "direccion", "fecha", "etiqueta"));
+    }
+  });
+
+  it("las medidas del nombre: corto, de 45 letras y tres completos", () => {
+    const tam = (caso: string): number[] => fotos(caso).map((p) => mayor(p, "nombre"));
+    expect(tam("uno")[0]).toBeGreaterThanOrEqual(110);
+    expect(tam("uno")[1]).toBeGreaterThanOrEqual(110);
+    for (const t of tam("nombre-de-45")) expect(t).toBeGreaterThanOrEqual(76);
+    for (const t of tam("tres-completos")) expect(t).toBeGreaterThanOrEqual(60);
+  });
+
+  it("el nombre de una sola persona va completo, como se anotó, por largo que sea lo que ganó", () => {
+    for (const caso of ["nombre-de-45", "de-cinco-palabras", "premio-de-60-y-nombre-de-45", "premio-larguisimo", "empresa-marca-larga", "logo-y-un-solo-premio"]) {
+      for (const p of fotos(caso)) expect(leidos(p), caso).toBe((casos[caso] as Caso).nombres[0]);
+    }
+  });
+
+  it("quien ganó va grande, también con un nombre larguísimo: al menos tres décimos del alto de la cuadrada", () => {
+    for (const [caso, c] of Object.entries(casos)) {
+      if (c.foto.filas.length !== 1 || caso === "gano-doce-veces" || caso === "premio-larguisimo" || caso === "empresa-marca-larga") continue;
+      const [g] = protagonistas(fotos(caso)[0] as Plan);
+      if (!g) throw new Error(caso);
+      expect(MARCO[g.nivel][g.gesto === "gana" ? "gana" : "quieta"].alto * g.celda, caso).toBeGreaterThanOrEqual(324);
+    }
+  });
+
+  it("un nombre de 45 letras va entero, en tres renglones que no terminan en de ni en los", () => {
+    for (const p of fotos("nombre-de-45")) {
+      const renglones = de(p, "nombre").map((t) => t.texto);
+      expect(renglones).toEqual(["María Fernanda", "de los Ángeles", "Justiniano Peña"]);
+      expect(renglones.join(" ")).toBe(DE_45_LETRAS);
+    }
+  });
+
+  it("solo una palabra que no entra se parte, con guion y en pedazos parejos", () => {
+    for (const p of fotos("palabra-larga")) {
+      const renglones = de(p, "nombre").map((t) => t.texto);
+      expect(renglones).toHaveLength(2);
+      expect(renglones[0]).toMatch(/-$/);
+      expect(renglones.join("").replace("-", "")).toBe(PALABRA_LARGA);
+    }
+    for (const [caso, c] of Object.entries(casos)) {
+      if (caso.includes("palabra-larga")) continue;
+      for (const p of fotos(caso)) for (const t of textos(p)) expect(t.texto, `${caso} ${c.nombres[0]}`).not.toMatch(/\S-$/);
+    }
+  });
+
+  it("hasta diez van todas las personas, con su nombre y su personaje, en columnas", () => {
+    for (const [caso, n] of [["dos", 2], ["tres", 3], ["cinco", 5], ["ocho", 8], ["ocho-con-el-suyo", 8], ["diez-con-el-mismo", 10], ["diez-sin-saber-de-quien", 10], ["logo-y-muchos", 10]] as const) {
+      for (const p of fotos(caso)) {
+        expect(protagonistas(p).map((g) => g.nombre).sort(), caso).toEqual([...((casos[caso] as Caso).foto.filas.flatMap((x) => x.quienes ?? []).map((q) => q.nombre))].sort());
+        expect(protagonistas(p), caso).toHaveLength(n);
+        expect(de(p, "mas"), caso).toEqual([]);
+        if (n > 5) expect(new Set(de(p, "nombre").map((t) => Math.round(t.x))).size, caso).toBe(2);
+      }
+    }
+  });
+
+  it("con más de diez dice cuántas ganaron, nombra a las primeras y dice cuántas faltan", () => {
+    for (const [caso, n] of [["muchos", 24], ["veinticinco", 25]] as const) for (const p of fotos(caso)) {
+      expect(de(p, "titulo").map((t) => t.texto).join(" ")).toBe(`Ganaron ${n} personas`);
+      expect(protagonistas(p)).toHaveLength(9);
+      expect(de(p, "mas").map((t) => t.texto)).toEqual([`y ${n - 9} más`]);
+    }
+  });
+
+  it("un orden de turnos muestra los primeros ocho con su número, y cuántos faltan", () => {
+    for (const p of fotos("turnos")) {
+      expect(de(p, "numero").map((t) => t.texto)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
+      expect(de(p, "mas").map((t) => t.texto)).toEqual(["y 4 más"]);
+      expect(de(p, "titulo").map((t) => t.texto)).toEqual(["Orden de turnos"]);
+    }
+  });
+
+  it("con un premio para cada una, el suyo va con su nombre, y es el que levanta", () => {
+    for (const p of fotos("por-lugar")) {
+      const orden = textos(p).filter((t) => t.que === "nombre" || t.que === "premio").sort((a, b) => a.y - b.y || a.x - b.x).map((t) => t.texto).join(" ");
+      expect(orden).toBe("Gabriela Flores Televisor Beto Mamani Termo María José Gutiérrez Libro");
+      expect(Object.fromEntries(protagonistas(p).map((g) => [g.nombre, g.premio]))).toEqual({ "Gabriela Flores": "Televisor", "Beto Mamani": "Termo", "María José Gutiérrez": "Libro" });
+    }
+  });
+
+  it("si lo que se lleva cada una no entra escrito, va su dibujo, y no falta nadie", () => {
+    const [cuadrada] = fotos("seis-con-premio-propio");
+    if (!cuadrada) throw new Error("sin foto");
+    expect(cuadrada.piezas.filter((x) => x.tipo === "premio")).toHaveLength(6);
+    expect(protagonistas(cuadrada)).toHaveLength(6);
+  });
+
+  it("todo se lee: cada texto se distingue de su fondo", () => {
+    for (const caso of Object.keys(casos)) {
+      for (const p of fotos(caso)) {
+        for (const t of textos(p)) {
+          // El fondo es la última caja pintada antes del texto que lo tiene adentro.
+          const debajo = p.piezas.slice(0, p.piezas.indexOf(t)).filter((x) => (x.tipo === "caja" || x.tipo === "muesca") && t.x >= x.x && t.x < x.x + x.w && t.y - 4 >= x.y && t.y - 4 < x.y + x.h).at(-1);
+          if (!debajo || !("color" in debajo)) throw new Error(t.texto);
+          expect(contraste(t.color, debajo.color), `${caso}: ${t.texto}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("de noche siempre: el fondo es oscuro en todas, y ningún papelito cae sobre un texto", () => {
+    for (const caso of Object.keys(casos)) for (const p of fotos(caso)) {
+      expect([COLOR.noche, COLOR.cielo], caso).toContain((p.piezas[0] as { color: string }).color);
+      const arriba = placaDe(p).y;
+      for (const papel of p.piezas) if (papel.tipo === "papel") {
+        const r = Math.max(papel.w, papel.h) / 2;
+        for (const t of textos(p)) if (t.y < arriba) expect(papel.x + r > t.x && papel.x - r < t.x + t.ancho && papel.y + r > t.y - t.tam * 0.72 && papel.y - r < t.y, `${caso}: ${t.texto}`).toBe(false);
+      }
+    }
+  });
+});
+
+describe("el amarillo es solo de quien ganó", () => {
+  const medir = medidorDePrueba();
+  it("un orden de turnos y un Amigo secreto van en crema, y los demás en amarillo", () => {
+    for (const [caso, c] of Object.entries(casosDeResultado("es", EXTRAS))) {
+      const f = medida(c.foto), nadie = /turnos|amigo/.test(caso);
+      for (const p of [planCuadrada(medir, f, false), planVertical(medir, f)]) {
+        expect(placaDe(p).color, caso).toBe(nadie ? COLOR.crema : COLOR.oro);
+        expect(new Set(protagonistas(p).map((g) => g.tono)), caso).toEqual(new Set([nadie ? "claro" : "gana"]));
+      }
+    }
+  });
+
+  it("el público son personas de la lista que no ganaron, y nunca en amarillo", () => {
+    const f = medida((casosDeResultado("es", EXTRAS)["uno"] as Caso).foto);
+    for (const p of [planCuadrada(medir, f, true), planVertical(medir, f)]) {
+      const publico = figuras(p).filter((g) => g.tono === "publico" || g.tono === "fondo");
+      expect(publico.length).toBeGreaterThanOrEqual(6);
+      for (const g of publico) {
+        expect(f.gente).toContain(g.nombre);
+        expect(g.nombre).not.toBe("Gabriela Flores");
+        expect(g.premio).toBeUndefined();
+      }
+    }
+    // Sin la lista a mano la foto sale igual, sin público.
+    const sin = medida((casosDeResultado("es", EXTRAS)["sin-la-lista"] as Caso).foto);
+    expect(figuras(planCuadrada(medir, sin, true)).map((g) => g.nombre)).toEqual(["Gabriela Flores"]);
+  });
+});
+
+describe("un Amigo secreto no cuenta a quién le tocó quién", () => {
+  it("los nombres van por abecedario, sin número, y la foto es la misma salga como salga el reparto", () => {
+    const personas = ["Rosa Flores", "Ana Quispe", "Hugo Condori", "Beto Mamani", "Inés Mamani"];
+    const con = (ganadores: string[], lang: "es" | "en" = "es"): DatosDeFoto => fotoDeSorteo(lang, { enlace: "", ganadores, total: 5, premio: lang === "es" ? "Amigo secreto" : "Secret Santa", gente: personas });
+    const una = con(personas);
+    expect(una.filas.map((x) => x.nombre)).toEqual(["Ana Quispe", "Beto Mamani", "Hugo Condori", "Inés Mamani", "Rosa Flores"]);
+    expect(una.numeradas).toBeUndefined();
+    for (const orden of [[...personas].reverse(), [...personas.slice(2), ...personas.slice(0, 2)]]) expect(con(orden)).toEqual(una);
+    const p = planCuadrada(medidorDePrueba(), medida(una), false);
+    expect(textos(p).filter((t) => /gan[oó]|winner/i.test(t.texto))).toEqual([]);
+    expect(con(personas, "en").titulo).toBe("Secret Santa");
+  });
+});
+
+describe("lo que se lee en chiquito", () => {
+  const medir = medidorDePrueba();
+  const fotos = (lang: "es" | "en", caso: string): Plan[] => {
+    const f = medida((casosDeResultado(lang, EXTRAS)[caso] as Caso).foto);
+    return [planCuadrada(medir, f, true), planVertical(medir, f)];
+  };
+
+  it("la frase dice qué ganó, en los dos idiomas, y una marca no se toca", () => {
+    for (const [lang, caso, dice] of [
+      ["es", "uno", "Ganó una mochila"], ["en", "uno", "Won a backpack"], ["es", "premio-sin-articulo", "Ganó iPhone 17 de 256 GB"], ["en", "premio-sin-articulo", "Won iPhone 17 de 256 GB"],
+      ["es", "sin-premio", "Ganó"], ["en", "sin-premio", "Winner"], ["es", "un-equipo", "Ganó una mochila"], ["es", "empresa", "Ganó 40 dólares digitales"],
+    ] as const) for (const p of fotos(lang, caso)) expect(de(p, "titulo").map((t) => t.texto).join(" "), `${lang} ${caso}`).toBe(dice);
+  });
+
+  it("en un evento, un sorteo con muchas personas dice cuántas ganaron, sin una lista con comas, y al pie se cuentan sorteos", () => {
+    for (const [lang, rotulo, ganaron, mas] of [["es", "Ganaron", "10 personas", /^y \d+ sorteos? más$/], ["en", "Winners", "10 people", /^and \d+ more draws?$/]] as const) {
+      const largo = casosDeResultado(lang, EXTRAS)["evento-largo"]?.foto;
+      if (!largo) throw new Error("sin caso");
+      for (const p of fotos(lang, "evento-largo")) {
+        const dice = leidos(p);
+        expect(de(p, "titulo").map((t) => t.texto), lang).toContain(rotulo);
+        expect(dice, lang).toContain(ganaron);
+        expect(dice.split(" ").filter((x) => x === "Gabriela"), lang).toHaveLength(1);
+        const vistas = de(p, "premio").length, pie = de(p, "mas").map((t) => t.texto);
+        expect(pie, lang).toHaveLength(vistas < largo.filas.length ? 1 : 0);
+        for (const x of pie) expect(x, lang).toMatch(mas);
+      }
+    }
+  });
+
+  it("el sorteo de un evento hecho sin sello lleva la etiqueta adelante de su premio, en el mismo renglón", () => {
+    for (const [lang, chica] of [["es", "Sin sello"], ["en", "No seal"]] as const) {
+      for (const p of fotos(lang, "evento-largo")) {
+        const [etiqueta] = de(p, "etiqueta").filter((t) => t.texto === chica);
+        const premio = de(p, "premio").find((t) => t.texto === "Mochila");
+        if (!etiqueta || !premio) throw new Error(lang);
+        expect(Math.abs(etiqueta.y - premio.y), lang).toBeLessThan(premio.tam * 0.3);
+        expect(etiqueta.x, lang).toBeLessThan(premio.x);
+        // Arriba de todo, De prueba.
+        expect(de(p, "etiqueta").map((t) => t.texto), lang).toContain(lang === "es" ? "De prueba" : "Test");
+      }
+    }
+  });
+
+  it("un evento lleva su nombre arriba de todo y dice Ganaron en la placa, o Ganó si ganó una sola persona", () => {
+    for (const [lang, caso, rotulo] of [["es", "evento", "Ganaron"], ["en", "evento", "Winners"], ["es", "evento-de-uno", "Ganó"], ["en", "evento-de-uno", "Winner"]] as const) {
+      for (const p of fotos(lang, caso)) {
+        const titulos = de(p, "titulo").sort((a, b) => a.y - b.y);
+        expect(titulos.map((t) => t.texto), `${lang} ${caso}`).toEqual(["Meetup de diciembre", rotulo]);
+        const placa = placaDe(p);
+        expect(titulos[0]?.y, caso).toBeLessThan(placa.y);
+        expect(titulos[1]?.y, caso).toBeGreaterThan(placa.y);
+      }
+    }
+  });
+
+  it("el pie de un evento dice sorteo en singular cuando falta uno solo", () => {
+    for (const lang of ["es", "en"] as const) {
+      const f = casosDeResultado(lang, EXTRAS)["evento-largo"]?.foto;
+      expect(f?.masDeUno).toBe(lang === "es" ? "y 1 sorteo más" : "and 1 more draw");
+      expect(f?.mas).toBe(lang === "es" ? "y {n} sorteos más" : "and {n} more draws");
+    }
+  });
+
+  it("quien ganó dos veces: la cuenta va en la frase y el nombre queda limpio", () => {
+    for (const [lang, frase] of [["es", "Ganó 2 veces: Televisor y Termo"], ["en", "Won twice: Televisor and Termo"]] as const) {
+      for (const p of fotos(lang, "gano-dos-veces")) {
+        expect(de(p, "titulo").map((t) => t.texto).join(" "), lang).toBe(frase);
+        expect(leidos(p), lang).toBe("Ana Quispe");
+      }
+    }
+  });
+
+  it("uno de Prueba lo dice arriba a la derecha, con una letra que se lee en el chat, y uno que no lo es no dice nada", () => {
+    for (const [lang, dice] of [["es", "De prueba"], ["en", "Test"]] as const) for (const caso of ["prueba", "prueba-de-tres", "empresa-con-logo", "turnos-con-nombre"]) for (const p of fotos(lang, caso)) {
+      const [etiqueta] = de(p, "etiqueta");
+      expect(etiqueta?.texto, caso).toBe(dice);
+      expect(etiqueta?.tam, caso).toBeGreaterThanOrEqual(46);
+      expect(etiqueta?.x, caso).toBeGreaterThan(p.w / 2);
+    }
+    for (const p of fotos("es", "uno")) expect(de(p, "etiqueta")).toEqual([]);
+  });
+
+  it("con dólares digitales la noche es un cielo", () => {
+    for (const p of [...fotos("es", "en-usdc"), ...fotos("en", "empresa")]) expect((p.piezas[0] as { color: string }).color).toBe(COLOR.cielo);
+  });
+});
+
+describe("los personajes", () => {
+  it("la foto les guarda el lugar que de verdad ocupan", () => {
+    for (const nivel of ["grande", "chico"] as const) {
+      expect(MARCO[nivel]).toEqual({ gana: medidas(nivel, "gana"), quieta: medidas(nivel) });
+      // La cara queda debajo de lo que sostienen las manos.
+      const cara = caraDe({ tipo: "figura", nombre: "", x: 0, y: 0, celda: 1, nivel, gesto: "gana", tono: "gana" });
+      expect(cara.y).toBeGreaterThanOrEqual(LUGAR[nivel].y + LUGAR[nivel].lado - MARCO[nivel].gana.alto - 1);
+    }
+  });
+});

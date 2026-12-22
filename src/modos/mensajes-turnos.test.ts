@@ -2,9 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
 import { select } from "../protocol/select";
-import { fotoDeSorteo, mensajeDeSorteo } from "../ui/compartir";
+import { fotoDeSorteo } from "../ui/compartir";
 import { htmlDeTurnos } from "../ui/lista-de-turnos";
-import { turnMessage, turnNotice } from "./mensajes";
+import { mensajeDeSorteo, turnNotice } from "./mensajes";
 import { isTurnOrder, turnOrder } from "./turnos";
 
 /**
@@ -23,72 +23,33 @@ const ganadoresDe = (n: number): number[] => select(numero, huella, n, n);
 
 describe("el mensaje para el grupo", () => {
   const orden = ["Ana", "Beto", "Carla"];
+  const d = { ganadores: orden, total: 3, premio: "Turnos", enlace: ENLACE };
 
-  it("en español: el orden, que nadie lo eligió, y cómo verificarlo", () => {
-    expect(turnMessage("es", { orden, enlace: ENLACE })).toBe(
-      [
-        "Orden de los turnos: 1. Ana, 2. Beto, 3. Carla",
-        "Nadie eligió este orden: la lista se cerró antes de que existiera el número que lo decidió.",
-        `Si querés verificarlo, entrá acá: ${ENLACE}`,
-        "",
-        "Sorteado con Tinkazo: https://tinkazo.app",
-      ].join("\n"),
-    );
+  it("dice que es un orden de turnos y lleva el enlace abajo: ahí, y en la foto, está el orden", () => {
+    expect(mensajeDeSorteo("es", d)).toBe(`Orden de los turnos\n${ENLACE}`);
+    expect(mensajeDeSorteo("en", d)).toBe(`Turn order\n${ENLACE}`);
   });
 
-  it("en inglés", () => {
-    expect(turnMessage("en", { orden, enlace: ENLACE })).toBe(
-      [
-        "Turn order: 1. Ana, 2. Beto, 3. Carla",
-        "Nobody chose this order: the list was closed before the number that decided it existed.",
-        `If you want to verify it, open this link: ${ENLACE}`,
-        "",
-        "Drawn with Tinkazo: https://tinkazo.app",
-      ].join("\n"),
-    );
-  });
-
-  it("sin sello no promete lo que no se puede comprobar ni ofrece el enlace: dice que un orden sin sello no tiene comprobante", () => {
+  it("sin sello no hay enlace que lo muestre: el orden entero va en el mensaje, y dice que es sin sello", () => {
     // La verificación de un sorteo sin sello no lleva la cantidad de turnos y mostraría uno solo: el enlace no se ofrece.
-    expect(turnMessage("es", { orden, enlace: ENLACE, sinSello: true })).toBe(
-      ["Orden de los turnos: 1. Ana, 2. Beto, 3. Carla", "Este orden no se selló antes del sorteo, así que no se puede comprobar.", "", "Sorteado con Tinkazo: https://tinkazo.app"].join("\n"),
-    );
-    expect(turnMessage("en", { orden, enlace: ENLACE, sinSello: true })).toBe(
-      ["Turn order: 1. Ana, 2. Beto, 3. Carla", "This order was not sealed before the draw, so it can't be checked.", "", "Drawn with Tinkazo: https://tinkazo.app"].join("\n"),
-    );
-    for (const lang of ["es", "en"] as const) {
-      const m = turnMessage(lang, { orden, enlace: ENLACE, sinSello: true });
-      expect(m, lang).not.toContain(ENLACE);
-      expect(m, lang).not.toMatch(/Nadie eligió|verificarlo|Nobody chose|verify it|verificar\.html/);
-    }
-  });
-
-  it("con sello el mensaje sigue ofreciendo el enlace", () => {
-    for (const lang of ["es", "en"] as const) expect(turnMessage(lang, { orden, enlace: ENLACE }), lang).toContain(ENLACE);
+    expect(mensajeDeSorteo("es", { ...d, sinSello: true })).toBe("Orden de los turnos, sin sello: 1. Ana, 2. Beto, 3. Carla");
+    expect(mensajeDeSorteo("en", { ...d, sinSello: true })).toBe("Turn order, unsealed draw: 1. Ana, 2. Beto, 3. Carla");
   });
 
   it("sin las palabras de ganar, en los dos idiomas", () => {
-    for (const lang of ["es", "en"] as const) {
-      expect(turnMessage(lang, { orden, enlace: ENLACE }), lang).not.toMatch(PROHIBIDAS);
-      expect(turnMessage(lang, { orden, enlace: ENLACE, sinSello: true }), lang).not.toMatch(PROHIBIDAS);
-    }
+    for (const lang of ["es", "en"] as const) for (const sinSello of [false, true]) expect(mensajeDeSorteo(lang, { ...d, sinSello }), lang).not.toMatch(PROHIBIDAS);
   });
 });
 
 describe("el aviso a cada persona", () => {
-  it("«Te tocó el turno 3 de 12. Revisalo vos»", () => {
-    expect(turnNotice("es", { turn: 3, of: 12, enlace: ENLACE })).toBe(`Te tocó el turno 3 de 12. Revisalo vos: ${ENLACE}\n\nSorteado con Tinkazo: https://tinkazo.app`);
-    expect(turnNotice("en", { turn: 3, of: 12, enlace: ENLACE })).toBe(`You got turn 3 of 12. Check it yourself: ${ENLACE}\n\nDrawn with Tinkazo: https://tinkazo.app`);
+  it("su turno, entre cuántos, y el enlace abajo", () => {
+    expect(turnNotice("es", { turn: 3, of: 12, enlace: ENLACE })).toBe(`Te toca el turno 3 de 12\n${ENLACE}`);
+    expect(turnNotice("en", { turn: 3, of: 12, enlace: ENLACE })).toBe(`Your turn is 3 of 12\n${ENLACE}`);
   });
 
-  it("sin sello lo dice, no manda a revisarlo ni lleva enlace; ningún aviso usa palabras de ganar", () => {
-    const es = turnNotice("es", { turn: 1, of: 2, enlace: ENLACE, sinSello: true });
-    expect(es).toContain("Te tocó el turno 1 de 2. Este orden no se selló antes del sorteo, así que no se puede comprobar.");
-    expect(es).not.toContain("Revisalo");
-    expect(es).not.toContain(ENLACE);
-    const en = turnNotice("en", { turn: 1, of: 2, enlace: ENLACE, sinSello: true });
-    expect(en).toContain("You got turn 1 of 2. This order was not sealed before the draw, so it can't be checked.");
-    expect(en).not.toContain(ENLACE);
+  it("sin sello lo dice y no lleva enlace; ningún aviso usa palabras de ganar", () => {
+    expect(turnNotice("es", { turn: 1, of: 2, enlace: ENLACE, sinSello: true })).toBe("Te toca el turno 1 de 2, sin sello");
+    expect(turnNotice("en", { turn: 1, of: 2, enlace: ENLACE, sinSello: true })).toBe("Your turn is 1 of 2, unsealed draw");
     for (const lang of ["es", "en"] as const) {
       for (const sinSello of [false, true]) expect(turnNotice(lang, { turn: 7, of: 300, enlace: ENLACE, sinSello }), `${lang} ${sinSello}`).not.toMatch(PROHIBIDAS);
     }
@@ -115,70 +76,67 @@ describe("lo que se comparte", () => {
     return { names, ganadores, d: { enlace: ENLACE, ganadores: turnOrder(names, ganadores), total: n, premio } };
   };
 
-  it.each([2, 12, 300])("el texto, con %i turnos, dice el orden del sorteo: los mismos índices, en el mismo orden", (n) => {
+  it.each([2, 12, 300])("sin sello, con %i turnos, el mensaje trae el orden del sorteo: los mismos índices, en el mismo orden", (n) => {
     const { names, ganadores, d } = datos(n);
     expect(isTurnOrder(d.total, d.ganadores.length, d.premio)).toBe(true);
+    const esperada = ganadores.map((i, k) => `${k + 1}. ${names[i]}`).join(", ");
     for (const lang of ["es", "en"] as const) {
-      const texto = mensajeDeSorteo(lang, d);
-      const primera = texto.split("\n")[0] as string;
-      const esperada = ganadores.map((i, k) => `${k + 1}. ${names[i]}`).join(", ");
-      expect(primera, lang).toBe(String(T[lang].turnsMsgCab).replace("{orden}", esperada));
-      expect(texto, lang).not.toMatch(PROHIBIDAS);
-      expect(texto, lang).toContain(ENLACE);
+      expect(mensajeDeSorteo(lang, { ...d, sinSello: true }), lang).toBe(String(T[lang].turnsMsgSin).replace("{orden}", esperada));
+      expect(mensajeDeSorteo(lang, d), lang).toBe(`${String(T[lang].turnsMsgCab)}\n${ENLACE}`);
     }
   });
 
-  it("la foto dice «Orden de turnos», trae las personas en el orden del sorteo y cuántas son, sin «Premio»", () => {
+  it("la foto lleva el nombre del orden, las personas con su número y en el orden del sorteo, y cuántas son, sin premio", () => {
     const { names, ganadores, d } = datos(12, "Turnos de limpieza");
-    const foto = fotoDeSorteo("es", d, ENLACE);
-    expect(foto.titulo).toBe("Orden de turnos");
-    // La foto dibuja las primeras (11 con más de doce, y «N más») y deja el resto: acá llegan todas, en el orden del sorteo.
-    expect(foto.personas).toEqual(ganadores.map((i) => names[i]));
-    expect(foto.lineas).toEqual(["Turnos de limpieza", "12 personas, turnos del 1 al 12"]);
+    const foto = fotoDeSorteo("es", d);
+    // El nombre ya empieza con Turnos. Uno que es solo esa palabra dice Orden de turnos.
+    expect(foto.titulo).toBe("Turnos de limpieza");
+    expect(fotoDeSorteo("es", { ...d, premio: "Turnos" }).titulo).toBe("Orden de turnos");
+    // La foto dibuja las primeras y dice cuántas faltan: acá llegan todas, en el orden del sorteo.
+    expect(foto.filas.map((x) => x.nombre)).toEqual(ganadores.map((i) => names[i]));
+    expect(foto.numeradas).toBe(true);
+    expect(foto.entre).toBe("12 personas");
+    expect(foto.premio).toBeUndefined();
     expect(JSON.stringify(foto)).not.toMatch(PROHIBIDAS);
-    const en = fotoDeSorteo("en", { ...d, premio: "Turns" }, ENLACE);
+    const en = fotoDeSorteo("en", { ...d, premio: "Turns" });
     expect(en.titulo).toBe("Turn order");
-    expect(en.lineas).toEqual(["12 people, turns 1 to 12"]);
+    expect(en.entre).toBe("12 people");
     expect(JSON.stringify(en)).not.toMatch(PROHIBIDAS);
   });
 
-  it("la foto de un orden repartido dice las personas y los turnos, como las bases", () => {
+  it("la foto de un orden repartido tiene un renglón por turno y cuenta personas", () => {
     const d = { enlace: ENLACE, ganadores: ["Ana", "Beto", "Ana", "Carla", "Ana"], total: 5, personas: 3, premio: "Turnos" };
-    expect(fotoDeSorteo("es", d, ENLACE).lineas).toEqual(["3 personas, 5 turnos, turnos del 1 al 5"]);
-    expect(fotoDeSorteo("en", d, ENLACE).lineas).toEqual(["3 people, 5 turns, turns 1 to 5"]);
-    // Una persona por turno: la línea de siempre.
-    expect(fotoDeSorteo("es", { ...d, personas: 5 }, ENLACE).lineas).toEqual(["5 personas, turnos del 1 al 5"]);
+    expect(fotoDeSorteo("es", d).filas.map((x) => x.nombre)).toEqual(d.ganadores);
+    expect(fotoDeSorteo("es", d).entre).toBe("3 personas");
+    expect(fotoDeSorteo("en", d).entre).toBe("3 people");
   });
 
-  it("un orden sin sello se comparte sin enlace: el mensaje dice que no tiene comprobante y la foto no lleva QR", () => {
+  it("un orden sin sello se comparte sin enlace: el mensaje lo dice y la foto lleva la etiqueta", () => {
     const { d } = datos(12);
     for (const lang of ["es", "en"] as const) {
       const sin = mensajeDeSorteo(lang, { ...d, sinSello: true });
       expect(sin, lang).not.toContain(ENLACE);
-      expect(sin, lang).toContain(String(T[lang].turnsSinComprobante));
+      expect(sin, lang).toMatch(/, sin sello: 1\. |, unsealed draw: 1\. /);
       expect(sin, lang).not.toMatch(PROHIBIDAS);
-      const foto = fotoDeSorteo(lang, { ...d, sinSello: true }, ENLACE);
-      expect(foto.enlace, lang).toBe("");
-      expect(foto.sinQr, lang).toBe(String(T[lang].turnsSinComprobante));
-      // Con sello, todo como siempre: el enlace va en el mensaje y en la foto.
-      expect(fotoDeSorteo(lang, d, ENLACE).enlace, lang).toBe(ENLACE);
+      expect(fotoDeSorteo(lang, { ...d, sinSello: true }).etiqueta, lang).toBe(T[lang].fotoSinSello);
+      // Con sello, todo como siempre.
+      expect(fotoDeSorteo(lang, d), lang).not.toHaveProperty("etiqueta");
       expect(mensajeDeSorteo(lang, d), lang).toContain(ENLACE);
     }
   });
 
   it("un sorteo común sin sello sigue ofreciendo su enlace: solo el orden de turnos no tiene comprobante", () => {
     const comun = { enlace: ENLACE, ganadores: ["Ana"], total: 12, premio: "Termo", sinSello: true };
-    expect(fotoDeSorteo("es", comun, ENLACE).enlace).toBe(ENLACE);
     expect(mensajeDeSorteo("es", comun)).toContain(ENLACE);
   });
 
   it("3 poleras entre 3 personas se sigue compartiendo como siempre: quién ganó, el premio y «Entre 3 personas»", () => {
     const { d } = datos(3, "3 poleras");
     expect(isTurnOrder(d.total, d.ganadores.length, d.premio)).toBe(false);
-    expect(mensajeDeSorteo("es", d)).toContain("Sorteo de 3 poleras: ganaron");
-    const foto = fotoDeSorteo("es", d, ENLACE);
+    expect(mensajeDeSorteo("es", d)).toMatch(/^Ganaron /);
+    const foto = fotoDeSorteo("es", d);
     expect(foto.titulo).toBe("Ganaron");
-    expect(foto.lineas[0]).toContain("3 poleras");
+    expect(foto.premio).toBe("3 poleras");
   });
 });
 

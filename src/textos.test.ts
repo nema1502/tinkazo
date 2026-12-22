@@ -91,17 +91,17 @@ describe("la página de verificación trae las claves de turnos y de participaci
     // La lista de turnos y su copia (lista-de-turnos.ts), el encabezado y «El orden recomputado» (verify.ts).
     const usa = ["turnsWord", "turnsResultTitle", "turnsCopy", "copied", "vCheckOrden"];
     // El mensaje para el grupo, con y sin sello (modos/mensajes.ts, por compartir.ts).
-    usa.push("turnsMsgCab", "turnsPie", "cmpVerificarUno", "cmpPie", "redSinSelloEtiqueta", "cmpVerSinSello");
-    // Y el de un orden sin sello, que no ofrece enlace (modos/mensajes.ts).
-    usa.push("turnsSinComprobante");
+    usa.push("turnsMsgCab", "turnsMsgSin", "msgGano", "msgGanaron", "msgSinSello", "msgPrueba", "redSinSelloEtiqueta");
+    // La pantalla de compartir (pantalla-compartir.ts).
+    usa.push("cmpSorteo", "cmpMandar", "cmpCopiarEnlace", "cmpHistoria", "cmpBajarFoto", "cmpPega", "cmpAdjunta", "cmpVeLista", "cmpVeListaUno", "cmpBajada", "tellWhatsapp", "salaCerrar");
     // La foto del orden (compartir.ts).
-    usa.push("turnsOption", "turnsFotoLinea", "turnsFotoLineaPart", "cmpFotoAlt");
+    usa.push("turnsOption", "evPersonas", "cmpFotoAlt");
     // La lista con participaciones: la cuenta de arriba y cuántas tiene cada persona (verify.ts).
     usa.push("kEntries", "vCuentaPart", "vEntriesDe");
-    // El mensaje para el grupo de un reparto: la cabeza dice las dos cuentas (compartir.ts).
-    usa.push("cmpCabPremioUnoPart", "cmpCabPremioVariosPart", "cmpCabUnoPart", "cmpCabVariosPart");
-    // La foto de un reparto: también dice las dos cuentas (compartir.ts).
-    usa.push("fotoEntreUnoPart", "fotoEntreVariosPart");
+    // El mensaje para el grupo de un reparto: quien salió más de una vez va con su cuenta (repeated-names.ts).
+    usa.push("repetidoVeces");
+    // La foto: quién ganó, qué se lleva, entre cuántos y sus etiquetas (compartir.ts).
+    usa.push("imgGano", "imgGanaron", "fotoGanaron", "fotoGanoPremio", "fotoParaCadaUno", "fotoEntre", "fotoPrueba", "fotoSinSello", "fotoMas");
     const faltan = usa.filter((k) => !trae.has(k));
     expect(faltan, `verificar.html se arma sin claves de turnos o de participaciones: ${faltan.join(", ")}`).toEqual([]);
     // La ayuda de la opción es de la herramienta: si esta imitación arrastrara el diccionario entero, no probaría nada.

@@ -299,6 +299,7 @@ function usosProhibidos(texto: string, celular = false): string[] {
 function archivosVigilados(): string[] {
   return [...new Set([
     ...archivosTs(join(SRC, "ui")),
+    ...archivosTs(join(SRC, "foto")),
     ...archivosTs(join(SRC, "stellar")),
     ...archivosTs(join(SRC, "sala")),
     ...archivosTs(join(SRC, "equipos")),

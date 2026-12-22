@@ -18,7 +18,6 @@ import { cuadroEsDeEquipos, esListaDeEquipos, ponerEtiquetas } from "../equipos/
  * personas, las etiquetas viejas siguen en memoria y los textos tienen que seguir hablando de personas.
  */
 
-const ENLACE = "https://tinkazo.app/c/abc";
 const CONDORES = "GAAA1111111111111111111111111111111111111111111111111111111111";
 const VICUNAS = "GBBB2222222222222222222222222222222222222222222222222222222222";
 
@@ -116,11 +115,6 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
     expect(T.en.sumadosALaQueQuedo(3, true)).toMatch(/^Added 3 teams to those still on the list\./);
   });
 
-  it("el mensaje para quien salió dice entre cuántas personas, en los dos idiomas", () => {
-    expect(T.es.tellBody("Ana", "", 12, ENLACE, false)).toContain("entre 12 personas");
-    expect(T.en.tellBody("Ana", "", 12, ENLACE, false)).toContain("drawn from 12 people");
-  });
-
   it("el resumen del sello cuenta personas, en los dos idiomas", () => {
     expect(T.es.sellarResumen(18, 1, "Termo")).toContain("18 personas, 1 ganador");
     expect(T.en.sellarResumen(18, 1, "Termo")).toContain("18 people, 1 winner");
@@ -192,14 +186,6 @@ describe("los textos de la lista cuando el cuadro tiene la lista de los equipos 
     expect(T.en.againFew(1)).toBe("Only one team is left without a prize: for another draw, tap Change list under More.");
   });
 
-  it("el mensaje para quien salió dice entre cuántos equipos, en los dos idiomas", () => {
-    conEquipos();
-    expect(T.es.tellBody("Los Cóndores", "", 12, ENLACE, false)).toContain("entre 12 equipos");
-    expect(T.es.tellBody("Los Cóndores", "", 12, ENLACE, false)).not.toContain("personas");
-    expect(T.en.tellBody("Los Cóndores", "", 12, ENLACE, false)).toContain("drawn from 12 teams");
-    expect(T.en.tellBody("Los Cóndores", "", 12, ENLACE, false)).not.toContain("people");
-  });
-
   it("el resumen del sello cuenta equipos, en los dos idiomas", () => {
     conEquipos();
     expect(T.es.sellarResumen(18, 1, "Termo")).toContain("18 equipos, 1 ganador");
@@ -244,7 +230,6 @@ describe("la palabra sigue a la lista del cuadro y no a las etiquetas que quedar
   const textos = (l: "es" | "en"): string[] => [
     T[l].againLeft(3),
     T[l].againFew(1),
-    T[l].tellBody("Ana", "", 12, ENLACE, false),
     T[l].sellarResumen(12, 1, "Termo"),
     String(T[l].sigLista),
     String(T[l].loginParaSellar),

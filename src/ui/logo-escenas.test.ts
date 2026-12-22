@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ESCENAS, LOGO_EN_FOTO, marcado } from "./logo-escenas";
+import { medidorDePrueba } from "../foto/letra-de-prueba";
+import { type Foto, planCuadrada, planVertical } from "../foto/resultado";
+import { ESCENAS, marcado } from "./logo-escenas";
 import { DE_VISTA, LOGO_EN_TARJETA, LUGARES, PISO_EN_TARJETA } from "../logo-lugares";
 
 /**
@@ -78,15 +80,19 @@ describe("las escenas de la muestra son las pantallas de verdad", () => {
     expect(d.querySelector(".lupa")).toBeNull();
   });
 
-  it("la foto: la de foto.ts, con el hueco del logo donde foto.ts lo dibuja", () => {
-    const foto = fuente("src/ui/foto.ts");
-    expect(foto).toContain("const LOGO_ALTO = 124;");
-    expect(foto).toContain("const LOGO_Y = 34;");
-    expect(foto).toContain("calcomania(c, M, y, w, h,");
-    expect(LOGO_EN_FOTO).toMatchObject({ x: 84, y: 34, h: 124, w: LUGARES.foto.ancho });
+  it("las fotos: la cuadrada y la vertical de foto.ts, con el hueco del logo donde cada una lo dibuja", () => {
     const d = dom("foto");
-    expect(d.querySelectorAll(".foto-c")).toHaveLength(2);
-    expect(d.querySelectorAll('.lg-foto .lg[data-lugar="foto"]')).toHaveLength(2);
+    expect([...d.querySelectorAll<HTMLElement>(".foto-c")].map((c) => c.dataset.forma)).toEqual(["cuadrada", "vertical"]);
+    expect([...d.querySelectorAll<HTMLElement>(".lg-foto .lg")].map((e) => e.dataset.lugar)).toEqual(["foto", "historia"]);
+    const f: Foto = { titulo: "Ganó", filas: [{ nombre: "Ana Quispe", breves: [] }], mas: "", fecha: "16 dic 2026", entre: "entre 60 personas", logo: 1.74 };
+    const [cuadrada, vertical] = [...d.querySelectorAll<HTMLElement>(".foto-caja")];
+    for (const [caja, plan] of [[cuadrada, planCuadrada(medidorDePrueba(), f, true)], [vertical, planVertical(medidorDePrueba(), f)]] as const) {
+      const k = Number.parseFloat(caja!.style.width) / plan.w, hueco = caja!.querySelector<HTMLElement>(".lg-foto")!;
+      const logo = plan.piezas.find((p) => p.tipo === "logo")!;
+      expect(Number.parseFloat(caja!.style.height) / plan.h).toBeCloseTo(k, 5);
+      expect(Number.parseFloat(hueco.style.left) / k).toBeCloseTo(logo.x, 5);
+      expect(Number.parseFloat(hueco.style.top) / k).toBeCloseTo(logo.y, 5);
+    }
   });
 
   it("el celular de quien mira: la página de comprobar con su franja, y nada que esa página todavía no muestre", () => {
