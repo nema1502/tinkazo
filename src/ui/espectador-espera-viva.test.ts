@@ -64,6 +64,7 @@ import { setSoloMirar } from "../solo-mirar";
 import { T } from "../i18n";
 import { abrirEspectador, type DatosEspectador } from "./espectador";
 import { cargarEsperaViva } from "./espera-viva/index";
+import { lugarDe, momentoDe, rutaDe } from "./espera-viva/micro/ruta";
 
 const R = 1_000_000;
 const LOS_TRES_PUNTOS = `<span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span>`;
@@ -133,5 +134,22 @@ describe("la espera del celular de quien mira", () => {
     expect(enLaLinea?.dataset.fase).toBe("casi");
     expect(enLaLinea?.querySelector(".ea-llama")).not.toBeNull();
     expect(sigue().querySelector(".cortina-puntos")).toBeNull();
+  });
+
+  it("con el micro en el enlace hace el mismo viaje que la sala, con la lista que ya trae", async () => {
+    history.replaceState(null, "", "/?lang=es");
+    h.fetchRound.mockReturnValue(new Promise(() => undefined));
+    abrirEspectador({ ...datos(), a: "micro" }, "es", { desfase: async () => 0, irA: vi.fn(), azar: () => 0, leer: (() => new Promise(() => undefined)) as never });
+    await cargarEsperaViva();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reloj().innerHTML).toBe(T.es.espMomento);
+    expect(document.querySelector(".mi")?.nextElementSibling).toBe(capa());
+    // La misma ronda y los mismos segundos, el mismo lugar.
+    const lugar = [...document.querySelectorAll<HTMLElement>(".mi-lugar")].at(-1)?.dataset.lugar;
+    const faltan = Number(reloj().dataset.faltan);
+    expect([faltan - 1, faltan].map((s) => lugarDe(rutaDe(R), momentoDe(s).tramo))).toContain(lugar);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(sigue().querySelector(".cortina-t")?.textContent).toBe(T.es.cortinaNumero);
+    expect(document.querySelector(".mi")).not.toBeNull();
   });
 });

@@ -161,16 +161,23 @@ describe("la portada en portugués", () => {
 
   it("si termina de bajar con la herramienta ya abierta, no toca nada", async () => {
     let llega = (): void => undefined;
+    let termino = (): void => undefined;
     const espera = new Promise<void>((r) => (llega = r));
+    const bajo = new Promise<void>((r) => (termino = r));
     vi.doMock("./pt", async (original) => {
       await espera;
-      return original();
+      const textos = await original();
+      termino();
+      return textos;
     });
     const { avisos } = await abrirLaPagina({ navegador: "pt-BR" });
     expect(el("l-btn").textContent).toBe("pt");
     document.body.dataset.vista = "app";
     await vi.waitFor(() => expect(dice()).toEqual(EN_ES));
     llega();
+    // `dynamicImportSettled` no espera a una pieza de mentira. Si la prueba termina antes de que baje, lo que baja tarde le queda
+    // puesto a la prueba que sigue.
+    await bajo;
     await vi.dynamicImportSettled();
     expect(dice()).toEqual(EN_ES);
     expect(avisos).toHaveBeenCalledTimes(1);

@@ -138,3 +138,23 @@ describe("la versión que trae el enlace del celular", () => {
     expect(esperaElegida("", conMomentos)).toBe(ESPERA_DE_MOMENTOS);
   });
 });
+
+describe("la pantalla del mundo", () => {
+  it("con ?mundo=1 va el viaje en micro, antes que lo de la herramienta por momentos", () => {
+    expect(esperaElegida("?mundo=1", conMomentos)).toBe("micro");
+    expect(esperaElegida("?mundo=0", conMomentos)).toBe(ESPERA_DE_MOMENTOS);
+    expect(esperaElegida("", sinMomentos)).toBeNull();
+  });
+
+  it("también con lo que su bandera dejó en la pestaña, y ?espera= sigue mandando", () => {
+    sessionStorage.setItem("tinkazo.mundo", "1");
+    expect(esperaElegida("", sinMomentos)).toBe("micro");
+    expect(esperaElegida("?mundo=0", sinMomentos)).toBeNull();
+    expect(esperaElegida("?mundo=1&espera=no", sinMomentos)).toBeNull();
+  });
+
+  it("leerla no la recuerda: eso es de su bandera", () => {
+    esperaElegida("?mundo=1", sinMomentos);
+    expect(sessionStorage.length).toBe(0);
+  });
+});

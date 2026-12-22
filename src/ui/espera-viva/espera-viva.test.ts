@@ -70,8 +70,8 @@ describe("sin una versión elegida, la espera de siempre", () => {
   });
 });
 
-/** Las versiones de la primera tanda. El viaje al juego tiene sus propias pruebas (`viaje/viaje.test.ts`). */
-const DE_LA_PRIMERA_TANDA = VERSIONES_DE_ESPERA.filter((v) => v !== "viaje");
+/** Las versiones de la primera tanda. El viaje al juego y el viaje en micro tienen sus propias pruebas. */
+const DE_LA_PRIMERA_TANDA = VERSIONES_DE_ESPERA.filter((v) => v !== "viaje" && v !== "micro");
 
 describe("el viaje al juego", () => {
   it("nunca lleva el aguayo ni el brillo de la primera tanda", async () => {

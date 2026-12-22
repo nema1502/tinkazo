@@ -91,7 +91,7 @@ const VERSION = 1;
  * Las versiones de la espera que el enlace sabe llevar: las mismas de `VERSIONES_DE_ESPERA` (una prueba lo exige). Están
  * acá para no importar la elección. Una que no está se ignora y el enlace se abre igual.
  */
-export const VERSIONES_DEL_ENLACE: readonly string[] = ["tejido", "llama", "senal", "viaje"];
+export const VERSIONES_DEL_ENLACE: readonly string[] = ["tejido", "llama", "senal", "viaje", "micro"];
 
 /**
  * La versión de los enlaces que el celular tiene que mostrar del último lugar al primero, como la sala (issue #630): varios

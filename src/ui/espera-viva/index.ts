@@ -17,6 +17,7 @@
  */
 
 import { esperaElegida, type VersionDeEspera } from "./eleccion";
+import type { DatosDelMicro, Viaje as ViajeEnMicro } from "./micro/index";
 
 export { esperaElegida, fijarVersionDelEnlace, type VersionDeEspera } from "./eleccion";
 
@@ -37,6 +38,15 @@ let cargando: Promise<void> | null = null;
 /** El viaje al juego (`?espera=viaje`) se baja aparte, en su propio trozo, y solo cuando es la versión elegida. */
 let viaje: Viaje | null = null;
 let cargandoViaje: Promise<void> | null = null;
+/**
+ * El viaje en micro (`?espera=micro`, #773) también se baja aparte. No va adentro de la frase como las otras: es un fondo a
+ * pantalla completa, detrás de la capa de la espera (`vestirEspera`). La frase, los tres puntos y el botón quedan los de siempre.
+ */
+let micro: typeof import("./micro/index") | null = null;
+let cargandoMicro: Promise<void> | null = null;
+/** El viaje de cada capa abierta, y lo último que se supo de cuánto falta. */
+const viajes = new Map<HTMLElement, ViajeEnMicro>();
+const faltaEn = new WeakMap<HTMLElement, number>();
 /** Cuántas bajadas fallaron. La espera se repinta cada cuarto de segundo: sin tope, sin red, pediría cuatro por segundo. */
 let fallidas = 0;
 /** Hasta cuántas veces se prueba por página. Después, la espera de siempre hasta que se vuelva a abrir la página. */
@@ -56,7 +66,7 @@ const versionQueSeVe = (): VersionDeEspera | null => {
 };
 
 /** Si los dibujos ya llegaron. */
-export const esperaVivaLista = (): boolean => (esperaElegida() === "viaje" ? viaje !== null : dibujos !== null);
+export const esperaVivaLista = (): boolean => llego(esperaElegida());
 
 /** Lo que pide el viaje a quien lo pinta: los segundos que faltan, la ronda sellada y el juego que de verdad se juega. */
 export interface DatosDelViaje {
@@ -80,14 +90,26 @@ function cargarViaje(): Promise<void> {
   return cargandoViaje;
 }
 
+/** Baja el micro, una sola vez por página: si no baja, la espera es la de siempre y no se insiste en pleno sorteo. */
+function cargarMicro(): Promise<void> {
+  cargandoMicro ??= import("./micro/index")
+    .then((m) => {
+      micro = m;
+      m.adelantar();
+    })
+    .catch(() => undefined);
+  return cargandoMicro;
+}
+
 /** Si lo de esta versión ya llegó. */
-const llego = (version: VersionDeEspera): boolean => (version === "viaje" ? viaje !== null : dibujos !== null);
+const llego = (version: VersionDeEspera | null): boolean => (version === "micro" ? micro !== null : version === "viaje" ? viaje !== null : dibujos !== null);
 
 /**
  * Baja los dibujos y su hoja de estilos, una vez. Si la bajada falla, la llamada siguiente vuelve a probar, hasta
  * `INTENTOS_DE_LA_ESPERA` veces por página.
  */
 export function cargarEsperaViva(): Promise<void> {
+  if (esperaElegida() === "micro") return cargarMicro();
   if (esperaElegida() === "viaje") return cargarViaje();
   if (dibujos) return Promise.resolve();
   if (!cargando && fallidas >= INTENTOS_DE_LA_ESPERA) return Promise.resolve();
@@ -109,6 +131,7 @@ export function cargarEsperaViva(): Promise<void> {
  */
 export function precargarEsperaViva(): Promise<void> {
   const version = versionQueSeVe();
+  if (version === "micro") return cargarMicro();
   if (version === "viaje") return cargarViaje();
   return version ? cargarEsperaViva() : Promise.resolve();
 }
@@ -144,7 +167,7 @@ const animacionHtml = (d: Dibujos, version: VersionDeEspera, fase: FaseDeEspera,
  */
 export function puntosDeEspera(juego?: string): string {
   const version = versionQueSeVe();
-  if (!version) return PUNTOS_DE_SIEMPRE;
+  if (!version || version === "micro") return PUNTOS_DE_SIEMPRE;
   if (version === "viaje") {
     if (viaje) return viaje.lineaDelViaje(juego ?? "wheel");
     void cargarViaje();
@@ -175,6 +198,15 @@ function crearAnimacion(d: Dibujos, version: VersionDeEspera, fase: FaseDeEspera
  */
 export function pintarEspera(caja: HTMLElement, texto: string, clave: "espMomento" | "cortinaNumero", lugar: "boton" | "reloj", datos?: DatosDelViaje): boolean {
   const elegida = versionQueSeVe();
+  // Con el micro la frase va sola, como siempre: lo que se mueve está detrás de la capa.
+  if (elegida === "micro") {
+    const capa = lugar === "reloj" && datos ? caja.closest<HTMLElement>(".espera") : null;
+    if (capa && datos) {
+      faltaEn.set(capa, datos.s);
+      viajes.get(capa)?.faltan(datos.s);
+    }
+    return false;
+  }
   // El viaje va por su lado, antes de los dibujos de las otras tres.
   if (elegida === "viaje") {
     if (viaje) return viaje.pintarViaje(caja, texto, clave === "cortinaNumero" ? "casi" : "momento", lugar, datos);
@@ -207,4 +239,36 @@ export function pintarEspera(caja: HTMLElement, texto: string, clave: "espMoment
   if (lugar === "boton") caja.replaceChildren(anim, span);
   else caja.replaceChildren(span, anim);
   return true;
+}
+
+/** Las capas cuyo micro todavía está bajando. */
+const esperanSuMicro = new Set<HTMLElement>();
+
+/**
+ * Pone el viaje en micro detrás de la capa de la espera, si es la versión elegida. Si todavía está bajando, entra cuando
+ * llega y la espera sigue abierta. Si el juego ya salió, no entra: nada aparece encima de lo que la sala está mirando.
+ * `datos` se pide recién ahí. Con cualquier otra versión no hace nada.
+ */
+export function vestirEspera(capa: HTMLElement, datos: () => DatosDelMicro): void {
+  if (versionQueSeVe() !== "micro") return;
+  const montar = (): void => {
+    if (!micro || !capa.isConnected || viajes.has(capa)) return;
+    for (const vieja of [...viajes.keys()]) if (!vieja.isConnected) viajes.delete(vieja);
+    const viajeDeLaCapa = micro.montarViaje(capa, datos());
+    viajes.set(capa, viajeDeLaCapa);
+    const falta = faltaEn.get(capa);
+    if (falta !== undefined) viajeDeLaCapa.faltan(falta);
+  };
+  if (micro) return montar();
+  esperanSuMicro.add(capa);
+  void cargarMicro().then(() => {
+    if (esperanSuMicro.delete(capa)) montar();
+  });
+}
+
+/** Sale el juego: el micro se va del cuadro, encima de la tarjeta que ya está puesta. Sin un viaje abierto no hace nada. */
+export function llegarAlJuego(): void {
+  esperanSuMicro.clear();
+  for (const v of viajes.values()) v.llegar();
+  viajes.clear();
 }
