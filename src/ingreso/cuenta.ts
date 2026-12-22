@@ -23,6 +23,8 @@ export interface DatosDeTuCuenta {
   /** Quién está adentro (la clave de su sesión) y en qué red: para decir si tiene otra cuenta de antes sin unir (`por-unir.ts`). */
   persona?: string;
   red?: string;
+  /** false: este armado no tiene la cuenta de los dólares, y la línea que la abre no va (prometería una ventana que no hay). */
+  conDolares?: boolean;
 }
 
 export function abrirTuCuenta(d: DatosDeTuCuenta): void {
@@ -106,7 +108,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     hacerDeLaTecla("abrir-proveedor");
   });
   dolares.append(seguir);
-  dlg.cuerpo.append(dolares);
+  if (d.conDolares !== false) dlg.cuerpo.append(dolares);
   // Otra cuenta de antes sin unir: una línea con el botón que la abre. Tu cuenta se cierra antes de abrirla.
   if (d.persona && d.red) pintarPorUnir({ red: d.red, persona: d.persona, idioma, dentroDe: dlg.cuerpo, alAbrir: cerrarParaCambiar });
   void import("../ui/llave-sello")

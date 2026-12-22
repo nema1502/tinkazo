@@ -532,6 +532,62 @@ describe("Mis sorteos en el segundo aparato (#792)", () => {
     const { buscandoLoDe } = await import("./las-de-antes");
     expect(buscandoLoDe(TK)).toBe(false);
   });
+
+  it("si la respuesta llega y algo falla al anotarla, tampoco: la lectura terminó y Mis sorteos se vuelve a pintar", async () => {
+    // Una respuesta con una parte que no es lo que tenía que ser: lo que sigue a leerla lanza.
+    (h.estado as { antes: unknown }).antes = { cuentas: 5, porUnir: false };
+    const p = puente();
+    await entrar(p);
+    expect(h.lecturas).toBeGreaterThan(0);
+    const { buscandoLoDe } = await import("./las-de-antes");
+    expect(buscandoLoDe(TK)).toBe(false);
+    expect(h.historia).toHaveBeenCalledWith(TK);
+  });
+
+  it("si empezó un sorteo mientras se leía, deja de decir que los busca sin pintar nada en ese momento, y la lectura siguiente los trae", async () => {
+    h.estado.llaves = [C];
+    let soltar: () => void = () => undefined;
+    h.estadoTarda = new Promise<void>((r) => (soltar = r));
+    const p = puente();
+    await entrar(p);
+    const { buscandoLoDe } = await import("./las-de-antes");
+    expect(buscandoLoDe(TK)).toBe(true);
+    tecla.anotarSelloEnCurso(true);
+    soltar();
+    await calma();
+    expect(buscandoLoDe(TK)).toBe(false);
+    expect(h.historia).not.toHaveBeenCalled();
+    tecla.anotarSelloEnCurso(false);
+    await e.releer(p, true);
+    await calma();
+    expect(h.historia).toHaveBeenCalledWith(TK);
+  });
+});
+
+describe("celular o compu, antes de mirar el aparato", () => {
+  it("la tecla dice lo mismo que la pantalla que abre, también en una iPad que se presenta como una Mac", async () => {
+    const { tipoDeAparato } = await vi.importActual<typeof import("../llave/dispositivo")>("../llave/dispositivo");
+    const nav = globalThis.navigator as unknown as Record<string, unknown>;
+    const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+    try {
+      for (const [ua, toques, es] of [
+        [MAC, 5, "celular"],
+        [MAC, 0, "compu"],
+        ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", 5, "celular"],
+        ["Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36", 5, "celular"],
+        // Una compu con pantalla táctil sigue siendo una compu.
+        ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36", 10, "compu"],
+      ] as const) {
+        Object.defineProperty(nav, "userAgent", { value: ua, configurable: true });
+        Object.defineProperty(nav, "maxTouchPoints", { value: toques, configurable: true });
+        expect(tecla.tipoDelAparato(), ua).toBe(es);
+        expect(tipoDeAparato(ua, toques), ua).toBe(es);
+      }
+    } finally {
+      delete nav.userAgent;
+      delete nav.maxTouchPoints;
+    }
+  });
 });
 
 describe("lo que se lee con la página quieta", () => {

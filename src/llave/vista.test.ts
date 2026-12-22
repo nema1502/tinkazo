@@ -96,7 +96,7 @@ describe("la vista de cada pantalla", () => {
     }
     expect(vistaDe({ p: "fallo", fallo: "F1", repetido: true }, "es", "compu").medio).toBeNull();
     // Las pantallas que siguen lo dicen, también la de Google, y que si la llave estaba se usa esa misma.
-    expect(vistaDe({ p: "P0", rehacer: true }, "es", "compu")).toMatchObject({ titulo: "Prepará esta compu otra vez", lineas: ["Aceptá el aviso y poné tu PIN. Si tu llave ya está acá, usamos esa misma."] });
+    expect(vistaDe({ p: "P0", rehacer: true }, "es", "compu")).toMatchObject({ titulo: "Prepará esta compu otra vez", lineas: ["Aceptá el aviso con tu PIN, tu huella o tu cara. Si tu llave ya está acá, usamos esa misma."] });
     expect(vistaDe({ p: "P0a", proposito: "crear", rehacer: true }, "en", "celular")).toMatchObject({ titulo: "Set up this phone again", google: "crear" });
   });
 
@@ -173,8 +173,8 @@ describe("la vista de cada pantalla", () => {
 
   it("con una llave en otro aparato, P0 lo dice con las palabras de cada uno, y el botón sigue siendo el mismo (#792)", () => {
     for (const otra of ["compu", "celular", "varios"] as const) {
-      expect(vistaDe({ p: "P0", otra }, "es", "compu")).toMatchObject({ titulo: "Prepará también esta compu", lineas: ["Aceptá el aviso y poné tu PIN. Si tu llave ya está acá, usamos esa misma."], principal: { accion: "preparar", texto: "Preparar esta compu" }, secundario: { texto: "Ahora no" } });
-      expect(vistaDe({ p: "P0", otra }, "en", "compu")).toMatchObject({ titulo: "Set up this computer too", lineas: ["Accept the prompt. If your key is already here, we use it."] });
+      expect(vistaDe({ p: "P0", otra }, "es", "compu")).toMatchObject({ titulo: "Prepará también esta compu", lineas: ["Aceptá el aviso con tu PIN, tu huella o tu cara. Si tu llave ya está acá, usamos esa misma."], principal: { accion: "preparar", texto: "Preparar esta compu" }, secundario: { texto: "Ahora no" } });
+      expect(vistaDe({ p: "P0", otra }, "en", "compu")).toMatchObject({ titulo: "Set up this computer too", lineas: ["Accept the prompt with your PIN, fingerprint or face. If your key is already here, we use it."] });
       expect(vistaDe({ p: "P0", otra }, "es", "celular").titulo).toBe("Prepará también este celular");
       expect(vistaDe({ p: "P0", otra }, "en", "celular").titulo).toBe("Set up this phone too");
       // La pantalla de Google, antes de Preparar, dice para qué es. Al confirmar otra vez, lo mismo.

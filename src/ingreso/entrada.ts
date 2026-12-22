@@ -241,6 +241,16 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   if (perdida || (!perdidaDicha.has(persona) && llavePerdidaEnEsteAparato(red, persona, Date.now(), almacen()))) void decirLaPerdidaAlAbrir(p, red, persona);
 }
 
+/**
+ * La lectura terminó y Mis sorteos todavía dice que los busca: algo falló al anotar la respuesta, o empezó un sorteo en el medio. Deja de
+ * decirlo. En el momento del sorteo no se pinta nada: la lectura de la lista siguiente los trae.
+ */
+function dejarDeBuscar(p: PuenteDelSitio, persona: string): void {
+  if (p.persona() !== persona || !buscandoLoDe(persona)) return;
+  anotarSinRespuesta(persona);
+  if (!enElMomento()) pintarMisSorteos(p, persona);
+}
+
 /** Vuelve a pintar Mis sorteos de `persona`, que le pregunta a la cadena si se supo de otra cuenta suya. Nunca lanza. */
 function pintarMisSorteos(p: PuenteDelSitio, persona: string): void {
   void import("../ui/history").then((h) => p.persona() === persona && h.renderHistory(persona)).catch(() => undefined);
@@ -302,6 +312,7 @@ export function releer(p: PuenteDelSitio, ya = false, otraVez = false): Promise<
     .catch(() => undefined)
     .finally(() => {
       if (leyendo === lectura) leyendo = null;
+      dejarDeBuscar(p, persona);
     });
   leyendo = lectura;
   return lectura;

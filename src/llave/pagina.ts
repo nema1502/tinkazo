@@ -1068,12 +1068,19 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     const rehacer = f === "F1" && inicial.p === "fallo" && inicial.repetido && ctx.clienteDeGoogle !== null && cuentaDeEsteAparato() !== null;
     /** Los topes de preparar, releídos con esta pantalla a la vista. null mientras no se sepan. */
     let topes: Topes | null = null;
+    /** Lo mismo: la llave de este aparato quedó marcada perdida desde otro. */
+    let perdida = false;
     const m = abrir(inicial.p === "fallo" && extra.regalo ? { ...inicial, regalo: "listo" } : rehacer ? ({ ...inicial, rehacer: true } as Pantalla) : inicial, acciones, (a, _ev, m) => {
       if (accionDeFallo(a, m, acciones)) return;
       if (a === "rehacer") {
         // Si por ahora no puede preparar otra, lo dice acá, antes de pedirle Google y su PIN.
         if (topes && !topes.puedeCrear) m.pintar(falloDelTope(topes, donde));
         else abrirAparato(acciones, true);
+        return;
+      }
+      // La llave quedó marcada perdida: otro desbloqueo no serviría. Lo dice en este toque, con Preparar este celular.
+      if (a === "probar-de-nuevo" && perdida && !cuentaDeEsteAparato()) {
+        m.pintar(fallo("F5b-perdida", undefined, undefined, donde));
         return;
       }
       // F5b-perdida: la cuenta de este aparato ya no está. Preparar este celular abre la parte del aparato, desde Google.
@@ -1089,12 +1096,13 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       }
     });
     if (!rehacer) return;
-    // El estado se relee antes del toque: si la llave quedó marcada perdida desde otro aparato, la pantalla dice eso en lugar de esto.
+    // El estado se relee antes del toque, para que el toque diga la verdad. La pantalla no cambia sola: con la persona por tocar Probar de
+    // nuevo, el botón grande no puede pasar a ser otro.
     void leerEstadoDeLaPersona().then(
       (r) => {
         if (r.tipo !== "estado" || !m.abierta || m.actual.p !== "fallo" || m.actual.fallo !== "F1") return;
         topes = r.estado.topes;
-        if (!cuentaDeEsteAparato()) m.pintar(fallo("F5b-perdida", undefined, undefined, donde));
+        perdida = !cuentaDeEsteAparato();
       },
       () => undefined,
     );

@@ -54,7 +54,7 @@ const ES = {
   llP0OtraTituloCelular: "Prepará también este celular",
   llP0OtraTituloCompu: "Prepará también esta compu",
   llP0OtraLineaCelular: "Aceptá el aviso y desbloqueá el celular. Si tu llave ya está acá, usamos esa misma.",
-  llP0OtraLineaCompu: "Aceptá el aviso y poné tu PIN. Si tu llave ya está acá, usamos esa misma.",
+  llP0OtraLineaCompu: "Aceptá el aviso con tu PIN, tu huella o tu cara. Si tu llave ya está acá, usamos esa misma.",
   // La llave ya no está en este aparato, o no contesta (#792): prepararlo otra vez, desde el segundo desbloqueo seguido que no sale.
   llRehacerTituloCelular: "Prepará este celular otra vez",
   llRehacerTituloCompu: "Prepará esta compu otra vez",
@@ -241,7 +241,7 @@ const EN: Record<keyof typeof ES, string> = {
   llP0OtraTituloCelular: "Set up this phone too",
   llP0OtraTituloCompu: "Set up this computer too",
   llP0OtraLineaCelular: "Accept the prompt and unlock your phone. If your key is already here, we use it.",
-  llP0OtraLineaCompu: "Accept the prompt. If your key is already here, we use it.",
+  llP0OtraLineaCompu: "Accept the prompt with your PIN, fingerprint or face. If your key is already here, we use it.",
   llRehacerTituloCelular: "Set up this phone again",
   llRehacerTituloCompu: "Set up this computer again",
   llRehacerCelular: "Set up this phone again",

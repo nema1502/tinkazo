@@ -957,7 +957,7 @@ describe("los fallos al preparar el aparato", () => {
   });
 
   it("los errores del navegador que pueden ser pasajeros se prueban de nuevo, y ninguno manda a otro lado (#792)", async () => {
-    for (const nombre of ["SecurityError", "NotSupportedError", "ConstraintError", "NotReadableError", "UnknownError", "OperationError", "TypeError", "DataError"]) {
+    for (const nombre of ["NotSupportedError", "ConstraintError", "NotReadableError", "UnknownError", "OperationError", "TypeError", "DataError"]) {
       const m = await prepararCon({ semilla: nombre, autenticador: { falla: { create: nombre } } });
       expect(principal()?.textContent, nombre).toBe("Probar de nuevo");
       const pedidas = (): number => m.enElPedido.filter((p) => p.que === "create").length;
@@ -971,6 +971,13 @@ describe("los fallos al preparar el aparato", () => {
       expect(m.otras, nombre).toEqual([]);
       pantallaAbierta()?.cerrar();
     }
+  });
+
+  it("si el navegador dice que la llave no va con la dirección de esta página, no manda a probar de nuevo sin fin: ofrece la otra forma", async () => {
+    const m = await prepararCon({ semilla: "sitio", autenticador: { falla: { create: "SecurityError" } } });
+    expect(pantalla()).toBe("apagada");
+    expect(principal()?.textContent).toBe("Sellar de otra forma");
+    expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
   });
 
   it("Ahora no en la oferta avisa a la página para que la tecla se vuelva a pintar, y no abre nada (#792)", async () => {
@@ -2795,7 +2802,7 @@ describe("la segunda compu te reconoce (#792)", () => {
       m.entregar();
       await calma();
       expect(titulo()).toBe("Prepará también esta compu");
-      expect(linea()).toBe("Aceptá el aviso y poné tu PIN. Si tu llave ya está acá, usamos esa misma.");
+      expect(linea()).toBe("Aceptá el aviso con tu PIN, tu huella o tu cara. Si tu llave ya está acá, usamos esa misma.");
       expect(armazon()?.querySelector(".cl-contenido")?.textContent).not.toContain("celular");
       principal()?.dispatchEvent(clic());
       await calma(200);
@@ -2945,14 +2952,41 @@ describe("si la llave ya no está, se hace otra ahí mismo (#792)", () => {
     }
   });
 
-  it("si al releer el estado la llave quedó marcada perdida, la pantalla dice eso y ofrece prepararlo", async () => {
+  it("si al releer el estado la llave quedó marcada perdida, el botón grande no cambia solo: la pantalla lo dice recién con el toque", async () => {
     const { m } = await dosFallos();
     pantallaAbierta()?.cerrar();
     for (const [id, l] of m.llaves) m.llaves.set(id, { ...l, estado: "perdida" });
+    let toquesDeSellar = 0;
+    m.sellados.push(() => void toquesDeSellar++);
     m.lp.mostrarFallo("F1", m.acciones);
     await calma();
+    // El servicio ya contestó y la cuenta se olvidó, y la pantalla sigue igual.
+    expect(m.lp.cuentaDeEsteAparato()).toBeNull();
+    expect(pantalla()).toBe("F1");
+    expect(principal()?.textContent).toBe("Probar de nuevo");
+    principal()?.dispatchEvent(clic());
+    // Con esa cuenta no hay nada que desbloquear: lo dice en ese toque, y no lo manda a sellar.
     expect(pantalla()).toBe("F5b-perdida");
+    expect(armazon()?.dataset.sello).toBe("no-sellada");
     expect(principal()?.textContent).toBe("Preparar este celular");
+    expect(toquesDeSellar).toBe(0);
+  });
+
+  it("mientras Preparar espera al servicio, la pantalla sigue diciendo que es otra vez", async () => {
+    const { m } = await dosFallos();
+    let soltar: () => void = () => undefined;
+    m.lento.estado = new Promise<void>((r) => (soltar = r));
+    otraVez()?.dispatchEvent(clic());
+    await calma();
+    m.entregar();
+    await calma();
+    expect(pantalla()).toBe("P0");
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(principal()?.textContent).toBe("Un momento…");
+    expect(titulo()).toBe("Prepará este celular otra vez");
+    soltar();
+    await calma(200);
   });
 
   it("Ahora no ahí solo vuelve a la lista: la llave de este aparato sigue como estaba y no se anota nada", async () => {

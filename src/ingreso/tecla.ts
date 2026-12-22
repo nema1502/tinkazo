@@ -45,7 +45,9 @@ export type TipoDelAparato = "celular" | "compu";
  */
 export function tipoDelAparato(): TipoDelAparato {
   if (lecturas.tipo) return lecturas.tipo;
-  return typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? "celular" : "compu";
+  if (typeof navigator === "undefined") return "compu";
+  // Un iPad con iPadOS se presenta como una Mac, pero con pantalla táctil: lo mismo que mira `tipoDeAparato` de `dispositivo.ts`.
+  return /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/\bMacintosh\b/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? "celular" : "compu";
 }
 
 /** El aviso de que se supo algo más de quien está adentro: Tu cuenta, si está abierta, suma lo que faltaba (`cuenta.ts`, #737). */

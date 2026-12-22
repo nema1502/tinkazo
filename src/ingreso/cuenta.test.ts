@@ -33,6 +33,13 @@ describe("Tu cuenta", () => {
     expect(document.querySelector(".in-cuenta")).toBeNull();
   });
 
+  it("sin la cuenta de Pollar en este armado, no promete una ventana que no hay", async () => {
+    const { abrirTuCuenta } = await import("./cuenta");
+    abrirTuCuenta({ nombre: "Ana", foto: "", correo: "ana@example.org", salir: () => undefined, conDolares: false });
+    expect(document.querySelector(".in-cuenta")).not.toBeNull();
+    expect(document.getElementById("in-dolares")).toBeNull();
+  });
+
   it("en inglés, lo mismo", async () => {
     const { setLang } = await import("../i18n");
     setLang("en");
