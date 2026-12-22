@@ -25,6 +25,7 @@ export const CLAVES_DE_LA_NOCHE = [
   "nocheSinMirar",
   "nocheIncompleta",
   "nocheTanda",
+  "nocheTandaParte",
   "nocheTandaAjenaUna",
   "nocheTandaAjenas",
   "nocheTandaSinVerUna",
@@ -141,9 +142,12 @@ export function horaDelSello(s: number, referencia: number, lang: string, t: Tex
 export const horaDeLaNoche = (n: Pick<Noche, "desde">, lang: string, t: Texto): ((s: number) => string) => (s) =>
   horaDelSello(s, n.desde + NOCHE_SEGUNDOS, lang, t);
 
-/** "Tanda 2 de 6 de este evento". */
-export function textoDeTanda(i: number, n: number, t: Texto): string {
-  return t("nocheTanda").replace("{i}", String(i)).replace("{n}", String(n));
+/**
+ * "Tanda 2 de 6 de este evento". `enParte`: el enlace es una parte de un evento más largo, y las tandas de las otras partes
+ * no se ven desde acá (su cuenta ni su hora vienen en el enlace): se cuentan las de esta parte y se dice.
+ */
+export function textoDeTanda(i: number, n: number, t: Texto, enParte = false): string {
+  return t(enParte ? "nocheTandaParte" : "nocheTanda").replace("{i}", String(i)).replace("{n}", String(n));
 }
 
 /** Los nombres a la vista, con el resto contado. */

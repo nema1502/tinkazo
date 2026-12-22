@@ -282,14 +282,14 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
     const partes = r?.partes ?? [];
     expect(partes.length).toBeGreaterThan(1);
     for (const p of partes) {
-      const ev = await decodeEvento(p.enlace.slice(p.enlace.indexOf("#") + 1));
+      const ev = await decodeEvento(p.enlace.slice(p.enlace.indexOf("#") + 1), true);
       const propios = new Set(p.sorteos.map((s) => s.id));
       const esperadas = anclados.filter((s) => !propios.has(s.id)).map((s) => ({ contract: contrato, id: s.id }));
       expect(ev.otras).toEqual(esperadas);
     }
     // Un evento de un solo enlace no nombra otras partes.
     const solo = await paqueteDeEvento("Meetup", anclados.slice(0, 1), "es", BASE, true);
-    const ev = await decodeEvento(solo?.partes[0]?.enlace.split("#")[1] ?? "");
+    const ev = await decodeEvento(solo?.partes[0]?.enlace.split("#")[1] ?? "", true);
     expect(ev.otras).toBeUndefined();
   }, LENTA);
 
@@ -316,7 +316,7 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
       const fragmento = p.enlace.slice(p.enlace.indexOf("#") + 1);
       // Medido como viaja: con el nombre de la parte en el título y con los sorteos de las otras. Sin holgura.
       expect(fragmento.length, p.titulo).toBeLessThanOrEqual(EVENTO_PRESUPUESTO_CARACTERES);
-      const ev = await decodeEvento(fragmento);
+      const ev = await decodeEvento(fragmento, true);
       expect(ev.otras).toHaveLength(conSello.length - p.sorteos.length);
     }
   }, LENTA);
@@ -363,7 +363,7 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
       const r = await paqueteDeEvento("Meetup", muchos, "es", BASE);
       expect(r?.partes.length).toBeGreaterThan(1);
       expect(r?.sinOtras).toBe(true);
-      for (const p of r?.partes ?? []) expect((await decodeEvento(p.enlace.split("#")[1] ?? "")).otras).toBeUndefined();
+      for (const p of r?.partes ?? []) expect((await decodeEvento(p.enlace.split("#")[1] ?? "", true)).otras).toBeUndefined();
       const listo = await prepararEvento("Meetup", muchos, "es", { corto: false, base: BASE });
       expect(listo.nota).toContain(T.es.evAvisoPartesSinOtras as string);
       const en = await prepararEvento("Meetup", muchos, "en", { corto: false, base: BASE });
@@ -378,7 +378,7 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
     const partes = r?.partes ?? [];
     expect(partes.length).toBeGreaterThan(1);
     for (const p of partes) {
-      expect((await decodeEvento(p.enlace.slice(p.enlace.indexOf("#") + 1))).otras).toBeUndefined();
+      expect((await decodeEvento(p.enlace.slice(p.enlace.indexOf("#") + 1), true)).otras).toBeUndefined();
       expect(p.enlace).toBe(await eventoUrl(p.titulo, p.sorteos, BASE));
       // Lo que viaja de verdad, sin la limpieza de la lectura: solo lo de siempre, y ningún sorteo con `noche`.
       const crudo = (await decodeFragment(p.enlace.slice(p.enlace.indexOf("#") + 1))) as { sorteos: object[] };
@@ -389,7 +389,7 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
     vi.stubGlobal("location", { search: "?noche=1" });
     try {
       const prendida = await paqueteDeEvento("Meetup", anclados, "es", BASE);
-      const ev = await decodeEvento(prendida?.partes[0]?.enlace.split("#")[1] ?? "");
+      const ev = await decodeEvento(prendida?.partes[0]?.enlace.split("#")[1] ?? "", true);
       expect(ev.otras?.length).toBeGreaterThan(0);
     } finally {
       vi.unstubAllGlobals();

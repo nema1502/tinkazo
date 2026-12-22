@@ -6,7 +6,7 @@ import { isTurnOrder, ordenSinComprobante } from "../modos/turnos";
 import type { Logo } from "../logo";
 import { decodeProof, esSinSello, type Proof } from "../protocol/proof";
 import { EVENTO_PRESUPUESTO_CARACTERES, encodeEvento, eventoUrl, otrasPartesDe, partirEvento, type SorteoDelEvento } from "../protocol/evento";
-import { OTRAS_PARTES_MAX, type SorteoDeOtraParte } from "../protocol/noche";
+import type { SorteoDeOtraParte } from "../protocol/noche";
 import { nocheALaVista } from "../noche-bandera";
 import { fotoDelJuegoEntra, fotoDelJuegoPng, fotoPng, type Foto } from "./foto";
 import { fotoDelJuegoPara } from "./foto-juego-bandera";
@@ -846,6 +846,8 @@ async function partirConLasOtras(
   sorteos: SorteoDelEvento[],
   tituloDeParte: (i: number, n: number) => string,
 ): Promise<{ grupos: SorteoDelEvento[][]; otras: SorteoDeOtraParte[][]; sinOtras: boolean }> {
+  // El tope de lo que lee la página baja con la noche, que es la única que parte con las otras: la herramienta no lo trae.
+  const { OTRAS_PARTES_MAX } = await import("../protocol/noche");
   // Todos los sorteos anclados del evento: los que nombra una parte son siempre menos.
   const todas = otrasPartesDe([sorteos, []])[1] ?? [];
   const margen = todas.length ? (await encodeEvento("", [], todas)).length - (await encodeEvento("", [])).length : 0;

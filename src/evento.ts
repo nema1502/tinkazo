@@ -389,7 +389,8 @@ function filaCadena(c: EstadoCadena, delHistorial = false, sinHistorial = false)
 
 /** "Tanda 2 de 6 de este evento. Desde la tanda anterior entraron 2: Ana, Beto." */
 function lineaDeTanda(N: LaNoche, x: NonNullable<(typeof tandas)[number]>): string {
-  const tanda = N.textoDeTanda(x.i, x.n, t);
+  // Un evento en partes cuenta acá solo las tandas de esta parte: Comprobar cuenta las del evento entero.
+  const tanda = N.textoDeTanda(x.i, x.n, t, !!evento && ((evento.otras?.length ?? 0) > 0 || N.esUnaParte(evento.titulo)));
   return x.cambios ? `${tanda}. ${N.textoEntreTandas(x.cambios, t)}` : tanda;
 }
 
@@ -582,7 +583,7 @@ async function main(): Promise<void> {
   if (conNoche) laNoche = await import("./noche-pagina").catch(() => null);
   let ev: Evento;
   try {
-    ev = await decodeEvento(location.hash);
+    ev = await decodeEvento(location.hash, conNoche);
   } catch (e) {
     claveError = e instanceof Error && e.message === "evento-version" ? "evVersion" : "evNoEvento";
     revisando = false;
@@ -610,7 +611,7 @@ async function main(): Promise<void> {
   const leer = lectorDeRegistros(entran);
   // Con la noche a la vista, cada comprobante lleva sus tandas hermanas, fuera de lo que se comprueba: Comprobar dice qué tanda
   // es. Una noche de más tandas de las que Comprobar lee no viaja: se dice en la página. Sin la bandera, los de siempre.
-  const enlaces = await enlacesParaVerificar(entran, laNoche !== null);
+  const enlaces = await enlacesParaVerificar(entran, laNoche !== null, undefined, ev.otras);
   verificar = enlaces.enlaces;
   nocheLarga = enlaces.largas;
   // Un evento con al menos un sorteo anclado: se abrió. Va sin referencia (son
