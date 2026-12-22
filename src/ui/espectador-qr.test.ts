@@ -126,6 +126,17 @@ describe("el QR del espectador", () => {
     expect(delSello(SELLO)?.enlaces.map((e) => e.id)).toEqual(["Nuevo123"]);
   });
 
+  it("la espera no reescribe el QR de quien llega tarde ni lo muestra: perdería los lugares que ya dice (issue #632)", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", { id: "Tarde123", clave: "k".repeat(22), permiso: "p", cambia: true, version: '"1"', largo: 512, n: 1, desde: 1, f: 1, v: 2 });
+    h.acortar.mockResolvedValue(corto("AbCd1234", true));
+    h.actualizar.mockResolvedValue({ ok: true, version: '"2"', n: 2, largo: 512 });
+    await armarQrDeEspectador(capa, datos("race"), SELLO);
+    expect(anterior().hidden).toBe(true);
+    await armarQrDeEspectador(capa, datos("sapo"), SELLO);
+    expect(h.actualizar.mock.calls.map((c) => (c[0] as { id: string }).id)).toEqual(["AbCd1234"]);
+    expect(anterior().hidden).toBe(true);
+  });
+
   it("si la espera se cerró mientras tanto, no dibuja nada", async () => {
     const c = aMano<Corto | null>();
     h.acortar.mockReturnValue(c.p);

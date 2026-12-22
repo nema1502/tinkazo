@@ -1,7 +1,7 @@
 import { PACES, type Frozen, type Game, type Pace } from "../state";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { acortarEspectador, actualizarCorto, rutaDe } from "../enlace-corto";
-import { anotarQrMostrado, anotarVersion, delSello, type EnlaceMostrado } from "./espectadores-de-la-sala";
+import { anotarQrMostrado, anotarVersion, delSello, esDeQuienLlegaTarde, type EnlaceMostrado } from "./espectadores-de-la-sala";
 import { esc } from "../dom";
 import { t } from "../i18n";
 import { pintarQr } from "./qr";
@@ -112,7 +112,7 @@ const VERSION_DEL_ULTIMO_AL_PRIMERO = 2;
  * todavía queden lugares por mostrar (`l < w`). Con todos los lugares a la vista, mostrarlos en cualquier orden no
  * adelanta nada, y la página de antes lo abre (el QR que se pide desde Más después del último premio).
  */
-const versionDe = (datos: DatosEspectador): number =>
+export const versionDe = (datos: DatosEspectador): number =>
   datos.l !== undefined && datos.l < datos.w && datos.w > 1 && !!datos.z && premiosDistintos(datos.z) ? VERSION_DEL_ULTIMO_AL_PRIMERO : VERSION;
 /** Un juego que se puede nombrar en el enlace: letras, números y guiones, nada que se pueda colar en una dirección. */
 const ES_JUEGO = /^[a-z0-9-]{2,32}$/;
@@ -389,7 +389,8 @@ export async function armarQrDeEspectador(capa: HTMLElement, datos: DatosEspecta
   const anterior = figura.querySelector<HTMLElement>(".espera-qr-anterior");
   const ruta = rutaDe(enlace) ?? "";
   const huella = huellaDe(ruta);
-  const vistos = delSello(sello)?.enlaces ?? [];
+  // El de quien llega tarde no es de la espera (issue #632): reescrito con lo de acá perdería los lugares que ya dice.
+  const vistos = (delSello(sello)?.enlaces ?? []).filter((e) => !esDeQuienLlegaTarde(e));
   const sigue = (): boolean => capa.isConnected && figura.dataset.pedido === enlace;
   // Cada enlace ya mostrado se arma con lo de ahora en la versión con la que nació (issue #641): uno de la versión 1 sigue
   // en la 1, para los celulares con la página de antes que ya lo abrieron. Su huella también: así un QR de la página de

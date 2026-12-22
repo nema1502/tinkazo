@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { VIVE_MS, anotarCambio, anotarQrMostrado, cambioConQr, claveDelSello, delSello, hayEspectadores, olvidarEspectadores, publicado } from "./espectadores-de-la-sala";
+import { VIVE_MS, anotarCambio, anotarQrMostrado, cambioConQr, claveDelSello, delSello, hayEnlacesQueSiguenALaSala, hayEspectadores, olvidarEspectadores, publicado } from "./espectadores-de-la-sala";
 
 /**
  * Lo que la sala recuerda de los QR de espectadores que mostró (`espectadores-de-la-sala.ts`): por sello, los enlaces
@@ -44,6 +44,23 @@ describe("los espectadores de la sala", () => {
     anotarCambio(SELLO, "race", "normal", "testnet", "CXYZ");
     expect(cambioConQr(SELLO, "testnet", "CXYZ")).toBe(true);
     expect(anotarCambio(SELLO, "race", "rapido", "testnet", "CXYZ")).toBe(true);
+  });
+
+  it("el QR de quien llega tarde no cuenta como celulares esperando ni cambia lo publicado (issue #632)", () => {
+    const TARDE = { ...ENLACE, id: "Zz99Yy88", desde: 1 };
+    // Solo, sin ninguno de la espera.
+    anotarQrMostrado(SELLO, "sapo", "corto" as never, TARDE, "testnet", "CXYZ");
+    expect(hayEspectadores(SELLO, "testnet", "CXYZ")).toBe(false);
+    expect(hayEnlacesQueSiguenALaSala(SELLO, "testnet", "CXYZ")).toBe(true);
+    expect(publicado(SELLO, "testnet", "CXYZ")).toBeNull();
+    expect(anotarCambio(SELLO, "race", "normal", "testnet", "CXYZ")).toBe(false);
+    expect(cambioConQr(SELLO, "testnet", "CXYZ")).toBe(false);
+    // Con uno de la espera, lo publicado es lo de ese, y el que llega después no lo pisa.
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE, "testnet", "CXYZ");
+    anotarQrMostrado(SELLO, "sapo", "corto" as never, { ...TARDE, n: 2 }, "testnet", "CXYZ");
+    expect(hayEspectadores(SELLO, "testnet", "CXYZ")).toBe(true);
+    expect(publicado(SELLO, "testnet", "CXYZ")).toEqual({ juego: "race", ritmo: "normal" });
+    expect(delSello(SELLO, "testnet", "CXYZ")?.enlaces.map((e) => [e.id, e.n])).toEqual([["Zz99Yy88", 2], ["Ab12Cd34", 1]]);
   });
 
   it("un cambio antes de mostrar ningún QR no cuenta", () => {

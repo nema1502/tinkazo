@@ -51,7 +51,7 @@ vi.mock("./espectador", () => ({
 const NOMBRES = ["Ana", "Beto", "Carla", "Dani", "Eva", "Fede"];
 
 /** Abre el resultado en grande de un sorteo sellado con tres premios y toca el QR de quien mira. */
-async function tocarElQr(o: { guardado?: boolean; revelados?: number } = {}): Promise<Record<string, unknown> | null> {
+async function tocarElQr(o: { guardado?: boolean; revelados?: number; premio?: string } = {}): Promise<Record<string, unknown> | null> {
   vi.resetModules();
   document.body.innerHTML = "";
   h.datos = null;
@@ -60,7 +60,7 @@ async function tocarElQr(o: { guardado?: boolean; revelados?: number } = {}): Pr
   h.panel = [];
   const { app } = await import("../state");
   app.game = "wheel";
-  app.frozen = { names: [...NOMBRES], listHash: "ab".repeat(32), ts: 1, at: "", prize: "Termo", round: 7, raffleId: 42n } as never;
+  app.frozen = { names: [...NOMBRES], listHash: "ab".repeat(32), ts: 1, at: "", prize: o.premio ?? "Termo", round: 7, raffleId: 42n } as never;
   app.drawn = { beacon: { round: 7, randomness: "00".repeat(32), signature: "" }, winners: [1, 3, 5], ...(o.guardado ? { guardado: true } : {}), ...(o.revelados !== undefined ? { revelados: o.revelados } : {}) } as never;
   // Con todos los lugares a la vista, el QR para ver en vivo ya no está en la pantalla grande: va en Más, con la misma función.
   const { abrirQrDelEspectador } = await import("./pantalla");
@@ -158,6 +158,19 @@ describe("el QR de quien llega tarde, con lugares por mostrar (issue 627)", () =
     expect(r.delSello({ raffleId: 42n })?.enlaces).toEqual([
       expect.objectContaining({ id: "Qq11Ww22", cambia: true, permiso: "perm", desde: expect.any(Number), f: 1 }),
     ]);
+  });
+
+  it("anota la versión con la que nació, y no cuenta como celulares de la espera (issues #663 y #632)", async () => {
+    const r = await import("./espectadores-de-la-sala");
+    for (const [premio, v] of [["Termo", 1], ["1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro", 2]] as const) {
+      r.olvidarEspectadores();
+      h.nuevo = { corto: "https://tinkazo.app/c/Qq11Ww22#" + "z".repeat(22), id: "Qq11Ww22", borrar: "perm", clave: "z".repeat(22), cambia: true, version: '"1"', largo: 512, n: 1 };
+      await tocarElQr({ revelados: 1, premio });
+      expect(await cortoDelPanel()).toMatchObject({ id: "Qq11Ww22" });
+      r.olvidarEspectadores({ soloMemoria: true });
+      expect(r.delSello({ raffleId: 42n })?.enlaces[0]?.v, premio).toBe(v);
+      expect(r.hayEspectadores({ raffleId: 42n })).toBe(false);
+    }
   });
 
   it("con el sorteo ya guardado, el enlace nuevo se anota sin la marca: la línea no lo cuenta como ya visto en el celular", async () => {

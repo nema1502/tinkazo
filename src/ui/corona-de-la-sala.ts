@@ -1,5 +1,5 @@
 import { actualizarCorto, releerCorto } from "../enlace-corto";
-import { anotarVersion, delSello, escriturasQueQuedan } from "./espectadores-de-la-sala";
+import { anotarVersion, delSello, escriturasQueQuedan, esDeQuienLlegaTarde, type EnlaceMostrado } from "./espectadores-de-la-sala";
 import { datosDelEnlace, enlaceEspectador, versionDelEnlace, type DatosEspectador } from "./espectador-enlace";
 
 /**
@@ -37,12 +37,21 @@ export interface OpcionesDeLaCorona {
   marcados?: Set<string>;
   /** Los ids que el servicio dijo que no se dejan cambiar: no se vuelven a probar. Se suman los que lo digan ahora. */
   noSeDejan?: Set<string>;
+  /** Los ids que frenó el tope de pedidos por hora: se vuelven a probar en otra tanda. Se suman los que lo digan ahora. */
+  conCupo?: Set<string>;
   /**
    * Con los premios de a uno, cuántos lugares ya mostró la sala (`l` en `espectador-enlace.ts`): se escribe junto con la
    * marca, y un enlace cuenta como marcado si ya dice esos lugares o más. Sin esto, solo la marca, como siempre.
    */
   lugares?: number;
 }
+
+/**
+ * Los enlaces de este sello que esperan algo de la sala: con lugares por mostrar, todos. Para la corona, sin los del QR de
+ * quien llega tarde (issue #632), que nacen con la marca si el sorteo todavía no quedó guardado.
+ */
+const queEsperan = (sello: { raffleId?: bigint }, lugares: number | undefined): EnlaceMostrado[] =>
+  (delSello(sello)?.enlaces ?? []).filter((e) => lugares !== undefined || !esDeQuienLlegaTarde(e));
 
 /** Marca los enlaces de espectador de este sello: la sala ya coronó. Devuelve cuántos quedaron marcados. */
 export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesDeLaCorona = {}): Promise<number> {
@@ -51,7 +60,7 @@ export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesD
   const marcados = op.marcados ?? new Set<string>();
   const noSeDejan = op.noSeDejan ?? new Set<string>();
   const lugares = op.lugares;
-  for (const e of delSello(sello)?.enlaces ?? []) {
+  for (const e of queEsperan(sello, lugares)) {
     if (!e.cambia || marcados.has(e.id) || noSeDejan.has(e.id)) continue;
     for (let vez = 0; vez < VECES; vez++) {
       const leido = await releer(e.id, e.clave).catch(() => null);
@@ -90,6 +99,11 @@ export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesD
         noSeDejan.add(e.id);
         break;
       }
+      // El tope de pedidos por hora de la conexión pasa solo: se prueba en otra tanda (`seguirMarcando`).
+      if (r && r.motivo === "cupo") {
+        op.conCupo?.add(e.id);
+        break;
+      }
     }
   }
   return marcados.size;
@@ -99,6 +113,12 @@ export async function marcarLaCorona(sello: { raffleId?: bigint }, op: OpcionesD
 export const PAUSAS_DE_LA_CORONA_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
 /** Hasta cuándo, desde la primera tanda, se vuelve a probar. Menos que lo que el celular relee su enlace (`espectador.ts`). */
 export const MARCAR_HASTA_MS = 10 * 60_000;
+
+/**
+ * Hasta cuándo si a la sala la frenó el tope de pedidos por hora del servicio (issue #632): esa hora y un poco más. Los
+ * celulares siguen leyendo sus lugares ese rato (`MIRAR_LOS_LUGARES_HASTA_MS` en `espectador.ts`).
+ */
+export const CUPO_HASTA_MS = 65 * 60_000;
 
 export interface Seguimiento {
   /** Todos los enlaces que la sala mostró quedaron marcados: ningún celular espera el toque de Guardar el sorteo. */
@@ -116,14 +136,16 @@ export interface OpcionesDelSeguimiento extends OpcionesDeLaCorona {
 
 /**
  * Marca los enlaces de este sello y vuelve a probar los que no salieron, con pausas que crecen (`PAUSAS_DE_LA_CORONA_MS`),
- * mientras `seguir` lo deje y hasta `MARCAR_HASTA_MS`. Lo que quedó sin marcar lo anota en la consola. Nunca lanza.
+ * mientras `seguir` lo deje y hasta `MARCAR_HASTA_MS` (o `CUPO_HASTA_MS`, si la frenó el tope de pedidos por hora). Lo que
+ * quedó sin marcar lo anota en la consola. Nunca lanza.
  */
 export function seguirMarcando(sello: { raffleId?: bigint }, op: OpcionesDelSeguimiento): Seguimiento {
   const dormir = op.dormir ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const ahora = op.ahora ?? (() => Date.now());
   const marcados = op.marcados ?? new Set<string>();
   const noSeDejan = op.noSeDejan ?? new Set<string>();
-  const enlaces = (): { id: string; cambia: boolean; f?: 1 }[] => delSello(sello)?.enlaces ?? [];
+  const conCupo = new Set<string>();
+  const enlaces = (): EnlaceMostrado[] => queEsperan(sello, op.lugares);
   // Un enlace que nació con la marca de la sala ya coronó: no hace falta releerlo para contar la corona. Con lugares por
   // mostrar sí se relee, porque la marca no dice los lugares nuevos (issue 621).
   if (op.lugares === undefined) for (const e of enlaces()) if (e.f === 1) marcados.add(e.id);
@@ -132,10 +154,10 @@ export function seguirMarcando(sello: { raffleId?: bigint }, op: OpcionesDelSegu
   const listo = (async () => {
     const desde = ahora();
     for (let vuelta = 0; ; vuelta++) {
-      await marcarLaCorona(sello, { ...op, marcados, noSeDejan }).catch(() => undefined);
+      await marcarLaCorona(sello, { ...op, marcados, noSeDejan, conCupo }).catch(() => undefined);
       if (!faltan() || !op.seguir()) break;
       const pausa = PAUSAS_DE_LA_CORONA_MS[Math.min(vuelta, PAUSAS_DE_LA_CORONA_MS.length - 1)] ?? 60_000;
-      if (ahora() - desde + pausa > MARCAR_HASTA_MS) break;
+      if (ahora() - desde + pausa > (conCupo.size ? CUPO_HASTA_MS : MARCAR_HASTA_MS)) break;
       await dormir(pausa);
       if (!op.seguir()) break;
     }

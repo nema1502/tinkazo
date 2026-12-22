@@ -39,8 +39,7 @@ export interface EnlaceMostrado {
   /**
    * La versión con la que nació el enlace largo, la que usa la espera para reescribirlo (`armarQrDeEspectador`, issue
    * #641). Sin esto lo anotó la página de antes, que solo escribía la versión 1, y la espera lo reescribe en la 1: los
-   * celulares con esa página solo leen esa. Tampoco la lleva el QR del resultado (`pantalla.ts`), que nace después del
-   * primer show y la espera no reescribe: lo reescribe la sala con cada lugar, que relee su versión (`corona-de-la-sala.ts`).
+   * celulares con esa página solo leen esa.
    */
   v?: number;
   /**
@@ -50,7 +49,8 @@ export interface EnlaceMostrado {
   f?: 1;
   /**
    * Cuándo se creó (ms), si lo armó el QR del resultado para quien llega tarde (`enlaceQueSigueALaSala` en `pantalla.ts`):
-   * el servicio deja reescribirlo solo hasta `REESCRIBIR_HASTA_MS` desde ahí.
+   * el servicio deja reescribirlo solo hasta `REESCRIBIR_HASTA_MS` desde ahí. Es también lo que lo distingue de los de la
+   * espera (`esDeQuienLlegaTarde`).
    */
   desde?: number;
 }
@@ -120,8 +120,20 @@ export function delSello(f: { raffleId?: bigint } | null | undefined, red?: Netw
   return k ? (leer()[k] ?? null) : null;
 }
 
-/** Se vio un QR de espectadores de este sello. */
-export const hayEspectadores = (f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): boolean => (delSello(f, red, contrato)?.enlaces.length ?? 0) > 0;
+/**
+ * El enlace es el del QR para quien llega tarde, que sale con el resultado a la vista (issue #632). Quien lo escanea no
+ * esperaba el show con la sala: no cuenta como espectador, no dice qué juego se publicó y la espera no lo toca. La sala sí
+ * le escribe cada lugar nuevo (`seguirLosLugares`).
+ */
+export const esDeQuienLlegaTarde = (e: Pick<EnlaceMostrado, "desde">): boolean => e.desde !== undefined;
+
+const deLaEspera = (d: DelSello | null): EnlaceMostrado[] => (d?.enlaces ?? []).filter((e) => !esDeQuienLlegaTarde(e));
+
+/** Se vio un QR de espectadores de este sello en la espera: puede haber celulares mirando a la par de la sala. */
+export const hayEspectadores = (f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): boolean => deLaEspera(delSello(f, red, contrato)).length > 0;
+
+/** Hay algún enlace de este sello, también el de quien llega tarde, al que la sala le escribe los lugares nuevos. */
+export const hayEnlacesQueSiguenALaSala = (f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): boolean => (delSello(f, red, contrato)?.enlaces.length ?? 0) > 0;
 
 /** Cambió el juego o la duración después de mostrar el QR de este sello. */
 export const cambioConQr = (f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): boolean => delSello(f, red, contrato)?.cambio === true;
@@ -129,10 +141,10 @@ export const cambioConQr = (f: { raffleId?: bigint } | null | undefined, red?: N
 /** El juego y la duración publicados por última vez para este sello, o null. */
 export function publicado(f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): { juego: Game; ritmo: Pace } | null {
   const d = delSello(f, red, contrato);
-  return d ? { juego: d.juego, ritmo: d.ritmo } : null;
+  return d && deLaEspera(d).length ? { juego: d.juego, ritmo: d.ritmo } : null;
 }
 
-/** Un QR de este sello llegó a verse, con este juego y esta duración. */
+/** Un QR de este sello llegó a verse, con este juego y esta duración. El de quien llega tarde no cambia los publicados. */
 export function anotarQrMostrado(f: { raffleId?: bigint }, juego: Game, ritmo: Pace, enlace: EnlaceMostrado, red?: NetworkName, contrato?: string | null): void {
   const k = claveDelSello(f, red, contrato);
   if (!k) return;
@@ -143,8 +155,10 @@ export function anotarQrMostrado(f: { raffleId?: bigint }, juego: Game, ritmo: P
     const i = d.enlaces.findIndex((e) => e.id === enlace.id);
     if (i >= 0) d.enlaces[i] = enlace;
     else d.enlaces.push(enlace);
-    d.juego = juego;
-    d.ritmo = ritmo;
+    if (!esDeQuienLlegaTarde(enlace)) {
+      d.juego = juego;
+      d.ritmo = ritmo;
+    }
     d.t = Date.now();
   }
   escribir();
@@ -167,7 +181,7 @@ export function anotarVersion(f: { raffleId?: bigint }, id: string, version: str
  */
 export function anotarCambio(f: { raffleId?: bigint } | null | undefined, juego: Game, ritmo: Pace, red?: NetworkName, contrato?: string | null): boolean {
   const d = delSello(f, red, contrato);
-  if (!d || !d.enlaces.length) return false;
+  if (!d || !deLaEspera(d).length) return false;
   if (d.juego === juego && d.ritmo === ritmo) return false;
   d.cambio = true;
   d.juego = juego;
