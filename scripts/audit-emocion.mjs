@@ -87,7 +87,7 @@ const ritmoCrudo = opt("--ritmo-crudo", "");
 const ritmoPersonas = Number(opt("--personas", "18"));
 // El motor nuevo es el de todos desde el 28 de septiembre (docs/motores.md);
 // `--motor clasico` mide los juegos del motor anterior. El nuevo usa la placa de video.
-const motor = opt("--motor", "pixi");
+const motor = opt("--motor", "");
 /**
  * `--nw 3`: la escena fija con tres premios en un solo show (`&nw=3`). La ruleta gira una vez por premio (issue 424): los
  * arcos de cada semilla son los del primer giro, el golpe es uno solo (la corona final) y ninguna pasada queda vacía.

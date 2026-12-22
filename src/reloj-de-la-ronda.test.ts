@@ -8,10 +8,12 @@ import {
   anclaDeLaRonda,
   anclaDeLaRondaUnaVez,
   anclaVirtual,
+  atrasoDeLaMedida,
   desfaseDeLaRonda,
   horaDeLaRonda,
   medirElReloj,
   olvidarElReloj,
+  olvidarLaMedida,
   partirDelDesfase,
   relojComprobado,
   salaALaParPorElAncla,
@@ -245,12 +247,35 @@ describe("la medida del reloj: una ronda que nace, vista desde acá", () => {
     expect((virtual ?? 0) - 123_456).toBeGreaterThanOrEqual(NACE_MS);
   });
 
+  it("dice cuánto se puede haber atrasado: poco con una conexión rápida, mucho con una lenta, y nada sin medir", async () => {
+    expect(atrasoDeLaMedida()).toBeNull();
+    const rapida = mundo({ inicio: NACE_MS + 1_400 });
+    await rapida.esperar(medirElReloj({ fetchFn: rapida.fetchFn, dormir: rapida.dormir, ahora: rapida.ahora, pared: rapida.pared }));
+    expect(atrasoDeLaMedida()).toBeLessThan(100);
+    olvidarElReloj();
+    const lenta = mundo({ inicio: NACE_MS + 100, ida: 600, vuelta: 600 });
+    const r = await lenta.esperar(medirElReloj({ fetchFn: lenta.fetchFn, dormir: lenta.dormir, ahora: lenta.ahora, pared: lenta.pared }));
+    if (r.comprobado) expect(atrasoDeLaMedida()).toBeGreaterThanOrEqual(600);
+    else expect(atrasoDeLaMedida()).toBeNull();
+  });
+
   it("si latest viene viejo (la caché de 2 s) y la siguiente ya nació, pasa a la que sigue", async () => {
     const m = mundo({ inicio: NACE_MS + 500, latest: R - 1 });
     const r = await m.esperar(medirElReloj({ fetchFn: m.fetchFn, dormir: m.dormir, ahora: m.ahora, pared: m.pared }));
     expect(r.comprobado).toBe(true);
     expect(m.pedidos.some((p) => p.url.endsWith(`/public/${R + 1}`))).toBe(true);
     expect(Math.abs(desfaseDeLaRonda())).toBeLessThan(0.15);
+  });
+
+  it("con la hora del aparato cambiada, la medida vieja no vuelve a valer aunque la nueva no salga", async () => {
+    const m = mundo({ corrimiento: 5_000 });
+    await m.esperar(medirElReloj({ fetchFn: m.fetchFn, ahora: m.ahora, pared: m.pared }));
+    expect(relojComprobado()).toBe(true);
+    olvidarLaMedida();
+    const sinRed = mundo({ mudo: true });
+    expect(await sinRed.esperar(medirElReloj({ fetchFn: sinRed.fetchFn, ahora: sinRed.ahora, pared: sinRed.pared }))).toEqual({ comprobado: false });
+    expect(relojComprobado()).toBe(false);
+    expect(atrasoDeLaMedida()).toBeNull();
   });
 
   it("sin red queda sin comprobar, con el desfase en cero y sin piso", async () => {

@@ -1,0 +1,302 @@
+/**
+ * El final: la foto estalla en pedazos dorados, quien ganó salta desde el fondo hacia la cámara con su premio en alto y su nombre cae
+ * letra por letra. Con varios, un podio con todos, cada quien con lo suyo. Al final, quien ganó sigue bailando y el QR para
+ * comprobarlo ocupa un tercio de la pantalla.
+ */
+
+import { BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Vector3 } from "three";
+import type { Clave } from "../personajes/clave";
+import { TONOS_GANA } from "../personajes/tonos";
+import type { Dibujo } from "../premios-vivos/dibujos";
+import { CAE_PARADO, DURA, NOMBRE_EN, PULSO, QR_EN, REMATE_EN } from "./compas";
+import { nombresParaGanar, RENGLON } from "./letra";
+import { conCuerpo, etiqueta, golpeDeLetra, nombreQueCae, pega } from "./letrero";
+import { azar, COLOR, entre01, escribir, llamita, marca, medidor, medirLugar, mezcla, parrafo, premioSuelto, suave } from "./lienzo";
+import { armarArena, armarGente, armarGolpe, armarPapelitos, encuadrar, tela, temblor, type LugarDeLaGente, type Plato } from "./plato";
+import { TEXTOS_DEL_VIDEO } from "./textos";
+import type { Escena, Pincel, SorteoDelVideo } from "./tipos";
+import { cuerpoDelPremio, cuerpoDePersona, ENTRE_LAS_MANOS } from "./voxel";
+
+/** Cuántos entran con su figura. El resto se cuenta. */
+export const CABEN = 8;
+/** Lo que mide el QR del final, con su margen blanco: un tercio de la pantalla. */
+export const LADO_DEL_QR = 372;
+/** Lo que ocupa quien ganó, con los brazos y su premio en alto. */
+const OCUPA = { ancho: 82, alto: 124 };
+/** Dónde se para cada uno: el escalón y su altura. */
+interface Escalon {
+  readonly x: number;
+  readonly z: number;
+  readonly alto: number;
+  /** Cuándo cae parado, desde el golpe. */
+  readonly en: number;
+}
+
+/** El podio: en una fila con el primero al medio, o en dos si son más. */
+function podio(n: number, enUnaFila: number): Escalon[] {
+  const atras = n > enUnaFila ? Math.floor(n / 2) : 0, van = [n - atras, atras], cadaUno = n > 4 ? 0.125 : 0.25;
+  return Array.from({ length: n }, (_, i) => {
+    const fila = i < (van[0] ?? 0) ? 0 : 1, k = fila ? i - (van[0] ?? 0) : i, cuantos = van[fila] ?? 1;
+    // Del medio para afuera: el primero al medio, el segundo a un costado y el tercero al otro.
+    const desde = cuantos % 2 ? (k % 2 ? -1 : 1) * Math.ceil(k / 2) : (k % 2 ? -1 : 1) * (Math.floor(k / 2) + 0.5);
+    return { x: desde * 88, z: fila ? -84 : 0, alto: fila ? 172 : Math.max(16, 44 - 12 * Math.abs(desde)), en: CAE_PARADO + i * cadaUno };
+  });
+}
+
+/** Un ganador en el plató. `t` corre desde que cae parado. */
+interface Ganador {
+  readonly grupo: Group;
+  mover(t: number, x: number, y: number, z: number): void;
+}
+
+export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[], qr: HTMLCanvasElement, foto: HTMLCanvasElement): Escena {
+  const m = p.medida, vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma], van = s.ganaron.slice(0, CABEN), uno = van.length === 1, camara = new PerspectiveCamera();
+  const nombres = nombresParaGanar(s.participantes, van.map((g) => g.persona)), deMas = s.ganaron.length - van.length, tope = m.alto - m.abajo;
+  const arena = armarArena(p, { cenit: "#1d0d33", medio: "#7a2a52", horizonte: "#ffb52e", piso: "#ffb52e", haces: [COLOR.amarillo, "#fff1c4", COLOR.naranja] });
+  const escalones = uno ? [{ x: 0, z: 0, alto: 0, en: CAE_PARADO }] : podio(van.length, vertical ? 3 : 4), izquierda = Math.min(...escalones.map((e) => e.x)), derecha = Math.max(...escalones.map((e) => e.x)), arriba = Math.max(...escalones.map((e) => e.alto)), dosFilas = arriba > 100;
+
+  const ganador = (persona: number, dibujo: Dibujo): Ganador => {
+    const grupo = new Group(), cuerpos: BufferGeometry[] = [];
+    // Los brazos suben en cinco pasos, y cada uno se arma recién cuando hace falta.
+    const conBrazos = (i: number): BufferGeometry => (cuerpos[i] ??= p.guardar(cuerpoDePersona(caras[persona] ?? null, "grande", { sube: i / 4, cara: "rie", brillo: true }, TONOS_GANA.oscuro)));
+    const cuerpo = new Mesh(conBrazos(4), tela(p)), premio = new Mesh(p.guardar(cuerpoDelPremio(dibujo)), tela(p)), u = (ENTRE_LAS_MANOS.lado * 1.12) / 17;
+    premio.scale.setScalar(u);
+    cuerpo.castShadow = premio.castShadow = true;
+    grupo.add(cuerpo, premio);
+    arena.escena.add(grupo);
+    return {
+      grupo,
+      mover(t, x, y, z) {
+        // Viene desde el fondo, en un salto, y cae en su golpe.
+        const k = entre01(1 + t / 0.42), vuela = t < 0, baila = Math.max(0, t - 0.2), ritmo = (baila * Math.PI) / PULSO, brinca = t > 0.2 ? Math.abs(Math.sin(ritmo)) * 9 : 0;
+        const aplasta = t >= 0 ? 0.24 * Math.exp(-9 * t) * Math.cos(t * 26) : -0.12 * (1 - k);
+        grupo.visible = t > -0.42;
+        grupo.position.set(x, y + (vuela ? 210 * k * (1 - k) + (1 - k) * 30 : brinca), mezcla(-300, z, k) + Math.sin(k * Math.PI) ** 2 * 90);
+        grupo.rotation.set(vuela ? (1 - k) * 0.5 : 0, vuela ? (1 - k) * 0.9 : Math.sin(ritmo / 2) * 0.3 * entre01(baila * 3), t > 0.2 ? Math.sin(ritmo) * 0.05 : 0);
+        grupo.scale.set(1 + aplasta * 0.6, 1 - aplasta, 1 + aplasta * 0.6);
+        cuerpo.geometry = conBrazos(Math.round(4 * suave(k * 1.3)));
+        premio.position.set(0, ENTRE_LAS_MANOS.y - 8 * u + mezcla(-34, 0, suave(k * 1.3)) + brinca * 0.35, 2);
+        // El premio da una vuelta entera cada cuatro golpes.
+        const vuelta = entre01(((t - 0.75) % (4 * PULSO)) / 0.5);
+        premio.rotation.y = t > 0.75 ? suave(vuelta) * Math.PI * 2 : 0;
+      },
+    };
+  };
+  const ganadores = van.map((g, i) => ganador(g.persona, dibujos[i] ?? "sorpresa"));
+  // Los escalones, con el tejido adelante.
+  if (!uno) {
+    const caja = p.guardar(new BoxGeometry(1, 1, 1)), frente = p.guardar(new MeshLambertMaterial({ map: p.textura(64, 64, (c) => {
+      c.fillStyle = "#4a31a8";
+      c.fillRect(0, 0, 64, 64);
+      c.fillStyle = COLOR.amarillo;
+      c.fillRect(0, 0, 64, 5);
+      c.fillStyle = "#2c1c6d";
+      for (let i = 0; i < 4; i++) c.fillRect(i * 16 + 4, 54, 8, 5);
+    }, true) }));
+    for (const e of escalones) {
+      const b = new Mesh(caja, frente);
+      b.scale.set(84, e.alto, 60);
+      b.position.set(e.x, e.alto / 2, e.z - 6);
+      b.receiveShadow = b.castShadow = true;
+      arena.escena.add(b);
+    }
+  }
+  const lugares: LugarDeLaGente[] = [], ancho = Math.max(130, derecha - izquierda + 150), columnas = Math.ceil(ancho / 34);
+  for (let f = 0; f < 3; f++) for (let i = 0; i < columnas; i++) lugares.push({ x: (i - (columnas - 1) / 2) * 40 + (f % 2) * 20, y: f * 20, z: -112 - f * 32 - (uno ? 0 : 60), talla: 0.74, tono: ["#e9d8c8", "#b48aa0", "#7d5a86"][f] ?? "#ffffff" });
+  const publico = armarGente(p, caras, lugares, s.ganaron.map((g) => g.persona)), papeles = armarPapelitos(p, 240), otros = armarPapelitos(p, 200), golpe = armarGolpe(p, COLOR.amarillo), pedazos = armarPedazos(p, foto);
+  arena.escena.add(publico.grupo, papeles.malla, otros.malla, golpe.grupo, camara);
+  camara.add(pedazos.malla);
+
+  /** Comprobalo vos, el QR y si fue Oficial o Prueba, en una tarjeta blanca que pega en el segundo 0 de `t`. */
+  const comprobar = (c: Pincel, x: number, y: number, w: number, h: number, t: number): void => {
+    const e = pega(t);
+    if (e <= 0) return;
+    c.save();
+    c.translate(x + w / 2, y + h / 2);
+    c.scale(e, e);
+    c.translate(-w / 2, -h / 2);
+    for (const [corre, color] of [[14, "#a87b12"], [0, "#ffffff"]] as const) {
+      c.fillStyle = color;
+      c.beginPath();
+      c.roundRect(0, corre, w, h, 30);
+      c.fill();
+    }
+    const acostada = w > h, lado = qr.width, hueco = (Math.min(w, h) - lado) / 2, tx = acostada ? hueco + lado + 2 : 34, tw = w - tx - 30;
+    c.drawImage(qr, Math.round(acostada ? hueco : (w - lado) / 2), Math.round(acostada ? hueco : hueco - 8));
+    // Dónde se comprueba va enorme: parada, adentro de la tarjeta, y acostada, arriba.
+    let va = parrafo(c, medirLugar(c, textos.comprobalo, { ancho: tw, max: acostada ? 46 : 48, renglones: acostada ? 3 : 1 }), tx, acostada ? 84 : lado + hueco - 10, { color: COLOR.tinta });
+    if (!acostada) {
+      const sitio = medirLugar(c, textos.sitio, { ancho: tw, max: 70, renglones: 1 });
+      escribir(c, textos.sitio, tx, va + sitio.px * 0.9, sitio.px, { color: "#c23a83" });
+      va += sitio.px;
+    }
+    // Si fue Oficial o Prueba, siempre, y la marca.
+    const sello = s.oficial ? textos.oficial : textos.prueba, px = 30, sw = medidor(c)(sello) * px + 32, sx = acostada ? tx : w - 34 - sw, sy = acostada ? va + 24 : h - 64, letra = Math.min(34, (tw - 60) / medidor(c)("TINKAZO")), my = acostada ? sy + 78 : h - 65;
+    c.fillStyle = s.oficial ? COLOR.turquesa : COLOR.naranja;
+    c.beginPath();
+    c.roundRect(sx, sy, sw, 48, 13);
+    c.fill();
+    escribir(c, sello, sx + 16, sy + 35, px, { color: COLOR.tinta });
+    llamita(c, tx, my, 50);
+    marca(c, tx + 62, my + 25 + letra * 0.35, acostada ? letra : 32, COLOR.tinta);
+    c.restore();
+  };
+
+  const conUno = (c: Pincel, t: number): void => {
+    const nombre = nombres[0] ?? "", premio = van[0]?.premio.trim() ?? "", cierra = t >= QR_EN;
+    if (!cierra) {
+      const x = vertical ? m.ancho / 2 : 900, w = vertical ? m.ancho - 60 : 660, base = vertical ? tope - (premio ? 92 : 20) : premio ? 560 : 620, n = medirLugar(c, nombre, { ancho: w, max: vertical ? 170 : 200, renglones: 2, alto: vertical ? 256 : 340 }), y = base - n.lineas.length * n.px * RENGLON;
+      etiqueta(c, textos.gano, x - Math.min(w * 0.3, 190), y - 24, vertical ? 52 : 50, t - CAE_PARADO, { color: COLOR.magenta, tinta: COLOR.tinta, giro: -0.06 });
+      nombreQueCae(c, n, x, y, t, NOMBRE_EN, { color: COLOR.amarillo, canto: "#a8480c" });
+      if (premio) conPremio(c, premio, dibujos[0] ?? "sorpresa", x, base + 48, vertical ? 46 : 44, w - 40, t - NOMBRE_EN - 0.12);
+      return;
+    }
+    const d = t - QR_EN, x = vertical ? 522 : 560, w = vertical ? 360 : 380, n = medirLugar(c, nombre, { ancho: w, max: 92, renglones: 3, alto: 230 }), alto = n.lineas.length * n.px * RENGLON, y = (vertical ? 384 : 340) - alto / 2;
+    etiqueta(c, textos.gano, x, y - 34, 38, d, { color: COLOR.magenta, tinta: COLOR.tinta, giro: -0.04 });
+    n.lineas.forEach((linea, i) => golpeDeLetra(c, linea, x, y + (i + 0.8) * n.px * RENGLON, n.px, d - 0.04 * i, { color: COLOR.amarillo, canto: "#a8480c" }));
+    if (premio) conPremio(c, premio, dibujos[0] ?? "sorpresa", x, y + alto + 42, 34, w, d - 0.1);
+  };
+
+  const conVarios = (c: Pincel, t: number, px: number): void => {
+    const cierra = t >= QR_EN, d = cierra ? t - QR_EN + 0.1 : t, titulo = medirLugar(c, textos.ganaron, { ancho: cierra ? 420 : 640, max: cierra ? 56 : 124, renglones: 1 }).px, x = vertical ? m.ancho / 2 : cierra ? 390 : m.ancho / 2, y = m.arriba + titulo * 0.8;
+    // Con dos filas, al final el podio se lleva todo el lugar: Ganaron ya se leyó.
+    if (!(cierra && vertical && dosFilas)) golpeDeLetra(c, textos.ganaron, x, y, titulo, d, { color: COLOR.amarillo, canto: "#a8480c" });
+    const mas = textos.yMas(deMas), px2 = Math.max(26, titulo * 0.32), wMas = medidor(c)(mas) * px2 + px2 * 1.1;
+    if (deMas > 0) etiqueta(c, mas, Math.min(m.ancho - 24 - wMas / 2, x + medidor(c)(textos.ganaron) * titulo * 0.42), y + titulo * 0.34, px2, d - 0.6, { color: COLOR.magenta, tinta: COLOR.tinta, giro: -0.05 });
+    // El nombre de cada uno, en su escalón, y qué ganó. Todos del mismo tamaño.
+    const w = 84 * px - 10, letra = Math.min(...nombres.map((n) => medirLugar(c, n, { ancho: w - 10, max: Math.min(44, w * 0.2), renglones: 2 }).px)), distintos = new Set(van.map((g) => g.premio.trim())).size > 1 || !!van[0]?.premio.trim();
+    van.forEach((g, i) => {
+      const e = escalones[i];
+      if (!e) return;
+      const pie = new Vector3(e.x, e.alto, e.z + 25).project(camara), cx = ((pie.x + 1) / 2) * m.ancho, cy = ((1 - pie.y) / 2) * m.alto, k = pega(cierra ? 1 : t - e.en - 0.04);
+      if (k <= 0) return;
+      const n = medirLugar(c, nombres[i] ?? "", { ancho: w - 10, max: letra, renglones: 2 }), suyo = g.premio.trim(), q = distintos && suyo ? medirLugar(c, suyo, { ancho: w - 10, max: letra * 0.72, renglones: 1 }) : null, h = n.lineas.length * n.px * RENGLON + (q ? q.px * 1.25 : 0) + letra * 0.5;
+      c.save();
+      c.translate(cx, cy + 2);
+      c.scale(k, k);
+      c.fillStyle = COLOR.noche;
+      c.beginPath();
+      c.roundRect(-w / 2 - 4, -4, w + 8, h + 12, 12);
+      c.fill();
+      c.fillStyle = COLOR.amarillo;
+      c.beginPath();
+      c.roundRect(-w / 2, 0, w, h, 10);
+      c.fill();
+      const fin = parrafo(c, n, 0, letra * 0.2, { color: COLOR.tinta, al: "center" });
+      if (q) escribir(c, q.lineas[0] ?? "", 0, fin + q.px * 0.9, q.px, { color: "#6b2a10", al: "center", peso: 800 });
+      c.restore();
+    });
+  };
+
+  return {
+    segundos: DURA.gana,
+    dibujar(c, t) {
+      const cierra = t >= QR_EN, d = t - QR_EN, pegoAlCaer = t - CAE_PARADO, remata = t - REMATE_EN;
+      arena.mover(t, 1);
+      arena.contra.intensity = 90_000 * (1.4 + 3 * Math.exp(-5 * t));
+      ganadores.forEach((g, i) => {
+        const e = escalones[i];
+        if (e) g.mover(t - e.en, e.x, e.alto, e.z);
+      });
+      publico.mover(t, remata > 0 ? REMATE_EN - 0.1 : -0.2, remata > 0 ? 1.5 : 1);
+      papeles.mover(t);
+      otros.mover(remata);
+      golpe.mover(0, uno ? 0 : 40, pegoAlCaer / 0.6);
+      const nombre = t - NOMBRE_EN, [a, b] = temblor(pegoAlCaer, 7, 0.4), [a2, b2] = temblor(nombre, 5, 0.3), [a3, b3] = temblor(d, 4, 0.25), [a4, b4] = temblor(remata, 5, 0.3), tiembla = [a + a2 + a3 + a4, b + b2 + b3 + b4] as const, va = suave(t / QR_EN);
+      let px = 1;
+      if (uno) {
+        const en = cierra ? (vertical ? { x: 6, y: m.arriba + 4, ancho: 350, alto: 440 } : { x: 10, y: 90, ancho: 380, alto: 600 }) : vertical ? { x: 40, y: m.arriba + 14, ancho: 640, alto: 500 } : { x: 30, y: 70, ancho: 540, alto: 590 };
+        // El plano nunca se queda quieto: se acerca, y a mitad de camino cambia de costado.
+        const otro = t >= 4 * PULSO, k = otro ? (t - 4 * PULSO) / (2 * PULSO) : t / (4 * PULSO), cerca = cierra ? 1 + 0.02 * d : otro ? mezcla(1.02, 1.09, k) : mezcla(0.88, 1, suave(k));
+        px = encuadrar(camara, m, { mira: [0, cierra ? 60 : 62, 0], ancho: OCUPA.ancho / cerca, alto: (cierra ? OCUPA.alto : 74) / cerca, en, lente: cierra ? 34 : 42, gira: cierra ? mezcla(8, 16, d / 2) : otro ? mezcla(24, 12, k) : mezcla(-26, -6, suave(k)), sube: cierra ? 5 : otro ? 3 : mezcla(-3, 6, k), cae: cierra ? 0 : otro ? 3 : mezcla(-5, 0, suave(k)), tiembla });
+      } else {
+        const alto = arriba + OCUPA.alto + 22, w = derecha - izquierda + 92, en = cierra ? (vertical ? { x: 40, y: m.arriba + (dosFilas ? 4 : 54), ancho: 640, alto: dosFilas ? 352 : 296 } : { x: 20, y: 124, ancho: 740, alto: 536 }) : vertical ? { x: 14, y: m.arriba + 130, ancho: m.ancho - 28, alto: tope - m.arriba - 130 } : { x: 60, y: 140, ancho: m.ancho - 120, alto: 520 };
+        px = encuadrar(camara, m, { mira: [(izquierda + derecha) / 2, alto / 2, 0], ancho: w, alto, en, lente: 34, gira: cierra ? 0 : mezcla(-9, 7, va), sube: cierra ? 5 : mezcla(2, 8, va), tiembla });
+      }
+      pedazos.mover(t, camara);
+      p.pintar(c, arena.escena, camara, 0.42);
+      // La luz que barre a quien ganó.
+      const barre = (t - 3 * PULSO) / 0.42;
+      if (barre > 0 && barre < 1) {
+        const x = mezcla(-0.4, 1.4, barre) * m.ancho, g = c.createLinearGradient(x - 130, 0, x + 130, 90);
+        g.addColorStop(0, "rgba(255,240,190,0)");
+        g.addColorStop(0.5, "rgba(255,240,190,.55)");
+        g.addColorStop(1, "rgba(255,240,190,0)");
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        c.fillStyle = g;
+        c.fillRect(0, 0, m.ancho, m.alto);
+        c.restore();
+      }
+      if (uno) conUno(c, t);
+      else conVarios(c, t, px);
+      if (cierra) {
+        if (vertical) {
+          const n = medirLugar(c, textos.sitio, { ancho: 640, max: uno ? 104 : 84, renglones: 1 }), salta = remata > 0 ? 1 + 0.16 * Math.exp(-7 * remata) * Math.cos(remata * 24) : 1;
+          c.save();
+          c.translate(m.ancho / 2, tope - 414);
+          c.scale(salta, salta);
+          golpeDeLetra(c, textos.sitio, 0, 0, n.px, d - 0.04, { canto: COLOR.magenta });
+          c.restore();
+          comprobar(c, 40, tope - 392, 640, 392, d);
+        }
+        else comprobar(c, m.ancho - 40 - 440, 40, 440, 640, d);
+      }
+      // El golpe: un destello corto que deja ver a quien ganó.
+      if (t < 0.12) {
+        c.globalAlpha = 0.8 * (1 - t / 0.12);
+        c.fillStyle = "#fff2c9";
+        c.fillRect(0, 0, m.ancho, m.alto);
+        c.globalAlpha = 1;
+      }
+    },
+  };
+}
+
+/** Lo que ganó: su dibujo en chico y su nombre, juntos y centrados. Pegan en el segundo 0 de `t`. */
+function conPremio(c: Pincel, texto: string, dibujo: Dibujo, x: number, y: number, px: number, ancho: number, t: number): void {
+  const e = pega(t);
+  if (e <= 0) return;
+  const lado = Math.round((px * 1.5) / 18) * 18, n = medirLugar(c, texto, { ancho: ancho - lado - 10, max: px, renglones: 2, alto: px * 2.1 }), w = Math.max(...n.lineas.map((l) => medidor(c)(l) * n.px));
+  c.save();
+  c.translate(x, y);
+  c.scale(e, e);
+  c.drawImage(premioSuelto(dibujo, lado), Math.round(-(w + lado + 10) / 2), Math.round(-lado / 2));
+  n.lineas.forEach((l, i) => conCuerpo(c, l, -(w + lado + 10) / 2 + lado + 10, n.px * 0.35 + (i - (n.lineas.length - 1) / 2) * n.px * RENGLON, n.px, { al: "left", canto: COLOR.magenta }));
+  c.restore();
+}
+
+/** La foto en pedazos, pegada a la cámara: en el golpe salen todos volando hacia quien mira. */
+function armarPedazos(p: Plato, foto: HTMLCanvasElement): { readonly malla: Mesh; mover(t: number, camara: PerspectiveCamera): void } {
+  const { ancho, alto } = p.medida, LADO = 80, columnas = Math.ceil(ancho / LADO), filas = Math.ceil(alto / LADO), N = columnas * filas, uv: number[] = [], indice: number[] = [], pos = new Float32Array(N * 12);
+  for (let j = 0; j < filas; j++) for (let i = 0; i < columnas; i++) {
+    const [a, b, c, d] = [i / columnas, (i + 1) / columnas, 1 - j / filas, 1 - (j + 1) / filas], n = (j * columnas + i) * 4;
+    uv.push(a, c, b, c, b, d, a, d);
+    indice.push(n, n + 3, n + 2, n, n + 2, n + 1);
+  }
+  const g = p.guardar(new BufferGeometry()), puntos = new BufferAttribute(pos, 3), malla = new Mesh(g, p.guardar(new MeshBasicMaterial({ map: p.textura(ancho, alto, (c) => c.drawImage(foto, 0, 0)), side: DoubleSide })));
+  g.setAttribute("position", puntos);
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setIndex(indice);
+  malla.frustumCulled = false;
+  const v = new Vector3(), eje = new Vector3(), LEJOS = 60;
+  return {
+    malla,
+    mover(t, camara) {
+      malla.visible = t < 0.9;
+      if (!malla.visible) return;
+      // En el primer cuadro tapa justo lo que se ve.
+      const h = 2 * LEJOS * Math.tan((camara.fov * Math.PI) / 360), w = (h * ancho) / alto, cw = w / columnas, ch = h / filas, k = Math.max(0, t - 1 / 30), v0 = camara.view;
+      malla.position.set(v0 ? (v0.offsetX / ancho) * w : 0, v0 ? (-v0.offsetY / alto) * h : 0, 0);
+      for (let i = 0; i < N; i++) {
+        const x = ((i % columnas) + 0.5) * cw - w / 2, y = h / 2 - (Math.floor(i / columnas) + 0.5) * ch, r = Math.hypot(x, y) || 1, empuje = (26 + 46 * azar(i, 97)) * k, giro = k * (4 + 9 * azar(i, 98)) * (i % 2 ? 1 : -1);
+        eje.set(azar(i, 95) - 0.5, azar(i, 96) - 0.5, azar(i, 99) - 0.5).normalize();
+        [[-1, 1], [1, 1], [1, -1], [-1, -1]].forEach(([a = 0, b = 0], q) => {
+          v.set((a * cw) / 2, (b * ch) / 2, 0).applyAxisAngle(eje, giro);
+          puntos.setXYZ(i * 4 + q, v.x + x + (x / r) * empuje, v.y + y + (y / r) * empuje - 30 * k * k, v.z - LEJOS + (24 + 62 * azar(i, 94)) * k);
+        });
+      }
+      puntos.needsUpdate = true;
+    },
+  };
+}

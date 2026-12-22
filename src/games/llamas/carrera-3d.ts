@@ -355,9 +355,22 @@ interface Colocada {
   vista: boolean;
 }
 
-export const crearVista3D: Fabrica3D = (o: OpcionesFabrica3D): Vista3D => sinAzarDeTres(() => armarVista3D(o));
+/**
+ * Arma la vista. Si algo falla con el lienzo ya puesto, lo saca y suelta el contexto antes de avisar: el estadio mira ese lienzo
+ * para saber si hay 3D (`stage.ts`), y con uno vacío la carrera corría en dos dimensiones sobre el negro.
+ */
+export const crearVista3D: Fabrica3D = (o: OpcionesFabrica3D): Vista3D => {
+  const suelta: (() => void)[] = [];
+  try {
+    return sinAzarDeTres(() => armarVista3D(o, suelta));
+  } catch (err) {
+    for (const f of suelta) f();
+    throw err;
+  }
+};
 
-function armarVista3D(o: OpcionesFabrica3D): Vista3D {
+/** `suelta`: lo que hay que deshacer si no termina de armarse. */
+function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   // La calidad del equipo, la misma regla que los demás juegos (`tres/calidad.ts`, `arranqueCarrera3D`): un equipo mediano
   // abre la misma carrera con menos resolución y sin suavizado de bordes, en vez de caer al 2D; un celular fuerte, en alta.
   // La escena y el resultado no cambian.
@@ -373,6 +386,11 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
     canvas.dataset.calidad = arranque.nivel;
     // Justo debajo del lienzo de PixiJS, que va transparente encima.
     o.lienzoPixi.before(canvas);
+    suelta.push(() => {
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    });
     renderer.setPixelRatio(arranque.ajustes.pixelRatio);
   }
   let W = 0, H = 0;
@@ -394,6 +412,10 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   }, arranque.fijo || !!caja, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
   // Un tic por cuadro dibujado (la carrera salta los pasos de en medio), solo con la pestaña a la vista.
   const medidor = medirCuadros(gobernador);
+  suelta.unshift(() => {
+    soltarVigia();
+    medidor.soltar();
+  });
 
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);

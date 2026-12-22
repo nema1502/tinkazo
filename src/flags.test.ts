@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { videoDescarga } from "./flags";
 
 /**
- * La bandera de la medición del video del sorteo (`src/video/`). Apagada por
- * defecto: sin la bandera de construcción ni el parámetro de medición, nada
- * del prototipo se activa.
+ * La bandera del video del sorteo (`src/video/`). Apagada por defecto: sin la
+ * variable de construcción ni el parámetro de la muestra, no se arma nada.
  */
 describe("la bandera videoDescarga", () => {
   it("está apagada sin nada que la prenda", () => {

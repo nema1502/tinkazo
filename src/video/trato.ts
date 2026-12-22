@@ -1,0 +1,67 @@
+/** Lo que la página y el cuarto del juego se dicen (`juego.ts` y `cuarto.ts`). Va aparte porque lo leen las dos y no pesa nada. */
+
+import type { FiguraDelJuego, JuegoEnVideo } from "../games/para-el-video";
+import type { Lang } from "../idioma";
+import type { Beacon, Game } from "../state";
+
+/** Lo que la página le deja al cuarto. */
+export interface PedidoAlCuarto {
+  readonly juego: Game;
+  readonly participantes: readonly string[];
+  readonly ganadores: readonly number[];
+  readonly ronda: Beacon;
+  readonly idioma: Lang;
+  /** El juego ya armó su escena y espera su primer cuadro. */
+  listo(sala: SalaDelJuego): void;
+  fallo(motivo: unknown): void;
+}
+
+/**
+ * Desde dónde mira la cámara del video. No sabe de personas: mira lo mismo que la del show, o al medio de todo el grupo. Así ninguna
+ * toma puede elegir a alguien.
+ */
+export interface Toma {
+  /**
+   * Con esto mira al medio del grupo, y no a lo que mira el show, que cerca del final sigue a quien gana. `piso`: las figuras están
+   * paradas en el suelo. `aire`: están a cualquier altura.
+   */
+  readonly grupo?: "piso" | "aire";
+  /** Con el grupo: la cámara se aleja hasta que entran todos, y lo más que se ve de alto son tantas figuras. Sin nada, no se aleja. */
+  readonly entran?: number;
+  /** Con el grupo: `gira` se cuenta desde el costado de la fila que forman, así se ve a todos y ninguno tapa a otro. */
+  readonly deCostado?: boolean;
+  /** Desde qué costado, en grados. Alrededor de donde mira el show o, con el grupo, desde el frente del escenario. */
+  readonly gira: number;
+  /** A cuántos grados del piso está. */
+  readonly sube: number;
+  /** Cuánto se ve de alto, contra lo que se ve en el show: 0,5 es el doble de cerca. Con el grupo, en figuras una arriba de otra. */
+  readonly cuadro: number;
+  /** El ángulo del lente, en grados. Uno chico junta a los que vienen atrás. */
+  readonly lente: number;
+  /** Cuánto se inclina el horizonte, en grados. */
+  readonly cae?: number;
+  /** Cuánto se corre lo que se mira, en alturas de lo que se ve: al costado y para arriba. */
+  readonly corre?: readonly [costado: number, arriba: number];
+}
+
+export interface SalaDelJuego {
+  readonly juego: JuegoEnVideo;
+  /** Cuántos milisegundos de reloj dura un segundo del juego. */
+  readonly segundo: number;
+  /** Quienes se ven en el último cuadro, con la cámara con que se dibujó. */
+  figuras(): readonly FiguraDelJuego[];
+  /** Desde dónde se dibujan los cuadros que siguen. Sin nada, desde donde mira el show. `corte`: empieza otro plano. */
+  mirar(toma: Toma | null, corte: boolean): void;
+  /** Mientras el juego se adelanta no hace falta dibujarlo. */
+  apagar(si: boolean): void;
+  /** Cierra el juego y suelta la placa de video. */
+  cerrar(): void;
+}
+
+/** Con qué nombre queda el pedido en la ventana del cuarto. */
+export const PEDIDO = "tinkazoCuarto";
+
+/** Los juegos que ya saben salir en el video. Los demás llegan en micro. */
+export const SALEN_EN_EL_VIDEO = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"] as const satisfies readonly Game[];
+export type SaleEnElVideo = (typeof SALEN_EN_EL_VIDEO)[number];
+export const saleEnElVideo = (juego: Game): juego is SaleEnElVideo => (SALEN_EN_EL_VIDEO as readonly Game[]).includes(juego);

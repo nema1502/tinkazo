@@ -102,9 +102,9 @@ export function botonDelPresentador(): HTMLButtonElement | null {
   let boton: HTMLButtonElement | null = null;
   let suVentana: Element | null = null;
   if (ahora === "grande") {
-    // Con lugares por mostrar, el de la pantalla grande es el principal (`pantalla.ts`); sin ellos es Otro premio y no lleva la marca.
+    // Con lugares por mostrar, el de la pantalla grande es el principal (`pantalla.ts`, o el de la página si está ahí, `show/show.ts`); sin ellos es Otro premio y no lleva la marca.
     suVentana = document.querySelector(".sala.pantalla");
-    boton = suVentana?.querySelector<HTMLButtonElement>("button[data-siguiente].pantalla-sig") ?? null;
+    boton = suVentana?.querySelector<HTMLButtonElement>("button[data-siguiente].pantalla-sig, #btn-again-sin.primary, #sg-ver-todos") ?? null;
     if (!boton || !seDibuja(boton) || !enLaPantalla(boton)) return null;
   } else if (ahora === "pagina") {
     // Con lugares por mostrar, Siguiente premio es la acción principal de la página (`showAgain` en `draw.ts`).

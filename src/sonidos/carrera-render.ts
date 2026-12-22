@@ -47,7 +47,7 @@ function perfilDe(e: Eleccion): PerfilMusica | null {
 }
 
 /** Lo que el kit y el sonido de siempre tocan en el golpe y el festejo, con sus notas y volúmenes. */
-function golpeDeHoy(ctx: BaseAudioContext, efectos: AudioNode, t: number): void {
+export function golpeDeHoy(ctx: BaseAudioContext, efectos: AudioNode, t: number): void {
   notaEn(ctx, efectos, t, hzDeGrado(0), 0.7, "sine", 0.09);
   notaEn(ctx, efectos, t, hzDeGrado(0), 1.2, "triangle", 0.075);
   for (const d of [10, 12, 13]) notaEn(ctx, efectos, t, hzDeGrado(d), 0.95, "triangle", 0.042);
