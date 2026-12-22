@@ -1,2 +1,5 @@
+# Los paquetes que se publican aparte del sitio (packages/README.md). El sitio no los usa.
+packages:
+  - packages/*
 overrides:
   semver: ^7.8.6
