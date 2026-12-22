@@ -84,36 +84,27 @@ export const withoutInvisibles = (s: string): string => s.replace(IGNORABLE, "")
 /** Un indicador regional: dos de ellos seguidos forman una bandera. */
 const esIndicadorRegional = (punto: number | undefined): boolean => punto !== undefined && punto >= 0x1f1e6 && punto <= 0x1f1ff;
 
-/** Una mitad de un par sustituto que no tiene la otra. Se mira por unidades de UTF-16 a propósito. */
-const SUSTITUTO_SUELTO = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+/**
+ * Un par sustituto entero o, si no hay par, una mitad suelta. Se mira por unidades de UTF-16 a propósito. No mira hacia atrás
+ * con `(?<!`: antes de Safari 16.4 eso es un error de sintaxis, y la página del celular, que trae este archivo, no abría.
+ */
+const PAR_O_MITAD = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
 
 /** El texto sin las mitades sueltas de un par sustituto. */
-export const sinSustitutosSueltos = (texto: string): string => texto.replace(SUSTITUTO_SUELTO, "");
+export const sinSustitutosSueltos = (texto: string): string => texto.replace(PAR_O_MITAD, (m) => (m.length === 2 ? m : ""));
 
 /** Verdadero si el texto trae una mitad de un par sustituto sin la otra. */
 export const tieneSustitutoSuelto = (texto: string): boolean => sinSustitutosSueltos(texto) !== texto;
 
 /**
- * Quita las mitades sueltas de un par sustituto y corta el texto a `maximo` puntos de código, así nunca deja medio emoji. Con
- * `enUnidades` cuenta unidades de UTF-16, como la sala publicada antes de que el premio en mano pasara a puntos de código (un
- * emoji cuenta dos), y el emoji que no cabe entero queda afuera. Si el corte deja un indicador regional sin su pareja (media
- * bandera), también lo descarta. Después se vuelven a sacar los invisibles: un corte dentro de una secuencia con unión deja la
+ * Quita las mitades sueltas de un par sustituto y corta el texto a `maximo` puntos de código, así nunca deja medio emoji. Si el
+ * corte deja un indicador regional sin su pareja (media bandera), también lo descarta. Después se vuelven a sacar los invisibles: un corte dentro de una secuencia con unión deja la
  * unión colgando al final, y la sala rechaza un texto que cambia al sacarle los invisibles.
  */
-export function cortarSinPartirEmoji(texto: string, maximo: number, enUnidades = false): string {
+export function cortarSinPartirEmoji(texto: string, maximo: number): string {
   const completo = sinSustitutosSueltos(texto);
   const puntos = Array.from(completo);
-  // Cuántos puntos de código entran enteros: `maximo`, o los que caben en `maximo` unidades de UTF-16.
-  let entran = Math.min(puntos.length, maximo);
-  if (enUnidades) {
-    let unidades = 0;
-    entran = 0;
-    for (const punto of puntos) {
-      unidades += punto.length;
-      if (unidades > maximo) break;
-      entran += 1;
-    }
-  }
+  const entran = Math.min(puntos.length, maximo);
   if (entran === puntos.length) return completo;
   let regionales = 0;
   while (esIndicadorRegional(puntos[entran - 1 - regionales]?.codePointAt(0))) regionales += 1;

@@ -60,6 +60,18 @@ describe("la prueba de peso de la página del celular", () => {
     expect(esSoloDelCelular([])).toBe(false);
   });
 
+  it("cuenta las figuras de las personas si alguna vez entran, también en un trozo propio", () => {
+    expect(esSoloDelCelular(["../src/personajes/figuras.ts", "../src/personajes/dibujos.ts"])).toBe(true);
+    // El módulo usa un archivo de todo el sitio: en un mismo trozo tienen que contar igual.
+    expect(esSoloDelCelular(["../src/invisibles.ts", "../src/personajes/clave.ts"])).toBe(true);
+    const sinFiguras = [{ nombre: "participar-a.js", codigo: ruido(2000), fuentes: ["../src/participar.ts"] }];
+    const conFiguras = [...sinFiguras, { nombre: "figuras-b.js", codigo: ruido(1000), fuentes: ["../src/invisibles.ts", "../src/personajes/figuras.ts"] }];
+    const antes = medir(armarDist(sinFiguras)).celular;
+    const medida = medir(armarDist(conFiguras));
+    expect(medida.detalle.map((d) => d.ruta)).toEqual(["/assets/participar-a.js", "/assets/figuras-b.js"]);
+    expect(medida.celular).toBeGreaterThan(antes);
+  });
+
   it("suma la entrada y los trozos propios, y deja afuera los de otras páginas", () => {
     const dist = armarDist([
       { nombre: "participar-a.js", codigo: ruido(2000), fuentes: ["../src/participar.ts"] },

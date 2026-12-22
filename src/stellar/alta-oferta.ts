@@ -174,7 +174,7 @@ export function montoVisible(usdc: string, idioma: string): string {
   return `${entero}${idiomaDe(idioma) === "en" ? "." : ","}${decimales.padEnd(2, "0")}`;
 }
 
-const poner = (texto: string, vars: Record<string, string>): string => Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, v), texto);
+const poner = (texto: string, vars: Record<string, string>): string => Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), texto);
 
 /** Lo que va en `{sorteos}` y en `{precio}` de los textos que ofrecen un producto, ya en el idioma y en singular si toca. */
 export function varsDelProducto(p: ProductoALaVenta, idioma: string): { sorteos: string; precio: string } {
