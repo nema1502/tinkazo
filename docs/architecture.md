@@ -397,6 +397,8 @@ tinkazo/
 │       ├── Cargo.toml
 │       ├── src/{lib.rs, drand.rs, select.rs, test.rs}
 │       └── test_snapshots/
+├── examples/
+│   └── drand-randomness/         # ejemplo corto para copiar, con su propio workspace y el SDK 30
 ├── scripts/
 │   └── deploy.sh                 # build + deploy + registro en deployments.md
 ├── docs/

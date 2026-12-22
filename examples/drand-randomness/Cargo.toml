@@ -1,0 +1,35 @@
+[package]
+name = "drand-randomness"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+rust-version = "1.91.0"
+description = "Example: commit to a list, then pick from it with a future drand round whose signature the contract verifies"
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = "30.1.0"
+
+[dev-dependencies]
+soroban-sdk = { version = "30.1.0", features = ["testutils"] }
+
+# Its own workspace, so the folder can be copied anywhere and built as it is.
+[workspace]
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[profile.release-with-logs]
+inherits = "release"
+debug-assertions = true
