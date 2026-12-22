@@ -484,10 +484,18 @@ export async function acortarEspectador(enlaceLargo: string, op: Opciones = {}):
 }
 
 /**
- * Lo que dio reescribir. `tope`: el servicio dice que ya no deja más cambios por ahora (429: el tope de cambios del enlace o
- * el de pedidos por hora). Volver a probar enseguida solo gasta pedidos.
+ * Lo que dio reescribir. Los dos topes llegan con un 429 y volver a probar enseguida solo gasta pedidos:
+ *
+ * - `tope`: este enlace ya no deja más cambios, o el servicio llegó a los del día. No se arregla esperando un rato.
+ * - `cupo`: el tope de pedidos por hora de esta conexión. Pasa solo, en una hora como mucho (issue #632).
  */
-export type Reescritura = { ok: true; version: string | null; n: number; largo: number } | { ok: false; motivo: "version" | "no-cambia" | "tope" | "red" };
+export type Reescritura = { ok: true; version: string | null; n: number; largo: number } | { ok: false; motivo: "version" | "no-cambia" | "tope" | "cupo" | "red" };
+
+/** Cuál de los dos topes es un 429. Lo dice el cuerpo: el navegador no deja leer `Retry-After` desde otra dirección. */
+async function motivoDelTope(r: Response): Promise<"tope" | "cupo"> {
+  const j = (await r.json().catch(() => null)) as { error?: unknown } | null;
+  return j?.error === "cupo-ip" ? "cupo" : "tope";
+}
 
 /**
  * Reescribe el enlace del QR de espectadores con otro contenido (el juego nuevo), con la misma clave y su permiso. Pide
@@ -515,7 +523,7 @@ export async function actualizarCorto(c: Pick<CortoQueCambia, "id" | "borrar" | 
     if (r.status === 204) return { ok: true, version: r.headers.get("ETag"), n, largo };
     if (r.status === 412) return { ok: false, motivo: "version" };
     if (r.status === 409) return { ok: false, motivo: "no-cambia" };
-    if (r.status === 429) return { ok: false, motivo: "tope" };
+    if (r.status === 429) return { ok: false, motivo: await motivoDelTope(r) };
     return { ok: false, motivo: "red" };
   } catch {
     return { ok: false, motivo: "red" };

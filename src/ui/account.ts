@@ -11,7 +11,7 @@ import { isMuted, toggleSound } from "../sound";
 import { LAST_DRAWS, drawRow, feeCovered, fmtBalance, initialOf, kindText, moneyLine, shortAddr } from "./account-model";
 import { CLAVES_DE_VIA, ocultarCorreo, viaDe } from "./cuenta-estado";
 import type { Entry } from "./history";
-import { faltanLugaresDe } from "./lugares-por-ver";
+import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
 import { contextoHorizon, revisarCarga } from "../stellar/carga";
 import { leerCuenta } from "../stellar/cuenta-api";
 import { modoDeRampa, planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
@@ -90,6 +90,23 @@ const repintarElAbierto = (): void => {
 };
 onLangChange(repintarElAbierto);
 alPintarLaPortada(repintarElAbierto);
+
+/**
+ * Se anotó un sorteo o se vio su último lugar (issue #663): la lista del panel abierto se pone al día sin volver a pintar lo
+ * demás. Lo que se está escribiendo y el scroll quedan como estaban, y el foco vuelve al mismo botón de la lista.
+ */
+function ponerLosSorteos(): void {
+  const s = current;
+  const vieja = s?.card.querySelector<HTMLElement>('.acct-body > [aria-labelledby="acct-draws-h"]');
+  if (!s?.hist || !vieja) return;
+  s.hist.list = s.hist.mod.historyOf(s.view.address);
+  const activo = document.activeElement;
+  const foco = activo instanceof HTMLElement && vieja.contains(activo) ? (activo.closest<HTMLElement>("[data-k]")?.dataset.k ?? null) : null;
+  vieja.insertAdjacentHTML("afterend", drawsHtml(s.hist.list));
+  vieja.remove();
+  if (foco) s.card.querySelector<HTMLElement>(`[aria-labelledby="acct-draws-h"] [data-k="${foco}"]`)?.focus({ preventScroll: true });
+}
+if (typeof document !== "undefined") for (const aviso of ["tinkazo:mis-sorteos", CAMBIARON_LOS_LUGARES]) document.addEventListener(aviso, ponerLosSorteos);
 
 const CLOSE =
   '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -692,8 +709,9 @@ function drawsHtml(list: Entry[]): string {
   if (list.length === 0) return `${head}<p class="acct-empty">${esc(t("acctEmpty"))}</p></section>`;
   const rows = list
     .slice(0, LAST_DRAWS)
-    // El sorteo en pantalla con lugares por mostrar no ofrece su comprobante, que nombra a todos (issue #641).
-    .map((e) => (faltanLugaresDe(e) ? { ...drawRow(e), proof: null } : drawRow(e)))
+    // El sorteo en pantalla con lugares por mostrar no ofrece su comprobante, que nombra a todos (issue #641). En duda sí:
+    // esos lugares ya no se muestran, y con él se revisa (issue #663).
+    .map((e) => (faltanLugaresDe(e) && !e.noCoincide ? { ...drawRow(e), proof: null } : drawRow(e)))
     .map((r) => {
       const proof = r.proof
         ? `<a class="acct-proof" href="${esc(r.proof)}" target="_blank" rel="noopener" aria-label="${esc(t("acctProofOf").replace("{sorteo}", r.title))}">${esc(t("histProof"))} ↗</a>`

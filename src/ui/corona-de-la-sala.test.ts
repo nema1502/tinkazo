@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { network } from "../stellar/config";
 import { rutaDe } from "../enlace-corto";
-import { MARCAR_HASTA_MS, PAUSAS_DE_LA_CORONA_MS, marcarLaCorona, seguirLosLugares, seguirMarcando } from "./corona-de-la-sala";
+import { CUPO_HASTA_MS, MARCAR_HASTA_MS, PAUSAS_DE_LA_CORONA_MS, marcarLaCorona, seguirLosLugares, seguirMarcando } from "./corona-de-la-sala";
 import { ESCRITURAS_POR_ENLACE, anotarQrMostrado, delSello, olvidarEspectadores } from "./espectadores-de-la-sala";
 import { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
 
@@ -229,6 +229,47 @@ describe("si una tanda no alcanza, la sala vuelve a probar mientras no se guarde
     expect(r.pausas).toEqual([]);
     expect(actualizar).toHaveBeenCalledTimes(1);
     aviso.mockRestore();
+  });
+
+  it("un tope de pedidos por hora pasa: la sala sigue probando con pausas y el último lugar sale (issue #632)", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    const r = reloj();
+    const releer = vi.fn(async () => ({ ruta: ruta({ ...DATOS, w: 3 }), n: 2, version: '"2"', cambia: true }));
+    // El servicio dice que no hasta que pasa la hora: más que el tope de siempre.
+    const actualizar = vi.fn(async () => (r.ahora() < 50 * 60_000 ? { ok: false as const, motivo: "cupo" as const } : { ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    const s = seguirLosLugares(SELLO, 3, { releer, actualizar: actualizar as never, ...r });
+    await s.listo;
+    expect(s.todos()).toBe(true);
+    expect(r.ahora()).toBeGreaterThan(MARCAR_HASTA_MS);
+    // En cada vuelta, un solo pedido: insistir en el acto no sirve de nada.
+    expect(actualizar).toHaveBeenCalledTimes(r.pausas.length + 1);
+  });
+
+  it("si la hora no alcanza, deja de probar y lo anota (issue #632)", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", ENLACE);
+    const r = reloj();
+    const releer = vi.fn(async () => ({ ruta: ruta(DATOS), n: 2, version: '"2"', cambia: true }));
+    const actualizar = vi.fn(async () => ({ ok: false as const, motivo: "cupo" as const }));
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const s = seguirMarcando(SELLO, { releer, actualizar: actualizar as never, seguir: () => true, ...r });
+    await s.listo;
+    expect(r.ahora()).toBeGreaterThan(MARCAR_HASTA_MS);
+    expect(r.ahora()).toBeLessThanOrEqual(CUPO_HASTA_MS);
+    expect(aviso).toHaveBeenCalledTimes(1);
+    aviso.mockRestore();
+  });
+
+  it("el QR de quien llega tarde no cuenta para la corona, y los lugares nuevos sí se le escriben (issue #632)", async () => {
+    anotarQrMostrado(SELLO, "race", "normal", { ...ENLACE, desde: Date.now(), f: 1 });
+    const releer = vi.fn(async () => ({ ruta: ruta({ ...DATOS, w: 3, f: 1, l: 1 }), n: 2, version: '"2"', cambia: true }));
+    const actualizar = vi.fn(async () => ({ ok: true as const, version: '"3"', n: 3, largo: 512 }));
+    const r = reloj();
+    await seguirMarcando(SELLO, { releer, actualizar, seguir: () => true, ...r }).listo;
+    expect(releer).not.toHaveBeenCalled();
+    const s = seguirLosLugares(SELLO, 2, { releer, actualizar, ...r });
+    await s.listo;
+    expect(actualizar).toHaveBeenCalledTimes(1);
+    expect(s.todos()).toBe(true);
   });
 
   it("un enlace que nació con la marca de la sala ya cuenta como marcado sin volver a leerlo (issue 621)", async () => {

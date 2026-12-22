@@ -493,6 +493,28 @@ describe("pagar un premio con la cuenta del proveedor guardada en el navegador",
     expect(paga.esLaRetomadaParaPagar(G)).toBe(false);
   });
 
+  it("mientras la cuenta retomada para pagar está en la página, Mis sorteos y Borrar siguen viendo lo de la sesión propia (#663)", async () => {
+    const ui = await conLaPropiaYLaGuardada();
+    const propia = ui.currentSession()?.address ?? "";
+    const hist = await import("./history");
+    const fila = { count: 2, numWinners: 1, round: 100, prize: "", names: ["Ana", "Beto"], winners: ["Ana"], sealedAt: 1_000 };
+    hist.remember({ ...fila, organizer: propia, listHash: "aa", id: "7" });
+    hist.remember({ ...fila, organizer: `tk:${"b".repeat(64)}`, listHash: "bb", id: "8" });
+    const paga = await import("./cuenta-que-paga");
+    // Sin retomarla, la cuenta del proveedor no ve nada de la sesión propia.
+    expect(hist.historyOf(G)).toEqual([]);
+    expect(await paga.retomarLaQuePaga((g) => g === G)).toBe(G);
+    expect(hist.historyOf(G).map((e) => e.id)).toEqual(["7"]);
+    // En otra pestaña entró otra persona: con la cuenta que paga no se ve lo suyo.
+    const guardada = localStorage.getItem(CLAVE_PROPIA) ?? "";
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify({ ...JSON.parse(guardada), sujeto: "b".repeat(64) }));
+    expect(hist.historyOf(G)).toEqual([]);
+    localStorage.setItem(CLAVE_PROPIA, guardada);
+    hist.forget(G);
+    expect(hist.historyOf(propia)).toEqual([]);
+    expect(hist.historyOf(`tk:${"b".repeat(64)}`).map((e) => e.id)).toEqual(["8"]);
+  });
+
   it("una cuenta del proveedor que eligió la persona no vuelve sola a la sesión propia (#647)", async () => {
     despuesDelProveedor();
     const ui = await cargar();

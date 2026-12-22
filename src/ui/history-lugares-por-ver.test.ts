@@ -103,4 +103,37 @@ describe("Mis sorteos con el sorteo en pantalla y lugares por mostrar (issue #64
     expect(lista().querySelector("[data-compartir]")).not.toBeNull();
     expect(lista().querySelector(".hc-estado")?.textContent).toBe(T.es.histStateDone);
   });
+
+  it("en otra pestaña tampoco nombra a nadie, y se completa sola cuando la sala termina (issue #663)", async () => {
+    const sorteo = await anotar();
+    // La pestaña que sortea: su propia copia de los módulos, con el mismo almacén.
+    const sala = await import("./lugares-por-ver");
+    sala.anotarLugaresPorVer(sorteo);
+    vi.resetModules();
+    const hist = await import("./history");
+    hist.renderHistory(WHO);
+    for (const nombre of GANADORES) expect(lista().textContent).not.toContain(nombre);
+    expect(enlaces()).not.toContain(PROOF);
+    expect(lista().querySelector(".hc-estado")?.textContent).toBe(T.es.histStateEnCurso);
+    sala.anotarLugaresPorVer(null);
+    for (const nombre of GANADORES) expect(lista().textContent).toContain(nombre);
+    expect(enlaces()).toContain(PROOF);
+  });
+
+  it("con el resultado en duda ya no se esconde sin salida: sin nombres, con el comprobante y el registro (issue #663)", async () => {
+    const sorteo = await anotar();
+    const hist = await import("./history");
+    const { txUrl } = await import("../stellar/config");
+    hist.remember({ ...(hist.historyOf(WHO)[0] as NonNullable<ReturnType<typeof hist.historyOf>[0]>), noCoincide: true });
+    const { contarLugaresPorVer } = await import("./lugares-por-ver");
+    contarLugaresPorVer((listHash, round) => listHash === sorteo.listHash && round === sorteo.round);
+    hist.renderHistory(WHO);
+    // Los lugares que faltaban ya no se van a mostrar: nombrar a esas personas sería dar por bueno un resultado en duda.
+    for (const nombre of GANADORES) expect(lista().textContent).not.toContain(nombre);
+    expect(lista().textContent).toContain(T.es.grabNoCoincide);
+    expect(enlaces()).toEqual(expect.arrayContaining([PROOF, txUrl(TX)]));
+    expect(lista().querySelector(".hc-estado")?.textContent).toBe(T.es.histStateDone);
+    expect(lista().querySelector("[data-compartir]")).toBeNull();
+    expect(lista().querySelector("[data-retomar]")).toBeNull();
+  });
 });
