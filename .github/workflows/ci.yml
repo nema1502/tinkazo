@@ -87,6 +87,17 @@ jobs:
             exit 1
           fi
           cargo test --locked -- --nocapture
+      # El ejemplo para quien arma sus propios contratos (examples/drand-randomness), con su
+      # Cargo.lock. Usa la carpeta de compilación del v3, que tiene las mismas dependencias: así solo
+      # se compila el ejemplo.
+      - name: El ejemplo de azar verificable
+        working-directory: examples/drand-randomness
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/contracts/raffle-v3/target
+        run: |
+          cargo fmt --check
+          stellar contract build --locked
+          cargo test --locked
 
   # La batería de pruebas, repartida. Vitest ordena los archivos por el hash de su ruta y le da
   # a cada parte un tramo contiguo de esa lista: cada archivo cae en una sola parte, en
