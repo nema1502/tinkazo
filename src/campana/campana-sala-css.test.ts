@@ -44,6 +44,11 @@ describe("la pantalla grande de la campaña", () => {
     expect(bloque(DOS_COLUMNAS)).toMatch(/\.campana-grande \.cg-img\s*\{\s*width:\s*var\(--cg-lado\)\s*!important/u);
   });
 
+  it("el enlace para mandar no achica el QR: el que cede lugar es el número", () => {
+    expect(css).not.toMatch(/\.cpo-enlace-qr[^{}]*\.cg-img/u);
+    expect(bloque("@media (min-width: 900px) and (min-height: 560px)")).toContain(".cg-lado:has(.cpo-enlace-qr) .cg-numero");
+  });
+
   it("con una columna el QR se mide por el ancho y por el alto", () => {
     expect(regla(".campana-grande .cg-img")).toContain("width: min(100%, calc(100dvh - 32px)) !important");
   });

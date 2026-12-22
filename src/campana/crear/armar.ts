@@ -481,8 +481,8 @@ export function formularioDesdeTexto(crudo: string, o: OpcionesDeApertura): { ok
     blanco: false,
     color,
     monto: iguales && c.premioEnMano === undefined ? Number(primero / UNIDADES_POR_DOLAR) : null,
-    // El premio se abre con el tope del armador, que puede ser más corto que el del lector del sitio (`cortarElPremio`): lo que se
-    // vuelve a armar entra siempre en la sala desplegada.
+    // El premio se abre con el tope del armador, el mismo que cuenta la sala (`cortarElPremio`): lo que se vuelve a armar entra
+    // siempre.
     ...(c.premioEnMano !== undefined ? { premioEnMano: cortarElPremio(c.premioEnMano.es) } : {}),
     ...(aforo !== undefined ? { aforo } : {}),
     otroMonto: false,
