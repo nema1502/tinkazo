@@ -1,0 +1,423 @@
+import "../../premios-vivos/premios-vivos.css";
+import "./mundo.css";
+import "./ventanas.css";
+import { chooseLang, getLang, onLangChange, T, t, type Lang } from "../../i18n";
+import { app } from "../../state";
+import { modesVisible } from "../../modos/bandera";
+import { ponerComoLoDiceElMundo } from "../boton-de-sellar";
+import { oirElToqueDeSellar } from "../ficha";
+import { momentoActual, refrescarMomentos } from "../momentos/momentos";
+import { montarEscenario, type Escenario } from "./escenario";
+import { montarGente, type Gente } from "./gente";
+import { montarJuegos, type Acciones, type Juegos } from "./juegos";
+import { leerPersonas, sePuedeCambiar } from "./lista";
+import { PREGUNTAR_POR_LAS_COMAS } from "../pregunta-comas";
+import { DORMIR_MS } from "../vitrina/en-vivo";
+import { ANCHA, boton, decir, enLaCompu, nodo, olvidarLosTextos, pum, volverAEscribir } from "./piezas";
+import { montarPremios, type Premios } from "./premios";
+import { montarPublico, type Publico } from "./publico";
+import { tx } from "./textos";
+import { crearVentana, dejarPasar, hayVentana, oirLasVentanas, type Ventana } from "./ventana";
+
+/**
+ * La pantalla del mundo (#773), detrás de `?mundo=1` (`bandera.ts`): la herramienta es un lugar. El juego elegido es el fondo, la
+ * gente está parada adelante, los premios flotan sobre ellos y la tecla es el borde del escenario. No se llena nada: se toca la
+ * cosa misma y se abre en su ventana.
+ *
+ * Se arma **encima de la mesa por momentos** (`../momentos/momentos.ts`), moviendo lo que ya existe, como hace ella: la hoja de la
+ * ficha pasa a ocupar la pantalla, Tu gente es la sección de la lista, y la tecla es la de siempre, con todo lo que ya sabe decir
+ * antes del toque. Ningún id cambia, y en el lugar de cada pieza queda una marca para devolverla. Lo que se elige acá se escribe
+ * donde siempre: la lista en `#ta`, los premios en `#prize` y `#nw`, el juego en el selector.
+ *
+ * Está solo mientras se arma el sorteo. Al sellar se va entero, y la espera, el show y el resultado son los de siempre: el 3D ya se
+ * soltó en el toque. Con el stand, los equipos o una campaña a la vista la mesa se desarma, y el mundo con ella. Nada de esto decide quién gana,
+ * ni muestra algo que se parezca a un resultado.
+ */
+
+interface Armado {
+  gente: Gente;
+  pintar: () => void;
+}
+
+/** Lo que hay que devolver al irse. Se anota a medida que se arma: si algo falla a la mitad, la mesa también vuelve entera. */
+interface Obra {
+  /** Lo que se movió, y la marca de dónde estaba. */
+  lugares: Array<[Comment, HTMLElement]>;
+  /** Lo nuevo que hay que sacar al desarmar. */
+  propios: HTMLElement[];
+  deshacer: Array<() => void>;
+  ventanas: Ventana[];
+  soltar: Array<{ soltar(): void }>;
+}
+
+let acciones: Acciones | null = null;
+let armado: Armado | null = null;
+let obra: Obra | null = null;
+let fuera = new AbortController();
+let conIdioma = false;
+let pedido = false;
+
+const $ = (id: string): HTMLElement | null => document.getElementById(id);
+const modo = (): string => $("modo-botones")?.dataset.modo ?? "sorteo";
+
+/** ¿Se está armando un sorteo, con la herramienta a la vista? Con la lista sellada, o en Mis sorteos, la página es la de siempre. */
+const tocaVerse = (): boolean => {
+  const { vista, tab } = document.body.dataset;
+  return vista === "app" && tab === "nuevo" && momentoActual() !== null && !app.frozen && !app.drawn;
+};
+
+/** Se ve, y no hay una ventana de acá abierta. De las otras el 3D se cuida solo (`../vitrina/en-vivo.ts`): nadie avisa cuando se cierran. */
+const seVe = (): boolean => armado !== null && !hayVentana() && !document.hidden;
+/** Se está sellando: el lugar no se mueve ni se vuelve a pintar. */
+const seSella = (): boolean => document.body.hasAttribute("data-mundo-sella");
+/** Se ve, nada lo tapa, no se está sellando y alguien lo mira: solo entonces se mueve algo solo. */
+const nadaLoTapa = (): boolean => seVe() && !seSella() && !document.body.hasAttribute("data-mundo-dormido") && document.querySelector("dialog[open], .modal-back") === null;
+
+/** Lo que dice la tecla cuando sella: entre cuántas personas. En el celular el número va al lado, en su botón. */
+function loDeSellar(renglones: number, clase: string): string {
+  if (!enLaCompu()) return tx("sortear");
+  if (clase === "turnos") return tx("sortearTurnos", { n: renglones });
+  return tx("sortearEntre", { n: clase === "participaciones" ? leerPersonas().length : renglones });
+}
+
+function armar(op: Acciones): Armado | null {
+  const hoja = document.querySelector<HTMLElement>("#sec-participants .ficha-hoja[data-momento]");
+  const seccion = $("momento-lista"), mesa = $("momento-mesa"), cabecera = document.querySelector<HTMLElement>("header .header-lado");
+  if (!hoja || !seccion || !mesa || !cabecera) return null;
+  const { lugares, propios, deshacer, ventanas, soltar } = (obra = { lugares: [], propios: [], deshacer: [], ventanas: [], soltar: [] } as Obra);
+  const oido = new AbortController();
+  deshacer.push(() => oido.abort());
+  const mover = (pieza: HTMLElement | null, a: HTMLElement, antesDe: Node | null = null): void => {
+    if (!pieza) return;
+    const marca = document.createComment("mundo");
+    pieza.before(marca);
+    lugares.push([marca, pieza]);
+    a.insertBefore(pieza, antesDe);
+  };
+  const sumar = <E extends HTMLElement>(el: E, a: HTMLElement, antesDe: Node | null = null): E => {
+    propios.push(el);
+    a.insertBefore(el, antesDe);
+    return el;
+  };
+
+  const fondo = sumar(nodo("div", "mu-fondo"), hoja, hoja.firstChild);
+  fondo.id = "mundo-fondo";
+  fondo.setAttribute("aria-hidden", "true");
+  const escena = sumar(nodo("div", "mu-escena"), hoja, mesa);
+  escena.id = "mundo-escena";
+  const nivel = nodo("div", "mu-nivel"), repisa = nodo("div", "mu-repisa"), grupo = nodo("div", "mu-grupo"), publicoCaja = nodo("div", "mu-publico");
+  nivel.id = "mundo-nivel";
+  repisa.id = "mundo-repisa";
+  repisa.setAttribute("role", "group");
+  decir(repisa, "modoSorteo", "aria");
+  grupo.id = "mundo-grupo";
+  grupo.setAttribute("role", "img");
+  publicoCaja.append(grupo);
+  escena.append(nivel, nodo("div", "mu-aire"), repisa, publicoCaja);
+  mover($("turnos-opcion"), escena, nivel);
+
+  // La tecla es la de siempre. Sin dos personas no hay nada que sortear: en su lugar va la que trae a la gente.
+  const traer = sumar(boton("mu-tecla", "", "mundo-traer"), hoja, mesa);
+  const cuantas = sumar(boton("mu-cuantas", "equipos", "mundo-cuantas"), hoja, traer);
+  const cuantasN = nodo("b");
+  cuantas.append(cuantasN);
+  const suelta = sumar(decir(nodo("div", "mu-suelta"), "suelta"), hoja);
+  suelta.setAttribute("aria-hidden", "true");
+
+  const escenario: Escenario = montarEscenario(fondo, { seVe });
+  soltar.push(escenario);
+  const publico: Publico = montarPublico(grupo, { seVe: nadaLoTapa, alTocarSinNadie: () => gente.abrir() });
+  soltar.push(publico);
+  const juegos: Juegos = montarJuegos(nivel, hoja, {
+    acciones: op,
+    escenario,
+    aLaVista: () => armado !== null,
+    alCambiar: (como) => publico.festejar(como === "llega" ? 26 : 12, como === "llega" ? 240 : 180),
+    alPasar: () => publico.festejar(8),
+  });
+  soltar.push(juegos);
+  const premios: Premios = montarPremios(repisa, hoja, (dice) => juegos.decir(dice));
+  soltar.push(premios);
+  // Lo que se dice de los premios (uno que no entra, pagar el premio) va en su ventana.
+  for (const id of ["prize-largo", "prize-plata"]) mover($(id), premios.ventana.cuerpo, premios.ventana.cuerpo.children[2] ?? null);
+  const gente = montarGente(hoja, seccion, { alTocar: (nombre) => { if (enLaCompu()) publico.nombrar(nombre); }, alLlegar: () => publico.festejar(22) });
+  soltar.push(gente);
+  ventanas.push(juegos.ventana, premios.ventana, gente.ventana);
+  gente.ubicar();
+  traer.addEventListener("click", () => gente.abrir());
+  cuantas.addEventListener("click", () => gente.abrir());
+
+  // Antes que la tecla de siempre: un nombre escrito y sin sumar entra en la lista, se dice, y ese toque todavía no sella.
+  hoja.addEventListener("click", (e) => {
+    const tecla = $("btn-freeze");
+    if (!tecla?.contains(e.target as Node)) return;
+    const dice = gente.sumarLoPendiente();
+    if (dice) {
+      e.preventDefault();
+      e.stopPropagation();
+      juegos.decir(dice);
+    } else if (tecla.dataset.frenoMesa === "1") premios.ventana.abrir();
+  }, { capture: true, signal: oido.signal });
+  // Lo que hay que mirar o responder antes de sellar vive en Tu gente, que en el celular está cerrada: se abre ahí.
+  const abrirEn = (id: string) => (): void => {
+    const aviso = $(id);
+    if (!aviso || enLaCompu()) return;
+    aviso.tabIndex = -1;
+    gente.ventana.abrir(aviso);
+    aviso.scrollIntoView?.({ block: "center" });
+  };
+  document.addEventListener("tinkazo:ya-ganaron-escondida", abrirEn("ya-ganaron"), { signal: oido.signal });
+  $("ta")?.addEventListener(PREGUNTAR_POR_LAS_COMAS, abrirEn("lista-cuidado"), { signal: oido.signal });
+
+  /* ------------------------------------------------------------------ arriba */
+  const detalles = crearVentana("mundo-detalles", "detalles", { alAbrir: () => pintarDetalles() });
+  ventanas.push(detalles);
+  sumar(detalles.caja, hoja);
+  const azulejos = nodo("div", "mu-azulejos");
+  detalles.cuerpo.append(azulejos);
+  mover($("mesa-ficha-logo"), azulejos);
+  // La ventana del logo es de la página: debajo de Detalles no se podría tocar. En el mismo toque se cierra una y se abre la otra.
+  azulejos.addEventListener("click", (e) => {
+    if (!(e.target as Element).closest("#mesa-ficha-logo")) return;
+    e.stopPropagation();
+    void detalles.cerrar(true);
+    // A donde vuelve el foco al cerrar la del logo.
+    abrirDetalles.focus({ preventScroll: true });
+    $("logo-poner")?.click();
+  }, true);
+  mover($("mesa-ficha-bases"), azulejos);
+  const azulejo = (id: string, ico: string, alTocar: () => void): HTMLButtonElement => {
+    const b = boton("mu-azulejo", ico, id);
+    b.append(nodo("b"));
+    b.addEventListener("click", alTocar);
+    azulejos.append(b);
+    return b;
+  };
+  const varias = azulejo("mundo-varias", "veces", () => {
+    void detalles.cerrar().then(() => {
+      // Su ventana vive en Tu gente, que en el celular también es una ventana.
+      if (!enLaCompu()) gente.ventana.abrir();
+      $("btn-varias")?.click();
+    });
+  });
+  const sonido = azulejo("mundo-sonido", "volumen", () => {
+    $("btn-sound")?.click();
+    pintarDetalles();
+  });
+  const idioma = azulejo("mundo-idioma", "idioma", () => {
+    chooseLang(getLang() === "es" ? "en" : "es");
+    pintarDetalles();
+  });
+  const mios = azulejo("mundo-mis-sorteos", "historial", () => {
+    void detalles.cerrar().then(() => { location.hash = "#mis-sorteos"; });
+  });
+  // En Turnos y en Amigo secreto no hay premio: ese cuadro es el nombre del sorteo.
+  mover($("premio-campo"), detalles.cuerpo);
+  // El pie de la página no se ve en el mundo: lo que lleva a otras páginas está acá, copiado de él con su dirección de ahora.
+  const enlaces = decir(nodo("nav", "mu-enlaces"), "navMasPaginas", "aria");
+  detalles.cuerpo.append(enlaces);
+  const escribir = (b: HTMLElement, texto: string): void => {
+    const p = b.querySelector("b");
+    if (p && p.textContent !== texto) p.textContent = texto;
+  };
+  function pintarDetalles(): void {
+    const v = $("btn-varias");
+    varias.hidden = !modesVisible() || !v || v.hidden || (v as HTMLButtonElement).disabled;
+    escribir(varias, tx("varias"));
+    escribir(sonido, $("btn-sound")?.textContent ?? "");
+    const otro: Lang = getLang() === "es" ? "en" : "es";
+    escribir(idioma, String(T[otro].momIdiomaPropio));
+    idioma.lang = otro;
+    escribir(mios, t("navMis"));
+    detalles.caja.dataset.modo = modo();
+    if (enlaces.contains(document.activeElement)) return;
+    enlaces.replaceChildren(...["navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"].flatMap((k) => document.querySelector(`footer [data-i="${k}"]`)?.cloneNode(true) ?? []));
+  }
+  const abrirDetalles = decir(boton("mu-chip mu-detalles", "ajustes", "mundo-abrir-detalles"), "detalles", "aria");
+  abrirDetalles.append(decir(nodo("span"), "detalles"));
+  abrirDetalles.setAttribute("aria-haspopup", "dialog");
+  abrirDetalles.addEventListener("click", () => detalles.abrir());
+  const cuenta = $("wallet-box");
+  sumar(abrirDetalles, cabecera, cuenta);
+  mover($("mesa-ficha-modo"), cabecera, abrirDetalles);
+  // Las ventanas de las fichas viven en la mesa, que sin dos personas no está.
+  for (const id of ["mesa-modo-ventana", "mesa-bases"]) mover($(id), hoja);
+
+  hoja.classList.add("mu-hoja");
+  deshacer.push(() => hoja.classList.remove("mu-hoja"));
+  oirLasVentanas(() => escenario.mirar());
+  deshacer.push(() => oirLasVentanas(() => undefined));
+  deshacer.push(dejarPasar(ventanas, () => leerPersonas().length, (v, habia) => { if (v === gente.ventana) gente.llego(habia); }));
+  // Desde el toque de Sellar el lugar queda quieto (mundo.css), igual que su 3D. Si el sello no sigue, se pone al día.
+  deshacer.push(oirElToqueDeSellar((si) => {
+    document.body.toggleAttribute("data-mundo-sella", si);
+    if (!si) pedir();
+  }), () => document.body.removeAttribute("data-mundo-sella"));
+  // Un minuto sin tocar nada y el lugar se duerme (mundo.css), igual que su 3D. Lo despierta un toque, o alguien que llega.
+  let toque = 0, siesta = 0;
+  const dormir = (): void => {
+    const falta = toque + DORMIR_MS - performance.now();
+    document.body.toggleAttribute("data-mundo-dormido", falta <= 0);
+    siesta = falta > 0 ? window.setTimeout(dormir, falta) : 0;
+  };
+  const despertar = (): void => {
+    toque = performance.now();
+    if (!siesta) dormir();
+  };
+  for (const e of ["pointerdown", "pointermove", "keydown", "click"]) document.addEventListener(e, despertar, { capture: true, passive: true, signal: oido.signal });
+  deshacer.push(() => {
+    clearTimeout(siesta);
+    document.body.removeAttribute("data-mundo-dormido");
+  });
+  ponerComoLoDiceElMundo(loDeSellar);
+  deshacer.push(() => ponerComoLoDiceElMundo(null));
+
+  let eran = -1;
+  const pintar = (): void => {
+    const personas = leerPersonas(), n = personas.length, listo = momentoActual() === "mesa";
+    escena.dataset.modo = modo();
+    gente.pintar(personas);
+    publico.pintar(personas);
+    grupo.setAttribute("aria-label", n === 0 ? t("momSinNombres") : n === 1 ? t("momPersonaUna") : t("momPersonas").replace("{n}", String(n)));
+    premios.pintar(n);
+    juegos.refrescar();
+    traer.hidden = listo;
+    traer.disabled = !sePuedeCambiar();
+    const dice = tx(n === 0 ? "traer" : "otroMas");
+    if (traer.textContent !== dice) traer.textContent = dice;
+    if (cuantasN.textContent !== String(n)) {
+      cuantasN.textContent = String(n);
+      if (eran >= 0) pum(cuantasN);
+    }
+    cuantas.hidden = n === 0;
+    cuantas.setAttribute("aria-label", `${n}, ${tx("gente")}`);
+    // Ya se puede sortear: la gente lo festeja una vez.
+    if (listo && eran >= 0 && eran < 2) publico.festejar(22, 900);
+    if (n !== eran) despertar();
+    eran = n;
+    if (detalles.abierta()) pintarDetalles();
+  };
+
+  return { gente, pintar };
+}
+
+function desarmar(): void {
+  const o = obra;
+  if (!o) return;
+  obra = armado = null;
+  // Una pieza que no se deja soltar no frena a las que siguen.
+  const soltar = (f: () => void): void => {
+    try {
+      f();
+    } catch (e) {
+      console.warn("[mundo]", e);
+    }
+  };
+  o.deshacer.forEach(soltar);
+  for (const v of o.ventanas) void v.cerrar(true);
+  // Si la mesa ya se desarmó, sus piezas volvieron solas y la marca quedó afuera de la página.
+  for (const [marca, pieza] of [...o.lugares].reverse()) {
+    if (marca.isConnected) marca.replaceWith(pieza);
+  }
+  for (const x of o.soltar.reverse()) soltar(() => x.soltar());
+  for (const p of o.propios) p.remove();
+  olvidarLosTextos();
+}
+
+/** De noche o de día: el tema elegido en la página, o el del aparato. La hoja de estilos cuelga de esta marca. */
+function ponerElTema(): void {
+  const elegido = document.documentElement.dataset.theme;
+  const noche = elegido === "dark" || (elegido !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.body.toggleAttribute("data-mu-noche", noche);
+}
+
+/** Algo falló al armar o al pintar: queda la mesa, entera, hasta volver a cargar la página. */
+function apagar(e: unknown): void {
+  console.warn("[mundo] queda la mesa", e);
+  desmontarMundo();
+  // Lo que una pieza a medio armar no llegó a anotar.
+  for (const x of document.querySelectorAll('#sec-participants [class^="mu-"]')) x.remove();
+  delete document.body.dataset.mundo;
+  refrescarMomentos();
+}
+
+/** Mira qué toca: armarse o irse, y pinta lo que cambió. */
+function mirar(): void {
+  pedido = false;
+  try {
+    ponerse();
+  } catch (e) {
+    apagar(e);
+  }
+}
+
+function ponerse(): void {
+  const toca = acciones !== null && tocaVerse(), queda = armado !== null && seSella();
+  if (!toca) desarmar();
+  else if (!armado) {
+    armado = armar(acciones as Acciones);
+    // La tecla vuelve a decir lo suyo, con las palabras del mundo.
+    if (armado) refrescarMomentos();
+  }
+  document.body.toggleAttribute("data-mundo-vivo", armado !== null);
+  if (!queda) armado?.pintar();
+}
+
+/** Junta los avisos de un mismo toque en una sola pintada. */
+function pedir(): void {
+  if (pedido) return;
+  pedido = true;
+  queueMicrotask(mirar);
+}
+
+/** Se llama una vez, con la mesa ya armada. Sin la bandera nadie baja este archivo. */
+export function montarMundo(op: Acciones): void {
+  desmontarMundo();
+  acciones = op;
+  fuera = new AbortController();
+  const { signal } = fuera;
+  const oir = (donde: EventTarget | null, eventos: readonly string[], que: () => void = pedir): void => {
+    for (const e of eventos) donde?.addEventListener?.(e, que, { signal });
+  };
+  oir(document, ["tinkazo:momento", "tinkazo:paso", "tinkazo:juego", "tinkazo:sellado", "tinkazo:sesion", "tinkazo:patrocinio", "tinkazo:ensayo"]);
+  oir($("prize"), ["tinkazo:premio", "input", "change"]);
+  oir($("nw"), ["change"]);
+  oir($("turnos-opcion"), ["tinkazo:modo"]);
+  const seguir = (el: Node | null, que: MutationObserverInit, hacer: () => void = pedir): void => {
+    if (!el) return;
+    const mo = new MutationObserver(hacer);
+    mo.observe(el, que);
+    signal.addEventListener("abort", () => mo.disconnect());
+  };
+  seguir($("names"), { childList: true });
+  seguir($("ficha-escena"), { attributeFilter: ["data-juego"] });
+  seguir($("sec-participants"), { attributeFilter: ["class"] });
+  seguir(document.body, { attributeFilter: ["data-vista", "data-tab", "data-stand", "data-ensayo", "data-paso"] });
+  seguir(document.documentElement, { attributeFilter: ["data-theme"] }, ponerElTema);
+  if (typeof matchMedia === "function") {
+    oir(matchMedia("(prefers-color-scheme: dark)"), ["change"], ponerElTema);
+    oir(matchMedia(ANCHA), ["change"], () => {
+      armado?.gente.ubicar();
+      refrescarMomentos();
+      pedir();
+    });
+  }
+  ponerElTema();
+  if (!conIdioma) {
+    conIdioma = true;
+    onLangChange(() => {
+      volverAEscribir();
+      pedir();
+    });
+  }
+  mirar();
+}
+
+/** Deja la mesa como sin el mundo. Lo usan las pruebas y un montaje nuevo. */
+export function desmontarMundo(): void {
+  fuera.abort();
+  desarmar();
+  acciones = null;
+  document.body.removeAttribute("data-mundo-vivo");
+  document.body.removeAttribute("data-mu-noche");
+}

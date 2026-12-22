@@ -1,14 +1,14 @@
 import "./styles.css";
 import "./iconos.css";
 import { cargaOpcional } from "./version-nueva";
-import { adelantarLaCarga, cargarEstilosDeLaHerramienta } from "./herramienta-carga";
+import { adelantarLaCarga, cargarEstilosDeLaHerramienta, entraDirecto } from "./herramienta-carga";
 import { $ } from "./dom";
 import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
 import { arrancarIdioma } from "./idiomas/portada";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
-import { bindParticipants, faltaDecirQuienesYaGanaron, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
-import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
+import { bindParticipants, faltaDecirQuienesYaGanaron, guardarBorrador, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
+import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
@@ -31,7 +31,7 @@ import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolv
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { usePixi } from "./games/engine";
-import { MARCA_INGRESAR, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
+import { MARCA_INGRESAR, billeteraEnOtraRed, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
@@ -63,7 +63,9 @@ import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
 import { campanasActivo } from "./campana/bandera";
 import { aplicarFichaMomentos } from "./ui/momentos/bandera";
-import { llevarATodoListo, momentoDelHash, montarMomentos } from "./ui/momentos/momentos";
+import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
+import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } from "./ui/momentos/momentos";
+import { adelantarElMundo, aplicarMundo, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
 import { iniciarMovimiento } from "./ui/movimiento";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
@@ -81,7 +83,11 @@ if (params.get("lavado") === "1") document.documentElement.dataset.lavado = "1";
 // al construir, la página lleva `data-ficha="momentos"`. Apagada por defecto: sin el parámetro no toca nada.
 // El movimiento de la herramienta (#626): las escuchas del toque y del corte, solo con la bandera, así sin ella la página no
 // suma ninguna escucha. Con `?instant=1` o `?movimiento=0`, nada se mueve.
-if (aplicarFichaMomentos()) iniciarMovimiento();
+// La pantalla del mundo (#773): con `?mundo=1` o `VITE_MUNDO=1`. Se arma encima de la mesa por momentos, así que la prende también.
+const conMundo = aplicarMundo();
+if (aplicarFichaMomentos() || conMundo) iniciarMovimiento();
+// Baja aparte, solo con su bandera y al abrirse la herramienta: se arma más abajo, con la mesa lista.
+const elMundo = conMundo ? pedirElMundo(() => import("./ui/mundo/mundo"), entraDirecto(location.search, location.hash)) : null;
 
 // De qué enlace se llegó (`?o=aula`, `?o=video`…), para el contador del embudo (src/contar.ts).
 recordarOrigen();
@@ -310,11 +316,23 @@ initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
 // La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
-conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello });
+conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });
 iniciarFicha();
 // La herramienta por momentos (#626): con la bandera, la ficha pasa a ser la lista, los premios y todo listo, moviendo
 // las piezas de siempre. Sin la bandera no hace nada.
+ponerPaginaDeLaMesa({ cuenta: currentSession, otraRed: billeteraEnOtraRed, guardar: guardarBorrador });
 montarMomentos();
+if (elMundo) {
+  // La pantalla del mundo. Si no llega queda la mesa, que hace todo lo mismo, y si tarda, hasta que la persona salga de ella.
+  document.addEventListener(SIN_EL_MUNDO, refrescarMomentos);
+  void elMundo
+    .then((m) => cuandoVaElMundo(() => m.montarMundo({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido })))
+    .catch((e: unknown) => {
+      console.warn("[mundo] queda la mesa", e);
+      quedaLaMesa();
+    })
+    .finally(mundoListo);
+}
 // Los términos junto a la tecla, solo para quien no los aceptó al entrar (una sesión de antes), hasta su primer sello en Oficial.
 iniciarTerminosAlSellar(() => !!currentSession());
 initLumaAyuda();
@@ -382,7 +400,7 @@ function initVistas(): void {
   setVista(deApp ? "app" : "portada");
   porHash();
   // Desde la portada, las hojas de la herramienta empiezan a bajar al pasar por un botón que la abre.
-  if (body.dataset.vista !== "app") adelantarLaCarga();
+  if (body.dataset.vista !== "app") adelantarLaCarga(undefined, adelantarElMundo);
   addEventListener("hashchange", () => void porHash());
   $("hist-entrar").addEventListener("click", () => {
     void import("./ui/wallet-ui").then((w) => void w.openPicker());

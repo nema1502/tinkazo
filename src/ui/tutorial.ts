@@ -162,7 +162,9 @@ export function cerrarTutorial(): void {
   if (!conFoco) return;
   // Con la lista cerrada, Opciones no se ve y el tutorial se abre desde el menú de la cabecera: si el botón no se ve, vuelve a
   // quien lo abrió y, si tampoco se ve (el menú se cierra al tocarlo), a la acción del paso que esté a la vista.
-  enfocarElPrimeroQueSeVe([aDondeVuelve(), quienLoAbrio, "#btn-draw", "#btn-again-sin", "#btn-proof", "#btn-again-nueva", "#btn-freeze", "#btn-pegar"]);
+  // Con los momentos se abre siempre desde la cabecera: Cómo se usa en la compu, o Más en el celular.
+  const deLaCabecera = conMomentos() ? ["#momento-como-fila", "header .topnav .mas-btn"] : [];
+  enfocarElPrimeroQueSeVe([aDondeVuelve(), quienLoAbrio, ...deLaCabecera, "#btn-draw", "#btn-again-sin", "#btn-proof", "#btn-again-nueva", "#btn-freeze", "#btn-pegar"]);
 }
 
 /** Se llama una vez, con la herramienta y los pasos ya armados. */

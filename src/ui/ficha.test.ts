@@ -451,6 +451,9 @@ describe("la vitrina de juegos en la escena (#626)", () => {
         const turnos = sello.turnos ?? false;
         return { turnos, juego: aMano ? null : (sello.juego ?? juegoPorDefecto(n, 1, turnos)), premio: sello.premio ?? "" };
       },
+      soltar: () => {
+        aMano = false;
+      },
     });
     estado.app = (await import("../state")).app;
     return { app: estado.app, elegidos, puestos };
@@ -631,6 +634,73 @@ describe("la vitrina de juegos en la escena (#626)", () => {
     expect(app.game).toBe("sapo");
     expect(puestos).not.toContain("race");
     expect(escena().dataset.juego).toBe("sapo");
+  });
+
+  it("si el elegido a mano deja de servir para la lista, vuelve el que pondría el sello y una línea lo dice", async () => {
+    history.replaceState(null, "", "/?vitrina=1");
+    const { app } = await montarConVitrina();
+    await conVitrina();
+    const T = (await import("../i18n")).T;
+    const aviso = (): HTMLElement => escena().querySelector(".vit-aviso") as HTMLElement;
+    escribir(personas(8));
+    await vi.waitFor(() => expect(escena().querySelector('.vit-punto[data-juego="trompo"]')?.hasAttribute("aria-disabled")).toBe(false));
+    (escena().querySelector('.vit-punto[data-juego="trompo"]') as HTMLButtonElement).click();
+    expect(app.game).toBe("trompo");
+    expect(aviso().classList.contains("se-ve")).toBe(false);
+    // Con 40 el trompo no va: el que pondría el sello, y la línea con los dos nombres.
+    escribir(personas(40));
+    const nuevo = juegoPorDefecto(40, 1, false);
+    await vi.waitFor(() => expect(app.game).toBe(nuevo));
+    expect(escena().dataset.juego).toBe(nuevo);
+    expect(aviso().classList.contains("se-ve")).toBe(true);
+    const { claveNombre } = await import("./gamecard");
+    expect(aviso().textContent).toBe(T.es.vitrinaCambio(String(T.es[claveNombre("trompo")]), String(T.es[claveNombre(nuevo)])));
+    // El apagado dice hasta cuántos llega.
+    expect((escena().querySelector('.vit-punto[data-juego="trompo"]') as HTMLElement).title).toContain("Hasta 14");
+    // Desde ahí manda otra vez el sello: con pocos vuelve el de siempre, y sin decir nada, porque nadie lo eligió.
+    escribir(personas(5));
+    await vi.waitFor(() => expect(app.game).toBe("race"));
+    expect(aviso().classList.contains("se-ve")).toBe(false);
+  });
+
+  it("el juego en vivo se suelta en el toque de Sellar y no vuelve mientras ese toque espera a la llave", async () => {
+    const pedidos: { alSellar?: (fn: (v: boolean) => void) => () => void } = {};
+    vi.doMock("./vitrina/en-vivo", () => ({
+      montarEnVivo: (_: unknown, o: typeof pedidos) => {
+        pedidos.alSellar = o.alSellar;
+        return { mostrar: () => undefined, mirar: () => undefined, soltar: () => undefined };
+      },
+    }));
+    try {
+      history.replaceState(null, "", "/?vitrina=1");
+      await montarConVitrina();
+      await conVitrina();
+      const toque = await import("./logo-a-tiempo");
+      const { marcarToqueQueEspera } = await import("./toque-que-espera");
+      const vistos: boolean[] = [];
+      const dejar = pedidos.alSellar?.((v) => vistos.push(v));
+      toque.marcarTocoSellar(true);
+      // La tecla dice Revisando: `freeze` vuelve y el toque sigue esperando.
+      marcarToqueQueEspera(Date.now() + 10_000);
+      toque.marcarTocoSellar(false);
+      expect(vistos.length).toBeGreaterThan(0);
+      expect(vistos).not.toContain(false);
+      // Llegó la llave y el mismo toque sella.
+      toque.marcarTocoSellar(true);
+      marcarToqueQueEspera(null);
+      expect(vistos).not.toContain(false);
+      toque.marcarTocoSellar(false);
+      expect(vistos.at(-1)).toBe(false);
+      dejar?.();
+      const cuantos = vistos.length;
+      toque.marcarTocoSellar(true);
+      marcarToqueQueEspera(Date.now() + 10_000);
+      marcarToqueQueEspera(null);
+      toque.marcarTocoSellar(false);
+      expect(vistos).toHaveLength(cuantos);
+    } finally {
+      vi.doUnmock("./vitrina/en-vivo");
+    }
   });
 
   it("con la lista sellada la vitrina queda quieta: no elige nada y sigue el juego que cambia el sello o la espera", async () => {

@@ -76,7 +76,7 @@ function leerSin3D(): string | null {
   }
 }
 
-function entorno3D(yaBajado = false): Entorno3D {
+export function entorno3D(yaBajado = false): Entorno3D {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number };
   let reducido = false;
   try {

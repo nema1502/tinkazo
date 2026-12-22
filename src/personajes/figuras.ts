@@ -2,51 +2,61 @@
  * La figura de cada persona: un busto de bloques que sale de su nombre, sin azar y sin red.
  *
  * El nombre elige una pieza de cada grupo (la cabeza, el pelo o el gorro, la cara, la ropa) y con ellas se arma una grilla de
- * celdas. Esa grilla es la figura: el SVG y el lienzo solo la pintan. No dice nada de la persona, porque un nombre no lo dice: la
- * piel, la ropa y el pelo comparten los mismos tonos, y cualquier pieza le puede tocar a cualquiera. Tampoco mira quién más está
- * en la lista ni qué salió.
+ * celdas. Esa grilla es la figura: el SVG y el lienzo solo la pintan. La piel, la ropa y el pelo comparten los mismos tonos y el
+ * cuerpo es el mismo para todos. El nombre solo evita un pelo que confunda (`genero.ts`). No mira quién más está en la lista ni
+ * qué salió.
  */
 
 import type { Clave } from "./clave";
 import { armar, elegir } from "./motor";
-import type { Gesto, Nivel } from "./piezas";
+import type { Gesto, Nivel, Pose } from "./piezas";
+import { AIRE, enMarco, posar } from "./poses";
 
 export { armar, elegir, PIEZAS, type Eleccion } from "./motor";
-export type { Gesto, Nivel } from "./piezas";
+export type { Gesto, Nivel, Pose } from "./piezas";
+export { LUGAR, posar, type Lugar } from "./poses";
 
-/** Fila por fila, de arriba abajo. Cada celda: 0 nada, 1 el tono principal, 2 el detalle, 3 el del medio. */
+/** Fila por fila, de arriba abajo. Cada celda: 0 nada, 1 el tono principal, 2 el detalle, 3 el del medio y 4 la piel en sombra. */
 export type Grilla = readonly (readonly number[])[];
 
 /** Las celdas de cada tamaño. */
 export const MEDIDAS: Readonly<Record<Nivel, { readonly ancho: number; readonly alto: number }>> = { chico: { ancho: 16, alto: 18 }, grande: { ancho: 48, alto: 54 } };
 
+/** Lo que se le pide a una figura: un gesto, un cuadro de una pose o, sin nada, que esté quieta. */
+export type Momento = Gesto | Pose;
+
+const GANA: Pose = { sube: 1, brillo: true };
+/** La pose de un momento, si mueve los brazos. */
+export const poseDe = (momento?: Momento): Pose | undefined => (momento === "gana" ? GANA : typeof momento === "object" ? momento : undefined);
+
+/** Las celdas de una figura. Una pose tiene un marco más grande, con el lugar de los brazos y de lo que sostiene. */
+export function medidas(nivel: Nivel, momento?: Momento): { readonly ancho: number; readonly alto: number } {
+  const quieta = MEDIDAS[nivel], { lado, arriba } = AIRE[nivel];
+  return poseDe(momento) ? { ancho: quieta.ancho + 2 * lado, alto: quieta.alto + arriba } : quieta;
+}
+
 /** Las celdas que hacen falta de alto, con el contorno de arriba. */
-export const altoConBorde = (nivel: Nivel): number => MEDIDAS[nivel].alto + 1;
+export const altoConBorde = (nivel: Nivel, momento?: Momento): number => medidas(nivel, momento).alto + 1;
 
 /** Qué dibujo va en un cuadro de tantos píxeles: el grande recién cuando cada una de sus celdas mide dos píxeles enteros. */
-export const nivelPara = (lado: number): Nivel => (lado >= 2 * altoConBorde("grande") ? "grande" : "chico");
+export const nivelPara = (lado: number, momento?: Momento): Nivel => (lado >= 2 * altoConBorde("grande", momento) ? "grande" : "chico");
 
-/** El hueco neutro, de arriba abajo: desde qué fila y cuántas celdas de ancho, siempre al medio. */
-const HUECO: Readonly<Record<Nivel, readonly (readonly [fila: number, ancho: number])[]>> = {
-  chico: [[2, 4], [3, 6], [4, 8], [9, 6], [10, 4], [12, 8], [13, 12], [14, 14]],
-  grande: [[6, 10], [7, 14], [8, 18], [9, 20], [11, 22], [13, 24], [26, 22], [28, 20], [29, 18], [30, 14], [31, 12], [36, 20], [37, 28], [38, 34], [39, 38], [41, 40], [44, 42]],
-};
+/** El hueco neutro: cuántas celdas tiene cada fila a cada lado del medio, en base 36. */
+const HUECO: Readonly<Record<Nivel, string>> = { chico: "002344444322467777", grande: "000000579aabbcccccccccccccbba9766666aehjjkkkllllllllll" };
 
 /**
  * El hueco neutro, para quien no tiene un nombre que mostrar: una cabeza y unos hombros lisos, en el tono del medio, sin pelo ni
  * cara. Es el mismo para todos y no se confunde con la figura de nadie.
  */
 export function hueco(nivel: Nivel): Grilla {
-  const { ancho: W, alto } = MEDIDAS[nivel];
-  return Array.from({ length: alto }, (_, y) => {
-    const ancho = HUECO[nivel].reduce((hasta, [fila, mide]) => (fila <= y ? mide : hasta), 0), margen = (W - ancho) / 2;
-    return Array.from({ length: W }, (_, x) => (x >= margen && x < W - margen ? 3 : 0));
-  });
+  return [...HUECO[nivel]].map((fila) => Array.from({ length: MEDIDAS[nivel].ancho }, (_, x) => (Math.abs(x + 0.5 - MEDIDAS[nivel].ancho / 2) < parseInt(fila, 36) ? 3 : 0)));
 }
 
-/** La figura de una clave. Sin clave, el hueco neutro. */
-export function grilla(clave: Clave | null, nivel: Nivel, gesto?: Gesto): Grilla {
-  return clave === null ? hueco(nivel) : armar(elegir(clave), nivel, gesto);
+/** La figura de una clave. Sin clave, el hueco neutro, que no tiene brazos pero ocupa el mismo marco. */
+export function grilla(clave: Clave | null, nivel: Nivel, momento?: Momento): Grilla {
+  const pose = poseDe(momento);
+  if (clave === null) return pose ? enMarco(hueco(nivel), nivel) : hueco(nivel);
+  return pose ? posar(elegir(clave), nivel, pose) : armar(elegir(clave), nivel, momento as Exclude<Gesto, "gana"> | undefined);
 }
 
 /** Un rectángulo de celdas: columna, fila, ancho y alto. */

@@ -7,7 +7,6 @@ import type { LecturaDeMomentos } from "./momentos";
 /**
  * La herramienta por momentos no se queda muda (#626, parte 8): lo que se toca siempre dice algo o lleva a algún lado.
  *
- * - Pasar a Oficial desde Opciones, cuando no se puede, dice por qué a la vista, no en el cuadro de siempre escondido.
  * - La vuelta al registro de equipos también está en el menú para traer nombres de la lista, no solo en la mesa.
  * - El atrás del navegador con la lista ya sellada dice que lo armado no se cambia.
  * - Con algo que frena en los premios, la línea junto a la tecla lo dice antes del toque, y la tecla no sella.
@@ -58,38 +57,8 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("Pasar a Oficial desde Opciones", () => {
-  it("si no se puede pasar, el motivo queda a la vista debajo de Opciones, no en el cuadro escondido", async () => {
-    await preparar();
-    const boton = $("sellar-oficial");
-    boton.style.display = "";
-    // Lo que hace `../freeze.ts` cuando la guarda frena el cambio: arma la línea del motivo pegada al botón, en el primer toque.
-    boton.addEventListener("click", () => {
-      const aviso = document.createElement("p");
-      aviso.id = "sellar-oficial-aviso";
-      aviso.setAttribute("role", "status");
-      aviso.textContent = "No se puede cambiar ahora";
-      boton.after(aviso);
-    });
-    modulo = await montar();
-    aLaMesa();
-    $("momento-opciones").click();
-    expect(seVe("momento-op-oficial")).toBe(true);
-    $("momento-op-oficial").click();
-    expect($("momento-opciones-menu").hasAttribute("open")).toBe(false);
-    const aviso = $("sellar-oficial-aviso");
-    expect(aviso.closest("#mas-opciones")).toBeNull();
-    expect($("momento-mesa").contains(aviso)).toBe(true);
-    expect(aviso.closest("[hidden]")).toBeNull();
-    // Al desmontar, vuelve a su lugar de siempre, pegado al botón.
-    modulo.desmontarMomentos();
-    modulo = null;
-    expect(boton.nextElementSibling).toBe(aviso);
-  });
-});
-
 describe("la vuelta al registro de equipos desde la lista", () => {
-  it("con un registro abierto, el menú para traer nombres ofrece Equipos, también con la lista vacía, y toca el de siempre", async () => {
+  it("Con QR ofrece Equipos con cupón, con la lista vacía también, dice si hay un registro abierto y toca el de siempre", async () => {
     estado = { ...estado, nombres: 0, premios: 1 };
     await preparar();
     const panel = document.createElement("section");
@@ -103,17 +72,17 @@ describe("la vuelta al registro de equipos desde la lista", () => {
       panel.hidden = false;
     });
     modulo = await montar();
-    // Sin registro abierto, no está.
-    $("momento-subir").click();
-    expect(seVe("momento-agregar-equipos")).toBe(false);
-    $("momento-agregar-cerrar").click();
-    // Con el registro cerrado con su cruz, la vuelta se ve en la ficha de siempre: con los momentos, en el menú de la lista.
+    // Sin registro abierto también se ofrece: es la puerta para abrir uno.
+    $("momento-qr").click();
+    expect(seVe("momento-qr-menu-equipos")).toBe(true);
+    expect($("momento-qr-menu-equipos").querySelector(".momento-op-dato")?.textContent).toBe("");
+    $("momento-qr-menu-cerrar").click();
+    // Con uno abierto y su panel cerrado con la cruz, lo dice.
     $("btn-volver-equipos").hidden = false;
-    $("momento-subir").click();
-    expect(seVe("momento-agregar-equipos")).toBe(true);
-    expect($("momento-agregar-equipos").querySelector("b")?.textContent).toBe("Equipos");
-    expect($("momento-agregar-equipos").querySelector("small")?.textContent).toBe("Volver al registro de equipos");
-    $("momento-agregar-equipos").click();
+    $("momento-qr").click();
+    expect($("momento-qr-menu-equipos").querySelector("b")?.textContent).toBe("Equipos con cupón");
+    expect($("momento-qr-menu-equipos").querySelector(".momento-op-dato")?.textContent).toBe("Abierto");
+    $("momento-qr-menu-equipos").click();
     await esperar();
     expect(panel.hidden).toBe(false);
     expect(document.querySelector("section.momento")).toBeNull();
@@ -150,6 +119,27 @@ describe("el atrás del navegador con la lista sellada", () => {
     dispatchEvent(new PopStateEvent("popstate", { state: { momento: "lista", desde: null } }));
     expect(modulo.momentoActual()).toBe("lista");
     expect($("sig-aviso").textContent).not.toContain("sellada");
+  });
+});
+
+describe("la barra de lo que sigue con algo que frena (#646)", () => {
+  it("dice qué falta, y no solo en qué paso se está; sin nada que frene, vuelve al paso", async () => {
+    await preparar();
+    modulo = await montar();
+    aLaMesa();
+    expect(modulo.loQueFaltaEnLaMesa()).toBeNull();
+    const escribir = (id: string, v: string): void => {
+      const f = $<HTMLInputElement>(id);
+      f.value = v;
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    escribir("momento-premio-1", "Bici");
+    $("momento-otro-premio").click();
+    escribir("momento-premio-2", "");
+    expect(modulo.loQueFaltaEnLaMesa()).toEqual({ texto: "Falta escribir el premio 2.", frena: true });
+    escribir("momento-premio-2", "Gorra");
+    expect(modulo.loQueFaltaEnLaMesa()).toBeNull();
+    expect(readFileSync(join(process.cwd(), "src/ui/siguiente.ts"), "utf8")).toContain("if (falta !== null) return falta.texto;");
   });
 });
 
