@@ -414,7 +414,8 @@ tinkazo/
 ├── scripts/
 │   ├── deploy.sh                 # build + deploy + registro en deployments.md
 │   ├── deploy-v3.mjs             # comprobaciones + deploy + registro del contrato v3
-│   └── comprobar-v3.mjs          # rearma el contrato v3 y lo compara con el que se despliega
+│   ├── comprobar-v3.mjs          # rearma el contrato v3 y lo compara con el que se despliega
+│   └── noche-v3.mjs              # una noche entera del contrato v3 en la red de prueba
 ├── docs/
 │   ├── prd.md · architecture.md · protocolo.md · epics.md · deployments.md · vectors.json
 │   └── capturas/

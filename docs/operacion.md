@@ -157,6 +157,14 @@ curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/jso
 
 **En la red principal** el aviso es otro: amarillo a 2.000 MB, naranja a 2.500 y rojo a 2.850. Con el naranja se pide que suban el objetivo de la red, que lleva de 13 a 17 días: ver los niveles en Vigilancia de la red.
 
+### El contrato v3 en la red de prueba
+
+Es otro contrato, y ningún sorteo del sitio lo usa: Prueba sigue sellando en el v2 (`contractId` en `src/stellar/deployments.json`). Con la red de prueba tan llena como el 22 de diciembre de 2026 (7.250 de 9.000 MB), una noche de tres tandas cuesta unos 0,12 XLM de prueba, y sube si se llena más.
+
+- **Si sigue andando:** `node scripts/noche-v3.mjs` juega una noche entera en unos cuatro minutos y tiene que terminar en verde. Crea sus cuentas, no toca las del servicio y no corre en otra red. Si termina en rojo, el resumen dice qué paso y qué contestó la red.
+- **Hasta cuándo vive:** `pnpm check:renta --red testnet`. La instancia y el código llegan al 20 de junio de 2027 (medido el 22 de diciembre de 2026).
+- **Con qué herramienta se toca:** stellar-cli 30.1.0. El contrato v2 sigue con la 28.1.0. Los pasos, en [deployments.md](deployments.md#subir-el-contrato-v3).
+
 ## Si el servicio de comisiones no contesta en pleno evento
 
 El portero (`pm.tinkazo.app` en Oficial, `p.tinkazo.app` en Prueba) es lo que paga la comisión de sellar y sortear. Lo sellado no se pierde: el resultado depende solo de la ronda y de la lista, así que se sortea cuando el servicio vuelve.
