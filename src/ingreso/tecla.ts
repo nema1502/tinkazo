@@ -6,6 +6,7 @@
  * los sorteos que quedan, si eligió Ahora no) lo anota el ingreso (`entrada.ts`) al abrir la herramienta y al entrar. Las acciones
  * de cada tecla también las pone el ingreso: hasta que bajó, la tecla no ofrece nada que no pueda hacer.
  */
+import type { EventoDeHoy } from "../evento-cuenta";
 import { ingresoPropioALaVista } from "./bandera";
 import { redDeLaLlave } from "../llave/bandera";
 import { teclaAntesDelToque, toqueDe, type AparatoDelMomento, type EstadoDelMomento, type TeclaDelMomento, type ToqueDelMomento } from "./momento";
@@ -21,10 +22,11 @@ export const ETIQUETA_PROPIA = "Tinkazo";
  * sesión): con otra persona adentro no valen, y la tecla no usa lo de nadie más. `fallo` es la persona cuya última lectura volvió
  * sin una respuesta firme. El aparato y la red son de la página.
  */
-const lecturas: { aparato: AparatoDelMomento; tipo: TipoDelAparato | null; quedan: number | null; delMes: boolean; ahoraNo: boolean; redCaida: boolean; leida: boolean; sinAntes: boolean; de: string | null; fallo: string | null } = {
+const lecturas: { aparato: AparatoDelMomento; tipo: TipoDelAparato | null; quedan: number | null; evento: EventoDeHoy | null; delMes: boolean; ahoraNo: boolean; redCaida: boolean; leida: boolean; sinAntes: boolean; de: string | null; fallo: string | null } = {
   aparato: "sin-mirar",
   tipo: null,
   quedan: null,
+  evento: null,
   delMes: false,
   ahoraNo: false,
   redCaida: false,
@@ -62,9 +64,12 @@ export function anotarDelMomento(parcial: Partial<typeof lecturas>): void {
 /** Los sorteos oficiales que le quedan a esa persona, como se leyeron con la página quieta, o null si no se sabe o son de otra. */
 export const loQueLeQueda = (persona: string): number | null => (lecturas.de === persona ? lecturas.quedan : null);
 
+/** El evento de hoy de esa persona, si el servicio cuenta el evento entero como uno, o null si no lo hace, no se sabe o es de otra. */
+export const eventoLeido = (persona: string): EventoDeHoy | null => (lecturas.de === persona ? lecturas.evento : null);
+
 /** Olvida lo que se supo de quien estaba adentro (Salir, o entra otra persona). Lo de la página queda. */
 export function olvidarLecturas(): void {
-  Object.assign(lecturas, { quedan: null, delMes: false, ahoraNo: false, leida: false, sinAntes: false, de: null, fallo: null });
+  Object.assign(lecturas, { quedan: null, evento: null, delMes: false, ahoraNo: false, leida: false, sinAntes: false, de: null, fallo: null });
 }
 
 /** Hay un sello en curso: desde el toque de Sellar hasta que termina, bien o mal. Lo anota `freeze.ts`. */
@@ -235,6 +240,7 @@ export function estadoDe(d: DatosDeLaTecla): EstadoDelMomento {
     llave: d.llave,
     aparato: lecturas.aparato,
     quedan: suyas ? lecturas.quedan : null,
+    evento: suyas ? lecturas.evento : null,
     delMes: suyas && lecturas.delMes,
     ahoraNo: (suyas && lecturas.ahoraNo) || (persona !== null && ahoraNoEnElAparato(d.red, persona)),
     redCaida: lecturas.redCaida,
@@ -259,6 +265,7 @@ const TEXTO: Readonly<Partial<Record<TeclaDelMomento, ClaveDelIngreso>>> = {
   navegador: "inTeclaNavegador",
   "recibir-del-mes": "inTeclaRecibir",
   sumar: "inTeclaSumar",
+  "en-prueba": "inTeclaPrueba",
   retomando: "inTeclaRetomando",
   reintentar: "inProbar",
 };

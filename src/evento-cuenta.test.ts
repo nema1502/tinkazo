@@ -1,0 +1,223 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type EventoDeHoy, MARGEN_DEL_CIERRE_MS, despuesDeSellar, hablaDeEventos, leerEvento, leerNumerosDelEvento, loDeEstaTanda, proximoCambio, puedeSellar } from "./evento-cuenta";
+import { LINEAS_DEL_EVENTO, PALABRAS_DEL_EVENTO, PALABRAS_SIN_VENTA, hablarDeEventos } from "./evento-textos";
+import { T } from "./i18n";
+import { decidirAcceso, sorteosDelSello } from "./stellar/acceso-oficial";
+import type { EstadoDelPatrocinio } from "./stellar/patrocinador";
+import { CON_EVENTOS, TEXTOS_DEL_INGRESO } from "./ingreso/textos";
+import { CON_EVENTOS_LLAVE, TEXTOS_LLAVE } from "./llave/textos";
+import { cuandoVuelve, lineaDeHoy, lineaDelSiguiente } from "./ui/evento-de-hoy";
+
+/** Si la compra está a la vista: con ella apagada, ningún texto ofrece sumar. */
+const pago = vi.hoisted(() => ({ prendido: true }));
+vi.mock("./stellar/alta-config", async (orig) => ({ ...(await orig<typeof import("./stellar/alta-config")>()), altaPagoActivo: () => pago.prendido }));
+beforeEach(() => void (pago.prendido = true));
+
+const H = 3_600_000;
+const AHORA = new Date(2026, 11, 19, 19, 0, 0).getTime();
+/** Lo que manda el servicio con un evento de una hora que ya lleva una tanda de 10 premios. */
+const DEL_SERVICIO = {
+  prendida: true,
+  horas: 12,
+  tandas: 8,
+  premios: 50,
+  abierto: { faltaMs: 11 * H, lleva: 1, quedan: 7 },
+  usa: [
+    { hasta: 40, usa: 0 },
+    { hasta: 290, usa: 1 },
+    { hasta: 300, usa: 2 },
+  ],
+  cortesia: 2,
+  tope: { quedan: 11, max: 12, faltaMs: null },
+};
+const leido = (x: Partial<typeof DEL_SERVICIO> | Record<string, unknown> = {}): EventoDeHoy => {
+  const e = leerEvento({ ...DEL_SERVICIO, ...x }, AHORA);
+  if (!e) throw new Error("no se leyó");
+  return e;
+};
+const SIN_ABIERTO = { abierto: null, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], cortesia: 0, tope: { quedan: 12, max: 12, faltaMs: null } };
+
+describe("lo que dijo el servicio del evento de hoy", () => {
+  it("se lee con las horas en el reloj de este aparato", () => {
+    expect(leido()).toMatchObject({ abierto: { termina: AHORA + 11 * H, lleva: 1, quedan: 7 }, tope: { vuelve: null } });
+    expect(leido({ tope: { quedan: 0, max: 12, faltaMs: H } }).tope.vuelve).toBe(AHORA + H);
+  });
+
+  it("lo que falta o no se entiende es null, y vale la regla de antes", () => {
+    for (const x of [undefined, null, "1", {}, { ...DEL_SERVICIO, usa: [] }, { ...DEL_SERVICIO, usa: [{ hasta: 50, usa: 1 }, { hasta: 50, usa: 2 }] }, { ...DEL_SERVICIO, usa: [null] }, { ...DEL_SERVICIO, abierto: { faltaMs: -1, lleva: 1, quedan: 1 } }, { ...DEL_SERVICIO, tope: null }, { ...DEL_SERVICIO, cortesia: 1.5 }, { ...DEL_SERVICIO, abierto: undefined }]) {
+      expect(leerEvento(x, AHORA), JSON.stringify(x)).toBeNull();
+    }
+  });
+});
+
+describe("lo que hace el sorteo que se está armando", () => {
+  it("sin la cuenta por evento, cada uno gasta lo de siempre", () => {
+    for (let premios = 1; premios <= 300; premios++) {
+      const usa = sorteosDelSello(premios);
+      expect(loDeEstaTanda(null, usa, premios, AHORA)).toEqual({ que: "gasta", usa });
+      expect(loDeEstaTanda(null, usa - 1, premios, AHORA)).toEqual({ que: "no-alcanza", usa });
+    }
+  });
+
+  it("entra en el de hoy aunque no quede ninguno, y si no entra gasta lo que dijo el servicio", () => {
+    expect(loDeEstaTanda(leido(), 0, 40, AHORA)).toEqual({ que: "entra", usa: 0 });
+    expect(loDeEstaTanda(leido(), 1, 41, AHORA)).toEqual({ que: "gasta", usa: 1 });
+    expect(loDeEstaTanda(leido(), 3, 300, AHORA)).toEqual({ que: "gasta", usa: 2 });
+    expect(loDeEstaTanda(leido(), 0, 41, AHORA)).toEqual({ que: "cortesia", usa: 0 });
+    expect(loDeEstaTanda(leido({ cortesia: 0 }), 0, 41, AHORA)).toEqual({ que: "no-alcanza", usa: 1 });
+    expect(loDeEstaTanda(leido(SIN_ABIERTO), 0, 1, AHORA)).toEqual({ que: "no-alcanza", usa: 1 });
+  });
+
+  it("unos minutos antes de que termine ya dice que abre otro: nunca promete uno que se cierra", () => {
+    const e = leido();
+    const cierre = AHORA + 11 * H - MARGEN_DEL_CIERRE_MS;
+    expect(loDeEstaTanda(e, 2, 1, cierre - 1).que).toBe("entra");
+    expect(loDeEstaTanda(e, 2, 1, cierre)).toEqual({ que: "gasta", usa: 1 });
+    expect(loDeEstaTanda(e, 0, 1, cierre).que).toBe("no-alcanza");
+  });
+
+  it("con el tope de la persona lleno no sella, hasta la hora en que vuelve", () => {
+    const e = leido({ tope: { quedan: 0, max: 12, faltaMs: H } });
+    expect(loDeEstaTanda(e, 5, 1, AHORA).que).toBe("tope");
+    expect(puedeSellar("tope")).toBe(false);
+    expect(loDeEstaTanda(e, 5, 1, AHORA + H).que).toBe("entra");
+  });
+
+  it("la compuerta del toque no usa ese margen: un sello que el servicio deja pasar, sale", () => {
+    const e = leido({ abierto: { faltaMs: MARGEN_DEL_CIERRE_MS / 2, lleva: 1, quedan: 7 }, cortesia: 0 });
+    expect(loDeEstaTanda(e, 0, 1, AHORA).que).toBe("no-alcanza");
+    expect(loDeEstaTanda(e, 0, 1, AHORA, 0)).toEqual({ que: "entra", usa: 0 });
+    expect(loDeEstaTanda(e, 0, 1, AHORA + MARGEN_DEL_CIERRE_MS / 2, 0).que).toBe("no-alcanza");
+    const estado = (evento: EventoDeHoy) => ({ rige: "portero", oficial: { acceso: true, sorteos: { quedan: 0, proximoVence: null }, evento } }) as unknown as EstadoDelPatrocinio;
+    const ya = Date.now();
+    expect(decidirAcceso(estado({ ...e, abierto: { termina: ya + 60_000, lleva: 1, quedan: 7 } }), "sello", 1)).toEqual({ que: "sigue" });
+    expect(decidirAcceso(estado({ ...e, abierto: { termina: ya - 1, lleva: 1, quedan: 7 } }), "sello", 1)).toMatchObject({ que: "sin-sorteos" });
+  });
+
+  it("dice cuándo cambia solo: al cerrarse el evento de hoy o al volver el tope", () => {
+    const de = (e: EventoDeHoy, quedan = 5) => proximoCambio({ ...loDeEstaTanda(e, quedan, 1, AHORA), abierto: e.abierto, tope: e.tope }, AHORA);
+    expect(de(leido())).toBe(AHORA + 11 * H - MARGEN_DEL_CIERRE_MS);
+    expect(de(leido({ tope: { quedan: 0, max: 12, faltaMs: H } }))).toBe(AHORA + H);
+    expect(de(leido(SIN_ABIERTO))).toBeNull();
+    expect(proximoCambio(null, AHORA)).toBeNull();
+  });
+
+  it("con la regla recién apagada, el evento que ya estaba abierto sigue sin gastar y lo demás se cuenta en sorteos", () => {
+    const e = leido({ prendida: false, usa: [{ hasta: 40, usa: 0 }, { hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], cortesia: 0 });
+    expect(loDeEstaTanda(e, 0, 10, AHORA)).toEqual({ que: "entra", usa: 0 });
+    expect(despuesDeSellar(e, 45, AHORA)).toMatchObject({ abierto: e.abierto, usa: e.usa, tope: { quedan: 10 } });
+    const l = (premios: number) => ({ quedan: 3, porEvento: e.prendida, ...loDeEstaTanda(e, 3, premios, AHORA), abierto: e.abierto, tope: e.tope });
+    expect(lineaDeHoy(l(10), 10, "es", AHORA)?.corta).toBe("Entra en tu evento de hoy");
+    expect(lineaDeHoy(l(45), 45, "es", AHORA)).toBeNull();
+    expect(lineaDelSiguiente(l(1), "es")).toBe("El premio que sigue entra en tu evento de hoy. No gasta otro.");
+    expect(lineaDelSiguiente(l(45), "es")).toBeNull();
+  });
+
+  it("los números de la regla se leen de una sola forma: a medias no valen", () => {
+    const regla = { horas: 12, tandas: 8, tandasSinLlave: 2, premios: 50 };
+    expect(leerNumerosDelEvento({ ...regla, otra: 1 })).toEqual(regla);
+    for (const x of [undefined, null, {}, true, { ...regla, tandas: 0 }, { ...regla, premios: 301 }, { ...regla, horas: "12" }]) expect(leerNumerosDelEvento(x), JSON.stringify(x)).toBeNull();
+  });
+
+  it("después de un sello, lo leído queda como lo va a decir el servicio", () => {
+    const primero = despuesDeSellar(leido(SIN_ABIERTO), 10, AHORA);
+    expect(primero).toMatchObject({ abierto: { termina: AHORA + 12 * H, lleva: 1, quedan: 7 }, usa: [{ hasta: 40, usa: 0 }, { hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], tope: { quedan: 11 } });
+    const segundo = despuesDeSellar(primero, 40, AHORA + H);
+    expect(segundo).toMatchObject({ abierto: { termina: AHORA + 12 * H, lleva: 2, quedan: 6 }, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }] });
+    expect(despuesDeSellar(leido(SIN_ABIERTO), 60, AHORA).usa).toEqual([{ hasta: 240, usa: 0 }, { hasta: 300, usa: 2 }]);
+  });
+});
+
+describe("lo que se dice junto a la tecla", () => {
+  const dice = (e: EventoDeHoy, quedan: number, premios: number, l: "es" | "en" = "es") => lineaDeHoy({ quedan, porEvento: true, ...loDeEstaTanda(e, quedan, premios, AHORA), abierto: e.abierto, tope: e.tope }, premios, l, AHORA);
+
+  it("el primero dice cuántos usa, el que entra dice que no gasta y el que no entra dice que abre otro", () => {
+    expect(dice(leido(SIN_ABIERTO), 5, 1)).toEqual({ entera: "Este evento usa 1 de los 5 que te quedan.", corta: "Usa 1 de 5 eventos" });
+    expect(dice(leido(SIN_ABIERTO), 1, 1)).toEqual({ entera: "Este evento usa el último que te queda.", corta: "Usa tu último evento" });
+    expect(dice(leido(SIN_ABIERTO), 5, 60)).toEqual({ entera: "Con más de 50 premios, este evento usa 2 de los 5 que te quedan.", corta: "Usa 2 de 5 eventos" });
+    expect(dice(leido(), 0, 5)).toEqual({ entera: "Este sorteo entra en tu evento de hoy. No gasta otro.", corta: "Entra en tu evento de hoy" });
+    expect(dice(leido(), 4, 45)).toEqual({ entera: "Este sorteo abre otro evento. Usa 1 de los 4 que te quedan.", corta: "Abre otro evento, quedan 3" });
+    expect(dice(leido(), 2, 45)?.corta).toBe("Abre otro evento, queda 1");
+    expect(dice(leido(), 1, 45)?.entera).toBe("Este sorteo abre otro evento. Usa el último que te queda.");
+    expect(dice(leido(), 4, 60)?.entera).toBe("Tu evento de hoy pasa de 50 premios. Usa 1 más de los 4 que te quedan.");
+    expect(dice(leido(), 0, 45)?.corta).toBe("Pasa sin gastar");
+    // Si no alcanza, dice por qué antes del toque: no queda ninguno, o queda uno y este pide dos.
+    expect(dice(leido(SIN_ABIERTO), 0, 1)).toEqual({ entera: "No te quedan eventos para este sorteo.", corta: "Sin eventos" });
+    expect(dice(leido(SIN_ABIERTO), 1, 60)).toEqual({ entera: "Con más de 50 premios, este sorteo usa 2 eventos y te queda 1.", corta: "Usa 2 eventos y te queda 1" });
+    expect(dice(leido(SIN_ABIERTO), 1, 60, "en")?.corta).toBe("Uses 2 events and you have 1");
+    expect(dice(leido(), 0, 5, "en")?.entera).toBe("This draw is part of today's event. It does not use another one.");
+  });
+
+  it("el tope dice cuándo vuelve, como lo diría una persona", () => {
+    const en = (faltaMs: number) => dice(leido({ tope: { quedan: 0, max: 12, faltaMs } }), 5, 1)?.entera;
+    expect(en(2 * H)).toBe("Llegaste al tope de 12 sorteos. Podés volver a sellar hoy a las 21:00.");
+    expect(en(23.5 * H)).toBe("Llegaste al tope de 12 sorteos. Podés volver a sellar mañana a las 18:30.");
+    expect(cuandoVuelve(new Date(2027, 0, 1).getTime(), "es", AHORA)).toBe("el 1 de enero");
+    expect(cuandoVuelve(AHORA + 2 * H, "en", AHORA)).toBe("today at 9:00 PM");
+  });
+
+  it("sin la cuenta por evento no dice nada", () => {
+    expect(lineaDeHoy({ quedan: 3, porEvento: false, que: "gasta", usa: 1, abierto: null, tope: null }, 1, "es")).toBeNull();
+    expect(lineaDeHoy(null, 1, "es")).toBeNull();
+  });
+});
+
+describe("los textos", () => {
+  afterEach(() => void hablarDeEventos(false));
+  const grupos = [LINEAS_DEL_EVENTO, PALABRAS_DEL_EVENTO, CON_EVENTOS, CON_EVENTOS_LLAVE] as ReadonlyArray<Record<"es" | "en", Record<string, string>>>;
+
+  it("las mismas claves en los dos idiomas, sin signos prohibidos, y el inglés en ASCII", () => {
+    for (const g of grupos) {
+      expect(Object.keys(g.es)).toEqual(Object.keys(g.en));
+      for (const [k, v] of [...Object.entries(g.es), ...Object.entries(g.en)]) expect(v, k).not.toMatch(/[;«»·—–→]|sorteos? oficial|\brifa|\braffle|\bticket|\blote/i);
+      // eslint-disable-next-line no-control-regex
+      for (const [k, v] of Object.entries(g.en)) expect(v, k).toMatch(/^[\x20-\x7e]+$/);
+    }
+  });
+
+  it("cada clave que cambia existe, con los mismos datos adentro", () => {
+    const datos = (s: unknown): string[] => [...new Set(String(s).match(/\{\w+\}/g) ?? [])].sort();
+    for (const l of ["es", "en"] as const) {
+      for (const [k, v] of Object.entries(PALABRAS_DEL_EVENTO[l])) {
+        expect(typeof (T[l] as Record<string, unknown>)[k], k).toBe("string");
+        expect(datos(v), `${l} ${k}`).toEqual(datos((T[l] as Record<string, unknown>)[k]));
+      }
+      for (const [k, v] of Object.entries(CON_EVENTOS[l])) expect(datos(v), k).toEqual(datos(TEXTOS_DEL_INGRESO[l][k as keyof typeof TEXTOS_DEL_INGRESO.es]));
+      for (const [k, v] of Object.entries(CON_EVENTOS_LLAVE[l])) expect(datos(v), k).toEqual(datos(TEXTOS_LLAVE[l][k as keyof typeof TEXTOS_LLAVE.es]));
+    }
+  });
+
+  it("con la compra apagada, ninguno ofrece sumar: queda el de siempre, o el suyo dicho en eventos", () => {
+    const antes = T.es.altaYaActivada;
+    pago.prendido = false;
+    hablarDeEventos(true);
+    expect(T.es.altaYaActivada).toBe(antes);
+    expect([T.es.cupoOfVencidoTexto, T.en.cupoOfVencidoTexto]).toEqual(["Tus eventos vencieron el {fecha}. Usá otro cupón o seguí gratis en Prueba.", "Your events expired on {fecha}. Use another coupon or keep going for free in Test mode."]);
+    hablarDeEventos(false);
+    pago.prendido = true;
+    hablarDeEventos(true);
+    expect(T.es.altaYaActivada).toBe("Usá un cupón o sumá eventos.");
+    for (const l of ["es", "en"] as const) {
+      expect(Object.keys(PALABRAS_SIN_VENTA[l]).filter((k) => !(k in PALABRAS_DEL_EVENTO[l]))).toEqual([]);
+      for (const v of Object.values(PALABRAS_SIN_VENTA[l])) expect(v ?? "").not.toMatch(/[;«»·—]|sum[áa]|\badd\b/i);
+    }
+  });
+
+  it("un sello que llegó tarde se cuenta en eventos, y no promete devolver lo que otro sorteo todavía usa", () => {
+    hablarDeEventos(true);
+    for (const l of ["es", "en"] as const) {
+      const d = T[l] as Record<string, unknown>;
+      for (const k of Object.keys(d).filter((x) => x.startsWith("selloTarde"))) expect(d[k], `${l} ${k}`).not.toMatch(/sorteo oficial|Live draw/);
+    }
+    expect(T.es.selloTardeAviso).toContain("gastó un evento y no tiene otro sorteo");
+  });
+
+  it("se ponen y se sacan sin dejar rastro", () => {
+    const antes = JSON.stringify([T.es, T.en]);
+    expect(hablarDeEventos(true)).toBe(true);
+    expect(hablarDeEventos(true)).toBe(false);
+    expect([hablaDeEventos(), T.es.cupoOfSumar, T.en.cupoOfSumar]).toEqual([true, "Sumar eventos", "Add events"]);
+    hablarDeEventos(false);
+    expect(JSON.stringify([T.es, T.en])).toBe(antes);
+  });
+});

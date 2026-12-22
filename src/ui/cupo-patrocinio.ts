@@ -1,5 +1,7 @@
 import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
 import { sinGrabar } from "../ensayo-modo";
+import { AVISO_CAMBIO_SOLO, proximoCambio, puedeSellar } from "../evento-cuenta";
+import { hablarDeEventos } from "../evento-textos";
 import { hastaDelGratisMes } from "../plazo-del-gratis-mes";
 import { getLang, onLangChange, t } from "../i18n";
 import { app } from "../state";
@@ -8,6 +10,7 @@ import { leerOferta } from "../stellar/alta-oferta";
 import { cobroPorUso } from "../stellar/cobro-oficial";
 import { avisoDePremiosDeAUno, GANADORES_DE_UN_SORTEO, lineaDeSiguientePremio, lineaDelCupoOficial, notaDeUsoOficial, vencenPronto, vencimientoCorto } from "../stellar/cupo-oficial";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
+import { eventoDeHoy, lineaDeHoy, lineaDelSiguiente, loDelEstado } from "./evento-de-hoy";
 import type { ReciboDelRegalo } from "./cuenta-lista-flujo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, textoDelCupo, urlDelPortero } from "../stellar/patrocinador";
 import { sumarConCualquierCupo } from "../stellar/venta-piloto";
@@ -45,6 +48,11 @@ import { currentSession } from "./wallet-ui";
  * «Tu sorteo tiene 5 premios y te quedan 3.» va en lugar de la nota de cuánto gasta cada premio: con la venta abierta,
  * con el botón Sumar sorteos al lado; sin ella, con el enlace chico Sortear en Prueba. Con cero sorteos y el regalo a la
  * vista, el aviso se calla: una sola acción junto a la línea, y es el botón Recibirlos.
+ *
+ * Si el servicio cuenta el evento entero como uno (`evento-de-hoy.ts`), la línea dice siempre qué hace el sorteo que se está armando:
+ * si entra en el evento de hoy, si abre otro y cuántos quedan, o cuándo vuelve el tope de la persona. También con el ingreso propio,
+ * que no tiene otra línea: lo que le falta para sellar lo sigue diciendo su tecla. Así nadie se entera en el toque. Si ese sorteo no
+ * puede salir (no alcanza, o el tope está lleno), la línea dice por qué y al lado hay una salida: Recibirlos, Sumar o Sortear en Prueba.
  */
 
 const ID = "cupo-linea";
@@ -349,6 +357,16 @@ export function iniciarCupo(): void {
     return !!s && s.kind === "external" && !s.aMano;
   };
 
+  /** El evento de hoy se cierra o el tope vuelve con la página quieta: a esa hora toda la página lo vuelve a decir. */
+  let relojDelEvento: ReturnType<typeof setTimeout> | undefined;
+  const volverAMirar = (cuando: number | null): void => {
+    clearTimeout(relojDelEvento);
+    if (cuando === null) return;
+    relojDelEvento = setTimeout(() => {
+      for (const aviso of ["tinkazo:evento", AVISO_CAMBIO_SOLO]) document.dispatchEvent(new CustomEvent(aviso));
+    }, Math.min(cuando - Date.now() + 1000, MIRAR_EL_MES_MS));
+  };
+
   const pintar = (): void => {
     const pollar = esDePollar() && !sinGrabar();
     const oficial = pollar && cobroPorUso();
@@ -361,6 +379,15 @@ export function iniciarCupo(): void {
     }
     estabaSellada = sellada;
     if (sellada || recienRecibidos !== de) recienRecibidos = "";
+    // El evento de hoy, si el servicio cuenta así: con la cuenta de siempre lo dijo su cupo, y con el ingreso propio, su lectura.
+    const loDeHoy = (premios: number) => (pollar ? (oficial ? loDelEstado(ultimo, premios) : null) : sinGrabar() ? null : eventoDeHoy(currentSession(), premios));
+    const hoy = loDeHoy(ganadores());
+    if (hoy) hablarDeEventos(hoy.porEvento);
+    volverAMirar(sellada ? null : proximoCambio(hoy));
+    // Con la cuenta de siempre y sin ninguno, la línea de siempre ya dice que se acabaron y qué hacer.
+    const delEvento = sellada || caja || (pollar && hoy?.que === "no-alcanza" && hoy.quedan <= 0) ? null : lineaDeHoy(hoy, ganadores(), getLang());
+    const pasaSinGastar = delEvento !== null && (hoy?.que === "entra" || hoy?.que === "cortesia");
+    const sinNada = sinSorteosOficiales(ultimo) && !pasaSinGastar;
     // Sumar sorteos se ofrece solo con su botón, y el botón solo si el servidor vende un paquete ahora: con uno o ninguno
     // (con la marca del piloto de la venta, con cualquier cantidad). La compra se pregunta de nuevo al pintar: si la marca
     // del piloto vence o se saca con la página abierta, lo leído de la oferta no alcanza y la línea es la de siempre.
@@ -375,20 +402,21 @@ export function iniciarCupo(): void {
     const ofrecer = antesDeSellar && puedeOfrecerElGratis(ultimo);
     if (ofrecer && de && regalo?.cuenta !== de) void preguntarElRegalo(de);
     const regaloListo = ofrecer && regalo?.cuenta === de && regalo.n !== null && !recibiendo ? regalo.n : null;
-    const sumar = !(regaloListo !== null && sinSorteosOficiales(ultimo)) && antesDeSellar && venta && ofrecerSumar(ultimo);
+    const sumar = !(regaloListo !== null && sinNada) && antesDeSellar && venta && !pasaSinGastar && hoy?.que !== "tope" && ofrecerSumar(ultimo);
     // Cuántos quedan se dice con uno o ninguno. Además, recién recibidos, con Sumar sorteos al lado (la marca del piloto de
     // la venta lo muestra con cualquier cantidad) y, en Oficial, con el tope de sellos del mes alcanzado.
     // Con varios, también si algunos vencen esta semana: si no, se pierden sin que nadie se entere.
     const importa = oficial
-      ? pocosOficiales(ultimo) || pocosDelMes(ultimo, 0) || sumar || recienRecibidos !== "" || vencenPronto(ultimo, Date.now())
+      ? delEvento !== null || pocosOficiales(ultimo) || pocosDelMes(ultimo, 0) || sumar || recienRecibidos !== "" || vencenPronto(ultimo, Date.now())
       : pocosDelMes(ultimo, ULTIMO);
     // El ofrecimiento va en lugar de la línea si la línea no tiene nada que decir (con cero, o con varios sin novedad). Si dice
     // algo, el ofrecimiento va aparte, debajo.
-    const enLugar = regaloListo !== null && (sinSorteosOficiales(ultimo) || !importa);
+    const enLugar = regaloListo !== null && (sinNada || !importa);
+    const vence = hoy?.que === "gasta" ? vencimientoCorto(ultimo, getLang(), t) : null;
     const deSiempre = (): string | null =>
-      !importa ? null : oficial ? lineaDelCupoOficial(ultimo, getLang(), t, { pago: sumar }) : textoDelCupo(ultimo, getLang(), t);
+      !importa ? null : delEvento !== null ? (vence === null ? delEvento.entera : `${delEvento.entera} ${vence}.`) : oficial ? lineaDelCupoOficial(ultimo, getLang(), t, { pago: sumar }) : textoDelCupo(ultimo, getLang(), t);
     const delRegalo = (n: number): string => (regalo?.fallo ? t("cupoOfRegaloError") : lineaDelRegalo(n));
-    const texto = !pollar || sellada || caja ? null : enLugar && regaloListo !== null ? delRegalo(regaloListo) : deSiempre();
+    const texto = sellada || caja ? null : !pollar ? (delEvento?.entera ?? null) : enLugar && regaloListo !== null ? delRegalo(regaloListo) : deSiempre();
     // Si Recibirlos no lo dio, la línea propia lo dice mientras se podría ofrecer.
     const noLlego = gratisMesEnElBuild() && ofrecer && regalo?.cuenta === de && regalo.aviso && !recibiendo ? lineaDelAviso(regalo.aviso) : null;
     const aparte = texto === null ? null : regaloListo !== null && !enLugar ? delRegalo(regaloListo) : noLlego;
@@ -399,7 +427,7 @@ export function iniciarCupo(): void {
       linea.textContent = texto;
       linea.style.display = "";
     }
-    const corta = texto === null || enLugar ? null : etiquetaCorta(ultimo, oficial);
+    const corta = texto === null || enLugar ? null : (delEvento?.corta ?? etiquetaCorta(ultimo, oficial));
     if (corta === null) {
       delete linea.dataset.corta;
       linea.removeAttribute("title");
@@ -408,21 +436,24 @@ export function iniciarCupo(): void {
       linea.title = texto ?? "";
     }
     // Sin sorteos oficiales es lo más importante de la pantalla: pesa como un aviso, no como una nota gris.
-    linea.classList.toggle("cupo-linea--cero", oficial && texto !== null && sinSorteosOficiales(ultimo));
+    linea.classList.toggle("cupo-linea--cero", oficial && texto !== null && sinNada);
     // Una línea a la vez junto a Sellar: con el aviso de premios, la nota de los dos sorteos se calla. Con cero sorteos y el
     // regalo a la vista se calla el aviso: la acción de la línea es el botón Recibirlos y, al llegar, el aviso vuelve si hace
     // falta. La nota sale solo con más de 50 ganadores, que es cuando el sorteo usa dos.
-    const aviso = antesDeSellar && !(enLugar && sinSorteosOficiales(ultimo)) ? avisoDePremiosDeAUno(ultimo, sellosDeAUno ?? [ganadores()], t) : null;
-    mostrar(ID_USO, ID, antesDeSellar && aviso === null && ganadores() > GANADORES_DE_UN_SORTEO ? notaDeUsoOficial(ultimo, ganadores(), t) : null);
+    // Contando por evento sobran los dos: los premios de a uno entran en el mismo, y la línea ya dice cuándo usa 2.
+    const aviso = antesDeSellar && delEvento === null && !(enLugar && sinSorteosOficiales(ultimo)) ? avisoDePremiosDeAUno(ultimo, sellosDeAUno ?? [ganadores()], t) : null;
+    mostrar(ID_USO, ID, antesDeSellar && delEvento === null && aviso === null && ganadores() > GANADORES_DE_UN_SORTEO ? notaDeUsoOficial(ultimo, ganadores(), t) : null);
     mostrar(ID_PREMIOS, ID, aviso);
-    mostrar(ID_SIGUIENTE, "again-acciones", oficial && sellada ? lineaDeSiguientePremio(ultimo, t) : null);
+    mostrar(ID_SIGUIENTE, "again-acciones", !sellada ? null : (lineaDelSiguiente(loDeHoy(1), getLang()) ?? (oficial ? lineaDeSiguientePremio(ultimo, t) : null)));
     const elAviso = aviso === null ? null : document.getElementById(ID_PREMIOS);
     // Con el aviso a la vista, Sumar sorteos va pegado a él (con la venta) o, sin la venta, Sortear en Prueba.
     const sumarConElAviso = elAviso !== null && venta;
     const verSumar = (sumar && texto !== null) || sumarConElAviso;
     botonDeSumar(sumarConElAviso && elAviso ? elAviso : linea, verSumar);
     llevarLaEtiqueta(linea, verSumar && !sumarConElAviso);
-    enlaceAPrueba(elAviso, elAviso !== null && !venta && puedeCambiarDeModo());
+    // Contando por evento, un sorteo que no puede salir y sin nada que sumar ni recibir al lado: la salida es Sortear en Prueba.
+    const sinSalida = antesDeSellar && texto !== null && hoy !== null && hoy.porEvento && !puedeSellar(hoy.que) && !verSumar && regaloListo === null;
+    enlaceAPrueba(elAviso ?? linea, (sinSalida || (elAviso !== null && !venta)) && puedeCambiarDeModo());
     // Lo que dijo el servidor si Recibirlos no lo dio: su línea. Va siempre después de Sumar sorteos cuando Sumar acompaña a
     // la línea, así los botones no cambian de orden al volver a pintar.
     mostrar(ID_REGALO, ID, aparte);
@@ -464,6 +495,8 @@ export function iniciarCupo(): void {
   };
 
   document.addEventListener("tinkazo:sesion", () => void actualizar(true));
+  // Con el ingreso propio, lo que se leyó del evento de hoy (`ingreso/entrada.ts`).
+  document.addEventListener("tinkazo:evento", pintar);
   // El portero dice cuánto queda después de cada sello (y cada vez que se le pregunta): sin otra consulta.
   document.addEventListener("tinkazo:patrocinio", (e) => {
     const d = (e as CustomEvent<{ cuenta: string; estado: EstadoDelPatrocinio }>).detail;

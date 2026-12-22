@@ -1,3 +1,4 @@
+import { loDeEstaTanda } from "../evento-cuenta";
 import { ErrorPortero, type EstadoDelPatrocinio, type OpcionesDeEstado, estadoDelPatrocinio } from "./patrocinador";
 
 /**
@@ -7,7 +8,8 @@ import { ErrorPortero, type EstadoDelPatrocinio, type OpcionesDeEstado, estadoDe
  * antes de la firma y no después.
  *
  * - Para el sello: acceso al modo Oficial y sorteos oficiales que alcancen (uno hasta 50 ganadores, dos de 51 a 300),
- *   y que no se haya llegado al tope de sellos del mes.
+ *   y que no se haya llegado al tope de sellos del mes. Si el portero cuenta el evento entero como uno (`evento-cuenta.ts`), el sello
+ *   que entra en el de hoy no necesita ninguno, y el tope es el de la persona, por día y por mes.
  * - Para el sorteo: solo el acceso. Sortear lo que ya está sellado no gasta sorteos oficiales.
  * - Sin respuesta, con una respuesta que no se entiende o sin el bloque `oficial`: cerrado. No se firma.
  *
@@ -44,6 +46,14 @@ export function decidirAcceso(estado: EstadoDelPatrocinio, para: "sello" | "sort
   if (!oficial.acceso) return { que: "sin-acceso" };
   if (para === "sorteo") return { que: "sigue" };
   if (!oficial.sorteos) return { que: "cerrado", motivo: "sin-sorteos-que-contar" };
+  if (oficial.evento) {
+    // El evento entero cuenta como uno: lo dice el portero, con sus topes. Sin el margen del texto: hasta su última hora, entra.
+    const { evento } = oficial;
+    const { que, usa } = loDeEstaTanda(evento, oficial.sorteos.quedan, ganadores ?? 300, Date.now(), 0);
+    if (que === "no-alcanza") return { que: "sin-sorteos", quedan: oficial.sorteos.quedan, hacenFalta: usa };
+    if (que === "tope") return { que: "tope-mes", max: evento.tope.max, ...(evento.tope.vuelve ? { liberaEn: evento.tope.vuelve } : {}) };
+    return { que: "sigue" };
+  }
   const hacenFalta = sorteosDelSello(ganadores);
   if (oficial.sorteos.quedan < hacenFalta) return { que: "sin-sorteos", quedan: oficial.sorteos.quedan, hacenFalta };
   // Los sellos que quedan son lo menor entre el mes y los sorteos oficiales: con sorteos de sobra, cero es el tope del mes.
