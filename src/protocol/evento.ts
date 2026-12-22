@@ -102,7 +102,8 @@ export async function decodeEvento(fragment: string, laNoche = false): Promise<E
   // Lo mismo con los sorteos de las otras partes y las tandas hermanas: lo que no tiene la forma se descarta, y sin la
   // noche a la vista se ignoran.
   const { otras, ...resto } = raw as Evento;
-  const deOtras = laNoche ? (await import("./noche")).otrasPartesValidas(otras) : null;
+  // Si el código de la noche no baja, el evento sigue siendo válido: se lee como sin la bandera, sin `otras`.
+  const deOtras = laNoche ? ((await import("./noche").catch(() => null))?.otrasPartesValidas(otras) ?? null) : null;
   const sorteos = await Promise.all(resto.sorteos.map((s) => conNocheSegun(conCamposValidos(s), laNoche)));
   return { ...resto, sorteos, ...(deOtras ? { otras: deOtras } : {}) };
 }

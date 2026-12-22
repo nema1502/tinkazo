@@ -50,6 +50,10 @@ export const CLAVES_DE_LA_NOCHE = [
   "evTituloNoche",
   "evDetalleNoche",
   "evTituloMirandoNoche",
+  "evTituloParteSola",
+  "evDetalleParteSola",
+  "evTituloNocheSinMirar",
+  "evDetalleNocheSinMirar",
 ] as const;
 
 export type Texto = (clave: string) => string;

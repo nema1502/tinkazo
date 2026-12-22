@@ -123,10 +123,14 @@ export function conCamposValidos<T extends { stx?: unknown; dtx?: unknown; sinSe
 /**
  * Las tandas hermanas de un comprobante que llegó en un enlace (`noche`, protocolo §7.4). Con la noche a la vista
  * (`laNoche`, la bandera de la página) se limpian con el código de `./noche`, que baja solo en ese caso. Sin ella el campo
- * se ignora: se saca al leer, sin bajar ese código y sin dejarlo viajar a otro enlace.
+ * se ignora: se saca al leer, sin bajar ese código y sin dejarlo viajar a otro enlace. Si el código no baja (la red se
+ * corta a medias, un archivo viejo), el enlace sigue siendo válido y se lee igual que sin la bandera.
  */
 export async function conNocheSegun<T extends { noche?: unknown }>(x: T, laNoche: boolean): Promise<T> {
-  if (laNoche) return (await import("./noche")).conNocheValida(x);
+  if (laNoche) {
+    const modulo = await import("./noche").catch(() => null);
+    if (modulo) return modulo.conNocheValida(x);
+  }
   const { noche: _ignorada, ...resto } = x;
   return resto as unknown as T;
 }

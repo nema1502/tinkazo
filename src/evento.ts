@@ -551,6 +551,13 @@ function pintarVeredicto(): void {
   if (noche && laNoche?.veredictoDeLaNoche(noche.noches, { sinMirar: noche.sinMirar }) === "falta") {
     return veredicto("partial", "evKickerParcial", "evTituloNoche", t("evDetalleNoche"), aviso);
   }
+  // Una parte que no nombra a las otras no puede decir que la noche cuadra: lo que faltaría se dijo sin acusar, pero tampoco
+  // se da por visto. Quien escribe el nombre de la parte no puede, con eso, quedarse con el verde.
+  if (parteSinOtras) return veredicto("partial", "evKickerParcial", "evTituloParteSola", t("evDetalleParteSola"), aviso);
+  // La noche se terminó de mirar y no se pudo leer: sin la lectura no hay verde que afirme que no hay otro sorteo.
+  if (hayNocheQueMirar && !mirandoLaNoche && (!noche || laNoche?.veredictoDeLaNoche(noche.noches, { sinMirar: noche.sinMirar }) === "sin-mirar")) {
+    return veredicto("partial", "evKickerParcial", "evTituloNocheSinMirar", t("evDetalleNocheSinMirar"), aviso);
+  }
   const testnet = filas.some((f) => f.r.ancla.tipo === "oficial" && f.r.ancla.contrato.red === "testnet");
   veredicto("ok", "evKickerOk", "evTituloOk", t(testnet ? "evDetalleOkTest" : "evDetalleOk"), aviso);
 }
@@ -583,7 +590,7 @@ async function main(): Promise<void> {
   if (conNoche) laNoche = await import("./noche-pagina").catch(() => null);
   let ev: Evento;
   try {
-    ev = await decodeEvento(location.hash, conNoche);
+    ev = await decodeEvento(location.hash, laNoche !== null);
   } catch (e) {
     claveError = e instanceof Error && e.message === "evento-version" ? "evVersion" : "evNoEvento";
     revisando = false;

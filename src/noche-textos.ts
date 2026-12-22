@@ -50,6 +50,10 @@ export const TEXTOS_DE_LA_NOCHE: Record<Lang, Record<string, string>> = {
     evTituloNoche: "Cuadran, pero hay otro sorteo de esa noche que no está",
     evDetalleNoche: "La misma cuenta hizo otro sorteo esa noche y no está en este evento. Puede ser otro evento de la misma cuenta. Si no lo es, es la forma de probar varias veces y mostrar solo el resultado que conviene. Pedí los comprobantes de todos.",
     evTituloMirandoNoche: "Los sorteos cuadran. Falta mirar esa noche",
+    evTituloParteSola: "Los sorteos cuadran. Faltan las otras partes del evento",
+    evDetalleParteSola: "Este enlace es una parte del evento y no nombra a las otras. La misma cuenta hizo otro sorteo esa noche, y puede estar en otra parte. Pedí todas las partes para verlo.",
+    evTituloNocheSinMirar: "Los sorteos cuadran. No pudimos mirar esa noche",
+    evDetalleNocheSinMirar: "No pudimos ver si la misma cuenta hizo otros sorteos esa noche. Probá de nuevo en un rato. Si necesitás estar seguro, pedí los comprobantes de todos.",
   },
   en: {
     verifN1Noche: "Whoever runs a draw could seal the same list several times and publish only the result that suits them. That's why seals are public: if the same account sealed another draw that night, the page shows it while it is still stored. It doesn't fully prevent it: it makes it visible, but doesn't stop it.",
@@ -91,6 +95,10 @@ export const TEXTOS_DE_LA_NOCHE: Record<Lang, Record<string, string>> = {
     evTituloNoche: "They add up, but another draw from that night isn't here",
     evDetalleNoche: "The same account ran another draw that night and it isn't in this event. It may be another event of the same account. If it isn't, it is how someone tries several times and shows only the result that suits them. Ask for the receipts of all of them.",
     evTituloMirandoNoche: "The draws add up. Still checking that night",
+    evTituloParteSola: "The draws add up. The other parts of the event are missing",
+    evDetalleParteSola: "This link is one part of the event and doesn't name the others. The same account ran another draw that night, and it may be in another part. Ask for all the parts to see it.",
+    evTituloNocheSinMirar: "The draws add up. We couldn't check that night",
+    evDetalleNocheSinMirar: "We couldn't tell whether the same account ran other draws that night. Try again in a while. If you need to be sure, ask for the receipts of all of them.",
   },
 };
 

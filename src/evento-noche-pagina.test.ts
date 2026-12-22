@@ -255,11 +255,20 @@ describe("la página del evento con la noche a la vista", () => {
     expect(titular()).not.toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche);
   });
 
-  it("una parte de un evento que no nombra a las otras no acusa: el sorteo de esa noche se dice sin color", async () => {
+  it("una parte de un evento que no nombra a las otras no acusa, pero tampoco da la noche por vista: amarillo suave y sin verde", async () => {
     await abrirEvento({ titulo: "Meetup: Parte 1 de 2", consulta: "?noche=1", todos: [raffle(5, 0), raffle(6, 600)] });
     await vi.waitFor(() => expect(document.getElementById("ev-noche")?.textContent ?? "").toContain(TEXTOS_DE_LA_NOCHE.es.nocheParteSinOtras as string), { timeout: 20_000 });
-    expect(clase()).toBe("verdict ok");
+    await vi.waitFor(() => expect(titular()).toBe(TEXTOS_DE_LA_NOCHE.es.evTituloParteSola));
+    expect(clase()).toBe("verdict partial");
+    // No es la acusación del amarillo de siempre: el sorteo de esa noche sigue sin color.
+    expect(titular()).not.toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche);
     expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(0);
+  });
+
+  it("una parte que no nombra a las otras y no tiene otro sorteo esa noche queda en verde: no hay nada que ocultar", async () => {
+    await abrirEvento({ titulo: "Meetup: Parte 1 de 2", consulta: "?noche=1", todos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    expect(titular()).toBe(T.es.evTituloOk);
   });
 });
 
@@ -296,7 +305,11 @@ describe("la página del evento con la noche a la vista, cuando no se pudo mirar
   it("si la lectura del contrato falla, Esa noche dice que no se pudo mirar y nada acusa, aunque haya otro sorteo", async () => {
     await abrirEvento({ titulo: "Meetup", consulta: "?noche=1", lectura: "falla", todos: [raffle(5, 0), raffle(6, 600)] });
     await vi.waitFor(() => expect(noche()).toContain(es.nocheSinMirar), { timeout: 20_000 });
-    sinAfirmarLaNoche();
+    // La defensa es mirar la noche: si no se pudo, el veredicto no sale verde. Tampoco acusa: amarillo suave.
+    await vi.waitFor(() => expect(titular()).toBe(es.evTituloNocheSinMirar));
+    expect(clase()).toBe("verdict partial");
+    expect(titular()).not.toBe(es.evTituloNoche);
+    expect(document.querySelectorAll("#ev-noche li.check.falta")).toHaveLength(0);
   });
 
   it("si la lectura del contrato se cortó antes de la noche, Esa noche dice que no alcanzó a mirarla toda, sin verde", async () => {
