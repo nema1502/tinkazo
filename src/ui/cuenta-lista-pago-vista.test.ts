@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 import type { OrdenDePago } from "../stellar/alta-api";
 import { memoIdDe } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
 import { DESTINO_DE_PRUEBA, enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import { ACCESO_LIBRE, type AccesoEnLaVista, type EntradaVista, type PagoEnLaVista, type Vista, activarPermitido, faltaElAcceso, pagoInicial, vistaDe } from "./cuenta-lista-estado";
-import { MEDIOS_DE_PAGO, type MedioDePago } from "./pago-vista";
+import { MEDIOS_DE_PAGO, type MedioDePago, lineaDelPago } from "./pago-vista";
 
 /**
  * «Dejá tu cuenta lista» con la compra del primer paquete (las filas del pago), sin DOM. Lo que no se negocia:
@@ -63,6 +63,8 @@ const ENLACE_DE_1_5 = ENLACE_DE_2_5.replace("amount=2.5", "amount=1.5");
 const CUPON = "K7M2-9QXA-4HTR";
 /** Dos medios, para ver la pregunta: hoy hay uno solo y la pregunta no aparece. */
 const DOS: readonly MedioDePago[] = [...MEDIOS_DE_PAGO, { id: "otro", clave: "pagoMedioApp" }];
+
+afterEach(() => vi.unstubAllGlobals());
 
 const SERVIDOR: AccesoEnLaVista = { ...ACCESO_LIBRE, modo: "servidor", estado: "ninguno" };
 const pago = (o: Partial<PagoEnLaVista> = {}): PagoEnLaVista => ({ ...pagoInicial("es", ALTA), ...o });
@@ -296,7 +298,7 @@ describe("las filas, una por una", () => {
     const corta = `${ORDEN.destino.slice(0, 4)}…${ORDEN.destino.slice(-4)}`;
     expect(caja?.pago).toEqual({ correo: "n•••@gmail.com", destino: ORDEN.destino, cuentaCorta: corta, usdc: "2.5", monto: "2,50", nota: ORDEN.nota, memoId: ORDEN.memoId, enlace: ORDEN.enlace, vence: ORDEN.vence, detalles });
     expect(caja?.titulo).toBe("pagoTitulo");
-    expect(caja?.textos).toEqual([{ clave: "compraAppLinea" }]);
+    expect(caja?.textos).toEqual([{ clave: "compraAppLineaCompu" }]);
     expect(vista.principal).toMatchObject({ accion: "ya-pague", clave: "pagoYaPague", apagado: false });
     expect(caja?.secundarios.map((s) => [s.accion, s.clave, s.forma])).toEqual([
       ["tengo-cupon", "altaTengoCupon", "texto"],
@@ -310,6 +312,23 @@ describe("las filas, una por una", () => {
     expect(en.cajas[0]?.pago?.detalles.find((x) => x.clave === "pagoVence")?.vars).toEqual({ fecha: "November 14" });
     // Sin el correo de la sesión, no se inventa uno.
     expect(v({ correoSesion: "" }, {}, { fase: "pagando", orden: ORDEN }).cajas[0]?.pago?.detalles.map((x) => x.clave)).not.toContain("pagoParaCuenta");
+  });
+
+  it("la línea de cómo pagar dice lo que se hace en ese aparato cuando hay enlace comprobado: abrir la app en el celular, escanear en la compu", () => {
+    const celular = (si: boolean): void => {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: si && q === "(pointer: coarse)", media: q }));
+    };
+    celular(true);
+    expect(v({}, {}, { fase: "pagando", orden: ORDEN }).cajas[0]?.textos).toEqual([{ clave: "compraAppLineaCelular" }]);
+    celular(false);
+    expect(v({}, {}, { fase: "pagando", orden: ORDEN }).cajas[0]?.textos).toEqual([{ clave: "compraAppLineaCompu" }]);
+    // Sin enlace comprobado no hay nada que abrir ni escanear: queda la de siempre, en cualquier aparato.
+    const sin = { idioma: "es" as const, falta: null, tarda: false, noVisto: false, noLlego: false };
+    for (const si of [true, false]) {
+      celular(si);
+      expect(lineaDelPago(sin, false, null).textos, String(si)).toEqual([{ clave: "compraAppLinea" }]);
+      expect(lineaDelPago(sin, false, ORDEN.enlace).textos, String(si)).toEqual([{ clave: si ? "compraAppLineaCelular" : "compraAppLineaCompu" }]);
+    }
   });
 
   it("buscando el pago: la principal gira y dice «Buscando tu pago…»; después de mirar sin verlo, que se sigue mirando", () => {
