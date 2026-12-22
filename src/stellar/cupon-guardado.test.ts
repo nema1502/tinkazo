@@ -80,6 +80,21 @@ describe("guardar, leer y olvidar", () => {
     expect(marca.volvio(enlace)).toBe(false);
     expect(a.datos.size).toBe(0);
   });
+  it("si el primer borrado lanza, el segundo se hace igual: la marca de abrir afuera no queda con el código", () => {
+    const a = alm();
+    guardarCupon("K7M29QXA4HTR", a);
+    a.setItem("tinkazo-abrir-afuera", "marca");
+    const roto: AlmacenDeCupon = {
+      getItem: a.getItem,
+      setItem: a.setItem,
+      removeItem: (k) => {
+        if (k === CLAVE_CUPON) throw new Error("no se pudo borrar");
+        a.removeItem(k);
+      },
+    };
+    expect(() => olvidarCupon(roto)).not.toThrow();
+    expect(a.getItem("tinkazo-abrir-afuera")).toBeNull();
+  });
   it("sin almacén, o con uno que lanza, nada se rompe y nada se guarda", () => {
     expect(guardarCupon("K7M29QXA4HTR", null)).toBe(false);
     expect(cuponGuardado(null)).toBeNull();

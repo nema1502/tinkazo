@@ -126,6 +126,9 @@ async function asentar(ms = 0, vueltas = 6): Promise<void> {
   }
 }
 
+/** Vigila location.reload: jsdom no navega, y lo que importa es que la página lo pida. */
+let recargas = vi.fn();
+
 async function abrir(direccion = ENLACE): Promise<void> {
   window.history.replaceState(null, "", `/participar.html${direccion}`);
   await import("../participar");
@@ -172,6 +175,20 @@ beforeEach(() => {
   h.billetera.tokenDeSesion.mockReset().mockResolvedValue(TOKEN);
   localStorage.clear();
   sessionStorage.clear();
+  recargas = vi.fn();
+  const direccionReal = window.location;
+  vi.stubGlobal(
+    "location",
+    // El destino es un objeto vacío: location.reload no se puede cambiar en el de verdad, y un proxy no puede mentir sobre él.
+    new Proxy({}, {
+      get: (_, clave) => {
+        if (clave === "reload") return recargas;
+        const valor: unknown = Reflect.get(direccionReal, clave, direccionReal);
+        return typeof valor === "function" ? valor.bind(direccionReal) : valor;
+      },
+      set: (_, clave, valor) => Reflect.set(direccionReal, clave, valor, direccionReal),
+    }),
+  );
   llamadas = [];
   ponerSala({ campana: [envuelta()], estado: [estadoDeSala()], yo: [yoDeSala(false)], resultado: [noEsta] });
 });
@@ -255,7 +272,9 @@ describe("participar.html: antes de la sala", () => {
     expect(boton?.textContent).toBe("Probar de nuevo");
     const antes = llamadas.length;
     boton?.click();
+    await hasta(() => recargas.mock.calls.length > 0);
     await asentar(3_100);
+    expect(recargas).toHaveBeenCalledTimes(1);
     expect(llamadas).toHaveLength(antes);
   });
 
@@ -267,7 +286,9 @@ describe("participar.html: antes de la sala", () => {
     expect(boton?.textContent).toBe("Probar de nuevo");
     const antes = llamadas.length;
     boton?.click();
+    await hasta(() => recargas.mock.calls.length > 0);
     await asentar(3_100);
+    expect(recargas).toHaveBeenCalledTimes(1);
     expect(llamadas).toHaveLength(antes);
   });
 
@@ -281,6 +302,49 @@ describe("participar.html: antes de la sala", () => {
     boton?.click();
     await asentar(3_100);
     expect(llamadas.length).toBeGreaterThan(antes);
+    expect(recargas).not.toHaveBeenCalled();
+  });
+
+  // Una campaña que no sirve en esta página y que sigue sin servir después de recargar: la segunda vez no se recarga otra vez, y la
+  // línea dice a quién avisar (la de siempre, que ya nombra a quien atiende el stand).
+  it("una campaña que no sirve, después de una recarga, no vuelve a recargar: dice a quién avisar y deja probar de nuevo sin recargar", async () => {
+    ponerSala({ campana: [envuelta({ v: 2 })] });
+    await abrir();
+    document.querySelector<HTMLButtonElement>("#cmp-estado button")?.click();
+    await hasta(() => recargas.mock.calls.length > 0);
+    expect(recargas).toHaveBeenCalledTimes(1);
+    // La recarga trae lo mismo: la página arranca de nuevo con la misma sala.
+    vi.resetModules();
+    document.body.innerHTML = main;
+    ponerSala({ campana: [envuelta({ v: 2 })] });
+    await abrir();
+    const boton = document.querySelector<HTMLButtonElement>("#cmp-estado button");
+    expect(boton?.textContent).toBe("Probar de nuevo");
+    boton?.click();
+    await hasta(() => (texto("#cmp-estado") ?? "").includes("Avisale a quien atiende el stand."));
+    expect(recargas).toHaveBeenCalledTimes(1);
+    expect(texto("#cmp-estado")).toContain("No pudimos mostrar esta campaña. Avisale a quien atiende el stand.");
+    // Nunca sin una acción: Probar de nuevo vuelve a pedir la campaña a la sala, sin recargar la página.
+    const otra = document.querySelector<HTMLButtonElement>("#cmp-estado button");
+    expect(otra?.textContent).toBe("Probar de nuevo");
+    cambiarAIngles();
+    expect(texto("#cmp-estado")).toContain("Let the people at the stand know.");
+    expect(document.querySelector<HTMLButtonElement>("#cmp-estado button")?.textContent).toBe("Try again");
+    const antes = llamadas.length;
+    document.querySelector<HTMLButtonElement>("#cmp-estado button")?.click();
+    await hasta(() => llamadas.length > antes);
+    expect(recargas).toHaveBeenCalledTimes(1);
+  });
+
+  it("una respuesta rota de la sala no cuenta como recarga: probar de nuevo sigue pidiéndola", async () => {
+    ponerSala({ campana: [{ estado: 200, cuerpo: { texto: "no es json", firma: "f" } }, { estado: 200, cuerpo: { texto: "no es json", firma: "f" } }, envuelta()] });
+    await abrir();
+    document.querySelector<HTMLButtonElement>("#cmp-estado button")?.click();
+    await asentar(3_100);
+    document.querySelector<HTMLButtonElement>("#cmp-estado button")?.click();
+    await asentar(3_100);
+    expect(recargas).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
   });
 
   it("mientras carga muestra el indicador y lo traduce", async () => {

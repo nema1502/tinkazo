@@ -90,11 +90,13 @@ const CLAVE_DE_LA_MARCA_DE_ABRIR = "tinkazo-abrir-afuera";
 
 /** Se canjeó, o se cerró la sesión: el cupón se olvida, y también la marca de abrir afuera, que puede llevar el código. */
 export function olvidarCupon(almacen: AlmacenDeCupon | null = elDeLaPestana()): void {
-  try {
-    almacen?.removeItem(CLAVE_CUPON);
-    almacen?.removeItem(CLAVE_DE_LA_MARCA_DE_ABRIR);
-  } catch {
-    /* sin almacén, no hay nada que olvidar */
+  // Cada borrado va en su propio try: si el primero lanza, el segundo se hace igual, porque la marca puede llevar el código.
+  for (const clave of [CLAVE_CUPON, CLAVE_DE_LA_MARCA_DE_ABRIR]) {
+    try {
+      almacen?.removeItem(clave);
+    } catch {
+      /* sin almacén, no hay nada que olvidar */
+    }
   }
 }
 

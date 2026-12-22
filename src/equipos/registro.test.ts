@@ -486,6 +486,9 @@ describe("tu cuenta", () => {
     // Lleva la dirección de esta página, que trae al equipo. La de la prueba no es https: el ayudante no la abre afuera y la copia
     // (abrirla en Chrome, con su intent, lo prueban `src/ui/abrir-afuera.test.ts` y las entradas de la campaña).
     b.click();
+    // El botón contesta en el mismo toque, sin esperar al otro navegador.
+    expect(b.textContent).toBe("Opening the browser...");
+    expect(q(m, "eqp-abrir-estado").textContent).toBe("Opening the browser...");
     await vi.waitFor(() => expect(copias).toEqual([location.href]));
     expect(idas).toEqual([]);
     const estado = q(m, "eqp-abrir-estado");
