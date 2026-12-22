@@ -1,18 +1,19 @@
 import { Address, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { assertU32, assertU64 } from "../../protocol/v3/constantes";
-import { nombreEnLaRed, type Tipo, type Valores } from "./forma";
+import { nombreEnLaRed, type Tipo, type TipoSimple, type Valores } from "./forma";
 
 /**
  * Cómo se escribe y se lee cada tipo de campo en la red (docs/protocolo-v3.md §9). Los campos y sus nombres están en
  * `forma.ts`: acá no se nombra ninguno.
  *
  * Al escribir, un valor que no entra en su tipo lanza: la red cortaría la llamada igual. Al leer pasa lo contrario: lo que
- * falta, o vino con otra forma, es `undefined`, que quiere decir desconocido y nunca vacío ni cero. Un `Option` vacío del
- * contrato es `null`.
+ * falta, o vino con otra forma, es `undefined`, que quiere decir desconocido y nunca vacío ni cero. `null` es vacío a propósito, y
+ * sale solo de un campo que el contrato declara `Option` y de una lista sin anunciar.
  */
 
 const V = xdr.ScVal;
 const HUELLA = /^[0-9a-f]{64}$/;
+const FIRMA_COMPRIMIDA = /^[0-9a-f]{96}$/;
 
 const simbolo = (nombre: string): xdr.ScVal => V.scvSymbol(nombre);
 /** La variante de un enum del contrato: `remaining` es `Remaining`. */
@@ -35,7 +36,13 @@ const huella = (hex: string): xdr.ScVal => {
 };
 const cuenta = (direccion: string): xdr.ScVal => new Address(direccion).toScVal();
 
-const ESCRIBIR: { readonly [T in Tipo]: (valor: NonNullable<Valores[T]>) => xdr.ScVal } = {
+/** El tipo sin su marca, y si el contrato lo declara `Option`. */
+function sinMarca(tipo: Tipo): { readonly simple: TipoSimple; readonly opcion: boolean } {
+  const opcion = tipo.endsWith("?");
+  return { simple: (opcion ? tipo.slice(0, -1) : tipo) as TipoSimple, opcion };
+}
+
+const ESCRIBIR: { readonly [T in TipoSimple]: (valor: NonNullable<Valores[T]>) => xdr.ScVal } = {
   u32,
   u64,
   siNo: (x) => V.scvBool(x),
@@ -46,6 +53,10 @@ const ESCRIBIR: { readonly [T in Tipo]: (valor: NonNullable<Valores[T]>) => xdr.
   firma: (x) => {
     if (x.length !== 96) throw new RangeError("una firma sin comprimir tiene 96 bytes");
     return V.scvBytes(x);
+  },
+  firmaComprimida: (hex) => {
+    if (!FIRMA_COMPRIMIDA.test(hex)) throw new RangeError("una firma comprimida son 48 bytes en hexadecimal, en minúsculas");
+    return V.scvBytes(deHex(hex));
   },
   lineas: (x) => V.scvVec(x.map(u32)),
   lineasJuntas: (x) => {
@@ -62,14 +73,15 @@ const ESCRIBIR: { readonly [T in Tipo]: (valor: NonNullable<Valores[T]>) => xdr.
   cuando: (x) => ("now" in x ? variante("now", u32(x.now)) : variante("at", u64(x.at))),
 };
 
-/** Un valor suelto, como lo recibe el contrato. Sin valor es un `Option` vacío, salvo la lista sin anunciar, que tiene su variante. */
+/** Un valor suelto, como lo recibe el contrato. Solo pueden ir sin valor un `Option` y la lista sin anunciar, que tiene su variante. */
 export function escribir<T extends Tipo>(tipo: T, valor: Valores[T] | null | undefined): xdr.ScVal {
+  const { simple, opcion } = sinMarca(tipo);
   if (valor === null || valor === undefined) {
-    if (tipo === "listaAnunciada") return variante("unannounced");
-    if (tipo === "firma") return V.scvVoid();
+    if (opcion) return V.scvVoid();
+    if (simple === "listaAnunciada") return variante("unannounced");
     throw new RangeError(`falta un campo de tipo ${tipo}`);
   }
-  return ESCRIBIR[tipo](valor);
+  return ESCRIBIR[simple](valor as never);
 }
 
 /** Una estructura del contrato: un mapa con todos los campos de la tabla, ordenados por su nombre en la red. */
@@ -116,10 +128,11 @@ const leerBytes = (v: xdr.ScVal | undefined, largo?: number): Uint8Array | undef
   const bytes = nativo(v);
   return bytes instanceof Uint8Array && (largo === undefined || bytes.length === largo) ? Uint8Array.from(bytes) : undefined;
 };
-const leerHuella = (v: xdr.ScVal | undefined): string | undefined => {
-  const bytes = leerBytes(v, 32);
+const leerHex = (v: xdr.ScVal | undefined, largo: number): string | undefined => {
+  const bytes = leerBytes(v, largo);
   return bytes && aHex(bytes);
 };
+const leerHuella = (v: xdr.ScVal | undefined): string | undefined => leerHex(v, 32);
 /** La variante de un enum, con el nombre como lo dice el protocolo, y sus datos. */
 const leerVariante = (v: xdr.ScVal): { nombre: string; datos: readonly xdr.ScVal[] } | undefined => {
   if (v.type !== "scvVec") return undefined;
@@ -128,7 +141,7 @@ const leerVariante = (v: xdr.ScVal): { nombre: string; datos: readonly xdr.ScVal
   return typeof nombre === "string" && nombre ? { nombre: nombre.charAt(0).toLowerCase() + nombre.slice(1), datos } : undefined;
 };
 
-const LEER: { readonly [T in Tipo]: (valor: xdr.ScVal) => Valores[T] | undefined } = {
+const LEER: { readonly [T in TipoSimple]: (valor: xdr.ScVal) => Valores[T] | undefined } = {
   u32: leerU32,
   u64: leerU64,
   siNo: (v) => (v.type === "scvBool" ? v.b : undefined),
@@ -140,6 +153,7 @@ const LEER: { readonly [T in Tipo]: (valor: xdr.ScVal) => Valores[T] | undefined
   cuentas: (v) => todos(v, leerCuenta),
   huella: leerHuella,
   firma: (v) => leerBytes(v, 96),
+  firmaComprimida: (v) => leerHex(v, 48),
   lineas: (v) => todos(v, leerU32),
   lineasJuntas: (v) => {
     const bytes = leerBytes(v);
@@ -169,9 +183,10 @@ const LEER: { readonly [T in Tipo]: (valor: xdr.ScVal) => Valores[T] | undefined
   },
 };
 
-/** Un valor de la red con ese tipo. `null` es un `Option` vacío, `undefined` es desconocido. */
-export function leer<T extends Tipo>(tipo: T, valor: xdr.ScVal): Valores[T] | null | undefined {
-  return valor.type === "scvVoid" ? null : LEER[tipo](valor);
+/** Un valor de la red con ese tipo, o `undefined` si no se entiende. Un `Void` es `null` solo donde el contrato declara un `Option`. */
+export function leer<T extends Tipo>(tipo: T, valor: xdr.ScVal): Valores[T] | undefined {
+  const { simple, opcion } = sinMarca(tipo);
+  return (opcion && valor.type === "scvVoid" ? null : LEER[simple](valor)) as Valores[T] | undefined;
 }
 
 /** Lo que se leyó de una estructura: cada campo puede ser desconocido. */

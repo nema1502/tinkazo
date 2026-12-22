@@ -5,6 +5,7 @@ import type { Published } from "./avisos";
 import {
   CLOSE_GRACE,
   KNOWN_FLAGS,
+  FLAG_DURABLE_KEY,
   FLAG_EVERYONE_ROUNDS,
   FLAG_FIXED_LIST,
   MAX_BATCHES,
@@ -16,29 +17,33 @@ import {
   MAX_VALIDITY,
   MIN_TAIL_DAYS,
   U32_MAX,
+  U64_MAX,
+  assertHash,
   assertU32,
   assertU64,
   reject,
   type Rejection,
 } from "./constantes";
-import { eventId } from "./direccion";
-import { checkSignature } from "./firma";
+import { decodeAddress, eventId } from "./direccion";
+import { checkSignature, uncompressG1 } from "./firma";
 import { chainCommitment, metaFits } from "./lista";
 import { explicitRoundProblem, marginOk, onDemandRound, roundTimeOf } from "./ronda";
-import { selectEligible, type Selection } from "./seleccion";
+import { drawHash, selectEligible, type Selection } from "./seleccion";
 
 /**
  * El evento y sus tandas encadenadas (docs/protocolo-v3.md §5 a §9), como una máquina de estados sin red: recibe las
  * llamadas en orden (abrir, sellar, grabar, cerrar) y hace las mismas comprobaciones, en el mismo orden y con los mismos
  * errores, que el contrato. Quien verifica la usa para rehacer un evento entero con los argumentos de sus transacciones.
  *
- * Lo que no hace: la autorización (se le dice quién llama) y la vida de las entradas. El número de sala es estado del
- * contrato y no cambia ninguna cuenta: se le dice cuál le toca a la apertura (`room`). Grabar recibe la firma de drand y
- * la verifica como el contrato (firma.ts). Lo que publicaría el contrato queda en `published` (§9.3).
+ * Lo que no hace: la autorización (se le dice quién llama) y la vida de las entradas. El número de sala y la marca de la
+ * clave durable son estado del contrato, no del evento: los lleva `ContractV3` (contrato.ts), y acá se dice qué sala le
+ * toca a la apertura (`room`). Grabar recibe la firma de drand y la verifica como el contrato (firma.ts). Lo que
+ * publicaría el contrato queda en `published` (§9.3).
  *
- * Tipos (§2): lo que es u32 va como número entero y lo que es u64 (horas, rondas, número de sala) como BigInt. Un valor
- * fuera de su tipo no llega al contrato, porque la red corta la llamada antes: acá es un RangeError, no un error del
- * contrato.
+ * Tipos (§2): lo que es u32 va como número entero y lo que es u64 (horas, rondas, número de sala) como BigInt. Las
+ * huellas y la clave, 32 bytes en hexadecimal y en minúsculas. Un valor fuera de su tipo no llega al contrato, porque la
+ * red corta la llamada antes: acá es un RangeError, no un error del contrato. Los tipos de toda la llamada, también los
+ * de la tanda 1 de una apertura, se miran antes de tocar nada: después de un RangeError el evento queda como estaba.
  *
  * Una llamada rechazada no cambia nada, como una transacción que falla: ni la apertura con su primera tanda, ni el sello
  * que trae la firma de la tanda anterior.
@@ -58,6 +63,8 @@ export interface OpenArgs {
   readonly time: bigint;
   readonly validUntil: bigint;
   readonly meta: string;
+  /** Los bytes del texto como vinieron en la red, si se leyó de una transacción: con ellos se mide, porque pueden no ser UTF-8. */
+  readonly metaRaw?: Uint8Array | null;
   readonly terms: string;
   readonly listLock: { readonly hash: string; readonly count: number } | null;
   /** La tanda 1, sellada en la misma llamada por la organizadora, con la hora y la hora límite de la apertura. */
@@ -86,6 +93,8 @@ export interface SealArgs {
   readonly when: When;
   readonly program: string;
   readonly meta: string;
+  /** Los bytes del texto como vinieron en la red. Ver `OpenArgs`. */
+  readonly metaRaw?: Uint8Array | null;
   /**
    * La firma sin comprimir (96 bytes) del número de la tanda anterior. Si la anterior no está grabada, el sello la verifica
    * y la graba en la misma llamada (§4.3). Si ya está grabada, no se mira.
@@ -107,6 +116,8 @@ export interface DrawArgs {
 export interface CloseArgs {
   readonly by: string;
   readonly time: bigint;
+  /** La hora del bloque de la apertura que se cierra: ata el cierre a esa apertura (§5.5). */
+  readonly openedAt: bigint;
   readonly batches: number;
   readonly absent: readonly number[];
 }
@@ -133,6 +144,8 @@ export interface Done {
 
 export interface OpenOk {
   readonly ok: true;
+  /** La hora del bloque de la apertura, que pide el cierre. */
+  readonly openedAt: bigint;
   /** El número de sala de este evento («Sorteo #N»). */
   readonly room: bigint;
   /** Lo que dio la tanda 1, si vino en la apertura. */
@@ -141,9 +154,13 @@ export interface OpenOk {
 
 export interface BatchState {
   readonly batch: number;
+  /** La cuenta que selló la tanda: la organizadora o un aparato. */
+  readonly by: string;
   readonly round: bigint;
   readonly count: number;
   readonly commitment: Uint8Array;
+  /** La huella con que se elige en esta tanda (§7.2): sale del número del evento, el de la tanda y `commitment`. */
+  readonly drawHash: Uint8Array;
   readonly out: readonly number[];
   readonly eligible: number;
   readonly prizes: number;
@@ -159,6 +176,8 @@ export interface BatchState {
   positions: number[] | null;
   /** Lo que se declaró de esta tanda en el sello siguiente o en el cierre. */
   absent: readonly number[] | null;
+  /** La hora del bloque en que se declaró, en segundos. */
+  absentAt: bigint | null;
   owners: (number | null)[] | null;
   consumed: number;
 }
@@ -174,6 +193,15 @@ export interface BatchResult {
 
 const ZERO_HASH = "00".repeat(32);
 
+/** Lo que da la firma del número de una tanda. */
+interface Drawn {
+  readonly ok: true;
+  readonly selection: Selection;
+  /** La firma comprimida, la que se publica. */
+  readonly signature48: Uint8Array;
+  readonly randomness: Uint8Array;
+}
+
 /**
  * La firma del número de una tanda y lo que elige (§10 y §7.2). La misma revisión para grabar y para el sello que graba la
  * anterior. Un punto fuera de la curva o del subgrupo también da el error 8 acá: el contrato puede además cortar la llamada.
@@ -181,18 +209,40 @@ const ZERO_HASH = "00".repeat(32);
 function selectionOf(
   b: BatchState,
   signature: Uint8Array,
-): { readonly ok: true; readonly selection: Selection; readonly randomness: Uint8Array } | Rejection {
+): Drawn | Rejection {
   const check = checkSignature(b.round, signature);
   if (check.status !== "valid") return reject("InvalidSignature");
-  return { ok: true, selection: selectEligible(check.randomness, b.commitment, b.count, b.out, b.prizes + b.alternates), randomness: check.randomness };
+  const selection = selectEligible(check.randomness, b.drawHash, b.count, b.out, b.prizes + b.alternates);
+  return { ok: true, selection, signature48: check.signature48, randomness: check.randomness };
 }
 
-/** ¿Un sello cabe en sus tipos? Si no, la red corta la llamada antes del contrato. */
-function assertSealTypes(a: SealArgs): void {
-  assertU32(a.batch, "batch");
-  assertU64(a.time, "la hora del bloque");
-  assertU64(a.validUntil, "valid_until");
+/**
+ * Los elegidos de una tanda sellada con la firma de su ronda, de 48 bytes o sin comprimir, o null si no es la firma. No graba
+ * nada: sirve para mostrar el resultado de una tanda que nadie grabó, que existe igual (§9.4).
+ */
+export function selectedBy(b: BatchState, signature: Uint8Array): readonly number[] | null {
+  const whole = signature.length === 48 ? uncompressG1(signature) : signature;
+  const drawn = whole ? selectionOf(b, whole) : null;
+  return drawn?.ok ? drawn.selection.selected : null;
+}
+
+/** Los bytes del texto que van al lado de un aviso, si se conocen. */
+const rawOf = (a: { readonly metaRaw?: Uint8Array | null }): { readonly metaRaw?: Uint8Array } => (a.metaRaw ? { metaRaw: a.metaRaw } : {});
+
+/** ¿Es una dirección de cuenta o de contrato? Si no, la llamada no llega al contrato. */
+const assertAddress = (address: string): void => {
+  decodeAddress(address);
+};
+
+/** Una firma sin comprimir son 96 bytes (`BytesN<96>`). Una de otro largo no llega al contrato (§10). */
+function assertSignature(signature: Uint8Array): void {
+  if (signature.length !== 96) throw new RangeError("una firma sin comprimir tiene 96 bytes: la llamada no llega al contrato");
+}
+
+/** ¿Una tanda cabe en sus tipos? Lo que comparten un sello y la tanda 1 de una apertura. */
+function assertBatchTypes(a: FirstSeal): void {
   assertU32(a.addCount, "add_count");
+  assertHash(a.addHash, "add_hash");
   for (const x of a.retire) assertU32(x, "retire");
   for (const x of a.absent) assertU32(x, "absent");
   assertU32(a.prizes, "prizes");
@@ -200,19 +250,49 @@ function assertSealTypes(a: SealArgs): void {
   if ("now" in a.when) assertU32(a.when.now, "el margen");
   else assertU64(a.when.at, "la ronda");
   if (a.pool !== "remaining" && a.pool !== "everyone") throw new RangeError("pool es remaining o everyone");
-  if (!isHash(a.program)) throw new RangeError("program son 32 bytes");
+  assertHash(a.program, "program");
 }
 
-const isHash = (h: string): boolean => /^[0-9a-f]{64}$/.test(h);
+/** ¿Un sello cabe en sus tipos? Si no, la red corta la llamada antes del contrato. */
+function assertSealTypes(a: SealArgs): void {
+  assertU32(a.batch, "batch");
+  assertAddress(a.by);
+  assertU64(a.time, "la hora del bloque");
+  assertU64(a.validUntil, "valid_until");
+  assertBatchTypes(a);
+  if (a.prevSignature) assertSignature(a.prevSignature);
+}
+
+/** ¿Una apertura cabe en sus tipos, con su tanda 1? */
+function assertOpenTypes(a: OpenArgs): void {
+  assertAddress(a.organizer);
+  assertHash(a.key, "la clave");
+  for (const d of a.devices) assertAddress(d);
+  assertU64(a.time, "la hora del bloque");
+  assertU64(a.validUntil, "valid_until");
+  assertU64(a.notBefore, "not_before");
+  assertU64(a.endsAt, "ends_at");
+  assertU32(a.flags, "flags");
+  assertU32(a.maxBatches, "max_batches");
+  assertU32(a.tailDays, "tail_days");
+  if (a.listLock) {
+    assertHash(a.listLock.hash, "la huella de la lista anunciada");
+    assertU32(a.listLock.count, "la cantidad de la lista anunciada");
+  }
+  assertHash(a.terms, "terms");
+  if (a.room !== undefined) assertU64(a.room, "el número de sala");
+  if (a.first) assertBatchTypes(a.first);
+}
 
 export class EventV3 {
   private opened = false;
   private id = "";
+  private openedAt = 0n;
   private closed = false;
   private organizer = "";
   private devices: readonly string[] = [];
   private flags = 0;
-  private maxBatches = MAX_BATCHES;
+  private batchCap = MAX_BATCHES;
   private notBefore = 0n;
   private endsAt = 0n;
   private listLock: OpenArgs["listLock"] = null;
@@ -225,6 +305,11 @@ export class EventV3 {
   private readonly list: BatchState[] = [];
   private readonly log: Published[] = [];
 
+  /** ¿Pasó la apertura? */
+  get isOpen(): boolean {
+    return this.opened;
+  }
+
   get batches(): readonly BatchState[] {
     return this.list;
   }
@@ -232,6 +317,11 @@ export class EventV3 {
   /** Lo que publicó el contrato, en orden: solo de las llamadas que pasaron (§9.3). */
   get published(): readonly Published[] {
     return this.log;
+  }
+
+  /** Cuántas tandas puede tener como mucho, ya sin el 0: de 1 a 64. */
+  get maxBatches(): number {
+    return this.batchCap;
   }
 
   get isClosed(): boolean {
@@ -243,16 +333,8 @@ export class EventV3 {
   }
 
   open(a: OpenArgs): OpenOk | Rejection {
-    assertU64(a.time, "la hora del bloque");
-    assertU64(a.validUntil, "valid_until");
-    assertU64(a.notBefore, "not_before");
-    assertU64(a.endsAt, "ends_at");
-    assertU32(a.flags, "flags");
-    assertU32(a.maxBatches, "max_batches");
-    assertU32(a.tailDays, "tail_days");
-    if (a.listLock) assertU32(a.listLock.count, "la cantidad de la lista anunciada");
+    assertOpenTypes(a);
     const room = a.room ?? 1n;
-    assertU64(room, "el número de sala");
     if (this.opened) return reject("EventExists");
     const T = a.time;
     if (a.validUntil === 0n || T > a.validUntil) return reject("RequestExpired");
@@ -262,27 +344,28 @@ export class EventV3 {
     if (a.maxBatches > MAX_BATCHES) return reject("BadArguments");
     if (a.tailDays < MIN_TAIL_DAYS || a.tailDays > MAX_TAIL_DAYS) return reject("BadArguments");
     if (a.endsAt < T || a.endsAt > T + BigInt(MAX_LEAD) || a.notBefore > a.endsAt) return reject("BadArguments");
-    if (!metaFits(a.meta)) return reject("MetaTooLong");
+    if (!metaFits(a.metaRaw ?? a.meta)) return reject("MetaTooLong");
     if (a.listLock && a.listLock.count < 2) return reject("TooFewEntries");
     this.opened = true;
     this.organizer = a.organizer;
     this.devices = [...a.devices];
     this.flags = a.flags;
-    this.maxBatches = a.maxBatches === 0 ? MAX_BATCHES : a.maxBatches;
+    this.batchCap = a.maxBatches === 0 ? MAX_BATCHES : a.maxBatches;
     this.notBefore = a.notBefore;
     this.endsAt = a.endsAt;
     this.listLock = a.listLock;
-    this.id = eventId(a.organizer, a.key);
-    // El aviso de apertura va antes que el de la tanda 1, y se borra si la tanda 1 falla.
-    const mark = this.log.length;
+    this.id = eventId(a.organizer, a.key, (a.flags & FLAG_DURABLE_KEY) !== 0);
+    this.openedAt = T;
+    // El aviso de apertura va antes que el de la tanda 1, y se borra con todo lo demás si la apertura falla.
     this.log.push({
       name: "opened",
-      topics: { id: this.id, organizer: a.organizer },
+      topics: { id: this.id, organizer: a.organizer, room },
+      ...rawOf(a),
       data: {
-        room,
+        opened_at: T,
         devices: [...a.devices],
         flags: a.flags,
-        max_batches: this.maxBatches,
+        max_batches: this.batchCap,
         not_before: a.notBefore,
         ends_at: a.endsAt,
         tail_days: a.tailDays,
@@ -292,24 +375,32 @@ export class EventV3 {
         valid_until: a.validUntil,
       },
     });
-    if (!a.first) return { ok: true, room };
-    const first = this.seal({ ...a.first, batch: 1, by: a.organizer, time: T, validUntil: a.validUntil, prevSignature: null });
-    if (!first.ok) {
-      // Si la tanda 1 falla, no se abre nada.
-      this.log.length = mark;
+    const first = a.first ? this.seal({ ...a.first, batch: 1, by: a.organizer, time: T, validUntil: a.validUntil, prevSignature: null }) : null;
+    // Si la tanda 1 falla, no se abre nada. Tampoco si no queda un número de sala para la apertura siguiente (§5.1).
+    if (first && !first.ok) {
       this.forgetOpen();
       return first;
     }
-    return { ok: true, room, first };
+    if (room === U64_MAX) {
+      this.forgetOpen();
+      return reject("LimitExceeded");
+    }
+    return first ? { ok: true, openedAt: T, room, first } : { ok: true, openedAt: T, room };
   }
 
+  /** Deshace una apertura que falló, con su tanda 1: el evento queda como antes de la llamada. */
   private forgetOpen(): void {
+    this.log.length = 0;
+    this.list.length = 0;
+    this.count = 0;
+    this.commitment = new Uint8Array(32);
     this.opened = false;
     this.id = "";
+    this.openedAt = 0n;
     this.organizer = "";
     this.devices = [];
     this.flags = 0;
-    this.maxBatches = MAX_BATCHES;
+    this.batchCap = MAX_BATCHES;
     this.notBefore = 0n;
     this.endsAt = 0n;
     this.listLock = null;
@@ -323,7 +414,7 @@ export class EventV3 {
     if (this.closed) return reject("EventClosed");
     if (!this.isOperator(a.by)) return reject("NotOperator");
     if (a.batch !== this.list.length + 1) return reject("WrongBatch");
-    if (a.batch > this.maxBatches) return reject("LimitExceeded");
+    if (a.batch > this.batchCap) return reject("LimitExceeded");
     // 2. El tiempo. La hora límite existe, no pasó y no está a más de 10 minutos.
     if (a.validUntil === 0n || T > a.validUntil) return reject("RequestExpired");
     if (a.validUntil > T + BigInt(MAX_VALIDITY)) return reject("BadArguments");
@@ -331,16 +422,15 @@ export class EventV3 {
     const prev = this.list[this.list.length - 1] ?? null;
     if (prev && T < roundTimeOf(prev.round)) return reject("PreviousRoundPending");
     // La anterior grabada, o grabada acá con su firma. Se guarda solo si pasa todo el sello.
-    let prevDraw: { readonly selection: Selection; readonly randomness: Uint8Array } | null = null;
+    let prevDraw: Drawn | null = null;
     if (prev && prev.selected === null) {
       if (!a.prevSignature) return reject("PreviousNotDrawn");
       const drawn = selectionOf(prev, a.prevSignature);
       if (!drawn.ok) return drawn;
       prevDraw = drawn;
     }
-    if (!metaFits(a.meta)) return reject("MetaTooLong");
+    if (!metaFits(a.metaRaw ?? a.meta)) return reject("MetaTooLong");
     // 3. La lista.
-    if (!isHash(a.addHash)) return reject("ListMismatch");
     let count: number;
     let commitment: Uint8Array;
     if (a.batch === 1) {
@@ -359,7 +449,7 @@ export class EventV3 {
       if (count > U32_MAX) return reject("ListMismatch");
       commitment = chainCommitment(this.commitment, hexToBytes(a.addHash), count);
     }
-    // 4. Las declaraciones.
+    // 4. Las declaraciones. Más de 1.024 retiros no pueden valer nunca, y la lista no se recorre.
     let resolved = null;
     const used: number[] = [];
     if (prev === null) {
@@ -370,6 +460,7 @@ export class EventV3 {
       const selected = prev.selected ?? prevDraw?.selection.selected ?? [];
       for (let p = 0; p < prev.prizes + resolved.consumed; p++) used.push(selected[p] as number);
     }
+    if (a.retire.length > MAX_OUT) return reject("BadDeclaration");
     const seen = new Set<number>();
     for (const x of a.retire) {
       if (x >= count || seen.has(x) || this.retired.has(x)) return reject("BadDeclaration");
@@ -378,9 +469,9 @@ export class EventV3 {
     // 5. Los lugares. La suma se hace sin desbordar: dos u32 enormes dan BadWinnerCount.
     if (a.prizes < 1 || a.prizes + a.alternates > MAX_PLACES) return reject("BadWinnerCount");
     const places = a.prizes + a.alternates;
-    // 6. Lo que se anuncia: con varios premios, el orden de los premios va comprometido, y otra vuelta con todos solo si el
+    // 6. Lo que se anuncia: qué se sortea va comprometido siempre, también con un premio, y otra vuelta con todos solo si el
     // evento la anunció al abrir.
-    if (a.prizes >= 2 && a.program === ZERO_HASH) return reject("BadArguments");
+    if (a.program === ZERO_HASH) return reject("BadArguments");
     if (a.pool === "everyone" && (this.flags & FLAG_EVERYONE_ROUNDS) === 0) return reject("BadArguments");
     // 7. Quiénes pueden salir.
     const won = new Set([...this.won, ...used]);
@@ -405,10 +496,11 @@ export class EventV3 {
     if (prev && prevDraw) {
       prev.positions = prevDraw.selection.positions;
       prev.selected = prevDraw.selection.selected;
-      this.publishDrawn(prev, prevDraw.randomness);
+      this.publishDrawn(prev, prevDraw);
     }
     if (prev && resolved) {
       prev.absent = [...a.absent];
+      prev.absentAt = T;
       prev.owners = resolved.owners;
       prev.consumed = resolved.consumed;
     }
@@ -420,9 +512,11 @@ export class EventV3 {
     const returned = a.pool === "everyone" ? [...won].filter((x) => !retired.has(x)).sort((x, y) => x - y) : [];
     this.list.push({
       batch: a.batch,
+      by: a.by,
       round,
       count,
       commitment,
+      drawHash: drawHash(this.id, a.batch, commitment),
       out,
       eligible,
       prizes: a.prizes,
@@ -435,17 +529,20 @@ export class EventV3 {
       selected: null,
       positions: null,
       absent: null,
+      absentAt: null,
       owners: null,
       consumed: 0,
     });
     this.log.push({
       name: "sealed",
-      topics: { id: this.id, batch: a.batch },
+      topics: { id: this.id, batch: a.batch, commitment: bytesToHex(commitment) },
+      ...rawOf(a),
       data: {
+        opened_at: this.openedAt,
         by: a.by,
+        when: "now" in a.when ? { now: a.when.now } : { at: a.when.at },
         round,
         count,
-        commitment: bytesToHex(commitment),
         add_count: a.addCount,
         add_hash: a.addHash,
         retire: [...a.retire],
@@ -461,11 +558,11 @@ export class EventV3 {
     return { ok: true, round, count, commitment: bytesToHex(commitment), out, eligible };
   }
 
-  private publishDrawn(b: BatchState, randomness: Uint8Array): void {
+  private publishDrawn(b: BatchState, drawn: Drawn): void {
     this.log.push({
       name: "drawn",
       topics: { id: this.id, batch: b.batch },
-      data: { round: b.round, randomness: bytesToHex(randomness), selected: [...(b.selected ?? [])] },
+      data: { round: b.round, signature: bytesToHex(drawn.signature48), randomness: bytesToHex(drawn.randomness), selected: [...(b.selected ?? [])] },
     });
   }
 
@@ -473,6 +570,7 @@ export class EventV3 {
   draw(a: DrawArgs): DrawOk | Rejection {
     assertU32(a.batch, "batch");
     assertU64(a.time, "la hora del bloque");
+    assertSignature(a.signature);
     if (!this.opened) return reject("NotFound");
     const b = a.batch >= 1 ? this.list[a.batch - 1] : undefined;
     if (!b) return reject("NotFound");
@@ -482,15 +580,21 @@ export class EventV3 {
     if (!drawn.ok) return drawn;
     b.positions = drawn.selection.positions;
     b.selected = drawn.selection.selected;
-    this.publishDrawn(b, drawn.randomness);
+    this.publishDrawn(b, drawn);
     return { ok: true, positions: b.positions, selected: b.selected };
   }
 
+  /**
+   * Cierra el evento (§5.5), con las ausencias de la última tanda. `openedAt` lo ata a su apertura: el de otra apertura de la
+   * misma clave no lo encuentra. No lleva hora límite: `batches` hace fallar a un cierre viejo.
+   */
   close(a: CloseArgs): Done | Rejection {
+    assertAddress(a.by);
     assertU64(a.time, "la hora del bloque");
+    assertU64(a.openedAt, "opened_at");
     assertU32(a.batches, "batches");
     for (const x of a.absent) assertU32(x, "absent");
-    if (!this.opened) return reject("NotFound");
+    if (!this.opened || a.openedAt !== this.openedAt) return reject("NotFound");
     if (this.closed) return reject("EventClosed");
     const operator = this.isOperator(a.by);
     const last = this.list[this.list.length - 1] ?? null;
@@ -507,11 +611,12 @@ export class EventV3 {
       const resolved = resolveAbsences(last.prizes, last.alternates, a.absent);
       if (resolved === null) return reject("BadDeclaration");
       last.absent = [...a.absent];
+      last.absentAt = a.time;
       last.owners = resolved.owners;
       last.consumed = resolved.consumed;
     }
     this.closed = true;
-    this.log.push({ name: "closed", topics: { id: this.id }, data: { by: a.by, batches: a.batches, absent: [...a.absent] } });
+    this.log.push({ name: "closed", topics: { id: this.id }, data: { opened_at: this.openedAt, by: a.by, batches: a.batches, absent: [...a.absent] } });
     return { ok: true };
   }
 

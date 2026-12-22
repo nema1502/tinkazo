@@ -108,7 +108,7 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 | Guía para organizar | En producción | [tinkazo.app/sorteo-para-meetup.html](https://tinkazo.app/sorteo-para-meetup.html), en español y en inglés, con tarjetas para imprimir y dejar en las mesas ([docs/kit-organizador.md](docs/kit-organizador.md)) |
 | Siete juegos de estadio | En producción | Deterministas: la misma ronda cuenta la misma historia en cualquier equipo, en 3D (seis de los siete, donde el equipo lo aguanta) o en 2D |
 | Protocolo v2 | Especificado | [docs/protocolo.md](docs/protocolo.md) y vectores que las dos implementaciones tienen que pasar |
-| Controles de calidad | Tests en la CI, auditores antes de la revisión | La CI corre más de 25.000 tests del sitio, sus servicios y sus herramientas, y 26 del contrato, uno de ellos con una ronda real de quicknet. Los 27 auditores de [`scripts/`](scripts) (abajo) revisan el sitio y sus juegos |
+| Controles de calidad | Tests en la CI, auditores antes de la revisión | La CI corre más de 35.000 tests del sitio, sus servicios y sus herramientas, y más de 170 de los contratos, con rondas reales de quicknet entre ellos. Los 27 auditores de [`scripts/`](scripts) (abajo) revisan el sitio y sus juegos |
 
 Probado con mil participantes (el 22 de septiembre, con el motor anterior): el sorteo andaba a sesenta cuadros por segundo y se anclaba igual. Los juegos de hoy están pensados para hasta doscientas personas en pantalla.
 
@@ -249,7 +249,7 @@ Hace falta Node 24 y pnpm 11. Copiá `.env.example` a `.env.local`: la llave de 
 ```bash
 pnpm install
 pnpm dev          # http://localhost:5173
-pnpm test         # más de 25.000 tests, entre ellos el protocolo v2 contra los vectores compartidos
+pnpm test         # más de 35.000 tests, entre ellos el protocolo v2 contra los vectores compartidos
 pnpm build
 ```
 

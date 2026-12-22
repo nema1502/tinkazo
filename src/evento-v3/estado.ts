@@ -1,4 +1,5 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
+import type { Lang } from "../idioma";
 import { canonicalList } from "../protocol/canonical";
 import { eventId } from "../protocol/v3";
 import { etiquetaDe, leerEtiqueta, textoDelPremio } from "./etiqueta";
@@ -27,7 +28,7 @@ export interface LineaDelEvento {
 export interface PremioDelPrograma {
   /** Va en la etiqueta que se compromete. No cambia aunque el programa se ordene de otra forma. El 1 es el mayor. */
   readonly numero: number;
-  /** Lo que se lee: «Taza», sin número. */
+  /** Lo que se lee: «Taza», sin número. Uno sin texto se llama Premio, y ya lo trae puesto. */
   readonly texto: string;
   /** Se pidió sortearlo solo. */
   readonly aparte?: boolean;
@@ -100,11 +101,20 @@ export interface PedidoEnCurso {
 export interface Apertura extends Transaccion {
   /** El número de sala. Sin él, todavía no se leyó. */
   readonly sala?: string;
+  /**
+   * La hora del bloque de la apertura, en segundos, como la dio el contrato: en lo que devolvió `open` o en el evento leído de la
+   * red, nunca del reloj del aparato. La pide el cierre (§5.5). Sin ella, todavía no se leyó.
+   */
+  readonly abiertoA?: string;
   /** Hasta cuándo se puede sellar, en segundos. */
   readonly terminaA: number;
 }
 
-export const VERSION_DEL_EVENTO = 1;
+/**
+ * Sube cuando cambia la forma de lo guardado o una regla con que se calcula. La 1 elegía con la huella de la lista, y no con la de
+ * la cuenta (§7.2): seguir un evento suyo daría otros elegidos.
+ */
+export const VERSION_DEL_EVENTO = 2;
 
 export interface EventoV3 {
   readonly v: typeof VERSION_DEL_EVENTO;
@@ -179,23 +189,23 @@ export function nuevoEvento(d: DatosDelEvento): EventoV3 {
   };
 }
 
-/** El número del evento en la red, en hexadecimal. */
-export const numeroDelEvento = (e: Pick<EventoV3, "cuenta" | "clave">): string => eventId(e.cuenta, e.clave);
+/** El número del evento en la red, en hexadecimal. La clave es siempre común (`planDeApertura`): con una durable sería otro número. */
+export const numeroDelEvento = (e: Pick<EventoV3, "cuenta" | "clave">): string => eventId(e.cuenta, e.clave, false);
 
-/** El programa de unos premios escritos de arriba para abajo: el primero es el mayor. */
-export const programaDe = (textos: readonly string[]): PremioDelPrograma[] => textos.map((t, i) => ({ numero: i + 1, texto: textoDelPremio(t) }));
+/** El programa de unos premios escritos de arriba para abajo: el primero es el mayor. `idioma` da nombre a los que no tienen texto. */
+export const programaDe = (textos: readonly string[], idioma: Lang): PremioDelPrograma[] => textos.map((t, i) => ({ numero: i + 1, texto: textoDelPremio(t, idioma) }));
 
 /** Suma un premio al final, con el número que sigue. */
-export function sumarPremio(e: EventoV3, texto: string, aparte = false): EventoV3 {
+export function sumarPremio(e: EventoV3, texto: string, idioma: Lang, aparte = false): EventoV3 {
   const numero = Math.max(0, ...e.programa.map((p) => p.numero)) + 1;
-  return ponerPrograma(e, [...e.programa, { numero, texto: textoDelPremio(texto), ...(aparte ? { aparte } : {}) }]);
+  return ponerPrograma(e, [...e.programa, { numero, texto, ...(aparte ? { aparte } : {}) }], idioma);
 }
 
 /**
  * Cambia el programa. Un premio que ya se selló sigue estando y conserva su texto, porque su etiqueta ya está comprometida. Los
  * números no se repiten.
  */
-export function ponerPrograma(e: EventoV3, programa: readonly PremioDelPrograma[]): EventoV3 {
+export function ponerPrograma(e: EventoV3, programa: readonly PremioDelPrograma[], idioma: Lang): EventoV3 {
   if (new Set(programa.map((p) => p.numero)).size !== programa.length || programa.some((p) => !Number.isSafeInteger(p.numero) || p.numero < 1)) {
     throw new RangeError("cada premio del programa lleva su número, desde 1 y sin repetir");
   }
@@ -204,7 +214,7 @@ export function ponerPrograma(e: EventoV3, programa: readonly PremioDelPrograma[
   const faltan = e.programa.filter((p) => sellados.has(p.numero) && !estan.has(p.numero));
   const como = (p: PremioDelPrograma): PremioDelPrograma => {
     const etiqueta = sellados.get(p.numero);
-    return { ...p, texto: etiqueta === undefined ? textoDelPremio(p.texto) : leerEtiqueta(etiqueta).texto };
+    return { ...p, texto: etiqueta === undefined ? textoDelPremio(p.texto, idioma) : leerEtiqueta(etiqueta).texto };
   };
   return { ...e, programa: [...faltan, ...programa].map(como) };
 }
@@ -219,7 +229,8 @@ function premiosSellados(e: EventoV3): Map<number, string> {
 /** La etiqueta de un premio: la que ya se comprometió, si se sortea de nuevo. */
 export function etiquetaDelPremio(e: EventoV3, numero: number): string | null {
   const premio = e.programa.find((p) => p.numero === numero);
-  return premiosSellados(e).get(numero) ?? (premio ? etiquetaDe(numero, premio.texto) : null);
+  // El programa ya trae el nombre en su idioma. El español es para uno guardado sin texto: vacía no va nunca.
+  return premiosSellados(e).get(numero) ?? (premio ? etiquetaDe(numero, premio.texto, "es") : null);
 }
 
 /** Prende o apaga la otra vuelta con todos. Después de abrir ya no se cambia: se anuncia al abrir. */
@@ -280,6 +291,13 @@ export function quienesYaSalieron(e: EventoV3): Map<string, "gano" | "no-estaba"
     }
   }
   return personas;
+}
+
+/** Las personas que no estaban en una tanda en que se sorteó alguno de esos premios. */
+export function quienesFaltaron(e: EventoV3, premios: readonly number[]): Set<string> {
+  const tandas = e.tandas.filter((t) => t.premios.some((n) => premios.includes(n)));
+  const ausencias = tandas.flatMap((t) => resultadoDe(e, t.tanda)?.ausencias ?? []);
+  return new Set(ausencias.filter((a) => a.motivo === "no-estaba").map((a) => personaDe(nombreEn(e)(a.linea))));
 }
 
 /** Las líneas que se retiraron hasta una tanda. */
@@ -409,10 +427,17 @@ export const sinPedido = (e: EventoV3): EventoV3 => ({ ...e, pedido: null });
 /** Lo que la red contestó de un sello que entró. */
 export interface SelloQueEntro extends Transaccion {
   readonly ronda: bigint | string;
-  /** El número de sala, si vino con una apertura. */
+  /** El número de sala y la hora de la apertura, si vino con una: los dos como los devolvió `open`. */
   readonly sala?: bigint | string;
+  readonly abiertoA?: bigint | string;
   readonly terminaA?: number;
 }
+
+/** Lo que el contrato dice de la apertura, como se guarda. Lo que no se sabe no va. */
+const deLaApertura = ({ sala, abiertoA }: Pick<SelloQueEntro, "sala" | "abiertoA">): Pick<Apertura, "sala" | "abiertoA"> => ({
+  ...(sala === undefined ? {} : { sala: String(sala) }),
+  ...(abiertoA === undefined ? {} : { abiertoA: String(abiertoA) }),
+});
 
 const cambiarTanda = (e: EventoV3, tanda: number, cambio: Partial<TandaDelEvento>): EventoV3 => ({
   ...e,
@@ -477,17 +502,27 @@ export function tandaSellada(e: EventoV3, plan: PlanDeLaTanda, entro: SelloQueEn
     retiros: [...e.retiros.filter((x) => !yaRetiradas.has(x)), ...seBorraron],
     tandas: [...grabada.tandas, nueva],
     pedido: null,
-    apertura:
-      e.apertura ??
-      { ...sello, terminaA: plazoDeLaApertura(e, entro), ...(entro.sala === undefined ? {} : { sala: String(entro.sala) }) },
+    apertura: e.apertura ?? { ...sello, terminaA: plazoDeLaApertura(e, entro), ...deLaApertura(entro) },
   };
+}
+
+/**
+ * Se leyó el evento de la red: completa el número de sala y la hora de la apertura si faltaban, y no cambia lo que ya estaba. Es
+ * para una respuesta de `open` que se perdió, y para un guardado que se dañó.
+ */
+export function seLeyoLaApertura(e: EventoV3, leido: Pick<SelloQueEntro, "sala" | "abiertoA">): EventoV3 {
+  const a = e.apertura;
+  if (a === null) return e;
+  const faltaba = deLaApertura({ sala: a.sala === undefined ? leido.sala : undefined, abiertoA: a.abiertoA === undefined ? leido.abiertoA : undefined });
+  return Object.keys(faltaba).length === 0 ? e : { ...e, apertura: { ...a, ...faltaba } };
 }
 
 /** Las líneas que salen en una tanda sellada con esa semilla: primero los premios, después los suplentes. */
 export function elegidasCon(e: EventoV3, tanda: number, semilla: string): number[] {
   const t = e.tandas[tanda - 1];
   if (!t) throw new RangeError("esa tanda no está sellada");
-  return elegir(semilla, { huella: t.huella, cantidad: t.cantidad, afuera: afueraDe(e, tanda), lugares: t.premios.length + t.suplentes });
+  const lugares = t.premios.length + t.suplentes;
+  return elegir(semilla, { evento: numeroDelEvento(e), tanda, huella: t.huella, cantidad: t.cantidad, afuera: afueraDe(e, tanda), lugares });
 }
 
 /** Salió el número de la última tanda: con su semilla se sabe quiénes salieron. Repetirlo no cambia nada. */

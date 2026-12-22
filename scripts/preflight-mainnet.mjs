@@ -13,18 +13,30 @@
  * Uso:
  *   node scripts/preflight-mainnet.mjs --wasm <archivo.wasm> --sha256 <huella>
  *     --account GXXXX… --necesario <XLM> [--sin-pruebas]
+ *   node scripts/preflight-mainnet.mjs --first-room <N> --wasm <archivo.wasm>
+ *     --sha256 <huella> --account GXXXX… [--sin-pruebas]
+ *
+ *   --first-room      se va a desplegar el contrato v3 con esa primera sala. Comprueba
+ *                     lo mismo que scripts/deploy-v3.mjs antes de mandar nada: la
+ *                     versión de la herramienta de Stellar, que el archivo sea el
+ *                     escrito en el repositorio, la firma del release, el
+ *                     mismo archivo en la red de prueba, el número contra el del
+ *                     contrato v2, cuánto va a vivir, lo que cuesta ahora y el saldo.
+ *                     --necesario no hace falta, y --sha256 y --account son obligatorias.
  *
  *   --wasm, --sha256  el .wasm del release (en mainnet no se compila acá) y la
  *                     huella del release. Sin --wasm la línea sale «ojo»; sin
- *                     --sha256 muestra la huella calculada para compararla a mano.
- *   --account         la cuenta de despliegue: que exista en mainnet.
+ *                     --sha256 (solo en el v2) muestra la huella calculada para
+ *                     compararla a mano.
+ *   --account         la cuenta de despliegue: que exista en mainnet. En el v3 de ella
+ *                     salen además la dirección del contrato y lo que cuesta ese día.
  *   --necesario       los XLM que pide la simulación del día. Sin esta opción el
  *                     saldo sale «ojo»: el costo depende de qué tan llena esté la
  *                     red y no hay una cifra fija. Se compara con lo que la cuenta
  *                     puede gastar (el saldo menos su reserva mínima), con un 10 %
  *                     de margen: sin el margen sale «ojo».
- *   --sin-pruebas     no corre `cargo test` ni la suite de Vitest y los marca
- *                     «ojo». Sirve para comprobar el guion, o si las pruebas ya se
+ *   --sin-pruebas     no corre `cargo test`, ni arma y prueba el contrato v3, ni la
+ *                     suite de Vitest, y los marca «ojo». Sirve para comprobar el guion, o si las pruebas ya se
  *                     corrieron aparte ese mismo día.
  *
  * Cada corrida de pruebas tiene un tope de 15 minutos (la suite tarda unos 5 con
@@ -37,14 +49,19 @@
 import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { correrConTope } from "./lib/correr-con-tope.mjs";
+import { hacerCorrer } from "./lib/correr-orden.mjs";
+import { ErrorDeUso, esDelV3, leerPrimeraSala, ordenDelV3, pantalla, revisarAntes } from "./lib/despliegue-v3.mjs";
 import { promisify } from "node:util";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 import {
+  CARPETA_DEL_V3,
   TOPE_DE_PRUEBAS_MS,
   filaDeLaRed,
   filaDePruebas,
+  filasDelV3,
   huellaDe,
   leerOpciones,
   lineaDeCosto,
@@ -55,6 +72,11 @@ import {
 } from "./lib/prevuelo.mjs";
 
 const run = promisify(execFile);
+
+/** De dónde se lo llamó: contra esa carpeta va --wasm. Lo demás se mira en la copia del repositorio de este guion. */
+const LLAMADO_DESDE = process.env.INIT_CWD || process.cwd();
+const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+process.chdir(RAIZ);
 
 /**
  * Dónde está cargo.
@@ -69,13 +91,22 @@ function cargoBin() {
   return "cargo";
 }
 let opciones;
+let primeraSala = null;
 try {
   opciones = leerOpciones(process.argv.slice(2));
+  if (opciones.primeraSala !== null) {
+    primeraSala = leerPrimeraSala(opciones.primeraSala);
+    if (!opciones.wasm) throw new ErrorDeUso("con --first-room hace falta --wasm: se comprueba el .wasm del release");
+    if (!opciones.sha256) throw new ErrorDeUso("con --first-room hace falta --sha256 con la huella que publicó el release: la del propio archivo no compara nada");
+    if (!opciones.account) throw new ErrorDeUso("con --first-room hace falta --account con la cuenta que despliega: sin ella no se miran el saldo, el costo del día ni la dirección del contrato");
+  }
 } catch (e) {
-  console.error(`${e.message}\nUso: node scripts/preflight-mainnet.mjs --wasm <archivo.wasm> --sha256 <huella> --account G… --necesario <XLM> [--sin-pruebas]`);
+  console.error(`${e.message}\nUso: node scripts/preflight-mainnet.mjs --wasm <archivo.wasm> --sha256 <huella> --account G… (--necesario <XLM> | --first-room <N>) [--sin-pruebas]`);
   process.exit(2);
 }
 const { account, necesario, sinPruebas } = opciones;
+/** Con --first-room se despliega el v3: el v2 vigente no se toca. */
+const esV3 = primeraSala !== null;
 
 // La fuente de verdad es `RPC_URLS` en `src/stellar/config.ts`. Acá se repite
 // porque esto es un script de Node suelto y no compila TypeScript; si allá se
@@ -111,6 +142,7 @@ function sumar(filas) {
 
 if (sinPruebas) {
   note("los tests del contrato pasan", "salteadas con --sin-pruebas");
+  note("el contrato v3 se arma y sus tests pasan", "salteadas con --sin-pruebas");
   note("los tests del protocolo en TypeScript pasan", "salteadas con --sin-pruebas");
 } else {
   const cargo = await correrConTope(cargoBin(), ["test", "--workspace", "--quiet"], { tope: TOPE_DE_PRUEBAS_MS });
@@ -118,6 +150,10 @@ if (sinPruebas) {
   // del contrato: es una máquina sin el toolchain.
   if (cargo.codigo === null && /ENOENT/.test(cargo.error)) note("los tests del contrato pasan", "no encontré cargo en esta máquina");
   else sumar([filaDePruebas("los tests del contrato pasan", cargo)]);
+
+  // El v3 tiene su propio espacio de trabajo: `cargo test --workspace` no lo incluye. Se mira solo cuando es lo que se despliega: un
+  // problema del v3 no puede frenar al v2.
+  if (esV3) sumar(await filasDelV3((orden, args) => correrConTope(orden === "cargo" ? cargoBin() : orden, args, { tope: TOPE_DE_PRUEBAS_MS, cwd: CARPETA_DEL_V3 })));
 
   // La suite entera, con los trabajadores que aguanta la máquina (VITEST_MAX_WORKERS, o 3).
   const trabajadores = process.env.VITEST_MAX_WORKERS || "3";
@@ -127,12 +163,15 @@ if (sinPruebas) {
 
 // En mainnet se despliega el .wasm del release, tal cual: se mira ese archivo
 // y su huella, no uno compilado en esta máquina. La ruta se resuelve contra la
-// carpeta desde donde se llamó (pnpm corre el guion desde la raíz).
+// carpeta desde donde se llamó.
+let ruta = null;
+let contenido = null;
 if (opciones.wasm) {
-  const ruta = resolve(process.env.INIT_CWD || process.cwd(), opciones.wasm);
+  ruta = resolve(LLAMADO_DESDE, opciones.wasm);
   try {
-    const contenido = await readFile(ruta);
-    sumar(revisarWasm({ ruta: opciones.wasm, bytes: contenido.length, sha256: huellaDe(contenido), esperado: opciones.sha256 }));
+    contenido = await readFile(ruta);
+    sumar(revisarWasm({ ruta: opciones.wasm, bytes: contenido.length, sha256: huellaDe(contenido), esperado: opciones.sha256, ...(esV3 ? { grande: Infinity } : {}) }));
+    if (esDelV3(contenido) !== esV3) fail("el .wasm es el del contrato que se va a desplegar", esV3 ? "no es del contrato v3" : "es del contrato v3: pasá --first-room");
   } catch (e) {
     fail("el .wasm coincide con la huella", `no pude leer ${ruta}: ${String(e).split("\n")[0]}`);
   }
@@ -144,10 +183,10 @@ if (opciones.wasm) {
 
 try {
   const dep = JSON.parse(await readFile("src/stellar/deployments.json", "utf8"));
-  if (dep.mainnet) {
-    note("mainnet ya tiene una dirección", `${dep.mainnet.contractId} — desplegar de nuevo crea otro contrato`);
-  } else {
-    ok("mainnet todavía no tiene dirección", "es el primer despliegue");
+  // Lo del v3 en la red de prueba lo mira revisarAntes, más abajo, y frena.
+  if (!esV3) {
+    if (dep.mainnet) note("mainnet ya tiene una dirección", `${dep.mainnet.contractId} — desplegar de nuevo crea otro contrato`);
+    else ok("mainnet todavía no tiene dirección", "es el primer despliegue");
   }
   if (!dep.testnet?.contractId) fail("testnet tiene dirección", "no hay nada probado");
   else ok("testnet tiene dirección", dep.testnet.contractId);
@@ -226,7 +265,15 @@ try {
 
 /* ----------------------------------------------------------------- la cuenta */
 
-if (account) {
+if (esV3) {
+  if (contenido) {
+    const correr = hacerCorrer(process.env);
+    const pedido = { red: "mainnet", cuenta: account, ruta, contenido, sha256: huellaDe(contenido), primeraSala };
+    const { filas, datos } = await revisarAntes({ pedir: (url, o) => fetch(url, o), correr, raiz: RAIZ }, pedido);
+    sumar(filas);
+    console.log(`\nContrato v3, lo que se haría\n${pantalla({ red: "mainnet", identidad: null, id: null, datos })}`);
+  }
+} else if (account) {
   try {
     const res = await fetch(`${HORIZON}/accounts/${account}`, { signal: AbortSignal.timeout(15_000) });
     if (res.status === 404) {
@@ -256,7 +303,7 @@ for (const [state, name, detail] of rows) {
   console.log(`${mark} ${name}${detail ? ` — ${detail}` : ""}`);
 }
 console.log("");
-console.log(lineaDeCosto(necesario));
+if (!esV3) console.log(lineaDeCosto(necesario));
 console.log("El contrato es inmutable: no tiene administrador, no se puede actualizar y no custodia fondos.\n");
 
 if (bad) {
@@ -264,8 +311,10 @@ if (bad) {
   process.exit(1);
 }
 console.log(`LISTO PARA DESPLEGAR${warn ? ` (${warn} cosa(s) para mirar antes)` : ""}.`);
-const [ensayo, despliegue] = ordenesDeDespliegue({ wasm: opciones.wasm, sha256: opciones.sha256 });
-console.log("El paso siguiente es deploy.sh, primero con --ensayo:");
+const delV3 = esV3 ? ordenDelV3({ red: "mainnet", identidad: null, ruta, sha256: opciones.sha256, primeraSala }) : null;
+const [ensayo, despliegue] = delV3 ? [`${delV3} --ensayo`, delV3] : ordenesDeDespliegue({ wasm: opciones.wasm, sha256: opciones.sha256 });
+console.log(`El paso siguiente es ${esV3 ? "deploy-v3.mjs" : "deploy.sh"}, primero con --ensayo:`);
 console.log(`  ${ensayo}`);
 console.log(`  ${despliegue}`);
-console.log("Después, la dirección y el sha256 van a src/stellar/deployments.json y a docs/deployments.md en el mismo commit.\n");
+if (esV3) console.log("Se corre desde la raíz del repositorio, y en lugar de <identidad> va el nombre de la tuya. El guion escribe docs/deployments.md, docs/protocolo-v3.md (§13.1) y src/stellar/deployments.json: van los tres en el mismo commit.\n");
+else console.log("Después, la dirección y el sha256 van a src/stellar/deployments.json y a docs/deployments.md en el mismo commit.\n");

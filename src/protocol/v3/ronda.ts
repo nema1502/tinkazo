@@ -26,6 +26,22 @@ export function roundTimeOf(round: bigint): bigint {
   return G + (round - 1n) * P;
 }
 
+/**
+ * La lectura `round_time` del contrato (§9.4), como en la v2: la ronda 0 da el génesis, y una hora que no entra en u64 da el
+ * mayor u64. Es para mostrar una hora: las comprobaciones usan `roundTimeOf`, sin tope.
+ */
+export function readRoundTime(round: bigint): bigint {
+  assertU64(round, "la ronda");
+  const t = round === 0n ? G : roundTimeOf(round);
+  return t > U64_MAX ? U64_MAX : t;
+}
+
+/** La lectura `round_at` del contrato (§9.4), como en la v2: la última ronda que ya nació a esa hora, o 1 antes del génesis. */
+export function readRoundAt(time: bigint): bigint {
+  assertU64(time, "la hora");
+  return time < G ? 1n : (time - G) / P + 1n;
+}
+
 /** ¿El margen de una ronda a pedido está entre 30 y 600 segundos? */
 export function marginOk(margin: number): boolean {
   return Number.isInteger(margin) && margin >= MIN_MARGIN && margin <= MAX_MARGIN;
@@ -44,7 +60,7 @@ export function onDemandRound(closeTime: bigint, margin: number): bigint {
 }
 
 /**
- * Una ronda escrita de antemano: entre 30 segundos y 30 días después de `T`, como en la v2. Devuelve el error o null.
+ * Una ronda escrita de antemano: entre 30 segundos y 45 días después de `T` (`MAX_LEAD`). Devuelve el error o null.
  *
  * En este orden: una ronda menor que 1 es `RoundTooSoon` sin calcular su hora. Una ronda cuya hora no entra en u64 es
  * `RoundTooFar`, aunque `T` esté tan cerca del máximo que, contada sin tope, quedaría a menos de 30 segundos: una ronda

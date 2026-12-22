@@ -1,10 +1,16 @@
+import { hexToBytes } from "@noble/hashes/utils.js";
 import { xdr } from "@stellar/stellar-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import vectores from "../../../docs/vectors-v3.json";
+import type { Published } from "../../protocol/v3/avisos";
+import { EventV3, type FirstSeal } from "../../protocol/v3/evento";
+import { roundTimeOf } from "../../protocol/v3/ronda";
 import { crearRpcRed } from "../rpc-red";
 import { deUnEvento, leerAviso, leerAvisos, type AvisoCrudo } from "./avisos";
-import { escribir } from "./codigo";
+import { escribir, escribirCampos } from "./codigo";
 import type { RedV3 } from "./contrato";
 import ensayo from "./fixtures/ensayo.json";
+import { AVISOS, TEMAS, type Tipo, type Valores } from "./forma";
 
 type Crudo = (typeof ensayo.getEvents.events)[number];
 const CRUDOS: readonly Crudo[] = ensayo.getEvents.events;
@@ -25,7 +31,18 @@ const finDe = (bloque: number): string => `00${((BigInt(bloque) + 1n) << 32n) - 
 const bloqueDe = (cursor: string): number => Number(BigInt(cursor.split("-")[0] ?? "") >> 32n);
 const rechazo = (message: string, code = -32600): Response => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code, message } }));
 
-/** Un RPC que busca de a 10.000 bloques por pedido y corta las páginas, como el de verdad. `antes` puede contestar otra cosa. */
+/**
+ * ¿Un aviso con esos temas pasa ese filtro? Como dice la documentación de Stellar (`getEvents`): `*` vale por un tema, `**` va al
+ * final y vale por los que haya, sin `**` la cantidad tiene que ser la misma, y los segmentos van de uno a cuatro sin contar `**`.
+ */
+function pasa(filtro: readonly string[], temas: readonly string[]): boolean {
+  const abierto = filtro.at(-1) === "**";
+  const segmentos = abierto ? filtro.slice(0, -1) : filtro;
+  if (segmentos.length < 1 || segmentos.length > 4 || segmentos.includes("**")) throw new Error("la red no acepta ese filtro");
+  return (abierto ? temas.length >= segmentos.length : temas.length === segmentos.length) && segmentos.every((s, i) => s === "*" || s === temas[i]);
+}
+
+/** Un RPC que busca de a 10.000 bloques por pedido, filtra y corta las páginas, como el de verdad. `antes` puede contestar otra cosa. */
 function rpcConAvisos(avisos: readonly Crudo[], antes?: (n: number) => Response | null): Pedido[] {
   const pedidos: Pedido[] = [];
   vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
@@ -38,13 +55,62 @@ function rpcConAvisos(avisos: readonly Crudo[], antes?: (n: number) => Response 
     const { cursor, limit } = params.pagination;
     const desde = cursor === undefined ? (params.startLedger ?? 0) : bloqueDe(cursor);
     const hasta = Math.min(desde + 10_000, ULTIMO);
-    const pagina = avisos.filter((a) => a.ledger >= desde && a.ledger <= hasta && (cursor === undefined || a.id > cursor)).slice(0, limit);
+    const filtros = params.filters.flatMap((f) => f.topics);
+    const pagina = avisos
+      .filter((a) => a.ledger >= desde && a.ledger <= hasta && (cursor === undefined || a.id > cursor) && filtros.some((f) => pasa(f, a.topic)))
+      .slice(0, limit);
     return bien({ events: pagina, cursor: pagina.length === limit ? pagina.at(-1)?.id : finDe(hasta), latestLedger: ULTIMO, oldestLedger: VIEJO });
   });
   return pedidos;
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+/** Los campos de un aviso que no vinieron. */
+const sinSaber = (aviso: object): string[] => Object.entries(aviso).flatMap(([campo, valor]) => (valor === undefined ? [campo] : []));
+
+/** Un evento corto del contrato final, en la referencia: abre con la tanda 1, la graba, sella otra con quien no estaba y cierra. */
+function publicadosPorElFinal(): readonly Published[] {
+  const evento = new EventV3();
+  const T0 = 1_789_568_265n;
+  const [{ round, signature_uncompressed: firma }] = vectores.beacons as [(typeof vectores.beacons)[number]];
+  const nace = roundTimeOf(BigInt(round));
+  const by = ORGANIZADORA;
+  const tanda: FirstSeal = {
+    addCount: 9,
+    addHash: "a1".repeat(32),
+    retire: [],
+    absent: [],
+    prizes: 1,
+    alternates: 1,
+    pool: "remaining",
+    when: { now: 30 },
+    program: "07".repeat(32),
+    meta: "Taza",
+  };
+  const apertura = { devices: [], flags: 0, maxBatches: 0, notBefore: 0n, endsAt: T0 + 43_200n, tailDays: 7, listLock: null, terms: "00".repeat(32), meta: "" };
+  const otra = { ...tanda, addCount: 1, retire: [9], absent: [0], when: { at: BigInt(round) + 100n } };
+  const pasos = [
+    evento.open({ ...apertura, organizer: by, key: "0c".repeat(32), time: T0, validUntil: T0 + 240n, first: tanda, room: 100_171n }),
+    evento.draw({ batch: 1, time: nace, signature: hexToBytes(firma) }),
+    evento.seal({ ...otra, batch: 2, by, time: nace + 60n, validUntil: nace + 300n }),
+    evento.close({ by, time: nace + 90n, openedAt: T0, batches: 2, absent: [] }),
+  ];
+  expect(pasos.map((p) => p.ok)).toEqual([true, true, true, true]);
+  return evento.published;
+}
+
+/** Un aviso de la referencia como lo da la red: el nombre y sus temas en orden, y el resto en el dato. */
+function comoLaRed(p: Published, i: number): Crudo {
+  const tabla: { readonly [campo: string]: Tipo } = AVISOS[p.name];
+  const lugares: { readonly [campo: string]: number } = TEMAS[p.name];
+  const temas = p.topics as { readonly [campo: string]: Valores[Tipo] };
+  const enOrden = Object.keys(lugares).sort((x, y) => (lugares[x] ?? 0) - (lugares[y] ?? 0));
+  const topic = [xdr.ScVal.scvSymbol(p.name), ...enOrden.map((campo) => escribir(tabla[campo] as Tipo, temas[campo]))].map((v) => v.toXDR("base64"));
+  const delDato = Object.fromEntries(Object.entries(tabla).filter(([campo]) => !(campo in lugares)));
+  const id = `00${BigInt(ULTIMO) << 32n}-${String(i).padStart(10, "0")}`;
+  return { ...PRIMERO, id, ledger: ULTIMO, topic, value: escribirCampos(delDato, p.data).toXDR("base64") };
+}
 
 describe("los avisos del contrato v3", () => {
   it("los ocho del evento de ensayo, en orden y con sus campos", async () => {
@@ -53,14 +119,53 @@ describe("los avisos del contrato v3", () => {
     expect(recortado).toBe(false);
     expect(avisos.map((a) => a.name)).toEqual(["opened", "sealed", "drawn", "sealed", "drawn", "sealed", "drawn", "closed"]);
     expect(avisos.every((a) => a.id === ensayo.evento && Object.keys(a.otros).length === 0)).toBe(true);
-    // Todos los campos que el protocolo nombra vinieron.
-    for (const a of avisos) expect(Object.values(a), a.name).not.toContain(undefined);
+    // Ese contrato es anterior al final. Lo que no publicaba es desconocido, y todo lo demás que el protocolo nombra vino.
+    const NO_VIENE = { opened: ["opened_at"], sealed: ["opened_at", "when"], drawn: ["signature"], closed: ["opened_at"] };
+    for (const a of avisos) expect(sinSaber(a), a.name).toEqual(NO_VIENE[a.name]);
     const [apertura, sello, grabada, segundo] = avisos;
     expect(apertura).toMatchObject({ organizer: ORGANIZADORA, room: 1000001n, list_lock: null, tx: PRIMERO.txHash, bloque: PRIMERO.ledger, hora: 1797899077n });
     expect(sello).toMatchObject({ batch: 1, prizes: 3, alternates: 2, everyone: false, round: 35031915n, valid_until: 1797899312n });
     expect(grabada).toMatchObject({ batch: 1, selected: [8, 11, 0, 10, 1] });
     expect(segundo).toMatchObject({ batch: 2, absent: [0], retire: [2], add_count: 2 });
     expect(avisos.at(-1)).toMatchObject({ batches: 3, absent: [] });
+  });
+
+  it("los del contrato final, enteros y con sus temas nuevos", async () => {
+    const publicados = publicadosPorElFinal();
+    expect(publicados.map((p) => p.name)).toEqual(["opened", "sealed", "drawn", "sealed", "closed"]);
+    rpcConAvisos(publicados.map(comoLaRed));
+    const { avisos } = await leerAvisos(redNueva(), deUnEvento(publicados[0]?.topics.id ?? ""), { desde: ULTIMO });
+    expect(avisos).toHaveLength(publicados.length);
+    avisos.forEach((a, i) => {
+      const { name, topics, data } = publicados[i] as Published;
+      expect(a, name).toMatchObject({ name, ...topics, ...data, otros: {} });
+      expect(sinSaber(a), name).toEqual([]);
+    });
+    // Los campos que sumó el contrato final, uno por uno.
+    const [apertura, sello, grabada, segundo, cierre] = avisos;
+    expect(apertura).toMatchObject({ room: 100_171n, opened_at: 1_789_568_265n });
+    expect(sello).toMatchObject({ commitment: "a1".repeat(32), opened_at: 1_789_568_265n, when: { now: 30 } });
+    expect(grabada).toMatchObject({ signature: vectores.beacons[0]?.signature });
+    expect(segundo).toMatchObject({ when: { at: 32_255_077n }, absent: [0], retire: [9] });
+    expect(cierre).toMatchObject({ opened_at: 1_789_568_265n });
+  });
+
+  it("una búsqueda encuentra los de los dos contratos, y por un tema nuevo, los del final", async () => {
+    const publicados = publicadosPorElFinal();
+    const [apertura, sello] = publicados as readonly [Extract<Published, { name: "opened" }>, Extract<Published, { name: "sealed" }>];
+    rpcConAvisos([...CRUDOS, ...publicados.map(comoLaRed)]);
+    const cuantos = async (que: Parameters<typeof leerAvisos>[1]): Promise<number> => (await leerAvisos(redNueva(), que, { desde: PRIMERO.ledger })).avisos.length;
+    // El de ensayo tiene un tema menos: pedir los que faltan con `*` lo dejaría afuera sin avisar.
+    expect(await cuantos({ name: "opened" })).toBe(2);
+    expect(await cuantos({ name: "sealed" })).toBe(5);
+    expect(await cuantos({ name: "drawn" })).toBe(4);
+    expect(await cuantos({ name: "closed" })).toBe(2);
+    expect(await cuantos({ name: "opened", organizer: ORGANIZADORA })).toBe(2);
+    for (const id of [ensayo.evento, apertura.topics.id]) expect(await cuantos({ name: "sealed", id, batch: 2 })).toBe(1);
+    // Con un solo filtro: el Sorteo #N, y la misma lista sellada otra vez.
+    expect(await cuantos({ name: "opened", room: apertura.topics.room })).toBe(1);
+    expect(await cuantos({ name: "opened", room: 1n })).toBe(0);
+    expect(await cuantos({ name: "sealed", commitment: sello.topics.commitment })).toBe(1);
   });
 
   it("sigue el cursor: una ventana vacía no es el final", async () => {
@@ -96,14 +201,16 @@ describe("los avisos del contrato v3", () => {
     await leerAvisos(red, { name: "sealed", id: ensayo.evento, batch: 1 }, opciones);
     await leerAvisos(red, { name: "closed" }, opciones);
     await leerAvisos(red, deUnEvento(ensayo.evento), opciones);
+    await leerAvisos(red, { name: "opened", room: 100_171n }, opciones);
     // Los mismos bytes que la red puso en los temas de los dos primeros avisos.
     const [apertura, id, cuenta] = PRIMERO.topic;
     const [sello, , tanda] = SEGUNDO.topic;
     expect(pedidos.map((p) => p.filters[0]?.topics)).toEqual([
       [[apertura, "*", cuenta, "**"]],
       [[sello, id, tanda, "**"]],
-      [[xdr.ScVal.scvSymbol("closed").toXDR("base64"), "*", "**"]],
+      [[xdr.ScVal.scvSymbol("closed").toXDR("base64"), "**"]],
       [["*", id, "**"]],
+      [[apertura, "*", "*", escribir("u64", 100_171n).toXDR("base64"), "**"]],
     ]);
     expect(pedidos.every((p) => p.filters[0]?.contractIds[0] === ensayo.contrato)).toBe(true);
   });

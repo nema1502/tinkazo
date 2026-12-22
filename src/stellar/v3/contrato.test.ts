@@ -5,6 +5,14 @@ import { noSirveElRpc, pedirRpc, redDeRepuesto, redParaSellarV3, redV3, type Red
 
 const CONTRATO = deployments.testnet.v3.contractId;
 const OTRO = deployments.testnet.contractId;
+const enHost = (hostname: string): void => void vi.stubGlobal("location", { hostname, search: "" });
+/** El módulo con otra fila `v3` en la red de prueba. */
+async function conLaFila(v3: object): Promise<typeof import("./contrato")> {
+  vi.resetModules();
+  vi.doMock("../deployments.json", () => ({ default: { ...deployments, testnet: { ...deployments.testnet, v3 } } }));
+  return import("./contrato");
+}
+const OFICIAL = { contractId: OTRO, wasmSha256: "ab".repeat(32), firstRoom: 100_001 };
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -15,10 +23,31 @@ afterEach(() => {
 
 describe("con qué contrato v3 se habla", () => {
   it("en la red de prueba, el de la lista, y no es el vigente ni uno anterior", () => {
+    enHost("localhost");
     expect(redV3("testnet")).toMatchObject({ red: "testnet", contractId: CONTRATO, passphrase: deployments.testnet.networkPassphrase });
     expect([OTRO, ...deployments.testnet.anteriores.map((a) => a.contractId)]).not.toContain(CONTRATO);
     expect(deployments.testnet.v3.wasmSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(redParaSellarV3("testnet")?.contractId).toBe(CONTRATO);
+  });
+
+  it("el de ensayo vale solo en localhost: en el sitio, y sin página, es como no tener ninguno", async () => {
+    const { redV3: leer, redParaSellarV3: sellar } = await conLaFila({ ...OFICIAL, ensayo: true });
+    for (const host of ["tinkazo.app", "tinkazo-git-una-rama.example.org", "localhost.example.org"]) {
+      enHost(host);
+      expect([leer("testnet"), sellar("testnet")], host).toEqual([null, null]);
+    }
+    vi.unstubAllGlobals();
+    expect(leer("testnet")).toBeNull();
+    for (const host of ["localhost", "127.0.0.1"]) {
+      enHost(host);
+      expect(sellar("testnet")?.contractId, host).toBe(OTRO);
+    }
+  });
+
+  it("uno que no es de ensayo vale en cualquier lado", async () => {
+    const { redV3: leer } = await conLaFila(OFICIAL);
+    enHost("tinkazo.app");
+    expect(leer("testnet")?.contractId).toBe(OTRO);
   });
 
   it("en la principal no hay, y aunque la lista tuviera uno no se sella con él", async () => {
@@ -27,14 +56,13 @@ describe("con qué contrato v3 se habla", () => {
     vi.resetModules();
     vi.doMock("../deployments.json", () => ({ default: { ...deployments, mainnet: { ...deployments.mainnet, v3: deployments.testnet.v3 } } }));
     const conFila = await import("./contrato");
+    enHost("localhost");
     expect(conFila.redV3("mainnet")?.contractId).toBe(CONTRATO);
     expect(conFila.redParaSellarV3("mainnet")).toBeNull();
   });
 
   it("una dirección mal escrita en la lista es como no tener", async () => {
-    vi.resetModules();
-    vi.doMock("../deployments.json", () => ({ default: { ...deployments, testnet: { ...deployments.testnet, v3: { contractId: "CMAL" } } } }));
-    expect((await import("./contrato")).redV3("testnet")).toBeNull();
+    expect((await conLaFila({ contractId: "CMAL" })).redV3("testnet")).toBeNull();
   });
 });
 

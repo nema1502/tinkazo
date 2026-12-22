@@ -1,6 +1,6 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { listHash } from "../protocol/canonical";
-import { chainCommitment, lineOfPosition, selectEligible, sortedOut } from "../protocol/v3";
+import { chainCommitment, drawHash, lineOfPosition, selectEligible, sortedOut } from "../protocol/v3";
 
 /**
  * Las líneas de la lista del evento y las posiciones de quienes pueden salir.
@@ -24,22 +24,30 @@ export function posicionDeLinea(linea: number, afuera: readonly number[]): numbe
   return afuera.includes(linea) ? null : linea - afuera.filter((f) => f < linea).length;
 }
 
-/** Lo que define la elección de una tanda, además de su número. */
+/** Lo que define la elección de una tanda, además de su semilla. */
 export interface TandaPorElegir {
+  /** El número del evento, en hexadecimal. */
+  readonly evento: string;
+  readonly tanda: number;
+  /** La huella de la lista hasta esta tanda. */
   readonly huella: string;
   readonly cantidad: number;
   readonly afuera: readonly number[];
   readonly lugares: number;
 }
 
-/** Las líneas elegidas con la semilla de la tanda: primero los premios, después los suplentes. */
-export function elegir(semilla: string, tanda: TandaPorElegir): number[] {
-  return selectEligible(hexToBytes(semilla), hexToBytes(tanda.huella), tanda.cantidad, tanda.afuera, tanda.lugares).selected;
+/**
+ * Las líneas elegidas con la semilla de la tanda: primero los premios, después los suplentes. La cuenta no recibe la huella de la
+ * lista sino la que lleva adentro el evento y la tanda (§7.2): la misma lista con el mismo número da otros en otro evento.
+ */
+export function elegir(semilla: string, t: TandaPorElegir): number[] {
+  const deLaCuenta = drawHash(t.evento, t.tanda, hexToBytes(t.huella));
+  return selectEligible(hexToBytes(semilla), deLaCuenta, t.cantidad, t.afuera, t.lugares).selected;
 }
 
 /**
- * La huella de quienes llegan en una tanda, desde la segunda. Entra como dato: lleva un secreto por tanda, para que nadie
- * adivine un nombre suelto probando, y esa cuenta es del protocolo.
+ * La huella de quienes llegan en una tanda, desde la segunda: la del protocolo (`arrivalsHash`, §6) con la sal de esa tanda. Entra
+ * como dato porque la sal es un secreto hasta que va en el recibo: sin ella, nadie adivina un nombre suelto probando.
  */
 export type HuellaDeLosQueLlegan = (lineas: readonly string[], tanda: number) => Uint8Array;
 

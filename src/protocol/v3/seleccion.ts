@@ -1,13 +1,30 @@
 import { sha256 } from "@noble/hashes/sha2.js";
+import { concatBytes, hexToBytes } from "@noble/hashes/utils.js";
+import { TAG_DRAW, assertHash, assertU32 } from "./constantes";
 
 /**
  * La cuenta con gente afuera (docs/protocolo-v3.md §7) y el orden completo (§7.3).
  *
  * Se numera de nuevo solo a quienes pueden salir, como si los demás no estuvieran, y se elige con la cuenta de la v2
- * (docs/protocolo.md §5) sobre esa cantidad. Cada posición elegida vuelve a su línea de la lista. Sin nadie afuera es
- * exactamente la v2, y el costo no depende de cuántos están afuera: los reintentos solo pasan por repetidos de la misma
- * tanda.
+ * (docs/protocolo.md §5) sobre esa cantidad. Cada posición elegida vuelve a su línea de la lista. La cuenta es la de la v2,
+ * letra por letra, y el costo no depende de cuántos están afuera: los reintentos solo pasan por repetidos de la misma tanda.
+ *
+ * Lo que cambia en la v3 es la huella que recibe: no la de la lista, sino la de la tanda (`drawHash`), que lleva adentro el
+ * número del evento y el de la tanda. Así cada sorteo tiene su propio azar.
  */
+
+/**
+ * La huella con que se elige en una tanda: `SHA-256("tinkazo-v3/cuenta" ‖ id ‖ BE32(tanda) ‖ C_i)`. Con la misma lista y el
+ * mismo número, dos eventos eligen distinto. `C_i` se sigue publicando igual.
+ */
+export function drawHash(eventIdHex: string, batch: number, commitment: Uint8Array): Uint8Array {
+  assertHash(eventIdHex, "el número del evento");
+  assertU32(batch, "batch");
+  if (commitment.length !== 32) throw new RangeError("la huella tiene 32 bytes");
+  const number = new Uint8Array(4);
+  new DataView(number.buffer).setUint32(0, batch);
+  return sha256(concatBytes(new TextEncoder().encode(TAG_DRAW), hexToBytes(eventIdHex), number, commitment));
+}
 
 /**
  * El recorrido de la v2, sin el tope de 300: `h = SHA-256(semilla ‖ huella ‖ BE32(ctr))`, `p = BE64(h[0..8]) mod m`, y se
@@ -72,7 +89,10 @@ export interface Selection {
   readonly selected: number[];
 }
 
-/** Elige `places` lugares de una lista de `count` líneas con las de `out` afuera. */
+/**
+ * Elige `places` lugares de una lista de `count` líneas con las de `out` afuera. `commitment` es la huella con que se elige:
+ * en un evento, `drawHash`.
+ */
 export function selectEligible(randomness: Uint8Array, commitment: Uint8Array, count: number, out: Iterable<number>, places: number): Selection {
   const outSorted = sortedOut(count, out);
   const eligible = count - outSorted.length;

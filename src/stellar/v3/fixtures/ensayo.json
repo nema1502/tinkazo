@@ -1,5 +1,5 @@
 {
- "$comment": "Un evento de ensayo del contrato v3 en la red de prueba, tal como lo contestó el RPC público el 21 de diciembre de 2026: la apertura con su primera tanda, dos sellos más (el último graba la tanda anterior), dos grabaciones y el cierre. Son datos públicos y las cuentas son de prueba.",
+ "$comment": "Un evento de ensayo del contrato v3 en la red de prueba, tal como lo contestó el RPC público el 21 de diciembre de 2026: la apertura con su primera tanda, dos sellos más (el último graba la tanda anterior), dos grabaciones y el cierre. Son datos públicos y las cuentas son de prueba. Ese contrato es anterior al final: su cierre no pide la hora de la apertura, su evento y sus avisos traen menos campos, y elige con la huella de la lista en vez de la de la cuenta (docs/protocolo-v3.md §7.2), así que sus elegidos no son los que daría el final.",
  "contrato": "CA6XX3CDLAF7TISSTQ3CKKEE3RIPI46XOH7UJIZFWCRC5RHVNR56Y3GB",
  "evento": "af3d27180bcf5d84e77d42cfdd2b85bcdc8c53f111277c6481388c51e9545247",
  "transacciones": [

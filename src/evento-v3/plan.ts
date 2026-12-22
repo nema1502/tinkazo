@@ -17,6 +17,7 @@ import {
   etiquetaDelPremio,
   faltaAnotar,
   ganaron,
+  quienesFaltaron,
   quienesYaSalieron,
   resultadoDe,
   retiradas,
@@ -25,7 +26,7 @@ import {
   type EventoV3,
 } from "./estado";
 import { huellaDeLaTanda, lineasQueEntran, type HuellaDeLosQueLlegan } from "./lineas";
-import { cuantasPersonas, personaDe } from "./personas";
+import { lineasPorPersona, personaDe } from "./personas";
 
 /**
  * El plan de una tanda: de lo escrito y lo ya sellado sale quiénes se suman, quiénes se retiran, qué ausencias se declaran, qué
@@ -42,7 +43,7 @@ export const PLAZO_DEL_EVENTO_S = 12 * 3600;
 /** Los días que el evento vive en la red después de su último número. */
 export const DIAS_DE_VIDA = 7;
 
-/** Por qué se retira una línea: se borró del cuadro, esa persona ya ganó con otra de sus líneas, o salió con otra y no estaba. */
+/** Por qué se retira una línea: se borró del cuadro, esa persona ya ganó con otra de sus líneas, o salió y no estaba. */
 export type MotivoDelRetiro = "se-borro" | "gano-con-otra" | "no-estaba";
 
 export interface RetiroPlaneado {
@@ -84,6 +85,9 @@ export interface PlanDeLaTanda {
  * - `sin-anunciar`: otra vuelta con todos en un evento que no la anunció al abrir.
  * - `faltan-personas`: quedan menos personas que premios, o menos de dos.
  * - `demasiados`: más premios, tandas o gente afuera que lo que admite un evento.
+ *
+ * Y lo que solo frena el cierre:
+ * - `falta-la-hora`: no se sabe la hora de la apertura. Se lee el evento de la red, se anota (`seLeyoLaApertura`) y se pide de nuevo.
  */
 export type Freno =
   | "cerrado"
@@ -94,7 +98,8 @@ export type Freno =
   | "premio-que-no-va"
   | "sin-anunciar"
   | "faltan-personas"
-  | "demasiados";
+  | "demasiados"
+  | "falta-la-hora";
 
 export type ConFreno = { readonly ok: false; readonly freno: Freno };
 export type Planeada = { readonly ok: true; readonly plan: PlanDeLaTanda } | ConFreno;
@@ -112,14 +117,47 @@ export interface PedidoDeTanda {
   readonly texto?: string;
 }
 
+/** Con participaciones repetidas: los No está que cubre una tanda, y los lugares que van de más sobre el promedio. */
+const NO_ESTAN = 3;
+const LUGARES_DE_MAS = 4;
+
+const suma = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
+
 /**
- * Cuántos suplentes lleva una tanda: dos si tiene varios premios, uno si es un premio solo y ninguno si es el mayor. Con varias
- * participaciones por persona, tantos como los premios más dos, porque la misma persona puede salir varias veces. Nunca más de
- * los que quedan.
+ * Cuántos suplentes lleva una tanda: dos si tiene varios premios y uno si es un premio solo. Nunca más de los que quedan.
+ * `porPersona` son las líneas de cada persona que puede salir.
+ *
+ * El premio mayor, solo en su tanda, no lleva ninguno, tampoco con participaciones repetidas. Los suplentes ya se conocen cuando se
+ * dice quién no está, y eso es la palabra de quien organiza (§8.2): podría ir diciendo que no están hasta llegar a quien quiere. Si
+ * la persona no está, ese premio se sortea de nuevo en otra tanda, con un número que todavía nadie conoce (§8.6).
+ *
+ * Con participaciones repetidas la misma persona sale varias veces y cada vez gasta un lugar, así que se cuentan personas: los
+ * premios más 3 No está. `nuevas` son las líneas de los demás cuando ya salieron quienes más tienen, así que alguien nuevo tarda en
+ * aparecer, como mucho, `entran / nuevas` líneas en promedio. Sobre eso van 4 lugares más.
+ *
+ * La peor noche posible, en % de noches con un premio sin dueño habiendo a quién dárselo, con 3 No está en todas las tandas y los
+ * premios repartidos en tandas de cualquier tamaño, hasta 30 (la cuenta, exacta, está en `suplentes.test.ts`):
+ *
+ *     personas   2 líneas   3 líneas   5 líneas   10 líneas
+ *            6       0          0        0,01       0,12
+ *           20       0          0        0,03       0,29
+ *           60       0          0        0,06       0,37
+ *          300       0        0,01       0,12       0,56
+ *
+ * Con 3 lugares más en vez de 4 llega a 1,86.
  */
-export function suplentesPara(d: { readonly premios: number; readonly esElMayor: boolean; readonly conParticipaciones: boolean; readonly entran: number }): number {
-  const quiere = d.conParticipaciones ? d.premios + 2 : d.premios > 1 ? 2 : d.esElMayor ? 0 : 1;
-  return Math.max(0, Math.min(quiere, d.entran - d.premios, MAX_PLACES - d.premios));
+export function suplentesPara(d: { readonly premios: number; readonly esElMayor: boolean; readonly porPersona: readonly number[] }): number {
+  const { premios, esElMayor, porPersona } = d;
+  if (premios === 1 && esElMayor) return 0;
+  const entran = suma(porPersona);
+  let quiere = premios > 1 ? 2 : 1;
+  if (porPersona.length < entran) {
+    const hacenFalta = premios + NO_ESTAN;
+    const nuevas = entran - suma([...porPersona].sort((a, b) => b - a).slice(0, hacenFalta - 1));
+    // Si casi toda la gente hace falta, no queda nadie nuevo y van todas las líneas.
+    quiere = Math.ceil((hacenFalta * entran) / nuevas) + LUGARES_DE_MAS - premios;
+  }
+  return Math.max(0, Math.min(quiere, entran - premios, MAX_PLACES - premios));
 }
 
 /** Un texto cortado a lo que admite un sello, sin partir una letra. */
@@ -158,6 +196,8 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
   // La lista: quien ya salió no se suma con otra línea, y las que le quedan se retiran.
   const gano = new Set(ganaron(e));
   const yaSalieron = quienesYaSalieron(e);
+  // En otra vuelta con todos vuelven quienes ya salieron, también quien no estaba (§7.1), pero no por el mismo premio.
+  const faltaron = conTodos ? quienesFaltaron(e, premios) : new Set<string>();
   const suman = e.llegadas.filter((n) => !yaSalieron.has(personaDe(n)));
   const nombres = [...e.lista.map((l) => l.nombre), ...suman];
   const seRetiraron = new Set(retiradas(e));
@@ -165,6 +205,7 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
   const retiran = nombres.flatMap((nombre, linea): RetiroPlaneado[] => {
     if (seRetiraron.has(linea)) return [];
     const porQue = yaSalieron.get(personaDe(nombre));
+    if (faltaron.has(personaDe(nombre))) return [{ linea, nombre, motivo: "no-estaba" }];
     if (!gano.has(linea) && porQue !== undefined) return [{ linea, nombre, motivo: porQue === "gano" ? "gano-con-otra" : porQue }];
     // Retirar a quien ya ganó solo cambia algo si puede haber otra vuelta con todos.
     return seBorraron.has(linea) && (!gano.has(linea) || e.otraVuelta) ? [{ linea, nombre, motivo: "se-borro" }] : [];
@@ -173,13 +214,13 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
   const fueraEnTotal = new Set([...fueraSiempre, ...gano]);
   const afuera = [...(conTodos ? fueraSiempre : fueraEnTotal)].sort((a, b) => a - b);
   const pueden = lineasQueEntran(nombres.length, afuera).map((i) => nombres[i] as string);
-  const personas = cuantasPersonas(pueden);
+  const porPersona = lineasPorPersona(pueden);
+  const personas = porPersona.length;
   if (personas < Math.max(2, premios.length)) return freno("faltan-personas");
 
   // Los lugares.
   const mayor = Math.min(...e.programa.map((p) => p.numero));
-  const conParticipaciones = personas < pueden.length;
-  const deSiempre = suplentesPara({ premios: premios.length, esElMayor: premios[0] === mayor, conParticipaciones, entran: pueden.length });
+  const deSiempre = suplentesPara({ premios: premios.length, esElMayor: premios[0] === mayor, porPersona });
   // Cuántos suplentes caben: de los que quedan, de los lugares de una tanda y de lo que admite el evento entero.
   const tope = Math.min(pueden.length, MAX_PLACES, MAX_OUT - fueraEnTotal.size) - premios.length;
   if (tope < 0) return freno("demasiados");
@@ -258,7 +299,10 @@ export function planDeEsteEvento(e: EventoV3, plan: PlanDeLaTanda): boolean {
   );
 }
 
-/** Lo que lleva la apertura, además de la tanda 1 y la hora límite. `ahora` va en segundos. */
+/**
+ * Lo que lleva la apertura, además de la tanda 1 y la hora límite. `ahora` va en segundos. La clave es siempre común, sin
+ * `DURABLE_KEY`: de eso depende `numeroDelEvento`.
+ */
 export function planDeApertura(e: EventoV3, ahora: number): Omit<OpenArgs, "time" | "validUntil" | "first" | "room"> {
   return {
     organizer: e.cuenta,
@@ -278,13 +322,14 @@ export function planDeApertura(e: EventoV3, ahora: number): Omit<OpenArgs, "time
 /** ¿Todavía se puede sellar en este evento? `ahora` va en segundos. Sin abrir, siempre. */
 export const dentroDelPlazo = (e: EventoV3, ahora: number): boolean => e.apertura === null || ahora <= e.apertura.terminaA;
 
-export type CierrePlaneado = { readonly ok: true; readonly cierre: Pick<CloseArgs, "batches" | "absent"> } | ConFreno;
+export type CierrePlaneado = { readonly ok: true; readonly cierre: Pick<CloseArgs, "openedAt" | "batches" | "absent"> } | ConFreno;
 
-/** Lo que lleva el cierre: cuántas tandas hubo y las ausencias de la última. */
+/** Lo que lleva el cierre: de qué apertura es, cuántas tandas hubo y las ausencias de la última. */
 export function planDelCierre(e: EventoV3): CierrePlaneado {
   if (e.cierre !== null || e.apertura === null) return freno("cerrado");
   if (seEstaMandando(e)) return freno("mandando");
+  if (e.apertura.abiertoA === undefined) return freno("falta-la-hora");
   const t = ultimaTanda(e);
   const absent = t !== null && faltaAnotar(e) ? (resultadoDe(e, t.tanda)?.ausencias.map((a) => a.lugar) ?? []) : [];
-  return { ok: true, cierre: { batches: e.tandas.length, absent } };
+  return { ok: true, cierre: { openedAt: BigInt(e.apertura.abiertoA), batches: e.tandas.length, absent } };
 }

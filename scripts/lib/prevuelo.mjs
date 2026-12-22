@@ -11,18 +11,20 @@
  */
 import { createHash } from "node:crypto";
 
-/** Arriba de esto la renta anual del código sube: se avisa, no frena. */
+/** Arriba de esto la renta anual del código del v2 sube: se avisa, no frena. El v3 pesa más por lo que hace, y no se avisa. */
 export const WASM_GRANDE_BYTES = 20 * 1024;
 
-const OPCIONES_CON_VALOR = new Set(["--account", "--wasm", "--sha256", "--necesario"]);
+const OPCIONES_CON_VALOR = new Set(["--account", "--wasm", "--sha256", "--necesario", "--first-room"]);
 
 /**
  * Lee las opciones del prevuelo. Lanza un Error con un mensaje para quien lo corre si una opción no
  * existe, le falta el valor o el valor no tiene la forma esperada: una opción mal escrita no puede
  * pasar callada y dejar una comprobación en «ojo».
+ *
+ * `--first-room` dice que lo que se va a desplegar es el contrato v3: su valor lo lee `leerPrimeraSala`.
  */
 export function leerOpciones(argv) {
-  const opciones = { account: null, wasm: null, sha256: null, necesario: null, sinPruebas: false };
+  const opciones = { account: null, wasm: null, sha256: null, necesario: null, primeraSala: null, sinPruebas: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     // `pnpm preflight:mainnet -- --wasm …` puede dejar pasar el `--` suelto.
@@ -44,6 +46,8 @@ export function leerOpciones(argv) {
       const hex = valor.toLowerCase();
       if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error(`--sha256 tiene que tener 64 caracteres hexadecimales: ${valor}`);
       opciones.sha256 = hex;
+    } else if (arg === "--first-room") {
+      opciones.primeraSala = valor;
     } else if (arg === "--necesario") {
       const xlm = Number(valor.replace(",", "."));
       if (!Number.isFinite(xlm) || xlm <= 0) throw new Error(`--necesario tiene que ser una cantidad de XLM mayor que cero: ${valor}`);
@@ -62,7 +66,7 @@ export const huellaDe = (contenido) => createHash("sha256").update(contenido).di
  *
  * Sin ruta nunca es «mal»: el .wasm se baja del release y la huella la vuelve a comparar deploy.sh.
  */
-export function revisarWasm({ ruta, bytes, sha256, esperado }) {
+export function revisarWasm({ ruta, bytes, sha256, esperado, grande = WASM_GRANDE_BYTES }) {
   if (!ruta) {
     const filas = [["ojo", "el .wasm del release", "el .wasm se baja del release: pasá --wasm <ruta> --sha256 <huella>"]];
     if (esperado) filas[0][2] += " (vino --sha256 sin --wasm)";
@@ -78,7 +82,7 @@ export function revisarWasm({ ruta, bytes, sha256, esperado }) {
     filas.push(["mal", "el .wasm coincide con la huella", `${ruta} tiene ${sha256} y se esperaba ${esperado}`]);
   }
   // La renta del código depende del tamaño del módulo, así que un salto acá se paga todos los años.
-  if (bytes > WASM_GRANDE_BYTES) filas.push(["ojo", "el contrato creció", `${kb}: arriba de 20 KB la renta anual sube`]);
+  if (bytes > grande) filas.push(["ojo", "el contrato creció", `${kb}: arriba de 20 KB la renta anual sube`]);
   return filas;
 }
 
@@ -139,6 +143,28 @@ export function filaDePruebas(nombre, { codigo, porTiempo, ms, tope = TOPE_DE_PR
   }
   if (codigo === 0) return ["ok", nombre, `en ${duro}`];
   return ["mal", nombre, `salió con ${codigo} en ${duro}${error ? `: ${error}` : ""}`];
+}
+
+/** La carpeta del contrato v3, con su propio espacio de trabajo y su Cargo.lock. */
+export const CARPETA_DEL_V3 = "contracts/raffle-v3";
+
+/**
+ * Las filas del contrato v3: que se arme y que pasen sus pruebas, en ese orden, porque las pruebas leen el .wasm para medir
+ * el peor caso. `correr(orden, args)` corre una orden en su carpeta, como `correrConTope`. El v3 va con el kit 30, que pide
+ * stellar-cli 30 o más nuevo. Sin `stellar` o sin `cargo` en la máquina es «ojo», como con el v2. Si no se arma, las pruebas no se corren:
+ * medirían un .wasm viejo.
+ */
+export async function filasDelV3(correr) {
+  const ARMA = "el contrato v3 se arma";
+  const PASAN = "los tests del contrato v3 pasan";
+  const falta = (r) => r.codigo === null && /ENOENT/.test(r.error);
+  const armado = await correr("stellar", ["contract", "build", "--locked"]);
+  if (falta(armado)) return [["ojo", ARMA, "no encontré stellar en esta máquina"], ["ojo", PASAN, "no se corrieron: hace falta el .wasm"]];
+  const filas = [filaDePruebas(ARMA, armado)];
+  if (filas[0][0] !== "ok") return [...filas, ["ojo", PASAN, "no se corrieron: el contrato no se armó"]];
+  const pruebas = await correr("cargo", ["test", "--locked", "--quiet"]);
+  if (falta(pruebas)) return [...filas, ["ojo", PASAN, "no encontré cargo en esta máquina"]];
+  return [...filas, filaDePruebas(PASAN, pruebas)];
 }
 
 /** La frase con que se presenta cada red de Stellar, y cómo se la nombra en el informe. */

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import vectores from "../../docs/vectors-v3.json";
 import { listHash } from "../protocol/canonical";
-import { huellaDeMentira } from "./ayuda-de-pruebas";
+import { FLAG_DURABLE_KEY, eventId } from "../protocol/v3";
+import { bytes32, huellaDeMentira } from "./ayuda-de-pruebas";
 import { elegir, huellaDeLaTanda, lineaDePosicion, lineasQueEntran, posicionDeLinea } from "./lineas";
 
 describe("de la posición del show a la línea de la lista", () => {
@@ -17,14 +18,44 @@ describe("de la posición del show a la línea de la lista", () => {
     for (const f of afuera) expect(posicionDeLinea(f, afuera)).toBeNull();
   });
 
-  it("elige lo mismo que los casos del protocolo, y la posición lleva a la misma línea", () => {
+  it("en los casos del protocolo, la posición lleva a la misma línea", () => {
     for (const c of vectores.eligible_select) {
-      const afuera = [...c.out].sort((a, b) => a - b);
-      expect(elegir(c.randomness, { huella: c.commitment, cantidad: c.count, afuera, lugares: c.places })).toEqual(c.selected);
-      const lineas = lineasQueEntran(c.count, afuera);
+      const lineas = lineasQueEntran(c.count, c.out);
       expect(lineas).toHaveLength(c.eligible);
       expect(c.positions.map((p) => lineas[p])).toEqual(c.selected);
     }
+  });
+});
+
+describe("las líneas elegidas", () => {
+  /** Un paso de los eventos enteros del documento, con lo que hace falta para elegir. */
+  interface Paso {
+    readonly open?: { readonly organizer: string; readonly key: string; readonly flags: number };
+    readonly seal?: { readonly batch: number; readonly prizes: number; readonly alternates: number };
+    readonly randomness?: string;
+    readonly expect: { readonly ok?: boolean; readonly count?: number; readonly commitment?: string; readonly out?: readonly number[]; readonly selected?: readonly number[] };
+  }
+
+  it("son las de cada tanda de los eventos enteros del protocolo", () => {
+    let tandas = 0;
+    for (const { name, steps } of vectores.events as unknown as { name: string; steps: readonly Paso[] }[]) {
+      const abre = steps.find((s) => s.open && s.expect.ok)?.open;
+      for (const { seal, randomness, expect: da } of steps) {
+        if (!abre || !seal || randomness === undefined) continue;
+        const evento = eventId(abre.organizer, abre.key, (abre.flags & FLAG_DURABLE_KEY) !== 0);
+        const t = { evento, tanda: seal.batch, huella: da.commitment ?? "", cantidad: da.count ?? 0, afuera: da.out ?? [], lugares: seal.prizes + seal.alternates };
+        expect(elegir(randomness, t), `${name}, tanda ${seal.batch}`).toEqual(da.selected);
+        tandas++;
+      }
+    }
+    expect(tandas).toBeGreaterThan(80);
+  });
+
+  it("la misma lista con la misma semilla da otras en otro evento y en otra tanda", () => {
+    const t = { evento: bytes32(1), tanda: 1, huella: bytes32(7), cantidad: 2_000, afuera: [], lugares: 5 };
+    const salen = [t, { ...t, evento: bytes32(2) }, { ...t, tanda: 2 }].map((x) => elegir(bytes32(9), x).join());
+    expect(new Set(salen).size).toBe(3);
+    expect(elegir(bytes32(9), t).join()).toBe(salen[0]);
   });
 });
 

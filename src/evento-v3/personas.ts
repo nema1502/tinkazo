@@ -8,19 +8,29 @@ import { groupOf, resolveAbsences } from "../protocol/v3";
  * El contrato no ve nombres y cuenta cada línea por separado. Si Ana tiene tres líneas puede salir dos veces, o quedar de
  * suplente de ella misma. Por eso, al dar un premio se saltea a todo suplente que ya tiene otro premio de esa tanda o que es
  * la misma persona que no estaba, y ese lugar se declara también. Se revisa al salir los nombres y después de cada No está.
+ *
+ * Al salir los nombres se reparte como la página de comprobación cuando nadie cerró el evento (`repeatNotices`, §8.5): desde el
+ * premio mayor, cada persona se queda con el primero que le toca y los demás pasan al suplente que sigue. Después de un No está
+ * no: la sala ya vio los otros premios, así que ninguno cambia de manos y cede el suplente recién llamado. Como se declara, la
+ * página dice lo mismo.
  */
 
 /**
- * La persona de una línea: lo que va antes de « (k/m)», leído con la regla del protocolo, o la línea entera.
- *
- * Es a propósito más estricto que el protocolo, que no agrupa una línea sin sufijo: acá «Ana» y «Ana (1/2)» son la misma
- * persona. Así, quien ganó como «Ana» no vuelve a entrar cuando se pega la lista otra vez y ahora tiene dos participaciones.
- * Nunca incumple la regla del protocolo, y el retiro queda con su motivo en el plan y el nombre en lo que dice `leerCuadro`.
+ * La persona de una línea: lo que va antes de « (k/m)», leído con la regla del protocolo, o la línea entera. Así «Ana» y
+ * «Ana (1/2)» son la misma, igual que en el protocolo (`groupsByLine`): quien ganó como «Ana» no vuelve a entrar cuando se pega la
+ * lista otra vez y ahora tiene dos participaciones. El retiro queda con su motivo en el plan y el nombre en lo que dice `leerCuadro`.
  */
 export const personaDe = (linea: string): string => groupOf(linea) ?? linea;
 
+/** Cuántas líneas tiene cada persona, una cifra por persona. */
+export function lineasPorPersona(lineas: Iterable<string>): number[] {
+  const cuantas = new Map<string, number>();
+  for (const linea of lineas) cuantas.set(personaDe(linea), (cuantas.get(personaDe(linea)) ?? 0) + 1);
+  return [...cuantas.values()];
+}
+
 /** Cuántas personas distintas hay en unas líneas. */
-export const cuantasPersonas = (lineas: Iterable<string>): number => new Set([...lineas].map(personaDe)).size;
+export const cuantasPersonas = (lineas: Iterable<string>): number => lineasPorPersona(lineas).length;
 
 /** Lo que salió en una tanda. */
 export interface Elegidas {
@@ -104,45 +114,34 @@ export function leerAusencias(tanda: Elegidas, nombreDe: (linea: number) => stri
 }
 
 /**
- * El lugar que hay que declarar sin que nadie lo toque, o null si no hay ninguno. Entre dos lugares de la misma persona cede el
- * de número más alto: entre dos premios, se queda con el mayor. Entre un premio y un suplente recién llamado cede el suplente,
- * así a nadie se le saca un premio que ya se mostró.
- */
-function lugarQueSobra(duenos: readonly (number | null)[], personaEn: (lugar: number) => string, noEstaban: ReadonlySet<string>): number | null {
-  const tiene = new Map<string, number>();
-  for (const lugar of duenos) {
-    if (lugar === null) continue;
-    const persona = personaEn(lugar);
-    if (noEstaban.has(persona)) return lugar;
-    const otro = tiene.get(persona);
-    if (otro !== undefined) return Math.max(lugar, otro);
-    tiene.set(persona, lugar);
-  }
-  return null;
-}
-
-/**
  * Quién se lleva cada premio después de cada No está. `tocadas` son los lugares que se tocaron, en orden: cada uno tenía un
  * premio en ese momento. Los que ceden por ser de la misma persona se suman solos, cada uno en su momento, y con todo sale la
  * lista que se declara. Un toque sobre un lugar que no tenía ningún premio devuelve null.
  */
 export function resolverTanda(tanda: Elegidas, nombreDe: (linea: number) => string, tocadas: readonly number[]): ResultadoDeLaTanda | null {
   const { premios, suplentes, elegidas } = tanda;
-  const personaEn = (lugar: number): string => personaDe(nombreDe(elegidas[lugar] as number));
+  /** De quién es cada lugar. */
+  const personas = elegidas.map((linea) => personaDe(nombreDe(linea)));
   const declaradas: number[] = [];
   const noEstaban = new Set<string>();
   const duenos = (): readonly (number | null)[] => resolveAbsences(premios, suplentes, declaradas)?.owners ?? [];
-  const acomodar = (): void => {
-    for (let sobra = lugarQueSobra(duenos(), personaEn, noEstaban); sobra !== null; sobra = lugarQueSobra(duenos(), personaEn, noEstaban)) {
-      declaradas.push(sobra);
+  /** Pasa un premio al suplente que sigue mientras quien lo tiene no estuviera, o ya se lleve alguno de los `otros`. */
+  const acomodar = (premio: number, otros: (otro: number) => boolean): void => {
+    for (let ahora = duenos(); ; ahora = duenos()) {
+      const lugar = ahora[premio] ?? null;
+      if (lugar === null) return;
+      const quien = personas[lugar] as string;
+      if (!noEstaban.has(quien) && !ahora.some((o, p) => o !== null && otros(p) && personas[o] === quien)) return;
+      declaradas.push(lugar);
     }
   };
-  acomodar();
+  // Al salir los nombres nadie vio nada todavía: mandan los premios mayores.
+  for (let premio = 0; premio < premios; premio++) acomodar(premio, (otro) => otro < premio);
   for (const lugar of tocadas) {
-    if (!duenos().includes(lugar)) return null;
-    noEstaban.add(personaEn(lugar));
-    declaradas.push(lugar);
-    acomodar();
+    const premio = duenos().indexOf(lugar);
+    if (premio < 0) return null;
+    noEstaban.add(personas[lugar] as string);
+    acomodar(premio, (otro) => otro !== premio);
   }
   return leerAusencias(tanda, nombreDe, declaradas);
 }

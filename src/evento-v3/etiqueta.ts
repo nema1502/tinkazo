@@ -1,4 +1,6 @@
-import { programLabel } from "../protocol/v3";
+import type { Lang } from "../idioma";
+import { sinNadaQueSeVea } from "../invisibles";
+import { numberedLabel, prizeLabel, programLabel } from "../protocol/v3";
 
 /**
  * La etiqueta numerada de un premio, separada del texto que se ve.
@@ -9,14 +11,20 @@ import { programLabel } from "../protocol/v3";
  * premios distintos.
  */
 
-/** El texto de un premio como se guarda: en una sola línea, sin espacios de más. */
-export const textoDelPremio = (escrito: string): string => escrito.trim().replace(/\s+/g, " ");
+/** Cómo se llama un premio que nadie nombró: lo mismo que ya muestra su casilla vacía (`prizePh` en `i18n.ts`). */
+const SIN_TEXTO: { readonly [I in Lang]: string } = { es: "Premio", en: "Prize" };
 
-/** La etiqueta que se compromete. Un premio sin texto lleva solo su número. */
-export function etiquetaDe(numero: number, texto: string): string {
-  if (!Number.isSafeInteger(numero) || numero < 1) throw new RangeError("el número de un premio va desde 1");
-  return programLabel(`${numero}. ${textoDelPremio(texto)}`);
-}
+/**
+ * El texto de un premio como se guarda: en una sola línea, sin espacios de más. Uno en el que no se ve nada se llama Premio, en el
+ * idioma con que se arma el programa, y así queda aunque después se cambie de idioma.
+ */
+export const textoDelPremio = (escrito: string, idioma: Lang): string => (sinNadaQueSeVea(escrito) ? SIN_TEXTO[idioma] : escrito.trim().replace(/\s+/g, " "));
+
+/**
+ * La etiqueta que se compromete, como la escribe el protocolo (§8.4). Nunca va sin texto: la página de comprobación la leería sin
+ * número, y no sabría si ese premio ya tenía dueño.
+ */
+export const etiquetaDe = (numero: number, texto: string, idioma: Lang): string => programLabel(numberedLabel(numero, textoDelPremio(texto, idioma)));
 
 export interface EtiquetaLeida {
   /** El número del premio en el programa, o null si la etiqueta no lo trae. */
@@ -25,14 +33,9 @@ export interface EtiquetaLeida {
   readonly texto: string;
 }
 
-/** Lee una etiqueta de vuelta. Una que no se armó acá se muestra entera, sin número. */
+/** Lee una etiqueta de vuelta, con la regla del protocolo. Una que no se armó acá se muestra entera, sin número. */
 export function leerEtiqueta(etiqueta: string): EtiquetaLeida {
-  const punto = etiqueta.indexOf(".");
-  const cifras = etiqueta.slice(0, Math.max(0, punto));
-  const numero = Number(cifras);
-  // `String(numero)` descarta lo que no es un número escrito como acá: «01», «1e3», « 4» o un número que pierde precisión.
-  const valida = punto > 0 && Number.isSafeInteger(numero) && numero >= 1 && String(numero) === cifras;
-  if (!valida || (etiqueta.length > punto + 1 && etiqueta[punto + 1] !== " ")) return { numero: null, texto: etiqueta };
-  return { numero, texto: etiqueta.slice(punto + 2) };
+  const { number: numero, name: texto } = prizeLabel(etiqueta);
+  return { numero, texto };
 }
 

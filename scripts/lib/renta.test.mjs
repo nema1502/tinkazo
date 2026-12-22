@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { xdr } from "@stellar/stellar-sdk";
+import { Address, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import { CODIGO_CUENTA as CODIGO_CUENTA_DEL_SITIO, REDES_DE_LLAVE } from "../../src/llave/redes.ts";
 import { CODIGO_DEL_VERIFICADOR as CODIGO_DEL_VERIFICADOR_DEL_PORTERO } from "../../workers/patrocinio/src/llave/lista-blanca-crear.ts";
@@ -30,6 +30,8 @@ import {
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const deployments = JSON.parse(readFileSync(resolve(aqui, "..", "..", "src", "stellar", "deployments.json"), "utf8"));
+// El v3 tiene su propia prueba: acá se cuenta con las entradas de siempre, esté o no desplegado.
+for (const red of ["mainnet", "testnet"]) delete deployments[red].v3;
 const CONTRATO = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
 const HASH = "ab".repeat(32);
 
@@ -59,6 +61,24 @@ describe("lo que se vigila", () => {
     expect(vigiladosDe("testnet", {}).map((v) => v.nombre)).toEqual(["instancia del verificador", "código del verificador", "código de la cuenta (c514d35e)"]);
     expect(() => vigiladosDe("futurenet", {})).toThrow(/red desconocida/);
     expect(() => vigiladosDe("mainnet", { contractId: CONTRATO, wasmSha256: "nada" })).toThrow(/forma esperada/);
+  });
+
+  it("el contrato v3 se vigila cuando su fila está en deployments.json, contra su propio código", () => {
+    const d = { ...deployments.testnet, v3: { contractId: CONTRATO, wasmSha256: HASH } };
+    const lista = vigiladosDe("testnet", d);
+    expect(lista.slice(2, 4)).toEqual([
+      { nombre: "instancia del sorteo v3", de: "sorteo-v3", tipo: "instancia", contrato: CONTRATO },
+      { nombre: "código del sorteo v3", de: "sorteo-v3", tipo: "codigo", hash: HASH },
+    ]);
+    const viva = (ejecutable) => ({ vivaHasta: 100 * LEDGERS_POR_DIA, ejecutable });
+    const estados = (delV3) => {
+      const porClave = lista.map((v) => viva(v.de === "sorteo" ? d.wasmSha256 : delV3));
+      const r = juzgarVigilados({ vigilados: lista, porClave, ultimo: 0, umbralDias: 14, llavePrendida: false });
+      return [r.filas[0].estado, r.filas[2].estado, r.alarma];
+    };
+    expect(estados(HASH)).toEqual(["ok", "ok", false]);
+    expect(estados(d.wasmSha256)).toEqual(["ok", "otro-codigo", true]);
+    expect(() => vigiladosDe("testnet", { ...d, v3: { contractId: CONTRATO } })).toThrow(/del sorteo v3 .*forma esperada/);
   });
 
   it("los umbrales por red: 60 días en la principal (lo de docs/deployments.md) y 14 en la de prueba", () => {
@@ -261,6 +281,9 @@ describe("el hash del código", () => {
   it("un ejecutable sin .wasm da null, y una forma rara lanza diciendo cuál llegó", () => {
     expect(hashDelCodigo(xdr.ContractExecutable.contractExecutableStellarAsset())).toBeNull();
     expect(hashDelCodigo(undefined)).toBeNull();
+    // Una instancia que usa el código que diga otro contrato (CAP-85) no tiene un hash propio: en la vigilancia es alarma.
+    const deOtro = new xdr.ContractExecutableExternalRef({ executableOwner: new Address(CONTRATO).toScAddress(), tag: "tinkazo" });
+    expect(hashDelCodigo(xdr.ContractExecutable.contractExecutableExternalRef(deOtro))).toBeNull();
     expect(() => hashDelCodigo({ wasmHash: "ab".repeat(32) })).toThrow(/forma inesperada \(string\)/);
     expect(() => hashDelCodigo({ wasmHash: Buffer.alloc(31, 1) })).toThrow(/forma inesperada \(Buffer de 31 bytes\)/);
   });

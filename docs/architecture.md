@@ -405,7 +405,9 @@ tinkazo/
 ├── examples/
 │   └── drand-randomness/         # ejemplo corto para copiar, con su propio workspace y el SDK 30
 ├── scripts/
-│   └── deploy.sh                 # build + deploy + registro en deployments.md
+│   ├── deploy.sh                 # build + deploy + registro en deployments.md
+│   ├── deploy-v3.mjs             # comprobaciones + deploy + registro del contrato v3
+│   └── comprobar-v3.mjs          # rearma el contrato v3 y lo compara con el que se despliega
 ├── docs/
 │   ├── prd.md · architecture.md · protocolo.md · epics.md · deployments.md · vectors.json
 │   └── capturas/

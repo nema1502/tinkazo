@@ -87,6 +87,13 @@ jobs:
             exit 1
           fi
           cargo test --locked -- --nocapture
+          # Las mismas pruebas con el .wasm que se subiría en lugar del Rust nativo: los casos, los avisos,
+          # las tablas de errores y la vida de las entradas.
+          TINKAZO_V3_CONTRATO=wasm cargo test --locked
+      # Con la orden del release tiene que salir el archivo que se despliega, el que está escrito en
+      # scripts/lib/huella-v3.mjs. Si un cambio lo mueve, se nota acá y no el día de subirlo.
+      - name: El contrato v3 es el que se despliega
+        run: node scripts/comprobar-v3.mjs
       # El ejemplo para quien arma sus propios contratos (examples/drand-randomness), con su
       # Cargo.lock. Usa la carpeta de compilación del v3, que tiene las mismas dependencias: así solo
       # se compila el ejemplo.

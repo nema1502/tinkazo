@@ -76,3 +76,6 @@ odd/
 
 # Lo que dejan los costos de la cadena cuando una comprobación da mal: se mira, no se versiona
 docs/metricas/*.fallido.json
+
+# Los eventos al azar del contrato v3 que se arman para una corrida grande (docs/protocolo-v3.md §14)
+/azar*.jsonl*
