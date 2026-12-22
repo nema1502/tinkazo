@@ -48,6 +48,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { elegirIdioma } from "./lib/idioma.mjs";
 import { esperadoSinElParametro, evaluarRepetidos } from "./lib/modos-comprobaciones.mjs";
 import { FRASES_DE_OTROS_MODOS, barraDiceElTope, esNotaDelTope, nombresDePrueba, pedidoDeSello, topeDePrueba } from "./lib/modos/tope.mjs";
 
@@ -447,7 +448,7 @@ const medirListaDeTurnos = async (page, corto) =>
  * su nombre está en `aria-label`.
  */
 async function botonDeLaListaA320(page, vista, tema, lang, quien) {
-  await page.eval(`document.getElementById('l-${lang}').click(); true`);
+  await elegirIdioma(page, lang);
   await sleep(700);
   await anchoDeCelular(page, vista, 320);
   const m = JSON.parse(
@@ -617,7 +618,7 @@ async function casoA(browser, vista, tema, ctx) {
       // El botón de la lista a 320 px, en los dos idiomas; después vuelve al español y al ancho de la vista.
       await botonDeLaListaA320(page, vista, tema, "es", quien);
       await botonDeLaListaA320(page, vista, tema, "en", quien);
-      await page.eval("document.getElementById('l-es').click(); true");
+      await elegirIdioma(page, "es");
       await sleep(700);
       await anchoDeCelular(page, vista, vista.ancho);
       await page.eval("scrollTo(0, 0); true");

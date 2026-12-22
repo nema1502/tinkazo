@@ -40,6 +40,9 @@ describe("el enlace corto y la noche completa a la vista", () => {
   it("sin el parámetro, el destino es el de siempre", async () => {
     expect(await destinoDe("")).toBe("/evento.html?o=short#zABC");
     expect(await destinoDe("?lang=en&o=qr")).toBe("/evento.html?lang=en&o=qr#zABC");
+    // El portugués está solo en la portada: no viaja a la página del evento, que no lo tiene.
+    expect(await destinoDe("?lang=pt&o=qr")).toBe("/evento.html?o=qr#zABC");
+    expect(await destinoDe("?lang=xx&o=qr")).toBe("/evento.html?o=qr#zABC");
   });
 
   it("con ?noche=1, la bandera llega a la página de destino", async () => {

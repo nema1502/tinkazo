@@ -18,7 +18,7 @@ import { texto } from "./textos";
  * Expone `window.__pruebaLlave`, solo de lectura, para el recorrido automático.
  */
 
-const lang: Lang = initialLang();
+const lang: Lang = initialLang() === "en" ? "en" : "es";
 document.documentElement.lang = lang;
 document.title = texto(lang, "tituloPagina");
 

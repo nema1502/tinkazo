@@ -1,6 +1,8 @@
 import { avatar } from "../avatar";
 import { esc } from "../dom";
-import { type Lang, chooseLang, getLang, onLangChange, t } from "../i18n";
+import { getLang, onLangChange, t } from "../i18n";
+import type { Idioma } from "../idioma";
+import { alPintarLaPortada, elegirIdioma, getIdioma, hayPortugues } from "../idiomas/portada";
 import { bolsaUnicaRecordada, hayCuentaGuardada, loQueAtiendeRecordado, unionPendiente } from "../llave/sin-resolver";
 import { accountUrl, hayModoOficial, network } from "../stellar/config";
 import { grifoApagado, grifoDisponible } from "../stellar/grifo";
@@ -41,6 +43,9 @@ import "./hoja.css";
  * consulta al conectar y el historial del navegador.
  */
 
+/** Los idiomas, en las preferencias del panel: los mismos de la lista de la cabecera (`idiomas.ts`), con el portugués solo en la portada. */
+const idiomasDelPanel = (): readonly Idioma[] => (hayPortugues() ? ["es", "en", "pt"] : ["es", "en"]);
+
 export interface AccountView {
   address: string;
   name?: string;
@@ -80,9 +85,11 @@ interface Open {
 let current: Open | null = null;
 
 /** Un solo oyente para toda la vida de la página: `onLangChange` no se desuscribe. */
-onLangChange(() => {
+const repintarElAbierto = (): void => {
   if (current) paint(current);
-});
+};
+onLangChange(repintarElAbierto);
+alPintarLaPortada(repintarElAbierto);
 
 const CLOSE =
   '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -293,9 +300,9 @@ function act(s: Open, el: HTMLElement): void {
       break;
     }
     case "lang":
-      // Con `chooseLang` y no `setLang`: así se recuerda para la próxima visita,
-      // igual que con ES y EN de la cabecera.
-      if (el.dataset.v === "es" || el.dataset.v === "en") chooseLang(el.dataset.v as Lang);
+      // Con `elegirIdioma` y no `setLang`: así se recuerda para la próxima visita,
+      // igual que en la lista de la cabecera.
+      for (const l of idiomasDelPanel()) if (el.dataset.v === l) elegirIdioma(l);
       break;
     case "fund":
       closeAccount();
@@ -615,7 +622,6 @@ function paint(s: Open): void {
     : "";
   const fund = money.fund ? `<button type="button" class="mini solid" data-k="fund">${esc(t("fundGet"))}</button>` : "";
 
-  const es = getLang() === "es";
   const muted = isMuted();
   const pace = (Object.keys(PACES) as Pace[])
     .map((p) => `<option value="${p}"${p === currentPace() ? " selected" : ""}>${esc(paceName(p))}, ${paceSeconds(p)} s</option>`)
@@ -651,8 +657,9 @@ function paint(s: Open): void {
     `<select id="acct-pace" class="mono" data-k="pace">${pace}</select></div>` +
     `<div class="acct-pref"><span class="kicker" id="acct-lang-l">${esc(t("acctLang"))}</span>` +
     `<div class="langs acct-langs" role="group" aria-labelledby="acct-lang-l">` +
-    `<button type="button" data-k="lang" data-v="es" lang="es" aria-pressed="${es}" class="${es ? "on" : ""}">ES</button>` +
-    `<button type="button" data-k="lang" data-v="en" lang="en" aria-pressed="${!es}" class="${es ? "" : "on"}">EN</button></div></div>` +
+    idiomasDelPanel()
+      .map((l) => `<button type="button" data-k="lang" data-v="${l}" lang="${l === "pt" ? "pt-BR" : l}" aria-pressed="${l === getIdioma()}" class="${l === getIdioma() ? "on" : ""}">${l.toUpperCase()}</button>`).join("") +
+    `</div></div>` +
     `</div></section>` +
     // Tus sorteos: los últimos y dos salidas.
     (s.hist ? drawsHtml(s.hist.list) : "") +
