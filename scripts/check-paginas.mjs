@@ -30,9 +30,12 @@
  *   node scripts/check-paginas.mjs --base http://localhost:5173
  */
 
+import { readdirSync } from "node:fs";
 import { launch, sleep } from "./lib/browser.mjs";
+import { ANCHOS_DE_LA_TARJETA, PANTALLAS_DE_LA_LUNA, SONDA_LUNA, SONDA_TARJETAS, evaluarLuna, evaluarTarjetas } from "./lib/dibujo-del-blog.mjs";
+import { evaluarEnlacesDelPie } from "./lib/enlaces-del-pie.mjs";
+import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas } from "./lib/entrada-empresas.mjs";
 import { mirarLaLista } from "./lib/idioma.mjs";
-import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas, sinEmpresas } from "./lib/entrada-empresas.mjs";
 import { SONDA_PIE_CORTO, evaluarPieCorto } from "./lib/pie-corto.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
@@ -52,6 +55,10 @@ const PAGINAS = ["juegos", "como-funciona", "historia", "seguridad", "precios", 
  */
 const SIN_ENLACE = ["costos"];
 const SOLO_SIN_ENLACE = args.includes("--sin-enlace");
+/** El blog: la lista y cada entrada, leídas de su carpeta, en sus dos direcciones. Una entrada nueva se mira sola. */
+const BLOG = readdirSync(new URL("../blog/", import.meta.url)).filter((f) => f.endsWith(".html")).sort().flatMap((f) => [`blog/${f.replace(/\.html$/, "")}`, `en/blog/${f.replace(/\.html$/, "")}`]);
+/** El idioma de una página del blog: el de su dirección, sin importar el del navegador (#780). */
+const idiomaDelBlog = (p) => (p.startsWith("en/") ? "en" : "es");
 const VISTAS = [
   { tema: "dark", ancho: 1280, alto: 900, como: "escritorio" },
   { tema: "light", ancho: 1280, alto: 900, como: "escritorio" },
@@ -160,9 +167,35 @@ const mirarElPieEnIngles = async (page) => {
   }
 };
 
+/** Los dibujos del blog en los tamaños donde se rompen (`lib/dibujo-del-blog.mjs`): la luna y las letras, y la imagen de cada tarjeta. */
+const mirarElDibujo = async (p) => {
+  const page = await browser.open("about:blank");
+  const medir = (width, height) => page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  await medir(...PANTALLAS_DE_LA_LUNA[0]);
+  await page.send("Page.navigate", { url: `${base}/${p}.html?theme=dark` });
+  await page.waitFor("document.readyState === 'complete' && !!document.querySelector('.bl-mundo')", 20000);
+  for (const [ancho, alto] of PANTALLAS_DE_LA_LUNA) {
+    await medir(ancho, alto);
+    await sleep(300);
+    const luna = evaluarLuna(JSON.parse(await page.eval(SONDA_LUNA)));
+    check(luna.ok, `${ancho} px: la luna no pasa por detrás de las letras`, luna.detalle);
+  }
+  if (p.endsWith("blog/index")) {
+    await page.eval("for (const i of document.images) i.loading = 'eager'");
+    await page.waitFor("[...document.images].every((i) => i.complete && i.naturalWidth > 0)", 10000);
+    for (const ancho of ANCHOS_DE_LA_TARJETA) {
+      await medir(ancho, 900);
+      await sleep(300);
+      const tarjetas = evaluarTarjetas(JSON.parse(await page.eval(SONDA_TARJETAS)));
+      check(tarjetas.ok, `${ancho} px: la imagen de la tarjeta se ve con toda su gente`, tarjetas.detalle);
+    }
+  }
+  await page.send("Page.close").catch(() => {});
+};
+
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width: 1280, height: 900 });
 try {
-  for (const p of SOLO_SIN_ENLACE ? SIN_ENLACE : PAGINAS) {
+  for (const p of SOLO_SIN_ENLACE ? SIN_ENLACE : [...PAGINAS, ...BLOG]) {
     console.log(`\n${p}.html`);
     for (const { tema, ancho, alto, como } of VISTAS_LECTURA) {
       const page = await browser.open(`${base}/${p}.html?theme=${tema}`);
@@ -239,9 +272,8 @@ try {
       // arriba y no contra un número: con un número, agregar una página
       // obligaba a acordarse de cambiarlo acá. Para empresas se cuenta aparte,
       // con la entrada de la cabecera: se ve o no según la bandera.
-      const faltan = PAGINAS.filter((p) => !r.enlaces.includes(`/${p}.html`));
-      const propios = sinEmpresas(r.enlaces);
-      check(faltan.length === 0 && propios.length === PAGINAS.length + 3, `${etiqueta}: el pie lleva a todas`, faltan.length ? `falta ${faltan.join(", ")}` : `${propios.length} enlaces y ${r.enlaces.length - propios.length} a la campaña`);
+      const pie = evaluarEnlacesDelPie(r.enlaces, PAGINAS, BLOG.includes(p) ? [idiomaDelBlog(p) === "en" ? "/en/blog" : "/blog"] : undefined);
+      check(pie.ok, `${etiqueta}: el pie lleva a todas, una vez a cada una`, pie.detalle);
       // Seis a la vista con las campañas abiertas y cinco con ellas cerradas, la opinión a la vista, la página actual sin
       // esconder, y el pie cerrado y abierto sin salirse de la pantalla.
       await mirarElPie(page, etiqueta, como);
@@ -251,13 +283,18 @@ try {
       check(empresas.ok, `${etiqueta}: la entrada de las empresas, en la cabecera y en el pie`, empresas.detalle);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");
     }
-    // Y en inglés: si una clave falta, el texto queda en español y se nota acá.
+    // Y en inglés: si una clave falta, el texto queda en español y se nota acá. Una del blog no cambia aunque se lo pidan: el
+    // inglés está en su propia dirección.
     const en = await browser.open(`${base}/${p}.html?lang=en`);
     await sleep(1200);
     const ingles = await en.eval(`document.querySelector('h1')?.textContent || ''`);
-    check(ingles.length > 0, "inglés: el titular está traducido", ingles);
-    await mirarElPieEnIngles(en);
+    if (BLOG.includes(p)) {
+      const idioma = await en.eval("document.documentElement.lang");
+      check(idioma === idiomaDelBlog(p), "se lee en el idioma de su dirección", `${idioma}: ${ingles}`);
+    } else check(ingles.length > 0, "inglés: el titular está traducido", ingles);
+    if (!BLOG.includes(p) || idiomaDelBlog(p) === "en") await mirarElPieEnIngles(en);
     await en.send("Page.close").catch(() => {});
+    if (BLOG.includes(p)) await mirarElDibujo(p);
   }
 
   for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "" } of SOLO_SIN_ENLACE ? [] : HERRAMIENTAS) {

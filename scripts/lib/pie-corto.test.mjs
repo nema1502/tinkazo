@@ -148,7 +148,7 @@ describe("el pie corto, para check-paginas", () => {
  */
 function paginaFalsa({ campanas = "1", plegadoAlCargar = false, ancho = 390, anchoDelPie = 362, desbordeAbierto = 0, piezas }) {
   const details = { tagName: "DETAILS", open: plegadoAlCargar };
-  const crear = ({ texto, plegado = false, oculto = false, empresas = false, opinion = false, actual = false, alto = 46, derecha = 120, arriba = 0, largo = 100, resumen = false }) => {
+  const crear = ({ texto, plegado = false, oculto = false, empresas = false, opinion = false, actual = false, alto = 46, derecha = 120, arriba = 0, largo = 100, resumen = false, idioma = false }) => {
     const ve = () => !oculto && (resumen || !plegado || details.open);
     return {
       tagName: resumen ? "SUMMARY" : "A",
@@ -157,7 +157,7 @@ function paginaFalsa({ campanas = "1", plegadoAlCargar = false, ancho = 390, anc
       opinion,
       plegado,
       resumen,
-      hasAttribute: (k) => k === "data-campana-enlace" && empresas,
+      hasAttribute: (k) => (k === "data-campana-enlace" && empresas) || (k === "hreflang" && idioma),
       getClientRects: () => (ve() ? [{}] : []),
       getBoundingClientRect: () => (ve() ? { height: alto, left: 10, right: derecha, top: arriba, width: largo } : { height: 0, left: 0, right: 0, top: 0, width: 0 }),
       closest: (s) => (s === "details" && plegado ? details : null),
@@ -240,6 +240,12 @@ describe("la sonda del pie corto", () => {
     expect(m.cerrado.bajos).toEqual([]);
     expect(m.abierto.bajos).toEqual([]);
     expect(evaluarPieCorto(m, { celular: true }).every((c) => c.ok)).toBe(true);
+  });
+
+  it("el blog en el idioma en que no se lee la página no cuenta, y cualquier otro enlace escondido sí", () => {
+    const con = (extra) => correr(paginaFalsa({ piezas: [...PIEZAS, { texto: "Blog", plegado: true, oculto: true, ...extra }] })).abierto.bajos;
+    expect(con({ idioma: true })).toEqual([]);
+    expect(con({})).toEqual(["Blog"]);
   });
 
   it("ve la opinión plegada, la página actual escondida y lo que solo falla abierto", () => {

@@ -10,7 +10,8 @@
  * - enlaces a todas las demás páginas públicas en el menú o en el pie;
  * - ningún `{marcador}` a medio llenar, ni en el texto, ni en un atributo que se lee, ni adentro de un `<template>`.
  *
- * Y las páginas públicas son las del mapa del sitio: una que pierde su lugar, o que gana un `noindex` sin querer, se nota.
+ * Y las páginas públicas son las del mapa del sitio: una que pierde su lugar, o que gana un `noindex` sin querer, se nota. Las
+ * del blog viven en sus carpetas y se encuentran por el mapa (`/blog/luma`, `/en/blog/luma`): se les pide lo mismo.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,8 +22,11 @@ import { documentoDe, palabrasDe, textoDeLectura } from "./texto-de-la-pagina.mj
 export const PISOS = { "index.html": 500, "precios.html": 250 };
 export const PISO_DE_SORTEOS = 300;
 export const PISO_DE_LAS_DEMAS = 200;
+/** La lista del blog son sus tarjetas y nada más. */
+export const PISO_DE_LA_LISTA_DEL_BLOG = 15;
 
 export function pisoDe(pagina) {
+  if (/^(?:en\/)?blog\/index\.html$/.test(pagina)) return PISO_DE_LA_LISTA_DEL_BLOG;
   return PISOS[pagina] ?? (/^(?:sorteo-|ruleta-)/.test(pagina) ? PISO_DE_SORTEOS : PISO_DE_LAS_DEMAS);
 }
 
@@ -87,12 +91,24 @@ function enlazadas(documento) {
   return salida;
 }
 
-/** Lo que está mal en una página pública armada, en frases. `publicas` son todas, por su archivo. */
-export function problemasDeLaPagina(pagina, html, publicas) {
+/** Las páginas del blog que nombra el mapa, por su archivo en lo armado, con su dirección: `/blog/luma` es `blog/luma.html`. */
+function delBlog(delMapa) {
+  return new Map(
+    delMapa.flatMap((d) => {
+      const m = /^\/((?:en\/)?blog)(?:\/([a-z0-9-]+))?$/.exec(new URL(d).pathname);
+      return m ? [[`${m[1]}/${m[2] ?? "index"}.html`, d]] : [];
+    }),
+  );
+}
+
+/** Las direcciones del mapa del sitio armado. */
+const direccionesDelMapa = (dist) => [...readFileSync(join(dist, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+
+/** Lo que está mal en una página pública armada, en frases. `publicas` son las de la raíz, por su archivo. */
+export function problemasDeLaPagina(pagina, html, publicas, direccion = direccionDe(pagina)) {
   const documento = documentoDe(html);
   const salida = [];
   const titulo = documento.title.trim();
-  const direccion = direccionDe(pagina);
   if (!titulo) salida.push("no trae título");
   if (!documento.querySelector('meta[name="description"]')?.getAttribute("content")?.trim()) salida.push("no trae descripción");
   const canonicas = [...documento.querySelectorAll('link[rel="canonical"]')].map((l) => l.getAttribute("href"));
@@ -116,11 +132,13 @@ export function problemasDeLoArmado(dist) {
   if (!existsSync(join(dist, "index.html"))) return [`no hay un sitio armado en ${dist}`];
   const publicas = paginasPublicas(dist);
   const salida = publicas.flatMap((p) => problemasDeLaPagina(p, readFileSync(join(dist, p), "utf8"), publicas));
-  const mapa = readFileSync(join(dist, "sitemap.xml"), "utf8");
-  const delMapa = [...mapa.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  const delMapa = direccionesDelMapa(dist);
+  const blog = delBlog(delMapa);
+  for (const [archivo, direccion] of blog) if (existsSync(join(dist, archivo))) salida.push(...problemasDeLaPagina(archivo, readFileSync(join(dist, archivo), "utf8"), publicas, direccion));
+  const archivoDe = new Map([...blog].map(([archivo, direccion]) => [direccion, archivo]));
   for (const p of publicas) if (!delMapa.includes(direccionDe(p))) salida.push(`${p}: es pública y no está en el mapa del sitio`);
   for (const d of delMapa) {
-    const archivo = new URL(d).pathname.slice(1) || "index.html";
+    const archivo = archivoDe.get(d) ?? (new URL(d).pathname.slice(1) || "index.html");
     if (!existsSync(join(dist, archivo))) salida.push(`${archivo}: está en el mapa del sitio y no en lo armado`);
     else if (conNoindex(readFileSync(join(dist, archivo), "utf8"))) salida.push(`${archivo}: está en el mapa del sitio y lleva noindex`);
   }
@@ -129,5 +147,6 @@ export function problemasDeLoArmado(dist) {
 
 /** Cuántas palabras de lectura trae cada página armada, para el informe. */
 export function palabrasPorPagina(dist) {
-  return Object.fromEntries(paginasPublicas(dist).map((p) => [p, palabrasDe(textoDeLectura(documentoDe(readFileSync(join(dist, p), "utf8"))))]));
+  const blog = [...delBlog(direccionesDelMapa(dist)).keys()];
+  return Object.fromEntries([...paginasPublicas(dist), ...blog].map((p) => [p, palabrasDe(textoDeLectura(documentoDe(readFileSync(join(dist, p), "utf8"))))]));
 }

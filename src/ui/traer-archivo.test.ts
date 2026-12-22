@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * `/?traer=archivo#sortear`, el botón de la guía del blog: si la página se recarga antes de elegir el archivo (al entrar con la
+ * cuenta, al cambiar de modo o al salir del ensayo), los pasos de Luma siguen a la vista. Terminan cuando la persona elige el
+ * archivo, los cierra o ya tiene una lista.
+ */
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined }));
+
+const pagina = readFileSync("index.html", "utf8");
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/** Una carga de la página en la misma pestaña: el documento y los módulos nacen de nuevo, y lo guardado en la pestaña queda. */
+async function cargar({ lista = "", practica = false } = {}): Promise<void> {
+  vi.resetModules();
+  document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
+  $<HTMLTextAreaElement>("ta").value = lista;
+  (await import("../ensayo-modo")).marcarEnsayo(practica);
+  (await import("./luma-ayuda")).initLumaAyuda();
+}
+const llegarDeLaGuia = async (o?: Parameters<typeof cargar>[0]): Promise<void> => {
+  history.replaceState(null, "", "/?lang=es&traer=archivo#sortear");
+  await cargar(o);
+};
+const aLaVista = (): boolean => !$("mas-formas").hidden && !$("luma-ayuda").hidden;
+
+beforeEach(() => {
+  sessionStorage.clear();
+  history.replaceState(null, "", "/#sortear");
+});
+
+describe("traer el archivo desde la guía", () => {
+  it("si la página se recarga antes de elegir el archivo, los pasos vuelven con el foco en Elegir el archivo", async () => {
+    await llegarDeLaGuia();
+    expect(aLaVista()).toBe(true);
+    expect(location.search).toBe("?lang=es");
+    await cargar();
+    expect(aLaVista()).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
+  });
+
+  it.each<[string, () => void]>([
+    ["elegir el archivo", () => $("csv-luma").dispatchEvent(new Event("change", { bubbles: true }))],
+    ["la X", () => $("luma-cerrar").click()],
+    ["Luma otra vez", () => $("luma-q").click()],
+    ["Escape", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))],
+    ["sellar", () => document.dispatchEvent(new CustomEvent("tinkazo:sellado"))],
+  ])("después de %s, recargar no los vuelve a abrir", async (_como, cerrar) => {
+    await llegarDeLaGuia();
+    cerrar();
+    expect($("luma-ayuda").hidden).toBe(true);
+    await cargar();
+    expect(aLaVista()).toBe(false);
+  });
+
+  it("quien ya armó su lista de otra manera no los vuelve a ver al recargar, ni después", async () => {
+    await llegarDeLaGuia();
+    await cargar({ lista: "Ana\nBeto" });
+    expect(aLaVista()).toBe(false);
+    await cargar();
+    expect(aLaVista()).toBe(false);
+  });
+
+  it("en el ensayo no se abren, y al salir sí", async () => {
+    await llegarDeLaGuia({ practica: true });
+    expect(aLaVista()).toBe(false);
+    await cargar();
+    expect(aLaVista()).toBe(true);
+  });
+
+  it("en un ejemplo abierto en la misma pestaña no se abren", async () => {
+    await llegarDeLaGuia();
+    history.replaceState(null, "", "/?demo=race#sortear");
+    await cargar();
+    expect(aLaVista()).toBe(false);
+  });
+
+  it("al volver, si el foco ya está en otra cosa, no se lo saca", async () => {
+    await llegarDeLaGuia();
+    await cargar();
+    const otro = $("btn-mas-formas");
+    otro.focus();
+    // Las hojas de la herramienta terminan de bajar, y recién ahí se decidía el foco.
+    await (await import("../herramienta-carga")).cargarEstilosDeLaHerramienta().catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.activeElement).toBe(otro);
+  });
+
+  it("sin haber pasado por la guía, no se abren", async () => {
+    await cargar();
+    expect(aLaVista()).toBe(false);
+  });
+});
+
+it("Ver la guía abre la del idioma en que se usa la herramienta, y cambia con él", async () => {
+  await cargar();
+  const { setLang } = await import("../idioma");
+  const guia = $<HTMLAnchorElement>("luma-guia");
+  setLang("en");
+  expect(guia.getAttribute("href")).toBe("/en/blog/luma");
+  setLang("es");
+  expect(guia.getAttribute("href")).toBe("/blog/luma");
+});

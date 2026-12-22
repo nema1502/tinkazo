@@ -86,6 +86,22 @@
     {
       "source": "/c/:id",
       "destination": "/c.html"
+    },
+    {
+      "source": "/blog",
+      "destination": "/blog/index.html"
+    },
+    {
+      "source": "/blog/:entrada",
+      "destination": "/blog/:entrada.html"
+    },
+    {
+      "source": "/en/blog",
+      "destination": "/en/blog/index.html"
+    },
+    {
+      "source": "/en/blog/:entrada",
+      "destination": "/en/blog/:entrada.html"
     }
   ]
 }

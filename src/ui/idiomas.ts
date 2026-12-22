@@ -1,5 +1,5 @@
 import "./idiomas.css";
-import type { Idioma } from "../idioma";
+import { recordarIdioma, type Idioma } from "../idioma";
 import { elegirIdioma, getIdioma, hayPortugues } from "../idiomas/portada";
 
 /**
@@ -7,7 +7,8 @@ import { elegirIdioma, getIdioma, hayPortugues } from "../idiomas/portada";
  *
  * Baja al tocar el botón, así no pesa en ninguna entrada. Cada idioma va con su nombre en su propio idioma y con su saludo en
  * un globito de color: sin banderas, porque un idioma no es un país. Es un menú de los de siempre para el teclado y el lector
- * de pantalla: flechas, Inicio, Fin, Escape, y el foco vuelve al botón al cerrarse. No tapa la página ni la oscurece.
+ * de pantalla: flechas, Inicio, Fin, Escape, y el foco vuelve al botón al cerrarse. No tapa la página ni la oscurece. En una
+ * página con una dirección por idioma, el otro idioma es un enlace a su par.
  */
 
 interface Opcion {
@@ -55,10 +56,19 @@ function abrir(boton: HTMLElement): void {
   globo.innerHTML = GLOBO;
   lista.append(globo);
 
+  // La misma página en el otro idioma, si cada uno tiene su dirección: la deja escrita la página (src/blog/blog.ts).
+  const { idioma, par: otra } = document.documentElement.dataset;
   const ofrecidas = OPCIONES.filter((o) => o.id !== "pt" || hayPortugues());
-  const opciones = ofrecidas.map((o) => {
-    const b = document.createElement("button");
-    b.type = "button";
+  const opciones = ofrecidas.map((o): HTMLElement => {
+    const par = otra && o.id !== idioma ? otra : "";
+    const b = document.createElement(par ? "a" : "button");
+    if (b instanceof HTMLAnchorElement) {
+      const va = new URL(par, location.origin);
+      b.href = "/";
+      b.pathname = va.pathname;
+      b.search = va.search;
+      b.hreflang = o.marca;
+    } else b.type = "button";
     b.className = "idi-op";
     b.dataset.idioma = o.id;
     b.lang = o.marca;
@@ -81,7 +91,8 @@ function abrir(boton: HTMLElement): void {
     b.addEventListener("click", () => {
       // Primero el foco y después el idioma: el botón ya dice el nuevo cuando la lista no está.
       cerrar?.(true);
-      elegirIdioma(o.id);
+      if (par) recordarIdioma(o.id);
+      else elegirIdioma(o.id);
     });
     lista.append(b);
     return b;
@@ -96,7 +107,7 @@ function abrir(boton: HTMLElement): void {
     lista.style.top = `${Math.round(r.bottom + window.scrollY + 8)}px`;
   };
   const alTeclear = (e: KeyboardEvent): void => {
-    const donde = opciones.indexOf(document.activeElement as HTMLButtonElement);
+    const donde = opciones.indexOf(document.activeElement as HTMLElement);
     const total = opciones.length;
     const destino = { ArrowDown: donde + 1, ArrowUp: donde - 1 + (donde < 0 ? 1 : 0), Home: 0, End: total - 1 }[e.key];
     if (e.key === "Escape") {
@@ -104,6 +115,11 @@ function abrir(boton: HTMLElement): void {
       e.stopPropagation();
       cerrar?.(true);
     } else if (e.key === "Tab") cerrar?.(true);
+    else if (e.key === " " && opciones[donde] instanceof HTMLAnchorElement) {
+      // Un enlace no responde a la barra espaciadora, y en esta lista todos los renglones se eligen igual.
+      e.preventDefault();
+      opciones[donde]?.click();
+    }
     else if (destino !== undefined) {
       e.preventDefault();
       opciones[(destino + total) % total]?.focus();

@@ -1,4 +1,46 @@
+import { sinGrabar } from "../ensayo-modo";
+import { cargarEstilosDeLaHerramienta } from "../herramienta-carga";
+import { getLang, onLangChange } from "../idioma";
+import { ponerMasFormas } from "./ficha";
+import { listaBloqueada, parseNames } from "./participants";
 import { actualizarPaso } from "./siguiente";
+
+/** El parámetro que abre la herramienta lista para traer el archivo: `/?traer=archivo#sortear`. Es el botón de la guía del blog. */
+export const ATAJO_TRAER = "traer";
+
+/** Que la persona vino a traer el archivo y todavía no lo trajo. Vive en la pestaña: entrar con la cuenta puede recargar la página. */
+const MARCA_TRAER = "tinkazo.traer";
+
+function anotarQueLoTrae(si: boolean): void {
+  try {
+    if (si) sessionStorage.setItem(MARCA_TRAER, "1");
+    else sessionStorage.removeItem(MARCA_TRAER);
+  } catch {
+    /* sin almacenamiento, los pasos salen igual la primera vez */
+  }
+}
+
+/** Si quedó anotado en una carga anterior de esta pestaña. Con una lista ya armada no hay nada que traer, y se olvida. */
+function seguiaTrayendo(): boolean {
+  try {
+    if (sessionStorage.getItem(MARCA_TRAER) !== "1") return false;
+  } catch {
+    return false;
+  }
+  if (parseNames().length === 0) return true;
+  anotarQueLoTrae(false);
+  return false;
+}
+
+/** Si la dirección pide traer el archivo, sale de ella y devuelve `true`. El resto de los parámetros y el `#` quedan. */
+export function pideTraerArchivo(): boolean {
+  const resto = new URLSearchParams(location.search);
+  if (resto.get(ATAJO_TRAER) !== "archivo") return false;
+  resto.delete(ATAJO_TRAER);
+  const quedan = resto.toString();
+  history.replaceState(null, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${location.hash}`);
+  return true;
+}
 
 /**
  * "Desde Luma" a la vista y su "?": enseña en tres pasos cómo bajar la lista
@@ -10,13 +52,17 @@ import { actualizarPaso } from "./siguiente";
  * El panel va en el lugar, como el de "¿Cómo se usa?": empuja la página y no
  * tapa nada, no es una ventana (no atrapa el foco ni esconde la barra de "lo que
  * sigue") y nunca se abre solo. Se cierra con el mismo "?", con Escape, al
- * elegir el archivo o al sellar. No guarda nada: ni qué se abrió ni el archivo.
+ * elegir el archivo o al sellar. La única excepción es `?traer=archivo`, que lo
+ * pide desde la guía del blog: ahí la persona viene a eso, y si la página se recarga antes de elegirlo vuelve a quedar a la
+ * vista. Del archivo no guarda nada.
  */
 export function initLumaAyuda(): void {
   const q = document.getElementById("luma-q");
   const panel = document.getElementById("luma-ayuda");
   if (!(q instanceof HTMLButtonElement) || !panel) return;
   const poner = (abierto: boolean): void => {
+    // Cerrarlos es que ya eligió el archivo o que no los quiere: una recarga no los vuelve a abrir.
+    if (!abierto && !panel.hidden) anotarQueLoTrae(false);
     panel.hidden = !abierto;
     q.setAttribute("aria-expanded", String(abierto));
     // Con los pasos a la vista lo que sigue es elegir el archivo: la barra de abajo deja de ofrecer Pegar lista.
@@ -42,7 +88,28 @@ export function initLumaAyuda(): void {
     poner(false);
     if (dentro) q.focus({ preventScroll: true });
   });
+  // La guía con dibujos tiene una dirección por idioma: se abre en el que se usa la herramienta.
+  const guia = document.getElementById("luma-guia");
+  const enSuIdioma = (): void => guia?.setAttribute("href", getLang() === "en" ? "/en/blog/luma" : "/blog/luma");
+  onLangChange(enSuIdioma);
+  enSuIdioma();
   // Quien ya eligió el archivo no necesita la guía; quien sella, tampoco.
   document.getElementById("csv-luma")?.addEventListener("change", () => poner(false));
   document.addEventListener("tinkazo:sellado", () => poner(false));
+  // Desde la guía del blog. El navegador pide un toque en esta página para abrir el selector: queda a la vista Elegir el archivo,
+  // con el foco. En un ejemplo o con la lista cerrada no hay nada que traer: queda anotado para cuando salga de ahí.
+  const llega = pideTraerArchivo();
+  if (llega) anotarQueLoTrae(true);
+  if (sinGrabar() || listaBloqueada() || !(llega || seguiaTrayendo())) return;
+  ponerMasFormas(true);
+  poner(true);
+  // Las hojas de la herramienta todavía están bajando: antes de tenerlas, el lugar del botón es otro.
+  void cargarEstilosDeLaHerramienta().catch(() => undefined).then(() => {
+    const archivo = document.getElementById("csv-luma");
+    if (panel.hidden || !archivo) return;
+    // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí.
+    if (!llega && document.activeElement !== document.body) return;
+    archivo.focus({ preventScroll: true });
+    document.getElementById("luma-chip")?.scrollIntoView?.({ block: "center" });
+  });
 }

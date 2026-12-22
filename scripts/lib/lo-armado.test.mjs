@@ -93,6 +93,25 @@ describe("el sitio armado como lo lee un buscador", () => {
     ]);
   });
 
+  it("las del blog se encuentran por el mapa, en su carpeta y en los dos idiomas, y se les pide lo mismo", () => {
+    const [guia, lista] = ["en/blog/una-guia", "blog"].map((r) => `${SITIO}/${r}`);
+    const armar = (archivo, url, cuantas) => escribir(archivo, pagina("precios.html", { canonica: `<link rel="canonical" href="${url}" />`, datos: `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", url, name: "Precios" })}</script>`, texto: `<p>${palabras(cuantas)}</p>` }));
+    for (const d of ["blog", "en/blog"]) mkdirSync(join(dist, d), { recursive: true });
+    armar("en/blog/una-guia.html", guia, 200);
+    armar("blog/index.html", lista, 15);
+    escribir("sitemap.xml", `<urlset>${[...PUBLICAS.map(dire), guia, lista].map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`);
+    expect(problemasDeLoArmado(dist)).toEqual([]);
+    expect(Object.keys(palabrasPorPagina(dist))).toEqual([...PUBLICAS, "en/blog/una-guia.html", "blog/index.html"]);
+    armar("en/blog/una-guia.html", `${SITIO}/blog/una-guia`, 20);
+    rmSync(join(dist, "blog/index.html"));
+    expect(problemasDeLoArmado(dist)).toEqual([
+      `en/blog/una-guia.html: su dirección canónica tiene que ser ${guia} y dice ${SITIO}/blog/una-guia`,
+      `en/blog/una-guia.html: sus datos estructurados dicen otra dirección: ${SITIO}/blog/una-guia`,
+      "en/blog/una-guia.html: trae 21 palabras de lectura sin JavaScript, y el piso es 200",
+      "blog/index.html: está en el mapa del sitio y no en lo armado",
+    ]);
+  });
+
   it("una carpeta sin armar no pasa por buena", () => {
     rmSync(join(dist, "index.html"));
     expect(problemasDeLoArmado(dist)[0]).toMatch(/^no hay un sitio armado en /);
