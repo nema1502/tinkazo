@@ -19,7 +19,7 @@ const importa = (src: string): string[] => [...src.matchAll(/\b(?:from|import)\s
 
 describe("la frontera del módulo", () => {
   it("hay archivos que mirar", () => {
-    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "dibujos.ts", "figuras.ts", "lienzo.ts", "memoria.ts", "motor.ts", "piezas.ts", "semilla.ts", "svg.ts", "tonos.ts"]);
+    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "piezas.ts", "poses.ts", "semilla.ts", "svg.ts", "tonos.ts"]);
   });
 
   for (const archivo of ARCHIVOS) {
@@ -51,11 +51,28 @@ describe("la frontera del módulo", () => {
   });
 });
 
+describe("lo que se lee en un nombre", () => {
+  const SRC = new URL("../", DIR);
+  const lectores = (readdirSync(SRC, { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/")).filter((f) => /\.(?:ts|mts|js|mjs)$/.test(f) && !f.endsWith(".test.ts"));
+  const GENERO = new URL("genero", DIR).pathname;
+  const loImporta = (f: string): boolean => importa(codigo(new URL(f, SRC))).some((spec) => /genero(?:\.ts)?$/.test(spec) && [GENERO, `${GENERO}.ts`].includes(new URL(spec.replace(/^\/?src\//, SRC.href), new URL(f, SRC)).pathname));
+
+  it("no lo usa nadie fuera de esta carpeta", () => {
+    expect(lectores.length).toBeGreaterThan(100);
+    expect(lectores.filter((f) => loImporta(f)).sort()).toEqual(["personajes/lista.ts", "personajes/motor.ts"]);
+  });
+
+  it("nadie lo vuelve a exportar, y no hay una palabra suya en lo que se dibuja", () => {
+    for (const f of ARCHIVOS) expect(codigo(new URL(f, DIR)), f).not.toMatch(/export\s*(?:type\s*)?(?:\*|\{[^}]*\})\s*from\s*["']\.\/genero/);
+    expect(codigo(new URL("svg.ts", DIR))).not.toMatch(/genero|lectura|suelto/i);
+  });
+});
+
 /** Lo que usa una página, que arrastra el módulo entero. */
-const LO_QUE_SE_USA = { "clave.ts": "clave", "color.ts": "colorDePersona", "figuras.ts": "grilla, nivelPara", "lienzo.ts": "lienzoDeFigura, pintarFigura", "svg.ts": "figuraSvg", "tonos.ts": "TONOS" };
+const LO_QUE_SE_USA = { "clave.ts": "clave", "color.ts": "colorDePersona", "figuras.ts": "grilla, nivelPara, LUGAR", "lienzo.ts": "lienzoDeFigura, lugarEnLienzo, pintarFigura", "lista.ts": "clavesDeLista", "svg.ts": "figuraSvg", "tonos.ts": "TONOS, TONOS_GANA" };
 
 describe("el peso", () => {
-  it("el módulo entero pesa menos de 7 KB comprimido", async () => {
+  it("el módulo entero pesa menos de 11 KB comprimido", async () => {
     const entrada = "\0todo-el-modulo";
     const salida = await build({
       configFile: false,
@@ -75,6 +92,6 @@ describe("el peso", () => {
     expect(codigoArmado).toContain("sombrero");
     const peso = gzipSync(codigoArmado, { level: 9 }).length;
     console.info(`src/personajes/: ${codigoArmado.length} caracteres, ${peso} bytes comprimido`);
-    expect(peso).toBeLessThan(7 * 1024);
+    expect(peso).toBeLessThan(11 * 1024);
   }, 60_000);
 });
