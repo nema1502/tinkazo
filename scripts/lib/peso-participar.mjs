@@ -110,6 +110,9 @@ const ES_DEL_CELULAR = /^(?:src\/campana\/|src\/participar\.ts$|src\/sala\/campa
  */
 const ES_UNA_FIGURA = /^src\/personajes\//u;
 
+/** Los premios dibujados, por la misma razón: pesan más de 6 KB y tampoco entran en esta página. */
+const ES_UN_PREMIO = /^src\/premios-vivos\//u;
+
 /** Lo que pesa un archivo comprimido con gzip al máximo. */
 export const comprimido = (contenido) => gzipSync(contenido, { level: 9 }).length;
 
@@ -128,10 +131,10 @@ export function hojasDelHtml(html) {
   return [...new Set([...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+\.css)"/gu)].map((m) => m[1]))];
 }
 
-/** Si un trozo cuenta como del celular: todo su código propio lo es, o trae las figuras. Sin mapa o sin código propio, no cuenta. */
+/** Si un trozo cuenta como del celular: todo su código propio lo es, o trae las figuras o los premios. Sin mapa o sin código propio, no cuenta. */
 export function esSoloDelCelular(fuentes) {
   const propias = fuentes.map(rutaLimpia).filter((f) => !f.includes("node_modules"));
-  return propias.length > 0 && (propias.every((f) => ES_DEL_CELULAR.test(f)) || propias.some((f) => ES_UNA_FIGURA.test(f)));
+  return propias.length > 0 && (propias.every((f) => ES_DEL_CELULAR.test(f)) || propias.some((f) => ES_UNA_FIGURA.test(f) || ES_UN_PREMIO.test(f)));
 }
 
 /** Los archivos propios que trae un trozo, leídos de su mapa. Sin mapa, lista vacía. */

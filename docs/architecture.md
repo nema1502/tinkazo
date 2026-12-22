@@ -246,6 +246,8 @@ La lectura del contrato para buscar el sello de un intento (`selloDelIntento`, e
 
 **La figura de cada persona.** `src/personajes/` dibuja un busto de bloques que sale del nombre y de nada más. Todavía no lo usa ninguna página. La regla de la clave, los tamaños y lo que no se puede cambiar una vez publicado están en [docs/personajes.md](personajes.md).
 
+**El dibujo de cada premio.** `src/premios-vivos/` tiene los dibujos de los premios, el catálogo y qué dibujo le toca a lo que se escribe. Todavía no lo usa ninguna página, y el dibujo no entra en lo que se sella ni en el comprobante. Cómo se suma uno está en [docs/premios-vivos.md](premios-vivos.md).
+
 Dos reglas que valen para todos los juegos:
 
 - **Ninguno decide nada.** El ganador llega por parámetro desde `playGame()` en `src/ui/draw.ts`. Lo único sembrado es cómo se ve.
