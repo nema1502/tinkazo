@@ -86,4 +86,29 @@ describe("la espera en grande", () => {
     expect(reloj().textContent).toBe(T.es.cortinaNumero);
     expect(reloj().querySelector<HTMLElement>(".espera-viva")?.dataset.fase).toBe("casi");
   });
+
+  it("con ?espera=micro: la misma frase y los mismos puntos, con el viaje detrás de la capa, y al cerrar no queda nada", async () => {
+    const espera = await abrirEspera("?lang=es&espera=micro");
+    await vi.waitFor(() => expect(document.querySelector(".mi-lugar")).not.toBeNull());
+    const capa = document.querySelector(".espera") as HTMLElement;
+    expect(reloj().innerHTML).toBe(T.es.espMomento);
+    expect(document.querySelector(".mi")?.nextElementSibling).toBe(capa);
+    expect(capa.classList.contains("con-micro")).toBe(true);
+    espera.nacioElNumero();
+    expect(sigue().innerHTML).toBe(`<p class="cortina-t" role="status">${T.es.cortinaNumero}</p>${LOS_TRES_PUNTOS}`);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await vi.waitFor(() => expect(document.querySelector(".mi")).toBeNull());
+  });
+
+  it("con ?espera=micro, cuando sale la tarjeta del juego el micro se va encima de ella sin frenarla", async () => {
+    await abrirEspera("?lang=es&espera=micro");
+    await vi.waitFor(() => expect(document.querySelector(".mi-lugar")).not.toBeNull());
+    const { showGameCard } = await import("./gamecard");
+    const tarjeta = showGameCard("race", 3, 1);
+    expect(document.querySelector(".game-card")).not.toBeNull();
+    expect((document.querySelector(".mi") as HTMLElement).dataset.llega).toBe("");
+    expect(document.querySelector(".espera")?.classList.contains("con-micro")).toBe(false);
+    await vi.waitFor(() => expect(document.querySelector(".mi")).toBeNull(), 3_000);
+    tarjeta.hide();
+  });
 });

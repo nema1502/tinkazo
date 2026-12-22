@@ -5,7 +5,7 @@ import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
 import { esSoloMirar } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
-import { puntosDeEspera } from "./espera-viva/index";
+import { llegarAlJuego, puntosDeEspera } from "./espera-viva/index";
 
 /**
  * La tarjeta de "cómo se juega", antes de que arranque el juego.
@@ -261,6 +261,8 @@ export function showGameCard(
     (esSoloMirar() ? "" : `<button class="gc-saltar" type="button">${esc(t("skip"))}</button>`) +
     `<div class="gc-barra" aria-hidden="true"><i></i></div>`;
   document.body.appendChild(el);
+  // Si la espera era el viaje en micro, el micro se va y deja ver la tarjeta, que ya está puesta y contando.
+  llegarAlJuego();
   // El foco a la tarjeta: con el foco en un botón de atrás, Enter o espacio
   // para saltarla también lo apretaban.
   el.querySelector<HTMLButtonElement>(".gc-saltar")?.focus({ preventScroll: true });

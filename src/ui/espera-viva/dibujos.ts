@@ -97,8 +97,8 @@ const senal = (): string =>
 
 /* ---------------------------------------------------------------- el armado */
 
-/** Las tres versiones de la primera tanda. El viaje va por su lado (`viaje/index.ts`). */
-const ESCENAS: Readonly<Record<Exclude<VersionDeEspera, "viaje">, () => string>> = { tejido, llama, senal };
+/** Las tres versiones de la primera tanda. El viaje y el micro van por su lado (`viaje/index.ts` y `micro/index.ts`). */
+const ESCENAS: Readonly<Record<Exclude<VersionDeEspera, "viaje" | "micro">, () => string>> = { tejido, llama, senal };
 
 /**
  * El marcado de adentro de la animación. En el botón lleva además un fondo que brilla detrás de la frase (y, en el
