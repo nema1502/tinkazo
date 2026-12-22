@@ -95,7 +95,7 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
     expect(boton).toBeDefined();
     expect(h.fund).not.toHaveBeenCalled();
     const textoDeLaCaja = caja?.textContent;
-    const guardia = abrirGuardia();
+    const guardia = abrirGuardia({ teclas: true });
     const { marcarTocoSellar } = await import("./logo-a-tiempo");
     marcarTocoSellar(true);
     try {
@@ -123,7 +123,7 @@ describe("la guardia del momento recorre la revisión de la red de verdad", () =
     await recargasDePrueba.pedir(DIR, 3, recargaDeLaCuenta(DIR, false));
     const caja = document.getElementById("red-estado");
     expect(caja?.style.display).toBe("none");
-    const guardia = abrirGuardia();
+    const guardia = abrirGuardia({ teclas: true });
     const { marcarTocoSellar } = await import("./logo-a-tiempo");
     marcarTocoSellar(true);
     try {

@@ -99,7 +99,6 @@ vi.mock("../games/pixi", () => ({
     return true;
   },
 }));
-vi.mock("../games/lore", () => ({ loreFor: () => null }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
@@ -158,11 +157,13 @@ let abierta: Guardia | null = null;
 /** El toque de Sortear con la guardia abierta, el show hasta quien gana y el anuncio. */
 async function tocarSortear(enGrande: boolean): Promise<Guardia> {
   const { draw } = await sellado(enGrande);
-  const guardia = abrirGuardia({ parteDelShow: SHOW, grande: ".pantalla" });
+  const guardia = abrirGuardia({ parteDelShow: SHOW, grande: ".pantalla", teclas: true });
   abierta = guardia;
   h.aprobar = (que) => guardia.anotar({ que: "billetera", detalle: que });
   void draw();
   await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+  // Con el show en marcha, las teclas del control de presentación no hacen nada, aunque el cartel esté quieto.
+  guardia.teclas("el show en marcha");
   // La espera en grande se va cuando el show la tapa (`espera.ts`): si no, la sala seguiría mirando al cerrar el resultado.
   document.querySelector(".espera")?.remove();
   // El juego termina: quien gana, en el cartel y después en el resultado.
