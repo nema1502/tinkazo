@@ -384,13 +384,15 @@ describe("el 2D y el 3D con marcas", () => {
     expect(dosD).toContain("{ transparente: !!tres }");
     expect(dosD).not.toMatch(/transparente:[^\n]*conMarcas/);
     // El 3D se enchufa también con marcas, y si no arranca el lienzo vuelve a ser opaco (`enchufar3D`).
-    expect(dosD).toContain("enchufar3D(S, tres)");
+    expect(dosD).toContain("enchufar3D(S, tres, volverA2D)");
     const enchufe = readFileSync(new URL("./enchufe.ts", import.meta.url), "utf8");
     expect(enchufe).toContain("S.app.renderer.background.alpha = 1");
   });
 
   it("el 2D le pasa al 3D los gajos y las medallas como los dejó, y la vista le da al estadio los nombres que mide", () => {
     expect(dosD).toContain("marcas: conMarcas ? { gajos: gajosMarcados, medallas: medallasVisibles() } : null");
-    expect(dosD).toContain("S.nombresDibujados(() => vista.nombresLegibles())");
+    expect(dosD).toContain("S.nombresDibujados(() => v3?.nombresLegibles() ?? [])");
+    // Y las caras: la de la persona, sola en su gajo o al lado del nombre, igual que en el 2D.
+    expect(dosD).toContain("...(segCara[j] ? { cara: segCara[j] } : {})");
   });
 });

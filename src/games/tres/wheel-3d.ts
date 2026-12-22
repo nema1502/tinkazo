@@ -1,11 +1,12 @@
 import {
   BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide,
-  ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
-  PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Material,
+  ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
+  PerspectiveCamera, PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Material,
 } from "three";
 import { BAJA_CON_GORRO, GORRO_DEL_CUBO, colorDeLuz, coronaDeRamas, foquitoTapado } from "../navidad";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { perfil, type Pose3D } from "./camara";
+import { avatarColor, drawAvatar } from "../../avatar";
+import { aplicarPose, escala3D, perfil, type Pose3D } from "./camara";
 import { crearAmbiente, esparcirPorHash, Rafagas, type Ambiente } from "./escena";
 import { hash } from "./ids";
 import { definir3D, type Motor3D } from "./motor";
@@ -33,14 +34,22 @@ import { dibujadoSeLee, type NombreDibujado } from "../pixi/letra";
  *
  * Los nombres van pintados en el disco: el estadio no los ve. Por eso la vista los mide con la proyección de verdad de
  * cada gajo (`medirNombres`) y se los da al estadio (`nombresLegibles`), que los cuenta como a los textos del 2D.
+ *
+ * Las caras también van pintadas en el disco, con los nombres: sin mallas ni dibujos de más, giran, se apagan y salen con
+ * su gajo. El 2D dice de quién es (`GajoEntrada.cara`). No cuentan como nombre leído, igual que en el 2D: la cara dice cuál
+ * gajo es el tuyo, y el nombre se lee en la lista de al lado de la rueda o en la placa.
  */
 
 /* ===================================================================== lo que el 2D le pasa */
 
-/** Un gajo: el color que le toca y el nombre escrito (vacío si no lleva, con más de veinticuatro personas). */
+/**
+ * Un gajo: el color que le toca y el nombre escrito (vacío si no lleva, con más de veinticuatro personas). `cara`: de quién es
+ * la cara del gajo, con su nombre entero. Va sola donde el nombre no entra, o al lado del nombre de dos que se leerían igual.
+ */
 export interface GajoEntrada {
   color: number;
   nombre: string;
+  cara?: string;
 }
 
 export interface EntradaRueda extends EntradaBase {
@@ -127,6 +136,13 @@ export interface GiroEntrada {
 export interface VistaRueda3D extends Vista3D<EntradaRueda> {
   /** Los nombres del disco que se leen en el último cuadro dibujado, medidos con la proyección de cada gajo. */
   nombresLegibles(): NombreDibujado[];
+  /** El gajo `seg` con la flecha, en el mundo del director: lo que encuadra la cámara en la pantalla baja apaisada. */
+  cuerpoDelGanador(e: EntradaRueda, seg: number): Caja | null;
+  /**
+   * La caja en la pantalla del gajo `seg` con la flecha, como los va a dibujar el cuadro de `e`, sin dibujar: el 2D despeja
+   * con esto (`S.despejarGanador`) y recién después dibuja.
+   */
+  cajaParaDespejar(e: EntradaRueda, seg: number): Caja | null;
 }
 
 /** El montaje de la ruleta en 3D: como `Montaje3D`, con la vista de arriba. */
@@ -392,6 +408,82 @@ export function dibujoDeMarcas(e: Pick<EntradaRueda, "marcas" | "R" | "u" | "ang
   return { gajos, medallas };
 }
 
+/** Hasta dónde llega el cubo con su aro, en radios de la rueda: una cara no se pinta debajo. */
+const RADIO_CUBO = 0.215;
+
+/**
+ * Dónde va la cara de un gajo y cuánto mide, en píxeles del 2D: `r`, del centro de la rueda al centro de la cara. Las mismas
+ * cuentas del 2D (`discGraphics` en `wheel.ts`), salvo que sola va un poco más adentro, para que las cintas de una medalla no
+ * la tapen cuando el gajo sale. `Rd` es el radio de los gajos, `A` lo que abarca cada uno, `letra` y `ancho`
+ * los del nombre pintado. Sin nombre (`ancho` en cero) va sola y grande; con nombre, después de él, hacia el centro. Con un
+ * nombre largo se acomoda entre él y el cubo, que en el 2D la mordía. Null si ahí no queda ni media letra.
+ */
+export function lugarDeCara(p: { Rd: number; A: number; letra: number; ancho: number }): { r: number; lado: number } | null {
+  const { Rd, A, letra, ancho } = p;
+  if (!(ancho > 0)) return { r: Rd * 0.75, lado: Math.min(Rd * 0.2, 2 * Rd * 0.78 * Math.sin(A / 2) * 0.78) };
+  const cubo = (Rd * RADIO_CUBO) / RADIO_GAJOS + letra * 0.1;
+  const libre = Rd * BORDE_NOMBRE - ancho - letra * 0.2 - cubo;
+  const r = Rd * BORDE_NOMBRE - ancho - letra * 0.85;
+  const lado = Math.min(letra * 1.15, libre, 2 * Math.max(r, cubo) * Math.sin(A / 2) * 0.8);
+  return lado >= letra * 0.5 ? { r: Math.max(r, cubo + lado / 2), lado } : null;
+}
+
+/* ===================================================================== el gajo ganador en la pantalla (puro, se prueba en Node) */
+
+/** Dónde cuelga la flecha, y su triángulo con el contorno de tinta (`m` de más por lado), en radios de la rueda. */
+const ALTURA_FLECHA = 1.065;
+const CONTORNO_FLECHA = 0.022;
+const puntasFlecha = (m: number): readonly (readonly [number, number])[] => [[-0.06 - m, 0.02 + m * 0.6], [0.06 + m, 0.02 + m * 0.6], [0, -0.14 - m * 1.4]];
+
+/**
+ * Los puntos que encierran el gajo `seg` y la flecha como los dibuja el cuadro de `e`, en radios de la rueda y con la rueda
+ * ya girada: el gajo salido hacia afuera si tiene marca (o adelantado con la corona, si no) y la flecha doblada y crecida.
+ */
+function puntosDelGanador(e: EntradaRueda, seg: number): Vector3[] {
+  const segs = e.gajos.length;
+  if (!Number.isInteger(seg) || seg < 0 || seg >= segs || !(e.R > 0)) return [];
+  const A = TAU / segs;
+  const g = corona(e.t, e.tCorona ?? T_CROWN);
+  const m = dibujoDeMarcas(e)?.gajos[seg];
+  const crece = m ? 1 : 1 + 0.025 * g;
+  const z = 0.004 + (m ? m.dz : 0.05 * g);
+  const disco = new Matrix4().makeRotationZ(rotacionDisco(e.angulo));
+  const puntos = [new Vector3(m?.dx ?? 0, m?.dy ?? 0, z)];
+  for (let p = 0; p <= PASOS_SECTOR; p++) {
+    const [x, y] = en3D(seg * A - Math.PI / 2 + (A * p) / PASOS_SECTOR, RADIO_GAJOS * crece);
+    puntos.push(new Vector3(x + (m?.dx ?? 0), y + (m?.dy ?? 0), z));
+  }
+  for (const p of puntos) p.applyMatrix4(disco);
+  const flecha = new Matrix4().makeRotationZ(-e.paleta).scale(new Vector3().setScalar(e.golpePaleta)).setPosition(0, ALTURA_FLECHA, 0);
+  for (const [x, y] of puntasFlecha(CONTORNO_FLECHA)) for (const zf of [0.094, 0.154]) puntos.push(new Vector3(x, y, zf).applyMatrix4(flecha));
+  for (const [x, y] of puntasFlecha(0)) puntos.push(new Vector3(x, y, 0.18).applyMatrix4(flecha));
+  return puntos;
+}
+
+function encerrar(puntos: readonly { x: number; y: number }[]): Caja | null {
+  if (!puntos.length) return null;
+  const xs = puntos.map((p) => p.x), ys = puntos.map((p) => p.y);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+/** El gajo `seg` y la flecha en el mundo 2D (píxeles, con la rueda en el origen), como los pide la cámara del director. */
+export function cuerpoDelGanador(e: EntradaRueda, seg: number): Caja | null {
+  return encerrar(puntosDelGanador(e, seg).map((p) => ({ x: p.x * e.R, y: -p.y * e.R })));
+}
+
+/** El gajo `seg` y la flecha en la pantalla, con la cámara que va a dibujar el cuadro de `e`. Null si cae detrás de ella. */
+export function cajaDelGanador(e: EntradaRueda, seg: number): Caja | null {
+  const s = escala3D(e.u);
+  const { az, el } = anguloCamara(e.t, e.giro);
+  const camara = new PerspectiveCamera();
+  aplicarPose(camara, poseRueda(e, s, az, el), e.w / Math.max(1, e.h));
+  const mundo = new Matrix4().makeScale(s * e.R, s * e.R, s * e.R).multiply(new Matrix4().makeRotationX(-0.5 * el));
+  const vistos = puntosDelGanador(e, seg).map((p) => p.applyMatrix4(mundo).project(camara));
+  if (vistos.some((v) => !(v.z >= -1 && v.z <= 1))) return null;
+  return encerrar(vistos.map((v) => ({ x: ((v.x + 1) / 2) * e.w, y: ((1 - v.y) / 2) * e.h })));
+}
+
 const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
   const B = motor.basura;
   const oscuro = o.tema === "oscuro";
@@ -620,7 +712,7 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
   const hubMat = basico(CREAM);
   const hubCuerpo = new Mesh(hubGeo, hubMat);
   hubCuerpo.position.z = 0.035;
-  const hubAro = new Mesh(B.add(new CylinderGeometry(0.215, 0.215, 0.05, 20)), negro);
+  const hubAro = new Mesh(B.add(new CylinderGeometry(RADIO_CUBO, RADIO_CUBO, 0.05, 20)), negro);
   hubAro.geometry.rotateX(Math.PI / 2);
   hubAro.position.z = 0.022;
   cubo.add(hubAro, hubCuerpo);
@@ -664,15 +756,16 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
   const flecha = new Group();
   const tri = (m: number): Shape => {
     const s = new Shape();
-    s.moveTo(-0.06 - m, 0.02 + m * 0.6).lineTo(0.06 + m, 0.02 + m * 0.6).lineTo(0, -0.14 - m * 1.4).closePath();
+    puntasFlecha(m).forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
+    s.closePath();
     return s;
   };
   const flechaAmarilla = new Mesh(B.add(new ExtrudeGeometry(tri(0), { depth: 0.08, bevelEnabled: false })), basico(YELLOW));
   flechaAmarilla.position.z = 0.1;
-  const flechaTinta = new Mesh(B.add(new ExtrudeGeometry(tri(0.022), { depth: 0.06, bevelEnabled: false })), negro);
+  const flechaTinta = new Mesh(B.add(new ExtrudeGeometry(tri(CONTORNO_FLECHA), { depth: 0.06, bevelEnabled: false })), negro);
   flechaTinta.position.z = 0.094;
   flecha.add(flechaTinta, flechaAmarilla);
-  flecha.position.set(0, 1.065, 0);
+  flecha.position.set(0, ALTURA_FLECHA, 0);
   inclina.add(flecha);
 
   /* ------------------------------------------------------------ los gajos que ganan: una malla aparte, desde el golpe */
@@ -836,6 +929,24 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
   let trabado = false;
 
   /* ------------------------------------------------------------ la textura del disco */
+  /** Una cara a la vez, con celdas de un número entero de píxeles, y de acá al disco: en el giro salía despareja. */
+  let lienzoCara: HTMLCanvasElement | null = null;
+  const caraDe = (nombre: string): HTMLCanvasElement | null => {
+    if (!lienzoCara) {
+      lienzoCara = document.createElement("canvas");
+      lienzoCara.width = lienzoCara.height = 256;
+    }
+    const c = lienzoCara.getContext("2d");
+    if (!c) return null;
+    c.fillStyle = avatarColor(nombre);
+    c.fillRect(0, 0, 256, 256);
+    drawAvatar(c, nombre, 2, 2, 252);
+    // El borde de tinta de la casa: sin él, una cara del mismo color que su gajo se perdía.
+    c.lineWidth = 20;
+    c.strokeStyle = css(INK);
+    c.strokeRect(10, 10, 236, 236);
+    return lienzoCara;
+  };
   const pintarDisco = (e: EntradaRueda): void => {
     const TS = celu() ? 1024 : 2048;
     if (lienzo.width !== TS) { lienzo.width = TS; lienzo.height = TS; }
@@ -881,8 +992,20 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
     for (let j = 0; j < segs; j++) {
       const nombre = e.gajos[j]!.nombre;
       anchos[j] = nombre ? c.measureText(nombre).width : 0;
-      if (!nombre) continue;
       const mid = j * A - Math.PI / 2 + A / 2;
+      const de = e.gajos[j]!.cara;
+      const lugar = de ? lugarDeCara({ Rd, A, letra, ancho: anchos[j] ?? 0 }) : null;
+      const dibujo = de && lugar ? caraDe(de) : null;
+      if (lugar && dibujo) {
+        c.save();
+        c.rotate(mid);
+        c.translate(lugar.r, 0);
+        // Sola, con la frente hacia afuera; al lado del nombre, en el mismo sentido que las letras.
+        if (!nombre) c.rotate(Math.PI / 2);
+        c.drawImage(dibujo, -lugar.lado / 2, -lugar.lado / 2, lugar.lado, lugar.lado);
+        c.restore();
+      }
+      if (!nombre) continue;
       c.save();
       c.rotate(mid);
       c.strokeText(nombre, Rd * BORDE_NOMBRE, 0);
@@ -1078,7 +1201,8 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
     nombresLegibles() {
       const e = ultima;
       if (!e || version !== e.version || !e.gajos.length || !e.letra) return [];
-      // Las matrices del último cuadro: si el contexto se perdió y no hubo render, igual quedan al día.
+      // Sin contexto no se dibuja nada: ningún nombre está a la vista.
+      if (motor.renderer.getContext().isContextLost()) return [];
       rueda.updateWorldMatrix(true, false);
       motor.camara.updateMatrixWorld();
       const nombres: NombreParaMedir[] = e.gajos.map((gj, j) => {
@@ -1088,6 +1212,8 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
       });
       return medirNombres({ nombres, R: e.R, letra: e.letra * AUMENTO_LETRA, aPantalla, w: e.w, h: e.h, ...(e.tapas ? { tapas: e.tapas } : {}) });
     },
+    cuerpoDelGanador,
+    cajaParaDespejar: cajaDelGanador,
     destruir() {
       textura?.dispose();
       if (ganaMalla) ganaMalla.geometry.dispose();
@@ -1096,13 +1222,21 @@ const fabrica = (motor: Motor3D, o: OpcionesVista): VistaRueda3D => {
   };
 };
 
-/** `definir3D` arma el motor y la vista; acá se le suma la medida de los nombres, que es de la ruleta. */
+/** La vista sin el motor de WebGL: para las pruebas, con un motor de mentira. */
+export const fabricaRueda = fabrica;
+
+/** `definir3D` arma el motor y la vista; acá se le suman las medidas de los nombres y del gajo ganador, que son de la ruleta. */
 export const montaje: MontajeRueda3D = (lienzoPixi, o) => {
   const hecha: { vista?: VistaRueda3D } = {};
   const base = definir3D<EntradaRueda>((motor, op) => (hecha.vista = fabrica(motor, op)))(lienzoPixi, o);
   const propia = hecha.vista;
   if (!base || !propia) return null;
-  return { ...base, nombresLegibles: () => propia.nombresLegibles() };
+  return {
+    ...base,
+    nombresLegibles: () => propia.nombresLegibles(),
+    cuerpoDelGanador: (e, seg) => propia.cuerpoDelGanador(e, seg),
+    cajaParaDespejar: (e, seg) => propia.cajaParaDespejar(e, seg),
+  };
 };
 
 /** Lo que `registro.ts` busca: la ruleta en 3D aparece sin editar ningún otro archivo. */

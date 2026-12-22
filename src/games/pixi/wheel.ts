@@ -25,7 +25,8 @@ import type { Zona } from "./encuadre";
 import { zoomDeEmocion, type Golpe } from "./zoom-emocion";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
-import type { GajoEntrada, GajoMarcado, MedallaEntrada, MontajeRueda3D, VistaRueda3D } from "../tres/wheel-3d"; // solo el tipo: no trae three.js
+import { HOLGURA_3D } from "./ganador-altura";
+import type { EntradaRueda, GajoEntrada, GajoMarcado, MedallaEntrada, MontajeRueda3D, VistaRueda3D } from "../tres/wheel-3d"; // solo el tipo: no trae three.js
 
 /**
  * La ruleta, en PixiJS, con el director de cámara.
@@ -271,6 +272,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   let segNames: (Text | Sprite | undefined)[] = [];
   /** La cara al lado del nombre, en los gajos de dos que se leerían igual («María G.»). */
   let segCaras: (Sprite | undefined)[] = [];
+  /** De quién es la cara de cada gajo que lleva una, sola o al lado del nombre: el 3D pinta la misma. */
+  let segCara: (string | undefined)[] = [];
   /** Algún nombre no entra en su gajo (un celular): los gajos llevan la cara, y los nombres van todos en una lista al lado de la rueda. */
   let nombresAlLado = false;
   /** Un celular, parado o girado. */
@@ -339,6 +342,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     if (withNames) {
       segNames = [];
       segCaras = [];
+      segCara = [];
     }
     let enGajos: string[] = [];
     for (let j = 0; j < segs; j++) {
@@ -383,6 +387,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
           cara.position.set(Math.cos(mid) * Rd * 0.8, Math.sin(mid) * Rd * 0.8);
           c.addChild(cara);
           segNames[j] = cara;
+          segCara[j] = names[personOf(j)] ?? "";
           continue;
         }
         nm.text = enGajos[personOf(j)] ?? "";
@@ -402,6 +407,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
           cara.alpha = 0.85;
           c.addChild(cara);
           segCaras[j] = cara;
+          segCara[j] = names[personOf(j)] ?? "";
         }
       }
     }
@@ -820,7 +826,16 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     S.bg.visible = false;
     for (const c of S.scene.children) c.visible = false;
   }
-  /** Lo que el 3D pinta en el disco: el color de cada gajo y el nombre que el 2D escribió en él. */
+  /**
+   * El 3D no alcanzó en este equipo (`tres/salida-2d.ts`): el fondo, la rueda y la flecha del 2D vuelven en el mismo show. Ya
+   * están al día, porque el 2D nunca dejó de moverlos: solo estaban apagados.
+   */
+  function volverA2D(): void {
+    v3 = null;
+    S.bg.visible = true;
+    for (const c of S.scene.children) c.visible = true;
+  }
+  /** Lo que el 3D pinta en el disco: el color de cada gajo, el nombre que el 2D escribió en él y de quién es su cara. */
   let gajos3D: GajoEntrada[] = [];
   const segNombre = (j: number): string => {
     const x = segNames[j];
@@ -828,19 +843,19 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   };
   let version3D = 0;
   function refrescarGajos(): void {
-    gajos3D = Array.from({ length: segs }, (_, j) => ({ color: S.color(personOf(j)), nombre: segNombre(j) }));
+    gajos3D = Array.from({ length: segs }, (_, j) => ({ color: S.color(personOf(j)), nombre: segNombre(j), ...(segCara[j] ? { cara: segCara[j] } : {}) }));
     version3D++;
   }
   /** Con marcas y el 3D: cómo dejó `pintarGajos` cada gajo en este cuadro, lo que el 3D pinta. */
   const gajosMarcados: GajoMarcado[] = Array.from({ length: segs }, () => ({ afuera: 0, alfa: 1 }));
   let v3: VistaRueda3D | null = null;
   build();
-  v3 = enchufar3D(S, tres) as VistaRueda3D | null;
+  v3 = enchufar3D(S, tres, volverA2D) as VistaRueda3D | null;
   if (v3) {
     apagar2D();
-    // Los nombres del 3D van pintados en el disco: la vista los mide y el estadio los cuenta (`?auditar=identidad`).
-    const vista = v3;
-    S.nombresDibujados(() => vista.nombresLegibles());
+    // Los nombres del 3D van pintados en el disco: la vista los mide y el estadio los cuenta (`?auditar=identidad`). Si el
+    // show volvió al 2D no hay vista ni nombres que contar: los del 2D son textos y el estadio los ve solo.
+    S.nombresDibujados(() => v3?.nombresLegibles() ?? []);
   }
   const crown = S.crown(names, winners);
   S.onResize(build);
@@ -1270,8 +1285,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     return wheelInBox({ ...G, sw: S.sw(), sh: S.sh() }, yTop, yBot, zMax, conPoste);
   }
 
-  // La pantalla baja apaisada conserva las tomas anteriores hasta coronar. En el 3D la rueda la mira otra cámara: sigue la de antes.
-  const finalApaisado = (): boolean => !v3 && !G.alto && S.sh() < 500 && tAll >= tCorona;
+  // La pantalla baja apaisada conserva las tomas anteriores hasta coronar.
+  const finalApaisado = (): boolean => !G.alto && S.sh() < 500 && tAll >= tCorona;
 
   /** Solo el gajo donde aterrizó la flecha en el giro en curso y la flecha física, sin aro ni halo. */
   const selectedBody = (world: boolean) => wheelSelectedBody(segG[V.plan.winSeg]!, pointer, world ? S.scene : undefined);
@@ -1299,7 +1314,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     if (tAll >= tCorona) {
       if (finalApaisado()) {
         // En la pantalla baja apaisada, el gajo elegido y la flecha de cerca (`wheel-zoom-final.ts`).
-        const body = selectedBody(true);
+        const body = v3 ? ((cuadro3D && v3.cuerpoDelGanador(cuadro3D, V.plan.winSeg)) ?? gajoDeLaFlecha(R)) : selectedBody(true);
         const safe = { x0: 8 * u, y0: S.placaBajo(winners.length) + 10 * u, x1: S.sw() - 8 * u, y1: cajaArriba };
         const c = wheelFinalView({ ...G, sw: S.sw(), sh: S.sh() }, G.alto, body, safe);
         cam.proteger(body, safe);
@@ -1523,10 +1538,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       bigBar.clear().rect(0, 0, 26 * u, plateBox.h).fill(S.color(cur));
     }
     if (conMarcas && !grupos) insigniaDeLaPlaca();
-    // Con el 3D: lo que el 2D ya puso en este cuadro (src/games/tres/wheel-3d.ts). Los gajos que ganan, solo desde el golpe.
+    // Con el 3D: lo que el 2D ya puso en este cuadro (src/games/tres/wheel-3d.ts), que `dibujar3D` dibuja con la cámara puesta.
+    // Los gajos que ganan, solo desde el golpe.
     if (v3) {
       if (tAll >= T_CROWN && !gananJ) gananJ = Array.from({ length: segs }, (_, j) => j).filter((j) => personOf(j) === primero.unidad);
-      v3.frame({
+      cuadro3D = {
         ...entradaBase(S, tAll),
         navidad, R, version: version3D, gajos: gajos3D, letra: gajos3D.length ? letraMinima(u) : 0,
         angulo: rot, velocidad: w, paleta: flapA, golpePaleta: 1 + (flash + bump) * 2.5, cubo: hub.rotation,
@@ -1537,11 +1553,31 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         giro: { hora: hl, tramos: ti, sigue: V.k > 0 },
         tCorona,
         tapas: bigPlate.visible ? [plateBox] : [],
-      });
+      };
     }
     if (tAll >= tCorona) crown.at(tAll - tCorona);
   }
   let gananJ: number[] | null = null;
+  /** Lo que el 3D dibuja en este cuadro. */
+  let cuadro3D: EntradaRueda | null = null;
+  /**
+   * El cuadro del 3D. En la pantalla baja apaisada (`final`), antes de dibujar, el estadio separa el gajo ganador y la flecha
+   * del cartel y del relator con la caja que va a dibujar el 3D, y el cuadro sale con la cámara ya despejada. Dos veces: si el
+   * despeje achica la escena, la perspectiva no se achica igual. Con varios giros va sin la ficha del nombre, que es la del
+   * primer premio.
+   */
+  function dibujar3D(final: boolean): void {
+    if (!v3 || !cuadro3D) return;
+    if (final) {
+      for (let paso = 0; paso < 2; paso++) {
+        cuadro3D.cam = entradaBase(S, tAll).cam;
+        const caja = v3.cajaParaDespejar(cuadro3D, V.plan.winSeg);
+        if (caja) S.despejarGanador(caja, HOLGURA_3D, giros === 1 ? {} : { sinChip: true });
+      }
+      cuadro3D.cam = entradaBase(S, tAll).cam;
+    }
+    v3.frame(cuadro3D);
+  }
   /** Las medallas que se ven en este cuadro, en el disco del 2D: lo que el 3D dibuja. */
   function medallasVisibles(): MedallaEntrada[] {
     const out: MedallaEntrada[] = [];
@@ -1590,7 +1626,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const a = cam.toScreen(0, -G.R * BANDA_DEL_GAJO, sw, sh), b = cam.toScreen(0, -G.R * 0.4, sw, sh);
     const ancho = G.R * 0.34 * z;
     return { x: a.x - ancho / 2, y: a.y, w: ancho, h: b.y - a.y };
-  }, () => (v3 ? null : selectedBody(false)), () => ({ activa: didCrown, tiempo: tAll - tCorona, fase: "wheel-final" }));
+  }, () => (!v3 ? selectedBody(false) : cuadro3D && didCrown ? v3.cajaParaDespejar(cuadro3D, V.plan.winSeg) : null), () => ({ activa: didCrown, tiempo: tAll - tCorona, fase: "wheel-final" }));
 
   S.run((dt, now) => {
     tAll += dt;
@@ -1656,9 +1692,9 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     cam.apply(S.scene, S.sw(), S.sh(), now);
     // El cartel y el relator ya están puestos: el estadio separa el gajo y la flecha y deja el nombre completo a la vista.
     // Con varios giros no: la ficha del estadio lleva el nombre del primer premio y la flecha señala el gajo del último.
-    if (final) {
-      if (giros === 1) S.despejarGanador(selectedBody(false));
-    } else draw(w, now, dt);
+    if (!final) draw(w, now, dt);
+    else if (!v3 && giros === 1) S.despejarGanador(selectedBody(false));
+    dibujar3D(final);
     if (tAll >= tCorona) tHold += dt * paceFactor();
     if (tHold >= WINNER_HOLD) S.cleanup();
   });

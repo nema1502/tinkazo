@@ -211,8 +211,8 @@ describe("usa3D", () => {
   it("la demo y la escena fija siguen la misma regla: nada en la dirección, 3D; con motor=clasico, 2D", async () => {
     expect((await cargar("?demo=trompo&instant=1&lead=3")).usa3D("trompo")).toBe(true);
     expect((await cargar("?pose=pinata")).usa3D("pinata")).toBe(true);
-    // La ruleta sigue en 2D hasta el pedido 631.
-    expect((await cargar("?demo=wheel")).usa3D("wheel")).toBe(false);
+    expect((await cargar("?demo=wheel")).usa3D("wheel")).toBe(true);
+    expect((await cargar("?demo=wheel&motor=2d")).usa3D("wheel")).toBe(false);
     expect((await cargar("?demo=trompo&motor=clasico")).usa3D("trompo")).toBe(false);
   });
 
