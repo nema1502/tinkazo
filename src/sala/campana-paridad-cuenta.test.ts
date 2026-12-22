@@ -49,6 +49,10 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
  * El 18 de diciembre de 2026 (issue 575, anotar un equipo no pide cuenta) cambió a propósito el aviso de esa misma página, en
  * español y en inglés: ya no dice que anotar a un equipo pide una cuenta. Se cambió ese texto en las mismas dos entradas, y
  * nada más.
+ *
+ * El 21 de diciembre de 2026 (issue 589, el nombre se completa con un toque) cambió a propósito el formulario de esa misma
+ * página: el campo del nombre pide el nombre guardado en el teléfono (`autocomplete="name"`) y el formulario ya no apaga el
+ * autocompletado. Se cambiaron esos dos atributos en las mismas dos entradas, y nada más.
  */
 const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const RONDA = 40_000_000;

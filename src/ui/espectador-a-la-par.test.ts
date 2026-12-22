@@ -54,7 +54,7 @@ import { app, hayCadenaEnElShow, paceSeconds } from "../state";
 import { t } from "../i18n";
 import { ponerEtiquetas } from "../equipos/etiquetas";
 import type { Registro } from "../protocol/verificacion";
-import { abrirEspectador, enlaceEspectador, MIRAR_LA_SALA_HASTA_MS, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
+import { abrirEspectador, enlaceEspectador, MIRAR_LA_SALA_HASTA_MS, MIRAR_LA_SALA_TOTAL_MS, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 import { LARGA_IGUAL_TRAS_MS, horaDeLaTarjeta, juegoDelCelular, segundosDelJuego } from "./espectador-regla";
 import { juegoTrasLaLlegada } from "../arranque-del-show";
 
@@ -565,6 +565,143 @@ describe("la sala que guarda con el toque de quien organiza, después del anunci
       cambiarLaVista("visible");
       await vi.advanceTimersByTimeAsync(50);
       expect(releer.mock.calls.length).toBe(antes + 1);
+    });
+
+    it("una ráfaga de focos en la ventana lee el enlace una sola vez (issue 721)", async () => {
+      const releer = enlaceQueMarca((x = {}) => datos(x));
+      abrir(datos(), { ref, releer, leer: async () => registro() });
+      await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+      jugado?.avisos.alRetener?.();
+      await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS + 5 * 60_000 + 30_000);
+      const antes = releer.mock.calls.length;
+      for (let i = 0; i < 15; i++) {
+        dispatchEvent(new Event("focus"));
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(releer.mock.calls.length).toBe(antes + 1);
+      // Y esconder y mostrar la pestaña muchas veces seguidas no la lee más de una vez cada cinco segundos.
+      for (let i = 0; i < 20; i++) {
+        cambiarLaVista("hidden");
+        cambiarLaVista("visible");
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(releer.mock.calls.length - antes).toBeLessThanOrEqual(4);
+    });
+
+    it("volver enseguida de una lectura no se pierde: lee cuando pasaron cinco segundos, sin esperar la pausa larga (issue 721)", async () => {
+      const releer = enlaceQueMarca((x = {}) => datos(x));
+      abrir(datos(), { ref, releer, leer: async () => registro() });
+      await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+      jugado?.avisos.alRetener?.();
+      await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_HASTA_MS + 5 * 60_000 + 30_000);
+      cambiarLaVista("hidden");
+      cambiarLaVista("visible");
+      await vi.advanceTimersByTimeAsync(1_000);
+      const antes = releer.mock.calls.length;
+      cambiarLaVista("hidden");
+      cambiarLaVista("visible");
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(releer.mock.calls.length).toBe(antes);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(releer.mock.calls.length).toBe(antes + 1);
+    });
+
+    it("volver muchas veces a la página no gasta el tope de dos horas: cuenta el tiempo que pasó de verdad (issue 721)", async () => {
+      const inicio = NACE + 20_000;
+      const MARCA = inicio + 60 * 60_000;
+      abrir(datos(), { ref, releer: enlaceQueMarca((x = {}) => datos(x), MARCA), leer: async () => registro() });
+      await vi.advanceTimersByTimeAsync(inicio - Date.now());
+      jugado?.avisos.alRetener?.();
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
+      // Media hora yendo y viniendo cada veinte segundos: cada vuelta corta una pausa de tres minutos.
+      for (let i = 0; i < 90; i++) {
+        cambiarLaVista("hidden");
+        cambiarLaVista("visible");
+        await vi.advanceTimersByTimeAsync(20_000);
+      }
+      expect(h.soltar).not.toHaveBeenCalled();
+      // La sala marca a la hora: el celular sigue leyendo y se entera sin que la persona haga nada.
+      await vi.advanceTimersByTimeAsync(MARCA - Date.now() + 3 * 60_000 + 3_000);
+      expect(h.soltar).toHaveBeenCalledTimes(1);
+    });
+
+    it("pasadas las dos horas, cada vuelta a la página lee una vez, y con la marca suelta su final (issue 721)", async () => {
+      let marca = Number.POSITIVE_INFINITY;
+      const releer = vi.fn(async () => {
+        const marco = Date.now() >= marca;
+        return { ruta: ruta(datos(marco ? { f: 1 } : {})), n: marco ? 2 : 1, version: marco ? '"2"' : '"1"', cambia: true };
+      });
+      abrir(datos(), { ref, releer, leer: async () => registro() });
+      await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+      jugado?.avisos.alRetener?.();
+      await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_TOTAL_MS + 10 * 60_000);
+      const alTope = releer.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(HORA);
+      expect(releer.mock.calls.length).toBe(alTope);
+      cambiarLaVista("hidden");
+      cambiarLaVista("visible");
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(releer.mock.calls.length).toBe(alTope + 1);
+      expect(h.soltar).not.toHaveBeenCalled();
+      marca = Date.now();
+      cambiarLaVista("hidden");
+      cambiarLaVista("visible");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(releer.mock.calls.length).toBe(alTope + 2);
+      expect(h.soltar).toHaveBeenCalledTimes(1);
+    });
+
+    it("la cadena tampoco se lee con la pestaña escondida, y al volver se lee en el acto (issue 721)", async () => {
+      let grabado = false;
+      const leer = vi.fn(async () => registro({ grabado }));
+      abrir(datos(), { ref: null, leer });
+      await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+      jugado?.avisos.alRetener?.();
+      cambiarLaVista("hidden");
+      await vi.advanceTimersByTimeAsync(1_000);
+      const alEsconder = leer.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(HORA);
+      expect(leer.mock.calls.length).toBe(alEsconder);
+      grabado = true;
+      cambiarLaVista("visible");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(leer.mock.calls.length).toBe(alEsconder + 1);
+      expect(h.soltar).toHaveBeenCalledTimes(1);
+    });
+
+    it("sin la marca de la sala, la cadena se lee dos horas como mucho, y después una vez en cada vuelta a la página (issue 721)", async () => {
+      let grabado = false;
+      const leer = vi.fn(async () => registro({ grabado }));
+      abrir(datos(), { ref: null, leer });
+      await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+      jugado?.avisos.alRetener?.();
+      await vi.advanceTimersByTimeAsync(MIRAR_LA_SALA_TOTAL_MS + 60_000);
+      const alTope = leer.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(HORA);
+      expect(leer.mock.calls.length).toBe(alTope);
+      expect(h.soltar).not.toHaveBeenCalled();
+      grabado = true;
+      dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(50);
+      expect(leer.mock.calls.length).toBe(alTope + 1);
+      expect(h.soltar).toHaveBeenCalledTimes(1);
+    });
+
+    it("con el celular guardado después de ver quién ganó, Compartir sale al volver si ya quedó grabado (issue 721)", async () => {
+      let grabado = false;
+      abrir(datos(), { ref, releer: releerSala(), leer: async () => registro({ grabado }) });
+      await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+      jugado?.avisos.alRetener?.();
+      await vi.advanceTimersByTimeAsync(CORONA - Date.now() + 8_000);
+      expect(h.soltar).toHaveBeenCalledTimes(1);
+      alTerminar?.(true);
+      cambiarLaVista("hidden");
+      await vi.advanceTimersByTimeAsync(HORA);
+      grabado = true;
+      expect(capa().querySelector("[data-compartir]")).toBeNull();
+      cambiarLaVista("visible");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(capa().querySelector("[data-compartir]")).not.toBeNull();
     });
 
     it("cambiar el juego en la espera es la única señal de vida: vuelve a leer cada minuto por quince minutos más", async () => {
