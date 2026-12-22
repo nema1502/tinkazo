@@ -2,7 +2,7 @@ import { getLang } from "../idioma";
 import { passphraseDe } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
 import { network, shortAddress, txUrl } from "../stellar/config";
-import { modoDeRampa, pagarConGoogle } from "../stellar/cuenta-config";
+import { pagarConGoogle } from "../stellar/cuenta-config";
 import { type ActivoDePago, type LecturaDePago, esDireccionG, montoDePago, notaDelPremio, stroopsDe } from "../stellar/pagos";
 import { type DatosDelPago, type Envio, type MotivoDeRechazo, type MotivoSinPago, mandarPago, prepararPago } from "../stellar/pagos-envio";
 import { type BusquedaDePago, buscarPago } from "../stellar/pagos-red";
@@ -16,6 +16,8 @@ import { crearFilaViva } from "./fila-viva";
 import { type ManejadorDePagar, alCambiarDeIdioma, el, textoDePagos as tx } from "./panel-ganadores";
 import { premioDeLugarEn } from "./lugares-de-meta";
 import { mandarTexto } from "./mandar";
+import { numeroConDuda } from "./premio-palabras";
+import { pideLaVentanaDelPremio } from "./premio-pide";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -146,6 +148,8 @@ export type Resultado =
   | { tipo: "monto-malo" }
   /** Un monto escrito con un grupo de tres cifras tras punto o coma ("1.000"): puede ser mil y no uno, no se paga. */
   | { tipo: "monto-ambiguo" }
+  /** Un monto con los miles separados que no puede ser un decimal ("1.000.000", "1.000,50", "1 000"): no se paga hasta escribirlo seguido. */
+  | { tipo: "monto-con-miles" }
   /** Con la cuenta que paga sola, un premio de menos de 1 dólar digital: no se arma nada. Se paga desde otra billetera. */
   | { tipo: "premio-chico" }
   | { tipo: "cuenta-mala" }
@@ -258,7 +262,9 @@ function monedaDetrasClara(antes: string, despues: string): boolean {
  * adelante (".5 USD"), una letra pegada que no es la moneda ("AB50 USD") o más de nueve cifras dejan el campo vacío. Con la
  * moneda delante también la deja vacía otra palabra justo después del número, y con la moneda detrás, otra palabra justo
  * después de la moneda. Con un $ solo, cualquier letra justo antes (del signo o del número) o cualquier cosa después que no
- * sean dólares (`monedaDelanteClara` y `monedaDetrasClara`): el $ solo es la moneda de muchos países. El
+ * sean dólares (`monedaDelanteClara` y `monedaDetrasClara`): el $ solo es la moneda de muchos países. También lo dejan vacío
+ * las palabras que hacen del número un límite, un aproximado, una parte, un monto a repartir o un pago cada tanto ("hasta
+ * 50 USD", "USD 5 de mil", "dos entradas de 50 USD", "50 USD por mes", `numeroConDuda`). El
  * camino de Google (`montoFijoDelPremio`) sale de acá, así los dos proponen lo mismo. El aviso de premio en plata usa la
  * lectura amplia (`montoDelPremio`), que sigue viendo plata donde acá no se propone nada.
  */
@@ -274,6 +280,7 @@ export function montoPropuestoDelPremio(premio: string): string | null {
   // La moneda, delante o detrás, tiene que ser dólares sin duda: la misma regla corta de los dos lados.
   if (delante && !monedaDelanteClara(antes, despues)) return null;
   if (detras && !monedaDetrasClara(antes, despues)) return null;
+  if (numeroConDuda(antes, despues)) return null;
   return montoDePago(numero) === null ? null : numero;
 }
 
@@ -338,17 +345,18 @@ function montoParaLeer(monto: string): string {
 /* ------------------------------------------------------------------ los pasos */
 
 /**
- * Si lo que escribió la persona en el campo puede llevar miles. "1.000" o "2,500" se leen como decimal (uno, dos y medio),
- * pero también son mil y dos mil quinientos con un separador de miles: leerlos como decimal pagaría mil veces menos, así
+ * Si lo que escribió la persona en el campo puede llevar miles (`null` si no). "1.000" o "2,500" se leen como decimal (uno,
+ * dos y medio), pero también son mil y dos mil quinientos con un separador de miles: leerlos como decimal pagaría mil veces menos, así
  * que no se paga hasta que la persona lo escriba sin separador. Con un cero adelante ("0.125") no hay millar posible y se
- * paga tal cual. También cuenta lo que no es un monto pero se escribió con miles ("1.000.000", "1.000,50", "1 000"), para
- * decirle por qué no se paga. Solo puede pasar con lo escrito a mano: el monto de los botones lleva siete decimales.
+ * paga tal cual. Eso es `monto-ambiguo`. `monto-con-miles` es lo que no se lee como decimal pero se escribió con miles
+ * ("1.000.000", "1.000,50", "1 000"), y lleva su propio mensaje: ahí no sirve el consejo de escribir 1000 o sumar un cero.
+ * Solo puede pasar con lo escrito a mano: el monto de los botones lleva siete decimales.
  * `montoDePago` no lo mira porque lo comparten las órdenes del servidor, donde "0.125" o "4.000" son decimales.
  */
-function montoEscritoConMiles(texto: string): boolean {
+function montoEscritoConMiles(texto: string): "monto-ambiguo" | "monto-con-miles" | null {
   const t = texto.trim();
-  if (/^(?!0[.,])\d{1,3}[.,]\d{3}$/.test(t)) return true;
-  return /^\d[\d.,'’\s]*$/.test(t) && /\d[.,'’\s]\d{3}(?!\d)/.test(t) && montoDePago(t) === null;
+  if (/^(?!0[.,])\d{1,3}[.,]\d{3}$/.test(t)) return "monto-ambiguo";
+  return /^\d[\d.,'’\s]*$/.test(t) && /\d[.,'’\s]\d{3}(?!\d)/.test(t) && montoDePago(t) === null ? "monto-con-miles" : null;
 }
 
 /**
@@ -358,7 +366,8 @@ function montoEscritoConMiles(texto: string): boolean {
  */
 export async function pagarUnPremio(deps: Dependencias, p: PedidoDePago): Promise<Resultado> {
   // "1.000" escrito a mano puede ser mil y no uno: no se paga hasta que la persona lo aclare.
-  if (montoEscritoConMiles(p.monto)) return { tipo: "monto-ambiguo" };
+  const conMiles = montoEscritoConMiles(p.monto);
+  if (conMiles !== null) return { tipo: conMiles };
   const monto = montoDePago(p.monto);
   if (!monto) return { tipo: "monto-malo" };
   const b = deps.billetera;
@@ -554,6 +563,8 @@ function mensajeBase(r: Resultado, c: ContextoDelMensaje): Omit<Mensaje, "cargar
       return { clave: "pgMontoMal", vars: v, avisar: false, error: true };
     case "monto-ambiguo":
       return { clave: "pgMontoMiles", vars: v, avisar: false, error: true };
+    case "monto-con-miles":
+      return { clave: "pgMontoSeparado", vars: v, avisar: false, error: true };
     case "premio-chico":
       return { clave: "pgGooglePremioChico", vars: v, avisar: false, error: true };
     case "cuenta-mala":
@@ -639,8 +650,8 @@ function claveDelPaso(paso: "mirando" | "firmando" | "enviando" | "pagando", con
 
 /**
  * El mensaje de Avisarle para quien ganó. El enlace lleva la red del pago y la entrada para recibir el premio
- * (`enlaceParaMandar`): así prepara la cuenta en la red en que se le paga. Sin la ventana de los dólares digitales en este
- * sitio (la rampa apagada), los pasos de Tinkazo no llevan a ningún botón: el mensaje dice solo lo que se hace en la app
+ * (`enlaceParaMandar`): así prepara la cuenta en la red en que se le paga. Donde esa entrada no abre su ventana
+ * (`pideLaVentanaDelPremio`), los pasos de Tinkazo no llevan a ningún botón: el mensaje dice solo lo que se hace en la app
  * de la cuenta, con el nombre que esa app muestra.
  */
 export function textoDelAviso(
@@ -649,11 +660,8 @@ export function textoDelAviso(
   cuenta: string,
   origen = typeof location === "undefined" ? "" : location.origin,
 ): string {
-  if (modoDeRampa() === "apagada") return tx("pgAvisoSoloApp", { monto, cuenta });
-  // La entrada para recibir el premio (?premio=1) abre su ventana solo en la red principal (`pideElPremioAqui`): en la de
-  // prueba el enlace lleva a Tinkazo en Prueba, y los pasos del mensaje dicen el resto.
-  const enlace = enlaceParaMandar(red, origen);
-  return tx("pgAviso", { monto, cuenta, enlace: red === "mainnet" ? enlace : enlace.replace(/&premio=1$/, "") });
+  if (!pideLaVentanaDelPremio(red)) return tx("pgAvisoSoloApp", { monto, cuenta });
+  return tx("pgAviso", { monto, cuenta, enlace: enlaceParaMandar(red, origen) });
 }
 
 /** Copia al portapapeles. `false` si el navegador no deja. */
@@ -978,6 +986,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       volver.textContent = tx("pgVolverAMirar");
       cancelar.textContent = tx("pgCerrarCuadro");
       avisar.textContent = tx("pgAvisar");
+      manual.setAttribute("aria-label", tx("pgAvisoManual"));
       resumen.textContent = tx("pgXdrResumen");
       copiarXdr.textContent = tx("pgCopiar");
       if (dicho) escribirClave(dicho.clave, tx(dicho.clave, dicho.rehacer ? dicho.rehacer() : dicho.vars));
@@ -1151,6 +1160,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       });
     });
 
+    // Un toque en el mensaje lo elige entero, para copiarlo sin marcarlo a mano.
+    manual.addEventListener("click", () => manual.select());
     let mandando = false;
     avisar.addEventListener("click", () => {
       // Un segundo toque mientras el menú del teléfono está abierto no abre otra cosa encima.
@@ -1164,8 +1175,11 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       void mandarTexto(texto)
         .then((mandado) => {
           if (mandado === "native") {
-            decir("pgAvisoEnviado");
-            manual.hidden = true;
+            // El menú del teléfono contesta igual si la persona copió o si la app no lo mandó: no se afirma que salió, y el
+            // mensaje queda a la vista. No se elige solo: elegirlo se lleva el foco de Avisarle y abre el teclado.
+            decir("pgAvisoQueda");
+            manual.value = texto;
+            manual.hidden = false;
           } else if (mandado === "whatsapp") {
             // WhatsApp en la compu no sirve a quien habla con esa persona por otra app: el mensaje queda a la vista.
             decir("pgAvisoChat");
@@ -1333,6 +1347,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     let billetera: Billetera | null;
     try {
       // La billetera con que se armó el pago de esa fila, si la hay: la página pudo volver a otra cuenta mientras tanto.
+      // No depende de cómo se entra: mirar otra cuenta diría que no hay nada en camino, y se podría pagar dos veces.
       billetera = guardado?.billetera() ?? (ctx.dependencias ? (await ctx.dependencias()).billetera : await billeteraActiva());
     } catch {
       return false;
