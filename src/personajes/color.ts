@@ -5,7 +5,7 @@
  * puede tenerlo.
  */
 
-import type { Clave } from "./clave";
+import { SEPARADOR, type Clave } from "./clave";
 import { semilla } from "./semilla";
 
 export const COLORES: readonly string[] = ["#e93d9c", "#ff7a1a", "#00a896", "#6c4ce0"];
@@ -14,5 +14,6 @@ export const COLORES: readonly string[] = ["#e93d9c", "#ff7a1a", "#00a896", "#6c
 export const COLOR_SIN_NOMBRE = "#6b655b";
 
 export function colorDePersona(clave: Clave | null): string {
-  return (clave !== null && COLORES[semilla(`color ${clave}`) % COLORES.length]) || COLOR_SIN_NOMBRE;
+  // Sale del nombre a secas: la clave que da una lista trae algo más al final, y el color no cambia por eso.
+  return (clave !== null && COLORES[semilla(`color ${clave.split(SEPARADOR)[0]}`) % COLORES.length]) || COLOR_SIN_NOMBRE;
 }

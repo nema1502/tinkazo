@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { clave } from "./clave";
+import { clavesDeLista } from "./lista";
 import { COLORES, COLOR_SIN_NOMBRE, colorDePersona } from "./color";
 
 /** Los acentos del tema claro, leídos de la tabla de la marca. */
@@ -17,6 +18,12 @@ describe("el color de una persona", () => {
 
   it("es el mismo para el mismo nombre, escrito como sea", () => {
     for (const n of ["María Peña", "José Núñez", "Óscar Limachi", "Ramón Ríos"]) expect(colorDePersona(clave(n.toUpperCase()))).toBe(colorDePersona(clave(n)));
+  });
+
+  it("es el mismo en cualquier lista: lo que la lista suma a la clave no lo cambia", () => {
+    const claves = clavesDeLista(Array.from({ length: 8 }, () => "Ana Quispe"));
+    expect(new Set(claves).size).toBe(8);
+    expect(new Set(claves.map(colorDePersona))).toEqual(new Set([colorDePersona(clave("Ana Quispe"))]));
   });
 
   it("se reparte parejo", () => {
