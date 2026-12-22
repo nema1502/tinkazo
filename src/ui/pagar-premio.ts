@@ -1306,7 +1306,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
         pintarSola();
         pintarAcciones();
         // El formulario se cerró mientras se pagaba: el panel se entera de que el pago terminó, aunque no haya salido.
-        if (caja.firstElementChild !== form) alCambiar?.();
+        // Solo con el ingreso propio, que es quien suelta la cuenta que paga cuando termina.
+        if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && caja.firstElementChild !== form) alCambiar?.();
       }
     };
     form.addEventListener("submit", (e) => {
@@ -1333,7 +1334,9 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     let billetera: Billetera | null;
     try {
       // La billetera con que se armó el pago de esa fila, si la hay: la página pudo volver a otra cuenta mientras tanto.
-      billetera = guardado?.billetera() ?? (ctx.dependencias ? (await ctx.dependencias()).billetera : await billeteraActiva());
+      // Solo con el ingreso propio, que es quien cambia la cuenta de la página al terminar un pago: sin él, la activa, como siempre.
+      const suya = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? guardado?.billetera() : null;
+      billetera = suya ?? (ctx.dependencias ? (await ctx.dependencias()).billetera : await billeteraActiva());
     } catch {
       return false;
     }

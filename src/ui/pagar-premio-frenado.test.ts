@@ -100,7 +100,10 @@ beforeEach(() => {
   document.body.replaceChildren();
   setLang("es");
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe("en la duda, no se sabe si el pago salió", () => {
   it("Pagar no se ve: queda el aviso y Volver a mirar como único botón principal", async () => {
@@ -361,6 +364,7 @@ describe("la fila de esa persona en el panel", () => {
   });
 
   it("si la página vuelve a otra cuenta, la fila mira el pago en camino con la cuenta del formulario: sigue Sin confirmar (#647)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
     const dep = armar({ enCamino: () => true });
     let deps: Dependencias = dep.deps;
     const manejador = pagarPremioEn(contexto(dep, { dependencias: async () => deps }));
@@ -371,6 +375,20 @@ describe("la fila de esa persona en el panel", () => {
     // La página volvió a la sesión propia: ya no hay billetera activa.
     deps = { ...dep.deps, billetera: null };
     expect(await manejador.sinConfirmar?.(FILA)).toBe(true);
+  });
+
+  it("con el ingreso propio apagado, la fila mira la billetera activa de la página, como antes", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    const dep = armar({ enCamino: () => true });
+    let deps: Dependencias = dep.deps;
+    const manejador = pagarPremioEn(contexto(dep, { dependencias: async () => deps }));
+    const caja = document.createElement("div");
+    document.body.append(caja);
+    manejador(FILA, caja, () => undefined, () => undefined);
+    await vi.waitFor(() => expect(q(caja, ".gan-explica").textContent).toBe(EN_CAMINO));
+    expect(await manejador.sinConfirmar?.(FILA)).toBe(true);
+    deps = { ...dep.deps, billetera: null };
+    expect(await manejador.sinConfirmar?.(FILA)).toBe(false);
   });
 });
 
@@ -410,6 +428,7 @@ describe("si el pago todavía necesita la cuenta que paga (#647)", () => {
   });
 
   it("con el formulario cerrado mientras se paga, avisa al panel cuando el pago termina aunque no haya salido", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "piloto");
     const dep = armar({ pago: { estado: "no-salio", motivo: "cancelado" } });
     const caja = document.createElement("div");
     document.body.append(caja);
@@ -423,5 +442,22 @@ describe("si el pago todavía necesita la cuenta que paga (#647)", () => {
     await vi.waitFor(() => expect(cambios).toHaveLength(1));
     expect(cambios).toEqual([false]);
     expect(dep.pagar).toHaveBeenCalledTimes(1);
+  });
+
+  it("con el ingreso propio apagado, cerrar el formulario mientras se paga no le avisa nada de más al panel, como antes", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    const dep = armar({ pago: { estado: "no-salio", motivo: "cancelado" } });
+    const caja = document.createElement("div");
+    document.body.append(caja);
+    const manejador = pagarPremioEn(contexto(dep));
+    const cambios: number[] = [];
+    manejador(FILA, caja, () => undefined, () => void cambios.push(1));
+    await vi.waitFor(() => expect(visible(botonCon(caja, "Pagar"))).toBe(true));
+    enviar(q<HTMLFormElement>(caja, "form"));
+    caja.replaceChildren();
+    expect(manejador.enUso?.(FILA)).toBe(true);
+    await vi.waitFor(() => expect(manejador.enUso?.(FILA)).toBe(false));
+    expect(dep.pagar).toHaveBeenCalledTimes(1);
+    expect(cambios).toEqual([]);
   });
 });
