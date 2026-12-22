@@ -786,7 +786,7 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
   // en el toque (`sellarConLlave`). A la sesión propia se lo ofrece el ingreso, que sabe si su llave es de una cuenta de antes.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && btn.dataset.llaveCamino === "pedir-aparato" && ingresoPropioEn(network.name) && currentSession()?.label !== ETIQUETA_PROPIA) ofrecerConCalma(lp, btn, quietaConElIngreso);
   // Con la mesa por momentos (#626) el toque tampoco lo ofrece, haya o no ingreso propio en esta red: se ofrece igual, con calma.
-  else if (btn.dataset.llaveCamino === "pedir-aparato" && laMesaManda() && currentSession()?.label !== ETIQUETA_PROPIA) ofrecerConCalma(lp, btn, quietaEnLaMesa);
+  else if (btn.dataset.llaveCamino === "pedir-aparato" && laMesaManda() && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA)) ofrecerConCalma(lp, btn, quietaEnLaMesa);
   if (btn.dataset.llaveCamino === "llave") adelantarLoComprado();
   return tomaElBoton();
 }
@@ -1035,7 +1035,7 @@ function esperarAlAparato(p: PaginaDelSello, btn: HTMLButtonElement | null): Pro
  */
 function seguirSinElModulo(preliminar: Camino): boolean {
   // Con la mesa por momentos (#626) el toque tampoco ofrece preparar el aparato, con el ingreso propio o sin él.
-  if (laMesaManda() && preliminar === "pedir-aparato" && cache.aparato !== null && currentSession()?.label !== ETIQUETA_PROPIA) return true;
+  if (laMesaManda() && preliminar === "pedir-aparato" && cache.aparato !== null && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA)) return true;
   if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return false;
   return preliminar === "pedir-aparato" && cache.aparato !== null && ingresoPropioEn(network.name) && currentSession()?.label !== ETIQUETA_PROPIA;
 }
