@@ -242,9 +242,9 @@ describe("las dependencias de la prueba", () => {
     for (const n of ["smart-account-kit", "@simplewebauthn/browser", "buffer"]) expect(paquete.dependencies[n], n).toBeUndefined();
   });
 
-  it("el sitio sigue en el SDK 17.3.0 y el kit trae el suyo, el 16.4.1, aparte", () => {
-    expect(paquete.dependencies["@stellar/stellar-sdk"]).toBe("17.3.0");
-    expect(lock).toContain("'@stellar/stellar-sdk@17.3.0':");
+  it("el sitio sigue en el SDK 17.5.0 y el kit trae el suyo, el 16.4.1, aparte", () => {
+    expect(paquete.dependencies["@stellar/stellar-sdk"]).toBe("17.5.0");
+    expect(lock).toContain("'@stellar/stellar-sdk@17.5.0':");
     expect(lock).toContain("'@stellar/stellar-sdk@16.4.1':");
     const kit = bloqueDelLock(lock, "smart-account-kit@0.10.0(debug@");
     const deps = kit.indexOf("dependencies:");
