@@ -1,0 +1,215 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Caja3D } from "../tres/caja";
+import type { ArmarLargada, Largada, Zona } from "./tipos";
+
+/**
+ * Las largadas de la vitrina (#626), con la vista 3D de cada juego reemplazada por una que anota lo que recibe: nadie avanza,
+ * nadie toca a nadie, no hay ganador ni golpe, y con la misma hora sale lo mismo. Cómo se ve lo mira el auditor en Chrome.
+ */
+
+let recibido: Record<string, unknown>[] = [];
+const vistaFalsa = () => ({
+  frame: (e: Record<string, unknown> & { puente?: { aPantalla?: unknown } }) => {
+    if (e.puente) e.puente.aPantalla = (p: { x: number; y: number }, alto = 0) => ({ x: 180 + p.x * 60, y: 100 + p.y * 40 - alto * 60 });
+    recibido.push(structuredClone({ ...e, puente: null, encajar: null }));
+  },
+  pantallaDe: (i: number) => ({ x: 60 + i * 30, y: 60, alto: 40 }),
+  destruir: () => undefined,
+});
+vi.mock("../llamas/carrera-3d", () => ({ crearVista3D: () => vistaFalsa() }));
+vi.mock("../tres/trompo-3d", () => ({ montaje: () => vistaFalsa() }));
+vi.mock("../tres/sapo-3d", () => ({ montaje: () => vistaFalsa() }));
+vi.mock("../tres/pinata-3d", () => ({ montaje: () => vistaFalsa() }));
+vi.mock("../tres/guajojo-3d", () => ({ montaje: () => vistaFalsa() }));
+vi.mock("../tres/toborochi-3d", () => ({ montaje: () => vistaFalsa() }));
+
+const ZONA: Zona = { x0: 66, y0: 12, x1: 294, y1: 165 };
+const CAJA = { canvas: {} } as unknown as Caja3D;
+const COLORES = [0xe93d9c, 0xff7a1a, 0x00a896, 0x6c4ce0, 0xffc629];
+const JUEGOS = ["carrera", "trompo", "sapo", "pinata", "guajojo", "toborochi"] as const;
+const cargar = async (j: (typeof JUEGOS)[number]): Promise<ArmarLargada> => (await import(`./${j}.ts`)).largada as ArmarLargada;
+const armar = async (j: (typeof JUEGOS)[number], personas: number): Promise<Largada> => (await cargar(j))({ caja: CAJA, tema: "oscuro", personas, colores: COLORES }) as Largada;
+const HORAS = [0, 0.7, 3.1, 9.4, 26, 61.3];
+
+let random: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  recibido = [];
+  random = vi.spyOn(Math, "random");
+});
+afterEach(() => {
+  expect(random).not.toHaveBeenCalled();
+  random.mockRestore();
+});
+
+describe.each(JUEGOS)("la largada de %s", (juego) => {
+  it("con la misma hora sale el mismo cuadro, y la cámara no se mueve", async () => {
+    const a = await armar(juego, 7), b = await armar(juego, 7);
+    const foto = (l: Largada, t: number): Record<string, unknown> => {
+      l.cuadro(t, 360, 250, ZONA);
+      return recibido.at(-1) as Record<string, unknown>;
+    };
+    const camaras = new Set<string>();
+    for (const t of HORAS) {
+      const x = foto(a, t);
+      expect(foto(b, t)).toEqual(x);
+      camaras.add(JSON.stringify([x.cam, x.pose ?? null]));
+    }
+    // Volver a una hora de antes da lo mismo que la primera vez.
+    expect(foto(a, 3.1)).toEqual(foto(b, 3.1));
+    expect(camaras.size).toBe(1);
+  });
+
+  it("dice dónde está cada figura en cada hora, aunque su nombre no entre: así se mira que nadie avance", async () => {
+    const l = await armar(juego, 6);
+    expect(l.figuras).toBe(juego === "pinata" ? 0 : 6);
+    for (const t of HORAS) {
+      l.cuadro(t, 360, 250, ZONA);
+      for (let i = 0; i < l.figuras; i++) expect(l.lugar ? l.lugar(i) : l.cabeza(i), `${i} a la hora ${t}`).not.toBeNull();
+    }
+  });
+
+  it("nunca hay ganador, golpe, premio ni final", async () => {
+    for (const n of [0, 2, 5, 13, 200]) {
+      const l = await armar(juego, n);
+      for (const t of HORAS) l.cuadro(t, 360, 250, ZONA);
+    }
+    for (const e of recibido) {
+      for (const clave of ["ganadora", "ganador", "campeona", "tau", "golpe", "adentro", "rotura"]) if (clave in e) expect(e[clave], clave).toBe(-1);
+      if ("corona" in e) expect(e.corona).toBeLessThanOrEqual(0);
+      expect(e.borla ?? null).toBeNull();
+      for (const lista of ["impactos", "polvos", "golpes", "efectos", "cracs", "car"]) if (lista in e) expect(e[lista], lista).toEqual([]);
+      for (const a of (e.agujeros as { lit: number }[] | undefined) ?? []) expect(a.lit).toBe(0);
+      for (const a of (e.argollas as { ultima: boolean; estado: string }[] | undefined) ?? []) expect([a.ultima, a.estado]).toEqual([false, "rueda"]);
+      for (const f of (e.flores as { suelo: boolean; cae: number; brillo: number; escala: number }[] | undefined) ?? []) expect([f.suelo, f.cae, f.brillo, f.escala]).toEqual([false, 0, 0, 1]);
+      for (const p of (e.gente as { sentado?: number; velocidad?: number; momento?: unknown }[] | undefined) ?? []) expect([p.sentado ?? 0, p.velocidad ?? 0, p.momento ?? null]).toEqual([0, 0, null]);
+    }
+  });
+
+  it("dibuja una figura por persona hasta su tope, y con la lista vacía hay gente igual", async () => {
+    const vacia = await armar(juego, 0);
+    if (juego === "pinata") return expect(vacia.figuras).toBe(0);
+    expect(vacia.figuras).toBeGreaterThanOrEqual(5);
+    for (const n of [2, 3, 8, 12]) expect((await armar(juego, n)).figuras, String(n)).toBe(n);
+    const muchas = (await armar(juego, 200)).figuras;
+    expect(muchas).toBeGreaterThanOrEqual(12);
+    expect(muchas).toBeLessThan(200);
+  });
+});
+
+describe("cada una en su lugar", () => {
+  it("las llamas no pasan la línea, no avanzan y no se tocan", async () => {
+    const { lugarDeSalida, reposo, ANCHO_LLAMA, CARRIL, FILA, TOPE_LLAMAS, PELAJES_DE_LA_LARGADA } = await import("./carrera");
+    // El archivo de la llama trae PixiJS y la página entera: acá se lee su lista de colores del código.
+    const colores = /export const PELAJES = \[([^\]]+)\]/.exec(readFileSync(join(process.cwd(), "src/games/llamas/llama.ts"), "utf8"))?.[1] ?? "";
+    expect(PELAJES_DE_LA_LARGADA).toEqual(colores.split(",").map(Number));
+    expect(CARRIL).toBeGreaterThan(ANCHO_LLAMA * 1.4);
+    // El largo de una llama, del hocico a la cola, con el tamaño del 3D.
+    const largo = 66 * 1.45;
+    for (let n = 2; n <= TOPE_LLAMAS; n++) {
+      const ls = Array.from({ length: n }, (_, i) => lugarDeSalida(i, n));
+      for (const l of ls) expect(l.x + 40 * 1.45).toBeLessThan(0);
+      ls.forEach((a, i) => ls.slice(i + 1).forEach((b) => expect(Math.abs(a.y - b.y) >= CARRIL || Math.abs(a.x - b.x) > largo).toBe(true)));
+    }
+    expect(FILA).toBeGreaterThan(largo);
+    for (let i = 0; i < 12; i++) for (let t = 0; t < 30; t += 0.05) {
+      const r = reposo(i, t);
+      expect(r.salto).toBeGreaterThanOrEqual(0);
+      expect(r.salto).toBeLessThanOrEqual(15);
+      // Las patas quedan casi quietas: la fase apenas se mueve.
+      expect(Math.abs(r.fase + 0.45)).toBeLessThanOrEqual(0.161);
+    }
+    const l = await armar("carrera", 9);
+    const lugares = new Set<string>();
+    for (const t of HORAS) {
+      l.cuadro(t, 360, 250, ZONA);
+      lugares.add(JSON.stringify((recibido.at(-1)?.gente as { x: number; y: number }[]).map((g) => [g.x, g.y])));
+    }
+    expect(lugares.size).toBe(1);
+  });
+
+  it("los trompos bailan en su lugar, adentro del ruedo y sin tocarse", async () => {
+    const { lugarEnElRuedo, radioDelTrompo, TOPE_TROMPOS } = await import("./trompo");
+    for (let n = 2; n <= TOPE_TROMPOS; n++) {
+      const ps = Array.from({ length: n }, (_, i) => lugarEnElRuedo(i, n));
+      const r = radioDelTrompo(n);
+      for (const p of ps) expect(Math.hypot(p.x, p.y) + r).toBeLessThan(0.9);
+      ps.forEach((a, i) => ps.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(2 * r * 1.05)));
+    }
+  });
+
+  it("la argolla del sapo flota siempre arriba de la rana, y la piñata nunca llega al palo del chico", async () => {
+    const { alturaDeLaArgolla, ojoDeLaRana } = await import("./sapo");
+    const { lugarDeLaPinata, LUGAR_DEL_CHICO } = await import("./pinata");
+    for (let t = 0; t < 40; t += 0.03) {
+      // Con los ojos, la rana llega a 0,48.
+      expect(alturaDeLaArgolla(t)).toBeGreaterThan(1);
+      expect(ojoDeLaRana(t)).toBeGreaterThanOrEqual(0.149);
+      // El palo mide unos 115 por la escala del chico, desde la mano: apunta para arriba y no pasa de acá.
+      const p = lugarDeLaPinata(t);
+      expect(p.x - 78 * 1.35).toBeGreaterThan(LUGAR_DEL_CHICO + (20 + 115 * Math.cos(0.88)) * 1.25);
+      expect(Math.abs(p.x)).toBeLessThan(25);
+    }
+  });
+
+  it("quienes esperan al Guajojó tienen su lugar, y las flores se mecen sin caerse", async () => {
+    const { lugarEnElSendero } = await import("./guajojo");
+    for (let n = 2; n <= 12; n++) {
+      const ls = Array.from({ length: n }, (_, i) => lugarEnElSendero(i, n));
+      for (const l of ls) expect(Math.abs(l.x)).toBeLessThanOrEqual(0.7);
+      ls.forEach((a, i) => ls.slice(i + 1).forEach((b) => expect(a.z !== b.z || Math.abs(a.x - b.x) > 0.2, `${n}`).toBe(true)));
+    }
+    const { flor, brisa, TOPE_FLORES } = await import("./toborochi");
+    const { disposicion, geoDe, puntoDe } = await import("../pixi/toborochi-arbol");
+    for (const n of [2, 7, 14, TOPE_FLORES]) {
+      const d = disposicion(n), g = geoDe({ w: 360, h: 250, k: 0.35, top: 12, bottom: 210 }, n);
+      for (let i = 0; i < n; i++) for (let t = 0; t < 20; t += 0.5) {
+        const f = flor(g, d, i, t), p = puntoDe(g, d.lugares[i] as { u: number; v: number });
+        expect(Math.hypot(f.x - p.x, f.y - p.y)).toBeLessThanOrEqual(g.r * 0.2);
+        expect(f.y).toBeLessThan(g.suelo);
+      }
+    }
+    for (let t = 0; t < 30; t += 0.1) expect(brisa(t).fuerza).toBeLessThan(0.3);
+  });
+});
+
+describe("la cámara fija", () => {
+  it("encuadra las figuras en la zona libre, con perspectiva y todo", async () => {
+    const { encuadrar } = await import("./encuadre");
+    // Una escena de 400 por 200 vista con una cámara que acerca un poco de más.
+    const medir = (m: { zoom: number; x: number; y: number }): Zona => {
+      const k = m.zoom * (1 + 0.05 * m.zoom);
+      return { x0: 180 + (-200 - m.x) * k, y0: 125 + (-100 - m.y) * k, x1: 180 + (200 - m.x) * k, y1: 125 + (100 - m.y) * k };
+    };
+    const c = medir(encuadrar({ zoom: 1, x: 90, y: -40 }, ZONA, medir));
+    expect(c.x0).toBeGreaterThan(ZONA.x0 - 3);
+    expect(c.x1).toBeLessThan(ZONA.x1 + 3);
+    expect(c.y0).toBeGreaterThan(ZONA.y0 - 3);
+    expect(c.y1).toBeLessThan(ZONA.y1 + 3);
+    expect((c.x1 - c.x0) / (ZONA.x1 - ZONA.x0)).toBeGreaterThan(0.97);
+  });
+
+  it("cuántas figuras dibuja cada juego se sabe sin bajarlo, y es lo que después dibuja su largada", async () => {
+    const { figurasPara } = await import("./topes");
+    const { CON_LARGADA } = await import("./indice");
+    expect(CON_LARGADA).toHaveLength(JUEGOS.length);
+    for (const g of CON_LARGADA) {
+      const archivo = g === "race" ? "carrera" : (g as (typeof JUEGOS)[number]);
+      for (const n of [2, 5, 11, 12, 13, 14, 15, 39, 40, 41, 300]) expect(figurasPara(g, n), `${g} con ${n}`).toBe((await armar(archivo, n)).figuras);
+      // Con la lista vacía va gente de muestra: no es la misma escena que con esa cantidad de verdad.
+      expect(figurasPara(g, 0), g).toBe(0);
+      expect(figurasPara(g, 1), g).toBe(0);
+    }
+    expect(figurasPara("wheel", 30)).toBe(0);
+  });
+
+  it("solo los juegos con su show en 3D tienen largada: la ruleta se queda con su imagen", async () => {
+    const { CON_LARGADA, cargaDeLaLargada } = await import("./indice");
+    const { JUEGOS_CON_3D } = await import("../tres/ofrecidos");
+    for (const g of CON_LARGADA) expect(JUEGOS_CON_3D, g).toContain(g);
+    expect(cargaDeLaLargada("wheel")).toBeNull();
+    expect(cargaDeLaLargada("constructor" as never)).toBeNull();
+    expect(typeof cargaDeLaLargada("race")).toBe("function");
+  });
+});

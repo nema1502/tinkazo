@@ -1,0 +1,74 @@
+import { disposicion, geoDe, puntoDe, type Disposicion, type Geo } from "../pixi/toborochi-arbol";
+import { hash } from "../tres/ids";
+import { montaje } from "../tres/toborochi-3d";
+import { entradaVacia, type EntradaToborochi } from "../tres/toborochi-3d-mapa";
+import { cuantas, type ArmarLargada, type Zona } from "./tipos";
+
+/**
+ * La largada del Toborochi: el árbol en flor, una flor por persona, con una brisa que le lleva unos pétalos. Ninguna flor se
+ * cae: en el juego, la que cae sale del sorteo.
+ */
+
+export const TOPE_FLORES = 40;
+/** Con la lista vacía, el árbol florece igual. */
+const FLORES_SIN_LISTA = 14;
+/** Cada cuánto pasa la brisa, en segundos. */
+const BRISA_S = 7;
+
+/** La brisa a la hora `t`: por dónde va (de -0,3 a 1,3) y qué ráfaga es. Siempre suave. */
+export const brisa = (t: number): { frente: number; ola: number; fuerza: number } => ({ frente: -0.3 + 1.6 * ((t % BRISA_S) / BRISA_S), ola: Math.floor(t / BRISA_S), fuerza: 0.16 });
+
+/** Dónde está la flor `i` a la hora `t`: en su lugar de la copa, con un vaivén de menos de un quinto de su tamaño. */
+export function flor(g: Geo, d: Disposicion, i: number, t: number): { x: number; y: number; rot: number } {
+  const l = d.lugares[i]!;
+  const p = puntoDe(g, l);
+  const r = t * (1 + 0.4 * hash(i, 51)) + 6.28 * hash(i, 52);
+  return { x: p.x + Math.sin(r) * g.r * 0.14, y: p.y + Math.cos(r * 0.8) * g.r * 0.05, rot: 0.1 * Math.sin(r * 1.2) };
+}
+
+export const largada: ArmarLargada = (o) => {
+  const n = cuantas(o.personas, TOPE_FLORES, FLORES_SIN_LISTA);
+  const vista = montaje(o.caja.canvas, { tema: o.tema, auditar: false, caja: o.caja });
+  if (!vista) return null;
+  const d = disposicion(n);
+  let e: EntradaToborochi | null = null;
+  let clave = "";
+  const armar = (w: number, h: number, zona: Zona): EntradaToborochi => {
+    // El árbol se planta en la zona libre, con el suelo un poco más abajo: el pie de la carta tapa el pasto y no las flores.
+    const g = geoDe({ w, h, k: h / 720, top: zona.y0, bottom: zona.y1 + (h - zona.y1) * 0.55 }, n);
+    const nueva = entradaVacia(n, g, false);
+    nueva.cam.y = h / 2;
+    nueva.cam.x = w / 2;
+    d.lugares.forEach((l, i) => {
+      const ang = d.ramaAng[l.rama] as number, lar = d.ramaLargo[l.rama] as number;
+      const dir = { u: Math.sin(ang), v: Math.cos(ang) };
+      const tp = Math.max(0.1, Math.min(lar, l.u * dir.u + (l.v + 0.04) * dir.v));
+      const pr = puntoDe(g, { u: dir.u * tp, v: dir.v * tp - 0.04 });
+      Object.assign(nueva.flores[i]!, { escala: 1, u: l.u, v: l.v, rx: pr.x, ry: pr.y });
+    });
+    for (let r = 0; r < d.ramas; r++) {
+      const q = puntoDe(g, { u: Math.sin(d.ramaAng[r]!) * d.ramaLargo[r]!, v: Math.cos(d.ramaAng[r]!) * d.ramaLargo[r]! - 0.04 });
+      nueva.ramas.push({ x1: q.x, y1: q.y, alfa: 1 });
+    }
+    return nueva;
+  };
+  return {
+    figuras: n,
+    cuadro(t, w, h, zona) {
+      const nueva = [w, h, zona.y0, zona.y1].map(Math.round).join("|");
+      if (!e || nueva !== clave) {
+        clave = nueva;
+        e = armar(w, h, zona);
+      }
+      for (let i = 0; i < n; i++) Object.assign(e.flores[i]!, flor(e.geo, d, i, t));
+      const b = brisa(t);
+      e.viento = b.fuerza;
+      e.frente = b.frente;
+      e.olaJ = b.ola;
+      e.t = t + 10;
+      vista.frame(e);
+    },
+    cabeza: (i) => vista.pantallaDe(i),
+    soltar: () => vista.destruir(),
+  };
+};

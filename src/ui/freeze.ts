@@ -71,6 +71,7 @@ import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-te
 import { viaDe } from "./cuenta-estado";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import { marcarTocoSellar } from "./logo-a-tiempo";
+import { marcarToqueQueEspera } from "./toque-que-espera";
 import type { PaginaDelSello } from "./llave-sello";
 import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
 import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
@@ -168,6 +169,14 @@ export function elegirJuego(g: Game): void {
 export function elegirJuegoSinMas(g: Game): void {
   if (app.drawn || enShow) return;
   elegirJuego(g);
+}
+
+/**
+ * El juego elegido a mano dejó de servir para la lista: ya no cuenta, y vuelve a mandar el que pondría el sello
+ * (`queHariaElSello`). Lo llama la vitrina de juegos (#626), que lo dice en una línea.
+ */
+export function soltarElElegido(): void {
+  juegoAMano = false;
 }
 
 /** Pone el juego en el selector y en el rótulo de junto al botón, sin mirar si ya hay resultado. */
@@ -1361,15 +1370,24 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // red a la billetera, y un doble toque en ese momento sellaba dos veces la misma lista (y el segundo, al terminar,
   // soltaba el bloqueo del cambio de modo mientras el primero seguía sellando).
   if (sellandoYa) return;
-  // «Mamani, Juan» y «Mamani, Rosa» entran como una sola persona: antes de sellar, que no se deshace, se responde si lo de
-  // después de la coma es parte del nombre. La pregunta queda a la vista, debajo del cuadro.
-  if (faltaResponderLasComas()) return;
-  // Con el ingreso propio, si la tecla dice otra cosa que Sellar (Dejá tu cuenta lista, los sorteos del mes, Sumar sorteos), su
-  // toque hace eso, que es lo que la persona leyó antes de tocar. Nada nuevo aparece al sellar.
-  // Con un sello de esta lista en duda, el toque pregunta por él primero (la ruta 9): la tecla tampoco dice otra cosa.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !(currentSession() !== null && laListaQuedoSinResolver()) && (laTeclaPerdioLaLlave() || tocarLaTecla(datosDeLaTecla(), getLang() === "en" ? "en" : "es"))) return;
+  let sigue = false;
+  try {
+    // «Mamani, Juan» y «Mamani, Rosa» entran como una sola persona: antes de sellar, que no se deshace, se responde si lo de
+    // después de la coma es parte del nombre. La pregunta queda a la vista, debajo del cuadro.
+    if (faltaResponderLasComas()) return;
+    // Con el ingreso propio, si la tecla dice otra cosa que Sellar (Dejá tu cuenta lista, los sorteos del mes, Sumar sorteos), su
+    // toque hace eso, que es lo que la persona leyó antes de tocar. Nada nuevo aparece al sellar.
+    // Con un sello de esta lista en duda, el toque pregunta por él primero (la ruta 9): la tecla tampoco dice otra cosa.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !(currentSession() !== null && laListaQuedoSinResolver()) && (laTeclaPerdioLaLlave() || tocarLaTecla(datosDeLaTecla(), getLang() === "en" ? "en" : "es"))) return;
+    sigue = true;
+  } finally {
+    // Un toque que esperaba para seguir solo y no llega a sellar ya terminó: no queda en curso hasta que venza su tope.
+    if (!sigue) marcarToqueQueEspera(null);
+  }
   sellandoYa = true;
   marcarTocoSellar(true);
+  // Si este toque venía esperando para seguir solo, ya siguió: desde acá lo cubre el sello en curso.
+  marcarToqueQueEspera(null);
   // Con el ingreso propio, el ingreso sabe que empezó el momento del sorteo: no ofrece ni cambia nada hasta la lista siguiente.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarSelloEnCurso(true);
   // Empezar cualquier sello (por la cuenta, el acceso o el error): el aviso de que el paso carga o cargó ya no vale.
@@ -1653,6 +1671,8 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
   }
   let hecho = false;
   const desde = Date.now();
+  // `freeze` vuelve enseguida, pero este toque sigue en curso: hasta que termine, la vitrina de juegos no monta nada.
+  marcarToqueQueEspera(desde + 11_000);
   // Con el ingreso propio, mientras este toque espera sigue siendo el momento del sorteo: el ingreso no ofrece ni cambia nada.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(desde + 11_000);
   // `seguirSolo`: si mientras espera la persona hace otra cosa (cambia el premio, edita la lista), ese toque ya no sigue solo.
@@ -1702,6 +1722,8 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
       if (m) estado.style.display = "none";
       else estado.textContent = todaviaNo;
     }
+    // El toque que no sigue solo ya terminó. El que sigue lo suelta `freeze` al empezar.
+    if (sinResolver || (seguirSolo && movida) || (!m && !seguirSolo)) marcarToqueQueEspera(null);
     // Con el ingreso propio, el toque que no sigue solo ya no espera: la página quedó quieta. El que sigue lo suelta su sello.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !(!sinResolver && !(seguirSolo && movida) && (m || seguirSolo))) anotarToqueQueEspera(null);
     // Con lo de la llave ya bajado, el botón lo pinta ella (su Revisando, si su revisión sigue corriendo).

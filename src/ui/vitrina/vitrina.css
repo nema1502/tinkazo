@@ -1,5 +1,5 @@
 /* La vitrina de juegos (#626, src/ui/vitrina/vitrina.ts): el juego elegido en una carta, con flechas a los costados y
-   puntitos abajo. Solo se anima transform y opacity. El cambio entero dura menos de medio segundo. Los colores son los de la
+   miniaturas abajo. Solo se anima transform y opacity. El cambio entero dura menos de medio segundo. Los colores son los de la
    marca y los del tema: el texto va sobre una sombra oscura de la portada, así se lee igual en los dos temas. */
 /* Se mide por su caja (container-type) para dar a la frase los renglones que entran según el alto. Todo lo de adentro va encima
    (position: absolute), así que medirla así no le cambia el tamaño. */
@@ -93,14 +93,57 @@ body[data-show] .vitrina .vit-chispas i { animation-play-state: paused; }
   .vitrina .vit-flecha { top: min(50% - 40px, 100% - 152px); }
 }
 
-/* Los puntitos: dicen en cuál se está y se pueden tocar. Cada uno es un blanco de 44 px. */
-.vitrina .vit-puntos { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; }
-.vitrina .vit-punto { position: relative; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
-.vitrina .vit-punto::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; opacity: 0.55; transition: transform 160ms ease-out, opacity 160ms ease-out; }
-.vitrina .vit-punto.on::after { opacity: 1; transform: scale(1.5); }
-.vitrina .vit-punto.apagado::after { opacity: 0.2; transform: scale(0.7); }
+/* El juego en 3D, en vivo (en-vivo.ts): encima de la imagen y debajo de la sombra, del nombre y de las flechas. Aparece con un
+   fundido cuando ya dibujó. No se toca: deslizar y tocar siguen siendo de la carta. */
+.vitrina .vit-vivo { position: absolute; inset: 0; opacity: 0; transition: opacity 420ms ease-out; pointer-events: none; }
+.vitrina .vit-vivo.listo { opacity: 1; }
+.vitrina .vit-vivo canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Los nombres de la gente, arriba de cada figura: toda la lista o nadie (nombres-en-la-carta.ts tiene las mismas medidas). */
+.vitrina .vit-nombres span { position: absolute; transform: translate(-50%, -100%); height: 22px; padding: 0 6px; border-radius: 6px; background: rgba(12, 8, 20, 0.82); color: #fff; font-size: 16px; font-weight: 800; line-height: 22px; white-space: nowrap; }
+/* El aviso va arriba, donde caen los nombres de atrás: mientras se lee no se ve ninguno, y después vuelven todos. */
+.vitrina .vit-nombres { transition: opacity 180ms ease-out; }
+.vitrina.vit-avisando .vit-nombres { opacity: 0; }
+/* Con el juego vivo, la frase de cómo se gana se lee unos segundos y después se corre para que la escena se vea entera: la sombra
+   y el nombre bajan. Vuelve al pasar por encima o con el teclado en la caja o en cualquiera de sus botones, y el lector la lee
+   siempre. */
+.vitrina .vit-carta::after, .vitrina .vit-frase { transition: opacity 260ms ease-out; }
+.vitrina .vit-carta::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 260ms ease-out; background: linear-gradient(to top, rgba(12, 8, 20, 0.9) 0, rgba(12, 8, 20, 0.72) 50px, rgba(12, 8, 20, 0) 118px); }
+.vitrina.vit-viva .vit-actual::before { opacity: 1; }
+.vitrina.vit-viva .vit-actual :is(.vit-nombre, .vit-frase) { animation: none; }
+.vitrina.vit-viva .vit-actual .vit-nombre { transition: transform 260ms ease-out; }
+.vitrina.vit-despejada:not(:hover, :focus-visible, :has(:focus-visible)) .vit-actual::after { opacity: 0; }
+.vitrina.vit-despejada:not(:hover, :focus-visible, :has(:focus-visible)) .vit-actual .vit-frase { opacity: 0; }
+.vitrina.vit-despejada:not(:hover, :focus-visible, :has(:focus-visible)) .vit-actual .vit-nombre { transform: translateY(var(--vit-baja, 0px)); }
+.vitrina.vit-viva .vit-chispas { display: none; }
+.vitrina.vit-viva .vit-marco img { animation-play-state: paused; }
+
+/* Las miniaturas: una por juego, con su imagen, y al final Sorprendeme. Dicen en cuál se está y llevan a cualquiera de un toque.
+   Cada una es un blanco de 44 px con el dibujo adentro, que no se achica: en una carta angosta la fila se corre con el dedo o con las
+   flechas del teclado, y la que queda cortada al final dice que hay más. El aire de arriba es para la estrella. */
+.vitrina .vit-puntos { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; padding-top: 4px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.vitrina .vit-puntos::-webkit-scrollbar { display: none; }
+/* Al medio cuando entran todas. Centrada con justify-content, la primera quedaría fuera de alcance al correrse. */
+.vitrina .vit-puntos > :first-child { margin-left: auto; }
+.vitrina .vit-puntos > :last-child { margin-right: auto; }
+.vitrina :is(.vit-punto, .vit-sorpresa) { position: relative; flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 3px; border: 0; background: none; cursor: pointer; }
+.vitrina .vit-punto img { width: 100%; height: 100%; object-fit: cover; border-radius: 9px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55); pointer-events: none; }
+.vitrina .vit-punto.on img { box-shadow: 0 0 0 3px #fff; }
+.vitrina .vit-punto.on::before { content: ""; position: absolute; left: 50%; bottom: -1px; width: 16px; height: 4px; margin-left: -8px; border-radius: 2px; background: #fff; }
 .vitrina .vit-punto.apagado { cursor: default; }
-.vitrina .vit-punto:focus-visible { outline: 3px solid var(--yellow); outline-offset: -6px; }
+.vitrina .vit-punto.apagado img { filter: grayscale(1); opacity: 0.4; }
+/* La estrella de los recomendados, en la esquina de su miniatura. */
+.vitrina .vit-punto.recomendado::after { content: ""; position: absolute; right: -1px; top: -3px; width: 17px; height: 17px; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2.6l2.9 5.9 6.5 1-4.7 4.5 1.1 6.4-5.8-3-5.8 3 1.1-6.4L2.6 9.5l6.5-1z' fill='white' stroke='%23191919' stroke-width='2.6' stroke-linejoin='round'/></svg>") center / contain no-repeat; pointer-events: none; }
+.vitrina .vit-sorpresa::before { content: ""; position: absolute; inset: 3px; border-radius: 9px; background: rgba(12, 8, 20, 0.72); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55); }
+.vitrina .vit-sorpresa::after { content: ""; position: absolute; inset: 11px; background: #fff; -webkit-mask: var(--vit-mezclar) center / contain no-repeat; mask: var(--vit-mezclar) center / contain no-repeat; }
+.vitrina { --vit-mezclar: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.7 0 2.9-1.2 4-2.8M13.5 9.8C14.6 8.2 15.8 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3'/></svg>"); }
+.vitrina .vit-sorpresa[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+/* El foco va adentro del botón, que está contra el borde de la carta, y amarillo: la tinta de la ficha no se ve sobre la sombra. El
+   selector lleva el id para ganarle a la regla de los botones de la ficha (ficha.css). */
+.vitrina :is(.vit-punto, .vit-sorpresa):focus-visible,
+body[data-vista="app"] main #sec-participants .vitrina :is(.vit-punto, .vit-sorpresa):focus-visible { outline: 3px solid var(--yellow); outline-offset: -3px; box-shadow: 0 0 0 2px rgba(12, 8, 20, 0.9); }
+/* Lo que dice la vitrina: arriba, entre las flechas y el borde, sobre su propio fondo. */
+.vitrina .vit-aviso { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 4; margin: 0; padding: 7px 10px; border-radius: 10px; background: rgba(12, 8, 20, 0.88); color: #fff; font-size: 15px; font-weight: 700; line-height: 1.25; text-align: center; opacity: 0; transform: translateY(-6px); transition: opacity 180ms ease-out, transform 180ms ease-out; pointer-events: none; }
+.vitrina .vit-aviso.se-ve { opacity: 1; transform: none; }
 
 @keyframes vit-respira { from { transform: scale(1); } to { transform: scale(1.06); } }
 @keyframes vit-brillo { from { opacity: 1; transform: translateX(-120%); } to { opacity: 1; transform: translateX(120%); } }
@@ -130,5 +173,8 @@ body[data-show] .vitrina .vit-chispas i { animation-play-state: paused; }
   .vitrina .vit-entra[data-dir] { animation: vit-aparece-suave 160ms ease-out both; }
   .vitrina .vit-sale[data-dir] { animation: vit-se-va-suave 160ms ease-out both; }
   .vitrina .vit-flecha:active { transform: none; }
-  .vitrina .vit-punto::after { transition: opacity 160ms ease-out; }
+  .vitrina .vit-vivo, .vitrina .vit-aviso { transition: none; }
+  .vitrina .vit-nombres { transition: none; }
+  .vitrina .vit-carta::before, .vitrina .vit-carta::after, .vitrina .vit-frase, .vitrina.vit-viva .vit-actual .vit-nombre { transition: none; }
+  .vitrina .vit-aviso { transform: none; }
 }
