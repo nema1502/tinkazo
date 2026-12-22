@@ -20,10 +20,13 @@
  * - De control: el sorteo #165 del contrato de testnet (la lista de ejemplo,
  *   sellado y sorteado el 4 de octubre de 2026 por la QA de flujo), que tiene que
  *   seguir en verde, y uno sin anclar, que tiene que seguir en amarillo.
+ * - Un evento con varios sorteos (docs/recibo-v3.md): el de la noche que se jugó en la red de prueba, que tiene que
+ *   dar bien, y el mismo con una sola cosa cambiada por vez. Cada cambio tiene que dar rojo por su motivo, y sin
+ *   nombrar a ningún ganador. Con la red cortada, amarillo y tampoco nombra a nadie.
  *
  * Testnet se borra entera cada tanto: después de un reinicio el #165 ya
  * no se puede leer y su caso pasa a "no está en la cadena". Cuando eso pase
- * hay que cambiarlo por un sorteo del contrato nuevo.
+ * hay que cambiarlo por un sorteo del contrato nuevo. El evento, igual: se juega otro con `scripts/noche-v3.mjs`.
  *
  * Uso:
  *   pnpm build && pnpm preview &
@@ -31,7 +34,10 @@
  *   node scripts/check-verificacion.mjs --solo V1,E2   # algunos casos
  */
 
+import { readFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 import { launch, sleep } from "./lib/browser.mjs";
+import { CALLADOS, CAMBIOS } from "./lib/noche-v3/recibo.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -108,6 +114,29 @@ const GANA_LIBRE = ["Ana Vargas"];
 
 const evento = (titulo, sorteos) => frag({ v: 1, kind: "evento", titulo, sorteos });
 
+/* ------------------------------------------------ un evento con varios sorteos */
+
+/** El recibo de la noche jugada en la red de prueba, con sus tres sorteos y cinco premios. */
+const NOCHE = JSON.parse(readFileSync(new URL("./lib/noche-v3/recibo-de-una-noche.json", import.meta.url), "utf8")).enlace;
+const RECIBO = JSON.parse(inflateRawSync(Buffer.from(NOCHE.slice(1), "base64url")).toString("utf8"));
+const eventoCon = (cambiar) => {
+  const r = structuredClone(RECIBO);
+  cambiar(r);
+  return `/verificar.html#${frag(r)}`;
+};
+/** Los titulares que admite un evento bueno mientras la red recuerde otro con la misma lista: la noche de prueba se jugó más de una vez. */
+const REPETIDA = /esta lista se usó en otro evento|this list was used in another event/;
+const LA_RED = ["*soroban-testnet.stellar.org*", "*rpc.ankr.com*", "*horizon-testnet.stellar.org*"];
+const PREMIOS = RECIBO.batches.reduce((n, b) => n + b.labels.length, 0);
+const DEL_EVENTO = [
+  { que: "la noche de la red de prueba", url: `/verificar.html#${NOCHE}`, espera: "ok", ganadores: PREMIOS },
+  { que: "la misma con solo los hashes: los sobres salen del historial", url: eventoCon((r) => [r.open, r.close, ...r.batches.map((b) => b.seal)].forEach((t) => t && (delete t.envelope, delete t.result))), espera: "ok", ganadores: PREMIOS },
+  { que: "la misma sin el final: lo encuentra en la red", url: eventoCon(CALLADOS["el cierre borrado"].cambiar), espera: "ok", ganadores: PREMIOS },
+  { que: "la misma con la red cortada", url: `/verificar.html#${NOCHE}`, bloquear: LA_RED, espera: "partial", ganadores: 0 },
+  { que: "un contrato ajeno", url: eventoCon((r) => (r.contract = CONTRATO_AJENO)), espera: "bad", ganadores: 0, motivo: "contrato-ajeno" },
+  ...Object.entries({ ...CAMBIOS, "una tanda menos": CALLADOS["una tanda menos"] }).map(([que, { cambiar, dice }]) => ({ que: `cambiar ${que}`, url: eventoCon(cambiar), espera: "bad", ganadores: 0, motivo: dice })),
+].map((c, i) => ({ id: `T${i + 1}`, ...c, que: `varios sorteos: ${c.que}` }));
+
 const CASOS = [
   {
     id: "V1",
@@ -120,6 +149,8 @@ const CASOS = [
     que: "verificar: el #165 de testnet, de verdad",
     url: `/verificar.html#${frag(LEGITIMO)}`,
     espera: "ok",
+    // El comprobante de un sorteo no baja lo de un evento con varios.
+    sinArchivo: "verify-v3",
   },
   {
     id: "V3",
@@ -137,7 +168,8 @@ const CASOS = [
     id: "V5",
     que: "verificar: una lista inventada con el número de un sorteo de verdad y la cadena cortada (sin tarjeta de ganador)",
     url: `/verificar.html#${frag({ ...FALSO, contract: CONTRATO_TESTNET, id: "165" })}`,
-    bloquear: ["*soroban-testnet.stellar.org*"],
+    // Los dos servidores: con uno solo cortado, la página lee del otro.
+    bloquear: ["*soroban-testnet.stellar.org*", "*rpc.ankr.com*"],
     espera: "working",
     sinTarjeta: true,
   },
@@ -185,6 +217,7 @@ const CASOS = [
     espera: "bad",
     titularNoEs: TITULO_TRAMPA,
   },
+  ...DEL_EVENTO,
 ];
 
 /** El veredicto de la página, cuando terminó de revisar: su clase y el titular. */
@@ -197,7 +230,7 @@ async function veredicto(cdp, pagina) {
   // daba por terminado lo que todavía no había empezado.
   const listo =
     pagina === "verificar"
-      ? `(() => { const t = document.getElementById("${titulo}")?.textContent ?? ""; return t && !/^(Revisando el sorteo|Checking the draw)$/.test(t.trim()); })()`
+      ? `(() => { const t = document.getElementById("${titulo}")?.textContent ?? ""; return t && document.body.dataset.evento !== "mirando" && !/^(Revisando el (sorteo|evento)|Checking the (draw|event))$/.test(t.trim()); })()`
       : `/\\b(ok|partial|bad)\\b/.test(document.getElementById("${caja}")?.className ?? "")`;
   const r = await cdp.waitFor(listo, 60_000);
   // Un respiro: lo que llega después (los otros sellos) no cambia el veredicto, pero que se asiente.
@@ -224,10 +257,19 @@ try {
     const pagina = c.url.startsWith("/verificar") ? "verificar" : "evento";
     const v = await veredicto(cdp, pagina);
     const problemas = [];
-    if (v.estado !== c.espera) problemas.push(`dio ${v.estado}, se esperaba ${c.espera}`);
+    const repetida = c.ganadores > 0 && v.estado === "partial" && REPETIDA.test(v.texto);
+    if (v.estado !== c.espera && !repetida) problemas.push(`dio ${v.estado}, se esperaba ${c.espera}`);
     // Nunca una tarjeta de ganador (que se comparte sola) en lo que no se pudo atestiguar.
     if (c.sinTarjeta && (await cdp.eval(`getComputedStyle(document.getElementById("sec-result")).display !== "none"`))) {
       problemas.push("muestra la tarjeta del ganador");
+    }
+    if (c.ganadores !== undefined) {
+      const nombra = await cdp.eval(`document.querySelectorAll("#ev3 .ev3-quien").length`);
+      if (nombra !== c.ganadores) problemas.push(`nombra a ${nombra} y tenían que ser ${c.ganadores}`);
+    }
+    if (c.motivo && !(await cdp.eval(`document.getElementById("ev3-mas")?.textContent ?? ""`)).includes(c.motivo)) problemas.push(`el motivo no es ${c.motivo}`);
+    if (c.sinArchivo && (await cdp.eval(`performance.getEntriesByType("resource").some((r) => r.name.includes("${c.sinArchivo}"))`))) {
+      problemas.push(`bajó ${c.sinArchivo}`);
     }
     if (c.titularNoEs && (await cdp.eval(`document.querySelector("h1")?.textContent ?? ""`)).includes(c.titularNoEs)) {
       problemas.push("el título del enlace es el titular de la página");

@@ -10,6 +10,7 @@ Registro de cada despliegue. La dirección vigente por red también vive en `src
 | 2026-09-16 | testnet | `CD2SSHBU37BSPCLNB2XMOGRL3CLUAURIJAJSG2CZVFZRDTURSIDARENH` | `c9f3227ffb92ef04…` (11 688 bytes) | `fd558ce` | `GD6P7XJV…R526` | Reemplazado el 25 de octubre (sus entradas duraban 120 días). Sigue en `anteriores` con `ultimoId` 936 y `ultimoLedger` 5381472 (la transacción `b5075505…`, cerrada el 25 de octubre de 2026 a las 12:22:27 UTC; `next_id` del contrato: 937). Sorteo real `id=1`, ronda 32255926, ganadores `[11, 16, 0]` sobre la lista de `docs/vectors.json` |
 | 2026-09-16 | testnet | `CDVAI2RK6DCBP4VVMW5LP7VQ4QH7O2E5WHQQSRNVF367BDIORYDJ3LDJ` | `6008a5e42ca06079…` | `8c98866` | `GD6P7XJV…R526` | Reemplazado el mismo día: `seal`/`draw` extendían el TTL del código y el primer `seal` cobró 15,27 XLM. Sigue en `anteriores` de `deployments.json` con `ultimoId` 1 y `ultimoLedger` 4709441 (tiene un sorteo, el `id=1`, la transacción `2d6b998c…`; `next_id` del contrato: 2) |
 | 2026-11-11 | mainnet | `CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K` | `555c5a3810e284f4ae5c8b973ea9f1ed4dbda96bce4507865875acd1b6aa03c3` | 641e083 | `GA354A…VTQQ` | 11737 bytes |
+| 2026-12-22 | testnet | `CAYUHUWWY7XWHGFPRL7767YN44DBK2YGQFCMRZZZ3TR3YZMYMA5QFZDW` | `ecc47b4ace4ccba33fdfc103802e8a81110345ec8726186cf144fce103aa1e99` | 1fd8d5d | `GD6P7X…R526` | **Contrato v3**, la primera sala es la 100.001. 35559 bytes. Lo creó la transacción `f785e8c12e8c01f338ab54596640f00812f83bc4a1b2d8c62d7b00692a402782`, en el bloque 6.388.353 |
 
 Transacciones del despliegue del 16 de septiembre (`CD2SSHBU…`, testnet, explorables en [stellar.expert](https://stellar.expert/explorer/testnet)):
 
@@ -211,11 +212,11 @@ git add scripts/vigilar-red.base.json && git commit            # paso 4
 **Latido.** Si el detector mismo calla (el cron se saltea o GitHub desactiva el workflow) no llega ningún correo: por eso el último paso de `vigilar-red.yml` hace `curl` a la dirección del secreto `HEALTHCHECK_URL`, también cuando la corrida falla; sin el secreto no hace nada.
 En healthchecks.io el chequeo va con período de 30 minutos y gracia de 90, para que mande un correo si pasan 2 horas sin latido; el secreto se carga con `gh secret set HEALTHCHECK_URL --repo nema1502/tinkazo` (el chequeo lo crea quien dirige el proyecto).
 
-## El contrato v3, medido y sin desplegar
+## El contrato v3, medido
 
-`contracts/raffle-v3` (`tinkazo-raffle-v3`, protocolo `tinkazo-v3`) sigue [protocolo-v3.md](protocolo-v3.md): eventos con tandas a pedido, la lista que solo crece, quienes ganaron afuera, suplentes, cierre y un azar propio en cada sorteo. Convive con el contrato v2, que no cambia. **Todavía no hay uno oficial en ninguna red**: subirlo a la red de prueba es el paso siguiente (#730).
+`contracts/raffle-v3` (`tinkazo-raffle-v3`, protocolo `tinkazo-v3`) sigue [protocolo-v3.md](protocolo-v3.md): eventos con tandas a pedido, la lista que solo crece, quienes ganaron afuera, suplentes, cierre y un azar propio en cada sorteo. Convive con el contrato v2, que no cambia. **Desde el 22 de diciembre de 2026 está en la red de prueba**, `CAYUHUWWY7XWHGFPRL7767YN44DBK2YGQFCMRZZZ3TR3YZMYMA5QFZDW`, con una noche entera jugada ([La noche en la red de prueba](#la-noche-en-la-red-de-prueba)). En la red principal todavía no hay ninguno, y ninguna pantalla del sitio lo usa: los sorteos de Prueba siguen en el v2.
 
-**El de ensayo.** El 21 de diciembre de 2026 se subió a la red de prueba uno con un código anterior al final, para probar la aplicación: `CA6XX3CDLAF7TISSTQ3CKKEE3RIPI46XOH7UJIZFWCRC5RHVNR56Y3GB`, con el sha256 `865953740ec6c19c91d4d4cda6209528697500e4e2e706e819045f2bd6f58866`. **No es oficial:** no está en la tabla de arriba ni en la de la especificación (§13.1), y nada de lo que se selló en él se comprueba como si lo fuera. En `src/stellar/deployments.json` lleva `"ensayo": true`, y con esa marca la aplicación lo usa solo si la página está en localhost: en el sitio es como si esa red no tuviera un v3. El guion lo saca de la lista cuando registra el de verdad.
+**El de ensayo, que ya no se usa.** El 21 de diciembre de 2026 se subió a la red de prueba uno con un código anterior al final, para probar la aplicación: `CA6XX3CDLAF7TISSTQ3CKKEE3RIPI46XOH7UJIZFWCRC5RHVNR56Y3GB`, con el sha256 `865953740ec6c19c91d4d4cda6209528697500e4e2e706e819045f2bd6f58866`. **No es oficial:** no está en la tabla de arriba ni en la de la especificación (§13.1), y nada de lo que se selló en él se comprueba como si lo fuera. En `src/stellar/deployments.json` llevaba `"ensayo": true`, y con esa marca la aplicación lo usaba solo con la página en localhost. Salió de la lista cuando el guion registró el de verdad.
 
 **El kit.** El v3 se compila con soroban-sdk 30.1.0 y stellar-cli 30.1.0, los del protocolo 30 que corre la red principal desde el 23 de noviembre de 2026 (la documentación de Stellar pide Rust 1.91 o más, y el repositorio fija 1.98.1). Va en su propio espacio de trabajo, con su `Cargo.lock`: el de la raíz sigue con el kit 27 del contrato v2, que da el mismo `.wasm` que antes. Con el kit 30 el `.wasm` solo se arma con `stellar contract build` del CLI 30 o más nuevo: un `cargo build` para `wasm32v1-none` se frena en el kit. Ese `.wasm`, optimizado por el CLI, pesa 35.510 bytes (sha256 `25cd531c8d20533a738fa06a038496f91961cdeb55ad3b6291ff4a828d528687`, armado en Linux con el CLI 30.1.0, igual en dos máquinas aparte). **La huella que se despliega es otra, la del release:** `release.yml` lo arma con `--meta source_repo=github:nema1502/tinkazo`, que va adentro del `.wasm` y es lo que deja encontrar su atestación. Con esa opción son 35.559 bytes y el sha256 es `ecc47b4ace4ccba33fdfc103802e8a81110345ec8726186cf144fce103aa1e99`, también igual en las dos. Es la única que el guion acepta, está escrita en `scripts/lib/huella-v3.mjs`, y la CI la vuelve a sacar en cada pedido (`node scripts/comprobar-v3.mjs`). Cambia con cualquier cambio del código, también de los comentarios de tres barras de un tipo o de una función, que van adentro de la interfaz, y con la versión del kit, del CLI o de Rust. La CI lo arma en cada pedido, frena si pasa del tope de código de la red (131.072 bytes) y corre todas las pruebas del v3 con él.
 
@@ -300,7 +301,7 @@ Los 28 que no cambian nada: 8 dan vuelta dos pasos que dan el mismo error o que 
 
 **El `.wasm` se arma igual.** El 21 de diciembre de 2026, dos corridas en máquinas distintas, una de ellas con las dependencias bajadas de cero y en otra carpeta, dieron el mismo sha256. Hacen falta las mismas versiones, Rust 1.98.1 y stellar-cli 30.1.0, porque el CLI escribe las dos adentro del archivo.
 
-**El release.** `release.yml`, que corre solo con un tag, lleva además un trabajo aparte para el v3: lo arma con stellar-cli 30.1.0, corre sus pruebas con ese `.wasm`, lo firma con una atestación de GitHub y lo publica en su propio release (`<tag>_tinkazo-raffle-v3_cli30.1.0`) junto con su sha256. Antes frena si la etiqueta no es la de una versión (`vN.N.N`), si su commit no está en `main` o si no salió el archivo que está escrito en el repositorio. Después, `comprobar-v3` lo baja, comprueba su firma, lo rearma en otra máquina y otra carpeta, y compara las tres huellas. No toca lo del v2. Todavía no corrió nunca: falta el primer tag después de este cambio. El v3 no pasa por el workflow de StellarExpert, que hoy fija la 28.1.0 y no puede armar el kit 30, así que mientras no la suban StellarExpert no lo va a mostrar con su código. La atestación se comprueba igual:
+**El release.** `release.yml`, que corre solo con un tag, lleva además un trabajo aparte para el v3: lo arma con stellar-cli 30.1.0, corre sus pruebas con ese `.wasm`, lo firma con una atestación de GitHub y lo publica en su propio release (`<tag>_tinkazo-raffle-v3_cli30.1.0`) junto con su sha256. Antes frena si la etiqueta no es la de una versión (`vN.N.N`), si su commit no está en `main` o si no salió el archivo que está escrito en el repositorio. Después, `comprobar-v3` lo baja, comprueba su firma, lo rearma en otra máquina y otra carpeta, y compara las tres huellas. No toca lo del v2. Corrió con el tag `v0.3.0`, y ese es el archivo que está en la red de prueba. El v3 no pasa por el workflow de StellarExpert, que hoy fija la 28.1.0 y no puede armar el kit 30, así que mientras no la suban StellarExpert no lo va a mostrar con su código. La atestación se comprueba igual:
 
 ```bash
 gh attestation verify tinkazo-raffle-v3.wasm --repo nema1502/tinkazo
@@ -433,7 +434,7 @@ stellar contract info build --id <C del v3> --rpc-url https://soroban-testnet.st
   --network-passphrase "Test SDF Network ; September 2015"  # el commit y la corrida que lo armaron
 ```
 
-Y se prueba una noche entera en la red de prueba (abrir, sortear varias tandas y cerrar) antes de pasar a la principal.
+Y se juega una noche entera con `node scripts/noche-v3.mjs`, que tiene que dar verde antes de pasar a la principal ([La noche en la red de prueba](#la-noche-en-la-red-de-prueba)).
 
 ### 3. La red principal
 
@@ -480,6 +481,50 @@ Mientras trabaja, el guion deja una marca en `.despliegue/<red>-v3.en-curso` (ig
 Al terminar cada noche se leen de la red los avisos y los sobres, y se rehace todo con la referencia y con `scripts/rehacer-v3.mjs`. El resumen de la corrida trae las tablas, y cada parte deja un archivo con los números de cada transacción.
 
 **Qué no prueba:** el alquiler de la red principal (la tarifa depende de qué tan lleno está el estado, y acá está vacío: se comparan las instrucciones, las entradas y los bytes), la congestión, varios validadores, los servidores públicos ni las billeteras. Para cambiar la hora y saltar bloques se usan dos cosas que una red pública no tiene, y para sacar la marca del estado en minutos se acorta la vida de las entradas en esa red sola. No reemplaza el paso de la red de prueba, que el guion exige para la principal.
+
+### La noche en la red de prueba
+
+`scripts/noche-v3.mjs` juega una noche entera en la red de prueba pública, contra el contrato de `src/stellar/deployments.json`, con ocho cuentas nuevas y los números de drand de verdad. Las llamadas las arma, las manda y las espera la misma aplicación (`src/evento-v3`), por los servidores públicos. Tarda unos cuatro minutos.
+
+```bash
+node scripts/noche-v3.mjs --salida noche     # el resumen, los números y el recibo, en esa carpeta
+```
+
+La red no se elige: si el RPC o el historial contestan que son de otra, o el contrato corre otro código, para antes de crear una cuenta. Las llaves viven solo en la memoria de la corrida, y con `--guardar` van a una carpeta que tiene que estar afuera de cualquier repositorio.
+
+**La del 22 de diciembre de 2026**, la sala 100.008, del evento `5ef91a77e81717c5a4dfb89842043d7379d929441914bbcf870a3ffcb7409286`. Abrió con 60 personas, y se sumaron 8 y después 4. En la tanda 1 quien salió no estaba, y el premio pasó a su suplente. La 2 fue de tres premios, con una línea retirada. La 3, del premio mayor, la selló el otro aparato de quien organiza. Los costos van en XLM, y al lado está lo que cobró la red propia por el mismo paso, con los mismos 7 días de cola:
+
+| Paso | Costó | De eso, renta | Red propia | Instrucciones | Bytes escritos | Entradas | Del toque a saberlo | Transacción |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Abrir con la tanda 1 | 0,0617 | 0,0603 | 0,0146 | 2.961.835 | 1.368 | 5 | 7,2 s | [`96c4616b…`](https://stellar.expert/explorer/testnet/tx/96c4616b5b5a98edc67166e72340a7cf2fb0ab86f5cd41688286ff1b6ac42b87) |
+| Grabar la tanda 1 | 0,0043 | 0,0030 | 0,0020 | 28.025.931 | 456 | 4 | 5,8 s | [`73251190…`](https://stellar.expert/explorer/testnet/tx/732511901ee702c694e5781c09a6db288b95f7065d48da8de86d016c02ce9ddb) |
+| Sellar la tanda 2 | 0,0213 | 0,0202 | 0,0054 | 2.882.355 | 1.232 | 5 | 5,4 s | [`f0be8758…`](https://stellar.expert/explorer/testnet/tx/f0be8758cbc56309e82fb516b62679d9d9a3683db31f1b4cc76c682fee46adde) |
+| Sellar la tanda 3, que graba la 2 | 0,0265 | 0,0243 | sin medir igual | 30.327.674 | 1.724 | 6 | 7,0 s | [`370994f6…`](https://stellar.expert/explorer/testnet/tx/370994f6f8a884ca9a34bee50ff0efeb2e6a77fc440aff60ab572a865251864e) |
+| Grabar la tanda 3, con una cuenta cualquiera | 0,0039 | 0,0026 | 0,0019 | 28.012.348 | 448 | 4 | 10,0 s | [`34dedd94…`](https://stellar.expert/explorer/testnet/tx/34dedd9413582e07ce3e549ded0ad255f88f7145eaae1eebc73d265421608108) |
+| Cerrar | 0,0005 | 0 | 0,0005 | 773.659 | 848 | 3 | 5,3 s | [`20584be7…`](https://stellar.expert/explorer/testnet/tx/20584be7c049578f31caa1cbe4d70f496994b5c0df942afe6c6c09c79d368938) |
+
+La noche entera costó 0,1182 XLM de prueba, sin contar lo que se mandó para que falle. **Lo que no es renta da lo mismo que en la red propia:** las instrucciones, los bytes y las entradas. La renta salió unas 4,6 veces más cara al abrir, porque ese día el estado de la red de prueba estaba en 7.250 de 9.000 MB, y la tarifa sube con lo llena que está.
+
+**En la red principal la tarifa está en su piso** (1.670 de 3.000 MB esa misma hora), como en la red propia. Lo que cobró la red propia da la misma cuenta que la hecha a mano más arriba: abrir y grabar, 0,0166 contra 0,016 XLM, y cada tanda que sigue, cerca de 0,0075 contra 0,007. Una noche como esta saldría unos 0,03 XLM. Es una estimación: en la red principal todavía no se jugó ninguna.
+
+**Lo que tiene que fallar.** Cada cosa se simuló y además se mandó. Entró en un bloque, falló con su error, y lo que la red guarda del evento quedó igual byte por byte, también hasta cuándo vive:
+
+| Qué | Error | Transacción |
+|---|---|---|
+| Grabar antes de que nazca el número | `RoundNotReady` | [`77756b5c…`](https://stellar.expert/explorer/testnet/tx/77756b5c8501f655e99cf594ab68b034fb232712b38837a053638411673e1f57) |
+| Grabar con la firma de otra ronda | `InvalidSignature` | [`0fd0580c…`](https://stellar.expert/explorer/testnet/tx/0fd0580c1ac4fc5175df5673bbeaf75994e5acfc6a94e535e8dc242930035a78) |
+| Grabar con un bit de la firma cambiado | `InvalidSignature` | [`0b62b3f2…`](https://stellar.expert/explorer/testnet/tx/0b62b3f2c8554ec8e09f3ae81b2308bc7c7dec1136060f4f7fcb1bfe021ccb6d) |
+| Sellar y cerrar con una cuenta que no es del evento | `NotOperator` | [`32156f5a…`](https://stellar.expert/explorer/testnet/tx/32156f5a2eb1f9da9e88558a7752483eda289a7afa43264b827948b439583a3a) y [`c654a8ab…`](https://stellar.expert/explorer/testnet/tx/c654a8ab45ef86c70b652ec503abfc04c04cc86148d2990b3fa857bb62030522) |
+| Sellar otra vez la misma tanda | `WrongBatch` | [`3f031370…`](https://stellar.expert/explorer/testnet/tx/3f03137092df359a2804974580e249aaa753f75ca5470292d746eb051357f382) |
+| Sellar y cerrar después del cierre | `EventClosed` | [`2483b846…`](https://stellar.expert/explorer/testnet/tx/2483b8460220f40b2e441e6815e5c700ce832aa02ee75e19888c119b57457091) y [`d76f1038…`](https://stellar.expert/explorer/testnet/tx/d76f10385ff4470251d515b98b24305211541b82a7bc22fc2cd58efa7cbabd3a) |
+
+Pedido a la aplicación, lo mismo se frena solo y no sale ninguna transacción: con una cuenta ajena, desde un aparato que no vio la tanda 2 y desde uno que no vio el cierre.
+
+**La clave durable.** Otro evento se abrió con ella ([`5ee6e6b6…`](https://stellar.expert/explorer/testnet/tx/5ee6e6b6db1860536bf514845c0420703c5ecb259512a16dc08af1c5a060cf33)), se grabó y se cerró ([`ee49a39e…`](https://stellar.expert/explorer/testnet/tx/ee49a39e64b0062ef8445e787fddd373339255de91647a8f166826a38753deb9)), y abrirlo otra vez da `EventExists` ([`5ca4f86b…`](https://stellar.expert/explorer/testnet/tx/5ca4f86b09f93c28fe5f8606601592d9830c47a5643831763803935f1401f77f)).
+
+**El recibo** se armó con lo que contestó la red, pasó por un enlace y dio verde. Con una cosa cambiada por vez (un nombre, el orden de la lista, una sal, una etiqueta, la firma, un sobre, la sala, la clave, una tanda menos y el cierre borrado, entre otras) dio rojo las once veces, cada una por su motivo. Ese recibo quedó en `scripts/lib/noche-v3/recibo-de-una-noche.json`, y una prueba lo revisa en cada cambio, sin la red.
+
+Al terminar, el evento se rehace desde la red con la referencia y con `scripts/rehacer-v3.mjs`, como en la red propia. **Qué no prueba:** una sala con mucha gente a la vez, la aplicación en un navegador ni las billeteras.
 
 ## Verificar la compilación
 

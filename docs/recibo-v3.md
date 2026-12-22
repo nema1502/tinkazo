@@ -2,7 +2,7 @@
 
 Es lo que hace falta para comprobar un evento del contrato v3 años después, sin preguntarle nada a Tinkazo. La especificación manda: qué tiene que llevar está en [protocolo-v3.md](protocolo-v3.md), §13.1, y cómo se comprueba, en §13.2. Acá está cómo se escribe, qué contesta quien lo comprueba y cuánto pesa.
 
-El código está en `src/recibo-v3`. No usa la red ni ninguna pantalla: recibe el recibo y lo que se pudo mirar afuera, y devuelve un resultado. Todavía no lo usa ninguna página, porque no hay un contrato v3 oficial en ninguna red.
+El código está en `src/recibo-v3`. No usa la red ni ninguna pantalla: recibe el recibo y lo que se pudo mirar afuera, y devuelve un resultado. Lo usa la página que comprueba ([más abajo](#la-página-que-comprueba)). Desde el 22 de diciembre de 2026 hay un contrato v3 oficial en la red de prueba, y el recibo de una noche jugada en él da verde: está en `scripts/lib/noche-v3/recibo-de-una-noche.json`, y cómo se armó, en [deployments.md](deployments.md#la-noche-en-la-red-de-prueba).
 
 ## Cómo se escribe
 
@@ -134,6 +134,22 @@ El paso 11 pasa de las líneas a los nombres y no puede fallar. Qué quiere deci
 
 **Dos premios de la misma persona en la última tanda** no son rojo. Se queda con el primero y el otro pasa al suplente. Si el evento está cerrado se lee `ya-tenia-otro`, y si sigue abierto, `falta-anotar`.
 
+## La página que comprueba
+
+`verificar.html` reconoce el recibo por `v: 3`, sin mirar ninguna bandera, y recién ahí baja `src/verify-v3.ts`. El comprobante de un sorteo de la v2 no baja nada de esto. En la página, un sorteo es una tanda.
+
+**Qué le pregunta a la red** (`src/comprobar-v3/juntar.ts`): las transacciones del recibo al historial, y si no contesta, a los nodos. El código del contrato, y si los nodos no lo tienen a mano, la transacción que lo creó. El evento guardado y sus avisos. A un contrato que no es oficial no le pregunta nada. Lo que no contestó queda sin mirar, y nunca es verde.
+
+**Qué completa.** Dos cosas que son públicas y se comprueban igual: el cierre, por su aviso o en la cuenta de quien organizó, y la firma de un número que ya salió. Un recibo que se compartió antes de cerrar da verde después del cierre, si trae todas las tandas.
+
+**Qué suma al color de la revisión.** Si la misma lista de la tanda 1 se selló en otro evento de la misma cuenta, o de otra cuenta antes que este, el titular es amarillo. También si no se pudo mirar. Hasta que termina de mirarlo no dice que todo cuadra. Los avisos duran unos 7 días: pasado ese tiempo no hay dónde buscar, la página lo dice y el verde no cambia.
+
+**Cuándo nombra a quien ganó.** Con un rojo, nunca. En amarillo, solo si alguien de afuera del recibo confirma el sello de esa tanda, los de antes y la llamada que le sigue: si no, un enlace inventado abierto sin conexión mostraría a quien eligió quien lo armó.
+
+**Las dos búsquedas** (`src/comprobar-v3/otros.ts`) salen de los avisos: por el número de sala, que da cuántos sorteos, premios y líneas hubo y nunca un nombre, y por la huella de la lista.
+
+`node scripts/check-verificacion.mjs` abre en Chrome el recibo de la noche de prueba y el mismo con una cosa cambiada por vez.
+
 ## Qué no mira
 
-Lo que sale de la red lo trae quien llama, y lo que no trajo queda dicho en el resultado: nunca se da por bueno. Buscar otra apertura del mismo número en el historial, y mirar si hay un hueco raro entre las horas de los bloques de al lado, quedan para la página que comprueba. Mientras tanto van dichas en `limites`: `falta-mirar-los-bloques` siempre, y `falta-buscar-otra-apertura` si el evento se abrió con una clave común.
+Lo que sale de la red lo trae quien llama, y lo que no trajo queda dicho en el resultado: nunca se da por bueno. La página busca otra apertura del mismo número en los avisos de los últimos 7 días. Si hay un hueco raro entre las horas de los bloques de al lado no lo mira todavía nadie. Las dos van dichas en `limites`: `falta-mirar-los-bloques` siempre, y `falta-buscar-otra-apertura` si el evento se abrió con una clave común.

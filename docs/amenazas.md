@@ -135,9 +135,9 @@ El sello impide cambiar la lista **después**. No impide que se arme mal **desde
 
 ## La v3: lo que cambia en las amenazas
 
-El contrato v3 ([protocolo-v3.md](protocolo-v3.md)) todavía no tiene un contrato oficial en ninguna red. Esto es lo que cierra, lo que abre y lo que sigue abierto. Los pasos con que se mira cada cosa están en su §13.2.
+El contrato v3 ([protocolo-v3.md](protocolo-v3.md)) tiene un contrato oficial en la red de prueba desde el 22 de diciembre de 2026, y ninguno en la principal. Esto es lo que cierra, lo que abre y lo que sigue abierto. Los pasos con que se mira cada cosa están en su §13.2.
 
-**Lo que esta tabla dice de la página de comprobar y del recibo todavía no está construido.** Es lo que pide la especificación. La referencia (`src/protocol/v3`) ya calcula los rojos y los amarillos que salen del recibo, pero ninguna página lee la v3, y el sitio todavía no abre eventos v3 ni arma sus recibos. Hasta que eso esté, «se ve», «a la vista» y «cubierto al comprobar» valen para quien haga la cuenta por su lado, con la especificación.
+**Lo que esta tabla dice de la página de comprobar todavía no está a la vista de nadie.** El recibo ya se arma y se revisa (`src/recibo-v3`), y el de una noche de verdad en la red de prueba da verde, y rojo si se le cambia algo ([deployments.md](deployments.md#la-noche-en-la-red-de-prueba)). Pero ninguna página lee la v3, y el sitio todavía no abre eventos v3. Hasta que eso esté, «se ve», «a la vista» y «cubierto al comprobar» valen para quien haga la cuenta por su lado, con la especificación.
 
 | Amenaza | Estado | Por qué |
 |---|---|---|
