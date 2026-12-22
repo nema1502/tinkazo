@@ -38,6 +38,8 @@ const verTodo = args.includes("--todo");
 
 /** Cada archivo con sus textos en español. */
 const fuentes = [];
+/** Lo que se evita en portugués (docs/marca.md): sorteo se dice sorteio, y nada que suene a apuesta. */
+const enPortugues = compilar({ entradas: glosario.entradasEnPortugues ?? [] });
 const i18n = join(raiz, "src", "i18n.ts");
 if (existsSync(i18n)) {
   const src = readFileSync(i18n, "utf8");
@@ -58,11 +60,15 @@ for (const nombre of readdirSync(raiz).filter((f) => f.endsWith(".html")).sort()
   fuentes.push({ archivo: nombre, textos: textosDeHtml(readFileSync(join(raiz, nombre), "utf8")) });
 }
 
+// El portugués vive en su archivo y tiene su lista (#673). Las frases del costo llevan la suya en español al lado, y no molesta.
+const pt = join(raiz, "src", "idiomas", "pt.ts");
+if (existsSync(pt)) fuentes.push({ archivo: "src/idiomas/pt.ts", textos: literalesDe(readFileSync(pt, "utf8")), lista: enPortugues });
+
 const checks = [];
 let activas = 0;
 let aAvisar = 0;
-for (const { archivo, textos } of fuentes) {
-  const faltas = buscarFaltas(textos, entradas, propios);
+for (const { archivo, textos, lista = entradas } of fuentes) {
+  const faltas = buscarFaltas(textos, lista, propios);
   const falla = faltas.filter((f) => f.estado !== "avisar");
   const aviso = faltas.filter((f) => f.estado === "avisar");
   activas += falla.length;

@@ -1,6 +1,6 @@
 import "./styles.css";
 import { cargaOpcional } from "./version-nueva";
-import { chooseLang, initialLang, onLangChange, setLang, texto, textosDeLaPagina } from "./idioma";
+import { iniciarSelector, initialLang, onLangChange, setLang, texto, textosDeLaPagina } from "./idioma";
 import { pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { pintarLaComision } from "./comision-texto";
 import { cargaElEvento } from "./evento-en-la-pagina";
@@ -28,7 +28,7 @@ import { claveSinPrometerGoogle, hayIngresoPropioGuardado, ingresoPropioEnLaPagi
  * que pasar por una página de presentación antes de poder pegar su lista, y
  * quien quiere entender el proyecto no tiene que aprender a usarlo primero.
  *
- * Todas cargan lo mismo: el idioma y los dos botones de la cabecera. No hay
+ * Todas cargan lo mismo: el idioma, su botón en la cabecera y la cuenta. No hay
  * nada de red acá. Los textos vienen en el HTML de cada página, solo los que
  * esa página usa (ver `idioma.ts`): el diccionario entero es de la herramienta.
  */
@@ -155,5 +155,4 @@ const rotular = (): void => {
 };
 rotular();
 onLangChange(rotular);
-document.getElementById("l-es")?.addEventListener("click", () => chooseLang("es"));
-document.getElementById("l-en")?.addEventListener("click", () => chooseLang("en"));
+iniciarSelector();

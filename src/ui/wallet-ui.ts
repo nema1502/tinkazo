@@ -1,5 +1,6 @@
 import { $, esc } from "../dom";
 import { getLang, onLangChange, t } from "../i18n";
+import { alPintarLaPortada } from "../idiomas/portada";
 import {
   anchoringAvailable,
   accountUrl,
@@ -1023,6 +1024,7 @@ export function initWalletUI(): void {
   retomaTerminada = retomando ? new Promise<void>((resolver) => (terminarDeRetomar = resolver)) : Promise.resolve();
   render();
   onLangChange(render);
+  alPintarLaPortada(pintarCuenta);
   // El plan B del ingreso: al elegir seguir sin cuenta (o al dejarlo), la puerta, el botón de sellar y la línea se ponen al día.
   document.addEventListener(AVISO_SIN_CUENTA, () => {
     applyGate();
@@ -1514,13 +1516,13 @@ function pintarCuenta(): void {
     const net = document.createElement("button");
     net.type = "button";
     net.className = wrongNetwork && session ? "netbadge bad con-modo" : network.name === "mainnet" ? "netbadge main" : "netbadge";
-    net.textContent = t(modeNameKey(network.name));
+    net.textContent = t(modeNameKey(network.name), box);
     // El nombre que oye el lector de pantalla es la palabra que se ve (Prueba u Oficial); la pista va de descripción.
-    net.title = wrongNetwork && session ? t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name))) : t(network.name === "testnet" ? "netTestHint" : "netMainHint");
+    net.title = wrongNetwork && session ? t("sealModeOtraRed", box).replace("{modo}", t(modeNameKey(network.name), box)) : t(network.name === "testnet" ? "netTestHint" : "netMainHint", box);
     if (grifoApagado && network.name === "testnet") {
       net.classList.add("sin-grifo");
-      net.textContent = `${t("netTest")}, ${t("grifoOffTag")}`;
-      net.title = `${t("netTestHint")} ${t("grifoOffHint")}`;
+      net.textContent = `${t("netTest", box)}, ${t("grifoOffTag", box)}`;
+      net.title = `${t("netTestHint", box)} ${t("grifoOffHint", box)}`;
     }
     net.addEventListener("click", () => void import("./modo-ui").then((m) => m.abrirHojaDeModo()));
     box.appendChild(net);
@@ -1528,18 +1530,18 @@ function pintarCuenta(): void {
     const net = document.createElement("span");
     // Naranja en Prueba y turquesa en Oficial: el color dice en qué modo estás antes de que alcances a leer la palabra.
     net.className = wrongNetwork ? "netbadge bad" : network.name === "mainnet" ? "netbadge main" : "netbadge";
-    net.textContent = t(modeNameKey(network.name));
-    net.title = t(network.name === "testnet" ? "netTestHint" : "netMainHint");
+    net.textContent = t(modeNameKey(network.name), box);
+    net.title = t(network.name === "testnet" ? "netTestHint" : "netMainHint", box);
     // `?grifo=0`: que se vea, para que nadie lo deje así sin querer y para que las capturas lo digan.
     if (grifoApagado) {
       net.classList.add("sin-grifo");
-      net.textContent = `${t("netTest")}, ${t("grifoOffTag")}`;
-      net.title = `${t("netTestHint")} ${t("grifoOffHint")}`;
+      net.textContent = `${t("netTest", box)}, ${t("grifoOffTag", box)}`;
+      net.title = `${t("netTestHint", box)} ${t("grifoOffHint", box)}`;
     }
     box.appendChild(net);
   }
 
-  const chip = crearChip(e, { tx: t, recien: recienEntro });
+  const chip = crearChip(e, { tx: (clave) => t(clave, box), recien: recienEntro });
   if (e.estado === "dentro" && session) {
     // Tocar la cuenta abre el panel, con todo lo tuyo junto. El `title` termina en la dirección: lo leen los auditores.
     chip.title = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() ? (session.name ?? "Google") : `${session.label}: ${session.address}`;

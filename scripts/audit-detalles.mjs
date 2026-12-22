@@ -33,6 +33,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { elegirIdioma } from "./lib/idioma.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -346,11 +347,11 @@ const DETALLES = {
         await captura(page, "D11", v, tema, "espera");
         await page.eval("document.getElementById('btn-again-sin').scrollIntoView({ block: 'center' }); true");
         await sleep(400);
-        await page.eval("document.getElementById('l-en').click(); true");
+        await elegirIdioma(page, "en");
         await sleep(300);
         const en = JSON.parse(await page.eval("JSON.stringify({ espera: document.getElementById('wait-left').textContent, foco: document.activeElement && document.activeElement.id })"));
-        check(`${quien} · en inglés también, y cambiar de idioma no mueve el foco`, en.espera === "Already drawn" && en.foco === f, `"${en.espera}" · foco en ${en.foco}`);
-        await page.eval("document.getElementById('l-es').click(); true");
+        check(`${quien} · en inglés también, y el foco vuelve al botón del idioma`, en.espera === "Already drawn" && en.foco === "l-btn", `"${en.espera}" · foco en ${en.foco}`);
+        await elegirIdioma(page, "es");
         // Cambiar de idioma vuelve a pintar la puerta: el modo libre se arma de nuevo.
         await libre(page);
         // El siguiente premio: la caja vuelve a contar, y si el foco ya está en algo, no se lo quita.

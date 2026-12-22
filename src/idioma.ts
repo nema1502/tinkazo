@@ -1,6 +1,11 @@
+import { cargaOpcional } from "./carga-opcional";
 import { ponerHtml } from "./textos-html";
 
+/** Los dos idiomas que están enteros: en uno de los dos está escrito todo. */
 export type Lang = "es" | "en";
+
+/** Los que se pueden elegir. El portugués está solo en la portada y va encima del español (`src/idiomas/portada.ts`, #673). */
+export type Idioma = Lang | "pt";
 
 /** Lo que una página puede mostrar, en un idioma: cadenas y, en la herramienta, funciones y variantes. */
 export type Textos = Record<string, unknown>;
@@ -21,6 +26,7 @@ let dicts: Record<Lang, Textos> = { es: {}, en: {} };
 let current: Lang = "es";
 const listeners: Array<(l: Lang) => void> = [];
 
+/** El idioma en que está la página. Con la portada en portugués, el español: ahí van las fechas y los números. */
 export const getLang = (): Lang => current;
 
 /** El diccionario con que se pinta. `i18n.ts` registra el entero; una página, el suyo. */
@@ -66,44 +72,72 @@ export function esRastreador(ua: string = typeof navigator === "undefined" ? "" 
   return /googlebot|bingbot|bingpreview|duckduckbot|slurp|baiduspider|yandex(bot|images)?|applebot|facebookexternalhit|twitterbot|linkedinbot|slackbot|telegrambot|chrome-lighthouse|petalbot|semrushbot|ahrefsbot/i.test(ua);
 }
 
+/** El idioma del sitio que dice una marca como "pt-BR" o "en", o nada si no es ninguno de los tres. */
+const conocido = (marca: string | null): Idioma | undefined => /^(?:es|en|pt)(?![a-z])/i.exec(marca ?? "")?.[0].toLowerCase() as Idioma | undefined;
+
 /**
- * El idioma con que arranca cualquier página: el de la URL (`?lang=`), si no
- * el que la persona eligió antes, y si no el del navegador. Antes "/" solo
+ * El idioma que prefiere quien abre la página: el de la URL (`?lang=`), si no
+ * el que eligió antes, y si no el del navegador. Antes "/" solo
  * miraba la URL y las páginas de lectura solo el navegador, así que quien
  * apretaba EN en la portada volvía al español al entrar a Juegos.
  */
-export function initialLang(): Lang {
-  const q = new URLSearchParams(location.search).get("lang");
-  if (q === "en" || q === "es") return q;
+export function idiomaPreferido(): Idioma {
+  const q = conocido(new URLSearchParams(location.search).get("lang"));
+  if (q) return q;
   // Quien rastrea el sitio para el buscador abre con un navegador en inglés: sin esto, la portada y las páginas de
   // lectura le saldrían en inglés en la misma dirección en que las personas la leen en español. Los rastreadores
-  // reciben el español, que es el idioma de la dirección limpia; el inglés lo piden con `?lang=en`.
+  // reciben el español, que es el idioma de la dirección limpia; el inglés lo piden con `?lang=en` y el portugués, con `?lang=pt`.
   if (esRastreador()) return "es";
   try {
-    const s = localStorage.getItem(LANG_KEY);
-    if (s === "en" || s === "es") return s;
+    const s = conocido(localStorage.getItem(LANG_KEY));
+    if (s) return s;
   } catch {
     /* sin almacenamiento, el navegador decide */
   }
-  return (navigator.language || "es").toLowerCase().startsWith("en") ? "en" : "es";
+  return conocido(navigator.language) ?? "es";
 }
 
 /**
- * Lo que pasa al apretar ES o EN: se cambia y se recuerda para las otras páginas. En el celular la cabecera muestra solo
- * el botón del otro idioma (issue 265): el que se acaba de elegir se esconde, y si tenía el foco, el foco pasa al que
- * queda a la vista en lugar de perderse. En escritorio los dos siguen a la vista y el foco no se mueve.
+ * El idioma con que arranca cualquier página, siempre uno de los que están enteros: quien prefiere portugués la lee en español,
+ * y no a medias. La portada, que sí está traducida, lo pone encima después (`src/idiomas/portada.ts`).
  */
-export function chooseLang(l: Lang): void {
+export const initialLang = (): Lang => (idiomaPreferido() === "en" ? "en" : "es");
+
+/** Guarda lo que la persona eligió, para las otras páginas y la próxima visita. */
+export function recordarIdioma(l: Idioma): void {
   try {
     localStorage.setItem(LANG_KEY, l);
   } catch {
     /* se cambia igual, solo que no se recuerda */
   }
-  const conFoco = document.activeElement as HTMLElement | null;
+}
+
+/** Lo que pasa al elegir un idioma: se cambia y se recuerda para las otras páginas. */
+export function chooseLang(l: Lang): void {
+  recordarIdioma(l);
   setLang(l);
-  if (conFoco && (conFoco.id === "l-es" || conFoco.id === "l-en") && getComputedStyle(conFoco).display === "none") {
-    document.getElementById(conFoco.id === "l-es" ? "l-en" : "l-es")?.focus({ preventScroll: true });
-  }
+}
+
+/**
+ * El botón del idioma de la cabecera (`#l-btn`), en todas las páginas. La lista baja recién al tocarlo (`src/ui/idiomas.ts`):
+ * la página del celular está en su tope de peso. Mientras baja el botón lo dice, y otro toque no cuenta: abriría la lista para
+ * cerrarla enseguida. Con mala señal se espera: el idioma no cambia solo por tardar, y a los ocho segundos el botón queda libre
+ * para tocarlo de nuevo. Solo si la lista no se puede bajar el toque hace lo único que queda: pasa al inglés, y de cualquier
+ * otro idioma al español.
+ */
+export function iniciarSelector(): void {
+  const boton = document.getElementById("l-btn");
+  boton?.addEventListener("click", () => {
+    if (boton.ariaBusy) return;
+    boton.ariaBusy = "true";
+    // Safari no le da el foco a un botón tocado, y la lista se abre solo si la persona sigue en él.
+    boton.focus();
+    void Promise.race([cargaOpcional(import("./ui/idiomas")), new Promise<null>((r) => setTimeout(r, 8000, null))]).then((m) => {
+      boton.ariaBusy = null;
+      if (m) m.alternarIdiomas(boton);
+      else if (m !== null && document.activeElement === boton) chooseLang(boton.textContent === "es" ? "en" : "es");
+    });
+  });
 }
 
 /**
@@ -126,46 +160,43 @@ function fijarMeta(selector: string, valor: string): void {
   document.querySelector<HTMLMetaElement>(selector)?.setAttribute("content", valor);
 }
 
-export function setLang(l: Lang): void {
-  current = l;
-  document.documentElement.lang = l;
-  document.getElementById("l-es")?.classList.toggle("on", l === "es");
-  document.getElementById("l-en")?.classList.toggle("on", l === "en");
-  const dict = dicts[l];
+/** Escribe en la página los textos de `de`, o solo en lo que está adentro de `zona`. */
+export function pintarTextos(de: Textos, zona?: string): void {
   // Las claves con variantes se saltan: el markup nunca las usa.
-  document.querySelectorAll<HTMLElement>("[data-i]").forEach((el) => {
-    const v = dict[el.dataset.i ?? ""];
-    if (typeof v === "string") el.textContent = v;
-  });
-  document.querySelectorAll<HTMLElement>("[data-i-html]").forEach((el) => {
-    const v = dict[el.dataset.iHtml ?? ""];
-    if (typeof v === "string") ponerHtml(el, v);
-  });
-  document.querySelectorAll<HTMLInputElement>("[data-i-ph]").forEach((el) => {
-    const v = dict[el.dataset.iPh ?? ""];
-    if (typeof v === "string") el.placeholder = v;
-  });
-  document.querySelectorAll<HTMLElement>("[data-i-title]").forEach((el) => {
-    const v = dict[el.dataset.iTitle ?? ""];
-    if (typeof v === "string") el.title = v;
-  });
-  document.querySelectorAll<HTMLElement>("[data-i-aria]").forEach((el) => {
-    const v = dict[el.dataset.iAria ?? ""];
-    if (typeof v === "string") el.setAttribute("aria-label", v);
-  });
-  document.querySelectorAll<HTMLImageElement>("[data-i-alt]").forEach((el) => {
-    const v = dict[el.dataset.iAlt ?? ""];
-    if (typeof v === "string") el.alt = v;
-  });
-  // El idioma de lo que se comparte: la etiqueta og:locale dice el de la página y la alternativa, el otro.
-  fijarMeta('meta[property="og:locale"]', l === "en" ? "en_US" : "es_BO");
-  fijarMeta('meta[property="og:locale:alternate"]', l === "en" ? "es_BO" : "en_US");
+  const pintar = (atributo: string, poner: (el: HTMLElement, v: string) => void): void =>
+    document.querySelectorAll<HTMLElement>(`[${atributo}]`).forEach((el) => {
+      const v = de[el.getAttribute(atributo) ?? ""];
+      if (typeof v === "string" && (!zona || el.closest(zona))) poner(el, v);
+    });
+  pintar("data-i", (el, v) => void (el.textContent = v));
+  pintar("data-i-html", ponerHtml);
+  pintar("data-i-ph", (el, v) => void ((el as HTMLInputElement).placeholder = v));
+  pintar("data-i-title", (el, v) => void (el.title = v));
+  pintar("data-i-aria", (el, v) => el.setAttribute("aria-label", v));
+  pintar("data-i-alt", (el, v) => void ((el as HTMLImageElement).alt = v));
+}
+
+/** Lo que la página dice de sí misma afuera de ella: su título, su descripción y el idioma de lo que se comparte. */
+export function pintarMetas(de: Textos, locale: string, alternativa: string): void {
+  // La etiqueta og:locale dice el idioma de la página y la alternativa, el otro.
+  fijarMeta('meta[property="og:locale"]', locale);
+  fijarMeta('meta[property="og:locale:alternate"]', alternativa);
   // Las páginas de sorteo dicen su título y su descripción en el idioma de la
   // página. Las etiquetas og: y twitter: no se tocan: la vista previa al
   // compartir es una versión corta en los dos idiomas, escrita en el HTML,
   // porque quien la lee (un chat, un foro) no corre el script.
-  const { titulo, desc } = metasDePagina(dict, document.documentElement.dataset);
+  const { titulo, desc } = metasDePagina(de, document.documentElement.dataset);
   if (titulo !== undefined) document.title = titulo;
   if (desc !== undefined) fijarMeta('meta[name="description"]', desc);
+}
+
+export function setLang(l: Lang): void {
+  current = l;
+  document.documentElement.lang = l;
+  const boton = document.getElementById("l-btn");
+  if (boton) boton.textContent = l;
+  pintarTextos(dicts[l]);
+  if (l === "en") pintarMetas(dicts[l], "en_US", "es_BO");
+  else pintarMetas(dicts[l], "es_BO", "en_US");
   for (const fn of listeners) fn(l);
 }

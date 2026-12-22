@@ -191,7 +191,7 @@ No tiene cara ni ojos. No se le pone sombrero ni poncho. Es una silueta y con es
 
 ## Cómo se escribe
 
-El sitio está en español boliviano con voseo, y en inglés neutro. No hay un tercer registro.
+El sitio está en español boliviano con voseo y en inglés neutro. La portada está también en portugués de Brasil. No hay otro registro.
 
 **Lo que sí:**
 
@@ -210,6 +210,19 @@ El sitio está en español boliviano con voseo, y en inglés neutro. No hay un t
 - Comillas angulares, las de apertura y las de cierre, en español y en inglés. Un botón, una pestaña o un modo se nombra por su nombre, con su mayúscula y sin comillas: "Tocá Sellar la lista." Donde la página admite marcado, el nombre va en negrita.
 - Punto y coma, en ninguna de las dos lenguas. Dos ideas van en dos oraciones o se unen con una coma y un conector (y, pero, porque, así que).
 - Ninguna de las dos se arregla con un reemplazo automático: se reescribe la frase. `pnpm check:escritura` lista cada aparición en el diccionario, las páginas y los textos descargables, con su archivo y su línea (`--informe` las agrupa por archivo).
+
+### En portugués
+
+Portugués de Brasil, con las mismas reglas: frases cortas, sin tecnicismos, sin punto y coma ni comillas angulares, y sin exclamaciones en los botones. Además:
+
+- **Sorteo se dice sorteio**, nunca rifa, loteria, aposta ni bilhete. `pnpm check:glosario` también lo mira (`entradasEnPortugues`).
+- El tratamiento es de você: "Cole a sua lista", "Veja como é", "Escolha o jogo".
+- Pantalla grande se dice telão, comprobar se dice conferir y gratis, grátis. Un cupón es um cupom y el enlace, o link.
+- Los nombres propios de acá se quedan: Tinkazo, Guajojó, Toborochi. Los juegos con nombre en portugués lo usan: Corrida de lhamas, Pião, Pinhata, Roleta.
+- Un porcentaje va pegado (2%) y los decimales, con coma (1,50), como en español.
+- Ninguna bandera: un idioma no es un país.
+
+Los textos van en `src/idiomas/pt.ts`, con las mismas claves de `src/i18n.ts`. Lo que falta ahí se lee en español, y una prueba avisa si a la portada le empiezan a faltar. Cuánto cuesta se traduce frase por frase: si cambia un precio, la respuesta entera vuelve al español hasta que se escriba la nueva, así no queda un precio viejo a la vista. Una página con una parte grande en portugués suma su línea de `hreflang` en el HTML y en `public/sitemap.xml`. Hoy es solo la portada (`?lang=pt`).
 
 ## Los subtítulos son otro registro
 

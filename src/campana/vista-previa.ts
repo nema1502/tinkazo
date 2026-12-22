@@ -162,10 +162,10 @@ export function montarVistaPrevia(o: OpcionesDeLaVista): () => void {
   };
   const dejarDeEscuchar = o.escuchar(alRecibir);
 
-  // Los botones de idioma de la cabecera no sirven acá y los enlaces de adentro no navegan: el marco no se puede ir.
+  // El botón de idioma de la cabecera no sirve acá y los enlaces de adentro no navegan: el marco no se puede ir.
   const alTocar = (e: Event): void => {
     const blanco = e.target instanceof Element ? e.target : null;
-    if (blanco?.closest("#l-es, #l-en")) {
+    if (blanco?.closest("#l-btn")) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;

@@ -1,0 +1,49 @@
+/* La lista de idiomas de la cabecera (src/ui/idiomas.ts). Baja con ella, al tocar el botón. */
+.idi-lista {
+  position: absolute; z-index: 40; width: 292px; max-width: calc(100vw - 16px); padding: 0;
+  background: var(--card); color: var(--ink); border: var(--bw) solid var(--ink); box-shadow: var(--sh);
+  transform-origin: 85% 0; animation: idi-entra 0.18s cubic-bezier(.2, .9, .3, 1.2);
+}
+@keyframes idi-entra { from { transform: translateY(-8px) scale(0.94); } }
+/* Una franja con el globo que asoma, como el sol cuando sale. Va arriba de todo, así no tapa ningún renglón. */
+.idi-globo { display: block; height: 44px; overflow: hidden; background: var(--purple); border-bottom: 2px solid #191919; pointer-events: none; }
+.idi-globo svg { display: block; margin: 8px auto 0; }
+.idi-mer { transform-box: fill-box; transform-origin: center; animation: idi-gira 7s linear infinite; }
+.idi-mer-2 { animation-delay: -3.5s; }
+@keyframes idi-gira { from { transform: scaleX(1); } 50% { transform: scaleX(0); } to { transform: scaleX(1); } }
+.idi-op {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 8px 14px; cursor: pointer;
+  background: none; color: inherit; border: 0; text-align: left; font: inherit; font-size: 18px; font-weight: 800;
+}
+.idi-op + .idi-op { border-top: 2px solid var(--line); }
+.idi-op:hover { background: var(--paper); }
+/* El anillo del foco va hacia adentro: afuera lo cortaría la fila de al lado. */
+.idi-op:focus-visible { outline: 3px solid var(--ink); outline-offset: -6px; box-shadow: none; }
+/* El saludo, en un globito de historieta con su piquito. */
+.idi-hola {
+  position: relative; flex: none; width: 70px; padding: 6px 0; text-align: center; font-size: 16px; line-height: 1.2;
+  background: var(--yellow); color: #191919; border: 2px solid #191919; border-radius: 12px;
+}
+.idi-hola::after {
+  content: ""; position: absolute; left: 14px; bottom: -7px; width: 10px; height: 10px; background: inherit;
+  border: solid #191919; border-width: 0 2px 2px 0; transform: skewX(20deg) rotate(45deg);
+}
+.idi-op[data-idioma="en"] .idi-hola { background: var(--teal); }
+.idi-op[data-idioma="pt"] .idi-hola { background: var(--magenta); }
+.idi-nombre { flex: 1; min-width: 0; line-height: 1.25; }
+.idi-nombre small { display: block; margin-top: 2px; font-size: var(--letra-sec, 16px); font-weight: 500; color: var(--ink2); }
+.idi-op[aria-checked="true"]::after {
+  content: ""; flex: none; width: 9px; height: 17px; margin: -4px 6px 0 0; border: solid var(--ink); border-width: 0 4px 4px 0; transform: rotate(45deg);
+}
+/* Una pantalla de 320 px con el zoom al 200 % deja 160: el saludo va arriba del nombre y la marca, en la esquina. */
+@media (max-width: 299.98px) {
+  .idi-op { position: relative; flex-direction: column; align-items: flex-start; gap: 10px; padding: 10px; }
+  .idi-nombre { flex: none; width: 100%; overflow-wrap: break-word; }
+  .idi-op[aria-checked="true"]::after { position: absolute; top: 18px; right: 10px; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .idi-lista, .idi-mer { animation: none; }
+  .idi-mer { transform: scaleX(0.45); }
+  .idi-mer-2 { transform: scaleX(0); }
+}
+@media (forced-colors: active) { .idi-op[aria-checked="true"]::after { border-color: ButtonText; } }

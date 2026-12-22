@@ -1,4 +1,5 @@
 import { getLang, usarTextos, type Lang } from "./idioma";
+import { deEncima } from "./idiomas/portada";
 import { enStand } from "./ensayo-modo";
 import { TEXTOS_CREADORES } from "./marca-creadores-textos";
 import { TEXTOS_EQUIPOS } from "./equipos/textos";
@@ -32,7 +33,7 @@ function hastaTres(lang: "es" | "en", nombres: string[]): string {
 
 // Elegir, recordar y pintar el idioma vive en `idioma.ts`, sin el diccionario:
 // las páginas de lectura y verificar lo usan con sus pocos textos.
-export { chooseLang, getLang, initialLang, onLangChange, setLang, type Lang } from "./idioma";
+export { chooseLang, getLang, iniciarSelector, initialLang, onLangChange, setLang, type Lang } from "./idioma";
 
 /** Lo que hace falta para escribir las bases de un sorteo sellado. */
 export interface RulesPreParams {
@@ -1911,8 +1912,7 @@ export const T: Record<Lang, Dict> = {
     verifHow3B: "Acá no hacen falta. La página principal tampoco los necesita.",
     verifHowSeg: "Seguridad y límites →",
     // El nombre de cada botón de idioma, en su idioma y en el de la página (issue 265).
-    langEs: "Español (español)",
-    langEn: "English (inglés)",
+    langBtn: "Idioma: Español",
     // --- La portada, la herramienta y Cómo funciona (3 de octubre de 2026).
     navSortear: "Sortear",
     navComo: "Cómo funciona",
@@ -5446,8 +5446,7 @@ export const T: Record<Lang, Dict> = {
     verifHow3B: "You don't need them here. The home page doesn't need them either.",
     verifHowSeg: "Security and limits →",
     // The name of each language button, in its own language and in the page's (issue 265).
-    langEs: "Español (Spanish)",
-    langEn: "English (English)",
+    langBtn: "Language: English",
     // --- La portada, la herramienta y Cómo funciona (3 de octubre de 2026).
     navSortear: "Draw",
     navComo: "How it works",
@@ -7749,9 +7748,9 @@ if (faqEvento) {
 // juegos leen `T[getLang()]` y `t()` como siempre.
 usarTextos(T);
 
-/** Cadena traducida. Si la clave tiene variantes, sortea una. */
-export function t(key: string): string {
-  const v = T[getLang()][key];
+/** Cadena traducida. Si la clave tiene variantes, sortea una. `donde` es el elemento que la muestra, para lo de la portada y la cabecera. */
+export function t(key: string, donde?: Element): string {
+  const v = deEncima(key, donde) ?? T[getLang()][key];
   if (Array.isArray(v)) return pick(v);
   return typeof v === "string" ? v : key;
 }

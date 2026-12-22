@@ -153,7 +153,6 @@
   body[data-vista="app"] header :is(.langs button, .cuenta-chip, button.netbadge, .topnav a.nav-app) { border-color: var(--line); border-radius: var(--t-esquina); box-shadow: none; }
   body[data-vista="app"] header .auth:has(> button.netbadge:not(.bad)) .netbadge + .hello { border-left-color: var(--line); }
   body[data-vista="app"] header .cuenta-chip:hover { transform: none; box-shadow: none; border-color: var(--t-borde); }
-  body[data-vista="app"] header .langs button.on,
   body[data-vista="app"] header .topnav a.nav-app { background: var(--t-elegido); color: var(--ink); border-color: transparent; }
   body[data-vista="app"] header .topnav a[aria-current="page"]:not(.nav-app) { border-bottom-color: var(--ink); }
   body[data-vista="app"] header .cuenta-chip .hello-face:is(.cc-letra, .cc-icono) { background: var(--t-elegido); color: var(--ink); }

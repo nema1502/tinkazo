@@ -44,6 +44,7 @@ import { BOTON_APAGADO_JS } from "./lib/juegos.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
 import { CUENTA_FALSA, freighterFalsa } from "./lib/freighter-falsa.mjs";
+import { elegirIdioma, mirarLaLista } from "./lib/idioma.mjs";
 import { UMBRALES, sondaTexto } from "./lib/texto-minimo.mjs";
 import { teclaConNombres } from "./lib/textos-de-la-tecla.mjs";
 import {
@@ -873,14 +874,16 @@ async function chipsFueraYRetomando(browser, sinCuenta, p, tema) {
         if (guardada) check(`${quien}, dice "Mi cuenta" y por dónde entró`, c.estado === "dentro" && c.etiqueta === "a" && /Mi cuenta/.test(c.texto) && /Google/.test(c.texto) && c.cara && c.visto, `"${c.texto}"`);
         else check(`${quien}, dice "Entrar" y lleva a la herramienta`, c.estado === "fuera" && c.etiqueta === "a" && /Entrar/.test(c.texto), `"${c.texto}"`);
         // En inglés se lee en inglés (los textos de la página traen "Sign in" y "My account").
-        await l.eval("document.getElementById('l-en').click(); true");
+        await elegirIdioma(l, "en");
         await sleep(300);
         const en = JSON.parse(await l.eval(SONDA_CHIP));
         check(`${quien}, en inglés se lee en inglés`, guardada ? /My account/.test(en.texto) && /Google/.test(en.texto) : /Sign in/.test(en.texto) || /Sign in/.test(en.aria), `"${en.texto}"`);
         await l.screenshot(join(outDir, `ui-chip-lectura-${guardada ? "dentro" : "fuera"}-${p.etiqueta}-${tema}.png`));
         // El idioma se recuerda en el navegador: sin esto, todo lo que se mira después (otra página, otro tema, otra
         // pantalla) se leía en inglés y las comprobaciones en español fallaban.
-        await l.eval("document.getElementById('l-es').click(); true");
+        await elegirIdioma(l, "es");
+        const idiomas = await mirarLaLista(l);
+        check(`${quien}, la lista de idiomas entra en la pantalla y cada uno se toca`, idiomas.ok, idiomas.detalle);
       }
       check(`${pre}: juegos.html ${guardada ? "con sesión" : "sin cuenta"}, sin excepciones`, l.exceptions.length === 0, l.exceptions.slice(0, 2).join(" | "));
     } finally {

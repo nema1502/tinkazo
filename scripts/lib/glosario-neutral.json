@@ -188,5 +188,13 @@
       "tipo": "andino, rioplatense",
       "alternativa": "balancea, columpia"
     }
+  ],
+  "entradasEnPortugues": [
+    { "evitar": "rifas?", "tipo": "suena a apuesta", "alternativa": "sorteio" },
+    { "evitar": "loterias?", "tipo": "suena a apuesta", "alternativa": "sorteio" },
+    { "evitar": "apostas?", "tipo": "suena a apuesta", "alternativa": "sorteio" },
+    { "evitar": "bilhetes?", "tipo": "suena a apuesta", "alternativa": "participação" },
+    { "evitar": "cassinos?", "tipo": "suena a apuesta", "alternativa": "show" },
+    { "evitar": "teu|tua|teus|tuas|contigo", "tipo": "el tratamiento es de você", "alternativa": "seu, sua, com você" }
   ]
 }

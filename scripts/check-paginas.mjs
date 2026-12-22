@@ -31,6 +31,7 @@
  */
 
 import { launch, sleep } from "./lib/browser.mjs";
+import { mirarLaLista } from "./lib/idioma.mjs";
 import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas, sinEmpresas } from "./lib/entrada-empresas.mjs";
 import { SONDA_PIE_CORTO, evaluarPieCorto } from "./lib/pie-corto.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
@@ -244,6 +245,8 @@ try {
       // Seis a la vista con las campañas abiertas y cinco con ellas cerradas, la opinión a la vista, la página actual sin
       // esconder, y el pie cerrado y abierto sin salirse de la pantalla.
       await mirarElPie(page, etiqueta, como);
+      const idiomas = await mirarLaLista(page);
+      check(idiomas.ok, `${etiqueta}: la lista de idiomas entra en la pantalla y cada uno se toca`, idiomas.detalle);
       const empresas = evaluarEntradaEmpresas(JSON.parse(await page.eval(SONDA_ENTRADA_EMPRESAS)));
       check(empresas.ok, `${etiqueta}: la entrada de las empresas, en la cabecera y en el pie`, empresas.detalle);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");

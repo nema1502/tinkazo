@@ -33,8 +33,7 @@ const ejemplo = parametros.get("demo") === "campana";
  * el QR de un evento no baja nada de esto.
  */
 const enVistaPrevia = parametros.get("vista") === "previa" && window.parent !== window;
-const idioma = initialLang();
-setLang(idioma);
+setLang(initialLang());
 
 let vista: VistaDelCelular | null = null;
 /** Cuántas veces se montó la vista: la demostración se baja con import() y no debe pisar a una vista montada después. */
@@ -132,8 +131,8 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
   if (ejemploVisible) ejemploVisible.hidden = !esEjemplo;
   if (esEjemplo || !enlace) {
     // La demostración se baja recién acá: quien escanea el QR de un evento de verdad no baja nada de esto.
-    void import("./campana/demostracion").then(({ depsDeDemostracion }) => {
-      if (montaje === montajes) vista = montarCelular(raiz, depsDeDemostracion(base, campana, parametros.get("estado")));
+    void import("./campana/demostracion").then((m) => {
+      if (montaje === montajes) vista = montarCelular(raiz, m.depsDeDemostracion(base, campana, parametros.get("estado")));
     });
     return;
   }
@@ -143,7 +142,7 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
     return;
   }
   // Recién acá, con la campaña cargada, se arma lo que habla con la sala y con Google.
-  const deApp = enNavegadorDeApp(navigator.userAgent);
+  const deApp = base.enApp;
   const hayGoogle = hasPollarKey(network.name);
   // El módulo de Google baja ahora, en paralelo con la primera consulta: así la ventana sale del toque sin esperas.
   if (hayGoogle && !deApp) void cargaOpcional(import("./stellar/wallet-pollar").then((m) => m.precargarSdk()));
@@ -218,8 +217,8 @@ async function montarDePersona(
 /** El modo vista: baja la vista, la deja escuchando y muestra Cargando hasta que llegue la primera campaña. */
 async function entrarEnVistaPrevia(contenedor: HTMLElement): Promise<void> {
   mostrarCarga("cargando");
-  const { montarVistaEnLaPagina } = await import("./campana/vista-previa");
-  montarVistaEnLaPagina({
+  const m = await import("./campana/vista-previa");
+  m.montarVistaEnLaPagina({
     raiz: contenedor,
     base,
     cambiarIdioma: setLang,
@@ -244,8 +243,8 @@ async function cargar(): Promise<void> {
     return;
   }
   if (ejemplo) {
-    const { campanaDeEjemplo } = await import("./campana/ejemplo");
-    montarVista(campanaDeEjemplo(Date.now()), true, null);
+    const m = await import("./campana/ejemplo");
+    montarVista(m.campanaDeEjemplo(Date.now()), true, null);
     return;
   }
   const enlace = leerEnlaceDeCampana(location.search, location.hash);

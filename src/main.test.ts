@@ -48,7 +48,7 @@ describe("el arranque abre el modo espectador", () => {
 describe("el arranque abre la vista de quien se anota", () => {
   it("con #participante= en la dirección, la vista recibe lo que diga el enlace, también cuando llegó roto", () => {
     const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
-    expect(main).toMatch(/m\.abrirParticipante\(p\.datosDeParticipante\(location\.hash\), initialLang\(\)\)/);
+    expect(main).toMatch(/m\.abrirParticipante\(p\.datosDeParticipante\(location\.hash\), getLang\(\)\)/);
   });
 });
 

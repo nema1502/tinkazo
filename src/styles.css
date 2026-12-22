@@ -94,7 +94,6 @@
     font-family: ui-monospace, Consolas, monospace; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em;
     background: var(--card); color: var(--muted); border: 2px solid var(--ink); padding: 4px 9px; cursor: pointer; font-weight: 700;
   }
-  .langs button.on { background: var(--yellow); color: #191919; box-shadow: var(--sh-sm); }
   .auth { display: flex; gap: 8px; align-items: center; }
   /* Sin cuenta, la caja de la cuenta va vacía, pero guarda su lugar (contra el
      salto al montar el chip, FOUC de la recarga): escondida, no quitada. */
@@ -2801,7 +2800,7 @@
   .acct-langs { gap: 0; }
   .acct-langs button { min-width: 44px; }
   .acct-langs button + button { margin-left: -2px; }
-  .acct-langs button.on { position: relative; }
+  .acct-langs button.on { position: relative; background: var(--yellow); color: #191919; box-shadow: var(--sh-sm); }
 
   .acct-rows { list-style: none; padding: 0; display: flex; flex-direction: column; border-top: 2px solid var(--ink); }
   .acct-row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 4px 0; border-bottom: 1px solid var(--line); }
@@ -3746,7 +3745,7 @@
   /* Con la marca del modo como botón (cuando existe el modo Oficial) la fila del logo no entraba entre 320 y 374 px ni
      entre 461 y 560 px: idioma, marca y cuenta caían juntos a una fila nueva y la cabecera crecía 54 px (medido el 10 de
      noviembre de 2026 sobre el build del ensayo, con ?red=oficial, en es y en). Con el botón a la vista, el borde de la
-     cuenta no repite el color del modo, que ya dice el botón; el idioma muestra solo el botón del otro (la regla de abajo,
+     cuenta no repite el color del modo, que ya dice el botón; el idioma es un solo botón (la regla de abajo,
      que vale en todas las páginas); la cuenta queda en su cara o en su silueta, como en el celular; y debajo de 360 px el
      logo es la llama sola (la palabra sigue para el lector de pantalla en el aria-label del enlace). Hasta el 9 de
      diciembre de 2026 era debajo de 350 px: con el globo del idioma, la letra más ancha (la de las máquinas de GitHub)
@@ -3754,26 +3753,25 @@
   @media (max-width: 760px), (min-width: 1101px) and (max-width: 1439.98px) {
     header .auth:has(> button.netbadge:not(.bad)) .netbadge + .hello { border-left: 2px solid var(--ink); }
   }
-  /* El idioma en el celular (issue 265). Por debajo de 700 px, en todas las páginas y con o sin el botón del modo, la
-     cabecera muestra un solo botón de idioma, el del otro, con un globo al lado de las letras: un EN suelto no se leía
-     como un cambio de idioma. Sin banderas, porque un idioma no es un país. El nombre para el lector de pantalla y para
-     el title es el del idioma en los dos idiomas, English (inglés), y lo pintan data-i-aria y data-i-title. El blanco de
-     toque es el del propio botón (48 px de alto por la regla de las pantallas táctiles y unos 52 de ancho con el globo,
-     las letras y 6 px a cada lado): nada invisible sale de su caja ni se monta sobre el botón del modo, que es el que más
-     se cuida. Las letras van con el color de la tinta y no con el apagado del par de escritorio, que ahí dice "este no es
-     el elegido" y acá, solo, parecía un botón apagado. Desde 700 px van los dos botones, como en escritorio. Vale solo
-     para la cabecera: el panel de la cuenta tiene su propio par. */
-  @media (max-width: 699.98px) {
-    header .langs button.on { display: none; }
-    header .langs button { color: var(--ink); padding-inline: 6px; }
-    header .langs button::before {
-      content: ""; flex: none; width: 14px; height: 14px; margin-right: 4px; background: currentColor;
-      -webkit-mask: var(--globo) center / contain no-repeat; mask: var(--globo) center / contain no-repeat;
-      --globo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2'%3E%3Ccircle cx='12' cy='12' r='9.9'/%3E%3Cpath d='M2.1 12h19.8M12 2.1c2.8 2.8 4.1 6.1 4.1 9.9s-1.3 7.1-4.1 9.9M12 2.1C9.2 4.9 7.9 8.2 7.9 12s1.3 7.1 4.1 9.9'/%3E%3C/svg%3E");
-    }
+  /* El idioma (#673): un solo botón en todas las páginas y en todos los anchos, con un globo y el idioma de ahora, que abre la
+     lista de src/ui/idiomas.ts. Sin banderas, porque un idioma no es un país. Ocupa en el celular lo mismo que ocupaba el del otro
+     idioma (issue 265): unos 52 px de ancho y 48 de alto en las pantallas táctiles, todo adentro de su caja, así nada se monta
+     sobre el botón del modo. Desde 700 px, donde antes iban dos botones, suma la flecha que dice que se abre. */
+  header .langs button { color: var(--ink); }
+  header .langs button::before {
+    content: ""; flex: none; width: 14px; height: 14px; margin-right: 4px; background: currentColor;
+    -webkit-mask: var(--globo) center / contain no-repeat; mask: var(--globo) center / contain no-repeat;
+    --globo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2'%3E%3Ccircle cx='12' cy='12' r='9.9'/%3E%3Cpath d='M2.1 12h19.8M12 2.1c2.8 2.8 4.1 6.1 4.1 9.9s-1.3 7.1-4.1 9.9M12 2.1C9.2 4.9 7.9 8.2 7.9 12s1.3 7.1 4.1 9.9'/%3E%3C/svg%3E");
+  }
+  /* Con el toque queda encendido, también mientras la lista baja con mala señal: ahí además gira el globo. */
+  header .langs button:is([aria-expanded="true"], [aria-busy="true"]) { background: var(--yellow); color: #191919; }
+  @media (prefers-reduced-motion: no-preference) { header .langs button[aria-busy="true"]::before { animation: cc-gira 0.8s linear infinite; } }
+  @media (max-width: 699.98px) { header .langs button { padding-inline: 6px; } }
+  @media (min-width: 700px) {
+    header .langs button::after { content: ""; flex: none; margin-left: 7px; border: 5px solid transparent; border-top: 6px solid currentColor; border-bottom: 0; }
   }
   /* Con los colores forzados del sistema (alto contraste) el fondo del globo se volvería el del botón: va con el del texto. */
-  @media (max-width: 699.98px) and (forced-colors: active) {
+  @media (forced-colors: active) {
     header .langs button::before { forced-color-adjust: none; background: ButtonText; }
   }
   @media (min-width: 461px) and (max-width: 700px) {

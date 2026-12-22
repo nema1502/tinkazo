@@ -4,219 +4,291 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
 
 /**
- * El botón de idioma de la cabecera (issue 265). Por debajo de 700 px la cabecera muestra un solo botón, el del otro
- * idioma, con un globo al lado de las letras, en todas las páginas y con o sin el botón del modo; desde 700 px, los dos
- * (las reglas de la hoja las cuida src/marca-del-modo.test.ts). Cada botón dice qué hace para el lector de pantalla y en
- * el título: el nombre del idioma en su idioma y en el de la página. En español, EN dice English (inglés).
+ * El botón de idioma de la cabecera (issues 265 y 673): uno solo por página, con el idioma de ahora, que abre la lista de
+ * `src/ui/idiomas.ts`. Cómo se ve lo cuida src/marca-del-modo.test.ts.
  *
- * La primera parte lee los HTML de la raíz tal como quedan antes de que corra el JavaScript, con las claves que los
- * repintan. La segunda lee esas claves en src/i18n.ts. La tercera arma una cabecera con el markup de una página de
- * verdad y los textos de src/i18n.ts, como el build los pone en cada página, y comprueba que el cambio de idioma
- * repinte los nombres y que el foco no se pierda cuando el botón elegido se esconde.
+ * La primera parte lee los HTML de la raíz tal como quedan antes de que corra el JavaScript. La segunda arma una cabecera con
+ * el markup de una página de verdad y maneja el botón y la lista como lo haría una persona. El portugués, que está solo en
+ * la portada, se prueba en src/idiomas/pt.test.ts.
  */
 
-/** Las páginas de la raíz que no llevan cabecera ni, por lo tanto, botones de idioma. */
+/** Las páginas de la raíz que no llevan cabecera ni, por lo tanto, botón de idioma. */
 const SIN_CABECERA = ["escucha.html"];
 
-/** Los dos botones: su id, la clave del diccionario y el nombre que dicen en una página en español. */
-const BOTONES = [
-  { id: "l-es", clave: "langEs", enEspanol: "Español (español)", enIngles: "Español (Spanish)" },
-  { id: "l-en", clave: "langEn", enEspanol: "English (inglés)", enIngles: "English (English)" },
-] as const;
-
-/** La etiqueta de apertura del botón con ese id, con sus atributos en cualquier orden. */
-const etiquetaDe = (html: string, id: string): string => html.match(new RegExp(`<button\\b[^>]*\\bid="${id}"[^>]*>`))?.[0] ?? "";
-
-/** El valor de un atributo de una etiqueta. `title` no se confunde con `data-i-title`: va precedido de un espacio. */
-const atributo = (etiqueta: string, nombre: string): string | null => etiqueta.match(new RegExp(`\\s${nombre}="([^"]*)"`))?.[1] ?? null;
-
-/** Los `nav` del idioma de la página, enteros, con la clase `langs` entre otras y sus atributos en cualquier orden. */
-const navsDeIdiomas = (html: string): string[] =>
-  [...html.matchAll(/<nav\b[^>]*\bclass="(?:[^"]*\s)?langs(?:\s[^"]*)?"[^>]*>[\s\S]*?<\/nav>/g)].map((m) => m[0]);
-const navDeIdiomas = (html: string): string => navsDeIdiomas(html)[0] ?? "";
-
-/** Lo que el nav lleva adentro, sin sus etiquetas ni los comentarios. */
-const adentroDelNav = (nav: string): string =>
-  nav
-    .replace(/^<nav\b[^>]*>/, "")
-    .replace(/<\/nav>$/, "")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .trim();
-
-/** Las clases de una etiqueta, una por una. */
-const clases = (etiqueta: string): string[] => (atributo(etiqueta, "class") ?? "").split(/\s+/).filter(Boolean);
+const leer = (pagina: string): Document => new DOMParser().parseFromString(readFileSync(pagina, "utf8"), "text/html");
 
 describe("el botón de idioma en las páginas de la raíz", () => {
   const paginas = readdirSync(".").filter((f) => f.endsWith(".html")).sort();
   const conCabecera = paginas.filter((p) => !SIN_CABECERA.includes(p));
 
-  it("toda página de la raíz trae su nav de idiomas con los dos botones, salvo las que no llevan cabecera", () => {
-    // Ninguna se saltea en silencio: una página nueva sin los botones, o con el nav escrito de otra forma, hace fallar
-    // esta prueba hasta que se la arregle o se la sume a SIN_CABECERA.
+  it("toda página trae un solo nav de idiomas con un solo botón, el mismo en todas, salvo las que no llevan cabecera", () => {
+    // Ninguna se saltea en silencio: una página nueva sin el botón hace fallar esta prueba hasta que se la arregle o se la
+    // sume a SIN_CABECERA.
     expect(conCabecera.length).toBeGreaterThanOrEqual(20);
     for (const pagina of conCabecera) {
-      const nav = navDeIdiomas(readFileSync(pagina, "utf8"));
-      expect(nav, `${pagina}: nav con la clase langs`).not.toBe("");
-      for (const { id } of BOTONES) expect(etiquetaDe(nav, id), `${pagina}: #${id} dentro del nav`).not.toBe("");
-    }
-    for (const pagina of SIN_CABECERA) {
-      expect(readFileSync(pagina, "utf8"), `${pagina} está en SIN_CABECERA y trae botones de idioma`).not.toMatch(/\bid="l-(?:es|en)"/);
-    }
-  });
-
-  it("el nav es uno solo por página y lleva exactamente los dos botones, ES antes que EN, sin nada más adentro", () => {
-    // La hoja del celular esconde el botón elegido y deja el otro: con un tercer botón, otro hermano u otro orden se verían
-    // dos botones, ninguno, o el que no es.
-    for (const pagina of conCabecera) {
-      const html = readFileSync(pagina, "utf8");
-      expect(navsDeIdiomas(html), `${pagina}: navs de idioma`).toHaveLength(1);
-      expect(html.match(/\bid="l-es"/g), `${pagina}: #l-es`).toHaveLength(1);
-      expect(html.match(/\bid="l-en"/g), `${pagina}: #l-en`).toHaveLength(1);
-      expect(adentroDelNav(navDeIdiomas(html)), `${pagina}: lo que lleva el nav`).toMatch(
-        /^<button\b[^>]*\bid="l-es"[^>]*>es<\/button>\s*<button\b[^>]*\bid="l-en"[^>]*>en<\/button>$/,
+      const doc = leer(pagina);
+      const navs = doc.querySelectorAll("nav.langs");
+      expect(navs, pagina).toHaveLength(1);
+      expect(navs[0]?.children, pagina).toHaveLength(1);
+      expect(navs[0]?.firstElementChild?.outerHTML, pagina).toBe(
+        '<button id="l-btn" type="button" aria-haspopup="menu" aria-expanded="false" data-i-aria="langBtn" aria-label="Idioma: Español">es</button>',
       );
     }
+    for (const pagina of SIN_CABECERA) expect(leer(pagina).getElementById("l-btn"), pagina).toBeNull();
   });
 
-  it("antes de que corra el JavaScript la página está en español: ES lleva la marca on y EN no", () => {
-    // En el celular se esconde el botón con on: así, mientras carga, se ve EN con su globo, que es el que se puede elegir.
-    for (const pagina of conCabecera) {
-      const nav = navDeIdiomas(readFileSync(pagina, "utf8"));
-      expect(clases(etiquetaDe(nav, "l-es")), `${pagina}: clases de #l-es`).toContain("on");
-      expect(clases(etiquetaDe(nav, "l-en")), `${pagina}: clases de #l-en`).not.toContain("on");
-    }
-  });
-
-  it("cada botón lleva el nombre del idioma en aria-label y title, y las claves que lo repintan al cambiar de idioma", () => {
-    for (const pagina of conCabecera) {
-      const html = readFileSync(pagina, "utf8");
-      for (const { id, clave, enEspanol } of BOTONES) {
-        const etiqueta = etiquetaDe(html, id);
-        // Lo que se oye antes de que corra el JavaScript: el markup está en español.
-        expect(atributo(etiqueta, "aria-label"), `${pagina} #${id}: aria-label`).toBe(enEspanol);
-        expect(atributo(etiqueta, "title"), `${pagina} #${id}: title`).toBe(enEspanol);
-        // Lo que lo cambia al pasar a inglés (src/idioma.ts, setLang).
-        expect(atributo(etiqueta, "data-i-aria"), `${pagina} #${id}: data-i-aria`).toBe(clave);
-        expect(atributo(etiqueta, "data-i-title"), `${pagina} #${id}: data-i-title`).toBe(clave);
-      }
-    }
+  it("el nombre del botón está en los dos idiomas y dice el idioma con su propio nombre", () => {
+    expect(T.es.langBtn).toBe("Idioma: Español");
+    expect(T.en.langBtn).toBe("Language: English");
   });
 });
 
-describe("los nombres de los botones en src/i18n.ts", () => {
-  it("están en los dos idiomas: el nombre del idioma en el suyo y, entre paréntesis, en el de la página", () => {
-    for (const { clave, enEspanol, enIngles } of BOTONES) {
-      expect(T.es[clave], `es.${clave}`).toBe(enEspanol);
-      expect(T.en[clave], `en.${clave}`).toBe(enIngles);
-    }
-  });
-});
+/** Los textos que le ponen a la página de prueba: los del diccionario, como los pone el armado en cada una. */
+const CLAVES = ["langBtn", "navJuegos", "cuentaEntrar", "cuentaEntrarAria", "navComoUsa", "ctaDemo"];
 
-// Atemperar el movimiento reducido va fuera de los describe: vi.hoisted solo vive al nivel superior del módulo.
-const h = vi.hoisted(() => ({ reduce: false }));
+const boton = (): HTMLButtonElement => document.getElementById("l-btn") as HTMLButtonElement;
+const lista = (): HTMLElement | null => document.querySelector('[role="menu"]');
+const opcion = (id: string): HTMLButtonElement => document.querySelector(`[data-idioma="${id}"]`) as HTMLButtonElement;
+const tecla = (key: string): KeyboardEvent => {
+  const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  (document.activeElement ?? document.body).dispatchEvent(e);
+  return e;
+};
 
-describe("el cambio de idioma en una página armada por src/pagina.ts", () => {
+/** Toca el botón y espera a que la lista, que baja aparte, esté puesta. */
+async function abrir(): Promise<void> {
+  boton().click();
+  await vi.waitFor(() => expect(lista()).not.toBeNull());
+}
+
+async function montar(): Promise<typeof import("./idioma")> {
+  await import("./pagina");
+  return import("./idioma");
+}
+
+describe("elegir el idioma en una página armada por src/pagina.ts", () => {
   beforeEach(() => {
     vi.resetModules();
-    h.reduce = false;
+    localStorage.clear();
     // jsdom no tiene matchMedia: la página consulta movimiento reducido y hover (estilos-atencion.ts).
-    vi.stubGlobal("matchMedia", (q: string) => ({
-      matches: q.includes("prefers-reduced-motion") ? h.reduce : false,
-      media: q,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
-    // El nav de una página de lectura tal como está en su HTML, y los textos de la página como los arma el build
-    // (vite.config.ts, textos por página): las claves que nombra el HTML, con sus valores de src/i18n.ts.
-    const nav = navDeIdiomas(readFileSync("juegos.html", "utf8"));
-    const elegir = (l: "es" | "en") => Object.fromEntries(BOTONES.map(({ clave }) => [clave, T[l][clave]]));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const elegir = (l: "es" | "en") => Object.fromEntries(CLAVES.map((k) => [k, T[l][k]]));
     document.body.innerHTML =
-      `<header><div class="bar">${nav}</div></header>` +
+      `<header><div class="bar">${leer("juegos.html").querySelector("nav.langs")?.outerHTML}</div></header>` +
+      `<main><p id="juegos" data-i="navJuegos">Juegos</p><button id="afuera">Otra cosa</button></main>` +
+      `<footer><a id="pie" data-i="navJuegos">Juegos</a></footer>` +
       `<script type="application/json" id="textos">${JSON.stringify({ es: elegir("es"), en: elegir("en") })}</script>`;
-    window.history.replaceState(null, "", "/");
+    window.history.replaceState(null, "", "/?lang=es");
   });
 
   afterEach(() => {
+    vi.doUnmock("./ui/idiomas");
     vi.resetModules();
     vi.unstubAllGlobals();
-    // chooseLang recuerda el idioma: que no pase a la prueba siguiente.
-    localStorage.removeItem("tinkazo.lang");
+    localStorage.clear();
     document.body.innerHTML = "";
     window.history.replaceState(null, "", "/");
   });
 
-  it("repinta el nombre accesible y el título de los dos botones en los dos idiomas", async () => {
-    await import("./pagina");
-    const { setLang } = await import("./idioma");
-    for (const [idioma, valor] of [
-      ["es", "enEspanol"],
-      ["en", "enIngles"],
-      ["es", "enEspanol"],
-    ] as const) {
-      setLang(idioma);
-      for (const boton of BOTONES) {
-        const el = document.getElementById(boton.id) as HTMLButtonElement;
-        expect(el.getAttribute("aria-label"), `${idioma} #${boton.id}: aria-label`).toBe(boton[valor]);
-        expect(el.getAttribute("title"), `${idioma} #${boton.id}: title`).toBe(boton[valor]);
-      }
-      // El botón del idioma elegido lleva la marca on, que en el celular lo esconde y deja a la vista el del otro.
-      expect(document.getElementById(idioma === "es" ? "l-es" : "l-en")?.classList.contains("on")).toBe(true);
-      expect(document.getElementById(idioma === "es" ? "l-en" : "l-es")?.classList.contains("on")).toBe(false);
-    }
+  it("el botón abre una lista con cada idioma en su propio nombre, sin banderas, y marca el de ahora", async () => {
+    await montar();
+    await abrir();
+    expect(boton().getAttribute("aria-expanded")).toBe("true");
+    expect(boton().getAttribute("aria-controls")).toBe(lista()?.id);
+    const opciones = [...(lista()?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])];
+    expect(opciones.map((o) => [o.lang, o.querySelector(".idi-nombre")?.firstChild?.textContent, o.getAttribute("aria-checked")])).toEqual([
+      ["es", "Español", "true"],
+      ["en", "English", "false"],
+    ]);
+    expect(lista()?.textContent).not.toMatch(/\p{Regional_Indicator}/u);
+    expect(document.activeElement).toBe(opcion("es"));
   });
 
-  it("en el celular, elegir el idioma con el foco puesto deja el foco en el botón que queda a la vista", async () => {
-    // La regla del celular de src/styles.css sin su consulta de ancho, que jsdom no evalúa: esconde el botón elegido.
-    const estilo = document.createElement("style");
-    estilo.textContent = "header .langs button.on { display: none; }";
-    document.head.appendChild(estilo);
+  it("elegir inglés pinta la página y el botón, lo recuerda, cierra la lista y devuelve el foco al botón", async () => {
+    await montar();
+    await abrir();
+    opcion("en").click();
+    expect(lista()).toBeNull();
+    expect(boton().textContent).toBe("en");
+    expect(boton().getAttribute("aria-label")).toBe("Language: English");
+    expect(boton().getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById("juegos")?.textContent).toBe(T.en.navJuegos);
+    expect(document.documentElement.lang).toBe("en");
+    expect(localStorage.getItem("tinkazo.lang")).toBe("en");
+    expect(document.activeElement).toBe(boton());
+  });
+
+  it("con el teclado: las flechas dan la vuelta, Inicio y Fin van a las puntas, y Escape cierra con el foco en el botón", async () => {
+    await montar();
+    await abrir();
+    tecla("ArrowUp");
+    expect(document.activeElement).toBe(opcion("en"));
+    tecla("ArrowDown");
+    expect(document.activeElement).toBe(opcion("es"));
+    tecla("End");
+    expect(document.activeElement).toBe(opcion("en"));
+    tecla("Home");
+    expect(document.activeElement).toBe(opcion("es"));
+    tecla("Escape");
+    expect(lista()).toBeNull();
+    expect(document.activeElement).toBe(boton());
+    // Tab también la cierra y sigue desde el botón, sin atrapar a nadie.
+    await abrir();
+    expect(tecla("Tab").defaultPrevented).toBe(false);
+    expect(lista()).toBeNull();
+    expect(document.activeElement).toBe(boton());
+  });
+
+  it("un segundo toque en el botón o un toque afuera la cierran, y el de afuera no se lleva el foco", async () => {
+    await montar();
+    await abrir();
+    boton().click();
+    await vi.waitFor(() => expect(lista()).toBeNull());
+    await abrir();
+    const afuera = document.getElementById("afuera") as HTMLButtonElement;
+    afuera.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(lista()).toBeNull();
+    expect(document.activeElement).not.toBe(boton());
+  });
+
+  it("si la lista llega cuando la persona ya está en otra cosa, no se abre", async () => {
+    await montar();
+    boton().click();
+    const afuera = document.getElementById("afuera");
+    afuera?.focus();
+    await vi.dynamicImportSettled();
+    expect(lista()).toBeNull();
+    expect(document.activeElement).toBe(afuera);
+  });
+
+  it("si la lista no se puede bajar, el botón igual pasa al otro idioma y vuelve", async () => {
+    vi.doMock("./ui/idiomas", () => {
+      throw new Error("sin red");
+    });
+    await montar();
+    boton().click();
+    await vi.waitFor(() => expect(boton().textContent).toBe("en"));
+    expect(boton().ariaBusy).toBeNull();
+    boton().click();
+    await vi.waitFor(() => expect(boton().textContent).toBe("es"));
+  });
+
+  it("si la lista no se puede bajar, quien lee en portugués pasa al español y no al inglés", async () => {
+    vi.doMock("./ui/idiomas", () => {
+      throw new Error("sin red");
+    });
+    await montar();
+    boton().textContent = "pt";
+    boton().click();
+    await vi.waitFor(() => expect(boton().ariaBusy).toBeNull());
+    expect([boton().textContent, localStorage.getItem("tinkazo.lang")]).toEqual(["es", "es"]);
+  });
+
+  /** Mala señal: la lista empieza a bajar y llega recién cuando la prueba dice. */
+  function demorarLaLista(): { llega: () => void; pedida: Promise<void> } {
+    let llega = (): void => undefined;
+    let pedir = (): void => undefined;
+    const pedida = new Promise<void>((r) => (pedir = r));
+    const espera = new Promise<void>((r) => (llega = r));
+    vi.doMock("./ui/idiomas", async (original) => {
+      pedir();
+      await espera;
+      return original();
+    });
+    return { llega: () => llega(), pedida };
+  }
+
+  it("con mala señal, dos toques seguidos abren la lista una vez y no la cierran", async () => {
+    const { llega, pedida } = demorarLaLista();
+    await montar();
+    boton().click();
+    expect(boton().ariaBusy).toBe("true");
+    boton().click();
+    await pedida;
+    llega();
+    await vi.waitFor(() => expect(lista()).not.toBeNull());
+    await vi.dynamicImportSettled();
+    expect(lista()).not.toBeNull();
+    expect(boton().ariaBusy).toBeNull();
+    // Y el toque siguiente cuenta de nuevo.
+    boton().click();
+    await vi.waitFor(() => expect(lista()).toBeNull());
+  });
+
+  it("si la lista tarda, el idioma no cambia solo: se espera, y a los ocho segundos se puede tocar de nuevo", async () => {
+    const { llega } = demorarLaLista();
+    await montar();
+    vi.useFakeTimers();
     try {
-      await import("./pagina");
-      const { setLang } = await import("./idioma");
-      setLang("es");
-      const es = document.getElementById("l-es") as HTMLButtonElement;
-      const en = document.getElementById("l-en") as HTMLButtonElement;
-      expect(getComputedStyle(es).display).toBe("none");
-      // Con el teclado: el foco en EN (el único a la vista) y Enter, que para un botón es un clic.
-      en.focus();
-      en.click();
-      expect(en.classList.contains("on")).toBe(true);
-      expect(getComputedStyle(en).display).toBe("none");
-      expect(document.activeElement).toBe(es);
-      // Y de vuelta.
-      es.click();
-      expect(document.activeElement).toBe(en);
+      boton().click();
+      await vi.advanceTimersByTimeAsync(7900);
+      expect([boton().textContent, boton().ariaBusy]).toEqual(["es", "true"]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect([boton().textContent, boton().ariaBusy, localStorage.getItem("tinkazo.lang")]).toEqual(["es", null, null]);
     } finally {
-      estilo.remove();
+      vi.useRealTimers();
+      llega();
+      // Que termine de bajar acá: si no, la prueba de al lado la encuentra lista.
+      await vi.dynamicImportSettled();
     }
+    // Ya bajó: el toque siguiente la abre.
+    await abrir();
   });
 
-  it("en escritorio los dos botones siguen a la vista y el foco se queda en el que se apretó", async () => {
-    await import("./pagina");
-    const { setLang } = await import("./idioma");
-    setLang("es");
-    const en = document.getElementById("l-en") as HTMLButtonElement;
-    en.focus();
-    en.click();
-    expect(en.classList.contains("on")).toBe(true);
-    expect(document.activeElement).toBe(en);
+  it("fuera de la portada quien eligió portugués lee todo en español, cabecera incluida, y la lista no lo ofrece", async () => {
+    window.history.replaceState(null, "", "/");
+    localStorage.setItem("tinkazo.lang", "pt");
+    await montar();
+    expect([boton().textContent, document.documentElement.lang]).toEqual(["es", "es"]);
+    expect(document.getElementById("pie")?.textContent).toBe(T.es.navJuegos);
+    expect(document.querySelector("header .cuenta-chip")?.getAttribute("aria-label")).toBe(T.es.cuentaEntrarAria);
+    // Lo que eligió no se pierde: en la portada lo vuelve a leer.
+    expect(localStorage.getItem("tinkazo.lang")).toBe("pt");
+    await abrir();
+    expect([...(lista()?.querySelectorAll<HTMLElement>("[data-idioma]") ?? [])].map((o) => o.dataset.idioma)).toEqual(["es", "en"]);
+  });
+});
+
+describe("el idioma con que arranca la página", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    localStorage.clear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    window.history.replaceState(null, "", "/");
   });
 
-  it("si el foco estaba en otra parte, elegir el idioma no lo mueve", async () => {
-    const estilo = document.createElement("style");
-    estilo.textContent = "header .langs button.on { display: none; }";
-    document.head.appendChild(estilo);
-    const afuera = document.createElement("button");
-    document.body.appendChild(afuera);
-    try {
-      await import("./pagina");
-      const { chooseLang, setLang } = await import("./idioma");
-      setLang("es");
-      afuera.focus();
-      chooseLang("en");
-      expect(document.activeElement).toBe(afuera);
-    } finally {
-      estilo.remove();
-    }
+  const arranca = async (o: { url?: string; guardado?: string; navegador?: string; ua?: string }): Promise<[string, string]> => {
+    window.history.replaceState(null, "", `/${o.url ?? ""}`);
+    if (o.guardado) localStorage.setItem("tinkazo.lang", o.guardado);
+    vi.stubGlobal("navigator", { language: o.navegador ?? "", userAgent: o.ua ?? "Mozilla/5.0" });
+    const m = await import("./idioma");
+    return [m.idiomaPreferido(), m.initialLang()];
+  };
+
+  // Lo que la persona prefiere, que la portada usa (src/idiomas/portada.ts), y con qué arranca cualquier otra página: solo la
+  // portada está en portugués, así que las demás (la del celular de quien escanea un QR, por ejemplo) van enteras en español.
+  it.each([
+    [{ navegador: "pt-BR" }, "pt", "es"],
+    [{ navegador: "pt" }, "pt", "es"],
+    [{ navegador: "en-US" }, "en", "en"],
+    [{ navegador: "es-BO" }, "es", "es"],
+    // Un idioma que no está en la lista, y uno que empieza parecido.
+    [{ navegador: "fr-FR" }, "es", "es"],
+    [{ navegador: "enm" }, "es", "es"],
+    [{ navegador: "" }, "es", "es"],
+    // Lo que la persona eligió vale más que el navegador, y el enlace vale más que los dos.
+    [{ navegador: "en-US", guardado: "pt" }, "pt", "es"],
+    [{ navegador: "pt-BR", guardado: "es" }, "es", "es"],
+    [{ navegador: "es-BO", guardado: "en", url: "?lang=pt" }, "pt", "es"],
+    [{ url: "?lang=pt-BR" }, "pt", "es"],
+    [{ url: "?lang=xx", guardado: "en" }, "en", "en"],
+    // Un buscador lee la dirección limpia en español y pide los otros en la dirección.
+    [{ navegador: "en-US", ua: "Googlebot/2.1" }, "es", "es"],
+    [{ navegador: "en-US", ua: "Googlebot/2.1", url: "?lang=pt" }, "pt", "es"],
+  ])("%o prefiere %s y arranca en %s", async (o, prefiere, arrancaEn) => {
+    expect(await arranca(o)).toEqual([prefiere, arrancaEn]);
   });
 });

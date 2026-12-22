@@ -80,8 +80,8 @@ function montar(cambios: Partial<OpcionesDeLaVista> = {}, enApp = false): Mundo 
   const lista = vi.fn();
   const alMontar = vi.fn();
   const escrituraDeIdioma = vi.fn();
-  // Lo que hace pagina.ts con los botones de idioma: escribir la preferencia. Acá no tiene que pasar.
-  document.querySelector("#l-en")?.addEventListener("click", escrituraDeIdioma);
+  // Lo que hace pagina.ts con el botón de idioma: abrir la lista para elegir otro. Acá no tiene que pasar.
+  document.querySelector("#l-btn")?.addEventListener("click", escrituraDeIdioma);
   const base: BaseDelCelular = {
     tx: (clave) => TEXTOS_CAMPANA[idioma][clave] ?? clave,
     idioma: () => idioma,
@@ -257,10 +257,12 @@ describe("la vista por dentro", () => {
     expect(clicExterno.defaultPrevented).toBe(false);
   });
 
-  it("un clic en el botón de inglés no escribe la preferencia y no borra el celular", async () => {
+  it("un clic en el botón del idioma no abre la lista y no borra el celular", async () => {
     const m = montar();
     await m.enviar(mensaje());
-    document.querySelector<HTMLElement>("#l-en")?.click();
+    const boton = document.querySelector<HTMLElement>("#l-btn");
+    expect(boton).not.toBeNull();
+    boton?.click();
     expect(m.escrituraDeIdioma).not.toHaveBeenCalled();
     expect(titulo(m)).toBe("Sorteo de Alcancía Andina");
   });

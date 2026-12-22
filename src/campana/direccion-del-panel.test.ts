@@ -12,6 +12,8 @@ describe("la dirección del panel de la campaña", () => {
     expect(direccionDelPanel("?lang=en&theme=light")).toBe("/?campana&red=oficial&lang=en&theme=light");
     expect(direccionDelPanel("theme=dark")).toBe("/?campana&red=oficial&theme=dark");
     expect(direccionDelPanel("?lang=es")).toBe("/?campana&red=oficial&lang=es");
+    // El portugués está solo en la portada: no viaja a páginas que no lo tienen.
+    expect(direccionDelPanel("?lang=pt")).toBe("/?campana&red=oficial");
   });
 
   it("lo que no es un idioma ni un tema conocido no se pasa", () => {

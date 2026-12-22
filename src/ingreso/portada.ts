@@ -12,13 +12,13 @@
 /** Lo que dice el botón grande en lugar de Entrar con Google: lo que hace, sin prometer Google. */
 const SIN_GOOGLE: Readonly<Record<string, string>> = { ctaGoogle: "ctaHero", ctaGoogleCorto: "cuentaEntrar" };
 
-export function portadaSinPrometerGoogle(doc: Document, t: (clave: string) => string): void {
+export function portadaSinPrometerGoogle(doc: Document, t: (clave: string, donde: Element) => string): void {
   doc.body.dataset.google = "0";
   for (const el of doc.querySelectorAll<HTMLElement>("[data-cta-entrar] .cta-t")) {
     const otra = el.dataset.i ? SIN_GOOGLE[el.dataset.i] : undefined;
     if (!otra) continue;
     el.dataset.i = otra;
-    el.textContent = t(otra);
+    el.textContent = t(otra, el);
   }
   for (const p of doc.querySelectorAll<HTMLElement>(".hero-terminos")) p.hidden = true;
 }

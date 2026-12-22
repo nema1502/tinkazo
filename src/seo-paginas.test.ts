@@ -78,6 +78,7 @@ describe("cada página que se indexa", () => {
     expect(alternativas).toEqual([
       ["es", url],
       ["en", archivo === "index.html" ? `${BASE}/?lang=en` : `${url}?lang=en`],
+      // El portugués de la portada todavía no tiene su propia dirección, así que no se anuncia (#673, #780).
       ["x-default", url],
     ]);
     expect(meta(html, "og:locale")).toBe("es_BO");

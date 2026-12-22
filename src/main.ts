@@ -3,7 +3,8 @@ import "./iconos.css";
 import { cargaOpcional } from "./version-nueva";
 import { adelantarLaCarga, cargarEstilosDeLaHerramienta } from "./herramienta-carga";
 import { $ } from "./dom";
-import { chooseLang, initialLang, onLangChange, setLang, t } from "./i18n";
+import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
+import { arrancarIdioma } from "./idiomas/portada";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
 import { bindParticipants, faltaDecirQuienesYaGanaron, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
@@ -96,8 +97,7 @@ onLangChange(() => {
 });
 
 // Controles
-$("l-es").addEventListener("click", () => chooseLang("es"));
-$("l-en").addEventListener("click", () => chooseLang("en"));
+iniciarSelector();
 $("btn-sample").addEventListener("click", loadSample);
 // Sin cuenta, el botón de sellar queda con aria-disabled (lo pone `applyGate`) y
 // el clic abre la ventana para elegir una, que es lo que falta. Antes no hacía
@@ -469,7 +469,7 @@ function initVistas(): void {
       // En el recuadro del final de la demo (angosto) va la versión corta: "Entrar con Google y sortear" se partía en tres renglones.
       const k = clave === "ctaGoogle" && boton?.hasAttribute("data-cta-corto") ? "ctaGoogleCorto" : clave;
       el.dataset.i = k;
-      el.textContent = t(k);
+      el.textContent = t(k, el);
       if (!boton) continue;
       if (ocupado) boton.setAttribute("aria-busy", "true");
       else {
@@ -673,7 +673,7 @@ renderNames();
 unlockAudioOnGesture();
 // Siempre se aplica el diccionario al cargar, también en español: si no, el
 // texto que se ve sale del markup y los dos archivos se separan sin que se note.
-setLang(initialLang());
+arrancarIdioma();
 // La palabra del sticker rota después de traducir: el texto sale del diccionario.
 rotateWords();
 // Las animaciones de atención (estilos-atencion.ts): el temblor de los botones
@@ -699,8 +699,8 @@ if (params.get("pose")) setTimeout(() => void poseScene(), 300);
 if (location.hash.startsWith("#espectador=")) {
   void import("./ui/espectador").then((m) => {
     const datos = m.datosDelEnlace(location.hash);
-    if (datos) m.abrirEspectador(datos, initialLang());
-    else m.avisarEnlaceRoto(initialLang());
+    if (datos) m.abrirEspectador(datos, getLang());
+    else m.avisarEnlaceRoto(getLang());
   });
 }
 // La vista del participante (juegos interactivos): el QR de la sala llega a esta misma página con el
@@ -709,7 +709,7 @@ if (location.hash.startsWith("#espectador=")) {
 if (location.hash.startsWith("#participante=")) {
   void Promise.all([import("./ui/espectador"), import("./sala/participante")]).then(([m, p]) => {
     // Un QR que llegó roto muestra el mismo aviso que el del espectador (`abrirParticipante`).
-    m.abrirParticipante(p.datosDeParticipante(location.hash), initialLang());
+    m.abrirParticipante(p.datosDeParticipante(location.hash), getLang());
   });
 }
 // La llave de quien organiza (detrás de VITE_LLAVE, apagada): su módulo se baja con la página quieta, porque el toque de
