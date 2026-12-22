@@ -13,9 +13,12 @@ import {
   LENTO_SALIDA,
   CIRCULO_R,
   PEGADORA_DIST,
+  PERSEC_ENTRA,
+  RODAR_ENTRA,
   T_INTRO,
   aMundo,
   adentro,
+  cajaDelCirculo,
   mapeoDe,
   planBolillas,
   salidaDe,
@@ -64,6 +67,16 @@ const kitFalso = (p: Pant): Kit =>
     pantalla: () => ({ ...p, retrato: p.h > p.w * 1.1 }),
     cam: { toScreen: (x: number, y: number) => ({ x, y }) },
   }) as unknown as Kit;
+
+/**
+ * Cuándo arranca la toma del último turno: `PERSEC_ENTRA` antes de que la mano pegue, y con dos canicas en el círculo
+ * (un solo tiro, que es el último), con la línea "¡Último tiro!".
+ */
+function desdeUltimoTurno(plan: ReturnType<typeof planBolillas>): number {
+  const ultimo = plan.datos.tiros.at(-1) as Tiro;
+  if (plan.datos.canicas.length === 2) return plan.guion.find((l) => l.texto === TEXTOS.es.ultimo)?.t ?? NaN;
+  return ultimo.tMano - PERSEC_ENTRA;
+}
 
 /** La distancia de un punto al tramo `a`-`b`: la geometría que miran los choques. */
 function distSeg(p: Pun, a: Pun, b: Pun): number {
@@ -131,6 +144,48 @@ describe("Bolillas: el plan", () => {
         expect(adentro(d, duracion).sort((a, b) => a - b), `con ${n}`).toEqual([...gs].sort((a, b) => a - b));
       }
     }
+  });
+
+  it.each([
+    { n: 12, indices: [1, 12], validos: [1] },
+    { n: 3, indices: [1, -1], validos: [1] },
+    { n: 8, indices: [-1, 6, 1.5, 0, 8, 2], validos: [6, 0, 2] },
+    { n: 8, indices: [6, 0, 6, 0], validos: [6, 0] },
+    { n: 18, indices: [18, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], validos: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0] },
+  ])("con $n personas solo siembra índices válidos y respeta su orden de premio", ({ n, indices, validos }) => {
+    const { datos: d } = planBolillas(contexto(n, indices));
+    expect(d.canicas).toHaveLength(Math.min(n, CANICAS_MAX));
+    expect(d.ganadores).toEqual(validos);
+    expect(d.ganador).toBe(validos[0]);
+    expect(adentro(d, d.duracion)).toEqual([...validos].sort((a, b) => a - b));
+  });
+
+  it("sin índices válidos no inventa un ganador", () => {
+    expect(() => planBolillas(contexto(3, [-1, 3]))).toThrow(RangeError);
+    expect(() => planBolillas(contexto(3, []))).toThrow(RangeError);
+  });
+
+  it("con once premios queda un lugar para la rival y ningún premio sale en las oleadas ni en el último tiro", () => {
+    const premios = Array.from({ length: 11 }, (_, i) => i);
+    const { datos: d } = planBolillas(contexto(18, premios));
+    expect(d.canicas).toHaveLength(CANICAS_MAX);
+    expect(d.tiros).toHaveLength(1);
+    expect(d.tiros[0]?.diana).toBe(d.rival);
+    expect(adentro(d, d.duracion).sort((a, b) => a - b)).toEqual(premios);
+  });
+
+  it("si todos tienen premio y caben las doce canicas, no suma una rival ni cambia el orden", () => {
+    const premios = Array.from({ length: 12 }, (_, i) => 11 - i);
+    const { datos: d } = planBolillas(contexto(12, premios));
+    expect(d.ganadores).toEqual(premios);
+    expect(d.canicas).toHaveLength(CANICAS_MAX);
+    expect(d.tiros).toEqual([]);
+    expect(d.oleadas).toEqual([]);
+  });
+
+  it.each([12, 13, 18])("el plan directo no recorta %i premios ni siembra una canica de más", (cantidad) => {
+    const premios = Array.from({ length: cantidad }, (_, i) => 17 - i);
+    expect(() => planBolillas(contexto(18, premios))).toThrow(RangeError);
   });
 
   it("los tiros sacan de a una, en orden sembrado, con la rival al final", () => {
@@ -234,8 +289,8 @@ describe("Bolillas: la geometría de los choques", () => {
         // La ganadora titila SOBRE la tiza, no a mitad de camino (T16): su centro queda a TITILA_R del centro.
         expect(modulo(d.casi.titila), `con ${n}: el casi llega al aro`).toBeCloseTo(CIRCULO_R - CANICA_R * 1.1, 6);
         const slotG = d.canicas.indexOf(d.ganador);
-        // Antes del casi está en su lugar de la siembra; con el golpe quedó en el punto de la orilla, adentro.
-        const inicio = trayectoriaDe(d, slotG, d.casi.t - 0.01);
+        // El casi arranca donde quedó la ganadora después de empujar a la rival; con el golpe queda en la orilla, adentro.
+        const inicio = trayectoriaDe(d, slotG, d.casi.t);
         expect(inicio.p.x, `con ${n}: el casi arranca donde quedó la ganadora`).toBeCloseTo(d.casi.desde.x, 6);
         const fin = trayectoriaDe(d, slotG, d.duracion);
         expect(fin.p.x).toBeCloseTo(d.casi.titila.x, 9);
@@ -303,8 +358,10 @@ describe("Bolillas: la cadena del turno (S23)", () => {
         expect(modulo(ultimo.empuje.hasta) + CANICA_R).toBeLessThanOrEqual(CIRCULO_R + 1e-9);
         expect(d.casi.desde.x).toBeCloseTo(ultimo.empuje.hasta.x, 6);
         expect(d.casi.desde.y).toBeCloseTo(ultimo.empuje.hasta.y, 6);
-        const fin = trayectoriaDe(d, d.casi.slot, ultimo.t + 1e-4);
+        // En el choque está justo detrás de la rival, y desde ahí sigue rodando hacia la tiza (el casi arranca con el choque).
+        const fin = trayectoriaDe(d, d.casi.slot, ultimo.t);
         expect(fin.p.x).toBeCloseTo(ultimo.empuje.hasta.x, 6);
+        expect(d.casi.t).toBe(ultimo.t);
       }
     }
   });
@@ -447,7 +504,8 @@ describe("Bolillas: la regla del niño", () => {
       for (const gs of [ganadoresDe(n), [0, Math.min(n - 1, 1)].filter((x) => x < n)]) {
         const p = planBolillas(contexto(n, gs));
         expect(problemasDeRespuestas(p, { n, ganadores: gs, paso: 0.05 }), `con ${n}`).toEqual([]);
-        const r = p.respuestas(p.datos.casi.t + 0.3);
+        // El casi es un hecho cuando la canica que gana llega a la tiza (con su línea del relator).
+        const r = p.respuestas(p.datos.casi.t + 1.9);
         expect(r.paso, `con ${n}`).toMatchObject({ tipo: "casi", quien: p.datos.ganador });
       }
     }
@@ -492,37 +550,95 @@ describe("Bolillas: los textos", () => {
   });
 });
 
-describe("Bolillas: la toma de la persecución (S24)", () => {
-  it("la persecución de la ganadora tiene su toma, después del tiro y antes de la tensión", () => {
+describe("Bolillas: la toma del último turno", () => {
+  it("encuadra a las dos canicas que quedan, la que tira y la rival, y la tensión llega con el choque", () => {
     for (const n of LISTAS) {
       const plan = planBolillas(contexto(n, ganadoresDe(n)));
-      const ultimo = plan.datos.tiros.at(-1);
+      const d = plan.datos;
+      const ultimo = d.tiros.at(-1);
       if (!ultimo) continue;
-      const tomas = (plan.momentos.tomas ?? []).map((toma) => toma.desde);
-      expect(tomas, `con ${n}: la toma de la persecución`).toContain(ultimo.tMano);
-      expect(Math.max(...tomas), `con ${n}: es la última toma`).toBe(ultimo.tMano);
-      expect(plan.momentos.tension?.desde ?? Infinity, `con ${n}: la tensión llega después`).toBeGreaterThan(ultimo.tMano);
+      const tomas = plan.momentos.tomas ?? [];
+      const ultimaToma = tomas.at(-1);
+      expect(ultimaToma?.desde, `con ${n}`).toBeCloseTo(desdeUltimoTurno(plan), 9);
+      expect(plan.momentos.tension.desde, `con ${n}`).toBe(ultimo.t);
+      // La caja de la toma lleva a las dos canicas mientras la rival se ve: nunca la de quien gana sola antes del choque.
+      const pant = PANTALLAS[1] as Pant;
+      const m = mapeoDe(pant);
+      for (const tt of [(ultimaToma?.desde ?? 0) + 0.05, ultimo.tMano - 0.2, ultimo.tMano + 0.1, ultimo.t - 0.05]) {
+        const toma = ultimaToma?.toma(kitFalso(pant), tt);
+        const caja = toma && "caja" in toma ? toma.caja : null;
+        expect(caja, `con ${n}`).not.toBeNull();
+        if (!caja) continue;
+        for (const slot of [ultimo.mio, ultimo.slot]) {
+          const w = aMundo(m, trayectoriaDe(d, slot, tt).p);
+          expect(w.x >= caja.x && w.x <= caja.x + caja.w && w.y >= caja.y && w.y <= caja.y + caja.h, `con ${n} a los ${tt.toFixed(2)}`).toBe(true);
+        }
+      }
     }
   });
 });
 
 describe("Bolillas: la cámara quieta de la troya (S29)", () => {
-  it("la troya no cambia de toma con cada tiro: solo la persecución del cierre mueve la cámara", () => {
+  it("la troya no cambia de toma con cada tiro: solo el último turno mueve la cámara", () => {
     for (const n of LISTAS) {
       const plan = planBolillas(contexto(n, ganadoresDe(n)));
       const ultimo = plan.datos.tiros.at(-1);
-      expect((plan.momentos.tomas ?? []).map((toma) => toma.desde), `con ${n}`).toEqual([T_INTRO, ultimo?.tMano]);
+      const arranque = n <= CANICAS_MAX ? T_INTRO : plan.datos.tGrilla;
+      expect((plan.momentos.tomas ?? []).map((toma) => toma.desde), `con ${n}`).toEqual([arranque, ultimo ? desdeUltimoTurno(plan) : plan.datos.tTroya]);
     }
   });
 });
 
-describe("Bolillas: el cierre en cámara lenta (S31)", () => {
-  it("el último tiro estira su rodado y su salida, y el casi arranca después", () => {
+describe("Bolillas: con dos personas la pantalla no se queda quieta antes del tiro (13 de diciembre de 2026)", () => {
+  /** Lo más que el show estira el reloj del juego (`MAX_STRETCH` en `src/state.ts`): con dos personas siempre llega ahí. */
+  const ESTIRA_TOPE = 2.2;
+
+  it("el único tiro es el último: su toma arranca con la línea del último tiro, y con más canicas como siempre", () => {
+    for (let semilla = 1; semilla <= 24; semilla++) {
+      const plan = planBolillas(contexto(2, [semilla % 2], semilla));
+      const ultimo = plan.datos.tiros.at(-1) as Tiro;
+      expect(plan.datos.tiros, `semilla ${semilla}`).toHaveLength(1);
+      const linea = plan.guion.find((l) => l.texto === TEXTOS.es.ultimo);
+      expect((plan.momentos.tomas ?? []).at(-1)?.desde, `semilla ${semilla}`).toBe(linea?.t);
+      // La línea va apenas termina la presentación, y antes de que la mano entre a tirar.
+      expect(linea?.t ?? Infinity, `semilla ${semilla}`).toBeCloseTo(plan.datos.tTroya + 0.05, 9);
+      expect(linea?.t ?? Infinity, `semilla ${semilla}`).toBeLessThan(ultimo.tMano - PERSEC_ENTRA);
+    }
+    // Un solo tiro con las de premio adentro: la toma espera a la mano, como con más tiros. Adelantarla con la línea
+    // señalaba un segundo antes cuál era la del primer premio (revisión del 13 de diciembre de 2026).
+    for (const [n, gs] of [[3, [0, 2]], [6, [0, 1, 2, 3, 4]], [13, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]]] as const) {
+      const plan = planBolillas(contexto(n, [...gs]));
+      const ultimo = plan.datos.tiros.at(-1) as Tiro;
+      expect(plan.datos.tiros, `con ${n}`).toHaveLength(1);
+      expect((plan.momentos.tomas ?? []).at(-1)?.desde, `con ${n}`).toBeCloseTo(ultimo.tMano - PERSEC_ENTRA, 9);
+    }
+    for (const n of [3, 8, 18]) {
+      const plan = planBolillas(contexto(n, ganadoresDe(n)));
+      const ultimo = plan.datos.tiros.at(-1) as Tiro;
+      expect((plan.momentos.tomas ?? []).at(-1)?.desde, `con ${n}`).toBeCloseTo(ultimo.tMano - PERSEC_ENTRA, 9);
+    }
+  });
+
+  it("de que llega la segunda canica a que la cámara se mueve pasa menos de lo que pide audit-rigor, con el reloj estirado al tope", () => {
+    // `audit-rigor` pide que la pantalla no quede quieta más de 4 s. Hasta el 13 de diciembre de 2026 la toma esperaba a
+    // la mano del único tiro, y entre la presentación y la mano no se mueve nada que se vea desde el fondo: 1,96 s del
+    // plan (4,3 s del show) con las entradas repartidas, y 2,86 s (6,3 s) sin repartir. Una canica que rueda sola casi no
+    // cambia la pantalla vista desde el fondo; la cámara sí.
+    for (let semilla = 1; semilla <= 24; semilla++) {
+      const plan = planBolillas(contexto(2, [semilla % 2], semilla));
+      const llega = Math.max(...plan.datos.entradas.map((e) => e.t)) + RODAR_ENTRA;
+      const toma = (plan.momentos.tomas ?? []).at(-1)?.desde ?? Infinity;
+      expect((toma - llega) * ESTIRA_TOPE, `semilla ${semilla}`).toBeLessThan(3.4);
+    }
+  });
+});
+
+describe("Bolillas: el cierre", () => {
+  it("el último tiro estira su rodado y su salida (cámara lenta, S31), y el casi arranca con el choque", () => {
     for (const n of LISTAS) {
       const { datos: d } = planBolillas(contexto(n, ganadoresDe(n)));
       const ultimo = d.tiros.at(-1);
       if (!ultimo) continue;
-      // El rodado del cierre es el de siempre, estirado por el factor de la cámara lenta.
       // El rodado del cierre es el de siempre (entre 0.16 y 0.46 s), estirado por la cámara lenta.
       const normal = ultimo.empuje.vuelo / LENTO_FINAL;
       expect(normal, `con ${n}: el rodado sin la lentitud`).toBeGreaterThanOrEqual(0.16 - 1e-9);
@@ -530,10 +646,117 @@ describe("Bolillas: el cierre en cámara lenta (S31)", () => {
       // La salida del enemigo, igual: la geometría del plan dividida por la fuerza y multiplicada por la lentitud.
       const largo = modulo(restar(ultimo.salida.tiza, ultimo.empuje.donde));
       expect(ultimo.salida.vuelo, `con ${n}: la salida estirada`).toBeCloseTo((largo / ultimo.salida.fuerza) * LENTO_SALIDA, 6);
-      // Y el casi espera a que el golpe se vea.
-      const espera = d.casi.t - ultimo.t;
-      expect(espera, `con ${n}: el casi arranca después del golpe`).toBeGreaterThanOrEqual(ultimo.salida.vuelo + 1.2 - 1e-9);
-      expect(espera, `con ${n}: y nunca antes de lo que ya esperaba`).toBeGreaterThanOrEqual(2.4 - 1e-9);
+      // El casi arranca con el choque y el golpe cae 3,4 s después, con la rival ya del otro lado de la tiza.
+      expect(d.casi.t).toBe(ultimo.t);
+      expect(d.duracion - ultimo.t).toBeCloseTo(3.4, 9);
+      expect(ultimo.t + ultimo.salida.vuelo, `con ${n}: la rival cruza antes del golpe`).toBeLessThan(d.duracion);
     }
+  });
+
+  it("el contador baja cuando la canica cruza la tiza, no con el choque: en el cierre, la duda dura hasta que la rival cruza", () => {
+    for (const n of [2, 8, 12, 18]) {
+      const p = planBolillas(contexto(n, ganadoresDe(n)));
+      const ultimo = p.datos.tiros.at(-1) as Tiro;
+      const cruza = ultimo.t + ultimo.salida.vuelo;
+      expect(p.marcador(cruza - 0.02), `con ${n}`).toBe(2);
+      expect(p.marcador(cruza + 0.02), `con ${n}`).toBe(1);
+    }
+  });
+
+  it("la canica que gana y la rival van a la vez hacia la tiza y nunca se encimen", () => {
+    for (const n of LISTAS) {
+      for (let s = 1; s <= 8; s++) {
+        const { datos: d } = planBolillas(contexto(n, ganadoresDe(n), s));
+        const ultimo = d.tiros.at(-1);
+        if (!ultimo) continue;
+        for (let t = ultimo.t; t <= Math.min(d.duracion, ultimo.t + ultimo.salida.vuelo + 0.4); t += 1 / 60) {
+          const w = trayectoriaDe(d, d.casi.slot, t).p;
+          const r = trayectoriaDe(d, ultimo.slot, t).p;
+          expect(modulo(restar(w, r)), `con ${n}, semilla ${s}, a los ${t.toFixed(2)}`).toBeGreaterThanOrEqual(CANICA_R * 2 - 1e-6);
+        }
+      }
+    }
+  });
+
+  it("el último tiro lo anuncia el relator, sin decir a quién, y antes de que la mano tire", () => {
+    for (const n of LISTAS) {
+      const p = planBolillas(contexto(n, ganadoresDe(n)));
+      const ultimo = p.datos.tiros.at(-1) as Tiro;
+      const linea = p.guion.find((l) => l.texto === TEXTOS.es.ultimo);
+      expect(linea, `con ${n}`).toBeDefined();
+      expect(linea?.t ?? Infinity, `con ${n}`).toBeLessThan(ultimo.tMano);
+      // Nada nombra a quien gana antes del último turno: el momento decisivo es la mano del último tiro.
+      expect(p.decisivo ?? 0, `con ${n}`).toBeLessThanOrEqual(ultimo.tMano - PERSEC_ENTRA);
+      expect(p.decisivo ?? 0, `con ${n}`).toBeGreaterThan((p.datos.tiros.at(-2)?.t ?? p.datos.tTroya) - 0.31);
+    }
+  });
+
+  it("con varios premios el relator no dice que queda una sola canica", () => {
+    const p = planBolillas(contexto(12, [0, 1, 2]));
+    const textos = p.guion.map((l) => l.texto);
+    expect(textos).toContain(TEXTOS.es.ultimas);
+    expect(textos).not.toContain(TEXTOS.es.ultima);
+    const uno = planBolillas(contexto(12, [3]));
+    expect(uno.guion.map((l) => l.texto)).toContain(TEXTOS.es.ultima);
+  });
+});
+
+describe("Bolillas: la siembra a la vista", () => {
+  it("cada canica entra rodando desde afuera de la tiza hasta su lugar, de la más adentro a la más afuera, antes del primer tiro", () => {
+    for (const n of LISTAS) {
+      const { datos: d } = planBolillas(contexto(n, ganadoresDe(n)));
+      expect(d.entradas).toHaveLength(d.canicas.length);
+      d.entradas.forEach((en, slot) => {
+        expect(modulo(en.desde), `con ${n}`).toBeGreaterThan(CIRCULO_R);
+        const lugar = d.posiciones[slot] as Pun;
+        const llegada = trayectoriaDe(d, slot, en.t + RODAR_ENTRA).p;
+        expect(llegada.x).toBeCloseTo(lugar.x, 9);
+        expect(llegada.y).toBeCloseTo(lugar.y, 9);
+        if (slot > 0) expect(en.t, `con ${n}`).toBeGreaterThanOrEqual((d.entradas[slot - 1] as { t: number }).t);
+        expect(en.t + RODAR_ENTRA, `con ${n}`).toBeLessThanOrEqual(d.tTroya + 1e-9);
+      });
+    }
+  });
+});
+
+describe("Bolillas: con varios premios la cámara no separa a la del primero antes del golpe (13 de diciembre de 2026)", () => {
+  /** Si el punto del mundo cae adentro de la caja. */
+  const adentroDeCaja = (w: Pun, c: { x: number; y: number; w: number; h: number }): boolean =>
+    w.x >= c.x - 1e-6 && w.x <= c.x + c.w + 1e-6 && w.y >= c.y - 1e-6 && w.y <= c.y + c.h + 1e-6;
+
+  it("la toma del último turno y la de la tensión encuadran a todas las canicas de premio, y la meta es el círculo entero", () => {
+    const pant = PANTALLAS[1] as Pant;
+    const m = mapeoDe(pant);
+    for (const [n, gs] of [[3, [0, 2]], [8, [3, 0, 5]], [12, [0, 5]], [12, [0, 1, 2, 3, 4, 5, 6, 7]], [60, [4, 9, 30]], [200, [1, 50, 99]]] as const) {
+      for (let semilla = 1; semilla <= 6; semilla++) {
+        const plan = planBolillas(contexto(n, [...gs], semilla));
+        const d = plan.datos;
+        const ultimo = d.tiros.at(-1) as Tiro;
+        const tomaUltimo = (plan.momentos.tomas ?? []).at(-1);
+        const premios = gs.map((g) => d.canicas.indexOf(g));
+        for (const [toma, tt] of [
+          [tomaUltimo?.toma, ultimo.tMano - 0.1],
+          [plan.momentos.tension.toma, ultimo.t + 0.2],
+          [plan.momentos.tension.toma, d.duracion - 0.1],
+        ] as const) {
+          const caja = toma?.(kitFalso(pant), tt);
+          const c = caja && "caja" in caja ? caja.caja : null;
+          expect(c, `con ${n}`).not.toBeNull();
+          if (!c) continue;
+          for (const s of premios) {
+            expect(adentroDeCaja(aMundo(m, trayectoriaDe(d, s, tt).p), c), `con ${n}, semilla ${semilla}, premio en ${s}, a los ${tt.toFixed(2)}`).toBe(true);
+          }
+        }
+        const meta = plan.momentos.meta?.(kitFalso(pant), d.duracion - 0.05);
+        expect(meta, `con ${n}`).toEqual(cajaDelCirculo(pant));
+      }
+    }
+  });
+
+  it("con un solo premio el cierre se sigue acercando a la tiza de la que gana", () => {
+    const pant = PANTALLAS[1] as Pant;
+    const plan = planBolillas(contexto(8, [3]));
+    const meta = plan.momentos.meta?.(kitFalso(pant), plan.datos.duracion - 0.05);
+    expect(meta?.w ?? Infinity).toBeLessThan(cajaDelCirculo(pant).w);
   });
 });

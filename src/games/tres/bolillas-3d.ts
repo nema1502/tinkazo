@@ -1,19 +1,21 @@
 import {
-  AdditiveBlending, BufferGeometry, CircleGeometry, DoubleSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry,
-  Quaternion, RingGeometry, SphereGeometry, Vector3,
+  AdditiveBlending, BackSide, BufferGeometry, CircleGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial,
+  type Material, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, Quaternion, RingGeometry, SphereGeometry, Vector3,
 } from "three";
 import type { Basura } from "./motor";
 import { definir3D } from "./motor";
 import { crearAmbiente } from "./escena";
-import { crearGeometrias, Materiales, pieza } from "./figuras";
+import { crearGeometrias, Materiales, pieza, type Geometrias } from "./figuras";
 import { hash } from "./ids";
 import { perfilFiel, type Mapa, type PerfilMapa, type Pose3D } from "./camara";
-import type { Camara2D, EntradaBase, Fabrica3D, Lanzador, Montaje3D } from "./tipos";
+import type { EntradaBase, Fabrica3D, Lanzador, Montaje3D } from "./tipos";
 import {
-  CANICA_R, CIRCULO_R, PEGADORA_DIST, trayectoriaDe, unitarioDe,
+  CANICA_R, CIRCULO_R, PEGADORA_DIST, TIZA_DE, contactoDe, unitarioDe,
   type Datos, type Mapeo, type Pun, type Tiro,
 } from "../pixi/bolillas-plan";
-import { cercaDe, dibujoDe, anuncioDeDiana, persecucionDe, AGUAYO, CANICA_ESCALA, type Persecucion } from "../pixi/bolillas-arte";
+import {
+  dibujoDe, anuncioDeDiana, coloresCanica, tizaCirculo, AGUAYO, CANICA_ESCALA, RADIO_MANO, RADIO_VIDRIO, SEMILLA_FIJA, type ArteCanica,
+} from "../pixi/bolillas-arte";
 /**
  * Bolillas en 3D: la troya de verdad, la tierra con su relieve, el círculo de yeso, las canicas de vidrio y la mano
  * con el agarre ñati que suelta cada tiro. El plan puro (`pixi/bolillas-plan.ts`) decide todo: esta vista solo dibuja
@@ -69,13 +71,28 @@ export const TEETER_ALTO = 0.25;
 export const TEETER_FRECUENCIA = 12;
 /** La elevación de la cámara: desde arriba, para que el círculo se lea como círculo. */
 export const ELEVACION = 0.93;
-/** El radio dibujado de una canica (S17): el del plan, agrandado por el multiplicador de la casa. */
-const R_DIBUJO = CANICA_R * CANICA_ESCALA;
+/**
+ * El radio dibujado de una canica: el mismo vidrio que dibuja el 2D (`RADIO_VIDRIO`), que es el que usa el plan para que
+ * nada se encime. Hasta el 13 de diciembre de 2026 el 3D tomaba `CANICA_R * CANICA_ESCALA`, que en el 2D es el
+ * diámetro: dibujaba cada canica al doble y en todas las rondas se encimaban (en los empujes, hasta un 49 %).
+ */
+export const R_DIBUJO = RADIO_VIDRIO;
+/** El radio dibujado de la canica de la mano: el del 2D (`RADIO_MANO`), un pelo más chica que las demás. */
+export const R_MANO_3D = RADIO_MANO;
+/**
+ * A qué distancia del centro de mi canica se frena la de la mano en el 3D: la suma de los dos radios que dibuja esta
+ * vista, con los vidrios pegados y nunca encima. Con los radios del plan es el contacto del plan (`CONTACTO_MANO`).
+ */
+export const CONTACTO_MANO_3D = R_DIBUJO + R_MANO_3D;
+/**
+ * La mano se modeló alrededor de una canica de radio 0,085: va del tamaño de su canica, así
+ * el agarre ñati sigue calzando y la mano no tapa la tiza.
+ */
+export const MANO_ESCALA = R_MANO_3D / 0.085;
+/** Cuánto adelante de la palma va la canica en el agarre, con la mano en su tamaño de modelo. */
+const AGARRE = 0.05;
 const FOV = (32 * Math.PI) / 180;
 const ACERCA = 1.08;
-/** Lo más que se acerca la cámara 3D, para que el círculo entero siga en cuadro (con perspectiva, de cerca se sale). */
-export const ZOOM_MAX = 1.25;
-
 /**
  * Dónde queda el grupo del mundo en el espacio 3D: la cuenta de la casa lleva el centro del círculo del 2D, y la
  * escala pasa de unidades del círculo a unidades del mundo (en profundidad, estirada por `zc` como en todo el 3D).
@@ -83,17 +100,6 @@ export const ZOOM_MAX = 1.25;
 export function lugarDelMundo(mapa: Mapa, m: Mapeo): { px: number; pz: number; K: number; Kz: number } {
   const [px, , pz] = mapa.a3D(m.cx, m.cy, 0);
   return { px, pz, K: m.e * mapa.s, Kz: m.e * mapa.s * mapa.perfil.zc };
-}
-
-/**
- * Cuánto se acerca o se aleja la cámara respecto de lo que encuadra el 2D: hasta el tope es la del director; más
- * allá, el zoom queda en el tope y el centro vuelve hacia el de la pantalla, sin saltos. Depende solo de la cámara
- * del 2D, nunca de quién gana.
- */
-export function camaraBolillas(cam: Camara2D, w: number, h: number, tope = ZOOM_MAX): Camara2D {
-  if (cam.zoom <= tope) return cam;
-  const k = (tope - 1) / (cam.zoom - 1);
-  return { ...cam, zoom: tope, x: w / 2 + (cam.x - w / 2) * k, y: h / 2 + (cam.y - h / 2) * k };
 }
 
 /** El perfil de cámara de Bolillas: desde arriba, fiel a las proporciones del piso del 2D. */
@@ -107,33 +113,73 @@ export interface PoseTiro {
   x: number;
   y: number;
   estado: EstadoTiro;
-  /** El avance en el tramo (0 a 1). */
+  /** El avance en el tramo (0 a 1): lo recorrido, que en el desvío frena como en el 2D. */
   f: number;
 }
 
+/** Dónde toca la canica de la mano a la mía en el 3D: sobre su rumbo de ida, a la suma de los radios de esta vista. */
+export const contactoDe3D = (tiro: Pick<Tiro, "desde" | "choque">): Pun => contactoDe(tiro.desde, tiro.choque, CONTACTO_MANO_3D);
+
 /**
  * La pose de la mano en el segundo `t`, puntada por puntada del plan (S23): en la largada está en `desde`, en
- * `tiro.tMano` toca **mi** canica en `choque` (el primer choque de la cadena, no la del enemigo), y al final del
- * desvío queda en `mano.hasta`. Fuera de la ventana no hay tiro (null). Sin azar: todo sale de `t` y del plan.
+ * `tiro.tMano` toca **mi** canica (el primer choque de la cadena, no la del enemigo) con los dos vidrios pegados
+ * (`contactoDe3D`: los radios que dibuja el 3D, nunca encima), y al final del desvío queda en `mano.hasta`, frenando
+ * como en el 2D. Fuera de la ventana no hay tiro (null). Sin azar: todo sale de `t` y del plan.
  */
 export function poseTiro(tiro: Tiro, t: number, vuelo = TIRADOR, desvio = T_DESVIO): PoseTiro | null {
   if (t < tiro.tMano - vuelo || t > tiro.tMano + desvio) return null;
+  const contacto = contactoDe3D(tiro);
   if (t <= tiro.tMano) {
     const f = Math.min(1, Math.max(0, (t - (tiro.tMano - vuelo)) / vuelo));
     return {
-      x: tiro.desde.x + (tiro.choque.x - tiro.desde.x) * f,
-      y: tiro.desde.y + (tiro.choque.y - tiro.desde.y) * f,
+      x: tiro.desde.x + (contacto.x - tiro.desde.x) * f,
+      y: tiro.desde.y + (contacto.y - tiro.desde.y) * f,
       estado: "ida",
       f,
     };
   }
-  const f = Math.min(1, (t - tiro.tMano) / desvio);
+  const u = Math.min(1, (t - tiro.tMano) / desvio);
+  // Se corre y se frena con el mismo andar que el 2D (`alisar` del arte): arranca quieta mientras mi canica sale. El
+  // avance es lo recorrido del tramo, así el rodado gira lo que la canica anda.
+  const f = u * u * (3 - 2 * u);
   return {
-    x: tiro.choque.x + (tiro.mano.hasta.x - tiro.choque.x) * f,
-    y: tiro.choque.y + (tiro.mano.hasta.y - tiro.choque.y) * f,
+    x: contacto.x + (tiro.mano.hasta.x - contacto.x) * f,
+    y: contacto.y + (tiro.mano.hasta.y - contacto.y) * f,
     estado: "desvio",
     f,
   };
+}
+
+/** El tiro cuya mano se ve en el segundo `t`: desde un rato antes de soltar hasta un rato después del desvío. */
+export function tiroDeLaMano(tiros: readonly Tiro[], t: number): Tiro | undefined {
+  return tiros.find((tiro) => t >= tiro.tMano - TIRADOR - 0.45 && t <= tiro.tMano + T_DESVIO + 0.25);
+}
+
+/** Dónde está la mano en el segundo `t`: detrás de `desde`, sobre su rumbo de ida, y cómo se arma y suelta. */
+export function manoDe3D(tiro: Tiro, t: number): { x: number; y: number; dir: Pun } {
+  const dir = unitarioDe({ x: tiro.choque.x - tiro.desde.x, y: tiro.choque.y - tiro.desde.y });
+  const suelte = tiro.tMano - TIRADOR;
+  let atras: number;
+  if (t < suelte - 0.15) atras = 0.16 - 0.07 * suave((t - (suelte - 0.45)) / 0.3);
+  else if (t < suelte) atras = 0.09 + 0.05 * suave((t - (suelte - 0.15)) / 0.15);
+  else atras = 0.14 + 0.06 * suave((t - suelte) / 0.2);
+  atras *= MANO_ESCALA;
+  return { x: tiro.desde.x - dir.x * atras, y: tiro.desde.y - dir.y * atras, dir };
+}
+
+/**
+ * La canica de la mano en el segundo `t`: en el agarre hasta que la mano la suelta, después la pose del plan
+ * (`poseTiro`), y en el último tramo del desvío se apaga como en el 2D. Después no se ve: ya no vuelve a la mano.
+ */
+export function canicaDeMano3D(tiro: Tiro, t: number): { x: number; y: number; velo: number; pose: PoseTiro | null } | null {
+  const pose = poseTiro(tiro, t);
+  if (pose) {
+    const u = pose.estado === "desvio" ? Math.min(1, (t - tiro.tMano) / T_DESVIO) : 0;
+    return { x: pose.x, y: pose.y, velo: u < 0.6 ? 1 : Math.max(0, 1 - (u - 0.6) / 0.4), pose };
+  }
+  if (t > tiro.tMano) return null;
+  const mano = manoDe3D(tiro, t);
+  return { x: mano.x + mano.dir.x * AGARRE * MANO_ESCALA, y: mano.y + mano.dir.y * AGARRE * MANO_ESCALA, velo: 1, pose: null };
 }
 
 /** Las ventanas del turno (S23), en los segundos del plan: cuándo la mano suelta, toca mi canica y la cadena sigue. */
@@ -222,86 +268,6 @@ export function titileo(t: number, t0: number, t1: number, alto = TEETER_ALTO, f
  */
 export function teeterDelCasi(d: Pick<Datos, "casi" | "duracion">, t: number): number {
   return titileo(t, d.casi.t + LLEGADA_TITILA, d.duracion);
-}
-
-/* -------------------------------------------------- el acercamiento a la ganadora */
-
-/** El giro de la canica que gana, en radianes: se ve girar, no vibra. */
-export const GIRO_ALTO = 2.4;
-/** El vaivén del giro, en radianes por segundo: más lento que el titileo, así se lee como giro y no como temblor. */
-export const GIRO_FRECUENCIA = 3.2;
-/** Cuánto se aparta la cámara de cerca, por detrás de la canica, en unidades del círculo. */
-const CERCA_ATRAS = 0.5;
-/** Cuánto se corre de costado: tres cuartos, para que la canica se lea con volumen. */
-const CERCA_CUSTADO = 0.16;
-/** A qué altura vuela la cámara de cerca (una canica mide 0,20 de alto con el dibujo al doble, S20): el ojo queda por encima del vidrio. */
-const CERCA_ALTO = 0.25;
-/** El campo de la toma de cerca: apenas más abierto que el del director. */
-const CERCA_FOV = (40 * Math.PI) / 180;
-
-/**
- * El giro de la canica que gana sobre la tiza, en radianes: el segundo eje del titileo. Con el vaivén del costado
- * (`teeterDelCasi`), girar sobre la vertical hace que la canica se lea girando, y se queda quieta igual: nace y
- * muere en cero exacto con la misma envolvente del sapo. Sin azar: función de `t` y de las horas del plan.
- */
-export function giroDelCasi(d: Pick<Datos, "casi" | "duracion">, t: number): number {
-  return titileo(t, d.casi.t + LLEGADA_TITILA, d.duracion, GIRO_ALTO, GIRO_FRECUENCIA);
-}
-
-/**
- * La toma de cerca de la canica que gana, en el mundo 3D: por detrás y a un costado del lugar donde está la canica
- * (el plan la lleva con `trayectoriaDe`, así la cámara la sigue mientras rueda), apenas más arriba del vidrio,
- * mirándola de frente. El peso que la mezcla con la del director es `cercaDe` (en `bolillas-arte.ts`: la misma
- * cuenta del 2D, para el velo de los chips); acá solo la pose. Determinista, cosmética.
- */
-export function poseDelCerca(
-  d: Pick<Datos, "posiciones" | "tiros" | "casi" | "duracion">,
-  t: number,
-  lugar: { px: number; pz: number; K: number; Kz: number },
-  aspecto: number,
-): Pose3D {
-  // La canica, tal como se dibuja (S25): el mismo punto que la malla, adentro de la tiza con aire para su cuerpo.
-  const p = dibujoDe(d, d.casi.slot, t)?.p ?? trayectoriaDe(d, d.casi.slot, t).p;
-  const radial = unitarioDe(p);
-  // Tres cuartos, del lado del giro: en un celular angosto se aleja un paso para que la canica entre entera.
-  const lejos = Math.min(1.35, Math.max(1, 1 / Math.sqrt(Math.max(0.2, aspecto))));
-  const cx = p.x + radial.x * CERCA_ATRAS * lejos - radial.y * CERCA_CUSTADO * lejos;
-  const cz = p.y + radial.y * CERCA_ATRAS * lejos + radial.x * CERCA_CUSTADO * lejos;
-  const { px, pz, K, Kz } = lugar;
-  return {
-    pos: [px + K * cx, K * CERCA_ALTO * lejos, pz + Kz * cz],
-    mira: [px + K * p.x, K * R_DIBUJO * 0.9, pz + Kz * p.y],
-    fov: CERCA_FOV,
-    giro: 0,
-  };
-}
-
-/** La persecución de la ganadora (S24): detrás de su canica y bajo, mirando por delante del empuje. */
-const PERSEC_ATRAS = 0.5;
-const PERSEC_ALTO = 0.14;
-const PERSEC_MIRA = 0.62;
-const PERSEC_FOV = (55 * Math.PI) / 180;
-
-/**
- * La toma de la persecución (S24), en el mundo 3D: la cámara se mete detrás de la canica de la ganadora y mira por
- * delante del empuje, así la sala ve el lanzamiento y el choque contra la rival desde su lado. El peso que la mezcla
- * con la del director es `persecucionDe(d, t).peso` (en `bolillas-arte.ts`), la misma cuenta que el 2D; acá solo la
- * pose. Determinista y cosmética: no cambia el plan, ni el orden, ni el ganador.
- */
-export function posePersecucion(pers: Persecucion, lugar: { px: number; pz: number; K: number; Kz: number }): Pose3D {
-  const { px, pz, K, Kz } = lugar;
-  const cx = pers.p.x - pers.dir.x * PERSEC_ATRAS;
-  const cz = pers.p.y - pers.dir.y * PERSEC_ATRAS;
-  return {
-    pos: [px + K * cx, K * PERSEC_ALTO, pz + Kz * cz],
-    mira: [
-      px + K * (pers.p.x + pers.dir.x * PERSEC_MIRA),
-      K * R_DIBUJO * 0.6,
-      pz + Kz * (pers.p.y + pers.dir.y * PERSEC_MIRA),
-    ],
-    fov: PERSEC_FOV,
-    giro: 0,
-  };
 }
 
 /** De la cámara `a` a la `b` con peso `w` (0: `a`; 1: `b`), en línea recta: sin saltos (la lección de la moneda del sapo). */
@@ -513,11 +479,11 @@ const TIERRA_BARRIDA: Record<"claro" | "oscuro", number> = { claro: 0xbfa070, os
 const PIEDRA: Record<"claro" | "oscuro", number> = { claro: 0x8a7a64, oscuro: 0x544438 };
 const POLVO: Record<"claro" | "oscuro", number> = { claro: 0xd8c09a, oscuro: 0x6a5442 };
 /** La opacidad del vidrio de una canica: translúcida, y se apaga entera cuando la canica sale del juego (S25). */
-const VIDRIO_OPACIDAD = 0.55;
+const VIDRIO_OPACIDAD = 0.42;
 /** La opacidad de la sombra de contacto de cada canica (S13): se va con su canica (S25). */
-const SOMBRA_OPACIDAD = 0.24;
-/** Los vidrios de las canicas: el celeste de la 2D y los acentos de la casa. */
-const VIDRIOS = [0x8fd0c8, 0xe93d9c, 0xffc629, 0x00a896, 0x6c4ce0, 0xff7a1a];
+const SOMBRA_OPACIDAD = 0.34;
+/** La luz de color que deja pasar el vidrio, adentro de la sombra. */
+const LUZ_OPACIDAD = 0.55;
 
 const suave = (x: number): number => {
   const k = Math.min(1, Math.max(0, x));
@@ -636,7 +602,7 @@ class Chispas {
           Math.max(0.004, R_DIBUJO * 0.9 + vy * edad - 3.2 * edad * edad),
           e.z + Math.sin(a) * v * avance,
         );
-        d.scale.setScalar(Math.max(0.001, 0.011 * CANICA_ESCALA * (1 - edad / Chispas.VIDA)));
+        d.scale.setScalar(Math.max(0.001, 0.22 * R_DIBUJO * (1 - edad / Chispas.VIDA)));
         d.updateMatrix();
         this.malla.setMatrixAt(n++, d.matrix);
       }
@@ -722,13 +688,89 @@ class Estallidos {
 
 const SUBE = new Vector3(0, 1, 0);
 
+/** Una cinta torcida que cruza la canica de lado a lado: la llama que se ve adentro del vidrio. En radios de la canica. */
+function cintaDelRemolino(): BufferGeometry {
+  const N = 14;
+  const puntos: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const y = -0.8 + (1.6 * i) / N;
+    const w = 0.74 * Math.sqrt(Math.max(0, 1 - (y / 0.84) ** 2));
+    const a = y * 1.7;
+    puntos.push(-w * Math.cos(a), y, -w * Math.sin(a), w * Math.cos(a), y, w * Math.sin(a));
+  }
+  const caras: number[] = [];
+  for (let i = 0; i < N; i++) caras.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(puntos, 3));
+  g.setIndex(caras);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Una vuelta de tiza a mano alzada: una cinta plana sobre el trazo del 2D (`tizaCirculo`), con el ancho que baila apenas. */
+function trazoDeTiza(radio: number, ancho: number): BufferGeometry {
+  const linea = tizaCirculo(SEMILLA_FIJA);
+  const puntos: number[] = [];
+  const caras: number[] = [];
+  linea.forEach((q, i) => {
+    const w = ancho * (0.8 + 0.4 * hash(i % (linea.length - 1), 71));
+    for (const r of [radio - w / 2, radio + w / 2]) puntos.push(q.x * r, 0, q.y * r);
+    if (i) caras.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
+  });
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(puntos, 3));
+  g.setIndex(caras);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Las cosas del patio, en unidades del círculo. Lo que parece azar sale de `hash`. */
+function patio(mundo: Group, g: Geometrias, mat: Materiales, tema: "claro" | "oscuro"): void {
+  const pasto = [mat.plano(tema === "claro" ? 0x7fa650 : 0x4c6b3c), mat.plano(tema === "claro" ? 0x94b85f : 0x5b7d46)];
+  for (let i = 0; i < 26; i++) {
+    const a = hash(i, 81) * Math.PI * 2;
+    const r = 2.05 + hash(i, 82) * 1.5;
+    for (let j = 0; j < 5; j++) {
+      const b = (j / 5) * Math.PI * 2 + hash(i * 5 + j, 83);
+      const hoja = pieza(g.cono, pasto[(i + j) % 2] as Material, r * Math.cos(a) + 0.045 * Math.cos(b), 0, r * Math.sin(a) + 0.045 * Math.sin(b), 0.02, 0.1 + 0.08 * hash(i * 5 + j, 84), 0.02);
+      hoja.rotation.set(0.35 * Math.sin(b), 0, -0.35 * Math.cos(b));
+      mundo.add(hoja);
+    }
+  }
+  // La tiza, gastada en una punta.
+  const tiza = new Group();
+  tiza.add(pieza(g.cilindro, mat.plano(0xf6f2e8), 0, 0.03, 0, 0.03, 0.24, 0.03), pieza(g.cilindro, mat.plano(0xe2dccd), 0, 0.03, 0, 0.031, 0.03, 0.031));
+  for (const c of tiza.children) c.rotation.z = Math.PI / 2;
+  tiza.position.set(-1.72, 0, 0.78);
+  tiza.rotation.y = 0.7;
+  mundo.add(tiza);
+  // La bolsita de tela con sus franjas, cerrada con un piolín.
+  const bolsa = new Group();
+  bolsa.add(pieza(g.esfera, mat.plano(AGUAYO[0]), 0, 0.13, 0, 0.2, 0.14, 0.18));
+  for (const [i, y] of [[1, 0.1], [2, 0.16], [3, 0.21]] as const) {
+    const w = Math.sqrt(Math.max(0, 1 - ((y - 0.13) / 0.14) ** 2));
+    bolsa.add(pieza(g.cilindro, mat.plano(AGUAYO[i % AGUAYO.length] as number), 0, y, 0, 0.206 * w, 0.022, 0.186 * w));
+  }
+  bolsa.add(pieza(g.cilindro, mat.plano(0xf6f2e8), 0, 0.265, 0, 0.055, 0.025, 0.055), pieza(g.cono, mat.plano(AGUAYO[0]), 0, 0.27, 0, 0.1, 0.09, 0.1));
+  bolsa.position.set(1.86, 0, 0.62);
+  mundo.add(bolsa);
+  // El trompo de madera, acostado.
+  const trompo = new Group();
+  const punta = pieza(g.cono, mat.plano(0xb9763c), 0, 0, 0, 0.11, 0.2, 0.11);
+  punta.rotation.z = Math.PI;
+  trompo.add(punta, pieza(g.esfera, mat.plano(0xd2924f), 0, 0, 0, 0.11, 0.06, 0.11), pieza(g.cilindro, mat.plano(0xe93d9c), 0, 0.02, 0, 0.112, 0.022, 0.112), pieza(g.cilindro, mat.plano(0x8a6b4a), 0, 0.08, 0, 0.022, 0.06, 0.022));
+  trompo.position.set(-1.95, 0.1, -0.55);
+  trompo.rotation.set(0.4, 0, 1.25);
+  mundo.add(trompo);
+}
+
 const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
   const tema = o.tema;
   const B = motor.basura;
   const g = crearGeometrias(B);
   const mat = new Materiales(B);
   // El sol de la tarde sobre la tierra: ni el cielo ni la niebla se tapan, la tierra se pierde en el horizonte.
-  const amb = crearAmbiente(motor, { solDesde: [-40, 80, 60], nieblaCerca: 45, nieblaLejos: 230 });
+  const amb = crearAmbiente(motor, { solDesde: [-40, 80, -30], nieblaCerca: 45, nieblaLejos: 230 });
 
   const mundo = new Group();
   motor.escena.add(mundo);
@@ -761,12 +803,14 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
   mundo.add(barrida);
 
   // La tiza: el círculo que decide, dibujado en la tierra.
-  const tiza = new Mesh(
-    B.add(new RingGeometry(CIRCULO_R * 0.93, CIRCULO_R * 1.03, 48).rotateX(-Math.PI / 2)),
-    B.add(new MeshLambertMaterial({ color: CHALK[tema], flatShading: true, side: DoubleSide })),
-  );
-  tiza.position.y = 0.012;
-  mundo.add(tiza);
+  // El mismo trazo a mano que dibuja el 2D, con su eco de doble línea.
+  const matTiza = B.add(new MeshBasicMaterial({ color: CHALK[tema], side: DoubleSide }));
+  const matEco = B.add(new MeshBasicMaterial({ color: CHALK[tema], side: DoubleSide, transparent: true, opacity: 0.4, depthWrite: false }));
+  for (const [r, ancho, m] of [[1.002, 0.034, matTiza], [1.045, 0.014, matEco]] as const) {
+    const tiza = new Mesh(B.add(trazoDeTiza(r, ancho)), m);
+    tiza.position.y = 0.012;
+    mundo.add(tiza);
+  }
 
   // Piedritas alrededor (nunca adentro del ruedo): el mismo reparto por hash de siempre.
   {
@@ -791,68 +835,101 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
     mundo.add(piedras);
   }
 
+  /* ------------------------------------------------------------- el patio */
+  // Lo que dice que esto es un juego de chicos en un patio de tierra: matas de pasto, la tiza con que se dibujó el círculo, la
+  // bolsita de las canicas y un trompo tirado. Todo lejos del círculo, donde no llega ninguna canica ni la mano.
+  patio(mundo, g, mat, tema);
+
   /* ------------------------------------------------------------- las canicas de vidrio */
-  // Una canica: la piel de vidrio (transparente), el remolino de color adentro y el brillo en la parte de arriba.
-  const geoVidrio = B.add(new SphereGeometry(1, 10, 8));
+  // Una canica de vidrio: el casco de atrás (el color de adentro, y el borde que la despega de la tierra), el remolino de dos
+  // cintas, la piel transparente con el brillo de la luz y el reflejo de la ventana, que no gira con ella.
+  const geoVidrio = B.add(new SphereGeometry(1, 28, 20));
+  const geoCinta = B.add(cintaDelRemolino());
+  const geoReflejo = B.add(new CircleGeometry(1, 16));
+  const haciaElReflejo = new Vector3(-0.42, 0.86, 0.3).normalize();
   /**
    * Una canica con **sus** materiales: la que cruza la tiza baja su opacidad hasta desaparecer sin apagar a las demás
    * (S25), que comparten la geometría pero no el vidrio. La sombra de contacto va con ella.
    */
   const armarCanica = (
-    color: number,
+    arte: ArteCanica,
     esc: number,
-  ): { grupo: Group; vidrio: Mesh; centro: Mesh; brillo: Mesh; sombra: Mesh; velo: (v: number) => void } => {
+  ): { grupo: Group; rueda: Group; sombra: Group; velo: (v: number) => void } => {
     const grupo = new Group();
-    const mallaVidrio = B.add(new MeshLambertMaterial({ color, transparent: true, opacity: VIDRIO_OPACIDAD, flatShading: true, depthWrite: false }));
-    const vidrio = new Mesh(geoVidrio, mallaVidrio);
+    const rueda = new Group();
+    const casco = B.add(new MeshBasicMaterial({ color: arte.oscuro, transparent: true, side: BackSide }));
+    const mallaCasco = new Mesh(geoVidrio, casco);
+    mallaCasco.scale.setScalar(esc * 1.05);
+    mallaCasco.renderOrder = 1;
+    // El remolino: dos cintas cruzadas y torcidas, acostadas, que son las que se ven rodar.
+    const cintas = [arte.llama, arte.llama2].map((c, i) => {
+      const m = B.add(new MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.35, transparent: true, side: DoubleSide }));
+      const cinta = new Mesh(geoCinta, m);
+      cinta.scale.setScalar(esc);
+      cinta.rotation.set(1.15, i * (Math.PI / 2), 0.35);
+      cinta.renderOrder = 2;
+      rueda.add(cinta);
+      return m;
+    });
+    const piel = B.add(new MeshPhongMaterial({ color: arte.base, transparent: true, opacity: VIDRIO_OPACIDAD, shininess: 160, specular: 0xffffff, depthWrite: false }));
+    const vidrio = new Mesh(geoVidrio, piel);
     vidrio.scale.setScalar(esc);
-    vidrio.renderOrder = 2;
-    const mallaCentro = B.add(new MeshLambertMaterial({ color, flatShading: true, transparent: true }));
-    const centro = new Mesh(geoVidrio, mallaCentro);
-    centro.scale.setScalar(esc * 0.45);
-    centro.renderOrder = 1;
-    const mallaBrillo = B.add(new MeshBasicMaterial({ color: 0xffffff, transparent: true }));
-    const brillo = new Mesh(geoVidrio, mallaBrillo);
-    brillo.scale.setScalar(esc * 0.2);
-    brillo.position.set(-esc * 0.34, esc * 0.42, -esc * 0.28);
-    brillo.renderOrder = 3;
-    grupo.add(centro, vidrio, brillo);
+    vidrio.renderOrder = 3;
+    const luz = B.add(new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }));
+    for (const [lado, r] of [[0, 0.2], [0.42, 0.08]] as const) {
+      const reflejo = new Mesh(geoReflejo, luz);
+      const n = haciaElReflejo.clone().applyAxisAngle(SUBE, lado).normalize();
+      reflejo.position.copy(n).multiplyScalar(esc * 1.02);
+      reflejo.scale.set(esc * r * 1.4, esc * r, 1);
+      reflejo.lookAt(n.multiplyScalar(esc * 3));
+      reflejo.renderOrder = 4;
+      grupo.add(reflejo);
+    }
+    grupo.add(mallaCasco, rueda, vidrio);
     grupo.visible = false;
     mundo.add(grupo);
-    // La sombra de contacto (S13): un plano chico debajo de la canica, apoyado en la tierra. Va al mundo, no al
-    // grupo: la canica rueda (gira su grupo) y la sombra queda plana en el piso, como la de la casa.
-    const mallaSombra = B.add(new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: SOMBRA_OPACIDAD, depthWrite: false }));
-    const sombra = new Mesh(geoSombra, mallaSombra);
-    const ss = esc / CANICA_R;
-    sombra.scale.set(ss, 1, ss * 0.6);
+    // La sombra de contacto (S13), con la luz de color que el vidrio deja pasar. Van al mundo, no al grupo que rueda.
+    const sombra = new Group();
+    const oscura = B.add(new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: SOMBRA_OPACIDAD, depthWrite: false }));
+    const pintada = B.add(new MeshBasicMaterial({ color: arte.base, transparent: true, opacity: LUZ_OPACIDAD, depthWrite: false }));
+    const mancha = new Mesh(geoSombra, oscura);
+    mancha.scale.set(esc * 1.25, 1, esc * 0.95);
+    const color = new Mesh(geoSombra, pintada);
+    color.position.set(esc * 0.32, 0.001, esc * 0.24);
+    color.scale.set(esc * 0.55, 1, esc * 0.4);
+    color.renderOrder = 1;
+    sombra.add(mancha, color);
+    sombra.rotation.y = -0.6;
     sombra.visible = false;
     mundo.add(sombra);
-    // El velo de la salida (S25): 1 entera, 0 ida del todo, en los cuatro materiales de esta canica.
+    // El velo de la salida (S25): 1 entera, 0 ida del todo, en todos los materiales de esta canica.
     const velo = (v: number): void => {
-      mallaVidrio.opacity = VIDRIO_OPACIDAD * v;
-      mallaCentro.opacity = v;
-      mallaBrillo.opacity = v;
-      mallaSombra.opacity = SOMBRA_OPACIDAD * v;
+      casco.opacity = v;
+      for (const c of cintas) c.opacity = v;
+      piel.opacity = VIDRIO_OPACIDAD * v;
+      luz.opacity = 0.9 * v;
+      oscura.opacity = SOMBRA_OPACIDAD * v;
+      pintada.opacity = LUZ_OPACIDAD * v;
     };
-    return { grupo, vidrio, centro, brillo, sombra, velo };
+    return { grupo, rueda, sombra, velo };
   };
   const canicas = new Map<number, ReturnType<typeof armarCanica>>();
-  const canicaDe = (slot: number, d: Datos): ReturnType<typeof armarCanica> => {
+  const canicaDe = (slot: number): ReturnType<typeof armarCanica> => {
     let c = canicas.get(slot);
     if (!c) {
-      const persona = d.canicas[slot] ?? slot;
-      c = armarCanica(VIDRIOS[persona % VIDRIOS.length] as number, R_DIBUJO);
+      // El mismo vidrio que en el 2D, por asiento: doce colores distintos, ninguno repetido en el círculo.
+      c = armarCanica(coloresCanica(slot), R_DIBUJO);
       canicas.set(slot, c);
     }
     return c;
   };
 
-  // La sombra de contacto: el plano chico que comparten todas las canicas (estilo de la casa: pocos polígonos).
-  const geoSombra = B.add(new CircleGeometry(CANICA_R * 1.35, 14).rotateX(-Math.PI / 2));
+  // La sombra de contacto: el plato chico que comparten todas las canicas.
+  const geoSombra = B.add(new CircleGeometry(1, 20).rotateX(-Math.PI / 2));
 
   // La canica de la pegadora: un pelo más chica, como en el 2D.
-  const tiradorCanica = armarCanica(VIDRIOS[0] as number, R_DIBUJO * 0.85);
-  const R_TIRADOR = R_DIBUJO * 0.85;
+  const tiradorCanica = armarCanica(coloresCanica(-1), R_MANO_3D);
+  const R_TIRADOR = R_MANO_3D;
 
   // El destello del golpe: un puntito de luz sobre la canica golpeada, un parpadeo. No es el flash de la cámara: es
   // el vidrio que la devuelve (y desde S26 es chico: lo mide `destelloDe`).
@@ -879,6 +956,7 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
   const manga = pieza(g.cilindro, mat.plano(MANGA), 0, -0.045, -0.36, 0.042, 0.5, 0.042);
   manga.rotation.x = 1.1;
   mano.add(manga);
+  mano.scale.setScalar(MANO_ESCALA);
   mano.visible = false;
 
   /* ------------------------------------------------------------- el polvo y las sombras */
@@ -937,6 +1015,7 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
   /* ------------------------------------------------------------- por cuadro */
   let px = 0, pz = 0, K = 1, Kz = 1;
   const puestos = new Map<number, Pun>();
+  let ultimo: Datos | null = null;
   const polvos = new Set<string>();
   const eje = new Vector3();
   const qTilt = new Quaternion();
@@ -945,7 +1024,8 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
   return {
     frame(e) {
       const d = e.plan;
-      motor.cuadro({ ...e, cam: camaraBolillas(e.cam, e.w, e.h) }, perfilBolillas(), (mapa, pose) => {
+      ultimo = d;
+      motor.cuadro(e, perfilBolillas(), (mapa, pose) => {
         // La cuenta de la casa fija el lugar del círculo del 2D en el 3D.
         ({ px, pz, K, Kz } = lugarDelMundo(mapa, e.mapeo));
         mundo.position.set(px, 0, pz);
@@ -964,7 +1044,7 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
 
         /* -------- las canicas: el plan dice dónde está cada una y qué le pasa */
         for (let slot = 0; slot < d.posiciones.length; slot++) {
-          const c = canicaDe(slot, d);
+          const c = canicaDe(slot);
           // El dibujo de la canica (S25), la misma cuenta pura que la 2D: entera mientras juega, adentro de la tiza,
           // con aire para su cuerpo doblado (S20), apagándose apenas cruza, y nada después: ni la malla, ni su sombra.
           const dib = dibujoDe(d, slot, e.t);
@@ -981,7 +1061,7 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
           c.velo(dib.velo);
           // La sombra de contacto, apoyada en la tierra junto a su canica (S13) y apagada con ella (S25).
           c.sombra.visible = true;
-          c.sombra.position.set(dib.p.x + R_DIBUJO * 0.15, 0.016, dib.p.y - R_DIBUJO * 0.18);
+          c.sombra.position.set(dib.p.x + R_DIBUJO * 0.45, 0.016, dib.p.y + R_DIBUJO * 0.3);
           puestos.set(slot, dib.p);
           // El rodado de la cadena (S21/S23): la del enemigo gira al cruzar la tiza y mi canica gira mientras el
           // empuje la lleva de `choque` a `empuje.hasta`; la que está quieta, no gira. La cuenta es una sola.
@@ -999,7 +1079,7 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
             qRoll.setFromAxisAngle(eje, teeterDelCasi(d, e.t));
             qTilt.multiply(qRoll);
           }
-          c.grupo.quaternion.copy(qTilt);
+          c.rueda.quaternion.copy(qTilt);
         }
 
         /* -------- los choques: polvo, destello y el clic de la casa */
@@ -1095,67 +1175,47 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
         }
 
         /* -------- la mano y la canica de la mano */
-        let manoViva: Tiro | undefined;
-        for (const tiro of d.tiros) {
-          if (e.t >= tiro.tMano - TIRADOR - 0.45 && e.t <= tiro.tMano + T_DESVIO + 0.25) {
-            manoViva = tiro;
-            break;
-          }
-        }
+        const manoViva = tiroDeLaMano(d.tiros, e.t);
         mano.visible = manoViva !== undefined;
+        const suya = manoViva ? canicaDeMano3D(manoViva, e.t) : null;
         if (manoViva) {
           const tiro = manoViva;
-          const dir = unitarioDe({ x: tiro.choque.x - tiro.desde.x, y: tiro.choque.y - tiro.desde.y });
-          const suelte = tiro.tMano - TIRADOR;
-          let atras: number;
-          if (e.t < suelte - 0.15) atras = 0.16 - 0.07 * suave((e.t - (suelte - 0.45)) / 0.3);
-          else if (e.t < suelte) atras = 0.09 + 0.05 * suave((e.t - (suelte - 0.15)) / 0.15);
-          else atras = 0.14 + 0.06 * suave((e.t - suelte) / 0.2);
-          const hx = tiro.desde.x - dir.x * atras;
-          const hz = tiro.desde.y - dir.y * atras;
-          mano.position.set(hx, 0.002, hz);
-          mano.rotation.y = Math.atan2(dir.x, dir.y);
-          // La canica de la mano: en el agarre hasta el suelte, después el plan la lleva a mi canica (`choque`).
-          const enVuelo = poseTiro(tiro, e.t);
-          if (enVuelo) {
-            tiradorCanica.grupo.visible = true;
-            tiradorCanica.grupo.position.set(enVuelo.x, R_TIRADOR, enVuelo.y);
-            const tramo = enVuelo.estado === "ida" ? { de: tiro.desde, a: tiro.choque } : { de: tiro.choque, a: tiro.mano.hasta };
-            const rodVuelo = rodadoDe(tramo.de, tramo.a, enVuelo.f, R_TIRADOR);
+          const donde = manoDe3D(tiro, e.t);
+          mano.position.set(donde.x, 0.002 * MANO_ESCALA, donde.y);
+          mano.rotation.y = Math.atan2(donde.dir.x, donde.dir.y);
+        }
+        if (manoViva && suya) {
+          const tiro = manoViva;
+          // La canica de la mano: en el agarre hasta el suelte, después el plan la lleva a mi canica (`choque`), y se
+          // apaga al final del desvío, como en el 2D.
+          tiradorCanica.grupo.visible = true;
+          tiradorCanica.grupo.position.set(suya.x, R_TIRADOR, suya.y);
+          tiradorCanica.velo(suya.velo);
+          if (suya.pose) {
+            // Rueda lo que recorre de verdad: hasta el contacto en la ida, y desde ahí en el desvío.
+            const contacto = contactoDe3D(tiro);
+            const tramo = suya.pose.estado === "ida" ? { de: tiro.desde, a: contacto } : { de: contacto, a: tiro.mano.hasta };
+            const rodVuelo = rodadoDe(tramo.de, tramo.a, suya.pose.f, R_TIRADOR);
             eje.set(rodVuelo.eje.x, 0, rodVuelo.eje.y);
             qRoll.setFromAxisAngle(eje, rodVuelo.giro);
-            tiradorCanica.grupo.quaternion.copy(qRoll);
+            tiradorCanica.rueda.quaternion.copy(qRoll);
           } else {
             // En el agarre ñati: bajo la palma, entre los nudillos y el pulgar.
-            tiradorCanica.grupo.visible = true;
-            tiradorCanica.grupo.position.set(hx + dir.x * 0.05, R_TIRADOR, hz + dir.y * 0.05);
-            tiradorCanica.grupo.quaternion.identity();
+            tiradorCanica.rueda.quaternion.identity();
           }
           tiradorCanica.sombra.visible = true;
-          tiradorCanica.sombra.position.set(tiradorCanica.grupo.position.x + 0.01, 0.016, tiradorCanica.grupo.position.z - 0.015);
-          puestos.set(-1, { x: tiradorCanica.grupo.position.x, y: tiradorCanica.grupo.position.z });
+          tiradorCanica.sombra.position.set(suya.x + R_TIRADOR * 0.45, 0.016, suya.y + R_TIRADOR * 0.3);
+          puestos.set(-1, { x: suya.x, y: suya.y });
         } else {
           tiradorCanica.grupo.visible = false;
           tiradorCanica.sombra.visible = false;
           puestos.delete(-1);
         }
 
-        // La toma de cerca de la ganadora (S14): el peso sale del plan (`cercaDe`), la pose sigue a la canica
-        // (`poseDelCerca`), y el motor aplica la pose ya mezclada después de este dibujo (la manera de la casa).
-        // Cosmética: el ganador y el plan no cambian; la cámara solo lee el casi.
-        // La persecución de la ganadora (S24): en el último turno la cámara se mete detrás de su canica y la
-        // acompaña hasta el golpe contra la rival. Mismo idioma que la toma de cerca: la pose se mezcla acá y el
-        // motor la aplica después de este dibujo.
-        const persigue = persecucionDe(d, e.t);
-        if (persigue && persigue.peso > 0) {
-          Object.assign(pose, mezclarPose(pose, posePersecucion(persigue, { px, pz, K, Kz }), persigue.peso));
-        }
-        const cerca = cercaDe(d, e.t);
-        if (cerca > 0) {
-          Object.assign(pose, mezclarPose(pose, poseDelCerca(d, e.t, { px, pz, K, Kz }, e.w / Math.max(1, e.h)), cerca));
-        }
-        // La micro-sacudida del choque (S22): chica y determinista, encima de la pose que eligió el director
-        // (y de la toma de cerca, si está). Es el idioma de la casa para un beat de cámara de esta vista.
+        // La cámara es la del director, igual que en el 2D: encuadra a las que quedan en el último turno y se acerca a la
+        // tiza en el casi. Hasta el 21 de diciembre de 2026 el 3D tenía dos tomas propias (detrás de la canica y de cerca) que
+        // mostraban a quien gana sola, llenaban la pantalla con un vidrio y dejaban los nombres en cualquier lado.
+        // La micro-sacudida del choque (S22): chica y determinista, encima de la pose que eligió el director. Es el idioma de la casa para un beat de cámara de esta vista.
         const sac = sacudidaDe(estallidos);
         Object.assign(pose, poseSacudida(pose, sac, K, Kz));
         amb.seguir(pose);
@@ -1163,12 +1223,19 @@ const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
     },
 
     pantallaDe(id) {
-      // La canica del asiento `id` (o la de la pegadora, en -1): su centro en la pantalla y lo que mide de alto.
+      // Lo de arriba de la canica del asiento `id` (o de la pegadora, en -1) y lo que mide en la pantalla. Desde `TIZA_DE`, el
+      // punto de la tiza por donde salió la de ese asiento: ahí se queda un rato su nombre.
+      const sale = id >= TIZA_DE ? ultimo?.tiros.find((x) => x.slot === id - TIZA_DE)?.salida.tiza : undefined;
+      if (sale) {
+        const q = motor.proyectar(px + K * sale.x, 0, pz + Kz * sale.y);
+        return q ? { x: q.x, y: q.y, alto: 0 } : null;
+      }
       const p = puestos.get(id);
       if (!p) return null;
-      const c = motor.proyectar(px + K * p.x, K * R_DIBUJO, pz + Kz * p.y);
-      const t = motor.proyectar(px + K * p.x, K * R_DIBUJO * 2.2, pz + Kz * p.y);
-      return c && t ? { x: c.x, y: c.y, alto: Math.abs(t.y - c.y) * 2 } : null;
+      const c = motor.proyectar(px + K * p.x, 0, pz + Kz * p.y);
+      const t = motor.proyectar(px + K * p.x, K * R_DIBUJO * 2, pz + Kz * p.y);
+      // De frente mide dos radios. La altura en pantalla de su eje parado es menos, por lo inclinada que mira la cámara.
+      return c && t ? { x: t.x, y: t.y, alto: Math.abs(t.y - c.y) / Math.cos(ELEVACION) } : null;
     },
 
     destruir() {

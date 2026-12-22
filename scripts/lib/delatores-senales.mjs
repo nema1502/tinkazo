@@ -96,6 +96,8 @@ export const MARCADORES = {
   tobHilo: /^¡.+ cuelga de un hilo!$/u,
   tobEngancha: /^¡.+ se agarró más abajo!$/u,
   tobPremio: /^¡Se va .+, con premio!$/u,
+  // Bolillas: el último turno (desde ahí se ve quién empuja a quién).
+  bolUltimo: /^¡Último tiro!$/u,
   // El teleférico.
   cTelDoor: /^(¡Se abre la puerta de .+!|¿Se baja .+\?|¡.+ está en la puerta!)$/u,
   cTelSlip: /^¡(SE SUELTA LA DE .+|.+ se va cable abajo|Resbala la cabina de .+)!$/u,
@@ -1031,6 +1033,12 @@ export const JUEGOS = {
     candidatos: "visibles",
     corte: { clave: "tobColibri" },
     especificas: [linea("hilo", ["tobHilo"]), linea("engancha", ["tobEngancha"]), linea("premio", ["tobPremio"])],
+  },
+  // Bolillas: decide el último turno, que el relator anuncia sin decir a quién; hasta ahí, nada tiene que adivinar a
+  // quien gana: ni dónde está su canica, ni qué nombre queda en el centro.
+  bolillas: {
+    candidatos: "visibles",
+    corte: { clave: "bolUltimo" },
   },
   // El Guajojó: el farolito de cada persona, anotado por el juego, no puede decir quién gana.
   guajojo: {

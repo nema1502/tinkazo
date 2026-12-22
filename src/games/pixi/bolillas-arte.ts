@@ -1,15 +1,26 @@
 import { hashDe, sembrar } from "./kit/azar";
-import { escalaChipLegible } from "./letra";
 import {
+  ANUNCIO_DIANA,
+  APAGA_SALIDA,
   CANICA_R,
   CIRCULO_R,
+  PALPITO,
+  DERIVA_MANO,
+  MANO_LARGA,
+  PERSEC_ENTRA,
+  RODAR_ENTRA,
+  contactoDe,
   trayectoriaDe,
   type Datos,
+  type Entrada,
   type EstadoCanica,
   type Pun,
   type Tiro,
   unitarioDe,
 } from "./bolillas-plan";
+
+/** Las horas que el plan y el arte comparten viven en el plan (el plan no puede importar el arte); acá se reexportan. */
+export { ANUNCIO_DIANA, PERSEC_ENTRA };
 
 /**
  * Bolillas: el arte, puro.
@@ -45,13 +56,16 @@ export const SEMILLA_FIJA = 0xb01a51a5;
  * Lo que tarda la canica de la mano desde la largada hasta el primer impacto de la cadena (`tiro.tMano`), y su
  * deriva después hasta `tiro.mano.hasta` (S23): la mano de ñati suelta justo al principio de ese vuelo.
  */
-export const TIRADOR = 0.55;
-export const T_DESVIO = 0.45;
+export const TIRADOR = MANO_LARGA;
+export const T_DESVIO = DERIVA_MANO;
 
 /* ------------------------------------------------------- la tiza, a mano */
 
-/** Cuántos puntos tiene el trazo de la tiza (y uno más, para cerrar la vuelta). */
-export const TIZA_PUNTOS = 44;
+/**
+ * Cuántos puntos tiene el trazo de la tiza (y uno más, para cerrar la vuelta). Eran 44: desde que la tiza se acerca con
+ * la cámara del cierre (13 de diciembre de 2026), de cerca se veían los tramos rectos. Las ondas son las mismas.
+ */
+export const TIZA_PUNTOS = 132;
 /** Cuánto se descarrila el trazo a mano alzada, en unidades del círculo: visible en la orilla, chico junto a una canica. */
 export const TIZA_ONDA = 0.014;
 
@@ -118,18 +132,18 @@ export interface ArteCanica {
 
 /** Los vidrios de la bolsa: uno por asiento, todos distintos. */
 const VIDRIOS = [
-  0x8fd0c8, // turquesa
-  0xd9a441, // ámbar
-  0x7f9fd4, // azul
-  0xd47f8f, // rosa
-  0x9fbf6a, // verde
-  0xbfc8d4, // blanco lechoso
-  0xc99ad6, // violeta
-  0xd4b06a, // miel
-  0x6fbfa8, // jade
-  0xcf8f66, // terracota
-  0x86b9d6, // cielo
-  0xb99fd4, // lavanda
+  0xe93d9c, // magenta
+  0x00a896, // verde agua
+  0xffc629, // amarillo
+  0x2f7fe0, // azul
+  0xff7a1a, // naranja
+  0x7a4fe0, // violeta
+  0x6fbf3a, // verde
+  0xe0342f, // rojo
+  0x35c4e0, // celeste
+  0xf48fc0, // rosa
+  0xa9713c, // miel
+  0xdfe6ee, // blanco lechoso
 ];
 
 /** Las llamas que remolinan adentro del vidrio, de las que sale cada canica. */
@@ -272,6 +286,12 @@ export const RADIO_DIBUJO = CANICA_R * CANICA_ESCALA;
  */
 export const RADIO_VIDRIO = RADIO_DIBUJO / 2;
 
+/**
+ * El radio con que la escena dibuja la canica de la mano (`bolillas.ts`: `0.42 * CANICA_R * CANICA_ESCALA`). Con el de
+ * mi canica, `RADIO_VIDRIO`, da el contacto del plan (`CONTACTO_MANO`): los dos vidrios pegados, nunca encima.
+ */
+export const RADIO_MANO = 0.42 * CANICA_R * CANICA_ESCALA;
+
 /* ------------------------------------- la canica que sale del juego (S25) */
 
 /**
@@ -279,13 +299,13 @@ export const RADIO_VIDRIO = RADIO_DIBUJO / 2;
  * leyó "todas las bolillas se salen del círculo" porque las eliminadas se quedaban dibujadas al 35% sobre el aro para
  * siempre; ahora la que cruza se apaga en este rato y no vuelve a dibujarse (ni su sombra, ni su ficha).
  */
-export const SALIDA_VELO = 0.4;
+export const SALIDA_VELO = APAGA_SALIDA;
 
-/** El aire que el dibujo deja entre el borde de una canica en juego y la tiza (S25), con el radio ya doblado (S20). */
-export const AIRE_TIZA = 0.03;
+/** El aire que el dibujo deja entre el borde de una canica en juego y la tiza (S25): un pelo, para que el peligro se vea. */
+export const AIRE_TIZA = 0.005;
 
 /** Hasta dónde llega el centro de una canica que sigue jugando: la tiza menos su cuerpo dibujado y el aire (S25). */
-export const LIMITE_EN_JUEGO = CIRCULO_R - RADIO_DIBUJO - AIRE_TIZA;
+export const LIMITE_EN_JUEGO = CIRCULO_R - RADIO_VIDRIO * PALPITO - AIRE_TIZA;
 
 /** Lo que la escena dibuja de una canica en el segundo `t`: dónde, entera o apagándose, y si sigue en juego. */
 export interface DibujoCanica {
@@ -308,15 +328,15 @@ function adentroDeLaTiza(p: Pun): Pun {
 }
 
 /**
- * El dibujo de una canica en el segundo `t` (S25), el mismo que ven la 2D y la 3D: `null` cuando ya no se dibuja, la
- * canica cruzó la tiza y se desvaneció, o el punto y el velo con que la escena la pinta. La que sigue jugando se
+ * El dibujo de una canica en el segundo `t` (S25), el mismo que ven la 2D y la 3D: `null` cuando no se dibuja (todavía
+ * no entró, o cruzó la tiza y se desvaneció), o el punto y el velo con que la escena la pinta. La que sigue jugando se
  * dibuja entera y **nunca cruzando la tiza**: el plan la siembra con el radio del plan, pero el dibujo va al doble
  * (S20), así que el centro se aprieta al `LIMITE_EN_JUEGO` y su cuerpo queda adentro con aire (la ganadora que titila
  * sobre la tiza incluida). La que sale se ve entera hasta cruzar, la sala la ve irse (S21), y se apaga en
  * `SALIDA_VELO` segundos: después, ni cuerpo ni sombra ni ficha. Determinista: la misma hora, el mismo dibujo.
  */
 export function dibujoDe(
-  d: Pick<Datos, "posiciones" | "tiros" | "casi" | "duracion">,
+  d: Pick<Datos, "posiciones" | "tiros" | "casi" | "duracion"> & { entradas?: readonly Entrada[] },
   slot: number,
   t: number,
 ): DibujoCanica | null {
@@ -328,36 +348,14 @@ export function dibujoDe(
     if (t >= cruza + SALIDA_VELO) return null;
     return { p: tray.p, estado: tray.estado, velo: t <= cruza ? 1 : 1 - (t - cruza) / SALIDA_VELO, enJuego: false };
   }
+  // Antes de su hora de entrar, la canica espera afuera de la tiza y la escena no la dibuja. Hasta el 13 de diciembre
+  // de 2026 se dibujaba igual, apretada contra la tiza y sin nombre, desde el primer cuadro (con más de doce, detrás de
+  // la grilla de la tanda previa).
+  const en = d.entradas?.[slot];
+  if (en && t < en.t) return null;
+  // Mientras entra rodando todavía no juega: viene de afuera y cruza la tiza hasta su lugar, sin apretarse adentro.
+  if (en && t < en.t + RODAR_ENTRA) return { p: tray.p, estado: tray.estado, velo: 1, enJuego: false };
   return { p: adentroDeLaTiza(tray.p), estado: tray.estado, velo: 1, enJuego: true };
-}
-
-/* ------------------------------------------------- el chip del nombre */
-
-/** La fracción del diámetro del círculo que como mucho mide de alto la ficha del nombre: una etiqueta, no un cartel. */
-export const CHIP_ALTO_FRACCION = 0.12;
-/** Con poca gente la ficha puede crecer hasta este cociente de cuántos juegan; debajo de cuatro, manda el piso. */
-export const CHIP_GENTE = 3;
-
-/**
- * La escala de la ficha del nombre junto a una canica, para `S.chip(nombre, escala)`.
- *
- * La ficha es la etiqueta de una canica de vidrio, no la figura de una presentación: el kit la pidió
- * al tamaño de la cara y tapaba el círculo entero. Acá manda la regla de la sala, la letra más chica
- * que se lee (`escalaChipLegible`), que ya crece con la pantalla: móvil primero, la ficha más chica
- * que se puede leer. Por encima solo crece con poca gente, hasta un cuarto más (no tapan cuando son
- * pocas), y nunca desproporcionada con el juego: el alto de la ficha (22 * u * escala * 1.6 px) no
- * pasa de `CHIP_ALTO_FRACCION` del diámetro del círculo `e`. Si ese techo quedara debajo del piso,
- * manda la letra: se lee primero, tapa después. La cantidad entra por `viven` (los que juegan, `n`):
- * a más gente, menos ficha, y en el celular, donde el piso de la letra ya manda, la cantidad se ve
- * en el despeje de la casa (la pasada de `separarEtiquetas` del estadio), no en el tamaño.
- *
- * Pura: mismo argumento, misma escala, en la 2D, en la 3D y en la prueba.
- */
-export function escalaChipDe(u: number, e: number, viven: number): number {
-  const piso = escalaChipLegible(u);
-  const techoAlto = (2 * e * CHIP_ALTO_FRACCION) / (22 * u * 1.6);
-  const porGente = Math.min(piso * 1.25, CHIP_GENTE / Math.max(1, viven));
-  return Math.max(piso, Math.min(porGente, techoAlto));
 }
 
 /* ------------------------------------------------------- el golpe y el polvo */
@@ -715,7 +713,8 @@ export function manoDe(d: Pick<Datos, "tiros">, t: number): Mano | null {
     if (t < r0 - MANO_PREPARA || t >= r0 + MANO_SUELTA + MANO_COBRA) continue;
     const pinza = t < r0 ? 0 : Math.min(1, (t - r0) / MANO_SUELTA);
     const cobra = t < r0 + MANO_SUELTA ? 0 : (t - r0 - MANO_SUELTA) / MANO_COBRA;
-    const radial = unitarioDe(tiro.desde);
+    // El brazo sigue la línea del tiro: la mano tira hacia mi canica, y por ahí mismo entra y se retira.
+    const radial = unitarioDe({ x: tiro.desde.x - tiro.choque.x, y: tiro.desde.y - tiro.choque.y });
     const correr = 0.22 * cobra;
     return {
       en: { x: tiro.desde.x + radial.x * correr, y: tiro.desde.y + radial.y * correr },
@@ -796,22 +795,24 @@ const entre = (a: Pun, b: Pun, u: number): Pun => ({ x: a.x + (b.x - a.x) * u, y
 const alisar = (u: number): number => u * u * (3 - 2 * u);
 
 /**
- * La canica de la mano (S23), en el segundo `t`: sale de `tiro.desde` y llega a `tiro.choque` a la hora `tiro.tMano`
- * (el primer impacto de la cadena), y después deriva hasta `tiro.mano.hasta` y se apaga. Fuera de su ventana,
- * `null`: la escena no tiene reloj propio para la mano. Determinista: función del plan y de `t`, nada más.
+ * La canica de la mano (S23), en el segundo `t`: sale de `tiro.desde` y llega a tocar mi canica a la hora `tiro.tMano`
+ * (el primer impacto de la cadena), con los dos vidrios pegados y nunca encima (`contactoDe`: hasta el 13 de diciembre
+ * de 2026 llegaba al centro de la mía y la atravesaba), y después se corre hasta `tiro.mano.hasta` y se apaga. Fuera de
+ * su ventana, `null`: la escena no tiene reloj propio para la mano. Determinista: función del plan y de `t`, nada más.
  */
 export function canicaDeManoDe(d: Pick<Datos, "tiros">, t: number): CanicaDeMano | null {
   const c = cadenaDe(d, t);
   if (!c) return null;
   const { tiro } = c;
+  const contacto = contactoDe(tiro.desde, tiro.choque);
   if (t < c.toca) {
     const u = c.toca > c.larga ? (t - c.larga) / (c.toca - c.larga) : 1;
-    return { tiro, p: entre(tiro.desde, tiro.choque, u), fase: "vuela", u, velo: 1 };
+    return { tiro, p: entre(tiro.desde, contacto, u), fase: "vuela", u, velo: 1 };
   }
   const u = c.frena > c.toca ? (t - c.toca) / (c.frena - c.toca) : 1;
   return {
     tiro,
-    p: entre(tiro.choque, tiro.mano.hasta, alisar(u)),
+    p: entre(contacto, tiro.mano.hasta, alisar(u)),
     fase: "deriva",
     u,
     // Se apaga en el último tramo de la deriva: se frena y se retira, sin saltar.
@@ -912,7 +913,6 @@ export function guionesDe(a: Pun, b: Pun, paso: number, recorte = 0): [Pun, Pun]
 export const AGUAYO = [0xe93d9c, 0xffc629, 0x00a896] as const;
 
 /** Cuánto dura el anuncio de la diana antes del impacto: la entrada de la mano del plan (`TIRADOR + MANO_PREPARA`) con un aire más. */
-export const ANUNCIO_DIANA = 1.2;
 
 /** Una raya del anillo: su ángulo, el radio donde nace y donde termina, y su color del aguayo (unidades del círculo). */
 export interface Rayita {
@@ -956,6 +956,9 @@ export function anuncioDeDiana(d: Pick<Datos, "tiros"> & { ganador: number }, t:
     if (t < tiro.t - ANUNCIO_DIANA || t >= tiro.t) continue;
     // El casi es un rodado, no un golpe: la ganadora no se anuncia, también acá.
     if (tiro.diana === d.ganador) return null;
+    // El último tiro tampoco: con dos adentro, el anillo sobre la rival diría quién gana antes de que nadie tire. Lo
+    // anuncia el relator ("último tiro"), sin decir a quién.
+    if (tiro === d.tiros.at(-1)) return null;
     const u = (t - (tiro.t - ANUNCIO_DIANA)) / ANUNCIO_DIANA;
     const i = d.tiros.indexOf(tiro);
     const fase = hashDe(i, 71) * Math.PI * 2;
@@ -977,39 +980,9 @@ export function anuncioDeDiana(d: Pick<Datos, "tiros"> & { ganador: number }, t:
   return null;
 }
 
-/* --------------------------------------------------- el acercamiento a la ganadora */
-
-/** Cuánto tarda la cámara en llegar de cerca: el mismo tramo del rodado del casi (en el 3D es `LLEGADA_TITILA`). */
-export const CERCA_ENTRA = 2;
-/** Cuánto tarda la cámara en soltar la toma de cerca antes del golpe. */
-export const CERCA_VUELVE = 1.1;
-
-/**
- * Cuánto manda el acercamiento a la canica que gana en el segundo `t` (0: la
- * cámara del director; 1: la toma de cerca). Entra con el rodado del casi,
- * la canica va hacia la tiza y la cámara la va a buscar y se queda con ella
- * mientras titila y gira, y suelta apenas a tiempo para que la coronación
- * caiga sobre el encuadre de siempre. Es la cuenta que comparten la cámara
- * del 3D y el velo de los chips del 2D: una sola, para las dos escenas.
- * Continua en los cuatro bordes, determinista, cosmética.
- */
-export function cercaDe(d: Pick<Datos, "casi" | "duracion">, t: number): number {
-  const t0 = d.casi.t;
-  const t1 = t0 + CERCA_ENTRA;
-  const suave = (x: number): number => {
-    const k = Math.min(1, Math.max(0, x));
-    return k * k * (3 - 2 * k);
-  };
-  if (t <= t0) return 0;
-  if (t < t1) return suave((t - t0) / CERCA_ENTRA);
-  // La toma se queda hasta el final: el show termina con la canica que gana en grande, sin volver al plano entero.
-  return 1;
-}
-
 /* ------------------------------------- la persecución de la ganadora (S24) */
 
 /** Cuánto tarda la toma en meterse detrás de la canica, y en soltarla después del golpe. */
-export const PERSEC_ENTRA = 0.28;
 export const PERSEC_SALE = 0.6;
 /** Las rayitas de velocidad que el 2D dibuja detrás de la canica: cuántas, y cuánto vive la más larga. */
 export const PERSEC_ESTELAS = 9;
