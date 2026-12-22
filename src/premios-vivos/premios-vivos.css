@@ -1,0 +1,22 @@
+/* Los premios vivos: parpadean, y la moneda del USDC gira. Solo se mueven transform y opacity. El tamaño lo pone la pantalla, y
+   con --pv-pausa cada premio parpadea a su tiempo. */
+.pv { display: block; flex: none; }
+.pv-parpados { animation: pv-parpadeo 4.4s steps(1) var(--pv-pausa, 0s) infinite; }
+@keyframes pv-parpadeo { 0%, 94% { opacity: 0; } 95%, 98% { opacity: 1; } 99%, 100% { opacity: 0; } }
+
+.pv-moneda { position: relative; }
+.pv-moneda > svg { position: absolute; }
+.pv-frente, .pv-reverso { inset: 0; width: 100%; height: 100%; animation: pv-giro 4s steps(1) var(--pv-pausa, 0s) infinite; }
+/* La otra cara gira igual, media vuelta después: mientras una se ve, la otra está de canto. */
+.pv-reverso { transform: scaleX(0); animation-delay: calc(var(--pv-pausa, 0s) - 2s); }
+@keyframes pv-giro { 0%, 100% { transform: none; } 44%, 98.5% { transform: scaleX(.72); } 45.5%, 97% { transform: scaleX(.3); } 47% { transform: scaleX(0); } }
+
+/* Cada estrella mide un cuarto de la moneda y parte de su lugar en la órbita. */
+.pv-estrella { left: 37.5%; top: 37.5%; width: 25%; height: 25%; overflow: visible; transform: translate(230%, 60%); animation: pv-orbita 3.6s linear infinite; }
+.pv-estrella:nth-of-type(4) { transform: translate(-230%, -20%) scale(.8); animation-delay: -1.2s; }
+.pv-estrella:nth-of-type(5) { transform: translate(0, -190%) scale(.6); animation-delay: -2.4s; }
+@keyframes pv-orbita { 0%, 100% { transform: translate(230%, 60%); } 25% { transform: translate(0, 190%); } 50% { transform: translate(-230%, -20%) scale(.8); } 75% { transform: translate(0, -190%) scale(.5); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-parpados, .pv-frente, .pv-reverso, .pv-estrella { animation: none; }
+}

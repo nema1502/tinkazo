@@ -72,6 +72,13 @@ describe("la prueba de peso de la página del celular", () => {
     expect(medida.celular).toBeGreaterThan(antes);
   });
 
+  it("cuenta los premios dibujados si alguna vez entran", () => {
+    expect(esSoloDelCelular(["../src/premios-vivos/dibujos.ts"])).toBe(true);
+    expect(esSoloDelCelular(["../src/idioma.ts", "../src/premios-vivos/catalogo.ts"])).toBe(true);
+    // Los premios de la herramienta, que viven en otra carpeta, siguen sin contar.
+    expect(esSoloDelCelular(["../src/ui/premios.ts"])).toBe(false);
+  });
+
   it("suma la entrada y los trozos propios, y deja afuera los de otras páginas", () => {
     const dist = armarDist([
       { nombre: "participar-a.js", codigo: ruido(2000), fuentes: ["../src/participar.ts"] },

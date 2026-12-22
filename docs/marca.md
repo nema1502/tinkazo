@@ -397,6 +397,13 @@ Viven en `public/terceros/`, aparte de `public/marca/`: esa carpeta es el kit de
   - en: «"Stellar" is a trademark of the Stellar Development Foundation. All rights reserved. Tinkazo is an independent project, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.»
 - **El enlace.** Toda la línea lleva a https://stellar.org y abre en otra pestaña, con `rel="noopener"`.
 
+### La moneda del USDC
+
+El premio en USDC se dibuja con una moneda de Tinkazo, no con el ícono del USDC ni con el logo de Stellar (`src/premios-vivos/dibujos.ts`). Las dos políticas de marca, leídas el 21 de diciembre de 2026, lo piden así:
+
+- **Stellar** (https://www.stellar.org/trademark-brand-policy/): el logo se usa sin alterar, sin cambiar el color, las proporciones ni ningún otro aspecto. Redibujarlo en cuadritos es alterarlo. Por eso el reverso lleva una estrella de cuatro puntas y su órbita, dibujadas por nosotros.
+- **Circle**, dueña de la marca USDC (https://www.circle.com/hubfs/CircleBrandUsePolicy.pdf): no se modifican sus logos ni se imitan sus íconos ni sus colores distintivos. Por eso el frente es turquesa, sin los dos arcos del ícono del USDC, y el nombre USDC va escrito al lado como lo que es, el del premio.
+
 ### Dónde se usa
 
 El logo, solo en la portada (`index.html`); el aviso de marca, solo en la página de términos (`terminos.html`):
