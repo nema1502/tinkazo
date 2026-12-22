@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../idioma";
 import {
   abrirAfuera,
@@ -8,6 +8,7 @@ import {
   montarAbrirAfuera,
   ponerIconoDeAbrir,
   viaParaAbrir,
+  VIGILA_EL_AVISO_MS,
   type EntornoDeAbrir,
 } from "./abrir-afuera";
 import { TEXTOS_DE_ABRIR, textoDeAbrir, type ClaveDeAbrir } from "./abrir-afuera-textos";
@@ -288,6 +289,288 @@ describe("el botón Abrir en el navegador", () => {
     soltar(true);
     await asentar();
     expect(boton.textContent).toBe("Abrir en el navegador");
+  });
+
+  // Hasta cinco segundos de espera sin que el botón diga nada se leen como un botón roto.
+  it("desde el toque hasta que termina, el botón y su línea dicen que se está abriendo, y al terminar vuelven", async () => {
+    let soltar: (v: boolean) => void = () => undefined;
+    const e = entorno({ ua: ANDROID_INSTAGRAM, seFue: () => new Promise<boolean>((r) => (soltar = r)) });
+    const { boton, estado } = montar(e);
+    expect(boton.textContent).toBe("Abrir en el navegador");
+    boton.click();
+    expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.abriendo);
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.abriendo);
+    expect(boton.getAttribute("aria-busy")).toBe("true");
+    expect(boton.querySelector("svg")).not.toBeNull();
+    soltar(true);
+    await asentar();
+    expect(boton.textContent).toBe("Abrir en el navegador");
+    expect(estado.textContent).toBe("");
+    expect(boton.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("si no se abrió, la línea de que se está abriendo da paso a la de que no se abrió", async () => {
+    const e = entorno({ ua: ANDROID_INSTAGRAM, salio: false });
+    const { boton, estado } = montar(e);
+    boton.click();
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.abriendo);
+    await asentar();
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalio);
+    expect(boton.hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("el texto de abriendo sigue al idioma", () => {
+    setLang("en");
+    const e = entorno({ ua: ANDROID_INSTAGRAM, seFue: () => new Promise<boolean>(() => undefined) });
+    const { boton } = montar(e);
+    boton.click();
+    expect(boton.textContent).toBe("Opening the browser...");
+  });
+
+  // Quedar sin foco hasta el tope no prueba que se abrió: un diálogo o la cortina de avisos también lo hacen.
+  it("si solo se supo por el foco, el botón deja a la vista el respaldo y no borra la marca", async () => {
+    const marcas: string[] = [];
+    const e = entorno({ ua: ANDROID_INSTAGRAM, seFue: () => Promise.resolve("no-seguro" as const) });
+    e.intento = { anotar: (u) => void marcas.push(`anotar ${u}`), olvidar: () => void marcas.push("olvidar"), volvio: () => false };
+    const { boton, estado } = montar(e);
+    boton.click();
+    await asentar();
+    expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.copiar);
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalio);
+    expect(marcas).toEqual([`anotar ${CAMPANA}`]);
+  });
+
+  // Quien sí abrió Chrome y vuelve a la app no tiene que ver que no se abrió: el aviso se puso con la persona afuera.
+  describe("si solo se supo por el foco y la persona vuelve", () => {
+    let visible: DocumentVisibilityState = "visible";
+    beforeEach(() => {
+      visible = "visible";
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visible });
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function sinSaber(extra: Partial<EntornoDeAbrir> = {}) {
+      const marcas: string[] = [];
+      const e = entorno({ ua: ANDROID_INSTAGRAM, seFue: () => Promise.resolve("no-seguro" as const), ...extra });
+      e.intento = { anotar: () => undefined, olvidar: () => void marcas.push("olvidar"), volvio: () => false };
+      const m = montar(e);
+      m.boton.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(m.estado.textContent).toBe(extra.compartir ? TEXTOS_DE_ABRIR.es.noSalioCompartir : TEXTOS_DE_ABRIR.es.noSalio);
+      return { ...m, e, marcas };
+    }
+
+    it("al volver el foco, la línea se retira, el botón vuelve a Abrir en el navegador y la marca se olvida", async () => {
+      const { boton, estado, marcas } = await sinSaber();
+      window.dispatchEvent(new Event("focus"));
+      expect(estado.textContent).toBe("");
+      expect(boton.textContent).toBe("Abrir en el navegador");
+      expect(marcas).toEqual(["olvidar"]);
+    });
+
+    it("también al volver a verse la página, y aunque haya pasado mucho rato", async () => {
+      const { boton, estado } = await sinSaber({ compartir: () => Promise.resolve() });
+      await vi.advanceTimersByTimeAsync(5 * VIGILA_EL_AVISO_MS);
+      visible = "visible";
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(estado.textContent).toBe("");
+      expect(boton.textContent).toBe("Abrir en el navegador");
+    });
+
+    it("mientras la persona sigue afuera, el respaldo queda a la vista: otro perder el foco no lo toca", async () => {
+      const { boton, estado } = await sinSaber();
+      window.dispatchEvent(new Event("blur"));
+      expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalio);
+      expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.copiar);
+    });
+
+    it("el toque en el respaldo suelta la vigilancia: volver el foco después no cambia el botón", async () => {
+      const { boton, estado, e } = await sinSaber();
+      boton.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(e.copias).toEqual([CAMPANA]);
+      window.dispatchEvent(new Event("focus"));
+      expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.copiado);
+      expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.copiar);
+    });
+  });
+
+  it("si solo se supo por el foco y hay compartir, el respaldo es Compartir el enlace", async () => {
+    const e = entorno({ ua: ANDROID_INSTAGRAM, seFue: () => Promise.resolve("no-seguro" as const), compartir: () => Promise.resolve() });
+    const { boton, estado } = montar(e);
+    boton.click();
+    await asentar();
+    expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir);
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalioCompartir);
+  });
+
+  // En un iPhone sin Safari directo el botón dice Abrir en el navegador y el toque comparte. Si el compartir falla y se copia, el
+  // botón tiene que quedar en lo que anda.
+  it("en un iPhone sin Safari directo, si el compartir falla y se copia, el botón pasa a Copiar el enlace", async () => {
+    const compartir = vi.fn(() => Promise.reject(new DOMException("no", "NotAllowedError")));
+    const e = entorno({ ua: IPHONE_17_TIKTOK, compartir });
+    const { boton, estado } = montar(e);
+    expect(boton.textContent).toBe("Abrir en el navegador");
+    boton.click();
+    await asentar();
+    expect(e.copias).toEqual([CAMPANA]);
+    expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.copiar);
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.copiado);
+    // Y el toque siguiente copia, no vuelve a compartir.
+    boton.click();
+    await asentar();
+    expect(compartir).toHaveBeenCalledTimes(1);
+    expect(e.copias).toHaveLength(2);
+  });
+
+  // Donde el único camino es el compartir del teléfono no hay nada que esperar: la hoja del teléfono ya es la respuesta.
+  it("en un iPhone sin Safari directo, el botón no dice que está abriendo mientras la hoja de compartir está abierta", async () => {
+    let cerrar: () => void = () => undefined;
+    const compartir = vi.fn(() => new Promise<void>((r) => (cerrar = r)));
+    const e = entorno({ ua: IPHONE_17_TIKTOK, compartir });
+    const { boton, estado } = montar(e);
+    boton.click();
+    expect(compartir).toHaveBeenCalledTimes(1);
+    expect(boton.textContent).toBe("Abrir en el navegador");
+    expect(estado.textContent).toBe("");
+    expect(boton.hasAttribute("aria-busy")).toBe(false);
+    cerrar();
+    await asentar();
+    expect(boton.textContent).toBe("Abrir en el navegador");
+    expect(estado.textContent).toBe("");
+  });
+
+  it("compartir de verdad deja el botón como estaba, sin línea", async () => {
+    const compartir = vi.fn().mockResolvedValue(undefined);
+    const e = entorno({ ua: IPHONE_17_TIKTOK, compartir });
+    const { boton, estado } = montar(e);
+    boton.click();
+    await asentar();
+    expect(boton.textContent).toBe("Abrir en el navegador");
+    expect(estado.textContent).toBe("");
+    expect(e.copias).toEqual([]);
+  });
+
+  it("cerrar la hoja de compartir sin elegir nada dice qué hacer, deja el botón como estaba y no copia", async () => {
+    const compartir = vi.fn().mockRejectedValue(new DOMException("cerrado", "AbortError"));
+    const e = entorno({ ua: IPHONE_17_TIKTOK, compartir });
+    const { boton, estado } = montar(e);
+    boton.click();
+    await asentar();
+    expect(boton.textContent).toBe("Abrir en el navegador");
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalioCompartir);
+    // El toque siguiente vuelve a abrir la hoja.
+    boton.click();
+    await asentar();
+    expect(compartir).toHaveBeenCalledTimes(2);
+    expect(e.copias).toEqual([]);
+  });
+
+  // Con Chrome lento el aviso aparece a los cinco segundos aunque Chrome sí se abre un poco después.
+  describe("si la página se oculta o pierde el foco después del aviso de que no se abrió", () => {
+    let visible: DocumentVisibilityState = "visible";
+    beforeEach(() => {
+      visible = "visible";
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visible });
+    });
+
+    async function conAviso(extra: Partial<EntornoDeAbrir> = {}) {
+      const marcas: string[] = [];
+      const e = entorno({ ua: ANDROID_INSTAGRAM, salio: false, ...extra });
+      e.intento = { anotar: () => undefined, olvidar: () => void marcas.push("olvidar"), volvio: () => false };
+      const m = montar(e);
+      m.boton.click();
+      await asentar();
+      expect(m.estado.textContent).toBe(extra.compartir ? TEXTOS_DE_ABRIR.es.noSalioCompartir : TEXTOS_DE_ABRIR.es.noSalio);
+      return { ...m, e, marcas };
+    }
+
+    it("al perder el foco, la línea se borra, el botón vuelve a Abrir en el navegador y la marca se olvida", async () => {
+      const { boton, estado, marcas } = await conAviso();
+      window.dispatchEvent(new Event("blur"));
+      expect(estado.textContent).toBe("");
+      expect(boton.textContent).toBe("Abrir en el navegador");
+      expect(marcas).toEqual(["olvidar"]);
+    });
+
+    it("si el botón ya no está en la página, el aviso que sigue vigilando no toca la marca del intento", async () => {
+      const { boton, marcas } = await conAviso();
+      boton.remove();
+      window.dispatchEvent(new Event("blur"));
+      expect(marcas).toEqual([]);
+    });
+
+    it("al ocultarse la página, lo mismo", async () => {
+      const { boton, estado } = await conAviso({ compartir: () => Promise.resolve() });
+      visible = "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(estado.textContent).toBe("");
+      expect(boton.textContent).toBe("Abrir en el navegador");
+    });
+
+    // El respaldo ya mostrado no se borra por cualquier cosa que pase mucho después, como bajar la cortina de avisos.
+    it("pasado un rato, perder el foco ya no borra el respaldo", async () => {
+      vi.useFakeTimers();
+      try {
+        const { boton, estado, marcas } = await conAviso();
+        await vi.advanceTimersByTimeAsync(VIGILA_EL_AVISO_MS);
+        window.dispatchEvent(new Event("blur"));
+        visible = "hidden";
+        document.dispatchEvent(new Event("visibilitychange"));
+        expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalio);
+        expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.copiar);
+        expect(marcas).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("el toque en el respaldo suelta la vigilancia: perder el foco después no lo cambia", async () => {
+      const { boton, estado } = await conAviso();
+      boton.click();
+      await asentar();
+      expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.copiado);
+      window.dispatchEvent(new Event("blur"));
+      expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.copiar);
+    });
+
+    it("el toque siguiente vuelve a abrir en vez de copiar", async () => {
+      const { boton, e } = await conAviso();
+      window.dispatchEvent(new Event("blur"));
+      boton.click();
+      await asentar();
+      expect(e.idas).toHaveLength(2);
+      expect(e.copias).toEqual([]);
+    });
+
+    it("sacar el compartir del teléfono, que le saca el foco a la página, no borra nada", async () => {
+      let cerrar: () => void = () => undefined;
+      const compartir = vi.fn(() => new Promise<void>((r) => (cerrar = r)));
+      const { boton, estado } = await conAviso({ compartir });
+      expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir);
+      boton.click();
+      window.dispatchEvent(new Event("blur"));
+      // La hoja del teléfono ya es la respuesta: el botón sigue siendo Compartir el enlace, y la línea no se borra.
+      expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir);
+      expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalioCompartir);
+      cerrar();
+      await asentar();
+      expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir);
+      expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalioCompartir);
+    });
+
+    it("lo que ya se copió no se borra: la línea de copiado queda", async () => {
+      const { boton, estado } = await conAviso();
+      boton.click();
+      await asentar();
+      expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.copiado);
+      window.dispatchEvent(new Event("blur"));
+      expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.copiado);
+      expect(boton.textContent).toBe(TEXTOS_DE_ABRIR.es.copiar);
+    });
   });
 
   it("usa los textos de quien lo pone, si los trae", async () => {

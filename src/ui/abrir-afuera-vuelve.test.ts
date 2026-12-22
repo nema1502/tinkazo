@@ -4,7 +4,7 @@
  * intent o su página de error): eso no cuenta como salir, el intento queda anotado en la pestaña y la página vuelve con Copiar el
  * enlace en vez de repetir el mismo intento para siempre.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abrirAfuera,
   montarAbrirAfuera,
@@ -65,55 +65,129 @@ afterEach(() => {
 });
 
 describe("cuándo cuenta que la página se fue", () => {
-  it("la página oculta que sigue viva: el otro navegador la tapó", async () => {
-    const espera = seFueLaPagina(5_000);
+  // El reloj es de mentira: ninguna prueba espera tiempo de verdad, y el reloj que se congela se puede imitar.
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Lo que ya contestó la espera, sin esperarla: `undefined` si todavía está abierta. */
+  async function contestado(espera: Promise<unknown>): Promise<unknown> {
+    let valor: unknown;
+    void espera.then((v) => {
+      valor = v;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    return valor;
+  }
+  const ocultar = (): void => {
     visible = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
-    expect(await espera).toBe(true);
+  };
+  const mostrar = (): void => {
+    visible = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  it("la página oculta que sigue viva: el otro navegador la tapó", async () => {
+    const espera = seFueLaPagina(5_000);
+    ocultar();
+    expect(await contestado(espera)).toBe(true);
   });
 
   it("la página que se descarga no salió: el navegador de la app cargó otra cosa en su lugar", async () => {
     const espera = seFueLaPagina(5_000);
     window.dispatchEvent(new Event("pagehide"));
-    expect(await espera).toBe(false);
+    expect(await contestado(espera)).toBe(false);
   });
 
   it("oculta y descargada en el mismo paso, en cualquier orden, tampoco salió", async () => {
     const primero = seFueLaPagina(5_000);
-    visible = "hidden";
-    document.dispatchEvent(new Event("visibilitychange"));
+    ocultar();
     window.dispatchEvent(new Event("pagehide"));
-    expect(await primero).toBe(false);
+    expect(await contestado(primero)).toBe(false);
     visible = "visible";
     const despues = seFueLaPagina(5_000);
     window.dispatchEvent(new Event("pagehide"));
-    visible = "hidden";
-    document.dispatchEvent(new Event("visibilitychange"));
-    expect(await despues).toBe(false);
+    ocultar();
+    expect(await contestado(despues)).toBe(false);
   });
 
-  it("perder el foco sin que vuelva hasta el tope cuenta como salir: hay navegadores de apps que no ocultan la página", async () => {
-    const espera = seFueLaPagina(30);
+  it("perder el foco y no volver hasta el tope no confirma nada: lo dice, y quien lo usa ofrece el respaldo", async () => {
+    const espera = seFueLaPagina(5_000);
     window.dispatchEvent(new Event("blur"));
-    expect(await espera).toBe(true);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(await contestado(espera)).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await contestado(espera)).toBe("no-seguro");
   });
 
   it("perder el foco y volver antes del tope sin ocultarse no es salir: un diálogo o un selector que se cerró", async () => {
     const espera = seFueLaPagina(5_000);
     window.dispatchEvent(new Event("blur"));
+    await vi.advanceTimersByTimeAsync(2_000);
     window.dispatchEvent(new Event("focus"));
-    expect(await espera).toBe(false);
+    expect(await contestado(espera)).toBe(false);
   });
 
   it("perder el foco y descargarse en el mismo paso no es salir", async () => {
     const espera = seFueLaPagina(5_000);
     window.dispatchEvent(new Event("blur"));
     window.dispatchEvent(new Event("pagehide"));
-    expect(await espera).toBe(false);
+    expect(await contestado(espera)).toBe(false);
+  });
+
+  it("perder el foco y quedar oculta antes del tope es salir", async () => {
+    const espera = seFueLaPagina(5_000);
+    window.dispatchEvent(new Event("blur"));
+    ocultar();
+    expect(await contestado(espera)).toBe(true);
   });
 
   it("sin nada, al tope dice que no se fue", async () => {
-    expect(await seFueLaPagina(10)).toBe(false);
+    const espera = seFueLaPagina(5_000);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(await contestado(espera)).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await contestado(espera)).toBe(false);
+  });
+
+  // La persona estuvo afuera más que el tope y volvió: decirle que no se abrió sería un falso fracaso.
+  it("volver al foco después del tope, con el reloj congelado por el navegador, cuenta como que sí se fue", async () => {
+    const espera = seFueLaPagina(5_000);
+    window.dispatchEvent(new Event("blur"));
+    // El navegador de la app congeló sus relojes: pasó medio minuto de verdad y el del tope no sonó.
+    vi.setSystemTime(Date.now() + 30_000);
+    expect(await contestado(espera)).toBeUndefined();
+    window.dispatchEvent(new Event("focus"));
+    expect(await contestado(espera)).toBe(true);
+  });
+
+  it("volver a verse después del tope, con el reloj congelado y sin haber perdido el foco, es que no se abrió", async () => {
+    const espera = seFueLaPagina(5_000);
+    vi.setSystemTime(Date.now() + 30_000);
+    expect(await contestado(espera)).toBeUndefined();
+    mostrar();
+    expect(await contestado(espera)).toBe(false);
+  });
+
+  // El navegador de la app congela los relojes mientras la página no se ve: el aviso de que se ocultó no llega a sonar antes de volver.
+  it("ocultarse y volver a verse después del tope, con el reloj congelado, cuenta como que sí se fue", async () => {
+    const espera = seFueLaPagina(5_000);
+    ocultar();
+    vi.setSystemTime(Date.now() + 30_000);
+    mostrar();
+    expect(await contestado(espera)).toBe(true);
+  });
+
+  it("volver al foco antes del tope, aunque el reloj se haya movido poco, sigue siendo no haber salido", async () => {
+    const espera = seFueLaPagina(5_000);
+    window.dispatchEvent(new Event("blur"));
+    vi.setSystemTime(Date.now() + 4_000);
+    window.dispatchEvent(new Event("focus"));
+    expect(await contestado(espera)).toBe(false);
   });
 });
 

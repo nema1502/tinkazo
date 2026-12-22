@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T, setLang } from "../i18n";
 import { CLAVE_CUPON, type AlmacenDeCupon, cuponGuardado, guardarCupon } from "../stellar/cupon-guardado";
+import { VIGILA_EL_AVISO_MS } from "./abrir-afuera";
+import { TEXTOS_DE_ABRIR } from "./abrir-afuera-textos";
 import { type ControlDelCupon, type EntornoDelCupon, iniciarCuponDelEnlace as iniciar } from "./cupon-enlace";
 
 /**
@@ -29,7 +31,7 @@ interface Mundo {
 }
 
 function mundo(
-  o: { fragmento?: string; busqueda?: string; activo?: boolean; enApp?: boolean; sesion?: { pollar: boolean } | null; almacen?: "normal" | "nulo"; ua?: string; salio?: boolean; copia?: boolean } = {},
+  o: { fragmento?: string; busqueda?: string; activo?: boolean; enApp?: boolean; sesion?: { pollar: boolean } | null; almacen?: "normal" | "nulo"; ua?: string; salio?: boolean | "no-seguro"; copia?: boolean; compartir?: (url: string) => Promise<void> } = {},
 ): Mundo {
   const datos = new Map<string, string>();
   const almacen: AlmacenDeCupon = { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => void datos.set(k, v), removeItem: (k) => void datos.delete(k) };
@@ -67,7 +69,8 @@ function mundo(
       ua: o.ua ?? "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
       ir: (enlace) => void w.idas.push(enlace),
       copiar: (texto) => w.env.copiar(texto),
-      seFue: () => Promise.resolve(o.salio !== false),
+      seFue: () => Promise.resolve(o.salio ?? true),
+      ...(o.compartir ? { compartir: o.compartir } : {}),
     },
   };
   return w;
@@ -245,7 +248,7 @@ describe("el cupón del enlace", () => {
     franja()?.querySelector("button")?.click();
     expect(m.idas).toHaveLength(1);
     c.actualizar();
-    expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador");
+    expect(franja()?.querySelector("button")?.textContent).toBe(TEXTOS_DE_ABRIR.es.abriendo);
     expect(franja()?.textContent).not.toContain("Si no se abrió");
     soltar(true);
     await vi.waitFor(() => expect(marca).toBeNull());
@@ -275,6 +278,131 @@ describe("el cupón del enlace", () => {
     franja()?.querySelector("button")?.click();
     await vi.waitFor(() => expect(franja()?.querySelector("input")?.value).toBe(`https://tinkazo.app/?red=oficial#cupon=${CODIGO}`));
     expect(franja()?.querySelector("button")?.textContent).toBe(ES.altaCopiarEnlace);
+  });
+
+  // La franja repite lo del botón de los demás lugares: con el compartir del teléfono, el respaldo es Compartir y no Copiar.
+  it("si Chrome no se abrió y el teléfono tiene compartir, el botón pasa a Compartir el enlace, que comparte con el código y no copia", async () => {
+    const compartidos: string[] = [];
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM, salio: false, compartir: (url) => (compartidos.push(url), Promise.resolve()) });
+    iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir));
+    expect(franja()?.textContent).toContain(TEXTOS_DE_ABRIR.es.noSalioCompartir);
+    franja()?.querySelector("button")?.click();
+    await vi.waitFor(() => expect(compartidos).toEqual([`https://tinkazo.app/?red=oficial#cupon=${CODIGO}`]));
+    expect(m.copiados).toEqual([]);
+    // Compartir de verdad no deja el botón trabado: sigue siendo Compartir el enlace.
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir));
+  });
+
+  it("cerrar el compartir del teléfono deja el botón como estaba y no copia", async () => {
+    const compartir = vi.fn(() => Promise.reject(new DOMException("cerrado", "AbortError")));
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM, salio: false, compartir });
+    iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir));
+    franja()?.querySelector("button")?.click();
+    await vi.waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir));
+    expect(m.copiados).toEqual([]);
+    expect(franja()?.textContent).toContain(TEXTOS_DE_ABRIR.es.noSalioCompartir);
+  });
+
+  it("si el compartir falla, copia y el botón queda en Copiar el enlace", async () => {
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM, salio: false, compartir: () => Promise.reject(new DOMException("no", "NotAllowedError")) });
+    iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe(TEXTOS_DE_ABRIR.es.compartir));
+    franja()?.querySelector("button")?.click();
+    await vi.waitFor(() => expect(m.copiados).toHaveLength(1));
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe(ES.errCopiado));
+  });
+
+  it("en un iPhone sin Safari directo, compartir que anda deja el botón en Abrir en el navegador, sin dejarlo trabado", async () => {
+    const compartir = vi.fn(() => Promise.resolve());
+    const m = mundo({ enApp: true, ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 300.0.0.0", compartir });
+    iniciarCuponDelEnlace(m.env);
+    const b = franja()?.querySelector("button");
+    expect(b?.textContent).toBe("Abrir en el navegador");
+    b?.click();
+    await vi.waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador"));
+    expect(m.copiados).toEqual([]);
+  });
+
+  // Hasta cinco segundos sin respuesta se leen como un botón roto.
+  it("desde el toque hasta que termina, el botón dice que se está abriendo, también si la franja se pinta de nuevo", async () => {
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM });
+    let soltar: (v: boolean) => void = () => undefined;
+    m.env.abrir = { ...(m.env.abrir as NonNullable<EntornoDelCupon["abrir"]>), seFue: () => new Promise<boolean>((r) => (soltar = r)) };
+    const c = iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    expect(franja()?.querySelector("button")?.textContent).toBe(TEXTOS_DE_ABRIR.es.abriendo);
+    expect(franja()?.querySelector("button")?.getAttribute("aria-busy")).toBe("true");
+    c.actualizar();
+    expect(franja()?.querySelector("button")?.textContent).toBe(TEXTOS_DE_ABRIR.es.abriendo);
+    soltar(true);
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador"));
+  });
+
+  it("si solo se supo por el foco, la franja deja a la vista el respaldo con su línea", async () => {
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM, salio: "no-seguro" });
+    iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    await vi.waitFor(() => expect(franja()?.querySelector("button")?.textContent).toBe(ES.altaCopiarEnlace));
+    expect(franja()?.textContent).toContain(TEXTOS_DE_ABRIR.es.noSalio);
+  });
+
+  it("si la página pierde el foco después del aviso, la línea se borra y el botón vuelve a Abrir en el navegador", async () => {
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM, salio: false });
+    iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    await vi.waitFor(() => expect(franja()?.textContent).toContain(TEXTOS_DE_ABRIR.es.noSalio));
+    window.dispatchEvent(new Event("blur"));
+    expect(franja()?.textContent).not.toContain(TEXTOS_DE_ABRIR.es.noSalio);
+    expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador");
+  });
+
+  it("si solo se supo por el foco y la persona vuelve, la línea se retira y el botón vuelve a Abrir en el navegador, aunque pase mucho rato", async () => {
+    vi.useFakeTimers();
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM, salio: "no-seguro" });
+    iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(franja()?.textContent).toContain(TEXTOS_DE_ABRIR.es.noSalio);
+    await vi.advanceTimersByTimeAsync(5 * VIGILA_EL_AVISO_MS);
+    window.dispatchEvent(new Event("focus"));
+    expect(franja()?.textContent).not.toContain(TEXTOS_DE_ABRIR.es.noSalio);
+    expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador");
+  });
+
+  it("pasado un rato, perder el foco ya no borra el respaldo que se mostró", async () => {
+    vi.useFakeTimers();
+    const m = mundo({ enApp: true, ua: ANDROID_INSTAGRAM, salio: false });
+    iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(franja()?.textContent).toContain(TEXTOS_DE_ABRIR.es.noSalio);
+    await vi.advanceTimersByTimeAsync(VIGILA_EL_AVISO_MS);
+    window.dispatchEvent(new Event("blur"));
+    expect(franja()?.textContent).toContain(TEXTOS_DE_ABRIR.es.noSalio);
+    expect(franja()?.querySelector("button")?.textContent).toBe(ES.altaCopiarEnlace);
+  });
+
+  // Donde lo único que hay es el compartir del teléfono, la hoja ya es la respuesta: no hay nada que esperar.
+  it("en un iPhone sin Safari directo, el botón no dice que está abriendo, y cerrar la hoja dice qué hacer", async () => {
+    let cerrar: (e: unknown) => void = () => undefined;
+    const compartir = vi.fn(() => new Promise<void>((_, no) => (cerrar = no)));
+    const m = mundo({ enApp: true, ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 300.0.0.0", compartir });
+    iniciarCuponDelEnlace(m.env);
+    franja()?.querySelector("button")?.click();
+    expect(compartir).toHaveBeenCalledTimes(1);
+    expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador");
+    expect(franja()?.querySelector("button")?.hasAttribute("aria-busy")).toBe(false);
+    cerrar(new DOMException("cerrado", "AbortError"));
+    await vi.waitFor(() => expect(franja()?.textContent).toContain(TEXTOS_DE_ABRIR.es.noSalioCompartir));
+    expect(franja()?.querySelector("button")?.textContent).toBe("Abrir en el navegador");
+    expect(m.copiados).toEqual([]);
   });
 
   it("fuera de una app no hay Abrir en el navegador", () => {

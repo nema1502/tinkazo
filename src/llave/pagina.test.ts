@@ -1266,7 +1266,7 @@ describe("las salidas que antes no hacían nada", () => {
     }
   });
 
-  it("F2a: si Chrome no se abrió, el botón pasa a Copiar el enlace y lo dice", async () => {
+  it.each(["no-salio", "no-seguro"] as const)("F2a: si Chrome no se abrió (%s), el botón pasa a Copiar el enlace y lo dice", async (resultado) => {
     const nav = globalThis.navigator as unknown as Record<string, unknown>;
     const ua = navigator.userAgent;
     Object.defineProperty(nav, "userAgent", { value: ANDROID_INSTAGRAM, configurable: true });
@@ -1279,7 +1279,7 @@ describe("las salidas que antes no hacían nada", () => {
           copias.push(1);
           return true;
         },
-        abrirAfuera: async () => "no-salio",
+        abrirAfuera: async () => resultado,
       });
       principal()?.dispatchEvent(clic());
       await hasta(() => principal()?.textContent === "Copiar el enlace", 4000);
@@ -1291,6 +1291,46 @@ describe("las salidas que antes no hacían nada", () => {
       delete nav.userAgent;
       if (navigator.userAgent !== ua) Object.defineProperty(nav, "userAgent", { value: ua, configurable: true });
     }
+  });
+
+  describe("F2a: quien sí pasó al otro navegador y vuelve no ve que no se abrió", () => {
+    async function conAviso(resultado: "no-salio" | "no-seguro", alVolver: () => void) {
+      const nav = globalThis.navigator as unknown as Record<string, unknown>;
+      const ua = navigator.userAgent;
+      Object.defineProperty(nav, "userAgent", { value: ANDROID_INSTAGRAM, configurable: true });
+      try {
+        const m = mundo();
+        m.lp.mostrarFallo("F2a", { ...m.acciones, abrirAfuera: async () => resultado });
+        principal()?.dispatchEvent(clic());
+        await hasta(() => principal()?.textContent === "Copiar el enlace", 4000);
+        expect(armazon()?.textContent).toContain("Si no se abrió");
+        alVolver();
+      } finally {
+        delete nav.userAgent;
+        if (navigator.userAgent !== ua) Object.defineProperty(nav, "userAgent", { value: ua, configurable: true });
+      }
+    }
+
+    it("si no se supo (no-seguro), al volver el foco la línea se retira y el botón vuelve a Abrir en el navegador", async () => {
+      await conAviso("no-seguro", () => dom.window.dispatchEvent(new dom.window.Event("focus")));
+      expect(armazon()?.textContent).not.toContain("Si no se abrió");
+      expect(principal()?.textContent).toBe("Abrir en el navegador");
+    });
+
+    it("si no se abrió pero Chrome pasa al frente un poco después, perder el foco también la retira", async () => {
+      await conAviso("no-salio", () => dom.window.dispatchEvent(new dom.window.Event("blur")));
+      expect(armazon()?.textContent).not.toContain("Si no se abrió");
+      expect(principal()?.textContent).toBe("Abrir en el navegador");
+    });
+
+    it("quien ya tocó Copiar el enlace no ve cambiar el botón al volver el foco", async () => {
+      await conAviso("no-seguro", () => {
+        principal()?.dispatchEvent(clic());
+      });
+      await hasta(() => (armazon()?.textContent ?? "").includes("No pudimos copiarlo"), 4000);
+      dom.window.dispatchEvent(new dom.window.Event("focus"));
+      expect(principal()?.textContent).toBe("Copiar el enlace");
+    });
   });
 
   it("F2a: dos toques mientras espera salen una sola vez, y Abrir en el navegador lleva su icono", async () => {

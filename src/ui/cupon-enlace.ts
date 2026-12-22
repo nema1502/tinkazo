@@ -1,7 +1,7 @@
 import "./cupon-franja.css";
 import { getLang, onLangChange, t } from "../i18n";
 import { contarUnaVez } from "../contar";
-import { abrirAfuera, entornoDelNavegador, ponerIconoDeAbrir, viaParaAbrir, type EntornoDeAbrir } from "./abrir-afuera";
+import { abrirAfuera, compartirOCopiar, entornoDelNavegador, ponerIconoDeAbrir, viaParaAbrir, vigilarQueSePaseAlOtro, type EntornoDeAbrir, type ResultadoDeAbrir } from "./abrir-afuera";
 import { textoDeAbrir } from "./abrir-afuera-textos";
 import { type AlmacenDeCupon, cuponDelFragmento, cuponGuardado, direccionSinCupon, enlaceConCupon, guardarCupon, olvidarCupon } from "../stellar/cupon-guardado";
 
@@ -79,10 +79,16 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
   let copiado = false;
   let cerrada = false;
   const abrir = env.abrir ?? entornoDelNavegador((texto) => env.copiar(texto));
-  /** Copiar en vez de abrir: sin otro camino, o porque el otro navegador no se abrió. */
-  let soloCopiar = viaParaAbrir(abrir.ua, typeof abrir.compartir === "function") === "copiar";
+  /**
+   * Lo que hace el botón: abrir en el otro navegador, el compartir del teléfono (si no se abrió y hay) o copiar. Copiar desde el
+   * principio si no hay otro camino, y después de abrir si el otro navegador no se abrió y no hay compartir.
+   */
+  const viaInicial = viaParaAbrir(abrir.ua, typeof abrir.compartir === "function");
+  let via: "abrir" | "compartir" | "copiar" = viaInicial === "copiar" ? "copiar" : "abrir";
+  /** Donde lo único que hay es el compartir del teléfono: el botón dice Abrir en el navegador, pero no hay nada que esperar. */
+  const soloCompartir = viaInicial === "compartir";
   let abriendo = false;
-  /** El otro navegador no se abrió: la franja lo dice con la línea de siempre (`noSalio`) mientras queda Copiar el enlace. */
+  /** El otro navegador no se abrió: la franja lo dice con su línea (`noSalio` o `noSalioCompartir`) mientras queda el respaldo. */
   let noSalio = false;
   /** Nada copió (ni el compartir del teléfono): el enlace queda a la vista para copiarlo a mano. */
   let sinCopia = false;
@@ -90,6 +96,7 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
   let enfocarElEnlace = false;
   let reloj: ReturnType<typeof setTimeout> | undefined;
   let detenido = false;
+  let soltarElAviso: (() => void) | null = null;
 
   /** La página sabe qué franja se ve (`cupon-franja.css`): en una app, el botón rosa de entrar se esconde. */
   const marcarLaPagina = (modo: Modo | null): void => {
@@ -106,6 +113,63 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
     const conFoco = typeof document !== "undefined" && franja?.contains(document.activeElement) === true;
     pintar();
     if (conFoco && !franja?.contains(document.activeElement)) franja?.querySelector("button")?.focus();
+  };
+
+  const alCopiar = (ok: boolean): void => {
+    if (!ok) {
+      sinCopia = true;
+      enfocarElEnlace = true;
+      repintarConFoco();
+      return;
+    }
+    sinCopia = false;
+    copiado = true;
+    clearTimeout(reloj);
+    reloj = setTimeout(() => {
+      copiado = false;
+      repintarConFoco();
+    }, AVISO_DE_COPIA_MS);
+    repintarConFoco();
+  };
+
+  /**
+   * Con Chrome lento el aviso de que no se abrió llega aunque sí se abrió, un poco después, y quien abrió el otro navegador y vuelve
+   * no tiene que ver que no se abrió. Si la página se oculta o pierde el foco poco después del aviso, o el foco vuelve cuando no se
+   * sabía, la línea se borra, el botón vuelve a Abrir en el navegador y la marca del intento se olvida (`vigilarQueSePaseAlOtro`).
+   */
+  const vigilarElAviso = (sinSaberlo: boolean): void => {
+    soltarElAviso?.();
+    soltarElAviso = vigilarQueSePaseAlOtro(sinSaberlo, () => {
+      soltarElAviso = null;
+      if (detenido || abriendo || sinCopia || copiado || !noSalio) return;
+      noSalio = false;
+      via = "abrir";
+      abrir.intento?.olvidar();
+      repintarConFoco();
+    });
+  };
+
+  /** Lo que pasó al tocar Abrir en el navegador o Compartir el enlace. Todo resultado deja una respuesta a la vista. */
+  const alResultado = (r: ResultadoDeAbrir): void => {
+    abriendo = false;
+    if (r === "no-salio" || r === "no-seguro") {
+      // No se abrió, o no se sabe: el compartir del teléfono va antes que copiar.
+      via = abrir.compartir ? "compartir" : "copiar";
+      noSalio = true;
+      vigilarElAviso(r === "no-seguro");
+      repintarConFoco();
+    } else if (r === "cancelo" && soloCompartir && via === "abrir") {
+      // Cerró el compartir del teléfono sin elegir nada: la línea dice qué hacer, y el botón sigue siendo el mismo.
+      noSalio = true;
+      repintarConFoco();
+    } else if (r === "copiado" || r === "no-copio") {
+      // El compartir falló y ya se copió: el botón queda en Copiar el enlace.
+      via = "copiar";
+      alCopiar(r === "copiado");
+    } else {
+      // Se compartió o se cerró el compartir: el botón vuelve a lo que era, y la línea que estaba, queda.
+      repintarConFoco();
+    }
   };
 
   const sacar = (): void => {
@@ -154,53 +218,37 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
         const d = env.direccion();
         return enlaceConCupon(d.origen, d.ruta, d.busqueda, cupon);
       };
-      const alCopiar = (ok: boolean): void => {
-        if (!ok) {
-          sinCopia = true;
-          enfocarElEnlace = true;
-          repintarConFoco();
-          return;
-        }
-        sinCopia = false;
-        copiado = true;
-        clearTimeout(reloj);
-        reloj = setTimeout(() => {
-          copiado = false;
-          repintarConFoco();
-        }, AVISO_DE_COPIA_MS);
-        repintarConFoco();
-      };
       // La página volvió a cargar después de intentar salir: el navegador de la app no abrió el otro. Con un intento en vuelo, la
       // marca es la de ese intento y no de una recarga: una pintada de mientras (la sesión, el idioma) no la lee.
-      if (!soloCopiar && !abriendo && abrir.intento?.volvio(enlace())) {
-        soloCopiar = true;
+      if (via === "abrir" && !abriendo && abrir.intento?.volvio(enlace())) {
+        via = abrir.compartir ? "compartir" : "copiar";
         noSalio = true;
       }
-      if (soloCopiar) {
+      if (via === "copiar") {
         franja.appendChild(boton("cupon-franja-b", t(copiado ? "errCopiado" : "altaCopiarEnlace"), () => void env.copiar(enlace()).then(alCopiar)));
       } else {
-        const b = boton("cupon-franja-b", textoDeAbrir("abrir", getLang() === "en" ? "en" : "es"), () => {
+        // Abrir en el navegador, o el compartir del teléfono, que también lleva a abrirlo: los dos con su icono. Mientras se espera
+        // al otro navegador (hasta el tope) el botón dice que se está abriendo.
+        const idioma = getLang() === "en" ? "en" : "es";
+        const esperando = via === "abrir" && abriendo && !soloCompartir;
+        const b = boton("cupon-franja-b", textoDeAbrir(esperando ? "abriendo" : via === "compartir" ? "compartir" : "abrir", idioma), () => {
           if (abriendo) return;
           abriendo = true;
-          void abrirAfuera(enlace(), abrir).then((r) => {
-            abriendo = false;
-            // Si no se abrió, o ya hubo que copiar (el compartir falló), el botón queda en Copiar el enlace.
-            if (r !== "no-salio" && r !== "copiado" && r !== "no-copio") return;
-            soloCopiar = true;
-            if (r === "copiado" || r === "no-copio") alCopiar(r === "copiado");
-            else {
-              noSalio = true;
-              repintarConFoco();
-            }
-          });
+          // Con un toque la persona ya hizo su parte: el aviso de antes no se retira solo.
+          soltarElAviso?.();
+          soltarElAviso = null;
+          // Abrir puede tardar: el botón responde en el mismo toque. El compartir no espera nada: la hoja del teléfono ya es la respuesta.
+          if (via === "abrir" && !soloCompartir) repintarConFoco();
+          void (via === "compartir" ? compartirOCopiar(enlace(), abrir) : abrirAfuera(enlace(), abrir)).then(alResultado);
         });
+        if (esperando) b.setAttribute("aria-busy", "true");
         ponerIconoDeAbrir(b);
         franja.appendChild(b);
       }
       if (noSalio && !sinCopia) {
         const linea = document.createElement("p");
         linea.className = "cupon-franja-t";
-        linea.textContent = textoDeAbrir("noSalio", getLang() === "en" ? "en" : "es");
+        linea.textContent = textoDeAbrir(via === "compartir" || (via === "abrir" && abrir.compartir) ? "noSalioCompartir" : "noSalio", getLang() === "en" ? "en" : "es");
         franja.appendChild(linea);
       }
       if (sinCopia) mostrarElEnlaceDelCupon(franja, enlace());
@@ -278,6 +326,7 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
     detener: () => {
       detenido = true;
       clearTimeout(reloj);
+      soltarElAviso?.();
       document.removeEventListener("tinkazo:sesion", actualizar);
       document.removeEventListener("tinkazo:cuenta", actualizar);
       sacar();
