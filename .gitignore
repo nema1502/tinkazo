@@ -1,6 +1,9 @@
 # Capturas y medidas que deja el auditor del cierre del ganador
 .evidence/
 
+# Los videos de muestra que deja scripts/ver-video.mjs
+.video/
+
 # Secretos: nunca se suben
 .env
 .env.*

@@ -1,0 +1,310 @@
+/* La pantalla del mundo (#773): el lugar, la escena y la tecla. Baja sola con su bandera (mundo.ts) y cuelga de
+   `body[data-mundo-vivo]`, que está mientras se arma el sorteo: con la lista sellada la página es la de siempre. Lo que se mueve solo es
+   transform u opacity, y se para con una ventana abierta. Un color, un significado (docs/marca.md): magenta la única acción, el claro lo
+   que se toca para cambiar algo (de día, en tinta), naranja Prueba y turquesa Oficial. El amarillo es de quien gana, y acá no está. Las
+   ventanas y Tu gente están en ventanas.css. */
+body[data-mundo] {
+  --mu-base: #fff6e9; --mu-panel: #fffaf2; --mu-suave: #f1e6d3; --mu-suave-2: #e8dac1; --mu-hundido: #ffffff; --mu-linea: #e6dac4; --mu-borde: #8a8172; --mu-canto: #d3c4a8;
+  --mu-tinta: #191919; --mu-tinta-2: #4b4437; --mu-apagado: #6b655b;
+  --mu-boton: #241a36; --mu-boton-letra: #fffaf2; --mu-boton-canto: #0d0817;
+  --mu-vidrio: rgb(255 250 242 / .93); --mu-sombra: rgb(60 40 20 / .22);
+  --mu-titulo: #191919; --mu-titulo-sombra: rgb(255 250 242 / .9);
+  --mu-magenta: #e93d9c; --mu-magenta-canto: #9c1f63; --mu-prueba: #ff7a1a; --mu-oficial: #00a896;
+  --mu-lejos: blur(2.4px) saturate(.9) brightness(1.04); --mu-mota: #ffffff;
+  --mu-piso: var(--mu-piso-d, #ecd9c0);
+  --fig: #fffaf2; --fig-medio: #a48d6f; --fig-sombra: #d6c9b7; --fig-detalle: #1d1729; --fig-borde: var(--fig-detalle);
+  --mu-rebote: cubic-bezier(.34, 1.56, .64, 1); --mu-llega: cubic-bezier(.2, .8, .2, 1); --mu-lado: 0px;
+}
+/* De noche: el tema elegido, o el del aparato (mundo.ts lo marca). */
+body[data-mu-noche] {
+  --mu-base: #171126; --mu-panel: #221a33; --mu-suave: #322843; --mu-suave-2: #43365a; --mu-hundido: #171126; --mu-linea: #3f3452; --mu-borde: #8d84a0; --mu-canto: #1a1328;
+  --mu-tinta: #f6efe2; --mu-tinta-2: #cfc6b4; --mu-apagado: #a59eae;
+  --mu-boton: #f6efe2; --mu-boton-letra: #171126; --mu-boton-canto: #8f8672;
+  --mu-vidrio: rgb(23 17 38 / .84); --mu-sombra: rgb(0 0 0 / .36);
+  --mu-titulo: #fffaf0; --mu-titulo-sombra: rgb(23 17 38 / .85);
+  --mu-magenta: #ff5cb3; --mu-magenta-canto: #a52f6e; --mu-prueba: #ff8b3d; --mu-oficial: #17c3b2;
+  --mu-lejos: blur(2.4px) saturate(.86) brightness(.8); --mu-mota: #fff3d1;
+  --mu-piso: var(--mu-piso-n, #3a2438);
+  --fig: #f6efe2; --fig-medio: #bda98b; --fig-sombra: #dcd0bb; --fig-detalle: #171126;
+}
+body[data-mu-noche] .mu-cla, body:not([data-mu-noche]) .mu-osc { display: none; }
+[data-ico="mezclar"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'><path d='M3 7h5l8 10h4M3 17h5l2-2.5M14 9.5L16 7h4M17 4l3 3-3 3M17 14l3 3-3 3'/></svg>"); }
+
+/* Los personajes. Cada fila de atrás va un tono más apagada: lo pone publico.ts, igual en la página y en el lienzo. */
+:is(.mu-fig, .mu-cuerpo) .fig { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* ---------------------------------------------------------------- la página */
+body[data-mundo-vivo] { overflow: hidden; background: var(--mu-base); }
+/* La barra de lo que sigue no hace falta: la tecla se ve siempre. */
+body[data-mundo-vivo] :is(#siguiente, footer) { display: none !important; }
+/* La hoja de la ficha es la pantalla entera: el fondo, la escena y la tecla en el borde de abajo. */
+body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) {
+  position: fixed; inset: 0; z-index: 5; display: grid; grid-template: minmax(min-content, 1fr) auto / auto minmax(0, 1fr); align-items: stretch; column-gap: 10px;
+  width: auto; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0; padding: 0 12px max(16px, env(safe-area-inset-bottom)); border: 0; border-radius: 0; background: var(--mu-base);
+  color: var(--mu-tinta); overflow: hidden auto; overscroll-behavior: none; -webkit-user-select: none; user-select: none; font-size: 17px; line-height: 1.35;
+}
+/* La base de todo lo que se toca. No le gana a ninguna otra regla. */
+:where(.mu-hoja) :where(button, input) { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+body[data-mundo-vivo] :is(.mu-hoja, header) :focus-visible { outline: 3px solid var(--mu-tinta); outline-offset: 3px; }
+
+/* ---------------------------------------------------------------- el lugar */
+.mu-fondo { position: fixed; inset: 0; overflow: hidden; background: var(--mu-piso); transition: background-color .5s linear; touch-action: pan-y; }
+.mu-capas { position: absolute; inset: 0 0 auto; height: 66%; }
+.mu-capa, .mu-cam, .mu-capa .vit-marco, .mu-capa .vit-vivo { position: absolute; inset: 0; }
+.mu-capa { overflow: hidden; mask: linear-gradient(#000 70%, transparent 99%); }
+.mu-capa img, .mu-capa canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mu-capa .vit-vivo { opacity: 0; transition: opacity .42s ease-out; }
+.mu-capa .vit-vivo.listo { opacity: 1; }
+.mu-capa .vit-nombres { display: none; }
+/* Entrar a un juego: se abre un portal donde se tocó y la cámara se mete. */
+.mu-entra { animation: mu-portal 620ms cubic-bezier(.3, .1, .2, 1) backwards; }
+.mu-entra > .mu-cam { animation: mu-meterse 900ms var(--mu-llega) both; }
+@keyframes mu-portal { 0% { clip-path: circle(0% at var(--px, 50%) var(--py, 45%)); } 100% { clip-path: circle(142% at var(--px, 50%) var(--py, 45%)); } }
+@keyframes mu-meterse { 0% { transform: scale(1.7); } 60% { transform: scale(.985); } 100% { transform: none; } }
+.mu-pasa { animation: mu-pasa 120ms linear both; }
+@keyframes mu-pasa { from { transform: scale(1.12); opacity: .55; } to { transform: none; opacity: 1; } }
+/* La luz: arriba para leer el nombre del juego, abajo el piso donde está parada la gente. */
+.mu-luz { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--mu-base) 86%, transparent), color-mix(in srgb, var(--mu-base) 39%, transparent) 20%, transparent 36%), linear-gradient(to top, var(--mu-base) 5%, color-mix(in srgb, var(--mu-piso) 70%, transparent) 26%, transparent 46%); }
+.mu-motas, .mu-motas i { position: absolute; pointer-events: none; }
+.mu-motas { inset: 0; }
+.mu-motas i { left: var(--x); bottom: -2%; width: 4px; height: 4px; background: var(--mu-mota); opacity: 0; animation: mu-mota var(--s) linear var(--r) infinite; }
+@keyframes mu-mota { 0% { transform: none; opacity: 0; } 12% { opacity: .75; } 80% { opacity: .4; } 100% { transform: translate(30px, -78vh); opacity: 0; } }
+/* Rayas de velocidad mientras Sorprendeme elige un juego. */
+.mu-rayas { position: absolute; inset: -30%; opacity: 0; pointer-events: none; background: repeating-conic-gradient(from 0deg at 50% 46%, rgb(255 250 240 / .5) 0 .5deg, transparent .5deg 5.5deg); mask: radial-gradient(circle at 50% 46%, transparent 24%, #000 62%); }
+body[data-mundo-viaja] .mu-rayas { opacity: 1; animation: mu-rayas 260ms steps(4) infinite; }
+@keyframes mu-rayas { to { transform: rotate(11deg) scale(1.08); } }
+/* La ruleta, hecha acá mientras no tiene su largada en vivo. */
+.mu-rueda { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(circle at 50% 30%, #f3e6ff, #cdb9ea 75%); }
+body[data-mu-noche] .mu-rueda { background: radial-gradient(circle at 50% 30%, #3a2a5a, #171126 70%); }
+.mu-rueda::before { content: ""; position: absolute; left: 50%; top: 30%; width: min(118vmin, 150%); aspect-ratio: 1; margin-left: calc(min(118vmin, 150%) / -2); border: 14px solid #171126; border-radius: 50%; box-shadow: 0 0 0 4px #cfc6b4; background: repeating-conic-gradient(#ff5cb3 0 30deg, #ff8b3d 0 60deg, #17c3b2 0 90deg, #9b7bff 0 120deg); animation: mu-gira 26s linear infinite; }
+.mu-rueda::after { content: ""; position: absolute; left: 50%; top: calc(30% - 26px); margin-left: -22px; border: 22px solid transparent; border-top: 40px solid #fffaf0; filter: drop-shadow(0 4px 0 #171126); }
+@keyframes mu-gira { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------- arriba */
+body[data-mundo-vivo] header { position: fixed; left: 0; right: 0; background: none; border: 0; pointer-events: none; }
+body[data-mundo-vivo] header .bar { max-width: none; min-height: 60px; padding: 7px 12px; gap: 8px; flex-wrap: nowrap; }
+body[data-mundo-vivo] header :is(.topnav, .netbadge:not(.bad)) { display: none !important; }
+body[data-mundo-vivo] header :is(.wordmark, .header-lado) { pointer-events: auto; }
+body[data-mundo-vivo] header .wordmark { gap: 10px; color: var(--mu-tinta); font-size: 19px; }
+body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: inline; }
+body[data-mundo-vivo] header .wm-llama { width: 36px; height: 36px; border: 2px solid #191919; border-radius: 10px; box-shadow: 3px 3px 0 var(--mu-magenta); }
+body[data-mundo-vivo] header .header-lado { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.mu-chip, body[data-mundo-vivo] header :is(#mesa-ficha-modo, #wallet-box .cuenta-chip) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 13px; --ico-lado: 21px; cursor: pointer;
+  background: var(--mu-vidrio); color: var(--mu-tinta); box-shadow: 0 3px 0 var(--mu-sombra); font-family: inherit; font-size: 16px; font-weight: 800; line-height: 1.15; text-align: center; transition: transform 90ms linear, box-shadow 90ms linear;
+}
+.mu-chip:active, body[data-mundo-vivo] header :is(#mesa-ficha-modo, .cuenta-chip):active { transform: translateY(3px); box-shadow: none; }
+.mu-solo { padding: 0; }
+body[data-mundo-vivo][data-mundo] header #mesa-ficha-modo { box-shadow: inset 0 0 0 2px var(--mu-prueba), 0 3px 0 var(--mu-sombra); }
+body[data-mundo-vivo][data-mundo] header #mesa-ficha-modo.es-oficial { box-shadow: inset 0 0 0 2px var(--mu-oficial), 0 3px 0 var(--mu-sombra); }
+body[data-mundo-vivo] header #mesa-ficha-modo[hidden] { display: none; }
+body[data-mundo-vivo] header .mesa-ficha-dibujo { display: grid; }
+body[data-mundo-vivo] header #mesa-ficha-modo small { font-size: 16px; font-weight: 700; color: var(--mu-tinta-2); }
+body[data-mundo-vivo] header #wallet-box { gap: 6px; }
+body[data-mundo-vivo] header #wallet-box .cuenta-chip.dentro { padding: 0 8px; }
+
+/* ---------------------------------------------------------------- la escena */
+.mu-escena { position: relative; grid-area: 1 / 1 / 2 / -1; display: flex; flex-direction: column; align-items: center; min-width: 0; padding-top: 62px; pointer-events: none; }
+.mu-escena > * { flex: none; pointer-events: auto; }
+.mu-escena > .mu-aire { flex: 1 0 8px; pointer-events: none; }
+body[data-mundo-vivo] main #sec-participants #turnos-opcion { width: auto; }
+body[data-mundo-vivo] main #sec-participants #modo-botones { display: flex; gap: 4px; padding: 4px; border-radius: 15px; background: var(--mu-vidrio); }
+body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 7px; min-width: 46px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 11px; background: none; box-shadow: none; color: var(--mu-tinta-2); --ico-lado: 21px; }
+body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op::after { content: none; }
+body[data-mundo-vivo] main #sec-participants #modo-botones .modo-tit { font-size: 16px; font-weight: 800; }
+body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op:not([aria-pressed="true"], :hover, :focus-visible) .modo-tit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px) { body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op .modo-tit { position: static !important; width: auto !important; height: auto !important; clip-path: none !important; } }
+body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed="true"] { background: var(--mu-boton); color: var(--mu-boton-letra); }
+
+.mu-nivel { position: relative; width: 100%; max-width: 720px; margin-top: 8px; text-align: center; }
+.mu-titulo { margin: 0; font-size: 16px; line-height: 1; }
+.mu-ver { display: block; width: 100%; min-height: 54px; padding: 0 56px; }
+.mu-letras { display: block; padding: 2px 0 6px; font-size: 40px; font-weight: 900; line-height: 1; letter-spacing: -.035em; white-space: nowrap; color: var(--mu-titulo); -webkit-text-stroke: .15em var(--mu-boton-letra); paint-order: stroke fill; text-shadow: 0 .1em 0 var(--mu-titulo-sombra); }
+.mu-ver:active .mu-letras { transform: scale(.98); }
+.mu-palabra, .mu-palabra span { display: inline-block; }
+.mu-letra { animation: mu-letra 420ms var(--mu-rebote) both; animation-delay: calc(var(--i) * 22ms); }
+@keyframes mu-letra { 0% { transform: translateY(18px) scale(.4) rotate(-14deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.mu-flecha { position: absolute; z-index: 1; top: 0; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 14px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); --ico-lado: 26px; transition: transform 90ms linear, box-shadow 90ms linear; }
+.mu-flecha:active { transform: translateY(5px); box-shadow: none; }
+.mu-antes { left: 0; --empuja: -5px; }
+.mu-despues { right: 0; --empuja: 5px; }
+.mu-flecha::before { animation: mu-empuja 3.6s ease-in-out infinite; }
+@keyframes mu-empuja { 0%, 80%, 92%, 100% { transform: none; } 86% { transform: translateX(var(--empuja)); } }
+.mu-abajo { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.mu-puntos { display: flex; gap: 7px; padding: 8px 10px; border-radius: 11px; background: var(--mu-vidrio); }
+.mu-puntos i { width: 9px; height: 9px; border-radius: 3px; background: var(--mu-tinta); opacity: .38; transition: transform 220ms var(--mu-rebote), opacity .2s; }
+.mu-puntos .mu-si { opacity: 1; transform: scale(1.4) rotate(45deg); }
+.mu-azar { min-height: 44px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
+.mu-azar:hover::before, body[data-mundo-viaja] .mu-azar::before { animation: mu-gira 500ms steps(6) infinite; }
+.mu-dice { width: fit-content; max-width: 100%; margin: 10px auto 0; padding: 8px 14px; border-radius: 12px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; font-weight: 700; }
+.mu-dice:empty { display: none; }
+.mu-sin-juego :is(.mu-flecha, .mu-abajo) { display: none; }
+
+/* La repisa: los premios flotan sobre la gente. */
+.mu-escena > .mu-repisa { display: flex; justify-content: safe center; align-items: flex-end; gap: 2px; width: calc(100% + 24px); max-width: 760px; margin: 0 -12px; padding: 20px 8px 4px; overflow: auto hidden; scrollbar-width: none; scroll-snap-type: x proximity; }
+.mu-repisa::-webkit-scrollbar { display: none; }
+.mu-escena:not([data-modo="sorteo"]) .mu-repisa { display: none; }
+.mu-premio { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 86px; padding: 4px 1px 6px; border-radius: 16px; color: var(--mu-tinta); scroll-snap-align: center; }
+.mu-cosa { display: block; flex: none; }
+.mu-cosa > * { display: block; width: 100%; height: 100%; }
+.mu-premio .mu-cosa { width: 58px; height: 58px; animation: mu-flota 2.8s ease-in-out var(--pv-pausa, 0s) infinite; }
+@keyframes mu-flota { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: translateY(-9px) rotate(2.5deg); } }
+.mu-n { max-width: 100%; margin-top: 7px; padding: 1px 7px 2px; border-radius: 8px; background: var(--mu-vidrio); font-size: 16px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-x { min-width: 32px; padding: 0 6px; border-radius: 9px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 17px; font-weight: 900; line-height: 27px; text-align: center; }
+.mu-premio .mu-x { position: absolute; right: 6px; top: 0; }
+.mu-hueco { display: grid; place-items: center; width: 54px; height: 54px; border: 3px dashed var(--mu-tinta); border-radius: 15px; background: var(--mu-vidrio); --ico-lado: 26px; animation: mu-late 2.2s ease-in-out infinite; }
+@keyframes mu-late { 50% { transform: scale(1.07); } }
+
+/* La gente, parada sobre la tecla. */
+.mu-publico { width: 100%; max-width: 700px; padding: 0 14px; }
+.mu-grupo { position: relative; height: 118px; clip-path: inset(-200vmax -200vmax 0 -200vmax); cursor: pointer; }
+.mu-f { position: absolute; left: 0; top: 0; transition: transform 300ms var(--mu-llega); }
+.mu-cuerpo { width: 100%; height: 100%; transform-origin: 50% 100%; }
+.mu-f .fig { transform-origin: 50% 100%; animation: mu-respira var(--v, 1.7s) steps(2) var(--pes, 0s) infinite; }
+@keyframes mu-respira { 50% { transform: translateY(-1.6px) scaleY(1.012); } }
+.mu-asoma { contain: paint; }
+.mu-asoma .mu-cuerpo { animation: mu-asoma 4.6s var(--mu-llega) var(--pes, 0s) infinite; }
+@keyframes mu-asoma { 0%, 12%, 74%, 100% { transform: translateY(74%); } 26%, 62% { transform: translateY(24%); } }
+.mu-globo { position: absolute; z-index: 90; padding: 3px 11px 5px; border-radius: 10px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 17px; font-weight: 900; white-space: nowrap; pointer-events: none; translate: -50% -100%; animation: mu-globo 1.6s var(--mu-rebote) both; }
+.mu-globo::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-top-color: var(--mu-boton); border-bottom: 0; }
+@keyframes mu-globo { 0% { transform: translateY(12px) scale(.4); opacity: 0; } 18%, 82% { transform: none; opacity: 1; } 100% { transform: translateY(-6px); opacity: 0; } }
+
+/* ---------------------------------------------------------------- la tecla: el borde del escenario */
+body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa { position: relative; grid-area: 2 / 2; align-self: end; display: block; min-width: 0; min-height: 0; margin: 0; padding: 0; background: none; border: 0; }
+body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa[hidden] { display: none; }
+body[data-mundo-vivo] main #sec-participants #momento-mesa > :is(.mesa-plegada, .mesa-vitrina, .mesa-modo, .momento-filas-cab, .momento-filas, .momento-sacado, .momento-filas-ops, #ganadores-control, .mesa-fichas),
+body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mesa-vitrina, .ficha-lado) { display: none !important; }
+body[data-mundo-vivo] main #sec-participants #tecla { position: static; margin: 0; padding: 0; background: none; border: 0; }
+body[data-mundo-vivo] main #sec-participants #tecla .sellar-acciones { display: block; margin: 0; }
+.mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 66px; margin: 0; padding: 8px 18px; border: 0; border-radius: 17px; cursor: pointer; --ico-lado: 27px;
+  background: var(--mu-magenta); color: #191919; box-shadow: 0 8px 0 var(--mu-magenta-canto), 0 18px 40px rgb(255 92 179 / .26); font-size: 24px; font-weight: 900; line-height: 1.1; letter-spacing: -.015em; text-align: center; overflow: hidden; filter: none;
+  transition: transform 70ms linear, box-shadow 70ms linear;
+}
+.mu-tecla:active, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze:active:not(:disabled) { transform: translateY(7px); box-shadow: 0 1px 0 var(--mu-magenta-canto), 0 6px 18px rgb(255 92 179 / .26); }
+/* Lista para sortear: un brillo que la recorre cada tanto. El candado no va: ya dice Sortear. */
+body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze[data-ico="candado"]::before { content: none; }
+body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze.lista::after { content: "" !important; position: absolute; inset: 0; border: 0; border-radius: 0; background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / .55) 50%, transparent 62%); transform: translateX(-110%); animation: mu-brillo 4.8s ease-in-out .3s infinite; }
+@keyframes mu-brillo { 0% { transform: translateX(-110%); } 16%, 100% { transform: translateX(110%); } }
+body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze:is(:disabled, [data-freno-mesa="1"]) { background: var(--mu-suave); color: var(--mu-tinta-2); box-shadow: 0 8px 0 var(--mu-canto); cursor: default; }
+/* Lo que frena o lo que falló se lee arriba de la tecla, sobre su propio fondo. */
+body[data-mundo-vivo] main #sec-participants #momento-mesa :is(.momento-freno, .mesa-linea, .txstatus, .red-estado, .sellar-modo, .sellar-resumen:not(.sr-only), .terminos-al-sellar, .amigo-privacidad-fila):not(:empty) { margin: 8px 0; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; }
+.mu-hoja > .mu-tecla { grid-area: 2 / 2; }
+.mu-hoja > .mu-cuantas[hidden] + .mu-tecla { grid-column: 1 / -1; }
+.mu-hoja > :is(.mu-tecla, .mu-cuantas)[hidden] { display: none; }
+.mu-cuantas { position: relative; grid-area: 2 / 1; align-self: end; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 92px; min-height: 66px; padding: 0 12px; border-radius: 17px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 8px 0 var(--mu-boton-canto); font-size: 25px; font-weight: 900; line-height: 1; --ico-lado: 26px; transition: transform 70ms linear, box-shadow 70ms linear; }
+.mu-cuantas:active { transform: translateY(7px); box-shadow: 0 1px 0 var(--mu-boton-canto); }
+.mu-suelta { position: fixed; inset: 0; z-index: 70; display: none; place-items: center; background: rgb(23 17 38 / .8); color: #fffaf0; font-size: 54px; font-weight: 900; letter-spacing: -.04em; pointer-events: none; }
+body[data-mundo-vivo] .drop-on .mu-suelta { display: grid; }
+/* Con un archivo en el aire la cabecera no lo frena: se suelta en cualquier parte, y lo toma la ficha. */
+body[data-mundo-vivo]:has(.drop-on) header * { pointer-events: none; }
+/* Lo que la cuenta tiene para decir ahora (volver a entrar, un sorteo que quedó a medias), a la vista debajo de la cabecera. */
+body[data-mundo-vivo] main #sec-participants :is(#gate, #pendiente) { position: fixed; z-index: 7; top: 64px; left: 12px; right: 12px; margin: 0; }
+
+/* ---------------------------------------------------------------- la tablet y la compu */
+@media (min-width: 700px) {
+  body[data-mundo-vivo] header .bar { min-height: 70px; padding: 11px 20px 11px 24px; }
+  body[data-mundo-vivo] header .wordmark { font-size: 21px; }
+  body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { grid-template-columns: minmax(24px, 1fr) auto minmax(0, 578px) minmax(24px, 1fr); column-gap: 0; padding: 0 0 26px; }
+  .mu-escena { padding-top: 74px; }
+  .mu-cuantas { grid-area: 2 / 2; min-width: 112px; min-height: 74px; margin-right: 10px; }
+  .mu-hoja > .mu-tecla, body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa { grid-area: 2 / 3; }
+  .mu-hoja > .mu-cuantas[hidden] + .mu-tecla { grid-column: 2 / 4; }
+  .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze { min-height: 74px; font-size: 28px; }
+  .mu-capas { height: 100%; }
+  .mu-capa { mask: none; }
+  /* Un paso atrás, para que la gente y los premios se lean. Al cambiar de juego se ve nítido un segundo. */
+  .mu-cam { filter: var(--mu-lejos); }
+  .mu-entra > .mu-cam { animation: mu-meterse 900ms var(--mu-llega) both, mu-enfocar 1500ms ease-out both; }
+  @keyframes mu-enfocar { 0%, 60% { filter: none; } }
+  .mu-escena > .mu-repisa { width: 100%; margin: 0; }
+  .mu-nivel { max-width: 740px; padding: 0 10px; }
+  .mu-ver { min-height: 62px; padding: 0 72px; }
+  .mu-flecha { width: 60px; height: 60px; --ico-lado: 30px; }
+  .mu-antes { left: 10px; }
+  .mu-despues { right: 10px; }
+  .mu-premio { width: 122px; }
+  .mu-premio .mu-cosa { width: 80px; height: 80px; }
+  .mu-n { margin-top: 9px; font-size: 18px; }
+  .mu-premio .mu-x { right: 12px; min-width: 38px; font-size: 20px; line-height: 31px; }
+  .mu-hueco { width: 70px; height: 70px; border-radius: 19px; }
+  .mu-grupo { height: clamp(96px, 23vh, 190px); }
+  body[data-mundo-vivo] main #sec-participants :is(#gate, #pendiente) { top: 76px; left: auto; right: 22px; width: min(470px, calc(100% - 44px)); }
+}
+@media (min-width: 1100px) {
+  /* En la compu tu gente está siempre a la vista, a la izquierda, y el mundo ocupa todo lo demás. */
+  body[data-mundo] { --mu-lado: 372px; }
+  body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { grid-template-columns: var(--mu-lado) minmax(24px, 1fr) minmax(0, 700px) minmax(24px, 1fr); }
+  .mu-fondo, .mu-suelta { left: var(--mu-lado); }
+  .mu-escena { grid-area: 1 / 2 / 2 / -1; padding-top: 9px; }
+  .mu-hoja > .mu-cuantas[hidden] + .mu-tecla { grid-column: 3; }
+  /* Los modos van en la fila de la cabecera, al principio del mundo: los tres botones de la derecha también llevan su palabra. */
+  body[data-mundo-vivo] main #sec-participants #turnos-opcion { align-self: flex-start; margin-left: 22px; }
+  .mu-cuantas { display: none; }
+}
+/* Una pantalla grande: la gente, los premios y la tecla crecen con ella. */
+@media (min-width: 1600px) and (min-height: 860px) {
+  body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { grid-template-columns: var(--mu-lado) minmax(24px, 1fr) minmax(0, 900px) minmax(24px, 1fr); }
+  .mu-publico, .mu-nivel, .mu-escena > .mu-repisa { max-width: 900px; }
+  .mu-grupo { height: 25vh; }
+  .mu-premio { width: 150px; }
+  .mu-premio .mu-cosa { width: 104px; height: 104px; }
+  .mu-hueco { width: 88px; height: 88px; }
+  .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze { min-height: 88px; font-size: 32px; }
+  .mu-ventana > .mu-tecla { min-height: 60px; font-size: 24px; }
+}
+/* El celular, también acostado: la palabra de Prueba, de la cuenta y de Sorprendeme la dice su dibujo, y el lector la oye. */
+@media (max-width: 699px), (max-height: 480px) and (max-width: 1099px) {
+  body[data-mundo-vivo] header #mesa-ficha-modo, .mu-detalles { gap: 0; padding: 0; }
+  body[data-mundo-vivo] header #mesa-ficha-modo :is(b, small), :is(.mu-azar, .mu-detalles) span, body[data-mundo-vivo] header #wallet-box :is(.cc-t, .cc-txt) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mu-azar { width: 46px; padding: 0; }
+}
+@media (max-width: 359px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } .mu-premio { width: 74px; } }
+/* Pantallas bajas: el mundo cede, la gente y la tecla no. */
+@media (max-height: 700px) and (min-width: 700px) {
+  .mu-abajo { margin-top: 6px; }
+  .mu-premio { width: 104px; }
+  .mu-premio .mu-cosa { width: 60px; height: 60px; }
+  .mu-hueco { width: 56px; height: 56px; }
+  .mu-grupo { height: 104px; }
+  .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze, .mu-cuantas { min-height: 62px; font-size: 25px; }
+  body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { padding-bottom: 18px; }
+}
+@media (max-height: 700px) and (max-width: 699px) {
+  .mu-grupo { height: 84px; }
+  .mu-premio .mu-cosa { width: 46px; height: 46px; }
+  .mu-hueco { width: 44px; height: 44px; }
+  .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze, .mu-cuantas { min-height: 58px; }
+  .mu-escena > .mu-repisa { padding-top: 14px; }
+}
+/* Muy bajita (el 200 %, el celular acostado): los modos suben a la fila de la cabecera, todo se junta y la tecla queda pegada abajo. */
+@media (max-height: 480px) {
+  .mu-grupo { height: 58px; }
+  .mu-escena > .mu-aire { flex-basis: 0; }
+  .mu-nivel { margin-top: 2px; }
+  .mu-abajo { margin-top: 2px; }
+  .mu-escena > .mu-repisa { padding-top: 6px; }
+  .mu-premio .mu-cosa, .mu-hueco { width: 40px; height: 40px; }
+  .mu-hoja > :is(.mu-tecla, .mu-cuantas), body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa { position: sticky; bottom: 0; z-index: 3; }
+  .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze, .mu-cuantas { min-height: 52px; font-size: 21px; }
+}
+/* Acostado, el alto es del juego: su nombre va en un renglón chico al lado de una flecha, y Sorprendeme al lado de la otra. */
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
+  .mu-escena { padding-top: 5px; }
+  .mu-nivel { max-width: none; padding: 0; }
+  .mu-flecha { width: 50px; height: 50px; }
+  .mu-ver { width: fit-content; min-height: 50px; padding: 0 12px 0 72px; }
+  .mu-puntos { display: none; }
+  .mu-abajo { position: absolute; right: 72px; top: 0; margin: 0; }
+}
+
+/* Nada se mueve debajo de una ventana, del mundo o de la página, ni con la herramienta fuera de la vista. Desde el toque de Sellar, el lugar tampoco. */
+body:is([data-mundo-tapado], :has(dialog[open], .modal-back), :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) *,
+body:is([data-mundo-tapado], :has(dialog[open], .modal-back), :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) ::before,
+body:is([data-mundo-tapado], :has(dialog[open], .modal-back), :not([data-mundo-vivo])) .mu-hoja > :not(dialog, #momento-lista) ::after,
+body[data-mundo-sella] :is(.mu-fondo, .mu-escena) *, body[data-mundo-sella] :is(.mu-fondo, .mu-escena) ::before, body[data-mundo-sella] :is(.mu-fondo, .mu-escena) ::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  .mu-hoja *, .mu-hoja ::before, .mu-hoja ::after, .mu-ventana, .mu-ventana::backdrop { animation: none !important; transition: none !important; }
+  .mu-asoma .mu-cuerpo { transform: translateY(24%); }
+  .mu-motas { display: none; }
+}

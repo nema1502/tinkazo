@@ -94,7 +94,7 @@ La traba suena **una sola vez por giro**. Durante un tiempo se redisparó catorc
   Medido con `node scripts/audit-identidad.mjs wheel --gente 8,18,50,100,200` (21 de octubre de 2026): con 8 y con 18 se ven todos antes del ganador; con 50, 100 y 200 se leen el 24 %, el 21 % y el 21 % antes del cartel. El nombre del ganador sí se lee antes del cartel en los cinco tamaños, unos 4 s antes en el reloj del auditor. Que se lean todos con 50 o más todavía no se logra: es lo pendiente de la ruleta. El motor anterior (`?motor=clasico`) no reparte en gajos: con 200 dibuja 200.
 - **La semilla en el borde.** Hasta el 7 de octubre el aro llevaba los 64 caracteres de la semilla de la ronda. Ahora son 64 foquitos, sin texto. Se deja así: nada técnico en pantalla.
 - **`placeChip` y `aim()`.** Son de la chovena (`chovena.ts`), no de la ruleta: aquí no aplican.
-- **La etiqueta con la tómbola.** Al congelar con más de 200 nombres, `freeze.ts` cambia el juego a tómbola, y la etiqueta sale de `pintarJuego`. No se reprodujo en esta base.
+- **La etiqueta con la tómbola.** Al congelar con más de 200 nombres, `freeze.ts` cambiaba el juego a tómbola (desde el pedido 773, a la carrera o a la piñata), y la etiqueta sale de `pintarJuego`. No se reprodujo en esta base.
 - **El confeti sobre el HUD en celular.** No se reprodujo: al coronar, el HUD de la ruleta queda vacío en celular (la barra de arriba es HTML).
 
 ## Cómo está hecho
@@ -107,7 +107,7 @@ El 3D (`src/games/tres/wheel-3d.ts`) dibuja lo que el 2D ya decidió, con el 2D 
 
 - **La cara en el gajo.** Donde el nombre no entra (un celular parado, o la letra suelta en una pantalla grande), el gajo lleva la cara de la persona, la misma de la lista de al lado. Donde dos se leerían igual («María G.»), la cara va después del nombre. Es la regla del 2D (`pideCara`): el 2D le dice al 3D de quién es la cara y el 3D la pinta. La cara no cuenta como nombre leído en `audit-identidad`, tampoco en el 2D.
 - **El final en la pantalla baja apaisada.** El encuadre y el despeje del cartel se miden con la caja del gajo ganador y la flecha que va a dibujar el 3D (`cajaDelGanador`), antes de dibujar el cuadro. Con varios giros se despeja sin la ficha del nombre, que es la del primer premio.
-- **Si el 3D no alcanza.** Vuelve el 2D en el mismo show (`volverA2D` en `wheel.ts`), como en los demás juegos. Sin contexto de WebGL la medida de nombres no cuenta ninguno del disco.
+- **Si el 3D no alcanza.** Baja la calidad en el mismo show, como en los demás juegos, y si el navegador pierde WebGL y no vuelve sigue el mundo sin WebGL ([motores.md](../motores.md)). Sin contexto de WebGL la medida de nombres no cuenta ninguno del disco.
 
 ## Varios premios en un solo show (issue 424, diciembre de 2026)
 

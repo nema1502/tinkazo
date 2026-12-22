@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>El video del sorteo</title>
+  </head>
+  <body>
+    <!--
+      Solo en la computadora de quien desarrolla: con pnpm dev, en /muestras/video.html?video=medir. El build del sitio no la incluye
+      (vite.config.ts no la nombra), así que nunca se publica. Arma el video de un sorteo de mentira y lo muestra. La usa
+      scripts/ver-video.mjs. Parámetros: juego, gente, ganan, forma=vertical|horizontal, medio=puede|siempre|nunca, nombre, premios
+      separados por coma, evento, prueba=1, enlace, semilla, lang y sin=lo que le falta al navegador.
+    -->
+    <main id="muestra">
+      <button id="armar">Armar el video</button>
+      <button id="dejar" disabled>Dejar de armar</button>
+      <progress id="avance" max="1" value="0"></progress>
+      <p id="dice" role="status"></p>
+      <video id="video" controls playsinline></video>
+    </main>
+    <script type="module" src="/src/muestra-video.ts"></script>
+  </body>
+</html>

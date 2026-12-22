@@ -1,0 +1,236 @@
+// @vitest-environment jsdom
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
+import { conElEnlaceAlBlog } from "../blog/en-el-build";
+import { T } from "../i18n";
+import { paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
+import { cuadritos, figuraAparte, FIGURAS_APARTE } from "./piezas";
+import { problemasDelSitioNuevo, sitioNuevoEnElArmado, type Entorno } from "./prendido";
+import { PT, textosPt } from "../idiomas/pt";
+import { sinFlecha, TEXTOS_SITIO } from "./textos";
+import { TEXTOS_SITIO_PT } from "./textos-pt";
+
+/**
+ * El sitio nuevo se mira armado, como lo lee un buscador o alguien sin JavaScript: qué conserva de la página de hoy, que traiga todo su
+ * texto escrito y que no quede nada a medio llenar.
+ */
+const ARCHIVOS = ["index.html", ...Object.keys(PAGINAS)];
+const APAGADO: Entorno = { VITE_SITIO_NUEVO: "1" };
+const PRENDIDO: Entorno = {
+  ...APAGADO, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2", VITE_COMISION_CUENTA: cuentaDePrueba(2), VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
+};
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_SITIO.en };
+const deHoy = (archivo: string): string => readFileSync(resolve(archivo), "utf8");
+const nueva = (archivo: string, env: Entorno = APAGADO): string => {
+  const html = paginaNueva(archivo, deHoy(archivo), env, es);
+  if (html === null) throw new Error(`${archivo} no tiene su cara nueva`);
+  return html;
+};
+const leer = (html: string): Document => new DOMParser().parseFromString(html, "text/html");
+const palabras = (doc: ParentNode): string[] => {
+  const copia = (doc as Element).cloneNode(true) as Element;
+  copia.querySelectorAll("script, style, svg, template").forEach((x) => x.remove());
+  return (copia.textContent ?? "").replace(/\s+/g, " ").trim().split(" ");
+};
+const metas = (doc: Document): string[] =>
+  [...doc.head.querySelectorAll("title, meta, link:not([rel=stylesheet]), script[type='application/ld+json']")].map((x) => x.outerHTML);
+
+describe.each(ARCHIVOS)("%s", (archivo) => {
+  const doc = leer(nueva(archivo)), hoy = leer(deHoy(archivo));
+
+  it("conserva la cabeza entera: título, descripción, canónica, idiomas y datos para los buscadores", () => {
+    expect(metas(doc)).toEqual(metas(hoy));
+    // Lo que no se muestra en un buscador sigue sin mostrarse.
+    expect(doc.head.querySelector('meta[name="robots"][content*="noindex"]') !== null).toBe(hoy.head.querySelector('meta[name="robots"][content*="noindex"]') !== null);
+    expect(doc.documentElement.lang).toBe("es");
+  });
+
+  it("tiene un solo titular, entero y sin letras sueltas", () => {
+    expect(doc.querySelectorAll("h1")).toHaveLength(1);
+    expect(doc.querySelector("h1")?.children.length).toBe(0);
+    expect(doc.querySelector("h1")?.textContent?.trim().length).toBeGreaterThan(5);
+  });
+
+  it("todo su texto está escrito en el HTML y es el del diccionario, en los dos idiomas", () => {
+    const zona = archivo === "index.html" ? doc.querySelectorAll(".s-portada [data-i], .s-portada [data-i-html], .s-cab [data-i], .s-pie [data-i]") : doc.querySelectorAll("[data-i], [data-i-html]");
+    expect(zona.length).toBeGreaterThan(18);
+    const mal: string[] = [];
+    const plano = (v: unknown): string => String(v).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+    for (const el of zona) {
+      const k = el.getAttribute("data-i") ?? el.getAttribute("data-i-html") ?? "";
+      if (typeof es[k] !== "string" || typeof en[k] !== "string") mal.push(`${k} no está en los dos idiomas`);
+      // Lo que venía escrito en la página de hoy puede traer renglones de más, y nada más que eso.
+      else if (!hoy.querySelector(`[data-i="${k}"], [data-i-html="${k}"]`) && plano(el.innerHTML) !== plano(es[k])) mal.push(`${k}: ${plano(el.innerHTML)}`);
+    }
+    expect(mal).toEqual([]);
+  });
+
+  it.each([["apagado", APAGADO], ["prendido", PRENDIDO]] as const)("no deja ningún texto a medio llenar con el cobro %s", (_, env) => {
+    const armada = leer(nueva(archivo, env));
+    armada.querySelectorAll("script, template").forEach((x) => x.remove());
+    const zona = archivo === "index.html" ? armada.querySelector(".s-portada") : armada.body;
+    expect(zona?.textContent).not.toMatch(/\{[a-z]+\}|undefined|\[object/);
+  });
+
+  it("ningún botón ni texto termina en una flecha", () => {
+    const zona = archivo === "index.html" ? doc.querySelector(".s-portada") : doc.body;
+    expect((zona?.textContent ?? "").match(/.{0,30}[\u2190-\u2199]/gu)).toBeNull();
+  });
+
+  it("la entrada de las empresas está en el pie de las mismas páginas que hoy", () => {
+    expect(doc.querySelectorAll('footer a[href="/crear-campana.html"]').length).toBe(hoy.querySelectorAll('footer a[href="/crear-campana.html"]').length);
+  });
+
+  it("el menú y el pie llevan a todas las páginas públicas", () => {
+    const mapa = [...readFileSync(resolve("public/sitemap.xml"), "utf8").matchAll(/<loc>https:\/\/tinkazo\.app\/([^<]*)<\/loc>/g)].map((m) => `/${m[1] ?? ""}`).filter((r) => r !== "/" && !r.startsWith("/blog"));
+    const enlaces = new Set([...doc.querySelectorAll(".s-cab a, .s-pie a")].map((a) => a.getAttribute("href")));
+    expect(mapa.filter((r) => !enlaces.has(r))).toEqual([]);
+  });
+
+  it("el idioma se elige con el botón de siempre, uno solo y en su lugar", () => {
+    const botones = doc.querySelectorAll(".s-cab .langs button"), boton = botones[0];
+    expect(botones).toHaveLength(1);
+    expect([boton?.id, boton?.getAttribute("aria-haspopup"), boton?.getAttribute("aria-expanded"), boton?.getAttribute("data-i-aria"), boton?.textContent]).toEqual(["l-btn", "menu", "false", "langBtn", "es"]);
+    expect(boton?.getAttribute("aria-label")).toBe(es.langBtn);
+  });
+
+  it("el armado le puede poner el enlace al blog en Más y en el pie, como a las demás", () => {
+    const con = leer(conElEnlaceAlBlog(nueva(archivo)));
+    for (const href of ["/blog", "/en/blog"]) expect([...con.querySelectorAll(`a[href="${href}"]`)].map((a) => a.parentElement?.className), href).toEqual(["mas-lista", "pies-lista"]);
+  });
+
+  it("cada persona de un grupo tiene su dibujo en la página", () => {
+    for (const uso of doc.querySelectorAll(".s-gente use")) expect(doc.querySelector(`symbol${uso.getAttribute("href") ?? ""}`), uso.outerHTML).not.toBeNull();
+  });
+
+  it("no repite ningún id y cada foto dice su tamaño", () => {
+    const ids = [...doc.querySelectorAll("[id]")].map((x) => x.id);
+    expect(ids.filter((x, i) => ids.indexOf(x) !== i)).toEqual([]);
+    for (const img of doc.querySelectorAll(archivo === "index.html" ? ".s-portada img" : "main img")) expect(img.hasAttribute("width") && img.hasAttribute("height") && img.hasAttribute("alt"), img.outerHTML).toBe(true);
+    // Cada foto de un mundo existe con ese nombre, de noche y de día, y ninguna pesa de más.
+    const mundos = [...(archivo === "index.html" ? (doc.querySelector(".s-portada") as Element) : doc.body).querySelectorAll("img, source")].map((x) => x.getAttribute("src") ?? x.getAttribute("srcset") ?? "").filter((x) => x.startsWith("/mundos/"));
+    for (const foto of mundos) expect(statSync(resolve(`src/sitio${foto}`)).size, foto).toBeLessThan(52_000);
+    // Lo primero que se ve es una foto del HTML y no algo que ponga el código. En el comprobante no hay foto: se dibuja lo comprobado.
+    if (archivo !== "verificar.html") expect(doc.querySelectorAll('main img[fetchpriority="high"]').length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("lo que no se pierde", () => {
+  it("la portada dice por lo menos quinientas palabras y precios doscientas cincuenta, sin JavaScript", () => {
+    expect(palabras(leer(nueva("index.html")).querySelector(".s-portada") as Element).length).toBeGreaterThan(500);
+    expect(palabras(leer(nueva("precios.html", PRENDIDO)).querySelector("main") as Element).length).toBeGreaterThan(250);
+  });
+
+  it("la portada conserva sus anclas, los siete juegos con su nombre y todo lo que la herramienta busca", () => {
+    const doc = leer(nueva("index.html")), hoy = leer(deHoy("index.html"));
+    for (const id of ["juegos", "confiar", "para-quien", "preguntas"]) expect(doc.querySelector(`.s-portada #${id}`), id).not.toBeNull();
+    for (const marca of ["[data-cta-entrar]", "[data-otras-formas]", "[data-entrar-ensayo]", "[data-entrar-stand]", ".hero-ctas", ".hero-terminos", 'a[href="/crear-campana.html"][data-campana-enlace]']) {
+      expect(doc.querySelector(marca), marca).not.toBeNull();
+    }
+    const demos = (d: Document): string[] => [...d.querySelectorAll('#juegos a[href^="/?demo="]')].map((a) => a.getAttribute("href") ?? "").sort();
+    expect(demos(doc)).toEqual(demos(hoy));
+    // De la herramienta no cambia nada: es la misma página.
+    const app = (d: Document): string[] => [...d.querySelectorAll("main > .app-only, main ~ .siguiente, #stadium")].map((x) => x.outerHTML);
+    expect(app(doc)).toEqual(app(leer(sinComentarios(deHoy("index.html")))));
+    expect(app(doc).length).toBeGreaterThan(8);
+  });
+
+  it.each(["verificar.html", "evento.html", "c.html"])("%s conserva cada lugar donde escribe la comprobación", (archivo) => {
+    const ids = [...leer(deHoy(archivo)).querySelectorAll("main [id]")].map((x) => x.id), doc = leer(nueva(archivo));
+    expect(ids.length).toBeGreaterThan(5);
+    expect(ids.filter((id) => !doc.getElementById(id))).toEqual([]);
+  });
+
+  it("los términos no cambian ni una palabra, con el cobro prendido y sin él", () => {
+    for (const env of [APAGADO, PRENDIDO]) {
+      const hoy = leer(deHoy("terminos.html")).querySelector("main") as Element, ahora = leer(nueva("terminos.html", env)).querySelector("main") as Element;
+      const de = (raiz: Element, k: string): string => (raiz.querySelector(`[data-i="${k}"], [data-i-html="${k}"]`)?.textContent ?? "").replace(/\s+/g, " ").trim();
+      const claves = [...hoy.querySelectorAll("[data-i], [data-i-html]")].map((x) => x.getAttribute("data-i") ?? x.getAttribute("data-i-html") ?? "");
+      expect(claves.length).toBeGreaterThan(30);
+      expect(claves.filter((k) => sinFlecha(de(hoy, k)) !== de(ahora, k))).toEqual([]);
+      // Y siguen en el mismo orden, sin nada en el medio.
+      const orden = [...ahora.querySelectorAll("[data-i], [data-i-html]")].map((x) => x.getAttribute("data-i") ?? x.getAttribute("data-i-html") ?? "").filter((k) => claves.includes(k));
+      expect(orden).toEqual(claves);
+    }
+  });
+
+  it("los precios van escritos con sus números, y lo que no se cobra no viaja", () => {
+    const con = leer(nueva("precios.html", PRENDIDO)), sin = leer(nueva("precios.html"));
+    expect(con.querySelectorAll(".s-podio")).toHaveLength(3);
+    expect(con.querySelector("main")?.textContent).toMatch(/2,5\s%[\s\S]*0,50 dólares digitales/);
+    expect(sin.querySelectorAll(".s-podio")).toHaveLength(2);
+    expect(sin.querySelector("[data-comision], [data-retiro], [data-evento], template")).toBeNull();
+  });
+});
+
+describe("lo que pesa la portada", () => {
+  it("sus figuras de más abajo van en su archivo y bajan al acercarse, con sus colores adentro", () => {
+    const imgs = [...leer(nueva("index.html")).querySelectorAll<HTMLImageElement>('img[src^="/figuras/"]')];
+    expect(new Set(imgs.map((i) => i.getAttribute("src")?.slice("/figuras/".length)))).toEqual(new Set(Object.keys(FIGURAS_APARTE)));
+    expect(imgs.every((i) => i.getAttribute("loading") === "lazy")).toBe(true);
+    for (const archivo of Object.keys(FIGURAS_APARTE)) expect(figuraAparte(archivo)).toMatch(/^<svg [^>]*xmlns="http[^]*<\/svg>$/);
+    expect(Object.keys(FIGURAS_APARTE).filter((a) => figuraAparte(a).includes("var("))).toEqual([]);
+  });
+
+  it("los comentarios del archivo no viajan, y uno sin cerrar frena el armado", () => {
+    expect(nueva("index.html")).not.toContain("<!--");
+    expect(sinComentarios("<p>a</p>\n<!-- uno --><p>b</p><!-- dos\nmás -->")).toBe("<p>a</p><p>b</p>");
+    expect(() => sinComentarios("<p>a</p><!-- uno")).toThrow("no se cierra");
+  });
+});
+
+describe("cómo se prende", () => {
+  it("solo con un 1, y otro valor frena el armado", () => {
+    expect([undefined, "", "0", "1"].map((v) => sitioNuevoEnElArmado({ VITE_SITIO_NUEVO: v }))).toEqual([false, false, false, true]);
+    expect([undefined, "", "0", "1"].flatMap((v) => problemasDelSitioNuevo({ VITE_SITIO_NUEVO: v }))).toEqual([]);
+    expect(problemasDelSitioNuevo({ VITE_SITIO_NUEVO: "si" })).toHaveLength(1);
+  });
+
+  it("una página sin su cara nueva pide la hoja que antes venía con el código, y es lo único que le cambia", () => {
+    const html = deHoy("marca.html"), igual = paginaDeSiempre(html);
+    expect(paginaNueva("marca.html", html, APAGADO, es)).toBeNull();
+    expect(igual.replace('<link rel="stylesheet" href="/src/styles.css" />\n', "")).toBe(html);
+    expect(igual).not.toBe(html);
+  });
+
+  it("si la página de hoy pierde algo que la nueva lleva, el armado se frena en vez de perderlo", () => {
+    expect(() => paginaNueva("index.html", deHoy("index.html").replace('data-i="confReal"', 'data-i="otra"'), APAGADO, es)).toThrow("sorteo real");
+    expect(() => paginaNueva("precios.html", deHoy("precios.html"), APAGADO, { ...es, prTitle: undefined })).toThrow("prTitle");
+  });
+});
+
+describe("los textos nuevos", () => {
+  it("están en los dos idiomas, se escriben como los demás y no nombran lo que Tinkazo no es", () => {
+    expect(Object.keys(TEXTOS_SITIO.en)).toEqual(Object.keys(TEXTOS_SITIO.es));
+    for (const [idioma, textos] of Object.entries(TEXTOS_SITIO)) for (const [k, v] of Object.entries(textos)) {
+      expect(v, `${idioma}.${k}`).not.toMatch(/[;«»·—–→←↗]|rifa|loter|raffle|lottery|ticket|boleto|apuesta|\bbet/i);
+    }
+    for (const [k, v] of Object.entries(TEXTOS_SITIO.en)) expect(v, k).toMatch(/^[ -~]+$/);
+  });
+
+  it("la portada se lee entera en portugués, con su cabecera y su pie", () => {
+    const doc = leer(nueva("index.html")), puesto: Record<string, unknown> = { ...textosPt(es), ...TEXTOS_SITIO_PT };
+    const claves = [...doc.querySelectorAll("header, header *, .s-portada *, footer *")].flatMap((el) => ["data-i", "data-i-html", "data-i-aria", "data-i-title", "data-i-alt"].map((a) => el.getAttribute(a))).filter((k): k is string => k !== null);
+    expect(new Set(claves).size).toBeGreaterThan(60);
+    expect([...new Set(claves)].filter((k) => typeof puesto[k] !== "string")).toEqual([]);
+    // Ninguno repite uno de los de siempre ni sobra, y se escriben con las mismas reglas.
+    expect(Object.keys(TEXTOS_SITIO_PT).filter((k) => k in PT || !claves.includes(k))).toEqual([]);
+    for (const [k, v] of Object.entries(TEXTOS_SITIO_PT)) expect(v, k).not.toMatch(/[;«»·—–→←↗]|\b(?:rifas?|loterias?|apostas?|bilhetes?|cassino|teu|tua)\b/iu);
+  });
+
+  it("se usan todos", () => {
+    const fuentes = (readdirSync(resolve("src/sitio"), { recursive: true }) as string[]).filter((f) => /\.ts$/.test(f) && !/test|textos/.test(f)).map((f) => readFileSync(resolve("src/sitio", f), "utf8")).join("\n");
+    const armadas = ["sP", "sJusto"];
+    expect(Object.keys(TEXTOS_SITIO.es).filter((k) => !fuentes.includes(`"${k}"`) && !armadas.some((a) => k.startsWith(a)))).toEqual([]);
+  });
+});
+
+it("los dibujos de cuadritos salen enteros, dieciséis por dieciséis", () => {
+  for (const cual of ["candado", "estrella", "celular", "duda", "mal"] as const) {
+    const filas = [...cuadritos(cual).matchAll(/M(\d+) (\d+)h(\d+)/g)].map((m) => [Number(m[1]) + Number(m[3]), Number(m[2])] as const);
+    expect(filas.length, cual).toBeGreaterThan(20);
+    for (const [x, y] of filas) expect(x <= 16 && y < 16, cual).toBe(true);
+  }
+});

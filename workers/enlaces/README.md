@@ -18,7 +18,7 @@ Los orígenes desde los que se puede **crear** un enlace son `https://tinkazo.ap
 | `POST /v1?cambia=1` | Lo mismo, para un enlace que se puede reescribir: el del QR de espectadores. Responde `201 {"id", "borrar", "cambia": true, "version": "\"1\""}`. El servicio de antes no mira el `?cambia=1` y no lo dice: así la sala sabe si puede reescribirlo |
 | `GET /v1/<id>` | Devuelve los mismos bytes, desde cualquier origen. Uno que puede cambiar suma `X-Enlace-Cambia: 1`, su versión en `ETag` y `Cache-Control: no-cache`; los demás, `max-age=300` como siempre |
 | `PUT /v1/<id>` con `Authorization: Bearer <borrar>` y, si se quiere, `If-Match: <versión>` | Reescribe los bytes de un enlace que nació para cambiar. `204` con la versión nueva en `ETag`; `412` si la versión pedida ya no es la que está; `409` si no nació para cambiar o pasaron más de 6 horas desde que se creó; `429` pasadas 50 reescrituras, o el cupo de 300 por hora por dirección o de 20.000 por día; `401`, `403`, `404`, `411` y `413` como el alta |
-| `DELETE /v1/<id>` con `Authorization: Bearer <borrar>` | Lo borra con el permiso de ese enlace. El navegador que lo creó lo guarda en silencio; la interfaz ya no lo usa |
+| `DELETE /v1/<id>` con `Authorization: Bearer <borrar>` | Lo borra con el permiso de ese enlace. El navegador que lo creó lo guarda en silencio. La interfaz lo usa solo para las hojas del en vivo |
 | `DELETE /v1/<id>` con `Authorization: Bearer <ADMIN_TOKEN>` | Lo borra Tinkazo, a pedido. Existe solo si el Worker tiene el secreto `ADMIN_TOKEN`, de 32 caracteres o más; se compara en tiempo constante |
 | `GET /<id>` | Redirige a `https://tinkazo.app/c/<id>`; el navegador conserva el fragmento |
 
@@ -42,7 +42,7 @@ a cualquier origen, como está pensada: lo que guarda está cifrado.
 
 ## Reescribir el enlace del QR de espectadores
 
-Desde el 16 de noviembre de 2026 (escrito y probado con `wrangler dev`, todavía sin desplegar). Con el QR de espectadores de la espera en grande a la vista, quien organiza puede cambiar el juego. La sala reescribe su propio enlace con el juego nuevo, cifrado con la misma clave, y los celulares que ya escanearon lo vuelven a leer antes del show (`src/enlace-corto.ts`, `actualizarCorto` y `releerCorto`). El QR no cambia y el servicio sigue sin ver nada:
+Desde el 16 de noviembre de 2026, en producción desde el 25 de noviembre. Con el QR de espectadores de la espera en grande a la vista, quien organiza puede cambiar el juego. La sala reescribe su propio enlace con el juego nuevo, cifrado con la misma clave, y los celulares que ya escanearon lo vuelven a leer antes del show (`src/enlace-corto.ts`, `actualizarCorto` y `releerCorto`). El QR no cambia y el servicio sigue sin ver nada:
 
 - **Solo cambia un enlace que nació para cambiar.** Un comprobante no puede cambiar nunca: con una reescritura libre, quien armó uno podría cambiarlo por el de otro sorteo después de compartirlo. Un `PUT` a un enlace creado sin `?cambia=1` contesta `409`. Y la página del enlace corto (`src/c.ts`) no abre un comprobante ni un evento desde un enlace que puede cambiar: lo dice como un enlace roto.
 - **Con el permiso de ese enlace**, el mismo que sirve para borrarlo, y desde los mismos orígenes que el alta.
@@ -51,7 +51,7 @@ Desde el 16 de noviembre de 2026 (escrito y probado con `wrangler dev`, todavía
 - **Vence y tiene tope.** Se reescribe hasta 6 horas después de creado y hasta 50 veces (`src/reescribir.ts`), con 300 reescrituras por hora por dirección y 20.000 por día en total. Reescribir no hace crecer lo guardado.
 - **La migración:** las columnas `cambia`, `version` y `cambios` se suman a la tabla de enlaces al despertar cada objeto. Los enlaces de antes quedan sin poder cambiar.
 
-Mientras no se despliegue, el sitio anda igual: el servicio de hoy crea el enlace como siempre, la sala no intenta reescribirlo y, si se cambia el juego con el QR a la vista, arma un QR nuevo para quienes escanean después.
+Desde el 22 de diciembre de 2026 lo usa también **la pizarra de la noche** (`src/juntos/`): un solo enlace para todo el evento, con dos hojas que se reescriben, la pizarra y la lista. No cambia nada de este servicio. Antes de llegar a los topes (46 cambios o cinco horas y media), la sala abre otra pizarra y deja escrito en la primera dónde sigue: el QR de la pared no cambia. Con la página cerrada más de seis horas ya no se puede, y nace un enlace nuevo. Una lista que cambia sin parar gasta menos de 200 de las 300 reescrituras por hora de su conexión, porque los borradores se van espaciando. El servicio tampoco vence estas hojas: las borra la página que las creó, y nadie más tiene el permiso. Manda el `DELETE` de cada una cuando quien organiza termina el en vivo o a las doce horas del último sorteo (si estaba cerrada, la próxima vez que se abre en ese navegador), y el de una lista que ya no se usa, en el momento. Si ese navegador no vuelve a abrir Tinkazo, quedan guardadas. Para borrarlas a pedido alcanza con el id del enlace: la clave de la lista está solo adentro de la pizarra, así que sin ella nadie más la puede abrir. Un celular con la página a la vista lee unas 700 veces en una hora de evento, y 300 celulares, unas 60 por segundo en promedio (`node scripts/carga-juntos.mjs`, contra un servicio local).
 
 ## Borrar a pedido
 

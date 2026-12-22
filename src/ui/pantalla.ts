@@ -349,6 +349,15 @@ export function ladoDelQr(ganadores: number, ancho: number, alto: number): numbe
  * siempre con el resultado ya a la vista.
  */
 export function abrirQrDelEspectador(): void {
+  // El de la noche (`juntos/`), si ya está: el mismo que se mandó y que se mostró al principio. Acá no nace: el sorteo ya salió,
+  // el QR de este sorteo lo trae hecho, y el panel abre en el acto sin esperar al servicio.
+  void import("../juntos/sala")
+    .then(async (m) => (m.sePuedeSeguir() && m.enlaceDeLaNoche() ? (await import("../juntos/invitar")).invitarAMirar() : abrirQrDelSorteo()))
+    .catch(() => abrirQrDelSorteo());
+}
+
+/** El QR de este sorteo solo: el de siempre, cuando no hay enlace de la noche. */
+export function abrirQrDelSorteo(): void {
   const f = app.frozen;
   const d = app.drawn;
   if (!f || !d) return;
@@ -442,7 +451,7 @@ let alComprobante: (e: Event) => void = () => undefined;
  * Lo único que sigue como alerta es que lo guardado no coincida con lo que se ve, y el QR se va: ese resultado no se
  * comparte hasta revisarlo. Sin sorteo grabado (sin sello, la demo) no se ve nada.
  */
-function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: () => void; enDuda: () => boolean } {
+export function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: () => void; enDuda: () => boolean } {
   const grab = document.getElementById("grab-estado");
   const linea = back.querySelector<HTMLElement>(".pantalla-grab");
   const enDuda = (): boolean => grab?.dataset.grabacion === "no-coincide";

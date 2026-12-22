@@ -498,11 +498,12 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_EQUIPOS` | prendida, se apaga con `0` o `false` | `1` | Los equipos con cupón |
 | `VITE_MODOS` | prendida, se apaga con `0` o `false` | `1` | El selector de modos del sorteo |
 | `VITE_FICHA_MOMENTOS` | apagada, solo con `1` | `sin definir` | La herramienta por momentos (#626). Sin la variable se mira en una pestaña con `?ficha=momentos` (`src/ui/momentos/bandera.ts`) |
+| `VITE_MUNDO` | apagada, solo con `1` | `sin definir` | La pantalla del mundo (#773), encima de la mesa por momentos, que prende también. Sin la variable se mira en una pestaña con `?mundo=1` (`src/ui/mundo/bandera.ts`) y no baja nada de su código |
 | `VITE_CONTRATO_V3` | apagada, solo con `1` | `sin definir` | Los sorteos nuevos abren un evento del contrato v3 (#763), solo en la red de prueba: en la principal no prende nada. Sin la variable se mira en una pestaña con `?contrato=v3` (`src/stellar/v3/bandera.ts`), y ahí `?aparatos=G...,G...` anota las otras cuentas que van a poder sellar |
 | `VITE_V3_RPC` | sin red de repuesto, solo en localhost | `sin definir` | El RPC de una red local para ensayar el contrato v3 cuando la de prueba no se puede usar. Va junto con `VITE_V3_CONTRATO`, y las dos se miran solo con la página y el RPC en localhost (`src/stellar/v3/contrato.ts`) |
 | `VITE_V3_CONTRATO` | sin red de repuesto, solo en localhost | `sin definir` | La dirección del contrato v3 en esa red local |
 | `VITE_MUSICA` | pistas prendidas, solo `sintetizada` las apaga | `sin definir` | La música de los juegos: pistas o sintetizada |
-| `VITE_VIDEO_DESCARGA` | apagada, solo con `1` | `sin definir` | La descarga del video del sorteo |
+| `VITE_VIDEO_DESCARGA` | apagada, solo con `1` | `sin definir` | La descarga del video del sorteo ([video.md](video.md)). Prendida suma al armado el cuarto donde el juego se vuelve a jugar |
 | `VITE_INGRESO_PLAN_B` | apagada, solo con `1` | `1` | El plan B del ingreso. Solo se aplica en el modo Prueba: en Oficial no se ve |
 | `VITE_PAGOS` | apagada, solo con `1` | `1` | Pagar premio y el panel de ganadores |
 | `VITE_PAGOS_ACTIVO` | el USDC de prueba de Circle | `sin definir` | El activo de los premios en testnet |
@@ -532,6 +533,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_COMISION_MINIMO` | no se cobra a las campañas | `definida` | Lo menos que se cobra a una campaña |
 | `VITE_COMISION_CUENTA` | no se cobra a las campañas | `definida` | La cuenta que recibe el cobro a las campañas |
 | `VITE_EVENTO_AL_PAGAR` | apagada, solo con `1` | `sin definir` | El armador cobra y activa la campaña de personas con premio en mano, con su tamaño, y el panel cobra ese borrador |
+| `VITE_SITIO_NUEVO` | apagada, solo con `1` | `sin definir` | Las páginas públicas con la cara nueva, en sus mismas direcciones ([sitio.md](sitio.md)). Otro valor que no sea `0` frena el armado |
 | `VITE_EVENTO_CON_DOLARES` | apagada, solo con `1` | `sin definir` | El armador y el panel suman el evento a la campaña de personas con dólares |
 | `VITE_EVENTO_PRECIO_CHICO` | no se cobra el evento | `sin definir` | El precio del evento de hasta 150 personas |
 | `VITE_EVENTO_PRECIO_GRANDE` | no se cobra el evento | `sin definir` | El precio del evento de hasta 300 personas |

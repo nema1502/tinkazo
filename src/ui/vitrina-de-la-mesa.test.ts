@@ -80,8 +80,8 @@ describe("la vitrina de la mesa muestra lo que se va a jugar", () => {
     expect(vistos).toEqual([["luz", 2], ["ledger", 0], ["rockets", 0], ["totora", 0], ["tombola", 2], ["stellar", 2]]);
   });
 
-  it("en un aparato que no puede dibujar el elegido, muestra el que de verdad va a salir", async () => {
+  it("en un aparato sin WebGL muestra el mismo juego: su show es el mundo de ese juego (`games/mundo/`)", async () => {
     h.webgl = false;
-    expect((await conElegido("pinata", 10)).dataset.juego).toBe("race");
+    expect((await conElegido("pinata", 10)).dataset.juego).toBe("pinata");
   });
 });
