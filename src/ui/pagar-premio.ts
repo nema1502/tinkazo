@@ -263,7 +263,8 @@ function monedaDetrasClara(antes: string, despues: string): boolean {
  * moneda delante también la deja vacía otra palabra justo después del número, y con la moneda detrás, otra palabra justo
  * después de la moneda. Con un $ solo, cualquier letra justo antes (del signo o del número) o cualquier cosa después que no
  * sean dólares (`monedaDelanteClara` y `monedaDetrasClara`): el $ solo es la moneda de muchos países. También lo dejan vacío
- * las palabras que hacen del número un límite, un aproximado o una parte ("hasta 50 USD", "USD 5 de mil", `numeroConDuda`). El
+ * las palabras que hacen del número un límite, un aproximado, una parte, un monto a repartir o un pago cada tanto ("hasta
+ * 50 USD", "USD 5 de mil", "dos entradas de 50 USD", "50 USD por mes", `numeroConDuda`). El
  * camino de Google (`montoFijoDelPremio`) sale de acá, así los dos proponen lo mismo. El aviso de premio en plata usa la
  * lectura amplia (`montoDelPremio`), que sigue viendo plata donde acá no se propone nada.
  */
@@ -1173,15 +1174,17 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
         .then((mandado) => {
           if (mandado === "native") {
             // El menú del teléfono contesta igual si la persona copió o si la app no lo mandó: no se afirma que salió, y el
-            // mensaje queda a la vista.
+            // mensaje queda a la vista, elegido entero para copiarlo.
             decir("pgAvisoQueda");
             manual.value = texto;
             manual.hidden = false;
+            manual.select();
           } else if (mandado === "whatsapp") {
             // WhatsApp en la compu no sirve a quien habla con esa persona por otra app: el mensaje queda a la vista.
             decir("pgAvisoChat");
             manual.value = texto;
             manual.hidden = false;
+            manual.select();
           } else if (mandado === "cancelado") {
             // La persona cerró el menú del teléfono: no se abre otra cosa encima.
           } else if (mandado === "copy") {

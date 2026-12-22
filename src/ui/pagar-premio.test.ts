@@ -424,7 +424,6 @@ describe("el formulario de 'Pagar premio'", () => {
       ["50 USD para el ganador", "50"],
       ["50 dólares cada uno", "50"],
       ["40 dólares digitales", "40"],
-      ["50 USD/mes", "50"],
       ["50 USD.", "50"],
     ];
     for (const [premio, esperado] of buenos) {
@@ -486,6 +485,72 @@ describe("el formulario de 'Pagar premio'", () => {
       ["USD 50 para la mejor milonga", "50"],
     ];
     for (const [premio, esperado] of buenos) expect(montoPropuestoDelPremio(premio), premio).toBe(esperado);
+  });
+
+  it("un premio que multiplica, parte o reparte el número deja el campo vacío, antes o después de él", () => {
+    const dudosos = [
+      // Una parte o un múltiplo.
+      "La mitad de 50 USD", "Mitad de los USD 50", "El doble de 50 USD", "Doble de USD 50", "Triple de 50 dólares", "Un cuarto de 50 USD", "La tercera parte de 50 USD",
+      "Half of 50 USD", "Double 50 USD", "Twice USD 50", "A third of 50 USD", "50 USD, el doble",
+      // La cantidad escrita con letras.
+      "Dos entradas de USD 50", "Tres premios de 20 USD", "DIEZ becas de 50 dólares", "Un par de entradas de 50 USD", "Una docena de premios de 5 USD",
+      "Cien premios de 50 USD", "Mil entradas de USD 5", "Varias entradas de 50 USD", "Doscientos 50 USD", "Veintidós premios de 5 USD",
+      "Two tickets of USD 50", "Three prizes of 20 USD", "A pair of 50 USD cards", "Los dos primeros: 50 USD", "50 USD para los tres mejores", "50 USD por pareja", "USD 50 por dos",
+      // Un monto que se reparte, en cualquier forma, y un total.
+      "50 USD repartidos entre los ganadores", "50 USD, repartido entre los ganadores", "50 USD (se reparte)", "50 USD para quienes ganen, se repartirá", "Se reparten 50 USD",
+      "50 USD, dividido en partes iguales", "50 USD (se divide)", "50 USD, compartidos", "50 USD, se comparte", "Premio compartido: 50 USD", "50 USD a distribuir",
+      "50 USD, distribuidos", "50 USD (shared)", "50 USD (divided)", "50 USD, the winner shares it", "50 USD, splits evenly", "50 USD (among the winners)", "50 USD (between all)",
+      "50 USD (entre los ganadores)", "50 USD para sortear entre quienes vengan", "USD 50 para todos", "50 USD para los ganadores", "50 USD (en total)", "Premio total: 50 USD",
+      "Total USD 50", "50 USD total", "Pozo de 50 USD", "Prize pool: USD 50",
+    ];
+    for (const premio of dudosos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+      expect(montoFijoDelPremio(premio), premio).toBeNull();
+    }
+    // Una cosa, un lugar o "cada" no cambian el monto de quien gana.
+    const buenos: [string, string][] = [
+      ["Un premio de 50 USD", "50"],
+      ["Una beca de USD 50", "50"],
+      ["Cuarto premio: 50 USD", "50"],
+      ["Tercer lugar: USD 50", "50"],
+      ["USD 50 para cada persona que gane", "50"],
+      ["50 USD c/u", "50"],
+      ["50 USD para la ganadora", "50"],
+    ];
+    for (const [premio, esperado] of buenos) expect(montoPropuestoDelPremio(premio), premio).toBe(esperado);
+  });
+
+  it("un premio que se paga cada tanto deja el campo vacío, y el ganador del mes no", () => {
+    const dudosos = [
+      "50 USD/mes", "USD 50/mes", "USD 50 / mes", "50 USD por mes", "USD 50 por mes", "50 USD al mes", "USD 50 al mes", "50 USD cada mes", "USD 50 cada semana",
+      "50 USD por hora", "USD 50 por hora", "50 USD por día", "50 USD al año", "50 USD por cada mes", "50 USD (a la semana)", "50 USD, mensuales", "Beca mensual de 50 USD",
+      "Cada mes, 50 USD", "Por hora: 50 USD", "USD 50/month", "50 USD/hour", "50 USD (per week)", "50 USD (every day)", "50 USD, monthly", "Weekly: 50 USD", "50 USD/year",
+    ];
+    for (const premio of dudosos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+      expect(montoFijoDelPremio(premio), premio).toBeNull();
+    }
+    const buenos: [string, string][] = [
+      ["50 USD para el ganador del mes", "50"],
+      ["USD 50 para la mejor foto de la semana", "50"],
+      ["Foto del día: 50 USD", "50"],
+      ["Photo of the week: USD 50", "50"],
+    ];
+    for (const [premio, esperado] of buenos) expect(montoPropuestoDelPremio(premio), premio).toBe(esperado);
+  });
+
+  it("un piso o un tope escrito con signos, o con less, tope o límite, deja el campo vacío", () => {
+    const dudosos = [
+      "USD 50+", "USD 50 +", "50 USD+", "50 USD (+)", "> 50 USD", ">USD 50", "\u2265 50 USD", "< 50 USD", "\u2264 USD 50", "~50 USD", "~ USD 50", "\u2248 50 USD",
+      "USD 50 (or less)", "50 USD, or less", "50 USD (or fewer)", "Tope: 50 USD", "Tope de USD 50", "Límite 50 USD", "50 USD de tope", "USD 50 de límite", "Limit: USD 50", "Cap of 50 USD",
+      "50 USD (limit)", "50 USD (and up)", "50 USD, en adelante",
+    ];
+    for (const premio of dudosos) {
+      expect(montoPropuestoDelPremio(premio), premio).toBeNull();
+      expect(montoFijoDelPremio(premio), premio).toBeNull();
+    }
+    // Un signo de suma que junta otra cosa con el número no lo vuelve un piso.
+    expect(montoPropuestoDelPremio("Una polera + 50 USD")).toBe("50");
   });
 
   it("el premio que Tinkazo pone en el cuadro de una campaña se propone y se paga por su monto exacto", () => {
@@ -582,8 +647,8 @@ describe("el formulario de 'Pagar premio'", () => {
 
   it("si se escriben los miles separados, dice cómo escribirlo, y siguiendo cualquiera de sus ejemplos se paga ese monto", async () => {
     const casos = [
-      ["es", "Escribí los miles sin puntos, comas ni espacios, por ejemplo 1000000 o 1000,50.", ["1000000", "1000,50"]],
-      ["en", "Write thousands without commas, periods or spaces, for example 1000000 or 1000.50.", ["1000000", "1000.50"]],
+      ["es", "Escribí el monto sin separar los miles, por ejemplo 1000000. Si lleva decimales, van al final, por ejemplo 1000,50.", ["1000000", "1000,50"]],
+      ["en", "Write the amount without separating the thousands, for example 1000000. If it has decimals, they go at the end, for example 1000.50.", ["1000000", "1000.50"]],
     ] as const;
     for (const [idioma, dice, ejemplos] of casos) {
       setLang(idioma);
@@ -682,6 +747,8 @@ describe("el formulario de 'Pagar premio'", () => {
     const manual = caja.querySelector("textarea.gan-copia:not(.mono)") as HTMLTextAreaElement;
     expect(manual.hidden).toBe(false);
     expect(manual.value).toBe(enviado);
+    // Queda elegido entero: para copiarlo no hay que marcarlo a mano.
+    expect([manual.selectionStart, manual.selectionEnd]).toEqual([0, enviado.length]);
     expect(manual.getAttribute("aria-label")).toBe("Copiá este mensaje y mandáselo:");
     expect(avisar.hidden).toBe(false);
     expect(enviado).toContain("50,00 en dólares digitales");
@@ -788,6 +855,7 @@ describe("el formulario de 'Pagar premio'", () => {
     const manual = caja.querySelector("textarea.gan-copia:not(.mono)") as HTMLTextAreaElement;
     expect(manual.hidden).toBe(false);
     expect(manual.value).toContain("50,00 en dólares digitales");
+    expect([manual.selectionStart, manual.selectionEnd]).toEqual([0, manual.value.length]);
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
   });
 

@@ -43,7 +43,7 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgMontoMiles:
       "No se sabe si es mil o un monto con decimales. Si es mil, escribí 1000. " +
       "Si son decimales, agregale un cero al final, por ejemplo 1,1250.",
-    pgMontoSeparado: "Escribí los miles sin puntos, comas ni espacios, por ejemplo 1000000 o 1000,50.",
+    pgMontoSeparado: "Escribí el monto sin separar los miles, por ejemplo 1000000. Si lleva decimales, van al final, por ejemplo 1000,50.",
     pgCuentaMala: "La cuenta que paga no es una dirección válida.",
     pgMirando: "Mirando la red…",
     pgFirmando: "Confirmá el pago en tu billetera…",
@@ -156,7 +156,7 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgMontoMiles:
       "We can't tell if that is one thousand or an amount with decimals. For one thousand, enter 1000. " +
       "For decimals, add a zero at the end, for example 1.1250.",
-    pgMontoSeparado: "Write thousands without commas, periods or spaces, for example 1000000 or 1000.50.",
+    pgMontoSeparado: "Write the amount without separating the thousands, for example 1000000. If it has decimals, they go at the end, for example 1000.50.",
     pgCuentaMala: "The paying account is not a valid address.",
     pgMirando: "Checking the network…",
     pgFirmando: "Confirm the payment in your wallet…",
