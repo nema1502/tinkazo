@@ -24,7 +24,7 @@ describe("el foco del 3D, solo en la carrera", () => {
     // Lo único que lo prende es el pedido, y lo único que lo apaga, la vuelta al 2D.
     const asignaciones = stage.match(/focoTres = [^;]+;/g) ?? [];
     expect(asignaciones).toEqual(["focoTres = false;", "focoTres = true;", "focoTres = false;"]);
-    expect(stage).toMatch(/focoSobreTres\(\) \{\s*focoTres = true;\s*\}/);
+    expect(stage).toMatch(/focoSobreTres\(\) \{\s*focoTres = true;\s*relevo\.vigilar\(\);\s*\}/);
     expect(stage).toMatch(/focoDel2D\(\) \{\s*focoTres = false;\s*for \(const f of focosTres\) f\.usar2D\(\);\s*\}/);
   });
 

@@ -32,9 +32,8 @@ let pasos: Map<number, FrameRequestCallback>;
 let siguiente = 0;
 let vivas: EnVivo[];
 
-vi.mock("../../games/engine", () => ({
-  entorno3D: () => ({ webgl: true, ahorroDeDatos: false, conexion: "4g", compartir: false, software: false, sin3D: false, ...aparato }),
-}));
+vi.mock("../../games/webgl", () => ({ hasWebGL: () => true }));
+vi.mock("./conexion", () => ({ lineaDelAparato: () => ({ ahorroDeDatos: false, conexion: "4g", ...aparato }) }));
 vi.mock("../../games/tres/calidad", async (orig) => ({ ...(await orig<typeof import("../../games/tres/calidad")>()), entornoDelEquipo3D: () => ({ celular: false, dpr: 1 }) }));
 vi.mock("../../games/tres/caja", () => ({
   crearCaja3D: () => {
@@ -190,6 +189,39 @@ describe("el juego en vivo en la carta", () => {
     expect(largadas.map((l) => l.juego)).toEqual(["race", "sapo"]);
     expect(cajas).toHaveLength(1);
     expect(otra.querySelector("canvas")).toBe(cajas[0]?.canvas);
+  });
+
+  it("con una ventana encima se para, y vuelve solo cuando se cierra, sin que nadie le avise", async () => {
+    const { mostrar } = await armar();
+    mostrar("race");
+    await pasar(700);
+    const l = largadas[0] as LargadaFalsa, ventana = document.createElement("div");
+    ventana.setAttribute("aria-modal", "true");
+    ventana.getClientRects = () => [{}] as unknown as DOMRectList;
+    document.body.append(ventana);
+    await pasar(1000);
+    l.cuadros.length = 0;
+    await pasar(3000);
+    expect(l.cuadros).toEqual([]);
+    ventana.remove();
+    await pasar(1000);
+    expect(l.cuadros.length).toBeGreaterThan(5);
+  });
+
+  it("si la carta salió de la página sin otra en su lugar, deja de dibujar", async () => {
+    const { mostrar, primera, carta } = await armar();
+    mostrar("race");
+    await pasar(700);
+    const l = largadas[0] as LargadaFalsa;
+    primera.remove();
+    await pasar(50);
+    l.cuadros.length = 0;
+    await pasar(1000);
+    expect(l.cuadros).toEqual([]);
+    expect(pasos.size).toBe(0);
+    mostrar("sapo", carta());
+    await pasar(800);
+    expect(largadas[1]?.cuadros.length).toBeGreaterThan(0);
   });
 
   it("pasar rápido por varios juegos monta solo el último", async () => {

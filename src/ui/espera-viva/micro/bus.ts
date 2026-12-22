@@ -91,7 +91,8 @@ export function letrero(nombre: string): Px[] {
 
 /* ------------------------------------------------------------------ la chapa */
 
-const RUEDAS = [26, 98], SUELO = 68;
+/** El medio de cada rueda, y la fila donde está. */
+export const RUEDAS = [26, 98], SUELO = 68;
 export type Placa = "entera" | "media" | null;
 
 /** Un cartel de esquinas en escalón, con su filo de luz. */
@@ -130,10 +131,11 @@ export function carroceria({ chapa: c, sombra: d, luz: l, letra, letraSombra, zo
   return o;
 }
 
-const flecos = (c: string): Px[] => Array.from({ length: 5 }, (_, i) => [R(7 + i * 18, 19, 15, 1, c), ...Array.from({ length: 8 }, (_, q) => R(7 + i * 18 + q * 2, 20, 1, 1 + (q % 2), c))]).flat();
+/** Los flecos de las cortinas, que van delante de la gente. */
+export const flecos = (c: string): Px[] => Array.from({ length: 5 }, (_, i) => [R(7 + i * 18, 19, 15, 1, c), ...Array.from({ length: 8 }, (_, q) => R(7 + i * 18 + q * 2, 20, 1, 1 + (q % 2), c))]).flat();
 
 /** La rueda, en dos cuadros que se turnan: así gira en cuadritos. */
-function rueda(): Px[] {
+export function rueda(): Px[] {
   const goma = (x: number): Px[] => [...disco(x, 9, 8, K), ...disco(x, 9, 5, "#d3c3a6"), ...disco(x, 9, 4, "#8f8672")], c = "#fff6e9";
   return [
     ...goma(9), R(5, 9, 9, 1, c), R(9, 5, 1, 9, c), ...disco(9, 9, 1, K),
@@ -152,7 +154,7 @@ export const BULTOS: readonly (() => Px[])[] = [
 ];
 
 /** La llama que maneja el primero, con su gorrito y su bufanda. También es quien va en los asientos libres. */
-const llama = (gorro: string, bufanda: string): Px[] => [
+export const llama = (gorro: string, bufanda: string): Px[] => [
   R(4, 0, 3, 3, K), R(9, 0, 3, 3, K), R(3, 2, 11, 7, K), R(3, 8, 7, 8, K), R(5, 1, 1, 3, "#f6efe2"), R(10, 1, 1, 3, "#f6efe2"), R(4, 3, 9, 5, "#f6efe2"), R(4, 8, 5, 8, "#f6efe2"),
   R(4, 2, 8, 2, gorro), R(7, 5, 1, 2, K), R(11, 6, 2, 1, K), R(4, 12, 5, 2, bufanda),
 ];

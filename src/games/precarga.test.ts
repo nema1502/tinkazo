@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * El juego se baja apenas hay lista, con la página quieta, y una sola vez (`engine.ts`). La conexión lenta y el ahorro de datos no
+ * lo frenan: es lo que el show necesita. No hay red: los módulos son funciones que anotan lo que se les pidió.
+ */
+const m = vi.hoisted(() => ({ bajados: [] as string[], mundos: [] as string[], webgl: true, falla: false, cuelga: false }));
+vi.mock("../state", () => ({
+  params: new URLSearchParams(""),
+  motorNuevo: () => true,
+  // Como la de verdad: con mucha gente la ruleta pasa a otro juego.
+  playableGame: (g: string, n: number) => (g === "wheel" && n > 200 ? "race" : g),
+}));
+vi.mock("../sonidos/pistas-enganche", () => ({ precargarPista: () => undefined }));
+vi.mock("./webgl", () => ({ hasWebGL: () => m.webgl }));
+vi.mock("./pixi", () => ({
+  preloadPixi: async (g: string) => {
+    m.bajados.push(g);
+    if (m.cuelga) await new Promise(() => undefined);
+    if (m.falla) throw new Error("se cortó");
+  },
+}));
+vi.mock("./mundo", () => ({
+  precargarMundo: (g: string, oscuro: boolean) => {
+    m.mundos.push(`${g} ${oscuro ? "noche" : "día"}`);
+  },
+}));
+
+let quieta: (() => void)[] = [];
+beforeEach(() => {
+  vi.resetModules();
+  Object.assign(m, { webgl: true, falla: false, cuelga: false });
+  m.bajados.length = m.mundos.length = 0;
+  quieta = [];
+  vi.stubGlobal("requestIdleCallback", (f: () => void) => quieta.push(f));
+  vi.stubGlobal("document", { documentElement: { dataset: { theme: "dark" } } });
+  vi.stubGlobal("navigator", { connection: { saveData: true, effectiveType: "2g" } });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("precargarConLista", () => {
+  it("espera a que la página se aquiete, y baja el último juego que quedó elegido, una vez", async () => {
+    const { precargarConLista } = await import("./engine");
+    precargarConLista("sapo", 12);
+    precargarConLista("trompo", 13);
+    expect(quieta).toHaveLength(1);
+    expect(m.bajados).toEqual([]);
+    quieta[0]?.();
+    await vi.waitFor(() => expect(m.bajados).toEqual(["trompo"]));
+    await vi.waitFor(() => expect(m.mundos).toEqual(["trompo noche"]));
+    // Más nombres no lo vuelven a pedir; otro juego, sí.
+    precargarConLista("trompo", 40);
+    expect(quieta).toHaveLength(1);
+    precargarConLista("race", 40);
+    expect(quieta).toHaveLength(2);
+  });
+
+  it("si la lista crece mientras se aquieta, vale la última cantidad: con 250 no se baja la ruleta", async () => {
+    const { precargarConLista } = await import("./engine");
+    precargarConLista("wheel", 8);
+    precargarConLista("wheel", 250);
+    quieta[0]?.();
+    await vi.waitFor(() => expect(m.bajados).toEqual(["race"]));
+  });
+
+  it("sin una lista todavía, nada", async () => {
+    const { precargarConLista } = await import("./engine");
+    for (const n of [0, 1]) precargarConLista("sapo", n);
+    expect(quieta).toEqual([]);
+  });
+
+  it("donde no hay requestIdleCallback (Safari), igual", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    const { precargarConLista } = await import("./engine");
+    precargarConLista("sapo", 5);
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(m.bajados).toEqual(["sapo"]));
+  });
+});
+
+describe("preloadGame", () => {
+  it("sin WebGL baja solo el mundo del juego", async () => {
+    m.webgl = false;
+    const { preloadGame } = await import("./engine");
+    preloadGame("pinata", 8);
+    await vi.waitFor(() => expect(m.mundos).toEqual(["pinata noche"]));
+    expect(m.bajados).toEqual([]);
+  });
+
+  it("el mundo no espera al 3D: está aunque el 3D no termine nunca de bajar, o se corte", async () => {
+    for (const como of ["cuelga", "falla"] as const) {
+      vi.resetModules();
+      m.mundos.length = 0;
+      Object.assign(m, { cuelga: false, falla: false, [como]: true });
+      const { preloadGame } = await import("./engine");
+      preloadGame("sapo", 8);
+      await vi.waitFor(() => expect(m.mundos, como).toEqual(["sapo noche"]));
+    }
+  });
+
+  it("la imagen es la del tema que se va a ver: sin tema forzado, el del aparato, y si cambia se pide la otra", async () => {
+    const pagina: { theme?: string } = {};
+    vi.stubGlobal("document", { documentElement: { dataset: pagina } });
+    let oscuro = false;
+    vi.stubGlobal("matchMedia", () => ({ matches: oscuro }));
+    const { preloadGame } = await import("./engine");
+    preloadGame("sapo", 8);
+    preloadGame("sapo", 8);
+    await vi.waitFor(() => expect(m.mundos).toEqual(["sapo día"]));
+    oscuro = true;
+    preloadGame("sapo", 8);
+    await vi.waitFor(() => expect(m.mundos).toEqual(["sapo día", "sapo noche"]));
+    pagina.theme = "light";
+    preloadGame("sapo", 8);
+    await vi.waitFor(() => expect(m.mundos).toEqual(["sapo día", "sapo noche", "sapo día"]));
+    // El juego, una sola vez.
+    expect(m.bajados).toEqual(["sapo"]);
+  });
+
+  it("si la bajada se corta, la próxima vez se vuelve a pedir", async () => {
+    m.falla = true;
+    const { preloadGame } = await import("./engine");
+    preloadGame("sapo", 8);
+    await vi.waitFor(() => expect(m.bajados).toEqual(["sapo"]));
+    await vi.waitFor(() => {
+      preloadGame("sapo", 8);
+      expect(m.bajados.length).toBeGreaterThan(1);
+    });
+  });
+});

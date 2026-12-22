@@ -209,10 +209,16 @@ export class Gobernador {
   /**
    * Cuánto tardó el último cuadro, en milisegundos, y cuánto de eso se llevó el
    * código del juego: si es casi todo, el que no da abasto es el procesador, y
-   * bajar la resolución no apuraría nada (`esPorPlaca`).
+   * bajar la resolución no apuraría nada (`esPorPlaca`). `aCadencia`: el estadio deja pasar vueltas a propósito, para ir
+   * parejo a veinticuatro (`Cadencia`, `cuadros-parejos.ts`): ese tiempo no dice nada del equipo, y sin mirarlo los nombres,
+   * el relator y el cartel siguen a resolución entera.
    */
-  cuadro(ms: number, codigo = 0): void {
+  cuadro(ms: number, codigo = 0, aCadencia = false): void {
     if (this.fijo || this.nivel === "baja") return;
+    if (aCadencia) {
+      this.ventana.length = this.codigo.length = 0;
+      return;
+    }
     if (++this.vistos <= ARRANQUE) return;
     if (!(ms > 0) || ms > HUECO) return;
     this.ventana.push(ms);
@@ -236,8 +242,15 @@ export class Gobernador {
 let porSoftware: boolean | null = null;
 
 /**
+ * Si el nombre de quien dibuja dice que no hay placa: el dibujo básico de Windows, SwiftShader (el de Chrome) o llvmpipe
+ * (el de Linux). Chrome no siempre lo avisa con `failIfMajorPerformanceCaveat`: con el básico de Windows, el mismo equipo
+ * contestaba una vez que sí y otra que no.
+ */
+export const esNombreDeSoftware = (nombre: unknown): boolean => typeof nombre === "string" && /basic render|swiftshader|llvmpipe|softpipe|software/i.test(nombre);
+
+/**
  * Si el navegador dibuja WebGL por software: sin placa, o con una que no usa.
- * Un contexto de prueba con `failIfMajorPerformanceCaveat` no nace en ese caso.
+ * Un contexto de prueba con `failIfMajorPerformanceCaveat` no nace en ese caso, o nace y su nombre lo dice.
  * Se pregunta una vez por página y el contexto se suelta enseguida: los
  * navegadores aguantan pocos a la vez.
  */
@@ -247,7 +260,8 @@ export function dibujaPorSoftware(): boolean {
     const c = document.createElement("canvas");
     const o: WebGLContextAttributes = { failIfMajorPerformanceCaveat: true };
     const gl = c.getContext("webgl2", o) ?? c.getContext("webgl", o);
-    porSoftware = !gl;
+    const quien = gl?.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL;
+    porSoftware = !gl || esNombreDeSoftware(gl.getParameter(quien ?? gl.RENDERER));
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
     porSoftware = false;
