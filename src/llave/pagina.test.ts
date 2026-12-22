@@ -957,9 +957,12 @@ describe("los fallos al preparar el aparato", () => {
   });
 
   it("los errores del navegador que pueden ser pasajeros se prueban de nuevo, y ninguno manda a otro lado (#792)", async () => {
-    for (const nombre of ["NotSupportedError", "ConstraintError", "NotReadableError", "UnknownError", "OperationError", "TypeError", "DataError"]) {
+    const PANTALLA_DEL_ERROR: Record<string, string> = { NotSupportedError: "F2b", ConstraintError: "F2c", NotReadableError: "F2c", TypeError: "F2c", DataError: "F2c", UnknownError: "F1", OperationError: "F1" };
+    for (const nombre of Object.keys(PANTALLA_DEL_ERROR)) {
       const m = await prepararCon({ semilla: nombre, autenticador: { falla: { create: nombre } } });
       expect(principal()?.textContent, nombre).toBe("Probar de nuevo");
+      // Lo que sale igual cada vez no dice que faltó un desbloqueo, y deja la salida a mano desde la primera.
+      expect(pantalla(), nombre).toBe(PANTALLA_DEL_ERROR[nombre]);
       const pedidas = (): number => m.enElPedido.filter((p) => p.que === "create").length;
       expect(pedidas(), nombre).toBe(1);
       principal()?.dispatchEvent(clic());

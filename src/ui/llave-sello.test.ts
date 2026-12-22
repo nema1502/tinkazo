@@ -133,7 +133,7 @@ function llaveFalsa(
     camino?: (d: { yaSello: boolean; cuentaDelProveedorActiva: boolean; bolsaUnica?: boolean }) => string;
     seguir?: () => Promise<unknown>;
     vigilar?: (datos: () => unknown) => void;
-    abrir?: (acciones?: { sinLista?: boolean }) => void;
+    abrir?: (acciones?: { sinLista?: boolean; ahoraNo?: () => void }) => void;
     fallos?: Array<[string, unknown]>;
   } = {},
 ) {
@@ -1486,6 +1486,39 @@ describe("con el ingreso propio, el toque de Sellar no abre nada nuevo (#557)", 
     const m = await import("./llave-sello");
     m.caminoDelBoton(boton(), () => undefined);
     await new Promise((r) => setTimeout(r, 0));
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(abiertos).toBe(1);
+  });
+
+  it("sin la bandera, Ahora no en lo que abrió el toque de Sellar no pierde el toque: sella con la cuenta con que entró (#792)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    const abiertos: Array<{ ahoraNo?: () => void } | undefined> = [];
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: (a) => void abiertos.push(a) });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = { ...paginaFalsa(), sellos: [] as unknown[], sellar: (o?: unknown) => void p.sellos.push(o ?? null) };
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(p.sellos).toEqual([]);
+    abiertos[0]?.ahoraNo?.();
+    expect(p.sellos).toEqual([{ sinLlave: true }]);
+  });
+
+  it("sin la bandera, después de una falla al preparar el toque de Sellar no la abre otra vez: sella (#792)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    const { anotarDescanso, DESCANSO_MS } = await import("../llave/sin-resolver");
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    anotarDescanso("testnet", h.quien, null, localStorage, Date.now());
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    expect(abiertos).toBe(0);
+    // Pasadas unas horas se ofrece de nuevo: una falla no es un Ahora no.
+    anotarDescanso("testnet", h.quien, null, localStorage, Date.now() - DESCANSO_MS - 1);
     expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
     expect(abiertos).toBe(1);
   });

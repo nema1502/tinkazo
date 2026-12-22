@@ -114,4 +114,16 @@ describe("Mis sorteos en el segundo aparato", () => {
     await hasta(() => expect(h.preguntas.at(-1)).toEqual([C]));
     await hasta(() => expect(vacia()).toBe("Todavía no hay sorteos."));
   });
+
+  it("en un armado sin el ingreso propio tampoco: si la cadena no contesta, deja de decir que los busca", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "");
+    h.caida = true;
+    const hist = await import("./history");
+    hist.renderHistory("GAAA");
+    // Se vuelve a pintar con la pregunta en camino, como cuando la página lee algo más.
+    hist.renderHistory("GAAA");
+    expect(vacia()).toBe("Buscando tus sorteos…");
+    await hasta(() => expect(h.preguntas).toHaveLength(1));
+    await hasta(() => expect(vacia()).toBe("Todavía no hay sorteos."));
+  });
 });

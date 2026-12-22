@@ -38,12 +38,15 @@ export class ErrorDeCeremonia extends Error {
   }
 }
 
+/** Los errores del navegador que se pasan solos: el sistema ocupado, otro pedido a medias, un corte. */
+const SE_PASAN_SOLOS: readonly string[] = ["UnknownError", "OperationError", "NetworkError", "TimeoutError"];
+
 /**
  * Lo que lanza WebAuthn, por su nombre. Cancelar y que el sistema no deje dan el mismo NotAllowedError, así que los dos son
  * `cancelada`: la pantalla de fallo es la misma (F1) y al segundo seguido ofrece la otra forma. SecurityError es que la llave no va con
- * la dirección de esta página: es `rp`, porque probar de nuevo no lo cambia. Lo demás que lanza el navegador puede ser pasajero (el
- * sistema ocupado, otro pedido a medias, un corte): es `desbloqueo`, que se prueba de nuevo y no dice que el aparato no sirve (#792).
- * `registro` es solo de lo que el aparato entregó y no pasó la revisión.
+ * la dirección de esta página: es `rp`, porque probar de nuevo no lo cambia. Lo que se pasa solo (`SE_PASAN_SOLOS`) es `desbloqueo`: se
+ * prueba de nuevo y no dice que el aparato no sirve (#792). Lo demás, al crear, sale igual cada vez: es `registro`, con su código y la
+ * otra forma a la vista desde la primera.
  */
 export function deErrorDelNavegador(e: unknown, enCrear: boolean): ErrorDeCeremonia {
   if (e instanceof ErrorDeCeremonia) return e;
@@ -52,7 +55,7 @@ export function deErrorDelNavegador(e: unknown, enCrear: boolean): ErrorDeCeremo
   if (nombre === "NotAllowedError" || nombre === "AbortError") return new ErrorDeCeremonia("cancelada");
   if (nombre === "NotSupportedError") return new ErrorDeCeremonia("no-puede");
   if (nombre === "SecurityError") return new ErrorDeCeremonia("rp");
-  return new ErrorDeCeremonia("desbloqueo");
+  return new ErrorDeCeremonia(enCrear && !SE_PASAN_SOLOS.includes(nombre) ? "registro" : "desbloqueo");
 }
 
 /** ES256: ECDSA sobre P-256 con SHA-256, la única curva que verifica la cuenta. */

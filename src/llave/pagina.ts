@@ -68,7 +68,10 @@ export interface AccionesDeLaPagina {
   sellar: () => void;
   /** Sellar de otra forma, en este mismo toque: con la sesión propia, su ventana, que dice antes a dónde va. Con `cupon`, la caja del cupón. */
   otraForma: (o?: { cupon?: boolean }) => void;
-  /** Ahora no al preparar el aparato: la pantalla ya se cerró, y no se abre nada más (#792). Para volver a pintar la tecla. */
+  /**
+   * Ahora no al preparar el aparato: la pantalla ya se cerró, y no se abre nada más (#792). Para volver a pintar la tecla, o para seguir
+   * sellando si a la pantalla la abrió el toque de Sellar.
+   */
   ahoraNo?: () => void;
   /** A dónde vuelve el foco al cerrar (el botón de sellar). */
   volverA: HTMLElement | null;
@@ -1331,8 +1334,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           // Rehaciendo la llave de este aparato no hay nada que anotar: vuelve a su lista, y la que tenía sigue como estaba.
           if (!laDeAntes) anotarAhoraNo(red, ahora(), persona(), almacen());
           mm.cerrar();
-          acciones.ahoraNo?.();
           avisar();
+          acciones.ahoraNo?.();
           return;
         case "preparar":
         case "ya-la-borre":

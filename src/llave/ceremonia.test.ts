@@ -190,8 +190,10 @@ describe("el registro: lo que devuelve el autenticador", () => {
     await expect(intentar("NotSupportedError")).rejects.toMatchObject({ codigo: "no-puede" });
     // La llave no va con la dirección de esta página: probar de nuevo no lo cambia.
     await expect(intentar("SecurityError")).rejects.toMatchObject({ codigo: "rp" });
-    // Lo que puede ser pasajero (el sistema ocupado, un pedido a medias) se prueba de nuevo: no dice que el aparato no sirve (#792).
-    for (const nombre of ["TypeError", "UnknownError", "ConstraintError", "NotReadableError", "OperationError", "DataError"]) await expect(intentar(nombre), nombre).rejects.toMatchObject({ codigo: "desbloqueo" });
+    // Lo que se pasa solo (el sistema ocupado, un pedido a medias, un corte): probar de nuevo, sin decir que el aparato no sirve (#792).
+    for (const nombre of ["UnknownError", "OperationError", "NetworkError", "TimeoutError"]) await expect(intentar(nombre), nombre).rejects.toMatchObject({ codigo: "desbloqueo" });
+    // Lo demás sale igual cada vez: no hubo ningún desbloqueo, y lleva el código que nos dice qué pasó.
+    for (const nombre of ["TypeError", "ConstraintError", "NotReadableError", "DataError"]) await expect(intentar(nombre), nombre).rejects.toMatchObject({ codigo: "registro" });
     const nulo = { create: () => Promise.resolve(null), get: () => Promise.resolve(null) };
     await expect(registrarLlave({ rp: RP, nombreVisible: "x", excluir: [], credenciales: nulo as never })).rejects.toMatchObject({ codigo: "cancelada" });
     // Con un autenticador que contesta bien, el desafío y las exclusiones son los pedidos.

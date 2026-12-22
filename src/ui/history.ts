@@ -462,7 +462,11 @@ export async function askChain(organizer: string): Promise<void> {
   // Con la llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esa rama), también los de sus cuentas de sellar.
   const got = import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba" ? await sellosTambienDeLaLlave(organizer, contratos) : await sealsOfAccount(organizer, contratos);
   if (asking === organizer) asking = null;
-  if (!got) return;
+  if (!got) {
+    // La cadena no contestó: la cuenta vacía deja de decir que los busca (#792). Una lista a la vista no se toca.
+    if (shown === organizer && $("sec-history").style.display === "none") paint(organizer);
+    return;
+  }
   // Mientras se preguntaba, la persona buscó los de sus otros aparatos y esa respuesta, más completa, ya está.
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && chain?.who === organizer) return;
   chain = { who: organizer, raffles: got.raffles, truncated: got.truncated };

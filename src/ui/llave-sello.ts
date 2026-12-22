@@ -1329,9 +1329,12 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && camino === "pedir-aparato" && ingresoPropioEn(network.name)) return null;
     // Con la mesa por momentos (#626) tampoco: el toque de Sellar no ofrece nada. Se ofrece al abrir la herramienta (`ofrecerConCalma`).
     if (camino === "pedir-aparato" && laMesaManda()) return null;
+    // Si hace poco se cerró después de una falla al preparar, el toque no la abre otra vez: sella con la cuenta con que entró (#792).
+    if (camino === "pedir-aparato" && enDescanso(datos.redDeLaPagina, persona(), almacenDeLaPestana(), almacenDelNavegador())) return null;
     if (camino === "pedir-aparato") {
       p.soltarLoPedido();
-      lp.abrirAparato(acciones);
+      // La persona tocó Sellar: Ahora no es para preparar, no para sellar. Sigue con la cuenta con que entró, que es la suya.
+      lp.abrirAparato({ ...acciones, ahoraNo: () => p.sellar({ sinLlave: true }) });
       return Promise.resolve();
     }
     if (camino === "salir-de-la-app") {
