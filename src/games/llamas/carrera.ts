@@ -5,6 +5,7 @@ import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { auditaCon, paceFactor, params } from "../../state";
 import { conSalidaA2D } from "../permite3d";
 import { pasoIntermedio } from "../en-hora";
+import { contarAlVideo } from "../para-el-video";
 import { anotarSalida, type MotivoSalida } from "../tres/salida-2d";
 import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
 import { colorDeNombre } from "../pixi/foco-vista";
@@ -1928,6 +1929,15 @@ const MARGEN_LETRERO_Y = 0.5;
         // Con el show cerrado ya no hay a qué volver (`volverA2D`).
         tres = null;
       });
+      contarAlVideo(() => ({
+        final: d.tCrown,
+        hora: () => k.t,
+        figuras: () => [...enUso.keys()].flatMap((persona) => {
+          const pan = tres?.pantallaDe(persona);
+          return pan ? [{ persona, ...pan }] : [];
+        }),
+        adelante: () => d.lider(k.t),
+      }));
     } catch (err) {
       console.warn('[3d] no arrancó, sigue el 2D', err);
       tres = null;

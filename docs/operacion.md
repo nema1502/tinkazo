@@ -502,7 +502,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_V3_RPC` | sin red de repuesto, solo en localhost | `sin definir` | El RPC de una red local para ensayar el contrato v3 cuando la de prueba no se puede usar. Va junto con `VITE_V3_CONTRATO`, y las dos se miran solo con la página y el RPC en localhost (`src/stellar/v3/contrato.ts`) |
 | `VITE_V3_CONTRATO` | sin red de repuesto, solo en localhost | `sin definir` | La dirección del contrato v3 en esa red local |
 | `VITE_MUSICA` | pistas prendidas, solo `sintetizada` las apaga | `sin definir` | La música de los juegos: pistas o sintetizada |
-| `VITE_VIDEO_DESCARGA` | apagada, solo con `1` | `sin definir` | La descarga del video del sorteo |
+| `VITE_VIDEO_DESCARGA` | apagada, solo con `1` | `sin definir` | La descarga del video del sorteo ([video.md](video.md)). Prendida suma al armado el cuarto donde el juego se vuelve a jugar |
 | `VITE_INGRESO_PLAN_B` | apagada, solo con `1` | `1` | El plan B del ingreso. Solo se aplica en el modo Prueba: en Oficial no se ve |
 | `VITE_PAGOS` | apagada, solo con `1` | `1` | Pagar premio y el panel de ganadores |
 | `VITE_PAGOS_ACTIVO` | el USDC de prueba de Circle | `sin definir` | El activo de los premios en testnet |

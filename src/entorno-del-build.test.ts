@@ -404,6 +404,8 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   // mensajes.
   "ingreso/bandera.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE"],
   "ingreso/en-el-build.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE", "VITE_GOOGLE_CLIENT_ID"],
+  // Lo lee la configuración de Vite, que recibe el entorno en un objeto: el sitio lee la bandera derecho, en `flags.ts`.
+  "video/en-el-build.ts": ["VITE_VIDEO_DESCARGA"],
 };
 
 describe("cada nombre de variable que un archivo trae fuera de una lectura directa está en la lista de ese archivo", () => {

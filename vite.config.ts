@@ -34,6 +34,7 @@ import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problem
 import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
 import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
+import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { TEXTOS_DE_LA_NOCHE } from "./src/noche-textos";
 import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
@@ -958,11 +959,31 @@ function avisoDeTrozosGrandes(limiteKb = 500): Plugin {
 // páginas de lectura (precios, juegos, historia, seguridad, términos), que
 // salieron de la principal para no meterle nada de eso a quien solo quiere
 // sortear.
+/** El video del sorteo (#31), apagado por defecto. Las reglas están en `src/video/en-el-build.ts`. */
+function videoDelSorteo(): Plugin {
+  let prendido = false;
+  return {
+    name: "tinkazo:video-del-sorteo",
+    apply: "build",
+    config(_config, { mode }) {
+      prendido = videoEnElArmado(loadEnv(mode, __dirname, ["VITE_"]));
+      // El cuarto donde el juego se vuelve a jugar baja cada juego cuando lo necesita: para eso tiene que ser un módulo.
+      if (prendido) return { worker: { format: "es" } };
+    },
+    generateBundle(_salida, bundle) {
+      const trozos = Object.values(bundle).flatMap((t) => (t.type === "chunk" ? [{ fileName: t.fileName, isEntry: t.isEntry, modulos: Object.keys(t.modules), imports: t.imports }] : []));
+      const problemas = problemasDelVideo(trozos, prendido);
+      if (problemas.length) this.error(`El video del sorteo está mal armado:\n- ${problemas.join("\n- ")}`);
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     pruebaDeLlave(),
     llaveDelSitio(),
     ingresoDelSitio(),
+    videoDelSorteo(),
     validarBanderasDeAlta(),
     validarModoPremios(),
     validarCostoDelRetiro(),
