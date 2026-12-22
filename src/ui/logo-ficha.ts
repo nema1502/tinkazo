@@ -1,4 +1,5 @@
 import { onLangChange, texto as t } from "../idioma";
+import { conSusEstilos } from "../carga-con-salida";
 import { alCambiarLogo, barrerOcultos, huellasGuardadas, logoActual, ponerGuardado, puestoPerdido } from "../logo-guardado";
 import { sorteoSinTerminar } from "./logo-a-tiempo";
 
@@ -29,7 +30,7 @@ let despues = 0;
 
 /** La ventana, pedida antes de hacer falta: al pasar el puntero o el foco por Tu logo, al arrastrar una imagen o con la página quieta. */
 let ventana: Promise<typeof import("./logo-ventana")> | null = null;
-export const pedirVentana = (): Promise<typeof import("./logo-ventana")> => (ventana ??= import("./logo-ventana").catch((e: unknown) => {
+export const pedirVentana = (): Promise<typeof import("./logo-ventana")> => (ventana ??= conSusEstilos(import("./logo-ventana")).catch((e: unknown) => {
   // Sin red en el evento: la próxima vez se vuelve a pedir.
   ventana = null;
   throw e;

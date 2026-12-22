@@ -2,6 +2,7 @@ import { filtroDeBusqueda } from "../buscar";
 import { esc } from "../dom";
 import { T, getLang, t } from "../i18n";
 import { avatar } from "../state";
+import { cerrarAlTocarElFondo } from "./fondo";
 import {
   type Built,
   type Preset,
@@ -518,9 +519,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   };
   q<HTMLButtonElement>(".imp-x").addEventListener("click", close);
   q<HTMLButtonElement>(".imp-cancel").addEventListener("click", close);
-  back.addEventListener("click", (e) => {
-    if (e.target === back) close();
-  });
+  cerrarAlTocarElFondo(back, close);
   use.addEventListener("click", () => {
     if (built.names.length < 2 || faltaLaOtra()) return;
     onApply({

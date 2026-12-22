@@ -511,6 +511,589 @@ describe("con el ingreso propio en Oficial", () => {
     expect(h.ventanas).toEqual([]);
   });
 
+  it("sin internet, el primer toque en Entrar lo dice con qué hacer. Con internet otra vez, el toque siguiente vuelve solo a la ventana (#793)", async () => {
+    vi.doMock("../ingreso/entrada", () => {
+      throw new Error("no bajó");
+    });
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    document.body.dataset.vista = "portada";
+    let contesta = false;
+    const pedidos: string[] = [];
+    vi.stubGlobal("fetch", async (que: string, o?: RequestInit) => {
+      pedidos.push(`${o?.method} ${que}`);
+      if (!contesta) throw new TypeError("Failed to fetch");
+      return new Response(null);
+    });
+    try {
+      const ui = await cargar();
+      const { t } = await import("../i18n");
+      const { MARCA_INGRESAR } = await import("./cuenta-estado");
+      const avisos = (): (string | null | undefined)[] => [...document.querySelectorAll(".wallet-notice.bad")].map((a) => a.querySelector("p")?.textContent);
+      const boton = (): HTMLButtonElement | null => document.querySelector(".wallet-notice.bad button");
+      await ui.entrar();
+      await vi.waitFor(() => expect(avisos()).toEqual([t("loginSinInternet")]), { timeout: 5_000 });
+      expect(document.querySelector(".wallet-notice.bad")?.getAttribute("role")).toBe("alert");
+      expect(boton()?.textContent).toBe(t("clProbarDeNuevo"));
+      // Todavía sin internet: contesta en el acto y no recarga (quedaría en la página de error del navegador). Lo vuelve a decir, con el
+      // foco en su botón. También si el navegador cree que hay internet y no hay.
+      pedidos.length = 0;
+      enLinea.mockReturnValue(true);
+      boton()?.click();
+      expect(avisos()).toEqual([t("loginMirandoInternet")]);
+      await vi.waitFor(() => expect(avisos()).toEqual([t("loginSinInternet")]), { timeout: 5_000 });
+      expect(pedidos).toEqual([`HEAD ${location.pathname}`]);
+      expect(document.activeElement).toBe(boton());
+      expect(sessionStorage.getItem(MARCA_INGRESAR)).toBeNull();
+      // Volvió, aunque el navegador todavía no lo sepa: el toque en Entrar deja pedida la ventana y recarga, y la página nueva la abre
+      // en la herramienta.
+      enLinea.mockReturnValue(false);
+      contesta = true;
+      await ui.entrar();
+      await vi.waitFor(() => expect(sessionStorage.getItem(MARCA_INGRESAR)).toBe("1"), { timeout: 5_000 });
+      expect(location.hash).toBe("#sortear");
+    } finally {
+      enLinea.mockRestore();
+      delete document.body.dataset.vista;
+      history.replaceState(null, "", location.pathname);
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  /** La página con la ventana de entrar que no baja, y lo que hace falta para mirar si recargó. */
+  const sinLaVentana = async (que: () => unknown, red: typeof fetch) => {
+    vi.doMock("../ingreso/entrada", que as never);
+    const pedidos: string[] = [];
+    vi.stubGlobal("fetch", (async (a: string, o?: RequestInit) => {
+      if (o?.method === "HEAD") pedidos.push(a);
+      return red(a, o);
+    }) as typeof fetch);
+    const ui = await cargar();
+    const { t } = await import("../i18n");
+    const { app } = await import("../state");
+    const { MARCA_INGRESAR } = await import("./cuenta-estado");
+    return {
+      ui, t, app, pedidos,
+      avisos: () => [...document.querySelectorAll(".wallet-notice")].map((a) => a.querySelector("p")?.textContent),
+      botones: () => [...document.querySelectorAll<HTMLButtonElement>(".wallet-notice button")],
+      recargo: () => sessionStorage.getItem(MARCA_INGRESAR) === "1",
+    };
+  };
+  const noBaja = (): never => {
+    throw new Error("no bajó");
+  };
+  const contesta = (async () => new Response(null)) as typeof fetch;
+
+  it("con un sorteo en marcha nada recarga la página: ni otro toque en Entrar ni el botón del aviso. El aviso vuelve con el resultado cerrado (#793)", async () => {
+    try {
+      const p = await sinLaVentana(noBaja, contesta);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]), { timeout: 5_000 });
+      vi.useFakeTimers();
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      p.botones()[0]?.click();
+      expect(p.avisos()).toEqual([p.t("loginTrasElSorteo")]);
+      expect(p.botones().map((b) => b.textContent)).toEqual([p.t("loginClose")]);
+      p.botones()[0]?.click();
+      await p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(p.avisos()).toEqual([p.t("loginTrasElSorteo")]);
+      p.botones()[0]?.click();
+      // El show: nada nuevo, tampoco con el resultado puesto y sin cerrar.
+      document.body.toggleAttribute("data-show", true);
+      p.app.drawn = {} as never;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(p.avisos()).toEqual([]);
+      document.body.removeAttribute("data-show");
+      // Un instante sin nada encima, y se abre el resultado en grande: el aviso espera a que se cierre.
+      await vi.advanceTimersByTimeAsync(500);
+      const grande = document.createElement("div");
+      grande.className = "sala pantalla";
+      document.body.append(grande);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(p.avisos()).toEqual([]);
+      grande.remove();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
+      expect(p.pedidos).toEqual([]);
+      expect(p.recargo()).toBe(false);
+      p.botones()[0]?.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(p.recargo()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      document.body.removeAttribute("data-show");
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("con el resultado en grande abierto nada recarga ni avisa, y lo que se contestó con la lista sellada no queda encima del show (#793)", async () => {
+    try {
+      const p = await sinLaVentana(noBaja, contesta);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]), { timeout: 5_000 });
+      vi.useFakeTimers();
+      const boton = p.botones()[0];
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      p.app.drawn = {} as never;
+      const grande = document.createElement("div");
+      grande.className = "sala pantalla";
+      document.body.append(grande);
+      boton?.click();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(p.avisos()).toEqual([]);
+      expect(p.recargo()).toBe(false);
+      grande.remove();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
+      // El premio siguiente: se le contesta con la lista sellada, y con el show esa línea se va sola.
+      p.app.drawn = null;
+      p.botones()[0]?.click();
+      expect(p.avisos()).toEqual([p.t("loginTrasElSorteo")]);
+      document.body.toggleAttribute("data-show", true);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(p.avisos()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      document.body.removeAttribute("data-show");
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("con los premios de a uno, entre un premio y el siguiente el sorteo sigue: el aviso y la recarga esperan al último", async () => {
+    try {
+      const p = await sinLaVentana(noBaja, contesta);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]), { timeout: 5_000 });
+      vi.useFakeTimers();
+      p.app.frozen = { names: ["Ana", "Beto", "Nora"] } as never;
+      p.app.drawn = { winners: [2, 0], revelados: 1 } as never;
+      p.botones()[0]?.click();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(p.avisos()).toEqual([p.t("loginTrasElSorteo")]);
+      expect(p.recargo()).toBe(false);
+      // El show del que sigue, con el resultado en grande: nada encima de quien gana.
+      document.body.toggleAttribute("data-show", true);
+      (p.app.drawn as unknown as { revelados: number }).revelados = 2;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(p.avisos()).toEqual([]);
+      document.body.removeAttribute("data-show");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
+      // Con el resultado en duda, los lugares que faltan no se muestran nunca: no se los espera.
+      p.app.drawn = { winners: [2, 0], revelados: 1, noCoincide: true } as never;
+      p.botones()[0]?.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(p.recargo()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      document.body.removeAttribute("data-show");
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  /** La ventana de entrar baja recién cuando la prueba lo dice, y el aviso de que internet está lento ya está a la vista. */
+  const lenta = async (): Promise<Awaited<ReturnType<typeof sinLaVentana>> & { bajar(): Promise<void> }> => {
+    let bajar: () => void = () => undefined;
+    const p = await sinLaVentana(async () => {
+      await new Promise<void>((r) => (bajar = r));
+      return fabricaDeEntrada();
+    }, contesta);
+    vi.useFakeTimers();
+    void p.ui.entrar();
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(p.avisos()).toEqual([p.t("loginLento")]);
+    return {
+      ...p,
+      bajar: async () => {
+        bajar();
+        // Que llegó, dicho por el mismo módulo: su pedido y el de la página son uno solo. El reloj de mentira sigue puesto, con lo que espera.
+        await import("../ingreso/entrada");
+        await vi.advanceTimersByTimeAsync(0);
+      },
+    };
+  };
+
+  it("quien tocó el botón de internet lento con un sorteo en marcha no lee después que falló: la ventana llegó, y se le ofrece entrar", async () => {
+    try {
+      const p = await lenta();
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      p.botones()[0]?.click();
+      expect(p.avisos()).toEqual([p.t("loginTrasElSorteo")]);
+      document.body.toggleAttribute("data-show", true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await p.bajar();
+      expect(h.ventanas).toEqual([]);
+      p.app.drawn = {} as never;
+      document.body.removeAttribute("data-show");
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(p.avisos()).toEqual([p.t("loginYaSePuede")]);
+      expect(p.recargo()).toBe(false);
+      vi.useRealTimers();
+      p.botones()[0]?.click();
+      await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]), { timeout: 5_000 });
+      expect(p.avisos()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      document.body.removeAttribute("data-show");
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("si al terminar el sorteo la ventana todavía baja, dice que internet está lento y no que falló", async () => {
+    try {
+      const p = await lenta();
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      p.botones()[0]?.click();
+      document.body.toggleAttribute("data-show", true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      p.app.drawn = {} as never;
+      document.body.removeAttribute("data-show");
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(p.avisos()).toEqual([p.t("loginLento")]);
+      await p.bajar();
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]), { timeout: 5_000 });
+      expect(p.avisos()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      document.body.removeAttribute("data-show");
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("si a los siete segundos no se podía decir nada, el toque que sigue al sorteo se contesta igual: no queda mudo", async () => {
+    let bajar: () => void = () => undefined;
+    try {
+      const p = await sinLaVentana(async () => {
+        await new Promise<void>((r) => (bajar = r));
+        return fabricaDeEntrada();
+      }, contesta);
+      vi.useFakeTimers();
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(1_000);
+      document.body.toggleAttribute("data-show", true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(p.avisos()).toEqual([]);
+      document.body.removeAttribute("data-show");
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(p.avisos()).toEqual([p.t("loginLento")]);
+    } finally {
+      vi.useRealTimers();
+      bajar();
+      document.body.removeAttribute("data-show");
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("la ventana que llega en pleno sorteo no se abre, y al final se ofrece entrar sin que la persona vuelva a tocar. Es una buena noticia, no un error", async () => {
+    let bajar: () => void = () => undefined;
+    try {
+      const p = await sinLaVentana(async () => {
+        await new Promise<void>((r) => (bajar = r));
+        return fabricaDeEntrada();
+      }, contesta);
+      vi.useFakeTimers();
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(1_000);
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      bajar();
+      await import("../ingreso/entrada");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.ventanas).toEqual([]);
+      expect(p.avisos()).toEqual([]);
+      p.app.drawn = {} as never;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(p.avisos()).toEqual([p.t("loginYaSePuede")]);
+      const aviso = document.querySelector(".wallet-notice");
+      expect(aviso?.getAttribute("role")).toBe("status");
+      expect(aviso?.classList.contains("bad")).toBe(false);
+      expect([...(aviso?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([p.t("cuentaEntrar"), p.t("loginClose")]);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("quien tocó Volver a cargar justo cuando empezaba un sorteo recibe su respuesta al final, aunque la ventana haya llegado", async () => {
+    let contestar: (r: Response) => void = () => undefined;
+    let bajar: () => void = () => undefined;
+    try {
+      const p = await sinLaVentana(async () => {
+        await new Promise<void>((r) => (bajar = r));
+        return fabricaDeEntrada();
+      }, (() => new Promise<Response>((r) => (contestar = r))) as typeof fetch);
+      vi.useFakeTimers();
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(7_000);
+      p.botones()[0]?.click();
+      expect(p.avisos()).toEqual([p.t("loginMirandoInternet")]);
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      contestar(new Response(null));
+      bajar();
+      await import("../ingreso/entrada");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(p.avisos()).toEqual([]);
+      expect(p.recargo()).toBe(false);
+      p.app.drawn = {} as never;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(p.avisos()).toEqual([p.t("loginYaSePuede")]);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("si al terminar el sorteo la persona ya abrió la ventana de entrar, no le sale ningún aviso encima", async () => {
+    try {
+      const p = await lenta();
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      p.botones()[0]?.click();
+      expect(p.avisos()).toEqual([p.t("loginTrasElSorteo")]);
+      await p.bajar();
+      p.app.drawn = {} as never;
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.ventanas).toEqual(["entrar"]);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(p.avisos()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("que Más formas no haya bajado antes no hace decir que falló Entrar: la ventana de Tinkazo llegó", async () => {
+    let bajar: () => void = () => undefined;
+    try {
+      const p = await sinLaVentana(async () => {
+        await new Promise<void>((r) => (bajar = r));
+        return fabricaDeEntrada();
+      }, contesta);
+      const falla = vi.spyOn(await import("../stellar/wallet-pollar"), "pollarConfigured").mockImplementation(() => {
+        throw new Error("no bajó");
+      });
+      await p.ui.openPicker({ otras: true });
+      expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
+      falla.mockRestore();
+      p.botones().at(-1)?.click();
+      expect(p.avisos()).toEqual([]);
+      vi.useFakeTimers();
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(1_000);
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      bajar();
+      await import("../ingreso/entrada");
+      await vi.advanceTimersByTimeAsync(0);
+      p.app.drawn = {} as never;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(p.avisos()).toEqual([p.t("loginYaSePuede")]);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it.each([[true, false], [false, true]])("la ventana de entrar vuelve a pedir los estilos caídos con la página libre, y no con la lista sellada (sellada: %j)", async (sellada, pide) => {
+    const p = await sinLaVentana(fabricaDeEntrada, contesta);
+    const hoja = document.createElement("link");
+    hoja.rel = "stylesheet";
+    hoja.href = "/caida.css";
+    document.head.append(hoja);
+    try {
+      hoja.dispatchEvent(new Event("error"));
+      if (sellada) p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      void p.ui.entrar();
+      await vi.waitFor(() => expect(h.ventanas.length > 0 || !hoja.isConnected).toBe(true), { timeout: 5_000 });
+      expect(!hoja.isConnected).toBe(pide);
+      document.querySelector('link[href="/caida.css"]')?.dispatchEvent(new Event("load"));
+      await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]), { timeout: 5_000 });
+    } finally {
+      document.querySelector('link[href="/caida.css"]')?.remove();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  // El toque de Sellar, el que espera para seguir solo y el de Sortear. Con el ingreso propio prendido o apagado: no depende de él.
+  it.each(["1", ""])("desde el toque de Sellar o de Sortear, un toque en Entrar no dice nada nuevo y no recarga. Queda para el final (ingreso propio: %j)", async (prendido) => {
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    const { marcarToqueQueEspera } = await import("./toque-que-espera");
+    const { marcarEnMarcha, soltarLaMarcha } = await import("./sorteo-en-marcha");
+    const sello = {};
+    try {
+      const p = await sinLaVentana(noBaja, contesta);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]), { timeout: 5_000 });
+      vi.stubEnv("VITE_INGRESO_PROPIO", prendido);
+      vi.useFakeTimers();
+      const tramos: [() => void, () => void][] = [
+        [() => marcarTocoSellar(true), () => marcarTocoSellar(false)],
+        [() => marcarToqueQueEspera(Date.now() + 60_000), () => marcarToqueQueEspera(null)],
+        [() => marcarEnMarcha(sello), () => soltarLaMarcha(sello)],
+      ];
+      for (const [empieza, termina] of tramos) {
+        empieza();
+        p.botones()[0]?.click();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(p.avisos()).toEqual([]);
+        expect(p.recargo()).toBe(false);
+        termina();
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
+      }
+      expect(p.pedidos).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("quien toca Entrar mientras se sella no ve el aviso de que tarda. Si la ventana llega en ese rato se abre: la pidió", async () => {
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    let bajar: () => void = () => undefined;
+    try {
+      const p = await sinLaVentana(async () => {
+        await new Promise<void>((r) => (bajar = r));
+        return fabricaDeEntrada();
+      }, contesta);
+      marcarTocoSellar(true);
+      vi.useFakeTimers();
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(p.avisos()).toEqual([]);
+      vi.useRealTimers();
+      bajar();
+      await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]), { timeout: 5_000 });
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("si el sorteo empieza mientras mira si hay internet, no recarga ni dice nada en el medio", async () => {
+    let contestar: (r: Response) => void = () => undefined;
+    try {
+      const p = await sinLaVentana(noBaja, (() => new Promise<Response>((r) => (contestar = r))) as typeof fetch);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]), { timeout: 5_000 });
+      vi.useFakeTimers();
+      p.botones()[0]?.click();
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      contestar(new Response(null));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(p.avisos()).toEqual([]);
+      expect(p.recargo()).toBe(false);
+      p.app.frozen = null;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("con internet lento no dice que no hay: lo dice como es, y el botón recarga sin volver a mirar", async () => {
+    const colgado = ((_: string, o?: RequestInit) =>
+      new Promise((_r, no) => o?.signal?.addEventListener("abort", () => no(new DOMException("cortado", "AbortError"))))) as unknown as typeof fetch;
+    try {
+      const p = await sinLaVentana(noBaja, colgado);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]), { timeout: 5_000 });
+      vi.useFakeTimers();
+      p.botones()[0]?.click();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(p.avisos()).toEqual([p.t("loginLento")]);
+      expect(document.activeElement).toBe(p.botones()[0]);
+      expect(p.recargo()).toBe(false);
+      p.botones()[0]?.click();
+      expect(p.recargo()).toBe(true);
+      expect(p.pedidos).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("si la ventana de entrar tarda en bajar, a los siete segundos lo dice. Si llega, el aviso se va y se abre una sola", async () => {
+    let bajar: () => void = () => undefined;
+    try {
+      const p = await sinLaVentana(async () => {
+        await new Promise<void>((r) => (bajar = r));
+        return fabricaDeEntrada();
+      }, contesta);
+      vi.useFakeTimers();
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(p.avisos()).toEqual([]);
+      // Otro toque mientras tanto no pide otra ventana.
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(p.avisos()).toEqual([p.t("loginLento")]);
+      // Cerró el aviso y volvió a tocar: se le contesta otra vez.
+      p.botones().at(-1)?.click();
+      expect(p.avisos()).toEqual([]);
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(p.avisos()).toEqual([p.t("loginLento")]);
+      vi.useRealTimers();
+      bajar();
+      await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]), { timeout: 5_000 });
+      expect(p.avisos()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("cerrar el aviso de que internet está lento no frena la ventana: cuando llega, se abre (#793)", async () => {
+    let bajar: () => void = () => undefined;
+    try {
+      const p = await sinLaVentana(async () => {
+        await new Promise<void>((r) => (bajar = r));
+        return fabricaDeEntrada();
+      }, contesta);
+      vi.useFakeTimers();
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(7_000);
+      p.botones().at(-1)?.click();
+      expect(p.avisos()).toEqual([]);
+      vi.useRealTimers();
+      bajar();
+      await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]), { timeout: 5_000 });
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("si mientras baja empieza un sorteo, la ventana de entrar no se abre encima ni sale el aviso de que tarda", async () => {
+    let bajar: () => void = () => undefined;
+    try {
+      const p = await sinLaVentana(async () => {
+        await new Promise<void>((r) => (bajar = r));
+        return fabricaDeEntrada();
+      }, contesta);
+      vi.useFakeTimers();
+      void p.ui.entrar();
+      await vi.advanceTimersByTimeAsync(1_000);
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(p.avisos()).toEqual([]);
+      vi.useRealTimers();
+      bajar();
+      await calma();
+      await calma();
+      expect(h.ventanas).toEqual([]);
+      // Terminado, el toque siguiente la abre.
+      p.app.frozen = null;
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]), { timeout: 5_000 });
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
   it("con la sesión propia adentro, la ventana de siempre (la sala de equipos) sigue por la cuenta del proveedor y no abre el selector", async () => {
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
     const ui = await cargar();

@@ -101,6 +101,7 @@ import { enfocarLaTecla } from "./momentos/foco";
 import { puntosDeEspera } from "./espera-viva/index";
 import { desplazamiento } from "./desplazamiento";
 import { papelPicado } from "./papel-picado";
+import { conSalida } from "../carga-con-salida";
 
 /**
  * Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). `pedidos`: cuántas veces se le pide a los
@@ -3218,7 +3219,8 @@ function resultadoEnGrande(enlace: Promise<string>, volverA: HTMLButtonElement):
   // Con wifi lento el módulo tarda: hasta que la pantalla grande se abre, la página cuenta como tapada para la sala
   // (`tapa-la-sala.ts`), y lo que espera al cierre del anuncio no sale en ese hueco. Se abre en el mismo paso.
   const llega = capaEnCamino();
-  void import("./pantalla").then(
+  void conSalida(
+    import("./pantalla"),
     (m) => {
       try {
         abrir(m);

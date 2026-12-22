@@ -3,6 +3,7 @@ import "./pantalla-compartir.css";
 import { esc } from "../dom";
 import { getLang, textos, type Lang } from "../idioma";
 import { copiarTexto } from "./copiar-texto";
+import { cerrarAlTocarElFondo } from "./fondo";
 import { abrirWhatsapp, esCelular } from "./mandar";
 
 /**
@@ -361,9 +362,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   alTocar(bajarB, alBajar);
   q<HTMLButtonElement>("[data-cerrar]").addEventListener("click", () => dlg.close());
   // Un clic en el fondo, fuera de la caja, cierra.
-  dlg.addEventListener("click", (e) => {
-    if (e.target === dlg) dlg.close();
-  });
+  cerrarAlTocarElFondo(dlg, () => dlg.close());
   dlg.addEventListener("close", () => {
     soltar();
     intento++;

@@ -16,6 +16,7 @@ const ES = {
   llP0aLinea: "Elegí tu cuenta de Google.",
   llP0aCuida: "Así cuidamos tus sorteos oficiales.",
   llP0aEspera: "Un momento…",
+  llP0aNoAbre: "¿No se abrió Google? Dejá que tu navegador abra su ventana y tocá otra vez Continuar con Google.",
   llP0aConfirmando: "Confirmando que sos vos…",
   llP0aConfirmado: "Listo, confirmamos que sos vos.",
   // La sesión o el token para crear ya no sirven y la pantalla de la llave sigue abierta: la misma pantalla pide Google, con su
@@ -211,6 +212,7 @@ const EN: Record<keyof typeof ES, string> = {
   llP0aLinea: "Choose your Google account.",
   llP0aCuida: "This keeps your official draws safe.",
   llP0aEspera: "One moment...",
+  llP0aNoAbre: "Google did not open? Let your browser open its window, then tap Continue with Google again.",
   llP0aConfirmando: "Confirming it's you...",
   llP0aConfirmado: "Done, we confirmed it's you.",
   llP0aPrimero: "First, confirm it's you with Google.",
