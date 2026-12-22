@@ -1,0 +1,8 @@
+/* El comprobante corto, mientras se abre */
+.s-corto .s-dentro { display: grid; align-content: center; justify-items: center; }
+.s-corto .s-encima { width: min(62vw, 300px); margin-bottom: -22px; }
+.s-corto .verdict { width: 100%; max-width: 560px; }
+.c-puntos { display: flex; gap: 9px; margin-top: 18px; }
+.c-puntos i { width: 14px; height: 14px; border-radius: 4px; background: var(--ink); animation: s-late .9s ease-in-out infinite; }
+.c-puntos i:nth-child(2) { animation-delay: .15s; }
+.c-puntos i:nth-child(3) { animation-delay: .3s; }

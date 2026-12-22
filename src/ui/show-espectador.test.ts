@@ -70,9 +70,9 @@ vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => undefined }));
 vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, rutaDe: () => "" }));
-// El motor de respaldo: el "juego" solo anota con qué lo llamaron y termina.
-vi.mock("../games/race", () => ({
-  stadiumRace: (names: string[], winners: number[], beacon: { round: number }, fin: () => void) => {
+// El show sin WebGL (`games/mundo/`): el "juego" solo anota con qué lo llamaron y termina.
+vi.mock("../games/mundo", () => ({
+  mundoShow: async (_g: string, names: string[], winners: number[], beacon: { round: number }, fin: () => void) => {
     h.juego(names, winners, beacon.round);
     fin();
   },

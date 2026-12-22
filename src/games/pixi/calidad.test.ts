@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { Gobernador, ajustesDe, aprender, densidad, esPorPlaca, nivelInicial, nivelMedido, olvidar, type Nivel } from "./calidad";
+import { Gobernador, ajustesDe, aprender, densidad, esNombreDeSoftware, esPorPlaca, nivelInicial, nivelMedido, olvidar, type Nivel } from "./calidad";
 
 afterEach(() => olvidar());
 
@@ -38,6 +39,13 @@ describe("ajustesDe", () => {
     expect(ajustesDe("alta", 1, true).papeles).toBe(96);
     expect(ajustesDe("media", 1, true).papeles).toBe(68);
     expect(ajustesDe("baja", 1, true).papeles).toBe(40);
+  });
+});
+
+describe("sin placa de video", () => {
+  it("se reconoce por el nombre de quien dibuja, aunque el navegador no lo avise", () => {
+    for (const n of ["ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)", "llvmpipe (LLVM 15.0.7, 256 bits)", "Apple Software Renderer"]) expect(esNombreDeSoftware(n), n).toBe(true);
+    for (const n of ["ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)", "Adreno (TM) 610", "Mali-G52", "Apple GPU", "", null, undefined, 7]) expect(esNombreDeSoftware(n), String(n)).toBe(false);
   });
 });
 
@@ -139,6 +147,18 @@ describe("Gobernador", () => {
   it("un hueco de la pestaña escondida no cuenta", () => {
     const cuadros = Array.from({ length: 600 }, (_, i) => (i % 3 === 0 ? 900 : 16.7));
     expect(correr(gob("alta"), cuadros)).toEqual([]);
+  });
+
+  it("los veinticuatro cuadros parejos de la calidad mínima del 3D no lo bajan: los nombres y el cartel siguen a resolución entera", () => {
+    const { g, bajadas } = gob("alta");
+    // Venía lento de antes de llegar al mínimo: esa ventana a medias tampoco cuenta.
+    for (let i = 0; i < 30 + 40; i++) g.cuadro(40);
+    for (let i = 0; i < 24 * 40; i++) g.cuadro(41.7, 5, true);
+    expect(bajadas).toEqual([]);
+    // El estadio se lo dice con lo mismo que mira para saltar vueltas.
+    const estadio = readFileSync(new URL("./stage.ts", import.meta.url), "utf8");
+    expect(estadio).toContain("gobernador.cuadro(now - prev, codigo, enElMinimo())");
+    expect(estadio).toContain("if (enElMinimo() && !cadencia.dibuja(now))");
   });
 
   it("fijo, no se mueve aunque el equipo no dé abasto", () => {
