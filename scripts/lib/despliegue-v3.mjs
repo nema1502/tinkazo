@@ -59,7 +59,7 @@ const ESPECIFICACION = "docs/protocolo-v3.md";
 const HUELLA = /^[0-9a-f]{64}$/;
 
 export const USO =
-  "uso: node scripts/deploy-v3.mjs <testnet|mainnet> [identidad] --wasm archivo.wasm --first-room N [--sha256 huella] [--id C...] [--ensayo]";
+  "uso: node scripts/deploy-v3.mjs <testnet|mainnet> [identidad] --wasm archivo.wasm --first-room N [--sha256 huella] [--id C...] [--ensayo] [--red-propia http://localhost:8000]";
 
 /** Una opción mal escrita: sale con 2 y no se consulta nada. */
 export class ErrorDeUso extends Error {}
@@ -71,10 +71,28 @@ const primerRenglon = (e) => String(e?.message ?? e).split("\n")[0];
 
 /* --------------------------------------------------------------- opciones */
 
-const CON_VALOR = Object.freeze({ "--wasm": "wasm", "--sha256": "sha256", "--first-room": "primeraSala", "--id": "id" });
+const CON_VALOR = Object.freeze({ "--wasm": "wasm", "--sha256": "sha256", "--first-room": "primeraSala", "--id": "id", "--red-propia": "redPropia" });
+
+/** Las únicas direcciones donde puede estar una red propia: esta misma máquina. */
+const DE_ESTA_MAQUINA = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const esDeEstaMaquina = (direccion) => URL.canParse(direccion) && DE_ESTA_MAQUINA.has(new URL(direccion).hostname);
+
+/**
+ * El valor de --red-propia: la raíz de una red de Stellar armada en esta máquina, con su RPC en /rpc y su Horizon en la raíz, como la
+ * del ensayo del contrato v3 (scripts/ensayo-v3.mjs). Lleva la frase de la red de prueba y sus mismos frenos. No sirve para la
+ * principal, ni con una dirección que no sea de esta máquina.
+ */
+function leerRedPropia(valor, red) {
+  if (red !== "testnet") throw new ErrorDeUso("--red-propia es para ensayar con la frase de la red de prueba: con la red principal no va.");
+  const url = URL.canParse(valor) ? new URL(valor) : null;
+  if (!url || url.protocol !== "http:" || !esDeEstaMaquina(valor) || url.href !== `${url.origin}/`) {
+    throw new ErrorDeUso("--red-propia es la raíz de una red de esta máquina, por ejemplo http://localhost:8000");
+  }
+  return url.origin;
+}
 
 export function leerOpcionesV3(argv) {
-  const o = { red: null, identidad: null, wasm: null, sha256: null, primeraSala: null, id: null, ensayo: false };
+  const o = { red: null, identidad: null, wasm: null, sha256: null, primeraSala: null, id: null, ensayo: false, redPropia: null };
   for (let i = 0; i < argv.length; i++) {
     const igual = argv[i].startsWith("--") ? argv[i].indexOf("=") : -1;
     const nombre = igual > 0 ? argv[i].slice(0, igual) : argv[i];
@@ -101,6 +119,7 @@ export function leerOpcionesV3(argv) {
     if (!HUELLA.test(o.sha256)) throw new ErrorDeUso("--sha256 tiene que ser una huella de 64 caracteres hexadecimales.");
   } else if (o.red === "mainnet") throw new ErrorDeUso("En la red principal hay que pasar --sha256 con la huella del .wasm del release.");
   o.primeraSala = leerPrimeraSala(o.primeraSala, o.red);
+  if (o.redPropia !== null) o.redPropia = leerRedPropia(o.redPropia, o.red);
   if (o.id !== null && !StrKey.isValidContract(o.id)) throw new ErrorDeUso("--id tiene que ser la dirección de un contrato (C..., 56 caracteres).");
   return o;
 }
@@ -416,19 +435,21 @@ function enComillas(s) {
 }
 
 /** La orden de este mismo despliegue, con `--id` para retomarlo. */
-export const ordenDelV3 = ({ red, identidad, ruta, sha256, primeraSala, id }) =>
-  `node scripts/deploy-v3.mjs ${red} ${identidad ?? "<identidad>"} --wasm ${enComillas(ruta)} --sha256 ${sha256} --first-room ${primeraSala}${id ? ` --id ${id}` : ""}`;
+export const ordenDelV3 = ({ red, identidad, ruta, sha256, primeraSala, id, redPropia }) =>
+  `node scripts/deploy-v3.mjs ${red} ${identidad ?? "<identidad>"} --wasm ${enComillas(ruta)} --sha256 ${sha256} --first-room ${primeraSala}${id ? ` --id ${id}` : ""}${redPropia ? ` --red-propia ${redPropia}` : ""}`;
 
 /**
  * Todo lo que se comprueba antes de mandar nada. Devuelve las filas (`[estado, nombre, detalle]`, como las del prevuelo) y los
  * datos de la pantalla. No escribe, no firma y no manda nada. Con `id` se retoma: ese contrato tiene que existir y ser el de esta
  * cuenta, este .wasm y esta primera sala. `ruta` es la del archivo que se pasó, para nombrarlo, y `copia` la de los bytes ya leídos,
- * que es la que mira `gh`. `huella` es la del archivo que se despliega: solo la cambian las pruebas.
+ * que es la que mira `gh`. `huella` es la del archivo que se despliega: solo la cambian las pruebas. `redPropia` es la raíz de una red
+ * de esta máquina (leerRedPropia).
  */
-export async function revisarAntes({ pedir, correr, raiz, huella = HUELLA_DEL_V3 }, { red, identidad = null, cuenta, ruta, copia = ruta, contenido, sha256, primeraSala, id = null }) {
+export async function revisarAntes({ pedir, correr, raiz, huella = HUELLA_DEL_V3 }, { red, identidad = null, cuenta, ruta, copia = ruta, contenido, sha256, primeraSala, id = null, redPropia = null }) {
   const filas = [];
   const datos = { cuenta, ruta, sha256, primeraSala, bytes: contenido.length, commit: null, tag: null, previsto: null, costos: null, saldo: null, vidas: null, siguienteDelV2: null };
-  const { passphrase, horizon, nombre: nombreDeLaRed } = REDES_DEL_V3[red];
+  const { passphrase, nombre: nombreDeLaRed } = REDES_DEL_V3[red];
+  const horizon = redPropia ?? REDES_DEL_V3[red].horizon;
   /** Suma la fila de una comprobación. Una que no se pudo hacer es «mal»: nunca se da por buena. Con `frena` en falso, es «ojo». */
   const comprobar = async (nombre, hacer, { frena = true } = {}) => {
     let fila;
@@ -466,6 +487,9 @@ export async function revisarAntes({ pedir, correr, raiz, huella = HUELLA_DEL_V3
     const registro = JSON.parse(readFileSync(join(raiz, DESPLIEGUES), "utf8"));
     const fila = registro[red];
     if (!StrKey.isValidContract(fila?.contractId ?? "") || !HUELLA.test(fila?.wasmSha256 ?? "")) return ["mal", `${DESPLIEGUES} no tiene el contrato v2 de ${nombreDeLaRed}`];
+    // Una red propia se registra solo en una copia, con la lista preparada para ella. Y esa lista no sirve para las de verdad.
+    if (redPropia && fila.rpcUrl !== `${redPropia}/rpc`) return ["mal", `${DESPLIEGUES} es el de verdad: con --red-propia se trabaja en una copia, con su RPC en ${redPropia}/rpc`];
+    if (!redPropia && esDeEstaMaquina(fila.rpcUrl)) return ["mal", `${DESPLIEGUES} es el de una red propia (${fila.rpcUrl}): le falta --red-propia`];
     vigente = fila;
     prueba = registro.testnet ?? null;
     ponerFila(readFileSync(join(raiz, TABLA), "utf8"), "| prueba |", red, "prueba");
@@ -536,7 +560,7 @@ export async function revisarAntes({ pedir, correr, raiz, huella = HUELLA_DEL_V3
       if (creada.primeraSala !== BigInt(primeraSala)) return ["mal", `${id} se creó con la primera sala ${creada.primeraSala === null ? "sin decir" : numero(creada.primeraSala)}, no con la ${numero(primeraSala)} (transacción ${creada.tx})`];
       return ["ok", id];
     }
-    const retomar = ordenDelV3({ red, identidad, ruta, sha256, primeraSala, id: datos.previsto });
+    const retomar = ordenDelV3({ red, identidad, ruta, sha256, primeraSala, id: datos.previsto, redPropia });
     if (existe) return ["mal", `el contrato de estos datos ya existe (${datos.previsto}): no se crea otro. Se retoma con: ${retomar}`];
     const marca = leerMarca(raiz, red);
     return marca ? ["mal", pistaDeLaMarca(marca, red)] : ["ok"];
@@ -565,11 +589,11 @@ export async function revisarAntes({ pedir, correr, raiz, huella = HUELLA_DEL_V3
 const COMO_SE_ALARGA = Object.freeze({ todo: "estimado con lo que cuesta subirlo", instancia: "el código simulado ahora y la instancia estimada con lo que cuesta crearla" });
 
 /** La pantalla de antes de mandar nada: qué se sube, con qué cuenta, cuánto cuesta ahora y cuánto queda. */
-export function pantalla({ red, identidad, id, datos }) {
+export function pantalla({ red, identidad, id, datos, redPropia = null }) {
   const { costos: c, saldo: s } = datos;
   const delV2 = datos.siguienteDelV2 === null ? "" : `, y el contrato v2 va por el ${numero(datos.siguienteDelV2)}`;
   const renglones = [
-    ["Red", REDES_DEL_V3[red].nombre],
+    ["Red", redPropia ? `una red propia en ${redPropia}, no ${REDES_DEL_V3[red].nombre}` : REDES_DEL_V3[red].nombre],
     ["Qué se sube", id ? "nada: el contrato ya existe y se retoma" : `${basename(datos.ruta)}, ${numero(datos.bytes)} bytes`],
     ["Su huella", datos.sha256],
     ["De dónde sale", datos.tag ? `release ${datos.tag}, commit ${datos.commit.slice(0, 7)}` : "sin la firma de un release que sirva"],
@@ -775,8 +799,8 @@ export async function desplegarV3(argv, entorno) {
 /** Lo que sigue cuando el archivo ya se miró. `copia` tiene los bytes de `contenido`: es la que se verifica y la que se sube. */
 async function desplegarLaCopia(o, { contenido, sha256, copia }, entorno) {
   const { pedir, correr, esperar, decir, quejarse, raiz, ahora = () => new Date() } = entorno;
-  const { red, identidad, primeraSala, id, wasm: ruta } = o;
-  const { horizon } = REDES_DEL_V3[red];
+  const { red, identidad, primeraSala, id, redPropia, wasm: ruta } = o;
+  const horizon = redPropia ?? REDES_DEL_V3[red].horizon;
   const llave = await correr("stellar", ["keys", "address", identidad]);
   const cuenta = llave.salida.trim();
   if (llave.codigo !== 0 || !StrKey.isValidEd25519PublicKey(cuenta)) {
@@ -784,15 +808,15 @@ async function desplegarLaCopia(o, { contenido, sha256, copia }, entorno) {
     return 1;
   }
 
-  const { filas, datos } = await revisarAntes({ pedir, correr, raiz, huella: entorno.huella }, { red, identidad, cuenta, ruta, copia, contenido, sha256, primeraSala, id });
-  decir(`Contrato v3, lo que se va a hacer\n${pantalla({ red, identidad, id, datos })}\n\nLo que se comprobó\n${renglonesDe(filas)}\n`);
+  const { filas, datos } = await revisarAntes({ pedir, correr, raiz, huella: entorno.huella }, { red, identidad, cuenta, ruta, copia, contenido, sha256, primeraSala, id, redPropia });
+  decir(`Contrato v3, lo que se va a hacer\n${pantalla({ red, identidad, id, datos, redPropia })}\n\nLo que se comprobó\n${renglonesDe(filas)}\n`);
   const rojas = filas.filter(([estado]) => estado === "mal").length;
   if (rojas) {
     quejarse(`No se mandó nada: ${rojas === 1 ? "hay una comprobación" : `hay ${rojas} comprobaciones`} en rojo.`);
     return 1;
   }
   if (o.ensayo) {
-    decir(`Ensayo: no se mandó ni se escribió nada. Para hacerlo de verdad:\n  ${ordenDelV3({ red, identidad, ruta, sha256, primeraSala, id })}`);
+    decir(`Ensayo: no se mandó ni se escribió nada. Para hacerlo de verdad:\n  ${ordenDelV3({ red, identidad, ruta, sha256, primeraSala, id, redPropia })}`);
     return 0;
   }
 
@@ -807,7 +831,7 @@ async function desplegarLaCopia(o, { contenido, sha256, copia }, entorno) {
   const pista = () => [
     "Quedó a medias: no vuelvas a empezar sin mirar.",
     `El contrato es ${contrato}. Si ya está en la red, se retoma con:`,
-    `  ${ordenDelV3({ red, identidad, ruta, sha256, primeraSala, id: contrato })}`,
+    `  ${ordenDelV3({ red, identidad, ruta, sha256, primeraSala, id: contrato, redPropia })}`,
     `Si no está, esperá unos minutos y mirá otra vez.${esDeEste() ? ` La marca de este despliegue es ${marca}` : ""}`,
   ].join("\n");
   const paso = {
