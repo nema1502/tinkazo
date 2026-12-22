@@ -949,6 +949,16 @@ El estadio está pensado para una pantalla grande, pero el organizador prueba el
 
 Las grillas se reparten con la proporción real de la pantalla y no con una constante: `sqrt(m * ancho / alto)`. Un 1,7 escrito a mano es la proporción de un proyector y en un celular deja las celdas diminutas apretadas en una esquina.
 
+## Salir en el video
+
+El [video del sorteo](video.md) muestra los últimos segundos del juego de verdad, cuadro por cuadro. Hoy sale la carrera. El juego que todavía no puede llega en el viaje en micro, nunca en 2D. Para sumar uno:
+
+1. **Tiene que tener su 3D** en `JUEGOS_CON_3D`. El video usa solo el lienzo del 3D (`#tres-canvas`): los rótulos, el relator y los carteles de siempre quedan afuera, porque el video pone los suyos.
+2. **Le cuenta tres cosas al video**, con `contarAlVideo` (`src/games/para-el-video.ts`), una vez y con la escena ya armada: el segundo en que se ve quién gana (`final`), dónde está cada quien en este cuadro (`figuras`, la punta de la cabeza y lo que mide, lo mismo que da `pantallaDe`) y, si lo sabe, quién va adelante. En el show de siempre nadie escucha y no se arma nada.
+3. **Se mueve solo con su reloj.** Todo sale de la hora que le da el estadio y nada de `Math.random` ni de una animación de CSS, que es lo que ya pide el auditor exigente. Después de `final` tiene que quedar por lo menos un segundo y medio de escena.
+4. **Se suma a la lista** en `src/video/trato.ts` (`SALEN_EN_EL_VIDEO`) y a `JUEGOS` en `src/video/cuarto.ts`, con el lanzador que ya usa el show.
+5. **Se mira** con `node scripts/ver-video.mjs --juego <juego>`, con 2, 12 y 60 personas: los nombres se leen, nadie queda tapado y cada cuadro da ganas de sacarle una captura.
+
 ## Lo que el auditor no puede ver
 
 El ritmo de la animación, la legibilidad del cartel y el tartamudeo de los subtítulos ya los mide el auditor exigente, y el ritmo de los hechos, el de emoción. Lo que sigue no, y lo revisás vos antes de subirlo (con las marcas de lo que ya se mide):

@@ -250,6 +250,8 @@ La lectura del contrato para buscar el sello de un intento (`selloDelIntento`, e
 
 **El blog.** `src/blog/` arma `/blog` y `/en/blog`, y por cada archivo de `blog/` dos páginas, una por idioma y cada una con su dirección, con la cabecera y el pie de las páginas de lectura. Una entrada nueva es un archivo nuevo, sin tocar código. Cómo se escribe está en [docs/blog.md](blog.md).
 
+**El video del sorteo.** `src/video/` arma en el aparato un MP4 con lo que se sorteaba, el final del juego en 3D y quien ganó. El juego se vuelve a jugar en una ventana escondida con un reloj prestado, y los cuadros se piden de a uno. Todavía no lo usa ninguna página. Cómo anda, en qué navegadores sale y cuánto tarda está en [docs/video.md](video.md).
+
 Dos reglas que valen para todos los juegos:
 
 - **Ninguno decide nada.** El ganador llega por parámetro desde `playGame()` en `src/ui/draw.ts`. Lo único sembrado es cómo se ve.
