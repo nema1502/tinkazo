@@ -1,20 +1,24 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * La guardia contra los métodos que los Safari viejos no traen en la herramienta de quien organiza (la portada, el
- * panel, la espera, el sello, el pago y la sala). Lee como texto los archivos de esos caminos, sin sus comentarios ni
+ * La guardia cubre la herramienta de quien organiza y la página del celular de quien se anota (`src/participar.ts`,
+ * `src/campana/` y lo que comparten las dos). Lee como texto los archivos de esos caminos, sin sus comentarios ni
  * sus cadenas, y falla si vuelve a aparecer `Object.hasOwn`, `.at(`, `replaceAll(` o `AbortSignal.timeout`.
  *
  * Límite aceptado: `.at(` también marca un método propio que se llame `at` (por ejemplo `crown.at(t)` en `src/games/`).
  * Si un archivo vigilado llega a tener uno, se renombra el método: no se agrega una excepción.
  *
- * El recorrido mira carpetas enteras, no un archivo por archivo: un archivo nuevo queda cubierto solo. La página del
- * celular de quien se anota queda afuera (`participar.html`): sus archivos se arreglan en otros pedidos y van como
- * excepciones con su razón escrita. Los archivos de `src/sala/` se vigilan todos: los dos que entran en esa página no usan
- * ninguno de los métodos.
+ * El recorrido mira carpetas enteras y, además, todo lo que `src/participar.ts` importa, también con `import()` y también
+ * de `workers/`: un archivo nuevo queda cubierto solo. En lo que importa la página del celular tampoco puede haber una
+ * expresión regular que mire hacia atrás, `(?<=` o `(?<!`: antes de Safari 16.4 es un error de sintaxis, y el trozo entero no carga.
+ * La herramienta todavía tiene algunas, y por eso pide 16.4.
+ *
+ * Lo que no mira: los juegos y sus sonidos, la llave del aparato (`src/llave/`), los archivos sueltos de `src/` y de
+ * `workers/` que solo usa la herramienta y las librerías de `node_modules`. Desde qué navegador anda cada página, con las
+ * librerías contadas, está en `docs/architecture.md`.
  */
 
 const SRC = fileURLToPath(new URL(".", import.meta.url));
@@ -40,22 +44,30 @@ const PROHIBIDOS: readonly Prohibido[] = [
   { buscar: /\.at\s*(<[^>]*>)?\s*\(/, usar: "arr[arr.length - 1]" },
 ];
 
-/**
- * Los siete archivos de `src/stellar/` que entran en la página del celular de quien se anota: se arreglan en sus propios
- * pedidos (el de la activación de la cuenta) y no pueden recibir el módulo nuevo sin subir el peso de esa página.
- */
-const EXCEPCIONES_STELLAR: ReadonlySet<string> = new Set([
-  "stellar/alta-api.ts",
-  "stellar/alta-oferta.ts",
-  "stellar/cofirma-regla.ts",
-  "stellar/pago-portero.ts",
-  "stellar/patrocinador.ts",
-  "stellar/wallet-lite.ts",
-  "stellar/wallet-pollar.ts",
-]);
+/** Solo en lo que importa la página del celular. Se busca con las expresiones regulares y las cadenas (`new RegExp("...")`) intactas. */
+const MIRA_HACIA_ATRAS: Prohibido = { buscar: /\(\?<[=!]/, usar: "una función en el reemplazo, o un recorrido a mano," };
 
-/** Archivos sueltos que se miran además de las carpetas. */
+/** Archivos sueltos de la herramienta que se miran además de las carpetas. */
 const SUELTOS: readonly string[] = ["logo-guardado.ts", "pedido-con-plazo.ts"];
+
+/** Un import sin `import()` y sin `type`, y un `import("./algo")` que no es un tipo: los mismos de `campana/partes-del-celular.test.ts`. */
+const ESTATICO = /^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s*)?["'](\.{1,2}\/[^"']+)["']/gmu;
+const DINAMICO = /(?<!typeof\s+)\bimport\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/gu;
+
+/** Todo lo que la página del celular puede llegar a bajar de nuestro código: `participar.ts` y lo que importa, de un import en otro. */
+function delCelular(): string[] {
+  const vistos = new Set([join(SRC, "participar.ts")]);
+  // Un `Set` se sigue recorriendo con lo que se le suma en el camino.
+  for (const archivo of vistos) {
+    const texto = readFileSync(archivo, "utf8");
+    for (const m of [...texto.matchAll(ESTATICO), ...texto.matchAll(DINAMICO)]) {
+      const base = resolve(dirname(archivo), m[1] ?? "");
+      const ruta = [base, `${base}.ts`, join(base, "index.ts")].find((r) => existsSync(r) && statSync(r).isFile());
+      if (ruta?.endsWith(".ts")) vistos.add(ruta);
+    }
+  }
+  return [...vistos];
+}
 
 /** Todas las `.ts` que no son prueba debajo de `dir`, con rutas relativas a `src/` y separadores normales. */
 function archivosTs(dir: string): string[] {
@@ -79,9 +91,9 @@ function archivosTs(dir: string): string[] {
  * Con `conservarCadenas` se dejan como están solo los literales que se usan como clave, los de `x["clave"]` y
  * ``x[`clave`]`` (una plantilla sin interpolación también), y el resto de las cadenas se quita igual: sirve para ver
  * `Object["hasOwn"]` sin marcar una cadena que solo trae ese texto de ejemplo. Los comentarios y las expresiones
- * regulares se siguen quitando.
+ * regulares se siguen quitando. Con `soloSinComentarios` se quitan los comentarios y nada más.
  */
-function soloCodigo(texto: string, conservarCadenas = false): string {
+function soloCodigo(texto: string, conservarCadenas = false, soloSinComentarios = false): string {
   const n = texto.length;
   let i = 0;
   const salida: string[] = [];
@@ -116,7 +128,7 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
 
   /** Una cadena de comillas simples o dobles: se quita entera, conservando los saltos de línea. */
   function cadena(comilla: string): void {
-    const clave = esClave();
+    const clave = soloSinComentarios || esClave();
     const sale = (c: string): string => (clave ? c : vacio(c));
     escribir(clave ? comilla : " ");
     i++;
@@ -143,17 +155,18 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
 
   /** Una expresión regular que empieza en la `/` de `i`: se quita entera, con sus banderas. */
   function regex(): void {
-    escribir(" ");
+    const sale = (c: string): string => (soloSinComentarios ? c : " ");
+    escribir(sale("/"));
     i++;
     let clase = false;
     while (i < n) {
       const c = texto[i] as string;
       if (c === "\n") return;
-      escribir(" ");
+      escribir(sale(c));
       i++;
       if (c === "\\") {
         if (i < n && texto[i] !== "\n") {
-          escribir(" ");
+          escribir(sale(texto[i] as string));
           i++;
         }
       } else if (c === "[") clase = true;
@@ -161,7 +174,7 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
       else if (c === "/" && !clase) break;
     }
     while (i < n && /[a-z]/i.test(texto[i] as string)) {
-      escribir(" ");
+      escribir(sale(texto[i] as string));
       i++;
     }
     valor();
@@ -208,7 +221,7 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
         cadena(c);
       } else if (c === "`") {
         // La plantilla de una clave sin ninguna interpolación se conserva entera; con una, la clave no se puede leer.
-        const clave = esClave() && plantillaSinInterpolar(i);
+        const clave = soloSinComentarios || (esClave() && plantillaSinInterpolar(i));
         const sale = (x: string): string => (clave ? x : vacio(x));
         escribir(clave ? c : " ");
         i++;
@@ -264,8 +277,8 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
   return salida.join("");
 }
 
-/** Los usos prohibidos de un texto, cada uno como `renglón: usa X en lugar de Y`. */
-function usosProhibidos(texto: string): string[] {
+/** Los usos prohibidos de un texto, cada uno como `renglón: usa X en lugar de Y`. Con `celular`, también lo que ese camino no admite. */
+function usosProhibidos(texto: string, celular = false): string[] {
   const sinCadenas = soloCodigo(texto).split("\n");
   const conCadenas = soloCodigo(texto, true).split("\n");
   const usos: string[] = [];
@@ -274,40 +287,61 @@ function usosProhibidos(texto: string): string[] {
       if (buscar.test(linea)) usos.push(`${i + 1}: usa ${usar} en lugar de ${buscar.source}`);
     });
   }
+  if (celular) {
+    soloCodigo(texto, true, true).split("\n").forEach((linea, i) => {
+      if (MIRA_HACIA_ATRAS.buscar.test(linea)) usos.push(`${i + 1}: usa ${MIRA_HACIA_ATRAS.usar} en lugar de ${MIRA_HACIA_ATRAS.buscar.source}`);
+    });
+  }
   return usos;
 }
 
 /** Los archivos que mira la guardia, con rutas relativas a `src/`. */
 function archivosVigilados(): string[] {
-  const relativa = (ruta: string): string => relative(SRC, ruta).split(sep).join("/");
-  return [
+  return [...new Set([
     ...archivosTs(join(SRC, "ui")),
-    ...archivosTs(join(SRC, "stellar")).filter((ruta) => !EXCEPCIONES_STELLAR.has(relativa(ruta))),
+    ...archivosTs(join(SRC, "stellar")),
     ...archivosTs(join(SRC, "sala")),
     ...archivosTs(join(SRC, "equipos")),
+    ...archivosTs(join(SRC, "campana")),
+    ...archivosTs(join(SRC, "errores")),
     ...SUELTOS.map((nombre) => join(SRC, nombre)),
-  ].sort();
+    ...delCelular(),
+  ])].sort();
 }
 
-describe("los métodos que los Safari viejos no traen, en la herramienta de quien organiza", () => {
-  it("no aparecen en los archivos de la portada, el panel, la espera, el sello, el pago ni la sala", () => {
+describe("los métodos que los Safari viejos no traen", () => {
+  it("no aparecen en las carpetas vigiladas ni en la página del celular de quien se anota", () => {
     const encontrados: string[] = [];
+    const celular = new Set(delCelular());
     for (const ruta of archivosVigilados()) {
       const relativa = relative(SRC, ruta).split(sep).join("/");
-      encontrados.push(...usosProhibidos(readFileSync(ruta, "utf8")).map((uso) => `${relativa}:${uso}`));
+      encontrados.push(...usosProhibidos(readFileSync(ruta, "utf8"), celular.has(ruta)).map((uso) => `${relativa}:${uso}`));
     }
     expect(encontrados, encontrados.join("\n")).toEqual([]);
+  });
+
+  it("lo que se mira del celular llega a lo que la página baja después y a lo que viene de workers", () => {
+    const rutas = delCelular().map((ruta) => relative(SRC, ruta).split(sep).join("/"));
+    for (const ruta of ["participar.ts", "invisibles.ts", "paginas-cobro.ts", "stellar/wallet-pollar.ts", "../workers/enlaces/src/conteo.ts"]) {
+      expect(rutas).toContain(ruta);
+    }
+  });
+
+  it("en el celular marca las expresiones regulares que miran hacia atrás, y no las que solo ponen nombre a un grupo", () => {
+    const usos = (muestra: string): number => usosProhibidos(muestra, true).length;
+    expect(usos("const a = /(?<!x)y/g;")).toBe(1);
+    expect(usos('const a = s.split(/(?<=[-"/])|(?=@)/);')).toBe(1);
+    expect(usos('const a = new RegExp("(?<!x)y");')).toBe(1);
+    expect(usos("const a = new RegExp(`(?<=${x})y`);")).toBe(1);
+    expect(usos("const a = /(?<nombre>x)(?!y)(?=z)(?:w)/;")).toBe(0);
+    expect(usos("// Antes era /(?<!x)y/\nconst a = 1; /* (?<=x) */")).toBe(0);
+    // Fuera del celular no se mira: la herramienta pide Safari 16.4.
+    expect(usosProhibidos("const a = /(?<!x)y/g;")).toEqual([]);
   });
 
   it("wallet-lite no importa el SDK de Stellar: la entrada de la herramienta no baja sus casi 700 KB", () => {
     const texto = readFileSync(join(SRC, "stellar/wallet-lite.ts"), "utf8");
     expect(texto).not.toContain("@stellar/stellar-sdk");
-  });
-
-  it("las excepciones de src/stellar/ solo nombran archivos que existen", () => {
-    for (const excepcion of EXCEPCIONES_STELLAR) {
-      expect(existsSync(join(SRC, excepcion)), `la excepción ${excepcion} ya no existe`).toBe(true);
-    }
   });
 
   it("la guardia ignora los comentarios y las cadenas al buscar", () => {
@@ -402,8 +436,7 @@ describe("los métodos que los Safari viejos no traen, en la herramienta de quie
 
 /**
  * `docs/architecture.md` dice desde qué navegadores anda cada página. Lo que dice no se puede quedar viejo sin que nadie lo
- * note: si cambia el `target` del armado, o si una de las excepciones de `src/stellar/` deja de usar un método que los Safari
- * viejos no traen (o suma uno), el texto se vuelve a medir.
+ * note: si cambia el `target` del armado, el texto se vuelve a medir.
  */
 describe("docs/architecture.md: desde qué navegadores anda cada página", () => {
   const raiz = join(SRC, "..");
@@ -421,14 +454,6 @@ describe("docs/architecture.md: desde qué navegadores anda cada página", () =>
     const target = /build:\s*\{[^}]*?target:\s*"([^"]+)"/.exec(config)?.[1];
     expect(target, "el target de build en vite.config.ts").toBeDefined();
     expect(seccion()).toContain(`build.target: "${target}"`);
-  });
-
-  it("nombra cada archivo excepcionado de src/stellar/ que todavía usa un método que los Safari viejos no traen", () => {
-    const sinNombrar = [...EXCEPCIONES_STELLAR].filter((ruta) => {
-      const usos = usosProhibidos(readFileSync(join(SRC, ruta), "utf8")).filter((uso) => !uso.includes("replaceAll"));
-      return usos.length > 0 && !seccion().includes(`src/${ruta}`);
-    });
-    expect(sinNombrar).toEqual([]);
   });
 
   it("la tabla da una versión de Safari, de Chrome y de Firefox en cada fila", () => {

@@ -6,8 +6,9 @@
  *  - `entrada`: el trozo de código de la página (participar-*.js), lo que baja un celular antes de mostrar nada. Trae lo de la
  *    primera pintura (la vista previa, anotarse y la espera) y lo que decide qué pantalla se pinta.
  *  - `celular`: la suma de todos los trozos que la página carga al abrir y que son solo del celular, o sea los que no
- *    traen nada de la herramienta ni de otras páginas. El armado reparte los textos y el cliente de la sala en trozos
- *    propios, y sin esta suma lo que se agregue ahí no se vería en la entrada.
+ *    traen nada de la herramienta ni de otras páginas, más el que traiga las figuras de las personas. El armado
+ *    reparte los textos y el cliente de la sala en trozos propios, y sin esta suma lo que se agregue ahí no se vería en la
+ *    entrada.
  *  - `despues`: el trozo de las pantallas de después del sorteo (`src/campana/despues.ts`: Ganaste, quien no ganó, la salida de
  *    la lista y la campaña terminada). El HTML no lo pide: la página lo pide sola apenas quedó pintada, así que lo baja todo
  *    celular, una vez, y tiene su propio tope. Además se comprueba que esté aparte: si un import estático lo metiera en la
@@ -102,6 +103,13 @@ export const MODULO_DE_DESPUES = "src/campana/despues.ts";
 /** Lo que cuenta como código del celular: sus carpetas y el cliente de la sala de campañas. */
 const ES_DEL_CELULAR = /^(?:src\/campana\/|src\/participar\.ts$|src\/sala\/campana\.ts$)/u;
 
+/**
+ * Las figuras de las personas, que no entran en esta página: pesan casi 7 KB y la página está en su tope. Son de todo el sitio,
+ * pero un trozo que las trae cuenta entero como del celular aunque venga mezclado con otra cosa. Sin esto, la página podría
+ * pedirlas en un trozo compartido y ninguna suma lo mostraría.
+ */
+const ES_UNA_FIGURA = /^src\/personajes\//u;
+
 /** Lo que pesa un archivo comprimido con gzip al máximo. */
 export const comprimido = (contenido) => gzipSync(contenido, { level: 9 }).length;
 
@@ -120,10 +128,10 @@ export function hojasDelHtml(html) {
   return [...new Set([...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+\.css)"/gu)].map((m) => m[1]))];
 }
 
-/** Si todo el código propio de un trozo es del celular. Un trozo sin mapa o sin código propio no cuenta. */
+/** Si un trozo cuenta como del celular: todo su código propio lo es, o trae las figuras. Sin mapa o sin código propio, no cuenta. */
 export function esSoloDelCelular(fuentes) {
   const propias = fuentes.map(rutaLimpia).filter((f) => !f.includes("node_modules"));
-  return propias.length > 0 && propias.every((f) => ES_DEL_CELULAR.test(f));
+  return propias.length > 0 && (propias.every((f) => ES_DEL_CELULAR.test(f)) || propias.some((f) => ES_UNA_FIGURA.test(f)));
 }
 
 /** Los archivos propios que trae un trozo, leídos de su mapa. Sin mapa, lista vacía. */

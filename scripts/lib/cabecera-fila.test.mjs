@@ -17,6 +17,7 @@ import {
   LETRA_MONO_ANCHA,
   MARGEN_FILA_PX,
   PAGINA_DE_LECTURA,
+  PREPARACIONES_DE_LETRA,
   SESION_GUARDADA_JS,
   SONDA_EMPRESAS_EN_MAS,
   SONDA_FILA_CABECERA,
@@ -451,9 +452,21 @@ const filaDelCelular = (extra = {}) => ({
 describe("la fila de la cabecera del celular", () => {
   it("mira los anchos de abajo del corte y los saltos del relleno", () => {
     // Por debajo de 412 px Empresas vive dentro de Más: se miran los anchos donde el corte se fijó (375, 390 y 400) y 360 px.
-    expect(ANCHOS_CELULAR).toEqual([360, 375, 390, 400, 412, 414, 461, 521]);
+    // 430 px es el iPhone Pro Max y 521 el más apretado del tramo de 11 px de relleno: los dos entran a la combinación de letras.
+    expect(ANCHOS_CELULAR).toEqual([360, 375, 390, 400, 412, 414, 430, 461, 521]);
     expect(ESCALAS_LETRA_SISTEMA).toEqual([1.2, 1.3, 1.5]);
     expect(AIRE_BORDE_CELULAR_PX).toBe(8);
+  });
+
+  it("mide la letra ancha al 150 % en todos los anchos, no solo en 412 y 414 px", () => {
+    // Con fuentes angostas, medir la letra ancha y el 150 % por separado no reproduce el desborde de 431 px.
+    expect(PREPARACIONES_DE_LETRA.map((p) => p.marca)).toEqual(["ancha", "x120", "x130", "x150", "ancha-x150"]);
+    const combinada = PREPARACIONES_DE_LETRA.find((p) => p.marca === "ancha-x150");
+    expect(combinada.nombre).toBe("letra ancha al 150 %");
+    expect(combinada.preparar).toContain(FORZAR_LETRA_ANCHA);
+    expect(combinada.preparar).toContain(agrandarLetra(1.5));
+    // Cada ancho del celular tiene su caso combinado: no hay ningún filtro por ancho.
+    expect(ANCHOS_CELULAR.length * PREPARACIONES_DE_LETRA.length).toBe(45);
   });
 
   it("agranda la letra a la escala pedida y produce el tamaño en píxeles justo", () => {
@@ -511,10 +524,38 @@ describe("la fila de la cabecera del celular", () => {
     expect(r.detalle).toMatch(/recorre de costado/);
   });
 
+  it("desde 412 px Empresas puede estar dentro de Más si la letra no la deja leer entera, y entonces se exige verla en la lista", () => {
+    const dentro = filaDelCelular({ empresas: null, entradas: 3, empresasEnMas: true, empresasEnLista: true });
+    const r = evaluarFilaCelular(dentro);
+    expect(r.ok).toBe(true);
+    expect(r.detalle).toContain("Empresas dentro de Más");
+    // Sin la marca de la página, o con la lista sin su entrada, no es un resultado: es una entrada perdida.
+    expect(evaluarFilaCelular({ ...dentro, empresasEnMas: false }).ok).toBe(false);
+    const sinLista = evaluarFilaCelular({ ...dentro, empresasEnLista: false });
+    expect(sinLista.ok).toBe(false);
+    expect(sinLista.detalle).toMatch(/lista de Más/);
+  });
+
   it("desde 412 px falla si Empresas no está en la fila: no se midió el caso de las cuatro entradas", () => {
     const r = evaluarFilaCelular(filaDelCelular({ empresas: null, entradas: 3 }));
     expect(r.ok).toBe(false);
     expect(r.detalle).toMatch(/Empresas/);
+  });
+
+  it("falla si Mis sorteos queda cortado junto a Empresas, y se lo permite por debajo de 412 px", () => {
+    const r = evaluarFilaCelular(filaDelCelular({ misCortada: true }));
+    expect(r.ok).toBe(false);
+    expect(r.detalle).toMatch(/Mis sorteos queda cortado/);
+    expect(evaluarFilaCelular(filaDelCelular({ misCortada: false })).ok).toBe(true);
+  });
+
+  it("falla si algo de la fila queda con un blanco de toque menor de 44 px, a cualquier ancho", () => {
+    const r = evaluarFilaCelular(filaDelCelular({ toqueChico: true }));
+    expect(r.ok).toBe(false);
+    expect(r.detalle).toMatch(/blanco de toque/);
+    const abajo = filaDelCelular({ ancho: 375, scrollAncho: 375, empresas: null, entradas: 3, toqueChico: true, mas: { arriba: 60, abajo: 104, izquierda: 300, derecha: 342 } });
+    expect(evaluarFilaCelular(abajo).ok).toBe(false);
+    expect(evaluarFilaCelular({ ...abajo, toqueChico: false }).ok).toBe(true);
   });
 
   it("falla, y lo dice, si no encuentra el botón de Más o no hay medida", () => {
@@ -546,7 +587,7 @@ describe("la fila de la cabecera del celular", () => {
       'header .topnav > a[data-i="navMis"]': el([60, 104, 110, 230], { scrollWidth: 120, clientWidth: 120 }),
     };
     const documento = {
-      documentElement: { setAttribute: (k, v) => (atributos[k] = v), clientWidth: 412, scrollWidth: 412 },
+      documentElement: { setAttribute: (k, v) => (atributos[k] = v), hasAttribute: (k) => k in atributos, clientWidth: 412, scrollWidth: 412 },
       querySelector: (s) => piezas[s] ?? null,
       querySelectorAll: () => [1, 2, 3, 4].map((n) => el([60, 104, n, n + 1])),
     };
@@ -560,6 +601,73 @@ describe("la fila de la cabecera del celular", () => {
     // Mis sorteos entra entera: su contenido mide lo mismo que su caja.
     expect(medido.misCortada).toBe(false);
     expect(medido.entradas).toBe(4);
+    expect(medido.empresasEnMas).toBe(false);
+    // Las cuatro entradas del mock miden 44 px o más de alto y de ancho: nada chico para tocar.
+    expect(medido.toqueChico).toBe(false);
+  });
+
+  it("la sonda cuenta Mis sorteos como cortada si su contenido pasa su caja en alto, y marca el blanco de toque chico", () => {
+    const el = (r, extra = {}) => ({
+      getBoundingClientRect: () => ({ top: r[0], bottom: r[1], left: r[2], right: r[3] }),
+      getClientRects: () => [1],
+      scrollWidth: 90,
+      clientWidth: 90,
+      scrollHeight: 44,
+      clientHeight: 44,
+      offsetWidth: 60,
+      offsetHeight: 44,
+      ...extra,
+    });
+    const medir = (mis, visibles) => {
+      const piezas = {
+        "header .topnav": el([60, 104, 16, 396]),
+        "header .topnav .mas-btn": el([60, 104, 340, 382]),
+        'header .topnav > a[data-i="navMis"]': mis,
+      };
+      const documento = {
+        documentElement: { setAttribute: () => undefined, hasAttribute: () => false, clientWidth: 412, scrollWidth: 412 },
+        querySelector: (s) => piezas[s] ?? null,
+        querySelectorAll: () => visibles,
+      };
+      return JSON.parse(vm.runInNewContext(SONDA_FILA_CELULAR, { document: documento }));
+    };
+    const cuatro = [1, 2, 3, 4].map((n) => el([60, 104, n, n + 1]));
+    const mis = (extra) => el([60, 104, 110, 230], extra);
+    // Dos renglones dentro de la caja: el ancho entra pero el alto se pasa.
+    expect(medir(mis({ scrollHeight: 60 }), cuatro).misCortada).toBe(true);
+    // Una caja que mide lo que su contenido, en ancho y en alto, no está cortada.
+    expect(medir(mis(), cuatro).misCortada).toBe(false);
+    // Dos renglones de 23,92 px dan una caja de 48 y un contenido de 49: es el redondeo, no un corte.
+    expect(medir(mis({ clientHeight: 48, scrollHeight: 49 }), cuatro).misCortada).toBe(false);
+    expect(medir(mis({ clientHeight: 55, scrollHeight: 57 }), cuatro).misCortada).toBe(false);
+    // Un renglón de más sí es un corte.
+    expect(medir(mis({ clientHeight: 44, scrollHeight: 72 }), cuatro).misCortada).toBe(true);
+    // Sin Mis sorteos en la página no hay medida.
+    expect(medir(null, cuatro).misCortada).toBeNull();
+    // La sonda avisa a la página que las campañas se abrieron (mide de nuevo) y cuenta si Empresas está en la lista de Más.
+    const eventos = [];
+    const lista = el([0, 0, 0, 0]);
+    const piezasConLista = {
+      "header .topnav": el([60, 104, 16, 396]),
+      "header .topnav .mas-btn": el([60, 104, 340, 382]),
+      "header .topnav .mas-lista a[data-campana-enlace]": lista,
+    };
+    const conLista = (display) => {
+      const documento = {
+        documentElement: { setAttribute: () => undefined, hasAttribute: () => true, clientWidth: 412, scrollWidth: 412 },
+        querySelector: (s) => piezasConLista[s] ?? null,
+        querySelectorAll: () => cuatro,
+        defaultView: { Event: class { constructor(tipo) { this.type = tipo; } }, dispatchEvent: (e) => eventos.push(e.type) },
+      };
+      return JSON.parse(vm.runInNewContext(SONDA_FILA_CELULAR, { document: documento, getComputedStyle: () => ({ display }) }));
+    };
+    expect(conLista("inline-flex")).toMatchObject({ empresasEnMas: true, empresasEnLista: true });
+    expect(conLista("none").empresasEnLista).toBe(false);
+    expect(eventos).toEqual(["resize", "resize"]);
+    // Una entrada de 43 px de alto, o de 43 de ancho, es un blanco de toque chico.
+    expect(medir(mis(), [...cuatro, el([60, 103, 5, 6], { offsetHeight: 43 })]).toqueChico).toBe(true);
+    expect(medir(mis(), [...cuatro, el([60, 104, 5, 6], { offsetWidth: 43 })]).toqueChico).toBe(true);
+    expect(medir(mis(), cuatro).toqueChico).toBe(false);
   });
 });
 

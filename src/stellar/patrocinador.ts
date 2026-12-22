@@ -1,3 +1,4 @@
+import { senalConPlazo } from "../senal-con-plazo";
 import { marcaDeTiempo } from "./marca-de-tiempo";
 import type { RespuestaEnvio } from "./envio";
 import { network, type NetworkName } from "./config";
@@ -85,8 +86,8 @@ export function fechaOCercana(liberaEn: unknown, idioma: string, cerca: string):
 export function textoDelCupo(estado: EstadoDelPatrocinio | null, idioma: string, decir: (clave: string) => string): string | null {
   if (!estado || estado.rige !== "portero") return null;
   const quedan = estado.cupo.sellos.quedan;
-  if (quedan <= 0) return decir("cupoCero").replaceAll("{fecha}", fechaOCercana(estado.cupo.liberaEn, idioma, decir("errAnchor.cupoPronto")));
-  return quedan === 1 ? decir("cupoQueda1") : decir("cupoQuedan").replaceAll("{n}", String(quedan));
+  if (quedan <= 0) return decir("cupoCero").split("{fecha}").join(fechaOCercana(estado.cupo.liberaEn, idioma, decir("errAnchor.cupoPronto")));
+  return quedan === 1 ? decir("cupoQueda1") : decir("cupoQuedan").split("{n}").join(String(quedan));
 }
 
 /* ---------------------------------------------------------------- los errores */
@@ -495,7 +496,7 @@ export function crearPortero(url: string, o: OpcionesDeEstado = {}): Patrocinado
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ xdr }),
-        signal: AbortSignal.timeout(TOPE_PAGO_MS),
+        signal: senalConPlazo(TOPE_PAGO_MS),
       });
       let cuerpo: unknown = null;
       try {
