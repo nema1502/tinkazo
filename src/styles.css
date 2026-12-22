@@ -745,6 +745,8 @@
   #winner-box.es-amigo :is(.verify, #lore-box, #leyenda-box, #motion-note, .grande-row, #lugares-fijos, #lugar-actual) {
     display: none !important;
   }
+  /* Un Amigo secreto no se mira en vivo (src/juntos/sala.ts): verlo sería ver el reparto entero. */
+  html[data-modo-lista="amigo"] #btn-invitar { display: none !important; }
   /* Con el Amigo secreto elegido o sellado (data-modo-lista en <html>, src/ui/turnos.ts), el paso 2 no ofrece juegos: en
      este modo no se juega nada. Quedan la caja del número, Lanzar el sorteo y Mostrar la espera en grande. */
   html[data-modo-lista="amigo"] :is(

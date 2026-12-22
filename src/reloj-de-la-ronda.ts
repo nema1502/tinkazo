@@ -208,6 +208,8 @@ interface Medida {
   comprobado: boolean;
   /** Desde esta llegada (reloj monótono, ms), la hora de la ronda es por lo menos `hora` (segundos). */
   piso: { llegada: number; hora: number } | null;
+  /** La ida y vuelta de esa medida (ms). */
+  idaYVuelta?: number;
 }
 
 let medida: Medida = { desfase: 0, comprobado: false, piso: null };
@@ -216,6 +218,12 @@ let medida: Medida = { desfase: 0, comprobado: false, piso: null };
 export const desfaseDeLaRonda = (): number => medida.desfase;
 /** Si la hora de la ronda se midió con un pedido retenido. */
 export const relojComprobado = (): boolean => medida.comprobado;
+/**
+ * Lo que puede ir atrasada la hora medida, en ms: lo que tarda en volver la respuesta, la mitad de la ida y vuelta. Con un
+ * wifi lento la sala cree que es más temprano, y la hora que les escribe a los celulares (`juntos/sala.ts`) sale corrida.
+ * null sin medida comprobada.
+ */
+export const atrasoDeLaMedida = (): number | null => (medida.comprobado && medida.idaYVuelta !== undefined ? medida.idaYVuelta / 2 : null);
 /** La hora de la ronda según este aparato, en segundos. */
 export function horaDeLaRonda(pared: () => number = () => Date.now() / 1000): number {
   return pared() + medida.desfase;
@@ -243,6 +251,14 @@ export function partirDelDesfase(desfase: number | null): void {
   medida = { ...medida, desfase, comprobado: false };
 }
 
+/**
+ * El aparato durmió o le cambiaron la hora: la medida de antes ya no vale, y si la que sigue no sale (sin internet al
+ * despertar), tampoco vuelve a valer. El piso se queda: nunca pone a nadie delante.
+ */
+export function olvidarLaMedida(): void {
+  medida = { ...medida, comprobado: false };
+}
+
 /** Para las pruebas: el reloj sin medir, y sin anclas pedidas. */
 export function olvidarElReloj(): void {
   medida = { desfase: 0, comprobado: false, piso: null };
@@ -268,7 +284,7 @@ export async function medirElReloj(op: Relojes & { pared?: () => number } = {}):
     if (!p || p.estado !== 200 || !p.firma) break;
     if (p.llegada - p.enviado > ref + RETENIDO_SI_TARDA_MAS_MS) {
       const hora = roundTime(siguiente);
-      medida = { desfase: hora + AVISO_Y_VUELTA_S - enPared, comprobado: true, piso: { llegada: p.llegada, hora } };
+      medida = { desfase: hora + AVISO_Y_VUELTA_S - enPared, comprobado: true, piso: { llegada: p.llegada, hora }, idaYVuelta: ref };
       return { comprobado: true };
     }
   }
