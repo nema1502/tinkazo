@@ -8,8 +8,8 @@ const ES = TEXTOS_DEL_INGRESO.es;
 const EN = TEXTOS_DEL_INGRESO.en;
 const CLAVES = Object.keys(ES) as ClaveDelIngreso[];
 const IDIOMAS = ["es", "en"] as const;
-/** El proveedor se nombra solo donde actúa: la ventana de la otra forma de sellar, antes de abrir la suya (#694). */
-const CON_EL_NOMBRE: readonly ClaveDelIngreso[] = ["inProveedorSeguir", "inProveedorOCelular", "inProveedorOCompu"];
+/** El proveedor se nombra solo donde actúa, antes de abrir la suya: la ventana de la otra forma de sellar (#694) y los dólares de Tu cuenta (#792). */
+const CON_EL_NOMBRE: readonly ClaveDelIngreso[] = ["inProveedorSeguir", "inProveedorOCelular", "inProveedorOCompu", "inDolaresEnTuCuenta"];
 const huecos = (texto: string): string[] => [...texto.matchAll(/\{(\w+)\}/gu)].map((m) => m[1] ?? "").sort();
 
 describe("los textos del ingreso propio", () => {
@@ -86,15 +86,17 @@ describe("cada botón dice lo que hace su toque", () => {
     expect(ES.inTeclaPreparar).not.toMatch(/lista|[Pp]reparar/u);
   });
 
-  it("Tu cuenta, el premio y el pago abren la cuenta de la plata con su propio botón, distinto del de la tecla, y dicen que se elige Google", () => {
+  it("el premio y el pago abren la cuenta de la plata con su propio botón, distinto del de la tecla, y Tu cuenta dice que son los dólares", () => {
+    expect(ES.inAbrirDolares).toBe("Abrir mis dólares con Google");
+    expect(EN.inAbrirDolares).toBe("Open my dollars with Google");
     expect(ES.inAbrirTuCuenta).toBe("Elegir mi cuenta de Google");
     expect(EN.inAbrirTuCuenta).toBe("Choose my Google account");
     expect(ES.inAbrirTuCuenta).not.toBe(ES.inTeclaPreparar);
     expect(ES.inAbrirTuCuenta).not.toBe(ES.inProveedorSeguir);
   });
 
-  it("lo que lee quien entró por primera vez no le promete una cuenta de antes: la misma cuenta se nombra igual en Tu cuenta, el premio y el pago", () => {
-    for (const k of ["inDolaresEnTuCuenta", "inPremioConTuCuenta", "inPagarConTuCuenta", "inCampanaCuenta"] as const) {
+  it("lo que lee quien entró por primera vez no le promete una cuenta de antes: la misma cuenta se nombra igual en el premio y el pago", () => {
+    for (const k of ["inPremioConTuCuenta", "inPagarConTuCuenta", "inCampanaCuenta"] as const) {
       expect(ES[k], k).not.toMatch(/de siempre|siguen/u);
       expect(EN[k], k).not.toMatch(/usual|still/u);
       expect(ES[k], k).toContain("tu cuenta de Google");
@@ -115,7 +117,7 @@ describe("cada botón dice lo que hace su toque", () => {
     expect(EN.inAbrirLaDeAntes).toBe("Choose my usual account");
   });
 
-  it("la ventana de la otra forma de sellar nombra la cuenta con la que se sigue, sin prometer una sola vez", () => {
+  it("lo que abre la cuenta del proveedor la nombra antes, sin prometer una sola vez", () => {
     for (const k of CON_EL_NOMBRE) {
       expect(ES[k], k).toContain("Pollar");
       expect(EN[k], k).toContain("Pollar");

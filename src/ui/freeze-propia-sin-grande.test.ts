@@ -189,6 +189,10 @@ async function preparar(lecturas: Parameters<typeof import("../ingreso/tecla").a
       hechas.push("proveedor");
       h.proveedor();
     },
+    // La ventana de la otra forma de sellar, que nombra a dónde va antes de ir (#792).
+    "ofrecer-otra-forma": () => {
+      hechas.push(tecla.enElMomento() ? "otra forma, con el sello en curso" : "otra forma");
+    },
     "recibir-del-mes": () => void hechas.push("recibir"),
     "abrir-sumar": () => void hechas.push("sumar"),
     "abrir-navegador": () => void hechas.push("navegador"),
@@ -219,12 +223,13 @@ describe("la pantalla completa con el ingreso propio", () => {
     expect(h.fallos).toEqual(["F3"]);
   });
 
-  it("con Sellar de otra forma tampoco: lo que abre es la cuenta del proveedor, no la espera en grande", async () => {
+  it("con Sellar de otra forma tampoco: lo que abre es su ventana, no la espera en grande", async () => {
     await conLaLlaveEnElAparato();
     h.porLaLlave = false;
-    const { f } = await preparar({ quedan: 4 });
+    const { f, hechas } = await preparar({ quedan: 4 });
     await f.freeze({ sinLlave: true } as Parameters<typeof f.freeze>[0]);
-    expect(h.proveedor).toHaveBeenCalledTimes(1);
+    expect(hechas).toEqual(["otra forma"]);
+    expect(h.proveedor).not.toHaveBeenCalled();
     expect(h.pedirGrande).not.toHaveBeenCalled();
   });
 

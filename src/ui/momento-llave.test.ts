@@ -436,6 +436,7 @@ describe("con el ingreso propio y la sesión propia, como en producción", () =>
     tecla.ponerAcciones({
       "abrir-preparar": () => h.guardia?.anotar({ que: "preparar-aparato", detalle: "abrir-preparar" }),
       "abrir-proveedor": () => h.guardia?.anotar({ que: "proveedor", detalle: "abrir-proveedor" }),
+      "ofrecer-otra-forma": () => void h.pantallas.push("Otra forma de sellar"),
     });
   }
 
@@ -463,6 +464,9 @@ describe("con el ingreso propio y la sesión propia, como en producción", () =>
     expect(document.activeElement).toBe(btn);
     expect(btn.getAttribute("aria-describedby")?.split(" ")).toContain("seal-status-motivo");
     await vi.waitFor(() => expect($("cuenta-aviso").textContent).toBe("La lista no se selló. Esta compu ya no puede sellar."));
+    // Sellar de otra forma abre su ventana, que dice a dónde va antes de ir (#792).
+    linea.querySelector("button")?.click();
+    expect(h.pantallas).toEqual(["Otra forma de sellar"]);
     // Se prepara el aparato por la tecla (o por cualquier camino): la línea vieja se va y la tecla vuelve a sellar.
     await conLaCuentaDeEsteAparato();
     const { refreshFreezeLabel } = await import("./freeze");
