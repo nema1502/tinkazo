@@ -81,6 +81,11 @@ describe("cada página que se indexa", () => {
       // El portugués de la portada todavía no tiene su propia dirección, así que no se anuncia (#673, #780).
       ["x-default", url],
     ]);
+    // La vista previa al compartir dice lo mismo que la página, en su idioma.
+    for (const red of ["og", "twitter"]) {
+      expect(meta(html, `${red}:title`), red).toBe(titulo(html));
+      expect(meta(html, `${red}:description`), red).toBe(meta(html, "description"));
+    }
     expect(meta(html, "og:locale")).toBe("es_BO");
     expect(meta(html, "og:locale:alternate")).toBe("en_US");
     expect(meta(html, "og:site_name")).toBe("Tinkazo");
@@ -168,7 +173,11 @@ describe("las dos páginas de aterrizaje nuevas", () => {
 });
 
 describe("los rastreadores reciben el español", () => {
-  it.each(["Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", "Mozilla/5.0 Chrome/120 Safari/537.36 Chrome-Lighthouse"])(
+  it.each(["Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", "Mozilla/5.0 Chrome/120 Safari/537.36 Chrome-Lighthouse",
+    // La prueba en vivo de Search Console y lo que Google pide para sus otros productos.
+    "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 (compatible; Google-InspectionTool/1.0;)",
+    "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 (compatible; GoogleOther)",
+  ])(
     "%s",
     (ua) => {
       expect(esRastreador(ua)).toBe(true);

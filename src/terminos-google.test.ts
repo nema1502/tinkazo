@@ -392,8 +392,7 @@ describe("los Términos: la descripción de la página habla de los nombres de l
     expect(html, "terminos.html no afirma que Tinkazo no puede leer los nombres").not.toMatch(/Tinkazo no los puede leer|Tinkazo cannot read/u);
     for (const etiqueta of ['property="og:description"', 'name="twitter:description"']) {
       const contenido = new RegExp(`<meta ${etiqueta} content="([^"]*)"`, "u").exec(html)?.[1] ?? "";
-      expect(contenido, etiqueta).toContain("the names on their list are not published.");
-      expect(contenido, etiqueta).not.toMatch(/cannot read|can't read/u);
+      expect(contenido, etiqueta).toBe(es);
     }
   });
 });

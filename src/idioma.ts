@@ -69,7 +69,7 @@ const LANG_KEY = "tinkazo.lang";
 
 /** Si quien abre la página es un rastreador de buscador o de vista previa (por el nombre con que se presenta el navegador). */
 export function esRastreador(ua: string = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
-  return /googlebot|bingbot|bingpreview|duckduckbot|slurp|baiduspider|yandex(bot|images)?|applebot|facebookexternalhit|twitterbot|linkedinbot|slackbot|telegrambot|chrome-lighthouse|petalbot|semrushbot|ahrefsbot/i.test(ua);
+  return /google(bot|other|-inspect)|bingbot|bingpreview|duckduckbot|slurp|baiduspider|yandex(bot|images)?|applebot|facebookexternalhit|twitterbot|linkedinbot|slackbot|telegrambot|chrome-lighthouse|petalbot|semrushbot|ahrefsbot/i.test(ua);
 }
 
 /** El idioma del sitio que dice una marca como "pt-BR" o "en", o nada si no es ninguno de los tres. */
@@ -183,8 +183,8 @@ export function pintarMetas(de: Textos, locale: string, alternativa: string): vo
   fijarMeta('meta[property="og:locale:alternate"]', alternativa);
   // Las páginas de sorteo dicen su título y su descripción en el idioma de la
   // página. Las etiquetas og: y twitter: no se tocan: la vista previa al
-  // compartir es una versión corta en los dos idiomas, escrita en el HTML,
-  // porque quien la lee (un chat, un foro) no corre el script.
+  // compartir queda como está escrita en el HTML, en español, porque quien la
+  // lee (un chat, un foro) no corre el script.
   const { titulo, desc } = metasDePagina(de, document.documentElement.dataset);
   if (titulo !== undefined) document.title = titulo;
   if (desc !== undefined) fijarMeta('meta[name="description"]', desc);

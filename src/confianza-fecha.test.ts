@@ -46,8 +46,10 @@ describe("el día de la pregunta de confianza está igual en todos los textos", 
     expect(html).toContain(`<li data-i="tmMore4">${cabeza.es}`);
   });
 
-  it("el mapa del sitio tiene ese día como la última vez que cambiaron los términos", () => {
-    expect(leer("public/sitemap.xml")).toContain(`terminos.html</loc><lastmod>${FECHA_DE_LA_PREGUNTA}</lastmod>`);
+  it("el mapa del sitio no dice que los términos cambiaron antes de ese día", () => {
+    // La fecha del mapa sigue al texto (`scripts/lib/fechas-del-mapa.test.mjs`): puede ser posterior, nunca anterior.
+    const enElMapa = /terminos\.html<\/loc><lastmod>([^<]+)</.exec(leer("public/sitemap.xml"))?.[1] ?? "";
+    expect(enElMapa >= FECHA_DE_LA_PREGUNTA, `${enElMapa} contra ${FECHA_DE_LA_PREGUNTA}`).toBe(true);
   });
 
   it("la vigencia con la compra nombra ese día, con lo mismo que el diccionario", () => {

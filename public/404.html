@@ -29,7 +29,12 @@
     background: var(--magenta); color: #191919; font-weight: 900; font-size: 18px; text-decoration: none;
     border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink);
   }
-  a.ir:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px var(--yellow); }
+  .otras { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 18px; }
+  .otras a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px;
+    color: var(--ink); font-weight: 800; font-size: 16px; text-decoration: none; border: 3px solid var(--ink);
+  }
+  a.ir:focus-visible, .otras a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px var(--yellow); }
 </style>
 </head>
 <body>
@@ -37,9 +42,19 @@
   <svg viewBox="-2 -4 26 30" aria-hidden="true"><g fill="#e93d9c"><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></g></svg>
   <h1>Esta página no existe.</h1>
   <p>Si te pasaron un comprobante, abrí el enlace completo, tal cual te llegó: lo que va después del # es el sorteo.</p>
+  <nav class="otras" aria-label="Otras páginas">
+    <a href="/juegos.html">Juegos</a>
+    <a href="/como-funciona.html">Cómo funciona</a>
+    <a href="/precios.html">Precios</a>
+  </nav>
   <div class="en" lang="en">
     <h2>This page doesn't exist.</h2>
     <p>If someone sent you a receipt, open the full link exactly as it arrived: everything after the # is the draw.</p>
+    <nav class="otras" aria-label="Other pages">
+      <a href="/juegos.html?lang=en">Games</a>
+      <a href="/como-funciona.html?lang=en">How it works</a>
+      <a href="/precios.html?lang=en">Pricing</a>
+    </nav>
   </div>
   <a class="ir" href="/">Ir a Tinkazo / Go to Tinkazo</a>
 </main>

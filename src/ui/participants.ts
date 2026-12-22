@@ -6,7 +6,8 @@ import { enEnsayo, enPractica, enStand, sinGrabar } from "../ensayo-modo";
 import { canonicalList } from "../protocol/canonical";
 import { MAX_WINNERS } from "../protocol/select";
 import { type Dict, T, getLang, onLangChange, t } from "../i18n";
-import { decodeText, dropListHeader, parseTable, quitarNumeracion, textoDeParticipaciones } from "./csv";
+import { textoDelArchivo } from "./archivo-de-lista";
+import { dropListHeader, parseTable, quitarNumeracion, textoDeParticipaciones } from "./csv";
 import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresIguales, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
 import { amigoRepetidoEnElCuadro } from "./turnos";
 import { comasPorJuntar } from "../comas";
@@ -632,7 +633,7 @@ export function bindParticipants(): void {
     if (!file || listaCerrada()) return;
     // Los bytes y no `file.text()`, que lee todo como UTF-8: un CSV de Excel
     // en Windows llegaba con "Mar�a".
-    const text = decodeText(new Uint8Array(await file.arrayBuffer()));
+    const text = await textoDelArchivo(new Uint8Array(await file.arrayBuffer()));
     if (text === null) {
       avisarFalla((L) => L.impNotText(file.name));
       // Nunca el archivo ni su nombre: solo que hubo uno que no supimos leer.
