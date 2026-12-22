@@ -66,6 +66,17 @@ describe("las recetas de la cabecera del guion", () => {
     expect(r.esperar).toBeUndefined();
   });
 
+  it("las cinco pantallas del celular de la campaña usan solo la demostración, nunca una campaña de verdad", () => {
+    const campana = recetas.filter((r) => r.nombre.startsWith("campana-"));
+    expect(campana.map((r) => r.nombre)).toEqual(["campana-1-entrada", "campana-2-adentro", "campana-3-lista", "campana-4-cerrada", "campana-5-ganaste"]);
+    for (const r of campana) {
+      const direccion = new URL(r.ruta, "http://localhost");
+      expect(direccion.pathname, r.nombre).toBe("/participar.html");
+      expect(direccion.searchParams.get("demo"), r.nombre).toBe("campana");
+    }
+    expect(campana.map((r) => new URL(r.ruta, "http://localhost").searchParams.get("estado"))).toEqual([null, "adentro", "lista", "cerrada", "ganaste"]);
+  });
+
   it("ninguna receta desplaza sin haber esperado antes algo de la página", () => {
     for (const r of recetas) {
       const pasos = r.pasos ?? [];
