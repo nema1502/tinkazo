@@ -8,7 +8,7 @@ import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { nombreEnCaja, nivelDeTodos, pideCara, planNombres, type Formas } from "../nombres";
 import { capRecent, conTitulo, enVuelo, juntar, layoutLabels, listaAdentro, listaCaidos, type LabelItem, type ListaGeo, type Rect } from "./pinata-labels";
 import { createPile, shouldSettle, type Pile } from "./pinata-monton";
-import { calendarioDePalos } from "./pinata-plan";
+import { calendarioDePalos, horasDeLaPalabra } from "./pinata-plan";
 import { ASOMA_DESPUES, respuestasPinata } from "./pinata-nino";
 import { exponerNino } from "./nino";
 import { lugarDe } from "./kit/respuestas";
@@ -130,6 +130,9 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   const T_CROWN = T_BREAK + 2.2;
   setGameLength(T_CROWN, WINNER_HOLD);
   const T_PEEK = swings.filter((s) => !s.miss).at(-2)?.at ?? T_BREAK - 1;
+  // La palabra de la sala, «¡DALE, DALE, DALE!», en dos momentos fijos (`horasDeLaPalabra`): con el primer palo, donde antes
+  // el relator cantaba una línea, y otra vez al entrar al último tramo.
+  const [T_DALE = T_HANG + 0.2, T_DALE_FINAL = Infinity] = horasDeLaPalabra(calendario.palos);
 
   const candies: Candy[] = names.map((_, i) => ({ idx: i, inside: true, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0, settled: false, out: 0, drawn: false, seq: -1, settledAt: -9, touch: -1, slide: null }));
   const winC = candies[winnerIdx] as Candy;
@@ -145,7 +148,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   // el que se asoma en el susto es uno de los dos, mitad y mitad. Los otros premios caen sembrados con todos.
   S.decisivoEn(() => tAll, momentoDecisivo(T_BREAK - 0.3));
   let lastCreak = -9, creaks = 0, fallNote = 0, landed = false;
-  let theta = 0.34, omega = 0, peekSaid = false, lastSaid2 = false, crowned = false, brokeDone = false, rivalDropped = false;
+  let theta = 0.34, omega = 0, peekSaid = false, lastSaid2 = false, crowned = false, brokeDone = false, rivalDropped = false, daleFinal = false;
   const inside = (): Candy[] => candies.filter((c) => c.inside);
   /** Cuándo pegó el último palo y dónde, para la estrella y los papelitos. */
   const blows: { at: number; x: number; y: number; seed: number }[] = [];
@@ -417,7 +420,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
         for (let i = 0; i < 6; i++) setTimeout(() => beep(note(10 + (i % 3)), 0.04, "square", 0.025), 200 + i * 90);
       }],
       [2.3, () => [9, 12].forEach((d, i) => setTimeout(() => beep(note(d), 0.1, "sine", 0.035), i * 120))],
-      [T_HANG + 0.2, () => S.say(t("cPinSong"), 0.35)],
+      [T_DALE, () => S.palabra.decir(t("cPinDale"), tAll, 0.35)],
     ];
     for (let i = saidUpTo + 1; i < cues.length; i++) {
       const cue = cues[i] as [number, () => void];
@@ -482,6 +485,10 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
         lastOutSaid = tAll;
         S.say(t("cPinCrack"), 0.7);
       }
+    }
+    if (!daleFinal && tAll >= T_DALE_FINAL) {
+      daleFinal = true;
+      S.palabra.decir(t("cPinDale"), tAll, 0.6);
     }
     if (story.arc === "susto" && !peekSaid && tAll >= T_PEEK + 0.35) {
       peekSaid = true;
@@ -1365,7 +1372,9 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     const kidRect = { x: Math.min(k0.x, k1.x), y: Math.min(k0.y, k1.y), w: Math.abs(k1.x - k0.x), h: Math.abs(k1.y - k0.y) };
     const counterRect = { x: 22 * k, y: S.top() + 10 * k, w: Math.max(counter.width + medidasContador(k).aire, reservaDeMarcas(n, k, g.w).ancho) + 5 * k, h: medidasContador(k).alto + 5 * k + marcasH };
     // La lista de los caídos tampoco se tapa: los nombres en vuelo buscan otro lugar.
-    for (const o of layoutLabels(items, bounds, blocked, [counterRect, kidRect, ...listasVistas])) {
+    // La palabra de la sala tampoco, mientras se ve: quien cae ya está en la lista, y un nombre encima dejaba los dos sin leer.
+    const palabra = S.palabra.caja();
+    for (const o of layoutLabels(items, bounds, blocked, [counterRect, kidRect, ...listasVistas, ...(palabra ? [palabra] : [])])) {
       if (o.id === -100000) {
         moreBadge.visible = true;
         moreBadge.position.set(o.x, o.y);
@@ -1471,6 +1480,26 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     v3.frame(e);
   }
 
+  /** Lo que la palabra de la sala no tapa, en píxeles de la pantalla: la piñata con sus picos, el chico con su palo, las listas y el contador. */
+  function cajasDeLaPalabra(): { x: number; y: number; w: number; h: number }[] {
+    const g = G();
+    const p = pinPos();
+    const z = cam.toScreen(1, 0, g.w, g.h).x - cam.toScreen(0, 0, g.w, g.h).x;
+    const enPantalla = (x: number, y: number, w: number, h: number): { x: number; y: number; w: number; h: number } => {
+      const s = cam.toScreen(x, y, g.w, g.h);
+      return { x: s.x, y: s.y, w: w * z, h: h * z };
+    };
+    const r = g.R * 1.9;
+    const chico = 175 * g.ks;
+    const cb = counterRoot.getBounds();
+    return [
+      enPantalla(p.x - r, p.y - r, 2 * r, 2 * r),
+      enPantalla(kidX - chico * 0.55, g.ky - chico, chico * 1.4, chico),
+      ...listasVistas,
+      { x: cb.x, y: cb.y, w: cb.width, h: cb.height },
+    ];
+  }
+
   S.run((dt, now) => {
     tAll += dt;
     phase = tAll < T_HANG ? "hang" : tAll < T_BREAK ? "hits" : tAll < T_CROWN ? "break" : "crown";
@@ -1494,6 +1523,13 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     cam.apply(S.scene, S.sw(), S.sh(), now);
     draw(now);
     frame3D();
+    // La palabra de la sala, con la escena ya puesta: nunca tapa la piñata, al chico, las listas ni el contador.
+    // Las dos veces en el mismo lugar, donde entra grande: en un celular parado, en el piso, debajo de la piñata (arriba están el
+    // contador, la lista y los nombres que caen); en una pantalla ancha, a la derecha, debajo de la lista de los que cayeron.
+    const libre = S.sh() - S.bottom() - S.top();
+    const centro = S.portrait() ? { x: S.sw() / 2, y: S.top() + libre * 0.85 } : { x: S.sw() * 0.855, y: S.top() + libre * 0.72 };
+    if (S.palabra.viva(tAll)) S.palabra.cuadro(tAll, cajasDeLaPalabra(), centro);
+    else S.palabra.cuadro(tAll);
     if (tHold >= WINNER_HOLD) {
       phase = "dead";
       S.cleanup();

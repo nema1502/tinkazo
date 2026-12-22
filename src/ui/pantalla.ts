@@ -3,8 +3,8 @@ import { LEGIBLE } from "../games/pixi/letra";
 import { T, getLang, t } from "../i18n";
 import { modesVisible } from "../modos/bandera";
 import { isTurnOrder, turnOrder } from "../modos/turnos";
-import { nombreDePersona, seCuentaPorPersona } from "../participaciones";
-import { etiquetaDe } from "../equipos/etiquetas";
+import { contar as contarPersonas, nombreDePersona, seCuentaPorPersona } from "../participaciones";
+import { esListaDeEquipos, etiquetaDe } from "../equipos/etiquetas";
 import { app, avatar, currentPace, type Frozen } from "../state";
 import { sinGrabar } from "../ensayo-modo";
 import { acortar, acortarEspectador, enlaceParaElQr, type Corto } from "../enlace-corto";
@@ -97,6 +97,9 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   const orden = turnOrder(frozen.names, ganadores);
   // Un sorteo que se siguió sin sello no promete lo que no se puede comprobar: ni "comprobalo vos" ni "nadie eligió".
   const sinSello = sinSelloAhora(frozen);
+  // Entre cuántos salió, en una línea chica debajo de los nombres: la misma cuenta y la misma palabra que la foto
+  // (`compartir.ts`): personas, equipos o participaciones. Un orden de turnos no la lleva, como tampoco la lleva su foto.
+  const entre = turnos ? "" : entreCuantos(frozen.names, ganadores.map((i) => frozen.names[i] ?? ""));
 
   // Lo que sigue, con los mismos botones de la página y su texto: Siguiente premio, o Compartir con Otro premio al lado.
   const aLaVista = (el: HTMLElement | null | undefined): HTMLElement | null => (el && el.offsetParent !== null ? el : null);
@@ -160,6 +163,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
             );
           })
           .join("")) +
+    (entre ? `<p class="pantalla-entre">${esc(entre)}</p>` : "") +
     `</div>` +
     qrDeComprobar(faltan, sinSello) +
     `</div>` +
@@ -478,6 +482,26 @@ function seguirLaGrabacion(back: HTMLElement, ajustar: () => void): { soltar: ()
   const mira = new MutationObserver(pintar);
   mira.observe(grab, { attributes: true, attributeFilter: ["data-grabacion", "data-reintento", "style"], childList: true, characterData: true, subtree: true });
   return { soltar: () => mira.disconnect(), enDuda };
+}
+
+/**
+ * «Salió entre 18 personas»: la línea de la foto del sorteo (`fotoDeSorteo`, en `compartir.ts`), con la misma regla.
+ * Con varias participaciones por persona dice las dos cuentas; con una lista de equipos, equipos. `nombres` es la lista
+ * sellada entera y `salieron`, las líneas de quienes ya salieron (con varias participaciones, una persona cuenta una vez).
+ */
+export function entreCuantos(nombres: readonly string[], salieron: readonly string[]): string {
+  const porPersona = seCuentaPorPersona(nombres, modesVisible());
+  const { personas } = contarPersonas(nombres, porPersona);
+  const total = nombres.length;
+  const part = personas !== total;
+  const quienes = part ? new Set(salieron.map(nombreDePersona)).size : salieron.length;
+  const varios = quienes > 1;
+  const equipos = !part && esListaDeEquipos(nombres);
+  const clave = varios
+    ? part ? "fotoEntreVariosPart" : equipos ? "fotoEntreVariosEquipos" : "fotoEntreVarios"
+    : part ? "fotoEntreUnoPart" : equipos ? "fotoEntreUnoEquipos" : "fotoEntreUno";
+  const datos: Record<string, number> = { n: total, k: personas };
+  return t(clave).replace(/\{(\w+)\}/g, (marca, k: string) => (k in datos ? String(datos[k]) : marca));
 }
 
 /**

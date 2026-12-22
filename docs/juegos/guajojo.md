@@ -57,13 +57,15 @@ La meta de `audit-identidad` es 8 de 8, 17 de 18 y 27 de 30.
 
 ## La ficha del niño
 
-- **Ir adelante es:** seguir de pie en el sendero. El contador baja a medida que la gente se sienta y llega a 1 con el golpe.
+- **Ir adelante es:** seguir de pie en el sendero. El contador baja a medida que la gente se sienta; cuando calla el ave por última vez, con dos de pie, se apaga (`marcadorApagado`), y vuelve con el golpe, en 1. Antes el crac de la rival lo pasaba a 1 unos tres segundos antes del cartel, y el cartel solo confirmaba.
 - **Hacia dónde:** arriba, hacia el palo. Un solo sentido de principio a fin: el grupo se achica al acercarse al horizonte.
 - **Lo que falta se ve con:** el palo (la meta, en todo cuadro), la distancia a la que están los que quedan y la hinchada que crece a los costados.
 - **El contador:** el del kit, arriba a la izquierda, «QUEDAN n DE N», con una fila de marcas debajo (una por persona: encendidas las que siguen).
 - **Cada hecho, con su tipo y su pose:** «se sienta» (`salio`: el cuerpo se agacha en 0,28 s, con la ramita que se parte y las chispas), «aguanta» (`casi`: en un pie, con los brazos en vilo) y «gana» (`gano`: los brazos arriba junto al palo).
 - **Cómo sale quien sale:** se sienta donde pasó y su nombre crece un segundo ahí mismo; después se desliza a la hinchada. Sin X roja y con el tono suave de siempre (`sonido.salida()`).
-- **El relator:** seis palabras o menos, un nombre y ningún número («¡Crac! Te escuchó, Ana»).
+- **El relator:** seis palabras o menos, un nombre y ningún número («¡Crac! Te escuchó, Ana»). El último canto dice «¡Quedan los dos últimos!»: es verdad desde el crac de antes.
+- **La palabra de la sala:** cada vez que calla el ave, también en el último silencio, **¡QUIETOS!** sale grande en la escena, al lado del palo, con los ojos, y no en la caja del relator ([juegos.md](../juegos.md#la-palabra-de-la-sala)). No tapa el palo ni a nadie de los que siguen de pie. No le pide a la sala que se mueva: nada de lo que haga la sala cambia el juego.
+- **El golpe:** la coronación de la carrera. El cartel entra con el golpe y no un instante después (`cartelConGolpe`), y la caja del relator queda vacía desde que la ganadora llega al palo (`sinAnuncio`): el nombre ya no sale tres veces en el mismo cuadro. Los lectores de pantalla oyen quién gana igual. El silencio sin latidos espera la sesión de escucha.
 
 ## Cámara, sonido y letra
 

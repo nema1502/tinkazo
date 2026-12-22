@@ -134,8 +134,11 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     const callaAlCoronar = !!plan.alCoronar?.sinAnuncio && ganadores.length === 1;
     let callado = false;
     const ejecutor: EjecutorGuion<Kit> = {
-      decir: (texto, calor, grito) => {
-        if (!callado) S.say(texto, calor, grito);
+      decir: (texto, calor, grito, palabra) => {
+        if (callado) return;
+        // La palabra de la sala va grande en la escena, en lugar de la línea del relator (`PixiStage.palabra`).
+        if (palabra && S.palabra) S.palabra.decir(texto, t, calor);
+        else S.say(texto, calor, grito);
       },
       hacer: (fn) => fn(k),
     };
@@ -196,6 +199,11 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
       S.cam.update(dt);
       S.cam.apply(S.scene, S.sw(), S.sh(), ahora);
       def.cuadro(k, plan, escena as E, t);
+      // La palabra de la sala, con la escena ya puesta en este cuadro: lo que no puede tapar lo dice el juego.
+      if (S.palabra) {
+        const lugar = S.palabra.viva(t) ? def.palabra?.(k, plan, escena as E, t) : undefined;
+        S.palabra.cuadro(t, lugar?.duras ?? [], lugar?.centro, t >= (plan.marcadorApagado ?? Infinity) + 0.3);
+      }
       marcadorUI.pintar(coronado ? 1 : Math.max(1, Math.round(plan.marcador(t))));
       marcadorUI.ocultar(coronado && !!plan.alCoronar?.sinMarcador && S.portrait());
       // Si el juego lo pide, el contador se apaga en 0,3 s desde `marcadorApagado` y se prende con el golpe, en 1, también en 0,3 s.

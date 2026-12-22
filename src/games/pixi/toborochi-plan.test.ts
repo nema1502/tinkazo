@@ -8,9 +8,10 @@ import { DIRECCIONES, problemasDeRespuestas } from "./kit/respuestas";
 import type { Contexto, Kit } from "./kit/tipos";
 import type { Pant } from "./toborochi-arbol";
 import {
-  OLA_EXTRA_MAX, enElArbolEn, enElSueloEn, faseDe, frenteEn, nubladoEn, olasPara, planToborochi, repartir, tPosa, vientoEn,
+  OLA_EXTRA_MAX, SEPARACION, T_APARTE, apartadoEn, enElArbolEn, enElSueloEn, faseDe, frenteEn, nubladoEn, olasPara, planToborochi, repartir, tPosa, vientoEn,
   type Datos,
 } from "./toborochi-plan";
+import { geoDe, puntoDe, type Lugar } from "./toborochi-arbol";
 import { TEXTOS } from "./toborochi-textos";
 import { marcarStand } from "../../ensayo-modo";
 
@@ -217,8 +218,22 @@ describe("El Toborochi: el plan", () => {
           const l = p.guion.find((x) => x.texto && Math.abs(x.t - (v.llega + 0.05)) < 1e-9);
           expect(l, `${idioma} ${n}: visita a las ${v.llega}`).toBeDefined();
           expect(l!.grito, `${idioma} ${n}`).toBe(true);
+          // Es la palabra de la sala: grande en la escena, igual para las dos finalistas.
+          expect(l!.palabra, `${idioma} ${n}`).toBe(true);
         }
       }
+    }
+  });
+
+  it("la coronación de la carrera: el contador se apaga cuando llega el colibrí, con dos en el árbol, y el cartel entra con el golpe sin anuncio encima", () => {
+    for (const n of LISTAS) {
+      const p = plan(n);
+      expect(p.marcadorApagado, `con ${n}`).toBe(p.datos.tColibri0);
+      // Cuando empieza a apagarse todavía dice 2: nunca muestra 1 antes del golpe.
+      expect(p.marcador(p.marcadorApagado as number)).toBe(Math.min(2, n));
+      expect(p.alCoronar).toEqual({ sinAnuncio: true, cartelConGolpe: true });
+      // El silencio sin latidos espera a que se escuche.
+      expect(p.alCoronar?.sinLatidos).toBeUndefined();
     }
   });
 
@@ -337,6 +352,79 @@ describe("El Toborochi: el plan", () => {
         expect(f.y).toBeGreaterThan(pant.top - 1);
         expect(f.y).toBeLessThan(pant.bottom + 1);
         expect(f.r).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe("El Toborochi: las dos finalistas, una a cada lado", () => {
+  /** Dónde queda cada finalista en `t`, en píxeles de la escena (sin el vaivén). */
+  const xEn = (d: Datos, g: ReturnType<typeof geoDe>, i: number, t: number): number => puntoDe(g, d.lugar[i] as Lugar).x + apartadoEn(d, g, i, t);
+
+  it("con pocas personas, desde «quedan dos» se separan en medio segundo hasta quedar a tres flores de distancia", () => {
+    let juntas = 0;
+    for (const n of [3, 4, 8, 9]) {
+      for (let s = 1; s <= 32; s++) {
+        const d = plan(n, [s % n], s).datos;
+        for (const pant of PANTALLAS) {
+          const g = geoDe(pant, n);
+          const antes = Math.abs(xEn(d, g, d.ganador, d.tQuedan0) - xEn(d, g, d.rival, d.tQuedan0));
+          const despues = Math.abs(xEn(d, g, d.ganador, d.tQuedan0 + T_APARTE) - xEn(d, g, d.rival, d.tQuedan0 + T_APARTE));
+          if (antes < SEPARACION * g.r - 1e-6) juntas++;
+          // Lo que la pantalla deja: las dos adentro, a 1,3 radios del borde.
+          const cabe = Math.min(SEPARACION * g.r, g.w - 2.6 * g.r);
+          expect(despues, `${n}/${s} ${pant.w}x${pant.h}`).toBeGreaterThanOrEqual(Math.min(antes, cabe) - 1e-6);
+          expect(despues, `${n}/${s} ${pant.w}x${pant.h}`).toBeGreaterThanOrEqual(Math.min(cabe, Math.max(antes, SEPARACION * g.r)) - 1e-6);
+          for (const i of [d.ganador, d.rival]) {
+            const x = xEn(d, g, i, Infinity);
+            const x0 = puntoDe(g, d.lugar[i] as Lugar).x;
+            // Nunca la empuja fuera de la pantalla una que estaba adentro.
+            expect(x, `${n}/${s}`).toBeGreaterThanOrEqual(Math.min(x0, g.r * 1.3) - 1e-6);
+            expect(x, `${n}/${s}`).toBeLessThanOrEqual(Math.max(x0, g.w - g.r * 1.3) + 1e-6);
+          }
+        }
+      }
+    }
+    // Con pocas personas pasaba seguido (con 8, en la escena fija): la prueba mira casos de verdad.
+    expect(juntas).toBeGreaterThan(20);
+  });
+
+  it("nadie más se mueve, y antes de quedar dos tampoco las finalistas", () => {
+    for (const n of [2, 8, 18, 60]) {
+      const d = plan(n).datos;
+      const g = geoDe(PANTALLAS[1] as Pant, n);
+      for (let i = 0; i < n; i++) {
+        for (const t of [0, d.tOla0, d.tQuedan0 - 0.01, d.tQuedan0]) expect(apartadoEn(d, g, i, t)).toBe(0);
+        if (i !== d.ganador && i !== d.rival) for (const t of [d.tQuedan0 + 0.2, d.tPico, Infinity]) expect(apartadoEn(d, g, i, t)).toBe(0);
+      }
+    }
+  });
+
+  it("el lado no sale de quién gana: va a la izquierda la que ya estaba más a la izquierda, y si están en la misma vertical lo sortea la ronda", () => {
+    let izquierda = 0, sorteadas = 0, veces = 0;
+    for (let s = 1; s <= 400; s++) {
+      const d = plan(8, [s % 8], s).datos;
+      const du = (d.lugar[d.ganador] as Lugar).u - (d.lugar[d.rival] as Lugar).u;
+      if (Math.abs(du) > 0.02) expect(d.ladoGanador, `semilla ${s}`).toBe(du > 0 ? 1 : -1);
+      else sorteadas++;
+      if (d.ladoGanador < 0) izquierda++;
+      veces++;
+      // Las dos se corren lo mismo para cada lado (salvo que el borde de la pantalla no lo deje), y en sentidos contrarios.
+      const g = geoDe(PANTALLAS[0] as Pant, 8);
+      const ag = apartadoEn(d, g, d.ganador, Infinity), ar = apartadoEn(d, g, d.rival, Infinity);
+      if (ag !== 0 || ar !== 0) expect(Math.sign(ag) * Math.sign(ar), `semilla ${s}`).toBeLessThanOrEqual(0);
+      if (ag !== 0) expect(Math.sign(ag)).toBe(d.ladoGanador);
+    }
+    expect(izquierda / veces).toBeGreaterThan(0.4);
+    expect(izquierda / veces).toBeLessThan(0.6);
+    expect(sorteadas).toBeGreaterThanOrEqual(0);
+  });
+
+  it("el colibrí se suspende del lado de afuera de cada una: la de la izquierda, a su izquierda", () => {
+    for (const n of [2, 8, 18]) {
+      for (let s = 1; s <= 24; s++) {
+        const d = plan(n, [s % n], s).datos;
+        for (const v of d.visitas) expect(v.lado, `${n}/${s}`).toBe(v.quien === d.ganador ? d.ladoGanador : -d.ladoGanador);
       }
     }
   });

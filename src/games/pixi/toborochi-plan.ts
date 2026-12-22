@@ -4,7 +4,7 @@ import { planoEntero, planoSobre } from "./kit/director";
 import { PRIORIDAD } from "./kit/guion";
 import { nombresDelJuego } from "../nombres";
 import type { Arc, Caja, Contexto, Kit, LineaGuion, Momentos, Plan, Respuestas } from "./kit/tipos";
-import { cajaDeFlor, cajaDelArbol, disposicion, geoDe, type Disposicion, type Lugar } from "./toborochi-arbol";
+import { cajaDeFlor, cajaDelArbol, disposicion, geoDe, puntoDe, type Disposicion, type Geo, type Lugar } from "./toborochi-arbol";
 
 /**
  * El Toborochi: el plan, puro.
@@ -53,6 +53,10 @@ export const T_SILENCIO = 0.4;
 /** Dentro de una ráfaga: cuándo termina de nublarse y llega la ola, y cuánto tarda en cruzar la copa. */
 export const OLA_LLEGA = 0.9;
 export const OLA_CRUZA = 1.4;
+/** Desde «quedan dos», las dos finalistas quedan por lo menos a esta distancia, de centro a centro, en radios de flor. */
+export const SEPARACION = 3;
+/** Lo que tardan en separarse, en segundos de juego. */
+export const T_APARTE = 0.5;
 
 /** Cuántas ráfagas hay con `n` personas: 1 con 2, 2 hasta 7, 3 hasta 18, 4 hasta 42, 5 hasta 102 y 6 con más. */
 export const olasPara = (n: number): number => (n <= 2 ? 1 : n <= 7 ? 2 : n <= 18 ? 3 : n <= 42 ? 4 : n <= 102 ? 5 : 6);
@@ -155,6 +159,11 @@ export interface Datos {
   visitas: Visita[];
   /** Cuando el colibrí deja a la ganadora y mete el pico: el golpe de la cámara cae poco después. */
   tPico: number;
+  /**
+   * De qué lado queda la ganadora respecto de la rival desde «quedan dos» (-1 a la izquierda, 1 a la derecha): el de su
+   * lugar en el árbol o, si las dos están casi en la misma vertical, el que sortea la ronda. Nunca sale de quién gana.
+   */
+  ladoGanador: 1 | -1;
   /** La hora en que calla el zumbido antes de posarse. */
   tCalla: number;
   /** El colibrí lejano de la primera calma. */
@@ -370,6 +379,13 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     }
   }
 
+  /* ------------------------------------------- las dos finalistas, una a cada lado */
+  // Con pocas personas las dos podían quedar una encima de la otra, y el colibrí visitaba sin que se viera a cuál. Desde
+  // «quedan dos» se separan (`apartadoEn`): la de la izquierda es la que ya estaba más a la izquierda en el árbol y, si están
+  // casi en la misma vertical, la que dice la ronda. Así el lado nunca depende de quién gana.
+  const du = (lugar[ganador] as Lugar).u - (lugar[rival] as Lugar).u;
+  const ladoGanador: 1 | -1 = ganador === rival ? 1 : Math.abs(du) > 0.02 ? (du > 0 ? 1 : -1) : azar("lado") < 0.5 ? -1 : 1;
+
   /* --------------------------------------------------------- el colibrí */
   const rv = rnd("colibri");
   // Dos a cuatro visitas, alternando entre las dos; la última es la ganadora. La primera visitada gana la mitad de las veces.
@@ -378,8 +394,8 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
   const otra = (q: number): number => (q === ganador ? rival : ganador);
   const secuencia: number[] = [];
   for (let m = L - 1, q = ganador; m >= 0; m--, q = otra(q)) secuencia.unshift(q);
-  const xDe = (q: number): number => (lugar[q] as Lugar).u;
-  const ladoDe = (q: number): 1 | -1 => (xDe(q) >= xDe(otra(q)) ? 1 : -1);
+  // El colibrí se suspende del lado de afuera de cada una: la de la izquierda, a su izquierda.
+  const ladoDe = (q: number): 1 | -1 => (q === ganador ? ladoGanador : ladoGanador > 0 ? -1 : 1);
   const visitas: Visita[] = [];
   let tv = tColibri0 + T_ENTRADA;
   secuencia.forEach((q, m) => {
@@ -405,7 +421,7 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
 
   const datos: Datos = {
     n, ganador, rival, premios, rivalGana: ctx.ganadores.slice(1).includes(rival), arco, sinNombres, dis, lugar, olas, calmas, tCae, causa, durCaida, vuelo, hilos, engancha, tTandas,
-    tOla0, tQuedan0, tColibri0, visitas, tPico, tCalla, lejos,
+    tOla0, tQuedan0, tColibri0, visitas, tPico, ladoGanador, tCalla, lejos,
   };
 
   /* --------------------------------------------------------------- el relator */
@@ -468,8 +484,9 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     guion.push({ t: v.llega, hacer: (k) => k.sonido.zumbido(T_HOVER, 0.6) });
     if (!ultima) guion.push({ t: v.sale, hacer: (k) => k.sonido.zumbido(T_TRASIEGO, 0.3) });
     const texto = sinNombres ? () => ctx.txt(m % 2 === 0 ? "visitaSin" : "visitaOtra") : () => ctx.txt("visita", corto(v.quien));
-    // El rito de decir un nombre es la palabra grande de la sala: cada visita del colibrí va en mayúsculas, la de la ganadora igual que las demás.
-    guion.push({ t: v.llega + 0.05, texto, calor: 0.75 + 0.05 * m, prioridad: PRIORIDAD.importante, grito: true, hecho: { tipo: "casi", quien: v.quien }, hacer: (k) => k.sonido.una(`tsip:${m}`, () => k.sonido.tono(18, "evento", { dur: 0.06, vol: 0.04 })) });
+    // El rito de decir un nombre es la palabra de la sala: cada visita del colibrí va grande en la escena y en mayúsculas,
+    // la de la ganadora igual que las demás, y la caja del relator calla mientras tanto.
+    guion.push({ t: v.llega + 0.05, texto, calor: 0.75 + 0.05 * m, prioridad: PRIORIDAD.importante, grito: true, palabra: true, hecho: { tipo: "casi", quien: v.quien }, hacer: (k) => k.sonido.una(`tsip:${m}`, () => k.sonido.tono(18, "evento", { dur: 0.06, vol: 0.04 })) });
   });
   // La sala nunca espera más de tres segundos sin un sonido: un toque suave cada segundo y medio, también con el viento (que no son osciladores).
   for (let x = 0.9, j = 0; x < tPico - 0.3; x += 1.5, j++) guion.push({ t: x, hacer: (k) => k.sonido.tono(7 + (j % 4), "evento", { dur: 0.08, vol: 0.05 }) });
@@ -511,14 +528,15 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     tension: {
       desde: tQuedan0,
       // Mientras el colibrí decide, las dos; con el pico adentro, ya es de la ganadora y la cámara se le va encima.
-      toma: planoSobre((k, t) => (t < tPico || datos.rivalGana ? finalistas : [ganador]).map((q) => cajaDeFlor(geo(k), lugar[q] as Lugar, 2.6)), { margen: 8, zoomMax: 1.9 }),
+      // Las encuadra donde quedan ya separadas (`apartadoEn`): mientras se separan entran solas al cuadro, sin que la cámara las persiga.
+      toma: planoSobre((k, t) => (t < tPico || datos.rivalGana ? finalistas : [ganador]).map((q) => cajaDeFinalista(datos, geo(k), q, Infinity, 2.6)), { margen: 8, zoomMax: 1.9 }),
     },
     // La ganadora, entera, debajo del cartel.
     foco: (k) => {
       const g = geo(k);
       const p = k.pantalla();
       const c = (lugar[ganador] as Lugar);
-      const q = k.cam.toScreen(g.cx + c.u * (g.copa.ancho / 2), g.copa.base - c.v * g.copa.alto, p.w, p.h);
+      const q = k.cam.toScreen(g.cx + c.u * (g.copa.ancho / 2) + apartadoEn(datos, g, ganador, Infinity), g.copa.base - c.v * g.copa.alto, p.w, p.h);
       const z = Math.max(0.3, k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x);
       return { x: q.x, y: q.y, r: g.r * 1.7 * z };
     },
@@ -530,6 +548,12 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     arco,
     sentido: "arriba",
     marcador,
+    // El contador no adelanta el final: se apaga cuando llega el colibrí, con dos en el árbol, y vuelve con el golpe, en 1.
+    // Si no, marcaba 1 desde que el colibrí mete el pico hasta el cartel.
+    marcadorApagado: tColibri0,
+    // La coronación de la carrera: el cartel dice quién gana y entra con el golpe, y el relator no repite el nombre encima.
+    // El silencio sin latidos espera a que se escuche.
+    alCoronar: { sinAnuncio: true, cartelConGolpe: true },
     respuestas,
     momentos,
     guion,
@@ -637,6 +661,52 @@ export function enElArbolEn(d: Datos, t: number): number[] {
 
 /** La hora en que la flor `i` llega al suelo, o infinito si no cae. */
 export const tPosa = (d: Datos, i: number): number => (d.tCae[i] as number) + (d.durCaida[i] as number);
+
+/** Lo que hace falta del plan para separar a las dos finalistas. */
+export interface Finalistas {
+  ganador: number;
+  rival: number;
+  lugar: readonly Lugar[];
+  tQuedan0: number;
+  ladoGanador: 1 | -1;
+}
+
+/**
+ * Cuánto se corre de costado la flor `i` en `t`, en píxeles de la escena. Desde «quedan dos», si las dos finalistas están a
+ * menos de `SEPARACION` radios de flor, se separan una a cada lado en `T_APARTE` segundos, las dos lo mismo; ya separadas,
+ * no se mueven. Sin salirse de la pantalla: lo que una no puede correrse, se lo corre la otra. Las demás flores, nada.
+ */
+export function apartadoEn(d: Finalistas, g: Geo, i: number, t: number): number {
+  if ((i !== d.ganador && i !== d.rival) || d.ganador === d.rival || !(t > d.tQuedan0)) return 0;
+  const xg = puntoDe(g, d.lugar[d.ganador] as Lugar).x, xr = puntoDe(g, d.lugar[d.rival] as Lugar).x;
+  const izq = d.ladoGanador < 0 ? xg : xr, der = d.ladoGanador < 0 ? xr : xg;
+  // La distancia que se busca: la de la regla, o lo que la pantalla deja entre sus márgenes; nunca menos de la que ya tienen.
+  const minX = g.r * 1.3, maxX = g.w - g.r * 1.3;
+  const D = Math.max(der - izq, Math.min(SEPARACION * g.r, maxX - minX));
+  if (D <= der - izq + 1e-9) return 0;
+  // Las dos se corren lo mismo desde su medio; si una se saldría del margen, la otra se corre lo que le falta.
+  let L = (izq + der) / 2 - D / 2, R = L + D;
+  if (L < minX) {
+    R += minX - L;
+    L = minX;
+  }
+  if (R > maxX) {
+    L -= R - maxX;
+    R = maxX;
+  }
+  // Cada una se corre hacia su lado, nunca hacia la otra.
+  L = Math.min(L, izq);
+  R = Math.max(R, der);
+  const u = suave((t - d.tQuedan0) / T_APARTE);
+  const esIzq = (i === d.ganador) === d.ladoGanador < 0;
+  return (esIzq ? L - izq : R - der) * u;
+}
+
+/** La caja de una finalista para encuadrarla, ya separada de la otra (`apartadoEn`). */
+export function cajaDeFinalista(d: Finalistas, g: Geo, i: number, t: number, margen = 1.5): Caja {
+  const c = cajaDeFlor(g, d.lugar[i] as Lugar, margen);
+  return { ...c, x: c.x + apartadoEn(d, g, i, t) };
+}
 
 /** Quién cayó y ya está en el suelo en `t`, en el orden en que llegó. */
 export function enElSueloEn(d: Datos, t: number): number[] {

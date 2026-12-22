@@ -544,7 +544,7 @@ describe("una campaña de personas: el resultado", () => {
 
   it("quien no ganó ve que salió otra persona, con la forma de siempre", async () => {
     const { mundo } = await montarPersona(sorteada(false), adentro());
-    expect(texto(mundo, "#cmp-estado h1")).toBe("Esta vez salió otra persona");
+    expect(texto(mundo, "#cmp-estado h1")).toBe("Salió otra persona.");
     expect(texto(mundo, "#cmp-estado .cmp-apoyo")).toBe("Gracias por participar.");
   });
 
@@ -788,7 +788,7 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     expect(avisoDeOlvido(mundo)).toBe(TEXTOS_CAMPANA.es.cpOlvidarAviso);
   });
 
-  it("después del cierre ninguna pantalla lo ofrece: ni la lista cerrada, ni Ganaste, ni Esta vez salió otra persona", async () => {
+  it("después del cierre ninguna pantalla lo ofrece: ni la lista cerrada, ni Ganaste, ni Salió otra persona", async () => {
     // La sala no deja entrar de nuevo con la lista cerrada: quien olvidara su celular perdería su código para siempre.
     const cerrada = await montarPersona({ sala: SALA, yo: async () => propio("cerrada"), publico: async () => ({ ...publico(), fase: "cerrada" }) }, anotada());
     expect(texto(cerrada.mundo, "#cmp-adentro h1")).toBe("Ya estabas en la lista");
@@ -806,7 +806,7 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
         yo: async () => ({ ...propio("sorteada"), gano }),
         resultado: async () => ({ ganadoras: [LINEA], comprobante: "/verificar.html?demo=1" }),
       }, memoria);
-      expect(texto(mundo, "#cmp-estado h1")).toBe(gano ? "Ganaste" : "Esta vez salió otra persona");
+      expect(texto(mundo, "#cmp-estado h1")).toBe(gano ? "Ganaste" : "Salió otra persona.");
       expect(olvidar(mundo)).toBeNull();
     }
   });
@@ -913,7 +913,7 @@ describe("una campaña de personas: quien abre el enlace sin recuerdo en este na
   it("si la lista de elegidas no llega, quien no ganó ve que salió otra persona y nunca queda en Cargando", async () => {
     const yo = async () => ({ ...propio("sorteada"), gano: false });
     const { mundo } = await montarPersona(despues("sorteada", { llaveGuardada: () => true, yo, resultado: async () => null }));
-    expect(texto(mundo, "#cmp-estado h1")).toBe("Esta vez salió otra persona");
+    expect(texto(mundo, "#cmp-estado h1")).toBe("Salió otra persona.");
   });
 
   it("si la lista de elegidas no llega y la sala no sabe de quién es la llave, dice que el sorteo ya se hizo", async () => {
