@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { PASO_S, finalSoltado, pasoIntermedio, pedirHorario, ponerseAlDiaAlVolver, relojDelShow, soltarElFinal, tomarHorario } from "./en-hora";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PASO_S, anotarCierre, cerrarElShow, finalSoltado, pasoIntermedio, pedirHorario, ponerElHorario, ponerseAlDiaAlVolver, relojDelShow, soltarElFinal, tomarHorario } from "./en-hora";
 
 /**
  * El reloj del show con horario (`en-hora.ts`): el juego de la sala y el del celular siguen la hora fija que les dio el
@@ -68,6 +68,17 @@ describe("el reloj del show con horario", () => {
     expect(r.estado.reanclado).toBe(true);
     r.cuadro(2_500, j.paso, () => false);
     expect(j.t()).toBeCloseTo(0.5, 6);
+  });
+
+  it("dice a qué hora empezó de verdad: la pedida, y si arrancó tarde o se escondió, la nueva", () => {
+    const j = juego();
+    const r = relojDelShow({ inicio: 0 }, { ritmo: 1 });
+    expect(r.estado.inicio).toBe(0);
+    r.cuadro(2_000, j.paso, () => false);
+    expect(r.estado.inicio).toBe(2_000);
+    r.esconder(3_000);
+    r.mostrar(9_000);
+    expect(r.estado.inicio).toBe(8_000);
   });
 
   it("antes de la hora fijada el juego espera quieto y se sigue dibujando", () => {
@@ -172,6 +183,55 @@ describe("el reloj del show con horario", () => {
     expect(j.t() - antes).toBeLessThan(0.02);
   });
 
+  it("con quien le diga que la sala va delante sigue de largo, y se lo pregunta recién en el momento decisivo", () => {
+    for (const va of [true, false]) {
+      pedirHorario(null);
+      const j = juego();
+      const preguntas: number[] = [];
+      let retuvo = 0;
+      const r = relojDelShow({ inicio: 0, retener: true, sigueSolo: () => (preguntas.push(j.t()), va) }, { ritmo: 1, avisos: { alRetener: () => retuvo++ } });
+      let now = 0;
+      for (let i = 0; i < 240; i++) r.cuadro((now += 1000 / 60), j.paso, () => j.t() >= 2, () => 2 - j.t());
+      expect(Math.min(...preguntas)).toBeGreaterThanOrEqual(2);
+      expect(retuvo).toBe(va ? 0 : 1);
+      if (va) expect(j.t()).toBeGreaterThan(3.9);
+      else expect(j.t()).toBeLessThan(2 + PASO_S + 1e-9);
+      expect(finalSoltado()).toBe(va);
+    }
+  });
+
+  it("dice cuánto falta para el momento decisivo, en segundos de reloj", () => {
+    const j = juego();
+    const r = relojDelShow({ inicio: 0 }, { ritmo: 2 });
+    r.cuadro(500, j.paso, () => false, () => 10 - j.t());
+    expect(r.estado.falta).toBeCloseTo((10 - j.t()) * 2);
+  });
+
+  it("si la hora se corrige en marcha, el que iba delante espera quieto y el que iba detrás se pone al día", () => {
+    pedirHorario(null);
+    const j = juego();
+    const r = relojDelShow({ inicio: 0, alcanzar: true }, { ritmo: 1 });
+    let now = 0;
+    const hasta = (ms: number): void => {
+      while (now < ms) r.cuadro((now += 1000 / 60), j.paso, () => false);
+    };
+    hasta(3_000);
+    ponerElHorario(2_000);
+    hasta(4_900);
+    expect(j.t()).toBeCloseTo(3, 1);
+    hasta(6_000);
+    expect(j.t()).toBeCloseTo(4, 1);
+    ponerElHorario(0);
+    hasta(7_000);
+    expect(j.t()).toBeCloseTo(7, 1);
+  });
+
+  it("y si todavía no arrancó, arranca a la corregida", () => {
+    pedirHorario({ inicio: 5, retener: true });
+    ponerElHorario(900);
+    expect(tomarHorario()?.horario).toEqual({ inicio: 900, retener: true });
+  });
+
   it("ponerse al día nunca pasa el momento decisivo sin soltar", () => {
     const j = juego();
     const r = relojDelShow({ inicio: 0, alcanzar: true, retener: true }, { ritmo: 1 });
@@ -190,6 +250,27 @@ describe("el reloj del show con horario", () => {
     // 130 ms son tres pasos: los dos primeros, de en medio; el último, no.
     expect(vistos).toEqual([true, true, false]);
     expect(pasoIntermedio()).toBe(false);
+  });
+
+  it("cerrar un show que todavía se arma lo cierra apenas está, antes de que empiece, y no toca al que sigue", async () => {
+    pedirHorario({ inicio: 5, retener: true });
+    cerrarElShow();
+    // Terminó de bajar: el estadio toma su horario y se anota.
+    tomarHorario();
+    const cerrar = vi.fn(() => anotarCierre(null));
+    anotarCierre(cerrar);
+    expect(cerrar).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(cerrar).toHaveBeenCalledTimes(1);
+    pedirHorario({ inicio: 9 });
+    tomarHorario();
+    const otro = vi.fn();
+    anotarCierre(otro);
+    await Promise.resolve();
+    expect(otro).not.toHaveBeenCalled();
+    // El que ya está armado se cierra en el acto.
+    cerrarElShow();
+    expect(otro).toHaveBeenCalledTimes(1);
   });
 
   it("el horario pedido se toma una sola vez", () => {
