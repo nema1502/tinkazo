@@ -39,7 +39,7 @@ Con `clave` sola y listas inventadas de dos nombres y dos apellidos, medido el 2
 - **Con luz.** En la grande la cara mira un poco hacia un lado y el costado de la oreja queda en un cuarto tono, la piel en sombra. Es el mismo para todos: sale de la luz y no del nombre.
 - **Siempre en un cuadrado transparente**, centrada y apoyada abajo. `figuraSvg` la da como texto para la página y toma los colores del tema. `lienzoDeFigura` y `pintarFigura` la pintan en un lienzo, con celdas de píxeles enteros para que nunca quede borrosa. En un cuadrado de menos de 19 píxeles no se pinta nada.
 - **Con gestos.** Quien dibuja puede pedir que salude, que gane o que parpadee. `TONOS_GANA` la pinta en amarillo y suma el resplandor: cambian los tonos de la figura, y el detalle y el contorno quedan iguales para que la cara se lea igual.
-- **Con memoria acotada.** Lo ya dibujado se guarda hasta un tope y después se suelta lo que hace más tiempo no se pide. Una lista de 2.000 personas entra en chico y no crece más.
+- **Con memoria acotada.** Lo ya dibujado se guarda hasta un tope y después se suelta lo que hace más tiempo no se pide. Una lista de 2.000 personas entra en chico y no crece más. Los brazos que se mueven suben en pasos, tres en la chica y cincuenta en la grande, y así un movimiento repite dibujos ya guardados en lugar de armar uno nuevo en cada cuadro de la pantalla.
 - **Pesa menos de 11 KB comprimido**, y una prueba lo mide. No entra en la página del celular de quien participa, que está en su tope: `pnpm check:peso-participar` cuenta esta carpeta.
 
 ## Los brazos

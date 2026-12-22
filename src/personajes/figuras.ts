@@ -10,7 +10,8 @@
 import type { Clave } from "./clave";
 import { armar, elegir } from "./motor";
 import type { Gesto, Nivel, Pose } from "./piezas";
-import { AIRE, enMarco, posar } from "./poses";
+import { AIRE, enMarco, enPasos, posar } from "./poses";
+import type { Tonos } from "./tonos";
 
 export { armar, elegir, PIEZAS, type Eleccion } from "./motor";
 export type { Gesto, Nivel, Pose } from "./piezas";
@@ -28,6 +29,12 @@ export type Momento = Gesto | Pose;
 const GANA: Pose = { sube: 1, brillo: true };
 /** La pose de un momento, si mueve los brazos. */
 export const poseDe = (momento?: Momento): Pose | undefined => (momento === "gana" ? GANA : typeof momento === "object" ? momento : undefined);
+
+/** Con qué se guarda un dibujo: lo que se ve igual da el mismo texto. La clave va al final, porque puede traer cualquier carácter. */
+export function llaveDe(clave: Clave | null, nivel: Nivel, momento: Momento | undefined, tonos: Tonos): string {
+  const pose = poseDe(momento);
+  return [nivel, pose ? [enPasos(nivel, pose.sube), pose.cara, pose.brillo] : momento, JSON.stringify(tonos), clave].join("|");
+}
 
 /** Las celdas de una figura. Una pose tiene un marco más grande, con el lugar de los brazos y de lo que sostiene. */
 export function medidas(nivel: Nivel, momento?: Momento): { readonly ancho: number; readonly alto: number } {

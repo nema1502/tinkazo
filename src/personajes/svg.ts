@@ -6,7 +6,7 @@
  */
 
 import type { Clave } from "./clave";
-import { grilla, medidas, poseDe, rectangulos, type Grilla, type Momento, type Nivel } from "./figuras";
+import { grilla, llaveDe, medidas, poseDe, rectangulos, type Grilla, type Momento, type Nivel } from "./figuras";
 import { crearMemoria } from "./memoria";
 import { TONOS_DE_LA_PAGINA, type Tonos } from "./tonos";
 
@@ -19,9 +19,7 @@ export const LADO_DE_POSE: Readonly<Record<Nivel, number>> = { chico: 36, grande
 export const SVGS = /* @__PURE__ */ crearMemoria<string>(4_000_000);
 
 export function figuraSvg(clave: Clave | null, nivel: Nivel, momento?: Momento, tonos: Tonos = TONOS_DE_LA_PAGINA): string {
-  // La clave va al final: es lo único que puede traer cualquier carácter.
-  const llave = [nivel, JSON.stringify(momento), JSON.stringify(tonos), clave].join("|");
-  return SVGS.pedir(llave, () => pintar(grilla(clave, nivel, momento), nivel, tonos, momento), (svg) => svg.length);
+  return SVGS.pedir(llaveDe(clave, nivel, momento, tonos), () => pintar(grilla(clave, nivel, momento), nivel, tonos, momento), (svg) => svg.length);
 }
 
 function pintar(g: Grilla, nivel: Nivel, tonos: Tonos, momento?: Momento): string {

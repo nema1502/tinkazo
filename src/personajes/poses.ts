@@ -6,8 +6,8 @@
  * figura quieta: deja a los costados el lugar de los brazos y arriba el de lo que se sostiene, y nada se corta.
  */
 
-import { armar, celdas, color, taparHuecos, type Eleccion, type Expresion } from "./motor";
-import { trazos, type Nivel, type Pose } from "./piezas";
+import { armar, celdas, color, enFilas, taparHuecos, type Eleccion, type Expresion } from "./motor";
+import { nombres, trazos, type Nivel, type Pose } from "./piezas";
 
 /** El aire que se le suma a la figura quieta, a cada costado y arriba. */
 export const AIRE: Readonly<Record<Nivel, { readonly lado: number; readonly arriba: number }>> = { chico: { lado: 5, arriba: 17 }, grande: { lado: 16, arriba: 38 } };
@@ -39,7 +39,6 @@ export function enMarco(g: readonly (readonly number[])[], nivel: Nivel): number
 }
 /** La figura quieta en el marco, siempre mirando hacia el mismo lado: se da vuelta al final, con los brazos puestos. */
 const conAire = (p: Eleccion, nivel: Nivel, cara: Expresion): number[][] => enMarco(armar({ ...p, lado: "izquierda" }, nivel, cara), nivel);
-const orientada = (p: Eleccion, g: number[][]): number[][] => (p.lado === "derecha" ? g.map((fila) => fila.reverse()) : g);
 
 /** El tono de la manga, que es el de la ropa de cada uno. */
 const tonoDeManga = (p: Eleccion): Eleccion["tonoCuerpo"] => (p.cuerpo === "buzo" ? "oscuro" : p.tonoCuerpo);
@@ -92,24 +91,30 @@ function grande(p: Eleccion, sube: number, cara: Expresion): number[][] {
   }
   const corrida = g.flat(), W = 2 * medio;
   taparHuecos(corrida, W, HUECO_CHICO);
-  return orientada(p, g.map((_, y) => corrida.slice(y * W, y * W + W)));
+  return enFilas(corrida, W, p);
 }
 
-/** Las tres alturas de la chica, para la ola. */
-const ALTURAS = ["abajo", "medio", "arriba"] as const;
+/**
+ * En cuántos pasos suben los brazos. En la chica son sus tres alturas, y en la grande la mano corre menos de una celda por paso.
+ * Quien guarda lo dibujado lo busca por el paso: con todos los decimales, cada cuadro de un movimiento sería otro dibujo.
+ */
+export function enPasos(nivel: Nivel, sube: number): number {
+  const pasos = nivel === "grande" ? 50 : 2;
+  return Math.round(Math.max(0, Math.min(1, sube || 0)) * pasos) / pasos;
+}
 
-/** La chica con los brazos a la altura más cercana. */
+/** La chica con los brazos a una de sus tres alturas, para la ola: son los dibujos que siguen al de la mano grande. */
 function chica(p: Eleccion, sube: number, cara: Expresion): number[][] {
   const g = conAire(p, "chico", cara), medio = (g[0]?.length ?? 0) / 2;
   // Van por detrás de la persona: se pinta solo lo vacío.
-  for (const [i, v] of celdas(16, trazos("manos", ALTURAS[Math.round(sube * 2)], "chico"), tonoDeManga(p))) for (const X of [medio + 6 + (i % 16), medio - 7 - (i % 16)]) {
+  for (const [i, v] of celdas(16, trazos("manos", nombres("manos")[1 + sube * 2], "chico"), tonoDeManga(p))) for (const X of [medio + 6 + (i % 16), medio - 7 - (i % 16)]) {
     const fila = g[AIRE.chico.arriba - 2 + ((i / 16) | 0)] as number[];
     fila[X] ||= color(v);
   }
-  return orientada(p, g);
+  return enFilas(g.flat(), 2 * medio, p);
 }
 
 /** Arma a alguien con los brazos en movimiento, en el marco de las poses. */
 export function posar(p: Eleccion, nivel: Nivel, { sube, cara = "rie" }: Pose): number[][] {
-  return (nivel === "grande" ? grande : chica)(p, Math.max(0, Math.min(1, sube)), cara);
+  return (nivel === "grande" ? grande : chica)(p, enPasos(nivel, sube), cara);
 }

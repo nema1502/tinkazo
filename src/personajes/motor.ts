@@ -174,11 +174,14 @@ export function armar(p: Eleccion, nivel: Nivel, expresion?: Expresion): number[
   B.forEach((v, i) => { if (v) g[i + +(giro > 0) * W - mira] = v; });
   if (expresion === "saluda") pon(g, "gestos", expresion, p.cuerpo === "remera" ? "claro" : p.tonoCuerpo, W, 1);
   if (grande) taparHuecos(g, W);
-  return Array.from({ length: g.length / W }, (_, y) => {
-    const fila = g.slice(y * W, y * W + W).map(color);
-    return p.lado === "derecha" ? fila.reverse() : fila;
-  });
+  return enFilas(g.map(color), W, p);
 }
+
+/** Lo que estaba de corrido, fila por fila y mirando hacia el lado de cada uno. */
+export const enFilas = (g: readonly number[], W: number, { lado }: Eleccion): number[][] => Array.from({ length: g.length / W }, (_, y) => {
+  const fila = g.slice(y * W, y * W + W);
+  return lado === "derecha" ? fila.reverse() : fila;
+});
 
 /**
  * Lo que queda encerrado se pinta como el borde: en el tema claro se veía el fondo adentro de la figura. Con los brazos arriba el

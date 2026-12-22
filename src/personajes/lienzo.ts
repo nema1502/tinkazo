@@ -7,7 +7,7 @@
  */
 
 import type { Clave } from "./clave";
-import { grilla, LUGAR, medidas, nivelPara, poseDe, rectangulos, type Grilla, type Lugar, type Momento, type Nivel } from "./figuras";
+import { grilla, llaveDe, LUGAR, medidas, nivelPara, poseDe, rectangulos, type Grilla, type Lugar, type Momento, type Nivel } from "./figuras";
 import { crearMemoria } from "./memoria";
 import { TONOS, type Tonos } from "./tonos";
 
@@ -70,8 +70,7 @@ export interface OpcionesDeLienzo {
  */
 export function lienzoDeFigura(clave: Clave | null, lado: number, { nivel, gesto, tonos = TONOS.oscuro }: OpcionesDeLienzo = {}): HTMLCanvasElement {
   const px = Math.max(1, Math.round(lado)), cual = nivel ?? nivelPara(px, gesto);
-  const llave = [cual, px, JSON.stringify(gesto), JSON.stringify(tonos), clave].join("|");
-  return LIENZOS.pedir(llave, () => {
+  return LIENZOS.pedir(px + llaveDe(clave, cual, gesto, tonos), () => {
     const lienzo = document.createElement("canvas");
     lienzo.width = lienzo.height = px;
     const c = lienzo.getContext("2d");

@@ -199,6 +199,32 @@ describe("con dos mil personas", () => {
     expect(LIENZOS.tope).toBeLessThanOrEqual(16 * 1024 * 1024);
   });
 
+  it("los brazos que se mueven no llenan la memoria: la chica guarda tres cuadros por persona y la grande cincuenta y uno", () => {
+    // Un movimiento pide una altura distinta en cada cuadro de la pantalla, con todos los decimales.
+    const alturas = Array.from({ length: 300 }, (_, i) => ({ sube: (i + 1 / 3) / 300 })), k = gente[0] ?? null;
+    const svgs = (nivel: Nivel): number => alturas.filter((pose) => {
+      const antes = SVGS.ocupa();
+      figuraSvg(k, nivel, pose);
+      return SVGS.ocupa() > antes;
+    }).length;
+    expect(svgs("chico")).toBe(3);
+    expect(svgs("grande")).toBeLessThanOrEqual(51);
+    for (const gesto of alturas) lienzoDeFigura(k, 72, { nivel: "chico", gesto });
+    expect(creados).toBe(3);
+    // Lo que no cambia el dibujo tampoco lo guarda dos veces, y ganar es una pose como las otras.
+    const uno = lienzoDeFigura(k, 72, { nivel: "chico", gesto: "gana" });
+    expect(lienzoDeFigura(k, 72, { nivel: "chico", gesto: { brillo: true, sube: 4 } })).toBe(uno);
+    expect(lienzoDeFigura(k, 72, { nivel: "chico", gesto: { sube: 1, cara: "sorpresa", brillo: true } })).not.toBe(uno);
+  });
+
+  it("lo guardado es lo mismo que se dibujaría de nuevo, a cualquier altura", () => {
+    for (const nivel of NIVELES) for (const sube of [0, 0.013, 0.249, 0.251, 0.5, 0.749, 0.997, 1]) {
+      const pose = { sube }, k = gente[3] ?? null;
+      expect(delSvg(figuraSvg(k, nivel, pose, TONOS_DE_PRUEBA), nivel, pose), `${nivel} ${sube}`).toEqual(numeros(grilla(k, nivel, pose)));
+    }
+    expect(grilla(gente[3] ?? null, "chico", { sube: NaN })).toEqual(grilla(gente[3] ?? null, "chico", { sube: 0 }));
+  });
+
   it("el lienzo es cuadrado, de lado entero", () => {
     const l = lienzoDeFigura(gente[1] ?? null, 63.4);
     expect([l.width, l.height]).toEqual([63, 63]);

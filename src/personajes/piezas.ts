@@ -8,7 +8,10 @@ export type Nivel = "chico" | "grande";
 export type Gesto = "saluda" | "gana" | "parpadea";
 /** Un cuadro con los brazos en movimiento. Ganar es la pose de los brazos arriba, riéndose y con el resplandor. */
 export interface Pose {
-  /** De 0, con los brazos abajo, a 1, con las manos arriba. La chica tiene tres alturas y toma la más cercana. */
+  /**
+   * De 0, con los brazos abajo, a 1, con las manos arriba. La chica tiene tres alturas y toma la más cercana. En la grande lo del
+   * medio es solo de paso: alguien quieto ahí parece que se rinde.
+   */
   readonly sube: number;
   /** Sin decirlo, se ríe. */
   readonly cara?: "rie" | "sorpresa" | "contenta";

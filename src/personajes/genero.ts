@@ -78,7 +78,7 @@ export function leerFila(nombre: string): Fila {
     voto: dePila ? -1 : esApellido(primera) ? 1
       : palabras.some((p, i) => i > 1 && esDePila(p)) ? 0.5
       : palabras.some((p, i) => i > (palabras.length > 2 ? 1 : 0) && esApellido(p)) ? -1 : 0,
-    sinConfirmar: dePila && !esApellido(palabras.at(-1)) && !(palabras.length > 3 && esDePila(palabras[1])),
+    sinConfirmar: dePila && !esApellido(palabras[palabras.length - 1]) && !(palabras.length > 3 && esDePila(palabras[1])),
   };
 }
 
@@ -112,7 +112,7 @@ function apellidoPrimero({ palabras, conTitulo }: Fila, seguro: boolean): Lectur
 /** Qué lee la sala en este nombre, ya normalizado. `formato` es el de su lista, o nada si está solo. */
 export function leerNombre(nombre: string, formato?: string): LecturaConFuente {
   const fila = leerFila(nombre), { palabras, voto, sinConfirmar, conTitulo } = fila;
-  const [primera, segunda] = palabras, ultima = palabras.at(-1), dePrimera = lee(primera), deUltima = lee(ultima);
+  const [primera, segunda] = palabras, ultima = palabras[palabras.length - 1], dePrimera = lee(primera), deUltima = lee(ultima);
   // Una palabra sola es siempre un nombre. El medio voto no le da orden a su fila: ahí decide la lista.
   const orden = segunda === undefined ? -1 : Math.trunc(voto) || (formato === APELLIDO_PRIMERO ? 1 : 0);
   if (orden > 0) return apellidoPrimero(fila, true);
