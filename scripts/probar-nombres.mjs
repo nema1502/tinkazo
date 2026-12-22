@@ -1,0 +1,266 @@
+#!/usr/bin/env node
+/**
+ * Una noche entera con su nombre (#535, #751), con la sala y tres celulares a la vez.
+ *
+ * Quien organiza le pone un nombre al enlace y lo manda. Tres celulares entran escribiendo la dirección a mano, cada uno a su manera. La
+ * sala ve cuántos son, sortea, y los tres siguen el sorteo. Después se termina y la misma dirección lo dice. El servicio de enlaces corre
+ * acá con su código de verdad (`lib/servicio-enlaces-de-verdad.mjs`). El sello es inventado y los servicios que leen Stellar quedan
+ * cortados: no se graba nada ni se le pide nada a nadie. El número sale de la fuente pública.
+ *
+ *   CDP_PORT=9773 node scripts/probar-nombres.mjs [--out carpeta] [--mundo] [--solo-paginas]
+ *
+ * `--mundo`: con la cara nueva. `--solo-paginas`: solo las capturas de la página de una dirección que no existe y de elegir el nombre.
+ * Sale con 1 si algo falla.
+ */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { createServer } from "vite";
+import { launch, sleep } from "./lib/browser.mjs";
+import { servicioDeVerdad } from "./lib/servicio-enlaces-de-verdad.mjs";
+
+const args = process.argv.slice(2);
+const out = args.includes("--out") ? args[args.indexOf("--out") + 1] : "docs/capturas/nombres";
+const mundo = args.includes("--mundo") ? "&mundo=1" : "";
+const soloPaginas = args.includes("--solo-paginas");
+const NOMBRES = ["Ana Quispe", "Beto Rojas", "Carla Paz", "Dani Flores", "Eva Luna", "Fito Mamani", "Gabi Soria", "Hugo Vaca", "Inés Roca", "Juan Choque", "Karen Suárez", "Luis Tapia"];
+mkdirSync(out, { recursive: true });
+
+let fallas = 0;
+const check = (que, ok, detalle = "") => {
+  if (!ok) fallas++;
+  console.log(`${ok ? "OK   " : "FALLA"} ${que}${detalle ? ` (${detalle})` : ""}`);
+};
+
+const servicio = await servicioDeVerdad(8797);
+Object.assign(process.env, { VITE_ENLACES: servicio.url, VITE_NOMBRES: "1" });
+const vite = await createServer({ server: { port: 4393, strictPort: true, hmr: false }, logLevel: "error" });
+await vite.listen();
+const base = "http://localhost:4393";
+process.env.TINKAZO_GPU ??= "1";
+const chrome = await launch({ port: Number(process.env.CDP_PORT || 9773), extra: ["--enable-unsafe-swiftshader"], exige3D: false });
+const CORTADOS = ["soroban", "rpc.ankr.com", "horizon", "friendbot", "lightsail", "p.tinkazo.app", "pm.tinkazo.app", "cuenta.tinkazo.app", "c.tinkazo.app", "pollar"].map((x) => `https://*${x}*`);
+
+async function ventana({ ancho, alto, celular = false, zoom = 1 }) {
+  const p = await chrome.open("about:blank", { ventana: true });
+  await p.send("Network.enable");
+  await p.send("Network.setBlockedURLs", { urls: CORTADOS });
+  await medir(p, { ancho, alto, celular, zoom });
+  await p.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => undefined);
+  await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  return p;
+}
+const medir = (p, { ancho, alto, celular = false, zoom = 1 }) =>
+  p.send("Emulation.setDeviceMetricsOverride", { width: Math.round(ancho / zoom), height: Math.round(alto / zoom), deviceScaleFactor: zoom, mobile: celular, screenWidth: ancho, screenHeight: alto });
+
+/** La foto dice tinkazo.app donde la página dice la dirección de esta máquina: es lo que va a verse publicado. */
+async function foto(p, nombre) {
+  await p.eval(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (w.currentNode.data.includes("localhost:4393")) w.currentNode.data = w.currentNode.data.replaceAll("localhost:4393", "tinkazo.app"); })()`);
+  await sleep(250);
+  await p.screenshot(join(out, `${nombre}.png`));
+}
+async function esperar(p, que, expresion, ms = 45_000) {
+  const r = await p.waitFor(expresion, ms);
+  if (!r.ok) {
+    await p.screenshot(join(out, "trabado.png")).catch(() => undefined);
+    throw new Error(`no llegó: ${que} (${ms / 1000} s). ${p.exceptions.slice(-3).join(" | ").slice(0, 600)}`);
+  }
+}
+/** Toca un Mandar y devuelve lo que se iba a mandar, sin abrir nada. */
+const MANDA = (sel) => `(async () => { let dicho = ""; const antes = window.open; window.open = (u) => { dicho = u; return { opener: null }; }; document.querySelector(${JSON.stringify(sel)}).click(); await new Promise((r) => setTimeout(r, 300)); window.open = antes; return decodeURIComponent(dicho); })()`;
+const texto = (p, sel) => p.eval(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ""`);
+/** Lo que se sale de costado o queda chico para el dedo, en lo que se ve. */
+const REVISA = (dentro) => `(() => {
+  const c = document.querySelector(${JSON.stringify(dentro)}); if (!c) return ["no está"];
+  const malos = document.documentElement.scrollWidth > innerWidth + 1 ? ["la página se corre de costado"] : [];
+  for (const e of c.querySelectorAll("button, input, a, .nom-placa, h1, p")) {
+    const r = e.getBoundingClientRect(); if (!r.width) continue;
+    if (r.left < -1 || r.right > innerWidth + 1) malos.push(e.className + " se sale");
+    if (e.matches("button, input") && r.height < 44) malos.push((e.textContent || e.id) + " mide " + Math.round(r.height));
+  }
+  return malos;
+})()`;
+const revisar = async (p, que, dentro) => {
+  const malos = await p.eval(REVISA(dentro));
+  check(`${que}: nada se corta y todo se puede tocar`, malos.length === 0, malos.slice(0, 4).join(", "));
+};
+
+try {
+  /* ---------------------------------------------------------------- una dirección que no existe */
+  const suelta = await ventana({ ancho: 390, alto: 844, celular: true });
+  for (const [nombre, m, cola] of [
+    ["celular-es", { ancho: 390, alto: 844, celular: true }, "?lang=es&theme=light"],
+    ["celular-320-en-oscuro", { ancho: 320, alto: 640, celular: true }, "?lang=en&theme=dark"],
+    ["compu-es", { ancho: 1366, alto: 768 }, "?lang=es&theme=light"],
+    ["zoom-200", { ancho: 1362, alto: 632, zoom: 2 }, "?lang=es&theme=light"],
+  ]) {
+    await medir(suelta, m);
+    await suelta.send("Page.navigate", { url: `${base}/feria-que-no-esta${cola}` });
+    await esperar(suelta, "que diga que no hay nada", `document.getElementById("n")?.dataset.estado === "no-existe"`);
+    await revisar(suelta, `no existe, ${nombre}`, "#n");
+    await foto(suelta, `0-no-existe-${nombre}`);
+  }
+  check("el campo trae lo que se escribió, con el foco puesto", (await suelta.eval(`document.activeElement.id + document.activeElement.value`)) === "n-dirferia-que-no-esta");
+  await suelta.send("Page.navigate", { url: `${base}/precios?lang=es` });
+  await esperar(suelta, "la página de precios", `document.title.length > 0 && !document.getElementById("n") && document.querySelector("h1")`);
+  check("una página del sitio sigue siendo la suya", true);
+
+  /* ---------------------------------------------------------------- la sala le pone un nombre */
+  const sala = await ventana({ ancho: 1366, alto: 768 });
+  await sala.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("tinkazo.eventos.testnet", ${JSON.stringify(JSON.stringify([{ id: "1", nombre: "DevFest La Paz", organizer: "G", sorteos: [] }]))});` });
+  await sala.send("Page.navigate", { url: `${base}/?lang=es&theme=light${mundo}#sortear` });
+  await esperar(sala, "la herramienta", `document.body.dataset.vista === "app" && document.getElementById("btn-invitar")`, 60_000);
+  await sleep(2_500);
+  await sala.eval(`(async () => { const m = await import("/src/ui/participants.ts"); m.setList(${JSON.stringify(NOMBRES.join("\n"))}); const s = await import("/src/state.ts"); s.app.game = "race"; s.setPace("rapido"); })()`);
+  await esperar(sala, "el botón de invitar", `!document.getElementById("btn-invitar").hidden`, 10_000);
+  await sleep(600);
+  await foto(sala, "1-la-herramienta");
+  await sala.eval(`document.getElementById("btn-invitar").click()`);
+  await esperar(sala, "el QR y el botón del nombre", `document.querySelector(".jv-invitar-qr img")?.hidden === false && document.querySelector("[data-nom-poner]")`);
+  await sleep(500);
+  await foto(sala, "2-invitar");
+  await sala.eval(`document.querySelector("[data-nom-poner]").click()`);
+  await esperar(sala, "que diga que está libre", `document.querySelector(".nom-estado")?.dataset.como === "si"`);
+  check("se escribe solo con el nombre del evento", (await texto(sala, ".nom-placa")).endsWith("/devfest-la-paz"), await texto(sala, ".nom-placa"));
+  await revisar(sala, "elegir el nombre en la compu", ".jv-invitar");
+  await foto(sala, "3-elegir");
+  for (const [nombre, m] of [["celular-320", { ancho: 320, alto: 640, celular: true }], ["zoom-200", { ancho: 1362, alto: 632, zoom: 2 }]]) {
+    await medir(sala, m);
+    await sleep(500);
+    await revisar(sala, `elegir el nombre, ${nombre}`, ".jv-invitar");
+    await sala.eval(`document.querySelector(".nom").scrollIntoView({ block: "center" })`);
+    await foto(sala, `3-elegir-${nombre}`);
+  }
+  await medir(sala, { ancho: 1366, alto: 768 });
+  await sala.eval(`document.querySelector("[data-nom-usar]").click()`);
+  await esperar(sala, "el nombre puesto", `document.querySelector("[data-nom-cambiar]")`);
+  await sleep(300);
+  await foto(sala, "4-puesto");
+  const manda = await sala.eval(MANDA(".jv-invitar [data-mandar]"));
+  check("Mandar al grupo lleva la dirección con nombre, sin la clave", manda.includes("/devfest-la-paz") && !manda.includes("#"), manda.slice(-60));
+  /* ---------------------------------------------------------------- y a un evento, en la pantalla de compartir */
+  await sala.eval(`(async () => {
+    const [{ compartirEvento }, { listHash }, q] = await Promise.all([import("/src/ui/compartir.ts"), import("/src/protocol/canonical.ts"), import("/src/protocol/quicknet.ts")]);
+    const nombres = ${JSON.stringify(NOMBRES)};
+    const s = (n, premio, gano) => ({ v: 1, names: nombres, listHash: q.bytesToHex(listHash(nombres)), sealedAt: 1797900000 + n, prize: premio, round: 25000000 + n, id: String(n), ganadores: [gano] });
+    await compartirEvento("Feria de ciencias", [s(1, "Un libro", "Ana Quispe"), s(2, "Una bici", "Beto Rojas")], "es");
+  })()`);
+  await esperar(sala, "el botón del nombre en compartir", `document.querySelector(".cmp-dlg [data-nom-poner]") && !document.querySelector(".cmp-dlg [data-copiar]").disabled`, 60_000);
+  await sleep(600);
+  await foto(sala, "4-evento");
+  await sala.eval(`document.querySelector(".cmp-dlg [data-nom-poner]").click()`);
+  await esperar(sala, "libre, en compartir", `document.querySelector(".cmp-dlg .nom-estado")?.dataset.como === "si"`);
+  for (const [nombre, m] of [["compu", { ancho: 1366, alto: 768 }], ["celular-320", { ancho: 320, alto: 640, celular: true }]]) {
+    await medir(sala, m);
+    await sleep(500);
+    await revisar(sala, `el nombre de un evento, ${nombre}`, ".cmp-dlg");
+    await foto(sala, `4-evento-elegir-${nombre}`);
+  }
+  await medir(sala, { ancho: 1366, alto: 768 });
+  await sala.eval(`document.querySelector(".cmp-dlg [data-nom-usar]").click()`);
+  await esperar(sala, "el evento con su nombre", `document.querySelector(".cmp-dlg [data-nom-cambiar]")`);
+  await sleep(300);
+  await foto(sala, "4-evento-puesto");
+  await sala.eval(`document.querySelector(".cmp-dlg").close()`);
+  await suelta.send("Page.navigate", { url: `${base}/feria-de-ciencias?lang=es` });
+  await esperar(suelta, "la página del evento", `location.pathname === "/evento.html" && document.body.textContent.includes("Feria de ciencias")`);
+  check("la dirección del evento abre su página", true);
+  if (soloPaginas) throw Object.assign(new Error("hasta acá"), { fin: true });
+
+  /* ---------------------------------------------------------------- tres celulares la escriben a mano */
+  const celulares = [];
+  for (const [escrito, m, cola] of [
+    ["devfest-la-paz", { ancho: 390, alto: 844, celular: true }, "?lang=es&theme=light"],
+    ["DevFest-La-Paz", { ancho: 320, alto: 640, celular: true }, "?lang=en&theme=dark"],
+    ["devfestlapaz", { ancho: 780, alto: 1688, celular: true, zoom: 2 }, "?lang=es&theme=light"],
+  ]) {
+    const c = await ventana(m);
+    await c.send("Page.navigate", { url: `${base}/${escrito}${cola}` });
+    await esperar(c, `que entre ${escrito}`, `document.querySelector(".juntos .jv-cuerpo")?.dataset.cara === "espera" && document.querySelector("#jv-soy-q")`, 60_000);
+    const visto = await texto(c, ".juntos");
+    check(`entra escribiendo ${escrito}, y no se ve ningún nombre de la lista`, !NOMBRES.some((n) => visto.includes(n)));
+    await sleep(400);
+    await foto(c, `5-entro-${celulares.length + 1}`);
+    celulares.push(c);
+  }
+  await esperar(sala, "que la sala cuente tres", `document.querySelector(".nom-cuantos")?.textContent.includes("3")`, 20_000);
+  check("la sala ve cuántos entraron", true, await texto(sala, ".nom-cuantos"));
+  await sleep(400);
+  await foto(sala, "6-ya-entraron");
+  await medir(sala, { ancho: 1920, alto: 1080 });
+  await sleep(500);
+  await foto(sala, "6-ya-entraron-proyector");
+  await medir(sala, { ancho: 1366, alto: 768 });
+  const uno = celulares[0];
+  await uno.eval(`(() => { const q = document.getElementById("jv-soy-q"); q.value = "ines"; q.dispatchEvent(new Event("input")); })()`);
+  await sleep(200);
+  check("cada quien escribe el suyo y se encuentra", (await texto(uno, ".jv-soy-op")) === "Soy Inés Roca", await texto(uno, ".jv-soy-op"));
+  await uno.eval(`document.querySelector(".jv-soy-op").click()`);
+  await sala.eval(`document.querySelector(".jv-invitar [data-cerrar]").click()`);
+  await sala.eval(`document.getElementById("btn-sala").click()`);
+  await esperar(sala, "la lista en grande con la dirección y el número", `document.querySelector(".sala .nom-placa") && document.querySelector(".sala .nom-cuantos")?.textContent.includes("3")`, 20_000);
+  await sleep(300);
+  await foto(sala, "7-lista-en-grande");
+  check("Mandar al grupo, desde la lista, lleva la dirección", (await sala.eval(MANDA(".sala [data-mandar]"))).includes("/devfest-la-paz"));
+  for (const [nombre, m] of [["celular-320", { ancho: 320, alto: 640, celular: true }], ["laptop-baja", { ancho: 1362, alto: 632 }]]) {
+    await medir(sala, m);
+    await sleep(500);
+    await revisar(sala, `la lista en grande, ${nombre}`, ".sala-qr");
+    check(`Mandar al grupo se ve sin bajar, ${nombre}`, await sala.eval(`(() => { const r = document.querySelector(".sala [data-mandar]").getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.bottom - 6)?.closest("[data-mandar]") !== null && r.bottom <= innerHeight; })()`));
+    await foto(sala, `7-lista-en-grande-${nombre}`);
+    await sala.eval(`document.querySelector(".sala [data-nom-cambiar]").click()`);
+    await sleep(500);
+    await revisar(sala, `cambiar el nombre desde la lista, ${nombre}`, ".sala-qr");
+    await foto(sala, `7-lista-cambiar-${nombre}`);
+    await sala.eval(`document.querySelector(".sala [data-nom-dejar]").click()`);
+  }
+  await medir(sala, { ancho: 1366, alto: 768 });
+  await sala.eval(`document.querySelector(".sala [data-cerrar]").click()`);
+
+  /* ---------------------------------------------------------------- y siguen el sorteo */
+  await sala.eval(`(async () => {
+    const [{ resumeFrozen }, { listHash }, q] = await Promise.all([import("/src/ui/freeze.ts"), import("/src/protocol/canonical.ts"), import("/src/protocol/quicknet.ts")]);
+    const nombres = ${JSON.stringify(NOMBRES)};
+    const ahora = Math.floor(Date.now() / 1000);
+    resumeFrozen({ names: nombres, listHash: q.bytesToHex(listHash(nombres)), sealedAt: ahora, prize: "Un termo", round: q.targetRound(ahora, 32), numWinners: 1, id: "999999999" });
+  })()`);
+  await esperar(sala, "el botón de la espera en grande", `document.getElementById("btn-espera")?.offsetParent`, 15_000);
+  await sala.eval(`document.getElementById("btn-espera").click()`);
+  await sala.eval(`(() => { window.__nuevo = 0; new MutationObserver(() => { if (document.querySelector("[data-nom-poner], [data-nom-usar]")) window.__nuevo++; }).observe(document.body, { childList: true, subtree: true }); })()`);
+  await esperar(uno, "la cuenta en el celular", `document.querySelector(".juntos .jv-cuerpo")?.dataset.cara === "cuenta"`, 25_000);
+  await foto(uno, "8-cuenta");
+  await esperar(sala, "quién ganó en la sala", `document.querySelector(".pantalla .pantalla-nombre")`, 60_000).catch(async () => esperar(sala, "quién ganó en la sala", `document.querySelector(".pantalla .pantalla-nombre")`, 60_000));
+  const gano = await texto(sala, ".pantalla .pantalla-nombre");
+  for (const [i, c] of celulares.entries()) {
+    await esperar(c, `quién ganó en el celular ${i + 1}`, `document.querySelector(".juntos .espectador-ganadores li span")`, 60_000);
+    const vio = await c.eval(`document.querySelector(".juntos .espectador-ganadores li span").firstChild.textContent.trim()`);
+    check(`el celular ${i + 1} siguió el sorteo y vio lo mismo que la sala`, vio === gano.trim(), vio);
+  }
+  await foto(sala, "9-resultado");
+  await foto(uno, "9-resultado-celular");
+  check("durante el sorteo no se ofreció ponerle un nombre a nada", (await sala.eval(`window.__nuevo`)) === 0);
+
+  /* ---------------------------------------------------------------- termina, y la dirección lo dice */
+  await sala.eval(`import("/src/juntos/sala.ts").then((m) => m.terminarLaNoche())`);
+  await sleep(1_000);
+  await suelta.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await suelta.send("Page.navigate", { url: `${base}/devfest-la-paz?lang=es&theme=light` });
+  await esperar(suelta, "que diga que terminó", `document.getElementById("n")?.dataset.estado === "termino"`);
+  await foto(suelta, "10-termino");
+  check("terminada la noche, la misma dirección lo dice", true);
+
+  /* ---------------------------------------------------------------- lo que quedó en el servicio */
+  const adentro = servicio.volcado() + servicio.pedidos.join("\n");
+  check("en el servicio no hay nada con el nombre ni con la lista", !/devfest/i.test(adentro) && !NOMBRES.some((n) => adentro.includes(n)));
+  const errores = [sala, suelta, ...celulares].flatMap((p) => p.exceptions).filter((e) => !/Failed to fetch|NetworkError|net::/.test(e));
+  check("sin errores en ninguna página", errores.length === 0, errores.slice(0, 3).join(" | ").slice(0, 500));
+} catch (e) {
+  if (!e.fin) {
+    fallas++;
+    console.error(`FALLA ${e.message}`);
+  }
+} finally {
+  await chrome.close();
+  await vite.close();
+  await servicio.cerrar();
+}
+process.exit(fallas ? 1 : 0);

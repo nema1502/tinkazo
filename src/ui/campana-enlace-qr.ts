@@ -1,4 +1,6 @@
 import { copiarTexto, mandarTexto } from "./mandar";
+import { nombresActivo } from "../nombre/bandera";
+import type { NombreDeCampana } from "../nombre/en-campana";
 
 /** Lo que lleva el QR en este momento y lo que hace falta para mandárselo a alguien. */
 export interface EnlaceParaMandar {
@@ -18,6 +20,8 @@ export interface DepsDelEnlace {
   poner: (bloque: HTMLElement) => void;
   /** Se abrió otra pestaña desde acá (WhatsApp o el mismo enlace). */
   alSalir?: () => void;
+  /** Se le puede poner un nombre acá (`nombre/en-campana.ts`): en el panel sí, en la pantalla que mira la sala no. */
+  conNombre?: boolean;
 }
 
 /** Escribe solo lo que cambió: escribir lo mismo lo vuelve a anunciar y suelta lo que la persona tenga elegido. */
@@ -33,7 +37,10 @@ const COPIADO_MS = 2_000;
  * principio 10): el menú del teléfono, o WhatsApp con el mensaje escrito. Copiar queda al lado. El enlace vence, así que
  * la hora se dice en pantalla y también en el mensaje, que muchas veces se lee tarde. Nada de esto pide un pase nuevo.
  */
-export function crearEnlaceDelQr({ tx, esperar, vigente, poner, alSalir }: DepsDelEnlace) {
+export function crearEnlaceDelQr({ tx, esperar, vigente: sinNombre, poner, alSalir, conNombre }: DepsDelEnlace) {
+  let nombre: NombreDeCampana | null = null;
+  /** El de este instante, con la dirección que se puede leer en voz alta si tiene nombre. */
+  const deCara = (e: EnlaceParaMandar | null): EnlaceParaMandar | null => (e ? { ...e, url: nombre?.url() ?? e.url } : null);
   const bloque = document.createElement("div");
   bloque.className = "cpo-enlace-qr";
   bloque.hidden = true;
@@ -70,7 +77,9 @@ export function crearEnlaceDelQr({ tx, esperar, vigente, poner, alSalir }: DepsD
     quitarConfirmacion = null;
     aMano = false;
   }
-  function pintar(e: EnlaceParaMandar | null): void {
+  let pedido = false;
+  function pintar(crudo: EnlaceParaMandar | null): void {
+    const e = deCara(crudo);
     const url = e?.url ?? null;
     if (actual !== url) {
       actual = url;
@@ -85,14 +94,20 @@ export function crearEnlaceDelQr({ tx, esperar, vigente, poner, alSalir }: DepsD
     }
     if (!e) return;
     if (!bloque.parentNode) poner(bloque);
+    if (conNombre && !pedido && nombresActivo()) {
+      pedido = true;
+      void import("../nombre/en-campana").then((m) => (nombre = m.ponerEnCampana(bloque, tx, sinNombre, () => pintar(sinNombre()))), () => (pedido = false));
+    }
     escribir(vence, tx("cpoEnlaceVence").replace("{hora}", () => e.hora));
     rotular();
   }
 
   /** El enlace del toque. Si venció o se renovó recién, el bloque se pone al día y se usa el de ahora, nunca uno muerto. */
   function delToque(): EnlaceParaMandar | null {
-    const e = vigente();
-    if (e?.url !== actual) pintar(e);
+    const crudo = sinNombre();
+    if (crudo) nombre?.alMandar(crudo.url);
+    const e = deCara(crudo);
+    if (e?.url !== actual) pintar(crudo);
     return e;
   }
   /** Cómo salió la copia. Si el navegador no deja, el enlace queda entero, elegido y con lo que hay que hacer. */

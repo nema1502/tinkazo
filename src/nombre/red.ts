@@ -1,0 +1,152 @@
+import { ES_ID, SERVICIO, b64url, cifrar, conEspera, descifrar, rellenar } from "../enlace-corto";
+import { leerEnlaceDeCampana } from "../campana/enlace";
+import { type Llaves, llavesDe } from "./clave";
+import { paraBuscar } from "./reglas";
+
+/**
+ * Los nombres y el servicio (`workers/enlaces/src/atender-nombres.ts`): preguntar si uno está libre, tomarlo, llevarlo a otro lado,
+ * dejarlo y abrirlo. Nada de esto lanza: cada cosa dice qué pasó.
+ */
+
+/** El enlace al que lleva un nombre, con el permiso de quien lo creó. */
+export interface Enlace {
+  id: string;
+  /** La clave del fragmento. */
+  clave: string;
+  permiso: string;
+  /** Una campaña no viaja en un enlace corto: acá va su dirección. El enlace solo dice de quién es el nombre. */
+  campana?: string;
+}
+/** Adónde lleva un nombre abierto. */
+export type Destino = { id: string; clave: string; campana?: string };
+
+const ESPERA_MS = 8_000;
+const ES_CLAVE = /^[A-Za-z0-9_-]{22}$/;
+const ES_PERMISO = /^[A-Za-z0-9_-]{22}$/;
+/** Todo lo que se guarda mide lo mismo: por el largo no se sabe si es una noche, un evento o una campaña. */
+const LARGO = 640;
+
+/** Para las pruebas: otro servicio u otro `fetch`. */
+export interface Red {
+  servicio?: string;
+  fetch?: typeof fetch;
+}
+
+const recordadas = new Map<string, Promise<Llaves>>();
+/** Las llaves de una dirección, hechas una sola vez: cuestan a propósito. */
+export function llaves(dir: string): Promise<Llaves> {
+  const n = paraBuscar(dir);
+  let p = recordadas.get(n);
+  if (!p) recordadas.set(n, (p = llavesDe(n)));
+  return p;
+}
+
+function pedir(red: Red, ruta: string, init: RequestInit = {}): Promise<Response> {
+  return conEspera(ESPERA_MS, (signal) => (red.fetch ?? fetch)(`${red.servicio ?? SERVICIO}/v1/nombres/${ruta}`, { ...init, signal }));
+}
+
+/** Una campaña que se puede abrir: la página del celular de este sitio, con sus partes en forma. */
+export function campanaValida(ruta: unknown): ruta is string {
+  if (typeof ruta !== "string" || ruta.length > 400) return false;
+  const m = /^\/participar\.html(\?[^#]+)(#[A-Za-z0-9_-]+)$/.exec(ruta);
+  const e = m ? leerEnlaceDeCampana(m[1] as string, m[2] as string) : null;
+  return !!e?.sala && !!e.clave;
+}
+
+async function envolver(e: Enlace, k: Llaves): Promise<string> {
+  const texto = JSON.stringify({ v: 1, i: e.id, k: e.clave, ...(e.campana ? { u: e.campana } : {}) });
+  return b64url(await cifrar(rellenar(texto, LARGO), k.abrir));
+}
+
+/**
+ * Un enlace que no lleva a ningún lado y solo dice de quién es el nombre de una campaña: su dirección no pasa por los enlaces cortos.
+ * Null si el servicio no contesta.
+ */
+export async function crearPorta(red: Red = {}): Promise<Enlace | null> {
+  try {
+    const secreto = crypto.getRandomValues(new Uint8Array(16));
+    const cuerpo = await cifrar(rellenar(JSON.stringify({ v: 1, u: "/#nombre" }), LARGO), secreto);
+    const r = await conEspera(ESPERA_MS, (signal) => (red.fetch ?? fetch)(`${red.servicio ?? SERVICIO}/v1`, { method: "POST", body: cuerpo, signal }));
+    if (r.status !== 201) return null;
+    const j = (await r.json()) as { id?: unknown; borrar?: unknown };
+    return typeof j.id === "string" && ES_ID.test(j.id) && typeof j.borrar === "string" && ES_PERMISO.test(j.borrar) ? { id: j.id, clave: b64url(secreto), permiso: j.borrar } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Si está libre. `red`: no se pudo saber, o el servicio todavía no conoce los nombres. */
+export async function estaLibre(dir: string, red: Red = {}): Promise<"libre" | "no" | "tope" | "red"> {
+  try {
+    const r = await pedir(red, `${(await llaves(dir)).pedir}/libre`);
+    if (r.status === 429) return "tope";
+    if (r.status !== 200) return "red";
+    const j = (await r.json()) as { libre?: unknown };
+    return j.libre === true ? "libre" : j.libre === false ? "no" : "red";
+  } catch {
+    return "red";
+  }
+}
+
+export type Tomado = { ok: true; permiso: string } | { ok: false; motivo: "no" | "tope" | "red" };
+
+/** Lo toma para ese enlace. `antes`: el que llevaba, que se cambia por este en el mismo pedido. */
+export async function tomar(dir: string, e: Enlace, antes: { dir: string; permiso: string } | null, red: Red = {}): Promise<Tomado> {
+  try {
+    const k = await llaves(dir);
+    const a = antes ? { n: (await llaves(antes.dir)).pedir, p: antes.permiso } : undefined;
+    const r = await pedir(red, k.pedir, { method: "POST", body: JSON.stringify({ e: e.id, p: e.permiso, d: await envolver(e, k), ...(a ? { a } : {}) }) });
+    if (r.status === 201) {
+      const j = (await r.json()) as { permiso?: unknown };
+      return typeof j.permiso === "string" && ES_PERMISO.test(j.permiso) ? { ok: true, permiso: j.permiso } : { ok: false, motivo: "red" };
+    }
+    return { ok: false, motivo: r.status === 409 ? "no" : r.status === 429 ? "tope" : "red" };
+  } catch {
+    return { ok: false, motivo: "red" };
+  }
+}
+
+/** Lo lleva a otro enlace, o al mismo con otra dirección adentro. `perdido`: ya no es de este navegador. */
+export async function llevar(dir: string, permiso: string, e: Enlace, red: Red = {}): Promise<"listo" | "perdido" | "red"> {
+  try {
+    const k = await llaves(dir);
+    const r = await pedir(red, k.pedir, { method: "PUT", headers: { Authorization: `Bearer ${permiso}` }, body: JSON.stringify({ e: e.id, p: e.permiso, d: await envolver(e, k) }) });
+    return r.status === 204 ? "listo" : r.status === 404 || r.status === 403 ? "perdido" : "red";
+  } catch {
+    return "red";
+  }
+}
+
+/** Lo deja. True si ya no es de nadie, también si ya no lo era. */
+export async function dejar(dir: string, permiso: string, red: Red = {}): Promise<boolean> {
+  try {
+    const r = await pedir(red, (await llaves(dir)).pedir, { method: "DELETE", headers: { Authorization: `Bearer ${permiso}` } });
+    return r.status === 204 || r.status === 404 || r.status === 403;
+  } catch {
+    return false;
+  }
+}
+
+/** Abre un nombre: adónde lleva, o qué pasó. */
+export async function abrirNombre(dir: string, red: Red = {}): Promise<Destino | { error: "no-existe" | "tope" | "red" }> {
+  let bytes: Uint8Array<ArrayBuffer>;
+  let k: Llaves;
+  try {
+    k = await llaves(dir);
+    const r = await pedir(red, k.pedir, { cache: "no-store" });
+    if (r.status === 404) return { error: "no-existe" };
+    if (r.status === 429) return { error: "tope" };
+    if (!r.ok) return { error: "red" };
+    bytes = new Uint8Array(await r.arrayBuffer());
+  } catch {
+    return { error: "red" };
+  }
+  try {
+    const j = JSON.parse(await descifrar(bytes, k.abrir)) as { v?: unknown; i?: unknown; k?: unknown; u?: unknown };
+    if (j.v !== 1 || typeof j.i !== "string" || !ES_ID.test(j.i) || typeof j.k !== "string" || !ES_CLAVE.test(j.k)) return { error: "no-existe" };
+    if (j.u !== undefined && !campanaValida(j.u)) return { error: "no-existe" };
+    return { id: j.i, clave: j.k, ...(j.u ? { campana: j.u as string } : {}) };
+  } catch {
+    return { error: "no-existe" };
+  }
+}

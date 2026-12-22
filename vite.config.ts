@@ -935,6 +935,30 @@ function enlacesCortos(): Plugin {
 }
 
 /**
+ * Las direcciones con nombre (`tinkazo.app/devfest`, #535), solo con `VITE_NOMBRES=1`: `n.html` entra al armado, y una dirección de una
+ * sola parte que no es de ninguna página la abre ella. En Vercel lo hace la última reescritura de `vercel.json`, después de buscar el
+ * archivo: sin la variable, `n.html` no está y sale el 404 de siempre. Acá es lo mismo para `pnpm dev` y `pnpm preview`.
+ */
+function direccionesConNombre(): Plugin {
+  let prendidas = false;
+  const reescribir = (req: { url?: string }, _res: unknown, next: () => void): void => {
+    const [ruta = "", ...consulta] = (req.url ?? "").split("?");
+    const nombre = /^\/([^/.@]+)\/?$/.exec(ruta)?.[1];
+    if (prendidas && nombre && nombre !== "blog" && nombre !== "en" && !existsSync(resolve(__dirname, `${nombre}.html`))) req.url = ["/n.html", ...consulta].join("?");
+    next();
+  };
+  return {
+    name: "tinkazo:direcciones-con-nombre",
+    config(_config, { mode }) {
+      prendidas = loadEnv(mode, __dirname, ["VITE_"])["VITE_NOMBRES"] === "1";
+      if (prendidas) return { build: { rollupOptions: { input: { n: resolve(__dirname, "n.html") } } } };
+    },
+    configureServer: (server) => void server.middlewares.use(reescribir),
+    configurePreviewServer: (server) => void server.middlewares.use(reescribir),
+  };
+}
+
+/**
  * El blog (`src/blog/en-el-build.ts`): cada archivo de `blog/` son dos páginas, una por idioma, sin nombrarlas en ningún lado. Le
  * pone a cada una lo que es igual en todas, suma el enlace al blog en Más y en el pie de las páginas de lectura, y cada dirección
  * al mapa del sitio. `/blog/<entrada>` y `/en/blog/<entrada>` los sirve la reescritura de `vercel.json`, y acá es lo mismo para
@@ -1125,6 +1149,7 @@ export default defineConfig({
     adelantarLectura(),
     vigiaDeCarga(),
     enlacesCortos(),
+    direccionesConNombre(),
     avisoDeTrozosGrandes(),
     politicaDeGuiones(),
   ],
@@ -1169,6 +1194,8 @@ export default defineConfig({
     // `pnpm test` corría también las pruebas a medias de otra copia y
     // fallaba por trabajo ajeno (18 de octubre de 2026).
     exclude: [...configDefaults.exclude, "**/worktrees/**"],
+    // El módulo de los objetos de Cloudflare no existe fuera de sus máquinas: las pruebas que corren un servicio entero usan este.
+    alias: { "cloudflare:workers": resolve(__dirname, "workers/enlaces/src/objeto-falso.ts") },
     // Las pruebas corren siempre con el sitio abriendo en Prueba: un `.env.local` traído de Vercel con
     // `VITE_STELLAR_NETWORK=mainnet` no puede cambiar la red de cientos de pruebas que hoy dan Prueba por sentado.
     // Lo mismo con la cuenta al primer sorteo, que en producción está prendida: cada prueba la prende cuando la mira.

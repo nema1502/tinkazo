@@ -1,0 +1,206 @@
+// @vitest-environment jsdom
+// Ponerle un nombre a un enlace, como lo hace quien organiza, contra el código del servicio.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { T } from "../i18n";
+import { crearHoja } from "../juntos/pizarra";
+import { servicioDeVerdad } from "./ayuda-de-pruebas";
+import { type ControlDeNombre, crearNombre } from "./campo";
+import { cartelDeCuantos } from "./cuantos";
+import { anotado, seguir } from "./mio";
+import { type Enlace, abrirNombre } from "./red";
+
+const tx = (k: string): string => String(T.es[k as keyof typeof T.es] ?? k);
+type Servicio = Awaited<ReturnType<typeof servicioDeVerdad>>;
+let s: Servicio;
+let e: Enlace;
+let c: ControlDeNombre;
+let dia = Date.UTC(2028, 0, 1);
+const $ = <X extends HTMLElement>(sel: string): X => {
+  const x = document.querySelector<X>(sel);
+  if (!x) throw new Error(`falta ${sel}`);
+  return x;
+};
+const hoja = async (): Promise<Enlace> => {
+  const h = await crearHoja({ x: "e" }, s);
+  if (!h) throw new Error("no nació");
+  return { id: h.id, clave: h.clave, permiso: h.permiso };
+};
+const poner = (sugerido = "", de = "noche"): void => {
+  document.body.replaceChildren();
+  c = crearNombre({ de, tx, enlace: async () => e, id: () => e.id, sugerido: () => sugerido, red: s });
+  document.body.append(c.el);
+};
+const escribir = (x: string): void => {
+  const q = $<HTMLInputElement>("input");
+  q.value = x;
+  q.dispatchEvent(new Event("input"));
+};
+const salir = (): void => void $("input").dispatchEvent(new Event("change"));
+const estado = (): string => $(".nom-estado").textContent ?? "";
+const libres = (): number => s.pedidos.filter((p) => p.endsWith("/libre")).length;
+
+beforeEach(async () => {
+  dia += 40 * 86_400_000;
+  vi.spyOn(Date, "now").mockReturnValue(dia);
+  localStorage.clear();
+  s = await servicioDeVerdad();
+  e = await hoja();
+  poner();
+});
+afterEach(() => c.quitar());
+
+describe("ponerle un nombre", () => {
+  it("a quien no le interesa no le pide nada: un botón, y ningún pedido", () => {
+    expect(document.querySelector("input")).toBeNull();
+    expect($("button").textContent).toBe("Ponerle un nombre corto");
+    expect(c.url()).toBeNull();
+    expect(s.pedidos.some((p) => p.includes("nombres"))).toBe(false);
+  });
+
+  it("se escribe solo con el nombre del evento, se ve letra por letra y se pregunta una vez, al salir", async () => {
+    poner("DevFest La Paz");
+    $("[data-nom-poner]").click();
+    // Lo que hay que saber antes de elegirla, al lado del campo.
+    expect($(".nom-sabe").textContent).toBe("Quien escriba esa dirección, entra.");
+    expect($<HTMLInputElement>("input").value).toBe("DevFest La Paz");
+    expect($(".nom-placa").textContent).toBe(`${location.host}/devfest-la-paz`);
+    await vi.waitFor(() => expect(estado()).toBe("Está libre"));
+    expect(libres()).toBe(1);
+    for (const x of ["F", "Fe", "Feria", "Feria Ñ"]) escribir(x);
+    expect($(".nom-placa").textContent).toBe(`${location.host}/feria-n`);
+    expect(estado()).toBe("");
+    expect(libres()).toBe(1);
+    salir();
+    await vi.waitFor(() => expect(estado()).toBe("Está libre"));
+    expect(libres()).toBe(2);
+  });
+
+  it("puesto, queda la dirección a la vista y es la que se manda", async () => {
+    poner("devfest");
+    $("[data-nom-poner]").click();
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(c.url()).toBe(`${location.origin}/devfest`));
+    expect($(".nom-placa").textContent).toBe(`Entrá en${location.host}/devfest`);
+    expect(document.activeElement).toBe($("[data-nom-cambiar]"));
+    expect(await abrirNombre("devfest", s)).toEqual({ id: e.id, clave: e.clave });
+    // Al recargar la página sigue ahí.
+    c.quitar();
+    poner();
+    expect(c.url()).toBe(`${location.origin}/devfest`);
+  });
+
+  it("ocupada: lo dice, y ofrece otras a un toque", async () => {
+    poner("devfest");
+    $("[data-nom-poner]").click();
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(c.url()).toBeTruthy());
+    c.quitar();
+    // Otra persona, en otro navegador.
+    localStorage.clear();
+    e = await hoja();
+    poner("DevFest");
+    $("[data-nom-poner]").click();
+    await vi.waitFor(() => expect(document.querySelectorAll(".nom-otra")).toHaveLength(2));
+    expect(estado()).toBe("No disponible. Probá con otro:");
+    const otra = $(".nom-otra").textContent as string;
+    $(".nom-otra").click();
+    await vi.waitFor(() => expect(c.url()).toBe(`${location.origin}/${otra}`));
+  });
+
+  it.each([
+    ["ab", "Mínimo 3 letras"],
+    ["2026", "Empezá con una letra"],
+    ["Precios", "No disponible"],
+    ["Banco Tal", "Es el nombre de una marca o una institución. Si es la tuya, escribinos."],
+  ])("%s no vale, se dice sin preguntarle a nadie y no se puede usar", async (escrito, dice) => {
+    $("[data-nom-poner]").click();
+    escribir(escrito);
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(estado()).toBe(dice));
+    expect(c.url()).toBeNull();
+    expect(s.pedidos.some((p) => p.startsWith("POST /v1/nombres"))).toBe(false);
+  });
+
+  it("se cambia sin perder el de antes hasta que el nuevo está, y se saca con dos toques", async () => {
+    poner("devfest");
+    $("[data-nom-poner]").click();
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(c.url()).toBeTruthy());
+    $("[data-nom-cambiar]").click();
+    escribir("Feria de barrio");
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(c.url()).toBe(`${location.origin}/feria-de-barrio`));
+    s.desde("181.1.1.2");
+    expect(await abrirNombre("devfest", s)).toEqual({ error: "no-existe" });
+    $("[data-nom-cambiar]").click();
+    await vi.waitFor(() => expect(estado()).toBe("Ya es tuyo"));
+    $("[data-nom-sacar]").click();
+    expect(estado()).toContain("30 días");
+    expect(c.url()).toBeTruthy();
+    $("[data-nom-sacar]").click();
+    await vi.waitFor(() => expect(c.url()).toBeNull());
+    expect($("button").textContent).toBe("Ponerle un nombre corto");
+  });
+
+  it("el de la noche pasada sirve para esta: está libre porque es suyo, y lleva al enlace nuevo", async () => {
+    poner("devfest");
+    $("[data-nom-poner]").click();
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(c.url()).toBeTruthy());
+    e = await hoja();
+    c.quitar();
+    poner();
+    expect(c.url()).toBeNull();
+    $("[data-nom-poner]").click();
+    expect($<HTMLInputElement>("input").value).toBe("devfest");
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(c.url()).toBe(`${location.origin}/devfest`));
+    s.desde("181.1.1.3");
+    expect(await abrirNombre("devfest", s)).toEqual({ id: e.id, clave: e.clave });
+  });
+
+  it("si el enlace cambia por dentro, el nombre va con él solo", async () => {
+    poner("devfest");
+    $("[data-nom-poner]").click();
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(c.url()).toBeTruthy());
+    e = await hoja();
+    await seguir("noche", e, s);
+    expect(anotado("noche")?.enlace).toBe(e.id);
+    expect(c.url()).toBe(`${location.origin}/devfest`);
+  });
+
+  it("sin internet lo dice, y con otro toque anda", async () => {
+    $("[data-nom-poner]").click();
+    escribir("devfest");
+    s.sinInternet(true);
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(estado()).toBe("No pudimos revisarlo. Probá de nuevo."));
+    s.sinInternet(false);
+    await vi.waitFor(() => expect($<HTMLButtonElement>("[data-nom-usar]").disabled).toBe(false));
+    $("[data-nom-usar]").click();
+    await vi.waitFor(() => expect(c.url()).toBe(`${location.origin}/devfest`));
+  });
+});
+
+describe("cuántos ya entraron", () => {
+  it("dice el número de celulares que están leyendo, y con el servicio de antes no aparece", async () => {
+    const h = { id: e.id, permiso: e.permiso };
+    let cartel = cartelDeCuantos(tx, () => h, s);
+    await vi.waitFor(() => expect(cartel.el.hidden).toBe(false));
+    expect(cartel.el.textContent).toBe("Todavía no entró nadie");
+    cartel.quitar();
+    for (let i = 0; i < 42; i++) {
+      vi.mocked(Date.now).mockReturnValue((dia += 1_500));
+      await s.fetch(`https://c.tinkazo.app/v1/${e.id}?a=${String(i).padStart(12, "0")}`);
+    }
+    cartel = cartelDeCuantos(tx, () => h, s);
+    await vi.waitFor(() => expect(cartel.el.textContent).toBe("Ya entraron 42 personas"));
+    cartel.quitar();
+    const viejo = vi.fn(async () => new Response("{}", { status: 404 }));
+    cartel = cartelDeCuantos(tx, () => h, { fetch: viejo as unknown as typeof fetch });
+    await vi.waitFor(() => expect(viejo).toHaveBeenCalled());
+    expect(cartel.el.hidden).toBe(true);
+    cartel.quitar();
+  });
+});

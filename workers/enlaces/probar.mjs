@@ -107,6 +107,43 @@ await r.arrayBuffer();
 ver("leer uno que no cambia sigue igual (cinco minutos, sin la marca)", r.headers.get("x-enlace-cambia") === null && (r.headers.get("cache-control") ?? "").includes("max-age=300"));
 for (const x of [cambia, fijo]) if (x?.borrar) await fetch(`${base}/v1/${x.id}`, { method: "DELETE", headers: { Origin: SITIO, Authorization: `Bearer ${x.borrar}` } });
 
+// Un nombre para un enlace, y cuántos lo leen. El nombre de esta prueba son 32 bytes al azar: no es de nadie ni lo puede adivinar nadie.
+const alAzar = (n) => Buffer.from(crypto.getRandomValues(new Uint8Array(n))).toString("base64url");
+const nombre = alAzar(32);
+const enNombre = (metodo, ruta, { cuerpo, permiso, origen = SITIO } = {}) =>
+  fetch(`${base}/v1/nombres/${ruta}`, { method: metodo, headers: { Origin: origen, ...(permiso ? { Authorization: `Bearer ${permiso}` } : {}) }, ...(cuerpo ? { body: JSON.stringify(cuerpo) } : {}) });
+r = await fetch(`${base}/v1?cambia=1`, { method: "POST", headers: { Origin: SITIO }, body: datos });
+const noche = r.status === 201 ? await r.json() : null;
+r = await enNombre("GET", `${nombre}/libre`);
+ver("un nombre sin usar está libre", r.status === 200 && (await r.json()).libre === true, `estado ${r.status}`);
+const envuelto = alAzar(200);
+r = await enNombre("POST", nombre, { cuerpo: { e: noche?.id, p: alAzar(16), d: envuelto } });
+ver("tomarlo sin el permiso del enlace da 403", r.status === 403, `estado ${r.status}`);
+r = await enNombre("POST", nombre, { cuerpo: { e: noche?.id, p: noche?.borrar, d: envuelto }, origen: "https://otro.example" });
+ver("tomarlo desde otro sitio da 403", r.status === 403, `estado ${r.status}`);
+r = await enNombre("POST", nombre, { cuerpo: { e: noche?.id, p: noche?.borrar, d: envuelto } });
+const tomado = r.status === 201 ? await r.json() : null;
+ver("tomarlo con el permiso del enlace da 201 y su propio permiso", /^[A-Za-z0-9_-]{22}$/.test(tomado?.permiso ?? ""), `estado ${r.status}`);
+r = await enNombre("GET", `${nombre}/libre`);
+ver("ya no está libre, y no dice nada más", JSON.stringify(await r.json()) === '{"libre":false}');
+r = await enNombre("GET", nombre);
+ver("abrirlo devuelve los mismos bytes", r.status === 200 && Buffer.from(await r.arrayBuffer()).toString("base64url") === envuelto, `estado ${r.status}`);
+r = await enNombre("POST", alAzar(32), { cuerpo: { e: noche?.id, p: noche?.borrar, d: envuelto } });
+ver("un enlace lleva un solo nombre (409)", r.status === 409, `estado ${r.status}`);
+r = await enNombre("DELETE", nombre, { permiso: alAzar(16) });
+ver("dejar uno ajeno da 403", r.status === 403, `estado ${r.status}`);
+for (let i = 0; i < 3; i++) await (await fetch(`${base}/v1/${noche?.id}?a=${"0".repeat(11)}${i}`)).arrayBuffer();
+await new Promise((ok) => setTimeout(ok, 1_600));
+for (let i = 0; i < 3; i++) await (await fetch(`${base}/v1/${noche?.id}?a=${"0".repeat(11)}${i}`)).arrayBuffer();
+r = await fetch(`${base}/v1/${noche?.id}/cuantos`, { headers: { Authorization: `Bearer ${noche?.borrar}` } });
+const cuantos = r.status === 200 ? await r.json() : null;
+ver("cuenta a los que leen con su marca, para quien tiene el permiso", cuantos?.n === 3, JSON.stringify(cuantos));
+r = await fetch(`${base}/v1/${noche?.id}/cuantos`);
+ver("sin el permiso no se sabe cuántos son (401)", r.status === 401, `estado ${r.status}`);
+if (tomado) r = await enNombre("DELETE", nombre, { permiso: tomado.permiso });
+ver("dejar el propio da 204, y recién tomado queda libre en el acto", r.status === 204 && (await (await enNombre("GET", `${nombre}/libre`)).json()).libre === true, `estado ${r.status}`);
+if (noche?.borrar) await fetch(`${base}/v1/${noche.id}`, { method: "DELETE", headers: { Origin: SITIO, Authorization: `Bearer ${noche.borrar}` } });
+
 // Borrar a pedido, con el secreto de administración del Worker.
 const admin = process.env.ADMIN_TOKEN ?? "";
 if (!admin) {
