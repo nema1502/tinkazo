@@ -1,9 +1,11 @@
+import { adentro, atributo, hijosDe, leerXml, type Nodo } from "./xml-de-excel";
+
 /**
  * Una lista guardada en Excel (`.xlsx`, también la que bajan Hojas de cálculo de Google y LibreOffice), como el texto que
  * leería la herramienta si la persona la hubiera guardado como CSV. Así nadie tiene que saber qué es un CSV para traer su lista.
  *
- * Un `.xlsx` es un zip con archivos XML adentro. Se abre con lo que ya trae el navegador (`DecompressionStream` y `DOMParser`),
- * sin sumar una librería, y nada sale del aparato. Este archivo se baja recién cuando alguien elige uno
+ * Un `.xlsx` es un zip con archivos XML adentro. Se abre con lo que ya trae el navegador (`DecompressionStream`) y un
+ * lector propio y chico (`xml-de-excel.ts`), sin sumar una librería, y nada sale del aparato. Este archivo se baja recién cuando alguien elige uno
  * (`archivo-de-lista.ts`).
  *
  * Se lee la hoja que estaba abierta al guardar, que es la que la persona vio, y si está vacía, la primera visible con algo
@@ -74,21 +76,11 @@ async function descomprimir(b: Uint8Array, tope: number): Promise<Uint8Array> {
   return todo;
 }
 
-/** Los elementos con ese nombre, sin mirar el prefijo: cada programa escribe el suyo. */
-const todos = (en: Document | Element, nombre: string): Element[] => Array.from(en.getElementsByTagNameNS("*", nombre));
-
-/** Los hijos directos con ese nombre: en una lista larga se pregunta por cada celda, y buscar más adentro la hace esperar. */
-const hijos = (de: Element, nombre: string): Element[] => {
-  const salida: Element[] = [];
-  for (let e = de.firstElementChild; e; e = e.nextElementSibling) if (e.localName === nombre) salida.push(e);
-  return salida;
-};
-
 /** El texto de una celda o de un texto compartido, sin la guía de pronunciación del japonés. */
-const textoDe = (el: Element): string =>
-  todos(el, "t")
-    .filter((t) => t.parentElement?.localName !== "rPh")
-    .map((t) => t.textContent ?? "")
+const textoDe = (el: Nodo): string =>
+  adentro(el, "t")
+    .filter((t) => t.padre?.nombre !== "rPh")
+    .map((t) => t.texto)
     .join("")
     // Los caracteres que un XML no puede llevar van escritos así.
     .replace(/_x([0-9A-Fa-f]{4})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
@@ -99,10 +91,10 @@ function numero(v: string): string {
   return /e/i.test(v) && Number.isSafeInteger(n) ? String(n) : v;
 }
 
-function valorDe(celda: Element, compartidos: readonly string[]): string {
-  const tipo = celda.getAttribute("t");
+function valorDe(celda: Nodo, compartidos: readonly string[]): string {
+  const tipo = atributo(celda, "t");
   if (tipo === "inlineStr") return textoDe(celda);
-  const v = hijos(celda, "v")[0]?.textContent ?? "";
+  const v = hijosDe(celda, "v")[0]?.texto ?? "";
   if (tipo === "s") return compartidos[Number(v)] ?? "";
   if (tipo === "b") return v === "1" ? "TRUE" : "FALSE";
   if (tipo === "e") return "";
@@ -110,13 +102,13 @@ function valorDe(celda: Element, compartidos: readonly string[]): string {
 }
 
 /** Las filas de una hoja con algo escrito, cada una con sus celdas por número de columna. */
-function filasDe(hoja: Document, compartidos: readonly string[]): Map<number, string>[] {
+function filasDe(hoja: Nodo, compartidos: readonly string[]): Map<number, string>[] {
   const filas: Map<number, string>[] = [];
-  for (const fila of todos(hoja, "sheetData").flatMap((s) => hijos(s, "row"))) {
+  for (const fila of hijosDe(hoja, "sheetData").flatMap((s) => hijosDe(s, "row"))) {
     const celdas = new Map<number, string>();
     let columna = 0;
-    for (const c of hijos(fila, "c")) {
-      const letras = /^[A-Z]+/.exec(c.getAttribute("r") ?? "")?.[0];
+    for (const c of hijosDe(fila, "c")) {
+      const letras = /^[A-Z]+/.exec(atributo(c, "r") ?? "")?.[0];
       columna = letras ? [...letras].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) : columna + 1;
       // Un renglón adentro de una celda partiría a la persona en dos.
       const valor = valorDe(c, compartidos).replace(/\s+/g, " ").trim();
@@ -138,33 +130,27 @@ function comoTexto(filas: readonly Map<number, string>[]): string {
 export async function textoDeExcel(bytes: Uint8Array, tope = TOPE): Promise<string> {
   const indice = indiceDelZip(bytes);
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const xml = async (nombre: string): Promise<Document | null> => {
+  const xml = async (nombre: string): Promise<Nodo | null> => {
     const e = indice.get(nombre);
     if (!e) return null;
     const desde = e.desde + 30 + v.getUint16(e.desde + 26, true) + v.getUint16(e.desde + 28, true);
     const crudo = bytes.subarray(desde, desde + e.largo);
     if (e.metodo !== 0 && e.metodo !== 8) throw new Error("no es un zip que se pueda abrir");
-    const texto = new TextDecoder().decode(e.metodo === 8 ? await descomprimir(crudo, tope) : crudo);
-    // Excel nunca escribe una de estas, y con ella un XML chico se puede volver enorme al leerlo.
-    if (/<!(?:DOCTYPE|ENTITY)/i.test(texto)) throw new Error("adentro no tiene lo que guarda Excel");
-    const doc = new DOMParser().parseFromString(texto, "application/xml");
-    if (todos(doc, "parsererror").length) throw new Error("adentro no tiene lo que guarda Excel");
-    return doc;
+    return leerXml(new TextDecoder().decode(e.metodo === 8 ? await descomprimir(crudo, tope) : crudo));
   };
 
   const libro = await xml("xl/workbook.xml");
   const enlaces = await xml("xl/_rels/workbook.xml.rels");
   if (!libro || !enlaces) throw new Error("no es una hoja de Excel");
-  const destinos = new Map(todos(enlaces, "Relationship").map((r) => [r.getAttribute("Id"), r.getAttribute("Target") ?? ""]));
-  const textos = (await xml("xl/sharedStrings.xml"))?.documentElement;
-  const compartidos = textos ? hijos(textos, "si").map(textoDe) : [];
+  const destinos = new Map(hijosDe(enlaces, "Relationship").map((r) => [atributo(r, "Id"), atributo(r, "Target") ?? ""]));
+  const textos = await xml("xl/sharedStrings.xml");
+  const compartidos = textos ? hijosDe(textos, "si").map(textoDe) : [];
 
-  const hojas = todos(libro, "sheet");
-  const abierta = hojas[Number(todos(libro, "workbookView")[0]?.getAttribute("activeTab") ?? 0)];
-  const visibles = hojas.filter((h) => !h.getAttribute("state") || h.getAttribute("state") === "visible");
+  const hojas = adentro(libro, "sheet");
+  const abierta = hojas[Number(atributo(adentro(libro, "workbookView")[0], "activeTab") ?? 0)];
+  const visibles = hojas.filter((h) => (atributo(h, "state") ?? "visible") === "visible");
   for (const hoja of new Set(abierta && visibles.includes(abierta) ? [abierta, ...visibles] : visibles)) {
-    const id = Array.from(hoja.attributes).find((a) => a.localName === "id")?.value ?? null;
-    const destino = destinos.get(id) ?? "";
+    const destino = destinos.get(atributo(hoja, "id")) ?? "";
     const doc = await xml(destino.startsWith("/") ? destino.slice(1) : `xl/${destino}`);
     const filas = doc ? filasDe(doc, compartidos) : [];
     if (filas.length) return comoTexto(filas);
