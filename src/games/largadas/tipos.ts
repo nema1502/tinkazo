@@ -23,6 +23,8 @@ export interface OpcionesLargada {
   tema: "claro" | "oscuro";
   /** Cuántas personas hay en la lista. 0 si todavía está vacía. */
   personas: number;
+  /** Sus nombres, en el orden de la lista: cada figura que es una persona tiene la cara de la lista. */
+  nombres?: readonly string[];
   /** Los colores de la casa: el de la persona i es `colores[i % colores.length]`, como en el show. */
   colores: readonly number[];
   /** La temporada de los juegos (los gorros y las luces de la carrera), la misma que tendría el show de ahora. */
@@ -41,6 +43,8 @@ export interface Largada {
   cabeza(i: number): Pantalla3D | null;
   /** Dónde cayó la figura `i` aunque su nombre no entre, para el auditor. Sin decirlo, lo mismo que `cabeza`. */
   lugar?(i: number): Pantalla3D | null;
+  /** Cambió algún nombre y son las mismas figuras: se cambia quién está en cada una. */
+  gente?(nombres: readonly string[]): void;
   /** Suelta la escena. El contexto queda para el juego que sigue. */
   soltar(): void;
 }

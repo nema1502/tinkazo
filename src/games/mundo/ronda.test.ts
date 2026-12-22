@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import type { Beacon, Game } from "../../state";
+import { sembrar, semillaDe } from "../pixi/kit/azar";
+import { REGLA_NINO, palabrasDe } from "../pixi/kit/guion";
+import { rondaDelJuego } from "./de-los-juegos";
+import { dudanEn, rondaPropia, salidasPropias, seVen, T_DUDA, type Ronda } from "./ronda";
+import { textosDeLaRonda } from "./textos";
+
+const SEMILLAS = [1, 77, 4096, 123_456, 987_654_321, 0x7fffffff];
+const nombres = (n: number): string[] => Array.from({ length: n }, (_, i) => `Persona ${i + 1}`);
+
+/** Lo que cumple cualquier ronda: nadie vuelve, nadie que ganó sale, y al final no queda gente de más que en el juego. */
+function revisar(r: Ronda, n: number, ganadores: readonly number[]): void {
+  let antes = n + 1;
+  for (let t = 0; t < r.duracion; t += 0.1) {
+    const s = r.siguen(t);
+    expect(s.length).toBeLessThanOrEqual(antes);
+    antes = s.length;
+    for (const g of ganadores) expect(s, `en ${t.toFixed(1)} falta quien ganó`).toContain(g);
+    expect([...s]).toEqual([...new Set(s)].sort((a, b) => a - b));
+  }
+  expect(r.siguen(0)).toHaveLength(n);
+  expect(r.decisivo).toBeGreaterThan(0);
+  expect(r.decisivo).toBeLessThan(r.duracion);
+}
+
+describe("la ronda propia", () => {
+  for (const n of [2, 3, 8, 18, 60, 200, 2000]) {
+    it(`con ${n} personas: salen todas menos quien ganó, las últimas de a una y con tiempo para verlas`, () => {
+      for (const s of SEMILLAS) {
+        const g = s % n;
+        const salidas = salidasPropias(n, [g], s);
+        const salen = salidas.flatMap((x) => x.salen);
+        expect(new Set(salen).size).toBe(n - 1);
+        expect(salen).not.toContain(g);
+        for (const x of salidas.slice(-Math.min(5, n - 1))) expect(x.salen).toHaveLength(1);
+        salidas.slice(1).forEach((x, i) => expect(x.t - (salidas[i] as { t: number }).t).toBeGreaterThanOrEqual(1));
+        const r = rondaPropia(n, [g], s, textosDeLaRonda("es"));
+        revisar(r, n, [g]);
+        // Entra en lo que se puede estirar o apretar a la duración elegida.
+        expect(r.duracion).toBeLessThan(32);
+      }
+    });
+  }
+
+  it("con varios premios quedan todos los que ganaron, y si ganan todos no sale nadie", () => {
+    revisar(rondaPropia(20, [3, 9, 15], 5, textosDeLaRonda("es")), 20, [3, 9, 15]);
+    const todos = rondaPropia(4, [2, 0, 1, 3], 5, textosDeLaRonda("en"));
+    expect(todos.siguen(todos.duracion)).toHaveLength(4);
+  });
+
+  it("la misma ronda da siempre lo mismo", () => {
+    expect(salidasPropias(30, [4], 99)).toEqual(salidasPropias(30, [4], 99));
+    expect(salidasPropias(30, [4], 99)).not.toEqual(salidasPropias(30, [4], 100));
+  });
+
+  it("el relator, en los dos idiomas: seis palabras como mucho y sin nombrar a nadie", () => {
+    for (const lang of ["es", "en"] as const) {
+      const r = rondaPropia(30, [4], 7, textosDeLaRonda(lang));
+      expect(r.lineas.length).toBeGreaterThan(3);
+      for (const l of r.lineas) expect(palabrasDe(String(l.texto))).toBeLessThanOrEqual(REGLA_NINO.palabras);
+    }
+  });
+});
+
+describe("nada delata a quien ganó", () => {
+  it("hasta el golpe quedan dos, y tiemblan los dos: no se ve quién ganó antes de que lo diga", () => {
+    for (const n of [2, 3, 8, 60]) for (const s of SEMILLAS) {
+      const g = s % n, r = rondaPropia(n, [g], s, textosDeLaRonda("es")), t = r.duracion - 0.01;
+      expect(r.siguen(t)).toHaveLength(2);
+      expect(r.siguen(t)).toContain(g);
+      expect([...dudanEn(r, t, s)].sort((a, b) => a - b)).toEqual([...r.siguen(t)]);
+    }
+    expect(rondaPropia(20, [3, 9, 15], 5, textosDeLaRonda("es")).siguen(10_000)).toEqual([3, 9, 15]);
+  });
+
+  it("antes de cada salida tiemblan quien sale y otra persona: la que ganó, las mismas veces que cualquiera", () => {
+    let conQuienGano = 0, esperadas = 0;
+    for (let s = 1; s <= 600; s++) {
+      const r = rondaPropia(12, [s % 12], s * 7919, textosDeLaRonda("es"));
+      for (const x of salidasPropias(12, [s % 12], s * 7919).filter((y) => y.salen.length === 1).slice(0, -1)) {
+        const quedan = r.siguen(x.t);
+        const dudan = dudanEn(r, x.t - T_DUDA / 2, s * 7919);
+        expect(dudan).toHaveLength(2);
+        expect(dudan).toContain(x.salen[0]);
+        if (dudan.includes(s % 12)) conQuienGano++;
+        esperadas += 1 / quedan.length;
+      }
+    }
+    expect(conQuienGano / esperadas).toBeGreaterThan(0.85);
+    expect(conQuienGano / esperadas).toBeLessThan(1.15);
+  });
+
+  it("si no entran todos, quién se ve no mira a quien ganó: aparece las mismas veces que cualquiera, y al quedar pocos se ven todos", () => {
+    let visto = 0;
+    const veces = 2000;
+    for (let s = 1; s <= veces; s++) {
+      const ven = seVen(Array.from({ length: 100 }, (_, i) => i), 25, s * 104_729);
+      expect(ven).toHaveLength(25);
+      if (ven.includes(s % 100)) visto++;
+    }
+    expect(visto / veces).toBeGreaterThan(0.21);
+    expect(visto / veces).toBeLessThan(0.29);
+    expect(seVen([5, 9, 40], 25, 3)).toEqual([5, 9, 40]);
+  });
+});
+
+describe("la ronda de cada juego", () => {
+  const beacon = (s: number): Beacon => ({ round: s, randomness: s.toString(16).padStart(8, "0").repeat(8), signature: "00" });
+  const JUEGOS: readonly Game[] = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
+  for (const juego of JUEGOS) {
+    it(`${juego}: llega a quien ganó, con 2, 9 y 40 personas`, async () => {
+      for (const [n, s] of [[2, 11], [9, 0x5ab3c1], [40, 0x7f01aa22]] as const) {
+        const g = s % n;
+        const r = await rondaDelJuego(juego, nombres(n), [g], beacon(s), sembrar(semillaDe(beacon(s).randomness)));
+        revisar(r, n, [g]);
+        expect(r.lineas.length).toBeGreaterThan(0);
+        for (let t = 0; t < r.duracion; t += 0.5) {
+          const a = r.adelante(t);
+          if (juego === "race" && a !== null) expect(r.siguen(t)).toContain(a);
+          else if (juego !== "race") expect(a).toBeNull();
+        }
+      }
+    });
+  }
+
+  it("la carrera no señala a nadie en los últimos tres segundos, como en el 3D", async () => {
+    const r = await rondaDelJuego("race", nombres(18), [4], beacon(901), sembrar(901));
+    for (let t = r.duracion - 3; t < r.duracion; t += 0.1) expect(r.adelante(t)).toBeNull();
+    expect(r.normal).toBeGreaterThan(30);
+  });
+});

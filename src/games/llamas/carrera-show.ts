@@ -16,6 +16,8 @@ import { conCierre } from "./carrera-cierre";
 import { qDeSegundos, segundosDeQ } from "./carrera-ritmo";
 import { conObstaculos, finDelEfecto, VUELO_ESCUPIDA } from "./carrera-obstaculos";
 import { conTopeDeAceleracion } from "./carrera-tope";
+import { conLlegadaPareja } from "./carrera-llegada-pareja";
+import { FOTO } from "./foto-de-llegada";
 import { AVISO, CARRIL_ANTES, CARRIL_DURA, CUERPO, PUESTOS_AL_90, RASTRO, conMarcha, momentosCiegos, type Causa } from "./carrera-marcha";
 import { programarFinal, sonarEchada, sonarObstaculo, sonarPaso } from "../../sonidos/carrera-ganchos";
 import { decisivo as momentoDecisivo, primeraQueDejaSoloPremiados } from "../pixi/decisivo";
@@ -265,7 +267,9 @@ export function capasDeLaRecta(ctx: Contexto, op: OpcionesCarrera = {}): { sinOb
   const capas = (intento: number): { marchada: PlanFinal; conObs: PlanFinal; final: PlanFinal } => {
     const marchada = conMarcha(sinObstaculos, { entrada: entradaLanes, rng: sembrar(Math.floor(ctx.azar(intento ? `carrera:marcha:${intento}` : "carrera:marcha") * 4294967296)), ...(senuelos ? { momentos, senuelos: sembrar(semillaSenuelos) } : {}) });
     const conObs = conObstaculos(nueva ? marchada : senuelos ? conMomentosCiegos(marchada) : sinMomentos(marchada), sembrar(Math.floor(ctx.azar("carrera:obstaculos") * 4294967296)), { carrilesTarde });
-    return { marchada, conObs, final: conTopeDeAceleracion(conObs) };
+    // Los últimos tres segundos (`carrera-llegada-pareja.ts`): las cuatro de adelante, juntas hasta el último medio segundo. Con su azar aparte.
+    const pareja = senuelos ? conLlegadaPareja(conObs, sembrar(Math.floor(ctx.azar("carrera:llegada") * 4294967296))) : conObs;
+    return { marchada, conObs, final: conTopeDeAceleracion(pareja) };
   };
   // A tres segundos de la meta la ganadora es una de las cuatro de adelante (`PUESTOS_AL_90`). La marcha lo cumple, pero los obstáculos se suman
   // después y, si la deja apenas delante de la quinta, una valla mal saltada o una escupida le pueden quitar ese poco (la ronda 2890 del auditor de
@@ -993,7 +997,8 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
     // el contador de arriba se va para dejarle el lugar al cartel. Entre la meta y el golpe no suena nada, ni los latidos del
     // foco: la dirección pide 0,4 s de silencio antes del golpe y los latidos terminaban pegados a él. Y el cartel cae con el golpe,
     // a menos de 100 ms de la luz, el acercamiento y la fanfarria (antes llegaba 0,33 s después).
-    alCoronar: nueva ? { sinAnuncio: true, sinMarcador: true, sinLatidos: true, cartelConGolpe: true } : { sinAnuncio: true, sinLatidos: true, cartelConGolpe: true },
+    // Entre la meta y el golpe va la foto de llegada (`foto-de-llegada.ts`), que dura lo mismo con cualquier historia.
+    alCoronar: nueva ? { sinAnuncio: true, sinMarcador: true, sinLatidos: true, cartelConGolpe: true } : { sinAnuncio: true, sinLatidos: true, cartelConGolpe: true, golpeEn: FOTO.golpe },
     marcador,
     // Las ocho corren hasta la meta: el contador no pasa de 8 a 1 de golpe. Se apaga desde T-3, cuando las fichas quedan iguales, y vuelve con el golpe, en 1.
     marcadorApagado: tCrown - CINTA_SIN_SENALAR,

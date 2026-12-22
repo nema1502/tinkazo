@@ -165,9 +165,9 @@ export interface Plan<P> {
    * nombre del cartel (con varios premios sí, y dice a todos); `sinMarcador`, en el celular, donde el cartel cae sobre el
    * contador de arriba, el contador se va al caer el golpe. `sinLatidos`: entre la meta y el golpe no suena nada, ni los
    * latidos del foco. `cartelConGolpe`: el cartel entra con el golpe y no un instante después (las dos, `OpcionesCorona`
-   * del estadio).
+   * del estadio). `golpeEn`: a cuántos segundos reales de coronar cae el golpe, si no es a los del arco.
    */
-  alCoronar?: { sinAnuncio?: boolean; sinMarcador?: boolean; sinLatidos?: boolean; cartelConGolpe?: boolean };
+  alCoronar?: { sinAnuncio?: boolean; sinMarcador?: boolean; sinLatidos?: boolean; cartelConGolpe?: boolean; golpeEn?: number };
   /** Lo propio del juego: el kit no lo mira. */
   datos: P;
 }

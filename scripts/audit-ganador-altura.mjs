@@ -2,8 +2,8 @@
 /** Reconocimiento reproducible, sin escrituras remotas. WebKit normal (sin bypass de sandbox).
  * Uso: node scripts/audit-ganador-altura.mjs [--base URL] [--out DIR]
  *   [--juegos race,sapo,trompo,chovena,pinata,wheel,teleferico,oruro]
- *   [--vistas 1024x521,1024x560,1024x600,390x560] [--fase estadio|estadio-lista|resultado]
- *   [--comprobar] [--relator original|natural] [--nombres largos|cortos]
+ *   [--vistas 1024x521,1024x560,1024x600,390x560] (con --motor 3d, también 844x390,896x414) [--fase estadio|estadio-lista|resultado]
+ *   [--comprobar] [--relator original|natural] [--nombres largos|cortos] [--personas 6]
  *   [--lang es|en] [--movimiento normal|reduce] [--dispositivo viewport|iphone13] [--motor 2d|3d] [--help]
  * PLAYWRIGHT_PATH permite indicar el módulo instalado; por defecto importa 'playwright'.
  * --help imprime estas opciones y sale sin importar Playwright ni abrir el navegador.
@@ -19,7 +19,7 @@ if (opciones.ayuda) {
   console.log(AYUDA);
   process.exit(0);
 }
-const { base, out, juegos, vistas, fase, comprobar, relator, nombres, lang, movimiento, dispositivo, motor } = opciones;
+const { base, out, juegos, vistas, fase, comprobar, relator, nombres, lang, movimiento, dispositivo, motor, personas } = opciones;
 const { webkit, devices } = await import(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 await mkdir(out, { recursive: true });
@@ -40,7 +40,7 @@ try {
     page.on('pageerror', e => errores.push(String(e)));
     try {
       if (comprobar) {
-        const r = await auditarTransicion(page, { base, out, juego, vista, relator, nombres, lang, movimiento, motor });
+        const r = await auditarTransicion(page, { base, out, juego, vista, relator, nombres, lang, movimiento, motor, personas });
         r.emulacion = { dispositivo, lang, navegador: 'WebKit',
           tipo: dispositivo === 'viewport' ? 'viewport responsive, no dispositivo Android' : 'descriptor iPhone 13, no teléfono físico',
           ...await page.evaluate(() => ({ userAgent: navigator.userAgent, dpr: devicePixelRatio, hasTouch: navigator.maxTouchPoints > 0 })) };

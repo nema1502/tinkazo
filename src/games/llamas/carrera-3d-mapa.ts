@@ -19,24 +19,30 @@
 
 import { LLAMA_ALTO } from "./carrera-forma";
 import type { Roca } from "./carrera-rocas";
+import type { EstadoFoto } from "./foto-de-llegada";
 import type { TemaCarrera } from "./carrera-luz";
 import type { Momento } from "./llama";
+import type { Andar } from "./llama-marcha";
 import type { Caja3D } from "../tres/caja";
+import type { ConFiesta } from "../tres/fiesta";
 import type { MotivoSalida } from "../tres/salida-2d";
 
 /** Cuánto se ensancha la profundidad respecto de las filas de la pantalla. */
 export const ZC = 1.2;
-/** La cámara mira desde esta altura sobre el horizonte, en radianes (unos 27 grados). */
-export const ELEVACION = 0.62;
+/** La cámara mira desde esta altura sobre el horizonte, en radianes (unos 29 grados): baja, para que las llamas se vean de costado y atrás entre la montaña. */
+export const ELEVACION = 0.5;
 /**
  * Qué parte del ancho del 2D encuadra el 3D: con perspectiva y la pista en diagonal, a pleno ancho las llamas
  * quedaban chicas y las fichas de nombre las tapaban.
  */
-export const ACERCA = 0.82;
+export const ACERCA = 0.87;
 /** Y desde este costado: positivo, un poco por delante de lo que mira, para ver las caras. */
-export const AZIMUT = 0.22;
-/** Campo de visión vertical, en radianes (36 grados). */
-export const FOV = (36 * Math.PI) / 180;
+export const AZIMUT = 0.15;
+/**
+ * Campo de visión vertical, en radianes (26 grados). Un lente largo y de más lejos: las filas de atrás se ven casi del tamaño de las de adelante
+ * y la pista queda casi derecha. Con 36 había que mirarla mucho más de costado para que quien va adelante se viera adelante, y parecía torcida.
+ */
+export const FOV = (26 * Math.PI) / 180;
 
 /** Unidades 3D por píxel del mundo 2D, para una pantalla con unidad `u`. */
 export const escala3D = (u: number): number => 1 / (30 * Math.max(0.1, u));
@@ -53,8 +59,20 @@ export interface Corredora3D {
   esc: number;
   velocidad: number;
   momento: Momento;
-  /** La fase del paso, en radianes. */
-  fase: number;
+  /** Cómo va caminando (`llama-marcha.ts`), su semilla y, si se está echando, en cuántos segundos frena. */
+  andar: Andar;
+  semilla: number;
+  frena?: number;
+}
+
+/** Quiénes están en la carrera, para los muñecos (`carrera-3d-jinetes.ts`). Todo sale del plan. */
+export interface Quienes3D {
+  /** Los de la lista, en su orden. */
+  nombres: readonly string[];
+  /** Quiénes corren juntos: primero el grupo que llega a la recta y después cada tanda. */
+  grupos: readonly (readonly number[])[];
+  /** Los que quedan afuera, en el orden en que quedan, y desde qué hora. */
+  afuera: readonly { persona: number; desde: number }[];
 }
 
 /** La borla del líder: dónde pisa quien la lleva y a qué altura va. */
@@ -166,6 +184,10 @@ export interface Entrada3D {
    * `Geometria3D.rocas`. Sin tropiezo, falta.
    */
   piedrita?: { x: number; y: number; a: number; b: number; alto: number; giro: number } | null;
+  /** La vista de frente del final: cuánto se angosta la pista alrededor de `z` (`carrera-camara.ts`). Las llamas no cambian de tamaño. */
+  angosta?: { z: number; k: number } | null;
+  /** La foto de llegada (`foto-de-llegada.ts`), si la escena está en ella: se ve en blanco y negro, con su raya de luz. */
+  foto?: EstadoFoto | null;
 }
 
 /** El terreno de cada tramo del camino, con sus colores. */
@@ -204,6 +226,12 @@ export interface Geometria3D {
   tAbre: number;
   /** Cuánto mide el corral hacia atrás de la línea de salida. */
   corral: number;
+  /** Por dónde pasan la cerca del corral, los postes de la meta y lo que bordea todo el camino, en y del mundo 2D (`carrera-bordes.ts`): afuera de todos los cuerpos. */
+  bordeCorral: { arriba: number; abajo: number };
+  bordeMeta: { arriba: number; abajo: number };
+  bordePista: { arriba: number; abajo: number };
+  /** El alto de la llama más grande, en píxeles del mundo 2D: las vigas de los arcos van por encima. */
+  altoLlama: number;
   rotuloMeta: string;
   rotuloSalida: string;
   /** Las vallas del salto, si la carrera las tiene. */
@@ -243,7 +271,7 @@ export interface CajaPantalla3D {
 }
 
 /** Lo que el enchufe espera de la vista 3D. Se arma con `Fabrica3D`. */
-export interface Vista3D {
+export interface Vista3D extends ConFiesta {
   /** Dibuja el cuadro: acomoda la escena, mueve la cámara y renderiza. */
   frame(e: Entrada3D): void;
   /** Dónde cae en la pantalla la cabeza de `persona` en el último cuadro, o null si no se ve. */
@@ -255,6 +283,8 @@ export interface Vista3D {
   letreros(): CajaPantalla3D[];
   /** El mundo cambió (otro tamaño de pantalla): rearma lo fijo. */
   reconstruir(g: Geometria3D): void;
+  /** Cambia quién monta cada llama. */
+  montar?(quienes: Quienes3D): void;
   destruir(): void;
   /**
    * Para el auditor de sólidos: lo que dibujó de verdad, leído de three.js y pasado al mundo 2D. Los fijos (rocas, matas y piedritas, de las
@@ -270,6 +300,8 @@ export interface OpcionesFabrica3D {
   geometria: () => Geometria3D;
   /** El color del pelaje y el de la manta de cada persona. */
   colores: (persona: number) => { pelaje: number; manta: number };
+  /** Quién monta cada llama. Sin decirlo, van solas. */
+  quienes?: Quienes3D;
   /** Si piden anotar lo que se dibuja para los auditores (`?auditar=3d`). */
   auditar: boolean;
   /** El tema de la página: el día en el claro, el atardecer en el oscuro (`carrera-luz.ts`). */
@@ -314,6 +346,8 @@ export interface Pose3D {
   fov: number;
   /** Cuánto gira la cámara sobre su eje, en radianes (la inclinación del director). */
   giro: number;
+  /** Cuánto se corre lo que se ve hacia la derecha, en fracción del ancho, sin mover la cámara: la foto de llegada. Sin decir, nada. */
+  corre?: number;
 }
 
 /**
@@ -434,3 +468,5 @@ export function altoPostePorton(t: number, tAbre: number): number {
 export const PUNTOS_LLAMA: ReadonlyArray<readonly [number, number, number]> = [
   [38, 36, 0], [-36, 40, 0], [14, 100, 0], [0, 30, 13], [0, 30, -13], [14, 0, 0], [-14, 0, 0],
 ];
+/** Hasta dónde llega de alto la llama del 3D, con las orejas y sus pompones: más que la del 2D (`LLAMA_ALTO`), que es la vara del tamaño. */
+export const ALTO_CON_OREJAS = Math.max(...PUNTOS_LLAMA.map((p) => p[1]));

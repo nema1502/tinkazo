@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { tiemposFoco } from "../pixi/foco";
 import { FINISH_POST_CARTEL_HASTA, FINISH_POST_CARTEL_MIN, FINISH_POST_CARTEL_VUELVE, FINISH_POST_FADE_BEFORE, finishPostOpacity } from "./carrera-3d-mapa";
 import { FICHA, estadoNuevo, pasoFicha, type EstadoFicha, type ObjetivoFicha } from "./carrera-fichas-mov";
 import { MAX_NARROW_START_CHIPS, START_CHIP_TURN_SECONDS, finalChipDecision, startChipShows } from "./carrera-final-fichas";
 import { ctxDe } from "./carrera-prueba";
+import { FOTO } from "./foto-de-llegada";
 import { planCarrera, type Datos } from "./carrera-show";
 
 /**
- * El final del 3D: cuando el cartel de quien ganó está en pantalla solo queda su ficha, y antes del cruce
+ * El final del 3D: cuando el cartel de quien ganó está en pantalla solo queda su ficha, y antes del golpe
  * ninguna ficha se distingue por ser la de quien va a ganar. La decisión es función de la hora; el fundido
  * es el del movimiento de las fichas, así que el mismo cuadro sale igual avanzando paso a paso y saltando.
  */
@@ -22,7 +22,7 @@ const SEMILLAS = [1, 2, 3];
 const objetivoDe = (d: Datos, persona: number, t: number, boardAt: number): ObjetivoFicha => ({
   ox: 0,
   oy: 0,
-  visible: finalChipDecision(persona, d.campeona, t, d.tCrown, t >= boardAt).shows,
+  visible: finalChipDecision(persona, d.campeona, t >= boardAt).shows,
   llama: 0,
 });
 
@@ -148,7 +148,7 @@ describe("la largada en pantalla angosta", () => {
 describe("el final de las fichas del 3D", () => {
   it("la escena del 3D usa esta decisión para las fichas", () => {
     const fuente = readFileSync(new URL("./carrera.ts", import.meta.url), "utf8");
-    expect(fuente).toContain("finalChipDecision(q, d.campeona, t, d.tCrown, k.coronado)");
+    expect(fuente).toContain("finalChipDecision(q, d.campeona, k.coronado)");
     const fuente3d = readFileSync(new URL("./carrera-3d.ts", import.meta.url), "utf8");
     expect(fuente3d).toContain("finishPostOpacity(e.corona)");
   });
@@ -167,31 +167,31 @@ describe("el final de las fichas del 3D", () => {
   });
 
   for (const n of TAMANOS) {
-    it(`con ${n} personas: con el cartel solo queda la ficha de quien ganó, y antes del cruce ninguna se distingue`, () => {
+    it(`con ${n} personas: con el cartel solo queda la ficha de quien ganó, y antes del golpe ninguna se distingue`, () => {
       for (const s of SEMILLAS) {
         const d = planCarrera(ctxDe(n, s)).datos;
-        const boardAt = d.tCrown + tiemposFoco(d.final.story.arc).golpe;
-        // Antes del cruce, la ficha de quien va a ganar es idéntica en todo a la de cualquier otra.
-        for (let t = Math.max(0, d.tCrown - 3); t < d.tCrown; t += 1 / FPS) {
-          const ganadora = finalChipDecision(d.campeona, d.campeona, t, d.tCrown, false);
+        const boardAt = d.tCrown + FOTO.golpe;
+        // Antes del golpe, también en la foto de llegada, la ficha de quien va a ganar es idéntica en todo a la de cualquier otra.
+        for (let t = Math.max(0, d.tCrown - 3); t < boardAt; t += 1 / FPS) {
+          const ganadora = finalChipDecision(d.campeona, d.campeona, false);
           for (const persona of d.lanes) {
             if (persona === d.campeona) continue;
-            expect(finalChipDecision(persona, d.campeona, t, d.tCrown, false), `n=${n} semilla ${s} t=${t.toFixed(2)}`).toEqual(ganadora);
+            expect(finalChipDecision(persona, d.campeona, false), `n=${n} semilla ${s} t=${t.toFixed(2)}`).toEqual(ganadora);
           }
         }
-        // Desde el cruce, y nunca antes, solo la ficha de quien ganó va dorada y por encima de las demás.
-        for (const t of [d.tCrown, d.tCrown + 0.5, boardAt]) {
-          const ganadora = finalChipDecision(d.campeona, d.campeona, t, d.tCrown, t >= boardAt);
+        // Desde el golpe, y nunca antes, solo la ficha de quien ganó va dorada y por encima de las demás.
+        for (const t of [boardAt, boardAt + 0.5]) {
+          const ganadora = finalChipDecision(d.campeona, d.campeona, t >= boardAt);
           expect([ganadora.gold, ganadora.onTop], `n=${n} semilla ${s} t=${t.toFixed(2)}`).toEqual([true, true]);
           for (const persona of d.lanes) {
             if (persona === d.campeona) continue;
-            const otra = finalChipDecision(persona, d.campeona, t, d.tCrown, t >= boardAt);
+            const otra = finalChipDecision(persona, d.campeona, t >= boardAt);
             expect([otra.gold, otra.onTop], `n=${n} semilla ${s} t=${t.toFixed(2)} persona ${persona}`).toEqual([false, false]);
           }
         }
         // Con el cartel, el destino visible es solo el de quien ganó.
         for (const persona of d.lanes) {
-          expect(finalChipDecision(persona, d.campeona, boardAt, d.tCrown, true).shows, `n=${n} semilla ${s} persona ${persona}`).toBe(persona === d.campeona);
+          expect(finalChipDecision(persona, d.campeona, true).shows, `n=${n} semilla ${s} persona ${persona}`).toBe(persona === d.campeona);
         }
         // Recorriendo el final cuadro por cuadro, el fundido de siempre apaga a las demás y deja a la ganadora entera.
         const hasta = boardAt + FICHA.apaga + 2 / FPS;

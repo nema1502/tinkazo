@@ -87,7 +87,11 @@ describe.each(JUEGOS)("la largada de %s", (juego) => {
       for (const a of (e.agujeros as { lit: number }[] | undefined) ?? []) expect(a.lit).toBe(0);
       for (const a of (e.argollas as { ultima: boolean; estado: string }[] | undefined) ?? []) expect([a.ultima, a.estado]).toEqual([false, "rueda"]);
       for (const f of (e.flores as { suelo: boolean; cae: number; brillo: number; escala: number }[] | undefined) ?? []) expect([f.suelo, f.cae, f.brillo, f.escala]).toEqual([false, 0, 0, 1]);
-      for (const p of (e.gente as { sentado?: number; velocidad?: number; momento?: unknown }[] | undefined) ?? []) expect([p.sentado ?? 0, p.velocidad ?? 0, p.momento ?? null]).toEqual([0, 0, null]);
+      for (const p of (e.gente as { sentado?: number; velocidad?: number; momento?: { kind: string } | null }[] | undefined) ?? []) {
+        // Lo único que puede pasar es un saltito en su lugar.
+        const kind = p.momento?.kind ?? null;
+        expect([p.sentado ?? 0, p.velocidad ?? 0, kind === "brinco" ? null : kind]).toEqual([0, 0, null]);
+      }
     }
   });
 
@@ -121,8 +125,9 @@ describe("cada una en su lugar", () => {
       const r = reposo(i, t);
       expect(r.salto).toBeGreaterThanOrEqual(0);
       expect(r.salto).toBeLessThanOrEqual(SALTO);
-      // Las patas quedan casi quietas: la fase apenas se mueve.
-      expect(Math.abs(r.fase + 0.45)).toBeLessThanOrEqual(0.161);
+      // En el aire solo mientras dura el saltito: con las cuatro juntas, arriba en el medio y en el piso al empezar y al terminar.
+      if (r.brinca === null) expect(r.salto).toBe(0);
+      else expect(r.salto).toBeCloseTo(SALTO * Math.sin(Math.PI * r.brinca), 9);
     }
     const l = await armar("carrera", 9);
     const lugares = new Set<string>();
@@ -134,15 +139,14 @@ describe("cada una en su lugar", () => {
   });
 
   it("ninguna pezuña queda bajo el piso ni flotando, y con dos filas cada una va por su carril", async () => {
-    const { apoyo, lugarDeSalida, TOPE_LLAMAS } = await import("./carrera");
-    // La pezuña es una caja de 7 por 3,4 en la punta de una pata que gira desde la cadera (`crearLlama3D`), agrandada 1,45.
-    const masBaja = (fase: number): number => Math.min(...[0, 0.9, Math.PI, Math.PI + 0.9].flatMap((d) => {
-      const a = -0.55 * Math.sin(fase + d);
-      return [-2.7, 4.3].map((x) => 1.45 * (30 + x * Math.sin(a) - 32.2 * Math.cos(a)));
-    }));
-    for (let f = -0.65; f <= -0.25; f += 0.01) {
-      expect(masBaja(f) + apoyo(f), f.toFixed(2)).toBeGreaterThanOrEqual(-1e-9);
-      expect(masBaja(f) + apoyo(f), f.toFixed(2)).toBeLessThan(1.5);
+    const { lugarDeSalida, TOPE_LLAMAS } = await import("./carrera"), { postura, QUIETA } = await import("../llamas/llama-marcha");
+    for (let t = 0; t < 20; t += 0.13) for (const y of postura(QUIETA, null, t, 0.3).cascoY) expect(Math.abs(y), `${t}`).toBeLessThan(1e-6);
+    // En el saltito, contando lo que sube el cuerpo entero: ninguna se hunde, y en lo más alto están las cuatro en el aire.
+    const { SALTO: sube } = await import("./carrera");
+    for (let p = 0; p <= 1; p += 0.02) {
+      const pies = postura(QUIETA, { kind: "brinco", p }, 3, 0.3).cascoY.map((y) => y + (sube / 1.45) * Math.sin(Math.PI * p));
+      for (const y of pies) expect(y, `${p}`).toBeGreaterThan(-0.5);
+      if (p > 0.35 && p < 0.65) for (const y of pies) expect(y, `${p}`).toBeGreaterThan(5);
     }
     for (let n = 9; n <= TOPE_LLAMAS; n++) {
       const adelante = new Set(Array.from({ length: Math.ceil(n / 2) }, (_, i) => lugarDeSalida(i, n).y));
@@ -151,7 +155,7 @@ describe("cada una en su lugar", () => {
   });
 
   it("el nombre de una llama se apoya donde llega su cabeza en lo más alto del saltito: el mismo lugar salte o no", async () => {
-    const { reposo, apoyo, SALTO, MAS_ALTO, ALTO_LLAMA } = await import("./carrera");
+    const { reposo, SALTO, ENVION, ALTO_LLAMA } = await import("./carrera"), { postura, QUIETA: parada } = await import("../llamas/llama-marcha");
     // Una llama vista desde el costado: la cabeza sube con su salto y el alto no cambia.
     const ALTO = 80;
     pantalla = (i) => {
@@ -164,17 +168,25 @@ describe("cada una en su lugar", () => {
       l.cuadro(t, 360, 250, ZONA);
       for (let i = 0; i < 6; i++) {
         salto = Math.max(salto, reposo(i, t).salto);
-        expect(reposo(i, t).salto + apoyo(reposo(i, t).fase)).toBeLessThanOrEqual(MAS_ALTO);
-        expect(l.cabeza(i)?.y).toBeCloseTo(60 - (MAS_ALTO * ALTO) / ALTO_LLAMA, 6);
+        expect(l.cabeza(i)?.y).toBeCloseTo(60 - ((SALTO + ENVION) * ALTO) / ALTO_LLAMA, 6);
         expect(l.lugar?.(i)?.y as number).toBeGreaterThanOrEqual((l.cabeza(i)?.y as number) - 1e-6);
       }
     }
+    // Y el cuerpo que se empina en el aire no lleva la cabeza más arriba que eso: dónde queda la punta de las orejas, siguiendo los huesos.
+    const orejas = (q: ReturnType<typeof postura>): number => 16 * Math.sin(q.cuerpoRot) + 42 * Math.cos(q.cuerpoRot) + q.cuerpoY + 50 * Math.cos(q.cuerpoRot + q.cuello);
+    let quieta = 0, brinca = 0;
+    for (let t = 0; t < 12; t += 0.17) {
+      quieta = Math.max(quieta, orejas(postura(parada, null, t, 0.3)));
+      for (let p = 0; p <= 1; p += 0.02) brinca = Math.max(brinca, orejas(postura(parada, { kind: "brinco", p }, t, 0.3)));
+    }
+    expect(brinca).toBeGreaterThan(quieta);
+    expect((brinca - quieta) * 1.45).toBeLessThanOrEqual(ENVION);
     // En ese rato hubo saltos de verdad.
     expect(salto).toBeGreaterThan(SALTO * 0.9);
   });
 
   it("en Navidad el nombre se apoya arriba de la punta del gorro, y la escena le deja ese lugar", async () => {
-    const { GORRO, MAS_ALTO, ALTO_LLAMA } = await import("./carrera");
+    const { GORRO, SALTO, ENVION, ALTO_LLAMA } = await import("./carrera");
     const conCarrera = async (navidad: boolean) => {
       const l = (await cargar("carrera"))({ caja: CAJA, tema: "oscuro", personas: 3, colores: COLORES, navidad }) as Largada;
       l.cuadro(1, 360, 250, ZONA);
@@ -189,7 +201,7 @@ describe("cada una en su lugar", () => {
     expect(GORRO).toBeGreaterThan(102 / 92 - 1);
     expect(con.l.lugar?.(1)?.y).toBeCloseTo(y - alto * GORRO, 6);
     // Lo que todavía puede subir desde donde está en este cuadro.
-    const falta = MAS_ALTO - ((recibido.at(-1)?.gente as { salto: number }[])[1]?.salto ?? 0);
+    const falta = SALTO + ENVION - ((recibido.at(-1)?.gente as { salto: number }[])[1]?.salto ?? 0);
     expect(con.l.cabeza(1)?.y).toBeCloseTo(y - alto * (GORRO + falta / ALTO_LLAMA), 6);
     expect(sin.l.lugar?.(1)?.y).toBe(y);
     // Con más alto que mostrar, la cámara se aleja: si no, los nombres no entrarían en la carta.

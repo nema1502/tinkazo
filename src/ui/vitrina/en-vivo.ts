@@ -1,5 +1,4 @@
 import { LCOLORS, auditaCon, params, type Game } from "../../state";
-import { entorno3D } from "../../games/engine";
 import { formasDeNombres } from "../../games/formas-de-nombre";
 import { cargaDeLaLargada } from "../../games/largadas/indice";
 import type { Largada, Zona } from "../../games/largadas/tipos";
@@ -8,7 +7,9 @@ import { temporadaDe } from "../../games/temporada";
 import type { Caja3D } from "../../games/tres/caja";
 import { entornoDelEquipo3D, nivelInicial3D } from "../../games/tres/calidad";
 import { ofrece3D } from "../../games/tres/ofrecidos";
+import { hasWebGL } from "../../games/webgl";
 import { roundAt } from "../../protocol/quicknet-hora";
+import { lineaDelAparato } from "./conexion";
 import { CUADRO_MS, RitmoDeLaVitrina, esBateriaBaja, porQueLaImagen, type AparatoDeLaVitrina } from "./cuando";
 import { LETRA_DEL_NOMBRE, fichasDeNombres } from "./nombres-en-la-carta";
 
@@ -47,6 +48,8 @@ export interface OpcionesEnVivo {
   alSellar?: (fn: (enCurso: boolean) => void) => () => void;
   /** Corre `f` con la página quieta. Devuelve cómo cancelarlo. */
   quieta: (f: () => void) => () => void;
+  /** Dónde van las figuras, para quien no es una carta (la pantalla del mundo). Sin decirlo, entre las flechas y arriba del nombre. */
+  figuras?: (w: number, h: number) => Zona;
 }
 
 export interface EnVivo {
@@ -123,6 +126,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   /** Los nombres de la lista en su forma corta, y en la más corta. */
   let cortos: string[][] = [];
   let clavesDeNombres = "";
+  /** De quiénes son las caras que se ven. */
+  let carasDe = "";
   /** Cada pedido nuevo deja sin efecto a los que todavía están bajando. */
   let pedido = 0;
   let reloj = 0;
@@ -164,6 +169,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   /** Dónde pueden ir las figuras: entre las flechas y arriba del nombre del juego, lo que hoy ocupa de verdad en la carta. */
   function zonas(w: number, h: number): { figuras: Zona; libre: Zona; flechas: Zona[] } {
+    if (op.figuras) return { figuras: op.figuras(w, h), libre: { x0: 0, y0: 0, x1: w, y1: h }, flechas: [] };
     const r = caja.getBoundingClientRect();
     const deLaCarta = (el: Element | null | undefined): Zona | null => {
       const q = el?.getBoundingClientRect();
@@ -269,7 +275,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let cuadros = 0;
   function paso(ahora: number): void {
     cuadroPedido = 0;
-    if (!largada || !sePuede() || !op.seVe() || dormida()) return;
+    // Con la carta ya fuera de la página (Sorprendeme pasa los juegos de largo) no se dibuja para nadie.
+    if (!largada || !carta?.isConnected || !sePuede() || !op.seVe() || dormida()) return;
     // Una ventana que se abre o el teclado del celular no avisan: se mira cada tanto, y en pausa, dos veces por segundo.
     if (++cuentaDePasos % 12 === 0 && algoEncima()) {
       mirada = window.setTimeout(volverAMirar, MIRAR_MS);
@@ -374,7 +381,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   }
 
   function aparato(baja: boolean): AparatoDeLaVitrina {
-    return { ...entorno3D(false), reducido: op.reducido(), nivel: nivelInicial3D(entornoDelEquipo3D()).nivel, bateriaBaja: baja, motor: params.get("motor") };
+    return { webgl: hasWebGL(), ...lineaDelAparato(), reducido: op.reducido(), nivel: nivelInicial3D(entornoDelEquipo3D()).nivel, bateriaBaja: baja, motor: params.get("motor") };
   }
 
   async function montar(mio: number): Promise<void> {
@@ -414,7 +421,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     gente = op.nombres();
     anotarGente();
     largada = armar({
-      caja: lienzo, tema: tema(), personas: gente.length, colores: colores(),
+      caja: lienzo, tema: tema(), personas: gente.length, nombres: gente, colores: colores(),
       navidad: temporadaDe(roundAt(Math.floor(Date.now() / 1000))) === "navidad",
     });
     if (!largada) {
@@ -441,6 +448,12 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   /** Los nombres cortos de la lista, si cambió. Con más gente que figuras no hace falta ni armarlos. */
   function anotarGente(): void {
+    // Quien cambia de nombre cambia de cara, sin armar otra escena. Con más gente que figuras, miran solo los que se dibujan.
+    const caras = juego ? gente.slice(0, figurasPara(juego, gente.length)).join("\n") : "";
+    if (caras !== carasDe) {
+      carasDe = caras;
+      largada?.gente?.(gente);
+    }
     const clave = gente.length > 14 ? "muchos" : gente.join("\n");
     if (clave === clavesDeNombres) return;
     clavesDeNombres = clave;

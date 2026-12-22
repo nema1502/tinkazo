@@ -13,6 +13,8 @@ interface LargadaFalsa {
   personas: number;
   cuadros: number[];
   suelta: boolean;
+  /** Las listas con que se le cambió la gente, sin armarla otra vez. */
+  gente: string[][];
 }
 let largadas: LargadaFalsa[];
 let cajas: Array<{ canvas: HTMLCanvasElement; suelta: boolean }>;
@@ -32,9 +34,8 @@ let pasos: Map<number, FrameRequestCallback>;
 let siguiente = 0;
 let vivas: EnVivo[];
 
-vi.mock("../../games/engine", () => ({
-  entorno3D: () => ({ webgl: true, ahorroDeDatos: false, conexion: "4g", compartir: false, software: false, sin3D: false, ...aparato }),
-}));
+vi.mock("../../games/webgl", () => ({ hasWebGL: () => true }));
+vi.mock("./conexion", () => ({ lineaDelAparato: () => ({ ahorroDeDatos: false, conexion: "4g", ...aparato }) }));
 vi.mock("../../games/tres/calidad", async (orig) => ({ ...(await orig<typeof import("../../games/tres/calidad")>()), entornoDelEquipo3D: () => ({ celular: false, dpr: 1 }) }));
 vi.mock("../../games/tres/caja", () => ({
   crearCaja3D: () => {
@@ -54,9 +55,9 @@ vi.mock("../../games/largadas/indice", () => ({
           intentos++;
           if (falla) throw new Error("no se pudo armar");
           if (sinVista) return null;
-          const l: LargadaFalsa = { juego, personas: o.personas, cuadros: [], suelta: false };
+          const l: LargadaFalsa = { juego, personas: o.personas, cuadros: [], suelta: false, gente: [] };
           largadas.push(l);
-          return { figuras: o.personas, cuadro: (t: number) => void l.cuadros.push(t), cabeza: (i: number) => ({ x: 60 + i * 90, y: 60, alto: 40 }), soltar: () => { l.suelta = true; if (sueltaMal) throw new Error("no se pudo soltar"); } };
+          return { figuras: o.personas, cuadro: (t: number) => void l.cuadros.push(t), cabeza: (i: number) => ({ x: 60 + i * 90, y: 60, alto: 40 }), gente: (nombres: readonly string[]) => void l.gente.push([...nombres]), soltar: () => { l.suelta = true; if (sueltaMal) throw new Error("no se pudo soltar"); } };
         },
       };
     },
@@ -138,6 +139,26 @@ async function armar(x: Partial<OpcionesEnVivo> = {}) {
   return { caja, carta, primera, v, estado, sellar, mostrar: (g: Game, c = primera): void => v.mostrar(c, g) };
 }
 
+describe("quién va en cada figura", () => {
+  it("con más gente que figuras, cambiar a alguien de las que se ven le cambia la cara, y a los demás no los mira", async () => {
+    const { mostrar, estado } = await armar(), lista = Array.from({ length: 20 }, (_, i) => `Persona ${i}`);
+    estado.nombres = [...lista];
+    mostrar("race");
+    await pasar(900);
+    expect(largadas).toHaveLength(1);
+    estado.nombres = lista.map((x, i) => (i === 2 ? "Nora" : x));
+    mostrar("race");
+    await pasar(300);
+    expect(largadas[0]?.gente.map((g) => g[2])).toEqual(["Nora"]);
+    // La número quince no tiene figura.
+    estado.nombres = estado.nombres.map((x, i) => (i === 14 ? "Hugo" : x));
+    mostrar("race");
+    await pasar(300);
+    expect(largadas[0]?.gente).toHaveLength(1);
+    expect(largadas).toHaveLength(1);
+  });
+});
+
 describe("el juego en vivo en la carta", () => {
   it("primero queda la imagen, y con la página quieta el 3D aparece encima ya dibujado", async () => {
     const { mostrar, primera, caja } = await armar();
@@ -190,6 +211,39 @@ describe("el juego en vivo en la carta", () => {
     expect(largadas.map((l) => l.juego)).toEqual(["race", "sapo"]);
     expect(cajas).toHaveLength(1);
     expect(otra.querySelector("canvas")).toBe(cajas[0]?.canvas);
+  });
+
+  it("con una ventana encima se para, y vuelve solo cuando se cierra, sin que nadie le avise", async () => {
+    const { mostrar } = await armar();
+    mostrar("race");
+    await pasar(700);
+    const l = largadas[0] as LargadaFalsa, ventana = document.createElement("div");
+    ventana.setAttribute("aria-modal", "true");
+    ventana.getClientRects = () => [{}] as unknown as DOMRectList;
+    document.body.append(ventana);
+    await pasar(1000);
+    l.cuadros.length = 0;
+    await pasar(3000);
+    expect(l.cuadros).toEqual([]);
+    ventana.remove();
+    await pasar(1000);
+    expect(l.cuadros.length).toBeGreaterThan(5);
+  });
+
+  it("si la carta salió de la página sin otra en su lugar, deja de dibujar", async () => {
+    const { mostrar, primera, carta } = await armar();
+    mostrar("race");
+    await pasar(700);
+    const l = largadas[0] as LargadaFalsa;
+    primera.remove();
+    await pasar(50);
+    l.cuadros.length = 0;
+    await pasar(1000);
+    expect(l.cuadros).toEqual([]);
+    expect(pasos.size).toBe(0);
+    mostrar("sapo", carta());
+    await pasar(800);
+    expect(largadas[1]?.cuadros.length).toBeGreaterThan(0);
   });
 
   it("pasar rápido por varios juegos monta solo el último", async () => {

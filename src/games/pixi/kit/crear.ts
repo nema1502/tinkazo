@@ -1,6 +1,6 @@
 import type { Texture } from "pixi.js";
 import { writeStory } from "../../drama";
-import { tiemposFoco } from "../foco";
+import { tiemposDelGolpe } from "../foco";
 import { CHIP_SCALE, anfitrionTinkazo, type Anfitrion, type Enfoque } from "./anfitrion";
 import { azarDe } from "./azar";
 import { crearDirector, type Pantalla } from "./director";
@@ -65,7 +65,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     }
     anotarMarcas(anf.auditar(), plan, (clave, valor) => S.mark(clave, valor));
     const conFoco = def.foco !== false;
-    const F = conFoco ? tiemposFoco(plan.arco) : { golpe: 0, placa: 0 };
+    const F = conFoco ? tiemposDelGolpe(plan.arco, plan.alCoronar?.golpeEn) : { golpe: 0, placa: 0 };
     anf.duracion(plan.duracion, anf.espera + F.placa, plan.normal ?? null);
 
     /* ----------------------------------------------------------- las figuras */
@@ -110,6 +110,8 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     };
     // `forma` sale del catálogo: el auditor arma la pregunta propia con ella (carrera, de pie, rueda o acumulación).
     if ((anf.auditar() ?? "").split(",").includes("nino")) (window as unknown as { __nino: unknown }).__nino = { sinLetras: false, forma: entradaDe(def.id)?.forma, duracion: plan.duracion + F.golpe / anf.ritmo(), t: () => t, verdad: () => verdadEnPantalla(plan.respuestas(t)) };
+    // La misma verdad, para el mundo sin WebGL si tiene que seguir el show a la mitad (`mundo/relevo.ts`).
+    S.siguen?.(() => ({ forma: entradaDe(def.id)?.forma ?? "de-pie", quienes: plan.respuestas(t).adelante.quienes, sinContador: t >= (plan.marcadorApagado ?? Infinity), faltan: plan.duracion - t }));
     const sonido = crearSonido(anf.voz);
     const k: Kit = {
       S, cam: S.cam, nombres, ganadores, ronda: baliza.randomness, idioma,

@@ -17,6 +17,71 @@
       "porque": "Es el programa de la placa de video que mueve la nieve de la carrera de Navidad, código y no texto. El punto y coma es parte de la sintaxis."
     },
     {
+      "archivo": "src/games/llamas/carrera-3d-altiplano.ts",
+      "contiene": "void main() {",
+      "porque": "Es el programa de la placa de video que mece el pasto y los banderines, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/llamas/carrera-3d-altiplano.ts",
+      "contiene": "vec3 ",
+      "porque": "Es el programa de la placa de video que mece el pasto y los banderines, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/llamas/carrera-3d-llama.ts",
+      "contiene": "float suelta",
+      "porque": "Es el programa de la placa de video que mueve la lana y pinta el aguayo, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/llamas/carrera-3d-llama.ts",
+      "contiene": "transformed",
+      "porque": "Es el programa de la placa de video que mueve la lana y pinta el aguayo, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/llamas/carrera-3d-llama.ts",
+      "contiene": "vMapUv",
+      "porque": "Es el programa de la placa de video que mueve la lana y pinta el aguayo, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/llamas/carrera-3d-llama.ts",
+      "contiene": "diffuseColor",
+      "porque": "Es el programa de la placa de video que mueve la lana y pinta el aguayo, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/llamas/carrera-3d-polvo.ts",
+      "contiene": "varying ",
+      "porque": "Es el programa de la placa de video que dibuja el polvo, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/llamas/foto-de-llegada-3d.ts",
+      "contiene": "void main() {",
+      "porque": "Es el programa de la placa de video que revela la foto de llegada, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/tres/gente/vinilo.ts",
+      "contiene": "varying ",
+      "porque": "Es el programa de la placa de video que mueve y pinta a los muñecos, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/tres/gente/vinilo.ts",
+      "contiene": "vec3 ",
+      "porque": "Es el programa de la placa de video que mueve y pinta a los muñecos, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/tres/gente/vinilo.ts",
+      "contiene": "vLuz",
+      "porque": "Es el programa de la placa de video que mueve y pinta a los muñecos, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/tres/gente/vinilo.ts",
+      "contiene": "vTinte",
+      "porque": "Es el programa de la placa de video que mueve y pinta a los muñecos, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
+      "archivo": "src/games/tres/gente/ejemplo-velas.ts",
+      "contiene": "void main() {",
+      "porque": "Es el programa de la placa de video del brillo de las velas, código y no texto: el punto y coma es parte de la sintaxis. Se reconoce por una palabra que solo tiene ese lenguaje, así una frase para personas en el mismo archivo se revisa igual."
+    },
+    {
       "archivo": "src/sonidos/carrera.ts",
       "porque": "Son las notas con las que se describe y se elige cada sonido de la carrera: las leen las pruebas y la herramienta de elección, nunca la pantalla. El resto del archivo son parámetros de audio."
     },
@@ -40,9 +105,9 @@
       "porque": "Todo el archivo es la prueba del niño: lo que cada juego declara a sus pruebas y al auditor (window.__nino, solo con ?auditar=nino) y los mensajes de problemasDeRespuestas, que solo leen esas pruebas. Puro, sin DOM: ninguna cadena llega a la pantalla. Las palabras entre comillas son los nombres de los campos (adelante, hacia, paso), y las pruebas los buscan tal cual."
     },
     {
-      "archivo": "src/video/grabar.ts",
+      "archivo": "src/video/codificar.ts",
       "contiene": "codecs=",
-      "porque": "Son los nombres de tipo de archivo que el navegador responde si sabe grabar (video/mp4 con sus codecs). El punto y coma es parte del nombre del tipo, lo lee el navegador y no se muestra en pantalla."
+      "porque": "Es el nombre de tipo de archivo que el navegador responde si sabe grabar (video/mp4 con sus codecs). El punto y coma es parte del nombre del tipo, lo lee el navegador y no se muestra en pantalla."
     }
   ]
 }
