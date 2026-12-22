@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_SIN_3D } from "../permite3d";
 import { Gobernador3D, ajustes3D, arranqueCarrera3D, entornoDelEquipo3D, nivelInicial3D, type Nivel3D } from "./calidad";
 import { aplicarPose, camaraDeEscena, crearMapa, escala3D, perfil, perfilFiel, poseCamara } from "./camara";
-import { PRIORIDAD_SIEMPRE, cajaDeCabeza, repartirEtiquetas, type PedidoEtiqueta, type Zona } from "./etiquetas";
+import { ESPERA, PRIORIDAD_SIEMPRE, cajaDeCabeza, repartirEtiquetas, type LugarDeAntes, type LugarEtiqueta, type PedidoEtiqueta, type Zona } from "./etiquetas";
 import { hash, hashTexto, sinAzarDeTres } from "./ids";
 import { compararPuestos, ganaIgual, ordenPor, type Puesto2D } from "./prueba";
 import { tiene3D } from "./registro";
@@ -616,6 +616,58 @@ describe("el reparto de las fichas de nombre", () => {
     expect(l.visible).toBe(true);
     expect(l.x - 60).toBeGreaterThanOrEqual(zona.x0);
     expect(l.y - 15).toBeGreaterThanOrEqual(zona.y0);
+  });
+
+  it("la que se ve siempre primero busca dónde no tapa la cara de otra, y si no hay lugar, tapa", () => {
+    const reina = { id: 1, x: 300, y: 200, alto: 80, w: 90, h: 24, prioridad: PRIORIDAD_SIEMPRE }, arriba = { id: 2, x: 300, y: 178, alto: 60 };
+    const [libre] = repartirEtiquetas([reina], { x0: 0, y0: 0, x1: 800, y1: 600 }, 2, [arriba]), cara = cajaDeCabeza(arriba);
+    expect(libre?.visible).toBe(true);
+    const c = { x0: libre!.x - 45, x1: libre!.x + 45, y0: libre!.y - 12, y1: libre!.y + 12 };
+    expect(c.x0 < cara.x1 && c.x1 > cara.x0 && c.y0 < cara.y1 && c.y1 > cara.y0).toBe(false);
+    // Sin otro lugar en la pantalla, se ve igual.
+    expect(repartirEtiquetas([reina], { x0: 250, y0: 170, x1: 350, y1: 200 }, 2, [arriba])[0]?.visible).toBe(true);
+  });
+
+  it("la que se ve siempre no salta de un cuadro al otro: se queda en su lugar mientras sirva, aunque las caras se muevan", () => {
+    const fila = Array.from({ length: 6 }, (_, i) => i), antes = new Map<number, LugarDeAntes>();
+    let saltos = 0, sueltos = 0, previo: LugarEtiqueta[] = [], previoSuelto: LugarEtiqueta[] = [];
+    for (let c = 0; c < 240; c++) {
+      // La copa se mece: seis fichas y las caras de la fila de atrás, cada una a su ritmo, un píxel por cuadro como mucho.
+      const suyas = fila.map((i) => pedido(i, 200 + i * 150 + 4 * Math.sin(c / 9 + i), 300, { prioridad: PRIORIDAD_SIEMPRE, w: 100 }));
+      const caras = fila.map((i) => ({ id: 100 + i, x: 200 + i * 150 + 66 + 8 * Math.sin(c / 7 + i * 2), y: 270 + 6 * Math.cos(c / 8 + i), alto: 60 }));
+      const van = repartirEtiquetas(suyas, zona, 2, caras, antes), solas = repartirEtiquetas(suyas, zona, 2, caras);
+      const corrida = (l: LugarEtiqueta, k: number): [number, number] => [Math.round((l.x - suyas[k]!.x) / 25), Math.round((l.y - 283) / 16)];
+      van.forEach((l, k) => {
+        expect(l.visible).toBe(true);
+        for (const o of caras) expect(solapan(caja(suyas[k]!, l), cajaDeCabeza(o)), `cuadro ${c}, ficha ${k}`).toBe(false);
+        if (previo[k] && String(corrida(l, k)) !== String(corrida(previo[k]!, k))) saltos++;
+        if (previoSuelto[k] && String(corrida(solas[k]!, k)) !== String(corrida(previoSuelto[k]!, k))) sueltos++;
+      });
+      previo = van;
+      previoSuelto = solas;
+    }
+    // Sin acordarse de su lugar saltan un centenar de veces. Acordándose, una vez cada tanto.
+    expect(sueltos).toBeGreaterThan(80);
+    expect(saltos).toBeLessThan(sueltos / 3);
+  });
+
+  it("la que se ve siempre vuelve a su lugar cuando se despeja, y al lado del borde se corre lo justo", () => {
+    const antes = new Map<number, LugarDeAntes>(), reina = pedido(1, 400, 300, { prioridad: PRIORIDAD_SIEMPRE }), encima = { id: 2, x: 400, y: 275, alto: 60 };
+    const con = (caras: { id: number; x: number; y: number; alto: number }[]): LugarEtiqueta => repartirEtiquetas([reina], zona, 2, caras, antes)[0]!;
+    const corrida = con([encima]);
+    expect([corrida.x, corrida.y]).not.toEqual([400, 283]);
+    // Un claro de un instante no la mueve.
+    for (let c = 0; c < ESPERA - 1; c++) expect(con([])).toEqual(corrida);
+    expect(con([encima])).toEqual(corrida);
+    for (let c = 0; c < ESPERA - 1; c++) con([]);
+    expect(con([])).toMatchObject({ x: 400, y: 283 });
+    // Si no hay dónde, tapa lo menos posible: acá solo queda libre un costado de abajo.
+    const llena = Array.from({ length: 200 }, (_, i) => ({ id: 10 + i, x: 200 + (i % 20) * 22, y: 180 + Math.floor(i / 20) * 20, alto: 90 })).filter((c) => c.x < 440 || c.y < 300);
+    const l = repartirEtiquetas([reina], zona, 2, llena)[0]!;
+    expect(l.visible).toBe(true);
+    expect(l.x).toBeGreaterThan(400);
+    expect(l.y).toBeGreaterThan(300);
+    expect(repartirEtiquetas([pedido(1, 40, 300, { prioridad: PRIORIDAD_SIEMPRE })], zona)[0]).toMatchObject({ visible: true, x: zona.x0 + 60, y: 283 });
   });
 
   it("es determinista y devuelve un lugar por pedido en el mismo orden", () => {

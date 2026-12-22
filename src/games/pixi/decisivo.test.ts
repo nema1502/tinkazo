@@ -7,7 +7,7 @@ import type { Contexto } from "./kit/tipos";
 import { MARGEN_DECISIVO, decisivo, primeraQueDejaSoloPremiados, soloPremiados } from "./decisivo";
 import { decisivoDelGuajojo, enPieEn, planGuajojo } from "./guajojo-plan";
 import { TEXTOS as TEXTOS_GUAJOJO } from "./guajojo-textos";
-import { decisivoDelToborochi, planToborochi } from "./toborochi-plan";
+import { decisivoDelToborochi, enElArbolEn, planToborochi } from "./toborochi-plan";
 import { TEXTOS as TEXTOS_TOBOROCHI } from "./toborochi-textos";
 import { ANTES_DEL_SALTO, decisivoDeLaEntrada, planEntrada } from "./entrada-plan";
 import { decisivoDelTeleferico, planCableCar } from "./cablecar-plan";
@@ -141,7 +141,8 @@ describe("el Guajojó", () => {
 });
 
 describe("el Toborochi", () => {
-  it("antes del colibrí, de la primera que se va con premio y de que las que siguen sean solo premiadas", { timeout: 120_000 }, () => {
+  it("antes del colibrí y de la ráfaga que deja en el árbol solo a quienes ganan", { timeout: 120_000 }, () => {
+    let porLaRafaga = 0;
     for (const n of [2, 3, 5, 8, 18, 30, 60]) {
       for (const k of PREMIOS) {
         for (const s of SEMILLAS) {
@@ -151,14 +152,18 @@ describe("el Toborochi", () => {
           const dec = plan.decisivo ?? -1;
           expect(dec).toBe(decisivoDelToborochi(d, ganadores));
           expect(dec).toBeLessThanOrEqual(d.tColibri0 - MARGEN_DECISIVO + 1e-9);
-          for (const c of d.calmas) for (const p of c.premios) expect(p.t, `n=${n} k=${k} s=${s}`).toBeGreaterThan(dec);
           const premiados = new Set(ganadores);
+          // La ráfaga que las deja solas, mirada por quién sigue en el árbol cuando termina. En las de antes queda alguien sin premio.
+          const sola = premiados.size < n ? d.olas.find((o) => soloPremiados(enElArbolEn(d, o.t1), premiados)) : undefined;
+          expect(dec, `n=${n} k=${k} s=${s}`).toBeCloseTo(Math.max(0, Math.min(d.tColibri0, sola?.t0 ?? Infinity) - MARGEN_DECISIVO), 9);
+          if (sola) porLaRafaga++;
           if (premiados.size < n) {
             for (const t of horas(dec)) expect(soloPremiados(plan.respuestas(t).adelante.quienes, premiados), `n=${n} k=${k} s=${s} t=${t}`).toBe(false);
           }
         }
       }
     }
+    expect(porLaRafaga).toBeGreaterThan(100);
   });
 });
 

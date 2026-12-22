@@ -7,7 +7,7 @@ import { clavesDeLista } from "../../personajes/lista";
 import { TONOS, TONOS_GANA } from "../../personajes/tonos";
 import { esResultadoDeTurnos } from "../../modos/turnos";
 import { enStand } from "../../ensayo-modo";
-import { envolver, nombresDelJuego } from "../nombres";
+import { cuantosSeNombran, envolver, nombresDelJuego } from "../nombres";
 import { hashDe } from "../pixi/kit/azar";
 import { rotuloDelPanel } from "../pixi/rotulo";
 import { acomodar, cuantasEntran, pantallaDelMundo, ROTULO, rotulosDe, type Pantalla, type Rotulos } from "./acomodar";
@@ -44,8 +44,8 @@ export interface OpcionesDelMundo {
   semilla: number;
 }
 
-/** Cuántos nombres muestra el cartel. Los demás se cuentan, y la lista entera sale en el resultado. */
-const EN_CARTEL = 5;
+/** Cuántos nombres de un orden de turnos muestra el cartel. Los demás se cuentan, y la lista entera sale en el resultado. */
+const TURNOS_EN_CARTEL = 5;
 
 const nodo = <K extends keyof HTMLElementTagNameMap>(tag: K, clase: string, texto?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -196,11 +196,11 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     const ganadores = o.ganadores.filter((i) => o.nombres[i]);
     const ganan = ganadores.map((i) => o.nombres[i] as string);
     const podio = nodo("div", "mundo-podio"), rayos = nodo("div", "mundo-rayos"), figuras = nodo("div", "mundo-figuras"), cartel = nodo("div", "mundo-cartel");
-    const aLaVista = ganan.slice(0, EN_CARTEL);
+    const nombra = esResultadoDeTurnos() ? Math.min(TURNOS_EN_CARTEL, ganan.length) : cuantosSeNombran(ganan.length), aLaVista = ganan.slice(0, nombra);
     // El festejo levanta los brazos: su cuadro trae aire alrededor, y el cuerpo tiene que medir lo mismo que sin él.
     const aire = medidas("grande", "gana").alto / medidas("grande").alto;
-    const lado = Math.min(s.h * (ganan.length > 1 ? 0.24 : 0.34), (s.w * (ganan.length > 1 ? 0.8 : 0.88)) / Math.max(1, aLaVista.length)) * aire;
-    ganadores.slice(0, EN_CARTEL).forEach((i) => figuras.append(personaje(quienes[i] ?? null, lado, true, o.oscuro, "gana")));
+    const lado = Math.min(s.h * (nombra > 4 && s.h < 480 ? 0.12 : ganan.length > 1 ? 0.24 : 0.34), (s.w * (ganan.length > 1 ? 0.8 : 0.88)) / Math.max(1, aLaVista.length)) * aire;
+    ganadores.slice(0, nombra).forEach((i) => figuras.append(personaje(quienes[i] ?? null, lado, true, o.oscuro, "gana")));
     for (const f of figuras.children) {
       const e = f as HTMLElement;
       e.style.width = e.style.height = `${Math.round(lado)}px`;
@@ -209,7 +209,12 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     }
     cartel.append(nodo("span", "mundo-gana", rotuloDelPanel(getLang(), ganan.length, { stand: enStand(), turnos: esResultadoDeTurnos() })));
     aLaVista.forEach((n, i) => cartel.append(nodo("b", ganan.length > 1 ? "mundo-uno-de-varios" : "mundo-ganador", ganan.length > 1 ? `${i + 1}. ${n}` : n)));
-    if (ganan.length > EN_CARTEL) cartel.append(nodo("span", "mundo-mas", `+${ganan.length - EN_CARTEL}`));
+    if (ganan.length > nombra) cartel.append(nodo("span", "mundo-mas", `+${ganan.length - nombra}`));
+    // Con más de cuatro, acostado, van en dos columnas: la primera entera y después la otra.
+    if (nombra > 4) {
+      cartel.classList.add("mundo-muchos");
+      cartel.style.setProperty("--renglones", String(Math.ceil((nombra - 1) / 2)));
+    }
     podio.append(figuras, cartel);
     const papel = nodo("div", "mundo-papel");
     for (let i = 0; i < 28; i++) {

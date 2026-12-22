@@ -241,7 +241,7 @@ Los del selector, en su orden. Cada uno tiene su color dominante, útil si una d
 | Piñata | Los cinco, en conos | Cada palo tira caramelos; el último que queda adentro gana |
 | Ruleta | Los cinco, en gajos | La de siempre, pero que se ve girar con dos personas |
 | Guajojó | Monte verde oscuro de noche, con los ojos amarillos del palo | El sendero: cuando el ave calla todos quedan quietos y al que cruje se le acaba el camino |
-| El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo se lleva flores y el colibrí se posa en una |
+| El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo suelta flores, bajan como paracaídas y el colibrí encuentra la suya |
 
 ## Lo boliviano
 

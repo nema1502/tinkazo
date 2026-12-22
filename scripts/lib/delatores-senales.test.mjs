@@ -100,8 +100,7 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
     expect(TEXTOS.es.colibri).toMatch(MARCADORES.tobColibri);
     expect(TEXTOS.es.hilo("Ana Vargas")).toMatch(MARCADORES.tobHilo);
     expect(TEXTOS.es.engancha("Ana Vargas")).toMatch(MARCADORES.tobEngancha);
-    expect(TEXTOS.es.conPremio("Ana Vargas")).toMatch(MARCADORES.tobPremio);
-    expect(TEXTOS.es.conPremio("Ana Vargas")).not.toMatch(MARCADORES.tobHilo);
+    expect(TEXTOS.es.gana("Ana Vargas")).not.toMatch(MARCADORES.tobHilo);
   });
 
   it("las bajadas del teleférico, de a uno y de a varios, sin confundirse con la puerta ni con un grupo entero", () => {
@@ -686,7 +685,7 @@ describe("El Guajojó: el farolito", () => {
 describe("El Toborochi: la flor que nombra el relator", () => {
   // Los ocho nombres quedan a la vista todo el show (los que cayeron, en la alfombra); el juego anota quiénes siguen.
   const conSiguen = (siguen, quien, ganador = 2) => {
-    const tr = traza({ ganador, pos: todosEnFila, subs: [[12, `¡${NOMBRES[quien]} se agarró más abajo!`], [20, "¡Llega el colibrí!"]] });
+    const tr = traza({ ganador, pos: todosEnFila, subs: [[12, `¡${NOMBRES[quien]} se agarró más abajo!`], [20, "¡Vuela el colibrí!"]] });
     tr.siguen = siguen;
     return tr;
   };
@@ -714,7 +713,7 @@ describe("El Toborochi: la flor que nombra el relator", () => {
   it("nombrar cuando ya quedan solo las dos se cuenta aparte, y con dos personas no hay nada que medir", () => {
     const P = preparar(conSiguen([[0, 0, 1, 2, 3, 4, 5, 6, 7], [11, 2, 4]], 4), JUEGOS.toborochi);
     expect(senalesFinalista(P)["engancha-finalista"]).toEqual({ "la-nombrada": null, "solo-dos": { acierta: true, azar: 0.01 } });
-    const dos = traza({ nombres: NOMBRES.slice(0, 2), ganador: 1, subs: [[12, "¡Jorge Mamani se agarró más abajo!"], [20, "¡Llega el colibrí!"]] });
+    const dos = traza({ nombres: NOMBRES.slice(0, 2), ganador: 1, subs: [[12, "¡Jorge Mamani se agarró más abajo!"], [20, "¡Vuela el colibrí!"]] });
     dos.siguen = [[0, 0, 1]];
     expect(senalesFinalista(preparar(dos, JUEGOS.toborochi))).toEqual({});
   });
