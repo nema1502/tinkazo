@@ -63,16 +63,38 @@ describe("lo liviano no trae three.js ni el motor", () => {
 });
 
 describe("calidad por equipo", () => {
-  it("el pedido a mano fija el nivel; sin placa, baja; el celular nunca arranca en alta", () => {
+  it("el pedido a mano fija el nivel; sin placa, el mínimo; el celular nunca arranca en alta", () => {
     expect(nivelInicial3D({ celular: false, dpr: 2, pedido: "baja" })).toEqual({ nivel: "baja", fijo: true });
-    expect(nivelInicial3D({ celular: false, dpr: 1, software: true }).nivel).toBe("baja");
+    expect(nivelInicial3D({ celular: false, dpr: 1, software: true }).nivel).toBe("minima");
+    expect(nivelInicial3D({ celular: false, dpr: 2, pedido: "minima" })).toEqual({ nivel: "minima", fijo: true });
+    // Los equipos más justos, que antes veían el juego en dos dimensiones.
+    expect(nivelInicial3D({ celular: true, dpr: 3, memoriaGB: 2, nucleos: 8 }).nivel).toBe("minima");
+    expect(nivelInicial3D({ celular: true, dpr: 3, memoriaGB: 8, nucleos: 2 }).nivel).toBe("minima");
     expect(nivelInicial3D({ celular: true, dpr: 3 }).nivel).toBe("media");
     expect(nivelInicial3D({ celular: true, dpr: 3, memoriaGB: 4 }).nivel).toBe("baja");
     expect(nivelInicial3D({ celular: false, dpr: 2 }).nivel).toBe("alta");
     expect(nivelInicial3D({ celular: false, dpr: 2, nucleos: 4 }).nivel).toBe("media");
-    // Donde el 3D ya no alcanzó una vez, se vuelve a probar desde abajo; el pedido a mano igual manda.
-    expect(nivelInicial3D({ celular: false, dpr: 2, yaNoAlcanzo: true })).toEqual({ nivel: "baja", fijo: false });
-    expect(nivelInicial3D({ celular: false, dpr: 2, yaNoAlcanzo: true, pedido: "alta" })).toEqual({ nivel: "alta", fijo: true });
+    // Donde dos shows ya bajaron hasta el mínimo, el que sigue abre ahí; el pedido a mano igual manda.
+    expect(nivelInicial3D({ celular: false, dpr: 2, tropiezos: 2 })).toEqual({ nivel: "minima", fijo: false });
+    expect(nivelInicial3D({ celular: false, dpr: 2, tropiezos: 2, pedido: "alta" })).toEqual({ nivel: "alta", fijo: true });
+  });
+
+  it("con un solo tropiezo abre un nivel más abajo, y nunca en el mínimo: ahí se lo sigue midiendo", () => {
+    expect(nivelInicial3D({ celular: false, dpr: 2, tropiezos: 1 })).toEqual({ nivel: "media", fijo: false });
+    expect(nivelInicial3D({ celular: true, dpr: 3, tropiezos: 1 }).nivel).toBe("baja");
+    expect(nivelInicial3D({ celular: true, dpr: 3, memoriaGB: 4, tropiezos: 1 }).nivel).toBe("baja");
+    expect(arranqueCarrera3D({ celular: true, dpr: 3, tropiezos: 1 }).nivel).toBe("media");
+  });
+
+  it("si el 3D se arma otra vez en el mismo show, abre un nivel más abajo que en el que iba, no en el de siempre", () => {
+    const fuerte = { celular: false, dpr: 2 };
+    expect(nivelInicial3D(fuerte, { veniaDe: "alta" }).nivel).toBe("media");
+    expect(nivelInicial3D(fuerte, { veniaDe: "media" }).nivel).toBe("baja");
+    expect(nivelInicial3D(fuerte, { veniaDe: "baja" }).nivel).toBe("minima");
+    expect(nivelInicial3D(fuerte, { veniaDe: "minima" }).nivel).toBe("minima");
+    // Nunca sube, y el pedido a mano manda.
+    expect(nivelInicial3D({ celular: false, dpr: 1, software: true }, { veniaDe: "alta" }).nivel).toBe("minima");
+    expect(nivelInicial3D({ ...fuerte, pedido: "alta" }, { veniaDe: "media" })).toEqual({ nivel: "alta", fijo: true });
   });
 
   it("un equipo mediano (4 núcleos y 4 GB) abre el 3D más liviano: sin mapa de sombras, menos partículas y menos resolución", () => {
@@ -101,10 +123,10 @@ describe("calidad por equipo", () => {
     expect(nivelInicial3D({ celular: true, dpr: 3, nucleos: 8, memoriaGB: 8 }).nivel).toBe("media");
   });
 
-  it("la carrera en la compu: fuerte en alta, mediana en media, sin placa en baja y el pedido a mano manda", () => {
+  it("la carrera en la compu: fuerte en alta, mediana en media, sin placa en el mínimo y el pedido a mano manda", () => {
     expect(arranqueCarrera3D({ celular: false, dpr: 2, nucleos: 12, memoriaGB: 16 })).toMatchObject({ nivel: "alta", ajustes: { pixelRatio: 2, antialias: true } });
     expect(arranqueCarrera3D({ celular: false, dpr: 2, nucleos: 4, memoriaGB: 4 })).toMatchObject({ nivel: "media", ajustes: { pixelRatio: 1.5 } });
-    expect(arranqueCarrera3D({ celular: false, dpr: 2, software: true }).nivel).toBe("baja");
+    expect(arranqueCarrera3D({ celular: false, dpr: 2, software: true }).nivel).toBe("minima");
     expect(arranqueCarrera3D({ celular: true, dpr: 3, pedido: "alta" })).toMatchObject({ nivel: "alta", fijo: true });
   });
 
@@ -150,6 +172,25 @@ describe("calidad por equipo", () => {
     expect(ajustes3D("alta", { celular: false, dpr: 1, compartir: true }).particulas).toBe(0.5);
   });
 
+  it("el mínimo dibuja la mitad de lado en una pantalla grande y se estira; en un celular, que ya tiene pocos píxeles, no baja de tres cuartos", () => {
+    const de = (w: number, h: number, celular: boolean, dpr = 1): number => ajustes3D("minima", { celular, dpr, area: w * h }).pixelRatio;
+    expect(de(1920, 1080, false)).toBeCloseTo(0.5, 2);
+    expect(de(3840, 2160, false)).toBe(0.5);
+    const notebook = de(1366, 768, false);
+    expect(notebook).toBeGreaterThan(0.5);
+    expect(notebook).toBeLessThan(0.6);
+    for (const dpr of [1, 3]) expect(de(390, 844, true, dpr)).toBeGreaterThanOrEqual(0.75);
+    // Sin saber la pantalla, lo menos.
+    expect(ajustes3D("minima", { celular: false, dpr: 2 }).pixelRatio).toBe(0.5);
+    // Nunca gasta más que el nivel de arriba.
+    for (const [w, h, celular] of [[1920, 1080, false], [1366, 768, false], [390, 844, true]] as const) {
+      const e = { celular, dpr: 2, area: w * h };
+      expect(ajustes3D("minima", e).pixelRatio).toBeLessThan(ajustes3D("baja", e).pixelRatio);
+      expect(ajustes3D("minima", e)).toMatchObject({ sombras: "no", antialias: false });
+      expect(ajustes3D("minima", e).particulas).toBeLessThan(ajustes3D("baja", e).particulas);
+    }
+  });
+
   it("el gobernador baja un nivel si la mediana de 48 cuadros pasa de 24 ms, y nunca sube", () => {
     const bajadas: Nivel3D[] = [];
     const g = new Gobernador3D("alta", (n) => bajadas.push(n));
@@ -157,8 +198,10 @@ describe("calidad por equipo", () => {
     expect(bajadas).toEqual(["media"]);
     for (let i = 0; i < 48; i++) g.cuadro(40);
     expect(bajadas).toEqual(["media", "baja"]);
+    for (let i = 0; i < 48; i++) g.cuadro(40);
+    expect(bajadas).toEqual(["media", "baja", "minima"]);
     for (let i = 0; i < 200; i++) g.cuadro(5);
-    expect(bajadas).toEqual(["media", "baja"]);
+    expect(bajadas).toEqual(["media", "baja", "minima"]);
   });
 
   it("en una pantalla de 60 Hz que no llega, con cuadros desparejos (16,7 y 33,4 ms), también baja", () => {
@@ -178,41 +221,26 @@ describe("calidad por equipo", () => {
     }
   });
 
-  it("en el nivel bajo y lento de verdad (mediana de más de 45 ms), avisa que no alcanza (una sola vez); sin aviso pedido, se queda en baja como antes", () => {
+  it("en el mínimo no hay adónde más bajar: por lento que ande, el show sigue ahí, y llegar queda anotado una sola vez", () => {
     const bajadas: Nivel3D[] = [];
-    let avisos = 0;
-    const g = new Gobernador3D("media", (n) => bajadas.push(n), false, () => avisos++);
+    let tropiezos = 0;
+    const g = new Gobernador3D("baja", (n) => bajadas.push(n), false, undefined, () => tropiezos++);
     for (let i = 0; i < 30 + 48; i++) g.cuadro(50);
-    expect(bajadas).toEqual(["baja"]);
-    expect(avisos).toBe(0);
-    // Una ventana lenta en baja no alcanza para decirlo: hacen falta dos seguidas.
-    for (let i = 0; i < 48; i++) g.cuadro(50);
-    expect(avisos).toBe(0);
-    for (let i = 0; i < 48; i++) g.cuadro(50);
-    expect(avisos).toBe(1);
-    for (let i = 0; i < 300; i++) g.cuadro(50);
-    expect(avisos).toBe(1);
-    // Sin `noAlcanza` no cambia nada de lo de siempre.
-    const viejo = new Gobernador3D("baja", (n) => bajadas.push(n));
-    for (let i = 0; i < 400; i++) viejo.cuadro(60);
-    expect(bajadas).toEqual(["baja"]);
+    expect(bajadas).toEqual(["minima"]);
+    for (let i = 0; i < 600; i++) g.cuadro(i % 2 ? 90 : 700);
+    expect(bajadas).toEqual(["minima"]);
+    expect(tropiezos).toBe(1);
   });
 
-  it("un aparato parejo a 30 cuadros por segundo (ahorro de batería, pantalla de 30 Hz) sigue en 3D y paga un solo escalón: nunca llega a baja", () => {
+  it("un aparato parejo a 30 cuadros por segundo (ahorro de batería, pantalla de 30 Hz) paga un solo escalón: nunca llega a baja", () => {
     const bajadas: Nivel3D[] = [];
-    let avisos = 0;
-    const g = new Gobernador3D("alta", (n) => bajadas.push(n), false, () => avisos++);
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
     for (let i = 0; i < 30 + 48 * 40; i++) g.cuadro(33.4);
     expect(bajadas).toEqual(["media"]);
-    expect(avisos).toBe(0);
     // Desde media, ni un escalón.
-    const media = new Gobernador3D("media", (n) => bajadas.push(n), false, () => avisos++);
+    const media = new Gobernador3D("media", (n) => bajadas.push(n));
     for (let i = 0; i < 30 + 48 * 40; i++) media.cuadro(33.4);
     expect(bajadas).toEqual(["media"]);
-    // Tampoco a 25 cuadros por segundo (40 ms): sale recién por debajo de 22 (más de 45 ms).
-    const lento = new Gobernador3D("baja", () => undefined, false, () => avisos++);
-    for (let i = 0; i < 30 + 48 * 40; i++) lento.cuadro(40);
-    expect(avisos).toBe(0);
   });
 
   it("un aparato limitado a 30 cuadros con algo de vaivén (31 a 36 ms) tampoco llega a baja; uno de 60 Hz con cuadros de 18 a 36 ms baja", () => {
@@ -262,59 +290,94 @@ describe("calidad por equipo", () => {
     expect(bajadas).toEqual(["baja"]);
   });
 
-  it("en el nivel bajo, si una ventana anda bien la cuenta vuelve a cero; un nivel fijo nunca avisa", () => {
-    let avisos = 0;
-    const g = new Gobernador3D("baja", () => undefined, false, () => avisos++);
+  it("un tropiezo corto (tres cuadros seguidos de más de 250 ms) baja un nivel y no queda anotado; los sueltos, ni eso", () => {
+    const bajadas: Nivel3D[] = [];
+    let anotados = 0;
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n), false, undefined, () => anotados++);
     for (let i = 0; i < 30; i++) g.cuadro(16);
-    for (let i = 0; i < 48; i++) g.cuadro(50);
-    for (let i = 0; i < 48; i++) g.cuadro(16);
-    for (let i = 0; i < 48; i++) g.cuadro(50);
-    expect(avisos).toBe(0);
-    for (let i = 0; i < 48; i++) g.cuadro(50);
-    expect(avisos).toBe(1);
-    const fijo = new Gobernador3D("baja", () => undefined, true, () => avisos++);
-    for (let i = 0; i < 500; i++) fijo.cuadro(80);
-    for (let i = 0; i < 20; i++) fijo.cuadro(400);
-    expect(avisos).toBe(1);
-  });
-
-  it("cinco cuadros seguidos de más de 250 ms (el show trabado) avisan en cualquier nivel: el aparato más lento también llega al 2D", () => {
-    let avisos = 0;
-    const g = new Gobernador3D("alta", () => undefined, false, () => avisos++);
-    for (let i = 0; i < 30; i++) g.cuadro(16);
-    for (let i = 0; i < 4; i++) g.cuadro(300);
-    expect(avisos).toBe(0);
-    g.cuadro(300);
-    expect(avisos).toBe(1);
-    for (let i = 0; i < 20; i++) g.cuadro(300);
-    expect(avisos).toBe(1);
-    // Tropiezos sueltos no son un show trabado.
-    let sueltos = 0;
-    const t = new Gobernador3D("alta", () => undefined, false, () => sueltos++);
+    for (let i = 0; i < 2; i++) g.cuadro(300);
+    expect(bajadas).toEqual([]);
+    for (let i = 0; i < 3; i++) g.cuadro(300);
+    for (let i = 0; i < 500; i++) g.cuadro(16);
+    expect(bajadas).toEqual(["media"]);
+    // Desde baja, el escalón que sigue es el mínimo: un tropiezo corto no alcanza.
+    const abajo = new Gobernador3D("baja", (n) => bajadas.push(n), false, undefined, () => anotados++);
+    for (let i = 0; i < 30; i++) abajo.cuadro(16);
+    for (let i = 0; i < 5; i++) abajo.cuadro(300);
+    for (let i = 0; i < 500; i++) abajo.cuadro(16);
+    expect(bajadas).toEqual(["media"]);
+    expect(anotados).toBe(0);
+    bajadas.length = 0;
+    const t = new Gobernador3D("alta", (n) => bajadas.push(n));
     for (let i = 0; i < 30; i++) t.cuadro(16);
     for (let i = 0; i < 400; i++) t.cuadro(i % 10 === 0 ? 300 : 16);
-    for (let i = 0; i < 40; i++) t.cuadro(i % 5 === 4 ? 16 : 300);
-    expect(sueltos).toBe(0);
-    // Sin aviso pedido, nada.
-    const viejo = new Gobernador3D("alta", () => undefined);
-    for (let i = 0; i < 60; i++) expect(() => viejo.cuadro(400)).not.toThrow();
+    expect(bajadas).toEqual([]);
+  });
+
+  it("seis seguidos (el show trabado de verdad) van derecho al mínimo desde cualquier nivel, y queda anotado una vez", () => {
+    for (const desde of ["alta", "media", "baja"] as const) {
+      const bajadas: Nivel3D[] = [];
+      let anotados = 0;
+      const g = new Gobernador3D(desde, (n) => bajadas.push(n), false, undefined, () => anotados++);
+      for (let i = 0; i < 30; i++) g.cuadro(16);
+      for (let i = 0; i < 6; i++) g.cuadro(300);
+      expect(bajadas[bajadas.length - 1], desde).toBe("minima");
+      expect(anotados, desde).toBe(1);
+    }
+  });
+
+  it("a ocho cuadros por segundo baja un nivel a los cinco segundos y llega al mínimo a los siete y medio, sin pasar por todos", () => {
+    const bajadas: Nivel3D[] = [];
+    const cuando: number[] = [];
+    let ms = 0;
+    const g = new Gobernador3D("alta", (n) => {
+      bajadas.push(n);
+      cuando.push(ms);
+    });
+    while (g.nivel !== "minima" && ms < 30_000) {
+      ms += 125;
+      g.cuadro(125);
+    }
+    expect(bajadas).toEqual(["media", "minima"]);
+    expect(cuando[0]).toBeLessThanOrEqual(5100);
+    expect(cuando[1]).toBeLessThanOrEqual(7700);
+  });
+
+  it("una sola ventana muy lenta y después cuadros buenos: un escalón, y no queda anotado", () => {
+    const bajadas: Nivel3D[] = [];
+    let anotados = 0;
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n), false, undefined, () => anotados++);
+    for (let i = 0; i < 30; i++) g.cuadro(16);
+    for (let i = 0; i < 25; i++) g.cuadro(100);
+    for (let i = 0; i < 500; i++) g.cuadro(16);
+    expect(bajadas).toEqual(["media"]);
+    expect(anotados).toBe(0);
+  });
+
+  it("al volver a la pestaña hay un segundo que no se mide: el navegador paga de golpe lo que dejó de hacer", () => {
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
+    for (let i = 0; i < 30; i++) g.cuadro(16);
+    g.pausa();
+    for (let i = 0; i < 4; i++) g.cuadro(300);
+    for (let i = 0; i < 200; i++) g.cuadro(16);
+    expect(bajadas).toEqual([]);
+    // Si después sigue trabado, cuenta como siempre.
+    for (let i = 0; i < 3; i++) g.cuadro(300);
+    expect(bajadas).toEqual(["media"]);
   });
 
   it("la pestaña escondida (pausa) corta las rachas: lo de antes y lo de después no se suman", () => {
-    let avisos = 0;
-    const g = new Gobernador3D("baja", () => undefined, false, () => avisos++);
+    const bajadas: Nivel3D[] = [];
+    const g = new Gobernador3D("alta", (n) => bajadas.push(n));
     for (let i = 0; i < 30; i++) g.cuadro(16);
-    for (let i = 0; i < 4; i++) g.cuadro(300);
-    g.pausa();
-    for (let i = 0; i < 4; i++) g.cuadro(300);
-    expect(avisos).toBe(0);
-    g.pausa();
-    for (let i = 0; i < 47; i++) g.cuadro(50);
-    g.pausa();
-    for (let i = 0; i < 47; i++) g.cuadro(50);
-    g.pausa();
-    for (let i = 0; i < 47; i++) g.cuadro(50);
-    expect(avisos).toBe(0);
+    for (let v = 0; v < 3; v++) {
+      for (let i = 0; i < 2; i++) g.cuadro(300);
+      g.pausa();
+      for (let i = 0; i < 47; i++) g.cuadro(50);
+      g.pausa();
+    }
+    expect(bajadas).toEqual([]);
   });
 
   it("un equipo que anda bien no baja y un nivel fijo no baja", () => {
@@ -322,7 +385,7 @@ describe("calidad por equipo", () => {
     const bien = new Gobernador3D("alta", (n) => bajadas.push(n));
     for (let i = 0; i < 300; i++) bien.cuadro(16);
     const fijo = new Gobernador3D("alta", (n) => bajadas.push(n), true);
-    for (let i = 0; i < 300; i++) fijo.cuadro(60);
+    for (let i = 0; i < 300; i++) fijo.cuadro(i < 200 ? 60 : 400);
     expect(bajadas).toEqual([]);
   });
 });
@@ -340,13 +403,13 @@ describe("lo que dice el equipo (entornoDelEquipo3D)", () => {
     vi.stubGlobal("innerWidth", o.ancho);
     vi.stubGlobal("innerHeight", o.alto);
     vi.stubGlobal("location", { search: o.search });
-    vi.stubGlobal("window", { devicePixelRatio: 3 });
+    vi.stubGlobal("window", { devicePixelRatio: 3, innerWidth: o.ancho, innerHeight: o.alto });
   };
 
   it("un celular: táctil, su memoria, sus núcleos, si dibuja sin placa, el pedido a mano y el modo para compartir", () => {
     equipo({ coarse: true, ancho: 390, alto: 844, search: "?calidad=media", memoria: 4, compartir: true });
     expect(entornoDelEquipo3D(() => true)).toEqual({
-      celular: true, dpr: 3, memoriaGB: 4, nucleos: 4, software: true, pedido: "media", compartir: true, yaNoAlcanzo: false,
+      celular: true, dpr: 3, area: 390 * 844, memoriaGB: 4, nucleos: 4, software: true, pedido: "media", compartir: true, tropiezos: 0,
     });
   });
 
@@ -372,27 +435,27 @@ describe("lo que dice el equipo (entornoDelEquipo3D)", () => {
   it("una compu ancha sin pantalla táctil, con placa y sin memoria informada", () => {
     equipo({ coarse: false, ancho: 1440, alto: 900, search: "" });
     expect(entornoDelEquipo3D(() => false)).toEqual({
-      celular: false, dpr: 3, memoriaGB: null, nucleos: 4, software: false, pedido: null, compartir: false, yaNoAlcanzo: false,
+      celular: false, dpr: 3, area: 1440 * 900, memoriaGB: null, nucleos: 4, software: false, pedido: null, compartir: false, tropiezos: 0,
     });
   });
 
-  it("si el 3D ya no alcanzó alguna vez en este navegador, lo dice: el show vuelve a probar desde el nivel bajo", () => {
-    equipo({ coarse: false, ancho: 1440, alto: 900, search: "", memoria: 16, sin3d: String(Date.now() - 2 * 86_400_000) });
+  it("si dos shows ya bajaron hasta el mínimo en este navegador, lo dice: el que sigue abre ahí", () => {
+    equipo({ coarse: false, ancho: 1440, alto: 900, search: "", memoria: 16, sin3d: `${Date.now() - 2 * 86_400_000} ${Date.now() - 86_400_000}` });
     const e = entornoDelEquipo3D(() => false);
-    expect(e.yaNoAlcanzo).toBe(true);
-    expect(nivelInicial3D(e)).toEqual({ nivel: "baja", fijo: false });
-    expect(arranqueCarrera3D(e).nivel).toBe("baja");
+    expect(e.tropiezos).toBe(2);
+    expect(nivelInicial3D(e)).toEqual({ nivel: "minima", fijo: false });
+    expect(arranqueCarrera3D(e).nivel).toBe("minima");
     // Lo guardado que no es una hora no cuenta, y sin poder leer el navegador tampoco.
     equipo({ coarse: false, ancho: 1440, alto: 900, search: "", memoria: 16, sin3d: "no" });
-    expect(entornoDelEquipo3D(() => false).yaNoAlcanzo).toBe(false);
+    expect(entornoDelEquipo3D(() => false).tropiezos).toBe(0);
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("sin permiso"); } });
-    expect(entornoDelEquipo3D(() => false).yaNoAlcanzo).toBe(false);
+    expect(entornoDelEquipo3D(() => false).tropiezos).toBe(0);
   });
 
   it("pasada una semana de la última vez que no alcanzó, el 3D vuelve a abrir en el nivel de siempre de ese equipo", () => {
-    equipo({ coarse: false, ancho: 1440, alto: 900, search: "", memoria: 16, sin3d: String(Date.now() - 8 * 86_400_000) });
+    equipo({ coarse: false, ancho: 1440, alto: 900, search: "", memoria: 16, sin3d: `${Date.now() - 9 * 86_400_000} ${Date.now() - 8 * 86_400_000}` });
     const e = entornoDelEquipo3D(() => false);
-    expect(e.yaNoAlcanzo).toBe(false);
+    expect(e.tropiezos).toBe(0);
     // Con 4 núcleos, una compu abre en el nivel medio, como si nunca hubiera pasado.
     expect(nivelInicial3D(e)).toEqual({ nivel: "media", fijo: false });
     expect(arranqueCarrera3D(e).nivel).toBe("media");
@@ -400,7 +463,7 @@ describe("lo que dice el equipo (entornoDelEquipo3D)", () => {
 
   it("lo que llena alcanza para bajar el nivel sin placa de video", () => {
     equipo({ coarse: false, ancho: 1440, alto: 900, search: "", memoria: 16 });
-    expect(nivelInicial3D(entornoDelEquipo3D(() => true)).nivel).toBe("baja");
+    expect(nivelInicial3D(entornoDelEquipo3D(() => true)).nivel).toBe("minima");
   });
 });
 

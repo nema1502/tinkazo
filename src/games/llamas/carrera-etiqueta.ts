@@ -1,4 +1,4 @@
-import type { Container, Graphics, Text } from "pixi.js";
+import type { Container, Graphics, Sprite, Text } from "pixi.js";
 
 /**
  * La ficha de nombre de una llama de la carrera: el fondo, el nombre y, a mitad de un cambio de forma, el nombre que se va.
@@ -23,6 +23,8 @@ export interface AspectoFicha {
   echada: number;
   fichaAlfa: number;
   fichaEchadaAlfa: number;
+  /** En una pantalla baja las fichas están pegadas: la cara va solo en la de quien va adelante, y los nombres se leen. */
+  readonly sinCaras?: boolean;
   /** El borde oscuro de la letra para un tamaño. */
   contorno(fs: number): { color: number; width: number; join: "round" };
 }
@@ -38,6 +40,8 @@ export interface PiezasEtiqueta {
   rotulo: Container;
   rotuloTexto: Text;
   rotuloFondo: Graphics;
+  /** La cara de la persona, a la izquierda de su nombre, con la cara nueva del show (`../cara.ts`). */
+  cara?: Sprite | null;
 }
 
 export interface Etiqueta extends PiezasEtiqueta {
@@ -67,7 +71,8 @@ export function armarEtiqueta(p: PiezasEtiqueta): Etiqueta {
   p.rotuloTexto.anchor.set(0.5);
   p.rotulo.addChild(p.rotuloFondo, p.rotuloTexto);
   p.rotulo.visible = false;
-  p.raiz.addChild(p.fondo, p.sale, p.texto, p.rotulo);
+  p.raiz.addChild(p.fondo, ...(p.cara ? [p.cara] : []), p.sale, p.texto, p.rotulo);
+  p.cara?.anchor.set(0.5, 1);
   return { ...p, rotuloW: 0, w: 0, h: 0, clave: "", estiloTexto: "", estiloSale: "", mezcla: -1, wEntra: 0, wSale: 0, rw: 0 };
 }
 
@@ -81,6 +86,8 @@ export function olvidarEtiqueta(e: Etiqueta): void {
 const ENTRE_RENGLONES = 1.12;
 const renglonesDe = (s: string): number => s.split("\n").length;
 
+/** El lugar de la cara, en letras. */
+const CARA = 1.6;
 /** El tamaño de la letra de la ficha: la amarilla es más grande. */
 const letraDe = (px: number, estilo: EstiloFicha): number => (estilo === "lider" ? px * 1.25 : px);
 
@@ -102,8 +109,8 @@ function darEstilo(tx: Text, fs: number, estilo: EstiloFicha, a: AspectoFicha): 
  */
 export function ponerEtiqueta(e: Etiqueta, s: string, sale: string, mezcla: number, px: number, estilo: EstiloFicha, a: AspectoFicha, rotulo: string | null, aviso = false): void {
   const funde = sale !== "" && sale !== s && mezcla < 1;
-  const fs = letraDe(px, estilo);
-  const clave = `${s}|${funde ? sale : ""}|${px.toFixed(1)}|${estilo}|${rotulo ?? ""}|${aviso ? 1 : 0}`;
+  const fs = letraDe(px, estilo), cara = e.cara && (estilo === "lider" || !a.sinCaras) ? e.cara : null;
+  const clave = `${cara ? 1 : 0}|${s}|${funde ? sale : ""}|${px.toFixed(1)}|${estilo}|${rotulo ?? ""}|${aviso ? 1 : 0}`;
   if (e.clave !== clave) {
     e.clave = clave;
     const ce = `${fs}|${estilo}`;
@@ -112,14 +119,16 @@ export function ponerEtiqueta(e: Etiqueta, s: string, sale: string, mezcla: numb
       e.estiloTexto = ce;
     }
     e.texto.text = s;
-    e.wEntra = e.texto.width + fs * 0.5;
+    if (e.cara) e.cara.visible = cara !== null;
+    const paraLaCara = cara ? fs * CARA : 0;
+    e.wEntra = e.texto.width + fs * 0.5 + paraLaCara;
     if (funde) {
       if (e.estiloSale !== ce) {
         darEstilo(e.sale, fs, estilo, a);
         e.estiloSale = ce;
       }
       e.sale.text = sale;
-      e.wSale = e.sale.width + fs * 0.5;
+      e.wSale = e.sale.width + fs * 0.5 + paraLaCara;
     }
     e.sale.visible = funde;
     // La ficha amarilla tiene más aire arriba y abajo: la letra queda rodeada de amarillo y no del borde de tinta.
@@ -152,5 +161,16 @@ export function ponerEtiqueta(e: Etiqueta, s: string, sale: string, mezcla: numb
   e.fondo.clear();
   if (estilo === "lider") e.fondo.roundRect(-w / 2 + 3, -h / 2 + 3, w, h, h * 0.3).fill(a.tinta).roundRect(-w / 2, -h / 2, w, h, h * 0.3).fill(a.amarillo).stroke({ width: Math.max(2, fs / 9), color: a.tinta });
   else e.fondo.roundRect(-w / 2, -h / 2, w, h, h * 0.3).fill({ color: estilo === "echada" ? a.echada : a.tinta, alpha: estilo === "echada" ? a.fichaEchadaAlfa : a.fichaAlfa });
+  if (!cara && e.cara) {
+    e.texto.position.set(0, 0);
+    e.sale.position.set(0, 0);
+  } else if (cara) {
+    // Parada en el borde de abajo y asomando por arriba, con el nombre corrido a su lado.
+    const lado = fs * 2;
+    e.texto.position.set((fs * CARA) / 2 - fs * 0.02, 0);
+    e.sale.position.set((fs * CARA) / 2 - fs * 0.02, 0);
+    cara.width = cara.height = lado;
+    cara.position.set(-w / 2 + fs * 0.88, h / 2);
+  }
   if (rotulo !== null) e.rotulo.position.set(-w / 2 - e.rw / 2 + 3, 0);
 }

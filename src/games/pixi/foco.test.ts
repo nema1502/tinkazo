@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ARCS } from "../drama";
-import { ESTADO_QUIETO, estadoFoco, latidosFoco, piezasDePenumbra, radioSano, tiemposFoco, type EstadoFoco } from "./foco";
+import { ESTADO_QUIETO, estadoFoco, focoDelJuego, latidosDelGolpe, latidosFoco, piezasDePenumbra, radioSano, tiemposDelGolpe, tiemposFoco, type EstadoFoco } from "./foco";
 
 const CLAVES = ["oscuro", "luz", "cono", "rayos", "suben", "destello", "marco", "marcoRival"] as const;
 
@@ -157,6 +157,48 @@ describe("el estado del foco", () => {
     expect(estadoFoco(a, golpe + 0.3).onda2).toBeGreaterThan(0);
     expect(estadoFoco(a, golpe + 2).onda).toBe(-1);
     expect(estadoFoco(a, golpe + 2).onda2).toBe(-1);
+  });
+});
+
+describe("lo que un juego le cambia al foco", () => {
+  const horas = Array.from({ length: 200 }, (_, i) => i / 50);
+
+  it("sin pedir nada, es el de siempre", () => {
+    for (const a of ARCS) {
+      for (const t of horas) expect(focoDelJuego(a, t)).toEqual(estadoFoco(a, t));
+      expect(tiemposDelGolpe(a)).toEqual(tiemposFoco(a));
+      expect(latidosDelGolpe(a)).toEqual(latidosFoco(a));
+    }
+  });
+
+  it("`golpeEn` corre el golpe entero: antes no se ve nada, y después es el mismo golpe", () => {
+    for (const a of ARCS) {
+      const t = tiemposDelGolpe(a, 1.7), { golpe, placa } = tiemposFoco(a);
+      expect(t.golpe).toBe(1.7);
+      expect(t.placa - t.golpe).toBeCloseTo(placa - golpe, 9);
+      for (const h of horas) expect(focoDelJuego(a, h, { golpeEn: 1.7 })).toEqual(h < 1.7 ? ESTADO_QUIETO : estadoFoco(a, h - 1.7 + golpe));
+      expect(latidosDelGolpe(a, 1.7)).toHaveLength(latidosFoco(a).length);
+      expect(latidosDelGolpe(a, 1.7).every((te) => te > 1 && te < 1.7)).toBe(true);
+      expect(latidosDelGolpe(a, 0)).toEqual([]);
+    }
+  });
+
+  it("`sinPenumbra` no tapa la escena ni le pone luces, y deja las ondas, el destello y la foto del duelo", () => {
+    for (const a of ARCS) for (const t of horas) {
+      const e = focoDelJuego(a, t, { sinPenumbra: true }), s = estadoFoco(a, t);
+      expect([e.oscuro, e.luz, e.cono, e.rayos, e.suben]).toEqual([0, 0, 0, 0, 0]);
+      expect([e.onda, e.onda2, e.destello, e.marco, e.marcoRival]).toEqual([s.onda, s.onda2, s.destello, s.marco, s.marcoRival]);
+    }
+  });
+
+  it("`destello` es lo más blanca que se pone la pantalla, en todos los arcos, y con cero no hay", () => {
+    for (const a of ARCS) {
+      const { golpe } = tiemposFoco(a), mas = (d: number): number => Math.max(...[0, ...horas].map((h) => focoDelJuego(a, golpe + h, { destello: d }).destello));
+      expect(mas(0)).toBe(0);
+      expect(mas(0.2)).toBeCloseTo(0.2, 6);
+      expect(mas(5)).toBeCloseTo(1, 6);
+      expect(focoDelJuego(a, golpe + 0.5, { destello: 0.2 }).oscuro).toBe(estadoFoco(a, golpe + 0.5).oscuro);
+    }
   });
 });
 

@@ -2,8 +2,7 @@ import type { Game } from "../../state";
 import { tiene3D } from "./registro";
 
 /**
- * Los juegos que se ven en 3D, siempre y sin interruptor (pedido 629): el 2D queda solo de respaldo donde el equipo no puede
- * (`permite3D`). Un juego entra acá cuando su versión en 3D está aprobada; hasta entonces su módulo (`<juego>-3d.ts`) existe
+ * Los juegos que se ven en 3D, siempre y sin interruptor (pedido 629), en todo aparato con WebGL (`permite3D`). Un juego entra acá cuando su versión en 3D está aprobada; hasta entonces su módulo (`<juego>-3d.ts`) existe
  * pero solo se abre con `?motor=3d`. Es la única lista: el motor no mira otra cosa. La ruleta fue la última del selector en
  * entrar (issue 633).
  */

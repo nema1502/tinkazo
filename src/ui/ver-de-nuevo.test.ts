@@ -56,9 +56,9 @@ vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => undefined }));
 vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, rutaDe: () => "" }));
-// El motor de respaldo: el "juego" solo anota con qué lo llamaron y termina.
-vi.mock("../games/race", () => ({
-  stadiumRace: (names: string[], winners: number[], beacon: { round: number }, fin: () => void) => {
+// El show sin WebGL (`games/mundo/`): el "juego" solo anota con qué lo llamaron y termina.
+vi.mock("../games/mundo", () => ({
+  mundoShow: async (_g: string, names: string[], winners: number[], beacon: { round: number }, fin: () => void) => {
     h.juego(names, winners, beacon.round);
     fin();
   },
@@ -198,8 +198,8 @@ describe("ver de nuevo con otro juego", () => {
     await prepararEstado();
     // El primer juego no termina hasta que se lo diga la prueba.
     let terminar: () => void = () => undefined;
-    vi.doMock("../games/race", () => ({
-      stadiumRace: (_n: string[], _w: number[], b: { round: number }, fin: () => void) => {
+    vi.doMock("../games/mundo", () => ({
+      mundoShow: async (_g: string, _n: string[], _w: number[], b: { round: number }, fin: () => void) => {
         h.juego(b.round);
         terminar = fin;
       },
@@ -211,6 +211,6 @@ describe("ver de nuevo con otro juego", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(h.juego).toHaveBeenCalledTimes(1);
     terminar();
-    vi.doUnmock("../games/race");
+    vi.doUnmock("../games/mundo");
   });
 });

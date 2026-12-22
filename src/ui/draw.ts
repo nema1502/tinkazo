@@ -3,13 +3,15 @@ import { sorteoDeCampana } from "./sorteo-de-campana";
 import { esSorteoDeCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
 import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
 import { resultadoDelSello } from "../sorteo-local";
 import { LECTURA_DE_LA_TARJETA_S, arranqueDelShow, juegoTrasLaLlegada, msHasta } from "../arranque-del-show";
 import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla, type Ancla } from "../reloj-de-la-ronda";
+import { avisarQueEmpieza, avisarQueMostro, hayPublico, horaDelShow } from "../juntos/puente";
+import { conTope, topeDel3D } from "../games/tope-del-3d";
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEnlacesQueSiguenALaSala, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
@@ -44,6 +46,7 @@ import { anotarQuienesGanaron, cuentaParaYaGanaron, olvidarQuienesGanaron } from
 import { alSoltarElCambio, mostrarListaNueva, quedoDeCambiarLaLista, sinSoltarElCambio } from "./lista-nueva";
 import { decirElCambio, enfocarConLaNota, enfocarTrasCambiar, enfocarTrasEmpezar, soltarLaNota } from "./tras-cambiar";
 import { CARD_SECONDS, type GameCard, showGameCard } from "./gamecard";
+import { pantallaDelShow, type ShowQueEmpieza } from "./show/enganche";
 import { actualizarPaso, verError } from "./siguiente";
 import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
 import * as premiosModulo from "./premios";
@@ -51,6 +54,7 @@ import { premioDeLugarEn, premiosDeLosLugares } from "./lugares-de-meta";
 import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 import { showSinGanadores } from "./show-sin-ganadores";
+import { juegoDelPremio, premioSellado } from "./juego-por-premio";
 import { anotarLugaresPorVer, contarLugaresPorVer } from "./lugares-por-ver";
 import { tomarSiguienteEnGrande } from "./siguiente-en-grande";
 import { ganadoresPedidos, ponerGanadores } from "./ganadores";
@@ -267,6 +271,7 @@ async function sortear(adelantado = false): Promise<void> {
   // Un Amigo secreto tampoco: no hay show ni lugares que mostrar, el resultado es la lista entera con su enlace. La regla es
   // la misma que mira la vitrina de juegos antes de sellar (`premios-de-a-uno.ts`).
   const deAUnoPorElSello = losPremiosVanDeAUno({ personas: names.length, premios: nWinners, premio: sello.prize, turnos: orden, deCampana });
+  const abiertaEn = performance.now();
   // El lugar del primer show: con premios distintos, el último (issue #630, `orden-de-premios.ts`). Si no, el 1.
   const primerLugar = deAUnoPorElSello ? (ordenDeMuestra(nWinners, sello.prize)[0] ?? 0) + 1 : undefined;
   const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, undefined, primerLugar, primerLugar !== undefined ? { total: nWinners, yaGanaron: [] } : undefined);
@@ -290,6 +295,11 @@ async function sortear(adelantado = false): Promise<void> {
   /** La sala mostró quién gana (el cartel del juego, o el resultado): la grabación que lo esperaba ya puede salir. */
   let coronar: () => void = () => undefined;
   const coronada = new Promise<void>((r) => (coronar = r));
+  // Con el enlace de la noche, los celulares muestran quién ganó recién con esto (`juntos/`).
+  // Un corte antes de tener resultado también suelta esto (abajo, en el `catch`): ahí la sala no mostró a nadie.
+  void coronada.then(() => {
+    if (fijado) avisarQueMostro(sello, 1);
+  });
   /** El resultado, desde que quedó fijado: si después falla el show, se muestra igual y se graba. */
   let fijado: { beacon: Beacon; winners: number[]; graba: PorGrabar | null } | null = null;
 
@@ -415,6 +425,12 @@ async function sortear(adelantado = false): Promise<void> {
     // Hay resultado: la tarjeta sigue con la cuenta de la sala, y después el juego. Lanzado por la espera, a la hora fija
     // que da la llegada del número; el estadio arranca a esa misma hora (`en-hora.ts`). Si el número tardó y llegó con
     // los pedidos solos, el juego abre su tarjeta entera y arranca cuando ella termina, como sin la espera.
+    // Con el enlace de la noche (`juntos/`), también el que se lanzó con el botón o recibió tarde su número va a una hora que se
+    // les puede decir a los celulares: la misma tarjeta y la misma cuenta, contadas como si el número hubiera llegado a tiempo.
+    if (!conAncla && hayPublico() && !sinGrabar() && !amigo && !skipMotion()) {
+      llegada = horaDelShow(tarjeta ? abiertaEn : performance.now()) - juegoTrasLaLlegada(conCuenta()) * 1000;
+      conAncla = true;
+    }
     const terminaEn = conAncla ? llegada + juegoTrasLaLlegada(conCuenta()) * 1000 : null;
     hayResultado(terminaEn !== null ? { terminaEn } : undefined);
 
@@ -486,7 +502,7 @@ async function sortear(adelantado = false): Promise<void> {
     // Arrancó desde la espera en grande (ella todavía hace de cortina): el show
     // termina en el resultado en grande, sin soltar la pantalla completa.
     // En un Amigo secreto, nunca en grande: la pantalla grande mostraría el reparto.
-    granFinal = !amigo && enGrande() ? { pantalla: !!document.fullscreenElement } : null;
+    granFinal = !amigo && (enGrande() || pantallaDelShow()) ? { pantalla: !!document.fullscreenElement } : null;
     seguirEnPantallaCompleta(granFinal?.pantalla === true);
     const finish = (): void => {
       // Con la billetera propia, la grabación queda esperando su toque antes de que se abra el resultado en grande: la
@@ -507,6 +523,7 @@ async function sortear(adelantado = false): Promise<void> {
       // Con premios distintos el primero que se ve es el último lugar (issue #630): el que dice `lugarRecienVisto`.
       const primero = app.drawn.revelados !== undefined ? lugarRecienVisto(winners.length, app.drawn.revelados, sello.prize) : null;
       const delShow = primero === null ? winners : [winners[primero] as number];
+      if (!skipMotion()) avisarQueEmpieza(sello, 1, terminaEn);
       playGame(names, delShow, beacon, finish, orden, tarjeta, {
         ...(terminaEn !== null ? { conHora: { horario: { inicio: terminaEn }, avisos: { alCoronar: coronar } } } : {}),
         ...(primero !== null ? { lugar: primero + 1, anteriores: [] } : {}),
@@ -2683,7 +2700,7 @@ interface Previa {
 
 /** El juego que de verdad se juega para esta cantidad: el del motor nuevo, o el del de respaldo. */
 function juegoDe(people: number, prizes: number, names?: string[], winners?: number[]): Game {
-  return usePixi() && winners ? playableGame(app.game, people, names, winners) : juegoQueSeJuega(app.game, people, prizes, usePixi());
+  return motorNuevo() && winners ? playableGame(app.game, people, names, winners) : juegoQueSeJuega(app.game, people, prizes);
 }
 
 /** El sello de esta pantalla es un Amigo secreto: salen todos y el nombre empieza con Amigo secreto o Secret Santa. A diferencia de `esDeAmigo`, también vale antes de que el resultado esté fijado (`sortear`). */
@@ -2742,8 +2759,7 @@ function abrirTarjeta(
 /**
  * `extra.conHora`: el horario del estadio (`en-hora.ts`), para la sala lanzada desde la espera y el celular de quien mira.
  * `extra.espectador`: el show del celular. Cuenta siempre la tarjeta en la duración, como la sala, aunque no la muestre
- * (el que entra tarde): si no, el juego duraría otra cosa y no quedaría a la par. Y sin el motor nuevo no hay show: el de
- * respaldo no sigue horario ni retiene el final, y podría coronar antes que la sala.
+ * (el que entra tarde): si no, el juego duraría otra cosa y no quedaría a la par.
  * `extra.lugar`: el show es de ese lugar solo («Siguiente premio» de a uno), y la tarjeta dice el premio de ese lugar.
  * `extra.anteriores`: quienes ganaron los lugares de antes (issue 424). Con el lugar, el juego lo sabe mientras dura el
  * show (`lugarDelShow` en state.ts): la ruleta gira con el azar de ese lugar y muestra a quienes ya ganaron.
@@ -2774,6 +2790,8 @@ function playGame(
     return;
   }
   const placaYa = quienesYaGanaron(names, anteriores, sinAnteriores.names, porPersona);
+  // La pantalla nueva del show (`show/`, #773), si va: entre quiénes es. Quién ganó no lo muestra hasta el golpe.
+  pantallaDelShow()?.empieza(paraLaPantallaDelShow(names, winners, extra));
   // Y su nombre va entero en el show: «¡Vamos, Las Wawas!», nunca «Las W.». Sin equipos la lista queda vacía.
   ponerNombresEnteros(hayEtiquetas() ? nombresDeLosEquipos() : []);
   const pixi = usePixi();
@@ -2819,25 +2837,22 @@ function playGame(
     setShowGate(null);
     // Si el juego no llegó a montarse, la música de la tarjeta queda sonando.
     stopMusic();
+    pantallaDelShow()?.termina();
     finish();
   };
-  // El de respaldo arranca recién cuando termina la tarjeta: muestra el
-  // estadio apenas monta y su reloj corre desde ahí. Mientras tanto baja el
-  // juego y suena la música, como en el motor nuevo. Si el motor nuevo no
-  // arrancó, la tarjeta pasa a decir lo que de verdad se juega.
-  const respaldo = (): void => {
+  // El motor anterior, solo con `?motor=clasico` (los auditores). Arranca recién cuando termina la tarjeta: muestra el estadio
+  // apenas monta y su reloj corre desde ahí. No sigue el horario de la sala: en el celular de quien mira no hay show.
+  const anterior = (): void => {
     setShowGate(null);
-    // El motor de respaldo no sigue horario: esa pantalla no va a la par.
     pedirHorario(null);
-    // En el celular de quien mira, sin el motor nuevo no hay show: el resultado sale cuando la sala ya lo mostró.
     if (extra.espectador) {
       fin();
       return;
     }
-    // El motor de respaldo no apaga a nadie en su rueda: juega sin quienes ya ganaron, como los demás (issue #630).
+    // No apaga a nadie en su rueda: juega sin quienes ya ganaron, como los demás (issue #630).
     const real = classicPlayable(app.game, sinAnteriores.names.length);
     if (app.drawn) app.drawn.juego = real;
-    // La tarjeta dice lo que juega el motor de antes, también con el mismo juego: su ruleta gira una vez (issue 424).
+    // La tarjeta dice lo que juega ese motor, también con el mismo juego: su ruleta gira una vez (issue 424).
     if (card) card.update(real, false);
     const carga = classicModule(real);
     carga.catch(() => undefined);
@@ -2846,29 +2861,41 @@ function playGame(
       void card.ready.then(() => classicGame(carga, sinAnteriores.names, sinAnteriores.winners, beacon, fin));
     } else classicGame(carga, sinAnteriores.names, sinAnteriores.winners, beacon, fin);
   };
-  // El motor nuevo, PixiJS con el director de cámara (docs/motores.md), se
-  // arma mientras la tarjeta está arriba y espera en la compuerta. Si el
-  // equipo no tiene WebGL, si se pide `?motor=clasico`, si el motor no arranca
-  // o si el wifi no alcanza a bajarlo, el juego sale con el de siempre.
-  if (pixi) {
-    setShowGate(card?.ready ?? null);
-    // El horario del estadio: la sala lanzada desde la espera y el celular de quien mira (`en-hora.ts`). Sin él, como siempre.
-    pedirHorario(conHora?.horario ?? null, conHora?.avisos);
-    void import("../games/pixi")
-      .then(
-        async (m) => {
-          if (!(await m.playPixi(game, delShow.names, delShow.winners, beacon, fin))) respaldo();
-        },
-        respaldo,
-      )
-      // Un error con el juego a medio armar: sin show, pero con ganador.
-      .catch((e: unknown) => {
-        avisarError("SITIO-03", "show", e);
-        fin();
-      });
+  if (!motorNuevo()) {
+    anterior();
     return;
   }
-  respaldo();
+  /** Un error con el juego a medio armar: sin show, pero con ganador. */
+  const sinShow = (e: unknown): void => {
+    avisarError("SITIO-03", "show", e);
+    fin();
+  };
+  // La compuerta (la tarjeta) y el horario del estadio (la sala lanzada desde la espera y el celular de quien mira,
+  // `en-hora.ts`) los toma el que dibuje. Sin horario, como siempre.
+  const preparar = (): void => {
+    setShowGate(card?.ready ?? null);
+    pedirHorario(conHora?.horario ?? null, conHora?.avisos);
+  };
+  // El mundo del juego sin WebGL (`games/mundo/`): donde el navegador no lo da, o si el 3D no llegó a bajar o no arrancó. Sigue
+  // el mismo horario, así también se ve en el celular de quien mira. Quien ya ganó no está, como en los demás juegos.
+  const elMundo = (): void => {
+    preparar();
+    void import("../games/mundo").then((m) => m.mundoShow(game, sinAnteriores.names, sinAnteriores.winners, beacon, fin)).catch(sinShow);
+  };
+  // El juego en 3D (docs/motores.md) se arma mientras la tarjeta está arriba y espera en la compuerta.
+  if (!pixi) {
+    elMundo();
+    return;
+  }
+  preparar();
+  // Se lo espera un rato, contado una sola vez para el motor y para el juego. Si no llega, el mundo sin WebGL.
+  const tope = topeDel3D(conHora?.horario);
+  const hasta = performance.now() + tope;
+  void conTope(import("../games/pixi"), tope, null)
+    .then(async (m) => {
+      if (!(await m?.playPixi(game, delShow.names, delShow.winners, beacon, fin, Math.max(0, hasta - performance.now())))) elMundo();
+    }, elMundo)
+    .catch(sinShow);
 }
 
 /**
@@ -2886,13 +2913,23 @@ function quienesYaGanaron(names: readonly string[], anteriores: readonly number[
   return mas > 0 ? { yaGanaron, masYaGanaron: mas } : { yaGanaron };
 }
 
+/** Lo que la pantalla nueva del show (`show/`) sabe de este show: los nombres como se leen y, si va de a un lugar, cuál es y los que ya se vieron. */
+function paraLaPantallaDelShow(nombres: readonly string[], ganadores: readonly number[], de: { lugar?: number; lugares?: readonly number[] } = {}): ShowQueEmpieza {
+  const premio = app.frozen?.prize ?? "", total = app.drawn?.winners.length ?? ganadores.length;
+  return {
+    nombres, ganadores, premio, total,
+    ...(de.lugar !== undefined ? { lugar: de.lugar } : {}),
+    vistos: (de.lugares ?? []).map((k) => k - 1),
+    turnos: isTurnOrder(nombres.length, total, premio),
+    stand: enStand(),
+  };
+}
+
 type Clasico = (names: string[], winners: number[], beacon: Beacon, finish: () => void) => void;
 
 /**
- * El motor de siempre, de respaldo. Se baja recién si hace falta: son unos
- * 90 KB que antes viajaban en la página inicial de todo el mundo y solo se
- * usan sin WebGL o con `?motor=clasico`. Se pide apenas se sabe que hace
- * falta, así baja mientras la sala lee la tarjeta.
+ * El motor anterior. Nadie llega a él sin pedirlo con `?motor=clasico`: queda
+ * para los auditores hasta que se borre, y se baja recién ahí.
  */
 function classicModule(game: Game): Promise<Clasico> {
   switch (game) {
@@ -3183,6 +3220,8 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   const final = granFinal;
   granFinal = null;
   seguirEnPantallaCompleta(false);
+  // La pantalla nueva del show (`show/`): quien ganó se queda en su escena, con los mismos botones de la página debajo.
+  if (quedaEnLaEscena(enlace, principal, { amigo, reemplazo, recien: recienVisto ?? 0, vistos: vistos ?? winners.map((_, k) => k), deAUno: vistos !== null })) return;
   // En el ensayo el resultado se queda en la página, con su final: en grande
   // mostraría un QR de un sorteo que no existe. Se suelta la pantalla completa.
   // Fuera del ensayo, en grande aunque se haya perdido la pantalla completa durante el show (Windows la suelta al
@@ -3193,6 +3232,22 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
     enfocarDespues(principal);
   } else if (final) resultadoEnGrande(enlace, principal);
   else enfocarDespues(principal);
+}
+
+/**
+ * El resultado en la pantalla nueva del show (#773), si va. Devuelve `false` si no: sigue el de siempre. Lleva lo mismo que la
+ * pantalla grande y nada más: el QR recién con el último lugar a la vista, y en un Amigo secreto solo a quién mandarle su enlace.
+ */
+function quedaEnLaEscena(enlace: Promise<string>, volverA: HTMLButtonElement, o: { amigo: boolean; reemplazo: boolean; recien: number; vistos: readonly number[]; deAUno: boolean }): boolean {
+  const pantalla = pantallaDelShow(), { frozen, drawn } = app;
+  if (!pantalla || !frozen || !drawn) return false;
+  if (o.amigo) return pantalla.amigo(volverA);
+  const nombres = paraMostrar(frozen.names);
+  if (!sinGrabar()) contarCompartido("qr_big");
+  return pantalla.resultado(
+    paraLaPantallaDelShow(nombres, drawn.winners, o.deAUno ? { lugar: o.recien + 1 } : {}),
+    { enlace, corto: !sinGrabar(), volverA, vistos: o.vistos, recien: o.recien, noEsta: o.reemplazo ? (k) => newDraw("ausente", k) : null },
+  );
 }
 
 /** Abre el resultado en grande en el mismo instante, si `pantalla.ts` ya bajó (siempre, salvo un wifi muy lento). */
@@ -3340,17 +3395,31 @@ export interface ShowALaPar {
  * muestra (`espectador.ts`). Sin esto, todos los lugares en un show, como una campaña.
  * `premio`: el texto sellado del enlace. Con premios distintos la sala empieza por el último lugar (issue #630,
  * `orden-de-premios.ts`), y el celular también: el mismo lugar, su placa y su lugar para el juego, como en `sortear`.
+ * `antes`: cuántos shows de este sorteo ya vio la sala (`juntos/celular.ts`). Juega el que sigue, sin quienes ya ganaron,
+ * como `siguientePremio`. Necesita el resultado en `app.drawn`. Sin esto, el primero.
  */
-export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean; premio?: string }): ShowALaPar {
+export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean; premio?: string; antes?: number }): ShowALaPar {
   setResultadoDeTurnos(o.orden);
   const deAUno = o.deAUno === true && o.premios > 1;
   // La posición en `winners` del primer show de la sala: con premios distintos, el último lugar. Sin de a uno, ninguna.
-  const primero = deAUno ? (ordenDeMuestra(o.premios, o.premio ?? "")[0] ?? 0) : null;
+  const muestra = deAUno ? ordenDeMuestra(o.premios, o.premio ?? "") : [];
+  const antes = Math.max(0, Math.min(o.antes ?? 0, muestra.length - 1));
+  const primero = deAUno ? (muestra[antes] ?? 0) : null;
+  /** Los lugares que la sala ya vio y quiénes los ganaron, en el orden en que los vio. */
+  const vistos = muestra.slice(0, antes);
+  const yaGanaron = vistos.flatMap((k) => app.drawn?.winners[k] ?? []);
+  const placa = ((): { personas: number; yaGanaron: readonly string[]; masYaGanaron?: number } => {
+    if (!yaGanaron.length || !app.frozen || primero === null) return { personas: o.personas, yaGanaron: [] };
+    const nombres = paraMostrar(app.frozen.names);
+    const delShow = showSinGanadores(nombres, [app.drawn?.winners[primero] ?? 0], yaGanaron).names;
+    return { personas: delShow.length, ...quienesYaGanaron(nombres, yaGanaron, delShow, seCuentaPorPersona(app.frozen.names, modesVisible())) };
+  })();
+  const { personas: enElShow, ...quienes } = placa;
   const juego = juegoDe(o.personas, o.premios);
   // Como la tarjeta de la sala (`sortear`): habla de un premio, el del lugar que se juega, con su placa.
   const card = o.conTarjeta === false
     ? null
-    : abrirTarjeta(juego, o.personas, deAUno ? 1 : o.premios, o.orden, o.resultado, "cortinaNumero", primero !== null ? primero + 1 : undefined, primero !== null ? { total: o.premios, yaGanaron: [] } : undefined);
+    : abrirTarjeta(juego, enElShow, deAUno ? 1 : o.premios, o.orden, o.resultado, "cortinaNumero", primero !== null ? primero + 1 : undefined, primero !== null ? { total: o.premios, ...quienes } : undefined);
   let tarjeta: Previa | null = card ? { card, game: juego } : null;
   let jugado = false;
   return {
@@ -3373,7 +3442,7 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
       playGame(frozen.names, lugares, drawn.beacon, () => alTerminar(estadoDelShow()?.coronado === true), o.orden, tarjeta, {
         conHora,
         espectador: true,
-        ...(primero !== null ? { lugar: primero + 1, anteriores: [] } : {}),
+        ...(primero !== null ? { lugar: primero + 1, anteriores: yaGanaron, ...(vistos.length ? { lugares: vistos.map((k) => k + 1) } : {}) } : {}),
       });
     },
     cancelar: () => {
@@ -3616,7 +3685,7 @@ function premioDelReemplazo(premio: string, lugares: readonly number[]): string 
 export function siguientePremio(): void {
   // Tocado desde el resultado en grande: este premio también termina en grande (issue #630). La marca se toma siempre,
   // aunque no siga nada, para que no quede pegada al próximo toque desde la página.
-  const desdeGrande = tomarSiguienteEnGrande();
+  const desdeGrande = tomarSiguienteEnGrande() || pantallaDelShow() !== null;
   // Si no sigue ningún show, la pantalla grande ya se cerró sin soltar la pantalla completa: se suelta acá.
   const sinShow = (): void => {
     if (desdeGrande) soltarPantallaCompleta();
@@ -3647,6 +3716,13 @@ export function siguientePremio(): void {
   }
   // Un show a la vez: la misma guarda de «Ver de nuevo» (`replaying`) frena un segundo toque.
   replaying = true;
+  // El juego de este premio (`juego-por-premio.ts`), antes del aviso: a los celulares les llega con la hora, nunca después.
+  const juego = juegoDelPremio(premioSellado(frozen.prize, sigue.indice), { quedan: frozen.names.length - vistos.length, todos: frozen.names.length });
+  if (juego !== app.game) juegoParaVerDeNuevo(juego);
+  // Con el enlace de la noche (`juntos/`), este show también va a una hora fija, que se les escribe a los celulares en el
+  // toque: arrancan todos juntos. Sin él, como siempre.
+  const inicio = hayPublico() && !sinGrabar() && !esDeAmigo() && !skipMotion() ? horaDelShow(performance.now()) : null;
+  avisarQueEmpieza(frozen, revelados, inicio);
   playGame(frozen.names, [drawn.winners[sigue.indice] as number], drawn.beacon, () => {
     replaying = false;
     // La pantalla pasó a otra cosa (otro sello, «No está») mientras el show iba: no se pinta encima.
@@ -3660,6 +3736,7 @@ export function siguientePremio(): void {
     }
     drawn.revelados = revelados;
     reveal(frozen.names, drawn.winners, drawn.beacon, frozen.listHash);
+    avisarQueMostro(frozen, revelados);
     // Los celulares que miran con el QR van de a uno, como la sala (issue 627): este lugar se les escribe recién ahora,
     // con el show terminado y el lugar a la vista en el resultado. Nunca antes que la sala. Se escribe cuántos shows vio la
     // sala, y el celular los pone en su lugar con el mismo orden (`orden-de-premios.ts`, issue #630).
@@ -3668,7 +3745,12 @@ export function siguientePremio(): void {
         .then((m) => m.seguirLosLugares(frozen, revelados))
         .catch(() => undefined);
     }
-  }, false, null, { lugar: sigue.lugar, anteriores: vistos.map((k) => drawn.winners[k] as number), lugares: vistos.map((k) => k + 1) });
+  }, false, null, {
+    ...(inicio !== null ? { conHora: { horario: { inicio }, avisos: { alCoronar: () => avisarQueMostro(frozen, revelados) } } } : {}),
+    lugar: sigue.lugar,
+    anteriores: vistos.map((k) => drawn.winners[k] as number),
+    lugares: vistos.map((k) => k + 1),
+  });
 }
 
 /**
@@ -3917,6 +3999,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const salieron = [...new Set(drawn.winners.map((i) => frozen.names[i] ?? "").filter(Boolean).map(elNombre))];
   const ausente = modo === "ausente" ? elNombre(frozen.names[drawn.winners[k] ?? -1] ?? "") : "";
   if (modo === "ausente" && !ausente) return;
+  pantallaDelShow()?.noEstaba(ausente ? { nombre: etiquetaDe(ausente), premio: frozen.prize } : null);
   // Cuántos premios se llevaba quien no está: con varias participaciones pudo salir más de una vez, y se va
   // con todas sus líneas, así que todos sus premios se sortean de nuevo. Sin los modos es siempre uno.
   const premiosDelAusente = modo === "ausente" ? drawn.winners.filter((i) => elNombre(frozen.names[i] ?? "") === ausente).length : 0;
