@@ -23,7 +23,8 @@
  *
  * En un aparato que no guarda la llave (`SIN_LA_LLAVE`): en vez de Preparar, la ventana de Otra forma de sellar con Seguir con Pollar
  * y el Google del proveedor, que pide elegir la cuenta otra vez. Son 7 toques y ningún desbloqueo: sella la cuenta del proveedor. Su
- * meta es 6, con el mismo botón de Google en la portada. Con Ahora no en Preparar (`CON_AHORA_NO`), uno más. Lo dice docs/ux.md.
+ * meta es 6, con el mismo botón de Google en la portada. Con Ahora no en Preparar (`CON_AHORA_NO`), dos más: Ahora no solo cierra, y la
+ * tecla, que dice Elegir tu cuenta para sellar, abre esa ventana. Lo dice docs/ux.md.
  *
  * Sin imports: la leen sus pruebas y el documento de la experiencia.
  */
@@ -82,5 +83,5 @@ export const SIN_LA_LLAVE: readonly Paso[] = [
 /** Su meta: el botón de Google en la portada, sin la ventana en el medio. */
 export const META_SIN_LA_LLAVE: readonly Paso[] = SIN_LA_LLAVE.filter((p) => !(p.tipo === "toque" && p.que === "Entrar y sortear gratis"));
 
-/** Quien dice Ahora no en Preparar, al entrar: Ahora no y después el mismo camino que sin la llave. */
-export const CON_AHORA_NO: readonly Paso[] = [...SIN_LA_LLAVE.slice(0, 3), { tipo: "toque", que: "Ahora no" }, ...SIN_LA_LLAVE.slice(3)];
+/** Quien dice Ahora no en Preparar, al entrar: solo cierra. La tecla abre después el mismo camino que sin la llave, antes de sellar. */
+export const CON_AHORA_NO: readonly Paso[] = [...SIN_LA_LLAVE.slice(0, 3), { tipo: "toque", que: "Ahora no" }, { tipo: "toque", que: "Elegir tu cuenta para sellar" }, ...SIN_LA_LLAVE.slice(3)];

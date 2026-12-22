@@ -48,8 +48,8 @@ import { app } from "../state";
 import { marcarToqueQueEspera } from "./toque-que-espera";
 import { ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
-import { clavePersona, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
-import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { clavePersona, hastaCuandoCreaConLaSesion, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
+import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, enDescanso, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -426,7 +426,7 @@ const horaDeLaRed = {
  */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}), ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { alSesionDeCrear } : {}) }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}), ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { alSesionDeCrear, sesionReciente } : {}) }) : null;
 }
 
 /**
@@ -438,6 +438,21 @@ function alSesionDeCrear(red: "mainnet" | "testnet", s: { sesion: string; vence:
     if (persona() === clavePersona(s)) tomarLaSesionDeCrear(red, s, Date.now());
   } catch {
     /* sin almacén: la sesión de la pestaña sigue sirviendo */
+  }
+}
+
+/**
+ * Con el ingreso propio (#792): la sesión propia de quien está adentro, si entró hace tan poco que el servicio todavía la acepta para
+ * crear la llave (`hastaCuandoCreaConLaSesion`). Nunca lanza.
+ */
+function sesionReciente(): { sesion: string; sujeto: string; nombre: string | null; sirveHasta: number } | null {
+  try {
+    const s = sesionPropia(network.name === "mainnet" ? "mainnet" : "testnet", Date.now(), undefined, false);
+    if (!s || persona() !== clavePersona(s)) return null;
+    const sirveHasta = hastaCuandoCreaConLaSesion(s);
+    return sirveHasta > Date.now() ? { sesion: s.sesion, sujeto: s.sujeto, nombre: s.nombre || null, sirveHasta } : null;
+  } catch {
+    return null;
   }
 }
 
@@ -866,6 +881,8 @@ function quietaEnLaMesa(): boolean {
 function ofrecerConCalma(lp: LlaveDeLaPagina, btn: HTMLButtonElement, quieta: () => boolean): void {
   const quien = persona();
   if (quien === null || ofrecidoConCalma?.has(quien) || !quieta()) return;
+  // Canceló o falló hace unas horas: la pantalla no se vuelve a abrir sola en cada carga (#792). Preparar sigue en Tu cuenta.
+  if (enDescanso(network.name === "mainnet" ? "mainnet" : "testnet", quien, almacenDeLaPestana(), almacenDelNavegador())) return;
   // Con la portada a la vista no se ofrece: espera a que se abra la herramienta, y ahí la tecla se vuelve a pintar.
   if (document.body.dataset.vista !== "app") return repintarAlAbrirLaHerramienta();
   (ofrecidoConCalma ??= new Set()).add(quien);
@@ -1680,12 +1697,12 @@ function decirLlavePerdida(lp: LlaveDeLaPagina, acciones: AccionesDeLaPagina, bt
     estado.append(" ", preparar);
     foco = preparar;
   }
-  // La salida rápida que daba la pantalla de antes, con la sala esperando: sellar con la cuenta de siempre. Con la sesión propia, la
-  // abre el ingreso (la sesión propia no tiene otra cuenta con qué firmar).
+  // La salida rápida que daba la pantalla de antes, con la sala esperando: sellar con la cuenta de siempre. Con la sesión propia, el
+  // ingreso abre su ventana, que dice a dónde va antes de ir (#792): la sesión propia no tiene otra cuenta con qué firmar.
   const otraForma = botonDeLaLinea(lp.texto("llOtraForma"));
   otraForma.addEventListener("click", () => {
     soltarLineaDePerdida();
-    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA) hacerDeLaTecla("abrir-proveedor");
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA) hacerDeLaTecla("ofrecer-otra-forma");
     else acciones.otraForma();
   });
   estado.append(" ", otraForma);

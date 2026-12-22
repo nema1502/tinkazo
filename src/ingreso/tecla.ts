@@ -187,16 +187,17 @@ function ahoraNoEnElAparato(red: string, persona: string): boolean {
  * Lo que hacen los toques que no sellan. Las pone el ingreso cuando bajó. `abrir-de-siempre` no es de la tecla: abre la cuenta de siempre
  * de quien ya tenía cuenta con todas sus formas (Google o el correo), desde Mis sorteos y Tu cuenta. `ofrecer-proveedor` es el toque de
  * Elegir tu cuenta para sellar (#694): la ventana de la otra forma de sellar, que dice antes con qué cuenta se sigue. `ofrecer-campana`
- * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas.
+ * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas. `ofrecer-otra-forma` es
+ * Sellar de otra forma, después de un sello que no salió (#792): la misma ventana, sin preparar lo que ya está preparado.
  */
-type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana";
+type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana" | "ofrecer-otra-forma";
 const acciones: Partial<Record<AccionDeLaPagina, () => void>> = {};
 
 export function ponerAcciones(a: typeof acciones): void {
   Object.assign(acciones, a);
 }
 
-/** Hace una de esas acciones fuera de la tecla: Sellar de otra forma lleva a la cuenta del proveedor (`abrir-proveedor`). */
+/** Hace una de esas acciones fuera de la tecla. */
 export function hacerDeLaTecla(toque: AccionDeLaPagina): void {
   acciones[toque]?.();
 }

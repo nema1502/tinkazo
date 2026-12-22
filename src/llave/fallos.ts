@@ -4,8 +4,9 @@
  * la lista y la acción principal. Puro y sin textos: la vista (`vista.ts`) pone las palabras.
  *
  * Reglas del diseño (decisión 18): lo que falla dice si la lista se selló o no y ofrece una salida; una sola acción
- * principal; nunca se ofrece crear otra cuenta como reemplazo; al segundo fallo seguido de lo mismo, la principal pasa a
- * Sellar de otra forma.
+ * principal; nunca se ofrece crear otra cuenta como reemplazo. Lo que se puede probar de nuevo tiene Probar de nuevo de botón grande
+ * siempre, a la primera y a la quinta: el botón que la persona toca sin leer nunca la lleva a otro lado (#792). Al segundo fallo
+ * seguido de lo mismo, Sellar de otra forma aparece de texto.
  */
 import type { ResultadoDePreparar } from "./aparato";
 import type { CodigoDeCeremonia } from "./ceremonia";
@@ -82,37 +83,38 @@ export type AccionDelFallo = "probar-de-nuevo" | "preguntar" | "otra-forma" | "c
 export interface DefinicionDeFallo {
   lista: LaLista;
   principal: AccionDelFallo;
-  /** Al segundo fallo seguido de lo mismo, la principal pasa a Sellar de otra forma (y lo de antes queda de texto). */
-  alSegundoOtraForma: boolean;
+  /** Cuándo está Sellar de otra forma de texto, debajo de la principal: siempre, desde el segundo fallo seguido de lo mismo, o nunca. */
+  otraForma: "siempre" | "al-segundo" | "no";
 }
 
 export const FALLOS: Readonly<Record<Fallo, DefinicionDeFallo>> = {
-  F1: { lista: "no-sellada", principal: "probar-de-nuevo", alSegundoOtraForma: true },
+  F1: { lista: "no-sellada", principal: "probar-de-nuevo", otraForma: "al-segundo" },
   // Abrir en el navegador, en un toque. Copiar el enlace queda de respaldo (`vista.ts`).
-  F2a: { lista: "no-sellada", principal: "abrir-afuera", alSegundoOtraForma: false },
-  F2b: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  F2c: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  F3: { lista: "no-sellada", principal: "probar-de-nuevo", alSegundoOtraForma: true },
-  "F3-incierto": { lista: "no-se-sabe", principal: "preguntar", alSegundoOtraForma: false },
+  F2a: { lista: "no-sellada", principal: "abrir-afuera", otraForma: "siempre" },
+  // El aparato dijo que no puede, o lo que dio no sirve: también pasa por un rato (el sistema ocupado, un bloqueo recién puesto).
+  F2b: { lista: "no-sellada", principal: "probar-de-nuevo", otraForma: "siempre" },
+  F2c: { lista: "no-sellada", principal: "probar-de-nuevo", otraForma: "siempre" },
+  F3: { lista: "no-sellada", principal: "probar-de-nuevo", otraForma: "al-segundo" },
+  "F3-incierto": { lista: "no-se-sabe", principal: "preguntar", otraForma: "no" },
   // El sello viejo ya no puede entrar: otra forma es segura (nunca dos sellos de la misma lista). Probar de nuevo, de texto.
-  "F3-no-entro": { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  F4a: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  F4b: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  "F4b-mes": { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  F4c: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  F5: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  F5b: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  "F5b-perdida": { lista: "no-sellada", principal: "preparar-aparato", alSegundoOtraForma: false },
-  F6: { lista: "no-sellada", principal: "probar-de-nuevo", alSegundoOtraForma: true },
-  F7: { lista: "no-sellada", principal: "google", alSegundoOtraForma: false },
-  F8: { lista: "no-sellada", principal: "cupon", alSegundoOtraForma: false },
+  "F3-no-entro": { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  F4a: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  F4b: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  "F4b-mes": { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  F4c: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  F5: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  F5b: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  "F5b-perdida": { lista: "no-sellada", principal: "preparar-aparato", otraForma: "siempre" },
+  F6: { lista: "no-sellada", principal: "probar-de-nuevo", otraForma: "al-segundo" },
+  F7: { lista: "no-sellada", principal: "google", otraForma: "no" },
+  F8: { lista: "no-sellada", principal: "cupon", otraForma: "no" },
   // Si la lista pudo quedar sellada, no se ofrece sellarla de otra forma: serían dos sellos.
-  ajeno: { lista: "pudo-quedar", principal: "volver-a-la-lista", alSegundoOtraForma: false },
-  "no-se-pudo": { lista: "no-sellada", principal: "probar-de-nuevo", alSegundoOtraForma: true },
-  apagada: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  ayuda: { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  "sin-almacen": { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
-  "otra-cuenta": { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
+  ajeno: { lista: "pudo-quedar", principal: "volver-a-la-lista", otraForma: "no" },
+  "no-se-pudo": { lista: "no-sellada", principal: "probar-de-nuevo", otraForma: "al-segundo" },
+  apagada: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  ayuda: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  "sin-almacen": { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  "otra-cuenta": { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
 };
 
 /**
@@ -132,12 +134,6 @@ export const CODIGO_DEL_FALLO: Readonly<Partial<Record<Fallo, string>>> = {
   F5b: "LLAVE-06",
   ayuda: "LLAVE-07",
 };
-
-/** La principal de un fallo, mirando si es el segundo seguido de lo mismo. */
-export function principalDelFallo(f: Fallo, repetido: boolean): AccionDelFallo {
-  const d = FALLOS[f];
-  return repetido && d.alSegundoOtraForma ? "otra-forma" : d.principal;
-}
 
 /** Un motivo del portero, en las rutas que mandan algo a la red, como fallo. */
 export function falloDelMotivo(motivo: Motivo | "perdida" | "alterada" | "rechazada" | "fallo" | "devuelto", detalle: { que?: unknown } = {}): Fallo {
@@ -194,7 +190,7 @@ export function falloDelMotivo(motivo: Motivo | "perdida" | "alterada" | "rechaz
 }
 
 /**
- * El fallo de lo que salió mal en la ceremonia del navegador. Solo `no-puede` (el navegador dice que el aparato no tiene cómo
+ * El fallo de lo que salió mal en la ceremonia del navegador. Lo que puede ser pasajero es F1, probar de nuevo. Solo `no-puede` (el navegador dice que el aparato no tiene cómo
  * verificar a la persona) es F2b, que dice que le falta el bloqueo. Elegir otra llave es como cancelar (F1, probar de nuevo).
  * Lo que el aparato dio y no sirve para sellar es F2c, sin culpar al bloqueo.
  */

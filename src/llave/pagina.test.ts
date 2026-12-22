@@ -18,7 +18,7 @@ import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
 import { crearLlamadorRpc } from "./rpc-llave";
-import { ahoraNoVigente, enDescanso, misCuentas } from "./sin-resolver";
+import { DESCANSO_MS, ahoraNoVigente, enDescanso, misCuentas } from "./sin-resolver";
 
 /**
  * La llave en la página (paquete F), de punta a punta y sin red de verdad: un portero y una red de mentira, un autenticador
@@ -181,6 +181,8 @@ interface OpcionesDelMundo {
   alSesionDeCrear?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["alSesionDeCrear"];
   /** El navegador todavía no contestó qué aparato es (`revisarAparato`). */
   aparatoSinMirar?: boolean;
+  /** La sesión con la que la persona acaba de entrar, si todavía sirve para crear (#792). */
+  sesionReciente?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["sesionReciente"];
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -380,6 +382,7 @@ function mundo(o: OpcionesDelMundo = {}) {
       : {}),
     ...(o.usaLaCuentaDelProveedor !== undefined ? { usaLaCuentaDelProveedor: () => o.usaLaCuentaDelProveedor === true } : {}),
     ...(o.alSesionDeCrear ? { alSesionDeCrear: o.alSesionDeCrear } : {}),
+    ...(o.sesionReciente ? { sesionReciente: o.sesionReciente } : {}),
     extra: {
       fuentes: { rpc: [RPC_DE_MENTIRA], horizon: HORIZON_DE_MENTIRA, fetch: redContada },
       credenciales,
@@ -486,8 +489,8 @@ describe("el camino de sello para cada tipo de persona", () => {
     expect(ahoraNo?.textContent).toBe("Ahora no");
     ahoraNo?.dispatchEvent(clic());
     expect(armazon()).toBeNull();
-    // Sigue por el camino de hoy en ese mismo toque.
-    expect(m.otras).toEqual([undefined]);
+    // Solo cierra: no lleva a ninguna otra forma de sellar (#792). El toque siguiente sigue por el camino de hoy.
+    expect(m.otras).toEqual([]);
     expect(m.lp.camino(base)).toBe("proveedor");
   });
 
@@ -755,7 +758,7 @@ describe("el sello con la llave y sus finales", () => {
     expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(1);
   });
 
-  it("cancelar el desbloqueo es F1, y al segundo seguido la principal es Sellar de otra forma", async () => {
+  it("cancelar el desbloqueo es F1: Probar de nuevo es el botón grande a la primera y a la quinta, y la otra forma queda de texto (#792)", async () => {
     const { m, fin } = await sellado({ autenticador: { falla: { get: "NotAllowedError" } } });
     expect(fin).toEqual({ tipo: "fallo", fallo: "F1" });
     expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(0);
@@ -763,10 +766,27 @@ describe("el sello con la llave y sus finales", () => {
     expect(pantalla()).toBe("F1");
     expect(armazon()?.dataset.sello).toBe("no-sellada");
     expect(principal()?.textContent).toBe("Probar de nuevo");
-    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    const deTexto = (): string | null => {
+      const b = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+      return b && !b.hidden ? b.textContent : null;
+    };
+    expect(deTexto()).toBeNull();
+    for (let vez = 2; vez <= 5; vez++) {
+      armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+      m.lp.mostrarFallo("F1", m.acciones);
+      expect(principal()?.textContent, `la vez ${vez}`).toBe("Probar de nuevo");
+      expect(deTexto(), `la vez ${vez}`).toBe("Sellar de otra forma");
+    }
+    expect(m.otras).toEqual([]);
+  });
+
+  it("cancelar una vez con otra lista, o al preparar, no cuenta como la segunda seguida (#792)", async () => {
+    const { m } = await sellado({ autenticador: { falla: { get: "NotAllowedError" } } });
     m.lp.mostrarFallo("F1", m.acciones);
-    expect(principal()?.textContent).toBe("Sellar de otra forma");
-    expect(armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.textContent).toBe("Probar de nuevo");
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    await m.lp.tocarSellar({ ...LISTA, huellaHex: "08".repeat(32) }, () => undefined);
+    m.lp.mostrarFallo("F1", m.acciones);
+    expect(armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.hidden).toBe(true);
   });
 
   it("una firma que no se comprueba no sale de la página (F5)", async () => {
@@ -913,11 +933,54 @@ describe("los fallos al preparar el aparato", () => {
     expect(m.enElPedido.at(-1)).toEqual({ que: "create", red: antesDelClic });
   });
 
-  it("cancelar dos veces al preparar sigue en Probar de nuevo, y Ahora no solo cierra: no anota nada ni abre la otra forma (#694)", async () => {
+  it("cancelar dos veces al preparar sigue en Probar de nuevo, y aparece Sellar de otra forma de texto, sin anotar Ahora no (#737)", async () => {
     const m = await prepararCon({ autenticador: { falla: { create: "NotAllowedError" } } });
-    expect(pantalla()).toBe("F1");
     principal()?.dispatchEvent(clic());
     await calma(200);
+    expect(pantalla()).toBe("F1");
+    expect(principal()?.textContent).toBe("Probar de nuevo");
+    const otra = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+    expect(otra?.textContent).toBe("Sellar de otra forma");
+    expect(armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.hidden).toBe(false);
+    otra?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    // La página abre su ventana, que nombra a dónde va. Ninguna falla es un Ahora no, y la pantalla no se vuelve a abrir sola.
+    expect(m.otras).toEqual([undefined]);
+    expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
+    expect(enDescanso("testnet", ANA.direccion, m.pestana)).toBe(true);
+  });
+
+  it("los errores del navegador que pueden ser pasajeros se prueban de nuevo, y ninguno manda a otro lado (#792)", async () => {
+    for (const nombre of ["SecurityError", "NotSupportedError", "ConstraintError", "NotReadableError", "UnknownError", "OperationError", "TypeError", "DataError"]) {
+      const m = await prepararCon({ semilla: nombre, autenticador: { falla: { create: nombre } } });
+      expect(principal()?.textContent, nombre).toBe("Probar de nuevo");
+      const pedidas = (): number => m.enElPedido.filter((p) => p.que === "create").length;
+      expect(pedidas(), nombre).toBe(1);
+      principal()?.dispatchEvent(clic());
+      await calma(100);
+      expect(pedidas(), nombre).toBe(2);
+      expect(principal()?.textContent, nombre).toBe("Probar de nuevo");
+      expect(armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.textContent, nombre).toBe("Sellar de otra forma");
+      expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen), nombre).toBe(false);
+      expect(m.otras, nombre).toEqual([]);
+      pantallaAbierta()?.cerrar();
+    }
+  });
+
+  it("Ahora no en la oferta avisa a la página para que la tecla se vuelva a pintar, y no abre nada (#792)", async () => {
+    const m = mundo();
+    const ahoraNo = vi.fn();
+    m.lp.abrirAparato({ ...m.acciones, ahoraNo });
+    await calma();
+    armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(ahoraNo).toHaveBeenCalledTimes(1);
+    expect(m.otras).toEqual([]);
+    expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(true);
+  });
+
+  it("cancelar una vez al preparar: Probar de nuevo, y Ahora no solo cierra, sin anotar nada ni abrir la otra forma (#694)", async () => {
+    const m = await prepararCon({ autenticador: { falla: { create: "NotAllowedError" } } });
     expect(pantalla()).toBe("F1");
     expect(principal()?.textContent).toBe("Probar de nuevo");
     const ahoraNo = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
@@ -932,23 +995,25 @@ describe("los fallos al preparar el aparato", () => {
     expect(m.lp.camino(DATOS_LLAVE)).toBe("pedir-aparato");
   });
 
-  it("Ahora no después de cancelar el aviso del sistema deja un descanso en esta pestaña, y Probar de nuevo vuelve a pedir la llave cada vez (#694)", async () => {
+  it("Ahora no después de cancelar el aviso del sistema deja un descanso, y Probar de nuevo vuelve a pedir la llave cada vez (#694)", async () => {
     const m = await prepararCon({ autenticador: { falla: { create: "NotAllowedError" } } });
     const pedidas = (): number => m.enElPedido.filter((p) => p.que === "create").length;
     const antes = pedidas();
+    expect(enDescanso("testnet", ANA.direccion, m.pestana)).toBe(false);
     principal()?.dispatchEvent(clic());
     await calma(200);
     expect(pedidas()).toBe(antes + 1);
     expect(enDescanso("testnet", ANA.direccion, m.pestana)).toBe(false);
-    armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.dispatchEvent(clic());
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
     expect(armazon()).toBeNull();
-    // Solo en esta pestaña: nada en el almacén de siempre, y Ahora no de 30 días tampoco.
     expect(enDescanso("testnet", ANA.direccion, m.pestana)).toBe(true);
-    expect(enDescanso("testnet", ANA.direccion, m.almacen)).toBe(false);
+    // Y unas horas en las pestañas nuevas (#737), nunca los 30 días de Ahora no.
+    expect(enDescanso("testnet", ANA.direccion, almacen(), m.almacen, m.reloj.t + 3600_000)).toBe(true);
+    expect(enDescanso("testnet", ANA.direccion, almacen(), m.almacen, m.reloj.t + DESCANSO_MS)).toBe(false);
     expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
   });
 
-  it("al guardar la llave, la segunda vez seguida de F3, F6 o no-se-pudo deja Sellar de otra forma de texto: su toque lleva a la otra forma, con Ahora no anotado (#694)", async () => {
+  it("al guardar la llave, la segunda vez seguida de F3, F6 o no-se-pudo deja Sellar de otra forma de texto: su toque lleva a la otra forma, sin anotar Ahora no (#694, #792)", async () => {
     for (const f of ["F3", "F6", "no-se-pudo"] as const) {
       const m = mundo({ semilla: f });
       m.lp.abrirAparato(m.acciones);
@@ -963,8 +1028,9 @@ describe("los fallos al preparar el aparato", () => {
       otra?.dispatchEvent(clic());
       expect(armazon(), f).toBeNull();
       expect(m.otras, f).toEqual([undefined]);
-      // La persona eligió la otra forma: la pantalla de preparar no se vuelve a abrir sola por un tiempo, ni Probar de nuevo es Ahora no.
-      expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen), f).toBe(true);
+      // La pantalla de preparar no se vuelve a abrir sola por un rato, y la falla no se anota como un Ahora no.
+      expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen), f).toBe(false);
+      expect(enDescanso("testnet", ANA.direccion, m.pestana), f).toBe(true);
       m.almacen.datos.clear();
     }
   });
@@ -2388,6 +2454,30 @@ describe("preparar al entrar con el ingreso propio (#557)", () => {
       expect(armazon()?.dataset.sello).toBeUndefined();
       expect(m.pedidos.filter((p) => p.ruta === "crear")).toEqual([]);
       expect(m.enElPedido.filter((p) => p.que === "create")).toEqual([]);
+      pantallaAbierta()?.cerrar();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("a segundos de entrar, abrir la pantalla desde la tecla o Tu cuenta usa esa misma sesión, sin otro Google; cuando ya no sirve, Google (#792)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const reciente = { si: true };
+      const m = mundo({ sesionReciente: () => (reciente.si ? { sesion: SESION, sujeto: SUJETO, nombre: "Ana", sirveHasta: T0 + 60_000 } : null) });
+      m.lp.abrirAparato(m.acciones);
+      await calma();
+      expect(pantalla()).toBe("P0");
+      expect(m.pedidos.filter((p) => p.ruta === "desafio")).toEqual([]);
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla()).toBe("P3");
+      expect(JSON.parse(m.pedidos.find((p) => p.ruta === "crear")?.cuerpo ?? "{}")).not.toHaveProperty("token");
+      pantallaAbierta()?.cerrar();
+      reciente.si = false;
+      m.lp.abrirAparato(m.acciones);
+      await calma();
+      expect(pantalla()).toBe("P0a");
       pantallaAbierta()?.cerrar();
     } finally {
       vi.unstubAllEnvs();

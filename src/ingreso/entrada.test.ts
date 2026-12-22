@@ -852,14 +852,57 @@ describe("al entrar, nada se abre sin un toque", () => {
     expect(h.ventanas).toEqual(["entrar", "proveedor"]);
   });
 
-  it("Ahora no en Preparar, al entrar, lleva a la cuenta del proveedor con su toque, en ese mismo momento", async () => {
+  it("Ahora no en Preparar, al entrar, solo cierra: no abre la ventana del proveedor, y la tecla se vuelve a pintar (#792)", async () => {
     const p = puente();
     await entrar(p);
     const acciones = h.preparar.mock.calls[0]?.[0] as Acciones;
-    acciones.otraForma();
+    const repintadas = p.repintadas;
+    acciones.ahoraNo?.();
+    await calma();
+    expect(h.ventanas).toEqual(["entrar"]);
+    expect(p.proveedor).toBe(0);
+    expect(p.repintadas).toBeGreaterThan(repintadas);
+  });
+
+  it("Sellar de otra forma, después de fallar, abre su ventana desde donde se haya abierto la pantalla: al entrar o desde la tecla (#792)", async () => {
+    const p = puente();
+    await entrar(p);
+    (h.preparar.mock.calls[0]?.[0] as Acciones).otraForma();
     await calma();
     expect(h.ventanas).toEqual(["entrar", "proveedor"]);
+    document.querySelectorAll(".in-ventana").forEach((x) => x.remove());
+    h.ventanas = [];
+    tecla.hacerDeLaTecla("abrir-preparar");
+    await calma();
+    (h.abrirAparato.mock.calls[0]?.[0] as Acciones).otraForma();
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
     expect(p.proveedor).toBe(0);
+  });
+
+  it("Sellar de otra forma después de un sello que no salió abre la misma ventana, aunque este aparato tenga la llave (#792)", async () => {
+    const p = puente();
+    await entrar(p);
+    h.ventanas = [];
+    tecla.hacerDeLaTecla("ofrecer-otra-forma");
+    await calma();
+    expect(h.ventanas).toEqual(["proveedor"]);
+    expect(p.proveedor).toBe(0);
+    h.opciones?.alProveedor?.();
+    expect(p.proveedor).toBe(1);
+  });
+
+  it("sin el Google del proveedor en este armado, la ventana no promete lo que no hay: el toque abre las otras formas (#737)", async () => {
+    const { anotarAhoraNo } = await import("../llave/sin-resolver");
+    anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+    const p = puente();
+    p.hayCorreo = () => false;
+    await entrar(p);
+    expect(h.ventanas).toEqual(["entrar"]);
+    expect(tecla.tocarLaTecla({ red: "mainnet", sesion: { label: "Tinkazo", address: TK }, retomando: false, llave: false, ganadores: 1 })).toBe(true);
+    await calma();
+    expect(h.ventanas).toEqual(["entrar"]);
+    expect(p.proveedor).toBe(1);
   });
 
   it("sin una respuesta firme del estado no se ofrece preparar: la tecla espera, y ofrece cuando contesta", async () => {
@@ -1565,7 +1608,7 @@ describe("Ahora no tiene vuelta, y la cuenta del proveedor se dice antes (#694)"
     expect(h.abrirAparato).toHaveBeenCalledTimes(1);
   });
 
-  it("recién dicho Ahora no en Preparar, la ventana del proveedor no vuelve a ofrecer preparar", async () => {
+  it("recién fallado Preparar, la ventana de Sellar de otra forma no vuelve a ofrecer preparar", async () => {
     const p = puente();
     await entrar(p);
     (h.preparar.mock.calls[0]?.[0] as Acciones).otraForma();
@@ -1665,6 +1708,22 @@ describe("la vuelta 1 de la revisión de #694", () => {
     } finally {
       sessionStorage.removeItem("tinkazo.llave.mainnet.descanso");
     }
+  });
+
+  it("el descanso también vale en una pestaña nueva, unas horas y no más (#737)", async () => {
+    const { DESCANSO_MS, anotarDescanso } = await import("../llave/sin-resolver");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    // Otra pestaña lo anotó: el almacén de esta está vacío.
+    anotarDescanso("mainnet", TK, null, localStorage, Date.now());
+    e.retomar(puente());
+    await calma();
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+    anotarDescanso("mainnet", TK, null, localStorage, Date.now() - DESCANSO_MS - 1);
+    vi.resetModules();
+    const otra = await import("./entrada");
+    otra.retomar(puente());
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
   });
 
   it("el descanso es de quien lo eligió: con otra persona adentro, la pantalla se ofrece como siempre", async () => {

@@ -11,7 +11,7 @@
 import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
-import { FALLOS, principalDelFallo, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
+import { FALLOS, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
 import type { AvisoDelRegalo } from "./regalo";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 
@@ -369,16 +369,6 @@ function googleOtraVez(pantalla: string, proposito: Proposito, linea: ClaveDeLaL
   };
 }
 
-/**
- * Lo que se puede probar de nuevo al guardar la llave (#694). Cancelar el aviso del sistema (F1) no es decir que no: Probar de nuevo, y
- * Ahora no solo cierra, sin anotar nada ni abrir la otra forma. Lo demás, la segunda vez seguida, deja Sellar de otra forma de texto.
- */
-function alGuardarLaLlave(f: Fallo, repetido: boolean, tx: (c: ClaveDeLaLlave) => string): Pick<Vista, "principal" | "secundario"> {
-  const principal: Boton = { accion: "probar-de-nuevo", texto: tx(TEXTO_DE_LA_ACCION["probar-de-nuevo"]) };
-  if (f === "F1") return { principal, secundario: { accion: "cerrar", texto: tx("llAhoraNo") } };
-  return { principal, secundario: repetido ? { accion: "otra-forma", texto: tx("llOtraForma") } : null };
-}
-
 function vistaDelFallo(f: Fallo, repetido: boolean, copiado: boolean | undefined, enlace: string | undefined, tx: (c: ClaveDeLaLlave) => string, deAparato: (c: keyof typeof DE_APARATO) => string, sinLista = false): Vista {
   const def = FALLOS[f];
   const textos = TEXTOS_DEL_FALLO[f];
@@ -388,20 +378,17 @@ function vistaDelFallo(f: Fallo, repetido: boolean, copiado: boolean | undefined
   // la llave no hubo sello: nada de la lista.
   const lineas = def.lista === "no-sellada" && !sinLista ? [`${tx("llNoSeSello")} ${linea}`.trim()] : [linea];
   const base: Vista = { pantalla: f, titulo, lineas, lista: sinLista ? null : def.lista, google: null, principal: null, secundario: null, estado: null };
-  // Al guardar la llave, lo que se puede probar de nuevo sigue en Probar de nuevo, también la segunda vez (#694): la otra forma de
-  // sellar lleva a la cuenta del proveedor, y no es la principal en un aparato que puede guardar la llave.
-  if (sinLista && def.alSegundoOtraForma) return { ...base, ...alGuardarLaLlave(f, repetido, tx) };
-  const accion = principalDelFallo(f, repetido);
+  const accion = def.principal;
   if (accion === "google") return { ...base, google: "crear" };
   const principal: Boton = { accion, texto: accion === "preparar-aparato" ? deAparato("p0Boton") : tx(TEXTO_DE_LA_ACCION[accion]) };
-  // Si al segundo seguido la principal pasó a Sellar de otra forma, lo de antes queda como acción de texto.
-  const antes = def.principal;
-  // F3-no-entro: Sellar de otra forma es la principal, y probar de nuevo con la llave queda de texto.
+  // Cancelar el aviso del sistema al guardar la llave no es decir que no (#694): la primera vez, Ahora no solo cierra. A la segunda
+  // aparece la otra forma, para quien no puede guardarla en este aparato (#737), y cerrar queda en Volver. F3-no-entro: Sellar de otra
+  // forma es la principal, y probar de nuevo con la llave queda de texto.
   const secundario: Boton | null =
-    accion !== antes && antes !== "google"
-      ? { accion: antes, texto: tx(TEXTO_DE_LA_ACCION[antes]) }
-      : f === "F2a" || f === "F5b-perdida"
-        ? { accion: "otra-forma", texto: tx("llOtraForma") }
+    def.otraForma === "siempre" || (def.otraForma === "al-segundo" && repetido)
+      ? { accion: "otra-forma", texto: tx("llOtraForma") }
+      : sinLista && f === "F1"
+        ? { accion: "cerrar", texto: tx("llAhoraNo") }
         : f === "F3-no-entro"
           ? { accion: "probar-de-nuevo", texto: tx("llProbarDeNuevo") }
           : null;

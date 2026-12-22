@@ -100,7 +100,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   const seguir = document.createElement("button");
   seguir.type = "button";
   seguir.className = "mini ghost";
-  seguir.textContent = textoDelIngreso("inAbrirTuCuenta", idioma);
+  seguir.textContent = textoDelIngreso("inAbrirDolares", idioma);
   seguir.addEventListener("click", () => {
     cerrarParaCambiar();
     hacerDeLaTecla("abrir-proveedor");

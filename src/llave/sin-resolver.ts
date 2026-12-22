@@ -363,9 +363,12 @@ export function anotarAhoraNo(red: string, ahora: number, persona: string | null
 
 /**
  * Cancelar el aviso del sistema al guardar la llave y tocar Ahora no no anota los 30 días de Ahora no (#694): la tecla sigue ofreciendo
- * preparar este aparato, a un toque. Pero la pantalla no vuelve a abrirse sola al abrir la herramienta en cada carga de esta pestaña.
- * El descanso vive en el almacén de la pestaña (`sessionStorage`), así que se va con ella, y es de quien lo eligió.
+ * preparar este aparato, a un toque. Pero la pantalla no vuelve a abrirse sola al abrir la herramienta en cada carga. Lo mismo con
+ * cualquier otra falla al preparar: ninguna es un Ahora no (#792). El descanso vive en el almacén de la pestaña (`sessionStorage`)
+ * mientras dure, y unas horas en el del navegador, así una pestaña nueva tampoco la abre sola (#737). Es de quien lo eligió.
  */
+export const DESCANSO_MS = 6 * 3600_000;
+const claveDelDescansoDelNavegador = (red: string): string => `tinkazo.llave.${red}.descanso-desde`;
 const claveDelDescanso = (red: string): string => `tinkazo.llave.${red}.descanso`;
 
 function descansos(almacen: SoloLeer, red: string): string[] {
@@ -377,10 +380,17 @@ function descansos(almacen: SoloLeer, red: string): string[] {
   }
 }
 
-/** Anota el descanso de `persona` en el almacén de esta pestaña. Sin nadie adentro o sin almacén no se anota nada. Nunca lanza. */
-export function anotarDescanso(red: string, persona: string | null, pestana: LeerYEscribir | null): void {
+/** Anota el descanso de `persona` en esta pestaña y en este navegador. Sin nadie adentro o sin almacén no se anota nada. Nunca lanza. */
+export function anotarDescanso(red: string, persona: string | null, pestana: LeerYEscribir | null, almacen: LeerYEscribir | null = null, ahora: number = Date.now()): void {
   const marca = marcaPara(persona);
-  if (!marca || !pestana) return;
+  if (!marca) return;
+  try {
+    const otras = filas(almacen, claveDelDescansoDelNavegador(red)).filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona) && vivo(x.desde, ahora, DESCANSO_MS));
+    almacen?.setItem(claveDelDescansoDelNavegador(red), JSON.stringify([...otras, { dueno: marca, desde: Math.floor(ahora) }].slice(-MAX_PERSONAS)));
+  } catch {
+    /* sin almacén o lleno: vale lo de la pestaña */
+  }
+  if (!pestana) return;
   try {
     const otras = descansos(pestana, red).filter((x) => !esDe(x, persona));
     pestana.setItem(claveDelDescanso(red), JSON.stringify([...otras, marca].slice(-MAX_PERSONAS)));
@@ -389,10 +399,11 @@ export function anotarDescanso(red: string, persona: string | null, pestana: Lee
   }
 }
 
-/** Si `persona` eligió el descanso en esta pestaña. Lo que eligió otra persona no cuenta. Nunca lanza. */
-export function enDescanso(red: string, persona: string | null, pestana: SoloLeer | null): boolean {
-  if (!persona || !pestana) return false;
-  return descansos(pestana, red).some((x) => esDe(x, persona));
+/** Si `persona` tiene el descanso en esta pestaña, o en este navegador hace unas horas. Lo de otra persona no cuenta. Nunca lanza. */
+export function enDescanso(red: string, persona: string | null, pestana: SoloLeer | null, almacen: SoloLeer | null = null, ahora: number = Date.now()): boolean {
+  if (!persona) return false;
+  if (pestana && descansos(pestana, red).some((x) => esDe(x, persona))) return true;
+  return filas(almacen, claveDelDescansoDelNavegador(red)).some((x) => esDe(x.dueno, persona) && vivo(x.desde, ahora, DESCANSO_MS));
 }
 
 /* ------------------------------------------------ los sorteos sellados con la llave */

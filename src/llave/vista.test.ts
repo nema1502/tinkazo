@@ -3,7 +3,7 @@ import type { ResultadoDePreparar } from "./aparato";
 import { CODIGOS_DE_CEREMONIA } from "./ceremonia";
 import { MOTIVOS } from "./contrato-portero";
 import type { ResultadoDelToque, SelloFirmado } from "./desbloqueo";
-import { FALLOS, falloDePreparar, falloDelMotivo, falloDelToque, principalDelFallo, type Fallo } from "./fallos";
+import { FALLOS, falloDePreparar, falloDelMotivo, falloDelToque, type Fallo } from "./fallos";
 import { TEXTOS_LLAVE } from "./textos";
 import { vistaDe, type Pantalla, type Vista } from "./vista";
 
@@ -72,27 +72,38 @@ describe("la vista de cada pantalla", () => {
       }
   });
 
-  it("al segundo fallo seguido de lo mismo, la principal pasa a Sellar de otra forma y lo de antes queda de texto", () => {
-    for (const fallo of ["F1", "F3", "F6", "no-se-pudo"] as const) {
-      const primero = vistaDe({ p: "fallo", fallo, repetido: false }, "es", "celular");
-      const segundo = vistaDe({ p: "fallo", fallo, repetido: true }, "es", "celular");
-      expect(primero.principal?.accion, fallo).toBe("probar-de-nuevo");
-      expect(segundo.principal, fallo).toEqual({ accion: "otra-forma", texto: "Sellar de otra forma" });
-      expect(segundo.secundario, fallo).toEqual({ accion: "probar-de-nuevo", texto: "Probar de nuevo" });
-    }
-    // Los que ya ofrecen otra cosa no cambian.
-    for (const fallo of TODOS.filter((f) => !FALLOS[f].alSegundoOtraForma)) expect(principalDelFallo(fallo, true), fallo).toBe(FALLOS[fallo].principal);
+  it("al sellar, Probar de nuevo es siempre el botón grande, y al segundo fallo seguido Sellar de otra forma aparece de texto (#792)", () => {
+    for (const fallo of ["F1", "F3", "F6", "no-se-pudo"] as const)
+      for (const l of IDIOMAS) {
+        const primero = vistaDe({ p: "fallo", fallo, repetido: false }, l, "celular");
+        const segundo = vistaDe({ p: "fallo", fallo, repetido: true }, l, "celular");
+        for (const v of [primero, segundo]) expect(v.principal, `${l} ${fallo}`).toEqual({ accion: "probar-de-nuevo", texto: TEXTOS_LLAVE[l].llProbarDeNuevo });
+        expect(primero.secundario, `${l} ${fallo}`).toBeNull();
+        expect(segundo.secundario, `${l} ${fallo}`).toEqual({ accion: "otra-forma", texto: TEXTOS_LLAVE[l].llOtraForma });
+      }
+    // Ningún fallo cambia su botón grande por repetirse.
+    for (const fallo of TODOS) expect(vistaDe({ p: "fallo", fallo, repetido: true }, "es", "celular").principal, fallo).toEqual(vistaDe({ p: "fallo", fallo, repetido: false }, "es", "celular").principal);
   });
 
-  it("al guardar la llave, cancelar el aviso del sistema (F1) sigue en Probar de nuevo, y Ahora no solo cierra (#694)", () => {
-    for (const repetido of [false, true])
-      for (const l of IDIOMAS)
-        for (const aparato of APARATOS) {
-          const v = vistaDe({ p: "fallo", fallo: "F1", repetido, sinLista: true }, l, aparato);
-          const caso = `${l} ${aparato} ${repetido}`;
-          expect(v.principal?.accion, caso).toBe("probar-de-nuevo");
-          expect(v.secundario, caso).toEqual({ accion: "cerrar", texto: TEXTOS_LLAVE[l].llAhoraNo });
+  it("lo que el aparato no pudo hacer una vez se prueba de nuevo primero, al preparar y al sellar, con la otra forma de texto (#792)", () => {
+    for (const fallo of ["F2b", "F2c"] as const)
+      for (const sinLista of [false, true])
+        for (const repetido of [false, true]) {
+          const v = vistaDe({ p: "fallo", fallo, repetido, ...(sinLista ? { sinLista: true as const } : {}) }, "es", "compu");
+          expect(v.principal?.accion, `${fallo} ${sinLista}`).toBe("probar-de-nuevo");
+          expect(v.secundario?.accion, `${fallo} ${sinLista}`).toBe("otra-forma");
         }
+  });
+
+  it("al guardar la llave, cancelar el aviso del sistema (F1) sigue en Probar de nuevo: la primera vez Ahora no solo cierra (#694), y la segunda aparece Sellar de otra forma (#737)", () => {
+    for (const l of IDIOMAS)
+      for (const aparato of APARATOS) {
+        const primera = vistaDe({ p: "fallo", fallo: "F1", repetido: false, sinLista: true }, l, aparato);
+        const segunda = vistaDe({ p: "fallo", fallo: "F1", repetido: true, sinLista: true }, l, aparato);
+        for (const v of [primera, segunda]) expect(v.principal?.accion, `${l} ${aparato}`).toBe("probar-de-nuevo");
+        expect(primera.secundario, `${l} ${aparato}`).toEqual({ accion: "cerrar", texto: TEXTOS_LLAVE[l].llAhoraNo });
+        expect(segunda.secundario, `${l} ${aparato}`).toEqual({ accion: "otra-forma", texto: TEXTOS_LLAVE[l].llOtraForma });
+      }
   });
 
   it("al guardar la llave, la otra forma de sellar nunca pasa a ser la principal de lo que se puede probar de nuevo (#694)", () => {
@@ -313,7 +324,7 @@ describe("lo que dicen F2b, F2c, F4c y F5b-perdida", () => {
         const c = vistaDe({ p: "fallo", fallo: "F2c", repetido: false }, l, a);
         expect(b.lineas.join(" ")).toMatch(l === "es" ? /bloqueo/u : /lock/u);
         expect(c.lineas.join(" ")).not.toMatch(/bloqueo|huella|lock|fingerprint/iu);
-        expect(c.principal?.accion).toBe("otra-forma");
+        for (const v of [b, c]) expect(v.secundario?.accion).toBe("otra-forma");
       }
   });
 

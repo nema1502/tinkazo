@@ -25,9 +25,9 @@ describe("Tu cuenta", () => {
     const { abrirTuCuenta } = await import("./cuenta");
     abrirTuCuenta({ nombre: "Ana", foto: "", correo: "ana@example.org", salir: () => undefined, persona: `tk:${"a".repeat(64)}`, red: "mainnet" });
     const linea = document.getElementById("in-dolares");
-    expect(linea?.textContent).toContain("Tus dólares y tus campañas se manejan desde tu cuenta de Google.");
+    expect(linea?.textContent).toContain("Tus dólares los maneja Pollar, otro servicio. Con esa cuenta también abrís tus campañas.");
     const boton = linea?.querySelector("button");
-    expect(boton?.textContent).toBe("Elegir mi cuenta de Google");
+    expect(boton?.textContent).toBe("Abrir mis dólares con Google");
     boton?.click();
     expect(orden).toEqual(["abrir"]);
     expect(document.querySelector(".in-cuenta")).toBeNull();
@@ -39,7 +39,7 @@ describe("Tu cuenta", () => {
     try {
       const { abrirTuCuenta } = await import("./cuenta");
       abrirTuCuenta({ nombre: "Ana", foto: "", correo: "ana@example.org", salir: () => undefined });
-      expect(document.getElementById("in-dolares")?.textContent).toContain("Your dollars and your campaigns are handled from your Google account.");
+      expect(document.getElementById("in-dolares")?.textContent).toContain("Pollar, another service, handles your dollars. That account also opens your campaigns.");
     } finally {
       setLang("es");
     }

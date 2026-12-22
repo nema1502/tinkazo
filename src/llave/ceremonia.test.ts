@@ -188,8 +188,8 @@ describe("el registro: lo que devuelve el autenticador", () => {
     await expect(intentar("NotAllowedError")).rejects.toMatchObject({ codigo: "cancelada" });
     await expect(intentar("AbortError")).rejects.toMatchObject({ codigo: "cancelada" });
     await expect(intentar("NotSupportedError")).rejects.toMatchObject({ codigo: "no-puede" });
-    await expect(intentar("SecurityError")).rejects.toMatchObject({ codigo: "rp" });
-    await expect(intentar("TypeError")).rejects.toMatchObject({ codigo: "registro" });
+    // Lo que puede ser pasajero (el sistema ocupado, un pedido a medias) se prueba de nuevo: no dice que el aparato no sirve (#792).
+    for (const nombre of ["SecurityError", "TypeError", "UnknownError", "ConstraintError", "NotReadableError", "OperationError", "DataError"]) await expect(intentar(nombre), nombre).rejects.toMatchObject({ codigo: "desbloqueo" });
     const nulo = { create: () => Promise.resolve(null), get: () => Promise.resolve(null) };
     await expect(registrarLlave({ rp: RP, nombreVisible: "x", excluir: [], credenciales: nulo as never })).rejects.toMatchObject({ codigo: "cancelada" });
     // Con un autenticador que contesta bien, el desafío y las exclusiones son los pedidos.
@@ -405,7 +405,7 @@ describe("el desbloqueo", () => {
         throw Object.assign(new Error("x"), { name: "SecurityError" });
       },
     };
-    await expect(pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 1, credenciales: lanza as never })).rejects.toMatchObject({ codigo: "rp" });
+    await expect(pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 1, credenciales: lanza as never })).rejects.toMatchObject({ codigo: "desbloqueo" });
   });
 });
 
