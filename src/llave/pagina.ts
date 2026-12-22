@@ -48,7 +48,7 @@ import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type 
 import type { NombreDeRed } from "./red-base";
 import { roundTime } from "../protocol/quicknet";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
-import { abrirAfuera, entornoDelNavegador, recuerdoDeLaPestana, viaParaAbrir, type ResultadoDeAbrir } from "../ui/abrir-afuera";
+import { abrirAfuera, entornoDelNavegador, recuerdoDeLaPestana, viaParaAbrir, vigilarQueSePaseAlOtro, type ResultadoDeAbrir } from "../ui/abrir-afuera";
 
 /** Lo que sabe la página de quien está adentro, sin bajar nada. */
 export interface DatosDeLaPagina {
@@ -376,6 +376,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   let ultimoFallo: Fallo | null = null;
   /** Abrir en el navegador está esperando ver si la página se fue: otro toque no sale de nuevo. */
   let abriendoAfuera = false;
+  /** Suelta la vigilancia de la línea `Si no se abrió` de F2a (`vigilarQueSePaseAlOtro`), si hay una. */
+  let soltarElAvisoDeAbrir: (() => void) | null = null;
 
   const tipo = (): TipoDeAparato => aparato?.tipo ?? "celular";
 
@@ -909,6 +911,22 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     return `${tx("llF3InciertoTitulo")}. ${lineaDelIncierto(hasta === undefined ? undefined : hasta - enLaRed(), idioma())}`;
   }
 
+  /**
+   * F2a con la línea `Si no se abrió` a la vista: si la persona pasó al otro navegador y vuelve (o Chrome lento pasa al frente un
+   * poco después), la línea se retira, el botón vuelve a Abrir en el navegador y la marca del intento se olvida. Si ya tocó Copiar
+   * el enlace, no se toca nada.
+   */
+  function vigilarElAvisoDeAbrir(m: PantallaMontada, sinSaberlo: boolean): void {
+    soltarElAvisoDeAbrir?.();
+    soltarElAvisoDeAbrir = vigilarQueSePaseAlOtro(sinSaberlo, () => {
+      soltarElAvisoDeAbrir = null;
+      const a = m.actual;
+      if (!m.abierta || a.p !== "fallo" || a.fallo !== "F2a" || a.copiar !== "no-abrio" || a.copiado !== undefined || a.enlace !== undefined) return;
+      m.pintar({ p: "fallo", fallo: "F2a", repetido: a.repetido });
+      recuerdoDeLaPestana().olvidar();
+    });
+  }
+
   /** Lo común de las acciones de un fallo. Devuelve si la atendió. */
   function accionDeFallo(a: Accion, m: PantallaMontada, acciones: AccionesDeLaPagina): boolean {
     switch (a) {
@@ -937,6 +955,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         // botón pasa a Copiar el enlace, y si el ayudante ya tuvo que copiar, se dice cómo le fue.
         if (abriendoAfuera) return true;
         abriendoAfuera = true;
+        soltarElAvisoDeAbrir?.();
+        soltarElAvisoDeAbrir = null;
         const enlace = typeof document === "undefined" ? "" : (document.location?.href ?? "");
         const copiar = acciones.copiarEnlace ?? (() => copiarEnlaceDeLaPagina(enlace));
         const abrir = acciones.abrirAfuera ?? ((url: string) => abrirAfuera(url, entornoDelNavegador(() => copiar())));
@@ -951,12 +971,18 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           .then((r) => {
             abriendoAfuera = false;
             if (!m.abierta || m.actual.p !== "fallo" || m.actual.fallo !== "F2a") return;
-            if (r === "no-salio") m.pintar({ ...m.actual, copiar: "no-abrio" });
-            else if (r === "copiado" || r === "no-copio") m.pintar({ ...m.actual, copiar: "solo", copiado: r === "copiado", ...(r === "copiado" ? {} : { enlace }) });
+            if (r === "no-salio" || r === "no-seguro") {
+              m.pintar({ ...m.actual, copiar: "no-abrio" });
+              // Quien sí pasó al otro navegador y vuelve no ve que no se abrió: la línea se retira (igual que en `montarAbrirAfuera`).
+              vigilarElAvisoDeAbrir(m, r === "no-seguro");
+            } else if (r === "copiado" || r === "no-copio") m.pintar({ ...m.actual, copiar: "solo", copiado: r === "copiado", ...(r === "copiado" ? {} : { enlace }) });
           });
         return true;
       }
       case "copiar-enlace": {
+        // Con un toque la persona ya hizo su parte: el aviso de que no se abrió no se retira solo.
+        soltarElAvisoDeAbrir?.();
+        soltarElAvisoDeAbrir = null;
         // Dentro de una app el portapapeles suele faltar o estar negado: se prueba el de siempre, después el respaldo, y si nada
         // copia, la pantalla muestra el enlace para copiarlo a mano. Nunca un toque sin respuesta.
         const enlace = typeof document === "undefined" ? "" : (document.location?.href ?? "");

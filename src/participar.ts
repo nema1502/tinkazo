@@ -259,8 +259,12 @@ async function cargar(): Promise<void> {
     if (resultado.estado === "no-esta"
       && mostrarSalaTerminada(sala, () => location.assign(destinoDeRecibir(network.name)))) return;
     // Lo que la sala guarda y no sirve acá (otra red, otro evento, una campaña que no se lee) no cambia pidiéndolo de nuevo, pero
-    // una versión vieja de esta página guardada en el navegador sí se arregla recargando: Probar de nuevo recarga la página entera.
-    mostrarCarga(resultado.estado, resultado.fijo ? () => location.reload() : () => void cargar());
+    // una versión vieja de esta página guardada en el navegador sí se arregla recargando: Probar de nuevo recarga la página entera
+    // una vez, y si sigue igual dice a quién avisar (`recarga.ts`).
+    mostrarCarga(
+      resultado.estado,
+      resultado.fijo ? () => void import("./campana/recarga").then((m) => m.probarOtraVez(sala, () => void cargar()), () => location.reload()) : () => void cargar(),
+    );
     return;
   }
   // Una campaña de la otra red no llega acá: la lectura de la campaña ya la rechaza como mal (`leerCampana`).
