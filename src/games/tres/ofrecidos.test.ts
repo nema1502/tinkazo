@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SELECTOR } from "../../ui/recomendar";
 import { JUEGOS_CON_3D, ofrece3D } from "./ofrecidos";
 import { tiene3D } from "./registro";
 
@@ -13,7 +14,7 @@ describe("ofrece3D: qué juegos se ven en 3D", () => {
   });
 
   it("el trompo está aprobado: en la lista y con módulo, lo ofrece", () => {
-    expect(JUEGOS_CON_3D).toEqual(["race", "trompo", "pinata", "toborochi", "sapo", "guajojo", "bolillas"]);
+    expect(JUEGOS_CON_3D).toEqual(["race", "trompo", "pinata", "toborochi", "sapo", "guajojo", "bolillas", "wheel"]);
     expect(tiene3D("trompo")).toBe(true);
     expect(ofrece3D("trompo")).toBe(true);
   });
@@ -42,10 +43,14 @@ describe("ofrece3D: qué juegos se ven en 3D", () => {
     expect(ofrece3D("guajojo", tiene3D, ["race", "trompo", "pinata", "toborochi", "sapo"])).toBe(false);
   });
 
-  it("la ruleta no está en la lista hasta el pedido 631: tiene módulo, pero se ve en 2D", () => {
+  it("la ruleta está aprobada: en la lista y con módulo, lo ofrece", () => {
     expect(tiene3D("wheel")).toBe(true);
-    expect(JUEGOS_CON_3D).not.toContain("wheel");
-    expect(ofrece3D("wheel")).toBe(false);
+    expect(ofrece3D("wheel")).toBe(true);
+    expect(ofrece3D("wheel", tiene3D, ["race", "trompo"])).toBe(false);
+  });
+
+  it("todos los juegos del selector se ven en 3D", () => {
+    for (const juego of SELECTOR) expect(ofrece3D(juego), juego).toBe(true);
   });
 
   it("con módulo pero fuera de la lista: no (queda detrás de ?motor=3d)", () => {
