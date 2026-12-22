@@ -1,6 +1,7 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { listHash } from "../protocol/canonical";
-import { chainCommitment, drawHash, lineOfPosition, selectEligible, sortedOut } from "../protocol/v3";
+import { chainCommitment } from "../protocol/v3/lista";
+import { drawHash, lineOfPosition, selectEligible, sortedOut } from "../protocol/v3/seleccion";
 
 /**
  * Las líneas de la lista del evento y las posiciones de quienes pueden salir.

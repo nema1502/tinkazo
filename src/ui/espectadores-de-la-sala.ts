@@ -1,4 +1,5 @@
 import type { Game, Pace } from "../state";
+import { numeroEnLaV2, type ConClave } from "../sorteo-clave";
 import { network, type NetworkName } from "../stellar/config";
 
 /**
@@ -108,14 +109,18 @@ function escribir(): void {
   }
 }
 
-/** La clave de un sello: la red, el contrato y el número del sorteo. Sin sello en Stellar no hay QR, y no hay clave. */
-export function claveDelSello(f: { raffleId?: bigint } | null | undefined, red: NetworkName = network.name, contrato: string | null = network.contractId): string | null {
-  if (!f || f.raffleId === undefined || !contrato) return null;
-  return `${red}:${contrato}:${f.raffleId}`;
+/**
+ * La clave de un sello: la red, el contrato y el número del sorteo. Sin sello en Stellar no hay QR, y no hay clave. Con una tanda
+ * de un evento de la v3 tampoco: su enlace para mirar es otro, y con el número de sala se confundiría con un sorteo de la v2.
+ */
+export function claveDelSello(f: ConClave | null | undefined, red: NetworkName = network.name, contrato: string | null = network.contractId): string | null {
+  const numero = numeroEnLaV2(f);
+  if (numero === undefined || !contrato) return null;
+  return `${red}:${contrato}:${numero}`;
 }
 
 /** Lo anotado de un sello, o null. */
-export function delSello(f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): DelSello | null {
+export function delSello(f: ConClave | null | undefined, red?: NetworkName, contrato?: string | null): DelSello | null {
   const k = claveDelSello(f, red, contrato);
   return k ? (leer()[k] ?? null) : null;
 }
@@ -130,22 +135,22 @@ export const esDeQuienLlegaTarde = (e: Pick<EnlaceMostrado, "desde">): boolean =
 const deLaEspera = (d: DelSello | null): EnlaceMostrado[] => (d?.enlaces ?? []).filter((e) => !esDeQuienLlegaTarde(e));
 
 /** Se vio un QR de espectadores de este sello en la espera: puede haber celulares mirando a la par de la sala. */
-export const hayEspectadores = (f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): boolean => deLaEspera(delSello(f, red, contrato)).length > 0;
+export const hayEspectadores = (f: ConClave | null | undefined, red?: NetworkName, contrato?: string | null): boolean => deLaEspera(delSello(f, red, contrato)).length > 0;
 
 /** Hay algún enlace de este sello, también el de quien llega tarde, al que la sala le escribe los lugares nuevos. */
-export const hayEnlacesQueSiguenALaSala = (f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): boolean => (delSello(f, red, contrato)?.enlaces.length ?? 0) > 0;
+export const hayEnlacesQueSiguenALaSala = (f: ConClave | null | undefined, red?: NetworkName, contrato?: string | null): boolean => (delSello(f, red, contrato)?.enlaces.length ?? 0) > 0;
 
 /** Cambió el juego o la duración después de mostrar el QR de este sello. */
-export const cambioConQr = (f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): boolean => delSello(f, red, contrato)?.cambio === true;
+export const cambioConQr = (f: ConClave | null | undefined, red?: NetworkName, contrato?: string | null): boolean => delSello(f, red, contrato)?.cambio === true;
 
 /** El juego y la duración publicados por última vez para este sello, o null. */
-export function publicado(f: { raffleId?: bigint } | null | undefined, red?: NetworkName, contrato?: string | null): { juego: Game; ritmo: Pace } | null {
+export function publicado(f: ConClave | null | undefined, red?: NetworkName, contrato?: string | null): { juego: Game; ritmo: Pace } | null {
   const d = delSello(f, red, contrato);
   return d && deLaEspera(d).length ? { juego: d.juego, ritmo: d.ritmo } : null;
 }
 
 /** Un QR de este sello llegó a verse, con este juego y esta duración. El de quien llega tarde no cambia los publicados. */
-export function anotarQrMostrado(f: { raffleId?: bigint }, juego: Game, ritmo: Pace, enlace: EnlaceMostrado, red?: NetworkName, contrato?: string | null): void {
+export function anotarQrMostrado(f: ConClave, juego: Game, ritmo: Pace, enlace: EnlaceMostrado, red?: NetworkName, contrato?: string | null): void {
   const k = claveDelSello(f, red, contrato);
   if (!k) return;
   const todo = leer();
@@ -165,7 +170,7 @@ export function anotarQrMostrado(f: { raffleId?: bigint }, juego: Game, ritmo: P
 }
 
 /** Lo que el servicio dijo de un enlace después de reescribirlo: su versión y su contador nuevos. */
-export function anotarVersion(f: { raffleId?: bigint }, id: string, version: string | null, n: number, red?: NetworkName, contrato?: string | null): void {
+export function anotarVersion(f: ConClave, id: string, version: string | null, n: number, red?: NetworkName, contrato?: string | null): void {
   const d = delSello(f, red, contrato);
   const e = d?.enlaces.find((x) => x.id === id);
   if (!d || !e) return;
@@ -179,7 +184,7 @@ export function anotarVersion(f: { raffleId?: bigint }, id: string, version: str
  * La sala eligió este juego y esta duración. Si ya se vio un QR de este sello y no son los publicados, queda anotado
  * que cambió (y no se borra aunque vuelva al de antes: algún celular pudo leer el del medio). Devuelve si fue un cambio.
  */
-export function anotarCambio(f: { raffleId?: bigint } | null | undefined, juego: Game, ritmo: Pace, red?: NetworkName, contrato?: string | null): boolean {
+export function anotarCambio(f: ConClave | null | undefined, juego: Game, ritmo: Pace, red?: NetworkName, contrato?: string | null): boolean {
   const d = delSello(f, red, contrato);
   if (!d || !deLaEspera(d).length) return false;
   if (d.juego === juego && d.ritmo === ritmo) return false;
@@ -206,7 +211,7 @@ export function olvidarEspectadores(o: { soloMemoria?: boolean } = {}): void {
  * La sala cambió el juego o la duración (el selector, la espera, la duración de la página). Si ya se vio un QR de este
  * sello, se anota y se avisa: la espera, si está abierta, lo publica en el mismo enlace o en uno nuevo (`espera.ts`).
  */
-export function avisarCambioConQr(f: { raffleId?: bigint } | null | undefined, juego: Game, ritmo: Pace): void {
+export function avisarCambioConQr(f: ConClave | null | undefined, juego: Game, ritmo: Pace): void {
   if (!anotarCambio(f, juego, ritmo)) return;
   document.dispatchEvent(new CustomEvent("tinkazo:cambio-con-qr"));
 }

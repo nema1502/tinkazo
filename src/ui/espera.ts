@@ -20,8 +20,9 @@ import { hayModoOficial, network } from "../stellar/config";
 import { atencionPrendida } from "../estilos-atencion";
 import { presentarTeaser } from "./games-teaser";
 import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml } from "./espectador-enlace";
-import { isTurnOrder } from "../modos/turnos";
-import { isSecretSanta } from "../modos/amigo";
+import { esAmigoSecreto } from "../modos/amigo";
+import { esOrdenDeTurnos } from "../modos/turnos";
+import { numeroALaVista } from "../sorteo-clave";
 import { registrarVistasPrevias } from "./vistas-previas";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { NUMERO_TARDA } from "./numero-tarda";
@@ -563,9 +564,11 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   if (!f || app.drawn || abierta || segundos() <= 0) return false;
   registrarVistasPrevias();
   // Todavía no hay ganadores: con la cantidad elegida alcanza para saber si la lista sellada es un orden.
-  const orden = isTurnOrder(f.names.length, sorteo.premios(), f.prize);
+  const orden = esOrdenDeTurnos(f, f.names.length, sorteo.premios());
   // Un Amigo secreto, con lo sellado si ya está: el orden que va a salir es el reparto entero (issue #99).
-  const amigo = isSecretSanta(f.names.length, f.numWinners ?? sorteo.premios(), f.prize);
+  const amigo = esAmigoSecreto(f, f.names.length, f.numWinners ?? sorteo.premios());
+  // El Sorteo #N: el de la v2, o la sala de un evento de la v3 (falta hasta que la red la dice).
+  const numero = numeroALaVista(f);
   const claveDelCartel = orden ? "espStickerOrden" : amigo ? "espStickerAmigo" : "espSticker";
   // Un orden de turnos y un Amigo secreto no tienen quién gane: el pie y la línea de Nadie elige no hablan de ganar.
   const sinGanador = orden || amigo;
@@ -618,7 +621,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     `<p class="espera-nadie">${esc(t(sinGanador ? "espNadieSinGanador" : "espNadie"))}</p>` +
     // El número del sorteo, para las fotos de la sala: si después aparece otro sello, todos tienen el del bueno. Solo el
     // número, sin pedir que lo anoten: se lee igual desde el fondo y sale en las fotos.
-    (f.raffleId !== undefined ? `<p class="espera-id mono">${esc(t("waitIdPagina").replace("{n}", String(f.raffleId)))}</p>` : "") +
+    (numero !== undefined ? `<p class="espera-id mono">${esc(t("waitIdPagina").replace("{n}", String(numero)))}</p>` : "") +
     // El juego, para la sala y para quien organiza: el selector queda detrás de esta capa.
     juegoHtml(juegos, "flujo") +
     panelDeJuegosHtml(juegos, f.names.length);

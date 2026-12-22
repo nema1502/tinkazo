@@ -8,6 +8,7 @@ import { grifoApagado, grifoDisponible, hayAyudaDeFondos } from "../stellar/grif
 import { conAyudaDeFondos, conCuentaLista, conTope, dormirCancelable, esperarCuenta, esperarHasta } from "./reintento";
 import { sinGrabar } from "../ensayo-modo";
 import { avisarError } from "../errores/aviso";
+import { ElSorteoEsDeUnEvento, esLaTandaDeLaPantalla } from "../sorteo-clave";
 
 export type { IntentoDeSello, Resolucion } from "../stellar/envio";
 
@@ -125,6 +126,8 @@ let pagaLaPersona = false;
 /** Registra el sello en el contrato. Exige la firma del organizador. Nunca en la demo ni en el ensayo. */
 export function sealOnChain(args: SealArgs, onStep: OnStep, opciones: OpcionesDeSello = {}): Promise<SealResult> {
   if (sinGrabar()) return Promise.reject(new Error(SIN_GRABAR));
+  // Un sorteo, un contrato (issue 763): la lista de una tanda de la v3 nunca se sella también en la v2.
+  if (esLaTandaDeLaPantalla({ huella: toHex(args.listHash) })) return Promise.reject(new ElSorteoEsDeUnEvento());
   pagaLaPersona = !!opciones.pagarConMiCuenta;
   return conFondos(() => sellar(args, onStep, opciones), onStep);
 }
@@ -669,6 +672,8 @@ export function drawOnChain(
   opciones: OpcionesDeSello = {},
 ): Promise<DrawResult> {
   if (sinGrabar()) return Promise.reject(new Error(SIN_GRABAR));
+  // Un sorteo, un contrato (issue 763): la sala de un evento de la v3 no es un sorteo de la v2. Uno anterior de la v2 se graba igual.
+  if (esLaTandaDeLaPantalla({ numero: raffleId })) return Promise.reject(new ElSorteoEsDeUnEvento());
   pagaLaPersona = !!opciones.pagarConMiCuenta;
   const envio = { empezo: false };
   return conFondos(() => sortear(raffleId, signature96, onStep, opciones, envio), onStep, opciones.antesDeFirmar).catch(async (e: unknown) => {
@@ -909,6 +914,8 @@ export async function anchorErrorText(e: unknown, paso?: PasoDelError, ganadores
 
 /** El mensaje y su clave, de la misma decisión: con la clave se busca el código que la persona ve y que nos llega. */
 async function errorDelAncla(e: unknown, paso?: PasoDelError, ganadores?: number): Promise<{ texto: string; clave: string }> {
+  // No es una falla de la red ni de la cuenta: se le pidió a la v2 un sorteo que es de la v3, y no salió nada.
+  if (e instanceof ElSorteoEsDeUnEvento) return { texto: t("errAnchor.deUnEvento"), clave: "deUnEvento" };
   const alGuardar = paso === "guardar";
   const sellado = alGuardar || paso === "sorteo";
   try {
@@ -1007,5 +1014,5 @@ export async function escribirError(status: HTMLElement, e: unknown, paso: PasoD
  * con el sello ya hecho, que es cuando seguro hubo conexión.
  */
 export function precargarParaElSorteo(): void {
-  for (const m of [import("./sorteo-seguro"), import("./detalle-error"), import("../stellar/errores")]) m.catch(() => undefined);
+  for (const m of [import("./sorteo-seguro"), import("./detalle-error"), import("../stellar/errores"), import("../games/lore")]) m.catch(() => undefined);
 }

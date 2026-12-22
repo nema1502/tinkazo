@@ -79,7 +79,7 @@ vi.mock("../games/pixi", () => ({
     return true;
   },
 }));
-vi.mock("../games/lore", () => ({ loreFor: () => null }));
+vi.mock("../games/lore", () => ({ loreFor: () => ({ q: "loreTitle", a: "loreTitle", href: "https://example.org/historia", src: "example.org", hue: "sun" }) }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
@@ -160,6 +160,28 @@ describe("el juego arranca cuando nace el número", () => {
     // El comprobante se rehace desde cero (firma, semilla y selección) y da lo mismo.
     await reverify();
     expect(document.getElementById("reverify-out")?.textContent).not.toBe("✗");
+  });
+
+  it("la tarjeta de la historia sale con el resultado y nunca antes, y no la de un sorteo que ya se soltó", async () => {
+    let soltar: (v: unknown) => void = () => undefined;
+    h.drawOnChain.mockReturnValue(new Promise((r) => (soltar = r)));
+    const { app } = await sellar();
+    const { draw, reveal } = await import("./draw");
+    const caja = document.getElementById("lore-box") as HTMLElement;
+    const sorteo = draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    expect(caja.style.display).toBe("none");
+    h.fin?.();
+    await vi.waitFor(() => expect(caja.style.display).toBe("block"));
+    expect(caja.querySelector("a")?.getAttribute("href")).toBe("https://example.org/historia");
+    soltar({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    await sorteo;
+    // Se vuelve a mostrar y, antes de que lleguen las tarjetas, empieza otro sorteo.
+    const { beacon, winners } = app.drawn as NonNullable<typeof app.drawn>;
+    reveal([...V.list], winners, beacon, V.list_hash);
+    app.drawn = null;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(caja.style.display).toBe("none");
   });
 
   it("si la pestaña se cierra mientras se graba, Mis sorteos queda con el sorteo por guardar, y al guardarse se apaga", async () => {

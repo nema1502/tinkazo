@@ -2,7 +2,8 @@ import { esc } from "../dom";
 import { LEGIBLE } from "../games/pixi/letra";
 import { T, getLang, t } from "../i18n";
 import { modesVisible } from "../modos/bandera";
-import { isTurnOrder, turnOrder } from "../modos/turnos";
+import { esOrdenDeTurnos, turnOrder } from "../modos/turnos";
+import { esDeUnEvento } from "../sorteo-clave";
 import { contar as contarPersonas, nombreDePersona, seCuentaPorPersona } from "../participaciones";
 import { esListaDeEquipos, etiquetaDe } from "../equipos/etiquetas";
 import { app, avatar, currentPace, type Frozen } from "../state";
@@ -84,9 +85,9 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   const muchos = n > 5;
   // Con más de doce, las tarjetas con cara no entran ni en dos columnas (cien tarjetas son diez pantallas): una lista
   // de renglones cortos, número y nombre, en tantas columnas como entren, con la letra más grande que deje todos a la vista.
-  // Un orden de turnos (`isTurnOrder`) va siempre en lista, con «Turno 1 ... Turno N» desde el primero, sin «Se llevan» ni
+  // Un orden de turnos (`esOrdenDeTurnos`) va siempre en lista, con «Turno 1 ... Turno N» desde el primero, sin «Se llevan» ni
   // caras: lo que se lee desde el fondo es el orden.
-  const turnos = isTurnOrder(frozen.names.length, n, premio);
+  const turnos = esOrdenDeTurnos(frozen, frozen.names.length, n);
   const lista = n > MAX_CON_CARA || turnos;
   // Un sorteo que se cuenta por persona muestra a la persona, sin el sufijo de la línea sellada, como el
   // resultado: la misma lectura que la cuenta (`seCuentaPorPersona`). Sin ella, cada línea tal cual se selló.
@@ -119,7 +120,8 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     // El QR del espectador (ui/espectador.ts): quien llegó tarde escanea y ve el mismo show.
     // Solo en un sorteo real, como el QR de la espera: la demo y el ensayo no comparten nada.
     // Con el último lugar ya a la vista no queda nada que ver en vivo: un solo QR, el de comprobar, y este va a Más (draw.ts).
-    (!sinGrabar() && faltan ? `<button class="ghost" type="button" data-espectador data-ico="celular">${esc(t("espQrBoton"))}</button>` : "") +
+    // Una tanda de un evento de la v3 todavía no tiene ese enlace (`datosDeLaEspera`): el botón no haría nada.
+    (!sinGrabar() && faltan && !esDeUnEvento(frozen) ? `<button class="ghost" type="button" data-espectador data-ico="celular">${esc(t("espQrBoton"))}</button>` : "") +
     // Lo que sigue, a un toque desde la sala. Uno solo es el grande.
     (compartir ? `<button class="primary pantalla-sig" type="button" data-compartir data-ico="compartir">${esc(textoDe(compartir))}</button>` : "") +
     (siguiente ? `<button class="${compartir ? "ghost" : "primary pantalla-sig"}" type="button" data-siguiente data-ico="regalo">${esc(siguiente)}</button>` : "") +

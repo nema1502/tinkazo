@@ -43,6 +43,8 @@ export interface DatosDeGanadores {
    * No está con el suyo. Sin esto, todos.
    */
   visibles?: readonly number[];
+  /** Es una tanda de un evento de la v3: nunca es un orden de turnos, aunque salgan todos (`modos/turnos.ts`). */
+  deUnEvento?: boolean;
 }
 
 /**
@@ -143,7 +145,7 @@ function fila(d: DatosDeGanadores, k: number): string {
  */
 export function htmlDeGanadores(d: DatosDeGanadores): string {
   // Con más de ocho turnos, «Copiar el orden» va también arriba de la lista: el de abajo queda.
-  if (isTurnOrder(d.names.length, d.winners.length, d.prize))
+  if (!d.deUnEvento && isTurnOrder(d.names.length, d.winners.length, d.prize))
     return htmlDeTurnos(d.names, d.winners, { avisar: true, sinSufijos: d.porPersona ?? true, copiarArriba: d.winners.length > 8 });
   // Los lugares a la vista, de menor a mayor: cada uno con su número de lugar de verdad.
   const ks = d.visibles

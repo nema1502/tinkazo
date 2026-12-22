@@ -4120,6 +4120,7 @@ export const T: Record<Lang, Dict> = {
     // La puerta del premio (VITE_RAMPA=premios): una cuenta de Google o de correo que puede guardar dinero no sella ni sortea
     "errAnchor.premioGuardado": "Esta cuenta ya puede guardar dinero, como un premio. Para cuidarlo, por ahora no sella ni sortea. Para seguir, usá otra cuenta o tu billetera.",
     "errAnchor.premioGuardadoSorteo": "Esta cuenta ya puede guardar dinero, como un premio, y para cuidarlo no guarda el sorteo. El ganador no cambia. Probá de nuevo en unos minutos, o abrí el comprobante: con Varial se termina ahí.",
+    "errAnchor.deUnEvento": "Este sorteo es parte de un evento y se guarda con él.",
     "errAnchor.premioSinSaber": "No pudimos terminar una revisión de tu cuenta, así que no sellamos nada. Probá de nuevo en unos segundos.",
     "errAnchor.premioSinSaberSorteo": "No pudimos terminar una revisión de tu cuenta, así que todavía no guardamos el sorteo. El ganador no cambia. Probá de nuevo en unos segundos.",
     premioOtraCuenta: "Usar otra cuenta",
@@ -7613,6 +7614,7 @@ export const T: Record<Lang, Dict> = {
     // The prize gate (VITE_RAMPA=premios): a Google or email account that can hold money doesn't seal or draw
     "errAnchor.premioGuardado": "This account can already hold money, like a prize. To keep it safe, for now it doesn't seal or draw. To continue, use another account or your wallet.",
     "errAnchor.premioGuardadoSorteo": "This account can already hold money, like a prize, so to keep it safe it doesn't save the draw. The winner stays the same. Try again in a few minutes, or open the receipt: with Varial it can be finished there.",
+    "errAnchor.deUnEvento": "This draw is part of an event and is saved with it.",
     "errAnchor.premioSinSaber": "We couldn't finish a check of your account, so nothing was sealed. Try again in a few seconds.",
     "errAnchor.premioSinSaberSorteo": "We couldn't finish a check of your account, so the draw isn't saved yet. The winner stays the same. Try again in a few seconds.",
     premioOtraCuenta: "Use another account",

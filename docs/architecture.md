@@ -156,6 +156,9 @@ Módulos y responsabilidades:
 | `workers/enlaces/src/conteo.ts` | La lista cerrada del contador del embudo y su validación, compartida por el Worker y el sitio (D-21) |
 | `workers/patrocinio/` | El portero que cuenta y paga las comisiones de `seal` y `draw` (D-23): lista blanca, cupos por cuenta y por mes, tope general, llave acotada, y su prueba de punta a punta contra testnet (`probar.mjs`) |
 | `src/llave/` y `src/ui/llave-*.ts` | La llave de quien organiza en el sitio (D-32): preparar el aparato, el desbloqueo que firma el sello, las pantallas y Mis sorteos. Viaja solo con `VITE_LLAVE`, en un módulo aparte |
+| `src/sorteo-clave.ts` | De qué contrato es la lista que está en la pantalla y cuál es su clave: un número en la v2, un evento y su tanda en la v3. `src/ui/anchor.ts` lo mira antes de sellar y de sortear, y así la v2 nunca recibe la tanda de un evento |
+| `src/evento-v3/` | El evento del contrato v3 sin pantalla: planear una tanda, mandarla sin duplicarla, retomarla si la página se cerró y saber quién gana en ella. Baja aparte, y todavía ninguna pantalla abre un evento |
+| `src/recibo-v3/` | El recibo de un evento con tandas: armarlo, escribirlo en un enlace, leerlo y revisarlo sin red ([recibo-v3.md](recibo-v3.md)). Todavía no lo usa ninguna página |
 | `workers/patrocinio/src/llave/` | La llave de quien organiza en el portero (D-32): quién es la persona, crear la cuenta de su aparato, sellar, el aviso por correo y la renta de esas cuentas |
 | `src/contar.ts` | Los conteos del embudo desde el sitio: las reglas (solo tinkazo.app, sin "no seguir", sin práctica), `sendBeacon`, una vez por pestaña, y las marcas de por dónde se abrió un comprobante (D-21) |
 | `src/stellar/config.ts` | Red activa, RPC, Horizon, passphrase, dirección del contrato |

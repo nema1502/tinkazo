@@ -47,6 +47,7 @@ import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type OtraLlave, type Pantalla } from "./vista";
 import type { NombreDeRed } from "./red-base";
 import { roundTime } from "../protocol/quicknet";
+import { esLaTandaDeLaPantalla } from "../sorteo-clave";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
 import { abrirAfuera, entornoDelNavegador, recuerdoDeLaPestana, viaParaAbrir, vigilarQueSePaseAlOtro, type ResultadoDeAbrir } from "../ui/abrir-afuera";
 
@@ -657,6 +658,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   }
 
   function tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void): Promise<ResultadoDelToque> | null {
+    // Un sorteo, un contrato (issue 763): esta llave sella la v2. Para la lista de una tanda de la v3 no se pide el desbloqueo. Se
+    // contesta que no se selló, y no con un rechazo: quien llama lo leería como un sello que no se sabe si salió.
+    if (esLaTandaDeLaPantalla({ huella: lista.huellaHex })) return Promise.resolve({ tipo: "no-se-comprobo", motivo: "de-un-evento" });
     listaDelToque = lista.huellaHex;
     const cuenta = cuentaDeEsteAparato();
     // Un sello de esta lista que pudo haber salido: se pregunta antes de firmar otro. El de la cuenta de este aparato, o el de

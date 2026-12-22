@@ -27,6 +27,7 @@ import {
   ultimaTanda,
   type EventoV3,
 } from "./estado";
+import { MAX_NUMERO, etiquetaDe, leerEtiqueta } from "./etiqueta";
 
 const NOMBRES = ["Ana", "Beto", "Nora", "Luz", "Iván", "Rosa", "Tito", "Elsa"];
 const cuadro = (...n: string[]): string => n.join("\n");
@@ -277,6 +278,14 @@ describe("los premios del programa", () => {
     ]);
     expect(ponerPrograma(e, [{ numero: 2, texto: "Vaso" }], "es").programa).toEqual([{ numero: 2, texto: "Taza" }]);
     expect(() => ponerPrograma(e, [{ numero: 1, texto: "a" }, { numero: 1, texto: "b" }], "es")).toThrow(RangeError);
+  });
+
+  it("el número de un premio llega hasta donde llega su etiqueta: uno más no entra al programa, y así no traba el plan", () => {
+    const con = (numero: number): EventoV3 => ponerPrograma(conLista(["Bici"]), [{ numero, texto: "Bici" }], "es");
+    expect(planear(con(MAX_NUMERO), { premios: [MAX_NUMERO] }).etiquetas).toEqual([`${MAX_NUMERO}. Bici`]);
+    expect(leerEtiqueta(`${MAX_NUMERO}. Bici`)).toEqual({ numero: MAX_NUMERO, texto: "Bici" });
+    expect(() => etiquetaDe(MAX_NUMERO + 1, "Bici", "es")).toThrow(RangeError);
+    expect(() => con(MAX_NUMERO + 1)).toThrow(/premio del programa/);
   });
 
   it("uno sin texto lleva el nombre del idioma con que se armó el programa, y no cambia si después se cambia de idioma", () => {

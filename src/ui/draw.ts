@@ -32,7 +32,6 @@ import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
 import { anchorErrorText, cuentaPatrocinada, escribirError, existenciaDelSorteo, limpiarDetalle, showTxStatus } from "./anchor";
 import type { AccionError } from "./error-accion";
 import { abrirElComprobante } from "./abrir-comprobante";
-import { loreFor } from "../games/lore";
 import { pintarLeyenda } from "./leyenda";
 import { currentSession } from "./wallet-ui";
 import { nombreCorto, ocultarCorreo } from "./cuenta-estado";
@@ -58,8 +57,9 @@ import { ganadoresPedidos, ponerGanadores } from "./ganadores";
 import { amigoMessage, lineaParaQuienGano, mensajeDeSorteo, mensajeParaQuienGano, turnNotice } from "../modos/mensajes";
 import type { DatosSorteo } from "./compartir";
 import type { CampanaEnLaFoto } from "./campana-en-la-foto";
-import { isTurnOrder, modoDelComprobante, ordenSinComprobante, setResultadoDeTurnos, turnOrderDisplayNames } from "../modos/turnos";
-import { amigoSinComprobante, isSecretSanta } from "../modos/amigo";
+import { esDeUnEvento, estaSellado, numeroEnLaV2 } from "../sorteo-clave";
+import { esOrdenDeTurnos, isTurnOrder, modoDelComprobante, ordenSinComprobante, setResultadoDeTurnos, turnOrderDisplayNames } from "../modos/turnos";
+import { amigoSinComprobante, esAmigoSecreto, isSecretSanta } from "../modos/amigo";
 import { contar as contarPersonas, cuentaParaMostrar, nombreDePersona, seCuentaPorPersona, sinLasPersonasQueSalieron } from "../participaciones";
 import { modesVisible, withMode } from "../modos/bandera";
 import { alCopiarOrden } from "./lista-de-turnos";
@@ -238,12 +238,16 @@ async function sortear(adelantado = false): Promise<void> {
   btn.classList.remove("lista");
   btn.textContent = t("fetching");
   const sello = app.frozen;
-  const { names, listHash, raffleId } = sello;
+  const { names, listHash } = sello;
+  const raffleId = numeroEnLaV2(sello);
   // Los ganadores que se sellaron: el campo se puede tocar después de sellar, el sello no.
   const nWinners = sello.numWinners ?? Math.min(ganadoresPedidos(), names.length);
   // Un Amigo secreto: salen todos y el orden es el reparto. El juego mostraría el orden, y el orden es a quién le
   // regala cada uno: se sale directo al resultado, sin juego con nombres (issue #99, S4).
-  const amigo = isSecretSanta(names.length, nWinners, sello.prize);
+  const amigo = esAmigoSecreto(sello, names.length, nWinners);
+  // Una tanda de un evento de la v3 no se elige con la cuenta de la v2 (issue 763): la suya baja mientras llega el número.
+  const cuentaDeLaTanda = esDeUnEvento(sello) ? deLaTandaDeUnEvento() : null;
+  cuentaDeLaTanda?.catch(() => undefined);
   // Desde la espera en grande, el resultado también sale en grande: se baja ya,
   // para abrirlo en el mismo instante en que se va el estadio. En un Amigo secreto no: la pantalla grande
   // mostraría el orden entero, y el orden es el reparto (issue #99, S4 y S5).
@@ -406,6 +410,8 @@ async function sortear(adelantado = false): Promise<void> {
       return;
     }
 
+    // La v3 elige entre todas las líneas del evento y con suplentes: quiénes ganan sale de la cuenta de la tanda.
+    const deLaTanda = cuentaDeLaTanda ? (await cuentaDeLaTanda).resultadoDeLaTanda(sello, beacon, premioDelReemplazo) : null;
     // Se soltó el sello mientras llegaba el número (se empezó otro sorteo): este no sigue.
     if (app.frozen !== sello || app.drawn) {
       sinShow();
@@ -413,7 +419,14 @@ async function sortear(adelantado = false): Promise<void> {
     }
     // El resultado, calculado acá con lo sellado y el número ya comprobado: el mismo camino con sello y sin sello
     // (`sorteo-local.ts`). Con sello, el contrato hace la misma cuenta y no puede dar otro: al grabarlo se comparan.
-    const winners = resultadoDelSello({ listHash, count: names.length, numWinners: nWinners }, beacon);
+    const winners = deLaTanda?.winners ?? resultadoDelSello({ listHash, count: names.length, numWinners: nWinners }, beacon);
+    if (deLaTanda?.cambio) {
+      // Un premio quedó sin dueño: se muestran los demás. La tarjeta hablaba de todos, y el juego abre la que corresponde.
+      Object.assign(sello, deLaTanda.cambio);
+      tarjeta?.card.hide();
+      tarjeta = null;
+      conAncla = false;
+    }
     // Hay resultado: la tarjeta sigue con la cuenta de la sala, y después el juego. Lanzado por la espera, a la hora fija
     // que da la llegada del número; el estadio arranca a esa misma hora (`en-hora.ts`). Si el número tardó y llegó con
     // los pedidos solos, el juego abre su tarjeta entera y arranca cuando ella termina, como sin la espera.
@@ -443,7 +456,7 @@ async function sortear(adelantado = false): Promise<void> {
     // con su propio toque en la página (`esperarElToqueParaAprobar`): su ventana para aprobar no puede tapar el juego ni a
     // quien ganó. Con las demás cuentas, ya: la grabación espera sola el margen de la cadena mientras se juega.
     const graba: PorGrabar | null =
-      raffleId !== undefined ? { sello, beacon, winners, pagarConMiCuenta, ...(cuenta ? { cuenta } : {}), ...nombreDeLaCuenta() } : null;
+      estaSellado(sello) ? { sello, beacon, winners, pagarConMiCuenta, ...(cuenta ? { cuenta } : {}), ...nombreDeLaCuenta() } : null;
     fijado = { beacon, winners, graba };
     // Mis sorteos lo sabe ya, antes del show: con sus ganadores y por guardar. Si la pestaña se cierra o se recarga
     // durante el show, la fila ofrece Guardarlo ahora. Hasta el 16 de noviembre de 2026 se anotaba recién con el
@@ -499,7 +512,7 @@ async function sortear(adelantado = false): Promise<void> {
     };
     // La marca del cartel final se pone antes de jugar: los juegos coronan con `cWin` durante la
     // animación, y si la marca recién llega en `reveal` leen la del sorteo anterior.
-    setResultadoDeTurnos(isTurnOrder(names.length, winners.length, sello.prize));
+    setResultadoDeTurnos(esOrdenDeTurnos(sello, names.length, winners.length));
     // En un Amigo secreto no hay juego: mostraría el orden, y el orden es el reparto. Se sale directo al
     // resultado, que es la lista de personas con el enlace de cada una, nunca el reparto (issue #99, S4 y S5).
     if (amigo) finish();
@@ -653,7 +666,8 @@ function esDeOtraCuenta(g: PorGrabar): boolean {
  * preguntas, o que ahora haya otra cuenta entrada): la sala lo lee guardado en el momento, y no un error ni al minuto.
  */
 async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = null, o: IntentoDeGrabar = {}): Promise<void> {
-  const raffleId = g.sello.raffleId;
+  // Por acá se graba la v2. Una tanda de un evento de la v3 no tiene ese número: no se le pregunta ni se le manda nada.
+  const raffleId = numeroEnLaV2(g.sello);
   if (raffleId === undefined) return;
   // Ya se está grabando este sorteo: otro toque no manda otra grabación. Las de otros sellos siguen cada una por su lado.
   // Si el que corre es el reintento solo, que deja el botón encendido, el toque se contesta: se está guardando.
@@ -1046,7 +1060,8 @@ function alQuedarPorGuardar(g: PorGrabar, solo = false): void {
  * la página lo dice: los celulares lo muestran cuando se guarde.
  */
 function esperarElToqueParaAprobar(g: PorGrabar): void {
-  if (!sigueEnPantalla(g)) return;
+  // Una tanda de un evento de la v3 no se guarda con este toque (`grabarAparte`): el botón no haría nada.
+  if (!sigueEnPantalla(g) || esDeUnEvento(g.sello)) return;
   // Ya espera el toque de este sorteo (el resultado falló al mostrarse y el sorteo lo vuelve a pedir): no es otra espera ni
   // otro seguimiento de los celulares.
   if (esperandoElToque.has(g)) return;
@@ -1803,7 +1818,7 @@ async function loQueSigueEnElAviso(g: PorGrabar): Promise<EstadoDelAviso> {
   // El reintento solo que se frenó por otro sorteo sigue esperando su minuto: se sigue guardando solo.
   if (reintentosSolos.has(g.sello)) return "pendiente";
   if (fin?.estado === "en-el-momento") return "ofrece";
-  const raffleId = g.sello.raffleId;
+  const raffleId = numeroEnLaV2(g.sello);
   if (fin?.estado !== "fallo" || raffleId === undefined) return "fallo";
   try {
     const { errorKey } = await import("../stellar/errores");
@@ -2291,7 +2306,7 @@ async function textoDeLaLlaveAlNoGuardar(caja: HTMLElement, g: PorGrabar, error:
 async function lineaSiTardaConLlave(g: PorGrabar, caja: HTMLElement): Promise<void> {
   // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
-  const raffleId = g.sello.raffleId;
+  const raffleId = numeroEnLaV2(g.sello);
   if (raffleId === undefined || !selladaConLlave(g.sello)) return;
   try {
     const llave = await import("./llave-grabar");
@@ -2320,13 +2335,15 @@ async function lineaSiTardaConLlave(g: PorGrabar, caja: HTMLElement): Promise<vo
 /**
  * Completa la fila de Mis sorteos de un sorteo jugado, con sus ganadores y su número: alcanza para que Mis sorteos lo
  * termine de guardar (`falteGrabar`). La demo, el ensayo y lo que nació sin cuenta no se anotan. `pintar`: vuelve a
- * dibujar Mis sorteos, que pregunta a la cadena; con el show recién arrancando no hace falta.
+ * dibujar Mis sorteos, que pregunta a la cadena; con el show recién arrancando no hace falta. Una tanda de un evento de la v3
+ * tampoco: su fila, sin número, se leería como la de un sorteo sin sello, y el evento se guarda entero aparte
+ * (`evento-v3/guardado.ts`).
  */
 function anotarEnMisSorteos(g: PorGrabar, cambios: { porGrabar: boolean; drawTx?: string; noCoincide?: boolean }, pintar = true): void {
   // En los de la cuenta que lo sorteó, aunque ahora haya otra entrada: la fila de otra cuenta no se pinta en esta página.
   const ahora = currentSession()?.address;
   const quien = sinGrabar() ? undefined : (g.cuenta ?? ahora);
-  if (!quien || g.sello.sinCuenta) return;
+  if (!quien || g.sello.sinCuenta || esDeUnEvento(g.sello)) return;
   const { sello } = g;
   void import("./history")
     .then((h) => {
@@ -2420,7 +2437,7 @@ function ponerVerRegistro(txHash: string | null): void {
  */
 async function ponerElComprobanteEnRegistro(a: HTMLAnchorElement): Promise<void> {
   const { frozen, drawn } = app;
-  if (!frozen || !drawn || frozen.raffleId === undefined || esDeAmigo()) return;
+  if (!frozen || !drawn || numeroEnLaV2(frozen) === undefined || esDeAmigo()) return;
   const enlace = await enlaceDelComprobante(frozen, drawn.beacon).catch(() => "");
   if (!enlace || app.drawn !== drawn || !enDuda() || a.hasAttribute("href")) return;
   a.href = enlace;
@@ -2435,12 +2452,14 @@ async function ponerElComprobanteEnRegistro(a: HTMLAnchorElement): Promise<void>
  */
 async function loGrabaElServicio(g: PorGrabar, caja: HTMLElement): Promise<boolean> {
   // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
-  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") || g.sello.raffleId === undefined) return false;
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  const raffleId = numeroEnLaV2(g.sello);
+  if (raffleId === undefined) return false;
   if (!selladaConLlave(g.sello)) {
     // El sellado en esta página por el camino de siempre se sabe. Con otra cuenta (la billetera propia) la firma sirve igual.
     // Con el ingreso propio (#557), la sesión propia tampoco tiene con qué firmar: el sorteo retomado se le pregunta a la cadena.
     if (!g.sello.retomada || !(redPrincipalConPollar() || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conLaSesionPropiaSinBilletera()))) return false;
-    if (!(await esDeLaLlaveSegunLaRed(g.sello.raffleId))) return false;
+    if (!(await esDeLaLlaveSegunLaRed(raffleId))) return false;
     g.sello.selladaConLlave = true;
   }
   void lineaSiTardaConLlave(g, caja);
@@ -2457,9 +2476,10 @@ function selladaConLlave(sello: NonNullable<typeof app.frozen>): boolean {
   // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   if (sello.selladaConLlave === true) return true;
-  if (sello.raffleId === undefined || !network.contractId) return false;
+  const raffleId = numeroEnLaV2(sello);
+  if (raffleId === undefined || !network.contractId) return false;
   try {
-    return seSelloConLaLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId, String(sello.raffleId), Date.now(), localStorage);
+    return seSelloConLaLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId, String(raffleId), Date.now(), localStorage);
   } catch {
     return false;
   }
@@ -2494,7 +2514,7 @@ async function enlaceDelComprobante(sello: NonNullable<typeof app.frozen>, beaco
   return proofUrl({
     v: PROOF_VERSION, names: sello.names, round: sello.round, sealedAt: sello.ts,
     prize: sello.prize, net: network.name, contract: network.contractId ?? "",
-    id: String(sello.raffleId), signature: beacon.signature,
+    id: String(numeroEnLaV2(sello)), signature: beacon.signature,
     ...(sello.sealTx ? { stx: sello.sealTx } : {}),
   });
 }
@@ -2506,7 +2526,7 @@ async function enlaceDelComprobante(sello: NonNullable<typeof app.frozen>, beaco
  */
 async function ponerElComprobante(status: HTMLElement, g: PorGrabar): Promise<void> {
   const { sello, beacon } = g;
-  if (sello.raffleId === undefined) return;
+  if (numeroEnLaV2(sello) === undefined) return;
   const enlace = await enlaceDelComprobante(sello, beacon);
   if (app.frozen !== sello || !status.isConnected || status.dataset.grabacion !== "error") return;
   const b = document.createElement("button");
@@ -2531,7 +2551,7 @@ const mirandoAlVolver = new WeakMap<object, () => void>();
  * sorteo: si vuelve a quedar sin confirmar, la nueva reemplaza a la de antes (issue 701).
  */
 function mirarAlVolver(g: PorGrabar): void {
-  const raffleId = g.sello.raffleId;
+  const raffleId = numeroEnLaV2(g.sello);
   if (raffleId === undefined) return;
   mirandoAlVolver.get(g.sello)?.();
   let mirando = false;
@@ -2570,8 +2590,9 @@ function mirarAlVolver(g: PorGrabar): void {
  */
 async function ofrecerRecuperacion(status: HTMLElement, causa: "notFound" | "alreadyDrawn", beacon: Beacon): Promise<boolean> {
   const sello = app.frozen;
-  if (!sello || sello.raffleId === undefined) return false;
-  const ausencia = causa === "notFound" && await existenciaDelSorteo(sello.raffleId) === "ausente";
+  const raffleId = numeroEnLaV2(sello);
+  if (!sello || raffleId === undefined) return false;
+  const ausencia = causa === "notFound" && await existenciaDelSorteo(raffleId) === "ausente";
   const enlace = ausencia ? "" : await enlaceDelComprobante(sello, beacon);
   if (app.frozen !== sello) return false;
   const clave = ausencia ? "drawPreparar" : "drawConsultar";
@@ -2654,6 +2675,8 @@ function ponerHecho(el: HTMLElement | null): void {
  * enseguida.
  */
 function abrirCortina(premio: string, orden: boolean, juego: Game): { cerrar: () => void } {
+  // Como en la tarjeta: una tanda de un evento de la v3 no es un orden de turnos.
+  if (esDeUnEvento(app.frozen)) orden = false;
   let el: HTMLElement | null = null;
   const reloj = setTimeout(() => {
     el = document.createElement("div");
@@ -2693,7 +2716,7 @@ const selloDeAmigo = (): boolean => {
   const f = app.frozen;
   if (!f) return false;
   const n = f.numWinners ?? Math.min(ganadoresPedidos(), f.names.length);
-  return isSecretSanta(f.names.length, n, f.prize);
+  return esAmigoSecreto(f, f.names.length, n);
 };
 
 /**
@@ -2716,6 +2739,8 @@ function abrirTarjeta(
   placa?: { total: number; yaGanaron: readonly string[]; masYaGanaron?: number },
 ): GameCard | null {
   if (skipMotion() || selloDeAmigo()) return null;
+  // La tanda de un evento de la v3 no es un orden de turnos, aunque salgan todos (`modos/turnos.ts`).
+  if (esDeUnEvento(app.frozen)) orden = false;
   const cuenta = conCuenta() ? CUENTA_SECONDS : 0;
   // El show de un lugar (los lugares de a uno) dice el premio de ese lugar, no el texto de todos. Sin lugares sellados
   // (`premioDeLugarEn` da null) o sin `lugar`, el premio sellado entero, como siempre.
@@ -2935,13 +2960,13 @@ function classicGame(carga: Promise<Clasico>, names: string[], winners: number[]
  * lleva el enlace a la fuente, porque esto lo va a leer gente que sabe del
  * tema y un dato inventado nos deja sin credibilidad justo donde importa.
  */
-function renderLore(beacon: Beacon): void {
+async function renderLore(beacon: Beacon): Promise<void> {
   const box = $("lore-box");
-  const lo = loreFor(app.game, beacon);
-  if (!lo) {
-    box.style.display = "none";
-    return;
-  }
+  box.style.display = "none";
+  // Las tarjetas bajan al sellar, con lo demás que usa el resultado (`precargarParaElSorteo`), y no al abrir la herramienta.
+  const lo = (await import("../games/lore").catch(() => null))?.loreFor(app.game, beacon);
+  // Mientras tanto se pudo empezar otro sorteo: la tarjeta es de este.
+  if (!lo || app.drawn?.beacon !== beacon) return;
   box.innerHTML =
     `<span class="lore-tab" style="background:var(--${lo.hue})"></span>` +
     `<p class="kicker">${esc(t("loreTitle"))}</p>` +
@@ -2953,7 +2978,7 @@ function renderLore(beacon: Beacon): void {
 
 /** El resultado en pantalla es un Amigo secreto: salen todos y el nombre empieza con Amigo secreto o Secret Santa. */
 const esDeAmigo = (): boolean =>
-  !!app.frozen && !!app.drawn && isSecretSanta(app.frozen.names.length, app.drawn.winners.length, app.frozen.prize);
+  !!app.frozen && !!app.drawn && esAmigoSecreto(app.frozen, app.frozen.names.length, app.drawn.winners.length);
 
 /**
  * El resultado de un Amigo secreto (issue #99, S5): la lista de personas, cada una con Mandar (su enlace, en un toque, por
@@ -3072,7 +3097,9 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   contarALasOtrasPestanas();
   // Un Amigo secreto: el orden es el reparto, así que ninguna pantalla lo muestra. Lo que se ve es la lista de
   // personas, cada una con su enlace personal, que dice solo a quién le regala (issue #99, S5).
-  const amigo = isSecretSanta(names.length, winners.length, app.frozen?.prize ?? "");
+  const amigo = esAmigoSecreto(app.frozen, names.length, winners.length);
+  /** La tanda, si es de un evento de la v3. */
+  const tanda = app.frozen?.v3;
   $("winner-box").style.display = "block";
   // La marca del resultado de un Amigo secreto: el bloque «Amigo secreto» de styles.css esconde lo que no va (la
   // verificación con su QR, la historia, la fila de en grande). Se pone y se saca acá, en cada resultado.
@@ -3084,13 +3111,13 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // Con el movimiento reducido el juego se salteó: se avisa, para que no parezca roto. En un Amigo secreto no hay
   // repetición que ofrecer: la nota con "Ver la animación igual" no sale.
   $("motion-note").style.display = !amigo && skippedForReducedMotion() ? "block" : "none";
-  renderLore(beacon);
+  void renderLore(beacon);
   // La leyenda del juego, si trae una: plegada y después del resultado, nunca durante el show.
   pintarLeyenda($("leyenda-box"), app.game, getLang(), { titulo: t("leyendaTitulo"), fuente: t("leyendaFuente") });
   const prize = app.frozen?.prize ?? "";
   // El cartel final de los juegos dice «¡El orden quedó listo!» cuando el resultado es un orden de
   // turnos (`cWin` de `i18n.ts` lee esta marca).
-  setResultadoDeTurnos(isTurnOrder(names.length, winners.length, prize));
+  setResultadoDeTurnos(esOrdenDeTurnos(app.frozen, names.length, winners.length));
   // Con el resultado puesto, el selector dice que sirve para verlo de nuevo con otro juego.
   pintarNotaDelJuego();
   // Este premio ya salió: en el próximo sorteo queda marcado entre las opciones.
@@ -3103,7 +3130,8 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // de campaña que quedó sin sello (sin número de sorteo) tampoco lo ofrece.
   const deCampana = sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? "");
   // Tampoco mientras quedan lugares sin mostrar: pediría otro sello y quien ya ganó uno de esos lugares desaparecería.
-  const reemplazo = !deCampana && !quedanSinMostrar() && contarPersonas(sinLasPersonasQueSalieron(names, winners, porPersona), porPersona).personas >= 2;
+  // En una tanda de un evento de la v3 tampoco: ahí el premio pasa a un suplente que ya salió, y no a otro sorteo con otro sello.
+  const reemplazo = !deCampana && !tanda && !quedanSinMostrar() && contarPersonas(sinLasPersonasQueSalieron(names, winners, porPersona), porPersona).personas >= 2;
   // Hasta seis, una tarjeta cada uno; con más, el primero en tarjeta y los demás en una lista (`resultado-ganadores.ts`).
   // Los equipos con cupón se ven por el nombre de su equipo, con la cuenta al lado (`equipos/etiquetas.ts`).
   // A las tarjetas va la lectura por persona, la de la cuenta (`seCuentaPorPersona`): no es la misma variable
@@ -3121,7 +3149,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   const recienVisto = app.drawn?.revelados === undefined ? null : lugarRecienVisto(winners.length, Math.max(1, app.drawn.revelados), prize);
   if (amigo) pintarAmigo(names, winners);
   else {
-    $("winner-cards").innerHTML = htmlDeGanadores({ names: names.map(etiquetaConCuenta), winners, ...(vistos ? { visibles: vistos } : {}), prize, reemplazo, avatar, porPersona: seCuentaPorPersona(names, modesVisible()), stand: enStand() });
+    $("winner-cards").innerHTML = htmlDeGanadores({ names: names.map(etiquetaConCuenta), winners, ...(vistos ? { visibles: vistos } : {}), prize, reemplazo, avatar, porPersona: seCuentaPorPersona(names, modesVisible()), stand: enStand(), ...(tanda ? { deUnEvento: true } : {}) });
     // El lugar que la sala acaba de ver («Lugar 2 de 5») y, con un premio por lugar (#101), el de ese
     // lugar (`premioDelLugar`). Sin lugares la línea no dice premio. Con un solo lugar no se muestra.
     pintarLugarActual();
@@ -3141,15 +3169,16 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   }
   const proof = $("proof");
   // En un Amigo secreto la línea técnica no nombra a los ganadores: `winners=[…]` es el orden, y el orden es el reparto.
+  // En una tanda de un evento de la v3 dice cuál es: los puestos de la pantalla son entre quienes pueden salir, no líneas selladas.
   proof.textContent =
-    `Draw: quicknet round=${beacon.round}, ${t("proofOk")} ✓, randomness=${beacon.randomness.slice(0, 24)}…, list_hash=${listHash.slice(0, 24)}…, count=${names.length}${amigo ? "" : `, winners=[${winners.join(",")}]`}`;
+    `Draw: quicknet round=${beacon.round}, ${t("proofOk")} ✓, randomness=${beacon.randomness.slice(0, 24)}…, list_hash=${listHash.slice(0, 24)}…, ${tanda ? `event=${tanda.evento.slice(0, 24)}…, batch=${tanda.tanda}` : `count=${names.length}${amigo ? "" : `, winners=[${winners.join(",")}]`}`}`;
   // El enlace del sorteo grabado. Si todavía se está grabando, lo agrega la grabación al terminar (`alGuardar`).
   const drawTx = app.drawn?.drawTx;
   if (drawTx) enlaceDelSorteo(proof, drawTx, ", ");
   ponerVerRegistro(drawTx ?? null);
   // El QR para ver el show en el celular, de un sorteo sellado (pantalla.ts). En un Amigo secreto mostraría el reparto.
   const enVivo = document.getElementById("btn-ver-en-vivo");
-  if (enVivo) enVivo.hidden = amigo || sinGrabar() || app.frozen?.raffleId === undefined;
+  if (enVivo) enVivo.hidden = amigo || sinGrabar() || numeroEnLaV2(app.frozen) === undefined;
   const url = roundUrl(beacon.round);
   const dl = $<HTMLAnchorElement>("drand-link");
   dl.href = url;
@@ -3268,7 +3297,7 @@ export function verDeNuevo(juego?: Game): void {
   if (juego) {
     juegoParaVerDeNuevo(juego);
     // Lo que va con el juego (su historia y su leyenda) pasa a ser el del juego que se ve.
-    renderLore(drawn.beacon);
+    void renderLore(drawn.beacon);
     pintarLeyenda($("leyenda-box"), app.game, getLang(), { titulo: t("leyendaTitulo"), fuente: t("leyendaFuente") });
   }
   const btn = document.getElementById("btn-replay") as HTMLButtonElement | null;
@@ -3292,7 +3321,7 @@ export function verDeNuevo(juego?: Game): void {
   // un giro por cada uno. Sin la progresión de a uno, todos, como siempre. Si es un orden lo dice la cantidad entera.
   // Con premios iguales los vistos son los primeros lugares, y cada juego los numera bien por su posición.
   const vistos = lugaresVistos(drawn.winners.length, drawn.revelados, frozen.prize).map((k) => drawn.winners[k] as number);
-  playGame(frozen.names, vistos, drawn.beacon, terminar, isTurnOrder(frozen.names.length, drawn.winners.length, frozen.prize));
+  playGame(frozen.names, vistos, drawn.beacon, terminar, esOrdenDeTurnos(frozen, frozen.names.length, drawn.winners.length));
 }
 
 /**
@@ -3418,9 +3447,9 @@ export function showDelEspectador(grabado: Promise<void> | null): ShowDelEspecta
   const personas = frozen.names.length;
   const premios = drawn.winners.length;
   // El cartel final dice «¡El orden quedó listo!» cuando es un orden de turnos, como en la sala, y la tarjeta también.
-  const orden = isTurnOrder(personas, premios, frozen.prize);
+  const orden = esOrdenDeTurnos(frozen, personas, premios);
   // En un Amigo secreto no hay juego ni tarjeta: mostrarían el orden, y el orden es el reparto (issue #99, S4 y S5).
-  const amigo = isSecretSanta(personas, premios, frozen.prize);
+  const amigo = esAmigoSecreto(frozen, personas, premios);
   setResultadoDeTurnos(orden);
   let tarjeta: Previa | null = null;
   let seFue = false;
@@ -3466,7 +3495,7 @@ export function elegirOtroJuegoParaVer(): void {
 alElegirDespuesDelResultado((g) => verDeNuevo(g));
 
 /** El sorteo que se ve es un orden de turnos: ganan tantas personas como hay en la lista y el nombre empieza con «Turnos». */
-const esDeTurnos = (): boolean => !!app.frozen && !!app.drawn && isTurnOrder(app.frozen.names.length, app.drawn.winners.length, app.frozen.prize);
+const esDeTurnos = (): boolean => !!app.frozen && !!app.drawn && esOrdenDeTurnos(app.frozen, app.frozen.names.length, app.drawn.winners.length);
 
 /**
  * Quiénes quedan en la lista sellada si se sacan, enteras, a las personas que ya salieron: con todas sus
@@ -3599,6 +3628,9 @@ export function premioDelLugar(lugar: number): string {
   return premioDeLugarEn(app.frozen?.prize ?? "", lugar) ?? "";
 }
 
+/** Lo que hace solo una tanda de un evento de la v3 (issue 763). Un sorteo de la v2 no lo baja. */
+const deLaTandaDeUnEvento = (): Promise<typeof import("./tanda-en-pantalla")> => import("./tanda-en-pantalla");
+
 /**
  * El premio que se pone para sortear de nuevo los lugares de quien no está. Sin lugares, el sellado entero, como
  * siempre. Con un premio por lugar, el de su lugar, o los de sus lugares armados de nuevo desde el 1.er premio si salió
@@ -3718,7 +3750,10 @@ function showAgain(): HTMLButtonElement {
   sin.style.display = amigo ? "none" : alcanza || pendiente ? "" : "none";
   // Mientras quedan lugares por mostrar, Compartir no está (issue #630): el mensaje y la foto nombrarían a quienes la sala
   // todavía no vio, empezando por el premio mayor. Vuelve con el último lugar a la vista, como acción principal.
-  comprobante.style.display = amigo || pendiente ? "none" : "";
+  // Una tanda de un evento de la v3 todavía no tiene recibo (issue 763): el mensaje y la foto invitan a comprobar el resultado en un
+  // enlace que no hay, así que no se ofrece compartir. Otro premio queda como siempre: su color dice que faltan lugares por mostrar.
+  const sinRecibo = esDeUnEvento(app.frozen);
+  comprobante.style.display = amigo || pendiente || sinRecibo ? "none" : "";
   // Con lugares por mostrar el botón no promete el cuadro de personas: sin contador, que todavía no se sella.
   sin.textContent = amigo || !pendiente ? t("againSin") : premioDelLugar(pendiente.lugar) ? L.againSiguienteDe(premioDelLugar(pendiente.lugar)) : L.againLugarBoton;
   // Otro premio es otro sorteo, y lo dice la ayuda del botón. Con lugares por mostrar es el mismo, y no lleva ayuda.
@@ -3726,7 +3761,7 @@ function showAgain(): HTMLButtonElement {
   else sin.dataset.iTitle = "againSinTip";
   sin.title = pendiente ? "" : t("againSinTip");
   // Las dos clases se ponen siempre, en los dos sentidos: la misma pestaña sigue con otro sorteo.
-  comprobante.className = pendiente || amigo ? "ghost" : "primary";
+  comprobante.className = pendiente || amigo || sinRecibo ? "ghost" : "primary";
   sin.className = pendiente ? "primary" : "ghost";
   const otra = $<HTMLButtonElement>("btn-again-nueva");
   otra.className = "ghost";
@@ -3818,8 +3853,10 @@ function showAgain(): HTMLButtonElement {
   // con lugares sellados que la sala todavía no vio: cambiar de modo recarga la página y los pierde. Es secundario, y el
   // toque pide confirmar en la misma fila (`pasar-a-oficial.ts`).
   ofrecerPasarAOficial(hayModoOficial && network.name === "testnet" && !sinGrabar() && !amigo && !pendiente);
-  mandarSoloAlFinal(!!pendiente, amigo);
+  mandarSoloAlFinal(!!pendiente || sinRecibo, amigo);
   actualizarPaso();
+  // Sin compartir, el foco va a Mostrar en grande y no a Otro premio, que empieza otro sorteo: un Enter de más no puede soltar este.
+  if (sinRecibo && !pendiente) return $<HTMLButtonElement>("btn-grande");
   return principal;
 }
 
@@ -4390,6 +4427,12 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   const f = app.frozen;
   const d = app.drawn;
   if (!f || !d) return "";
+  if (esDeUnEvento(f)) {
+    // Una tanda de un evento de la v3 todavía no tiene recibo: no queda ningún enlace, y Mis sorteos no la anota.
+    proofLink = cortoLink = "";
+    (await deLaTandaDeUnEvento()).esconderElComprobante();
+    return "";
+  }
   // Se siguió sin sello y el sello no llegó a entrar: el comprobante lo lleva marcado, para que el
   // mensaje, la foto, el enlace del evento y la página de verificación lo digan (protocolo §8).
   const sinSello = !!f.sinSello && f.raffleId === undefined;
@@ -4615,7 +4658,8 @@ function decirDeCompartir(clave: "" | "espCompartirFallo"): void {
 export function shareProof(): void {
   // Una ronda de ejemplo no tiene comprobante que compartir: su número no es público. Uno en duda, hasta revisarlo, tampoco.
   // En un Amigo secreto tampoco: la foto y el mensaje llevan el reparto entero (issue #99, S5).
-  if (enStand() || enDuda() || esDeAmigo()) return;
+  // Una tanda de un evento de la v3, hasta que tenga su recibo, tampoco.
+  if (enStand() || enDuda() || esDeAmigo() || esDeUnEvento(app.frozen)) return;
   const f = app.frozen;
   const d = app.drawn;
   if (!f || !d) return;
@@ -4692,11 +4736,15 @@ function setNotifyLinks(names: string[], winners: number[], url: string): void {
 /** Rehace la verificación de la firma y la selección desde cero (protocolo §7). */
 export async function reverify(): Promise<void> {
   if (!app.frozen || !app.drawn) return;
-  const { names, listHash } = app.frozen;
+  const sello = app.frozen;
+  const { names, listHash } = sello;
   const { beacon, winners } = app.drawn;
   const sigOk = await verifyRoundAsync(beacon.round, beacon.signature);
   const seedOk = bytesToHex(randomnessOf(beacon.signature)) === beacon.randomness;
-  const again = select(hexToBytes(beacon.randomness), hexToBytes(listHash), names.length, winners.length);
+  // Una tanda de un evento de la v3 se rehace con su propia cuenta.
+  const again = esDeUnEvento(sello)
+    ? (await deLaTandaDeUnEvento()).resultadoDeLaTanda(sello, beacon, premioDelReemplazo).winners
+    : select(hexToBytes(beacon.randomness), hexToBytes(listHash), names.length, winners.length);
   const ok = sigOk && seedOk && JSON.stringify(again) === JSON.stringify(winners);
   const out = $("reverify-out");
   out.style.display = "block";
@@ -4705,14 +4753,14 @@ export async function reverify(): Promise<void> {
 
 /** "Copiar el mensaje": el mismo texto que "Compartir el resultado", siempre al portapapeles. */
 export async function copySummary(btn: HTMLButtonElement): Promise<void> {
-  if (enDuda()) return;
+  if (enDuda() || esDeUnEvento(app.frozen)) return;
   const texto = mensajeDelSorteo();
   if (texto && (await copiarMensaje(btn, texto, "copied", 1600))) contarCompartido("copy");
 }
 
 /** La referencia pública del sorteo de la pantalla, si se ancló: va al contador al compartir. */
 function refDelSorteo(): ReturnType<typeof refDe> {
-  const id = app.frozen?.raffleId;
+  const id = numeroEnLaV2(app.frozen);
   return id === undefined ? undefined : refDe({ net: network.name, contract: network.contractId ?? "", id });
 }
 

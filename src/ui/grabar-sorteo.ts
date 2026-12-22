@@ -7,6 +7,7 @@ import { fichaDelIntento, pudoQuedarEnElAire, type FichaDelIntento } from "./mar
 // Estático, como en los demás que lo leen: detrás del literal de la bandera el armado lo borra. Bajado con `import()`, quedaba como un
 // trozo propio también sin la bandera, y la herramienta lo precargaba.
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
+import { ElSorteoEsDeUnEvento } from "../sorteo-clave";
 
 /**
  * Grabar el sorteo en la cadena, aparte del show.
@@ -354,8 +355,10 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     yaEsta: () => readDraw(p.raffleId),
     // Si ya se sabe que es de la llave (lo dijo la cadena, o el portero), este camino termina acá: otro intento le pediría a la cuenta
     // del proveedor una firma que no sirve. Lo graba el servicio, más abajo.
+    // Y lo que se quiso grabar es la tanda de un evento de la v3: otro intento da lo mismo.
     reintentable: (e) =>
       !(e instanceof SeFrenoPorOtroSorteo) &&
+      !(e instanceof ElSorteoEsDeUnEvento) &&
       !((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && quienSello === "la-llave") &&
       ((esperandoAlServicio !== null && e === esperandoAlServicio) || sorteoReintentable(e)),
     alReintentar: p.alReintentar ?? (() => undefined),

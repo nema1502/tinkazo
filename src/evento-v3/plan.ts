@@ -17,7 +17,6 @@ import {
   etiquetaDelPremio,
   faltaAnotar,
   ganaron,
-  quienesFaltaron,
   quienesYaSalieron,
   resultadoDe,
   retiradas,
@@ -43,7 +42,7 @@ export const PLAZO_DEL_EVENTO_S = 12 * 3600;
 /** Los días que el evento vive en la red después de su último número. */
 export const DIAS_DE_VIDA = 7;
 
-/** Por qué se retira una línea: se borró del cuadro, esa persona ya ganó con otra de sus líneas, o salió y no estaba. */
+/** Por qué se retira una línea: se borró del cuadro, esa persona ya ganó con otra de sus líneas, o salió con otra y no estaba. */
 export type MotivoDelRetiro = "se-borro" | "gano-con-otra" | "no-estaba";
 
 export interface RetiroPlaneado {
@@ -196,8 +195,6 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
   // La lista: quien ya salió no se suma con otra línea, y las que le quedan se retiran.
   const gano = new Set(ganaron(e));
   const yaSalieron = quienesYaSalieron(e);
-  // En otra vuelta con todos vuelven quienes ya salieron, también quien no estaba (§7.1), pero no por el mismo premio.
-  const faltaron = conTodos ? quienesFaltaron(e, premios) : new Set<string>();
   const suman = e.llegadas.filter((n) => !yaSalieron.has(personaDe(n)));
   const nombres = [...e.lista.map((l) => l.nombre), ...suman];
   const seRetiraron = new Set(retiradas(e));
@@ -205,7 +202,8 @@ export function planDeLaTanda(e: EventoV3, pide: PedidoDeTanda): Planeada {
   const retiran = nombres.flatMap((nombre, linea): RetiroPlaneado[] => {
     if (seRetiraron.has(linea)) return [];
     const porQue = yaSalieron.get(personaDe(nombre));
-    if (faltaron.has(personaDe(nombre))) return [{ linea, nombre, motivo: "no-estaba" }];
+    // La línea que salió no se retira, tampoco si esa persona no estaba: en otra vuelta con todos vuelve a entrar (§7.1), y un retiro
+    // la dejaría afuera para siempre. Si le toca de nuevo y sigue sin estar, se toca No está otra vez.
     if (!gano.has(linea) && porQue !== undefined) return [{ linea, nombre, motivo: porQue === "gano" ? "gano-con-otra" : porQue }];
     // Retirar a quien ya ganó solo cambia algo si puede haber otra vuelta con todos.
     return seBorraron.has(linea) && (!gano.has(linea) || e.otraVuelta) ? [{ linea, nombre, motivo: "se-borro" }] : [];
