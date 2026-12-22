@@ -1597,7 +1597,8 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     const m = mundo();
     m.deps.entrar = vi.fn();
     m.deps.pasarAPrueba = async () => true;
-    m.deps.cuentaDeLaSesion = () => `tk:${"a".repeat(64)}`;
+    // Con la sesión propia, en producción la sesión no da ninguna cuenta de Stellar: es null, no una dirección.
+    m.deps.cuentaDeLaSesion = () => null;
     m.deps.cuentaDeGoogle = () => true;
     const p = crearPanelDeEquipos(m.deps);
     document.body.append(p.raiz);
@@ -1637,29 +1638,49 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
   });
 
   it("con la sesión propia en Oficial, Dar cupones espera y dice antes qué hacer, con sus dos salidas a la vista", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const { mirarLaSesionCon } = await import("./sesion-sin-billetera");
     h.red = "mainnet";
-    const m = mundo();
-    const entrar = vi.fn();
-    m.deps.entrar = entrar;
-    m.deps.pasarAPrueba = async () => true;
-    m.deps.cuentaDeLaSesion = () => `tk:${"a".repeat(64)}`;
-    m.deps.cuentaDeGoogle = () => true;
-    const aprobar = vi.spyOn(m.deps, "aprobar");
-    const p = crearPanelDeEquipos(m.deps);
-    document.body.append(p.raiz);
-    p.raiz.hidden = false;
-    $q<HTMLInputElement>(p, "#eq-cuenta").value = EVENTO;
-    $q<HTMLInputElement>(p, "#eq-evento").value = EVENTO_POR_DEFECTO;
-    $q<HTMLButtonElement>(p, "#eq-abrir").click();
-    await vi.waitFor(() => expect($q(p, "#eq-sala").hidden).toBe(false));
-    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
-    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
-    expect($q<HTMLButtonElement>(p, "#eq-dar").disabled).toBe(true);
-    expect(aLaVista($q(p, "#eq-billetera"))).toBe(true);
-    expect(aLaVista($q(p, "#eq-prueba"))).toBe(true);
-    await p.darCupones();
-    expect(aprobar).not.toHaveBeenCalled();
-    expect(entrar).not.toHaveBeenCalled();
+    try {
+      // La sesión propia como la ve la pantalla de verdad: sin billetera, y con la cuenta de Google que sale del cableado real.
+      mirarLaSesionCon(() => ({ label: "Tinkazo", address: `tk:${"a".repeat(64)}` }), () => null);
+      const m = mundo();
+      const entrar = vi.fn();
+      m.deps.entrar = entrar;
+      m.deps.pasarAPrueba = async () => true;
+      const reales = depsReales();
+      // Sin billetera la sesión no da ninguna cuenta de Stellar: es null, no una dirección. La del evento se escribe a mano abajo.
+      m.deps.cuentaDeLaSesion = reales.cuentaDeLaSesion;
+      m.deps.cuentaDeGoogle = reales.cuentaDeGoogle;
+      expect(m.deps.cuentaDeLaSesion()).toBeNull();
+      const aprobar = vi.spyOn(m.deps, "aprobar");
+      // Con los cupones por cuenta, para que el equipo aceptado esté listo y Dar cupones llegaría a mandarlos si nada lo frenara.
+      const p = await abrirRegistro(m, "cupon");
+      await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+      await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
+      const dar = $q<HTMLButtonElement>(p, "#eq-dar");
+      expect(dar.disabled).toBe(true);
+      const billetera = $q<HTMLButtonElement>(p, "#eq-billetera");
+      expect(aLaVista(billetera)).toBe(true);
+      expect(aLaVista($q(p, "#eq-prueba"))).toBe(true);
+      // El toque en el botón apagado no hace nada: ni manda, ni abre otra ventana. Lo que frena es el botón: darCupones() llamado
+      // a mano llegaría a aprobar, y ahí la respuesta de la sesión propia es con-google (la prueba de la cuenta de otra, más arriba).
+      dar.click();
+      await espera(0);
+      expect(aprobar).not.toHaveBeenCalled();
+      expect(entrar).not.toHaveBeenCalled();
+      // Las dos salidas llevan a las billeteras, con el botón que se tocó para que el foco vuelva a él.
+      billetera.click();
+      expect(entrar).toHaveBeenLastCalledWith(billetera, true);
+      const conLaDelEvento = $q<HTMLButtonElement>(p, "#eq-entrar");
+      conLaDelEvento.click();
+      expect(entrar).toHaveBeenLastCalledWith(conLaDelEvento, true);
+      expect(entrar).toHaveBeenCalledTimes(2);
+      p.detener();
+    } finally {
+      mirarLaSesionCon(() => null, () => null);
+      vi.unstubAllEnvs();
+    }
   });
 
   it("la sesión propia cuenta como cuenta de Google en depsReales: no es una billetera y en Oficial no da cupones", async () => {
@@ -2249,16 +2270,27 @@ describe("el aviso de cupones de otro registro con el mismo nombre (issue 683)",
     p.detener();
   });
 
-  it("el aviso no ofrece cerrar el registro: con equipos adentro, nada se borra de un toque", async () => {
+  it("guardia de regresión: el aviso no ofrece cerrar el registro, y Seguir con este registro no toca la sala, sus equipos ni lo guardado", async () => {
     const m = mundo();
     m.pagos.push(pago(1, cuenta(), EVENTO, NOTA));
     const p = await abrirCupon(m, "Feria del libro");
+    await equipoLlega(m, 1, cuenta(), "Uno", "aceptado");
+    await vi.waitFor(() => expect(filas(p)).toHaveLength(1));
     const cerrar = vi.spyOn(m.deps, "cerrarSala");
     const botones = [...$q(p, "#eq-antes-caja").querySelectorAll("button")];
     expect(botones.map((b) => b.id)).toEqual(["eq-antes-ok"]);
+    const antes = JSON.parse(m.deps.almacen.getItem("tinkazo.equipos.sala") ?? "{}") as Record<string, unknown>;
+    expect(antes.antes).toBe("a-la-vista");
+    const nombres = filas(p).map((f) => f.textContent);
     botones[0]?.click();
     expect(cerrar).not.toHaveBeenCalled();
     expect($q(p, "#eq-sala").hidden).toBe(false);
+    // Los equipos siguen en la lista, y lo guardado es lo mismo salvo la marca del aviso, que ya se confirmó.
+    expect(filas(p).map((f) => f.textContent)).toEqual(nombres);
+    const despues = JSON.parse(m.deps.almacen.getItem("tinkazo.equipos.sala") ?? "{}") as Record<string, unknown>;
+    expect(despues).toEqual({ ...antes, antes: undefined });
+    expect(despues.sala).toEqual(antes.sala);
+    expect(despues.config).toEqual(antes.config);
     const { TEXTOS_EQUIPOS } = await import("../equipos/textos");
     expect(TEXTOS_EQUIPOS.es.eqCuponesDeAntesOtro).toBeUndefined();
     expect(TEXTOS_EQUIPOS.en.eqCuponesDeAntesOtro).toBeUndefined();
