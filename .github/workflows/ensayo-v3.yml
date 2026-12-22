@@ -1,0 +1,74 @@
+# El ensayo del contrato v3 en una red de Stellar propia (issue 730): los mismos programas que la red de prueba, con el protocolo 30 y sus
+# límites, en un contenedor que nace y muere en cada corrida. Sube el archivo firmado del release con el guion de verdad y corre las noches
+# enteras, lo que sale mal y las comprobaciones que piden una red. Cómo se lee y qué no prueba: docs/deployments.md, El ensayo en una red
+# propia.
+#
+# No habla con la red de prueba ni con la principal. Afuera solo pide los números de drand, los archivos del release y su firma de GitHub.
+# No usa ningún secreto: el token es el de lectura que GitHub le da a cada corrida, y hace falta para comprobar esa firma.
+#
+# Corre a mano y en los pedidos que tocan el contrato, su referencia, el guion del despliegue o el ensayo. No es obligatorio para unir: usa
+# drand de verdad, y un corte suyo no quiere decir que el pedido esté mal.
+#
+# Las acciones van fijadas por el SHA completo de su commit, los mismos de ci.yml. La imagen de la red, por su huella (red.mjs).
+name: Ensayo del contrato v3
+
+on:
+  pull_request:
+    paths:
+      - "contracts/raffle-v3/**"
+      - "src/protocol/v3/**"
+      - "src/stellar/v3/**"
+      - "scripts/deploy-v3.mjs"
+      - "scripts/rehacer-v3.mjs"
+      - "scripts/lib/despliegue-v3.mjs"
+      - "scripts/lib/huella-v3.mjs"
+      - "scripts/lib/correr-orden.mjs"
+      - "scripts/ensayo-v3.mjs"
+      - "scripts/lib/ensayo-v3/**"
+      - ".github/workflows/ensayo-v3.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  attestations: read
+
+concurrency:
+  group: ensayo-v3-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ensayo:
+    name: Ensayo del v3, ${{ matrix.parte }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [hoy, archivos, durable, al-reves]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: stellar/stellar-cli@91ab0ef30cfe5c01264433970f496d54fac70b7a # v30.1.0
+        with:
+          version: v30.1.0
+      - name: El ensayo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTE: ${{ matrix.parte }}
+        run: node scripts/ensayo-v3.mjs "$PARTE" --salida ensayo-v3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ensayo-v3-${{ matrix.parte }}
+          path: ensayo-v3
+          if-no-files-found: warn
+          retention-days: 30

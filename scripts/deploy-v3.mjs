@@ -4,7 +4,7 @@
  *
  * Uso:
  *   node scripts/deploy-v3.mjs <testnet|mainnet> [identidad] --wasm archivo.wasm --first-room N
- *        [--sha256 huella] [--id C...] [--ensayo]
+ *        [--sha256 huella] [--id C...] [--ensayo] [--red-propia http://localhost:8000]
  *
  *   identidad     el nombre de la identidad de stellar-cli. En la red de prueba, por defecto tinkazo-deployer. En la
  *                 principal es obligatoria y no puede ser esa.
@@ -16,6 +16,8 @@
  *   --sha256      la huella del .wasm del release. En la red principal es obligatoria.
  *   --id          no despliega: retoma ese contrato, que ya existe, desde las comprobaciones.
  *   --ensayo      comprueba todo, muestra la pantalla y para ahí. No manda ni escribe nada.
+ *   --red-propia  solo para ensayar, y solo con testnet: la raíz de una red armada en esta misma máquina (scripts/ensayo-v3.mjs).
+ *                 Se corre en una copia del repositorio con la lista preparada para esa red. Con otra dirección no sigue.
  *
  * Primero comprueba todo y lo muestra: qué se sube, con qué cuenta, cuánto cuesta ahora y cuánto saldo queda. Si algo está
  * en rojo no manda nada. Después sube el código, crea el contrato, comprueba en la red su código y su primera sala, llama a
