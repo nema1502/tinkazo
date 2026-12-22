@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { errorKey, esNoDelPortero, esNoQueBloquea } from "./errores";
-import { ErrorPortero, TOPE_CUPO_MS, TOPE_CUPO_TRAS_CAIDA_MS, crearPollar, crearPortero, elegirPatrocinador, errorDeRespuesta, esErrorDelPortero, estadoDelPatrocinio, fechaDelCupo, fechaOCercana, leerCupo, olvidarElEstado, olvidarLaCaida, textoDelCupo, ultimoEstado, urlDelPortero } from "./patrocinador";
+import { ErrorPortero, TOPE_CUPO_MS, TOPE_CUPO_TRAS_CAIDA_MS, crearPollar, crearPortero, elegirPatrocinador, errorDeRespuesta, esErrorDelPortero, estadoDelPatrocinio, fechaDelCupo, fechaOCercana, leerCupo, olvidarElEstado, olvidarLaCaida, textoDelCupo, ultimoEstado, ultimoQueRigio, urlDelPortero } from "./patrocinador";
 
 const URL = "http://127.0.0.1:8794";
 const CUENTA = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -109,6 +109,22 @@ describe("estadoDelPatrocinio", () => {
     expect(ultimoEstado(CUENTA, { maxEdadMs: 90_000, ahora: () => ahora })).toBeNull();
     // Sin edad máxima, lo de siempre: lo último que se supo, para la línea de lo que queda.
     expect(ultimoEstado(CUENTA)?.rige).toBe("portero");
+  });
+  it("quién regía se sigue sabiendo después de olvidar el cupo (un sello lo gasta) y de una pregunta sin respuesta (#576)", async () => {
+    let f: () => Promise<Response> = async () => responder(200, cupo());
+    const o = { url: URL, fetch: (() => f()) as unknown as typeof fetch, forzar: true };
+    await estadoDelPatrocinio(CUENTA, o);
+    olvidarElEstado();
+    expect(ultimoEstado(CUENTA)).toBeNull();
+    expect(ultimoQueRigio(CUENTA)).toEqual({ rige: "portero" });
+    f = async () => Promise.reject(new TypeError("Failed to fetch"));
+    await estadoDelPatrocinio(CUENTA, o);
+    expect(ultimoQueRigio(CUENTA)).toEqual({ rige: "portero" });
+    // De otra cuenta no se sabe nada, y si cambió quién rige, vale lo nuevo.
+    expect(ultimoQueRigio("GOTRA")).toBeNull();
+    f = async () => responder(200, { rige: "pollar", prendido: false, motivo: "pollar" });
+    await estadoDelPatrocinio(CUENTA, o);
+    expect(ultimoQueRigio(CUENTA)).toEqual({ rige: "pollar" });
   });
   it("si contesta algo que no es JSON, cerrado", async () => {
     const f = async () => new Response("<html>1102</html>", { status: 503 });

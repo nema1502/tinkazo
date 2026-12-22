@@ -220,6 +220,9 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
     }
     case "sin-saldo": {
       if (testnetConGrifo) return { ...base, principal: "cargar-saldo", secundarias: ["seguir-sin-sello"] };
+      // La cuenta paga por sí misma y la revisión ya vio que no alcanza para sellar y guardar el sorteo, contada su reserva: no se
+      // le ofrece sellar igual, que dejaría un sorteo sin guardar o una operación que la red rechaza.
+      if (d.pagador === "propio") return { ...base, ...(c.red === "mainnet" ? { frase: "redSinSaldoOficial" } : {}), principal: "seguir-sin-sello" };
       if (puedePagar) return { ...base, principal: "sellar-con-mi-cuenta", secundarias: ["seguir-sin-sello"] };
       // Se quedó sin con qué pagar quien paga la comisión por la persona (Pollar) y ella no tiene cómo pagar: no es su
       // cuenta, y decirle "tu cuenta no tiene saldo" la manda a cargar XLM a una cuenta que nunca los necesitó. Se puede
@@ -261,7 +264,7 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
  * Las frases rojas que ya dicen que hoy no se puede sellar: con "Hoy no se puede sellar:" delante quedaban
  * repetidas ("Hoy no se puede sellar: Hoy sellar cuesta más…", "…: Tu cuenta no tiene saldo para sellar.").
  */
-const FRASES_QUE_BASTAN = new Set(["redCostoAlto", "redSinSaldo", "redSinSaldoPatrocinio", "errAnchor.porteroFondo", "errAnchor.porteroCupoSellos", "errAnchor.porteroCupoSorteos", "errAnchor.porteroAjena", "errAnchor.porteroAjenaPropia", "errAnchor.porteroSinAlta"]);
+const FRASES_QUE_BASTAN = new Set(["redCostoAlto", "redSinSaldo", "redSinSaldoOficial", "redSinSaldoPatrocinio", "errAnchor.porteroFondo", "errAnchor.porteroCupoSellos", "errAnchor.porteroCupoSorteos", "errAnchor.porteroAjena", "errAnchor.porteroAjenaPropia", "errAnchor.porteroSinAlta"]);
 
 /** Lo que dice el botón "¿La red está bien?": la clave, la frase del caso si es rojo y la segunda frase si la hay. */
 export function respuestaDelBoton(d: Diagnostico, p: Panel): { clave: string; motivo?: string; aparte?: string; nivel: Nivel } {

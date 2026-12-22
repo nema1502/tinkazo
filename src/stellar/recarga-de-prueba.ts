@@ -1,5 +1,6 @@
 import { Account, Asset, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { senalConPlazo } from "../senal-con-plazo";
+import { ahoraEnLaRed } from "./hora-de-la-red";
 
 /**
  * Cargar saldo de prueba a una cuenta que ya existe en la red de prueba.
@@ -32,6 +33,8 @@ export interface OpcionesDeRecarga {
   dormir?: (ms: number) => Promise<void>;
   /** Cuántas veces se pregunta por la cuenta puente antes de rendirse (6). */
   intentos?: number;
+  /** La hora en segundos, si Horizon no dice cuándo se creó la puente: la de la red si ya se midió, y si no la del aparato. */
+  ahoraS?: () => number;
   /** El par de llaves de la puente (las pruebas); si no, uno nuevo al azar. */
   par?: Keypair;
 }
@@ -84,11 +87,12 @@ export async function recargarCuentaExistente(destino: string, o: OpcionesDeReca
   // 3. El pago de la puente a la cuenta, firmado con la llave de la puente. Horizon contesta cuando ya entró. Con un 504,
   // o sin respuesta a tiempo, el pago no entró todavía pero sigue en camino: no se lo da por perdido, y quien llama
   // espera a ver el saldo (`esperarSaldo` en `saldo-de-prueba.ts`, la espera de `conFondos` en `anchor.ts`).
-  // El vencimiento sale de la hora de la red. Si no se supo, el pago no vence: es un pago de la red de prueba con una llave
-  // de un solo uso, y un reloj del aparato atrasado lo haría nacer vencido.
+  // El vencimiento sale de la hora de la red que dio Horizon. Si no la dio, de la que ya midió la revisión de la red, o de la
+  // del aparato. Siempre vence: un pago que pudiera entrar en cualquier momento llegaría después de que la página lo dio por
+  // perdido y mandó otro. Con un reloj muy atrasado nace vencido, la red dice que no y se avisa que no se pudo.
   const tx = new TransactionBuilder(new Account(puente, secuencia), { fee: COMISION_DEL_PAGO, networkPassphrase: o.passphrase })
     .addOperation(Operation.payment({ destination: destino, asset: Asset.native(), amount: MONTO_DE_RECARGA_XLM }))
-    .setTimebounds(0, horaDeLaRed === null ? 0 : horaDeLaRed + VIDA_DEL_PAGO_S)
+    .setTimebounds(0, (horaDeLaRed ?? Math.floor((o.ahoraS ?? ahoraEnLaRed)())) + VIDA_DEL_PAGO_S)
     .build();
   tx.sign(par);
   const envio = await fetchFn(`${o.horizonUrl}/transactions`, {

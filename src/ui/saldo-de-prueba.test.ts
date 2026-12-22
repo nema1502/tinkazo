@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Diagnostico } from "../stellar/chequeo-red";
-import { VIDA_DEL_PAGO_S } from "../stellar/recarga-de-prueba";
+import { MONTO_DE_RECARGA_XLM, VIDA_DEL_PAGO_S } from "../stellar/recarga-de-prueba";
 import {
   type AlmacenDeCargas,
   CARGA_EN_CAMINO_MS,
   COSTO_SUPUESTO_XLM,
+  MONTO_DE_LA_CARGA_XLM,
   PAUSA_SIN_SABER_MS,
   PAUSA_TRAS_FALLO_MS,
   RESERVA_BASE_XLM,
+  SALDO_DEL_RESCATE_XLM,
+  SALIENDO_MS,
   TOPE_DE_LA_RECARGA_MS,
   asegurarSaldo,
+  cargarEnElRescate,
   crearRecargador,
   quedoCargada,
   saldoParaSellarYGrabar,
@@ -370,9 +374,30 @@ describe("crearRecargador", () => {
     expect(await rec.cargar(CUENTA, 2, r)).toBe("en-camino");
     expect(await rec.cargar(CUENTA, 2, r)).toBe("en-camino");
     expect(r.recargar).toHaveBeenCalledTimes(1);
-    r.saldo.mockResolvedValue(1);
-    expect(await rec.cargar(CUENTA, 2, r)).toBe("en-camino");
+    // Llegó entera, y para lo de ahora (un sello carísimo) no alcanza.
+    r.saldo.mockResolvedValue(MONTO_DE_LA_CARGA_XLM);
+    expect(await rec.cargar(CUENTA, 7_000, r)).toBe("en-camino");
     expect(r.recargar).toHaveBeenCalledTimes(2);
+  });
+
+  it("una subida chica del saldo no es la carga: sigue en camino y no se manda otra", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    const r = recarga({ saldo: 0.5, llega: false });
+    expect(await rec.cargar(CUENTA, 3, r)).toBe("en-camino");
+    // Alguien le mandó 1 XLM: no alcanza, y la carga de 5.000 todavía puede llegar.
+    r.saldo.mockResolvedValue(1.5);
+    expect(await rec.mirar(CUENTA, 3, r)).toBe("en-camino");
+    expect(rec.enCamino(CUENTA)).toBe(true);
+    expect(await rec.cargar(CUENTA, 3, r)).toBe("en-camino");
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+    // Llegó de verdad.
+    r.saldo.mockResolvedValue(1.5 + MONTO_DE_LA_CARGA_XLM);
+    expect(await rec.mirar(CUENTA, 3, r)).toBe("recargada");
+    expect(rec.enCamino(CUENTA)).toBe(false);
+  });
+
+  it("lo que se cuenta como una carga entera es lo que manda la cuenta puente", () => {
+    expect(MONTO_DE_LA_CARGA_XLM).toBe(Number(MONTO_DE_RECARGA_XLM));
   });
 
   it("la carga en camino se guarda en la pestaña: al recargar la página no se manda otra", async () => {
@@ -388,6 +413,28 @@ describe("crearRecargador", () => {
     r.saldo.mockResolvedValue(10);
     expect(await otra.mirar(CUENTA, 2, r)).toBe("recargada");
     expect(crearRecargador({ ahora: () => 2_000, almacen }).enCamino(CUENTA)).toBe(false);
+  });
+
+  it("recargar la página a mitad de una carga frena la siguiente unos segundos, no los seis minutos enteros", async () => {
+    const almacen = pestana();
+    const { r } = aMano();
+    void crearRecargador({ ahora: () => 0, almacen }).pedir(CUENTA, 2, r);
+    await vi.waitFor(() => expect(r.recargar).toHaveBeenCalledTimes(1));
+    // Se recarga la página a los 20 s, con la carga todavía saliendo: pudo haber salido justo antes, así que se espera un poco.
+    let ahora = 20_000;
+    const otra = crearRecargador({ ahora: () => ahora, almacen });
+    const nueva = recarga();
+    expect(otra.enCamino(CUENTA)).toBe(true);
+    expect(otra.pedir(CUENTA, 2, nueva)).toBeNull();
+    // Recargar otra vez no estira la espera.
+    ahora = 40_000;
+    const tercera = crearRecargador({ ahora: () => ahora, almacen });
+    expect(tercera.enCamino(CUENTA)).toBe(true);
+    ahora = 20_000 + SALIENDO_MS;
+    expect(tercera.enCamino(CUENTA)).toBe(false);
+    expect(await tercera.pedir(CUENTA, 2, nueva)).toBe("recargada");
+    expect(nueva.recargar).toHaveBeenCalledTimes(1);
+    expect(SALIENDO_MS).toBeLessThanOrEqual(60_000);
   });
 
   it("un grifo que no contesta no deja colgada la espera: al tope dice que la carga sigue en camino, y mientras tanto no arranca otra", async () => {
@@ -443,6 +490,68 @@ describe("crearRecargador", () => {
     const r = recarga({ recargar: () => new Promise<void>(() => undefined) });
     expect(rec.pedir("A", 2, r)).not.toBeNull();
     expect(rec.pedir("B", 2, r)).not.toBeNull();
+  });
+});
+
+describe("cargarEnElRescate: la carga de dentro del sellado", () => {
+  const CUENTA = "G-PRUEBA";
+
+  it("carga aunque la cuenta tenga un poco: la red ya dijo que no alcanza", async () => {
+    const r = recarga({ saldo: 2 });
+    await cargarEnElRescate(CUENTA, crearRecargador({ ahora: () => 0 }), r);
+    expect(r.recargar).toHaveBeenCalledTimes(1);
+    expect(SALDO_DEL_RESCATE_XLM).toBeLessThan(MONTO_DE_LA_CARGA_XLM);
+  });
+
+  it("con la carga de antes del toque en curso, se engancha a esa y no manda otra", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    let soltar: () => void = () => undefined;
+    const antes = recarga({ recargar: () => new Promise<void>((ok) => (soltar = () => ok())) });
+    void rec.pedir(CUENTA, 3, antes);
+    await vi.waitFor(() => expect(antes.recargar).toHaveBeenCalledTimes(1));
+    const rescate = recarga();
+    const fin = cargarEnElRescate(CUENTA, rec, rescate);
+    soltar();
+    await fin;
+    expect(rescate.recargar).not.toHaveBeenCalled();
+  });
+
+  it("con una carga mandada que todavía no se ve, no manda otra y termina: quien llama espera el saldo", async () => {
+    const rec = crearRecargador({ ahora: () => 0 });
+    expect(await rec.pedir(CUENTA, 3, recarga({ llega: false }))).toBe("en-camino");
+    const rescate = recarga();
+    await cargarEnElRescate(CUENTA, rec, rescate);
+    expect(rescate.recargar).not.toHaveBeenCalled();
+  });
+
+  it("con una que pasó el tope de su espera y sigue, espera cómo termina de verdad", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const rec = crearRecargador({ ahora: () => 0 });
+      let fallar: () => void = () => undefined;
+      const antes = recarga({ recargar: () => new Promise<void>((_ok, mal) => (fallar = () => mal(new Error("friendbot-failed")))) });
+      void rec.pedir(CUENTA, 3, antes);
+      await vi.advanceTimersByTimeAsync(TOPE_DE_LA_RECARGA_MS);
+      const rescate = recarga();
+      let termino = "";
+      const fin = cargarEnElRescate(CUENTA, rec, rescate).then(
+        () => (termino = "bien"),
+        () => (termino = "mal"),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(termino).toBe("");
+      fallar();
+      await fin;
+      expect(termino).toBe("mal");
+      expect(rescate.recargar).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si el grifo dijo que no, lanza: queda el último recurso", async () => {
+    const r = recarga({ recargar: async () => Promise.reject(new Error("friendbot-failed")) });
+    await expect(cargarEnElRescate(CUENTA, crearRecargador({ ahora: () => 0 }), r)).rejects.toThrow("no-se-pudo");
   });
 });
 

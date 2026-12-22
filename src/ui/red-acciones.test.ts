@@ -164,7 +164,14 @@ describe("caso 4: sin saldo", () => {
 
   it("mainnet, la cuenta no alcanza: 'Seguir sin sello' y nada más (no hay grifo)", () => {
     const p = panelDe(diag("sin-saldo", "rojo", { red: "mainnet", pagador: "propio", saldoXlm: 0.01, costoXlm: 0.09 }), ctx({ red: "mainnet", grifo: false, saldoXlm: 0.01, costoXlm: 0.09 }));
-    expect(p).toMatchObject({ principal: "seguir-sin-sello", secundarias: [] });
+    expect(p).toMatchObject({ frase: "redSinSaldoOficial", principal: "seguir-sin-sello", secundarias: [] });
+  });
+
+  it("mainnet, la cuenta que paga por sí misma tiene el doble del costo pero no la reserva: dice qué falta y no ofrece sellar igual", () => {
+    const d = diag("sin-saldo", "rojo", { red: "mainnet", pagador: "propio", saldoXlm: 1.2, costoXlm: 0.2 });
+    const p = panelDe(d, ctx({ red: "mainnet", grifo: false, saldoXlm: 1.2, costoXlm: 0.2 }));
+    expect(p).toMatchObject({ frase: "redSinSaldoOficial", principal: "seguir-sin-sello", secundarias: [], bloquea: true });
+    expect(respuestaDelBoton(d, p)).toEqual({ clave: "redSinSaldoOficial", nivel: "rojo" });
   });
 
   it("mainnet, el patrocinador no tiene saldo pero la cuenta sí: 'Sellar pagando con mi cuenta' primero", () => {
@@ -233,7 +240,7 @@ describe("la respuesta del botón '¿La red está bien?'", () => {
 });
 
 describe("los textos: es y en, sin tecnicismos", () => {
-  const claves = new Set<string>(["redAmarilla", "redVerde", "redRoja", "redSaturada", "redSinSaldo", "redSinRpc", "redSinRpcFin", "redCostoAlto", "redCostoMedio", "redProtocolo", "redProtocoloSigue", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton", "redCargando", "redCargaSigue", "fundStill"]);
+  const claves = new Set<string>(["redAmarilla", "redVerde", "redRoja", "redSaturada", "redSinSaldo", "redSinSaldoOficial", "redSinRpc", "redSinRpcFin", "redCostoAlto", "redCostoMedio", "redProtocolo", "redProtocoloSigue", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton", "redCargando", "redCargaSigue", "fundStill"]);
   for (const red of ["testnet", "mainnet"] as const) {
     for (const a of ["sellar", "reintentar", "sellar-con-mi-cuenta", "cargar-saldo", "seguir-sin-sello"] as const) claves.add(TEXTO_DE_ACCION(a, red));
   }

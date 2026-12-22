@@ -179,7 +179,13 @@ export async function fundWithFriendbot(address: string): Promise<void> {
   if (!grifo || grifoApagado) return;
   try {
     // Con tope: un grifo que no contesta no puede dejar colgado a quien espera la carga.
-    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`, conTope(TOPE_DEL_GRIFO_MS));
+    const res = await fetch(`${grifo}/?addr=${encodeURIComponent(address)}`, conTope(TOPE_DEL_GRIFO_MS)).catch(async (e: unknown) => {
+      // Pasó el tope. Si la cuenta todavía no existe, el grifo la puede estar creando: la carga está en camino y no se la da por
+      // perdida. A una que ya existe el grifo no le manda nada, así que ahí es un fallo.
+      if (pasoElTope(e) && (await cuentaExiste(address)) === false) return null;
+      throw e;
+    });
+    if (!res) return;
     if (res.status === 400) {
       // Solo el 400 de "la cuenta ya existe" se carga por la puente. Otro motivo del grifo es un error, y una cuenta de
       // contrato no se puede cargar con un pago de la red de prueba.
@@ -193,6 +199,9 @@ export async function fundWithFriendbot(address: string): Promise<void> {
     throw new Error(WALLET_ERRORS.friendbot, { cause: e });
   }
 }
+
+/** El pedido se cortó por su tope. Los Safari viejos lo dicen con un `AbortError` (`senal-con-plazo.ts`). */
+const pasoElTope = (e: unknown): boolean => ["TimeoutError", "AbortError"].includes((e as { name?: string } | null)?.name ?? "");
 
 /** Lee el motivo de un 400 del grifo: es "la cuenta ya existe" si el cuerpo lo dice ("already" o `op_already_exists`). */
 async function elGrifoDiceQueYaExiste(res: Response): Promise<boolean> {
