@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * La pantalla nueva del show baja con la página quieta. Si el wifi va lento y el sorteo ya empezó, ese show termina con la cara con
+ * que empezó: nada cambia desde el toque de Sortear, y la pantalla nueva queda para el que sigue.
+ */
+const h = vi.hoisted(() => ({ montar: vi.fn(), falla: 0 }));
+vi.mock("./show", () => ({
+  montarElShow: () => {
+    if (h.falla-- > 0) throw new Error("no bajó");
+    h.montar();
+  },
+}));
+
+type Enganche = typeof import("./enganche");
+let e: Enganche, marcha: typeof import("../sorteo-en-marcha");
+/** Deja correr lo que espera, con el reloj de mentira. */
+const pasan = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+
+beforeEach(async () => {
+  vi.resetModules();
+  h.montar.mockReset();
+  h.falla = 0;
+  document.body.innerHTML = "";
+  document.body.removeAttribute("data-show");
+  document.body.dataset.mundo = "1";
+  e = await import("./enganche");
+  marcha = await import("../sorteo-en-marcha");
+  // Ya bajada una vez, los imports que siguen no dependen de cuánto tarda la máquina.
+  await import("./show");
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("la pantalla nueva del show, a su hora", () => {
+  it("con la página quieta se anota una sola vez, y sin el mundo no se pide", async () => {
+    await Promise.all([e.precargarElShow(), e.precargarElShow()]);
+    expect(h.montar).toHaveBeenCalledTimes(1);
+    vi.resetModules();
+    delete document.body.dataset.mundo;
+    await (await import("./enganche")).precargarElShow();
+    expect(h.montar).toHaveBeenCalledTimes(1);
+  });
+
+  it("del toque de Sortear al final del show no se anota: ese show termina con la cara con que empezó", async () => {
+    const sello = {};
+    marcha.marcarEnMarcha(sello);
+    void e.precargarElShow();
+    await pasan(5_000);
+    expect(h.montar).not.toHaveBeenCalled();
+    // La tarjeta de cómo se juega, y después el juego.
+    document.body.innerHTML = '<div class="game-card"></div>';
+    marcha.soltarLaMarcha(sello);
+    await pasan(5_000);
+    expect(h.montar).not.toHaveBeenCalled();
+    document.body.setAttribute("data-show", "");
+    document.body.innerHTML = "";
+    await pasan(60_000);
+    expect(h.montar).not.toHaveBeenCalled();
+    document.body.removeAttribute("data-show");
+    await pasan(1_000);
+    expect(h.montar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si no bajó, quien la espera sigue ya con la de siempre, y se vuelve a probar sola", async () => {
+    h.falla = 1;
+    await e.precargarElShow();
+    expect(h.montar).not.toHaveBeenCalled();
+    await pasan(30_000);
+    expect(h.montar).toHaveBeenCalledTimes(1);
+  });
+
+  it("después de probar tres veces no insiste más y lo deja dicho", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    h.falla = 99;
+    await e.precargarElShow();
+    await pasan(120_000);
+    expect(h.falla).toBe(96);
+    expect(aviso).toHaveBeenCalledTimes(1);
+  });
+
+  it("anotada, no va si el mundo se fue: sus estilos cuelgan de él", () => {
+    const p = {} as Parameters<Enganche["ponerPantallaDelShow"]>[0];
+    e.ponerPantallaDelShow(p);
+    expect(e.pantallaDelShow()).toBe(p);
+    delete document.body.dataset.mundo;
+    expect(e.pantallaDelShow()).toBeNull();
+  });
+});

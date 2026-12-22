@@ -10,18 +10,22 @@ import { escribir, latir } from "../movimiento";
 import { FICHA_MOMENTOS } from "./bandera";
 import { publicarAltoDeLaAccion } from "./alto-de-la-accion";
 import { montarCabecera } from "./cabecera";
-import { cuidarLaVuelta, soltarLaVuelta } from "./foco-de-vuelta";
+import { soltarLaVuelta } from "./foco-de-vuelta";
 import { renglonDeMenu, type RenglonDeMenu } from "./menu-centrado";
 import { vigilarLaTecla } from "./mov-tecla";
+import { ajustarLaLinea, atarLoDeAntesDelToque, ICONO_DE_LO_QUE_DESTRABA, loQueDiceLaLinea, queDestraba } from "./antes-del-toque";
+import { armarFichas, modoALaVista, type FichasDeLaMesa } from "./fichas";
 import { armarJuegoYModo, type JuegoYModo, quitarDeLaDescripcion } from "./juego-y-modo";
 import { atarGuardaDelSalto } from "./guarda-del-salto";
 import { armarLasFilas, type FilasDePremios } from "./premios-filas";
-import { armarTodoListo, type TodoListo } from "./todo-listo";
 import { anuncioDe, hayMesa, momentoDe, personas, saltaSoloALaMesa, TITULO_DE, type EstadoDeMomentos, type Momento } from "./regla";
 import { ponerCargaQueSuma } from "./sumar-lista";
+import { crearVentanaDeQr, type VentanaDeQr } from "./ventana-qr";
+import { armarVentanaDeVarias } from "./ventana-varias";
+import { armarVitrinaDeLaMesa, type VitrinaDeLaMesa } from "./vitrina-mesa";
 
 /**
- * La mesa por momentos (#626, parte 1a): con la bandera prendida (`bandera.ts`), la ficha es la hoja (tu gente, en renglones
+ * La mesa por momentos (#626, parte 1): con la bandera prendida (`bandera.ts`), la ficha es la hoja (tu gente, en renglones
  * numerados con el dibujo de cada persona) y la mesa (Tu sorteo: los premios con su contador y la tecla de sellar).
  *
  * - En la compu es una sola pantalla: la hoja a la izquierda, siempre a la vista, y la mesa a la derecha, que aparece con dos
@@ -36,8 +40,9 @@ import { ponerCargaQueSuma } from "./sumar-lista";
  * sección de su momento, y en su lugar queda una marca (un comentario) para devolverla. Nada de lo que la usa se entera, y los
  * auditores la siguen encontrando por su id.
  *
- * Lo que la parte 1b suma a la mesa ya tiene su lugar: la vitrina con la imagen del juego (`#mesa-vitrina`) y las fichas Oficial,
- * Logo y Bases (`#mesa-fichas`, donde por ahora queda Opciones, con todo lo de siempre).
+ * La vitrina con el juego que va a poner el sello va arriba de la mesa (`vitrina-mesa.ts`), las fichas Oficial, Logo y Bases junto a
+ * la tecla (`fichas.ts`), y la tecla dice antes del toque lo que destraba (`antes-del-toque.ts`). Traer más junta de dónde sale la
+ * gente, y Con QR, las formas en que se suma sola (`ventana-qr.ts`).
  *
  * El modo stand, el panel de una campaña y el registro de equipos a la vista dejan la ficha como la de siempre. Sin la bandera
  * no se arma nada y la página queda exactamente como siempre. Nada de esto decide quién gana.
@@ -93,10 +98,15 @@ function nombresDeLaLista(): string[] {
 
 interface PiezasDeLaLista {
   pegar: HTMLButtonElement;
-  /** Con la lista vacía: Desde Luma o un archivo. */
+  /** Con la lista vacía: Luma o archivo. */
   subir: HTMLButtonElement;
-  /** Con nombres: Traer más nombres. */
+  /** Con nombres: Traer más. */
   agregar: HTMLButtonElement;
+  /** Con la lista vacía: Con QR. Con nombres es un renglón de Traer más. */
+  conQr: HTMLButtonElement;
+  menuQr: RenglonDeMenu;
+  menuVarias: RenglonDeMenu;
+  ventanaQr: VentanaDeQr;
   menu: HTMLDialogElement;
   menuTitulo: HTMLElement;
   menuPegar: RenglonDeMenu;
@@ -130,8 +140,9 @@ interface Armado {
   lugares: Array<[Comment, HTMLElement]>;
   lista: PiezasDeLaLista;
   premios: FilasDePremios;
-  opciones: TodoListo;
-  /** El juego y el modo, junto a la tecla, hasta que llegue la vitrina. */
+  fichas: FichasDeLaMesa;
+  vitrina: VitrinaDeLaMesa;
+  /** El juego y el modo, en la descripción de la tecla. */
   juegoYModo: JuegoYModo;
   /** Marca el salto solo a la mesa: la tecla no responde un momento (`guarda-del-salto.ts`). */
   marcarElSalto: () => void;
@@ -155,9 +166,8 @@ let conIdioma = false;
 
 const conBandera = (): boolean => document.body.dataset.ficha === FICHA_MOMENTOS;
 const enElStand = (): boolean => document.body.dataset.stand === "1";
-const enElEnsayo = (): boolean => document.body.dataset.ensayo === "1";
-/** ¿La hoja y la mesa van juntas? Sin `matchMedia` (las pruebas), como en el celular. */
-const unaPantalla = (): boolean => typeof matchMedia === "function" && matchMedia(UNA_PANTALLA).matches;
+/** ¿La hoja y la mesa van juntas? En la pantalla del mundo (#773), siempre. Sin `matchMedia` (las pruebas), como en el celular. */
+const unaPantalla = (): boolean => document.body.dataset.mundo === "1" || (typeof matchMedia === "function" && matchMedia(UNA_PANTALLA).matches);
 const modoDelSorteo = (): string => document.getElementById("modo-botones")?.dataset.modo ?? "sorteo";
 
 /** Lo que todavía no es de un momento: el panel de una campaña o el registro de equipos a la vista. Ahí la ficha es la de siempre. */
@@ -187,7 +197,13 @@ function avisoDeLaLista(): HTMLElement | null {
     if (!el || el.hidden || el.style.display === "none" || el.closest("[hidden]") !== null) return null;
     return el;
   };
-  return visible("lista-cuidado") ?? visible("participaciones-aviso") ?? visible("ya-ganaron");
+  const deAbajo = visible("lista-cuidado") ?? visible("participaciones-aviso") ?? visible("ya-ganaron");
+  if (deAbajo) return deAbajo;
+  // El de arriba de la hoja dice lo que pasó con lo pegado (dos que parecen la misma persona, la numeración que se quitó).
+  const deArriba = visible("csv-aviso");
+  if (!deArriba?.textContent) return null;
+  deArriba.tabIndex = -1;
+  return deArriba;
 }
 
 function boton(clase: string, id: string, clave: string, ico?: string): HTMLButtonElement {
@@ -269,7 +285,6 @@ function armar(): boolean {
   const vitrina = document.createElement("div");
   vitrina.className = "mesa-vitrina";
   vitrina.id = "mesa-vitrina";
-  vitrina.hidden = true;
   const modoTitulo = document.createElement("h3");
   modoTitulo.className = "mesa-modo";
   modoTitulo.id = "mesa-modo";
@@ -299,7 +314,8 @@ function armar(): boolean {
   hoja.prepend(secciones.lista, secciones.mesa);
   const lista = armarLaLista(hoja, secciones.lista, pegar, lugares, deshacer);
   const premios = armarLasFilas(campoPremio, deshacer);
-  const opciones = armarTodoListo(secciones.mesa, masOpciones, deshacer);
+  const lasFichas = armarFichas(secciones.mesa, fichas, masOpciones, deshacer);
+  const laVitrina = armarVitrinaDeLaMesa(vitrina, { hoja, lista: secciones.lista, mesa: secciones.mesa, plegada: plegada.caja }, deshacer);
   ponerElModoEnLasPestanas(deshacer);
   // La barra pegada de la acción publica su alto: lo que recibe el foco no queda debajo de ella.
   deshacer.push(publicarAltoDeLaAccion([accionLista]));
@@ -309,9 +325,11 @@ function armar(): boolean {
   if (btnFreeze) atarElFreno(btnFreeze, secciones.mesa, freno, deshacer);
   // En el celular el salto solo deja Sellar bajo el dedo que tocó Pegar lista: un momento sin responder.
   const marcarElSalto = btnFreeze ? atarGuardaDelSalto(btnFreeze, secciones.mesa, deshacer) : (): void => undefined;
+  // Lo que falta para poder sellar lo dice la tecla antes del toque, y su toque lo resuelve.
+  if (btnFreeze) atarLoDeAntesDelToque(secciones.mesa, pintarLaTecla, deshacer);
   // Después del freno: al desarmar, cada uno saca de la descripción de la tecla solo lo suyo.
   const juegoYModo = armarJuegoYModo(freno, btnFreeze, deshacer);
-  armado = { hoja, secciones, titulos, cuenta, mostrar, seguir, accionLista, plegada, modoTitulo, freno, lugares, lista, premios, opciones, juegoYModo, marcarElSalto, deshacer };
+  armado = { hoja, secciones, titulos, cuenta, mostrar, seguir, accionLista, plegada, modoTitulo, freno, lugares, lista, premios, fichas: lasFichas, vitrina: laVitrina, juegoYModo, marcarElSalto, deshacer };
   return true;
 }
 
@@ -470,12 +488,12 @@ function ponerElModoEnLasPestanas(deshacer: Array<() => void>): void {
 /**
  * La lista, ¿Quiénes participan? Sobre las piezas que ya movió `armar`:
  *
- * - Desde Luma o un archivo, al lado de lo que trae nombres, mientras no hay dos nombres: abre el menú con Un archivo y Luma.
- * - Con nombres, Traer más nombres, que abre el mismo menú centrado con Pegar, Un archivo y Luma. Lo que traen se suma a los
- *   nombres que ya hay (`sumar-lista.ts`).
- * - Veces por persona (`#btn-varias`) queda junto a Traer más nombres.
- * - Otro nombre (`#btn-otro-nombre`) es un renglón con texto al final de la hoja.
- * - Rondas de stand y Jugar en celulares van al final del mismo menú, también con la lista vacía.
+ * - Mientras no hay dos nombres: Luma o archivo, que abre el menú con Un archivo y Luma, y Con QR, que abre su ventana.
+ * - Con nombres, Traer más, que abre el mismo menú centrado con Pegar, Un archivo, Luma, Con QR y Participaciones. Lo que traen se
+ *   suma a los nombres que ya hay (`sumar-lista.ts`).
+ * - Participaciones toca el botón de siempre (`#btn-varias`, que queda en el cuadro de Opciones, escondido) y su panel se abre en su
+ *   propia ventana (`ventana-varias.ts`).
+ * - Otro nombre (`#btn-otro-nombre`) es un renglón al final de la hoja, con su más y su palabra (`src/ficha.css`).
  *
  * Todo lo que se cambia en una pieza que ya existía queda anotado en `deshacer`.
  */
@@ -489,33 +507,19 @@ function armarLaLista(hoja: HTMLElement, seccion: HTMLElement, pegar: HTMLButton
   const origenes = hoja.querySelector<HTMLElement>("#origenes");
   const subir = boton("ghost", "momento-subir", "momDesdeLuma", "archivo");
   const agregar = boton("ghost", "momento-agregar", "momTraerMas", "lista");
-  for (const b of [subir, agregar]) {
+  const conQr = boton("ghost", "momento-qr", "momConQr", "qr");
+  for (const b of [subir, agregar, conQr]) {
     b.setAttribute("aria-haspopup", "dialog");
     b.setAttribute("aria-expanded", "false");
-    b.setAttribute("aria-controls", "momento-agregar-menu");
   }
-  origenes?.prepend(subir, agregar);
+  origenes?.prepend(subir, conQr, agregar);
   const pegarOculto = pegar.hidden;
   deshacer.push(() => {
     subir.remove();
     agregar.remove();
+    conQr.remove();
     pegar.hidden = pegarOculto;
   });
-
-  const varias = hoja.querySelector<HTMLButtonElement>("#btn-varias");
-  if (varias) {
-    mover(varias, (p) => agregar.after(p));
-    if (varias.textContent === t("partAbrir")) varias.textContent = t("momVeces");
-    const antes = { cuadro: varias.classList.contains("cuadro-op"), ico: varias.dataset.ico };
-    varias.classList.replace("cuadro-op", "ghost");
-    varias.dataset.ico = "contador";
-    deshacer.push(() => {
-      if (varias.textContent === t("momVeces")) varias.textContent = t("partAbrir");
-      if (antes.cuadro) varias.classList.replace("ghost", "cuadro-op");
-      if (antes.ico) varias.dataset.ico = antes.ico;
-      else delete varias.dataset.ico;
-    });
-  }
 
   // Otro nombre: un renglón con texto debajo del cuadro, fuera de él, así no tapa ningún nombre.
   const otro = hoja.querySelector<HTMLButtonElement>("#btn-otro-nombre");
@@ -582,6 +586,7 @@ function armarLaLista(hoja: HTMLElement, seccion: HTMLElement, pegar: HTMLButton
   cab.append(titulo, cerrar);
   const ops = document.createElement("div");
   ops.className = "momento-menu-ops";
+  // Qué trae cada uno va en su línea chica, como en Luma y en Participaciones: con el dedo no hay ayuda al pasar el mouse.
   const menuPegar = renglonDeMenu("momento-agregar-pegar", "momOpPegar", "momOpPegarL");
   const menuSubir = renglonDeMenu("momento-agregar-subir", "momOpArchivo", "momOpArchivoL");
   menuPegar.boton.dataset.ico = "pegar";
@@ -596,21 +601,25 @@ function armarLaLista(hoja: HTMLElement, seccion: HTMLElement, pegar: HTMLButton
     vestirLuma(lumaQ, deshacer);
   }
   if (lumaPasos) mover(lumaPasos, (p) => menu.append(p));
-  const otrasFormas = [
-    { r: renglonDeMenu("momento-agregar-stand", "standLink", "momStandL"), de: "btn-stand", ico: "puesto" },
-    { r: renglonDeMenu("momento-agregar-celulares", "jiLink", "momCelularesL"), de: "btn-interactivos", ico: "celular" },
-    { r: renglonDeMenu("momento-agregar-equipos", "equiposCorto", "momEquiposL"), de: "btn-volver-equipos", ico: "equipos" },
-  ];
-  for (const o of otrasFormas) {
-    o.r.boton.dataset.ico = o.ico;
-    ops.append(o.r.boton);
-    o.r.boton.addEventListener("click", () => {
-      const volver = armado?.lista.desde ?? null;
-      cerrarMenu();
-      if (volver) cuidarLaVuelta(volver, hoja);
-      document.getElementById(o.de)?.click();
-    });
-  }
+  // Con QR y Participaciones cierran este menú y abren su ventana: nunca una ventana encima de otra.
+  const ventanaQr = crearVentanaDeQr("momento-qr-menu", hoja);
+  seccion.append(ventanaQr.menu.menu);
+  deshacer.push(() => ventanaQr.menu.cerrar());
+  const menuQr = renglonDeMenu("momento-agregar-qr", "momConQr");
+  menuQr.boton.dataset.ico = "qr";
+  const menuVarias = renglonDeMenu("momento-agregar-varias", "partAbrir", "momPartL");
+  menuVarias.boton.dataset.ico = "contador";
+  ops.append(menuQr.boton, menuVarias.boton);
+  menuQr.boton.addEventListener("click", () => {
+    cerrarMenu();
+    ventanaQr.abrir(agregar);
+  });
+  menuVarias.boton.addEventListener("click", () => {
+    cerrarMenu();
+    document.getElementById("btn-varias")?.click();
+  });
+  conQr.addEventListener("click", () => ventanaQr.abrir(conQr));
+  armarVentanaDeVarias(seccion, lugarDeMasFormas, deshacer);
 
   const elegirArchivo = (): void => {
     const archivo = document.getElementById("csv");
@@ -639,7 +648,7 @@ function armarLaLista(hoja: HTMLElement, seccion: HTMLElement, pegar: HTMLButton
     cerrarMenu();
   });
   menu.addEventListener("close", despuesDeCerrar);
-  return { pegar, subir, agregar, menu, menuTitulo: titulo, menuPegar, desde: null };
+  return { pegar, subir, agregar, conQr, menu, menuTitulo: titulo, menuPegar, menuQr, menuVarias, ventanaQr, desde: null };
 }
 
 /** Luma, el botón de siempre (`#luma-q`), con la forma de un renglón del menú. Al desarmar vuelve a ser el cuadro de siempre. */
@@ -670,17 +679,14 @@ function abrirMenu(desde: HTMLButtonElement): void {
   const clave = desde.dataset.i ?? "momTraerMas";
   menuTitulo.dataset.i = clave;
   menuTitulo.textContent = t(clave);
-  menuPegar.boton.hidden = desde === a.lista.subir;
-  const renglones = [
-    ["momento-agregar-stand", "btn-stand"],
-    ["momento-agregar-celulares", "btn-interactivos"],
-    ["momento-agregar-equipos", "btn-volver-equipos"],
-  ] as const;
-  for (const [renglon, de] of renglones) {
-    const r = document.getElementById(renglon);
-    const original = document.getElementById(de);
-    if (r) r.hidden = !original || original.hidden || original.style.display === "none" || enElEnsayo();
-  }
+  // Con la lista vacía, Pegar lista ya es la tecla y Con QR está a la vista al lado.
+  const vacia = desde === a.lista.subir;
+  menuPegar.boton.hidden = vacia;
+  a.lista.menuQr.boton.hidden = vacia || !a.lista.ventanaQr.hay();
+  const varias = document.getElementById("btn-varias");
+  a.lista.menuVarias.boton.hidden = vacia || !varias || varias.hidden || (varias as HTMLButtonElement).disabled;
+  a.lista.menuVarias.titulo.dataset.i = modoDelSorteo() === "turnos" ? "partAbrirTurnos" : "partAbrir";
+  a.lista.menuVarias.titulo.textContent = t(a.lista.menuVarias.titulo.dataset.i);
   a.lista.desde = desde;
   if (typeof menu.showModal === "function") menu.showModal();
   else menu.setAttribute("open", "");
@@ -689,7 +695,7 @@ function abrirMenu(desde: HTMLButtonElement): void {
   primera?.focus();
 }
 
-/** Lo que ocupa el lugar de Más formas: Traer más nombres o Desde Luma o un archivo, el que se vea. */
+/** Lo que ocupa el lugar de Más formas: Traer más o Luma o archivo, el que se vea. */
 function lugarDeMasFormas(): HTMLButtonElement | null {
   const a = armado;
   if (!a) return null;
@@ -746,19 +752,23 @@ function pintarElTitulo(n: number): void {
  */
 function pintarLaLista(l: LecturaDeMomentos, m: Momento, juntas: boolean): void {
   if (!armado) return;
-  const { pegar, subir, agregar, desde } = armado.lista;
+  const { pegar, subir, agregar, conQr, ventanaQr, desde } = armado.lista;
   const lineas = l.lineas ?? l.nombres;
   const armada = l.nombres >= 2;
   pegar.hidden = armada;
   subir.hidden = lineas >= 2;
   agregar.hidden = lineas < 2;
+  conQr.hidden = lineas >= 2 || !ventanaQr.hay();
   const seguir = armado.seguir;
   seguir.hidden = !armada || juntas;
   const texto = t("momSeguirCon").replace("{n}", String(l.nombres));
   if (seguir.textContent !== texto) seguir.textContent = texto;
   // Con Veces por persona abierto, su Listo es la acción: la barra de la hoja no compite con él.
   armado.accionLista.hidden = (pegar.hidden && seguir.hidden) || vecesAbierto();
-  if (m !== "lista" && !juntas) cerrarMenu();
+  if (m !== "lista" && !juntas) {
+    cerrarMenu();
+    ventanaQr.menu.cerrar();
+  }
   else if (desde !== null && desde.hidden) cerrarMenu();
 }
 
@@ -766,9 +776,9 @@ function pintarLaLista(l: LecturaDeMomentos, m: Momento, juntas: boolean): void 
 function rescatarElFoco(): void {
   const a = armado;
   if (!a) return;
-  const { pegar, subir, agregar } = a.lista;
+  const { pegar, subir, agregar, conQr } = a.lista;
   const foco = document.activeElement as HTMLElement | null;
-  if (foco !== pegar && foco !== subir) return;
+  if (foco !== pegar && foco !== subir && foco !== conQr) return;
   if (foco.closest("[hidden]") === null) return;
   const destino = [a.seguir, agregar].find((b) => !b.disabled && b.closest("[hidden]") === null);
   destino?.focus({ preventScroll: true });
@@ -856,10 +866,33 @@ function desarmar(): void {
 function pintarLaTecla(): void {
   const tecla = document.getElementById("btn-freeze");
   const clave = tecla?.dataset.i;
-  if (!tecla || (clave !== "freeze" && clave !== "sigEntrarSellar")) return;
-  const texto = textoDeLaTecla(clave);
-  if (tecla.textContent !== texto) tecla.textContent = texto;
+  if (!tecla) return;
+  // Con el ingreso propio, la tecla dice lo que hará su toque y la escribe él (`src/ingreso/tecla.ts`): no se pisa.
+  const deLaMesa = (clave === "freeze" || clave === "sigEntrarSellar") && tecla.dataset.momento === undefined && !tecla.classList.contains("red-accion");
+  if (deLaMesa) {
+    const texto = textoDeLaTecla(clave);
+    if (tecla.textContent !== texto) tecla.textContent = texto;
+  }
+  if (!armado) {
+    tecla.dataset.ico = "candado";
+    tecla.classList.remove("lista");
+    return;
+  }
+  // El candado es solo de sellar: lo que destraba lleva su dibujo. La barra de lo que sigue copia el de la tecla.
+  const que = queDestraba();
+  const ico = tecla.classList.contains("red-accion") ? "red" : tecla.dataset.momento !== undefined ? (ICONO_DEL_INGRESO[tecla.dataset.momento] ?? "cuenta") : clave === "sigEntrarSellar" ? "cuenta" : que !== null ? ICONO_DE_LO_QUE_DESTRABA[que] : "candado";
+  if (tecla.dataset.ico !== ico) tecla.dataset.ico = ico;
+  // En la otra red la tecla queda encendida: su toque vuelve a preguntarle a la billetera y dice cómo cambiarla. Apagada queda solo
+  // con el freno de los premios, donde lo que hay que tocar es otra cosa.
+  ajustarLaLinea();
+  // El Listo: con todo en orden la tecla se enciende con su aro. Nunca con la lista cerrada.
+  const l = leer();
+  const enciende = ico === "candado" && clave === "freeze" && !(tecla as HTMLButtonElement).disabled && tecla.dataset.frenoMesa !== "1" && hayMesa(l) && !l.sellada && !l.revelado;
+  if (tecla.classList.contains("lista") !== enciende) tecla.classList.toggle("lista", enciende);
 }
+
+/** El dibujo de la tecla cuando la escribe el ingreso propio (`data-momento`): lo mismo que dice su palabra. */
+const ICONO_DEL_INGRESO: Readonly<Record<string, string>> = { "recibir-del-mes": "regalo", sumar: "mas", navegador: "afuera", reintentar: "red" };
 
 /** Muestra el momento que toca según la regla, sin mover el foco ni anunciar nada (salvo al soltar el sello). */
 function pintar(): void {
@@ -888,9 +921,15 @@ function pintar(): void {
   pintarLaPlegada(nombresDeLaLista());
   pintarElFreno(l);
   rescatarElFoco();
-  a.opciones.pintar({ nombres: l.nombres, premios: a.premios.textos(), enCurso: l.sellada && !l.revelado });
+  a.vitrina.ubicar({ juntas, mesa: m === "mesa", vacia: (l.lineas ?? l.nombres) === 0 });
+  // Con más renglones de premios la vitrina cede alto, así la tecla sigue a la vista (src/ficha.css).
+  const renglones = a.premios.renglones();
+  a.secciones.mesa.style.setProperty("--mesa-renglones", String(modoDelSorteo() === "sorteo" ? renglones.length - 1 : 0));
+  const prize = document.getElementById("prize");
+  const premio = modoDelSorteo() === "sorteo" ? [...new Set(renglones.map((r) => r.premio.trim()).filter(Boolean))].join(", ") : prize instanceof HTMLInputElement ? prize.value : "";
+  a.fichas.pintar({ nombres: l.nombres, lineas: l.lineas ?? l.nombres, modo: modoDelSorteo(), premio, enCurso: l.sellada && !l.revelado });
   a.juegoYModo.pintar({ sellada: l.sellada || l.revelado });
-  if (m !== "mesa") a.opciones.cerrar();
+  if (m !== "mesa") a.fichas.cerrar();
   pintarLaTecla();
   avisarLoQueEntro(l);
   if (m !== antes) document.dispatchEvent(new CustomEvent("tinkazo:momento", { detail: { momento: m } }));
@@ -977,6 +1016,26 @@ export function botonDelMomento(): HTMLButtonElement | null | undefined {
   const b = armado.seguir;
   return b.hidden || b.disabled ? null : b;
 }
+
+/**
+ * Lo que falta para poder sellar en la mesa, o `null`. La barra de lo que sigue lo dice cuando la tecla no se ve (#646). `frena`: un
+ * premio sin escribir o más ganadores que personas, con la tecla apagada. Sin `frena`, los sorteos no alcanzaron y la tecla ya dice
+ * con qué se sigue: queda encendida.
+ */
+export function loQueFaltaEnLaMesa(): { texto: string; frena: boolean } | null {
+  if (!armado || actual !== "mesa") return null;
+  const freno = armado.freno.textContent ?? "";
+  if (freno) return { texto: freno, frena: true };
+  const linea = loQueDiceLaLinea();
+  return linea ? { texto: linea, frena: false } : null;
+}
+
+/**
+ * El modo para la barra de lo que sigue: cuando la tecla no se ve, su ficha tampoco, y nadie sella sin ver si es Prueba u Oficial.
+ * Solo si el toque sella. `null` en lo demás.
+ */
+export const modoEnLaBarra = (): { texto: string; oficial: boolean } | null =>
+  armado && actual === "mesa" && document.getElementById("btn-freeze")?.dataset.ico === "candado" ? modoALaVista() : null;
 
 /** Se llama una vez, con la ficha ya armada. Sin la bandera no hace nada. `leer` es para las pruebas. Devuelve si quedó armada. */
 export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): boolean {
@@ -1074,7 +1133,8 @@ export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): bool
   quitar.push(() => document.removeEventListener("change", alElegir));
   const alSellar = (): void => {
     cerrarMenu();
-    armado?.opciones.cerrar();
+    armado?.lista.ventanaQr.menu.cerrar();
+    armado?.fichas.cerrar();
   };
   document.addEventListener("tinkazo:sellado", alSellar);
   quitar.push(() => document.removeEventListener("tinkazo:sellado", alSellar));

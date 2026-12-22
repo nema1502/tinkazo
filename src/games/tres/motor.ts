@@ -1,4 +1,5 @@
 import { PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
+import type { Caja3D } from "./caja";
 import { Gobernador3D, ajustes3D, entornoDelEquipo3D, nivelInicial3D, type Ajustes3D, type Nivel3D } from "./calidad";
 import { aplicarPose, crearMapa, poseCamara, type Mapa, type PerfilMapa } from "./camara";
 import { sinAzarDeTres } from "./ids";
@@ -90,6 +91,11 @@ export interface OpcionesMotor {
    * motor sigue como antes.
    */
   alNoAlcanzar?: (motivo?: MotivoSalida) => void;
+  /**
+   * Dibujar en una caja de la página (la vitrina de juegos, `caja.ts`), con su lienzo, su contexto y su calidad fija, en
+   * vez de en la pantalla del show. Sin decirlo, lo de siempre: `#tres-canvas` debajo del lienzo de PixiJS.
+   */
+  caja?: Caja3D;
 }
 
 /**
@@ -108,31 +114,38 @@ export function crearMotor(o: OpcionesMotor): Motor3D | null {
 function armarMotor(o: OpcionesMotor): Motor3D {
   const entorno = entornoDelEquipo3D();
   const arranque = nivelInicial3D(entorno);
-  let ajustes = ajustes3D(arranque.nivel, entorno);
-  const renderer = new WebGLRenderer({
+  const caja = o.caja;
+  let ajustes = caja ? caja.ajustes : ajustes3D(arranque.nivel, entorno);
+  const renderer = caja ? caja.renderer : new WebGLRenderer({
     antialias: ajustes.antialias,
     alpha: false,
     powerPreference: "high-performance",
     preserveDrawingBuffer: o.auditar,
   });
   const canvas = renderer.domElement;
-  document.getElementById("tres-canvas")?.remove();
-  canvas.id = "tres-canvas";
-  canvas.dataset.calidad = ajustes.nivel;
-  // Justo debajo del lienzo de PixiJS, que va transparente encima.
-  o.lienzoPixi.before(canvas);
+  // En una caja, el lienzo lo pone quien la arma: `#tres-canvas` es solo del show.
+  if (!caja) {
+    document.getElementById("tres-canvas")?.remove();
+    canvas.id = "tres-canvas";
+    canvas.dataset.calidad = ajustes.nivel;
+    // Justo debajo del lienzo de PixiJS, que va transparente encima.
+    o.lienzoPixi.before(canvas);
+  }
   renderer.setPixelRatio(ajustes.pixelRatio);
   renderer.shadowMap.enabled = ajustes.sombras === "mapa";
   renderer.shadowMap.type = PCFShadowMap;
 
   let perdido = false;
-  canvas.addEventListener("webglcontextlost", (ev) => {
-    ev.preventDefault();
-    perdido = true;
-  });
-  canvas.addEventListener("webglcontextrestored", () => {
-    perdido = false;
-  });
+  // El lienzo de una caja pasa de un juego a otro y quien la arma ya mira si se corta: acá no se le suma nada.
+  if (!caja) {
+    canvas.addEventListener("webglcontextlost", (ev) => {
+      ev.preventDefault();
+      perdido = true;
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      perdido = false;
+    });
+  }
   // La salida al 2D: se avisa una sola vez, por el gobernador o por el contexto perdido.
   let noAlcanza = false;
   let avisado = false;
@@ -155,7 +168,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
     renderer.setSize(W, H, false);
     for (const fn of oyentes) fn(ajustes);
   };
-  const gobernador = new Gobernador3D(arranque.nivel, bajar, arranque.fijo, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
+  const gobernador = new Gobernador3D(arranque.nivel, bajar, arranque.fijo || !!caja, o.alNoAlcanzar ? () => void (noAlcanza = true) : undefined);
   // Un tic por cuadro dibujado (el enchufe ya salta los pasos de en medio), solo con la pestaña a la vista.
   const medidor = medirCuadros(gobernador);
   // El objeto `ajustes` se reemplaza al bajar: se expone con un getter para que quien lo guardó vea siempre el de ahora.
@@ -233,6 +246,11 @@ function armarMotor(o: OpcionesMotor): Motor3D {
       medidor.soltar();
       avisado = true;
       basura.vaciar();
+      if (caja) {
+        // El contexto queda para el juego que sigue en la caja.
+        caja.limpiar(escena);
+        return;
+      }
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
@@ -247,7 +265,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
  */
 export function definir3D<E extends EntradaBase>(fabrica: Fabrica3D<E>): Montaje3D<E> {
   return (lienzoPixi, o) => {
-    const motor = crearMotor({ lienzoPixi, tema: o.tema, auditar: o.auditar, alNoAlcanzar: o.alNoAlcanzar });
+    const motor = crearMotor({ lienzoPixi, tema: o.tema, auditar: o.auditar, alNoAlcanzar: o.alNoAlcanzar, caja: o.caja });
     if (!motor) return null;
     try {
       const vista = sinAzarDeTres(() => fabrica(motor, o));

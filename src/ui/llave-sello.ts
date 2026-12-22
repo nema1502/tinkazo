@@ -36,6 +36,7 @@ import { ahoraEnLaRed, anotarLaHora, correccionDelReloj, seSabeLaHora } from "..
 import { hideTxStatus, resolverSelloEnLaRed, showTxStatus, stepLabel, type AnchorStep } from "./anchor";
 import { viaDe } from "./cuenta-estado";
 import { haceFaltaConfirmar, marcarPrimerOficial, pasarAModo, puedeCambiarDeModo, yaConfirmoPrimerOficial } from "./modo-ui";
+import { laMesaManda } from "./momentos/en-la-mesa";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { claveDeLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { cerrarSesion, claveDeSellar, currentSession } from "./wallet-ui";
@@ -44,6 +45,7 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
+import { marcarToqueQueEspera } from "./toque-que-espera";
 import { ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
@@ -634,6 +636,7 @@ const decirDeLaEspera = (cual: Parameters<typeof lineaDeLaEspera>[0]): void => l
 export function esperarElToque(sellar: () => void): void {
   mirarOtrosGestos();
   toqueEnEspera = { sellar, hasta: Date.now() + TOPE_DE_LA_ESPERA_MS, movida: false };
+  marcarToqueQueEspera(toqueEnEspera.hasta);
   // Con el ingreso propio, mientras este toque espera sigue siendo el momento del sorteo: el ingreso no ofrece ni cambia nada.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(toqueEnEspera.hasta);
   decirDeLaEspera("preparando");
@@ -650,6 +653,7 @@ function seguirElToque(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
   if (!espera || esperandoLecturas) return;
   if (Date.now() > espera.hasta || !laListaDejaSellar()) {
     toqueEnEspera = null;
+    marcarToqueQueEspera(null);
     // Con el ingreso propio: ese toque ya no sigue, y la página quedó quieta.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(null);
     decirDeLaEspera(null);
@@ -659,6 +663,7 @@ function seguirElToque(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
   if (btn.disabled || (conLlave && lp.estadoDelBoton() !== "listo")) return;
   toqueEnEspera = null;
   if (espera.movida || (conLlave && !gestoVivo())) {
+    marcarToqueQueEspera(null);
     // Con el ingreso propio: ese toque no sigue solo, y la página quedó quieta.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(null);
     decirDeLaEspera("otraVez");
@@ -782,7 +787,9 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
   btn.dataset.llaveCamino = lp.camino(datos);
   // Con el ingreso propio, a quien entró con la cuenta del proveedor preparar el aparato se le ofrece con la página quieta, y nunca
   // en el toque (`sellarConLlave`). A la sesión propia se lo ofrece el ingreso, que sabe si su llave es de una cuenta de antes.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && btn.dataset.llaveCamino === "pedir-aparato" && ingresoPropioEn(network.name) && currentSession()?.label !== ETIQUETA_PROPIA) ofrecerConCalma(lp, btn);
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && btn.dataset.llaveCamino === "pedir-aparato" && ingresoPropioEn(network.name) && currentSession()?.label !== ETIQUETA_PROPIA) ofrecerConCalma(lp, btn, quietaConElIngreso);
+  // Con la mesa por momentos (#626) el toque tampoco lo ofrece, haya o no ingreso propio en esta red: se ofrece igual, con calma.
+  else if (btn.dataset.llaveCamino === "pedir-aparato" && laMesaManda() && currentSession()?.label !== ETIQUETA_PROPIA) ofrecerConCalma(lp, btn, quietaEnLaMesa);
   if (btn.dataset.llaveCamino === "llave") adelantarLoComprado();
   return tomaElBoton();
 }
@@ -804,20 +811,33 @@ function repintarAlAbrirLaHerramienta(): void {
   mirada.observe(cuerpo, { attributes: true, attributeFilter: ["data-vista"] });
 }
 
-/** Con el ingreso propio: las personas a las que ya se les ofreció preparar el aparato con la página quieta, en esta página. */
+/** Las personas a las que ya se les ofreció preparar el aparato con la página quieta, en esta página. */
 let ofrecidoConCalma: Set<string> | null = null;
 
+/** Con el ingreso propio, la página está quieta: sin el momento del sorteo, sin una lista a medio armar y sin otra ventana. */
+const quietaConElIngreso = (): boolean =>
+  !selloEnCurso && !enElMomento() && !seEstaArmandoLaLista() && !document.querySelector(".modal-back") && !porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+
 /**
- * Con el ingreso propio (`VITE_INGRESO_PROPIO`, #557): preparar el aparato, a quien entró con la cuenta del proveedor, se ofrece como
- * a quien entró con el ingreso propio al abrir la herramienta (`src/ingreso/entrada.ts`): con la página quieta, sin un sorteo en
- * curso ni otra ventana abierta, sin tapar la lista que se está armando, y una vez por página. Con Ahora no la llave no lo vuelve a
+ * Lo mismo con la mesa por momentos sin el ingreso propio, que en ese armado no viaja: ni un sello, ni un toque que espera, ni una
+ * lista sellada o un resultado a la vista, ni nombres en la hoja, ni un campo con el foco, ni otra ventana.
+ */
+function quietaEnLaMesa(): boolean {
+  if (selloEnCurso || toqueEnEspera !== null || app.frozen !== null || app.drawn !== null || sinGrabar()) return false;
+  if ((document.getElementById("ta") as HTMLTextAreaElement | null)?.value.trim()) return false;
+  if (document.activeElement?.matches("input, textarea, select")) return false;
+  return !document.querySelector(".modal-back, dialog[open]");
+}
+
+/**
+ * Con el ingreso propio (`VITE_INGRESO_PROPIO`, #557) y con la mesa por momentos (#626): preparar el aparato, a quien entró con la
+ * cuenta del proveedor, se ofrece como a quien entró con el ingreso propio al abrir la herramienta (`src/ingreso/entrada.ts`): con la
+ * página quieta, sin un sorteo en curso ni otra ventana abierta, sin tapar la lista que se está armando, y una vez por página. Con Ahora no la llave no lo vuelve a
  * ofrecer. Con el aparato listo la pantalla se cierra y el foco vuelve a la tecla, que ya sella con la llave. A quien llegó a esta
  * cuenta desde el ingreso propio (`por-el-proveedor.ts`) no: ya eligió no usar la llave, y la de su sesión propia no es de esta cuenta.
  */
-function ofrecerConCalma(lp: LlaveDeLaPagina, btn: HTMLButtonElement): void {
+function ofrecerConCalma(lp: LlaveDeLaPagina, btn: HTMLButtonElement, quieta: () => boolean): void {
   const quien = persona();
-  const red = network.name === "mainnet" ? "mainnet" : "testnet";
-  const quieta = (): boolean => !selloEnCurso && !enElMomento() && !seEstaArmandoLaLista() && !document.querySelector(".modal-back") && !porElProveedor(red);
   if (quien === null || ofrecidoConCalma?.has(quien) || !quieta()) return;
   // Con la portada a la vista no se ofrece: espera a que se abra la herramienta, y ahí la tecla se vuelve a pintar.
   if (document.body.dataset.vista !== "app") return repintarAlAbrirLaHerramienta();
@@ -942,7 +962,9 @@ function esperarElModuloSinResolver(): void {
     estado.textContent = COMPROBANDO[idioma];
   }
   moduloQueNoBajo = false;
+  marcarToqueQueEspera(Date.now() + TOPE_DEL_MODULO_MS + 1_000);
   cuandoLlegueElModulo(() => {
+    marcarToqueQueEspera(null);
     if (btn) soltarRevisando(btn);
     // Con la llave a mano, el toque siguiente pregunta. Sin ella (no bajó, o no se ofrece en esta página), la línea dice que
     // todavía no se sabe: nunca un toque que no muestra nada.
@@ -991,6 +1013,8 @@ function esperarAlAparato(p: PaginaDelSello, btn: HTMLButtonElement | null): Pro
  * esperarlo. Sin la bandera, como antes. La sesión propia sella solo con la llave y sí lo necesita.
  */
 function seguirSinElModulo(preliminar: Camino): boolean {
+  // Con la mesa por momentos (#626) el toque tampoco ofrece preparar el aparato, con el ingreso propio o sin él.
+  if (laMesaManda() && preliminar === "pedir-aparato" && cache.aparato !== null && currentSession()?.label !== ETIQUETA_PROPIA) return true;
   if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return false;
   return preliminar === "pedir-aparato" && cache.aparato !== null && ingresoPropioEn(network.name) && currentSession()?.label !== ETIQUETA_PROPIA;
 }
@@ -1102,6 +1126,7 @@ function esperarLasLecturas(p: PaginaDelSello, btn: HTMLButtonElement | null, de
         p.sellar();
       }, 0);
     else {
+      marcarToqueQueEspera(null);
       // Con el ingreso propio: ese toque no sigue solo, y la página quedó quieta.
       if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(null);
       repintarElBoton?.();
@@ -1201,7 +1226,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   // Quien entró con Google y todavía no se sabe si se le ofrece preparar el aparato (las lecturas de fondo no volvieron): el toque
   // espera, con tope. Si se fuera callado a la cuenta del proveedor, después de ese sello ya no se le ofrecería nunca.
   // Con el ingreso propio el toque no espera para decidir si ofrecer algo: nunca ofrece nada (`src/ingreso/momento.ts`).
-  if (!sinResolver && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) && faltanLecturas(datos)) return esperarLasLecturas(p, document.getElementById("btn-freeze") as HTMLButtonElement | null, desde);
+  if (!sinResolver && !laMesaManda() && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) && faltanLecturas(datos)) return esperarLasLecturas(p, document.getElementById("btn-freeze") as HTMLButtonElement | null, desde);
   const lp = laLlave();
   if (!lp && sinResolver) {
     esperarElModuloSinResolver();
@@ -1227,6 +1252,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
       if (btn) soltarRevisando(btn);
       if (moduloQueNoBajo) {
         toqueEnEspera = null;
+        marcarToqueQueEspera(null);
         // Con el ingreso propio: ese toque no sigue, y la página quedó quieta.
         if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarToqueQueEspera(null);
         decirDeLaEspera("comoSiempre");
@@ -1257,6 +1283,8 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
     // Con el ingreso propio, preparar el aparato se ofrece al entrar o al abrir la herramienta, nunca en el toque: sella por el
     // camino que ya tiene.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && camino === "pedir-aparato" && ingresoPropioEn(network.name)) return null;
+    // Con la mesa por momentos (#626) tampoco: el toque de Sellar no ofrece nada. Se ofrece al abrir la herramienta (`ofrecerConCalma`).
+    if (camino === "pedir-aparato" && laMesaManda()) return null;
     if (camino === "pedir-aparato") {
       p.soltarLoPedido();
       lp.abrirAparato(acciones);

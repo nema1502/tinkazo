@@ -98,6 +98,15 @@ describe("lo que haría el sello, para la vitrina de juegos", () => {
     expect(queHariaElSello(3)).toEqual({ turnos: false, juego: null, premio: "" });
   });
 
+  it("si lo elegido a mano deja de servir, la vitrina lo suelta y vuelve a mandar el que pondría el sello", async () => {
+    const { queHariaElSello, elegirJuego, soltarElElegido } = await import("./freeze");
+    const { juegoPorDefecto } = await import("./recomendar");
+    elegirJuego("trompo");
+    expect(queHariaElSello(40).juego).toBeNull();
+    soltarElElegido();
+    expect(queHariaElSello(40).juego).toBe(juegoPorDefecto(40, 1, false));
+  });
+
   it("después de Siguiente premio, el que sigue en la rotación, como al sellar", async () => {
     const { queHariaElSello, rotarJuego } = await import("./freeze");
     const { juegoSiguiente } = await import("./recomendar");

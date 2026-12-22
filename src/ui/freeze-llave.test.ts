@@ -300,6 +300,26 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     expect(h.sealOnChain).not.toHaveBeenCalled();
   });
 
+  it("mientras el toque espera lo de la llave, la página sabe que sigue en curso, y si no llega lo suelta", async () => {
+    vi.useFakeTimers();
+    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    const { claveDe } = await import("../llave/estado");
+    const { marcaPara } = await import("../llave/dueno");
+    localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA, dueno: marcaPara("GSESION") }]));
+    const { freeze } = await import("./freeze");
+    const { hayToqueQueEspera } = await import("./toque-que-espera");
+    const { seTocoSellar } = await import("./logo-a-tiempo");
+    expect(hayToqueQueEspera()).toBe(false);
+    await freeze().catch(() => undefined);
+    // `freeze` ya volvió, pero la tecla sigue en Revisando: el toque no terminó.
+    expect(seTocoSellar()).toBe(false);
+    expect(boton()).toBe("Revisando…");
+    expect(hayToqueQueEspera()).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_010);
+    expect(boton()).not.toBe("Revisando…");
+    expect(hayToqueQueEspera()).toBe(false);
+  });
+
   it("si lo de la llave del botón no baja a tiempo, el toque siguiente sigue por el camino de hoy (nada quedaba sin resolver)", async () => {
     vi.useFakeTimers();
     // La conexión se colgó: lo de la llave del botón no baja nunca.

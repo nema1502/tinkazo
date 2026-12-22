@@ -97,6 +97,21 @@ beforeEach(() => {
 });
 
 describe("el show de la vista de espectador", () => {
+  it("la pantalla nueva del show no le guarda lugar al resultado: el celular muestra el suyo", async () => {
+    await prepararEstado();
+    const { ponerPantallaDelShow } = await import("./show/enganche"), { showDelEspectador } = await import("./draw");
+    const empieza = vi.fn();
+    document.body.dataset.mundo = "1";
+    ponerPantallaDelShow({ empieza, termina: () => undefined, tarjeta: () => undefined } as never);
+    try {
+      showDelEspectador(null)?.jugar(() => undefined);
+      expect(empieza).toHaveBeenCalledWith(expect.objectContaining({ ganadores: [2], sinResultado: true }));
+    } finally {
+      ponerPantallaDelShow(null);
+      delete document.body.dataset.mundo;
+    }
+  });
+
   it("sin cadena juega enseguida con los ganadores y la ronda que ya decidió el número, sin sortear ni grabar", async () => {
     await prepararEstado();
     const { showDelEspectador } = await import("./draw");

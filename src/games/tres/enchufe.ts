@@ -1,4 +1,5 @@
 import { auditaCon, params } from "../../state";
+import { caraDelShow } from "../cara";
 import { pasoIntermedio } from "../en-hora";
 import { conSalidaA2D } from "../permite3d";
 import { camaraDeEscena } from "./camara";
@@ -93,7 +94,7 @@ export function enchufar3D<E extends EntradaBase>(S: EstadioEnchufe, montaje: Mo
   // por cuadro, en el último paso. Lo que dibujó queda: los pasos de en medio no se ven.
   // Todo lo demás de la vista (lo propio de cada juego, como las cajas de la piñata) pasa igual.
   const frame = (e: E): void => {
-    if (!caida && !pasoIntermedio()) v.frame(e);
+    if (!caida && !pasoIntermedio() && !caraDelShow()?.tapaElJuego()) v.frame(e);
   };
   // Después de pasar al 2D, lo que quede llamando a la vista no toca un motor suelto: no dibuja y no ve a nadie.
   const nada = (): null => null;

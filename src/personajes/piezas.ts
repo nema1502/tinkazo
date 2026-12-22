@@ -6,6 +6,15 @@ import { DIBUJOS } from "./dibujos";
 export type Nivel = "chico" | "grande";
 /** El gesto es de un momento y lo pide quien dibuja. Sin gesto, la figura está quieta. */
 export type Gesto = "saluda" | "gana" | "parpadea";
+/** Un cuadro con los brazos en movimiento. Ganar es la pose de los brazos arriba, riéndose y con el resplandor. */
+export interface Pose {
+  /** De 0, con los brazos abajo, a 1, con las manos arriba. La chica tiene tres alturas y toma la más cercana. */
+  readonly sube: number;
+  /** Sin decirlo, se ríe. */
+  readonly cara?: "rie" | "sorpresa" | "contenta";
+  /** El resplandor es solo de quien ganó. */
+  readonly brillo?: boolean;
+}
 
 /** Un rectángulo, y cada cuánto se repite en columnas y en filas. */
 export type Trazo = readonly [tono: string, x: number, y: number, ancho: number, alto: number, veces: number, dx: number, dy: number];
