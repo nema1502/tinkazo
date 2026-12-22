@@ -20,6 +20,8 @@
  * veces.
  */
 
+import { costoAltoDelPortero } from "../stellar/chequeo-red";
+import { network } from "../stellar/config";
 import { errorKey, textoDelError } from "../stellar/errores";
 
 /** Las esperas entre intentos: cinco intentos en total. */
@@ -81,9 +83,12 @@ export const SORTEO_REINTENTABLE = new Set(["rpcDown", "offline", "busy", "uncon
  * (`pollar-pending`) se clasifica como "sin confirmar", pero no se reintenta: sigue viva en el SDK y volver a firmar
  * apilaría otra solicitud mientras la primera espera, con el aviso de red caída frente a la sala. La persona decide
  * si vuelve a apretar, y el sorteo sale una sola vez por sello de todos modos.
+ *
+ * El no del portero porque guardarlo cuesta más de lo que paga (la red de prueba llena, `costoAltoDelPortero`) se clasifica como
+ * "ocupada", pero esperar unos segundos no lo arregla: la salida, pagarlo con la cuenta, aparece con el primer no.
  */
 export function sorteoReintentable(e: unknown): boolean {
-  return !/pollar-pending/.test(textoDelError(e)) && SORTEO_REINTENTABLE.has(errorKey(e));
+  return !/pollar-pending/.test(textoDelError(e)) && costoAltoDelPortero(e, network.name) === null && SORTEO_REINTENTABLE.has(errorKey(e));
 }
 
 /**
